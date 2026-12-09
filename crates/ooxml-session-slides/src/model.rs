@@ -102,6 +102,11 @@ pub enum DeckChange {
         patch: Patch,
         /// The keys it writes.
         keys: Arc<[DeckKey]>,
+        /// Where it is the inverse of a patch made on this package: the part, where the
+        /// patch makes it alike again, is put back exactly as this package has it
+        /// ([`Package::restored`]: a part as opened still saves its own bytes after a step on
+        /// it and its undo). `None` once it has moved past another patch of the part.
+        restores: Option<Package>,
     },
     /// Ids seen (drawn, or in a part as a draw found it).
     Seen(Seen),
@@ -243,12 +248,20 @@ impl DocModel for DeckDoc {
     fn apply(&mut self, change: &DeckChange) -> Result<(), DeckError> {
         match change {
             DeckChange::Part(change) => Ok(self.package.apply(change)?),
-            DeckChange::Patched { part, patch, .. } => {
+            DeckChange::Patched {
+                part, patch, restores, ..
+            } => {
                 let tree = self
                     .package()
                     .tree(part)?
                     .ok_or_else(|| OpcError::NoPart(part.clone()))?;
-                let next = self.package().with_new_tree(part, patch.apply(&tree)?);
+                let made = patch.apply(&tree)?;
+                let next = match restores {
+                    Some(was) if was.tree(part)?.is_some_and(|before| before == made) => {
+                        self.package().restored(part, was)?
+                    }
+                    _ => self.package().with_new_tree(part, made),
+                };
                 self.package = PackageDoc::new(next);
                 Ok(())
             }
@@ -280,10 +293,11 @@ impl DocModel for DeckDoc {
     fn inverse(&self, change: &DeckChange) -> Result<DeckChange, DeckError> {
         Ok(match change {
             DeckChange::Part(change) => DeckChange::Part(self.package.inverse(change)?),
-            DeckChange::Patched { part, patch, keys } => DeckChange::Patched {
+            DeckChange::Patched { part, patch, keys, .. } => DeckChange::Patched {
                 part: part.clone(),
                 patch: patch.inverse(),
                 keys: Arc::clone(keys),
+                restores: Some(self.package().clone()),
             },
             // nothing seen is taken back
             DeckChange::Seen(_) => DeckChange::Seen(Seen::default()),
@@ -365,7 +379,7 @@ impl DocModel for DeckDoc {
         let conflict = || DeckError::Patch(PatchError::Conflict(Vec::new()));
         match (change, past) {
             (
-                DeckChange::Patched { part, patch, keys },
+                DeckChange::Patched { part, patch, keys, .. },
                 DeckChange::Patched {
                     part: other,
                     patch: earlier,
@@ -379,6 +393,8 @@ impl DocModel for DeckDoc {
                     First::Change => patch.rebase_first(earlier)?,
                 },
                 keys: Arc::clone(keys),
+                // (made on another tree now: its result is no longer this package's)
+                restores: None,
             }),
             // a patch never moves past its part changed whole, nor that past a patch of it
             (DeckChange::Patched { part, .. }, other) | (other, DeckChange::Patched { part, .. })

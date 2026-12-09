@@ -598,9 +598,10 @@ impl DeckEdit for SlideListEdit<'_> {
                 notes,
                 language,
             } => {
-                // checked first, drawn after: a prepare that refuses draws nothing (an id
-                // drawn stays drawn though the call is refused), and the slide is found on
-                // the version this prepare runs on, which a prepare again may find without it
+                // the slide and its place found again on the version this prepare runs on (a
+                // prepare again may find it gone, or the list shorter) before the id is drawn:
+                // a target gone is refused with nothing drawn (an id drawn stays drawn though
+                // the call is refused)
                 let slides = working.deck().slides();
                 let Some(at) = slides.iter().position(|s| s.id == *source) else {
                     return Err(gone(working, *source));

@@ -257,6 +257,7 @@ impl Command<DeckDoc> for Commit<'_> {
                             part: part.clone(),
                             patch,
                             keys: keys.into(),
+                            restores: None,
                         })?;
                     }
                     continue;

@@ -85,7 +85,9 @@ pub fn add_shape(args: &AddShape, call: &DeckCall<'_>) -> ToolResult<Value> {
 
 /// The edit: each item made, in order.
 struct AddShapeEdit<'a> {
-    /// The slide, layout or master, found again by each prepare on the version it runs on.
+    /// The slide, layout or master, found again by each prepare on the version it runs on
+    /// (another writer may have taken it out since the call read the deck): a host gone is
+    /// refused before any id is drawn.
     slide: &'a str,
     items: &'a [AddShapeItem],
     written: &'a [Written],
@@ -132,21 +134,7 @@ impl AddShapeEdit<'_> {
             cy: emu(item.box_.h),
             ..Transform::default()
         };
-        // checked first, drawn after: an item refused draws no id
-        let made = Made::of(item, preset, field)?;
-        let spec = (text.is_some() || paragraphs.is_some() || item.frame.is_some())
-            .then(|| Spec::of(paragraphs.as_deref(), item.frame.as_ref()))
-            .transpose()?;
-        let fill = item.fill.as_deref().map(fill_of).transpose()?;
-        let outline = item
-            .line
-            .as_ref()
-            .filter(|l| !says_nothing(l))
-            .map(outline_of)
-            .transpose()?;
-        if item.fit_height == Some(true) && !matches!(host.sheet, Sheet::Slide(_)) {
-            return Err(not_a_slide(&host.sheet));
-        }
+        // (an argument refused after this keeps the id drawn, as in pptx-agent 0.1)
         let id = working
             .new_shape_ids(&host.key, &host.part, 1)?
             .first()
@@ -164,7 +152,7 @@ impl AddShapeEdit<'_> {
             frame,
             language: self.language,
         };
-        let element = made.element(&shape, preset);
+        let element = new_element(item, &shape, preset, field)?;
         let tree = working.tree(&host.part)?;
         let root = ooxml_slides::new_shapes::with_shape_added(tree.root(), element)
             .ok_or_else(|| ToolError::internal(format!("{} has no shape tree", host.part), "tools-slides:add_shape"))?;
@@ -175,15 +163,17 @@ impl AddShapeEdit<'_> {
             sheet: host.sheet.clone(),
             local: local.clone(),
         };
-        if let Some(spec) = spec {
-            self.write_new_text(working, &found, &spec, text, paragraphs.as_deref(), field)?;
+        if text.is_some() || paragraphs.is_some() || item.frame.is_some() {
+            self.write_new_text(working, &found, item, text, paragraphs.as_deref(), field)?;
         }
-        if let Some(fill) = fill {
+        if let Some(fill) = &item.fill {
+            let fill = fill_of(fill)?;
             change_properties(working, &host.part, &local, |properties, a| {
                 set_fill(properties, a, &fill)
             })?;
         }
-        if let Some(outline) = outline {
+        if let Some(line) = item.line.as_ref().filter(|l| !says_nothing(l)) {
+            let outline = outline_of(line)?;
             change_properties(working, &host.part, &local, |properties, a| {
                 set_outline(properties, a, &outline);
             })?;
@@ -191,6 +181,9 @@ impl AddShapeEdit<'_> {
         let address = host.address(&local);
         if item.fit_height != Some(true) {
             return Ok((address, None));
+        }
+        if !matches!(host.sheet, Sheet::Slide(_)) {
+            return Err(not_a_slide(&host.sheet));
         }
         let shape = Fitted {
             part: &host.part,
@@ -209,86 +202,75 @@ impl AddShapeEdit<'_> {
         &self,
         working: &mut Working,
         found: &Found,
-        spec: &Spec,
+        item: &AddShapeItem,
         text: Option<String>,
         paragraphs: Option<&[crate::args::Paragraph]>,
         field: &str,
     ) -> Result<(), ToolError> {
-        write_item_text(working, found, spec, text, paragraphs.is_some())?;
+        write_item_text(working, found, item, text, paragraphs)?;
         let placed = placed(self.written, field, paragraphs);
         Spot::of(found, None).written(working, Some(""), &placed)
     }
 }
 
-/// An item's text written into its shape as `ppt_set_text` writes it: plain text, or its text
-/// spec (`spec`, read from the item before its id was drawn) where it gave paragraphs; and
-/// its frame.
+/// An item's text written into its shape as `ppt_set_text` writes it: plain text, or a text
+/// spec; and its frame.
 ///
 /// # Errors
 /// As [`write_text`] and [`write_spec`].
 fn write_item_text(
     working: &mut Working,
     found: &Found,
-    spec: &Spec,
+    item: &AddShapeItem,
     text: Option<String>,
-    paragraphs: bool,
+    paragraphs: Option<&[crate::args::Paragraph]>,
 ) -> Result<(), ToolError> {
-    let value = if paragraphs {
+    let spec = Spec::of(paragraphs, item.frame.as_ref())?;
+    let value = if paragraphs.is_some() {
         spec.text()
     } else {
         text.unwrap_or_default()
     };
     write_text(working, found, &value)?;
-    write_spec(working, Place::Shape { found, cells: &[] }, spec)
+    write_spec(working, Place::Shape { found, cells: &[] }, &spec)
 }
 
-/// A new item's shape as its arguments make it, checked before its id is drawn: a text box
-/// (which takes no adjustments), or an autoshape with its adjustments' values.
-enum Made {
-    TextBox,
-    Auto(Vec<(String, i64)>),
-}
-
-impl Made {
-    /// What `item` makes of `preset`.
-    ///
-    /// # Errors
-    /// Adjustments on a text box, or one the preset does not have.
-    fn of(item: &AddShapeItem, preset: &str, field: &str) -> Result<Self, ToolError> {
-        if item.preset == AddShapePreset::Textbox {
-            if item.adjustments.is_some() {
-                return Err(ToolError::refusal(
-                    Refusal::InvalidArguments,
-                    "a text box has no adjustments",
-                    WayOut::one(Value::from("preset")),
-                )
-                .at(format!("{field}.adjustments")));
-            }
-            return Ok(Self::TextBox);
+/// A new item's shape: a text box (which takes no adjustments), or an autoshape of `preset`
+/// with its adjustments.
+///
+/// # Errors
+/// Adjustments on a text box, or one the preset does not have.
+fn new_element(
+    item: &AddShapeItem,
+    shape: &NewShape<'_>,
+    preset: &str,
+    field: &str,
+) -> Result<ooxml_xml::Element, ToolError> {
+    if item.preset == AddShapePreset::Textbox {
+        if item.adjustments.is_some() {
+            return Err(ToolError::refusal(
+                Refusal::InvalidArguments,
+                "a text box has no adjustments",
+                WayOut::one(Value::from("preset")),
+            )
+            .at(format!("{field}.adjustments")));
         }
-        let given: Vec<(String, i64)> = item
-            .adjustments
-            .iter()
-            .flatten()
-            .map(|a| (a.name.clone(), round_half_even(a.value)))
-            .collect();
-        let values = adjustment_values(preset, &given).map_err(|e| {
-            let names: Vec<String> = ooxml_drawingml::presets::preset(preset)
-                .map(|p| p.adjustments.iter().map(|(n, _)| n.clone()).collect())
-                .unwrap_or_default();
-            let way_out = WayOut::names(names).unwrap_or_else(|| WayOut::one(Value::from("preset_name")));
-            ToolError::refusal(Refusal::NotFound, e.0, way_out)
-        })?;
-        Ok(Self::Auto(values))
+        return Ok(text_box(shape, Autofit::None));
     }
-
-    /// The shape, its id drawn.
-    fn element(&self, shape: &NewShape<'_>, preset: &str) -> ooxml_xml::Element {
-        match self {
-            Self::TextBox => text_box(shape, Autofit::None),
-            Self::Auto(values) => autoshape(shape, preset, values),
-        }
-    }
+    let given: Vec<(String, i64)> = item
+        .adjustments
+        .iter()
+        .flatten()
+        .map(|a| (a.name.clone(), round_half_even(a.value)))
+        .collect();
+    let values = adjustment_values(preset, &given).map_err(|e| {
+        let names: Vec<String> = ooxml_drawingml::presets::preset(preset)
+            .map(|p| p.adjustments.iter().map(|(n, _)| n.clone()).collect())
+            .unwrap_or_default();
+        let way_out = WayOut::names(names).unwrap_or_else(|| WayOut::one(Value::from("preset_name")));
+        ToolError::refusal(Refusal::NotFound, e.0, way_out)
+    })?;
+    Ok(autoshape(shape, preset, &values))
 }
 
 /// The preset an item names (0.1's `preset_of`): one of the common ones, or with `other` its

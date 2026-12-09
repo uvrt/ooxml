@@ -8,7 +8,7 @@
 //! Must not: change the deck (the scratch edit is dropped), or lay text out
 //! (ooxml-slides-layout's).
 
-use super::{preset_of, write_item_text, Made};
+use super::{new_element, preset_of, write_item_text};
 use crate::args::{AddShape, AddShapeItem, AddShapePreset};
 use crate::call::DeckCall;
 use crate::edit::Working;
@@ -16,7 +16,6 @@ use crate::place::{host_at, Host};
 use crate::read::sheet::pt;
 use crate::shapes::emu;
 use crate::shapes::fit::{converged_height, inherited_frame, laid, not_a_slide, set_width, stored_height, Fitted};
-use crate::text::spec::Spec;
 use crate::text::{one_text, resolve_at, Found};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::Cancel;
@@ -102,8 +101,7 @@ fn measure_item(
         return Err(not_a_slide(&found.sheet));
     };
     let address = format!("{slide}.{}", found.local);
-    let spec = Spec::of(paragraphs.as_deref(), item.frame.as_ref())?;
-    write_item_text(&mut working, &found, &spec, text, paragraphs.is_some())?;
+    write_item_text(&mut working, &found, item, text, paragraphs.as_deref())?;
     let shape = Fitted {
         part: &found.part,
         local: &found.local,
@@ -183,7 +181,7 @@ fn preset_shape(
         frame,
         language,
     };
-    let element = Made::of(&plain, preset, "items")?.element(&shape, preset);
+    let element = new_element(&plain, &shape, preset, "items")?;
     let tree = working.tree(&host.part)?;
     let root = with_shape_added(tree.root(), element)
         .ok_or_else(|| ToolError::internal(format!("{} has no shape tree", host.part), WHERE))?;
