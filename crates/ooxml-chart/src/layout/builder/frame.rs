@@ -7,9 +7,10 @@
 use super::{Builder, Title};
 use crate::layout::consts::{
     sin_45, CATEGORY_LABEL_GAP_ASCENT, CATEGORY_LABEL_GAP_EM, EDGE_INSET_PT, EMU_PER_POINT, FRAME_PADDING_PT,
-    LABEL_ELLIPSIS, LEGEND_BAND_PAD_PT, RICH_TITLE_FALLBACK_FACE, ROTATED_LABEL_HEADROOM_PT, ROTATED_LABEL_RATIO,
-    TITLE_BAND_LINES, TITLE_BASELINE_ASCENTS, TOP_INSET_BASE_PT, VALUE_LABEL_GAP_EM, WORD_AXIS_TITLE_INSET_PT,
-    WORD_SHORT_PLOT_EM, WORD_SHORT_PLOT_FLOOR_PT, WORD_TITLE_BASELINE_EM, WORD_TITLE_BASELINE_PT, WORD_TITLE_PAD_PT,
+    LABEL_ELLIPSIS, LEGEND_BAND_PAD_PT, MANUAL_OUTER_INSET_PT, RICH_TITLE_FALLBACK_FACE, ROTATED_LABEL_HEADROOM_PT,
+    ROTATED_LABEL_RATIO, TITLE_BAND_LINES, TITLE_BASELINE_ASCENTS, TOP_INSET_BASE_PT, VALUE_LABEL_GAP_EM,
+    WORD_AXIS_TITLE_INSET_PT, WORD_SHORT_PLOT_EM, WORD_SHORT_PLOT_FLOOR_PT, WORD_TITLE_BASELINE_EM,
+    WORD_TITLE_BASELINE_PT, WORD_TITLE_PAD_PT,
 };
 use crate::layout::scale::{bottom_axis_intervals, py_max, radial_axis_intervals, side_axis_intervals, Scale};
 use crate::layout::sources::{
@@ -18,8 +19,8 @@ use crate::layout::sources::{
 };
 use crate::layout::text::{font_box, py_split, rotated_label_anchor, truncate_label, wrap_label, ChartFont, FontBox};
 use crate::layout::three_d::{camera, scene, Rect, Scene, SceneSpec};
-use crate::model::{Axis, View3D};
-use crate::rules::{SideLegendRule, TitleRule, TopRightLegendRule};
+use crate::model::{Axis, ManualLayout, View3D};
+use crate::rules::{AutoTitleRule, SideLegendRule, TitleRule, TopRightLegendRule};
 use ooxml_drawingml::drawable::{Element, Fill, Geometry, Outline, Shape, Transform};
 
 /// The texts of `(value, text)` pairs.
@@ -167,6 +168,10 @@ impl<'a> Builder<'a> {
 
     /// The plot rectangle: the frame less every band round it (and a 3-D scene's face).
     pub fn plot_rect(&mut self, input: &PlotRectInput<'_>) -> Rect {
+        let manual = self.chart.plot_layout.filter(|_| self.rules.manual_plot_layout);
+        if let Some(manual) = manual.filter(|_| input.flat || self.three_d_view().is_none()) {
+            return self.manual_plot_rect(manual, input);
+        }
         let mut edges = self.plot_sides(input);
         edges.top = self.frame.top
             + if self.horizontal() {
@@ -195,6 +200,41 @@ impl<'a> Builder<'a> {
             }
             None => region,
         }
+    }
+
+    /// The plot a manual layout places (chart-manual-layout-2026-12-09, measured in
+    /// `chart-rules-powerpoint.json`): an inner rectangle as stated; inside an outer one, the
+    /// bands the automatic layout gives the axis labels, each [`MANUAL_OUTER_INSET_PT`] less,
+    /// and the rectangle's own right edge. The title, legend and axis titles stand outside it.
+    fn manual_plot_rect(&mut self, manual: ManualLayout, input: &PlotRectInput<'_>) -> Rect {
+        let frame = self.frame;
+        let (width, height) = (frame.width(), frame.height());
+        let placed = Rect::new(
+            frame.left + manual.left * width,
+            frame.top + manual.top * height,
+            frame.left + manual.right * width,
+            frame.top + manual.bottom * height,
+        );
+        if manual.inner {
+            return placed;
+        }
+        self.frame = Rect::new(
+            placed.left - MANUAL_OUTER_INSET_PT,
+            placed.top - MANUAL_OUTER_INSET_PT,
+            placed.right,
+            placed.bottom + MANUAL_OUTER_INSET_PT,
+        );
+        let mut edges = self.plot_sides(input);
+        edges.top = self.frame.top
+            + if self.horizontal() {
+                EDGE_INSET_PT
+            } else {
+                self.top_inset(&input.value_font.box_)
+            };
+        edges.right = placed.right;
+        let bottom = self.plot_bottom(input, &edges);
+        self.frame = frame;
+        Rect::new(edges.left, edges.top, edges.right, bottom)
     }
 
     /// The plot's left and right edges before the legend: the value (or category) labels'
@@ -457,7 +497,7 @@ impl<'a> Builder<'a> {
             text = Some(String::new());
         }
         let text = text?;
-        if self.chart.title.is_none() && !self.rules.auto_title {
+        if self.chart.title.is_none() && self.rules.auto_title == AutoTitleRule::PowerPoint {
             let auto = powerpoint_auto_title(self.chart, &text);
             let size = crate::layout::sources::powerpoint_auto_title_size(self.chart);
             let size = auto
@@ -535,21 +575,21 @@ impl<'a> Builder<'a> {
 
     /// The title text shown.
     pub fn title_text(&mut self) -> Option<String> {
-        if self.rules.auto_title {
+        if self.rules.auto_title == AutoTitleRule::Word {
             return self.shown_title_text();
         }
-        if self.chart.auto_title_deleted {
+        let chart = self.chart;
+        if chart.auto_title_deleted {
             return None;
         }
-        match &self.chart.title {
-            None => {
-                if self.chart.title_stated {
-                    self.sole_series_name()
-                } else {
-                    None
-                }
-            }
+        match &chart.title {
             Some(title) => title.plain().filter(|t| !t.is_empty()),
+            None if chart.title_stated => {
+                self.group.default_title_wanted = self.default_title.is_none();
+                self.default_title.clone()
+            }
+            None if chart.auto_title_deleted_stated => self.sole_series_name(),
+            None => None,
         }
     }
 
