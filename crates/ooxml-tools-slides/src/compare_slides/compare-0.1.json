@@ -7124,7 +7124,18 @@
   "within": 2.0
  },
  {
-  "data": null,
+  "data": {
+   "agree": 2,
+   "matched": 2,
+   "only": [],
+   "shapes": [],
+   "slides": [
+    "s:256",
+    "s:259",
+    "s:258",
+    "s:257"
+   ]
+  },
   "deck": "compare-48",
   "reference": null,
   "slides": [
@@ -7135,6 +7146,414 @@
   ],
   "tables": true,
   "test": "test_the_reported_run_agrees_and_reports_drift_only_when_there_is_some",
+  "within": 2.0
+ },
+ {
+  "data": {
+   "agree": 1,
+   "matched": 2,
+   "only": [],
+   "shapes": [
+    {
+     "differ": [
+      {
+       "fix": {
+        "calls": [
+         {
+          "action": "set_heights",
+          "rows": [
+           0
+          ],
+          "sizes": [
+           19.2
+          ],
+          "target": "258.3"
+         }
+        ],
+        "tool": "ppt_edit_table"
+       },
+       "on": 3,
+       "other": [
+        {
+         "shapes": [
+          "258.3"
+         ],
+         "value": 46
+        }
+       ],
+       "property": "header_h",
+       "value": 19.2
+      },
+      {
+       "fix": {
+        "calls": [
+         {
+          "action": "set_heights",
+          "rows": [
+           1,
+           2,
+           3,
+           4,
+           5
+          ],
+          "sizes": [
+           19.2,
+           19.2,
+           19.2,
+           19.2,
+           19.2
+          ],
+          "target": "258.3"
+         }
+        ],
+        "tool": "ppt_edit_table"
+       },
+       "on": 3,
+       "other": [
+        {
+         "rows": [
+          5
+         ],
+         "shapes": [
+          "258.3"
+         ],
+         "value": 46
+        }
+       ],
+       "property": "row_h",
+       "rows": [
+        2,
+        3,
+        4
+       ],
+       "value": 19.2
+      }
+     ],
+     "name": "Table 2",
+     "shape": "256.3"
+    }
+   ],
+   "slides": [
+    "s:256",
+    "s:259",
+    "s:258",
+    "s:257"
+   ]
+  },
+  "deck": "compare-49",
+  "reference": null,
+  "slides": [
+   256,
+   259,
+   258,
+   257
+  ],
+  "tables": true,
+  "test": "test_the_reported_run_agrees_and_reports_drift_only_when_there_is_some",
+  "within": 2.0
+ },
+ {
+  "data": {
+   "agree": 2,
+   "matched": 2,
+   "only": [],
+   "shapes": [],
+   "slides": [
+    "s:256",
+    "s:259",
+    "s:258",
+    "s:257"
+   ]
+  },
+  "deck": "compare-48",
+  "reference": null,
+  "slides": [
+   256,
+   259,
+   258,
+   257
+  ],
+  "tables": true,
+  "test": "test_the_reported_run_agrees_and_reports_drift_only_when_there_is_some",
+  "within": 2.0
+ },
+ {
+  "data": {
+   "agree": 2,
+   "matched": 2,
+   "only": [],
+   "shapes": [],
+   "slides": [
+    "s:256",
+    "s:258",
+    "s:257"
+   ]
+  },
+  "deck": "compare-50",
+  "reference": null,
+  "slides": [
+   256,
+   258,
+   257
+  ],
+  "tables": true,
+  "test": "test_a_tables_box_height_is_not_compared_its_rows_are",
+  "within": 2.0
+ },
+ {
+  "data": {
+   "agree": 1,
+   "matched": 2,
+   "only": [],
+   "shapes": [
+    {
+     "differ": [
+      {
+       "fix": {
+        "items": [
+         {
+          "target": "258.3",
+          "w": 640
+         }
+        ],
+        "tool": "ppt_set_shape"
+       },
+       "near": [
+        {
+         "shapes": [
+          "258.3"
+         ],
+         "value": 641
+        }
+       ],
+       "on": 2,
+       "property": "w",
+       "value": 640
+      },
+      {
+       "fix": {
+        "calls": [
+         {
+          "action": "set_heights",
+          "rows": [
+           0
+          ],
+          "sizes": [
+           19.2
+          ],
+          "target": "257.3"
+         }
+        ],
+        "tool": "ppt_edit_table"
+       },
+       "near": [
+        {
+         "shapes": [
+          "257.3"
+         ],
+         "value": 20.4
+        }
+       ],
+       "on": 2,
+       "property": "header_h",
+       "value": 19.2
+      },
+      {
+       "fix": {
+        "calls": [
+         {
+          "action": "format_cells",
+          "fill": "#156082",
+          "rows": [
+           0
+          ],
+          "target": "257.3"
+         }
+        ],
+        "tool": "ppt_edit_table"
+       },
+       "near": [
+        {
+         "shapes": [
+          "257.3"
+         ],
+         "value": "#166183"
+        }
+       ],
+       "on": 2,
+       "property": "header_fill",
+       "value": "#156082"
+      },
+      {
+       "fix": {
+        "items": [
+         {
+          "size": 10,
+          "target": "257.3/row0"
+         }
+        ],
+        "tool": "ppt_format_text"
+       },
+       "near": [
+        {
+         "shapes": [
+          "257.3"
+         ],
+         "value": 11
+        }
+       ],
+       "on": 2,
+       "property": "header_size",
+       "value": 10
+      },
+      {
+       "fix": {
+        "calls": [
+         {
+          "action": "set_widths",
+          "sizes": [
+           213.3333,
+           213.3334,
+           213.3333
+          ],
+          "target": "258.3"
+         }
+        ],
+        "tool": "ppt_edit_table"
+       },
+       "near": [
+        {
+         "shapes": [
+          "258.3"
+         ],
+         "value": [
+          214.33,
+          213.33,
+          213.33
+         ]
+        }
+       ],
+       "on": 2,
+       "property": "widths",
+       "value": [
+        213.33,
+        213.33,
+        213.33
+       ]
+      },
+      {
+       "fix": {
+        "items": [
+         {
+          "insets": {
+           "bottom": 3.6,
+           "left": 7.2,
+           "right": 7.2,
+           "top": 3.6
+          },
+          "target": "258.3"
+         }
+        ],
+        "tool": "ppt_format_text"
+       },
+       "near": [
+        {
+         "shapes": [
+          "258.3"
+         ],
+         "value": [
+          8,
+          3.6,
+          7.2,
+          3.6
+         ]
+        }
+       ],
+       "on": 2,
+       "property": "insets",
+       "value": [
+        7.2,
+        3.6,
+        7.2,
+        3.6
+       ]
+      },
+      {
+       "on": 2,
+       "other": [
+        {
+         "shapes": [
+          "258.3"
+         ],
+         "value": "2 #000000"
+        }
+       ],
+       "property": "borders",
+       "value": "1 #FFFFFF"
+      }
+     ],
+     "name": "Table 2",
+     "shape": "256.3"
+    }
+   ],
+   "slides": [
+    "s:256",
+    "s:258",
+    "s:257"
+   ]
+  },
+  "deck": "compare-51",
+  "reference": null,
+  "slides": [
+   256,
+   258,
+   257
+  ],
+  "tables": true,
+  "test": "test_header_fill_size_widths_insets_and_borders_are_compared_with_fixes",
+  "within": 2.0
+ },
+ {
+  "data": {
+   "agree": 1,
+   "matched": 2,
+   "only": [],
+   "shapes": [
+    {
+     "differ": [
+      {
+       "on": 2,
+       "other": [
+        {
+         "shapes": [
+          "258.3"
+         ],
+         "value": "2 #000000"
+        }
+       ],
+       "property": "borders",
+       "value": "1 #FFFFFF"
+      }
+     ],
+     "name": "Table 2",
+     "shape": "256.3"
+    }
+   ],
+   "slides": [
+    "s:256",
+    "s:258",
+    "s:257"
+   ]
+  },
+  "deck": "compare-52",
+  "reference": null,
+  "slides": [
+   256,
+   258,
+   257
+  ],
+  "tables": true,
+  "test": "test_header_fill_size_widths_insets_and_borders_are_compared_with_fixes",
   "within": 2.0
  }
 ]

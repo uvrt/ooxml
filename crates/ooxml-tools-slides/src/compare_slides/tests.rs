@@ -54,12 +54,12 @@ fn every_comparison_is_0_1_s() {
             let from = other.as_ref().unwrap_or(&here);
             (from, entry(from, id), "")
         });
-        let found = comparison(&here, &targets, reference, case["within"].as_f64().unwrap()).unwrap();
-        if case["tables"].as_bool().unwrap() {
-            assert_eq!(found, None, "{at}: a table waits for T7c");
-        } else if found.as_ref() != Some(&case["data"]) {
+        let none = serde_json::Map::new();
+        let measuring = DeckCall::bare(&here, "ppt_compare_slides", &none).measuring();
+        let found = comparison(&here, &targets, reference, case["within"].as_f64().unwrap(), measuring).unwrap();
+        if found != case["data"] {
             let mut paths = Vec::new();
-            differences("", found.as_ref().unwrap_or(&Value::Null), &case["data"], &mut paths);
+            differences("", &found, &case["data"], &mut paths);
             wrong.push(format!("{at}: {}", paths.join("; ")));
         }
     }
@@ -193,9 +193,8 @@ fn a_long_comparison_pages_by_shape_and_only_comes_with_the_first_page() {
 }
 
 #[test]
-fn a_slide_holding_a_table_waits_for_t7c() {
-    let cases: Vec<Value> = serde_json::from_str(REFERENCE).unwrap();
-    let case = cases.iter().find(|c| c["tables"] == json!(true)).unwrap();
+fn a_differing_table_is_fixed_by_ppt_edit_table_calls() {
+    let case = case_of("test_header_fill_size_widths_insets_and_borders_are_compared_with_fixes");
     let here = deck(case["deck"].as_str().unwrap());
     let slides: Vec<String> = case["slides"]
         .as_array()
@@ -203,6 +202,12 @@ fn a_slide_holding_a_table_waits_for_t7c() {
         .iter()
         .map(|s| format!("s:{s}"))
         .collect();
-    let error = call(&json!({"doc": "d1", "slides": slides}), &[], &here).unwrap_err();
-    assert_eq!(error.not_supported_form(), Some("ppt_compare_slides on a deck"));
+    let done = call(&json!({"doc": "d1", "slides": slides}), &[], &here).unwrap();
+    let data = done.data.unwrap();
+    let differ = data["shapes"][0]["differ"].as_array().unwrap();
+    let header = differ.iter().find(|d| d["property"] == "header_h").unwrap();
+    assert_eq!(header["fix"]["tool"], "ppt_edit_table");
+    assert_eq!(header["fix"]["calls"][0]["action"], "set_heights");
+    let borders = differ.iter().find(|d| d["property"] == "borders").unwrap();
+    assert!(borders.get("fix").is_none(), "{borders}");
 }
