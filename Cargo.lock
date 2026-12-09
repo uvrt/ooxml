@@ -962,6 +962,7 @@ version = "0.1.0"
 dependencies = [
  "ooxml-base",
  "ooxml-markdown",
+ "ooxml-numfmt",
  "ooxml-opc",
  "ooxml-sheets",
  "ooxml-tools",

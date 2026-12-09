@@ -422,3 +422,32 @@ fn a_workbook_that_relates_no_shared_strings_is_written_and_saved() {
     assert_eq!(saved["ok"], json!(true), "{saved}");
     assert_eq!(saved["data"]["saved"]["verified"], json!(3), "{saved}");
 }
+
+#[test]
+fn a_format_code_excel_does_not_open_and_a_protected_sheet_are_refused_together() {
+    // measured: Excel for Mac 16.106 shows an alert for a workbook holding `[Red`
+    // (format-excel.json, decision xlsx-numfmt-checked-2026-12-09); Notes is protected
+    let s = session();
+    let id = s.open(Arc::from(PROTECTED_BOOK), DocKind::Xlsx, "book.xlsx").unwrap();
+    let d = id.to_string();
+    let done = call(
+        &s,
+        "xlsx_format",
+        json!({"doc": d, "target": ["Notes!A1:B2"], "number_format": "[Red"}),
+    );
+    assert_eq!(refused_code(&done), "bad_format", "{done}");
+    let message = done["error"]["message"].as_str().unwrap();
+    assert!(message.contains("a bracket is not closed"), "{message}");
+    assert!(
+        message.contains("Notes!A1:B2: the workbook's owner unprotects the sheet"),
+        "{message}"
+    );
+    assert_eq!(s.snapshot(&id).unwrap().number(), 0);
+    let done = call(
+        &s,
+        "xlsx_format",
+        json!({"doc": d, "target": ["Stock!A1:B2"], "bold": true}),
+    );
+    assert_eq!(done["ok"], json!(true), "{done}");
+    assert_eq!(done["data"]["changed"], json!(4), "{done}");
+}

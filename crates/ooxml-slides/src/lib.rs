@@ -38,6 +38,7 @@
 
 pub mod app;
 pub mod comments;
+pub mod compare;
 pub mod copies;
 pub mod copies_of;
 mod deck;
