@@ -241,6 +241,9 @@ pub struct SourceCache {
     /// The writer's layout of each sheet the edit that made this version wrote, carried to it
     /// ([`CarriedFacts`]).
     layouts: Mutex<HashMap<String, Arc<crate::write::SheetLayout>>>,
+    /// The shared-string index the edit that made this version left, carried to it, until a
+    /// writer takes it ([`SourceCache::take_strings`]).
+    strings: Mutex<Option<crate::write::SharedStrings>>,
 }
 
 /// A region's cells by its sheet, data rows and filled merged areas.

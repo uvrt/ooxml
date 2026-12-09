@@ -38,6 +38,45 @@ pub use footprint::outside_footprint;
 pub use new_book::{NewBook, NewCell, NewValue};
 pub use rich::RichRun;
 pub use sheet::{Cached, CellContent, CellWrite, Locked, SharedGroup, SheetLayout, SheetWrites, MAX_TEXT};
+
+/// A workbook's shared-string index as a writer left it, carried to the package it made
+/// ([`crate::source::SourceCache::take_strings`]) so that the next writer does not index
+/// every item again ([`WorkbookWriter::for_edit_carrying`]). Opaque.
+#[derive(Debug, Clone)]
+pub struct SharedStrings(pub(crate) Strings);
+
+impl SharedStrings {
+    /// Whether it is the index of `package`'s shared-string table as that holds it now.
+    pub(crate) fn is_for(&self, package: &Package) -> bool {
+        package
+            .tree(&self.0.part)
+            .ok()
+            .flatten()
+            .is_some_and(|tree| self.0.is_for(&self.0.part, tree.root()))
+    }
+
+    /// What it holds, for tests to compare a carried index with a fresh one.
+    #[cfg(test)]
+    pub(crate) fn view(&self) -> (Vec<String>, Vec<bool>, Vec<(String, usize)>) {
+        self.0.view()
+    }
+
+    /// A fresh index of `package`'s table, where it has one.
+    #[cfg(test)]
+    pub(crate) fn fresh(package: &Package) -> Option<SharedStrings> {
+        WorkbookWriter::of(package.clone()).ok()?.strings.map(SharedStrings)
+    }
+}
+
+/// What a writer wrote, beside the package it made ([`WorkbookWriter::finish_written`]): the
+/// plain writes and layout of each sheet written, and the shared-string index as it left it.
+#[derive(Debug)]
+pub struct BookWrites {
+    /// Each sheet written.
+    pub sheets: Vec<SheetWrites>,
+    /// The shared-string index, where the workbook has a table.
+    pub strings: Option<SharedStrings>,
+}
 pub use styles::NumberFormatRef;
 pub use table_shift::{Axis, Shift};
 
@@ -95,6 +134,48 @@ pub struct WorkbookWriter {
     layouts: Vec<Arc<SheetLayout>>,
 }
 
+/// The content type of a shared-string table.
+const CT_SHARED_STRINGS: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml";
+
+/// `package` with a shared-string table where its workbook relates to none that is there
+/// (xlsx-agent 0.1's `ensure_shared_strings`: a block's first text given a table, as Excel
+/// adds one): an empty `sst` at `xl/sharedStrings.xml`, or the first free
+/// `xl/sharedStrings{n}.xml`, declared by an `Override` and related to the workbook. `None`
+/// where it has one.
+///
+/// # Errors
+/// [`SheetsError::NotAWorkbook`], or a relationships part that is not XML.
+pub fn with_shared_strings(package: &Package) -> Result<Option<Package>, SheetsError> {
+    let rels = package.relationships("")?;
+    let main = rels
+        .targets_of_type(REL_OFFICE_DOCUMENT)
+        .next()
+        .map(str::to_owned)
+        .ok_or(SheetsError::NotAWorkbook)?;
+    let held = package.relationships(&main)?.iter().any(|r| {
+        !r.external
+            && r.rel_type.rsplit('/').next() == Some("sharedStrings")
+            && r.target_part.as_deref().is_some_and(|p| package.has_part(p))
+    });
+    if held {
+        return Ok(None);
+    }
+    let part = if package.has_part("xl/sharedStrings.xml") {
+        ooxml_opc::write::unused_name(package, "xl/sharedStrings{n}.xml")
+    } else {
+        "xl/sharedStrings.xml".to_owned()
+    };
+    let xml = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<sst xmlns=\"{}\" count=\"0\" \
+         uniqueCount=\"0\"/>",
+        crate::SML_NS
+    );
+    let out = package.with_bytes(&part, Arc::from(xml.into_bytes()));
+    let out = ooxml_opc::write::with_override(&out, &part, CT_SHARED_STRINGS)?;
+    let (out, _) = ooxml_opc::write::with_relationship(&out, &main, REL_SHARED_STRINGS, &part)?;
+    Ok(Some(out))
+}
+
 impl WorkbookWriter {
     /// The workbook in `bytes`, opened for writing within `limits`.
     ///
@@ -110,6 +191,12 @@ impl WorkbookWriter {
     /// # Errors
     /// [`SheetsError::NotAWorkbook`], or a part's XML error.
     pub fn of(package: Package) -> Result<WorkbookWriter, SheetsError> {
+        WorkbookWriter::of_carrying(package, None)
+    }
+
+    /// [`WorkbookWriter::of`], the shared strings indexed by `carried` where it is the index
+    /// of this package's table (by its root's identity), else afresh.
+    fn of_carrying(package: Package, carried: Option<SharedStrings>) -> Result<WorkbookWriter, SheetsError> {
         let rels = package.relationships("")?;
         let main = rels
             .targets_of_type(REL_OFFICE_DOCUMENT)
@@ -118,9 +205,10 @@ impl WorkbookWriter {
             .ok_or(SheetsError::NotAWorkbook)?;
         let main_root = Arc::clone(package.tree(&main)?.ok_or(SheetsError::NotAWorkbook)?.root());
         let strings = match package.relationships(&main)?.targets_of_type(REL_SHARED_STRINGS).next() {
-            Some(part) if package.has_part(part) => package
-                .tree(part)?
-                .map(|tree| Strings::new(part.to_owned(), Arc::clone(tree.root()))),
+            Some(part) if package.has_part(part) => package.tree(part)?.map(|tree| match carried {
+                Some(SharedStrings(strings)) if strings.is_for(part, tree.root()) => strings,
+                _ => Strings::new(part.to_owned(), Arc::clone(tree.root())),
+            }),
             _ => None,
         };
         Ok(WorkbookWriter {
@@ -146,9 +234,19 @@ impl WorkbookWriter {
     /// # Errors
     /// As [`WorkbookWriter::of`].
     pub fn for_edit(package: Package) -> Result<WorkbookWriter, SheetsError> {
+        WorkbookWriter::for_edit_carrying(package, None)
+    }
+
+    /// [`WorkbookWriter::for_edit`], starting from the shared-string index `strings` where it
+    /// is the one of this package's table (the index an edit left, carried to the package it
+    /// made: [`crate::source::SourceCache::take_strings`]), rather than indexing every item.
+    ///
+    /// # Errors
+    /// As [`WorkbookWriter::of`].
+    pub fn for_edit_carrying(package: Package, strings: Option<SharedStrings>) -> Result<WorkbookWriter, SheetsError> {
         Ok(WorkbookWriter {
             compact: false,
-            ..WorkbookWriter::of(package)?
+            ..WorkbookWriter::of_carrying(package, strings)?
         })
     }
 
@@ -546,12 +644,13 @@ impl WorkbookWriter {
     }
 
     /// [`WorkbookWriter::finish_package`], with the plain writes made to each sheet written
-    /// and its layout as written ([`SheetWrites`]): what a reader carries the sheets' facts
-    /// and layouts to the package with ([`crate::source::SourceCache::carried`]).
+    /// and its layout as written ([`SheetWrites`]), and the shared-string index as left
+    /// ([`BookWrites`]): what a reader carries the sheets' facts, layouts and the index to the
+    /// package with ([`crate::source::SourceCache::carried`]).
     ///
     /// # Errors
     /// A part's XML error.
-    pub fn finish_written(mut self) -> Result<Option<(Package, Vec<SheetWrites>)>, SheetsError> {
+    pub fn finish_written(mut self) -> Result<Option<(Package, BookWrites)>, SheetsError> {
         let written: Vec<&mut SheetEdit> = self.sheets.values_mut().flatten().filter(|s| s.changed).collect();
         let any_sheet = !written.is_empty();
         for sheet in written {
@@ -565,6 +664,7 @@ impl WorkbookWriter {
             changed = true;
         }
         let string_cells: i64 = self.sheets.values().flatten().map(|s| s.string_cells).sum();
+        let mut left = None;
         if let Some(mut strings) = self.strings.take() {
             if self.compact {
                 if strings.changed || any_sheet {
@@ -579,6 +679,7 @@ impl WorkbookWriter {
                 package = with_root(&package, &strings.part, &root)?;
                 changed = true;
             }
+            left = Some(SharedStrings(strings.carried()));
         }
         if let Some(Some(styles)) = &self.styles {
             if styles.changed {
@@ -601,13 +702,14 @@ impl WorkbookWriter {
                 changed = true;
             }
         }
-        let writes = self
+        let sheets = self
             .sheets
             .values()
             .flatten()
             .filter(|s| s.changed)
             .map(SheetEdit::writes)
             .collect();
+        let writes = BookWrites { sheets, strings: left };
         Ok(changed.then_some((package, writes)))
     }
 

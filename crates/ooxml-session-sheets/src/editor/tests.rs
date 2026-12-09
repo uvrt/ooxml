@@ -182,8 +182,13 @@ impl BookEdit for Cells {
             let _ = writer.write("Stock", *cell, value, None);
         }
         let finished = writer.finish_written().unwrap();
-        let carried = finished.as_ref().map(|(p, writes)| head.sources.carried(writes, p));
-        let package = finished.map(|(p, _)| p);
+        let (package, carried) = match finished {
+            Some((p, writes)) => {
+                let carried = head.sources.carried(writes, &p);
+                (Some(p), Some(carried))
+            }
+            None => (None, None),
+        };
         Ok(Prepared {
             out: Value::Null,
             package,
