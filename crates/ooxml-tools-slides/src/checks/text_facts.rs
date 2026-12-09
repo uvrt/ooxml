@@ -390,34 +390,7 @@ pub(super) fn size_overrides(slide: &ResolvedSlide, ids: &HashMap<Vec<usize>, St
         if !is_placeholder {
             continue;
         }
-        // (level, the layout's size's bits) -> the sizes set, as the key sorts them
-        let mut found: BTreeMap<(i64, u64), Vec<f64>> = BTreeMap::new();
-        for paragraph in &body.paragraphs {
-            let Some(layout) = paragraph.template_size else {
-                continue;
-            };
-            for run in &paragraph.runs {
-                if run.text.trim().is_empty() {
-                    continue;
-                }
-                let stated = match run.sources.size {
-                    Some(Source::Run | Source::Paragraph | Source::Layer(Layer::ListStyle, _)) => {
-                        run.properties.font_size
-                    }
-                    _ => None,
-                };
-                let Some(stated) = stated else {
-                    continue;
-                };
-                if round2(stated) != round2(layout) {
-                    let level = paragraph.properties.level.clamp(0, 8);
-                    let sizes = found.entry((level, layout.to_bits())).or_default();
-                    if !sizes.contains(&round2(stated)) {
-                        sizes.push(round2(stated));
-                    }
-                }
-            }
-        }
+        let found = overrides_of(body);
         let mut entries: Vec<((i64, u64), Vec<f64>)> = found.into_iter().collect();
         // sorted as Python sorts (level, layout): the layout by value, not by bits
         entries.sort_by(|a, b| {
@@ -436,6 +409,38 @@ pub(super) fn size_overrides(slide: &ResolvedSlide, ids: &HashMap<Vec<usize>, St
         }
     }
     out
+}
+
+/// A placeholder body's text the slide sizes other than its layout or master: the sizes set
+/// (two decimals, each once) by (level, the layout's size's bits), as the key sorts them
+/// (0.1's `effective.size_overrides` of one shape).
+pub(crate) fn overrides_of(body: &ResolvedBody) -> BTreeMap<(i64, u64), Vec<f64>> {
+    let mut found: BTreeMap<(i64, u64), Vec<f64>> = BTreeMap::new();
+    for paragraph in &body.paragraphs {
+        let Some(layout) = paragraph.template_size else {
+            continue;
+        };
+        for run in &paragraph.runs {
+            if run.text.trim().is_empty() {
+                continue;
+            }
+            let stated = match run.sources.size {
+                Some(Source::Run | Source::Paragraph | Source::Layer(Layer::ListStyle, _)) => run.properties.font_size,
+                _ => None,
+            };
+            let Some(stated) = stated else {
+                continue;
+            };
+            if round2(stated) != round2(layout) {
+                let level = paragraph.properties.level.clamp(0, 8);
+                let sizes = found.entry((level, layout.to_bits())).or_default();
+                if !sizes.contains(&round2(stated)) {
+                    sizes.push(round2(stated));
+                }
+            }
+        }
+    }
+    found
 }
 
 /// Points as 0.1 writes them in a reply: a whole number as an integer.

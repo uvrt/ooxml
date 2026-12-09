@@ -1,0 +1,254 @@
+//! Owns: `ppt_compare_slides` on a deck (pptx-agent 0.1.27's `tools/facts.py`): the slides
+//! and the reference it is given (a slide of this deck or of another open one: the
+//! reference listed among the slides too is skipped with a warning, the reference alone
+//! refused), each slide's top-level shapes measured ([`measure`]) and matched
+//! (`ooxml_slides::matching`), compared with a 2 pt tolerance (`ooxml_slides::compare`),
+//! and the comparison paged by shape: [`COMPARE_PAGE`] a page, a quarter of that where a
+//! page would pass the reply's budget; `only` comes with the first page.
+//!
+//! A slide holding a table waits for T7c (tables compared inside): the call is refused as
+//! not supported (temporary decision `compare-tables-wait-2026-12-09`).
+//!
+//! Must not: change the deck.
+
+mod measure;
+
+use crate::args::{CompareSlides, CompareSlidesReference};
+use crate::call::{not_supported, DeckCall};
+use crate::like_shapes::each_top_shape;
+use crate::place::slide_at;
+use crate::read::read_slides::slide_numbers;
+use ooxml_base::Cancel;
+use ooxml_slides::compare::{comparison_json, Group, Reference, Shape, REFERENCE, WITHIN};
+use ooxml_slides::matching::{match_shapes, SlideShape};
+use ooxml_slides::{Deck, SlideEntry};
+use ooxml_tools::paging::page_list;
+use ooxml_tools::{python_chars, Done, Refusal, ToolError, TryCall, WayOut};
+use serde_json::{json, Value};
+
+/// Shapes (groups of corresponding shapes that differ) in one page of a comparison.
+pub(crate) const COMPARE_PAGE: usize = 40;
+/// What a page leaves of the reply's budget for the rest of the reply.
+const MARGIN: usize = 2000;
+
+/// `ppt_compare_slides` on a deck.
+///
+/// # Errors
+/// `not_found` for a slide the deck does not have; `invalid_arguments` for fewer than two
+/// slides (one with a reference), the reference alone, or a reference deck not open;
+/// `not_supported` for a slide holding a table.
+pub(crate) fn compare_slides(
+    args: &CompareSlides,
+    call: &DeckCall<'_>,
+    _: &dyn Cancel,
+) -> Result<Done<Value>, ToolError> {
+    let deck = call.deck;
+    let mut chosen = slide_numbers(deck, &args.slides)?;
+    let mut warnings = Vec::new();
+    let (expected, skipped) = match &args.reference {
+        Some(reference) => reference_of(reference, call, &mut chosen, &mut warnings)?,
+        None => (None, None),
+    };
+    if chosen.len() < if expected.is_some() { 1 } else { 2 } {
+        let message =
+            "compare at least two slides: list the run of like slides, e.g. [\"s:257\", \"s:258\", \"s:259\"]";
+        return Err(too_few(deck, message.to_owned()));
+    }
+    let targets: Vec<&SlideEntry> = chosen.iter().filter_map(|n| deck.slides().get(n - 1)).collect();
+    let reference = expected
+        .as_ref()
+        .map(|(other, entry, prefix)| (*other, *entry, prefix.as_str()));
+    let Some(mut data) = comparison(deck, &targets, reference, WITHIN)? else {
+        return Err(not_supported(call));
+    };
+    let Value::Object(map) = &mut data else {
+        return Err(ToolError::internal(
+            "a comparison that is no object",
+            "ppt_compare_slides",
+        ));
+    };
+    if let Some(skipped) = skipped {
+        map.insert("skipped".into(), json!([skipped]));
+    }
+    let all = match map.remove("shapes") {
+        Some(Value::Array(all)) => all,
+        _ => Vec::new(),
+    };
+    let first = TryCall {
+        tool: "ppt_compare_slides".into(),
+        arguments: call
+            .arguments
+            .iter()
+            .filter(|(k, _)| *k != "cursor")
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect(),
+        fill: Vec::new(),
+    };
+    let cursor = args.cursor.as_deref().filter(|c| !c.is_empty());
+    let mut paged = page_list(&all, cursor, COMPARE_PAGE, first.clone())?;
+    if python_chars(&Value::from(paged.0.clone())) > call.limits.result_chars.saturating_sub(MARGIN) {
+        paged = page_list(&all, cursor, COMPARE_PAGE / 4, first)?;
+    }
+    let (shapes, total, next) = paged;
+    let few = map.get("only").and_then(Value::as_array).map_or(0, Vec::len);
+    if cursor.is_some() {
+        map.remove("only");
+    }
+    let near = shapes
+        .iter()
+        .flat_map(|s| s.get("differ").and_then(Value::as_array).into_iter().flatten())
+        .filter(|d| d.get("near").is_some())
+        .count();
+    let matched = map.get("matched").and_then(Value::as_u64).unwrap_or_default();
+    let against = map
+        .get("reference")
+        .and_then(Value::as_str)
+        .map_or_else(String::new, |r| format!(" against {r}"));
+    let count = format!("{} slide{}", targets.len(), if targets.len() == 1 { "" } else { "s" });
+    let tail = if expected.is_some() {
+        format!("{few} not on the reference")
+    } else {
+        format!("{few} on few slides")
+    };
+    let summary = format!(
+        "Compared {count}{against}: {matched} shape(s) matched, {total} differ or are missing somewhere ({near} \
+         near-miss propert{} on this page), {tail}",
+        if near == 1 { "y" } else { "ies" }
+    );
+    map.insert("shapes".into(), Value::from(shapes));
+    let mut done = Done::new(summary);
+    done.data = Some(data);
+    done.total = u64::try_from(total).ok();
+    done.next_cursor = next;
+    done.warnings = warnings;
+    Ok(done)
+}
+
+/// The slide a reference names (its deck, the slide, the prefix of its addresses); the
+/// reference skipped in `chosen` where listed there too, with a warning.
+///
+/// # Errors
+/// `invalid_arguments` for a deck not open or the reference alone; `not_found` for a slide
+/// its deck does not have.
+fn reference_of<'d>(
+    reference: &CompareSlidesReference,
+    call: &DeckCall<'d>,
+    chosen: &mut Vec<usize>,
+    warnings: &mut Vec<String>,
+) -> Result<(Option<Expected<'d>>, Option<String>), ToolError> {
+    let deck = call.deck;
+    let at = reference.doc.as_deref().filter(|d| !d.is_empty()).unwrap_or(call.doc);
+    let here = at == call.doc;
+    let found = if here { Some(deck) } else { call.others.get(at) };
+    let Some(other) = found else {
+        let way_out = WayOut::names([call.doc]).unwrap_or_else(|| WayOut::one(Value::from(call.doc)));
+        return Err(
+            ToolError::refusal(Refusal::InvalidArguments, format!("{at} is not an open deck"), way_out)
+                .at("reference.doc"),
+        );
+    };
+    let entry = slide_at(other, &reference.slide, "reference.slide")?;
+    let mut skipped = None;
+    if here {
+        let kept: Vec<usize> = chosen
+            .iter()
+            .copied()
+            .filter(|n| deck.slides().get(n - 1).is_some_and(|s| s.id != entry.id))
+            .collect();
+        if kept.len() < chosen.len() {
+            let address = format!("s:{}", entry.id);
+            if kept.is_empty() {
+                let message = format!(
+                    "{address} is the reference and the only slide listed: list the slides to compare with it, \
+                     e.g. [\"s:257\", \"s:258\"], or leave reference out to compare a run by its majority"
+                );
+                return Err(too_few(deck, message));
+            }
+            warnings.push(format!(
+                "{address} is the reference: skipped in slides, the others compared with it"
+            ));
+            skipped = Some(address);
+            *chosen = kept;
+        }
+    }
+    let prefix = if here { String::new() } else { format!("{at}/") };
+    Ok((Some((other, entry, prefix)), skipped))
+}
+
+/// A reference: its deck, its slide, the prefix of its addresses.
+type Expected<'d> = (&'d Deck, &'d SlideEntry, String);
+
+/// The comparison of `targets` of `deck`, against `reference` (its deck, its slide and the
+/// prefix of its addresses) where given, near-misses `within` points (0.1's
+/// `compare_slides(...).to_json()`); `None` where a slide holds a table (T7c).
+///
+/// # Errors
+/// An internal error for a slide the deck cannot read.
+pub(crate) fn comparison(
+    deck: &Deck,
+    targets: &[&SlideEntry],
+    reference: Option<(&Deck, &SlideEntry, &str)>,
+    within: f64,
+) -> Result<Option<Value>, ToolError> {
+    let mut slides: Vec<(u32, Vec<(SlideShape, Shape)>)> = Vec::new();
+    if let Some((other, entry, _)) = reference {
+        slides.push((REFERENCE, measured(other, entry)?));
+    }
+    for entry in targets {
+        slides.push((entry.id, measured(deck, entry)?));
+    }
+    if slides
+        .iter()
+        .any(|(_, shapes)| shapes.iter().any(|(read, _)| read.kind == "table"))
+    {
+        return Ok(None);
+    }
+    let reads: Vec<(u32, Vec<SlideShape>)> = slides
+        .iter()
+        .map(|(key, shapes)| (*key, shapes.iter().map(|(read, _)| read.clone()).collect()))
+        .collect();
+    let given: Vec<(u32, &[SlideShape])> = reads.iter().map(|(key, shapes)| (*key, shapes.as_slice())).collect();
+    let groups: Vec<Group<'_>> = match_shapes(&given)
+        .into_iter()
+        .map(|group| Group {
+            by: group.by,
+            shapes: group
+                .shapes
+                .iter()
+                .filter_map(|(key, index)| {
+                    let (_, shapes) = slides.iter().find(|(k, _)| k == key)?;
+                    Some((*key, &shapes.get(*index)?.1))
+                })
+                .collect(),
+        })
+        .collect();
+    let ids: Vec<u32> = targets.iter().map(|e| e.id).collect();
+    let reference = reference.map(|(_, entry, prefix)| Reference {
+        slide: entry.id,
+        prefix,
+    });
+    Ok(Some(comparison_json(&groups, &ids, within, reference)))
+}
+
+/// The top-level shapes of `entry`, each as matching reads it and measured.
+fn measured(deck: &Deck, entry: &SlideEntry) -> Result<Vec<(SlideShape, Shape)>, ToolError> {
+    each_top_shape(deck, &entry.part, |shape, read, context| {
+        let values = measure::measure(entry.id, shape, &read, context);
+        (read, values)
+    })
+}
+
+/// `message` refused at `slides`, the deck's slides as the way out.
+fn too_few(deck: &Deck, message: String) -> ToolError {
+    let options: Vec<Value> = deck
+        .slides()
+        .iter()
+        .take(50)
+        .map(|s| Value::from(format!("s:{}", s.id)))
+        .collect();
+    let way_out = WayOut::options(options).unwrap_or_else(|| WayOut::one(Value::from("describe")));
+    ToolError::refusal(Refusal::InvalidArguments, message, way_out).at("slides")
+}
+
+#[cfg(test)]
+mod tests;
