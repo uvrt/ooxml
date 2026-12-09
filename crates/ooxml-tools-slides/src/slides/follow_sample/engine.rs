@@ -1,33 +1,38 @@
 //! Owns: following itself, copy by copy, as pptx-agent 0.1.27 follows a sample (`_follow_one`,
 //! `follow_sample`): the sample matched with each copy (`ooxml_slides::matching`, the sample
 //! keyed 0), each pair made to follow ([`super::pair`]), the sample's shapes taken off a copy
-//! and the copy's own shapes reported, the problems following made checked on each copy
-//! before and after ([`super::fit_report`]); what each copy did as 0.1's `CopyFollow` and
-//! the whole as its `Following`, full or brief. One edit: a write commits it as one step, a
-//! preview runs it on a draft and throws the draft away.
+//! and the copy's own shapes reported, the sample's shapes no copy has added, the shapes most
+//! copies have and the sample lacks removed (or every one, `remove: "all"`), the matched
+//! shapes restacked in the sample's order ([`super::apply`]); the problems following made
+//! checked on each copy before and after ([`super::fit_report`]); what each copy did as 0.1's
+//! `CopyFollow` and the whole as its `Following`, full or brief. One edit: a write commits it
+//! as one step, a preview runs it and keeps only the ids it drew.
 //!
-//! Shapes to add, to remove or to restack wait for T5e-3b ([`Unserved`]): the edit is
-//! refused whole, nothing written.
+//! Departure from 0.1 (main's ruling `follow-restack-reported-2026-12-09`): a restack is
+//! reported, each shape it moves ([`super::restack`]) with `order` last in its `what`.
 //!
 //! Must not: settle the sample or the copies (`super`), or word the reply (`super::reply`).
 
-use super::canon::Targets;
+use super::apply::{apply, Add, Plan};
+use super::bring::{Sides, Unbrought};
 use super::fit_report::{new_problems, slide_problems};
-use super::pair::{follow_pair, Pair, Sides, Unserved, CHANGED_BY_COPY, OWN};
+use super::pair::{cnv_pr, follow_pair, Pair, CHANGED_BY_COPY, OWN};
+use super::restack::moved;
+use super::SameLayout;
 use crate::args::FollowSampleRemove;
 use crate::checks::Measuring;
 use crate::edit::{DeckEdit, Working};
 use crate::like_shapes::top_elements;
 use ooxml_slides::copies_of::{identities, telling, Telling};
 use ooxml_slides::matching::{match_shapes, SlideShape};
-use ooxml_slides::reshape::with_shape;
-use ooxml_slides::Deck;
-use ooxml_tools::ToolError;
+use ooxml_slides::{Deck, ShapeIndex};
+use ooxml_tools::{Refusal, ToolError, WayOut};
 use ooxml_xml::owned::Owned;
+use ooxml_xml::view::attr;
 use ooxml_xml::Element;
 use serde_json::{json, Map, Value};
-use std::collections::HashSet;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::{Mutex, PoisonError};
 
 const WHERE: &str = "tools-slides:follow_sample";
 
@@ -38,9 +43,9 @@ pub struct CopyFollow {
     pub slide: String,
     /// Its shapes that changed: `{shape, name, what, note?}`.
     pub changed: Vec<Value>,
-    /// The sample's shapes it was given: `{shape, name, from}` (T5e-3b).
+    /// The sample's shapes it was given: `{shape, name, from}`.
     pub added: Vec<Value>,
-    /// Its shapes taken off: `{shape, name}` (T5e-3b).
+    /// Its shapes taken off: `{shape, name}`.
     pub removed: Vec<Value>,
     /// What could not follow: `{shape, name, kind, why}`.
     pub not_followed: Vec<Value>,
@@ -118,8 +123,6 @@ pub(super) struct Follow<'a> {
     pub copies: Vec<u32>,
     pub remove: FollowSampleRemove,
     pub measuring: Measuring<'a>,
-    /// The refusal of a follow T5e-3b serves.
-    pub waits: ToolError,
     pub reports: Mutex<Vec<CopyFollow>>,
 }
 
@@ -142,12 +145,7 @@ impl DeckEdit for Follow<'_> {
             .slide(self.sample)
             .ok_or_else(|| internal(&format!("no sample s:{}", self.sample)))?;
         let sample_shapes = top_elements(sample_deck, &sample.part)?;
-        let sample_targets = Targets::of(
-            &sample_deck
-                .package()
-                .relationships(&sample.part)
-                .map_err(|e| internal(&e))?,
-        );
+        let layouts = SameLayout::new(sample_deck, sample, self.other.is_none(), &deck);
         let mut copies = Vec::new();
         for id in &self.copies {
             let entry = deck
@@ -170,10 +168,14 @@ impl DeckEdit for Follow<'_> {
                 .filter(|(i, _)| *i != index)
                 .map(|(_, (_, _, loose))| loose)
                 .collect();
-            let sides = Sides {
-                sample: sample_targets.clone(),
-                copy: Targets::of(&deck.package().relationships(&entry.part).map_err(|e| internal(&e))?),
-            };
+            let package = working.package_now()?;
+            let sides = Sides::new(
+                (sample_deck.package(), &sample.part, self.other.is_none()),
+                package,
+                &entry.part,
+            )
+            .map_err(|e| internal(&e))?;
+            let locals = unique_locals(&working.tree(&entry.part)?.root().clone());
             let copy = Copy {
                 id: entry.id,
                 sample: self.sample,
@@ -182,19 +184,12 @@ impl DeckEdit for Follow<'_> {
                 others: &others,
                 followed: copies.len(),
                 remove: self.remove,
+                same_layout: layouts.of(entry),
             };
-            let (report, edits) = copy.follow(&sides).map_err(|_| self.waits.clone())?;
-            if !edits.is_empty() {
-                let tree = working.tree(&entry.part)?;
-                let mut root = Arc::clone(tree.root());
-                for (local, element) in edits {
-                    if let Some(new) = with_shape(&root, &local, |_| Some(element)) {
-                        root = Arc::new(new);
-                    }
-                }
-                working.watch(&entry.part, &tree);
-                working.put(&entry.part, tree.with_root(root));
-            }
+            let address = |e: &Element| copy.member_address(&locals, e);
+            let (mut report, plan) = copy.follow(&sides, &address).map_err(|e| self.refused(&e))?;
+            working.adopt(&sides.into_package())?;
+            report.added = apply(working, entry, plan)?;
             reports.push(report);
         }
         let now = working.deck_now()?;
@@ -205,6 +200,35 @@ impl DeckEdit for Follow<'_> {
         *self.reports.lock().unwrap_or_else(PoisonError::into_inner) = reports;
         Ok(Value::Null)
     }
+}
+
+impl Follow<'_> {
+    /// A follow refused where a piece of the sample cannot be brought to a copy (0.1's
+    /// `ArgumentError`), the copies listed.
+    fn refused(&self, why: &Unbrought) -> ToolError {
+        let copies = self.copies.iter().map(|id| format!("s:{id}"));
+        let way_out = WayOut::names(copies).unwrap_or_else(|| WayOut::one(Value::from(format!("s:{}", self.sample))));
+        ToolError::refusal(Refusal::InvalidArguments, why.0.clone(), way_out).at("copies")
+    }
+}
+
+/// Each `cNvPr@id` of a part's shapes that only one shape has, with that shape's local id.
+fn unique_locals(root: &Element) -> HashMap<String, String> {
+    let index = ShapeIndex::of_part(root);
+    let mut count: HashMap<&str, usize> = HashMap::new();
+    for shape in index.shapes() {
+        if let Some(id) = shape.cnv_id.as_deref() {
+            *count.entry(id).or_default() += 1;
+        }
+    }
+    index
+        .shapes()
+        .iter()
+        .filter_map(|s| {
+            let id = s.cnv_id.as_deref()?;
+            (count.get(id) == Some(&1)).then(|| (id.to_owned(), s.local.clone()))
+        })
+        .collect()
 }
 
 /// One copy being followed.
@@ -218,70 +242,109 @@ struct Copy<'a> {
     /// How many copies follow.
     followed: usize,
     remove: FollowSampleRemove,
+    /// Whether it is on the sample's layout.
+    same_layout: bool,
 }
 
+/// What a group of the matching holds: the sample's shape and the copy's (their places).
+type Matched = (Option<usize>, Option<usize>);
+
 impl Copy<'_> {
-    /// What following does to the copy, and its shapes as following leaves them (by local
-    /// id, those that changed).
-    fn follow(&self, sides: &Sides) -> Result<(CopyFollow, Vec<(String, Element)>), Unserved> {
+    /// What following does to the copy: its report, and its slide part's plan.
+    fn follow(&self, sides: &Sides<'_>, address: &dyn Fn(&Element) -> String) -> Result<(CopyFollow, Plan), Unbrought> {
         let theirs: Vec<SlideShape> = self.sample_shapes.iter().map(|(s, _)| s.clone()).collect();
         let mine: Vec<SlideShape> = self.shapes.iter().map(|(s, _)| s.clone()).collect();
-        let groups = match_shapes(&[(0, theirs.as_slice()), (self.id, mine.as_slice())]);
+        let groups: Vec<Matched> = match_shapes(&[(0, theirs.as_slice()), (self.id, mine.as_slice())])
+            .iter()
+            .map(|g| (g.on(&0), g.on(&self.id)))
+            .collect();
         let mut report = CopyFollow {
             slide: format!("s:{}", self.id),
             ..CopyFollow::default()
         };
-        let mut edits = Vec::new();
-        let mut order: Vec<(usize, usize)> = Vec::new();
+        // the matched pairs, in the matching's order: (sample place, copy place)
+        let matched: Vec<(usize, usize)> = groups.iter().filter_map(|(t, m)| Some(((*t)?, (*m)?))).collect();
+        let moving: BTreeSet<usize> = moved(&matched)
+            .into_iter()
+            .filter_map(|i| matched.get(i).map(|(_, m)| *m))
+            .collect();
+        let mut plan = Plan::default();
+        let mut adds = Vec::new();
         for group in &groups {
-            let sample = group.on(&0).and_then(|t| Some((t, self.sample_shapes.get(t)?)));
-            let copy = group.on(&self.id).and_then(|m| Some((m, self.shapes.get(m)?)));
+            let sample = group.0.and_then(|t| Some((t, self.sample_shapes.get(t)?)));
+            let copy = group.1.and_then(|m| Some((m, self.shapes.get(m)?)));
             match (sample, copy) {
-                (Some((t, sample)), Some((m, copy))) => {
-                    if let Some(edit) = self.pair(sides, sample, copy, &mut report)? {
-                        edits.push(edit);
+                (Some((_, sample)), Some((m, copy))) => {
+                    let moves = moving.contains(&m);
+                    if let Some(edit) = self.pair(sides, address, (sample, copy, moves), &mut report)? {
+                        plan.edits.push(edit);
                     }
-                    order.push((t, m));
                 }
-                (Some((_, (shape, _))), None) => self.taken_off(shape, &mut report)?,
-                (None, Some((_, (shape, _)))) => self.own(shape, &mut report)?,
+                (Some((t, (shape, _))), None) => {
+                    if self.taken_off(shape, &mut report) {
+                        adds.push(t);
+                    }
+                }
+                (None, Some((_, (shape, _)))) => {
+                    if self.own(shape, &mut report) {
+                        report
+                            .removed
+                            .push(json!({"shape": self.address(self.id, shape), "name": shape.name}));
+                        plan.removes.extend(shape.local.clone());
+                    }
+                }
                 (None, None) => {}
             }
         }
-        // the matched shapes in the sample's stacking order already
-        order.sort_by_key(|(_, m)| *m);
-        if order.iter().zip(order.iter().skip(1)).any(|(a, b)| a.0 > b.0) {
-            return Err(Unserved::Restack);
+        if !moving.is_empty() {
+            let mut wanted = matched.clone();
+            wanted.sort_by_key(|(t, _)| *t);
+            plan.restack = Some(
+                wanted
+                    .iter()
+                    .filter_map(|(_, m)| self.shapes.get(*m)?.0.local.clone())
+                    .collect(),
+            );
         }
-        Ok((report, edits))
+        for t in adds {
+            plan.adds.push(self.add(sides, t)?);
+        }
+        Ok((report, plan))
     }
 
-    /// The copy's shape made to follow the sample's: reported, and the shape as it leaves it
-    /// where that differs.
+    /// The copy's shape made to follow the sample's (`moves`: a restack moves it): reported,
+    /// and the shape as it leaves it where that differs.
     fn pair(
         &self,
-        sides: &Sides,
-        (sample_shape, sample): &(SlideShape, Element),
-        (shape, element): &(SlideShape, Element),
+        sides: &Sides<'_>,
+        address: &dyn Fn(&Element) -> String,
+        ((sample_shape, sample), (shape, element), moves): (&(SlideShape, Element), &(SlideShape, Element), bool),
         report: &mut CopyFollow,
-    ) -> Result<Option<(String, Element)>, Unserved> {
-        let (address, name) = (self.address(self.id, shape), shape.name.clone());
-        let mut pair = Pair::new(sides);
+    ) -> Result<Option<(String, Element)>, Unbrought> {
+        let (here, name) = (self.address(self.id, shape), shape.name.clone());
+        let mut pair = Pair::new(sides, address);
         let mut owned = Owned::open(element);
         follow_pair(&mut pair, sample, sample_shape, &mut owned, shape)?;
-        let entry = |kind: &str, why: &str| json!({"shape": address, "name": name, "kind": kind, "why": why});
-        for (kind, why) in &pair.not_followed {
-            report.not_followed.push(entry(kind, why));
+        if moves {
+            pair.changed("order");
+        }
+        for (whom, kind, why) in &pair.not_followed {
+            let (at, called) = whom.clone().unwrap_or_else(|| (here.clone(), name.clone()));
+            report
+                .not_followed
+                .push(json!({"shape": at, "name": called, "kind": kind, "why": why}));
         }
         if pair.what.is_empty() {
             for (kind, note) in &pair.notes {
                 if let Some(kind) = kind {
-                    report.not_followed.push(entry(kind, note));
+                    report
+                        .not_followed
+                        .push(json!({"shape": here, "name": name, "kind": kind, "why": note}));
                 }
             }
         } else {
             let mut changed = Map::new();
-            changed.insert("shape".into(), Value::from(address.clone()));
+            changed.insert("shape".into(), Value::from(here.clone()));
             changed.insert("name".into(), Value::from(name.clone()));
             changed.insert("what".into(), Value::from(pair.what.clone()));
             if !pair.notes.is_empty() {
@@ -298,21 +361,22 @@ impl Copy<'_> {
             .map(|local| (local, new)))
     }
 
-    /// A sample's shape the copy lacks: taken off this copy where other copies have it,
-    /// else one to add (T5e-3b).
-    fn taken_off(&self, shape: &SlideShape, report: &mut CopyFollow) -> Result<(), Unserved> {
+    /// A sample's shape the copy lacks: taken off this copy where other copies have it
+    /// (reported), else one to add (`true`).
+    fn taken_off(&self, shape: &SlideShape, report: &mut CopyFollow) -> bool {
         let keys = telling(shape, true);
         if keys.is_empty() || !self.others.iter().any(|ids| keys.iter().any(|k| ids.contains(k))) {
-            return Err(Unserved::Adds);
+            return true;
         }
         report.not_followed.push(json!({
             "shape": self.address(self.sample, shape), "name": shape.name, "kind": CHANGED_BY_COPY,
             "why": "the sample's shape is on other copies but not this one: taken off here, so not put back"}));
-        Ok(())
+        false
     }
 
-    /// A copy's shape the sample lacks: its own, kept, unless `remove` takes it off (T5e-3b).
-    fn own(&self, shape: &SlideShape, report: &mut CopyFollow) -> Result<(), Unserved> {
+    /// A copy's shape the sample lacks: its own, kept (reported), unless `remove` takes it
+    /// off (`true`).
+    fn own(&self, shape: &SlideShape, report: &mut CopyFollow) -> bool {
         let keys = telling(shape, true);
         let holders = 1 + self
             .others
@@ -323,7 +387,7 @@ impl Copy<'_> {
         if self.remove == FollowSampleRemove::All
             || (auto && !keys.is_empty() && holders >= 2 && 2 * holders > self.followed)
         {
-            return Err(Unserved::Removes);
+            return true;
         }
         let why = if auto {
             "the sample has none: the copy's own, kept (remove: \"all\" deletes it)"
@@ -332,11 +396,33 @@ impl Copy<'_> {
         };
         report.not_followed.push(json!({
             "shape": self.address(self.id, shape), "name": shape.name, "kind": OWN, "why": why}));
-        Ok(())
+        false
+    }
+
+    /// The sample's shape at `t` to add: brought, with the names of the shapes below it, a
+    /// placeholder made a plain shape where the copy is on another layout.
+    fn add(&self, sides: &Sides<'_>, t: usize) -> Result<Add, Unbrought> {
+        let (shape, element) = self
+            .sample_shapes
+            .get(t)
+            .ok_or_else(|| Unbrought(format!("no sample shape {t}")))?;
+        Ok(Add {
+            element: sides.bring(element)?,
+            from: self.address(self.sample, shape),
+            below: self.sample_shapes.iter().take(t).map(|(s, _)| s.name.clone()).collect(),
+            loose: (shape.placeholder.is_some() && !self.same_layout).then_some(shape.bounds),
+        })
     }
 
     /// A shape's address on the slide `slide`: `257.4`.
     fn address(&self, slide: u32, shape: &SlideShape) -> String {
         format!("{slide}.{}", shape.local.as_deref().unwrap_or_default())
+    }
+
+    /// A group member's address on the copy: its local id where its `cNvPr@id` is the only
+    /// one (`locals`), else that id.
+    fn member_address(&self, locals: &HashMap<String, String>, member: &Element) -> String {
+        let id = cnv_pr(member).and_then(|p| attr(p, "id")).unwrap_or_default();
+        format!("{}.{}", self.id, locals.get(id).map_or(id, String::as_str))
     }
 }

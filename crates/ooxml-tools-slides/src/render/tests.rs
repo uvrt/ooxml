@@ -23,6 +23,8 @@ impl Cancel for Never {
 #[derive(Default)]
 struct Asked {
     drawn: Mutex<Vec<(u32, u32)>>,
+    /// Each template view asked: its key and width.
+    templates: Mutex<Vec<(String, u32)>>,
     budgets: Vec<ImageBudget>,
     /// Each sheet asked: its tiles' labels and sizes, and its tiling.
     sheets: Mutex<Vec<(Vec<TileSeen>, Tiling)>>,
@@ -49,6 +51,19 @@ impl DeckDrawing for Asked {
         let mut drawn = self.drawn.lock().unwrap();
         let cached = drawn.contains(&(entry.id, ask.width));
         drawn.push((entry.id, ask.width));
+        Ok(DrawnSlide {
+            png: Arc::from(png_of(ask.width, ask.width * 9 / 16)),
+            cached,
+            notes: Arc::from(Vec::new()),
+            key: ooxml_base::Digest::default(),
+        })
+    }
+
+    fn template(&self, _: &Deck, template: &Template, ask: &SlideAsk<'_>) -> Result<DrawnSlide, String> {
+        let mut drawn = self.templates.lock().unwrap();
+        let asked = (template.key.to_string(), ask.width);
+        let cached = drawn.contains(&asked);
+        drawn.push(asked);
         Ok(DrawnSlide {
             png: Arc::from(png_of(ask.width, ask.width * 9 / 16)),
             cached,
@@ -190,11 +205,8 @@ fn refusals_name_the_way_out_and_draw_nothing() {
     let over = render_with(&deck, json!({"doc": "d1", "slides": [1, 2]}), Some(&drawing));
     assert_eq!(over["code"], "limit");
     assert_eq!(over["details"]["budget"], "session");
-    let layout = render_with(&deck, json!({"doc": "d1", "slides": ["L2"]}), Some(&drawing));
-    assert_eq!(
-        layout["details"]["not_supported"],
-        "render of a layout or master on a deck"
-    );
+    let layout = render_with(&deck, json!({"doc": "d1", "slides": ["L99"]}), Some(&drawing));
+    assert_eq!(layout["code"], "not_found");
     let spent = Asked {
         budgets: vec![ImageBudget {
             span: BudgetSpan::Session,
@@ -302,4 +314,64 @@ fn the_checks_facts_ride_on_the_image() {
     );
     assert!(!summary.contains("no issues"));
     assert_eq!(reply["data"]["check"]["off_slide"].as_array().unwrap().len(), 1);
+}
+
+/// A layout or master is drawn as its template view (0.1's labels, summary, note), kept by its
+/// key in `cached`, as wide as its smallest text needs given no width; on a sheet, `L2 name`.
+#[test]
+fn layouts_and_masters_are_drawn_as_their_template_views() {
+    let deck = with_runs(&run_of(1200, "", "Text"));
+    let drawing = Asked::default();
+    let layout = deck.template(&Sheet::Layout(2)).unwrap().unwrap();
+    let master = deck.template(&Sheet::Master(0)).unwrap().unwrap();
+    let mixed = render_with(
+        &deck,
+        json!({"doc": "d1", "slides": ["L2", 1, "M0"], "width": 320}),
+        Some(&drawing),
+    );
+    assert_eq!(
+        mixed["labels"],
+        json!([
+            format!("layout L2 {}", repr_str(&layout.name)),
+            "slide 1 (s:256)",
+            format!("master M0 {}", repr_str(&master.name)),
+        ])
+    );
+    let summary = mixed["summary"].as_str().unwrap();
+    assert!(
+        summary.starts_with("Rendered slide(s) 1, L2 (layout), M0 (master); check: "),
+        "{summary}"
+    );
+    assert_eq!(mixed["data"]["template_note"], TEMPLATE_NOTE);
+    assert_eq!(mixed["data"]["cached"], json!([]));
+    let again = render_with(
+        &deck,
+        json!({"doc": "d1", "slides": ["L2"], "width": 320}),
+        Some(&drawing),
+    );
+    assert_eq!(again["summary"], "Rendered L2 (layout)");
+    assert_eq!(again["data"]["cached"], json!(["L2"]));
+    assert!(again["data"].get("check").is_none());
+    // no width: the smallest text's rule, as a slide's
+    render_with(&deck, json!({"doc": "d1", "slides": ["M0"]}), Some(&drawing));
+    let view = resolve_template(&deck, &master).unwrap().unwrap().view;
+    let (size, face) = smallest_drawn(&view).unwrap();
+    let ratio = face
+        .as_deref()
+        .and_then(ooxml_fonts::cap_ratio)
+        .unwrap_or(FALLBACK_CAP_RATIO);
+    let wanted = render_width(page_pt(&deck), Some((size, ratio)), None);
+    assert_eq!(
+        drawing.templates.lock().unwrap().last().unwrap(),
+        &("M0".to_owned(), wanted)
+    );
+    let sheet = render_with(
+        &deck,
+        json!({"doc": "d1", "slides": [1, "L2"], "sheet": {}}),
+        Some(&drawing),
+    );
+    assert_eq!(sheet["data"]["sheet"]["slides"], json!(["s:256", "L2"]));
+    assert_eq!(sheet["data"]["template_note"], TEMPLATE_NOTE);
+    let (tiles, _) = drawing.sheets.lock().unwrap().pop().unwrap();
+    assert_eq!(tiles[1].0, format!("L2 {}", layout.name));
 }

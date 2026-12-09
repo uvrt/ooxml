@@ -31,9 +31,9 @@ parts = changes(session, "d1", since=token, pages=False) # version, parts and bl
 ```
 
 `since` is the `token` of the last answer the client applied. It is written
-`<session nonce>-<seq>`. The seq is the store's version number, which only goes up and is never
-given twice. An undo or a redo is a new version like any other, and an answer to it holds only
-the pages it changed.
+`<session nonce>-<seq>` (a deck's adds `~<key>`: pptx-agent's docs/liveview.md). The seq is
+the store's version number, which only goes up and is never given twice. An undo or a redo is
+a new version like any other, and an answer to it holds only the pages it changed.
 
 ## An answer
 
