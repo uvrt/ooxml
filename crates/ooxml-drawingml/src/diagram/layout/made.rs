@@ -315,6 +315,9 @@ impl Made<'_, '_, '_> {
                 properties.push(line);
             }
         }
+        if let Some(shape) = self.shape_3d(n).filter(|_| !by_hand.iter().any(|e| local(e) == "sp3d")) {
+            properties.push(shape);
+        }
         sp.push(properties);
         if let Some(style) = style {
             sp.push(style);
@@ -361,6 +364,26 @@ impl Made<'_, '_, '_> {
         line.remove(place);
         line.insert(place, a("solidFill").with(colour));
         Some(line)
+    }
+
+    /// The node's label's 3-D (`dgm:sp3d`) as PowerPoint writes it into the drawing: an
+    /// `a:sp3d` last in the shape's properties, where the label states any (pptarena-023's
+    /// cached drawing of the quick style 3d6: its labels' bevels and material, and no scene; a
+    /// flat style's empty `dgm:sp3d` is not written).
+    fn shape_3d(&self, n: usize) -> Option<Owned> {
+        let label = self.p.tree.nodes.get(n)?.style.as_ref()?;
+        let stated = child(labelled(self.looks.quick_style, &label.label)?, "sp3d")?;
+        if stated.attributes().is_empty() && elements(stated).next().is_none() {
+            return None;
+        }
+        let mut shape = a("sp3d");
+        for attribute in stated.attributes() {
+            shape = shape.with_attr(attribute.name.local(), &attribute.value);
+        }
+        for part in elements(stated) {
+            shape.push(Owned::open(part));
+        }
+        Some(shape)
     }
 
     /// The node's `dsp:style`: its label's quick style, its colours put in.

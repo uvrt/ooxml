@@ -11,9 +11,9 @@
 
 use ooxml_drawingml::drawable::{
     self, ArrowEnd, BlipEffects, Colour, Effects, Fill, Geometry, Glow, GradientFill, GradientStop, ImageTile,
-    InnerShadow, Insets, OuterShadow, Outline,
+    InnerShadow, Insets, OuterShadow, Outline, ThreeD,
 };
-use ooxml_drawingml::resolve::{Resolved, ResolvedBlipEffects, ResolvedEffects, ResolvedOutline};
+use ooxml_drawingml::resolve::{Resolved, ResolvedBlipEffects, ResolvedEffects, ResolvedOutline, ResolvedThreeD};
 use ooxml_drawingml::source::{self, GradientKind, LineEnd};
 
 /// A resolved fill as the painter takes it; `None` for a picture fill (its picture is
@@ -106,6 +106,19 @@ pub fn effects(resolved: &ResolvedEffects) -> Effects {
             colour: Colour::from(*c),
         }),
         soft_edge: resolved.soft_edge,
+    }
+}
+
+/// A resolved 3-D as the painter takes it.
+#[must_use]
+pub fn three_d(resolved: &ResolvedThreeD) -> ThreeD {
+    ThreeD {
+        camera: resolved.camera.clone(),
+        rig: resolved.rig.clone(),
+        revolution: resolved.revolution,
+        material: resolved.material.clone(),
+        bevel: resolved.top.as_ref().map(|b| (b.width, b.height, b.preset.clone())),
+        contour: resolved.contour.as_ref().map(|(w, c)| (*w, Colour::from(*c))),
     }
 }
 

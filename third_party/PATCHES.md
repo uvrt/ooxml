@@ -49,3 +49,19 @@ overwrites the colour.
 3. Run `cargo test -p resvg -p usvg -p ooxml-raster` and the PNG digests of the BetterOffice corpus
    and the frozen decks before and after (`slides-render-bench`): they must be equal.
 4. If upstream takes an equivalent change, drop the patch, and the folder once nothing is left.
+
+### `kernelUnitLength` on the lighting primitives (Phase 4 R3, 3-D bevels)
+
+A slide's bevel is lit by `feDiffuseLighting` and `feSpecularLighting` over a height map whose
+slopes are stated per user unit (`kernelUnitLength="1"`). Upstream ignores the attribute and takes
+each slope per device pixel, so the same SVG drawn at another size is lit as a steeper or a
+flatter surface. With the attribute, a slope is taken per kernel unit: the Sobel gradient (per
+device pixel) times the device pixels a kernel unit spans. Without it, nothing changes.
+
+- `usvg/src/tree/filter.rs`: `DiffuseLighting` and `SpecularLighting` hold `kernel_unit_length`
+  (`Option<(f32, f32)>`, user units) with a getter.
+- `usvg/src/parser/filter.rs`: `convert_kernel_unit_length` reads one or two positive numbers.
+- `resvg/src/filter/lighting.rs`: `diffuse_lighting` and `specular_lighting` take `unit`, the
+  device pixels a kernel unit spans, and scale the normal's x and y by it.
+- `resvg/src/filter/mod.rs`: `unit` is the kernel unit length times the canvas transform's scale,
+  1 without the attribute.

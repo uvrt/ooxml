@@ -233,6 +233,55 @@ pub struct Shadow {
     pub rotate_with_shape: bool,
 }
 
+/// `a:scene3d` and `a:sp3d`, each where stated: what a shape's 3-D is (a shape's `spPr`, a
+/// theme's effect style).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ThreeD {
+    /// `a:scene3d`.
+    pub scene: Option<Scene>,
+    /// `a:sp3d`.
+    pub shape: Option<Shape3d>,
+}
+
+/// `a:scene3d`: the camera and the light rig.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Scene {
+    /// `a:camera@prst`.
+    pub camera: String,
+    /// `a:lightRig@rig`.
+    pub rig: String,
+    /// `a:lightRig@dir`.
+    pub direction: String,
+    /// `a:lightRig/a:rot@rev`, 1/60000 degree.
+    pub revolution: f64,
+}
+
+/// `a:sp3d`: a shape's bevels, contour and material.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Shape3d {
+    /// `a:bevelT`.
+    pub top: Option<Bevel>,
+    /// `a:bevelB`.
+    pub bottom: Option<Bevel>,
+    /// `prstMaterial` (`warmMatte` where unstated).
+    pub material: String,
+    /// `contourW`, EMU.
+    pub contour_width: f64,
+    /// `a:contourClr`.
+    pub contour_colour: Option<SourceColour>,
+}
+
+/// `a:bevelT` / `a:bevelB`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Bevel {
+    /// `w`, EMU (76200 where unstated).
+    pub width: f64,
+    /// `h`, EMU (76200 where unstated).
+    pub height: f64,
+    /// `prst` (`circle` where unstated).
+    pub preset: String,
+}
+
 /// `a:glow`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Glow {
@@ -371,6 +420,8 @@ pub struct FormatScheme {
     pub line_styles: Vec<Outline>,
     /// `a:effectStyleLst` (an entry without effects is `None`).
     pub effect_styles: Vec<Option<EffectList>>,
+    /// Each effect style's 3-D, in the same order (an entry stating none is `None`).
+    pub effect_3d: Vec<Option<ThreeD>>,
     /// `a:bgFillStyleLst`.
     pub background_fill_styles: Vec<Fill>,
 }

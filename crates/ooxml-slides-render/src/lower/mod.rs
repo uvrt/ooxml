@@ -226,6 +226,7 @@ impl Lowering<'_> {
                     text_transform: look.text_transform,
                     text_rect: text_rect(look),
                     effects,
+                    three_d: element.three_d.as_ref().map(paint::three_d),
                     meta: self.meta(element, scope, rel),
                 }))
             }
@@ -383,6 +384,7 @@ impl Lowering<'_> {
                 text_transform: None,
                 text_rect: None,
                 effects: None,
+                three_d: None,
                 meta: self.meta(element, scope, None),
             })));
         };
@@ -392,6 +394,7 @@ impl Lowering<'_> {
             mime: media.mime,
             effects: element.effects.as_ref().map(paint::effects),
             blip_effects: blip_effects.as_ref().map(paint::blip_effects),
+            three_d: element.three_d.as_ref().map(paint::three_d),
             src_rect: p.src_rect.map(paint::insets),
             stretch: p.stretch.map(paint::insets),
             tile: p.tile.as_ref().map(paint::tile),
@@ -423,6 +426,7 @@ impl Lowering<'_> {
             mime: media.mime,
             effects: None,
             blip_effects: None,
+            three_d: None,
             src_rect: None,
             stretch: None,
             tile: None,
@@ -446,6 +450,7 @@ fn empty_frame(meta: Meta, element: &Resolved) -> Element {
         text_transform: None,
         text_rect: None,
         effects: None,
+        three_d: None,
         meta,
     }))
 }

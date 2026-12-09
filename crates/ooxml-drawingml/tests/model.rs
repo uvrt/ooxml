@@ -276,3 +276,52 @@ fn a_graphic_frame_reads_its_placeholder_as_a_shape_does() {
     };
     assert_eq!(plain.placeholder, None);
 }
+
+/// A shape's `a:scene3d` and `a:sp3d` read with their defaults, and a theme effect style's
+/// 3-D taken where the shape states none; `a:sp3d` without a scene resolves to nothing.
+#[test]
+fn a_shape_s_3d_reads_and_resolves_over_its_effect_style() {
+    let t = tree_of(&format!(
+        r#"<p:spTree {A}><p:sp><p:nvSpPr><p:cNvPr id="2" name="s"/></p:nvSpPr><p:spPr>
+             <a:scene3d><a:camera prst="orthographicFront"/><a:lightRig rig="twoPt" dir="t"><a:rot lat="0" lon="0" rev="7200000"/></a:lightRig></a:scene3d>
+             <a:sp3d contourW="7620"><a:bevelT w="25400" h="19050"/><a:contourClr><a:srgbClr val="333333"/></a:contourClr></a:sp3d>
+           </p:spPr></p:sp></p:spTree>"#
+    ));
+    let three_d = tree::shape_tree(Some(t.root()), &tree::Compatibility::powerpoint())
+        .into_iter()
+        .find_map(|n| match n {
+            Node::Shape(s) => s.three_d,
+            _ => None,
+        })
+        .unwrap();
+    let scene = three_d.scene.as_ref().unwrap();
+    assert_eq!(
+        (scene.camera.as_str(), scene.rig.as_str(), scene.revolution),
+        ("orthographicFront", "twoPt", 7_200_000.0)
+    );
+    let shape = three_d.shape.as_ref().unwrap();
+    let top = shape.top.as_ref().unwrap();
+    assert_eq!(
+        (top.width, top.height, top.preset.as_str(), shape.material.as_str()),
+        (25400.0, 19050.0, "circle", "warmMatte")
+    );
+
+    let styled = theme::theme(
+        tree_of(&theme_xml().replace(
+            "<a:effectStyle><a:effectLst/></a:effectStyle>",
+            r#"<a:effectStyle><a:effectLst/><a:scene3d><a:camera prst="orthographicFront"/><a:lightRig rig="threePt" dir="t"/></a:scene3d><a:sp3d><a:bevelT/></a:sp3d></a:effectStyle>"#,
+        ))
+        .root(),
+    );
+    let theme_3d = styled.formats.effect_3d[0].as_ref().unwrap();
+    let context = colour_context(Some(&styled), ColourMap::new(), POWERPOINT);
+    let own = resolve::three_d(&context, Some(&three_d), Some(theme_3d), None).unwrap();
+    assert_eq!(
+        (own.rig.as_str(), own.revolution, own.contour.map(|(w, c)| (w, c.hex()))),
+        ("twoPt", 120.0, Some((7620.0, "#333333".to_owned())))
+    );
+    let from_style = resolve::three_d(&context, None, Some(theme_3d), None).unwrap();
+    assert_eq!(from_style.top.map(|b| (b.width, b.height)), Some((76200.0, 76200.0)));
+    let flat = ooxml_drawingml::source::ThreeD { scene: None, ..three_d };
+    assert!(resolve::three_d(&context, Some(&flat), None, None).is_none());
+}

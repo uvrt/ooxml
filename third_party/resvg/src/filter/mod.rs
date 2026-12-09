@@ -1049,9 +1049,15 @@ fn apply_diffuse_lighting(
 
     let light_source = transform_light_source(fe.light_source(), region, ts);
 
+    // patched in for ooxml: the device pixels a kernel unit spans.
+    let (sx, sy) = ts.get_scale();
+    let unit = fe
+        .kernel_unit_length()
+        .map_or((1.0, 1.0), |(x, y)| (x * sx, y * sy));
     lighting::diffuse_lighting(
         fe,
         light_source,
+        unit,
         input.as_ref().as_image_ref(),
         pixmap.as_image_ref_mut(),
     );
@@ -1070,9 +1076,15 @@ fn apply_specular_lighting(
 
     let light_source = transform_light_source(fe.light_source(), region, ts);
 
+    // patched in for ooxml: the device pixels a kernel unit spans.
+    let (sx, sy) = ts.get_scale();
+    let unit = fe
+        .kernel_unit_length()
+        .map_or((1.0, 1.0), |(x, y)| (x * sx, y * sy));
     lighting::specular_lighting(
         fe,
         light_source,
+        unit,
         input.as_ref().as_image_ref(),
         pixmap.as_image_ref_mut(),
     );
@@ -1265,5 +1277,47 @@ mod tests {
                 assert_eq!(full.data(), alpha.data(), "{blur:?} {:?}", (r, g, b, a));
             }
         }
+    }
+
+    // `kernelUnitLength` on the lighting primitives (patched in for ooxml: see
+    // third_party/PATCHES.md)
+
+    /// A ramp lit by a distant light it faces, drawn at `scale`: the lit grey at the ramp's
+    /// middle (242 where its slope is per user unit).
+    fn lit_ramp(kernel: &str, scale: f32) -> u8 {
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">
+            <defs><linearGradient id="g"><stop offset="0" stop-opacity="0"/><stop offset="1"/></linearGradient>
+            <filter id="f" x="0" y="0" width="40" height="20" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+            <feDiffuseLighting in="SourceAlpha" surfaceScale="10" {kernel}><feDistantLight azimuth="180" elevation="45"/>
+            </feDiffuseLighting></filter></defs>
+            <rect width="40" height="20" fill="url(#g)" filter="url(#f)"/></svg>"#
+        );
+        let tree = usvg::Tree::from_str(&svg, &usvg::Options::default()).unwrap();
+        let size = (40.0 * scale) as u32;
+        let mut pixmap = tiny_skia::Pixmap::new(size, size / 2).unwrap();
+        crate::render(
+            &tree,
+            tiny_skia::Transform::from_scale(scale, scale),
+            &mut pixmap.as_mut(),
+        );
+        pixmap.pixel(size / 2, size / 4).unwrap().red()
+    }
+
+    /// With `kernelUnitLength`, a surface is lit alike whatever the size it is drawn at;
+    /// without it, its slopes are per device pixel.
+    #[test]
+    fn a_kernel_unit_keeps_slopes_per_user_unit() {
+        let unit = "kernelUnitLength=\"1\"";
+        let (one, two, four) = (
+            lit_ramp(unit, 1.0),
+            lit_ramp(unit, 2.0),
+            lit_ramp(unit, 4.0),
+        );
+        assert!(
+            one.abs_diff(two) <= 4 && one.abs_diff(four) <= 4,
+            "{one} {two} {four}"
+        );
+        assert!(lit_ramp("", 1.0).abs_diff(lit_ramp("", 4.0)) > 10);
     }
 }

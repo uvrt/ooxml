@@ -879,10 +879,20 @@ fn convert_image_inner(
     Some(Kind::Image(Image { root }))
 }
 
+// patched in for ooxml: `kernelUnitLength`, read for the lighting primitives.
+fn convert_kernel_unit_length(fe: SvgNode) -> Option<(f32, f32)> {
+    let value = fe.attribute::<&str>(AId::KernelUnitLength)?;
+    let mut s = svgtypes::NumberListParser::from(value);
+    let x = s.next().and_then(|a| a.ok())? as f32;
+    let y = s.next().and_then(|a| a.ok()).map_or(x, |n| n as f32);
+    (x > 0.0 && y > 0.0).then_some((x, y))
+}
+
 fn convert_diffuse_lighting(fe: SvgNode, primitives: &[Primitive]) -> Option<Kind> {
     let light_source = convert_light_source(fe)?;
     Some(Kind::DiffuseLighting(DiffuseLighting {
         input: resolve_input(fe, AId::In, primitives),
+        kernel_unit_length: convert_kernel_unit_length(fe),
         surface_scale: fe.attribute(AId::SurfaceScale).unwrap_or(1.0),
         diffuse_constant: fe.attribute(AId::DiffuseConstant).unwrap_or(1.0),
         lighting_color: convert_lighting_color(fe),
@@ -903,6 +913,7 @@ fn convert_specular_lighting(fe: SvgNode, primitives: &[Primitive]) -> Option<Ki
 
     Some(Kind::SpecularLighting(SpecularLighting {
         input: resolve_input(fe, AId::In, primitives),
+        kernel_unit_length: convert_kernel_unit_length(fe),
         surface_scale: fe.attribute(AId::SurfaceScale).unwrap_or(1.0),
         specular_constant: fe.attribute(AId::SpecularConstant).unwrap_or(1.0),
         specular_exponent,

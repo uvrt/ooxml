@@ -7,8 +7,8 @@
 use super::colour::{colour, colour_node};
 use super::{int_of, num, optional_bool, or, or_str, NS_R};
 use crate::source::{
-    BlipEffects, EffectList, Fill, Glow, GradientFill, GradientKind, GradientStop, ImageFill, LineEnd, Outline,
-    PatternFill, Shadow, ShapeStyle, StyleRef, Tile,
+    Bevel, BlipEffects, EffectList, Fill, Glow, GradientFill, GradientKind, GradientStop, ImageFill, LineEnd, Outline,
+    PatternFill, Scene, Shadow, Shape3d, ShapeStyle, StyleRef, ThreeD, Tile,
 };
 use ooxml_schema::a;
 use ooxml_xml::view::{attr_ns, elements};
@@ -295,6 +295,35 @@ pub fn effects(list: Option<a::EffectList<'_>>) -> Option<EffectList> {
     };
     let any = parsed.outer_shadow.is_some() || parsed.inner_shadow.is_some();
     (any || parsed.glow.is_some() || parsed.soft_edge.is_some()).then_some(parsed)
+}
+
+/// `a:scene3d` and `a:sp3d`, `None` where neither is stated.
+pub fn three_d(scene: Option<a::Scene3d<'_>>, shape: Option<a::Shape3d<'_>>) -> Option<ThreeD> {
+    let scene = scene.map(|s| {
+        let rig = s.light_rig();
+        Scene {
+            camera: or_str(s.camera().and_then(a::Camera::preset), "orthographicFront"),
+            rig: or_str(rig.and_then(a::LightRig::rig), "threePt"),
+            direction: or_str(rig.and_then(a::LightRig::direction), "t"),
+            revolution: or(
+                rig.and_then(a::LightRig::rotation).and_then(a::Rotation::revolution),
+                0.0,
+            ),
+        }
+    });
+    let bevel = |b: a::Bevel<'_>| Bevel {
+        width: or(b.width(), 76200.0),
+        height: or(b.height(), 76200.0),
+        preset: or_str(b.preset(), "circle"),
+    };
+    let shape = shape.map(|s| Shape3d {
+        top: s.bevel_top().map(bevel),
+        bottom: s.bevel_bottom().map(bevel),
+        material: or_str(s.material(), "warmMatte"),
+        contour_width: or(s.contour_width(), 0.0),
+        contour_colour: s.contour_colour().and_then(|c| colour(Some(c.element()))),
+    });
+    (scene.is_some() || shape.is_some()).then_some(ThreeD { scene, shape })
 }
 
 /// A picture's effects from its `a:blip`, `None` where it states none.
