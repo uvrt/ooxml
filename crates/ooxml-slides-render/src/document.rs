@@ -427,7 +427,11 @@ mod tests {
     #[test]
     fn an_opaque_background_is_one_rect() {
         let parts = slide_ground(STATED, LIGHT_MAP);
-        assert!(parts.background.markup.starts_with("<rect "), "{}", parts.background.markup);
+        assert!(
+            parts.background.markup.starts_with("<rect "),
+            "{}",
+            parts.background.markup
+        );
         assert_eq!(parts.background.markup.matches("<rect ").count(), 1);
     }
 
