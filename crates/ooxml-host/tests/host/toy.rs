@@ -851,6 +851,57 @@ pub fn package() -> Arc<[u8]> {
     package_with(&[])
 }
 
+/// A toy package of about `bytes` bytes: its content types and one stored part of zeros
+/// that fills it, made up here and never committed. Its archive is written by hand so a
+/// debug build does not checksum hundreds of megabytes: the filler's CRC is left 0, as
+/// nothing reads that part.
+pub fn package_of_size(bytes: usize) -> Arc<[u8]> {
+    let types: &[u8] = b"<Types/>";
+    let filler_size = u32::try_from(bytes).unwrap();
+    let entries = [
+        (
+            "[Content_Types].xml",
+            ooxml_zip::crc32(types),
+            u32::try_from(types.len()).unwrap(),
+        ),
+        ("filler.bin", 0, filler_size),
+    ];
+    let mut out = Vec::with_capacity(bytes + 512);
+    let mut central = Vec::new();
+    for (index, (name, crc, size)) in entries.iter().enumerate() {
+        let offset = u32::try_from(out.len()).unwrap();
+        let fixed = |out: &mut Vec<u8>| {
+            out.extend_from_slice(&[20, 0, 0, 0, 0, 0, 0, 0, 33, 0]);
+            for v in [*crc, *size, *size] {
+                out.extend_from_slice(&v.to_le_bytes());
+            }
+            out.extend_from_slice(&u16::try_from(name.len()).unwrap().to_le_bytes());
+            out.extend_from_slice(&[0, 0]);
+        };
+        out.extend_from_slice(b"PK\x03\x04");
+        fixed(&mut out);
+        out.extend_from_slice(name.as_bytes());
+        if index == 0 {
+            out.extend_from_slice(types);
+        } else {
+            out.resize(out.len() + bytes, 0);
+        }
+        central.extend_from_slice(b"PK\x01\x02\x14\x03");
+        fixed(&mut central);
+        central.extend_from_slice(&[0; 10]);
+        central.extend_from_slice(&offset.to_le_bytes());
+        central.extend_from_slice(name.as_bytes());
+    }
+    let at = u32::try_from(out.len()).unwrap();
+    let length = u32::try_from(central.len()).unwrap();
+    out.extend_from_slice(&central);
+    out.extend_from_slice(b"PK\x05\x06\0\0\0\0\x02\0\x02\0");
+    out.extend_from_slice(&length.to_le_bytes());
+    out.extend_from_slice(&at.to_le_bytes());
+    out.extend_from_slice(&[0, 0]);
+    out.into()
+}
+
 /// A toy package's bytes with `parts` beside its content types.
 pub fn package_with(parts: &[(&str, &str)]) -> Arc<[u8]> {
     let mut writer = Writer::new();

@@ -17,7 +17,7 @@ use crate::own::{NotYet, OwnCall, SessionTools};
 use ooxml_session::blobs::Blob;
 use ooxml_session::{DocId, DocKind, NewDocument, PackageFormat};
 use ooxml_tools::paging::page_text;
-use ooxml_tools::{Done, Failure, Refusal, ToolError, ToolResult, WayOut};
+use ooxml_tools::{Done, Refusal, ToolError, ToolResult, WayOut};
 use serde_json::{Map, Value};
 
 /// Text a blob may hold, by type; anything else that decodes as UTF-8 is read too.
@@ -104,7 +104,7 @@ fn open_document(call: &OwnCall<'_>) -> Result<ToolResult<Value>, ToolError> {
 /// The refusal of a blob no format opened, saying where it belongs.
 fn not_opened(blob: &Blob, refused: OpenRefused, call: &OwnCall<'_>) -> ToolError {
     match refused {
-        OpenRefused::Limit(message) => ToolError::failure(Failure::Limit, message),
+        OpenRefused::Limit(error) => error.to_tool_error(),
         OpenRefused::Tool(error) => error,
         OpenRefused::Argument(message) | OpenRefused::State(message) | OpenRefused::Unreadable(message) => {
             if is_text(blob) {
@@ -208,7 +208,7 @@ fn new_document(call: &OwnCall<'_>) -> Result<ToolResult<Value>, ToolError> {
         .session
         .open_with(bytes.into(), &name, &how)
         .map_err(|refused| match refused {
-            OpenRefused::Limit(message) => ToolError::failure(Failure::Limit, message),
+            OpenRefused::Limit(error) => error.to_tool_error(),
             other => ToolError::internal(other.to_string(), "new_document:open"),
         })?;
     let opened = session

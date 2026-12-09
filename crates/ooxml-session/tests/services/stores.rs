@@ -4,7 +4,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
-use ooxml_session::blobs::{check_declared_type, check_package, image_size, sniff, BlobLimits, BlobStore};
+use ooxml_session::blobs::{check_declared_type, check_package, image_size, sniff, BlobLimits, BlobStore, LimitError};
 use ooxml_session::outputs::{ImageBudgets, Output, OutputStore};
 use ooxml_tools::TryCall;
 use ooxml_zip::{Method, NewEntry, Writer};
@@ -104,8 +104,8 @@ fn blobs_are_checked_and_handled() {
         .add(Arc::from(&b"MZ\x90\x00"[..]), "logo.png", Some("image/png"))
         .unwrap_err();
     assert_eq!(
-        declared.0,
-        "logo.png is declared image/png but its bytes are application/octet-stream"
+        declared,
+        LimitError::new("logo.png is declared image/png but its bytes are application/octet-stream")
     );
     let missing = blobs.blob("b9", &retry()).unwrap_err().to_json();
     assert_eq!(missing["code"], "not_found");
@@ -133,7 +133,8 @@ fn an_image_over_the_pixel_limit_is_refused_from_its_header() {
         ..BlobLimits::default()
     });
     let error = blobs.add(png(20, 20), "big.png", None).unwrap_err();
-    assert_eq!(error.0, "big.png is 20x20 pixels; at most 100 decoded");
+    let message = "big.png is 20x20 pixels; at most 100 decoded";
+    assert_eq!(error, LimitError::over("max_image_pixels", 100, 400, message));
 }
 
 /// `test_a_zip_bomb_is_refused_before_opening` (the package check as a blob's).
@@ -146,34 +147,42 @@ fn a_zip_bomb_is_refused_before_opening() {
         ..BlobLimits::default()
     };
     let error = check_package(&bomb, &limits, "bomb.pptx").unwrap_err();
-    assert_eq!(error.0, "bomb.pptx expands to 8388608 bytes; at most 5242880");
+    let message = "bomb.pptx expands to 8388608 bytes; at most 5242880";
+    assert_eq!(
+        error,
+        LimitError::over("max_uncompressed_bytes", 5_242_880, 8_388_608, message)
+    );
     let ratio = zip(&[("a.xml", vec![0; 4 * mb])]);
     let error = check_package(&ratio, &BlobLimits::default(), "ratio.pptx").unwrap_err();
     assert!(
-        error.0.starts_with("ratio.pptx: a.xml expands 4194304 bytes from ")
-            && error.0.ends_with("over the ratio limit")
+        error
+            .message
+            .starts_with("ratio.pptx: a.xml expands 4194304 bytes from ")
+            && error.message.ends_with("over the ratio limit")
     );
+    let bound = error.bound.unwrap();
+    assert_eq!((bound.setting, bound.limit), ("max_compression_ratio", 200));
+    assert!(bound.given > 200, "{bound:?}");
     let parts = zip(&[("a", vec![1]), ("b", vec![2]), ("c", vec![3]), ("d", vec![4])]);
     let limits = BlobLimits {
         max_parts: 3,
         ..BlobLimits::default()
     };
     assert_eq!(
-        check_package(&parts, &limits, "many.pptx").unwrap_err().0,
-        "many.pptx has 4 parts; at most 3"
+        check_package(&parts, &limits, "many.pptx").unwrap_err(),
+        LimitError::over("max_parts", 3, 4, "many.pptx has 4 parts; at most 3")
     );
     // bytes that are no ZIP archive at all: 0.1's words
     let text: Arc<[u8]> = Arc::from(&b"plain text"[..]);
     assert_eq!(
-        check_package(&text, &BlobLimits::default(), "a.xlsx").unwrap_err().0,
-        "a.xlsx is not a readable ZIP package: File is not a zip file"
+        check_package(&text, &BlobLimits::default(), "a.xlsx").unwrap_err(),
+        LimitError::new("a.xlsx is not a readable ZIP package: File is not a zip file")
     );
     let broken: Arc<[u8]> = Arc::from(&b"PK\x03\x04 not a zip"[..]);
     let error = check_package(&broken, &BlobLimits::default(), "").unwrap_err();
     assert!(
-        error.0.starts_with("the package is not a readable ZIP package: "),
-        "{}",
-        error.0
+        error.message.starts_with("the package is not a readable ZIP package: ") && error.bound.is_none(),
+        "{error:?}"
     );
 }
 

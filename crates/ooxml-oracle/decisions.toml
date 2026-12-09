@@ -88,6 +88,10 @@ id = "original-clean-grid-2026-11-28"
 reason = "the original view of a cell with a pending tcPrChange shows its old properties, clean, with the grid rebuilt; the user's decision"
 
 [[decision]]
+id = "package-limit-200mb-2026-12-08"
+reason = "the default package limit (max_package_bytes) is 200 MB: user ruling 2026-12-08; 0.1's 50 MB was never measured"
+
+[[decision]]
 id = "placeholder-first-idx-2026-12-02"
 reason = "a slide placeholder inherits from the first layout placeholder of its idx (powerpoint/observations/); lane ph4-r1, main's ruling"
 
