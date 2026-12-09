@@ -11,12 +11,12 @@ use crate::common::{call, session, session_configured, DECK};
 use ooxml_base::Limits;
 use ooxml_numfmt::Locale;
 use ooxml_opc::Package;
+use ooxml_scene::feed::{feed_svg, FeedFrame, FeedGroup};
+use ooxml_session::SessionConfig;
+use ooxml_session::{CallContext, DocId, DocKind, Session};
+use ooxml_session_slides::SlidesFormat;
 use ooxml_slides::Deck;
 use ooxml_slides_render::{render_slide, RenderOptions, SlideFonts};
-use ooxml_session::SessionConfig;
-use ooxml_session_slides::SlidesFormat;
-use ooxml_scene::feed::{feed_svg, FeedFrame, FeedGroup};
-use ooxml_session::{CallContext, DocId, DocKind, Session};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -417,8 +417,7 @@ fn the_feed_writes_a_date_field_as_render_draws_it_in_the_call_or_session_langua
         client.apply(&s.feed(&d, None, true, &context).unwrap().changes);
         let fed = texts(&client.svgs()[0].1);
         // render's drawing of the slide: the call's clock, in the call's language
-        let deck = Deck::read(Package::open(Arc::from(deck_with_a_date_field()), &Limits::default()).unwrap())
-            .unwrap();
+        let deck = Deck::read(Package::open(Arc::from(deck_with_a_date_field()), &Limits::default()).unwrap()).unwrap();
         let options = RenderOptions {
             language: Some(language.to_owned()),
             ..RenderOptions::at(ooxml_tools_slides::clock_at(date))
