@@ -30,7 +30,7 @@ use ooxml_drawingml::text::TextBody as SourceBody;
 use ooxml_drawingml::tree::Node;
 use ooxml_opc::Package;
 use ooxml_slides_layout::chart::ChartScope;
-use ooxml_slides_layout::resolve::{Element as Resolved, Layer, SlideContext};
+use ooxml_slides_layout::resolve::{Element as Resolved, Layer, SheetContext};
 use ooxml_slides_layout::text;
 use ooxml_xml::view::{self, child};
 
@@ -107,10 +107,11 @@ impl Lowering<'_> {
         if plots.is_empty() || width <= 0.0 || height <= 0.0 {
             return None;
         }
-        let slide = SlideContext::new(self.deck, self.entry).ok()??;
+        let own = self.parts.slide.or(self.parts.layout).or(self.parts.master)?;
+        let sheet = SheetContext::new(self.deck, own).ok()??;
         let resolution = SlideChart {
             lowering: self,
-            scope: slide.chart(chart.color_map_override.as_deref(), &part),
+            scope: sheet.chart(chart.color_map_override.as_deref(), &part),
             layer: element.layer,
         };
         let input = ChartInput {

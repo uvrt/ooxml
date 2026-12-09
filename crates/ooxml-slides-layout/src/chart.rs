@@ -1,5 +1,5 @@
-//! Owns: what a chart on a slide resolves through, as pptx2svg 0.3.10 resolves it
-//! (`_chart_context`, `_resolve_chart_title_text`):
+//! Owns: what a chart on a slide (or on a layout's or master's template view) resolves
+//! through, as pptx2svg 0.3.10 resolves it (`_chart_context`, `_resolve_chart_title_text`):
 //! - its colours: the chart's `c:clrMapOvr` over the master's colour map, not over the
 //!   slide's (a slide that remaps `bg1`/`tx1` for its own shapes does not remap them for a
 //!   chart that states its own mapping); else the slide's;
@@ -11,7 +11,7 @@
 //! Must not: read the chart part, or lay it out (`ooxml-chart` does, driven by the painter's
 //! lowering).
 
-use crate::resolve::{Paint, SlideContext};
+use crate::resolve::{Paint, SheetContext};
 use crate::text::ResolvedBody;
 use crate::text_chain::Holder;
 use ooxml_colour::{effective_colour_map, ColourContext, ColourMap, POWERPOINT};
@@ -20,19 +20,19 @@ use ooxml_drawingml::resolve::{self, ResolvedOutline};
 use ooxml_drawingml::source::{Fill, Outline};
 use ooxml_drawingml::text::TextBody;
 
-/// A chart's resolution on a slide.
+/// A chart's resolution on a sheet.
 pub struct ChartScope<'s> {
-    slide: &'s SlideContext<'s>,
+    sheet: &'s SheetContext<'s>,
     colours: Option<ColourContext>,
     part: String,
 }
 
-impl<'d> SlideContext<'d> {
-    /// The resolution of the chart in `part` shown on the slide, its `c:clrMapOvr` (local
+impl<'d> SheetContext<'d> {
+    /// The resolution of the chart in `part` shown on the sheet, its `c:clrMapOvr` (local
     /// names, as stated) `over`.
     #[must_use]
     pub fn chart(&self, over: Option<&[(String, String)]>, part: &str) -> ChartScope<'_> {
-        let sheet = &self.sheet;
+        let sheet = self;
         let colours = over.map(|over| {
             let over: ColourMap = over.iter().cloned().collect();
             let master = sheet.master.as_ref().and_then(|(m, _)| m.colour_map.as_ref());
@@ -40,7 +40,7 @@ impl<'d> SlideContext<'d> {
             resolve::colour_context(sheet.theme.as_ref().map(|(t, _)| t.as_ref()), map, POWERPOINT)
         });
         ChartScope {
-            slide: self,
+            sheet: self,
             colours,
             part: part.to_owned(),
         }
@@ -51,13 +51,13 @@ impl ChartScope<'_> {
     /// The chart's colours.
     #[must_use]
     pub fn colours(&self) -> &ColourContext {
-        self.colours.as_ref().unwrap_or(&self.slide.sheet.colours)
+        self.colours.as_ref().unwrap_or(&self.sheet.colours)
     }
 
     /// The theme's faces.
     #[must_use]
     pub fn fonts(&self) -> Option<&FontScheme> {
-        self.slide.sheet.theme.as_ref().map(|(t, _)| &t.fonts)
+        self.sheet.theme.as_ref().map(|(t, _)| &t.fonts)
     }
 
     /// A stated fill in the chart's colours, read in its part (a pattern missing a colour
@@ -84,7 +84,7 @@ impl ChartScope<'_> {
     /// default text style beneath it (an unstyled title in Arial), in the chart's colours.
     #[must_use]
     pub fn text(&self, body: &TextBody) -> ResolvedBody {
-        let sheet = &self.slide.sheet;
+        let sheet = self.sheet;
         sheet.held_text(
             self.colours(),
             body,
@@ -101,6 +101,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
+    use crate::resolve::SlideContext;
     use ooxml_colour::SourceColour;
     use ooxml_opc::{Limits, Package};
     use ooxml_slides::Deck;
@@ -137,12 +138,12 @@ mod tests {
         let slide = SlideContext::new(&deck, &deck.slides()[0]).unwrap().unwrap();
         // no override: the slide's own colours
         assert_eq!(
-            hex(&slide.chart(None, CHART), "tx1"),
-            hex(&slide.chart(None, CHART), "lt1")
+            hex(&slide.sheet.chart(None, CHART), "tx1"),
+            hex(&slide.sheet.chart(None, CHART), "lt1")
         );
         // an override naming only bg1: tx1 is the master's again, not the slide's
         let over = [("bg1".to_owned(), "lt1".to_owned())];
-        let scope = slide.chart(Some(&over), CHART);
+        let scope = slide.sheet.chart(Some(&over), CHART);
         assert_eq!(hex(&scope, "tx1"), hex(&scope, "dk1"));
         assert_eq!(hex(&scope, "bg1"), hex(&scope, "lt1"));
     }
@@ -158,7 +159,7 @@ mod tests {
             .try_fold(root, |e, name| child(e, name))
             .unwrap();
         let body = ooxml_drawingml::read::text::text_body(Some(rich)).unwrap();
-        let resolved = slide.chart(None, CHART).text(&body);
+        let resolved = slide.sheet.chart(None, CHART).text(&body);
         let run = &resolved.paragraphs[0].runs[0];
         assert_eq!(run.text, "Chart contract");
         assert_eq!(run.properties.font_family.as_deref(), Some("Arial"));
