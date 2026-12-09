@@ -700,6 +700,9 @@ dependencies = [
 [[package]]
 name = "ooxml-scene"
 version = "0.1.0"
+dependencies = [
+ "ooxml-base",
+]
 
 [[package]]
 name = "ooxml-schema"
@@ -718,6 +721,7 @@ dependencies = [
  "ooxml-derive",
  "ooxml-numfmt",
  "ooxml-opc",
+ "ooxml-scene",
  "ooxml-store",
  "ooxml-tools",
  "ooxml-xml",
@@ -775,6 +779,7 @@ dependencies = [
  "ooxml-fonts",
  "ooxml-numfmt",
  "ooxml-opc",
+ "ooxml-scene",
  "ooxml-session",
  "ooxml-store",
  "ooxml-tools",

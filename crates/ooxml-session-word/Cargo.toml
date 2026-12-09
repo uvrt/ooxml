@@ -18,6 +18,7 @@ ooxml-tools.workspace = true
 ooxml-tools-word.workspace = true
 ooxml-tools-pictures.workspace = true
 ooxml-session.workspace = true
+ooxml-scene.workspace = true
 ooxml-word-edit.workspace = true
 ooxml-word-model.workspace = true
 ooxml-word-layout.workspace = true

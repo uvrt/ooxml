@@ -236,7 +236,7 @@ What each crate owns, the outline of its API, and what it must not do:
 - **`ooxml-metafile`**
   - Owns: players for EMF, EMF+ and WMF that produce a scene, with Windows as the reference; DIB.
 - **`ooxml-scene`**
-  - Owns: the display list (paths, glyph runs, images, groups, clips, live-view ids). Two forms (lane P3c): the metafile players' typed nodes, and the DrawingML painter's `markup` -- elements in SVG's vocabulary with typed attribute values kept in their producer's order, because ooxml-common's string-built SVG fixes that order and the goldens are byte for byte.
+  - Owns: the display list (paths, glyph runs, images, groups, clips, live-view ids). Two forms (lane P3c): the metafile players' typed nodes, and the DrawingML painter's `markup` -- elements in SVG's vocabulary with typed attribute values kept in their producer's order, because ooxml-common's string-built SVG fixes that order and the goldens are byte for byte. Also a page or slide as the changes feed writes it (`feed`: frame, groups by durable id, pictures by content address), shared by Word's and the deck's feeds.
 - **`ooxml-render`**
   - Owns: the DrawingML painter -- drawables (a chart's, a slide's, a document's) lowered onto the scene under Word's or PowerPoint's drawing rules as data, text laid out by `ooxml-drawingml` and measured through `ooxml-fonts` (lane P3c; `ooxml-drawingml` and `ooxml-scene` share a layer, so the lowering sits above both) -- and the pieces a page painter calls directly (lane P3d): fills, outlines and effects at the page's dpi, an element's place on its page (`ShapeFrame`), Word's drawn arrowheads, a geometry as path data with its ends and cuts, symbol faces drawn as Unicode; the scene's typed SVG writer with stable ids and exact numbers; outline text.
   - Must not: re-parse SVG.
@@ -264,7 +264,7 @@ What each crate owns, the outline of its API, and what it must not do:
 - **`ooxml-tools-*`**
   - Own: each format's tools as commands, with descriptions as Markdown files beside them (`include_str!`).
 - **`ooxml-session`**
-  - Owns: sessions (documents, blobs, outputs, datasets, refs per version, roles, views); a per-document scheduler (commit queue, derived and layout owner, coalescing); the memory budget; deadlines.
+  - Owns: sessions (documents, blobs, outputs, datasets, refs per version, roles, views); a per-document scheduler (commit queue, derived and layout owner, coalescing); the memory budget; deadlines; the changes feed's call and, format-neutral, its records without history and its evictable SVG cache (`feed`).
 - **`ooxml-python`**
   - Owns: the PyO3 `Session` and `Document` handles; `call(name, json) -> (json, images)`; the specs export; the bridge from tracing to logging.
   - Must not: hold logic beyond conversion.

@@ -20,6 +20,7 @@ use super::{DrawingName, Drawn, FaceNames, GlyphSize, PagePaint, PaintedLine, Ru
 use crate::px::Px;
 use ooxml_base::Q;
 use ooxml_scene::exact::{Decimal4, Element, Value};
+pub use ooxml_scene::feed::FeedPicture;
 use ooxml_word_model::docx::VersionNames;
 use std::sync::Arc;
 
@@ -64,31 +65,6 @@ pub struct FeedDefs {
     pub scope: String,
     /// Its pictures, once each, in the order drawn.
     pub pictures: Vec<FeedPicture>,
-}
-
-/// A picture the feed draws by its content address (`href="picture:<hash>"`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FeedPicture {
-    /// Its address: the first 32 hex digits of its bytes' SHA-256 (pptx2svg's live view's
-    /// `img/<hash>`).
-    pub hash: String,
-    /// Its media type.
-    pub mime: String,
-    /// Its bytes.
-    pub bytes: Arc<[u8]>,
-}
-
-impl FeedPicture {
-    /// The address of a picture of `bytes`.
-    #[must_use]
-    pub fn address(bytes: &[u8]) -> String {
-        use std::fmt::Write;
-        let digest = ooxml_base::sha256::sha256(bytes);
-        digest.iter().take(16).fold(String::with_capacity(32), |mut out, b| {
-            let _ = write!(out, "{b:02x}");
-            out
-        })
-    }
 }
 
 impl PageDefs {

@@ -3,9 +3,18 @@
 //! ([`FeedAnswer`]: the changes in their wire shape, and the pictures new since `since` by
 //! content address with their bytes), and [`Session::feed`], which asks the document's
 //! format and says where its format keeps no feed ([`FeedError::NoFeed`]: pptx and xlsx
-//! until Phase 4).
+//! until Phase 4); and what each format's feed keeps, format-neutral: the records of the
+//! versions, without history ([`records`]: [`PageRecords`], [`DocRecords`]), and each page's
+//! SVG, latest only, in an evictable cache on the document's memory budget ([`SvgCache`]).
 //!
-//! Must not: lay out or paint (the format does), or know a format's records.
+//! Must not: lay out or paint (the format does), or know what a format's groups or blocks
+//! are.
+
+mod cache;
+pub mod records;
+
+pub use cache::SvgCache;
+pub use records::{BlockChanges, DocRecords, DocStep, PageRecords, PageSince};
 
 use crate::{CallContext, DocId, DocKind, Session, SessionError};
 use ooxml_base::Context;
