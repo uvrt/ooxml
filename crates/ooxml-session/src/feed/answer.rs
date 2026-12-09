@@ -3,12 +3,12 @@
 //! changed page's groups -- sent whole where their content changed, by offset where they only
 //! moved, by id where removed -- its order where it changed and the page list where it
 //! changed; a deck's page names its slide beside it), a `since` read as a seq of this
-//! session's ([`since_seq`]), one page's change from its records ([`page_change`]), and the
-//! answer in its wire shape ([`wire`]: `{version, state, session, token, since, full,
-//! behind?, parts, blocks: {changed, came, gone}, pages?: {list?: [{width, height, width_px,
-//! height_px, slide?}], changed: [{page, slide?,
-//! order?, groups: {id: {dy, svg}}, moved: {id: dy}, removed, defs: {id: markup},
-//! pictures}]}}`), each picture by its content address, its bytes beside the changes, once.
+//! session's ([`since_seq`]; a deck's token also names its field key, [`since_key`]), one
+//! page's change from its records ([`page_change`]), and the answer in its wire shape
+//! ([`wire`]: `{version, state, session, token, since, full, behind?, parts, blocks:
+//! {changed, came, gone}, pages?: {list?: [{width, height, width_px, height_px, slide?}],
+//! changed: [{page, slide?, order?, groups: {id: {dy, svg}}, moved: {id: dy}, removed,
+//! defs: {id: markup}, pictures}]}}`), each picture by its content address, its bytes beside the changes, once.
 //!
 //! Must not: lay out, paint or keep records (the format's feed does).
 
@@ -70,7 +70,8 @@ pub struct Changes {
     pub state: u64,
     /// The session's nonce: a `since` of another session's is stale.
     pub session: String,
-    /// What the next call's `since` is: `<session>-<version>`.
+    /// What the next call's `since` is: `<session>-<version>` (a deck's drawing adds the
+    /// field key it was made under, `~<hash>`).
     pub token: String,
     /// The `since` given.
     pub since: Option<String>,
@@ -88,10 +89,20 @@ pub struct Changes {
     pub pages: Option<PageChanges>,
 }
 
-/// `since` read: the seq of a token of this session's, `None` for another's or none.
+/// `since` read: the seq of a token of this session's, `None` for another's or none (a
+/// deck's field key, `~<hash>`, set aside: [`since_key`]).
 pub fn since_seq(since: &str, nonce: &str) -> Option<u64> {
-    let (session, seq) = since.rsplit_once('-')?;
+    let (session, seq) = since_key(since).0.rsplit_once('-')?;
     (session == nonce).then(|| seq.parse().ok()).flatten()
+}
+
+/// A token split: its `<nonce>-<seq>`, and the field key a deck's drawing it names was made
+/// under (`~<hash>`; `None` where it states none, as a document's or an older deck's token).
+pub fn since_key(since: &str) -> (&str, Option<&str>) {
+    match since.split_once('~') {
+        Some((token, key)) => (token, Some(key)),
+        None => (since, None),
+    }
 }
 
 /// One page's change: the groups `found` names, from `written`.
@@ -219,7 +230,7 @@ fn page(change: &PageChange, pictures: &mut Vec<FeedBytes>) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use super::since_seq;
+    use super::{since_key, since_seq};
 
     #[test]
     fn a_token_names_its_session_and_seq() {
@@ -227,5 +238,11 @@ mod tests {
         assert_eq!(since_seq("fedcba9876543210-42", "0123456789abcdef"), None);
         assert_eq!(since_seq("0123456789abcdef-x", "0123456789abcdef"), None);
         assert_eq!(since_seq("42", "0123456789abcdef"), None);
+        assert_eq!(since_seq("0123456789abcdef-42~a1b2c3", "0123456789abcdef"), Some(42));
+        assert_eq!(
+            since_key("0123456789abcdef-42~a1b2c3"),
+            ("0123456789abcdef-42", Some("a1b2c3"))
+        );
+        assert_eq!(since_key("0123456789abcdef-42"), ("0123456789abcdef-42", None));
     }
 }

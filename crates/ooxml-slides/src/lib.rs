@@ -37,6 +37,7 @@
 #![forbid(unsafe_code)]
 
 pub mod app;
+pub mod comments;
 pub mod copies;
 pub mod copies_of;
 mod deck;

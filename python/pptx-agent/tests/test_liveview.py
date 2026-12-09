@@ -1,8 +1,9 @@
 """A deck's live view over the changes feed (lane CSL3): a client that starts empty and applies
 each answer by slide rebuilds every slide as a session that opens the deck's saved bytes
 afresh paints it, byte for byte, over seeded edits (shapes added, slides added, moved and
-deleted, undos); a moved slide keeps its drawing by its ``sldId``; readers on threads while
-writers edit (on 3.15t with the GIL off too) each get one version and end at the head."""
+deleted, undos); the token carries its field key through; a moved slide keeps its drawing by
+its ``sldId``; readers on threads while writers edit (on 3.15t with the GIL off too) each get
+one version and end at the head."""
 
 from __future__ import annotations
 
@@ -99,6 +100,25 @@ def test_a_moved_slide_keeps_its_drawing_by_its_slide_id(opened):
     assert {slide: client.svg(slide) for slide in client.slides} == drawn
     assert [change["slide"] for change in answer["pages"]["changed"]] == client.changed(answer)
     _same_slides(client, box, session, d1, "after the move")
+
+
+def test_the_client_carries_the_token_with_its_field_key_through(opened):
+    box, session, d1 = opened
+    client = FeedClient()
+    first = client.update(session, d1)
+    # <nonce>-<seq>~<key>: the key names what the drawing's date fields show
+    nonce_seq, key = client.token.split("~")
+    assert nonce_seq == f"{first['session']}-{first['version']}" and key
+    slide = client.slides[0]
+    assert _shape(box, session, d1, slide, 1).ok
+    answer = client.update(session, d1)
+    assert answer["since"] == f"{nonce_seq}~{key}" and not answer["full"]
+    assert client.changed(answer) == [slide]
+    assert client.token.endswith(f"~{key}")
+    _same_slides(client, box, session, d1, "after the shape")
+    # an older token, of no key, is still answered as a delta
+    older = changes(session, d1, since=client.token.split("~")[0])
+    assert not older["full"] and older["token"] == client.token
 
 
 def test_pictures_embed_and_a_word_document_is_refused_with_the_way_out(opened):

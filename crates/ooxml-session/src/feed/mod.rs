@@ -14,7 +14,7 @@ mod answer;
 mod cache;
 pub mod records;
 
-pub use answer::{page_change, since_seq, wire, Changes, GroupSvg, PageChange, PageChanges};
+pub use answer::{page_change, since_key, since_seq, wire, Changes, GroupSvg, PageChange, PageChanges};
 pub use cache::SvgCache;
 pub use records::{BlockChanges, DocRecords, DocStep, PageRecords, PageSince};
 

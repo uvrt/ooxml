@@ -432,3 +432,156 @@ fn the_feed_writes_a_date_field_as_render_draws_it_in_the_call_or_session_langua
     assert_ne!(seen[0], seen[1]);
     assert_ne!(seen[0], seen[2]);
 }
+
+/// A call dated `date` in `locale`.
+fn asked(date: &str, locale: &Locale) -> CallContext {
+    CallContext {
+        date: Some(date.to_owned()),
+        locale: Some(locale.clone()),
+        ..CallContext::default()
+    }
+}
+
+fn german() -> Locale {
+    Locale::new(',', '.', "dmy", "de-DE", ';').unwrap()
+}
+
+fn french() -> Locale {
+    Locale::new(',', ' ', "dmy", "fr-FR", ';').unwrap()
+}
+
+/// The text `render` draws on the first slide of `s`'s deck `d` as it now stands, at `date`
+/// in `locale`'s language.
+fn rendered(s: &Session, d: &DocId, date: &str, locale: &Locale) -> Vec<String> {
+    let bytes = s.save(d).unwrap();
+    let deck = Deck::read(Package::open(Arc::from(bytes.as_slice()), &Limits::default()).unwrap()).unwrap();
+    let options = RenderOptions {
+        language: Some(locale.language.to_string()),
+        ..RenderOptions::at(ooxml_tools_slides::clock_at(date))
+    };
+    let drawn = render_slide(&deck, &deck.slides()[0], &SlideFonts::of_deck(&deck), &options)
+        .unwrap()
+        .unwrap();
+    texts(&drawn.svg)
+}
+
+/// `client`'s answer since its token, asked in `context`, applied; the answer.
+fn update(s: &Session, d: &DocId, client: &mut Client, context: &CallContext) -> Map<String, Value> {
+    let answer = s.feed(d, client.token.as_deref(), true, context).unwrap().changes;
+    client.apply(&answer);
+    answer
+}
+
+/// Each changed slide's groups sent whole, by `sldId`.
+fn groups_sent(answer: &Map<String, Value>) -> Vec<(u64, usize)> {
+    answer["pages"]["changed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| (p["slide"].as_u64().unwrap(), p["groups"].as_object().unwrap().len()))
+        .collect()
+}
+
+/// The ruling on the CSL3 follow-up: one client's view follows each ask's language and date
+/// in one session -- the slide with the date field sent again with only its date's group,
+/// as `render` draws it each time -- and an edit after keeps it so.
+#[test]
+fn a_client_view_follows_each_asks_language_and_date() {
+    let s = session();
+    let d = s
+        .open(Arc::from(deck_with_a_date_field()), DocKind::Pptx, "deck.pptx")
+        .unwrap();
+    let (day, next_day) = ("2026-03-04T09:00:00Z", "2026-03-05T09:00:00Z");
+    let mut client = Client::default();
+    let first = update(&s, &d, &mut client, &asked(day, &german()));
+    assert!(first["token"].as_str().unwrap().contains('~'));
+    assert_eq!(texts(&client.svgs()[0].1), rendered(&s, &d, day, &german()));
+    let before = texts(&client.svgs()[0].1);
+    for (date, locale) in [(day, french()), (next_day, french()), (next_day, german())] {
+        let answer = update(&s, &d, &mut client, &asked(date, &locale));
+        assert_eq!(answer["full"], json!(false));
+        assert_eq!(groups_sent(&answer), vec![(256, 1)], "{date} {}", locale.language);
+        assert_eq!(texts(&client.svgs()[0].1), rendered(&s, &d, date, &locale));
+    }
+    assert_ne!(texts(&client.svgs()[0].1), before);
+    // an edit on the slide, asked in French: the slide's drawings under other keys were let
+    // go with its old painting, so it is sent whole
+    shape(&s, &d.to_string(), "256", 1);
+    let answer = update(&s, &d, &mut client, &asked(next_day, &french()));
+    assert_eq!(groups_sent(&answer), vec![(256, client.slides[&256].groups.len())]);
+    assert_eq!(texts(&client.svgs()[0].1), rendered(&s, &d, next_day, &french()));
+    assert_eq!(client.svgs(), afresh_at(&s, &d, next_day, &french()));
+}
+
+/// The deck as a session that opens its saved bytes afresh paints it at `date` in `locale`.
+fn afresh_at(s: &Session, d: &DocId, date: &str, locale: &Locale) -> Vec<(u32, String)> {
+    let bytes = s.save(d).unwrap();
+    let other = session();
+    let o = other
+        .open(Arc::from(bytes.as_slice()), DocKind::Pptx, "again.pptx")
+        .unwrap();
+    let mut client = Client::default();
+    update(&other, &o, &mut client, &asked(date, locale));
+    client.svgs()
+}
+
+/// A clock that moved without changing what the date fields show sends nothing, and keeps
+/// the token's key.
+#[test]
+fn a_clock_that_moved_without_changing_the_dates_sends_nothing() {
+    let s = session();
+    let d = s
+        .open(Arc::from(deck_with_a_date_field()), DocKind::Pptx, "deck.pptx")
+        .unwrap();
+    let mut client = Client::default();
+    let first = update(&s, &d, &mut client, &asked("2026-03-04T09:00:00Z", &german()));
+    let later = update(&s, &d, &mut client, &asked("2026-03-04T17:45:12Z", &german()));
+    assert_eq!(later["full"], json!(false));
+    assert_eq!(groups_sent(&later), vec![]);
+    assert_eq!(later["token"], first["token"]);
+}
+
+/// Two clients in different languages, asking in turn over edits, each see their own
+/// language's dates, as `render` draws them.
+#[test]
+fn two_clients_in_different_languages_alternating_each_see_their_own() {
+    let s = session();
+    let d = s
+        .open(Arc::from(deck_with_a_date_field()), DocKind::Pptx, "deck.pptx")
+        .unwrap();
+    let day = "2026-03-04T09:00:00Z";
+    let mut clients = [(Client::default(), german()), (Client::default(), french())];
+    for round in 0..3 {
+        for (client, locale) in &mut clients {
+            let answer = update(&s, &d, client, &asked(day, locale));
+            if round > 0 {
+                // only the edit's groups: the date's are the client's own already
+                assert_eq!(groups_sent(&answer), vec![(256, 1)], "round {round}");
+            }
+            assert_eq!(texts(&client.svgs()[0].1), rendered(&s, &d, day, locale));
+            assert_eq!(client.svgs(), afresh_at(&s, &d, day, locale));
+        }
+        shape(&s, &d.to_string(), "256", round + 1);
+    }
+}
+
+/// A token of an older deck feed, with no field key: the slides that may show a date field
+/// are sent whole, under the ask's key.
+#[test]
+fn an_old_token_without_a_key_gets_the_date_field_slides() {
+    let s = session();
+    let d = s
+        .open(Arc::from(deck_with_a_date_field()), DocKind::Pptx, "deck.pptx")
+        .unwrap();
+    let day = "2026-03-04T09:00:00Z";
+    let mut client = Client::default();
+    update(&s, &d, &mut client, &asked(day, &german()));
+    let groups = client.slides[&256].groups.len();
+    let token = client.token.clone().unwrap();
+    client.token = Some(token.split('~').next().unwrap().to_owned());
+    let answer = update(&s, &d, &mut client, &asked(day, &french()));
+    assert_eq!(answer["full"], json!(false));
+    assert_eq!(groups_sent(&answer), vec![(256, groups)]);
+    assert_eq!(texts(&client.svgs()[0].1), rendered(&s, &d, day, &french()));
+    assert!(answer["token"].as_str().unwrap().contains('~'));
+}
