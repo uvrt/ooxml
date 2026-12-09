@@ -401,16 +401,17 @@ fn weight_of(published: &Published) -> usize {
 }
 
 /// What the feed paints a slide with: its members marked for an editor (their resources
-/// scoped to each, no positions), no hyperlinks, pictures by content address, date fields at
-/// the call's date (kept for every later painting, so a slide painted again is the same).
+/// scoped to each, no positions), no hyperlinks, pictures by content address, and date fields
+/// as `render` draws them -- at the call's date (else the session's clock), in the call's
+/// language (else the session's, else `en-US`, as a tool call's) -- kept for every later
+/// painting, so a slide painted again is the same.
 fn feed_options(ask: &FeedAsk<'_>) -> RenderOptions {
     RenderOptions {
         hyperlinks: false,
         edit_marks: true,
         pictures_by_address: true,
-        ..RenderOptions::at(ooxml_tools_slides::clock_at(
-            ask.call.date.as_deref().unwrap_or_default(),
-        ))
+        language: Some(ask.locale.map_or("en-US", |l| l.language.as_ref()).to_owned()),
+        ..RenderOptions::at(ooxml_tools_slides::clock_at(ask.date))
     }
 }
 

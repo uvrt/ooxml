@@ -1,5 +1,5 @@
-//! Owns: a resolved slide lowered to drawable elements, as pptx2svg 0.3.10's `resolve/view.py`
-//! hands its elements to the painter:
+//! Owns: a resolved slide (or a layout's or master's template view) lowered to drawable
+//! elements, as pptx2svg 0.3.10's `resolve/view.py` hands its elements to the painter:
 //! - each shown member of the slide, its layout and its master, in drawing order, with what
 //!   addresses it: `data-pptx-id` as its layer's prefix (`mst:`, `lay:`, the slide's `sldId`
 //!   and a point) and its `cNvPr@id` as stated, `data-pptx-path` as its index path in its
@@ -43,23 +43,27 @@ use ooxml_drawingml::resolve::Resolved as ResolvedFill;
 use ooxml_drawingml::source::{Geometry, GeometrySpec, ImageFill};
 use ooxml_drawingml::tree::Node;
 use ooxml_slides::model::{LayoutPart, MasterPart, SlidePart};
-use ooxml_slides::{Deck, SlideEntry, SlidesError};
+use ooxml_slides::{Deck, Sheet, SlidesError};
 use ooxml_slides_layout::resolve::{
     Element as Resolved, Kind, Layer, Paint, ResolvedSlide, ShapeLook, TableCellLook, TableLook,
 };
-use ooxml_slides_layout::Fitting;
+use ooxml_slides_layout::{Fitting, SheetParts};
 use std::sync::Arc;
 
-/// A slide lowered: its background's fill and its elements, in drawing order.
+/// A sheet lowered: its background's fill and its elements, in drawing order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Lowered {
     /// The background's fill, where any part states one.
     pub background: Option<Fill>,
     /// The elements.
     pub elements: Vec<Element>,
+    /// For each of `elements` the lowering made, in order, the index of the resolved member it
+    /// was lowered from (a member that lowers to nothing has none; an element a painter adds
+    /// after them, a template view's tag, has none either).
+    pub sources: Vec<usize>,
 }
 
-/// The parts a slide's members are read in, by layer.
+/// The parts a sheet's members are read in, by layer.
 struct Sheets {
     slide: Option<Arc<SlidePart>>,
     layout: Option<Arc<LayoutPart>>,
@@ -81,51 +85,64 @@ struct Scope<'s> {
     diagram: Option<&'s str>,
 }
 
-/// One slide's lowering.
+/// One sheet's lowering.
 struct Lowering<'a> {
     deck: &'a Deck,
-    entry: &'a SlideEntry,
+    parts: SheetParts<'a>,
+    address: Sheet,
     fitting: &'a Fitting<'a>,
     sheets: Sheets,
     pictures: media::Pictures<'a>,
 }
 
-/// `slide`, slide `entry` of `deck` resolved, lowered, its text fitted by `fitting`.
+/// `resolved`, the sheet `address` of `deck` (a slide, or a layout's or master's template
+/// view) resolved, its members read in `parts`, lowered, its text fitted by `fitting`. A
+/// slide's own members are addressed under its id (`256.4`), a layout's under `lay:` and a
+/// master's under `mst:`, on a slide and on a template view alike (as 0.3.10 addresses them).
 ///
 /// # Errors
 /// The package's error for a part it cannot read.
-pub fn lower_slide(
+pub fn lower_sheet(
     deck: &Deck,
-    entry: &SlideEntry,
-    slide: &ResolvedSlide,
+    parts: SheetParts<'_>,
+    address: Sheet,
+    resolved: &ResolvedSlide,
     fitting: &Fitting<'_>,
 ) -> Result<Lowered, SlidesError> {
-    let layout = match entry.layout.as_deref() {
+    let slide = match parts.slide {
+        Some(part) => deck.slide_part(part)?,
+        None => None,
+    };
+    let layout = match parts.layout {
         Some(part) => deck.layout(part)?,
         None => None,
     };
-    let master = match entry.master.as_deref() {
+    let master = match parts.master {
         Some(part) => deck.master(part)?,
         None => None,
     };
     let lowering = Lowering {
         deck,
-        entry,
+        parts,
+        address,
         fitting,
-        sheets: Sheets {
-            slide: deck.slide_part(&entry.part)?,
-            layout,
-            master,
-        },
+        sheets: Sheets { slide, layout, master },
         pictures: media::Pictures::new(deck),
     };
+    let (mut elements, mut sources) = (Vec::new(), Vec::new());
+    for (index, element) in resolved.elements.iter().enumerate() {
+        if let Some(lowered) = lowering
+            .sheet(element.layer)
+            .and_then(|scope| lowering.element(element, scope))
+        {
+            elements.push(lowered);
+            sources.push(index);
+        }
+    }
     Ok(Lowered {
-        background: slide.background.as_ref().and_then(|p| lowering.fill(p)),
-        elements: slide
-            .elements
-            .iter()
-            .filter_map(|e| lowering.element(e, lowering.sheet(e.layer)?))
-            .collect(),
+        background: resolved.background.as_ref().and_then(|p| lowering.fill(p)),
+        elements,
+        sources,
     })
 }
 
@@ -147,9 +164,9 @@ impl Lowering<'_> {
     fn sheet(&self, layer: Layer) -> Option<Scope<'_>> {
         let s = &self.sheets;
         let (shapes, part) = match layer {
-            Layer::Slide => (&s.slide.as_ref()?.sheet.shapes, self.entry.part.as_str()),
-            Layer::Layout => (&s.layout.as_ref()?.sheet.shapes, self.entry.layout.as_deref()?),
-            Layer::Master => (&s.master.as_ref()?.sheet.shapes, self.entry.master.as_deref()?),
+            Layer::Slide => (&s.slide.as_ref()?.sheet.shapes, self.parts.slide?),
+            Layer::Layout => (&s.layout.as_ref()?.sheet.shapes, self.parts.layout?),
+            Layer::Master => (&s.master.as_ref()?.sheet.shapes, self.parts.master?),
             Layer::Notes => return None,
         };
         Some(Scope {
@@ -165,7 +182,7 @@ impl Lowering<'_> {
         match layer {
             Layer::Master => "mst:".to_owned(),
             Layer::Layout => "lay:".to_owned(),
-            Layer::Slide | Layer::Notes => format!("{}.", self.entry.id),
+            Layer::Slide | Layer::Notes => format!("{}.", self.address),
         }
     }
 

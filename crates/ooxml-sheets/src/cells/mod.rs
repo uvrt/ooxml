@@ -15,6 +15,7 @@ mod at;
 mod looks;
 mod serial;
 mod stored;
+mod stream;
 mod structure;
 
 pub(crate) use at::CellsAt;
@@ -22,6 +23,7 @@ pub(crate) use at::CellsAt;
 pub use looks::{is_volatile, looks_like_date, looks_like_number, text_date, text_number, ReadSettings};
 pub use serial::{day_serial, is_real_day, serial_day, serial_text};
 pub use stored::{stored_sheet, Stored, StoredCell, StoredSheet, StoredValue};
+pub use stream::read_area_rows;
 pub use structure::{ConditionalFormat, RuleNode, SheetStructure};
 
 use crate::address::names::{cell_parts, column_number, number};
@@ -533,26 +535,39 @@ impl AreaCells {
                     .zip(area.first.column..)
                     .map(|(cell, column)| match cell {
                         Some(cell) => Some(cell),
-                        None => fill(TypedCell {
-                            cell: Cell { row, column },
-                            address: crate::address::format_cell(sheet, row, column),
-                            v: CellData::Blank,
-                            t: ValueType::Blank,
-                            issue: None,
-                            hidden: sheet_hidden
-                                || hidden_rows.contains(&row)
-                                || hidden_columns.iter().any(|(a, b)| (*a..=*b).contains(&column)),
-                            at_limit: false,
-                            serial: None,
-                            format: None,
-                            formula: None,
-                            rich: None,
-                        }),
+                        None => fill(blank(
+                            sheet,
+                            Cell { row, column },
+                            sheet_hidden || hidden_rows.contains(&row) || hidden_by(hidden_columns, column),
+                        )),
                     })
                     .collect()
             })
             .collect()
     }
+}
+
+/// The blank [`AreaCells::filled`] gives at `cell` of `sheet` (as an address writes it), a
+/// cell the sheet does not store: `hidden` as its sheet, row or column is.
+fn blank(sheet: &str, cell: Cell, hidden: bool) -> TypedCell {
+    TypedCell {
+        cell,
+        address: crate::address::format_cell(sheet, cell.row, cell.column),
+        v: CellData::Blank,
+        t: ValueType::Blank,
+        issue: None,
+        hidden,
+        at_limit: false,
+        serial: None,
+        format: None,
+        formula: None,
+        rich: None,
+    }
+}
+
+/// Whether `hidden_columns` (first and last, a pass's `cols`) hide `column`.
+fn hidden_by(hidden_columns: &[(u32, u32)], column: u32) -> bool {
+    hidden_columns.iter().any(|(a, b)| (*a..=*b).contains(&column))
 }
 
 /// The cells `sheet` stores in `area`, typed with `settings`, in one pass of the sheet that
