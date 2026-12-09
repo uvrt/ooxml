@@ -8,7 +8,7 @@ over ``sample-cjk``'s fifteen lines, and 1.5% for a string of nothing but kerned
 early and then does it again on the next line.  ``text/wrap.py``'s
 ``WRAP_TOLERANCE_RATIO`` existed only to absorb it.
 
-Like :mod:`pptx2svg.text.metrics`, this is *generated* -- by ``tools/extract_font_metrics.py``
+Like :mod:`pptx2svg.text.metrics`, this is *generated* -- by ``crates/ooxml-fonts/tools/extract_font_metrics.py``
 from the same font files the rasteriser is handed -- and for the same reason: a hand-kept
 table drifts from the face silently.  **A kern value is a measurement, not font
 software**, which is the footing the Office faces' advance widths already stand on; no

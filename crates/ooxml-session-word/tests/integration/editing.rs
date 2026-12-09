@@ -861,3 +861,86 @@ fn parts_given_without_ids_are_read_stamped_and_keep_the_ids_of_what_they_kept()
     assert_eq!(paragraph_ids(&s, &d), now);
     assert!(body_of(&s, &d).contains(&format!("w14:paraId=\"{}\"", &now[1][2..])));
 }
+
+/// Still time for a made-up document's store.
+struct Still;
+
+impl ooxml_store::Clock for Still {
+    fn monotonic(&self) -> Duration {
+        Duration::ZERO
+    }
+}
+
+/// `package`, a made-up document no edit could leave (the editor refuses a version it cannot
+/// read): the clean document opened, then `broken` applied as a change no reading checks, as
+/// the head of a store of its own.
+fn head_of(package: ooxml_opc::Package, broken: &ooxml_word_edit::Change) -> ooxml_session::AnyVersion {
+    use ooxml_store::DocModel;
+    let mut doc = ooxml_word_edit::WordDoc::open(package, Arc::new(crate::common::Memos)).unwrap();
+    doc.apply(broken).unwrap();
+    let store = ooxml_store::Store::new(doc, ooxml_store::StoreConfig::default(), Arc::new(Still));
+    ooxml_session::AnyVersion::of(store.snapshot(), package_of)
+}
+
+/// `doc`'s package.
+fn package_of(doc: &ooxml_word_edit::WordDoc) -> &ooxml_opc::Package {
+    doc.package()
+}
+
+#[test]
+fn a_version_that_cannot_be_read_refuses_the_save_and_its_checks_name_the_part_never_nothing() {
+    const MAIN: &str = "word/document.xml";
+    let s = session();
+    let bytes = docx(&paragraph("11111111", "one"));
+    let d = s.open(Arc::clone(&bytes), DocKind::Docx, "a.docx").unwrap();
+    let doc = s.format_doc(&d).unwrap();
+    let given = ooxml_opc::Package::open(bytes, &Limits::default()).unwrap();
+    let head = doc.stored().head();
+    assert_eq!(doc.validation(&head).unwrap().to_json()["new"], json!([]));
+    let unreadable = |part: &str| {
+        let message = format!("[unreadable_part] {part}: it cannot be read, so it was not checked");
+        (
+            json!({"new": [{"code": "unreadable_part", "part": part, "element": part,
+                "message": message, "severity": "problem"}], "fixed": [], "baseline": 0}),
+            vec![message],
+        )
+    };
+    let context = CallContext::default();
+    let (token, clock) = (ooxml_session::CancelToken::new(), Fixed);
+    let cancel = ooxml_session::CallCancel::new(&context, &token, &clock);
+    let cut = |part: &str, xml: &'static [u8]| ooxml_word_edit::Change::Bytes {
+        part: Arc::from(part),
+        bytes: Arc::from(xml),
+    };
+    // gone, the main part is read as a dangling relationship: checked, not skipped
+    let gone = json!({"new": [{"code": "dangling-relationship", "part": "/",
+        "element": "officeDocument -> word/document.xml",
+        "message": "[dangling-relationship] /: officeDocument -> word/document.xml", "severity": "problem"},
+        {"code": "override-without-part", "part": "[Content_Types].xml", "element": MAIN,
+        "message": "[override-without-part] [Content_Types].xml: word/document.xml", "severity": "problem"}],
+        "fixed": [], "baseline": 0});
+    let gone = (
+        gone.clone(),
+        vec![
+            "[dangling-relationship] /: officeDocument -> word/document.xml".to_owned(),
+            "[override-without-part] [Content_Types].xml: word/document.xml".to_owned(),
+        ],
+    );
+    for (broken, (validate, refused)) in [
+        // its XML cut short: the error names the part
+        (cut(MAIN, b"<w:document"), unreadable(MAIN)),
+        (cut("_rels/.rels", b"<Relationships"), unreadable("_rels/.rels")),
+        (ooxml_word_edit::Change::Remove { part: Arc::from(MAIN) }, gone),
+    ] {
+        let at = head_of(given.clone(), &broken);
+        assert_eq!(doc.validation(&at).unwrap().to_json(), validate, "{broken:?}");
+        let checks = doc.checks(&at, None, &[], &context).unwrap();
+        assert_eq!(checks["validate"], validate, "{broken:?}");
+        let batch = doc.batch_checks(Some(&head), &at, None, &context, &cancel).unwrap();
+        assert_eq!(batch["validate"], validate, "{broken:?}");
+        match doc.save(&at, true) {
+            Err(SessionError::NewProblems { new }) => assert_eq!(new, refused, "{broken:?}"),
+            other => panic!("{broken:?}: {other:?}"),
+        }
+    }
+}

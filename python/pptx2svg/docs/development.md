@@ -57,19 +57,19 @@ pytest tests/test_vrt.py --update-snapshots    # then read the diff
 ```
 
 The metrics table, now `ooxml_common/text/metrics.py` in ooxml-common, is **generated**
-from the font files in `packages/pptx2svg-fonts` by a tool that stayed here, and the tool
+from the font files in `python/ooxml-fonts` by a tool in `crates/ooxml-fonts/tools`, which
 writes into whichever ooxml-common is installed -- the editable sibling checkout. Do not
 edit the table by hand:
 
 ```bash
-python3 tools/extract_font_metrics.py --check    # fails if the table has drifted
-python3 tools/extract_font_metrics.py --write    # regenerate
+python3 crates/ooxml-fonts/tools/extract_font_metrics.py --check    # fails if the table has drifted
+python3 crates/ooxml-fonts/tools/extract_font_metrics.py --write    # regenerate
 ```
 
-A test runs `--check`, so a font update that is not accompanied by a regenerated table
+ooxml-common's `tests/test_generators.py` runs `--check`, so a font update that is not accompanied by a regenerated table
 fails the suite rather than silently making layout wrong. The same idea applies to the
 two other generated tables: ooxml-common's `drawingml/preset_specs.py` and
-`drawingml/presets.py` come from `tools/derive_preset_geometry.py`, and its
-`drawingml/table_styles.py` from `tools/derive_table_styles.py`, which measures the styles by rendering them through
+`drawingml/presets.py` come from `crates/ooxml-drawingml/tools/derive_preset_geometry.py`, and its
+`drawingml/table_styles.py` from `crates/ooxml-drawingml/tools/derive_table_styles.py`, which measures the styles by rendering them through
 PowerPoint. Edit the tool, not the table.
 

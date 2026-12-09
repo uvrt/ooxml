@@ -288,9 +288,9 @@ pub struct SheetContext<'d> {
     /// The master above the sheet (a notes page's notes master), or the master that is the
     /// sheet: its text styles and colour map; its placeholders are inherited from only where
     /// it is above.
-    master: Option<(Arc<MasterPart>, String)>,
-    theme: Option<(Arc<Theme>, String)>,
-    colours: ColourContext,
+    pub(crate) master: Option<(Arc<MasterPart>, String)>,
+    pub(crate) theme: Option<(Arc<Theme>, String)>,
+    pub(crate) colours: ColourContext,
     /// Whether a hidden member resolves too (by address) or shows as nothing (on a slide).
     hidden_too: bool,
 }
@@ -751,17 +751,24 @@ impl<'d> SheetContext<'d> {
         let font_ref = matches!(holder, Holder::Shape | Holder::Diagram)
             .then(|| text::font_ref_style(style.and_then(|s| s.font.as_ref())))
             .flatten();
-        self.held_text(body, holder, kind, (layout, master), font_ref.as_ref(), part)
+        self.held_text(
+            &self.colours,
+            body,
+            (holder, kind),
+            (layout, master),
+            font_ref.as_ref(),
+            part,
+        )
     }
 
-    /// A body held by `holder` (a placeholder of type `kind`) through its chain: `inherited`
-    /// the layout's and master's placeholder bodies, `extra` a shape's `fontRef` or a table
-    /// style's `a:tcTxStyle` as a list style.
-    fn held_text(
+    /// A body held by `holder` (a placeholder of type `kind`) through its chain, in `colours`
+    /// (the sheet's, or a chart's): `inherited` the layout's and master's placeholder bodies,
+    /// `extra` a shape's `fontRef` or a table style's `a:tcTxStyle` as a list style.
+    pub(crate) fn held_text(
         &self,
+        colours: &ColourContext,
         body: &TextBody,
-        holder: Holder,
-        kind: Option<&str>,
+        (holder, kind): (Holder, Option<&str>),
         inherited: PlaceholderBodies<'_>,
         extra: Option<&ListStyle>,
         part: &str,
@@ -788,7 +795,7 @@ impl<'d> SheetContext<'d> {
                 .and_then(|r| r.get(rel).map(|r| r.target.clone()))
         };
         let at = Resolving {
-            colours: &self.colours,
+            colours,
             fonts: self.theme.as_ref().map(|(t, _)| &t.fonts),
             plain: kind.is_none() && extra.is_none(),
             link: &link,
@@ -931,7 +938,7 @@ impl<'d> SheetContext<'d> {
 
 /// A slide's parts and colours, for resolving the slide as it shows.
 pub struct SlideContext<'d> {
-    sheet: SheetContext<'d>,
+    pub(crate) sheet: SheetContext<'d>,
     entry: &'d SlideEntry,
     slide: Arc<SlidePart>,
 }

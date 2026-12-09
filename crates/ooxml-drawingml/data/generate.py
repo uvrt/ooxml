@@ -3,7 +3,7 @@
 source).
 
 ``presets.tsv``: every ECMA-376 preset geometry, as ``ooxml_common.drawingml.presets.PRESETS``
-holds it (compiled by pptx2svg's ``tools/derive_preset_geometry.py`` from the
+holds it (compiled by ``crates/ooxml-drawingml/tools/derive_preset_geometry.py`` from the
 specification's ``presetShapeDefinitions.xml``, SHA-256 pinned there), with its text
 rectangle from ``ooxml_common.drawingml.preset_text_rects.PRESET_TEXT_RECTS``. One record a
 line, tab separated, in the Python tables' order:

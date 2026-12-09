@@ -22,7 +22,7 @@ class Limits:
 
     # documents and inputs
     max_documents: int = 4
-    max_package_bytes: int = 50 * MB
+    max_package_bytes: int = 200 * MB
     max_total_document_bytes: int = 200 * MB
     max_parts: int = 2000
     max_uncompressed_bytes: int = 500 * MB

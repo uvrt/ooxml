@@ -373,42 +373,15 @@ def test_actionButtonHome_draws_a_house_in_the_symbol_box():
 # The generated table
 #
 # `src/pptx2svg/render/preset_specs.py` is compiled from ECMA-376's own
-# `presetShapeDefinitions.xml` by `tools/derive_preset_geometry.py`.  The spec file is not
-# redistributed here, so these tests cannot recompile it; what they can do is hold the
-# generated data, the tool's manifest and the renderer's registry in agreement, so that a
-# hand-edit or a half-finished regeneration fails loudly.
+# `presetShapeDefinitions.xml` by `crates/ooxml-drawingml/tools/derive_preset_geometry.py`
+# (ooxml-common's tests/test_generators.py holds the table to that tool).  These tests hold
+# the generated data and the renderer's registry in agreement.
 # --------------------------------------------------------------------------------------
-
-import importlib.util  # noqa: E402
-from pathlib import Path  # noqa: E402
 
 from pptx2svg.render.preset_specs import PRESET_SPECS  # noqa: E402
 
 KNOWN_FILL_MODES = {"norm", "none", "lighten", "lightenLess", "darken", "darkenLess"}
 COMMAND_ARITY = {"M": 2, "L": 2, "A": 4, "Q": 4, "C": 6, "Z": 0}
-
-
-def load_tool():
-    path = Path(__file__).resolve().parent.parent / "tools/derive_preset_geometry.py"
-    spec = importlib.util.spec_from_file_location("derive_preset_geometry", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def test_the_generated_table_holds_exactly_what_the_tool_was_asked_for():
-    tool = load_tool()
-    assert sorted(PRESET_SPECS) == sorted(tool.SPEC_DRIVEN)
-    assert len(tool.SPEC_DRIVEN) == len(set(tool.SPEC_DRIVEN)), "duplicate in SPEC_DRIVEN"
-
-
-def test_the_generated_table_records_the_source_it_was_compiled_from():
-    """A shape that looks wrong gets diffed against the spec, so the file has to say
-    which edition it came from -- and that has to be the edition the tool accepts."""
-    tool = load_tool()
-    # The table moved to ooxml-common; the tool that writes it did not.
-    source = Path(importlib.util.find_spec("ooxml_common.drawingml.preset_specs").origin)
-    assert tool.SOURCE_SHA256["presetShapeDefinitions.xml"] in source.read_text(encoding="utf-8")
 
 
 def test_every_generated_preset_reaches_the_renderer():

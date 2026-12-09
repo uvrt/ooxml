@@ -13,7 +13,7 @@
 
 use crate::session::HostSession;
 use ooxml_base::pyfmt::repr_str;
-use ooxml_session::blobs::check_package;
+use ooxml_session::blobs::{check_package, LimitError};
 use ooxml_session::outputs::Output;
 use ooxml_session::{CallContext, Direction, DocId, DocKind, Format, SessionError};
 use ooxml_tools::ToolError;
@@ -69,9 +69,10 @@ pub enum OpenRefused {
     /// opens, a state refused.
     #[error("{0}")]
     Argument(String),
-    /// A limit broken: the package's, or the session's room for documents.
+    /// A limit broken: the package's, or the session's room for documents; its numbers
+    /// where it has them.
     #[error("{0}")]
-    Limit(String),
+    Limit(LimitError),
     /// Bytes no format opens: none takes them, or the one that does cannot read them.
     #[error("{0}")]
     Unreadable(String),
@@ -115,7 +116,7 @@ impl HostSession {
         let format = self.format_for(&bytes, name, how.kind)?;
         let state = how.state.filter(|s| !s.is_empty());
         let kind = format.kind();
-        check_package(&bytes, &self.host.settings.blobs, name).map_err(|e| OpenRefused::Limit(e.0))?;
+        check_package(&bytes, &self.host.settings.blobs, name).map_err(OpenRefused::Limit)?;
         let size = bytes.len() as u64;
         self.room_for_document(size)?;
         let id = self
@@ -380,18 +381,28 @@ impl HostSession {
         let stores = self.stores();
         let open = stores.docs.len();
         if open >= limits.max_documents {
-            return Err(OpenRefused::Limit(format!(
+            let message = format!(
                 "{open} documents are open; at most {}: close_document one you are done with (save it first if it \
                  changed)",
                 limits.max_documents
+            );
+            let most = limits.max_documents as u64;
+            return Err(OpenRefused::Limit(LimitError::over(
+                "max_documents",
+                most,
+                open as u64 + 1,
+                message,
             )));
         }
         let used: u64 = stores.docs.values().map(|h| h.size).sum();
         if used + size > limits.max_total_document_bytes {
-            return Err(OpenRefused::Limit(format!(
-                "open documents would total {} bytes; at most {}",
+            let most = limits.max_total_document_bytes;
+            let message = format!("open documents would total {} bytes; at most {most}", used + size);
+            return Err(OpenRefused::Limit(LimitError::over(
+                "max_total_document_bytes",
+                most,
                 used + size,
-                limits.max_total_document_bytes
+                message,
             )));
         }
         Ok(())

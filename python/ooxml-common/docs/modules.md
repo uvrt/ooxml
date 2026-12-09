@@ -81,9 +81,11 @@ not: a `text.measure.FontToolsTextMeasurer` opens its fonts lazily, so give each
 - **The fidelity harnesses.** pptx2svg scores rasterised slides by SSIM; docx2svg
   measures glyph boxes in a vector PDF. They share the idea of an oracle and none of the
   code.
-- **The metric generators.** `tools/extract_font_metrics.py` and
-  `tools/derive_preset_geometry.py` stay in pptx2svg for now and write into this package:
-  the first reads Office's faces through pptx2svg's fidelity-harness font profile, and
-  the second's manifest is pptx2svg's renderer policy. The second also writes
+- **The metric generators.** `crates/ooxml-fonts/tools/extract_font_metrics.py` and
+  `crates/ooxml-drawingml/tools/derive_preset_geometry.py` live beside the crates whose data
+  they write, and write into this package too: the first reads Office's faces through the
+  local font profile (`crates/ooxml-fonts/tools/font_profile.py`), and the second's manifest
+  is frozen pptx2svg's renderer policy. ooxml-common's `tests/test_generators.py` holds the
+  tables to both. The second also writes
   `drawingml/presets.py` -- every preset its manifest leaves out -- so that `PRESETS` is
   the whole table.

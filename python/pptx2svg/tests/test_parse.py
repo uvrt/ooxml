@@ -344,7 +344,7 @@ def test_the_builtin_catalogue_is_complete():
 def test_themed_styles_draw_on_the_themes_format_scheme():
     """"Themed Style 1" and "2" draw on the theme's format scheme, which no fixed colour
     measured on one theme can stand for: every accent of both is read from the template
-    ``tools/derive_themed_table_styles.py`` measured -- an ``a:tblBg`` fill and effect style
+    ``crates/ooxml-drawingml/tools/derive_themed_table_styles.py`` measured -- an ``a:tblBg`` fill and effect style
     and ``a:lnRef`` lines in its accent -- under the GUID and name the catalogue lists."""
     from pptx2svg.parse.source import SourceStyleReference
     from pptx2svg.parse.table_styles_builtin import BUILTIN_TABLE_STYLES, builtin_table_style

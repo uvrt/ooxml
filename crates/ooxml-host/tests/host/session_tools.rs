@@ -6,8 +6,9 @@
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
-use crate::toy::{call, empty_session, package, package_with};
+use crate::toy::{call, empty_session, package, package_of_size, package_with};
 use ooxml_host::{CallAs, HostSettings, OpenRefused, Opening};
+use ooxml_session::blobs::LimitError;
 use ooxml_session::{DocId, DocKind};
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -126,10 +127,45 @@ fn the_room_for_documents_is_refused_in_todays_words() {
     let refused = s.open_with(package(), "more.pptx", &Opening::default()).unwrap_err();
     assert_eq!(
         refused,
-        OpenRefused::Limit(
+        OpenRefused::Limit(LimitError::over(
+            "max_documents",
+            4,
+            5,
             "4 documents are open; at most 4: close_document one you are done with (save it first if it changed)"
-                .into()
-        )
+        ))
+    );
+}
+
+const MB: usize = 1024 * 1024;
+
+#[test]
+fn a_package_over_0_1_s_50_mb_opens_within_the_200_mb_limit() {
+    // package-limit-200mb-2026-12-08: a package of 120 MB, made up here, opens by default
+    let s = empty_session(HostSettings::default());
+    let id = s.open_with(package_of_size(120 * MB), "big.pptx", &Opening::default());
+    assert_eq!(id.unwrap().to_string(), "d1");
+}
+
+#[test]
+fn a_package_over_200_mb_is_refused_with_its_numbers_in_details() {
+    let s = empty_session(HostSettings::default());
+    let bytes = package_of_size(200 * MB);
+    let size = bytes.len() as u64;
+    assert!(size > 200 * MB as u64);
+    let refused = s.open_with(bytes, "huge.pptx", &Opening::default()).unwrap_err();
+    let OpenRefused::Limit(error) = &refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(
+        error.message,
+        format!("huge.pptx is {size} bytes; at most {}", 200 * MB)
+    );
+    let json = error.to_tool_error().to_json();
+    assert_eq!(json["code"], json!("limit"), "{json}");
+    assert_eq!(
+        json["details"],
+        json!({"limit": 200 * MB, "given": size, "setting": "max_package_bytes"}),
+        "{json}"
     );
 }
 

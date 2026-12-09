@@ -4,20 +4,21 @@
 DrawingML's 186 preset shapes are not described in prose; the standard ships their
 geometry as a data file, in an electronic addendum to Part 1.  Each entry is an
 ``avLst`` of adjustment defaults, a ``gdLst`` of guide formulas and a ``pathLst`` of
-drawing commands written in terms of those guides -- exactly the vocabulary
-:mod:`pptx2svg.guides` already evaluates for ``a:custGeom``.
+drawing commands written in terms of those guides -- the vocabulary a renderer already
+evaluates for ``a:custGeom``.
 
 So the geometry does not have to be re-derived by hand.  This script transcribes the
-definitions we use into :mod:`pptx2svg.render.preset_specs`, a pure-data module the
-renderer evaluates at draw time, and **every other preset** into
-``ooxml_common.drawingml.presets``, whose ``PRESETS`` is the whole table: docx2svg draws
-from it, and so does ``ooxml_common.drawingml.geometry.preset_path_data``.  Hand-written generators still exist for the shapes
-where an approximation is the better trade -- a ``rect`` should emit ``<rect>``, not a
-four-command path -- and :data:`SPEC_DRIVEN` below is the list of the ones that should
-come from the specification instead.
+:data:`SPEC_DRIVEN` presets into ``ooxml_common.drawingml.preset_specs`` and **every other
+preset** into ``ooxml_common.drawingml.presets``, whose ``PRESETS`` is the whole table:
+docx2svg draws from it, so does ``ooxml_common.drawingml.geometry.preset_path_data``, and
+``crates/ooxml-drawingml/data/generate.py`` writes the crate's ``presets.tsv`` from it.
+The split is frozen pptx2svg's: it drew the other presets with hand-written generators
+where an approximation was the better trade (a ``rect`` as ``<rect>``).
 
-    python3 tools/derive_preset_geometry.py --source presetShapeDefinitions.xml
-    python3 tools/derive_preset_geometry.py --check --source ...   # exit 1 if stale
+Run from the repository root, with ``python/ooxml-common`` installed editable::
+
+    python3 crates/ooxml-drawingml/tools/derive_preset_geometry.py --source presetShapeDefinitions.xml
+    python3 crates/ooxml-drawingml/tools/derive_preset_geometry.py --check --source ...   # exit 1 if stale
 
 **The source is not redistributed here.**  ECMA's text copyright policy governs the
 standard's own files, and vendoring a copy is a decision for the project rather than for
@@ -51,16 +52,14 @@ HERE = Path(__file__).resolve().parent
 def _shared_source(module: str) -> Path:
     """The file a module of ooxml-common was loaded from.
 
-    ``preset_specs`` moved to ooxml-common with its history; this compiler stayed here,
-    because :data:`SPEC_DRIVEN` is this renderer's policy about which presets come from
-    the specification.  It writes into whichever ooxml-common this interpreter imports --
-    a sibling checkout installed with ``pip install -e ../ooxml-common``.
+    The tool writes into whichever ooxml-common this interpreter imports -- this checkout's,
+    installed with ``pip install -e python/ooxml-common``.
     """
     import importlib.util
 
     spec = importlib.util.find_spec(module)
     if spec is None or not spec.origin:
-        raise SystemExit(f"{module} is not importable; pip install -e ../ooxml-common")
+        raise SystemExit(f"{module} is not importable; pip install -e python/ooxml-common")
     return Path(spec.origin)
 
 
@@ -115,7 +114,7 @@ SPEC_DRIVEN = [
     "chartPlus", "chartStar", "chartX", "flowChartOfflineStorage",
     "lineInv",
     # Promoted from hand-written approximations after measuring how far they had
-    # drifted from the specification; see tests/test_geometry_presets.py.
+    # drifted from the specification (frozen pptx2svg's tests/test_geometry_presets.py).
     "arc",
     "chord",
     "pie",

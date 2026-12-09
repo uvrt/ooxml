@@ -48,12 +48,14 @@ re-emitted as checked in where they are absent, exactly as the line gaps are.
 
 Usage::
 
-    python3 tools/extract_font_metrics.py --check     # exit 1 if either file is stale
-    python3 tools/extract_font_metrics.py --write     # rewrite both
-    python3 tools/extract_font_metrics.py --check -j1 # serially (default: every core)
+    python3 crates/ooxml-fonts/tools/extract_font_metrics.py --check     # exit 1 if a table is stale
+    python3 crates/ooxml-fonts/tools/extract_font_metrics.py --write     # rewrite them
+    python3 crates/ooxml-fonts/tools/extract_font_metrics.py --check -j1 # serially (default: every core)
 
-Needs fontTools (``pip install pptx2svg[measure]``).  Dev-only: the library itself never
-reads a font file at runtime.
+Needs fontTools, ooxml-common and ooxml-fonts (``pip install fonttools -e python/ooxml-common
+-e python/ooxml-fonts``).  Dev-only: no package reads a font file at runtime for these
+tables.  The Office faces are read through the local profile, ``font_profile.py`` beside
+this file.
 """
 
 from __future__ import annotations
@@ -64,26 +66,26 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
-sys.path.insert(0, str(ROOT / "src"))
-# So a source checkout works without `pip install -e ../ooxml-fonts`.
-sys.path.insert(0, str(ROOT.parent / "ooxml-fonts" / "src"))
+#: The repository root.
+ROOT = HERE.parents[2]
+sys.path.insert(0, str(HERE))  # font_profile
+# So a source checkout works without `pip install -e python/ooxml-fonts`.
+sys.path.insert(0, str(ROOT / "python" / "ooxml-fonts" / "src"))
 
 
 
 def _shared_source(module: str) -> Path:
     """The file a module of ooxml-common was loaded from.
 
-    The two tables moved to ooxml-common with their history, and this generator stayed
-    here, beside the fidelity harness whose font profile it reads.  So it writes into
-    whichever ooxml-common this interpreter imports -- a sibling checkout installed with
-    ``pip install -e ../ooxml-common``, which is the only install worth ``--write``-ing.
+    The tool writes into whichever ooxml-common this interpreter imports -- this checkout's,
+    installed with ``pip install -e python/ooxml-common``, which is the only install worth
+    ``--write``-ing.
     """
     import importlib.util
 
     spec = importlib.util.find_spec(module)
     if spec is None or not spec.origin:
-        raise SystemExit(f"{module} is not importable; pip install -e ../ooxml-common")
+        raise SystemExit(f"{module} is not importable; pip install -e python/ooxml-common")
     return Path(spec.origin)
 
 
@@ -98,7 +100,7 @@ LEGACY_BEGIN = "# --- BEGIN GENERATED LEGACY KERNING (tools/extract_font_metrics
 LEGACY_END = "# --- END GENERATED LEGACY KERNING ---"
 
 #: Faces we measure but never draw, resolved through the same local font profile the
-#: fidelity harness uses (``tools/fidelity.py --write-profile``).  Going through the
+#: fidelity harness used (``font_profile.py``).  Going through the
 #: profile rather than hard-coding paths matters twice over: Office keeps Aptos Display
 #: only in an on-demand cloud-font cache under an opaque numeric filename, and the two
 #: tools then agree by construction about which file a given face means.
@@ -307,7 +309,7 @@ def prune_fixed_pitch(face: dict) -> dict:
     them, which for these faces is the typographic punctuation an East Asian design draws
     full-width (``—``, ``“``, ``…``, ``■``) although Unicode files it under Latin.
 
-    Behaviour is unchanged by construction: :func:`pptx2svg.text.measure` reaches the same
+    Behaviour is unchanged by construction: :mod:`ooxml_common.text.measure` reaches the same
     number for a pruned row through the fallback it was equal to.
     """
     pruned = dict(face)
@@ -325,13 +327,13 @@ def prune_fixed_pitch(face: dict) -> dict:
 
 
 def _is_cjk(char: str) -> bool:
-    """The ranges :func:`pptx2svg.text.measure.is_cjk` answers for, imported from it.
+    """The ranges :func:`ooxml_common.text.measure.is_cjk` answers for, imported from it.
 
     Pruning has to agree with the measurer character for character: a row dropped because
     it equalled ``cjk_width`` is only harmless if the measurer will ask ``cjk_width`` for
     that character too.
     """
-    from pptx2svg.text.measure import is_cjk
+    from ooxml_common.text.measure import is_cjk
 
     return is_cjk(ord(char))
 
@@ -513,7 +515,7 @@ def classify_kern(pairs: dict[tuple[str, str], int]):
 
 def verify_kern(key: str, pairs: dict[tuple[str, str], int], classified) -> None:
     """Assert the class matrix reproduces the pair list exactly, in both directions."""
-    from pptx2svg.text.kerning import KernTable
+    from ooxml_common.text.kerning import KernTable
 
     left, right, matrix = classified
     table = KernTable(left=left, right=right, matrix=matrix)
@@ -548,7 +550,7 @@ def read_kern(regular: Path, bold: Path, bold_weight: int | None, index: int = 0
 
 def source_faces() -> dict[str, tuple[Path, Path, int | None]]:
     """Metrics key -> (regular file, bold file, weight to instance the bold at)."""
-    from pptx2svg.fonts import bundle_dir
+    from ooxml_common.fonts import bundle_dir
 
     bundle = bundle_dir()
     if bundle is None:
@@ -606,7 +608,7 @@ LINE_GAP_SOURCES = {
 #: family out with.  For the four clones the Office original, as for the line gap; every
 #: other key is its own family, resolved through the local font profile -- which finds
 #: Lato and Raleway in Office's cloud cache, static faces with no legacy table, where the
-#: bundle's Raleway is a variable file (PowerPoint drew the cache's, unkerned: pptx2svg's
+#: bundle's Raleway is a variable file (PowerPoint drew the cache's, unkerned: frozen pptx2svg's
 #: ``tools/read_kern_source_probe.py``).
 KERN_TABLE_SOURCES = dict(LINE_GAP_SOURCES)
 
@@ -614,10 +616,9 @@ KERN_TABLE_SOURCES = dict(LINE_GAP_SOURCES)
 def office_kern_face(key: str):
     """``(regular, bold, regular index, bold index)`` of the face :data:`KERN_TABLE_SOURCES`
     names for ``key``, from the local profile; ``None`` where the profile lacks it."""
-    sys.path.insert(0, str(HERE))
-    import fidelity
+    from font_profile import load_profile
 
-    profile = fidelity.load_profile()
+    profile = load_profile()
     if profile is None:
         return None
     family = KERN_TABLE_SOURCES.get(key, key)
@@ -795,9 +796,9 @@ MEASURED_ONLY = (
 #: faces-office.bin`` (:data:`OFFICE_PACK`, ``facepack.py``) and not to ooxml-common's
 #: modules, which only the Python renderer reads: measured and emitted as the measured-only
 #: faces are, then turned into rows by ``generate.py``'s ``face_rows``.
-OBSERVATIONS = ROOT.parents[1] / "crates/ooxml-oracle/powerpoint/observations"
+OBSERVATIONS = ROOT / "crates/ooxml-oracle/powerpoint/observations"
 OPEN_LICENCES = {"ofl": "SIL Open Font License", "ubuntu": "Ubuntu Font Licence", "apache": "Apache License 2.0"}
-OFFICE_PACK = ROOT.parents[1] / "crates/ooxml-fonts/data/faces-office.bin"
+OFFICE_PACK = ROOT / "crates/ooxml-fonts/data/faces-office.bin"
 SOURCES = {"powerpoint": "PowerPoint's DFonts", "system": "macOS /System/Library/Fonts",
            "system-supplemental": "macOS /System/Library/Fonts/Supplemental", "library": "/Library/Fonts"}
 
@@ -852,7 +853,7 @@ def _office_faces() -> dict[str, str]:
 #: has the advance, so a block of one width -- Han, kana, Hangul -- is one run and any
 #: character of another width its own). Only measurements are shipped, never a file or an outline.
 #: Where none of the fallback faces is installed (CI), the packed rows stand.
-SCRIPTS_PACK = ROOT.parents[1] / "crates/ooxml-fonts/data/faces-scripts.bin"
+SCRIPTS_PACK = ROOT / "crates/ooxml-fonts/data/faces-scripts.bin"
 #: The blocks ``ooxml_fonts::fallback::fallback_script`` answers for (the same ranges).
 FALLBACK_BLOCKS = (
     (0x0370, 0x03FF), (0x1F00, 0x1FFF), (0x0400, 0x052F), (0x1C80, 0x1C8F), (0x2DE0, 0x2DFF),
@@ -973,7 +974,7 @@ def build_script_faces() -> dict[str, list[str]]:
 #: the face names itself in English -- PowerPoint draws a run naming ``微软雅黑`` in Microsoft
 #: YaHei (``observations/localised-names.json``). Where no face is installed (CI), the
 #: checked-in table stands.
-FACE_NAMES = ROOT.parents[1] / "crates/ooxml-fonts/data/face-names.tsv"
+FACE_NAMES = ROOT / "crates/ooxml-fonts/data/face-names.tsv"
 
 
 #: Each measured table's cap height (``crates/ooxml-fonts/data/cap-heights.tsv``;
@@ -982,7 +983,7 @@ FACE_NAMES = ROOT.parents[1] / "crates/ooxml-fonts/data/face-names.tsv"
 #: the smallest text's capitals (decision render-width-smallest-text-2026-12-06). Only the two
 #: integers are shipped, never a file. A face whose ``OS/2`` has no cap height (version below 2,
 #: or 0) has no row; where a face is not installed (CI), the checked-in row stands.
-CAP_HEIGHTS = ROOT.parents[1] / "crates/ooxml-fonts/data/cap-heights.tsv"
+CAP_HEIGHTS = ROOT / "crates/ooxml-fonts/data/cap-heights.tsv"
 CAP_HEADER = "# @generated by python/pptx2svg/tools/extract_font_metrics.py -- table, sCapHeight, units per em\n"
 
 
@@ -1116,10 +1117,9 @@ OFFICE_FACES = _office_faces()
 def measured_only_faces(families=MEASURED_ONLY) -> dict[str, tuple[Path, Path, int | None, int]]:
     """Resolve ``families`` (:data:`MEASURED_ONLY`) against the local profile, skipping what is
     absent."""
-    sys.path.insert(0, str(HERE))
-    import fidelity
+    from font_profile import load_profile
 
-    profile = fidelity.load_profile()
+    profile = load_profile()
     if profile is None:
         return {}
     faces = profile.get("faces", {})
@@ -1326,10 +1326,9 @@ def office_line_gaps() -> dict[str, int]:
     from an Office file reaches the clones' entries, which stay generated from the
     bundled files exactly as before.
     """
-    sys.path.insert(0, str(HERE))
-    import fidelity
+    from font_profile import load_profile
 
-    profile = fidelity.load_profile()
+    profile = load_profile()
     if profile is None:
         return {}
     faces = profile.get("faces", {})
@@ -1357,10 +1356,24 @@ def _line_gap_for(key: str, measured: dict[str, int]) -> int | None:
         return measured[key]
     if key not in LINE_GAP_SOURCES:
         return None  # caller keeps the face's own gap; see LINE_GAP_SOURCES.
-    from pptx2svg.text.metrics import METRICS as CURRENT
+    from ooxml_common.text.metrics import METRICS as CURRENT
 
     existing = CURRENT.get(key)
     return existing.line_gap if existing is not None else None
+
+
+def _pool_map(function, tasks: list, jobs: int) -> list:
+    """``list(map(function, tasks))`` over ``jobs`` fresh interpreters, in the order of
+    ``tasks``; ``jobs == 1`` (or one task) is that map in this process.  Each task runs
+    whole in one process, so a parallel run's tables are the serial run's bit for bit."""
+    if jobs <= 1 or len(tasks) <= 1:
+        return list(map(function, tasks))
+    import multiprocessing
+    from concurrent.futures import ProcessPoolExecutor
+
+    with ProcessPoolExecutor(max_workers=min(jobs, len(tasks)),
+                             mp_context=multiprocessing.get_context("spawn")) as pool:
+        return list(pool.map(function, tasks, chunksize=1))
 
 
 def _measure(task):
@@ -1377,8 +1390,6 @@ def measure_all(jobs: int) -> dict:
     parallel; assembling and emitting the tables stays in :func:`build_block` and
     :func:`build_kern_block`, in their order.  Each face is read whole in one process,
     so the tables are byte for byte the serial ones (``--check`` holds them to that)."""
-    from parallel import pool_map
-
     tasks = []
     for key, (regular, bold, weight) in source_faces().items():
         for path in (regular, bold):
@@ -1395,7 +1406,7 @@ def measure_all(jobs: int) -> dict:
         entry = office_kern_face(key)
         if entry is not None:
             tasks.append((("legacy", key), entry))
-    results = pool_map(_measure, [(kind, args) for (kind, _key), args in tasks], jobs)
+    results = _pool_map(_measure, [(kind, args) for (kind, _key), args in tasks], jobs)
     return {name: result for (name, _args), result in zip(tasks, results)}
 
 
@@ -1421,7 +1432,7 @@ def _variable_for(key: str, measured: dict | None) -> bool:
     found = _legacy(measured, key)
     if found is not None:
         return found["variable"]
-    from pptx2svg.text.metrics import METRICS as CURRENT
+    from ooxml_common.text.metrics import METRICS as CURRENT
 
     existing = CURRENT.get(key)
     return bool(existing is not None and existing.variable)
@@ -1463,7 +1474,7 @@ def build_block(measured: dict | None = None) -> str:
 
 
 def build_kern_block(measured: dict | None = None) -> str:
-    """The ``KERNING`` table for ``src/pptx2svg/text/kerning.py``.
+    """The ``KERNING`` table for ooxml-common's ``text/kerning.py``.
 
     Faces that do not kern are simply absent, which is what ``_KERN.get`` in the metrics
     table expects.  The emitted source is executed and compared against the data it came
@@ -1520,7 +1531,7 @@ def build_legacy_block(measured: dict | None = None) -> str:
 
 
 def _verify_kern_block(block: str, tables: dict[str, dict], name: str = "KERNING") -> None:
-    from pptx2svg.text.kerning import KernTable
+    from ooxml_common.text.kerning import KernTable
 
     namespace: dict = {"KernTable": KernTable}
     exec(compile(block, "<kerning>", "exec"), namespace)
@@ -1541,7 +1552,7 @@ def _checked_in_kern(key: str, table_name: str = "KERNING") -> str | None:
     ``len(left class) * len(right class)`` pairs) rather than guessed at, so ``--check``
     stays green on a machine with no Office.
     """
-    from pptx2svg.text import kerning
+    from ooxml_common.text import kerning
 
     table = getattr(kerning, table_name).get(key)
     if table is None:
@@ -1571,7 +1582,7 @@ def _kern_pair_count(left, right, matrix) -> int:
 
 
 def _checked_in(key: str) -> dict:
-    from pptx2svg.text.metrics import METRICS as CURRENT
+    from ooxml_common.text.metrics import METRICS as CURRENT
 
     existing = CURRENT.get(key)
     if existing is None:
@@ -1601,8 +1612,8 @@ def splice(text: str, block: str, begin: str = BEGIN, end: str = END) -> str:
 
 
 def _shown(target: Path) -> Path:
-    """``target`` relative to this checkout where it is inside it: the tables live in
-    ooxml-common, which is usually a sibling checkout or a worktree elsewhere."""
+    """``target`` relative to this checkout where it is inside it: ooxml-common may be
+    installed from another one."""
     try:
         return target.relative_to(ROOT)
     except ValueError:
@@ -1718,7 +1729,7 @@ def main() -> int:
     if stale:
         print(
             f"{', '.join(str(path) for path in stale)} does not match the bundled fonts; "
-            "run tools/extract_font_metrics.py --write",
+            "run crates/ooxml-fonts/tools/extract_font_metrics.py --write",
             file=sys.stderr,
         )
         return 1

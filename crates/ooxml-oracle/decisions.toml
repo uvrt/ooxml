@@ -19,6 +19,10 @@ id = "autonum-schemes-2026-12-02"
 reason = "auto-numbers take PowerPoint's 19 measured schemes and its sequences; Word keeps 0.3.10's numbering; lane ph4-r1, main's ruling"
 
 [[decision]]
+id = "chart-line-default-width-2026-12-08"
+reason = "a chart's line that states no width is 0.75 pt, as PowerPoint draws it (powerpoint/observations/chart-line-default-width.json); lane ph4-ch, measured"
+
+[[decision]]
 id = "columns-balance-overflow-2026-12-02"
 reason = "a body that overflows its columns is shared out by lines, as PowerPoint does (observations/text-columns-overflow-mixed.json); lane ph4-r1, main's ruling"
 
@@ -33,6 +37,10 @@ reason = "a deck's check names a shape a little off the line its neighbours shar
 [[decision]]
 id = "deck-move-checks-moved-slide-2026-12-05"
 reason = "a slide move checks the moved slide, whose fit can change through slide-number fields; 0.1 did not; main's T5a ruling"
+
+[[decision]]
+id = "deck-rename-layout-checks-it-2026-12-08"
+reason = "a renamed layout is checked as every changed layout is (the host checks what a call changed); 0.1 touched none; lane ph4-t2 T5d-2, for main's review"
 
 [[decision]]
 id = "deck-template-views-wait-2026-12-08"
@@ -78,6 +86,10 @@ reason = "batches are optimistic; the user's decision"
 [[decision]]
 id = "original-clean-grid-2026-11-28"
 reason = "the original view of a cell with a pending tcPrChange shows its old properties, clean, with the grid rebuilt; the user's decision"
+
+[[decision]]
+id = "package-limit-200mb-2026-12-08"
+reason = "the default package limit (max_package_bytes) is 200 MB: user ruling 2026-12-08; 0.1's 50 MB was never measured"
 
 [[decision]]
 id = "placeholder-first-idx-2026-12-02"
