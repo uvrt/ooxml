@@ -6,36 +6,107 @@
 //! caller may mean ([`candidates`]); the reply's budget ([`reply`]) and its fit report
 //! ([`fit_report`]).
 //!
-//! Following itself (preview and write) is not ported yet: once the sample and its copies
-//! are settled the call is refused as not supported, nothing changed.
+//! Following itself is [`engine`]'s: a preview runs it on a draft of the deck and throws the
+//! draft away, a write commits it as one step.
 //!
-//! Must not: match shapes (`ooxml_slides::matching`) or change the deck.
+//! Must not: match shapes (`ooxml_slides::matching`) or change the deck but through the edit.
 
+mod canon;
+pub mod engine;
 pub mod fit_report;
+mod pair;
 pub mod reply;
+mod text;
 
-use crate::args::FollowSample;
+use crate::args::{FollowSample, FollowSampleRemove, FollowSampleReport};
 use crate::call::{not_supported, DeckCall};
+use crate::edit::{DeckEdit, Working};
 use crate::like_shapes::top_shapes;
 use crate::place::slide_at;
 use crate::read::read_slides::number;
+use engine::{following_json, Follow};
 use ooxml_slides::copies_of::{find_copies, Candidate, Found, NearWhy, NothingTells};
+use ooxml_slides::SeenIds;
 use ooxml_slides::{Deck, SlideEntry};
+use ooxml_tools::Done;
 use ooxml_tools::{IntOrStr, Refusal, ToolError, ToolResult, WayOut};
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::sync::Mutex;
 
 /// `ppt_follow_sample`.
 #[must_use]
 pub fn follow_sample(args: &FollowSample, call: &DeckCall<'_>) -> ToolResult<Value> {
-    match settled(args, call) {
-        Ok(()) => ToolResult::failed(not_supported(call)),
+    match settled(args, call).and_then(|settled| followed(args, call, settled)) {
+        Ok(done) => ToolResult::done(done),
         Err(error) => ToolResult::failed(error),
     }
 }
 
+/// What the call settled on: the sample, the copies by id, those found (where none were
+/// named), the warnings so far.
+struct Settled<'d> {
+    sample: Sample<'d>,
+    copies: Vec<u32>,
+    found: Option<Found>,
+    warnings: Vec<String>,
+}
+
+/// The copies made to follow the sample (or, previewing, a draft of the deck), and the reply.
+fn followed(args: &FollowSample, call: &DeckCall<'_>, settled: Settled<'_>) -> Result<Done<Value>, ToolError> {
+    let preview = args.preview.unwrap_or(false);
+    let edit = Follow {
+        sample: settled.sample.entry.id,
+        other: (!settled.sample.here).then_some(settled.sample.deck),
+        copies: settled.copies,
+        remove: args.remove.unwrap_or(FollowSampleRemove::Auto),
+        measuring: call.measuring(),
+        waits: not_supported(call),
+        reports: Mutex::new(Vec::new()),
+    };
+    if preview {
+        let mut draft = Working::new(call.deck.clone(), SeenIds::opened(call.deck.package().clone()));
+        edit.prepare(&mut draft)?;
+    } else {
+        call.editor()?.run(&edit)?;
+    }
+    let copies = edit.reports();
+    let mut sample = settled.sample.address();
+    if !settled.sample.here {
+        sample.push_str(" of the sample deck");
+    }
+    let near = settled.found.as_ref().map(|found| {
+        found_json(&settled.sample, found)
+            .get("near")
+            .cloned()
+            .unwrap_or_else(|| Value::Array(Vec::new()))
+    });
+    let full = following_json(&sample, &copies, preview, near.as_ref(), false);
+    let brief = following_json(&sample, &copies, preview, near.as_ref(), true);
+    let actionable = args.report == Some(FollowSampleReport::Actionable);
+    let made = reply::reply(
+        full,
+        brief,
+        reply::budget(call.limits.result_chars),
+        actionable,
+        preview,
+    );
+    let mut done = Done::new(made.summary);
+    if !preview {
+        done.changed = copies
+            .iter()
+            .filter(|c| c.is_changed())
+            .map(|c| c.slide.clone())
+            .collect();
+    }
+    done.data = Some(made.data);
+    done.warnings = settled.warnings;
+    done.warnings.extend(made.notes);
+    Ok(done)
+}
+
 /// The sample and the copies the call means, refused as 0.1 refuses them.
-fn settled(args: &FollowSample, call: &DeckCall<'_>) -> Result<(), ToolError> {
+fn settled<'d>(args: &FollowSample, call: &DeckCall<'d>) -> Result<Settled<'d>, ToolError> {
     let mut warnings = Vec::new();
     let named = args.sample_doc.as_deref().filter(|d| !d.is_empty() && *d != call.doc);
     let sample_deck = match named {
@@ -55,14 +126,24 @@ fn settled(args: &FollowSample, call: &DeckCall<'_>) -> Result<(), ToolError> {
         entry: slide_of(sample_deck, &args.sample, "sample", &mut warnings)?,
         here: named.is_none(),
     };
-    if copies(call.deck, args.copies.as_deref(), &sample, &mut warnings)?.is_none() {
-        let found = find(&sample, call.deck)
-            .map_err(|_| refused(Refusal::NotFound, nothing_tells(&sample), call.deck, &sample))?;
-        if found.copies.is_empty() {
-            return Err(refused(Refusal::NotFound, no_copy(&sample, &found), call.deck, &sample));
+    let named = copies(call.deck, args.copies.as_deref(), &sample, &mut warnings)?;
+    let (copies, found) = match named {
+        Some(named) => (named.iter().map(|entry| entry.id).collect(), None),
+        None => {
+            let found = find(&sample, call.deck)
+                .map_err(|_| refused(Refusal::NotFound, nothing_tells(&sample), call.deck, &sample))?;
+            if found.copies.is_empty() {
+                return Err(refused(Refusal::NotFound, no_copy(&sample, &found), call.deck, &sample));
+            }
+            (found.copies.iter().map(|c| c.slide).collect(), Some(found))
         }
-    }
-    Ok(())
+    };
+    Ok(Settled {
+        sample,
+        copies,
+        found,
+        warnings,
+    })
 }
 
 /// The sample slide, its deck, and whether that is the copies' deck.

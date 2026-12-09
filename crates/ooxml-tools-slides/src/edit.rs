@@ -299,7 +299,7 @@ impl Working {
 
     /// The relationships `part` refers to as `tree` (before a change), kept for the edit's
     /// end, where those it no longer refers to are released.
-    fn watch(&mut self, part: &str, tree: &Tree) {
+    pub(crate) fn watch(&mut self, part: &str, tree: &Tree) {
         self.watched
             .entry(normalize(part))
             .or_default()
