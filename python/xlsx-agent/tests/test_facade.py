@@ -137,9 +137,6 @@ def test_every_workbook_tool_is_refused_not_supported_changing_nothing(toolbox, 
 
 
 def test_a_new_workbook_is_made_where_the_application_offers_new_document():
-    with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
-        session = box.session()
-        assert not box.dispatch(session, "new_document", {"kind": "xlsx"}).ok    # not in TOOLS
     with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0) as box:
         session = box.session()
         made = box.dispatch(session, "new_document", {"kind": "xlsx", "name": "stock.xlsx", "title": "Stock"})

@@ -18,11 +18,11 @@ pub use cleaning::{clean, Cleaned};
 use crate::doc::ModelError;
 use crate::{EditError, Result};
 use ooxml_opc::write::with_retyped;
-use ooxml_opc::{Package, CONTENT_TYPES_PART};
+use ooxml_opc::Package;
 use ooxml_word_model::parts::{main_part, relationships};
 use std::sync::Arc;
 
-/// How ooxml-edit writes `[Content_Types].xml` and the parts it serialises itself.
+/// How ooxml-edit writes the parts it serialises itself (`docProps/app.xml`).
 const DECLARATION: &[u8] = b"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n";
 
 const OOXML: &str = "application/vnd.openxmlformats-officedocument.";
@@ -132,8 +132,8 @@ pub fn serialise(package: &Package, kind: FileKind, app: Option<&AppStatistics>)
     if FileKind::of(package)? != Some(kind) {
         if let Some(main) = main_part(package).map_err(ModelError::from)? {
             // its main part's type is not the kind's, so retyping changes the content types
-            let retyped = with_retyped(package, &main, &kind.content_type())?;
-            out = out.with_bytes(CONTENT_TYPES_PART, written(&retyped, CONTENT_TYPES_PART)?);
+            // (written as ooxml-edit's content_types_with writes them)
+            out = with_retyped(package, &main, &kind.content_type())?;
         }
     }
     if let Some(stats) = app {

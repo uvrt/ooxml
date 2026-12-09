@@ -6,7 +6,8 @@ ph4-xf PR3): each made through xlsx-agent's ``NEW_DOCUMENT`` on the Rust core, s
 
 * ``blank``: a new workbook, no properties;
 * ``blank_properties``: with a title and an author (characters XML escapes among them);
-* ``blank_written``: a new workbook with a table written into it (``xlsx_write_table``);
+* ``blank_written``: a new workbook with a block of text and numbers written into it
+  (``xlsx_write_table``);
 * ``from_template``: the blank one saved as ``.xltx``, then a new workbook made from it.
 
 Run with the lane's environment (ooxml-core and xlsx-agent of this checkout installed)::
@@ -57,7 +58,7 @@ def made_workbooks() -> dict[str, bytes]:
         out["blank_properties"] = saved(named)
         written = ok(box.dispatch(session, "new_document", {"kind": "xlsx"})).created[0]
         ok(box.dispatch(session, "xlsx_write_table", {
-            "doc": written, "at": "Sheet1!B2", "headers": ["Item", "Qty"], "table": True, "name": "Stock",
+            "doc": written, "at": "Sheet1!B2", "headers": ["Item", "Qty"],
             "rows": [[{"text": "Lamp"}, {"number": 3}], [{"text": "Fan"}, {"number": 1}]]}))
         out["blank_written"] = saved(written)
         blob = session.add_blob(saved(blank, "xltx"), name="made.xltx")
@@ -69,7 +70,7 @@ def made_workbooks() -> dict[str, bytes]:
 def main() -> int:
     workbooks = made_workbooks()
     observed: dict = {
-        "_about": ("Excel for Mac opening the workbooks new_document makes (blank, with properties, with a table "
+        "_about": ("Excel for Mac opening the workbooks new_document makes (blank, with properties, with a block "
                    "written, from a .xltx template), saved by save_document, and saving them again "
                    "(Session.resave): 'ok' is no repair prompt. Regenerate with python "
                    "crates/ooxml-oracle/excel/probes/new_workbook_probe.py."),
