@@ -47,7 +47,6 @@ const LIGHT_STEPS: [(u32, u32); 5] = [(90, 0), (75, 0), (50, 0), (25, 0), (10, 0
 const REL_MASTER: &str = "/slideMaster";
 const REL_LAYOUT: &str = "/slideLayout";
 const REL_TABLE_STYLES: &str = "/tableStyles";
-const REL_COMMENTS: &str = "http://schemas.microsoft.com/office/2018/10/relationships/comments";
 
 /// A theme's colours by name and its major and minor faces.
 type ThemeColours = (Vec<(&'static str, String)>, (Option<String>, Option<String>));
@@ -291,31 +290,15 @@ impl Deck {
         Ok(fallback.to_owned())
     }
 
-    /// The comment threads (PowerPoint's modern comments) on every slide: how many, and how
-    /// many are not resolved.
+    /// The comment threads on every slide (PowerPoint's modern comments, and the legacy ones
+    /// it shows: [`crate::comments::threads`]): how many, and how many are not resolved.
     ///
     /// # Errors
     /// The package's error for a part it cannot read.
     pub fn comment_threads(&self) -> Result<(usize, usize), SlidesError> {
-        let package = self.package();
-        let (mut threads, mut open) = (0, 0);
-        for slide in self.slides() {
-            let rels = package.relationships(&slide.part)?;
-            let part = rels
-                .iter()
-                .filter(|r| !r.external && r.rel_type == REL_COMMENTS)
-                .filter_map(|r| r.target_part.clone())
-                .find(|p| package.has_part(p));
-            let Some(part) = part else { continue };
-            let Some(tree) = package.tree(&part)? else { continue };
-            for thread in elements(tree.root()).filter(|e| local(e) == "cm") {
-                threads += 1;
-                if attr(thread, "status") != Some("resolved") {
-                    open += 1;
-                }
-            }
-        }
-        Ok((threads, open))
+        let threads = crate::comments::threads(self.package(), self.presentation(), self.slides())?;
+        let open = threads.iter().filter(|t| !t.done).count();
+        Ok((threads.len(), open))
     }
 }
 

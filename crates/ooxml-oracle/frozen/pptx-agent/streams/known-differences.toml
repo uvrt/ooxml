@@ -1324,19 +1324,6 @@ at = 4
 fields = ["result.error.try_call"]
 cause = "Phase 3 D1 (ooxml-host, decision D4): a refusal that offered no options carries the call made again as its way out (rule 2); compared since Phase 4 CS3b served render"
 
-# deck-template-views-wait-2026-12-08 (temporary, removed by R3c-5, template views): a render that
-# names a layout or master (L2, M0) waits, so the slides it names are not drawn into the store and a
-# later render of one is not cached.
-
-[[difference]]
-decision = "deck-template-views-wait-2026-12-08"
-stream = "tests/test_tools"
-case = "test_tools::test_render_takes_layouts_and_masters#1"
-tool = "render"
-at = 8
-fields = ["result.data.cached"]
-cause = "Phase 4 CS3b: the render at 2 named L2 and M0 and waits for template views (R3c-5), so slide 1 was not drawn and kept; 0.1 drew it there"
-
 # ppt_manage_slides import's refusals that offered no options name a way out (tool design rule 2;
 # one acceptance, Rust's): a slide of this deck itself, duplicate; no source_doc, open_document.
 # Compared since T5c-2b served layout: "source", an earlier call of the same case.
@@ -1496,6 +1483,92 @@ tool = "save_document"
 at = 7
 fields = ["outputs[0].parts.ppt/slides/slide6.xml"]
 cause = "Phase 4 T5e-1: slide6.xml, the table's, differs from 0.1's in its stamps' prefixes and its a:tableStyleId (the template's def, Table_0, where 0.1 wrote Medium Style 2 - Accent 1; traced part by part)"
+
+# ppt_comments' refusals that offered no options carry a call that would work (tool design rule 2's
+# way out; one acceptance, Rust's), compared since Phase 4 T7a served ppt_comments.
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_ppt_comments_errors_name_what_to_fix#1"
+tool = "ppt_comments"
+at = 2
+fields = ["result.error.try_call"]
+cause = "Phase 4 T7a (ooxml-tools-slides review.rs): author is required: the call again with an author to fill in (rule 2's way out; 0.1 offered none)"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_ppt_comments_errors_name_what_to_fix#1"
+tool = "ppt_comments"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 T7a (ooxml-tools-slides review.rs): no comment on a deck without comments: the list call that shows the comments there are (rule 2's way out; 0.1 offered none)"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_an_empty_items_list_still_names_a_wrong_slide_and_comments_still_need_items#1"
+tool = "ppt_comments"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 T7a (ooxml-tools-slides review.rs): add needs items: the call again with an item's target to fill in (rule 2's way out; 0.1 offered none)"
+
+# A call outside the session's roles is refused by the host with the call that would be made in a
+# session that has the role (rule 2's way out; one acceptance, Rust's), compared since Phase 4 T7a
+# served ppt_comments, the calls before them.
+[[difference]]
+rule = 1
+stream = "tests/test_tools_roles"
+case = "test_tools_roles::test_a_reviewer_reads_comments_and_saves_but_does_not_edit#1"
+tool = "ppt_set_text"
+at = 10
+fields = ["result.error.try_call"]
+cause = "the Rust host's role refusal (a call outside the session's roles) carries the call as its way out (rule 2); compared since Phase 4 T7a served ppt_comments, the calls before it"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools_roles"
+case = "test_tools_roles::test_a_reviewer_reads_comments_and_saves_but_does_not_edit#1"
+tool = "ppt_add_shape"
+at = 13
+fields = ["result.error.try_call"]
+cause = "the Rust host's role refusal (a call outside the session's roles) carries the call as its way out (rule 2); compared since Phase 4 T7a served ppt_comments, the calls before it"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools_roles"
+case = "test_tools_roles::test_a_reviewer_reads_comments_and_saves_but_does_not_edit#1"
+tool = "undo"
+at = 14
+fields = ["result.error.try_call"]
+cause = "the Rust host's role refusal (a call outside the session's roles) carries the call as its way out (rule 2); compared since Phase 4 T7a served ppt_comments, the calls before it"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools_roles"
+case = "test_tools_roles::test_a_reviewer_reads_comments_and_saves_but_does_not_edit#1"
+tool = "new_document"
+at = 15
+fields = ["result.error.try_call"]
+cause = "the Rust host's role refusal (a call outside the session's roles) carries the call as its way out (rule 2); compared since Phase 4 T7a served ppt_comments, the calls before it"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools_roles"
+case = "test_tools_roles::test_a_second_pass_reviewer_resolves_and_deletes_comments#1"
+tool = "ppt_set_shape"
+at = 8
+fields = ["result.error.try_call"]
+cause = "the Rust host's role refusal (a call outside the session's roles) carries the call as its way out (rule 2); compared since Phase 4 T7a served ppt_comments, the calls before it"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools_roles"
+case = "test_tools_roles::test_a_reviewer_view_and_a_writer_view_share_one_deck_at_once#1"
+tool = "ppt_set_text"
+at = 3
+fields = ["result.error.try_call"]
+cause = "the Rust host's role refusal (a call outside the session's roles) carries the call as its way out (rule 2); compared since Phase 4 T7a served ppt_comments, the calls before it"
 
 # ppt_compare_slides' refusals of too few slides (fewer than two, or the reference alone) offer the
 # deck's slides as their options (tool design rule 2's way out); 0.1 offered none (T7b).

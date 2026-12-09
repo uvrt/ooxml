@@ -28,10 +28,16 @@ mod cells;
 mod content;
 mod locks;
 mod moves;
+mod plain;
 
 pub use cells::{Cached, CellWrite, SharedGroup, MAX_TEXT};
 pub use content::CellContent;
 pub use locks::Locked;
+use plain::PlainLog;
+pub use plain::{SheetLayout, SheetWrites};
+
+/// The area a sheet's cells take, as measured: top, left, bottom, right (`None`: no cells).
+pub(crate) type Bounds = Option<(u32, u32, u32, u32)>;
 
 /// A sheet being written: its root, its `sheetData`'s place, and its rows by number.
 ///
@@ -67,6 +73,8 @@ pub(crate) struct SheetEdit {
     pub(crate) formulas_changed: bool,
     /// How many more cells hold a shared string than when the sheet was opened.
     pub(crate) string_cells: i64,
+    /// The plain writes made, while only plain writes changed the sheet ([`SheetWrites`]).
+    plain: PlainLog,
 }
 
 /// The rows a [`SheetEdit`] has written since its last flush.
@@ -113,7 +121,9 @@ impl SheetEdit {
             changed: false,
             formulas_changed: false,
             string_cells: 0,
+            plain: PlainLog::default(),
         };
+        sheet.plain = PlainLog::of(sheet.sheet_data());
         sheet.index()?;
         if sheet.stageable() {
             let base = sheet.sheet_data().children().len();
@@ -124,6 +134,32 @@ impl SheetEdit {
             });
         }
         Ok(sheet)
+    }
+
+    /// The sheet a writer opens on `layout`'s root, found as the layout holds it, no row
+    /// passed over.
+    pub(crate) fn from_layout(layout: &SheetLayout) -> SheetEdit {
+        let index = layout.index();
+        let staged = index.stageable.then(|| {
+            let base = element_at(layout.root(), index.data).map_or(0, |d| d.children().len());
+            Staged {
+                base,
+                next: base,
+                ..Staged::default()
+            }
+        });
+        SheetEdit {
+            part: layout.part().to_owned(),
+            root: Arc::clone(layout.root()),
+            data: index.data,
+            rows: index.rows.clone(),
+            numbers: index.numbers.clone(),
+            staged,
+            changed: false,
+            formulas_changed: false,
+            string_cells: 0,
+            plain: PlainLog::carried(index.bounds),
+        }
     }
 
     /// Whether rows can be staged: `sheetData` holds rows and text only, the rows numbered
@@ -194,31 +230,54 @@ impl SheetEdit {
         };
         let staged = std::mem::take(staged);
         let data = Arc::clone(self.sheet_data());
-        let mut gaps: BTreeMap<usize, Vec<Node>> = BTreeMap::new();
-        for (place, gap) in staged.new.values() {
+        let mut gaps: BTreeMap<usize, Vec<(i64, Node)>> = BTreeMap::new();
+        for (number, (place, gap)) in &staged.new {
             if let Some(Some(row)) = staged.rows.get(place) {
-                gaps.entry(*gap).or_default().push(Node::Element(Arc::clone(row)));
+                gaps.entry(*gap)
+                    .or_default()
+                    .push((*number, Node::Element(Arc::clone(row))));
             }
         }
         let mut out: Vec<Node> = Vec::with_capacity(data.children().len() + staged.new.len());
-        let mut rows = self.rows.iter().map(|(_, place)| *place).peekable();
+        // where every row states its number, the rows are indexed as they are put in (as
+        // `index` would number them); else indexed again after
+        let mut indexed: Vec<(i64, usize)> = Vec::with_capacity(self.rows.len() + staged.new.len());
+        let mut gap_rows = |gap: usize, out: &mut Vec<Node>, indexed: &mut Vec<(i64, usize)>| {
+            for (number, row) in gaps.remove(&gap).unwrap_or_default() {
+                indexed.push((number, out.len()));
+                out.push(row);
+            }
+        };
+        let mut rows = self.rows.iter().peekable();
         for (place, node) in data.children().iter().enumerate() {
-            if rows.next_if_eq(&place).is_none() {
+            let Some((number, _)) = rows.next_if(|(_, at)| *at == place) else {
                 out.push(node.clone());
                 continue;
-            }
+            };
             // the new rows made before this row, whether it is kept or not
-            out.extend(gaps.remove(&place).unwrap_or_default());
-            match staged.rows.get(&place) {
-                Some(None) => {}
-                Some(Some(row)) => out.push(Node::Element(Arc::clone(row))),
-                None => out.push(node.clone()),
+            gap_rows(place, &mut out, &mut indexed);
+            let kept = match staged.rows.get(&place) {
+                Some(None) => None,
+                Some(Some(row)) => Some(Node::Element(Arc::clone(row))),
+                None => Some(node.clone()),
+            };
+            if let Some(kept) = kept {
+                indexed.push((*number, out.len()));
+                out.push(kept);
             }
         }
-        out.extend(gaps.remove(&END).unwrap_or_default());
+        gap_rows(END, &mut out, &mut indexed);
         let length = out.len();
         self.set_data(data.with_children(ooxml_xml::Children::from_vec(out)));
-        self.index()?;
+        if self.plain.numbered {
+            let mut first = BTreeMap::new();
+            for (number, place) in &indexed {
+                first.entry(*number).or_insert(*place);
+            }
+            (self.rows, self.numbers) = (indexed, first);
+        } else {
+            self.index()?;
+        }
         self.staged = Some(Staged {
             base: length,
             next: length,
@@ -279,6 +338,7 @@ impl SheetEdit {
         style_from: Option<Cell>,
         strings: &mut Option<Strings>,
     ) -> Result<(), SheetsError> {
+        self.not_plain();
         let (place, at, node) = match self.find(cell)? {
             Some((place, at, node)) => {
                 if child(&node, "f").is_some() {
@@ -487,7 +547,38 @@ impl SheetEdit {
         let Some((at, dimension)) = places(&self.root, "dimension").next() else {
             return Ok(());
         };
-        let mut bounds: Option<(u32, u32, u32, u32)> = None;
+        let dimension = Arc::clone(dimension);
+        let bounds = match self.plain.bounds {
+            Some(bounds) => bounds,
+            None => {
+                let bounds = self.scan_bounds()?;
+                if self.plain.cells.is_some() {
+                    self.plain.bounds = Some(bounds);
+                }
+                bounds
+            }
+        };
+        let wanted = match bounds {
+            None => "A1".to_owned(),
+            Some((r0, c0, r1, c1)) => Area {
+                first: Cell { row: r0, column: c0 },
+                last: Cell { row: r1, column: c1 },
+            }
+            .reference()?,
+        };
+        if dimension.attribute(None, "ref") != Some(wanted.as_str()) {
+            let changed = with_attr(&dimension, "ref", &wanted);
+            self.root = Arc::new(replace_child(&self.root, at, Node::Element(Arc::new(changed))));
+        }
+        Ok(())
+    }
+
+    /// The area every cell takes: each row's number, and the columns of its cells.
+    ///
+    /// # Errors
+    /// A cell reference that cannot be read.
+    fn scan_bounds(&self) -> Result<Bounds, SheetsError> {
+        let mut bounds: Bounds = None;
         for (number, place) in &self.rows {
             let Some(row) = self.row(*place) else { continue };
             let found = cells(row)?;
@@ -500,19 +591,7 @@ impl SheetEdit {
                 Some((r0, c0, r1, c1)) => (r0.min(number), c0.min(first), r1.max(number), c1.max(last)),
             });
         }
-        let wanted = match bounds {
-            None => "A1".to_owned(),
-            Some((r0, c0, r1, c1)) => Area {
-                first: Cell { row: r0, column: c0 },
-                last: Cell { row: r1, column: c1 },
-            }
-            .reference()?,
-        };
-        if dimension.attribute(None, "ref") != Some(wanted.as_str()) {
-            let changed = with_attr(dimension, "ref", &wanted);
-            self.root = Arc::new(replace_child(&self.root, at, Node::Element(Arc::new(changed))));
-        }
-        Ok(())
+        Ok(bounds)
     }
 }
 

@@ -31,9 +31,9 @@ parts = changes(session, "d1", since=token, pages=False) # version, parts and bl
 ```
 
 `since` is the `token` of the last answer the client applied. It is written
-`<session nonce>-<seq>`. The seq is the store's version number, which only goes up and is never
-given twice. An undo or a redo is a new version like any other, and an answer to it holds only
-the pages it changed.
+`<session nonce>-<seq>` (a deck's adds `~<key>`: pptx-agent's docs/liveview.md). The seq is
+the store's version number, which only goes up and is never given twice. An undo or a redo is
+a new version like any other, and an answer to it holds only the pages it changed.
 
 ## An answer
 
@@ -89,18 +89,9 @@ same address pptx2svg's live view uses). Their bytes arrive once, in an answer's
 
 ## Decks
 
-A deck's feed (`HostedSession.changes` on a pptx document) answers in the same shape, a slide
-being a page:
-- `list` is the slides' frames in slide order, and each changed page names its `slide`
-  (`sldId`) beside its place;
-- a group is a top-level shape of the slide, its layout or its master, by its address:
-  `<sldId>.<local>`, `L<n>.<local>`, `M<n>.<local>` (a group shape is one group), and the
-  slide's background is `bg`;
-- a shape is never offset: every `dy` is 0 and `moved` is always `{}`;
-- `blocks` lists the shapes changed, came and gone by their addresses, and a slide, layout or
-  master that came or went by its own (`s:256`, `L2`);
-- a change to a layout or master sends every slide it shows on (only the groups that differ),
-  and so does a change to the deck itself that they show (order, size, text styles).
+A deck's feed answers in the same shape, a slide being a page. What differs for a deck, and
+its client (`pptx_agent.liveview.FeedClient`, which applies each answer by the slide's
+`sldId`), is in pptx-agent's [docs/liveview.md](../../pptx-agent/docs/liveview.md).
 
 ## Applying an answer
 

@@ -6,27 +6,29 @@
 //! caller may mean ([`candidates`]); the reply's budget ([`reply`]) and its fit report
 //! ([`fit_report`]).
 //!
-//! Following itself is [`engine`]'s: a preview runs it on a draft of the deck and throws the
-//! draft away, a write commits it as one step.
+//! Following itself is [`engine`]'s: a preview runs it on the deck and keeps only the ids it
+//! drew (`DeckEditor::preview`), a write commits it as one step.
 //!
 //! Must not: match shapes (`ooxml_slides::matching`) or change the deck but through the edit.
 
+mod apply;
+mod bring;
 mod canon;
 pub mod engine;
 pub mod fit_report;
 mod pair;
 pub mod reply;
+mod restack;
+mod table;
 mod text;
 
 use crate::args::{FollowSample, FollowSampleRemove, FollowSampleReport};
-use crate::call::{not_supported, DeckCall};
-use crate::edit::{DeckEdit, Working};
+use crate::call::DeckCall;
 use crate::like_shapes::top_shapes;
 use crate::place::slide_at;
 use crate::read::read_slides::number;
 use engine::{following_json, Follow};
 use ooxml_slides::copies_of::{find_copies, Candidate, Found, NearWhy, NothingTells};
-use ooxml_slides::SeenIds;
 use ooxml_slides::{Deck, SlideEntry};
 use ooxml_tools::Done;
 use ooxml_tools::{IntOrStr, Refusal, ToolError, ToolResult, WayOut};
@@ -61,12 +63,10 @@ fn followed(args: &FollowSample, call: &DeckCall<'_>, settled: Settled<'_>) -> R
         copies: settled.copies,
         remove: args.remove.unwrap_or(FollowSampleRemove::Auto),
         measuring: call.measuring(),
-        waits: not_supported(call),
         reports: Mutex::new(Vec::new()),
     };
     if preview {
-        let mut draft = Working::new(call.deck.clone(), SeenIds::opened(call.deck.package().clone()));
-        edit.prepare(&mut draft)?;
+        call.editor()?.preview(&edit)?;
     } else {
         call.editor()?.run(&edit)?;
     }
@@ -255,21 +255,17 @@ fn copies<'d>(
 /// passed over.
 pub fn find(sample: &Sample<'_>, deck: &Deck) -> Result<Found, NothingTells> {
     let shapes = top_shapes(sample.deck, &sample.entry.part).unwrap_or_default();
-    let names = layout_names(sample.deck);
-    let here = layout_names(deck);
-    let sample_layout = sample.entry.layout.as_deref();
+    let layouts = SameLayout::new(sample.deck, sample.entry, sample.here, deck);
     let slides: Vec<(u32, bool, Vec<_>)> = deck
         .slides()
         .iter()
         .filter(|entry| !sample.is(entry))
         .map(|entry| {
-            let layout = entry.layout.as_deref();
-            let same = match (sample_layout, layout) {
-                (Some(a), Some(b)) if sample.here => a == b,
-                (Some(a), Some(b)) => names.get(a) == here.get(b),
-                (a, b) => a.is_none() && b.is_none(),
-            };
-            (entry.id, same, top_shapes(deck, &entry.part).unwrap_or_default())
+            (
+                entry.id,
+                layouts.of(entry),
+                top_shapes(deck, &entry.part).unwrap_or_default(),
+            )
         })
         .collect();
     find_copies(
@@ -280,6 +276,40 @@ pub fn find(sample: &Sample<'_>, deck: &Deck) -> Result<Found, NothingTells> {
             shapes,
         }),
     )
+}
+
+/// Whether a slide of a deck is on the sample's layout (0.1's `_same_layout`): the same one,
+/// or one of the same name when the sample is in another deck.
+pub(super) struct SameLayout {
+    sample: Option<String>,
+    here: bool,
+    names: HashMap<String, String>,
+    deck_names: HashMap<String, String>,
+}
+
+impl SameLayout {
+    /// For the sample `entry` of `sample_deck` (`here`: the copies' deck) and slides of `deck`.
+    pub(super) fn new(sample_deck: &Deck, entry: &SlideEntry, here: bool, deck: &Deck) -> SameLayout {
+        SameLayout {
+            sample: entry.layout.clone(),
+            here,
+            names: if here {
+                HashMap::new()
+            } else {
+                layout_names(sample_deck)
+            },
+            deck_names: if here { HashMap::new() } else { layout_names(deck) },
+        }
+    }
+
+    /// Whether `entry` is on the sample's layout.
+    pub(super) fn of(&self, entry: &SlideEntry) -> bool {
+        match (self.sample.as_deref(), entry.layout.as_deref()) {
+            (Some(a), Some(b)) if self.here => a == b,
+            (Some(a), Some(b)) => self.names.get(a) == self.deck_names.get(b),
+            (a, b) => a.is_none() && b.is_none(),
+        }
+    }
 }
 
 /// Each layout's name by its part.

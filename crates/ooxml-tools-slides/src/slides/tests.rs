@@ -235,7 +235,7 @@ fn replayed_with(name: &str, start: &Package, case: &Value, others: crate::call:
 }
 
 /// The parts a case added, removed and changed, as the reference lists them.
-fn parts_as_0_1_left_them(name: &str, start: &Package, package: &Package, parts: &Value) {
+pub(crate) fn parts_as_0_1_left_them(name: &str, start: &Package, package: &Package, parts: &Value) {
     let before: BTreeSet<String> = start.part_names().into_iter().collect();
     let now: BTreeSet<String> = package.part_names().into_iter().collect();
     let added: Vec<&String> = now.difference(&before).collect();

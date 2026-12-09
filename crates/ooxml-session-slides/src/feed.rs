@@ -21,17 +21,29 @@
 //! change to the deck itself affects (`touched`'s `affects`: order, size, text styles) and
 //! those new; each group's digest then decides what is sent.
 //!
+//! Date fields follow the ask (main's ruling on the CSL3 follow-up): the records are of one
+//! painting (its date and language, the first's); a slide that may show a date field is sent
+//! painted under the ask's field key ([`crate::field_key`]) where that differs, and the token
+//! names the key a caller's drawing was made under (`<nonce>-<seq>~<hash>`). Where the ask's
+//! key differs from the token's, the answer adds those slides' groups that differ from the
+//! caller's drawing (every group, where that drawing is not known: a token of no key, or one
+//! whose drawing was let go). Paintings under another key are kept in the same cache, by
+//! slide and key.
+//!
 //! Must not: change the deck, or answer below its floor.
 
 use crate::deck_reads::DeckReads;
+use crate::field_key::DeckFields;
 use crate::model::DeckDoc;
 use arc_swap::ArcSwap;
 use ooxml_base::CacheBudget;
 use ooxml_opc::name::rels_for;
 use ooxml_scene::drawing_num;
 use ooxml_scene::feed::{FeedFrame, FeedGroup, FeedPage};
+use ooxml_session::feed::records::digest;
 use ooxml_session::feed::{
-    page_change, since_seq, wire, BlockChanges, Changes, DocRecords, DocStep, PageChanges, PageRecords, SvgCache,
+    page_change, since_key, since_seq, wire, BlockChanges, Changes, DocRecords, DocStep, PageChanges, PageRecords,
+    SvgCache,
 };
 use ooxml_session::{FeedAnswer, FeedAsk};
 use ooxml_slides::ids::{ShapeId, Sheet};
@@ -59,15 +71,23 @@ struct DocAt {
     at: Snapshot<DeckDoc>,
 }
 
-/// The slides' records, the version and options they were painted with, and each picture's
-/// first seq.
+/// The slides' records, the version and options they were painted with, each picture's
+/// first seq, the version's date fields, the field key of the painting and the slides that
+/// may show a date field.
 struct PagesAt {
     records: PageRecords<u32>,
     state: u64,
     at: Snapshot<DeckDoc>,
     options: RenderOptions,
     pictures: Arc<HashMap<String, u64>>,
+    fields: Arc<DeckFields>,
+    home: String,
+    dated: Arc<BTreeSet<u32>>,
 }
+
+/// A slide's painting in the cache: by its `sldId`, and the field key it was painted under
+/// where that is not the records' (`None`).
+type Painted = (u32, Option<String>);
 
 /// A deck's changes feed.
 pub(crate) struct DeckFeed {
@@ -78,7 +98,7 @@ pub(crate) struct DeckFeed {
     advancing: Mutex<()>,
     /// What the published records reserved of the budget.
     reserved: Mutex<usize>,
-    cache: SvgCache<u32>,
+    cache: SvgCache<Painted>,
 }
 
 impl Drop for DeckFeed {
@@ -214,6 +234,9 @@ impl DeckFeed {
                     at: Arc::clone(&p.at),
                     options: p.options.clone(),
                     pictures: Arc::clone(&p.pictures),
+                    fields: Arc::clone(&p.fields),
+                    home: p.home.clone(),
+                    dated: Arc::clone(&p.dated),
                 })),
                 None if made.pages.is_some() => None,
                 None => return made,
@@ -275,15 +298,19 @@ impl DeckFeed {
             Some(p) => p.options.clone(),
             None => feed_options(ask),
         };
-        let to_paint: BTreeSet<u32> = match previous {
+        let (to_paint, fields): (BTreeSet<u32>, DeckFields) = match previous {
             Some(p) => {
+                let before = self.deck(&p.at)?;
+                let changed: HashSet<String> = now.package().changed_parts(before.package()).into_iter().collect();
                 let had: HashSet<u32> = p.records.pages.iter().map(|(k, _)| *k).collect();
-                let mut out = changed_slides(&self.deck(&p.at)?, now);
+                let mut out = changed_slides(&before, now, &changed);
                 out.extend(keys.iter().filter(|k| !had.contains(k)));
-                out
+                (out, p.fields.advanced(now, &changed).map_err(failed)?)
             }
-            None => keys.iter().copied().collect(),
+            None => (keys.iter().copied().collect(), DeckFields::of(now).map_err(failed)?),
         };
+        let home = fields.key(&options);
+        let dated: BTreeSet<u32> = now.slides().iter().filter(|s| fields.shows(s)).map(|s| s.id).collect();
         let painter = Painter::new(now, &options)?;
         let mut written = BTreeMap::new();
         for entry in now.slides().iter().filter(|s| to_paint.contains(&s.id)) {
@@ -301,9 +328,11 @@ impl DeckFeed {
             None => PageRecords::first(keys.iter().filter_map(|k| Some((*k, written.get(k)?))), seq),
         };
         let kept: HashSet<u32> = keys.iter().copied().collect();
-        self.cache.retain(|k| kept.contains(k));
+        // a slide painted again is let go under every other key too
+        self.cache
+            .retain(|(k, under)| kept.contains(k) && (under.is_none() || !to_paint.contains(k)));
         for (key, made) in written {
-            self.cache.keep(key, seq, &Arc::new(made), &|| false);
+            self.cache.keep((key, None), seq, &Arc::new(made), &|| false);
         }
         Ok(Arc::new(PagesAt {
             records,
@@ -311,6 +340,9 @@ impl DeckFeed {
             at: Arc::clone(head),
             options,
             pictures: Arc::new(pictures),
+            fields: Arc::new(fields),
+            home,
+            dated: Arc::new(dated),
         }))
     }
 
@@ -331,15 +363,23 @@ impl DeckFeed {
             Some(s) => (doc.records.parts_since(s), doc.records.blocks_since(s)),
             None => (doc.at.doc().package().part_names(), BlockChanges::default()),
         };
+        let mut token = format!("{}-{version}", ask.nonce);
         let pages = match pages {
-            Some(p) => Some(self.page_changes(p, exact)?),
+            Some(p) => {
+                let options = feed_options(ask);
+                let asked = p.fields.key(&options);
+                let drawn = ask.since.and_then(|s| since_key(s).1);
+                let changes = Paintings::new(self, p, &options, &asked).changes(exact, drawn)?;
+                token = format!("{token}~{asked}");
+                Some(changes)
+            }
             None => None,
         };
         Ok(Changes {
             version,
             state,
             session: ask.nonce.to_owned(),
-            token: format!("{}-{version}", ask.nonce),
+            token,
             since: None,
             full: exact.is_none(),
             behind: None,
@@ -348,38 +388,62 @@ impl DeckFeed {
             pages,
         })
     }
+}
 
-    /// The slides changed after `since` (every slide where `None`), their groups from the
-    /// cache or painted again from the version the records are of.
-    fn page_changes(&self, at: &PagesAt, since: Option<u64>) -> Result<PageChanges, ToolError> {
-        let records = &at.records;
+/// One answer's drawings of the slides of the records' version: under the records' painting
+/// or under the ask's field key, from the cache or painted (and kept there).
+struct Paintings<'a> {
+    feed: &'a DeckFeed,
+    at: &'a PagesAt,
+    /// The ask's options and field key.
+    options: &'a RenderOptions,
+    asked: &'a str,
+    deck: Option<Deck>,
+    /// The painters of the records' options and of the ask's.
+    home_painter: Option<Painter>,
+    asked_painter: Option<Painter>,
+    /// Each slide's place in the records.
+    places: HashMap<u32, usize>,
+}
+
+impl<'a> Paintings<'a> {
+    fn new(feed: &'a DeckFeed, at: &'a PagesAt, options: &'a RenderOptions, asked: &'a str) -> Paintings<'a> {
+        Paintings {
+            feed,
+            at,
+            options,
+            asked,
+            deck: None,
+            home_painter: None,
+            asked_painter: None,
+            places: at.records.pages.iter().enumerate().map(|(n, (k, _))| (*k, n)).collect(),
+        }
+    }
+
+    /// The slides changed after `since` (every slide where `None`), each painted as the ask
+    /// draws it; and where the caller's drawing was made under another field key than the
+    /// ask's (`drawn`, its token's; `None`: unknown), the groups of the slides that may show
+    /// a date field that differ from it.
+    fn changes(&mut self, since: Option<u64>, drawn: Option<&str>) -> Result<PageChanges, ToolError> {
+        let records = &self.at.records;
         let list = since
             .is_none_or(|s| records.list_since(s))
             .then(|| records.pages.iter().map(|(_, p)| p.frame.clone()).collect());
-        let mut drawing: Option<(Deck, Painter)> = None;
+        let mut extra = BTreeMap::new();
+        if since.is_some() && drawn != Some(self.asked) {
+            for slide in self.at.dated.iter().copied() {
+                let now = self.page(slide, true)?;
+                let had = match drawn {
+                    Some(key) => self.cached(slide, key)?,
+                    None => None,
+                };
+                extra.insert(slide, differing(&now, had.as_deref()));
+            }
+        }
         let mut changed = Vec::new();
-        for found in records.since(since) {
-            let Some((_, record)) = records.pages.get(found.page) else {
-                continue;
-            };
-            let written = match self.cache.get(&found.key, record.changed..=records.seq) {
-                Some(page) => page,
-                None => {
-                    if drawing.is_none() {
-                        let deck = self.deck(&at.at)?;
-                        let painter = Painter::new(&deck, &at.options)?;
-                        drawing = Some((deck, painter));
-                    }
-                    let (deck, painter) = drawing.as_ref().ok_or_else(|| failed("no deck"))?;
-                    let entry = deck
-                        .slide(found.key)
-                        .ok_or_else(|| failed("a slide its records name"))?;
-                    let made = Arc::new(painter.page(deck, entry)?);
-                    self.cache.keep(found.key, records.seq, &made, &|| false);
-                    made
-                }
-            };
-            let mut change = page_change(&found, &written, &at.pictures, since);
+        for found in records.since_with(since, &extra) {
+            let written = self.page(found.key, self.at.dated.contains(&found.key))?;
+            let mut change = page_change(&found, &written, &self.at.pictures, since);
             change.slide = Some(found.key);
             changed.push(change);
         }
@@ -390,6 +454,66 @@ impl DeckFeed {
         };
         Ok(PageChanges { list, slides, changed })
     }
+
+    /// Where slide `slide`'s painting is valid from: the seq it last changed at.
+    fn valid(&self, slide: u32) -> Result<std::ops::RangeInclusive<u64>, ToolError> {
+        let records = &self.at.records;
+        let (_, record) = self
+            .places
+            .get(&slide)
+            .and_then(|n| records.pages.get(*n))
+            .ok_or_else(|| failed("a slide its records name"))?;
+        Ok(record.changed..=records.seq)
+    }
+
+    /// Slide `slide` as the ask draws it: under the ask's field key where `dated` (it may
+    /// show a date field) and that is not the records', else as the records' painting.
+    fn page(&mut self, slide: u32, dated: bool) -> Result<Arc<FeedPage>, ToolError> {
+        let under = (dated && self.asked != self.at.home).then(|| self.asked.to_owned());
+        let key = (slide, under);
+        if let Some(page) = self.feed.cache.get(&key, self.valid(slide)?) {
+            return Ok(page);
+        }
+        if self.deck.is_none() {
+            self.deck = Some(self.feed.deck(&self.at.at)?);
+        }
+        let deck = self.deck.as_ref().ok_or_else(|| failed("no deck"))?;
+        let (painter, options) = match key.1 {
+            Some(_) => (&mut self.asked_painter, self.options),
+            None => (&mut self.home_painter, &self.at.options),
+        };
+        if painter.is_none() {
+            *painter = Some(Painter::new(deck, options)?);
+        }
+        let painter = painter.as_ref().ok_or_else(|| failed("no painter"))?;
+        let entry = deck.slide(slide).ok_or_else(|| failed("a slide its records name"))?;
+        let made = Arc::new(painter.page(deck, entry)?);
+        self.feed.cache.keep(key, self.at.records.seq, &made, &|| false);
+        Ok(made)
+    }
+
+    /// Slide `slide` as drawn under field key `key`, where known: the records' painting, or
+    /// one under that key still in the cache.
+    fn cached(&mut self, slide: u32, key: &str) -> Result<Option<Arc<FeedPage>>, ToolError> {
+        if key == self.at.home {
+            return self.page(slide, false).map(Some);
+        }
+        Ok(self.feed.cache.get(&(slide, Some(key.to_owned())), self.valid(slide)?))
+    }
+}
+
+/// The groups of `now` whose content differs from `had`'s (every group where `had` is not
+/// known).
+fn differing(now: &FeedPage, had: Option<&FeedPage>) -> Vec<String> {
+    let Some(had) = had else {
+        return now.groups.iter().map(|g| g.id.clone()).collect();
+    };
+    let before: HashMap<&str, _> = had.groups.iter().map(|g| (g.id.as_str(), digest(g))).collect();
+    now.groups
+        .iter()
+        .filter(|g| before.get(g.id.as_str()) != Some(&digest(g)))
+        .map(|g| g.id.clone())
+        .collect()
 }
 
 /// What the published records weigh on the budget.
@@ -400,17 +524,19 @@ fn weight_of(published: &Published) -> usize {
         })
 }
 
-/// What the feed paints a slide with: its members marked for an editor (their resources
-/// scoped to each, no positions), no hyperlinks, pictures by content address, date fields at
-/// the call's date (kept for every later painting, so a slide painted again is the same).
+/// What the feed paints a slide with for `ask`: its members marked for an editor (their
+/// resources scoped to each, no positions), no hyperlinks, pictures by content address, and
+/// date fields as `render` draws them -- at the call's date (else the session's clock), in the
+/// call's language (else the session's, else `en-US`, as a tool call's). The first ask's are
+/// the records' painting, kept for every later one, so a slide painted again is the same; a
+/// later ask's matter where its field key differs.
 fn feed_options(ask: &FeedAsk<'_>) -> RenderOptions {
     RenderOptions {
         hyperlinks: false,
         edit_marks: true,
         pictures_by_address: true,
-        ..RenderOptions::at(ooxml_tools_slides::clock_at(
-            ask.call.date.as_deref().unwrap_or_default(),
-        ))
+        language: Some(ask.locale.map_or("en-US", |l| l.language.as_ref()).to_owned()),
+        ..RenderOptions::at(ooxml_tools_slides::clock_at(ask.date))
     }
 }
 
@@ -507,8 +633,7 @@ fn group(id: String, member: &Drawn) -> FeedGroup {
 /// drawn parts changed -- its part, its relationships, and the parts they lead to, its layout,
 /// master and theme among them, but no other slide, notes or comments -- and those the deck's
 /// own change affects (`touched`: order, size, text styles).
-fn changed_slides(before: &Deck, now: &Deck) -> BTreeSet<u32> {
-    let changed: HashSet<String> = now.package().changed_parts(before.package()).into_iter().collect();
+fn changed_slides(before: &Deck, now: &Deck, changed: &HashSet<String>) -> BTreeSet<u32> {
     if changed.is_empty() {
         return BTreeSet::new();
     }
@@ -523,7 +648,7 @@ fn changed_slides(before: &Deck, now: &Deck) -> BTreeSet<u32> {
     }
     let mut reach = Reach::default();
     for entry in now.slides() {
-        if reach.changed(now, &entry.part, &changed) {
+        if reach.changed(now, &entry.part, changed) {
             out.insert(entry.id);
         }
     }

@@ -14,7 +14,7 @@ mod answer;
 mod cache;
 pub mod records;
 
-pub use answer::{page_change, since_seq, wire, Changes, GroupSvg, PageChange, PageChanges};
+pub use answer::{page_change, since_key, since_seq, wire, Changes, GroupSvg, PageChange, PageChanges};
 pub use cache::SvgCache;
 pub use records::{BlockChanges, DocRecords, DocStep, PageRecords, PageSince};
 
@@ -39,6 +39,12 @@ pub struct FeedAsk<'a> {
     pub context: &'a Context,
     /// The call's context (its limit on laying out).
     pub call: &'a CallContext,
+    /// The moment the call is dated by, as a tool call is (the call's date, else the session's
+    /// clock): a deck's date fields show it.
+    pub date: &'a str,
+    /// The locale the call reads under, as a tool call does (the call's, else the session's;
+    /// `None`: neither set one): a deck's date fields are written in its language.
+    pub locale: Option<&'a ooxml_numfmt::Locale>,
 }
 
 /// A picture the feed draws by content address, with its bytes.
@@ -91,6 +97,7 @@ impl Session {
         call: &CallContext,
     ) -> Result<FeedAnswer, FeedError> {
         let document = self.document(id)?;
+        let date = call.date.clone().unwrap_or_else(|| self.date());
         let ask = FeedAsk {
             doc: id,
             since,
@@ -98,6 +105,8 @@ impl Session {
             nonce: self.nonce(),
             context: self.context(),
             call,
+            date: &date,
+            locale: call.locale.as_ref().or(self.config.locale.as_ref()),
         };
         match document.doc.changes(&ask) {
             Some(answer) => answer.map_err(FeedError::Format),

@@ -2,7 +2,8 @@
 
 //! `ppt_follow_sample`'s front end against pptx-agent 0.1.27 (ph4-t2/t5e2/ref/ref_follow.py,
 //! made-up decks): shape matching, the copies found, the slide forms, the refusals, the
-//! reply's budget and the fit report.
+//! reply's budget and the fit report; whole follows (ph4-t2/t5e3b/ref/ref_follow.py), with
+//! main's rulings' departures ([`departed`]).
 
 use super::fit_report::{new_problems, slide_problems};
 use super::reply::reply;
@@ -185,32 +186,6 @@ fn the_tool_refuses_as_0_1_refuses() {
 }
 
 #[test]
-fn a_follow_with_tables_or_shapes_to_add_waits_for_t5e_3b() {
-    let run = deck("run");
-    let recorder = crate::recorder::Recorder::new(run.package().clone());
-    for arguments in [
-        json!({"doc": "d1", "sample": "256.3", "copies": [], "preview": true, "remove": ""}),
-        json!({"doc": "d1", "sample": 1, "copies": [2, "s:258", "s:256"]}),
-    ] {
-        let given = arguments.as_object().unwrap().clone();
-        let call = DeckCall {
-            editor: Some(&recorder),
-            ..DeckCall::bare(&run, "ppt_follow_sample", &given)
-        };
-        let (args, _) = FollowSample::accept(arguments.clone(), Some("pptx")).unwrap();
-        let Outcome::Failed(error) = follow_sample(&args, &call).outcome else {
-            panic!("{arguments}: not refused");
-        };
-        assert!(recorder.parts().is_empty(), "{arguments}: written");
-        assert_eq!(
-            error.not_supported_form(),
-            Some("ppt_follow_sample on a deck"),
-            "{arguments}"
-        );
-    }
-}
-
-#[test]
 fn the_reply_keeps_to_its_budget_as_0_1_does() {
     for case in reference()["reply"].as_array().unwrap() {
         let name = case["case"].as_str().unwrap();
@@ -331,19 +306,7 @@ fn copies_follow_their_sample_as_0_1_makes_them() {
             let mut arguments = step["arguments"].clone();
             arguments["doc"] = json!("d1");
             let (result, mut warnings, parts) = follow_step(&package, &arguments, DeckOthers::new(&other), &limits);
-            if case["waits"].is_string() {
-                let Outcome::Failed(error) = result.outcome else {
-                    panic!("{at}: not refused")
-                };
-                assert_eq!(error.not_supported_form(), Some("ppt_follow_sample on a deck"), "{at}");
-                assert!(
-                    parts.is_empty(),
-                    "{at}: wrote {:?}",
-                    parts.iter().map(|p| &p.0).collect::<Vec<_>>()
-                );
-                continue;
-            }
-            let want = &step["reply"];
+            let want = &departed(name, index, &step["reply"]);
             let done = match result.outcome {
                 Outcome::Done(done) => done,
                 Outcome::Failed(error) => panic!("{at}: {}", error.message()),
@@ -371,4 +334,97 @@ fn copies_follow_their_sample_as_0_1_makes_them() {
             }
         }
     }
+}
+
+/// 0.1's reply where a ruling departs from it: `follow-restack-reported-2026-12-09` (the
+/// restack 0.1 wrote but did not report is reported: the one shape it moves, `order`).
+fn departed(case: &str, step: usize, reply: &Value) -> Value {
+    let mut reply = reply.clone();
+    if (case, step) == ("restack", 0) {
+        let data = &mut reply["data"];
+        data["followed"] = json!(1);
+        data["unchanged"] = json!(1);
+        data["copies"][0] = json!({"slide": "s:257", "changed": true,
+            "shapes": [{"shape": "257.4", "name": "Band", "what": ["order"]}]});
+        reply["summary"] = json!("2 copies of s:256: 1 followed, 1 already follow");
+        reply["changed"] = json!(["s:257"]);
+    }
+    reply
+}
+
+/// `follow3-run.pptx` with the sample's (slide1) Band label linked to an address.
+fn linked_run() -> Package {
+    let package = follow_deck("run");
+    let slide = String::from_utf8(package.read("ppt/slides/slide1.xml").unwrap().unwrap().to_vec()).unwrap();
+    let slide = slide.replacen(
+        r#"<a:rPr lang="en-US" b="1"/><a:t>Band label"#,
+        r#"<a:rPr lang="en-US" b="1"><a:hlinkClick r:id="rId9"/></a:rPr><a:t>Band label"#,
+        1,
+    );
+    let rels = String::from_utf8(
+        package
+            .read("ppt/slides/_rels/slide1.xml.rels")
+            .unwrap()
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    let rels = rels.replace(
+        "</Relationships>",
+        r#"<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.com/" TargetMode="External"/></Relationships>"#,
+    );
+    package
+        .with_bytes("ppt/slides/slide1.xml", Arc::from(slide.into_bytes()))
+        .with_bytes("ppt/slides/_rels/slide1.xml.rels", Arc::from(rels.into_bytes()))
+}
+
+#[test]
+fn a_sample_hyperlink_leaves_no_stray_relationship() {
+    // main's ruling follow-no-stray-rels-2026-12-09: 0.1 carried rId9 to each copy, then
+    // dropped the link, leaving the relationship behind
+    let package = linked_run();
+    let limits = ooxml_tools::Limits::DEFAULT;
+    let (result, _, parts) = follow_step(
+        &package,
+        &json!({"doc": "d1", "sample": "s:256"}),
+        DeckOthers::new(&Vec::<(String, Deck)>::new()),
+        &limits,
+    );
+    assert!(matches!(result.outcome, Outcome::Done(_)));
+    assert!(!parts.is_empty());
+    for (part, bytes) in &parts {
+        assert!(!part.ends_with(".rels"), "{part} written");
+        let text = String::from_utf8(bytes.clone().unwrap()).unwrap();
+        assert!(!text.contains("hlinkClick"), "{part}: the sample's link brought");
+    }
+}
+
+#[test]
+fn an_unmoved_frame_in_a_placeholder_reports_no_box() {
+    // main's ruling follow-frame-box-xfrm-2026-12-09: the sample's placeholder holds a shape at
+    // the copy's chart's box; 0.1 compared a:xfrm with p:xfrm and reported (and wrote) a box
+    let package = follow_deck("chart-in-table");
+    let slide = String::from_utf8(package.read("ppt/slides/slide1.xml").unwrap().unwrap().to_vec()).unwrap();
+    let (from, to) = (
+        slide.find("<p:graphicFrame>").unwrap(),
+        slide.find("</p:graphicFrame>").unwrap(),
+    );
+    let shape = r#"<p:sp><p:nvSpPr><p:cNvPr id="4" name="Data"/><p:cNvSpPr/><p:nvPr><p:ph idx="1"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="508000" y="1524000"/><a:ext cx="3810000" cy="2540000"/></a:xfrm></p:spPr></p:sp>"#;
+    let slide = format!("{}{shape}{}", &slide[..from], &slide[to + "</p:graphicFrame>".len()..]);
+    let package = package.with_bytes("ppt/slides/slide1.xml", Arc::from(slide.into_bytes()));
+    let limits = ooxml_tools::Limits::DEFAULT;
+    let arguments = json!({"doc": "d1", "sample": "s:256", "copies": ["s:257"]});
+    let (result, _, parts) = follow_step(
+        &package,
+        &arguments,
+        DeckOthers::new(&Vec::<(String, Deck)>::new()),
+        &limits,
+    );
+    let Outcome::Done(done) = result.outcome else {
+        panic!("refused")
+    };
+    let data = done.data.unwrap();
+    assert_eq!(data["copies"][0]["changed"], json!(false), "{data}");
+    assert_eq!(data["copies"][0]["not_followed"][0]["kind"], json!("own"), "{data}");
+    assert!(parts.is_empty(), "{:?}", parts.iter().map(|p| &p.0).collect::<Vec<_>>());
 }

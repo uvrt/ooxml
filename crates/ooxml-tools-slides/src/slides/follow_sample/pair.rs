@@ -1,21 +1,26 @@
 //! Owns: one sample shape and its copy's, the copy made to follow, as pptx-agent 0.1.27
 //! follows a pair (`_follow_pair`): the name, the shape properties (box, geometry, fill,
 //! outline, effects, named part by part), the shape style and the text body of a shape or a
-//! connector; a chart's, a diagram's or another frame's box; a placeholder the copy filled
-//! with another kind of shape, its box only; what changed, and what could not follow and why.
+//! connector; a picture's crop where it shows the sample's own image (`_picture`); a group's
+//! box and its members in turn where they line up; a table ([`super::table`]); a chart's, a
+//! diagram's or another frame's box; a placeholder the copy filled with another kind of
+//! shape, its box only; what changed, and what could not follow and why.
 //!
-//! Tables, pictures, groups and the relationships a sample's piece would bring along are
-//! T5e-3b's: such a pair is [`Unserved`], and the whole call waits.
+//! Departure from 0.1 (main's ruling `follow-frame-box-xfrm-2026-12-09`): a placeholder the
+//! copy filled with a graphic frame compares the sample's box with the frame's own as a
+//! `p:xfrm` against a `p:xfrm`, so an unmoved frame reports no `box` (0.1 compared the
+//! sample's `a:xfrm` with it and always did).
 //!
 //! Must not: read a deck, or decide which shapes are paired.
 
-use super::canon::{refers, same, Targets};
+use super::bring::{Sides, Unbrought};
+use super::table::{follow_table, frame_box};
 use super::text::follow_body;
 use ooxml_schema::orders::local::{SHAPE, SHAPE_PROPERTIES};
 use ooxml_slides::matching::{kind_of, SlideShape};
 use ooxml_xml::owned::Order as Steps;
 use ooxml_xml::owned::Owned;
-use ooxml_xml::view::{child, local};
+use ooxml_xml::view::{attr, child, local};
 use ooxml_xml::{Element, QName};
 use std::sync::Arc;
 
@@ -27,49 +32,44 @@ pub(super) const CHANGED_BY_COPY: &str = "changed_by_copy";
 pub(super) const STRUCTURE: &str = "structure";
 
 /// `p:cxnSp`'s children.
-const CONNECTOR: Steps = &[&["nvCxnSpPr"], &["spPr"], &["style"], &["extLst"]];
+pub(super) const CONNECTOR: Steps = &[&["nvCxnSpPr"], &["spPr"], &["style"], &["extLst"]];
 /// `p:pic`'s children.
-const PICTURE: Steps = &[&["nvPicPr"], &["blipFill"], &["spPr"], &["style"], &["extLst"]];
+pub(super) const PICTURE: Steps = &[&["nvPicPr"], &["blipFill"], &["spPr"], &["style"], &["extLst"]];
+/// `p:grpSp`'s children.
+pub(super) const GROUP: Steps = &[
+    &["nvGrpSpPr"],
+    &["grpSpPr"],
+    &["sp", "grpSp", "graphicFrame", "cxnSp", "pic", "contentPart"],
+    &["extLst"],
+];
 /// `p:graphicFrame`'s children.
-const GRAPHIC_FRAME: Steps = &[&["nvGraphicFramePr"], &["xfrm"], &["graphic"], &["extLst"]];
+pub(super) const GRAPHIC_FRAME: Steps = &[&["nvGraphicFramePr"], &["xfrm"], &["graphic"], &["extLst"]];
+/// The elements a group holds as its members.
+const MEMBERS: [&str; 5] = ["sp", "pic", "cxnSp", "grpSp", "graphicFrame"];
 
-/// What following needs that T5e-3b brings.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Unserved {
-    /// A piece of the sample referring to a relationship (a picture fill, a hyperlink).
-    Relationships,
-    /// A table, a picture or a group paired.
-    Kind,
-    /// A sample's shape the copy lacks, to add.
-    Adds,
-    /// A copy's shape the sample lacks, to remove.
-    Removes,
-    /// The matched shapes stacked unlike the sample's.
-    Restack,
-}
-
-/// The two slides' relationship targets: the sample's and the copy's.
-pub(super) struct Sides {
-    pub sample: Targets,
-    pub copy: Targets,
-}
+/// What could not follow: the shape (`None`: the pair's own; else a group member's address
+/// and name), its kind and why.
+pub(super) type NotFollowed = (Option<(String, Option<String>)>, &'static str, String);
 
 /// One pair being followed: what changed, the notes on how, what could not follow.
-pub(super) struct Pair<'a> {
-    pub targets: &'a Sides,
+pub(super) struct Pair<'a, 's> {
+    pub sides: &'a Sides<'s>,
+    /// A group member's address on the copy, from its `cNvPr@id` (the copy's own index).
+    pub address: &'a dyn Fn(&Element) -> String,
     /// What changed (`box`, `fill`, `text format`, ...), each once, in order.
     pub what: Vec<String>,
     /// Notes with their kind (reported under `not_followed` when nothing changed), or none
     /// (only saying how the pair followed).
     pub notes: Vec<(Option<&'static str>, String)>,
-    /// What could not follow: its kind and why.
-    pub not_followed: Vec<(&'static str, String)>,
+    /// What could not follow.
+    pub not_followed: Vec<NotFollowed>,
 }
 
-impl<'a> Pair<'a> {
-    pub(super) fn new(targets: &'a Sides) -> Self {
+impl<'a, 's> Pair<'a, 's> {
+    pub(super) fn new(sides: &'a Sides<'s>, address: &'a dyn Fn(&Element) -> String) -> Self {
         Pair {
-            targets,
+            sides,
+            address,
             what: Vec::new(),
             notes: Vec::new(),
             not_followed: Vec::new(),
@@ -87,35 +87,27 @@ impl<'a> Pair<'a> {
     }
 
     pub(super) fn not_followed(&mut self, kind: &'static str, why: String) {
-        self.not_followed.push((kind, why));
+        self.not_followed.push((None, kind, why));
     }
-}
-
-/// The sample's `element` brought to the copy.
-///
-/// # Errors
-/// [`Unserved::Relationships`] where it refers to a relationship.
-pub(super) fn bring(element: &Element) -> Result<Element, Unserved> {
-    if refers(element) {
-        return Err(Unserved::Relationships);
-    }
-    Ok(element.clone())
 }
 
 /// `parent`'s child `name` made the sample's `theirs` (none where it has none), put where
 /// `order` wants it; whether it changed.
+///
+/// # Errors
+/// [`Unbrought`] where `theirs` uses a relationship that cannot be carried.
 pub(super) fn replace(
-    sides: &Sides,
+    sides: &Sides<'_>,
     parent: &mut Owned,
     name: &str,
     theirs: Option<&Element>,
     order: Steps,
-) -> Result<bool, Unserved> {
+) -> Result<bool, Unbrought> {
     let mine = parent.read_child(name);
-    if same(theirs, &sides.sample, mine.as_deref(), &sides.copy) {
+    if sides.same(theirs, mine.as_deref()) {
         return Ok(false);
     }
-    let new = theirs.map(bring).transpose()?;
+    let new = theirs.map(|t| sides.bring(t)).transpose()?;
     if let Some(at) = parent.place(name) {
         parent.remove(at);
     }
@@ -141,14 +133,14 @@ fn word(tag: &str) -> &str {
 /// matching read them).
 ///
 /// # Errors
-/// [`Unserved`] for a pair T5e-3b follows.
+/// [`Unbrought`] where a piece of the sample uses a relationship that cannot be carried.
 pub(super) fn follow_pair(
-    pair: &mut Pair<'_>,
+    pair: &mut Pair<'_, '_>,
     sample: &Element,
     theirs: &SlideShape,
     target: &mut Owned,
     mine: &SlideShape,
-) -> Result<(), Unserved> {
+) -> Result<(), Unbrought> {
     let (s_tag, c_tag) = (local(sample), target.local().to_owned());
     let filled = theirs.placeholder.is_some() && mine.placeholder.is_some();
     if s_tag != c_tag {
@@ -181,55 +173,135 @@ pub(super) fn follow_pair(
         );
         return Ok(());
     }
-    if matches!(s_tag, "pic" | "grpSp") || kind_of(sample) == "table" {
-        return Err(Unserved::Kind);
-    }
     name(pair, sample, target);
     match s_tag {
-        "sp" | "cxnSp" => {
-            let order = if s_tag == "sp" { SHAPE } else { CONNECTOR };
-            shape_properties(pair, sample, target, order)?;
-            if replace(pair.targets, target, "style", child(sample, "style"), order)? {
+        "sp" | "cxnSp" | "pic" => {
+            let order = match s_tag {
+                "sp" => SHAPE,
+                "cxnSp" => CONNECTOR,
+                _ => PICTURE,
+            };
+            shape_properties(pair, sample, target, ("spPr", order))?;
+            if replace(pair.sides, target, "style", child(sample, "style"), order)? {
                 pair.changed("style");
             }
             if s_tag == "sp" {
                 text(pair, sample, target)?;
+            } else if s_tag == "pic" {
+                picture(pair, sample, target)?;
             }
         }
-        "graphicFrame" => frame_box(pair, sample, target)?,
+        "graphicFrame" => {
+            frame_box(pair, sample, target)?;
+            if kind_of(sample) == "table" {
+                follow_table(pair, sample, target)?;
+            }
+        }
+        "grpSp" => group(pair, sample, target)?,
         _ => {}
     }
     Ok(())
 }
 
+/// A group: its box and the rest of its properties, then its members in turn where they line
+/// up with the sample's, each change named as the members' (`members' fill`).
+fn group(pair: &mut Pair<'_, '_>, sample: &Element, target: &mut Owned) -> Result<(), Unbrought> {
+    shape_properties(pair, sample, target, ("grpSpPr", GROUP))?;
+    let theirs: Vec<&Element> = sample
+        .child_elements()
+        .filter(|c| MEMBERS.contains(&local(c)))
+        .map(|c| &**c)
+        .collect();
+    let mine: Vec<(usize, String)> = target
+        .elements()
+        .into_iter()
+        .filter(|(_, name)| MEMBERS.contains(&name.as_str()))
+        .collect();
+    if theirs
+        .iter()
+        .map(|m| local(m))
+        .ne(mine.iter().map(|(_, name)| name.as_str()))
+    {
+        pair.not_followed(
+            STRUCTURE,
+            format!(
+                "the group holds {} shape(s) unlike the sample's {}: only the group's box followed",
+                mine.len(),
+                theirs.len()
+            ),
+        );
+        return Ok(());
+    }
+    for (s_member, (at, _)) in theirs.into_iter().zip(mine) {
+        let Some(member) = target.at(at) else { continue };
+        let element = member.clone().close();
+        let mut inner = Pair::new(pair.sides, pair.address);
+        let (s_read, c_read) = (
+            SlideShape::read(s_member, None, None),
+            SlideShape::read(&element, None, None),
+        );
+        follow_pair(&mut inner, s_member, &s_read, member, &c_read)?;
+        for what in &inner.what {
+            if what.starts_with("members") {
+                pair.changed(what);
+            } else {
+                pair.changed(&format!("members' {what}"));
+            }
+        }
+        pair.notes.extend(inner.notes);
+        let whom = ((pair.address)(&element), c_read.name);
+        pair.not_followed.extend(
+            inner
+                .not_followed
+                .into_iter()
+                .map(|(at, kind, why)| (at.or_else(|| Some(whom.clone())), kind, why)),
+        );
+    }
+    Ok(())
+}
+
+/// A picture: its crop (`p:blipFill`) the sample's where it shows the sample's own image.
+fn picture(pair: &mut Pair<'_, '_>, sample: &Element, target: &mut Owned) -> Result<(), Unbrought> {
+    let own = pair.sides.copy_image(&target.clone().close());
+    if own.is_some()
+        && own == pair.sides.sample_image(sample)
+        && replace(pair.sides, target, "blipFill", child(sample, "blipFill"), PICTURE)?
+    {
+        pair.changed("picture crop");
+    }
+    Ok(())
+}
+
 /// The non-visual properties' `cNvPr` of a shape.
-fn cnv_pr(shape: &Element) -> Option<&Element> {
-    let container = match local(shape) {
+pub(super) fn cnv_pr(shape: &Element) -> Option<&Element> {
+    child(child(shape, container(local(shape))?)?, "cNvPr")
+}
+
+/// The element holding a shape's non-visual properties.
+fn container(tag: &str) -> Option<&'static str> {
+    Some(match tag {
         "sp" => "nvSpPr",
         "pic" => "nvPicPr",
         "cxnSp" => "nvCxnSpPr",
         "grpSp" => "nvGrpSpPr",
         "graphicFrame" => "nvGraphicFramePr",
         _ => return None,
-    };
-    child(child(shape, container)?, "cNvPr")
+    })
 }
 
 /// The sample's name on the copy's shape.
-fn name(pair: &mut Pair<'_>, sample: &Element, target: &mut Owned) {
-    let theirs = cnv_pr(sample).map(|c| c.attribute(None, "name"));
+fn name(pair: &mut Pair<'_, '_>, sample: &Element, target: &mut Owned) {
+    let theirs = cnv_pr(sample).map(|c| attr(c, "name"));
     let closed = target.clone().close();
-    let mine = cnv_pr(&closed).map(|c| c.attribute(None, "name"));
+    let mine = cnv_pr(&closed).map(|c| attr(c, "name"));
     let (Some(theirs), Some(mine)) = (theirs, mine) else {
         return;
     };
     if theirs == mine {
         return;
     }
-    let container = match target.local() {
-        "sp" => "nvSpPr",
-        "cxnSp" => "nvCxnSpPr",
-        _ => "nvGraphicFramePr",
+    let Some(container) = container(target.local()) else {
+        return;
     };
     if let Some(properties) = target.child(container).and_then(|c| c.child("cNvPr")) {
         properties.set_attr("name", theirs.unwrap_or_default());
@@ -249,12 +321,18 @@ fn part(name: &str) -> &'static str {
     }
 }
 
-/// The sample's shape properties on the copy's shape, what changed named part by part.
-fn shape_properties(pair: &mut Pair<'_>, sample: &Element, target: &mut Owned, order: Steps) -> Result<(), Unserved> {
-    let theirs = child(sample, "spPr");
-    let mine = target.read_child("spPr");
-    let sides = pair.targets;
-    if same(theirs, &sides.sample, mine.as_deref(), &sides.copy) {
+/// The sample's shape properties (`tag`: `spPr`, a group's `grpSpPr`) on the copy's shape,
+/// what changed named part by part.
+fn shape_properties(
+    pair: &mut Pair<'_, '_>,
+    sample: &Element,
+    target: &mut Owned,
+    (tag, order): (&str, Steps),
+) -> Result<(), Unbrought> {
+    let theirs = child(sample, tag);
+    let mine = target.read_child(tag);
+    let sides = pair.sides;
+    if sides.same(theirs, mine.as_deref()) {
         return Ok(());
     }
     let of = |side: Option<&Element>, name: &str| -> Vec<Element> {
@@ -274,11 +352,7 @@ fn shape_properties(pair: &mut Pair<'_>, sample: &Element, target: &mut Owned, o
     let before = pair.what.len();
     for name in &names {
         let (a, b) = (of(theirs, name), of(mine.as_deref(), name));
-        if a.len() != b.len()
-            || a.iter()
-                .zip(&b)
-                .any(|(x, y)| !same(Some(x), &sides.sample, Some(y), &sides.copy))
-        {
+        if a.len() != b.len() || a.iter().zip(&b).any(|(x, y)| !sides.same(Some(x), Some(y))) {
             pair.changed(part(name));
         }
     }
@@ -286,20 +360,20 @@ fn shape_properties(pair: &mut Pair<'_>, sample: &Element, target: &mut Owned, o
         pair.changed("shape");
     }
     let new = match theirs {
-        Some(theirs) => bring(theirs)?,
+        Some(theirs) => sides.bring(theirs)?,
         None => Element::new(
-            Arc::new(QName::new(target.name().prefix(), "spPr", target.name().namespace())),
+            Arc::new(QName::new(target.name().prefix(), tag, target.name().namespace())),
             vec![],
             vec![],
             vec![],
         ),
     };
-    put_in_place(target, "spPr", new, order);
+    put_in_place(target, tag, new, order);
     Ok(())
 }
 
 /// `parent`'s child `name` replaced by `new` where it is, else put where `order` wants it.
-fn put_in_place(parent: &mut Owned, name: &str, new: Element, order: Steps) {
+pub(super) fn put_in_place(parent: &mut Owned, name: &str, new: Element, order: Steps) {
     match parent.place(name) {
         Some(at) => {
             parent.remove(at);
@@ -313,13 +387,13 @@ fn put_in_place(parent: &mut Owned, name: &str, new: Element, order: Steps) {
 
 /// The sample's text body on the copy's shape: put in where the copy has none and the
 /// sample's holds text, else followed.
-fn text(pair: &mut Pair<'_>, sample: &Element, target: &mut Owned) -> Result<(), Unserved> {
+fn text(pair: &mut Pair<'_, '_>, sample: &Element, target: &mut Owned) -> Result<(), Unbrought> {
     let Some(theirs) = child(sample, "txBody") else {
         return Ok(());
     };
     let Some(mine) = target.child("txBody") else {
         if !theirs.text_content().trim().is_empty() {
-            let new = bring(theirs)?;
+            let new = pair.sides.bring(theirs)?;
             target.insert_ordered(Some(SHAPE), Owned::open(&new));
             pair.changed("text");
         }
@@ -328,33 +402,14 @@ fn text(pair: &mut Pair<'_>, sample: &Element, target: &mut Owned) -> Result<(),
     follow_body(pair, theirs, mine, "")
 }
 
-/// A graphic frame's box from the sample.
-fn frame_box(pair: &mut Pair<'_>, sample: &Element, target: &mut Owned) -> Result<(), Unserved> {
-    let Some(theirs) = child(sample, "xfrm") else {
-        return Ok(());
-    };
-    let mine = target.read_child("xfrm");
-    if same(Some(theirs), &pair.targets.sample, mine.as_deref(), &pair.targets.copy) {
-        return Ok(());
-    }
-    let new = bring(theirs)?;
-    put_in_place(target, "xfrm", new, GRAPHIC_FRAME);
-    pair.changed("box");
-    Ok(())
-}
-
-/// Only the box: the sample's `a:xfrm` on the copy's shape properties (a graphic frame's
-/// own transform).
-fn box_only(pair: &mut Pair<'_>, sample: &Element, target: &mut Owned) -> Result<(), Unserved> {
-    let sides = pair.targets;
+/// Only the box: the sample's `a:xfrm` on the copy's shape properties, or a graphic frame's
+/// own transform (compared as a `p:xfrm`: `follow-frame-box-xfrm-2026-12-09`).
+fn box_only(pair: &mut Pair<'_, '_>, sample: &Element, target: &mut Owned) -> Result<(), Unbrought> {
+    let sides = pair.sides;
     let theirs = child(sample, "spPr").and_then(|s| child(s, "xfrm"));
     if target.local() == "graphicFrame" {
-        let mine = target.read_child("xfrm");
         let Some(theirs) = theirs else { return Ok(()) };
-        if same(Some(theirs), &sides.sample, mine.as_deref(), &sides.copy) {
-            return Ok(());
-        }
-        let brought = bring(theirs)?;
+        let brought = sides.bring(theirs)?;
         let name = Arc::new(QName::new(target.name().prefix(), "xfrm", target.name().namespace()));
         let new = Element::new(
             name,
@@ -362,6 +417,10 @@ fn box_only(pair: &mut Pair<'_>, sample: &Element, target: &mut Owned) -> Result
             brought.attributes().to_vec(),
             brought.children().to_vec(),
         );
+        let mine = target.read_child("xfrm");
+        if sides.same(Some(&new), mine.as_deref()) {
+            return Ok(());
+        }
         if let Some(at) = target.place("xfrm") {
             target.remove(at);
         }
@@ -373,10 +432,10 @@ fn box_only(pair: &mut Pair<'_>, sample: &Element, target: &mut Owned) -> Result
     let like = target.name().clone();
     let properties = target.sub(&like, "spPr", Some(order));
     let mine = properties.read_child("xfrm");
-    if same(theirs, &sides.sample, mine.as_deref(), &sides.copy) {
+    if sides.same(theirs, mine.as_deref()) {
         return Ok(());
     }
-    let new = theirs.map(bring).transpose()?;
+    let new = theirs.map(|t| sides.bring(t)).transpose()?;
     if let Some(at) = properties.place("xfrm") {
         properties.remove(at);
     }

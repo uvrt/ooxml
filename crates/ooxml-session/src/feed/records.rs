@@ -290,6 +290,35 @@ impl<K: Clone + Eq + Hash + Ord> PageRecords<K> {
             .collect()
     }
 
+    /// What changed on each page after `since`, as [`since`](Self::since) says, and besides
+    /// the groups `extra` names by page key sent whole too (a page of them listed even where
+    /// nothing changed on it): what an answer adds for a caller whose drawing of those
+    /// groups differs from the one the records are of (a deck's date fields in another
+    /// language).
+    pub fn since_with(&self, since: Option<u64>, extra: &BTreeMap<K, Vec<String>>) -> Vec<PageSince<K>> {
+        let mut found: BTreeMap<usize, PageSince<K>> = self.since(since).into_iter().map(|p| (p.page, p)).collect();
+        for (page, (key, _)) in self.pages.iter().enumerate() {
+            let Some(groups) = extra.get(key).filter(|g| !g.is_empty()) else {
+                continue;
+            };
+            let out = found.entry(page).or_insert_with(|| PageSince {
+                page,
+                key: key.clone(),
+                groups: Vec::new(),
+                moved: Vec::new(),
+                removed: Vec::new(),
+                order: None,
+            });
+            for id in groups {
+                if !out.groups.contains(id) {
+                    out.moved.retain(|(m, _)| m != id);
+                    out.groups.push(id.clone());
+                }
+            }
+        }
+        found.into_values().collect()
+    }
+
     /// What they hold, bytes (an estimate: what the budget counts). A page shared with the
     /// records before is counted in each.
     pub fn weight(&self) -> usize {
@@ -517,6 +546,25 @@ mod tests {
         assert!(now.since(Some(2)).is_empty());
         let pruned = now.pruned().unwrap();
         assert!(!pruned.answers(1) && pruned.answers(2));
+    }
+
+    #[test]
+    fn groups_sent_besides_join_the_changes_and_name_unchanged_pages() {
+        let pages = [
+            (0, page(vec![group("a", 0, "x"), group("b", 5, "y")])),
+            (1, page(vec![group("c", 0, "z")])),
+        ];
+        let first = PageRecords::first(pages.iter().map(|(k, p)| (*k, p)), 1);
+        let mut written = BTreeMap::new();
+        written.insert(0, page(vec![group("a", 0, "x2"), group("b", 6, "y")]));
+        let now = first.advanced(2, &[0, 1], &written);
+        let extra = BTreeMap::from([(0, vec!["a".to_owned(), "b".to_owned()]), (1, vec!["c".to_owned()])]);
+        let found = now.since_with(Some(1), &extra);
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].groups, vec!["a".to_owned(), "b".to_owned()]);
+        assert!(found[0].moved.is_empty());
+        assert_eq!((found[1].page, found[1].groups.clone()), (1, vec!["c".to_owned()]));
+        assert_eq!(now.since_with(Some(1), &BTreeMap::new()), now.since(Some(1)));
     }
 
     #[test]

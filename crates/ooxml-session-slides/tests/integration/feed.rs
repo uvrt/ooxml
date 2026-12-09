@@ -7,9 +7,16 @@
 //! with no stamp keeps its address across another shape's edit on its slide.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
-use crate::common::{call, session, DECK};
+use crate::common::{call, session, session_configured, DECK};
+use ooxml_base::Limits;
+use ooxml_numfmt::Locale;
+use ooxml_opc::Package;
 use ooxml_scene::feed::{feed_svg, FeedFrame, FeedGroup};
+use ooxml_session::SessionConfig;
 use ooxml_session::{CallContext, DocId, DocKind, Session};
+use ooxml_session_slides::SlidesFormat;
+use ooxml_slides::Deck;
+use ooxml_slides_render::{render_slide, RenderOptions, SlideFonts};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -340,4 +347,241 @@ fn readers_on_threads_during_writers_each_get_one_version() {
     for r in readers {
         assert_eq!(r.join().unwrap(), expected);
     }
+}
+
+/// The deck with a short date field (`datetime1`) on its slide in a run of no language, so
+/// the caller's language decides how it is written.
+fn deck_with_a_date_field() -> Vec<u8> {
+    let given = Package::open(Arc::from(DECK), &Limits::default()).unwrap();
+    let slide = String::from_utf8(given.read("ppt/slides/slide1.xml").unwrap().unwrap().to_vec()).unwrap();
+    let field = r#"<p:sp><p:nvSpPr><p:cNvPr id="9" name="Date box"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="6000000" y="400000"/><a:ext cx="2000000" cy="420000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" rIns="0" tIns="0" bIns="0"/><a:lstStyle/><a:p><a:fld id="{B2C3D4E5-0000-4000-8000-000000000001}" type="datetime4"><a:rPr sz="1800"/><a:t>1/1/70</a:t></a:fld></a:p></p:txBody></p:sp></p:spTree>"#;
+    let slide = slide.replacen("</p:spTree>", field, 1);
+    given
+        .with_bytes("ppt/slides/slide1.xml", Arc::from(slide.into_bytes()))
+        .save()
+        .unwrap()
+}
+
+/// The text `svg` draws: each `<text>`'s content, in order.
+fn texts(svg: &str) -> Vec<String> {
+    svg.split("<text")
+        .skip(1)
+        .filter_map(|t| {
+            let body = &t[t.find('>')? + 1..t.find("</text>")?];
+            let mut out = String::new();
+            let mut inside = false;
+            for c in body.chars() {
+                match c {
+                    '<' => inside = true,
+                    '>' => inside = false,
+                    c if !inside => out.push(c),
+                    _ => {}
+                }
+            }
+            Some(out)
+        })
+        .collect()
+}
+
+/// The ruling on CSL3: the feed paints a date field as `render` draws it -- at the call's
+/// date, in the call's language, else the session's -- so two views of one slide agree.
+#[test]
+fn the_feed_writes_a_date_field_as_render_draws_it_in_the_call_or_session_language() {
+    let date = "2026-03-04T09:00:00Z";
+    let german = Locale::new(',', '.', "dmy", "de-DE", ';').unwrap();
+    let french = Locale::new(',', ' ', "dmy", "fr-FR", ';').unwrap();
+    // (the session's locale, the call's, the language render draws in)
+    let cases = [
+        (Some(german.clone()), None, "de-DE"),
+        (Some(german), Some(french), "fr-FR"),
+        (None, None, "en-US"),
+    ];
+    let mut seen = Vec::new();
+    for (session_locale, call_locale, language) in cases {
+        let s = session_configured(
+            SlidesFormat::default(),
+            SessionConfig {
+                locale: session_locale,
+                ..SessionConfig::default()
+            },
+        );
+        let d = s
+            .open(Arc::from(deck_with_a_date_field()), DocKind::Pptx, "deck.pptx")
+            .unwrap();
+        let context = CallContext {
+            date: Some(date.to_owned()),
+            locale: call_locale,
+            ..CallContext::default()
+        };
+        let mut client = Client::default();
+        client.apply(&s.feed(&d, None, true, &context).unwrap().changes);
+        let fed = texts(&client.svgs()[0].1);
+        // render's drawing of the slide: the call's clock, in the call's language
+        let deck = Deck::read(Package::open(Arc::from(deck_with_a_date_field()), &Limits::default()).unwrap()).unwrap();
+        let options = RenderOptions {
+            language: Some(language.to_owned()),
+            ..RenderOptions::at(ooxml_tools_slides::clock_at(date))
+        };
+        let drawn = render_slide(&deck, &deck.slides()[0], &SlideFonts::of_deck(&deck), &options)
+            .unwrap()
+            .unwrap();
+        assert_eq!(fed, texts(&drawn.svg), "{language}");
+        seen.push(fed);
+    }
+    // the languages write the date differently: the test tells them apart
+    assert_ne!(seen[0], seen[1]);
+    assert_ne!(seen[0], seen[2]);
+}
+
+/// A call dated `date` in `locale`.
+fn asked(date: &str, locale: &Locale) -> CallContext {
+    CallContext {
+        date: Some(date.to_owned()),
+        locale: Some(locale.clone()),
+        ..CallContext::default()
+    }
+}
+
+fn german() -> Locale {
+    Locale::new(',', '.', "dmy", "de-DE", ';').unwrap()
+}
+
+fn french() -> Locale {
+    Locale::new(',', ' ', "dmy", "fr-FR", ';').unwrap()
+}
+
+/// The text `render` draws on the first slide of `s`'s deck `d` as it now stands, at `date`
+/// in `locale`'s language.
+fn rendered(s: &Session, d: &DocId, date: &str, locale: &Locale) -> Vec<String> {
+    let bytes = s.save(d).unwrap();
+    let deck = Deck::read(Package::open(Arc::from(bytes.as_slice()), &Limits::default()).unwrap()).unwrap();
+    let options = RenderOptions {
+        language: Some(locale.language.to_string()),
+        ..RenderOptions::at(ooxml_tools_slides::clock_at(date))
+    };
+    let drawn = render_slide(&deck, &deck.slides()[0], &SlideFonts::of_deck(&deck), &options)
+        .unwrap()
+        .unwrap();
+    texts(&drawn.svg)
+}
+
+/// `client`'s answer since its token, asked in `context`, applied; the answer.
+fn update(s: &Session, d: &DocId, client: &mut Client, context: &CallContext) -> Map<String, Value> {
+    let answer = s.feed(d, client.token.as_deref(), true, context).unwrap().changes;
+    client.apply(&answer);
+    answer
+}
+
+/// Each changed slide's groups sent whole, by `sldId`.
+fn groups_sent(answer: &Map<String, Value>) -> Vec<(u64, usize)> {
+    answer["pages"]["changed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| (p["slide"].as_u64().unwrap(), p["groups"].as_object().unwrap().len()))
+        .collect()
+}
+
+/// The ruling on the CSL3 follow-up: one client's view follows each ask's language and date
+/// in one session -- the slide with the date field sent again with only its date's group,
+/// as `render` draws it each time -- and an edit after keeps it so.
+#[test]
+fn a_client_view_follows_each_asks_language_and_date() {
+    let s = session();
+    let d = s
+        .open(Arc::from(deck_with_a_date_field()), DocKind::Pptx, "deck.pptx")
+        .unwrap();
+    let (day, next_day) = ("2026-03-04T09:00:00Z", "2026-03-05T09:00:00Z");
+    let mut client = Client::default();
+    let first = update(&s, &d, &mut client, &asked(day, &german()));
+    assert!(first["token"].as_str().unwrap().contains('~'));
+    assert_eq!(texts(&client.svgs()[0].1), rendered(&s, &d, day, &german()));
+    let before = texts(&client.svgs()[0].1);
+    for (date, locale) in [(day, french()), (next_day, french()), (next_day, german())] {
+        let answer = update(&s, &d, &mut client, &asked(date, &locale));
+        assert_eq!(answer["full"], json!(false));
+        assert_eq!(groups_sent(&answer), vec![(256, 1)], "{date} {}", locale.language);
+        assert_eq!(texts(&client.svgs()[0].1), rendered(&s, &d, date, &locale));
+    }
+    assert_ne!(texts(&client.svgs()[0].1), before);
+    // an edit on the slide, asked in French: the slide's drawings under other keys were let
+    // go with its old painting, so it is sent whole
+    shape(&s, &d.to_string(), "256", 1);
+    let answer = update(&s, &d, &mut client, &asked(next_day, &french()));
+    assert_eq!(groups_sent(&answer), vec![(256, client.slides[&256].groups.len())]);
+    assert_eq!(texts(&client.svgs()[0].1), rendered(&s, &d, next_day, &french()));
+    assert_eq!(client.svgs(), afresh_at(&s, &d, next_day, &french()));
+}
+
+/// The deck as a session that opens its saved bytes afresh paints it at `date` in `locale`.
+fn afresh_at(s: &Session, d: &DocId, date: &str, locale: &Locale) -> Vec<(u32, String)> {
+    let bytes = s.save(d).unwrap();
+    let other = session();
+    let o = other
+        .open(Arc::from(bytes.as_slice()), DocKind::Pptx, "again.pptx")
+        .unwrap();
+    let mut client = Client::default();
+    update(&other, &o, &mut client, &asked(date, locale));
+    client.svgs()
+}
+
+/// A clock that moved without changing what the date fields show sends nothing, and keeps
+/// the token's key.
+#[test]
+fn a_clock_that_moved_without_changing_the_dates_sends_nothing() {
+    let s = session();
+    let d = s
+        .open(Arc::from(deck_with_a_date_field()), DocKind::Pptx, "deck.pptx")
+        .unwrap();
+    let mut client = Client::default();
+    let first = update(&s, &d, &mut client, &asked("2026-03-04T09:00:00Z", &german()));
+    let later = update(&s, &d, &mut client, &asked("2026-03-04T17:45:12Z", &german()));
+    assert_eq!(later["full"], json!(false));
+    assert_eq!(groups_sent(&later), vec![]);
+    assert_eq!(later["token"], first["token"]);
+}
+
+/// Two clients in different languages, asking in turn over edits, each see their own
+/// language's dates, as `render` draws them.
+#[test]
+fn two_clients_in_different_languages_alternating_each_see_their_own() {
+    let s = session();
+    let d = s
+        .open(Arc::from(deck_with_a_date_field()), DocKind::Pptx, "deck.pptx")
+        .unwrap();
+    let day = "2026-03-04T09:00:00Z";
+    let mut clients = [(Client::default(), german()), (Client::default(), french())];
+    for round in 0..3 {
+        for (client, locale) in &mut clients {
+            let answer = update(&s, &d, client, &asked(day, locale));
+            if round > 0 {
+                // only the edit's groups: the date's are the client's own already
+                assert_eq!(groups_sent(&answer), vec![(256, 1)], "round {round}");
+            }
+            assert_eq!(texts(&client.svgs()[0].1), rendered(&s, &d, day, locale));
+            assert_eq!(client.svgs(), afresh_at(&s, &d, day, locale));
+        }
+        shape(&s, &d.to_string(), "256", round + 1);
+    }
+}
+
+/// A token of an older deck feed, with no field key: the slides that may show a date field
+/// are sent whole, under the ask's key.
+#[test]
+fn an_old_token_without_a_key_gets_the_date_field_slides() {
+    let s = session();
+    let d = s
+        .open(Arc::from(deck_with_a_date_field()), DocKind::Pptx, "deck.pptx")
+        .unwrap();
+    let day = "2026-03-04T09:00:00Z";
+    let mut client = Client::default();
+    update(&s, &d, &mut client, &asked(day, &german()));
+    let groups = client.slides[&256].groups.len();
+    let token = client.token.clone().unwrap();
+    client.token = Some(token.split('~').next().unwrap().to_owned());
+    let answer = update(&s, &d, &mut client, &asked(day, &french()));
+    assert_eq!(answer["full"], json!(false));
+    assert_eq!(groups_sent(&answer), vec![(256, groups)]);
+    assert_eq!(texts(&client.svgs()[0].1), rendered(&s, &d, day, &french()));
+    assert!(answer["token"].as_str().unwrap().contains('~'));
 }
