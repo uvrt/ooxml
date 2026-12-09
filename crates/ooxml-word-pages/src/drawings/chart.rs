@@ -10,8 +10,9 @@
 
 use super::colours::{Said, WordColours, DEFAULT_LINE_EMU};
 use super::write::{Primitive, PxBox};
+use ooxml_chart::layout::sources::{default_font_size, unstated_title_size};
 use ooxml_chart::layout::{
-    accent_colours, chart_text_body, drawable_plots, lay_out, sources::default_font_size, ChartInput, ChartStyle,
+    accent_colours, chart_text_body, drawable_plots, lay_out, stated_text_size, title_defaults, ChartInput, ChartStyle,
     Resolve,
 };
 use ooxml_chart::model::Chart;
@@ -28,7 +29,7 @@ use ooxml_render::{render_element, Painter};
 use ooxml_text::{DrawingMeasure, Faces};
 use ooxml_word_layout::paint::svg::number;
 use ooxml_word_model::theme::FontScheme;
-use ooxml_xml::view::{child, children, elements, local};
+use ooxml_xml::view::{child, elements, local};
 use ooxml_xml::Element;
 use std::cell::RefCell;
 
@@ -36,10 +37,6 @@ use std::cell::RefCell;
 const EMU_PER_POINT: f64 = 12_700.0;
 /// The face of a title whose paragraph states no `a:defRPr` (`TITLE_FACE`).
 const TITLE_FACE: &str = "Arial";
-/// The axis, tick and gridline colour under Word 365's chart style.
-const CHART_STYLE_LINE: &str = "#898989";
-/// `c14:style`'s namespace.
-const C14: &str = "http://schemas.microsoft.com/office/drawing/2007/8/2/chart";
 
 /// The renderers' measure with Word's line box: a face's own ascent and descent, where
 /// PowerPoint's is 1.2 em (`WordTextMeasurer`).
@@ -95,32 +92,6 @@ pub fn theme_typeface(fonts: Option<&FontScheme>, typeface: Option<&str>) -> Opt
         _ => return None,
     };
     (!found.is_empty()).then(|| found.to_string())
-}
-
-/// Per paragraph of the `c:title` under `owner`, whether it states an `a:defRPr` at all.
-fn title_defaults(owner: Option<&Element>) -> Vec<bool> {
-    let title = owner.and_then(|o| {
-        if local(o) == "title" {
-            Some(o)
-        } else {
-            child(o, "title")
-        }
-    });
-    let rich = title.and_then(|t| child(t, "tx")).and_then(|t| child(t, "rich"));
-    rich.map(|r| {
-        children(r, "p")
-            .map(|p| child(p, "pPr").and_then(|p| child(p, "defRPr")).is_some())
-            .collect()
-    })
-    .unwrap_or_default()
-}
-
-/// Whether the chart states Word 365's chart style (`c14:style`).
-fn has_chart_style(root: &Element) -> bool {
-    fn any(e: &Element) -> bool {
-        (local(e) == "style" && e.name().namespace() == Some(C14)) || elements(e).any(any)
-    }
-    any(root)
 }
 
 /// The resolution of one chart's colours, titles and faces (Word's).
@@ -264,15 +235,6 @@ impl Resolve for WordChart<'_> {
     }
 }
 
-/// `c:txPr`'s first `a:defRPr`'s size, where a paragraph states one.
-fn stated_text_size(chart: &Chart) -> Option<f64> {
-    let body = chart.text_properties.as_ref()?;
-    body.paragraphs
-        .iter()
-        .find_map(|p| p.properties.as_ref().and_then(|p| p.default_run.as_ref()))
-        .and_then(|d| d.size.filter(|s| *s != 0.0))
-}
-
 /// What drawing a chart reads: the colours, the theme's faces.
 pub struct ChartJob<'a> {
     /// The document's colours.
@@ -286,12 +248,7 @@ pub struct ChartJob<'a> {
 /// The chart's colours (its `c:clrMapOvr` over the document's map) and its text and
 /// series defaults in Word (`chart_style`): the theme's minor face, the size the chart
 /// states or 10 pt, `tx1`, the accents, and a chart style's grey lines.
-fn chart_style<'a>(
-    job: &ChartJob<'a>,
-    chart: &Chart,
-    root: &Element,
-    said: &mut Said,
-) -> (WordColours<'a>, ChartStyle) {
+fn chart_style<'a>(job: &ChartJob<'a>, chart: &Chart, said: &mut Said) -> (WordColours<'a>, ChartStyle) {
     let mut colours = job.colours.clone();
     if let Some(over) = &chart.color_map_override {
         for (k, v) in over {
@@ -318,7 +275,7 @@ fn chart_style<'a>(
         colours.resolve(&slot, None, &mut accent_said.borrow_mut())
     });
     said.extend(accent_said.take());
-    let styled = has_chart_style(root);
+    let styled = chart.chart_style;
     let style = ChartStyle {
         font_family: minor.map(|m| m.latin.to_string()).filter(|s| !s.is_empty()),
         font_size: default_font_size(chart),
@@ -326,7 +283,7 @@ fn chart_style<'a>(
         accents,
         font_family_ea: minor.map(|m| m.east_asian.to_string()).filter(|s| !s.is_empty()),
         office_2007: false,
-        line_colour: styled.then(|| CHART_STYLE_LINE.to_owned()),
+        line_colour: styled.then(|| format!("#{}", ooxml_chart::rules::WORD.chart_style_line)),
     };
     (colours, style)
 }
@@ -363,7 +320,7 @@ pub fn draw(
         said.push("chart-unreadable:zero-sized".into());
         return None;
     }
-    let (colours, style) = chart_style(job, &chart, root, said);
+    let (colours, style) = chart_style(job, &chart, said);
     let styled = style.line_colour.is_some();
     let plot_area = child(root, "chart").and_then(|c| child(c, "plotArea"));
     let axis_nodes: Vec<&Element> = plot_area
@@ -382,7 +339,7 @@ pub fn draw(
             Some((std::ptr::from_ref(rich), title_defaults(Some(node))))
         })
         .collect();
-    let base = stated_text_size(&chart).map_or(if styled { 18.0 } else { 10.0 }, |s| 1.2 * s);
+    let base = stated_text_size(&chart).map_or(unstated_title_size(styled), |s| 1.2 * s);
     let resolver = WordChart {
         colours,
         fonts: job.fonts,

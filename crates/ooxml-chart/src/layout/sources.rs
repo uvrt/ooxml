@@ -247,14 +247,26 @@ pub fn title_size(title: Option<&ChartText>) -> f64 {
     18.0
 }
 
+/// The size of a title the chart states no size for: 18 pt in Office's chart style
+/// (`c14:style`), else 10 pt (Word's, measured by docx2svg; PowerPoint's, measured in
+/// `chart-rules-powerpoint.json`, chart-auto-title-2026-12-09).
+#[must_use]
+pub fn unstated_title_size(styled: bool) -> f64 {
+    if styled {
+        18.0
+    } else {
+        10.0
+    }
+}
+
 /// PowerPoint's automatic title size: the title's own, else 1.2 times the chart's text
-/// rounded to the point, else 18 pt.
+/// rounded to the point, else [`unstated_title_size`].
 pub fn powerpoint_auto_title_size(chart: &Chart) -> f64 {
     if let Some(stated) = text_size(chart.title_text_properties.as_ref()) {
         return stated;
     }
     let Some(wide) = text_size(chart.text_properties.as_ref()) else {
-        return 18.0;
+        return unstated_title_size(chart.chart_style);
     };
     let hundredths = crate::pyfmt::round_half_even(wide * 100.0);
     (hundredths * 12.0 / 1000.0 + 0.5).floor()

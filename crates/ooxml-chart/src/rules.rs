@@ -51,6 +51,18 @@ pub enum FirstBaseline {
     Descent,
 }
 
+/// Which automatic title a chart without title text shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AutoTitleRule {
+    /// Word's: a `c:title` without text reads its sole series' name or Word's own words, and
+    /// none unless a `c:title` or `autoTitleDeleted="0"` is stated.
+    Word,
+    /// PowerPoint's (chart-auto-title-2026-12-09, `chart-rules-powerpoint.json`): a `c:title`
+    /// without text reads "Chart Title"; without a `c:title`, `autoTitleDeleted="0"` shows a
+    /// sole series' name; else none.
+    PowerPoint,
+}
+
 /// How one application lays out and draws a chart (fields as `ChartRules` documents them).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChartRules {
@@ -82,8 +94,15 @@ pub struct ChartRules {
     pub stated_line_width: bool,
     /// Whether a legend key is outlined with its series' line.
     pub legend_key_outlines: bool,
-    /// Word's automatic titles.
-    pub auto_title: bool,
+    /// The automatic title.
+    pub auto_title: AutoTitleRule,
+    /// The axis, tick and gridline colour (`RRGGBB`) where the chart states Office's chart
+    /// style (`c14:style`) and the line none.
+    pub chart_style_line: &'static str,
+    /// Whether a manual plot layout (`c:plotArea/c:layout/c:manualLayout`) places the plot.
+    pub manual_plot_layout: bool,
+    /// Whether a negative horizontal bar's label past its end stands at the bar's left.
+    pub negative_bar_labels_left: bool,
     /// Whether axis titles are laid out and drawn.
     pub axis_titles: bool,
     /// Whether a short plot takes half the shortfall from the band under it.
@@ -92,7 +111,11 @@ pub struct ChartRules {
     pub rich_title_fonts: bool,
 }
 
-/// PowerPoint, as pptx2svg reproduces it.
+/// PowerPoint, as pptx2svg reproduces it, with what PowerPoint was measured to draw otherwise
+/// (`powerpoint/observations/chart-rules-powerpoint.json`): the chart style's grey lines
+/// (chart-style-line-2026-12-09), the automatic title (chart-auto-title-2026-12-09), a
+/// manual plot layout (chart-manual-layout-2026-12-09) and a negative bar's label
+/// (chart-negative-bar-labels-2026-12-09).
 pub const POWERPOINT: ChartRules = ChartRules {
     name: "powerpoint",
     first_baseline: FirstBaseline::Box,
@@ -108,7 +131,10 @@ pub const POWERPOINT: ChartRules = ChartRules {
     bars_upward: true,
     stated_line_width: false,
     legend_key_outlines: false,
-    auto_title: false,
+    auto_title: AutoTitleRule::PowerPoint,
+    chart_style_line: "898989",
+    manual_plot_layout: true,
+    negative_bar_labels_left: true,
     axis_titles: true,
     short_plot: false,
     rich_title_fonts: true,
@@ -130,7 +156,10 @@ pub const WORD: ChartRules = ChartRules {
     bars_upward: true,
     stated_line_width: true,
     legend_key_outlines: true,
-    auto_title: true,
+    auto_title: AutoTitleRule::Word,
+    chart_style_line: "898989",
+    manual_plot_layout: false,
+    negative_bar_labels_left: false,
     axis_titles: true,
     short_plot: true,
     rich_title_fonts: false,
