@@ -97,6 +97,23 @@ impl Allowed {
             .all(|areas| areas.get(part).is_some_and(|a| a.contains(&every)))
     }
 
+    /// Whether every policy lets every cell of `area` of the sheet part `part` be written: one
+    /// of its areas holds the whole area, or (for an area of at most 100,000 cells) each cell
+    /// is held (0.1's `format._covered`).
+    #[must_use]
+    pub fn allows_area(&self, part: &str, area: Area) -> bool {
+        self.areas.iter().all(|areas| {
+            let held = areas.get(part).map_or(&[][..], Vec::as_slice);
+            if held.iter().any(|a| a.contains(area.first) && a.contains(area.last)) {
+                return true;
+            }
+            if u64::from(area.rows()) * u64::from(area.columns()) > 100_000 {
+                return false;
+            }
+            area.cells().all(|cell| held.iter().any(|a| a.contains(cell)))
+        })
+    }
+
     /// Whether every policy lets `cell` of the sheet part `part` be written.
     #[must_use]
     pub fn allows(&self, part: &str, cell: Cell) -> bool {

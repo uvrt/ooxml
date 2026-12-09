@@ -46,11 +46,11 @@ impl StyleSheet {
         }
     }
 
-    fn container<'a>(&'a self, local: &'a str) -> Option<(usize, &'a Arc<Element>)> {
+    pub(super) fn container<'a>(&'a self, local: &'a str) -> Option<(usize, &'a Arc<Element>)> {
         places(&self.root, local).next()
     }
 
-    fn xfs(&self) -> Vec<&Arc<Element>> {
+    pub(super) fn xfs(&self) -> Vec<&Arc<Element>> {
         self.container("cellXfs")
             .map(|(_, c)| places(c, "xf").map(|(_, x)| x).collect())
             .unwrap_or_default()
@@ -142,7 +142,7 @@ impl StyleSheet {
     }
 
     /// `wanted`'s index: an identical format's, or its own once appended to `cellXfs`.
-    fn derived(&mut self, wanted: Element) -> u32 {
+    pub(super) fn derived(&mut self, wanted: Element) -> u32 {
         let wanted_key = key(&wanted);
         if self.index.is_none() {
             let mut index = HashMap::new();
