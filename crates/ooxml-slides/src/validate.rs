@@ -8,20 +8,26 @@
 //! do not fit its grid (`table-grid`), and a slide list or sections that do not resolve or
 //! partition (`slide-list`). Each a [`PackageProblem`], sorted, once each.
 //!
+//! A deck's problems found again after an edit ([`Validator`]): each part's own problems
+//! kept by its content and its relationships part's, and the package's by its part names,
+//! content types and relationships parts, so that a version is checked again only where its
+//! edit wrote; what it finds is what [`check`] finds.
+//!
 //! Must not: change a part, or word a problem otherwise than 0.1 does (`describe` prints them).
 //! A `not-well-formed` problem's detail is this parser's message, not libxml2's.
 
 use crate::Deck;
 use ooxml_base::pyfmt::repr_str;
+use ooxml_opc::name::rels_for;
 pub use ooxml_opc::problems::PackageProblem;
 use ooxml_opc::problems::{ignorable_problems, package_problems};
-use ooxml_opc::{Package, CONTENT_TYPES_PART};
+use ooxml_opc::{Package, PartIdentity, CONTENT_TYPES_PART};
 use ooxml_schema::orders::{checked, NAMESPACES, ORDERS};
 use ooxml_xml::orders::Orders;
 use ooxml_xml::view::{attr, child, children, elements, local};
 use ooxml_xml::Element;
-use std::collections::{BTreeMap, HashSet};
-use std::sync::LazyLock;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 /// The relationships namespace (`r:id`, `r:embed`...).
 const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -41,18 +47,75 @@ static DECK_ORDERS: LazyLock<Orders> = LazyLock::new(|| Orders::new(NAMESPACES, 
 /// Every problem `deck` has, sorted, once each.
 #[must_use]
 pub fn check(deck: &Deck) -> Vec<PackageProblem> {
-    let package = deck.package();
-    let mut out = Vec::new();
-    for name in package.part_names() {
-        if name.ends_with(".xml") || name.ends_with(".rels") {
-            out.extend(part_problems(package, &name));
+    Validator::default().check(deck)
+}
+
+/// What one part's own problems are made from ([`part_problems`]): its content and its
+/// relationships part's (`None`: it has none).
+type PartKey = (PartIdentity, Option<PartIdentity>);
+
+/// What the package's problems are made from ([`package_problems`]): each part's name, with
+/// the content of the content types part and of each relationships part.
+type PackageKey = Vec<(String, Option<PartIdentity>)>;
+
+/// The problems of the last version a [`Validator`] checked, by what each was found from.
+#[derive(Debug, Default)]
+struct Kept {
+    parts: HashMap<String, (PartKey, Arc<[PackageProblem]>)>,
+    package: Option<(PackageKey, Arc<[PackageProblem]>)>,
+}
+
+/// A deck's problems found version after version (an open deck's, which its session holds):
+/// the last version's part and package problems kept by what each was found from, so that
+/// a version finds again only those of the parts its edit wrote (and the package's, where it
+/// added, removed or relinked a part). A presentation's slide list is checked each time.
+#[derive(Debug, Default)]
+pub struct Validator(Mutex<Arc<Kept>>);
+
+impl Validator {
+    /// Every problem `deck` has, sorted, once each ([`check`]).
+    pub fn check(&self, deck: &Deck) -> Vec<PackageProblem> {
+        let kept = Arc::clone(&self.0.lock().unwrap_or_else(PoisonError::into_inner));
+        let package = deck.package();
+        let names = package.part_names();
+        let mut now = Kept::default();
+        let mut out = Vec::new();
+        for name in names.iter().filter(|n| n.ends_with(".xml") || n.ends_with(".rels")) {
+            let Some(key) = identity(package, name).map(|own| (own, identity(package, &rels_for(name)))) else {
+                continue;
+            };
+            let found = match kept.parts.get(name) {
+                Some((was, found)) if *was == key => Arc::clone(found),
+                _ => Arc::from(part_problems(package, name)),
+            };
+            out.extend(found.iter().cloned());
+            now.parts.insert(name.clone(), (key, found));
         }
+        let key: PackageKey = names
+            .into_iter()
+            .map(|name| {
+                let read = name == CONTENT_TYPES_PART || name.ends_with(".rels");
+                let content = read.then(|| identity(package, &name)).flatten();
+                (name, content)
+            })
+            .collect();
+        let found = match &kept.package {
+            Some((was, found)) if *was == key => Arc::clone(found),
+            _ => Arc::from(package_problems(package)),
+        };
+        out.extend(found.iter().cloned());
+        now.package = Some((key, found));
+        out.extend(slide_list_problems(deck));
+        out.sort();
+        out.dedup();
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Arc::new(now);
+        out
     }
-    out.extend(package_problems(package));
-    out.extend(slide_list_problems(deck));
-    out.sort();
-    out.dedup();
-    out
+}
+
+/// Part `name`'s content as a key, where `package` has it.
+fn identity(package: &Package, name: &str) -> Option<PartIdentity> {
+    package.part(name).map(ooxml_opc::PartVersion::identity)
 }
 
 fn problem(code: &'static str, part: &str, detail: impl Into<String>) -> PackageProblem {

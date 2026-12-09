@@ -166,6 +166,8 @@ pub(crate) enum Read {
     Theme(std::sync::Arc<theme::Theme>),
     TableStyles(std::sync::Arc<ooxml_drawingml::table_styles::TableStyles>),
     Ids(std::sync::Arc<crate::ids::ShapeIndex>),
+    Rels(std::sync::Arc<ooxml_opc::Relationships>),
+    Presentation(std::sync::Arc<PresentationProps>),
 }
 
 /// `p:sldMaster` read.

@@ -43,6 +43,10 @@ id = "deck-move-checks-moved-slide-2026-12-05"
 reason = "a slide move checks the moved slide, whose fit can change through slide-number fields; 0.1 did not; main's T5a ruling"
 
 [[decision]]
+id = "deck-read-cache-bytes-2026-12-08"
+reason = "an open deck keeps its versions read as decks within Limits.version_cache_bytes (default 32 MiB, each read counted as Deck::weight), oldest let go first; main's ruling to lane ph4-perf"
+
+[[decision]]
 id = "deck-rename-layout-checks-it-2026-12-08"
 reason = "a renamed layout is checked as every changed layout is (the host checks what a call changed); 0.1 touched none; lane ph4-t2 T5d-2, for main's review"
 
@@ -146,6 +150,10 @@ reason = "stamps use the fixed pa prefix where 0.1's lxml numbered them (ns0, ns
 [[decision]]
 id = "structured-problems-2026-11-25"
 reason = "one problems shape across the tools; the user's decision"
+
+[[decision]]
+id = "table-style-def-2026-12-04"
+reason = "a new table takes the deck's tableStyles def, as PowerPoint gives one (observations/table-insert.json); 0.1 always took Medium Style 2 - Accent 1; used by ooxml-tools-slides add_table since its measurement, registered with its first known difference (T5e-1)"
 
 [[decision]]
 id = "touched-per-op-version-2026-12-05"

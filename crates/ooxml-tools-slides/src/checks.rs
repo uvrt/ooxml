@@ -21,7 +21,7 @@ use ooxml_slides::{Deck, SlideEntry, EMU_PER_POINT};
 use ooxml_slides_layout::checks::lines::LaidLines;
 use ooxml_slides_layout::checks::row_slack::RowSlack;
 use ooxml_slides_layout::checks::{empty_placeholders, slide_report_with, Autofit, FitFacts, Problem, SlideReport};
-use ooxml_slides_layout::faces::deck_measure;
+use ooxml_slides_layout::faces::{deck_measure, deck_measure_kept, FaceMemo};
 use ooxml_slides_layout::fields::Clock;
 use ooxml_slides_layout::layout_facts::{layout_facts, LayoutFact};
 use ooxml_slides_layout::measured_items;
@@ -130,28 +130,40 @@ pub fn fit_json(fit: &FitFacts) -> Value {
     Value::Object(out)
 }
 
-/// How a call measures a deck's text: the moment its date fields show, and the application's
+/// How a call measures a deck's text: the moment its date fields show, the application's
 /// font folders (`font_dirs`, `OOXML_FONT_DIRS`), whose faces are measured ahead of the host's
-/// and the Office tables (0.1's `user_metrics`).
+/// and the Office tables (0.1's `user_metrics`), and the deck's embedded faces as its session
+/// keeps them.
 #[derive(Debug, Clone, Copy)]
 pub struct Measuring<'a> {
     /// The moment a date field shows.
     pub clock: Clock,
     /// The application's font folders' tables (`None`: no folder).
     pub folders: Option<&'a FolderTables>,
+    /// The deck's embedded faces' tables, kept across its versions (`None`: decoded for
+    /// each measure, a deck no session holds).
+    pub faces: Option<&'a FaceMemo>,
 }
 
 impl Measuring<'_> {
     /// At `clock`, with no font folder.
     #[must_use]
     pub fn at(clock: Clock) -> Measuring<'static> {
-        Measuring { clock, folders: None }
+        Measuring {
+            clock,
+            folders: None,
+            faces: None,
+        }
     }
 
     /// The measure `slide` of `deck` is laid out with (`ooxml_slides_layout::faces::deck_measure`).
     #[must_use]
     pub fn measure(&self, deck: &Deck, slide: &ResolvedSlide) -> TableMeasurer {
-        deck_measure(deck, self.folders.map(|folders| (folders, slide)))
+        let folders = self.folders.map(|folders| (folders, slide));
+        match self.faces {
+            Some(faces) => deck_measure_kept(deck, faces, folders),
+            None => deck_measure(deck, folders),
+        }
     }
 }
 

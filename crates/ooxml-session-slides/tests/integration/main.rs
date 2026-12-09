@@ -11,5 +11,6 @@ mod fallback_fonts;
 mod feed;
 mod links;
 mod markdown;
+mod new_deck;
 mod steps;
 mod writers;

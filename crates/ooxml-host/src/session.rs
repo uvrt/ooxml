@@ -55,6 +55,10 @@ pub struct HostSettings {
     /// budget for the host as in 0.1 (`Limits.image_cache_bytes`), given to the sessions in
     /// their context's limits; `None`: the context's own.
     pub image_cache_bytes: Option<u64>,
+    /// The bytes each open deck keeps of its versions read as decks (`Limits.version_cache_bytes`),
+    /// given to the sessions in their context's limits; `None`: the context's own
+    /// (`ooxml_base::VERSION_CACHE_BYTES` where it sets none).
+    pub version_cache_bytes: Option<u64>,
     /// The ops a `batch` may hold (`Limits.max_batch_ops`).
     pub max_batch_ops: usize,
     /// How long a `batch` may run its ops (`Limits.batch_timeout`): the ops it has not
@@ -90,6 +94,7 @@ impl Default for HostSettings {
             image_budget: Some(40),
             image_budget_per_round: None,
             image_cache_bytes: None,
+            version_cache_bytes: None,
             max_batch_ops: 200,
             batch_timeout: std::time::Duration::from_secs(120),
             layout_timeout: Some(Duration::from_secs(30)),
@@ -149,11 +154,15 @@ impl Host {
     }
 
     /// A new session with `context`'s ports and `config`, its limits bounding the images
-    /// stored as the host's settings say ([`HostSettings::image_cache_bytes`]).
+    /// stored and the decks read as the host's settings say ([`HostSettings::image_cache_bytes`],
+    /// [`HostSettings::version_cache_bytes`]).
     #[must_use]
     pub fn session(self: &Arc<Self>, config: SessionConfig, mut context: Context) -> HostSession {
         if let Some(bytes) = self.settings.image_cache_bytes {
             context.limits.image_cache_bytes = Some(bytes);
+        }
+        if let Some(bytes) = self.settings.version_cache_bytes {
+            context.limits.version_cache_bytes = Some(bytes);
         }
         let registry = Registry::of(&self.formats);
         let session = Session::with_registry(config, context, self.formats.clone(), registry);

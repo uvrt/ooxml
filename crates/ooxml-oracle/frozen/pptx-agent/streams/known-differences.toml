@@ -1466,3 +1466,33 @@ tool = "ppt_edit_master"
 at = 6
 fields = ["result.error.try_call"]
 cause = "Phase 4 T5d-2: delete_layout of a layout in use, which offered no options, carries the call made again with reassign_to set to another layout of its master (rule 2's way out; one acceptance, Rust's)"
+
+# table-style-def-2026-12-04: p1's deck is made from company-template.potx, whose tableStyles.xml
+# names its own Table_0 as def. A new table takes the deck's def, as PowerPoint gives one; 0.1
+# always took Medium Style 2 - Accent 1. Compared since T5e-1 made the deck from the template.
+[[difference]]
+decision = "table-style-def-2026-12-04"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p1]#1"
+tool = "batch"
+at = 5
+fields = ["result.data.ops[1].data.style"]
+cause = "Phase 4 T5e-1 (new_document from a template): ppt_add_table with no style takes the template's def, Table_0, where 0.1 took Medium Style 2 - Accent 1"
+
+[[difference]]
+decision = "stamp-prefix-fixed-2026-12-04"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p1]#1"
+tool = "save_document"
+at = 7
+fields = ["outputs[0].parts.ppt/slides/slide1.xml", "outputs[0].parts.ppt/slides/slide2.xml", "outputs[0].parts.ppt/slides/slide3.xml", "outputs[0].parts.ppt/slides/slide4.xml", "outputs[0].parts.ppt/slides/slide5.xml", "outputs[0].parts.ppt/slides/slide7.xml", "outputs[0].parts.ppt/slides/slide8.xml"]
+cause = "Phase 4 T5e-1: slides 1-5, 7 and 8 differ from 0.1's only in their stamps' prefixes (pa where 0.1's lxml numbered them ns0, ns1; traced part by part)"
+
+[[difference]]
+decision = "table-style-def-2026-12-04"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p1]#1"
+tool = "save_document"
+at = 7
+fields = ["outputs[0].parts.ppt/slides/slide6.xml"]
+cause = "Phase 4 T5e-1: slide6.xml, the table's, differs from 0.1's in its stamps' prefixes and its a:tableStyleId (the template's def, Table_0, where 0.1 wrote Medium Style 2 - Accent 1; traced part by part)"

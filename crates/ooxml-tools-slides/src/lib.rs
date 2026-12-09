@@ -39,6 +39,7 @@ mod recorder;
 mod register;
 pub mod render;
 pub mod save_document;
+pub mod set_properties;
 pub mod shapes;
 pub mod slide_refs;
 pub mod slides;

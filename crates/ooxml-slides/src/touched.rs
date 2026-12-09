@@ -179,7 +179,7 @@ impl<'d> Touched<'d> {
             let Some(owner) = owner_of_rels(&name) else {
                 continue;
             };
-            let Ok(rels) = package.relationships(&owner) else {
+            let Ok(rels) = after.relationships(&owner) else {
                 continue;
             };
             for rel in rels.iter() {

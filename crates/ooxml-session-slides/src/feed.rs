@@ -23,6 +23,7 @@
 //!
 //! Must not: change the deck, or answer below its floor.
 
+use crate::deck_reads::DeckReads;
 use crate::model::DeckDoc;
 use arc_swap::ArcSwap;
 use ooxml_base::CacheBudget;
@@ -35,7 +36,7 @@ use ooxml_session::feed::{
 use ooxml_session::{FeedAnswer, FeedAsk};
 use ooxml_slides::ids::{ShapeId, Sheet};
 use ooxml_slides::touched::{touched, Entry};
-use ooxml_slides::{Deck, PartKind, PartModels, SlideEntry};
+use ooxml_slides::{Deck, PartKind, SlideEntry};
 use ooxml_slides_render::{render_slide, Drawn, RenderOptions, SlideFonts};
 use ooxml_store::Snapshot;
 use ooxml_tools::ToolError;
@@ -71,7 +72,7 @@ struct PagesAt {
 /// A deck's changes feed.
 pub(crate) struct DeckFeed {
     budget: Arc<dyn CacheBudget>,
-    models: Arc<PartModels>,
+    decks: Arc<DeckReads>,
     published: ArcSwap<Published>,
     /// Held by the one caller advancing the feed.
     advancing: Mutex<()>,
@@ -92,12 +93,12 @@ fn failed(error: impl std::fmt::Display) -> ToolError {
 }
 
 impl DeckFeed {
-    /// A feed that has painted nothing yet, within `budget`, reading parts through `models`.
-    pub(crate) fn new(budget: Arc<dyn CacheBudget>, models: Arc<PartModels>) -> DeckFeed {
+    /// A feed that has painted nothing yet, within `budget`, reading versions through `decks`.
+    pub(crate) fn new(budget: Arc<dyn CacheBudget>, decks: Arc<DeckReads>) -> DeckFeed {
         DeckFeed {
             cache: SvgCache::new(Arc::clone(&budget)),
             budget,
-            models,
+            decks,
             published: ArcSwap::from_pointee(Published::default()),
             advancing: Mutex::new(()),
             reserved: Mutex::new(0),
@@ -105,7 +106,7 @@ impl DeckFeed {
     }
 
     fn deck(&self, at: &Snapshot<DeckDoc>) -> Result<Deck, ToolError> {
-        Deck::read_with(at.doc().package().clone(), Arc::clone(&self.models)).map_err(failed)
+        self.decks.of(at).map_err(failed)
     }
 
     /// What changed after `ask`'s `since` at `head` (with pages, the slides too), in the wire

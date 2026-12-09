@@ -15,11 +15,13 @@
 
 mod call;
 mod check_memo;
+mod deck_reads;
 mod drawing;
 mod editor;
 mod feed;
 mod format;
 mod model;
+mod new_deck;
 mod undo_scope;
 
 pub use call::SlidesCall;
