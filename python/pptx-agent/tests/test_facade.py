@@ -101,7 +101,7 @@ SERVED = {"open_document", "new_document", "close_document", "read_blob", "undo"
           "find_text", "replace_text", "render", "check", "save_document", "set_properties", "ppt_design_facts", "ppt_set_text", "ppt_format_text", "ppt_add_shape",
           "ppt_add_connector", "ppt_set_shape", "ppt_arrange", "ppt_add_picture", "ppt_add_table",
           "ppt_edit_table", "edit_chart", "edit_smartart", "ppt_add_slide", "ppt_draft_slides", "ppt_manage_slides",
-          "ppt_set_theme", "ppt_edit_master"}
+          "ppt_set_theme", "ppt_edit_master", "ppt_comments"}
 
 
 #: Tools that settle their arguments against the deck (and may refuse them) before they wait.
@@ -126,7 +126,8 @@ def test_every_deck_tool_is_refused_not_supported_changing_nothing(toolbox, name
                                            "ppt_add_connector", "ppt_set_shape", "ppt_arrange",
                                            "ppt_add_picture", "ppt_add_table", "ppt_edit_table",
                                            "edit_chart", "edit_smartart", "ppt_add_slide",
-                                           "ppt_draft_slides", "ppt_manage_slides", "ppt_set_theme", "ppt_edit_master"]
+                                           "ppt_draft_slides", "ppt_manage_slides", "ppt_set_theme", "ppt_edit_master",
+                                           "ppt_comments"]
     assert session.save(doc).data == before
 
 
