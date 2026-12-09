@@ -67,12 +67,24 @@ impl DeckEditor for CallEditor<'_> {
     }
 
     fn preview(&self, edit: &dyn DeckEdit) -> Result<Value, ToolError> {
-        let edited = self.commit(&Commit {
+        let commit = Commit {
             edit,
             decks: self.decks,
             preview: true,
-        })?;
-        Ok(edited.out)
+        };
+        // a preview ends as a refusal does, so the store publishes no version: only the ids
+        // it drew are kept on the head (`Store::keep`), never drawn again
+        let ran = match self.txn {
+            Some(txn) => txn
+                .with::<DeckDoc, _>(|tx, _| tx.run_op(&commit).map(|_| Value::Null))
+                .unwrap_or_else(|| Err(Refused::Store(Error::<DeckDoc>::NotHeld))),
+            None => self.store.run(self.caller, &commit).map(|_| Value::Null),
+        };
+        match ran {
+            Err(Refused::Previewed(out)) => Ok(out),
+            Err(refused) => Err(refused.into_tool()),
+            Ok(_) => Err(ToolError::internal("a preview was committed", WHERE)),
+        }
     }
 }
 
@@ -161,6 +173,8 @@ struct Commit<'e> {
 
 /// Why a commit refused.
 enum Refused {
+    /// A preview ran: what the edit returned (nothing it wrote is published).
+    Previewed(Value),
     /// The edit's own refusal.
     Tool(ToolError),
     /// The store's.
@@ -176,6 +190,7 @@ impl From<Error<DeckDoc>> for Refused {
 impl Refused {
     fn into_tool(self) -> ToolError {
         match self {
+            Refused::Previewed(_) => ToolError::internal("a preview ran as an edit", WHERE),
             Refused::Tool(error) => error,
             Refused::Store(error) => store_error::<DeckDoc>(error, Meanwhile::Edit).to_tool_error(),
         }
@@ -218,7 +233,7 @@ impl Command<DeckDoc> for Commit<'_> {
             if !drawn.is_empty() {
                 tx.keep(DeckChange::Seen(drawn))?;
             }
-            return Ok((out, Vec::new()));
+            return Err(Refused::Previewed(out));
         }
         let writes = working.finish().map_err(Refused::Tool)?;
         for part in writes.reads.parts {
