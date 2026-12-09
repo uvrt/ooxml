@@ -16,7 +16,7 @@ use ooxml_base::ZipLimits;
 pub use ooxml_tools::blobs::Blob;
 use ooxml_tools::blobs::Blobs;
 use ooxml_tools::{Failure, Refusal, ToolError, TryCall, WayOut};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::sync::Arc;
 
 const MB: u64 = 1024 * 1024;
@@ -47,8 +47,10 @@ pub struct BlobLimits {
 impl Default for BlobLimits {
     fn default() -> Self {
         Self {
-            max_blob_bytes: 50 * MB,
-            max_total_blob_bytes: 100 * MB,
+            // user ruling 2026-12-09 (upload-limits-raised-2026-12-09): a package of up to
+            // max_package_bytes is sent as a blob, and two of them fit
+            max_blob_bytes: 200 * MB,
+            max_total_blob_bytes: 400 * MB,
             max_image_bytes: 20 * MB,
             max_image_pixels: 40_000_000,
             max_markdown_chars: 200_000,
@@ -109,14 +111,23 @@ impl LimitError {
     /// limits-in-details-2026-11-25), `{"limit", "given", "setting"}`.
     #[must_use]
     pub fn to_tool_error(&self) -> ToolError {
-        let error = ToolError::failure(Failure::Limit, self.message.clone());
-        match self.bound {
-            Some(bound) => error
-                .with_detail("limit", Value::from(bound.limit))
-                .with_detail("given", Value::from(bound.given))
-                .with_detail("setting", Value::from(bound.setting)),
-            None => error,
+        self.details()
+            .into_iter()
+            .fold(ToolError::failure(Failure::Limit, self.message.clone()), |error, (key, value)| {
+                error.with_detail(&key, value)
+            })
+    }
+
+    /// The limit's numbers, `{"limit", "given", "setting"}`; empty where no limit was broken.
+    #[must_use]
+    pub fn details(&self) -> Map<String, Value> {
+        let mut details = Map::new();
+        if let Some(bound) = self.bound {
+            details.insert("limit".into(), Value::from(bound.limit));
+            details.insert("given".into(), Value::from(bound.given));
+            details.insert("setting".into(), Value::from(bound.setting));
         }
+        details
     }
 }
 

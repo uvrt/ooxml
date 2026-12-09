@@ -219,7 +219,7 @@ class IdentifyLimits:
     (both ooxml-edit's ``Limits`` defaults, which every library opens a package with), and
     the two parts it reads, each by its declared size and expansion."""
 
-    max_package_bytes: int = 50 * 1024 * 1024
+    max_package_bytes: int = 200 * 1024 * 1024
     max_parts: int = 2000
     #: ``[Content_Types].xml`` and ``_rels/.rels``, uncompressed, each.
     max_part_bytes: int = 1024 * 1024

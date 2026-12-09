@@ -17,6 +17,7 @@ use crate::version::PyVersion;
 use ooxml_base::context::Timestamp;
 use ooxml_fonts::FolderTables;
 use ooxml_host::{CallAs, Host, HostSession, HostSettings, HostTools, Opening};
+use ooxml_session::blobs::LimitError;
 use ooxml_session::numbers::NumberRules;
 use ooxml_session::{DocId, DocKind, Format, PackageFormat, SessionConfig};
 use ooxml_session_sheets::SheetsFormat;
@@ -42,12 +43,25 @@ pyo3::create_exception!(
     "A document the host did not open: `args` is `(message, why)`, `why` one of `argument` \
 (an id that is no id or is in use, a kind no format opens), `limit` (a package's or the \
 session's room broken), `unreadable` (bytes no format reads) and `state` (the state given \
-beside the bytes refused)."
+beside the bytes refused). A `limit` with its numbers is `(message, \"limit\", details)`, \
+`details` the JSON text of `{limit, given, setting}`; `refused` is `(message, \"refused\", \
+error)`, the format's refusal as a tool error's JSON."
 );
+
+/// A limit broken, as Python raises it: a `ValueError` whose `args` are `(message,
+/// details)`, `details` the JSON text of its numbers (`{limit, given, setting}`, `{}` for
+/// bytes that are not what they claim).
+fn limit_error(error: &LimitError) -> PyErr {
+    PyValueError::new_err((error.message.clone(), compact(&Value::Object(error.details()))))
+}
 
 fn refused(error: &ooxml_host::OpenRefused) -> PyErr {
     let why = match error {
         ooxml_host::OpenRefused::Argument(_) => "argument",
+        ooxml_host::OpenRefused::Limit(limit) if limit.bound.is_some() => {
+            let details = compact(&Value::Object(limit.details()));
+            return OpenRefused::new_err((error.to_string(), "limit", details));
+        }
         ooxml_host::OpenRefused::Limit(_) => "limit",
         ooxml_host::OpenRefused::Unreadable(_) => "unreadable",
         ooxml_host::OpenRefused::State(_) => "state",
@@ -491,7 +505,7 @@ impl PyHostSession {
         let bytes: Arc<[u8]> = Arc::from(data);
         let session = &self.inner;
         py.detach(|| session.add_blob(bytes, name, mime))
-            .map_err(|e| PyValueError::new_err(e.message))
+            .map_err(|e| limit_error(&e))
     }
 
     /// A blob by its handle: `(name, mime, bytes)`, `None` where there is none.

@@ -1,0 +1,1 @@
+- `IdentifyLimits.max_package_bytes` is 200 MB by default (was 50 MB), as ooxml-edit's `Limits`.

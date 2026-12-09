@@ -11,7 +11,9 @@ from __future__ import annotations
 import io
 import struct
 import zipfile
+from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Any
 
 MB = 1024 * 1024
 
@@ -23,13 +25,16 @@ class Limits:
     # documents and inputs
     max_documents: int = 4
     max_package_bytes: int = 200 * MB
-    max_total_document_bytes: int = 200 * MB
+    #: Two packages of ``max_package_bytes`` (user ruling 2026-12-09).
+    max_total_document_bytes: int = 400 * MB
     max_parts: int = 2000
     max_uncompressed_bytes: int = 500 * MB
     #: A part may expand at most this many times (checked on parts over 1 MB uncompressed).
     max_compression_ratio: int = 200
-    max_blob_bytes: int = 50 * MB
-    max_total_blob_bytes: int = 100 * MB
+    #: A package of ``max_package_bytes`` is sent as a blob, and two of them fit (user ruling
+    #: 2026-12-09).
+    max_blob_bytes: int = 200 * MB
+    max_total_blob_bytes: int = 400 * MB
     max_image_bytes: int = 20 * MB
     max_image_pixels: int = 40_000_000
     max_markdown_chars: int = 200_000
@@ -126,8 +131,41 @@ class LimitError(ValueError):
     """Bytes the application registered that break a limit or are not what they claim.
 
     Raised to the application, which registered them; a tool that meets one reports the
-    ``limit`` error code instead.
+    ``limit`` error code instead.  A broken limit carries its numbers, as the tool's refusal
+    does: ``limit`` (the most it allows), ``given`` (what was given) and ``setting`` (the
+    :class:`Limits` field that sets it), each ``None`` for bytes that are not what they claim;
+    :attr:`details` holds them as a dict.
     """
+
+    def __init__(self, message: str, *, limit: int | None = None, given: int | None = None,
+                 setting: str | None = None) -> None:
+        super().__init__(message)
+        self.limit = limit
+        self.given = given
+        self.setting = setting
+
+    @classmethod
+    def from_details(cls, message: str, details: Mapping[str, Any]) -> "LimitError":
+        """The error of ``message`` with a refusal's ``details`` (``{limit, given, setting}``,
+        or empty)."""
+        return cls(message, limit=details.get("limit"), given=details.get("given"),
+                   setting=details.get("setting"))
+
+    @property
+    def details(self) -> dict[str, Any]:
+        """``{limit, given, setting}``, as a tool's ``limit`` refusal has them; empty where
+        no limit was broken."""
+        if self.setting is None:
+            return {}
+        return {"limit": self.limit, "given": self.given, "setting": self.setting}
+
+    def __reduce__(self) -> Any:
+        # Pickles whole, so one raised in a worker process keeps its numbers.
+        return (_rebuild_limit, (str(self), self.details))
+
+
+def _rebuild_limit(message: str, details: dict[str, Any]) -> LimitError:
+    return LimitError.from_details(message, details)
 
 
 #: First bytes and the type they announce.

@@ -182,18 +182,28 @@ def open_refusal(exc: BaseException) -> "tuple[str, str] | None":
     """An open the Rust host refused, read: ``(why, message)``, ``why`` one of
     ``argument``, ``limit``, ``unreadable``, ``state``, ``refused`` (the format refused it as
     a tool's error, its JSON the message: an open not supported yet); ``None`` for any other
-    exception."""
+    exception.  A ``limit``'s numbers are :func:`limit_details`'."""
     import ooxml_core
 
     if isinstance(exc, ooxml_core.OpenRefused):
-        if len(exc.args) == 3:
-            _message, why, error = exc.args
-            return why, error
-        message, why = exc.args
+        message, why, *more = exc.args
+        if why == "refused":
+            return why, more[0]
         return why, message
     if isinstance(exc, ooxml_core.StateRefused):
         return "state", str(exc)
     return None
+
+
+def limit_details(exc: BaseException) -> dict[str, Any]:
+    """The numbers of a limit the Rust host refused an open for (:func:`open_refusal`'s
+    ``limit``): ``{limit, given, setting}``, as the tool's refusal has them; empty where it
+    has none."""
+    import ooxml_core
+
+    if isinstance(exc, ooxml_core.OpenRefused) and len(exc.args) == 3 and exc.args[1] == "limit":
+        return json.loads(exc.args[2])
+    return {}
 
 
 class UnknownToken(LookupError):
@@ -674,6 +684,8 @@ class HostedSession(Session):
         why, message = refused
         if why == "refused":                # (the format's refusal, a tool's error)
             return tool_error(message)
+        if why == "limit":
+            return LimitError.from_details(message, limit_details(exc))
         return _REFUSALS.get(why, ArgumentError)(message)
 
     def _free_id(self, doc_id: str) -> None:
@@ -816,7 +828,9 @@ class HostedSession(Session):
         try:
             return self.rust.add_blob(data, name, mime)
         except ValueError as exc:
-            raise LimitError(str(exc)) from None
+            # (the host's: ``(message, details)``, the details JSON text)
+            message, details = exc.args if len(exc.args) == 2 else (str(exc), "{}")
+            raise LimitError.from_details(message, json.loads(details)) from None
 
     def add_output(self, output: Output) -> None:
         """A file a tool of the application's own host saved: handed to ``on_output``, else
@@ -955,5 +969,5 @@ def _record_of(result: Result, comments: Sequence[Mapping[str, Any]]) -> CallRec
                       comments=[dict(c) for c in comments] or None)
 
 
-__all__ = ["HostResult", "HostedSession", "Hosting", "UnknownToken", "check_settings", "host_tools", "open_refusal",
+__all__ = ["HostResult", "HostedSession", "Hosting", "UnknownToken", "check_settings", "host_tools", "limit_details", "open_refusal",
            "own_tools", "runs_on_host", "rust_host", "tool_specs"]

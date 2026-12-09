@@ -164,7 +164,7 @@ def test_the_limits_hold():
     bomb = package(types=b"<Types>" + b" " * 300_000 + b"</Types>")
     found = identify_package(bomb)
     assert found.limit and "expansion" in found.reason
-    assert IDENTIFY_LIMITS.max_package_bytes == 50 * 1024 * 1024
+    assert IDENTIFY_LIMITS.max_package_bytes == 200 * 1024 * 1024
     assert IDENTIFY_LIMITS.max_parts == 2000
 
 

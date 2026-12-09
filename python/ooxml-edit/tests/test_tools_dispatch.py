@@ -345,8 +345,10 @@ def test_blobs_are_checked_and_handled(toolbox):
     assert session.blob("b1").mime == "image/png"
     assert session.add_blob(b"# Title\n", "notes.md") == "b2"
     assert session.blob("b2").mime == "text/markdown"
-    with pytest.raises(LimitError, match="declared"):
+    with pytest.raises(LimitError, match="declared") as declared:
         session.add_blob(b"MZ\x90\x00", "logo.png", mime="image/png")
+    assert str(declared.value) == "logo.png is declared image/png but its bytes are application/octet-stream"
+    assert declared.value.details == {} and declared.value.setting is None
     with pytest.raises(ToolError) as caught:
         session.blob("b9")
     assert caught.value.code == "not_found"
@@ -357,8 +359,14 @@ def test_blobs_are_checked_and_handled(toolbox):
 
 def test_an_image_over_the_pixel_limit_is_refused_from_its_header(toolbox):
     session = toolbox.session(limits=Limits(max_image_pixels=100))
-    with pytest.raises(LimitError, match="pixels"):
+    with pytest.raises(LimitError, match="pixels") as caught:
         session.add_blob(tools_toys.png(20, 20), "big.png")
+    # the application's error carries the numbers the tool's refusal has
+    error = caught.value
+    assert str(error) == "big.png is 20x20 pixels; at most 100 decoded"
+    assert (error.limit, error.given, error.setting) == (100, 400, "max_image_pixels")
+    assert error.details == {"limit": 100, "given": 400, "setting": "max_image_pixels"}
+    assert pickle.loads(pickle.dumps(error)).details == error.details
 
 
 def _zip(entries):
@@ -378,15 +386,17 @@ def test_a_zip_bomb_is_refused_before_opening(toolbox):
     with pytest.raises(LimitError, match="ratio"):
         ratio.open(_zip([("a.xml", b"\x00" * (4 * 1024 * 1024))]), "ratio.pptx")
     parts = toolbox.session(limits=Limits(max_parts=3))
-    with pytest.raises(LimitError, match="parts"):
+    with pytest.raises(LimitError, match="parts") as caught:
         parts.open(synthetic.outer_package(), "many.pptx")
+    assert caught.value.setting == "max_parts" and caught.value.limit == 3 and caught.value.given > 3
 
 
 def test_the_number_of_open_documents_is_limited(toolbox):
     session = toolbox.session(limits=Limits(max_documents=1))
     session.open(synthetic.outer_package(), "a.pptx")
-    with pytest.raises(LimitError, match="open.*close_document"):
+    with pytest.raises(LimitError, match="open.*close_document") as caught:
         session.open(synthetic.outer_package(), "b.pptx")
+    assert caught.value.details == {"limit": 1, "given": 2, "setting": "max_documents"}
 
 
 def test_an_unknown_format_is_refused(toolbox):
