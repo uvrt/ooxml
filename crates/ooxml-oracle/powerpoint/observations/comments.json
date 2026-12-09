@@ -6,6 +6,7 @@
  "platform": "macOS",
  "locale": "en_US",
  "date": "2026-12-09",
+ "same_second": "Same-second threads: modern-kinds adds seven threads in one call, all with one created (seconds only, as 0.1 writes them; kept, main ruling 2026-12-09); PowerPoint keeps them all but its save may reorder threads that share a created.",
  "kept_in": "the oracle's folder (oracle.ORACLE_DIR)",
  "cases": [
   {
