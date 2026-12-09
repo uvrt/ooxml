@@ -126,7 +126,7 @@ impl Format for SlidesFormat {
             folders: self.folders.clone(),
             checks,
             faces: FaceMemo::default(),
-            drawn: DeckRaster::default(),
+            drawn: DeckRaster::new(Arc::clone(&env.context.budget)),
             layouts: LayoutMemo::new(Arc::new(Budget(Arc::clone(&env.context.budget)))),
             validator,
             images: SlideImages::new(
@@ -194,8 +194,8 @@ pub struct SlidesDoc {
     /// Its embedded faces' measure tables, kept across its versions until an edit changes
     /// the faces it lists or their font parts.
     faces: FaceMemo,
-    /// What its slides are drawn with: the host's raster with its embedded faces, kept for
-    /// the faces of the last version drawn (one at a time, its cuts `faces`').
+    /// What its slides are drawn with: the host's raster with the embedded faces a slide
+    /// names, kept for the last faces drawn while the cache budget holds their bytes.
     drawn: DeckRaster,
     /// Its text bodies laid out, kept across its versions until an edit changes a body, its
     /// frame or what it is measured with: a text edit lays out the shape it wrote again, not

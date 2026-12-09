@@ -64,11 +64,17 @@ pub fn session_of(format: SlidesFormat) -> Session {
 
 /// A session of decks in `format` configured as `config` says (its locale).
 pub fn session_configured(format: SlidesFormat, config: SessionConfig) -> Session {
+    session_budgeted(format, config, Arc::new(Unlimited))
+}
+
+/// A session of decks in `format` configured as `config` says, its caches reserving from
+/// `budget`.
+pub fn session_budgeted(format: SlidesFormat, config: SessionConfig, budget: Arc<dyn CacheBudget>) -> Session {
     let context = Context {
         fonts: Arc::new(NoFonts),
         parts: Arc::new(NoParts),
         clock: Arc::new(Still),
-        budget: Arc::new(Unlimited),
+        budget,
         cancel: Arc::new(Never),
         limits: Limits::default(),
         locale: Locale::default(),

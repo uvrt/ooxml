@@ -2,18 +2,19 @@
 //! `ooxml_tools_slides::DeckDrawing`): each slide's SVG (`render_slide`, its pictures by
 //! reference; a layout's or master's template view by `render_template`), its key in the
 //! deck's store of images ([`SlideImages`]: the SVG without its `data-pptx-*` attributes, the
-//! width and a digest of the pictures it names and of the deck's embedded faces), and the PNG
-//! the deck's raster draws of it (`SlideRaster::drawn`: the host's with the deck's embedded
-//! faces ahead of its folders, [`DeckRaster`]) where the store does not hold it,
+//! width and a digest of the pictures it names and of the deck's embedded faces it names),
+//! and the PNG the deck's raster draws of it (`SlideRaster::drawn`: the host's with those
+//! embedded faces ahead of its folders, [`DeckRaster`], within the document's cache budget)
+//! where the store does not hold it,
 //! kept with what the drawing noted of its pictures; a sheet of them tiled and drawn by the
 //! same faces, kept whole (`ImageStore::sheet`).
 //!
 //! Must not: choose a width or what to draw (the tool does), or change the deck.
 
-use ooxml_base::{Digest, DigestKey, Digester};
+use ooxml_base::{CacheBudget, Digest, DigestKey, Digester};
 use ooxml_raster::{rasterise, Fit, PngEncoding, RasterOptions};
 use ooxml_slides::{Deck, SlideEntry, Template};
-use ooxml_slides_layout::faces::{FaceMemo, KeptFaces};
+use ooxml_slides_layout::faces::{drawn_faces, FaceMemo, KeptFaces};
 use ooxml_slides_render::{
     render_slide, render_template, RenderOptions, SlideFonts, SlidePictureNote, SlideRaster, SlideSvg,
 };
@@ -21,6 +22,7 @@ use ooxml_tools::tiles::{Tile, Tiling};
 use ooxml_tools::ImageBudget;
 use ooxml_tools_shared::images::{page_key, ImageKey, ImageStore, PictureNotes};
 use ooxml_tools_slides::{DeckDrawing, DrawnSlide, SlideAsk};
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 /// What a deck keeps of its drawn slides (the shared store; its rasters are not used: a deck's
@@ -33,38 +35,104 @@ const DATA_ATTRIBUTES: &str = " data-pptx-";
 /// What the digest of a slide's pictures is made with.
 const PICTURES: DigestKey = DigestKey::new(0x6f6f_786d_6c2d_736c, 0x6964_652d_7069_6373);
 
-/// The raster a deck's slides are drawn with: the host's with the deck's embedded faces
-/// ([`SlideRaster::with_faces`]), kept for the faces of the last version drawn (an edit that
-/// wrote no font part draws with the same), its cuts shared with the deck's [`FaceMemo`].
-#[derive(Debug, Default)]
-pub(crate) struct DeckRaster(Mutex<Option<(Digest, Arc<SlideRaster>)>>);
+/// The raster a deck's slides are drawn with: the host's with the embedded faces a drawing
+/// names ([`SlideRaster::with_faces`]), kept for the last faces asked for (an edit that wrote
+/// no font part, or the next slide in the same faces, draws with the same) while the
+/// document's cache budget holds their bytes. Where it cannot, the raster draws that slide and
+/// is not kept: the faces are decoded again for the next.
+pub(crate) struct DeckRaster {
+    budget: Arc<dyn CacheBudget>,
+    kept: Mutex<Option<KeptRaster>>,
+}
+
+/// A deck's raster as kept: what it was made for and the bytes it reserved.
+struct KeptRaster {
+    faces: Digest,
+    wanted: BTreeSet<String>,
+    raster: Arc<SlideRaster>,
+    bytes: usize,
+}
 
 impl DeckRaster {
-    /// The raster `faces` draw with, from the host's `raster`.
-    fn of(&self, raster: &Arc<SlideRaster>, faces: &KeptFaces) -> Arc<SlideRaster> {
-        if faces.drawn.is_empty() {
+    /// Nothing kept yet; what it keeps reserved from `budget`.
+    pub(crate) fn new(budget: Arc<dyn CacheBudget>) -> DeckRaster {
+        DeckRaster {
+            budget,
+            kept: Mutex::new(None),
+        }
+    }
+
+    /// The raster that draws with the families `wanted` (by family key) of the deck's faces
+    /// `faces`, from the host's `raster`; `cuts` decodes those families' cuts.
+    fn of(
+        &self,
+        raster: &Arc<SlideRaster>,
+        faces: Digest,
+        wanted: BTreeSet<String>,
+        cuts: impl FnOnce(&BTreeSet<String>) -> Vec<Arc<[u8]>>,
+    ) -> Arc<SlideRaster> {
+        if wanted.is_empty() {
             return Arc::clone(raster);
         }
-        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        match &*kept {
-            Some((digest, drawn)) if *digest == faces.digest => Arc::clone(drawn),
-            _ => {
-                let drawn = Arc::new(raster.with_faces(&faces.drawn));
-                *kept = Some((faces.digest, Arc::clone(&drawn)));
-                drawn
+        if let Some(kept) = &*self.kept.lock().unwrap_or_else(PoisonError::into_inner) {
+            if kept.faces == faces && kept.wanted == wanted {
+                return Arc::clone(&kept.raster);
             }
+        }
+        // decoded outside the lock: another call's drawing is not kept waiting
+        let cuts = cuts(&wanted);
+        let bytes = cuts.iter().map(|c| c.len()).sum();
+        let drawn = Arc::new(raster.with_faces(&cuts));
+        let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(old) = kept.take() {
+            self.budget.release(old.bytes);
+        }
+        if self.budget.reserve(bytes) {
+            *kept = Some(KeptRaster {
+                faces,
+                wanted,
+                raster: Arc::clone(&drawn),
+                bytes,
+            });
+        }
+        drawn
+    }
+
+    /// The bytes it holds reserved.
+    #[cfg(test)]
+    fn kept_bytes(&self) -> usize {
+        self.kept
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .map_or(0, |k| k.bytes)
+    }
+}
+
+impl std::fmt::Debug for DeckRaster {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        f.debug_struct("DeckRaster")
+            .field("wanted", &kept.as_ref().map(|k| &k.wanted))
+            .field("bytes", &kept.as_ref().map_or(0, |k| k.bytes))
+            .finish_non_exhaustive()
+    }
+}
+
+impl Drop for DeckRaster {
+    fn drop(&mut self) {
+        if let Some(old) = self.kept.get_mut().unwrap_or_else(PoisonError::into_inner).take() {
+            self.budget.release(old.bytes);
         }
     }
 }
 
-/// What one call draws a deck's slides with, read at its first slide.
+/// What one call measures a deck's slides with, read at its first slide.
 pub(crate) struct DeckFonts {
     /// The measure.
     fonts: SlideFonts,
-    /// The raster.
-    raster: Arc<SlideRaster>,
-    /// The digest of its embedded faces (`None`: it draws with none).
-    faces: Option<Digest>,
+    /// Its embedded faces.
+    faces: Arc<KeptFaces>,
 }
 
 /// One call's drawing of a deck's slides.
@@ -79,7 +147,7 @@ pub(crate) struct SlideDrawing<'a> {
     pub faces: &'a FaceMemo,
     /// The deck's raster, kept across its versions.
     pub drawn: &'a DeckRaster,
-    /// The deck's faces and raster, read once per call at its first slide.
+    /// The deck's measure and faces, read once per call at its first slide.
     pub fonts: OnceLock<DeckFonts>,
 }
 
@@ -89,8 +157,7 @@ impl SlideDrawing<'_> {
             let faces = self.faces.kept(deck);
             DeckFonts {
                 fonts: SlideFonts::of_tables(faces.tables.clone()),
-                raster: self.drawn.of(self.raster, &faces),
-                faces: (!faces.drawn.is_empty()).then_some(faces.digest),
+                faces,
             }
         })
     }
@@ -140,16 +207,16 @@ impl SlideDrawing<'_> {
     /// same drawing (its SVG content, width, pictures and the deck's embedded faces), else
     /// drawn by the deck's raster and kept.
     fn kept(&self, deck: &Deck, fonts: &DeckFonts, svg: SlideSvg, ask: &SlideAsk<'_>) -> Result<DrawnSlide, String> {
-        let DeckFonts { raster, faces, .. } = fonts;
+        let wanted = fonts.faces.wanted(&svg.families);
         let mut pictures = Digester::new(PICTURES);
         for (mime, bytes) in &svg.pictures.pictures {
             pictures.update(mime.as_bytes());
             pictures.update(&bytes.len().to_le_bytes());
             pictures.update(bytes);
         }
-        // a deck with no embedded face keys as before
-        if let Some(faces) = faces {
-            pictures.update(&faces.0);
+        // a drawing that names no embedded face keys as before
+        if !wanted.is_empty() {
+            pictures.update(&fonts.faces.digest.0);
         }
         let key = page_key(&svg.svg, DATA_ATTRIBUTES, i64::from(ask.width), pictures.finish());
         if let Some((png, notes)) = self.images.get_noted(&key) {
@@ -160,6 +227,9 @@ impl SlideDrawing<'_> {
                 key,
             });
         }
+        let raster = self
+            .drawn
+            .of(self.raster, fonts.faces.digest, wanted, |w| drawn_faces(deck, w));
         let drawn = raster
             .drawn(&svg, deck.package(), Fit::Width(ask.width))
             .map_err(|e| e.to_string())?;
@@ -188,4 +258,75 @@ fn said(note: &SlidePictureNote) -> (String, String) {
         note.parts.join(", ")
     };
     (code.to_owned(), format!("{named}: {}", note.note.message))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+    use std::path::Path;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// A budget of `limit` bytes.
+    struct Capped {
+        limit: usize,
+        used: AtomicUsize,
+    }
+
+    impl CacheBudget for Capped {
+        fn reserve(&self, bytes: usize) -> bool {
+            let now = self.used.load(Ordering::Acquire);
+            let fits = now + bytes <= self.limit;
+            if fits {
+                self.used.store(now + bytes, Ordering::Release);
+            }
+            fits
+        }
+
+        fn release(&self, bytes: usize) {
+            self.used.fetch_sub(bytes, Ordering::AcqRel);
+        }
+
+        fn used(&self) -> usize {
+            self.used.load(Ordering::Acquire)
+        }
+    }
+
+    fn bundle() -> std::path::PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python/ooxml-fonts/src/ooxml_fonts/files")
+    }
+
+    #[test]
+    fn a_deck_raster_is_kept_only_within_the_budget() {
+        let host = Arc::new(SlideRaster::folders(&[bundle()], false));
+        let cut: Arc<[u8]> = Arc::from(std::fs::read(bundle().join("Lato-Regular.ttf")).unwrap());
+        let wanted = BTreeSet::from(["lato".to_owned()]);
+        let decoded = Cell::new(0);
+        let cuts = |_: &BTreeSet<String>| {
+            decoded.set(decoded.get() + 1);
+            vec![Arc::clone(&cut)]
+        };
+        for (limit, keeps) in [(cut.len() - 1, false), (cut.len(), true)] {
+            decoded.set(0);
+            let budget = Arc::new(Capped {
+                limit,
+                used: AtomicUsize::new(0),
+            });
+            let deck = DeckRaster::new(Arc::clone(&budget) as Arc<dyn CacheBudget>);
+            let first = deck.of(&host, Digest::default(), wanted.clone(), cuts);
+            assert_eq!(first.fonts().len(), host.fonts().len() + 1, "the deck's face drawn");
+            let second = deck.of(&host, Digest::default(), wanted.clone(), cuts);
+            assert_eq!(Arc::ptr_eq(&first, &second), keeps, "limit {limit}");
+            let held = if keeps { cut.len() } else { 0 };
+            assert_eq!((deck.kept_bytes(), budget.used()), (held, held), "limit {limit}");
+            assert_eq!(decoded.get(), if keeps { 1 } else { 2 }, "limit {limit}");
+            // a drawing naming none of its faces draws with the host's
+            assert!(Arc::ptr_eq(
+                &deck.of(&host, Digest::default(), BTreeSet::new(), cuts),
+                &host
+            ));
+            drop(deck);
+            assert_eq!(budget.used(), 0, "given back");
+        }
+    }
 }

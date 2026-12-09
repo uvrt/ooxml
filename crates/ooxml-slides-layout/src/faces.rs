@@ -12,7 +12,7 @@
 //! recorded symbol tables, then the Office tables.
 //!
 //! A deck's embedded faces kept across its versions ([`FaceMemo`], [`KeptFaces`]: what they
-//! measure and the cuts they draw): by the typefaces and cuts the deck lists and each cut's
+//! measure and which families they draw): by the typefaces and cuts the deck lists and each cut's
 //! font part's content ([`PartIdentity`]), so that a version whose edit wrote no font part
 //! decodes none again; and what a measure is made from ([`MeasureKey`]), what a text body
 //! laid out with it is kept by.
@@ -121,33 +121,60 @@ impl DeckFaces {
 const DRAWN: DigestKey = DigestKey::new(0x6f6f_786d_6c2d_6661, 0x6365_732d_6472_6177);
 
 /// A deck's embedded faces as one version has them, kept by [`FaceMemo`]: their measure
-/// tables, the cuts they draw with and a digest of those cuts (what a drawn slide's key
-/// carries, so that a version drawing with other faces never reads another's picture).
+/// tables, the families they can draw and a digest of the cuts they draw with (what a drawn
+/// slide's key carries, so that a version drawing with other faces never reads another's
+/// picture). The cuts themselves are not kept: a raster that draws with them holds them,
+/// within the document's cache budget.
 #[derive(Debug, Default)]
 pub struct KeptFaces {
     /// The measure tables by family key ([`DeckFaces::tables`]).
     pub tables: FaceTables,
-    /// The cuts they draw with ([`DeckFaces::drawn`]).
-    pub drawn: Vec<Arc<[u8]>>,
-    /// A digest of `drawn`, each cut's bytes in order.
+    /// The families with a usable cut, by family key.
+    pub drawable: HashSet<String>,
+    /// A digest of [`DeckFaces::drawn`], each cut's bytes in order.
     pub digest: Digest,
 }
 
 impl KeptFaces {
-    /// `faces`' tables and cuts, and the digest of the cuts.
+    /// `faces`' tables, the families they can draw and the digest of their cuts.
     #[must_use]
     pub fn of(faces: &DeckFaces) -> KeptFaces {
-        let drawn = faces.drawn();
         let mut digester = Digester::new(DRAWN);
-        for cut in &drawn {
-            digester.field(cut);
+        for cut in faces.drawn() {
+            digester.field(&cut);
         }
+        let drawable = faces
+            .families
+            .iter()
+            .filter(|f| f.cuts.iter().any(|c| c.face.is_ok()))
+            .map(|f| family_key(&f.typeface))
+            .collect();
         KeptFaces {
             tables: faces.tables(),
-            drawn,
+            drawable,
             digest: digester.finish(),
         }
     }
+
+    /// Of the families a drawing names (`SlideSvg::families`), those these faces draw, by
+    /// family key: what a raster loads of the deck's faces for it, as pptx2svg 0.3.10 loaded
+    /// the embedded families the slides it drew asked for.
+    #[must_use]
+    pub fn wanted<'a>(&self, families: impl IntoIterator<Item = &'a String>) -> BTreeSet<String> {
+        families
+            .into_iter()
+            .map(|f| family_key(f))
+            .filter(|key| self.drawable.contains(key))
+            .collect()
+    }
+}
+
+/// The cuts of `deck`'s embedded families `wanted` names (by family key), decoded and
+/// relabelled ([`DeckFaces::drawn`]).
+#[must_use]
+pub fn drawn_faces(deck: &Deck, wanted: &BTreeSet<String>) -> Vec<Arc<[u8]>> {
+    let wanted: HashSet<String> = wanted.iter().cloned().collect();
+    deck_faces(deck, Some(&wanted)).drawn()
 }
 
 /// The font part the presentation's relationship `rel` reaches, where it is a font's.

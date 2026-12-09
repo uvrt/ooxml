@@ -3,11 +3,13 @@
 //! of the folders, as pptx2svg 0.3.10 handed a deck's faces to resvg and as PowerPoint draws
 //! them; the same deck listing the family without its data draws it as a missing face. The
 //! embedded face is the made-up probe face of the fallback tests, wrapped as a `.fntdata`
-//! part (an EOT header over the plain TrueType file).
+//! part (an EOT header over the plain TrueType file). A document whose cache budget cannot
+//! hold the faces draws them all the same.
 
-use crate::common::{session_of, DECK};
+use crate::common::{session_budgeted, DECK};
+use ooxml_base::CacheBudget;
 use ooxml_opc::{Limits, Package};
-use ooxml_session::{CallContext, DocKind};
+use ooxml_session::{CallContext, DocKind, SessionConfig};
 use ooxml_session_slides::SlidesFormat;
 use ooxml_slides_render::SlideRaster;
 use serde_json::json;
@@ -85,9 +87,40 @@ fn deck(data: bool) -> Vec<u8> {
     package.save().unwrap()
 }
 
-/// Slide 1 of `deck` drawn by `render` with the ooxml-fonts bundle's raster: its decoded
-/// pixels, twice (the second the store's).
-fn rendered(deck: Vec<u8>) -> [Vec<u8>; 2] {
+/// A budget that gives nothing: every cache does without.
+struct Refusing;
+
+impl CacheBudget for Refusing {
+    fn reserve(&self, _: usize) -> bool {
+        false
+    }
+
+    fn release(&self, _: usize) {}
+
+    fn used(&self) -> usize {
+        0
+    }
+}
+
+/// A budget that gives all it is asked.
+struct Giving;
+
+impl CacheBudget for Giving {
+    fn reserve(&self, _: usize) -> bool {
+        true
+    }
+
+    fn release(&self, _: usize) {}
+
+    fn used(&self) -> usize {
+        0
+    }
+}
+
+/// Slide 1 of `deck` drawn by `render` with the ooxml-fonts bundle's raster, its caches
+/// reserving from `budget`: its decoded pixels, twice (the second the store's, where it
+/// keeps them).
+fn rendered(deck: Vec<u8>, budget: Arc<dyn CacheBudget>) -> [Vec<u8>; 2] {
     let format = SlidesFormat {
         raster: Some(Arc::new(SlideRaster::folders(
             &[root().join("python/ooxml-fonts/src/ooxml_fonts/files")],
@@ -95,7 +128,7 @@ fn rendered(deck: Vec<u8>) -> [Vec<u8>; 2] {
         ))),
         ..SlidesFormat::default()
     };
-    let s = session_of(format);
+    let s = session_budgeted(format, SessionConfig::default(), budget);
     let d = s.open(Arc::from(deck), DocKind::Pptx, "deck.pptx").unwrap();
     let ask = json!({"doc": d.to_string(), "slides": [1], "width": 480});
     [0, 1].map(|_| {
@@ -107,12 +140,18 @@ fn rendered(deck: Vec<u8>) -> [Vec<u8>; 2] {
 
 #[test]
 fn a_deck_draws_its_text_with_the_faces_it_embeds() {
-    let [embedded, kept] = rendered(deck(true));
+    let [embedded, kept] = rendered(deck(true), Arc::new(Giving));
     assert_eq!(embedded, kept, "the store's image is the one drawn");
-    let [listed, _] = rendered(deck(false));
+    let [listed, _] = rendered(deck(false), Arc::new(Giving));
     assert!(embedded != listed, "the probe face draws the title, from the deck");
+    // a budget that holds none of it: the faces are drawn, each time, and nothing is kept
+    let [refused, again] = rendered(deck(true), Arc::new(Refusing));
+    assert_eq!((&refused, &again), (&embedded, &embedded), "drawn without keeping");
     // what it draws with: the deck's one cut, and the table it measures with
     let package = Package::open(Arc::from(deck(true)), &Limits::default()).unwrap();
     let faces = ooxml_slides_layout::faces::deck_faces(&ooxml_slides::Deck::read(package).unwrap(), None);
     assert_eq!((faces.drawn().len(), faces.tables().len()), (1, 1));
+    let kept = ooxml_slides_layout::faces::KeptFaces::of(&faces);
+    let named = [FAMILY.to_owned(), "Calibri".to_owned()];
+    assert_eq!(kept.wanted(&named).len(), 1, "of the families named, the one it embeds");
 }
