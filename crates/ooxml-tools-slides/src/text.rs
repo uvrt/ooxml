@@ -47,7 +47,7 @@ pub(crate) mod holder;
 pub(crate) mod links;
 pub mod replace_text;
 pub(crate) mod spec;
-mod steps;
+pub(crate) mod steps;
 
 /// Up to this many items, a call returns each target's own fit; beyond it (and in a batch)
 /// the checks' overflows say what does not fit.
@@ -360,7 +360,7 @@ pub(crate) fn notes_slide(deck: &Deck, head: &str, named: &str, field: &str) -> 
 
 /// `named`'s slide `id` is not in the deck: `not_found` listing the slides, with the slide at
 /// that position where `id` looks like one.
-fn missing_slide(deck: &Deck, id: &str, named: &str, target: &str) -> ToolError {
+pub(crate) fn missing_slide(deck: &Deck, id: &str, named: &str, target: &str) -> ToolError {
     let ids: Vec<u32> = deck.slides().iter().map(|s| s.id).collect();
     let mut message = format!("no slide with id {id} (the slide ids are {})", py_list(&ids));
     if let Some(at) = id.parse::<usize>().ok().and_then(|n| ids.get(n)) {
@@ -603,6 +603,15 @@ struct SetTextEdit<'a> {
 }
 
 impl DeckEdit for SetTextEdit<'_> {
+    /// Plain text into shapes and cells: each item reads and writes its own shape (its
+    /// tags, its text), and its fit the layout, master and theme above it. Notes and
+    /// formatted items read more of the slide (a notes page made, links related, bullets).
+    fn reads_shapes_only(&self) -> bool {
+        self.items
+            .iter()
+            .all(|item| item.notes.is_none() && !item.spec.has_paragraphs() && item.spec.frame.is_empty())
+    }
+
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let mut cells_written = Vec::new();
         let mut warnings = Vec::new();
@@ -646,8 +655,12 @@ impl DeckEdit for SetTextEdit<'_> {
         if self.fits {
             let deck = working.deck_now()?;
             for item in self.items.iter().filter(|i| i.cell.is_none() && i.notes.is_none()) {
-                if slide_id_of(&item.shape).is_none() {
+                let Some(slide) = slide_id_of(&item.shape) else {
                     continue;
+                };
+                // the fit inherits from the slide's layout, master and theme
+                if let Some(part) = working.deck().slide(slide).map(|s| s.part.clone()) {
+                    working.reads_design(&part);
                 }
                 if let Some(fit) = shape_fit(&deck, &item.shape, self.measuring) {
                     fits.insert(item.shape.clone(), fit_json(&fit));

@@ -29,10 +29,9 @@ fn run_on(arguments: Value, part: &str) -> Result<(Value, String), ToolError> {
     let package = package();
     let deck = Deck::read(package.clone()).unwrap();
     let (args, _) = AddShape::accept(arguments, Some("pptx")).unwrap();
-    let host = host_at(&deck, &args.slide, "slide")?;
     let mut working = Working::new(deck, SeenIds::opened(package));
     let edit = AddShapeEdit {
-        host: &host,
+        slide: &args.slide,
         items: &args.items,
         written: &[],
         language: "en-US",
@@ -148,10 +147,9 @@ fn fitted(arguments: &Value) -> Result<(Value, String), ToolError> {
     let package = package();
     let deck = Deck::read(package.clone()).unwrap();
     let (args, _) = AddShape::accept(arguments.clone(), Some("pptx")).unwrap();
-    let host = host_at(&deck, &args.slide, "slide")?;
     let mut working = Working::new(deck, SeenIds::opened(package));
     let edit = AddShapeEdit {
-        host: &host,
+        slide: &args.slide,
         items: &args.items,
         written: &[],
         language: "en-US",

@@ -13,7 +13,8 @@
 //! A step of this session's since the base touches it ([`Arrival::touches`]) where it read or
 //! wrote a part theirs takes whole or removes, or changed in the presentation part what theirs
 //! changed (an attribute, a child, the order of the slides both have). Parts are the blocks
-//! here; shapes within a slide are a later step's (D2).
+//! here (a key of a shape in a part names the part); shapes within a slide are a later
+//! step's (D2).
 //!
 //! Must not: decide which steps are handed back (the store does, by [`Arrival::touches`]), or
 //! refuse a version because of this session's steps: the other editor's version is the truth.
@@ -160,7 +161,7 @@ impl Arrival {
         let named = |keys: &KeySet<DeckKey>| {
             keys.keys().is_none_or(|keys| {
                 keys.iter()
-                    .any(|key| matches!(key, DeckKey::Part(part) if self.whole.contains(part)))
+                    .any(|key| key.part().is_some_and(|part| self.whole.contains(part)))
             })
         };
         if named(&step.reads) || named(&step.writes) {
@@ -327,5 +328,5 @@ fn theirs(from: &Package, name: &str) -> Result<Tree, Error<DeckDoc>> {
 
 /// A package error as the store's.
 fn model(error: ooxml_opc::OpcError) -> Error<DeckDoc> {
-    ooxml_store::StoreError::Model(ooxml_session::ModelError::Package(error))
+    ooxml_store::StoreError::Model(crate::model::DeckError::Package(error))
 }

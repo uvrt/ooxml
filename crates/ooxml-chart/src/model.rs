@@ -400,6 +400,23 @@ pub struct Legend {
     pub deleted_entries: Vec<i64>,
 }
 
+/// A plot area placed by hand (`c:plotArea/c:layout/c:manualLayout` with `xMode` and `yMode`
+/// `edge`): its edges as fractions of the chart's width and height from its top left.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ManualLayout {
+    /// Whether it places the plot's inner rectangle (`layoutTarget="inner"`), not the outer
+    /// one round the plot and its axis labels.
+    pub inner: bool,
+    /// The left edge.
+    pub left: f64,
+    /// The top edge.
+    pub top: f64,
+    /// The right edge (`x` + `w`, or `w` itself in `wMode="edge"`).
+    pub right: f64,
+    /// The bottom edge.
+    pub bottom: f64,
+}
+
 /// A whole `c:chartSpace`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Chart {
@@ -443,4 +460,8 @@ pub struct Chart {
     pub date1904: bool,
     /// `c:title/c:txPr`.
     pub title_text_properties: Option<TextBody>,
+    /// The plot area's manual layout, where it places the plot by its edges.
+    pub plot_layout: Option<ManualLayout>,
+    /// Whether the chart states Office's chart style (`c14:style`).
+    pub chart_style: bool,
 }

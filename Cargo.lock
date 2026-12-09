@@ -770,6 +770,7 @@ dependencies = [
  "ooxml-tools-slides",
  "ooxml-xml",
  "serde_json",
+ "thiserror",
  "tiny-skia",
 ]
 
@@ -807,6 +808,7 @@ dependencies = [
  "num-integer",
  "num-traits",
  "ooxml-base",
+ "ooxml-fonts",
  "ooxml-markdown",
  "ooxml-numfmt",
  "ooxml-opc",

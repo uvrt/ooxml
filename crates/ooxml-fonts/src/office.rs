@@ -205,6 +205,8 @@ impl OfficeFace {
 struct Packed {
     blob: &'static [u8],
     face: OnceLock<Option<OfficeFace>>,
+    /// Whether it is one of the common tables (`faces-common.bin`).
+    common: bool,
 }
 
 /// Every packed face by name: the common tables, then the faces PowerPoint has (the latter
@@ -213,17 +215,18 @@ fn packed() -> &'static HashMap<String, Packed> {
     static PACKED: OnceLock<HashMap<String, Packed>> = OnceLock::new();
     PACKED.get_or_init(|| {
         [
-            include_bytes!("../data/faces-common.bin").as_slice(),
-            include_bytes!("../data/faces-office.bin"),
+            (include_bytes!("../data/faces-common.bin").as_slice(), true),
+            (include_bytes!("../data/faces-office.bin"), false),
         ]
         .into_iter()
-        .flat_map(crate::pack::index)
-        .map(|(name, blob)| {
+        .flat_map(|(pack, common)| crate::pack::index(pack).into_iter().map(move |found| (found, common)))
+        .map(|((name, blob), common)| {
             (
                 name,
                 Packed {
                     blob,
                     face: OnceLock::new(),
+                    common,
                 },
             )
         })
@@ -385,6 +388,35 @@ pub fn english_family(name: &str) -> Option<&'static str> {
     by_key.get(&family_key(name)).copied()
 }
 
+/// The measured table of the very face `family` names, for a caller that must know that
+/// face's own widths or say it cannot (ooxml-common's `fontmap.own_metrics`: a spreadsheet's
+/// fitted column widths, where a near face is a wrong width): a common table of its own
+/// (Aptos Narrow, Carlito), or a Latin clone's measured to the same widths with no caveat
+/// (Calibri -> Carlito, Arial -> Arimo). `None` for Calibri Light, Aptos Light, an East Asian
+/// face reached by another name, and the faces only PowerPoint's own tables hold.
+#[must_use]
+pub fn own_metrics(family: &str) -> Option<&'static OfficeFace> {
+    if family.is_empty() {
+        return None;
+    }
+    let key = family_key(family);
+    static COMMON: OnceLock<HashMap<String, &'static str>> = OnceLock::new();
+    let common = COMMON.get_or_init(|| {
+        packed()
+            .iter()
+            .filter(|(_, p)| p.common)
+            .map(|(name, _)| (family_key(name), name.as_str()))
+            .collect()
+    });
+    if let Some(name) = common.get(&key) {
+        return office_face(name);
+    }
+    let row = substitution_for(family)?;
+    (row.same_metrics && !row.caveat && !row.east_asian && family_key(&row.office) == key)
+        .then(|| office_face(&row.metrics))
+        .flatten()
+}
+
 /// The table a family is measured with (its substitution row's), or `None` when nothing
 /// is known of it.
 pub fn office_metrics_for(family: &str) -> Option<&'static OfficeFace> {
@@ -456,6 +488,32 @@ mod tests {
         assert!(carlito.kerns());
         assert_eq!(office_metrics_for("Calibri").unwrap().name, "Carlito");
         assert!(office_metrics_for("No Such Face").is_none());
+    }
+
+    #[test]
+    fn own_metrics_is_the_very_face_or_none() {
+        // ooxml-common's own_metrics, asked of the frozen 0.1 (lane ph4-xf, 2026-12-09)
+        let own = |f: &str| own_metrics(f).map(|t| t.name.as_str());
+        for (family, table) in [
+            ("Calibri", Some("Carlito")),
+            (" calibri ", Some("Carlito")),
+            ("Calibri Light", None),
+            ("Arial", Some("Arimo")),
+            ("Helvetica", Some("Arimo")),
+            ("Times", Some("Tinos")),
+            ("Courier New", Some("Cousine")),
+            ("Cambria", Some("Cambria")),
+            ("Aptos Narrow", Some("Aptos Narrow")),
+            ("Aptos Light", None),
+            ("Liberation Sans", None),
+            ("Consolas", Some("Consolas")),
+            ("MS Gothic", None),
+            ("Verdana", None),
+            ("Segoe UI", None),
+            ("", None),
+        ] {
+            assert_eq!(own(family), table, "{family}");
+        }
     }
 
     #[test]

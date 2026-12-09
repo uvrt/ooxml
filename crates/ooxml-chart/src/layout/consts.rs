@@ -13,6 +13,10 @@ pub const VALUE_LABEL_GAP_EM: f64 = 0.645;
 pub const CATEGORY_LABEL_GAP_ASCENT: f64 = 2.0 / 3.0;
 pub const CATEGORY_LABEL_GAP_EM: f64 = 0.615;
 pub const TOP_INSET_BASE_PT: f64 = 5.0;
+/// How much less than the automatic layout's band each axis label band takes inside a manual
+/// outer plot layout (PowerPoint, `chart-rules-powerpoint.json` `layout-outer`:
+/// chart-manual-layout-2026-12-09).
+pub const MANUAL_OUTER_INSET_PT: f64 = 5.0;
 pub const LEGEND_ROW_PITCH_RATIO: f64 = 0.99;
 pub const LEGEND_ROW_PITCH_PT: f64 = 6.0;
 pub const LEGEND_BAND_PAD_PT: f64 = 6.0;

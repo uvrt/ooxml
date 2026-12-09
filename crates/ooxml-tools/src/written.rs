@@ -93,6 +93,8 @@ pub struct CallValues {
     /// The tables of the other open documents, each as a `from` names it, where a call
     /// reads sources with another document open (a refusal names the one meant).
     pub tables: Vec<HeldTable>,
+    /// A `style_by_value` call's values, each with the step the host chose for it.
+    pub styled: Option<crate::scales::Styled>,
 }
 
 /// A table of another open document, as a `from` names it.

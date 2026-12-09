@@ -55,7 +55,7 @@ pub fn number_texts(deck: &Deck, scope: &Map<String, Value>) -> Result<Vec<DeckN
 
 /// The slide numbers `scope` names (`slides`; every slide without), refusing a document's
 /// `pages` and `range` in 0.1's words.
-fn scope_slides(deck: &Deck, scope: &Map<String, Value>) -> Result<Vec<usize>, ToolError> {
+pub(crate) fn scope_slides(deck: &Deck, scope: &Map<String, Value>) -> Result<Vec<usize>, ToolError> {
     let given = |name: &str| scope.get(name).is_some_and(|v| !v.is_null());
     if given("pages") {
         return Err(refused("a deck has slides, not pages: give slides", "pages"));

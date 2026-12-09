@@ -311,6 +311,12 @@ impl Workbook {
             })
     }
 
+    /// Whether the workbook part is in strict OOXML's namespace (`purl.oclc.org`), which
+    /// 0.1 reads and never edits (its `Workbook.strict`).
+    pub fn strict(&self) -> bool {
+        self.root().name().namespace() == Some(crate::items::SML_STRICT_NS)
+    }
+
     /// Whether dates count from 1904 (`workbookPr date1904`) rather than 1900.
     pub fn date1904(&self) -> bool {
         self.root()

@@ -26,12 +26,14 @@ use std::sync::Arc;
 
 mod cells;
 mod content;
+mod layout;
 mod locks;
 mod moves;
 mod plain;
 
 pub use cells::{Cached, CellWrite, SharedGroup, MAX_TEXT};
 pub use content::CellContent;
+pub use layout::{ColumnRun, ColumnRuns};
 pub use locks::Locked;
 use plain::PlainLog;
 pub use plain::{SheetLayout, SheetWrites};
@@ -643,7 +645,7 @@ fn spans(row: &Element) -> Result<Element, SheetsError> {
 
 /// A number as Excel writes it (ooxml-edit's `number_text`): whole numbers below 10^15 as
 /// integers, others as Python's `repr` of the float.
-pub(crate) fn number_text(number: f64) -> String {
+pub fn number_text(number: f64) -> String {
     if number.fract() == 0.0 && number.abs() < 1e15 {
         // whole and below 10^15: exact as an integer
         #[allow(clippy::cast_possible_truncation)]

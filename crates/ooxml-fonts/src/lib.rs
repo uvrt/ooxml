@@ -66,8 +66,8 @@ pub use lookup::{layered_tables, EmbeddedWhen, FaceSource, SourceTables, POWERPO
 pub use measured::{face_fs_type, metrics_from_faces, metrics_from_faces_at, recorded_symbol_metrics};
 pub use mtx::{decode_mtx, MtxError};
 pub use office::{
-    english_family, office_cut, office_face, office_metrics_for, office_own_face, table_advance, CharPairs, KernTable,
-    KerningSource, OfficeFace,
+    english_family, office_cut, office_face, office_metrics_for, office_own_face, own_metrics, table_advance,
+    CharPairs, KernTable, KerningSource, OfficeFace,
 };
 pub use recorded::{recorded_face, RecordedFace};
 pub use relabel::relabel;

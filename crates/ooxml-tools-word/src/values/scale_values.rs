@@ -19,12 +19,12 @@
 //! Must not: write a step (the host's writer does), or choose the step a value is due.
 
 use super::scale::{py_strip, ReadScale};
-use super::targets::{column_target, reference_matches, reference_target};
 use super::{cell_of, lay_out, not_laid, pages_failed, pages_refused, without_pages};
 use crate::objects::{read_look, table_view};
 use crate::pages::WordLayout;
 use crate::written::py_space;
 use ooxml_base::Cancel;
+use ooxml_tools::scales::{column_target, reference_matches, reference_target};
 use ooxml_tools::ToolError;
 use ooxml_word_edit::WordDoc;
 use ooxml_word_model::address::resolve::InTable;

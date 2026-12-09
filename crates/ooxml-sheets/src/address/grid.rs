@@ -10,6 +10,7 @@
 //! Digits are ASCII digits: Python's `\d` also takes other scripts' decimal digits, which no
 //! application writes in a reference.
 
+use ooxml_base::pyfmt::repr_str as repr;
 use ooxml_xml::view::py_space;
 use thiserror::Error;
 
@@ -18,23 +19,24 @@ pub const MAX_ROW: u32 = 1_048_576;
 /// The sheet's last column, `XFD`.
 pub const MAX_COLUMN: u32 = 16_384;
 
-/// Why a reference was refused.
+/// Why a reference was refused, worded as ooxml-edit's `ArgumentError` (the text as Python's
+/// `repr` quotes it).
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum AddressError {
     /// A column number off the grid.
     #[error("column {0} is outside the sheet")]
     ColumnOutside(u32),
     /// Text that is not a column's letters.
-    #[error("{0:?} is not a column's letters (one to three of A to Z, as A, AA or XFD)")]
+    #[error("{} is not a column's letters (one to three of A to Z, as A, AA or XFD)", repr(.0))]
     NotColumnLetters(String),
     /// Letters past `XFD`.
-    #[error("{0:?} is past the sheet's last column, XFD")]
+    #[error("{} is past the sheet's last column, XFD", repr(.0))]
     PastLastColumn(String),
     /// Text that is not a cell reference.
-    #[error("{0:?} is not a cell reference")]
+    #[error("{} is not a cell reference", repr(.0))]
     NotACell(String),
     /// Text that is not a range.
-    #[error("{0:?} is not a range")]
+    #[error("{} is not a range", repr(.0))]
     NotARange(String),
 }
 

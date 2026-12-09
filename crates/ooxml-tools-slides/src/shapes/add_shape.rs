@@ -47,7 +47,7 @@ pub fn add_shape(args: &AddShape, call: &DeckCall<'_>) -> ToolResult<Value> {
     };
     let language = default_language(call.deck.package(), call.deck.presentation(), Some(call.language));
     let edit = AddShapeEdit {
-        host: &host,
+        slide: &args.slide,
         items: &args.items,
         written: call.written,
         language: &language,
@@ -85,7 +85,10 @@ pub fn add_shape(args: &AddShape, call: &DeckCall<'_>) -> ToolResult<Value> {
 
 /// The edit: each item made, in order.
 struct AddShapeEdit<'a> {
-    host: &'a Host,
+    /// The slide, layout or master, found again by each prepare on the version it runs on
+    /// (another writer may have taken it out since the call read the deck): a host gone is
+    /// refused before any id is drawn.
+    slide: &'a str,
     items: &'a [AddShapeItem],
     written: &'a [Written],
     /// The language new text takes.
@@ -99,9 +102,10 @@ impl DeckEdit for AddShapeEdit<'_> {
         let mut created = Vec::new();
         let mut warnings = Vec::new();
         let mut heights = Map::new();
+        let host = host_at(working.deck(), self.slide, "slide")?;
         for (index, item) in self.items.iter().enumerate() {
             let field = format!("items[{index}]");
-            let (address, height) = self.add(working, item, &field, &mut warnings)?;
+            let (address, height) = self.add(working, &host, item, &field, &mut warnings)?;
             if let Some(height) = height {
                 heights.insert(address.clone(), json!({ "h": pt(height) }));
             }
@@ -116,6 +120,7 @@ impl AddShapeEdit<'_> {
     fn add(
         &self,
         working: &mut Working,
+        host: &Host,
         item: &AddShapeItem,
         field: &str,
         warnings: &mut Vec<String>,
@@ -129,7 +134,7 @@ impl AddShapeEdit<'_> {
             cy: emu(item.box_.h),
             ..Transform::default()
         };
-        let host = self.host;
+        // (an argument refused after this keeps the id drawn, as in pptx-agent 0.1)
         let id = working
             .new_shape_ids(&host.key, &host.part, 1)?
             .first()
