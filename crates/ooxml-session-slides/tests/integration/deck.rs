@@ -51,6 +51,7 @@ fn every_tool_not_served_is_refused_not_supported_and_changes_nothing() {
                 | "save_document"
                 | "set_properties"
                 | "ppt_design_facts"
+                | "ppt_compare_slides"
                 | "ppt_set_text"
                 | "ppt_format_text"
                 | "ppt_add_shape"
@@ -81,7 +82,7 @@ fn every_tool_not_served_is_refused_not_supported_and_changes_nothing() {
         );
         asked += 1;
     }
-    assert_eq!(asked, 3);
+    assert_eq!(asked, 2);
     assert_eq!(s.snapshot(&d).unwrap().number(), 0);
     let undone = call(&s, "undo", json!({"doc": d.to_string()}));
     assert_eq!(undone["ok"], json!(false), "{undone}");
