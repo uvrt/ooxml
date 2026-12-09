@@ -8,11 +8,13 @@
 
 mod checked;
 mod dated;
+mod format;
 mod guards;
 mod keys;
 mod manage_sheets;
 mod set_cells;
 
+pub use format::xlsx_format;
 pub use manage_sheets::xlsx_manage_sheets;
 pub use set_cells::xlsx_set_cells;
 

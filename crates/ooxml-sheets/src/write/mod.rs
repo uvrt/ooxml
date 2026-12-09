@@ -21,6 +21,7 @@
 //! Must not: evaluate a formula, or change a part that nothing written touches.
 
 mod calc;
+mod cell_formats;
 mod footprint;
 mod new_book;
 mod nodes;
@@ -32,6 +33,7 @@ mod styles;
 mod table_shift;
 mod tables;
 
+pub use cell_formats::{BorderLine, BorderSides, CellFormats, Edges, FontSpec, FormatSpec};
 pub use footprint::outside_footprint;
 pub use new_book::{NewBook, NewCell, NewValue};
 pub use rich::RichRun;
