@@ -444,6 +444,8 @@ jobs:
           run "ooxml-tools-word check_warm many_seeds" cargo test --locked --release -p ooxml-tools-word --test integration -- --ignored --nocapture --exact check_warm::many_seeds
           # Many writers on one deck equal their serial order, the id ledger at every version (phase 4 S2).
           run "ooxml-session-slides writers sixty_seeds" cargo test --locked --release -p ooxml-session-slides --test integration -- --ignored --nocapture --exact writers::sixty_seeds_of_eight_writers
+          # And with another editor's versions taken in (co-authoring refresh, phase 4 CF-D1): per seed, the versions and the steps handed back.
+          run "ooxml-session-slides writers sixty_seeds another editor" cargo test --locked --release -p ooxml-session-slides --test integration -- --ignored --nocapture --exact writers::sixty_seeds_of_eight_writers_and_another_editor
           # The same on one workbook (phase 4 S3).
           run "ooxml-session-sheets writers sixty_seeds" cargo test --locked --release -p ooxml-session-sheets --test integration -- --ignored --nocapture --exact writers::sixty_seeds_of_eight_writers
           run "ooxml-store, ooxml-session" cargo test --locked --release -p ooxml-store -p ooxml-session -p ooxml-session-word -- --include-ignored --nocapture
