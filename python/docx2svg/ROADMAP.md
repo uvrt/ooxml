@@ -591,8 +591,8 @@ with the most work behind them.
 and a constant fixed in one copy stays wrong in the other. The sibling's whole claim is
 that every constant records its observations; duplicating them breaks that claim quietly.
 
-**Depend on `pptx2svg` directly, as an editable path install.** Works today.
-`pptx2svg` is not on PyPI, so this means `pip install -e ../pptx2svg`, which is exactly the
+**Depend on `pptx2svg` directly, as an editable path install.** Worked then (pptx2svg is
+retired since Phase 4). `pptx2svg` was not on PyPI, so this meant `pip install -e ../pptx2svg`, which was the
 arrangement `pptx-agent` already uses (`render = ["pptx2svg>=0.1"]`, resolved from a path).
 The cost is conceptual rather than technical: `docx2svg` would depend on a *PowerPoint*
 renderer to measure text, which is an odd shape for a published package and would pull

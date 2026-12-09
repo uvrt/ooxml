@@ -38,7 +38,6 @@ from .shaper import shape, shapeable
 __all__ = ["KeptText", "Outlined", "embed_glyphs", "glyph_id", "glyph_sheet", "outline_text"]
 
 _SVG = "http://www.w3.org/2000/svg"
-_NS = "{" + _SVG + "}"
 _XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 _XLINK = "{http://www.w3.org/1999/xlink}"
 
@@ -99,15 +98,6 @@ class _Keep(Exception):
 # Styles
 # --------------------------------------------------------------------------------------
 
-#: Properties that inherit (what a tspan takes from its text and the text from its group).
-_INHERITED = frozenset({
-    "fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-opacity", "stroke-linejoin",
-    "stroke-linecap", "stroke-miterlimit", "stroke-dasharray", "stroke-dashoffset", "paint-order",
-    "visibility", "font-family", "font-size", "font-weight", "font-style", "font-stretch", "font-variant",
-    "font-kerning", "font-variation-settings", "font-optical-sizing", "font-feature-settings",
-    "text-anchor", "letter-spacing", "word-spacing", "writing-mode", "direction", "kerning",
-    "text-rendering", "dominant-baseline", "color",
-})
 #: Attributes of text and its spans that the outlines replace.
 _TEXT_ONLY = frozenset({
     "x", "y", "dx", "dy", "rotate", "textLength", "lengthAdjust", "font-family", "font-size",
@@ -373,12 +363,6 @@ def _trim_nodes(nodes: list[_TextNode], text_node: _Node) -> None:
 def _fmt(value: float) -> str:
     text = f"{value:.4f}".rstrip("0").rstrip(".")
     return "0" if text in ("-0", "") else text
-
-
-def _matrix_attr(m: Matrix) -> str:
-    if m[0] == 1.0 and m[1] == 0.0 and m[2] == 0.0 and m[3] == 1.0:
-        return f'x="{_fmt(m[4])}" y="{_fmt(m[5])}"'
-    return f'transform="matrix({" ".join(_fmt(v) for v in m)})"'
 
 
 #: Shaped runs across documents: a page of one-character chunks shapes few distinct ones.

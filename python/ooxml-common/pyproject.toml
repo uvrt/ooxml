@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ooxml-common"
 version = "0.45.2"
-description = "Format-neutral OOXML pieces shared by pptx2svg and docx2svg: OPC, units, DrawingML data, fonts and measured text metrics"
+description = "OOXML pieces Word's Python packages and ooxml-edit share, and the measured tables the Rust crates are generated from"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -37,8 +37,6 @@ dependencies = []
 # the same faces the layout was computed for.  Found by import name only (see
 # ooxml_common.fonts.bundle_dir); nothing here imports it.
 fonts = ["ooxml-fonts>=0.1"]
-# Measure with real installed fonts instead of the generated tables (FontToolsTextMeasurer).
-measure = ["fonttools>=4.40"]
 dev = [
   "pytest>=7",
   "fonttools>=4.40",
@@ -79,17 +77,12 @@ src = ["src"]
 select = ["F", "E9", "B006", "B008", "B012", "B015", "PLE"]
 
 # `mypy` (CI's build job): the package, not strict -- the annotations as written are
-# checked, an unannotated function's body is not.  The optional imports (fontTools for
-# the measure extra, the rasterisers) are found only where they are installed.
+# checked, an unannotated function's body is not.
 [tool.mypy]
 python_version = "3.10"
 files = ["src/ooxml_common"]
 mypy_path = "src"
 disable_error_code = ["annotation-unchecked"]
-
-[[tool.mypy.overrides]]
-module = ["fontTools.*", "resvg_py", "cairosvg"]
-ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

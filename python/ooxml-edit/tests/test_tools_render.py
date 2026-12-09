@@ -164,7 +164,7 @@ def test_the_pipeline_imports_no_renderer():
     code = ("import sys\n"
             "import ooxml_edit.tools.render\n"
             "loaded = sorted(m for m in sys.modules if m.split('.')[0] in "
-            "('pptx2svg', 'docx2svg', 'resvg_py', 'cairosvg', 'pptx_agent', 'docx_agent', "
+            "('docx2svg', 'resvg_py', 'cairosvg', 'pptx_agent', 'docx_agent', "
             "'xlsx_agent'))\n"
             "assert not loaded, loaded\n")
     completed = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,

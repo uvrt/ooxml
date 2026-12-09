@@ -1,6 +1,6 @@
 //! The scene and preset goldens, as a test: every scene ooxml-common's golden harness draws
 //! -- the resolved slides frozen under `python/ooxml-common/tests/fixtures/scenes`, and the
-//! hand-built scenes (`tests/data/handmade-scenes.json`, `python/scene_freeze.py`) -- and
+//! hand-built scenes (`tests/data/handmade-scenes.json`, frozen from 0.3.10's harness) -- and
 //! the sheet of every preset geometry, painted by `ooxml-render` under PowerPoint's rules and
 //! Word's, must equal its golden (`tests/golden/scenes`, `tests/golden/presets`) byte for
 //! byte. Where PowerPoint was measured to differ from 0.3.10 a case is drawn as the SVG
