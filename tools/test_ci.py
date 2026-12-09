@@ -70,7 +70,6 @@ class PlanTest(unittest.TestCase):
             "crates/ooxml-word-edit/src/lib.rs": False,
             "python/docx-agent/src/docx_agent/x.py": False,
             "python/pptx-agent/src/pptx_agent/x.py": False,
-            "python/pptx2svg/src/pptx2svg/x.py": False,
             "python/docx2svg/src/docx2svg/x.py": False,
         }
         for path, runs in cases.items():
@@ -367,7 +366,6 @@ class RustPlanTest(unittest.TestCase):
             "crates/ooxml-text/src/lib.rs": set(),
             "crates/ooxml-drawingml/data/presets.tsv": {"presets"},
             "crates/ooxml-drawingml/src/lib.rs": set(),
-            "python/pptx2svg/src/pptx2svg/x.py": set(),
             "python/docx2svg/src/docx2svg/rust.py": set(),
             "python/ooxml-edit/src/ooxml_edit/opc.py": {"oracles"},
             "python/ooxml-common/src/ooxml_common/x.py": {"oracles", "presets"},
@@ -430,7 +428,7 @@ def _leg_distributions(name: str) -> set[str]:
         project = tomllib.loads(path.read_text())["project"]
         projects[_dist(project["name"])[0]] = project
     spec = ci.PACKAGES[name]
-    todo = [_dist(s.rsplit("/", 1)[-1]) for s in [*spec["siblings"], *spec.get("editable_siblings", [])]]
+    todo = [_dist(s.rsplit("/", 1)[-1]) for s in spec["siblings"]]
     todo += [(_dist(name)[0], spec["extras"].split(","))] + [_dist(r) for r in spec.get("pip_extra", [])]
     if spec.get("lxml7"):
         todo.append(("lxml", []))

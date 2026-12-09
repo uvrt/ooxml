@@ -6,6 +6,7 @@
 //!
 //! Must not: decide what a fill or an effect is (`fill`, `effect` do), or lay text out.
 
+use crate::bevel::render_bevel;
 use crate::context::Painter;
 use crate::effect::{render_blip_effects, render_effects};
 use crate::fill::{fill_attrs, markers, outline_attrs, tile_pattern};
@@ -178,11 +179,15 @@ pub fn render_shape(shape: &Shape, painter: &mut Painter<'_>) -> Element {
         drawn_bounds(Some(&shape.geometry), w, h, shape.outline.as_ref())
     };
     let filter = render_effects(shape.effects.as_ref(), painter, bounds);
+    let relief = render_bevel(
+        shape.three_d.as_ref(),
+        painter,
+        three_d_bounds(w, h, shape.outline.as_ref()),
+    );
     let mut g = placed(&transform, filter);
-    g.push(styled(
-        render_geometry(&shape.geometry, w, h, scale_paths(painter)),
-        styles,
-    ));
+    // its own group: the geometry may carry a transform of its own (a scaled custom path)
+    let geometry = styled(render_geometry(&shape.geometry, w, h, scale_paths(painter)), styles);
+    g = g.holding(under_relief(relief, vec![geometry]));
     if shape.text.is_some() {
         let mut text = shape_text(shape, &transform, painter);
         if let (false, Some(owner), true) = (text.is_empty(), &shape.meta.element_id, painter.edit_marks) {
@@ -343,7 +348,27 @@ pub fn render_image(image: &Image, painter: &mut Painter<'_>) -> Element {
     }
     let mut g = placed(t, filter);
     g.attrs.extend(clip);
-    g.holding(inner)
+    let relief = render_bevel(
+        image.three_d.as_ref(),
+        painter,
+        three_d_bounds(w, h, image.outline.as_ref()),
+    );
+    g.holding(under_relief(relief, inner))
+}
+
+/// `children` in a group of their own under a 3-D relief's filter, where there is one.
+fn under_relief(relief: Option<Attr>, children: Vec<Element>) -> Vec<Element> {
+    match relief {
+        Some(relief) => vec![Element::open(Tag::G).with(relief.name, relief.value).holding(children)],
+        None => children,
+    }
+}
+
+/// What a shape's 3-D is drawn within: its box and its outline's reach (a geometry leaving
+/// its box is cut there).
+fn three_d_bounds(w: f64, h: f64, outline: Option<&Outline>) -> (f64, f64, f64, f64) {
+    let reach = outline.map_or(0.0, |o| emu_to_px(o.width)) + 2.0;
+    (-reach, -reach, w + reach, h + reach)
 }
 
 fn borders(b: &CellBorders, cell: (f64, f64, f64, f64), painter: &mut Painter<'_>) -> Vec<Element> {

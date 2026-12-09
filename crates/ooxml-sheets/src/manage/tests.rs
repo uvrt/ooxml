@@ -2,7 +2,9 @@
 //! for it (E5-3a differential, 2026-12-08).
 
 use super::sites::{sites, SiteKind};
-use super::{add_sheet, name_problems, rename_sheet, set_sheet_state, Managed, Refused};
+use super::{
+    add_sheet, clear_sheet, delete_sheet, name_problems, referents, rename_sheet, set_sheet_state, Managed, Refused,
+};
 use crate::Workbook;
 use ooxml_base::Limits;
 use ooxml_opc::Package;
@@ -174,4 +176,69 @@ fn hiding_the_active_sheet_moves_the_selection() {
     assert_eq!(again.change.note.as_deref(), Some("the sheet is hidden"));
     let shown = done(set_sheet_state(&wb, 1, "visible", None)).package.unwrap();
     assert!(text(&shown, BOOK).contains(r#"<sheet name="Lists" sheetId="3" r:id="rId2"/>"#));
+}
+
+#[test]
+fn a_delete_is_refused_while_referred_and_forced_writes_ref() {
+    let wb = book("");
+    let found: Vec<(&str, String)> = referents(&wb, 1, true, true)
+        .unwrap()
+        .into_iter()
+        .map(|r| (r.kind, r.address))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("name", "Rates".to_owned()),
+            ("formula", "Stock!A1".to_owned()),
+            ("validation", "Stock!C1:C9".to_owned()),
+            ("hyperlink", "Stock!D2".to_owned())
+        ]
+    );
+    match delete_sheet(&wb, 1, false, None) {
+        Err(Refused::Sheet(e)) => assert_eq!((e.code, e.referents.len()), ("referred", 4)),
+        _ => panic!("not refused"),
+    }
+    let deleted = done(delete_sheet(&wb, 1, true, None));
+    let change = &deleted.change;
+    assert_eq!(change.removed, ["name:Local"]);
+    assert_eq!(change.rewritten.len(), 3);
+    assert_eq!(change.not_rewritten[0].address, "Stock!D2");
+    let out = deleted.package.unwrap();
+    let workbook = text(&out, BOOK);
+    assert!(
+        workbook.contains(r#"<workbookView/></bookViews><sheets><sheet name="Stock" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="Rates">#REF!</definedName></definedNames><calcPr fullCalcOnLoad="1"/>"#),
+        "{workbook}"
+    );
+    assert!(!out.has_part("xl/worksheets/sheet2.xml"));
+    assert!(!text(&out, "xl/_rels/workbook.xml.rels").contains("rId2"));
+    let sheet = text(&out, "xl/worksheets/sheet1.xml");
+    assert!(
+        sheet.contains("<f>SUM(#REF!)</f>") && sheet.contains("<formula1>#REF!</formula1>"),
+        "{sheet}"
+    );
+    assert!(
+        sheet.contains(r#"<sheetView workbookViewId="0" tabSelected="1"/>"#),
+        "{sheet}"
+    );
+    let wb = Workbook::from_package(out).unwrap();
+    assert_eq!(code(delete_sheet(&wb, 0, true, None)), "last_sheet");
+}
+
+#[test]
+fn a_clear_removes_cells_and_what_is_on_them_and_keeps_references() {
+    let wb = book("");
+    let cleared = done(clear_sheet(&wb, 0, false, None));
+    assert_eq!(cleared.change.cells, 2);
+    assert_eq!(cleared.change.removed, ["dataValidations", "hyperlinks"]);
+    let out = cleared.package.unwrap();
+    let sheet = text(&out, "xl/worksheets/sheet1.xml");
+    assert!(
+        sheet.contains(r#"<sheetFormatPr baseColWidth="10" defaultRowHeight="16"/><sheetData/></worksheet>"#),
+        "{sheet}"
+    );
+    assert!(text(&out, BOOK).contains("Lists!$A$1:$A$3"));
+    let wb = Workbook::from_package(out).unwrap();
+    let again = done(clear_sheet(&wb, 0, false, None));
+    assert_eq!(again.change.note.as_deref(), Some("the sheet holds nothing to clear"));
 }

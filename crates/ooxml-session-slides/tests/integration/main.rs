@@ -10,5 +10,6 @@ mod deck;
 mod fallback_fonts;
 mod links;
 mod markdown;
+mod new_deck;
 mod steps;
 mod writers;

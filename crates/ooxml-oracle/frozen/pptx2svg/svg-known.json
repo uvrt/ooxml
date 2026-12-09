@@ -9,6 +9,6 @@
   "cause": "an mc:AlternateContent whose mc:Choice requires a namespace PowerPoint does not understand (the feature sweep's asvg is declared without /main): PowerPoint draws the mc:Fallback picture; 0.3.10 drew the choice. The frame, size and geometry are the same; the label, id and picture are the member's."},
  {"decision": "chart-line-default-width-2026-12-08",
   "observation": "crates/ooxml-oracle/powerpoint/observations/chart-line-default-width.json",
-  "erase": "unstated-line-width",
+  "restate": "unstated-chart-line-width",
   "cause": "a chart's line that states no width: PowerPoint draws 0.75 pt, as a shape's (its window at 400 % equals the w=9525 variant's pixel for pixel and differs from the w=12700 one; its PDF strokes 9525 EMU); 0.3.10 drew 1 pt"}
 ]

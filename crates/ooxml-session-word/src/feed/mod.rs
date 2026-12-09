@@ -6,8 +6,8 @@
 //! ([`Changes::token`]).
 //!
 //! The feed keeps no history: per page and group the seq it last changed at, tombstones with
-//! a floor ([`records`]), and each page's SVG, latest only, in an evictable cache on the
-//! document's memory budget ([`cache`]). Its published state is read without a lock; one
+//! a floor ([`PageRecords`], [`DocRecords`]), and each page's SVG, latest only, in an
+//! evictable cache on the document's memory budget ([`SvgCache`]), each page by its place. Its published state is read without a lock; one
 //! caller at a time advances it to the head, taking the page engine's lock per page it
 //! paints, so writers' reflows go on between; a reader that comes while it advances answers
 //! from the published state, `behind` the head. Writers never touch it. Undo and redo are
@@ -19,28 +19,24 @@
 //! Must not: lay a version out but through the host's engine, keep a version's layout but
 //! the one it last wrote (what the next comparison reads), or answer below its floor.
 
-mod cache;
-mod records;
 mod wire;
 
-pub use records::BlockChanges;
+pub use ooxml_session::feed::BlockChanges;
 pub(crate) use wire::hosted;
 
 use crate::live_view::{LiveViews, ViewError};
 use crate::word::Word;
 use arc_swap::ArcSwap;
-use cache::SvgCache;
 use ooxml_base::{CacheBudget, Context};
+use ooxml_scene::feed::{FeedFrame, FeedPage, FeedPicture};
+use ooxml_session::feed::{DocRecords, DocStep, PageRecords, PageSince, SvgCache};
 use ooxml_session::{CallCancel, CallContext, DocId, Session};
 use ooxml_store::Snapshot;
 use ooxml_tools::ToolError;
 use ooxml_tools_word::{laid_to_draw, WordLayout};
 use ooxml_word_edit::WordDoc;
-use ooxml_word_layout::paint::feed::{FeedFrame, FeedPage};
-use ooxml_word_layout::paint::svg::FeedPicture;
 use ooxml_word_model::ids::{StoryDelta, StoryIx};
 use ooxml_word_pages::LaidVersion;
-use records::{DocRecords, DocStep, PageRecords, PageSince};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -150,7 +146,7 @@ struct DocAt {
 /// The pages' records, the version and layout they were written from, and each picture's
 /// first seq.
 struct PagesAt {
-    records: PageRecords,
+    records: PageRecords<usize>,
     /// The version's state number.
     state: u64,
     at: Snapshot<WordDoc>,
@@ -166,7 +162,7 @@ pub(crate) struct Feed {
     advancing: Mutex<()>,
     /// What the published records reserved of the budget.
     reserved: Mutex<usize>,
-    cache: SvgCache,
+    cache: SvgCache<usize>,
 }
 
 impl Feed {
@@ -466,10 +462,10 @@ impl Feed {
             }
         }
         let records = match previous {
-            Some(p) => p.records.advanced(seq, count, &written),
-            None => PageRecords::first(&written.values().cloned().collect::<Vec<_>>(), seq),
+            Some(p) => p.records.advanced(seq, &(0..count).collect::<Vec<_>>(), &written),
+            None => PageRecords::first(written.iter().map(|(page, made)| (*page, made)), seq),
         };
-        self.cache.truncate(count);
+        self.cache.retain(|page| *page < count);
         for (page, made) in written {
             self.cache
                 .keep(page, seq, &Arc::new(made), &|| ask.word.views.let_go_older());
@@ -536,11 +532,11 @@ impl Feed {
         let records = &at.records;
         let list = since
             .is_none_or(|s| records.list_since(s))
-            .then(|| records.pages.iter().map(|p| p.frame.clone()).collect());
+            .then(|| records.pages.iter().map(|(_, p)| p.frame.clone()).collect());
         let mut changed = Vec::new();
         for found in records.since(since) {
-            let record = records.pages.get(found.page)?;
-            let written = match self.cache.get(found.page, record.changed..=records.seq) {
+            let (_, record) = records.pages.get(found.page)?;
+            let written = match self.cache.get(&found.page, record.changed..=records.seq) {
                 Some(page) => page,
                 None => {
                     let made = Arc::new(lock(ask.layout?).feed_page(&at.laid, found.page)?.0);
@@ -557,7 +553,7 @@ impl Feed {
 
 /// One page's change: the groups `found` names, from `written`.
 fn page_change(
-    found: &PageSince,
+    found: &PageSince<usize>,
     written: &FeedPage,
     pictures: &HashMap<String, u64>,
     since: Option<u64>,

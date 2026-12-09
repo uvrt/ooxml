@@ -53,6 +53,13 @@ the last release with neither, and drops the markers without writing them anywhe
         A new package (a pyproject.toml and a changes/ folder, no CHANGELOG.md: its pull
         request may not write one) has its first release at the version its pyproject.toml
         gives it, not raised, and that release writes its CHANGELOG.md.
+
+        A retired package (retired: its files deleted, only its changes/ folder kept) holds
+        ``removed`` fragments alone, each with its ``Instead:`` line, until the release that
+        says so: that release sets no version, writes no CHANGELOG.md and builds no wheel (the
+        package is in no build list); it only deletes the fragments, which takes the folder
+        with them.  The release notes find them in the commits since the release before
+        (tools/release_notes.py, retired_removals).
     python tools/changelog.py direct-edits FILE...
         The CHANGELOG.md files among these changed paths (tools/ci.py plan refuses them on a
         pull request whose branch is not a release branch, RELEASE_BRANCH).
@@ -168,10 +175,17 @@ def releasing(found: list[Fragment]) -> list[Fragment]:
 
 
 def packages(py: Path = PY) -> list[Path]:
-    """The folders of the packages that keep a CHANGELOG.md, and of the new ones (a
-    pyproject.toml and a changes/ folder) whose first release will write it."""
-    return sorted({p.parent for p in py.glob("*/CHANGELOG.md")}
-                  | {p.parent for p in py.glob(f"*/{CHANGES}") if (p.parent / "pyproject.toml").is_file()})
+    """The folders of the packages that keep a CHANGELOG.md, of the new ones (a
+    pyproject.toml and a changes/ folder) whose first release will write it, and of the
+    retired ones (retired) whose release says they are gone."""
+    return sorted({p.parent for p in py.glob("*/CHANGELOG.md")} | {p.parent for p in py.glob(f"*/{CHANGES}")})
+
+
+def retired(folder: Path) -> bool:
+    """Whether the package in ``folder`` is retired: its files deleted, its changes/ folder
+    kept for the ``removed`` fragments that say so (no pyproject.toml, no CHANGELOG.md)."""
+    return ((folder / CHANGES).is_dir() and not (folder / "pyproject.toml").is_file()
+            and not (folder / "CHANGELOG.md").is_file())
 
 
 def released(folder: Path) -> tuple[str, int] | None:
@@ -203,7 +217,10 @@ def _table_version(text: str, table: re.Pattern[str]) -> str | None:
 
 
 def project_version(folder: Path) -> str | None:
-    """pyproject.toml's ``[project]`` version, or, for a maturin package, its crate's."""
+    """pyproject.toml's ``[project]`` version, or, for a maturin package, its crate's; None for
+    a retired package."""
+    if retired(folder):
+        return None
     return version_in(folder, lambda path: path.read_text(encoding="utf-8"))
 
 
@@ -218,8 +235,10 @@ def version_in(folder: Path, read: Callable[[Path], str]) -> str | None:
 
 
 def project_name(folder: Path) -> str:
-    """pyproject.toml's ``[project]`` name (the folder's name if it has none)."""
-    body = _PROJECT.search((folder / "pyproject.toml").read_text(encoding="utf-8"))
+    """pyproject.toml's ``[project]`` name (the folder's name if it has none, or no
+    pyproject.toml: a retired package)."""
+    path = folder / "pyproject.toml"
+    body = path.is_file() and _PROJECT.search(path.read_text(encoding="utf-8"))
     found = body and re.search(r'^name\s*=\s*"([^"]+)"', body.group(1), re.M)
     return found.group(1) if found else folder.name
 
@@ -267,6 +286,14 @@ def fragments(folder: Path) -> tuple[list[Fragment], list[str]]:
 
 def problems(folder: Path) -> list[str]:
     """What the build job's check finds wrong with the package in ``folder``."""
+    if retired(folder):
+        found, wrong = fragments(folder)
+        if not found:
+            wrong.append(f"a retired package (no pyproject.toml) keeps {CHANGES}/ only for its removed "
+                         f"fragments, and there is none")
+        wrong += [f"{CHANGES}/{f.path.name}: a retired package's fragments are removed ones (<topic>.removed.md)"
+                  for f in found if f.kind != "removed"]
+        return wrong
     version = project_version(folder)
     if version is None:
         return ["pyproject.toml has no [project] version (nor a maturin manifest-path)"]
@@ -395,7 +422,8 @@ def assemble(folder: Path, tag: str) -> list[Path]:
     if wrong:
         raise ValueError(f"{folder.name}: " + "; ".join(wrong))
     found = releasing(every)
-    if not found:
+    if not found or retired(folder):
+        # A retired package: no CHANGELOG.md to write (the release notes quote its removal).
         return [f.path for f in every]
     version = project_version(folder)
     if version is None:
@@ -435,7 +463,7 @@ def release(tag: str, folders: list[Path], bases: dict[str, str] | None = None,
     marker (unreleased).  ``locks``: the Cargo.lock files a crate's version is in (default:
     the repository's)."""
     for folder in folders:
-        _, wrong = fragments(folder)
+        wrong = problems(folder) if retired(folder) else fragments(folder)[1]
         if wrong:
             raise ValueError(f"{folder.name}: " + "; ".join(wrong))
     silent = unreleased(changed or [], folders)
@@ -453,6 +481,12 @@ def release(tag: str, folders: list[Path], bases: dict[str, str] | None = None,
     done = [path for folder in folders for path in assemble(folder, tag)]
     for path in done:
         path.unlink()
+    for folder in folders:
+        # A retired package's folder goes with its last fragment.
+        if retired(folder) and not any((folder / CHANGES).iterdir()):
+            (folder / CHANGES).rmdir()
+            if not any(folder.iterdir()):
+                folder.rmdir()
     return done
 
 
@@ -491,9 +525,11 @@ def pending(folders: list[Path]) -> list[Path]:
     return [f.path for folder in folders for f in fragments(folder)[0]]
 
 
-def direct_edits(changed: list[str]) -> list[str]:
-    """The packages' CHANGELOG.md files among ``changed`` (paths from the root)."""
-    return [p for p in changed if re.fullmatch(r"python/[^/]+/CHANGELOG\.md", p)]
+def direct_edits(changed: list[str], root: Path = ROOT) -> list[str]:
+    """The packages' CHANGELOG.md files among ``changed`` (paths from the root), but a retired
+    package's (retired), which the pull request retiring it deletes."""
+    return [p for p in changed
+            if re.fullmatch(r"python/[^/]+/CHANGELOG\.md", p) and not retired((root / p).parent)]
 
 
 def is_release_branch(branch: str | None) -> bool:

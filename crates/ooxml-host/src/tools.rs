@@ -17,7 +17,7 @@ use crate::own::{NotYet, OwnCall, SessionTools};
 use ooxml_session::blobs::Blob;
 use ooxml_session::{DocId, DocKind, NewDocument, PackageFormat};
 use ooxml_tools::paging::page_text;
-use ooxml_tools::{Done, Failure, Refusal, ToolError, ToolResult, WayOut};
+use ooxml_tools::{Done, Refusal, ToolError, ToolResult, WayOut};
 use serde_json::{Map, Value};
 
 /// Text a blob may hold, by type; anything else that decodes as UTF-8 is read too.
@@ -104,7 +104,7 @@ fn open_document(call: &OwnCall<'_>) -> Result<ToolResult<Value>, ToolError> {
 /// The refusal of a blob no format opened, saying where it belongs.
 fn not_opened(blob: &Blob, refused: OpenRefused, call: &OwnCall<'_>) -> ToolError {
     match refused {
-        OpenRefused::Limit(message) => ToolError::failure(Failure::Limit, message),
+        OpenRefused::Limit(error) => error.to_tool_error(),
         OpenRefused::Tool(error) => error,
         OpenRefused::Argument(message) | OpenRefused::State(message) | OpenRefused::Unreadable(message) => {
             if is_text(blob) {
@@ -208,17 +208,24 @@ fn new_document(call: &OwnCall<'_>) -> Result<ToolResult<Value>, ToolError> {
         .session
         .open_with(bytes.into(), &name, &how)
         .map_err(|refused| match refused {
-            OpenRefused::Limit(message) => ToolError::failure(Failure::Limit, message),
+            OpenRefused::Limit(error) => error.to_tool_error(),
             other => ToolError::internal(other.to_string(), "new_document:open"),
         })?;
-    let mut data = call.session.described(&id);
     let opened = session
         .snapshot(&id)
         .map_err(|e| ToolError::internal(e.to_string(), "new_document"))?;
-    if let Some(summary) = session.format_doc(&id).ok().and_then(|f| f.summary(opened.any())) {
-        data.insert("summary".into(), Value::Object(summary));
-    }
-    let mut done = Done::new(format!("Made {} as {id}", opened.name()));
+    let doc = session.format_doc(&id).ok();
+    let (summary, data) = match doc.as_ref().and_then(|f| f.made(opened.any(), &id.to_string())) {
+        Some(worded) => worded,
+        None => {
+            let mut data = call.session.described(&id);
+            if let Some(summary) = doc.as_ref().and_then(|f| f.summary(opened.any())) {
+                data.insert("summary".into(), Value::Object(summary));
+            }
+            (format!("Made {} as {id}", opened.name()), data)
+        }
+    };
+    let mut done = Done::new(summary);
     done.created.push(id.to_string());
     done.data = Some(Value::Object(data));
     Ok(of_document(call, &id, done))

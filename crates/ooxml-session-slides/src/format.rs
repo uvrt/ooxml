@@ -1,5 +1,5 @@
 //! Owns: [`SlidesFormat`] (the deck kind: its tools, hints and host facts; detection, opening
-//! and the refusal of a new deck until its port) and [`SlidesDoc`] (one open deck: its
+//! and a new deck, `crate::new_deck`) and [`SlidesDoc`] (one open deck: its
 //! versions in the shared store as [`DeckDoc`]s, packages with their seen-id ledger, its lossless save, `open_document`'s summary,
 //! its slides' images `render` drew ([`crate::drawing`]),
 //! and its tool calls run on the deck at the version each reads, a changing call's edits
@@ -32,8 +32,8 @@ use ooxml_slides_render::SlideRaster;
 use ooxml_store::{Caller, OpTxn, Store};
 use ooxml_tools::problems::Validation;
 use ooxml_tools::roles::HostFacts;
-use ooxml_tools::{CallEnv, OpEffects, Tool, ToolError, ToolResult, WayOut};
-use ooxml_tools_slides::{clock_at, DeckEdit, DeckEditor, Edited, FIND_ASSET, SERVED};
+use ooxml_tools::{CallEnv, OpEffects, Tool, ToolError, ToolResult};
+use ooxml_tools_slides::{clock_at, DeckEdit, DeckEditor, Edited, FIND_ASSET};
 use serde_json::{Map, Value};
 use std::any::Any;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -151,9 +151,8 @@ impl Format for SlidesFormat {
         true
     }
 
-    fn new_document(&self, made: &NewDocument<'_>, _env: &OpenEnv<'_>) -> Result<Vec<u8>, ToolError> {
-        let way_out = WayOut::names(SERVED).unwrap_or_else(|| WayOut::call(made.retry.clone()));
-        Err(ToolError::not_supported("new_document of a deck", way_out))
+    fn new_document(&self, made: &NewDocument<'_>, env: &OpenEnv<'_>) -> Result<Vec<u8>, ToolError> {
+        crate::new_deck::new_deck(made, env)
     }
 
     fn as_any(&self) -> &dyn Any {
@@ -637,6 +636,11 @@ impl FormatDoc for SlidesDoc {
         out.insert("size".into(), Value::Object(size));
         out.insert("next".into(), Value::from("call describe"));
         Some(out)
+    }
+
+    /// 0.1's reply of a new deck: its slides, size and layouts.
+    fn made(&self, at: &AnyVersion, id: &str) -> Option<(String, Map<String, Value>)> {
+        crate::new_deck::made_reply(&self.deck(at).ok()?, id)
     }
 
     /// None: a deck keeps no state beside its bytes. Its seen-id ledger is not saved, so

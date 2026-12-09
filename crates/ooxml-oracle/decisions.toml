@@ -19,6 +19,10 @@ id = "autonum-schemes-2026-12-02"
 reason = "auto-numbers take PowerPoint's 19 measured schemes and its sequences; Word keeps 0.3.10's numbering; lane ph4-r1, main's ruling"
 
 [[decision]]
+id = "bevel-front-2026-12-08"
+reason = "a shape's top bevel seen from the front is lit by its rig and material, fitted to PowerPoint's screen captures (observations/bevel-front.json, probes/bevel_probe.py); 0.3.10 drew it flat; main's R3 brief"
+
+[[decision]]
 id = "chart-line-default-width-2026-12-08"
 reason = "a chart's line that states no width is 0.75 pt, as PowerPoint draws it (powerpoint/observations/chart-line-default-width.json); lane ph4-ch, measured"
 
@@ -92,6 +96,10 @@ id = "original-clean-grid-2026-11-28"
 reason = "the original view of a cell with a pending tcPrChange shows its old properties, clean, with the grid rebuilt; the user's decision"
 
 [[decision]]
+id = "package-limit-200mb-2026-12-08"
+reason = "the default package limit (max_package_bytes) is 200 MB: user ruling 2026-12-08; 0.1's 50 MB was never measured"
+
+[[decision]]
 id = "placeholder-first-idx-2026-12-02"
 reason = "a slide placeholder inherits from the first layout placeholder of its idx (powerpoint/observations/); lane ph4-r1, main's ruling"
 
@@ -124,6 +132,10 @@ id = "set-cells-format-way-out-2026-12-06"
 reason = "xlsx_set_cells' format given without a date is refused with the call that gives one (rule 2); main's E5-1b ruling"
 
 [[decision]]
+id = "sst-compact-on-save-2026-12-05"
+reason = "a session's save of a workbook whose shared strings an edit wrote compacts them as Excel's save does (unused items dropped, cells renumbered, counts brought up to date), where 0.1 kept every item; main's ruling (C), E5-1a"
+
+[[decision]]
 id = "stale-saved-values-refused-2026-12-02"
 reason = "a workbook's saved formula values Excel recalculates on open are refused, never served (docs/architecture/README.md); main's X1 ruling"
 
@@ -138,6 +150,10 @@ reason = "stamps use the fixed pa prefix where 0.1's lxml numbered them (ns0, ns
 [[decision]]
 id = "structured-problems-2026-11-25"
 reason = "one problems shape across the tools; the user's decision"
+
+[[decision]]
+id = "table-style-def-2026-12-04"
+reason = "a new table takes the deck's tableStyles def, as PowerPoint gives one (observations/table-insert.json); 0.1 always took Medium Style 2 - Accent 1; used by ooxml-tools-slides add_table since its measurement, registered with its first known difference (T5e-1)"
 
 [[decision]]
 id = "touched-per-op-version-2026-12-05"
@@ -169,8 +185,16 @@ id = "xf-reuse-identical-2026-12-06"
 reason = "a written cell's identical cell format is reused, as Excel's own save converges on, where 0.1 appended a duplicate; main's E5-1b ruling"
 
 [[decision]]
+id = "xlsx-delete-local-name-kept-2026-12-09"
+reason = "a name local to a deleted sheet that a formula elsewhere names (Lists!Loc) is kept as the workbook's, #REF!, unless the workbook has a name so called, and the formula names [0]!Loc, as Excel for Mac 16.106 saves it (excel/observations/delete-sheet-excel.json); 0.1 dropped the name and wrote #REF!; agent 31, E5-3b"
+
+[[decision]]
 id = "xlsx-missing-string-no-value-2026-12-08"
 reason = "a t=\"s\" cell naming no shared-string item reads as no value in an edit, as the reader reads it, so it is written over where 0.1 refused (not_found, no way out); Excel opens such a book only through its repair prompt (excel/observations/no-shared-strings-excel.json); agent 27, E5-2c"
+
+[[decision]]
+id = "xlsx-part-bytes-kept-2026-12-09"
+reason = "a part a sheet operation leaves as it was (shared strings whose counts stand) keeps its bytes, where 0.1 marked it changed and lxml wrote it again (an XML declaration added, namespace declarations first); one corpus book, agent 31, E5-3b"
 
 [[decision]]
 id = "xlsx-save-verify-net-2026-12-06"

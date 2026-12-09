@@ -688,6 +688,8 @@ impl Image {
 #[derive(Clone, Debug)]
 pub struct DiffuseLighting {
     pub(crate) input: Input,
+    // patched in for ooxml: `kernelUnitLength`, user units.
+    pub(crate) kernel_unit_length: Option<(f32, f32)>,
     pub(crate) surface_scale: f32,
     pub(crate) diffuse_constant: f32,
     pub(crate) lighting_color: Color,
@@ -700,6 +702,13 @@ impl DiffuseLighting {
     /// `in` in the SVG.
     pub fn input(&self) -> &Input {
         &self.input
+    }
+
+    /// The kernel unit length in user units, where stated (patched in for ooxml).
+    ///
+    /// `kernelUnitLength` in the SVG.
+    pub fn kernel_unit_length(&self) -> Option<(f32, f32)> {
+        self.kernel_unit_length
     }
 
     /// A surface scale.
@@ -735,6 +744,8 @@ impl DiffuseLighting {
 #[derive(Clone, Debug)]
 pub struct SpecularLighting {
     pub(crate) input: Input,
+    // patched in for ooxml: `kernelUnitLength`, user units.
+    pub(crate) kernel_unit_length: Option<(f32, f32)>,
     pub(crate) surface_scale: f32,
     pub(crate) specular_constant: f32,
     pub(crate) specular_exponent: f32,
@@ -748,6 +759,13 @@ impl SpecularLighting {
     /// `in` in the SVG.
     pub fn input(&self) -> &Input {
         &self.input
+    }
+
+    /// The kernel unit length in user units, where stated (patched in for ooxml).
+    ///
+    /// `kernelUnitLength` in the SVG.
+    pub fn kernel_unit_length(&self) -> Option<(f32, f32)> {
+        self.kernel_unit_length
     }
 
     /// A surface scale.

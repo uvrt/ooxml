@@ -129,9 +129,12 @@ impl Normal {
 /// Does nothing when `src` is less than 3x3.
 ///
 /// `src` and `dest` dimensions must match.
+// patched in for ooxml: `unit` is the device pixels a kernel unit spans (1 without
+// `kernelUnitLength`), so a surface's slope is per kernel unit, whatever the resolution.
 pub fn diffuse_lighting(
     fe: &DiffuseLighting,
     light_source: LightSource,
+    unit: (f32, f32),
     src: ImageRef,
     dest: ImageRefMut,
 ) {
@@ -142,8 +145,8 @@ pub fn diffuse_lighting(
             light_vector.z
         } else {
             let mut n = normal.normal * (fe.surface_scale() / 255.0);
-            n.x *= normal.factor.x;
-            n.y *= normal.factor.y;
+            n.x *= normal.factor.x * unit.0;
+            n.y *= normal.factor.y * unit.1;
 
             let normal = Vector3::new(n.x, n.y, 1.0);
 
@@ -172,9 +175,12 @@ pub fn diffuse_lighting(
 /// Does nothing when `src` is less than 3x3.
 ///
 /// `src` and `dest` dimensions must match.
+// patched in for ooxml: `unit` is the device pixels a kernel unit spans (1 without
+// `kernelUnitLength`), so a surface's slope is per kernel unit, whatever the resolution.
 pub fn specular_lighting(
     fe: &SpecularLighting,
     light_source: LightSource,
+    unit: (f32, f32),
     src: ImageRef,
     dest: ImageRefMut,
 ) {
@@ -197,8 +203,8 @@ pub fn specular_lighting(
             }
         } else {
             let mut n = normal.normal * (fe.surface_scale() / 255.0);
-            n.x *= normal.factor.x;
-            n.y *= normal.factor.y;
+            n.x *= normal.factor.x * unit.0;
+            n.y *= normal.factor.y * unit.1;
 
             let normal = Vector3::new(n.x, n.y, 1.0);
 

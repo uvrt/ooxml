@@ -29,5 +29,6 @@ serde_json.workspace = true
 workspace = true
 
 [dev-dependencies]
+ooxml-numfmt.workspace = true
 ooxml-xml.workspace = true
 tiny-skia.workspace = true

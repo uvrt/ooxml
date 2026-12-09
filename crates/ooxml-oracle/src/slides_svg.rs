@@ -19,7 +19,10 @@
 //! Each unit is then equal; known, where the resolved model or text layout of its member (or
 //! one inside it) differs from 0.3.10's only as a registered decision admits
 //! (`slides_model`'s and `slides_text`'s comparisons), or where the drawing differs as a
-//! painting decision admits ([`SvgKnown`], `frozen/pptx2svg/svg-known.json`); below, where its member's model or text layout already differs from 0.3.10's with
+//! painting decision admits ([`SvgKnown`], `frozen/pptx2svg/svg-known.json`): its two forms
+//! equal once an eraser writes both without the decision's effect, or Rust's form of the deck
+//! restated as 0.3.10 took what it leaves unstated equal to 0.3.10's ([`restate`]); below,
+//! where its member's model or text layout already differs from 0.3.10's with
 //! no decision admitting it (R1's or R2's difference, not the painter's); or different.
 //!
 //! Must not: be used by any library; it is a test instrument.
@@ -153,44 +156,140 @@ fn nested(mime: &str, bytes: Vec<u8>) -> Vec<u8> {
 pub type Units = BTreeMap<String, String>;
 
 /// A painting difference a decision admits (`frozen/pptx2svg/svg-known.json`): the decision,
-/// its observation, and the eraser ([`erase`]) that writes both sides of a unit without the
-/// decision's effect; the unit is admitted where the two erased forms are equal.
+/// its observation, and how a unit is admitted under it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SvgKnown {
     /// The decision (registered in `decisions.toml`).
     pub decision: String,
     /// The observation file, from the repository's root.
     pub observation: String,
-    /// The eraser's name.
-    pub erase: String,
+    /// How a unit is admitted.
+    pub admission: Admission,
+}
+
+/// How a painting decision admits a unit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Admission {
+    /// An eraser ([`erase`], `"erase"`) writes both sides of the unit without the decision's
+    /// effect; the unit is admitted where the two erased forms are equal.
+    Erase(String),
+    /// A restater ([`restate`], `"restate"`) states in the deck what 0.3.10 took where the deck
+    /// states nothing; the unit is admitted where Rust's drawing of the restated deck equals
+    /// 0.3.10's. Only the members the restatement reaches can be admitted so, and in them only
+    /// what it states.
+    Restate(String),
 }
 
 /// The erasers [`SvgKnown`] may name.
-pub const ERASERS: &[&str] = &["east-asian-fallback", "alternate-choice", "unstated-line-width"];
+pub const ERASERS: &[&str] = &["east-asian-fallback", "alternate-choice"];
+
+/// The restaters [`SvgKnown`] may name.
+pub const RESTATERS: &[&str] = &["unstated-chart-line-width"];
 
 impl SvgKnown {
-    /// The entries of an `svg-known.json`.
+    /// The entries of an `svg-known.json`: each names an eraser (`"erase"`) or a restater
+    /// (`"restate"`).
     ///
     /// # Errors
-    /// Text that is not such a list, or an entry naming an eraser not in [`ERASERS`].
+    /// Text that is not such a list, or an entry naming neither, both, or one not in
+    /// [`ERASERS`] or [`RESTATERS`].
     pub fn read(text: &str) -> Result<Vec<SvgKnown>, String> {
         let entries: Vec<J> = serde_json::from_str(text).map_err(|e| e.to_string())?;
         entries
             .iter()
             .map(|e| {
                 let field = |k: &str| e[k].as_str().map(str::to_owned).ok_or(format!("{k} missing in {e}"));
-                let erase = field("erase")?;
-                if !ERASERS.contains(&erase.as_str()) {
-                    return Err(format!("no eraser {erase}: {e}"));
-                }
+                let admission = match (field("erase"), field("restate")) {
+                    (Ok(name), Err(_)) if ERASERS.contains(&name.as_str()) => Admission::Erase(name),
+                    (Err(_), Ok(name)) if RESTATERS.contains(&name.as_str()) => Admission::Restate(name),
+                    _ => return Err(format!("no single known eraser or restater: {e}")),
+                };
                 Ok(SvgKnown {
                     decision: field("decision")?,
                     observation: field("observation")?,
-                    erase,
+                    admission,
                 })
             })
             .collect()
     }
+}
+
+/// 0.3.10's width of a chart line that states none: 1 pt, in EMU.
+const UNSTATED_CHART_LINE_0_3_10: &str = "12700";
+
+/// `deck` with what the restater `name` states, as 0.3.10 took it where the deck states
+/// nothing; `None` where the deck holds nothing it states (or `name` is no restater):
+/// - `unstated-chart-line-width`: each line of a chart part that states no width (a `c:spPr`'s
+///   `a:ln` without `w`) given 0.3.10's 1 pt. PowerPoint draws such a line 0.75 pt
+///   (chart-line-default-width-2026-12-08), as the chart's lowering does; restated, Rust
+///   draws those lines, and only those, as 0.3.10 did.
+#[must_use]
+pub fn restate(name: &str, deck: &Deck) -> Option<Deck> {
+    if name != "unstated-chart-line-width" {
+        return None;
+    }
+    let package = deck.package();
+    let types = package.content_types().ok()?;
+    let mut restated = package.clone();
+    let mut changed = false;
+    for part in package.part_names() {
+        if types.of(&part) != Some(ooxml_chart::edit::create::CHART_CONTENT_TYPE) {
+            continue;
+        }
+        let Ok(Some(tree)) = package.tree(&part) else {
+            continue;
+        };
+        if let Some(root) = stated_chart_lines(tree.root()) {
+            restated = restated.with_tree(&part, tree.with_root(Arc::new(root))).ok()?;
+            changed = true;
+        }
+    }
+    if changed {
+        Deck::read(restated).ok()
+    } else {
+        None
+    }
+}
+
+/// `element` with each chart line in it that states no width (`c:spPr/a:ln` without `w`)
+/// stating 0.3.10's; `None` where it holds none.
+fn stated_chart_lines(element: &Xml) -> Option<Xml> {
+    let shape = element.name().is(Some(ooxml_schema::c::NS_C), "spPr");
+    let mut changed = false;
+    let children = element
+        .children()
+        .iter()
+        .map(|node| {
+            let Node::Element(child) = node else {
+                return node.clone();
+            };
+            let unstated =
+                shape && child.name().is(Some(ooxml_schema::a::NS_A), "ln") && child.attribute(None, "w").is_none();
+            let restated = if unstated {
+                let mut head = (**child.head()).clone();
+                let mut attributes = head.attributes.into_vec();
+                attributes.insert(
+                    0,
+                    ooxml_xml::Attribute {
+                        name: Arc::new(ooxml_xml::QName::new(None, "w", None)),
+                        value: UNSTATED_CHART_LINE_0_3_10.into(),
+                    },
+                );
+                head.attributes = attributes.into();
+                Some(child.with_head(head))
+            } else {
+                stated_chart_lines(child)
+            };
+            match restated {
+                Some(e) => {
+                    changed = true;
+                    Node::Element(Arc::new(e))
+                }
+                None => node.clone(),
+            }
+        })
+        .collect();
+    changed.then(|| element.with_children(children))
 }
 
 /// A text element's characters (its markup's text, not its attributes').
@@ -219,8 +318,6 @@ struct Patterns {
     bold: regex::Regex,
     label: regex::Regex,
     href: regex::Regex,
-    /// A 1 pt stroke at 96 px an inch.
-    one_point: regex::Regex,
 }
 
 fn patterns() -> &'static Patterns {
@@ -236,7 +333,6 @@ fn patterns() -> &'static Patterns {
             bold: re(r#" (font-weight="bold"|stroke="[^"]*"|stroke-width="[^"]*")"#),
             label: re(r#"( aria-label=| data-pptx-id=)"[^"]*""#),
             href: re(r#"(<image href=)"[^"]*""#),
-            one_point: re(r#"stroke-width="1\.333""#),
         }
     })
 }
@@ -272,10 +368,6 @@ fn unplaced(element: &str) -> String {
 ///   written without its label, its `data-pptx-id` and its picture's payload: which
 ///   `mc:AlternateContent` member is drawn is what the decision changes; the frame, size,
 ///   geometry and the rest stay compared.
-/// - `unstated-line-width`: each stroke 1 pt wide at 96 px an inch (`1.333`) written as 0.75 pt's
-///   (`1`): a chart's line that states no width, which 0.3.10 drew 1 pt (its model holds no
-///   outline for a chart frame to admit it by); strokes of other widths, and the geometry,
-///   stay compared.
 ///
 /// Any other unit as it is.
 #[must_use]
@@ -292,7 +384,6 @@ pub fn erase(name: &str, unit: &str) -> String {
             },
         ),
         "alternate-choice" => one_picture(unit),
-        "unstated-line-width" => p.one_point.replace_all(unit, r#"stroke-width="1""#).into_owned(),
         _ => unit.to_owned(),
     }
 }
@@ -485,8 +576,8 @@ pub fn units(svg: &str) -> Result<Units, String> {
     Ok(out)
 }
 
-/// Whether `python`'s unit and `rust`'s are equal, or differ only as a painting decision
-/// admits.
+/// Whether `python`'s unit and `rust`'s are equal, or differ only as a painting decision's
+/// eraser admits (a restater needs the deck: [`restated`]).
 #[must_use]
 pub fn same_unit(painting: &[SvgKnown], python: &str, rust: &str) -> bool {
     python == rust || erased_equal(painting, python, rust).is_some()
@@ -567,12 +658,41 @@ fn parting(python: &str, rust: &str) -> String {
     format!("0.3.10: {}\n    rust:   {}", snip(python), snip(rust))
 }
 
-/// The painting decision whose eraser makes `python` and `rust` equal, where one does; all
-/// erasers applied together where no single one does.
+/// The painting decision whose eraser makes `python` and `rust` equal, where one does.
 fn erased_equal<'k>(painting: &'k [SvgKnown], python: &str, rust: &str) -> Option<&'k SvgKnown> {
+    painting.iter().find(|k| match &k.admission {
+        Admission::Erase(name) => erase(name, python) == erase(name, rust),
+        Admission::Restate(_) => false,
+    })
+}
+
+/// A deck's slides drawn by Rust restated as a painting decision's restater states it
+/// ([`restate`]), each slide's document fingerprinted and cut into units.
+#[derive(Debug)]
+pub struct Restated<'k> {
+    /// The decision.
+    pub known: &'k SvgKnown,
+    /// Each slide's units, in order.
+    pub slides: Vec<Units>,
+}
+
+/// `deck` drawn restated by each restater of `painting` that states something in it.
+#[must_use]
+pub fn restated<'k>(deck: &Deck, painting: &'k [SvgKnown]) -> Vec<Restated<'k>> {
     painting
         .iter()
-        .find(|k| erase(&k.erase, python) == erase(&k.erase, rust))
+        .filter_map(|known| {
+            let Admission::Restate(name) = &known.admission else {
+                return None;
+            };
+            let svgs = deck_svgs(&restate(name, deck)?).ok()?;
+            let slides = svgs
+                .iter()
+                .map(|s| units(&fingerprinted(s)).unwrap_or_default())
+                .collect();
+            Some(Restated { known, slides })
+        })
+        .collect()
 }
 
 /// The keys of members whose model or text layout differs from 0.3.10's, by slide: `(slide,
@@ -599,9 +719,16 @@ fn known_for(known: &KnownAt, slide: usize, key: &str) -> Option<BTreeSet<String
 /// The marks of a member whose model or text layout differs with no decision admitting it.
 const BELOW: [&str; 2] = ["model", "text"];
 
-/// Slide `slides` of a deck (0.3.10's, fingerprinted) compared with Rust's.
+/// Slide `slides` of a deck (0.3.10's, fingerprinted) compared with Rust's, and with Rust's of
+/// the deck restated by each restater ([`restated`]).
 #[must_use]
-pub fn compare_slides(python: &[String], rust: &[String], known: &KnownAt, painting: &[SvgKnown]) -> Comparison {
+pub fn compare_slides(
+    python: &[String],
+    rust: &[String],
+    known: &KnownAt,
+    painting: &[SvgKnown],
+    restated: &[Restated<'_>],
+) -> Comparison {
     let mut out = Comparison::default();
     for (index, (py, rs)) in python.iter().zip(rust).enumerate() {
         let number = index + 1;
@@ -641,6 +768,12 @@ pub fn compare_slides(python: &[String], rust: &[String], known: &KnownAt, paint
                 *into.entry(names.join("+")).or_default() += 1;
             } else if let Some(k) = p.zip(r).and_then(|(p, r)| erased_equal(painting, p, r)) {
                 *out.known.entry(k.decision.clone()).or_default() += 1;
+            } else if let Some(k) = p.and_then(|p| {
+                restated
+                    .iter()
+                    .find(|d| d.slides.get(index).and_then(|u| u.get(key)) == Some(p))
+            }) {
+                *out.known.entry(k.known.decision.clone()).or_default() += 1;
             } else if p.zip(r).is_some_and(|(p, r)| only_glyph_advances(p, r)) {
                 *out.below.entry("glyph advances".to_owned()).or_default() += 1;
             } else {
@@ -885,9 +1018,10 @@ pub fn compare_tree(
             text.as_ref().zip(texts.map(|f| f.known)),
             local.map(|l| (l, name.as_str())),
         );
+        let restated = restated(&deck, painting);
         summary
             .decks
-            .insert(name, compare_slides(&python, &rust, &known, painting));
+            .insert(name, compare_slides(&python, &rust, &known, painting, &restated));
     }
     summary
 }

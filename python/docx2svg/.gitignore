@@ -36,8 +36,7 @@ venv/
 # No Microsoft font file enters this repository, in any form, ever.  Measurements taken
 # from one are facts and may be recorded; the file is not ours to redistribute.  The
 # measurement tooling reads faces in place through a per-machine profile that names
-# paths on the machine that wrote it, and that profile is per-machine by construction.
-/tests/font-profile.local.json
+# paths on the machine that wrote it (crates/ooxml-fonts/tools, ignored at the root).
 /tests/local-fonts/
 *.ttf
 *.ttc

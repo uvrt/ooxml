@@ -37,7 +37,7 @@ mod document;
 pub mod edit_seam;
 mod error;
 pub mod facts;
-mod feed;
+pub mod feed;
 mod format;
 mod history;
 mod ids;
