@@ -1,6 +1,5 @@
 //! Owns: the workbook tools' registration ([`register`]), in the order xlsx-agent offers them,
-//! each with the handler it has today: its port (`xlsx_read`), or the refusal of a tool not
-//! ported yet ([`crate::not_supported`]). A port replaces a tool's handler here.
+//! each with its port's handler (a tool's options not ported yet are refused by its handler).
 //!
 //! Must not: hold a tool's logic.
 
@@ -8,15 +7,9 @@ use crate::args::{
     XlsxCompare, XlsxDerive, XlsxFormat, XlsxManageSheets, XlsxProfile, XlsxQuery, XlsxRead, XlsxRecordValues,
     XlsxSetCells, XlsxTrace, XlsxValidateData, XlsxWriteTable,
 };
-use crate::call::{not_supported, BookCall, Sheets};
-use ooxml_tools::{Registrar, ToolResult};
+use crate::call::Sheets;
+use ooxml_tools::Registrar;
 use ooxml_tools_shared::{Describe, FindText, SaveDocument};
-use serde_json::Value;
-
-/// An editing tool not ported yet: refused, nothing changed.
-fn waiting_edit<T>(_: &T, call: &BookCall<'_>) -> ToolResult<Value> {
-    ToolResult::failed(not_supported(call))
-}
 
 /// Every workbook tool, in the order xlsx-agent offers them (the session's own --
 /// `open_document`, `undo`, `batch`, `read_batch`... -- are the host's).
