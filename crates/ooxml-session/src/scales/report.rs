@@ -11,34 +11,7 @@ use super::{folded, num, quoted, read_value, By, Scale, Step, CHECK_LISTED, MAX_
 use ooxml_numfmt::Locale;
 use serde_json::{Map, Value};
 
-/// One value a format reads at a target (`ScaleValue`): where it is, as written; the target
-/// as the scale names it where that named many values (a column, a reference); the step it
-/// is styled with now and whether exactly so (else what differs); why it cannot be styled;
-/// what a reader is told of its place; the label record kept where it is; the reference it
-/// was written from.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct ScaleValue {
-    /// Where it is, as the format's tools take it.
-    pub target: String,
-    /// The value as written.
-    pub text: String,
-    /// The target as the scale names it, where that named many values.
-    pub given: Option<String>,
-    /// The step it is styled with now (`None`: none of this scale's).
-    pub now: Option<usize>,
-    /// Whether it is styled as that step says.
-    pub exact: bool,
-    /// What is not (`fill FFC000`).
-    pub differs: Option<String>,
-    /// Why it cannot be styled.
-    pub skip: Option<String>,
-    /// What a reader is told of its place (`{"page": 3}`).
-    pub place: Map<String, Value>,
-    /// The label record kept where it is.
-    pub kept: Option<Map<String, Value>>,
-    /// The reference it was written from.
-    pub source: Option<String>,
-}
+pub use ooxml_tools::scales::ScaleValue;
 
 /// What a scale's check reads beside the values: the call's locale, its document's name, and
 /// what a reference writes now (`Call.fact`).
@@ -202,22 +175,22 @@ impl Scale {
 
 /// A target's value as [`read`] found it (`Reading`).
 #[derive(Debug, Default)]
-struct Reading<'s> {
-    value: Option<Held>,
-    said: String,
-    step: Option<&'s Step>,
-    why: Option<String>,
-    label: bool,
-    source: Option<String>,
-    changed: Option<String>,
-    recorded: bool,
-    unread: Option<String>,
+pub(super) struct Reading<'s> {
+    pub(super) value: Option<Held>,
+    pub(super) said: String,
+    pub(super) step: Option<&'s Step>,
+    pub(super) why: Option<String>,
+    pub(super) label: bool,
+    pub(super) source: Option<String>,
+    pub(super) changed: Option<String>,
+    pub(super) recorded: bool,
+    pub(super) unread: Option<String>,
     unrecorded: Option<&'s Step>,
     several: Vec<&'s Step>,
 }
 
 /// The value `value`'s target stands for and its step (`read`).
-fn read<'s>(env: &dyn ScaleEnv, scale: &'s Scale, value: &ScaleValue) -> Reading<'s> {
+pub(super) fn read<'s>(env: &dyn ScaleEnv, scale: &'s Scale, value: &ScaleValue) -> Reading<'s> {
     let locale = env.locale();
     let text = value.text.as_str();
     let due = |step: Result<&'s Step, String>| match step {
@@ -365,7 +338,7 @@ fn same_text(a: &str, b: &str) -> bool {
 }
 
 /// Whether a label scale's text is its value's label, and its record says so (`_label_right`).
-fn label_right(value: &ScaleValue, reading: &Reading<'_>, step: &Step) -> bool {
+pub(super) fn label_right(value: &ScaleValue, reading: &Reading<'_>, step: &Step) -> bool {
     let Some(kept) = &value.kept else { return false };
     let label = step.label.as_deref().unwrap_or_default();
     let same_value = match (&reading.value, kept.get("value")) {

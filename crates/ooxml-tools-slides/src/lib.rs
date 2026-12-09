@@ -41,6 +41,7 @@ mod register;
 pub mod render;
 pub mod review;
 pub mod save_document;
+pub mod scales;
 pub mod set_properties;
 pub mod shapes;
 pub mod slide_refs;

@@ -51,6 +51,10 @@ id = "deck-rename-layout-checks-it-2026-12-08"
 reason = "a renamed layout is checked as every changed layout is (the host checks what a call changed); 0.1 touched none; lane ph4-t2 T5d-2, for main's review"
 
 [[decision]]
+id = "deck-scale-cell-of-no-table-2026-12-09"
+reason = "style_by_value or check's scale naming a cell of a shape that is no table (`256.2/cell0,0`) skips it as not a table, where 0.1 failed with an internal error; lane ph4-t7, T7d"
+
+[[decision]]
 id = "drawing-compare-2026-11-28"
 reason = "a check's reflow lists the pages whose drawing changed, charts and other parts included; defects are fixed when found, main's ruling"
 

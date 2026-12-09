@@ -369,6 +369,26 @@ impl Working {
         } else {
             Vec::new()
         };
+        self.settle()?;
+        let base = self.deck.package().clone();
+        self.written
+            .retain(|(part, content)| !matches!(content, Content::Removed) || base.has_part(part));
+        Ok(Writes {
+            parts: self.written,
+            drawn: self.drawn,
+            reads: self.reads,
+            renumbered,
+        })
+    }
+
+    /// The parts it mutated settled now, as 0.1's slide settles after each change: the
+    /// relationships each referred to before and no longer does released, and the parts only
+    /// they led to removed (so a part made next may take a released part's name, as 0.1's
+    /// does).
+    ///
+    /// # Errors
+    /// An internal error where a part is not XML.
+    pub fn settle(&mut self) -> Result<(), ToolError> {
         for (part, before) in std::mem::take(&mut self.watched) {
             let tree = self.tree(&part)?;
             let now = references(tree.root());
@@ -381,15 +401,7 @@ impl Working {
             let released = release(&package, &part, &dropped).map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
             self.adopt(&released.package)?;
         }
-        let base = self.deck.package().clone();
-        self.written
-            .retain(|(part, content)| !matches!(content, Content::Removed) || base.has_part(part));
-        Ok(Writes {
-            parts: self.written,
-            drawn: self.drawn,
-            reads: self.reads,
-            renumbered,
-        })
+        Ok(())
     }
 
     /// What it drew, where it is refused: no step keeps its writes, but an id it drew stays

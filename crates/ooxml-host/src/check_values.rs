@@ -9,8 +9,12 @@
 //! format's reply (`numbers`, `scale`), numbers' seconds where the reply says where its time
 //! went; the format's check not run when nothing else is asked of it.
 //!
-//! Must not: read a document (its format does), or run the format's check with `numbers` or
-//! a `scale` asked of it.
+//! And `style_by_value`'s choice ([`HostSession::style_values`]): the values its scale's
+//! targets hold, read by the document's format as for a check, each value's step chosen by
+//! the session's scales and handed to the format's writer with the call.
+//!
+//! Must not: read a document (its format does), run the format's check with `numbers` or
+//! a `scale` asked of it, or write a step (the format's `style_by_value` does).
 
 use crate::session::HostSession;
 use ooxml_numfmt::Locale;
@@ -216,6 +220,57 @@ impl HostSession {
         })
     }
 
+    /// A `style_by_value` call's values, each with the step it is due, handed to its format
+    /// in `context` (`apply` before its writer): the scale read or refused, the values its
+    /// targets hold read by the document's format at the version the call reads, each value's
+    /// step chosen with what a reference writes now. Any other tool: nothing.
+    ///
+    /// # Errors
+    /// The scale's refusal; a document whose format reads no scale's values.
+    pub(crate) fn style_values(
+        &self,
+        (tool, doc): (&str, &str),
+        arguments: &Map<String, Value>,
+        context: &mut CallContext,
+        retry: &TryCall,
+    ) -> Result<(), ToolError> {
+        if tool != scales::TOOL {
+            return Ok(());
+        }
+        let read = self
+            .read_of(doc, context)
+            .ok_or_else(|| ToolError::internal(format!("{doc} is not open"), "host:style_values"))?;
+        let given = arguments.get(scales::PARAM).unwrap_or(&Value::Null);
+        let scale = scales::parse(given, &WayOut::call(retry.clone()))?;
+        let scope = Map::new();
+        let cancel = CallCancel::new(context, &*self.session.context().cancel, &*self.session.context().clock);
+        let value_read = ValueRead {
+            named: doc,
+            scope: &scope,
+            context,
+            cancel: &cancel,
+        };
+        let values = match read.doc.scale_values(&read.at, &scale, &value_read) {
+            Some(found) => found?,
+            None => return Err(self.no_reading(doc, retry)),
+        };
+        let preview = arguments.get("preview") == Some(&Value::Bool(true));
+        let locale = self.session.config().locale.clone().unwrap_or_default();
+        let mut styled = self.with_facts(retry, |fact| {
+            let env = Env {
+                locale: &locale,
+                doc,
+                fact,
+            };
+            scales::styled(&env, &scale, &values.values, preview)
+        });
+        let mut warnings = values.warnings;
+        warnings.append(&mut styled.warnings);
+        styled.warnings = warnings;
+        context.values.styled = Some(styled);
+        Ok(())
+    }
+
     /// A scale refused for a document whose format reads none, naming the kinds that do.
     fn no_reading(&self, doc: &str, retry: &TryCall) -> ToolError {
         let mut kinds: Vec<&str> = self
@@ -233,7 +288,7 @@ impl HostSession {
     }
 
     /// A refusal of a check's fact as the call's reply, naming `doc` at the version it read.
-    fn refused_at_read(&self, error: ToolError, doc: &str, context: &CallContext) -> ToolResult<Value> {
+    pub(crate) fn refused_at_read(&self, error: ToolError, doc: &str, context: &CallContext) -> ToolResult<Value> {
         let mut result = ToolResult::failed(error);
         result.doc = Some(doc.to_owned());
         result.version = self.read_of(doc, context).map(|r| r.at.number());
