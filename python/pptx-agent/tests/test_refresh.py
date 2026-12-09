@@ -81,7 +81,7 @@ def test_their_version_comes_in_while_writers_add_shapes_and_the_feed_shows_it(o
     assert not errors, errors
     assert came["changed"] and came["handed_back"] == []
     assert "ppt/slides/slide1.xml" in came["parts"]
-    changes = session.changes(doc, base, pages=False)
+    changes = session.changes(doc, base)
     assert changes["version"] >= came["version"]
     assert any(page.get("slide") == 256 for page in changes["pages"]["changed"])
     with zipfile.ZipFile(io.BytesIO(session.save(doc).data)) as saved:
