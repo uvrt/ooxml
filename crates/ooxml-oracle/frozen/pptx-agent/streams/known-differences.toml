@@ -1569,3 +1569,32 @@ tool = "ppt_set_text"
 at = 3
 fields = ["result.error.try_call"]
 cause = "the Rust host's role refusal (a call outside the session's roles) carries the call as its way out (rule 2); compared since Phase 4 T7a served ppt_comments, the calls before it"
+
+# ppt_compare_slides' refusals of too few slides (fewer than two, or the reference alone) offer the
+# deck's slides as their options (tool design rule 2's way out); 0.1 offered none (T7b).
+[[difference]]
+rule = 1
+stream = "tests/test_compare_slides"
+case = "test_compare_slides::test_the_tool_refuses_fewer_than_two_slides_a_repeat_counting_once#1"
+tool = "ppt_compare_slides"
+at = 2
+fields = ["result.error.valid_options", "result.error.valid_options[0]", "result.error.valid_options[1]"]
+cause = "Phase 4 T7b (ooxml-tools-slides compare_slides): fewer than two slides is refused with the deck's slides as its options (rule 2's way out); 0.1 offered none"
+
+[[difference]]
+rule = 1
+stream = "tests/test_compare_slides"
+case = "test_compare_slides::test_the_tool_refuses_fewer_than_two_slides_a_repeat_counting_once#1"
+tool = "ppt_compare_slides"
+at = 3
+fields = ["result.error.valid_options", "result.error.valid_options[0]", "result.error.valid_options[1]"]
+cause = "Phase 4 T7b (ooxml-tools-slides compare_slides): a slide listed twice counts once, and one slide is refused with the deck's slides as its options (rule 2's way out); 0.1 offered none"
+
+[[difference]]
+rule = 1
+stream = "tests/test_compare_reference"
+case = "test_compare_reference::test_the_tool_compares_against_another_deck_s_slide_and_its_fixes_close_the_gap#1"
+tool = "ppt_compare_slides"
+at = 9
+fields = ["result.error.valid_options", "result.error.valid_options[0]", "result.error.valid_options[1]"]
+cause = "Phase 4 T7b (ooxml-tools-slides compare_slides): the reference as the only slide listed is refused with the deck's slides as its options (rule 2's way out); 0.1 offered none"

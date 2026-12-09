@@ -1,6 +1,5 @@
 //! Owns: the deck tools' registration ([`register`]), in the order pptx-agent offers them,
-//! each with the handler it has today: the refusal of a tool not ported yet
-//! ([`crate::not_supported`]). A port replaces a tool's handler here.
+//! each with its handler.
 //!
 //! Must not: hold a tool's logic.
 
@@ -8,19 +7,12 @@ use crate::args::{
     AddConnector, AddPicture, AddShape, AddSlide, AddTable, Arrange, Comments, CompareSlides, DesignFacts, DraftSlides,
     EditMaster, EditTable, FollowSample, FormatText, ManageSlides, ReadSlides, SetShape, SetText, SetTheme,
 };
-use crate::call::{not_supported, DeckCall, Slides};
-use ooxml_base::Cancel;
-use ooxml_tools::{Done, Registrar, ToolError};
+use crate::call::Slides;
+use ooxml_tools::Registrar;
 use ooxml_tools_chart::EditChart;
 use ooxml_tools_shared::{
     Check, Describe, EditSmartArt, FindText, Render, ReplaceText, SaveDocument, SetProperties, StyleByValue,
 };
-use serde_json::Value;
-
-/// A reading tool not ported yet: refused, nothing read.
-fn waiting_read<T>(_: &T, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
-    Err(not_supported(call))
-}
 
 /// Every deck tool, in the order pptx-agent offers them (the session's own -- `open_document`,
 /// `undo`, `batch`, `read_batch`... -- are the host's).
@@ -51,7 +43,7 @@ pub fn register(r: &mut impl Registrar<Slides>) {
     r.reading_edit::<EditChart>(crate::charts::edit_chart_read, crate::charts::edit_chart);
     r.edit::<EditSmartArt>(crate::smartart::edit_smartart);
     r.read::<DesignFacts>(crate::read::design_facts::design_facts);
-    r.read::<CompareSlides>(waiting_read);
+    r.read::<CompareSlides>(crate::compare_slides::compare_slides);
     r.reading_edit::<Comments>(crate::review::list, crate::review::comments);
     r.reading_edit::<StyleByValue>(crate::scales::preview, crate::scales::style_by_value);
 }
