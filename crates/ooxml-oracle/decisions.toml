@@ -24,7 +24,11 @@ reason = "a shape's top bevel seen from the front is lit by its rig and material
 
 [[decision]]
 id = "chart-auto-title-2026-12-09"
-reason = "a chart's automatic title as PowerPoint shows it: none unless autoTitleDeleted=0 (a sole series' name) or an empty c:title ('Chart Title'), 10 pt bold without c14:style (powerpoint/observations/chart-rules-powerpoint.json); lane ph4-r3, measured"
+reason = "a chart's automatic title as PowerPoint shows it: none unless autoTitleDeleted=0 (a sole series' name) or an empty c:title ('Chart Title'), 10 pt bold without c14:style (powerpoint/observations/chart-rules-powerpoint.json), 18 pt bold with it, 1.2 times a stated text size (observations/chart-layout-powerpoint.json, title-c14-*); lane ph4-r3, measured"
+
+[[decision]]
+id = "chart-bar-axis-labels-2026-12-09"
+reason = "horizontal bars' category labels stand beside the category axis where it crosses, with no band left of the plot unless they stand at its left end; the value axis' end labels overhang the plot by half their widths, beside a right legend too (powerpoint/observations/chart-layout-powerpoint.json, bar-*); lane ph4-r3, measured"
 
 [[decision]]
 id = "chart-colour-map-override-2026-12-09"
@@ -36,7 +40,11 @@ reason = "a chart's line that states no width is 0.75 pt, as PowerPoint draws it
 
 [[decision]]
 id = "chart-manual-layout-2026-12-09"
-reason = "a manual plot layout (inner, outer) places the plot as PowerPoint does (powerpoint/observations/chart-rules-powerpoint.json, layout-inner, layout-outer); lane ph4-r3, measured"
+reason = "a manual plot layout (inner, outer) places the plot as PowerPoint does, a side legend where the automatic layout puts it and the axis titles off the plot's labels (powerpoint/observations/chart-rules-powerpoint.json, layout-inner, layout-outer; observations/chart-layout-powerpoint.json, outer-*, inner-*, strip-*); lane ph4-r3, measured"
+
+[[decision]]
+id = "chart-manual-legend-2026-12-09"
+reason = "a legend's manual layout places it in its box, its entries in rows centred there and spread over its width, at any legend position (powerpoint/observations/chart-layout-powerpoint.json, strip-inner, legend-*-manual); lane ph4-r3, measured"
 
 [[decision]]
 id = "chart-negative-bar-labels-2026-12-09"

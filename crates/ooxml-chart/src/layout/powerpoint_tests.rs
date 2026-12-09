@@ -187,3 +187,100 @@ fn a_charts_colour_map_is_read_from_its_own_attributes() {
         Some(vec![("bg1".into(), "dk1".into()), ("tx1".into(), "lt1".into())])
     );
 }
+
+/// `xml` with `insert` put before the first `marker`.
+fn with(xml: &str, marker: &str, insert: &str) -> String {
+    xml.replacen(marker, &format!("{insert}{marker}"), 1)
+}
+
+/// The box of the shape whose text is `text`.
+fn text_box(laid: &Laid, text: &str) -> [f64; 4] {
+    let found = shapes(laid);
+    found
+        .iter()
+        .find(|(_, t)| t.as_deref() == Some(text))
+        .map(|(b, _)| *b)
+        .unwrap_or_else(|| panic!("no {text}: {found:?}"))
+}
+
+const MANUAL_INNER: &str = r#"<c:manualLayout><c:layoutTarget val="inner"/><c:xMode val="edge"/><c:yMode val="edge"/><c:x val="0.2"/><c:y val="0.1"/><c:w val="0.6"/><c:h val="0.5"/></c:manualLayout>"#;
+
+#[test]
+fn powerpoints_negative_bars_put_their_category_labels_beside_the_axis() {
+    let xml = part(r#"<c:autoTitleDeleted val="1"/>"#, "", "bar", &[-37.0, -20.0], false);
+    let (powerpoint, word) = (laid(&xml, &POWERPOINT), laid(&xml, &WORD));
+    // the bars, not the chart's or the plot's own fill
+    let marks = |laid: &Laid| {
+        bars(laid)
+            .into_iter()
+            .filter(|b| b[3] - b[1] < 100.0)
+            .collect::<Vec<_>>()
+    };
+    let left = |laid: &Laid| marks(laid).iter().map(|b| b[0]).fold(f64::INFINITY, f64::min);
+    let right = |laid: &Laid| marks(laid).iter().map(|b| b[2]).fold(f64::NEG_INFINITY, f64::max);
+    // at the right, beside the axis (the bars' common end), inside the plot
+    let label = text_box(&powerpoint, "1");
+    assert!(
+        label[2] <= right(&powerpoint) && label[2] > right(&powerpoint) - 20.0,
+        "{label:?}"
+    );
+    assert!(text_box(&word, "1")[2] < left(&word), "Word's stay left of its plot");
+}
+
+#[test]
+fn powerpoints_horizontal_value_labels_overhang_the_plot_beside_a_right_legend() {
+    let legend = r#"<c:legend><c:legendPos val="r"/><c:overlay val="0"/></c:legend>"#;
+    let xml = with(&part("", "", "bar", &[37.0, 20.0], false), "</c:chart>", legend);
+    let right = |rules: &ChartRules| {
+        bars(&laid(&xml, rules))
+            .iter()
+            .map(|b| b[2])
+            .fold(f64::NEG_INFINITY, f64::max)
+    };
+    let legend_left = |rules: &ChartRules| text_box(&laid(&xml, rules), "Revenue")[0];
+    // the plot's right end leaves half the last label ("40") before the legend, which stays put
+    let gap = |rules: &ChartRules| legend_left(rules) - right(rules);
+    assert!(
+        gap(&POWERPOINT) > gap(&WORD) + 3.0,
+        "{} {}",
+        gap(&POWERPOINT),
+        gap(&WORD)
+    );
+}
+
+#[test]
+fn a_manual_legend_layout_places_powerpoints_legend_and_not_words() {
+    let legend = r#"<c:legend><c:legendPos val="b"/><c:layout><c:manualLayout><c:xMode val="edge"/><c:yMode val="edge"/><c:x val="0.5"/><c:y val="0.85"/><c:w val="0.4"/><c:h val="0.1"/></c:manualLayout></c:layout><c:overlay val="0"/></c:legend>"#;
+    let xml = with(&part("", "", "col", &[3.0, 5.0], false), "</c:chart>", legend);
+    let place = |rules: &ChartRules| {
+        let b = text_box(&laid(&xml, rules), "Revenue");
+        (b[0], (b[1] + b[3]) / 2.0)
+    };
+    // in its box: x from 0.5 to 0.9 of the width, y from 0.85 to 0.95 of the height
+    let (x, y) = place(&POWERPOINT);
+    assert!(x > 0.5 * 648.0 && x < 0.9 * 648.0, "{x}");
+    assert!((y - 0.9 * 333.0).abs() < 4.0, "{y}");
+    assert!(
+        place(&WORD).0 < 0.5 * 648.0,
+        "Word's legend is centred across the frame"
+    );
+}
+
+#[test]
+fn a_manual_layouts_side_legend_and_axis_title_stand_where_powerpoint_puts_them() {
+    let legend = r#"<c:legend><c:legendPos val="r"/><c:overlay val="0"/></c:legend>"#;
+    let title = r#"<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>Visits</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>"#;
+    let xml = with(&part("", MANUAL_INNER, "col", &[3.0, 5.0], false), "</c:chart>", legend);
+    let xml = with(
+        &xml,
+        r#"<c:delete val="0"/><c:crossAx val="1"/>"#,
+        &title.replace("<c:title>", "<c:axPos val=\"l\"/><c:title>"),
+    );
+    let powerpoint = laid(&xml, &POWERPOINT);
+    // the legend stays at the frame's right, where the automatic layout puts it
+    assert!(text_box(&powerpoint, "Revenue")[0] > 0.85 * 648.0);
+    // the title stands just left of the plot's value labels, not at the frame's left edge
+    let title = text_box(&powerpoint, "Visits");
+    let centre = (title[0] + title[2]) / 2.0;
+    assert!(centre > 0.2 * 648.0 - 70.0 && centre < 0.2 * 648.0 - 20.0, "{title:?}");
+}

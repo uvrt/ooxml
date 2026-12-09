@@ -90,7 +90,10 @@ impl<'a> Builder<'a> {
                     )
                 })
                 .collect();
-            self.labels_down_left(rect, &placed, category_font, None);
+            // beside the category axis where it crosses (chart-bar-axis-labels-2026-12-09)
+            let axis_x = (self.rules.bar_labels_at_axis && !self.is_three_d())
+                .then(|| self.category_axis_position(rect, scale, category_axis, true));
+            self.labels_down_left(rect, &placed, category_font, axis_x);
             return;
         }
         let band = rect.width() / count_f;
