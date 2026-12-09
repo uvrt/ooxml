@@ -111,6 +111,12 @@ impl Guards {
         Ok(true)
     }
 
+    /// Whether the policies let `cell` of the sheet part `part` be written (0.1's
+    /// `Allowed.allows`; without a policy, every cell).
+    pub(crate) fn writable(&self, part: &str, cell: Cell) -> bool {
+        !matches!(&self.allowed, Some(allowed) if !allowed.allows(part, cell))
+    }
+
     /// Whether the policies let a value be written where `formula` (a formula written) and
     /// `over` (the cell holds one) say; refused, noted, when not.
     pub(crate) fn formulas(&self, formula: bool, over: bool, label: &str, refusals: &mut Refusals) -> bool {

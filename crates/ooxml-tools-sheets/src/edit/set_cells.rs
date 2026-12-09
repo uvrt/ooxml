@@ -65,6 +65,9 @@ pub(super) enum Given {
     Inexact,
     Bool(bool),
     Formula(String),
+    /// A table's calculated column formula, filled into a new row: written as the table
+    /// holds it, unchecked (0.1's ooxml-edit `Formula`).
+    ColumnFormula(String),
     /// A date as given, with the format given for it.
     Date(String, Option<String>),
     Markdown(String),
@@ -415,7 +418,8 @@ impl Writes<'_> {
             return Err(error);
         }
         let (changed, released, fixed) = write_all(&mut writer, &planned, head.book.date1904())?;
-        let finished = if changed > 0 {
+        // a table grown by rows appended changes the workbook whatever its cells
+        let finished = if changed > 0 || writer.tables_changed() {
             writer.finish_written().map_err(sheets_error)?
         } else {
             None
@@ -433,7 +437,7 @@ impl Writes<'_> {
             planned.iter().filter(|w| wanted(w)).map(|w| w.label.clone()).collect()
         };
         let escaped = listed(&|w| match &w.value {
-            Given::Text(t) | Given::Formula(t) => needs_xstring(t),
+            Given::Text(t) | Given::Formula(t) | Given::ColumnFormula(t) => needs_xstring(t),
             Given::Rich(runs) => runs.iter().any(|r| needs_xstring(&r.text)),
             _ => false,
         });
@@ -628,7 +632,7 @@ impl Writes<'_> {
                     continue;
                 }
             }
-            let formula = matches!(value, Given::Formula(_));
+            let formula = matches!(value, Given::Formula(_) | Given::ColumnFormula(_));
             if !guarded.formulas(formula, content.formula.is_some(), &label, refusals) {
                 continue;
             }
@@ -1057,6 +1061,7 @@ fn value_of(given: &Given, label: &str, refusals: &mut Refusals) -> Option<(Give
             );
             None
         }
+        Given::ColumnFormula(text) => Some(Given::Formula(text.clone())),
         Given::Formula(text) => match formula_problem(text) {
             Some(problem) => {
                 refusals.add("bad_formula", label, Some(problem));
@@ -1342,7 +1347,7 @@ fn stored(value: &Given, date1904: bool) -> CellWrite {
         Given::Text(text) => CellWrite::Text(encode_xstring(text)),
         Given::Number(n) => CellWrite::Number(*n),
         Given::Bool(b) => CellWrite::Bool(*b),
-        Given::Formula(text) => CellWrite::Formula {
+        Given::Formula(text) | Given::ColumnFormula(text) => CellWrite::Formula {
             text: encode_xstring(text),
             cached: None,
         },
@@ -1386,7 +1391,7 @@ fn validated(head: &Head<'_>, planned: &[Planned]) -> (Vec<String>, Vec<String>)
         let iso;
         let value = match &write.value {
             Given::Blank | Given::Inexact | Given::Date(..) | Given::Markdown(_) => Checked::Blank,
-            Given::Formula(_) => Checked::Formula,
+            Given::Formula(_) | Given::ColumnFormula(_) => Checked::Formula,
             Given::Text(t) => Checked::Text(t),
             Given::Rich(runs) => {
                 rich = plain(runs);
