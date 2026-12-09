@@ -11,7 +11,8 @@
 //! Must not: evaluate a formula.
 
 use super::nodes::{
-    append_child, element, element_at, insert_child, places, replace_child, text_element, with_attr, without_attr,
+    append_child, element, element_at, insert_child, places, remove_child, replace_child, text_element, with_attr,
+    without_attr,
 };
 use super::strings::Strings;
 use super::Write;
@@ -20,6 +21,7 @@ use crate::sheet::read_cell;
 use crate::{Area, Cell, SheetsError, Value};
 use ooxml_xml::view::py_int;
 use ooxml_xml::{Atom, Element, Node};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 mod cells;
@@ -32,22 +34,63 @@ pub use content::CellContent;
 pub use locks::Locked;
 
 /// A sheet being written: its root, its `sheetData`'s place, and its rows by number.
+///
+/// **Staged rows.** Where `sheetData` holds only rows (and the text between them) numbered
+/// in ascending order, as Excel writes it, a write does not rebuild `sheetData` (nor the
+/// root): an existing row written is kept as its new element by place, a new row is kept by
+/// number with the gap between the rows of `sheetData` it was made in, and both are read
+/// back from there. [`SheetEdit::flush`] is the one point that
+/// puts them into `sheetData`, once, in a single merge; it runs before anything reads
+/// `sheetData` as a whole: [`SheetEdit::root`] (what a finished writer saves),
+/// [`SheetEdit::measure`], the locked-cell scan and the shared formula scan. The root's other
+/// children (`cols`, `dimension`, `sheetProtection`...) are always current. Any other
+/// `sheetData` (rows out of order, repeated or numbered 0, or other nodes among them) is
+/// written in place, one row at a time, as before.
 #[derive(Debug)]
 pub(crate) struct SheetEdit {
     /// The part.
     pub(crate) part: String,
-    /// The worksheet's root as written so far.
-    pub(crate) root: Arc<Element>,
+    /// The worksheet's root as written so far, its `sheetData` without the staged rows.
+    root: Arc<Element>,
     /// Where `sheetData` is among the root's children.
     data: usize,
-    /// Each row's number and place in `sheetData`, in document order.
+    /// Each row's number and place in `sheetData` (as last flushed), in document order.
     rows: Vec<(i64, usize)>,
+    /// The place of the first row of each number in `sheetData` (as last flushed), a row
+    /// taken out since dropped.
+    numbers: BTreeMap<i64, usize>,
+    /// The rows written since the last flush; `None`: `sheetData` is written in place.
+    staged: Option<Staged>,
     /// Whether a cell was written.
     pub(crate) changed: bool,
     /// Whether a formula was written, replaced or released (the calculation chain goes).
     pub(crate) formulas_changed: bool,
     /// How many more cells hold a shared string than when the sheet was opened.
     pub(crate) string_cells: i64,
+}
+
+/// The rows a [`SheetEdit`] has written since its last flush.
+#[derive(Debug, Default)]
+struct Staged {
+    /// The places given to new rows start here (`sheetData`'s children when last flushed).
+    base: usize,
+    /// The next place a new row takes.
+    next: usize,
+    /// The rows written (`Some`) or taken out (`None`), by place: rows of `sheetData`, and
+    /// new rows (places from `base` on).
+    rows: HashMap<usize, Option<Arc<Element>>>,
+    /// The new rows by number: each one's place, and the gap it was made in (the place of
+    /// the row of `sheetData` it goes before, [`END`] after them all).
+    new: BTreeMap<i64, (usize, usize)>,
+}
+
+/// The gap after every row of `sheetData` and the text that follows them.
+const END: usize = usize::MAX;
+
+impl Staged {
+    fn is_empty(&self) -> bool {
+        self.rows.is_empty() && self.new.is_empty()
+    }
 }
 
 impl SheetEdit {
@@ -65,12 +108,40 @@ impl SheetEdit {
             root,
             data,
             rows: Vec::new(),
+            numbers: BTreeMap::new(),
+            staged: None,
             changed: false,
             formulas_changed: false,
             string_cells: 0,
         };
         sheet.index()?;
+        if sheet.stageable() {
+            let base = sheet.sheet_data().children().len();
+            sheet.staged = Some(Staged {
+                base,
+                next: base,
+                ..Staged::default()
+            });
+        }
         Ok(sheet)
+    }
+
+    /// Whether rows can be staged: `sheetData` holds rows and text only, the rows numbered
+    /// 1 and up in ascending order (so a new row's place is its number's, whatever the order
+    /// rows are made in).
+    fn stageable(&self) -> bool {
+        self.ascending()
+            && self
+                .sheet_data()
+                .children()
+                .iter()
+                .all(|n| matches!(n, Node::Text(_)) || n.as_element().is_some_and(|e| is(e, "row")))
+    }
+
+    /// Whether the rows are numbered 1 and up in ascending order.
+    fn ascending(&self) -> bool {
+        self.rows.iter().zip(self.rows.iter().skip(1)).all(|(a, b)| b.0 > a.0)
+            && self.rows.first().is_none_or(|r| r.0 > 0)
     }
 
     fn sheet_data(&self) -> &Arc<Element> {
@@ -91,16 +162,83 @@ impl SheetEdit {
             };
             rows.push((number, place));
         }
+        let mut first = BTreeMap::new();
+        for (number, place) in &rows {
+            first.entry(*number).or_insert(*place);
+        }
         self.rows = rows;
+        self.numbers = first;
+        Ok(())
+    }
+
+    /// The root with every staged row in `sheetData` ([`SheetEdit::flush`]).
+    ///
+    /// # Errors
+    /// As [`SheetEdit::flush`].
+    pub(crate) fn root(&mut self) -> Result<&Arc<Element>, SheetsError> {
+        self.flush()?;
+        Ok(&self.root)
+    }
+
+    /// Put the staged rows into `sheetData`, the one place they go in: one pass over its
+    /// children, each row written replaced (a row taken out left out, the text around it
+    /// kept), and the new rows in the gaps they were made in, in their numbers' order (where
+    /// `new_row` would have put each one when it was made); then the rows indexed again.
+    /// Nothing happens where nothing is staged.
+    ///
+    /// # Errors
+    /// A row number that is not one.
+    pub(crate) fn flush(&mut self) -> Result<(), SheetsError> {
+        let Some(staged) = self.staged.as_mut().filter(|s| !s.is_empty()) else {
+            return Ok(());
+        };
+        let staged = std::mem::take(staged);
+        let data = Arc::clone(self.sheet_data());
+        let mut gaps: BTreeMap<usize, Vec<Node>> = BTreeMap::new();
+        for (place, gap) in staged.new.values() {
+            if let Some(Some(row)) = staged.rows.get(place) {
+                gaps.entry(*gap).or_default().push(Node::Element(Arc::clone(row)));
+            }
+        }
+        let mut out: Vec<Node> = Vec::with_capacity(data.children().len() + staged.new.len());
+        let mut rows = self.rows.iter().map(|(_, place)| *place).peekable();
+        for (place, node) in data.children().iter().enumerate() {
+            if rows.next_if_eq(&place).is_none() {
+                out.push(node.clone());
+                continue;
+            }
+            // the new rows made before this row, whether it is kept or not
+            out.extend(gaps.remove(&place).unwrap_or_default());
+            match staged.rows.get(&place) {
+                Some(None) => {}
+                Some(Some(row)) => out.push(Node::Element(Arc::clone(row))),
+                None => out.push(node.clone()),
+            }
+        }
+        out.extend(gaps.remove(&END).unwrap_or_default());
+        let length = out.len();
+        self.set_data(data.with_children(ooxml_xml::Children::from_vec(out)));
+        self.index()?;
+        self.staged = Some(Staged {
+            base: length,
+            next: length,
+            ..Staged::default()
+        });
         Ok(())
     }
 
     /// The place of row `number` (the first of that number).
     pub(super) fn row_place(&self, number: i64) -> Option<usize> {
-        self.rows.iter().find(|(n, _)| *n == number).map(|(_, p)| *p)
+        if let Some((place, _)) = self.staged.as_ref().and_then(|s| s.new.get(&number)) {
+            return Some(*place);
+        }
+        self.numbers.get(&number).copied()
     }
 
     pub(super) fn row(&self, place: usize) -> Option<&Arc<Element>> {
+        if let Some(row) = self.staged.as_ref().and_then(|s| s.rows.get(&place)) {
+            return row.as_ref();
+        }
         element_at(self.sheet_data(), place)
     }
 
@@ -251,12 +389,34 @@ impl SheetEdit {
     }
 
     /// A new row `number`, before the first row numbered after it (where the rows ascend; in
-    /// document order otherwise), else after the last row: its place.
+    /// document order otherwise), else after the last row: its place. A staged sheet keeps it
+    /// by number until [`SheetEdit::flush`], which puts it there.
     fn new_row(&mut self, number: i64) -> Result<usize, SheetsError> {
         let data = Arc::clone(self.sheet_data());
-        let ascending = self.rows.iter().zip(self.rows.iter().skip(1)).all(|(a, b)| b.0 > a.0)
-            && self.rows.first().is_none_or(|r| r.0 > 0);
-        let before = if ascending {
+        let row = element(&data, "row", &[("r", &number.to_string())], Vec::new());
+        if let Some(staged) = self.staged.as_mut() {
+            // before the first row numbered after it: a row of sheetData's gap, a new row's
+            let old = self.numbers.range(number..).next().map(|(n, place)| (*n, *place));
+            let new = staged.new.range(number..).next().map(|(n, (_, gap))| (*n, *gap));
+            let gap = match (old, new) {
+                (Some((o, place)), Some((n, gap))) => {
+                    if o < n {
+                        place
+                    } else {
+                        gap
+                    }
+                }
+                (Some((_, place)), None) => place,
+                (None, Some((_, gap))) => gap,
+                (None, None) => END,
+            };
+            let place = staged.next;
+            staged.next += 1;
+            staged.new.insert(number, (place, gap));
+            staged.rows.insert(place, Some(Arc::new(row)));
+            return Ok(place);
+        }
+        let before = if self.ascending() {
             self.rows.iter().find(|(n, _)| *n >= number)
         } else {
             self.rows.iter().find(|(n, _)| *n > number)
@@ -272,15 +432,45 @@ impl SheetEdit {
             }
             (None, None) => data.children().len(),
         };
-        let row = element(&data, "row", &[("r", &number.to_string())], Vec::new());
         self.set_data(insert_child(&data, at, Node::Element(Arc::new(row))));
         self.index()?;
         Ok(at)
     }
 
+    /// The row at `place` replaced by `row`.
     fn put_row(&mut self, place: usize, row: Element) {
+        if let Some(staged) = self.staged.as_mut() {
+            staged.rows.insert(place, Some(Arc::new(row)));
+            return;
+        }
         let data = replace_child(self.sheet_data(), place, Node::Element(Arc::new(row)));
         self.set_data(data);
+    }
+
+    /// The row at `place` taken out (the text around it kept).
+    ///
+    /// # Errors
+    /// A row number that is not one.
+    fn remove_row(&mut self, place: usize) -> Result<(), SheetsError> {
+        let Some(staged) = self.staged.as_mut() else {
+            self.set_data(remove_child(self.sheet_data(), place));
+            return self.index();
+        };
+        staged.rows.insert(place, None);
+        if place >= staged.base {
+            staged.new.retain(|_, (at, _)| *at != place);
+        } else if let Some((number, _)) = self
+            .rows
+            .binary_search_by_key(&place, |(_, at)| *at)
+            .ok()
+            .and_then(|i| self.rows.get(i))
+        {
+            let number = *number;
+            if self.numbers.get(&number) == Some(&place) {
+                self.numbers.remove(&number);
+            }
+        }
+        Ok(())
     }
 
     fn set_data(&mut self, data: Element) {
@@ -293,6 +483,7 @@ impl SheetEdit {
     /// # Errors
     /// A cell reference that cannot be read.
     pub(crate) fn measure(&mut self) -> Result<(), SheetsError> {
+        self.flush()?;
         let Some((at, dimension)) = places(&self.root, "dimension").next() else {
             return Ok(());
         };
@@ -382,3 +573,6 @@ pub(crate) fn number_text(number: f64) -> String {
     }
     ooxml_base::pyfmt::repr_float(number)
 }
+
+#[cfg(test)]
+mod tests;
