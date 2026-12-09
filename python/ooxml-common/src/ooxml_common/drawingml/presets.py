@@ -1,8 +1,8 @@
-"""Every ECMA-376 preset geometry: the ones pptx2svg draws by hand, and the whole table.
+"""Every ECMA-376 preset geometry, the whole table.
 
-**Generated file -- do not edit.**  Regenerate with pptx2svg's::
+**Generated file -- do not edit.**  Regenerate with::
 
-    python3 tools/derive_preset_geometry.py --source presetShapeDefinitions.xml
+    python3 crates/ooxml-drawingml/tools/derive_preset_geometry.py --source presetShapeDefinitions.xml
 
 which writes :mod:`~ooxml_common.drawingml.preset_specs` and this file together, and whose
 ``--check`` fails when either has drifted from what the source compiles to.
@@ -12,12 +12,11 @@ Source: ECMA-376 Part 1, 5th edition (December 2016), electronic addendum
 SHA-256 ``2f7c868d857c1e3c4b5a6068759fe0e07d77ad58377a6618d1b02ba3507b6939``, plus ``upArrow``, which that file does not define (it holds
 ``upDownArrow`` twice instead): ``SUPPLEMENTS`` in the tool says how it was written.
 
-:data:`~ooxml_common.drawingml.preset_specs.PRESET_SPECS` holds the presets pptx2svg
-draws *from the specification*; the others it draws with hand-written generators (a
-``rect`` as ``<rect>``), which is its renderer's choice and stays so.  A consumer that
-wants the specification's geometry for every name -- docx2svg, which had to write five
-of these itself -- reads :data:`PRESETS`: both tables, every name ``ST_ShapeType`` allows,
-in the same ``name -> (adjustments, guides, paths)`` form.
+:data:`~ooxml_common.drawingml.preset_specs.PRESET_SPECS` holds the presets the frozen
+pptx2svg drew *from the specification*, and ``OTHER_PRESET_SPECS`` the rest.
+:data:`PRESETS` is both tables, every name ``ST_ShapeType`` allows, in the same
+``name -> (adjustments, guides, paths)`` form: what ``crates/ooxml-drawingml/data/generate.py``
+writes into the Rust preset table.
 """
 
 from .preset_specs import PRESET_SPECS

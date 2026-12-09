@@ -236,7 +236,7 @@ impl SheetEdit {
     /// The string item rich text's `runs` are written as in a cell of format `style`.
     fn rich(&self, runs: &[RichRun], style: u32, strings: Option<&Strings>, styles: Option<&StyleSheet>) -> Element {
         let font = styles.and_then(|s| s.font(style));
-        let parent = strings.map_or(&self.root, |s| &s.root);
+        let parent = strings.map_or(&*self.root, Strings::parent);
         rich_item(parent, font.as_deref(), runs)
     }
 
@@ -448,7 +448,7 @@ impl SheetEdit {
     ///
     /// # Errors
     /// A reference that cannot be read.
-    pub(crate) fn shared_group(&self, cell: Cell) -> Result<Option<SharedGroup>, SheetsError> {
+    pub(crate) fn shared_group(&mut self, cell: Cell) -> Result<Option<SharedGroup>, SheetsError> {
         let Some((_, _, node)) = self.find(cell)? else {
             return Ok(None);
         };
@@ -459,6 +459,8 @@ impl SheetEdit {
         else {
             return Ok(None);
         };
+        // every row is scanned: the staged ones go into sheetData first
+        self.flush()?;
         let mut members = Vec::new();
         let mut master: Option<(Cell, Arc<Element>)> = None;
         for (number, place) in self.rows.clone() {

@@ -420,8 +420,7 @@ pub trait FormatDoc: Send + Sync + 'static {
     }
 
     /// What changed in it after `ask`'s `since` (the changes feed, phase 3 changes-feed
-    /// design): `None` where its format keeps no feed (by default: pptx and xlsx until
-    /// Phase 4).
+    /// design): `None` where its format keeps no feed (by default; xlsx keeps none).
     ///
     /// # Errors
     /// The format's refusal or failure (a version it does not lay out, past the limit).

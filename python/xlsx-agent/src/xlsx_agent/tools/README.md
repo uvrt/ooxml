@@ -458,7 +458,7 @@ cursor for the rest. The ones a workbook meets:
 
 | Limit | Default | Bounds |
 | --- | --- | --- |
-| `max_package_bytes`, `max_parts`, `max_uncompressed_bytes`, `max_compression_ratio` | 50 MB, 2,000, 500 MB, 200 | a workbook, checked from the zip's directory before it is unpacked |
+| `max_package_bytes`, `max_parts`, `max_uncompressed_bytes`, `max_compression_ratio` | 200 MB, 2,000, 500 MB, 200 | a workbook, checked from the zip's directory before it is unpacked |
 | `max_documents` | 4 | open workbooks (and decks and documents) in a session |
 | `max_result_chars` | 24,000 | one result |
 | `max_list_items` | 50 | rows, matches, differences or problems on one page |

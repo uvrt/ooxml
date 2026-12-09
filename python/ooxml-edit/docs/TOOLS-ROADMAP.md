@@ -322,7 +322,7 @@ DocumentEntry
     start timeout. See TOOLS.md, "A worker that exits as it starts".
   - The GIL is not held across sessions.
   - pptx `text_fit`/`overflows`, design facts and label placement stay in-process, scoped to the edited slides (0.68 s for a 4-slide deck, all slides), with a soft deadline.
-- **Memory.** Each session caps its open documents (default 4), its total package bytes (default 200 MB) and its blob bytes (default 100 MB). The app's TTL evicts idle sessions.
+- **Memory.** Each session caps its open documents (default 4), its total package bytes (default 400 MB) and its blob bytes (default 400 MB). The app's TTL evicts idle sessions.
 
 ### Documents in and out (D5: everything in memory)
 
@@ -868,7 +868,7 @@ The trial harness acts as an app. It supplies each task's brief and nothing more
   - No raw XML or full-state SVG (`apply_svg`) tools. The SVG read view is output only.
   - Raw HTML in Markdown is refused (`html="refuse"`).
 - **Size limits, configurable, checked when a blob or document is registered:**
-  - input package ≤ 50 MB, and ≤ 2,000 parts;
+  - input package ≤ 200 MB, and ≤ 2,000 parts;
   - a single image ≤ 20 MB, and ≤ 40 MP when decoded (checked before the library sees it);
   - Markdown input ≤ 200k characters;
   - table data ≤ 5,000 cells per call;

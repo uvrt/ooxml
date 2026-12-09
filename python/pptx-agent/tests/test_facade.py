@@ -104,7 +104,11 @@ SERVED = {"open_document", "new_document", "close_document", "read_blob", "undo"
           "ppt_set_theme", "ppt_edit_master"}
 
 
-@pytest.mark.parametrize("name", sorted(t.name for t in TOOLS if t.name not in SERVED))
+#: Tools that settle their arguments against the deck (and may refuse them) before they wait.
+SETTLED_FIRST = {"ppt_follow_sample"}
+
+
+@pytest.mark.parametrize("name", sorted(t.name for t in TOOLS if t.name not in SERVED | SETTLED_FIRST))
 def test_every_deck_tool_is_refused_not_supported_changing_nothing(toolbox, name):
     tool = next(t for t in TOOLS if t.name == name)
     session = toolbox.session()

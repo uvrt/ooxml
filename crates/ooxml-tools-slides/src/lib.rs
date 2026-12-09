@@ -30,6 +30,7 @@ pub mod checks;
 pub mod edit;
 mod host_facts;
 mod labels;
+mod like_shapes;
 mod minimum;
 mod place;
 pub mod problems;

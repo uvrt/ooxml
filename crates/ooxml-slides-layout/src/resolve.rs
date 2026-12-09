@@ -36,7 +36,7 @@ use ooxml_drawingml::resolve::{self, Resolved, ResolvedBlipEffects, ResolvedEffe
 use ooxml_drawingml::source::{EffectList, Fill, Geometry, Outline, ShapeStyle, StyleRef, ThreeD, Xfrm};
 use ooxml_drawingml::text::{ListStyle, TextBody};
 use ooxml_drawingml::tree::{Frame, Node, NodeInfo, Shape, TextRect};
-use ooxml_slides::model::{Background, LayoutPart, MasterPart, NotesPart, SlidePart};
+use ooxml_slides::model::{Background, LayoutPart, MasterPart, NotesPart, Sheet, SlidePart};
 use ooxml_slides::{Deck, PartKind, SlideEntry, SlidesError};
 use std::sync::Arc;
 
@@ -187,7 +187,8 @@ pub struct Element {
 /// A slide resolved.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ResolvedSlide {
-    /// Its durable id.
+    /// Its durable id; 0 for a template view ([`template`]), which is no slide (a slide's id
+    /// is 256 at least).
     pub id: u32,
     /// Its background, where any part states one.
     pub background: Option<Paint>,
@@ -430,6 +431,18 @@ impl<'d> SheetContext<'d> {
             node = group.children.get(index)?;
         }
         self.element(node, path, (&self.part, Holder::Shape), self.layer, &mut groups)
+    }
+
+    /// The background of the first of `owners` (each a sheet and its part) that states one.
+    fn first_background<'s>(&self, owners: impl IntoIterator<Item = Option<(&'s Sheet, &'s str)>>) -> Option<Paint> {
+        for (owner, part) in owners.into_iter().flatten() {
+            match &owner.background {
+                Some(Background::Fill(fill)) => return self.fill(fill, None, None, part),
+                Some(Background::Reference(reference)) => return self.fill_reference(reference),
+                None => {}
+            }
+        }
+        None
     }
 
     /// A layout's or master's own shapes: its placeholders left out.
@@ -1046,19 +1059,11 @@ impl<'d> SlideContext<'d> {
     /// The background: the slide's, the layout's, the master's.
     fn background(&self) -> Option<Paint> {
         let sheet = &self.sheet;
-        let owners = [
+        sheet.first_background([
             Some((&self.slide.sheet, self.entry.part.as_str())),
             sheet.layout.as_ref().map(|(l, p)| (&l.sheet, p.as_str())),
             sheet.master.as_ref().map(|(m, p)| (&m.sheet, p.as_str())),
-        ];
-        for (owner, part) in owners.into_iter().flatten() {
-            match &owner.background {
-                Some(Background::Fill(fill)) => return sheet.fill(fill, None, None, part),
-                Some(Background::Reference(reference)) => return sheet.fill_reference(reference),
-                None => {}
-            }
-        }
-        None
+        ])
     }
 }
 
@@ -1139,6 +1144,7 @@ fn transform_of(xfrm: Option<&Xfrm>) -> Transform {
 
 pub mod geometry;
 mod table;
+pub mod template;
 
 #[cfg(test)]
 mod tests;

@@ -1,0 +1,1 @@
+Writing many rows of a workbook (xlsx_set_cells) no longer slows down with the size of the sheet: the rows written are put into the sheet once per call, and new shared strings appended once, instead of copying the sheet for every cell. The workbooks written are byte-for-byte the same.

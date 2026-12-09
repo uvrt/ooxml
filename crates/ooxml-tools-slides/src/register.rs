@@ -52,7 +52,7 @@ pub fn register(r: &mut impl Registrar<Slides>) {
     r.edit::<ManageSlides>(crate::slides::manage_slides);
     r.edit::<SetTheme>(crate::slides::set_theme);
     r.edit::<EditMaster>(crate::slides::edit_master);
-    r.edit::<FollowSample>(waiting_edit);
+    r.edit::<FollowSample>(crate::slides::follow_sample::follow_sample);
     r.reading_edit::<EditChart>(crate::charts::edit_chart_read, crate::charts::edit_chart);
     r.edit::<EditSmartArt>(crate::smartart::edit_smartart);
     r.read::<DesignFacts>(crate::read::design_facts::design_facts);

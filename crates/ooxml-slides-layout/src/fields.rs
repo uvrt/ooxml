@@ -327,8 +327,9 @@ pub fn table_language(lang: Option<&str>) -> Option<&'static str> {
 /// What a field is evaluated against.
 #[derive(Debug, Clone, Copy)]
 pub struct FieldContext<'a> {
-    /// The slide's number as shown (its position plus `firstSlideNum` less one).
-    pub slide_number: i64,
+    /// The slide's number as shown (its position plus `firstSlideNum` less one); `None` on
+    /// a template view, where a slide-number field shows its own text (`‹#›`).
+    pub slide_number: Option<i64>,
     /// The clock.
     pub now: Clock,
     /// The caller's language (a field with none, or none measured, is drawn in its table
@@ -343,7 +344,7 @@ pub fn evaluate(field_type: Option<&str>, cached: &str, lang: Option<&str>, at: 
         return cached.to_owned();
     };
     if field_type.eq_ignore_ascii_case("slidenum") {
-        return at.slide_number.to_string();
+        return at.slide_number.map_or_else(|| cached.to_owned(), |n| n.to_string());
     }
     let Some(index) = date_format_index(field_type) else {
         return cached.to_owned();
@@ -440,7 +441,7 @@ mod tests {
 
     fn at(language: Option<&str>) -> FieldContext<'_> {
         FieldContext {
-            slide_number: 7,
+            slide_number: Some(7),
             now: CLOCK,
             language,
         }
@@ -449,6 +450,14 @@ mod tests {
     #[test]
     fn slide_numbers_dates_and_others() {
         assert_eq!(evaluate(Some("slidenum"), "\u{2039}#\u{203a}", None, &at(None)), "7");
+        let template = FieldContext {
+            slide_number: None,
+            ..at(None)
+        };
+        assert_eq!(
+            evaluate(Some("slidenum"), "\u{2039}#\u{203a}", None, &template),
+            "\u{2039}#\u{203a}"
+        );
         assert_eq!(evaluate(Some("datetime1"), "x", Some("en-US"), &at(None)), "1/31/26");
         assert_eq!(
             evaluate(Some("datetime2"), "x", Some("en-US"), &at(None)),

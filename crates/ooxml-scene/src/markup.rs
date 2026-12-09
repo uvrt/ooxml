@@ -4,7 +4,8 @@
 //! value ([`Value`]: numbers, lists, points, transforms, path data, colours, references)
 //! kept in the order its producer gave it -- and the writer that writes one as SVG text,
 //! its pictures as `data:` URIs, or, for a rasteriser that holds the bytes, as references
-//! into a list of them ([`PictureRefs`], [`Element::to_svg_referencing`]).
+//! into a list of them ([`PictureRefs`], [`Element::to_svg_referencing`]), or, for the
+//! changes feed, by content address ([`Element::to_svg_addressed`]).
 //!
 //! The order is kept because the reference output (ooxml-common's string-built SVG) fixes
 //! it, and a byte-for-byte equal writer must reproduce it; SVG gives it no meaning. Every
@@ -14,6 +15,7 @@
 //! Must not: know any OOXML, parse SVG, or decide anything an element does not say.
 
 use crate::drawnum::{drawing_num, factor, fixed2};
+use crate::feed::FeedPicture;
 use crate::svg::escape;
 
 /// An element's name.
@@ -342,9 +344,28 @@ impl Element {
     /// often it is drawn), instead of as a `data:` URI.
     pub fn to_svg_referencing(&self, pictures: &mut PictureRefs) -> String {
         let mut out = String::new();
-        write(&mut out, self, &mut Some(pictures));
+        write(&mut out, self, &mut Pictures::Referenced(pictures));
         out
     }
+
+    /// The element as SVG text for the changes feed: each picture written by its content
+    /// address (`picture:<hash>`, [`FeedPicture::address`]), listed in `pictures` once
+    /// however often it is drawn.
+    pub fn to_svg_addressed(&self, pictures: &mut Vec<FeedPicture>) -> String {
+        let mut out = String::new();
+        write(&mut out, self, &mut Pictures::Addressed(pictures));
+        out
+    }
+}
+
+/// How the writer writes a picture.
+enum Pictures<'p> {
+    /// As a `data:` URI.
+    Inline,
+    /// As a reference into a list handed over beside the document.
+    Referenced(&'p mut PictureRefs),
+    /// By content address, as the changes feed sends it.
+    Addressed(&'p mut Vec<FeedPicture>),
 }
 
 /// What a picture is written as in a document whose pictures are handed over beside it.
@@ -375,20 +396,32 @@ impl PictureRefs {
 
 /// `element` as SVG, appended to `out`.
 pub fn write_element(out: &mut String, element: &Element) {
-    write(out, element, &mut None);
+    write(out, element, &mut Pictures::Inline);
 }
 
-fn write(out: &mut String, element: &Element, pictures: &mut Option<&mut PictureRefs>) {
+fn write(out: &mut String, element: &Element, pictures: &mut Pictures<'_>) {
     out.push('<');
     out.push_str(element.tag.name());
     for attr in &element.attrs {
         out.push(' ');
         out.push_str(attr.name);
         out.push_str("=\"");
-        match (&attr.value, pictures.as_deref_mut()) {
-            (Value::Data { mime, bytes }, Some(pictures)) => {
+        match (&attr.value, &mut *pictures) {
+            (Value::Data { mime, bytes }, Pictures::Referenced(pictures)) => {
                 out.push_str(PICTURE_SCHEME);
                 out.push_str(&pictures.name(mime, bytes).to_string());
+            }
+            (Value::Data { mime, bytes }, Pictures::Addressed(pictures)) => {
+                let hash = FeedPicture::address(bytes);
+                out.push_str("picture:");
+                out.push_str(&hash);
+                if !pictures.iter().any(|p| p.hash == hash) {
+                    pictures.push(FeedPicture {
+                        hash,
+                        mime: mime.clone(),
+                        bytes: std::sync::Arc::clone(bytes),
+                    });
+                }
             }
             (value, _) => write_value(out, value),
         }

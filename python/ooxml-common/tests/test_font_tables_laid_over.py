@@ -7,7 +7,7 @@ from __future__ import annotations
 import struct
 import time
 
-from ooxml_common.fonts import office, rasterdb, sfnt
+from ooxml_common.fonts import office
 
 
 def _cmap(fmt_body: bytes, key: tuple[int, int] = (3, 1)) -> bytes:
@@ -50,34 +50,6 @@ def _quick(read, *args):
     return out
 
 
-def test_the_made_up_font_maps_nothing_and_is_read_in_a_moment():
-    data = _made_up_font()
-    face = office.Face(data)
-    assert _quick(lambda: face.glyph("A")) is None
-    tables = sfnt.read_tables(data)
-    assert _quick(sfnt._cmap, tables[b"cmap"]) == {}
-    assert _quick(rasterdb._coverage, tables[b"cmap"]) == (frozenset(), None)  # not read: kept
-
-
-def test_groups_claiming_more_than_the_codespace_in_all_are_refused():
-    # Half the codespace, twice: under sfnt's count of distinct codes, each group read again.
-    table = _cmap(_format12([(0, 0x7FFFF, 1)] * 200))
-    assert _quick(office.read_cmap, table) == {}
-    assert _quick(sfnt._cmap, table) == {}
-    # A group wider than the codespace is skipped, the rest read.
-    table = _cmap(_format12([(0, 0x110000, 9), (0x41, 0x42, 5)]), (3, 10))
-    assert office.read_cmap(table) == {0x41: 5, 0x42: 6}
-
-
-def test_segments_claiming_more_than_sixteen_bits_in_all_are_refused():
-    table = _cmap(_format4([(0, 0xFFFE)] * 2000))
-    assert _quick(office.read_cmap, table) == {}
-    assert _quick(sfnt._cmap, table) == {}
-    table = _cmap(_format4([(0x41, 0x42), (0xFFFF, 0xFFFF)]))
-    assert office.read_cmap(table) == {0x41: 0x42, 0x42: 0x43}
-    assert sfnt._cmap(table) == {0x41: 0x42, 0x42: 0x43}
-
-
 def test_kern_subtables_laid_over_each_other_are_read_no_further_than_the_table_holds():
     # 65,535 subtables of length 0, each the same one of 10,000 pairs.
     pairs = b"".join(struct.pack(">HHh", k, k, 1) for k in range(10_000))
@@ -88,21 +60,5 @@ def test_kern_subtables_laid_over_each_other_are_read_no_further_than_the_table_
     assert _quick(office.read_legacy_kern, table) == {}
 
 
-def test_a_raster_face_claiming_more_than_its_budget_is_kept_unread():
-    # 65,535 records, each its own format 13 subtable of one group claiming 65,536 codes:
-    # every one read and merged was 4 billion insertions. Counted first, it is not read.
-    count = 0xFFFF
-    subtable = struct.pack(">HHIIIIII", 13, 0, 28, 0, 1, 0x10000, 0x1FFFF, 7)
-    first = 4 + 8 * count
-    table = struct.pack(">HH", 0, count) + b"".join(
-        struct.pack(">HHI", 0, 3, first + 28 * k) for k in range(count)) + subtable * count
-    assert _quick(rasterdb._coverage, table) == (frozenset(), None)
 
 
-def test_a_raster_face_within_its_budget_reads_every_subtable_as_before():
-    # (3, 1) maps A, (3, 10) maps A and B: surely A (both), maybe A and B (either).
-    bmp, full = _format12([(0x41, 0x41, 3)]), _format12([(0x41, 0x42, 3)])
-    first = 4 + 16
-    table = (struct.pack(">HH", 0, 2) + struct.pack(">HHI", 3, 1, first)
-             + struct.pack(">HHI", 3, 10, first + len(bmp)) + bmp + full)
-    assert rasterdb._coverage(table) == (frozenset({0x41}), frozenset({0x41, 0x42}))

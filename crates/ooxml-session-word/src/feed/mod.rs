@@ -21,15 +21,14 @@
 
 mod wire;
 
-pub use ooxml_session::feed::BlockChanges;
+pub use ooxml_session::feed::{BlockChanges, Changes, GroupSvg, PageChange, PageChanges};
 pub(crate) use wire::hosted;
 
 use crate::live_view::{LiveViews, ViewError};
 use crate::word::Word;
 use arc_swap::ArcSwap;
 use ooxml_base::{CacheBudget, Context};
-use ooxml_scene::feed::{FeedFrame, FeedPage, FeedPicture};
-use ooxml_session::feed::{DocRecords, DocStep, PageRecords, PageSince, SvgCache};
+use ooxml_session::feed::{page_change, since_seq, DocRecords, DocStep, PageRecords, SvgCache};
 use ooxml_session::{CallCancel, CallContext, DocId, Session};
 use ooxml_store::Snapshot;
 use ooxml_tools::ToolError;
@@ -37,77 +36,11 @@ use ooxml_tools_word::{laid_to_draw, WordLayout};
 use ooxml_word_edit::WordDoc;
 use ooxml_word_model::ids::{StoryDelta, StoryIx};
 use ooxml_word_pages::LaidVersion;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// What a refusal names as not drawing the document.
 const WHO: &str = "the changes feed";
-
-/// One group sent whole: its id, its offset and its content in its own coordinates.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GroupSvg {
-    /// Its id.
-    pub id: String,
-    /// Its offset (`translate(0,dy)`).
-    pub dy: i64,
-    /// Its content.
-    pub svg: String,
-}
-
-/// What changed on one page.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PageChange {
-    /// The 1-based page.
-    pub page: usize,
-    /// Its groups' ids in drawing order, where that changed.
-    pub order: Option<Vec<String>>,
-    /// The groups whose content changed or that came.
-    pub groups: Vec<GroupSvg>,
-    /// The groups only moved: id and offset.
-    pub moved: Vec<(String, i64)>,
-    /// The groups removed.
-    pub removed: Vec<String>,
-    /// The resources of the groups sent whole, by group id (none where a group has none).
-    pub defs: Vec<(String, String)>,
-    /// The pictures the groups sent whole draw that were not drawn at `since`.
-    pub pictures: Vec<FeedPicture>,
-}
-
-/// The pages of a [`Changes`].
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PageChanges {
-    /// Every page's frame, in order, where the list (its count or a page's size) changed.
-    pub list: Option<Vec<FeedFrame>>,
-    /// The pages that changed, in order.
-    pub changed: Vec<PageChange>,
-}
-
-/// What [`ChangesFeed::changes`] answers.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Changes {
-    /// The version answered: the store's seq.
-    pub version: u64,
-    /// Its state number.
-    pub state: u64,
-    /// The session's nonce: a `since` of another session's is stale.
-    pub session: String,
-    /// What the next call's `since` is: `<session>-<version>`.
-    pub token: String,
-    /// The `since` given.
-    pub since: Option<String>,
-    /// Everything is sent: no `since`, or one the feed cannot answer exactly (another
-    /// session's, below its floor, past the head).
-    pub full: bool,
-    /// The head's seq, where the answer is of an earlier version (the feed was being
-    /// advanced by another caller).
-    pub behind: Option<u64>,
-    /// The parts changed after `since` (every part, where full).
-    pub parts: Vec<String>,
-    /// The blocks changed after `since` (none listed where full).
-    pub blocks: BlockChanges,
-    /// The pages, where asked.
-    pub pages: Option<PageChanges>,
-}
 
 /// A session's changes feed of its Word documents.
 pub trait ChangesFeed {
@@ -183,12 +116,6 @@ impl Drop for Feed {
         let reserved = *self.reserved.get_mut().unwrap_or_else(PoisonError::into_inner);
         self.budget.release(reserved);
     }
-}
-
-/// `since` read: the seq of a token of this session's, `None` for another's or none.
-fn since_seq(since: &str, nonce: &str) -> Option<u64> {
-    let (session, seq) = since.rsplit_once('-')?;
-    (session == nonce).then(|| seq.parse().ok()).flatten()
 }
 
 impl ChangesFeed for Session {
@@ -547,45 +474,12 @@ impl Feed {
             };
             changed.push(page_change(&found, &written, &at.pictures, since));
         }
-        Some(PageChanges { list, changed })
+        Some(PageChanges {
+            list,
+            slides: Vec::new(),
+            changed,
+        })
     }
-}
-
-/// One page's change: the groups `found` names, from `written`.
-fn page_change(
-    found: &PageSince<usize>,
-    written: &FeedPage,
-    pictures: &HashMap<String, u64>,
-    since: Option<u64>,
-) -> PageChange {
-    let wanted: HashSet<&str> = found.groups.iter().map(String::as_str).collect();
-    let mut change = PageChange {
-        page: found.page + 1,
-        order: found.order.clone(),
-        groups: Vec::new(),
-        moved: found.moved.clone(),
-        removed: found.removed.clone(),
-        defs: Vec::new(),
-        pictures: Vec::new(),
-    };
-    let mut seen = HashSet::new();
-    for g in written.groups.iter().filter(|g| wanted.contains(g.id.as_str())) {
-        change.groups.push(GroupSvg {
-            id: g.id.clone(),
-            dy: g.dy,
-            svg: g.content.clone(),
-        });
-        if !g.defs.is_empty() {
-            change.defs.push((g.id.clone(), g.defs.clone()));
-        }
-        for picture in &g.pictures {
-            let new = since.is_none_or(|s| pictures.get(&picture.hash).is_none_or(|at| *at > s));
-            if new && seen.insert(picture.hash.clone()) {
-                change.pictures.push(picture.clone());
-            }
-        }
-    }
-    change
 }
 
 /// The pages of `laid` to write again after `previous`: those the engine's comparison says
@@ -603,17 +497,4 @@ fn changed_pages(layout: &dyn WordLayout, previous: &PagesAt, laid: &Arc<LaidVer
     let mut out: BTreeSet<usize> = reflow.changed.iter().map(|p| p - 1).collect();
     out.extend(previous.records.pages.len()..count);
     out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::since_seq;
-
-    #[test]
-    fn a_token_names_its_session_and_seq() {
-        assert_eq!(since_seq("0123456789abcdef-42", "0123456789abcdef"), Some(42));
-        assert_eq!(since_seq("fedcba9876543210-42", "0123456789abcdef"), None);
-        assert_eq!(since_seq("0123456789abcdef-x", "0123456789abcdef"), None);
-        assert_eq!(since_seq("42", "0123456789abcdef"), None);
-    }
 }

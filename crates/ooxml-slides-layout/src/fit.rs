@@ -16,6 +16,7 @@
 
 use crate::fields::{evaluate, Clock, FieldContext};
 use crate::laid::KeptLayouts;
+use crate::resolve::template::{ResolvedTemplate, TemplateKind};
 use crate::resolve::{Element, Kind, Layer, ResolvedSlide, ShapeLook, TableLook};
 use crate::text::{ResolvedBody, ResolvedParagraph};
 use ooxml_drawingml::drawable::{self, Paragraph, TextBody, TextRect, TextRun, Transform};
@@ -46,10 +47,11 @@ const PICTURE_TYPES: [&str; 8] = [
 pub struct Fitting<'a> {
     /// The deck.
     pub deck: &'a Deck,
-    /// The slide's entry.
-    pub entry: &'a SlideEntry,
-    /// The slide's number as shown.
-    pub slide_number: i64,
+    /// The parts of the sheet and those above it, where its shapes' pictures are read.
+    pub parts: SheetParts<'a>,
+    /// The slide's number as shown; `None` on a template view, which is no slide (a
+    /// slide-number field shows its own text there).
+    pub slide_number: Option<i64>,
     /// The clock a date field shows.
     pub now: Clock,
     /// The caller's language (a date field without a measured one is drawn in it).
@@ -61,6 +63,64 @@ pub struct Fitting<'a> {
     pub kept: Option<KeptLayouts<'a>>,
 }
 
+/// The part each layer of a sheet's shapes is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SheetParts<'a> {
+    /// The slide's.
+    pub slide: Option<&'a str>,
+    /// The layout's.
+    pub layout: Option<&'a str>,
+    /// The master's.
+    pub master: Option<&'a str>,
+    /// The notes page's.
+    pub notes: Option<&'a str>,
+}
+
+impl<'a> SheetParts<'a> {
+    /// Slide `entry`'s parts.
+    #[must_use]
+    pub fn of_slide(entry: &'a SlideEntry) -> SheetParts<'a> {
+        SheetParts {
+            slide: Some(&entry.part),
+            layout: entry.layout.as_deref(),
+            master: entry.master.as_deref(),
+            notes: entry.notes.as_deref(),
+        }
+    }
+
+    /// A template view's parts: a layout and its master, or a master.
+    #[must_use]
+    pub fn of_template(template: &'a ResolvedTemplate) -> SheetParts<'a> {
+        let own = Some(template.template.part.as_str());
+        match template.kind {
+            TemplateKind::Layout => SheetParts {
+                layout: own,
+                master: template.template.master.as_deref(),
+                ..SheetParts::default()
+            },
+            TemplateKind::Master => SheetParts {
+                master: own,
+                ..SheetParts::default()
+            },
+        }
+    }
+
+    /// The sheet's own part: the slide's, else the template's.
+    fn sheet(self) -> &'a str {
+        self.slide.or(self.layout).or(self.master).unwrap_or_default()
+    }
+
+    /// The part of `layer`'s shapes.
+    fn of(self, layer: Layer) -> Option<&'a str> {
+        match layer {
+            Layer::Slide => self.slide,
+            Layer::Layout => self.layout,
+            Layer::Master => self.master,
+            Layer::Notes => self.notes,
+        }
+    }
+}
+
 impl<'a> Fitting<'a> {
     /// The fitting of slide `entry` of `deck` (its number from its position and
     /// `firstSlideNum`).
@@ -68,8 +128,8 @@ impl<'a> Fitting<'a> {
         let position = deck.slides().iter().position(|e| e.id == entry.id).unwrap_or(0);
         Fitting {
             deck,
-            entry,
-            slide_number: i64::try_from(position).unwrap_or(0) + deck.properties().first_slide_number,
+            parts: SheetParts::of_slide(entry),
+            slide_number: Some(i64::try_from(position).unwrap_or(0) + deck.properties().first_slide_number),
             now,
             language: None,
             measure,
@@ -84,6 +144,24 @@ impl<'a> Fitting<'a> {
         Fitting {
             kept: Some(kept),
             ..self
+        }
+    }
+
+    /// The fitting of `template`'s view in `deck`: no slide number.
+    pub fn template(
+        deck: &'a Deck,
+        template: &'a ResolvedTemplate,
+        now: Clock,
+        measure: &'a dyn DrawingMeasure,
+    ) -> Self {
+        Fitting {
+            deck,
+            parts: SheetParts::of_template(template),
+            slide_number: None,
+            now,
+            language: None,
+            measure,
+            kept: None,
         }
     }
 }
@@ -174,15 +252,6 @@ impl TextFit {
     }
 }
 
-fn part_of(entry: &SlideEntry, layer: Layer) -> Option<&str> {
-    match layer {
-        Layer::Slide => Some(entry.part.as_str()),
-        Layer::Layout => entry.layout.as_deref(),
-        Layer::Master => entry.master.as_deref(),
-        Layer::Notes => entry.notes.as_deref(),
-    }
-}
-
 impl Fitting<'_> {
     /// The media type of the picture `rel` names in `part`, where it is there and drawable.
     fn picture(&self, part: &str, rel: &str) -> Option<String> {
@@ -227,7 +296,7 @@ impl Fitting<'_> {
 
     /// `body`, of a shape on `layer`, as the layout reads it.
     pub fn drawable(&self, body: &ResolvedBody, layer: Layer) -> TextBody {
-        let part = part_of(self.entry, layer);
+        let part = self.parts.of(layer);
         TextBody {
             paragraphs: body.paragraphs.iter().map(|p| self.paragraph(p, part)).collect(),
             properties: body.properties.clone(),
@@ -338,7 +407,7 @@ impl Walk<'_, '_> {
         };
         let layout = match self.fitting.kept {
             Some(kept) => {
-                let at = (self.fitting.entry.part.as_str(), element.layer, element.path.as_slice());
+                let at = (self.fitting.parts.sheet(), element.layer, element.path.as_slice());
                 kept.memo.laid(at, text, &frame, kept.measure, lay)
             }
             None => lay(&text),

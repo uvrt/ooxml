@@ -47,12 +47,6 @@ renderer does about that.
 
 from __future__ import annotations
 
-#: The cell's side, in points.  Measured at 8.0000 for all 54 presets at all shape sizes.
-PATTERN_CELL_PT = 8.0
-
-#: The cell's resolution: 8 x 8 bits, one bit per point.
-PATTERN_CELL_BITS = 8
-
 #: ``preset -> eight rows of eight bits``, most significant bit leftmost.  Set means
 #: foreground.  Printed by ``tools/read_fill_probe.py --python``; do not hand-edit.
 PRESET_CELLS: dict[str, tuple[int, int, int, int, int, int, int, int]] = {
@@ -167,37 +161,3 @@ PRESET_CELLS: dict[str, tuple[int, int, int, int, int, int, int, int]] = {
 }
 
 
-def cell_rectangles(preset: str) -> list[tuple[int, int, int, int]] | None:
-    """``(x, y, width, height)`` boxes covering the preset's set bits, or ``None``.
-
-    The bits are merged into runs along each row and then down the rows, so a solid rule
-    is one rectangle rather than eight, and the whole 54-preset table costs about six
-    rectangles a cell instead of sixty-four.  Emitting one ``<rect>`` per *bit* would draw
-    the same picture, but it also puts a seam between every pair of touching bits in every
-    renderer that antialiases, which is visible on the solid presets.
-    """
-    rows = PRESET_CELLS.get(preset)
-    if rows is None:
-        return None
-
-    out: list[tuple[int, int, int, int]] = []
-    open_runs: dict[tuple[int, int], int] = {}
-    for y, bits in enumerate(rows):
-        runs = set()
-        x = 0
-        while x < PATTERN_CELL_BITS:
-            if bits & (1 << (PATTERN_CELL_BITS - 1 - x)):
-                start = x
-                while x < PATTERN_CELL_BITS and bits & (1 << (PATTERN_CELL_BITS - 1 - x)):
-                    x += 1
-                runs.add((start, x - start))
-            else:
-                x += 1
-        for run in [run for run in open_runs if run not in runs]:
-            top = open_runs.pop(run)
-            out.append((run[0], top, run[1], y - top))
-        for run in runs:
-            open_runs.setdefault(run, y)
-    for run, top in open_runs.items():
-        out.append((run[0], top, run[1], PATTERN_CELL_BITS - top))
-    return sorted(out)

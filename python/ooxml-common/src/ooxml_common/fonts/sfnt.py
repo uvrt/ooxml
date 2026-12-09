@@ -1,16 +1,7 @@
-"""Just enough TrueType to measure a font and to give it the name a deck calls it by.
+"""Just enough TrueType to give a face the name a document calls it by, standard library only.
 
-This exists because of the invariant the rest of the font subsystem is built on: **we
-measure with what we draw with.**  An extracted embedded face has to reach text
-measurement, and measurement runs inside ``convert_pptx_to_svg``, which is
-standard-library-only.  ``fontTools`` would do all of this and more, but it lives behind
-``pptx2svg[measure]``, and making embedded fonts depend on an extra would mean a bare
-install draws the deck's own face at guessed widths -- precisely the right-glyphs,
-wrong-line-breaks failure recorded against ``--font-dir`` in the roadmap.
-
-So: a table directory reader, ``head``/``hhea``/``maxp``/``OS/2``/``hmtx``/``cmap``/``name``,
-and a writer.  Around 300 lines, against the 4700 lines of C it took to *decompress* the
-same file.  Nothing here interprets an outline.
+A table directory reader (:func:`read_tables`) and a writer (:func:`write_sfnt`).  Nothing
+here interprets an outline.
 
 The other half is :func:`relabel`, which is not a convenience.  See its docstring.
 """
@@ -18,32 +9,12 @@ The other half is :func:`relabel`, which is not a convenience.  See its docstrin
 from __future__ import annotations
 
 import struct
-from dataclasses import dataclass
 
-__all__ = ["SfntError", "SfntFace", "read_sfnt", "read_tables", "relabel", "write_sfnt"]
+__all__ = ["SfntError", "read_tables", "relabel", "write_sfnt"]
 
 
 class SfntError(Exception):
     """A font file could not be read."""
-
-
-@dataclass(frozen=True)
-class SfntFace:
-    """The parts of a font this library needs, and the raw tables to write back out."""
-
-    tables: dict[bytes, bytes]
-    units_per_em: int
-    #: ``hhea``, not ``OS/2.sTypo*``: the first-baseline rule in
-    #: :mod:`pptx2svg.text.measure` was calibrated against PowerPoint using hhea's
-    #: descent, and the two disagree (Arial -434 vs -431, Carlito -550 vs -512).
-    ascender: int
-    descender: int
-    fs_type: int
-    weight_class: int
-    family_name: str
-    subfamily_name: str
-    #: Unicode code point -> advance width in font units.
-    advances: dict[int, int]
 
 
 # --------------------------------------------------------------------------------------
@@ -77,232 +48,6 @@ def read_tables(data: bytes) -> dict[bytes, bytes]:
     return tables
 
 
-#: The old name, kept for pptx2svg's and docx2svg's tests until they move.
-_directory = read_tables
-
-
-def read_sfnt(data: bytes) -> SfntFace:
-    """Parse a TrueType/OpenType file into the pieces measurement and relabelling need."""
-    tables = read_tables(data)
-    for required in (b"head", b"hhea", b"maxp", b"hmtx"):
-        if required not in tables:
-            raise SfntError(f"font has no {required.decode()} table")
-
-    head = tables[b"head"]
-    if len(head) < 54:
-        raise SfntError("head table is too short")
-    units_per_em = struct.unpack_from(">H", head, 18)[0]
-    if not units_per_em:
-        raise SfntError("head table declares unitsPerEm of 0")
-
-    hhea = tables[b"hhea"]
-    if len(hhea) < 36:
-        raise SfntError("hhea table is too short")
-    ascender, descender = struct.unpack_from(">hh", hhea, 4)
-    num_h_metrics = struct.unpack_from(">H", hhea, 34)[0]
-
-    maxp = tables[b"maxp"]
-    if len(maxp) < 6:
-        raise SfntError("maxp table is too short")
-    num_glyphs = struct.unpack_from(">H", maxp, 4)[0]
-
-    os2 = tables.get(b"OS/2", b"")
-    # A font with no OS/2 table states no restriction; the spec's default is installable
-    # embedding, which is also how LibreOffice treats one it cannot read.
-    fs_type = struct.unpack_from(">H", os2, 8)[0] if len(os2) >= 10 else 0
-    weight_class = struct.unpack_from(">H", os2, 4)[0] if len(os2) >= 6 else 400
-
-    advances = _advances(tables[b"hmtx"], num_h_metrics, num_glyphs, tables.get(b"cmap"))
-    family, subfamily = _names(tables.get(b"name"))
-
-    return SfntFace(
-        tables=tables,
-        units_per_em=units_per_em,
-        ascender=ascender,
-        descender=descender,
-        fs_type=fs_type,
-        weight_class=weight_class,
-        family_name=family,
-        subfamily_name=subfamily,
-        advances=advances,
-    )
-
-
-def _advances(
-    hmtx: bytes, num_h_metrics: int, num_glyphs: int, cmap: bytes | None
-) -> dict[int, int]:
-    if not num_h_metrics or cmap is None:
-        return {}
-    per_glyph = [
-        struct.unpack_from(">H", hmtx, 4 * i)[0]
-        for i in range(min(num_h_metrics, len(hmtx) // 4))
-    ]
-    if not per_glyph:
-        return {}
-    # Glyphs past numberOfHMetrics all share the last advance: that is the point of the
-    # field, and it is how a monospaced face's hmtx stays four bytes long.
-    last = per_glyph[-1]
-    result: dict[int, int] = {}
-    for code_point, glyph_id in _cmap(cmap).items():
-        if glyph_id >= num_glyphs:
-            continue
-        result[code_point] = per_glyph[glyph_id] if glyph_id < len(per_glyph) else last
-    return result
-
-
-def _cmap(data: bytes) -> dict[int, int]:
-    """Code point -> glyph id, from the best subtable present."""
-    if len(data) < 4:
-        return {}
-    count = struct.unpack_from(">H", data, 2)[0]
-    best: tuple[int, int] | None = None
-    for i in range(count):
-        entry = 4 + 8 * i
-        if entry + 8 > len(data):
-            break
-        platform, encoding, offset = struct.unpack_from(">HHI", data, entry)
-        # Preference order: full Unicode, then BMP Unicode, then Windows symbol, then
-        # anything else.  A symbol font -- Wingdings and its relatives -- has only (3, 0).
-        if (platform, encoding) in ((3, 10), (0, 4), (0, 6)):
-            rank = 3
-        elif (platform, encoding) in ((3, 1), (0, 3), (0, 2), (0, 1), (0, 0)):
-            rank = 2
-        elif (platform, encoding) == (3, 0):
-            rank = 1
-        else:
-            rank = 0
-        if best is None or rank > best[0]:
-            best = (rank, offset)
-    if best is None:
-        return {}
-    rank, offset = best
-    mapping = _cmap_subtable(data, offset)
-    if rank == 1:
-        # Windows symbol subtables live in the private-use block at 0xF000, but decks
-        # address those characters as plain 0x20-0xFF, so publish both spellings.
-        for code_point in list(mapping):
-            if 0xF000 <= code_point <= 0xF0FF:
-                mapping.setdefault(code_point & 0xFF, mapping[code_point])
-    return mapping
-
-
-#: Upper bound on how many code points one subtable may map.
-#:
-#: Unicode has 0x110000 of them, so a well-formed font cannot exceed this.  The bound is
-#: here because a deck is untrusted input and both variable-length subtable formats invite
-#: a cheap denial of service: a format 12 header can declare four billion groups, and a
-#: format 4 segment can span 65,536 code points, so a kilobyte of malicious cmap can ask
-#: for hours of work.  Truncating is the right failure -- a font this malformed has no
-#: meaningful advance widths to lose.
-_MAX_MAPPED = 0x110000
-
-#: The most codes a format 4 subtable maps: its codes are 16-bit.
-_MAX_MAPPED_16 = 0x10000
-
-
-def _cmap_subtable(data: bytes, offset: int) -> dict[int, int]:
-    if offset + 4 > len(data):
-        return {}
-    fmt = struct.unpack_from(">H", data, offset)[0]
-    if fmt == 0:
-        if offset + 262 > len(data):
-            return {}
-        return {i: data[offset + 6 + i] for i in range(256) if data[offset + 6 + i]}
-    if fmt == 4:
-        return _cmap_format4(data, offset)
-    if fmt == 6:
-        if offset + 10 > len(data):
-            return {}
-        first, count = struct.unpack_from(">HH", data, offset + 6)
-        out = {}
-        for i in range(count):
-            at = offset + 10 + 2 * i
-            if at + 2 > len(data):
-                break
-            glyph = struct.unpack_from(">H", data, at)[0]
-            if glyph:
-                out[first + i] = glyph
-        return out
-    if fmt == 12:
-        return _cmap_format12(data, offset)
-    return {}
-
-
-def _cmap_format4(data: bytes, offset: int) -> dict[int, int]:
-    if offset + 14 > len(data):
-        return {}
-    seg_x2 = struct.unpack_from(">H", data, offset + 6)[0]
-    segments = seg_x2 // 2
-    ends = offset + 14
-    starts = ends + seg_x2 + 2
-    deltas = starts + seg_x2
-    ranges = deltas + seg_x2
-    if ranges + seg_x2 > len(data):
-        return {}
-    # Segments claiming more than the 16-bit codespace in all are laid over each other
-    # (the format states them sorted and apart): refused before any is read, since
-    # ``_MAX_MAPPED`` counts distinct codes and never stops segments repeating the same ones.
-    claimed = 0
-    for i in range(segments):
-        end = struct.unpack_from(">H", data, ends + 2 * i)[0]
-        start = struct.unpack_from(">H", data, starts + 2 * i)[0]
-        if start <= end and not (start == 0xFFFF and end == 0xFFFF):
-            claimed += end - start + 1
-    if claimed > _MAX_MAPPED_16:
-        return {}
-    out: dict[int, int] = {}
-    for i in range(segments):
-        end = struct.unpack_from(">H", data, ends + 2 * i)[0]
-        start = struct.unpack_from(">H", data, starts + 2 * i)[0]
-        delta = struct.unpack_from(">h", data, deltas + 2 * i)[0]
-        range_offset = struct.unpack_from(">H", data, ranges + 2 * i)[0]
-        if start > end or (start == 0xFFFF and end == 0xFFFF):
-            continue
-        for code_point in range(start, end + 1):
-            if range_offset == 0:
-                glyph = (code_point + delta) & 0xFFFF
-            else:
-                at = ranges + 2 * i + range_offset + 2 * (code_point - start)
-                if at + 2 > len(data):
-                    continue
-                glyph = struct.unpack_from(">H", data, at)[0]
-                if glyph:
-                    glyph = (glyph + delta) & 0xFFFF
-            if glyph:
-                out[code_point] = glyph
-            if len(out) >= _MAX_MAPPED:
-                return out
-    return out
-
-
-def _cmap_format12(data: bytes, offset: int) -> dict[int, int]:
-    if offset + 16 > len(data):
-        return {}
-    groups = struct.unpack_from(">I", data, offset + 12)[0]
-    # As format 4: groups claiming more than the codespace in all are refused first.
-    claimed = 0
-    for i in range(min(groups, max(0, (len(data) - offset - 16) // 12))):
-        start, end, _ = struct.unpack_from(">III", data, offset + 16 + 12 * i)
-        if start <= end <= 0x10FFFF:
-            claimed += end - start + 1
-    if claimed > _MAX_MAPPED:
-        return {}
-    out: dict[int, int] = {}
-    for i in range(groups):
-        at = offset + 16 + 12 * i
-        if at + 12 > len(data):
-            break
-        start, end, glyph = struct.unpack_from(">III", data, at)
-        if end < start or end > 0x10FFFF:
-            continue
-        end = min(end, start + _MAX_MAPPED - len(out) - 1)
-        for code_point in range(start, end + 1):
-            out[code_point] = glyph + (code_point - start)
-        if len(out) >= _MAX_MAPPED:
-            break
-    return out
-
-
 #: ``name`` records this library reads or replaces.  1/2 are the RIBBI family and style,
 #: 4 the full name, 6 the PostScript name, 16/17 the typographic family and style, which
 #: override 1/2 for a family with more than four cuts.
@@ -328,30 +73,6 @@ def _name_records(data: bytes | None):
         )
         start = string_offset + offset
         yield platform, encoding, language, name_id, data[start : start + length]
-
-
-def _decode_name(platform: int, encoding: int, raw: bytes) -> str:
-    if platform in (0, 3) or (platform == 2 and encoding == 1):
-        return raw.decode("utf-16-be", "replace")
-    return raw.decode("mac-roman" if platform == 1 else "latin-1", "replace")
-
-
-def _names(data: bytes | None) -> tuple[str, str]:
-    family = subfamily = ""
-    typographic_family = typographic_subfamily = ""
-    for platform, encoding, _language, name_id, raw in _name_records(data):
-        value = _decode_name(platform, encoding, raw)
-        if not value:
-            continue
-        if name_id == _NAME_FAMILY and not family:
-            family = value
-        elif name_id == _NAME_SUBFAMILY and not subfamily:
-            subfamily = value
-        elif name_id == _NAME_TYPOGRAPHIC_FAMILY and not typographic_family:
-            typographic_family = value
-        elif name_id == _NAME_TYPOGRAPHIC_SUBFAMILY and not typographic_subfamily:
-            typographic_subfamily = value
-    return (typographic_family or family), (typographic_subfamily or subfamily)
 
 
 # --------------------------------------------------------------------------------------
@@ -498,7 +219,7 @@ def _rebuild_name(data: bytes | None, family: str, style: str) -> bytes:
     replacements = {
         _NAME_FAMILY: family,
         _NAME_SUBFAMILY: style,
-        _NAME_UNIQUE_ID: f"pptx2svg embedded: {full}",
+        _NAME_UNIQUE_ID: f"relabelled: {full}",
         _NAME_FULL: full,
         _NAME_POSTSCRIPT: _postscript_name(family, style),
     }

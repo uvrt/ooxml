@@ -1,5 +1,5 @@
 //! Owns: a deck's text bodies laid out, kept across its versions ([`LayoutMemo`], an open
-//! deck's, which its session holds): each body's layout by where it is (the slide, its layer
+//! deck's, which its session holds): each body's layout by where it is (the sheet, its layer
 //! and its shape's index path), kept with everything the layout is made from -- the body as
 //! the layout reads it (its text, its fields evaluated, its inherited style resolved), its
 //! frame and what it is measured with ([`MeasureKey`]). A body is laid out again only where
@@ -17,11 +17,11 @@ use ooxml_drawingml::drawable::{Paragraph, TextBody, TextRun, Transform};
 use ooxml_drawingml::layout::{LaidLine, TextLayout};
 use std::sync::{Arc, Mutex, PoisonError};
 
-/// Where a body is laid out: the slide's part, the layer its shape is on and the shape's
+/// Where a body is laid out: the sheet's own part (a slide's, or a template view's), the layer its shape is on and the shape's
 /// index path in that layer's tree.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct BodyAt {
-    slide: String,
+    sheet: String,
     layer: Layer,
     path: Vec<usize>,
 }
@@ -87,18 +87,18 @@ impl LayoutMemo {
     }
 
     /// The layout of `text` in `frame` measured as `measure` says, of the body on `layer` at
-    /// `path` of the slide `slide`: the one kept where it was laid out from the same body,
+    /// `path` of the sheet `sheet`: the one kept where it was laid out from the same body,
     /// frame and measure, else `lay_out`'s (laid out outside the lock, and kept).
     pub(crate) fn laid(
         &self,
-        (slide, layer, path): (&str, Layer, &[usize]),
+        (sheet, layer, path): (&str, Layer, &[usize]),
         text: TextBody,
         frame: &Transform,
         measure: &Arc<MeasureKey>,
         lay_out: impl FnOnce(&TextBody) -> TextLayout<'static>,
     ) -> TextLayout<'static> {
         let at = BodyAt {
-            slide: slide.to_owned(),
+            sheet: sheet.to_owned(),
             layer,
             path: path.to_vec(),
         };
