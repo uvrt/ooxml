@@ -22,6 +22,7 @@ use ooxml_drawingml::resolve::Resolved;
 use ooxml_drawingml::text::TextBody;
 use ooxml_drawingml::tree::Node;
 use ooxml_drawingml::units::px_to_emu;
+use ooxml_render::POWERPOINT;
 use ooxml_text::DrawingMeasure;
 
 /// A rectangle on the slide, EMU: left, top, right, bottom.
@@ -287,7 +288,7 @@ fn ink(fit: &TextFit, fitting: &Fitting<'_>) -> Option<Rect> {
             .get(line.paragraph)
             .and_then(|p| p.properties.margin_left)
             .map_or(0.0, ooxml_drawingml::units::emu_to_px);
-        let width = line.width;
+        let width = line.drawn_width();
         let start = match line.anchor {
             Anchor::Start => line.x,
             Anchor::Middle => line.x - width / 2.0,
@@ -306,7 +307,8 @@ fn ink(fit: &TextFit, fitting: &Fitting<'_>) -> Option<Rect> {
     let tallest = column_tallest(fit, column, fitting.measure);
     let text = column.text_height;
     let inner = d.height - d.top - d.bottom;
-    let top = match body.properties.anchor.as_str() {
+    let anchor = ooxml_drawingml::layout::justify::vertical_anchor(&body.properties.anchor, POWERPOINT.justify);
+    let top = match anchor {
         "ctr" => d.top + (inner - text) / 2.0,
         "b" => d.height - d.bottom - text,
         _ => d.top,

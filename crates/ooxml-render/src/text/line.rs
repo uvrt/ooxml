@@ -2,7 +2,8 @@
 //! it calls): a run's spans split by script with their faces and styles, chunks started at
 //! tab stops and at a change to a face that may not draw the run, italic runs in a face
 //! with no italic sheared out of the flow, hyperlinks, and the line's advance kept on
-//! whichever span comes first; a line's highlights.
+//! whichever span comes first; a justified line's text after its last tab spread by SVG's
+//! `word-spacing` and `letter-spacing` as the layout says ([`Spread`]); a line's highlights.
 //!
 //! Must not: decide where a line breaks, where it stands or how tall it is (the layout,
 //! `ooxml_drawingml::layout`, does).
@@ -12,11 +13,12 @@ use crate::rules::SyntheticBold;
 use crate::units::emu_to_px;
 use ooxml_drawingml::drawable::{Colour, RunProperties};
 use ooxml_drawingml::layout::metrics::{faces, size_or};
-use ooxml_drawingml::layout::Dy;
+use ooxml_drawingml::layout::{Dy, Spread};
 use ooxml_drawingml::text::TabStop;
 use ooxml_drawingml::units::PX_PER_PT;
 use ooxml_fonts::symbols::{symbol_face, translate, FALLBACK_FAMILIES};
 use ooxml_fonts::{font_family_value, office_metrics_for};
+use ooxml_scene::factor;
 use ooxml_scene::markup::{Attr, Element, Op, Sep, Tag, Value};
 use ooxml_text::script::is_cjk;
 
@@ -90,12 +92,51 @@ fn chunk_key(family: Option<&String>, text: &str) -> Key {
     }
 }
 
-/// One span of a run: its face stack, styles, text, and whether it is sheared.
+/// One span of a run: its face stack, styles, text, whether it is sheared, and what a
+/// justified line's spread adds to its advance.
 struct Span {
     family: Option<String>,
     styles: Vec<Attr>,
     text: String,
     oblique: bool,
+    extra: f64,
+}
+
+/// `spans` widened by `spread`: its `word-spacing` and `letter-spacing`, and the advance they
+/// add. Written to ten significant digits, not the drawing's three decimals: each character
+/// adds the value again, and a line's glyphs stand where the layout put them only if the
+/// rounding does not add up along it.
+fn spread_spans(spans: &mut [Span], spread: Spread) {
+    let exact = |name, value| Attr {
+        name,
+        value: Value::Word(factor(value)),
+    };
+    for span in spans {
+        if spread.space != 0.0 {
+            span.styles.push(exact("word-spacing", spread.space));
+        }
+        if spread.letter != 0.0 {
+            span.styles.push(exact("letter-spacing", spread.letter));
+        }
+        span.extra = spread.extra(&span.text);
+    }
+}
+
+/// Each segment's text after the line's last tab: what a spread widens.
+fn spread_parts<'s>(segments: &'s [Segment<'_>]) -> Vec<&'s str> {
+    let mut out = vec![""; segments.len()];
+    for (i, s) in segments.iter().enumerate().rev() {
+        if let Some(k) = s.text.rfind('\t') {
+            if let Some(part) = out.get_mut(i) {
+                *part = s.text.get(k + 1..).unwrap_or("");
+            }
+            break;
+        }
+        if let Some(part) = out.get_mut(i) {
+            *part = &s.text;
+        }
+    }
+    out
 }
 
 fn needs_script_split(p: &RunProperties) -> bool {
@@ -321,6 +362,7 @@ fn spans(segment: &Segment<'_>, scale: f64, painter: &Painter<'_>, default: f64)
                 styles,
                 text,
                 oblique,
+                extra: 0.0,
             }
         })
         .collect()
@@ -431,6 +473,8 @@ pub struct LineContext<'a> {
     pub scale: f64,
     /// The line's baseline below the body's first.
     pub baseline: f64,
+    /// How its text after its last tab is spread (a justified line).
+    pub spread: Option<Spread>,
 }
 
 /// One line's spans, starting a chunk at every tab and at a change of face.
@@ -460,11 +504,16 @@ pub fn render_line(
         }
     }
     let honour_tabs = line.anchor == "start" && pieces.iter().any(Option::is_none);
+    let last_tab = pieces.iter().rposition(Option::is_none);
     let planned: Vec<Option<(Segment<'_>, Vec<Span>)>> = pieces
         .into_iter()
-        .map(|p| {
+        .enumerate()
+        .map(|(k, p)| {
             p.map(|s| {
-                let sp = spans(&s, line.scale, painter, line.default_size);
+                let mut sp = spans(&s, line.scale, painter, line.default_size);
+                if let (Some(spread), true) = (line.spread, last_tab.is_none_or(|t| k > t)) {
+                    spread_spans(&mut sp, spread);
+                }
                 (s, sp)
             })
         })
@@ -497,7 +546,7 @@ pub fn render_line(
                     line.default_size,
                     line.scale,
                     painter,
-                )
+                ) + span.extra
             })
             .sum();
         match line.anchor {
@@ -566,7 +615,7 @@ fn chunked(
         let mut content = Vec::new();
         for span in spans {
             let text = measured(segment, &span.text, painter);
-            let width = text_width(text, segment.properties, line.default_size, line.scale, painter);
+            let width = text_width(text, segment.properties, line.default_size, line.scale, painter) + span.extra;
             if span.oblique && chunk_anchor == "start" {
                 obliques.push(Oblique {
                     x: cursor,
@@ -637,22 +686,37 @@ impl Highlight {
     }
 }
 
-/// Rectangles behind the highlighted runs of a line anchored at `x`.
+/// Rectangles behind the highlighted runs of a line anchored at `x`, `spread` widening its
+/// text after its last tab (the last character's gap, past the line's end, left out).
 pub fn line_highlights(
     segments: &[Segment<'_>],
-    x: f64,
-    anchor: &str,
+    (x, anchor): (f64, &str),
     baseline: f64,
     sizes: (f64, f64),
+    spread: Option<Spread>,
     painter: &Painter<'_>,
 ) -> Vec<Highlight> {
     if !segments.iter().any(|s| s.properties.highlight.is_some()) {
         return Vec::new();
     }
     let (default, scale) = sizes;
+    let parts = spread_parts(segments);
+    let last = segments.len().saturating_sub(1);
     let widths: Vec<f64> = segments
         .iter()
-        .map(|s| text_width(&s.text, s.properties, default, scale, painter))
+        .zip(&parts)
+        .enumerate()
+        .map(|(i, (s, part))| {
+            let extra = spread.map_or(0.0, |spread| {
+                let trailing = if i == last && !part.is_empty() {
+                    spread.letter
+                } else {
+                    0.0
+                };
+                spread.extra(part) - trailing
+            });
+            text_width(&s.text, s.properties, default, scale, painter) + extra
+        })
         .collect();
     let total: f64 = widths.iter().sum();
     let mut left = match anchor {

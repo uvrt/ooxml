@@ -143,11 +143,11 @@ pub fn chart_space(root: &Element) -> Option<Chart> {
     })
 }
 
-/// `c:plotArea/c:layout/c:manualLayout` where it places the plot by its edges (`xMode` and
-/// `yMode` `edge`; a factor offsets the automatic layout, which is not read); `None` for an
-/// automatic layout, a factor, or edges that are not numbers.
-fn manual_layout(plot_area: &Element) -> Option<ManualLayout> {
-    let manual = child(child(plot_area, "layout")?, "manualLayout")?;
+/// `owner`'s (a plot area's or a legend's) `c:layout/c:manualLayout` where it places it by its
+/// edges (`xMode` and `yMode` `edge`; a factor offsets the automatic layout, which is not
+/// read); `None` for an automatic layout, a factor, or edges that are not numbers.
+fn manual_layout(owner: &Element) -> Option<ManualLayout> {
+    let manual = child(child(owner, "layout")?, "manualLayout")?;
     let value = |name: &str| child(manual, name).and_then(|n| attr(n, "val"));
     let edge = |name: &str| value(name) == Some("edge");
     let number = |name: &str| value(name)?.trim().parse::<f64>().ok().filter(|v| v.is_finite());
@@ -458,6 +458,7 @@ fn legend(node: c::Legend<'_>) -> Legend {
         fill: sp_fill(sp_pr),
         outline: sp_outline(sp_pr),
         deleted_entries: deleted,
+        layout: manual_layout(node.element()),
     }
 }
 

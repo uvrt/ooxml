@@ -40,7 +40,7 @@ use ooxml_slides::provenance::{after_cells, after_column_delete, after_column_in
 use ooxml_slides::table::format::{self, Border, Side};
 use ooxml_slides::table::structure::{self, StructureError};
 use ooxml_slides::table::{self as model, table_of, Region};
-use ooxml_slides::Sheet;
+use ooxml_slides::{Deck, Sheet};
 use ooxml_tools::written::Written;
 use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_xml::owned::Owned;
@@ -52,7 +52,7 @@ const WHERE: &str = "tools-slides:edit_table";
 
 /// `ppt_edit_table`.
 pub fn edit_table(args: &EditTable, call: &DeckCall<'_>) -> ToolResult<Value> {
-    let found = match found_table(call, &args.target) {
+    let found = match found_table(call.deck, &args.target) {
         Ok(found) => found,
         Err(error) => return ToolResult::failed(error),
     };
@@ -120,15 +120,15 @@ fn address(found: &Found) -> String {
 /// # Errors
 /// 0.1's: the shape not found; a shape that holds no table, `invalid_arguments` at `target`
 /// offering the sheet's graphic frames.
-fn found_table(call: &DeckCall<'_>, target: &str) -> Result<Found, ToolError> {
-    let found = shape_at(call.deck, target, "target")?;
-    let element = found.element(call.deck);
+fn found_table(deck: &Deck, target: &str) -> Result<Found, ToolError> {
+    let found = shape_at(deck, target, "target")?;
+    let element = found.element(deck);
     if element.as_deref().and_then(table_of).is_some() {
         return Ok(found);
     }
     let kind = kind_word(element.as_deref().map_or("", local));
     let sheet = found.sheet.to_string();
-    let frames: Vec<String> = shape_options(call.deck, &found.part, &sheet)
+    let frames: Vec<String> = shape_options(deck, &found.part, &sheet)
         .into_iter()
         .filter(|o| o.contains("(graphic_frame"))
         .collect();
@@ -206,6 +206,8 @@ struct EditTableEdit<'a> {
     args: &'a EditTable,
     /// The values the host wrote into the cells' text by reference.
     written: &'a [Written],
+    /// The table: as the call found it, then as each prepare finds it again on the version
+    /// it runs on (another writer may have moved it to another part, or taken it out).
     found: &'a Found,
     measuring: Measuring<'a>,
     /// The cells' text from a source (`set_cells` with `from`).
@@ -215,7 +217,25 @@ struct EditTableEdit<'a> {
 }
 
 impl DeckEdit for EditTableEdit<'_> {
+    /// `set_cells` (not from a source) reads the table, its tags and its cells' text only.
+    fn reads_shapes_only(&self) -> bool {
+        self.args.action == EditTableAction::SetCells && self.from.is_none()
+    }
+
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
+        let found = found_table(working.deck(), &self.args.target)?;
+        let this = EditTableEdit {
+            found: &found,
+            retry: self.retry.clone(),
+            ..*self
+        };
+        this.prepared(working)
+    }
+}
+
+impl EditTableEdit<'_> {
+    /// [`DeckEdit::prepare`] on the table as this prepare found it.
+    fn prepared(&self, working: &mut Working) -> Result<Value, ToolError> {
         let found = self.found;
         let address = address(found);
         let frame = Spot::of(found, None);
@@ -529,6 +549,7 @@ impl EditTableEdit<'_> {
         before: &[i64],
     ) -> Result<(), ToolError> {
         let found = self.found;
+        working.reads_design(&found.part);
         let measured = table_text_heights(&working.deck_now()?, address, self.measuring)
             .filter(|h| h.len() == before.len())
             .unwrap_or_else(|| vec![0; before.len()]);
@@ -676,6 +697,7 @@ impl EditTableEdit<'_> {
     fn frame_to_rows(&self, working: &mut Working) -> Result<(), ToolError> {
         let found = self.found;
         let text = if matches!(found.sheet, Sheet::Slide(_)) {
+            working.reads_design(&found.part);
             table_text_heights(&working.deck_now()?, &address(found), self.measuring)
         } else {
             None

@@ -88,7 +88,7 @@ pub use table_shift::{Axis, Shift};
 
 use crate::items::descendants;
 use crate::SheetsError;
-use crate::{Cell, Value};
+use crate::{Area, Cell, Value};
 use ooxml_opc::{Limits, Package};
 use ooxml_xml::{Element, Tree};
 use sheet::SheetEdit;
@@ -597,6 +597,26 @@ impl WorkbookWriter {
             Some(root) => Some(Arc::clone(root)),
             None => self.package.tree(part)?.map(|tree| Arc::clone(tree.root())),
         })
+    }
+
+    /// Grow the table part `part` to `area`, its AutoFilter to the same less its `totals`
+    /// rows (xlsx-agent 0.1.43's `_grow`: rows appended below it).
+    ///
+    /// # Errors
+    /// [`SheetsError::InvalidWrite`] where there is no such table part; an area off the grid.
+    pub fn grow_table(&mut self, part: &str, area: Area, totals: u32) -> Result<(), SheetsError> {
+        let root = self
+            .table_root(part)?
+            .ok_or_else(|| SheetsError::InvalidWrite(format!("no table part {part}")))?;
+        let grown = tables::grown(&root, area, totals)?;
+        self.tables.insert(part.to_owned(), Arc::new(grown));
+        Ok(())
+    }
+
+    /// Whether a table part was changed (grown, shifted or its columns named again).
+    #[must_use]
+    pub fn tables_changed(&self) -> bool {
+        !self.tables.is_empty()
     }
 
     /// Name the columns of the tables of the sheet `name` after their header cells again

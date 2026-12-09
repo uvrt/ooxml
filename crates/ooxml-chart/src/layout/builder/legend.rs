@@ -76,11 +76,11 @@ impl<'a> Builder<'a> {
         Vec::new()
     }
 
-    fn legend_grid(&self, widths: &[f64]) -> (usize, usize) {
+    fn legend_grid(&self, widths: &[f64], area: Option<Rect>) -> (usize, usize) {
         if widths.is_empty() {
             return (1, 0);
         }
-        let cap = LEGEND_BAND_MAX_FRACTION * self.frame.width();
+        let cap = area.map_or(LEGEND_BAND_MAX_FRACTION * self.frame.width(), |a| a.width());
         if pymath::sum(widths.iter().copied()) <= cap {
             return (1, widths.len());
         }
@@ -107,7 +107,7 @@ impl<'a> Builder<'a> {
     /// The band a legend above or below the plot takes.
     pub fn legend_band_height(&mut self, font: &ChartFont, per_point: bool) -> f64 {
         let widths = self.legend_entry_widths(font, per_point);
-        let (rows, _) = self.legend_grid(&widths);
+        let (rows, _) = self.legend_grid(&widths, None);
         let pad = LEGEND_BAND_PAD_PT - if rows > 1 { LEGEND_WRAP_BAND_TRIM_PT } else { 0.0 };
         #[allow(clippy::cast_precision_loss)]
         let rows_f = rows as f64;
@@ -181,7 +181,7 @@ impl<'a> Builder<'a> {
         let box_ = font.box_;
         let (swatch, gap) = self.legend_key_size(&font);
         let top_column = position == "tr" && self.rules.top_right_legend == TopRightLegendRule::Column;
-        if matches!(position, "b" | "t" | "tr") && !top_column {
+        if (matches!(position, "b" | "t" | "tr") && !top_column) || self.legend_box().is_some() {
             self.draw_legend_band(position, &mut entries, &font, (swatch, gap));
             return;
         }
@@ -194,7 +194,7 @@ impl<'a> Builder<'a> {
         } else if position == "l" {
             self.frame.left + EDGE_INSET_PT
         } else {
-            rect.right + second_band + LEGEND_SIDE_LEAD_EM * box_.size
+            self.beside.legend.unwrap_or(rect.right) + second_band + LEGEND_SIDE_LEAD_EM * box_.size
         };
         let column = self.legend_side_metrics(&font, per_point).1;
         let lines = entries
@@ -270,8 +270,22 @@ impl<'a> Builder<'a> {
         kept
     }
 
+    /// The rectangle a legend's manual layout places it in (chart-manual-legend-2026-12-09,
+    /// `chart-layout-powerpoint.json`, strip-inner).
+    fn legend_box(&self) -> Option<Rect> {
+        let layout = self.chart.legend.as_ref().and_then(|l| l.layout);
+        layout
+            .filter(|_| self.rules.manual_legend_layout)
+            .map(|m| self.placed(m))
+    }
+
+    /// A legend in a band above or below the plot, its rows centred across the frame; or, at
+    /// any position, in the box its manual layout states: its rows centred in it and the
+    /// entries spread over its width.
     fn draw_legend_band(&mut self, position: &str, entries: &mut [Series], font: &ChartFont, key: (f64, f64)) {
         let (swatch, gap) = key;
+        let placed = self.legend_box();
+        let area = placed.unwrap_or(self.frame);
         let box_ = font.box_;
         let cell = self.legend_key_cell(font);
         let widths: Vec<f64> = entries
@@ -279,12 +293,14 @@ impl<'a> Builder<'a> {
             .map(|e| cell + font.width(e.name.as_deref().unwrap_or("")))
             .collect();
         let total = pymath::sum(widths.iter().copied());
-        let (rows, columns) = self.legend_grid(&widths);
+        let (rows, columns) = self.legend_grid(&widths, placed);
         let pitch = legend_row_pitch(&box_, 1);
         let inside = pitch / 2.0 + box_.ink_centre();
         #[allow(clippy::cast_precision_loss)]
         let (rows_f, columns_f) = (rows as f64, columns as f64);
-        let first = if position == "b" {
+        let first = if let Some(placed) = placed {
+            placed.top + (placed.height() - rows_f * pitch) / 2.0 + inside
+        } else if position == "b" {
             let pad = LEGEND_BAND_PAD_PT - if rows > 1 { LEGEND_WRAP_BAND_TRIM_PT } else { 0.0 };
             self.frame.bottom - pad - pitch + inside - (rows_f - 1.0) * pitch
         } else {
@@ -298,7 +314,7 @@ impl<'a> Builder<'a> {
         };
         if rows > 1 {
             let column = widths.iter().copied().fold(f64::NEG_INFINITY, py_max);
-            let start = self.frame.left + (self.frame.width() - columns_f * column) / 2.0 + LEGEND_HORIZONTAL_OFFSET_PT;
+            let start = area.left + (area.width() - columns_f * column) / 2.0 + LEGEND_HORIZONTAL_OFFSET_PT;
             for (index, item) in entries.iter().enumerate() {
                 let (row, slot) = (index / columns.max(1), index % columns.max(1));
                 #[allow(clippy::cast_precision_loss)]
@@ -314,15 +330,19 @@ impl<'a> Builder<'a> {
             }
             return;
         }
-        let slack = py_min(
-            LEGEND_ENTRY_SLACK * total,
-            LEGEND_BAND_MAX_FRACTION * self.frame.width() - total,
-        );
+        let slack = if placed.is_some() {
+            area.width() - total
+        } else {
+            py_min(
+                LEGEND_ENTRY_SLACK * total,
+                LEGEND_BAND_MAX_FRACTION * self.frame.width() - total,
+            )
+        };
         #[allow(clippy::cast_precision_loss)]
         let count = entries.len() as f64;
         let entry_gap = py_max(slack, 0.0) / (count + 1.0);
         let run = total + entry_gap * (count - 1.0);
-        let mut x = self.frame.left + (self.frame.width() - run) / 2.0 + LEGEND_HORIZONTAL_OFFSET_PT;
+        let mut x = area.left + (area.width() - run) / 2.0 + LEGEND_HORIZONTAL_OFFSET_PT;
         for (item, width) in entries.iter().zip(widths.iter()) {
             let entry = Entry {
                 x: x + (cell - swatch) / 2.0,

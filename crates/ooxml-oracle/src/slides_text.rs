@@ -88,8 +88,13 @@ fn column(layout: &TextLayout<'_>, c: &Column) -> J {
                         .map_or(J::Null, |b| json!({"text": b.text, "x": b.x, "size": b.text_size})),
                 ),
             };
-            json!({"paragraph": l.paragraph, "x": l.x, "anchor": l.anchor.svg(), "dy": dy(l.dy),
-                   "baseline": l.baseline, "runs": runs, "bullet": bullet})
+            let mut line = json!({"paragraph": l.paragraph, "x": l.x, "anchor": l.anchor.svg(), "dy": dy(l.dy),
+                   "baseline": l.baseline, "runs": runs, "bullet": bullet});
+            // a justified line's spread, where it has one (none on most lines: left out)
+            if let (Some(s), Some(fields)) = (l.spread, line.as_object_mut()) {
+                fields.insert("spread".into(), json!({"space": s.space, "letter": s.letter}));
+            }
+            line
         })
         .collect();
     let d = &c.dims;

@@ -9,7 +9,7 @@
 use super::strings::decode_xstring;
 use crate::address::{column_letters, format_range, Span};
 use crate::cells::area_of;
-use crate::items::local;
+use crate::items::{is, leading_text, local};
 use crate::redact::Redaction;
 use crate::Area;
 use ooxml_base::pystr::casefold;
@@ -148,6 +148,25 @@ pub(crate) fn read_table(
 
 /// Column names as a region uses them: a blank name, or one two columns share (case aside),
 /// becomes the column's letter (`Column F`), with a flag at `place`.
+/// The calculated columns of the table part whose root is `root`: each `tableColumn`'s place
+/// and its `calculatedColumnFormula`'s text (lxml's `.text`), where it has one that is not an
+/// array formula (`array` `1` or `true`).
+pub(crate) fn calculated(root: &Element) -> Vec<(usize, String)> {
+    let Some(columns) = root.child_elements().find(|e| is(e, "tableColumns")) else {
+        return Vec::new();
+    };
+    columns
+        .child_elements()
+        .filter(|c| is(c, "tableColumn"))
+        .enumerate()
+        .filter_map(|(n, column)| {
+            let formula = column.child_elements().find(|e| is(e, "calculatedColumnFormula"))?;
+            let text = leading_text(formula)?;
+            (!matches!(formula.attribute(None, "array"), Some("1" | "true"))).then_some((n, text))
+        })
+        .collect()
+}
+
 fn name_columns(names: &[String], first_column: u32, flags: &mut Vec<(String, String)>, place: &str) -> Vec<String> {
     let mut seen: HashMap<String, usize> = HashMap::new();
     for name in names.iter().filter(|n| !n.is_empty()) {
