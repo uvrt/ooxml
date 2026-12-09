@@ -16,7 +16,7 @@ pub mod add_shape;
 pub mod arrange;
 pub(crate) mod fit;
 pub(crate) mod frames;
-mod glued;
+pub(crate) mod glued;
 pub(crate) mod moving;
 pub mod set_shape;
 

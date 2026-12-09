@@ -67,6 +67,18 @@ id = "fallback-follows-windows-2026-12-03"
 reason = "font fallback follows Windows PowerPoint for every script (observations/windows/); the user's decision"
 
 [[decision]]
+id = "follow-frame-box-xfrm-2026-12-09"
+reason = "ppt_follow_sample: a placeholder filled with a graphic frame compares the sample's box as a p:xfrm with the frame's p:xfrm, so an unmoved frame reports no box (0.1 compared a:xfrm with p:xfrm); main's ruling on T5e-3b"
+
+[[decision]]
+id = "follow-no-stray-rels-2026-12-09"
+reason = "ppt_follow_sample: a sample run's hyperlinks are dropped before its formatting is brought, so their relationships are not carried and none is left stray in the copy's rels (0.1 left them); main's ruling on T5e-3b"
+
+[[decision]]
+id = "follow-restack-reported-2026-12-09"
+reason = "ppt_follow_sample: a restack that writes a copy is reported, the fewest shapes it moves each with what \"order\" (0.1 wrote it unreported); main's ruling on T5e-3b"
+
+[[decision]]
 id = "image-cache-bytes-per-document-2026-12-08"
 reason = "Limits.image_cache_bytes bounds each document's image store, not one store for the whole host as 0.1's toolbox did, since sessions can live in separate worker processes; main's ruling"
 

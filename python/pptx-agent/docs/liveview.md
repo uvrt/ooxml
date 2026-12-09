@@ -49,6 +49,13 @@ for slide in client.changed(answer):
 - Date and time fields are written as `render` draws them: at the call's date (else the
   session's clock), in the call's locale's language, else the session's, else en-US's. A
   field whose run names a language with its own formats is written in that one.
+- A deck's `token` is written `<session nonce>-<seq>~<key>`: `key` names what the date fields
+  of the client's drawing show (a short hash of each field's text there). When a call's date
+  or language makes them show something else, the answer adds, on each slide that may show a
+  date field, the groups that differ from the client's drawing, as the call draws them
+  (every group of those slides where the key is not known, as with a token of no key). A
+  clock that moved without changing what they show sends nothing more. Two clients in
+  different languages each get their own.
 
 ## Applying an answer
 

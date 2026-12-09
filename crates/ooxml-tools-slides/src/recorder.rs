@@ -56,4 +56,10 @@ impl DeckEditor for Recorder {
         }
         Ok(Edited { out, changed: true })
     }
+
+    fn preview(&self, edit: &dyn DeckEdit) -> Result<serde_json::Value, ToolError> {
+        let deck = Deck::read(self.package.clone()).map_err(|e| ToolError::internal(e.to_string(), "recorder"))?;
+        let mut working = Working::new(deck, SeenIds::opened(self.package.clone()));
+        edit.prepare(&mut working)
+    }
 }
