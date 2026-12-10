@@ -95,6 +95,10 @@ id = "deck-scale-cell-of-no-table-2026-12-09"
 reason = "style_by_value or check's scale naming a cell of a shape that is no table (`256.2/cell0,0`) skips it as not a table, where 0.1 failed with an internal error; lane ph4-t7, T7d"
 
 [[decision]]
+id = "describe-more-columns-2026-12-10"
+reason = "describe's more_columns is always {count, names}: every name, or the first five when the catalogue is tight (0.1 gave names at some levels, a number at others); user decision 2026-12-10 (round 61, all team requests), lane r61-read's Q2"
+
+[[decision]]
 id = "drawing-compare-2026-11-28"
 reason = "a check's reflow lists the pages whose drawing changed, charts and other parts included; defects are fixed when found, main's ruling"
 
@@ -185,6 +189,14 @@ reason = "a locked cell's refusal names a way out that exists; 0.1 named wb.unpr
 [[decision]]
 id = "python-document-api-removed-2026-12-01"
 reason = "pptx-agent's Python Document API is gone, so 0.1's words naming Document.open or Document.new are not the tools'; the user's decision"
+
+[[decision]]
+id = "read-text-parts-2026-12-10"
+reason = "a text alone longer than a read's page comes in parts (from, length, cut.continues, next_cursor inside the text), where 0.1 cut it to the page on every read; user decision 2026-12-10 (round 61, all team requests), lane r61-read's item 1"
+
+[[decision]]
+id = "read-whole-rows-2026-12-10"
+reason = "a page of xlsx_read, xlsx_query or a dataset read ends at a row's end; only a row alone wider than a page is split (cut.cells), where 0.1 split any row the budget ran out in; user decision 2026-12-10 (round 61, all team requests), lane r61-read's Q1"
 
 [[decision]]
 id = "regex-linear-2026-12-02"
