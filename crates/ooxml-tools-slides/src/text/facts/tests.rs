@@ -135,6 +135,7 @@ fn a_cell_by_reference_is_kept_on_its_table_whose_record_drops_the_column() {
     let local = FRAME.split_once('.').unwrap().1;
     let table = stored(&table, "ppt/slides/slide1.xml", local, PROVENANCE_TAG, Some(record))
         .unwrap()
+        .package
         .unwrap();
     let (one, _) = set(&table, FRAME, Some((1, 0)), "Got 42", vec![(4, value(4))]);
     assert!(xml(&one, TAGS).ends_with(&format!(

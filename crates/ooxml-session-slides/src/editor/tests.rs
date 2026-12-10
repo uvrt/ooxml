@@ -24,7 +24,10 @@ impl Clock for Still {
 }
 
 fn stored() -> Stored<DeckDoc> {
-    let package = Package::open(Arc::from(DECK), &Limits::default()).unwrap();
+    stored_from(Package::open(Arc::from(DECK), &Limits::default()).unwrap())
+}
+
+fn stored_from(package: Package) -> Stored<DeckDoc> {
     Stored::new(Store::new(
         DeckDoc::opened(package),
         StoreConfig::default(),
@@ -191,4 +194,293 @@ fn deck_reads_keep_the_newest_versions_within_their_budget() {
     let none = DeckReads::new(Arc::new(PartModels::standalone()), 0);
     none.of(&opened).unwrap();
     assert_eq!(none.kept(), (0, 0), "a read past the budget is not kept");
+}
+
+/// The fixture's picture, 1.3: its only use of `image1.png`, the deck's only `.png`.
+const PICTURE: &str = "3";
+const LAYOUT: &str = "ppt/slideLayouts/slideLayout1.xml";
+
+/// The made-up picture delete: the picture's image dropped (its blip no longer refers to
+/// it), so the edit's settle reaps `image1.png` and, with no `.png` left, the `png` Default.
+struct DropPicture;
+
+impl DeckEdit for DropPicture {
+    fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
+        const BARE: &str = r#"<p:pic xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:nvPicPr><p:cNvPr id="3" name="Contract picture"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip/></p:blipFill><p:spPr/></p:pic>"#;
+        let bare = ooxml_xml::parse(BARE.as_bytes(), &ooxml_xml::Limits::default()).unwrap();
+        working.change_shape(SLIDE, PICTURE, |_| Some(((**bare.root()).clone(), ())))?;
+        Ok(Value::Null)
+    }
+}
+
+/// The made-up picture add: a new `.png` on the layout (another part than the slide), its
+/// type the `png` Default the deck has (no content types written).
+struct AddPng;
+
+impl DeckEdit for AddPng {
+    fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
+        let internal = |e: ooxml_opc::OpcError| ToolError::internal(e.to_string(), "test");
+        let package = working.package_now()?;
+        let data: Arc<[u8]> = Arc::from(&b"\x89PNG another picture"[..]);
+        let (package, media) =
+            ooxml_slides::pictures::with_media(&package, &data, ("png", "image/png")).map_err(internal)?;
+        let (package, _) =
+            ooxml_slides::pictures::with_image_relationship(&package, LAYOUT, &media).map_err(internal)?;
+        working.adopt(&package)?;
+        Ok(Value::from(media))
+    }
+}
+
+/// `edit` prepared on the head as a transaction, committed later by the caller.
+fn prepared(stored: &Stored<DeckDoc>, models: &DeckReads, edit: &dyn DeckEdit) -> Txn<'static, DeckDoc> {
+    let mut tx = stored.store().begin(&());
+    let commit = Commit {
+        edit,
+        decks: models,
+        preview: false,
+    };
+    assert!(commit.prepare(&mut tx).is_ok(), "prepared");
+    tx
+}
+
+/// Whether every part of `package` has a content type.
+fn typed(package: &Package) -> Vec<String> {
+    let types = package.content_types().unwrap();
+    package
+        .part_names()
+        .iter()
+        .filter(|p| !p.ends_with("[Content_Types].xml") && types.of(p).is_none())
+        .cloned()
+        .collect()
+}
+
+/// A picture delete that reaps the last `.png`, and its `png` Default, prepared before a
+/// `.png` picture added on another part commits: it is prepared again (no part is left
+/// without a content type), and so is the add prepared before the delete commits.
+#[test]
+fn a_reap_of_the_last_png_beside_a_png_added_is_prepared_again() {
+    let (models, caller) = (models(), Caller::named("w"));
+    // the delete prepared first, the add committed beside it
+    let first = stored();
+    let delete = prepared(&first, &models, &DropPicture);
+    let made = Mutex::new(None);
+    editor(&first, &models, &caller, &made, None).run(&AddPng).unwrap();
+    assert!(
+        first.store().commit(&caller, delete).is_none(),
+        "the delete is prepared again"
+    );
+    // the add prepared first, the delete committed beside it
+    let stored = stored();
+    let add = prepared(&stored, &models, &AddPng);
+    let made = Mutex::new(None);
+    editor(&stored, &models, &caller, &made, None)
+        .run(&DropPicture)
+        .unwrap();
+    assert!(
+        !stored.head().doc().package().has_part("ppt/media/image1.png"),
+        "the delete reaped the image"
+    );
+    assert!(
+        stored.store().commit(&caller, add).is_none(),
+        "the add is prepared again"
+    );
+    // run in either order, no part is left without a content type
+    let made = Mutex::new(None);
+    editor(&stored, &models, &caller, &made, None).run(&AddPng).unwrap();
+    assert_eq!(typed(stored.head().doc().package()), Vec::<String>::new());
+}
+
+/// The tags part the fixture's shapes are given ([`tagged`]).
+const TAGS: &str = "ppt/tags/tag1.xml";
+const PROVENANCE: &str = "UVRT_PROVENANCE";
+
+/// The fixture with a tags part on the title (1.1), holding a provenance record; `shared`:
+/// the shape 1.2 relating to it too.
+fn tagged(shared: bool) -> Package {
+    let package = Package::open(Arc::from(DECK), &Limits::default()).unwrap();
+    let made = ooxml_slides::provenance::tags::stored(&package, SLIDE, TITLE, PROVENANCE, Some("{}"))
+        .unwrap()
+        .package
+        .unwrap();
+    if !shared {
+        return made;
+    }
+    let tree = made.tree(SLIDE).unwrap().unwrap();
+    let xml = String::from_utf8(tree.write()).unwrap();
+    let holder = xml.find("<p:custDataLst>").unwrap();
+    let end = xml[holder..].find("</p:custDataLst>").unwrap() + holder + "</p:custDataLst>".len();
+    let custom = xml[holder..end].to_owned();
+    let second = xml.find(r#"name="Contract shape"/><p:cNvSpPr/><p:nvPr/>"#).unwrap();
+    let at = second + r#"name="Contract shape"/><p:cNvSpPr/><p:nvPr"#.len();
+    let xml = format!("{}>{}</p:nvPr>{}", &xml[..at], custom, &xml[at + "/>".len()..]);
+    let tree = ooxml_xml::parse(xml.as_bytes(), &ooxml_xml::Limits::default()).unwrap();
+    made.with_tree(SLIDE, tree).unwrap()
+}
+
+/// The made-up record write: the shape's provenance tag holding `value`, as the chart and
+/// text tools write a record (`ooxml_slides::provenance::tags::stored`, taken in whole).
+struct Record {
+    local: &'static str,
+    value: &'static str,
+}
+
+impl DeckEdit for Record {
+    fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
+        working.mutating(SLIDE, self.local)?;
+        let package = working.package_now()?;
+        let stored = ooxml_slides::provenance::tags::stored(&package, SLIDE, self.local, PROVENANCE, Some(self.value))
+            .map_err(|e| ToolError::internal(e.to_string(), "test"))?;
+        working.adopt_stored(&stored)?;
+        Ok(Value::Null)
+    }
+}
+
+/// The made-up writer of the tags part itself (an undo's, or another editor's, whole part):
+/// `ppt/tags/tag1.xml` with another tag beside the record.
+struct PutTags;
+
+impl DeckEdit for PutTags {
+    fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
+        const LIST: &str = r#"<p:tagLst xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:tag name="UVRT_PROVENANCE" val="{}"/><p:tag name="THEIRS" val="1"/></p:tagLst>"#;
+        working.tree(TAGS)?;
+        working.put(
+            TAGS,
+            ooxml_xml::parse(LIST.as_bytes(), &ooxml_xml::Limits::default()).unwrap(),
+        );
+        Ok(Value::Null)
+    }
+}
+
+/// The made-up sharer of the tags part: the layout related to it, as a layout duplicated
+/// shares every part its original relates to.
+struct ShareTags;
+
+impl DeckEdit for ShareTags {
+    fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
+        let package = working.package_now()?;
+        let (package, _) =
+            ooxml_opc::write::with_relationship(&package, LAYOUT, ooxml_slides::provenance::tags::REL_TAGS, TAGS)
+                .map_err(|e| ToolError::internal(e.to_string(), "test"))?;
+        working.adopt(&package)?;
+        Ok(Value::Null)
+    }
+}
+
+/// A record written on a shape whose tags part another shape shares copies the part first:
+/// prepared before another writer changes that part, it is prepared again (its copy would
+/// leave the change out).
+#[test]
+fn a_tags_part_copied_beside_a_change_to_it_is_prepared_again() {
+    let (models, caller) = (models(), Caller::named("w"));
+    let stored = stored_from(tagged(true));
+    let record = prepared(
+        &stored,
+        &models,
+        &Record {
+            local: TITLE,
+            value: "{\"v\":1}",
+        },
+    );
+    let made = Mutex::new(None);
+    editor(&stored, &models, &caller, &made, None).run(&PutTags).unwrap();
+    assert!(stored.store().commit(&caller, record).is_none(), "prepared again");
+    // and again: the copy has the other writer's tag
+    let made = Mutex::new(None);
+    editor(&stored, &models, &caller, &made, None)
+        .run(&Record {
+            local: TITLE,
+            value: "{\"v\":1}",
+        })
+        .unwrap();
+    let package = stored.head().doc().package().clone();
+    let copy = String::from_utf8(package.read("ppt/tags/tag2.xml").unwrap().unwrap().to_vec()).unwrap();
+    assert!(copy.contains("THEIRS"), "{copy}");
+}
+
+/// A record written in place on the only shape that relates to its tags part, prepared
+/// before another writer makes a second part relate to it, is prepared again (the record
+/// would reach both).
+#[test]
+fn a_tags_part_written_in_place_beside_a_second_user_is_prepared_again() {
+    let (models, caller) = (models(), Caller::named("w"));
+    let stored = stored_from(tagged(false));
+    let record = prepared(
+        &stored,
+        &models,
+        &Record {
+            local: TITLE,
+            value: "{\"v\":1}",
+        },
+    );
+    let made = Mutex::new(None);
+    editor(&stored, &models, &caller, &made, None).run(&ShareTags).unwrap();
+    assert!(stored.store().commit(&caller, record).is_none(), "prepared again");
+    // and again: the record goes to a copy of the shape's own, the shared part as it was
+    let made = Mutex::new(None);
+    editor(&stored, &models, &caller, &made, None)
+        .run(&Record {
+            local: TITLE,
+            value: "{\"v\":1}",
+        })
+        .unwrap();
+    let package = stored.head().doc().package().clone();
+    let shared = String::from_utf8(package.read(TAGS).unwrap().unwrap().to_vec()).unwrap();
+    assert!(!shared.contains("&quot;v&quot;"), "{shared}");
+}
+
+/// The made-up slide number written by reference: the title's first character, `A`, kept
+/// as the number of slide 256 (it is 1: a renumbering writes it).
+struct SlideFact;
+
+impl DeckEdit for SlideFact {
+    fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
+        const FACTS: &str = r#"{"v":1,"facts":[{"source":"slide:s:256","slide":256,"text":"A","p":0,"at":0}]}"#;
+        working.mutating(SLIDE, TITLE)?;
+        let package = working.package_now()?;
+        let stored = ooxml_slides::provenance::tags::stored(
+            &package,
+            SLIDE,
+            TITLE,
+            ooxml_slides::provenance::tags::FACTS_TAG,
+            Some(FACTS),
+        )
+        .map_err(|e| ToolError::internal(e.to_string(), "test"))?;
+        working.adopt_stored(&stored)?;
+        Ok(Value::Null)
+    }
+}
+
+/// The made-up edit that keeps the slide numbers by reference current (as one that moved a
+/// slide, or a save, does), beside a change of its own (the shape 1.2 stamped).
+struct Renumbering;
+
+impl DeckEdit for Renumbering {
+    /// (the slide by shape: the stamp beside the title meets nothing of it)
+    fn reads_shapes_only(&self) -> bool {
+        true
+    }
+
+    fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
+        working.mutating(SLIDE, "2")?;
+        Ok(Value::from(ooxml_tools_slides::slide_refs::keep_current(
+            working, true,
+        )?))
+    }
+}
+
+/// An edit that keeps the slide numbers by reference current, prepared before another
+/// writer adds one, is prepared again: it renumbers that one too.
+#[test]
+fn a_renumbering_beside_a_new_slide_number_is_prepared_again() {
+    let (models, caller) = (models(), Caller::named("w"));
+    let stored = stored();
+    let renumbering = prepared(&stored, &models, &Renumbering);
+    let made = Mutex::new(None);
+    editor(&stored, &models, &caller, &made, None).run(&SlideFact).unwrap();
+    assert!(stored.store().commit(&caller, renumbering).is_none(), "prepared again");
+    let made = Mutex::new(None);
+    let edited = editor(&stored, &models, &caller, &made, None)
+        .run(&Renumbering)
+        .unwrap();
+    assert_eq!(edited.out.as_array().map(Vec::len), Some(1), "{}", edited.out);
 }
