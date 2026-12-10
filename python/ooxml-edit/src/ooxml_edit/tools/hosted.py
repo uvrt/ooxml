@@ -18,7 +18,8 @@ A format whose documents the Rust host holds says so with :attr:`~.session.Docum
   the host's sessions (the toolbox's, or a session's own; ``None``: ``OOXML_FONT_DIRS``);
 - ``pages(font_dirs, locale) -> PageSetup | None``: what documents are laid out with for
   font folders and a locale (the toolbox's, or a session's own); ``None`` for a format that
-  lays out nothing yet;
+  takes no page setup (a workbook, laid out by nothing; a deck, laid out by the host with the
+  font folders its ``settings`` give);
 - ``catalogue() -> Sequence[str]``: the names of the host's tools that format offers;
 - ``opened(session, doc)``: what the format says of a document the application opened (a
   warning), given the host's session and its id.
