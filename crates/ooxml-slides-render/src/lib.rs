@@ -17,7 +17,9 @@
 //!   to sRGB, metafile pictures written inline, SVG pictures sized in pixels), drawn by
 //!   `ooxml-raster`;
 //! - a layout's or master's template view ([`template`]): drawn as a slide is, with 0.3.10's
-//!   wireframe over its placeholders.
+//!   wireframe over its placeholders;
+//! - one slide's agent view ([`agent`]): 0.3.10's compact SVG for a model to read, written
+//!   from the resolved slide.
 //!
 //! Must not: resolve inheritance (`ooxml-slides-layout` does), lay text out
 //! (`ooxml_drawingml::layout`, through the painter), paint (`ooxml-render`), or keep anything
@@ -26,12 +28,14 @@
 //! Charts are laid out by `ooxml-chart` under PowerPoint's rules ([`lower::chart`]).
 #![forbid(unsafe_code)]
 
+pub mod agent;
 pub mod document;
 pub mod fonts;
 pub mod lower;
 pub mod png;
 pub mod template;
 
+pub use agent::{agent_slide, pptx2svg_address, AgentView};
 pub use document::{render_slide, Drawn, RenderOptions, SlideParts, SlideSvg};
 pub use fonts::SlideFonts;
 pub use png::{SlidePictureNote, SlidePng, SlideRaster};

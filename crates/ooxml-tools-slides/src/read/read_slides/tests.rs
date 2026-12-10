@@ -61,18 +61,41 @@ fn slides_the_deck_does_not_have_are_refused_as_0_1_refuses_them() {
 }
 
 #[test]
-fn outline_reads_slides_only_and_the_forms_not_served_are_refused() {
-    let reply = read(json!({"doc": "d1", "detail": "outline", "slides": [1, "L1"]}));
-    assert_eq!(reply["code"], "refused");
-    assert_eq!(reply["field"], "detail");
-    let svg = read(json!({"doc": "d1", "detail": "svg"}));
-    assert_eq!(svg["details"]["not_supported"], "ppt_read_slides svg on a deck");
+fn outline_and_svg_read_slides_only() {
+    for detail in ["outline", "svg"] {
+        let reply = read(json!({"doc": "d1", "detail": detail, "slides": [1, "L1"]}));
+        assert_eq!(reply["code"], "refused");
+        assert_eq!(reply["field"], "detail");
+    }
     let outline = read(json!({"doc": "d1", "detail": "outline", "slides": ["s:256", 1]}));
     assert_eq!(outline["summary"], "Outline of slide(s) 1");
     assert!(outline["data"]
         .as_str()
         .unwrap()
         .starts_with("<!-- s:256 layout: Authoring Contract Layout -->\n#\n"));
+}
+
+/// `svg`: each slide's agent view, its shapes addressed by the tools' ids (`data-id`), paged
+/// by slide; a cursor past the end refused with the first page's call.
+#[test]
+fn svg_gives_each_slide_s_agent_view_addressed_by_the_tools_ids() {
+    let reply = read(json!({"doc": "d1", "detail": "svg"}));
+    assert_eq!(reply["summary"], "SVG view of slide(s) 1", "{reply}");
+    let page = &reply["data"][0];
+    assert_eq!(page["slide"], "s:256");
+    assert_eq!(page["n"], 1);
+    let svg = page["svg"].as_str().unwrap();
+    assert_eq!(page["chars"], svg.chars().count());
+    assert!(
+        svg.starts_with(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 "#),
+        "{svg}"
+    );
+    assert!(svg.contains(r#"data-id="256."#), "{svg}");
+    assert!(!svg.contains("data-pptx-id"), "{svg}");
+    let past = read(json!({"doc": "d1", "detail": "svg", "cursor": "c1"}));
+    assert_eq!(past["code"], "invalid_arguments", "{past}");
+    assert_eq!(past["message"], "cursor 'c1' is past the end");
+    assert_eq!(past["try_call"]["arguments"]["detail"], "svg", "{past}");
 }
 
 /// `geometry`: an entry per shape as 0.1's `_shape_json`, the sheet named in each.

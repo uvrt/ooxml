@@ -1,0 +1,14 @@
+[
+ {"decision": "line-default-width-2026-12-02",
+  "observation": "crates/ooxml-oracle/powerpoint/observations/line-default-width.json",
+  "view": "vrt/authoring-integration/slide-01.svg",
+  "python": "stroke-width=\"1\" data-arrow-end=\"triangle\"",
+  "rust": "stroke-width=\"0.8\" data-arrow-end=\"triangle\"",
+  "cause": "a connector that states no line width: PowerPoint draws 0.75 pt, 0.3.10 drew 1 pt"},
+ {"decision": "alternate-content-requires-2026-12-03",
+  "observation": "crates/ooxml-oracle/powerpoint/observations/alternate-content.json",
+  "view": "vrt/feature-sweep/slide-03.svg",
+  "python": "data-pptx-id=\"258.210\"",
+  "rust": "data-pptx-id=\"258.211\"",
+  "cause": "an mc:Choice requiring a namespace PowerPoint does not understand: PowerPoint shows the mc:Fallback picture (id 211), 0.3.10 the choice (id 210); the frame is the same"}
+]

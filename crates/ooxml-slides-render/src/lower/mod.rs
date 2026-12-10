@@ -86,7 +86,7 @@ struct Scope<'s> {
 }
 
 /// One sheet's lowering.
-struct Lowering<'a> {
+pub(crate) struct Lowering<'a> {
     deck: &'a Deck,
     parts: SheetParts<'a>,
     address: Sheet,
@@ -109,26 +109,7 @@ pub fn lower_sheet(
     resolved: &ResolvedSlide,
     fitting: &Fitting<'_>,
 ) -> Result<Lowered, SlidesError> {
-    let slide = match parts.slide {
-        Some(part) => deck.slide_part(part)?,
-        None => None,
-    };
-    let layout = match parts.layout {
-        Some(part) => deck.layout(part)?,
-        None => None,
-    };
-    let master = match parts.master {
-        Some(part) => deck.master(part)?,
-        None => None,
-    };
-    let lowering = Lowering {
-        deck,
-        parts,
-        address,
-        fitting,
-        sheets: Sheets { slide, layout, master },
-        pictures: media::Pictures::new(deck),
-    };
+    let lowering = Lowering::new(deck, parts, address, fitting)?;
     let (mut elements, mut sources) = (Vec::new(), Vec::new());
     for (index, element) in resolved.elements.iter().enumerate() {
         if let Some(lowered) = lowering
@@ -157,6 +138,63 @@ fn node_at<'n>(shapes: &'n [Node], path: &[usize]) -> Option<&'n Node> {
         node = group.children.get(index)?;
     }
     Some(node)
+}
+
+impl<'a> Lowering<'a> {
+    /// The lowering of the sheet `address` of `deck`, its members read in `parts`, its text
+    /// fitted by `fitting`.
+    ///
+    /// # Errors
+    /// The package's error for a part it cannot read.
+    pub(crate) fn new(
+        deck: &'a Deck,
+        parts: SheetParts<'a>,
+        address: Sheet,
+        fitting: &'a Fitting<'a>,
+    ) -> Result<Lowering<'a>, SlidesError> {
+        let slide = match parts.slide {
+            Some(part) => deck.slide_part(part)?,
+            None => None,
+        };
+        let layout = match parts.layout {
+            Some(part) => deck.layout(part)?,
+            None => None,
+        };
+        let master = match parts.master {
+            Some(part) => deck.master(part)?,
+            None => None,
+        };
+        Ok(Lowering {
+            deck,
+            parts,
+            address,
+            fitting,
+            sheets: Sheets { slide, layout, master },
+            pictures: media::Pictures::new(deck),
+        })
+    }
+
+    /// Whether `element`, a picture or an object of the sheet's own tree (not a diagram's
+    /// drawing), lowers to a picture: a picture that names one, an object with a preview that
+    /// draws (the agent view's placeholder stands where the render draws one).
+    pub(crate) fn shows_picture(&self, element: &Resolved) -> bool {
+        let Some(scope) = self.sheet(element.layer) else {
+            return false;
+        };
+        match (&element.kind, Self::node(element, scope)) {
+            (Kind::Picture { .. }, Some(Node::Picture(p))) => {
+                p.blip.is_some()
+                    || self
+                        .pictures
+                        .preferring_vector(scope.part, p.svg.as_deref(), None)
+                        .is_some()
+            }
+            (Kind::Frame(what), Some(_)) if what == "ole" => {
+                matches!(self.object(element, scope), Some(Element::Image(_)))
+            }
+            _ => false,
+        }
+    }
 }
 
 impl Lowering<'_> {
@@ -247,7 +285,7 @@ impl Lowering<'_> {
                     meta: self.meta(element, scope, rel),
                 }))
             }
-            Kind::Connector { geometry, outline } => Element::Connector(Box::new(Connector {
+            Kind::Connector { geometry, outline, .. } => Element::Connector(Box::new(Connector {
                 transform: element.transform,
                 geometry: paint::geometry(geometry),
                 outline: outline.as_ref().map(paint::outline),
