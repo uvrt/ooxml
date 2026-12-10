@@ -295,6 +295,13 @@ impl FormatSpec {
     }
 }
 
+/// The outline sides a merged area keeps ([`CellFormats::merged_sides`]).
+#[derive(Debug, Clone, Default)]
+pub struct MergedSides([Option<Element>; 4]);
+
+/// The outline's sides, in the order [`CellFormats::merged_sides`] takes them.
+const MERGED_SIDES: [&str; 4] = ["top", "bottom", "left", "right"];
+
 /// The cell formats one call derives, with what it found of the fonts, fills and borders.
 #[derive(Debug, Default)]
 pub struct CellFormats {
@@ -386,6 +393,92 @@ impl CellFormats {
             return Ok(base);
         }
         xf = flagged(sheet, &xf, &changed);
+        let before = sheet.count();
+        let index = sheet.derived(xf);
+        self.added += sheet.count() - before;
+        Ok(index)
+    }
+
+    /// The sides of a merged area's outline Excel's Merge Cells keeps, from the formats of
+    /// the cells along each side (`along`: top, bottom, left, right): a side is kept where
+    /// every cell along it draws that side alike, and goes otherwise; inner sides always go
+    /// (measured, excel/observations/merge-excel.json: `merge_over_values` keeps the bottom
+    /// both bottom cells draw thick, `merge_box_first` and `merge_box_last` keep none of one
+    /// cell's box).
+    ///
+    /// # Errors
+    /// A workbook without cell formats.
+    pub fn merged_sides(
+        &mut self,
+        writer: &mut WorkbookWriter,
+        along: [&[u32]; 4],
+    ) -> Result<MergedSides, SheetsError> {
+        let sheet = writer.style_sheet()?.ok_or_else(no_formats)?;
+        let xfs = sheet.xfs();
+        let mut kept: [Option<Element>; 4] = Default::default();
+        for ((side, styles), slot) in MERGED_SIDES.iter().zip(along).zip(kept.iter_mut()) {
+            let mut lines = styles.iter().map(|style| {
+                let xf = xfs.get(*style as usize).or_else(|| xfs.first());
+                xf.and_then(|xf| item(sheet, "borders", xf, "borderId"))
+                    .and_then(|border| {
+                        border
+                            .child_elements()
+                            .find(|c| c.name().local() == *side)
+                            .map(|c| (**c).clone())
+                    })
+                    .filter(|line| {
+                        line.attribute(None, "style")
+                            .is_some_and(|s| !s.is_empty() && s != "none")
+                    })
+            });
+            let Some(Some(first)) = lines.next() else { continue };
+            let key = canonical(&first);
+            if lines.all(|line| line.is_some_and(|l| canonical(&l) == key)) {
+                *slot = Some(first);
+            }
+        }
+        Ok(MergedSides(kept))
+    }
+
+    /// The format a cell of a merged area takes, as Excel's Merge Cells writes it: the first
+    /// cell's format `anchor` whole, its border the `sides` kept on the outline's sides the
+    /// cell is on (`edges`).
+    ///
+    /// # Errors
+    /// A workbook without cell formats.
+    pub fn merged(
+        &mut self,
+        writer: &mut WorkbookWriter,
+        anchor: u32,
+        sides: &MergedSides,
+        edges: Edges,
+    ) -> Result<u32, SheetsError> {
+        let sheet = writer.style_sheet()?.ok_or_else(no_formats)?;
+        let xfs = sheet.xfs();
+        let xf = xfs
+            .get(anchor as usize)
+            .or_else(|| xfs.first())
+            .map(|x| (***x).clone())
+            .ok_or_else(no_formats)?;
+        let root = Arc::clone(&sheet.root);
+        let children: Vec<Node> = BORDER_SIDES
+            .iter()
+            .map(|side| {
+                let drawn = MERGED_SIDES
+                    .iter()
+                    .zip(&sides.0)
+                    .find(|(s, _)| *s == side && edges.has(side))
+                    .and_then(|(_, line)| line.clone());
+                Node::Element(Arc::new(drawn.unwrap_or_else(|| element(&root, side, &[], Vec::new()))))
+            })
+            .collect();
+        let border = element(&root, "border", &[], children);
+        let id = self.find_or_add(sheet, "borders", border);
+        if digits(xf.attribute(None, "borderId")).unwrap_or(0) as usize == id {
+            return Ok(anchor);
+        }
+        let xf = set_attr(&xf, "borderId", &id.to_string());
+        let xf = flagged(sheet, &xf, &[Aspect::Border]);
         let before = sheet.count();
         let index = sheet.derived(xf);
         self.added += sheet.count() - before;
