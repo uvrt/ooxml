@@ -108,16 +108,53 @@ fn open_median(path: &std::path::Path) -> f64 {
 
 /// The resident memory 64 open stores take, MB (where /proc tells).
 fn open_64(path: &std::path::Path) -> Option<f64> {
-    let before = resident_mb();
-    let stores: Vec<Store> = (0..64).map(|_| Store::open(path).unwrap()).collect();
-    let after = resident_mb();
-    drop(stores);
-    let taken = before.zip(after).map(|(b, a)| a - b);
+    // In a fresh process: in this one, the heap the build freed would hold the stores
+    // without growing the resident set.
+    let out = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "open_64_child",
+            "--ignored",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env(OPEN_64_CHILD, path)
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let text = String::from_utf8(out.stdout).unwrap();
+    let taken = text
+        .lines()
+        .find_map(|l| l.split_once("RSS_TAKEN_MB ").map(|(_, mb)| mb.trim().to_owned()))
+        .and_then(|mb| mb.parse::<f64>().ok());
     match taken {
         Some(mb) => bench("open_64_stores_rss_mb", mb, "MB", Some(OPEN_64_MB)),
         None => println!("BENCH open_64_stores_rss_mb: not measured (no /proc)"),
     }
     taken
+}
+
+/// The environment variable naming the store `open_64_child` opens.
+const OPEN_64_CHILD: &str = "OOXML_DATA_BENCH_OPEN_64";
+
+/// `open_64`'s child process: opens the store 64 times and prints the resident memory that
+/// took. Does nothing unless `OOXML_DATA_BENCH_OPEN_64` names a store.
+#[test]
+#[ignore = "run by the benchmark as its own process"]
+fn open_64_child() {
+    let Some(path) = std::env::var_os(OPEN_64_CHILD) else {
+        return;
+    };
+    let path = std::path::PathBuf::from(path);
+    // One open first, so the code and the allocator's first pages are already resident.
+    drop(Store::open(&path).unwrap());
+    let before = resident_mb();
+    let stores: Vec<Store> = (0..64).map(|_| Store::open(&path).unwrap()).collect();
+    let after = resident_mb();
+    assert_eq!(stores.len(), 64);
+    if let Some((before, after)) = before.zip(after) {
+        println!("\nRSS_TAKEN_MB {}", after - before);
+    }
 }
 
 /// A scan with the page cache dropped, ms (where it can be dropped).
