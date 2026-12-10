@@ -349,6 +349,64 @@ fn readers_on_threads_during_writers_each_get_one_version() {
     }
 }
 
+/// A slide that is not a whole number of points (595.25 x 841.875 pt) is fed on the page render
+/// draws it on, its size in whole points (595 x 842 pt), halves up, as PowerPoint pages it
+/// (decision slide-page-whole-points-2026-12-10): the frame's size is render's root size in
+/// points and its viewBox render's, in the feed's whole pixels.
+#[test]
+fn the_feed_frame_is_the_page_render_draws_on() {
+    let given = Package::open(Arc::from(DECK), &Limits::default()).unwrap();
+    let name = "ppt/presentation.xml";
+    let presentation = String::from_utf8(given.read(name).unwrap().unwrap().to_vec()).unwrap();
+    let start = presentation.find("<p:sldSz ").unwrap();
+    let end = start + presentation[start..].find("/>").unwrap() + 2;
+    let presentation = format!(
+        r#"{}<p:sldSz cx="7559675" cy="10691813"/>{}"#,
+        &presentation[..start],
+        &presentation[end..]
+    );
+    let bytes = given
+        .with_bytes(name, Arc::from(presentation.into_bytes()))
+        .save()
+        .unwrap();
+    let s = session();
+    let d = s.open(Arc::from(bytes.clone()), DocKind::Pptx, "deck.pptx").unwrap();
+    let changes = feed(&s, &d, None);
+    let fed = frame(&changes["pages"]["list"][0]);
+    assert_eq!((fed.width.as_str(), fed.height.as_str()), ("595pt", "842pt"));
+    assert_eq!((fed.width_px, fed.height_px), (793, 1123));
+    // render's drawing of the same slide
+    let deck = Deck::read(Package::open(Arc::from(bytes), &Limits::default()).unwrap()).unwrap();
+    let drawn = render_slide(
+        &deck,
+        &deck.slides()[0],
+        &SlideFonts::of_deck(&deck),
+        &RenderOptions::at(ooxml_tools_slides::clock_at("2026-03-04T09:00:00Z")),
+    )
+    .unwrap()
+    .unwrap();
+    let attr = |name: &str| -> f64 {
+        let root = &drawn.svg[..drawn.svg.find('>').unwrap()];
+        let key = format!(" {name}=\"");
+        let from = root.find(&key).unwrap() + key.len();
+        root[from..from + root[from..].find('"').unwrap()].parse().unwrap()
+    };
+    let view: Vec<f64> = {
+        let root = &drawn.svg[..drawn.svg.find('>').unwrap()];
+        let from = root.find("viewBox=\"").unwrap() + 9;
+        root[from..from + root[from..].find('"').unwrap()]
+            .split(' ')
+            .map(|v| v.parse().unwrap())
+            .collect()
+    };
+    let points = |px: f64| format!("{}pt", (px * 0.75).round());
+    assert_eq!((points(attr("width")), points(attr("height"))), (fed.width, fed.height));
+    #[allow(clippy::cast_possible_truncation)]
+    let whole = |px: f64| px.round() as i64;
+    assert_eq!((whole(view[2]), whole(view[3])), (fed.width_px, fed.height_px));
+    assert_eq!((view[2], view[3]), (attr("width"), attr("height")));
+}
+
 /// The deck with a short date field (`datetime1`) on its slide in a run of no language, so
 /// the caller's language decides how it is written.
 fn deck_with_a_date_field() -> Vec<u8> {

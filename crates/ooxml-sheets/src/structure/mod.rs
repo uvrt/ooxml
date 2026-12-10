@@ -4,6 +4,10 @@
 //! times ([`issues`]). The one home of the 19 codes ([`CODES`]); the save gate and `check`
 //! compare a version's issues with those the workbook opened with (`ooxml-session-sheets`).
 //!
+//! A workbook checked version after version (an open workbook's, which its session holds)
+//! is checked through one [`Checker`], which keeps the calculation chain's entries by the
+//! part's content ([`PartIdentity`]): a chain no edit wrote is read once, not at every save.
+//!
 //! The codes:
 //! * `row_order`, `cell_order`, `cell_row`, `bad_reference` -- rows and cells out of order,
 //!   a cell naming another row, a reference that is not one or is off the grid;
@@ -32,10 +36,11 @@ use crate::items::SML_STRICT_NS;
 use crate::{SheetsError, Workbook, SML_NS};
 use ooxml_base::pystr::casefold;
 use ooxml_opc::name::rels_for;
-use ooxml_opc::{CONTENT_TYPES_NS, CONTENT_TYPES_PART};
+use ooxml_opc::{Package, PartIdentity, CONTENT_TYPES_NS, CONTENT_TYPES_PART};
 use ooxml_xml::view::py_space;
 use ooxml_xml::{scan, Token, XmlError};
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// Every code [`issues`] gives, in the order it lists them.
 pub const CODES: [&str; 19] = [
@@ -118,6 +123,49 @@ impl Found {
 /// # Errors
 /// A part's XML or the package's relationships.
 pub fn issues(book: &Workbook, sheets: Option<&[String]>) -> Result<Vec<Issue>, SheetsError> {
+    Checker::default().issues(book, sheets)
+}
+
+/// A calculation chain's entries as the check reads them: each entry's sheet id (its own
+/// `i`, or the last one before it) and the cell its `r` names, in order; an entry whose `r`
+/// is no cell reference left out.
+type Chain = [(Option<u64>, u32, u32)];
+
+/// How many chains a [`Checker`] keeps: the opened workbook's and the latest version's.
+const KEPT_CHAINS: usize = 2;
+
+/// A workbook's structure checked version after version ([`issues`]), with the calculation
+/// chains it read kept by their part's content, the most recent first: a version whose edit
+/// did not write the chain reads none.
+#[derive(Debug, Default)]
+pub struct Checker(Mutex<Vec<(PartIdentity, Arc<Chain>)>>);
+
+impl Checker {
+    /// [`issues`], reading a calculation chain this checker has read before from what it kept.
+    ///
+    /// # Errors
+    /// A part's XML or the package's relationships.
+    pub fn issues(&self, book: &Workbook, sheets: Option<&[String]>) -> Result<Vec<Issue>, SheetsError> {
+        check(book, sheets, self)
+    }
+
+    /// The entries of the chain `part`, with `content`, in `package`: kept, or read and kept.
+    fn chain(&self, package: &Package, part: &str, content: PartIdentity) -> Result<Arc<Chain>, SheetsError> {
+        let kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, chain)) = kept.iter().find(|(c, _)| *c == content) {
+            return Ok(Arc::clone(chain));
+        }
+        drop(kept);
+        let chain: Arc<Chain> = read_chain(package, part)?.into();
+        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.retain(|(c, _)| *c != content);
+        kept.insert(0, (content, Arc::clone(&chain)));
+        kept.truncate(KEPT_CHAINS);
+        Ok(chain)
+    }
+}
+
+fn check(book: &Workbook, sheets: Option<&[String]>, checker: &Checker) -> Result<Vec<Issue>, SheetsError> {
     let mut found = Found::default();
     let package = book.package();
     let strings_part = book.related("sharedStrings")?;
@@ -161,7 +209,7 @@ pub fn issues(book: &Workbook, sheets: Option<&[String]>) -> Result<Vec<Issue>, 
     }
     names(book, &mut found)?;
     package_issues(book, &mut found)?;
-    calc_chain(book, &every, &formulas, &mut found)?;
+    calc_chain(book, &every, &formulas, checker, &mut found)?;
     Ok(found.issues())
 }
 
@@ -374,42 +422,85 @@ fn owner(rels: &str) -> String {
     }
 }
 
+/// A checked sheet's cells holding a formula (row, column).
+type Formulas = HashSet<(u32, u32)>;
+
 /// `calc_chain`: the calculation chain naming a cell of a checked sheet that holds no
-/// formula.
+/// formula. With no sheet checked (the open's baseline) there is nothing to compare an entry
+/// with, and the part is not read (decision `xlsx-calc-chain-at-open-2026-12-10`: 0.1 parsed
+/// it there, so an unreadable chain failed the open).
 fn calc_chain(
     book: &Workbook,
     every: &[&SheetEntry],
-    formulas: &HashMap<&str, HashSet<(u32, u32)>>,
+    formulas: &HashMap<&str, Formulas>,
+    checker: &Checker,
     found: &mut Found,
 ) -> Result<(), SheetsError> {
+    if formulas.is_empty() {
+        return Ok(());
+    }
     let Some(part) = book.related("calcChain")? else {
         return Ok(());
     };
-    let Some(tree) = book.package().tree(&part)? else {
+    let package = book.package();
+    let Some(content) = package.part(&part).map(ooxml_opc::PartVersion::identity) else {
         return Ok(());
     };
-    let mut sheet_id: Option<u64> = None;
-    for node in tree.root().child_elements().filter(|n| n.name().local() == "c") {
-        if let Some(written) = node.attribute(None, "i") {
-            sheet_id = number(Some(written), true);
+    let chain = checker.chain(package, &part, content)?;
+    // The first sheet with each id, and its formulas where it was checked; keyed as an
+    // entry's `i` reads, so an id below zero (which no `i` writes) is the one met by an
+    // entry before any `i`.
+    let mut by_id: HashMap<Option<u64>, (&SheetEntry, Option<&Formulas>)> = HashMap::new();
+    for sheet in every {
+        if let Some(id) = sheet.id {
+            let cells = formulas.get(sheet.part.as_deref().unwrap_or_default());
+            by_id.entry(u64::try_from(id).ok()).or_insert((sheet, cells));
         }
-        let sheet = every
-            .iter()
-            .find(|s| s.id.is_some() && s.id.and_then(|i| u64::try_from(i).ok()) == sheet_id);
-        let place = cell_reference(node.attribute(None, "r").unwrap_or_default());
-        let (Some(sheet), Some((letters, row))) = (sheet, place) else {
+    }
+    for &(sheet_id, row, column) in chain.iter() {
+        let Some(&(sheet, Some(cells))) = by_id.get(&sheet_id) else {
             continue;
         };
-        let sheet_part = sheet.part.as_deref().unwrap_or_default();
-        let Some(cells) = formulas.get(sheet_part) else {
-            continue;
-        };
-        let column = column_number(letters);
         if !cells.contains(&(row, column)) {
+            let sheet_part = sheet.part.as_deref().unwrap_or_default();
             found.add("calc_chain", format_cell(&label(sheet), row, column), &part, sheet_part);
         }
     }
     Ok(())
+}
+
+/// The entries of the calculation chain `part` ([`Chain`]), streamed: the root's `c`
+/// children, never built as a tree.
+fn read_chain(package: &Package, part: &str) -> Result<Vec<(Option<u64>, u32, u32)>, SheetsError> {
+    let Some(bytes) = package.read(part)? else {
+        return Ok(Vec::new());
+    };
+    let mut entries = Vec::new();
+    let mut sheet_id: Option<u64> = None;
+    scan(&bytes, &package.limits().xml, |reader| {
+        let mut depth = 0usize;
+        while let Some(token) = reader.next()? {
+            match token {
+                Token::Start(tag) if depth == 1 => {
+                    if tag.name().local() == "c" {
+                        if let Some(written) = tag.attribute(None, "i") {
+                            sheet_id = number(Some(written), true);
+                        }
+                        if let Some((letters, row)) = cell_reference(tag.attribute(None, "r").unwrap_or_default()) {
+                            entries.push((sheet_id, row, column_number(letters)));
+                        }
+                    }
+                    reader.skip()?;
+                }
+                Token::Start(_) => depth += 1,
+                Token::End => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+        }
+        Ok(())
+    })
+    .map_err(|error| xml_error(part, error))?;
+    Ok(entries)
 }
 
 #[cfg(test)]
