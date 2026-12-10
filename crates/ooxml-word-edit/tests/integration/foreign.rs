@@ -737,3 +737,111 @@ fn an_svg_picture_keeps_its_original_behind_the_fallback() {
         "{types}"
     );
 }
+
+/// The parts of `doc` named `.png`.
+fn pngs(doc: &WordDoc) -> Vec<String> {
+    doc.package()
+        .part_names()
+        .into_iter()
+        .filter(|n| n.ends_with(".png"))
+        .collect()
+}
+
+/// `doc`'s content types, as text.
+fn types(doc: &WordDoc) -> String {
+    String::from_utf8(doc.package().read("[Content_Types].xml").unwrap().unwrap().to_vec()).unwrap()
+}
+
+/// A tracked removal of Ada's own paragraph in the header, holding the document's only
+/// picture (`image1.png`), prepared; `between` run and committed by another writer; then
+/// the removal committed. Whether it committed, and the head after.
+fn a_reap_prepared_before(between: impl Fn(&Editor, &[String])) -> (bool, Snapshot<WordDoc>) {
+    let (ours, targets) = opened();
+    let ada = || {
+        RevisionPolicy::Tracked(Tracking {
+            author: "Ada".to_owned(),
+            date: "2026-11-28T10:00:00Z".to_owned(),
+        })
+    };
+    // a paragraph of Ada's in the header, with a picture of hers; the other edit goes in
+    // the body (another story part)
+    let head = ours.store().snapshot();
+    let docx = head.doc().docx().unwrap();
+    let header: String = docx.part("word/header1.xml").unwrap().ids.paragraphs().iter().next().unwrap().id.clone();
+    let made = ours
+        .run(
+            &Caller::anonymous(),
+            &InsertParagraph {
+                anchor: header,
+                after: true,
+                text: "Hers.".to_owned(),
+                style: None,
+                policy: ada(),
+            },
+        )
+        .unwrap();
+    let hers = made.out.id.to_string();
+    ours.run(
+        &Caller::anonymous(),
+        &InsertPicture {
+            policy: ada(),
+            ..picture(&hers, png([1, 2, 3]))
+        },
+    )
+    .unwrap();
+    let opened = ours.store().snapshot();
+    assert_eq!(pngs(opened.doc()), ["word/media/image1.png"]);
+    let deleting = ooxml_word_edit::DeleteBlock {
+        target: ooxml_word_model::address::Address::from(hers),
+        policy: ada(),
+    };
+    let setup = ooxml_word_edit::Setup::default();
+    let mut delete = ours.store().begin(&setup);
+    ours.run_in(&mut delete, &opened, &deleting, &setup).unwrap();
+    // alone, the delete reaps the image and the `png` Default
+    let alone = delete.doc().clone();
+    assert!(pngs(&alone).is_empty() && !types(&alone).contains("Extension=\"png\""));
+    between(&ours, &targets);
+    let committed = ours.store().commit(&Caller::named("x"), delete).is_some();
+    (committed, ours.store().snapshot())
+}
+
+/// A tracked removal of one's own tracked insertion that reaps the last `.png`, and its
+/// `png` Default, prepared before a `.png` picture added elsewhere commits: the two must
+/// not both commit unless the picture keeps a content type (ph4-cf-fix3, the deck's
+/// `DeckKey::Named`; open in Word).
+#[test]
+fn a_reap_of_the_last_png_beside_a_png_added_leaves_no_part_untyped() {
+    let (committed, head) = a_reap_prepared_before(|ours, targets| {
+        ours.run(&Caller::anonymous(), &picture(&targets[3], png([4, 5, 6])))
+            .unwrap();
+    });
+    assert!(
+        !committed || types(head.doc()).contains("Extension=\"png\""),
+        "committed beside it: {:?} with no png Default",
+        pngs(head.doc())
+    );
+}
+
+/// The same removal prepared before a picture of the very same bytes added in the body,
+/// which relates the body to `image1.png` again: the two must not both commit unless the
+/// image stays (ph4-cf-fix2's C, the deck's `DeckKey::Referenced`).
+#[test]
+fn a_reap_beside_a_new_reference_to_the_part_reaped_leaves_no_dangling_relationship() {
+    let (committed, head) = a_reap_prepared_before(|ours, targets| {
+        ours.run(&Caller::anonymous(), &picture(&targets[3], png([1, 2, 3])))
+            .unwrap();
+    });
+    let package = head.doc().package();
+    let dangling: Vec<String> = package
+        .relationships(MAIN)
+        .unwrap()
+        .iter()
+        .filter_map(|r| r.target_part.clone())
+        .filter(|target| !package.has_part(target))
+        .collect();
+    assert!(
+        !committed || dangling.is_empty(),
+        "committed beside it: the body relates to {dangling:?}"
+    );
+}
