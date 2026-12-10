@@ -12,7 +12,7 @@ use ooxml_session::{store_error, FormatRefreshed, RefreshAsk, SessionError, Stor
 use ooxml_slides::Deck;
 use ooxml_store::{Caller, KeySet, Prepared, Seq, StoreError};
 use ooxml_tools::Meanwhile;
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -40,14 +40,21 @@ pub(crate) fn refreshed(stored: &Stored<DeckDoc>, asked: &RefreshAsk<'_>) -> Res
             handed_back: Vec::new(),
         });
     }
-    let since = planned.steps_since(store, base);
+    // what our steps changed where theirs merges, read once the receive has closed its gate
+    // (no step commits beside it from then on), not before: a step committed in between
+    // would be missing from it and so counted as meeting theirs
+    let since = OnceCell::new();
     let arrival = RefCell::new(planned);
     let received = store
         .receive(
             &Caller::foreign(asked.editor),
             base,
             &(),
-            |step, conditions| arrival.borrow().touches(step, !conditions.is_empty(), &since),
+            |step, conditions| {
+                let arrival = arrival.borrow();
+                let since = since.get_or_init(|| arrival.steps_since(store, base));
+                arrival.touches(step, !conditions.is_empty(), since)
+            },
             |tx, on| {
                 let landed = arrival.borrow_mut().prepare(tx, on.doc());
                 match landed {

@@ -12,18 +12,20 @@
 //! ids give the serial result in either order). Only published draws are kept: see
 //! [`SeenIds`]. It is not saved: after a reopen only the file's ids count.
 //!
-//! Must not: draw an id (the deck's commands do, from [`SeenIds`]) or read a part's content.
+//! Must not: draw an id (the deck's commands do, from [`SeenIds`]) or read a part's content
+//! (beyond the targets of a relationships part a change writes: [`DeckKey::Referenced`]).
 
 use crate::arrival::templates::Targets;
 use crate::undo_scope::SlideScopes;
 use ooxml_opc::name::normalize;
 use ooxml_opc::OpcError;
 use ooxml_opc::Package;
-use ooxml_session::{Holds, ModelError, PackageDoc, PartChange, UndoScopes};
+use ooxml_opc::Relationships;
+use ooxml_session::{Holds, ModelError, PackageDoc, PartChange, PartContent, UndoScopes};
 use ooxml_slides::comments::merge::{authors_merged, merged, Kind, Renames};
 use ooxml_slides::{LedgerKey, Seen, SeenIds};
 use ooxml_store::{DocModel, First, KeySet, Store};
-use ooxml_xml::{Patch, PatchError, Tree};
+use ooxml_xml::{Limits as XmlLimits, Patch, PatchError, Tree};
 use std::sync::Arc;
 
 /// What a change writes and a transaction reads.
@@ -56,6 +58,12 @@ pub enum DeckKey {
     Seen(LedgerKey),
     /// The slide ids seen.
     SlideIds,
+    /// A part as a relationship's target: written by every write of a relationships part
+    /// that relates to it (theirs, an undo's or another editor's included); read by an edit
+    /// that decided nothing (else) relates to it, which reads each relationships part that
+    /// did too (a release reaping a part, a slide removed). Derived, as
+    /// [`DeckKey::Content`] is.
+    Referenced(String),
 }
 
 impl DeckKey {
@@ -66,7 +74,7 @@ impl DeckKey {
             DeckKey::Part(part) | DeckKey::Sheet(part) | DeckKey::Content(part) | DeckKey::Shape { part, .. } => {
                 Some(part)
             }
-            DeckKey::Seen(_) | DeckKey::SlideIds => None,
+            DeckKey::Seen(_) | DeckKey::SlideIds | DeckKey::Referenced(_) => None,
         }
     }
 }
@@ -392,6 +400,12 @@ impl DocModel for DeckDoc {
                     }
                 }
                 DeckKey::Part(part) | DeckKey::Sheet(part) | DeckKey::Content(part) => parts.push(part.clone()),
+                DeckKey::Referenced(part) => {
+                    let sources = |package: &Package| ooxml_opc::release::relationship_sources(package, part);
+                    if sources(self.package()) != sources(other.package()) {
+                        return false;
+                    }
+                }
                 DeckKey::Seen(_) | DeckKey::SlideIds => {}
             }
         }
@@ -403,6 +417,7 @@ impl DocModel for DeckDoc {
             into.insert(DeckKey::Content(part.clone()));
             into.insert(DeckKey::Part(part));
         };
+        referenced(change, into);
         match change {
             DeckChange::Part(change) => whole(change.part(), into),
             DeckChange::Patched { part, keys, .. } => {
@@ -442,7 +457,7 @@ impl DocModel for DeckDoc {
     }
 
     fn derived(key: &DeckKey) -> bool {
-        matches!(key, DeckKey::Content(_))
+        matches!(key, DeckKey::Content(_) | DeckKey::Referenced(_))
     }
 
     fn rebase(change: &DeckChange, past: &DeckChange, first: First) -> Result<DeckChange, DeckError> {
@@ -477,6 +492,52 @@ impl DocModel for DeckDoc {
 
     fn carry(&mut self, head: &Self) {
         self.seen.carry(&head.seen);
+    }
+}
+
+/// The [`DeckKey::Referenced`] keys `change` writes: each part a relationships part it
+/// writes whole relates to, as the change puts it (a part put, restored, or taken in from
+/// another editor's version). A relationships part only: no other part's content is read.
+fn referenced(change: &DeckChange, into: &mut KeySet<DeckKey>) {
+    let mut relates = |rels: &str, held: Option<&Package>, tree: Option<&Tree>| {
+        let Some(source) = ooxml_opc::name::rels_owner(&normalize(rels)) else {
+            return;
+        };
+        let relationships = match (tree, held) {
+            (Some(tree), _) => Relationships::of(&source, tree.root()),
+            (None, Some(package)) => package.relationships(&source).unwrap_or_default(),
+            (None, None) => return,
+        };
+        for target in relationships.iter().filter_map(|r| r.target_part.clone()) {
+            into.insert(DeckKey::Referenced(target));
+        }
+    };
+    match change {
+        DeckChange::Part(PartChange::Put { part, content }) => match content {
+            PartContent::Tree(tree) => relates(part, None, Some(tree)),
+            PartContent::Bytes(bytes) => {
+                if let Ok(tree) = ooxml_xml::parse(bytes, &XmlLimits::default()) {
+                    relates(part, None, Some(&tree));
+                }
+            }
+        },
+        DeckChange::Part(PartChange::Restore { part, from }) => relates(part, Some(from), None),
+        DeckChange::Part(PartChange::Remove { .. }) | DeckChange::Patched { .. } | DeckChange::Seen(_) => {}
+        DeckChange::Arrived { part, from, landing } => match landing {
+            Landing::Tree(tree) => relates(part, None, Some(tree)),
+            _ => relates(part, Some(from), None),
+        },
+        DeckChange::Merged(Merge::Relinked { part, theirs, .. }) => relates(part, None, Some(theirs)),
+        DeckChange::Merged(Merge::Moved { from, to, .. }) => {
+            into.insert(DeckKey::Referenced(normalize(from)));
+            into.insert(DeckKey::Referenced(normalize(to)));
+        }
+        DeckChange::Merged(_) | DeckChange::AppBase(_) => {}
+        DeckChange::Restore { parts, from } => {
+            for part in parts {
+                relates(part, Some(from), None);
+            }
+        }
     }
 }
 

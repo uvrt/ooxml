@@ -13,7 +13,7 @@
 //! parts.
 
 use crate::content_types::{CONTENT_TYPES_NS, CONTENT_TYPES_PART};
-use crate::name::{normalize, rels_for};
+use crate::name::{normalize, rels_for, rels_owner};
 use crate::rels::RELS_NS;
 use crate::{OpcError, Package};
 use ooxml_xml::{Element, Node};
@@ -29,6 +29,14 @@ pub struct Released {
     pub changed: BTreeSet<String>,
     /// Parts removed.
     pub removed: BTreeSet<String>,
+    /// The parts it asked whether anything still relates to (each part a dropped
+    /// relationship led to, and what only those led to): whether one is kept or removed
+    /// depends on every relationship to it, so an edit that commits the release has read
+    /// which parts relate to each.
+    pub unreferenced: BTreeSet<String>,
+    /// The parts it read beside: `part` and its relationships, each relationships part that
+    /// related to one of [`Released::unreferenced`], and theirs.
+    pub read: BTreeSet<String>,
 }
 
 /// Every attribute value in `root` (ooxml-edit's `referenced_values`: what a relationship
@@ -68,12 +76,14 @@ pub fn references(root: &Element) -> BTreeSet<String> {
 /// # Errors
 /// When a part is not XML.
 pub fn release(package: &Package, part: &str, ids: &[String]) -> Result<Released, OpcError> {
+    let part = normalize(part);
     let mut out = Released {
         package: package.clone(),
         changed: BTreeSet::new(),
         removed: BTreeSet::new(),
+        unreferenced: BTreeSet::new(),
+        read: BTreeSet::from([part.clone(), rels_for(&part)]),
     };
-    let part = normalize(part);
     let relationships = package.relationships(&part)?;
     let mut wanted: Vec<&String> = Vec::new();
     for id in ids {
@@ -121,23 +131,7 @@ pub fn release(package: &Package, part: &str, ids: &[String]) -> Result<Released
 
 /// The parts relationships come from (a relationships part's owner; the package's).
 fn owners(package: &Package) -> Vec<String> {
-    package.part_names().iter().filter_map(|p| owner_of(p)).collect()
-}
-
-/// The part a relationships part belongs to (`""` for the package's).
-fn owner_of(path: &str) -> Option<String> {
-    if path == "_rels/.rels" {
-        return Some(String::new());
-    }
-    let (directory, name) = path.rsplit_once('/')?;
-    let file = name.strip_suffix(".rels")?;
-    let parent = directory.strip_suffix("_rels")?;
-    let parent = parent.strip_suffix('/').unwrap_or(parent);
-    Some(normalize(&if parent.is_empty() {
-        file.to_owned()
-    } else {
-        format!("{parent}/{file}")
-    }))
+    package.part_names().iter().filter_map(|p| rels_owner(p)).collect()
 }
 
 /// Every relationship in the package to `target`, as `(source part, relationship id)` (the
@@ -187,6 +181,13 @@ fn reap(out: &mut Released, candidates: Vec<String>) -> Result<(), OpcError> {
                 sources.insert(owner.clone());
             }
         }
+    }
+    // what the decision rests on: which parts relate to each candidate (the relationships
+    // parts that do, and each candidate's own, read; that no other does, by the candidate)
+    for (path, sources) in &incoming {
+        out.unreferenced.insert(path.clone());
+        out.read.insert(rels_for(path));
+        out.read.extend(sources.iter().map(|source| rels_for(source)));
     }
     loop {
         let keep: Vec<String> = doomed

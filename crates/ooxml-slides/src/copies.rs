@@ -17,11 +17,12 @@ use crate::ids::{CREATION_ID_URI, STAMP_URI};
 use crate::new_parts::{R, REL};
 use crate::SlidesError;
 use ooxml_opc::import::{Importer, Rules};
+use ooxml_opc::name::rels_for;
 use ooxml_opc::write::{with_copy_sharing, with_external_relationship, with_relationship};
 use ooxml_opc::{Package, Relationship};
 use ooxml_xml::view::{attr, local};
 use ooxml_xml::{Attribute, Children, Element, Node};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 /// The elements that are shapes (0.1's `_SHAPE_TAGS`).
@@ -206,11 +207,7 @@ pub enum Origin<'a> {
 ///
 /// # Errors
 /// As [`with_relationships_from`].
-pub fn with_relationships_carried(
-    package: &Package,
-    part: &str,
-    shape: &Element,
-) -> Result<(Package, Element), SlidesError> {
+pub fn with_relationships_carried(package: &Package, part: &str, shape: &Element) -> Result<Carried, SlidesError> {
     with_relationships_from(package, part, shape, Origin::Here(part))
 }
 
@@ -219,7 +216,7 @@ pub fn with_relationships_carried(
 /// `_carry_relationships`): from a part of the same package as [`with_relationships_carried`]
 /// carries them; from another package, an external one as one to the same address, any other
 /// as one to the part imported (`ooxml_opc::import`: media shared by their bytes, a part
-/// imported once per call).
+/// imported once per call). What it read of `package` is in [`Carried::read`].
 ///
 /// # Errors
 /// [`SlidesError::Unwritable`] for a relationship the origin's part does not define, one a
@@ -230,7 +227,7 @@ pub fn with_relationships_from(
     part: &str,
     shape: &Element,
     origin: Origin<'_>,
-) -> Result<(Package, Element), SlidesError> {
+) -> Result<Carried, SlidesError> {
     let (from, from_part) = match origin {
         Origin::Here(from_part) => (package, from_part),
         Origin::Other(from, from_part) => (from, from_part),
@@ -249,6 +246,7 @@ pub fn with_relationships_from(
         )?),
     };
     let mut out = package.clone();
+    let mut read = BTreeSet::new();
     let mut carried: HashMap<String, String> = HashMap::new();
     let mut failed: Option<SlidesError> = None;
     let mut ancestors = Vec::new();
@@ -269,7 +267,7 @@ pub fn with_relationships_from(
         for (namespace, name, id) in names {
             let new = match carried.get(&id) {
                 Some(new) => new.clone(),
-                None => match carry(&out, part, (from_part, &held), &id, importer.as_mut()) {
+                None => match carry(&out, part, (from_part, &held), &id, (importer.as_mut(), &mut read)) {
                     Ok((with, new)) => {
                         out = with;
                         carried.insert(id.clone(), new.clone());
@@ -297,19 +295,45 @@ pub fn with_relationships_from(
     });
     match failed {
         Some(error) => Err(error),
-        None => Ok((out, copy)),
+        None => {
+            // a piece of a part of this package: its relationships were read
+            let rels = rels_for(from_part);
+            if matches!(origin, Origin::Here(_)) && !carried.is_empty() && package.has_part(&rels) {
+                read.insert(rels);
+            }
+            Ok(Carried {
+                package: out,
+                shape: copy,
+                read,
+            })
+        }
     }
+}
+
+/// A piece of a part with the relationships it uses carried ([`with_relationships_from`]):
+/// the package with them, the piece re-pointed at them, and the parts of the package it was
+/// made from -- the part's relationships and each part copied for the piece, with its
+/// relationships part (none for a piece of another package) -- which an edit that commits it
+/// has read.
+pub struct Carried {
+    /// The package with the relationships carried.
+    pub package: Package,
+    /// The piece, re-pointed at them.
+    pub shape: Element,
+    /// The parts of the package it was made from.
+    pub read: BTreeSet<String>,
 }
 
 /// The relationship `id` of the part `from` (its relationships `held`) made again from `part`
 /// for a copy (0.1's `_carry`), and the new id: within one package where there is no
-/// `importer`, else imported from the importer's package.
+/// `importer`, else imported from the importer's package; each part copied within the
+/// package added to `read`.
 fn carry(
     package: &Package,
     part: &str,
     (from, held): (&str, &ooxml_opc::Relationships),
     id: &str,
-    importer: Option<&mut Importer<'_>>,
+    (importer, read): (Option<&mut Importer<'_>>, &mut BTreeSet<String>),
 ) -> Result<(Package, String), SlidesError> {
     let Some(relationship) = held.iter().find(|r| r.id == id) else {
         return Err(SlidesError::Unwritable(format!(
@@ -343,7 +367,11 @@ fn carry(
         }
         Some(importer) => importer.part(package, target)?,
         None if shared_on_duplicate(relationship) => (package.clone(), target.to_owned()),
-        None => with_copy_sharing(package, target, &shared_on_duplicate)?,
+        None => {
+            let copied = with_copy_sharing(package, target, &shared_on_duplicate)?;
+            read.extend(copied.read);
+            (copied.package, copied.part)
+        }
     };
     Ok(with_relationship(&package, part, &relationship.rel_type, &target)?)
 }

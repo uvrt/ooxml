@@ -243,3 +243,49 @@ fn concurrent_writers_equal_their_serial_order() {
         }
     }
 }
+
+/// A relationships part written whole writes each part it relates to as referenced (put,
+/// restored, as bytes too); a removal or another part's write references nothing; two
+/// versions agree on a part referenced only where the same parts relate to it.
+#[test]
+fn a_relationships_part_written_writes_what_it_relates_to_as_referenced() {
+    let package = Package::open(Arc::from(DECK), &Limits::default()).unwrap();
+    let rels = "ppt/slides/_rels/slide1.xml.rels";
+    let image = "ppt/media/image1.png".to_owned();
+    let written = |change: &DeckChange| {
+        let mut keys = KeySet::new();
+        DeckDoc::written(change, &mut keys);
+        keys
+    };
+    let put = DeckChange::Part(PartChange::Put {
+        part: rels.to_owned(),
+        content: PartContent::Tree(package.tree(rels).unwrap().unwrap()),
+    });
+    let bytes = DeckChange::Part(PartChange::Put {
+        part: rels.to_owned(),
+        content: PartContent::Bytes(package.read(rels).unwrap().unwrap()),
+    });
+    let restored = DeckChange::Part(PartChange::Restore {
+        part: rels.to_owned(),
+        from: package.clone(),
+    });
+    for change in [&put, &bytes, &restored] {
+        let keys = written(change);
+        assert!(keys.contains(&DeckKey::Referenced(image.clone())), "{change:?}");
+        assert!(keys.contains(&DeckKey::Referenced(LAYOUT.to_owned())), "{change:?}");
+    }
+    let removed = DeckChange::Part(PartChange::Remove { part: rels.to_owned() });
+    let slide = DeckChange::Part(PartChange::Put {
+        part: SLIDE.to_owned(),
+        content: PartContent::Tree(package.tree(SLIDE).unwrap().unwrap()),
+    });
+    for change in [&removed, &slide] {
+        let keys = written(change).keys().unwrap().clone();
+        assert!(!keys.iter().any(|k| matches!(k, DeckKey::Referenced(_))), "{change:?}");
+    }
+    // the slide no longer relating to the image: the versions disagree on it alone
+    let without = package.without(rels).unwrap();
+    let (a, b) = (DeckDoc::opened(package), DeckDoc::opened(without));
+    assert!(!a.agrees(&b, &KeySet::of([DeckKey::Referenced(image)])));
+    assert!(a.agrees(&b, &KeySet::of([DeckKey::Referenced("ppt/none.xml".to_owned())])));
+}

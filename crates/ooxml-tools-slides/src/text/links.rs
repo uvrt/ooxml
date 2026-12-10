@@ -59,7 +59,7 @@ pub(crate) fn unused_dropped(working: &mut Working, part: &str, id: &str) -> Res
     let package = working.package_now()?;
     let released = ooxml_opc::release::release(&package, part, &[id.to_owned()])
         .map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
-    working.adopt(&released.package)
+    working.adopt_released(&released)
 }
 
 /// An empty address in a run of a text spec, refused as 0.1's `set_hyperlink` refuses it.

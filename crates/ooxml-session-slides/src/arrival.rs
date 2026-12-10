@@ -110,7 +110,7 @@ pub(crate) struct Arrival {
 }
 
 /// What this session's steps since a version changed in the parts another editor's version
-/// merges ([`Arrival::steps_since`]): a step whose versions are no longer kept is missing.
+/// merges ([`Arrival::steps_since`]), each step by its own "before" and "after".
 #[derive(Debug, Default)]
 pub(crate) struct Since {
     /// What each step that wrote the presentation part changed there.
@@ -301,7 +301,10 @@ impl Arrival {
 
     /// What each step of `store`'s since `base` changed in the parts theirs merges: the
     /// presentation part, where theirs changed it, and each comments part theirs changed
-    /// ([`Since`]).
+    /// ([`Since`]), from the versions the step was made on and made, as the history holds
+    /// them. Asked with the store's receive gate closed (in its `touches`), so the steps
+    /// listed are every step the receive weighs: one committed after this was asked would
+    /// be missing, and count as meeting theirs.
     pub(crate) fn steps_since(&self, store: &Store<DeckDoc>, base: Seq) -> Since {
         let mut out = Since::default();
         let key = DeckKey::Part(self.presentation.clone());
@@ -313,7 +316,7 @@ impl Arrival {
             if !presentation && !comments {
                 continue;
             }
-            let (Some(before), Some(after)) = (store.kept(step.from), store.kept(step.step)) else {
+            let Some((before, after)) = store.step_versions(step.step) else {
                 continue;
             };
             let (before, after) = (before.doc().package(), after.doc().package());

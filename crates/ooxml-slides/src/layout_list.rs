@@ -17,11 +17,12 @@ use crate::new_parts::layout::{custom_layout, Placeholders};
 use crate::new_parts::{p, unwritable, CT, R, REL};
 use crate::SlidesError;
 use ooxml_opc::release::release;
-use ooxml_opc::write::{unused_name, with_copy_sharing, with_override, with_relationship};
+use ooxml_opc::write::{unused_name, with_copy_sharing, with_override, with_relationship, Copied};
 use ooxml_opc::{OpcError, Package};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, attr_ns, child, elements, local};
 use ooxml_xml::Element;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// A layout new on its master: its part and its `sldLayoutId`.
@@ -33,6 +34,10 @@ pub struct Listed {
     pub part: String,
     /// Its `sldLayoutId`.
     pub id: u64,
+    /// The parts it was copied from, with their relationships parts (a duplicate's,
+    /// [`ooxml_opc::write::Copied::read`]; none for a new layout), which an edit that commits
+    /// it has read.
+    pub read: BTreeSet<String>,
 }
 
 /// `package` with the layout `part` related to its master `master` (and back, where it has
@@ -116,7 +121,15 @@ pub fn with_layout_added(
     let out = package.with_new_tree(&part, tree);
     let out = with_override(&out, &part, &format!("{CT}presentationml.slideLayout+xml"))?;
     let (package, id) = listed(&out, presentation, master, &part, after)?;
-    Ok((Listed { package, part, id }, placeholders))
+    Ok((
+        Listed {
+            package,
+            part,
+            id,
+            read: BTreeSet::new(),
+        },
+        placeholders,
+    ))
 }
 
 /// `package` with a copy of the layout `layout` of `master` named `name`, sharing its master
@@ -131,10 +144,19 @@ pub fn with_layout_duplicated(
     layout: &str,
     name: &str,
 ) -> Result<Listed, SlidesError> {
-    let (out, part) = with_copy_sharing(package, layout, &|_| true)?;
+    let Copied {
+        package: out,
+        part,
+        read,
+    } = with_copy_sharing(package, layout, &|_| true)?;
     let out = with_layout_renamed(&out, &part, name)?;
     let (package, id) = listed(&out, presentation, master, &part, Some(layout))?;
-    Ok(Listed { package, part, id })
+    Ok(Listed {
+        package,
+        part,
+        id,
+        read,
+    })
 }
 
 /// `package` with the layout `layout` named `name` (`p:cSld@name` alone).

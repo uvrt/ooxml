@@ -17,7 +17,7 @@ use crate::rels::RELS_NS;
 use crate::{OpcError, Package, PartVersion, Relationship};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::{Atom, Attribute, Element, NamespaceDecl, Node, QName, Tree};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 /// `template` with `{n}` the lowest number from 1 that names no part of `package`.
@@ -60,14 +60,29 @@ pub fn numbered_template(path: &str) -> String {
 /// # Errors
 /// [`OpcError::NoPart`] when the package has no part `source`; when a part is not XML.
 pub fn with_copy(package: &Package, source: &str) -> Result<(Package, String), OpcError> {
-    with_copy_sharing(package, source, &|_| true)
+    with_copy_sharing(package, source, &|_| true).map(|copied| (copied.package, copied.part))
+}
+
+/// A copy [`with_copy_sharing`] made: the package with it, the copy's name, and the parts it
+/// was made from -- each part copied, with its relationships part where it has one -- which
+/// an edit that commits the copy has read (another writer's change to one of them since is
+/// one the copy would leave out).
+#[derive(Clone)]
+pub struct Copied {
+    /// The package with the copy.
+    pub package: Package,
+    /// The copy's name.
+    pub part: String,
+    /// The parts it was made from, with their relationships parts.
+    pub read: BTreeSet<String>,
 }
 
 /// `package` with a copy of the part `source` beside it, as [`with_copy`] makes one, and the
 /// copy's name; each part it relates to that `share` does not let the copy share (and the
 /// package has) copied in turn, the same way, once (ooxml-edit's `copy_part`): the copy's
 /// relationship to it re-pointed at that copy, its id kept, so the copied XML needs no
-/// rewriting. An external relationship is kept as it is.
+/// rewriting. An external relationship is kept as it is. What it was made from is in
+/// [`Copied::read`].
 ///
 /// # Errors
 /// [`OpcError::NoPart`] when the package has no part `source`; when a part is not XML.
@@ -75,8 +90,22 @@ pub fn with_copy_sharing(
     package: &Package,
     source: &str,
     share: &dyn Fn(&Relationship) -> bool,
-) -> Result<(Package, String), OpcError> {
-    copied(package, &normalize(source), share, &mut HashMap::new())
+) -> Result<Copied, OpcError> {
+    let mut mapping = HashMap::new();
+    let (out, part) = copied(package, &normalize(source), share, &mut mapping)?;
+    let read = mapping
+        .into_keys()
+        .flat_map(|source| {
+            let rels = rels_for(&source);
+            let related = package.has_part(&rels).then_some(rels);
+            std::iter::once(source).chain(related)
+        })
+        .collect();
+    Ok(Copied {
+        package: out,
+        part,
+        read,
+    })
 }
 
 /// [`with_copy_sharing`] of `source`, `mapping` the parts copied so far (source -> copy).

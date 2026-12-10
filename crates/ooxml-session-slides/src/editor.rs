@@ -298,6 +298,9 @@ fn read_keys(tx: &mut Txn<'_, DeckDoc>, on: &Package, reads: &Reads) {
     for part in reads.sheets.difference(&reads.parts) {
         tx.read(DeckKey::Part(part.clone()));
     }
+    for part in &reads.referenced {
+        tx.read(DeckKey::Referenced(part.clone()));
+    }
     for part in reads.members.difference(&reads.parts) {
         tx.read(DeckKey::Sheet(part.clone()));
     }
