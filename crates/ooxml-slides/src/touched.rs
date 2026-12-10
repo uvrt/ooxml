@@ -27,6 +27,7 @@ use crate::Deck;
 use ooxml_opc::{Package, Relationship};
 use ooxml_xml::view::{attr, local};
 use ooxml_xml::{Element, Node};
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, HashMap};
 
 /// The review comments' link on a slide (`p:extLst/p:ext`), no drawing.
@@ -145,12 +146,11 @@ struct Touched<'d> {
     presentation: String,
     before_slides: Vec<(u32, String)>,
     after_slides: Vec<(u32, String)>,
-    /// Template part -> (key, is a master), the deck's after.
-    templates: BTreeMap<String, (String, bool)>,
-    /// The layouts' then masters' parts, in the deck's order.
-    template_order: Vec<String>,
-    /// Target part -> its sources (owner, relationship), after.
-    sources: HashMap<String, Vec<(String, Relationship)>>,
+    /// The deck's templates after, read where a part asks (a slide's edit does not).
+    templates: OnceCell<Templates>,
+    /// Target part -> its sources (owner, relationship), after: every relationship of the
+    /// package, read where a part asks (a slide's or a template's edit does not).
+    sources: OnceCell<HashMap<String, Vec<(String, Relationship)>>>,
     slides: BTreeMap<u32, Host>,
     sheets: BTreeMap<String, Host>,
     sheet_order: Vec<String>,
@@ -163,43 +163,14 @@ struct Touched<'d> {
 impl<'d> Touched<'d> {
     fn new(before: &'d Deck, after: &'d Deck) -> Touched<'d> {
         let listed = |deck: &Deck| deck.slides().iter().map(|s| (s.id, s.part.clone())).collect();
-        let masters = after.masters().unwrap_or_default();
-        let layouts = after.layouts().unwrap_or_default();
-        let mut templates = BTreeMap::new();
-        for t in &masters {
-            templates.insert(t.part.clone(), (t.key.to_string(), true));
-        }
-        for t in &layouts {
-            templates.insert(t.part.clone(), (t.key.to_string(), false));
-        }
-        let template_order = layouts.iter().chain(&masters).map(|t| t.part.clone()).collect();
-        let mut sources: HashMap<String, Vec<(String, Relationship)>> = HashMap::new();
-        let package = after.package();
-        for name in package.part_names() {
-            let Some(owner) = owner_of_rels(&name) else {
-                continue;
-            };
-            let Ok(rels) = after.relationships(&owner) else {
-                continue;
-            };
-            for rel in rels.iter() {
-                if let (false, Some(target)) = (rel.external, &rel.target_part) {
-                    sources
-                        .entry(target.clone())
-                        .or_default()
-                        .push((owner.clone(), rel.clone()));
-                }
-            }
-        }
         Touched {
             before,
             after,
             presentation: after.presentation().to_owned(),
             before_slides: listed(before),
             after_slides: listed(after),
-            templates,
-            template_order,
-            sources,
+            templates: OnceCell::new(),
+            sources: OnceCell::new(),
             slides: BTreeMap::new(),
             sheets: BTreeMap::new(),
             sheet_order: Vec::new(),
@@ -208,6 +179,16 @@ impl<'d> Touched<'d> {
             deck_affects: Vec::new(),
             other: Vec::new(),
         }
+    }
+
+    /// The deck's templates after (read once).
+    fn templates(&self) -> &BTreeMap<String, (String, bool)> {
+        &self.templates.get_or_init(|| Templates::of(self.after)).by_part
+    }
+
+    /// Target part -> its sources (owner, relationship), after (read once).
+    fn sources(&self) -> &HashMap<String, Vec<(String, Relationship)>> {
+        self.sources.get_or_init(|| sources_of(self.after))
     }
 
     fn slide(&mut self, id: u32) -> &mut Host {
@@ -232,7 +213,7 @@ impl<'d> Touched<'d> {
         match at {
             At::Slide(id) => id.to_string(),
             At::Sheet(part) => self
-                .templates
+                .templates()
                 .get(part)
                 .map_or_else(|| part.clone(), |(k, _)| k.clone()),
         }
@@ -277,7 +258,7 @@ impl<'d> Touched<'d> {
         if let Some(id) = slide(&self.after_slides).or_else(|| slide(&self.before_slides)) {
             return Some(At::Slide(id));
         }
-        self.templates.contains_key(part).then(|| At::Sheet(part.to_owned()))
+        self.templates().contains_key(part).then(|| At::Sheet(part.to_owned()))
     }
 
     fn part(&mut self, part: &str, parts: &[String]) {
@@ -409,7 +390,7 @@ impl<'d> Touched<'d> {
 
     fn used(&mut self, owner: &str, at: &At, rid: &str, kind: &str) {
         let name = kind.rsplit('/').next().unwrap_or(kind);
-        let is_master = self.templates.get(owner).is_some_and(|(_, m)| *m);
+        let is_master = self.templates().get(owner).is_some_and(|(_, m)| *m);
         match name {
             "slideLayout" | "slideMaster" => {
                 if !is_master {
@@ -456,7 +437,7 @@ impl<'d> Touched<'d> {
             return;
         }
         seen.push(part.to_owned());
-        let sources = self.sources.get(part).cloned().unwrap_or_default();
+        let sources = self.sources().get(part).cloned().unwrap_or_default();
         if sources.is_empty() {
             if self.after.package().has_part(part) {
                 push(&mut self.other, part.to_owned());
@@ -473,7 +454,7 @@ impl<'d> Touched<'d> {
                 let theirs = name == "theme"
                     && sources
                         .iter()
-                        .any(|(o, r)| self.templates.contains_key(o) && r.rel_type == rel.rel_type);
+                        .any(|(o, r)| self.templates().contains_key(o) && r.rel_type == rel.rel_type);
                 if theirs {
                     continue; // its master's, said there
                 }
@@ -488,7 +469,7 @@ impl<'d> Touched<'d> {
                 continue;
             }
             if name == "theme" {
-                if let Some((key, _)) = self.templates.get(owner) {
+                if let Some((key, _)) = self.templates().get(owner) {
                     let key = key.clone();
                     push(&mut self.themes, key);
                     continue;
@@ -511,7 +492,7 @@ impl<'d> Touched<'d> {
     }
 
     fn notes_owner(&self, part: &str) -> Option<u32> {
-        self.sources
+        self.sources()
             .get(part)?
             .iter()
             .find(|(_, r)| r.rel_type.ends_with("/notesSlide"))
@@ -614,14 +595,20 @@ impl<'d> Touched<'d> {
                 }
             }
         }
-        for part in self.template_order.clone() {
+        // no template's host: the templates are not read
+        let order = if self.sheets.is_empty() {
+            Vec::new()
+        } else {
+            self.templates.get_or_init(|| Templates::of(self.after)).order.clone()
+        };
+        for part in order {
             let Some(host) = self.sheets.remove(&part) else {
                 continue;
             };
             if !host.says() {
                 continue;
             }
-            let Some((key, master)) = self.templates.get(&part).cloned() else {
+            let Some((key, master)) = self.templates().get(&part).cloned() else {
                 continue;
             };
             let affects = host.made.is_none().then(|| self.on(&part));
@@ -637,7 +624,7 @@ impl<'d> Touched<'d> {
         }
         for key in self.themes.clone() {
             let master = self
-                .templates
+                .templates()
                 .iter()
                 .find(|(_, (k, m))| *m && *k == key)
                 .map(|(p, _)| p.clone());
@@ -655,6 +642,51 @@ impl<'d> Touched<'d> {
         out.extend(self.other.into_iter().map(|part| Entry::Part { part, made: None }));
         out
     }
+}
+
+/// A deck's templates: each one's part -> (key, is a master), and the layouts' then masters'
+/// parts in the deck's order.
+struct Templates {
+    by_part: BTreeMap<String, (String, bool)>,
+    order: Vec<String>,
+}
+
+impl Templates {
+    fn of(deck: &Deck) -> Templates {
+        let masters = deck.masters().unwrap_or_default();
+        let layouts = deck.layouts().unwrap_or_default();
+        let mut by_part = BTreeMap::new();
+        for t in &masters {
+            by_part.insert(t.part.clone(), (t.key.to_string(), true));
+        }
+        for t in &layouts {
+            by_part.insert(t.part.clone(), (t.key.to_string(), false));
+        }
+        let order = layouts.iter().chain(&masters).map(|t| t.part.clone()).collect();
+        Templates { by_part, order }
+    }
+}
+
+/// Each part `deck` relates to internally -> its sources (owner, relationship).
+fn sources_of(deck: &Deck) -> HashMap<String, Vec<(String, Relationship)>> {
+    let mut sources: HashMap<String, Vec<(String, Relationship)>> = HashMap::new();
+    for name in deck.package().part_names() {
+        let Some(owner) = owner_of_rels(&name) else {
+            continue;
+        };
+        let Ok(rels) = deck.relationships(&owner) else {
+            continue;
+        };
+        for rel in rels.iter() {
+            if let (false, Some(target)) = (rel.external, &rel.target_part) {
+                sources
+                    .entry(target.clone())
+                    .or_default()
+                    .push((owner.clone(), rel.clone()));
+            }
+        }
+    }
+    sources
 }
 
 fn sheet_entry(kind: SheetKind, address: String, host: Host, affects: Option<Vec<String>>) -> Entry {
