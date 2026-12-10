@@ -187,9 +187,11 @@ impl Working {
         self.reads.shapes.insert((part, local.to_owned()));
     }
 
-    /// The edit measured a shape of the slide, layout or master `part` (its text laid out,
-    /// as it inherits from the parts above it): its commit depends on the layout, the master
-    /// and the theme it inherits from, each read whole.
+    /// The edit measured or placed a shape of the slide, layout or master `part` (its text
+    /// laid out, its frame or look resolved, as it inherits from the parts above it): its
+    /// commit depends on the layout, the master and the theme (its fonts and colours) it
+    /// inherits from, and on the deck's table styles (a table's text is laid out in its
+    /// style), each read whole.
     pub fn reads_design(&mut self, part: &str) {
         let part = normalize(part);
         let deck = &self.deck;
@@ -199,8 +201,23 @@ impl Working {
             None => (None, None),
         };
         let theme = master.as_deref().and_then(|m| deck.theme_of(m)).map(str::to_owned);
-        for read in [layout, master, theme].into_iter().flatten() {
+        let styles = deck.table_styles_part().ok().flatten();
+        for read in [layout, master, theme, styles].into_iter().flatten() {
             self.reads.parts.insert(normalize(&read));
+        }
+    }
+
+    /// The edit read which shapes the slide, layout or master `part` holds, their ids and
+    /// their order (a new shape's id drawn, its place at the end; a shape moved in front of
+    /// the others): by shape only, the part's members ([`Reads::members`]); else the part
+    /// whole.
+    pub fn reads_members(&mut self, part: &str) {
+        let part = normalize(part);
+        self.read(&part);
+        if self.reads.sheets.contains(&part) {
+            self.reads.members.insert(part);
+        } else {
+            self.reads.parts.insert(part);
         }
     }
 
@@ -316,8 +333,9 @@ impl Working {
         self.write(part, Content::Bytes(bytes));
     }
 
-    /// The edit read `part` beside the trees it asked for (an embedded workbook): its commit
-    /// depends on it.
+    /// The edit read `part` whole, beside the trees it asked for (an embedded workbook), or
+    /// a slide's, layout's or master's beyond the shapes it names, also where it reads by
+    /// shape (what it read there cannot be told by shape): its commit depends on all of it.
     pub fn depends_on(&mut self, part: &str) {
         self.reads.parts.insert(normalize(part));
     }
@@ -398,12 +416,8 @@ impl Working {
     /// As [`Working::tree`]; the ledger's, as an internal error.
     pub fn new_shape_ids(&mut self, key: &LedgerKey, part: &str, count: usize) -> Result<Vec<u64>, ToolError> {
         let tree = self.tree(part)?;
-        // (the ids in use are every shape's: the part read whole, or by shape its members)
-        if self.reads.sheets.contains(&normalize(part)) {
-            self.reads.members.insert(normalize(part));
-        } else {
-            self.reads.parts.insert(normalize(part));
-        }
+        // (the ids in use are every shape's)
+        self.reads_members(part);
         let index = ShapeIndex::of_part(tree.root());
         self.reads.seen.insert(key.clone());
         let (ids, seen) = self

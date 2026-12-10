@@ -58,11 +58,7 @@ impl Deck {
     /// The package's error for a part it cannot read.
     pub fn table_style_entries(&self) -> Result<Vec<TableStyleEntry>, SlidesError> {
         let package = self.package();
-        let part = package
-            .relationships(self.presentation())?
-            .iter()
-            .filter(|r| !r.external && r.rel_type.ends_with(REL_TABLE_STYLES))
-            .find_map(|r| r.target_part.clone());
+        let part = self.table_styles_part()?;
         let tree = match &part {
             Some(part) => package.tree(part)?,
             None => None,
@@ -105,6 +101,20 @@ impl Deck {
             }
         }
         Ok(out)
+    }
+
+    /// The deck's table styles part (`ppt/tableStyles.xml`), as its presentation relates it;
+    /// `None` where it relates none.
+    ///
+    /// # Errors
+    /// The package's error where the presentation's relationships cannot be read.
+    pub fn table_styles_part(&self) -> Result<Option<String>, SlidesError> {
+        Ok(self
+            .package()
+            .relationships(self.presentation())?
+            .iter()
+            .filter(|r| !r.external && r.rel_type.ends_with(REL_TABLE_STYLES))
+            .find_map(|r| r.target_part.clone()))
     }
 
     /// The style a new table takes where none is named: the one `ppt/tableStyles.xml`'s

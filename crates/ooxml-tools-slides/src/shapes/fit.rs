@@ -157,6 +157,9 @@ pub(crate) fn set_height(working: &mut Working, shape: &Fitted<'_>, height: i64)
 /// # Errors
 /// As [`laid`] and [`set_height`].
 pub(crate) fn converged_height(working: &mut Working, shape: &Fitted<'_>, start: i64) -> Result<i64, ToolError> {
+    // the text laid out as it inherits from the layout, master and theme (its fonts)
+    working.reads_shape(shape.part, shape.local);
+    working.reads_design(shape.part);
     let fits_at = |working: &mut Working, height: i64| -> Result<(bool, Fit), ToolError> {
         set_height(working, shape, height)?;
         let fit = laid(working, shape)?.map_or(

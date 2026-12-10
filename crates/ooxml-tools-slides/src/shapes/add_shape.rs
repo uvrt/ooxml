@@ -98,15 +98,14 @@ struct AddShapeEdit<'a> {
 }
 
 impl DeckEdit for AddShapeEdit<'_> {
-    /// Shapes with plain text, a fill and an outline (phase 4 CF-D2): each reads the host's
-    /// members (the ids in use, from which its id is drawn with the ledger's; its place, at
-    /// the end) and its own new shape (its text, fill and outline written as `ppt_set_text`
-    /// writes plain text); its name comes from its id, so no other shape's is read. A text
-    /// spec, a frame or a fitted height read more of the host and the parts above it.
+    /// Each item reads the host's members (the ids in use, from which its id is drawn with
+    /// the ledger's; its place, at the end) and its own new shape (its text, paragraphs,
+    /// frame, fill and outline written as `ppt_set_text` writes them); its name comes from its
+    /// id, so no other shape's is read. Its links read the host's relationships; a character
+    /// bullet's hanging and a fitted height the layout, master and theme its text inherits
+    /// from (phase 4 CF-D2).
     fn reads_shapes_only(&self) -> bool {
-        self.items
-            .iter()
-            .all(|item| item.paragraphs.is_none() && item.frame.is_none() && item.fit_height != Some(true))
+        true
     }
 
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {

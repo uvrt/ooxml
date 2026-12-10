@@ -67,9 +67,9 @@ fn a_step_that_read_the_whole_slide_after_it_still_holds_it() {
     let (a, b) = (as_writer("a"), as_writer("b"));
     let first = call_as(&s, "ppt_set_text", set_text("256.2", "from a", &d), &a);
     assert_eq!(first["ok"], json!(true), "{first}");
-    // a new shape fitted to its text reads the whole slide: it is not read by shape
-    let shape = json!({"doc": d, "slide": "s:256", "items": [{"preset": "textbox", "text": "b", "fit_height": true, "box": {"x": 10, "y": 10, "w": 100, "h": 40}}]});
-    let second = call_as(&s, "ppt_add_shape", shape, &b);
+    // a deletion reads the whole slide: it is not read by shape
+    let delete = json!({"doc": d, "targets": ["256.3"], "action": "delete"});
+    let second = call_as(&s, "ppt_arrange", delete, &b);
     assert_eq!(second["ok"], json!(true), "{second}");
     let undone = call_as(&s, "undo", json!({"doc": d}), &a);
     assert_eq!(undone["ok"], json!(false), "{undone}");
@@ -132,4 +132,178 @@ fn a_scoped_undo_changes_only_its_own_slides_part() {
         ooxml_session::changed_parts(before.package(), after.package()),
         vec![slide]
     );
+}
+
+/// Writer a's call, then writer b's: whether a's undo then takes a's step out from under b's
+/// (b's tool read by shape, a's shape not among those it read), or is refused, entangled.
+fn undone_under(a_call: (&str, Value), b_call: (&str, Value)) -> bool {
+    undone_after(&[], a_call, b_call)
+}
+
+/// As [`undone_under`], after writer c's calls `first`.
+fn undone_after(first: &[(&str, Value)], a_call: (&str, Value), b_call: (&str, Value)) -> bool {
+    let s = session();
+    let d = s.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap().to_string();
+    let with_doc = |mut arguments: Value| {
+        arguments["doc"] = json!(d);
+        arguments
+    };
+    for (tool, arguments) in first {
+        let reply = call_as(&s, tool, with_doc(arguments.clone()), &as_writer("c"));
+        assert_eq!(reply["ok"], json!(true), "{reply}");
+    }
+    let (a, b) = (as_writer("a"), as_writer("b"));
+    let first = call_as(&s, a_call.0, with_doc(a_call.1), &a);
+    assert_eq!(first["ok"], json!(true), "{first}");
+    let second = call_as(&s, b_call.0, with_doc(b_call.1), &b);
+    assert_eq!(second["ok"], json!(true), "{second}");
+    let undone = call_as(&s, "undo", json!({"doc": d}), &a);
+    undone["ok"] == json!(true)
+}
+
+/// A tool opted in to reading by shape (CF-D2 PR3): a's step on another shape of the slide is
+/// taken out from under its step; a's step on the shape it read is not.
+fn reads_by_shape(other: (&str, Value), same: (&str, Value), call: (&str, Value)) {
+    assert!(undone_under(other, call.clone()), "{} on another shape", call.0);
+    assert!(!undone_under(same, call.clone()), "{} on the same shape", call.0);
+}
+
+fn text_of(target: &str) -> (&'static str, Value) {
+    ("ppt_set_text", json!({"items": [{"target": target, "text": "from a"}]}))
+}
+
+fn named(target: &str) -> (&'static str, Value) {
+    (
+        "ppt_set_shape",
+        json!({"items": [{"target": target, "name": "named by a"}]}),
+    )
+}
+
+#[test]
+fn set_shape_reads_by_shape() {
+    // the picture moved (no connector glued to it) and filled
+    let moved = (
+        "ppt_set_shape",
+        json!({"items": [{"target": "256.3", "x": 300, "y": 20}]}),
+    );
+    reads_by_shape(text_of("256.1"), named("256.3"), moved);
+    let filled = (
+        "ppt_set_shape",
+        json!({"items": [{"target": "256.2", "fill": "accent2"}]}),
+    );
+    reads_by_shape(text_of("256.1"), text_of("256.2"), filled);
+}
+
+#[test]
+fn a_shape_moved_with_a_connector_glued_to_it_reads_the_slide_whole() {
+    // the connector routed again reads the shapes its ends are glued to: the slide whole
+    let moved = (
+        "ppt_set_shape",
+        json!({"items": [{"target": "256.2", "x": 300, "y": 20}]}),
+    );
+    assert!(!undone_under(text_of("256.1"), moved));
+}
+
+#[test]
+fn arrange_reads_by_shape() {
+    let front = ("ppt_arrange", json!({"targets": ["256.3"], "action": "front"}));
+    reads_by_shape(text_of("256.1"), named("256.3"), front);
+    let align = (
+        "ppt_arrange",
+        json!({"targets": ["256.3"], "action": "align", "edge": "top", "to": "slide"}),
+    );
+    reads_by_shape(text_of("256.1"), named("256.3"), align);
+    let group = ("ppt_arrange", json!({"targets": ["256.3", "256.5"], "action": "group"}));
+    reads_by_shape(text_of("256.1"), named("256.3"), group);
+}
+
+#[test]
+fn ungroup_reads_by_shape() {
+    // a group of the picture and the table, made first by a third writer
+    let group = ("ppt_arrange", json!({"targets": ["256.3", "256.5"], "action": "group"}));
+    let ungroup = ("ppt_arrange", json!({"targets": ["256.7"], "action": "ungroup"}));
+    assert!(undone_after(
+        std::slice::from_ref(&group),
+        text_of("256.1"),
+        ungroup.clone()
+    ));
+    assert!(!undone_after(&[group], named("256.3"), ungroup));
+}
+
+#[test]
+fn text_formatting_reads_by_shape() {
+    let format = (
+        "ppt_format_text",
+        json!({"items": [{"target": "256.2", "bold": true, "bullet": "bullet"}]}),
+    );
+    reads_by_shape(text_of("256.1"), text_of("256.2"), format);
+    let formatted = (
+        "ppt_set_text",
+        json!({"items": [{"target": "256.2", "paragraphs": [{"runs": [{"text": "b", "italic": true}], "bullet": "bullet"}],
+            "frame": {"anchor": "middle"}}]}),
+    );
+    reads_by_shape(text_of("256.1"), text_of("256.2"), formatted);
+}
+
+#[test]
+fn tables_read_by_shape() {
+    let cells = |text: &str| {
+        (
+            "ppt_edit_table",
+            json!({"target": "256.5", "action": "set_cells", "cells": [{"row": 1, "col": 1, "text": text}]}),
+        )
+    };
+    for action in [
+        json!({"target": "256.5", "action": "insert_row", "index": 1}),
+        json!({"target": "256.5", "action": "format_cells", "fill": "accent2", "rows": [0]}),
+        json!({"target": "256.5", "action": "set_widths", "sizes": [120, 90]}),
+        json!({"target": "256.5", "action": "merge", "span": {"row": 0, "col": 0, "to_col": 1}}),
+    ] {
+        reads_by_shape(text_of("256.1"), cells("from a"), ("ppt_edit_table", action));
+    }
+    // a new table: its id drawn from the members, which a's new shape changed
+    let table = (
+        "ppt_add_table",
+        json!({"slide": "s:256", "rows": 2, "columns": 2, "box": {"x": 10, "y": 300, "w": 200, "h": 60}}),
+    );
+    let added = (
+        "ppt_add_shape",
+        json!({"slide": "s:256", "items": [{"preset": "rect", "box": {"x": 10, "y": 10, "w": 50, "h": 50}}]}),
+    );
+    reads_by_shape(text_of("256.1"), added, table);
+}
+
+#[test]
+fn charts_read_by_shape() {
+    let title = (
+        "edit_chart",
+        json!({"target": "256.6", "action": "set_title", "text": "from b"}),
+    );
+    reads_by_shape(text_of("256.1"), named("256.6"), title);
+    let chart = (
+        "edit_chart",
+        json!({"target": "s:256", "action": "add", "chart_type": "column",
+        "box": {"x": 10, "y": 10, "w": 200, "h": 150}, "categories": ["Q1", "Q2"], "data": [{"name": "b", "values": [1, 2]}]}),
+    );
+    let added = (
+        "ppt_add_shape",
+        json!({"slide": "s:256", "items": [{"preset": "rect", "box": {"x": 10, "y": 10, "w": 50, "h": 50}}]}),
+    );
+    reads_by_shape(text_of("256.1"), added, chart);
+}
+
+#[test]
+fn new_shapes_with_paragraphs_or_fitted_read_by_shape() {
+    let added = (
+        "ppt_add_shape",
+        json!({"slide": "s:256", "items": [{"preset": "rect", "box": {"x": 10, "y": 10, "w": 50, "h": 50}}]}),
+    );
+    for item in [
+        json!({"preset": "textbox", "paragraphs": [{"runs": [{"text": "b", "bold": true}], "bullet": "bullet"}], "box": {"x": 10, "y": 300, "w": 100, "h": 40}}),
+        json!({"preset": "textbox", "text": "b", "fit_height": true, "box": {"x": 10, "y": 300, "w": 100, "h": 40}}),
+        json!({"preset": "textbox", "text": "b", "frame": {"anchor": "bottom"}, "box": {"x": 10, "y": 300, "w": 100, "h": 40}}),
+    ] {
+        let shape = ("ppt_add_shape", json!({"slide": "s:256", "items": [item]}));
+        reads_by_shape(text_of("256.1"), added.clone(), shape);
+    }
 }

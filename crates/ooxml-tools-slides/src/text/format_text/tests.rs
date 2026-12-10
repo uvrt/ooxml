@@ -418,3 +418,36 @@ fn notes_are_formatted_as_0_1_formats_them() {
     .unwrap();
     assert!(working.finish().unwrap().parts.is_empty());
 }
+
+/// A deck with a table (256.5, two rows of two cells).
+const TABLED: &[u8] = include_bytes!("../../../../ooxml-slides/tests/fixtures/authoring-integration.pptx");
+
+#[test]
+fn a_whole_table_is_found_again_on_the_version_the_edit_runs_on() {
+    // the call reads the table with two rows; another writer adds a third before the edit
+    // runs: every cell of the three is formatted, as the serial order formats them
+    let package = Package::open(Arc::from(TABLED), &Limits::default()).unwrap();
+    let called = Deck::read(package.clone()).unwrap();
+    let xml = String::from_utf8(package.tree(SLIDE).unwrap().unwrap().write()).unwrap();
+    let last = xml.rfind("<a:tr ").unwrap();
+    let row = &xml[last..xml.rfind("</a:tbl>").unwrap()];
+    let grown = xml.replacen("</a:tbl>", &format!("{row}</a:tbl>"), 1);
+    let tree = ooxml_xml::parse(grown.as_bytes(), &package.limits().xml).unwrap();
+    let newer = package.with_tree(SLIDE, tree).unwrap();
+    let arguments = Map::new();
+    let call = call(&called, &arguments);
+    let mut bold = given("256.5");
+    bold.bold = Some(true);
+    let items = vec![item(&call, &bold, 0).unwrap()];
+    let mut working = Working::new(Deck::read(newer.clone()).unwrap(), SeenIds::opened(newer));
+    FormatTextEdit {
+        items: &items,
+        language: "en-US",
+    }
+    .prepare(&mut working)
+    .unwrap();
+    let parts = working.finish().unwrap().trees();
+    let (_, tree) = parts.iter().find(|(p, _)| p == SLIDE).unwrap();
+    let written = String::from_utf8(tree.write()).unwrap();
+    assert_eq!(written.matches("<a:rPr b=\"1\"").count(), 6, "{written}");
+}

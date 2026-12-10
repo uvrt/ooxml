@@ -34,6 +34,8 @@ pub(crate) fn part_of<'a>(place: &Place<'a>) -> &'a str {
 /// # Errors
 /// An internal error where `part`'s relationships are not XML.
 pub(crate) fn related(working: &mut Working, part: &str, address: &str) -> Result<(String, bool), ToolError> {
+    // (one to the same address reused: the relationships read, whether or not one is added)
+    working.depends_on(&ooxml_opc::name::rels_for(part));
     let before = working.package_now()?;
     let (after, id) = ooxml_opc::write::with_external_relationship(&before, part, REL_HYPERLINK, address)
         .map_err(|e| ToolError::internal(e.to_string(), WHERE))?;

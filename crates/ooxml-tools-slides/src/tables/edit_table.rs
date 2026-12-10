@@ -217,9 +217,12 @@ struct EditTableEdit<'a> {
 }
 
 impl DeckEdit for EditTableEdit<'_> {
-    /// `set_cells` (not from a source) reads the table, its tags and its cells' text only.
+    /// Every action reads its table's frame (its cells, grid, rows and records) and its tags;
+    /// a size fitted to the text, and a style named, the layout, master and theme the text
+    /// inherits from and the deck's table styles. A source's rows were resolved by the host
+    /// before the call, never from the deck's version.
     fn reads_shapes_only(&self) -> bool {
-        self.args.action == EditTableAction::SetCells && self.from.is_none()
+        true
     }
 
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
@@ -237,6 +240,7 @@ impl EditTableEdit<'_> {
     /// [`DeckEdit::prepare`] on the table as this prepare found it.
     fn prepared(&self, working: &mut Working) -> Result<Value, ToolError> {
         let found = self.found;
+        working.reads_shape(&found.part, &found.local);
         let address = address(found);
         let frame = Spot::of(found, None);
         let record = frame.record(working, PROVENANCE_TAG)?;
@@ -416,6 +420,7 @@ impl EditTableEdit<'_> {
             }
             EditTableAction::SetStyle => {
                 let style = need(self.args.action, "style", self.args.style.as_ref())?;
+                working.reads_design(&self.found.part);
                 let id = style_id(working.deck(), Some(style))?.unwrap_or_default();
                 self.change_table(working, |table| format::set_style_id(table, &id))?;
                 Acted::kept(record)

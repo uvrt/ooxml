@@ -353,6 +353,13 @@ struct AddTableEdit<'a> {
 }
 
 impl DeckEdit for AddTableEdit<'_> {
+    /// The host's members (the new frame's id drawn, its place at the end) and its own new
+    /// frame; the deck's table styles (its default), and for its rows' fit the layout, master
+    /// and theme its text inherits from; its records the host's tags and relationships.
+    fn reads_shapes_only(&self) -> bool {
+        true
+    }
+
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let spec = self.spec;
         // the slide found again on the version this prepare runs on, before the frame's id is
@@ -404,6 +411,7 @@ pub(super) fn build(working: &mut Working, spec: &Spec, host: &Host, language: &
         language,
     };
     // the deck's default, as PowerPoint gives a new table (decision table-style-def-2026-12-04)
+    working.reads_design(&host.part);
     let default = working
         .deck()
         .default_table_style()
