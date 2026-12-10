@@ -31,7 +31,8 @@ FUZZ_FONT_SUFFIXES = (".ttf", ".otf")
 FUZZ_MAX_LEN = 1 << 20
 METAFILE_CASES = ROOT / "crates" / "ooxml-oracle" / "tests" / "data" / "metafile-cases.gz"
 #: data_import's seeds: made-up exports, each led by the byte that picks its format (its low
-#: two bits: CSV, TSV, JSON, CSV without a header).
+#: two bits: CSV, TSV, JSON, CSV without a header), a Dutch locale (bit 2) and a schema
+#: reading column `a` as floats with a decimal comma (bit 3).
 DATA_SEEDS = (
     b'\x00id,name,price,day,at,ok\n1,"a, ""b""",1.5,2024-01-31,2024-01-31T10:00Z,TRUE\n2,,7,,,false\n',
     b"\x01id\tname\n1\tx\r\n\r\n2\ty\n",
@@ -47,6 +48,12 @@ DATA_SEEDS = (
     b'\x00a,a.b\n"{""b"": 1}",x\n',
     b'\x03"[{""#parent"": 1}]","{""a"": [[[[[1]]]]]}"\n',
     b"\x03" + bytes.fromhex("28b52ffd0458410000612c620a312c320a35e7cace"),  # "a,b\\n1,2\\n", zstd
+    # Locale formats: `;` with decimal commas and dates day first, a `sep=` line, columns
+    # that read both ways, a schema's type.
+    b'\x04id;amount;day;at\n1;1.234,56;13/04/2026;13.04.2026 13:45\n2;"1,5";03/04/2026;\n3;(12,5);;\n',
+    b'\x00sep=;\r\na;b\r\n1,5;12,5 %\r\n2;3 %\r\n',
+    b'\x00n,day,at\n"1,234",03/04/2026,2026-04-03T10:00+02:00\n12,04/04/26 1:45 PM,2026-04-03T10:00-05:30\n',
+    b'\x08a,b\n"1,5",1775000000\n2,1775000300\n',
 )
 
 

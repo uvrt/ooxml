@@ -38,9 +38,6 @@ pub const MAP: &[(&str, Place)] = &[
     ("ooxml-zip", Place::Layer(0, 1)),
     ("ooxml-store", Place::Layer(0, 1)),
     ("ooxml-derive", Place::Layer(0, 1)),
-    // The data exports' column store: no OOXML dependency, so it can be taken out whole
-    // (data toolset step 1); its tools will sit in layer 4.
-    ("ooxml-data", Place::Layer(0, 1)),
     ("ooxml-opc", Place::Layer(1, 0)),
     ("ooxml-fonts", Place::Layer(1, 0)),
     ("ooxml-text", Place::Layer(1, 0)),
@@ -51,6 +48,10 @@ pub const MAP: &[(&str, Place)] = &[
     // Records of where placed values came from, every format's (lane ph3-chart B2)
     ("ooxml-provenance", Place::Layer(1, 0)),
     ("ooxml-markdown", Place::Layer(1, 0)),
+    // The data exports' column store: no OOXML parts or XML dependency; it reads numbers and
+    // dates with ooxml-numfmt's Locale (data toolset step 4), so it can be taken out together
+    // with ooxml-numfmt (base, thiserror). Its tools will sit in layer 4.
+    ("ooxml-data", Place::Layer(1, 1)),
     ("ooxml-drawingml", Place::Layer(2, 0)),
     // Charts and metafiles lower to a scene (design section 8): the scene under them; charts
     // lower to DrawingML's drawable elements too, so they rank above it.
