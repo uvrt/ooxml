@@ -20,25 +20,26 @@ fn a_store_reads_back_column_by_column() {
         .unwrap();
     assert_eq!(built.origin, Origin::Built);
     let store = Store::open(built.store.path()).unwrap();
-    assert_eq!(store.rows(), 2500);
-    assert_eq!(store.chunk_rows(), &[1000, 1000, 500]);
+    assert_eq!(store.root().rows(), 2500);
+    assert_eq!(store.root().chunk_rows(), &[1000, 1000, 500]);
     assert_eq!(store.source(), Some("csv"));
     assert_eq!(store.key_hex(), Some(key("roundtrip").hex().as_str()));
-    assert_eq!(store.schema().fields(), schema().fields());
-    let meta = store.schema().metadata();
-    assert_eq!(meta.get(format::META_FORMAT).map(String::as_str), Some("1"));
-    assert_eq!(meta.get(format::META_ROWS).map(String::as_str), Some("2500"));
+    assert_eq!(store.root().schema().fields(), schema().fields());
+    let meta = store.metadata();
+    assert_eq!(meta.get(format::META_FORMAT).map(String::as_str), Some("2"));
+    assert_eq!((store.root().name(), store.root().parent()), (format::ROOT, None));
+    assert_eq!(store.tables().count(), 1);
 
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
     for (k, start) in [0, 1000, 2000].into_iter().enumerate() {
-        let expected = chunk(start, store.chunk_rows()[k] as usize, &mut rng);
+        let expected = chunk(start, store.root().chunk_rows()[k] as usize, &mut rng);
         for (column, want) in expected.iter().enumerate() {
-            let got = store.read_column_chunk(column, k).unwrap();
+            let got = store.root().read_column_chunk(column, k).unwrap();
             assert_eq!(&got, want, "column {column} of chunk {k}");
         }
     }
-    assert!(store.read_column_chunk(12, 0).is_err());
-    assert!(store.read_column_chunk(0, 3).is_err());
+    assert!(store.root().read_column_chunk(12, 0).is_err());
+    assert!(store.root().read_column_chunk(0, 3).is_err());
     assert_eq!(
         scratch.files(),
         [
@@ -75,13 +76,13 @@ fn statistics_are_kept_typed_in_the_index() {
         })
         .unwrap();
     let store = built.store;
-    let first = store.stats(0, 0).unwrap();
+    let first = store.root().stats(0, 0).unwrap();
     assert_eq!((first.blanks, first.distinct), (Some(1), Some(2)));
     assert_eq!(first.min.unwrap().as_primitive::<Float64Type>().value(0), -1.5);
     assert_eq!(first.max.unwrap().as_primitive::<Float64Type>().value(0), 2.0);
-    let unknown = store.stats(1, 1).unwrap();
+    let unknown = store.root().stats(1, 1).unwrap();
     assert!(unknown.blanks.is_none() && unknown.min.is_none() && unknown.max.is_none());
-    assert!(store.stats(2, 0).is_none());
+    assert!(store.root().stats(2, 0).is_none());
 }
 
 #[test]
@@ -111,7 +112,7 @@ fn a_second_call_reuses_the_store() {
         .get_or_build(&key("reuse"), "csv", |_| panic!("built twice"))
         .unwrap();
     assert_eq!(again.origin, Origin::Reused);
-    assert_eq!(again.store.rows(), 10);
+    assert_eq!(again.store.root().rows(), 10);
 }
 
 fn refused(limits: Limits, build: impl FnOnce(&mut ooxml_data::StoreWriter) -> Result<(), DataError>) -> DataError {
@@ -234,7 +235,7 @@ fn a_damaged_file_is_refused_and_rebuilt() {
     bad_chunk[at..at + 16].fill(0xff);
     std::fs::write(&path, &bad_chunk).unwrap();
     let store = Store::open(&path).unwrap();
-    assert!(store.read_column_chunk(0, 0).is_err());
+    assert!(store.root().read_column_chunk(0, 0).is_err());
     drop(store);
 
     std::fs::write(&path, &whole[..whole.len() - 1]).unwrap();
@@ -258,7 +259,7 @@ fn a_file_of_another_key_is_not_reused() {
     std::fs::copy(&theirs, cache.path_of(&key("ours"))).unwrap();
     assert!(cache.open(&key("ours")).unwrap().is_none());
     let ours = cache.get_or_build(&key("ours"), "csv", |w| fill(w, 20, 10)).unwrap();
-    assert_eq!((ours.origin, ours.store.rows()), (Origin::Built, 20));
+    assert_eq!((ours.origin, ours.store.root().rows()), (Origin::Built, 20));
 }
 
 #[test]
@@ -273,9 +274,9 @@ fn threads_read_one_store_through_one_cache() {
     );
     let chunks = Arc::new(ChunkCache::from_limits(&Limits::default()));
     let sum = |store: &Store, chunks: &ChunkCache| -> i64 {
-        (0..store.chunk_rows().len())
+        (0..store.root().chunk_rows().len())
             .map(|k| {
-                let ids = store.column_chunk(0, k, chunks).unwrap();
+                let ids = store.root().column_chunk(0, k, chunks).unwrap();
                 ids.as_any()
                     .downcast_ref::<Int64Array>()
                     .unwrap()
@@ -298,5 +299,5 @@ fn threads_read_one_store_through_one_cache() {
     let kept = chunks.used_bytes();
     sum(&store, &chunks);
     assert_eq!(chunks.used_bytes(), kept);
-    assert!(store.column_chunk(0, 0, &chunks).unwrap().len() == 1000);
+    assert!(store.root().column_chunk(0, 0, &chunks).unwrap().len() == 1000);
 }

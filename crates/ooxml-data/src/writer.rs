@@ -5,7 +5,7 @@ use crate::limits::check;
 use crate::{DataError, Limits};
 use arrow_array::cast::AsArray;
 use arrow_array::{new_empty_array, new_null_array, Array, ArrayRef, OffsetSizeTrait, RecordBatch};
-use arrow_array::{UInt32Array, UInt64Array};
+use arrow_array::{StringArray, UInt32Array, UInt64Array};
 use arrow_schema::{DataType, Schema, SchemaRef};
 use std::collections::HashMap;
 use std::fs::File;
@@ -34,8 +34,45 @@ struct Placed {
     stats: ColumnStats,
 }
 
-/// Writes a store: [`StoreWriter::begin`] with the schema, then each chunk of rows
-/// ([`StoreWriter::push_chunk`]); [`crate::CacheDir::get_or_build`] hands one to the
+/// One table a store is begun with: its name, its parent's name (none for the root, which
+/// comes first; a parent comes before its children) and its columns.
+#[derive(Debug, Clone)]
+pub struct TableSpec {
+    /// The table's name ([`crate::format::ROOT`] for the root; a child's path).
+    pub name: String,
+    /// The parent table's name; `None` for the root.
+    pub parent: Option<String>,
+    /// The columns, a child's key columns first ([`crate::format::PARENT`],
+    /// [`crate::format::ITEM`]).
+    pub schema: Schema,
+}
+
+impl TableSpec {
+    /// The root table of `schema`.
+    #[must_use]
+    pub fn root(schema: Schema) -> Self {
+        Self {
+            name: format::ROOT.to_owned(),
+            parent: None,
+            schema,
+        }
+    }
+}
+
+/// One table being written.
+struct Written {
+    spec: TableSpec,
+    schema: SchemaRef,
+    rows: u64,
+    chunk_rows: Vec<u32>,
+    /// Per column, per chunk.
+    placed: Vec<Vec<Placed>>,
+}
+
+/// Writes a store: [`StoreWriter::begin`] with one table's schema (or
+/// [`StoreWriter::begin_tables`] with several), then each chunk of rows of a table
+/// ([`StoreWriter::push_chunk`], [`StoreWriter::push_table_chunk`]); chunks of different
+/// tables may come in any order. [`crate::CacheDir::get_or_build`] hands one to the
 /// importer and finishes it. Every limit is checked as the data comes, and an export past
 /// one is refused, never cut.
 pub struct StoreWriter {
@@ -44,12 +81,8 @@ pub struct StoreWriter {
     limits: Limits,
     codec: ChunkCodec,
     metadata: HashMap<String, String>,
-    schema: Option<SchemaRef>,
+    tables: Vec<Written>,
     at: u64,
-    rows: u64,
-    chunk_rows: Vec<u32>,
-    /// Per column, per chunk.
-    placed: Vec<Vec<Placed>>,
 }
 
 impl StoreWriter {
@@ -75,47 +108,116 @@ impl StoreWriter {
             limits: limits.clone(),
             codec,
             metadata,
-            schema: None,
+            tables: Vec::new(),
             at: format::HEADER_LEN,
-            rows: 0,
-            chunk_rows: Vec::new(),
-            placed: Vec::new(),
         })
     }
 
-    /// The store's columns, before its first chunk.
+    /// The store's one table, the root, before its first chunk.
     ///
     /// # Errors
-    /// Called twice, or more columns than `max_columns`.
+    /// As [`StoreWriter::begin_tables`].
     pub fn begin(&mut self, schema: Schema) -> Result<(), DataError> {
-        if self.schema.is_some() {
-            return Err(DataError::Invalid("the store's schema is already set".into()));
+        self.begin_tables(vec![TableSpec::root(schema)])
+    }
+
+    /// The store's tables, before the first chunk: the root first, each parent before its
+    /// children.
+    ///
+    /// # Errors
+    /// Called twice; no tables; a name twice; a parent that does not come before its child;
+    /// past `max_tables`, `max_depth` or `max_columns` (all tables' columns but the key
+    /// columns).
+    pub fn begin_tables(&mut self, tables: Vec<TableSpec>) -> Result<(), DataError> {
+        if !self.tables.is_empty() {
+            return Err(DataError::Invalid("the store's tables are already set".into()));
         }
-        check("max_columns", self.limits.max_columns, schema.fields().len() as u64)?;
-        self.placed = schema.fields().iter().map(|_| Vec::new()).collect();
-        self.schema = Some(Arc::new(schema));
+        check("max_tables", self.limits.max_tables, tables.len() as u64)?;
+        let mut depths: HashMap<&str, u64> = HashMap::new();
+        let mut columns = 0u64;
+        for (k, table) in tables.iter().enumerate() {
+            let depth = match (&table.parent, k) {
+                (None, 0) => 0,
+                (Some(parent), k) if k > 0 => depths.get(parent.as_str()).map(|d| d + 1).ok_or_else(|| {
+                    DataError::Invalid(format!(
+                        "table {:?}: its parent {parent:?} does not come before it",
+                        table.name
+                    ))
+                })?,
+                _ => {
+                    return Err(DataError::Invalid(format!(
+                        "table {:?}: the root comes first and has no parent; every other table has one",
+                        table.name
+                    )))
+                }
+            };
+            check("max_depth", self.limits.max_depth, depth)?;
+            if depths.insert(&table.name, depth).is_some() {
+                return Err(DataError::Invalid(format!("two tables named {:?}", table.name)));
+            }
+            columns += table.schema.fields().iter().filter(|f| !is_key(f)).count() as u64;
+        }
+        if tables.is_empty() {
+            return Err(DataError::Invalid("a store has at least one table".into()));
+        }
+        check("max_columns", self.limits.max_columns, columns)?;
+        self.tables = tables
+            .into_iter()
+            .map(|spec| Written {
+                schema: Arc::new(spec.schema.clone()),
+                placed: spec.schema.fields().iter().map(|_| Vec::new()).collect(),
+                spec,
+                rows: 0,
+                chunk_rows: Vec::new(),
+            })
+            .collect();
         Ok(())
     }
 
-    /// The next chunk of rows, one array per column, with no statistics.
-    ///
-    /// # Errors
-    /// As [`StoreWriter::push_chunk_with_stats`].
-    pub fn push_chunk(&mut self, columns: Vec<ArrayRef>) -> Result<(), DataError> {
-        let none = vec![ColumnStats::default(); columns.len()];
-        self.push_chunk_with_stats(columns, none)
+    /// A value of the store's metadata (beside `format::META_*`).
+    pub(crate) fn set_metadata(&mut self, key: &str, value: String) {
+        self.metadata.insert(key.to_owned(), value);
     }
 
-    /// The next chunk of rows, one array per column, with each column's statistics.
+    /// The root's next chunk of rows, one array per column, with no statistics.
     ///
     /// # Errors
-    /// No schema yet; columns or statistics that do not fit it; an empty chunk; past
-    /// `max_rows` or `max_field_bytes`; the file cannot be written.
+    /// As [`StoreWriter::push_table_chunk`].
+    pub fn push_chunk(&mut self, columns: Vec<ArrayRef>) -> Result<(), DataError> {
+        let none = vec![ColumnStats::default(); columns.len()];
+        self.push_table_chunk(0, columns, none)
+    }
+
+    /// The root's next chunk of rows, one array per column, with each column's statistics.
+    ///
+    /// # Errors
+    /// As [`StoreWriter::push_table_chunk`].
     pub fn push_chunk_with_stats(&mut self, columns: Vec<ArrayRef>, stats: Vec<ColumnStats>) -> Result<(), DataError> {
-        let schema = self
-            .schema
-            .clone()
-            .ok_or_else(|| DataError::Invalid("no schema: call begin first".into()))?;
+        self.push_table_chunk(0, columns, stats)
+    }
+
+    /// The next chunk of rows of the table `table` (its place in [`StoreWriter::begin_tables`]),
+    /// one array per column, all of one length, with each column's statistics.
+    ///
+    /// # Errors
+    /// No tables yet, or no such table; columns or statistics that do not fit its schema; an
+    /// empty chunk; past `max_rows` (of the table) or `max_field_bytes`; the file cannot be
+    /// written.
+    pub fn push_table_chunk(
+        &mut self,
+        table: usize,
+        columns: Vec<ArrayRef>,
+        stats: Vec<ColumnStats>,
+    ) -> Result<(), DataError> {
+        if self.tables.is_empty() {
+            return Err(DataError::Invalid("no tables: call begin first".into()));
+        }
+        let count = self.tables.len();
+        let written = self
+            .tables
+            .get_mut(table)
+            .ok_or_else(|| DataError::Invalid(format!("no table {table} of {count}")))?;
+        let schema = written.schema.clone();
         if stats.len() != schema.fields().len() {
             return Err(DataError::Invalid(format!(
                 "{} statistics for {} columns",
@@ -128,7 +230,7 @@ impl StoreWriter {
         let rows = batch.num_rows();
         let chunk_rows = u32::try_from(rows).ok().filter(|&n| n > 0);
         let chunk_rows = chunk_rows.ok_or_else(|| DataError::Invalid(format!("a chunk of {rows} rows")))?;
-        check("max_rows", self.limits.max_rows, self.rows + u64::from(chunk_rows))?;
+        check("max_rows", self.limits.max_rows, written.rows + u64::from(chunk_rows))?;
         for column in batch.columns() {
             check(
                 "max_field_bytes",
@@ -140,7 +242,7 @@ impl StoreWriter {
             .fields()
             .iter()
             .zip(batch.columns())
-            .zip(stats.into_iter().zip(&mut self.placed))
+            .zip(stats.into_iter().zip(&mut written.placed))
         {
             check_stats(field.name(), &stat_type(field.data_type()), &stats)?;
             let one = Arc::new(Schema::new(vec![field.as_ref().clone()]));
@@ -158,35 +260,76 @@ impl StoreWriter {
             });
             self.at += length;
         }
-        self.rows += u64::from(chunk_rows);
-        self.chunk_rows.push(chunk_rows);
+        written.rows += u64::from(chunk_rows);
+        written.chunk_rows.push(chunk_rows);
         Ok(())
     }
 
     /// Writes the footer and the trailer and syncs the file to disk: the file at `path` is
     /// whole.
     pub(crate) fn finish(mut self) -> Result<PathBuf, DataError> {
-        let schema = self
-            .schema
-            .clone()
-            .ok_or_else(|| DataError::Invalid("no schema: call begin first".into()))?;
-        self.metadata
-            .insert(format::META_ROWS.to_owned(), self.rows.to_string());
-        let mut metadata = schema.metadata().clone();
-        metadata.extend(self.metadata.drain());
-        let data_schema = schema.as_ref().clone().with_metadata(metadata);
-        let index = self.index(&data_schema)?;
-        let schema_stream = encode_stream(&data_schema, None, ChunkCodec::None)?;
-        let index_stream = encode_stream(index.schema_ref(), Some(&index), ChunkCodec::None)?;
-        let trailer = Trailer {
-            footer_at: self.at,
-            schema_len: schema_stream.len() as u64,
-            index_len: index_stream.len() as u64,
-        };
-        let path = self.path.clone();
-        for part in [&schema_stream, &index_stream, &trailer.encode()] {
-            self.out.write_all(part).map_err(|e| DataError::io(&path, e))?;
+        if self.tables.is_empty() {
+            return Err(DataError::Invalid("no tables: call begin first".into()));
         }
+        let path = self.path.clone();
+        let footer_at = self.at;
+        // The tables' streams, placed after the catalog once its length is known.
+        let mut streams = Vec::new();
+        for table in &self.tables {
+            let index = table.index()?;
+            streams.push((
+                encode_stream(&table.schema, None, ChunkCodec::None)?,
+                encode_stream(index.schema_ref(), Some(&index), ChunkCodec::None)?,
+            ));
+        }
+        let catalog_stream = {
+            // Per table: its schema's and its index's offset and length.
+            let (mut at, mut places) = (0u64, Vec::new());
+            for (schema, index) in &streams {
+                places.push([at, schema.len() as u64, at + schema.len() as u64, index.len() as u64]);
+                at += (schema.len() + index.len()) as u64;
+            }
+            let names: StringArray = self.tables.iter().map(|t| Some(t.spec.name.as_str())).collect();
+            let parents: StringArray = self.tables.iter().map(|t| t.spec.parent.as_deref()).collect();
+            let column = |j: usize| -> ArrayRef {
+                Arc::new(
+                    places
+                        .iter()
+                        .map(|p| p.get(j).copied().unwrap_or(0))
+                        .collect::<UInt64Array>(),
+                )
+            };
+            let schema = Arc::new(format::catalog_schema().with_metadata(self.metadata.clone()));
+            let batch = RecordBatch::try_new(
+                schema.clone(),
+                vec![
+                    Arc::new(names),
+                    Arc::new(parents),
+                    Arc::new(self.tables.iter().map(|t| t.rows).collect::<UInt64Array>()),
+                    column(0),
+                    column(1),
+                    column(2),
+                    column(3),
+                ],
+            )?;
+            encode_stream(&schema, Some(&batch), ChunkCodec::None)?
+        };
+        let tables_len: usize = streams.iter().map(|(s, i)| s.len() + i.len()).sum();
+        let trailer = Trailer {
+            footer_at,
+            catalog_len: catalog_stream.len() as u64,
+            tables_len: tables_len as u64,
+        };
+        self.out
+            .write_all(&catalog_stream)
+            .map_err(|e| DataError::io(&path, e))?;
+        for (schema, index) in &streams {
+            self.out.write_all(schema).map_err(|e| DataError::io(&path, e))?;
+            self.out.write_all(index).map_err(|e| DataError::io(&path, e))?;
+        }
+        self.out
+            .write_all(&trailer.encode())
+            .map_err(|e| DataError::io(&path, e))?;
         let file = self
             .out
             .into_inner()
@@ -194,11 +337,13 @@ impl StoreWriter {
         file.sync_all().map_err(|e| DataError::io(&path, e))?;
         Ok(path)
     }
+}
 
+impl Written {
     /// The index batch: one row per chunk.
-    fn index(&self, data_schema: &Schema) -> Result<RecordBatch, DataError> {
+    fn index(&self) -> Result<RecordBatch, DataError> {
         let mut columns: Vec<ArrayRef> = vec![Arc::new(UInt32Array::from(self.chunk_rows.clone()))];
-        for (field, placed) in data_schema.fields().iter().zip(&self.placed) {
+        for (field, placed) in self.schema.fields().iter().zip(&self.placed) {
             let stat = stat_type(field.data_type());
             columns.push(Arc::new(placed.iter().map(|p| p.offset).collect::<UInt64Array>()));
             columns.push(Arc::new(placed.iter().map(|p| p.length).collect::<UInt64Array>()));
@@ -209,8 +354,21 @@ impl StoreWriter {
             columns.push(stat_column(&stat, placed.iter().map(|p| p.stats.min.as_ref()))?);
             columns.push(stat_column(&stat, placed.iter().map(|p| p.stats.max.as_ref()))?);
         }
-        Ok(RecordBatch::try_new(Arc::new(index_schema(data_schema)), columns)?)
+        let options = arrow_array::RecordBatchOptions::new().with_row_count(Some(self.chunk_rows.len()));
+        Ok(RecordBatch::try_new_with_options(
+            Arc::new(index_schema(&self.schema)),
+            columns,
+            &options,
+        )?)
     }
+}
+
+/// Whether `field` is a key column linking a child table to its parent.
+pub(crate) fn is_key(field: &arrow_schema::Field) -> bool {
+    matches!(
+        field.metadata().get(format::FIELD_ROLE).map(String::as_str),
+        Some("parent" | "item")
+    )
 }
 
 /// One column of the index's minima or maxima: each chunk's value, or null.

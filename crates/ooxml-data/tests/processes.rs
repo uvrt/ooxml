@@ -47,7 +47,7 @@ fn child() {
         let imported = cache
             .import_reader(export.as_slice(), &Import::new(Format::Csv))
             .unwrap();
-        println!("ORIGIN {:?} ROWS {}", imported.origin, imported.store.rows());
+        println!("ORIGIN {:?} ROWS {}", imported.origin, imported.store.root().rows());
         return;
     }
     let built = cache
@@ -62,7 +62,7 @@ fn child() {
             fill(w, 5000, 1000)
         })
         .unwrap();
-    println!("ORIGIN {:?} ROWS {}", built.origin, built.store.rows());
+    println!("ORIGIN {:?} ROWS {}", built.origin, built.store.root().rows());
 }
 
 fn report(child: Child) -> String {
@@ -150,7 +150,7 @@ fn a_build_whose_process_dies_is_recovered_from() {
     let built = cache
         .get_or_build(&key("crash-alone"), "csv", |w| fill(w, 10, 10))
         .unwrap();
-    assert_eq!((built.origin, built.store.rows()), (Origin::Built, 10));
+    assert_eq!((built.origin, built.store.root().rows()), (Origin::Built, 10));
     assert_eq!(temps(&dir), 0);
 }
 

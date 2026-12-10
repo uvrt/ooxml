@@ -18,6 +18,8 @@ pub struct Location {
     pub column: Option<usize>,
     /// The column's name.
     pub name: Option<String>,
+    /// The table's name, when not the root (`root.rules`).
+    pub table: Option<String>,
 }
 
 impl fmt::Display for Location {
@@ -34,6 +36,9 @@ impl fmt::Display for Location {
             (Some(column), None) => parts.push(format!("column {column}")),
             (None, Some(name)) => parts.push(format!("column {name:?}")),
             (None, None) => {}
+        }
+        if let Some(table) = &self.table {
+            parts.push(format!("table {table:?}"));
         }
         if let Some(byte) = self.byte {
             parts.push(format!("byte {byte}"));
@@ -59,15 +64,21 @@ pub enum DataError {
         /// What the export has (or, for `build_wait`, the milliseconds waited).
         found: u64,
         /// Where in the export, when the import found it there.
-        at: Option<Location>,
+        at: Option<Box<Location>>,
     },
     /// An export that cannot be read as its format says: where, why, and what would read.
     #[error("{at}: {why}")]
     Malformed {
         /// Where.
-        at: Location,
+        at: Box<Location>,
         /// What is wrong, and what would read.
         why: String,
+    },
+    /// The host cancelled the import ([`crate::CancelToken`]); nothing of it is kept.
+    #[error("the import was cancelled at {at}")]
+    Cancelled {
+        /// How far it had read.
+        at: Box<Location>,
     },
     /// The writer was used out of order or given columns that do not fit its schema.
     #[error("{0}")]
@@ -104,7 +115,10 @@ impl DataError {
 
     /// The export is malformed at `at`: `why`.
     pub(crate) fn malformed(at: Location, why: impl Into<String>) -> Self {
-        Self::Malformed { at, why: why.into() }
+        Self::Malformed {
+            at: Box::new(at),
+            why: why.into(),
+        }
     }
 
     /// The file at `path` is damaged: `why`.

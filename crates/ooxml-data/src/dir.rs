@@ -18,7 +18,7 @@
 //! deleted: deleting one could let two processes lock two different files of the same name.
 
 use crate::format::ChunkCodec;
-use crate::{ContentKey, DataError, Limits, Store, StoreWriter};
+use crate::{CancelToken, ContentKey, DataError, Limits, Store, StoreWriter};
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -35,6 +35,8 @@ pub struct CacheDir {
     root: PathBuf,
     limits: Limits,
     codec: ChunkCodec,
+    /// The bytes an import's open chunks hold before the largest is written.
+    pub(crate) chunk_bytes: usize,
 }
 
 /// Whether a store was found or built by this call.
@@ -77,6 +79,7 @@ impl CacheDir {
             root,
             limits,
             codec: ChunkCodec::None,
+            chunk_bytes: crate::import::CHUNK_BYTES,
         })
     }
 
@@ -134,13 +137,25 @@ impl CacheDir {
         source: &str,
         build: impl FnOnce(&mut StoreWriter) -> Result<(), DataError>,
     ) -> Result<Built, DataError> {
+        self.get_or_build_cancellable(key, source, None, build)
+    }
+
+    /// As [`CacheDir::get_or_build`], refused with [`DataError::Cancelled`] if `cancel` is
+    /// cancelled while it waits for another process's build.
+    pub(crate) fn get_or_build_cancellable(
+        &self,
+        key: &ContentKey,
+        source: &str,
+        cancel: Option<&CancelToken>,
+        build: impl FnOnce(&mut StoreWriter) -> Result<(), DataError>,
+    ) -> Result<Built, DataError> {
         if let Some(store) = self.open(key)? {
             return Ok(Built {
                 store,
                 origin: Origin::Reused,
             });
         }
-        let _lock = self.lock(key)?;
+        let _lock = self.lock(key, cancel)?;
         if let Some(store) = self.open(key)? {
             return Ok(Built {
                 store,
@@ -173,8 +188,8 @@ impl CacheDir {
         })
     }
 
-    /// The build lock of `key`, waited for at most `build_wait`.
-    fn lock(&self, key: &ContentKey) -> Result<BuildLock, DataError> {
+    /// The build lock of `key`, waited for at most `build_wait`, or until `cancel`.
+    fn lock(&self, key: &ContentKey, cancel: Option<&CancelToken>) -> Result<BuildLock, DataError> {
         let path = self.root.join(format!("{}.lock", key.stem()));
         let file = OpenOptions::new()
             .create(true)
@@ -190,6 +205,9 @@ impl CacheDir {
                 Ok(()) => return Ok(BuildLock(file)),
                 Err(TryLockError::WouldBlock) => {}
                 Err(TryLockError::Error(e)) => return Err(DataError::io(&path, e)),
+            }
+            if cancel.is_some_and(CancelToken::is_cancelled) {
+                return Err(DataError::Cancelled { at: Box::default() });
             }
             let waited = start.elapsed();
             if waited >= wait {

@@ -1,0 +1,1 @@
+ooxml-data imports nested JSON arrays as linked child tables (store format 2, several tables per store), with progress reporting and cancellation of an import; the module does not link it yet, so ooxml-core is unchanged.

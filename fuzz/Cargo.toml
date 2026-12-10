@@ -26,6 +26,8 @@ ooxml-word-layout = { path = "../crates/ooxml-word-layout" }
 ooxml-word-pages = { path = "../crates/ooxml-word-pages" }
 ooxml-markdown = { path = "../crates/ooxml-markdown" }
 ooxml-data = { path = "../crates/ooxml-data" }
+# data_import reads a child table's key column; the version ooxml-data uses.
+arrow-array = { version = "60.2", default-features = false }
 
 [workspace]
 

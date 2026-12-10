@@ -7,8 +7,8 @@
 //! directory with its atomic build and its wait-and-reuse across processes ([`CacheDir`]),
 //! the writer an importer fills a store with ([`StoreWriter`]), the importers of CSV, TSV,
 //! JSON arrays and NDJSON, plain or zstd-compressed ([`Import`], [`CacheDir::import_path`],
-//! [`CacheDir::import_reader`]), an open store
-//! ([`Store`]), the bounded cache of decoded chunks shared by a process's stores
+//! [`CacheDir::import_reader`]; nested JSON arrays as linked child tables), an open store
+//! and its tables ([`Store`], [`Table`]), the bounded cache of decoded chunks shared by a process's stores
 //! ([`ChunkCache`]) and the limits a host sets on all of them ([`Limits`]).
 //!
 //! Must not: know OOXML (this crate has no dependency on the others, so it can be taken out
@@ -49,6 +49,7 @@ mod io;
 mod key;
 mod limits;
 mod store;
+mod watch;
 mod writer;
 
 pub use cache::ChunkCache;
@@ -58,5 +59,6 @@ pub use format::ChunkCodec;
 pub use import::{Format, Import, ImportReport, Imported};
 pub use key::{ContentHasher, ContentKey};
 pub use limits::Limits;
-pub use store::Store;
-pub use writer::{ColumnStats, StoreWriter};
+pub use store::{Store, Table};
+pub use watch::{CancelToken, ImportPhase, ImportProgress, ImportWatch};
+pub use writer::{ColumnStats, StoreWriter, TableSpec};

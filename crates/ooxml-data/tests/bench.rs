@@ -6,7 +6,8 @@
 //! OOXML_DATA_DROP_CACHES=1 cargo test --release -p ooxml-data --test bench -- --ignored --nocapture
 //! ```
 //!
-//! The same job imports a made-up 1M x 12 CSV export, with its time and peak memory as
+//! The same job imports a made-up 1M x 12 CSV export, and a made-up nested NDJSON export
+//! of 100,000 parents with child and grandchild arrays, with their times and peak memory as
 //! limits.
 //!
 //! Each measurement prints one `BENCH` line with its limit.
@@ -51,9 +52,9 @@ fn bench(name: &str, value: f64, unit: &str, limit: Option<f64>) {
 
 /// The sum of a Float64 column, every chunk read from the file.
 fn scan(store: &Store, column: usize) -> f64 {
-    (0..store.chunk_rows().len())
+    (0..store.root().chunk_rows().len())
         .map(|k| {
-            let chunk = store.read_column_chunk(column, k).unwrap();
+            let chunk = store.root().read_column_chunk(column, k).unwrap();
             chunk.as_primitive::<Float64Type>().iter().flatten().sum::<f64>()
         })
         .sum()
@@ -99,7 +100,7 @@ fn open_median(path: &std::path::Path) -> f64 {
             let start = Instant::now();
             let store = Store::open(path).unwrap();
             let took = start.elapsed();
-            assert_eq!(store.rows(), ROWS as u64);
+            assert_eq!(store.root().rows(), ROWS as u64);
             took
         })
         .collect();
@@ -192,9 +193,9 @@ fn warm_scan(store: &Store, expected: f64) -> f64 {
 fn cached_and_threaded(store: &Arc<Store>, expected: f64) {
     let chunks = ChunkCache::from_limits(&Limits::default());
     let cached_scan = || -> f64 {
-        (0..store.chunk_rows().len())
+        (0..store.root().chunk_rows().len())
             .map(|k| {
-                let chunk = store.column_chunk(PRICE, k, &chunks).unwrap();
+                let chunk = store.root().column_chunk(PRICE, k, &chunks).unwrap();
                 chunk.as_primitive::<Float64Type>().iter().flatten().sum::<f64>()
             })
             .sum()
@@ -248,11 +249,18 @@ fn a_million_rows_by_twelve_columns() {
     import(&scratch);
 }
 
-/// An import of the made-up 1M x 12 CSV export from a path (first limits, main
-/// 2026-12-10; to be tightened to about 1.5x of CI's first numbers).
-const IMPORT_S: f64 = 6.0;
-/// The import's peak resident memory, in a fresh process.
-const IMPORT_PEAK_MB: f64 = 200.0;
+/// An import of the made-up 1M x 12 CSV export from a path: 1.5x of the slower of the
+/// first two CI runs (1.50 s on 851239254, 2.14 s on e268b0ac6; main, 2026-12-10).
+const IMPORT_S: f64 = 3.2;
+/// The import's peak resident memory, in a fresh process: 1.5x of CI's 38.3 MB.
+const IMPORT_PEAK_MB: f64 = 60.0;
+/// An import of the made-up nested NDJSON export (100,000 parents) from a path: 1.5x of
+/// CI's first run (1.77 s on 6a477ba03).
+const NESTED_S: f64 = 2.7;
+/// The nested import's peak resident memory, in a fresh process: 1.5x of CI's 25.6 MB.
+const NESTED_PEAK_MB: f64 = 39.0;
+/// The nested export's parents.
+const NESTED_PARENTS: usize = 100_000;
 
 /// The environment variable naming the export and the cache `import_child` imports into.
 const IMPORT_CHILD: &str = "OOXML_DATA_BENCH_IMPORT";
@@ -268,26 +276,13 @@ fn import(scratch: &Scratch) {
     let mut out = std::io::BufWriter::new(std::fs::File::create(&ndjson).unwrap());
     common::write_ndjson(&mut out, 100_000);
     drop(out);
+    let mut out = std::io::BufWriter::new(std::fs::File::create(scratch.0.join("nested.ndjson")).unwrap());
+    common::write_nested_ndjson(&mut out, NESTED_PARENTS);
+    drop(out);
     let mb = std::fs::metadata(&csv).unwrap().len() as f64 / 1048576.0;
     bench("import_export_mb", mb, "MB", None);
-    let out = std::process::Command::new(std::env::current_exe().unwrap())
-        .args([
-            "--exact",
-            "import_child",
-            "--ignored",
-            "--nocapture",
-            "--test-threads=1",
-        ])
-        .env(IMPORT_CHILD, scratch.0.as_os_str())
-        .output()
-        .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    let text = String::from_utf8(out.stdout).unwrap();
-    let value = |name: &str| {
-        text.lines()
-            .find_map(|l| l.split_once(&format!("{name} ")).map(|(_, v)| v.trim().to_owned()))
-            .and_then(|v| v.parse::<f64>().ok())
-    };
+    let text = child(scratch, "import_child");
+    let value = |name: &str| value_of(&text, name);
     let seconds = value("IMPORT_S").unwrap();
     bench("import_s", seconds, "s", Some(IMPORT_S));
     bench("import_reuse_ms", value("REUSE_MS").unwrap(), "ms", None);
@@ -304,6 +299,48 @@ fn import(scratch: &Scratch) {
             "the import's peak was {mb} MB, past {IMPORT_PEAK_MB} MB"
         );
     }
+
+    let mb = std::fs::metadata(scratch.0.join("nested.ndjson")).unwrap().len() as f64 / 1048576.0;
+    bench("nested_export_mb", mb, "MB", None);
+    let text = child(scratch, "nested_child");
+    let seconds = value_of(&text, "NESTED_S").unwrap();
+    bench("nested_import_s", seconds, "s", Some(NESTED_S));
+    for table in text.lines().filter_map(|l| l.strip_prefix("TABLE ")) {
+        println!("BENCH nested table {table}");
+    }
+    let peak = value_of(&text, "PEAK_MB");
+    match peak {
+        Some(mb) => bench("nested_peak_rss_mb", mb, "MB", Some(NESTED_PEAK_MB)),
+        None => println!("BENCH nested_peak_rss_mb: not measured (no /proc)"),
+    }
+    assert!(
+        seconds <= NESTED_S,
+        "the nested import took {seconds} s, past {NESTED_S} s"
+    );
+    if let Some(mb) = peak {
+        assert!(
+            mb <= NESTED_PEAK_MB,
+            "the nested import's peak was {mb} MB, past {NESTED_PEAK_MB} MB"
+        );
+    }
+}
+
+/// The output of the ignored test `name` run as a fresh process on `scratch`.
+fn child(scratch: &Scratch, name: &str) -> String {
+    let out = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", name, "--ignored", "--nocapture", "--test-threads=1"])
+        .env(IMPORT_CHILD, scratch.0.as_os_str())
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8(out.stdout).unwrap()
+}
+
+/// The number a child printed as `name value`.
+fn value_of(text: &str, name: &str) -> Option<f64> {
+    text.lines()
+        .find_map(|l| l.split_once(&format!("{name} ")).map(|(_, v)| v.trim().to_owned()))
+        .and_then(|v| v.parse::<f64>().ok())
 }
 
 /// The process's peak resident memory, MB (where /proc tells).
@@ -331,10 +368,10 @@ fn import_child() {
     let seconds = start.elapsed().as_secs_f64();
     let peak = peak_mb();
     assert_eq!(
-        (imported.origin, imported.store.rows()),
+        (imported.origin, imported.store.root().rows()),
         (ooxml_data::Origin::Built, ROWS as u64)
     );
-    assert_eq!(imported.store.schema().fields().len(), 12);
+    assert_eq!(imported.store.root().schema().fields().len(), 12);
     let start = Instant::now();
     let again = cache.import_path(&dir.join("export.csv"), &csv).unwrap();
     assert_eq!(again.origin, ooxml_data::Origin::Reused);
@@ -342,9 +379,51 @@ fn import_child() {
     let start = Instant::now();
     let json = ooxml_data::Import::new(ooxml_data::Format::Json);
     let lines = cache.import_path(&dir.join("export.ndjson"), &json).unwrap();
-    assert_eq!(lines.store.rows(), 100_000);
+    assert_eq!(lines.store.root().rows(), 100_000);
     let ndjson = start.elapsed().as_secs_f64();
     println!("\nIMPORT_S {seconds}\nREUSE_MS {reuse}\nNDJSON_S {ndjson}");
+    if let Some(peak) = peak {
+        println!("PEAK_MB {peak}");
+    }
+}
+
+/// `import`'s second child process: imports the nested NDJSON export, and prints its time,
+/// its tables and its peak memory. Does nothing unless `OOXML_DATA_BENCH_IMPORT` names a
+/// scratch directory.
+#[test]
+#[ignore = "run by the benchmark as its own process"]
+fn nested_child() {
+    let Some(dir) = std::env::var_os(IMPORT_CHILD) else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(dir);
+    let cache = ooxml_data::CacheDir::new(dir.join("nested"), Limits::default()).unwrap();
+    let json = ooxml_data::Import::new(ooxml_data::Format::Json);
+    let start = Instant::now();
+    let imported = cache.import_path(&dir.join("nested.ndjson"), &json).unwrap();
+    let seconds = start.elapsed().as_secs_f64();
+    let peak = peak_mb();
+    assert_eq!(imported.store.root().rows(), NESTED_PARENTS as u64);
+    let names: Vec<&str> = imported.store.tables().map(ooxml_data::Table::name).collect();
+    assert_eq!(
+        names,
+        [
+            "root",
+            "root.properties.rules",
+            "root.tags",
+            "root.properties.rules.ports"
+        ]
+    );
+    println!();
+    for table in imported.store.tables() {
+        println!(
+            "TABLE {} = {} rows, {} chunks",
+            table.name(),
+            table.rows(),
+            table.chunk_rows().len()
+        );
+    }
+    println!("NESTED_S {seconds}");
     if let Some(peak) = peak {
         println!("PEAK_MB {peak}");
     }
