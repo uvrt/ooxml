@@ -101,12 +101,33 @@ fn a_series_is_copied_from_the_last_with_its_own_id() {
 }
 
 #[test]
-fn the_legend_and_the_gap_width_are_set_once() {
+fn a_legend_stating_no_position_is_on_the_right_and_moves_with_the_rest_kept() {
+    let xml = CHART.replace(
+        "</c:plotArea>",
+        r#"</c:plotArea><c:legend><c:layout><c:manualLayout><c:x val="0.1"/></c:manualLayout></c:layout><c:overlay val="1"/></c:legend>"#,
+    );
+    let tree = ooxml_xml::parse(xml.as_bytes(), &Limits::default()).unwrap_or_else(|e| panic!("{e}"));
+    let mut chart = ChartTree::new(std::sync::Arc::clone(tree.root()));
+    assert_eq!(chart.legend_position(), Some("r"));
+    assert!(!chart.set_legend(Some("r")));
+    assert!(chart.set_legend(Some("t")));
+    assert!(written(&chart).contains(
+        r#"<c:legend><c:legendPos val="t"/><c:layout><c:manualLayout><c:x val="0.1"/></c:manualLayout></c:layout><c:overlay val="1"/></c:legend>"#
+    ));
+}
+
+#[test]
+fn the_legend_and_the_gap_width_are_set_once_and_the_legend_moved() {
     let mut chart = chart();
     assert!(chart.set_legend(Some("b")));
-    assert!(!chart.set_legend(Some("t")));
+    assert!(!chart.set_legend(Some("b")));
     assert!(written(&chart).contains(r#"</c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>"#));
+    // a legend shown elsewhere is moved (chart-legend-moves-2026-12-10), the rest of it kept
+    assert!(chart.set_legend(Some("t")));
+    assert!(!chart.set_legend(Some("t")));
+    assert!(written(&chart).contains(r#"</c:plotArea><c:legend><c:legendPos val="t"/><c:overlay val="0"/></c:legend>"#));
     assert!(chart.set_legend(None));
+    assert!(!chart.set_legend(None));
     assert_eq!(chart.gap_width(), Some(150));
     assert!(chart.set_gap_width(80));
     assert!(!chart.set_gap_width(80));

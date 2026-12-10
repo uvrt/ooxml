@@ -35,6 +35,10 @@ id = "chart-colour-map-override-2026-12-09"
 reason = "a chart's c:clrMapOvr read from its own attributes, as PowerPoint honours it (powerpoint/observations/chart-rules-powerpoint.json, colour-map-swapped); lane ph4-r3, measured"
 
 [[decision]]
+id = "chart-legend-moves-2026-12-10"
+reason = "edit_chart set_legend moves a shown legend to the position asked (c:legendPos written, the rest of the legend kept), and a call that finds the chart so already says nothing changed; 0.1's ooxml-edit returned early and said changed; lane ph4-ch, main's ruling; Office measurement pending (powerpoint/probes/chart_legend_probe.py)"
+
+[[decision]]
 id = "chart-line-default-width-2026-12-08"
 reason = "a chart's line that states no width is 0.75 pt, as PowerPoint draws it (powerpoint/observations/chart-line-default-width.json); lane ph4-ch, measured"
 

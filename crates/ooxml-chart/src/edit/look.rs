@@ -39,17 +39,34 @@ impl ChartTree {
         self.chart().and_then(|c| child(c, "legend")).is_some()
     }
 
+    /// Where the legend is (its `c:legendPos`, `r` where it states none); `None` without a
+    /// legend.
+    #[must_use]
+    pub fn legend_position(&self) -> Option<&str> {
+        let legend = self.chart().and_then(|c| child(c, "legend"))?;
+        Some(child(legend, "legendPos").and_then(|e| attr(e, "val")).unwrap_or("r"))
+    }
+
     /// Show the legend at `position` (`r`, `l`, `t`, `b`) or, with `None`, take it away
-    /// (`set_legend`); nothing where it is shown or hidden already. Whether the part
-    /// changed.
+    /// (`set_legend`); a legend shown elsewhere moved there, the rest of it kept (decision
+    /// chart-legend-moves-2026-12-10: ooxml-edit returned early, leaving it where it was);
+    /// nothing where it is so already. Whether the part changed.
     pub fn set_legend(&mut self, position: Option<&str>) -> bool {
-        if position.is_some() == self.has_legend() {
-            return false;
-        }
+        let shown = match self.legend_position() {
+            now if now == position => return false,
+            now => now.is_some(),
+        };
         let make = Make::of(&self.root);
         self.change_root(|root| {
             let Some(chart) = root.child("chart") else { return };
             match position {
+                Some(position) if shown => {
+                    let Some(legend) = chart.child("legend") else { return };
+                    let like = std::sync::Arc::clone(legend.name());
+                    legend
+                        .sub(&like, "legendPos", Some(schema::LEGEND))
+                        .set_attr("val", position);
+                }
                 Some(position) => {
                     let legend = make
                         .c("legend")
