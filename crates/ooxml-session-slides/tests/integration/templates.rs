@@ -1,9 +1,9 @@
 //! Another editor's layouts and masters coming in (co-authoring refresh, phase 4 CF-D3): a
 //! layout added or duplicated on both sides is kept on both, theirs first, ours moved to a
-//! part of its own and given an id of its own where both drew one (as PowerPoint renumbers
-//! the later of two, decision `deck-template-ids-2026-12-10`); a layout they added meets no
-//! step of ours elsewhere in the deck, while a change of theirs to a master's shapes still
-//! meets a step of ours that read the master.
+//! part of its own and given an id of its own where both drew one (as PowerPoint's repair
+//! renumbers the later of two, observation `deck-template-ids-2026-12-10`); a layout they
+//! added meets no step of ours elsewhere in the deck, while a change of theirs to a master's
+//! shapes still meets a step of ours that read the master.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use crate::common::{call, session, DECK};

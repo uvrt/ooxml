@@ -261,8 +261,12 @@ pub struct Clash {
 /// The master and layout entries of `package` whose id another entry holds too (two editors
 /// each drew the next id of the one space), but for those `kept` lists as they are (by the
 /// part each names and its id: the base's and the other editor's), each given an id of its
-/// own as PowerPoint gives it on a save (decision `deck-template-ids-2026-12-10`): one more
-/// than the largest id of the deck, in list order.
+/// own as PowerPoint gives one. PowerPoint offers to repair a deck whose master or layout ids
+/// clash; its repair gives the later of two one more than the largest id before it, in list
+/// order, the masters first, then each master's layouts (observation
+/// `deck-template-ids-2026-12-10`). Here the entry renumbered is always ours, theirs keeping
+/// their ids, and the id it takes is the first after the largest before it that no entry
+/// holds.
 ///
 /// # Errors
 /// The package's, where a part is not XML.
@@ -272,22 +276,26 @@ pub fn clashing(
     kept: &std::collections::BTreeSet<(String, u64)>,
 ) -> Result<Vec<Clash>, OpcError> {
     let listed = template_ids(package, presentation)?;
-    let mut next = listed.iter().map(|e| e.id).max().unwrap_or(TEMPLATE_ID_BASE - 1) + 1;
+    let mut taken: std::collections::BTreeSet<u64> = listed.iter().map(|e| e.id).collect();
+    let mut largest = TEMPLATE_ID_BASE - 1;
     let mut out = Vec::new();
     for entry in &listed {
         let shared = listed.iter().filter(|e| e.id == entry.id).count() > 1;
         if !shared || kept.contains(&(entry.target.clone(), entry.id)) {
+            largest = largest.max(entry.id);
             continue;
         }
+        let is = (largest + 1..).find(|id| !taken.contains(id)).unwrap_or(largest + 1);
+        taken.insert(is);
+        largest = largest.max(is);
         out.push(Clash {
             owner: entry.owner.clone(),
             list: entry.list,
             place: entry.place,
             target: entry.target.clone(),
             was: entry.id,
-            is: next,
+            is,
         });
-        next += 1;
     }
     Ok(out)
 }
@@ -331,3 +339,6 @@ fn entries(package: &Package, owner: &str, list: &'static str, entry: &str) -> R
         })
         .collect())
 }
+
+#[cfg(test)]
+mod tests;
