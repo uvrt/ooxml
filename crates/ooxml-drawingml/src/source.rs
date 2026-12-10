@@ -98,6 +98,8 @@ pub struct ImageFill {
     pub src_rect: Option<[f64; 4]>,
     /// `a:stretch/a:fillRect` as 0-1 insets.
     pub stretch: Option<[f64; 4]>,
+    /// The blip's effects, as a picture's are read.
+    pub effects: Option<Box<BlipEffects>>,
 }
 
 /// `a:pattFill`.

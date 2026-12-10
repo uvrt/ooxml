@@ -96,7 +96,7 @@ pub enum Fill {
     Solid(Colour),
     /// A gradient.
     Gradient(GradientFill),
-    /// A picture's data and media type, with its tiling.
+    /// A picture's data and media type, with its tiling and its blip's effects.
     Image {
         /// The encoded picture, as its part holds it.
         data: Arc<[u8]>,
@@ -104,6 +104,8 @@ pub enum Fill {
         mime: String,
         /// The tiling.
         tile: Option<ImageTile>,
+        /// Its colour effects and opacity, as a picture's ([`Image::blip_effects`]).
+        effects: Option<BlipEffects>,
     },
     /// A pattern in two colours.
     Pattern {
@@ -563,6 +565,13 @@ pub struct BlipEffects {
     pub clr_change: Option<(Colour, Colour)>,
     /// `a:alphaModFix`, 0-1.
     pub alpha: Option<f64>,
+}
+
+impl BlipEffects {
+    /// Whether the effects let what is beneath show through: `a:alphaModFix` below 1.
+    pub fn see_through(&self) -> bool {
+        self.alpha.is_some_and(|alpha| alpha < 1.0)
+    }
 }
 
 /// Insets as fractions of a box: `a:srcRect`, `a:fillRect`.

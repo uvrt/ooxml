@@ -39,8 +39,8 @@ use ooxml_drawingml::drawable::{
     self, CellBorders, Colour, Connector, Element, Fill, Group, Hyperlink, Image, Meta, Shape, Table, TableCell,
     TableRow, TextRect,
 };
-use ooxml_drawingml::resolve::Resolved as ResolvedFill;
-use ooxml_drawingml::source::{Geometry, GeometrySpec, ImageFill};
+use ooxml_drawingml::resolve::{Resolved as ResolvedFill, ResolvedImage};
+use ooxml_drawingml::source::{Geometry, GeometrySpec};
 use ooxml_drawingml::tree::Node;
 use ooxml_slides::model::{LayoutPart, MasterPart, SlidePart};
 use ooxml_slides::{Deck, Sheet, SlidesError};
@@ -338,15 +338,17 @@ impl Lowering<'_> {
 
     /// A picture fill: none where its picture does not read, or is of a type 0.3.10 cannot
     /// embed (`image/jpg` among them), or a metafile with nothing drawable.
-    fn image_fill(&self, image: &ImageFill, part: &str) -> Option<Fill> {
+    fn image_fill(&self, image: &ResolvedImage, part: &str) -> Option<Fill> {
+        let stated = &image.stated;
         let media = self
             .pictures
-            .preferring_vector(part, image.svg.as_deref(), Some(&image.blip))?
+            .preferring_vector(part, stated.svg.as_deref(), Some(&stated.blip))?
             .drawable()?;
         media::supported(&media.mime).then(|| Fill::Image {
             data: media.data,
             mime: media.mime.clone(),
-            tile: image.tile.as_ref().map(paint::tile),
+            tile: stated.tile.as_ref().map(paint::tile),
+            effects: image.effects.as_deref().map(paint::blip_effects),
         })
     }
 

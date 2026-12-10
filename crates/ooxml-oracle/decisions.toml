@@ -155,6 +155,10 @@ id = "package-limit-200mb-2026-12-08"
 reason = "the default package limit (max_package_bytes) is 200 MB: user ruling 2026-12-08; 0.1's 50 MB was never measured"
 
 [[decision]]
+id = "picture-fill-effects-2026-12-09"
+reason = "a picture fill (a slide background's or a shape's) draws its blip's effects as a picture does: alphaModFix over what is beneath, grayscl, duotone, lum, biLevel, clrChange, blur (powerpoint/observations/picture-effects-powerpoint.json, slide-base-powerpoint.json case picture-alpha-50); 0.3.10 dropped them; main's ph4-wf alphaModFix ruling"
+
+[[decision]]
 id = "placeholder-first-idx-2026-12-02"
 reason = "a slide placeholder inherits from the first layout placeholder of its idx (powerpoint/observations/); lane ph4-r1, main's ruling"
 

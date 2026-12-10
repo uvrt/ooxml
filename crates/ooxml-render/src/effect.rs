@@ -454,6 +454,16 @@ fn tone_effects(effects: &BlipEffects, out: &mut Vec<Element>) {
 
 /// `filter="url(#...)"` for a picture's colour effects, the filter declared.
 pub fn render_blip_effects(effects: Option<&BlipEffects>, painter: &mut Painter<'_>) -> Option<Attr> {
+    render_blip_effects_scaled(effects, painter, (1.0, 1.0))
+}
+
+/// [`render_blip_effects`] for a picture drawn in units of `(x, y)` px each (a picture fill
+/// stretched over its box in the box's units): a blur's radius held to the page's pixels.
+pub fn render_blip_effects_scaled(
+    effects: Option<&BlipEffects>,
+    painter: &mut Painter<'_>,
+    (x, y): (f64, f64),
+) -> Option<Attr> {
     let effects = effects?;
     let mut primitives = Vec::new();
     if let Some((from, to)) = &effects.clr_change {
@@ -464,10 +474,13 @@ pub fn render_blip_effects(effects: Option<&BlipEffects>, painter: &mut Painter<
     }
     tone_effects(effects, &mut primitives);
     if let Some((radius, _)) = effects.blur {
-        primitives.push(el(
-            Tag::FeGaussianBlur,
-            &[("stdDeviation", &num(emu_to_px_at(radius, painter.dpi) / 2.0))],
-        ));
+        let deviation = emu_to_px_at(radius, painter.dpi) / 2.0;
+        let deviation = if x == y {
+            num(deviation / x)
+        } else {
+            format!("{} {}", num(deviation / x), num(deviation / y))
+        };
+        primitives.push(el(Tag::FeGaussianBlur, &[("stdDeviation", &deviation)]));
     }
     if let Some(alpha) = effects.alpha.filter(|a| *a < 1.0) {
         primitives.push(Element::open(Tag::FeComponentTransfer).holding(vec![el(

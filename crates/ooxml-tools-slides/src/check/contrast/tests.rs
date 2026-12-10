@@ -61,3 +61,25 @@ fn a_picture_beneath_or_a_picture_fill_is_unknown() {
         (None, "background".to_owned())
     );
 }
+
+#[test]
+fn a_translucent_background_is_blended_over_the_white_slide_base() {
+    // slide-base-powerpoint.json's solid-alpha-50: 336699 at 50 % shows over white
+    let background = Some(vec![("#336699".to_owned(), 0.5)]);
+    assert_eq!(
+        behind(Some(Vec::new()), None, &[], &background),
+        (Some(vec!["#99B2CC".to_owned()]), "background".to_owned())
+    );
+    // a translucent fill over it is blended over both
+    let own = Some(vec![("#000000".to_owned(), 0.5)]);
+    assert_eq!(
+        behind(own, None, &[], &background),
+        (Some(vec!["#4C5966".to_owned()]), "fill".to_owned())
+    );
+    // fully see-through: the white base alone
+    let clear = Some(vec![("#336699".to_owned(), 0.0)]);
+    assert_eq!(
+        behind(Some(Vec::new()), None, &[], &clear),
+        (Some(vec!["#FFFFFF".to_owned()]), "background".to_owned())
+    );
+}

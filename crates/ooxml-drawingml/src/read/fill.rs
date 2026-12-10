@@ -143,6 +143,7 @@ fn image_fill(blip_fill: a::BlipFill<'_>) -> Option<ImageFill> {
         tile: tile(blip_fill.tile()),
         src_rect: relative_rect(blip_fill.src_rect()),
         stretch: relative_rect(blip_fill.stretch().and_then(a::Stretch::fill_rect)),
+        effects: blip_effects(blip).map(Box::new),
     })
 }
 
