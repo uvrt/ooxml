@@ -40,6 +40,12 @@ DATA_SEEDS = (
     # Nested arrays: child and grandchild tables, mixed items, empty and null arrays.
     b'\x02{"n": "a", "p": {"rules": [{"x": 1, "ports": [80, 443]}, {"x": 2, "ports": []}]}, "t": ["u", 1, {"v": 2}, [3, [4]]]}\n'
     b'\x02{"n": "b", "p": {"rules": null}, "t": [], "r": 5}\n{"n": "c", "r": [{"#parent": 1}]}\n',
+    # JSON in CSV cells: an object column, an array column with nested arrays, a column that
+    # turns out to be text on its last row, an all-blank column and a name collision.
+    b'\x00id,props,tags,late,blank\n1,"{""region"": ""west"", ""disk"": {""gb"": 8}}","[""a"", [1, 2]]","[1]",\n'
+    b'2,," [{""k"": 1, ""v"": [true]}]","{""x"": 1}",\n3,"{""region"": null}",[],text,\n',
+    b'\x00a,a.b\n"{""b"": 1}",x\n',
+    b'\x03"[{""#parent"": 1}]","{""a"": [[[[[1]]]]]}"\n',
     b"\x03" + bytes.fromhex("28b52ffd0458410000612c620a312c320a35e7cace"),  # "a,b\\n1,2\\n", zstd
 )
 

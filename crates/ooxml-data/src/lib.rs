@@ -7,7 +7,8 @@
 //! directory with its atomic build and its wait-and-reuse across processes ([`CacheDir`]),
 //! the writer an importer fills a store with ([`StoreWriter`]), the importers of CSV, TSV,
 //! JSON arrays and NDJSON, plain or zstd-compressed ([`Import`], [`CacheDir::import_path`],
-//! [`CacheDir::import_reader`]; nested JSON arrays as linked child tables), an open store
+//! [`CacheDir::import_reader`]; nested JSON arrays as linked child tables, and JSON inside a
+//! CSV's cells expanded the same way), an open store
 //! and its tables ([`Store`], [`Table`]), the bounded cache of decoded chunks shared by a process's stores
 //! ([`ChunkCache`]) and the limits a host sets on all of them ([`Limits`]).
 //!
