@@ -211,6 +211,10 @@ id = "slide-implicit-background-bg1-2026-12-09"
 reason = "a slide no part of which states a background is filled with the colour map's bg1, black under a dark map (powerpoint/observations/slide-base-powerpoint.json, case dark-map-no-background); 0.3.10 drew white; main's ph4-wf 033 ruling"
 
 [[decision]]
+id = "slide-page-whole-points-2026-12-10"
+reason = "a slide is drawn on its size in whole points, halves up, as PowerPoint's PDF pages it, its members at their own place from the top left (powerpoint/observations/slide-size-powerpoint.json, probes/slide_size_probe.py); 0.3.10 drew the exact size; a slide drawn at a width or height is its page in proportion, rounded (lane ph4-pxsize)"
+
+[[decision]]
 id = "sst-compact-on-save-2026-12-05"
 reason = "a session's save of a workbook whose shared strings an edit wrote compacts them as Excel's save does (unused items dropped, cells renumbered, counts brought up to date; excel/observations/shared-strings-excel.json), where 0.1 kept every item; main's ruling (C), E5-1a"
 
