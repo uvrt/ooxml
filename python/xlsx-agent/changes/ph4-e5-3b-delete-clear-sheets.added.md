@@ -1,1 +1,0 @@
-`xlsx_manage_sheets` deletes and clears sheets as xlsx-agent 0.1 does: a delete something refers to is refused with each referent listed, or with `force` writes `#REF!` into each, as Excel does; a clear removes every cell and what is on the sheet, and keeps every reference to it.

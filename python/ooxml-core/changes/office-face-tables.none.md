@@ -1,1 +1,0 @@
-PowerPoint measures the faces it has -- installed with Office or the system, or downloaded from Office's cloud catalog -- with tables measured from their files (448 in all); the measured tables are packed per face and decoded only when a deck names that face.

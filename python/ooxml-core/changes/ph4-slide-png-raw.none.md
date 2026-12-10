@@ -1,1 +1,0 @@
-A slide picture halved toward its drawn size is handed to the rasteriser as its pixels, no longer written and read back as a PNG: the same pixels, a faster first draw. usvg and resvg 0.48.1 are patched in the repository for it (third_party/PATCHES.md).

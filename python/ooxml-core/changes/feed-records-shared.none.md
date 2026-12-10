@@ -1,1 +1,0 @@
-Internal: the changes feed's records and SVG cache move from ooxml-session-word to ooxml-session (keyed by page or slide), and its page types to ooxml-scene, for the deck's feed. Word's feed answers are unchanged.

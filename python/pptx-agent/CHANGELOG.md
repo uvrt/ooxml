@@ -5,6 +5,349 @@ pptx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail.
 
+## 0.2.0 -- v2026.12.10
+
+### Added
+
+`refresh` takes in another editor's version of an open deck (co-authoring), as for Word documents. Steps here that touched a slide they changed are handed back, named.
+
+- `check` on a deck, as 0.1 checks: the slides asked for (all by default); `include` fit, collisions, validate (the
+  default), facts, design and layout, with `boxes` adding text boxes whose frames overlap. A check asked again of
+  the same version is answered from what it found, never inside a batch. `spacing` and `contrast` are not supported
+  yet, nor a fit check of a deck holding slide numbers written by reference.
+
+- `save_document` on a deck, as 0.1 saves: `pptx`, `potx` (the main part retyped as a template's, a macro-enabled
+  deck kept one) or its `outline`, `app.xml` brought up to date with what changed; the reply lists the fit,
+  collision and empty-placeholder facts still in the deck (`unresolved`, at most 20 of each). A deck holding slide
+  numbers written by reference is not supported yet.
+
+- `check` on a deck measures `spacing` and `contrast` as 0.1 did.
+  - `spacing`: the tightest spacings below the threshold, nearest first. It measures the gaps between neighbours,
+    the padding inside a filled or outlined shape, and the clearance to footers or past the layout's content area.
+    Text is measured as drawn.
+  - `contrast`: text below the WCAG 2 ratio with what is behind it. That is its own fill, the shapes beneath it, then
+    those the layout and master draw, then the background.
+  - Each lists up to 12 entries per slide and counts the rest.
+
+- `check` with `include: ["numbers"]` on a deck reads its texts as 0.1 did, instead of refusing.
+  - It reads the slides' shapes and table cells, and leaves out footers, dates and slide numbers.
+  - It skips tables placed from a workbook, whose numbers are the source's own.
+
+- `check` on a deck now reports shapes that nearly line up with a sibling (`misaligned`).
+  - What counts: an edge or centre that is off its siblings' shared line by more than 0.05 pt and at most 8 pt.
+  - Siblings are neighbours under one parent and one container: side by side in a row, or stacked in a column.
+    A container is never compared with what it holds.
+    Two placeholders that both stand where their layout puts them are skipped (the template's geometry).
+  - Each shape is reported once per axis.
+  - It is advisory: it adds the summary clause "N shape(s) nearly aligned" and is not counted as a problem.
+  - Why: without it, a check said "no issues" for a card shifted a few points, so the agent ignored the
+    misalignment it could see in the render.
+
+- `render` on a deck draws single slides again (numbers, ids `s:258` or refs; at most 4 per call), each image labelled
+  `slide 3 (s:258)`, with `cached` listing the slides the session's store already held.
+  - Without `width`, each slide is drawn as wide as its smallest text needs: capitals at least 7 px tall, between
+    0.8 and 1.333 px per point (768 to 1280 px on a 16:9 slide). 0.1 drew 1280 px.
+  - An explicit `width` still wins, held to that ceiling (1280 px on a 16:9 slide).
+  - The contact sheet (`sheet`) and layout or master views (`L2`, `M0`) are refused as not supported for now.
+
+- `render` with `sheet` tiles a deck's slides into one image again, each tile labelled `3 · s:258`. Without a width,
+  tiles are 360 px as in 0.1; a width over the slide's ceiling is narrowed and `sheet.shrunk` says so.
+- Every deck render carries the check's facts of the slides it drew (fit, collisions, nearly aligned shapes, new
+  validation problems, text below 4.5:1 contrast) in `data.check`, and its summary ends `check: no issues` only when
+  the check found none.
+
+- `pptx_agent.liveview`: a deck's live view over the session's changes feed. `changes(session, doc, since=...)`
+  gives the feed's answer, and `FeedClient` keeps the latest drawing of every slide, by its `sldId`, applying each
+  answer by slide (a slide moved or one deleted before it keeps its drawing); `svg(slide)` writes the slide byte
+  for byte as the session does. It replaces 0.1's pptx2svg live view. The protocol is in docs/liveview.md.
+
+- **The deck reads are served by the Rust core**, as 0.1.27 answered them: `describe`, `ppt_read_slides`
+  (`outline`, `compact`, `geometry` and the `svg` agent view), `find_text`, `ppt_design_facts`,
+  `ppt_compare_slides` (tables too), `style_by_value` and `check`'s `scale`, `render` of layouts and
+  masters (`L2`, `M0`), and the deck's changes feed.
+
+- `undo` takes `scope` on a deck again, as 0.1 did: a slide (`256` or `s:256`). It undoes that slide's latest change, taking it out from under later changes to other slides, or with `redo` brings back the slide's latest undone change. A change to a layout or master, which other slides show too, or one that later changes outside the slide also touched, is refused as `entangled` in 0.1's words. A slide the deck doesn't have is refused as `not_found` with the slides to choose from.
+
+- `ppt_set_text` answers a shape's `text` again (on the Rust core), with its checks and `data.fits`;
+  `paragraphs`, `frame`, notes, table cells, paragraph and run steps, and slides holding a table or a chart
+  are still refused as not supported. A saved deck's `app.xml` lists the slide titles an edit changed.
+
+- The checks of a changing call list `small_text`, `overrides` and `layout` facts again (on the Rust core),
+  as 0.1 did, for shapes' text; a table's cells and a chart's text follow when those slides are served.
+
+- `ppt_format_text` runs on the Rust core for a shape's text on a slide, layout or master -- all of it,
+  one paragraph (`/p1`) or one run (`/p1/r0`): bold, italic, underline, strike, size (0 removes the
+  sizes set), font, alignment, level, bullets (a `•` hung by the amount PowerPoint gives its size),
+  spacing, and the frame's insets, anchor, wrap, autofit and stored font scale. A colour, a hyperlink,
+  a table's cells, rows and columns, notes and SmartArt nodes still wait.
+
+- Deck text tools on slides with a table or a chart: `ppt_set_text` writes a table cell
+  (`256.3/cell1,2`), `ppt_format_text` formats a table (every cell), a row (`/row0`), a column (`/col1`)
+  or a cell (a cell's insets and anchor are its margins; a cell always wraps), and `replace_text`
+  replaces in table cells. Their checks list `row_slack` (rows stored taller than their text, from the
+  measured row heights), `chart_title_font` (a chart title that states no font, with its `edit_chart`
+  fix), and `small_text` for table cells (one entry per table) and chart text (one entry per chart,
+  each part's smallest size).
+
+- Deck text tools in the speaker notes and with a text spec: `ppt_set_text` writes a slide's notes
+  (`256/notes`; a slide without notes gets its notes page, and the deck its notes master and theme, as
+  0.1 makes them) and takes `paragraphs` (runs with bold, italic, underline, size and font; each
+  paragraph's alignment, level, spacing and bullet) and `frame`; `ppt_format_text` formats the notes
+  (`256/notes`) and `replace_text` replaces in them. A run's colour or hyperlink is still refused as
+  not supported yet.
+
+- `ppt_set_text` and `replace_text` keep values written by reference (`{{d:...}}`) on their shape or
+  table, and follow the values a shape keeps when its text is rewritten; a table's source record drops
+  the columns written without a source. Shapes with tags (`custDataLst`) are no longer refused by
+  `ppt_set_text`, `ppt_format_text` and `replace_text`.
+
+- `replace_text` answers on a deck again (on the Rust core): the text as written or a Python regular
+  expression, on the slides (narrowed by `slides`), the layouts, the masters or all, `expect` one or all,
+  each shape's surviving formatting kept, with its checks. A match in a table cell, a SmartArt node or the
+  speaker notes, on a slide holding a table or a chart, and values written by reference are still refused as
+  not supported. An empty `find` is refused.
+
+- `ppt_set_text` (a run's `color`) and `ppt_format_text` (`color`, on a shape, paragraph, run or the notes)
+  write text colours on the Rust core, as 0.1 writes them: a solid fill in the run's properties, a theme
+  colour kept a theme colour. A colour that is not one is `invalid_arguments`.
+
+- `ppt_set_text` (a run's `hyperlink`) and `ppt_format_text` (`hyperlink`; empty takes it off) write click
+  hyperlinks on the Rust core as 0.1 writes them: an external hyperlink relationship from the part that holds
+  the text, one to the same address reused, one no run uses any more let go. A link in the speaker notes is
+  related to the notes page (0.1 related it to the slide, leaving the notes' link pointing nowhere).
+
+- `ppt_set_text` and `replace_text` warn, as 0.1 does (`MarkdownEscapeWarning: <address>: the new text has
+  Markdown from to_outline ...`), when the text written holds what the outline's escaper writes -- `\*`
+  and the other escapes, `\#` or `1\.` at a line's start, `**bold**` -- and the text it replaces did not
+  hold it already. Real text passes as in 0.1: a Windows path, `x**a**y`, `__a__`.
+
+- `ppt_format_text` formats one paragraph or one run of a slide's speaker notes (`256/notes/p0`,
+  `256/notes/p0/r1`) on the Rust core as 0.1 does. `ppt_set_text` on a paragraph or a run (of a shape, a
+  cell or the notes) is refused as 0.1 refuses it, once the address is read with 0.1's words; the message
+  names the address and the whole text to write instead of 0.1's Python form (`<Paragraph 256.2/p0 'Plan'>
+  holds no text`), and a table's paragraph is refused as a step the table does not know (0.1 failed inside).
+
+- `ppt_add_shape` adds autoshapes and text boxes on the Rust core, byte for byte as 0.1 adds them: on a slide, a
+  layout or a master; each with the lowest free id, PowerPoint's name, its text (plain text, or paragraphs and a
+  frame), fill, outline and adjustments; refs named. Its `measure` form and `fit_height` still answer not supported.
+
+- `ppt_add_shape`'s `measure` form and `fit_height` on the Rust core, as 0.1 measures: the text built in a shape of
+  the item's preset (or a copy of its `like` shape) on a scratch copy of the deck and grown to the least height it
+  fits at; lines, text height, box height, widest line, insets and wrap margin in points. A shape whose text needs
+  nothing keeps its height under `fit_height` (0.1 shrank it to under half a point).
+
+- `ppt_set_shape` runs on the Rust core. Turning a placeholder that inherits its frame now writes the frame with
+  the rotation, as a flip does (0.1 wrote the rotation alone, which PowerPoint draws at the slide's origin); a
+  group or table given an outline is refused at `items[i].line`. Recolouring an SVG picture through `fill` or
+  `line` waits for the picture port and is refused as not supported.
+
+- `ppt_arrange` front, back, forward, backward, group, ungroup and delete run on the Rust core. Sending the backmost
+  shape to the back now leaves it there (0.1 put it in front of everything). A group's refusals and a placeholder's
+  that something inherits from name their field (`targets`, `targets[i]`) and a way out (the placeholders that
+  inherit). A deleted shape's slide is checked after the call, as 0.1 checks it. Duplicate, align, distribute, grid
+  and flow are refused as not supported until their port.
+- A shape's id stamp declares pptx-agent's namespace with one prefix, `pa` (0.1 wrote whatever prefix lxml made up:
+  `ns0`, `ns1`, ...).
+
+- `ppt_arrange` duplicate, align, distribute, grid and flow run on the Rust core: a copy has its own chart and tags
+  parts and shares its pictures; shapes line up and lay out by what they draw, a group as one. Refusals that offered
+  no options now name one.
+
+- `ppt_add_connector` runs on the Rust core. An elbow or curved connector to a site inside its shape's box (an
+  ellipse's diagonal sites, a turned shape's) now steps out of that site as PowerPoint does; a shape without
+  connection sites is refused at that end (`items[i].from.shape`), listing the shapes there that have some.
+
+- `ppt_add_picture` runs on the Rust core: a picture inserted from an image blob or a catalogue asset on a slide,
+  a layout or a master, a picture's image replaced (its frame, height or width kept, from an anchor), or an empty
+  picture placeholder filled and cropped to its box. An SVG stays vector beside a PNG fallback drawn at its placed
+  size and 300 dpi, pixel for pixel as 0.1 drew it; an image already in the deck is stored once.
+
+- `ppt_set_shape` recolours an SVG picture on the Rust core, as PowerPoint's Graphics Fill and Graphics Outline
+  do: `fill` and `line` `color`/`width` rewrite the SVG's own colours (a theme colour with PowerPoint's class, a
+  transparency from `alpha`, an outline weight in the SVG's units at the picture's size) and its PNG fallback is
+  drawn again at the picture's size and 300 dpi, as 0.1 recoloured it. `none`, `inherit`, a dash or arrowheads
+  still set the picture's own fill and border.
+
+- `ppt_add_table` runs on the Rust core: a table added to a slide with its data, styled as PowerPoint inserts one
+  (a header row, banded rows, the default style or one named by name or id), its columns `widths` wide, its text
+  `size`, its rows at their text's height (`fill_box` shares the box among the body rows); and its `measure` form,
+  which says each row's height and the pages the rows take. `from`, `continue`, and a table on a layout or master
+  are refused as not supported yet.
+
+- `ppt_edit_table` runs on the Rust core for a table's cells and structure: `set_cells` (each cell by position or by
+  its row's and column's labels), `insert_row`, `delete_row`, `insert_column`, `delete_column` (a merged region grown
+  or shrunk with them, the frame kept in step), `merge` and `split`. `from`, and the sizing, formatting, style and
+  flag actions, are refused as not supported yet.
+- `ppt_add_table` gives a new table the deck's default table style (`tableStyles.xml`'s `def`), as PowerPoint does,
+  instead of always Medium Style 2 - Accent 1.
+
+- `ppt_edit_table` runs on the Rust core for a table's sizes and look too: `set_widths` and `set_heights` (the frame
+  follows), `fit_rows` (rows set to their text's height, the rows changed listed), `format_cells` (fill and borders,
+  a shared edge styled on both cells), `set_style` and `set_flags`. `from` is still refused as not supported, and so
+  is `fit_rows` on a layout's or master's table.
+
+- `ppt_add_table` (its `measure` form included) and `ppt_edit_table`'s `set_cells` take `from` on the Rust core: a
+  dataset (`d:`), a run of its rows, or a table of another open document (`t:`), a workbook's saved values among
+  them (refused, with what to do, where Excel would recalculate them on open), placed as the Word tools place them
+  (`from_columns`, `header`, `date_format`, the table limits), the frame keeping where its values came from.
+  `continue` is still refused as not supported yet.
+
+- `ppt_add_slide` on a deck, and `ppt_manage_slides`' `duplicate`, `move`, `delete` and `find_by_title`, as 0.1
+  makes them: a new slide copies its layout's placeholders (not the date, footer, slide number or header) and,
+  once Header & Footer was applied to all, gets the footers New Slide gives it; a slide's sections follow it; a
+  deleted slide's own parts go with it, and its custom-show entries and the links that jumped to it are taken
+  out. The other actions are not supported on a deck yet.
+
+- `{{slide:s:262}}` (or `{{slide:$intro}}`) in a deck's text writes that slide's number, as 0.1 writes it, and the
+  number is kept current as slides are added, duplicated, moved and deleted, in the same undo step; the call's
+  checks list what was renumbered (`slide_numbers`) and `check` lists a number whose slide is gone
+  (`missing_slides`).
+
+- `save_document` of a deck holding slide numbers written by reference writes them as the slides are now, as 0.1
+  does, in one undo step where any changed, and lists what it renumbered (`slide_numbers`); a host batch's checks
+  list the net of what its ops renumbered.
+
+- `ppt_manage_slides delete_empty_placeholders` on a deck deletes a slide's empty placeholders in one step, keeping
+  an empty title and a placeholder that draws a fill or an outline, and says what it kept; the slide is checked
+  even when nothing was deleted.
+- `ppt_add_table` with `continue` places a table over as many slides as it takes, as 0.1 does: each new slide
+  right after the one before, on the same layout, with its title, the header row repeated on each page.
+
+- `ppt_manage_slides set_layout` on a deck puts a slide on another layout as PowerPoint's Layout menu does, in one
+  step: filled placeholders move to the layout's of their kind (lowest idx first), empty ones go and the layout's
+  missing ones are added empty, content with no place stays as an orphan snapped to the nearer side, pictures and
+  tables are fitted to their new box; the reply lists what moved where, what was added and removed, the orphans and
+  the boxes dropped, with the way back.
+
+- `ppt_manage_slides import` copies a slide of another open deck (`source_doc`) onto this deck's layout of the same
+  name, in one step: pictures shared by their bytes, charts, workbooks, diagrams and the notes page copied (the notes
+  master added where the deck has none), shape names and ids kept; comments, links to the source's other slides and
+  slide numbers written by reference are left behind, and the reply maps each source shape to its copy (`renamed`).
+
+- `ppt_manage_slides import` with `layout: "source"` brings the source's layout in when the deck has none of its name:
+  onto the deck's master of the same name, else with the source's master and its theme. The reply lists what was
+  brought, and says when the slide now draws with this deck's theme (`theme_differs`) and which of the theme colours it
+  uses look different (`theme_changes`, as was and now).
+
+- `ppt_draft_slides` drafts slides from a Markdown outline into the deck's own layouts: `#` starts a slide (its title),
+  lists fill the body with their levels, two columns where the outline has two lists or `---` between them, `Notes:`
+  the speaker notes, and a layout the outline names (`<!-- layout: Comparison -->`) wins. An outline holding a table or
+  a picture is refused as not supported yet.
+
+- `ppt_draft_slides` drafts tables and pictures too: a Markdown table becomes a table (in a table or content
+  placeholder where the layout has one, else below the title), and `![alt](b2)` a picture of the session's image blob
+  `b2`, fitted to its frame, or cropped to fill a picture placeholder. A source naming no image blob is refused with
+  the image blobs there are.
+
+- `ppt_edit_master` sets a layout placeholder's prompt (`set_prompt`), writes Insert > Header & Footer (`set_footer`: the
+  footer, the slide number and a fixed or updating date, on all slides, masters and layouts or on the slides given), and
+  adds a placeholder to a layout, or a layout placeholder's empty copy to slides already on it (`add_placeholder`). The
+  layout actions (add, duplicate, rename and delete a layout) are refused as not supported yet.
+
+- `ppt_edit_master` adds a custom layout (Insert Layout), duplicates, renames and deletes layouts, as PowerPoint's Slide
+  Master view does: names stay unique on a master, and a layout in use is deleted only when its slides move to another
+  (`reassign_to`). `ppt_set_theme` sets the theme's colours and fonts and replies with the theme and its colour roles.
+
+- `new_document` makes a deck: blank at 16:9 or 4:3 in the session's language, or from a template blob (its masters,
+  layouts and theme, without its slides, sections, custom shows or thumbnail). `set_properties` sets a deck's title,
+  author and default text language.
+
+- `ppt_follow_sample` takes its sample and copies in 0.1's forms, finds the copies of a sample when none are named,
+  and refuses as 0.1 does, naming the slides that could be followed. Following (and its preview) is not supported
+  yet.
+
+- `ppt_follow_sample` follows and previews copies whose shapes are text shapes, connectors, frames and placeholders:
+  each copy takes its sample's design and keeps its own text, in one undo step. Copies with tables, pictures,
+  groups, shapes to add or remove, or a stacking order to change are not supported yet.
+
+- `ppt_follow_sample` follows every copy as 0.1 does: tables, pictures, groups, shapes to add or remove, and the
+  stacking order, which it now reports (`order` on each shape it moves).
+
+- `edit_chart` on a deck on the Rust core: `read`, every data and style action on a slide's chart (the embedded
+  workbook kept in step, the frame's source record kept true), and `add`: a new chart in a graphic frame on a slide,
+  its chart part and embedded workbook, finished with its look in the same step, as 0.1 writes it. The embedded
+  workbook drops the shared strings no cell uses any more, as Excel's save does. `from` is still refused as not
+  supported yet.
+
+- `edit_chart` `from` on a deck and in a Word document, built once in the chart engine: `add`, `set_values` and
+  `add_series` take a dataset's (`d:`) or an open workbook's table's (`t:`) rows, saved values only (a workbook
+  Excel would recalculate is refused), date categories written as dates; the chart and its frame keep a record of
+  where each series came from, which `read` gives as `from`. A `set_values` that changes nothing makes no new
+  version. A deck's table or chart `from` naming one value is refused as rows, in the workbook's words, as 0.1
+  refused it.
+
+- `edit_smartart` on a deck: `set_text`, `add_node`, `add_child` and `remove_node`, as 0.1 makes them. A text edit
+  patches the cached drawing where it can show the edit exactly, and otherwise drops it (its relationship, part
+  and content type), as an added or removed node always does: PowerPoint lays the diagram out again when it opens
+  the deck. Refusing to remove the last node carries the call that empties it instead.
+
+- `ppt_comments`: list, add, reply, resolve, reopen, edit and delete PowerPoint's modern comment threads, as 0.1 does.
+  `list` also gives the legacy comments PowerPoint shows (`"legacy": true`, with their date as `created`); a call
+  that would change one is refused with the `add` that puts a thread beside it.
+
+### Changed
+
+- `edit_chart` `set_legend` moves a shown legend as PowerPoint and Word do: the new position, the legend's
+  manual layout dropped, not over the plot. An `edit_chart` that finds the chart as asked makes no version:
+  `changed` is `[]`, and the summary starts "Nothing to change". [chart-legend-moves-2026-12-10]
+
+- A text or table edit no longer slows down with the size of the deck or with the fonts it embeds: the embedded
+  faces are decoded once per open deck, not on every edit, and an edit's validation checks again only the parts it
+  wrote. The replies are unchanged.
+
+- A text edit no longer slows down with the text on its slide: the bodies it did not change are not laid out again
+  for its fit and its checks. The replies are unchanged.
+
+- `refresh` takes in another editor's slides, comments, layouts and masters by shape. The reply's `blocks`
+  and each handed-back step name a deck's shapes by address (`256.3`), and writers of different shapes no
+  longer hand back each other's steps. A stamp on a copy PowerPoint made of one of our shapes is dropped.
+  [deck-copied-stamp-dropped-2026-12-09]
+
+### Fixed
+
+- `Limits.image_cache_bytes` bounds the rendered images each open document keeps again (it had no effect), now per
+  document rather than one budget for the whole toolbox as in 0.1 (sessions can live in separate worker processes):
+  at most that many bytes, each image its PNG and 256 bytes as 0.1 counted, least recently used let go first; an
+  image larger than the bound is returned but not kept.
+
+- A deck's text is measured with the application's font folders again (the session's `font_dirs`, else
+  `OOXML_FONT_DIRS`, and the folders under them), as 0.1 measured it: `check`'s fit facts, fitted heights and
+  table rows use a face found there ahead of the Office tables. Before, such a face was measured as missing.
+
+- A character bullet on a paragraph with no run and no end mark hangs by the size its level takes
+  (the shape's list style, else the layout's and master's), not a fixed 18 pt.
+
+- `ppt_set_text`'s checks and fits follow pptx-agent 0.1 more closely: date fields are laid out at the call's
+  date, an emptied shape still gets its fit, a growing box's fit says `autofit: "shape"`, and a table or chart
+  placeholder takes part in the collision checks.
+
+- An id a refused deck call drew stays drawn, as in 0.1: the next new shape takes the id after it. The deck's
+  version is unchanged and no undo step is made.
+
+- An SVG picture's PNG fallback draws its text again, with the faces 0.1 drew it with: the session's `font_dirs`
+  (else `OOXML_FONT_DIRS`; `font_dirs=[]` reads neither), then the font bundle (ooxml-fonts, which ooxml-core installs),
+  and the system's fonts only without one. Before, the fallback drew no text.
+
+- `ppt_manage_slides duplicate` with `notes` no longer fails with an internal error when the slide's notes page
+  was copied as it was stored.
+
+### Removed
+
+- **The Python implementation of decks is gone** (Phase 4, S1). Every deck is held by the Rust core
+  through ooxml-edit's `Toolbox`: it opens, holds, undoes and saves the deck, and runs every call of a
+  deck tool. pptx-agent is `pptx_agent.tools`: `TOOLS`, `FORMAT`, `GROUPS`, `PROMPT`, `STRICT_FIRST`,
+  `TOOL_HINTS`, `detect` and `deck_format`. The tools' definitions are unchanged, for every provider.
+  - Removed: the `Document` API and everything under it -- `pptx_agent.Document`, `Slide`, `Shape`
+    and the rest of the package's top level, `pptx_agent.core`, `pptx_agent.oxml`, `pptx_agent.edit`,
+    `pptx_agent.outline`, `pptx_agent.fullstate` and `pptx_agent.validate` -- with the Python tool
+    handlers in `pptx_agent.tools`.
+  - `deck_format(assets=...)` takes the catalogue as a folder's path or an `ooxml_edit`
+    `FolderCatalogue` (the Rust core reads it), no longer any object with `search` and `get`.
+  - The `render` and `png` extras, and the dependencies on lxml, markdown-it-py, mdit-py-plugins,
+    ooxml-common and pptx2svg, are gone.
+
+  Instead: the tools, through `ooxml_edit.tools.Toolbox` with `pptx_agent.tools`' `TOOLS` and `FORMAT`.
+
 ## 0.1.27 -- v2026.12.01
 
 ### Changed

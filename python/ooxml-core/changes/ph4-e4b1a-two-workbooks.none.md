@@ -1,1 +1,0 @@
-A workbook tool's call is handed the other documents it names (`OtherDoc`, `BookCall::named`), a paged tool's kept results are one generic cache (`Kept<T>`, validate's), and `Ratio` is ordered, rounded half to even and written out as a decimal. No tool uses the other documents yet: no reply changes.

@@ -5,6 +5,102 @@ reaches `main` is tagged `v<version>`, from 0.1.1, the first tagged. [`ROADMAP.m
 has the detail of every milestone. Why each dependency is needed at its version:
 [Dependencies](#dependencies), at the end.
 
+## 0.2.0 -- v2026.12.10
+
+### Added
+
+- `find_text` on a workbook is served by the Rust core, as 0.1 answered it, in place of refusing as not
+  supported.
+
+- `xlsx_trace` of a table's rows is served by the Rust core, as 0.1 answered it, in place of refusing as not
+  supported. A dataset's rows (`d:`) are still refused as not supported, until `xlsx_derive` is.
+
+- `xlsx_derive` of a table, name or region is served by the Rust core, as 0.1 answered it, in place of
+  refusing as not supported. A dataset as `from`, `coerce`, `where` alone, `bins`, pivots, `join`, `fill` and
+  `split` are still refused as not supported.
+
+- `xlsx_derive` of a dataset (`d:`) and with `coerce` is served by the Rust core, as 0.1 answered it, in place
+  of refusing as not supported. `where` alone, `bins`, pivots, `join`, `fill` and `split` are still refused as
+  not supported.
+
+`save_document` saves a workbook as xlsx, xlsm or xltx, checked before it is handed over: a VBA project refused for a kind without macros, and every cell changed since the open read back from the saved file.
+
+`save_document` refuses a structure issue the workbook did not open with (the structure check's 19 codes), and says the issues in its `validate`.
+
+`xlsx_manage_sheets` adds, renames (every reference to the sheet rewritten), hides and shows sheets, as xlsx-agent 0.1 does; `clear` and `delete` are not supported yet.
+
+`xlsx_manage_sheets` deletes and clears sheets as xlsx-agent 0.1 does: a delete something refers to is refused with each referent listed, or with `force` writes `#REF!` into each, as Excel does; a clear removes every cell and what is on the sheet, and keeps every reference to it.
+
+- **Every workbook tool is served by the Rust core**, as 0.1 answered it: `xlsx_read` (pages, a table's
+  held rows, formulas withheld, comments, links and merges, validations, Markdown), `xlsx_profile`,
+  `describe`, `xlsx_query`, dataset reads, `xlsx_record_values`, `xlsx_derive` (`where`, `bins`, pivots,
+  `join`, `fill`, `split`), `xlsx_trace` of datasets, `xlsx_validate_data`, `xlsx_compare` (and `cells`),
+  `xlsx_set_cells` (dates, Markdown, guards, by key), `xlsx_format` (cells and layout), `xlsx_write_table`
+  (appended rows, Excel tables, from a dataset) and `undo` with a sheet as its scope. Declared tables,
+  redaction, write policies, defined names and detected regions are sources again.
+
+`xlsx_agent.tools.NEW_DOCUMENT`: `new_document` makes a workbook, served by the Rust core as xlsx-agent 0.1 made one: blank
+(the parts Excel writes for a new workbook, with the title and author given), or from a template blob (a `.xltx` or
+`.xltm` saved as the workbook it makes, any other workbook as it is). A title or author given with a template is
+ignored, as 0.1 ignored it, and now said in a warning. An application that offers new workbooks adds it:
+`Toolbox([*TOOLS, NEW_DOCUMENT], ...)`.
+
+### Changed
+
+- A declared column's `clean` patterns and a redaction's `re:` terms are matched in linear time: lookaround
+  (`(?=`, `(?!`, `(?<=`, `(?<!`) is refused as `bad_pattern`, where 0.1 took it. Patterns 0.1 refused for their
+  cost are now accepted. Instead: write the pattern without lookaround, keeping what is wanted in its capture
+  group (`Status:\s*(\S.*)$` rather than `(?<=Status:\s*)\S.*$`).
+  [regex-without-lookaround-2026-12-02, regex-linear-2026-12-02]
+
+- A workbook's saved formula values that Excel recalculates on open are refused as `stale_saved_values`
+  (with the reason, the first cells and their count), where 0.1 served them as `cached_unverified`. Instead:
+  open and save the workbook in Excel, then try again. [stale-saved-values-refused-2026-12-02]
+
+- The format's host settings take the font folders of the host's sessions (`settings(font_dirs)`, as ooxml-edit's hosted formats now call them); this format does not read them.
+
+- **A deck's or document's call reads a workbook's table again** (Phase 4, X1): its rows (`from`), one
+  of its values (`{{t:...}}`) and a check of numbers are served by the Rust core, as xlsx-agent 0.1's
+  `table_dataset` read them -- values, each value's source, the key column, type labels, number
+  formats and formula caches -- each table's cells read once per workbook version.
+  - Saved formula values are served only where Excel keeps them on open. A table holding a formula
+    whose saved value Excel would recalculate (the workbook asks for a full calculation, calculates
+    manually, or was not last saved by a current Excel), or a formula with no saved value, is
+    `refused`: `details.code` is `stale_saved_values` with the `reason`, the first `cells` and their
+    `count`, and the way out is "open and save the workbook in Excel, then try again". 0.1 served
+    such values.
+  - A defined name, a sheet-scoped name or a detected region (`t:Stock!A1`) is still refused as not
+    supported.
+
+### Fixed
+
+- A cell blanked or written over no longer leaves its old text in `xl/sharedStrings.xml` of the saved
+  workbook: the shared strings no cell uses are dropped on save, as Excel drops them, and the cells' indices
+  renumbered in every sheet (once cell writes are served by the Rust core).
+
+- A declaration refused when it is set raises `DeclarationError`, and a write policy refused
+  raises `PolicyError`, as 0.1 did (both subclasses of `ConfigurationError`), in place of a bare
+  `ConfigurationError`.
+
+- `xlsx_set_cells` writes a workbook whose `t="s"` cells name no shared-string item (0.1 refused a write over such a cell), and `save_document` refuses a part its structure check cannot read as `unreadable_part`.
+
+### Removed
+
+- **The Python implementation of workbooks is gone** (Phase 4, S3). Every workbook is held by the
+  Rust core through ooxml-edit's `Toolbox`: it opens, holds, undoes and saves the workbook, and runs
+  every call of a workbook tool. xlsx-agent is `xlsx_agent.tools`: `TOOLS`, `FORMAT`, `GROUPS`,
+  `PROMPT`, `STRICT_FIRST`, `TOOL_HINTS`, `detect`, `format`, `declare`, `policy` and `narrow`. The
+  tools' definitions are unchanged, for every provider.
+  - Removed: the `Workbook` API and everything under it -- `xlsx_agent.Workbook` and the rest of the
+    package's top level (addresses, datasets, `derive`, `compare`, `schema`, `declare`, `redact`...),
+    `xlsx_agent.read`, `xlsx_agent.edit` and `xlsx_agent.formula` -- with the Python tool handlers in
+    `xlsx_agent.tools` (`tool_error`, `ERRORS`, `QUERY_CODES`, `REGION_CODES`).
+  - The application's configuration is checked by the Rust core in 0.1's codes, paths and words:
+    `format(grouping=..., local_dates=..., tables=...)`, `declare`, `policy` and `narrow`.
+  - The dependencies on lxml and ooxml-common are gone.
+
+  Instead: the tools, through `ooxml_edit.tools.Toolbox` with `xlsx_agent.tools`' `TOOLS` and `FORMAT`.
+
 ## 0.1.43 -- v2026.12.01
 
 ### Changed

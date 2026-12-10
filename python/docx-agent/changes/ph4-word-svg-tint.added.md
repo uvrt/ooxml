@@ -1,1 +1,0 @@
-- `word_drawings` `insert_picture` takes `color` on an SVG again (a theme colour or `RRGGBB`), as 0.1 did.

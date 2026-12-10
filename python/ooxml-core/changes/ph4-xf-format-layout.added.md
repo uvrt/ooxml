@@ -1,1 +1,0 @@
-- `xlsx_format`'s `width`, `fit`, `height`, `freeze` and `gridlines`, and whole columns and rows, are served by the Rust core, as 0.1 answered them, in place of refusing as not supported. A fit lists a formula with no cached value as `skipped.no_cache`, and unfreezing keeps the sheet's active cell, as Excel does.
