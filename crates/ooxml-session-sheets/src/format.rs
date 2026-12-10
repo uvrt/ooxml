@@ -29,7 +29,7 @@ use ooxml_tools::{CallEnv, OpEffects, Tool, ToolError, ToolResult};
 use ooxml_tools_sheets::config::{
     redaction, Declared, FormatConfig, HiddenSheets, SessionConfig, TableSpec, WritePolicy,
 };
-use ooxml_tools_sheets::{config_refused, refusal, OtherBook, OtherDoc};
+use ooxml_tools_sheets::{config_refused, OtherBook, OtherDoc};
 use serde_json::{Map, Value};
 use std::any::Any;
 use std::sync::Arc;
@@ -189,7 +189,8 @@ impl Format for SheetsFormat {
     }
 
     /// A workbook tool reading a dataset alone (`xlsx_read`, `xlsx_query` or `xlsx_derive` of `d:...`, no
-    /// `doc`), answered without a workbook; any other refused not supported, nothing read.
+    /// `doc`), answered without a workbook; one naming no dataset refused as 0.1 did (`doc` names the
+    /// workbook), nothing read.
     fn without_document(
         &self,
         tool: &str,
@@ -197,7 +198,6 @@ impl Format for SheetsFormat {
         context: &CallContext,
     ) -> Option<ToolResult<Value>> {
         ooxml_tools_sheets::without_workbook(tool, arguments, context.datasets.as_deref(), &context.limits)
-            .or_else(|| Some(ToolResult::failed(refusal(&format!("{tool} on a dataset")))))
     }
 
     fn as_any(&self) -> &dyn Any {

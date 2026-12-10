@@ -30,6 +30,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
+#: ``edit_chart``'s refusals (ooxml-tools-chart, shared by Word and decks), said once.
+CHART = ("`edit_chart` of a chart it cannot read or write yet: a chart part or embedded workbook that cannot be "
+         "read, a formula or cell it cannot read or spell, series that draw their values from no range, a series "
+         "or category named with characters newer than Unicode 15.0 or with digits outside ASCII, a new title or "
+         "`set_text_style` without a language, and some style actions")
+
 #: What is refused, by Word form (known-differences.toml): a call or argument, said for the team
 #: that calls the tools; ``None``: not listed (see the module's text).
 WORD: dict[str, str | None] = {
@@ -61,7 +67,7 @@ WORD: dict[str, str | None] = {
     "a block of * without an id": None,
     "ranges sharing a paragraph with a range across paragraphs": None,
     "word_drawings *": None,  # served: a tinted SVG (lane word-tint); a chart in a group not reached yet
-    "edit_chart*": None,  # served (T6c): `from` on a Word chart; a chart the model cannot read is refused
+    "edit_chart*": CHART,
     "* the layout cannot lay out":
         "`render`, the live view, `check` with `reflow`, `layout`, or numbers or a scale on `pages`, and "
         "`word_inspect` with `layout` of a document "
@@ -108,17 +114,12 @@ DECK: dict[str, str | None] = {
     "render without a raster": None,  # pptx-agent's host always hands its raster
     "ppt_add_picture asset without the application's catalogue": None,  # `asset` is offered only with one
     "ppt_add_picture without the session's blobs": None,  # the session always holds them
-    "edit_chart*":
-        "`edit_chart` of a chart it cannot read or write yet: a chart part or embedded workbook that cannot be "
-        "read, a formula or cell it cannot read or spell, series that draw their values from no range, a series "
-        "or category named with characters newer than Unicode 15.0 or with digits outside ASCII, a new title or "
-        "`set_text_style` without a language, and some style actions",
+    "edit_chart*": CHART,
 }
 
 #: What is refused, by workbook form (tools/not-supported/xlsx.toml); ``None``: not listed.
 BOOK: dict[str, str | None] = {
     "xlsx_read of a dataset": None,  # xlsx_read reads a d: before addressing the workbook
-    "* on a dataset": None,  # a workbook tool without `doc` that reads no dataset: nothing to return later
     "another editor's version of a xlsx document":
         "The session's `refresh` of a workbook (taking in another co-author's version)",
     "the changes feed of a xlsx document":
