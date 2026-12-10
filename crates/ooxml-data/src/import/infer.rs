@@ -171,18 +171,23 @@ fn word(text: &str) -> Value {
     }
 }
 
+// A field is a number or a date, never both (a date has two separators of one kind, none
+// of which a number reads), so numbers, the most common, are tried first.
+
 fn raw_in(text: &str, reading: Reading) -> Value {
     match numeric_start(text) {
         None => Value::Blank,
         Some(false) => word(text),
         Some(true) => {
+            if let Some(value) = number_in(text, reading.comma) {
+                return value;
+            }
             if let Some(value) = date_or_stamp(text).or_else(|| year_first(text)) {
                 return value;
             }
-            if let Some(date) = local_date(text) {
-                return date.value(reading.dmy).unwrap_or(Value::Text);
-            }
-            number_in(text, reading.comma).unwrap_or(Value::Text)
+            local_date(text)
+                .and_then(|date| date.value(reading.dmy))
+                .unwrap_or(Value::Text)
         }
     }
 }
@@ -192,16 +197,23 @@ fn raw_field(text: &str) -> Field {
         None => Field::Same(Value::Blank),
         Some(false) => Field::Same(word(text)),
         Some(true) => {
+            let (point, comma) = match shape(text) {
+                Shape::Plain => {
+                    let value = number_in(text, false);
+                    (value, value)
+                }
+                Shape::PointOnly => (number_in(text, false), None),
+                Shape::Other => (number_in(text, false), number_in(text, true)),
+            };
+            if point.is_some() || comma.is_some() {
+                return both(Field::Num, point, comma);
+            }
             if let Some(value) = date_or_stamp(text).or_else(|| year_first(text)) {
                 return Field::Same(value);
             }
-            if let Some(date) = local_date(text) {
-                return both(Field::Date, date.value(false), date.value(true));
-            }
-            match shape(text) {
-                Shape::Plain => Field::Same(number_in(text, false).unwrap_or(Value::Text)),
-                Shape::PointOnly => both(Field::Num, number_in(text, false), None),
-                Shape::Other => both(Field::Num, number_in(text, false), number_in(text, true)),
+            match local_date(text) {
+                Some(date) => both(Field::Date, date.value(false), date.value(true)),
+                None => Field::Same(Value::Text),
             }
         }
     }
