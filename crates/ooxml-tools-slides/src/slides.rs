@@ -678,14 +678,16 @@ impl DeckEdit for SlideListEdit<'_> {
             }
             Change::Delete { id } => {
                 let package = working.package_now()?;
-                let package = slide_list::with_removed(&package, &presentation, *id).map_err(|e| {
+                let removed = slide_list::with_removed(&package, &presentation, *id).map_err(|e| {
                     ToolError::refusal(
                         Refusal::InvalidArguments,
                         e.to_string(),
                         WayOut::one(Value::from("describe")),
                     )
                 })?;
-                working.adopt(&package)?;
+                // what only the slide used goes: decided from every relationship to each
+                working.depends_on_references(&removed.read, &removed.unreferenced);
+                working.adopt(&removed.package)?;
             }
         }
         let deck = working.deck_now()?;
