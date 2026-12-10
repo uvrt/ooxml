@@ -121,12 +121,13 @@ fn set_legend_top_is_committed_and_undone() {
     assert!(chart_xml(&s, &doc).contains(r#"<c:legendPos val="b"/>"#));
 }
 
-/// Every action that changes a chart, on the deck's chart (one series, Coverage: 3, 4, 5 over
-/// Reader, Writer, Renderer; titled "Chart contract"; its legend at the bottom): each call
-/// either commits a change or says nothing changed, and made again finds it so already where
-/// it asks for a state (not where it adds or removes one more).
+// Every action that changes a chart, on the deck's chart (one series, Coverage: 3, 4, 5 over
+// Reader, Writer, Renderer; titled "Chart contract"; its legend at the bottom): each call
+// either commits a change or says nothing changed (`edited` checks which), and made again finds
+// it so already where it asks for a state (not where it adds or removes one more).
+
 #[test]
-fn every_edit_chart_action_commits_or_says_nothing_changed() {
+fn every_edit_chart_action_asking_a_state_commits_once_then_says_nothing_changed() {
     let again_a_no_op = [
         json!({"action": "set_values", "series": "Coverage", "values": [1, 2, 3]}),
         json!({"action": "set_value", "series": "Coverage", "category": "Reader", "value": 9}),
@@ -156,7 +157,10 @@ fn every_edit_chart_action_commits_or_says_nothing_changed() {
             "{arguments}: made again, nothing to change"
         );
     }
-    // a rename made again names the new name
+}
+
+#[test]
+fn a_rename_made_again_says_nothing_changed() {
     for (first, again) in [
         (
             json!({"action": "rename_category", "category": "Reader", "text": "Readers"}),
@@ -172,7 +176,10 @@ fn every_edit_chart_action_commits_or_says_nothing_changed() {
         assert!(edited(&s, &doc, first.clone()), "{first}");
         assert!(!edited(&s, &doc, again.clone()), "{again}: nothing to change");
     }
-    // the chart as it is already: nothing to change, first time
+}
+
+#[test]
+fn an_edit_chart_action_on_the_chart_as_it_is_says_nothing_changed() {
     for arguments in [
         json!({"action": "set_values", "series": "Coverage", "values": [3, 4, 5]}),
         json!({"action": "set_value", "series": "Coverage", "category": "Reader", "value": 3}),
@@ -186,7 +193,10 @@ fn every_edit_chart_action_commits_or_says_nothing_changed() {
         let doc = opened(&s);
         assert!(!edited(&s, &doc, arguments.clone()), "{arguments}: so already");
     }
-    // adding and removing change the chart each time
+}
+
+#[test]
+fn adding_and_removing_commit_each_time() {
     for arguments in [
         json!({"action": "add_category", "text": "Checker", "values": [6]}),
         json!({"action": "add_series", "text": "Extra", "values": [1, 2, 3]}),
@@ -212,6 +222,10 @@ fn every_edit_chart_action_commits_or_says_nothing_changed() {
     assert!(edited(&s, &doc, json!({"action": "show_data_labels"})));
     assert!(edited(&s, &doc, json!({"action": "hide_data_labels"})));
     assert!(!edited(&s, &doc, json!({"action": "hide_data_labels"})));
+}
+
+#[test]
+fn a_line_series_made_again_is_refused_not_said_changed() {
     // the only series drawn as a line makes the chart a line chart: made again, it is refused
     // (a line series goes on a column chart), not said changed
     let s = session();
