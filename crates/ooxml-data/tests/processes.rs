@@ -6,8 +6,8 @@
 
 mod common;
 
-use common::{fill, key, Scratch};
-use ooxml_data::{CacheDir, Limits, Origin};
+use common::{fill, key, write_csv, Scratch};
+use ooxml_data::{CacheDir, Format, Import, Limits, Origin};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -40,6 +40,16 @@ fn child() {
     let mut parts = role.split('\n');
     let (role, dir, name) = (parts.next().unwrap(), parts.next().unwrap(), parts.next().unwrap());
     let cache = CacheDir::new(dir, limits()).unwrap();
+    if role == "import" {
+        // The same made-up export, streamed.
+        let mut export = Vec::new();
+        write_csv(&mut export, 30_000);
+        let imported = cache
+            .import_reader(export.as_slice(), &Import::new(Format::Csv))
+            .unwrap();
+        println!("ORIGIN {:?} ROWS {}", imported.origin, imported.store.rows());
+        return;
+    }
     let built = cache
         .get_or_build(&key(name), "csv", |w| {
             if role == "crash" {
@@ -97,6 +107,19 @@ fn one_process_builds_and_the_others_wait_and_reuse() {
     assert_eq!(temps(&dir), 0);
     let stem = key("race").stem();
     assert_eq!(scratch.files(), [format!("{stem}.lock"), format!("{stem}.oxd")]);
+}
+
+#[test]
+fn two_processes_importing_one_stream_build_it_once() {
+    let scratch = Scratch::new("import-race");
+    let dir = scratch.0.join("cache");
+    let children: Vec<Child> = (0..2).map(|_| spawn("import", &dir, "import")).collect();
+    let mut reports: Vec<String> = children.into_iter().map(report).collect();
+    reports.sort();
+    assert_eq!(reports, ["ORIGIN Built ROWS 30000", "ORIGIN Reused ROWS 30000"]);
+    assert_eq!(temps(&dir), 0, "no store temp and no spool is left");
+    let names = scratch.files();
+    assert_eq!(names.iter().filter(|n| n.ends_with(".oxd")).count(), 1, "{names:?}");
 }
 
 #[test]

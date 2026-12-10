@@ -6,6 +6,9 @@
 //! OOXML_DATA_DROP_CACHES=1 cargo test --release -p ooxml-data --test bench -- --ignored --nocapture
 //! ```
 //!
+//! The same job imports a made-up 1M x 12 CSV export, with its time and peak memory as
+//! limits.
+//!
 //! Each measurement prints one `BENCH` line with its limit.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -241,4 +244,108 @@ fn a_million_rows_by_twelve_columns() {
         warm <= WARM_SCAN_MS,
         "the warm scan took {warm} ms, past {WARM_SCAN_MS} ms"
     );
+    drop(store);
+    import(&scratch);
+}
+
+/// An import of the made-up 1M x 12 CSV export from a path (first limits, main
+/// 2026-12-10; to be tightened to about 1.5x of CI's first numbers).
+const IMPORT_S: f64 = 6.0;
+/// The import's peak resident memory, in a fresh process.
+const IMPORT_PEAK_MB: f64 = 200.0;
+
+/// The environment variable naming the export and the cache `import_child` imports into.
+const IMPORT_CHILD: &str = "OOXML_DATA_BENCH_IMPORT";
+
+/// The import benchmark: the made-up export written as CSV (and 100,000 rows of it as
+/// NDJSON), imported in a fresh process, whose peak resident memory is its own.
+fn import(scratch: &Scratch) {
+    let csv = scratch.0.join("export.csv");
+    let ndjson = scratch.0.join("export.ndjson");
+    let mut out = std::io::BufWriter::new(std::fs::File::create(&csv).unwrap());
+    common::write_csv(&mut out, ROWS);
+    drop(out);
+    let mut out = std::io::BufWriter::new(std::fs::File::create(&ndjson).unwrap());
+    common::write_ndjson(&mut out, 100_000);
+    drop(out);
+    let mb = std::fs::metadata(&csv).unwrap().len() as f64 / 1048576.0;
+    bench("import_export_mb", mb, "MB", None);
+    let out = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "import_child",
+            "--ignored",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env(IMPORT_CHILD, scratch.0.as_os_str())
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let text = String::from_utf8(out.stdout).unwrap();
+    let value = |name: &str| {
+        text.lines()
+            .find_map(|l| l.split_once(&format!("{name} ")).map(|(_, v)| v.trim().to_owned()))
+            .and_then(|v| v.parse::<f64>().ok())
+    };
+    let seconds = value("IMPORT_S").unwrap();
+    bench("import_s", seconds, "s", Some(IMPORT_S));
+    bench("import_reuse_ms", value("REUSE_MS").unwrap(), "ms", None);
+    bench("import_ndjson_100k_s", value("NDJSON_S").unwrap(), "s", None);
+    let peak = value("PEAK_MB");
+    match peak {
+        Some(mb) => bench("import_peak_rss_mb", mb, "MB", Some(IMPORT_PEAK_MB)),
+        None => println!("BENCH import_peak_rss_mb: not measured (no /proc)"),
+    }
+    assert!(seconds <= IMPORT_S, "the import took {seconds} s, past {IMPORT_S} s");
+    if let Some(mb) = peak {
+        assert!(
+            mb <= IMPORT_PEAK_MB,
+            "the import's peak was {mb} MB, past {IMPORT_PEAK_MB} MB"
+        );
+    }
+}
+
+/// The process's peak resident memory, MB (where /proc tells).
+fn peak_mb() -> Option<f64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let line = status.lines().find(|l| l.starts_with("VmHWM:"))?;
+    let kb: f64 = line.split_whitespace().nth(1)?.parse().ok()?;
+    Some(kb / 1024.0)
+}
+
+/// `import`'s child process: imports the export, then again (a reuse), then the NDJSON,
+/// and prints the times and its peak memory. Does nothing unless `OOXML_DATA_BENCH_IMPORT`
+/// names a scratch directory.
+#[test]
+#[ignore = "run by the benchmark as its own process"]
+fn import_child() {
+    let Some(dir) = std::env::var_os(IMPORT_CHILD) else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(dir);
+    let cache = ooxml_data::CacheDir::new(dir.join("imports"), Limits::default()).unwrap();
+    let csv = ooxml_data::Import::new(ooxml_data::Format::Csv);
+    let start = Instant::now();
+    let imported = cache.import_path(&dir.join("export.csv"), &csv).unwrap();
+    let seconds = start.elapsed().as_secs_f64();
+    let peak = peak_mb();
+    assert_eq!(
+        (imported.origin, imported.store.rows()),
+        (ooxml_data::Origin::Built, ROWS as u64)
+    );
+    assert_eq!(imported.store.schema().fields().len(), 12);
+    let start = Instant::now();
+    let again = cache.import_path(&dir.join("export.csv"), &csv).unwrap();
+    assert_eq!(again.origin, ooxml_data::Origin::Reused);
+    let reuse = ms(start.elapsed());
+    let start = Instant::now();
+    let json = ooxml_data::Import::new(ooxml_data::Format::Json);
+    let lines = cache.import_path(&dir.join("export.ndjson"), &json).unwrap();
+    assert_eq!(lines.store.rows(), 100_000);
+    let ndjson = start.elapsed().as_secs_f64();
+    println!("\nIMPORT_S {seconds}\nREUSE_MS {reuse}\nNDJSON_S {ndjson}");
+    if let Some(peak) = peak {
+        println!("PEAK_MB {peak}");
+    }
 }

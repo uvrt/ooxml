@@ -17,6 +17,7 @@
 //! next caller finds no file, deletes the temporary one and builds. Lock files are never
 //! deleted: deleting one could let two processes lock two different files of the same name.
 
+use crate::format::ChunkCodec;
 use crate::{ContentKey, DataError, Limits, Store, StoreWriter};
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::ErrorKind;
@@ -33,6 +34,7 @@ static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 pub struct CacheDir {
     root: PathBuf,
     limits: Limits,
+    codec: ChunkCodec,
 }
 
 /// Whether a store was found or built by this call.
@@ -71,7 +73,25 @@ impl CacheDir {
     pub fn new(root: impl Into<PathBuf>, limits: Limits) -> Result<Self, DataError> {
         let root = root.into();
         std::fs::create_dir_all(&root).map_err(|e| DataError::io(&root, e))?;
-        Ok(Self { root, limits })
+        Ok(Self {
+            root,
+            limits,
+            codec: ChunkCodec::None,
+        })
+    }
+
+    /// The directory, writing its stores' column chunks with `codec` (uncompressed by
+    /// default; a store of either codec is read).
+    #[must_use]
+    pub fn with_chunk_codec(mut self, codec: ChunkCodec) -> Self {
+        self.codec = codec;
+        self
+    }
+
+    /// The directory itself.
+    #[must_use]
+    pub fn root(&self) -> &Path {
+        &self.root
     }
 
     /// The limits of its exports.
@@ -134,10 +154,11 @@ impl CacheDir {
             std::process::id(),
             NEXT_TEMP.fetch_add(1, Ordering::Relaxed)
         ));
-        let written = StoreWriter::create(&temp, &key.hex(), source, &self.limits).and_then(|mut writer| {
-            build(&mut writer)?;
-            writer.finish()
-        });
+        let written =
+            StoreWriter::create(&temp, &key.hex(), source, &self.limits, self.codec).and_then(|mut writer| {
+                build(&mut writer)?;
+                writer.finish()
+            });
         if let Err(err) = written {
             let _ = std::fs::remove_file(&temp);
             return Err(err);
@@ -177,6 +198,7 @@ impl CacheDir {
                     limit: "build_wait",
                     max: ms(wait),
                     found: ms(waited),
+                    at: None,
                 });
             }
             std::thread::sleep(pause.min(wait - waited));

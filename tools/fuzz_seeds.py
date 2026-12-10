@@ -7,8 +7,9 @@ opc_open), DIR/xml (each XML part of them, for xml_roundtrip, xml_scan, chart_la
 vml_paint), DIR/metafile (the metafiles in ooxml-oracle's recorded case bundle, for
 metafile_draw), DIR/font (the .ttf and .otf faces under python/, for glyph_ink), DIR/eot (each
 embedded-font part of them, for eot_decode), DIR/mtx (the MicroType Express payload of each
-compressed one, for mtx_decode) and DIR/markdown (the Markdown under python/, for
-markdown_parse), every distinct file once, none over 1 MiB.  Prints the count per kind as JSON.
+compressed one, for mtx_decode), DIR/markdown (the Markdown under python/, for
+markdown_parse) and DIR/data (DATA_SEEDS: made-up exports, for data_import), every distinct
+file once, none over 1 MiB.  Prints the count per kind as JSON.
 
 Standard library only, Python 3.10+.
 """
@@ -29,13 +30,22 @@ FUZZ_XML_SUFFIXES = (".xml", ".rels", ".vml")
 FUZZ_FONT_SUFFIXES = (".ttf", ".otf")
 FUZZ_MAX_LEN = 1 << 20
 METAFILE_CASES = ROOT / "crates" / "ooxml-oracle" / "tests" / "data" / "metafile-cases.gz"
+#: data_import's seeds: made-up exports, each led by the byte that picks its format (its low
+#: two bits: CSV, TSV, JSON, CSV without a header).
+DATA_SEEDS = (
+    b'\x00id,name,price,day,at,ok\n1,"a, ""b""",1.5,2024-01-31,2024-01-31T10:00Z,TRUE\n2,,7,,,false\n',
+    b"\x01id\tname\n1\tx\r\n\r\n2\ty\n",
+    b'\x02[{"id": 1, "who": {"name": "a", "tags": [1, 2]}}, {"id": 2.5, "ok": null}]',
+    b'\x02{"id": 1, "at": "2024-01-31"}\n{"id": 2, "x": "y"}\n',
+    b"\x03" + bytes.fromhex("28b52ffd0458410000612c620a312c320a35e7cace"),  # "a,b\\n1,2\\n", zstd
+)
 
 
 def fuzz_seeds(out: Path) -> dict[str, int]:
     import hashlib
     import zipfile
 
-    counts = {"package": 0, "xml": 0, "metafile": 0, "font": 0, "eot": 0, "mtx": 0, "markdown": 0}
+    counts = {"package": 0, "xml": 0, "metafile": 0, "font": 0, "eot": 0, "mtx": 0, "markdown": 0, "data": 0}
     seen: set[str] = set()
 
     def keep(kind: str, data: bytes) -> None:
@@ -77,6 +87,8 @@ def fuzz_seeds(out: Path) -> dict[str, int]:
             continue  # a deliberately damaged document: a package seed only
     for data in metafile_cases():
         keep("metafile", data)
+    for data in DATA_SEEDS:
+        keep("data", data)
     return counts
 
 

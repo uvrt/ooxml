@@ -1,6 +1,6 @@
 //! The writer an importer fills a store with.
 
-use crate::format::{self, encode_stream, index_schema, stat_type, Trailer};
+use crate::format::{self, encode_stream, index_schema, stat_type, ChunkCodec, Trailer};
 use crate::limits::check;
 use crate::{DataError, Limits};
 use arrow_array::cast::AsArray;
@@ -42,6 +42,7 @@ pub struct StoreWriter {
     out: BufWriter<File>,
     path: PathBuf,
     limits: Limits,
+    codec: ChunkCodec,
     metadata: HashMap<String, String>,
     schema: Option<SchemaRef>,
     at: u64,
@@ -53,7 +54,13 @@ pub struct StoreWriter {
 
 impl StoreWriter {
     /// A writer of a new file at `path`, of the export keyed `key_hex`, read from a `source`.
-    pub(crate) fn create(path: &Path, key_hex: &str, source: &str, limits: &Limits) -> Result<Self, DataError> {
+    pub(crate) fn create(
+        path: &Path,
+        key_hex: &str,
+        source: &str,
+        limits: &Limits,
+        codec: ChunkCodec,
+    ) -> Result<Self, DataError> {
         let file = File::create_new(path).map_err(|e| DataError::io(path, e))?;
         let mut out = BufWriter::with_capacity(1 << 20, file);
         out.write_all(&format::header()).map_err(|e| DataError::io(path, e))?;
@@ -66,6 +73,7 @@ impl StoreWriter {
             out,
             path: path.to_path_buf(),
             limits: limits.clone(),
+            codec,
             metadata,
             schema: None,
             at: format::HEADER_LEN,
@@ -136,7 +144,11 @@ impl StoreWriter {
         {
             check_stats(field.name(), &stat_type(field.data_type()), &stats)?;
             let one = Arc::new(Schema::new(vec![field.as_ref().clone()]));
-            let stream = encode_stream(&one, Some(&RecordBatch::try_new(one.clone(), vec![column.clone()])?))?;
+            let stream = encode_stream(
+                &one,
+                Some(&RecordBatch::try_new(one.clone(), vec![column.clone()])?),
+                self.codec,
+            )?;
             self.out.write_all(&stream).map_err(|e| DataError::io(&self.path, e))?;
             let length = stream.len() as u64;
             placed.push(Placed {
@@ -164,8 +176,8 @@ impl StoreWriter {
         metadata.extend(self.metadata.drain());
         let data_schema = schema.as_ref().clone().with_metadata(metadata);
         let index = self.index(&data_schema)?;
-        let schema_stream = encode_stream(&data_schema, None)?;
-        let index_stream = encode_stream(index.schema_ref(), Some(&index))?;
+        let schema_stream = encode_stream(&data_schema, None, ChunkCodec::None)?;
+        let index_stream = encode_stream(index.schema_ref(), Some(&index), ChunkCodec::None)?;
         let trailer = Trailer {
             footer_at: self.at,
             schema_len: schema_stream.len() as u64,

@@ -1,14 +1,56 @@
 //! Why a store could not be built, opened or read.
 
 use arrow_schema::ArrowError;
+use std::fmt;
 use std::path::PathBuf;
+
+/// Where in an export: each part that is known. Lines and records count from 1; a record
+/// is a data row (a CSV header is not one).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Location {
+    /// The byte, from 0, in the export as read (after decompression).
+    pub byte: Option<u64>,
+    /// The line.
+    pub line: Option<u64>,
+    /// The record.
+    pub record: Option<u64>,
+    /// The column, from 1.
+    pub column: Option<usize>,
+    /// The column's name.
+    pub name: Option<String>,
+}
+
+impl fmt::Display for Location {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut parts = Vec::new();
+        if let Some(line) = self.line {
+            parts.push(format!("line {line}"));
+        }
+        if let Some(record) = self.record {
+            parts.push(format!("record {record}"));
+        }
+        match (self.column, &self.name) {
+            (Some(column), Some(name)) => parts.push(format!("column {column} ({name:?})")),
+            (Some(column), None) => parts.push(format!("column {column}")),
+            (None, Some(name)) => parts.push(format!("column {name:?}")),
+            (None, None) => {}
+        }
+        if let Some(byte) = self.byte {
+            parts.push(format!("byte {byte}"));
+        }
+        if parts.is_empty() {
+            parts.push("the export".into());
+        }
+        f.write_str(&parts.join(", "))
+    }
+}
 
 /// Why a store could not be built, opened or read (section 2.5: one typed error per crate).
 #[derive(Debug, thiserror::Error)]
 pub enum DataError {
     /// An export goes past a limit the host set: the limit's name (a [`crate::Limits`] field),
     /// its value and what was found. Nothing is cut silently: the export is refused.
-    #[error("{limit} is {max}, and the export has {found}")]
+    #[error("{limit} is {max}, and the export has {found}{}", at.as_ref().map(|at| format!(" at {at}")).unwrap_or_default())]
     Limit {
         /// The limit's name, as the host sets it.
         limit: &'static str,
@@ -16,6 +58,16 @@ pub enum DataError {
         max: u64,
         /// What the export has (or, for `build_wait`, the milliseconds waited).
         found: u64,
+        /// Where in the export, when the import found it there.
+        at: Option<Location>,
+    },
+    /// An export that cannot be read as its format says: where, why, and what would read.
+    #[error("{at}: {why}")]
+    Malformed {
+        /// Where.
+        at: Location,
+        /// What is wrong, and what would read.
+        why: String,
     },
     /// The writer was used out of order or given columns that do not fit its schema.
     #[error("{0}")]
@@ -48,6 +100,11 @@ impl DataError {
             path: path.to_path_buf(),
             source,
         }
+    }
+
+    /// The export is malformed at `at`: `why`.
+    pub(crate) fn malformed(at: Location, why: impl Into<String>) -> Self {
+        Self::Malformed { at, why: why.into() }
     }
 
     /// The file at `path` is damaged: `why`.

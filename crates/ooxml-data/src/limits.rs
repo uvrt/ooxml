@@ -42,6 +42,7 @@ pub(crate) fn check(name: &'static str, max: u64, found: u64) -> Result<(), crat
             limit: name,
             max,
             found,
+            at: None,
         });
     }
     Ok(())

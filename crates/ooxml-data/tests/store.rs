@@ -138,7 +138,8 @@ fn limits_are_refused_by_name_never_cut() {
             DataError::Limit {
                 limit: "max_rows",
                 max: 1500,
-                found: 2000
+                found: 2000,
+                ..
             }
         ),
         "{rows}"
@@ -158,7 +159,8 @@ fn limits_are_refused_by_name_never_cut() {
             DataError::Limit {
                 limit: "max_columns",
                 max: 11,
-                found: 12
+                found: 12,
+                ..
             }
         ),
         "{columns}"
@@ -178,7 +180,8 @@ fn limits_are_refused_by_name_never_cut() {
             DataError::Limit {
                 limit: "max_field_bytes",
                 max: 48,
-                found: 49
+                found: 49,
+                ..
             }
         ),
         "{field}"
