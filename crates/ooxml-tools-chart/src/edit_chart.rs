@@ -156,8 +156,9 @@ pub(crate) fn changed<E: GraphicEdit<Out = Warnings>>(
     if !written.changed {
         // everything the call asked was so already: no version made, and the reply says so,
         // changing nothing (rule 3)
-        let summary = format!("Nothing to change: {action} on chart {id}");
-        let note = format!("{action} on chart {id}: the chart is so already; nothing was changed");
+        let said = (words.summaries.changed)(action, id);
+        let summary = format!("Nothing to change: {said}");
+        let note = format!("{said}: the chart is so already; nothing was changed");
         let mut result = ToolResult::no_op(summary, note);
         if let Outcome::Done(done) = &mut result.outcome {
             done.data = Some(data);
