@@ -207,20 +207,42 @@ fn real_call(session: &Session, doc: &DocId, rng: &mut Rng, writer: &str, n: usi
             "ppt_arrange",
             serde_json::json!({"doc": d, "targets": [target], "action": "delete"}),
         ),
+        62..74 => slide_call(rng, pick, (&d, &sid, &text), slides.len(), &charts).unwrap_or_else(set_text),
+        74..80 => (
+            "ppt_comments",
+            serde_json::json!({"doc": d, "action": "add", "author": writer, "items": [{"target": target, "text": text}]}),
+        ),
+        80..90 => ("undo", serde_json::json!({"doc": d})),
+        _ => ("undo", serde_json::json!({"doc": d, "redo": true})),
+    };
+    Op(name.into(), arguments)
+}
+
+/// A call on the slide `sid` (of `count`) of the deck `d` (`pick` from 62 to 74): the slide
+/// duplicated, a slide added at a place in the list as it is now (which another writer may
+/// shorten before it commits), the slide deleted or put on the layout, a table or a chart added
+/// on it, or one of its `charts` changed; `None` where there is no such call (the last slide
+/// is not deleted).
+fn slide_call(
+    rng: &mut Rng,
+    pick: usize,
+    (d, sid, text): (&str, &str, &str),
+    count: usize,
+    charts: &[&String],
+) -> Option<(&'static str, Value)> {
+    Some(match pick {
         62..64 => (
             "ppt_manage_slides",
             serde_json::json!({"doc": d, "action": "duplicate", "slide": sid}),
         ),
-        // (a place in the list as it is now, which another writer may shorten before it commits)
         64..66 => (
             "ppt_add_slide",
-            serde_json::json!({"doc": d, "layout": "Authoring Contract Layout", "at": rng.below(slides.len() + 1) + 1}),
+            serde_json::json!({"doc": d, "layout": "Authoring Contract Layout", "at": rng.below(count + 1) + 1}),
         ),
-        66..68 if slides.len() > 1 => (
+        66..68 if count > 1 => (
             "ppt_manage_slides",
             serde_json::json!({"doc": d, "action": "delete", "slide": sid}),
         ),
-        66..68 => set_text(),
         68..70 => (
             "ppt_add_table",
             serde_json::json!({"doc": d, "slide": sid, "rows": 2, "columns": 2,
@@ -241,14 +263,8 @@ fn real_call(session: &Session, doc: &DocId, rng: &mut Rng, writer: &str, n: usi
                 "box": {"x": rng.below(400), "y": rng.below(300), "w": 200, "h": 150},
                 "categories": ["Q1", "Q2"], "data": [{"name": text, "values": [1, 2]}]}),
         ),
-        74..80 => (
-            "ppt_comments",
-            serde_json::json!({"doc": d, "action": "add", "author": writer, "items": [{"target": target, "text": text}]}),
-        ),
-        80..90 => ("undo", serde_json::json!({"doc": d})),
-        _ => ("undo", serde_json::json!({"doc": d, "redo": true})),
-    };
-    Op(name.into(), arguments)
+        _ => return None,
+    })
 }
 
 /// Whether the graphic frame `frame` holds a `kind` (`tbl`, `chart`).
