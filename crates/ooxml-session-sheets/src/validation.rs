@@ -9,6 +9,9 @@
 //! gone now (decision `xlsx-validation-fixed-2026-12-08`: 0.1 also listed those of a changed
 //! sheet's workbook, still there, as fixed).
 //!
+//! The doc's one [`Checker`] checks every version, so a calculation chain no edit wrote is
+//! read once (at the first save that checks a sheet), not at every save.
+//!
 //! A part the check cannot read is a new problem of its own (`unreadable_part`, naming the
 //! part), so the gate refuses the save rather than skip the check (decision
 //! `xlsx-validation-unreadable-2026-12-08`: 0.1's check raised, failing the save without a
@@ -18,7 +21,7 @@
 
 use ooxml_opc::OpcError;
 use ooxml_session::problems::{Problem, Severity, Validation};
-use ooxml_sheets::structure::{issues, Issue};
+use ooxml_sheets::structure::{Checker, Issue};
 use ooxml_sheets::{SheetsError, Workbook};
 use std::collections::HashSet;
 
@@ -26,8 +29,8 @@ use std::collections::HashSet;
 ///
 /// # Errors
 /// A part's XML or the package's relationships.
-pub(crate) fn baseline(opened: &Workbook) -> Result<Vec<Problem>, SheetsError> {
-    Ok(issues(opened, Some(&[]))?.iter().map(problem).collect())
+pub(crate) fn baseline(checker: &Checker, opened: &Workbook) -> Result<Vec<Problem>, SheetsError> {
+    Ok(checker.issues(opened, Some(&[]))?.iter().map(problem).collect())
 }
 
 /// `now`'s issues against `baseline`, those of `opened` (as it opened) on the sheets changed
@@ -35,7 +38,12 @@ pub(crate) fn baseline(opened: &Workbook) -> Result<Vec<Problem>, SheetsError> {
 ///
 /// # Errors
 /// A part's XML or the package's relationships.
-pub(crate) fn validation(opened: &Workbook, baseline: &[Problem], now: &Workbook) -> Result<Validation, SheetsError> {
+pub(crate) fn validation(
+    checker: &Checker,
+    opened: &Workbook,
+    baseline: &[Problem],
+    now: &Workbook,
+) -> Result<Validation, SheetsError> {
     let changed: HashSet<String> = now.package().changed_parts(opened.package()).into_iter().collect();
     let sheets: Vec<String> = now
         .sheets()
@@ -43,12 +51,12 @@ pub(crate) fn validation(opened: &Workbook, baseline: &[Problem], now: &Workbook
         .filter_map(|s| s.part.clone())
         .filter(|p| changed.contains(p))
         .collect();
-    let found: Vec<Problem> = issues(now, Some(&sheets))?.iter().map(problem).collect();
+    let found: Vec<Problem> = checker.issues(now, Some(&sheets))?.iter().map(problem).collect();
     let mut known: HashSet<(&str, &str)> = baseline.iter().map(key).collect();
     let before: Vec<Problem> = if sheets.is_empty() {
         Vec::new()
     } else {
-        issues(opened, Some(&sheets))?.iter().map(problem).collect()
+        checker.issues(opened, Some(&sheets))?.iter().map(problem).collect()
     };
     known.extend(before.iter().map(key));
     let now_keys: HashSet<(&str, &str)> = found.iter().map(key).collect();

@@ -1,7 +1,7 @@
 //! Each code on a made-up workbook damaged for it; the issues expected are what xlsx-agent
 //! 0.1.43's `Workbook.validate` gives on the same parts (e52b differential, 2026-12-08).
 
-use super::{issues, CODES};
+use super::{issues, Checker, CODES};
 use crate::{SheetsError, Workbook};
 use ooxml_base::Limits;
 use ooxml_zip::{Method, NewEntry, Writer};
@@ -251,7 +251,10 @@ fn the_calculation_chain_is_read_only_for_a_checked_sheet() {
         r#"<c r="C3"/><x><c r="B3" i="1"/></x><c r="A1" i="2"/><c r="B3" i="1"/>"#,
     )]);
     let s1 = [S1.to_owned()];
-    assert_eq!(found(&book, Some(&s1)), vec![("calc_chain".into(), "Stock!B3".into(), 1)]);
+    assert_eq!(
+        found(&book, Some(&s1)),
+        vec![("calc_chain".into(), "Stock!B3".into(), 1)]
+    );
     // with no sheet checked (the open's baseline) the chain is not read: one that is no XML
     // fails only a check of a sheet (decision xlsx-calc-chain-at-open-2026-12-10)
     let broken = damaged(&[("xl/calcChain.xml", r#"<c r="C3"/>"#, r#"<c r="C3">"#)]);
@@ -261,6 +264,42 @@ fn the_calculation_chain_is_read_only_for_a_checked_sheet() {
         matches!(&error, SheetsError::Package(ooxml_opc::OpcError::Xml { part, .. }) if part == "xl/calcChain.xml"),
         "{error:?}"
     );
+}
+
+#[test]
+fn a_checker_reads_a_chain_again_only_once_an_edit_wrote_it() {
+    let book = damaged(&[("xl/calcChain.xml", r#"<c r="C3"/>"#, r#"<c r="C3"/><c r="B3"/>"#)]);
+    let s1 = [S1.to_owned()];
+    let checker = Checker::default();
+    let codes = |book: &Workbook| -> Vec<(String, String, usize)> {
+        let issues = checker.issues(book, Some(&s1)).unwrap();
+        issues
+            .into_iter()
+            .map(|i| (i.code.to_owned(), i.address, i.count))
+            .collect()
+    };
+    let b3 = vec![("calc_chain".to_owned(), "Stock!B3".to_owned(), 1)];
+    assert_eq!(codes(&book), b3);
+    // a version sharing the chain, read from what the checker kept
+    let same = Workbook::from_package(
+        book.package()
+            .with_bytes(BOOK_RELS, book.package().read(BOOK_RELS).unwrap().unwrap()),
+    )
+    .unwrap();
+    assert_eq!(codes(&same), b3);
+    // a version whose edit wrote the chain is read again
+    let chain = format!(r#"<calcChain {NS}><c r="C2" i="1"/><c r="A3"/></calcChain>"#);
+    let written = Workbook::from_package(
+        book.package()
+            .with_bytes("xl/calcChain.xml", Arc::from(chain.into_bytes())),
+    )
+    .unwrap();
+    assert_eq!(
+        codes(&written),
+        vec![("calc_chain".to_owned(), "Stock!A3".to_owned(), 1)]
+    );
+    assert_eq!(codes(&book), b3);
+    assert_eq!(found(&written, Some(&s1)), codes(&written));
 }
 
 #[test]
