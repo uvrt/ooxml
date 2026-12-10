@@ -272,22 +272,6 @@ class ShardTest(unittest.TestCase):
                 self.assertTrue(set(durations) & set(ci.test_files(name)), name)
 
 
-def _workspace_deps(crate: str) -> set[str]:
-    """``crate`` and the architecture's crates it depends on, transitively (Cargo.toml)."""
-    import tomllib
-
-    found, todo = set(), [crate]
-    while todo:
-        name = todo.pop()
-        if name in found:
-            continue
-        found.add(name)
-        manifest = tomllib.loads((ci.ROOT / "crates" / name / "Cargo.toml").read_text())
-        for table in ("dependencies", "dev-dependencies", "build-dependencies"):
-            todo += [dep for dep in manifest.get(table, {}) if (ci.ROOT / "crates" / dep).is_dir()]
-    return found
-
-
 class RustPlanTest(unittest.TestCase):
     def test_rust_prefixes(self) -> None:
         for path in ("clippy.toml", "deny.toml", "DEPENDENCIES.md", "fuzz/fuzz_targets/zip_read.rs",
@@ -344,11 +328,12 @@ class RustPlanTest(unittest.TestCase):
 
     def test_fuzz_never_on_a_pull_request(self) -> None:
         for path in ("fuzz/fuzz_targets/opc_open.rs", "crates/ooxml-opc/src/lib.rs", "Cargo.lock",
-                     ".github/workflows/rust.yml"):
+                     ".github/workflows/rust.yml", "crates/ooxml-drawingml/src/lib.rs",
+                     "crates/ooxml-text/src/lib.rs"):
             out = _plan("pull_request", [path])
             self.assertIs(out["rust_fuzz"], False, path)
             self.assertIs(out["rust_fuzz_check"], True, path)
-        self.assertIs(_plan("pull_request", ["crates/ooxml-text/src/lib.rs"])["rust_fuzz_check"], False)
+        self.assertIs(_plan("pull_request", ["crates/ooxml-store/src/lib.rs"])["rust_fuzz_check"], False)
 
     def _jobs(self, event: str, changed: list[str] | None = None) -> set[str]:
         out = _plan(event, changed)
@@ -405,9 +390,19 @@ class RustPlanTest(unittest.TestCase):
             self.assertTrue((ci.ROOT / prefix).is_dir(), prefix)
 
     @unittest.skipIf(sys.version_info < (3, 11), "tomllib")
-    def test_crate_lists_cover_their_dependencies(self) -> None:
-        for job_crate, listed in (("ooxml-opc", ci.FUZZ_CRATES), ("ooxml-store", ci.LOOM_CRATES)):
-            self.assertEqual(_workspace_deps(job_crate), set(listed), job_crate)
+    def test_crate_folders_follow_the_manifests(self) -> None:
+        self.assertEqual(ci.crate_folders("crates/ooxml-opc/Cargo.toml"),
+                         ("crates/ooxml-base/", "crates/ooxml-opc/", "crates/ooxml-xml/", "crates/ooxml-zip/"))
+        self.assertEqual(ci.crate_folders("crates/ooxml-store/Cargo.toml"), ("crates/ooxml-store/",))
+        fuzz = ci.crate_folders("fuzz/Cargo.toml")
+        # fuzz/Cargo.toml's own path dependencies, and theirs (ooxml-render's ooxml-text and
+        # the patched resvg, through the workspace's dependency table).
+        for folder in ("fuzz/", "crates/ooxml-opc/", "crates/ooxml-drawingml/", "crates/ooxml-markdown/",
+                       "crates/ooxml-word-pages/", "crates/ooxml-text/", "third_party/resvg/"):
+            self.assertIn(folder, fuzz)
+        for folder in fuzz:
+            self.assertTrue((ci.ROOT / folder / "Cargo.toml").is_file(), folder)
+        self.assertNotIn("crates/ooxml-store/", fuzz)
 
 
 def _dist(requirement: str) -> tuple[str, list[str]]:
