@@ -262,10 +262,11 @@ const NESTED_PEAK_MB: f64 = 39.0;
 /// The nested export's parents.
 const NESTED_PARENTS: usize = 100_000;
 
-/// An import of the made-up CSV export with a JSON column (200,000 rows) from a path.
-const CELLS_S: f64 = 10.0;
-/// Its peak resident memory, in a fresh process.
-const CELLS_PEAK_MB: f64 = 200.0;
+/// An import of the made-up CSV export with a JSON column (200,000 rows) from a path: 1.5x
+/// of CI's first run (2.69 s on e2315375f).
+const CELLS_S: f64 = 4.0;
+/// Its peak resident memory, in a fresh process: 1.5x of CI's 28.9 MB.
+const CELLS_PEAK_MB: f64 = 43.0;
 /// The rows of the CSV export with a JSON column.
 const CELLS_ROWS: usize = 200_000;
 
