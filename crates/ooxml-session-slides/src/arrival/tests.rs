@@ -1,0 +1,121 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+
+use super::*;
+use ooxml_store::{KeySet, Seq, StepInfo};
+
+const DECK: &[u8] = include_bytes!("../../../ooxml-slides/tests/fixtures/authoring-integration.pptx");
+const SLIDE: &str = "ppt/slides/slide1.xml";
+
+fn opened() -> Package {
+    Package::open(Arc::from(DECK), &ooxml_base::Limits::default()).unwrap()
+}
+
+/// Their version: the deck with its first slide's XML as `edit` makes it.
+fn theirs(edit: impl Fn(String) -> String) -> Package {
+    let package = opened();
+    let xml = String::from_utf8(package.read(SLIDE).unwrap().unwrap().to_vec()).unwrap();
+    let tree = ooxml_xml::parse(edit(xml).as_bytes(), &ooxml_xml::Limits::default()).unwrap();
+    let saved = package.with_tree(SLIDE, tree).unwrap().save().unwrap();
+    Package::open(Arc::from(saved), &ooxml_base::Limits::default()).unwrap()
+}
+
+fn shape(local: &str) -> DeckKey {
+    DeckKey::Shape {
+        part: SLIDE.to_owned(),
+        local: local.to_owned(),
+    }
+}
+
+/// A step of ours that read `reads` and wrote `writes`.
+fn step(reads: Vec<DeckKey>, writes: Vec<DeckKey>) -> StepInfo<DeckKey> {
+    StepInfo {
+        step: Seq(2),
+        from: Seq(1),
+        number: 2,
+        from_number: 1,
+        caller: None,
+        foreign: false,
+        reads: KeySet::of(reads),
+        writes: KeySet::of(writes),
+        merges: KeySet::of(Vec::new()),
+    }
+}
+
+fn touches(arrival: &Arrival, step: &StepInfo<DeckKey>) -> bool {
+    arrival.touches(step, false, &BTreeMap::new())
+}
+
+/// A text box of ours or theirs, stamped `local` with the id `id`.
+fn added(id: u32, local: &str) -> String {
+    format!(
+        r#"<p:sp><p:nvSpPr><p:cNvPr id="{id}" name="TextBox {id}"><a:extLst><a:ext uri="{}"><pa:id xmlns:pa="https://github.com/uvrt/pptx-agent/2026/ids" val="{local}"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr/></p:sp>"#,
+        ooxml_slides::ids::STAMP_URI
+    )
+}
+
+#[test]
+fn a_shape_both_changed_touches_and_another_shape_does_not() {
+    let base = DeckDoc::opened(opened());
+    let arrival = Arrival::plan(
+        &base,
+        theirs(|x| x.replace("Authoring integration fixture", "their title")),
+    );
+    assert_eq!(arrival.blocks(), vec!["256.1".to_owned()]);
+    let content = DeckKey::Content(SLIDE.to_owned());
+    // a writer of the title
+    assert!(touches(
+        &arrival,
+        &step(vec![shape("1")], vec![shape("1"), content.clone()])
+    ));
+    // a writer of another shape, reading by shape
+    let part = DeckKey::Part(SLIDE.to_owned());
+    assert!(!touches(
+        &arrival,
+        &step(vec![part.clone(), shape("2")], vec![shape("2"), content.clone()])
+    ));
+    // a reader of the whole slide, and a writer of it whole
+    assert!(touches(
+        &arrival,
+        &step(vec![part.clone(), content.clone()], vec![shape("2")])
+    ));
+    assert!(touches(&arrival, &step(vec![], vec![part, content])));
+}
+
+#[test]
+fn their_background_touches_a_step_that_changed_the_members_only() {
+    let base = DeckDoc::opened(opened());
+    let arrival = Arrival::plan(&base, theirs(|x| x.replace("FFF7ED", "FF0000")));
+    assert_eq!(arrival.blocks(), vec![SLIDE.to_owned()]);
+    let sheet = DeckKey::Sheet(SLIDE.to_owned());
+    // a shape added here (the members and their order) meets a change outside them
+    assert!(touches(&arrival, &step(vec![sheet.clone()], vec![sheet, shape("7")])));
+    // a shape's text does not
+    assert!(!touches(&arrival, &step(vec![shape("2")], vec![shape("2")])));
+}
+
+#[test]
+fn a_shape_both_added_under_one_id_does_not_touch() {
+    let base = DeckDoc::opened(opened());
+    let arrival = Arrival::plan(
+        &base,
+        theirs(|x| x.replace("</p:spTree>", &format!("{}</p:spTree>", added(7, "7")))),
+    );
+    assert_eq!(arrival.blocks(), vec!["256.7".to_owned()]);
+    let sheet = DeckKey::Sheet(SLIDE.to_owned());
+    // ours added under the same id and stamp: two new shapes, both kept
+    assert!(!touches(&arrival, &step(vec![sheet.clone()], vec![sheet, shape("7")])));
+}
+
+#[test]
+fn a_copy_powerpoint_made_comes_in_without_the_stamp() {
+    let base = DeckDoc::opened(theirs(|x| {
+        x.replace("</p:spTree>", &format!("{}</p:spTree>", added(7, "7")))
+    }));
+    let copy = added(9, "7");
+    let arrival = Arrival::plan(
+        &base,
+        theirs(|x| x.replace("</p:spTree>", &format!("{}{copy}</p:spTree>", added(7, "7")))),
+    );
+    // by shape: the copy is a shape of its own, by its id
+    assert_eq!(arrival.blocks(), vec!["256.9".to_owned()]);
+}

@@ -1,0 +1,577 @@
+{
+ "probe": "shape-ids",
+ "date": "2026-12-10",
+ "powerpoint": "16.106",
+ "lane": "ph4-cf (CF-D2)",
+ "given": [
+  {
+   "name": "Stamped A",
+   "id": 2,
+   "stamp": "2",
+   "creation_id": null
+  },
+  {
+   "name": "Stamped B",
+   "id": 3,
+   "stamp": "3",
+   "creation_id": "{11111111-1111-4111-8111-111111111111}"
+  },
+  {
+   "name": "Plain C",
+   "id": 4,
+   "stamp": null,
+   "creation_id": null
+  },
+  {
+   "name": "Dup stamped",
+   "id": 5,
+   "stamp": "5",
+   "creation_id": null
+  },
+  {
+   "name": "Dup created",
+   "id": 5,
+   "stamp": null,
+   "creation_id": "{22222222-2222-4222-8222-222222222222}"
+  },
+  {
+   "name": "Dup plain 1",
+   "id": 6,
+   "stamp": null,
+   "creation_id": null
+  },
+  {
+   "name": "Dup plain 2",
+   "id": 6,
+   "stamp": null,
+   "creation_id": null
+  }
+ ],
+ "runs": {
+  "save": {
+   "outcome": "done",
+   "shapes": [
+    {
+     "name": "Stamped A",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": null
+    },
+    {
+     "name": "Stamped B",
+     "id": 3,
+     "stamp": "3",
+     "creation_id": "{11111111-1111-4111-8111-111111111111}"
+    },
+    {
+     "name": "Plain C",
+     "id": 4,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Dup stamped",
+     "id": 5,
+     "stamp": "5",
+     "creation_id": null
+    },
+    {
+     "name": "Dup created",
+     "id": 7,
+     "stamp": null,
+     "creation_id": "{22222222-2222-4222-8222-222222222222}"
+    },
+    {
+     "name": "Dup plain 1",
+     "id": 6,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Dup plain 2",
+     "id": 8,
+     "stamp": null,
+     "creation_id": null
+    }
+   ]
+  },
+  "edit": {
+   "outcome": "done",
+   "shapes": [
+    {
+     "name": "Stamped A",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": null
+    },
+    {
+     "name": "Stamped B",
+     "id": 3,
+     "stamp": "3",
+     "creation_id": "{11111111-1111-4111-8111-111111111111}"
+    },
+    {
+     "name": "Plain C",
+     "id": 4,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Dup stamped",
+     "id": 5,
+     "stamp": "5",
+     "creation_id": null
+    },
+    {
+     "name": "Dup created",
+     "id": 7,
+     "stamp": null,
+     "creation_id": "{22222222-2222-4222-8222-222222222222}"
+    },
+    {
+     "name": "Dup plain 1",
+     "id": 6,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Dup plain 2",
+     "id": 8,
+     "stamp": null,
+     "creation_id": null
+    }
+   ]
+  },
+  "duplicate": {
+   "outcome": "done",
+   "shapes": [
+    {
+     "name": "Stamped A",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": null
+    },
+    {
+     "name": "Stamped B",
+     "id": 3,
+     "stamp": "3",
+     "creation_id": "{11111111-1111-4111-8111-111111111111}"
+    },
+    {
+     "name": "Plain C",
+     "id": 4,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Dup stamped",
+     "id": 5,
+     "stamp": "5",
+     "creation_id": null
+    },
+    {
+     "name": "Dup created",
+     "id": 7,
+     "stamp": null,
+     "creation_id": "{22222222-2222-4222-8222-222222222222}"
+    },
+    {
+     "name": "Dup plain 1",
+     "id": 6,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Dup plain 2",
+     "id": 8,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Stamped A",
+     "id": 9,
+     "stamp": "2",
+     "creation_id": "{33E43521-91CD-8E7D-1AFD-B7525B1E166E}"
+    }
+   ]
+  }
+ },
+ "merged": {
+  "both-added": {
+   "outcome": "done",
+   "given": [
+    {
+     "name": "Fixture title",
+     "id": 1,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract shape",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": null
+    },
+    {
+     "name": "Contract picture",
+     "id": 3,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract connector",
+     "id": 4,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract table",
+     "id": 5,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract chart",
+     "id": 6,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Rectangle 6",
+     "id": 8,
+     "stamp": "8",
+     "creation_id": null
+    },
+    {
+     "name": "Rectangle 6",
+     "id": 7,
+     "stamp": "7",
+     "creation_id": null
+    }
+   ],
+   "saved": [
+    {
+     "name": "Fixture title",
+     "id": 9,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract shape",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": null
+    },
+    {
+     "name": "Contract picture",
+     "id": 3,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract connector",
+     "id": 4,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract table",
+     "id": 5,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract chart",
+     "id": 6,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Rectangle 6",
+     "id": 8,
+     "stamp": "8",
+     "creation_id": null
+    },
+    {
+     "name": "Rectangle 6",
+     "id": 7,
+     "stamp": "7",
+     "creation_id": null
+    }
+   ]
+  },
+  "copy-unstamped": {
+   "outcome": "done",
+   "given": [
+    {
+     "name": "Fixture title",
+     "id": 1,
+     "stamp": "1",
+     "creation_id": null
+    },
+    {
+     "name": "Contract shape",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": null
+    },
+    {
+     "name": "Contract picture",
+     "id": 3,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract connector",
+     "id": 4,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract table",
+     "id": 5,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract chart",
+     "id": 6,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract shape",
+     "id": 9,
+     "stamp": null,
+     "creation_id": null
+    }
+   ],
+   "saved": [
+    {
+     "name": "Fixture title",
+     "id": 7,
+     "stamp": "1",
+     "creation_id": null
+    },
+    {
+     "name": "Contract shape",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": null
+    },
+    {
+     "name": "Contract picture",
+     "id": 3,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract connector",
+     "id": 4,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract table",
+     "id": 5,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract chart",
+     "id": 6,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract shape",
+     "id": 9,
+     "stamp": null,
+     "creation_id": null
+    }
+   ]
+  },
+  "powerpoint-added": {
+   "outcome": "done",
+   "given": [
+    {
+     "name": "Fixture title",
+     "id": 1,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract shape",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": null
+    },
+    {
+     "name": "Contract picture",
+     "id": 3,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract connector",
+     "id": 4,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract table",
+     "id": 5,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract chart",
+     "id": 6,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Rectangle 6",
+     "id": 8,
+     "stamp": "7",
+     "creation_id": null
+    },
+    {
+     "name": "TextBox 6",
+     "id": 7,
+     "stamp": null,
+     "creation_id": "{33333333-3333-4333-8333-333333333333}"
+    }
+   ],
+   "saved": [
+    {
+     "name": "Fixture title",
+     "id": 9,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract shape",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": null
+    },
+    {
+     "name": "Contract picture",
+     "id": 3,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract connector",
+     "id": 4,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract table",
+     "id": 5,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract chart",
+     "id": 6,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Rectangle 6",
+     "id": 8,
+     "stamp": "7",
+     "creation_id": null
+    },
+    {
+     "name": "TextBox 6",
+     "id": 7,
+     "stamp": null,
+     "creation_id": "{33333333-3333-4333-8333-333333333333}"
+    }
+   ]
+  },
+  "two-shapes": {
+   "outcome": "done",
+   "given": [
+    {
+     "name": "Fixture title",
+     "id": 1,
+     "stamp": "1",
+     "creation_id": null
+    },
+    {
+     "name": "Contract shape",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": null
+    },
+    {
+     "name": "Contract picture",
+     "id": 3,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract connector",
+     "id": 4,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract table",
+     "id": 5,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract chart",
+     "id": 6,
+     "stamp": null,
+     "creation_id": null
+    }
+   ],
+   "saved": [
+    {
+     "name": "Fixture title",
+     "id": 7,
+     "stamp": "1",
+     "creation_id": null
+    },
+    {
+     "name": "Contract shape",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": null
+    },
+    {
+     "name": "Contract picture",
+     "id": 3,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract connector",
+     "id": 4,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract table",
+     "id": 5,
+     "stamp": null,
+     "creation_id": null
+    },
+    {
+     "name": "Contract chart",
+     "id": 6,
+     "stamp": null,
+     "creation_id": null
+    }
+   ]
+  }
+ }
+}

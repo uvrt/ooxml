@@ -49,13 +49,18 @@ pub fn stamped(root: &Element, local: &str) -> Option<Element> {
 }
 
 /// The `p:cNvPr` of the shape at `path` (the addresses' index path) in `root`'s shape tree.
-fn properties_at<'a>(root: &'a Element, path: &[usize]) -> Option<&'a Element> {
-    let shape = shape_at(root, path)?;
+pub(crate) fn properties_at<'a>(root: &'a Element, path: &[usize]) -> Option<&'a Element> {
+    properties_of(shape_at(root, path)?)
+}
+
+/// A shape's `p:cNvPr` (a `p:sp`, `p:pic`, `p:cxnSp`, `p:grpSp` or `p:graphicFrame`).
+#[must_use]
+pub fn properties_of(shape: &Element) -> Option<&Element> {
     let holder = HOLDERS.iter().find(|(tag, _)| *tag == local(shape))?.1;
     child(child(shape, holder)?, "cNvPr")
 }
 
-fn stamp_on(root: &Element, properties: &Element, value: &str) -> Element {
+pub(crate) fn stamp_on(root: &Element, properties: &Element, value: &str) -> Element {
     let (a_prefix, a_declared) = prefix_of(root, DRAWINGML).map_or((Some("a"), false), |p| (p, true));
     let a_name = |name: &str| Arc::new(QName::new(a_prefix, name, Some(DRAWINGML)));
     let a_decls = |declared: bool| -> Vec<NamespaceDecl> {

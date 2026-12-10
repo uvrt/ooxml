@@ -317,6 +317,31 @@ pub(crate) fn member(root: &Element, local: &str) -> Option<Arc<Element>> {
     members.tree.children().get(at).and_then(Node::as_element).cloned()
 }
 
+/// A member of a part's shape tree: its place among the tree's children, its element, and
+/// its durable local id where it has one.
+pub(crate) type Member = (usize, Arc<Element>, Option<String>);
+
+/// The path of `root`'s shape tree and its members ([`Member`]); `None` where the part has
+/// no shape tree.
+pub(crate) fn shape_tree(root: &Element) -> Option<(NodePath, Vec<Member>)> {
+    let members = members(root)?;
+    let listed = members
+        .tokens
+        .iter()
+        .enumerate()
+        .filter_map(|(k, token)| {
+            let local = match token {
+                Token::Member(local) => Some(local.clone()),
+                Token::Placed => None,
+                Token::Other => return None,
+            };
+            let element = members.tree.children().get(k).and_then(Node::as_element)?;
+            Some((k, Arc::clone(element), local))
+        })
+        .collect();
+    Some((members.path, listed))
+}
+
 /// Whether `root` is a sheet's (it has a shape tree).
 pub(crate) fn is_sheet(root: &Element) -> bool {
     child(root, "cSld").and_then(|c| child(c, "spTree")).is_some()

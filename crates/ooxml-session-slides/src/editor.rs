@@ -287,7 +287,9 @@ impl Command<DeckDoc> for Commit<'_> {
 /// What an edit read, as the keys its transaction reads (`on`: the version it read): a part
 /// read whole is its [`DeckKey::Part`] and its [`DeckKey::Content`]; a sheet part read by shape
 /// only its [`DeckKey::Part`], with each shape's [`DeckKey::Shape`] (that of the tree's member
-/// it is or is in; a shape without a durable member reads the part's content).
+/// it is or is in; a shape without a durable member reads the part's content), and its
+/// [`DeckKey::Sheet`] where its members were read (a new shape's id drawn: a shape the edit
+/// added reads its own key).
 fn read_keys(tx: &mut Txn<'_, DeckDoc>, on: &Package, reads: &Reads) {
     for part in &reads.parts {
         tx.read(DeckKey::Part(part.clone()));
@@ -296,16 +298,25 @@ fn read_keys(tx: &mut Txn<'_, DeckDoc>, on: &Package, reads: &Reads) {
     for part in reads.sheets.difference(&reads.parts) {
         tx.read(DeckKey::Part(part.clone()));
     }
+    for part in reads.members.difference(&reads.parts) {
+        tx.read(DeckKey::Sheet(part.clone()));
+    }
     for (part, local) in reads.shapes.iter().filter(|(part, _)| !reads.parts.contains(part)) {
         let member = on
             .tree(part)
             .ok()
             .flatten()
             .and_then(|tree| sheet_patch::member_of(tree.root(), local));
+        // (a shape the edit added itself, its members read: by its own key)
+        let added = || reads.members.contains(part) && !local.contains('#');
         tx.read(match member {
             Some(local) => DeckKey::Shape {
                 part: part.clone(),
                 local,
+            },
+            None if added() => DeckKey::Shape {
+                part: part.clone(),
+                local: local.clone(),
             },
             None => DeckKey::Content(part.clone()),
         });

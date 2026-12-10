@@ -107,7 +107,7 @@ def test_a_step_here_on_their_slide_is_handed_back_and_named(opened):
     came = session.refresh(doc, theirs, base=base, editor="Ada")
     [back] = came["handed_back"]
     assert back["tool"] == "ppt_set_text" and back["context"].get("agent") == "b"
-    assert "ppt/slides/slide1.xml" in back["blocks"] and back["undo"] > back["step"]
+    assert back["blocks"] == ["256.2"] and back["undo"] > back["step"]
 
 
 def test_a_base_this_session_never_gave_is_refused(opened):

@@ -30,7 +30,7 @@ mod undo_scope;
 
 pub use call::SlidesCall;
 pub use format::{SlidesDoc, SlidesFormat};
-pub use model::{DeckChange, DeckDoc, DeckError, DeckKey, Merge};
+pub use model::{DeckChange, DeckDoc, DeckError, DeckKey, Landing, Merge};
 
 use ooxml_session::{DocKind, Format, Registry};
 use std::sync::Arc;

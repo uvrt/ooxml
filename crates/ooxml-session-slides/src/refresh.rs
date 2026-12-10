@@ -5,12 +5,15 @@
 //!
 //! Must not: word a reply (the host does), or decide what is handed back (the store does).
 
-use crate::arrival::Arrival;
+use crate::arrival::{Arrival, Unlanded};
 use crate::model::{DeckDoc, DeckKey};
 use ooxml_opc::Package;
 use ooxml_session::{store_error, FormatRefreshed, RefreshAsk, SessionError, Stored, TakenBack};
+use ooxml_slides::Deck;
 use ooxml_store::{Caller, KeySet, Prepared, Seq, StoreError};
 use ooxml_tools::Meanwhile;
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// `asked`'s file taken into the deck `stored` holds.
@@ -26,8 +29,8 @@ pub(crate) fn refreshed(stored: &Stored<DeckDoc>, asked: &RefreshAsk<'_>) -> Res
     let on = store
         .kept(base)
         .ok_or_else(|| failed(StoreError::NotKept { seq: base }))?;
-    let arrival = Arrival::plan(on.doc(), from);
-    if arrival.is_empty() {
+    let planned = Arrival::plan(on.doc(), from);
+    if planned.is_empty() {
         // their version is this one's base as it is: nothing comes in, nothing is handed back
         return Ok(FormatRefreshed {
             version: Stored::<DeckDoc>::any(store.snapshot()),
@@ -37,45 +40,88 @@ pub(crate) fn refreshed(stored: &Stored<DeckDoc>, asked: &RefreshAsk<'_>) -> Res
             handed_back: Vec::new(),
         });
     }
-    let presentation = arrival.presentation_steps(store, base);
+    let presentation = planned.presentation_steps(store, base);
+    let arrival = RefCell::new(planned);
     let received = store
         .receive(
             &Caller::foreign(asked.editor),
             base,
             &(),
-            |step, conditions| arrival.touches(step, !conditions.is_empty(), &presentation),
-            |tx, on| arrival.prepare(tx, on.doc()).map(|()| Prepared::Made),
+            |step, conditions| arrival.borrow().touches(step, !conditions.is_empty(), &presentation),
+            |tx, on| {
+                let landed = arrival.borrow_mut().prepare(tx, on.doc());
+                match landed {
+                    Ok(()) => Ok(Prepared::Made),
+                    // a slide whose shapes could not be placed: taken whole, and received again
+                    Err(Unlanded::Unplaced(part)) => {
+                        arrival.borrow_mut().widen(&part);
+                        Ok(Prepared::Widened)
+                    }
+                    Err(Unlanded::Store(error)) => Err(error),
+                }
+            },
         )
         .map_err(failed)?;
+    let arrival = arrival.into_inner();
     let committed = received.committed;
     let previous = committed.previous.filter(|_| committed.changed);
     let made = previous.as_ref().map(|previous| (previous, &committed.version));
     stored.arrived(&received.handed_back, made, asked.editor)?;
+    let slides = slide_ids(&on.doc().package().clone(), &committed.version.doc().package().clone());
     let handed_back = received
         .handed_back
         .iter()
         .map(|h| TakenBack {
             number: h.step.number,
             caller: h.step.caller.as_deref().map(str::to_owned),
-            blocks: parts(&h.step.writes),
+            blocks: blocks(&h.step.writes, &slides),
             undo: (h.version.seq().0, h.version.number()),
         })
         .collect();
-    let parts = arrival.parts();
     Ok(FormatRefreshed {
         changed: previous.is_some(),
         version: Stored::<DeckDoc>::any(committed.version),
-        blocks: parts.clone(),
-        parts,
+        blocks: arrival.blocks(),
+        parts: arrival.parts(),
         handed_back,
     })
 }
 
-/// The parts among `keys`: a deck's blocks, until shapes are (CF-D2, second part).
-fn parts(keys: &KeySet<DeckKey>) -> Vec<String> {
-    let parts: std::collections::BTreeSet<&str> = keys
-        .keys()
-        .map(|keys| keys.iter().filter_map(DeckKey::part).collect())
-        .unwrap_or_default();
-    parts.into_iter().map(str::to_owned).collect()
+/// Each slide part's `sldId` in either package.
+fn slide_ids(a: &Package, b: &Package) -> BTreeMap<String, u32> {
+    [a, b]
+        .into_iter()
+        .filter_map(|package| Deck::read(package.clone()).ok())
+        .flat_map(|deck| {
+            deck.slides()
+                .iter()
+                .map(|s| (ooxml_opc::name::normalize(&s.part), s.id))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// The blocks among `keys`, a deck's as the tools address them: a shape of a slide by its
+/// address (`<sldId>.<local>`), anything else of a part by the part's name.
+fn blocks(keys: &KeySet<DeckKey>, slides: &BTreeMap<String, u32>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for key in keys.keys().into_iter().flatten() {
+        let block = match key {
+            DeckKey::Shape { part, local } => match slides.get(part) {
+                Some(id) => format!("{id}.{local}"),
+                None => part.clone(),
+            },
+            // (a writer of a shape writes its part's content too: named by the shape)
+            DeckKey::Content(_) => continue,
+            other => match other.part() {
+                Some(part) => part.to_owned(),
+                None => continue,
+            },
+        };
+        if !out.contains(&block) {
+            out.push(block);
+        }
+    }
+    out.sort();
+    out
 }

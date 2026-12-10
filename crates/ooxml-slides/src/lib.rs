@@ -17,7 +17,8 @@
 //! shapes' addresses ([`ids`]: `<sldId>.<local>`, `L<n>.<local>`, `M<n>.<local>`), its
 //! layouts and masters by key ([`Template`]), and the ids it has seen since it was opened
 //! ([`SeenIds`]), from which new shape and slide ids are drawn; and the stamp that freezes a
-//! shape's local id on its first mutation ([`stamp`]), which only a deck edit writes; and a
+//! shape's local id on its first mutation ([`stamp`]), which only a deck edit writes, and the
+//! shape ids where another editor's version of a part lands ([`arrived_ids`]); and a
 //! part's tree with one shape replaced ([`reshape`]), what a deck edit rebuilds a part with; and what a change
 //! did to a deck in its own addresses ([`touched`]); and the parts a deck gains as PowerPoint
 //! (and pptx-agent 0.1) writes them ([`new_parts`]: a notes page, with the notes master and its
@@ -37,6 +38,7 @@
 #![forbid(unsafe_code)]
 
 pub mod app;
+pub mod arrived_ids;
 pub mod comments;
 pub mod compare;
 pub mod copies;

@@ -110,13 +110,15 @@ pub enum DeckChange {
     },
     /// Ids seen (drawn, or in a part as a draw found it).
     Seen(Seen),
-    /// A part as another editor's version `from` (opened from its own bytes) has it: its
-    /// entry, so it saves byte for byte as that editor wrote it.
+    /// A part as another editor's version `from` (opened from its own bytes) has it, as
+    /// [`Landing`] says: whole, or by shape (a slide's, CF-D2).
     Arrived {
         /// The part's name.
         part: String,
         /// Their version.
         from: Package,
+        /// How it lands.
+        landing: Landing,
     },
     /// Another editor's bookkeeping merged where it lands ([`Merge`]).
     Merged(Merge),
@@ -130,6 +132,25 @@ pub enum DeckChange {
     /// The package whose slides `app.xml` describes now (another editor's version, whose
     /// `app.xml` came with it).
     AppBase(Package),
+}
+
+/// How another editor's part lands ([`DeckChange::Arrived`]).
+#[derive(Debug, Clone)]
+pub enum Landing {
+    /// Their part whole, its entry, so it saves byte for byte as that editor wrote it.
+    Theirs,
+    /// Their part whole as this tree (theirs with the stamps of PowerPoint's copies dropped,
+    /// [`ooxml_slides::arrived_ids::copies_unstamped`]).
+    Tree(Tree),
+    /// Their change of a sheet part by shape: patches in order, each made on what the ones
+    /// before it leave ([`crate::sheet_patch`]), writing `keys` beside the part's
+    /// [`DeckKey::Content`]. Where they make the part theirs as it is, it is their entry.
+    Shapes {
+        /// The patches.
+        patches: Arc<[Patch]>,
+        /// The keys they write.
+        keys: Arc<[DeckKey]>,
+    },
 }
 
 /// Another editor's bookkeeping, merged where it lands with what was made here since the
@@ -269,13 +290,29 @@ impl DocModel for DeckDoc {
                 self.seen.add(seen);
                 Ok(())
             }
-            DeckChange::Arrived { part, from } => {
+            DeckChange::Arrived { part, from, landing } => {
                 // their tree itself, as their version holds it: a relationships part merged
                 // after it renames none of their references in it (`ooxml_opc::merge::relinked`
                 // tells theirs from ours by the elements their version shares), so the part
                 // and its relationships come in as a pair
-                let tree = from.tree(part).ok().flatten();
-                let next = self.package().with_part_as_in(part, from, tree)?;
+                let theirs = from.tree(part).ok().flatten();
+                let next = match landing {
+                    Landing::Theirs => self.package().with_part_as_in(part, from, theirs)?,
+                    Landing::Tree(tree) => self.package().with_new_tree(part, tree.clone()),
+                    Landing::Shapes { patches, .. } => {
+                        let tree = self
+                            .package()
+                            .tree(part)?
+                            .ok_or_else(|| OpcError::NoPart(part.clone()))?;
+                        let made = patches.iter().try_fold(tree, |tree, patch| patch.apply(&tree))?;
+                        match theirs {
+                            Some(theirs) if theirs == made => {
+                                self.package().with_part_as_in(part, from, Some(theirs))?
+                            }
+                            _ => self.package().with_new_tree(part, made),
+                        }
+                    }
+                };
                 self.package = PackageDoc::new(next);
                 Ok(())
             }
@@ -357,6 +394,16 @@ impl DocModel for DeckDoc {
                 }
             }
             DeckChange::Seen(seen) => seen_keys(seen, into),
+            DeckChange::Arrived {
+                part,
+                landing: Landing::Shapes { keys, .. },
+                ..
+            } => {
+                into.insert(DeckKey::Content(normalize(part)));
+                for key in keys.iter() {
+                    into.insert(key.clone());
+                }
+            }
             DeckChange::Arrived { part, .. } => whole(normalize(part), into),
             DeckChange::Merged(merge) => {
                 for part in merge.parts() {
@@ -382,25 +429,15 @@ impl DocModel for DeckDoc {
 
     fn rebase(change: &DeckChange, past: &DeckChange, first: First) -> Result<DeckChange, DeckError> {
         let conflict = || DeckError::Patch(PatchError::Conflict(Vec::new()));
-        match (change, past) {
-            (
-                DeckChange::Patched { part, patch, keys, .. },
-                DeckChange::Patched {
-                    part: other,
-                    patch: earlier,
-                    ..
-                },
-            ) if part == other => Ok(DeckChange::Patched {
-                part: part.clone(),
+        match (patches_of(change), patches_of(past)) {
+            (Some((part, patches)), Some((other, earlier))) if normalize(part) == normalize(other) => {
                 // at one insertion point, the change published first keeps its place first
-                patch: match first {
-                    First::Past => patch.rebase(earlier)?,
-                    First::Change => patch.rebase_first(earlier)?,
-                },
-                keys: Arc::clone(keys),
-                // (made on another tree now: its result is no longer this package's)
-                restores: None,
-            }),
+                let placed = placed_past(patches, earlier, first)?;
+                return Ok(with_patches(change, placed));
+            }
+            _ => {}
+        }
+        match (change, past) {
             // a patch never moves past its part changed whole, nor that past a patch of it
             (DeckChange::Patched { part, .. }, other) | (other, DeckChange::Patched { part, .. })
                 if whole_parts(other).iter().any(|p| p == part) =>
@@ -474,10 +511,82 @@ impl DeckDoc {
     }
 }
 
+/// The patches of a sheet part `change` makes, with the part: a writer's patch, or another
+/// editor's part landing by shape.
+fn patches_of(change: &DeckChange) -> Option<(&str, &[Patch])> {
+    match change {
+        DeckChange::Patched { part, patch, .. } => Some((part, std::slice::from_ref(patch))),
+        DeckChange::Arrived {
+            part,
+            landing: Landing::Shapes { patches, .. },
+            ..
+        } => Some((part, patches)),
+        _ => None,
+    }
+}
+
+/// `change` (one [`patches_of`] gives) with its patches `placed`.
+fn with_patches(change: &DeckChange, placed: Vec<Patch>) -> DeckChange {
+    match change {
+        DeckChange::Patched { part, keys, patch, .. } => DeckChange::Patched {
+            part: part.clone(),
+            patch: placed.into_iter().next().unwrap_or_else(|| patch.clone()),
+            keys: Arc::clone(keys),
+            // (made on another tree now: its result is no longer this package's)
+            restores: None,
+        },
+        DeckChange::Arrived {
+            part,
+            from,
+            landing: Landing::Shapes { keys, .. },
+        } => DeckChange::Arrived {
+            part: part.clone(),
+            from: from.clone(),
+            landing: Landing::Shapes {
+                patches: placed.into(),
+                keys: Arc::clone(keys),
+            },
+        },
+        other => other.clone(),
+    }
+}
+
+/// `patches` (in order, each on what the ones before leave), made on the tree `past` (in
+/// order too) was applied to, moved to apply after it: `first` says which side was
+/// published first, whose nodes come first at one insertion point.
+///
+/// # Errors
+/// [`PatchError::Conflict`] where two touch the same nodes.
+pub(crate) fn placed_past(patches: &[Patch], past: &[Patch], first: First) -> Result<Vec<Patch>, PatchError> {
+    let mut placed = patches.to_vec();
+    let last = placed.len().saturating_sub(1);
+    for earlier in past {
+        let mut earlier = earlier.clone();
+        for (i, patch) in placed.iter_mut().enumerate() {
+            let moved = match first {
+                First::Past => patch.rebase(&earlier)?,
+                First::Change => patch.rebase_first(&earlier)?,
+            };
+            if i < last {
+                earlier = match first {
+                    First::Past => earlier.rebase_first(patch)?,
+                    First::Change => earlier.rebase(patch)?,
+                };
+            }
+            *patch = moved;
+        }
+    }
+    Ok(placed)
+}
+
 /// The parts `change` changes whole (a patch's part is not one).
 fn whole_parts(change: &DeckChange) -> Vec<String> {
     match change {
         DeckChange::Part(change) => vec![change.part()],
+        DeckChange::Arrived {
+            landing: Landing::Shapes { .. },
+            ..
+        } => Vec::new(),
         DeckChange::Arrived { part, .. } => vec![normalize(part)],
         DeckChange::Merged(merge) => merge.parts().iter().map(|p| normalize(p)).collect(),
         DeckChange::Restore { parts, .. } => parts.iter().map(|p| normalize(p)).collect(),

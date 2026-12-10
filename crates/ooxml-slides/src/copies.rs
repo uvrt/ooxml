@@ -87,7 +87,7 @@ pub fn renumbered(shape: &Element, ids: &[u64]) -> Element {
         if local(element) != "cNvPr" {
             return None;
         }
-        let mut new = without_identity(element);
+        let mut new = without_extensions(element, &[STAMP_URI, CREATION_ID_URI]);
         let is_shape = ancestors
             .len()
             .checked_sub(2)
@@ -114,9 +114,9 @@ pub fn renumbered(shape: &Element, ids: &[u64]) -> Element {
     })
 }
 
-/// `properties` (a `p:cNvPr`) without the tools' stamp and PowerPoint's creation id, and
-/// without its `a:extLst` where nothing else is left in it.
-fn without_identity(properties: &Element) -> Element {
+/// `properties` (a `p:cNvPr`) without its extensions of the URIs `uris` (the tools' stamp,
+/// PowerPoint's creation id), and without its `a:extLst` where nothing else is left in it.
+pub(crate) fn without_extensions(properties: &Element, uris: &[&str]) -> Element {
     let nodes: Vec<Node> = properties
         .children()
         .iter()
@@ -128,9 +128,8 @@ fn without_identity(properties: &Element) -> Element {
                 .children()
                 .iter()
                 .filter(|n| {
-                    !n.as_element().is_some_and(|e| {
-                        local(e) == "ext" && matches!(attr(e, "uri"), Some(STAMP_URI | CREATION_ID_URI))
-                    })
+                    !n.as_element()
+                        .is_some_and(|e| local(e) == "ext" && attr(e, "uri").is_some_and(|uri| uris.contains(&uri)))
                 })
                 .cloned()
                 .collect();
@@ -146,7 +145,7 @@ fn without_identity(properties: &Element) -> Element {
 }
 
 /// `element` with its attribute `name` (no namespace) set to `value`.
-fn with_attribute(element: &Element, name: &str, value: &str) -> Element {
+pub(crate) fn with_attribute(element: &Element, name: &str, value: &str) -> Element {
     let mut attributes = element.attributes().to_vec();
     match attributes
         .iter_mut()
@@ -169,7 +168,7 @@ fn with_attribute(element: &Element, name: &str, value: &str) -> Element {
 /// `element` with each element in it, itself first and then its children (document order),
 /// replaced by what `change` makes of it (handed the locals of its ancestors), kept where
 /// `change` makes nothing.
-fn rebuilt(
+pub(crate) fn rebuilt(
     element: &Element,
     ancestors: &mut Vec<String>,
     change: &mut dyn FnMut(&Element, &[String]) -> Option<Element>,
