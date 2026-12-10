@@ -603,13 +603,12 @@ struct SetTextEdit<'a> {
 }
 
 impl DeckEdit for SetTextEdit<'_> {
-    /// Plain text into shapes and cells: each item reads and writes its own shape (its
-    /// tags, its text), and its fit the layout, master and theme above it. Notes and
-    /// formatted items read more of the slide (a notes page made, links related, bullets).
+    /// Text into shapes and cells: each item reads and writes its own shape (its tags, its
+    /// text, its paragraphs and frame), its links the part's relationships, and its fit and
+    /// its character bullets' hanging the layout, master and theme above it. Notes read more
+    /// of the slide (its notes page found or made).
     fn reads_shapes_only(&self) -> bool {
-        self.items
-            .iter()
-            .all(|item| item.notes.is_none() && !item.spec.has_paragraphs() && item.spec.frame.is_empty())
+        self.items.iter().all(|item| item.notes.is_none())
     }
 
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {

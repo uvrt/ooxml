@@ -27,7 +27,10 @@
 //! must hold the serial replay's content too, part by part, not only its ids: two writers of two shapes of one slide commit without preparing
 //! again, the later one's patches moved past the earlier's, which must give the serial result.
 //! The other editor mostly changes one shape of a slide, or adds one ([`shape_call`]): its
-//! versions come in by shape, the writers' steps on the slide's other shapes kept.
+//! versions come in by shape, the writers' steps on the slide's other shapes kept. Since
+//! CF-D2 PR3 both mixes spread over the tools that read by shape: text formatted or written as
+//! paragraphs, shapes moved or filled, restacked, aligned, grouped and ungrouped, tables'
+//! rows and cells changed, and new shapes with a paragraph or fitted to their text.
 
 use crate::common::{session, DECK};
 use ooxml_opc::Package;
@@ -125,7 +128,8 @@ fn their_file(bytes: &Arc<[u8]>, rng: &mut Rng) -> Arc<[u8]> {
 }
 
 /// Another editor's call on one shape of a slide (CF-D2: the writers work on the same
-/// slides): its text, its place, or a new text box beside it.
+/// slides): its text (plain, as paragraphs, or formatted), its place or fill, its place in the
+/// stack or on the slide, or a new text box beside it.
 fn shape_call(session: &Session, doc: &DocId, rng: &mut Rng, n: usize) -> Op {
     let head = session.snapshot(doc).unwrap();
     let deck = Deck::read(head.package().clone()).unwrap();
@@ -147,24 +151,100 @@ fn shape_call(session: &Session, doc: &DocId, rng: &mut Rng, n: usize) -> Op {
     let text = format!("their writer {n}");
     let pick = rng.below(100);
     if top.is_empty() || pick >= 75 {
-        let (x, y) = (rng.below(600), rng.below(400));
-        return Op(
-            "ppt_add_shape".into(),
-            serde_json::json!({"doc": d, "slide": format!("s:{}", slide.id), "items": [{"preset": "textbox",
-                "text": text, "box": {"x": x, "y": y, "w": 120, "h": 40}}]}),
-        );
+        return new_shape(rng, &d, &format!("s:{}", slide.id), &text);
     }
     let target = &top[rng.below(top.len())];
-    if pick < 50 {
-        return Op(
-            "ppt_set_text".into(),
+    let (name, arguments) = match pick {
+        0..30 => (
+            "ppt_set_text",
             serde_json::json!({"doc": d, "items": [{"target": target, "text": text}]}),
-        );
+        ),
+        30..50 => text_call(rng, &d, target, &text),
+        50..65 => shape_change(rng, &d, target),
+        _ => arrange_call(rng, &d, (target, target), None),
+    };
+    Op(name.into(), arguments)
+}
+
+/// A new shape on the slide `sid`: a text box of plain text, of a paragraph, or fitted to
+/// its text.
+fn new_shape(rng: &mut Rng, d: &str, sid: &str, text: &str) -> Op {
+    let (x, y) = (rng.below(600), rng.below(400));
+    let mut item = serde_json::json!({"preset": "textbox", "text": text, "box": {"x": x, "y": y, "w": 120, "h": 40}});
+    match rng.below(3) {
+        0 => {}
+        1 => {
+            item.as_object_mut().unwrap().remove("text");
+            item["paragraphs"] = serde_json::json!([{"runs": [{"text": text, "bold": true}], "bullet": "bullet"}]);
+        }
+        _ => item["fit_height"] = Value::Bool(true),
     }
     Op(
-        "ppt_set_shape".into(),
-        serde_json::json!({"doc": d, "items": [{"target": target, "x": rng.below(600), "y": rng.below(400)}]}),
+        "ppt_add_shape".into(),
+        serde_json::json!({"doc": d, "slide": sid, "items": [item]}),
     )
+}
+
+/// A shape's text formatted (`ppt_format_text`), or written as a paragraph with a bullet
+/// and a frame (`ppt_set_text`).
+fn text_call(rng: &mut Rng, d: &str, target: &str, text: &str) -> (&'static str, Value) {
+    if rng.below(2) == 0 {
+        let size = 10 + rng.below(20);
+        return (
+            "ppt_format_text",
+            serde_json::json!({"doc": d, "items": [{"target": target, "bold": rng.below(2) == 0, "size": size,
+                "bullet": "bullet"}]}),
+        );
+    }
+    (
+        "ppt_set_text",
+        serde_json::json!({"doc": d, "items": [{"target": target, "paragraphs": [{"runs": [{"text": text,
+            "italic": true}], "bullet": "bullet"}], "frame": {"anchor": "middle"}}]}),
+    )
+}
+
+/// A shape moved, or filled.
+fn shape_change(rng: &mut Rng, d: &str, target: &str) -> (&'static str, Value) {
+    let item = if rng.below(3) == 0 {
+        let fill = ["accent1", "accent2", "#336699"][rng.below(3)];
+        serde_json::json!({"target": target, "fill": fill})
+    } else {
+        serde_json::json!({"target": target, "x": rng.below(600), "y": rng.below(400)})
+    };
+    ("ppt_set_shape", serde_json::json!({"doc": d, "items": [item]}))
+}
+
+/// A table's rows, cells or sizes changed: a row inserted, its cells filled, its rows fitted.
+fn table_call(rng: &mut Rng, d: &str, table: &str) -> (&'static str, Value) {
+    let arguments = match rng.below(3) {
+        0 => serde_json::json!({"doc": d, "target": table, "action": "insert_row", "index": rng.below(2)}),
+        1 => serde_json::json!({"doc": d, "target": table, "action": "format_cells", "fill": "accent2", "rows": [0]}),
+        _ => serde_json::json!({"doc": d, "target": table, "action": "fit_rows"}),
+    };
+    ("ppt_edit_table", arguments)
+}
+
+/// The shape `target` restacked or lined up on the slide; with `other`, the two grouped; a
+/// `group` ungrouped.
+fn arrange_call(
+    rng: &mut Rng,
+    d: &str,
+    (target, other): (&str, &str),
+    group: Option<&String>,
+) -> (&'static str, Value) {
+    let arguments = match rng.below(7) {
+        4 => {
+            let edge = ["left", "top", "center"][rng.below(3)];
+            serde_json::json!({"doc": d, "targets": [target], "action": "align", "edge": edge, "to": "slide"})
+        }
+        5 if other != target => serde_json::json!({"doc": d, "targets": [target, other], "action": "group"}),
+        6 if group.is_some() => serde_json::json!({"doc": d, "targets": [group], "action": "ungroup"}),
+        pick => {
+            let action = ["front", "back", "forward", "backward"][pick % 4];
+            serde_json::json!({"doc": d, "targets": [target], "action": action})
+        }
+    };
+    ("ppt_arrange", arguments)
 }
 
 /// A deck's id ledger at one version: each slide's `sldId` in order with the shape ids of its
@@ -203,8 +283,9 @@ fn shape_ids(element: &Element, out: &mut Vec<String>) {
     }
 }
 
-/// A call on a real target of the deck `doc` of `session` as it is now: a shape's text, a
-/// table's cell, a shape moved, a text box added, a shape restacked or deleted, a slide
+/// A call on a real target of the deck `doc` of `session` as it is now: a shape's text
+/// (plain, as paragraphs, or formatted), a table's cell, rows or fill, a shape moved or
+/// filled, a text box added, a shape restacked, aligned, grouped, ungrouped or deleted, a slide
 /// duplicated, added (at a place in the list), deleted or put on a layout, a table added, a
 /// chart added or its legend moved, a comment added, the writer's undo or redo (`n`: the
 /// writer's op count, in its text).
@@ -229,26 +310,24 @@ fn real_call(session: &Session, doc: &DocId, rng: &mut Rng, writer: &str, n: usi
         .iter()
         .filter(|s| s.path.len() == 1)
         .map(|s| {
-            let frame = ooxml_slides::reshape::shape_at(tree.root(), &s.path)
-                .filter(|e| local(e) == "graphicFrame")
-                .and_then(|e| ["tbl", "chart"].into_iter().find(|kind| holds(e, kind)));
-            (format!("{}.{}", slide.id, s.local), frame)
+            let element = ooxml_slides::reshape::shape_at(tree.root(), &s.path);
+            let kind = match element.map(local) {
+                Some("grpSp") => Some("group"),
+                Some("graphicFrame") => element.and_then(|e| ["tbl", "chart"].into_iter().find(|kind| holds(e, kind))),
+                _ => None,
+            };
+            (format!("{}.{}", slide.id, s.local), kind)
         })
         .collect();
     let text = format!("{writer} {n}");
     let sid = format!("s:{}", slide.id);
     let pick = rng.below(100);
     if top.is_empty() || (50..56).contains(&pick) {
-        let (x, y) = (rng.below(600), rng.below(400));
-        return Op(
-            "ppt_add_shape".into(),
-            serde_json::json!({"doc": d, "slide": sid, "items": [{"preset": "textbox", "text": text,
-                "box": {"x": x, "y": y, "w": 120, "h": 40}}]}),
-        );
+        return new_shape(rng, &d, &sid, &text);
     }
     let (target, _) = &top[rng.below(top.len())];
     let of = |kind: &str| -> Vec<&String> { top.iter().filter(|(_, k)| *k == Some(kind)).map(|(a, _)| a).collect() };
-    let (tables, charts) = (of("tbl"), of("chart"));
+    let (tables, charts, groups) = (of("tbl"), of("chart"), of("group"));
     let set_text = || {
         (
             "ppt_set_text",
@@ -256,21 +335,24 @@ fn real_call(session: &Session, doc: &DocId, rng: &mut Rng, writer: &str, n: usi
         )
     };
     let (name, arguments) = match pick {
-        0..30 => set_text(),
-        30..42 if !tables.is_empty() => (
+        0..20 => set_text(),
+        20..30 => text_call(rng, &d, target, &text),
+        30..36 if !tables.is_empty() => (
             "ppt_edit_table",
             serde_json::json!({"doc": d, "target": tables[rng.below(tables.len())], "action": "set_cells",
                 "cells": [{"row": rng.below(2), "col": rng.below(2), "text": text}]}),
         ),
+        36..42 if !tables.is_empty() => {
+            let table = tables[rng.below(tables.len())];
+            table_call(rng, &d, table)
+        }
         30..42 => set_text(),
-        42..50 => (
-            "ppt_set_shape",
-            serde_json::json!({"doc": d, "items": [{"target": target, "x": rng.below(600), "y": rng.below(400)}]}),
-        ),
-        56..60 => ("ppt_arrange", {
-            let action = ["front", "back", "forward", "backward"][rng.below(4)];
-            serde_json::json!({"doc": d, "targets": [target], "action": action})
-        }),
+        42..50 => shape_change(rng, &d, target),
+        56..60 => {
+            let other = &top[rng.below(top.len())].0;
+            let group = groups.get(rng.below(groups.len().max(1))).copied();
+            arrange_call(rng, &d, (target, other), group)
+        }
         60..62 => (
             "ppt_arrange",
             serde_json::json!({"doc": d, "targets": [target], "action": "delete"}),

@@ -30,6 +30,7 @@ use ooxml_chart::edit::create::{
 use ooxml_chart::edit::{GraphicEdit, PartWrite, RecordChange};
 use ooxml_drawingml::shape_props::Transform;
 use ooxml_numfmt::Locale;
+use ooxml_opc::name::rels_for;
 use ooxml_opc::write::{with_declared, with_override, with_relationship};
 use ooxml_opc::Package;
 use ooxml_slides::new_parts::default_language;
@@ -229,12 +230,19 @@ struct ChartEditing<'a, E> {
 }
 
 impl<E: GraphicEdit<Out = Warnings>> DeckEdit for ChartEditing<'_, E> {
+    /// The frame by shape, the sheet's relationships (to its chart part), and the chart's
+    /// parts, as the chart edit reads them.
+    fn reads_shapes_only(&self) -> bool {
+        true
+    }
+
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         // the frame found again on the version this prepare runs on (another writer may have
         // taken it, or its slide, out since the call read the deck)
         let shape = &shape_at(working.deck(), self.address, "target")?;
-        // the frame, read: the commit depends on its relationship to the chart
-        working.tree(&shape.part)?;
+        // the frame, read: the commit depends on it and its relationship to the chart
+        working.reads_shape(&shape.part, &shape.local);
+        working.depends_on(&rels_for(&shape.part));
         let package = working.package_now()?;
         let found = frame_graphic(&package, shape, self.address)?;
         let edit = (self.plan)(&found, self.lang)?;
@@ -265,6 +273,12 @@ struct ChartInserting<'a> {
 }
 
 impl DeckEdit for ChartInserting<'_> {
+    /// The slide's members (the frame's id drawn, its place at the end), its relationships
+    /// and the new parts' names (written), and its own new frame and chart.
+    fn reads_shapes_only(&self) -> bool {
+        true
+    }
+
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let opc = |e: ooxml_opc::OpcError| ToolError::internal(e.to_string(), WHERE);
         // the slide found again on the version this prepare runs on, before anything is made

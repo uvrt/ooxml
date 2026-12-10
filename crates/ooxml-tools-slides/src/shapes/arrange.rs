@@ -71,6 +71,24 @@ struct ArrangeEdit<'a> {
 }
 
 impl DeckEdit for ArrangeEdit<'_> {
+    /// Its targets read by shape (a group's members with it), for:
+    /// - the z-order: the members of the element holding each (the sheet's, where it is not
+    ///   in a group), which it steps past or goes in front of or behind;
+    /// - align: what each draws, the layout, master and theme its frame, its content area and
+    ///   a table's text inherit from, and the connectors glued to each moved
+    ///   ([`super::glued::reroute`]);
+    /// - group: their frames as they inherit them, a new id from the members, its place
+    ///   theirs; ungroup: its members, put in its place.
+    ///
+    /// Distributing, laying out, duplicating and deleting read the sheet whole.
+    fn reads_shapes_only(&self) -> bool {
+        use ArrangeAction::{Align, Back, Backward, Forward, Front, Group, Ungroup};
+        matches!(
+            self.args.action,
+            Front | Back | Forward | Backward | Align | Group | Ungroup
+        )
+    }
+
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let args = self.args;
         let shapes = args
@@ -80,6 +98,16 @@ impl DeckEdit for ArrangeEdit<'_> {
             .map(|(i, target)| shape_at(working.deck(), target, &format!("targets[{i}]")))
             .collect::<Result<Vec<Found>, ToolError>>()?;
         owners_check(args)?;
+        for shape in &shapes {
+            working.reads_shape(&shape.part, &shape.local);
+            match args.action {
+                ArrangeAction::Align | ArrangeAction::Group => working.reads_design(&shape.part),
+                ArrangeAction::Front | ArrangeAction::Back | ArrangeAction::Forward | ArrangeAction::Backward => {
+                    working.reads_members(&shape.part);
+                }
+                _ => {}
+            }
+        }
         let mover = boxes::Mover {
             measuring: self.measuring,
         };

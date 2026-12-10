@@ -79,12 +79,22 @@ struct SetShapeEdit<'a> {
 }
 
 impl DeckEdit for SetShapeEdit<'_> {
+    /// Each item reads its shape (and the groups around it, which its key covers) and the
+    /// layout, master and theme its frame and look inherit from; a moved or sized shape the
+    /// connectors of its sheet, to find those glued to it ([`super::glued::reroute`]: a
+    /// connector routed again, or an SVG picture recoloured, reads the sheet whole).
+    fn reads_shapes_only(&self) -> bool {
+        true
+    }
+
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let mut changed = Vec::new();
         let mut warnings = Vec::new();
         for (index, item) in self.items.iter().enumerate() {
             let field = format!("items[{index}]");
             let found = shape_at(working.deck(), &item.target, &format!("{field}.target"))?;
+            working.reads_shape(&found.part, &found.local);
+            working.reads_design(&found.part);
             Item {
                 item,
                 field: &field,

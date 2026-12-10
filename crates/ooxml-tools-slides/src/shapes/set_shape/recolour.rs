@@ -18,6 +18,7 @@ use crate::text::Found;
 use ooxml_colour::spec::SpecKind;
 use ooxml_drawingml::svg_picture::{ASVG_NS, SVG_CONTENT_TYPE};
 use ooxml_drawingml::svg_recolour::{recolour, stroke_units, theme_class, Paint, Recolour};
+use ooxml_opc::name::rels_for;
 use ooxml_opc::OpcError;
 use ooxml_slides::pictures::{rewritten_own, with_image_relationship, with_media, with_svg_media, Rewritten};
 use ooxml_slides::reshape::shape_at;
@@ -97,6 +98,11 @@ pub(super) fn recoloured(
         ToolError::refusal(Refusal::InvalidArguments, message, WayOut::one(Value::from(option))).at(at.clone())
     };
     let address = format!("{}.{}", found.sheet, found.local);
+    // (its colours resolved against the sheet's colour map, its media kept or shared as no
+    // other shape of the sheet shows it: the sheet read whole, with its relationships)
+    working.depends_on(&found.part);
+    working.depends_on(&rels_for(&found.part));
+    working.reads_design(&found.part);
     let tree = working.tree(&found.part)?;
     let vector = vector_of(working, found, &tree)?;
     let Some(frame) = resolved_frame(working.deck(), &found.part, &found.local) else {
@@ -211,7 +217,7 @@ fn picture<'t>(tree: &'t Tree, found: &Found) -> Option<&'t Element> {
 }
 
 /// The bytes of the SVG the picture shows.
-fn vector_of(working: &Working, found: &Found, tree: &Tree) -> Result<Arc<[u8]>, ToolError> {
+fn vector_of(working: &mut Working, found: &Found, tree: &Tree) -> Result<Arc<[u8]>, ToolError> {
     let internal = |m: String| ToolError::internal(m, WHERE);
     let package = working.package_now()?;
     let id = picture(tree, found)
@@ -226,6 +232,7 @@ fn vector_of(working: &Working, found: &Found, tree: &Tree) -> Result<Arc<[u8]>,
         .get(id)
         .and_then(|r| r.target_part.clone())
         .ok_or_else(|| internal(format!("{id} relates to no part")))?;
+    working.depends_on(&part);
     package
         .read(&part)
         .map_err(|e| internal(e.to_string()))?

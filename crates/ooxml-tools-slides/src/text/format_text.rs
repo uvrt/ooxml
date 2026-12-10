@@ -404,6 +404,14 @@ fn slide_part(working: &Working, slide: u32) -> Result<String, ToolError> {
 }
 
 impl DeckEdit for FormatTextEdit<'_> {
+    /// Each item reads and writes its own shape or cells (its runs, paragraphs and frame), a
+    /// link the part's relationships, and a character bullet's hanging the layout, master and
+    /// theme its size inherits from. Notes read more of the slide (its notes page found or
+    /// made).
+    fn reads_shapes_only(&self) -> bool {
+        self.items.iter().all(|item| item.notes.is_none())
+    }
+
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         for item in self.items {
             if let Some(slide) = item.notes {
@@ -417,6 +425,7 @@ impl DeckEdit for FormatTextEdit<'_> {
                 continue;
             }
             let found = resolve(working.deck(), &item.shape, &item.field)?;
+            working.reads_shape(&found.part, &found.local);
             let place = Place::Shape {
                 found: &found,
                 cells: &item.cells,
@@ -531,6 +540,11 @@ fn format_item(working: &mut Working, place: Place<'_>, item: &Item<'_>) -> Resu
 /// # Errors
 /// As [`Working::tree`].
 pub(crate) fn char_bullets(working: &mut Working, place: Place<'_>, scope: Scope) -> Result<(), ToolError> {
+    // (the size each paragraph is drawn at inherits from the layout, master and theme)
+    if let Place::Shape { found, .. } = place {
+        working.reads_shape(&found.part, &found.local);
+        working.reads_design(&found.part);
+    }
     let hangings = hangings(working, place, scope)?;
     change_bodies(working, place, false, |body, cell| {
         for (at, hanging) in hangings.iter().filter(|(c, _, _)| *c == cell).map(|(_, a, h)| (*a, *h)) {

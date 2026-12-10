@@ -89,20 +89,33 @@ pub(crate) fn reroute(working: &mut Working, part: &str, sheet: &Sheet, path: &[
     };
     let raw_ids = raw_ids_within(shape);
     let index = ShapeIndex::of_part(tree.root());
-    let glued: Vec<Vec<usize>> = index
+    let connectors: Vec<_> = index
         .shapes()
         .iter()
         .filter(|entry| entry.path != path)
-        .filter(|entry| {
-            shape_at(tree.root(), &entry.path)
-                .filter(|e| local(e) == "cxnSp")
-                .is_some_and(|c| ends(c).iter().flatten().any(|(raw, _)| raw_ids.contains(raw)))
+        .filter_map(|entry| {
+            Some((
+                entry,
+                shape_at(tree.root(), &entry.path).filter(|e| local(e) == "cxnSp")?,
+            ))
         })
-        .map(|entry| entry.path.clone())
+        .collect();
+    // which are glued to it: read from each connector, and from the members (a new one)
+    working.reads_members(part);
+    for (entry, _) in &connectors {
+        working.reads_shape(part, &entry.local);
+    }
+    let glued: Vec<Vec<usize>> = connectors
+        .iter()
+        .filter(|(_, c)| ends(c).iter().flatten().any(|(raw, _)| raw_ids.contains(raw)))
+        .map(|(entry, _)| entry.path.clone())
         .collect();
     if glued.is_empty() {
         return Ok(());
     }
+    // a route reads the shapes its other end is glued to, found by an id no other shape of
+    // the part may share: the part read whole
+    working.depends_on(part);
     let deck = working.deck_now()?;
     for connector in glued {
         let found = Found {
