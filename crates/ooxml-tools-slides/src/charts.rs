@@ -373,11 +373,9 @@ fn applied<E: GraphicEdit<Out = Warnings>>(
     // the frame's source record (its `UVRT_PROVENANCE` tag)
     working.mutating(part, local)?;
     let now = working.package_now()?;
-    let after =
+    let stored =
         stored(&now, part, local, PROVENANCE_TAG, text).map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
-    if let Some(after) = after {
-        working.adopt(&after)?;
-    }
+    working.adopt_stored(&stored)?;
     Ok(made.out)
 }
 

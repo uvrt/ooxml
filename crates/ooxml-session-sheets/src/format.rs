@@ -22,6 +22,7 @@ use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::declare::{declare_tables, DeclareError};
 use ooxml_sheets::policy::{Allowed, PolicyError};
 use ooxml_sheets::source::Regions;
+use ooxml_sheets::structure::Checker;
 use ooxml_sheets::Workbook;
 use ooxml_store::Store;
 use ooxml_tools::datasets::Dataset;
@@ -29,7 +30,7 @@ use ooxml_tools::{CallEnv, OpEffects, Tool, ToolError, ToolResult};
 use ooxml_tools_sheets::config::{
     redaction, Declared, FormatConfig, HiddenSheets, SessionConfig, TableSpec, WritePolicy,
 };
-use ooxml_tools_sheets::{config_refused, refusal, OtherBook, OtherDoc};
+use ooxml_tools_sheets::{config_refused, OtherBook, OtherDoc};
 use serde_json::{Map, Value};
 use std::any::Any;
 use std::sync::Arc;
@@ -153,10 +154,12 @@ impl Format for SheetsFormat {
         }
         let clock = Arc::new(StoreClock(Arc::clone(&env.context.clock)));
         let opened = Arc::clone(book.read().map_err(SessionError::format)?.workbook());
-        let baseline = crate::validation::baseline(&opened).map_err(SessionError::format)?;
+        let checker = Checker::default();
+        let baseline = crate::validation::baseline(&checker, &opened).map_err(SessionError::format)?;
         Ok(Arc::new(SheetsDoc {
             opened,
             baseline,
+            checker,
             stored: Stored::new(Store::new(book, env.store, clock)),
             settings,
             policies,
@@ -189,7 +192,8 @@ impl Format for SheetsFormat {
     }
 
     /// A workbook tool reading a dataset alone (`xlsx_read`, `xlsx_query` or `xlsx_derive` of `d:...`, no
-    /// `doc`), answered without a workbook; any other refused not supported, nothing read.
+    /// `doc`), answered without a workbook; one naming no dataset refused as 0.1 did (`doc` names the
+    /// workbook), nothing read.
     fn without_document(
         &self,
         tool: &str,
@@ -197,7 +201,6 @@ impl Format for SheetsFormat {
         context: &CallContext,
     ) -> Option<ToolResult<Value>> {
         ooxml_tools_sheets::without_workbook(tool, arguments, context.datasets.as_deref(), &context.limits)
-            .or_else(|| Some(ToolResult::failed(refusal(&format!("{tool} on a dataset")))))
     }
 
     fn as_any(&self) -> &dyn Any {
@@ -211,6 +214,8 @@ pub struct SheetsDoc {
     opened: Arc<Workbook>,
     /// The structure issues it opened with: what the save gate holds a version's against.
     baseline: Vec<Problem>,
+    /// What checks its versions' structure: the calculation chain read once, not per save.
+    checker: Checker,
     /// Its versions and history.
     stored: Stored<Book>,
     /// How its cells are read for a source (the format's reader settings, en-US as 0.1
@@ -374,9 +379,9 @@ impl FormatDoc for SheetsDoc {
     /// that is not a workbook's.
     fn validation(&self, at: &AnyVersion) -> Option<Validation> {
         let book = Self::book(at).ok()?;
-        let checked = book
-            .read()
-            .and_then(|read| crate::validation::validation(&self.opened, &self.baseline, read.workbook()));
+        let checked = book.read().and_then(|read| {
+            crate::validation::validation(&self.checker, &self.opened, &self.baseline, read.workbook())
+        });
         Some(checked.unwrap_or_else(|error| crate::validation::unreadable(&self.opened, &self.baseline, &error)))
     }
 

@@ -9,6 +9,7 @@
 //! or decide what an edit means.
 
 mod bytes;
+mod defaulted;
 mod heads;
 mod kept;
 mod media;
@@ -152,6 +153,11 @@ impl<'t, 's> EditSink<'t, 's> {
     }
 
     fn write(&mut self, change: Change) -> Result<()> {
+        if let Change::Put { part, .. } | Change::Bytes { part, .. } = &change {
+            if let Some(extension) = defaulted::read(self.base().package(), part)? {
+                self.tx.read(Key::NamedGone(extension));
+            }
+        }
         let change = self.placed(change);
         if let Change::Splice { draws, .. } = &change {
             self.numbered.written(draws);
@@ -559,7 +565,10 @@ impl<'t, 's> EditSink<'t, 's> {
     /// Drop `part`'s relationships `ids` where nothing in the part uses them any more, and
     /// the parts only they led to (ooxml-edit's `release` and `reap`): what an edit that
     /// removed content outright (a tracked removal of one's own insertion) leaves unused.
-    /// The part is read whole (any attribute may hold an id).
+    /// The part is read whole (any attribute may hold an id), and so is what the release
+    /// decided on ([`ooxml_opc::release::Released`]): the parts it read, every relationship
+    /// to each part it asked about ([`Key::Referenced`]), and which parts are named with
+    /// each extension whose `Default` it kept or dropped ([`Key::Named`]).
     ///
     /// # Errors
     /// When a part is not XML.
@@ -569,6 +578,15 @@ impl<'t, 's> EditSink<'t, 's> {
         }
         self.tx.read(Key::part(part));
         let released = ooxml_opc::release::release(self.doc().package(), part, ids)?;
+        for name in &released.read {
+            self.tx.read(Key::part(name.as_str()));
+        }
+        for name in &released.unreferenced {
+            self.tx.read(Key::Referenced(ooxml_opc::PartName::normalize(name)));
+        }
+        for extension in &released.extensions {
+            self.tx.read(Key::Named(Arc::from(extension.as_str())));
+        }
         for name in &released.changed {
             if let Some(tree) = released.package.tree(name)? {
                 self.put(name, tree)?;

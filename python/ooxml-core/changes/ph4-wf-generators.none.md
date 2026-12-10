@@ -1,1 +1,0 @@
-The data generators moved out of python/pptx2svg (crates/ooxml-fonts/tools, crates/ooxml-drawingml/tools); re-run, they write the committed data byte for byte. Only crate doc comments changed; nothing ooxml-core ships changes.

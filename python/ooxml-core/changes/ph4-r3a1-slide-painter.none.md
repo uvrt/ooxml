@@ -1,1 +1,0 @@
-The slide painter (`ooxml-slides-render`, Phase 4 R3a-1): a resolved slide's shapes, connectors and groups, from the slide, its layout and its master, with their fills, outlines, effects and text, painted under PowerPoint's rules and written as SVG. No tool calls it yet.

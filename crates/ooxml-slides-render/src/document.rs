@@ -22,6 +22,7 @@ use ooxml_slides::{Deck, Sheet, SlideEntry, SlidesError};
 use ooxml_slides_layout::faces::slide_families;
 use ooxml_slides_layout::fields::Clock;
 use ooxml_slides_layout::{resolve_slide, Fitting, SheetParts};
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 /// What a render is asked for.
@@ -110,6 +111,63 @@ pub struct Drawn {
     /// The pictures it draws by content address, where asked
     /// ([`RenderOptions::pictures_by_address`]); else empty.
     pub pictures: Vec<FeedPicture>,
+}
+
+/// The page a slide of `size` (EMU) is drawn on, in pixels at 96 dpi: its size in whole points,
+/// halves up, as PowerPoint pages it (decision slide-page-whole-points-2026-12-10, observation
+/// `slide-size-powerpoint.json`: the PDF of a 595.25 x 841.875 pt slide is a 595 x 842 pt
+/// page, of a 595.5 x 842.5 pt one 596 x 843, its members at their own place and size from the
+/// top left and its background over the whole page). It is the document's `viewBox`, its size
+/// where none is asked and the proportions an asked width or height keeps; a slide of whole
+/// points (every size PowerPoint offers) is its own page.
+#[must_use]
+pub fn page_px((cx, cy): (i64, i64)) -> (f64, f64) {
+    #[allow(clippy::cast_precision_loss)]
+    let points = |emu: i64| (emu as f64 / 12_700.0).round().max(1.0);
+    (emu_to_px(points(cx) * 12_700.0), emu_to_px(points(cy) * 12_700.0))
+}
+
+/// `svg`, a slide's document ([`SlideSvg::svg`]), with its root's size set as [`draw`] sets it
+/// for `width` and `height` from the size it has: the drawing scaled, not redrawn (borrowed
+/// where neither is asked or the size is already that). `None` where the document's root
+/// states no size in pixels.
+#[must_use]
+pub fn resized(svg: &str, width: Option<f64>, height: Option<f64>) -> Option<Cow<'_, str>> {
+    if width.is_none() && height.is_none() {
+        return Some(Cow::Borrowed(svg));
+    }
+    let start = svg.find("<svg ")?;
+    let end = start + svg[start..].find('>')?;
+    let root = &svg[start..end];
+    let value = |name: &str| -> Option<(std::ops::Range<usize>, f64)> {
+        let key = format!(" {name}=\"");
+        let from = root.find(&key)? + key.len();
+        let to = from + root[from..].find('"')?;
+        let number = root[from..to]
+            .parse::<f64>()
+            .ok()
+            .filter(|n| n.is_finite() && *n > 0.0)?;
+        Some((start + from..start + to, number))
+    };
+    let ((w_at, w), (h_at, h)) = (value("width")?, value("height")?);
+    let (out_w, out_h) = output_size((w, h), width, height);
+    let (out_w, out_h) = (drawing_num(out_w), drawing_num(out_h));
+    if svg[w_at.clone()] == out_w && svg[h_at.clone()] == out_h {
+        return Some(Cow::Borrowed(svg));
+    }
+    // the width comes first on the root ([`draw`]), so the height's place is the later
+    let (first, second) = if w_at.start < h_at.start {
+        ((w_at, out_w), (h_at, out_h))
+    } else {
+        ((h_at, out_h), (w_at, out_w))
+    };
+    let mut out = String::with_capacity(svg.len() + 16);
+    out.push_str(&svg[..first.0.start]);
+    out.push_str(&first.1);
+    out.push_str(&svg[first.0.end..second.0.start]);
+    out.push_str(&second.1);
+    out.push_str(&svg[second.0.end..]);
+    Some(Cow::Owned(out))
 }
 
 /// The output size: the asked sizes, one following the slide's proportions where only the
@@ -231,8 +289,7 @@ pub(crate) fn draw(
     root_attrs: &str,
 ) -> SlideSvg {
     let (cx, cy) = deck.size();
-    #[allow(clippy::cast_precision_loss)]
-    let (view_width, view_height) = (emu_to_px(cx as f64), emu_to_px(cy as f64));
+    let (view_width, view_height) = page_px((cx, cy));
     let (out_width, out_height) = output_size((view_width, view_height), options.width, options.height);
 
     let mut painter = Painter::new(POWERPOINT, &fonts.measure);
@@ -405,7 +462,7 @@ fn mark_sources(element: &mut Element) {
 pub(crate) mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use super::{output_size, render_slide, RenderOptions, SlideParts, SlideSvg};
+    use super::{output_size, page_px, render_slide, resized, RenderOptions, SlideParts, SlideSvg};
     use crate::fonts::SlideFonts;
     use ooxml_opc::{Limits, Package};
     use ooxml_slides::Deck;
@@ -448,6 +505,93 @@ pub(crate) mod tests {
         let options = RenderOptions::at(Clock::from_unix(1_769_850_000));
         let entry = &deck.slides()[0];
         render_slide(&deck, entry, &fonts, &options).unwrap().unwrap()
+    }
+
+    /// The sample deck's slide 1 drawn on a slide `cx` x `cy` EMU, `width` pixels wide where
+    /// given.
+    pub(crate) fn sized_slide(cx: i64, cy: i64, width: Option<f64>) -> SlideSvg {
+        let package = Package::open(Arc::from(SAMPLE), &Limits::default()).unwrap();
+        let name = "ppt/presentation.xml";
+        let presentation = String::from_utf8(package.read(name).unwrap().unwrap().to_vec()).unwrap();
+        let start = presentation.find("<p:sldSz ").unwrap();
+        let end = start + presentation[start..].find("/>").unwrap() + 2;
+        let presentation = format!(
+            r#"{}<p:sldSz cx="{cx}" cy="{cy}"/>{}"#,
+            &presentation[..start],
+            &presentation[end..]
+        );
+        let deck = Deck::read(package.with_bytes(name, Arc::from(presentation.into_bytes()))).unwrap();
+        let fonts = SlideFonts::of_deck(&deck);
+        let options = RenderOptions {
+            width,
+            ..RenderOptions::at(Clock::from_unix(1_769_850_000))
+        };
+        render_slide(&deck, &deck.slides()[0], &fonts, &options)
+            .unwrap()
+            .unwrap()
+    }
+
+    /// The root's start tag.
+    fn root(svg: &SlideSvg) -> &str {
+        let end = svg.svg.find('>').unwrap();
+        &svg.svg[..=end]
+    }
+
+    /// A slide is drawn on its size in whole points, halves up, as PowerPoint pages it
+    /// (decision slide-page-whole-points-2026-12-10): an A4 slide (595 x 842 pt) is its own
+    /// page; one of 595.25 x 841.875 pt a 595 x 842 pt page, one of 595.5 x 842.5 pt 596 x 843.
+    #[test]
+    fn a_slide_is_drawn_on_its_size_in_whole_points() {
+        let points = |emu| {
+            let (w, h) = page_px(emu);
+            (
+                (w * 0.75 * 1000.0).round() / 1000.0,
+                (h * 0.75 * 1000.0).round() / 1000.0,
+            )
+        };
+        assert_eq!(page_px((12_192_000, 6_858_000)), (1280.0, 720.0));
+        assert_eq!(points((7_556_500, 10_693_400)), (595.0, 842.0));
+        assert_eq!(points((7_559_675, 10_691_813)), (595.0, 842.0));
+        assert_eq!(points((7_562_850, 10_699_750)), (596.0, 843.0));
+        assert_eq!(points((100, 100)), (1.0, 1.0));
+        let quarters = sized_slide(7_559_675, 10_691_813, None);
+        assert!(
+            root(&quarters).ends_with(r#"viewBox="0 0 793.333 1122.67" width="793.333" height="1122.67">"#),
+            "{}",
+            root(&quarters)
+        );
+    }
+
+    /// An A4 slide drawn 1240 px wide (150 dpi, where its height is 1754.2 px) states its height
+    /// in the page's proportions, 1754.76 px, which a rasteriser draws 1755 px tall, as
+    /// PowerPoint's page is at 150 dpi.
+    #[test]
+    fn a_width_keeps_the_page_proportions() {
+        let a4 = sized_slide(7_556_500, 10_693_400, Some(1240.0));
+        assert!(
+            root(&a4).ends_with(r#"viewBox="0 0 793.333 1122.67" width="1240" height="1754.76">"#),
+            "{}",
+            root(&a4)
+        );
+    }
+
+    /// A document's root resized: the asked width with the height in proportion, the drawing
+    /// unchanged; the same size borrowed; no size in pixels, `None`.
+    #[test]
+    fn a_root_is_resized_in_proportion() {
+        let natural = sized_slide(7_556_500, 10_693_400, None).svg;
+        let wide = sized_slide(7_556_500, 10_693_400, Some(1240.0)).svg;
+        assert_eq!(resized(&natural, Some(1240.0), None).unwrap(), wide);
+        assert!(matches!(
+            resized(&wide, Some(1240.0), None),
+            Some(std::borrow::Cow::Borrowed(_))
+        ));
+        let tall = resized(&natural, None, Some(1755.0)).unwrap();
+        assert!(
+            tall.starts_with("<svg ") && tall.contains(r#"width="1240.17" height="1755">"#),
+            "{tall}"
+        );
+        assert!(resized(r#"<svg width="100%" height="100%"/>"#, Some(10.0), None).is_none());
     }
 
     /// [`sample_slide`]'s background parts.

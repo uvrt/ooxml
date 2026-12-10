@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ooxml-common"
-version = "0.45.2"
+version = "0.46.0"
 description = "OOXML pieces Word's Python packages and ooxml-edit share, and the measured tables the Rust crates are generated from"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -36,7 +36,7 @@ dependencies = []
 # The OFL font files the metric tables were measured from, so a rasteriser draws with
 # the same faces the layout was computed for.  Found by import name only (see
 # ooxml_common.fonts.bundle_dir); nothing here imports it.
-fonts = ["ooxml-fonts>=0.1"]
+fonts = ["ooxml-fonts>=0.1.0"]
 dev = [
   "pytest>=7",
   "fonttools>=4.40",

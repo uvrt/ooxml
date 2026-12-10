@@ -1,0 +1,64 @@
+# Forms pptx-agent's deck tools refuse as not supported yet (ToolError::not_supported, code
+# `refused`, the form in details.not_supported), as known-differences.toml's [[not_supported]]
+# names Word's.  `form` is a glob on the form (fnmatch, case-sensitive); `cause` says why, for
+# whoever ports it.  tools/release_refusals.py says each for the team (DECK); a test
+# (tools/test_release_refusals.py) holds this list to the forms the deck crates' source
+# refuses in, both ways: a lane that serves a form removes its entry, one that adds a form adds
+# it.
+
+[[not_supported]]
+form = "ppt_manage_slides * on a deck"
+cause = """an action ppt_manage_slides' handler does not serve (crate::call::not_supported); every \
+action is served today (T3, T5c), so no call reaches it"""
+
+[[not_supported]]
+form = "ppt_set_text on SmartArt nodes on a deck"
+cause = "a SmartArt node's text through ppt_set_text (T2 B2a: nodes left to edit_smartart, which sets their text)"
+
+[[not_supported]]
+form = "ppt_format_text on SmartArt nodes on a deck"
+cause = "formatting a SmartArt node's text (T2 D3: nodes left to edit_smartart)"
+
+[[not_supported]]
+form = "ppt_format_text on a table's cells and SmartArt nodes on a deck"
+cause = """a cell or node step under a shape that is no table (T2 D3: a table's cells are formatted, \
+SmartArt nodes left to edit_smartart)"""
+
+[[not_supported]]
+form = "replace_text in a SmartArt node on a deck"
+cause = "replace_text matching text in a SmartArt node (T2 PR C2: nodes left to edit_smartart)"
+
+[[not_supported]]
+form = "* with a label holding characters newer than Unicode 15.0 on a deck"
+cause = """a label (find_by_title's title, ppt_edit_table's row or column label) whose loose match \
+needs characters newer than Unicode 15.0: ooxml_tools::fold::loose folds as pptx-agent 0.1's \
+Python 3.12 unicodedata did, and a newer character could fold otherwise (T4b-1)"""
+
+[[not_supported]]
+form = "ppt_add_table on a * on a deck"
+cause = """a table on a layout or master: 0.1 measured one on a slide built on it (T4a, #618: \
+waiting for T5)"""
+
+[[not_supported]]
+form = "ppt_edit_table fit_rows on a layout's or master's table on a deck"
+cause = "fit_rows of a table on a layout or master (T4b-2: waiting with ppt_add_table's)"
+
+[[not_supported]]
+form = "render without a raster"
+cause = """render where the host handed nothing to draw with (DeckCall.drawing None); \
+pptx-agent's host always hands its raster"""
+
+[[not_supported]]
+form = "ppt_add_picture asset without the application's catalogue"
+cause = "ppt_add_picture's asset where the host has no asset catalogue: the argument is offered only with one"
+
+[[not_supported]]
+form = "ppt_add_picture without the session's blobs"
+cause = "ppt_add_picture's image where the host hands over no blobs: pptx-agent's session always holds them"
+
+[[not_supported]]
+form = "edit_chart*"
+cause = """edit_chart (ooxml-tools-chart, shared with Word) on a chart it cannot read or write yet: a chart \
+part or embedded workbook that cannot be read, a formula or cell it cannot read or spell, series drawing \
+from no range, a name past Unicode 15.0 or with digits outside ASCII, a title or text style without a \
+language, a style action not ported"""

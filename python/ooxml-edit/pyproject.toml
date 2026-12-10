@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ooxml-edit"
-version = "0.130.0"
+version = "0.130.1"
 description = "Lossless, undoable editing of OOXML packages (docx, pptx, xlsx) over lxml"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -34,7 +34,7 @@ classifiers = [
 # from its repository first (README, "Install").
 # ooxml-core: the Rust host behind the Toolbox (ooxml_edit.tools.hosted), reached only through this
 # package. Linux has wheels; macOS installs build it from its sdist.
-dependencies = ["lxml>=4.9", "ooxml-common>=0.45.2", "ooxml-core>=0.13.0"]
+dependencies = ["lxml>=4.9", "ooxml-common>=0.46.0", "ooxml-core>=0.13.1"]
 
 [project.optional-dependencies]
 # markdown-it-py: tests only, to check ooxml_edit.markdown against the parser the format

@@ -8,25 +8,25 @@
 //! do not fit its grid (`table-grid`), and a slide list or sections that do not resolve or
 //! partition (`slide-list`). Each a [`PackageProblem`], sorted, once each.
 //!
-//! A deck's problems found again after an edit ([`Validator`]): each part's own problems
-//! kept by its content and its relationships part's, and the package's by its part names,
-//! content types and relationships parts, so that a version is checked again only where its
-//! edit wrote; what it finds is what [`check`] finds.
+//! A deck's problems found again after an edit ([`Validator`]): the last version's part and
+//! package problems kept, and found again only for the parts that differ from it (a part's
+//! with its relationships part's; the package's where a part was added or removed, or the
+//! content types or a relationships part changed); what it finds is what [`check`] finds.
 //!
 //! Must not: change a part, or word a problem otherwise than 0.1 does (`describe` prints them).
 //! A `not-well-formed` problem's detail is this parser's message, not libxml2's.
 
 use crate::Deck;
 use ooxml_base::pyfmt::repr_str;
-use ooxml_opc::name::rels_for;
+use ooxml_opc::name::rels_owner;
 pub use ooxml_opc::problems::PackageProblem;
 use ooxml_opc::problems::{ignorable_problems, package_problems};
-use ooxml_opc::{Package, PartIdentity, CONTENT_TYPES_PART};
+use ooxml_opc::{Package, CONTENT_TYPES_PART};
 use ooxml_schema::orders::{checked, NAMESPACES, ORDERS};
 use ooxml_xml::orders::Orders;
 use ooxml_xml::view::{attr, child, children, elements, local};
 use ooxml_xml::Element;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 /// The relationships namespace (`r:id`, `r:embed`...).
@@ -50,72 +50,87 @@ pub fn check(deck: &Deck) -> Vec<PackageProblem> {
     Validator::default().check(deck)
 }
 
-/// What one part's own problems are made from ([`part_problems`]): its content and its
-/// relationships part's (`None`: it has none).
-type PartKey = (PartIdentity, Option<PartIdentity>);
-
-/// What the package's problems are made from ([`package_problems`]): each part's name, with
-/// the content of the content types part and of each relationships part.
-type PackageKey = Vec<(String, Option<PartIdentity>)>;
-
-/// The problems of the last version a [`Validator`] checked, by what each was found from.
-#[derive(Debug, Default)]
+/// The problems of the last version a [`Validator`] checked: that version, each XML or
+/// relationships part's own problems, and the package's.
+#[derive(Debug, Default, Clone)]
 struct Kept {
-    parts: HashMap<String, (PartKey, Arc<[PackageProblem]>)>,
-    package: Option<(PackageKey, Arc<[PackageProblem]>)>,
+    package: Option<Package>,
+    parts: HashMap<String, Arc<[PackageProblem]>>,
+    found: Arc<[PackageProblem]>,
 }
 
 /// A deck's problems found version after version (an open deck's, which its session holds):
-/// the last version's part and package problems kept by what each was found from, so that
-/// a version finds again only those of the parts its edit wrote (and the package's, where it
-/// added, removed or relinked a part). A presentation's slide list is checked each time.
+/// the last version checked and its part and package problems kept, so that a version finds
+/// again only those of the parts that differ from it (`Package::changed_parts`: what the
+/// edits between them wrote), a part's with its relationships part's, and the package's
+/// where a part was added or removed or the content types or a relationships part changed.
+/// A presentation's slide list is checked each time.
 #[derive(Debug, Default)]
 pub struct Validator(Mutex<Arc<Kept>>);
 
 impl Validator {
     /// Every problem `deck` has, sorted, once each ([`check`]).
     pub fn check(&self, deck: &Deck) -> Vec<PackageProblem> {
-        let kept = Arc::clone(&self.0.lock().unwrap_or_else(PoisonError::into_inner));
+        // taken while it is checked: a check of another version meanwhile starts afresh
+        let taken = std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner));
+        let mut kept = Arc::unwrap_or_clone(taken);
         let package = deck.package();
-        let names = package.part_names();
-        let mut now = Kept::default();
-        let mut out = Vec::new();
-        for name in names.iter().filter(|n| n.ends_with(".xml") || n.ends_with(".rels")) {
-            let Some(key) = identity(package, name).map(|own| (own, identity(package, &rels_for(name)))) else {
-                continue;
-            };
-            let found = match kept.parts.get(name) {
-                Some((was, found)) if *was == key => Arc::clone(found),
-                _ => Arc::from(part_problems(package, name)),
-            };
-            out.extend(found.iter().cloned());
-            now.parts.insert(name.clone(), (key, found));
+        match kept.package.take() {
+            Some(was) => {
+                let mut again = BTreeSet::new();
+                let mut whole = false;
+                for name in package.changed_parts(&was) {
+                    whole |= name == CONTENT_TYPES_PART
+                        || name.ends_with(".rels")
+                        || !package.has_part(&name)
+                        || !was.has_part(&name);
+                    if let Some(owner) = rels_owner(&name) {
+                        again.insert(owner);
+                    }
+                    again.insert(name);
+                }
+                for name in again {
+                    kept.parts.remove(&name);
+                    if checked(&name) && package.has_part(&name) {
+                        kept.parts
+                            .insert(name.clone(), Arc::from(part_problems(package, &name)));
+                    }
+                }
+                if whole {
+                    kept.found = Arc::from(package_problems(package));
+                }
+            }
+            None => {
+                kept.parts = package
+                    .part_names()
+                    .into_iter()
+                    .filter(|n| checked(n))
+                    .map(|n| {
+                        let found = Arc::from(part_problems(package, &n));
+                        (n, found)
+                    })
+                    .collect();
+                kept.found = Arc::from(package_problems(package));
+            }
         }
-        let key: PackageKey = names
-            .into_iter()
-            .map(|name| {
-                let read = name == CONTENT_TYPES_PART || name.ends_with(".rels");
-                let content = read.then(|| identity(package, &name)).flatten();
-                (name, content)
-            })
+        kept.package = Some(package.clone());
+        let mut out: Vec<PackageProblem> = kept
+            .parts
+            .values()
+            .chain([&kept.found])
+            .flat_map(|found| found.iter().cloned())
             .collect();
-        let found = match &kept.package {
-            Some((was, found)) if *was == key => Arc::clone(found),
-            _ => Arc::from(package_problems(package)),
-        };
-        out.extend(found.iter().cloned());
-        now.package = Some((key, found));
         out.extend(slide_list_problems(deck));
         out.sort();
         out.dedup();
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Arc::new(now);
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Arc::new(kept);
         out
     }
 }
 
-/// Part `name`'s content as a key, where `package` has it.
-fn identity(package: &Package, name: &str) -> Option<PartIdentity> {
-    package.part(name).map(ooxml_opc::PartVersion::identity)
+/// Whether part `name`'s own problems are looked for: an XML or relationships part.
+fn checked(name: &str) -> bool {
+    name.ends_with(".xml") || name.ends_with(".rels")
 }
 
 fn problem(code: &'static str, part: &str, detail: impl Into<String>) -> PackageProblem {

@@ -322,7 +322,11 @@ impl DeckEdit for LayoutEdit<'_> {
                 }
                 let moved: Vec<String> = using.iter().map(|s| format!("s:{}", s.id)).collect();
                 out.insert("moved".into(), Value::from(moved));
-                without_layout(&package, &master, layout, &moving, onto).map_err(failed)?
+                let released = without_layout(&package, &master, layout, &moving, onto).map_err(failed)?;
+                // what only the layout used goes: decided from every relationship to each
+                working.depends_on_references(&released.read, &released.unreferenced);
+                working.depends_on_names(&released.extensions);
+                released.package
             }
         };
         working.adopt(&after)?;

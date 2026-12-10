@@ -32,4 +32,4 @@ Standard library only at runtime.  Capability arrives through extras: ``[measure
 tables were measured from).
 """
 
-__version__ = "0.45.2"
+__version__ = "0.46.0"

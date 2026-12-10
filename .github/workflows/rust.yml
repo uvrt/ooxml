@@ -152,8 +152,9 @@ jobs:
   # The host replay of every case (release, HOST_REPLAY_EVERY=1; lanes ran it locally before
   # 2026-12-01): crates/ooxml-oracle's tests/integration/host_goldens.rs against
   # crates/ooxml-oracle/host/known-differences.toml.  `test` replays a tenth of the cases.  It
-  # fails on any unlisted difference (the test) and on any call still waiting for a later PR
-  # (the counts step), and prints the counts: equal, known, different, waiting.
+  # fails on any unlisted difference and any stale entry (one that admits nothing: the test) and on
+  # any call still waiting for a later PR (the counts step), and prints the counts: equal, known,
+  # different, waiting, stale.
   replay:
     name: host replay (every case)
     needs: plan
@@ -172,7 +173,7 @@ jobs:
         run: >-
           cargo test --locked --release -p ooxml-oracle --test integration --
           --exact --nocapture host_goldens::every_call_the_rust_host_serves_answers_as_recorded
-      - name: Counts (equal, known, different, waiting)
+      - name: Counts (equal, known, different, waiting, stale)
         if: always()
         run: |
           python3 - target/tmp/host-replay.json <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
@@ -181,13 +182,15 @@ jobs:
           s = report["summary"]
           waiting = sum(s["waiting"].values())
           print("### host replay (every case)\n")
-          print("| equal | known | different | waiting |\n|---:|---:|---:|---:|")
-          print(f"| {s['equal']} | {s['known']} | {s['different']} | {waiting} |\n")
+          print("| equal | known | different | waiting | stale |\n|---:|---:|---:|---:|---:|")
+          print(f"| {s['equal']} | {s['known']} | {s['different']} | {waiting} | {s.get('stale', 0)} |\n")
           for name, n in sorted(s["waiting"].items()):
               print(f"- waiting {name}: {n}")
           for d in report["differences"][:20]:
               print(f"- different: {d['stream']} {d['case']} at {d['at']} {d['tool']}: {d['paths']}")
-          sys.exit(1 if s["different"] or waiting else 0)
+          for e in report.get("stale", [])[:20]:
+              print(f"- stale: {e}")
+          sys.exit(1 if s["different"] or waiting or s.get("stale") else 0)
           PY
       - uses: actions/upload-artifact@v4
         if: always()

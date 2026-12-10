@@ -1,1 +1,0 @@
-SmartArt's `snake` algorithm lays out a diagram's grid (`ooxml-drawingml` `diagram::layout::geometry`), and text marked `custT` keeps its hand-set size while it is laid out; nothing draws from it yet, so no output changes.

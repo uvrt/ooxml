@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use super::{references, relationship_sources, release};
+use super::{lasting_extensions, references, relationship_sources, release};
 use crate::{Limits, Package};
 use ooxml_zip::{Method, NewEntry, Writer};
 use std::sync::Arc;
@@ -118,4 +118,42 @@ fn a_relationships_part_left_empty_goes_and_an_unused_extension_with_it() {
     let types = text(&out.package, "[Content_Types].xml");
     assert!(!types.contains("png") && !types.contains("tag1"));
     assert!(types.ends_with("slide+xml\"/>\n</Types>"));
+    // decided on: the `png` Default, which no part needs any more (`xml` has none here)
+    assert_eq!(out.extensions.iter().collect::<Vec<_>>(), ["png"]);
+}
+
+#[test]
+fn a_default_kept_for_another_part_is_decided_on_too_and_a_lasting_one_never() {
+    // another `.png` left: the Default stays, the decision rested on that part
+    let deck = deck().with_bytes("ppt/media/b.png", Arc::from(&b"\x89PNG b"[..]));
+    let slide = "ppt/slides/slide1.xml";
+    let bare = deck
+        .with_tree(
+            slide,
+            deck.tree(slide)
+                .unwrap()
+                .unwrap()
+                .with_root(Arc::new(ooxml_xml::Element::new(
+                    Arc::new(ooxml_xml::QName::new(Some("p"), "sld", Some("urn:p"))),
+                    Vec::new(),
+                    Vec::new(),
+                    Vec::new(),
+                ))),
+        )
+        .unwrap();
+    let out = release(&bare, slide, &["rId1".into()]).unwrap();
+    assert!(text(&out.package, "[Content_Types].xml").contains("png"));
+    assert_eq!(out.extensions.iter().collect::<Vec<_>>(), ["png"]);
+    // the package's relationships part's, and its start part's, are never pruned
+    assert_eq!(lasting_extensions(&deck).iter().collect::<Vec<_>>(), ["rels"]);
+    let started = deck
+        .with_new_tree(
+            "_rels/.rels",
+            ooxml_xml::parse(
+                br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.XML"/></Relationships>"#,
+                &ooxml_xml::Limits::default(),
+            )
+            .unwrap(),
+        );
+    assert_eq!(lasting_extensions(&started).iter().collect::<Vec<_>>(), ["rels", "xml"]);
 }

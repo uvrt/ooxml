@@ -2,8 +2,9 @@
 //! models shared ([`PartModels`]), the versions read last kept by the version itself, within
 //! a byte budget (`Limits.version_cache_bytes`, each read counted as [`Deck::weight`]) and at
 //! most [`KEPT`] of them: one call reads the version it starts from, the version its edit
-//! made and the one before it several times over (the edit, its checks, what it touched),
-//! and each read walks every slide's relationships.
+//! made and the one before it several times over (the edit, its checks, what it touched).
+//! A version not kept is read by the newest kept read ([`Deck::read_from`]): an edit that
+//! wrote no relationships nor the presentation part does not walk every slide's again.
 //!
 //! A version is never changed, so a deck kept for it never goes stale: it is kept by its
 //! snapshot (held, so no other version takes its address) until newer reads push it out,
@@ -79,12 +80,23 @@ impl DeckReads {
         Ok(deck)
     }
 
-    /// `package` read as a deck, not kept (a version being made, or the package opened).
+    /// `package` read as a deck, not kept (a version being made, or the package opened): by
+    /// what the newest kept read read where it can ([`Deck::read_from`]).
     ///
     /// # Errors
     /// As [`Deck::read_with`].
     pub(crate) fn read(&self, package: &Package) -> Result<Deck, SlidesError> {
-        Deck::read_with(package.clone(), Arc::clone(&self.models))
+        let newest = self
+            .kept
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .reads
+            .front()
+            .map(|(_, deck, _)| deck.clone());
+        match newest {
+            Some(before) => Deck::read_from(package.clone(), &before),
+            None => Deck::read_with(package.clone(), Arc::clone(&self.models)),
+        }
     }
 
     /// How many reads are kept, and the bytes they count.

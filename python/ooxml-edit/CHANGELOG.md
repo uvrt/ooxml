@@ -4,6 +4,72 @@ Versions are those in `pyproject.toml`; none is published to PyPI yet. Each vers
 reaches `main` is tagged `v<version>` on the commit that brought it, from 0.62.0; the
 earlier ones were never tagged.
 
+## 0.130.1 -- v2026.12.10
+
+### Added
+
+- **A fixed clock per session.** `Toolbox.session(clock=...)` (and `Session(clock=...)`) also takes a
+  `datetime`: every document the session makes or edits is dated by that moment, whatever its
+  format -- a new document's creation, tracked changes, comments, the day a date field shows. On the
+  Rust host it is the host session's own setting, so no call reads the clock for it. With the
+  session's `locale` (its language and number separators are those of every new document), the same
+  edits in two sessions save byte-identical files. A callable clock is read at each call, as before;
+  the default stays the system's time, en-US.
+
+- `Limits.version_cache_bytes` (32 MB): per open document, the bytes of its versions as read that the Rust host
+  keeps (a deck's: its slide list, parts and links), oldest let go first.
+
+### Changed
+
+- `Limits.max_package_bytes` is 200 MB by default (was 50 MB; user decision 2026-12-08), and the facades send it
+  to the Rust host.
+
+- `Limits` defaults: `max_blob_bytes` 200 MB (was 50 MB), `max_total_blob_bytes` 400 MB (was 100 MB) and
+  `max_total_document_bytes` 400 MB (was 200 MB), so a package at the 200 MB limit can be sent as a blob and two
+  fit at once. User decision 2026-12-09.
+- `LimitError` carries the numbers of the limit it broke, as a tool's `limit` refusal does: the attributes
+  `limit`, `given` and `setting`, and `details`, a dict of the three (empty for bytes that are not what they
+  claim). Its message is unchanged. `limit_details` reads them from a refused open.
+
+- **Decks are held by the Rust host** (Phase 4, S1). A toolbox with pptx-agent's format runs on the
+  Rust host as one with docx-agent's does; `pptx` is no longer a kind the Python host holds beside
+  it, so a toolbox of decks and Word documents holds both in Rust.
+- **One Rust host per toolbox, made from every hosted format's settings**
+  (`ooxml_edit.tools.hosted.HostMakers`). A format's `DocumentFormat.host` gives its `kind`, its own
+  `settings()` and `pages()` (`None` where it lays nothing out), its `catalogue()` and `opened()`;
+  its `make`, `held_kinds` and `refused` are no longer read. One asset catalogue serves every format
+  that offers one; two different catalogues in one toolbox are refused (`ValueError`).
+- `ooxml_edit.tools.hosted.tool_of`, `aliases_of`, `refused_as` and `on_host`: a format's tool
+  definition made from the Rust host's spec (moved from docx-agent's `tools.specs`; a format's place
+  aliases through `place=`).
+
+- **Workbooks are held by the Rust host** (Phase 4, S3). A toolbox with xlsx-agent's format runs on
+  the Rust host as one with docx-agent's or pptx-agent's does, so a toolbox of workbooks, decks and
+  Word documents holds them all in Rust. The Python host of workbooks and its values channel are
+  gone: `HostedSession` holds no Python document (`adopt` is refused), `host_held_kinds` and the
+  `held`/`format_tools` host settings are removed, and a toolbox holding a hosted format beside a
+  format held in Python is refused (`ValueError`), naming the Python-held format.
+
+- `HostedSession.open` raises the host's `ToolError` when the format refuses the document as not
+  supported yet (a workbook while declared tables or a write policy apply), with its
+  `details.not_supported`, in place of an `ArgumentError`.
+
+- A hosted session's undo and redo pass `scope` on to the Rust core, which undoes a deck's slide as 0.1 did and refuses a scope on a document that undoes document-wide only. The Python-side refusal is gone.
+
+- A hosted format's `settings` takes the font folders of the host's sessions (`settings(font_dirs)`), so a format
+  can draw with them: decks draw their SVG pictures' fallbacks with the session's `font_dirs`.
+
+- `check`'s shared definition takes `contrast` for documents too (no longer a deck-only field); a deck's toolbox
+  keeps its "Decks: ..." description through `kind_descriptions`.
+
+### Fixed
+
+- A dispatch on an object that is neither a `Session` nor a `SessionView` (a wrapper around a session)
+  raises `TypeError` saying so, with the way out: pass `session.view(roles=..., context={...})`, whose
+  context reaches every handler of its calls as the caller. Before, a wrapped session's call of a host
+  tool was refused as "the application's own tool", which it is not. The refusal of a real
+  application's own tool naming a document the host holds is unchanged.
+
 ## 0.130.0 -- v2026.12.01
 
 ### Added

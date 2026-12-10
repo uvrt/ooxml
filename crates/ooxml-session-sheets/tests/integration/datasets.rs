@@ -1,6 +1,6 @@
 //! A dataset read and queried with no workbook (`Format::without_document`), as 0.1 answered:
-//! its values with their `d:` addresses, a row by key, a query's filter; a call naming no
-//! dataset left to the host. Every name and figure is made up.
+//! its values with their `d:` addresses, a row by key, a query's filter; one naming no
+//! dataset refused, `doc` named; another tool left to the host. Every name and figure is made up.
 
 use ooxml_session::{CallContext, Format};
 use ooxml_session_sheets::SheetsFormat;
@@ -106,9 +106,36 @@ fn a_dataset_is_queried_with_no_workbook() {
 }
 
 #[test]
-fn a_call_naming_no_dataset_is_left_to_the_host() {
+fn an_unknown_dataset_is_not_found_and_another_tool_left_to_the_host() {
     let unknown = answer("xlsx_read", json!({"target": "d:by_month"})).unwrap();
     assert_eq!(unknown["error"]["message"], json!("no dataset d:by_month"), "{unknown}");
-    let other = answer("xlsx_trace", json!({"target": "d:by_region"})).unwrap();
-    assert_eq!(other["ok"], json!(false), "{other}");
+    assert_eq!(answer("xlsx_trace", json!({"rows": ["d:by_region"]})), None);
+}
+
+#[test]
+fn a_read_query_or_derive_naming_no_dataset_needs_doc_as_0_1_said() {
+    // (xlsx-agent 0.1's workbook_of: invalid_arguments at doc; the way out, the call with doc)
+    for (tool, arguments) in [
+        ("xlsx_read", json!({"target": "Sheet1!A1:B2"})),
+        ("xlsx_read", json!({})),
+        ("xlsx_query", json!({"table": "t:Sales"})),
+        ("xlsx_derive", json!({"from": "t:Sales", "id": "by_region"})),
+    ] {
+        let reply = answer(tool, arguments.clone()).unwrap();
+        let error = &reply["error"];
+        assert_eq!(error["code"], json!("invalid_arguments"), "{tool}: {reply}");
+        assert_eq!(error["field"], json!("doc"), "{tool}: {reply}");
+        assert_eq!(
+            error["message"],
+            json!("doc names the workbook (only a dataset, d:, needs none)"),
+            "{tool}: {reply}"
+        );
+        let mut with_doc = arguments.as_object().unwrap().clone();
+        with_doc.insert("doc".into(), json!("<doc>"));
+        assert_eq!(
+            error["try_call"],
+            json!({"tool": tool, "arguments": with_doc, "fill": ["doc"]}),
+            "{tool}: {reply}"
+        );
+    }
 }

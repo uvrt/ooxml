@@ -160,11 +160,8 @@ pub(crate) fn drop_slide_facts(working: &mut Working, part: &str) -> Result<(), 
         // as any write of a shape's facts: the tags part it stops using is released at the end
         working.mutating(part, &indexed.local)?;
         let package = working.package_now()?;
-        if let Some(after) =
-            stored(&package, part, &indexed.local, FACTS_TAG, text.as_deref()).map_err(|e| internal(&e))?
-        {
-            working.adopt(&after)?;
-        }
+        let stored = stored(&package, part, &indexed.local, FACTS_TAG, text.as_deref()).map_err(|e| internal(&e))?;
+        working.adopt_stored(&stored)?;
     }
     Ok(())
 }
@@ -388,6 +385,9 @@ pub fn keep_current(working: &mut Working, always: bool) -> Result<Vec<Value>, T
     }
     let numbers = numbers(&now);
     let mut changes = Vec::new();
+    // every fact in the deck was weighed: a fact another writer adds, moves or drops beside
+    // the edit is one it would have renumbered (they all live in tags parts)
+    working.depends_on_tags();
     for kept in kept(&now, &hosts(&now)) {
         let Some(renumbered) = renumber(&kept, &numbers) else {
             continue;

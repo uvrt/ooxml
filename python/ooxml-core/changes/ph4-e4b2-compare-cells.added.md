@@ -1,1 +1,0 @@
-`xlsx_compare` with `cells` is served on the Rust core: every cell of every shared sheet by address, with formulas compared by their text (normalised, a shared member as its expanded text). It also lists the structural changes apart (defined names, data validations, merges, conditional formats) and the changes `a`'s write policies do not allow, as xlsx-agent 0.1.43 does.
