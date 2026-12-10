@@ -1,5 +1,5 @@
 {
- "description": "A workbook's sheets, one action a call: add (name, position), rename (sheet, name: every reference rewritten), clear (Clear All: references to it stay; regenerate a sheet this way), delete (refused while anything refers to it, listing what; force: #REF!), hide, unhide.",
+ "description": "A workbook's sheets, one action a call: add (name, position), rename (sheet, name: every reference rewritten), clear (Clear All: references to it stay; regenerate a sheet this way), delete (refused while anything refers to it, listing what; force: #REF!), hide, unhide, protect (password, allow), unprotect (password, or force).",
  "input_schema": {
   "additionalProperties": false,
   "properties": {
@@ -11,20 +11,50 @@
      "clear",
      "delete",
      "hide",
-     "unhide"
+     "unhide",
+     "protect",
+     "unprotect"
     ],
     "type": "string"
+   },
+   "allow": {
+    "description": "protect: what stays allowed; default select_locked, select_unlocked.",
+    "items": {
+     "enum": [
+      "select_locked",
+      "select_unlocked",
+      "format_cells",
+      "format_columns",
+      "format_rows",
+      "insert_columns",
+      "insert_rows",
+      "insert_hyperlinks",
+      "delete_columns",
+      "delete_rows",
+      "sort",
+      "autofilter",
+      "pivot_tables",
+      "objects",
+      "scenarios"
+     ],
+     "type": "string"
+    },
+    "type": "array"
    },
    "doc": {
     "description": "Document id.",
     "type": "string"
    },
    "force": {
-    "description": "delete: write #REF! into what refers to it. clear: into formulas naming its tables.",
+    "description": "delete: write #REF! into what refers to it. clear: into formulas naming its tables. unprotect: no password.",
     "type": "boolean"
    },
    "name": {
     "description": "add, rename: the new name (31 characters at most).",
+    "type": "string"
+   },
+   "password": {
+    "description": "protect, unprotect: the sheet's password.",
     "type": "string"
    },
    "position": {
