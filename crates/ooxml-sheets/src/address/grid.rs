@@ -220,6 +220,24 @@ impl Area {
         Ok(Area::spanning(first, last))
     }
 
+    /// [`Area::parse`] of the longest start of `text` that is a range, what follows it
+    /// ignored (ooxml-edit's `Area.parse(lenient=True)`): a table `ref` some generators write
+    /// as `A1:D4'`, read so it can be written back clean.
+    ///
+    /// # Errors
+    /// [`AddressError::NotARange`] where `text` does not start with a cell, or
+    /// [`AddressError::PastLastColumn`] for a corner past `XFD`.
+    pub fn parse_lenient(text: &str) -> Result<Area, AddressError> {
+        let (head, rest) =
+            cell_prefix(text.trim_matches(py_space)).ok_or_else(|| AddressError::NotARange(text.to_owned()))?;
+        let first = Cell::from_parts(&head, head.text)?;
+        let last = match rest.strip_prefix(':').and_then(cell_prefix) {
+            Some((tail, _)) => Cell::from_parts(&tail, tail.text)?,
+            None => first,
+        };
+        Ok(Area::spanning(first, last))
+    }
+
     /// The rectangle with `a` and `b` at two of its corners.
     pub fn spanning(a: Cell, b: Cell) -> Area {
         Area {

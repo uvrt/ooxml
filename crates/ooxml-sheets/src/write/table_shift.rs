@@ -37,15 +37,16 @@ pub struct Shift {
 
 /// The table whose root is `root` after `shift`; `None` where nothing changes.
 ///
+/// Its `ref` is read leniently, as ooxml-edit reads it (`A1:D4'` the area `A1:D4`, written
+/// back clean when the table changes); a `ref` that is no area at all leaves the table alone.
+///
 /// # Errors
-/// [`SheetsError::Unsupported`] for a reference that is not a plain area (ooxml-edit reads
-/// some of those leniently).
+/// [`SheetsError::Unsupported`] for a table moved off the sheet.
 pub(crate) fn shifted(root: &Element, shift: Shift) -> Result<Option<Element>, SheetsError> {
     let given = root.attribute(None, "ref").unwrap_or("");
-    let area = Area::parse(given).map_err(|_| SheetsError::Unsupported(format!("a table's reference {given:?}")))?;
-    if area.reference()? != given {
-        return Err(SheetsError::Unsupported(format!("a table's reference {given:?}")));
-    }
+    let Ok(area) = Area::parse_lenient(given) else {
+        return Ok(None);
+    };
     let (first, last) = (area.first, area.last);
     let (low, high, across) = match shift.axis {
         Axis::Row => (first.row, last.row, (first.column, last.column)),
@@ -88,15 +89,8 @@ pub(crate) fn shifted(root: &Element, shift: Shift) -> Result<Option<Element>, S
         }
     };
     let reference = new.reference()?;
-    if table.attribute(None, "ref") != Some(reference.as_str()) {
-        table = with_attr(&table, "ref", &reference);
-    }
-    let filter = places(&table, "autoFilter")
-        .next()
-        .filter(|(_, f)| f.attribute(None, "ref") != Some(reference.as_str()))
-        .map(|(at, f)| (at, with_attr(f, "ref", &reference)));
-    if let Some((at, filter)) = filter {
-        table = replace_child(&table, at, Node::Element(Arc::new(filter)));
+    if let Some(moved) = super::tables::with_ref(&table, &reference) {
+        table = moved;
     }
     Ok(Some(table))
 }

@@ -17,36 +17,38 @@ use ooxml_xml::{Element, Node};
 use std::collections::HashSet;
 use std::sync::Arc;
 
-/// The table whose root is `root` with its columns named after `sheet`'s header cells;
-/// `None` where nothing changes.
+/// The table whose root is `root` with its columns named after `sheet`'s header cells, and
+/// its `ref` (and its AutoFilter's) written back clean where junk followed the area
+/// (`A1:D4'`, read leniently as ooxml-edit reads it); `None` where nothing changes, a `ref`
+/// that is no area at all among it (0.1 left that table alone).
 ///
 /// # Errors
-/// [`SheetsError::Unsupported`] for a reference that is not a plain area (ooxml-edit reads
-/// some of those leniently), or a header cell that cannot be read.
+/// [`SheetsError::Unsupported`] for a header cell that cannot be read, or a header row count
+/// that is not a number.
 pub(crate) fn synced(
     root: &Element,
     sheet: &SheetEdit,
     strings: Option<&Strings>,
 ) -> Result<Option<Element>, SheetsError> {
-    let given = root.attribute(None, "ref").unwrap_or("");
-    let area = Area::parse(given).map_err(|_| SheetsError::Unsupported(format!("a table's reference {given:?}")))?;
-    if area.reference()? != given {
-        return Err(SheetsError::Unsupported(format!("a table's reference {given:?}")));
-    }
-    let headers = match root.attribute(None, "headerRowCount") {
+    let Ok(area) = Area::parse_lenient(root.attribute(None, "ref").unwrap_or("")) else {
+        return Ok(None);
+    };
+    let clean = with_ref(root, &area.reference()?);
+    let table = clean.as_ref().unwrap_or(root);
+    let headers = match table.attribute(None, "headerRowCount") {
         None => 1,
         Some(raw) => ooxml_xml::view::py_int(raw)
             .ok_or_else(|| SheetsError::Unsupported(format!("a table's header row count {raw:?}")))?,
     };
-    let Some((at, container)) = root.children().iter().enumerate().find_map(|(i, n)| {
+    let Some((at, container)) = table.children().iter().enumerate().find_map(|(i, n)| {
         n.as_element()
             .filter(|e| crate::items::is(e, "tableColumns"))
             .map(|e| (i, e))
     }) else {
-        return Ok(None);
+        return Ok(clean);
     };
     if headers == 0 {
-        return Ok(None);
+        return Ok(clean);
     }
     let mut taken: HashSet<String> = HashSet::new();
     let mut columns = (**container).clone();
@@ -95,7 +97,29 @@ pub(crate) fn synced(
             changed = true;
         }
     }
-    Ok(changed.then(|| replace_child(root, at, Node::Element(Arc::new(columns)))))
+    Ok(if changed {
+        Some(replace_child(table, at, Node::Element(Arc::new(columns))))
+    } else {
+        clean
+    })
+}
+
+/// The table whose root is `root` with its `ref` and its AutoFilter's `reference`
+/// (ooxml-edit's `Table._set_area`), each set only where it differs; `None` where neither does.
+pub(crate) fn with_ref(root: &Element, reference: &str) -> Option<Element> {
+    let mut table = None;
+    if root.attribute(None, "ref") != Some(reference) {
+        table = Some(with_attr(root, "ref", reference));
+    }
+    let current = table.as_ref().unwrap_or(root);
+    let filter = places(current, "autoFilter")
+        .next()
+        .filter(|(_, f)| f.attribute(None, "ref") != Some(reference))
+        .map(|(at, f)| (at, with_attr(f, "ref", reference)));
+    if let Some((at, filter)) = filter {
+        table = Some(replace_child(current, at, Node::Element(Arc::new(filter))));
+    }
+    table
 }
 
 /// The table whose root is `root` grown to `area` (0.1's `_grow`): its `ref`, and its

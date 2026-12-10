@@ -43,6 +43,16 @@ fn cells_and_areas() {
     assert_eq!(area.cells().count(), 9);
     assert_eq!(Area::parse("C3").unwrap().reference().unwrap(), "C3");
     assert_eq!(Area::parse("A1:B2'"), Err(AddressError::NotARange("A1:B2'".into())));
+    // ooxml-edit's lenient read of a table's ref: the range it starts with
+    for (text, read) in [
+        ("A1:C4'", "A1:C4"),
+        (" $C$4:A1junk", "A1:C4"),
+        ("B2:", "B2"),
+        ("B2:x9!", "B2:X9"),
+    ] {
+        assert_eq!(Area::parse_lenient(text).unwrap().reference().unwrap(), read, "{text}");
+    }
+    assert_eq!(Area::parse_lenient("'A1"), Err(AddressError::NotARange("'A1".into())));
 }
 
 #[test]
