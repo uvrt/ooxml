@@ -375,39 +375,70 @@ fn owner(rels: &str) -> String {
 }
 
 /// `calc_chain`: the calculation chain naming a cell of a checked sheet that holds no
-/// formula.
+/// formula. With no sheet checked (the open's baseline) there is nothing to compare an entry
+/// with, and the part is not read (decision `xlsx-calc-chain-at-open-2026-12-10`: 0.1 parsed
+/// it there, so an unreadable chain failed the open). Otherwise it is streamed, never built
+/// as a tree, and only an entry of a checked sheet is looked at.
 fn calc_chain(
     book: &Workbook,
     every: &[&SheetEntry],
     formulas: &HashMap<&str, HashSet<(u32, u32)>>,
     found: &mut Found,
 ) -> Result<(), SheetsError> {
+    if formulas.is_empty() {
+        return Ok(());
+    }
     let Some(part) = book.related("calcChain")? else {
         return Ok(());
     };
-    let Some(tree) = book.package().tree(&part)? else {
+    let package = book.package();
+    let Some(bytes) = package.read(&part)? else {
         return Ok(());
     };
+    // The first sheet with each id, and its formulas where it was checked; keyed as an
+    // entry's `i` reads, so an id below zero (which no `i` writes) is the one met by an
+    // entry before any `i`.
+    let mut by_id: HashMap<Option<u64>, (&SheetEntry, Option<&HashSet<(u32, u32)>>)> = HashMap::new();
+    for sheet in every {
+        if let Some(id) = sheet.id {
+            let cells = formulas.get(sheet.part.as_deref().unwrap_or_default());
+            by_id.entry(u64::try_from(id).ok()).or_insert((sheet, cells));
+        }
+    }
     let mut sheet_id: Option<u64> = None;
-    for node in tree.root().child_elements().filter(|n| n.name().local() == "c") {
-        if let Some(written) = node.attribute(None, "i") {
-            sheet_id = number(Some(written), true);
+    let mut missing: Vec<(&SheetEntry, u32, u32)> = Vec::new();
+    scan(&bytes, &package.limits().xml, |reader| {
+        let mut depth = 0usize;
+        while let Some(token) = reader.next()? {
+            match token {
+                Token::Start(tag) if depth == 1 => {
+                    if tag.name().local() == "c" {
+                        if let Some(written) = tag.attribute(None, "i") {
+                            sheet_id = number(Some(written), true);
+                        }
+                        let checked = by_id.get(&sheet_id);
+                        if let Some(&(sheet, Some(cells))) = checked {
+                            if let Some((letters, row)) = cell_reference(tag.attribute(None, "r").unwrap_or_default()) {
+                                let column = column_number(letters);
+                                if !cells.contains(&(row, column)) {
+                                    missing.push((sheet, row, column));
+                                }
+                            }
+                        }
+                    }
+                    reader.skip()?;
+                }
+                Token::Start(_) => depth += 1,
+                Token::End => depth = depth.saturating_sub(1),
+                _ => {}
+            }
         }
-        let sheet = every
-            .iter()
-            .find(|s| s.id.is_some() && s.id.and_then(|i| u64::try_from(i).ok()) == sheet_id);
-        let place = cell_reference(node.attribute(None, "r").unwrap_or_default());
-        let (Some(sheet), Some((letters, row))) = (sheet, place) else {
-            continue;
-        };
+        Ok(())
+    })
+    .map_err(|error| xml_error(&part, error))?;
+    for (sheet, row, column) in missing {
         let sheet_part = sheet.part.as_deref().unwrap_or_default();
-        let Some(cells) = formulas.get(sheet_part) else {
-            continue;
-        };
-        let column = column_number(letters);
-        if !cells.contains(&(row, column)) {
-            found.add("calc_chain", format_cell(&label(sheet), row, column), &part, sheet_part);
-        }
+        found.add("calc_chain", format_cell(&label(sheet), row, column), &part, sheet_part);
     }
     Ok(())
 }

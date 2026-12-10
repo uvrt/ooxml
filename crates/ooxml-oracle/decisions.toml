@@ -268,6 +268,10 @@ id = "xf-reuse-identical-2026-12-06"
 reason = "a written cell's identical cell format is reused, as Excel's own save converges on, where 0.1 appended a duplicate; main's E5-1b ruling"
 
 [[decision]]
+id = "xlsx-calc-chain-at-open-2026-12-10"
+reason = "a workbook's structure baseline at open, which checks no sheet's cells, does not read xl/calcChain.xml (only a checked sheet's formulas are compared with it): an unreadable chain no longer fails the open, where 0.1 parsed it there and raised; a changed sheet's check still reads it (unreadable_part); ph4-wbopen, the 200 ms workbook-open budget"
+
+[[decision]]
 id = "xlsx-delete-local-name-kept-2026-12-09"
 reason = "a name local to a deleted sheet that a formula elsewhere names (Lists!Loc) is kept as the workbook's, #REF!, unless the workbook has a name so called, and the formula names [0]!Loc, as Excel for Mac 16.106 saves it (excel/observations/delete-sheet-excel.json); 0.1 dropped the name and wrote #REF!; agent 31, E5-3b"
 

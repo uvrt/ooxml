@@ -2,7 +2,7 @@
 //! 0.1.43's `Workbook.validate` gives on the same parts (e52b differential, 2026-12-08).
 
 use super::{issues, CODES};
-use crate::Workbook;
+use crate::{SheetsError, Workbook};
 use ooxml_base::Limits;
 use ooxml_zip::{Method, NewEntry, Writer};
 use std::sync::Arc;
@@ -239,6 +239,27 @@ fn the_calculation_chain_names_formulas() {
             r#"<c r="C3"/><c r="B3"/><c r="A1" i="2"/>"#,
         )],
         &[("calc_chain", "Stock!B3", 1), ("calc_chain", "'Q3 sales'!A1", 1)],
+    );
+}
+
+#[test]
+fn the_calculation_chain_is_read_only_for_a_checked_sheet() {
+    // an entry nested deeper, or of a sheet not checked, is not compared
+    let book = damaged(&[(
+        "xl/calcChain.xml",
+        r#"<c r="C3"/>"#,
+        r#"<c r="C3"/><x><c r="B3" i="1"/></x><c r="A1" i="2"/><c r="B3" i="1"/>"#,
+    )]);
+    let s1 = [S1.to_owned()];
+    assert_eq!(found(&book, Some(&s1)), vec![("calc_chain".into(), "Stock!B3".into(), 1)]);
+    // with no sheet checked (the open's baseline) the chain is not read: one that is no XML
+    // fails only a check of a sheet (decision xlsx-calc-chain-at-open-2026-12-10)
+    let broken = damaged(&[("xl/calcChain.xml", r#"<c r="C3"/>"#, r#"<c r="C3">"#)]);
+    assert_eq!(found(&broken, Some(&[])), vec![]);
+    let error = issues(&broken, Some(&s1)).unwrap_err();
+    assert!(
+        matches!(&error, SheetsError::Package(ooxml_opc::OpcError::Xml { part, .. }) if part == "xl/calcChain.xml"),
+        "{error:?}"
     );
 }
 
