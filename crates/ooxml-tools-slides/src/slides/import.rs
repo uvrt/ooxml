@@ -12,12 +12,12 @@
 //!
 //! Must not: change the source deck, or change this one but through the call's editor.
 
-use super::{order, position, WHERE};
+use super::{order, place_again, position, WHERE};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
 use crate::text::write_notes;
 use ooxml_base::pyfmt::repr_str;
-use ooxml_slides::importing::{with_imported, Onto, SlideImport};
+use ooxml_slides::importing::{with_import_listed, with_imported, Onto, SlideImport};
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::{Deck, ShapeIndex, SlideEntry, Template};
 use ooxml_tools::{Done, Refusal, ToolError, WayOut};
@@ -40,11 +40,12 @@ pub(super) fn import(
     let entry = crate::place::slide_at(source, slide, "slide")?.clone();
     let deck = call.deck;
     let index = position(call, to, "to")?;
-    let (master, place) = place_for(deck, source, &entry, bring)?;
+    // (refused here as 0.1 refuses it, before anything is drawn; each prepare finds it again)
+    let (master, _) = place_for(deck, source, &entry, bring)?;
     let edit = ImportEdit {
         source,
         slide: &entry,
-        onto: place.onto(&entry),
+        bring,
         index,
         notes,
         language: &default_language(deck.package(), deck.presentation(), Some(call.language)),
@@ -303,7 +304,10 @@ fn shape_locals(deck: &Deck, entry: &SlideEntry) -> Vec<String> {
 struct ImportEdit<'a> {
     source: &'a Deck,
     slide: &'a SlideEntry,
-    onto: Onto<'a>,
+    /// Whether the source's layout comes in where this deck has none of its name: where it
+    /// goes is found by each prepare, on the version it runs on.
+    bring: bool,
+    /// Its place, from 0, checked again by each prepare; `None`: last.
     index: Option<usize>,
     notes: Option<&'a str>,
     language: &'a str,
@@ -311,29 +315,35 @@ struct ImportEdit<'a> {
 
 impl DeckEdit for ImportEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
-        let id = working
-            .new_slide_id()?
-            .ok_or_else(|| internal(&"every slide id from 256 to 2147483647 is taken"))?;
+        // where it goes and its place found again on the version this prepare runs on, and
+        // the slide copied in, before its id is drawn (0.1's order: a slide that cannot be
+        // copied is refused with nothing drawn)
+        let (_, place) = place_for(working.deck(), self.source, self.slide, self.bring)?;
+        let index = place_again(working, self.index, "to")?;
         let package = working.package_now()?;
         let deck = working.deck();
+        let presentation = deck.presentation().to_owned();
         let import = SlideImport {
-            presentation: deck.presentation(),
+            presentation: &presentation,
             source: self.source.package(),
             slide: &self.slide.part,
-            onto: self.onto,
-            slide_id: id,
-            index: self.index,
+            onto: place.onto(self.slide),
             language: self.language,
             size: deck.size(),
         };
-        let (package, made) = with_imported(&package, &import).map_err(|e| {
+        let refused = |e: ooxml_slides::SlidesError| {
             ToolError::refusal(
                 Refusal::InvalidArguments,
                 format!("s:{} cannot be imported: {e}", self.slide.id),
                 WayOut::one(Value::from("duplicate")),
             )
             .at("slide")
-        })?;
+        };
+        let (package, made) = with_imported(&package, &import).map_err(refused)?;
+        let id = working
+            .new_slide_id()?
+            .ok_or_else(|| internal(&"every slide id from 256 to 2147483647 is taken"))?;
+        let package = with_import_listed(&package, &presentation, &made.part, id, index).map_err(|e| internal(&e))?;
         let has_notes = ooxml_slides::new_parts::notes::notes_part(&package, &made.part).is_some();
         working.adopt(&package)?;
         crate::slide_refs::drop_slide_facts(working, &made.part)?;

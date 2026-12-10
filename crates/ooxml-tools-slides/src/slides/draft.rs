@@ -12,10 +12,11 @@ mod objects;
 mod outline;
 mod write;
 
-use super::{new_slide_in, position, WHERE};
+use super::{new_slide_in, place_again, position, WHERE};
 use crate::args::DraftSlides;
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
+use crate::place::layout_again;
 use crate::read::markdown::Inline;
 use crate::shapes::add_picture::Image;
 use build::{Build, Sheets};
@@ -84,7 +85,7 @@ fn drafted(args: &DraftSlides, call: &DeckCall<'_>) -> Result<Done<Value>, ToolE
         images: &images,
         pictures: call.pictures,
         layouts: &chosen,
-        start,
+        index,
         language: &default_language(deck.package(), deck.presentation(), Some(call.language)),
     };
     let edited = call.editor()?.run(&edit)?;
@@ -165,17 +166,26 @@ struct DraftEdit<'a> {
     drafts: &'a [SlideDraft],
     images: &'a Images,
     pictures: PictureInputs<'a>,
+    /// The layouts chosen, each found again by each prepare on the version it runs on.
     layouts: &'a [Template],
-    /// Where the first new slide goes, 0-based.
-    start: usize,
+    /// Where the first new slide goes, 0-based; `None`: last, where each prepare finds the end.
+    index: Option<usize>,
     language: &'a str,
 }
 
 impl DeckEdit for DraftEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
+        // the layouts and the place found again on the version this prepare runs on, before
+        // any id is drawn (a picture refused is refused after, as in 0.1)
+        let layouts = self
+            .layouts
+            .iter()
+            .map(|layout| layout_again(working.deck(), &layout.part, "markdown"))
+            .collect::<Result<Vec<_>, _>>()?;
+        let start = place_again(working, self.index, "at")?.unwrap_or(working.deck().slides().len());
         let mut made = Vec::new();
-        for (k, (draft, layout)) in self.drafts.iter().zip(self.layouts).enumerate() {
-            let (id, part) = new_slide_in(working, &layout.part, Some(self.start + k), self.language)?;
+        for (k, (draft, layout)) in self.drafts.iter().zip(&layouts).enumerate() {
+            let (id, part) = new_slide_in(working, &layout.part, Some(start + k), self.language)?;
             let sheets = sheets(working, layout)?;
             Build {
                 working: &mut *working,

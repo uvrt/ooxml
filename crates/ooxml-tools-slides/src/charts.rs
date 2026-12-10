@@ -16,7 +16,7 @@
 
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
-use crate::place::slide_at;
+use crate::place::{slide_again, slide_at};
 use crate::read::compact::kind_word;
 use crate::read::outline::{related, REL};
 use crate::shapes::emu;
@@ -119,10 +119,10 @@ impl GraphicWriter for DeckCharts<'_, '_> {
         read: &TryCall,
         plan: &(dyn Fn(&Found, &str) -> Result<E, ToolError> + Sync),
     ) -> Result<Written, ToolError> {
-        let shape = shape_at(self.call.deck, address, "target")?;
+        // (refused here where the call's deck has no such shape; each prepare finds it again)
+        shape_at(self.call.deck, address, "target")?;
         let language = self.deck_language();
         let edit = ChartEditing {
-            shape: &shape,
             address,
             read,
             plan,
@@ -160,7 +160,6 @@ impl GraphicWriter for DeckCharts<'_, '_> {
         }
         let insert = ChartInserting {
             slide: slide.id,
-            part: &slide.part,
             frame: Transform {
                 x: emu(x),
                 y: emu(y),
@@ -219,7 +218,8 @@ impl GraphicWriter for DeckCharts<'_, '_> {
 /// A chart edit of the frame `shape`, planned on the version it runs on (and again on a
 /// newer one), with the chart as the edit left it.
 struct ChartEditing<'a, E> {
-    shape: &'a Shape,
+    /// The chart's frame, as the call names it: found again by each prepare, on the version
+    /// it runs on.
     address: &'a str,
     read: &'a TryCall,
     plan: &'a (dyn Fn(&Found, &str) -> Result<E, ToolError> + Sync),
@@ -230,17 +230,20 @@ struct ChartEditing<'a, E> {
 
 impl<E: GraphicEdit<Out = Warnings>> DeckEdit for ChartEditing<'_, E> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
+        // the frame found again on the version this prepare runs on (another writer may have
+        // taken it, or its slide, out since the call read the deck)
+        let shape = &shape_at(working.deck(), self.address, "target")?;
         // the frame, read: the commit depends on its relationship to the chart
-        working.tree(&self.shape.part)?;
+        working.tree(&shape.part)?;
         let package = working.package_now()?;
-        let found = frame_graphic(&package, self.shape, self.address)?;
+        let found = frame_graphic(&package, shape, self.address)?;
         let edit = (self.plan)(&found, self.lang)?;
         let chart = match &found {
             Ok(graphic) => graphic.chart.clone(),
             Err(why) => return Err(ToolError::internal(why.said("edit"), WHERE)),
         };
-        let warnings = applied(working, &edit, &chart, (&self.shape.part, &self.shape.local), self.read)?;
-        let after = frame_graphic(&working.package_now()?, self.shape, self.address)?;
+        let warnings = applied(working, &edit, &chart, (&shape.part, &shape.local), self.read)?;
+        let after = frame_graphic(&working.package_now()?, shape, self.address)?;
         *self.after.lock().unwrap_or_else(PoisonError::into_inner) = Some(after);
         Ok(Value::from(warnings))
     }
@@ -251,8 +254,8 @@ impl<E: GraphicEdit<Out = Warnings>> DeckEdit for ChartEditing<'_, E> {
 /// graphic frame last in the slide's shape tree under an id from the ledger, then each
 /// finishing edit planned on the chart as the edit before left it; one step.
 struct ChartInserting<'a> {
+    /// The slide's id: its part found again by each prepare, on the version it runs on.
     slide: u32,
-    part: &'a str,
     frame: Transform,
     graphic: &'a (dyn NewGraphic + Sync),
     finish: &'a (dyn FinishGraphic + Sync),
@@ -264,8 +267,11 @@ struct ChartInserting<'a> {
 impl DeckEdit for ChartInserting<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let opc = |e: ooxml_opc::OpcError| ToolError::internal(e.to_string(), WHERE);
+        // the slide found again on the version this prepare runs on, before anything is made
+        // or drawn (a finishing step refused is refused after, as in 0.1)
+        let part = &slide_again(working.deck(), self.slide, "target")?.part.clone();
         let package = working.package_now()?;
-        let (chart, book) = new_part_names(&package, self.part);
+        let (chart, book) = new_part_names(&package, part);
         // the names chosen stay free only while no other edit takes them
         working.depends_on(&chart);
         working.depends_on(&book);
@@ -279,10 +285,10 @@ impl DeckEdit for ChartInserting<'_> {
         let made = with_declared(&package.with_bytes(&book, bytes), &book, WORKBOOK_CONTENT_TYPE).map_err(opc)?;
         let made = with_override(&made.with_new_tree(&chart, tree), &chart, CHART_CONTENT_TYPE).map_err(opc)?;
         let (made, _) = with_relationship(&made, &chart, WORKBOOK_RELATIONSHIP, &book).map_err(opc)?;
-        let (made, rid) = with_relationship(&made, self.part, CHART_RELATIONSHIP, &chart).map_err(opc)?;
+        let (made, rid) = with_relationship(&made, part, CHART_RELATIONSHIP, &chart).map_err(opc)?;
         working.adopt(&made)?;
         let id = working
-            .new_shape_ids(&LedgerKey::Slide(self.slide), self.part, 1)?
+            .new_shape_ids(&LedgerKey::Slide(self.slide), part, 1)?
             .first()
             .copied()
             .ok_or_else(|| ToolError::internal("the ledger drew no id", WHERE))?;
@@ -293,17 +299,17 @@ impl DeckEdit for ChartInserting<'_> {
             frame: self.frame,
             language: "",
         };
-        let tree = working.tree(self.part)?;
+        let tree = working.tree(part)?;
         let root = with_shape_added(tree.root(), chart_frame(&shape, &rid))
-            .ok_or_else(|| ToolError::internal(format!("{} has no shape tree", self.part), WHERE))?;
-        working.put(self.part, tree.with_root(Arc::new(root)));
+            .ok_or_else(|| ToolError::internal(format!("{part} has no shape tree"), WHERE))?;
+        working.put(part, tree.with_root(Arc::new(root)));
         let local = id.to_string();
         let frame = format!("{}.{local}", self.slide);
         let mut warnings = Vec::new();
         let mut done = 0;
         while let Some(edit) = self.finish.next(done, &working.package_now()?, &chart, &frame) {
             let edit = edit.map_err(|error| graphic_refusal(error, self.read))?;
-            warnings.extend(applied(working, &edit, &chart, (self.part, &local), self.read)?);
+            warnings.extend(applied(working, &edit, &chart, (part, &local), self.read)?);
             done += 1;
         }
         let root = working.tree(&chart)?;

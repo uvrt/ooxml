@@ -11,6 +11,7 @@ use super::{internal, placeholder_of, refused};
 use crate::args::EditMaster;
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
+use crate::place::{layout_again, slide_again};
 use crate::read::read_slides::slide_numbers;
 use crate::read::sheet::box_pt;
 use crate::shapes::emu;
@@ -89,7 +90,6 @@ pub(super) fn add_placeholder(args: &EditMaster, call: &DeckCall<'_>) -> Result<
         name: args.text.as_deref().filter(|n| !n.is_empty()),
         existing: existing.as_ref(),
         slides: &chosen_slides,
-        on_it: &on_it,
         language: &language,
     };
     let edited = call.editor()?.run(&edit)?;
@@ -256,21 +256,35 @@ struct PlaceholderEdit<'a> {
     frame: Option<(i64, i64, i64, i64)>,
     name: Option<&'a str>,
     existing: Option<&'a Existing>,
+    /// The slides given: each found again by each prepare, on the version it runs on, with
+    /// the layout and the slides on it.
     slides: &'a [&'a SlideEntry],
-    on_it: &'a [&'a SlideEntry],
     language: &'a str,
 }
 
 impl DeckEdit for PlaceholderEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
-        let key = working
-            .deck()
-            .layouts()
-            .map_err(|e| internal(&e))?
-            .into_iter()
-            .find(|t| t.part == self.layout)
-            .map(|t| t.key.to_string())
-            .unwrap_or_default();
+        // the layout, its slides and the slides given found again on the version this prepare
+        // runs on, before any id is drawn: one another writer deleted, or moved to another
+        // layout, is refused with nothing drawn
+        let deck = working.deck();
+        let key = layout_again(deck, self.layout, "target")?.key.to_string();
+        let on_it: Vec<SlideEntry> = deck
+            .slides()
+            .iter()
+            .filter(|s| s.layout.as_deref() == Some(self.layout))
+            .cloned()
+            .collect();
+        let slides = self
+            .slides
+            .iter()
+            .map(|s| slide_again(deck, s.id, "slides").cloned())
+            .collect::<Result<Vec<_>, _>>()?;
+        strays(
+            &slides.iter().collect::<Vec<_>>(),
+            &on_it.iter().collect::<Vec<_>>(),
+            &key,
+        )?;
         let (local, name, idx, frame) = match self.existing {
             Some(found) => (found.local.clone(), found.name.clone(), found.idx, found.frame),
             None => self.added(working)?,
@@ -280,11 +294,11 @@ impl DeckEdit for PlaceholderEdit<'_> {
             None => Which::Title,
         };
         let mut added = Vec::new();
-        for slide in self.slides {
+        for slide in &slides {
             added.push(Value::from(self.copied(working, slide, &which)?));
         }
         let mut without = Vec::new();
-        for slide in self.on_it {
+        for slide in &on_it {
             let tree = working.tree(&slide.part)?;
             let has = top_shapes(tree.root())
                 .filter_map(placeholder_of)

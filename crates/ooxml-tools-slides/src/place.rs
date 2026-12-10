@@ -7,7 +7,7 @@
 //! Must not: read a shape, or change the deck.
 
 use ooxml_base::pyfmt::repr_str;
-use ooxml_slides::{Deck, LedgerKey, Sheet, SlideEntry};
+use ooxml_slides::{Deck, LedgerKey, Sheet, SlideEntry, Template};
 use ooxml_tools::{Refusal, ToolError, WayOut};
 use serde_json::Value;
 
@@ -35,6 +35,59 @@ impl Host {
     pub(crate) fn address(&self, local: &str) -> String {
         format!("{}.{local}", self.sheet)
     }
+
+    /// This host found again on `deck`, the version a prepare runs on (another writer may
+    /// have taken it out, or another editor's version moved it, since the call read the
+    /// deck): its slide by id, its layout or master by key. A prepare finds its target again
+    /// before it draws an id, so a host gone is refused with nothing drawn.
+    ///
+    /// # Errors
+    /// `not_found` at `field` where it is gone ([`slide_again`], [`host_at`]).
+    pub(crate) fn again(&self, deck: &Deck, field: &str) -> Result<Host, ToolError> {
+        match self.sheet {
+            Sheet::Slide(id) => Ok(Host {
+                part: slide_again(deck, id, field)?.part.clone(),
+                sheet: self.sheet.clone(),
+                key: self.key.clone(),
+            }),
+            _ => host_at(deck, &self.sheet.to_string(), field),
+        }
+    }
+}
+
+/// The slide `id` a call named, found again on `deck`, the version a prepare runs on.
+///
+/// # Errors
+/// `not_found` at `field` where another writer took it out after the call read it, as where
+/// the call read it so (listing the slides there are).
+pub(crate) fn slide_again<'d>(deck: &'d Deck, id: u32, field: &str) -> Result<&'d SlideEntry, ToolError> {
+    deck.slide(id)
+        .ok_or_else(|| crate::text::missing_slide(deck, &id.to_string(), &format!("s:{id}"), field))
+}
+
+/// The layout `part` a call chose, found again on `deck`, the version a prepare runs on.
+///
+/// # Errors
+/// `not_found` at `field` where it was deleted after the call read the deck, listing the
+/// layouts there are; a deck whose layouts cannot be read, as an internal error.
+pub(crate) fn layout_again(deck: &Deck, part: &str, field: &str) -> Result<Template, ToolError> {
+    let layouts = deck
+        .layouts()
+        .map_err(|e| ToolError::internal(e.to_string(), "tools-slides:place"))?;
+    if let Some(found) = layouts.iter().find(|t| t.part == part) {
+        return Ok(found.clone());
+    }
+    let options = layouts
+        .iter()
+        .take(50)
+        .map(|t| Value::from(format!("{} ({})", t.key, t.name)))
+        .collect();
+    Err(ToolError::refusal(
+        Refusal::NotFound,
+        format!("the layout {} was deleted since the call read the deck", repr_str(part)),
+        WayOut::options(options).unwrap_or_else(|| WayOut::one(Value::from("describe"))),
+    )
+    .at(field))
 }
 
 /// The slide `address` names (`s:256`, or the bare `256`), as 0.1's `slide`; the refusal at
@@ -110,3 +163,6 @@ pub(crate) fn host_at(deck: &Deck, address: &str, field: &str) -> Result<Host, T
 fn digits(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit())
 }
+
+#[cfg(test)]
+mod tests;

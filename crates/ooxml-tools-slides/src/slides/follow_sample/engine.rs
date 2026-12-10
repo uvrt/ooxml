@@ -23,6 +23,7 @@ use crate::args::FollowSampleRemove;
 use crate::checks::Measuring;
 use crate::edit::{DeckEdit, Working};
 use crate::like_shapes::top_elements;
+use crate::place::slide_again;
 use ooxml_slides::copies_of::{identities, telling, Telling};
 use ooxml_slides::matching::{match_shapes, SlideShape};
 use ooxml_slides::{Deck, ShapeIndex};
@@ -141,17 +142,14 @@ impl DeckEdit for Follow<'_> {
         let internal = |e: &dyn std::fmt::Display| ToolError::internal(e.to_string(), WHERE);
         let deck = working.deck().clone();
         let sample_deck = self.other.unwrap_or(&deck);
-        let sample = sample_deck
-            .slide(self.sample)
-            .ok_or_else(|| internal(&format!("no sample s:{}", self.sample)))?;
+        // the sample and the copies found again by id on the version this prepare runs on,
+        // before any id is drawn: one another writer took out is refused with nothing drawn
+        let sample = slide_again(sample_deck, self.sample, "sample")?;
         let sample_shapes = top_elements(sample_deck, &sample.part)?;
         let layouts = SameLayout::new(sample_deck, sample, self.other.is_none(), &deck);
         let mut copies = Vec::new();
         for id in &self.copies {
-            let entry = deck
-                .slide(*id)
-                .ok_or_else(|| internal(&format!("no copy s:{id}")))?
-                .clone();
+            let entry = slide_again(&deck, *id, "copies")?.clone();
             let shapes = top_elements(&deck, &entry.part)?;
             let loose = identities(&shapes.iter().map(|(s, _)| s.clone()).collect::<Vec<_>>(), true);
             copies.push((entry, shapes, loose));

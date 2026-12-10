@@ -13,6 +13,7 @@
 use crate::args::{AddSlide, ManageSlides, ManageSlidesAction};
 use crate::call::{not_supported, DeckCall};
 use crate::edit::{DeckEdit, Working};
+use crate::place::layout_again;
 use crate::read::describe::slide_content_area;
 use crate::read::sheet::box_pt;
 use crate::shapes::frames::slide_bounds;
@@ -106,6 +107,28 @@ fn position(call: &DeckCall<'_>, at: Option<i64>, field: &str) -> Result<Option<
     }
 }
 
+/// The 0-based place `index` a call read ([`position`]; `None`: last), checked again on the
+/// version a prepare runs on, before any id is drawn: another writer may have taken slides
+/// out since the call read the list.
+///
+/// # Errors
+/// `invalid_arguments` at `field` for a place past the end of the list as it is now.
+fn place_again(working: &Working, index: Option<usize>, field: &str) -> Result<Option<usize>, ToolError> {
+    let last = working.deck().slides().len() + 1;
+    match index {
+        Some(index) if index >= last => Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            format!(
+                "position {}; from 1 to {last} now: another writer took slides out since the call read the deck",
+                index + 1
+            ),
+            WayOut::one(Value::from(last)),
+        )
+        .at(field)),
+        other => Ok(other),
+    }
+}
+
 /// 0.1's refusal of a position out of `1..=last`, with its `id_hint`; the way out is the
 /// call made again at the position the number is a slide's id of, else at `last` (rule 2).
 fn out_of_range(call: &DeckCall<'_>, at: i64, last: usize, field: &str) -> ToolError {
@@ -146,7 +169,12 @@ impl DeckEdit for AddSlideEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let internal = |e: &dyn std::fmt::Display| ToolError::internal(e.to_string(), WHERE);
         let (layout_part, layout_name) = self.layout;
-        let (id, part) = new_slide_in(working, layout_part, self.index, self.language)?;
+        // the layout and the place found again on the version this prepare runs on, before
+        // the slide's id is drawn (a title or body the layout has no placeholder for is
+        // refused after it, as in 0.1)
+        layout_again(working.deck(), layout_part, "layout")?;
+        let index = place_again(working, self.index, "at")?;
+        let (id, part) = new_slide_in(working, layout_part, index, self.language)?;
         let shapes = top_placeholders(&working.tree(&part)?);
         let found = |local: &str| Found {
             part: part.clone(),
@@ -607,17 +635,7 @@ impl DeckEdit for SlideListEdit<'_> {
                     return Err(gone(working, *source));
                 };
                 let part = slides.get(at).map(|s| s.part.clone()).unwrap_or_default();
-                let count = slides.len();
-                let index = index.unwrap_or(at + 1);
-                if index > count {
-                    // (a place the call read in a list another writer shortened since)
-                    return Err(ToolError::refusal(
-                        Refusal::InvalidArguments,
-                        format!("to {index} is past the end of the {count} slides"),
-                        WayOut::one(Value::from("describe")),
-                    )
-                    .at("to"));
-                }
+                let index = place_again(working, *index, "to")?.unwrap_or(at + 1);
                 let package = working.package_now()?;
                 // the copy is made of the slide, its relationships and its notes page as they are
                 working.depends_on(&part);

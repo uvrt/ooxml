@@ -7,14 +7,15 @@
 //!
 //! Must not: write a layout or its master's list (`ooxml_slides::layout_list`).
 
-use super::{internal, refused};
+use super::{internal, refused, Again};
 use crate::args::EditMaster;
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
+use crate::place::layout_again;
 use crate::slides::set_layout::chosen;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_slides::layout_list::{with_layout_added, with_layout_duplicated, with_layout_renamed, without_layout};
-use ooxml_slides::{Deck, Sheet, Template};
+use ooxml_slides::{Deck, Sheet, SlideEntry, Template};
 use ooxml_tools::{Done, Refusal, ToolError, WayOut};
 use serde_json::{json, Map, Value};
 
@@ -103,6 +104,48 @@ pub(super) fn delete_layout(args: &EditMaster, call: &DeckCall<'_>) -> Result<Do
         Some(to) => Some(layout_of(deck, Some(to), "reassign_to")?),
         None => None,
     };
+    let onto = onto.as_ref().map(|o| o.part.as_str());
+    let again = Again {
+        tool: call.tool,
+        arguments: call.arguments,
+    };
+    // refused here as 0.1 refuses it; each prepare checks again on the version it runs on
+    deletable(deck, &layout, onto, again)?;
+    let edit = LayoutEdit::Delete {
+        layout: &layout.part,
+        onto,
+        again,
+    };
+    let out = call.editor()?.run(&edit)?.out;
+    let mut done = Done::new(format!("Deleted layout {} {}", layout.key, repr_str(&layout.name)));
+    done.removed.push(layout.key.to_string());
+    let mut data = Map::new();
+    data.insert("layouts".into(), field(&out, "layouts"));
+    let moved: Vec<String> = field(&out, "moved")
+        .as_array()
+        .map(|m| m.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+        .unwrap_or_default();
+    if !moved.is_empty() {
+        // 0.1's `call.touch` of each slide moved: its checks measure them
+        done.checked.extend(moved.iter().cloned());
+        data.insert("moved".into(), Value::from(moved));
+    }
+    done.data = Some(Value::Object(data));
+    Ok(done)
+}
+
+/// The slides on `layout` in `deck`, which deleting it moves to the layout `onto`: refused as
+/// 0.1 refuses the delete -- a layout in use with nowhere to move its slides, moved onto
+/// itself, or its master's only layout.
+///
+/// # Errors
+/// Those refusals, their way out the call made again (`again`).
+fn deletable(
+    deck: &Deck,
+    layout: &Template,
+    onto: Option<&str>,
+    again: Again<'_>,
+) -> Result<Vec<SlideEntry>, ToolError> {
     let master = layout.master.clone().unwrap_or_default();
     let siblings: Vec<Template> = layouts(deck)?
         .into_iter()
@@ -112,10 +155,11 @@ pub(super) fn delete_layout(args: &EditMaster, call: &DeckCall<'_>) -> Result<Do
         .iter()
         .find(|l| l.part != layout.part)
         .map(|l| l.key.to_string());
-    let using: Vec<_> = deck
+    let using: Vec<SlideEntry> = deck
         .slides()
         .iter()
         .filter(|s| s.layout.as_deref() == Some(layout.part.as_str()))
+        .cloned()
         .collect();
     if !using.is_empty() && onto.is_none() {
         let ids: Vec<String> = using.iter().map(|s| format!("s:{}", s.id)).collect();
@@ -126,49 +170,18 @@ pub(super) fn delete_layout(args: &EditMaster, call: &DeckCall<'_>) -> Result<Do
             repr_str(&layout.name),
             ids.join(", ")
         );
-        return Err(refused(
-            call,
-            message,
-            None,
-            "reassign_to",
-            Value::from(other.unwrap_or_default()),
-        ));
+        return Err(again.refused(message, None, "reassign_to", Value::from(other.unwrap_or_default())));
     }
-    if onto.as_ref().is_some_and(|o| o.part == layout.part) {
+    if onto == Some(layout.part.as_str()) {
         let message = "reassign_to is the layout being deleted".to_owned();
-        return Err(refused(
-            call,
-            message,
-            None,
-            "reassign_to",
-            Value::from(other.unwrap_or_default()),
-        ));
+        return Err(again.refused(message, None, "reassign_to", Value::from(other.unwrap_or_default())));
     }
     if siblings.len() == 1 {
         let message = format!("{} is its master's only layout", layout.key);
         let way_out = WayOut::one(Value::from("add_layout"));
         return Err(ToolError::refusal(Refusal::InvalidArguments, message, way_out));
     }
-    let moving: Vec<&str> = using.iter().map(|s| s.part.as_str()).collect();
-    let edit = LayoutEdit::Delete {
-        master: &master,
-        layout: &layout.part,
-        moving: &moving,
-        onto: onto.as_ref().map(|o| o.part.as_str()),
-    };
-    let out = call.editor()?.run(&edit)?.out;
-    let mut done = Done::new(format!("Deleted layout {} {}", layout.key, repr_str(&layout.name)));
-    done.removed.push(layout.key.to_string());
-    let mut data = Map::new();
-    data.insert("layouts".into(), field(&out, "layouts"));
-    if !using.is_empty() {
-        let moved: Vec<String> = using.iter().map(|s| format!("s:{}", s.id)).collect();
-        // 0.1's `call.touch` of each slide moved: its checks measure them
-        done.checked.extend(moved.iter().cloned());
-        data.insert("moved".into(), Value::from(moved));
-    }
-    done.data = Some(Value::Object(data));
-    Ok(done)
+    Ok(using)
 }
 
 /// What the edit returned under `name`.
@@ -242,22 +255,30 @@ enum LayoutEdit<'a> {
         layout: &'a str,
         name: &'a str,
     },
+    /// The layout deleted, its slides moved to `onto`: which slides, and whether it may
+    /// be deleted, found by each prepare on the version it runs on.
     Delete {
-        master: &'a str,
         layout: &'a str,
-        moving: &'a [&'a str],
         onto: Option<&'a str>,
+        again: Again<'a>,
     },
 }
 
 impl DeckEdit for LayoutEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let package = working.package_now()?;
-        let presentation = working.deck().presentation().to_owned();
+        let deck = working.deck().clone();
+        let presentation = deck.presentation().to_owned();
         let failed = |e: ooxml_slides::SlidesError| internal(&e);
         let mut out = Map::new();
+        // the layouts and the master named found again on the version this prepare runs on
+        // (another writer may have deleted one since the call read the deck)
         let after = match *self {
             LayoutEdit::Add { master, name, after } => {
+                master_again(&deck, master)?;
+                if let Some(after) = after {
+                    layout_again(&deck, after, "target")?;
+                }
                 working.depends_on(master);
                 let (listed, shapes) =
                     with_layout_added(&package, &presentation, master, name, after).map_err(failed)?;
@@ -271,6 +292,7 @@ impl DeckEdit for LayoutEdit<'_> {
                 listed.package
             }
             LayoutEdit::Duplicate { master, layout, name } => {
+                layout_again(&deck, layout, "target")?;
                 working.depends_on(master);
                 working.depends_on(layout);
                 let listed = with_layout_duplicated(&package, &presentation, master, layout, name).map_err(failed)?;
@@ -279,20 +301,25 @@ impl DeckEdit for LayoutEdit<'_> {
                 listed.package
             }
             LayoutEdit::Rename { layout, name } => {
+                layout_again(&deck, layout, "target")?;
                 working.depends_on(layout);
                 with_layout_renamed(&package, layout, name).map_err(failed)?
             }
-            LayoutEdit::Delete {
-                master,
-                layout,
-                moving,
-                onto,
-            } => {
-                working.depends_on(master);
-                for slide in moving {
+            LayoutEdit::Delete { layout, onto, again } => {
+                let found = layout_again(&deck, layout, "target")?;
+                if let Some(onto) = onto {
+                    layout_again(&deck, onto, "reassign_to")?;
+                }
+                let using = deletable(&deck, &found, onto, again)?;
+                let master = found.master.clone().unwrap_or_default();
+                working.depends_on(&master);
+                let moving: Vec<&str> = using.iter().map(|s| s.part.as_str()).collect();
+                for slide in &moving {
                     working.depends_on(slide);
                 }
-                without_layout(&package, master, layout, moving, onto).map_err(failed)?
+                let moved: Vec<String> = using.iter().map(|s| format!("s:{}", s.id)).collect();
+                out.insert("moved".into(), Value::from(moved));
+                without_layout(&package, &master, layout, &moving, onto).map_err(failed)?
             }
         };
         working.adopt(&after)?;
@@ -311,4 +338,16 @@ impl DeckEdit for LayoutEdit<'_> {
         out.insert("layouts".into(), Value::Array(listed));
         Ok(Value::Object(out))
     }
+}
+
+/// The master `part` a call chose, found again on `deck`, the version a prepare runs on.
+///
+/// # Errors
+/// `not_found` where it is gone since the call read the deck.
+fn master_again(deck: &Deck, part: &str) -> Result<(), ToolError> {
+    if deck.masters().map_err(|e| internal(&e))?.iter().any(|m| m.part == part) {
+        return Ok(());
+    }
+    let message = format!("the master {} was removed since the call read the deck", repr_str(part));
+    Err(ToolError::refusal(Refusal::NotFound, message, WayOut::one(Value::from("describe"))).at("target"))
 }

@@ -163,7 +163,9 @@ impl DeckEdit for Continued<'_> {
         let Sheet::Slide(host_id) = spec.host.sheet else {
             return Err(ToolError::internal("continue on a template", WHERE));
         };
-        let mut host = spec.host.clone();
+        // the slide found again on the version this prepare runs on, before any id is drawn:
+        // one another writer took out is refused with nothing drawn
+        let mut host = spec.host.again(working.deck(), "slide")?;
         let (mut pages, mut created, mut first_table) = (Vec::new(), Vec::new(), None);
         for (n, page) in self.pages.iter().enumerate() {
             if n > 0 {
@@ -181,14 +183,13 @@ impl DeckEdit for Continued<'_> {
                 .collect();
             let height: i64 = heights.iter().sum();
             let mut paged = spec.clone();
-            paged.host = host.clone();
             paged.rows = rows.len();
             paged.data = rows
                 .iter()
                 .map(|r| spec.data.get(*r).cloned().unwrap_or_default())
                 .collect();
             paged.frame.cy = height;
-            let found = build(working, &paged, self.language)?;
+            let found = build(working, &paged, &host, self.language)?;
             let stored: Vec<(usize, i64)> = heights.iter().copied().enumerate().collect();
             change_shape(working, &found.part, &found.local, |shape, _| {
                 with_table(shape, |table| model::set_row_heights(table, &stored));
