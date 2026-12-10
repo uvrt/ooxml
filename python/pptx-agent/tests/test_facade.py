@@ -62,6 +62,31 @@ def _name(definition: dict) -> str:
     return definition.get("name") or definition.get("function", {}).get("name", "")
 
 
+def _kept(value: Any) -> Any:
+    """``value`` without the changed tools' definitions, at any depth (a provider's namespace
+    holds its group's tools)."""
+    if isinstance(value, list):
+        return [_kept(v) for v in value if not (isinstance(v, dict) and _name(v) in CHANGED)]
+    if isinstance(value, dict):
+        return {k: _kept(v) for k, v in value.items()}
+    return value
+
+
+def _named(value: Any, tool: str | None = None) -> list:
+    """Every definition in ``value`` (its namespaces' too), in order; ``tool``'s only where given."""
+    out = []
+    if isinstance(value, list):
+        for item in value:
+            out.extend(_named(item, tool))
+    elif isinstance(value, dict):
+        if _name(value) and value.get("type") != "namespace" and tool in (None, _name(value)):
+            out.append(value)
+        for item in value.values():
+            if isinstance(item, list):
+                out.extend(_named(item, tool))
+    return out
+
+
 def _sent_and_frozen(toolbox, name: str) -> tuple[list, list]:
     provider = name.split(".")[0]
     sent = toolbox.definitions(provider) if SENT[name] else toolbox.definitions(provider, defer=False)
@@ -72,10 +97,9 @@ def _sent_and_frozen(toolbox, name: str) -> tuple[list, list]:
 def test_the_definitions_are_pptx_agent_0_1s_byte_for_byte(toolbox, name):
     sent, frozen = _sent_and_frozen(toolbox, name)
     # every tool still sent, in its place; the changed ones held by the committed specs
-    assert [_name(d) for d in sent] == [_name(d) for d in frozen]
-    kept = lambda definitions: [d for d in definitions if _name(d) not in CHANGED]
-    assert (json.dumps(kept(sent), indent=1, ensure_ascii=False)
-            == json.dumps(kept(frozen), indent=1, ensure_ascii=False))
+    assert [_name(d) for d in _named(sent)] == [_name(d) for d in _named(frozen)]
+    assert (json.dumps(_kept(sent), indent=1, ensure_ascii=False)
+            == json.dumps(_kept(frozen), indent=1, ensure_ascii=False))
 
 
 @pytest.mark.parametrize("tool", sorted(CHANGED))
@@ -84,7 +108,7 @@ def test_a_tool_listed_as_changed_still_differs_from_0_1(toolbox, tool):
     differs = []
     for name in SENT:
         sent, frozen = _sent_and_frozen(toolbox, name)
-        differs.append([d for d in sent if _name(d) == tool] != [d for d in frozen if _name(d) == tool])
+        differs.append(_named(sent, tool) != _named(frozen, tool))
     assert any(differs), f"{tool} is 0.1's again: take it out of changed-definitions.toml"
 
 
