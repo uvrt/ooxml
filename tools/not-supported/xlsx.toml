@@ -1,0 +1,27 @@
+# Forms xlsx-agent's workbook tools refuse as not supported yet (ToolError::not_supported, code
+# `refused`, the form in details.not_supported), as known-differences.toml's [[not_supported]]
+# names Word's.  `form` is a glob on the form (fnmatch, case-sensitive); `cause` says why, for
+# whoever ports it.  tools/release_refusals.py says each for the team (BOOK); a test
+# (tools/test_release_refusals.py) holds this list to the forms the workbook crates' source
+# refuses in, both ways: a lane that serves a form removes its entry, one that adds a form adds
+# it.
+
+[[not_supported]]
+form = "xlsx_read of a dataset"
+cause = """read::found's guard on a d: address: xlsx_read reads a dataset before it addresses the \
+workbook (E3-2), and a trace's first values take no refusal, so no call reaches it"""
+
+[[not_supported]]
+form = "* on a dataset"
+cause = """a workbook tool called without doc that reads no dataset alone (ooxml-session-sheets \
+without_document: xlsx_read, xlsx_query and xlsx_derive of a d: are answered; anything else is \
+refused naming the tools a workbook is served by)"""
+
+[[not_supported]]
+form = "another editor's version of a xlsx document"
+cause = """co-authoring refresh of a workbook: ooxml-session-sheets keeps Format::refresh's default \
+(SessionError::NoRefresh); Phase 5"""
+
+[[not_supported]]
+form = "the changes feed of a xlsx document"
+cause = "the live changes feed of a workbook: no feed for the kind (ooxml-session feed, FeedError::NoFeed); Phase 5"

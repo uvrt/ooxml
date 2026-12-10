@@ -21,9 +21,9 @@ Prints Markdown, for the team that calls the tools:
   no definitions at REF gets its count.  Then the tools a package offers only with an
   option (CONDITIONAL, a folder of the definitions the option adds or changes), when those
   changed since REF: each with what it adds over the plain definitions, and how it changed.
-- **Refused at this release, returning later**: the forms ``[[not_supported]]`` in KNOWN
-  names that a call through docx-agent's Toolbox is refused in, each said for the team
-  (release_refusals.READER, not the cause written for whoever ports it); the refusal itself
+- **Refused at this release, returning later**: per package, the forms its ``[[not_supported]]``
+  file declares that a call through its Toolbox is refused in, each said for the team
+  (release_refusals.READERS, not the cause written for whoever ports it); the refusal itself
   names the call that works.
 - links to the support matrices (SUPPORTED);
 - a table of the distributions (the six packages, the font bundle and ooxml-core), each
@@ -79,11 +79,10 @@ SPECS = {"docx-agent": "crates/ooxml-tools-word/tests/golden",
 #: (ooxml-session-word's tests/integration/registry.rs for docx-agent's catalogue).
 CONDITIONAL = {"docx-agent": {"with an asset catalogue (`docx_format(assets=...)`)":
                               "crates/ooxml-tools-word/tests/golden/assets"}}
-#: The forms the tools refuse as not supported yet (``[[not_supported]]``).
-KNOWN = "crates/ooxml-oracle/known-differences.toml"
 #: The support matrices the notes link to.
 SUPPORTED = ["python/docx-agent/src/docx_agent/tools/SUPPORTED.md",
-             "python/pptx-agent/src/pptx_agent/tools/SUPPORTED.md"]
+             "python/pptx-agent/src/pptx_agent/tools/SUPPORTED.md",
+             "python/xlsx-agent/src/xlsx_agent/tools/SUPPORTED.md"]
 
 #: The packages the team calls, and the Rust core their tools run on: their changes lead
 #: "Changed and fixed".
@@ -451,18 +450,6 @@ def conditional_lines(plain: dict[str, dict[str, Argument]], option: str,
     return lines
 
 
-def refused(path: Path) -> list[str]:
-    """What is refused, for the team: release_refusals.READER of each ``[[not_supported]]``
-    form, each said once; a form READER says ``None`` of is not listed."""
-    forms = [e["form"] for e in tomllib.loads(path.read_text(encoding="utf-8")).get("not_supported", [])
-             if "form" in e]
-    unsaid = [form for form in forms if form not in release_refusals.READER]
-    if unsaid:
-        raise ValueError(f"tools/release_refusals.py does not say what these forms refuse: {unsaid}")
-    said = [release_refusals.READER[form] for form in forms]
-    return list(dict.fromkeys(text for text in said if text is not None))
-
-
 def changes(tag: str, since: str | None) -> str:
     """The notes' sections above the versions table."""
     tagged = _git("rev-parse", "--verify", "--quiet", f"refs/tags/{tag}") is not None
@@ -491,11 +478,12 @@ def changes(tag: str, since: str | None) -> str:
                 diff += conditional_lines(plain, option, specs_at(since, extra), specs_at(head, extra))
             parts += [f"**{package}**", "", *(diff or ["- none"]), ""]
     parts += ["## Refused at this release, returning later", "",
-              ("docx-agent's Word tools refuse these calls as not supported yet (code `refused`, the form in "
+              ("The tools refuse these calls as not supported yet (code `refused`, the form in "
                "`details.not_supported`); each refusal names a call that works instead (`try_call`) or "
                "lists what is supported (`valid_options`)."), ""]
-    parts += [f"- {text}." for text in refused(ROOT / KNOWN)] or ["- none"]
-    parts += ["", ("Other, rarer forms may be refused too; each such refusal names the form and its way out. "
+    for package, said in release_refusals.listed().items():
+        parts += [f"**{package}**", "", *([f"- {text}." for text in said] or ["- none"]), ""]
+    parts += [("Other, rarer forms may be refused too; each such refusal names the form and its way out. "
                    "Each tool's SUPPORTED.md, linked below, is the full list.")]
     links = [f"[{Path(p).parts[1]}](https://github.com/{REPO}/blob/{tag if tagged else 'main'}/{p})"
              for p in SUPPORTED if (ROOT / p).exists()]

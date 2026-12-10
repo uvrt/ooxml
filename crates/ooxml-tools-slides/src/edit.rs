@@ -123,6 +123,9 @@ pub struct Reads {
     /// as they were: the commit depends on no part so named being taken away beside it,
     /// which may drop that `Default` (the session's `DeckKey::NamedGone`).
     pub defaulted: BTreeSet<String>,
+    /// Whether the edit weighed every tags part of the deck (the slide numbers written by
+    /// reference, kept current): the commit depends on each (the session's `DeckKey::Tags`).
+    pub tags: bool,
 }
 
 /// A part as an edit wrote it.
@@ -394,6 +397,12 @@ impl Working {
             Some(package) => self.adopt(package),
             None => Ok(()),
         }
+    }
+
+    /// The edit weighed every tags part of the deck (each slide number written by reference,
+    /// [`crate::slide_refs::keep_current`]): its commit depends on every tags part there is.
+    pub fn depends_on_tags(&mut self) {
+        self.reads.tags = true;
     }
 
     /// The edit kept or dropped the `Default` of each of `extensions` as some part, or

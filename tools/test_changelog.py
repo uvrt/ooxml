@@ -454,26 +454,36 @@ class ReleaseNotesTest(unittest.TestCase):
                         '[[not_supported]]\nform = "a field update that needs the layout"\ncause = "c"\n\n'
                         '[[difference]]\nmode = "m"\n', encoding="utf-8")
         said = {"word_read *": "`word_read` of x", "no layout": "y", "a field update that needs the layout": "y"}
-        with mock.patch.dict(release_refusals.READER, said):
-            # the reader's words, not the cause; two forms said alike, said once
-            self.assertEqual(release_notes.refused(path), ["`word_read` of x", "y"])
-        with mock.patch.dict(release_refusals.READER, {**said, "no layout": None, "a field update that needs the layout": None}):
-            self.assertEqual(release_notes.refused(path), ["`word_read` of x"])  # None: not listed
+        # the reader's words, not the cause; two forms said alike, said once
+        self.assertEqual(release_refusals.said(path, said), ["`word_read` of x", "y"])
+        none = {**said, "no layout": None, "a field update that needs the layout": None}
+        self.assertEqual(release_refusals.said(path, none), ["`word_read` of x"])  # None: not listed
         path.write_text('[[not_supported]]\nform = "unsaid *"\ncause = "c"\n', encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "unsaid"):
-            release_notes.refused(path)
+            release_refusals.said(path, said)
 
     def test_every_refused_form_is_said_for_the_team(self) -> None:
-        known = tomllib.loads((release_notes.ROOT / release_notes.KNOWN).read_text(encoding="utf-8"))
-        forms = [e["form"] for e in known["not_supported"]]
-        self.assertEqual(sorted(release_refusals.READER), sorted(forms),
-                         "tools/release_refusals.py READER names exactly known-differences.toml's "
-                         "[[not_supported]] forms: add or remove an entry with the form")
-        said = release_notes.refused(release_notes.ROOT / release_notes.KNOWN)
-        self.assertTrue(said)
-        for text in said:  # no internal causes: who ports it, the host, the Python package
-            for word in ("deferred", "lane", "docx-agent", "the host", "objects O", "p4e", "ported"):
-                self.assertNotIn(word, text)
+        for package, (path, reader) in release_refusals.READERS.items():
+            with self.subTest(package):
+                forms = release_refusals.forms(release_notes.ROOT / path)
+                self.assertEqual(sorted(reader), sorted(forms),
+                                 f"tools/release_refusals.py READERS[{package!r}] names exactly {path}'s "
+                                 "[[not_supported]] forms: add or remove an entry with the form")
+                for text in release_refusals.listed()[package]:
+                    # no internal causes: who ports it, the host, the Python package
+                    for word in ("deferred", "lane", "docx-agent", "pptx-agent", "xlsx-agent", "the host",
+                                 "objects O", "p4e", "ported"):
+                        self.assertNotIn(word, text)
+        self.assertTrue(release_refusals.listed()["docx-agent"])
+
+    def test_the_notes_list_each_package_s_refusals(self) -> None:
+        listed = {"docx-agent": ["`a` of b"], "pptx-agent": [], "xlsx-agent": ["`c`"]}
+        with mock.patch.object(release_refusals, "listed", return_value=listed), \
+                mock.patch.object(changelog, "packages", return_value=[]):
+            text = release_notes.changes("v9999.01.01", "HEAD")
+        self.assertIn("**docx-agent**\n\n- `a` of b.\n\n**pptx-agent**\n\n- none\n\n**xlsx-agent**\n\n- `c`.\n\n"
+                      "Other, rarer forms", text)
+        self.assertIn("python/xlsx-agent/src/xlsx_agent/tools/SUPPORTED.md", text)
 
     def test_entries_and_headlines(self) -> None:
         lines = ["- **Bold lead (round 60, R1).** More text", "  continued.", "- `tool` is faster on long",
