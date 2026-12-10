@@ -676,7 +676,7 @@ fn added_people(
 fn part_of(key: &Key) -> Option<&PartName> {
     match key {
         Key::Block { part, .. } | Key::Part(part) | Key::Root(part) | Key::StyleUse(part) => Some(part),
-        Key::Seq(_) | Key::Annotations | Key::People => None,
+        Key::Seq(_) | Key::Annotations | Key::People | Key::Referenced(_) | Key::Named(_) | Key::NamedGone(_) => None,
     }
 }
 
