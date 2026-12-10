@@ -5,13 +5,15 @@
 //! Owns: the cache file's format ([`format`]: the column chunks Arrow-encoded and the index
 //! over them), the content key an export's file is found by ([`ContentKey`]), the cache
 //! directory with its atomic build and its wait-and-reuse across processes ([`CacheDir`]),
-//! the writer an importer fills a store with ([`StoreWriter`]), an open store
+//! the writer an importer fills a store with ([`StoreWriter`]), the importers of CSV, TSV,
+//! JSON arrays and NDJSON, plain or zstd-compressed ([`Import`], [`CacheDir::import_path`],
+//! [`CacheDir::import_reader`]), an open store
 //! ([`Store`]), the bounded cache of decoded chunks shared by a process's stores
 //! ([`ChunkCache`]) and the limits a host sets on all of them ([`Limits`]).
 //!
 //! Must not: know OOXML (this crate has no dependency on the others, so it can be taken out
-//! of the workspace whole), parse an export's text (the importer, a later step), or hold a
-//! whole cache file in memory: an open reads its index, a query reads the chunks it names
+//! of the workspace whole), hold a whole export in memory (an import streams it, a chunk at
+//! a time), or hold a whole cache file in memory: an open reads its index, a query reads the chunks it names
 //! with positional reads, and many threads read one file at once without a lock.
 //!
 //! # The cache file is not an Arrow file
@@ -21,6 +23,13 @@
 //! it. Its one compatibility promise is its magic and its format version
 //! ([`format::FORMAT_VERSION`]): a file of another version is never read, and the version is
 //! part of the file's name, so a new version builds its own files beside the old ones.
+//!
+//! # Column chunks are uncompressed by default
+//!
+//! [`ChunkCodec`] says why, with the measurements: the OS page cache is the chunk cache's
+//! second tier, and decoding LZ4 or zstd on every miss would cost more than it saves.
+//! A host short of disk writes LZ4 ([`CacheDir::with_chunk_codec`]); every store reads
+//! either.
 //!
 //! # The cache directory must be on a local disk
 //!
@@ -35,6 +44,7 @@ mod cache;
 mod dir;
 mod error;
 pub mod format;
+mod import;
 mod io;
 mod key;
 mod limits;
@@ -43,7 +53,9 @@ mod writer;
 
 pub use cache::ChunkCache;
 pub use dir::{Built, CacheDir, Origin};
-pub use error::DataError;
+pub use error::{DataError, Location};
+pub use format::ChunkCodec;
+pub use import::{Format, Import, ImportReport, Imported};
 pub use key::{ContentHasher, ContentKey};
 pub use limits::Limits;
 pub use store::Store;

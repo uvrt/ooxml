@@ -147,13 +147,38 @@ pub fn index_schema(data: &Schema) -> Schema {
     Schema::new(fields)
 }
 
-/// `batch` (none: the schema alone) as an Arrow IPC stream of `schema`, padded to 8 bytes.
+/// How a store's column chunks are written. A reader reads either: the codec is in each
+/// IPC message, so it is not part of the format's version. The footer is never compressed.
+///
+/// Uncompressed is the default. Measured on the made-up 1M x 12 store (lane ph5-data,
+/// 2026-12-10): 153 MB uncompressed and a 1M-row float column decoded in 1 ms; LZ4 61 MB
+/// (2.5x) and 9-12 ms; zstd (C, not taken) 36 MB (4.2x) and 17-27 ms. The OS page cache
+/// is the second tier of the chunk cache: it holds the file outside the process's resident
+/// memory, shared by every process, and a miss there costs less than decoding a compressed
+/// tier would, so there is no compressed tier. LZ4 is for a host short of disk.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ChunkCodec {
+    /// Uncompressed.
+    #[default]
+    None,
+    /// Arrow IPC's LZ4 frame compression of each buffer (pure-Rust `lz4_flex`, its safe
+    /// encoder and decoder).
+    Lz4,
+}
+
+/// `batch` (none: the schema alone) as an Arrow IPC stream of `schema`, its buffers
+/// compressed by `codec`, padded to 8 bytes.
 ///
 /// # Errors
 /// Arrow cannot encode it.
-pub fn encode_stream(schema: &Schema, batch: Option<&RecordBatch>) -> Result<Vec<u8>, DataError> {
+pub fn encode_stream(schema: &Schema, batch: Option<&RecordBatch>, codec: ChunkCodec) -> Result<Vec<u8>, DataError> {
+    let compression = match codec {
+        ChunkCodec::None => None,
+        ChunkCodec::Lz4 => Some(arrow_ipc::CompressionType::LZ4_FRAME),
+    };
+    let options = arrow_ipc::writer::IpcWriteOptions::default().try_with_compression(compression)?;
     let mut out = Vec::new();
-    let mut writer = StreamWriter::try_new(&mut out, schema)?;
+    let mut writer = StreamWriter::try_new_with_options(&mut out, schema, options)?;
     if let Some(batch) = batch {
         writer.write(batch)?;
     }
@@ -219,12 +244,12 @@ mod tests {
         let schema = Schema::new(vec![Field::new("n", DataType::Int64, false)]);
         let column: ArrayRef = Arc::new(Int64Array::from(vec![1, 2, 3]));
         let batch = RecordBatch::try_new(Arc::new(schema.clone()), vec![column]).unwrap();
-        let bytes = encode_stream(&schema, Some(&batch)).unwrap();
+        let bytes = encode_stream(&schema, Some(&batch), ChunkCodec::None).unwrap();
         assert_eq!(bytes.len() % 8, 0);
         let (back_schema, back) = decode_stream(bytes).unwrap();
         assert_eq!(back_schema.as_ref(), &schema);
         assert_eq!(back.unwrap(), batch);
-        let (_, none) = decode_stream(encode_stream(&schema, None).unwrap()).unwrap();
+        let (_, none) = decode_stream(encode_stream(&schema, None, ChunkCodec::None).unwrap()).unwrap();
         assert!(none.is_none());
     }
 

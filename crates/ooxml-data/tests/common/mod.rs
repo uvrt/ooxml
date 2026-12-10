@@ -138,3 +138,98 @@ pub fn fill(writer: &mut ooxml_data::StoreWriter, rows: usize, chunk_rows: usize
     }
     Ok(())
 }
+
+/// One made-up export row, as the columns of `schema` would print it: id, qty, price,
+/// amount, day, at, flag, region, product, customer, note, ratio (blank one time in ten).
+fn export_row(i: usize, rng: &mut Rng) -> [String; 12] {
+    let day = 19_000 + rng.next() % 2000;
+    let (y, m, d) = civil(day as i64);
+    let secs = 1_700_000_000 + rng.next() % 10_000_000;
+    let (sy, sm, sd) = civil((secs / 86_400) as i64);
+    let s = secs % 86_400;
+    let r = rng.next();
+    [
+        i.to_string(),
+        (rng.next() % 1000).to_string(),
+        format!("{:.2}", (rng.next() % 100_000) as f64 / 100.0),
+        format!("{:.2}", (rng.next() % 10_000_000) as f64 / 100.0),
+        format!("{y:04}-{m:02}-{d:02}"),
+        format!(
+            "{sy:04}-{sm:02}-{sd:02}T{:02}:{:02}:{:02}",
+            s / 3600,
+            s / 60 % 60,
+            s % 60
+        ),
+        rng.next().is_multiple_of(2).to_string(),
+        format!("region-{:02}", rng.next() % 50),
+        format!("product-{:05}", rng.next() % 5000),
+        format!("customer-{:07}@example.invalid", rng.next() % 400_000),
+        format!("made-up note, number {i}, about \"nothing\" in particular"),
+        if r.is_multiple_of(10) {
+            String::new()
+        } else {
+            format!("{}", (r % 1000) as f64 / 1000.0)
+        },
+    ]
+}
+
+/// The made-up export's header.
+pub const EXPORT_HEADER: [&str; 12] = [
+    "id", "qty", "price", "amount", "day", "at", "flag", "region", "product", "customer", "note", "ratio",
+];
+
+/// Writes `rows` rows of the made-up export as CSV, with its header.
+pub fn write_csv(out: &mut impl std::io::Write, rows: usize) {
+    writeln!(out, "{}", EXPORT_HEADER.join(",")).unwrap();
+    let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
+    for i in 0..rows {
+        let row = export_row(i, &mut rng);
+        let quoted: Vec<String> = row
+            .iter()
+            .map(|f| {
+                if f.contains([',', '"']) {
+                    format!("\"{}\"", f.replace('"', "\"\""))
+                } else {
+                    f.clone()
+                }
+            })
+            .collect();
+        writeln!(out, "{}", quoted.join(",")).unwrap();
+    }
+}
+
+/// Writes `rows` rows of the made-up export as NDJSON, numbers as numbers.
+pub fn write_ndjson(out: &mut impl std::io::Write, rows: usize) {
+    let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
+    for i in 0..rows {
+        let row = export_row(i, &mut rng);
+        let fields: Vec<String> = EXPORT_HEADER
+            .iter()
+            .zip(&row)
+            .enumerate()
+            .map(|(k, (name, value))| match k {
+                0..=3 | 11 if !value.is_empty() => format!("\"{name}\":{value}"),
+                6 => format!("\"{name}\":{value}"),
+                _ => format!("\"{name}\":{}", serde_json_string(value)),
+            })
+            .collect();
+        writeln!(out, "{{{}}}", fields.join(",")).unwrap();
+    }
+}
+
+fn serde_json_string(text: &str) -> String {
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// Year, month and day of a day count since 1970-01-01.
+fn civil(days: i64) -> (i64, i64, i64) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    (yoe + era * 400 + i64::from(m <= 2), m, d)
+}

@@ -129,10 +129,14 @@ resvg = { path = "third_party/resvg", version = "=0.48.1", default-features = fa
 usvg = { path = "third_party/usvg", version = "=0.48.1", default-features = false, features = ["text", "system-fonts", "memmap-fonts"] }
 fontdb = { version = "=0.24.0", default-features = false, features = ["std", "fs", "memmap", "fontconfig"] }
 # The data exports' column store (ooxml-data; DEPENDENCIES.md): Arrow's in-memory arrays and
-# its IPC encoding, without IPC compression; blake3 for the cache's content key.
+# its IPC encoding, with LZ4 buffer compression readable (lz4_flex named here only to turn on its
+# safe encoder and decoder, which arrow-ipc's `lz4` leaves off); blake3 for the cache's content
+# key; ruzstd (pure Rust, its frame checksums verified) for zstd-compressed exports.
 arrow-array = { version = "60.2", default-features = false }
 arrow-buffer = { version = "60.2", default-features = false }
-arrow-ipc = { version = "60.2", default-features = false }
+arrow-ipc = { version = "60.2", default-features = false, features = ["lz4"] }
+lz4_flex = { version = "0.14", default-features = false, features = ["std", "frame", "safe-encode", "safe-decode"] }
+ruzstd = { version = "0.9.1", default-features = false, features = ["std", "hash"] }
 arrow-schema = { version = "60.2", default-features = false }
 arrow-select = { version = "60.2", default-features = false }
 blake3 = "1.8"

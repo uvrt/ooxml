@@ -62,6 +62,12 @@ impl ContentHasher {
         Ok(())
     }
 
+    /// The export's bytes hashed so far.
+    #[must_use]
+    pub fn bytes(&self) -> u64 {
+        self.read
+    }
+
     /// The export's key.
     #[must_use]
     pub fn finish(&self) -> ContentKey {
@@ -117,7 +123,8 @@ mod tests {
             DataError::Limit {
                 limit: "max_export_bytes",
                 max: 4,
-                found: 5
+                found: 5,
+                ..
             }
         ));
     }

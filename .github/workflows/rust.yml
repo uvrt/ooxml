@@ -27,9 +27,10 @@ name: Rust
 #   and chart differentials against ooxml-common were retired in Phase 4: Rust is the truth,
 #   the frozen gates hold the 0.1 comparison);
 # - `data-bench`: ooxml-data's benchmark on a made-up 1M x 12 store (open, resident memory
-#   of 64 open stores, cold and warm scans), released, its limits failing a regression;
+#   of 64 open stores, cold and warm scans) and on importing a made-up 1M x 12 CSV export
+#   (time, peak memory), released, its limits failing a regression;
 # - `cargo-deny`: licences, duplicate versions, sources and advisories (deny.toml);
-# - `fuzz`: fuzz/'s twelve targets, 4 minutes each.  Not part of `required (rust)`: a find
+# - `fuzz`: fuzz/'s fourteen targets, 4 minutes each.  Not part of `required (rust)`: a find
 #   shows as a failed job with the crashing input uploaded, without blocking a merge.  On a
 #   pull request that changes the targets or their crates, `lint` only builds them.
 # `required (rust)` is the gate to require: it passes when every job it covers passed or
@@ -430,7 +431,7 @@ jobs:
         run: |
           bin=fuzz/target/x86_64-unknown-linux-gnu/release
           status=0
-          for pair in xml_roundtrip:xml xml_scan:xml zip_read:package opc_open:package opc_import:package metafile_draw:metafile chart_layout:xml drawing_render:xml vml_paint:xml glyph_ink:font eot_decode:eot mtx_decode:mtx markdown_parse:markdown; do
+          for pair in xml_roundtrip:xml xml_scan:xml zip_read:package opc_open:package opc_import:package metafile_draw:metafile chart_layout:xml drawing_render:xml vml_paint:xml glyph_ink:font eot_decode:eot mtx_decode:mtx markdown_parse:markdown data_import:data; do
             target=${pair%%:*}
             mkdir -p "$RUNNER_TEMP/corpus/$target" "$RUNNER_TEMP/crashes/$target"
             "$bin/$target" "$RUNNER_TEMP/corpus/$target" "$RUNNER_TEMP/seeds/${pair##*:}" \

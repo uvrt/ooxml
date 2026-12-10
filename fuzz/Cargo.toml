@@ -25,6 +25,7 @@ ooxml-fonts = { path = "../crates/ooxml-fonts" }
 ooxml-word-layout = { path = "../crates/ooxml-word-layout" }
 ooxml-word-pages = { path = "../crates/ooxml-word-pages" }
 ooxml-markdown = { path = "../crates/ooxml-markdown" }
+ooxml-data = { path = "../crates/ooxml-data" }
 
 [workspace]
 
@@ -115,6 +116,13 @@ bench = false
 [[bin]]
 name = "xml_scan"
 path = "fuzz_targets/xml_scan.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "data_import"
+path = "fuzz_targets/data_import.rs"
 test = false
 doc = false
 bench = false
