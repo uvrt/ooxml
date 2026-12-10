@@ -1607,3 +1607,15 @@ tool = "ppt_compare_slides"
 at = 9
 fields = ["result.error.valid_options", "result.error.valid_options[0]", "result.error.valid_options[1]"]
 cause = "Phase 4 T7b (ooxml-tools-slides compare_slides): the reference as the only slide listed is refused with the deck's slides as its options (rule 2's way out); 0.1 offered none"
+
+# chart-legend-moves-2026-12-10: set_legend on a chart whose legend is shown moves it (ph4-ch). 0.1 left
+# the legend where it was (ooxml-edit's early return) and said the chart changed with no part written;
+# the host writes the chart part, which the app's changed parts name.
+[[difference]]
+decision = "chart-legend-moves-2026-12-10"
+stream = "tests/test_tools"
+case = "test_tools::test_charts_and_smartart_on_a_deck#1"
+tool = "edit_chart"
+at = 6
+fields = ["result.app", "result.app.changed_parts[0].doc", "result.app.changed_parts[0].part", "result.version"]
+cause = "ph4-ch (decision chart-legend-moves-2026-12-10): set_legend bottom moves the chart's shown legend, writing its chart part in a new version; 0.1 wrote nothing, made no version and said changed"

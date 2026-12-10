@@ -39,17 +39,42 @@ impl ChartTree {
         self.chart().and_then(|c| child(c, "legend")).is_some()
     }
 
+    /// Where the legend is (its `c:legendPos`, `r` where it states none); `None` without a
+    /// legend.
+    #[must_use]
+    pub fn legend_position(&self) -> Option<&str> {
+        let legend = self.chart().and_then(|c| child(c, "legend"))?;
+        Some(child(legend, "legendPos").and_then(|e| attr(e, "val")).unwrap_or("r"))
+    }
+
     /// Show the legend at `position` (`r`, `l`, `t`, `b`) or, with `None`, take it away
-    /// (`set_legend`); nothing where it is shown or hidden already. Whether the part
-    /// changed.
+    /// (`set_legend`); nothing where it is so already. Whether the part changed.
+    ///
+    /// A legend shown elsewhere is moved there as PowerPoint and Word move one (Chart Design >
+    /// Add Chart Element > Legend; decision chart-legend-moves-2026-12-10,
+    /// powerpoint/observations/chart-legend-moves.json): its position written, its layout
+    /// (a manual one too) taken away and it set not to overlap the plot, its look kept.
+    /// ooxml-edit returned early, leaving it where it was.
     pub fn set_legend(&mut self, position: Option<&str>) -> bool {
-        if position.is_some() == self.has_legend() {
-            return false;
-        }
+        let shown = match self.legend_position() {
+            now if now == position => return false,
+            now => now.is_some(),
+        };
         let make = Make::of(&self.root);
         self.change_root(|root| {
             let Some(chart) = root.child("chart") else { return };
             match position {
+                Some(position) if shown => {
+                    let Some(legend) = chart.child("legend") else { return };
+                    let like = std::sync::Arc::clone(legend.name());
+                    legend
+                        .sub(&like, "legendPos", Some(schema::LEGEND))
+                        .set_attr("val", position);
+                    if let Some(at) = legend.place("layout") {
+                        legend.remove(at);
+                    }
+                    legend.sub(&like, "overlay", Some(schema::LEGEND)).set_attr("val", "0");
+                }
                 Some(position) => {
                     let legend = make
                         .c("legend")

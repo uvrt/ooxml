@@ -62,3 +62,25 @@ case = "test_write_table::test_the_tool_writes_a_dataset#1"
 at = 4
 fields = ["result.warnings"]
 cause = "Phase 4 E5-4d: xlsx_write_table from: d:few after the workbook changed warns that the dataset is stale, the session's warning 0.1's other from tools give; 0.1 gave none because the tool did not declare its datasets (main's ruling)"
+
+# chart-legend-moves-2026-12-10: an edit_chart call that finds the chart as asked already makes no version
+# and says so (rule 3, ph4-ch); 0.1 named the chart changed with no part written.
+[[difference]]
+decision = "chart-legend-moves-2026-12-10"
+stream = "tests/test_sources_deck"
+case = "test_sources_deck::test_a_sheets_date_column_reads_as_python_dates_do[None-en-US]#1"
+tool = "edit_chart"
+at = 6
+fields = ["result.changed", "result.changed[0]", "result.checks.slides", "result.summary", "result.warnings", "result.warnings[0]"]
+cause = "ph4-ch (decision chart-legend-moves-2026-12-10): set_values from the table gives the values the chart holds already, so no version is made and the reply says nothing changed (no changed shape, no slide checked); 0.1 wrote nothing and said changed"
+
+# chart-legend-moves-2026-12-10: an edit_chart call that finds the chart as asked already makes no version
+# and says so (rule 3, ph4-ch); 0.1 named the chart changed with no part written.
+[[difference]]
+decision = "chart-legend-moves-2026-12-10"
+stream = "tests/test_sources_deck"
+case = "test_sources_deck::test_a_sheets_date_column_reads_as_python_dates_do[locale1-nl-BE]#1"
+tool = "edit_chart"
+at = 6
+fields = ["result.changed", "result.changed[0]", "result.checks.slides", "result.summary", "result.warnings", "result.warnings[0]"]
+cause = "ph4-ch (decision chart-legend-moves-2026-12-10): set_values from the table gives the values the chart holds already, so no version is made and the reply says nothing changed (no changed shape, no slide checked); 0.1 wrote nothing and said changed"

@@ -81,13 +81,16 @@ pub trait GraphicHost {
     fn words(&self) -> ChartWords;
 }
 
-/// What a [`GraphicWriter`] applied: its warnings (the host's first, then the edit's), and
-/// the graphic as the version the edit made holds it.
+/// What a [`GraphicWriter`] applied: its warnings (the host's first, then the edit's),
+/// whether it changed the document, and the graphic as the version the edit made holds it.
 #[derive(Debug, Clone)]
 pub struct Written {
     /// What the result says.
     pub warnings: Warnings,
-    /// The graphic on the version made.
+    /// Whether the edit changed the document (a version made); `false` where everything
+    /// it asked was so already, and no version was made.
+    pub changed: bool,
+    /// The graphic on the version made (the one the edit ran on, where it changed nothing).
     pub after: Found,
 }
 

@@ -25531,26 +25531,26 @@
   }
  },
  "gates/generated/charts/chart-places.docx/objects:08b1be438d5ac851": {
-  "output": "2535825a0c47ed96",
+  "output": "ef44cf42f7acaf63",
   "word": "16.106",
   "opens": "done",
   "kept": {
    "document": {
     "paragraphs": [
      {
-      "id": null,
+      "id": "5FCB534E",
       "text": "Charts in other places."
      },
      {
-      "id": null,
+      "id": "4C32E1FB",
       "text": "A text box follows.A chart in a text box:A chart in a text box:"
      },
      {
-      "id": null,
+      "id": "16425160",
       "text": "A chart in a text box:"
      },
      {
-      "id": null,
+      "id": "3B212964",
       "text": ""
      },
      {
@@ -25562,15 +25562,15 @@
       "text": ""
      },
      {
-      "id": null,
+      "id": "12972045",
       "text": "A group follows."
      },
      {
-      "id": null,
+      "id": "4B50F4CD",
       "text": "A floating chart follows."
      },
      {
-      "id": null,
+      "id": "77B9C794",
       "text": "The end."
      }
     ]
@@ -25578,11 +25578,11 @@
    "footnotes": {
     "paragraphs": [
      {
-      "id": null,
+      "id": "4A640970",
       "text": " A chart in a note:"
      },
      {
-      "id": null,
+      "id": "6205191E",
       "text": ""
      }
     ]
@@ -25590,11 +25590,11 @@
    "header1": {
     "paragraphs": [
      {
-      "id": null,
+      "id": "066B261D",
       "text": "A chart in the header:"
      },
      {
-      "id": null,
+      "id": "2D021BFD",
       "text": ""
      }
     ]

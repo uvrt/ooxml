@@ -177,6 +177,18 @@ fn charts_are_added_and_edited_on_a_deck_as_0_1_does() {
     }
 }
 
+/// The parts a case's last step leaves otherwise than 0.1 left them, by decision: (case, part,
+/// what the part holds instead, the decision id).
+const DECIDED: &[(&str, &str, &str, &str)] = &[
+    // 0.1's set_legend left a shown legend where it was (and said changed): moved to the left
+    (
+        "legend",
+        "ppt/charts/chart1.xml",
+        r#"<c:legend><c:legendPos val="l"/>"#,
+        "chart-legend-moves-2026-12-10",
+    ),
+];
+
 /// The parts a case's last step left, as the reference lists them.
 fn parts_as_0_1_left_them(name: &str, package: &Package, parts: &Value) {
     for (part, want) in parts.as_object().unwrap() {
@@ -222,6 +234,12 @@ fn parts_as_0_1_left_them(name: &str, package: &Package, parts: &Value) {
             }
             p => {
                 let bytes = package.read(p).unwrap().unwrap();
+                if let Some((_, _, holds, _)) = DECIDED.iter().find(|(case, part, ..)| *case == name && *part == p) {
+                    // a part 0.1 left otherwise, by decision: what it holds instead
+                    let text = String::from_utf8(bytes.to_vec()).unwrap();
+                    assert!(text.contains(holds), "{at}: {text}");
+                    continue;
+                }
                 assert_eq!(sha(&bytes), *want, "{at}");
             }
         }

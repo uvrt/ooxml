@@ -95,8 +95,8 @@ impl GraphicWriter for WordGraphics<'_, '_> {
         plan: &(dyn Fn(&Found, &str) -> Result<E, ToolError> + Sync),
     ) -> Result<Written, ToolError> {
         let planned = |tx: &mut Txn<'_, WordDoc>| self.planned(tx, address, plan);
-        let (edited, version) = match run_planned(self.editing, planned)? {
-            Ok(done) => (done.out.0, done.version),
+        let (edited, version, changed) = match run_planned(self.editing, planned)? {
+            Ok(done) => (done.out.0, done.version, done.changed),
             Err(error) => return Err(edit_refusal(error, "", read.clone())),
         };
         let after = version
@@ -105,6 +105,7 @@ impl GraphicWriter for WordGraphics<'_, '_> {
             .map_err(|e| ToolError::internal(e.to_string(), "word:model"))?;
         Ok(Written {
             warnings: edited.warnings.into_iter().chain(edited.out).collect(),
+            changed,
             after: word_graphic(&after, self.doc, address)?,
         })
     }

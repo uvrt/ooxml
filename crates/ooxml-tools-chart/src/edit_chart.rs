@@ -18,7 +18,7 @@ use crate::style::ChartStyleEdit;
 use crate::{style, ChartAction, ChartAxis, ChartPosition, ChartWords, EditChart, Warnings};
 use ooxml_chart::data::{chart_data, ChartData};
 use ooxml_chart::edit::{GraphicEdit, GraphicError};
-use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
+use ooxml_tools::{ArgEnum, Done, Outcome, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_xml::Element;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
@@ -152,7 +152,21 @@ pub(crate) fn changed<E: GraphicEdit<Out = Warnings>>(
         }
         Err(_) => Value::Null,
     };
-    let mut out = Done::new((words.summaries.changed)(args.action.as_str(), id));
+    let action = args.action.as_str();
+    if !written.changed {
+        // everything the call asked was so already: no version made, and the reply says so,
+        // changing nothing (rule 3)
+        let said = (words.summaries.changed)(action, id);
+        let summary = format!("Nothing to change: {said}");
+        let note = format!("{said}: the chart is so already; nothing was changed");
+        let mut result = ToolResult::no_op(summary, note);
+        if let Outcome::Done(done) = &mut result.outcome {
+            done.data = Some(data);
+        }
+        result.warnings.extend(written.warnings);
+        return Ok(result);
+    }
+    let mut out = Done::new((words.summaries.changed)(action, id));
     out.changed.push(id.to_owned());
     out.data = Some(data);
     let mut result = ToolResult::done(out);

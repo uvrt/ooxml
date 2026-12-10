@@ -137,7 +137,11 @@ impl GraphicWriter for DeckCharts<'_, '_> {
             .into_inner()
             .unwrap_or_else(PoisonError::into_inner)
             .ok_or_else(|| ToolError::internal("the chart edit left no chart", WHERE))?;
-        Ok(Written { warnings, after })
+        Ok(Written {
+            warnings,
+            changed: edited.changed,
+            after,
+        })
     }
 
     fn insert(
