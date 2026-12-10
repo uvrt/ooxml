@@ -265,11 +265,17 @@ pub fn write_locale_csv(out: &mut impl std::io::Write, rows: usize) {
     for i in 0..rows {
         let cents = rng.next() % 1_000_000_000;
         let (whole, cents) = (cents / 100, cents % 100);
-        let mut grouped = (whole % 1000).to_string();
-        let mut rest = whole / 1000;
-        while rest > 0 {
-            grouped = format!("{}.{grouped:0>3}", rest % 1000);
+        let (mut grouped, mut rest) = (String::new(), whole);
+        loop {
+            let group = rest % 1000;
             rest /= 1000;
+            grouped = match rest {
+                0 => format!("{group}{grouped}"),
+                _ => format!(".{group:03}{grouped}"),
+            };
+            if rest == 0 {
+                break;
+            }
         }
         let share = rng.next() % 1000;
         let (d, m, y) = (1 + rng.next() % 28, 1 + rng.next() % 12, 2000 + rng.next() % 27);
