@@ -94,8 +94,8 @@ WORD: dict[str, str | None] = {
 }
 
 #: The deck tools' refusal of a SmartArt node's text, said once.
-SMARTART = ("`ppt_set_text`, `ppt_format_text` and `replace_text` on a SmartArt node's text "
-            "(`edit_smartart` `set_text` sets it)")
+SMARTART = ("`ppt_set_text` and `ppt_format_text` on a SmartArt node's text "
+            "(`edit_smartart` `set_text` sets it; `replace_text` replaces in it)")
 
 #: What is refused, by deck form (tools/not-supported/pptx.toml); ``None``: not listed.
 DECK: dict[str, str | None] = {
@@ -103,7 +103,6 @@ DECK: dict[str, str | None] = {
     "ppt_set_text on SmartArt nodes on a deck": SMARTART,
     "ppt_format_text on SmartArt nodes on a deck": SMARTART,
     "ppt_format_text on a table's cells and SmartArt nodes on a deck": SMARTART,
-    "replace_text in a SmartArt node on a deck": SMARTART,
     "* with a label holding characters newer than Unicode 15.0 on a deck":
         "`ppt_manage_slides` `find_by_title`, and `ppt_edit_table`'s row and column labels, where the label "
         "or a text it is matched with holds characters newer than Unicode 15.0",

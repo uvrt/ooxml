@@ -149,7 +149,7 @@ fn a_shapes_alt_text_and_click_link_are_read_and_set() {
         json!({"doc": doc, "layout": "Title Only", "title": "Plan"}),
     ));
     let read = |s: &Session| {
-        let reply = ok(&call(&s, "ppt_read_slides", json!({"doc": doc, "detail": "geometry"}))).clone();
+        let reply = ok(&call(s, "ppt_read_slides", json!({"doc": doc, "detail": "geometry"}))).clone();
         reply["data"][0].clone()
     };
     let title = read(&s);

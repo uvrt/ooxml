@@ -228,18 +228,7 @@ impl At<'_, '_> {
         if let Some(name) = info(shape).and_then(|i| attr(i, "name")).filter(|n| !n.is_empty()) {
             data.insert("name".into(), Value::from(name));
         }
-        // what a shape says beside what it draws (round 61): its alt text and click link
-        for (key, field) in [("alt_text", "descr"), ("alt_title", "title")] {
-            if let Some(value) = info(shape).and_then(|i| attr(i, field)).filter(|v| !v.is_empty()) {
-                data.insert(key.into(), Value::from(value));
-            }
-        }
-        if let Some(link) = info(shape)
-            .and_then(|i| child(i, "hlinkClick"))
-            .and_then(|h| self.link(h))
-        {
-            data.insert("link".into(), Value::from(link));
-        }
+        self.said(shape, &mut data);
         let bounds = shape.bounds(inherited_frame(shape, resolved));
         data.insert("box".into(), box_pt(bounds));
         let drawn = self
@@ -453,6 +442,21 @@ impl At<'_, '_> {
         let site = attr(reference, "idx").and_then(py_int)?;
         let target = self.ids.get(id)?;
         Some(json!({"shape": self.address(target.as_ref()), "site": site}))
+    }
+
+    /// What a shape says beside what it draws (round 61): its alt text and click link.
+    fn said(&self, shape: &Shape<'_>, data: &mut Map<String, Value>) {
+        for (key, field) in [("alt_text", "descr"), ("alt_title", "title")] {
+            if let Some(value) = info(shape).and_then(|i| attr(i, field)).filter(|v| !v.is_empty()) {
+                data.insert(key.into(), Value::from(value));
+            }
+        }
+        if let Some(link) = info(shape)
+            .and_then(|i| child(i, "hlinkClick"))
+            .and_then(|h| self.link(h))
+        {
+            data.insert("link".into(), Value::from(link));
+        }
     }
 
     /// Where a click hyperlink goes: its address (an external one), the slide it jumps to
