@@ -8,23 +8,34 @@ use usvg::filter::{ComponentTransfer, TransferFunction};
 ///
 /// Input image pixels should have an **unpremultiplied alpha**.
 pub fn apply(fe: &ComponentTransfer, src: ImageRefMut) {
-    for pixel in src.data {
-        if !is_dummy(fe.func_r()) {
-            pixel.r = transfer(fe.func_r(), pixel.r);
+    // each function taken once for every value a channel holds, the pixels then looked up,
+    // in bands on several threads (patched in for ooxml: see third_party/PATCHES.md)
+    let table = |func: &TransferFunction| -> Option<[u8; 256]> {
+        (!is_dummy(func)).then(|| std::array::from_fn(|c| transfer(func, c as u8)))
+    };
+    let (r, g, b, a) = (
+        table(fe.func_r()),
+        table(fe.func_g()),
+        table(fe.func_b()),
+        table(fe.func_a()),
+    );
+    super::bands::pixels(src.data, |pixel| {
+        if let Some(r) = &r {
+            pixel.r = r[pixel.r as usize];
         }
 
-        if !is_dummy(fe.func_b()) {
-            pixel.b = transfer(fe.func_b(), pixel.b);
+        if let Some(b) = &b {
+            pixel.b = b[pixel.b as usize];
         }
 
-        if !is_dummy(fe.func_g()) {
-            pixel.g = transfer(fe.func_g(), pixel.g);
+        if let Some(g) = &g {
+            pixel.g = g[pixel.g as usize];
         }
 
-        if !is_dummy(fe.func_a()) {
-            pixel.a = transfer(fe.func_a(), pixel.a);
+        if let Some(a) = &a {
+            pixel.a = a[pixel.a as usize];
         }
-    }
+    });
 }
 
 fn is_dummy(func: &TransferFunction) -> bool {

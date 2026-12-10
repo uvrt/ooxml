@@ -7,7 +7,6 @@
 
 use super::ImageRefMut;
 use rgb::RGBA8;
-use std::cmp;
 
 const STEPS: usize = 5;
 
@@ -53,8 +52,6 @@ trait Channels: Copy + Default {
     fn times(n: isize, p: Self) -> Self::Sum;
     /// `sum` plus `p`.
     fn add(sum: &mut Self::Sum, p: Self);
-    /// `sum` plus `other`.
-    fn add_sum(sum: &mut Self::Sum, other: Self::Sum);
     /// `sum` plus `a` less `b`.
     fn add_difference(sum: &mut Self::Sum, a: Self, b: Self);
     /// `sum` times `iarr`, rounded.
@@ -80,13 +77,6 @@ impl Channels for RGBA8 {
         sum[1] += p.g as isize;
         sum[2] += p.b as isize;
         sum[3] += p.a as isize;
-    }
-
-    #[inline]
-    fn add_sum(sum: &mut Self::Sum, other: Self::Sum) {
-        for (s, o) in sum.iter_mut().zip(other) {
-            *s += o;
-        }
     }
 
     #[inline]
@@ -122,11 +112,6 @@ impl Channels for u8 {
     }
 
     #[inline]
-    fn add_sum(sum: &mut Self::Sum, other: Self::Sum) {
-        *sum += other;
-    }
-
-    #[inline]
     fn add_difference(sum: &mut Self::Sum, a: Self, b: Self) {
         *sum += sub(a, b);
     }
@@ -137,7 +122,13 @@ impl Channels for u8 {
     }
 }
 
-fn blur<P: Channels>(sigma_x: f64, sigma_y: f64, width: usize, height: usize, data: &mut [P]) {
+fn blur<P: Channels + Send + Sync>(
+    sigma_x: f64,
+    sigma_y: f64,
+    width: usize,
+    height: usize,
+    data: &mut [P],
+) {
     let boxes_horz = create_box_gauss(sigma_x as f32);
     let boxes_vert = create_box_gauss(sigma_y as f32);
     let mut backbuf = data.to_vec();
@@ -147,6 +138,15 @@ fn blur<P: Channels>(sigma_x: f64, sigma_y: f64, width: usize, height: usize, da
         let radius_vert = ((box_size_vert - 1) / 2) as usize;
         box_blur_impl(radius_horz, radius_vert, width, height, &mut backbuf, data);
     }
+}
+
+/// The pixels a blur of `sigma` reads to either side: its boxes' radii summed (patched in for
+/// ooxml: see third_party/PATCHES.md).
+pub(crate) fn reach(sigma: f64) -> u32 {
+    create_box_gauss(sigma as f32)
+        .iter()
+        .map(|size| ((size - 1) / 2) as u32)
+        .sum()
 }
 
 #[inline(never)]
@@ -187,7 +187,7 @@ fn create_box_gauss(sigma: f32) -> [i32; STEPS] {
 }
 
 #[inline]
-fn box_blur_impl<P: Channels>(
+fn box_blur_impl<P: Channels + Send + Sync>(
     blur_radius_horz: usize,
     blur_radius_vert: usize,
     width: usize,
@@ -196,11 +196,17 @@ fn box_blur_impl<P: Channels>(
     frontbuf: &mut [P],
 ) {
     box_blur_vert(blur_radius_vert, width, height, frontbuf, backbuf);
-    box_blur_horz(blur_radius_horz, width, height, backbuf, frontbuf);
+    box_blur_horz(blur_radius_horz, width, backbuf, frontbuf);
 }
 
+// The passes take each pixel's window sum, zero beyond the image, row by row in bands of rows
+// on several threads (`super::bands`); the sums are whole numbers, so the pixels are the ones
+// upstream's running sums down each column give (patched in for ooxml: see
+// third_party/PATCHES.md).
+
+/// `backbuf` blurred down its columns into `frontbuf`, `blur_radius` rows to either side.
 #[inline]
-fn box_blur_vert<P: Channels>(
+fn box_blur_vert<P: Channels + Send + Sync>(
     blur_radius: usize,
     width: usize,
     height: usize,
@@ -213,84 +219,40 @@ fn box_blur_vert<P: Channels>(
     }
 
     let iarr = 1.0 / (blur_radius + blur_radius + 1) as f32;
-    let blur_radius_prev = blur_radius as isize - height as isize;
-    let blur_radius_next = blur_radius as isize + 1;
+    let row = |y: usize| &backbuf[y * width..(y + 1) * width];
 
-    for i in 0..width {
-        let col_start = i; //inclusive
-        let col_end = i + width * (height - 1); //inclusive
-        let mut ti = i;
-        let mut li = ti;
-        let mut ri = ti + blur_radius * width;
-
-        let fv = P::default();
-        let lv = P::default();
-
-        let mut val = P::times(blur_radius_next, fv);
-
-        // Get the pixel at the specified index, or the first pixel of the column
-        // if the index is beyond the top edge of the image
-        let get_top = |i| {
-            if i < col_start { fv } else { backbuf[i] }
-        };
-
-        // Get the pixel at the specified index, or the last pixel of the column
-        // if the index is beyond the bottom edge of the image
-        let get_bottom = |i| {
-            if i > col_end { lv } else { backbuf[i] }
-        };
-
-        for j in 0..cmp::min(blur_radius, height) {
-            P::add(&mut val, backbuf[ti + j * width]);
+    super::bands::rows(frontbuf, width, |first, band| {
+        // the window of the band's first row less its last row
+        let mut sums = vec![P::times(0, P::default()); width];
+        for y in first.saturating_sub(blur_radius)..(first + blur_radius).min(height) {
+            for (sum, &p) in sums.iter_mut().zip(row(y)) {
+                P::add(sum, p);
+            }
         }
-        if blur_radius > height {
-            let before = P::times(blur_radius_prev, lv);
-            P::add_sum(&mut val, before);
+        for (i, out) in band.chunks_mut(width).enumerate() {
+            let y = first + i;
+            if y + blur_radius < height {
+                for (sum, &p) in sums.iter_mut().zip(row(y + blur_radius)) {
+                    P::add(sum, p);
+                }
+            }
+            for (o, &sum) in out.iter_mut().zip(&sums) {
+                *o = P::scaled(sum, iarr);
+            }
+            if y >= blur_radius {
+                for (sum, &p) in sums.iter_mut().zip(row(y - blur_radius)) {
+                    P::add_difference(sum, P::default(), p);
+                }
+            }
         }
-
-        for _ in 0..cmp::min(height, blur_radius + 1) {
-            let bb = get_bottom(ri);
-            ri += width;
-            P::add_difference(&mut val, bb, fv);
-
-            frontbuf[ti] = P::scaled(val, iarr);
-            ti += width;
-        }
-
-        if height <= blur_radius {
-            // otherwise `(height - blur_radius)` will underflow
-            continue;
-        }
-
-        for _ in (blur_radius + 1)..(height - blur_radius) {
-            let bb1 = backbuf[ri];
-            ri += width;
-            let bb2 = backbuf[li];
-            li += width;
-
-            P::add_difference(&mut val, bb1, bb2);
-
-            frontbuf[ti] = P::scaled(val, iarr);
-            ti += width;
-        }
-
-        for _ in 0..cmp::min(height - blur_radius - 1, blur_radius) {
-            let bb = get_top(li);
-            li += width;
-
-            P::add_difference(&mut val, lv, bb);
-
-            frontbuf[ti] = P::scaled(val, iarr);
-            ti += width;
-        }
-    }
+    });
 }
 
+/// `backbuf` blurred along its rows into `frontbuf`, `blur_radius` columns to either side.
 #[inline]
-fn box_blur_horz<P: Channels>(
+fn box_blur_horz<P: Channels + Send + Sync>(
     blur_radius: usize,
     width: usize,
-    height: usize,
     backbuf: &[P],
     frontbuf: &mut [P],
 ) {
@@ -300,81 +262,25 @@ fn box_blur_horz<P: Channels>(
     }
 
     let iarr = 1.0 / (blur_radius + blur_radius + 1) as f32;
-    let blur_radius_prev = blur_radius as isize - width as isize;
-    let blur_radius_next = blur_radius as isize + 1;
 
-    for i in 0..height {
-        let row_start = i * width; // inclusive
-        let row_end = (i + 1) * width - 1; // inclusive
-        let mut ti = i * width; // VERTICAL: $i;
-        let mut li = ti;
-        let mut ri = ti + blur_radius;
-
-        let fv = P::default();
-        let lv = P::default();
-
-        let mut val = P::times(blur_radius_next, fv);
-
-        // Get the pixel at the specified index, or the first pixel of the row
-        // if the index is beyond the left edge of the image
-        let get_left = |i| {
-            if i < row_start { fv } else { backbuf[i] }
-        };
-
-        // Get the pixel at the specified index, or the last pixel of the row
-        // if the index is beyond the right edge of the image
-        let get_right = |i| {
-            if i > row_end { lv } else { backbuf[i] }
-        };
-
-        for j in 0..cmp::min(blur_radius, width) {
-            P::add(&mut val, backbuf[ti + j]); // VERTICAL: ti + j * width
+    super::bands::rows(frontbuf, width, |first, band| {
+        for (i, out) in band.chunks_mut(width).enumerate() {
+            let row = &backbuf[(first + i) * width..(first + i + 1) * width];
+            let mut sum = P::times(0, P::default());
+            for &p in &row[..blur_radius.min(width)] {
+                P::add(&mut sum, p);
+            }
+            for (x, o) in out.iter_mut().enumerate() {
+                if let Some(&p) = row.get(x + blur_radius) {
+                    P::add(&mut sum, p);
+                }
+                *o = P::scaled(sum, iarr);
+                if x >= blur_radius {
+                    P::add_difference(&mut sum, P::default(), row[x - blur_radius]);
+                }
+            }
         }
-        if blur_radius > width {
-            let before = P::times(blur_radius_prev, lv);
-            P::add_sum(&mut val, before);
-        }
-
-        // Process the left side where we need pixels from beyond the left edge
-        for _ in 0..cmp::min(width, blur_radius + 1) {
-            let bb = get_right(ri);
-            ri += 1;
-            P::add_difference(&mut val, bb, fv);
-
-            frontbuf[ti] = P::scaled(val, iarr);
-            ti += 1; // VERTICAL : ti += width, same with the other areas
-        }
-
-        if width <= blur_radius {
-            // otherwise `(width - blur_radius)` will underflow
-            continue;
-        }
-
-        // Process the middle where we know we won't bump into borders
-        // without the extra indirection of get_left/get_right. This is faster.
-        for _ in (blur_radius + 1)..(width - blur_radius) {
-            let bb1 = backbuf[ri];
-            ri += 1;
-            let bb2 = backbuf[li];
-            li += 1;
-
-            P::add_difference(&mut val, bb1, bb2);
-
-            frontbuf[ti] = P::scaled(val, iarr);
-            ti += 1;
-        }
-
-        // Process the right side where we need pixels from beyond the right edge
-        for _ in 0..cmp::min(width - blur_radius - 1, blur_radius) {
-            let bb = get_left(li);
-            li += 1;
-
-            P::add_difference(&mut val, lv, bb);
-
-            frontbuf[ti] = P::scaled(val, iarr);
-            ti += 1;
-        }
-    }
+    });
 }
 
 /// Fast rounding for x <= 2^23.

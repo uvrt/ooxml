@@ -29,7 +29,6 @@ use super::ImageRefMut;
 
 struct BlurData {
     width: usize,
-    height: usize,
     sigma_x: f64,
     sigma_y: f64,
     steps: usize,
@@ -51,7 +50,6 @@ pub fn apply(sigma_x: f64, sigma_y: f64, src: ImageRefMut) {
 
     let d = BlurData {
         width: src.width as usize,
-        height: src.height as usize,
         sigma_x,
         sigma_y,
         steps: 4,
@@ -78,7 +76,6 @@ pub fn apply_alpha(sigma_x: f64, sigma_y: f64, src: ImageRefMut) {
 
     let d = BlurData {
         width: src.width as usize,
-        height: src.height as usize,
         sigma_x,
         sigma_y,
         steps: 4,
@@ -100,29 +97,30 @@ fn gaussian_channel(data: &mut [u8], d: &BlurData, channel: usize, buf: &mut [f6
     }
 }
 
+// Each row is filtered on its own, rows in bands on several threads, and each column on its
+// own, columns in strips on several threads, every value by the same steps in the same order
+// as upstream's loops, so the pixels are the same (patched in for ooxml: see
+// third_party/PATCHES.md).
 fn gaussianiir2d(d: &BlurData, buf: &mut [f64]) {
     // Filter horizontally along each row.
     let (lambda_x, dnu_x) = if d.sigma_x > 0.0 {
         let (lambda, dnu) = gen_coefficients(d.sigma_x, d.steps);
 
-        for y in 0..d.height {
-            for _ in 0..d.steps {
-                let idx = d.width * y;
+        super::bands::rows(buf, d.width, |_, band| {
+            for row in band.chunks_mut(d.width) {
+                for _ in 0..d.steps {
+                    // Filter rightwards.
+                    for x in 1..d.width {
+                        row[x] += dnu * row[x - 1];
+                    }
 
-                // Filter rightwards.
-                for x in 1..d.width {
-                    buf[idx + x] += dnu * buf[idx + x - 1];
-                }
-
-                let mut x = d.width - 1;
-
-                // Filter leftwards.
-                while x > 0 {
-                    buf[idx + x - 1] += dnu * buf[idx + x];
-                    x -= 1;
+                    // Filter leftwards.
+                    for x in (1..d.width).rev() {
+                        row[x - 1] += dnu * row[x];
+                    }
                 }
             }
-        }
+        });
 
         (lambda, dnu)
     } else {
@@ -132,26 +130,25 @@ fn gaussianiir2d(d: &BlurData, buf: &mut [f64]) {
     // Filter vertically along each column.
     let (lambda_y, dnu_y) = if d.sigma_y > 0.0 {
         let (lambda, dnu) = gen_coefficients(d.sigma_y, d.steps);
-        for x in 0..d.width {
+        super::bands::columns(buf, d.width, |rows| {
             for _ in 0..d.steps {
-                let idx = x;
-
                 // Filter downwards.
-                let mut y = d.width;
-                while y < buf.len() {
-                    buf[idx + y] += dnu * buf[idx + y - d.width];
-                    y += d.width;
+                for y in 1..rows.len() {
+                    let (above, below) = rows.split_at_mut(y);
+                    for (v, &a) in below[0].iter_mut().zip(above[y - 1].iter()) {
+                        *v += dnu * a;
+                    }
                 }
-
-                y = buf.len() - d.width;
 
                 // Filter upwards.
-                while y > 0 {
-                    buf[idx + y - d.width] += dnu * buf[idx + y];
-                    y -= d.width;
+                for y in (1..rows.len()).rev() {
+                    let (above, below) = rows.split_at_mut(y);
+                    for (v, &b) in above[y - 1].iter_mut().zip(below[0].iter()) {
+                        *v += dnu * b;
+                    }
                 }
             }
-        }
+        });
 
         (lambda, dnu)
     } else {
@@ -160,7 +157,7 @@ fn gaussianiir2d(d: &BlurData, buf: &mut [f64]) {
 
     let post_scale =
         ((dnu_x * dnu_y).sqrt() / (lambda_x * lambda_y).sqrt()).powi(2 * d.steps as i32);
-    buf.iter_mut().for_each(|v| *v *= post_scale);
+    super::bands::pixels(buf, |v| *v *= post_scale);
 }
 
 fn gen_coefficients(sigma: f64, steps: usize) -> (f64, f64) {

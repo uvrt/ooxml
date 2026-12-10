@@ -65,3 +65,28 @@ device pixel) times the device pixels a kernel unit spans. Without it, nothing c
   device pixels a kernel unit spans, and scale the normal's x and y by it.
 - `resvg/src/filter/mod.rs`: `unit` is the kernel unit length times the canvas transform's scale,
   1 without the attribute.
+
+### Filters drawn only where the canvas reads them, on several threads (ph5-pngfx)
+
+A slide's shadows and bevels spent most of a PNG in filters over layers far larger than the
+slide. The pixels are unchanged: every bench deck's PNG digests are equal before and after.
+
+- `resvg/src/filter/reach.rs`: a filter's reach, summed over its primitives (a box blur its
+  boxes' radii, an offset its shift, a morphology its radius, a lighting 1, a pixel-wise one
+  0; none for an IIR blur, convolution, displacement map, tile, image or turbulence). `layer`
+  cuts a filtered group's layer to the canvas widened by it: the layer drawn keeps its top
+  left corner (the drawing's transform is the same arithmetic) and a right or bottom side its
+  drawing reaches past (tiny-skia draws a path cut at a pixmap's edge with other edge pixels);
+  the filters work on a window of it. Not cut: a clipped or masked group, an axis left
+  narrower than a lighting or morphology needs. `render.rs` filters that window, drawn in its
+  place; `filter::apply` takes the window's `origin` for the regions and lights.
+- `resvg/src/filter/bands.rs`: a primitive's pixels in bands of rows (or strips of columns)
+  on up to four threads (`std::thread::scope`), the same code on each band. Used by the
+  blurs (box: each pixel's window sum; IIR: the same steps in the same order), lighting
+  (`normal_at`; a distant light's flat pixel taken once), composite (a large image's sums from
+  a table), colour matrix, component transfer (a table per channel) and the pixel-wise passes.
+- `resvg/src/filter/mod.rs`: `SourceGraphic` and `SourceAlpha` made once per filter
+  (`Sources`); a draw over a transparent pixmap is a copy (`copy_onto_clear`: tiny-skia's
+  source-over stores those pixels unchanged); an arithmetic composite reads its inputs in
+  place. Tests: layers cut and drawn as whole (shadow, lighting, morphology, shapes across the
+  canvas), sides kept, filters not cut, copies and the composite's table.
