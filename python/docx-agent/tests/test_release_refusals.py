@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import fnmatch
 import io
+import json
 import re
 import sys
 import zipfile
@@ -58,7 +59,11 @@ class Doc:
         text = self.ok("word_read", view="markup").data
         self.tables = re.findall(r"t:[0-9A-F]{8}", text)
         self.paragraphs = re.findall(r"p:[0-9A-F]{8}", text)
-        self.charts = [f"d:{n}" for n in re.findall(r"\[chart d:(\d+)", text)]
+
+    def drawing(self) -> str:
+        """The first drawing ``word_drawings`` lists (its ``d:`` id)."""
+        listed = self.ok("word_drawings", action="list").to_json()
+        return (re.findall(r"\bd:\d+\b", json.dumps(listed.get("data"))) or [""])[0]
 
     def call(self, tool: str, **arguments):
         if tool != "ds_put":
@@ -140,7 +145,8 @@ def _no_settings() -> bytes:
 
 #: Calls refused in each listed form: (the document's body or bytes, or None for MARKDOWN's;
 #: "shape" for MARKDOWN's with a shape, or a function making the bytes; the tool; its arguments,
-#: ``{t}``, ``{p}``, ``{h}`` and ``{c}`` the document's table, a paragraph, the heading's paraId and its chart).
+#: ``{t}``, ``{p}``, ``{h}`` and ``{c}`` the document's table, a paragraph, the heading's paraId and its
+#: first drawing).
 CASES = {
     "word_edit_table *": [
         (None, "word_edit_table", {"table": "{t}", "action": "sync", "from": "d:scores/Alpha/rating",
@@ -199,7 +205,9 @@ def _document(box, given) -> Doc:
 def _filled(value, doc: Doc):
     if isinstance(value, str):
         names = {"t": (doc.tables or [""])[0], "p": (doc.paragraphs or [""])[min(1, len(doc.paragraphs) - 1)],
-                 "h": (doc.paragraphs or [""])[0][2:], "c": (doc.charts or [""])[0]}
+                 "h": (doc.paragraphs or [""])[0][2:]}
+        if "{c}" in value:
+            names["c"] = doc.drawing()
         return re.sub(r"\{(t|p|h|c)\}", lambda m: names[m.group(1)], value)
     if isinstance(value, list):
         return [_filled(item, doc) for item in value]
