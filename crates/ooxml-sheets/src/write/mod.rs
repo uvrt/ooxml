@@ -18,6 +18,8 @@
 //! a write needs ([`WorkbookWriter::with_number_format`], [`WorkbookWriter::with_wrap_text`]:
 //! ooxml-edit's `Styles`, an identical format reused, else one appended).
 //!
+//! E5-4d: a table made over a written block ([`with_table`], its name and style checked).
+//!
 //! Must not: evaluate a formula, or change a part that nothing written touches.
 
 pub mod blank;
@@ -26,6 +28,7 @@ mod cell_formats;
 mod footprint;
 mod layout;
 mod new_book;
+mod new_table;
 mod nodes;
 mod rich;
 mod shared;
@@ -39,6 +42,10 @@ pub use cell_formats::{BorderLine, BorderSides, CellFormats, Edges, FontSpec, Fo
 pub use footprint::outside_footprint;
 pub use layout::CellLook;
 pub use new_book::{NewBook, NewCell, NewValue};
+pub use new_table::{
+    default_name, name_problem, sheet_filter, suggest_name, taken_names, with_table, NewTable, TableStyles,
+    FALLBACK_TABLE_STYLE, MAX_TABLE_NAME,
+};
 pub use rich::RichRun;
 pub use sheet::{
     number_text, Cached, CellContent, CellWrite, ColumnRun, ColumnRuns, Locked, SharedGroup, SheetLayout, SheetWrites,

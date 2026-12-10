@@ -1,0 +1,1 @@
+- Workbooks and chart workbooks: a table whose `ref` has junk after its area (`A1:C4'`, as some generators write it) is read as xlsx-agent 0.1 read it, the area it starts with, and written back clean when the sheet is written; a chart's values on such a workbook are edited instead of refused not supported.

@@ -8,17 +8,23 @@
 //! ([`Writes`]: a date given Excel's format where its cell's would not show it), in one
 //! step, the workbook given a shared-string table for its first text.
 //!
-//! Rows appended to a table (`t:<table>`) are [`super::append`]'s.
+//! With `table` (or a `name`), the block is made an Excel table ([`made`]): its headers then
+//! required, named apart (case aside) and on one line, and a table with no rows given one
+//! empty data row, as Excel gives one.
 //!
-//! Not yet (refused as not supported, nothing changed): a table made (`table`, `name`), a
-//! dataset's rows (`from`).
+//! `from: d:<id>` writes a session dataset's columns and rows instead of the call's
+//! ([`from`]), at a cell or appended to a table.
+//!
+//! Rows appended to a table (`t:<table>`) are [`super::append`]'s.
 //!
 //! Must not: name a value, a text or a formula in a reply or a refusal.
 
 use super::set_cells::{calculation, number_of, thousands, Given, Target, Writes, MAX_CELLS};
 use super::{edit_error, read_again, write_error, BookEdit, Head, Prepared};
 use crate::args::XlsxWriteTable;
-use crate::call::{not_supported, BookCall};
+use crate::call::BookCall;
+use ooxml_base::pyfmt::repr_str;
+use ooxml_base::pystr::casefold;
 use ooxml_sheets::address::{
     column_letters, format_cell, format_range, format_sheet, parse_address, Address, Kind, Span,
 };
@@ -57,14 +63,15 @@ pub fn xlsx_write_table(args: &XlsxWriteTable, call: &BookCall<'_>) -> ToolResul
 }
 
 fn run(args: &XlsxWriteTable, call: &BookCall<'_>) -> Result<ToolResult<Value>, ToolError> {
+    let mut notes = Vec::new();
+    let (rows, headers) = match args.from_.as_deref().filter(|f| !f.is_empty()) {
+        Some(source) => from::dataset_rows(call, source, args.headers.as_deref(), &mut notes)?,
+        None => (
+            rows_of(call.arguments.get("rows"))?,
+            args.headers.clone().unwrap_or_default(),
+        ),
+    };
     let at = args.at.trim_matches(py_space);
-    let table = args.table == Some(true) || args.name.is_some();
-    let append = at.starts_with("t:");
-    if args.from_.as_deref().is_some_and(|f| !f.is_empty()) || (table && !append) {
-        return Err(not_supported(call));
-    }
-    let rows = rows_of(call.arguments.get("rows"))?;
-    let headers = args.headers.clone().unwrap_or_default();
     let count = rows.iter().map(Vec::len).sum::<usize>() + headers.len();
     if count > MAX_CELLS {
         return Err(ToolError::failure(
@@ -77,8 +84,8 @@ fn run(args: &XlsxWriteTable, call: &BookCall<'_>) -> Result<ToolResult<Value>, 
         )
         .at("rows"));
     }
-    if append {
-        return super::append::append(args, call, at, rows);
+    if at.starts_with("t:") {
+        return super::append::append(args, call, at, (rows, &headers), notes);
     }
     let width = if headers.is_empty() {
         rows.iter().map(Vec::len).max().unwrap_or(0)
@@ -90,10 +97,16 @@ fn run(args: &XlsxWriteTable, call: &BookCall<'_>) -> Result<ToolResult<Value>, 
         return Err(ToolError::internal("no editor for a workbook edit", WHERE));
     };
     let overwrite = args.overwrite.unwrap_or(false);
+    // a name asks for a table (0.1: `as_table=bool(table) or bool(name)`, a name given too)
+    let table = (args.table == Some(true) || args.name.is_some()).then(|| made::Asked {
+        name: args.name.clone(),
+        style: args.style.clone(),
+    });
     let edit = WriteTable {
         at,
         headers,
         rows,
+        table,
         overwrite,
         writes: Writes {
             replace_formulas: overwrite,
@@ -104,11 +117,16 @@ fn run(args: &XlsxWriteTable, call: &BookCall<'_>) -> Result<ToolResult<Value>, 
         },
     };
     let edited = editor.run(&edit)?;
-    let range = edited.out.get("range").and_then(Value::as_str).unwrap_or_default();
-    let mut done = Done::new(format!("Wrote {range}"));
+    let text = |key: &str| edited.out.get(key).and_then(Value::as_str).map(str::to_owned);
+    let mut summary = format!("Wrote {}", text("range").unwrap_or_default());
+    if let Some(table) = text("table") {
+        summary = format!("{summary} as table {table}");
+    }
+    let mut done = Done::new(summary);
     if edited.changed {
         done.changed.push(call.doc.to_owned());
     }
+    done.warnings = notes;
     done.data = Some(edited.out);
     Ok(ToolResult::done(done))
 }
@@ -209,6 +227,8 @@ struct WriteTable<'a> {
     at: &'a str,
     headers: Vec<String>,
     rows: Vec<Vec<Option<Given>>>,
+    /// The table asked for, where one is.
+    table: Option<made::Asked>,
     overwrite: bool,
     writes: Writes<'a>,
 }
@@ -222,7 +242,7 @@ impl BookEdit for WriteTable<'_> {
         let (sheet, origin) = self.origin(head)?;
         let label = format_sheet(Some(&sheet.name), sheet.id.and_then(|id| u32::try_from(id).ok()))
             .unwrap_or_else(|_| sheet.name.clone());
-        let headers = self.headers()?;
+        let headers = self.headers(&label)?;
         let (area, width) = self.area(&label, origin, &headers)?;
         let text = !headers.is_empty()
             || self
@@ -234,11 +254,17 @@ impl BookEdit for WriteTable<'_> {
             true => with_shared_strings(head.package).map_err(sheets_error)?,
             false => None,
         };
-        let problems = block_problems(head, (sheet, &label), area, (!self.overwrite, None))?;
+        let mut problems = Vec::new();
+        let table = match &self.table {
+            Some(asked) => Some(asked.check(head, (sheet, &label), area, &mut problems)?),
+            None => None,
+        };
+        problems.extend(block_problems(head, (sheet, &label), area, (!self.overwrite, None))?);
         if !problems.is_empty() {
             return Err(self.refused(&problems));
         }
-        let writer = Writes::writer(head, package.unwrap_or_else(|| head.package.clone()))?;
+        let base = package.unwrap_or_else(|| head.package.clone());
+        let writer = Writes::writer(head, base.clone())?;
         let header: Vec<Given> = headers.into_iter().map(Given::Text).collect();
         let blank = Given::Blank;
         let targets = self.targets(sheet, origin, width, &header, &blank);
@@ -268,7 +294,15 @@ impl BookEdit for WriteTable<'_> {
                     error.at(field)
                 })?
         };
-        prepared.out = self.reply(&label, area, origin, !header.is_empty(), &prepared.out);
+        if let Some(table) = &table {
+            // the table part and the sheet's tableParts: the facts carried for the cells are
+            // the sheet's no longer
+            let written = prepared.package.take().unwrap_or(base);
+            prepared.package = Some(table.made(&written, sheet, area, &self.headers)?);
+            prepared.carried = None;
+        }
+        let name = table.as_ref().map(|t| t.name.as_str());
+        prepared.out = self.reply(&label, (area, origin), (!header.is_empty(), name), &prepared.out);
         let tables = head.book.tables().map_err(sheets_error)?;
         prepared.reads.extend(sheet.part.iter().cloned());
         prepared
@@ -304,7 +338,9 @@ impl WriteTable<'_> {
                 Some(format!("{} values for {width} columns", row.len())),
             )]));
         }
-        let height = usize::from(!headers.is_empty()) + self.rows.len();
+        // a table with no rows gets one empty data row, as Excel gives one
+        let body = self.rows.len().max(usize::from(self.table.is_some()));
+        let height = usize::from(!headers.is_empty()) + body;
         if height == 0 {
             return Err(self.refused(&[("bad_value", label.to_owned(), Some("no rows to write".into()))]));
         }
@@ -408,21 +444,46 @@ impl WriteTable<'_> {
         Ok((sheet, cell))
     }
 
-    /// The headers checked (0.1's `_headers`): each a text that is not empty.
-    fn headers(&self) -> Result<Vec<String>, ToolError> {
-        let problems: Vec<Problem> = self
-            .headers
-            .iter()
-            .enumerate()
-            .filter(|(_, text)| text.trim_matches(py_space).is_empty())
-            .map(|(n, _)| {
-                (
+    /// The headers checked (0.1's `_headers`): each a text that is not empty; a table's
+    /// required, each on one line and named apart from the others, case aside.
+    fn headers(&self, label: &str) -> Result<Vec<String>, ToolError> {
+        let table = self.table.is_some();
+        if table && self.headers.is_empty() {
+            return Err(self.refused(&[(
+                "bad_value",
+                label.to_owned(),
+                Some("a table needs its headers: its columns' names".into()),
+            )]));
+        }
+        let mut problems: Vec<Problem> = Vec::new();
+        let mut seen: Vec<(String, usize)> = Vec::new();
+        for (n, text) in self.headers.iter().enumerate() {
+            let at = format!("headers[{n}]");
+            if text.trim_matches(py_space).is_empty() {
+                problems.push(("bad_value", at, Some("a header is text that is not empty".to_owned())));
+                continue;
+            }
+            if table && (text.contains('\n') || text.contains('\r')) {
+                problems.push(("bad_value", at, Some("a table's column name is one line".to_owned())));
+                continue;
+            }
+            let folded = casefold(text);
+            if let Some((_, first)) = seen.iter().find(|(f, _)| *f == folded).filter(|_| table) {
+                let instead = repr_str(&format!("{text}2"));
+                problems.push((
                     "bad_value",
-                    format!("headers[{n}]"),
-                    Some("a header is text that is not empty".to_owned()),
-                )
-            })
-            .collect();
+                    at,
+                    Some(format!(
+                        "the same name as headers[{first}] (case aside): a table's columns are named apart, e.g. \
+                         {instead}"
+                    )),
+                ));
+                continue;
+            }
+            if !seen.iter().any(|(f, _)| *f == folded) {
+                seen.push((folded, n));
+            }
+        }
         if !problems.is_empty() {
             return Err(self.refused(&problems));
         }
@@ -470,7 +531,13 @@ impl WriteTable<'_> {
 
     /// The reply (0.1's `TableWritten.as_dict`): the range written, the rows, the header's
     /// range, and the written reply's counts and lists.
-    fn reply(&self, label: &str, area: Area, origin: Cell, header: bool, written: &Value) -> Value {
+    fn reply(
+        &self,
+        label: &str,
+        (area, origin): (Area, Cell),
+        (header, table): (bool, Option<&str>),
+        written: &Value,
+    ) -> Value {
         let mut out = Map::new();
         out.insert(
             "range".into(),
@@ -489,6 +556,9 @@ impl WriteTable<'_> {
                 "header".into(),
                 Value::from(format_range(label, Some(row), Span::Cells)),
             );
+        }
+        if let Some(table) = table {
+            out.insert("table".into(), Value::from(table));
         }
         if let Some(found) = written.as_object() {
             for (key, value) in found {
@@ -623,7 +693,7 @@ fn overlap(a: Area, b: Area) -> Option<Area> {
 }
 
 /// Whether two areas share a cell.
-fn meets(a: Area, b: Area) -> bool {
+pub(super) fn meets(a: Area, b: Area) -> bool {
     !(a.last.row < b.first.row
         || b.last.row < a.first.row
         || a.last.column < b.first.column
@@ -634,6 +704,9 @@ fn meets(a: Area, b: Area) -> bool {
 pub(super) fn sheets_error(error: ooxml_sheets::SheetsError) -> ToolError {
     write_error(error, WHERE)
 }
+
+mod from;
+mod made;
 
 #[cfg(test)]
 mod tests;

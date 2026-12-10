@@ -306,3 +306,7 @@ reason = "a workbook's baseline issue still there is not listed as fixed once a 
 [[decision]]
 id = "xlsx-validation-unreadable-2026-12-08"
 reason = "a workbook part the save gate's structure check cannot read is a new problem `unreadable_part` naming it, never a check skipped (0.1's check raised, failing the save without a code); main's E5-2c brief"
+
+[[decision]]
+id = "xlsx-write-from-stale-warning-2026-12-10"
+reason = "xlsx_write_table from: d:<id> warns when the dataset is stale, the session's dataset warning that 0.1's other `from` tools give; 0.1 missed it because xlsx_write_table did not declare its datasets; main's ruling (E5-4d)"

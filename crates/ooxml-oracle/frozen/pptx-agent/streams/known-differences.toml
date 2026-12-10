@@ -375,6 +375,15 @@ cause = "Phase 4 T4b-2 (ooxml-tools-slides tables::edit_table): sizes not one pe
 
 [[difference]]
 rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_charts_and_smartart_on_a_deck#1"
+tool = "edit_chart"
+at = 5
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a series refused label_not_found carries the call that reads the chart as its way out besides the names it offers (rule 2; one acceptance, Rust's), as the Word chart tools' do; compared since E5-4d read the chart workbook's table ref A1:C4' leniently, as 0.1 did, so the call before it is served"
+
+[[difference]]
+rule = 1
 stream = "tests/test_chart_cases"
 case = "test_chart_cases::test_a_chart_case[add_category's label is not category]#1"
 tool = "edit_chart"

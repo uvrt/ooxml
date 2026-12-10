@@ -75,6 +75,8 @@ pub(super) enum Given {
     Moment(Moment),
     /// Rich text's runs.
     Rich(Vec<Run>),
+    /// A dataset's value of a kind no cell holds, its kind as named (`a Decimal`): refused.
+    Unheld(String),
 }
 
 /// One item's expectation: a type (`blank` for `empty`) and the value as shown.
@@ -1061,6 +1063,10 @@ fn value_of(given: &Given, label: &str, refusals: &mut Refusals) -> Option<(Give
             );
             None
         }
+        Given::Unheld(kind) => {
+            refusals.add("bad_value", label, Some(format!("not a value a cell holds: {kind}")));
+            None
+        }
         Given::ColumnFormula(text) => Some(Given::Formula(text.clone())),
         Given::Formula(text) => match formula_problem(text) {
             Some(problem) => {
@@ -1341,7 +1347,7 @@ fn article(kind: &str) -> String {
 /// text as ST_Xstrings; a date as its serial in the workbook's date system).
 fn stored(value: &Given, date1904: bool) -> CellWrite {
     match value {
-        Given::Blank | Given::Inexact | Given::Date(..) | Given::Markdown(_) => CellWrite::Blank,
+        Given::Blank | Given::Inexact | Given::Date(..) | Given::Markdown(_) | Given::Unheld(_) => CellWrite::Blank,
         Given::Moment(moment) => moment.serial(date1904).map_or(CellWrite::Blank, CellWrite::Number),
         Given::Rich(runs) => CellWrite::Rich(rich_stored(runs)),
         Given::Text(text) => CellWrite::Text(encode_xstring(text)),
@@ -1390,7 +1396,7 @@ fn validated(head: &Head<'_>, planned: &[Planned]) -> (Vec<String>, Vec<String>)
         let rich;
         let iso;
         let value = match &write.value {
-            Given::Blank | Given::Inexact | Given::Date(..) | Given::Markdown(_) => Checked::Blank,
+            Given::Blank | Given::Inexact | Given::Date(..) | Given::Markdown(_) | Given::Unheld(_) => Checked::Blank,
             Given::Formula(_) | Given::ColumnFormula(_) => Checked::Formula,
             Given::Text(t) => Checked::Text(t),
             Given::Rich(runs) => {
