@@ -10,12 +10,15 @@
 //!   base under an id (or a stamp) one of theirs added took is renumbered as PowerPoint
 //!   renumbers the later of two (the highest id plus one), its address kept where its stamp
 //!   is its own ([`ooxml_slides::arrived_ids::renumbered`]);
-//! - any other slide, notes, layout, master, theme, media or any other part: theirs whole, as
-//!   their file has it ([`DeckChange::Arrived`]), or gone;
+//! - a layout or master both have: by shape too (phase 4 CF-D3, [`templates`]), but a
+//!   master's layout list, which merges by layout once the rest landed; a master or layout id
+//!   of ours that another holds after the merge is renumbered as PowerPoint renumbers it;
+//! - any other slide, notes, theme, media or any other part: theirs whole, as their file has
+//!   it ([`DeckChange::Arrived`]), or gone;
 //! - a part both added since the base under one name: ours moved to a name of its own first
 //!   (with its relationships part), theirs whole;
 //! - the presentation part, the relationships parts and the content types: merged with what
-//!   was made here since the base ([`Merge`]), so slides both added are both kept;
+//!   was made here since the base ([`Merge`]), so slides and masters both added are both kept;
 //! - the review comments and their authors: by comment (phase 4 CF-D3, [`comments`]), each
 //!   slide whose threads changed wired again once; the `commentRel` extension a comment
 //!   writes in its slide is bookkeeping, never a change of the slide that meets ours;
@@ -27,7 +30,8 @@
 //! changed (an attribute, a child, the order of the slides both have). Of a slide taken by
 //! shape, it touches it where it read or wrote a shape the base has and theirs changed,
 //! added back, removed or moved, wrote its members or order while theirs changed the slide
-//! outside its shape tree, read the slide whole or wrote it whole. Two shapes added on both
+//! outside its shape tree, read the slide whole or wrote it whole (a master whose layout list
+//! alone theirs changed meets no reader of it). Two shapes added on both
 //! sides are both kept: theirs as it is, ours renumbered where they meet. Of a comments part,
 //! it touches it where it changed a comment theirs changed too, or one in a thread one side
 //! removed ([`ooxml_slides::comments::merge::Changes::meets`]); authors never meet.
@@ -37,6 +41,7 @@
 
 mod comments;
 pub(crate) mod presentation;
+pub(crate) mod templates;
 
 use crate::model::{placed_past, DeckChange, DeckDoc, DeckKey, Landing, Merge};
 use crate::sheet_patch;
@@ -100,6 +105,8 @@ pub(crate) struct Arrival {
     comments: BTreeMap<String, Kind>,
     /// What theirs changed in each, by comment.
     comments_changed: BTreeMap<String, Changes>,
+    /// The base's layouts and masters.
+    templates: BTreeSet<String>,
 }
 
 /// What this session's steps since a version changed in the parts another editor's version
@@ -127,6 +134,13 @@ struct ByShape {
     base_locals: BTreeSet<String>,
     /// The members theirs added: local id and `cNvPr@id`.
     added: Vec<(String, Option<String>)>,
+    /// A master's whose layout list theirs changed: the patches from the base's part to
+    /// theirs with the base's list ([`templates::unlisted`]), placed where the part here
+    /// changed since, the list then merged by layout.
+    unlisted: Option<Vec<Patch>>,
+    /// Whether theirs changed only the layout list: a step that read the part whole does not
+    /// meet it.
+    quiet: bool,
 }
 
 /// A slide whose patches could not be moved past what changed in it here since the base:
@@ -156,6 +170,7 @@ impl Arrival {
         );
         let app = ooxml_slides::app::app_part(&from).or_else(|| ooxml_slides::app::app_part(on));
         let slide_ids = slide_ids(on, &from);
+        let templates = template_parts(on);
         let mut parts = Vec::new();
         let mut shaped = BTreeMap::new();
         let mut unstamped = BTreeMap::new();
@@ -180,7 +195,7 @@ impl Arrival {
                 How::App
             } else if !on.has_part(&name) {
                 How::Added
-            } else if slide_ids.contains_key(&name) {
+            } else if slide_ids.contains_key(&name) || templates.contains(&name) {
                 match by_shape(&name, tree(on, &name), tree(&from, &name)) {
                     Taken::Shapes(by) => {
                         shaped.insert(name.clone(), by);
@@ -220,6 +235,7 @@ impl Arrival {
             renumbered: Vec::new(),
             comments: comment_parts,
             comments_changed,
+            templates,
         }
     }
 
@@ -339,7 +355,8 @@ impl Arrival {
         // a slide taken by shape: a shape (or what is outside its shape tree) both changed,
         // or the slide read or written whole
         for (name, by) in &self.shaped {
-            let read = |key: &DeckKey| by.touched.contains(key) || *key == DeckKey::Content(name.clone());
+            let read =
+                |key: &DeckKey| by.touched.contains(key) || (!by.quiet && *key == DeckKey::Content(name.clone()));
             let wrote = |key: &DeckKey| by.touched.contains(key) || *key == DeckKey::Part(name.clone());
             if reads.iter().any(read) || writes.iter().any(wrote) {
                 return true;
@@ -404,7 +421,7 @@ impl Arrival {
                     }
                     How::Added if here.is_some() => continue,
                     How::Shapes => {
-                        renumbered.extend(self.shapes_landed(tx, name, unchanged)?);
+                        renumbered.extend(self.shapes_landed(tx, on, name, unchanged)?);
                         continue;
                     }
                     How::Comments => continue,
@@ -418,6 +435,7 @@ impl Arrival {
                         part: name.clone(),
                         base: tree(on, name),
                         theirs: theirs(&self.from, name)?,
+                        masters: Arc::new((templates::targets(on, name), templates::targets(&self.from, name))),
                     }),
                     How::Rels => Some(Merge::Relinked {
                         part: name.clone(),
@@ -443,6 +461,26 @@ impl Arrival {
                 };
                 tx.write(change)?;
             }
+        }
+        self.bookkeeping_landed(tx, on, renumbered)
+    }
+
+    /// What follows once every part landed on `tx`'s head (`on`: the base's package): the
+    /// master and layout ids of ours that clash renumbered, where theirs changed a layout, a
+    /// master or the presentation; each slide whose comments changed wired again; the ids their
+    /// parts hold seen. `renumbered`: the addresses of the shapes of ours renumbered so far.
+    fn bookkeeping_landed(
+        &mut self,
+        tx: &mut Txn<'_, DeckDoc>,
+        on: &Package,
+        mut renumbered: Vec<String>,
+    ) -> Result<(), Unlanded> {
+        if self
+            .parts
+            .iter()
+            .any(|(name, _)| self.templates.contains(name) || *name == self.presentation)
+        {
+            renumbered.extend(templates::ids_renumbered(tx, &self.presentation, on, &self.from)?);
         }
         comments::landed(tx, on, &self.from, &self.comments)?;
         let seen = self.ids();
@@ -484,18 +522,28 @@ impl Arrival {
     /// The slide `name` taken by shape on `tx`'s head (`unchanged`: the part there is still
     /// the base's): their patches as they are, else moved past what changed here since, and
     /// the shapes of ours that meet theirs renumbered (their addresses).
-    fn shapes_landed(&self, tx: &mut Txn<'_, DeckDoc>, name: &str, unchanged: bool) -> Result<Vec<String>, Unlanded> {
+    fn shapes_landed(
+        &self,
+        tx: &mut Txn<'_, DeckDoc>,
+        on: &Package,
+        name: &str,
+        unchanged: bool,
+    ) -> Result<Vec<String>, Unlanded> {
         let Some(by) = self.shaped.get(name) else {
             return Ok(Vec::new());
         };
         let Some(here) = tree(tx.doc().package(), name) else {
             return Ok(Vec::new());
         };
-        let placed = if unchanged {
-            by.patches.clone()
-        } else {
-            let ours = ooxml_xml::diff(&by.base, &here);
-            placed_past(&by.patches, &ours, First::Past).map_err(|_| Unlanded::Unplaced(name.to_owned()))?
+        // (a master's layout list, both sides', merges by layout after the rest)
+        let listing = !unchanged && by.unlisted.is_some();
+        let placed = match by.unlisted.as_ref().filter(|_| listing) {
+            None if unchanged => by.patches.clone(),
+            unlisted => {
+                let ours = ooxml_xml::diff(&by.base, &here);
+                placed_past(unlisted.unwrap_or(&by.patches), &ours, First::Past)
+                    .map_err(|_| Unlanded::Unplaced(name.to_owned()))?
+            }
         };
         tx.write(DeckChange::Arrived {
             part: name.to_owned(),
@@ -505,6 +553,9 @@ impl Arrival {
                 keys: by.keys.clone().into(),
             },
         })?;
+        if listing {
+            templates::list_landed(tx, name, on, &self.from)?;
+        }
         if unchanged {
             return Ok(Vec::new());
         }
@@ -588,6 +639,19 @@ fn slide_ids(on: &Package, from: &Package) -> BTreeMap<String, u32> {
         .collect()
 }
 
+/// The layouts and masters of the deck `on`.
+fn template_parts(on: &Package) -> BTreeSet<String> {
+    Deck::read(on.clone()).map_or_else(
+        |_| BTreeSet::new(),
+        |deck| {
+            deck.parts(ooxml_slides::PartKind::Layout)
+                .chain(deck.parts(ooxml_slides::PartKind::Master))
+                .map(normalize)
+                .collect()
+        },
+    )
+}
+
 /// How a slide both have is taken.
 enum Taken {
     /// By shape.
@@ -598,17 +662,26 @@ enum Taken {
     Whole,
 }
 
-/// The slide `name` of theirs (`theirs`), made from the base's (`base`), taken by shape where
-/// its change is one of members ([`sheet_patch::patched`]), the stamps PowerPoint copied
-/// with a shape dropped first.
+/// The slide, layout or master `name` of theirs (`theirs`), made from the base's (`base`),
+/// taken by shape where its change is one of members ([`sheet_patch::patched`]), the stamps
+/// PowerPoint copied with a shape dropped first; a master's layout list changed apart
+/// ([`templates::unlisted`]).
 fn by_shape(name: &str, base: Option<Tree>, theirs: Option<Tree>) -> Taken {
     let (Some(base), Some(theirs)) = (base, theirs) else {
         return Taken::Whole;
     };
     let dropped = copies_unstamped(Some(base.root()), theirs.root()).map(|root| theirs.with_root(Arc::new(root)));
     let theirs = dropped.clone().unwrap_or(theirs);
+    let whole = || dropped.clone().map_or(Taken::Whole, Taken::Unstamped);
     let Some(keyed) = sheet_patch::patched(name, &base, &theirs) else {
-        return dropped.map_or(Taken::Whole, Taken::Unstamped);
+        return whole();
+    };
+    let unlisted = match templates::unlisted(&base, &theirs) {
+        Some(unlisted) => match sheet_patch::patched(name, &base, &unlisted) {
+            Some(patches) => Some(patches.into_iter().map(|(patch, _)| patch).collect()),
+            None => return whole(),
+        },
+        None => None,
     };
     let locals = |tree: &Tree| sheet_patch::shape_tree(tree.root()).map(|(_, members)| members);
     let base_locals: BTreeSet<String> = locals(&base)
@@ -631,11 +704,15 @@ fn by_shape(name: &str, base: Option<Tree>, theirs: Option<Tree>) -> Taken {
     let mut keys = Vec::new();
     let mut touched = BTreeSet::new();
     let mut on = base.clone();
+    let mut quiet = true;
     for (patch, written) in &keyed {
         // a change outside the shape tree writes the sheet alone; members added, removed or
         // moved write it with their own keys, and meet only where a shape is both sides'; a
-        // comment's `commentRel` extension is bookkeeping, and meets nothing
-        let bookkeeping = comments::rel_only(&on, patch);
+        // comment's `commentRel` extension and a master's layout list are bookkeeping, and
+        // meet nothing
+        let listing = templates::listing_only(&on, patch);
+        quiet &= listing;
+        let bookkeeping = listing || comments::rel_only(&on, patch);
         on = patch.apply(&on).unwrap_or(on);
         let outside = !bookkeeping && written.iter().all(|key| *key == sheet);
         for key in written {
@@ -658,6 +735,8 @@ fn by_shape(name: &str, base: Option<Tree>, theirs: Option<Tree>) -> Taken {
         touched,
         base_locals,
         added,
+        unlisted,
+        quiet,
     })
 }
 

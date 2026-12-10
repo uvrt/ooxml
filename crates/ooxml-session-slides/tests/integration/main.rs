@@ -17,4 +17,5 @@ mod markdown;
 mod new_deck;
 mod shapes;
 mod steps;
+mod templates;
 mod writers;
