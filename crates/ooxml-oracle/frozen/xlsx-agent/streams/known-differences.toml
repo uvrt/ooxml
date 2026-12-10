@@ -71,7 +71,7 @@ stream = "tests/test_sources_deck"
 case = "test_sources_deck::test_a_sheets_date_column_reads_as_python_dates_do[None-en-US]#1"
 tool = "edit_chart"
 at = 6
-fields = ["result.changed", "result.changed[0]", "result.checks.slides"]
+fields = ["result.changed", "result.changed[0]", "result.checks.slides", "result.summary", "result.warnings", "result.warnings[0]"]
 cause = "ph4-ch (decision chart-legend-moves-2026-12-10): set_values from the table gives the values the chart holds already, so no version is made and the reply says nothing changed (no changed shape, no slide checked); 0.1 wrote nothing and said changed"
 
 # chart-legend-moves-2026-12-10: an edit_chart call that finds the chart as asked already makes no version
@@ -82,5 +82,5 @@ stream = "tests/test_sources_deck"
 case = "test_sources_deck::test_a_sheets_date_column_reads_as_python_dates_do[locale1-nl-BE]#1"
 tool = "edit_chart"
 at = 6
-fields = ["result.changed", "result.changed[0]", "result.checks.slides"]
+fields = ["result.changed", "result.changed[0]", "result.checks.slides", "result.summary", "result.warnings", "result.warnings[0]"]
 cause = "ph4-ch (decision chart-legend-moves-2026-12-10): set_values from the table gives the values the chart holds already, so no version is made and the reply says nothing changed (no changed shape, no slide checked); 0.1 wrote nothing and said changed"

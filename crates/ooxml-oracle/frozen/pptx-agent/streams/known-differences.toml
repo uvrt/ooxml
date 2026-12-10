@@ -1617,5 +1617,5 @@ stream = "tests/test_tools"
 case = "test_tools::test_charts_and_smartart_on_a_deck#1"
 tool = "edit_chart"
 at = 6
-fields = ["result.app", "result.app.changed_parts[0].doc", "result.app.changed_parts[0].part"]
-cause = "ph4-ch (decision chart-legend-moves-2026-12-10): set_legend bottom moves the chart's shown legend, writing its chart part; 0.1 wrote nothing and said changed"
+fields = ["result.app", "result.app.changed_parts[0].doc", "result.app.changed_parts[0].part", "result.version"]
+cause = "ph4-ch (decision chart-legend-moves-2026-12-10): set_legend bottom moves the chart's shown legend, writing its chart part in a new version; 0.1 wrote nothing, made no version and said changed"
