@@ -14,6 +14,8 @@
 //!   digits, then optionally `Z`, `+HH:MM`, `+HHMM` or `+HH`; microseconds;
 //! - text: anything else. Dates written for a locale (`12/31/2026`) are text.
 //!
+//! Version 2 (step 3): a JSON array is a child table, no longer one field of JSON text.
+//!
 //! A JSON string is only ever a date, a timestamp or text: the export said string. A
 //! column's type covers every value it has: integers with floats are floats when every
 //! integer is exact as a double (|n| <= 2^53), dates with timestamps are timestamps (the
@@ -25,7 +27,7 @@ use serde_json::Number;
 use std::borrow::Cow;
 
 /// The version of these rules: a change to any of them changes every import's key.
-pub(crate) const RULES_VERSION: u32 = 1;
+pub(crate) const RULES_VERSION: u32 = 2;
 
 /// One field as a reader found it.
 #[derive(Debug, Clone)]
@@ -40,8 +42,8 @@ pub(crate) enum Cell<'a> {
     Bool(bool),
     /// A JSON number.
     Num(&'a Number),
-    /// Text as is: a JSON array or a nested value, written as JSON.
-    Text(Cow<'a, str>),
+    /// An integer the importer makes: a child's key, an array's count.
+    Int(i64),
 }
 
 /// What one field is.
@@ -75,7 +77,7 @@ impl Cell<'_> {
                 // An integer past i64: kept exact, as text.
                 (None, false) => Value::Text,
             },
-            Cell::Text(_) => Value::Text,
+            Cell::Int(n) => Value::Int(*n),
         }
     }
 
@@ -86,7 +88,7 @@ impl Cell<'_> {
             Cell::Raw(text) | Cell::Str(text) => Cow::Borrowed(text),
             Cell::Bool(b) => Cow::Borrowed(if *b { "true" } else { "false" }),
             Cell::Num(n) => Cow::Owned(n.to_string()),
-            Cell::Text(text) => Cow::Borrowed(text),
+            Cell::Int(n) => Cow::Owned(n.to_string()),
         }
     }
 }

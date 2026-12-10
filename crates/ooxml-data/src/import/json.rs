@@ -1,12 +1,10 @@
 //! JSON exports, a record at a time: an array of objects (`[{...}, {...}]`) or one object per
 //! line (NDJSON), told apart by their first byte.
 //!
-//! A record's nested objects are flattened: `{"a": {"b": 1}}` is the column `a.b`. An array
-//! is kept as one field of JSON text. A record that is not an object, or bytes that are not
-//! JSON, are refused at their line and column. A record is read whole, so its bytes are
-//! bounded by `max_columns` x `max_field_bytes`.
+//! Each record is handed on whole, as a JSON value ([`super::tables`] makes its rows). Bytes
+//! that are not JSON are refused at their line and column. A record is read whole, so its
+//! bytes are bounded by `max_columns` x `max_field_bytes`.
 
-use super::infer::Cell;
 use crate::{DataError, Limits, Location};
 use serde::de::{DeserializeSeed, Error as _, SeqAccess, Visitor};
 use serde_json::Value;
@@ -119,6 +117,10 @@ pub(crate) fn array(src: impl Read, limits: &Limits, on: &mut OnRecord<'_>) -> R
         return Err(err);
     }
     done.map_err(|e| {
+        if e.is_io() {
+            // A reader's own refusal (a limit, a cancel) passes through serde_json as I/O.
+            return super::read_error(std::io::Error::from(e));
+        }
         let at = Location {
             line: Some(e.line() as u64),
             byte: Some(read.get()),
@@ -141,7 +143,7 @@ fn record_limit(max: u64, found: u64, at: Location) -> DataError {
         limit: RECORD_LIMIT,
         max,
         found,
-        at: Some(at),
+        at: Some(Box::new(at)),
     }
 }
 
@@ -216,58 +218,4 @@ impl<R: Read> Read for Counted<R> {
         self.read.set(self.read.get() + n as u64);
         Ok(n)
     }
-}
-
-/// Calls `on` with each field of `record` (a top-level object): its column's path and its
-/// value. Refuses a record that is not an object.
-pub(crate) fn fields<'v>(
-    record: &'v Value,
-    at: &Location,
-    on: &mut dyn FnMut(&str, Cell<'v>) -> Result<(), DataError>,
-) -> Result<(), DataError> {
-    let Value::Object(map) = record else {
-        let kind = match record {
-            Value::Array(_) => "an array",
-            Value::String(_) => "a string",
-            Value::Number(_) => "a number",
-            Value::Bool(_) => "a boolean",
-            _ => "null",
-        };
-        let why = format!(
-            "this record is {kind}, not an object: a JSON export is an array of objects, or one object per line"
-        );
-        return Err(DataError::malformed(at.clone(), why));
-    };
-    let mut path = String::new();
-    flatten(map, &mut path, on)
-}
-
-fn flatten<'v>(
-    map: &'v serde_json::Map<String, Value>,
-    path: &mut String,
-    on: &mut dyn FnMut(&str, Cell<'v>) -> Result<(), DataError>,
-) -> Result<(), DataError> {
-    for (key, value) in map {
-        let len = path.len();
-        if !path.is_empty() {
-            path.push('.');
-        }
-        path.push_str(key);
-        let cell = match value {
-            Value::Object(inner) => {
-                flatten(inner, path, on)?;
-                path.truncate(len);
-                continue;
-            }
-            Value::Null => Cell::Blank,
-            Value::String(text) if text.is_empty() => Cell::Blank,
-            Value::String(text) => Cell::Str(text),
-            Value::Bool(b) => Cell::Bool(*b),
-            Value::Number(n) => Cell::Num(n),
-            Value::Array(_) => Cell::Text(value.to_string().into()),
-        };
-        on(path, cell)?;
-        path.truncate(len);
-    }
-    Ok(())
 }

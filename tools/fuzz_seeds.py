@@ -37,6 +37,9 @@ DATA_SEEDS = (
     b"\x01id\tname\n1\tx\r\n\r\n2\ty\n",
     b'\x02[{"id": 1, "who": {"name": "a", "tags": [1, 2]}}, {"id": 2.5, "ok": null}]',
     b'\x02{"id": 1, "at": "2024-01-31"}\n{"id": 2, "x": "y"}\n',
+    # Nested arrays: child and grandchild tables, mixed items, empty and null arrays.
+    b'\x02{"n": "a", "p": {"rules": [{"x": 1, "ports": [80, 443]}, {"x": 2, "ports": []}]}, "t": ["u", 1, {"v": 2}, [3, [4]]]}\n'
+    b'\x02{"n": "b", "p": {"rules": null}, "t": [], "r": 5}\n{"n": "c", "r": [{"#parent": 1}]}\n',
     b"\x03" + bytes.fromhex("28b52ffd0458410000612c620a312c320a35e7cace"),  # "a,b\\n1,2\\n", zstd
 )
 

@@ -798,6 +798,7 @@ dependencies = [
 name = "ooxml-fuzz"
 version = "0.0.0"
 dependencies = [
+ "arrow-array",
  "libfuzzer-sys",
  "ooxml-base",
  "ooxml-chart",

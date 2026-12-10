@@ -246,6 +246,7 @@ impl Pos {
             record: (self.records + 1).checked_sub(self.skip).filter(|&r| r > 0),
             column: Some(column + 1),
             name: None,
+            table: None,
         }
     }
 
@@ -290,7 +291,7 @@ impl Pos {
             limit,
             max,
             found,
-            at: Some(at),
+            at: Some(Box::new(at)),
         }
     }
 }

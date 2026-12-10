@@ -5,8 +5,8 @@
 mod common;
 
 use arrow_array::cast::AsArray;
-use arrow_array::types::{Float64Type, Int32Type, Int64Type};
-use arrow_array::{Array, StringArray};
+use arrow_array::types::{Float64Type, Int64Type};
+use arrow_array::Array;
 use arrow_schema::{DataType, TimeUnit};
 use common::{write_csv, write_ndjson, Scratch};
 use ooxml_data::{CacheDir, ChunkCache, ChunkCodec, DataError, Format, Import, Imported, Limits, Origin, Store};
@@ -20,17 +20,17 @@ fn import(cache: &CacheDir, text: &str, import: &Import) -> Result<Imported, Dat
 }
 
 fn types(store: &Store) -> Vec<DataType> {
-    store.schema().fields().iter().map(|f| f.data_type().clone()).collect()
+    store
+        .root()
+        .schema()
+        .fields()
+        .iter()
+        .map(|f| f.data_type().clone())
+        .collect()
 }
 
 fn text_column(store: &Store, column: usize) -> Vec<Option<String>> {
-    let array = store.read_column_chunk(column, 0).unwrap();
-    let dict = array.as_dictionary::<Int32Type>();
-    let words = dict.values().as_any().downcast_ref::<StringArray>().unwrap();
-    dict.keys()
-        .iter()
-        .map(|k| k.map(|k| words.value(k as usize).to_owned()))
-        .collect()
+    common::text_values(store.root(), column)
 }
 
 fn text() -> DataType {
@@ -49,7 +49,7 @@ fn a_csv_export_is_typed_by_all_its_values() {
     let imported = import(&cache, export, &csv()).unwrap();
     let store = &imported.store;
     assert_eq!(imported.origin, Origin::Built);
-    assert_eq!(store.rows(), 3);
+    assert_eq!(store.root().rows(), 3);
     assert_eq!(
         types(store),
         [
@@ -65,11 +65,17 @@ fn a_csv_export_is_typed_by_all_its_values() {
             DataType::Int64,
         ]
     );
-    let names: Vec<&str> = store.schema().fields().iter().map(|f| f.name().as_str()).collect();
+    let names: Vec<&str> = store
+        .root()
+        .schema()
+        .fields()
+        .iter()
+        .map(|f| f.name().as_str())
+        .collect();
     assert_eq!(names[8..], ["column 9", "n (2)"]);
     assert_eq!(text_column(store, 2), [Some("007".into()), Some("12".into()), None]);
     assert_eq!(text_column(store, 7), [Some("a".into()), Some("b,\"c\"".into()), None]);
-    let floats = store.read_column_chunk(1, 0).unwrap();
+    let floats = store.root().read_column_chunk(1, 0).unwrap();
     assert_eq!(
         floats.as_primitive::<Float64Type>().iter().collect::<Vec<_>>(),
         [Some(1.0), Some(2.5), None]
@@ -87,11 +93,11 @@ fn a_csv_export_is_typed_by_all_its_values() {
     );
     assert_eq!(report.export_bytes, export.len() as u64);
 
-    let stats = store.stats(0, 0).unwrap();
+    let stats = store.root().stats(0, 0).unwrap();
     assert_eq!((stats.blanks, stats.distinct), (Some(1), Some(2)));
     assert_eq!(stats.min.unwrap().as_primitive::<Int64Type>().value(0), -2);
     assert_eq!(stats.max.unwrap().as_primitive::<Int64Type>().value(0), 1);
-    let word = store.stats(7, 0).unwrap();
+    let word = store.root().stats(7, 0).unwrap();
     assert_eq!(word.max.unwrap().as_string::<i32>().value(0), "b,\"c\"");
     assert_eq!(word.distinct, Some(2));
 }
@@ -105,12 +111,12 @@ fn tsv_and_headerless_exports() {
     assert_eq!(types(&store), [DataType::Int64, text()]);
     let headerless = Import { header: false, ..csv() };
     let imported = import(&cache, "1,x\n2,y\n", &headerless).unwrap();
-    assert_eq!(imported.store.rows(), 2);
-    assert_eq!(imported.store.schema().field(1).name(), "column 2");
+    assert_eq!(imported.store.root().rows(), 2);
+    assert_eq!(imported.store.root().schema().field(1).name(), "column 2");
     // The recipe is part of the key: the same bytes read with a header are another store.
     let with_header = import(&cache, "1,x\n2,y\n", &csv()).unwrap();
     assert_ne!(with_header.key, imported.key);
-    assert_eq!(with_header.store.rows(), 1);
+    assert_eq!(with_header.store.root().rows(), 1);
 }
 
 #[test]
@@ -123,28 +129,44 @@ fn json_arrays_and_lines_are_flattened() {
     let imported = import(&cache, array, &json).unwrap();
     let store = &imported.store;
     assert_eq!(imported.report.layout, "json-array");
-    let names: Vec<&str> = store.schema().fields().iter().map(|f| f.name().as_str()).collect();
-    assert_eq!(names, ["id", "who.name", "who.tags", "at", "n", "ok", "big"]);
+    let names: Vec<&str> = store
+        .root()
+        .schema()
+        .fields()
+        .iter()
+        .map(|f| f.name().as_str())
+        .collect();
+    assert_eq!(names, ["id", "who.name", "who.tags#items", "at", "n", "ok", "big"]);
     assert_eq!(
         types(store),
         [
             DataType::Float64,
             text(),
-            text(),
+            DataType::Int64,
             DataType::Date32,
             text(),
             DataType::Boolean,
             text()
         ]
     );
-    assert_eq!(text_column(store, 2), [Some(r#"["x",1]"#.into()), None]);
+    let counts = store.root().read_column_chunk(2, 0).unwrap();
+    assert_eq!(
+        counts.as_primitive::<Int64Type>().iter().collect::<Vec<_>>(),
+        [Some(2), None]
+    );
+    let tags = store.table("root.who.tags").unwrap();
+    assert_eq!((tags.rows(), tags.parent()), (2, Some("root")));
+    assert_eq!(
+        common::text_values(tags, 2),
+        [Some("x".to_owned()), Some("1".to_owned())]
+    );
     assert_eq!(text_column(store, 6), [None, Some("18446744073709551615".into())]);
 
     let lines = "{\"id\": 1}\n\n{\"id\": 2, \"x\": \"\"}\n";
     let imported = import(&cache, lines, &json).unwrap();
     assert_eq!(imported.report.layout, "ndjson");
     assert_eq!(
-        (imported.store.rows(), types(&imported.store)),
+        (imported.store.root().rows(), types(&imported.store)),
         (2, vec![DataType::Int64, text()])
     );
 }
@@ -159,14 +181,14 @@ fn a_reimport_reuses_the_store_and_a_kept_key_finds_it() {
     std::fs::write(&path, &export).unwrap();
     let built = cache.import_path(&path, &csv()).unwrap();
     assert_eq!(
-        (built.origin, built.store.chunk_rows()),
+        (built.origin, built.store.root().chunk_rows()),
         (Origin::Built, &[65_536, 4_464][..])
     );
     let again = cache.import_reader(&export[..], &csv()).unwrap();
     assert_eq!((again.origin, &again.key), (Origin::Reused, &built.key));
     assert_eq!(again.report, built.report);
     let kept = cache.open_import(&built.key).unwrap().unwrap();
-    assert_eq!(kept.store.rows(), 70_000);
+    assert_eq!(kept.store.root().rows(), 70_000);
     // A directory with tighter limits never serves the store built under looser ones.
     let tight = CacheDir::new(
         cache.root(),
@@ -193,9 +215,9 @@ fn a_reimport_reuses_the_store_and_a_kept_key_finds_it() {
     assert!(names.iter().all(|n| !n.ends_with(".tmp")), "{names:?}");
 
     let store = Store::open(built.store.path()).unwrap();
-    let price = store.read_column_chunk(2, 1).unwrap();
+    let price = store.root().read_column_chunk(2, 1).unwrap();
     assert_eq!(price.len(), 4_464);
-    assert_eq!(store.stats(10, 0).unwrap().distinct, Some(65_536));
+    assert_eq!(store.root().stats(10, 0).unwrap().distinct, Some(65_536));
 }
 
 #[test]
@@ -211,7 +233,7 @@ fn zstd_exports_are_decoded_and_keyed_by_their_content() {
     let path = scratch.0.join("export.csv.zst");
     std::fs::write(&path, packed).unwrap();
     let from_path = cache.import_path(&path, &csv()).unwrap();
-    assert_eq!((from_path.origin, from_path.store.rows()), (Origin::Built, 1));
+    assert_eq!((from_path.origin, from_path.store.root().rows()), (Origin::Built, 1));
     let from_plain = import(&cache, plain, &csv()).unwrap();
     assert_eq!((from_plain.origin, &from_plain.key), (Origin::Reused, &from_path.key));
     let mut damaged = packed.to_vec();
@@ -237,8 +259,8 @@ fn lz4_chunks_read_back_as_written() {
         .unwrap();
     let cache_of_chunks = ChunkCache::from_limits(&Limits::default());
     for column in 0..12 {
-        let a = imported.store.column_chunk(column, 0, &cache_of_chunks).unwrap();
-        let b = plain.store.read_column_chunk(column, 0).unwrap();
+        let a = imported.store.root().column_chunk(column, 0, &cache_of_chunks).unwrap();
+        let b = plain.store.root().read_column_chunk(column, 0).unwrap();
         assert_eq!(a.as_ref(), b.as_ref(), "column {column}");
     }
     let size = |s: &Store| std::fs::metadata(s.path()).unwrap().len();

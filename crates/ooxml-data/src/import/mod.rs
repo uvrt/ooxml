@@ -12,10 +12,21 @@
 //!    in the cache directory, so the second pass reads it again without decoding.
 //! 2. If the key's store is there, it is reused (after its own limits are checked against
 //!    the directory's). Otherwise [`CacheDir::get_or_build`] builds it under the key's
-//!    lock: the export is read again, its records converted chunk by chunk (at most
-//!    65,536 rows or 64 MiB of fields), with each chunk's statistics, and hashed again: an
-//!    export that changed between the passes is refused. Another process importing the
-//!    same export waits for the lock and reuses the store.
+//!    lock: the export is read again, its records converted chunk by chunk, with each
+//!    chunk's statistics, and hashed again: an export that changed between the passes is
+//!    refused. Another process importing the same export waits for the lock and reuses the
+//!    store.
+//!
+//! A JSON export's arrays are child tables ([`tables`]), written beside the root in the
+//! one store file. Each table's chunk is written when it has 65,536 rows; when the open
+//! chunks of all tables together hold 64 MiB of fields, the largest is written early. So
+//! an import holds one 64 MiB budget of fields (plus 8 bytes per pending value and the
+//! dictionaries), and one record, however many tables it has.
+//!
+//! A host watches a long import ([`crate::ImportWatch`]): its progress is reported, and a
+//! cancel stops it at the next check -- each chunk, at most 16 MiB of the export apart, and
+//! while it waits for another build's lock. A cancelled import leaves no temporary file and
+//! no spool, and lets its lock go.
 //!
 //! A session that kept an import's [`ContentKey`] finds its store again with
 //! [`CacheDir::open_import`], without reading the export.
@@ -27,10 +38,13 @@ mod columns;
 mod csv;
 mod infer;
 mod json;
+mod tables;
 mod zstd;
 
-use crate::format::CHUNK_ROWS;
+use crate::format::{CHUNK_ROWS, FIELD_ROLE};
+use crate::watch::Ticker;
 use crate::{CacheDir, ContentHasher, ContentKey, DataError, Limits, Location, Origin, Store, StoreWriter};
+use crate::{ImportPhase, ImportWatch, TableSpec};
 use arrow_schema::{Field, Schema};
 use columns::Column;
 use infer::{Cell, Kind, Seen};
@@ -39,6 +53,7 @@ use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{BufRead, BufReader, BufWriter, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use tables::{Role, Tables};
 
 /// Metadata key: the export's bytes, as decompressed.
 const META_EXPORT_BYTES: &str = "ooxml-data.export_bytes";
@@ -53,8 +68,9 @@ const META_EMPTY_LINES: &str = "ooxml-data.empty_lines";
 /// A column's metadata key: its header as the export wrote it, where the column's name
 /// differs (an empty or repeated header).
 const FIELD_HEADER: &str = "ooxml-data.header";
-/// The bytes of fields a chunk holds before it is written, whatever its rows.
-const CHUNK_BYTES: usize = 64 << 20;
+/// The bytes of fields the chunks of all tables hold before the largest is written,
+/// whatever its rows.
+pub(crate) const CHUNK_BYTES: usize = 64 << 20;
 
 /// The next spool file's number in this process.
 static NEXT_SPOOL: AtomicU64 = AtomicU64::new(0);
@@ -123,24 +139,27 @@ pub struct ImportReport {
     /// Columns named otherwise than their header (empty, or repeated): the column (from
     /// 1), its name and the header as written.
     pub renamed: Vec<(usize, String, String)>,
+    /// The tables, the root first: each one's name and rows.
+    pub tables: Vec<(String, u64)>,
 }
 
 impl ImportReport {
     /// The report kept in `store`.
     #[must_use]
     pub fn of(store: &Store) -> Self {
-        let meta = |key: &str| store.schema().metadata().get(key).and_then(|v| v.parse().ok());
-        let renamed = store.schema().fields().iter().enumerate();
+        let meta = |key: &str| store.metadata().get(key).and_then(|v| v.parse().ok());
+        let renamed = store.root().schema().fields().iter().enumerate();
         let renamed =
             renamed.filter_map(|(k, f)| Some((k + 1, f.name().clone(), f.metadata().get(FIELD_HEADER)?.clone())));
         Self {
             layout: store.source().unwrap_or_default().to_owned(),
-            rows: store.rows(),
+            rows: store.root().rows(),
             export_bytes: meta(META_EXPORT_BYTES).unwrap_or(0),
             padded_rows: meta(META_PADDED).unwrap_or(0),
             first_padded_line: meta(META_FIRST_PADDED),
             empty_lines: meta(META_EMPTY_LINES).unwrap_or(0),
             renamed: renamed.collect(),
+            tables: store.tables().map(|t| (t.name().to_owned(), t.rows())).collect(),
         }
     }
 }
@@ -167,14 +186,30 @@ impl CacheDir {
     /// says ([`DataError::Malformed`]), each with where; it changed while it was read; the
     /// directory cannot be written.
     pub fn import_path(&self, path: &Path, import: &Import) -> Result<Imported, DataError> {
+        self.import_path_watched(path, import, &ImportWatch::default())
+    }
+
+    /// As [`CacheDir::import_path`], reporting its progress and stopping when cancelled
+    /// (`watch`).
+    ///
+    /// # Errors
+    /// As [`CacheDir::import_path`]; [`DataError::Cancelled`], leaving no temporary file or
+    /// spool and no lock held.
+    pub fn import_path_watched(
+        &self,
+        path: &Path,
+        import: &Import,
+        watch: &ImportWatch<'_>,
+    ) -> Result<Imported, DataError> {
         self.sweep_spools()?;
         let file = File::open(path).map_err(|e| DataError::io(path, e))?;
+        let size = file.metadata().map_err(|e| DataError::io(path, e))?.len();
         let (mut src, compressed) = decoded(file)?;
         if compressed {
             let mut spool = Spool::new(self.root())?;
-            return self.import(import, &mut src, Some(&mut spool), None);
+            return self.import(import, &mut src, Some(&mut spool), None, watch, None);
         }
-        self.import(import, &mut src, None, Some(path))
+        self.import(import, &mut src, None, Some(path), watch, Some(size))
     }
 
     /// Imports the export `src` streams (plain or zstd-compressed), spooled to the cache
@@ -183,10 +218,24 @@ impl CacheDir {
     /// # Errors
     /// As [`CacheDir::import_path`].
     pub fn import_reader(&self, src: impl Read, import: &Import) -> Result<Imported, DataError> {
+        self.import_reader_watched(src, import, &ImportWatch::default())
+    }
+
+    /// As [`CacheDir::import_reader`], reporting its progress and stopping when cancelled
+    /// (`watch`).
+    ///
+    /// # Errors
+    /// As [`CacheDir::import_path_watched`].
+    pub fn import_reader_watched(
+        &self,
+        src: impl Read,
+        import: &Import,
+        watch: &ImportWatch<'_>,
+    ) -> Result<Imported, DataError> {
         self.sweep_spools()?;
         let (mut src, _) = decoded(src)?;
         let mut spool = Spool::new(self.root())?;
-        self.import(import, &mut src, Some(&mut spool), None)
+        self.import(import, &mut src, Some(&mut spool), None, watch, None)
     }
 
     /// The store of an import whose key a caller kept, if it is still there, without
@@ -203,9 +252,30 @@ impl CacheDir {
     fn reused(&self, store: Store, key: ContentKey) -> Result<Imported, DataError> {
         let report = ImportReport::of(&store);
         let limits = self.limits();
-        let longest = store.schema().metadata().get(META_LONGEST).and_then(|v| v.parse().ok());
-        let columns = store.schema().fields().len() as u64;
-        crate::limits::check("max_rows", limits.max_rows, store.rows())?;
+        let longest = store.metadata().get(META_LONGEST).and_then(|v| v.parse().ok());
+        let mut columns = 0;
+        let mut depths: HashMap<&str, u64> = HashMap::new();
+        for table in store.tables() {
+            let depth = table.parent().and_then(|p| depths.get(p)).map_or(0, |d| d + 1);
+            depths.insert(table.name(), depth);
+            let at = Location {
+                table: table.parent().is_some().then(|| table.name().to_owned()),
+                ..Location::default()
+            };
+            if table.rows() > limits.max_rows {
+                return Err(limit_at("max_rows", limits.max_rows, table.rows(), at));
+            }
+            if depth > limits.max_depth {
+                return Err(limit_at("max_depth", limits.max_depth, depth, at));
+            }
+            columns += table
+                .schema()
+                .fields()
+                .iter()
+                .filter(|f| !crate::writer::is_key(f))
+                .count() as u64;
+        }
+        crate::limits::check("max_tables", limits.max_tables, depths.len() as u64)?;
         crate::limits::check("max_columns", limits.max_columns, columns)?;
         crate::limits::check("max_export_bytes", limits.max_export_bytes, report.export_bytes)?;
         crate::limits::check("max_field_bytes", limits.max_field_bytes, longest.unwrap_or(0))?;
@@ -223,46 +293,62 @@ impl CacheDir {
         src: &mut dyn Read,
         mut spool: Option<&mut Spool>,
         path: Option<&Path>,
+        watch: &ImportWatch<'_>,
+        size: Option<u64>,
     ) -> Result<Imported, DataError> {
         let limits = self.limits();
-        let mut columns = Columns::default();
+        let mut tables = Tables::default();
+        let ticker = Ticker::new(watch, ImportPhase::Scan, size);
         let mut scan = Scan {
             limits,
+            ticker: &ticker,
             seen: Vec::new(),
-            rows: 0,
+            rows: Vec::new(),
             longest: 0,
         };
         let (key, walked) = match spool.as_deref_mut() {
             Some(spool) => {
                 let mut copy = BufWriter::with_capacity(1 << 20, spool.file()?);
-                let done = pass(import, src, Some(&mut copy), &mut columns, &mut scan, limits)?;
+                let done = pass(import, src, Some(&mut copy), &mut tables, &mut scan, &ticker, limits)?;
                 copy.flush().map_err(|e| DataError::io(&spool.path, e))?;
                 done
             }
-            None => pass(import, src, None, &mut columns, &mut scan, limits)?,
+            None => pass(import, src, None, &mut tables, &mut scan, &ticker, limits)?,
         };
         if let Some(found) = self.open_import(&key)? {
             return Ok(found);
         }
-        let kinds: Vec<Kind> = (0..columns.names.len())
-            .map(|k| scan.seen.get(k).copied().unwrap_or_default().kind())
-            .collect();
-        let schema = columns.schema(&kinds, &walked, scan.longest);
-        columns.frozen = true;
-        let built = self.get_or_build(&key, &walked.layout, |writer| {
+        let kinds = scan.kinds(&tables);
+        let specs = schemas(&tables, &kinds);
+        let metadata = walked.metadata(scan.longest);
+        tables.frozen = true;
+        let ticker = Ticker::new(watch, ImportPhase::Build, Some(walked.export_bytes));
+        let built = self.get_or_build_cancellable(&key, &walked.layout, watch.cancel.as_ref(), |writer| {
             let mut again: Box<dyn Read + '_> = match (spool, path) {
                 (Some(spool), _) => Box::new(spool.reread()?),
                 (None, Some(path)) => Box::new(decoded(File::open(path).map_err(|e| DataError::io(path, e))?)?.0),
                 (None, None) => return Err(DataError::Invalid("an import with neither a path nor a spool".into())),
             };
-            writer.begin(schema)?;
+            writer.begin_tables(specs)?;
+            for (name, value) in metadata {
+                writer.set_metadata(name, value);
+            }
             let mut sink = Build {
                 writer,
-                columns: kinds.iter().map(|&kind| Column::new(kind)).collect(),
-                rows: 0,
+                ticker: &ticker,
+                tables: kinds
+                    .iter()
+                    .map(|kinds| BuildTable {
+                        columns: kinds.iter().map(|&kind| Column::new(kind)).collect(),
+                        rows: 0,
+                        bytes: 0,
+                    })
+                    .collect(),
+                bytes: 0,
+                budget: self.chunk_bytes,
             };
-            let (again_key, _) = pass(import, &mut again, None, &mut columns, &mut sink, limits)?;
-            sink.flush()?;
+            let (again_key, _) = pass(import, &mut again, None, &mut tables, &mut sink, &ticker, limits)?;
+            sink.flush_all()?;
             if again_key != key {
                 return Err(DataError::Invalid(
                     "the export changed while it was imported: import it again once it is whole".into(),
@@ -378,13 +464,14 @@ impl Drop for Spool {
 }
 
 /// Reads through to its source, hashing what it reads and copying it to a spool.
-struct Tee<'a, R> {
+struct Tee<'c, 't, R> {
     src: R,
     hasher: ContentHasher,
-    copy: Option<&'a mut dyn Write>,
+    copy: Option<&'c mut dyn Write>,
+    ticker: &'t Ticker<'t, 't>,
 }
 
-impl<R: Read> Read for Tee<'_, R> {
+impl<R: Read> Read for Tee<'_, '_, R> {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         let n = self.src.read(buf)?;
         let got = buf.get(..n).unwrap_or_default();
@@ -392,6 +479,7 @@ impl<R: Read> Read for Tee<'_, R> {
         if let Some(copy) = self.copy.as_mut() {
             copy.write_all(got)?;
         }
+        self.ticker.read(n).map_err(std::io::Error::other)?;
         Ok(n)
     }
 }
@@ -405,19 +493,39 @@ struct Walked {
     empty_lines: u64,
 }
 
-/// One pass over the export: hashed, parsed and each record handed to `sink`; the key.
-fn pass(
+impl Walked {
+    /// The store's metadata of what the import found.
+    fn metadata(&self, longest: u64) -> Vec<(&'static str, String)> {
+        let mut metadata = vec![
+            (META_EXPORT_BYTES, self.export_bytes.to_string()),
+            (META_LONGEST, longest.to_string()),
+            (META_PADDED, self.padded_rows.to_string()),
+            (META_EMPTY_LINES, self.empty_lines.to_string()),
+        ];
+        if let Some(line) = self.first_padded_line {
+            metadata.push((META_FIRST_PADDED, line.to_string()));
+        }
+        metadata
+    }
+}
+
+/// One pass over the export: hashed, parsed and each record's rows handed to `sink`; the
+/// key. The pass's last check reports its end.
+fn pass<'t>(
     import: &Import,
     src: &mut dyn Read,
     copy: Option<&mut dyn Write>,
-    columns: &mut Columns,
+    tables: &mut Tables,
     sink: &mut dyn Sink,
+    ticker: &'t Ticker<'t, 't>,
     limits: &Limits,
 ) -> Result<(ContentKey, Walked), DataError> {
+    tables.begin_pass();
     let mut tee = Tee {
         src,
         hasher: ContentHasher::new(&import.recipe(), limits),
         copy,
+        ticker,
     };
     let mut walked = Walked {
         layout: String::new(),
@@ -428,19 +536,20 @@ fn pass(
     };
     {
         let mut buffered = BufReader::with_capacity(1 << 20, &mut tee);
-        walk(import, &mut buffered, columns, sink, limits, &mut walked)?;
+        walk(import, &mut buffered, tables, sink, limits, &mut walked)?;
         // Whatever a reader left (white space after a JSON array) is part of the key.
         std::io::copy(&mut buffered, &mut std::io::sink()).map_err(read_error)?;
     }
     walked.export_bytes = tee.hasher.bytes();
+    ticker.check()?;
     Ok((tee.hasher.finish(), walked))
 }
 
-/// The records of the export, each handed to `sink` as one field per column.
+/// The records of the export, each handed to `sink` as its rows.
 fn walk(
     import: &Import,
     src: &mut dyn BufRead,
-    columns: &mut Columns,
+    tables: &mut Tables,
     sink: &mut dyn Sink,
     limits: &Limits,
     walked: &mut Walked,
@@ -448,20 +557,20 @@ fn walk(
     let delimiter = match import.format {
         Format::Csv => b',',
         Format::Tsv => b'\t',
-        Format::Json => return walk_json(src, columns, sink, limits, walked),
+        Format::Json => return walk_json(src, tables, sink, limits, walked),
     };
     walked.layout = if delimiter == b',' { "csv" } else { "tsv" }.to_owned();
     let mut reader = csv::CsvReader::new(src, delimiter, import.header, limits)?;
     let mut record = 0;
     while let Some((line, fields)) = reader.next_record()? {
-        if record == 0 && columns.names.is_empty() && !columns.frozen {
+        if record == 0 && tables.root_names().is_empty() && !tables.frozen {
             let header = if import.header {
                 fields.clone()
             } else {
                 vec![""; fields.len()]
             };
             for name in &header {
-                columns.add(name);
+                tables.add_root_column(name);
             }
         }
         if record == 0 && import.header {
@@ -474,21 +583,21 @@ fn walk(
             record: Some(n),
             ..Location::default()
         };
-        if fields.len() > columns.names.len() {
+        let width = tables.root_names().len();
+        if fields.len() > width {
             let why = format!(
-                "this record has {} fields and the header {}: quote a field that holds the delimiter",
+                "this record has {} fields and the header {width}: quote a field that holds the delimiter",
                 fields.len(),
-                columns.names.len()
             );
             return Err(DataError::malformed(at, why));
         }
-        if fields.len() < columns.names.len() {
+        if fields.len() < width {
             walked.padded_rows += 1;
             walked.first_padded_line.get_or_insert(line);
         }
         let mut cells: Vec<Cell<'_>> = fields.iter().map(|f| Cell::Raw(f)).collect();
-        cells.resize(columns.names.len(), Cell::Blank);
-        sink.record(&at, &columns.names, &cells)?;
+        cells.resize(width, Cell::Blank);
+        tables.root_row(&at, &cells, sink)?;
         record += 1;
     }
     walked.empty_lines = reader.empty_lines();
@@ -497,7 +606,7 @@ fn walk(
 
 fn walk_json(
     src: &mut dyn BufRead,
-    columns: &mut Columns,
+    tables: &mut Tables,
     sink: &mut dyn Sink,
     limits: &Limits,
     walked: &mut Walked,
@@ -508,41 +617,7 @@ fn walk_json(
             record: Some(record),
             ..Location::default()
         };
-        let mut cells = vec![Cell::Blank; columns.names.len()];
-        let mut set = vec![false; columns.names.len()];
-        json::fields(&value, &at, &mut |path, cell| {
-            let k = match columns.by_path.get(path) {
-                Some(&k) => k,
-                None if columns.frozen => {
-                    return Err(DataError::Invalid("the export changed while it was imported".into()))
-                }
-                None => {
-                    let mut at = at.clone();
-                    at.name = Some(path.to_owned());
-                    let found = columns.names.len() as u64 + 1;
-                    if found > limits.max_columns {
-                        return Err(limit_at("max_columns", limits.max_columns, found, at));
-                    }
-                    columns.add(path)
-                }
-            };
-            if k >= cells.len() {
-                cells.resize(k + 1, Cell::Blank);
-                set.resize(k + 1, false);
-            }
-            if set.get(k).copied().unwrap_or(false) {
-                let mut at = at.clone();
-                (at.column, at.name) = (Some(k + 1), Some(path.to_owned()));
-                let why =
-                    "two values for one column: a key with a dot names the same column as the nested keys it spells";
-                return Err(DataError::malformed(at, why));
-            }
-            if let (Some(slot), Some(flag)) = (cells.get_mut(k), set.get_mut(k)) {
-                (*slot, *flag) = (cell, true);
-            }
-            Ok(())
-        })?;
-        sink.record(&at, &columns.names, &cells)
+        tables.json_record(&value, &at, limits, sink)
     };
     if json::is_array(src)? {
         walked.layout = "json-array".to_owned();
@@ -554,145 +629,204 @@ fn walk_json(
 }
 
 /// `max` of `limit` refused at `at`.
-fn limit_at(limit: &'static str, max: u64, found: u64, at: Location) -> DataError {
+pub(crate) fn limit_at(limit: &'static str, max: u64, found: u64, at: Location) -> DataError {
     DataError::Limit {
         limit,
         max,
         found,
-        at: Some(at),
+        at: Some(Box::new(at)),
     }
 }
 
-/// The columns' names, and for JSON the column of each path.
-#[derive(Default)]
-struct Columns {
-    names: Vec<String>,
-    /// The header as written, where the name differs.
-    headers: Vec<Option<String>>,
-    by_path: HashMap<String, usize>,
-    /// The second pass: no column is added.
-    frozen: bool,
+/// Each table's schema: its columns typed (`kinds`), the importer's columns marked with
+/// their role.
+fn schemas(tables: &Tables, kinds: &[Vec<Kind>]) -> Vec<TableSpec> {
+    tables
+        .list
+        .iter()
+        .zip(kinds)
+        .map(|(table, kinds)| {
+            let columns = &table.columns;
+            let fields: Vec<Field> = columns
+                .names
+                .iter()
+                .zip(kinds)
+                .zip(columns.headers.iter().zip(&columns.roles))
+                .map(|((name, kind), (header, role))| {
+                    let mut metadata = HashMap::new();
+                    if let Some(header) = header {
+                        metadata.insert(FIELD_HEADER.to_owned(), header.clone());
+                    }
+                    if let Some(role) = role {
+                        metadata.insert(FIELD_ROLE.to_owned(), role.name().to_owned());
+                    }
+                    let key = matches!(role, Some(Role::Parent | Role::Item));
+                    Field::new(name, kind.data_type(), !key).with_metadata(metadata)
+                })
+                .collect();
+            TableSpec {
+                name: table.name.clone(),
+                parent: table.parent.and_then(|p| tables.list.get(p)).map(|p| p.name.clone()),
+                schema: Schema::new(fields),
+            }
+        })
+        .collect()
 }
 
-impl Columns {
-    /// Adds a column for `header`, named `column N` when it is empty and `header (2)`, ...
-    /// when it is taken; its index.
-    fn add(&mut self, header: &str) -> usize {
-        let k = self.names.len();
-        let base = if header.is_empty() {
-            format!("column {}", k + 1)
-        } else {
-            header.to_owned()
-        };
-        let mut name = base.clone();
-        let mut n = 1;
-        while self.by_path.contains_key(&name) {
-            n += 1;
-            name = format!("{base} ({n})");
-        }
-        self.headers.push((name != header).then(|| header.to_owned()));
-        self.by_path.insert(name.clone(), k);
-        self.names.push(name);
-        k
-    }
-
-    /// The store's schema: the columns typed, the import's findings in its metadata.
-    fn schema(&self, kinds: &[Kind], walked: &Walked, longest: u64) -> Schema {
-        let fields: Vec<Field> = self
-            .names
-            .iter()
-            .zip(kinds)
-            .zip(&self.headers)
-            .map(|((name, kind), header)| {
-                let field = Field::new(name, kind.data_type(), true);
-                match header {
-                    Some(header) => field.with_metadata(HashMap::from([(FIELD_HEADER.to_owned(), header.clone())])),
-                    None => field,
-                }
-            })
-            .collect();
-        let mut metadata = HashMap::from([
-            (META_EXPORT_BYTES.to_owned(), walked.export_bytes.to_string()),
-            (META_LONGEST.to_owned(), longest.to_string()),
-            (META_PADDED.to_owned(), walked.padded_rows.to_string()),
-            (META_EMPTY_LINES.to_owned(), walked.empty_lines.to_string()),
-        ]);
-        if let Some(line) = walked.first_padded_line {
-            metadata.insert(META_FIRST_PADDED.to_owned(), line.to_string());
-        }
-        Schema::new(fields).with_metadata(metadata)
-    }
-}
-
-/// What a pass does with each record: one field per column.
+/// What a pass does with each row: the table's index, the tables, where its record is,
+/// one field per column of the table.
 trait Sink {
-    fn record(&mut self, at: &Location, names: &[String], cells: &[Cell<'_>]) -> Result<(), DataError>;
+    fn row(&mut self, t: usize, tables: &Tables, at: &Location, cells: &[Cell<'_>]) -> Result<(), DataError>;
 }
 
-/// The first pass: the columns' types, the rows and the longest field, against the limits.
+/// The first pass: the columns' types, each table's rows and the longest field, against
+/// the limits.
 struct Scan<'a> {
     limits: &'a Limits,
-    seen: Vec<Seen>,
-    rows: u64,
+    ticker: &'a Ticker<'a, 'a>,
+    /// Per table, per column.
+    seen: Vec<Vec<Seen>>,
+    /// Per table.
+    rows: Vec<u64>,
     longest: u64,
 }
 
+impl Scan<'_> {
+    /// Each table's columns' types: the importer's columns are integers.
+    fn kinds(&self, tables: &Tables) -> Vec<Vec<Kind>> {
+        tables
+            .list
+            .iter()
+            .enumerate()
+            .map(|(t, table)| {
+                let seen = self.seen.get(t);
+                (0..table.columns.names.len())
+                    .map(|k| match table.columns.roles.get(k).copied().flatten() {
+                        Some(_) => Kind::Int,
+                        None => seen.and_then(|s| s.get(k)).copied().unwrap_or_default().kind(),
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+}
+
 impl Sink for Scan<'_> {
-    fn record(&mut self, at: &Location, names: &[String], cells: &[Cell<'_>]) -> Result<(), DataError> {
-        self.rows += 1;
-        if self.rows > self.limits.max_rows {
-            return Err(limit_at("max_rows", self.limits.max_rows, self.rows, at.clone()));
+    fn row(&mut self, t: usize, tables: &Tables, at: &Location, cells: &[Cell<'_>]) -> Result<(), DataError> {
+        if self.rows.len() <= t {
+            self.rows.resize(t + 1, 0);
+            self.seen.resize(t + 1, Vec::new());
         }
-        if self.seen.len() < cells.len() {
-            self.seen.resize(cells.len(), Seen::default());
+        let table = tables.list.get(t);
+        let here = || {
+            let mut at = at.clone();
+            at.table = table.filter(|_| t > 0).map(|table| table.name.clone());
+            at
+        };
+        let rows = self.rows.get_mut(t).map_or(0, |n| {
+            *n += 1;
+            *n
+        });
+        if rows > self.limits.max_rows {
+            return Err(limit_at("max_rows", self.limits.max_rows, rows, here()));
         }
-        for (k, (cell, seen)) in cells.iter().zip(&mut self.seen).enumerate() {
+        let Some(seen) = self.seen.get_mut(t) else {
+            return Ok(());
+        };
+        if seen.len() < cells.len() {
+            seen.resize(cells.len(), Seen::default());
+        }
+        for (k, (cell, seen)) in cells.iter().zip(seen.iter_mut()).enumerate() {
             let bytes = match cell {
                 Cell::Raw(text) | Cell::Str(text) => text.len(),
-                Cell::Text(text) => text.len(),
-                Cell::Blank | Cell::Bool(_) | Cell::Num(_) => 0,
+                Cell::Blank | Cell::Bool(_) | Cell::Num(_) | Cell::Int(_) => 0,
             } as u64;
             if bytes > self.limits.max_field_bytes {
-                let mut at = at.clone();
-                (at.column, at.name) = (Some(k + 1), names.get(k).cloned());
+                let mut at = here();
+                (at.column, at.name) = (Some(k + 1), table.and_then(|t| t.columns.names.get(k)).cloned());
                 return Err(limit_at("max_field_bytes", self.limits.max_field_bytes, bytes, at));
             }
             self.longest = self.longest.max(bytes);
             seen.add(cell.value());
         }
+        if t == 0 {
+            self.ticker.row();
+            if self.ticker.rows().is_multiple_of(CHUNK_ROWS as u64) {
+                self.ticker.check()?;
+            }
+        }
         Ok(())
     }
 }
 
-/// The second pass: the records converted into chunks, written as they fill.
-struct Build<'w> {
-    writer: &'w mut StoreWriter,
+/// One table's chunk being built.
+struct BuildTable {
     columns: Vec<Column>,
     rows: usize,
+    /// Its columns' bytes.
+    bytes: usize,
+}
+
+/// The second pass: the rows converted into chunks, each table's written when it has
+/// [`CHUNK_ROWS`] rows, or, when all tables' chunks together hold `budget` bytes, the
+/// largest table's first: memory is bounded by one budget however many tables there are.
+/// A table's columns are always written together, so its chunks keep one row boundary.
+struct Build<'w> {
+    writer: &'w mut StoreWriter,
+    ticker: &'w Ticker<'w, 'w>,
+    tables: Vec<BuildTable>,
+    bytes: usize,
+    budget: usize,
 }
 
 impl Build<'_> {
-    fn flush(&mut self) -> Result<(), DataError> {
-        if self.rows == 0 {
+    fn flush(&mut self, t: usize) -> Result<(), DataError> {
+        let Some(table) = self.tables.get_mut(t) else {
+            return Ok(());
+        };
+        if table.rows == 0 {
             return Ok(());
         }
-        let (arrays, stats) = self.columns.iter_mut().map(Column::finish).unzip();
-        self.writer.push_chunk_with_stats(arrays, stats)?;
-        self.rows = 0;
-        Ok(())
+        let (arrays, stats) = table.columns.iter_mut().map(Column::finish).unzip();
+        self.bytes -= table.bytes;
+        (table.rows, table.bytes) = (0, 0);
+        self.writer.push_table_chunk(t, arrays, stats)?;
+        self.ticker.check()
+    }
+
+    fn flush_all(&mut self) -> Result<(), DataError> {
+        (0..self.tables.len()).try_for_each(|t| self.flush(t))
     }
 }
 
 impl Sink for Build<'_> {
-    fn record(&mut self, _: &Location, _: &[String], cells: &[Cell<'_>]) -> Result<(), DataError> {
-        for (column, cell) in self.columns.iter_mut().zip(cells) {
+    fn row(&mut self, t: usize, _: &Tables, _: &Location, cells: &[Cell<'_>]) -> Result<(), DataError> {
+        let table = self
+            .tables
+            .get_mut(t)
+            .ok_or_else(|| DataError::Invalid("the export changed while it was imported".into()))?;
+        for (column, cell) in table.columns.iter_mut().zip(cells) {
             column.push(cell)?;
         }
-        self.rows += 1;
-        let bytes: usize = self.columns.iter().map(|c| c.bytes).sum();
-        if self.rows == CHUNK_ROWS || bytes >= CHUNK_BYTES {
-            self.flush()?;
+        table.rows += 1;
+        let bytes: usize = table.columns.iter().map(|c| c.bytes).sum();
+        self.bytes = self.bytes - table.bytes + bytes;
+        table.bytes = bytes;
+        if t == 0 {
+            self.ticker.row();
+        }
+        if table.rows == CHUNK_ROWS {
+            return self.flush(t);
+        }
+        if self.bytes >= self.budget {
+            let largest = self.tables.iter().enumerate().max_by_key(|(_, table)| table.bytes);
+            if let Some((largest, _)) = largest {
+                return self.flush(largest);
+            }
         }
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

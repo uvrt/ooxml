@@ -4,7 +4,7 @@
 use arrow_array::types::Int32Type;
 use arrow_array::*;
 use arrow_schema::{DataType, Field, Schema, TimeUnit};
-use ooxml_data::{CacheDir, ContentHasher, ContentKey, Limits};
+use ooxml_data::{CacheDir, ContentHasher, ContentKey, Limits, Table};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -217,6 +217,41 @@ pub fn write_ndjson(out: &mut impl std::io::Write, rows: usize) {
     }
 }
 
+/// `parents` made-up network security groups as NDJSON: each with 2 to 6 rules (objects,
+/// each with 1 to 3 ports) and 1 to 3 tags. A rule's ports are a grandchild table.
+pub fn write_nested_ndjson(out: &mut impl std::io::Write, parents: usize) {
+    let mut rng = Rng(0x2545_F491_4F6C_DD1D);
+    let regions = ["westeurope", "northeurope", "eastus", "westus2"];
+    for i in 0..parents {
+        let rules: Vec<String> =
+            (0..2 + rng.next() % 5)
+                .map(|r| {
+                    let ports: Vec<String> = (0..1 + rng.next() % 3)
+                        .map(|_| (rng.next() % 65_536).to_string())
+                        .collect();
+                    format!(
+                    "{{\"name\":\"rule-{r}\",\"priority\":{},\"access\":\"{}\",\"direction\":\"{}\",\"ports\":[{}]}}",
+                    100 + r * 10,
+                    if rng.next().is_multiple_of(4) { "Deny" } else { "Allow" },
+                    if rng.next().is_multiple_of(2) { "Inbound" } else { "Outbound" },
+                    ports.join(",")
+                )
+                })
+                .collect();
+        let tags: Vec<String> = (0..1 + rng.next() % 3)
+            .map(|t| format!("\"team-{}\"", (i + t as usize) % 40))
+            .collect();
+        writeln!(
+            out,
+            "{{\"id\":\"nsg-{i}\",\"properties\":{{\"region\":\"{}\",\"rules\":[{}]}},\"tags\":[{}]}}",
+            regions[i % regions.len()],
+            rules.join(","),
+            tags.join(",")
+        )
+        .unwrap();
+    }
+}
+
 fn serde_json_string(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
@@ -232,4 +267,32 @@ fn civil(days: i64) -> (i64, i64, i64) {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     (yoe + era * 400 + i64::from(m <= 2), m, d)
+}
+
+/// A text column of `table`, all its chunks.
+pub fn text_values(table: &Table, column: usize) -> Vec<Option<String>> {
+    use arrow_array::cast::AsArray;
+    let mut out = Vec::new();
+    for chunk in 0..table.chunk_rows().len() {
+        let array = table.read_column_chunk(column, chunk).unwrap();
+        let dict = array.as_dictionary::<Int32Type>();
+        let words = dict.values().as_any().downcast_ref::<StringArray>().unwrap();
+        out.extend(
+            dict.keys()
+                .iter()
+                .map(|k| k.map(|k| words.value(k as usize).to_owned())),
+        );
+    }
+    out
+}
+
+/// An integer column of `table`, all its chunks.
+pub fn ints(table: &Table, column: usize) -> Vec<Option<i64>> {
+    use arrow_array::cast::AsArray;
+    let mut out = Vec::new();
+    for chunk in 0..table.chunk_rows().len() {
+        let array = table.read_column_chunk(column, chunk).unwrap();
+        out.extend(array.as_primitive::<arrow_array::types::Int64Type>().iter());
+    }
+    out
 }

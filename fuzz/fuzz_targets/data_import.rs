@@ -1,8 +1,11 @@
 //! The data importer (`ooxml-data`): any bytes, read as CSV, TSV, JSON or headerless CSV
 //! (the first byte's low two bits), plain or zstd, under small limits. An import either
-//! builds a store that opens and reads back, or is refused with an error; it never panics.
+//! builds a store whose every table opens and reads back, each child's `#parent` a row of
+//! its parent, or is refused with an error; it never panics.
 #![no_main]
 
+use arrow_array::cast::AsArray;
+use arrow_array::types::Int64Type;
 use libfuzzer_sys::fuzz_target;
 use ooxml_data::{CacheDir, Format, Import, Limits};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -11,17 +14,24 @@ use std::time::Duration;
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
 fuzz_target!(|data: &[u8]| {
-    let Some((&pick, export)) = data.split_first() else { return };
+    let Some((&pick, export)) = data.split_first() else {
+        return;
+    };
     let import = match pick & 3 {
         0 => Import::new(Format::Csv),
         1 => Import::new(Format::Tsv),
         2 => Import::new(Format::Json),
-        _ => Import { format: Format::Csv, header: false },
+        _ => Import {
+            format: Format::Csv,
+            header: false,
+        },
     };
     let limits = Limits {
         max_export_bytes: 1 << 20,
         max_rows: 10_000,
         max_columns: 64,
+        max_tables: 16,
+        max_depth: 4,
         max_field_bytes: 4096,
         build_wait: Duration::from_secs(5),
         cache_bytes: 1 << 20,
@@ -32,9 +42,21 @@ fuzz_target!(|data: &[u8]| {
     let Ok(cache) = CacheDir::new(&dir, limits) else { return };
     if let Ok(imported) = cache.import_reader(export, &import) {
         let store = &imported.store;
-        for column in 0..store.schema().fields().len() {
-            for chunk in 0..store.chunk_rows().len() {
-                assert!(store.read_column_chunk(column, chunk).is_ok(), "a built store reads back");
+        for table in store.tables() {
+            // A child's parent rows are rows of its parent.
+            let parent_rows = table.parent().map(|p| store.table(p).map(|p| p.rows()));
+            for column in 0..table.schema().fields().len() {
+                for chunk in 0..table.chunk_rows().len() {
+                    let read = table.read_column_chunk(column, chunk);
+                    assert!(read.is_ok(), "a built store reads back");
+                    if let (0, Some(Ok(rows)), Ok(array)) = (column, parent_rows.as_ref(), &read) {
+                        let parents = array.as_primitive::<Int64Type>();
+                        assert!(
+                            parents.iter().flatten().all(|p| (p as u64) < *rows),
+                            "a child's #parent is a parent row"
+                        );
+                    }
+                }
             }
         }
     }
