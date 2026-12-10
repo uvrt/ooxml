@@ -297,7 +297,7 @@ fn a_page_ends_at_a_rows_end_and_reads_on_without_a_cell_twice() {
     let whole = cells_of(&pages(&book, "Log!A1:C13", 100_000, false));
     assert_eq!(whole.len(), 39);
     let (mut split, mut whole_rows) = (0, 0);
-    for max_chars in 1100..1500 {
+    for max_chars in 1000..1500 {
         let pages = pages(&book, "Log!A1:C13", max_chars, false);
         assert_eq!(cells_of(&pages), whole, "max_chars {max_chars}");
         for page in &pages {
@@ -323,7 +323,7 @@ fn a_first_row_wider_than_the_budget_is_split_and_its_long_text_given_in_parts()
     // Q1: a row alone wider than a page is split between its cells, and says so (cut.cells);
     // a text alone longer than a page comes in parts, each with from and length.
     let book = log(3, 1900);
-    let pages = pages(&book, "Log!A2:C4", 1200, false);
+    let pages = pages(&book, "Log!A2:C4", 1000, false);
     let first = &pages[0];
     assert_eq!(first["rows"].as_array().unwrap().len(), 1);
     assert_eq!(first["rows"][0].as_array().unwrap().len(), 2);

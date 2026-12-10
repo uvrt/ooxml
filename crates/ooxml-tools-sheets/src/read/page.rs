@@ -398,6 +398,12 @@ fn part(value: &ReadValue, giving: &Giving<'_>, cap: Option<usize>, from: usize,
     Some(Part { cell, cut, next })
 }
 
+/// The room `cut.continues` takes, naming `value`'s cell: kept from a part's room, not from
+/// every page's ([`cut_room`]), so a page that gives no part holds what it held before it.
+fn continues_room(value: &ReadValue) -> isize {
+    isize::try_from(size(&Value::from("continues")) + size(&Value::from(value.a())) + 2).unwrap_or(isize::MAX)
+}
+
 /// A page of rows filled within its budget.
 #[derive(Debug, Default)]
 pub(crate) struct Filled {
@@ -512,7 +518,7 @@ impl<'g> Filler<'g> {
                     });
                     break;
                 }
-                None => match part(value, giving, cap, from, room) {
+                None => match part(value, giving, cap, from, room - continues_room(value)) {
                     Some(part) => {
                         if let Some(next) = part.next {
                             stop = Some(At {
@@ -641,7 +647,7 @@ pub(crate) fn cut_room(arguments: &Map<String, Value>) -> Value {
     call.insert("text_chars".into(), Value::from(100_000));
     let first = format!("'{}'!XFD1048576", "x".repeat(31));
     serde_json::json!({
-        "rows": 1_048_576, "cells": 16_384, "chars": true, "continues": first,
+        "rows": 1_048_576, "cells": 16_384, "chars": true,
         "text": {"count": 100_000, "first": [first, first, first], "longest": 100_000, "call": call},
     })
 }
