@@ -75,6 +75,11 @@ pub enum DeckKey {
     /// read by an edit that added a part whose type is the extension's `Default` (another
     /// edit's release may drop that `Default` once no part is so named). Derived.
     NamedGone(String),
+    /// The deck's tags parts (under `ppt/tags/`, where PowerPoint and the deck tools keep
+    /// them), where the records and the slide numbers written by reference are: written by
+    /// every change that puts, removes, restores or takes in one; read by an edit that
+    /// weighed every slide number by reference (kept current). Derived.
+    Tags,
 }
 
 impl DeckKey {
@@ -89,7 +94,8 @@ impl DeckKey {
             | DeckKey::SlideIds
             | DeckKey::Referenced(_)
             | DeckKey::Named(_)
-            | DeckKey::NamedGone(_) => None,
+            | DeckKey::NamedGone(_)
+            | DeckKey::Tags => None,
         }
     }
 }
@@ -426,6 +432,16 @@ impl DocModel for DeckDoc {
                         return false;
                     }
                 }
+                DeckKey::Tags => {
+                    let tags = |package: &Package| -> Vec<String> {
+                        package.part_names().into_iter().filter(|p| is_tags(p)).collect()
+                    };
+                    let (mine, theirs) = (tags(self.package()), tags(other.package()));
+                    if mine != theirs {
+                        return false;
+                    }
+                    parts.extend(mine);
+                }
                 DeckKey::Seen(_) | DeckKey::SlideIds => {}
             }
         }
@@ -480,7 +496,7 @@ impl DocModel for DeckDoc {
     fn derived(key: &DeckKey) -> bool {
         matches!(
             key,
-            DeckKey::Content(_) | DeckKey::Referenced(_) | DeckKey::Named(_) | DeckKey::NamedGone(_)
+            DeckKey::Content(_) | DeckKey::Referenced(_) | DeckKey::Named(_) | DeckKey::NamedGone(_) | DeckKey::Tags
         )
     }
 
@@ -528,11 +544,19 @@ fn named(package: &Package, extension: &str) -> Vec<String> {
         .collect()
 }
 
-/// The [`DeckKey::Named`] and [`DeckKey::NamedGone`] keys `change` writes: by the name of
+/// Whether `part` is a tags part ([`DeckKey::Tags`]), or a tags part's relationships.
+fn is_tags(part: &str) -> bool {
+    normalize(part).starts_with("ppt/tags/")
+}
+
+/// The [`DeckKey::Named`], [`DeckKey::NamedGone`] and [`DeckKey::Tags`] keys `change` writes: by the name of
 /// each part it puts (named), or may take away (named and gone). A sheet part patched, the
 /// ledger and the app's base name no part anew.
 fn names(change: &DeckChange, into: &mut KeySet<DeckKey>) {
     let mut name = |part: &str, gone: bool| {
+        if is_tags(part) {
+            into.insert(DeckKey::Tags);
+        }
         if let Some(extension) = ooxml_opc::release::extension_of(part) {
             if gone {
                 into.insert(DeckKey::NamedGone(extension.clone()));
