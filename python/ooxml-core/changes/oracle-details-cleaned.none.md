@@ -1,1 +1,0 @@
-Oracles: every Office oracle (PowerPoint, Word, Excel) cleans an outcome's detail as it is made, so no probe record, printed line or kept answer holds the machine's paths: repository paths relative to its root, other home-folder paths from ~.

@@ -3,6 +3,1003 @@
 ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python module
 `ooxml_core`. Its version is the `crates/python` crate's.
 
+## 0.13.1 -- v2026.12.10
+
+### Added
+
+- **3-D bevels seen from the front** (lane ph4-r3): a shape's or a picture's top bevel under an
+  `orthographicFront` camera is drawn lit by its scene's light rig and material, as PowerPoint
+  draws it (fitted to its screen captures), with its contour and its lit front face; a theme's
+  effect style gives its 3-D through `effectRef`. A shape with `a:sp3d` and no `a:scene3d` stays
+  flat, as in PowerPoint. Other cameras are not drawn in 3-D.
+
+- **A deck's changes feed** (`HostedSession.changes` on a pptx document): the live view of a deck in the same
+  shape as a Word document's. A slide is a page and names its `slide` (`sldId`) beside its place, also in
+  `list`; a group is a top-level shape of the slide, its layout or its master by its address (`256.3`, `L1.2`,
+  `M0.1`) or the background (`bg`); shapes are never offset (`moved` is `{}`, every `dy` 0); `blocks` lists the
+  shapes changed, came and gone. A change to a layout or master sends every slide on it, only the groups that
+  differ; pictures go by content address, their bytes once. Before, a deck's feed was refused `not_supported`.
+
+A deck takes in another editor's version (co-authoring refresh, `refresh(doc, base, file, editor)`), as a Word document does. Their parts land as their file has them. The presentation part, the relationships and the content types are merged with what was made here since their base, so slides both editors added are both kept. A `sldId` of ours that theirs took is drawn anew. A step of ours that read or wrote a part they changed is taken back and named in `handed_back`. Before, a deck refused with `not_supported`.
+
+- **Values styled by a scale on a deck** (lane ph4-t7, T7d): `style_by_value` and `check`'s
+  `scale` serve decks as pptx-agent 0.1.27 does -- shapes, table cells, a table's column and
+  values written by reference (`{{d:...}}`), by ranges, exact values or texts, `preview`, and
+  `show: label` with the value kept beside its label. The host chooses each value's step for
+  every format; the deck writes fill and text colour directly. A cell of a shape that is no
+  table is skipped as not a table, where 0.1 failed.
+
+- A host session takes a fixed time (`Host.session(fixed_time=<seconds since 1970 UTC>)`; in Rust
+  `SessionConfig::fixed_time`, read through `Session::now` and `Session::date`): every write of the
+  session is dated by it, whatever the format, and a call reads one moment for all its writes (a
+  batch's ops among them). Without it, the session's clock dates each call, as before.
+- The save guarantee is a test: a save keeps every part no edit changed byte for byte and in the
+  order read, and two saves with no edit between them are byte-identical (every Word fixture).
+
+- **Charts on slides are drawn** (lane ph4-ch): a chart in a slide's graphic frame is laid out
+  under PowerPoint's rules and drawn in its frame, as pptx2svg 0.3.10 drew it. It uses the theme's
+  minor face, `tx1` text and the accents, and its colours come from the slide's colour map, or
+  from the chart's own `c:clrMapOvr` over the master's map. A rich title is drawn as a plain text
+  box is: Arial 18 pt where it states nothing. A chart line that states no width is 0.75 pt, as
+  PowerPoint draws it (0.3.10 drew 1 pt). An Office 2016 chart and any other graphic frame are
+  drawn as the empty frame 0.3.10 draws; before this, they and charts were left out of the slide.
+
+- The Rust core serves `check` on decks: fit, collisions (with `boxes`), each slide's problem and design facts,
+  empty paragraphs between text (`layout`) and validation, the facts kept per version.
+
+- The Rust core serves `save_document` on decks (pptx, potx, outline) with the facts still in the deck
+  (`unresolved`), which the host keeps in the reply beside the output.
+
+- The Rust core serves `check`'s `spacing` and `contrast` on decks. WCAG 2's luminance and contrast ratio live in
+  one place, `ooxml_colour::wcag`, which the scales' text colour uses too.
+
+- The Rust core reads a deck's texts for `check`'s `numbers` (`SlidesDoc::number_texts`), as 0.1 did.
+
+- The Rust core serves `check`'s `misaligned` on decks, from `ooxml_slides_layout::facts::alignment` (now public).
+  Siblings are grouped by spacing's nesting rule, which both facts now share.
+
+- The Rust core serves `render` of a deck's slides: tools-slides sizes each image by its smallest drawn text
+  (`ooxml_render::width`), and session-slides draws it with the host's `SlideRaster`, kept in the deck's
+  `ImageStore` (ooxml-tools-shared) through the new `DeckDrawing` port on `DeckCall`.
+
+- The Rust core serves `render` with `sheet` on a deck: tools-slides tiles the slides with `ooxml_tools::tiles`
+  (0.1's 360 px tiles by default; a width given held to the slide's ceiling), and the sheet is drawn and
+  kept whole through `ImageStore::sheet` (ooxml-tools-shared), which Word's sheets now use too. Each deck render
+  carries the check's facts of the slides drawn.
+
+- A workbook opens with the application's declared tables (`format(tables=...)`, a session's `declare`): every
+  declaration is checked against the workbook as xlsx-agent 0.1 checks it, with its refusals (code, path, words
+  and options), and whole sheets are withheld from the model (`{"sheets": ..., "hidden": true}`). An Excel table
+  a declared table covers is refused as a source toward it, and tables on withheld sheets are left out. A
+  declared table is served as a source in the next release; until then, and until terms are redacted and
+  columns cleaned, a workbook whose declarations redact terms or clean a column is refused at open by name.
+
+- A declared table is a source: a deck's or document's `from: "t:<name>"` (and a reference to one
+  of its values) reads it as xlsx-agent 0.1 did, over several sheets, its hidden columns left out,
+  a field derived from another reading that column's cells, a key-value table by its fields. A
+  value its column's `clean` rules changed is placed cleaned (a list as its items, one per line),
+  and the tool's result says so after its own warnings (`CleanedWarning: t:<name>: N values were
+  cleaned ...`, and one for an extract whose label was found without a value). A workbook whose
+  declarations clean a column now opens.
+
+- A workbook whose declarations redact terms (`{"redact": ["Acme Corp", "re:Project\s+\w+"],
+  "with": "[redacted]"}`) now opens, and gives every text with them replaced, as xlsx-agent 0.1
+  did: cell text (shared, inline and a formula's saved text), number format codes, an Excel
+  table's column names and sheet names (shown redacted, made unique with ` (2)`; declarations
+  still name a sheet as the file stores it). An Excel table or defined name whose name holds a
+  term is not listed, and a formula whose text holds one is withheld. A deck's or document's
+  `from: "t:<name>"` reads the redacted values. A declaration's own name, column id or
+  description that holds a term is refused (`redacted_term`), and a refusal names a sheet
+  redacted.
+- A redaction's `re:` patterns are compiled in linear time, as a `clean` rule's are (decisions
+  regex-without-lookaround-2026-12-02 and regex-linear-2026-12-02), and matched over the whole
+  text: lookaround is refused as `bad_pattern`, and so is a pattern that matches empty text.
+
+- A session with a write policy (`policies` in its xlsx settings) now opens workbooks. The policy
+  is checked against each workbook as it opens, as xlsx-agent 0.1 checked it: a sheet, table or
+  column it names that the workbook lacks, a derived column, or `new_rows` on a table with no
+  capacity or key refuses the open (`refused`, details `{"code": "bad_policy", "path":
+  "tables[0].columns[1]"}`, 0.1's words and options). A policy naming a defined name or detected
+  region is not supported until those are read. Writes stay refused until the write tools'
+  port, which applies the policy to every write.
+
+- A workbook's defined names and detected regions are sources, as xlsx-agent 0.1 read them. `t:Prices` (a
+  workbook-wide name over a range) and `t:Stock!Prices` (a name local to a sheet) read the range with no header
+  row, its columns named by letter (`Column C`). `t:Stock!A1` reads the region detected at that header cell: a
+  single-row header over rows of data, a two-column key-value block, a title above it, merged cells of one column
+  in its data rows filled. A header that is not simple is refused with why (`header_unclear`, details `reason`:
+  `merged_header`, `rows_above`, `header_not_text` or `multi_row_header`). So are a name that is not a range
+  (`not_a_range`, its reason) and a name over a column a declared table hides (`declared`). Deck and document
+  `from`, `{{t:...}}` references, a check of numbers and a write policy naming a name or region now read them
+  instead of refusing them as not supported. Like a table's, a
+  name's or region's formula values Excel recalculates on open are refused (`stale_saved_values`), where 0.1
+  served them marked `cached_unverified`.
+
+- `xlsx_read` reads a workbook's cells, as xlsx-agent 0.1 read them, in place of refusing as not supported. A
+  cell or range (`Stock!A1:H40`, `Stock!A:C`, `#1!`) is read with a rectangle, whole columns, rows and sheets
+  clipped to the used range (`requested` says what was asked); a table, declared table, name or region (`t:...`),
+  a column, rows by position, range or key, or one value reads its data rows, `columns` picking columns. Each cell
+  comes typed with its address, with `formats` its number format and with `formulas` its formula's text; a declared
+  column's cleaned values are marked and counted (`cleaned`, `extract_unmatched`), a cell a declared table hides
+  comes as `withheld`, and the array blocks over the rows are listed (`arrays`). Pages hold `limit` rows and
+  `max_chars` characters, texts are cut at `text_chars`, and `cut` with `next_cursor` says what was left out. A
+  key its table's key column does not find names the columns that hold it, as the options for `key`. Still refused
+  as not supported: a dataset (`d:`), `comments`, `hyperlinks`, `merges`, `validations`, `markdown`, `key`, a
+  sheet's cells inside a table's data rows (0.1 read the table's rows), and `formulas` where the workbook hides
+  cells from the model.
+- A chart sheet or dialog sheet named where cells are read (a source, a region) is refused `refused`, as 0.1's
+  read tools refused it, where it was an internal error.
+
+- `xlsx_read` of a sheet's cells that one table's data rows hold reads those rows, as xlsx-agent 0.1 did:
+  `held_by` names the table, the rows (by key where the table's key column has every key unique, else by
+  position or a row range) and what was read; `cells` gives the cells asked for, and the first such read
+  in the workbook's session says so once. `cells_only: true` reads the cells alone. `key` names the column
+  a row by key is looked up in; where it cannot be that, it is read as what it was meant as (a column to
+  read, or the row's key) with a note, or refused with the columns that can be the key as the options.
+  These were refused as not supported.
+
+- `xlsx_read` with `formulas` where the workbook hides cells from the model (a declared table's hidden column,
+  a withheld sheet) gives each formula whose text reaches such a cell without its text
+  (`"formula_withheld": true`), as xlsx-agent 0.1 did, in place of refusing as not supported. It reaches one by
+  a reference over it, a structured reference to the hidden column or the whole table, a defined name over it
+  or whose formula reaches it, `INDIRECT` or `OFFSET`, a reference that cannot be placed, or the withheld
+  sheet's name anywhere in the text; a shared formula is judged by its group's text and the range it fills.
+
+- `xlsx_read` with `comments`, `hyperlinks` or `merges` reads them as xlsx-agent 0.1 did, in place of refusing
+  as not supported: each cell gives its comment (`author`, `text`) and its link (`url` from its relationship, or
+  `location`), their texts cut at the page's `text_chars` and counted in `cut.text`; `merges` lists the merged
+  areas over the rows given. Comments, authors, links and places are redacted, and a link whose place names a
+  sheet withheld from the model is left out.
+
+- `xlsx_read` with `validations` gives, on its first page, the data-validation rules over the whole target (a
+  range as asked, before it is clipped to the used range) as xlsx-agent 0.1 did, in place of refusing as not
+  supported: each rule's sheet, origin (`standard` or `x14`), type, operator, `allow_blank` and cells, and for a
+  list where its values come from (`inline`, `range`, `name`, `table`, `indirect`, `offset`, `formula`,
+  `external`), whether that resolves without evaluating anything, and how many values it allows; its formulas
+  with `formulas`; at most `limit` rules, the rest counted in `more_validations`.
+
+- `xlsx_read` with `markdown` gives each text value no column rule changed as Markdown, as xlsx-agent 0.1 did, in
+  place of refusing as not supported: its bold, italic and struck runs (shared and inline rich strings) as `**`,
+  `*` and `~~`, the lines a cell shows as list items (`•`, `1.`, `1)`, indented by four per level) as list
+  items, every other character escaped. The Markdown subset is read and written by `ooxml-markdown`'s new
+  `runs` module, on markdown-it's inline rules.
+
+- `xlsx_profile` profiles a table's or region's columns, or one column, as xlsx-agent 0.1 did, in place of
+  refusing as not supported: per column its cells, fill and formula share, each type with its first addresses
+  and the majority type, min/max/mean over that type (an exact sum), distinct values (listed with counts when
+  12 or fewer), text lengths in characters and words, dates stored as text, its validation lists' allowed
+  values, its flags and its formulas' cache statuses. Columns are paged within the result's characters, with a
+  `columns` choice and a cursor; texts over 200 characters and lists over 100 values are cut and counted.
+
+- `describe` of a workbook catalogues it as xlsx-agent 0.1 did, in place of refusing as not supported: its
+  kind, date system, protection, flags and calculation cache, what the session's write policies let a model
+  write (`writable`), its sheets, every region with its key columns, columns summarised and two sample rows,
+  the blocks whose header is unclear, the names that are not ranges and the problems. A workbook too big for
+  about 3,000 tokens loses sample rows, then columns, then items, then regions, and `cut` says what and where to
+  ask for it.
+
+- `find_text` on a workbook finds a text or a Python regular expression as xlsx-agent 0.1 did, in place of
+  refusing as not supported: in text cells, table and region names, Excel tables' column names, comments and
+  defined names, in the workbook or `range` (a sheet, range or table), each match with its kind, address and
+  context and whether it is hidden, paged by the list limit and the reply's budget, with the sheets the page's
+  matches are on and the count of each kind. A pattern Python refuses is refused as `invalid_arguments` at the
+  character Python names.
+
+- `xlsx_trace` traces a workbook's table rows as xlsx-agent 0.1 did, in place of refusing as not supported:
+  each row with the rows its text names by key (as deep as `depth`) and the rows whose text names its key,
+  why and through which column, every value in full within the reply's budget, what did not fit listed as
+  key sets and row ranges to pass back. A dataset's rows (`d:`) are refused as not supported for now.
+
+- `xlsx_query` queries a workbook's table or region as xlsx-agent 0.1 did, in place of refusing as not
+  supported: the rows that meet every filter (`eq`, `in`, `gte`, `lte`, `contains`, `contains_any`,
+  `words_gt`, `blank`, `not_blank`, `is_true`, `is_false`, with `loose`), each checked against its column's
+  type, sorted, with the columns asked for, paged and cut as `xlsx_read` pages a table; `types`,
+  `not_compared` and `loosened` per column, and a hint when `loose` would match. A dataset (`d:`) is refused
+  as not supported for now.
+
+- `xlsx_read` and `xlsx_query` of a dataset (`d:by_region`) answer as xlsx-agent 0.1 did, with or without a
+  `doc`, in place of refusing as not supported: its values paged with their `d:` addresses, rows by position,
+  range, key or key set (`key` naming the key column), `columns` picked, a value's `sources` paged by unit,
+  `dataset` saying where it came from and whether it is stale; a query filters and sorts its rows as a
+  table's. Until `xlsx_derive` is ported, the datasets read are those the application keeps.
+
+- `xlsx_derive` derives from a workbook's table, name or region as xlsx-agent 0.1 did, in place of refusing
+  as not supported: the rows that meet `where`, grouped by `group_by`, with `count`, `distinct`, `sum`,
+  `mean`, `median`, `min`, `max`, `first`, `last` and `share` computed exactly from the cells' stored values
+  and rounded once, sorted, cut to `top`, rounded half away from zero for the reported rows; every value with
+  its source cells, by key where the table has one; what was left out, excluded, not compared, loosened,
+  cleaned, hidden and read from formula caches; the result kept as dataset `d:<id>`, paged as `xlsx_read`
+  pages a dataset. A dataset as `from` and `coerce` (next), `where` alone, `bins`, `pivot`, `pivot_values`,
+  `join`, `fill` and `split` are refused as not supported for now.
+
+- `xlsx_derive` derives from a dataset (`from: "d:by_region"`, with or without `doc`) as xlsx-agent 0.1 did:
+  its values before rounding, each value's sources the cells the dataset's came from, merged; its formula caches
+  counted; the result going stale with the dataset it came from. `coerce` (`number_as_text`, `date_as_text`)
+  reads numbers and dates stored as text, in the workbook's locale, and says which cells it read. A text value
+  that came from one cell with bold, italic or struck runs or list lines keeps its Markdown in the dataset, for
+  a document that writes it as blocks.
+
+- `xlsx_record_values` keeps values judged from a column's text, one per row by key, as dataset `d:<id>`, as
+  xlsx-agent 0.1 did: each value traced to the cell judged, the rows with text and no value listed with the call
+  that reads them, keys matched among the rows with text (a key two such rows hold refused alone), every problem
+  refused at once with the rows whose key is loosely equal, `type: "number"`, and `add` to extend a recorded
+  dataset.
+- Keys match loosely by one rule for every tool (Word's table sync and a workbook's recorded values), its letters
+  case folded as Python's `str.casefold` folds them (`ſ`, `µ`, `ς`, `ẞ`), where Word's table sync folded them as
+  lower case alone.
+
+- `xlsx_trace` of a dataset's rows (`d:by_group/#2`, a row range, a key set, a row by key, the whole dataset) is
+  served by the Rust core, as 0.1 answered it, in place of refusing as not supported: each row with the rows its
+  values came from (`source`, with the columns), the names and lists of its text and of those rows; rows not
+  traced listed as runs (`d:by_group/#51:#80`). A dataset derived from another workbook than `doc` is refused
+  at `doc`, with the workbook it came from.
+
+`xlsx_derive` with `where` alone (no `group_by`, `measures`, `bins` or pivot) runs on the Rust core, as xlsx-agent
+0.1.43's did: the rows that pass, every column, in the table's order (`sort` and `top` apply; `round` is refused),
+each value with its own cell as its source (by key where the table's keys are unique), kept as a dataset; from a
+table, name, region or dataset.
+
+`xlsx_derive` with `bins` runs on the Rust core, as xlsx-agent 0.1.43's did: ranges of a number, percent, date,
+time or datetime column (`[0, 10)`, the last `[10, 50]`), every bin listed for every group, a row outside every
+bin left out and counted (`outside_bins`), edges written as filter values; from a table, name, region or dataset.
+
+`xlsx_derive` with `pivot` and `pivot_values` runs on the Rust core, as xlsx-agent 0.1.43's did: each value of the
+pivot column a column per measure (`North`, `North sum Amount`), in the order met or as listed; names that clash get
+the type (`1 (text)`), the blank cells' `(blank)` never; rows of a value not listed left out (`not_listed`) and named
+in `pivot_unlisted`; from a table, name, region or dataset.
+
+`xlsx_derive` with `join` runs on the Rust core, as xlsx-agent 0.1.43's did: another table's or dataset's columns
+added to each row by key (`on`), every row kept once; keys matched by type and value, a list by any of its items; a
+row joined by several rows makes every joined cell a list; clashing names renamed `Status (Issues)`; each joined value
+with the cells it came from; then the pipeline, or the joined rows themselves; the result's `joined` says what was
+matched. A dataset joined with a table needs `doc`, and the result goes stale with the joined side too.
+
+`xlsx_derive` with `fill` and `split` runs on the Rust core, as xlsx-agent 0.1.43's did. `fill` gives a column's blank
+cells the same row's value of another column (after a join, a joined one too), in order, never overwriting; `coerce`
+takes numbers or dates, text stored as one included; each filled value keeps the cells it came from and is marked
+`filled` with its column; the result's `filled` counts the cells filled and those left blank, by reason. `split` makes
+a column's text one row per part, cut at line breaks or at `by` (a list's items as they are), each part trimmed, the
+row's other cells repeated; the result's `split` says how many rows came from how many. Both come after a join and
+before the pipeline, or give the rows themselves.
+
+`undo` takes a `scope` on a workbook, as xlsx-agent 0.1.43's did: a sheet's name (matched as Excel matches names, or
+as an address writes it; a sheet withheld from the model is none). The latest step that changed that sheet is taken
+back from under later steps on other sheets. A step that changed what every sheet shares (the workbook part, the shared
+strings, the styles, the calculation chain, the content types) is taken back only by a plain undo.
+
+`xlsx_validate_data` runs on the Rust core, as xlsx-agent 0.1.43's did: a workbook checked against a schema (required
+sheets; tables, defined names, detected regions or a region declared for the check; keys never blank and unique
+together; per column type, required, unique, min/max, step on the decimals, enum, the column's own drop-down list,
+case and pattern), problems by code and address in runs over adjacent cells, never a cell's content; counts always,
+formula caches counted, paged with `next_cursor` and `cut`. A bad schema is refused at its path with what is valid
+there, or `describe` as the way out. A pattern Python takes but the core cannot match as Python does is refused at
+the pattern rather than approximated.
+
+`xlsx_compare` is served on the Rust core, compared by table: sheets, tables, columns, rows by key and cells by type and value, with the first page's summary by column, paged as xlsx-agent 0.1.43.
+
+`xlsx_compare` with `cells` is served on the Rust core: every cell of every shared sheet by address, with formulas compared by their text (normalised, a shared member as its expanded text). It also lists the structural changes apart (defined names, data validations, merges, conditional formats) and the changes `a`'s write policies do not allow, as xlsx-agent 0.1.43 does.
+
+xlsx_set_cells runs on the Rust core: text, numbers, booleans, formulas and blanks, with the guards, expectations, revision and the reply 0.1 gives (dates, Markdown and values by row key follow); `undo` takes a sheet as its scope for workbooks.
+
+`xlsx_set_cells` writes dates, dates and times and times of day (`date`, in ISO 8601 or the locale's date order,
+with an optional `format`), giving the cell Excel's format for a typed value where Excel gives one, and Markdown as
+rich text (`markdown`: bold, italic, struck runs with the cell's font; lines and lists), wrapping a text with line
+breaks and listing the cells in rows of a fixed height (`fixed_height`).
+
+`xlsx_set_cells` writes under the host's write policies and declared tables: a cell outside a policy is refused
+(`not_writable`), a formula where a policy writes none (`formulas_not_allowed`), and a cell of a declared table's free
+capacity rows (`capacity_row`). On a protected sheet, unlocked cells are written and locked ones refused
+(`protected`), the refusal listing the sheet's unlocked cells, as Excel measured.
+
+`xlsx_set_cells` writes values by key (`t:stock/Kettle/Qty`, the row whose key cell holds the key now) and starts new
+rows in a declared table's capacity, each in the free row its item names (`row`); the reply lists the new rows' key
+cells (`new_rows`). A declared table's data rows follow its cells from version to version: a new row joins it, and
+leaves it when undone. A locked cell's refusal now names a way out that exists.
+
+`save_document` saves a workbook as xlsx, xlsm or xltx, checked before it is handed over: a VBA project is refused
+for a kind that cannot carry it (`vba_project`, with the xlsm save as the way out), and the saved file is reopened
+and every cell the session changed (the net change since the open: added, changed or removed) must read back as it
+is now (`readback`, the cells listed). The reply's `saved` gives the cells verified and the calculation status.
+
+A workbook's save is held to the structure check (19 codes, as xlsx-agent 0.1 checks them: rows and cells in order,
+references, shared strings and their counts, styles, the dimension, tables, defined names, relationships, content
+types and the calculation chain). `save_document` refuses a structure issue the workbook did not open with, and its
+reply's `validate` lists the issues (`new`, `fixed`, `baseline`); `open_document`'s `baseline_problems` counts those
+it opened with.
+
+- Workbooks: `xlsx_manage_sheets` adds, renames, hides and shows sheets as xlsx-agent 0.1 does. A rename rewrites every formula, defined name, rule, validation, chart reference, pivot cache source and table formula that names the sheet, and lists the hyperlinks Excel leaves. `clear` and `delete` are not supported yet.
+
+- Workbooks: `xlsx_manage_sheets` deletes and clears sheets as xlsx-agent 0.1 does. A delete is refused while anything refers to the sheet (each referent listed); with `force` every reference becomes `#REF!` as Excel writes it, the sheet's local names, part and unused pivot caches go, and the calculation chain is dropped. A clear is Excel's Clear All on every cell: cells, merged areas, rules, validations, comments, hyperlinks, tables and pivot tables go; references to the sheet stay.
+
+- Workbooks: `xlsx_write_table` writes headers and rows at a first cell (`Stock!B2`) as xlsx-agent 0.1 does: typed like `xlsx_set_cells`, a date given Excel's format where its cell's would not show it, the workbook given a shared-string table for its first text; refused, nothing changed, over cells holding values (unless `overwrite`), tables, merged areas, the grid's edge or withheld columns. At most 5,000 cells a call. A table made (`table`, `name`), rows appended (`t:<table>`) and a dataset's rows (`from`) are not supported yet.
+- Workbooks: a whole number past 2^53 given as `number` to `xlsx_set_cells` is refused as 0.1 refuses it (it was written rounded).
+
+- Workbooks: `xlsx_write_table` at `t:<table>` appends rows to a table as xlsx-agent 0.1 does: written after its last data row like `xlsx_set_cells` (typed), the table grown (its `ref`, and its AutoFilter's less a totals row), its calculated columns filled into the cells a row leaves blank, each new cell given the format above it where it has none, a totals row moved down below the new rows. Refused, nothing changed, on a protected sheet, where the rows below hold values or meet a merged area or another table, or where something refers to the totals row by address. Headers, `table`, `name`, `style` and `overwrite` are ignored with a note. A strict workbook is refused (`strict`) where 0.1 failed.
+
+- Workbooks: `xlsx_write_table` makes the block an Excel table (`table`, or a `name`) as xlsx-agent 0.1 does: the table part, its relationship, its content type and the sheet's `tableParts`, an AutoFilter over it, the workbook's default table style or the one asked for, the workbook's next id; the name checked as Excel checks one (a refused name comes with one that would do; `Table` and the lowest number free by default); headers required, on one line and named apart; one empty data row for a table with no rows. Refused, nothing changed, on a protected sheet or over the sheet's AutoFilter. `from: d:<id>` writes a session dataset's columns and rows instead of the call's, at a cell or appended to a table, within the 5,000-cell cap.
+
+- **`render` of a layout or master on a deck** (lane ph4-r3): `slides: ["L2", 1, "M0"]` draws each
+  layout or master as its template view, as 0.1 did: what a new slide on it starts as, its own
+  placeholders as dashed boxes tagged with type and idx, labelled `layout L2 'Title and Content'`,
+  with 0.1's summary (`Rendered slide(s) 1, L2 (layout), M0 (master)`) and `data.template_note`.
+  It is as wide as its smallest text needs unless `width` is given, as a slide is, kept in the
+  store by its drawing and listed by its key in `cached`; a `sheet` tiles it as `L2 Title Only`.
+  Before, it was refused `not_supported`.
+
+- A SmartArt diagram without a cached drawing (as `edit_smartart` leaves one after adding or removing nodes) is now
+  drawn: it is laid out from its data and layout definition and styled by its quick style and colours as
+  PowerPoint 16.106 draws it (the `default`, list and process layouts: `lin`, `snake`, `composite`, `tx`, `sp`).
+  Before, its frame was left empty. A layout with another algorithm (hierarchies, cycles) stays empty for now; a
+  cached drawing still wins.
+
+- `ppt_read_slides` with `detail: "svg"` gives each slide's agent view, as 0.1 did, in place of refusing as not supported: a compact SVG in points, each shape addressed by its id (`data-id`), colours with their theme names, text as plain runs, and pictures, charts, tables and SmartArt as placeholders. It is paged by slide within the reply's room.
+
+- `tool_specs("pptx")` gives PowerPoint's tool definitions, defined in Rust: pptx-agent's own tools (`ppt_*`) and the shared tools it offers for decks, each equal to pptx-agent's definition. With `assets=True`, `ppt_add_picture` takes `asset` and `ppt_find_asset` follows the others. The Rust core holds decks itself (open, save, undo and redo through the shared store), and every deck tool answers a refusal naming the tool as not supported yet.
+
+- `tool_specs("xlsx")` gives Excel's tool definitions, defined in Rust: xlsx-agent's own tools (`xlsx_*`) and the shared tools it offers for workbooks, each equal to xlsx-agent's definition. The Rust core holds workbooks itself (open, save, undo and redo through the shared store), and every workbook tool answers a refusal naming the tool as not supported yet. Opening a workbook while declared tables apply is refused as not supported yet, and so is reading a workbook's table as a source.
+
+- The session's undo and redo take a scope where the document's format has them (a deck's slide): `Session.history(..., scope=)` and the `undo` tool's `scope`. A document whose format undoes document-wide only (a Word document) refuses a scope as `invalid_arguments`, with the undo without it as the way out. After an undo or redo by scope, refs follow each step taken out or brought back, not the state the document returns to.
+
+- Decks: `ppt_set_text` is served for a shape's text (`text`, on a slide's shape or a layout's or master's
+  placeholder), as pptx-agent 0.1 answers it: the shape stamped with its id, `data.fits` for up to three
+  items, and the deck's post-edit checks (`slides`, `affects`, `overflows`, `off_slide`, `collisions`,
+  `near_wrap`, `within_allowance`, `empty_placeholders`, `validate`), computed in one place for every deck
+  tool. `app.touched` and `app.changed_parts` name the slides, layouts and masters a call changed, with the
+  slides a layout or master `affects`. Still refused as not supported (waiting): `paragraphs`, `frame`,
+  notes, table cells, paragraph and run steps, `$ref` written facts, shapes with tags, and slides holding a
+  table or a chart.
+- A saved deck's `docProps/app.xml` is brought up to date with the slides an edit changed (titles, slide,
+  notes and hidden counts, words, paragraphs), as 0.1 saves it.
+
+- Decks: a changing call's checks list `small_text` (a shape's text below the application's minimum, with
+  where its size comes from), `overrides` (a placeholder whose slide sets another size than its layout or
+  master gives, with the `ppt_format_text` fix) and `layout` (pptx-agent 0.1's layout facts about the shapes
+  the call touched: near-alignment, uneven gaps, text sizes unlike their like shapes', labels far from their
+  markers, each with its fix). Table cells' and charts' small text come with those slides.
+
+- DrawingML text formatting writers (`ooxml_drawingml::text_format`: runs, paragraphs, a body's frame),
+  over `ooxml_xml::owned` (moved from ooxml-chart, one home for chart and deck text edits); the deck
+  tool `ppt_format_text` served through them.
+
+- A table's rows' text heights from the one table layout (`ooxml_drawingml::layout::table::row_text_heights`,
+  the rows laid out at height 0), measured in a slide's checks with its other facts
+  (`ooxml_slides_layout::checks::row_slack`); a cell's text body and frame writers
+  (`ooxml_drawingml::text_format::cell_body`, `format_cell_frame`); an axis title's own text properties in
+  the chart model; PowerPoint's new-chart look (`ooxml_chart::edit::create::POWERPOINT_LOOK`). The deck
+  tools write and format table cells, and their checks list row slack, chart title fonts and small
+  text in tables and charts.
+
+- New parts in a package as ooxml-edit adds them (`ooxml_opc::write`: a free part name, an `Override`,
+  a relationship reused or the next `rIdN`, each indented like its siblings); a deck's new parts in one
+  home (`ooxml_slides::new_parts`: a notes page, with the notes master and a theme copy where the deck
+  has none, byte for byte as pptx-agent 0.1 writes them); a paragraph cut into runs
+  (`ooxml_drawingml::text_edit::resegment`); a resolved paragraph's size by its level
+  (`ooxml_slides_layout::text::ResolvedParagraph::default_size`). The deck text tools write and format
+  speaker notes and take a text spec.
+
+- Decks: `replace_text` is served (pptx-agent 0.1's): its matches in the deck's text blocks, the not-found
+  refusal naming the layouts or masters that have the text, the ambiguous one listing each block, and each
+  block's new text written as `ppt_set_text` writes it, as one step.
+
+- `ooxml_opc::write::with_external_relationship`: an external relationship (a hyperlink's), one of the same
+  type to the same address reused, numbered and indented as `with_relationship` adds one (one helper for
+  both); `ooxml_drawingml::text_format::RunFormat` takes a hyperlink (`a:hlinkClick`, its id the caller's).
+
+- The slides tools read the steps after a text holder (`/p0`, `/p0/r1`) in one place for shapes, cells and
+  speaker notes, and say text written with the outline's Markdown in it as 0.1 says it
+  (`MarkdownEscapeWarning`, the outline escaper's inverse beside the escaper).
+
+- `ooxml_drawingml::shape_props`: a shape's `spPr` pieces written as pptx-agent 0.1 writes them, the one home for
+  every format's shapes: the transform, the preset geometry with every adjustment once one is given, the fill and
+  the outline (colour, width, dash, arrowheads), each where the schema puts it.
+- `ooxml_slides::new_shapes`: a new autoshape (theme-styled as PowerPoint styles one) and a new text box, stamped
+  with their durable id from the start, named as PowerPoint names them, added last in a slide's, layout's or
+  master's shape tree.
+
+- `ooxml_store::Store::keep`: changes that write only what no step takes back (an id ledger's draws) published
+  on the head with its number and no step, for any format's model; `StoreError::NotLedger` refuses any other
+  change. A deck's refused edit keeps the ids it drew this way.
+
+- `ooxml_slides_layout::checks::lines`: a laid-out body's lines as measuring before building states them -- each
+  line's text, the widest line and the insets.
+- `ooxml_drawingml::shape_props::set_extent`: a shape's size changed, a frame it inherits made its own.
+- `ooxml_slides::new_shapes`: `copy_as` (a shape's copy under an id of its own, its stamp and creation id left
+  behind) and `with_shape_beside` (a shape added in the container of another).
+
+- `ooxml_drawingml::transform`: a shape's transform changed as 0.1 changes it, on the transform element itself (a
+  shape's or group's `a:xfrm`, a graphic frame's `p:xfrm`): offset and extent made whole from what it inherits,
+  rotation, flips, a group refitted around its members, a connector's routed frame put on it. `set_extent` moved
+  here from `shape_props`.
+- `ooxml_drawingml::table_grid`: a table's columns or rows rescaled to a new frame in proportion.
+- `ooxml_drawingml::shape_props`: gradient fills, `set_preset`, `set_adjustments`.
+- `ppt_set_shape` on the Rust core, as 0.1 changes shapes; connectors glued to a moved, sized, turned or reshaped
+  shape are routed again, and the groups around it refitted.
+
+- `ooxml_drawingml::shape_props`: `fill_of` (the fill a shape's or group's properties state) and `put_fill` (another
+  shape's fill put in their place).
+- `ooxml_slides::reshape::with_parent`: the element holding a shape (the shape tree, a group) changed;
+  `ooxml_slides::stamp::STAMP_PREFIX`: the one prefix a stamp (an existing shape's, a new one's) declares.
+- The host's checks after a call read what it removed as touched too (a deleted shape's slide).
+- `ppt_arrange` front, back, forward, backward, group, ungroup and delete on the Rust core, as 0.1 arranges shapes;
+  duplicate, align, distribute, grid and flow are refused as not supported until their port.
+
+- `ooxml_opc::write::with_copy_sharing`: a part copied beside itself with the parts it relates to shared or copied in
+  turn, once (ooxml-edit's `copy_part`); `with_copy` is it with every target shared. A copied part is its tree where
+  it was written as one, else its bytes.
+- `ooxml_slides::copies`: a shape copied within its deck as 0.1 duplicates one: fresh ids, no identity, glue inside
+  re-pointed, and the relationships it uses carried (pictures, media and links shared; a chart, a diagram or a tags
+  part copied for the copy).
+- `ppt_arrange` duplicate, align, distribute, grid and flow on the Rust core, as 0.1 arranges shapes.
+
+- `ooxml_drawingml::connectors`: a connector's route between two ends and the frame, preset and adjustments that
+  draw it, as PowerPoint writes them (0.1's router, checked against a new PowerPoint probe: 258 of 280 glued
+  layouts to within 2 EMU, every straight one).
+- `ooxml_drawingml::presets`: each preset's connection sites (`data/sites.tsv`) and their places for a size and
+  adjustments (`connection_sites`); a custom geometry's (`custom_sites`).
+- `ooxml_slides::new_shapes::connector`: a new connector, its ends glued to shapes' sites.
+- `ppt_add_connector` on the Rust core, as 0.1 adds connectors. An end facing back at the start is stepped out of
+  from its site, not its shape's box, as PowerPoint does (an ellipse's diagonal sites, a turned shape's); a shape
+  without sites is refused at its end, listing the shapes that have some.
+
+- The Rust core serves `ppt_edit_master`'s `set_prompt`, `set_footer` and `add_placeholder` (tools-slides
+  `slides::edit_master`), written as 0.1 writes them; new layout placeholders come from one shared placeholder function,
+  `ooxml_slides::new_shapes::placeholder`, which the draft's placeholders now use too. The layout actions are refused
+  as not supported yet.
+
+- The Rust core serves `ppt_edit_master`'s layout actions (`add_layout`, `duplicate_layout`, `rename_layout`,
+  `delete_layout`; tools-slides `slides::edit_master::layouts`) and `ppt_set_theme` (`slides::set_theme`), written as
+  0.1 writes them. A master's list of layouts has one home, `ooxml_slides::layout_list`, which an imported layout is
+  listed by too; a custom layout is `ooxml_slides::new_parts::layout`, a theme change `ooxml_slides::theme_change`.
+
+- The Rust core serves `new_document` for decks (blank, or from a template: `ooxml_slides::new_deck`, the 16:9 parts
+  in `crates/ooxml-slides/data/blank`, another size laid out by `ooxml_slides::slide_size`) and `set_properties` on a
+  deck (`ooxml_slides::properties`), written as 0.1 writes them. A format may word `new_document`'s reply itself
+  (`FormatDoc::made`); Word and workbooks keep the host's.
+
+- Shape matching for like slides is one shared module (`ooxml_slides::matching`: placeholders by type and idx, then
+  unique names, then kind and nearest box, as 0.1 matches them), and the copies of a sample are told by what a copy
+  keeps of it (`ooxml_slides::copies_of`). `ppt_follow_sample` settles its sample and copies on them and refuses as
+  0.1 refuses; following itself is not supported yet.
+
+- `ppt_follow_sample` makes copies follow their sample, as 0.1 does: shape properties, style, name, text body (by
+  position, else by level, each run keeping its own emphasis, language and links) and the box of frames and of
+  placeholders the copy filled with another kind. A preview runs on a draft; a write is one undo step; new overflows
+  come from the fit checks. Copies that need tables, pictures, groups, shapes added or removed, restacking or the
+  sample's relationships are not supported yet, with nothing written.
+
+- `ppt_follow_sample` follows tables (style, widths, row heights, cells, rows mapped to the sample's header, body and
+  total rows), pictures (crop where they show the sample's image), groups (members in turn), the sample's
+  relationships (across decks too), shapes added under fresh ids, shapes removed (`remove`) and the stacking order. A
+  preview's new ids are not handed out again. Departures from 0.1, by ruling: a restack is reported (`order` on the
+  shapes it moves), a sample's hyperlinks leave no stray relationship, and an unmoved frame in a placeholder reports
+  no `box`.
+
+- The Rust core serves `edit_chart` `from` on deck and Word charts (rows of a `d:` dataset or an open workbook's
+  `t:` table, saved values only, with the placement's source record), reads a source as one value only where its
+  argument takes one (`word_insert_markdown` `from`, `word_edit_table` `cells[].from`), writes nothing for a deck
+  chart edit that changes no byte, and writes a new deck chart's text in the deck's default language.
+
+- The Rust core serves `edit_smartart` on decks (node text, nodes added and removed, the cached drawing patched or
+  dropped); Word keeps it withdrawn.
+
+- The Rust core serves `ppt_comments` on decks: PowerPoint's modern comment threads listed, added, replied to,
+  resolved, reopened, edited and deleted, and the legacy comments PowerPoint shows listed read only.
+
+- **`ppt_compare_slides` on the Rust host** (pptx-agent 0.1.27's, byte-equal on 0.1's own compare tests and
+  made-up decks): a run of like slides compared shape by shape -- box, text size per level, colour, face, text
+  layout (alignment, spacing, bullets, anchor, insets, autofit, direction), fill and outline -- against the
+  majority or a reference slide in this deck or another, near-misses and layout differences with their
+  `ppt_set_shape` / `ppt_format_text` fixes, paged by shape. A slide holding a table is refused as not
+  supported until tables are compared inside (T7c).
+
+- **`ppt_compare_slides` compares tables inside** (pptx-agent 0.1.27's, byte-equal on its table tests): the
+  header row's drawn height, fill and text size, the body rows' drawn height with their counts, column widths,
+  cells' insets and borders, each difference with its `ppt_edit_table` calls or `ppt_format_text` items. A
+  slide holding a table is no longer refused. A paragraph's stated `dist`, `justLow` or `thaiDist` alignment
+  and a body's stated `just` or `dist` anchor read as written (they were read as `just` and `t`; `thaiDist` as
+  unstated).
+
+- The Rust core serves `check`'s `contrast` on documents (`ooxml_word_pages::layout_facts::contrast`), from
+  each page read's new inks (`ooxml_word_pages::ink`): every text span's colour and the topmost fill behind it.
+
+- **`xlsx_format` formats cells** (lane ph4-xf, PR1): number formats, fonts, fills, borders
+  (an outline by the range's edges), alignment, protection, a named cell style (by its stored
+  or English name) and another cell's format, on cell ranges, as xlsx-agent 0.1 did, with every
+  problem of a call refused together and nothing changed. A number format code Excel does not
+  open (an unclosed quote or bracket, five sections, a `\`, `_` or `*` with nothing after it)
+  is refused as `bad_format` on `number_format`. Whole columns and rows, widths, AutoFit,
+  heights, frozen panes and gridlines are still refused as not supported.
+
+- `xlsx_format`'s `width`, `fit`, `height`, `freeze` and `gridlines`, and whole columns and rows, are served by the Rust core, as 0.1 answered them, in place of refusing as not supported. A fit lists a formula with no cached value as `skipped.no_cache`, and unfreezing keeps the sheet's active cell, as Excel does.
+
+- **`new_document` makes a workbook** (lane ph4-xf, PR3), as xlsx-agent 0.1 made one: blank (the nine parts Excel
+  writes for a new workbook, `ooxml_sheets::write::blank`, with the title, author and date asked), or from a template
+  blob (a `.xltx` or `.xltm` saved as the workbook it makes, any other workbook as it is). A size is refused (a
+  workbook has none), with the call without it as the way out. A title or author given with a template is ignored, as
+  0.1 ignored it, with a warning (`xlsx-template-ignores-properties-2026-12-09`). The reply names the workbook's
+  sheets.
+
+- **SmartArt drawings for hierarchy6, pyramid2 and target1** (lane ph4-r3, R3c-4c): a diagram
+  with no cached drawing in these layouts is now drawn from its layout definition, as PowerPoint
+  draws it: the `hierRoot`, `hierChild` and `conn` algorithms (trees packed by their outlines,
+  bent connectors), a composite's aspect ratio and content alignment, and pyramid2's line in the
+  label colour. Text sized by hand beside fitted text now sets the fitted text at 36 pt, an empty
+  child line adds its height, and a paragraph's hand-set alignment and spacing stand.
+
+- **Tinted SVG pictures in Word** (lane word-tint): `word_drawings insert_picture` takes `color`
+  on an SVG again, as docx-agent 0.1 did: a theme colour (`accent2`, `Text 1`, `tx2`...) or
+  `RRGGBB`. Every shape of the SVG is filled with it, as PowerPoint's Graphics Fill does: a theme
+  colour with the theme's value and PowerPoint's class (`MsftOfcThm_Accent2_Fill_v2`), which Word
+  resolves against the document's theme. The PNG fallback is drawn from the tinted SVG. A bitmap,
+  an unknown colour and a theme colour the document's theme does not give are refused with 0.1's
+  messages. Calls without `color` are unchanged.
+
+### Changed
+
+- A deck takes in another editor's version by shape. Two editors who changed different shapes of one slide now both keep their edits; before, the whole slide came in as theirs and our step was handed back. A step of ours is handed back only where it read or wrote a shape the base has and theirs changed, read or wrote the whole slide, or changed the slide's shapes or their order while theirs changed the slide outside its shapes (its background). Shapes both editors added are both kept: ours stays before theirs, and where the two share a `cNvPr` id ours gets the slide's highest id plus one, as PowerPoint renumbers the later of two. Ours keeps its address unless theirs has the same one, in which case it takes the new id, and the refresh reply names it. Where their version holds a copy PowerPoint made of one of our stamped shapes, the stamp is dropped on the copy. A slide whose shapes cannot be placed past ours still comes in whole.
+- The refresh reply's `blocks`, and each handed-back step's, now name a deck's shapes by address (`256.3`), and other parts by name.
+- A plain `ppt_add_shape` (no paragraphs, frame or fitted height) now depends on the slide's shapes and their order, and on the shape it adds, not on the whole slide. A writer of another shape of the slide no longer makes it prepare again, and undo takes the other writer's step out from under it.
+
+- A deck takes in another editor's review comments by comment. Threads and replies both editors added are all kept, in one comments part per slide, ordered by their `created` time (theirs first at one moment, where PowerPoint's save may order them otherwise). A thread's text or status is theirs where they changed it, else ours. The authors of both are kept: an author of ours whom theirs lists under another id takes that id, in our threads and replies too, and a legacy author of ours whose id theirs gives someone else gets a new one. A step of ours is handed back only where it changed a comment theirs changed too, or replied to, edited or resolved a thread they deleted (or the other way round). The slide's link to its comments (its relationship, its content type and the `commentRel` extension) is made once again after the merge, so PowerPoint opens the deck without repair. Before, another editor's comments part and the authors part came in whole: our comments on that slide were handed back, and where both added a slide's first comment ours moved to a second part.
+- Another editor's comment no longer counts as a change of its slide: a step of ours that added shapes to the slide, or changed its shapes' order, is no longer handed back for it.
+- `ppt_comments` now depends on the slides' comments, their relationships and the authors, on the slide's own extensions and on the shape a thread goes on, not on every slide whole. A writer of the slide's other shapes no longer makes it prepare again, and another editor's change of the slide's shapes no longer hands it back.
+
+- A deck takes in another editor's layouts and masters by shape, as it takes in slides. A master's list of layouts and the presentation's list of masters merge by entry: a layout both editors added or duplicated (`ppt_edit_master` `add_layout`, `duplicate_layout`) is kept on both sides, theirs first, ours moved to a part of its own where both took one name. Where both drew the same layout or master id (they share one id space), ours takes one more than the largest id before it, as PowerPoint's repair renumbers a clash: PowerPoint does not open a deck whose ids clash without a repair, and opens the merged decks without one. Before, another editor's master came in whole: our layout on it was handed back, and so was every step of ours that read the master (text laid out on any slide).
+- A step of ours is handed back for another editor's master or layout only where it read the part and theirs changed its shapes or what lies outside them (its background, its text styles), or where both changed one shape. Another editor's new layout alone meets no step of ours.
+
+- Writers of different shapes on one slide no longer wait for each other. A deck's slide, layout and master parts
+  are now keyed by shape: a change is stored as patches of the shapes it touched. A plain `ppt_set_text` and an
+  `ppt_edit_table` `set_cells` depend only on the shapes they edit, and on the layout, master and theme their fit
+  inherits from. Such a commit is moved past one on another shape, where before it was prepared again. Undo takes
+  a writer's step on one shape from under another writer's step on another shape of the slide. Before, that undo
+  was refused as entangled. A part a step patched and its undo took back is put back as it was, so a part as
+  opened still saves its own bytes.
+- Fixed: `ppt_manage_slides` `duplicate` now depends on the slide it copies, its relationships and its notes. A
+  change of that slide committed meanwhile is no longer lost from the copy. The text fit of `ppt_set_text` and
+  `ppt_edit_table` now depends on the slide's layout, master and theme.
+- Fixed: a `ppt_manage_slides` `duplicate` or `move`, an `ppt_edit_table` call or an `ppt_add_shape` call,
+  prepared again after another writer took its slide, table or host out (or moved the table), found it as it was
+  when the call read the deck. It now finds it again each time it is prepared, before it draws an id. Where it is
+  gone the call is refused as `not_found` with nothing drawn, where before it was an `internal` error that kept the
+  slide or shape id it had drawn.
+
+- More deck tools now depend only on the shapes they read, not on the whole slide: `ppt_set_shape`; `ppt_arrange` front, back, forward, backward, align, group and ungroup; `ppt_format_text` and `ppt_set_text` with paragraphs or a frame (not the notes); `ppt_add_shape` with paragraphs, a frame or a fitted height; `ppt_add_table` and every `ppt_edit_table` action; `edit_chart`'s changes and its `add`. A writer of another shape of the slide no longer makes them prepare again, undo takes the other writer's step out from under them, and another editor's change of another shape no longer hands them back. Moving or sizing a shape that has a connector glued to it, and recolouring an SVG picture, still read the whole slide.
+- Fitting text, aligning, grouping and naming a table style now also depend on the deck's table styles, and a link or a chart's frame on the slide's relationships: a change there committed meanwhile is no longer missed.
+- `ppt_format_text` on a whole table, a row or a column now formats the cells the table has when the edit runs. Before, where another writer added a row meanwhile, the new row was left out.
+
+- A cold start reads whole only the font files a document's faces resolve to. The font folders are scanned once
+  for both the layout and the drawing index, and that scan's header tables now also give the drawing names and
+  the rasteriser's drawing plan. Before, every face in the folders was read whole up to three times: with a
+  70-face folder that was about 144 MB per cold page, and with this Mac's system folders 2.9 GB. The output is
+  unchanged.
+
+- Blurred shadows and other blurs of a shape's alpha alone render faster: resvg (vendored, patched) blurs only the
+  alpha channel where the colour is not read, so a drop shadow or a `SourceAlpha` blur does a quarter of the work.
+  The output is unchanged, equal pixel for pixel over the corpus.
+
+- A workbook's cells are read straight from the sheet's XML, row by row, without building an element tree for
+  each row; the shared strings likewise. The first read of a workbook table (a document's or deck's `from`, one
+  of its values, a check of numbers) is about a quarter faster: 10,000 rows in 146 ms instead of 192 ms, 2,571
+  rows in 76 ms instead of 104 ms. What is read is unchanged.
+
+- Workbooks: each sheet's cells are held in a compact store built once per saved version and shared by
+  every read. The sheet part is read in one scan, only as far as a read needs, and the rows read are kept
+  decoded: a later read takes up where the last one stopped, and repeated reads of a sheet no longer parse
+  it again. The chart and Word `from` reads use the same store. A malformed sheet part is refused by the
+  same reads as before.
+
+- A workbook's cells and shared strings are scanned rather than pulled: the XML reader hands out names, values and
+  text borrowed from the part, nothing interned and no element built, with the tree parser's own rules, limits and
+  errors (one reading core for both). The first read of a workbook table is about a third faster: 2,571 rows in
+  58 ms instead of 78 ms, its first 100 rows in 27 ms instead of 47 ms, 10,000 rows in 102 ms instead of 147 ms.
+  What is read is unchanged.
+
+- A declared column's patterns (`clean`'s `strip` and `extract`) are compiled in linear time
+  (decisions regex-without-lookaround-2026-12-02 and regex-linear-2026-12-02). Lookaround
+  (`(?=`, `(?!`, `(?<=`, `(?<!`) is refused as `bad_pattern`; backreferences and conditional
+  groups stay refused. Patterns xlsx-agent 0.1 refused for their cost (a repeat inside a repeat,
+  repeats that give characters back, many alternations) are now accepted.
+
+  Instead: write a pattern without lookaround, keeping what is wanted in its capture group
+  (`Status:\s*(\S.*)$` rather than `(?<=Status:\s*)\S.*$`).
+
+- `xlsx_trace` builds its index of a workbook's table rows once per workbook version and keeps it with the
+  version's sources, as xlsx-agent 0.1 kept one per workbook state: a repeat call on an unchanged workbook no
+  longer reads every table again (20,000-row table: about 0.3 ms instead of about 300 ms).
+
+- A JPEG drawn much smaller than its pixels is now decoded at the reduced size it is drawn from (its scaled IDCT,
+  1/2 to 1/8, then box averages past 1/8) instead of decoded whole and halved. That holds less memory, and PowerPoint's
+  screen shows it as close as before (`observations/jpeg-scaling.json`). Its pixels change slightly; other pictures
+  draw as before.
+
+- A slide's pictures are decoded faster: the levels a drawing needs are made on up to four threads before it is drawn,
+  within the same decode budgets, and a picture drawn whole keeps its decoded pixels for the next drawing instead of
+  being decoded again. The output and the picture notes are unchanged.
+
+- A deck's edits cost what they change, not the deck's size. An open deck keeps its embedded faces' measure tables
+  across versions, by the font parts' contents, so an edit that writes no font part decodes no face again (EOT and
+  MicroType were decoded on every edit). Its validation keeps each part's problems by the part's and its
+  relationships part's contents, and the package's by its relationships parts, so a version is validated again only
+  where it was written. A part's relationships are read once per relationships part's content, shared by the
+  versions. The output is unchanged.
+- An open deck keeps the decks read of its last versions (at most 8) within `Limits.version_cache_bytes` (Rust
+  `ooxml_base::Limits`; 32 MiB where unset), oldest let go first, so one call stops reading the same version again
+  for its edit, its checks and what it touched.
+
+- An open deck keeps its text bodies laid out across versions (`ooxml_slides_layout::laid::LayoutMemo`, within the
+  session's cache budget), each with the body as the layout reads it, its frame and what it is measured with. A text
+  edit lays out again only the bodies it changed, not every body on its slide, for the edit's own fit, its checks
+  and its reads; a layout's or a master's edit lays out again the bodies it changed on every slide that shows it.
+  The output is unchanged.
+
+- A package of up to 200 MB opens by default (`max_package_bytes`, was 50 MB, which was never measured; user
+  decision 2026-12-08). The session totals stay as they were: open documents together at most 200 MB, blobs at
+  most 100 MB, one blob at most 50 MB.
+- A size refusal now carries its numbers in `error.details`, as other limit refusals do: `limit` (the bound),
+  `given` (what was given) and `setting` (the `HostSettings` key that sets it, such as `max_package_bytes`). This
+  covers a package's bytes, parts, expanded bytes and compression ratio, the open documents' count and bytes,
+  and an asset's bytes and pixels. A wrong declared type or an unreadable ZIP has no numbers.
+
+- Big packages can be sent as blobs: one blob may be up to 200 MB (`max_blob_bytes`, was 50 MB), the session's
+  blobs together 400 MB (`max_total_blob_bytes`, was 100 MB) and its open documents together 400 MB
+  (`max_total_document_bytes`, was 200 MB), so two packages at the 200 MB package limit fit. User decision
+  2026-12-09.
+- A blob or an open the application makes that breaks a limit now reaches Python with that limit's numbers
+  (`limit`, `given`, `setting`), as the tool's refusal has them.
+
+- `Host` holds decks itself: its formats are Word's, the deck format and the package format of
+  workbooks; `Host.held_kinds()` is `["xlsx"]`, and `settings.held` names `xlsx` only. `Host(...)`
+  takes `deck_min_text_size` (JSON text: points, or points by `body`, `table`, `chart`) and
+  `asset_kinds` (the kinds whose format offers the asset catalogue; `None`: every format) and
+  `kinds` (the kinds whose tools the toolbox offers; a format of another kind holds its documents
+  as packages, with no tools, so a toolbox of one kind's tools hears of no other kind's).
+
+- The core's `Host` holds workbooks itself (`workbook=`: xlsx-agent's `format(...)` settings as
+  JSON, checked for their form), and a session takes its own workbook settings
+  (`HostSession.set_workbook_settings`: declared tables and write policies). `check_workbook_settings`
+  checks either for its form. The application's own host's documents are gone from the core:
+  `Host.held_kinds`, `HostSession.hold` and `held_moved`, the `held` and `format_tools` settings, and
+  `HostSession.call`'s `held`, `holding` and `merges` keywords are removed.
+- A call that reads a workbook's table -- its rows (`from`), one of its values (`{{t:...}}`), or the
+  tables a check of numbers compares with -- is refused as not supported until workbook sources are
+  served; a table that cannot be read for another reason is noted as before. A table or name the
+  workbook does not have is `not_found`, naming the ones it has, so a call naming its own document's
+  table is told so as before.
+- A source refused because its document takes no such address (`from: "d1/t:Stock"` of a Word
+  document) offers the sources there are -- the session's datasets and the open documents' tables --
+  in place of no option at all.
+
+- `open_document` of a blob no format opens offers the kinds the toolbox offers only, not a kind the
+  host keeps as packages with no tools.
+- A check of numbers on a deck is refused as not supported (`"check numbers on a deck"`) until the
+  deck's facts are ported, in place of saying decks give no texts.
+- A workbook's table the call misspells is `not_found` with the nearest names as its options, as
+  xlsx-agent 0.1 gave them; a source refusal's options keep a table that waits for its port.
+- An application's open that a format refuses as not supported raises the tool's refusal
+  (`ooxml_core.OpenRefused` carries its JSON).
+
+- Undoing a step from under later ones (a slide's change, or your own change past someone else's) now leaves the later steps as if it had never been made, as 0.1 did: undoing them next brings back the states they were made on, with those states' numbers, instead of new ones.
+
+An opened deck reports the problems it opened with, as pptx-agent 0.1 found them: `open_document`'s
+`baseline_problems` counts them, and `describe` lists them. These problems are content types, dangling or unknown
+relationships, orphaned parts, child order in slides, layouts and masters, table grids, the slide list and its
+sections, and undeclared `mc:Ignorable` prefixes. Before, a deck reported none.
+
+- `describe` on a deck answers as pptx-agent 0.1.27's: its size; each slide's id, title, layout, shape count, content area and notes; its theme (colours, fonts, roles, tints, table styles); its masters and layouts with their placeholders and own text; its properties; the problems it opened with; and its comment threads. A layout placeholder without a frame of its own takes its master placeholder's frame as PowerPoint matches it (decision `describe-placeholder-box-2026-12-02`; no deck of the corpus differs from 0.1).
+
+- `ppt_read_slides` with `detail: "outline"` and `find_text` on a deck answer as pptx-agent 0.1.27's: the slides as Markdown under their shape ids (titles, text with lists by the bullets the paragraphs show, pictures, tables, charts, SmartArt, groups and speaker notes), and every match of a text or a Python regular expression on the slides, layouts or masters. `ppt_read_slides` with `compact` or `geometry` still answers not supported yet, and `svg` until the agent view is served.
+
+- `ppt_read_slides` with `detail: "compact"` or `"geometry"` on a deck answers as pptx-agent 0.1.27's, from the slides resolver: per shape its box, the fill drawn (a solid fill's colour as written with the colour it resolves to), its text with its sizes and colours and where the drawn colour comes from, its text frame's settings as they apply, its outline, connections, picture pixels and table cells; `geometry` adds where each shape is drawn on the slide (`drawn`, a table's rows grown to fit their text). Where PowerPoint draws a fill or text colour differently from 0.1 (a theme fill style's colour transforms, `fillRef` 1000 and the background styles, a placeholder's inherited shape style, a non-solid text fill), the answer follows PowerPoint. The outline's list markers now come from the resolver. `svg` still answers not supported until the agent view is served.
+
+- `ppt_design_facts` on a deck answers as pptx-agent 0.1.27's: the palette by hue family with the colours that are not theme colours, sets of like shapes with their fills and the legend that shows them, the largest empty regions of the content area (or a region) with the panels in it, alignment lines and near-misses, the shape vocabulary, the text sizes, and the lines that cross text with their stacking order. Shapes are measured from the slides resolver and the slide's text layout, so where text is laid out differently from 0.1 the empty regions and crossings follow the layout PowerPoint measures.
+- The shape PowerPoint draws for an `mc:AlternateContent` (its choice, else its fallback) is a shape of the deck: it has an id and is listed by `describe`, `ppt_read_slides` and `find_text` like any other, and counts in the design facts. pptx-agent 0.1 skipped these shapes. No other shape's id changes.
+
+- One home for records of placed values and the parts an edit releases: a text's facts and labels follow
+  an edit by `ooxml_provenance::facts` for every format (moved from the Word model), and relationships an
+  edit stopped using are released with the parts only they led to by `ooxml_opc::release` (moved from
+  Word's editing crate); a part copied beside itself (`ooxml_opc::write::with_copy`). A deck keeps its
+  records in its shapes' tags parts as pptx-agent 0.1 does (`ooxml_slides::provenance`), and a deck edit
+  settles: the relationships the parts it changed stopped using are released.
+
+- One colour specification parser (`ooxml_colour::spec`): `accent1 lumMod=75%`, `Text 2`, `#1F4E79` read as
+  pptx-agent 0.1's `Color.parse` and ooxml-edit 0.1's `color_element` read them, the theme colours the
+  caller's (a deck's with `phClr`, a chart's without). Charts use it in place of their own; a colour's
+  element is written by `ooxml_drawingml::text_format::colour_element` for both. Its refusals are one set of
+  words: a blank specification and a bad modifier value (`x%`, `nan%`, `inf%`) say what a colour takes
+  instead of Python's own errors.
+
+- `Host` takes `deck_font_dirs` (a list of folders): the application's own font folders, which a deck's text is
+  measured with (its checks' fit facts, fitted heights, a table's rows). A deck's SVG pictures' PNG fallbacks are
+  drawn with them and then the font bundle (ooxml-fonts), the system's fonts after them only without a bundle.
+  The faces are read once per process for each set, each family's measure table built when first asked for.
+
+- **ooxml-core depends on ooxml-fonts**, the open fonts (OFL) slides are drawn with: pptx2svg-fonts' files under a
+  new name. The module finds its files folder when it is imported (`ooxml_core.FONT_BUNDLE`, `None` where it is not
+  installed as files), and every `Host` draws decks with it after the application's own folders: a host no longer
+  needs to be handed the bundle.
+
+- `xlsx_read` of a wide range reads only the rows its page shows. A page's rows are read, typed and given one
+  at a time, and reading stops at the row where the page's character budget runs out. Before, every row up to the
+  row limit (50 by default) was read and typed, and most of them were then dropped. On a 226-column used range,
+  50 rows were typed for a page that showed 2. A sheet whose rows or cells are out of order is still read whole
+  first. The reply is unchanged.
+
+### Fixed
+
+- A deck call's or batch's reply checks on a version that cannot be read as a deck now say the check could not
+  run: `validate` carries one new problem `unreadable_part` naming the part, as the save gate does. Before, the
+  reply carried no checks, which read as nothing found.
+
+- A caller's own undo and redo among many writers no longer depend on thread timing: an own undo taken out from under
+  later steps stays redoable across new steps (as ooxml-edit keeps it; only plain ones go, in commit order), and an undo
+  whose step became the newest meanwhile is a plain undo. An own redo entangled with later changes is refused as
+  `entangled` ("... cannot come back: <parts> changed since the undo"), and an own undo whose step was handed back or
+  whose later steps changed meanwhile no longer answers `internal`.
+- A deck refresh that takes the other editor's presentation part whole keeps its slides on their own relationships: a
+  slide added on one side while a comment was added on the other no longer points at `authors.xml`.
+
+- A copy now depends on every part it is made from. This covers a slide duplicated with `ppt_manage_slides duplicate`, a shape duplicated with `ppt_arrange`, a piece `ppt_follow_sample` brings from a slide of the same deck, and a layout duplicated with `ppt_edit_master`. The parts are the slide or shape's relationships, its notes page, and the charts, embedded workbooks, diagrams and other parts copied with it. Before, a copy made while another writer changed one of those parts (for example, a chart's legend moved by `edit_chart`) could commit beside that change without preparing again, so the copy kept the part as it was before the change.
+
+- Concurrent deck edits prepare again when another writer changes what they decided on: a picture delete that
+  drops an image kind's `Default` content type, beside a picture of that kind added; a record or fact written to a
+  shape's tags part, beside a change to that part or its relationships; slide numbers kept current, beside a slide
+  number written; a layout delete, beside what related to the parts it removed.
+
+- **A deck's embedded faces draw its text again** (lane ph4-wf): `render` draws a family the deck
+  embeds with the deck's own face, ahead of the host's font folders, as PowerPoint and pptx2svg 0.3.10
+  draw it. Since the move to Rust such text was measured with the embedded face but drawn in the
+  bundle's default (Arimo). A slide loads only the embedded families its text names; the faces it
+  draws with are kept within the document's cache budget, and drawn without keeping where the
+  budget cannot hold them.
+
+- When another editor's version comes in, the steps a deck hands back no longer depend on timing. Before, what our steps changed in the comments and the presentation part was read before the store closed its gate for the refresh. A step committed in that gap was missing from what was read, and it was handed back as though it had changed the same comment as theirs. Now what each step changed is read with the gate closed, from the step's own versions.
+
+- When a deck removes a part that nothing uses any more, the removal now depends on every relationship to that part. This covers deleting a slide with `ppt_manage_slides delete`, and any edit that drops a picture, chart, diagram or hyperlink. Before, a removal prepared while another writer was dropping their last use of a shared image could commit next to that writer's change without preparing again, so the image stayed in the deck when nothing used it. The reverse could happen too: a removal could commit beside a new use of the part. Now a write that relates a part to another part, or stops doing so, makes such a removal prepare again. Writers that touch other parts are not affected.
+
+- Fixed: more deck edits, prepared again after another writer changed the deck, worked on what the call had read.
+  This could write to a slide, layout or chart that was gone, or fail with an `internal` error after drawing ids.
+  Each now finds its target again every time it is prepared, before it draws an id. Where the target is gone, the
+  call is refused as `not_found` with nothing drawn. This covers `ppt_manage_slides` `set_layout` and `import`,
+  `ppt_add_slide`, `ppt_draft_slides`, `ppt_add_table` (with `continue` too), `edit_chart` (`add` and edits),
+  `edit_smartart`, `ppt_set_theme` and `ppt_follow_sample`. It also covers `ppt_edit_master`'s `set_prompt`,
+  `add_placeholder` and layout actions.
+- Fixed: a place in the slide list (`at`, `to`) that the list no longer reaches is refused as `invalid_arguments`
+  before an id is drawn. Before, it failed after the draw.
+- Fixed: `ppt_edit_master` `delete_layout` checks again which slides use the layout. A slide another writer put
+  on it meanwhile now moves with the others to `reassign_to`, or the delete is refused. Before, the layout was
+  deleted from under that slide.
+- Fixed: `ppt_set_theme` maps `bg1`, `tx1`, `bg2` and `tx2` through the master's colour map as the deck has it
+  when the step is made.
+- Fixed: `ppt_manage_slides` `import` now draws the new slide's id after the slide is copied, as pptx-agent 0.1
+  does. A slide that cannot be copied is refused with nothing drawn.
+- Fixed: speaker notes of a slide another writer deleted (`ppt_set_text`, `ppt_format_text`) and
+  `delete_empty_placeholders` on such a slide are refused as `not_found`, not as an `internal` error.
+
+- A deck version that cannot be read as a deck is now refused by the save gate with a new problem
+  `unreadable_part` naming the part it could not read, in the same shape as a workbook's. Before, the deck's
+  validation was skipped and the save went through unchecked.
+
+- A call of a workbook or deck tool naming a dataset that is not there (`d:nothing`) with `doc` given answers that
+  document and its version, as xlsx-agent 0.1 and pptx-agent 0.1 did, in place of no document. Word's tools answer
+  as before.
+
+- Taking in another editor's version (a co-authoring refresh) no longer fails with `Entangled` when what it changes
+  grows while it is prepared (a part it then takes whole). The second round of take-backs now counts the first
+  round's as its own, so a step whose undo cannot be moved past them is taken back exactly. Before, that step's
+  take-back was refused and the refresh failed.
+
+- Taking in another editor's version takes this session's steps back strictly newest first. Before, a step taken
+  back exactly (to its own "before") could bring back an older step that had just been handed back. The version
+  that step's hand-back made then held content it shouldn't, and that version's write stamps missed the change, so
+  an edit prepared on it could commit over it without a conflict. The take-backs are now worked out first and
+  published together with the other editor's version.
+- An undo or redo asked for while another editor's version is being taken in now waits for it instead of running
+  between its take-backs. Asked for from inside the take-in itself, it is refused (`InReceive`).
+
+- A workbook written cell by cell by the Rust workbook writer (a chart's embedded workbook too) now saves its
+  shared strings as Excel saves them: the items no cell uses any more are dropped, the others kept as they are
+  (rich text and phonetic runs with them) in their order, every sheet's indices renumbered, written or not, and
+  `count` and `uniqueCount` brought up to date. Before, a text blanked or written over stayed in
+  `xl/sharedStrings.xml`. A workbook nothing was written to still saves as the bytes it was opened from. The
+  items are only recounted where a cell could be misread (a macro sheet, shared-workbook revisions, a strict or
+  non-UTF-8 worksheet).
+
+- `Store::undo_step` under later steps: the later states it rewrites draw from the document's ledger as it stands, so a
+  later take-out restoring one never repeats an id the document holds (a Word textId, say).
+
+- `check`'s `validate` always has `warnings`, an empty list when there are none, beside `problems`
+  (whole and scoped), as the release page describes. Before, it was left out when empty.
+
+- Fixed: `edit_chart` `set_legend` on a chart whose legend is shown now moves it to the position asked, as
+  PowerPoint and Word move one: its position written, its layout (a manual one too) taken away, set not to overlap
+  the plot, its look kept. Before, as in pptx-agent and docx-agent 0.1, the legend stayed where it was while the
+  reply said the chart changed.
+- Fixed: an `edit_chart` action that finds the chart as asked already (the same legend position, title, values,
+  labels, look) makes no version and says so: `changed` is empty, the summary starts "Nothing to change" and a
+  warning says nothing was changed. Before, the reply named the chart as changed.
+
+- A CMYK or YCCK JPEG is drawn in its colours instead of nearly transparent. It is decoded by the raster itself, as
+  Office reads one (a CMYK file without Adobe's marker inverted all the same), and its inks are converted plainly,
+  (255 - ink)(255 - key). Office draws them through a CMYK profile, so colours still differ from it until Windows
+  PowerPoint's default is measured (`observations/cmyk-jpeg.json`).
+
+- A deck's changes feed follows each call's date and language: its token names the field key a client's drawing was
+  made under (`<nonce>-<seq>~<key>`), and where a call's date or language makes the date fields show something else,
+  the answer adds the groups of the slides that may show one that differ from the client's drawing. A clock that
+  moved without changing what they show sends nothing more; clients in different languages each get their own; a
+  token of no key gets those slides whole. Word's tokens are unchanged.
+
+- The host takes `Limits.image_cache_bytes` (it was ignored): `HostSettings` reads it and each session's context
+  (`ooxml_base::Limits::image_cache_bytes`) gives it to every document's `ImageStore`, Word's pages and a deck's
+  slides alike. The bound is per document, not one budget for the host as in 0.1 (sessions can live in separate
+  worker processes); each image counts its PNG and 256 bytes, as 0.1 did, least recently used let go first. An image
+  larger than the whole bound is still drawn and returned, but not kept, as 0.1's toolbox store did.
+- `Package` shares its limits instead of copying them into every version and change.
+
+- A deck's changes feed writes date and time fields as `render` draws them: at the call's date, else the session's
+  clock (it took the epoch), and in the call's locale's language, else the session's (it took none, so en-US).
+  Two views of one slide no longer differ.
+
+- A deck's text and table edits no longer cost a walk of the whole package. Two versions of a package are compared by
+  the parts they do not share (`Package::changed_parts`, `same_parts`), so a version's validation, its change list
+  and a version read for an edit look again only at what the edit wrote; a version that wrote no relationships nor
+  the presentation, content types or core properties part is read as a deck by the version before it
+  (`Deck::read_from`). The output is unchanged.
+- A deck's changes feed paints with the embedded faces the open deck keeps for its tools, instead of decoding them
+  again for every version it paints. The answers are unchanged.
+
+- `xlsx_read`, `xlsx_query` and `xlsx_derive` called without `doc` and naming no `d:` dataset are refused
+  `invalid_arguments` at `doc` ("doc names the workbook (only a dataset, d:, needs none)"), as xlsx-agent 0.1
+  refused them, with the call and a `doc` to fill as the way out. Before, they were refused as not supported
+  (`"<tool> on a dataset"`).
+
+- xlsx-agent: header detection reads the cells of a column a declared table hides as blank, as 0.1 did, so a
+  block beside such a column no longer starts in it (`describe`, `xlsx_read` of a detected region).
+
+- xlsx-agent: a workbook is read in the session's locale from the moment it opens, as 0.1 did (numbers and
+  dates stored as text are recognised by its separators and date order), in place of always en-US.
+
+- A file that is not a ZIP archive at all is refused as "File is not a zip file", in 0.1's words.
+
+- A regular expression that Python refuses (a repeat with its minimum past its maximum, a group name
+  that is not an identifier, a look-behind of no fixed width...) is refused on every format, where a
+  few were matched as another engine read them.
+
+- A number in a tool's arguments, or in a dataset the application keeps, reads as the number written: JSON
+  text is read with `serde_json`'s `float_roundtrip`, so a float's shortest text (`0.09930555555555555`)
+  is no longer read one unit in the last place off.
+
+- A workbook profile's mean of a column holding only negative zeros is `0.0`, as xlsx-agent 0.1 gives it, not
+  `-0.0`: sums are read as CPython's `math.fsum` reads its partials, which keeps no zero. The exact sums, rationals
+  and `round` that `xlsx_derive` will use are in place (E3-3a).
+
+- A float is written as Python's `repr` writes it where two shortest digit strings are equally near it: the even one
+  (`860439047531113.2`, not `860439047531113.3`). Rust's own formatting broke those ties upward; about 1 double in
+  1,400 of a broad sweep was written otherwise than CPython writes it, in messages, Markdown and `round`'s digits.
+
+`xlsx_set_cells` no longer gives a cell that is already there, with no format of its own, its row's or column's format: only a new cell takes it, as in 0.1.
+
+- A workbook whose `t="s"` cells name no shared-string item (its table missing or not related) is written:
+  `xlsx_set_cells` no longer fails with an internal error there. Such a cell reads as no value, as the reader
+  reads it, and a write over it replaces it. A part the save's structure check cannot read is reported as a new
+  problem, `unreadable_part`, naming the part, and the save is refused; the check is never skipped.
+
+Writing many rows of a workbook (xlsx_set_cells) no longer slows down with the size of the sheet: the rows written are put into the sheet once per call, and new shared strings appended once, instead of copying the sheet for every cell. The workbooks written are byte-for-byte the same.
+
+Repeated xlsx_set_cells calls on a large sheet no longer pass over every row of the sheet per call: what the next call needs (merged areas, array blocks, protection, the used area, the writer's row index and measured dimension) is carried from the version a call wrote, and read afresh after any other edit or an undo. The workbooks written are byte-for-byte the same.
+
+- Workbooks: `xlsx_set_cells` and `xlsx_write_table` answer as xlsx-agent 0.1 does where they answered `internal`. A cell reference in the file that cannot be read (`B03x`, `XFE3`) is `invalid_arguments`, worded as 0.1 words it. A strict workbook is refused (`strict`), after a block's own problems. A table whose `ref` is not a range no longer stops a write to its sheet. A write that needs a cell format a workbook without `cellXfs` lacks is `not_found`.
+- Workbooks: a write no longer renames a table's column after its header cell. 0.1 refuses a write to a header cell, so a name already apart from its header stays as the file has it.
+
+- Workbooks and chart workbooks: a table whose `ref` has junk after its area (`A1:C4'`, as some generators write it) is read as xlsx-agent 0.1 read it, the area it starts with, and written back clean when the sheet is written; a chart's values on such a workbook are edited instead of refused not supported.
+
+- **Justified slide text** (lane ph4-jt): paragraphs aligned `just`, `justLow`, `dist` or `thaiDist` are drawn
+  justified, as PowerPoint draws them, instead of ragged from the left. A line's spaces after its last tab share the
+  extra width; a line with no space that holds East Asian text spreads it between its characters; `dist` also
+  stretches the last line, its spaces up to half an em and then every gap between characters. The SVG carries
+  `word-spacing` and `letter-spacing`, so its text stays whole. A body anchored `just` or `dist` stands at the
+  bottom, as in PowerPoint. Thai text under `dist` and `thaiDist`, and right-to-left paragraphs, are not covered yet.
+
+- A picture too large to draw safely no longer takes the process's memory: before it is decoded, each slide's and
+  page's pictures are charged against a decode budget read from their headers (64 Mpx or 256 MiB a picture, 128 Mpx
+  or 512 MiB a slide or page). One over its budget is drawn from fewer pixels: a PNG read row by row however large, a
+  JPEG by its scaled decode, an interlaced PNG or a WebP decoded whole up to 128 Mpx and then halved. One that cannot
+  be (a side over 65,535 pixels, a GIF over 64 Mpx, an interlaced PNG or WebP over 128 Mpx, a progressive JPEG needing
+  over 512 MiB) is left out of the PNG; its outline still draws, and the SVG is unchanged. Word's `render` says each
+  with a `picture-reduced` or `picture-refused` warning naming the page and the picture's media parts; a slide's
+  drawing carries the same notes (`SlideRaster::drawn`). Pictures within their budgets draw as before.
+
+- A picture PowerPoint cannot display now draws PowerPoint's placeholder in its frame, in the SVG and the PNG: the
+  frame white inside a thin grey border, a small icon and "The picture can't be displayed." (in Dutch where the
+  caller's language is Dutch; in English for any other), with the picture's outline. This covers a picture whose media
+  part is missing (it drew nothing before, its outline included) and one whose header says a side over 65,535 pixels or
+  a GIF over 64 Mpx (left out of the PNG before). A picture refused only when drawn still leaves the PNG with its note.
+
+- A slide's PNG drawn at a width or height (`SlideRaster` with `Fit::Width` or `Fit::Height`) is the size its SVG
+  states at that width, the other side in proportion and rounded: an A4 slide 1240 px wide is 1240 x 1755 px. A slide
+  whose size is not a whole number of points is drawn on its size in whole points, halves up, as PowerPoint pages it
+  (decision slide-page-whole-points-2026-12-10); the changes feed's frames state the same page.
+
+- Slides: charts follow more of PowerPoint's measured layout. Horizontal bars whose category axis crosses inside the plot (all or some values negative) put their category labels beside that axis and take no label band at the left; a horizontal value axis' first and last labels overhang the plot's ends by half their widths, beside a right legend too. A legend placed by hand (`c:legend/c:layout/c:manualLayout`) is drawn in its box. Under a plot area placed by hand, a side legend stays where the automatic layout puts it, axis titles stand just off the plot's labels, and an outer layout keeps only the end labels' room at its other edges. Word's charts are unchanged.
+
+- Slides: charts follow PowerPoint's measured rules. A plot area placed by hand (`c:manualLayout`, inner or outer) is drawn where it is placed; a chart's own colour map (`c:clrMapOvr`) is honoured; the grid and axis lines of a chart in Office's chart style (`c14:style`) are grey (`#898989`); a negative horizontal bar's outside-end label stands at the bar's left; an empty `c:title` reads "Chart Title", a chart with `autoTitleDeleted="0"` and one series shows the series' name, and an automatic title is 10 pt (18 pt in the chart style). Word's charts are unchanged.
+
+- A slide's SmartArt is drawn again, from the drawing PowerPoint cached for it, as pptx2svg 0.3 drew it: its shapes
+  in the slide's theme and text styles, each label in its own text box. A diagram whose drawing is missing draws as
+  an empty frame. Word's SmartArt reads the cached drawing through the same reader and draws as before.
+
+- A SmartArt drawing made without a cached one now sets text sized by hand (`custT`) as PowerPoint 16.106 does: its
+  text box insets and bullet indents follow the hand-set size rather than the layout's fitted size, its runs keep
+  the size they state (none where they state none), and an empty child keeps its empty paragraph in place.
+
+- An atomic batch that is refused keeps the ids its ops drew, as a refused call does, so an id is never given twice. A co-authoring refresh takes a step back exactly even when refused calls' draws came after it.
+
+- Decks: a call's checks lay a slide's date fields out at the call's date (one for the whole call), not at the
+  session's clock.
+- Decks: `ppt_set_text`'s `data.fits` gives a fit for a shape whatever it holds, as pptx-agent 0.1 does: an
+  emptied shape needs nothing, and an emptied placeholder has no lines. A growing box's (`spAutoFit`) fit says
+  `autofit: "shape"`.
+- Decks: a table's or chart's graphic frame that is a placeholder counts as one in the collision checks, as in
+  0.1.
+
+- A host batch says what each op that changed its document touched again (`touched_by_op`, keyed by op,
+  as ooxml-edit 0.1's batch says it): each op's touched from the state it was applied to through the
+  version it made, by the same reading a call alone gets; an op that touched nothing is not named. A Word
+  batch says none, as 0.1's did (`FormatDoc::touched_by_op`).
+
+- In a batch, an op refused before it ran (its arguments refused as planned, or its document not open) now
+  claims the refs it asked for, like an op that ran and failed: a later op that names one is refused with
+  "$name was to be made by ops[N], which failed: fix that op and resend both", not "no ref $name".
+
+- Word pages draw automatic text as Word 16.106 does (probe C1): white where the topmost shading behind it is dark,
+  30 R + 59 G + 11 B below 6000 -- the run's, else the paragraph's, else the cell's, else the text box's fill.
+  Before, a text box turned it white below a Rec. 601 luma of 74, a cell below 60 with Rec. 601's weights,
+  paragraph and run shading never did, and a highlight kept it black; a highlight now never changes it.
+
+- Concurrent Word edits: a tracked removal that reaps a picture (of one's own insertion, a comment, note, control
+  or table) prepares again when another writer adds a picture of the same image or kind beside it, so no
+  relationship points at a removed part and no picture is left without a content type.
+
+- A file saved as another kind of its format -- a deck saved as a template or the other way round, a workbook saved as
+  `.xltx` or made from a template -- writes `[Content_Types].xml` with Office's declaration
+  (`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` and CR LF), as ooxml-edit's `content_types_with` wrote it,
+  in place of the generic writer's single-quoted one. Word's saves wrote it so already and are unchanged.
+
+- **A picture fill draws its picture's effects** (lane ph4-wf): a slide background or a shape
+  filled with a picture draws its `a:blip`'s effects as a picture does, as PowerPoint draws
+  them. At `a:alphaModFix` 50 % it shows half over what is beneath it (a background over the
+  slide's white base), where it was drawn opaque; `a:grayscl`, `a:duotone`, `a:lum`,
+  `a:biLevel`, `a:clrChange` and `a:blur` are no longer dropped. `check`'s contrast judges text
+  over a see-through background against that background over the white base, as PowerPoint
+  shows it (336699 at 50 % is 99B2CC, where it counted as 336699).
+
+- serde_json goes from 1.0.154 to 1.0.157 for two advisories: RUSTSEC-2026-0649 (a RawValue deserialized from a
+  Map skipped JSON validation) and RUSTSEC-2026-0650 (parsing a Value from untrusted input could overflow the
+  stack). The output is unchanged.
+
+- **A slide is drawn on white, and with no background on its `bg1`** (lane ph4-wf): a slide whose
+  background lets anything through (alpha below 100 %, a gradient with a see-through stop, a
+  picture that may hold transparent pixels) is drawn over opaque white in its SVG and PNG, as
+  PowerPoint composites it, whatever the theme or colour map. Its PNG has no transparent pixel
+  any more; a viewer showed those black (a master background of alpha 0 rendered black slides).
+  A slide that states no background anywhere is filled with its colour map's `bg1`, which is
+  black under a dark map, as PowerPoint shows it. Before, that slide was white.
+
+- **SmartArt text sized by hand without a size** (lane ph4-r3, R3c-4d): a run of a diagram's
+  drawing that states no size is drawn at 18 pt, as PowerPoint draws it, not at the first size
+  another run states; the deck's default text style does not reach diagram text. A point marked
+  as sized by hand whose runs state no size is set at 36 pt in a drawing made from the layout.
+
+- A Word document version that cannot be read is no longer skipped by the save gate or left out of a reply's checks:
+  the save is refused and `validate` carries one new problem `unreadable_part` naming the part (the main document
+  part as opened where the error names none), as decks and workbooks do. Before, the reply carried no checks, which
+  read as nothing found.
+
+- A workbook's open no longer reads its calculation chain for the structure baseline, which checks no sheet's
+  cells; the save gate streams the chain once per workbook (again when an edit writes it) instead of building it
+  as a tree. Same issues; a calculation chain that is not well-formed no longer fails the open (decision
+  xlsx-calc-chain-at-open-2026-12-10).
+
 ## 0.13.0 -- v2026.12.01
 
 ### Changed

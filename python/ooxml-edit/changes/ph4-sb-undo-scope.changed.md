@@ -1,1 +1,0 @@
-- A hosted session's undo and redo pass `scope` on to the Rust core, which undoes a deck's slide as 0.1 did and refuses a scope on a document that undoes document-wide only. The Python-side refusal is gone.

@@ -1,1 +1,0 @@
-PowerPoint text: a paragraph with no bullet starts its first line at its indent, words break after hyphens and en/em dashes, and tabs advance to their stops (on a first line in the hang, to the margin first).

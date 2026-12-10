@@ -388,6 +388,7 @@ def crate_folders(manifest: str) -> tuple[str, ...]:
 #: - presets: ooxml-drawingml's preset table against ooxml-common's PRESETS
 #:   (crates/ooxml-drawingml/data/generate.py --check).
 #: - deny: cargo-deny (deny.toml) when a Cargo file or the dependency policy changes.
+#: - data: ooxml-data's benchmark on a made-up 1M x 12 store, its limits failing a regression.
 FULL_EVENTS = ("push", "schedule", "workflow_dispatch")
 PR_EVENTS = ("pull_request", *FULL_EVENTS)
 RUST_JOBS: dict[str, dict] = {
@@ -398,6 +399,7 @@ RUST_JOBS: dict[str, dict] = {
     "presets": {"paths": ("python/ooxml-common/", "crates/ooxml-drawingml/data/"), "events": PR_EVENTS},
     "deny": {"paths": ("deny.toml", "DEPENDENCIES.md"), "suffixes": ("Cargo.toml", "Cargo.lock"),
              "events": PR_EVENTS},
+    "data": {"paths": (), "manifest": "crates/ooxml-data/Cargo.toml", "events": PR_EVENTS},
 }
 
 

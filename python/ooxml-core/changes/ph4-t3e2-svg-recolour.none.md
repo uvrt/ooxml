@@ -1,1 +1,0 @@
-- The Rust core under pptx-agent's `ppt_set_shape` recolours SVG pictures (pptx-agent's fragment says what it does); ooxml-core's own API is unchanged.

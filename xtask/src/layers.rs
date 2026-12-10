@@ -38,6 +38,9 @@ pub const MAP: &[(&str, Place)] = &[
     ("ooxml-zip", Place::Layer(0, 1)),
     ("ooxml-store", Place::Layer(0, 1)),
     ("ooxml-derive", Place::Layer(0, 1)),
+    // The data exports' column store: no OOXML dependency, so it can be taken out whole
+    // (data toolset step 1); its tools will sit in layer 4.
+    ("ooxml-data", Place::Layer(0, 1)),
     ("ooxml-opc", Place::Layer(1, 0)),
     ("ooxml-fonts", Place::Layer(1, 0)),
     ("ooxml-text", Place::Layer(1, 0)),

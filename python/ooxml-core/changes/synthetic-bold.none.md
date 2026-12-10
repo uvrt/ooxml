@@ -1,1 +1,0 @@
-PowerPoint text: bold in a face with no bold cut is laid out as PowerPoint measures it, about as wide as upright (1.0013 times) rather than 5 % wider, where no measured table gives the bold widths; East Asian synthetic bold stays 0.125 pt a character from 16 pt. Word is unchanged.

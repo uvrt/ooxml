@@ -1,1 +1,0 @@
-PowerPoint text: a family name that names a weight's or width's own cut (Calibri Light, Poppins Medium, Segoe UI Semibold, Arial Narrow) is measured with that cut's widths, as PowerPoint draws it; 543 such cuts join the measured tables. Word is unchanged.

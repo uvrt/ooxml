@@ -1,1 +1,0 @@
-SmartArt's layout definitions are read and a diagram's presentation tree is made from them and its data model (`ooxml-drawingml` `diagram::layout`), equal to the tree PowerPoint saves; nothing draws from it yet, so no output changes.

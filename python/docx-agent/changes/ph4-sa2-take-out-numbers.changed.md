@@ -1,1 +1,0 @@
-- Undoing your own change past someone else's later change now leaves their change as if yours had never been made, as 0.1 did: the states after it get 0.1's numbers, and who made each change is still known under its new number.
