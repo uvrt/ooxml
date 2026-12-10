@@ -5,6 +5,11 @@
 //! ours with a new one where theirs took it, each with its own relationship and part; a
 //! refresh with nothing of ours since saves their file as it is; plain undo undoes our step,
 //! never theirs, and refuses one that theirs merged over; the feed shows their version.
+//! Since CF-D2 a slide is taken by shape: two shapes of one slide changed on the two sides
+//! both stand; shapes both added are both kept, ours after theirs' base place and renumbered
+//! where they meet (its stamp given anew where theirs has the same, kept where only the id
+//! met, as PowerPoint's new shapes meet ours); a stamp PowerPoint copied with a shape comes
+//! in dropped on the copy.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use crate::common::{call, session, DECK};
@@ -70,6 +75,53 @@ fn saved(s: &Session, d: &DocId) -> Deck {
     Deck::read(Package::open(Arc::from(s.save(d).unwrap()), &ooxml_base::Limits::default()).unwrap()).unwrap()
 }
 
+/// A shape with `text` on the slide `slide`, its address.
+fn add_box(s: &Session, doc: &str, slide: u32, text: &str) -> String {
+    let reply = call(
+        s,
+        "ppt_add_shape",
+        json!({"doc": doc, "slide": slide.to_string(), "items": [{"preset": "rect", "box": {"x": 10, "y": 10, "w": 50, "h": 40}, "text": text}]}),
+    );
+    ok(&reply);
+    reply["created"][0].as_str().unwrap().to_owned()
+}
+
+/// `bytes` with the first slide's XML as `edit` makes it, saved.
+fn slide_edited(bytes: &[u8], edit: impl Fn(String) -> String) -> Vec<u8> {
+    let package = Package::open(Arc::from(bytes), &ooxml_base::Limits::default()).unwrap();
+    let xml = String::from_utf8(package.read(SLIDE).unwrap().unwrap().to_vec()).unwrap();
+    let tree = ooxml_xml::parse(edit(xml).as_bytes(), &ooxml_xml::Limits::default()).unwrap();
+    package.with_tree(SLIDE, tree).unwrap().save().unwrap()
+}
+
+const SLIDE: &str = "ppt/slides/slide1.xml";
+
+/// Each shape of the first slide: its `cNvPr@id`, its name and its local id (its address's).
+fn shapes(deck: &Deck) -> Vec<(String, String, String)> {
+    let tree = deck.package().tree(SLIDE).unwrap().unwrap();
+    let index = ooxml_slides::ShapeIndex::of_part(tree.root());
+    let names: Vec<String> = part_text(deck, SLIDE)
+        .split("<p:cNvPr ")
+        // (before the first, and the shape tree's own)
+        .skip(2)
+        .map(|rest| {
+            rest.split("name=\"")
+                .nth(1)
+                .unwrap()
+                .split('"')
+                .next()
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
+    index
+        .shapes()
+        .iter()
+        .zip(names)
+        .map(|(s, name)| (s.cnv_id.clone().unwrap(), name, s.local.clone()))
+        .collect()
+}
+
 /// The text of the slide part `part` of `deck`.
 fn part_text(deck: &Deck, part: &str) -> String {
     String::from_utf8(deck.package().read(part).unwrap().unwrap().to_vec()).unwrap()
@@ -108,11 +160,7 @@ fn a_step_on_the_slide_they_changed_is_handed_back_named() {
     assert_eq!(done.handed_back.len(), 1, "{:?}", done.handed_back);
     let back = &done.handed_back[0];
     assert_eq!(back.tool.as_deref(), Some("ppt_set_text"));
-    assert!(
-        back.blocks.contains(&"ppt/slides/slide1.xml".to_owned()),
-        "{:?}",
-        back.blocks
-    );
+    assert_eq!(back.blocks, vec!["256.2".to_owned()], "named by its address");
     let text = part_text(&saved(&s, &d), "ppt/slides/slide1.xml");
     assert!(text.contains("their words") && !text.contains("our words"));
 }
@@ -289,4 +337,194 @@ fn a_comment_on_one_side_and_a_new_slide_on_the_other_keep_their_own_relationshi
         // a new shape on the second slide lands on its slide
         add_text(&s, &d.to_string(), deck.slides()[1].id, "on the new slide");
     }
+}
+
+#[test]
+fn two_shapes_of_one_slide_changed_on_the_two_sides_both_stand() {
+    let s = session();
+    let d = open(&s, DECK);
+    let base = token(&s, &d);
+    let bytes = s.save(&d).unwrap();
+    set_text(&s, &d.to_string(), "256.2", "our words");
+    let file = theirs(&bytes, |o, doc| set_text(o, doc, "256.1", "their words"));
+    let done = refresh(&s, &d, &base, file).unwrap();
+    assert!(done.handed_back.is_empty(), "{:?}", done.handed_back);
+    assert_eq!(done.blocks, vec!["256.1".to_owned()], "by address");
+    assert_eq!(done.parts, vec![SLIDE.to_owned()]);
+    let text = part_text(&saved(&s, &d), SLIDE);
+    assert!(text.contains("their words") && text.contains("our words"), "{text}");
+    // plain undo takes ours out from under theirs
+    s.undo(&d, 1, &CallContext::default()).unwrap();
+    let text = part_text(&saved(&s, &d), SLIDE);
+    assert!(text.contains("their words") && !text.contains("our words"), "{text}");
+}
+
+#[test]
+fn shapes_both_added_to_one_slide_are_both_kept_ours_renumbered() {
+    let s = session();
+    let d = open(&s, DECK);
+    let base = token(&s, &d);
+    let bytes = s.save(&d).unwrap();
+    let ours = add_box(&s, &d.to_string(), 256, "our box");
+    let file = theirs(&bytes, |o, doc| {
+        add_box(o, doc, 256, "their box");
+    });
+    // the same lowest free id, the same stamp, the same name on both sides
+    assert_eq!(ours, "256.7");
+    let done = refresh(&s, &d, &base, file).unwrap();
+    assert!(done.handed_back.is_empty(), "{:?}", done.handed_back);
+    let deck = saved(&s, &d);
+    let listed = shapes(&deck);
+    let n = listed.len();
+    // ours first (published first), theirs after it, as their id and address are; ours the
+    // highest id plus one, stamped with it; both names as each side chose them
+    assert_eq!(
+        listed[n - 2..],
+        [
+            ("8".to_owned(), "Rectangle 6".to_owned(), "8".to_owned()),
+            ("7".to_owned(), "Rectangle 6".to_owned(), "7".to_owned()),
+        ],
+        "{listed:?}"
+    );
+    let text = part_text(&deck, SLIDE);
+    assert!(
+        text.find("our box").unwrap() < text.find("their box").unwrap(),
+        "{text}"
+    );
+    assert!(
+        done.blocks.contains(&"256.7".to_owned()) && done.blocks.contains(&"256.8".to_owned()),
+        "{:?}",
+        done.blocks
+    );
+    // each answers to its address
+    set_text(&s, &d.to_string(), "256.8", "ours again");
+    set_text(&s, &d.to_string(), "256.7", "theirs again");
+    let text = part_text(&saved(&s, &d), SLIDE);
+    assert!(
+        text.find("ours again").unwrap() < text.find("theirs again").unwrap(),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_shape_powerpoint_added_under_our_id_keeps_it_and_ours_keeps_its_address() {
+    let s = session();
+    let d = open(&s, DECK);
+    let base = token(&s, &d);
+    let bytes = s.save(&d).unwrap();
+    let ours = add_box(&s, &d.to_string(), 256, "our box");
+    // PowerPoint's new shape: the next id, its creation id, no stamp
+    let file = slide_edited(&bytes, |xml| {
+        xml.replace(
+            "</p:spTree>",
+            r#"<p:sp><p:nvSpPr><p:cNvPr id="7" name="TextBox 6"><a:extLst><a:ext uri="{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}"><a16:creationId xmlns:a16="http://schemas.microsoft.com/office/drawing/2014/main" id="{33333333-3333-4333-8333-333333333333}"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>their box</a:t></a:r></a:p></p:txBody></p:sp></p:spTree>"#,
+        )
+    });
+    let done = refresh(&s, &d, &base, file).unwrap();
+    assert!(done.handed_back.is_empty(), "{:?}", done.handed_back);
+    let listed = shapes(&saved(&s, &d));
+    let n = listed.len();
+    assert_eq!(
+        listed[n - 2..],
+        [
+            ("8".to_owned(), "Rectangle 6".to_owned(), "7".to_owned()),
+            (
+                "7".to_owned(),
+                "TextBox 6".to_owned(),
+                "c33333333-3333-4333-8333-333333333333".to_owned()
+            ),
+        ],
+        "{listed:?}"
+    );
+    // ours answers to the address it was given
+    set_text(&s, &d.to_string(), &ours, "ours again");
+    assert!(part_text(&saved(&s, &d), SLIDE).contains("ours again"));
+}
+
+#[test]
+fn a_stamp_powerpoint_copied_with_a_shape_is_dropped_on_the_copy() {
+    let s = session();
+    let d = open(&s, DECK);
+    // the contract shape stamped (changed once) before their copy was made
+    set_text(&s, &d.to_string(), "256.2", "stamped");
+    let base = token(&s, &d);
+    let bytes = s.save(&d).unwrap();
+    set_text(&s, &d.to_string(), "256.1", "our title");
+    // PowerPoint's duplicate: a copy under a new id carrying the stamp (probe shape-ids.json)
+    let file = slide_edited(&bytes, |xml| {
+        let start = xml.find(r#"<p:sp><p:nvSpPr><p:cNvPr id="2""#).unwrap();
+        let end = start + xml[start..].find("</p:sp>").unwrap() + "</p:sp>".len();
+        let copy = xml[start..end].replacen(r#"id="2""#, r#"id="9""#, 1);
+        xml.replace("</p:spTree>", &format!("{copy}</p:spTree>"))
+    });
+    let done = refresh(&s, &d, &base, file).unwrap();
+    assert!(done.handed_back.is_empty(), "{:?}", done.handed_back);
+    assert_eq!(done.blocks, vec!["256.9".to_owned()]);
+    let deck = saved(&s, &d);
+    let locals: Vec<(String, String)> = shapes(&deck).into_iter().map(|(id, _, local)| (id, local)).collect();
+    assert!(locals.contains(&("2".to_owned(), "2".to_owned())), "{locals:?}");
+    assert!(locals.contains(&("9".to_owned(), "9".to_owned())), "{locals:?}");
+    assert!(part_text(&deck, SLIDE).contains("our title"));
+}
+
+/// The decks the shape-ids probe opens in PowerPoint (`shape_ids_probe.py --merged <dir>`):
+/// each merged by shape here, written to the folder `OOXML_MERGED_DECKS` names -- two shapes
+/// changed on the two sides, two shapes added (ours renumbered and stamped anew), PowerPoint's
+/// shape under our id (ours renumbered, its stamp kept), PowerPoint's copy (its stamp dropped).
+#[test]
+#[ignore = "writes the probe's decks: OOXML_MERGED_DECKS=<dir> cargo test -- --ignored merged_decks"]
+fn merged_decks_for_the_probe() {
+    let dir = std::path::PathBuf::from(std::env::var("OOXML_MERGED_DECKS").expect("OOXML_MERGED_DECKS"));
+    std::fs::create_dir_all(&dir).unwrap();
+    let merged = |name: &str, ours: &dyn Fn(&Session, &str), file: &dyn Fn(&[u8]) -> Vec<u8>| {
+        let s = session();
+        let d = open(&s, DECK);
+        set_text(&s, &d.to_string(), "256.2", "stamped");
+        let base = token(&s, &d);
+        let bytes = s.save(&d).unwrap();
+        ours(&s, &d.to_string());
+        let done = refresh(&s, &d, &base, file(&bytes)).unwrap();
+        assert!(done.handed_back.is_empty(), "{name}: {:?}", done.handed_back);
+        std::fs::write(dir.join(format!("{name}.pptx")), s.save(&d).unwrap()).unwrap();
+    };
+    merged("two-shapes", &|s, d| set_text(s, d, "256.2", "our words"), &|bytes| {
+        theirs(bytes, |o, doc| set_text(o, doc, "256.1", "their words"))
+    });
+    merged(
+        "both-added",
+        &|s, d| {
+            add_box(s, d, 256, "our box");
+        },
+        &|bytes| {
+            theirs(bytes, |o, doc| {
+                add_box(o, doc, 256, "their box");
+            })
+        },
+    );
+    merged(
+        "powerpoint-added",
+        &|s, d| {
+            add_box(s, d, 256, "our box");
+        },
+        &|bytes| {
+            slide_edited(bytes, |xml| {
+                xml.replace(
+                    "</p:spTree>",
+                    r#"<p:sp><p:nvSpPr><p:cNvPr id="7" name="TextBox 6"><a:extLst><a:ext uri="{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}"><a16:creationId xmlns:a16="http://schemas.microsoft.com/office/drawing/2014/main" id="{33333333-3333-4333-8333-333333333333}"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>their box</a:t></a:r></a:p></p:txBody></p:sp></p:spTree>"#,
+                )
+            })
+        },
+    );
+    merged(
+        "copy-unstamped",
+        &|s, d| set_text(s, d, "256.1", "our title"),
+        &|bytes| {
+            slide_edited(bytes, |xml| {
+                let start = xml.find(r#"<p:sp><p:nvSpPr><p:cNvPr id="2""#).unwrap();
+                let end = start + xml[start..].find("</p:sp>").unwrap() + "</p:sp>".len();
+                let copy = xml[start..end].replacen(r#"id="2""#, r#"id="9""#, 1);
+                xml.replace("</p:spTree>", &format!("{copy}</p:spTree>"))
+            })
+        },
+    );
 }

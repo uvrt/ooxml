@@ -1,8 +1,17 @@
 //! Owns: [`Arrival`], another editor's version of a deck as a commit (co-authoring refresh,
 //! phase 4 CF-D1): the parts it changed against the version that editor's save was made from
 //! (its base), each taken in as its kind needs where it lands --
-//! - a slide, notes, layout, master, theme, media or any other part: theirs whole, as their
-//!   file has it ([`DeckChange::Arrived`]), or gone;
+//! - a slide both have: by shape (phase 4 CF-D2), the patches from the base's part to theirs
+//!   ([`crate::sheet_patch`]) -- where the part here is still the base's, theirs as their file
+//!   has it; else their patches moved past what changed here since, and where they cannot
+//!   be ([`Unplaced`]), theirs whole ([`Arrival::widen`]). The stamp PowerPoint copies with a
+//!   shape it duplicates is dropped on the copy (decision `deck-copied-stamp-dropped-2026-12-09`,
+//!   [`ooxml_slides::arrived_ids::copies_unstamped`]), and a shape of ours added since the
+//!   base under an id (or a stamp) one of theirs added took is renumbered as PowerPoint
+//!   renumbers the later of two (the highest id plus one), its address kept where its stamp
+//!   is its own ([`ooxml_slides::arrived_ids::renumbered`]);
+//! - any other slide, notes, layout, master, theme, media or any other part: theirs whole, as
+//!   their file has it ([`DeckChange::Arrived`]), or gone;
 //! - a part both added since the base under one name: ours moved to a name of its own first
 //!   (with its relationships part), theirs whole;
 //! - the presentation part, the relationships parts and the content types: merged with what
@@ -12,29 +21,39 @@
 //!
 //! A step of this session's since the base touches it ([`Arrival::touches`]) where it read or
 //! wrote a part theirs takes whole or removes, or changed in the presentation part what theirs
-//! changed (an attribute, a child, the order of the slides both have). Parts are the blocks
-//! here (a key of a shape in a part names the part); shapes within a slide are a later
-//! step's (D2).
+//! changed (an attribute, a child, the order of the slides both have). Of a slide taken by
+//! shape, it touches it where it read or wrote a shape the base has and theirs changed,
+//! added back, removed or moved, wrote its members or order while theirs changed the slide
+//! outside its shape tree, read the slide whole or wrote it whole. Two shapes added on both
+//! sides are both kept: theirs as it is, ours renumbered where they meet.
 //!
 //! Must not: decide which steps are handed back (the store does, by [`Arrival::touches`]), or
 //! refuse a version because of this session's steps: the other editor's version is the truth.
 
 pub(crate) mod presentation;
 
-use crate::model::{DeckChange, DeckDoc, DeckKey, Merge};
+use crate::model::{placed_past, DeckChange, DeckDoc, DeckKey, Landing, Merge};
+use crate::sheet_patch;
 use ooxml_opc::name::{normalize, rels_for};
 use ooxml_opc::{Package, CONTENT_TYPES_PART};
 use ooxml_session::PartChange;
-use ooxml_slides::{Deck, LedgerKey, Seen};
-use ooxml_store::{Error, KeySet, Seq, StepInfo, Store, Txn};
-use ooxml_xml::Tree;
+use ooxml_slides::arrived_ids::{copies_unstamped, reglued, renumbered};
+use ooxml_slides::ids::stamp;
+use ooxml_slides::stamp::properties_of;
+use ooxml_slides::{Deck, LedgerKey, Seen, ShapeIndex};
+use ooxml_store::{Error, First, KeySet, Seq, StepInfo, Store, Txn};
+use ooxml_xml::view::attr;
+use ooxml_xml::{Element, Node, Patch, Tree};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 /// How one part of theirs is taken in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum How {
     /// Theirs whole.
     Whole,
+    /// A slide both have, by shape ([`ByShape`]).
+    Shapes,
     /// Gone from theirs.
     Removed,
     /// New in theirs: whole, one of ours under its name moved first.
@@ -60,6 +79,47 @@ pub(crate) struct Arrival {
     presentation: String,
     /// What theirs changed in it.
     presentation_changed: BTreeSet<String>,
+    /// Each slide taken by shape.
+    shaped: BTreeMap<String, ByShape>,
+    /// Each part taken whole as a tree of its own (theirs, the stamps of copies dropped).
+    unstamped: BTreeMap<String, Tree>,
+    /// Each slide part's `sldId`, in the base or theirs (for addresses and the ledger).
+    slide_ids: BTreeMap<String, u32>,
+    /// The addresses of the shapes of ours renumbered where it last landed.
+    renumbered: Vec<String>,
+}
+
+/// A slide of theirs taken by shape.
+#[derive(Debug, Clone)]
+struct ByShape {
+    /// The base's part.
+    base: Tree,
+    /// The patches from it to theirs, in order.
+    patches: Vec<Patch>,
+    /// The keys they write.
+    keys: Vec<DeckKey>,
+    /// Those a step here touches by reading or writing (not a shape only theirs has).
+    touched: BTreeSet<DeckKey>,
+    /// The base's members' local ids.
+    base_locals: BTreeSet<String>,
+    /// The members theirs added: local id and `cNvPr@id`.
+    added: Vec<(String, Option<String>)>,
+}
+
+/// A slide whose patches could not be moved past what changed in it here since the base:
+/// take it whole ([`Arrival::widen`]) and receive again.
+#[derive(Debug)]
+pub(crate) enum Unlanded {
+    /// The slide.
+    Unplaced(String),
+    /// What the store or the package refused.
+    Store(Error<DeckDoc>),
+}
+
+impl From<Error<DeckDoc>> for Unlanded {
+    fn from(error: Error<DeckDoc>) -> Self {
+        Unlanded::Store(error)
+    }
 }
 
 impl Arrival {
@@ -72,7 +132,19 @@ impl Arrival {
             |deck| deck.presentation().to_owned(),
         );
         let app = ooxml_slides::app::app_part(&from).or_else(|| ooxml_slides::app::app_part(on));
+        let slide_ids: BTreeMap<String, u32> = [on, &from]
+            .into_iter()
+            .filter_map(|package| Deck::read(package.clone()).ok())
+            .flat_map(|deck| {
+                deck.slides()
+                    .iter()
+                    .map(|s| (normalize(&s.part), s.id))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
         let mut parts = Vec::new();
+        let mut shaped = BTreeMap::new();
+        let mut unstamped = BTreeMap::new();
         for name in from.changed_parts(on) {
             let name = normalize(&name);
             let how = if !from.has_part(&name) {
@@ -87,6 +159,18 @@ impl Arrival {
                 How::App
             } else if !on.has_part(&name) {
                 How::Added
+            } else if slide_ids.contains_key(&name) {
+                match by_shape(&name, tree(on, &name), tree(&from, &name)) {
+                    Taken::Shapes(by) => {
+                        shaped.insert(name.clone(), by);
+                        How::Shapes
+                    }
+                    Taken::Unstamped(tree) => {
+                        unstamped.insert(name.clone(), tree);
+                        How::Whole
+                    }
+                    Taken::Whole => How::Whole,
+                }
             } else {
                 How::Whole
             };
@@ -108,6 +192,60 @@ impl Arrival {
             whole,
             presentation,
             presentation_changed,
+            shaped,
+            unstamped,
+            slide_ids,
+            renumbered: Vec::new(),
+        }
+    }
+
+    /// Take the slide `part` whole: its patches could not be placed ([`Unlanded::Unplaced`]).
+    pub(crate) fn widen(&mut self, part: &str) {
+        if self.shaped.remove(part).is_some() {
+            for (name, how) in &mut self.parts {
+                if name == part {
+                    *how = How::Whole;
+                }
+            }
+            self.whole.insert(part.to_owned());
+        }
+    }
+
+    /// What it changed, as blocks: each shape of a slide taken by shape by its address
+    /// (`<sldId>.<local>`; the slide's part where theirs changed it outside its shape tree),
+    /// the shapes of ours renumbered where it landed, and any other part by name.
+    pub(crate) fn blocks(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for (name, how) in &self.parts {
+            let Some(by) = self.shaped.get(name).filter(|_| *how == How::Shapes) else {
+                out.push(name.clone());
+                continue;
+            };
+            for key in &by.keys {
+                let block = match key {
+                    DeckKey::Shape { local, .. } => self.address(name, local),
+                    // (members added, removed or moved are named by their shapes)
+                    sheet if by.touched.contains(sheet) => name.clone(),
+                    _ => continue,
+                };
+                if !out.contains(&block) {
+                    out.push(block);
+                }
+            }
+        }
+        for block in &self.renumbered {
+            if !out.contains(block) {
+                out.push(block.clone());
+            }
+        }
+        out
+    }
+
+    /// The address of the shape `local` of the slide `part`.
+    fn address(&self, part: &str, local: &str) -> String {
+        match self.slide_ids.get(part) {
+            Some(id) => format!("{id}.{local}"),
+            None => part.to_owned(),
         }
     }
 
@@ -167,6 +305,18 @@ impl Arrival {
         if named(&step.reads) || named(&step.writes) {
             return true;
         }
+        let (Some(reads), Some(writes)) = (step.reads.keys(), step.writes.keys()) else {
+            return true;
+        };
+        // a slide taken by shape: a shape (or what is outside its shape tree) both changed,
+        // or the slide read or written whole
+        for (name, by) in &self.shaped {
+            let read = |key: &DeckKey| by.touched.contains(key) || *key == DeckKey::Content(name.clone());
+            let wrote = |key: &DeckKey| by.touched.contains(key) || *key == DeckKey::Part(name.clone());
+            if reads.iter().any(read) || writes.iter().any(wrote) {
+                return true;
+            }
+        }
         let wrote_presentation = step
             .writes
             .keys()
@@ -184,8 +334,9 @@ impl Arrival {
     ///
     /// # Errors
     /// What the store or the package refused.
-    pub(crate) fn prepare(&self, tx: &mut Txn<'_, DeckDoc>, base: &DeckDoc) -> Result<(), Error<DeckDoc>> {
+    pub(crate) fn prepare(&mut self, tx: &mut Txn<'_, DeckDoc>, base: &DeckDoc) -> Result<(), Unlanded> {
         let on = base.package();
+        let mut renumbered = Vec::new();
         // ours moved out of the way first, the bookkeeping last, merged over the parts as they land
         for (name, how) in &self.parts {
             if *how == How::Added {
@@ -195,6 +346,7 @@ impl Arrival {
         let order = [
             How::Removed,
             How::Whole,
+            How::Shapes,
             How::Added,
             How::App,
             How::Presentation,
@@ -213,6 +365,10 @@ impl Arrival {
                         continue;
                     }
                     How::Added if here.is_some() => continue,
+                    How::Shapes => {
+                        renumbered.extend(self.shapes_landed(tx, name, unchanged)?);
+                        continue;
+                    }
                     How::Whole | How::Added => None,
                     How::App => {
                         tx.write(DeckChange::AppBase(self.from.clone()))?;
@@ -240,6 +396,10 @@ impl Arrival {
                     None => DeckChange::Arrived {
                         part: name.clone(),
                         from: self.from.clone(),
+                        landing: self
+                            .unstamped
+                            .get(name)
+                            .map_or(Landing::Theirs, |tree| Landing::Tree(tree.clone())),
                     },
                 };
                 tx.write(change)?;
@@ -249,12 +409,44 @@ impl Arrival {
         if !seen.is_empty() {
             tx.write(DeckChange::Seen(seen))?;
         }
+        self.renumbered = renumbered;
         Ok(())
+    }
+
+    /// The slide `name` taken by shape on `tx`'s head (`unchanged`: the part there is still
+    /// the base's): their patches as they are, else moved past what changed here since, and
+    /// the shapes of ours that meet theirs renumbered (their addresses).
+    fn shapes_landed(&self, tx: &mut Txn<'_, DeckDoc>, name: &str, unchanged: bool) -> Result<Vec<String>, Unlanded> {
+        let Some(by) = self.shaped.get(name) else {
+            return Ok(Vec::new());
+        };
+        let Some(here) = tree(tx.doc().package(), name) else {
+            return Ok(Vec::new());
+        };
+        let placed = if unchanged {
+            by.patches.clone()
+        } else {
+            let ours = ooxml_xml::diff(&by.base, &here);
+            placed_past(&by.patches, &ours, First::Past).map_err(|_| Unlanded::Unplaced(name.to_owned()))?
+        };
+        tx.write(DeckChange::Arrived {
+            part: name.to_owned(),
+            from: self.from.clone(),
+            landing: Landing::Shapes {
+                patches: placed.into(),
+                keys: by.keys.clone().into(),
+            },
+        })?;
+        if unchanged {
+            return Ok(Vec::new());
+        }
+        let renumbered = ours_renumbered(tx, name, by, &here)?;
+        Ok(renumbered.iter().map(|local| self.address(name, local)).collect())
     }
 
     /// A part of ours made since the base under the name of one theirs added (other bytes),
     /// with its relationships part, moved to a name of its own.
-    fn moved_ours(&self, tx: &mut Txn<'_, DeckDoc>, name: &str) -> Result<(), Error<DeckDoc>> {
+    fn moved_ours(&self, tx: &mut Txn<'_, DeckDoc>, name: &str) -> Result<(), Unlanded> {
         let package = tx.doc().package();
         let same = match (package.read(name), self.from.read(name)) {
             (Ok(Some(ours)), Ok(Some(theirs))) => ours == theirs,
@@ -294,7 +486,7 @@ impl Arrival {
         let changed: BTreeSet<&str> = self
             .parts
             .iter()
-            .filter(|(_, how)| matches!(how, How::Whole | How::Added))
+            .filter(|(_, how)| matches!(how, How::Whole | How::Added | How::Shapes))
             .map(|(name, _)| name.as_str())
             .collect();
         let slides = deck.slides().iter().map(|s| (LedgerKey::Slide(s.id), s.part.as_str()));
@@ -314,19 +506,263 @@ impl Arrival {
     }
 }
 
+/// How a slide both have is taken.
+enum Taken {
+    /// By shape.
+    Shapes(ByShape),
+    /// Whole, as theirs with the stamps of copies dropped.
+    Unstamped(Tree),
+    /// Whole, as their file has it.
+    Whole,
+}
+
+/// The slide `name` of theirs (`theirs`), made from the base's (`base`), taken by shape where
+/// its change is one of members ([`sheet_patch::patched`]), the stamps PowerPoint copied
+/// with a shape dropped first.
+fn by_shape(name: &str, base: Option<Tree>, theirs: Option<Tree>) -> Taken {
+    let (Some(base), Some(theirs)) = (base, theirs) else {
+        return Taken::Whole;
+    };
+    let dropped = copies_unstamped(Some(base.root()), theirs.root()).map(|root| theirs.with_root(Arc::new(root)));
+    let theirs = dropped.clone().unwrap_or(theirs);
+    let Some(keyed) = sheet_patch::patched(name, &base, &theirs) else {
+        return dropped.map_or(Taken::Whole, Taken::Unstamped);
+    };
+    let locals = |tree: &Tree| sheet_patch::shape_tree(tree.root()).map(|(_, members)| members);
+    let base_locals: BTreeSet<String> = locals(&base)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(_, _, local)| local)
+        .collect();
+    let added: Vec<(String, Option<String>)> = locals(&theirs)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(_, element, local)| {
+            let local = local.filter(|l| !base_locals.contains(l))?;
+            Some((
+                local,
+                properties_of(&element).and_then(|p| attr(p, "id")).map(str::to_owned),
+            ))
+        })
+        .collect();
+    let sheet = DeckKey::Sheet(name.to_owned());
+    let mut keys = Vec::new();
+    let mut touched = BTreeSet::new();
+    for (_, written) in &keyed {
+        // a change outside the shape tree writes the sheet alone; members added, removed or
+        // moved write it with their own keys, and meet only where a shape is both sides'
+        let outside = written.iter().all(|key| *key == sheet);
+        for key in written {
+            if !keys.contains(key) {
+                keys.push(key.clone());
+            }
+            let meets = match key {
+                DeckKey::Shape { local, .. } => base_locals.contains(local),
+                _ => outside,
+            };
+            if meets {
+                touched.insert(key.clone());
+            }
+        }
+    }
+    Taken::Shapes(ByShape {
+        base,
+        patches: keyed.into_iter().map(|(patch, _)| patch).collect(),
+        keys,
+        touched,
+        base_locals,
+        added,
+    })
+}
+
+/// The shapes of ours on the slide `name` (added here since the base: `here` is the part
+/// before theirs landed) that meet one theirs added -- the same `cNvPr@id`, or the same local
+/// id -- renumbered on `tx`'s head as PowerPoint renumbers the later of two: the highest id
+/// the slide holds or the ledger has seen plus one, each in turn. Each keeps its own stamp
+/// (its address) unless theirs has that local id too, when it is stamped with its new id;
+/// the connectors of ours glued to it follow. Their local ids as they are now.
+fn ours_renumbered(tx: &mut Txn<'_, DeckDoc>, name: &str, by: &ByShape, here: &Tree) -> Result<Vec<String>, Unlanded> {
+    if by.added.is_empty() {
+        return Ok(Vec::new());
+    }
+    let Some(merged) = tree(tx.doc().package(), name) else {
+        return Ok(Vec::new());
+    };
+    let Some((path, members)) = sheet_patch::shape_tree(merged.root()) else {
+        return Ok(Vec::new());
+    };
+    let ours: Vec<Arc<Element>> = sheet_patch::shape_tree(here.root())
+        .map(|(_, members)| members)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(_, _, local)| local.as_ref().is_some_and(|l| !by.base_locals.contains(l)))
+        .map(|(_, element, _)| element)
+        .collect();
+    let theirs_ids: BTreeSet<&str> = by.added.iter().filter_map(|(_, id)| id.as_deref()).collect();
+    let theirs_locals: BTreeSet<&str> = by.added.iter().map(|(local, _)| local.as_str()).collect();
+    let Ok(deck) = Deck::read(tx.doc().package().clone()) else {
+        return Ok(Vec::new());
+    };
+    let Some(slide) = deck.slides().iter().find(|s| normalize(&s.part) == name).map(|s| s.id) else {
+        return Ok(Vec::new());
+    };
+    let key = LedgerKey::Slide(slide);
+    let index = ShapeIndex::of_part(merged.root());
+    let mut taken = tx
+        .doc()
+        .seen()
+        .shape_ids_taken(&key, &index)
+        .unwrap_or_else(|_| index.numeric_ids());
+    let mut changed: Vec<Renumbered> = Vec::new();
+    let mut renames: Vec<(String, u64)> = Vec::new();
+    for (place, element, _) in &members {
+        if !ours.iter().any(|o| Arc::ptr_eq(o, element)) {
+            continue;
+        }
+        let Some(properties) = properties_of(element) else {
+            continue;
+        };
+        let Some(id) = attr(properties, "id") else { continue };
+        let own = stamp(properties).unwrap_or(id).to_owned();
+        let same_local = theirs_locals.contains(own.as_str());
+        if !same_local && !theirs_ids.contains(id) {
+            continue;
+        }
+        let new = taken.iter().max().copied().unwrap_or(0) + 1;
+        taken.insert(new);
+        let value = if same_local { new.to_string() } else { own.clone() };
+        let Some(made) = renumbered(merged.root(), element, new, &value) else {
+            continue;
+        };
+        renames.push((id.to_owned(), new));
+        changed.push(Renumbered {
+            place: *place,
+            was: Arc::clone(element),
+            now: made,
+            before: own,
+            after: value,
+        });
+    }
+    if changed.is_empty() {
+        return Ok(Vec::new());
+    }
+    glued_follow(&members, &ours, &renames, &mut changed);
+    let mut seen = Seen::default();
+    seen.shapes.insert(key, renames.iter().map(|(_, new)| *new).collect());
+    written_out(tx, name, &path, changed, seen)
+}
+
+/// The members of ours `changed` written in the slide `name` (whose shape tree is at
+/// `path`), each keyed by its local id before and after, and the ids drawn (`seen`): their
+/// local ids after.
+fn written_out(
+    tx: &mut Txn<'_, DeckDoc>,
+    name: &str,
+    path: &ooxml_xml::NodePath,
+    changed: Vec<Renumbered>,
+    seen: Seen,
+) -> Result<Vec<String>, Unlanded> {
+    let shape = |local: &str| DeckKey::Shape {
+        part: name.to_owned(),
+        local: local.to_owned(),
+    };
+    let mut locals = Vec::new();
+    for made in changed {
+        let patch = Patch::splice(
+            path.clone(),
+            made.place,
+            vec![Node::Element(made.was)],
+            vec![Node::Element(Arc::new(made.now))],
+        );
+        tx.write(DeckChange::Patched {
+            part: name.to_owned(),
+            patch,
+            keys: Arc::from([shape(&made.before), shape(&made.after)]),
+            restores: None,
+        })?;
+        if !locals.contains(&made.after) {
+            locals.push(made.after);
+        }
+    }
+    tx.write(DeckChange::Seen(seen))?;
+    Ok(locals)
+}
+
+/// A member of ours renumbered (or a connector of ours glued to one).
+struct Renumbered {
+    /// Its place among the shape tree's children.
+    place: usize,
+    /// It as it was.
+    was: Arc<Element>,
+    /// It as it is.
+    now: Element,
+    /// Its local id before and after.
+    before: String,
+    after: String,
+}
+
+/// The connectors among `ours` (of the shape tree's `members`) glued to a shape renumbered
+/// (`renames`: its id before, and after) glued to its new id, in `changed`.
+fn glued_follow(
+    members: &[sheet_patch::Member],
+    ours: &[Arc<Element>],
+    renames: &[(String, u64)],
+    changed: &mut Vec<Renumbered>,
+) {
+    for (place, element, _) in members {
+        if !ours.iter().any(|o| Arc::ptr_eq(o, element)) {
+            continue;
+        }
+        let at = changed.iter().position(|c| c.place == *place);
+        let mut now = at
+            .and_then(|k| changed.get(k))
+            .map_or_else(|| Element::clone(element), |c| c.now.clone());
+        let mut glued = false;
+        for (old, new) in renames {
+            if let Some(next) = reglued(&now, old, *new) {
+                now = next;
+                glued = true;
+            }
+        }
+        if !glued {
+            continue;
+        }
+        match at.and_then(|k| changed.get_mut(k)) {
+            Some(slot) => slot.now = now,
+            None => {
+                let local = properties_of(element)
+                    .and_then(|p| stamp(p).or_else(|| attr(p, "id")))
+                    .unwrap_or_default()
+                    .to_owned();
+                changed.push(Renumbered {
+                    place: *place,
+                    was: Arc::clone(element),
+                    now,
+                    before: local.clone(),
+                    after: local,
+                });
+            }
+        }
+    }
+}
+
 /// `name`'s tree in `package`, where it is XML.
 fn tree(package: &Package, name: &str) -> Option<Tree> {
     package.tree(name).ok().flatten()
 }
 
 /// Their part `name`'s tree.
-fn theirs(from: &Package, name: &str) -> Result<Tree, Error<DeckDoc>> {
-    from.tree(name)
+fn theirs(from: &Package, name: &str) -> Result<Tree, Unlanded> {
+    Ok(from
+        .tree(name)
         .map_err(model)?
-        .ok_or_else(|| model(ooxml_opc::OpcError::NoPart(name.to_owned())))
+        .ok_or_else(|| model(ooxml_opc::OpcError::NoPart(name.to_owned())))?)
 }
 
 /// A package error as the store's.
 fn model(error: ooxml_opc::OpcError) -> Error<DeckDoc> {
     ooxml_store::StoreError::Model(crate::model::DeckError::Package(error))
 }
+
+#[cfg(test)]
+mod tests;

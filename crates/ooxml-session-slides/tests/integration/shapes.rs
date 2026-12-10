@@ -1,6 +1,7 @@
 //! Shapes of one slide as the store keys them (phase 4 CF-D2): a writer's step on one shape is
 //! taken back from under another writer's step on another shape of the same slide, and a step
-//! that read the whole slide after it still holds it (entangled); a scoped undo puts back the
+//! that read the whole slide after it still holds it (entangled), while a new shape reads
+//! only the slide's members (its id, its place); a scoped undo puts back the
 //! other slide's part as it was, changing only its own.
 
 use crate::common::{call_as, session, DECK};
@@ -66,12 +67,34 @@ fn a_step_that_read_the_whole_slide_after_it_still_holds_it() {
     let (a, b) = (as_writer("a"), as_writer("b"));
     let first = call_as(&s, "ppt_set_text", set_text("256.2", "from a", &d), &a);
     assert_eq!(first["ok"], json!(true), "{first}");
-    // a new shape reads the whole slide (the ids in use): it is not read by shape
-    let shape = json!({"doc": d, "slide": "s:256", "items": [{"preset": "textbox", "text": "b", "box": {"x": 10, "y": 10, "w": 100, "h": 40}}]});
+    // a new shape fitted to its text reads the whole slide: it is not read by shape
+    let shape = json!({"doc": d, "slide": "s:256", "items": [{"preset": "textbox", "text": "b", "fit_height": true, "box": {"x": 10, "y": 10, "w": 100, "h": 40}}]});
     let second = call_as(&s, "ppt_add_shape", shape, &b);
     assert_eq!(second["ok"], json!(true), "{second}");
     let undone = call_as(&s, "undo", json!({"doc": d}), &a);
     assert_eq!(undone["ok"], json!(false), "{undone}");
+}
+
+#[test]
+fn a_new_shape_reads_the_slides_members_not_its_shapes() {
+    let s = session();
+    let doc = s.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
+    let d = doc.to_string();
+    let (a, b) = (as_writer("a"), as_writer("b"));
+    let first = call_as(&s, "ppt_set_text", set_text("256.2", "from a", &d), &a);
+    assert_eq!(first["ok"], json!(true), "{first}");
+    // its id drawn from the members and the ledger, its place the end: a's step on shape 2 is
+    // taken out from under it
+    let shape = json!({"doc": d, "slide": "s:256", "items": [{"preset": "textbox", "text": "from b", "box": {"x": 10, "y": 10, "w": 100, "h": 40}}]});
+    let second = call_as(&s, "ppt_add_shape", shape, &b);
+    assert_eq!(second["ok"], json!(true), "{second}");
+    let undone = call_as(&s, "undo", json!({"doc": d}), &a);
+    assert_eq!(undone["ok"], json!(true), "{undone}");
+    let now = texts(&s, &doc);
+    assert!(
+        now.iter().any(|t| t == "from b") && !now.iter().any(|t| t == "from a"),
+        "{now:?}"
+    );
 }
 
 #[test]

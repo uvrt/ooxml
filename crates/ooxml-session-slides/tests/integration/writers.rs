@@ -26,6 +26,8 @@
 //! answers `internal` failing the run, and each compared version
 //! must hold the serial replay's content too, part by part, not only its ids: two writers of two shapes of one slide commit without preparing
 //! again, the later one's patches moved past the earlier's, which must give the serial result.
+//! The other editor mostly changes one shape of a slide, or adds one ([`shape_call`]): its
+//! versions come in by shape, the writers' steps on the slide's other shapes kept.
 
 use crate::common::{session, DECK};
 use ooxml_opc::Package;
@@ -59,7 +61,13 @@ struct Op(String, Value);
 #[derive(Debug, Clone)]
 enum Made {
     Call(String, Op),
-    Foreign { base: u64, file: Arc<[u8]>, back: Vec<u64> },
+    Foreign {
+        base: u64,
+        file: Arc<[u8]>,
+        back: Vec<u64>,
+        /// Whether a slide of theirs came in by shape (its blocks name shapes).
+        by_shape: bool,
+    },
 }
 
 /// Another editor's version of the deck `doc` of `session` taken in: made from the head as
@@ -78,25 +86,85 @@ fn foreign(session: &Session, doc: &DocId, rng: &mut Rng) -> Option<((u64, u64),
             Err(error) => panic!("refresh on {base}: {error}"),
             Ok(done) => {
                 let back: Vec<u64> = done.handed_back.iter().map(|h| h.step).collect();
+                // (a shape's address names no part: `256.3`)
+                let by_shape = done.blocks.iter().any(|b| !b.contains('/'));
                 let made = (done.changed || !back.is_empty()).then_some(((done.version, done.number), ()));
-                return made.map(|(at, ())| (at, Made::Foreign { base, file, back }));
+                return made.map(|(at, ())| {
+                    (
+                        at,
+                        Made::Foreign {
+                            base,
+                            file,
+                            back,
+                            by_shape,
+                        },
+                    )
+                });
             }
         }
     }
 }
 
-/// Their file: `bytes` opened in a session of their own, one of the writers' calls that
-/// changes something run on it (the first of up to twenty drawn), saved.
+/// Their file: `bytes` opened in a session of their own, one call that changes something run
+/// on it (the first of up to twenty drawn), saved: mostly a shape's text, its place or a new
+/// shape on a slide the writers work on too ([`shape_call`]), else one of the writers' calls.
 fn their_file(bytes: &Arc<[u8]>, rng: &mut Rng) -> Arc<[u8]> {
     let other = session();
     let doc = other.open(Arc::clone(bytes), DocKind::Pptx, "theirs.pptx").unwrap();
     for n in 0..20 {
-        let op = real_call(&other, &doc, rng, "their writer", n);
+        let op = if rng.below(10) < 7 {
+            shape_call(&other, &doc, rng, n)
+        } else {
+            real_call(&other, &doc, rng, "their writer", n)
+        };
         if op.0 != "undo" && run(&other, "their writer", &op).is_some() {
             break;
         }
     }
     other.save(&doc).unwrap().into()
+}
+
+/// Another editor's call on one shape of a slide (CF-D2: the writers work on the same
+/// slides): its text, its place, or a new text box beside it.
+fn shape_call(session: &Session, doc: &DocId, rng: &mut Rng, n: usize) -> Op {
+    let head = session.snapshot(doc).unwrap();
+    let deck = Deck::read(head.package().clone()).unwrap();
+    let d = doc.to_string();
+    let Some(slide) = deck.slides().get(rng.below(deck.slides().len().max(1))) else {
+        return Op(
+            "ppt_add_slide".into(),
+            serde_json::json!({"doc": d, "layout": "Authoring Contract Layout"}),
+        );
+    };
+    let tree = head.package().tree(&slide.part).unwrap().unwrap();
+    let index = ShapeIndex::of_part(tree.root());
+    let top: Vec<String> = index
+        .shapes()
+        .iter()
+        .filter(|s| s.path.len() == 1)
+        .map(|s| format!("{}.{}", slide.id, s.local))
+        .collect();
+    let text = format!("their writer {n}");
+    let pick = rng.below(100);
+    if top.is_empty() || pick >= 75 {
+        let (x, y) = (rng.below(600), rng.below(400));
+        return Op(
+            "ppt_add_shape".into(),
+            serde_json::json!({"doc": d, "slide": format!("s:{}", slide.id), "items": [{"preset": "textbox",
+                "text": text, "box": {"x": x, "y": y, "w": 120, "h": 40}}]}),
+        );
+    }
+    let target = &top[rng.below(top.len())];
+    if pick < 50 {
+        return Op(
+            "ppt_set_text".into(),
+            serde_json::json!({"doc": d, "items": [{"target": target, "text": text}]}),
+        );
+    }
+    Op(
+        "ppt_set_shape".into(),
+        serde_json::json!({"doc": d, "items": [{"target": target, "x": rng.below(600), "y": rng.below(400)}]}),
+    )
 }
 
 /// A deck's id ledger at one version: each slide's `sldId` in order with the shape ids of its
@@ -316,6 +384,9 @@ fn run(session: &Session, writer: &str, op: &Op) -> Option<(u64, u64)> {
 struct Counts {
     committed: usize,
     foreign: usize,
+    /// Their versions a slide of which came in by shape, and those that handed steps back.
+    by_shape: usize,
+    handing_back: usize,
     back: usize,
     /// The store's commits and the commits prepared again (conflicts) in the concurrent run.
     commits: u64,
@@ -327,6 +398,8 @@ impl Counts {
         Counts {
             committed: self.committed + other.committed,
             foreign: self.foreign + other.foreign,
+            by_shape: self.by_shape + other.by_shape,
+            handing_back: self.handing_back + other.handing_back,
             back: self.back + other.back,
             commits: self.commits + other.commits,
             conflicts: self.conflicts + other.conflicts,
@@ -399,8 +472,10 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize, foreign_versions: u
             committed: c.committed + 1,
             ..c
         },
-        Made::Foreign { back, .. } => Counts {
+        Made::Foreign { back, by_shape, .. } => Counts {
             foreign: c.foreign + 1,
+            by_shape: c.by_shape + usize::from(*by_shape),
+            handing_back: c.handing_back + usize::from(!back.is_empty()),
             back: c.back + back.len(),
             ..c
         },
@@ -420,7 +495,7 @@ fn replay_serially(seed: u64, records: &[((u64, u64), Made)], shared: &Session, 
                 Some(*made),
                 "seed {seed}: commit order ({op:?})"
             ),
-            Made::Foreign { base, file, back } => {
+            Made::Foreign { base, file, back, .. } => {
                 let token = format!("{}-{base}", serial.nonce());
                 let done = serial
                     .refresh(&replayed, &token, Arc::clone(file), "Ada", &CallContext::default())
@@ -586,14 +661,16 @@ fn sixty_seeds_of_eight_writers_and_another_editor() {
     for seed in 300..360u64 {
         let c = writers_run(seed, 8, 6, 4);
         println!(
-            "seed {seed}: another editor's {} versions, {} steps handed back, {} ops committed",
-            c.foreign, c.back, c.committed
+            "seed {seed}: another editor's {} versions ({} by shape, {} handing back), {} steps handed back, {} ops committed",
+            c.foreign, c.by_shape, c.handing_back, c.back, c.committed
         );
         all = all.add(c);
     }
     println!(
-        "60 seeds, 8 writers x 6 ops, another editor x 4: {} versions taken in, {} steps handed back, {} ops committed; {}",
+        "60 seeds, 8 writers x 6 ops, another editor x 4: {} versions taken in ({} by shape, {} handing back), {} steps handed back, {} ops committed; {}",
         all.foreign,
+        all.by_shape,
+        all.handing_back,
         all.back,
         all.committed,
         all.prepares()

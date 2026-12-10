@@ -106,6 +106,10 @@ pub struct Reads {
     pub sheets: BTreeSet<String>,
     /// The shapes read, by part and local id (a group's member reads the group).
     pub shapes: BTreeSet<(String, String)>,
+    /// Slides', layouts' and masters' parts whose members were read by an edit reading by
+    /// shape: which shapes the shape tree holds, their ids and order (a new shape's id drawn,
+    /// its place at the end), not what is in each.
+    pub members: BTreeSet<String>,
 }
 
 /// A part as an edit wrote it.
@@ -394,8 +398,12 @@ impl Working {
     /// As [`Working::tree`]; the ledger's, as an internal error.
     pub fn new_shape_ids(&mut self, key: &LedgerKey, part: &str, count: usize) -> Result<Vec<u64>, ToolError> {
         let tree = self.tree(part)?;
-        // (the ids in use are every shape's: the part read whole)
-        self.reads.parts.insert(normalize(part));
+        // (the ids in use are every shape's: the part read whole, or by shape its members)
+        if self.reads.sheets.contains(&normalize(part)) {
+            self.reads.members.insert(normalize(part));
+        } else {
+            self.reads.parts.insert(normalize(part));
+        }
         let index = ShapeIndex::of_part(tree.root());
         self.reads.seen.insert(key.clone());
         let (ids, seen) = self
