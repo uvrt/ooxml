@@ -35,20 +35,32 @@ fn edited(s: &Session, doc: &DocId, mut arguments: Value) -> bool {
     let after = version(s, doc);
     let changed = reply["changed"].as_array().unwrap();
     if changed.is_empty() {
-        assert_eq!(after, before, "{arguments}: no change said, yet a version made: {reply}");
-        assert_eq!(chart_xml(s, doc), xml, "{arguments}: no change said, yet the chart changed");
+        assert_eq!(
+            after, before,
+            "{arguments}: no change said, yet a version made: {reply}"
+        );
+        assert_eq!(
+            chart_xml(s, doc),
+            xml,
+            "{arguments}: no change said, yet the chart changed"
+        );
         let summary = reply["summary"].as_str().unwrap();
         assert!(summary.starts_with("Nothing to change"), "{arguments}: {reply}");
         let warnings = reply["warnings"].as_array().unwrap();
         assert!(
-            warnings.iter().any(|w| w.as_str().unwrap().contains("nothing was changed")),
+            warnings
+                .iter()
+                .any(|w| w.as_str().unwrap().contains("nothing was changed")),
             "{arguments}: {reply}"
         );
         assert!(reply["data"].is_object(), "{arguments}: the chart read back: {reply}");
         false
     } else {
         assert_eq!(changed, &[json!(CHART)], "{arguments}: {reply}");
-        assert!(after > before, "{arguments}: changed said, yet no version made: {reply}");
+        assert!(
+            after > before,
+            "{arguments}: changed said, yet no version made: {reply}"
+        );
         true
     }
 }
@@ -64,12 +76,24 @@ fn set_legend_moves_a_shown_legend() {
     assert!(chart_xml(&s, &doc).contains(r#"<c:legendPos val="b"/>"#));
     // the deck's legend is at the bottom: each other position moves it, the same one is a no-op
     for (position, val) in [("top", "t"), ("left", "l"), ("right", "r"), ("bottom", "b")] {
-        assert!(edited(&s, &doc, json!({"action": "set_legend", "position": position})), "{position}");
+        assert!(
+            edited(&s, &doc, json!({"action": "set_legend", "position": position})),
+            "{position}"
+        );
         let xml = chart_xml(&s, &doc);
-        assert!(xml.contains(&format!(r#"<c:legendPos val="{val}"/>"#)), "{position}: {xml}");
+        assert!(
+            xml.contains(&format!(r#"<c:legendPos val="{val}"/>"#)),
+            "{position}: {xml}"
+        );
         // the rest of the legend kept: its (empty) layout and overlay
-        assert!(xml.contains(r#"<c:layout/><c:overlay val="0"/></c:legend>"#), "{position}: {xml}");
-        assert!(!edited(&s, &doc, json!({"action": "set_legend", "position": position})), "{position} again");
+        assert!(
+            xml.contains(r#"<c:layout/><c:overlay val="0"/></c:legend>"#),
+            "{position}: {xml}"
+        );
+        assert!(
+            !edited(&s, &doc, json!({"action": "set_legend", "position": position})),
+            "{position} again"
+        );
     }
     // without a position: on the right
     assert!(edited(&s, &doc, json!({"action": "set_legend"})));
@@ -123,8 +147,14 @@ fn every_edit_chart_action_commits_or_says_nothing_changed() {
     for arguments in again_a_no_op {
         let s = session();
         let doc = opened(&s);
-        assert!(edited(&s, &doc, arguments.clone()), "{arguments}: the first call changes the chart");
-        assert!(!edited(&s, &doc, arguments.clone()), "{arguments}: made again, nothing to change");
+        assert!(
+            edited(&s, &doc, arguments.clone()),
+            "{arguments}: the first call changes the chart"
+        );
+        assert!(
+            !edited(&s, &doc, arguments.clone()),
+            "{arguments}: made again, nothing to change"
+        );
     }
     // a rename made again names the new name
     for (first, again) in [
@@ -168,8 +198,16 @@ fn every_edit_chart_action_commits_or_says_nothing_changed() {
     }
     let s = session();
     let doc = opened(&s);
-    assert!(edited(&s, &doc, json!({"action": "remove_category", "category": "Renderer"})));
-    assert!(edited(&s, &doc, json!({"action": "add_series", "text": "Extra", "values": [1, 2]})));
+    assert!(edited(
+        &s,
+        &doc,
+        json!({"action": "remove_category", "category": "Renderer"})
+    ));
+    assert!(edited(
+        &s,
+        &doc,
+        json!({"action": "add_series", "text": "Extra", "values": [1, 2]})
+    ));
     assert!(edited(&s, &doc, json!({"action": "remove_series", "series": "Extra"})));
     assert!(edited(&s, &doc, json!({"action": "show_data_labels"})));
     assert!(edited(&s, &doc, json!({"action": "hide_data_labels"})));
