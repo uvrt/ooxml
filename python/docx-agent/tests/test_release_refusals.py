@@ -1,7 +1,7 @@
 """The release notes' refused list holds through the Toolbox (round 60, lane RN): each form
 tools/release_refusals.py lists is a call docx-agent's Toolbox refuses as not supported yet in
 that form (``details.not_supported``), on a made-up document.  A form the Toolbox serves is
-not listed (READER says ``None`` of it), so the notes never send the team away from a call that
+not listed (WORD says ``None`` of it), so the notes never send the team away from a call that
 works.  Every document and value is made up.
 """
 
@@ -191,7 +191,7 @@ def _filled(value, doc: Doc):
 
 
 def test_every_listed_form_has_a_case():
-    listed = {form for form, text in release_refusals.READER.items() if text is not None}
+    listed = {form for form, text in release_refusals.WORD.items() if text is not None}
     assert listed == set(CASES)
 
 

@@ -1,28 +1,38 @@
-"""What the release notes say of each form the Word tools refuse as not supported yet.
+"""What the release notes say of each form the tools refuse as not supported yet.
 
-crates/ooxml-oracle/known-differences.toml's ``[[not_supported]]`` entries name each form (a
-glob on ``details.not_supported``) with its cause, written for whoever ports it: the forms the
-Rust tools refuse when the gates call them directly.  The release notes (tools/release_notes.py,
-"Refused at this release, returning later") say instead which calls the team gets refused
-through docx-agent's Toolbox -- where the tool layer answers some forms first (a reference's
-value, a dataset's rows, ``check``'s ``scale`` and ``numbers``) and every document is the
-session's own and laid out by its engine.
+Each format's forms are declared as ``[[not_supported]]`` entries -- a glob on
+``details.not_supported`` with its cause, written for whoever ports it -- in DECLARED's file:
+for Word crates/ooxml-oracle/known-differences.toml, the gates' allow-list of the forms the Rust
+tools refuse when the gates call them directly; for decks and workbooks tools/not-supported/.
+The release notes (tools/release_notes.py, "Refused at this release, returning later") say
+instead which calls the team gets refused through each package's Toolbox -- where, for Word,
+the tool layer answers some forms first (a reference's value, a dataset's rows, ``check``'s
+``scale`` and ``numbers``) and every document is the session's own and laid out by its engine.
 
-READER has one entry per TOML form (tools/test_changelog.py holds the keys equal): what the
-team is refused, or ``None`` where no call through the Toolbox has been seen refused in that
-form (served there, or not reached with a made-up document yet) -- such a form is not listed.
+READERS has, per package, one entry per declared form (tools/test_changelog.py holds Word's
+keys equal to the TOML's, tools/test_release_refusals.py the deck's and workbook's, and holds
+those TOML files to the forms the deck and workbook crates refuse in): what the team is
+refused, or ``None`` where no call through the Toolbox is refused in that form (served there,
+not reached, or not reached with a made-up document yet) -- such a form is not listed.
 python/docx-agent/tests/test_release_refusals.py makes, through the Toolbox, a call refused in
-each listed form.  A lane that serves a form removes its entry here and in the TOML; a lane
-that adds a form adds both, and a case to that test where it lists the form.
+each listed Word form.  A lane that serves a form removes its entry here and in the TOML; a
+lane that adds a form adds both (for Word, and a case to that test where it lists the form).
 
 Entries that say the same are listed once.  Standard library only.
+
+    python tools/release_refusals.py    # what the notes list, per package
 """
 
 from __future__ import annotations
 
-#: What is refused, by form: a call or argument, said for the team that calls the tools;
-#: ``None``: not listed (see the module's text).
-READER: dict[str, str | None] = {
+import tomllib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+#: What is refused, by Word form (known-differences.toml): a call or argument, said for the team
+#: that calls the tools; ``None``: not listed (see the module's text).
+WORD: dict[str, str | None] = {
     "word_edit_table *":
         "`word_edit_table` `sync` from a single value, and any edit of a table in which a cell's paragraph "
         "mark is deleted while its row stays (Accept All would join the next cell's text into it)",
@@ -76,3 +86,72 @@ READER: dict[str, str | None] = {
     "the layout of this version: *": None,
     "a table of contents whose end is not in a paragraph beside its begin": None,
 }
+
+#: The deck tools' refusal of a SmartArt node's text, said once.
+SMARTART = ("`ppt_set_text`, `ppt_format_text` and `replace_text` on a SmartArt node's text "
+            "(`edit_smartart` `set_text` sets it)")
+
+#: What is refused, by deck form (tools/not-supported/pptx.toml); ``None``: not listed.
+DECK: dict[str, str | None] = {
+    "ppt_manage_slides * on a deck": None,  # every action is served
+    "ppt_set_text on SmartArt nodes on a deck": SMARTART,
+    "ppt_format_text on SmartArt nodes on a deck": SMARTART,
+    "ppt_format_text on a table's cells and SmartArt nodes on a deck": SMARTART,
+    "replace_text in a SmartArt node on a deck": SMARTART,
+    "* with a label holding characters newer than Unicode 15.0 on a deck":
+        "`ppt_manage_slides` `find_by_title`, and `ppt_edit_table`'s row and column labels, where the label "
+        "or a text it is matched with holds characters newer than Unicode 15.0",
+    "ppt_add_table on a * on a deck":
+        "`ppt_add_table` on a layout or a master (on a slide it is served)",
+    "ppt_edit_table fit_rows on a layout's or master's table on a deck":
+        "`ppt_edit_table` `fit_rows` of a table on a layout or a master",
+    "render without a raster": None,  # pptx-agent's host always hands its raster
+    "ppt_add_picture asset without the application's catalogue": None,  # `asset` is offered only with one
+    "ppt_add_picture without the session's blobs": None,  # the session always holds them
+}
+
+#: What is refused, by workbook form (tools/not-supported/xlsx.toml); ``None``: not listed.
+BOOK: dict[str, str | None] = {
+    "xlsx_read of a dataset": None,  # xlsx_read reads a d: before addressing the workbook
+    "* on a dataset": None,  # a workbook tool without `doc` that reads no dataset: nothing to return later
+}
+
+#: Each package's declared forms (a ``[[not_supported]]`` TOML file) and what the team is told of
+#: each.
+READERS: dict[str, tuple[str, dict[str, str | None]]] = {
+    "docx-agent": ("crates/ooxml-oracle/known-differences.toml", WORD),
+    "pptx-agent": ("tools/not-supported/pptx.toml", DECK),
+    "xlsx-agent": ("tools/not-supported/xlsx.toml", BOOK),
+}
+
+
+def forms(path: Path) -> list[str]:
+    """The forms ``path``'s ``[[not_supported]]`` entries declare, in its order."""
+    return [e["form"] for e in tomllib.loads(path.read_text(encoding="utf-8")).get("not_supported", [])
+            if "form" in e]
+
+
+def said(path: Path, reader: dict[str, str | None]) -> list[str]:
+    """What is refused, for the team: ``reader`` of each form ``path`` declares, each said once;
+    a form ``reader`` says ``None`` of is not listed."""
+    declared = forms(path)
+    unsaid = [form for form in declared if form not in reader]
+    if unsaid:
+        raise ValueError(f"tools/release_refusals.py does not say what these forms of {path.name} refuse: {unsaid}")
+    return list(dict.fromkeys(text for text in (reader[form] for form in declared) if text is not None))
+
+
+def listed() -> dict[str, list[str]]:
+    """What the release notes list, by package."""
+    return {package: said(ROOT / path, reader) for package, (path, reader) in READERS.items()}
+
+
+def main() -> None:
+    for package, lines in listed().items():
+        print(f"**{package}**\n")
+        print("\n".join(f"- {text}." for text in lines) or "- none")
+        print()
+
+
+if __name__ == "__main__":
+    main()
