@@ -12,7 +12,7 @@
 use crate::model::{LayoutPart, MasterPart, NotesPart, PresentationProps, SlidePart};
 use crate::models::PartModels;
 use ooxml_drawingml::read::theme::Theme;
-use ooxml_opc::{OpcError, Package};
+use ooxml_opc::{OpcError, Package, CONTENT_TYPES_PART};
 use ooxml_xml::view::{attr, attr_ns, child, children, local, text};
 use ooxml_xml::Element;
 use std::sync::Arc;
@@ -199,6 +199,30 @@ impl Deck {
             props,
             links: links.into(),
             models,
+        })
+    }
+
+    /// `package` read as a deck by what `before`, another version of the same deck, read:
+    /// where the parts a deck's structure is read from are the same in both (its
+    /// presentation part, every relationships part, the content types and the core
+    /// properties), the slides, templates and their links are `before`'s and only the
+    /// package is `package`; else it is read whole ([`Deck::read_with`], with `before`'s
+    /// models). The same deck either way, but an edit of slides' content costs the parts it
+    /// wrote, not a walk of every slide's relationships.
+    ///
+    /// # Errors
+    /// As [`Deck::read_with`].
+    pub fn read_from(package: Package, before: &Deck) -> Result<Deck, SlidesError> {
+        let core = core_part(&before.package)?;
+        let structural = |part: &String| {
+            *part == before.presentation || part.ends_with(".rels") || part == CONTENT_TYPES_PART || *part == core
+        };
+        if package.changed_parts(&before.package).iter().any(structural) {
+            return Deck::read_with(package, Arc::clone(&before.models));
+        }
+        Ok(Deck {
+            package,
+            ..before.clone()
         })
     }
 
@@ -485,15 +509,20 @@ fn presentation_part(package: &Package) -> Result<String, SlidesError> {
     Err(SlidesError::NoPresentation)
 }
 
-/// `dc:title` in the core properties part the package relationships name.
-fn core_title(package: &Package) -> Result<Option<String>, SlidesError> {
+/// The core properties part the package relationships name (`docProps/core.xml` where they
+/// name none).
+fn core_part(package: &Package) -> Result<String, SlidesError> {
     let rels = package.relationships("")?;
-    let core = rels
+    let named = rels
         .iter()
         .filter(|r| !r.external && r.rel_type.ends_with("/core-properties"))
-        .find_map(|r| r.target_part.clone())
-        .unwrap_or_else(|| "docProps/core.xml".to_owned());
-    let Some(tree) = package.tree(&core)? else {
+        .find_map(|r| r.target_part.clone());
+    Ok(named.unwrap_or_else(|| "docProps/core.xml".to_owned()))
+}
+
+/// `dc:title` in the core properties part the package relationships name.
+fn core_title(package: &Package) -> Result<Option<String>, SlidesError> {
+    let Some(tree) = package.tree(&core_part(package)?)? else {
         return Ok(None);
     };
     let found = ooxml_xml::view::elements(tree.root()).find(|e: &&Element| local(e) == "title");
