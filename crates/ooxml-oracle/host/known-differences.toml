@@ -1229,6 +1229,25 @@ tool = "ppt_add_table"
 fields = ["after.ppt/slides/slide3.xml", "after.ppt/slides/slide4.xml", "after.ppt/slides/slide5.xml", "after.ppt/slides/slide6.xml", "after.ppt/slides/slide7.xml", "after.ppt/slides/slide8.xml", "after.ppt/slides/slide9.xml"]
 cause = "Phase 4 T5c-1: the slides ppt_add_table continue placed or added differ from 0.1's only in their id stamps' prefixes (each part compared with both prefixes made one)"
 
+# chart-legend-moves-2026-12-10: an edit_chart call that finds the chart as asked already makes no
+# version and says so (rule 3, ph4-ch); 0.1 wrote nothing too, yet named the chart changed. Here
+# set_values from a source gives the values the chart holds (its parts after are 0.1's).
+[[difference]]
+decision = "chart-legend-moves-2026-12-10"
+stream = "frozen/pptx-agent/values"
+case_glob = "*test_tables_from_data.py::test_a_chart_from_a_date_column_and_set_values_matched_either_way*"
+tool = "edit_chart"
+fields = ["result.changed", "result.changed[0]", "result.checks.slides", "result.checks.slides[0]", "result.summary", "result.warnings", "result.warnings[0]"]
+cause = "ph4-ch (decision chart-legend-moves-2026-12-10): set_values from a source to the values the chart holds makes no version and says nothing changed (no changed shape, no slide checked, a note); 0.1 wrote nothing and said changed"
+
+[[difference]]
+decision = "chart-legend-moves-2026-12-10"
+stream = "frozen/pptx-agent/values"
+case_glob = "*test_tables_from_data.py::test_a_charts_dates_are_kept_in_the_locales_code*"
+tool = "edit_chart"
+fields = ["result.changed", "result.changed[0]", "result.checks.slides", "result.checks.slides[0]", "result.summary", "result.warnings", "result.warnings[0]"]
+cause = "ph4-ch (decision chart-legend-moves-2026-12-10): set_values from a source to the values the chart holds makes no version and says nothing changed (no changed shape, no slide checked, a note); 0.1 wrote nothing and said changed"
+
 # word-check-contrast-2026-12-06: a document's check takes contrast (W-facts WF1); 0.1 refused it as a deck's.
 [[difference]]
 decision = "word-check-contrast-2026-12-06"
