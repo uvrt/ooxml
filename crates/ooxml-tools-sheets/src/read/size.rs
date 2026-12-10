@@ -1,6 +1,8 @@
 //! Owns: how 0.1's read tools measure and mark what they give: a value's characters as
 //! compact JSON ([`size`], `_size`), and a page's cursor -- a position and the target it
-//! belongs to, `row.column.crc32` ([`cursor`], [`parse_cursor`]).
+//! belongs to, `row.column.crc32` ([`cursor`], [`parse_cursor`]); a read's, which may start
+//! inside a cell's text, `row.column.chars.crc32` there ([`At`], [`cursor_at`],
+//! [`parse_cursor_at`]).
 //!
 //! Must not: page anything.
 
@@ -29,14 +31,16 @@ pub(crate) fn size(value: &Value) -> usize {
 
 /// A string's characters as JSON writes it, its quotes and escapes counted.
 fn text_size(text: &str) -> usize {
-    2 + text
-        .chars()
-        .map(|c| match c {
-            '"' | '\\' | '\n' | '\r' | '\t' | '\u{8}' | '\u{c}' => 2,
-            c if u32::from(c) < 0x20 => 6,
-            _ => 1,
-        })
-        .sum::<usize>()
+    2 + text.chars().map(char_size).sum::<usize>()
+}
+
+/// A character's characters in a JSON string, its escape counted.
+pub(crate) fn char_size(c: char) -> usize {
+    match c {
+        '"' | '\\' | '\n' | '\r' | '\t' | '\u{8}' | '\u{c}' => 2,
+        c if u32::from(c) < 0x20 => 6,
+        _ => 1,
+    }
 }
 
 /// zlib's CRC-32 of `data`.
@@ -91,6 +95,38 @@ pub(crate) fn cursor(token: &str, row: usize, column: usize) -> String {
     format!("{row}.{column}.{:08x}", crc32(token.as_bytes()))
 }
 
+/// Where a read's page starts or stops: a row, a cell of it, and a character of that cell's
+/// text (0: the text's start; more: the text continues there, a text too long for one page).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct At {
+    /// The row, from 0.
+    pub(crate) row: usize,
+    /// The cell in the row, from 0.
+    pub(crate) column: usize,
+    /// The character in the cell's text, from 0.
+    pub(crate) chars: usize,
+}
+
+impl At {
+    /// The start of `row`.
+    pub(crate) fn row(row: usize) -> At {
+        At {
+            row,
+            column: 0,
+            chars: 0,
+        }
+    }
+}
+
+/// A read's page start: [`cursor`]'s form, with the character as a third number when the
+/// page starts inside a cell's text.
+pub(crate) fn cursor_at(token: &str, at: At) -> String {
+    if at.chars == 0 {
+        return cursor(token, at.row, at.column);
+    }
+    format!("{}.{}.{}.{:08x}", at.row, at.column, at.chars, crc32(token.as_bytes()))
+}
+
 /// Why a cursor is refused: it is not one this tool gave, or it belongs to another target.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum BadCursor {
@@ -100,28 +136,36 @@ pub(crate) enum BadCursor {
     Other,
 }
 
-/// A cursor's position, when it was given for `token`.
+/// A cursor's position, when it was given for `token`: never one inside a cell's text.
 pub(crate) fn parse_cursor(cursor: &str, token: &str) -> Result<(usize, usize), BadCursor> {
+    match parse_cursor_at(cursor, token)? {
+        At { row, column, chars: 0 } => Ok((row, column)),
+        _ => Err(BadCursor::Form),
+    }
+}
+
+/// A read's cursor's position, when it was given for `token` ([`cursor_at`]).
+pub(crate) fn parse_cursor_at(cursor: &str, token: &str) -> Result<At, BadCursor> {
     let parts: Vec<&str> = cursor.split('.').collect();
     let number = |text: &str| {
         (!text.is_empty() && text.chars().all(|c| c.is_ascii_digit()))
             .then(|| text.parse::<usize>().ok())
             .flatten()
     };
-    let (Some(row), Some(column), Some(tag)) = (
-        parts.first().copied().and_then(number),
-        parts.get(1).copied().and_then(number),
-        parts.get(2),
-    ) else {
-        return Err(BadCursor::Form);
+    let (numbers, tag) = match parts.split_last() {
+        Some((tag, numbers)) if (2..=3).contains(&numbers.len()) => (numbers, tag),
+        _ => return Err(BadCursor::Form),
     };
-    if parts.len() != 3 {
-        return Err(BadCursor::Form);
-    }
+    let numbers: Option<Vec<usize>> = numbers.iter().map(|n| number(n)).collect();
+    let at = match numbers.as_deref() {
+        Some(&[row, column]) => At { row, column, chars: 0 },
+        Some(&[row, column, chars]) if chars > 0 => At { row, column, chars },
+        _ => return Err(BadCursor::Form),
+    };
     if *tag != format!("{:08x}", crc32(token.as_bytes())) {
         return Err(BadCursor::Other);
     }
-    Ok((row, column))
+    Ok(at)
 }
 
 #[cfg(test)]
@@ -143,5 +187,21 @@ mod tests {
         assert_eq!(parse_cursor("53.0.6fdd375e", "Log!A:C"), Ok((53, 0)));
         assert_eq!(parse_cursor("53.0.6fdd375e", "Log!A:D"), Err(BadCursor::Other));
         assert_eq!(parse_cursor("c3", "Log!A:C"), Err(BadCursor::Form));
+    }
+
+    #[test]
+    fn a_reads_cursor_may_start_inside_a_cells_text() {
+        let inside = At {
+            row: 0,
+            column: 2,
+            chars: 11_500,
+        };
+        assert_eq!(cursor_at("Log!A:C", inside), "0.2.11500.6fdd375e");
+        assert_eq!(parse_cursor_at("0.2.11500.6fdd375e", "Log!A:C"), Ok(inside));
+        assert_eq!(cursor_at("Log!A:C", At::row(50)), "50.0.6fdd375e");
+        assert_eq!(parse_cursor_at("50.0.6fdd375e", "Log!A:C"), Ok(At::row(50)));
+        // Other tools' cursors never start inside a text; a zero character is not one given.
+        assert_eq!(parse_cursor("0.2.11500.6fdd375e", "Log!A:C"), Err(BadCursor::Form));
+        assert_eq!(parse_cursor_at("0.2.0.6fdd375e", "Log!A:C"), Err(BadCursor::Form));
     }
 }

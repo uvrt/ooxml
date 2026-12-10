@@ -1,13 +1,16 @@
-//! Owns: a page of `xlsx_read` as 0.1 filled it: each cell as the result gives it
-//! ([`ReadValue`], 0.1's `Value.as_dict`), its texts cut at the page's length ([`given`],
-//! `_cell`), a first cell too big for the page cut until it fits (`_fit`), and the rows
-//! filled within a budget of characters, a row too wide split ([`fill`], `_page`); what the
-//! page left out of its texts ([`text_cut`]).
+//! Owns: a page of `xlsx_read`: each cell as the result gives it ([`ReadValue`], 0.1's
+//! `Value.as_dict`), its texts cut at the page's length ([`given`], `_cell`), and the rows
+//! filled within a budget of characters ([`fill`]): whole rows, a page ending at a row's end;
+//! a row alone wider than a page split between cells, and a text alone longer than a page
+//! given in parts, one a page, each saying where in the text it starts (`from`) and how long
+//! the text is (`length`), the next page's cursor starting inside the text (round 61: 0.1
+//! cut such a text to the page on every read, and split a row whenever the budget ran out
+//! in it); what the page left out of its texts ([`text_cut`]).
 //!
 //! Must not: read a workbook: the values come read.
 
 use super::annotate::Annotations;
-use super::size::size;
+use super::size::{char_size, size, At};
 use ooxml_sheets::cells::{looks_like_date, looks_like_number, CellData, ReadSettings, TypedCell, ValueType};
 use ooxml_sheets::clean::{Cleaned, UNMATCHED};
 use ooxml_sheets::source::CleanedValue;
@@ -323,8 +326,8 @@ pub(crate) fn given(value: &ReadValue, giving: &Giving<'_>, cap: Option<usize>) 
     (out, cut)
 }
 
-/// A page's first cell, too big for the page as it is: its text cut until it fits `room`
-/// characters (at the least, to none).
+/// A page's first cell, too big for the page, that [`part`] cannot give in parts: its texts
+/// cut until it fits `room` characters (at the least, to none).
 fn fit(value: &ReadValue, giving: &Giving<'_>, room: isize) -> (Map<String, Value>, bool) {
     let room = usize::try_from(room).unwrap_or(0);
     let mut cap = room;
@@ -337,6 +340,64 @@ fn fit(value: &ReadValue, giving: &Giving<'_>, room: isize) -> (Map<String, Valu
     }
 }
 
+/// One part of a text too long for a page: the cell as the page gives it, whether a text of
+/// it was cut (at `text_chars`), and where the next part starts, when one follows.
+struct Part {
+    cell: Map<String, Value>,
+    cut: bool,
+    next: Option<usize>,
+}
+
+/// The part of `value`'s text (as [`given`] gives it, cut at `cap`) from its character
+/// `from` that fits `room` characters with the cell around it, a separator counted: the
+/// first part with all the cell says, a later one with its address and type only; each
+/// with `from` and the text's whole `length`. `None` when the value is no text, or not one
+/// character of it fits.
+fn part(value: &ReadValue, giving: &Giving<'_>, cap: Option<usize>, from: usize, room: isize) -> Option<Part> {
+    let room = usize::try_from(room).ok()?;
+    let (whole, cut) = given(value, giving, cap);
+    let Some(Value::String(text)) = whole.get("v") else {
+        return None;
+    };
+    let given_chars = text.chars().count();
+    let length = whole
+        .get("length")
+        .and_then(Value::as_u64)
+        .map_or(given_chars, |n| usize::try_from(n).unwrap_or(given_chars));
+    let mut cell = if from == 0 {
+        whole.clone()
+    } else {
+        let mut later = Map::new();
+        for key in ["a", "t"] {
+            if let Some(v) = whole.get(key) {
+                later.insert(key.into(), v.clone());
+            }
+        }
+        later
+    };
+    cell.insert("v".into(), Value::from(""));
+    cell.insert("from".into(), Value::from(from));
+    cell.insert("length".into(), Value::from(length));
+    let frame = size(&Value::Object(cell.clone())) + 1;
+    let mut left = room.checked_sub(frame)?;
+    let mut piece = String::new();
+    for c in text.chars().skip(from) {
+        let cost = char_size(c);
+        if cost > left {
+            break;
+        }
+        left -= cost;
+        piece.push(c);
+    }
+    let taken = piece.chars().count();
+    if taken == 0 && from < given_chars {
+        return None;
+    }
+    cell.insert("v".into(), Value::from(piece));
+    let next = (from + taken < given_chars).then_some(from + taken);
+    Some(Part { cell, cut, next })
+}
+
 /// A page of rows filled within its budget.
 #[derive(Debug, Default)]
 pub(crate) struct Filled {
@@ -344,22 +405,26 @@ pub(crate) struct Filled {
     pub(crate) shown: Vec<Vec<Value>>,
     /// The addresses whose text was cut.
     pub(crate) cut_text: Vec<String>,
-    /// Where the next page starts when the budget ran out: the row and its column.
-    pub(crate) stop: Option<(usize, usize)>,
+    /// Where the next page starts when the budget ran out: the row, its cell and the
+    /// character of that cell's text.
+    pub(crate) stop: Option<At>,
     /// Whether the budget ran out.
     pub(crate) full: bool,
+    /// The cell whose text the next page continues, when the page ends inside a text.
+    pub(crate) continues: Option<String>,
     /// The cells given whose value a declared rule changed.
     pub(crate) cleaned: Vec<String>,
     /// Of those, the ones holding a declared extract's label but no value.
     pub(crate) unmatched: Vec<String>,
 }
 
-/// The page's rows from `rows` (the first at `start_row`, from its `start_column`) within
-/// `budget` characters (0.1's `_page`): a first cell too big for the page cut to fit, a row
-/// too wide for what is left split. No row after the one the budget ran out in is taken.
+/// The page's rows from `rows` (the first at `start`: its row, cell and character) within
+/// `budget` characters: whole rows, the page ending before a row that does not fit; a row
+/// alone wider than the page split between its cells, and a text alone longer than the page
+/// given in parts ([`part`]). No row after the one the budget ran out in is taken.
 pub(crate) fn fill(
     rows: impl IntoIterator<Item = Vec<ReadValue>>,
-    start: (usize, usize),
+    start: At,
     budget: isize,
     giving: &Giving<'_>,
     cap: Option<usize>,
@@ -378,28 +443,34 @@ pub(crate) struct Filler<'g> {
     page: Filled,
     used: isize,
     budget: isize,
-    /// The next row's number, and the column the first row starts at.
+    /// The next row's number, and where in it the first row starts.
     row: usize,
-    start_column: usize,
+    start: At,
     index: usize,
     giving: &'g Giving<'g>,
     cap: Option<usize>,
 }
 
+/// One row's cells as given, before the page takes the row.
+#[derive(Default)]
+struct RowGiven {
+    cells: Vec<Value>,
+    used: isize,
+    cut_text: Vec<String>,
+    cleaned: Vec<String>,
+    unmatched: Vec<String>,
+}
+
 impl<'g> Filler<'g> {
-    /// A page starting at `start_row` (from its `start_column`) within `budget` characters.
-    pub(crate) fn new(
-        (start_row, start_column): (usize, usize),
-        budget: isize,
-        giving: &'g Giving<'g>,
-        cap: Option<usize>,
-    ) -> Filler<'g> {
+    /// A page starting at `start` (a row, its cell and a character of that cell's text)
+    /// within `budget` characters.
+    pub(crate) fn new(start: At, budget: isize, giving: &'g Giving<'g>, cap: Option<usize>) -> Filler<'g> {
         Filler {
             page: Filled::default(),
             used: 0,
             budget,
-            row: start_row,
-            start_column,
+            row: start.row,
+            start,
             index: 0,
             giving,
             cap,
@@ -407,39 +478,81 @@ impl<'g> Filler<'g> {
     }
 
     /// The next row's cells given, as far as the budget goes; whether the page takes more
-    /// rows (false once the budget ran out).
+    /// rows (false once the budget ran out). A row that does not fit after others is left
+    /// whole for the next page.
     pub(crate) fn push(&mut self, values: &[ReadValue]) -> bool {
         let big = |n: usize| isize::try_from(n).unwrap_or(isize::MAX);
-        let (page, giving, cap) = (&mut self.page, self.giving, self.cap);
-        let first = if self.index == 0 { self.start_column } else { 0 };
-        let mut out = Vec::new();
-        self.used += 2;
-        for (offset, value) in values.iter().enumerate().skip(first) {
-            let (mut cell, mut cut) = given(value, giving, cap);
-            let mut cell_size = big(size(&Value::Object(cell.clone())) + 1);
-            if self.used + cell_size > self.budget {
-                if !page.shown.is_empty() || !out.is_empty() {
-                    page.stop = Some((self.row, offset));
-                    page.full = true;
+        let (giving, cap) = (self.giving, self.cap);
+        let begins = if self.index == 0 { self.start } else { At::row(self.row) };
+        let mut row = RowGiven {
+            used: 2,
+            ..RowGiven::default()
+        };
+        let mut stop = None;
+        for (offset, value) in values.iter().enumerate().skip(begins.column) {
+            let from = if offset == begins.column { begins.chars } else { 0 };
+            let room = self.budget - self.used - row.used;
+            let whole = (from == 0)
+                .then(|| given(value, giving, cap))
+                .filter(|(cell, _)| big(size(&Value::Object(cell.clone())) + 1) <= room);
+            let (cell, cut) = match whole {
+                Some(given) => given,
+                None if !self.page.shown.is_empty() => {
+                    // Whole rows: this one starts the next page.
+                    self.page.stop = Some(begins);
+                    self.page.full = true;
+                    return false;
+                }
+                None if !row.cells.is_empty() => {
+                    // A row alone wider than the page: split before this cell.
+                    stop = Some(At {
+                        row: self.row,
+                        column: offset,
+                        chars: 0,
+                    });
                     break;
                 }
-                (cell, cut) = fit(value, giving, self.budget - self.used);
-                cell_size = big(size(&Value::Object(cell.clone())) + 1);
-            }
-            out.push(Value::Object(cell));
-            self.used += cell_size;
+                None => match part(value, giving, cap, from, room) {
+                    Some(part) => {
+                        if let Some(next) = part.next {
+                            stop = Some(At {
+                                row: self.row,
+                                column: offset,
+                                chars: next,
+                            });
+                            self.page.continues = Some(value.a().to_owned());
+                        }
+                        (part.cell, part.cut)
+                    }
+                    None => fit(value, giving, room),
+                },
+            };
+            row.used += big(size(&Value::Object(cell.clone())) + 1);
+            row.cells.push(Value::Object(cell));
             if cut {
-                page.cut_text.push(value.a().to_owned());
+                row.cut_text.push(value.a().to_owned());
             }
             if value.cleaned {
-                page.cleaned.push(value.a().to_owned());
+                row.cleaned.push(value.a().to_owned());
                 if value.unmatched {
-                    page.unmatched.push(value.a().to_owned());
+                    row.unmatched.push(value.a().to_owned());
                 }
             }
+            if stop.is_some() {
+                break;
+            }
         }
-        if !out.is_empty() {
-            page.shown.push(out);
+        let page = &mut self.page;
+        self.used += row.used;
+        page.cut_text.extend(row.cut_text);
+        page.cleaned.extend(row.cleaned);
+        page.unmatched.extend(row.unmatched);
+        if !row.cells.is_empty() {
+            page.shown.push(row.cells);
+        }
+        if stop.is_some() {
+            page.stop = stop;
+            page.full = true;
         }
         self.row += 1;
         self.index += 1;
@@ -450,6 +563,27 @@ impl<'g> Filler<'g> {
     pub(crate) fn filled(self) -> Filled {
         self.page
     }
+}
+
+/// What a page stopped at `stop` left out of a target `total` rows of `width` cells: the
+/// rows from the one it stopped in (`rows`), the cells of that row not given whole when it
+/// stopped inside one (`cells`), the cell whose text the next page continues (`continues`),
+/// and whether the budget ran out (`chars`).
+pub(crate) fn stopped(filled: &Filled, stop: Option<At>, (total, width): (usize, usize)) -> Map<String, Value> {
+    let mut cut = Map::new();
+    if let Some(at) = stop {
+        cut.insert("rows".into(), Value::from(total.saturating_sub(at.row)));
+        if at.column > 0 || at.chars > 0 {
+            cut.insert("cells".into(), Value::from(width.saturating_sub(at.column)));
+        }
+        if let Some(cell) = filled.continues.as_deref().filter(|_| at.chars > 0) {
+            cut.insert("continues".into(), Value::from(cell));
+        }
+        if filled.full {
+            cut.insert("chars".into(), Value::Bool(true));
+        }
+    }
+    cut
 }
 
 /// How many, and the first [`FIRST`] addresses.
@@ -481,32 +615,14 @@ fn longest(cell: &Value) -> usize {
     .unwrap_or(0)
 }
 
-/// `cut.text` of a page whose texts at `addresses` were cut (rule 4): how many, the first,
-/// the longest text's full length, and `call`: `arguments` with `text_chars` that long,
-/// paged as any read (without a `max_chars` too small for it). A text longer than a page
-/// holds (`most` characters) is cut to the page by every read: `notes` says so.
-pub(crate) fn text_cut(
-    addresses: &[String],
-    shown: &[Vec<Value>],
-    arguments: &Map<String, Value>,
-    most: usize,
-    notes: &mut Vec<String>,
-) -> Value {
+/// `cut.text` of a page whose texts at `addresses` were cut at `text_chars` (rule 4): how
+/// many, the first, the longest text's full length, and `call`: `arguments` with
+/// `text_chars` that long, which gives them whole, paged as any read (a text longer than a
+/// page in parts).
+pub(crate) fn text_cut(addresses: &[String], shown: &[Vec<Value>], arguments: &Map<String, Value>) -> Value {
     let long = shown.iter().flatten().map(longest).max().unwrap_or(0);
     let mut again = arguments.clone();
     again.insert("text_chars".into(), Value::from(long));
-    if again
-        .get("max_chars")
-        .and_then(Value::as_i64)
-        .is_some_and(|m| i64::try_from(long + 2 * MARGIN).unwrap_or(i64::MAX) > m)
-    {
-        again.remove("max_chars");
-    }
-    if long + 2 * MARGIN > most {
-        notes.push(format!(
-            "a text of {long} characters is longer than a page holds (at most {most} characters): every read cuts it to the page"
-        ));
-    }
     let mut out = Map::new();
     out.insert("count".into(), Value::from(addresses.len()));
     out.insert(
@@ -525,7 +641,7 @@ pub(crate) fn cut_room(arguments: &Map<String, Value>) -> Value {
     call.insert("text_chars".into(), Value::from(100_000));
     let first = format!("'{}'!XFD1048576", "x".repeat(31));
     serde_json::json!({
-        "rows": 1_048_576, "cells": 16_384, "chars": true,
+        "rows": 1_048_576, "cells": 16_384, "chars": true, "continues": first,
         "text": {"count": 100_000, "first": [first, first, first], "longest": 100_000, "call": call},
     })
 }

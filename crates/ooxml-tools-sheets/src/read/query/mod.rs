@@ -22,8 +22,8 @@ pub(crate) use dataset::query_dataset;
 
 use super::dataset::start_at;
 use super::found::{forms, table_value};
-use super::page::{counted, cut_room, fill, text_cut, Filled, Giving, ReadValue, Shown, MARGIN};
-use super::size::{cursor, dumps, size};
+use super::page::{counted, cut_room, fill, stopped, text_cut, Filled, Giving, ReadValue, Shown, MARGIN};
+use super::size::{cursor_at, dumps, size, At};
 use super::{address_error, given, no_datasets, read_error, Annotations, READ_ROWS, TEXT_SHOWN};
 use crate::args::XlsxQuery;
 use crate::call::{Asked, BookCall};
@@ -391,8 +391,8 @@ struct Query {
     key: String,
     /// The columns given.
     names: Vec<String>,
-    /// Where the page starts: the row and its column.
-    at: (usize, usize),
+    /// Where the page starts: the row, its cell and a character of that cell's text.
+    at: At,
     /// The table's data rows.
     count: usize,
 }
@@ -462,7 +462,7 @@ fn paged(
     let (total, at, chars) = (found.rows.len(), query.at, call.limits.result_chars);
     let wanted = |n: Option<i64>| n.and_then(|n| usize::try_from(n).ok()).filter(|n| *n > 0);
     let rows_limit = wanted(args.limit).unwrap_or(call.limits.list_items).min(READ_ROWS);
-    let page: Vec<usize> = found.rows.iter().skip(at.0).take(rows_limit).copied().collect();
+    let page: Vec<usize> = found.rows.iter().skip(at.row).take(rows_limit).copied().collect();
     let arguments = given(call);
     let mut room = data.clone();
     room.insert("cut".into(), cut_room(&arguments));
@@ -489,7 +489,7 @@ fn paged(
     );
     let stop = filled
         .stop
-        .or_else(|| (at.0 + page.len() < total).then_some((at.0 + page.len(), 0)));
+        .or_else(|| (at.row + page.len() < total).then_some(At::row(at.row + page.len())));
     data.insert(
         "rows".into(),
         Value::Array(filled.shown.iter().cloned().map(Value::Array).collect()),
@@ -501,19 +501,14 @@ fn paged(
         data.insert(UNMATCHED.into(), counted(&filled.unmatched));
         warnings.push(unmatched_warning(filled.unmatched.len(), first, None));
     }
-    let (cut, next_cursor) = cut_of(
-        query,
-        &filled,
-        (stop, total, names_cut),
-        (&arguments, chars, &mut warnings),
-    );
+    let (cut, next_cursor) = cut_of(query, &filled, (stop, total, names_cut), &arguments);
     if let Some(cut) = cut {
         data.insert("cut".into(), cut);
     }
-    let last = at.0 + filled.shown.len();
+    let last = at.row + filled.shown.len();
     let mut done = Done::new(summary(
         &query.label,
-        at.0 + 1,
+        at.row + 1,
         last,
         total,
         query.count,
@@ -530,26 +525,13 @@ fn paged(
 fn cut_of(
     query: &Query,
     filled: &Filled,
-    (stop, total, names_cut): (Option<(usize, usize)>, usize, usize),
-    (arguments, chars, warnings): (&Map<String, Value>, usize, &mut Vec<String>),
+    (stop, total, names_cut): (Option<At>, usize, usize),
+    arguments: &Map<String, Value>,
 ) -> (Option<Value>, Option<String>) {
-    let mut cut = Map::new();
-    let mut next_cursor = None;
-    if let Some((row, column)) = stop {
-        cut.insert("rows".into(), Value::from(total - row));
-        if column > 0 {
-            cut.insert("cells".into(), Value::from(query.names.len() - column));
-        }
-        if filled.full {
-            cut.insert("chars".into(), Value::Bool(true));
-        }
-        next_cursor = Some(cursor(&query.key, row, column));
-    }
+    let mut cut = stopped(filled, stop, (total, query.names.len()));
+    let next_cursor = stop.map(|at| cursor_at(&query.key, at));
     if !filled.cut_text.is_empty() {
-        cut.insert(
-            "text".into(),
-            text_cut(&filled.cut_text, &filled.shown, arguments, chars, warnings),
-        );
+        cut.insert("text".into(), text_cut(&filled.cut_text, &filled.shown, arguments));
     }
     if names_cut > 0 {
         cut.insert("column_names".into(), Value::from(names_cut));

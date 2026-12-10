@@ -289,41 +289,151 @@ fn cells_of(pages: &[Value]) -> Vec<Value> {
 }
 
 #[test]
-fn a_page_cut_by_its_budget_at_a_row_end_or_inside_a_row_reads_on_without_a_cell_twice() {
-    // The page reads its rows only as far as the budget goes: at every budget, the pages
-    // give the one page's cells, each once and in order, the last row that fits exactly
-    // ending one page and a row too wide for what is left split.
+fn a_page_ends_at_a_rows_end_and_reads_on_without_a_cell_twice() {
+    // Q1 (round 61): at every budget, the pages give the one page's cells, each once and in
+    // order, and a page ends inside a row (cut.cells) only when that row alone is wider than
+    // the page: a row that does not fit after others starts the next page whole.
     let book = log(12, 40);
     let whole = cells_of(&pages(&book, "Log!A1:C13", 100_000, false));
     assert_eq!(whole.len(), 39);
-    let (mut at_row_end, mut inside_row) = (false, false);
-    for max_chars in 1000..1400 {
+    let (mut split, mut whole_rows) = (0, 0);
+    for max_chars in 1100..1500 {
         let pages = pages(&book, "Log!A1:C13", max_chars, false);
         assert_eq!(cells_of(&pages), whole, "max_chars {max_chars}");
-        let first = &pages[0]["cut"];
-        match first.get("cells") {
-            Some(_) => inside_row = true,
-            None if first.get("chars") == Some(&Value::Bool(true)) => at_row_end = true,
-            None => {}
+        for page in &pages {
+            let rows = page["rows"].as_array().unwrap();
+            if page["cut"].get("cells").is_some() {
+                assert_eq!(rows.len(), 1, "max_chars {max_chars}: {}", page["cut"]);
+                split += 1;
+            } else if page["cut"].get("chars").is_some() {
+                let last = rows.last().unwrap().as_array().unwrap().last().unwrap();
+                assert!(
+                    last["a"].as_str().unwrap().starts_with("Log!C"),
+                    "max_chars {max_chars}"
+                );
+                whole_rows += 1;
+            }
         }
     }
-    assert!(at_row_end && inside_row);
+    assert!(split > 0 && whole_rows > 0, "{split} {whole_rows}");
 }
 
 #[test]
-fn a_first_row_wider_than_the_budget_is_split_and_its_first_cell_cut_to_fit() {
+fn a_first_row_wider_than_the_budget_is_split_and_its_long_text_given_in_parts() {
+    // Q1: a row alone wider than a page is split between its cells, and says so (cut.cells);
+    // a text alone longer than a page comes in parts, each with from and length.
     let book = log(3, 1900);
-    let pages = pages(&book, "Log!A2:C4", 1000, false);
+    let pages = pages(&book, "Log!A2:C4", 1200, false);
     let first = &pages[0];
     assert_eq!(first["rows"].as_array().unwrap().len(), 1);
     assert_eq!(first["rows"][0].as_array().unwrap().len(), 2);
     assert_eq!(first["cut"]["cells"], 1);
     assert_eq!(first["cut"]["rows"], 3);
-    // The next page starts at the note, alone too big for the page: cut to fit.
-    let note = &pages[1]["rows"][0][0];
-    assert_eq!(note["a"], "Log!C2");
-    assert_eq!(note["length"], 1900);
-    assert!(note["v"].as_str().unwrap().len() < 1000);
+    // The next pages give the note, alone too long for a page, in parts.
+    let mut note = String::new();
+    let mut at = 1;
+    while pages[at]["rows"][0][0]["a"] == "Log!C2" {
+        let part = &pages[at]["rows"][0][0];
+        assert_eq!(part["length"], 1900);
+        assert_eq!(part["from"], note.len());
+        note.push_str(part["v"].as_str().unwrap());
+        if note.len() < 1900 {
+            assert_eq!(pages[at]["cut"]["continues"], "Log!C2");
+            assert_eq!(pages[at]["rows"].as_array().unwrap().len(), 1);
+        }
+        at += 1;
+    }
+    assert!(at > 2, "the note takes two pages at least");
+    assert_eq!(note, "x".repeat(1900));
+    assert!(pages.iter().all(|p| p["cut"].get("text").is_none()));
+    assert_eq!(pages[at]["rows"][0][0]["a"], "Log!A3");
+}
+
+#[test]
+fn one_cell_longer_than_a_page_reads_whole_in_parts_by_its_cursor() {
+    // Round 61's blocking regression: a cell of 32,403 characters, read alone, gave the same
+    // prefix of about 11,500 characters on every read. Its parts now give it whole.
+    let long = format!("{}END", "lorem ipsum ".repeat(2700));
+    let rows = vec![(1, vec![text(1, &long)]), (2, vec![text(1, "after")])];
+    let book = NewBook {
+        sheet: "Sheet1".into(),
+        rows,
+        dimension: "A1:A2".into(),
+        formats: Vec::new(),
+    };
+    let book = Arc::new(Workbook::open(Arc::from(book.write().unwrap()), &ooxml_base::Limits::default()).unwrap());
+    for (target, text_chars) in [
+        ("Sheet1!A1", None),
+        ("Sheet1!A1", Some(32_767)),
+        ("Sheet1!A1:A2", Some(32_767)),
+    ] {
+        let mut given = args(target);
+        given.text_chars = text_chars;
+        let mut read_back = String::new();
+        let mut parts = 0;
+        loop {
+            let mut arguments = json!({"doc": "d1", "target": target});
+            if let Some(n) = text_chars {
+                arguments["text_chars"] = json!(n);
+            }
+            if let Some(cursor) = &given.cursor {
+                arguments["cursor"] = json!(cursor);
+            }
+            let done = read(&book, &given, arguments).unwrap();
+            let data = done.data.unwrap();
+            let cell = &data["rows"][0][0];
+            if cell["a"] == "Sheet1!A1" {
+                assert_eq!(cell["length"], 32_403);
+                assert_eq!(cell["from"], read_back.chars().count());
+                read_back.push_str(cell["v"].as_str().unwrap());
+                parts += 1;
+            }
+            assert!(data["cut"].get("text").is_none(), "{target}: {}", data["cut"]);
+            match done.next_cursor {
+                Some(cursor) => given.cursor = Some(cursor),
+                None => break,
+            }
+        }
+        assert_eq!(read_back, long, "{target} {text_chars:?}");
+        assert_eq!(parts, 2, "{target}: about 23,000 characters a part");
+    }
+}
+
+#[test]
+fn the_hint_for_cut_texts_gives_them_whole() {
+    // The cut's call (text_chars as long as the longest text) gives every text whole, a text
+    // longer than a page in parts; before round 61 it gave the same prefix again.
+    let book = log(2, 30_000);
+    let done = read(&book, &args("Log!C2:C3"), json!({"doc": "d1", "target": "Log!C2:C3"})).unwrap();
+    let call = done.data.unwrap()["cut"]["text"]["call"].clone();
+    assert_eq!(call, json!({"doc": "d1", "target": "Log!C2:C3", "text_chars": 30_000}));
+    let mut given = args("Log!C2:C3");
+    given.text_chars = Some(30_000);
+    let mut texts: Vec<String> = Vec::new();
+    loop {
+        let mut arguments = call.clone();
+        if let Some(cursor) = &given.cursor {
+            arguments["cursor"] = json!(cursor);
+        }
+        let done = read(&book, &given, arguments).unwrap();
+        let data = done.data.unwrap();
+        let cells = data["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|r| r.as_array().unwrap());
+        for cell in cells.filter(|c| c["a"].as_str().unwrap().starts_with("Log!C")) {
+            if cell.get("from").is_none_or(|f| f == 0) {
+                texts.push(String::new());
+            }
+            texts.last_mut().unwrap().push_str(cell["v"].as_str().unwrap());
+        }
+        match done.next_cursor {
+            Some(cursor) => given.cursor = Some(cursor),
+            None => break,
+        }
+    }
+    assert_eq!(texts, vec!["x".repeat(30_000), "x".repeat(30_000)]);
 }
 
 /// A sheet whose B column is one shared formula anchored in B1 over `rows` rows, beside a
