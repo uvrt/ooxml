@@ -61,6 +61,9 @@ fn render_group(
 
     let bbox = group.layer_bounding_box().transform(transform)?;
 
+    // The part of a filtered group's layer its filters work on and that is drawn (patched in
+    // for ooxml: see third_party/PATCHES.md).
+    let mut window = None;
     let mut ibbox = if group.filters().is_empty() {
         // Convert group bbox into an integer one, expanding each side outwards by 2px
         // to make sure that anti-aliased pixels would not be clipped.
@@ -82,7 +85,13 @@ fn render_group(
         // Make sure our filter region is not bigger than 4x the canvas size.
         // This is required mainly to prevent huge filter regions that would tank the performance.
         // It should not affect the final result in any way.
-        crate::geom::fit_to_rect(bbox, ctx.max_bbox)?
+        let bbox = crate::geom::fit_to_rect(bbox, ctx.max_bbox)?;
+        // Only as far beyond the canvas as the filters read: the canvas's pixels are the
+        // same (patched in for ooxml: see third_party/PATCHES.md).
+        let cut =
+            crate::filter::reach::layer(group, transform, bbox, (pixmap.width(), pixmap.height()))?;
+        window = cut.window;
+        cut.layer
     };
 
     // Make sure our layer is not bigger than 4x the canvas size.
@@ -111,8 +120,20 @@ fn render_group(
     render_nodes(group, ctx, transform, &mut sub_pixmap.as_mut());
 
     if !group.filters().is_empty() {
+        // A window's pixels are taken out of the layer and filtered, and drawn in its place
+        // (patched in for ooxml: see third_party/PATCHES.md).
+        let origin = window.map_or((0, 0), |w| (w.x(), w.y()));
+        if let Some(window) = window {
+            sub_pixmap = sub_pixmap.clone_rect(window)?;
+            ibbox = tiny_skia::IntRect::from_xywh(
+                ibbox.x() + window.x(),
+                ibbox.y() + window.y(),
+                window.width(),
+                window.height(),
+            )?;
+        }
         for filter in group.filters() {
-            crate::filter::apply(filter, transform, &mut sub_pixmap);
+            crate::filter::apply(filter, transform, origin, &mut sub_pixmap);
         }
     }
 

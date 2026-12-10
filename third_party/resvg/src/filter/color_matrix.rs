@@ -9,9 +9,14 @@ use usvg::filter::ColorMatrixKind as ColorMatrix;
 ///
 /// Input image pixels should have an **unpremultiplied alpha**.
 pub fn apply(matrix: &ColorMatrix, src: ImageRefMut) {
+    // in bands on several threads (patched in for ooxml: see third_party/PATCHES.md)
+    super::bands::rows(src.data, 1, |_, band| apply_to(matrix, band));
+}
+
+fn apply_to(matrix: &ColorMatrix, data: &mut [RGBA8]) {
     match matrix {
         ColorMatrix::Matrix(m) => {
-            for pixel in src.data {
+            for pixel in data.iter_mut() {
                 let (r, g, b, a) = to_normalized_components(*pixel);
 
                 let new_r = r * m[0] + g * m[1] + b * m[2] + a * m[3] + m[4];
@@ -39,7 +44,7 @@ pub fn apply(matrix: &ColorMatrix, src: ImageRefMut) {
                 0.072 + 0.928 * v,
             ];
 
-            for pixel in src.data {
+            for pixel in data.iter_mut() {
                 let (r, g, b, _) = to_normalized_components(*pixel);
 
                 let new_r = r * m[0] + g * m[1] + b * m[2];
@@ -67,7 +72,7 @@ pub fn apply(matrix: &ColorMatrix, src: ImageRefMut) {
                 0.072 + 0.928 * a1 + 0.072 * a2,
             ];
 
-            for pixel in src.data {
+            for pixel in data.iter_mut() {
                 let (r, g, b, _) = to_normalized_components(*pixel);
 
                 let new_r = r * m[0] + g * m[1] + b * m[2];
@@ -80,7 +85,7 @@ pub fn apply(matrix: &ColorMatrix, src: ImageRefMut) {
             }
         }
         ColorMatrix::LuminanceToAlpha => {
-            for pixel in src.data {
+            for pixel in data.iter_mut() {
                 let (r, g, b, _) = to_normalized_components(*pixel);
 
                 let new_a = r * 0.2125 + g * 0.7154 + b * 0.0721;

@@ -230,24 +230,25 @@ pub fn specular_lighting(
     );
 }
 
+// Each pixel is lit on its own, rows in bands on several threads (`super::bands`), by the
+// same arithmetic as upstream's loops (patched in for ooxml: see third_party/PATCHES.md).
 fn apply(
     light_source: LightSource,
     surface_scale: f32,
     lighting_color: Color,
-    light_factor: &dyn Fn(Normal, Vector3) -> f32,
+    light_factor: &(dyn Fn(Normal, Vector3) -> f32 + Sync),
     calc_alpha: fn(u8, u8, u8) -> u8,
     src: ImageRef,
-    mut dest: ImageRefMut,
+    dest: ImageRefMut,
 ) {
     if src.width < 3 || src.height < 3 {
         return;
     }
 
     let width = src.width;
-    let height = src.height;
 
     // `feDistantLight` has a fixed vector, so calculate it beforehand.
-    let mut light_vector = match light_source {
+    let distant_vector = match light_source {
         LightSource::DistantLight(light) => {
             let azimuth = light.azimuth.to_radians();
             let elevation = light.elevation.to_radians();
@@ -260,26 +261,7 @@ fn apply(
         _ => Vector3::new(1.0, 1.0, 1.0),
     };
 
-    let mut calc = |nx, ny, normal: Normal| {
-        match light_source {
-            LightSource::DistantLight(_) => {}
-            LightSource::PointLight(ref light) => {
-                let nz = src.alpha_at(nx, ny) as f32 / 255.0 * surface_scale;
-                let origin = Vector3::new(light.x, light.y, light.z);
-                let v = origin - Vector3::new(nx as f32, ny as f32, nz);
-                light_vector = v.normalized().unwrap_or(v);
-            }
-            LightSource::SpotLight(ref light) => {
-                let nz = src.alpha_at(nx, ny) as f32 / 255.0 * surface_scale;
-                let origin = Vector3::new(light.x, light.y, light.z);
-                let v = origin - Vector3::new(nx as f32, ny as f32, nz);
-                light_vector = v.normalized().unwrap_or(v);
-            }
-        }
-
-        let light_color = light_color(&light_source, lighting_color, light_vector);
-        let factor = light_factor(normal, light_vector);
-
+    let shade = |light_color: Color, factor: f32| {
         let compute = |x| (f32_bound(0.0, x as f32 * factor, 255.0) + 0.5) as u8;
 
         let r = compute(light_color.red);
@@ -287,28 +269,71 @@ fn apply(
         let b = compute(light_color.blue);
         let a = calc_alpha(r, g, b);
 
-        *dest.pixel_at_mut(nx, ny) = RGBA8 { b, g, r, a };
+        RGBA8 { b, g, r, a }
     };
 
-    calc(0, 0, top_left_normal(src));
-    calc(width - 1, 0, top_right_normal(src));
-    calc(0, height - 1, bottom_left_normal(src));
-    calc(width - 1, height - 1, bottom_right_normal(src));
-
-    for x in 1..width - 1 {
-        calc(x, 0, top_row_normal(src, x));
-        calc(x, height - 1, bottom_row_normal(src, x));
-    }
-
-    for y in 1..height - 1 {
-        calc(0, y, left_column_normal(src, y));
-        calc(width - 1, y, right_column_normal(src, y));
-    }
-
-    for y in 1..height - 1 {
-        for x in 1..width - 1 {
-            calc(x, y, interior_normal(src, x, y));
+    // A distant light lights every flat pixel alike: that pixel taken once.
+    let flat = match light_source {
+        LightSource::DistantLight(_) => {
+            let normal = Normal::new(FACTOR_1_4, FACTOR_1_4, 0, 0);
+            Some(shade(
+                light_color(&light_source, lighting_color, distant_vector),
+                light_factor(normal, distant_vector),
+            ))
         }
+        _ => None,
+    };
+
+    let calc = |nx, ny, normal: Normal| {
+        if let Some(flat) = flat {
+            if normal.normal.x == 0.0 && normal.normal.y == 0.0 {
+                return flat;
+            }
+        }
+
+        let light_vector = match light_source {
+            LightSource::DistantLight(_) => distant_vector,
+            LightSource::PointLight(ref light) => {
+                let nz = src.alpha_at(nx, ny) as f32 / 255.0 * surface_scale;
+                let origin = Vector3::new(light.x, light.y, light.z);
+                let v = origin - Vector3::new(nx as f32, ny as f32, nz);
+                v.normalized().unwrap_or(v)
+            }
+            LightSource::SpotLight(ref light) => {
+                let nz = src.alpha_at(nx, ny) as f32 / 255.0 * surface_scale;
+                let origin = Vector3::new(light.x, light.y, light.z);
+                let v = origin - Vector3::new(nx as f32, ny as f32, nz);
+                v.normalized().unwrap_or(v)
+            }
+        };
+
+        let light_color = light_color(&light_source, lighting_color, light_vector);
+        shade(light_color, light_factor(normal, light_vector))
+    };
+
+    super::bands::rows(dest.data, width as usize, |first, band| {
+        for (y, row) in (first as u32..).zip(band.chunks_mut(width as usize)) {
+            for (x, pixel) in (0..).zip(row.iter_mut()) {
+                *pixel = calc(x, y, normal_at(src, x, y));
+            }
+        }
+    });
+}
+
+/// The surface normal at `x`, `y`: an edge's or a corner's kernel there, the interior's
+/// elsewhere.
+fn normal_at(img: ImageRef, x: u32, y: u32) -> Normal {
+    let (right, bottom) = (img.width - 1, img.height - 1);
+    match (x == 0, x == right, y == 0, y == bottom) {
+        (true, _, true, _) => top_left_normal(img),
+        (_, true, true, _) => top_right_normal(img),
+        (true, _, _, true) => bottom_left_normal(img),
+        (_, true, _, true) => bottom_right_normal(img),
+        (_, _, true, _) => top_row_normal(img, x),
+        (_, _, _, true) => bottom_row_normal(img, x),
+        (true, _, _, _) => left_column_normal(img, y),
+        (_, true, _, _) => right_column_normal(img, y),
+        _ => interior_normal(img, x, y),
     }
 }
 

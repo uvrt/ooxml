@@ -30,21 +30,64 @@ pub fn arithmetic(
         f32_bound(0.0, result, max)
     };
 
-    let mut i = 0;
-    for (c1, c2) in src1.data.iter().zip(src2.data.iter()) {
-        let a = calc(c1.a, c2.a, 1.0);
-        if a.approx_zero_ulps(4) {
-            i += 1;
-            continue;
-        }
+    // rows in bands on several threads, a large image's sums taken once for every pair of
+    // values from a table (patched in for ooxml: see third_party/PATCHES.md)
+    let width = dest.width as usize;
+    if dest.data.len() >= TABLE_FROM {
+        let index = |i1: u8, i2: u8| (i1 as usize) << 8 | i2 as usize;
+        let sums: Vec<f32> = (0..=u16::MAX)
+            .map(|i| {
+                let [i1, i2] = i.to_be_bytes();
+                calc(i1, i2, f32::MAX)
+            })
+            .collect();
+        // an alpha taken to 1, `NAN` where it is zero (and the pixel left transparent)
+        let alphas: Vec<f32> = sums
+            .iter()
+            .map(|&sum| {
+                let a = f32_bound(0.0, sum, 1.0);
+                if a.approx_zero_ulps(4) { f32::NAN } else { a }
+            })
+            .collect();
+        super::bands::rows(dest.data, width, |first, band| {
+            let start = first * width;
+            let pairs = src1.data[start..].iter().zip(&src2.data[start..]);
+            for (dest, (c1, c2)) in band.iter_mut().zip(pairs) {
+                let a = alphas[index(c1.a, c2.a)];
+                if a.is_nan() {
+                    continue;
+                }
 
-        let r = (calc(c1.r, c2.r, a) * 255.0) as u8;
-        let g = (calc(c1.g, c2.g, a) * 255.0) as u8;
-        let b = (calc(c1.b, c2.b, a) * 255.0) as u8;
-        let a = (a * 255.0) as u8;
+                let r = (f32_bound(0.0, sums[index(c1.r, c2.r)], a) * 255.0) as u8;
+                let g = (f32_bound(0.0, sums[index(c1.g, c2.g)], a) * 255.0) as u8;
+                let b = (f32_bound(0.0, sums[index(c1.b, c2.b)], a) * 255.0) as u8;
+                let a = (a * 255.0) as u8;
 
-        dest.data[i] = RGBA8 { r, g, b, a };
-
-        i += 1;
+                *dest = RGBA8 { r, g, b, a };
+            }
+        });
+        return;
     }
+
+    super::bands::rows(dest.data, width, |first, band| {
+        let start = first * width;
+        let pairs = src1.data[start..].iter().zip(&src2.data[start..]);
+        for (dest, (c1, c2)) in band.iter_mut().zip(pairs) {
+            let a = calc(c1.a, c2.a, 1.0);
+            if a.approx_zero_ulps(4) {
+                continue;
+            }
+
+            let r = (calc(c1.r, c2.r, a) * 255.0) as u8;
+            let g = (calc(c1.g, c2.g, a) * 255.0) as u8;
+            let b = (calc(c1.b, c2.b, a) * 255.0) as u8;
+            let a = (a * 255.0) as u8;
+
+            *dest = RGBA8 { r, g, b, a };
+        }
+    });
 }
+
+/// The pixels from which an arithmetic composite takes its sums from a table: about as many as
+/// the table holds.
+const TABLE_FROM: usize = 1 << 16;
