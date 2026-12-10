@@ -19,6 +19,7 @@ use ooxml_opc::name::normalize;
 use ooxml_opc::OpcError;
 use ooxml_opc::Package;
 use ooxml_session::{Holds, ModelError, PackageDoc, PartChange, UndoScopes};
+use ooxml_slides::comments::merge::{authors_merged, merged, Kind, Renames};
 use ooxml_slides::{LedgerKey, Seen, SeenIds};
 use ooxml_store::{DocModel, First, KeySet, Store};
 use ooxml_xml::{Patch, PatchError, Tree};
@@ -184,6 +185,19 @@ pub enum Merge {
         /// Theirs.
         theirs: Tree,
     },
+    /// A comments or authors part, by comment ([`ooxml_slides::comments::merge`]).
+    Comments {
+        /// The part's name.
+        part: String,
+        /// What it holds.
+        kind: Kind,
+        /// The base's.
+        base: Option<Tree>,
+        /// Theirs (`None`: removed).
+        theirs: Option<Tree>,
+        /// The author ids of ours that land under another, renamed in it.
+        renames: Arc<Renames>,
+    },
     /// A part of ours that one of theirs takes the name of, moved to `to`
     /// ([`ooxml_opc::merge::moved`]).
     Moved {
@@ -200,7 +214,7 @@ impl Merge {
     /// The parts it may write.
     fn parts(&self) -> Vec<String> {
         match self {
-            Merge::Presentation { part, .. } => vec![part.clone()],
+            Merge::Presentation { part, .. } | Merge::Comments { part, .. } => vec![part.clone()],
             Merge::Relinked { part, .. } => {
                 let mut parts = vec![part.clone()];
                 parts.extend(ooxml_opc::merge::source_of(part));
@@ -504,6 +518,25 @@ impl DeckDoc {
                 ooxml_opc::merge::every_element,
             )?,
             Merge::Typed { base, theirs } => ooxml_opc::merge::typed(package, base.as_ref(), theirs)?,
+            Merge::Comments {
+                part,
+                kind,
+                base,
+                theirs,
+                renames,
+            } => {
+                let here = package.tree(part)?;
+                let made = match &here {
+                    Some(here) if kind.is_authors() => Some(authors_merged(*kind, here, theirs.as_ref()).0),
+                    _ if kind.is_authors() => theirs.clone(),
+                    _ => merged(*kind, base.as_ref(), here.as_ref(), theirs.as_ref(), renames),
+                };
+                match made {
+                    Some(tree) if here.is_some() => package.with_tree(part, tree)?,
+                    Some(tree) => package.with_new_tree(part, tree),
+                    None => package.clone(),
+                }
+            }
             Merge::Moved { from, to, .. } => ooxml_opc::merge::moved(package, from, to)?,
         };
         self.package = PackageDoc::new(next);

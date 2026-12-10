@@ -16,6 +16,9 @@
 //!   (with its relationships part), theirs whole;
 //! - the presentation part, the relationships parts and the content types: merged with what
 //!   was made here since the base ([`Merge`]), so slides both added are both kept;
+//! - the review comments and their authors: by comment (phase 4 CF-D3, [`comments`]), each
+//!   slide whose threads changed wired again once; the `commentRel` extension a comment
+//!   writes in its slide is bookkeeping, never a change of the slide that meets ours;
 //! - `app.xml`: theirs, describing their slides ([`DeckChange::AppBase`]);
 //! - the ids their parts hold: added to the ledger, so no draw here gives them again.
 //!
@@ -25,11 +28,14 @@
 //! shape, it touches it where it read or wrote a shape the base has and theirs changed,
 //! added back, removed or moved, wrote its members or order while theirs changed the slide
 //! outside its shape tree, read the slide whole or wrote it whole. Two shapes added on both
-//! sides are both kept: theirs as it is, ours renumbered where they meet.
+//! sides are both kept: theirs as it is, ours renumbered where they meet. Of a comments part,
+//! it touches it where it changed a comment theirs changed too, or one in a thread one side
+//! removed ([`ooxml_slides::comments::merge::Changes::meets`]); authors never meet.
 //!
 //! Must not: decide which steps are handed back (the store does, by [`Arrival::touches`]), or
 //! refuse a version because of this session's steps: the other editor's version is the truth.
 
+mod comments;
 pub(crate) mod presentation;
 
 use crate::model::{placed_past, DeckChange, DeckDoc, DeckKey, Landing, Merge};
@@ -38,6 +44,7 @@ use ooxml_opc::name::{normalize, rels_for};
 use ooxml_opc::{Package, CONTENT_TYPES_PART};
 use ooxml_session::PartChange;
 use ooxml_slides::arrived_ids::{copies_unstamped, reglued, renumbered};
+use ooxml_slides::comments::merge::{Changes, Kind};
 use ooxml_slides::ids::stamp;
 use ooxml_slides::stamp::properties_of;
 use ooxml_slides::{Deck, LedgerKey, Seen, ShapeIndex};
@@ -66,6 +73,8 @@ enum How {
     Types,
     /// `app.xml`: theirs, describing their slides.
     App,
+    /// A comments or authors part, by comment.
+    Comments,
 }
 
 /// Another editor's version of a deck, as the change from its base.
@@ -87,6 +96,20 @@ pub(crate) struct Arrival {
     slide_ids: BTreeMap<String, u32>,
     /// The addresses of the shapes of ours renumbered where it last landed.
     renumbered: Vec<String>,
+    /// Each comments or authors part theirs changed, added or removed, by kind.
+    comments: BTreeMap<String, Kind>,
+    /// What theirs changed in each, by comment.
+    comments_changed: BTreeMap<String, Changes>,
+}
+
+/// What this session's steps since a version changed in the parts another editor's version
+/// merges ([`Arrival::steps_since`]): a step whose versions are no longer kept is missing.
+#[derive(Debug, Default)]
+pub(crate) struct Since {
+    /// What each step that wrote the presentation part changed there.
+    presentation: BTreeMap<Seq, BTreeSet<String>>,
+    /// What each step that wrote a comments part changed there, by part.
+    comments: BTreeMap<Seq, BTreeMap<String, Changes>>,
 }
 
 /// A slide of theirs taken by shape.
@@ -132,22 +155,20 @@ impl Arrival {
             |deck| deck.presentation().to_owned(),
         );
         let app = ooxml_slides::app::app_part(&from).or_else(|| ooxml_slides::app::app_part(on));
-        let slide_ids: BTreeMap<String, u32> = [on, &from]
-            .into_iter()
-            .filter_map(|package| Deck::read(package.clone()).ok())
-            .flat_map(|deck| {
-                deck.slides()
-                    .iter()
-                    .map(|s| (normalize(&s.part), s.id))
-                    .collect::<Vec<_>>()
-            })
-            .collect();
+        let slide_ids = slide_ids(on, &from);
         let mut parts = Vec::new();
         let mut shaped = BTreeMap::new();
         let mut unstamped = BTreeMap::new();
+        let mut comment_parts = BTreeMap::new();
         for name in from.changed_parts(on) {
             let name = normalize(&name);
-            let how = if !from.has_part(&name) {
+            let kind = (name != CONTENT_TYPES_PART && !name.ends_with(".rels"))
+                .then(|| comments::kind_of(on, &from, &name))
+                .flatten();
+            let how = if let Some(kind) = kind {
+                comment_parts.insert(name.clone(), kind);
+                How::Comments
+            } else if !from.has_part(&name) {
                 How::Removed
             } else if name == CONTENT_TYPES_PART {
                 How::Types
@@ -186,6 +207,7 @@ impl Arrival {
         } else {
             BTreeSet::new()
         };
+        let comments_changed = comments::changes(&comment_parts, on, &from);
         Arrival {
             from,
             parts,
@@ -196,6 +218,8 @@ impl Arrival {
             unstamped,
             slide_ids,
             renumbered: Vec::new(),
+            comments: comment_parts,
+            comments_changed,
         }
     }
 
@@ -259,40 +283,44 @@ impl Arrival {
         self.parts.iter().map(|(name, _)| name.clone()).collect()
     }
 
-    /// What each step of `store`'s since `base` that wrote the presentation part changed in
-    /// it (a step whose versions are no longer kept is missing: it touches theirs).
-    pub(crate) fn presentation_steps(&self, store: &Store<DeckDoc>, base: Seq) -> BTreeMap<Seq, BTreeSet<String>> {
-        let mut out = BTreeMap::new();
-        if self.presentation_changed.is_empty() {
-            return out;
-        }
+    /// What each step of `store`'s since `base` changed in the parts theirs merges: the
+    /// presentation part, where theirs changed it, and each comments part theirs changed
+    /// ([`Since`]).
+    pub(crate) fn steps_since(&self, store: &Store<DeckDoc>, base: Seq) -> Since {
+        let mut out = Since::default();
         let key = DeckKey::Part(self.presentation.clone());
+        let comment_keys: Vec<DeckKey> = self.comments_changed.keys().map(|p| DeckKey::Part(p.clone())).collect();
         for step in store.steps().into_iter().filter(|s| s.step > base) {
-            if !step.writes.keys().is_none_or(|keys| keys.contains(&key)) {
+            let wrote = |key: &DeckKey| step.writes.keys().is_none_or(|keys| keys.contains(key));
+            let presentation = !self.presentation_changed.is_empty() && wrote(&key);
+            let comments = comment_keys.iter().any(wrote);
+            if !presentation && !comments {
                 continue;
             }
             let (Some(before), Some(after)) = (store.kept(step.from), store.kept(step.step)) else {
                 continue;
             };
-            let changed = presentation::changed(
-                tree(before.doc().package(), &self.presentation).as_ref(),
-                tree(after.doc().package(), &self.presentation).as_ref(),
-            );
-            out.insert(step.step, changed);
+            let (before, after) = (before.doc().package(), after.doc().package());
+            if presentation {
+                let changed = presentation::changed(
+                    tree(before, &self.presentation).as_ref(),
+                    tree(after, &self.presentation).as_ref(),
+                );
+                out.presentation.insert(step.step, changed);
+            }
+            if comments {
+                out.comments
+                    .insert(step.step, comments::changes(&self.comments, before, after));
+            }
         }
         out
     }
 
     /// Whether `step` touched what their version changes: it read or wrote a part theirs
-    /// takes whole or removes, or changed in the presentation part what theirs changed
-    /// (`presentation`: what each step changed there, [`Arrival::presentation_steps`]). A
+    /// takes whole or removes, or changed in the presentation part or a comments part what
+    /// theirs changed (`since`: what each step changed there, [`Arrival::steps_since`]). A
     /// step that read by a condition touches it.
-    pub(crate) fn touches(
-        &self,
-        step: &StepInfo<DeckKey>,
-        conditioned: bool,
-        presentation: &BTreeMap<Seq, BTreeSet<String>>,
-    ) -> bool {
+    pub(crate) fn touches(&self, step: &StepInfo<DeckKey>, conditioned: bool, since: &Since) -> bool {
         if conditioned {
             return true;
         }
@@ -317,12 +345,21 @@ impl Arrival {
                 return true;
             }
         }
-        let wrote_presentation = step
-            .writes
-            .keys()
-            .is_some_and(|keys| keys.contains(&DeckKey::Part(self.presentation.clone())));
+        // a comment both changed, or one in a thread one side removed
+        for (part, theirs) in &self.comments_changed {
+            if writes.contains(&DeckKey::Part(part.clone()))
+                && since
+                    .comments
+                    .get(&step.step)
+                    .is_none_or(|ours| ours.get(part).is_some_and(|ours| ours.meets(theirs)))
+            {
+                return true;
+            }
+        }
+        let wrote_presentation = writes.contains(&DeckKey::Part(self.presentation.clone()));
         if wrote_presentation && !self.presentation_changed.is_empty() {
-            return presentation
+            return since
+                .presentation
                 .get(&step.step)
                 .is_none_or(|changed| !changed.is_disjoint(&self.presentation_changed));
         }
@@ -343,6 +380,7 @@ impl Arrival {
                 self.moved_ours(tx, name)?;
             }
         }
+        self.comments_apart(tx, on)?;
         let order = [
             How::Removed,
             How::Whole,
@@ -369,6 +407,7 @@ impl Arrival {
                         renumbered.extend(self.shapes_landed(tx, name, unchanged)?);
                         continue;
                     }
+                    How::Comments => continue,
                     How::Whole | How::Added => None,
                     How::App => {
                         tx.write(DeckChange::AppBase(self.from.clone()))?;
@@ -405,11 +444,40 @@ impl Arrival {
                 tx.write(change)?;
             }
         }
+        comments::landed(tx, on, &self.from, &self.comments)?;
         let seen = self.ids();
         if !seen.is_empty() {
             tx.write(DeckChange::Seen(seen))?;
         }
         self.renumbered = renumbered;
+        Ok(())
+    }
+
+    /// Each comments part both added since the base (`on`) for two slides: ours moved out of
+    /// the way, theirs taken whole, not merged by comment.
+    fn comments_apart(&mut self, tx: &mut Txn<'_, DeckDoc>, on: &Package) -> Result<(), Unlanded> {
+        let apart: Vec<String> = self
+            .comments
+            .iter()
+            .filter(|(name, kind)| {
+                **kind == Kind::Threads
+                    && !on.has_part(name)
+                    && tx.doc().package().has_part(name)
+                    && self.from.has_part(name)
+                    && !comments::one_slides(tx.doc().package(), &self.from, name)
+            })
+            .map(|(name, _)| name.clone())
+            .collect();
+        for name in apart {
+            self.moved_ours(tx, &name)?;
+            self.comments.remove(&name);
+            self.comments_changed.remove(&name);
+            for (part, how) in &mut self.parts {
+                if *part == name {
+                    *how = How::Added;
+                }
+            }
+        }
         Ok(())
     }
 
@@ -506,6 +574,20 @@ impl Arrival {
     }
 }
 
+/// Each slide part's `sldId`, in the base `on` or theirs `from`.
+fn slide_ids(on: &Package, from: &Package) -> BTreeMap<String, u32> {
+    [on, from]
+        .into_iter()
+        .filter_map(|package| Deck::read(package.clone()).ok())
+        .flat_map(|deck| {
+            deck.slides()
+                .iter()
+                .map(|s| (normalize(&s.part), s.id))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
 /// How a slide both have is taken.
 enum Taken {
     /// By shape.
@@ -548,10 +630,14 @@ fn by_shape(name: &str, base: Option<Tree>, theirs: Option<Tree>) -> Taken {
     let sheet = DeckKey::Sheet(name.to_owned());
     let mut keys = Vec::new();
     let mut touched = BTreeSet::new();
-    for (_, written) in &keyed {
+    let mut on = base.clone();
+    for (patch, written) in &keyed {
         // a change outside the shape tree writes the sheet alone; members added, removed or
-        // moved write it with their own keys, and meet only where a shape is both sides'
-        let outside = written.iter().all(|key| *key == sheet);
+        // moved write it with their own keys, and meet only where a shape is both sides'; a
+        // comment's `commentRel` extension is bookkeeping, and meets nothing
+        let bookkeeping = comments::rel_only(&on, patch);
+        on = patch.apply(&on).unwrap_or(on);
+        let outside = !bookkeeping && written.iter().all(|key| *key == sheet);
         for key in written {
             if !keys.contains(key) {
                 keys.push(key.clone());

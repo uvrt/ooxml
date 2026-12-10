@@ -339,6 +339,194 @@ fn a_comment_on_one_side_and_a_new_slide_on_the_other_keep_their_own_relationshi
     }
 }
 
+/// A thread by `author` saying `text` on `target`: its address.
+fn comment_on(s: &Session, doc: &str, author: &str, target: &str, text: &str) -> String {
+    let reply = call(
+        s,
+        "ppt_comments",
+        json!({"doc": doc, "action": "add", "author": author, "items": [{"target": target, "text": text}]}),
+    );
+    ok(&reply);
+    reply["created"][0].as_str().unwrap().to_owned()
+}
+
+fn comment(s: &Session, doc: &str, action: &str, author: &str, comment: &str, text: &str) {
+    ok(&call(
+        s,
+        "ppt_comments",
+        json!({"doc": doc, "action": action, "author": author, "items": [{"comment": comment, "text": text}]}),
+    ));
+}
+
+/// A thread as `(author, text, [(reply author, reply text)])`.
+type Listed = (String, String, Vec<(String, String)>);
+
+/// Each thread of the deck, in order.
+fn threads_of(deck: &Deck) -> Vec<Listed> {
+    ooxml_slides::comments::threads(deck.package(), deck.presentation(), deck.slides())
+        .unwrap()
+        .into_iter()
+        .map(|t| {
+            let replies = t.replies.into_iter().map(|r| (r.author, r.text)).collect();
+            (t.author, t.text, replies)
+        })
+        .collect()
+}
+
+/// How many times the first slide's part names its comments part.
+fn comment_rels(deck: &Deck) -> usize {
+    part_text(deck, SLIDE).matches("commentRel").count()
+}
+
+/// Threads added to one slide on both sides (each side's first: both make the slide's
+/// comments part, its relationship and its extension) are both kept, in one part named once
+/// by the slide, by both authors (the #741 (f) authors defect: their authors part taken whole
+/// lost ours); nothing is handed back. At one moment, theirs first.
+#[test]
+fn threads_both_sides_added_to_one_slide_are_both_kept_with_both_authors() {
+    let s = session();
+    let d = open(&s, DECK);
+    let base = token(&s, &d);
+    let bytes = s.save(&d).unwrap();
+    comment_on(&s, &d.to_string(), "Our Reviewer", "s:256", "ours");
+    let file = theirs(&bytes, |o, doc| {
+        comment_on(o, doc, "Their Reviewer", "256.2", "theirs");
+    });
+    let done = refresh(&s, &d, &base, file).unwrap();
+    assert!(done.handed_back.is_empty(), "{:?}", done.handed_back);
+    let deck = saved(&s, &d);
+    assert_eq!(
+        threads_of(&deck),
+        [("Their Reviewer", "theirs"), ("Our Reviewer", "ours")].map(|(a, t)| (a.to_owned(), t.to_owned(), Vec::new()))
+    );
+    assert_eq!(comment_rels(&deck), 1);
+    let parts: Vec<String> = deck
+        .package()
+        .part_names()
+        .into_iter()
+        .filter(|p| p.starts_with("ppt/comments/"))
+        .collect();
+    assert_eq!(parts, ["ppt/comments/modernComment_100_0.xml"]);
+    // a new thread still goes in the one part
+    comment_on(&s, &d.to_string(), "Our Reviewer", "s:256", "after");
+    assert_eq!(threads_of(&saved(&s, &d)).len(), 3);
+}
+
+/// Their thread on a slide, and our new shape and our thread on it (each reading the slide by
+/// its extensions and the shape it names): all stand; their `commentRel` extension is not a
+/// change of the slide that meets ours.
+#[test]
+fn their_thread_and_our_shapes_and_threads_on_one_slide_all_stand() {
+    let s = session();
+    let d = open(&s, DECK);
+    comment_on(&s, &d.to_string(), "Base", "s:256", "base");
+    let base = token(&s, &d);
+    let bytes = s.save(&d).unwrap();
+    add_box(&s, &d.to_string(), 256, "our box");
+    comment_on(&s, &d.to_string(), "Our Reviewer", "256.2", "ours");
+    let file = theirs(&bytes, |o, doc| {
+        set_text(o, doc, "256.1", "their title");
+        comment_on(o, doc, "Their Reviewer", "s:256", "theirs");
+    });
+    let done = refresh(&s, &d, &base, file).unwrap();
+    assert!(done.handed_back.is_empty(), "{:?}", done.handed_back);
+    let deck = saved(&s, &d);
+    let texts: Vec<String> = threads_of(&deck).into_iter().map(|t| t.1).collect();
+    assert_eq!(texts, ["base", "theirs", "ours"]);
+    let slide = part_text(&deck, SLIDE);
+    assert!(slide.contains("our box") && slide.contains("their title"), "{slide}");
+    assert_eq!(comment_rels(&deck), 1);
+}
+
+/// One thread replied on both sides keeps both replies, in time order (theirs first at one
+/// moment); a reply of ours to a thread they deleted is handed back, and the thread is gone.
+#[test]
+fn replies_on_both_sides_are_kept_and_one_to_a_thread_they_deleted_is_handed_back() {
+    for deleted in [false, true] {
+        let s = session();
+        let d = open(&s, DECK);
+        let thread = comment_on(&s, &d.to_string(), "Base", "s:256", "question");
+        let other = comment_on(&s, &d.to_string(), "Base", "256.2", "another");
+        let base = token(&s, &d);
+        let bytes = s.save(&d).unwrap();
+        comment(&s, &d.to_string(), "reply", "Our Reviewer", &thread, "our answer");
+        let file = theirs(&bytes, |o, doc| {
+            if deleted {
+                ok(&call(
+                    o,
+                    "ppt_comments",
+                    json!({"doc": doc, "action": "delete", "items": [{"comment": thread}]}),
+                ));
+            } else {
+                comment(o, doc, "reply", "Their Reviewer", &thread, "their answer");
+            }
+        });
+        let done = refresh(&s, &d, &base, file).unwrap();
+        let deck = saved(&s, &d);
+        if deleted {
+            assert_eq!(done.handed_back.len(), 1, "{:?}", done.handed_back);
+            assert_eq!(
+                threads_of(&deck),
+                [("Base".to_owned(), "another".to_owned(), Vec::new())]
+            );
+            continue;
+        }
+        assert!(done.handed_back.is_empty(), "{:?}", done.handed_back);
+        let replies = [("Their Reviewer", "their answer"), ("Our Reviewer", "our answer")]
+            .map(|(a, t)| (a.to_owned(), t.to_owned()))
+            .to_vec();
+        assert_eq!(
+            threads_of(&deck),
+            [
+                ("Base".to_owned(), "question".to_owned(), replies),
+                ("Base".to_owned(), "another".to_owned(), Vec::new())
+            ]
+        );
+        let _ = other;
+    }
+}
+
+/// Their last thread on a slide deleted while ours added one there: ours stays, its part
+/// still related, declared and named by the slide; with nothing of ours, the slide's comments
+/// go with theirs.
+#[test]
+fn a_slide_whose_threads_they_deleted_keeps_ours_wired() {
+    for ours in [true, false] {
+        let s = session();
+        let d = open(&s, DECK);
+        let thread = comment_on(&s, &d.to_string(), "Base", "s:256", "base");
+        let base = token(&s, &d);
+        let bytes = s.save(&d).unwrap();
+        if ours {
+            comment_on(&s, &d.to_string(), "Our Reviewer", "s:256", "ours");
+        } else {
+            add_box(&s, &d.to_string(), 256, "our box");
+        }
+        let file = theirs(&bytes, |o, doc| {
+            ok(&call(
+                o,
+                "ppt_comments",
+                json!({"doc": doc, "action": "delete", "items": [{"comment": thread}]}),
+            ));
+        });
+        let done = refresh(&s, &d, &base, file).unwrap();
+        assert!(done.handed_back.is_empty(), "{:?}", done.handed_back);
+        let deck = saved(&s, &d);
+        let texts: Vec<String> = threads_of(&deck).into_iter().map(|t| t.1).collect();
+        let types = part_text(&deck, "[Content_Types].xml");
+        if ours {
+            assert_eq!(texts, ["ours"]);
+            assert_eq!(comment_rels(&deck), 1);
+            assert!(types.contains("modernComment_100_0.xml"), "{types}");
+        } else {
+            assert!(texts.is_empty());
+            assert_eq!(comment_rels(&deck), 0);
+            assert!(!types.contains("modernComment"), "{types}");
+            assert!(part_text(&deck, SLIDE).contains("our box"));
+        }
+    }
+}
+
 #[test]
 fn two_shapes_of_one_slide_changed_on_the_two_sides_both_stand() {
     let s = session();
@@ -524,6 +712,119 @@ fn merged_decks_for_the_probe() {
                 let end = start + xml[start..].find("</p:sp>").unwrap() + "</p:sp>".len();
                 let copy = xml[start..end].replacen(r#"id="2""#, r#"id="9""#, 1);
                 xml.replace("</p:spTree>", &format!("{copy}</p:spTree>"))
+            })
+        },
+    );
+}
+
+/// `bytes` with the part `part`'s text as `edit` makes it, saved.
+fn part_edited(bytes: &[u8], part: &str, edit: impl Fn(String) -> String) -> Vec<u8> {
+    let package = Package::open(Arc::from(bytes), &ooxml_base::Limits::default()).unwrap();
+    let xml = String::from_utf8(package.read(part).unwrap().unwrap().to_vec()).unwrap();
+    let tree = ooxml_xml::parse(edit(xml).as_bytes(), &ooxml_xml::Limits::default()).unwrap();
+    package.with_tree(part, tree).unwrap().save().unwrap()
+}
+
+/// What a merged deck's base holds (a thread's address, or nothing), what ours does on it, and
+/// their file made from it.
+type Before<'a> = dyn Fn(&Session, &str) -> String + 'a;
+type Ours<'a> = dyn Fn(&Session, &str, &str) + 'a;
+type Their<'a> = dyn Fn(&[u8], &str) -> Vec<u8> + 'a;
+
+/// The deck `before` makes, `ours` done on it and `file` (theirs, made from it) taken in with
+/// nothing handed back, saved in `dir` as `<name>.pptx`.
+fn merged_deck(dir: &std::path::Path, name: &str, before: &Before<'_>, ours: &Ours<'_>, file: &Their<'_>) {
+    let s = session();
+    let d = open(&s, DECK);
+    let thread = before(&s, &d.to_string());
+    let base = token(&s, &d);
+    let bytes = s.save(&d).unwrap();
+    ours(&s, &d.to_string(), &thread);
+    let done = refresh(&s, &d, &base, file(&bytes, &thread)).unwrap();
+    assert!(done.handed_back.is_empty(), "{name}: {:?}", done.handed_back);
+    std::fs::write(dir.join(format!("{name}.pptx")), s.save(&d).unwrap()).unwrap();
+}
+
+/// The decks the comments probe opens in PowerPoint (`comments_probe.py merged <dir>`): each
+/// merged by comment here, written to the folder `OOXML_MERGED_DECKS` names -- threads both
+/// sides added to one slide (theirs created later, earlier, and at our moment), one thread
+/// replied on both sides, their last thread deleted beside ours, their thread beside our
+/// shape and thread.
+#[test]
+#[ignore = "writes the probe's decks: OOXML_MERGED_DECKS=<dir> cargo test -- --ignored merged_comment_decks"]
+fn merged_comment_decks_for_the_probe() {
+    const COMMENTS: &str = "ppt/comments/modernComment_100_0.xml";
+    let dir = std::path::PathBuf::from(std::env::var("OOXML_MERGED_DECKS").expect("OOXML_MERGED_DECKS"));
+    std::fs::create_dir_all(&dir).unwrap();
+    let merged = |name: &str, before: &Before<'_>, ours: &Ours<'_>, file: &Their<'_>| {
+        merged_deck(&dir, name, before, ours, file)
+    };
+    let nothing = |_: &Session, _: &str| String::new();
+    let base_thread = |s: &Session, d: &str| comment_on(s, d, "Base Reviewer", "s:256", "A thread both reply to");
+    for (name, created) in [
+        ("both-added-theirs-later", Some("2030-06-01T09:00:00.000")),
+        ("both-added-theirs-earlier", Some("1960-06-01T09:00:00.000")),
+        ("both-added-one-moment", None),
+    ] {
+        merged(
+            name,
+            &nothing,
+            &|s, d, _| {
+                comment_on(s, d, "Our Reviewer", "s:256", "Our thread on the slide");
+                comment_on(s, d, "Our Reviewer", "256.3", "Our thread on a shape");
+            },
+            &|bytes, _| {
+                let made = theirs(bytes, |o, doc| {
+                    comment_on(o, doc, "Their Reviewer", "256.2", "Their thread on the title");
+                });
+                match created {
+                    Some(at) => part_edited(&made, COMMENTS, |xml| {
+                        let start = xml.find("created=\"").unwrap() + "created=\"".len();
+                        let end = start + xml[start..].find('"').unwrap();
+                        format!("{}{at}{}", &xml[..start], &xml[end..])
+                    }),
+                    None => made,
+                }
+            },
+        );
+    }
+    merged(
+        "both-replied",
+        &base_thread,
+        &|s, d, thread| comment(s, d, "reply", "Our Reviewer", thread, "Our answer"),
+        &|bytes, thread| {
+            theirs(bytes, |o, doc| {
+                comment(o, doc, "reply", "Their Reviewer", thread, "Their answer")
+            })
+        },
+    );
+    merged(
+        "theirs-deleted-ours-added",
+        &base_thread,
+        &|s, d, _| {
+            comment_on(s, d, "Our Reviewer", "s:256", "Our thread after theirs went");
+        },
+        &|bytes, thread| {
+            theirs(bytes, |o, doc| {
+                ok(&call(
+                    o,
+                    "ppt_comments",
+                    json!({"doc": doc, "action": "delete", "items": [{"comment": thread}]}),
+                ));
+            })
+        },
+    );
+    merged(
+        "thread-and-shapes",
+        &base_thread,
+        &|s, d, _| {
+            add_box(s, d, 256, "our box");
+            comment_on(s, d, "Our Reviewer", "256.2", "Our thread on the title");
+        },
+        &|bytes, _| {
+            theirs(bytes, |o, doc| {
+                set_text(o, doc, "256.1", "Their title");
+                comment_on(o, doc, "Their Reviewer", "s:256", "Their thread on the slide");
             })
         },
     );

@@ -30,7 +30,9 @@
 //! versions come in by shape, the writers' steps on the slide's other shapes kept. Since
 //! CF-D2 PR3 both mixes spread over the tools that read by shape: text formatted or written as
 //! paragraphs, shapes moved or filled, restacked, aligned, grouped and ungrouped, tables'
-//! rows and cells changed, and new shapes with a paragraph or fitted to their text.
+//! rows and cells changed, and new shapes with a paragraph or fitted to their text. Since
+//! CF-D3 the other editor also comments ([`comment_call`]: a thread on a slide or a shape, or
+//! a reply), and the writers reply as well as comment: both sides' comments merge by comment.
 
 use crate::common::{session, DECK};
 use ooxml_opc::Package;
@@ -115,10 +117,10 @@ fn their_file(bytes: &Arc<[u8]>, rng: &mut Rng) -> Arc<[u8]> {
     let other = session();
     let doc = other.open(Arc::clone(bytes), DocKind::Pptx, "theirs.pptx").unwrap();
     for n in 0..20 {
-        let op = if rng.below(10) < 7 {
-            shape_call(&other, &doc, rng, n)
-        } else {
-            real_call(&other, &doc, rng, "their writer", n)
+        let op = match rng.below(10) {
+            0..7 => shape_call(&other, &doc, rng, n),
+            7 => comment_call(&other, &doc, rng, n),
+            _ => real_call(&other, &doc, rng, "their writer", n),
         };
         if op.0 != "undo" && run(&other, "their writer", &op).is_some() {
             break;
@@ -164,6 +166,52 @@ fn shape_call(session: &Session, doc: &DocId, rng: &mut Rng, n: usize) -> Op {
         _ => arrange_call(rng, &d, (target, target), None),
     };
     Op(name.into(), arguments)
+}
+
+/// Another editor's comment (CF-D3): a reply to a thread the deck has, else a new thread on a
+/// slide or one of its shapes.
+fn comment_call(session: &Session, doc: &DocId, rng: &mut Rng, n: usize) -> Op {
+    let head = session.snapshot(doc).unwrap();
+    let deck = Deck::read(head.package().clone()).unwrap();
+    let d = doc.to_string();
+    let text = format!("their comment {n}");
+    if let Some(reply) = reply_call(&deck, rng, &d, "their writer", &text) {
+        return reply;
+    }
+    let Some(slide) = deck.slides().get(rng.below(deck.slides().len().max(1))) else {
+        return Op(
+            "ppt_add_slide".into(),
+            serde_json::json!({"doc": d, "layout": "Authoring Contract Layout"}),
+        );
+    };
+    let tree = head.package().tree(&slide.part).unwrap().unwrap();
+    let index = ShapeIndex::of_part(tree.root());
+    let mut targets: Vec<String> = index
+        .shapes()
+        .iter()
+        .filter(|s| s.path.len() == 1)
+        .map(|s| format!("{}.{}", slide.id, s.local))
+        .collect();
+    targets.push(format!("s:{}", slide.id));
+    let target = &targets[rng.below(targets.len())];
+    Op(
+        "ppt_comments".into(),
+        serde_json::json!({"doc": d, "action": "add", "author": "their writer", "items": [{"target": target, "text": text}]}),
+    )
+}
+
+/// A reply by `author` to a thread of `deck` (one time in two where it has one).
+fn reply_call(deck: &Deck, rng: &mut Rng, d: &str, author: &str, text: &str) -> Option<Op> {
+    let threads = ooxml_slides::comments::threads(deck.package(), deck.presentation(), deck.slides()).ok()?;
+    let modern: Vec<&ooxml_slides::comments::Thread> = threads.iter().filter(|t| !t.legacy).collect();
+    if modern.is_empty() || rng.below(2) == 0 {
+        return None;
+    }
+    let thread = modern[rng.below(modern.len())];
+    Some(Op(
+        "ppt_comments".into(),
+        serde_json::json!({"doc": d, "action": "reply", "author": author, "items": [{"comment": thread.address, "text": text}]}),
+    ))
 }
 
 /// A new shape on the slide `sid`: a text box of plain text, of a paragraph, or fitted to
@@ -358,10 +406,13 @@ fn real_call(session: &Session, doc: &DocId, rng: &mut Rng, writer: &str, n: usi
             serde_json::json!({"doc": d, "targets": [target], "action": "delete"}),
         ),
         62..74 => slide_call(rng, pick, (&d, &sid, &text), slides.len(), &charts).unwrap_or_else(set_text),
-        74..80 => (
-            "ppt_comments",
-            serde_json::json!({"doc": d, "action": "add", "author": writer, "items": [{"target": target, "text": text}]}),
-        ),
+        74..80 => match reply_call(&deck, rng, &d, writer, &text) {
+            Some(op) => return op,
+            None => (
+                "ppt_comments",
+                serde_json::json!({"doc": d, "action": "add", "author": writer, "items": [{"target": target, "text": text}]}),
+            ),
+        },
         80..90 => ("undo", serde_json::json!({"doc": d})),
         _ => ("undo", serde_json::json!({"doc": d, "redo": true})),
     };
