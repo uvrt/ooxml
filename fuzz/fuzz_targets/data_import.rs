@@ -1,7 +1,8 @@
 //! The data importer (`ooxml-data`): any bytes, read as CSV, TSV, JSON or headerless CSV
 //! (the first byte's low two bits), plain or zstd, under small limits. An import either
 //! builds a store whose every table opens and reads back, each child's `#parent` a row of
-//! its parent, or is refused with an error; it never panics.
+//! its parent, and each expanded column of JSON cells replaced by what it expands to, or is
+//! refused with an error; it never panics.
 #![no_main]
 
 use arrow_array::cast::AsArray;
@@ -42,6 +43,11 @@ fuzz_target!(|data: &[u8]| {
     let Ok(cache) = CacheDir::new(&dir, limits) else { return };
     if let Ok(imported) = cache.import_reader(export, &import) {
         let store = &imported.store;
+        // An expanded column is no longer a root column: its dotted and count columns are.
+        let root = store.root().schema();
+        for (place, name) in &imported.report.expanded {
+            assert!(*place >= 1 && root.field_with_name(name).is_err(), "an expanded column is replaced");
+        }
         for table in store.tables() {
             // A child's parent rows are rows of its parent.
             let parent_rows = table.parent().map(|p| store.table(p).map(|p| p.rows()));

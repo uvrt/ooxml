@@ -252,6 +252,54 @@ pub fn write_nested_ndjson(out: &mut impl std::io::Write, parents: usize) {
     }
 }
 
+/// `rows` made-up resources as CSV, like a Resource Graph export: an id, a type and a
+/// region, and a `properties` column of JSON. Nine rows in ten hold an object (a SKU, 1 to
+/// 4 rules, each with 1 to 3 ports, and 0 to 2 tags); every tenth an array of 1 to 3 scopes.
+pub fn write_csv_with_json(out: &mut impl std::io::Write, rows: usize) {
+    let mut rng = Rng(0xD1B5_4A32_D192_ED03);
+    let regions = ["westeurope", "northeurope", "eastus", "westus2"];
+    writeln!(out, "id,type,location,properties").unwrap();
+    for i in 0..rows {
+        let json = if i % 10 == 9 {
+            let scopes: Vec<String> = (0..1 + rng.next() % 3)
+                .map(|s| format!("\"/subscriptions/{}/rg-{s}\"", i % 97))
+                .collect();
+            format!("[{}]", scopes.join(","))
+        } else {
+            let rules: Vec<String> = (0..1 + rng.next() % 4)
+                .map(|r| {
+                    let ports: Vec<String> = (0..1 + rng.next() % 3)
+                        .map(|_| (rng.next() % 65_536).to_string())
+                        .collect();
+                    let access = if rng.next().is_multiple_of(4) { "Deny" } else { "Allow" };
+                    format!(
+                        "{{\"name\":\"rule-{r}\",\"priority\":{},\"access\":\"{access}\",\"ports\":[{}]}}",
+                        100 + r * 10,
+                        ports.join(",")
+                    )
+                })
+                .collect();
+            let tags: Vec<String> = (0..rng.next() % 3)
+                .map(|t| format!("\"team-{}\"", (i + t as usize) % 40))
+                .collect();
+            format!(
+                "{{\"sku\":{{\"name\":\"Standard\",\"tier\":{}}},\"provisioned\":{},\"rules\":[{}],\"tags\":[{}]}}",
+                1 + rng.next() % 3,
+                rng.next().is_multiple_of(2),
+                rules.join(","),
+                tags.join(",")
+            )
+        };
+        writeln!(
+            out,
+            "res-{i},microsoft.network/networksecuritygroups,{},\"{}\"",
+            regions[i % regions.len()],
+            json.replace('"', "\"\"")
+        )
+        .unwrap();
+    }
+}
+
 fn serde_json_string(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }

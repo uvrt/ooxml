@@ -6,9 +6,9 @@
 //! OOXML_DATA_DROP_CACHES=1 cargo test --release -p ooxml-data --test bench -- --ignored --nocapture
 //! ```
 //!
-//! The same job imports a made-up 1M x 12 CSV export, and a made-up nested NDJSON export
-//! of 100,000 parents with child and grandchild arrays, with their times and peak memory as
-//! limits.
+//! The same job imports a made-up 1M x 12 CSV export, a made-up nested NDJSON export of
+//! 100,000 parents with child and grandchild arrays, and a made-up CSV export of 200,000
+//! rows with a column of JSON, with their times and peak memory as limits.
 //!
 //! Each measurement prints one `BENCH` line with its limit.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
@@ -262,6 +262,13 @@ const NESTED_PEAK_MB: f64 = 39.0;
 /// The nested export's parents.
 const NESTED_PARENTS: usize = 100_000;
 
+/// An import of the made-up CSV export with a JSON column (200,000 rows) from a path.
+const CELLS_S: f64 = 10.0;
+/// Its peak resident memory, in a fresh process.
+const CELLS_PEAK_MB: f64 = 200.0;
+/// The rows of the CSV export with a JSON column.
+const CELLS_ROWS: usize = 200_000;
+
 /// The environment variable naming the export and the cache `import_child` imports into.
 const IMPORT_CHILD: &str = "OOXML_DATA_BENCH_IMPORT";
 
@@ -278,6 +285,9 @@ fn import(scratch: &Scratch) {
     drop(out);
     let mut out = std::io::BufWriter::new(std::fs::File::create(scratch.0.join("nested.ndjson")).unwrap());
     common::write_nested_ndjson(&mut out, NESTED_PARENTS);
+    drop(out);
+    let mut out = std::io::BufWriter::new(std::fs::File::create(scratch.0.join("cells.csv")).unwrap());
+    common::write_csv_with_json(&mut out, CELLS_ROWS);
     drop(out);
     let mb = std::fs::metadata(&csv).unwrap().len() as f64 / 1048576.0;
     bench("import_export_mb", mb, "MB", None);
@@ -321,6 +331,30 @@ fn import(scratch: &Scratch) {
         assert!(
             mb <= NESTED_PEAK_MB,
             "the nested import's peak was {mb} MB, past {NESTED_PEAK_MB} MB"
+        );
+    }
+
+    let mb = std::fs::metadata(scratch.0.join("cells.csv")).unwrap().len() as f64 / 1048576.0;
+    bench("cells_export_mb", mb, "MB", None);
+    let text = child(scratch, "cells_child");
+    let seconds = value_of(&text, "CELLS_S").unwrap();
+    bench("cells_import_s", seconds, "s", Some(CELLS_S));
+    for table in text.lines().filter_map(|l| l.strip_prefix("TABLE ")) {
+        println!("BENCH cells table {table}");
+    }
+    let peak = value_of(&text, "PEAK_MB");
+    match peak {
+        Some(mb) => bench("cells_peak_rss_mb", mb, "MB", Some(CELLS_PEAK_MB)),
+        None => println!("BENCH cells_peak_rss_mb: not measured (no /proc)"),
+    }
+    assert!(
+        seconds <= CELLS_S,
+        "the JSON-cell import took {seconds} s, past {CELLS_S} s"
+    );
+    if let Some(mb) = peak {
+        assert!(
+            mb <= CELLS_PEAK_MB,
+            "the JSON-cell import's peak was {mb} MB, past {CELLS_PEAK_MB} MB"
         );
     }
 }
@@ -424,6 +458,51 @@ fn nested_child() {
         );
     }
     println!("NESTED_S {seconds}");
+    if let Some(peak) = peak {
+        println!("PEAK_MB {peak}");
+    }
+}
+
+/// `import`'s third child process: imports the CSV export with a JSON column, and prints its
+/// time, its tables and its peak memory. Does nothing unless `OOXML_DATA_BENCH_IMPORT` names
+/// a scratch directory.
+#[test]
+#[ignore = "run by the benchmark as its own process"]
+fn cells_child() {
+    let Some(dir) = std::env::var_os(IMPORT_CHILD) else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(dir);
+    let cache = ooxml_data::CacheDir::new(dir.join("cells"), Limits::default()).unwrap();
+    let csv = ooxml_data::Import::new(ooxml_data::Format::Csv);
+    let start = Instant::now();
+    let imported = cache.import_path(&dir.join("cells.csv"), &csv).unwrap();
+    let seconds = start.elapsed().as_secs_f64();
+    let peak = peak_mb();
+    assert_eq!(imported.store.root().rows(), CELLS_ROWS as u64);
+    assert_eq!(imported.report.expanded, [(4, "properties".to_owned())]);
+    let mut names: Vec<&str> = imported.store.tables().map(ooxml_data::Table::name).collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        [
+            "root",
+            "root.properties",
+            "root.properties.rules",
+            "root.properties.rules.ports",
+            "root.properties.tags"
+        ]
+    );
+    println!();
+    for table in imported.store.tables() {
+        println!(
+            "TABLE {} = {} rows, {} chunks",
+            table.name(),
+            table.rows(),
+            table.chunk_rows().len()
+        );
+    }
+    println!("CELLS_S {seconds}");
     if let Some(peak) = peak {
         println!("PEAK_MB {peak}");
     }

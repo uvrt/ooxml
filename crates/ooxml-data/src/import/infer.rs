@@ -15,6 +15,8 @@
 //! - text: anything else. Dates written for a locale (`12/31/2026`) are text.
 //!
 //! Version 2 (step 3): a JSON array is a child table, no longer one field of JSON text.
+//! Version 3: a delimited export's column whose cells are all JSON objects or arrays is
+//! expanded as JSON is ([`super::cells`]).
 //!
 //! A JSON string is only ever a date, a timestamp or text: the export said string. A
 //! column's type covers every value it has: integers with floats are floats when every
@@ -27,7 +29,7 @@ use serde_json::Number;
 use std::borrow::Cow;
 
 /// The version of these rules: a change to any of them changes every import's key.
-pub(crate) const RULES_VERSION: u32 = 2;
+pub(crate) const RULES_VERSION: u32 = 3;
 
 /// One field as a reader found it.
 #[derive(Debug, Clone)]
