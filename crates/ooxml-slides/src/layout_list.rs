@@ -16,7 +16,7 @@ use crate::layout_change::with_layout;
 use crate::new_parts::layout::{custom_layout, Placeholders};
 use crate::new_parts::{p, unwritable, CT, R, REL};
 use crate::SlidesError;
-use ooxml_opc::release::release;
+use ooxml_opc::release::{release, Released};
 use ooxml_opc::write::{unused_name, with_copy_sharing, with_override, with_relationship, Copied};
 use ooxml_opc::{OpcError, Package};
 use ooxml_xml::owned::Owned;
@@ -176,7 +176,8 @@ pub fn with_layout_renamed(package: &Package, layout: &str, name: &str) -> Resul
 
 /// `package` without the layout `layout` of `master`: each slide part of `moving` put on
 /// `onto` first (its layout relationship pointed there), then its `sldLayoutId`, the master's
-/// relationship to it and the parts only that led to.
+/// relationship to it and the parts only that led to -- as the release says, with what it
+/// decided on ([`ooxml_opc::release::Released`]), which an edit that commits it has read.
 ///
 /// # Errors
 /// The package's, where a part is not XML.
@@ -186,7 +187,7 @@ pub fn without_layout(
     layout: &str,
     moving: &[&str],
     onto: Option<&str>,
-) -> Result<Package, SlidesError> {
+) -> Result<Released, SlidesError> {
     let mut out = package.clone();
     if let Some(onto) = onto {
         for slide in moving {
@@ -194,7 +195,8 @@ pub fn without_layout(
         }
     }
     let Some(rel_id) = entry_of(&out, master, layout)? else {
-        return Ok(out);
+        // not listed: nothing released
+        return Ok(release(&out, master, &[])?);
     };
     let tree = out
         .tree(master)?
@@ -210,7 +212,7 @@ pub fn without_layout(
         }
     }
     let out = out.with_tree(master, tree.with_root(Arc::new(root.close())))?;
-    Ok(release(&out, master, &[rel_id])?.package)
+    Ok(release(&out, master, &[rel_id])?)
 }
 
 /// The relationship id of the master's `sldLayoutId` listing the layout part `layout`.

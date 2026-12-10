@@ -141,3 +141,72 @@ fn versions_share_the_reads_of_the_parts_they_share() {
     assert!(!Arc::ptr_eq(&before, &after));
     assert_eq!(*before, *after);
 }
+
+/// What a deck reads of its package's structure, to compare two reads by.
+fn structure(deck: &Deck) -> String {
+    let kinds = [
+        PartKind::Presentation,
+        PartKind::Slide,
+        PartKind::Layout,
+        PartKind::Master,
+        PartKind::Notes,
+        PartKind::NotesMaster,
+        PartKind::Theme,
+    ];
+    let parts: Vec<Vec<&str>> = kinds.iter().map(|k| deck.parts(*k).collect()).collect();
+    format!(
+        "{:?} {:?} {:?} {:?} {parts:?} {:?}",
+        deck.presentation(),
+        deck.slides(),
+        deck.size(),
+        deck.title(),
+        deck.links
+    )
+}
+
+#[test]
+fn a_version_is_read_by_the_one_before_where_its_structure_is_the_same() {
+    let before = deck();
+    let edited = |part: &str, old: &str, new: &str| {
+        let text = String::from_utf8(before.package().read(part).unwrap().unwrap().to_vec()).unwrap();
+        assert!(text.contains(old), "{old}");
+        before
+            .package()
+            .with_bytes(part, Arc::from(text.replacen(old, new, 1).into_bytes()))
+    };
+    let cases = [
+        // a slide's content: the structure is the one before's
+        (
+            edited("ppt/slides/slide1.xml", "</p:spTree>", "<!-- x --></p:spTree>"),
+            true,
+        ),
+        // the presentation's size, the core title and a slide's relationships: read again
+        (
+            edited("ppt/presentation.xml", r#"cy="5143500""#, r#"cy="6858000""#),
+            false,
+        ),
+        (
+            edited(
+                "docProps/core.xml",
+                "<dc:creator>",
+                "<dc:title>T</dc:title><dc:creator>",
+            ),
+            false,
+        ),
+        (
+            edited(
+                "ppt/slides/_rels/slide1.xml.rels",
+                "</Relationships>",
+                r#"<Relationship Id="rId99" Type="x/image" Target="../media/none.png"/></Relationships>"#,
+            ),
+            false,
+        ),
+    ];
+    for (n, (package, shared)) in cases.into_iter().enumerate() {
+        let read = Deck::read_from(package.clone(), &before).unwrap();
+        let whole = Deck::read(package).unwrap();
+        assert_eq!(structure(&read), structure(&whole), "case {n}");
+        assert_eq!(Arc::ptr_eq(&read.slides, &before.slides), shared, "case {n}");
+        assert!(read.package().same_parts(whole.package()), "case {n}");
+    }
+}

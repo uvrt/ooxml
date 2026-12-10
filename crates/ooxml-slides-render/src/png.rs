@@ -240,8 +240,26 @@ impl SlideRaster {
         self.raster_held(held, fit)?.png_as(PngEncoding::Fast)
     }
 
-    /// A slide with its pictures held drawn at `fit`.
+    /// A slide with its pictures held drawn at `fit`: a width or height asked is written on
+    /// the root first, the other in the page's proportions, as the document drawn at that size
+    /// says it ([`crate::document::resized`]), so the pixels are the size the SVG states, not
+    /// the rasteriser's scaling of its rounded own size (1240 px wide, a 1754.2 px tall A4 page
+    /// at 150 dpi was 1757 px).
     fn raster_held(&self, mut held: Held, fit: Fit) -> Result<Raster, RasterError> {
+        let asked = match fit {
+            Fit::Width(w) => Some((Some(f64::from(w)), None)),
+            Fit::Height(h) => Some((None, Some(f64::from(h)))),
+            Fit::Original | Fit::Size(..) | Fit::Zoom(_) => None,
+        };
+        let fit = match asked.and_then(|(width, height)| crate::document::resized(&held.svg, width, height)) {
+            Some(Cow::Owned(svg)) => {
+                held.svg = svg;
+                Fit::Original
+            }
+            Some(Cow::Borrowed(_)) => Fit::Original,
+            // no size in pixels on its root: the rasteriser's own scaling
+            None => fit,
+        };
         // the pictures still written as `data:` URIs (a metafile's own) take the passes too
         if let Cow::Owned(svg) = self.srgb.convert(&held.svg) {
             held.svg = svg;
@@ -350,6 +368,31 @@ mod tests {
         for (got, want) in pixels[..4].iter().zip([153u8, 179, 204, 255]) {
             assert!(got.abs_diff(want) <= 1, "{:?}", &pixels[..4]);
         }
+    }
+
+    /// A slide drawn at a width is as tall as its document says at that width, rounded: an A4
+    /// slide (595 x 842 pt, 1754.2 px tall at 150 dpi) 1240 px wide is 1240 x 1755, as
+    /// PowerPoint's page rasterised at 150 dpi is; scaling its 793 x 1123 px own size made it
+    /// 1757. A slide of 595.25 x 841.875 pt is drawn on a 595 x 842 pt page (decision
+    /// slide-page-whole-points-2026-12-10), so 1755 px tall at 150 dpi it is 1240 px wide, not 1241.
+    #[test]
+    fn a_slide_at_a_width_is_its_page_in_proportion() {
+        let raster = SlideRaster::folders(&[], false);
+        let size = |slide: &SlideSvg, fit: Fit| {
+            let held = raster.pictures.hold(&slide.svg, &slide.pictures, prepared);
+            let drawn = raster.raster_held(held, fit).unwrap();
+            (drawn.width(), drawn.height())
+        };
+        let natural = crate::document::tests::sized_slide(7_556_500, 10_693_400, None);
+        assert_eq!(size(&natural, Fit::Width(1240)), (1240, 1755));
+        assert_eq!(size(&natural, Fit::Original), (793, 1123));
+        // drawn at the width it was written at: the same size
+        let wide = crate::document::tests::sized_slide(7_556_500, 10_693_400, Some(1240.0));
+        assert_eq!(size(&wide, Fit::Width(1240)), (1240, 1755));
+        assert_eq!(size(&wide, Fit::Original), (1240, 1755));
+        let quarters = crate::document::tests::sized_slide(10_691_813, 7_559_675, None);
+        assert_eq!(size(&quarters, Fit::Height(1240)), (1755, 1240));
+        assert_eq!(size(&quarters, Fit::Width(1755)), (1755, 1240));
     }
 
     /// A red picture background at `a:alphaModFix` 50 % is drawn half over the white base:

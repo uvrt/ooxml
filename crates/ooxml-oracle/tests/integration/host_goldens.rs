@@ -21,6 +21,8 @@ struct Counts {
     known: u64,
     different: u64,
     waiting: BTreeMap<String, u64>,
+    /// The known differences' entries that admitted a difference (their indices).
+    used: std::collections::BTreeSet<usize>,
 }
 
 /// One stream's cases replayed: its counts and its differences.
@@ -32,7 +34,10 @@ fn replay_stream(replayer: &Replayer, name: &str, path: &Path, every: usize) -> 
             let call = matches!(event["event"].as_str(), Some("call" | "calls" | "change"));
             match outcome {
                 Outcome::Equal if call => counts.equal += 1,
-                Outcome::Known(_) if call => counts.known += 1,
+                Outcome::Known(used) => {
+                    counts.known += u64::from(call);
+                    counts.used.extend(used);
+                }
                 Outcome::Waiting(waits, after) if call => {
                     let key = if after {
                         format!("{} (after)", waits.name())
@@ -95,6 +100,7 @@ fn every_call_the_rust_host_serves_answers_as_recorded() {
         totals.equal += counts.equal;
         totals.known += counts.known;
         totals.different += counts.different;
+        totals.used.extend(&counts.used);
         for (key, n) in &counts.waiting {
             *totals.waiting.entry(key.clone()).or_default() += n;
         }
@@ -104,14 +110,30 @@ fn every_call_the_rust_host_serves_answers_as_recorded() {
                    "waiting": counts.waiting}),
         );
     }
+    // A stale admission: an entry naming a docx stream (by its `stream`) whose calls now answer
+    // as recorded, or that an earlier entry already admits. Only a replay of every case can say.
+    let every_case = every == 1 && only.is_none();
+    let stale: Vec<Value> = replayer
+        .known()
+        .iter()
+        .enumerate()
+        .filter(|(i, entry)| {
+            every_case && entry.stream.as_deref().is_some_and(|s| s.starts_with("docx/")) && !totals.used.contains(i)
+        })
+        .map(|(_, e)| json!({"stream": e.stream, "case": e.case, "case_glob": e.case_glob, "tool": e.tool, "at": e.at}))
+        .collect();
     let summary = json!({"equal": totals.equal, "known": totals.known, "different": totals.different,
-                         "waiting": totals.waiting});
+                         "waiting": totals.waiting, "stale": stale.len()});
     let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("host-replay.json");
-    let written = json!({"summary": summary, "streams": report, "differences": differences});
+    let written = json!({"summary": summary, "streams": report, "differences": differences, "stale": stale});
     std::fs::write(&out, serde_json::to_string_pretty(&written).unwrap()).unwrap();
     eprintln!("host replay: {summary} (report: {})", out.display());
     let shown: Vec<&Value> = differences.iter().take(5).collect();
     assert_eq!(totals.different, 0, "calls that differ from the recording: {shown:#?}");
+    assert!(
+        stale.is_empty(),
+        "known differences that admit no difference any more (remove them): {stale:#?}"
+    );
 }
 
 /// The switch (Phase 3 E1a; user decision 2026-11-25, structured problems): `check`'s

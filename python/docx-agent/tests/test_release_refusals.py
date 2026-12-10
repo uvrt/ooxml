@@ -1,7 +1,7 @@
 """The release notes' refused list holds through the Toolbox (round 60, lane RN): each form
 tools/release_refusals.py lists is a call docx-agent's Toolbox refuses as not supported yet in
 that form (``details.not_supported``), on a made-up document.  A form the Toolbox serves is
-not listed (READER says ``None`` of it), so the notes never send the team away from a call that
+not listed (WORD says ``None`` of it), so the notes never send the team away from a call that
 works.  Every document and value is made up.
 """
 
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import fnmatch
 import io
+import json
 import re
 import sys
 import zipfile
@@ -58,6 +59,11 @@ class Doc:
         text = self.ok("word_read", view="markup").data
         self.tables = re.findall(r"t:[0-9A-F]{8}", text)
         self.paragraphs = re.findall(r"p:[0-9A-F]{8}", text)
+
+    def drawing(self) -> str:
+        """The first drawing ``word_drawings`` lists (its ``d:`` id)."""
+        listed = self.ok("word_drawings", action="list").to_json()
+        return (re.findall(r"\bd:\d+\b", json.dumps(listed.get("data"))) or [""])[0]
 
     def call(self, tool: str, **arguments):
         if tool != "ds_put":
@@ -119,6 +125,19 @@ def _boxed_shape() -> bytes:
     return word_docs.replaced(data, {"word/document.xml": put})
 
 
+def _chart_unread_workbook() -> bytes:
+    """A document whose chart's embedded workbook is not a workbook (not a ZIP), which
+    ``edit_chart`` cannot read to write the chart's values into."""
+    with Toolbox([*TOOLS, ds_put], formats=[FORMAT], groups=GROUPS, workers=0) as toolbox:
+        doc = Doc(toolbox, markdown="Volumes rose all year.\n")
+        doc.ok("edit_chart", target=doc.paragraphs[0], action="add", chart_type="column",
+               categories=["Jan", "Feb"], data=[{"name": "Volume", "values": [120, 135]}])
+        data = word_docs.saved(doc.session, "d1")
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        book = next(name for name in archive.namelist() if name.startswith("word/embeddings/"))
+    return word_docs.replaced(data, {book: b"not a workbook"})
+
+
 def _no_settings() -> bytes:
     return word_docs.replaced(word_docs.blank(), {"word/_rels/document.xml.rels": lambda xml: re.sub(
         r'<Relationship [^>]*settings\.xml"/>', "", xml)})
@@ -126,7 +145,8 @@ def _no_settings() -> bytes:
 
 #: Calls refused in each listed form: (the document's body or bytes, or None for MARKDOWN's;
 #: "shape" for MARKDOWN's with a shape, or a function making the bytes; the tool; its arguments,
-#: ``{t}``, ``{p}`` and ``{h}`` the document's table, a paragraph and the heading's paraId).
+#: ``{t}``, ``{p}``, ``{h}`` and ``{c}`` the document's table, a paragraph, the heading's paraId and its
+#: first drawing).
 CASES = {
     "word_edit_table *": [
         (None, "word_edit_table", {"table": "{t}", "action": "sync", "from": "d:scores/Alpha/rating",
@@ -160,6 +180,10 @@ CASES = {
     "a document without a settings part": [
         (_no_settings, "word_headers_footers", {"section": "s:1", "which": "header", "type": "even",
                                                 "text": "x", "action": "set"})],
+    "edit_chart*": [
+        (_chart_unread_workbook, "edit_chart", {"target": "{c}", "action": "set_value", "series": "Volume",
+                                               "category": "Feb", "value": 140}),
+    ],
     "the section of *: a section given by what a block holds": [
         (None, "word_headers_footers", {"section": "bm:x", "which": "header", "text": "x", "action": "set"})],
 }
@@ -182,7 +206,9 @@ def _filled(value, doc: Doc):
     if isinstance(value, str):
         names = {"t": (doc.tables or [""])[0], "p": (doc.paragraphs or [""])[min(1, len(doc.paragraphs) - 1)],
                  "h": (doc.paragraphs or [""])[0][2:]}
-        return re.sub(r"\{(t|p|h)\}", lambda m: names[m.group(1)], value)
+        if "{c}" in value:
+            names["c"] = doc.drawing()
+        return re.sub(r"\{(t|p|h|c)\}", lambda m: names[m.group(1)], value)
     if isinstance(value, list):
         return [_filled(item, doc) for item in value]
     if isinstance(value, dict):
@@ -191,7 +217,7 @@ def _filled(value, doc: Doc):
 
 
 def test_every_listed_form_has_a_case():
-    listed = {form for form, text in release_refusals.READER.items() if text is not None}
+    listed = {form for form, text in release_refusals.WORD.items() if text is not None}
     assert listed == set(CASES)
 
 

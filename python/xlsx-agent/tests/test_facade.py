@@ -207,6 +207,20 @@ def test_a_workbook_tool_naming_no_document_has_its_dataset_checked_first(toolbo
     assert result.doc is None
 
 
+@pytest.mark.parametrize("name,arguments", [
+    ("xlsx_read", {"target": "Sheet1!A1:B2"}),
+    ("xlsx_query", {"table": "t:Sales"}),
+    ("xlsx_derive", {"from": "t:Sales", "id": "by_region"}),
+])
+def test_a_workbook_read_naming_no_document_and_no_dataset_needs_doc(toolbox, name, arguments):
+    # (as 0.1's workbook_of refused it: invalid_arguments at doc, not a form refused as not supported)
+    result = toolbox.dispatch(toolbox.session(), name, arguments)
+    assert result.error.code == "invalid_arguments", result.error
+    assert result.error.field == "doc"
+    assert result.error.message == "doc names the workbook (only a dataset, d:, needs none)"
+    assert result.error.try_call["arguments"] == {**arguments, "doc": "<doc>"}
+
+
 #: Floats whose shortest text a JSON reader without ``float_roundtrip`` reads one unit in the
 #: last place off (the first, from a dataset 0.1 derived), and some any reader reads right.
 SHORTEST = [0.09930555555555555, 0.30000000000000004, 123456.78901234567, 2.2250738585072014e-308, 0.1]

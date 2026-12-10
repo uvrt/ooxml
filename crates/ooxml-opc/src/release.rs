@@ -37,6 +37,37 @@ pub struct Released {
     /// The parts it read beside: `part` and its relationships, each relationships part that
     /// related to one of [`Released::unreferenced`], and theirs.
     pub read: BTreeSet<String>,
+    /// The extensions (lower case) whose `Default` it kept or dropped as some part, or none,
+    /// is still named with one: each of a part it removed that has a `Default`, but those of
+    /// [`lasting_extensions`]. An edit that commits the release has read which parts are
+    /// named with each.
+    pub extensions: BTreeSet<String>,
+}
+
+/// The extensions (lower case) whose `Default` no release drops: those of the parts no
+/// edit removes, the package's relationships part and its start part (`.rels`, and the
+/// officeDocument target's, `.xml`). A decision that rests on one of their `Default`s
+/// rests on nothing another edit changes.
+#[must_use]
+pub fn lasting_extensions(package: &Package) -> BTreeSet<String> {
+    const START: &str = "/officeDocument";
+    let start = package
+        .relationships("")
+        .ok()
+        .and_then(|rels| {
+            rels.iter()
+                .find(|r| r.rel_type.ends_with(START) && !r.external)
+                .and_then(|r| r.target_part.clone())
+        })
+        .unwrap_or_default();
+    [rels_for(""), start].iter().filter_map(|p| extension_of(p)).collect()
+}
+
+/// `part`'s extension, lower case (`[Content_Types].xml`'s `Default` matches it so).
+#[must_use]
+pub fn extension_of(part: &str) -> Option<String> {
+    let name = part.rsplit('/').next().unwrap_or(part);
+    name.rsplit_once('.').map(|(_, e)| e.to_lowercase())
 }
 
 /// Every attribute value in `root` (ooxml-edit's `referenced_values`: what a relationship
@@ -83,6 +114,7 @@ pub fn release(package: &Package, part: &str, ids: &[String]) -> Result<Released
         removed: BTreeSet::new(),
         unreferenced: BTreeSet::new(),
         read: BTreeSet::from([part.clone(), rels_for(&part)]),
+        extensions: BTreeSet::new(),
     };
     let relationships = package.relationships(&part)?;
     let mut wanted: Vec<&String> = Vec::new();
@@ -212,9 +244,7 @@ fn reap(out: &mut Released, candidates: Vec<String>) -> Result<(), OpcError> {
             let current = out.package.clone();
             out.package = remove_part(&current, path, out)?;
         }
-        if let Some((_, extension)) = path.rsplit_once('.') {
-            extensions.insert(extension.to_lowercase());
-        }
+        extensions.extend(extension_of(path));
     }
     prune_defaults(out, &extensions)
 }
@@ -234,8 +264,25 @@ fn remove_part(package: &Package, path: &str, out: &mut Released) -> Result<Pack
     })
 }
 
-/// The `Default` of each of `extensions` no part has any more, removed.
+/// The `Default` of each of `extensions` no part has any more, removed; each of them with
+/// a `Default` (but a lasting one) decided on, in [`Released::extensions`].
 fn prune_defaults(out: &mut Released, extensions: &BTreeSet<String>) -> Result<(), OpcError> {
+    let lasting = lasting_extensions(&out.package);
+    let declared: HashSet<String> = match out.package.tree(CONTENT_TYPES_PART)? {
+        Some(tree) => tree
+            .root()
+            .child_elements()
+            .filter(|e| is(e, CONTENT_TYPES_NS, "Default"))
+            .filter_map(|e| attr(e, "Extension").map(str::to_lowercase))
+            .collect(),
+        None => HashSet::new(),
+    };
+    out.extensions.extend(
+        extensions
+            .iter()
+            .filter(|e| declared.contains(*e) && !lasting.contains(*e))
+            .cloned(),
+    );
     let in_use: HashSet<String> = out
         .package
         .part_names()

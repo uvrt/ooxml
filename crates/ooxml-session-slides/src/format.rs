@@ -106,7 +106,8 @@ impl Format for SlidesFormat {
             .version_cache_bytes
             .unwrap_or(ooxml_base::VERSION_CACHE_BYTES);
         let decks = Arc::new(DeckReads::new(models, budget));
-        let feed = DeckFeed::new(Arc::clone(&env.context.budget), Arc::clone(&decks));
+        let faces = Arc::new(FaceMemo::default());
+        let feed = DeckFeed::new(Arc::clone(&env.context.budget), Arc::clone(&decks), Arc::clone(&faces));
         let deck = decks.read(&package).map_err(SessionError::format)?;
         let validator = Validator::default();
         let baseline = validator
@@ -124,7 +125,7 @@ impl Format for SlidesFormat {
             raster: self.raster.clone(),
             folders: self.folders.clone(),
             checks,
-            faces: FaceMemo::default(),
+            faces,
             drawn: DeckRaster::new(Arc::clone(&env.context.budget)),
             layouts: LayoutMemo::new(Arc::new(Budget(Arc::clone(&env.context.budget)))),
             validator,
@@ -192,8 +193,8 @@ pub struct SlidesDoc {
     /// The facts `check` found of the newest version it was asked of.
     checks: CheckMemos,
     /// Its embedded faces' measure tables, kept across its versions until an edit changes
-    /// the faces it lists or their font parts.
-    faces: FaceMemo,
+    /// the faces it lists or their font parts; its changes feed paints with the same.
+    faces: Arc<FaceMemo>,
     /// What its slides are drawn with: the host's raster with the embedded faces a slide
     /// names, kept for the last faces drawn while the cache budget holds their bytes.
     drawn: DeckRaster,

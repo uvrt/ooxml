@@ -51,6 +51,52 @@ impl<V: Clone> PartMap<V> {
         self.chunks.iter().flat_map(|c| c.iter().map(|(k, v)| (&**k, v)))
     }
 
+    /// The entries in which this map and `other` may differ, in key order: each key of
+    /// either that is not in a chunk the two share, with its value here and in `other`
+    /// (`None` where that map has no such key). A shared chunk is skipped unread, so two
+    /// versions of one map are compared at the cost of the chunks the changes between them
+    /// copied; an entry returned may still hold an equal value in both.
+    pub(crate) fn differing<'a>(&'a self, other: &'a PartMap<V>) -> Vec<(&'a str, Option<&'a V>, Option<&'a V>)> {
+        let mut out = Vec::new();
+        let (mut mine, mut theirs) = (Cursor::new(&self.chunks), Cursor::new(&other.chunks));
+        loop {
+            if let (Some(a), Some(b)) = (mine.whole_chunk(), theirs.whole_chunk()) {
+                if Arc::ptr_eq(a, b) {
+                    mine.skip_chunk();
+                    theirs.skip_chunk();
+                    continue;
+                }
+            }
+            match (mine.entry(), theirs.entry()) {
+                (None, None) => break,
+                (Some((k, v)), None) => {
+                    out.push((&**k, Some(v), None));
+                    mine.step();
+                }
+                (None, Some((k, v))) => {
+                    out.push((&**k, None, Some(v)));
+                    theirs.step();
+                }
+                (Some((ka, va)), Some((kb, vb))) => match ka.cmp(kb) {
+                    std::cmp::Ordering::Less => {
+                        out.push((&**ka, Some(va), None));
+                        mine.step();
+                    }
+                    std::cmp::Ordering::Greater => {
+                        out.push((&**kb, None, Some(vb)));
+                        theirs.step();
+                    }
+                    std::cmp::Ordering::Equal => {
+                        out.push((&**ka, Some(va), Some(vb)));
+                        mine.step();
+                        theirs.step();
+                    }
+                },
+            }
+        }
+        out
+    }
+
     /// This map with `key` set to `value`, and the value it replaced.
     pub(crate) fn insert(&self, key: &str, value: V) -> (PartMap<V>, Option<V>) {
         let ci = self.chunk_of(key);
@@ -101,10 +147,61 @@ impl<V: Clone> PartMap<V> {
     }
 }
 
+/// A place in a map's entries, walked in key order: a chunk and an entry in it.
+struct Cursor<'a, V> {
+    chunks: &'a [Chunk<V>],
+    chunk: usize,
+    at: usize,
+}
+
+impl<'a, V> Cursor<'a, V> {
+    fn new(chunks: &'a [Chunk<V>]) -> Cursor<'a, V> {
+        let mut cursor = Cursor {
+            chunks,
+            chunk: 0,
+            at: 0,
+        };
+        cursor.settle();
+        cursor
+    }
+
+    /// Past the end of an exhausted (or empty) chunk, to the next entry's.
+    fn settle(&mut self) {
+        while self.chunks.get(self.chunk).is_some_and(|c| self.at >= c.len()) {
+            self.chunk += 1;
+            self.at = 0;
+        }
+    }
+
+    /// The chunk it stands at the start of, where it does.
+    fn whole_chunk(&self) -> Option<&'a Chunk<V>> {
+        if self.at == 0 {
+            self.chunks.get(self.chunk)
+        } else {
+            None
+        }
+    }
+
+    fn entry(&self) -> Option<&'a (Arc<str>, V)> {
+        self.chunks.get(self.chunk)?.get(self.at)
+    }
+
+    fn step(&mut self) {
+        self.at += 1;
+        self.settle();
+    }
+
+    fn skip_chunk(&mut self) {
+        self.chunk += 1;
+        self.at = 0;
+        self.settle();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
 
     #[test]
     fn behaves_as_a_sorted_map_and_shares_versions() {
@@ -135,5 +232,46 @@ mod tests {
             }
             assert!(!m.contains_key("absent"));
         }
+    }
+
+    #[test]
+    fn differing_names_every_entry_not_shared() {
+        let mut map: PartMap<usize> = PartMap::default();
+        let mut versions = Vec::new();
+        for i in 0..400usize {
+            let key = format!("part{:03}", (i * 7919) % 250);
+            map = if i % 6 == 5 {
+                map.remove(&key).map_or(map, |(m, _)| m)
+            } else {
+                map.insert(&key, i).0
+            };
+            versions.push(map.clone());
+        }
+        for (a, b) in versions
+            .iter()
+            .zip(versions.iter().skip(1))
+            .chain([(&versions[10], &versions[390])])
+        {
+            let found = a.differing(b);
+            let keys: Vec<&str> = found.iter().map(|(k, _, _)| *k).collect();
+            let mut sorted = keys.clone();
+            sorted.sort_unstable();
+            sorted.dedup();
+            assert_eq!(keys, sorted, "in key order, once each");
+            for (k, mine, theirs) in &found {
+                assert_eq!((*mine, *theirs), (a.get(k), b.get(k)));
+            }
+            // every key whose value differs, or that one map lacks, is named
+            let all: BTreeSet<&str> = a.iter().chain(b.iter()).map(|(k, _)| k).collect();
+            for k in all {
+                if a.get(k) != b.get(k) {
+                    assert!(keys.contains(&k), "{k} differs and is named");
+                }
+            }
+        }
+        // one version against the next copies one chunk's entries at most
+        let (a, b) = (&versions[200], &versions[201]);
+        assert!(a.differing(b).len() <= 2 * CHUNK_MAX, "shared chunks are skipped");
+        assert!(a.differing(a).is_empty());
     }
 }

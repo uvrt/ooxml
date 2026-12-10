@@ -393,3 +393,34 @@ fn checks_of_a_version_that_cannot_be_read_say_they_did_not_run_naming_its_part_
     let gone = given.without(PRESENTATION).unwrap();
     assert_eq!(checks_of(doc.as_ref(), &given, gone), unreadable);
 }
+
+/// A picture added to a slide stays undoable by its slide's scope after a slide is added
+/// (ph4-cf-fix3): keeping the slide numbers by reference current reads the deck's tags
+/// parts (`DeckKey::Tags`), not every slide's relationships, so the new slide's step is not
+/// entangled with the picture's.
+#[test]
+fn a_picture_added_stays_undoable_by_its_slide_after_a_slide_is_added() {
+    let s = session();
+    let d = s.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap().to_string();
+    let png: Arc<[u8]> = Arc::from(&b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x02\0\0\0\x90wS\xde\0\0\0\x0cIDATx\x9cc\xf8\xcf\xc0\0\0\x03\x01\x01\0\xc9\xfe\x92\xef\0\0\0\0IEND\xaeB`\x82"[..]);
+    let context = ooxml_session::CallContext {
+        blobs: Some(Arc::new(ooxml_tools::blobs::BlobList(vec![ooxml_tools::blobs::Blob {
+            handle: "b1".into(),
+            name: "dot.png".into(),
+            mime: "image/png".into(),
+            data: png,
+        }]))),
+        ..ooxml_session::CallContext::default()
+    };
+    let arguments = json!({"doc": d, "image": "b1", "slide": "s:256", "box": {"x": 100, "y": 120, "w": 50, "h": 50}});
+    let reply = crate::common::call_as(&s, "ppt_add_picture", arguments, &context);
+    assert_eq!(reply["ok"], json!(true), "{reply}");
+    let reply = call(
+        &s,
+        "ppt_add_slide",
+        json!({"doc": d, "layout": "Authoring Contract Layout"}),
+    );
+    assert_eq!(reply["ok"], json!(true), "{reply}");
+    let reply = call(&s, "undo", json!({"doc": d, "scope": "s:256"}));
+    assert_eq!(reply["ok"], json!(true), "{reply}");
+}

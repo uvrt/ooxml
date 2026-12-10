@@ -20,7 +20,7 @@ held by the Rust core; a tool runs there once it is served for workbooks.
 Every other workbook tool, and the shared tools on a workbook
 (`describe`, `find_text`) answer `refused`: the error's
 `details.not_supported` names the tool and its action (`"xlsx_manage_sheets rename on a
-workbook"`; `"xlsx_read on a dataset"` for a dataset read alone), and `valid_options` lists the
+workbook"`), and `valid_options` lists the
 tools a workbook is served by. So is `open_document` of a workbook while declared tables or a
 write policy apply to it, and a deck's or document's call that reads a workbook's table (a
 `from`, a `{{t:...}}` reference, a check of numbers).

@@ -12,8 +12,9 @@
 //! store, `ooxml-session-slides`), or draw an id but from the ledger it is handed.
 
 use ooxml_opc::name::{normalize, rels_for};
-use ooxml_opc::release::{references, release, Released};
-use ooxml_opc::{Package, PartVersion};
+use ooxml_opc::release::{extension_of, lasting_extensions, references, release, Released};
+use ooxml_opc::{Package, PartVersion, CONTENT_TYPES_PART};
+use ooxml_slides::provenance::tags::Stored;
 use ooxml_slides::{slide_ids_in, Deck, LedgerKey, PartKind, Seen, SeenIds, ShapeIndex};
 use ooxml_tools::ToolError;
 use ooxml_xml::Tree;
@@ -114,6 +115,17 @@ pub struct Reads {
     /// the commit depends on every relationship to each (the session's
     /// `DeckKey::Referenced`).
     pub referenced: BTreeSet<String>,
+    /// The extensions whose `Default` the edit kept or dropped as some part, or none, is
+    /// still named with one (a release that removed a part so named): the commit depends on
+    /// which parts are so named (the session's `DeckKey::Named`).
+    pub named: BTreeSet<String>,
+    /// The extensions whose `Default` types a part the edit added, the content types left
+    /// as they were: the commit depends on no part so named being taken away beside it,
+    /// which may drop that `Default` (the session's `DeckKey::NamedGone`).
+    pub defaulted: BTreeSet<String>,
+    /// Whether the edit weighed every tags part of the deck (the slide numbers written by
+    /// reference, kept current): the commit depends on each (the session's `DeckKey::Tags`).
+    pub tags: bool,
 }
 
 /// A part as an edit wrote it.
@@ -254,7 +266,7 @@ impl Working {
     /// An internal error where the package or the deck cannot take a written part.
     pub fn deck_now(&self) -> Result<Deck, ToolError> {
         let package = self.package_now()?;
-        Deck::read_with(package, Arc::clone(self.deck.models())).map_err(|e| ToolError::internal(e.to_string(), WHERE))
+        Deck::read_from(package, &self.deck).map_err(|e| ToolError::internal(e.to_string(), WHERE))
     }
 
     /// The package as the edit has left it so far.
@@ -368,7 +380,37 @@ impl Working {
     /// As [`Working::adopt`].
     pub fn adopt_released(&mut self, released: &Released) -> Result<(), ToolError> {
         self.depends_on_references(&released.read, &released.unreferenced);
+        self.depends_on_names(&released.extensions);
         self.adopt(&released.package)
+    }
+
+    /// `stored` taken in (a shape's tag written or dropped,
+    /// [`ooxml_slides::provenance::tags::stored`]): its package adopted where it changed
+    /// anything, what it decided on depended on either way
+    /// ([`Working::depends_on_references`]).
+    ///
+    /// # Errors
+    /// As [`Working::adopt`].
+    pub fn adopt_stored(&mut self, stored: &Stored) -> Result<(), ToolError> {
+        self.depends_on_references(&stored.read, &stored.unreferenced);
+        match &stored.package {
+            Some(package) => self.adopt(package),
+            None => Ok(()),
+        }
+    }
+
+    /// The edit weighed every tags part of the deck (each slide number written by reference,
+    /// [`crate::slide_refs::keep_current`]): its commit depends on every tags part there is.
+    pub fn depends_on_tags(&mut self) {
+        self.reads.tags = true;
+    }
+
+    /// The edit kept or dropped the `Default` of each of `extensions` as some part, or
+    /// none, is still named with one (what a release says it decided on,
+    /// [`ooxml_opc::release::Released::extensions`]): its commit depends on which parts are
+    /// so named.
+    pub fn depends_on_names<'e>(&mut self, extensions: impl IntoIterator<Item = &'e String>) {
+        self.reads.named.extend(extensions.into_iter().cloned());
     }
 
     /// `part` holds `content` from now on.
@@ -500,12 +542,48 @@ impl Working {
         let base = self.deck.package().clone();
         self.written
             .retain(|(part, content)| !matches!(content, Content::Removed) || base.has_part(part));
+        self.reads.defaulted = self.defaulted()?;
         Ok(Writes {
             parts: self.written,
             drawn: self.drawn,
             reads: self.reads,
             renumbered,
         })
+    }
+
+    /// The extensions whose `Default` types a part the edit added (the base has no part of
+    /// that name), where the edit left the content types as they were (one it wrote meets
+    /// any other writer of them); none of [`lasting_extensions`].
+    ///
+    /// # Errors
+    /// As [`Working::package_now`]; the content types not XML, as an internal error.
+    fn defaulted(&self) -> Result<BTreeSet<String>, ToolError> {
+        let types = normalize(CONTENT_TYPES_PART);
+        if self.written.iter().any(|(part, _)| *part == types) {
+            return Ok(BTreeSet::new());
+        }
+        let base = self.deck.package();
+        let added: Vec<&String> = self
+            .written
+            .iter()
+            .filter(|(part, content)| !matches!(content, Content::Removed) && !base.has_part(part))
+            .map(|(part, _)| part)
+            .collect();
+        if added.is_empty() {
+            return Ok(BTreeSet::new());
+        }
+        let declared = base
+            .content_types()
+            .map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
+        let lasting = lasting_extensions(base);
+        Ok(added
+            .into_iter()
+            .filter(|part| !declared.overrides.iter().any(|(name, _)| name == *part))
+            .filter_map(|part| extension_of(part))
+            .filter(|extension| {
+                !lasting.contains(extension) && declared.defaults.iter().any(|(e, _)| e.to_lowercase() == *extension)
+            })
+            .collect())
     }
 
     /// The parts it mutated settled now, as 0.1's slide settles after each change: the
