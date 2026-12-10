@@ -254,10 +254,11 @@ fn a_million_rows_by_twelve_columns() {
 const IMPORT_S: f64 = 3.2;
 /// The import's peak resident memory, in a fresh process: 1.5x of CI's 38.3 MB.
 const IMPORT_PEAK_MB: f64 = 60.0;
-/// An import of the made-up nested NDJSON export (100,000 parents) from a path.
-const NESTED_S: f64 = 10.0;
-/// The nested import's peak resident memory, in a fresh process.
-const NESTED_PEAK_MB: f64 = 300.0;
+/// An import of the made-up nested NDJSON export (100,000 parents) from a path: 1.5x of
+/// CI's first run (1.77 s on 6a477ba03).
+const NESTED_S: f64 = 2.7;
+/// The nested import's peak resident memory, in a fresh process: 1.5x of CI's 25.6 MB.
+const NESTED_PEAK_MB: f64 = 39.0;
 /// The nested export's parents.
 const NESTED_PARENTS: usize = 100_000;
 
