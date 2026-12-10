@@ -42,7 +42,7 @@ fn step(reads: Vec<DeckKey>, writes: Vec<DeckKey>) -> StepInfo<DeckKey> {
 }
 
 fn touches(arrival: &Arrival, step: &StepInfo<DeckKey>) -> bool {
-    arrival.touches(step, false, &BTreeMap::new())
+    arrival.touches(step, false, &Since::default())
 }
 
 /// A text box of ours or theirs, stamped `local` with the id `id`.
@@ -118,4 +118,27 @@ fn a_copy_powerpoint_made_comes_in_without_the_stamp() {
     );
     // by shape: the copy is a shape of its own, by its id
     assert_eq!(arrival.blocks(), vec!["256.9".to_owned()]);
+}
+
+/// Their slide's `commentRel` extension (a comment's bookkeeping) is not a change of the slide
+/// that meets ours: a writer of its members or of its own extensions does not touch it; any
+/// other change outside the shape tree does.
+#[test]
+fn a_comment_extension_of_theirs_meets_no_writer_of_the_slide() {
+    let base = DeckDoc::opened(opened());
+    let ext = r#"<p:extLst><p:ext uri="{6950BFC3-D8DA-4A85-94F7-54DA5524770B}"><p188:commentRel xmlns:p188="http://schemas.microsoft.com/office/powerpoint/2018/8/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId9"/></p:ext></p:extLst></p:sld>"#;
+    let sheet = DeckKey::Sheet(SLIDE.to_owned());
+    let part = DeckKey::Part(SLIDE.to_owned());
+    let content = DeckKey::Content(SLIDE.to_owned());
+    let writer = step(
+        vec![part.clone(), sheet.clone()],
+        vec![sheet.clone(), shape("9"), content.clone()],
+    );
+    let commented = Arrival::plan(&base, theirs(|x| x.replace("</p:sld>", ext)));
+    assert!(!touches(&commented, &writer));
+    let coloured = Arrival::plan(
+        &base,
+        theirs(|x| x.replace("<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>", "")),
+    );
+    assert!(touches(&coloured, &writer));
 }

@@ -40,14 +40,14 @@ pub(crate) fn refreshed(stored: &Stored<DeckDoc>, asked: &RefreshAsk<'_>) -> Res
             handed_back: Vec::new(),
         });
     }
-    let presentation = planned.presentation_steps(store, base);
+    let since = planned.steps_since(store, base);
     let arrival = RefCell::new(planned);
     let received = store
         .receive(
             &Caller::foreign(asked.editor),
             base,
             &(),
-            |step, conditions| arrival.borrow().touches(step, !conditions.is_empty(), &presentation),
+            |step, conditions| arrival.borrow().touches(step, !conditions.is_empty(), &since),
             |tx, on| {
                 let landed = arrival.borrow_mut().prepare(tx, on.doc());
                 match landed {

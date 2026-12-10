@@ -20,9 +20,10 @@ use crate::read::read_slides::slide_numbers;
 use crate::shapes::shape_at;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::Cancel;
+use ooxml_opc::name::rels_for;
 use ooxml_slides::comments::{
-    locate, threads, with_reply, with_status, with_text, with_thread, without_comment, Located, ShapeAnchor, Thread,
-    Writing,
+    authors_parts, comments_part, legacy_part, locate, threads, with_reply, with_status, with_text, with_thread,
+    without_comment, Located, ShapeAnchor, Thread, Writing,
 };
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::{Deck, ShapeIndex, SlideEntry, SlidesError};
@@ -184,13 +185,17 @@ fn edited(
     Ok(done)
 }
 
-/// What a call's items made, changed and removed, and the refs they named.
+/// What a call's items made, changed and removed, and the refs they named; the slides whose
+/// extensions they read (where a thread goes, or whose threads change), and the shapes threads
+/// go on (part, local id).
 #[derive(Debug, Default)]
 struct Made {
     created: Vec<String>,
     changed: Vec<String>,
     removed: Vec<String>,
     refs: Vec<(String, String)>,
+    slides: Vec<String>,
+    shapes: Vec<(String, String)>,
 }
 
 /// One `ppt_comments` call's edit, made on the version it runs on.
@@ -202,14 +207,32 @@ struct CommentEditing<'a> {
 }
 
 impl DeckEdit for CommentEditing<'_> {
+    /// A slide is read by its extensions (its creation id, its comments' extension) and the
+    /// shape a thread goes on (phase 4 CF-D3): another writer's or editor's change of its
+    /// other shapes is not in the way.
+    fn reads_shapes_only(&self) -> bool {
+        true
+    }
+
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let deck = working.deck().clone();
         let presentation = deck.presentation().to_owned();
         let slides = deck.slides().to_vec();
-        // the comments read: the presentation's authors, each slide's threads
-        working.depends_on(&presentation);
+        // the comments read: the authors, and each slide's comments, found by its
+        // relationships (the slides themselves as each item reads them, below)
+        let package = deck.package();
+        working.depends_on(&rels_for(&presentation));
+        for part in authors_parts(package, &presentation).map_err(|e| internal(&e))? {
+            working.depends_on(&part);
+        }
         for slide in &slides {
-            working.depends_on(&slide.part);
+            working.depends_on(&rels_for(&slide.part));
+            let parts = [comments_part(package, &slide.part), legacy_part(package, &slide.part)];
+            for part in parts {
+                if let Some(part) = part.map_err(|e| internal(&e))? {
+                    working.depends_on(&part);
+                }
+            }
         }
         let mut package = working.package_now()?;
         let language = default_language(&package, &presentation, Some(self.call.language));
@@ -223,6 +246,12 @@ impl DeckEdit for CommentEditing<'_> {
         };
         for (index, item) in self.items.iter().enumerate() {
             package = on.item(&package, self.args, item, index, &mut made)?;
+        }
+        for slide in &made.slides {
+            working.reads_members(slide);
+        }
+        for (part, local) in &made.shapes {
+            working.reads_shape(part, local);
         }
         working.adopt(&package)?;
         *self.made.lock().unwrap_or_else(PoisonError::into_inner) = made;
@@ -275,6 +304,10 @@ impl Doing<'_> {
         if let Some(name) = item.ref_.as_deref().filter(|r| !r.is_empty()) {
             made.refs.push((name.to_owned(), address));
         }
+        made.slides.push(slide.part.clone());
+        if let Some((_, local)) = shape.as_ref().and_then(|s| s.address.split_once('.')) {
+            made.shapes.push((slide.part.clone(), local.to_owned()));
+        }
         Ok(after)
     }
 
@@ -298,6 +331,7 @@ impl Doing<'_> {
             "c:3F2A9C1B",
         )?;
         let located = self.comment(package, identifier, &format!("{at}.comment"))?;
+        made.slides.push(located.slide.part.clone());
         Ok(match args.action {
             CommentsAction::Reply => {
                 let text = need(self.call, item.text.as_deref(), &format!("{at}.text"), "Done.")?;

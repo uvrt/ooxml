@@ -29,6 +29,8 @@ use ooxml_xml::{Element, Tree};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+pub mod merge;
+
 /// PowerPoint 2018's comments namespace.
 pub const P188: &str = "http://schemas.microsoft.com/office/powerpoint/2018/8/main";
 /// The slide monikers' namespace.
@@ -141,6 +143,28 @@ fn xml(package: &Package, part: &str) -> Result<Tree, SlidesError> {
 /// The package's error for relationships it cannot read.
 pub fn comments_part(package: &Package, slide_part: &str) -> Result<Option<String>, SlidesError> {
     related(package, slide_part, REL_COMMENTS)
+}
+
+/// The parts listing the comments' authors, modern and legacy, where the deck has them.
+///
+/// # Errors
+/// The package's error for relationships it cannot read.
+pub fn authors_parts(package: &Package, presentation: &str) -> Result<Vec<String>, SlidesError> {
+    Ok([REL_AUTHORS, REL_LEGACY_AUTHORS]
+        .into_iter()
+        .map(|rel| related(package, presentation, rel))
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .flatten()
+        .collect())
+}
+
+/// A slide's legacy comments part, where it has one.
+///
+/// # Errors
+/// The package's error for relationships it cannot read.
+pub fn legacy_part(package: &Package, slide_part: &str) -> Result<Option<String>, SlidesError> {
+    related(package, slide_part, REL_LEGACY)
 }
 
 /// The modern authors: id to name.
@@ -577,27 +601,89 @@ fn with_comments_part(package: &Package, slide: &SlideEntry) -> Result<(Package,
         .declaring("r", R)
         .declaring("p188", P188);
     let made = package.with_new_tree(&part, Tree::from_root(Arc::new(root.close())));
-    let made = with_override(&made, &part, CT_COMMENTS)?;
-    let (made, rid) = with_relationship(&made, &slide.part, REL_COMMENTS, &part)?;
-    let tree = xml(&made, &slide.part)?;
+    let made = wired(&made, &slide.part, &part)?;
+    Ok((made, part))
+}
+
+/// Whether `element` is the slide's `p:ext` naming its comments part.
+#[must_use]
+pub fn is_comment_rel(element: &Element) -> bool {
+    local(element) == "ext" && attr(element, "uri") == Some(COMMENT_REL_URI)
+}
+
+/// `package` with the modern comments part `part` wired to the slide `slide`: declared,
+/// related from it, and named in its extensions once -- in its first extension list (a later
+/// one's extensions moved into it), before the others where it is new (measured: before the
+/// slide's creation id); another `commentRel` extension, or one naming another relationship,
+/// dropped.
+fn wired(package: &Package, slide: &str, part: &str) -> Result<Package, SlidesError> {
+    let made = with_override(package, part, CT_COMMENTS)?;
+    let (made, rid) = with_relationship(&made, slide, REL_COMMENTS, part)?;
+    let tree = xml(&made, slide)?;
     let mut root = Owned::open(tree.root());
-    let extension = crate::new_parts::p("ext")
-        .with_attr("uri", COMMENT_REL_URI)
-        .with(declared("p188", P188, "commentRel").with_ns_attr(("r", R), "id", &rid));
-    let list = match root.place("extLst") {
-        Some(at) => at,
+    let lists = root.places("extLst");
+    let list = match lists.first() {
+        Some(&at) => at,
         None => {
             root.push(crate::new_parts::p("extLst"));
             root.place("extLst").unwrap_or_default()
         }
     };
-    if let Some(list) = root.at(list) {
-        // measured: before the slide's creation id
-        let at = list.first_after_text();
-        list.insert(at, extension);
+    for &later in lists.iter().skip(1).rev() {
+        if let Some(mut extra) = root.remove(later) {
+            if let Some(first) = root.at(list) {
+                first.take_elements(&mut extra);
+            }
+        }
     }
-    let made = made.with_tree(&slide.part, tree.with_root(Arc::new(root.close())))?;
-    Ok((made, part))
+    let names = |e: &Element| {
+        elements(e)
+            .find(|c| local(c) == "commentRel")
+            .and_then(|c| c.attribute(Some(R), "id"))
+            == Some(rid.as_str())
+    };
+    if let Some(list) = root.at(list) {
+        let rels: Vec<(usize, bool)> = list
+            .places("ext")
+            .into_iter()
+            .filter_map(|at| list.read(at).filter(|e| is_comment_rel(e)).map(|e| (at, names(&e))))
+            .collect();
+        let kept = rels.iter().find(|(_, named)| *named).map(|(at, _)| *at);
+        for (at, _) in rels.iter().rev() {
+            if Some(*at) != kept {
+                list.remove(*at);
+            }
+        }
+        if kept.is_none() {
+            let extension = crate::new_parts::p("ext")
+                .with_attr("uri", COMMENT_REL_URI)
+                .with(declared("p188", P188, "commentRel").with_ns_attr(("r", R), "id", &rid));
+            let at = list.first_after_text();
+            list.insert(at, extension);
+        }
+    }
+    let after = root.close();
+    if after == **tree.root() {
+        return Ok(made);
+    }
+    Ok(made.with_tree(slide, tree.with_root(Arc::new(after)))?)
+}
+
+/// `package` with the slide `slide`'s modern comments as the part `part` now holds them
+/// (another editor's version merged in, `merge`): wired to it ([`wired`]) where it holds a
+/// thread; else without it, its relationship, its declaration and the slide's extension, as
+/// a slide whose last thread is deleted is left.
+///
+/// # Errors
+/// The package's error for a part it cannot read or write.
+pub fn rewired(package: &Package, slide: &str, part: &str) -> Result<Package, SlidesError> {
+    let threads = package
+        .tree(part)?
+        .is_some_and(|tree| elements(tree.root()).any(|e| local(e) == "cm"));
+    if threads {
+        return wired(package, slide, part);
+    }
+    without_comments(package, slide)
 }
 
 /// `package` with a new thread on `slide` (or on its shape `shape`) saying `text`; its GUID.
