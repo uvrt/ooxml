@@ -40,14 +40,6 @@ fields = ["result"]
 cause = "Phase 4 E5-1a-2: taken up behind xlsx_set_cells, edit_chart runs on a deck without the table 0.1 placed at 3 (refused here, stale_saved_values, the entry at 3): one version, shape and part fewer, so its version, parts, ids, address and checks differ"
 
 [[difference]]
-decision = "workbook-tools-wait-for-e-lanes-2026-12-02"
-stream = "tests/test_record_values"
-case = "test_record_values::test_add_after_a_recorded_key_changed_in_the_workbook_is_refused_with_the_way_out#1"
-at = 4
-fields = ["result"]
-cause = "Phase 4 E3-3c: xlsx_record_values with add is taken up after xlsx_set_cells (waiting for E5) in a new session holding the edited package but not d:grade, so it records a new dataset (with the add warning) where 0.1, adding to d:grade, refused add_stale; E5 restores the answer"
-
-[[difference]]
 decision = "set-cells-format-way-out-2026-12-06"
 stream = "tests/test_set_cells"
 case = "test_set_cells::test_xlsx_set_cells_refuses_with_every_problem_and_changes_nothing#1"

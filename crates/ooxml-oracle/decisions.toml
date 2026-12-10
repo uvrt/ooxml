@@ -212,11 +212,11 @@ reason = "a slide no part of which states a background is filled with the colour
 
 [[decision]]
 id = "sst-compact-on-save-2026-12-05"
-reason = "a session's save of a workbook whose shared strings an edit wrote compacts them as Excel's save does (unused items dropped, cells renumbered, counts brought up to date), where 0.1 kept every item; main's ruling (C), E5-1a"
+reason = "a session's save of a workbook whose shared strings an edit wrote compacts them as Excel's save does (unused items dropped, cells renumbered, counts brought up to date; excel/observations/shared-strings-excel.json), where 0.1 kept every item; main's ruling (C), E5-1a"
 
 [[decision]]
 id = "stale-saved-values-refused-2026-12-02"
-reason = "a workbook's saved formula values Excel recalculates on open are refused, never served (docs/architecture/README.md); main's X1 ruling"
+reason = "a workbook's saved formula values Excel recalculates on open are refused, never served (docs/architecture/README.md; excel/observations/saved-values-excel.json); main's X1 ruling"
 
 [[decision]]
 id = "stamp-on-open-2026-11-26"
@@ -259,13 +259,8 @@ id = "wordartvert-stacked-2026-12-02"
 reason = "a wordArtVert body's characters stand upright, stacked (observations/text-wordartvert.json); lane ph4-r1, main's ruling"
 
 [[decision]]
-id = "workbook-tools-wait-for-e-lanes-2026-12-02"
-reason = "a workbook tool is refused until its E lane ports it; main's ruling"
-temporary = true
-
-[[decision]]
 id = "xf-reuse-identical-2026-12-06"
-reason = "a written cell's identical cell format is reused, as Excel's own save converges on, where 0.1 appended a duplicate; main's E5-1b ruling"
+reason = "a written cell's identical cell format is reused, as Excel's own save converges on, and Excel opens the books so written with no repair prompt (excel/observations/written-workbooks-excel.json), where 0.1 appended a duplicate; main's E5-1b ruling"
 
 [[decision]]
 id = "xlsx-delete-local-name-kept-2026-12-09"

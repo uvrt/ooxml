@@ -38,7 +38,8 @@ class DeckHosting:
         return {"deck_min_text_size": minimum, "assets": self.assets, "deck_font_dirs": deck_fonts(font_dirs)}
 
     def pages(self, font_dirs: Any, locale: Any) -> None:
-        """Decks are not laid out by the host yet: none."""
+        """None: the host lays decks out itself, with the font folders :meth:`settings` gives it
+        (``deck_font_dirs``); the page setup a format gives here is Word's (docx2svg's)."""
         return None
 
     def opened(self, session: Any, doc: str) -> None:
