@@ -351,6 +351,8 @@ class RustPlanTest(unittest.TestCase):
             "crates/ooxml-text/src/lib.rs": set(),
             "crates/ooxml-drawingml/data/presets.tsv": {"presets"},
             "crates/ooxml-drawingml/src/lib.rs": set(),
+            "crates/ooxml-data/src/store.rs": {"data"},
+            "crates/ooxml-data/Cargo.toml": {"data", "deny"},
             "python/docx2svg/src/docx2svg/rust.py": set(),
             "python/ooxml-edit/src/ooxml_edit/opc.py": {"oracles"},
             "python/ooxml-common/src/ooxml_common/x.py": {"oracles", "presets"},
