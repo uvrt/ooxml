@@ -62,19 +62,30 @@ def _name(definition: dict) -> str:
     return definition.get("name") or definition.get("function", {}).get("name", "")
 
 
-@pytest.mark.parametrize("name", sorted(SENT))
-def test_the_definitions_are_pptx_agent_0_1s_byte_for_byte(toolbox, name):
+def _sent_and_frozen(toolbox, name: str) -> tuple[list, list]:
     provider = name.split(".")[0]
     sent = toolbox.definitions(provider) if SENT[name] else toolbox.definitions(provider, defer=False)
-    frozen = json.loads((FROZEN / f"{name}.json").read_text(encoding="utf-8"))
-    # every tool still sent, in its place; a changed one listed only while it differs
+    return sent, json.loads((FROZEN / f"{name}.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("name", sorted(SENT))
+def test_the_definitions_are_pptx_agent_0_1s_byte_for_byte(toolbox, name):
+    sent, frozen = _sent_and_frozen(toolbox, name)
+    # every tool still sent, in its place; the changed ones held by the committed specs
     assert [_name(d) for d in sent] == [_name(d) for d in frozen]
-    for tool in CHANGED:
-        same = [d for d in sent if _name(d) == tool] == [d for d in frozen if _name(d) == tool]
-        assert not same, f"{tool} is 0.1's again: take it out of changed-definitions.toml"
     kept = lambda definitions: [d for d in definitions if _name(d) not in CHANGED]
     assert (json.dumps(kept(sent), indent=1, ensure_ascii=False)
             == json.dumps(kept(frozen), indent=1, ensure_ascii=False))
+
+
+@pytest.mark.parametrize("tool", sorted(CHANGED))
+def test_a_tool_listed_as_changed_still_differs_from_0_1(toolbox, tool):
+    # (a deferred variant sends a changed tool as 0.1 did: one variant that differs is enough)
+    differs = []
+    for name in SENT:
+        sent, frozen = _sent_and_frozen(toolbox, name)
+        differs.append([d for d in sent if _name(d) == tool] != [d for d in frozen if _name(d) == tool])
+    assert any(differs), f"{tool} is 0.1's again: take it out of changed-definitions.toml"
 
 
 def _parts(data: bytes) -> dict[str, bytes]:
