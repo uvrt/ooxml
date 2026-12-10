@@ -314,6 +314,13 @@ snapshot commit; the development history before it is summarised here.
   `OOXML_FONT_DIRS`, and the folders under them), as 0.1 measured it: `check`'s fit facts, fitted heights and
   table rows use a face found there ahead of the Office tables. Before, such a face was measured as missing.
 
+- A text or table edit no longer slows down with the number of parts in the deck, and the live view's
+  `changes(since)` no longer decodes the deck's embedded fonts again for every version. Replies are unchanged.
+
+- A slide whose size is not a whole number of points is rendered, and framed in the live view, on its size in whole
+  points, halves up, as PowerPoint pages it: a 595.25 x 841.875 pt slide on a 595 x 842 pt page. 0.1 drew the exact
+  size (decision slide-page-whole-points-2026-12-10).
+
 - A character bullet on a paragraph with no run and no end mark hangs by the size its level takes
   (the shape's list style, else the layout's and master's), not a fixed 18 pt.
 

@@ -78,11 +78,20 @@ ignored, as 0.1 ignored it, and now said in a warning. An application that offer
   workbook: the shared strings no cell uses are dropped on save, as Excel drops them, and the cells' indices
   renumbered in every sheet (once cell writes are served by the Rust core).
 
+- `xlsx_read`, `xlsx_query` and `xlsx_derive` called without `doc` and naming no `d:` dataset answer
+  `invalid_arguments` at `doc` again, "doc names the workbook (only a dataset, d:, needs none)", as 0.1 did,
+  instead of `refused` (not supported); the error's `try_call` is the same call with a `doc` to fill.
+
 - A declaration refused when it is set raises `DeclarationError`, and a write policy refused
   raises `PolicyError`, as 0.1 did (both subclasses of `ConfigurationError`), in place of a bare
   `ConfigurationError`.
 
 - `xlsx_set_cells` writes a workbook whose `t="s"` cells name no shared-string item (0.1 refused a write over such a cell), and `save_document` refuses a part its structure check cannot read as `unreadable_part`.
+
+- Opening a workbook no longer reads its calculation chain (`xl/calcChain.xml`); a save reads it once per workbook,
+  again only when an edit wrote it. The check's answers are unchanged. A workbook whose calculation chain is not
+  well-formed XML now opens, where 0.1 failed the open; a save that checks a changed sheet refuses it as
+  `unreadable_part` (decision xlsx-calc-chain-at-open-2026-12-10).
 
 ### Removed
 

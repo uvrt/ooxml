@@ -57,6 +57,10 @@ snapshot commit; the development history before it is summarised here.
   manual layout dropped, not over the plot. An `edit_chart` that finds the chart as asked makes no version:
   `changed` is `[]`, and the summary starts "Nothing to change". [chart-legend-moves-2026-12-10]
 
+- Concurrent Word edits: a tracked removal that reaps a picture (of one's own insertion, a comment, note, control
+  or table) prepares again when another writer adds a picture of the same image or kind beside it, so no
+  relationship points at a removed part and no picture is left without a content type.
+
 ## 0.3.0 -- v2026.12.01
 
 ### Added

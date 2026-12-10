@@ -740,6 +740,11 @@ sections, and undeclared `mc:Ignorable` prefixes. Before, a deck reported none.
 
 - A copy now depends on every part it is made from. This covers a slide duplicated with `ppt_manage_slides duplicate`, a shape duplicated with `ppt_arrange`, a piece `ppt_follow_sample` brings from a slide of the same deck, and a layout duplicated with `ppt_edit_master`. The parts are the slide or shape's relationships, its notes page, and the charts, embedded workbooks, diagrams and other parts copied with it. Before, a copy made while another writer changed one of those parts (for example, a chart's legend moved by `edit_chart`) could commit beside that change without preparing again, so the copy kept the part as it was before the change.
 
+- Concurrent deck edits prepare again when another writer changes what they decided on: a picture delete that
+  drops an image kind's `Default` content type, beside a picture of that kind added; a record or fact written to a
+  shape's tags part, beside a change to that part or its relationships; slide numbers kept current, beside a slide
+  number written; a layout delete, beside what related to the parts it removed.
+
 - **A deck's embedded faces draw its text again** (lane ph4-wf): `render` draws a family the deck
   embeds with the deck's own face, ahead of the host's font folders, as PowerPoint and pptx2svg 0.3.10
   draw it. Since the move to Rust such text was measured with the embedded face but drawn in the
@@ -835,6 +840,19 @@ sections, and undeclared `mc:Ignorable` prefixes. Before, a deck reported none.
   clock (it took the epoch), and in the call's locale's language, else the session's (it took none, so en-US).
   Two views of one slide no longer differ.
 
+- A deck's text and table edits no longer cost a walk of the whole package. Two versions of a package are compared by
+  the parts they do not share (`Package::changed_parts`, `same_parts`), so a version's validation, its change list
+  and a version read for an edit look again only at what the edit wrote; a version that wrote no relationships nor
+  the presentation, content types or core properties part is read as a deck by the version before it
+  (`Deck::read_from`). The output is unchanged.
+- A deck's changes feed paints with the embedded faces the open deck keeps for its tools, instead of decoding them
+  again for every version it paints. The answers are unchanged.
+
+- `xlsx_read`, `xlsx_query` and `xlsx_derive` called without `doc` and naming no `d:` dataset are refused
+  `invalid_arguments` at `doc` ("doc names the workbook (only a dataset, d:, needs none)"), as xlsx-agent 0.1
+  refused them, with the call and a `doc` to fill as the way out. Before, they were refused as not supported
+  (`"<tool> on a dataset"`).
+
 - xlsx-agent: header detection reads the cells of a column a declared table hides as blank, as 0.1 did, so a
   block beside such a column no longer starts in it (`describe`, `xlsx_read` of a detected region).
 
@@ -897,6 +915,11 @@ Repeated xlsx_set_cells calls on a large sheet no longer pass over every row of 
   part is missing (it drew nothing before, its outline included) and one whose header says a side over 65,535 pixels or
   a GIF over 64 Mpx (left out of the PNG before). A picture refused only when drawn still leaves the PNG with its note.
 
+- A slide's PNG drawn at a width or height (`SlideRaster` with `Fit::Width` or `Fit::Height`) is the size its SVG
+  states at that width, the other side in proportion and rounded: an A4 slide 1240 px wide is 1240 x 1755 px. A slide
+  whose size is not a whole number of points is drawn on its size in whole points, halves up, as PowerPoint pages it
+  (decision slide-page-whole-points-2026-12-10); the changes feed's frames state the same page.
+
 - Slides: charts follow more of PowerPoint's measured layout. Horizontal bars whose category axis crosses inside the plot (all or some values negative) put their category labels beside that axis and take no label band at the left; a horizontal value axis' first and last labels overhang the plot's ends by half their widths, beside a right legend too. A legend placed by hand (`c:legend/c:layout/c:manualLayout`) is drawn in its box. Under a plot area placed by hand, a side legend stays where the automatic layout puts it, axis titles stand just off the plot's labels, and an outer layout keeps only the end labels' room at its other edges. Word's charts are unchanged.
 
 - Slides: charts follow PowerPoint's measured rules. A plot area placed by hand (`c:manualLayout`, inner or outer) is drawn where it is placed; a chart's own colour map (`c:clrMapOvr`) is honoured; the grid and axis lines of a chart in Office's chart style (`c14:style`) are grey (`#898989`); a negative horizontal bar's outside-end label stands at the bar's left; an empty `c:title` reads "Chart Title", a chart with `autoTitleDeleted="0"` and one series shows the series' name, and an automatic title is 10 pt (18 pt in the chart style). Word's charts are unchanged.
@@ -933,6 +956,10 @@ Repeated xlsx_set_cells calls on a large sheet no longer pass over every row of 
   Before, a text box turned it white below a Rec. 601 luma of 74, a cell below 60 with Rec. 601's weights,
   paragraph and run shading never did, and a highlight kept it black; a highlight now never changes it.
 
+- Concurrent Word edits: a tracked removal that reaps a picture (of one's own insertion, a comment, note, control
+  or table) prepares again when another writer adds a picture of the same image or kind beside it, so no
+  relationship points at a removed part and no picture is left without a content type.
+
 - A file saved as another kind of its format -- a deck saved as a template or the other way round, a workbook saved as
   `.xltx` or made from a template -- writes `[Content_Types].xml` with Office's declaration
   (`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` and CR LF), as ooxml-edit's `content_types_with` wrote it,
@@ -967,6 +994,11 @@ Repeated xlsx_set_cells calls on a large sheet no longer pass over every row of 
   the save is refused and `validate` carries one new problem `unreadable_part` naming the part (the main document
   part as opened where the error names none), as decks and workbooks do. Before, the reply carried no checks, which
   read as nothing found.
+
+- A workbook's open no longer reads its calculation chain for the structure baseline, which checks no sheet's
+  cells; the save gate streams the chain once per workbook (again when an edit writes it) instead of building it
+  as a tree. Same issues; a calculation chain that is not well-formed no longer fails the open (decision
+  xlsx-calc-chain-at-open-2026-12-10).
 
 ## 0.13.0 -- v2026.12.01
 
