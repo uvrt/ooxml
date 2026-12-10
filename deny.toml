@@ -21,6 +21,11 @@ allow = [
     "Unicode-3.0",
 ]
 confidence-threshold = 0.9
+# tiny-keccak (CC0-1.0 only) is reached only on wasm32, through ahash's compile-time-rng
+# (arrow-array, ooxml-data; DEPENDENCIES.md): no shipped target compiles it.
+exceptions = [
+    { crate = "tiny-keccak", allow = ["CC0-1.0"] },
+]
 # BSD is allowed by DEPENDENCIES.md's policy though no dependency uses it yet.
 unused-allowed-license = "allow"
 
