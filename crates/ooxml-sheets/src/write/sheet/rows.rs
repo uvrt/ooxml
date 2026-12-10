@@ -167,7 +167,10 @@ mod tests {
         }
         assert_eq!(rows.place_of(1502), None);
         assert_eq!(rows.number_at(3), None);
-        assert_eq!(rows.numbered_from(1499).collect::<Vec<_>>(), [(1499, 2998), (1500, 3000), (1501, 3002)]);
+        assert_eq!(
+            rows.numbered_from(1499).collect::<Vec<_>>(),
+            [(1499, 2998), (1500, 3000), (1501, 3002)]
+        );
     }
 
     #[test]

@@ -19,7 +19,18 @@ use std::sync::{Arc, LazyLock};
 /// of each without attributes are shared.
 const ELEMENTS: [&str; 10] = ["c", "v", "f", "is", "t", "row", "si", "r", "col", "cols"];
 /// Unqualified attributes the writer sets often: their names are shared.
-const ATTRIBUTES: [&str; 10] = ["r", "s", "t", "spans", "ref", "ht", "customHeight", "count", "uniqueCount", "customFormat"];
+const ATTRIBUTES: [&str; 10] = [
+    "r",
+    "s",
+    "t",
+    "spans",
+    "ref",
+    "ht",
+    "customHeight",
+    "count",
+    "uniqueCount",
+    "customFormat",
+];
 /// Attribute values shared where written: a cell's types.
 const VALUES: [&str; 7] = ["s", "str", "inlineStr", "b", "e", "n", "1"];
 /// Style indexes below this are shared values.
@@ -50,7 +61,10 @@ static SHARED: LazyLock<Shared> = LazyLock::new(|| Shared {
             (name, head)
         })
         .collect(),
-    attributes: ATTRIBUTES.iter().map(|local| Arc::new(QName::new(None, local, None))).collect(),
+    attributes: ATTRIBUTES
+        .iter()
+        .map(|local| Arc::new(QName::new(None, local, None)))
+        .collect(),
     values: VALUES
         .iter()
         .map(|v| Atom::from(*v))

@@ -37,8 +37,8 @@ pub use content::CellContent;
 pub use layout::{ColumnRun, ColumnRuns};
 pub use locks::Locked;
 use plain::PlainLog;
-use rows::Rows;
 pub use plain::{SheetLayout, SheetWrites};
+use rows::Rows;
 
 /// The area a sheet's cells take, as measured: top, left, bottom, right (`None`: no cells).
 pub(crate) type Bounds = Option<(u32, u32, u32, u32)>;

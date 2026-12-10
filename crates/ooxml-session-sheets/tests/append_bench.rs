@@ -31,11 +31,13 @@ const ROWS: usize = 100_000;
 /// Appends each measurement window averages over.
 const WINDOW: usize = 10;
 
-/// Limits on a Linux CI runner (ubuntu-latest), 1.5x its measurement.
-const TOTAL_S: f64 = 60.0;
-const APPEND_MS_AT_100K: f64 = 300.0;
-const PEAK_MB: f64 = 900.0;
-const KB_PER_ROW: f64 = 7.5;
+/// Limits on a Linux CI runner (ubuntu-latest), 1.5x its measurement (2026-12-10, run
+/// 48668100402: 5.42 s in all, 31-35 ms an append from 7k to 100k rows, 3.27 KB a row, a
+/// 406 MB peak).
+const TOTAL_S: f64 = 8.2;
+const APPEND_MS_AT_100K: f64 = 52.0;
+const PEAK_MB: f64 = 610.0;
+const KB_PER_ROW: f64 = 4.9;
 
 /// Made-up row `n`: an id, a name, a region, a quantity, a price, a date, a flag and a note.
 fn row(n: usize) -> Value {
@@ -70,7 +72,8 @@ fn cpu_s() -> f64 {
         .output()
         .unwrap();
     let text = String::from_utf8_lossy(&out.stdout).trim().to_owned();
-    text.split(':').fold(0.0, |acc, part| acc * 60.0 + part.parse::<f64>().unwrap_or(0.0))
+    text.split(':')
+        .fold(0.0, |acc, part| acc * 60.0 + part.parse::<f64>().unwrap_or(0.0))
 }
 
 /// A field of /proc/self/status in MB (`VmRSS`, `VmHWM`), on Linux.
@@ -90,7 +93,11 @@ fn resident_mb() -> f64 {
         .args(["-o", "rss=", "-p", &std::process::id().to_string()])
         .output()
         .unwrap();
-    String::from_utf8_lossy(&out.stdout).trim().parse::<f64>().unwrap_or(0.0) / 1024.0
+    String::from_utf8_lossy(&out.stdout)
+        .trim()
+        .parse::<f64>()
+        .unwrap_or(0.0)
+        / 1024.0
 }
 
 fn bench(name: &str, value: f64, unit: &str, limit: Option<f64>) {
@@ -142,7 +149,12 @@ fn report(checked: bool, total: f64, kb_per_row: f64, (early, late): (&Window, &
     bench("append_total_s", total, "s", limit(TOTAL_S));
     bench(&format!("append_ms_near_{}", early.rows), early.wall_ms, "ms", None);
     bench(&format!("append_cpu_ms_near_{}", early.rows), early.cpu_ms, "ms", None);
-    bench(&format!("append_ms_near_{}", late.rows), late.wall_ms, "ms", limit(APPEND_MS_AT_100K));
+    bench(
+        &format!("append_ms_near_{}", late.rows),
+        late.wall_ms,
+        "ms",
+        limit(APPEND_MS_AT_100K),
+    );
     bench(&format!("append_cpu_ms_near_{}", late.rows), late.cpu_ms, "ms", None);
     bench("append_rss_kb_per_row", kb_per_row, "KB", limit(KB_PER_ROW));
     let peak = status_mb("VmHWM:");
@@ -152,7 +164,11 @@ fn report(checked: bool, total: f64, kb_per_row: f64, (early, late): (&Window, &
     }
     if let (true, Some(peak)) = (checked, peak) {
         assert!(total <= TOTAL_S, "{total:.1} s past {TOTAL_S} s");
-        assert!(late.wall_ms <= APPEND_MS_AT_100K, "{:.1} ms past {APPEND_MS_AT_100K} ms", late.wall_ms);
+        assert!(
+            late.wall_ms <= APPEND_MS_AT_100K,
+            "{:.1} ms past {APPEND_MS_AT_100K} ms",
+            late.wall_ms
+        );
         assert!(kb_per_row <= KB_PER_ROW, "{kb_per_row:.2} KB/row past {KB_PER_ROW}");
         assert!(peak <= PEAK_MB, "{peak:.0} MB past {PEAK_MB} MB");
     }

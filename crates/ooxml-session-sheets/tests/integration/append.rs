@@ -217,7 +217,10 @@ fn undo_and_redo_of_many_appends_bring_back_each_version_exactly() {
     assert_eq!(set["ok"], json!(true), "{set}");
     let edited = saved(&s);
     let rows: Vec<Value> = (900..940).map(order).collect();
-    assert_eq!(append(&s, &d, json!({"at": "t:Orders", "rows": rows}))["ok"], json!(true));
+    assert_eq!(
+        append(&s, &d, json!({"at": "t:Orders", "rows": rows}))["ok"],
+        json!(true)
+    );
     undo(&s, false);
     assert!(saved(&s) == edited, "the append undone");
     undo(&s, false);

@@ -518,7 +518,12 @@ mod tests {
         }
         assert_eq!(rope.len(), next);
         let built = Children::from_vec((0..next).map(text).collect());
-        assert!(rope.height() <= built.height() + 1, "{} vs {}", rope.height(), built.height());
+        assert!(
+            rope.height() <= built.height() + 1,
+            "{} vs {}",
+            rope.height(),
+            built.height()
+        );
         let mut rng = Rng(0x2545_F491_4F6C_DD1D);
         for _ in 0..2000 {
             let i = rng.below(next);
