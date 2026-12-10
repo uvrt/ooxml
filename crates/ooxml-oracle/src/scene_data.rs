@@ -156,6 +156,7 @@ pub fn fill(v: &J) -> Option<Fill> {
             data: picture(v),
             mime: s(v, "mime_type", ""),
             tile: obj(v, "tile").map(tile),
+            effects: obj(v, "blip_effects").map(blip),
         },
         "PatternFill" => Fill::Pattern {
             preset: s(v, "preset", ""),

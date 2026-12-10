@@ -10,8 +10,9 @@
 
 use crate::fonts::SlideFonts;
 use crate::lower::{lower_sheet, Lowered};
-use ooxml_drawingml::drawable::{Element as DrawableElement, Fill, Meta};
+use ooxml_drawingml::drawable::{BlipEffects, Element as DrawableElement, Fill, Meta};
 use ooxml_drawingml::units::emu_to_px;
+use ooxml_render::effect::render_blip_effects;
 use ooxml_render::fill::fill_attrs;
 use ooxml_render::{render_element, Painter, POWERPOINT};
 use ooxml_scene::drawing_num;
@@ -144,8 +145,8 @@ fn background(lowered: &Lowered, width: f64, height: f64, painter: &mut Painter<
 }
 
 /// Whether `fill` covers the slide with no pixel to see through: a solid, gradient or pattern
-/// of opaque colours, or a JPEG (which has no alpha); not a picture that may hold transparent
-/// pixels, nor no fill.
+/// of opaque colours, or a JPEG (which has no alpha) its effects leave opaque; not a picture
+/// that may hold transparent pixels, nor no fill.
 fn opaque(fill: &Fill) -> bool {
     match fill {
         Fill::Solid(colour) => colour.alpha >= 1.0,
@@ -155,16 +156,23 @@ fn opaque(fill: &Fill) -> bool {
         Fill::Pattern {
             foreground, background, ..
         } => foreground.alpha >= 1.0 && background.alpha >= 1.0,
-        Fill::Image { mime, .. } => matches!(mime.as_str(), "image/jpeg" | "image/jpg"),
+        Fill::Image { mime, effects, .. } => {
+            matches!(mime.as_str(), "image/jpeg" | "image/jpg")
+                && !effects.as_ref().is_some_and(BlipEffects::see_through)
+        }
         Fill::None => false,
     }
 }
 
 /// The background as stated: the slide's fill over its whole size, else white; a picture
-/// stretched over it as an `<image>`, its tiling not read (0.3.10's `_render_background`).
+/// stretched over it as an `<image>`, its tiling not read (0.3.10's `_render_background`),
+/// drawn with its blip's effects as a picture's are.
 fn stated_background(lowered: &Lowered, width: f64, height: f64, painter: &mut Painter<'_>) -> Element {
-    if let Some(Fill::Image { data, mime, .. }) = &lowered.background {
-        return Element::empty(Tag::Image)
+    if let Some(Fill::Image {
+        data, mime, effects, ..
+    }) = &lowered.background
+    {
+        let mut image = Element::empty(Tag::Image)
             .with(
                 "href",
                 Value::Data {
@@ -175,6 +183,8 @@ fn stated_background(lowered: &Lowered, width: f64, height: f64, painter: &mut P
             .num("width", width)
             .num("height", height)
             .word("preserveAspectRatio", "none");
+        image.attrs.extend(render_blip_effects(effects.as_ref(), painter));
+        return image;
     }
     let mut rect = Element::empty(Tag::Rect).num("width", width).num("height", height);
     match &lowered.background {
@@ -392,10 +402,10 @@ fn mark_sources(element: &mut Element) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use super::{output_size, render_slide, RenderOptions, SlideParts};
+    use super::{output_size, render_slide, RenderOptions, SlideParts, SlideSvg};
     use crate::fonts::SlideFonts;
     use ooxml_opc::{Limits, Package};
     use ooxml_slides::Deck;
@@ -409,18 +419,77 @@ mod tests {
     const LIGHT_MAP: &str = r#"<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2""#;
     const DARK_MAP: &str = r#"<p:clrMap bg1="dk1" tx1="lt1" bg2="dk2" tx2="lt2""#;
 
+    const MASTER_RELS: &str = "ppt/slideMasters/_rels/slideMaster1.xml.rels";
+    /// A 2 x 2 opaque red PNG, the master's `rIdRed` (`ppt/media/red.png`).
+    const RED: &[u8] = &[
+        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 2, 0, 0, 0, 2, 8, 6, 0, 0, 0, 114, 182,
+        13, 36, 0, 0, 0, 17, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 240, 31, 132, 25, 96, 12, 0, 71, 202, 7, 249,
+        103, 89, 110, 183, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+    ];
+
     /// The sample deck's slide 1 drawn, its master's background `background` (none where
-    /// empty) and its colour map `map`: the background's parts.
-    fn slide_ground(background: &str, map: &str) -> SlideParts {
+    /// empty) and its colour map `map`, the master holding [`RED`] as `rIdRed`.
+    pub(crate) fn sample_slide(background: &str, map: &str) -> SlideSvg {
         let package = Package::open(Arc::from(SAMPLE), &Limits::default()).unwrap();
-        let master = String::from_utf8(package.read(MASTER).unwrap().unwrap().to_vec()).unwrap();
+        let read = |name: &str| String::from_utf8(package.read(name).unwrap().unwrap().to_vec()).unwrap();
+        let master = read(MASTER);
         assert!(master.contains(STATED) && master.contains(LIGHT_MAP));
         let master = master.replace(STATED, background).replace(LIGHT_MAP, map);
-        let deck = Deck::read(package.with_bytes(MASTER, Arc::from(master.into_bytes()))).unwrap();
+        let rels = read(MASTER_RELS).replace(
+            "</Relationships>",
+            r#"<Relationship Id="rIdRed" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/red.png"/></Relationships>"#,
+        );
+        let package = package
+            .with_bytes(MASTER, Arc::from(master.into_bytes()))
+            .with_bytes(MASTER_RELS, Arc::from(rels.into_bytes()))
+            .with_bytes("ppt/media/red.png", Arc::from(RED));
+        let deck = Deck::read(package).unwrap();
         let fonts = SlideFonts::of_deck(&deck);
         let options = RenderOptions::at(Clock::from_unix(1_769_850_000));
         let entry = &deck.slides()[0];
-        render_slide(&deck, entry, &fonts, &options).unwrap().unwrap().parts
+        render_slide(&deck, entry, &fonts, &options).unwrap().unwrap()
+    }
+
+    /// [`sample_slide`]'s background parts.
+    fn slide_ground(background: &str, map: &str) -> SlideParts {
+        sample_slide(background, map).parts
+    }
+
+    /// The master's background: [`RED`] stretched, its blip holding `effects`.
+    pub(crate) fn red_background(effects: &str) -> String {
+        format!(
+            r#"<p:bg><p:bgPr><a:blipFill dpi="0" rotWithShape="1"><a:blip r:embed="rIdRed">{effects}</a:blip><a:srcRect/><a:stretch><a:fillRect/></a:stretch></a:blipFill><a:effectLst/></p:bgPr></p:bg>"#
+        )
+    }
+
+    /// A picture background's blip effects are drawn as a picture's are (`a:alphaModFix` as
+    /// the filter's alpha, `a:grayscl` as its luma), over the slide's white base where they
+    /// let it show through (observation slide-base-powerpoint-2026-12-09, picture-alpha-50).
+    #[test]
+    fn a_picture_background_draws_its_blip_effects() {
+        let half = slide_ground(&red_background(r#"<a:alphaModFix amt="50000"/>"#), LIGHT_MAP);
+        let markup = &half.background.markup;
+        assert!(
+            markup.starts_with(r##"<g><rect width="1280" height="720" fill="#FFFFFF"/><image "##),
+            "{markup}"
+        );
+        assert!(markup.contains(r#"filter="url(#"#), "{markup}");
+        let defs = half.background.defs.concat();
+        assert!(
+            defs.contains(r#"<feFuncA type="linear" slope="0.5" intercept="0"/>"#),
+            "{defs}"
+        );
+        // an effect that keeps it opaque: the filter, the picture's pixels deciding the base
+        let grey = slide_ground(&red_background("<a:grayscl/>"), LIGHT_MAP);
+        assert!(grey.background.markup.contains(r#"filter="url(#"#));
+        assert!(!grey.background.defs.concat().contains("feFuncA"));
+        // none: as before
+        let plain = slide_ground(&red_background(""), LIGHT_MAP);
+        assert!(
+            !plain.background.markup.contains("filter="),
+            "{}",
+            plain.background.markup
+        );
     }
 
     /// An opaque background is one rect, drawn on nothing else.

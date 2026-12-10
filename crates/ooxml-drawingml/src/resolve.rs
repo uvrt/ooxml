@@ -72,7 +72,17 @@ pub enum Resolved {
         background: ResolvedColour,
     },
     /// A picture, still by relationship (its bytes are the consumer's to load).
-    Image(ImageFill),
+    Image(ResolvedImage),
+}
+
+/// A picture fill: the fill as stated, with its blip's effects in concrete colours, as a
+/// picture's are ([`blip_effects`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResolvedImage {
+    /// The fill as stated.
+    pub stated: ImageFill,
+    /// Its effects.
+    pub effects: Option<Box<ResolvedBlipEffects>>,
 }
 
 /// An outline in concrete colours.
@@ -199,7 +209,10 @@ pub fn fill(
             }),
             _ => None,
         },
-        Fill::Image(image) => Some(Resolved::Image(image.clone())),
+        Fill::Image(image) => Some(Resolved::Image(ResolvedImage {
+            stated: image.clone(),
+            effects: image.effects.as_ref().map(|e| Box::new(blip_effects(context, e))),
+        })),
         Fill::Group => group.cloned(),
     })
 }

@@ -7,7 +7,8 @@
 //!   one), the shapes beneath it whose drawn box holds the centre of its box, topmost first
 //!   -- the slide's, then those it shows from its layout and master (master lowest, as the
 //!   resolver shows them: `showMasterSp`), addressed `L<n>.<id>` / `M<n>.<id>`; then the
-//!   slide's background (white where none is stated). Fills as the resolver resolves them,
+//!   slide's background (white where none is stated), one that is not opaque over the slide's
+//!   white base as PowerPoint composites it. Fills as the resolver resolves them,
 //!   a placeholder's inherited along its chain. A translucent fill is blended over what is
 //!   under it; a gradient counts as its stops, a pattern as its two colours; a picture, a
 //!   picture fill, a table, a chart or a diagram makes it `unknown`;
@@ -43,6 +44,10 @@ of the threshold; behind unknown: a picture, table or chart there, not sampled";
 const WORDS: usize = 8;
 /// What is behind text nothing can be told about.
 const UNKNOWN: &str = "unknown";
+/// What a slide is drawn on, beneath a background that is not opaque: white, as PowerPoint
+/// composites a slide and the drawing draws it (`ooxml_slides_render::document::SLIDE_BASE`;
+/// decision slide-base-white-2026-12-09).
+const SLIDE_BASE: &str = "#FFFFFF";
 
 /// A colour that may be drawn, `#RRGGBB`, with its opacity.
 type Candidate = (String, f64);
@@ -299,6 +304,9 @@ pub(crate) fn behind(
             return (None, "background".into());
         };
         stack.push((background.clone(), "background".into()));
+        if !opaque(background) {
+            stack.push((vec![(SLIDE_BASE.to_owned(), 1.0)], "background".into()));
+        }
     }
     let over = stack
         .first()
@@ -375,7 +383,7 @@ pub(crate) fn candidates(fill: Option<&Resolved>) -> Option<Vec<Candidate>> {
 fn background_of(slide: &ResolvedSlide) -> Option<Vec<Candidate>> {
     let found = candidates(slide.background.as_ref().map(|p| &p.fill))?;
     Some(if found.is_empty() {
-        vec![("#FFFFFF".to_owned(), 1.0)]
+        vec![(SLIDE_BASE.to_owned(), 1.0)]
     } else {
         found
     })

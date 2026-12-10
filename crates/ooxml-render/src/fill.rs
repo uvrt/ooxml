@@ -8,10 +8,11 @@
 //! Must not: draw the shape the paint goes on, or resolve a colour.
 
 use crate::context::Painter;
+use crate::effect::{render_blip_effects, render_blip_effects_scaled};
 use crate::image::{cell_rectangles, natural_size_pt, PATTERN_CELL_BITS, PATTERN_CELL_PT};
 use crate::rules::{Dashes, Gradients, PatternPhase};
 use crate::units::{emu_to_px_at, px_per_pt};
-use ooxml_drawingml::drawable::{ArrowEnd, Colour, Fill, GradientFill, GradientStop, ImageTile, Outline};
+use ooxml_drawingml::drawable::{ArrowEnd, BlipEffects, Colour, Fill, GradientFill, GradientStop, ImageTile, Outline};
 use ooxml_scene::markup::{Attr, Element, Op, Sep, Tag, Value};
 use std::sync::Arc;
 
@@ -83,9 +84,14 @@ pub fn fill_attrs(
             };
             vec![attr("fill", Value::Url(id))]
         }
-        Some(Fill::Image { data, mime, tile }) => vec![attr(
+        Some(Fill::Image {
+            data,
+            mime,
+            tile,
+            effects,
+        }) => vec![attr(
             "fill",
-            Value::Url(image_fill(data, mime, tile.as_ref(), painter, bounds)),
+            Value::Url(image_fill(data, mime, tile.as_ref(), effects.as_ref(), painter, bounds)),
         )],
         Some(Fill::Pattern {
             preset,
@@ -357,10 +363,13 @@ fn rectangular_gradient(g: &GradientFill, stops: &[(f64, Colour)], painter: &mut
     id
 }
 
+/// A picture fill's pattern, its picture drawn with its blip's `effects` as a picture's are
+/// ([`render_blip_effects_scaled`]): tiled, or stretched over the box.
 fn image_fill(
     data: &Arc<[u8]>,
     mime: &str,
     tile: Option<&ImageTile>,
+    effects: Option<&BlipEffects>,
     painter: &mut Painter<'_>,
     bounds: Option<Box4>,
 ) -> String {
@@ -370,22 +379,29 @@ fn image_fill(
         bytes: Arc::clone(data),
     };
     if let Some(tile) = tile {
-        if let Some(def) = tile_pattern(&id, &href, data, tile, bounds, &[], painter.dpi) {
-            painter.add_def(def);
-            return id;
+        if natural_size_pt(data).is_some() {
+            let blip: Vec<Attr> = render_blip_effects(effects, painter).into_iter().collect();
+            if let Some(def) = tile_pattern(&id, &href, data, tile, bounds, &blip, painter.dpi) {
+                painter.add_def(def);
+                return id;
+            }
         }
     }
+    // the picture is drawn in the box's units: one unit is the box's width across, its height down
+    let units = bounds.map_or((1.0, 1.0), |(_, _, w, h)| (w.max(1e-6), h.max(1e-6)));
+    let mut image = Element::empty(Tag::Image)
+        .with("href", href)
+        .word("width", "1")
+        .word("height", "1")
+        .word("preserveAspectRatio", "none");
+    image.attrs.extend(render_blip_effects_scaled(effects, painter, units));
     painter.add_def(
         Element::open(Tag::Pattern)
             .word("id", &id)
             .word("patternContentUnits", "objectBoundingBox")
             .word("width", "1")
             .word("height", "1")
-            .holding(vec![Element::empty(Tag::Image)
-                .with("href", href)
-                .word("width", "1")
-                .word("height", "1")
-                .word("preserveAspectRatio", "none")]),
+            .holding(vec![image]),
     );
     id
 }

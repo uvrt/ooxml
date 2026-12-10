@@ -141,6 +141,12 @@ fn fill(b: &mut Bytes<'_>) -> Option<Fill> {
             data: b.picture(&[b"\x89PNG\r\n\x1a\n", b"", b"!!", b"GIF89a\x01\x00\x01\x00\x00\x00\x00,"]),
             mime: "image/png".into(),
             tile: Some(ImageTile { tx: b.number(), ty: 0.0, sx: b.number(), sy: 0.5, flip: b.pick(&["x", "xy", "none"]).into(), align: b.pick(&["ctr", "br", "tl"]).into() }),
+            effects: (b.byte() % 2 == 0).then(|| BlipEffects {
+                alpha: Some(f64::from(b.byte()) / 255.0),
+                duotone: (b.byte() % 2 == 0).then(|| (b.colour(), b.colour())),
+                grayscale: b.byte() % 2 == 0,
+                ..BlipEffects::default()
+            }),
         },
     })
 }
