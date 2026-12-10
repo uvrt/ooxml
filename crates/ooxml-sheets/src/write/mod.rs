@@ -23,7 +23,7 @@
 //! Must not: evaluate a formula, or change a part that nothing written touches.
 
 pub mod blank;
-mod calc;
+pub(crate) mod calc;
 mod cell_formats;
 mod footprint;
 mod layout;

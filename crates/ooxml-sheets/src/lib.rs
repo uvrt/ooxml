@@ -41,6 +41,7 @@ pub mod manage;
 pub mod policy;
 mod read;
 pub mod redact;
+pub mod restructure;
 mod sheet;
 pub mod source;
 mod store;
