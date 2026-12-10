@@ -1,1 +1,0 @@
-ooxml-numfmt gains the one number formatter (the chart's, moved unchanged, and a cell's text as Excel shows it); nothing ships it yet: chart output is byte-identical and no tool reads a workbook cell's text until the workbook source (X1).

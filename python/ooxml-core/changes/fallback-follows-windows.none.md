@@ -1,1 +1,0 @@
-PowerPoint text: emoji measured at Segoe UI Emoji's advances as Windows PowerPoint draws them (an emoji sequence or flag as one), Han and kana with no East Asian face falling back to Yu Gothic and Greek and Cyrillic to Aptos, as on Windows.

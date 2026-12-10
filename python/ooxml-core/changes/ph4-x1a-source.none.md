@@ -1,1 +1,0 @@
-ooxml-sheets gains a workbook source: the rows a `t:` address names, typed, with each value's number format, the text Excel shows and its source, saved formula values served only where Excel keeps them on open; nothing ships it yet: Word's `from`, Word's facts and the deck source take it in X1b.

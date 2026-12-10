@@ -1,1 +1,0 @@
-PowerPoint text: a character the run's face lacks is measured in the face PowerPoint falls back to (measured per script), and a run's theme face follows its language for Chinese, Korean and Thai; Word body text falls back to Word's measured faces.

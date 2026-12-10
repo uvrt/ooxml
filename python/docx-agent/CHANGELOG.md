@@ -5,6 +5,62 @@ docx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail of every phase.
 
+## 0.3.1 -- v2026.12.10
+
+### Added
+
+- `edit_chart` `from` on a Word chart on the Rust core (the deck's engine): `add`, `set_values` and `add_series`
+  take rows of a `d:` dataset or an open workbook's `t:` table, saved values only, with the chart's source record
+  kept in `prov:source`. `word_edit_table`'s `from` naming one value of a workbook's table (not a dataset) is
+  refused as rows, as 0.1 refused it; its `cells[].from` and `word_insert_markdown`'s `from` still read one value.
+
+- `check` on a document takes `contrast` (a ratio; 4.5 is WCAG's), which a deck's check already took.
+  - It lists text below that ratio with what is behind it under `layout`: one entry per paragraph, at its worst,
+    lowest first, capped at 20 (`contrast_left_out`), with `contrast_note`.
+  - Each entry gives the paragraph, its first words, the colour as drawn (`source`: automatic or run), what is
+    behind it (`over`: highlight, run shading, paragraph shading, cell shading, text box or page) and the ratio.
+    Large text (18 pt, 14 pt bold) is held to two thirds of the ratio. Text over a drawing behind the text is
+    listed last, behind `unknown`.
+  - Before, `contrast` was refused as a deck's argument.
+- Page renders draw automatic text as Word does: white on a dark run or paragraph shading too, and on a highlight
+  over a dark shading; a text box's fill and a cell's shading turn it white by Word's measured rule.
+
+- `word_drawings` `insert_picture` takes `color` on an SVG again (a theme colour or `RRGGBB`), as 0.1 did.
+
+### Changed
+
+- `docx_agent.tools.hosting.WordHosting` gives its settings (`settings()`) and its `kind` to
+  ooxml-edit's one host per toolbox (`ooxml_edit.tools.hosted.HostMakers`), which every hosted
+  format's settings make; it no longer makes the host itself (`make`, `held_kinds` and `refused` are
+  gone). `docx_agent.tools.specs.tool_of` is ooxml-edit's `tool_of` with Word's place aliases. The
+  replies are unchanged.
+
+- Undoing your own change past someone else's later change now leaves their change as if yours had never been made, as 0.1 did: the states after it get 0.1's numbers, and who made each change is still known under its new number.
+
+- The format's host settings take the font folders of the host's sessions (`settings(font_dirs)`, as ooxml-edit's hosted formats now call them); this format does not read them.
+
+### Fixed
+
+- An undo of one step under later ones (`undo` with a step) no longer gives two paragraphs the same `w14:textId`.
+  The later steps' states it rewrites drew their textIds again from the ledger as it was before the step, so a later
+  undo restoring one of those states could repeat a textId the document already held. They now draw from the
+  document's ledger as it stands.
+
+- `Limits.image_cache_bytes` bounds the rendered images each open document keeps again (it had no effect), now per
+  document rather than one budget for the whole toolbox as in 0.1 (sessions can live in separate worker processes):
+  at most that many bytes, each image its PNG and 256 bytes as 0.1 counted, least recently used let go first; an
+  image larger than the bound is returned but not kept.
+
+- A version that cannot be read is refused by the save gate with the problem `unreadable_part`.
+
+- `edit_chart` `set_legend` moves a shown legend as PowerPoint and Word do: the new position, the legend's
+  manual layout dropped, not over the plot. An `edit_chart` that finds the chart as asked makes no version:
+  `changed` is `[]`, and the summary starts "Nothing to change". [chart-legend-moves-2026-12-10]
+
+- Concurrent Word edits: a tracked removal that reaps a picture (of one's own insertion, a comment, note, control
+  or table) prepares again when another writer adds a picture of the same image or kind beside it, so no
+  relationship points at a removed part and no picture is left without a content type.
+
 ## 0.3.0 -- v2026.12.01
 
 ### Added

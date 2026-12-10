@@ -1,1 +1,0 @@
-The chart goldens' test (`ooxml-oracle`, a test instrument) gains a re-bless path for PowerPoint's chart goldens (`frozen/pptx2svg/chart-known.json`), and a PowerPoint probe measures the chart rules 0.3.10 never measured; nothing shipped changes.

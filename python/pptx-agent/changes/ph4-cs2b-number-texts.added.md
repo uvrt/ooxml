@@ -1,3 +1,0 @@
-- `check` with `include: ["numbers"]` on a deck reads its texts as 0.1 did, instead of refusing.
-  - It reads the slides' shapes and table cells, and leaves out footers, dates and slide numbers.
-  - It skips tables placed from a workbook, whose numbers are the source's own.

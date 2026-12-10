@@ -1,1 +1,0 @@
-- Workbooks: `xlsx_manage_sheets` adds, renames, hides and shows sheets as xlsx-agent 0.1 does. A rename rewrites every formula, defined name, rule, validation, chart reference, pivot cache source and table formula that names the sheet, and lists the hyperlinks Excel leaves. `clear` and `delete` are not supported yet.
