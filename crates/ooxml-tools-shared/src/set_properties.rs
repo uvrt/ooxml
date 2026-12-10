@@ -23,4 +23,7 @@ pub struct SetProperties {
     pub language: Option<String>,
     /// Subject.
     pub subject: Option<String>,
+    /// Decks: first remove every property naming people or origin (core, company, manager, custom, thumbnail).
+    #[arg(kinds("pptx"))]
+    pub clear: Option<bool>,
 }

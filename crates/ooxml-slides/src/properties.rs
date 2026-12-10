@@ -2,16 +2,20 @@
 //! properties (`docProps/core.xml`, found from the package's relationship: [`core_text`],
 //! [`with_core`], a new deck's [`new_core`]); a new deck's extended properties ([`new_app`],
 //! 0.1's `app_xml`); the default text language (`p:defaultTextStyle` and every master's
-//! `p:otherStyle`: [`with_language`], 0.1's `deck.set_language`).
+//! `p:otherStyle`: [`with_language`], 0.1's `deck.set_language`); and a deck without the
+//! properties that name its people or its origin ([`without_properties`], round 61).
 //!
 //! Must not: bring app.xml up to date with the slides (`app`), or decide what a tool sets.
 
 use crate::new_parts::{a, p, REL};
 use crate::SlidesError;
+use ooxml_opc::name::rels_for;
+use ooxml_opc::release::{release, removed_keeping_layout, Released};
 use ooxml_opc::write::{unused_name, with_override, with_relationship};
 use ooxml_opc::Package;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::{Atom, Element, NamespaceDecl, Tree};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// The core properties' namespaces, as 0.1 declares them on a new part.
@@ -34,6 +38,34 @@ const CT_CORE: &str = "application/vnd.openxmlformats-package.core-properties+xm
 /// The extended properties' namespaces.
 const APP_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties";
 const VT_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes";
+
+/// The package relationship to the extended properties.
+const REL_APP: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties";
+/// The package relationship to the custom properties.
+const REL_CUSTOM: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties";
+/// The package relationship to the thumbnail.
+const REL_THUMBNAIL: &str = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail";
+/// The presentation's custom XML data (a document library's columns, the document
+/// information panel's).
+const REL_CUSTOM_XML: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml";
+/// The presentation's revision information (PowerPoint's co-authoring clients).
+const REL_REVISION: &str = "http://schemas.microsoft.com/office/2015/10/relationships/revisionInfo";
+/// The extended properties that name the deck's people or origin, by element and by the name
+/// a reply gives them.
+const APP_CLEARED: [(&str, &str); 4] = [
+    ("Company", "company"),
+    ("Manager", "manager"),
+    ("HyperlinkBase", "hyperlink_base"),
+    ("Template", "template"),
+];
+/// The parts cleared by their relationship (from the package, or from the presentation), by
+/// the name a reply gives them.
+const PARTS_CLEARED: [(bool, &str, &str); 4] = [
+    (false, REL_CUSTOM, "custom"),
+    (false, REL_THUMBNAIL, "thumbnail"),
+    (true, REL_CUSTOM_XML, "custom_xml"),
+    (true, REL_REVISION, "revision_info"),
+];
 
 /// A core property's element, `cp:revision`, `dc:title`... (`prefix:local`, one of [`CORE_NS`]).
 fn core_element(tag: &str) -> Owned {
@@ -268,3 +300,105 @@ pub fn with_language(package: &Package, presentation: &str, language: &str) -> R
     }
     Ok(package)
 }
+
+/// A deck without its properties ([`without_properties`]).
+#[derive(Debug, Clone)]
+pub struct Cleared {
+    /// The package without them.
+    pub package: Package,
+    /// What was there and is gone, by name (`core`, `company`, `custom`, `thumbnail`...), in
+    /// this order.
+    pub cleared: Vec<&'static str>,
+    /// The parts released, and what each release decided on.
+    pub released: Vec<Released>,
+    /// The parts read to tell what was there (the relationships, the core and extended
+    /// properties).
+    pub read: BTreeSet<String>,
+}
+
+/// `package` without what its properties say of its people and origin (round 61): every core
+/// property (title, creator, last modifier, dates, revision... `cp:coreProperties` left
+/// empty); the extended properties' company, manager, hyperlink base and template that say
+/// something; the custom
+/// properties, the thumbnail, the presentation's custom XML data (a document library's
+/// columns) and its revision information, each released with its relationship and content
+/// type. Custom XML the presentation itself refers to (`p:custData`) is kept. What the slides
+/// say (and `app.xml`'s slide titles, brought up to date as the deck is saved) is the deck's.
+///
+/// # Errors
+/// The package's, where a part is not XML.
+pub fn without_properties(package: &Package, presentation: &str) -> Result<Cleared, SlidesError> {
+    let mut out = Cleared {
+        package: package.clone(),
+        cleared: Vec::new(),
+        released: Vec::new(),
+        read: BTreeSet::from([rels_for(""), rels_for(presentation)]),
+    };
+    if let Some(part) = core_part(package)? {
+        out.read.insert(part.clone());
+        if let Some(tree) = package.tree(&part)? {
+            if tree.root().child_elements().next().is_some() {
+                let root = removed_keeping_layout(tree.root(), |_| true);
+                out.package = out.package.with_tree(&part, tree.with_root(Arc::new(root)))?;
+                out.cleared.push("core");
+            }
+        }
+    }
+    let app = package
+        .relationships("")?
+        .iter()
+        .filter(|r| r.rel_type == REL_APP && !r.external)
+        .filter_map(|r| r.target_part.clone())
+        .find(|p| package.has_part(p));
+    if let Some(part) = app {
+        out.read.insert(part.clone());
+        if let Some(tree) = out.package.tree(&part)? {
+            // (an empty one says nothing: a new deck's `Company` stays)
+            let named = |e: &Element| {
+                e.name().namespace() == Some(APP_NS)
+                    && APP_CLEARED.iter().any(|(tag, _)| e.name().local() == *tag)
+                    && !ooxml_xml::view::text(e).trim().is_empty()
+            };
+            let there: BTreeSet<&str> = tree
+                .root()
+                .child_elements()
+                .filter(|e| named(e))
+                .map(|e| e.name().local())
+                .collect();
+            if !there.is_empty() {
+                out.cleared.extend(
+                    APP_CLEARED
+                        .iter()
+                        .filter(|(tag, _)| there.contains(tag))
+                        .map(|(_, name)| *name),
+                );
+                let root = removed_keeping_layout(tree.root(), named);
+                out.package = out.package.with_tree(&part, tree.with_root(Arc::new(root)))?;
+            }
+        }
+    }
+    for (from_presentation, rel_type, name) in PARTS_CLEARED {
+        let source = if from_presentation { presentation } else { "" };
+        let ids: Vec<String> = out
+            .package
+            .relationships(source)?
+            .iter()
+            .filter(|r| r.rel_type == rel_type)
+            .map(|r| r.id.clone())
+            .collect();
+        if ids.is_empty() {
+            continue;
+        }
+        let released = release(&out.package, source, &ids)?;
+        if released.package.changed_parts(&out.package).is_empty() {
+            continue;
+        }
+        out.package = released.package.clone();
+        out.cleared.push(name);
+        out.released.push(released);
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests;

@@ -2,12 +2,19 @@
 //! properties) and its default text language, in one step; each one already so changes
 //! nothing; a subject refused (a deck has none here). The reply is the three after.
 //!
+//! `clear: true` (round 61: uploaded decks made neutral samples) first takes out every
+//! property that names the deck's people or origin ([`without_properties`]: the core
+//! properties, last modifier included; company, manager, hyperlink base, template; custom
+//! properties, custom XML data, revision information, the thumbnail), in the same step, then
+//! sets what the call gives; the reply lists what it cleared (`cleared`), a note where
+//! nothing was there. A call, not a save option: the deck read and undone is the deck saved.
+//!
 //! Must not: write the parts (`ooxml_slides::properties`).
 
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
 use ooxml_slides::new_parts::default_language;
-use ooxml_slides::properties::{core_text, with_core, with_language};
+use ooxml_slides::properties::{core_text, with_core, with_language, without_properties};
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_tools_shared::SetProperties;
 use serde_json::{json, Value};
@@ -37,15 +44,21 @@ fn properties_set(args: &SetProperties, call: &DeckCall<'_>) -> Result<Done<Valu
         let way_out = WayOut::call(retry(call, "language", Some("en-US")));
         return Err(ToolError::refusal(Refusal::InvalidArguments, message, way_out));
     }
+    let clear = args.clear == Some(true);
     let edit = PropertiesEdit {
         title: args.title.as_deref(),
         author: args.author.as_deref(),
         language,
         fallback: call.language,
+        clear,
     };
     let out = call.editor()?.run(&edit)?.out;
     let mut done = Done::new("Set the deck's properties");
     done.changed.push(call.doc.to_owned());
+    if clear && out.get("cleared").and_then(Value::as_array).is_some_and(Vec::is_empty) {
+        done.warnings
+            .push("clear: the deck had no properties naming people or origin; nothing was cleared".to_owned());
+    }
     done.data = Some(out);
     Ok(done)
 }
@@ -73,6 +86,8 @@ struct PropertiesEdit<'a> {
     language: Option<&'a str>,
     /// The language where the deck states none (the call's locale's).
     fallback: &'a str,
+    /// Whether every property naming people or origin goes first.
+    clear: bool,
 }
 
 impl DeckEdit for PropertiesEdit<'_> {
@@ -80,6 +95,19 @@ impl DeckEdit for PropertiesEdit<'_> {
         let internal = |e: &dyn std::fmt::Display| ToolError::internal(e.to_string(), WHERE);
         let mut package = working.package_now()?;
         let presentation = working.deck().presentation().to_owned();
+        let mut cleared = Vec::new();
+        if self.clear {
+            let gone = without_properties(&package, &presentation).map_err(|e| internal(&e))?;
+            for part in &gone.read {
+                working.depends_on(part);
+            }
+            for released in &gone.released {
+                working.depends_on_references(&released.read, &released.unreferenced);
+                working.depends_on_names(&released.extensions);
+            }
+            package = gone.package;
+            cleared = gone.cleared;
+        }
         for (tag, value) in [("dc:title", self.title), ("dc:creator", self.author)] {
             let Some(value) = value else {
                 continue;
@@ -93,10 +121,14 @@ impl DeckEdit for PropertiesEdit<'_> {
         }
         working.adopt(&package)?;
         let text = |tag| core_text(&package, tag).map_err(|e| internal(&e));
-        Ok(json!({
+        let mut out = json!({
             "title": text("dc:title")?,
             "author": text("dc:creator")?,
             "language": default_language(&package, &presentation, Some(self.fallback)),
-        }))
+        });
+        if let (true, Some(map)) = (self.clear, out.as_object_mut()) {
+            map.insert("cleared".into(), Value::from(cleared));
+        }
+        Ok(out)
     }
 }

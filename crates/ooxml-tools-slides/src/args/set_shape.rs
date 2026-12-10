@@ -54,6 +54,12 @@ pub struct SetShapeItem {
     /// Preset adjustments.
     pub adjustments: Option<Vec<Adjustment>>,
     pub name: Option<String>,
+    /// Alt text; "" removes.
+    pub alt_text: Option<String>,
+    /// Alt text title; "" removes.
+    pub alt_title: Option<String>,
+    /// Click hyperlink URL; "" removes.
+    pub link: Option<String>,
 }
 
 /// `ppt_set_shape`'s arguments.

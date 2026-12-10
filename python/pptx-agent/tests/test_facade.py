@@ -37,12 +37,44 @@ def toolbox():
         yield box
 
 
+#: The tools a registered decision changed since 0.1, each with its decision id
+#: (crates/ooxml-oracle/changed-definitions.toml, decisions.toml): left out of the comparison,
+#: held by the committed specs (test_tool_specs.py) instead.
+def changed(library: str) -> dict[str, str]:
+    """The file's ``[library]`` table, ``tool = "decision id"`` per line (Python 3.10 has no
+    tomllib)."""
+    out, table = {}, None
+    listed = ROOT / "crates" / "ooxml-oracle" / "changed-definitions.toml"
+    for line in listed.read_text(encoding="utf-8").splitlines():
+        line = line.split("#", 1)[0].strip()
+        if line.startswith("["):
+            table = line.strip("[]").strip()
+        elif "=" in line and table == library:
+            tool, decision = (part.strip() for part in line.split("=", 1))
+            out[tool] = decision.strip('"')
+    return out
+
+
+CHANGED = changed("pptx")
+
+
+def _name(definition: dict) -> str:
+    return definition.get("name") or definition.get("function", {}).get("name", "")
+
+
 @pytest.mark.parametrize("name", sorted(SENT))
 def test_the_definitions_are_pptx_agent_0_1s_byte_for_byte(toolbox, name):
     provider = name.split(".")[0]
     sent = toolbox.definitions(provider) if SENT[name] else toolbox.definitions(provider, defer=False)
-    text = json.dumps(sent, indent=1, ensure_ascii=False) + "\n"
-    assert text == (FROZEN / f"{name}.json").read_text(encoding="utf-8")
+    frozen = json.loads((FROZEN / f"{name}.json").read_text(encoding="utf-8"))
+    # every tool still sent, in its place; a changed one listed only while it differs
+    assert [_name(d) for d in sent] == [_name(d) for d in frozen]
+    for tool in CHANGED:
+        same = [d for d in sent if _name(d) == tool] == [d for d in frozen if _name(d) == tool]
+        assert not same, f"{tool} is 0.1's again: take it out of changed-definitions.toml"
+    kept = lambda definitions: [d for d in definitions if _name(d) not in CHANGED]
+    assert (json.dumps(kept(sent), indent=1, ensure_ascii=False)
+            == json.dumps(kept(frozen), indent=1, ensure_ascii=False))
 
 
 def _parts(data: bytes) -> dict[str, bytes]:

@@ -114,6 +114,17 @@ fn walk<'t>(members: Vec<Member<'t>>, group: Option<String>, out: &mut Vec<Walke
     }
 }
 
+/// What a picture plays (`video` or `audio`): the media file its `p:nvPr` names (PowerPoint
+/// names one beside its embedded `p14:media` too).
+fn media_of(picture: &Element) -> Option<&'static str> {
+    let properties = child(picture, "nvPicPr").and_then(|nv| child(nv, "nvPr"))?;
+    elements(properties).find_map(|element| match local(element) {
+        "videoFile" | "quickTimeFile" => Some("video"),
+        "audioFile" | "wavAudioFile" | "audioCd" => Some("audio"),
+        _ => None,
+    })
+}
+
 /// A shape's `p:cNvPr`.
 fn info<'t>(shape: &Shape<'t>) -> Option<&'t Element> {
     elements(shape.element)
@@ -216,6 +227,18 @@ impl At<'_, '_> {
         data.insert("kind".into(), Value::from(kind_of(shape)));
         if let Some(name) = info(shape).and_then(|i| attr(i, "name")).filter(|n| !n.is_empty()) {
             data.insert("name".into(), Value::from(name));
+        }
+        // what a shape says beside what it draws (round 61): its alt text and click link
+        for (key, field) in [("alt_text", "descr"), ("alt_title", "title")] {
+            if let Some(value) = info(shape).and_then(|i| attr(i, field)).filter(|v| !v.is_empty()) {
+                data.insert(key.into(), Value::from(value));
+            }
+        }
+        if let Some(link) = info(shape)
+            .and_then(|i| child(i, "hlinkClick"))
+            .and_then(|h| self.link(h))
+        {
+            data.insert("link".into(), Value::from(link));
         }
         let bounds = shape.bounds(inherited_frame(shape, resolved));
         data.insert("box".into(), box_pt(bounds));
@@ -432,11 +455,40 @@ impl At<'_, '_> {
         Some(json!({"shape": self.address(target.as_ref()), "site": site}))
     }
 
-    /// A picture's image: its pixels; whether it shows an SVG.
+    /// Where a click hyperlink goes: its address (an external one), the slide it jumps to
+    /// (`s:257`), else its action as written (`ppaction://hlinkshowjump?jump=nextslide`).
+    fn link(&self, hyperlink: &Element) -> Option<String> {
+        let id = hyperlink.attribute(Some(REL), "id").filter(|id| !id.is_empty());
+        let action = attr(hyperlink, "action").filter(|a| !a.is_empty());
+        let Some(id) = id else {
+            return action.map(str::to_owned);
+        };
+        let relationships = self.deck.package().relationships(self.part).ok()?;
+        let relationship = relationships.get(id)?;
+        if relationship.external {
+            return Some(relationship.target.clone());
+        }
+        let jumped = relationship
+            .target_part
+            .as_deref()
+            .and_then(|part| self.deck.slides().iter().find(|s| s.part == part));
+        match jumped {
+            Some(slide) => Some(format!("s:{}", slide.id)),
+            None => action.map(str::to_owned).or_else(|| Some(relationship.target.clone())),
+        }
+    }
+
+    /// A picture's image: its pixels; whether it shows an SVG; whether it plays a video or a
+    /// sound (round 61).
     fn image(&self, shape: &Shape<'_>) -> Option<Value> {
-        let blip = child(shape.element, "blipFill").and_then(|f| child(f, "blip"))?;
-        let package = self.deck.package();
         let mut out = Map::new();
+        if let Some(media) = media_of(shape.element) {
+            out.insert("media".into(), Value::from(media));
+        }
+        let Some(blip) = child(shape.element, "blipFill").and_then(|f| child(f, "blip")) else {
+            return (!out.is_empty()).then_some(Value::Object(out));
+        };
+        let package = self.deck.package();
         let embed = blip.attribute(Some(REL), "embed");
         if let Some(data) = related(package, self.part, embed).and_then(|p| package.read(&p).ok().flatten()) {
             if let Some((w, h)) =

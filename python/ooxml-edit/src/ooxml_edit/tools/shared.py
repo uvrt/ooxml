@@ -621,8 +621,10 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
           "title": string("Title.", optional=True),
           "author": string("Author.", optional=True),
           "language": string("Editing language, e.g. en-US.", optional=True),
-          "subject": string("Subject.", optional=True)},
-         group=MISC, mutates=True),
+          "subject": string("Subject.", optional=True),
+          "clear": boolean("Decks: first remove every property naming people or origin (core, company, "
+                           "manager, custom, thumbnail).", optional=True)},
+         group=MISC, mutates=True, kind_fields={"clear": ("pptx",)}),
     # Round 36, R31: values styled by a scale given once (scales.apply in each kind's
     # handler); preview reads.  Strict where the limits leave room (a library lists it last).
     Spec(scales.TOOL,
