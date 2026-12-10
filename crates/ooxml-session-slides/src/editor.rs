@@ -301,6 +301,12 @@ fn read_keys(tx: &mut Txn<'_, DeckDoc>, on: &Package, reads: &Reads) {
     for part in &reads.referenced {
         tx.read(DeckKey::Referenced(part.clone()));
     }
+    for extension in &reads.named {
+        tx.read(DeckKey::Named(extension.clone()));
+    }
+    for extension in &reads.defaulted {
+        tx.read(DeckKey::NamedGone(extension.clone()));
+    }
     for part in reads.members.difference(&reads.parts) {
         tx.read(DeckKey::Sheet(part.clone()));
     }
