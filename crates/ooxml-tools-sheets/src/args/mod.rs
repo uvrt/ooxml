@@ -9,6 +9,7 @@ mod profile;
 mod query;
 mod read;
 mod record_values;
+mod rows_columns;
 mod set_cells;
 mod trace;
 mod validate_data;
@@ -25,6 +26,7 @@ pub use profile::XlsxProfile;
 pub use query::{QueryOp, QuerySort, QueryWhere, XlsxQuery};
 pub use read::XlsxRead;
 pub use record_values::{RecordValuesType, RecordValuesValues, XlsxRecordValues};
+pub use rows_columns::{RowsColumnsAction, XlsxRowsColumns};
 pub use set_cells::{SetCellsCells, SetCellsExpect, XlsxSetCells};
 pub use trace::XlsxTrace;
 pub use validate_data::{

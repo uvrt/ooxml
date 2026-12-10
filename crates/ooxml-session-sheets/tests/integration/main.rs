@@ -15,4 +15,5 @@ mod edits;
 mod frozen;
 mod made;
 mod new_book;
+mod rows_columns;
 mod writers;

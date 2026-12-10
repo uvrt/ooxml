@@ -13,11 +13,13 @@ mod format;
 mod guards;
 mod keys;
 mod manage_sheets;
+mod rows_columns;
 mod set_cells;
 mod write_table;
 
 pub use format::xlsx_format;
 pub use manage_sheets::xlsx_manage_sheets;
+pub use rows_columns::xlsx_rows_columns;
 pub use set_cells::xlsx_set_cells;
 pub use write_table::xlsx_write_table;
 

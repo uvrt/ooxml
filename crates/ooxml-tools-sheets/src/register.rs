@@ -5,7 +5,7 @@
 
 use crate::args::{
     XlsxCompare, XlsxDerive, XlsxFormat, XlsxManageSheets, XlsxProfile, XlsxQuery, XlsxRead, XlsxRecordValues,
-    XlsxSetCells, XlsxTrace, XlsxValidateData, XlsxWriteTable,
+    XlsxRowsColumns, XlsxSetCells, XlsxTrace, XlsxValidateData, XlsxWriteTable,
 };
 use crate::call::Sheets;
 use ooxml_tools::Registrar;
@@ -26,6 +26,7 @@ pub fn register(r: &mut impl Registrar<Sheets>) {
     r.edit::<XlsxSetCells>(crate::edit::xlsx_set_cells);
     r.edit::<XlsxWriteTable>(crate::edit::xlsx_write_table);
     r.edit::<XlsxManageSheets>(crate::edit::xlsx_manage_sheets);
+    r.edit::<XlsxRowsColumns>(crate::edit::xlsx_rows_columns);
     r.edit::<XlsxFormat>(crate::edit::xlsx_format);
     r.read::<XlsxTrace>(crate::read::xlsx_trace);
     r.read::<XlsxRecordValues>(crate::read::xlsx_record_values);

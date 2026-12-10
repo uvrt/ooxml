@@ -43,10 +43,10 @@ pub fn xlsx_manage_sheets(args: &XlsxManageSheets, call: &BookCall<'_>) -> ToolR
 
 /// The sheet a call names, as the edit finds it again on the head.
 #[derive(Debug, Clone)]
-struct Target {
-    id: Option<i64>,
-    stored: String,
-    shown: String,
+pub(super) struct Target {
+    pub(super) id: Option<i64>,
+    pub(super) stored: String,
+    pub(super) shown: String,
 }
 
 /// What one call does.
@@ -158,7 +158,7 @@ fn action_name(action: ManageSheetsAction) -> &'static str {
 }
 
 /// The sheets the model may see, by the names it sees.
-fn shown(book: &Workbook, regions: &Regions) -> Vec<String> {
+pub(super) fn shown(book: &Workbook, regions: &Regions) -> Vec<String> {
     shown_sheets(book, regions).map(|s| s.name.clone()).collect()
 }
 
@@ -167,7 +167,7 @@ fn shown_sheets<'b>(book: &'b Workbook, regions: &'b Regions) -> impl Iterator<I
 }
 
 /// The sheet `text` names among those the model may see (0.1's `_reached`).
-fn reached(call: &BookCall<'_>, text: &str) -> Result<Target, ToolError> {
+pub(super) fn reached(call: &BookCall<'_>, text: &str) -> Result<Target, ToolError> {
     let shown: Vec<&SheetEntry> = shown_sheets(call.book, call.regions).collect();
     let stripped = text.trim_matches(ooxml_xml::view::py_space);
     let found: Vec<&SheetEntry> = match stripped
@@ -329,7 +329,7 @@ impl BookEdit for ManageSheets<'_> {
 }
 
 /// The host's policies resolved on the head (none: the session's role decides).
-fn allowed(head: &Head<'_>, call: &BookCall<'_>) -> Result<Option<Allowed>, ToolError> {
+pub(super) fn allowed(head: &Head<'_>, call: &BookCall<'_>) -> Result<Option<Allowed>, ToolError> {
     if call.policies.is_empty() {
         return Ok(None);
     }
