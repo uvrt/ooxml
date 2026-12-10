@@ -451,7 +451,7 @@ impl SheetEdit {
         self.flush()?;
         let mut members = Vec::new();
         let mut master: Option<(Cell, Arc<Element>)> = None;
-        for (number, place) in self.rows.clone() {
+        for (number, place) in self.rows.iter().collect::<Vec<_>>() {
             let Some(row) = self.row(place).cloned() else { continue };
             for (column, _, other) in super::cells(&row)? {
                 let Some(found) = child(&other, "f") else { continue };

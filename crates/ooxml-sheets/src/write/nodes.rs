@@ -3,11 +3,102 @@
 //! child put in, replaced or taken out, and a new SpreadsheetML element named in the
 //! namespace and prefix its parent uses.
 //!
+//! The names the writer gives (SpreadsheetML's elements without a prefix, unqualified
+//! attributes), the head of an element without attributes, and the short attribute values it
+//! writes again and again (a cell's type, a small style index) are shared ([`Shared`]): made
+//! once per process and never changed, so a sheet of a million written cells does not hold a
+//! million copies of `c`'s namespace (r61-append: about 1.1 KB a cell before, a quarter after).
+//!
 //! Must not: know what a cell, a row or a sheet is.
 
 use crate::SML_NS;
-use ooxml_xml::{Atom, Attribute, Element, Head, Node, QName};
-use std::sync::Arc;
+use ooxml_xml::{Atom, Attribute, Children, Element, Head, Name, Node, QName};
+use std::sync::{Arc, LazyLock};
+
+/// SpreadsheetML elements the writer makes often, without a prefix: their names and the head
+/// of each without attributes are shared.
+const ELEMENTS: [&str; 10] = ["c", "v", "f", "is", "t", "row", "si", "r", "col", "cols"];
+/// Unqualified attributes the writer sets often: their names are shared.
+const ATTRIBUTES: [&str; 10] = ["r", "s", "t", "spans", "ref", "ht", "customHeight", "count", "uniqueCount", "customFormat"];
+/// Attribute values shared where written: a cell's types.
+const VALUES: [&str; 7] = ["s", "str", "inlineStr", "b", "e", "n", "1"];
+/// Style indexes below this are shared values.
+const SHARED_STYLES: usize = 1024;
+
+/// What the writer shares between the elements it makes: immutable once made (a
+/// [`LazyLock`], read without a lock by every thread; only the reference counts change).
+struct Shared {
+    /// Each of [`ELEMENTS`]: its name in SpreadsheetML's namespace, and its head without
+    /// attributes.
+    elements: Vec<(Name, Arc<Head>)>,
+    /// Each of [`ATTRIBUTES`]: its name.
+    attributes: Vec<Name>,
+    /// Each of [`VALUES`], then `0`..[`SHARED_STYLES`].
+    values: Vec<Atom>,
+}
+
+static SHARED: LazyLock<Shared> = LazyLock::new(|| Shared {
+    elements: ELEMENTS
+        .iter()
+        .map(|local| {
+            let name = Arc::new(QName::new(None, local, Some(SML_NS)));
+            let head = Arc::new(Head {
+                name: Arc::clone(&name),
+                namespaces: Box::default(),
+                attributes: Box::default(),
+            });
+            (name, head)
+        })
+        .collect(),
+    attributes: ATTRIBUTES.iter().map(|local| Arc::new(QName::new(None, local, None))).collect(),
+    values: VALUES
+        .iter()
+        .map(|v| Atom::from(*v))
+        .chain((0..SHARED_STYLES).map(|n| Atom::from(n.to_string())))
+        .collect(),
+});
+
+/// SpreadsheetML's element `local` named with `prefix`, and its shared head without
+/// attributes where it is one of [`ELEMENTS`] without a prefix.
+fn element_name(prefix: Option<&str>, local: &str) -> (Name, Option<Arc<Head>>) {
+    if prefix.is_none() {
+        if let Some((name, head)) = ELEMENTS
+            .iter()
+            .position(|known| *known == local)
+            .and_then(|at| SHARED.elements.get(at))
+        {
+            return (Arc::clone(name), Some(Arc::clone(head)));
+        }
+    }
+    (Arc::new(QName::new(prefix, local, Some(SML_NS))), None)
+}
+
+/// The unqualified attribute name `local`, shared where it is one of [`ATTRIBUTES`].
+fn attribute_name(local: &str) -> Name {
+    ATTRIBUTES
+        .iter()
+        .position(|known| *known == local)
+        .and_then(|at| SHARED.attributes.get(at))
+        .map_or_else(|| Arc::new(QName::new(None, local, None)), Arc::clone)
+}
+
+/// `value` as an atom, shared where it is one of [`VALUES`] or a small index.
+fn value_atom(value: &str) -> Atom {
+    // an index as written (no sign, no leading zero), so the shared atom is its text
+    let index = || {
+        let digits = !value.is_empty() && value.len() <= 4 && value.bytes().all(|b| b.is_ascii_digit());
+        let canonical = value == "0" || !value.starts_with('0');
+        (digits && canonical)
+            .then(|| value.parse::<usize>().ok())
+            .flatten()
+            .filter(|n| *n < SHARED_STYLES)
+            .map(|n| VALUES.len() + n)
+    };
+    let known = VALUES.iter().position(|known| *known == value).or_else(index);
+    known
+        .and_then(|at| SHARED.values.get(at))
+        .map_or_else(|| Atom::from(value), Arc::clone)
+}
 
 /// `xml:space`'s namespace.
 const XML_NS: &str = "http://www.w3.org/XML/1998/namespace";
@@ -22,10 +113,13 @@ fn with_attr_ns(element: &Element, namespace: Option<(&str, &str)>, local: &str,
     let mut attributes: Vec<Attribute> = element.attributes().to_vec();
     match attributes.iter_mut().find(|a| a.name.is(uri, local)) {
         Some(found) if &*found.value == value => return element.clone(),
-        Some(found) => found.value = Atom::from(value),
+        Some(found) => found.value = value_atom(value),
         None => attributes.push(Attribute {
-            name: Arc::new(QName::new(namespace.map(|(_, prefix)| prefix), local, uri)),
-            value: Atom::from(value),
+            name: match namespace {
+                None => attribute_name(local),
+                Some((uri, prefix)) => Arc::new(QName::new(Some(prefix), local, Some(uri))),
+            },
+            value: value_atom(value),
         }),
     }
     with_attributes(element, attributes)
@@ -36,8 +130,8 @@ fn with_attr_ns(element: &Element, namespace: Option<(&str, &str)>, local: &str,
 pub(crate) fn with_attr_first(element: &Element, local: &str, value: &str) -> Element {
     let rest = without_attr(element, local);
     let mut attributes = vec![Attribute {
-        name: Arc::new(QName::new(None, local, None)),
-        value: Atom::from(value),
+        name: attribute_name(local),
+        value: value_atom(value),
     }];
     attributes.extend(rest.attributes().iter().cloned());
     with_attributes(&rest, attributes)
@@ -104,19 +198,18 @@ pub(crate) fn element(parent: &Element, local: &str, attributes: &[(&str, &str)]
         .name()
         .prefix()
         .filter(|_| parent.name().namespace() == Some(SML_NS));
+    let (name, bare) = element_name(prefix, local);
+    if let (Some(head), true) = (bare, attributes.is_empty()) {
+        return Element::from_head(head, Children::from_vec(children));
+    }
     let attributes = attributes
         .iter()
         .map(|(name, value)| Attribute {
-            name: Arc::new(QName::new(None, name, None)),
-            value: Atom::from(*value),
+            name: attribute_name(name),
+            value: value_atom(value),
         })
         .collect();
-    Element::new(
-        Arc::new(QName::new(prefix, local, Some(SML_NS))),
-        Vec::new(),
-        attributes,
-        children,
-    )
+    Element::new(name, Vec::new(), attributes, children)
 }
 
 /// A text `t` under `parent`, holding `text`: `xml:space="preserve"` where Python's

@@ -17,6 +17,7 @@
 //!
 //! Must not: read a value, or decide what a reader's facts are.
 
+use super::rows::Rows;
 use super::{Bounds, SheetEdit};
 use crate::address::names::cell_parts;
 use crate::items::is_main;
@@ -24,7 +25,7 @@ use crate::{Cell, SheetsError, MAX_ROW};
 use ooxml_opc::Package;
 use ooxml_xml::view::py_int;
 use ooxml_xml::Element;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
 
 /// The plain writes a [`SheetEdit`] made to one sheet, in order.
@@ -54,10 +55,8 @@ pub struct SheetLayout {
 pub(crate) struct RowIndex {
     /// Where `sheetData` is among the root's children.
     pub(crate) data: usize,
-    /// Each row's number and place, in document order.
-    pub(crate) rows: Vec<(i64, usize)>,
-    /// The place of the first row of each number.
-    pub(crate) numbers: BTreeMap<i64, usize>,
+    /// Each row's number and place, in document order (shared with the versions before).
+    pub(crate) rows: Rows,
     /// Whether new rows are staged.
     pub(crate) stageable: bool,
     /// The area the cells take, as measured (`Some(None)`: no cells); `None`: not known.
@@ -238,7 +237,6 @@ impl SheetEdit {
             index: RowIndex {
                 data: self.data,
                 rows: self.rows.clone(),
-                numbers: self.numbers.clone(),
                 stageable: self.staged.is_some() || self.stageable(),
                 bounds: self.plain.bounds,
             },

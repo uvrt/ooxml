@@ -504,6 +504,29 @@ mod tests {
         }
     }
 
+    /// Rows appended to a sheet's data again and again (r61-append): 400 splices of 625 nodes
+    /// at the end keep the tree as shallow as one built at once, every node where it was.
+    #[test]
+    fn many_appends_at_the_end_keep_the_tree_balanced() {
+        let mut rope = Children::from_vec((0..10).map(text).collect());
+        let mut next = 10;
+        for _ in 0..400 {
+            let with: Vec<Node> = (next..next + 625).map(text).collect();
+            next += 625;
+            let end = rope.len();
+            rope = rope.splice(end..end, with).unwrap();
+        }
+        assert_eq!(rope.len(), next);
+        let built = Children::from_vec((0..next).map(text).collect());
+        assert!(rope.height() <= built.height() + 1, "{} vs {}", rope.height(), built.height());
+        let mut rng = Rng(0x2545_F491_4F6C_DD1D);
+        for _ in 0..2000 {
+            let i = rng.below(next);
+            assert_eq!(rope.get(i).and_then(Node::as_text), Some(i.to_string().as_str()));
+        }
+        assert_eq!(rope.iter().count(), next);
+    }
+
     #[test]
     fn a_wide_list_is_a_tree_and_edits_share() {
         let rope = Children::from_vec((0..30_000).map(text).collect());
