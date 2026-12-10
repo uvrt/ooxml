@@ -2,14 +2,17 @@
 //! the keys it writes and merges, rebasing it past another, the per-transaction state
 //! (stand-ins drawn, spaces written) begun afresh.
 //!
-//! Must not: decide a change, or keep anything but the version it makes.
+//! Must not: decide a change, keep anything but the version it makes, or read a part's
+//! content (beyond the targets of a relationships part a change writes: [`Key::Referenced`]).
 
 use super::{Change, Key, ModelError, Setup, WordDoc};
 use crate::pool::IdsChange;
-use ooxml_opc::PartName;
+use ooxml_opc::name::{normalize, rels_owner};
+use ooxml_opc::release::extension_of;
+use ooxml_opc::{PartName, Relationships};
 use ooxml_store::{DocModel, First, KeySet};
 use ooxml_word_model::ids::VersionDelta;
-use ooxml_xml::PatchError;
+use ooxml_xml::{PatchError, Tree};
 use std::sync::Arc;
 
 impl DocModel for WordDoc {
@@ -190,6 +193,13 @@ impl DocModel for WordDoc {
             // a block is compared through its part: conservative, never a false agreement
             Some(keys) => keys.iter().all(|key| match key {
                 Key::Block { part, .. } | Key::Part(part) | Key::Root(part) | Key::StyleUse(part) => same_part(part),
+                Key::Referenced(part) => {
+                    let sources = |doc: &WordDoc| ooxml_opc::release::relationship_sources(doc.package(), part);
+                    sources(self) == sources(other)
+                }
+                Key::Named(extension) | Key::NamedGone(extension) => {
+                    named(self.package(), extension) == named(other.package(), extension)
+                }
                 Key::Seq(_) | Key::Annotations | Key::People => true,
             }),
             None => {
@@ -200,6 +210,8 @@ impl DocModel for WordDoc {
     }
 
     fn written(change: &Change, into: &mut KeySet<Key>) {
+        referenced(change, into);
+        names(change, into);
         match change {
             Change::Declare { part, .. } | Change::RootHead { part, .. } => {
                 into.insert(Key::Root(PartName::normalize(part)));
@@ -300,14 +312,24 @@ impl DocModel for WordDoc {
         match key {
             Key::Block { id, .. } => Some(id.to_string()),
             Key::Part(part) | Key::Root(part) => Some(part.to_string()),
-            Key::StyleUse(_) | Key::Seq(_) | Key::Annotations | Key::People => None,
+            Key::StyleUse(_)
+            | Key::Seq(_)
+            | Key::Annotations
+            | Key::People
+            | Key::Referenced(_)
+            | Key::Named(_)
+            | Key::NamedGone(_) => None,
         }
     }
 
     fn derived(key: &Key) -> bool {
         // what a part's paragraphs show a reader of style uses is a function of its tree,
-        // whose blocks (or the part) the writer keys as well
-        matches!(key, Key::StyleUse(_))
+        // whose blocks (or the part) the writer keys as well; which parts relate to a part,
+        // and which are named with an extension, are functions of the parts the writer keys
+        matches!(
+            key,
+            Key::StyleUse(_) | Key::Referenced(_) | Key::Named(_) | Key::NamedGone(_)
+        )
     }
 
     fn carry(&mut self, head: &Self) {
@@ -531,5 +553,106 @@ fn bookkeeping_parts(change: &Change) -> Vec<Arc<str>> {
             parts
         }
         _ => Vec::new(),
+    }
+}
+
+/// The parts of `package` named with `extension` ([`Key::Named`]).
+fn named(package: &ooxml_opc::Package, extension: &str) -> Vec<String> {
+    package
+        .part_names()
+        .into_iter()
+        .filter(|p| extension_of(p).as_deref() == Some(extension))
+        .collect()
+}
+
+/// The [`Key::Named`] and [`Key::NamedGone`] keys `change` writes: by the name of each part
+/// it puts (named), or may take away (named and gone). A tree changed in place, a root's
+/// head, the ledger and the reply's counts name no part anew.
+fn names(change: &Change, into: &mut KeySet<Key>) {
+    let mut name = |part: &str, gone: bool| {
+        if let Some(extension) = extension_of(part) {
+            let extension: Arc<str> = Arc::from(extension);
+            if gone {
+                into.insert(Key::NamedGone(Arc::clone(&extension)));
+            }
+            into.insert(Key::Named(extension));
+        }
+    };
+    match change {
+        Change::Put { part, .. } | Change::Bytes { part, .. } => name(part, false),
+        Change::Remove { part }
+        | Change::Arrived {
+            part, patches: None, ..
+        } => name(part, true),
+        Change::Restore { parts, .. } => parts.iter().for_each(|part| name(part, true)),
+        Change::Moved { from, to, .. } => {
+            name(from, true);
+            name(to, true);
+        }
+        // the people part made or dropped where the change lands
+        Change::People { keys, .. } => keys.iter().for_each(|key| {
+            if let Key::Part(part) = key {
+                name(part, true);
+            }
+        }),
+        Change::Arrived { .. }
+        | Change::Splice { .. }
+        | Change::Head { .. }
+        | Change::Declare { .. }
+        | Change::RootHead { .. }
+        | Change::Relinked { .. }
+        | Change::Typed { .. }
+        | Change::Ids(_)
+        | Change::Draw { .. }
+        | Change::Spaced(_)
+        | Change::Number => {}
+    }
+}
+
+/// The [`Key::Referenced`] keys `change` writes: each part a relationships part it writes
+/// whole relates to, as the change puts it (a part put, restored, or taken in from another
+/// editor's version; theirs merged; a part moved, with what targets it). A relationships
+/// part only: no other part's content is read.
+fn referenced(change: &Change, into: &mut KeySet<Key>) {
+    let mut relates = |rels: &str, held: Option<&ooxml_opc::Package>, tree: Option<&Tree>| {
+        let Some(source) = rels_owner(&normalize(rels)) else {
+            return;
+        };
+        let relationships = match (tree, held) {
+            (Some(tree), _) => Relationships::of(&source, tree.root()),
+            (None, Some(package)) => package.relationships(&source).unwrap_or_default(),
+            (None, None) => return,
+        };
+        for target in relationships.iter().filter_map(|r| r.target_part.as_deref()) {
+            into.insert(Key::Referenced(PartName::normalize(target)));
+        }
+    };
+    match change {
+        Change::Put { part, tree } => relates(part, None, Some(tree)),
+        Change::Bytes { part, bytes } => {
+            if rels_owner(&normalize(part)).is_some() {
+                if let Ok(tree) = ooxml_xml::parse(bytes, &ooxml_xml::Limits::default()) {
+                    relates(part, None, Some(&tree));
+                }
+            }
+        }
+        Change::Restore { parts, from } => parts.iter().for_each(|part| relates(part, Some(from), None)),
+        Change::Arrived { part, from, .. } => relates(part, Some(from), None),
+        Change::Relinked { part, theirs, .. } => relates(part, None, Some(theirs)),
+        Change::Moved { from, to, .. } => {
+            into.insert(Key::Referenced(PartName::normalize(from)));
+            into.insert(Key::Referenced(PartName::normalize(to)));
+        }
+        Change::Remove { .. }
+        | Change::Splice { .. }
+        | Change::Head { .. }
+        | Change::Declare { .. }
+        | Change::RootHead { .. }
+        | Change::Typed { .. }
+        | Change::People { .. }
+        | Change::Ids(_)
+        | Change::Draw { .. }
+        | Change::Spaced(_)
+        | Change::Number => {}
     }
 }

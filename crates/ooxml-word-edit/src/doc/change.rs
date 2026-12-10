@@ -39,6 +39,22 @@ pub enum Key {
     /// derived ([`ooxml_store::DocModel::derived`]): a reader of it conflicts with a writer,
     /// two writers of it do not (their blocks decide).
     StyleUse(PartName),
+    /// A part as a relationship's target: written by every whole write of a relationships
+    /// part that relates to it (a part put or restored, another editor's taken in, theirs
+    /// merged); read by an edit that decided whether anything (else) relates to it (a
+    /// release reaping what a removal left unused, [`ooxml_opc::release::Released`]).
+    /// Derived ([`ooxml_store::DocModel::derived`]): two writers of it do not conflict.
+    Referenced(PartName),
+    /// Which parts are named with an extension (lower case): written by every change that
+    /// puts, removes, restores or takes in a part so named; read by an edit that decided
+    /// whether the extension's `Default` is still needed (a release that removed a part so
+    /// named, `ooxml_opc::release::Released::extensions`). Derived.
+    Named(Arc<str>),
+    /// A part named with an extension (lower case) taken away: written by every change that
+    /// may remove a part so named (a removal, a restore, another editor's part taken in or
+    /// moved); read by an edit that added a part the extension's `Default` types (another
+    /// edit's release may drop that `Default` once no part is so named). Derived.
+    NamedGone(Arc<str>),
 }
 
 impl Key {
