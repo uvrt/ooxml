@@ -1,6 +1,7 @@
 //! `edit_chart` through a session: a reply says changed only where the call made a version,
 //! and a call that finds the chart so already changes nothing and says so (tool-design rules
-//! 2 and 3). A legend shown elsewhere is moved (decision chart-legend-moves-2026-12-10).
+//! 2 and 3). A legend shown elsewhere is moved as Office moves one (decision
+//! chart-legend-moves-2026-12-10).
 
 use crate::common::{call, session, DECK};
 use ooxml_session::{DocId, DocKind, Session};
@@ -85,11 +86,9 @@ fn set_legend_moves_a_shown_legend() {
             xml.contains(&format!(r#"<c:legendPos val="{val}"/>"#)),
             "{position}: {xml}"
         );
-        // the rest of the legend kept: its (empty) layout and overlay
-        assert!(
-            xml.contains(r#"<c:layout/><c:overlay val="0"/></c:legend>"#),
-            "{position}: {xml}"
-        );
+        // moved as Office moves it: its layout taken away, not overlapping the plot
+        let moved = format!(r#"<c:legend><c:legendPos val="{val}"/><c:overlay val="0"/></c:legend>"#);
+        assert!(xml.contains(&moved), "{position}: {xml}");
         assert!(
             !edited(&s, &doc, json!({"action": "set_legend", "position": position})),
             "{position} again"

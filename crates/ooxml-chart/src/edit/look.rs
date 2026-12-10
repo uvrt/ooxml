@@ -48,9 +48,13 @@ impl ChartTree {
     }
 
     /// Show the legend at `position` (`r`, `l`, `t`, `b`) or, with `None`, take it away
-    /// (`set_legend`); a legend shown elsewhere moved there, the rest of it kept (decision
-    /// chart-legend-moves-2026-12-10: ooxml-edit returned early, leaving it where it was);
-    /// nothing where it is so already. Whether the part changed.
+    /// (`set_legend`); nothing where it is so already. Whether the part changed.
+    ///
+    /// A legend shown elsewhere is moved there as PowerPoint and Word move one (Chart Design >
+    /// Add Chart Element > Legend; decision chart-legend-moves-2026-12-10,
+    /// powerpoint/observations/chart-legend-moves.json): its position written, its layout
+    /// (a manual one too) taken away and it set not to overlap the plot, its look kept.
+    /// ooxml-edit returned early, leaving it where it was.
     pub fn set_legend(&mut self, position: Option<&str>) -> bool {
         let shown = match self.legend_position() {
             now if now == position => return false,
@@ -66,6 +70,10 @@ impl ChartTree {
                     legend
                         .sub(&like, "legendPos", Some(schema::LEGEND))
                         .set_attr("val", position);
+                    if let Some(at) = legend.place("layout") {
+                        legend.remove(at);
+                    }
+                    legend.sub(&like, "overlay", Some(schema::LEGEND)).set_attr("val", "0");
                 }
                 Some(position) => {
                     let legend = make

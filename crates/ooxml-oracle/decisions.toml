@@ -36,7 +36,7 @@ reason = "a chart's c:clrMapOvr read from its own attributes, as PowerPoint hono
 
 [[decision]]
 id = "chart-legend-moves-2026-12-10"
-reason = "edit_chart set_legend moves a shown legend to the position asked (c:legendPos written, the rest of the legend kept), and a call that finds the chart so already says nothing changed; 0.1's ooxml-edit returned early and said changed; lane ph4-ch, main's ruling; Office measurement pending (powerpoint/probes/chart_legend_probe.py)"
+reason = "edit_chart set_legend moves a shown legend as PowerPoint and Word 16.106 move one (Chart Design > Add Chart Element > Legend): c:legendPos written, c:layout (a manual one too) taken away, c:overlay 0, its look kept (powerpoint/observations/chart-legend-moves.json, probes/chart_legend_probe.py, a save alone keeping both); a call that finds the chart so already says nothing changed (rule 3); 0.1 returned early and said changed; lane ph4-ch, main\'s ruling, measured"
 
 [[decision]]
 id = "chart-line-default-width-2026-12-08"
