@@ -150,6 +150,16 @@ impl Source {
     }
 }
 
+/// The bytes a save writes of `content`.
+fn saved_bytes(content: &PartVersion) -> Result<Arc<[u8]>, OpcError> {
+    Ok(match content.saved() {
+        PartVersion::Raw(raw) => raw.source.inflate()?.into(),
+        PartVersion::Tree(tree) => tree.write().into(),
+        PartVersion::Bytes(bytes) => Arc::clone(bytes),
+        PartVersion::Unwritten(unwritten) => unwritten.tree.write().into(),
+    })
+}
+
 /// A part's slot: where it goes in the archive, the entry it came from, its content.
 #[derive(Debug, Clone)]
 struct Slot {
@@ -226,11 +236,10 @@ impl Package {
     /// identity ([`PartVersion::same`]): one version as far as any reader can tell, known
     /// without reading a part.
     pub fn same_parts(&self, other: &Package) -> bool {
-        self.slots.iter().count() == other.slots.iter().count()
-            && self
-                .slots
-                .iter()
-                .all(|(name, slot)| other.slots.get(name).is_some_and(|o| o.content.same(&slot.content)))
+        self.slots
+            .differing(&other.slots)
+            .iter()
+            .all(|(_, mine, theirs)| matches!((mine, theirs), (Some(m), Some(t)) if m.content.same(&t.content)))
     }
 
     /// The parts that differ from `before`: each part added or whose content is not the
@@ -246,26 +255,35 @@ impl Package {
     /// Two trees of another structure that would write the same bytes (a text split in two
     /// nodes, say) count as changed: a reader may be told of a part that did not change,
     /// never not told of one that did.
+    ///
+    /// Only the parts the two versions do not share are compared (the chunks of parts they share are skipped):
+    /// two versions of one package cost what the edits between them wrote, not the
+    /// package's size.
     pub fn changed_parts(&self, before: &Package) -> Vec<String> {
-        let mut changed: Vec<String> = self
-            .part_names()
-            .into_iter()
-            .filter(|name| !self.same_content(name, before))
-            .collect();
-        changed.extend(
-            before
-                .part_names()
-                .into_iter()
-                .filter(|name| self.slots.get(name).is_none()),
-        );
+        let (mut changed, mut removed) = (Vec::new(), Vec::new());
+        for (name, mine, theirs) in self.slots.differing(&before.slots) {
+            if name.ends_with('/') {
+                continue;
+            }
+            match (mine, theirs) {
+                (Some(mine), Some(theirs)) if !Package::same_content(mine, theirs) => changed.push((mine.order, name)),
+                (Some(mine), None) => changed.push((mine.order, name)),
+                (None, Some(theirs)) => removed.push((theirs.order, name)),
+                _ => {}
+            }
+        }
+        changed.sort_unstable();
+        removed.sort_unstable();
         changed
+            .into_iter()
+            .chain(removed)
+            .map(|(_, name)| name.to_owned())
+            .collect()
     }
 
-    /// Whether the part `name` (normalised) saves the same content here and in `other`.
-    fn same_content(&self, name: &str, other: &Package) -> bool {
-        let (Some(mine), Some(theirs)) = (self.slots.get(name), other.slots.get(name)) else {
-            return false;
-        };
+    /// Whether the part in slot `mine` (here) saves the same content as the one in slot
+    /// `theirs` (another version's).
+    fn same_content(mine: &Slot, theirs: &Slot) -> bool {
         let (mine, theirs) = (mine.content.saved(), theirs.content.saved());
         if mine.same(theirs) {
             return true;
@@ -288,17 +306,7 @@ impl Package {
             }
             _ => {}
         }
-        matches!((self.saved_bytes(mine), other.saved_bytes(theirs)), (Ok(x), Ok(y)) if x == y)
-    }
-
-    /// The bytes a save writes of `content`, one of this package's parts.
-    fn saved_bytes(&self, content: &PartVersion) -> Result<Arc<[u8]>, OpcError> {
-        Ok(match content.saved() {
-            PartVersion::Raw(raw) => raw.source.inflate()?.into(),
-            PartVersion::Tree(tree) => tree.write().into(),
-            PartVersion::Bytes(bytes) => Arc::clone(bytes),
-            PartVersion::Unwritten(unwritten) => unwritten.tree.write().into(),
-        })
+        matches!((saved_bytes(mine), saved_bytes(theirs)), (Ok(x), Ok(y)) if x == y)
     }
 
     /// Whether the package has the part `name` (any spelling of it).
@@ -344,7 +352,7 @@ impl Package {
     pub fn read_saved(&self, name: &str) -> Result<Option<Arc<[u8]>>, OpcError> {
         match self.part(name) {
             None => Ok(None),
-            Some(content) => self.saved_bytes(content).map(Some),
+            Some(content) => saved_bytes(content).map(Some),
         }
     }
 

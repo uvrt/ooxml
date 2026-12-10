@@ -266,7 +266,7 @@ impl Working {
     /// An internal error where the package or the deck cannot take a written part.
     pub fn deck_now(&self) -> Result<Deck, ToolError> {
         let package = self.package_now()?;
-        Deck::read_with(package, Arc::clone(self.deck.models())).map_err(|e| ToolError::internal(e.to_string(), WHERE))
+        Deck::read_from(package, &self.deck).map_err(|e| ToolError::internal(e.to_string(), WHERE))
     }
 
     /// The package as the edit has left it so far.
