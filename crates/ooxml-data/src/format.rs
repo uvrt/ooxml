@@ -1,0 +1,238 @@
+//! The cache file's format, version [`FORMAT_VERSION`].
+//!
+//! ```text
+//! header   MAGIC (8 bytes), FORMAT_VERSION (u32 LE), 4 zero bytes
+//! chunks   for each row chunk, for each column: one Arrow IPC stream -- a schema of that
+//!          one field, the chunk's own dictionary when the column is dictionary-encoded,
+//!          one record batch, the end-of-stream marker -- padded with zeros to 8 bytes
+//! footer   an Arrow IPC stream of the data schema alone (no batch), with the store's
+//!          metadata (META_*); then an Arrow IPC stream of the index (index_schema): one
+//!          row per chunk, its rows and, per column k, where its stream is (`k.offset`,
+//!          `k.length`) and its statistics (`k.blanks`, `k.distinct`, `k.min`, `k.max`,
+//!          null where not known; `min` and `max` typed as the column's values)
+//! trailer  the footer's offset, the data schema stream's length, the index stream's
+//!          length (u64 LE each), FORMAT_VERSION (u32 LE), 4 zero bytes, MAGIC
+//! ```
+//!
+//! Each column chunk is addressable on its own, so a query reads exactly the chunks it
+//! names, and each carries its own dictionary, so no chunk read needs another. An open
+//! reads the trailer and the footer only. All integers are little-endian.
+
+use crate::DataError;
+use arrow_array::RecordBatch;
+use arrow_buffer::Buffer;
+use arrow_ipc::reader::StreamDecoder;
+use arrow_ipc::writer::StreamWriter;
+use arrow_schema::{DataType, Field, Schema, SchemaRef};
+use std::path::Path;
+
+/// The first and last 8 bytes of every cache file.
+pub const MAGIC: [u8; 8] = *b"OOXDATA\x01";
+/// The format version: a file of another version is never read.
+pub const FORMAT_VERSION: u32 = 1;
+/// The header's length.
+pub const HEADER_LEN: u64 = 16;
+/// The trailer's length.
+pub const TRAILER_LEN: u64 = 40;
+/// The rows of a chunk an importer writes (the last chunk may have fewer).
+pub const CHUNK_ROWS: usize = 65_536;
+/// The index's fields per data column.
+pub const INDEX_FIELDS_PER_COLUMN: usize = 6;
+
+/// Metadata key: the format version.
+pub const META_FORMAT: &str = "ooxml-data.format";
+/// Metadata key: the export's content hash, in hex.
+pub const META_KEY: &str = "ooxml-data.key";
+/// Metadata key: what kind of export the store was read from (`csv`, `ndjson`, ...).
+pub const META_SOURCE: &str = "ooxml-data.source";
+/// Metadata key: the store's rows.
+pub const META_ROWS: &str = "ooxml-data.rows";
+
+/// The header: MAGIC, the version, padding.
+#[must_use]
+pub fn header() -> [u8; HEADER_LEN as usize] {
+    let mut out = [0u8; HEADER_LEN as usize];
+    let (magic, rest) = out.split_at_mut(8);
+    magic.copy_from_slice(&MAGIC);
+    if let Some(version) = rest.get_mut(..4) {
+        version.copy_from_slice(&FORMAT_VERSION.to_le_bytes());
+    }
+    out
+}
+
+/// Where the footer's two streams are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Trailer {
+    /// The footer's offset.
+    pub footer_at: u64,
+    /// The data schema stream's length.
+    pub schema_len: u64,
+    /// The index stream's length.
+    pub index_len: u64,
+}
+
+impl Trailer {
+    /// The trailer's bytes.
+    #[must_use]
+    pub fn encode(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(TRAILER_LEN as usize);
+        out.extend_from_slice(&self.footer_at.to_le_bytes());
+        out.extend_from_slice(&self.schema_len.to_le_bytes());
+        out.extend_from_slice(&self.index_len.to_le_bytes());
+        out.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
+        out.extend_from_slice(&[0; 4]);
+        out.extend_from_slice(&MAGIC);
+        out
+    }
+
+    /// The trailer of a file `file_len` bytes long, from its last [`TRAILER_LEN`] bytes.
+    ///
+    /// # Errors
+    /// Not this format's trailer, or one pointing outside the file.
+    pub fn decode(bytes: &[u8; TRAILER_LEN as usize], file_len: u64, path: &Path) -> Result<Self, DataError> {
+        let word = |at: usize| -> u64 {
+            let mut le = [0u8; 8];
+            if let Some(src) = bytes.get(at..at + 8) {
+                le.copy_from_slice(src);
+            }
+            u64::from_le_bytes(le)
+        };
+        if bytes.get(32..) != Some(&MAGIC[..]) {
+            return Err(DataError::corrupt(path, "no magic at its end"));
+        }
+        let version = word(24) & 0xffff_ffff;
+        if version != u64::from(FORMAT_VERSION) {
+            return Err(DataError::corrupt(path, format!("format version {version}")));
+        }
+        let trailer = Self {
+            footer_at: word(0),
+            schema_len: word(8),
+            index_len: word(16),
+        };
+        let end = trailer
+            .footer_at
+            .checked_add(trailer.schema_len)
+            .and_then(|at| at.checked_add(trailer.index_len))
+            .and_then(|at| at.checked_add(TRAILER_LEN));
+        if trailer.footer_at < HEADER_LEN || end != Some(file_len) {
+            return Err(DataError::corrupt(path, "its trailer does not fit the file"));
+        }
+        Ok(trailer)
+    }
+}
+
+/// The type a column's statistics are kept in: its values' type (a dictionary's values).
+#[must_use]
+pub fn stat_type(data_type: &DataType) -> DataType {
+    match data_type {
+        DataType::Dictionary(_, values) => values.as_ref().clone(),
+        other => other.clone(),
+    }
+}
+
+/// The index's schema for a store of the data schema `data`.
+#[must_use]
+pub fn index_schema(data: &Schema) -> Schema {
+    let mut fields = Vec::with_capacity(1 + INDEX_FIELDS_PER_COLUMN * data.fields().len());
+    fields.push(Field::new("rows", DataType::UInt32, false));
+    for (k, field) in data.fields().iter().enumerate() {
+        let stat = stat_type(field.data_type());
+        fields.push(Field::new(format!("{k}.offset"), DataType::UInt64, false));
+        fields.push(Field::new(format!("{k}.length"), DataType::UInt64, false));
+        fields.push(Field::new(format!("{k}.blanks"), DataType::UInt32, true));
+        fields.push(Field::new(format!("{k}.distinct"), DataType::UInt32, true));
+        fields.push(Field::new(format!("{k}.min"), stat.clone(), true));
+        fields.push(Field::new(format!("{k}.max"), stat, true));
+    }
+    Schema::new(fields)
+}
+
+/// `batch` (none: the schema alone) as an Arrow IPC stream of `schema`, padded to 8 bytes.
+///
+/// # Errors
+/// Arrow cannot encode it.
+pub fn encode_stream(schema: &Schema, batch: Option<&RecordBatch>) -> Result<Vec<u8>, DataError> {
+    let mut out = Vec::new();
+    let mut writer = StreamWriter::try_new(&mut out, schema)?;
+    if let Some(batch) = batch {
+        writer.write(batch)?;
+    }
+    writer.finish()?;
+    drop(writer);
+    out.resize(out.len().next_multiple_of(8), 0);
+    Ok(out)
+}
+
+/// The schema and the one batch (if any) of an Arrow IPC stream written by
+/// [`encode_stream`]: decoded without copying `bytes` again.
+///
+/// # Errors
+/// Not one such stream: why.
+pub fn decode_stream(bytes: Vec<u8>) -> Result<(SchemaRef, Option<RecordBatch>), String> {
+    let mut buffer = Buffer::from_vec(bytes);
+    let mut decoder = StreamDecoder::new();
+    let mut batch = None;
+    while !buffer.is_empty() {
+        let before = buffer.len();
+        if let Some(found) = decoder.decode(&mut buffer).map_err(|e| e.to_string())? {
+            if batch.replace(found).is_some() {
+                return Err("more than one batch".into());
+            }
+        }
+        if buffer.len() == before {
+            break;
+        }
+    }
+    // What is left after the end-of-stream marker is the padding.
+    if buffer.iter().any(|&b| b != 0) {
+        return Err("bytes after the stream's end".into());
+    }
+    decoder.finish().map_err(|e| e.to_string())?;
+    let schema = decoder.schema().ok_or("no schema")?;
+    Ok((schema, batch))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use arrow_array::{ArrayRef, Int64Array};
+    use std::sync::Arc;
+
+    #[test]
+    fn a_trailer_reads_back() {
+        let trailer = Trailer {
+            footer_at: 1000,
+            schema_len: 200,
+            index_len: 300,
+        };
+        let bytes: [u8; 40] = trailer.encode().try_into().unwrap();
+        assert_eq!(Trailer::decode(&bytes, 1540, Path::new("x")).unwrap(), trailer);
+        assert!(Trailer::decode(&bytes, 1541, Path::new("x")).is_err());
+        let mut other = bytes;
+        other[24] = 2;
+        let err = Trailer::decode(&other, 1540, Path::new("x")).unwrap_err().to_string();
+        assert!(err.contains("format version 2"), "{err}");
+    }
+
+    #[test]
+    fn a_stream_reads_back_padded() {
+        let schema = Schema::new(vec![Field::new("n", DataType::Int64, false)]);
+        let column: ArrayRef = Arc::new(Int64Array::from(vec![1, 2, 3]));
+        let batch = RecordBatch::try_new(Arc::new(schema.clone()), vec![column]).unwrap();
+        let bytes = encode_stream(&schema, Some(&batch)).unwrap();
+        assert_eq!(bytes.len() % 8, 0);
+        let (back_schema, back) = decode_stream(bytes).unwrap();
+        assert_eq!(back_schema.as_ref(), &schema);
+        assert_eq!(back.unwrap(), batch);
+        let (_, none) = decode_stream(encode_stream(&schema, None).unwrap()).unwrap();
+        assert!(none.is_none());
+    }
+
+    #[test]
+    fn a_dictionarys_statistics_are_typed_as_its_values() {
+        let dict = DataType::Dictionary(Box::new(DataType::Int32), Box::new(DataType::Utf8));
+        let index = index_schema(&Schema::new(vec![Field::new("t", dict, true)]));
+        assert_eq!(index.fields().len(), 1 + INDEX_FIELDS_PER_COLUMN);
+        assert_eq!(index.field_with_name("0.min").unwrap().data_type(), &DataType::Utf8);
+    }
+}

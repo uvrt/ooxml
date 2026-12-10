@@ -44,6 +44,7 @@ members = [
     "crates/ooxml-render",
     "crates/ooxml-raster",
     "crates/ooxml-word-pages",
+    "crates/ooxml-data",
     "xtask",
 ]
 # cargo-fuzz's layout: its own workspace, built with `cargo fuzz` (nightly).
@@ -127,6 +128,14 @@ read-fonts = { version = "0.47", default-features = false, features = ["std"] }
 resvg = { path = "third_party/resvg", version = "=0.48.1", default-features = false, features = ["text", "system-fonts", "memmap-fonts", "raster-images"] }
 usvg = { path = "third_party/usvg", version = "=0.48.1", default-features = false, features = ["text", "system-fonts", "memmap-fonts"] }
 fontdb = { version = "=0.24.0", default-features = false, features = ["std", "fs", "memmap", "fontconfig"] }
+# The data exports' column store (ooxml-data; DEPENDENCIES.md): Arrow's in-memory arrays and
+# its IPC encoding, without IPC compression; blake3 for the cache's content key.
+arrow-array = { version = "60.2", default-features = false }
+arrow-buffer = { version = "60.2", default-features = false }
+arrow-ipc = { version = "60.2", default-features = false }
+arrow-schema = { version = "60.2", default-features = false }
+arrow-select = { version = "60.2", default-features = false }
+blake3 = "1.8"
 tiny-skia = { version = "=0.12.0", default-features = false, features = ["std", "simd", "png-format"] }
 # The JPEG decoder resvg links (its `raster-images`), for a picture converted to sRGB before it
 # is rasterised (ooxml-raster `srgb`): no other crate, the same features.

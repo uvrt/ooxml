@@ -109,8 +109,9 @@ RUST_WORKSPACE = ("Cargo.toml", "Cargo.lock", ".cargo/", "third_party/")
 #: python/ooxml-core (its tests aside) and the source of crates/python and every crate it depends
 #: on, which is every crate but NOT_MODULE_CRATES (tools/test_ci.py checks those against
 #: Cargo.toml).  A new crate counts as part of the module until it is listed here.  A crate's
-#: tests, benches and examples are not built into it.
-NOT_MODULE_CRATES = ("ooxml-oracle",)
+#: tests, benches and examples are not built into it.  ooxml-data (the data exports' column
+#: store) is not linked into the module until its tools are exposed, after the Phase 4 release.
+NOT_MODULE_CRATES = ("ooxml-oracle", "ooxml-data")
 CRATE_TEST_FOLDERS = ("tests", "benches", "examples")
 MODULE = "ooxml-core"
 

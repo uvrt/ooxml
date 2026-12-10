@@ -26,6 +26,8 @@ name: Rust
 # - `presets`: ooxml-drawingml's preset table against ooxml-common's PRESETS (the DrawingML
 #   and chart differentials against ooxml-common were retired in Phase 4: Rust is the truth,
 #   the frozen gates hold the 0.1 comparison);
+# - `data-bench`: ooxml-data's benchmark on a made-up 1M x 12 store (open, resident memory
+#   of 64 open stores, cold and warm scans), released, its limits failing a regression;
 # - `cargo-deny`: licences, duplicate versions, sources and advisories (deny.toml);
 # - `fuzz`: fuzz/'s twelve targets, 4 minutes each.  Not part of `required (rust)`: a find
 #   shows as a failed job with the crashing input uploaded, without blocking a merge.  On a
@@ -63,6 +65,7 @@ jobs:
       oracles: ${{ steps.plan.outputs.rust_oracles }}
       presets: ${{ steps.plan.outputs.rust_presets }}
       deny: ${{ steps.plan.outputs.rust_deny }}
+      data: ${{ steps.plan.outputs.rust_data }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -310,6 +313,24 @@ jobs:
           CARGO_TARGET_DIR: target/loom
         run: cargo test --locked -p ooxml-store --test loom --release
 
+  data-bench:
+    name: ooxml-data (benchmark)
+    needs: plan
+    if: needs.plan.outputs.data == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: data-bench
+      # The limits are in crates/ooxml-data/tests/bench.rs; the runner's password-less sudo
+      # drops the page cache for the cold scan.
+      - name: Benchmark (released)
+        env:
+          OOXML_DATA_DROP_CACHES: "1"
+        run: cargo test --locked --release -p ooxml-data --test bench -- --ignored --nocapture
+
   oracles:
     name: oracles (XML writer, package save)
     needs: plan
@@ -424,21 +445,21 @@ jobs:
 
   required-rust:
     name: required (rust)
-    needs: [plan, lint, test, replay, differential, rust-check, wheels, loom, oracles, presets, cargo-deny]
+    needs: [plan, lint, test, replay, differential, rust-check, wheels, loom, data-bench, oracles, presets, cargo-deny]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Every Rust job passed or was left out
         env:
-          RESULTS: ${{ needs.plan.result }} ${{ needs.lint.result }} ${{ needs.test.result }} ${{ needs.replay.result }} ${{ needs.differential.result }} ${{ needs.rust-check.result }} ${{ needs.wheels.result }} ${{ needs.loom.result }} ${{ needs.oracles.result }} ${{ needs.presets.result }} ${{ needs.cargo-deny.result }}
+          RESULTS: ${{ needs.plan.result }} ${{ needs.lint.result }} ${{ needs.test.result }} ${{ needs.replay.result }} ${{ needs.differential.result }} ${{ needs.rust-check.result }} ${{ needs.wheels.result }} ${{ needs.loom.result }} ${{ needs.data-bench.result }} ${{ needs.oracles.result }} ${{ needs.presets.result }} ${{ needs.cargo-deny.result }}
         run: |
-          echo "plan, lint, test, replay, differential, rust-check, wheels, loom, oracles, presets, cargo-deny: $RESULTS"
+          echo "plan, lint, test, replay, differential, rust-check, wheels, loom, data-bench, oracles, presets, cargo-deny: $RESULTS"
           for r in $RESULTS; do case "$r" in success|skipped) ;; *) exit 1 ;; esac; done
 
   # A failed nightly run opens an issue, or comments on the one still open (nightly-issue.yml).
   nightly-issue:
     name: nightly failure issue
-    needs: [plan, lint, test, replay, differential, rust-check, wheels, loom, oracles, presets, cargo-deny, fuzz, required-rust]
+    needs: [plan, lint, test, replay, differential, rust-check, wheels, loom, data-bench, oracles, presets, cargo-deny, fuzz, required-rust]
     if: always() && github.event_name == 'schedule' && contains(needs.*.result, 'failure')
     permissions:
       issues: write
