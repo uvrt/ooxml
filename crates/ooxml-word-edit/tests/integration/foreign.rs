@@ -752,22 +752,32 @@ fn types(doc: &WordDoc) -> String {
     String::from_utf8(doc.package().read("[Content_Types].xml").unwrap().unwrap().to_vec()).unwrap()
 }
 
-/// A tracked removal of Ada's own paragraph in the header, holding the document's only
-/// picture (`image1.png`), prepared; `between` run and committed by another writer; then
-/// the removal committed. Whether it committed, and the head after.
-fn a_reap_prepared_before(between: impl Fn(&Editor, &[String])) -> (bool, Snapshot<WordDoc>) {
+fn ada() -> RevisionPolicy {
+    RevisionPolicy::Tracked(Tracking {
+        author: "Ada".to_owned(),
+        date: "2026-11-28T10:00:00Z".to_owned(),
+    })
+}
+
+/// An editor whose header holds a paragraph of Ada's with the document's only picture
+/// (`image1.png`), tracked; its top-level paragraphs, and the tracked removal of hers, which
+/// reaps the picture and the `png` Default.
+fn hers_in_the_header() -> (Editor, Vec<String>, ooxml_word_edit::DeleteBlock) {
     let (ours, targets) = opened();
-    let ada = || {
-        RevisionPolicy::Tracked(Tracking {
-            author: "Ada".to_owned(),
-            date: "2026-11-28T10:00:00Z".to_owned(),
-        })
-    };
     // a paragraph of Ada's in the header, with a picture of hers; the other edit goes in
     // the body (another story part)
     let head = ours.store().snapshot();
     let docx = head.doc().docx().unwrap();
-    let header: String = docx.part("word/header1.xml").unwrap().ids.paragraphs().iter().next().unwrap().id.clone();
+    let header: String = docx
+        .part("word/header1.xml")
+        .unwrap()
+        .ids
+        .paragraphs()
+        .iter()
+        .next()
+        .unwrap()
+        .id
+        .clone();
     let made = ours
         .run(
             &Caller::anonymous(),
@@ -789,12 +799,19 @@ fn a_reap_prepared_before(between: impl Fn(&Editor, &[String])) -> (bool, Snapsh
         },
     )
     .unwrap();
-    let opened = ours.store().snapshot();
-    assert_eq!(pngs(opened.doc()), ["word/media/image1.png"]);
+    assert_eq!(pngs(ours.store().snapshot().doc()), ["word/media/image1.png"]);
     let deleting = ooxml_word_edit::DeleteBlock {
         target: ooxml_word_model::address::Address::from(hers),
         policy: ada(),
     };
+    (ours, targets, deleting)
+}
+
+/// [`hers_in_the_header`]'s removal prepared; `between` run and committed by another
+/// writer; then the removal committed. Whether it committed, and the head after.
+fn a_reap_prepared_before(between: impl Fn(&Editor, &[String])) -> (bool, Snapshot<WordDoc>) {
+    let (ours, targets, deleting) = hers_in_the_header();
+    let opened = ours.store().snapshot();
     let setup = ooxml_word_edit::Setup::default();
     let mut delete = ours.store().begin(&setup);
     ours.run_in(&mut delete, &opened, &deleting, &setup).unwrap();
@@ -843,5 +860,38 @@ fn a_reap_beside_a_new_reference_to_the_part_reaped_leaves_no_dangling_relations
     assert!(
         !committed || dangling.is_empty(),
         "committed beside it: the body relates to {dangling:?}"
+    );
+}
+
+/// The other order: a `.png` picture added in the footer, relying on the `png` Default,
+/// prepared before the removal that reaps the last `.png` (and the Default) commits. In the
+/// footer: no part the removal writes (the body's relationships are among the parts its
+/// people part may change).
+#[test]
+fn a_png_added_beside_a_reap_of_the_last_png_leaves_no_part_untyped() {
+    let (ours, _, deleting) = hers_in_the_header();
+    let opened = ours.store().snapshot();
+    let docx = opened.doc().docx().unwrap();
+    let footer: String = docx
+        .part("word/footer1.xml")
+        .unwrap()
+        .ids
+        .paragraphs()
+        .iter()
+        .next()
+        .unwrap()
+        .id
+        .clone();
+    let setup = ooxml_word_edit::Setup::default();
+    let mut add = ours.store().begin(&setup);
+    ours.run_in(&mut add, &opened, &picture(&footer, png([4, 5, 6])), &setup)
+        .unwrap();
+    ours.run(&Caller::anonymous(), &deleting).unwrap();
+    let committed = ours.store().commit(&Caller::named("x"), add).is_some();
+    let head = ours.store().snapshot();
+    assert!(
+        !committed || types(head.doc()).contains("Extension=\"png\""),
+        "committed beside it: {:?} with no png Default",
+        pngs(head.doc())
     );
 }
