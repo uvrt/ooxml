@@ -187,6 +187,14 @@ id = "python-document-api-removed-2026-12-01"
 reason = "pptx-agent's Python Document API is gone, so 0.1's words naming Document.open or Document.new are not the tools'; the user's decision"
 
 [[decision]]
+id = "regex-linear-2026-12-02"
+reason = "user decision 2026-12-02: clean/redact patterns matched in linear time, lookaround refused as bad_pattern"
+
+[[decision]]
+id = "regex-without-lookaround-2026-12-02"
+reason = "user decision 2026-12-02: clean/redact patterns matched in linear time, lookaround refused as bad_pattern"
+
+[[decision]]
 id = "render-width-smallest-text-2026-12-06"
 reason = "a deck render is as wide as its smallest text's 7 px capitals need, 0.8 to 1.333 px a point, an explicit width held to that ceiling; the user's decision (render-width study)"
 
