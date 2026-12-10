@@ -164,11 +164,20 @@ fn a_layout_list_they_changed_meets_no_reader_or_writer_of_the_master() {
         )
     });
     let arrival = Arrival::plan(&base, from);
-    assert!(arrival.shaped.get(MASTER).is_some_and(|by| by.quiet && by.unlisted.is_some()));
+    assert!(arrival
+        .shaped
+        .get(MASTER)
+        .is_some_and(|by| by.quiet && by.unlisted.is_some()));
     // a step that read the master whole (a slide's text laid out in its design), and one that
     // listed a layout of its own on it
-    let design = step(vec![DeckKey::Part(MASTER.to_owned()), DeckKey::Content(MASTER.to_owned())], vec![]);
-    let listed = step(vec![], vec![DeckKey::Sheet(MASTER.to_owned()), DeckKey::Content(MASTER.to_owned())]);
+    let design = step(
+        vec![DeckKey::Part(MASTER.to_owned()), DeckKey::Content(MASTER.to_owned())],
+        vec![],
+    );
+    let listed = step(
+        vec![],
+        vec![DeckKey::Sheet(MASTER.to_owned()), DeckKey::Content(MASTER.to_owned())],
+    );
     assert!(!touches(&arrival, &design));
     assert!(!touches(&arrival, &listed));
 }
@@ -182,8 +191,14 @@ fn a_master_shape_they_changed_meets_a_reader_of_the_master() {
         format!("{}<a:off x=\"1\" y=\"1\"/>{}", &xml[..at], &xml[end..])
     });
     let arrival = Arrival::plan(&base, from);
-    assert!(arrival.shaped.get(MASTER).is_some_and(|by| !by.quiet && by.unlisted.is_none()));
-    let design = step(vec![DeckKey::Part(MASTER.to_owned()), DeckKey::Content(MASTER.to_owned())], vec![]);
+    assert!(arrival
+        .shaped
+        .get(MASTER)
+        .is_some_and(|by| !by.quiet && by.unlisted.is_none()));
+    let design = step(
+        vec![DeckKey::Part(MASTER.to_owned()), DeckKey::Content(MASTER.to_owned())],
+        vec![],
+    );
     assert!(touches(&arrival, &design));
 }
 
@@ -200,7 +215,10 @@ fn presentation_of(masters: &[(u64, &str)]) -> Tree {
 }
 
 fn targets_of(pairs: &[(&str, &str)]) -> templates::Targets {
-    pairs.iter().map(|(rid, part)| ((*rid).to_owned(), (*part).to_owned())).collect()
+    pairs
+        .iter()
+        .map(|(rid, part)| ((*rid).to_owned(), (*part).to_owned()))
+        .collect()
 }
 
 #[test]
@@ -226,7 +244,11 @@ fn masters_both_added_are_both_kept_theirs_first_and_adding_one_meets_nothing() 
     assert_eq!(entries.len(), 3);
     // theirs first; ours an element of its own (its relationship id renamed when the
     // relationships merge), not theirs, though alike
-    let theirs_entry = ooxml_xml::view::child(theirs.root(), "sldMasterIdLst").unwrap().child_elements().nth(1).unwrap();
+    let theirs_entry = ooxml_xml::view::child(theirs.root(), "sldMasterIdLst")
+        .unwrap()
+        .child_elements()
+        .nth(1)
+        .unwrap();
     assert!(Arc::ptr_eq(entries[1], theirs_entry));
     assert!(!Arc::ptr_eq(entries[2], theirs_entry) && **entries[2] == **theirs_entry);
     // a master added is not a change that meets

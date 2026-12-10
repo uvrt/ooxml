@@ -355,7 +355,8 @@ impl Arrival {
         // a slide taken by shape: a shape (or what is outside its shape tree) both changed,
         // or the slide read or written whole
         for (name, by) in &self.shaped {
-            let read = |key: &DeckKey| by.touched.contains(key) || (!by.quiet && *key == DeckKey::Content(name.clone()));
+            let read =
+                |key: &DeckKey| by.touched.contains(key) || (!by.quiet && *key == DeckKey::Content(name.clone()));
             let wrote = |key: &DeckKey| by.touched.contains(key) || *key == DeckKey::Part(name.clone());
             if reads.iter().any(read) || writes.iter().any(wrote) {
                 return true;
@@ -474,7 +475,11 @@ impl Arrival {
         on: &Package,
         mut renumbered: Vec<String>,
     ) -> Result<(), Unlanded> {
-        if self.parts.iter().any(|(name, _)| self.templates.contains(name) || *name == self.presentation) {
+        if self
+            .parts
+            .iter()
+            .any(|(name, _)| self.templates.contains(name) || *name == self.presentation)
+        {
             renumbered.extend(templates::ids_renumbered(tx, &self.presentation, on, &self.from)?);
         }
         comments::landed(tx, on, &self.from, &self.comments)?;

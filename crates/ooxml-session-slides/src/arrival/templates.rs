@@ -54,7 +54,11 @@ pub(crate) fn keyed(list: &Element, targets: &Targets, ours: bool) -> Vec<Entry>
     list.child_elements()
         .map(|e| Entry {
             key: attr_ns(e, R, "id").map(|id| targets.get(id).cloned().unwrap_or_else(|| format!("#{id}"))),
-            element: if ours { Arc::new(Element::clone(e)) } else { Arc::clone(e) },
+            element: if ours {
+                Arc::new(Element::clone(e))
+            } else {
+                Arc::clone(e)
+            },
             ours,
         })
         .collect()
@@ -134,7 +138,12 @@ pub(super) fn list_landed(tx: &mut Txn<'_, DeckDoc>, name: &str, on: &Package, f
             vec![Node::Element(Arc::clone(old))],
             vec![Node::Element(made)],
         ),
-        None => Patch::splice(NodePath::root(), list_place(root), Vec::new(), vec![Node::Element(made)]),
+        None => Patch::splice(
+            NodePath::root(),
+            list_place(root),
+            Vec::new(),
+            vec![Node::Element(made)],
+        ),
     };
     tx.write(DeckChange::Patched {
         part: name.to_owned(),
@@ -170,7 +179,10 @@ pub(super) fn ids_renumbered(
     // the clashes by the list that holds them
     let mut by_list: BTreeMap<(&str, &str), Vec<&Clash>> = BTreeMap::new();
     for clash in &clashes {
-        by_list.entry((clash.owner.as_str(), clash.list)).or_default().push(clash);
+        by_list
+            .entry((clash.owner.as_str(), clash.list))
+            .or_default()
+            .push(clash);
     }
     for ((owner, name), clashes) in by_list {
         let Some(tree) = tree(&package, owner) else { continue };

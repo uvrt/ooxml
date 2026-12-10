@@ -40,7 +40,11 @@ fn ok(reply: &Value) {
 }
 
 fn add_layout(s: &Session, doc: &str, name: &str) {
-    ok(&call(s, "ppt_edit_master", json!({"doc": doc, "action": "add_layout", "text": name})));
+    ok(&call(
+        s,
+        "ppt_edit_master",
+        json!({"doc": doc, "action": "add_layout", "text": name}),
+    ));
 }
 
 fn duplicate_layout(s: &Session, doc: &str, name: &str) {
@@ -64,7 +68,14 @@ fn layouts(package: &Package) -> Vec<(u64, String, String)> {
         .filter(|e| e.owner == MASTER)
         .map(|e| {
             let xml = String::from_utf8(package.read(&e.target).unwrap().unwrap().to_vec()).unwrap();
-            let name = xml.split("<p:cSld name=\"").nth(1).unwrap().split('"').next().unwrap().to_owned();
+            let name = xml
+                .split("<p:cSld name=\"")
+                .nth(1)
+                .unwrap()
+                .split('"')
+                .next()
+                .unwrap()
+                .to_owned();
             (e.id, e.target, name)
         })
         .collect()
@@ -161,7 +172,11 @@ fn a_master_shape_they_changed_meets_our_layout_added() {
     let package = Package::open(Arc::from(bytes), &ooxml_base::Limits::default()).unwrap();
     let xml = String::from_utf8(package.read(MASTER).unwrap().unwrap().to_vec()).unwrap();
     let at = xml.find("<a:off ").unwrap();
-    let moved = format!("{}<a:off x=\"12345\" y=\"12345\"/>{}", &xml[..at], &xml[at + xml[at..].find("/>").unwrap() + 2..]);
+    let moved = format!(
+        "{}<a:off x=\"12345\" y=\"12345\"/>{}",
+        &xml[..at],
+        &xml[at + xml[at..].find("/>").unwrap() + 2..]
+    );
     let tree = ooxml_xml::parse(moved.as_bytes(), &ooxml_xml::Limits::default()).unwrap();
     let file = package.with_tree(MASTER, tree).unwrap().save().unwrap();
     let done = refresh(&s, &d, &base, file).unwrap();
@@ -186,11 +201,17 @@ fn merged_layout_decks_for_the_probe() {
     };
     write(
         "layouts-both-added",
-        both(|s, d| add_layout(s, d, "Our layout"), |o, d| add_layout(o, d, "Their layout")),
+        both(
+            |s, d| add_layout(s, d, "Our layout"),
+            |o, d| add_layout(o, d, "Their layout"),
+        ),
     );
     write(
         "layouts-both-duplicated",
-        both(|s, d| duplicate_layout(s, d, "Our copy"), |o, d| duplicate_layout(o, d, "Their copy")),
+        both(
+            |s, d| duplicate_layout(s, d, "Our copy"),
+            |o, d| duplicate_layout(o, d, "Their copy"),
+        ),
     );
     write(
         "their-layout-our-text",
