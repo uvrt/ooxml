@@ -32,7 +32,8 @@
 //! paragraphs, shapes moved or filled, restacked, aligned, grouped and ungrouped, tables'
 //! rows and cells changed, and new shapes with a paragraph or fitted to their text. Since
 //! CF-D3 the other editor also comments ([`comment_call`]: a thread on a slide or a shape, or
-//! a reply), and the writers reply as well as comment: both sides' comments merge by comment.
+//! a reply), and the writers reply as well as comment: both sides' comments merge by comment;
+//! both sides also add and duplicate layouts ([`layout_call`]), which merge by layout.
 
 use crate::common::{session, DECK};
 use ooxml_opc::Package;
@@ -120,6 +121,11 @@ fn their_file(bytes: &Arc<[u8]>, rng: &mut Rng) -> Arc<[u8]> {
         let op = match rng.below(10) {
             0..7 => shape_call(&other, &doc, rng, n),
             7 => comment_call(&other, &doc, rng, n),
+            8 if rng.below(2) == 0 => {
+                let head = other.snapshot(&doc).unwrap();
+                let deck = Deck::read(head.package().clone()).unwrap();
+                layout_call(&deck, rng, &doc.to_string(), &format!("their writer {n}"))
+            }
             _ => real_call(&other, &doc, rng, "their writer", n),
         };
         if op.0 != "undo" && run(&other, "their writer", &op).is_some() {
@@ -335,8 +341,8 @@ fn shape_ids(element: &Element, out: &mut Vec<String>) {
 /// (plain, as paragraphs, or formatted), a table's cell, rows or fill, a shape moved or
 /// filled, a text box added, a shape restacked, aligned, grouped, ungrouped or deleted, a slide
 /// duplicated, added (at a place in the list), deleted or put on a layout, a table added, a
-/// chart added or its legend moved, a comment added, the writer's undo or redo (`n`: the
-/// writer's op count, in its text).
+/// chart added or its legend moved, a comment added, a layout added or duplicated
+/// ([`layout_call`]), the writer's undo or redo (`n`: the writer's op count, in its text).
 fn real_call(session: &Session, doc: &DocId, rng: &mut Rng, writer: &str, n: usize) -> Op {
     let head = session.snapshot(doc).unwrap();
     let package = head.package();
@@ -414,9 +420,25 @@ fn real_call(session: &Session, doc: &DocId, rng: &mut Rng, writer: &str, n: usi
             ),
         },
         80..90 => ("undo", serde_json::json!({"doc": d})),
-        _ => ("undo", serde_json::json!({"doc": d, "redo": true})),
+        90..96 => ("undo", serde_json::json!({"doc": d, "redo": true})),
+        _ => return layout_call(&deck, rng, &d, &text),
     };
     Op(name.into(), arguments)
+}
+
+/// A layout added to the deck `d`'s first master (after one of its layouts, or last), or one
+/// of its layouts duplicated, named `text` (CF-D3: both sides' layouts merge by layout).
+fn layout_call(deck: &Deck, rng: &mut Rng, d: &str, text: &str) -> Op {
+    let layouts = deck.layouts().unwrap_or_default();
+    let layout = layouts.get(rng.below(layouts.len().max(1))).map(|l| l.key.to_string());
+    let arguments = match (rng.below(3), layout) {
+        (0, Some(layout)) => {
+            serde_json::json!({"doc": d, "action": "duplicate_layout", "target": layout, "text": format!("{text} copy")})
+        }
+        (1, Some(layout)) => serde_json::json!({"doc": d, "action": "add_layout", "target": layout, "text": text}),
+        _ => serde_json::json!({"doc": d, "action": "add_layout", "text": text}),
+    };
+    Op("ppt_edit_master".into(), arguments)
 }
 
 /// A call on the slide `sid` (of `count`) of the deck `d` (`pick` from 62 to 74): the slide

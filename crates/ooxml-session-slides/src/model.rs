@@ -14,6 +14,7 @@
 //!
 //! Must not: draw an id (the deck's commands do, from [`SeenIds`]) or read a part's content.
 
+use crate::arrival::templates::Targets;
 use crate::undo_scope::SlideScopes;
 use ooxml_opc::name::normalize;
 use ooxml_opc::OpcError;
@@ -166,6 +167,9 @@ pub enum Merge {
         base: Option<Tree>,
         /// Theirs.
         theirs: Tree,
+        /// The part each relationship of the base's and of theirs names (the masters'
+        /// entries are told apart by it).
+        masters: Arc<(Targets, Targets)>,
     },
     /// A relationships part: the union by id ([`ooxml_opc::merge::relinked`]).
     Relinked {
@@ -481,7 +485,12 @@ impl DeckDoc {
     fn merge(&mut self, merge: &Merge) -> Result<(), DeckError> {
         let package = self.package();
         let next = match merge {
-            Merge::Presentation { part, base, theirs } => {
+            Merge::Presentation {
+                part,
+                base,
+                theirs,
+                masters,
+            } => {
                 let Some(here) = package.tree(part)? else {
                     return Ok(());
                 };
@@ -493,7 +502,13 @@ impl DeckDoc {
                     drawn.slides.extend(seen.slides);
                     Some(id)
                 };
-                let made = crate::arrival::presentation::merged(&here, base.as_ref(), theirs, &mut fresh);
+                let here_targets = crate::arrival::templates::targets(package, part);
+                let masters = crate::arrival::presentation::Masters {
+                    base: &masters.0,
+                    here: &here_targets,
+                    theirs: &masters.1,
+                };
+                let made = crate::arrival::presentation::merged(&here, base.as_ref(), theirs, &masters, &mut fresh);
                 let next = package.with_tree(part, made.tree)?;
                 // a slide of ours given another sldId keeps the shape ids seen on it
                 for (was, is) in &made.renumbered {
