@@ -55,3 +55,10 @@ cause = "ppt_add_picture's asset where the host has no asset catalogue: the argu
 [[not_supported]]
 form = "ppt_add_picture without the session's blobs"
 cause = "ppt_add_picture's image where the host hands over no blobs: pptx-agent's session always holds them"
+
+[[not_supported]]
+form = "edit_chart*"
+cause = """edit_chart (ooxml-tools-chart, shared with Word) on a chart it cannot read or write yet: a chart \
+part or embedded workbook that cannot be read, a formula or cell it cannot read or spell, series drawing \
+from no range, a name past Unicode 15.0 or with digits outside ASCII, a title or text style without a \
+language, a style action not ported"""
