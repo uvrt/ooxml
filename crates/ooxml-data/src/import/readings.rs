@@ -53,12 +53,33 @@ impl Reading {
 /// White space a number's groups, or its `%`, may be set apart with.
 const SPACES: [char; 3] = [' ', '\u{a0}', '\u{202f}'];
 
-/// Whether `text` may read differently under the two number readings: it holds a mark,
-/// a space, a percent, parentheses or other than ASCII. Otherwise it is a plain number,
-/// or text, under both.
-pub(crate) fn needs_reading(text: &str) -> bool {
-    text.bytes()
-        .any(|b| matches!(b, b',' | b'.' | b'%' | b'(' | b' ') || b >= 0x80)
+/// How `text` may read under the two number readings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Shape {
+    /// No mark, space, percent, parentheses or other than ASCII: the same under both.
+    Plain,
+    /// Points only, the last not followed by exactly three characters (`12.5`): a decimal
+    /// point, never groups, so not a number with a decimal comma.
+    PointOnly,
+    /// Anything else: read both ways.
+    Other,
+}
+
+/// The [`Shape`] of `text`, in one pass over its bytes.
+pub(crate) fn shape(text: &str) -> Shape {
+    let (mut point, mut last_point) = (false, 0);
+    for (at, b) in text.bytes().enumerate() {
+        match b {
+            b'.' => (point, last_point) = (true, at),
+            b',' | b'%' | b'(' | b' ' | 0x80.. => return Shape::Other,
+            _ => {}
+        }
+    }
+    match point {
+        false => Shape::Plain,
+        true if text.len() - last_point - 1 != 3 => Shape::PointOnly,
+        true => Shape::Other,
+    }
 }
 
 /// `text` as a number under the decimal comma (`comma`) or point reading, or `None`.
@@ -323,6 +344,17 @@ mod tests {
             "$12",
         ] {
             assert_eq!(num(text), [None, None], "{text}");
+        }
+    }
+
+    #[test]
+    fn shapes() {
+        assert_eq!(shape("12"), Shape::Plain);
+        assert_eq!(shape("-1e3"), Shape::Plain);
+        assert_eq!(shape("12.5"), Shape::PointOnly);
+        assert_eq!(shape("1.2.3"), Shape::PointOnly);
+        for text in ["1.234", "0.123", "1,5", "12%", "(1)", "1 234", "1\u{a0}234"] {
+            assert_eq!(shape(text), Shape::Other, "{text}");
         }
     }
 

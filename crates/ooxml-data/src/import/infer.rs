@@ -26,7 +26,7 @@
 //! date at midnight) when none of them has an offset, timestamps all with offsets are UTC,
 //! all without are wall-clock; any other mix is text. A column of blanks only is text.
 
-use super::readings::{local_date, needs_reading, number_in, year_first, Reading};
+use super::readings::{local_date, number_in, shape, year_first, Reading, Shape};
 use super::schema::{Ambiguity, ColumnRead, ColumnReading, DateOrder, ReadAs, ReadBy};
 use arrow_schema::{DataType, TimeUnit};
 use serde_json::Number;
@@ -198,10 +198,11 @@ fn raw_field(text: &str) -> Field {
             if let Some(date) = local_date(text) {
                 return both(Field::Date, date.value(false), date.value(true));
             }
-            if !needs_reading(text) {
-                return Field::Same(number_in(text, false).unwrap_or(Value::Text));
+            match shape(text) {
+                Shape::Plain => Field::Same(number_in(text, false).unwrap_or(Value::Text)),
+                Shape::PointOnly => both(Field::Num, number_in(text, false), None),
+                Shape::Other => both(Field::Num, number_in(text, false), number_in(text, true)),
             }
-            both(Field::Num, number_in(text, false), number_in(text, true))
         }
     }
 }
