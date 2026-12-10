@@ -12,12 +12,6 @@ cause = """read::found's guard on a d: address: xlsx_read reads a dataset before
 workbook (E3-2), and a trace's first values take no refusal, so no call reaches it"""
 
 [[not_supported]]
-form = "* on a dataset"
-cause = """a workbook tool called without doc that reads no dataset alone (ooxml-session-sheets \
-without_document: xlsx_read, xlsx_query and xlsx_derive of a d: are answered; anything else is \
-refused naming the tools a workbook is served by)"""
-
-[[not_supported]]
 form = "another editor's version of a xlsx document"
 cause = """co-authoring refresh of a workbook: ooxml-session-sheets keeps Format::refresh's default \
 (SessionError::NoRefresh); Phase 5"""
