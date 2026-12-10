@@ -136,7 +136,7 @@ arrow-array = { version = "60.2", default-features = false }
 arrow-buffer = { version = "60.2", default-features = false }
 arrow-ipc = { version = "60.2", default-features = false, features = ["lz4"] }
 lz4_flex = { version = "0.14", default-features = false, features = ["std", "frame", "safe-encode", "safe-decode"] }
-ruzstd = { version = "0.8", default-features = false, features = ["std", "hash"] }
+ruzstd = { version = "0.9.1", default-features = false, features = ["std", "hash"] }
 arrow-schema = { version = "60.2", default-features = false }
 arrow-select = { version = "60.2", default-features = false }
 blake3 = "1.8"

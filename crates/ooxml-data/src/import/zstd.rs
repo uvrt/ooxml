@@ -1,6 +1,6 @@
 //! zstd-compressed exports, decoded as they are read (ruzstd: pure Rust): every frame, its
-//! checksum verified; skippable frames skipped. A frame whose window is over 100 MiB is
-//! refused (ruzstd's own bound), so decoding holds at most that.
+//! checksum verified; skippable frames skipped. A frame whose window is over 128 MiB is
+//! refused (ruzstd's default bound), so decoding holds at most that.
 
 use crate::{DataError, Location};
 use ruzstd::decoding::errors::{FrameDecoderError, ReadFrameHeaderError};
