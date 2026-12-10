@@ -55,8 +55,7 @@ pub(super) fn set_prompt(args: &EditMaster, call: &DeckCall<'_>) -> Result<Done<
         return Err(refused(call, message, None, "target", Value::from("L2.3")));
     }
     let edit = PromptEdit {
-        part: &found.part,
-        local: &found.local,
+        target: args.target.as_deref().unwrap_or_default(),
         text,
     };
     let edited = call.editor()?.run(&edit)?;
@@ -68,14 +67,17 @@ pub(super) fn set_prompt(args: &EditMaster, call: &DeckCall<'_>) -> Result<Done<
 
 /// The edit: the prompt written; it returns the placeholder's text.
 struct PromptEdit<'a> {
-    part: &'a str,
-    local: &'a str,
+    /// The placeholder, as the call names it: found again by each prepare, on the version
+    /// it runs on.
+    target: &'a str,
     text: &'a str,
 }
 
 impl DeckEdit for PromptEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
-        let text = working.change_shape(self.part, self.local, |shape| {
+        // (another writer may have deleted its layout since the call read the deck)
+        let found = resolve_at(working.deck(), self.target, "target")?;
+        let text = working.change_shape(&found.part, &found.local, |shape| {
             let (written, text) = with_prompt(shape, self.text);
             Some((written, text))
         })?;

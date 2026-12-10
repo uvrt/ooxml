@@ -53,7 +53,6 @@ fn edited(args: &EditSmartArt, call: &DeckCall<'_>) -> Result<Done<Value>, ToolE
     let edit = SmartArtEditing {
         args,
         doc: call.doc,
-        shape: &shape,
         address: &address,
         language: &language,
         nodes: Mutex::new(Vec::new()),
@@ -68,10 +67,10 @@ fn edited(args: &EditSmartArt, call: &DeckCall<'_>) -> Result<Done<Value>, ToolE
 
 /// One `edit_smartart` call's edit, made on the version it runs on; the nodes as it left them.
 struct SmartArtEditing<'a> {
+    /// The call's arguments: its target found again by each prepare, on the version it runs on.
     args: &'a EditSmartArt,
     /// The name the call gives the deck (a way out's call names it so).
     doc: &'a str,
-    shape: &'a Found,
     address: &'a str,
     language: &'a str,
     nodes: Mutex<Vec<Value>>,
@@ -80,10 +79,13 @@ struct SmartArtEditing<'a> {
 impl DeckEdit for SmartArtEditing<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let internal = |e: &dyn std::fmt::Display| ToolError::internal(e.to_string(), WHERE);
+        // the frame found again on the version this prepare runs on (another writer may have
+        // taken it, or its slide, out since the call read the deck)
+        let shape = &shape_at(working.deck(), &self.args.target, "target")?;
         // the frame, read: the edit depends on its relationships
-        working.tree(&self.shape.part)?;
+        working.tree(&shape.part)?;
         let package = working.package_now()?;
-        let data = diagram_part(&package, self.shape, &self.args.target)?;
+        let data = diagram_part(&package, shape, &self.args.target)?;
         let model = working.tree(&data)?;
         let nodes = diagram_nodes(model.root()).map_err(|_| too_deep(self.address))?;
         let chosen = match self.args.action {
@@ -94,7 +96,7 @@ impl DeckEdit for SmartArtEditing<'_> {
         let drawing = match &relationship {
             Some(id) => {
                 let target = package
-                    .relationships(&self.shape.part)
+                    .relationships(&shape.part)
                     .map_err(|e| internal(&e))?
                     .get(id)
                     .and_then(|r| r.target_part.clone())
@@ -134,7 +136,7 @@ impl DeckEdit for SmartArtEditing<'_> {
                     }
                     Drawing::Dropped(id) => {
                         let released =
-                            release(&working.package_now()?, &self.shape.part, &[id]).map_err(|e| internal(&e))?;
+                            release(&working.package_now()?, &shape.part, &[id]).map_err(|e| internal(&e))?;
                         working.adopt(&released.package)?;
                     }
                 }

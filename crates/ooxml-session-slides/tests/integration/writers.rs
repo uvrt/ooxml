@@ -19,9 +19,11 @@
 //! at its place and must hand back the same steps.
 //!
 //! Since CF-D2 the writers and the other editor call the tools on real targets, drawn from the
-//! deck as it is when each call is made ([`real_call`]: the slides, shapes and tables it has,
-//! with text, moves, cells, new shapes, restacks, deletions, duplicated slides, comments, undo
-//! and redo), each call that answers `internal` failing the run, and each compared version
+//! deck as it is when each call is made ([`real_call`]: the slides, shapes, tables and charts
+//! it has, with text, moves, cells, new shapes, restacks, deletions, duplicated, new and deleted
+//! slides, layouts, tables, charts, comments, undo and redo; since the CF audit a call whose
+//! target another writer took out meanwhile is refused before it draws an id), each call that
+//! answers `internal` failing the run, and each compared version
 //! must hold the serial replay's content too, part by part, not only its ids: two writers of two shapes of one slide commit without preparing
 //! again, the later one's patches moved past the earlier's, which must give the serial result.
 
@@ -135,31 +137,40 @@ fn shape_ids(element: &Element, out: &mut Vec<String>) {
 
 /// A call on a real target of the deck `doc` of `session` as it is now: a shape's text, a
 /// table's cell, a shape moved, a text box added, a shape restacked or deleted, a slide
-/// duplicated, a comment added, the writer's undo or redo (`n`: the writer's op count, in its
-/// text).
+/// duplicated, added (at a place in the list), deleted or put on a layout, a table added, a
+/// chart added or its legend moved, a comment added, the writer's undo or redo (`n`: the
+/// writer's op count, in its text).
 fn real_call(session: &Session, doc: &DocId, rng: &mut Rng, writer: &str, n: usize) -> Op {
     let head = session.snapshot(doc).unwrap();
     let package = head.package();
     let deck = Deck::read(package.clone()).unwrap();
     let d = doc.to_string();
     let slides = deck.slides();
+    if slides.is_empty() {
+        // (writers and another editor may each delete one of the last two slides)
+        return Op(
+            "ppt_add_slide".into(),
+            serde_json::json!({"doc": d, "layout": "Authoring Contract Layout"}),
+        );
+    }
     let slide = &slides[rng.below(slides.len())];
     let tree = package.tree(&slide.part).unwrap().unwrap();
     let index = ShapeIndex::of_part(tree.root());
-    let top: Vec<(String, bool)> = index
+    let top: Vec<(String, Option<&str>)> = index
         .shapes()
         .iter()
         .filter(|s| s.path.len() == 1)
         .map(|s| {
-            let table = ooxml_slides::reshape::shape_at(tree.root(), &s.path)
-                .is_some_and(|e| local(e) == "graphicFrame" && has_table(e));
-            (format!("{}.{}", slide.id, s.local), table)
+            let frame = ooxml_slides::reshape::shape_at(tree.root(), &s.path)
+                .filter(|e| local(e) == "graphicFrame")
+                .and_then(|e| ["tbl", "chart"].into_iter().find(|kind| holds(e, kind)));
+            (format!("{}.{}", slide.id, s.local), frame)
         })
         .collect();
     let text = format!("{writer} {n}");
     let sid = format!("s:{}", slide.id);
     let pick = rng.below(100);
-    if top.is_empty() || (60..68).contains(&pick) {
+    if top.is_empty() || (50..56).contains(&pick) {
         let (x, y) = (rng.below(600), rng.below(400));
         return Op(
             "ppt_add_shape".into(),
@@ -168,50 +179,81 @@ fn real_call(session: &Session, doc: &DocId, rng: &mut Rng, writer: &str, n: usi
         );
     }
     let (target, _) = &top[rng.below(top.len())];
-    let tables: Vec<&String> = top.iter().filter(|(_, t)| *t).map(|(a, _)| a).collect();
-    let (name, arguments) = match pick {
-        0..35 => (
+    let of = |kind: &str| -> Vec<&String> { top.iter().filter(|(_, k)| *k == Some(kind)).map(|(a, _)| a).collect() };
+    let (tables, charts) = (of("tbl"), of("chart"));
+    let set_text = || {
+        (
             "ppt_set_text",
             serde_json::json!({"doc": d, "items": [{"target": target, "text": text}]}),
-        ),
-        35..50 if !tables.is_empty() => (
+        )
+    };
+    let (name, arguments) = match pick {
+        0..30 => set_text(),
+        30..42 if !tables.is_empty() => (
             "ppt_edit_table",
             serde_json::json!({"doc": d, "target": tables[rng.below(tables.len())], "action": "set_cells",
                 "cells": [{"row": rng.below(2), "col": rng.below(2), "text": text}]}),
         ),
-        35..50 => (
-            "ppt_set_text",
-            serde_json::json!({"doc": d, "items": [{"target": target, "text": text}]}),
-        ),
-        50..60 => (
+        30..42 => set_text(),
+        42..50 => (
             "ppt_set_shape",
             serde_json::json!({"doc": d, "items": [{"target": target, "x": rng.below(600), "y": rng.below(400)}]}),
         ),
-        68..73 => ("ppt_arrange", {
+        56..60 => ("ppt_arrange", {
             let action = ["front", "back", "forward", "backward"][rng.below(4)];
             serde_json::json!({"doc": d, "targets": [target], "action": action})
         }),
-        73..76 => (
+        60..62 => (
             "ppt_arrange",
             serde_json::json!({"doc": d, "targets": [target], "action": "delete"}),
         ),
-        76..79 => (
+        62..64 => (
             "ppt_manage_slides",
             serde_json::json!({"doc": d, "action": "duplicate", "slide": sid}),
         ),
-        79..85 => (
+        // (a place in the list as it is now, which another writer may shorten before it commits)
+        64..66 => (
+            "ppt_add_slide",
+            serde_json::json!({"doc": d, "layout": "Authoring Contract Layout", "at": rng.below(slides.len() + 1) + 1}),
+        ),
+        66..68 if slides.len() > 1 => (
+            "ppt_manage_slides",
+            serde_json::json!({"doc": d, "action": "delete", "slide": sid}),
+        ),
+        66..68 => set_text(),
+        68..70 => (
+            "ppt_add_table",
+            serde_json::json!({"doc": d, "slide": sid, "rows": 2, "columns": 2,
+                "box": {"x": rng.below(400), "y": rng.below(300), "w": 200, "h": 60}}),
+        ),
+        70..72 => (
+            "ppt_manage_slides",
+            serde_json::json!({"doc": d, "action": "set_layout", "slide": sid, "layout": "Authoring Contract Layout"}),
+        ),
+        72..74 if !charts.is_empty() && rng.below(2) == 0 => ("edit_chart", {
+            let position = ["top", "bottom", "left", "right"][rng.below(4)];
+            serde_json::json!({"doc": d, "target": charts[rng.below(charts.len())], "action": "set_legend",
+                "position": position})
+        }),
+        72..74 => (
+            "edit_chart",
+            serde_json::json!({"doc": d, "target": sid, "action": "add", "chart_type": "column",
+                "box": {"x": rng.below(400), "y": rng.below(300), "w": 200, "h": 150},
+                "categories": ["Q1", "Q2"], "data": [{"name": text, "values": [1, 2]}]}),
+        ),
+        74..80 => (
             "ppt_comments",
             serde_json::json!({"doc": d, "action": "add", "author": writer, "items": [{"target": target, "text": text}]}),
         ),
-        85..93 => ("undo", serde_json::json!({"doc": d})),
+        80..90 => ("undo", serde_json::json!({"doc": d})),
         _ => ("undo", serde_json::json!({"doc": d, "redo": true})),
     };
     Op(name.into(), arguments)
 }
 
-/// Whether the graphic frame `frame` holds a table.
-fn has_table(frame: &Element) -> bool {
-    local(frame) == "tbl" || ooxml_xml::view::elements(frame).any(has_table)
+/// Whether the graphic frame `frame` holds a `kind` (`tbl`, `chart`).
+fn holds(frame: &Element, kind: &str) -> bool {
+    local(frame) == kind || ooxml_xml::view::elements(frame).any(|e| holds(e, kind))
 }
 
 /// Whether two versions hold the same content, part by part (as each would save it).

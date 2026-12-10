@@ -355,13 +355,16 @@ struct AddTableEdit<'a> {
 impl DeckEdit for AddTableEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let spec = self.spec;
-        let found = build(working, spec, self.language)?;
+        // the slide found again on the version this prepare runs on, before the frame's id is
+        // drawn: one another writer took out is refused with nothing drawn
+        let host = spec.host.again(working.deck(), "slide")?;
+        let found = build(working, spec, &host, self.language)?;
         keep_data_facts(working, &found, self.written)?;
         let height = (spec.frame.cy != 0).then_some(spec.frame.cy);
-        let address = spec.host.address(&found.local);
+        let address = host.address(&found.local);
         let heights = fit_rows(
             working,
-            (&spec.host.part, &address),
+            (&host.part, &address),
             &found.local,
             height,
             self.fill,
@@ -370,7 +373,6 @@ impl DeckEdit for AddTableEdit<'_> {
         if let Some(from) = &spec.from {
             Spot::of(&found, None).store(working, PROVENANCE_TAG, Some(&from.record))?;
         }
-        let address = spec.host.address(&found.local);
         let frame = table_in(working, &found.part, &found.local)?;
         let table = table_of(&frame).ok_or_else(|| ToolError::internal("the new frame holds no table", WHERE))?;
         Ok(json!({
@@ -382,14 +384,13 @@ impl DeckEdit for AddTableEdit<'_> {
     }
 }
 
-/// The table `spec` built on its host (0.1's `build_table`): the frame added last in the
+/// The table `spec` built on `host` (0.1's `build_table`): the frame added last in the
 /// host's shape tree, its cells' text written, its columns' widths and its text size set. The
 /// new frame.
 ///
 /// # Errors
 /// As [`Working::tree`]; a host with no shape tree, as an internal error.
-pub(super) fn build(working: &mut Working, spec: &Spec, language: &str) -> Result<Found, ToolError> {
-    let host = &spec.host;
+pub(super) fn build(working: &mut Working, spec: &Spec, host: &Host, language: &str) -> Result<Found, ToolError> {
     let id = working
         .new_shape_ids(&host.key, &host.part, 1)?
         .first()

@@ -745,7 +745,13 @@ pub(crate) fn notes_made(working: &mut Working, slide: u32, language: &str) -> R
     let deck = working.deck_now()?;
     let package = deck.package();
     let Some(number) = deck.slides().iter().position(|s| s.id == slide) else {
-        return Err(ToolError::internal(format!("no slide {slide}"), "tools-slides:text"));
+        // (another writer took the slide out since the call read the deck)
+        return Err(missing_slide(
+            &deck,
+            &slide.to_string(),
+            &format!("s:{slide}"),
+            "target",
+        ));
     };
     let slide_part = deck.slides().get(number).map(|s| s.part.clone()).unwrap_or_default();
     let language = default_language(package, deck.presentation(), Some(language));

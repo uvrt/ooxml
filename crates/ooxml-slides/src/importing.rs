@@ -58,10 +58,6 @@ pub struct SlideImport<'a> {
     pub slide: &'a str,
     /// The layout the copy goes on.
     pub onto: Onto<'a>,
-    /// The copy's slide id (from the deck's ledger).
-    pub slide_id: u32,
-    /// Its 0-based place in the list (`None`: last).
-    pub index: Option<usize>,
     /// The language a new notes master's text is in.
     pub language: &'a str,
     /// The slide size, EMU (a new notes master's slide image).
@@ -101,8 +97,10 @@ pub struct Imported {
     pub dropped_links: Vec<String>,
 }
 
-/// `package` with the slide `import.slide` of `import.source` copied in and listed (0.1's
-/// `import_slide` onto an existing layout), and what that made.
+/// `package` with the slide `import.slide` of `import.source` copied in (0.1's
+/// `import_slide` onto an existing layout), and what that made; not yet listed: as 0.1 draws
+/// the copy's slide id only once its parts are in, [`with_import_listed`] lists it under
+/// the id drawn after.
 ///
 /// # Errors
 /// A source part that is missing, over the deck's limits, not XML, or that relates to a part
@@ -167,8 +165,6 @@ pub fn with_imported(package: &Package, import: &SlideImport<'_>) -> Result<(Pac
     }
     let (out, dropped_links) = without_jumps(&out, &part, &jumps)?;
     let out = without_comments(&out, &part)?;
-    let out = with_listed(&out, import.presentation, &part, import.slide_id, import.index)?;
-    let out = with_creation_id_renewed(&out, &part, import.slide_id)?;
     Ok((
         out,
         Imported {
@@ -178,6 +174,23 @@ pub fn with_imported(package: &Package, import: &SlideImport<'_>) -> Result<(Pac
             dropped_links,
         },
     ))
+}
+
+/// `package` (as [`with_imported`] left it) with the imported slide `part` listed as
+/// `slide_id` at the 0-based `index` (`None`: last), its `p14:creationId` renewed (0.1's
+/// `_new_slide_entry` and `renew_creation_id`).
+///
+/// # Errors
+/// The deck's: a presentation that is not XML, or an `index` past the end of the list.
+pub fn with_import_listed(
+    package: &Package,
+    presentation: &str,
+    part: &str,
+    slide_id: u32,
+    index: Option<usize>,
+) -> Result<Package, SlidesError> {
+    let out = with_listed(package, presentation, part, slide_id, index)?;
+    with_creation_id_renewed(&out, part, slide_id)
 }
 
 /// `package` with the source's layout `layout` copied onto its master `master` and listed

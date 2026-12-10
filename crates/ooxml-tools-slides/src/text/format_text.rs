@@ -399,11 +399,8 @@ struct FormatTextEdit<'a> {
 
 /// The part of the slide `slide`.
 fn slide_part(working: &Working, slide: u32) -> Result<String, ToolError> {
-    working
-        .deck()
-        .slide(slide)
-        .map(|s| s.part.clone())
-        .ok_or_else(|| ToolError::internal(format!("no slide {slide}"), "tools-slides:format_text"))
+    // (another writer may have taken the slide out since the call read the deck)
+    Ok(crate::place::slide_again(working.deck(), slide, "target")?.part.clone())
 }
 
 impl DeckEdit for FormatTextEdit<'_> {

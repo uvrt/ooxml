@@ -103,7 +103,7 @@ pub(super) fn measured_heights(spec: &Spec, call: &DeckCall<'_>) -> Result<Measu
     spec.frame.cy = 0;
     let mut working = Working::new(deck.clone(), SeenIds::opened(deck.package().clone()));
     let language = default_language(deck.package(), deck.presentation(), Some(call.language));
-    let found = build(&mut working, &spec, &language)?;
+    let found = build(&mut working, &spec, &spec.host, &language)?;
     let address = spec.host.address(&found.local);
     let heights =
         table_text_heights(&working.deck_now()?, &address, call.measuring()).unwrap_or_else(|| vec![0; spec.rows]);

@@ -12,7 +12,7 @@ use crate::call::DeckCall;
 use ooxml_tools::{Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_xml::view::{child, elements, local};
 use ooxml_xml::Element;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 mod footer;
 mod layouts;
@@ -59,16 +59,35 @@ pub(super) fn refused(
     fill: &str,
     example: Value,
 ) -> ToolError {
-    let mut arguments = call.arguments.clone();
-    arguments.insert(fill.to_owned(), example);
-    let retry = TryCall {
-        tool: call.tool.to_owned(),
-        arguments,
-        fill: vec![fill.to_owned()],
-    };
-    let error = ToolError::refusal(Refusal::InvalidArguments, message, WayOut::call(retry));
-    match field {
-        Some(field) => error.at(field),
-        None => error,
+    Again {
+        tool: call.tool,
+        arguments: call.arguments,
+    }
+    .refused(message, field, fill, example)
+}
+
+/// The call, as a refusal's way out makes it again: what an edit keeps of it to refuse in
+/// its prepare as the call refuses.
+#[derive(Clone, Copy)]
+pub(super) struct Again<'a> {
+    pub tool: &'a str,
+    pub arguments: &'a Map<String, Value>,
+}
+
+impl Again<'_> {
+    /// As [`refused`].
+    pub(super) fn refused(self, message: String, field: Option<&str>, fill: &str, example: Value) -> ToolError {
+        let mut arguments = self.arguments.clone();
+        arguments.insert(fill.to_owned(), example);
+        let retry = TryCall {
+            tool: self.tool.to_owned(),
+            arguments,
+            fill: vec![fill.to_owned()],
+        };
+        let error = ToolError::refusal(Refusal::InvalidArguments, message, WayOut::call(retry));
+        match field {
+            Some(field) => error.at(field),
+            None => error,
+        }
     }
 }

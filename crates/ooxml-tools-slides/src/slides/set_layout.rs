@@ -9,6 +9,7 @@
 use crate::call::DeckCall;
 use crate::checks::template_key_of;
 use crate::edit::{DeckEdit, Working};
+use crate::place::{layout_again, slide_again};
 use crate::read::sheet::box_pt;
 use crate::shapes::frames::slide_bounds;
 use ooxml_base::pyfmt::repr_str;
@@ -36,7 +37,7 @@ pub(super) fn set_layout(
     let deck = call.deck;
     let (key, name, part) = chosen(deck, layout, "layout")?;
     let edit = Relayout {
-        slide: target,
+        slide: target.id,
         layout: &part,
         language: &default_language(deck.package(), deck.presentation(), Some(call.language)),
     };
@@ -168,8 +169,9 @@ pub(crate) fn chosen(deck: &Deck, address: Option<&str>, field: &str) -> Result<
 
 /// The edit: the slide on the layout; what moved where, by shape id.
 struct Relayout<'a> {
-    slide: &'a SlideEntry,
-    /// The layout's part.
+    /// The slide's id: its part found again by each prepare, on the version it runs on.
+    slide: u32,
+    /// The layout's part, found again by each prepare.
     layout: &'a str,
     language: &'a str,
 }
@@ -177,13 +179,16 @@ struct Relayout<'a> {
 impl DeckEdit for Relayout<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let internal = |e: &dyn std::fmt::Display| ToolError::internal(e.to_string(), WHERE);
-        let part = &self.slide.part;
+        // the slide and the layout found again on the version this prepare runs on, before
+        // any id is drawn: one another writer took out is refused with nothing drawn
+        let part = &slide_again(working.deck(), self.slide, "slide")?.part.clone();
+        layout_again(working.deck(), self.layout, "layout")?;
         let deck = working.deck_now()?;
         let slide = working.tree(part)?;
         let layout = working.tree(self.layout)?;
         let plan = Plan::new(slide.root(), layout.root())
             .ok_or_else(|| internal(&format!("{part} or {} has no shape tree", self.layout)))?;
-        let new_ids = working.new_shape_ids(&LedgerKey::Slide(self.slide.id), part, plan.new_ids())?;
+        let new_ids = working.new_shape_ids(&LedgerKey::Slide(self.slide), part, plan.new_ids())?;
         let here = SheetContext::new(&deck, part).map_err(|e| internal(&e))?;
         let there = SheetContext::new(&deck, self.layout).map_err(|e| internal(&e))?;
         let (slide_index, layout_index) = (ShapeIndex::of_part(slide.root()), ShapeIndex::of_part(layout.root()));

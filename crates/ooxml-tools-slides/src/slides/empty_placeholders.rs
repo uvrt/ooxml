@@ -103,10 +103,8 @@ pub(crate) struct Kept {
 pub(crate) fn emptied(working: &mut Working, id: u32) -> Result<Kept, ToolError> {
     let internal = |e: &dyn std::fmt::Display| ToolError::internal(e.to_string(), WHERE);
     let deck = working.deck_now()?;
-    let slide = deck
-        .slide(id)
-        .cloned()
-        .ok_or_else(|| internal(&format!("no slide {id}")))?;
+    // (another writer may have taken the slide out since the call read the deck)
+    let slide = crate::place::slide_again(&deck, id, "slide")?.clone();
     let part = &slide.part;
     let mut kept = Kept::default();
     let Some(context) = SheetContext::new(&deck, part).map_err(|e| internal(&e))? else {

@@ -1,11 +1,12 @@
 //! Owns: a test editor ([`Recorder`]) that runs each edit on a deck as opened and keeps the
-//! parts it wrote, for a tool's tests to run its handler end to end.
+//! parts it wrote and the ids it drew (also where it was refused), for a tool's tests to run
+//! its handler end to end.
 //!
 //! Must not: commit anything, or be built outside the tests.
 
 use crate::edit::{Content, DeckEdit, DeckEditor, Edited, Working};
 use ooxml_opc::Package;
-use ooxml_slides::{Deck, SeenIds};
+use ooxml_slides::{Deck, Seen, SeenIds};
 use ooxml_tools::ToolError;
 use std::sync::Mutex;
 
@@ -16,6 +17,7 @@ pub(crate) type Parts = Vec<(String, Option<Vec<u8>>)>;
 pub(crate) struct Recorder {
     package: Package,
     parts: Mutex<Parts>,
+    drawn: Mutex<Seen>,
 }
 
 impl Recorder {
@@ -24,7 +26,13 @@ impl Recorder {
         Recorder {
             package,
             parts: Mutex::new(Vec::new()),
+            drawn: Mutex::new(Seen::default()),
         }
+    }
+
+    /// The ids the last edit drew, kept by the ledger also where it was refused.
+    pub(crate) fn drawn(&self) -> Seen {
+        self.drawn.lock().map(|d| d.clone()).unwrap_or_default()
     }
 
     /// The parts the last edit wrote.
@@ -37,9 +45,20 @@ impl DeckEditor for Recorder {
     fn run(&self, edit: &dyn DeckEdit) -> Result<Edited, ToolError> {
         let deck = Deck::read(self.package.clone()).map_err(|e| ToolError::internal(e.to_string(), "recorder"))?;
         let mut working = Working::new(deck, SeenIds::opened(self.package.clone()));
-        let out = edit.prepare(&mut working)?;
-        let parts = working
-            .finish()?
+        let out = match edit.prepare(&mut working) {
+            Ok(out) => out,
+            Err(error) => {
+                if let Ok(mut drawn) = self.drawn.lock() {
+                    *drawn = working.into_drawn();
+                }
+                return Err(error);
+            }
+        };
+        let writes = working.finish()?;
+        if let Ok(mut drawn) = self.drawn.lock() {
+            *drawn = writes.drawn;
+        }
+        let parts = writes
             .parts
             .into_iter()
             .map(|(name, content)| {
