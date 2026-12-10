@@ -54,8 +54,20 @@ fn a_copy_shares_its_picture_and_link_and_has_its_own_chart() {
     let shape = element(&format!(
         r#"<p:grpSp {P}><p:pic><a:blip r:embed="{image}"/><a:hlinkClick r:id="{link}"/></p:pic><p:graphicFrame><c:chart xmlns:c="urn:c" r:id="{chart}"/><a:blip r:embed="{image}"/></p:graphicFrame></p:grpSp>"#
     ));
-    let (after, copy) = with_relationships_carried(&package, part, &shape).unwrap();
+    let carried = with_relationships_carried(&package, part, &shape).unwrap();
+    let (after, copy) = (carried.package, carried.shape);
     assert!(after.has_part("ppt/charts/chart2.xml"));
+    // made from the slide's relationships and the chart it copied, with the chart's workbook
+    // (the picture shared: not read)
+    assert_eq!(
+        carried.read.iter().map(String::as_str).collect::<Vec<_>>(),
+        [
+            "ppt/charts/_rels/chart1.xml.rels",
+            "ppt/charts/chart1.xml",
+            "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+            "ppt/slides/_rels/slide1.xml.rels"
+        ]
+    );
     let held = after.relationships(part).unwrap();
     let new = held
         .iter()

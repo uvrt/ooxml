@@ -58,6 +58,24 @@ pub fn rels_for(part: &str) -> String {
     }
 }
 
+/// The part a relationships part belongs to (`""` for the package's own `_rels/.rels`);
+/// `None` for a name that is no relationships part.
+#[must_use]
+pub fn rels_owner(path: &str) -> Option<String> {
+    if path == "_rels/.rels" {
+        return Some(String::new());
+    }
+    let (directory, name) = path.rsplit_once('/')?;
+    let file = name.strip_suffix(".rels")?;
+    let parent = directory.strip_suffix("_rels")?;
+    let parent = parent.strip_suffix('/').unwrap_or(parent);
+    Some(normalize(&if parent.is_empty() {
+        file.to_owned()
+    } else {
+        format!("{parent}/{file}")
+    }))
+}
+
 /// A relationship's target resolved against its source part's directory.
 pub fn resolve_target(base_dir: &str, target: &str) -> String {
     if target.starts_with('/') || base_dir.is_empty() {

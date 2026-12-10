@@ -12,7 +12,7 @@
 //! store, `ooxml-session-slides`), or draw an id but from the ledger it is handed.
 
 use ooxml_opc::name::{normalize, rels_for};
-use ooxml_opc::release::{references, release};
+use ooxml_opc::release::{references, release, Released};
 use ooxml_opc::{Package, PartVersion};
 use ooxml_slides::{slide_ids_in, Deck, LedgerKey, PartKind, Seen, SeenIds, ShapeIndex};
 use ooxml_tools::ToolError;
@@ -110,6 +110,10 @@ pub struct Reads {
     /// shape: which shapes the shape tree holds, their ids and order (a new shape's id drawn,
     /// its place at the end), not what is in each.
     pub members: BTreeSet<String>,
+    /// Parts the edit decided nothing (else) relates to (a part reaped, a slide removed):
+    /// the commit depends on every relationship to each (the session's
+    /// `DeckKey::Referenced`).
+    pub referenced: BTreeSet<String>,
 }
 
 /// A part as an edit wrote it.
@@ -340,6 +344,33 @@ impl Working {
         self.reads.parts.insert(normalize(part));
     }
 
+    /// The edit decided, reading `read`, that nothing (else) relates to each of
+    /// `unreferenced` (what a release or a slide's removal says it decided on,
+    /// [`ooxml_opc::release::Released`]): its commit depends on those parts and on every
+    /// relationship to each.
+    pub fn depends_on_references<'p>(
+        &mut self,
+        read: impl IntoIterator<Item = &'p String>,
+        unreferenced: impl IntoIterator<Item = &'p String>,
+    ) {
+        for part in read {
+            self.depends_on(part);
+        }
+        self.reads
+            .referenced
+            .extend(unreferenced.into_iter().map(|p| normalize(p)));
+    }
+
+    /// `released` taken in: its package adopted, what it decided on depended on
+    /// ([`Working::depends_on_references`]).
+    ///
+    /// # Errors
+    /// As [`Working::adopt`].
+    pub fn adopt_released(&mut self, released: &Released) -> Result<(), ToolError> {
+        self.depends_on_references(&released.read, &released.unreferenced);
+        self.adopt(&released.package)
+    }
+
     /// `part` holds `content` from now on.
     fn write(&mut self, part: &str, content: Content) {
         let part = normalize(part);
@@ -498,7 +529,7 @@ impl Working {
             self.reads.parts.insert(rels_for(&part));
             let package = self.package_now()?;
             let released = release(&package, &part, &dropped).map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
-            self.adopt(&released.package)?;
+            self.adopt_released(&released)?;
         }
         Ok(())
     }

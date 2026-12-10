@@ -137,7 +137,7 @@ impl DeckEdit for SmartArtEditing<'_> {
                     Drawing::Dropped(id) => {
                         let released =
                             release(&working.package_now()?, &shape.part, &[id]).map_err(|e| internal(&e))?;
-                        working.adopt(&released.package)?;
+                        working.adopt_released(&released)?;
                     }
                 }
                 after

@@ -8,6 +8,7 @@
 
 use crate::name::{directory, normalize, rels_for, resolve_target};
 use crate::{OpcError, Package};
+use ooxml_xml::Element;
 
 /// The package relationships namespace.
 pub const RELS_NS: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -74,9 +75,17 @@ impl Package {
         let Some(tree) = self.tree(&rels_for(&source))? else {
             return Ok(Relationships::default());
         };
-        let base = directory(&source);
-        let items = tree
-            .root()
+        Ok(Relationships::of(&source, tree.root()))
+    }
+}
+
+impl Relationships {
+    /// The relationships the relationships part `root` holds for the part `source` (`""`
+    /// for the package's own), read as [`Package::relationships`] reads them.
+    #[must_use]
+    pub fn of(source: &str, root: &Element) -> Relationships {
+        let base = directory(source);
+        let items = root
             .child_elements()
             .filter(|e| e.name().is(Some(RELS_NS), "Relationship"))
             .filter_map(|e| {
@@ -95,6 +104,6 @@ impl Package {
                 })
             })
             .collect();
-        Ok(Relationships { items })
+        Relationships { items }
     }
 }

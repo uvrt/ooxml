@@ -68,6 +68,27 @@ fn an_unused_relationship_goes_and_its_part_is_reaped_keeping_the_layout() {
 }
 
 #[test]
+fn a_release_says_what_its_reaping_decided_on() {
+    // the tags part asked about: what relates to it read (the slide's relationships, and
+    // the tag's own); the slide's own picture is no candidate
+    let deck = deck();
+    let slide = "ppt/slides/slide1.xml";
+    let out = release(&deck, slide, &["rId2".into()]).unwrap();
+    assert_eq!(out.unreferenced.iter().collect::<Vec<_>>(), ["ppt/tags/tag1.xml"]);
+    assert_eq!(
+        out.read.iter().collect::<Vec<_>>(),
+        [
+            "ppt/slides/_rels/slide1.xml.rels",
+            slide,
+            "ppt/tags/_rels/tag1.xml.rels"
+        ]
+    );
+    // a relationship still used: nothing asked about
+    let kept = release(&deck, slide, &["rId1".into()]).unwrap();
+    assert!(kept.unreferenced.is_empty());
+}
+
+#[test]
 fn a_relationships_part_left_empty_goes_and_an_unused_extension_with_it() {
     let deck = deck();
     let slide = "ppt/slides/slide1.xml";

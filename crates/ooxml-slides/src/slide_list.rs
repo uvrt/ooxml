@@ -15,7 +15,7 @@
 use crate::copies::shared_on_duplicate;
 use crate::SlidesError;
 use ooxml_opc::release::{relationship_sources, release};
-use ooxml_opc::write::{with_copy_sharing, with_relationship};
+use ooxml_opc::write::{with_copy_sharing, with_relationship, Copied};
 use ooxml_opc::Package;
 use ooxml_schema::orders::local::PRESENTATION;
 use ooxml_xml::owned::Owned;
@@ -85,7 +85,7 @@ pub fn with_moved(package: &Package, presentation: &str, slide_id: u32, index: u
 /// # Errors
 /// A slide the list does not have; a part that refers to it otherwise than by a hyperlink
 /// (refused rather than left dangling); the package's.
-pub fn with_removed(package: &Package, presentation: &str, slide_id: u32) -> Result<Package, SlidesError> {
+pub fn with_removed(package: &Package, presentation: &str, slide_id: u32) -> Result<Removed, SlidesError> {
     let mut rel_id = String::new();
     let package = changed_presentation(package, presentation, |root| {
         let entry = take_entry(root, slide_id)?.close();
@@ -100,9 +100,41 @@ pub fn with_removed(package: &Package, presentation: &str, slide_id: u32) -> Res
         .and_then(|r| r.target_part.clone())
         .ok_or_else(|| unwritable(format!("slide {slide_id} has no part")))?;
     let mut keep = reachable_from(&package, &slide_part);
+    let mut removed = Removed {
+        package: package.clone(),
+        unreferenced: BTreeSet::from([slide_part.clone()]),
+        // (what the slide leads to, found through their relationships)
+        read: keep.iter().map(|part| ooxml_opc::name::rels_for(part)).collect(),
+    };
     keep.insert(ooxml_opc::name::normalize(presentation));
-    let package = unlinked(&package, &slide_part, &keep)?;
-    Ok(release(&package, presentation, &[rel_id])?.package)
+    unlinked(&mut removed, &slide_part, &keep)?;
+    let released = release(&removed.package, presentation, &[rel_id])?;
+    removed.took(released);
+    Ok(removed)
+}
+
+/// A slide taken out of the list ([`with_removed`]): the package without it, and what the
+/// removal decided on -- as [`ooxml_opc::release::Released`] says, the parts it asked
+/// whether anything still relates to (the slide among them: every part that linked to it
+/// unlinked) and the relationships parts it read to tell -- which an edit that commits the
+/// removal has read.
+#[derive(Debug, Clone)]
+pub struct Removed {
+    /// The package without the slide.
+    pub package: Package,
+    /// The parts it asked whether anything still relates to.
+    pub unreferenced: BTreeSet<String>,
+    /// The parts it read to tell.
+    pub read: BTreeSet<String>,
+}
+
+impl Removed {
+    /// `released` taken in: its package, and what it decided on.
+    fn took(&mut self, released: ooxml_opc::release::Released) {
+        self.package = released.package;
+        self.unreferenced.extend(released.unreferenced);
+        self.read.extend(released.read);
+    }
 }
 
 /// `package` with a copy of `slide_part` listed as slide `slide_id` at the 0-based `index`,
@@ -110,6 +142,8 @@ pub fn with_removed(package: &Package, presentation: &str, slide_id: u32) -> Res
 /// sharing is safe (its layout, media, linked slides) and copied where they are per-slide
 /// state (its notes page, charts with their workbooks, diagrams, objects); a
 /// `p14:creationId` of its own where the original has one; none of the original's comments.
+/// What the copy was made from (the slide, its notes page, charts, workbooks, ... with
+/// their relationships parts) is in [`Copied::read`].
 ///
 /// # Errors
 /// As [`with_listed`]; the package's.
@@ -119,12 +153,12 @@ pub fn with_copied(
     slide_part: &str,
     slide_id: u32,
     index: Option<usize>,
-) -> Result<(Package, String), SlidesError> {
-    let (package, part) = with_copy_sharing(package, slide_part, &shared_on_duplicate)?;
+) -> Result<Copied, SlidesError> {
+    let Copied { package, part, read } = with_copy_sharing(package, slide_part, &shared_on_duplicate)?;
     let package = with_listed(&package, presentation, &part, slide_id, index)?;
     let package = with_creation_id_renewed(&package, &part, slide_id)?;
     let package = without_comments(&package, &part)?;
-    Ok((package, part))
+    Ok(Copied { package, part, read })
 }
 
 /// Every part `part` leads to, itself included, through relationships to parts the package
@@ -326,14 +360,17 @@ fn drop_from_shows(root: &mut Owned, rel_id: &str) {
     }
 }
 
-/// `package` without the hyperlinks that jump to `slide_part` from the parts not in `keep`
-/// (0.1's `unlink_references`), and without their relationships.
-fn unlinked(package: &Package, slide_part: &str, keep: &BTreeSet<String>) -> Result<Package, SlidesError> {
-    let mut out = package.clone();
-    for (source, id) in relationship_sources(package, slide_part) {
+/// `removed`'s package without the hyperlinks that jump to `slide_part` from the parts not
+/// in `keep` (0.1's `unlink_references`), and without their relationships; each part that
+/// related to it read.
+fn unlinked(removed: &mut Removed, slide_part: &str, keep: &BTreeSet<String>) -> Result<(), SlidesError> {
+    let sources = relationship_sources(&removed.package, slide_part);
+    for (source, id) in sources {
+        removed.read.insert(ooxml_opc::name::rels_for(&source));
         if keep.contains(&source) || source.is_empty() {
             continue;
         }
+        let mut out = removed.package.clone();
         if let Some(tree) = out.tree(&source)? {
             let mut refused = None;
             let root = without_holders(tree.root(), &id, &mut refused);
@@ -346,9 +383,9 @@ fn unlinked(package: &Package, slide_part: &str, keep: &BTreeSet<String>) -> Res
                 out = out.with_tree(&source, tree.with_root(Arc::new(root)))?;
             }
         }
-        out = release(&out, &source, std::slice::from_ref(&id))?.package;
+        removed.took(release(&out, &source, std::slice::from_ref(&id))?);
     }
-    Ok(out)
+    Ok(())
 }
 
 /// `element` without its descendants holding relationship `id` in an `r:` attribute (each a

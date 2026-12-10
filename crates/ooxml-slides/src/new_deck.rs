@@ -185,7 +185,7 @@ pub fn from_template(template: &Deck, new: &NewDeck<'_>) -> Result<Vec<u8>, Slid
     let presentation = template.presentation();
     let mut package = template.package().clone();
     for slide in template.slides() {
-        package = with_removed(&package, presentation, slide.id)?;
+        package = with_removed(&package, presentation, slide.id)?.package;
     }
     package = without_slide_lists(&package, presentation)?;
     let thumbnails: Vec<String> = package

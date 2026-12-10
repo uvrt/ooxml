@@ -607,6 +607,13 @@ impl<D: DocModel> Store<D> {
         self.lock_state().history.steps()
     }
 
+    /// The versions the step undo can reach that made version `step` ([`StepInfo::step`])
+    /// was made on and made, as the history holds them now (a take-out of an earlier step
+    /// rewrites both); `None` where undo cannot reach it.
+    pub fn step_versions(&self, step: Seq) -> Option<(Snapshot<D>, Snapshot<D>)> {
+        self.lock_state().history.step_versions(step)
+    }
+
     /// The steps plain redo can bring back, the next one last.
     pub fn redoable(&self) -> Vec<StepInfo<D::Key>> {
         self.lock_state().history.redoable()

@@ -341,6 +341,25 @@ fn a_take_back_from_under_later_steps_names_them_renumbered() {
 }
 
 #[test]
+fn a_steps_versions_are_its_own_as_the_history_holds_them() {
+    // each step undo can reach, by the version it made: the "before" and "after" its
+    // listing numbers, rewritten by a take-back from under it; none for a step taken back
+    let store = fresh();
+    let base = store.snapshot().seq();
+    let one = put(&store, "a", &[(2, 1)]);
+    let two = put(&store, "b", &[(5, 5)]);
+    receive(&store, base, &[(2, 20)]).unwrap();
+    assert!(store.step_versions(one).is_none(), "taken back");
+    for step in store.steps() {
+        let (before, after) = store.step_versions(step.step).unwrap();
+        assert_eq!((before.seq(), before.number()), (step.from, step.from_number));
+        assert_eq!(after.number(), step.number);
+    }
+    let (_, after) = store.step_versions(two).unwrap();
+    assert_ne!(after.seq(), two, "rewritten without the step taken back");
+}
+
+#[test]
 fn a_step_is_taken_back_exactly_past_refused_calls_draws_and_keeps_them() {
     // as above, with two refused calls between the last step and the receive: their draws,
     // kept with no step, neither entangle the exact take-back of `one` nor are taken back
