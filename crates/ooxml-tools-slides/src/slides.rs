@@ -687,6 +687,7 @@ impl DeckEdit for SlideListEdit<'_> {
                 })?;
                 // what only the slide used goes: decided from every relationship to each
                 working.depends_on_references(&removed.read, &removed.unreferenced);
+                working.depends_on_names(&removed.extensions);
                 working.adopt(&removed.package)?;
             }
         }

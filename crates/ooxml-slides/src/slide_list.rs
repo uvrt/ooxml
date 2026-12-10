@@ -105,6 +105,7 @@ pub fn with_removed(package: &Package, presentation: &str, slide_id: u32) -> Res
         unreferenced: BTreeSet::from([slide_part.clone()]),
         // (what the slide leads to, found through their relationships)
         read: keep.iter().map(|part| ooxml_opc::name::rels_for(part)).collect(),
+        extensions: BTreeSet::new(),
     };
     keep.insert(ooxml_opc::name::normalize(presentation));
     unlinked(&mut removed, &slide_part, &keep)?;
@@ -126,6 +127,9 @@ pub struct Removed {
     pub unreferenced: BTreeSet<String>,
     /// The parts it read to tell.
     pub read: BTreeSet<String>,
+    /// The extensions whose `Default` it kept or dropped as some part, or none, is still
+    /// named with one ([`ooxml_opc::release::Released::extensions`]).
+    pub extensions: BTreeSet<String>,
 }
 
 impl Removed {
@@ -134,6 +138,7 @@ impl Removed {
         self.package = released.package;
         self.unreferenced.extend(released.unreferenced);
         self.read.extend(released.read);
+        self.extensions.extend(released.extensions);
     }
 }
 

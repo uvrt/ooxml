@@ -26,8 +26,9 @@ use crate::edit::{DeckEdit, Working};
 use crate::text::facts::{text_in, Spot};
 use crate::text::{write_cell_text, write_text, Found};
 
+use ooxml_opc::name::rels_for;
 use ooxml_provenance::facts::{facts_found, offset, place};
-use ooxml_slides::provenance::tags::{stored, value, FACTS_TAG};
+use ooxml_slides::provenance::tags::{stored, tags_part, value, FACTS_TAG};
 use ooxml_slides::provenance::{facts_record, facts_written, listed, Cell};
 use ooxml_slides::reshape::shape_at;
 use ooxml_slides::{Deck, SeenIds, ShapeId, ShapeIndex, Sheet};
@@ -36,7 +37,7 @@ use ooxml_xml::view::{attr, child};
 use ooxml_xml::Element;
 use serde_json::{Map, Value};
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, PoisonError};
 
 /// The prefix of a slide-number reference, and of its fact's `source`.
@@ -160,11 +161,8 @@ pub(crate) fn drop_slide_facts(working: &mut Working, part: &str) -> Result<(), 
         // as any write of a shape's facts: the tags part it stops using is released at the end
         working.mutating(part, &indexed.local)?;
         let package = working.package_now()?;
-        if let Some(after) =
-            stored(&package, part, &indexed.local, FACTS_TAG, text.as_deref()).map_err(|e| internal(&e))?
-        {
-            working.adopt(&after)?;
-        }
+        let stored = stored(&package, part, &indexed.local, FACTS_TAG, text.as_deref()).map_err(|e| internal(&e))?;
+        working.adopt_stored(&stored)?;
     }
     Ok(())
 }
@@ -239,21 +237,27 @@ fn has_tags(shape: &Element) -> bool {
         .any(|custom| child(custom, "tags").is_some())
 }
 
-/// The texts of `hosts` (all of the deck's: `None`) that keep facts, shape by shape in
-/// document order, each shape's texts in the order its facts first name them (0.1's
-/// `tagged` and `facts_found`).
-fn kept(deck: &Deck, hosts: &[(Sheet, String)]) -> Vec<Kept> {
+/// The texts of `hosts` that keep facts, shape by shape in document order, each shape's
+/// texts in the order its facts first name them (0.1's `tagged` and `facts_found`); and the
+/// parts read to find them: each host's relationships (which shapes have a tags part) and
+/// each tags part found.
+fn kept(deck: &Deck, hosts: &[(Sheet, String)]) -> (Vec<Kept>, BTreeSet<String>) {
     let package = deck.package();
     let mut out = Vec::new();
+    let mut read = BTreeSet::new();
     for (sheet, part) in hosts {
         let Ok(Some(tree)) = package.tree(part) else {
             continue;
         };
+        read.insert(rels_for(part));
         let root = tree.root();
         for indexed in ShapeIndex::of_part(root).shapes() {
             let Some(shape) = shape_at(root, &indexed.path).filter(|s| has_tags(s)) else {
                 continue;
             };
+            if let Ok(Some(tags)) = tags_part(package, part, &indexed.local) {
+                read.insert(tags);
+            }
             let record = value(package, part, &indexed.local, FACTS_TAG)
                 .ok()
                 .flatten()
@@ -281,7 +285,7 @@ fn kept(deck: &Deck, hosts: &[(Sheet, String)]) -> Vec<Kept> {
             }
         }
     }
-    out
+    (out, read)
 }
 
 /// One text renumbered: its new text, its facts at their new places, and the changes.
@@ -388,7 +392,13 @@ pub fn keep_current(working: &mut Working, always: bool) -> Result<Vec<Value>, T
     }
     let numbers = numbers(&now);
     let mut changes = Vec::new();
-    for kept in kept(&now, &hosts(&now)) {
+    let (texts, read) = kept(&now, &hosts(&now));
+    // every fact in the deck was weighed: a fact another writer adds or moves beside the
+    // edit is one it would have renumbered
+    for part in &read {
+        working.depends_on(part);
+    }
+    for kept in texts {
         let Some(renumbered) = renumber(&kept, &numbers) else {
             continue;
         };
@@ -502,7 +512,7 @@ pub fn missing_slides(deck: &Deck, ids: &[u32]) -> Vec<Value> {
         .map(|s| (Sheet::Slide(s.id), s.part.clone()))
         .collect();
     let mut out = Vec::new();
-    for kept in kept(deck, &hosts) {
+    for kept in kept(deck, &hosts).0 {
         for fact in kept.facts.iter().filter(|f| is_slide_fact(f)) {
             let gone = is_gone(fact) || slide_of(fact).is_none_or(|id| !now.contains_key(&id));
             if !gone {

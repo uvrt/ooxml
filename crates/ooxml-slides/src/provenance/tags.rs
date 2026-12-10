@@ -13,13 +13,15 @@ use crate::ids::ShapeIndex;
 use crate::new_parts::{p, root, R};
 use crate::reshape::{shape_at, with_shape};
 use crate::SlidesError;
+use ooxml_opc::name::{normalize, rels_for};
 use ooxml_opc::release::relationship_sources;
-use ooxml_opc::write::{unused_name, with_copy, with_override, with_relationship};
+use ooxml_opc::write::{unused_name, with_copy_sharing, with_override, with_relationship, Copied};
 use ooxml_opc::Package;
 use ooxml_schema::orders::local::NON_VISUAL_PROPERTIES;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, local};
 use ooxml_xml::{Element, Tree};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// The tag that holds a table's or a chart's source record. Upper case: PowerPoint
@@ -103,9 +105,25 @@ pub fn value(package: &Package, part: &str, local: &str, name: &str) -> Result<O
         .map(|tag| attr(&tag, "val").unwrap_or("").to_owned()))
 }
 
+/// A tag written or dropped ([`stored`]): the package as it left it (`None`: nothing
+/// changed), and what it decided on -- which an edit that commits it, or that relies on
+/// nothing having changed, has read.
+#[derive(Debug, Clone)]
+pub struct Stored {
+    /// The package with the tag as asked; `None` where nothing changes.
+    pub package: Option<Package>,
+    /// The parts it read: the part's relationships (to find the shape's tags part), and
+    /// the tags part it kept the other tags of, or copied (with its relationships, where
+    /// it has them).
+    pub read: BTreeSet<String>,
+    /// The tags part it asked whether anything else relates to (to write it in place, or
+    /// copy it first): the commit depends on every relationship to it.
+    pub unreferenced: BTreeSet<String>,
+}
+
 /// `package` with the tag `name` on the shape `local` of `part` holding `value`, replacing
 /// the one it had; `None` drops it -- and the shape's `p:tags`, once no tag is left. Other
-/// tags stay. `None` where nothing changes (0.1's `store`).
+/// tags stay. Its package `None` where nothing changes (0.1's `store`).
 ///
 /// # Errors
 /// Where a part is not XML, or the shape has no `p:nvPr` to keep a new tag in.
@@ -115,14 +133,20 @@ pub fn stored(
     local: &str,
     name: &str,
     value: Option<&str>,
-) -> Result<Option<Package>, SlidesError> {
+) -> Result<Stored, SlidesError> {
     let held = tags_part(package, part, local)?;
+    let mut out = Stored {
+        package: None,
+        read: BTreeSet::from([rels_for(part)]),
+        unreferenced: BTreeSet::new(),
+    };
+    out.read.extend(held.clone());
     let Some(value) = value else {
-        let Some(tags) = held else { return Ok(None) };
+        let Some(tags) = held else { return Ok(out) };
         if tag_place(&Owned::open(tree_of(package, &tags)?.root()), name).is_none() {
-            return Ok(None);
+            return Ok(out);
         }
-        let (package, tags) = own_part(package, part, local, &tags)?;
+        let (package, tags) = own_part(package, part, local, &tags, &mut out)?;
         let tree = tree_of(&package, &tags)?;
         let mut list = Owned::open(tree.root());
         if let Some(at) = tag_place(&list, name) {
@@ -146,19 +170,20 @@ pub fn stored(
                 true
             })?;
         }
-        return Ok(Some(package));
+        out.package = Some(package);
+        return Ok(out);
     };
     if let Some(tags) = &held {
         let list = Owned::open(tree_of(package, tags)?.root());
         let same = tag_place(&list, name)
             .and_then(|at| list.read(at))
             .is_some_and(|tag| attr(&tag, "val") == Some(value));
-        if same && own_part(package, part, local, tags)?.1 == *tags {
-            return Ok(None);
+        if same && own_part(package, part, local, tags, &mut out)?.1 == *tags {
+            return Ok(out);
         }
     }
     let (package, tags) = match &held {
-        Some(tags) => own_part(package, part, local, tags)?,
+        Some(tags) => own_part(package, part, local, tags, &mut out)?,
         None => new_part(package, part, local)?,
     };
     let tree = tree_of(&package, &tags)?;
@@ -170,13 +195,21 @@ pub fn stored(
         }
         None => list.push(p("tag").with_attr("name", name).with_attr("val", value)),
     }
-    Ok(Some(package.with_tree(&tags, tree.with_root(Arc::new(list.close())))?))
+    out.package = Some(package.with_tree(&tags, tree.with_root(Arc::new(list.close())))?);
+    Ok(out)
 }
 
 /// The shape's tags part, copied first where anything else relates to it too -- another
 /// part, or another shape of this one -- so a write reaches this shape alone (0.1's
-/// `_own_part`).
-fn own_part(package: &Package, part: &str, local: &str, tags: &str) -> Result<(Package, String), SlidesError> {
+/// `_own_part`); what that decided on added to `out` (every relationship to the tags part;
+/// what a copy was made from).
+fn own_part(
+    package: &Package,
+    part: &str,
+    local: &str,
+    tags: &str,
+    out: &mut Stored,
+) -> Result<(Package, String), SlidesError> {
     let tree = tree_of(package, part)?;
     let id = shape(tree.root(), local)
         .and_then(tags_element)
@@ -186,10 +219,16 @@ fn own_part(package: &Package, part: &str, local: &str, tags: &str) -> Result<(P
     let users = child(tree.root(), "cSld")
         .and_then(|c| child(c, "spTree"))
         .map_or(0, |t| count_tags(t, &id));
+    out.unreferenced.insert(normalize(tags));
     if relationship_sources(package, tags).len() <= 1 && users <= 1 {
         return Ok((package.clone(), tags.to_owned()));
     }
-    let (package, copied) = with_copy(package, tags)?;
+    let Copied {
+        package,
+        part: copied,
+        read,
+    } = with_copy_sharing(package, tags, &|_| true)?;
+    out.read.extend(read);
     let (package, new_id) = with_relationship(&package, part, REL_TAGS, &copied)?;
     let package = with_non_visual(&package, part, local, |nv| {
         let Some(holder) = nv.child("custDataLst").and_then(|c| c.child("tags")) else {

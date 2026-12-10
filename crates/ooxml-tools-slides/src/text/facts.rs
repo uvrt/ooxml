@@ -164,12 +164,9 @@ impl Spot {
         working.mutating(&self.part, &self.local)?;
         let text = record.map(|r| ooxml_provenance::dumps(&Value::Object(r.clone())));
         let package = working.package_now()?;
-        let after = stored(&package, &self.part, &self.local, name, text.as_deref())
+        let stored = stored(&package, &self.part, &self.local, name, text.as_deref())
             .map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
-        if let Some(after) = after {
-            working.adopt(&after)?;
-        }
-        Ok(())
+        working.adopt_stored(&stored)
     }
 }
 
