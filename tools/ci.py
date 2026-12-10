@@ -51,6 +51,7 @@ Standard library only, Python 3.10+.
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import os
 import subprocess
@@ -342,14 +343,43 @@ def wheels_affected(changed: list[str]) -> bool:
 def _crates(names: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(f"crates/{name}/" for name in names)
 
-#: The architecture's crates a job of RUST_JOBS builds: the crate it runs and every
-#: workspace crate that one depends on (tools/test_ci.py checks them against Cargo.toml).
-FUZZ_CRATES = ("ooxml-base", "ooxml-xml", "ooxml-zip", "ooxml-opc")
-LOOM_CRATES = ("ooxml-store",)
+
+@functools.cache
+def crate_folders(manifest: str) -> tuple[str, ...]:
+    """The folders (from the root, ending in "/") whose changes can change what ``manifest``
+    (a Cargo.toml, from the root) builds: its own and its path dependencies', transitively.
+    Every crate's dependencies and build-dependencies count (target-specific ones too), and
+    the manifest's own dev-dependencies (its tests and examples); a `workspace = true`
+    dependency's path is the root Cargo.toml's.  Read from the manifests themselves, so the
+    lists cannot drift from them; tomllib, so Python 3.11+ (`plan`, which runs on the newest)."""
+    import tomllib
+
+    workspace = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["dependencies"]
+    start = (ROOT / manifest).parent.resolve()
+    found: set[str] = set()
+    todo = [start]
+    while todo:
+        folder = todo.pop()
+        prefix = folder.relative_to(ROOT).as_posix() + "/"
+        if prefix in found:
+            continue
+        found.add(prefix)
+        data = tomllib.loads((folder / "Cargo.toml").read_text())
+        tables = ("dependencies", "build-dependencies") + (("dev-dependencies",) if folder == start else ())
+        for section in (data, *data.get("target", {}).values()):
+            for table in tables:
+                for name, spec in section.get(table, {}).items():
+                    base = folder
+                    if isinstance(spec, dict) and spec.get("workspace"):
+                        spec, base = workspace.get(name), ROOT
+                    if isinstance(spec, dict) and "path" in spec:
+                        todo.append((base / spec["path"]).resolve())
+    return tuple(sorted(found))
 
 
 #: rust.yml's jobs that run on a pull request only when it changes their own paths (or
-#: RUN_ALL_PREFIXES or RUST_WORKSPACE), and the events that run them.  rust.yml's other jobs
+#: RUN_ALL_PREFIXES or RUST_WORKSPACE), and the events that run them.  A job's paths are its
+#: "paths" and the crate_folders of its "manifest", the crate (or fuzz/) it builds.  rust.yml's other jobs
 #: (fmt, clippy, tests, differential, wheels) follow `rust`, `rust_module` and `rust_wheels`.
 #: - fuzz: fuzz/'s targets, 4 minutes each; nightly and manual runs only.  On a pull request
 #:   that changes its paths the `rust` job checks that the targets still build (fuzz_check).
@@ -361,11 +391,10 @@ LOOM_CRATES = ("ooxml-store",)
 FULL_EVENTS = ("push", "schedule", "workflow_dispatch")
 PR_EVENTS = ("pull_request", *FULL_EVENTS)
 RUST_JOBS: dict[str, dict] = {
-    "fuzz": {"paths": ("fuzz/", *_crates(FUZZ_CRATES)), "events": ("schedule", "workflow_dispatch")},
-    "loom": {"paths": _crates(LOOM_CRATES), "events": PR_EVENTS},
-    "oracles": {"paths": ("python/ooxml-edit/", "python/ooxml-common/", "tools/rust_oracles.py",
-                          *_crates(FUZZ_CRATES)),
-                "events": PR_EVENTS},
+    "fuzz": {"paths": (), "manifest": "fuzz/Cargo.toml", "events": ("schedule", "workflow_dispatch")},
+    "loom": {"paths": (), "manifest": "crates/ooxml-store/Cargo.toml", "events": PR_EVENTS},
+    "oracles": {"paths": ("python/ooxml-edit/", "python/ooxml-common/", "tools/rust_oracles.py"),
+                "manifest": "crates/ooxml-opc/Cargo.toml", "events": PR_EVENTS},
     "presets": {"paths": ("python/ooxml-common/", "crates/ooxml-drawingml/data/"), "events": PR_EVENTS},
     "deny": {"paths": ("deny.toml", "DEPENDENCIES.md"), "suffixes": ("Cargo.toml", "Cargo.lock"),
              "events": PR_EVENTS},
@@ -376,10 +405,11 @@ def _job_paths_changed(job: str, changed: list[str] | None) -> bool:
     spec = RUST_JOBS[job]
     if changed is None:
         return True
+    paths = spec["paths"] + (crate_folders(spec["manifest"]) if "manifest" in spec else ())
     for path in changed:
         if is_notes(path):
             continue
-        if path.startswith(RUN_ALL_PREFIXES + RUST_WORKSPACE + spec["paths"]):
+        if path.startswith(RUN_ALL_PREFIXES + RUST_WORKSPACE + paths):
             return True
         if path.endswith(spec.get("suffixes", ())):
             return True
