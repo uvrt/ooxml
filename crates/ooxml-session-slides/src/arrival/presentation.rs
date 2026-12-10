@@ -1,15 +1,21 @@
 //! Owns: the presentation part merged where another editor's version lands (co-authoring
 //! refresh, phase 4 CF-D1): three ways, from the version their save was made from (the base),
 //! theirs, and the part here. Each root attribute and each child is theirs where they changed
-//! it, else as it is here; the slide list (`p:sldIdLst`) is merged by slide -- theirs and ours
-//! both kept (theirs first where both added slides at one place), the order of whichever side
-//! did not reorder the base's slides, a `sldId` of ours that theirs gives another slide drawn
-//! anew. And what a version changed in the part
-//! ([`changed`]), by which a step of ours that changed what theirs changed is handed back.
+//! it, else as it is here; the slide list (`p:sldIdLst`) is merged by slide and the master
+//! list (`p:sldMasterIdLst`, phase 4 CF-D3) by master ([`by_entry`]) -- theirs and ours both
+//! kept (theirs first where both added entries at one place), the order of whichever side
+//! did not reorder the base's entries; a `sldId` of ours that theirs gives another slide
+//! drawn anew (a master's id clashing is renumbered once everything landed,
+//! `super::templates`). And what a version changed in the part ([`changed`]), by which a step
+//! of ours that changed what theirs changed is handed back: adding to a list is not a change
+//! that meets, reordering what both have is.
 //!
 //! Must not: decide what is handed back (the arrival does), or read another part: the
-//! relationships the slide list names are merged by `ooxml_opc::merge`.
+//! relationships the lists name are merged by `ooxml_opc::merge`, and the masters' entries
+//! are told apart by the parts their relationships name, which the caller gives
+//! ([`Targets`]).
 
+use super::templates::{keyed, Targets};
 use ooxml_xml::view::{attr, local};
 use ooxml_xml::{Attribute, Element, Node, Tree};
 use std::collections::BTreeSet;
@@ -17,8 +23,12 @@ use std::sync::Arc;
 
 /// The slide list.
 const SLIDE_LIST: &str = "sldIdLst";
+/// The master list.
+const MASTER_LIST: &str = "sldMasterIdLst";
 /// The key [`changed`] names a change of the base's slides' order by.
 const ORDER: &str = "order";
+/// The key [`changed`] names a change of the base's masters' order by.
+const MASTER_ORDER: &str = "masterOrder";
 
 /// The part merged where it lands.
 #[derive(Debug)]
@@ -29,20 +39,35 @@ pub(crate) struct Merged {
     pub(crate) renumbered: Vec<(u32, u32)>,
 }
 
-/// One slide list entry, by whose side it comes from.
+/// One entry of a list merged by entry ([`by_entry`]): what tells it apart on the three
+/// sides, and whose it is.
 #[derive(Clone)]
-struct Entry {
-    id: Option<u32>,
-    element: Arc<Element>,
-    ours: bool,
+pub(crate) struct Entry {
+    /// Its key: a slide's `sldId`, the part a master's or layout's relationship names.
+    pub(crate) key: Option<String>,
+    /// The entry.
+    pub(crate) element: Arc<Element>,
+    /// Whether it is here's (ours), not the base's or theirs.
+    pub(crate) ours: bool,
+}
+
+/// The parts the master list's relationships name, on each side.
+pub(crate) struct Masters<'a> {
+    /// The base's.
+    pub(crate) base: &'a Targets,
+    /// Here's.
+    pub(crate) here: &'a Targets,
+    /// Theirs.
+    pub(crate) theirs: &'a Targets,
 }
 
 /// `here`, the part where theirs lands, merged with `theirs` (made from `base`). `fresh`
-/// draws a `sldId` none of the ids it is given holds.
+/// draws a `sldId` none of the ids it is given holds; `masters` tells the masters apart.
 pub(crate) fn merged(
     here: &Tree,
     base: Option<&Tree>,
     theirs: &Tree,
+    masters: &Masters<'_>,
     fresh: &mut dyn FnMut(&BTreeSet<u32>) -> Option<u32>,
 ) -> Merged {
     let (h, t) = (here.root(), theirs.root());
@@ -72,6 +97,10 @@ pub(crate) fn merged(
                 &mut renumbered,
             );
             kids.push(list);
+            continue;
+        }
+        if name == MASTER_LIST {
+            kids.push(master_list(base_child, here_child, theirs_child, masters));
             continue;
         }
         if same(base_child, Some(theirs_child)) {
@@ -121,7 +150,8 @@ pub(crate) fn merged(
 }
 
 /// What a version changed in the part against `before`: each root attribute and child it
-/// changed (by name), and [`ORDER`] where it moved the slides both have.
+/// changed (by name), and [`ORDER`] or [`MASTER_ORDER`] where it moved the slides or the
+/// masters both have (an entry added or removed is not a change that meets).
 pub(crate) fn changed(before: Option<&Tree>, after: Option<&Tree>) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     let (b, a) = (before.map(Tree::root), after.map(Tree::root));
@@ -140,9 +170,9 @@ pub(crate) fn changed(before: Option<&Tree>, after: Option<&Tree>) -> BTreeSet<S
         .collect();
     for name in names {
         let (bc, ac) = (b.and_then(|e| named(e, name)), a.and_then(|e| named(e, name)));
-        if name == SLIDE_LIST {
+        if name == SLIDE_LIST || name == MASTER_LIST {
             if reordered(&ids(bc), &ids(ac)) {
-                out.insert(ORDER.to_owned());
+                out.insert(if name == SLIDE_LIST { ORDER } else { MASTER_ORDER }.to_owned());
             }
         } else if !same(bc, ac) {
             out.insert(name.to_owned());
@@ -173,7 +203,8 @@ fn attributes(base: Option<&[Attribute]>, here: &[Attribute], theirs: &[Attribut
     out
 }
 
-/// The slide list merged by slide.
+/// The slide list merged by slide ([`by_entry`]), a `sldId` of ours that theirs gives another
+/// slide drawn anew.
 fn slide_list(
     base: Option<&Arc<Element>>,
     here: Option<&Arc<Element>>,
@@ -186,48 +217,23 @@ fn slide_list(
         list.into_iter()
             .flat_map(|l| l.child_elements())
             .map(|e| Entry {
-                id: number(e),
+                key: number(e).map(|n| n.to_string()),
                 element: Arc::clone(e),
                 ours,
             })
             .collect()
     };
-    let (b, h, t) = (entries(base, false), entries(here, true), entries(theirs, false));
-    let base_ids: BTreeSet<Option<u32>> = b.iter().map(|e| e.id).collect();
-    let in_base = |e: &Entry| base_ids.contains(&e.id);
-    let has = |list: &[Entry], id: Option<u32>| list.iter().any(|e| e.id == id);
-    // the side whose order of the base's slides is kept: ours where only ours reordered
-    let ours_order = !reordered(&ids(base), &ids(theirs)) && reordered(&ids(base), &ids(here));
-    let (skeleton, other) = if ours_order { (&h, &t) } else { (&t, &h) };
-    let mut out: Vec<Entry> = skeleton
-        .iter()
-        .filter(|e| !in_base(e) || has(other, e.id))
-        .map(|e| {
-            // a base slide both keep: theirs' entry
-            match t.iter().find(|x| in_base(e) && x.id == e.id) {
-                Some(x) => x.clone(),
-                None => e.clone(),
-            }
-        })
-        .collect();
-    // the other side's additions, each after the entry before it there
-    for (i, added) in other.iter().enumerate().filter(|(_, e)| !in_base(e)) {
-        let after = other.get(..i).unwrap_or_default().iter().rev().find_map(|p| {
-            out.iter()
-                .position(|o| o.id == p.id && (in_base(p) || o.ours == p.ours))
-        });
-        // where both added slides at one place, theirs come first
-        let mut at = after.map_or(0, |a| a + 1);
-        while added.ours && out.get(at).is_some_and(|o| !o.ours && !in_base(o)) {
-            at += 1;
+    let (b, t) = (entries(base, false), entries(theirs, false));
+    let mut out = by_entry(&b, &entries(here, true), &t);
+    let base_ids: BTreeSet<Option<u32>> = b.iter().map(|e| number(&e.element)).collect();
+    let theirs_ids: BTreeSet<u32> = t.iter().filter_map(|e| number(&e.element)).collect();
+    let mut taken: BTreeSet<u32> = out.iter().filter_map(|e| number(&e.element)).collect();
+    for entry in out.iter_mut().filter(|e| e.ours) {
+        let id = number(&entry.element);
+        if base_ids.contains(&id) {
+            continue;
         }
-        out.insert(at, added.clone());
-    }
-    // a sldId of ours that theirs gives another slide: drawn anew
-    let theirs_ids: BTreeSet<u32> = t.iter().filter_map(|e| e.id).collect();
-    let mut taken: BTreeSet<u32> = out.iter().filter_map(|e| e.id).collect();
-    for entry in out.iter_mut().filter(|e| e.ours && !base_ids.contains(&e.id)) {
-        let Some(id) = entry.id.filter(|id| theirs_ids.contains(id)) else {
+        let Some(id) = id.filter(|id| theirs_ids.contains(id)) else {
             continue;
         };
         let Some(new) = fresh(&taken) else { continue };
@@ -239,13 +245,73 @@ fn slide_list(
     Arc::new(shell.with_children(children.into_iter().collect()))
 }
 
-/// Whether `after` moved the ids both lists have.
-fn reordered(before: &[u32], after: &[u32]) -> bool {
-    let common = |of: &[u32], other: &[u32]| -> Vec<u32> { of.iter().copied().filter(|i| other.contains(i)).collect() };
+/// The master list merged by master ([`by_entry`]), each entry told apart by the master its
+/// relationship names.
+fn master_list(
+    base: Option<&Arc<Element>>,
+    here: Option<&Arc<Element>>,
+    theirs: &Arc<Element>,
+    masters: &Masters<'_>,
+) -> Arc<Element> {
+    let side = |list: Option<&Arc<Element>>, targets: &Targets, ours: bool| {
+        list.map(|l| keyed(l, targets, ours)).unwrap_or_default()
+    };
+    let entries = by_entry(
+        &side(base, masters.base, false),
+        &side(here, masters.here, true),
+        &side(Some(theirs), masters.theirs, false),
+    );
+    let children: Vec<Node> = entries.into_iter().map(|e| Node::Element(e.element)).collect();
+    Arc::new(theirs.with_children(children.into_iter().collect()))
+}
+
+/// Three lists of entries -- the base's, here's (ours) and theirs -- merged by entry (by
+/// [`Entry::key`]): an entry of the base either side removed is gone, one both keep is
+/// theirs, each side's additions are kept, each after the entry before it on its side
+/// (theirs first where both added at one place), in the order of whichever side did not
+/// reorder the base's entries (theirs where both did).
+pub(crate) fn by_entry(b: &[Entry], h: &[Entry], t: &[Entry]) -> Vec<Entry> {
+    let base_keys: BTreeSet<Option<&str>> = b.iter().map(|e| e.key.as_deref()).collect();
+    let in_base = |e: &Entry| base_keys.contains(&e.key.as_deref());
+    let has = |list: &[Entry], key: &Option<String>| list.iter().any(|e| e.key == *key);
+    let keys = |list: &[Entry]| -> Vec<Option<String>> { list.iter().map(|e| e.key.clone()).collect() };
+    // the side whose order of the base's entries is kept: ours where only ours reordered
+    let ours_order = !reordered(&keys(b), &keys(t)) && reordered(&keys(b), &keys(h));
+    let (skeleton, other) = if ours_order { (h, t) } else { (t, h) };
+    let mut out: Vec<Entry> = skeleton
+        .iter()
+        .filter(|e| !in_base(e) || has(other, &e.key))
+        .map(|e| {
+            // a base entry both keep: theirs
+            match t.iter().find(|x| in_base(e) && x.key == e.key) {
+                Some(x) => x.clone(),
+                None => e.clone(),
+            }
+        })
+        .collect();
+    // the other side's additions, each after the entry before it there
+    for (i, added) in other.iter().enumerate().filter(|(_, e)| !in_base(e)) {
+        let after = other.get(..i).unwrap_or_default().iter().rev().find_map(|p| {
+            out.iter()
+                .position(|o| o.key == p.key && (in_base(p) || o.ours == p.ours))
+        });
+        // where both added entries at one place, theirs come first
+        let mut at = after.map_or(0, |a| a + 1);
+        while added.ours && out.get(at).is_some_and(|o| !o.ours && !in_base(o)) {
+            at += 1;
+        }
+        out.insert(at, added.clone());
+    }
+    out
+}
+
+/// Whether `after` moved the entries both lists have.
+fn reordered<T: PartialEq + Clone>(before: &[T], after: &[T]) -> bool {
+    let common = |of: &[T], other: &[T]| -> Vec<T> { of.iter().filter(|i| other.contains(i)).cloned().collect() };
     common(before, after) != common(after, before)
 }
 
-/// A slide list's ids, in order.
+/// A slide or master list's ids, in order.
 fn ids(list: Option<&Arc<Element>>) -> Vec<u32> {
     list.into_iter()
         .flat_map(|l| l.child_elements())
@@ -253,7 +319,7 @@ fn ids(list: Option<&Arc<Element>>) -> Vec<u32> {
         .collect()
 }
 
-/// An entry's `sldId` (`@id`).
+/// An entry's id (`@id`).
 fn number(e: &Element) -> Option<u32> {
     attr(e, "id").and_then(|v| v.parse().ok())
 }

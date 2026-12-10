@@ -18,7 +18,7 @@ use crate::new_parts::{p, unwritable, CT, R, REL};
 use crate::SlidesError;
 use ooxml_opc::release::release;
 use ooxml_opc::write::{unused_name, with_copy_sharing, with_override, with_relationship};
-use ooxml_opc::Package;
+use ooxml_opc::{OpcError, Package};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, attr_ns, child, elements, local};
 use ooxml_xml::Element;
@@ -208,33 +208,126 @@ fn entry_of(package: &Package, master: &str, layout: &str) -> Result<Option<Stri
 /// One more than the largest `sldMasterId` or `sldLayoutId` of the deck: they share one id
 /// space (0.1's `_next_template_id`).
 pub(crate) fn next_template_id(package: &Package, presentation: &str) -> Result<u64, SlidesError> {
+    let largest = template_ids(package, presentation)?.into_iter().map(|e| e.id).max();
+    Ok(largest.unwrap_or(TEMPLATE_ID_BASE - 1).max(TEMPLATE_ID_BASE - 1) + 1)
+}
+
+/// One entry of the deck's master list or of a master's layout list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TemplateId {
+    /// The part whose list holds it: the presentation, or a master.
+    pub owner: String,
+    /// The list: `sldMasterIdLst` or `sldLayoutIdLst`.
+    pub list: &'static str,
+    /// Its place among the list's children.
+    pub place: usize,
+    /// The part its relationship names (empty where it names none).
+    pub target: String,
+    /// Its id.
+    pub id: u64,
+}
+
+/// Every `sldMasterId` and `sldLayoutId` of the deck whose id is a whole number, the masters
+/// first, then each listed master's layouts, in list order.
+///
+/// # Errors
+/// The package's, where a part is not XML.
+pub fn template_ids(package: &Package, presentation: &str) -> Result<Vec<TemplateId>, OpcError> {
+    let mut out = entries(package, presentation, MASTERS, "sldMasterId")?;
+    let masters: Vec<String> = out.iter().map(|e| e.target.clone()).filter(|t| !t.is_empty()).collect();
+    for master in masters {
+        out.extend(entries(package, &master, LAYOUTS, "sldLayoutId")?);
+    }
+    Ok(out)
+}
+
+/// An entry of ours that clashes, with the id it takes ([`clashing`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Clash {
+    /// The part whose list holds it.
+    pub owner: String,
+    /// The list.
+    pub list: &'static str,
+    /// Its place among the list's children.
+    pub place: usize,
+    /// The part it names.
+    pub target: String,
+    /// Its id.
+    pub was: u64,
+    /// The id it takes.
+    pub is: u64,
+}
+
+/// The master and layout entries of `package` whose id another entry holds too (two editors
+/// each drew the next id of the one space), but for those `kept` lists as they are (by the
+/// part each names and its id: the base's and the other editor's), each given an id of its
+/// own as PowerPoint gives it on a save (decision `deck-template-ids-2026-12-10`): one more
+/// than the largest id of the deck, in list order.
+///
+/// # Errors
+/// The package's, where a part is not XML.
+pub fn clashing(
+    package: &Package,
+    presentation: &str,
+    kept: &std::collections::BTreeSet<(String, u64)>,
+) -> Result<Vec<Clash>, OpcError> {
+    let listed = template_ids(package, presentation)?;
+    let mut next = listed.iter().map(|e| e.id).max().unwrap_or(TEMPLATE_ID_BASE - 1) + 1;
+    let mut out = Vec::new();
+    for entry in &listed {
+        let shared = listed.iter().filter(|e| e.id == entry.id).count() > 1;
+        if !shared || kept.contains(&(entry.target.clone(), entry.id)) {
+            continue;
+        }
+        out.push(Clash {
+            owner: entry.owner.clone(),
+            list: entry.list,
+            place: entry.place,
+            target: entry.target.clone(),
+            was: entry.id,
+            is: next,
+        });
+        next += 1;
+    }
+    Ok(out)
+}
+
+/// The master list.
+const MASTERS: &str = "sldMasterIdLst";
+/// A master's layout list.
+const LAYOUTS: &str = "sldLayoutIdLst";
+
+/// The entries named `entry` of the list `list` of the part `owner`.
+fn entries(package: &Package, owner: &str, list: &'static str, entry: &str) -> Result<Vec<TemplateId>, OpcError> {
+    let Some(tree) = package.tree(owner)? else {
+        return Ok(Vec::new());
+    };
+    let related = package.relationships(owner)?;
+    let Some(listing) = child(tree.root(), list) else {
+        return Ok(Vec::new());
+    };
     let whole = |e: &Element| {
         attr(e, "id")
             .filter(|v| v.chars().all(|c| c.is_ascii_digit()))
             .and_then(|v| v.parse::<u64>().ok())
     };
-    let mut used = vec![TEMPLATE_ID_BASE - 1];
-    let Some(tree) = package.tree(presentation)? else {
-        return Ok(TEMPLATE_ID_BASE);
-    };
-    let related = package.relationships(presentation)?;
-    for entry in child(tree.root(), "sldMasterIdLst")
-        .into_iter()
-        .flat_map(|l| elements(l).filter(|e| local(e) == "sldMasterId"))
-    {
-        used.extend(whole(entry));
-        let master = attr_ns(entry, R, "id")
-            .and_then(|id| related.get(id))
-            .and_then(|r| r.target_part.clone());
-        let Some(root) = master.map(|m| package.tree(&m)).transpose()?.flatten() else {
-            continue;
-        };
-        for layout in child(root.root(), "sldLayoutIdLst")
-            .into_iter()
-            .flat_map(|l| elements(l).filter(|e| local(e) == "sldLayoutId"))
-        {
-            used.extend(whole(layout));
-        }
-    }
-    Ok(used.into_iter().max().unwrap_or(TEMPLATE_ID_BASE - 1) + 1)
+    Ok(listing
+        .children()
+        .iter()
+        .enumerate()
+        .filter_map(|(place, node)| {
+            let e = node.as_element().filter(|e| local(e) == entry)?;
+            let target = attr_ns(e, R, "id")
+                .and_then(|id| related.get(id))
+                .and_then(|r| r.target_part.clone())
+                .unwrap_or_default();
+            Some(TemplateId {
+                owner: owner.to_owned(),
+                list,
+                place,
+                target,
+                id: whole(e)?,
+            })
+        })
+        .collect())
 }

@@ -142,3 +142,93 @@ fn a_comment_extension_of_theirs_meets_no_writer_of_the_slide() {
     );
     assert!(touches(&coloured, &writer));
 }
+
+const MASTER: &str = "ppt/slideMasters/slideMaster1.xml";
+
+/// Their version: the deck with the part `part`'s XML as `edit` makes it.
+fn theirs_part(part: &str, edit: impl Fn(String) -> String) -> Package {
+    let package = opened();
+    let xml = String::from_utf8(package.read(part).unwrap().unwrap().to_vec()).unwrap();
+    let tree = ooxml_xml::parse(edit(xml).as_bytes(), &ooxml_xml::Limits::default()).unwrap();
+    let saved = package.with_tree(part, tree).unwrap().save().unwrap();
+    Package::open(Arc::from(saved), &ooxml_base::Limits::default()).unwrap()
+}
+
+#[test]
+fn a_layout_list_they_changed_meets_no_reader_or_writer_of_the_master() {
+    let base = DeckDoc::opened(opened());
+    let from = theirs_part(MASTER, |xml| {
+        xml.replace(
+            "</p:sldLayoutIdLst>",
+            r#"<p:sldLayoutId id="2147483650" r:id="rId9"/></p:sldLayoutIdLst>"#,
+        )
+    });
+    let arrival = Arrival::plan(&base, from);
+    assert!(arrival.shaped.get(MASTER).is_some_and(|by| by.quiet && by.unlisted.is_some()));
+    // a step that read the master whole (a slide's text laid out in its design), and one that
+    // listed a layout of its own on it
+    let design = step(vec![DeckKey::Part(MASTER.to_owned()), DeckKey::Content(MASTER.to_owned())], vec![]);
+    let listed = step(vec![], vec![DeckKey::Sheet(MASTER.to_owned()), DeckKey::Content(MASTER.to_owned())]);
+    assert!(!touches(&arrival, &design));
+    assert!(!touches(&arrival, &listed));
+}
+
+#[test]
+fn a_master_shape_they_changed_meets_a_reader_of_the_master() {
+    let base = DeckDoc::opened(opened());
+    let from = theirs_part(MASTER, |xml| {
+        let at = xml.find("<a:off ").unwrap();
+        let end = at + xml[at..].find("/>").unwrap() + 2;
+        format!("{}<a:off x=\"1\" y=\"1\"/>{}", &xml[..at], &xml[end..])
+    });
+    let arrival = Arrival::plan(&base, from);
+    assert!(arrival.shaped.get(MASTER).is_some_and(|by| !by.quiet && by.unlisted.is_none()));
+    let design = step(vec![DeckKey::Part(MASTER.to_owned()), DeckKey::Content(MASTER.to_owned())], vec![]);
+    assert!(touches(&arrival, &design));
+}
+
+/// A presentation part whose master list holds `masters` (`sldMasterId`, `r:id`).
+fn presentation_of(masters: &[(u64, &str)]) -> Tree {
+    let entries: String = masters
+        .iter()
+        .map(|(id, rid)| format!(r#"<p:sldMasterId id="{id}" r:id="{rid}"/>"#))
+        .collect();
+    let xml = format!(
+        r#"<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:sldMasterIdLst>{entries}</p:sldMasterIdLst><p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst></p:presentation>"#
+    );
+    ooxml_xml::parse(xml.as_bytes(), &ooxml_xml::Limits::default()).unwrap()
+}
+
+fn targets_of(pairs: &[(&str, &str)]) -> templates::Targets {
+    pairs.iter().map(|(rid, part)| ((*rid).to_owned(), (*part).to_owned())).collect()
+}
+
+#[test]
+fn masters_both_added_are_both_kept_theirs_first_and_adding_one_meets_nothing() {
+    let m = |n: u32| format!("ppt/slideMasters/slideMaster{n}.xml");
+    let base = presentation_of(&[(2_147_483_648, "rId1")]);
+    // both drew the next id and relationship id, for masters of their own
+    let here = presentation_of(&[(2_147_483_648, "rId1"), (2_147_483_650, "rId7")]);
+    let theirs = presentation_of(&[(2_147_483_648, "rId1"), (2_147_483_650, "rId7")]);
+    let (b, h, t) = (
+        targets_of(&[("rId1", &m(1))]),
+        targets_of(&[("rId1", &m(1)), ("rId7", &m(3))]),
+        targets_of(&[("rId1", &m(1)), ("rId7", &m(2))]),
+    );
+    let masters = presentation::Masters {
+        base: &b,
+        here: &h,
+        theirs: &t,
+    };
+    let made = presentation::merged(&here, Some(&base), &theirs, &masters, &mut |_| None);
+    let list = ooxml_xml::view::child(made.tree.root(), "sldMasterIdLst").unwrap();
+    let entries: Vec<&Arc<Element>> = list.child_elements().collect();
+    assert_eq!(entries.len(), 3);
+    // theirs first; ours an element of its own (its relationship id renamed when the
+    // relationships merge), not theirs, though alike
+    let theirs_entry = ooxml_xml::view::child(theirs.root(), "sldMasterIdLst").unwrap().child_elements().nth(1).unwrap();
+    assert!(Arc::ptr_eq(entries[1], theirs_entry));
+    assert!(!Arc::ptr_eq(entries[2], theirs_entry) && **entries[2] == **theirs_entry);
+    // a master added is not a change that meets
+    assert!(presentation::changed(Some(&base), Some(&theirs)).is_empty());
+}
