@@ -637,17 +637,17 @@ impl DeckEdit for SlideListEdit<'_> {
                 let part = slides.get(at).map(|s| s.part.clone()).unwrap_or_default();
                 let index = place_again(working, *index, "to")?.unwrap_or(at + 1);
                 let package = working.package_now()?;
-                // the copy is made of the slide, its relationships and its notes page as they are
-                working.depends_on(&part);
-                working.depends_on(&ooxml_opc::name::rels_for(&part));
-                if let Some(notes) = ooxml_slides::new_parts::notes::notes_part(&package, &part) {
-                    working.depends_on(&notes);
-                }
                 let id = working
                     .new_slide_id()?
                     .ok_or_else(|| internal(&"every slide id from 256 to 2147483647 is taken"))?;
-                let (package, copy) = slide_list::with_copied(&package, &presentation, &part, id, Some(index))
+                let copied = slide_list::with_copied(&package, &presentation, &part, id, Some(index))
                     .map_err(|e| internal(&e))?;
+                // the copy is made of the slide and what it copies with it (its relationships,
+                // notes page, charts and their workbooks, ...) as they are
+                for read in &copied.read {
+                    working.depends_on(read);
+                }
+                let (package, copy) = (copied.package, copied.part);
                 // empty notes empty the copy's notes page; they make none where it has none (0.1)
                 let has_notes = ooxml_slides::new_parts::notes::notes_part(&package, &copy).is_some();
                 working.adopt(&package)?;

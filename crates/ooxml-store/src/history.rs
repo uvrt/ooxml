@@ -219,6 +219,14 @@ impl<D: DocModel> History<D> {
             .collect()
     }
 
+    /// The "before" and "after" of the step undo can reach that made version `step`.
+    pub(crate) fn step_versions(&self, step: Seq) -> Option<(Snapshot<D>, Snapshot<D>)> {
+        self.undo
+            .iter()
+            .find(|held| held.made.seq() == step)
+            .map(|held| (Arc::clone(&held.before), Arc::clone(&held.after)))
+    }
+
     pub(crate) fn redoable(&self) -> Vec<StepInfo<D::Key>> {
         self.redo.iter().map(|undone| info(&undone.step)).collect()
     }

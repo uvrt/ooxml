@@ -296,6 +296,9 @@ impl DeckEdit for LayoutEdit<'_> {
                 working.depends_on(master);
                 working.depends_on(layout);
                 let listed = with_layout_duplicated(&package, &presentation, master, layout, name).map_err(failed)?;
+                for read in &listed.read {
+                    working.depends_on(read);
+                }
                 let key = Sheet::Layout(listed.id - ooxml_slides::ids::TEMPLATE_ID_BASE).to_string();
                 out.insert("layout".into(), Value::from(key));
                 listed.package

@@ -44,12 +44,17 @@ pub(super) fn duplicate(working: &mut Working, shape: &Found, (dx, dy): (i64, i6
     };
     let copy = renumbered(&element, &ids);
     let package = working.package_now()?;
-    let (package, copy) = match with_relationships_carried(&package, &shape.part, &copy) {
+    let carried = match with_relationships_carried(&package, &shape.part, &copy) {
         Ok(carried) => carried,
         Err(SlidesError::Unwritable(message)) => return Err(library(message, "targets")),
         Err(error) => return Err(ToolError::internal(error.to_string(), WHERE)),
     };
-    working.adopt(&package)?;
+    // the parts copied for the copy (a chart, its workbook, ...) as they are
+    for read in &carried.read {
+        working.depends_on(read);
+    }
+    let copy = carried.shape;
+    working.adopt(&carried.package)?;
     let tree = working.tree(&shape.part)?;
     let root = with_shape_beside(tree.root(), &shape.local, copy)
         .ok_or_else(|| ToolError::internal(format!("{}.{} is in no shape tree", shape.sheet, shape.local), WHERE))?;

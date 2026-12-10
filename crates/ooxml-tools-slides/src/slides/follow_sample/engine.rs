@@ -186,7 +186,11 @@ impl DeckEdit for Follow<'_> {
             };
             let address = |e: &Element| copy.member_address(&locals, e);
             let (mut report, plan) = copy.follow(&sides, &address).map_err(|e| self.refused(&e))?;
-            working.adopt(&sides.into_package())?;
+            let (package, read) = sides.into_package();
+            for read in &read {
+                working.depends_on(read);
+            }
+            working.adopt(&package)?;
             report.added = apply(working, entry, plan)?;
             reports.push(report);
         }

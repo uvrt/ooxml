@@ -406,8 +406,20 @@ fn a_copy_shares_what_it_may_and_copies_the_rest_once() {
     let (p, chart_id) = with_relationship(&p, "word/document.xml", "urn:chart", "word/charts/chart1.xml").unwrap();
     assert_eq!(chart_id, "rId4");
     let shared = |r: &ooxml_opc::Relationship| r.rel_type == "urn:image";
-    let (p, copy) = with_copy_sharing(&p, "word/document.xml", &shared).unwrap();
+    let copied = with_copy_sharing(&p, "word/document.xml", &shared).unwrap();
+    let (p, copy) = (copied.package, copied.part);
     assert_eq!(copy, "word/document1.xml");
+    // made from the parts it copied, with their relationships parts (the image shared: not read)
+    assert_eq!(
+        copied.read.iter().map(String::as_str).collect::<Vec<_>>(),
+        [
+            "word/_rels/document.xml.rels",
+            "word/charts/_rels/chart1.xml.rels",
+            "word/charts/chart1.xml",
+            "word/document.xml",
+            "word/embeddings/book1.xlsx",
+        ]
+    );
     assert!(p.has_part("word/charts/chart2.xml") && p.has_part("word/embeddings/book2.xlsx"));
     assert_eq!(&*p.read("word/embeddings/book2.xlsx").unwrap().unwrap(), b"PK");
     let targets = |part: &str| -> Vec<(String, String)> {

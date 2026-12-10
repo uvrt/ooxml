@@ -12,6 +12,7 @@ use ooxml_opc::Package;
 use ooxml_slides::copies::{with_relationships_from, Origin};
 use ooxml_xml::{Element, Node};
 use std::cell::{Ref, RefCell};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// Why a piece of the sample cannot be brought to the copy (0.1's `ArgumentError` from
@@ -19,12 +20,13 @@ use std::sync::Arc;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Unbrought(pub String);
 
-/// The copy's side as following leaves it: its package, its slide part, and its slide's
-/// relationships' targets.
+/// The copy's side as following leaves it: its package, its slide part, its slide's
+/// relationships' targets, and the parts of its package the pieces brought were copied from.
 struct Copy {
     package: Package,
     part: String,
     targets: Targets,
+    read: BTreeSet<String>,
 }
 
 /// The two sides of one copy's follow.
@@ -65,6 +67,7 @@ impl<'s> Sides<'s> {
                 package,
                 part: part.to_owned(),
                 targets,
+                read: BTreeSet::new(),
             }),
         })
     }
@@ -89,15 +92,17 @@ impl<'s> Sides<'s> {
             return Ok(element.clone());
         }
         let mut copy = self.copy.borrow_mut();
-        let (package, brought) = with_relationships_from(&copy.package, &copy.part, element, self.origin)
+        let carried = with_relationships_from(&copy.package, &copy.part, element, self.origin)
             .map_err(|e| Unbrought(e.to_string()))?;
         copy.targets = Targets::of(
-            &package
+            &carried
+                .package
                 .relationships(&copy.part)
                 .map_err(|e| Unbrought(e.to_string()))?,
         );
-        copy.package = package;
-        Ok(brought)
+        copy.package = carried.package;
+        copy.read.extend(carried.read);
+        Ok(carried.shape)
     }
 
     /// What the sample's picture `element` shows (0.1's `_image`).
@@ -111,9 +116,11 @@ impl<'s> Sides<'s> {
         image(element, &copy.package, &copy.part)
     }
 
-    /// The copy's package as following has left it.
-    pub(super) fn into_package(self) -> Package {
-        self.copy.into_inner().package
+    /// The copy's package as following has left it, and the parts of it the pieces brought
+    /// were copied from (a chart and its workbook, ...), which the edit has read.
+    pub(super) fn into_package(self) -> (Package, BTreeSet<String>) {
+        let copy = self.copy.into_inner();
+        (copy.package, copy.read)
     }
 }
 

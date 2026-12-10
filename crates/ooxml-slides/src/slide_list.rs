@@ -15,7 +15,7 @@
 use crate::copies::shared_on_duplicate;
 use crate::SlidesError;
 use ooxml_opc::release::{relationship_sources, release};
-use ooxml_opc::write::{with_copy_sharing, with_relationship};
+use ooxml_opc::write::{with_copy_sharing, with_relationship, Copied};
 use ooxml_opc::Package;
 use ooxml_schema::orders::local::PRESENTATION;
 use ooxml_xml::owned::Owned;
@@ -110,6 +110,8 @@ pub fn with_removed(package: &Package, presentation: &str, slide_id: u32) -> Res
 /// sharing is safe (its layout, media, linked slides) and copied where they are per-slide
 /// state (its notes page, charts with their workbooks, diagrams, objects); a
 /// `p14:creationId` of its own where the original has one; none of the original's comments.
+/// What the copy was made from (the slide, its notes page, charts, workbooks, ... with
+/// their relationships parts) is in [`Copied::read`].
 ///
 /// # Errors
 /// As [`with_listed`]; the package's.
@@ -119,12 +121,12 @@ pub fn with_copied(
     slide_part: &str,
     slide_id: u32,
     index: Option<usize>,
-) -> Result<(Package, String), SlidesError> {
-    let (package, part) = with_copy_sharing(package, slide_part, &shared_on_duplicate)?;
+) -> Result<Copied, SlidesError> {
+    let Copied { package, part, read } = with_copy_sharing(package, slide_part, &shared_on_duplicate)?;
     let package = with_listed(&package, presentation, &part, slide_id, index)?;
     let package = with_creation_id_renewed(&package, &part, slide_id)?;
     let package = without_comments(&package, &part)?;
-    Ok((package, part))
+    Ok(Copied { package, part, read })
 }
 
 /// Every part `part` leads to, itself included, through relationships to parts the package
