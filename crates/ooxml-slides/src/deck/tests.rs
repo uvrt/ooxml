@@ -176,12 +176,29 @@ fn a_version_is_read_by_the_one_before_where_its_structure_is_the_same() {
     };
     let cases = [
         // a slide's content: the structure is the one before's
-        (edited("ppt/slides/slide1.xml", "</p:spTree>", "<!-- x --></p:spTree>"), true),
-        // the presentation's size, the core title and a slide's relationships: read again
-        (edited("ppt/presentation.xml", r#"cy="5143500""#, r#"cy="6858000""#), false),
-        (edited("docProps/core.xml", "<dc:creator>", "<dc:title>T</dc:title><dc:creator>"), false),
         (
-            edited("ppt/slides/_rels/slide1.xml.rels", "</Relationships>", r#"<Relationship Id="rId99" Type="x/image" Target="../media/none.png"/></Relationships>"#),
+            edited("ppt/slides/slide1.xml", "</p:spTree>", "<!-- x --></p:spTree>"),
+            true,
+        ),
+        // the presentation's size, the core title and a slide's relationships: read again
+        (
+            edited("ppt/presentation.xml", r#"cy="5143500""#, r#"cy="6858000""#),
+            false,
+        ),
+        (
+            edited(
+                "docProps/core.xml",
+                "<dc:creator>",
+                "<dc:title>T</dc:title><dc:creator>",
+            ),
+            false,
+        ),
+        (
+            edited(
+                "ppt/slides/_rels/slide1.xml.rels",
+                "</Relationships>",
+                r#"<Relationship Id="rId99" Type="x/image" Target="../media/none.png"/></Relationships>"#,
+            ),
             false,
         ),
     ];

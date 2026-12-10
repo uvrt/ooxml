@@ -156,7 +156,11 @@ struct Cursor<'a, V> {
 
 impl<'a, V> Cursor<'a, V> {
     fn new(chunks: &'a [Chunk<V>]) -> Cursor<'a, V> {
-        let mut cursor = Cursor { chunks, chunk: 0, at: 0 };
+        let mut cursor = Cursor {
+            chunks,
+            chunk: 0,
+            at: 0,
+        };
         cursor.settle();
         cursor
     }
@@ -243,7 +247,11 @@ mod tests {
             };
             versions.push(map.clone());
         }
-        for (a, b) in versions.iter().zip(versions.iter().skip(1)).chain([(&versions[10], &versions[390])]) {
+        for (a, b) in versions
+            .iter()
+            .zip(versions.iter().skip(1))
+            .chain([(&versions[10], &versions[390])])
+        {
             let found = a.differing(b);
             let keys: Vec<&str> = found.iter().map(|(k, _, _)| *k).collect();
             let mut sorted = keys.clone();

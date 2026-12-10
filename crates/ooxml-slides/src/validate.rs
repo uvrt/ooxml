@@ -92,7 +92,8 @@ impl Validator {
                 for name in again {
                     kept.parts.remove(&name);
                     if checked(&name) && package.has_part(&name) {
-                        kept.parts.insert(name.clone(), Arc::from(part_problems(package, &name)));
+                        kept.parts
+                            .insert(name.clone(), Arc::from(part_problems(package, &name)));
                     }
                 }
                 if whole {
