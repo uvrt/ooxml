@@ -70,13 +70,25 @@ def _name(definition: dict) -> str:
     return definition.get("name") or definition.get("function", {}).get("name", "")
 
 
-def _kept(value: Any) -> Any:
-    """``value`` without the changed tools' definitions, at any depth (a provider's namespace
-    holds its group's tools)."""
+def _groups(value: Any, tools: set[str]) -> set[str]:
+    """The namespaces in ``value`` holding one of ``tools``."""
     if isinstance(value, list):
-        return [_kept(v) for v in value if not (isinstance(v, dict) and _name(v) in CHANGED)]
+        return set().union(*(_groups(v, tools) for v in value))
     if isinstance(value, dict):
-        return {k: _kept(v) for k, v in value.items()}
+        own = {value["name"]} if value.get("type") == "namespace" and any(
+            _name(t) in tools for t in value.get("tools", [])) else set()
+        return own.union(*(_groups(v, tools) for v in value.values() if isinstance(v, list)))
+    return set()
+
+
+def _kept(value: Any, groups: set[str]) -> Any:
+    """``value`` without the changed tools' definitions, at any depth (a provider's namespace
+    holds its group's tools), and without the description of ``groups``' namespaces."""
+    if isinstance(value, list):
+        return [_kept(v, groups) for v in value if not (isinstance(v, dict) and _name(v) in CHANGED)]
+    if isinstance(value, dict):
+        holds = value.get("type") == "namespace" and value.get("name") in groups
+        return {k: _kept(v, groups) for k, v in value.items() if not (holds and k == "description")}
     return value
 
 
@@ -104,10 +116,13 @@ def _sent_and_frozen(toolbox, name: str) -> tuple[Any, Any]:
 @pytest.mark.parametrize("name", sorted(SENT))
 def test_the_definitions_are_xlsx_agent_0_1s_byte_for_byte(toolbox, name):
     sent, frozen = _sent_and_frozen(toolbox, name)
-    # every tool of 0.1 still sent, in its order; the changed and added ones held by the specs
-    assert [_name(d) for d in _named(_kept(sent))] == [_name(d) for d in _named(_kept(frozen))]
-    assert (json.dumps(_kept(sent), indent=1, ensure_ascii=False)
-            == json.dumps(_kept(frozen), indent=1, ensure_ascii=False))
+    # every tool of 0.1 still sent, in its order; the changed and added ones held by the specs,
+    # with the description of a group given a tool 0.1 did not have (it names its tools)
+    groups = _groups(sent, {t for t in CHANGED if not _named(frozen, t)})
+    assert ([_name(d) for d in _named(_kept(sent, groups))]
+            == [_name(d) for d in _named(_kept(frozen, groups))])
+    assert (json.dumps(_kept(sent, groups), indent=1, ensure_ascii=False)
+            == json.dumps(_kept(frozen, groups), indent=1, ensure_ascii=False))
 
 
 @pytest.mark.parametrize("tool", sorted(CHANGED))
@@ -180,12 +195,12 @@ def _call(tool: Any, doc: str) -> dict[str, Any]:
 #: E4b-1, xlsx_set_cells since E5-1a, save_document since E5-2a, xlsx_manage_sheets since E5-3a
 #: but for clear and delete, xlsx_write_table since E5-4b but for a table made, rows appended and a
 #: dataset's rows, xlsx_format since ph4-xf PR1 but for widths, fit, heights, panes and gridlines,
-#: set_properties since round 61:
+#: set_properties since round 61, xlsx_rows_columns since r61-rows:
 #: the frozen streams and the differentials prove them).
 SERVED = {"open_document", "close_document", "read_blob", "undo", "batch", "read_batch", "xlsx_read",
           "xlsx_profile", "describe", "find_text", "xlsx_trace", "xlsx_query", "xlsx_derive",
           "xlsx_record_values", "xlsx_validate_data", "xlsx_compare", "xlsx_set_cells", "save_document",
-          "xlsx_manage_sheets", "xlsx_write_table", "xlsx_format", "set_properties"}
+          "xlsx_manage_sheets", "xlsx_write_table", "xlsx_format", "set_properties", "xlsx_rows_columns"}
 
 
 @pytest.mark.parametrize("name", sorted(t.name for t in TOOLS if t.name not in SERVED))

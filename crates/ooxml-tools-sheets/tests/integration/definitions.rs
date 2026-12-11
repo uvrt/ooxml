@@ -51,13 +51,13 @@ fn every_own_tool_is_its_golden_export() {
         "differ (written to {}): {differ:?}",
         env!("CARGO_TARGET_TMPDIR")
     );
-    assert_eq!(seen, 12);
+    assert_eq!(seen, 13);
 }
 
 #[test]
 fn every_tool_xlsx_agent_offers_for_workbooks_is_registered() {
     let names: Vec<String> = specs().into_iter().map(|s| s.name).collect();
-    assert_eq!(names.len(), 16);
+    assert_eq!(names.len(), 17);
     for shared in ["describe", "find_text", "save_document", "set_properties"] {
         assert!(names.iter().any(|n| n == shared), "{shared}");
     }
