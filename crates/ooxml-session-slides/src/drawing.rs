@@ -188,7 +188,7 @@ impl DeckDrawing for SlideDrawing<'_> {
                 .map_err(|e| e.to_string())
         };
         self.images
-            .sheet(key, (tiles, tiling), ooxml_scene::base64::encode_into, draw)
+            .sheet(key, (tiles, tiling), ooxml_base::base64::encode_into, draw)
     }
 }
 

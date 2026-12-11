@@ -6,7 +6,8 @@
 //!
 //! Must not: change another picture, or a picture `with_pixel_size` leaves as it is.
 
-use crate::data_uri::{decode_base64, encode_base64, rewrite, Kept};
+use crate::data_uri::{rewrite, Kept};
+use ooxml_base::base64;
 use std::borrow::Cow;
 
 /// SVG pictures sized in pixels, the last 64 kept.
@@ -22,8 +23,8 @@ impl PixelSizedPictures {
         rewrite(svg, &["svg+xml;base64,"], |encoded| {
             self.kept
                 .get_or_make(encoded, || {
-                    let data = decode_base64(encoded)?;
-                    ooxml_drawingml::svg_picture::with_pixel_size(&data).map(|sized| encode_base64(&sized))
+                    let data = base64::decode(encoded)?;
+                    ooxml_drawingml::svg_picture::with_pixel_size(&data).map(|sized| base64::encode(&sized))
                 })
                 .map(|text| format!("data:image/svg+xml;base64,{text}"))
         })
@@ -38,8 +39,8 @@ mod tests {
     #[test]
     fn a_picture_sized_in_points_is_restated_in_pixels() {
         let points =
-            encode_base64(br#"<svg xmlns="http://www.w3.org/2000/svg" width="72pt" height="36pt"><rect/></svg>"#);
-        let pixels = encode_base64(
+            base64::encode(br#"<svg xmlns="http://www.w3.org/2000/svg" width="72pt" height="36pt"><rect/></svg>"#);
+        let pixels = base64::encode(
             br#"<svg xmlns="http://www.w3.org/2000/svg" width="96" height="48" viewBox="0 0 96 48"><rect/></svg>"#,
         );
         let svg = format!(
@@ -52,7 +53,7 @@ mod tests {
             .nth(1)
             .and_then(|t| t.split('"').next())
             .unwrap_or_default();
-        let sized = String::from_utf8(decode_base64(first).unwrap_or_default()).unwrap_or_default();
+        let sized = String::from_utf8(base64::decode(first).unwrap_or_default()).unwrap_or_default();
         assert!(
             sized.contains(r#"width="96""#) && sized.contains(r#"height="48""#),
             "{sized}"

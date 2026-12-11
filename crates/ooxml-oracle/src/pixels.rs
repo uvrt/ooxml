@@ -7,7 +7,7 @@
 //! Must not: be used by any library; it is a test instrument.
 
 use flate2::read::ZlibDecoder;
-use ooxml_render::image::base64_decode;
+use ooxml_base::base64;
 use std::io::Read;
 
 const K: [u32; 64] = [
@@ -148,7 +148,7 @@ pub fn stable(svg: &str) -> String {
             continue;
         }
         let (encoded, remainder) = after.split_at(end);
-        let bytes = base64_decode(encoded).unwrap_or_default();
+        let bytes = base64::decode(encoded).unwrap_or_default();
         out.push_str("data:image/png;pixels,");
         out.push_str(&png_fingerprint(&bytes));
         rest = remainder;

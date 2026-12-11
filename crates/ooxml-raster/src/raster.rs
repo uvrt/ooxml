@@ -551,7 +551,7 @@ mod tests {
                 format!(
                     r#"<image x="{}" width="8" height="8" preserveAspectRatio="none" href="data:{mime};base64,{}"/>"#,
                     i * 8,
-                    crate::data_uri::encode_base64(data)
+                    ooxml_base::base64::encode(data)
                 )
             })
             .collect();
@@ -651,7 +651,7 @@ mod tests {
         };
         let is = |rgb: [u8; 3], want: [u8; 3]| rgb.iter().zip(want).all(|(a, b)| a.abs_diff(b) < 40);
         let stored = [[220, 30, 30], [30, 180, 30], [30, 30, 220], [230, 210, 20]];
-        let encoded = crate::data_uri::encode_base64(TURNED);
+        let encoded = ooxml_base::base64::encode(TURNED);
         let svg = format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160"><image width="240" height="160" preserveAspectRatio="none" href="data:image/jpeg;base64,{encoded}"/></svg>"#
         );

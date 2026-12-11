@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 /// Appends `bytes` in base64 (the tiles' `data:` URIs).
 fn base64(bytes: &[u8], out: &mut String) {
-    ooxml_scene::base64::encode_into(bytes, out);
+    ooxml_base::base64::encode_into(bytes, out);
 }
 
 /// Each page's shape (its height over its width, from its section's `w:pgSz` in twips, as

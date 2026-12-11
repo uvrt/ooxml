@@ -198,10 +198,10 @@ pub(crate) fn inline_parts(encoded: &str) -> Option<(Option<String>, String)> {
     if encoded.len() > LIMIT {
         return None;
     }
-    if encoded.len() > HEAD && !drawn_here(&crate::data_uri::decode_base64(encoded.get(..HEAD)?)?) {
+    if encoded.len() > HEAD && !drawn_here(&ooxml_base::base64::decode(encoded.get(..HEAD)?)?) {
         return None;
     }
-    parts_of(&crate::data_uri::decode_base64(encoded)?)
+    parts_of(&ooxml_base::base64::decode(encoded)?)
 }
 
 /// A metafile picture written inline: its root's `viewBox` and what its root holds.
@@ -310,22 +310,7 @@ mod tests {
     use super::*;
 
     fn encode(text: &str) -> String {
-        const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        let mut out = String::new();
-        for chunk in text.as_bytes().chunks(3) {
-            let n = chunk
-                .iter()
-                .enumerate()
-                .fold(0u32, |n, (i, b)| n | u32::from(*b) << (16 - 8 * i));
-            for k in 0..4 {
-                if k <= chunk.len() {
-                    out.push(char::from(ALPHABET[(n >> (18 - 6 * k) & 63) as usize]));
-                } else {
-                    out.push('=');
-                }
-            }
-        }
-        out
+        ooxml_base::base64::encode(text.as_bytes())
     }
 
     #[test]

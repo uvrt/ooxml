@@ -247,23 +247,7 @@ mod tests {
     use super::*;
 
     fn base64(bytes: &[u8]) -> String {
-        const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        let mut out = String::new();
-        for chunk in bytes.chunks(3) {
-            let n = chunk
-                .iter()
-                .enumerate()
-                .fold(0u32, |n, (i, b)| n | u32::from(*b) << (16 - 8 * i));
-            for i in 0..4 {
-                if i <= chunk.len() {
-                    let at = usize::try_from(n >> (18 - 6 * i) & 63).unwrap_or(0);
-                    out.push(char::from(ALPHABET.get(at).copied().unwrap_or(b'A')));
-                } else {
-                    out.push('=');
-                }
-            }
-        }
-        out
+        ooxml_base::base64::encode(bytes)
     }
 
     /// A page's picture its decode budgets refuse (a header of 70,000 pixels across and no

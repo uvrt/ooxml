@@ -5,13 +5,13 @@
 //!
 //! Must not: parse SVG, or decide anything a scene does not say.
 
-use crate::base64;
 use crate::geometry::{Matrix, PathData, Segment};
 use crate::model::{
     Anchor, Bounds, Cells, Content, Decoration, Def, Fill, Font, Group, GroupTransform, Image, LineCap, LineJoin, Node,
     Origin, Paint, Path, Rect, ResourceId, Rgb, Scene, Stop, StrokeAttr, Text, Viewport,
 };
 use crate::number::num;
+use ooxml_base::base64;
 
 /// Where the writer's text goes: a string, or a count of its characters.
 pub trait Sink {
