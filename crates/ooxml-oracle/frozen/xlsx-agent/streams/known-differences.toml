@@ -77,6 +77,128 @@ at = 6
 fields = ["result.changed", "result.changed[0]", "result.checks.slides", "result.summary", "result.warnings", "result.warnings[0]"]
 cause = "ph4-ch (decision chart-legend-moves-2026-12-10): set_values from the table gives the values the chart holds already, so no version is made and the reply says nothing changed (no changed shape, no slide checked); 0.1 wrote nothing and said changed"
 
+# Round 61, lane r61-read (PR #767): whole-row pages (Q1), long texts in parts (item 1) and describe's
+# more_columns as {count, names} (Q2), user decision 2026-12-10 (all 15 team requests in round 61).
+[[difference]]
+decision = "read-whole-rows-2026-12-10"
+stream = "tests/test_query"
+case = "test_query::test_sort_limit_and_paging_on_a_large_table#1"
+tool = "xlsx_query"
+fields = ["result.data.cut", "result.data.rows", "result.next_cursor", "result.summary"]
+cause = "round 61 r61-read (Q1): a page ends at a row's end, a row that does not fit after others starting the next page whole (only a row alone wider than a page is split, cut.cells), where 0.1 split any row the budget ran out in"
+
+[[difference]]
+decision = "read-whole-rows-2026-12-10"
+stream = "tests/test_query"
+case = "test_query::test_a_wide_query_is_bounded_split_and_resumed[default]#1"
+tool = "xlsx_query"
+fields = ["result.data.cut", "result.data.rows", "result.next_cursor", "result.summary"]
+cause = "round 61 r61-read (Q1): a page ends at a row's end, a row that does not fit after others starting the next page whole (only a row alone wider than a page is split, cut.cells), where 0.1 split any row the budget ran out in"
+
+[[difference]]
+decision = "read-whole-rows-2026-12-10"
+stream = "tests/test_query"
+case = "test_query::test_a_wide_query_is_bounded_split_and_resumed[tight]#1"
+tool = "xlsx_query"
+fields = ["result.data.cut", "result.data.rows", "result.next_cursor", "result.summary"]
+cause = "round 61 r61-read (Q1): a page ends at a row's end, a row that does not fit after others starting the next page whole (only a row alone wider than a page is split, cut.cells), where 0.1 split any row the budget ran out in"
+
+[[difference]]
+decision = "read-text-parts-2026-12-10"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_long_text_is_cut_with_its_length_and_reported#1"
+tool = "xlsx_read"
+fields = ["result.data.cut", "result.data.rows", "result.next_cursor", "result.summary", "result.warnings"]
+cause = "round 61 r61-read (item 1): a text alone longer than a page comes in parts (from, length; cut.continues, cut.cells, next_cursor inside the text) and cut.text's call keeps the call's max_chars, where 0.1 cut such a text to the page on every read (a warning said so) and its hint gave that prefix again"
+
+[[difference]]
+decision = "read-whole-rows-2026-12-10"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_the_largest_fixture_reads_bounded_and_every_cut_is_reported[default]#1"
+tool = "xlsx_read"
+fields = ["result.data.cut", "result.data.rows", "result.next_cursor", "result.summary"]
+cause = "round 61 r61-read (Q1): a page ends at a row's end, a row that does not fit after others starting the next page whole (only a row alone wider than a page is split, cut.cells), where 0.1 split any row the budget ran out in"
+
+[[difference]]
+decision = "read-whole-rows-2026-12-10"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_the_largest_fixture_reads_bounded_and_every_cut_is_reported[tight]#1"
+tool = "xlsx_read"
+fields = ["result.data.cut", "result.data.rows", "result.next_cursor", "result.summary"]
+cause = "round 61 r61-read (Q1): a page ends at a row's end, a row that does not fit after others starting the next page whole (only a row alone wider than a page is split, cut.cells), where 0.1 split any row the budget ran out in"
+
+[[difference]]
+decision = "read-whole-rows-2026-12-10"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_a_long_sheet_reads_a_page_at_a_time#1"
+tool = "xlsx_read"
+fields = ["result.data.cut", "result.data.rows", "result.next_cursor", "result.summary"]
+cause = "round 61 r61-read (Q1): a page ends at a row's end, a row that does not fit after others starting the next page whole (only a row alone wider than a page is split, cut.cells), where 0.1 split any row the budget ran out in"
+
+[[difference]]
+decision = "read-whole-rows-2026-12-10"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_a_narrow_page_splits_a_row_and_resumes_it#1"
+tool = "xlsx_read"
+fields = ["result.data.cut", "result.data.rows", "result.next_cursor", "result.summary"]
+cause = "round 61 r61-read (Q1): a page ends at a row's end, a row that does not fit after others starting the next page whole (only a row alone wider than a page is split, cut.cells), where 0.1 split any row the budget ran out in"
+
+[[difference]]
+decision = "describe-more-columns-2026-12-10"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_describe_names_xlsx_profile_for_what_it_cut#1"
+tool = "describe"
+fields = ["result.data.cut", "result.data.regions"]
+cause = "round 61 r61-read (Q2): describe's more_columns is always {count, names} (every name, or the first five when the catalogue is tight), where 0.1 gave the names at some levels and a number at others; the level that fits the target changes with it (cut.columns)"
+
+[[difference]]
+decision = "read-whole-rows-2026-12-10"
+stream = "tests/test_text_chars"
+case = "test_text_chars::test_the_call_cut_text_gives_has_every_text_in_full_paged_within_the_budget#1"
+tool = "xlsx_read"
+fields = ["result.data.cut", "result.data.rows", "result.next_cursor", "result.summary"]
+cause = "round 61 r61-read (Q1): a page ends at a row's end, a row that does not fit after others starting the next page whole (only a row alone wider than a page is split, cut.cells), where 0.1 split any row the budget ran out in"
+
+[[difference]]
+decision = "read-text-parts-2026-12-10"
+stream = "tests/test_text_chars"
+case = "test_text_chars::test_a_max_chars_too_small_for_the_text_is_left_out_of_the_call#1"
+tool = "xlsx_read"
+fields = ["result.data.cut", "result.data.rows", "result.next_cursor", "result.summary"]
+cause = "round 61 r61-read (item 1): a text alone longer than a page comes in parts (from, length; cut.continues, cut.cells, next_cursor inside the text) and cut.text's call keeps the call's max_chars, where 0.1 cut such a text to the page on every read (a warning said so) and its hint gave that prefix again"
+
+[[difference]]
+decision = "read-text-parts-2026-12-10"
+stream = "tests/test_text_chars"
+case = "test_text_chars::test_a_text_longer_than_a_page_is_cut_to_the_page_and_a_warning_says_so#1"
+tool = "xlsx_read"
+fields = ["result.data.cut", "result.data.rows", "result.next_cursor", "result.summary", "result.warnings"]
+cause = "round 61 r61-read (item 1): a text alone longer than a page comes in parts (from, length; cut.continues, cut.cells, next_cursor inside the text) and cut.text's call keeps the call's max_chars, where 0.1 cut such a text to the page on every read (a warning said so) and its hint gave that prefix again"
+
+[[difference]]
+decision = "read-whole-rows-2026-12-10"
+stream = "tests/test_text_chars"
+case = "test_text_chars::test_a_query_takes_text_chars_and_its_cut_gives_the_same_query#1"
+tool = "xlsx_query"
+fields = ["result.data.cut", "result.data.rows", "result.next_cursor", "result.summary"]
+cause = "round 61 r61-read (Q1): a page ends at a row's end, a row that does not fit after others starting the next page whole (only a row alone wider than a page is split, cut.cells), where 0.1 split any row the budget ran out in"
+
+[[difference]]
+decision = "read-whole-rows-2026-12-10"
+stream = "tests/test_text_chars"
+case = "test_text_chars::test_a_dataset_read_and_queried_with_text_chars#1"
+tool = "xlsx_read"
+fields = ["result.data.cut", "result.data.rows", "result.next_cursor", "result.summary"]
+cause = "round 61 r61-read (Q1): a page ends at a row's end, a row that does not fit after others starting the next page whole (only a row alone wider than a page is split, cut.cells), where 0.1 split any row the budget ran out in"
+
+[[difference]]
+decision = "describe-more-columns-2026-12-10"
+stream = "tests/test_tools"
+case = "test_tools::test_the_largest_fixtures_describe_is_within_its_bounds#1"
+tool = "describe"
+fields = ["result.data.cut", "result.data.regions"]
+cause = "round 61 r61-read (Q2): describe's more_columns is always {count, names} (every name, or the first five when the catalogue is tight), where 0.1 gave the names at some levels and a number at others; the level that fits the target changes with it (cut.columns)"
+
 [[difference]]
 decision = "xlsx-format-merge-hidden-2026-12-11"
 stream = "tests/test_format"

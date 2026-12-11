@@ -1,6 +1,7 @@
 //! One column of a chunk, built from its fields, with its statistics.
 
 use super::infer::{Cell, Kind, Value};
+use super::readings::Reading;
 use crate::{ColumnStats, DataError};
 use arrow_array::builder::{
     BooleanBuilder, Date32Builder, Float64Builder, Int64Builder, StringDictionaryBuilder, TimestampMicrosecondBuilder,
@@ -25,6 +26,8 @@ enum Values {
 /// A column of one chunk being built.
 pub(crate) struct Column {
     values: Values,
+    /// How its fields are read: decided for the column in the first pass.
+    reading: Reading,
     /// The values that are not text, as bits, for their distinct count (text's is its
     /// dictionary's length): sorted once at the chunk's end, cheaper than hashing each.
     distinct: Vec<u64>,
@@ -33,7 +36,7 @@ pub(crate) struct Column {
 }
 
 impl Column {
-    pub(crate) fn new(kind: Kind) -> Self {
+    pub(crate) fn new(kind: Kind, reading: Reading) -> Self {
         let values = match kind {
             Kind::Bool => Values::Bool(BooleanBuilder::new()),
             Kind::Int => Values::Int(Int64Builder::new()),
@@ -46,6 +49,7 @@ impl Column {
         };
         Self {
             values,
+            reading,
             distinct: Vec::new(),
             bytes: 0,
         }
@@ -54,7 +58,7 @@ impl Column {
     /// Adds a field. Its value fits the column's type, which the first pass chose from
     /// every value; one that does not means the export changed between the passes.
     pub(crate) fn push(&mut self, cell: &Cell<'_>) -> Result<(), DataError> {
-        let value = cell.value();
+        let value = cell.value_in(self.reading);
         if value == Value::Blank {
             self.append_null();
             return Ok(());

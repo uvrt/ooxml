@@ -21,7 +21,7 @@ use crate::shapes::moving::placement;
 use crate::text::{facts::body_text, write_notes, write_text, Found};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_slides::new_parts::{default_language, slide as new_slide};
-use ooxml_slides::{reshape, slide_list, Deck, LedgerKey, ShapeIndex, Sheet, SlideEntry};
+use ooxml_slides::{comments, reshape, slide_list, Deck, LedgerKey, ShapeIndex, Sheet, SlideEntry};
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, elements, local};
@@ -609,6 +609,16 @@ enum Change<'a> {
     },
 }
 
+/// Whether slide `id` of `deck` has comments, modern or legacy.
+fn has_comments(deck: &Deck, id: u32) -> Result<bool, ooxml_slides::SlidesError> {
+    let Some(slide) = deck.slides().iter().find(|s| s.id == id) else {
+        return Ok(false);
+    };
+    let package = deck.package();
+    Ok(comments::comments_part(package, &slide.part)?.is_some()
+        || comments::legacy_part(package, &slide.part)?.is_some())
+}
+
 /// One `ppt_manage_slides` call's edit of the slide list; its reply's slide and order.
 struct SlideListEdit<'a> {
     change: Change<'a>,
@@ -677,6 +687,7 @@ impl DeckEdit for SlideListEdit<'_> {
                 }
             }
             Change::Delete { id } => {
+                let commented = has_comments(&working.deck_now()?, *id).map_err(|e| internal(&e))?;
                 let package = working.package_now()?;
                 let removed = slide_list::with_removed(&package, &presentation, *id).map_err(|e| {
                     ToolError::refusal(
@@ -689,6 +700,13 @@ impl DeckEdit for SlideListEdit<'_> {
                 working.depends_on_references(&removed.read, &removed.unreferenced);
                 working.depends_on_names(&removed.extensions);
                 working.adopt(&removed.package)?;
+                if commented {
+                    // the authors only its comments named go with them (round 61)
+                    let deck = working.deck_now()?;
+                    let tidied = comments::without_unused_authors(deck.package(), &presentation, deck.slides())
+                        .map_err(|e| internal(&e))?;
+                    working.adopt_released(&tidied)?;
+                }
             }
         }
         let deck = working.deck_now()?;

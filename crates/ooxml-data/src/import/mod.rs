@@ -23,6 +23,25 @@
 //! an import holds one 64 MiB budget of fields (plus 8 bytes per pending value and the
 //! dictionaries), and one record, however many tables it has.
 //!
+//! A delimited export's column whose cells are all JSON objects or arrays is expanded as a
+//! JSON export's would be ([`cells`]): its objects as dotted columns, its arrays as child
+//! tables. The scan finds those columns without holding them.
+//!
+//! An export written for a locale is read as it is written ([`readings`]): its delimiter is
+//! found in its first bytes ([`delimit`]), numbers with a decimal comma or point and with
+//! groups, and dates day or month first. Each column is read one way, decided on all its
+//! values ([`infer::Seen::decide`]): a column whose values read both ways is read the way of
+//! the import's locale ([`Import::locale`]), and reported as ambiguous with its first such
+//! value ([`ColumnReading`], kept in the column's metadata). A schema
+//! ([`Import::schema`]) reads a column otherwise: a type, a decimal mark, a date order.
+//!
+//! Two differences from Excel, on purpose (observations in the oracle's
+//! `excel/observations/csv-open-excel.json`):
+//! - Excel splits a CSV on the system's list separator; the import finds the delimiter in
+//!   the data, as one host gets exports from several locales;
+//! - Excel reads each cell on its own, so a column of `03/04/2026` and `13/04/2026` holds 4
+//!   March and a text; the import reads a column one way (3 and 13 April).
+//!
 //! A host watches a long import ([`crate::ImportWatch`]): its progress is reported, and a
 //! cancel stops it at the next check -- each chunk, at most 16 MiB of the export apart, and
 //! while it waits for another build's lock. A cancelled import leaves no temporary file and
@@ -34,12 +53,19 @@
 //! Spool files hold an advisory lock while their import runs; an import deletes the
 //! spool files whose lock it can take (their process died).
 
+mod cells;
 mod columns;
 mod csv;
+mod delimit;
+mod forced;
 mod infer;
 mod json;
+mod readings;
+mod schema;
 mod tables;
 mod zstd;
+
+pub use schema::{Ambiguity, ColumnRead, ColumnReading, DateOrder, Delimiter, DelimiterBy, ReadAs, ReadBy};
 
 use crate::format::{CHUNK_ROWS, FIELD_ROLE};
 use crate::watch::Ticker;
@@ -47,13 +73,16 @@ use crate::{CacheDir, ContentHasher, ContentKey, DataError, Limits, Location, Or
 use crate::{ImportPhase, ImportWatch, TableSpec};
 use arrow_schema::{Field, Schema};
 use columns::Column;
-use infer::{Cell, Kind, Seen};
+use delimit::Found;
+use infer::{Cell, Decided, Kind, Seen};
+use ooxml_numfmt::Locale;
+use readings::Reading;
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{BufRead, BufReader, BufWriter, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use tables::{Role, Tables};
+use tables::{Role, Source, Tables};
 
 /// Metadata key: the export's bytes, as decompressed.
 const META_EXPORT_BYTES: &str = "ooxml-data.export_bytes";
@@ -65,6 +94,14 @@ const META_PADDED: &str = "ooxml-data.padded_rows";
 const META_FIRST_PADDED: &str = "ooxml-data.first_padded_line";
 /// Metadata key: the empty lines skipped.
 const META_EMPTY_LINES: &str = "ooxml-data.empty_lines";
+/// Metadata key: a delimited export's delimiter.
+const META_DELIMITER: &str = "ooxml-data.delimiter";
+/// Metadata key: how it was chosen ([`DelimiterBy`]).
+const META_DELIMITER_BY: &str = "ooxml-data.delimiter_by";
+/// A column's metadata key: how it was read ([`ColumnReading`], as JSON).
+const FIELD_READING: &str = "ooxml-data.reading";
+/// Metadata key: a delimited export's expanded columns, as JSON (`[[place, name], ...]`).
+const META_EXPANDED: &str = "ooxml-data.expanded";
 /// A column's metadata key: its header as the export wrote it, where the column's name
 /// differs (an empty or repeated header).
 const FIELD_HEADER: &str = "ooxml-data.header";
@@ -95,28 +132,73 @@ pub struct Import {
     pub format: Format,
     /// CSV and TSV: the first record names the columns (else they are `column 1`, ...).
     pub header: bool,
+    /// CSV: the delimiter, found in the export by default. TSV's is a tab.
+    pub delimiter: Delimiter,
+    /// The host's locale: how a column whose numbers or dates read both ways is read (its
+    /// decimal separator and date order; a year-first order reads month first, as en-US),
+    /// and the one column of an export with no delimiter is split on (its list separator).
+    /// A column whose values read one way only is read that way, whatever the locale.
+    pub locale: Locale,
+    /// Columns read otherwise than detected: a type, a decimal mark, a date order.
+    pub schema: Vec<ColumnRead>,
 }
 
 impl Import {
-    /// An import of `format`, with a header row.
+    /// An import of `format`, with a header row, its delimiter found, read for en-US.
     #[must_use]
     pub fn new(format: Format) -> Self {
-        Self { format, header: true }
+        Self {
+            format,
+            header: true,
+            delimiter: Delimiter::Auto,
+            locale: Locale::default(),
+            schema: Vec::new(),
+        }
     }
 
     /// The recipe's text, hashed into the key, with the inference rules' version.
     #[must_use]
     pub fn recipe(&self) -> String {
-        let format = match self.format {
-            Format::Csv => "csv",
-            Format::Tsv => "tsv",
-            Format::Json => "json",
+        let (format, delimiter) = match self.format {
+            Format::Csv => (
+                "csv",
+                delimit::byte(self.delimiter).map_or("auto".to_owned(), |b| b.to_string()),
+            ),
+            Format::Tsv => ("tsv", "tab".to_owned()),
+            Format::Json => ("json", "none".to_owned()),
         };
         let header = self.header && self.format != Format::Json;
+        let l = &self.locale;
+        let mut schema = self.schema.clone();
+        schema.sort();
+        let schema = serde_json::to_string(&schema).unwrap_or_default();
         format!(
-            "import rules {}; format {format}; header {header}",
-            infer::RULES_VERSION
+            "import rules {}; format {format}; header {header}; delimiter {delimiter}; locale {:?} {:?} {:?} {}; schema {schema}",
+            infer::RULES_VERSION,
+            l.decimal_separator,
+            l.thousands_separator,
+            l.list_separator,
+            l.date_order,
         )
+    }
+
+    /// How a column that reads both ways is read: the locale's way.
+    fn prefer(&self) -> Reading {
+        Reading {
+            comma: self.locale.decimal_separator == ',',
+            dmy: self.locale.date_order == "dmy",
+            epoch: None,
+        }
+    }
+
+    /// The byte a delimited export with no delimiter is split on: the locale's list
+    /// separator, when it is one of the candidates.
+    fn list_separator(&self) -> u8 {
+        match self.locale.list_separator {
+            ';' => b';',
+            '\t' => b'\t',
+            _ => b',',
+        }
     }
 }
 
@@ -141,6 +223,17 @@ pub struct ImportReport {
     pub renamed: Vec<(usize, String, String)>,
     /// The tables, the root first: each one's name and rows.
     pub tables: Vec<(String, u64)>,
+    /// A delimited export's columns whose cells are JSON, expanded: each one's place in the
+    /// export (from 1) and name. Each is replaced by its dotted columns (`<name>.<key>`),
+    /// its arrays' tables (`root.<name>`, ...) and their count columns (`<name>#items`).
+    pub expanded: Vec<(usize, String)>,
+    /// A delimited export's delimiter.
+    pub delimiter: Option<char>,
+    /// How it was chosen.
+    pub delimiter_by: Option<DelimiterBy>,
+    /// How each column a reading applied to was read (its decimal mark, its date order,
+    /// whether its values read both ways, ...), table by table.
+    pub readings: Vec<ColumnReading>,
 }
 
 impl ImportReport {
@@ -160,8 +253,31 @@ impl ImportReport {
             empty_lines: meta(META_EMPTY_LINES).unwrap_or(0),
             renamed: renamed.collect(),
             tables: store.tables().map(|t| (t.name().to_owned(), t.rows())).collect(),
+            expanded: store
+                .metadata()
+                .get(META_EXPANDED)
+                .and_then(|v| serde_json::from_str(v).ok())
+                .unwrap_or_default(),
+            delimiter: store.metadata().get(META_DELIMITER).and_then(|v| v.chars().next()),
+            delimiter_by: store
+                .metadata()
+                .get(META_DELIMITER_BY)
+                .and_then(|v| serde_json::from_value(serde_json::Value::String(v.clone())).ok()),
+            readings: store.tables().flat_map(readings_of).collect(),
         }
     }
+}
+
+/// How each of `table`'s columns a reading applied to was read.
+fn readings_of(table: &crate::Table) -> Vec<ColumnReading> {
+    let fields = table.schema().fields().iter();
+    fields
+        .filter_map(|f| {
+            let mut reading: ColumnReading = serde_json::from_str(f.metadata().get(FIELD_READING)?).ok()?;
+            (reading.table, reading.column) = (table.name().to_owned(), f.name().clone());
+            Some(reading)
+        })
+        .collect()
 }
 
 /// An imported export: its store, whether this call built it, its key (which finds it
@@ -299,28 +415,31 @@ impl CacheDir {
         let limits = self.limits();
         let mut tables = Tables::default();
         let ticker = Ticker::new(watch, ImportPhase::Scan, size);
-        let mut scan = Scan {
-            limits,
-            ticker: &ticker,
-            seen: Vec::new(),
-            rows: Vec::new(),
-            longest: 0,
-        };
+        let mut scan = Scan::new(limits, Some(&ticker), &import.schema);
+        let mut guesses = cells::Guesses::new(limits, &import.schema);
         let (key, walked) = match spool.as_deref_mut() {
             Some(spool) => {
                 let mut copy = BufWriter::with_capacity(1 << 20, spool.file()?);
-                let done = pass(import, src, Some(&mut copy), &mut tables, &mut scan, &ticker, limits)?;
+                let mut walk = Walk::new(&mut tables, &mut scan, Some(&mut guesses));
+                let done = pass(import, src, Some(&mut copy), &mut walk, &ticker, limits, None)?;
                 copy.flush().map_err(|e| DataError::io(&spool.path, e))?;
                 done
             }
-            None => pass(import, src, None, &mut tables, &mut scan, &ticker, limits)?,
+            None => pass(
+                import,
+                src,
+                None,
+                &mut Walk::new(&mut tables, &mut scan, Some(&mut guesses)),
+                &ticker,
+                limits,
+                None,
+            )?,
         };
         if let Some(found) = self.open_import(&key)? {
             return Ok(found);
         }
-        let kinds = scan.kinds(&tables);
-        let specs = schemas(&tables, &kinds);
-        let metadata = walked.metadata(scan.longest);
+        guesses.finish(&mut tables, &mut scan)?;
+        let (decided, specs, metadata) = settled(import, &tables, &scan, &walked)?;
         tables.frozen = true;
         let ticker = Ticker::new(watch, ImportPhase::Build, Some(walked.export_bytes));
         let built = self.get_or_build_cancellable(&key, &walked.layout, watch.cancel.as_ref(), |writer| {
@@ -336,10 +455,10 @@ impl CacheDir {
             let mut sink = Build {
                 writer,
                 ticker: &ticker,
-                tables: kinds
+                tables: decided
                     .iter()
-                    .map(|kinds| BuildTable {
-                        columns: kinds.iter().map(|&kind| Column::new(kind)).collect(),
+                    .map(|decided| BuildTable {
+                        columns: decided.iter().map(|d| Column::new(d.kind, d.reading)).collect(),
                         rows: 0,
                         bytes: 0,
                     })
@@ -347,7 +466,8 @@ impl CacheDir {
                 bytes: 0,
                 budget: self.chunk_bytes,
             };
-            let (again_key, _) = pass(import, &mut again, None, &mut tables, &mut sink, &ticker, limits)?;
+            let mut walk = Walk::new(&mut tables, &mut sink, None);
+            let (again_key, _) = pass(import, &mut again, None, &mut walk, &ticker, limits, walked.delimiter)?;
             sink.flush_all()?;
             if again_key != key {
                 return Err(DataError::Invalid(
@@ -387,6 +507,25 @@ impl CacheDir {
         }
         Ok(())
     }
+}
+
+/// What the first pass settled: each column's type and reading, the tables' schemas, and
+/// the store's metadata.
+type Settled = (Vec<Vec<Decided>>, Vec<TableSpec>, Vec<(&'static str, String)>);
+
+/// The columns' types and readings decided (`scan`), after the schema's names are checked
+/// against `tables`; their schemas, and the store's metadata of what the import found.
+fn settled(import: &Import, tables: &Tables, scan: &Scan<'_>, walked: &Walked) -> Result<Settled, DataError> {
+    forced::check_schema(&import.schema, tables)?;
+    let decided = scan.decide(tables, import)?;
+    let specs = schemas(tables, &decided)?;
+    let mut metadata = walked.metadata(scan.longest);
+    let expanded = tables.expanded();
+    if !expanded.is_empty() {
+        let text = serde_json::to_string(&expanded).map_err(|e| DataError::Invalid(e.to_string()))?;
+        metadata.push((META_EXPANDED, text));
+    }
+    Ok((decided, specs, metadata))
 }
 
 /// The export's bytes, decompressed if they are zstd's: and whether they were.
@@ -487,6 +626,8 @@ impl<R: Read> Read for Tee<'_, '_, R> {
 /// What a pass found beside the records.
 struct Walked {
     layout: String,
+    /// A delimited export's delimiter.
+    delimiter: Option<Found>,
     export_bytes: u64,
     padded_rows: u64,
     first_padded_line: Option<u64>,
@@ -505,22 +646,42 @@ impl Walked {
         if let Some(line) = self.first_padded_line {
             metadata.push((META_FIRST_PADDED, line.to_string()));
         }
+        if let Some(found) = self.delimiter {
+            metadata.push((META_DELIMITER, char::from(found.byte).to_string()));
+            let by = serde_json::to_value(found.by).ok();
+            let by = by.as_ref().and_then(serde_json::Value::as_str).unwrap_or_default();
+            metadata.push((META_DELIMITER_BY, by.to_owned()));
+        }
         metadata
     }
 }
 
-/// One pass over the export: hashed, parsed and each record's rows handed to `sink`; the
-/// key. The pass's last check reports its end.
+/// What a pass hands each record to: the tables, the sink of their rows, and in the scan
+/// the guesses of which delimited columns hold JSON.
+struct Walk<'a, 'l> {
+    tables: &'a mut Tables,
+    sink: &'a mut dyn Sink,
+    guesses: Option<&'a mut cells::Guesses<'l>>,
+}
+
+impl<'a, 'l> Walk<'a, 'l> {
+    fn new(tables: &'a mut Tables, sink: &'a mut dyn Sink, guesses: Option<&'a mut cells::Guesses<'l>>) -> Self {
+        Self { tables, sink, guesses }
+    }
+}
+
+/// One pass over the export: hashed, parsed and each record handed to `walk`; the key. The
+/// pass's last check reports its end.
 fn pass<'t>(
     import: &Import,
     src: &mut dyn Read,
     copy: Option<&mut dyn Write>,
-    tables: &mut Tables,
-    sink: &mut dyn Sink,
+    walk: &mut Walk<'_, '_>,
     ticker: &'t Ticker<'t, 't>,
     limits: &Limits,
+    delimiter: Option<Found>,
 ) -> Result<(ContentKey, Walked), DataError> {
-    tables.begin_pass();
+    walk.tables.begin_pass();
     let mut tee = Tee {
         src,
         hasher: ContentHasher::new(&import.recipe(), limits),
@@ -529,6 +690,7 @@ fn pass<'t>(
     };
     let mut walked = Walked {
         layout: String::new(),
+        delimiter,
         export_bytes: 0,
         padded_rows: 0,
         first_padded_line: None,
@@ -536,7 +698,7 @@ fn pass<'t>(
     };
     {
         let mut buffered = BufReader::with_capacity(1 << 20, &mut tee);
-        walk(import, &mut buffered, tables, sink, limits, &mut walked)?;
+        records(import, &mut buffered, walk, limits, &mut walked)?;
         // Whatever a reader left (white space after a JSON array) is part of the key.
         std::io::copy(&mut buffered, &mut std::io::sink()).map_err(read_error)?;
     }
@@ -545,22 +707,38 @@ fn pass<'t>(
     Ok((tee.hasher.finish(), walked))
 }
 
-/// The records of the export, each handed to `sink` as its rows.
-fn walk(
+/// The records of the export, each handed to `walk`'s sink as its rows.
+fn records(
     import: &Import,
     src: &mut dyn BufRead,
-    tables: &mut Tables,
-    sink: &mut dyn Sink,
+    walk: &mut Walk<'_, '_>,
     limits: &Limits,
     walked: &mut Walked,
 ) -> Result<(), DataError> {
-    let delimiter = match import.format {
-        Format::Csv => b',',
-        Format::Tsv => b'\t',
-        Format::Json => return walk_json(src, tables, sink, limits, walked),
+    let given = match import.format {
+        Format::Csv => delimit::byte(import.delimiter),
+        Format::Tsv => Some(b'\t'),
+        Format::Json => return walk_json(src, walk.tables, walk.sink, limits, walked),
     };
-    walked.layout = if delimiter == b',' { "csv" } else { "tsv" }.to_owned();
-    let mut reader = csv::CsvReader::new(src, delimiter, import.header, limits)?;
+    walked.layout = if import.format == Format::Csv { "csv" } else { "tsv" }.to_owned();
+    // The first bytes, read once: the delimiter is found in them (the first pass), and a
+    // `sep=` line skipped; they are then read again in front of the rest.
+    let mut sample = Vec::with_capacity(delimit::SAMPLE);
+    (&mut *src)
+        .take(delimit::SAMPLE as u64)
+        .read_to_end(&mut sample)
+        .map_err(read_error)?;
+    let found = match (walked.delimiter, given) {
+        (Some(found), _) => found,
+        (None, Some(byte)) => Found::given(byte),
+        (None, None) => delimit::detect(&sample, sample.len() < delimit::SAMPLE, import.list_separator()),
+    };
+    walked.delimiter = Some(found);
+    let mut sample = std::io::Cursor::new(sample);
+    sample.set_position(found.skip as u64);
+    let src = sample.chain(src);
+    let Walk { tables, sink, guesses } = walk;
+    let mut reader = csv::CsvReader::new(src, found.byte, import.header, limits)?.after(found.skip, found.lines);
     let mut record = 0;
     while let Some((line, fields)) = reader.next_record()? {
         if record == 0 && tables.root_names().is_empty() && !tables.frozen {
@@ -583,7 +761,7 @@ fn walk(
             record: Some(n),
             ..Location::default()
         };
-        let width = tables.root_names().len();
+        let width = tables.csv_width();
         if fields.len() > width {
             let why = format!(
                 "this record has {} fields and the header {width}: quote a field that holds the delimiter",
@@ -597,7 +775,10 @@ fn walk(
         }
         let mut cells: Vec<Cell<'_>> = fields.iter().map(|f| Cell::Raw(f)).collect();
         cells.resize(width, Cell::Blank);
-        tables.root_row(&at, &cells, sink)?;
+        tables.root_row(&at, &cells, limits, &mut **sink)?;
+        if let Some(guesses) = guesses.as_deref_mut() {
+            guesses.see(tables.root_names(), &at, &fields);
+        }
         record += 1;
     }
     walked.empty_lines = reader.empty_lines();
@@ -640,20 +821,24 @@ pub(crate) fn limit_at(limit: &'static str, max: u64, found: u64, at: Location) 
 
 /// Each table's schema: its columns typed (`kinds`), the importer's columns marked with
 /// their role.
-fn schemas(tables: &Tables, kinds: &[Vec<Kind>]) -> Vec<TableSpec> {
+fn schemas(tables: &Tables, decided: &[Vec<Decided>]) -> Result<Vec<TableSpec>, DataError> {
     tables
         .list
         .iter()
-        .zip(kinds)
-        .map(|(table, kinds)| {
+        .zip(decided)
+        .map(|(table, decided)| {
             let columns = &table.columns;
             let fields: Vec<Field> = columns
                 .names
                 .iter()
-                .zip(kinds)
+                .zip(decided)
                 .zip(columns.headers.iter().zip(&columns.roles))
-                .map(|((name, kind), (header, role))| {
+                .map(|((name, decided), (header, role))| {
                     let mut metadata = HashMap::new();
+                    if let Some(note) = &decided.note {
+                        let note = serde_json::to_string(note).map_err(|e| DataError::Invalid(e.to_string()))?;
+                        metadata.insert(FIELD_READING.to_owned(), note);
+                    }
                     if let Some(header) = header {
                         metadata.insert(FIELD_HEADER.to_owned(), header.clone());
                     }
@@ -661,14 +846,14 @@ fn schemas(tables: &Tables, kinds: &[Vec<Kind>]) -> Vec<TableSpec> {
                         metadata.insert(FIELD_ROLE.to_owned(), role.name().to_owned());
                     }
                     let key = matches!(role, Some(Role::Parent | Role::Item));
-                    Field::new(name, kind.data_type(), !key).with_metadata(metadata)
+                    Ok(Field::new(name, decided.kind.data_type(), !key).with_metadata(metadata))
                 })
-                .collect();
-            TableSpec {
+                .collect::<Result<_, DataError>>()?;
+            Ok(TableSpec {
                 name: table.name.clone(),
                 parent: table.parent.and_then(|p| tables.list.get(p)).map(|p| p.name.clone()),
                 schema: Schema::new(fields),
-            }
+            })
         })
         .collect()
 }
@@ -681,30 +866,94 @@ trait Sink {
 
 /// The first pass: the columns' types, each table's rows and the longest field, against
 /// the limits.
-struct Scan<'a> {
+pub(crate) struct Scan<'a> {
     limits: &'a Limits,
-    ticker: &'a Ticker<'a, 'a>,
+    /// None for a guess of a column's JSON ([`cells`]): its rows are the root's.
+    ticker: Option<&'a Ticker<'a, 'a>>,
     /// Per table, per column.
     seen: Vec<Vec<Seen>>,
     /// Per table.
     rows: Vec<u64>,
     longest: u64,
+    /// The columns a schema gives a type, checked.
+    checks: forced::Checks<'a>,
 }
 
-impl Scan<'_> {
-    /// Each table's columns' types: the importer's columns are integers.
-    fn kinds(&self, tables: &Tables) -> Vec<Vec<Kind>> {
+impl<'a> Scan<'a> {
+    fn new(limits: &'a Limits, ticker: Option<&'a Ticker<'a, 'a>>, schema: &'a [ColumnRead]) -> Self {
+        Self {
+            limits,
+            ticker,
+            seen: Vec::new(),
+            rows: Vec::new(),
+            longest: 0,
+            checks: forced::Checks::new(schema),
+        }
+    }
+
+    /// The types and rows the guesses `subs` scanned, as [`Tables::expand`] placed their
+    /// tables (`sources`: where each root column comes from).
+    fn absorb(&mut self, sources: &[Source], subs: Vec<Scan<'a>>) {
+        let root = self.seen.first().map_or(&[][..], Vec::as_slice);
+        let seen = |k: Option<&Vec<Seen>>, j: usize| k.and_then(|s| s.get(j)).copied().unwrap_or_default();
+        let columns = sources
+            .iter()
+            .map(|source| match *source {
+                Source::Plain(k) => root.get(k).copied().unwrap_or_default(),
+                Source::Json(n, j) => seen(subs.get(n).and_then(|s| s.seen.first()), j),
+            })
+            .collect();
+        if self.seen.is_empty() {
+            self.seen.push(Vec::new());
+        }
+        if let Some(root) = self.seen.first_mut() {
+            *root = columns;
+        }
+        self.rows.resize(1, 0);
+        let mut checks = Vec::new();
+        for sub in subs {
+            self.seen.extend(sub.seen.into_iter().skip(1));
+            self.rows.extend(sub.rows.into_iter().skip(1));
+            checks.push(sub.checks);
+        }
+        self.checks.absorb(checks);
+    }
+
+    /// Each table's columns' types and readings, each decided on all its values
+    /// ([`Seen::decide`]) under `import`'s locale and schema; the importer's columns are
+    /// integers. A column whose values do not fit its schema type is refused, at the first
+    /// that does not.
+    fn decide(&self, tables: &Tables, import: &Import) -> Result<Vec<Vec<Decided>>, DataError> {
+        let prefer = import.prefer();
+        let decide_one = |t: usize, table: &tables::Table, k: usize| -> Result<Decided, DataError> {
+            if table.columns.roles.get(k).copied().flatten().is_some() {
+                return Ok(Decided {
+                    kind: Kind::Int,
+                    reading: Reading::default(),
+                    note: None,
+                });
+            }
+            let name = table.columns.names.get(k).map_or("", String::as_str);
+            let rule = import
+                .schema
+                .iter()
+                .find(|r| r.table_name() == table.name && r.column == name);
+            let fits = self.checks.fits(&table.name, name);
+            let seen = self.seen.get(t).and_then(|s| s.get(k)).copied().unwrap_or_default();
+            let decided = seen.decide(prefer, rule, fits);
+            if rule.is_some_and(|r| r.as_type.is_some()) && !fits.get(decided.reading.index()).copied().unwrap_or(false)
+            {
+                return Err(self.checks.refusal(&table.name, name, decided.reading));
+            }
+            Ok(decided)
+        };
         tables
             .list
             .iter()
             .enumerate()
             .map(|(t, table)| {
-                let seen = self.seen.get(t);
                 (0..table.columns.names.len())
-                    .map(|k| match table.columns.roles.get(k).copied().flatten() {
-                        Some(_) => Kind::Int,
-                        None => seen.and_then(|s| s.get(k)).copied().unwrap_or_default().kind(),
-                    })
+                    .map(|k| decide_one(t, table, k))
                     .collect()
             })
             .collect()
@@ -747,12 +996,18 @@ impl Sink for Scan<'_> {
                 return Err(limit_at("max_field_bytes", self.limits.max_field_bytes, bytes, at));
             }
             self.longest = self.longest.max(bytes);
-            seen.add(cell.value());
+            seen.see(cell, at.record.unwrap_or(0));
         }
-        if t == 0 {
-            self.ticker.row();
-            if self.ticker.rows().is_multiple_of(CHUNK_ROWS as u64) {
-                self.ticker.check()?;
+        let place = |k: usize| {
+            let mut at = here();
+            (at.column, at.name) = (Some(k + 1), table.and_then(|t| t.columns.names.get(k)).cloned());
+            at
+        };
+        self.checks.row(t, tables, cells, &place);
+        if let (0, Some(ticker)) = (t, self.ticker) {
+            ticker.row();
+            if ticker.rows().is_multiple_of(CHUNK_ROWS as u64) {
+                ticker.check()?;
             }
         }
         Ok(())

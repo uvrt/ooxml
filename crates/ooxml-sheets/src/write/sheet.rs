@@ -21,7 +21,7 @@ use crate::sheet::read_cell;
 use crate::{Area, Cell, SheetsError, Value};
 use ooxml_xml::view::py_int;
 use ooxml_xml::{Atom, Element, Node};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 mod cells;
@@ -31,6 +31,7 @@ mod locks;
 mod merges;
 mod moves;
 mod plain;
+mod rows;
 
 pub use cells::{Cached, CellWrite, SharedGroup, MAX_TEXT};
 pub use content::CellContent;
@@ -38,6 +39,7 @@ pub use layout::{ColumnRun, ColumnRuns};
 pub use locks::Locked;
 use plain::PlainLog;
 pub use plain::{SheetLayout, SheetWrites};
+use rows::Rows;
 
 /// The area a sheet's cells take, as measured: top, left, bottom, right (`None`: no cells).
 pub(crate) type Bounds = Option<(u32, u32, u32, u32)>;
@@ -64,10 +66,7 @@ pub(crate) struct SheetEdit {
     /// Where `sheetData` is among the root's children.
     data: usize,
     /// Each row's number and place in `sheetData` (as last flushed), in document order.
-    rows: Vec<(i64, usize)>,
-    /// The place of the first row of each number in `sheetData` (as last flushed), a row
-    /// taken out since dropped.
-    numbers: BTreeMap<i64, usize>,
+    rows: Rows,
     /// The rows written since the last flush; `None`: `sheetData` is written in place.
     staged: Option<Staged>,
     /// Whether a cell was written.
@@ -93,6 +92,8 @@ struct Staged {
     /// The new rows by number: each one's place, and the gap it was made in (the place of
     /// the row of `sheetData` it goes before, [`END`] after them all).
     new: BTreeMap<i64, (usize, usize)>,
+    /// The numbers of the rows of `sheetData` taken out.
+    gone: HashSet<i64>,
 }
 
 /// The gap after every row of `sheetData` and the text that follows them.
@@ -118,8 +119,7 @@ impl SheetEdit {
             part,
             root,
             data,
-            rows: Vec::new(),
-            numbers: BTreeMap::new(),
+            rows: Rows::default(),
             staged: None,
             changed: false,
             formulas_changed: false,
@@ -156,7 +156,6 @@ impl SheetEdit {
             root: Arc::clone(layout.root()),
             data: index.data,
             rows: index.rows.clone(),
-            numbers: index.numbers.clone(),
             staged,
             changed: false,
             formulas_changed: false,
@@ -179,8 +178,7 @@ impl SheetEdit {
 
     /// Whether the rows are numbered 1 and up in ascending order.
     fn ascending(&self) -> bool {
-        self.rows.iter().zip(self.rows.iter().skip(1)).all(|(a, b)| b.0 > a.0)
-            && self.rows.first().is_none_or(|r| r.0 > 0)
+        self.rows.ascending()
     }
 
     fn sheet_data(&self) -> &Arc<Element> {
@@ -201,12 +199,7 @@ impl SheetEdit {
             };
             rows.push((number, place));
         }
-        let mut first = BTreeMap::new();
-        for (number, place) in &rows {
-            first.entry(*number).or_insert(*place);
-        }
-        self.rows = rows;
-        self.numbers = first;
+        self.rows = Rows::from_vec(rows);
         Ok(())
     }
 
@@ -219,11 +212,9 @@ impl SheetEdit {
         Ok(&self.root)
     }
 
-    /// Put the staged rows into `sheetData`, the one place they go in: one pass over its
-    /// children, each row written replaced (a row taken out left out, the text around it
-    /// kept), and the new rows in the gaps they were made in, in their numbers' order (where
-    /// `new_row` would have put each one when it was made); then the rows indexed again.
-    /// Nothing happens where nothing is staged.
+    /// Put the staged rows into `sheetData`, the one place they go in: spliced in where they
+    /// only replace rows and add rows after the last ([`SheetEdit::splice_appended`]), else
+    /// merged in one pass ([`SheetEdit::merge`]). Nothing happens where nothing is staged.
     ///
     /// # Errors
     /// A row number that is not one.
@@ -232,6 +223,70 @@ impl SheetEdit {
             return Ok(());
         };
         let staged = std::mem::take(staged);
+        if Self::appends_only(&staged) {
+            self.splice_appended(&staged);
+        } else {
+            self.merge(&staged)?;
+        }
+        let length = self.sheet_data().children().len();
+        self.staged = Some(Staged {
+            base: length,
+            next: length,
+            ..Staged::default()
+        });
+        Ok(())
+    }
+
+    /// Whether `staged` only replaces rows of `sheetData` and adds rows after them all (what
+    /// appending to a table at the sheet's end stages): no row taken out, none put between.
+    fn appends_only(staged: &Staged) -> bool {
+        staged.gone.is_empty()
+            && staged.new.values().all(|(_, gap)| *gap == END)
+            && staged
+                .rows
+                .iter()
+                .all(|(place, row)| row.is_some() || *place >= staged.base)
+    }
+
+    /// [`SheetEdit::flush`] of rows replaced and rows added after the last: each replaced row
+    /// spliced in at its place and the new rows after every node, in their numbers' order, so
+    /// the new `sheetData` shares all but the edited chunks of its children with the version
+    /// before (r61-append: rebuilding them cost the table's size on every append, and each
+    /// version kept by undo held its own copy); the index grown by the new rows alone.
+    fn splice_appended(&mut self, staged: &Staged) {
+        let data = Arc::clone(self.sheet_data());
+        let mut children = data.children().clone();
+        let mut replaced: Vec<(usize, &Arc<Element>)> = staged
+            .rows
+            .iter()
+            .filter(|(place, _)| **place < staged.base)
+            .filter_map(|(place, row)| row.as_ref().map(|row| (*place, row)))
+            .collect();
+        replaced.sort_unstable_by_key(|(place, _)| *place);
+        for (place, row) in replaced {
+            let node = Node::Element(Arc::clone(row));
+            children = children.splice(place..place + 1, vec![node]).unwrap_or(children);
+        }
+        let end = children.len();
+        let mut added = Vec::with_capacity(staged.new.len());
+        for (number, (place, _)) in &staged.new {
+            if let Some(Some(row)) = staged.rows.get(place) {
+                self.rows.push(*number, end + added.len());
+                added.push(Node::Element(Arc::clone(row)));
+            }
+        }
+        children = children.splice(end..end, added).unwrap_or(children);
+        self.set_data(data.with_children(children));
+    }
+
+    /// [`SheetEdit::flush`] of anything else: one pass over `sheetData`'s children, each row
+    /// written replaced (a row taken out left out, the text around it kept), and the new rows
+    /// in the gaps they were made in, in their numbers' order (where `new_row` would have put
+    /// each one when it was made); then the rows indexed again.
+    ///
+    /// # Errors
+    /// A row number that is not one.
+    fn merge(&mut self, staged: &Staged) -> Result<(), SheetsError> {
         let data = Arc::clone(self.sheet_data());
         let mut gaps: BTreeMap<usize, Vec<(i64, Node)>> = BTreeMap::new();
         for (number, (place, gap)) in &staged.new {
@@ -251,7 +306,7 @@ impl SheetEdit {
                 out.push(row);
             }
         };
-        let mut rows = self.rows.iter().peekable();
+        let mut rows = self.rows.iter().collect::<Vec<_>>().into_iter().peekable();
         for (place, node) in data.children().iter().enumerate() {
             let Some((number, _)) = rows.next_if(|(_, at)| *at == place) else {
                 out.push(node.clone());
@@ -265,36 +320,31 @@ impl SheetEdit {
                 None => Some(node.clone()),
             };
             if let Some(kept) = kept {
-                indexed.push((*number, out.len()));
+                indexed.push((number, out.len()));
                 out.push(kept);
             }
         }
         gap_rows(END, &mut out, &mut indexed);
-        let length = out.len();
         self.set_data(data.with_children(ooxml_xml::Children::from_vec(out)));
         if self.plain.numbered {
-            let mut first = BTreeMap::new();
-            for (number, place) in &indexed {
-                first.entry(*number).or_insert(*place);
-            }
-            (self.rows, self.numbers) = (indexed, first);
+            self.rows = Rows::from_vec(indexed);
+            Ok(())
         } else {
-            self.index()?;
+            self.index()
         }
-        self.staged = Some(Staged {
-            base: length,
-            next: length,
-            ..Staged::default()
-        });
-        Ok(())
     }
 
     /// The place of row `number` (the first of that number).
     pub(super) fn row_place(&self, number: i64) -> Option<usize> {
-        if let Some((place, _)) = self.staged.as_ref().and_then(|s| s.new.get(&number)) {
-            return Some(*place);
+        if let Some(staged) = &self.staged {
+            if let Some((place, _)) = staged.new.get(&number) {
+                return Some(*place);
+            }
+            if staged.gone.contains(&number) {
+                return None;
+            }
         }
-        self.numbers.get(&number).copied()
+        self.rows.place_of(number)
     }
 
     pub(super) fn row(&self, place: usize) -> Option<&Arc<Element>> {
@@ -459,7 +509,7 @@ impl SheetEdit {
         let row = element(&data, "row", &[("r", &number.to_string())], Vec::new());
         if let Some(staged) = self.staged.as_mut() {
             // before the first row numbered after it: a row of sheetData's gap, a new row's
-            let old = self.numbers.range(number..).next().map(|(n, place)| (*n, *place));
+            let old = self.rows.numbered_from(number).find(|(n, _)| !staged.gone.contains(n));
             let new = staged.new.range(number..).next().map(|(n, (_, gap))| (*n, *gap));
             let gap = match (old, new) {
                 (Some((o, place)), Some((n, gap))) => {
@@ -485,7 +535,7 @@ impl SheetEdit {
             self.rows.iter().find(|(n, _)| *n > number)
         };
         let at = match (before, self.rows.last()) {
-            (Some((_, place)), _) => *place,
+            (Some((_, place)), _) => place,
             // after the last row and the text that follows it (lxml's `addnext` keeps a tail)
             (None, Some((_, last))) => {
                 let nodes = data.children();
@@ -522,16 +572,9 @@ impl SheetEdit {
         staged.rows.insert(place, None);
         if place >= staged.base {
             staged.new.retain(|_, (at, _)| *at != place);
-        } else if let Some((number, _)) = self
-            .rows
-            .binary_search_by_key(&place, |(_, at)| *at)
-            .ok()
-            .and_then(|i| self.rows.get(i))
-        {
-            let number = *number;
-            if self.numbers.get(&number) == Some(&place) {
-                self.numbers.remove(&number);
-            }
+        } else if let Some(number) = self.rows.number_at(place) {
+            // a staged sheet's rows ascend: the number is this row's alone
+            staged.gone.insert(number);
         }
         Ok(())
     }
@@ -582,13 +625,13 @@ impl SheetEdit {
     /// A cell reference that cannot be read.
     fn scan_bounds(&self) -> Result<Bounds, SheetsError> {
         let mut bounds: Bounds = None;
-        for (number, place) in &self.rows {
-            let Some(row) = self.row(*place) else { continue };
+        for (number, place) in self.rows.iter() {
+            let Some(row) = self.row(place) else { continue };
             let found = cells(row)?;
             let (Some(first), Some(last)) = (found.iter().map(|c| c.0).min(), found.iter().map(|c| c.0).max()) else {
                 continue;
             };
-            let number = u32::try_from(*number).unwrap_or(0);
+            let number = u32::try_from(number).unwrap_or(0);
             bounds = Some(match bounds {
                 None => (number, first, number, last),
                 Some((r0, c0, r1, c1)) => (r0.min(number), c0.min(first), r1.max(number), c1.max(last)),

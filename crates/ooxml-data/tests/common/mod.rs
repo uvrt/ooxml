@@ -252,6 +252,99 @@ pub fn write_nested_ndjson(out: &mut impl std::io::Write, parents: usize) {
     }
 }
 
+/// The header of the made-up export written for a locale with a decimal comma.
+pub const LOCALE_HEADER: [&str; 8] = ["id", "name", "amount", "share", "day", "at", "count", "seen"];
+
+/// `rows` made-up rows as a European spreadsheet exports them: `;` between fields, amounts
+/// with a decimal comma and `.` groups (`1.234,56`), percentages (`12,5 %`), dates day first
+/// (`31/12/2026`), timestamps day first (`31.12.2026 13:45`), and ISO timestamps with two
+/// offsets.
+pub fn write_locale_csv(out: &mut impl std::io::Write, rows: usize) {
+    writeln!(out, "{}", LOCALE_HEADER.join(";")).unwrap();
+    let mut rng = Rng(0x2545_F491_4F6C_DD1D);
+    for i in 0..rows {
+        let cents = rng.next() % 1_000_000_000;
+        let (whole, cents) = (cents / 100, cents % 100);
+        let (mut grouped, mut rest) = (String::new(), whole);
+        loop {
+            let group = rest % 1000;
+            rest /= 1000;
+            grouped = match rest {
+                0 => format!("{group}{grouped}"),
+                _ => format!(".{group:03}{grouped}"),
+            };
+            if rest == 0 {
+                break;
+            }
+        }
+        let share = rng.next() % 1000;
+        let (d, m, y) = (1 + rng.next() % 28, 1 + rng.next() % 12, 2000 + rng.next() % 27);
+        let (h, min) = (rng.next() % 24, rng.next() % 60);
+        let offset = if rng.next().is_multiple_of(2) {
+            "+01:00"
+        } else {
+            "+02:00"
+        };
+        writeln!(
+            out,
+            "{i};item {};{grouped},{cents:02};{},{} %;{d:02}/{m:02}/{y};{d:02}.{m:02}.{y} {h:02}:{min:02};{};{y}-{m:02}-{d:02}T{h:02}:{min:02}:00{offset}",
+            i % 977,
+            share / 10,
+            share % 10,
+            rng.next() % 100_000,
+        )
+        .unwrap();
+    }
+}
+
+/// `rows` made-up resources as CSV, like a Resource Graph export: an id, a type and a
+/// region, and a `properties` column of JSON. Nine rows in ten hold an object (a SKU, 1 to
+/// 4 rules, each with 1 to 3 ports, and 0 to 2 tags); every tenth an array of 1 to 3 scopes.
+pub fn write_csv_with_json(out: &mut impl std::io::Write, rows: usize) {
+    let mut rng = Rng(0xD1B5_4A32_D192_ED03);
+    let regions = ["westeurope", "northeurope", "eastus", "westus2"];
+    writeln!(out, "id,type,location,properties").unwrap();
+    for i in 0..rows {
+        let json = if i % 10 == 9 {
+            let scopes: Vec<String> = (0..1 + rng.next() % 3)
+                .map(|s| format!("\"/subscriptions/{}/rg-{s}\"", i % 97))
+                .collect();
+            format!("[{}]", scopes.join(","))
+        } else {
+            let rules: Vec<String> = (0..1 + rng.next() % 4)
+                .map(|r| {
+                    let ports: Vec<String> = (0..1 + rng.next() % 3)
+                        .map(|_| (rng.next() % 65_536).to_string())
+                        .collect();
+                    let access = if rng.next().is_multiple_of(4) { "Deny" } else { "Allow" };
+                    format!(
+                        "{{\"name\":\"rule-{r}\",\"priority\":{},\"access\":\"{access}\",\"ports\":[{}]}}",
+                        100 + r * 10,
+                        ports.join(",")
+                    )
+                })
+                .collect();
+            let tags: Vec<String> = (0..rng.next() % 3)
+                .map(|t| format!("\"team-{}\"", (i + t as usize) % 40))
+                .collect();
+            format!(
+                "{{\"sku\":{{\"name\":\"Standard\",\"tier\":{}}},\"provisioned\":{},\"rules\":[{}],\"tags\":[{}]}}",
+                1 + rng.next() % 3,
+                rng.next().is_multiple_of(2),
+                rules.join(","),
+                tags.join(",")
+            )
+        };
+        writeln!(
+            out,
+            "res-{i},microsoft.network/networksecuritygroups,{},\"{}\"",
+            regions[i % regions.len()],
+            json.replace('"', "\"\"")
+        )
+        .unwrap();
+    }
+}
+
 fn serde_json_string(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }

@@ -602,6 +602,31 @@ class Session:
                                           "detail": outcome.detail}))
         return outcome
 
+    def open_text(self, data: bytes, *, name: str = "text", suffix: str = ".csv") -> Outcome:
+        """``data``, a text file Excel opens by its ``suffix`` (a CSV), opened by Excel as it
+        opens such a file -- its own splitting into cells and reading of their values -- and
+        saved as a .xlsx (the outcome's file); cached by content and ``name``, so a probe
+        running Excel in several locales names each run's file apart."""
+        digest = hashlib.sha256(data + SCRIPT.read_bytes() + suffix.encode()).hexdigest()[:16]
+        record = ORACLE_DIR / f"{name}-{digest}.json"
+        saved = ORACLE_DIR / f"{name}-{digest}-saved.xlsx"
+        if record.exists():
+            known = json.loads(record.read_text())
+            if known["outcome"] != "ok" or saved.exists():
+                return Outcome(known["outcome"], known.get("detail", ""),
+                               saved if known["outcome"] == "ok" else None, cached=True)
+        staged = ORACLE_DIR / f"{name}-{digest}-in{suffix}"
+        staged.write_bytes(data)
+        saved.unlink(missing_ok=True)
+        try:
+            outcome = self._run(staged, saved)
+        finally:
+            staged.unlink(missing_ok=True)
+            self._clear_locks()
+        if outcome.outcome == "ok":
+            record.write_text(json.dumps({"outcome": outcome.outcome, "detail": outcome.detail}))
+        return outcome
+
     def operate(self, data: bytes, steps: Sequence[str], *, name: str = "book",
                 script: Path | None = None, sheets: list[str] | None = None) -> Outcome:
         """``data`` opened by Excel, ``steps`` done to it (each ``kind|sheet|range|

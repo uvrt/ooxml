@@ -389,6 +389,9 @@ def crate_folders(manifest: str) -> tuple[str, ...]:
 #:   (crates/ooxml-drawingml/data/generate.py --check).
 #: - deny: cargo-deny (deny.toml) when a Cargo file or the dependency policy changes.
 #: - data: ooxml-data's benchmark on a made-up 1M x 12 store and its import, its limits failing a regression.
+#: - sheets: ooxml-session-sheets' benchmark of repeated table appends (a made-up 100k x 8 in 5,000-cell
+#:   calls: time, CPU per append near 10k and 100k rows, resident memory per row, peak), its limits failing a
+#:   regression.
 FULL_EVENTS = ("push", "schedule", "workflow_dispatch")
 PR_EVENTS = ("pull_request", *FULL_EVENTS)
 RUST_JOBS: dict[str, dict] = {
@@ -400,6 +403,7 @@ RUST_JOBS: dict[str, dict] = {
     "deny": {"paths": ("deny.toml", "DEPENDENCIES.md"), "suffixes": ("Cargo.toml", "Cargo.lock"),
              "events": PR_EVENTS},
     "data": {"paths": (), "manifest": "crates/ooxml-data/Cargo.toml", "events": PR_EVENTS},
+    "sheets": {"paths": (), "manifest": "crates/ooxml-session-sheets/Cargo.toml", "events": PR_EVENTS},
 }
 
 

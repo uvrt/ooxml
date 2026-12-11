@@ -1551,7 +1551,7 @@
  {
   "type": "function",
   "name": "xlsx_manage_sheets",
-  "description": "A workbook's sheets, one action a call: add (name, position), rename (sheet, name: every reference rewritten), clear (Clear All: references to it stay; regenerate a sheet this way), delete (refused while anything refers to it, listing what; force: #REF!), hide, unhide, protect (password, allow), unprotect (password, or force).",
+  "description": "A workbook's sheets, one action a call: add (name, position), rename (sheet, name: every reference rewritten), clear (Clear All: references to it stay; regenerate a sheet this way), delete (refused while anything refers to it, listing what; force: #REF!), hide, unhide.",
   "parameters": {
    "type": "object",
    "properties": {
@@ -1568,9 +1568,7 @@
       "clear",
       "delete",
       "hide",
-      "unhide",
-      "protect",
-      "unprotect"
+      "unhide"
      ]
     },
     "sheet": {
@@ -1587,35 +1585,7 @@
     },
     "force": {
      "type": "boolean",
-     "description": "delete: write #REF! into what refers to it. clear: into formulas naming its tables. unprotect: no password."
-    },
-    "password": {
-     "type": "string",
-     "description": "protect, unprotect: the sheet's password."
-    },
-    "allow": {
-     "type": "array",
-     "description": "protect: what stays allowed; default select_locked, select_unlocked.",
-     "items": {
-      "type": "string",
-      "enum": [
-       "select_locked",
-       "select_unlocked",
-       "format_cells",
-       "format_columns",
-       "format_rows",
-       "insert_columns",
-       "insert_rows",
-       "insert_hyperlinks",
-       "delete_columns",
-       "delete_rows",
-       "sort",
-       "autofilter",
-       "pivot_tables",
-       "objects",
-       "scenarios"
-      ]
-     }
+     "description": "delete: write #REF! into what refers to it. clear: into formulas naming its tables."
     }
    },
    "required": [
@@ -1740,14 +1710,6 @@
     "gridlines": {
      "type": "boolean",
      "description": "Show gridlines."
-    },
-    "merge": {
-     "type": "boolean",
-     "description": "true merges each target (only its first cell's value stays); false splits merged areas in it."
-    },
-    "hidden": {
-     "type": "boolean",
-     "description": "Whole rows or columns: true hides, false shows."
     }
    },
    "required": [

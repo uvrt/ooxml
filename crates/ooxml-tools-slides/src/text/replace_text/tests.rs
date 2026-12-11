@@ -199,3 +199,48 @@ fn a_match_in_a_table_cell_is_replaced_in_that_cell() {
     );
     assert!(!written.contains("Hello"));
 }
+
+/// test_chart_cases' smartart.pptx: a three-node list (256.3: Plan, Build, Ship) and a
+/// two-level list (257.3), each with its cached drawing.
+const SMARTART: &[u8] = include_bytes!(
+    "../../../../ooxml-oracle/frozen/pptx-agent/streams/inputs/e1258408478858ac17395b476a206a3b81bc83a2f77531076c4e5cd3a9009fe5.pptx"
+);
+
+#[test]
+fn a_match_in_a_smartart_node_is_replaced_in_its_data_and_drawing() {
+    let package = Package::open(Arc::from(SMARTART), &Limits::default()).unwrap();
+    let mut given = args("Build", "Make");
+    given.expect = Expect::All;
+    let (out, trees) = run_on(package, &given, Scope::Slides);
+    assert_eq!(out["count"], json!(1), "{out}");
+    assert_eq!(out["changed"], json!(["256.3/node1"]), "{out}");
+    let written: Vec<&str> = trees.iter().map(|(part, _)| part.as_str()).collect();
+    assert!(written.contains(&"ppt/diagrams/data1.xml"), "{written:?}");
+    assert!(written.contains(&"ppt/diagrams/drawing1.xml"), "{written:?}");
+    for (part, tree) in &trees {
+        let text = xml(tree);
+        assert!(!text.contains(">Build<"), "{part}");
+        if part.starts_with("ppt/diagrams/") {
+            assert!(text.contains(">Make<"), "{part}");
+        }
+    }
+}
+
+#[test]
+fn every_match_in_a_smartart_is_replaced_as_edit_smartart_sets_it() {
+    let package = Package::open(Arc::from(SMARTART), &Limits::default()).unwrap();
+    // the two-level list: several matches in one node, and in a parent's children
+    let mut given = args("e", "E");
+    given.expect = Expect::All;
+    given.slides = Some(vec![IntOrStr::Int(2)]);
+    let (out, trees) = run_on(package, &given, Scope::Slides);
+    assert_eq!(out["count"], json!(6), "{out}");
+    let data = trees
+        .iter()
+        .find(|(part, _)| part == "ppt/diagrams/data2.xml")
+        .map(|(_, t)| xml(t))
+        .unwrap();
+    for text in ["Goals", "FastEr Edits", "FEwEr prompts", "StalE cachEs"] {
+        assert!(data.contains(text), "{text}: {data}");
+    }
+}
