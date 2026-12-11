@@ -267,6 +267,29 @@ fn join_head(
     data
 }
 
+/// `data_join`'s tables, by their full names: `left_table` (else the left's default) and
+/// `right_table` (else, within one export, `left_table`'s parent, as a child joins its parent
+/// by `#parent`; else the right's default).
+fn join_tables(
+    args: &DataJoin,
+    call: &Call<'_>,
+    (left, right): (&Arc<Opened>, &Arc<Opened>),
+) -> Result<(String, String), ToolError> {
+    let ltable = call.table_of(left, args.left_table.as_deref(), "left_table")?;
+    let default = || right.store.default_table().name().to_owned();
+    let rtable = match args.right_table.as_deref() {
+        Some(given) => call.table_of(right, Some(given), "right_table")?,
+        None if Arc::ptr_eq(left, right) => left
+            .store
+            .find_table(&ltable)
+            .ok()
+            .and_then(|t| t.parent())
+            .map_or_else(default, str::to_owned),
+        None => default(),
+    };
+    Ok((ltable, rtable))
+}
+
 /// `data_join`'s handler.
 pub(super) fn data_join(
     args: &DataJoin,
@@ -278,18 +301,7 @@ pub(super) fn data_join(
         Some(name) if name != left.export && name != args.left => call.export_at(name, "right", notes)?,
         _ => Arc::clone(&left),
     };
-    let ltable = call.table_of(&left, args.left_table.as_deref(), "left_table")?;
-    let rtable = match args.right_table.as_deref() {
-        Some(given) => call.table_of(&right, Some(given), "right_table")?,
-        // One export: left_table's parent (a child joins its parent by #parent).
-        None if Arc::ptr_eq(&left, &right) => left
-            .store
-            .find_table(&ltable)
-            .ok()
-            .and_then(|t| t.parent())
-            .map_or_else(|| right.store.default_table().name().to_owned(), str::to_owned),
-        None => right.store.default_table().name().to_owned(),
-    };
+    let (ltable, rtable) = join_tables(args, call, (&left, &right))?;
     let (ltable, rtable) = (ltable.as_str(), rtable.as_str());
     let cursor = Cursor::of(&call.arguments);
     let start = start_of(&cursor, args.cursor.as_deref(), call)?;
