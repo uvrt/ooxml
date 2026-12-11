@@ -91,6 +91,51 @@ pub(crate) fn from(
     Value::Object(out)
 }
 
+/// Where an answer about all of `opened` comes from (a search's): the file, the content
+/// key, the user's locale when the host gave one, and how the answer's columns were read
+/// (`table/column`).
+pub(crate) fn export_from(opened: &Opened, locale: Option<String>, column_readings: &[ColumnReading]) -> Value {
+    let mut out = Map::new();
+    out.insert("file".into(), Value::from(opened.export.as_str()));
+    out.insert("key".into(), Value::from(key(opened)));
+    if let Some(tag) = locale {
+        out.insert("locale".into(), Value::from(tag));
+    }
+    let read = readings(column_readings, None);
+    if !read.is_empty() {
+        out.insert("readings".into(), Value::Object(read));
+    }
+    Value::Object(out)
+}
+
+/// The first `items` that fit in `room` characters, each taking `size` of it (one at least,
+/// so a page is never empty while there is something to give); and whether the room
+/// stopped them (items were left).
+pub(crate) fn fitting<T>(
+    items: impl IntoIterator<Item = T>,
+    room: usize,
+    size: impl Fn(&T) -> usize,
+) -> (Vec<T>, bool) {
+    let (mut taken, mut used) = (Vec::new(), 0);
+    for item in items {
+        let n = size(&item);
+        if !taken.is_empty() && used + n > room {
+            return (taken, true);
+        }
+        used += n;
+        taken.push(item);
+    }
+    (taken, false)
+}
+
+/// The rows that fit in `room` characters, each given with the texts cut in it: the rows,
+/// whether the room stopped them, and the texts cut in those given.
+pub(crate) fn fit_rows(rows: impl IntoIterator<Item = (Value, usize)>, room: usize) -> (Vec<Value>, bool, usize) {
+    let (taken, by_chars) = fitting(rows, room, |(v, _)| size(v) + 2);
+    let texts = taken.iter().map(|(_, n)| n).sum();
+    (taken.into_iter().map(|(v, _)| v).collect(), by_chars, texts)
+}
+
 /// Why an export did not read, in words that name no host path.
 pub(crate) fn data_why(error: &DataError) -> String {
     match error {

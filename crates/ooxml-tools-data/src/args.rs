@@ -180,3 +180,128 @@ pub struct DataProfile {
     /// next_cursor of the previous page, with the same call.
     pub cursor: Option<String>,
 }
+
+/// `data_distinct`'s arguments.
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+#[tool(name = "data_distinct", description = include_str!("data_distinct.md"))]
+pub struct DataDistinct {
+    /// An export (orders.csv, q3.zip/orders.csv).
+    pub export: String,
+    /// Table. Default root.
+    pub table: Option<String>,
+    /// Column name.
+    pub column: String,
+    /// Filters, as data_query's.
+    #[arg(rename = "where", single_as_list)]
+    pub where_: Option<Vec<DataWhere>>,
+    /// Default 50, at most 500.
+    #[arg(minimum = 1, maximum = 500)]
+    pub limit: Option<i64>,
+    /// The previous page's next_cursor.
+    pub cursor: Option<String>,
+}
+
+/// `data_search`'s arguments.
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+#[tool(name = "data_search", description = include_str!("data_search.md"))]
+pub struct DataSearch {
+    /// An export (orders.csv, q3.zip/orders.csv).
+    pub export: String,
+    /// Text to find, case ignored. Numbers, dates, times and true/false also find equal values.
+    pub text: String,
+    /// text is a regular expression (text columns only). Default false.
+    pub regex: Option<bool>,
+    /// Default 50, at most 500.
+    #[arg(minimum = 1, maximum = 500)]
+    pub limit: Option<i64>,
+    /// The previous page's next_cursor.
+    pub cursor: Option<String>,
+}
+
+/// What a measure gives of a group's values.
+#[allow(missing_docs)]
+#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DataFn {
+    Count,
+    Sum,
+    Min,
+    Max,
+    Mean,
+}
+
+/// One measure of `data_group`.
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+pub struct DataMeasure {
+    /// sum, mean: numbers only.
+    #[arg(rename = "fn", value_alias("avg", "mean"), value_alias("average", "mean"))]
+    pub fn_: DataFn,
+    /// None with count: rows.
+    pub column: Option<String>,
+}
+
+/// `data_group`'s arguments.
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+#[tool(name = "data_group", description = include_str!("data_group.md"))]
+pub struct DataGroup {
+    /// An export (orders.csv, q3.zip/orders.csv).
+    pub export: String,
+    /// Table. Default root.
+    pub table: Option<String>,
+    /// Default none: one group.
+    #[arg(single_as_list, alias = "by")]
+    pub group_by: Option<Vec<String>>,
+    /// Default count of rows.
+    #[arg(single_as_list)]
+    pub measures: Option<Vec<DataMeasure>>,
+    /// Filters, as data_query's.
+    #[arg(rename = "where", single_as_list)]
+    pub where_: Option<Vec<DataWhere>>,
+    /// By group_by or a measure (count, sum(amount)).
+    #[arg(single_as_list)]
+    pub sort: Option<Vec<DataSort>>,
+    /// Default 50, at most 500.
+    #[arg(minimum = 1, maximum = 500)]
+    pub limit: Option<i64>,
+    /// The previous page's next_cursor.
+    pub cursor: Option<String>,
+}
+
+/// Which left rows a join gives.
+#[allow(missing_docs)]
+#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DataJoinKind {
+    Inner,
+    Left,
+}
+
+/// `data_join`'s arguments.
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+#[tool(name = "data_join", description = include_str!("data_join.md"))]
+pub struct DataJoin {
+    /// An export (orders.csv, q3.zip/orders.csv).
+    pub left: String,
+    /// Default root.
+    pub left_table: Option<String>,
+    /// Right export. Default left.
+    pub right: Option<String>,
+    /// Default root.
+    pub right_table: Option<String>,
+    /// [left column, right column] pairs. Default: child with parent.
+    pub on: Option<Vec<Vec<String>>>,
+    /// Default inner.
+    pub kind: Option<DataJoinKind>,
+    /// Default all; left.x/right.x where both have x.
+    #[arg(single_as_list)]
+    pub columns: Option<Vec<String>>,
+    /// Filters, as data_query's.
+    #[arg(rename = "where", single_as_list)]
+    pub where_: Option<Vec<DataWhere>>,
+    /// As data_query's.
+    #[arg(single_as_list)]
+    pub sort: Option<Vec<DataSort>>,
+    /// Default 50, at most 500.
+    #[arg(minimum = 1, maximum = 500)]
+    pub limit: Option<i64>,
+    /// The previous page's next_cursor.
+    pub cursor: Option<String>,
+}
