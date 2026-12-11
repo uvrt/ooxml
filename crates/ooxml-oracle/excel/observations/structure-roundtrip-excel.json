@@ -216,6 +216,126 @@
   "insert_rows_4_5": {
    "detail": "",
    "outcome": "ok"
+  },
+  "move_column_A_before_G": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "move_column_E_before_B": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "move_row_12_before_11": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "move_row_20_before_12": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "move_row_2_before_6": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "move_row_5_before_2": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "move_rows_3_4_before_2": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "plan_move_column_A_before_H": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "plan_move_column_B_before_E": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "plan_move_column_C_before_A": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "plan_move_column_C_before_D": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "plan_move_column_C_before_E": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "plan_move_column_D_before_C": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "plan_move_column_K_before_A": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "plan_move_column_M_before_L": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "plan_move_column_N_before_M": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "plan_move_columns_B_C_before_G": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "plan_move_columns_B_D_before_G": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "plan_move_columns_E_F_before_B": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "plan_move_columns_I_J_before_B": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "plan_move_columns_L_N_before_B": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "plan_move_columns_M_N_before_L": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "plan_move_row_10_before_17": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "plan_move_row_17_before_16": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "plan_move_row_1_before_4": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "plan_move_row_4_before_1": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "plan_move_row_6_before_2": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "plan_move_rows_10_12_before_2": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "plan_move_rows_2_3_before_7": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "returned": {
+   "detail": "",
+   "outcome": "ok"
   }
  },
  "excel": "16.106"
