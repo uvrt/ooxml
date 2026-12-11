@@ -171,16 +171,18 @@ fn word(text: &str) -> Value {
     }
 }
 
-// A field is a number or a date, never both (a date has two separators of one kind, none
-// of which a number reads), so numbers, the most common, are tried first.
+// A field is a number or a date, never both: one with a `/`, a `:` or an inner `-` is never a
+// number ([`Shape::Datey`]), and is tried as a date only; any other, as a number first.
 
 fn raw_in(text: &str, reading: Reading) -> Value {
     match numeric_start(text) {
         None => Value::Blank,
         Some(false) => word(text),
         Some(true) => {
-            if let Some(value) = number_in(text, reading.comma) {
-                return value;
+            if shape(text) != Shape::Datey {
+                if let Some(value) = number_in(text, reading.comma) {
+                    return value;
+                }
             }
             if let Some(value) = date_or_stamp(text).or_else(|| year_first(text)) {
                 return value;
@@ -204,6 +206,7 @@ fn raw_field(text: &str) -> Field {
                 }
                 Shape::PointOnly => (number_in(text, false), None),
                 Shape::Other => (number_in(text, false), number_in(text, true)),
+                Shape::Datey => (None, None),
             };
             if point.is_some() || comma.is_some() {
                 return both(Field::Num, point, comma);

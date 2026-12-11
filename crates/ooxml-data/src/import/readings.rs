@@ -63,19 +63,25 @@ pub(crate) enum Shape {
     PointOnly,
     /// Anything else: read both ways.
     Other,
+    /// A `/`, a `:` or an inner `-` (not an exponent's): not a number, perhaps a date.
+    Datey,
 }
 
 /// The [`Shape`] of `text`, in one pass over its bytes.
 pub(crate) fn shape(text: &str) -> Shape {
-    let (mut point, mut last_point) = (false, 0);
+    let (mut point, mut last_point, mut other, mut previous) = (false, 0, false, 0);
     for (at, b) in text.bytes().enumerate() {
         match b {
             b'.' => (point, last_point) = (true, at),
-            b',' | b'%' | b'(' | b' ' | 0x80.. => return Shape::Other,
+            b'/' | b':' => return Shape::Datey,
+            b'-' if at > 0 && !matches!(previous, b'e' | b'E') => return Shape::Datey,
+            b',' | b'%' | b'(' | b' ' | 0x80.. => other = true,
             _ => {}
         }
+        previous = b;
     }
     match point {
+        _ if other => Shape::Other,
         false => Shape::Plain,
         true if text.len() - last_point - 1 != 3 => Shape::PointOnly,
         true => Shape::Other,
@@ -353,6 +359,10 @@ mod tests {
         assert_eq!(shape("-1e3"), Shape::Plain);
         assert_eq!(shape("12.5"), Shape::PointOnly);
         assert_eq!(shape("1.2.3"), Shape::PointOnly);
+        assert_eq!(shape("1e-3"), Shape::Plain);
+        for text in ["2026-04-03", "03/04/2026", "3.4.2026 10:00", "1 234-"] {
+            assert_eq!(shape(text), Shape::Datey, "{text}");
+        }
         for text in ["1.234", "0.123", "1,5", "12%", "(1)", "1 234", "1\u{a0}234"] {
             assert_eq!(shape(text), Shape::Other, "{text}");
         }
