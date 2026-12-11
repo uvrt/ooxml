@@ -10,6 +10,7 @@ mod regions;
 mod scan_resume;
 mod source;
 mod stored;
+mod structure;
 mod widths;
 mod workbook;
 mod write;
