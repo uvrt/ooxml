@@ -1,6 +1,8 @@
 //! Queries of an open store: the rows of a table that meet a filter, sorted and paged
 //! ([`select`]), a column's distinct values with their counts ([`distinct`]), each column's
-//! profile ([`profile`]), and text found in every column of every table ([`search`]).
+//! profile ([`profile`]), text found in every column of every table ([`search`]), rows
+//! grouped with their counts, sums, least and greatest values and means ([`group`]), and the
+//! rows of two tables joined, of one store or two ([`join`]).
 //!
 //! A query reads the column chunks it needs and no others, through the process's
 //! [`crate::ChunkCache`]:
@@ -21,12 +23,16 @@
 mod cell;
 mod distinct;
 mod filter;
+mod group;
+mod join;
 mod search;
 mod select;
 
 pub use cell::{Cell, ColumnType};
 pub use distinct::{distinct, profile, ColumnProfile, Count, Distinct, Profile};
 pub use filter::{Condition, Matcher, Op, MAX_PATTERN_CHARS};
+pub use group::{group, Aggregate, Group, Grouping, Groups, Measure, MAX_GROUPS};
+pub use join::{join, Join, JoinColumn, JoinKind, Joined, Side, MAX_JOIN_ROWS};
 pub use search::{search, Hit, Search};
 pub use select::{select, Query, Selection, SortKey};
 
@@ -87,8 +93,9 @@ pub enum QueryError {
         /// Why, and what to write instead.
         why: String,
     },
-    /// A query past a limit: its name, its value and what was found, where known.
-    #[error("{limit} is {max}, and the query {}", found.map_or_else(|| "goes past it".to_owned(), |n| format!("has {n}")))]
+    /// A query past a limit: its name, its value, what was found (where known) and what
+    /// would answer instead.
+    #[error("{limit} is {max}, and the query {}: {way_out}", found.map_or_else(|| "goes past it".to_owned(), |n| format!("has {n}")))]
     Limit {
         /// The limit's name.
         limit: &'static str,
@@ -96,6 +103,38 @@ pub enum QueryError {
         max: u64,
         /// What the query has, if it was counted.
         found: Option<u64>,
+        /// What would answer instead.
+        way_out: &'static str,
+    },
+    /// A column name both tables of a join have, not qualified.
+    #[error("column {column:?} is in both tables: name one of {}", choices.join(", "))]
+    Ambiguous {
+        /// The name asked for.
+        column: String,
+        /// The names that would do.
+        choices: Vec<String>,
+    },
+    /// Join keys of types that do not compare.
+    #[error("{left:?} ({left_kind}) cannot be joined with {right:?} ({right_kind}): keys join numbers with numbers (an int with a float by value), and otherwise only a type with itself")]
+    KeyTypes {
+        /// The left key column.
+        left: String,
+        /// Its type.
+        left_kind: &'static str,
+        /// The right key column.
+        right: String,
+        /// Its type.
+        right_kind: &'static str,
+    },
+    /// A join without `on` of tables that are not parent and child.
+    #[error("{left:?} and {right:?} are not parent and child of one store: {why}")]
+    NoRelation {
+        /// The left table.
+        left: String,
+        /// The right table.
+        right: String,
+        /// Why, and what would do.
+        why: String,
     },
     /// The store could not be read, or the query was cancelled.
     #[error(transparent)]
