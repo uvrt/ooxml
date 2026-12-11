@@ -187,6 +187,8 @@ pub struct DataQuery {
     pub text_chars: Option<i64>,
     /// next_cursor of the previous page, with the same call.
     pub cursor: Option<String>,
+    /// Keep all matches (first limit if given) as d:<id>.
+    pub id: Option<String>,
 }
 
 /// `data_profile`'s arguments.
@@ -232,6 +234,8 @@ pub struct DataDistinct {
     pub limit: Option<i64>,
     /// The previous page's next_cursor.
     pub cursor: Option<String>,
+    /// Keep all matches (first limit if given) as d:<id>.
+    pub id: Option<String>,
 }
 
 /// `data_search`'s arguments.
@@ -307,6 +311,8 @@ pub struct DataGroup {
     pub limit: Option<i64>,
     /// The previous page's next_cursor.
     pub cursor: Option<String>,
+    /// Keep all matches (first limit if given) as d:<id>.
+    pub id: Option<String>,
 }
 
 /// Which left rows a join gives.
@@ -352,4 +358,6 @@ pub struct DataJoin {
     pub limit: Option<i64>,
     /// The previous page's next_cursor.
     pub cursor: Option<String>,
+    /// Keep all matches (first limit if given) as d:<id>.
+    pub id: Option<String>,
 }

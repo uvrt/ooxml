@@ -1,6 +1,8 @@
 //! Owns: a locale given from Python read as the one locale type ([`ooxml_numfmt::Locale`]):
 //! ooxml-common's `Locale` (or any object with its five fields), or a BCP 47 tag alone,
-//! read as `Locale(language=tag)` reads it (en-US's separators and date order).
+//! read as `Locale(language=tag)` reads it (en-US's separators and date order); and the
+//! user's locale for the data tools ([`data_locale_of`]), where a tag alone gives its ways
+//! from the CLDR (`ooxml_data::locales`).
 //!
 //! Must not: keep the Python object, or read the machine's settings.
 
@@ -33,4 +35,19 @@ pub(crate) fn locale_of(value: &Bound<'_, PyAny>) -> PyResult<Locale> {
         field("list_separator")?.extract()?,
     )
     .map_err(refused)
+}
+
+/// `value` as the user's locale for the data tools: a BCP 47 tag alone gives the decimal
+/// mark, grouping mark and date order the CLDR gives it (`ooxml_data::locales::for_import`);
+/// a `Locale` (or an object with its five fields) is taken as [`locale_of`] takes it.
+///
+/// # Errors
+/// `ValueError` for a tag the table does not hold (naming the ones it does, and the
+/// `Locale(...)` way out), or as [`locale_of`].
+pub(crate) fn data_locale_of(value: &Bound<'_, PyAny>) -> PyResult<Locale> {
+    if value.is_instance_of::<PyString>() {
+        return ooxml_tools_data::locales::for_import(&value.extract::<String>()?)
+            .map_err(|e| PyValueError::new_err(e.to_string()));
+    }
+    locale_of(value)
 }

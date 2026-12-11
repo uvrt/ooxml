@@ -6,7 +6,7 @@
 
 use ooxml_data::ChunkCache;
 use ooxml_tools::Limits;
-use ooxml_tools_data::{DataSession, DataSettings};
+use ooxml_tools_data::{DataSession, DataSettings, RegisterOptions};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -31,7 +31,7 @@ impl Scratch {
     fn register(&self, name: &str, bytes: &[u8]) {
         let path = self.0.join(name);
         std::fs::write(&path, bytes).unwrap();
-        self.1.register(name, path).unwrap();
+        self.1.register(name, path, RegisterOptions::default()).unwrap();
     }
 
     fn run(&self, tool: &str, args: Value) -> Value {

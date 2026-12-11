@@ -119,8 +119,10 @@ cells are objects in an array in an array, and the strict set stays `xlsx_set_ce
 application that offers new workbooks adds it (`Toolbox([*TOOLS, NEW_DOCUMENT], ...)`); in
 the core it would cost about 225 estimated tokens, past the core's budget.
 
-**Data exports** (`xlsx_agent.tools.DATA_TOOLS`, opt-in like `NEW_DOCUMENT`: about 2,920
-estimated tokens for the eight). `data_open`, `data_query`, `data_profile`, `data_distinct`,
+**Data exports** (`xlsx_agent.tools.DATA_TOOLS`, opt-in like `NEW_DOCUMENT`: about 3,030
+estimated tokens for the eight, characters / 3.5, which understates them by about 30%: a team
+counted 3,678 o200k tokens before round 62's `id` and import options, which add about 200 o200k
+tokens, about 3,880 in all). `data_open`, `data_query`, `data_profile`, `data_distinct`,
 `data_search`, `data_group`, `data_join` and `data_close` query CSV, TSV, JSON and NDJSON exports
 without loading them into a workbook. The application gives
 the folder their stores are built in, and registers each export by name; the model names it and
@@ -134,7 +136,17 @@ session.register_data("orders.csv", "/srv/exports/orders.csv")    # or a zip of 
 
 `describe` lists the session's exports (name, kind, and for an open one its tables and rows). The
 user's locale (`Toolbox(locale=...)` or `session(locale=...)`) decides a column that reads both ways
-only when the application gave one.
+only when the application gave one; `session.register_data(name, path, locale="nl-BE")` gives one
+export its own (a `Locale`, or a BCP 47 tag whose decimal mark and date order come from the Unicode
+CLDR), and the session's stays its documents'.
+
+A page's total and the next page's cursor are on the reply itself (`total`, `next_cursor`), not in
+`data`; send `cursor` with the same call for the next page. A data reply leaves out the envelope
+fields that say nothing (`doc`, `version`, and `changed`, `warnings`, `checks` and the like when
+empty). `data_query`, `data_group`, `data_join` and `data_distinct` take `id`: the whole answer
+(every matching row, or the first `limit`) is kept as `d:<id>`, which `xlsx_write_table` and
+`xlsx_derive` take as `from`; each value's sources name its record, and the dataset's provenance the
+call that made it.
 
 How an export is read, as `data_open` reports it:
 - **Encoding.** A byte-order mark decides it, then `encoding` (a WHATWG label), then UTF-16 found by

@@ -173,4 +173,8 @@ impl DatasetAccess for CallDatasetAccess {
             &self.retry,
         )
     }
+
+    fn max_cells(&self) -> Option<usize> {
+        Some(self.store.limits.max_cells)
+    }
 }
