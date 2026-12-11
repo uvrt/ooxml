@@ -331,6 +331,10 @@ id = "xlsx-describe-hidden-lines-2026-12-11"
 reason = "describe lists a sheet's hidden rows and columns as runs (`hidden_rows`, `hidden_columns`, at most 20 each with a `_cut` count), which 0.1 did not report: round 61's \"hidden state readable in describe\" (r61-merge)"
 
 [[decision]]
+id = "xlsx-filter-autofilter-2026-12-11"
+reason = "xlsx_format takes `autofilter` (on, none) and `filter` (criteria per column) and sets a sheet's or a table's AutoFilter as Excel for Mac 16.106 writes and applies it (excel/observations/filter-excel.json; round 61, r61-filter): its definition differs from 0.1's, and the empty-call refusal names autofilter"
+
+[[decision]]
 id = "xlsx-fit-no-cache-listed-2026-12-09"
 reason = "xlsx_format's fit lists a formula with no cached value as skipped no_cache; 0.1's check came after blanks were passed over, so it never listed one; main's D1, lane ph4-xf PR2"
 

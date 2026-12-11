@@ -13,6 +13,7 @@ mod damaged;
 mod datasets;
 mod describe;
 mod edits;
+mod filters;
 mod frozen;
 mod made;
 mod new_book;

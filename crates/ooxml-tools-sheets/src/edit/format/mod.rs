@@ -20,6 +20,7 @@
 //! Must not: carry a sheet's facts to the version it makes (a format is no plain cell write:
 //! #720's rule), or name a cell's value.
 
+mod filter;
 mod fit;
 mod layout;
 mod merge;
@@ -65,11 +66,13 @@ fn run(args: &XlsxFormat, call: &BookCall<'_>) -> Result<ToolResult<Value>, Tool
         || args.freeze.is_some()
         || args.gridlines.is_some()
         || args.merge.is_some()
-        || args.hidden.is_some();
+        || args.hidden.is_some()
+        || args.autofilter.is_some()
+        || args.filter.is_some();
     if options.is_empty() && !layout {
         return Err(invalid(
             call,
-            "nothing to change: give a format, width, fit, height, freeze, gridlines, merge or hidden",
+            "nothing to change: give a format, width, fit, height, freeze, gridlines, merge, hidden or autofilter",
             "target",
             &["bold"],
         ));
@@ -239,6 +242,9 @@ impl BookEdit for FormatCall<'_> {
         }
         if let Some(hidden) = args.hidden {
             parts.push(layout::hidden(head, call, &mut writer, &args.target, hidden)?);
+        }
+        if args.autofilter.is_some() || args.filter.is_some() {
+            parts.push(filter::autofilter(head, call, &mut writer, args)?);
         }
         for sheet in &sheets {
             if let Some(at) = &args.freeze {
@@ -938,7 +944,7 @@ fn field_of(at: &str) -> String {
         "font.size" => "size".into(),
         "font.name" => "font".into(),
         "at" => "freeze".into(),
-        "fill" | "like" | "style" | "number_format" | "width" | "height" => at.into(),
+        "fill" | "like" | "style" | "number_format" | "width" | "height" | "filter" => at.into(),
         _ => "target".into(),
     }
 }
@@ -951,6 +957,12 @@ fn message_of(code: &str) -> &'static str {
         "no_cell_style" => "the workbook has no cell style of that name",
         "too_many_cells" => "more cells than one formatting call takes",
         "unmeasured_font" => "a cell's font has no measured widths to fit a column to",
+        "filter_range" => "not a header row an AutoFilter can be set on",
+        "filter_table" => "the range meets a table, whose filter is its own",
+        "filter_column" => "the AutoFilter has no such column",
+        "bad_filter" => "not criteria an AutoFilter takes",
+        "filter_unmeasured" => "a filtered column holds cells whose shown text is not measured",
+        "filter_formulas" => "a filtered column holds formulas whose saved values may be stale",
         _ => super::message_of(code),
     }
 }
