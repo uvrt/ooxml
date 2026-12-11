@@ -1,1 +1,1 @@
-Each column of an export's table: type, blanks, distinct values, min, max, and how it was read. Paged by column.
+Each column of an export's table: type, blanks, distinct values, min, max, top (5 most frequent with counts; past the distinct cap, those over 5% of rows), and how it was read. Paged by column.

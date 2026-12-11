@@ -81,7 +81,8 @@ fn groups_give_measures_with_blanks_passed_over_and_counted() {
             "max(name)"
         ]
     );
-    // By the key, ascending; the blank department is a group of its own, last.
+    // No sort: the largest group first, then by the key, ascending; the blank department is
+    // a group of its own, last among its size.
     let rows: Vec<Vec<String>> = found
         .groups
         .iter()
@@ -90,9 +91,9 @@ fn groups_give_measures_with_blanks_passed_over_and_counted() {
     assert_eq!(
         rows,
         [
+            ["sales", "3", "2", "219.5", "109.75", "2026-01-05", "Flo Kim"],
             ["hr", "1", "1", "15.25", "15.25", "2025-12-31", "Ed Fox"],
             ["ops", "1", "1", "80", "80", "2026-01-06", "Bo Ng"],
-            ["sales", "3", "2", "219.5", "109.75", "2026-01-05", "Flo Kim"],
             ["", "1", "1", "300", "300", "2026-01-05", "Di Roe"],
         ]
     );

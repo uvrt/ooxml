@@ -6,7 +6,7 @@
 //!
 //! Must not: cut silently.
 
-use super::query::{condition, count, paged, start_of, Page, ROWS, TEXT_CHARS};
+use super::query::{condition, page_limit, paged, start_of, Page, TEXT_CHARS};
 use super::{done, Call};
 use crate::args::{DataFn, DataGroup, DataJoin, DataJoinKind, DataMeasure, DataSort};
 use crate::reply::{budget, cell, fit_rows, fitting, from, size, Cursor};
@@ -99,7 +99,7 @@ pub(super) fn data_group(
         filter: args.where_.iter().flatten().map(|w| condition(w, notes)).collect(),
         sort: sort_keys(args.sort.as_ref()),
         offset: start,
-        limit: count(args.limit, ROWS, 500),
+        limit: page_limit(args.limit, notes),
         ..Grouping::default()
     };
     let found = group(&opened.store, table, &grouping, call.scan()).map_err(|e| call.query_error(&opened.export, e))?;
@@ -217,7 +217,7 @@ fn join_spec(args: &DataJoin, call: &Call<'_>, start: u64, notes: &mut Vec<Strin
         filter: args.where_.iter().flatten().map(|w| condition(w, notes)).collect(),
         sort: sort_keys(args.sort.as_ref()),
         offset: start,
-        limit: count(args.limit, ROWS, 500),
+        limit: page_limit(args.limit, notes),
         ..Join::default()
     })
 }

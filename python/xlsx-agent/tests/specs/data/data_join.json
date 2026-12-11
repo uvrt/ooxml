@@ -91,10 +91,15 @@
        "enum": [
         "eq",
         "in",
+        "ne",
+        "not_in",
+        "gt",
+        "lt",
         "gte",
         "lte",
         "contains",
         "contains_any",
+        "not_contains",
         "regex",
         "blank",
         "not_blank",
@@ -108,7 +113,7 @@
        "type": "string"
       },
       "values": {
-       "description": "For in, contains_any.",
+       "description": "For list operators.",
        "items": {
         "type": "string"
        },

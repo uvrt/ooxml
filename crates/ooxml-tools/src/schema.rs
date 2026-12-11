@@ -83,6 +83,9 @@ pub struct StringNode {
     pub or_integer: Option<i64>,
     /// `orNumber`: any finite number is taken in the string's place. Never sent.
     pub or_number: bool,
+    /// `orBool`: `true` or `false` is taken in the string's place, kept a boolean. Never
+    /// sent.
+    pub or_bool: bool,
 }
 
 /// An integer or number node.
@@ -386,6 +389,7 @@ fn string_keys(node: &StringNode, bounds: bool, out: &mut Map<String, Value>) {
         put(out, "maxLength", node.max_length.map(Value::from));
         put(out, "orInteger", node.or_integer.map(Value::from));
         put(out, "orNumber", node.or_number.then_some(Value::Bool(true)));
+        put(out, "orBool", node.or_bool.then_some(Value::Bool(true)));
     }
 }
 

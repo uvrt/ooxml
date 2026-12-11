@@ -5,7 +5,7 @@
 //!
 //! Must not: cut silently.
 
-use super::query::{condition, count, paged, start_of, Page, ROWS};
+use super::query::{condition, page_limit, paged, start_of, Page};
 use super::{done, Call};
 use crate::args::{DataDistinct, DataSearch};
 use crate::reply::{budget, cell, export_from, fit_rows, from, size, Cursor};
@@ -13,8 +13,8 @@ use ooxml_data::query::{distinct, search, Matcher, QueryError};
 use ooxml_tools::{Refusal, ToolError, ToolResult, WayOut};
 use serde_json::{Map, Value};
 
-/// The distinct values a column may have before `data_distinct` is refused for a narrower
-/// filter (the same bar as a grouping's groups).
+/// The distinct values `data_distinct` counts exactly; past them it gives the most frequent
+/// (the same bar as a grouping's groups).
 pub(super) const MAX_DISTINCT: usize = ooxml_data::query::MAX_GROUPS;
 
 /// The hits pages reach: past them a search says so and asks for a longer text (its total
@@ -37,7 +37,7 @@ pub(super) fn data_distinct(
     let filter: Vec<_> = args.where_.iter().flatten().map(|w| condition(w, notes)).collect();
     let wanted = usize::try_from(start)
         .unwrap_or(usize::MAX)
-        .saturating_add(count(args.limit, ROWS, 500));
+        .saturating_add(page_limit(args.limit, notes));
     let found = distinct(
         &opened.store,
         table,
@@ -57,6 +57,14 @@ pub(super) fn data_distinct(
     data.insert("column".into(), Value::from(found.column.name.as_str()));
     data.insert("type".into(), Value::from(found.column.kind.label()));
     data.insert("total".into(), Value::from(found.distinct));
+    if found.at_least {
+        data.insert("total_at_least".into(), Value::Bool(true));
+        notes.push(format!(
+            "more than {} distinct values: total is at least {}, not all of them; every value in more than {} \
+             rows is listed with its exact count, rarer ones may be missing",
+            MAX_DISTINCT, found.distinct, found.listed_above
+        ));
+    }
     data.insert("matched".into(), Value::from(found.rows));
     data.insert("blanks".into(), Value::from(found.blanks));
     data.insert("columns".into(), Value::from(vec!["value", "count"]));
@@ -80,8 +88,9 @@ pub(super) fn data_distinct(
         texts,
     };
     data.insert("rows".into(), Value::from(rows));
+    let at_least = if found.at_least { "at least " } else { "" };
     let summary = format!(
-        "{} of {} distinct values of {} in {} {table}",
+        "{} of {at_least}{} distinct values of {} in {} {table}",
         page.shown, found.distinct, found.column.name, opened.export
     );
     done(paged(data, &page, summary))
@@ -127,7 +136,7 @@ pub(super) fn data_search(
     let cursor = Cursor::of(&call.arguments);
     let start = start_of(&cursor, args.cursor.as_deref(), call)?;
     let from_ = usize::try_from(start).unwrap_or(usize::MAX).min(MAX_SEARCH_HITS);
-    let wanted = from_.saturating_add(count(args.limit, ROWS, 500)).min(MAX_SEARCH_HITS);
+    let wanted = from_.saturating_add(page_limit(args.limit, notes)).min(MAX_SEARCH_HITS);
     let found =
         search(&opened.store, &matcher, wanted, call.scan()).map_err(|e| call.query_error(&opened.export, e))?;
 

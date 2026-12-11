@@ -56,7 +56,7 @@
     "type": "integer"
    },
    "where": {
-    "description": "Filters, all met. value as JSON writes it (12.5, 2026-01-05). gte/lte: numbers, dates, times; contains, regex: text, case ignored.",
+    "description": "Filters, all met; blanks meet only blank. value as JSON writes it (12.5, 2026-01-05). gt/lt/gte/lte: numbers, dates, times; contains, regex: text, case ignored.",
     "items": {
      "additionalProperties": false,
      "properties": {
@@ -73,10 +73,15 @@
        "enum": [
         "eq",
         "in",
+        "ne",
+        "not_in",
+        "gt",
+        "lt",
         "gte",
         "lte",
         "contains",
         "contains_any",
+        "not_contains",
         "regex",
         "blank",
         "not_blank",
@@ -90,7 +95,7 @@
        "type": "string"
       },
       "values": {
-       "description": "For in, contains_any.",
+       "description": "For list operators.",
        "items": {
         "type": "string"
        },

@@ -8,7 +8,9 @@
 //!
 //! Must not: hold a handler.
 
-use ooxml_tools::{ArgEnum, NumOrStr, ToolArgs};
+use ooxml_tools::schema::{Kind, Schema, StringNode};
+use ooxml_tools::{ArgEnum, ArgError, ArgPath, ArgType, ToolArgs};
+use serde_json::Value;
 
 /// A filter's operator.
 #[allow(missing_docs)]
@@ -16,15 +18,50 @@ use ooxml_tools::{ArgEnum, NumOrStr, ToolArgs};
 pub enum DataOp {
     Eq,
     In,
+    Ne,
+    NotIn,
+    Gt,
+    Lt,
     Gte,
     Lte,
     Contains,
     ContainsAny,
+    NotContains,
     Regex,
     Blank,
     NotBlank,
     IsTrue,
     IsFalse,
+}
+
+/// A filter's value as JSON writes it: text, a number or a boolean.
+#[derive(Debug, Clone, PartialEq)]
+pub enum DataValue {
+    /// Given as text.
+    Str(String),
+    /// Given as a number.
+    Num(f64),
+    /// Given as `true` or `false`.
+    Bool(bool),
+}
+
+impl ArgType for DataValue {
+    fn schema() -> Schema {
+        Schema::new(Kind::String(StringNode {
+            or_number: true,
+            or_bool: true,
+            ..StringNode::default()
+        }))
+    }
+
+    fn from_arg_at(value: &Value, at: ArgPath<'_>) -> Result<Self, ArgError> {
+        match value {
+            Value::String(text) => Ok(Self::Str(text.clone())),
+            Value::Number(n) => n.as_f64().map(Self::Num).ok_or_else(|| ArgError::new(at, "a number")),
+            Value::Bool(b) => Ok(Self::Bool(*b)),
+            _ => Err(ArgError::new(at, "text, a number, true or false")),
+        }
+    }
 }
 
 /// One filter of `data_query`.
@@ -37,13 +74,17 @@ pub struct DataWhere {
         value_alias("=", "eq"),
         value_alias("==", "eq"),
         value_alias(">=", "gte"),
-        value_alias("<=", "lte")
+        value_alias("<=", "lte"),
+        value_alias("!=", "ne"),
+        value_alias("<>", "ne"),
+        value_alias(">", "gt"),
+        value_alias("<", "lt")
     )]
     pub op: DataOp,
     /// Value.
-    pub value: Option<NumOrStr>,
-    /// For in, contains_any.
-    pub values: Option<Vec<NumOrStr>>,
+    pub value: Option<DataValue>,
+    /// For list operators.
+    pub values: Option<Vec<DataValue>>,
     /// Ignore case and white space.
     pub loose: Option<bool>,
 }
@@ -159,7 +200,7 @@ pub struct DataQuery {
     /// Columns to give. Default all.
     #[arg(single_as_list)]
     pub columns: Option<Vec<String>>,
-    /// Filters, all met. value as JSON writes it (12.5, 2026-01-05). gte/lte: numbers, dates, times; contains, regex: text, case ignored.
+    /// Filters, all met; blanks meet only blank. value as JSON writes it (12.5, 2026-01-05). gt/lt/gte/lte: numbers, dates, times; contains, regex: text, case ignored.
     #[arg(rename = "where", single_as_list)]
     pub where_: Option<Vec<DataWhere>>,
     /// Sort keys, first decides first. Blanks last.
@@ -169,7 +210,7 @@ pub struct DataQuery {
     #[arg(minimum = 0)]
     pub offset: Option<i64>,
     /// Rows per page. Default 50, at most 500.
-    #[arg(minimum = 1, maximum = 500)]
+    #[arg(minimum = 1)]
     pub limit: Option<i64>,
     /// Characters per text. Default 2000.
     #[arg(minimum = 1)]
@@ -217,7 +258,7 @@ pub struct DataDistinct {
     #[arg(rename = "where", single_as_list)]
     pub where_: Option<Vec<DataWhere>>,
     /// Default 50, at most 500.
-    #[arg(minimum = 1, maximum = 500)]
+    #[arg(minimum = 1)]
     pub limit: Option<i64>,
     /// The previous page's next_cursor.
     pub cursor: Option<String>,
@@ -239,7 +280,7 @@ pub struct DataSearch {
     /// text is a regular expression (text columns only). Default false.
     pub regex: Option<bool>,
     /// Default 50, at most 500.
-    #[arg(minimum = 1, maximum = 500)]
+    #[arg(minimum = 1)]
     pub limit: Option<i64>,
     /// The previous page's next_cursor.
     pub cursor: Option<String>,
@@ -292,7 +333,7 @@ pub struct DataGroup {
     #[arg(single_as_list)]
     pub sort: Option<Vec<DataSort>>,
     /// Default 50, at most 500.
-    #[arg(minimum = 1, maximum = 500)]
+    #[arg(minimum = 1)]
     pub limit: Option<i64>,
     /// The previous page's next_cursor.
     pub cursor: Option<String>,
@@ -337,7 +378,7 @@ pub struct DataJoin {
     #[arg(single_as_list)]
     pub sort: Option<Vec<DataSort>>,
     /// Default 50, at most 500.
-    #[arg(minimum = 1, maximum = 500)]
+    #[arg(minimum = 1)]
     pub limit: Option<i64>,
     /// The previous page's next_cursor.
     pub cursor: Option<String>,

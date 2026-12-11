@@ -350,6 +350,7 @@ fn import(scratch: &Scratch) {
         (LOCALE_CPU_S, LOCALE_PEAK_MB),
     );
     query_bench(scratch);
+    million_bench(scratch);
 }
 
 /// The import of the export `file` by the child `<name>_child`, which prints its wall and
@@ -872,4 +873,112 @@ fn group_join_cases<'a>(
             }),
         ),
     ]
+}
+
+/// The query cases on the imported 1M x 12 export (the team's size, round 62): each one's
+/// name, its time limit (ms) and its peak-memory limit (MB), measured as `QUERY_CASES`'.
+/// The team's targets on their machine: a top-10 sort within 50 ms, a profile within 100 ms
+/// (one thread).
+const MILLION_CASES: [(&str, f64, f64); 5] = [
+    ("million_top10_amount", 50.0, 300.0),
+    ("million_top10_id_desc", 50.0, 300.0),
+    ("million_top10_customer", 50.0, 300.0),
+    ("million_profile", 100.0, 300.0),
+    ("million_distinct_note", 1000.0, 400.0),
+];
+
+/// The 1M x 12 query benchmark: `million_child` in a fresh process, each case against its
+/// limits.
+fn million_bench(scratch: &Scratch) {
+    let text = child(scratch, "million_child");
+    for (name, limit_ms, limit_mb) in MILLION_CASES {
+        let line = text
+            .lines()
+            .find_map(|l| l.strip_prefix(&format!("QUERY {name} ")))
+            .unwrap_or_else(|| panic!("{name} was not measured"));
+        let mut parts = line.split_whitespace().map(|v| v.parse::<f64>().ok());
+        let (ms, peak) = (parts.next().flatten().unwrap(), parts.next().flatten());
+        bench(&format!("{name}_ms"), ms, "ms", Some(limit_ms));
+        match peak {
+            Some(mb) => bench(&format!("{name}_peak_rss_mb"), mb, "MB", Some(limit_mb)),
+            None => println!("BENCH {name}_peak_rss_mb: not measured (no /proc)"),
+        }
+        assert!(ms <= limit_ms, "{name} took {ms} ms, past {limit_ms} ms");
+        if let Some(mb) = peak {
+            assert!(mb <= limit_mb, "{name}'s peak was {mb} MB, past {limit_mb} MB");
+        }
+    }
+}
+
+/// `million_bench`'s child process: opens the 1M x 12 export (imported by `import_child`),
+/// and runs each case of `MILLION_CASES`, printing `QUERY <name> <median ms> [<peak MB>]`
+/// (the median of 7 after one warm-up, the chunk cache warm). Does nothing unless
+/// `OOXML_DATA_BENCH_IMPORT` names a scratch directory.
+#[test]
+#[ignore = "run by the benchmark as its own process"]
+fn million_child() {
+    use ooxml_data::query::{self, Query, Scan, SortKey};
+    let Some(dir) = std::env::var_os(IMPORT_CHILD) else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(dir);
+    let cache = ooxml_data::CacheDir::new(dir.join("imports"), Limits::default()).unwrap();
+    let csv = ooxml_data::Import::new(ooxml_data::Format::Csv);
+    let store = cache.import_path(&dir.join("export.csv"), &csv).unwrap().store;
+    let store = &store;
+    let chunks = ChunkCache::from_limits(&Limits::default());
+    let scan = Scan::new(&chunks);
+    let top10 = |column: &'static str, desc: bool| {
+        move || {
+            let q = Query {
+                columns: Vec::new(),
+                filter: Vec::new(),
+                sort: vec![SortKey {
+                    column: column.into(),
+                    desc,
+                }],
+                offset: 0,
+                limit: 10,
+            };
+            let found = query::select(store, "root", &q, scan).unwrap();
+            assert_eq!((found.total, found.rows.len()), (ROWS as u64, 10));
+        }
+    };
+    let cases: Vec<Case<'_>> = vec![
+        ("million_top10_amount", Box::new(top10("amount", true))),
+        ("million_top10_id_desc", Box::new(top10("id", true))),
+        ("million_top10_customer", Box::new(top10("customer", false))),
+        (
+            "million_profile",
+            Box::new(move || {
+                let found = query::profile(store, "root", &[], 10_000, scan).unwrap();
+                assert_eq!(found.columns.len(), 12);
+            }),
+        ),
+        (
+            "million_distinct_note",
+            Box::new(move || {
+                let found = query::distinct(store, "root", "note", &[], (50, 100_000), scan).unwrap();
+                assert!(found.at_least && found.values.len() == 50);
+            }),
+        ),
+    ];
+    println!();
+    for (name, run) in &cases {
+        run();
+        let reset = reset_peak();
+        let times = (0..7)
+            .map(|_| {
+                let start = Instant::now();
+                run();
+                start.elapsed()
+            })
+            .collect();
+        let peak = if reset {
+            peak_mb().map(|mb| format!(" {mb}")).unwrap_or_default()
+        } else {
+            String::new()
+        };
+        println!("QUERY {name} {}{peak}", ms(median(times)));
+    }
 }

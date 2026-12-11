@@ -8,6 +8,7 @@
 
 mod combine;
 mod explore;
+mod names;
 mod open;
 mod query;
 
@@ -20,6 +21,7 @@ use ooxml_tools::{
     ArgPath, Done, Failure, Limits, Refusal, ToolArgs, ToolError, ToolResult, ToolSpec, TryCall, WayOut,
 };
 use serde_json::{Map, Value};
+use std::cell::RefCell;
 use std::sync::Arc;
 
 /// The data tools this crate serves, in order.
@@ -41,6 +43,9 @@ pub(crate) struct Call<'a> {
     pub arguments: Map<String, Value>,
     pub limits: &'a Limits,
     pub cancel: Option<&'a CancelToken>,
+    /// A column the call named in another case, and the one it meant: set by a refusal,
+    /// the call is run again with it (tool rule 1).
+    pub case_fix: RefCell<Option<(String, String)>>,
 }
 
 impl Call<'_> {
@@ -229,13 +234,7 @@ impl Call<'_> {
                 self.names_or_retry(tables),
             )
             .at("table"),
-            QueryError::NoColumn { table, column, columns } => ToolError::refusal(
-                Refusal::NotFound,
-                format!("no column {column:?} in table {table:?}"),
-                self.names_or_retry(columns),
-            )
-            .at(self.field_naming(&column))
-            .with_detail("column", Value::from(column)),
+            QueryError::NoColumn { table, column, columns } => self.no_column(&table, column, columns),
             QueryError::WrongOp { column, op, kind, ops } => ToolError::refusal(
                 Refusal::InvalidArguments,
                 format!("{op} does not apply to column {column:?} ({kind})"),
@@ -286,6 +285,37 @@ impl Call<'_> {
         }
     }
 
+    /// No column `column` in `table` (of `columns`): one in another case is noted for the
+    /// call to run again with (rule 1); else the closest name, and the call with it, or the
+    /// names (rule 2).
+    fn no_column(&self, table: &str, column: String, columns: Vec<String>) -> ToolError {
+        let field = self.field_naming(&column);
+        if let Some(meant) = names::case_match(&column, &columns) {
+            *self.case_fix.borrow_mut() = Some((column.clone(), meant));
+        }
+        let error = match names::did_you_mean(&column, &columns) {
+            Some(meant) => {
+                let call = TryCall {
+                    tool: self.tool.to_owned(),
+                    arguments: names::renamed(&self.arguments, &column, &meant),
+                    fill: Vec::new(),
+                };
+                ToolError::refusal(
+                    Refusal::NotFound,
+                    format!("no column {column:?} in table {table:?}: did you mean {meant:?}?"),
+                    WayOut::call(call),
+                )
+                .with_detail("did_you_mean", Value::from(meant))
+            }
+            None => ToolError::refusal(
+                Refusal::NotFound,
+                format!("no column {column:?} in table {table:?}"),
+                self.names_or_retry(columns),
+            ),
+        };
+        error.at(field).with_detail("column", Value::from(column))
+    }
+
     /// Join keys whose types do not compare: both columns and their types, and `on` to fill.
     fn key_types(&self, (left, left_kind): (String, &str), (right, right_kind): (String, &str)) -> ToolError {
         ToolError::refusal(
@@ -307,10 +337,10 @@ impl Call<'_> {
     /// that takes it (a shorter pattern is the call without its regex; every other limit asks
     /// for a narrower filter).
     fn limit(&self, message: String, limit: &str, max: u64, found: Option<u64>) -> ToolError {
-        let way_out = if limit == "max_pattern_chars" {
-            self.without_regex()
-        } else {
-            self.with_filter_to_fill()
+        let way_out = match limit {
+            "max_pattern_chars" => self.without_regex(),
+            "max_groups" => self.fewer_groups().unwrap_or_else(|| self.with_filter_to_fill()),
+            _ => self.with_filter_to_fill(),
         };
         let error = ToolError::failure(Failure::Limit, message)
             .with_way_out(WayOut::call(way_out))
@@ -321,6 +351,32 @@ impl Call<'_> {
             Some(found) => error.with_detail("given", Value::from(found)),
             None => error,
         }
+    }
+
+    /// A grouping past its most groups, said as a call that runs: by one column, that
+    /// column's most frequent values (`data_distinct`, the largest groups' row counts); by
+    /// more, the grouping without its last column.
+    fn fewer_groups(&self) -> Option<TryCall> {
+        let by: Vec<Value> = match self.arguments.get("group_by")? {
+            Value::Array(items) => items.clone(),
+            one => vec![one.clone()],
+        };
+        if let [one] = by.as_slice() {
+            let mut arguments = Map::new();
+            for field in ["export", "table", "where"] {
+                if let Some(value) = self.arguments.get(field) {
+                    arguments.insert(field.to_owned(), value.clone());
+                }
+            }
+            arguments.insert("column".to_owned(), one.clone());
+            return Some(TryCall {
+                tool: "data_distinct".to_owned(),
+                arguments,
+                fill: Vec::new(),
+            });
+        }
+        let fewer = by.get(..by.len().saturating_sub(1))?.to_vec();
+        Some(self.with(&["cursor"], &[("group_by", Value::from(fewer))]))
     }
 
     /// The call with one more filter, its column and value examples to replace.
@@ -415,7 +471,7 @@ impl Call<'_> {
 fn taken<T: ToolArgs>(
     call: &mut Call<'_>,
     arguments: Value,
-    run: impl FnOnce(&T, &Call<'_>, &mut Vec<String>) -> Result<ToolResult<Value>, ToolError>,
+    run: impl Fn(&T, &Call<'_>, &mut Vec<String>) -> Result<ToolResult<Value>, ToolError>,
 ) -> ToolResult<Value> {
     // Taken once: the handler reads it typed, and a way out repeats it as taken.
     let taken = T::spec().accept(arguments).and_then(|accepted| {
@@ -430,10 +486,30 @@ fn taken<T: ToolArgs>(
     call.arguments = accepted.arguments;
     let mut notes = accepted.notes;
     let mut result = run(&args, call, &mut notes).unwrap_or_else(ToolResult::failed);
+    // A column named in another case: the call again with the column it meant, while each
+    // run fixes one more (a call names a handful of columns).
+    for _ in 0..MAX_CASE_FIXES {
+        let Some((asked, meant)) = call.case_fix.take() else {
+            break;
+        };
+        let arguments = names::renamed(&call.arguments, &asked, &meant);
+        let Ok(args) = T::from_object(&arguments, ArgPath::ROOT) else {
+            break;
+        };
+        call.arguments = arguments;
+        notes.push(format!("column {asked:?} read as {meant:?}"));
+        result = run(&args, call, &mut notes).unwrap_or_else(ToolResult::failed);
+    }
     notes.append(&mut result.warnings);
+    // A run again repeats the notes of the one before (an export opened stays opened).
+    let mut seen = std::collections::HashSet::new();
+    notes.retain(|n| seen.insert(n.clone()));
     result.warnings = notes;
     result
 }
+
+/// The most columns named in another case one call fixes.
+const MAX_CASE_FIXES: usize = 8;
 
 impl DataSession {
     /// The data tools' definitions, in [`TOOLS`]' order.
@@ -467,6 +543,7 @@ impl DataSession {
             arguments: arguments.as_object().cloned().unwrap_or_default(),
             limits,
             cancel,
+            case_fix: RefCell::default(),
         };
         let mut result = match tool {
             "data_open" => taken::<DataOpen>(&mut call, arguments, open::data_open),
@@ -523,13 +600,18 @@ mod tests {
     }
 
     fn mapped(arguments: Value, error: QueryError) -> Value {
+        mapped_for("data_query", arguments, error)
+    }
+
+    fn mapped_for(tool: &str, arguments: Value, error: QueryError) -> Value {
         let (s, dir) = session();
         let call = Call {
             session: &s,
-            tool: "data_query",
+            tool,
             arguments: arguments.as_object().cloned().unwrap(),
             limits: &Limits::DEFAULT,
             cancel: None,
+            case_fix: RefCell::default(),
         };
         let json = call.query_error("orders.csv", error).to_json();
         let _ = std::fs::remove_dir_all(dir);
@@ -625,5 +707,36 @@ mod tests {
         );
         assert_eq!(try_call["fill"], json!(["where[1].column", "where[1].value"]), "{e}");
         assert!(try_call["arguments"].get("cursor").is_none(), "{e}");
+    }
+
+    #[test]
+    fn too_many_groups_is_said_as_a_call_that_runs() {
+        let limit = || QueryError::Limit {
+            limit: "max_groups",
+            max: 100_000,
+            found: None,
+            way_out: "add a where condition, or group by fewer columns",
+        };
+        let filter = json!({"column": "region", "op": "eq", "value": "north"});
+        // By one column: its most frequent values, the largest groups.
+        let e = mapped_for(
+            "data_group",
+            json!({"export": "orders.csv", "group_by": ["customer"], "where": [filter], "cursor": "x"}),
+            limit(),
+        );
+        assert_eq!(
+            e["try_call"],
+            json!({"tool": "data_distinct",
+                   "arguments": {"export": "orders.csv", "where": [filter], "column": "customer"}}),
+            "{e}"
+        );
+        // By two: by the first only.
+        let e = mapped_for(
+            "data_group",
+            json!({"export": "orders.csv", "group_by": ["region", "customer"]}),
+            limit(),
+        );
+        assert_eq!(e["try_call"]["arguments"]["group_by"], json!(["region"]), "{e}");
+        assert!(e["try_call"].get("fill").is_none(), "{e}");
     }
 }

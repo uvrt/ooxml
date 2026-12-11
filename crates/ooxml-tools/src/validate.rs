@@ -451,8 +451,13 @@ fn string(
             return numeric(&any, false, &Schema::new(Kind::Number(any.clone())), value, at);
         }
     }
+    if node.or_bool && value.is_boolean() {
+        return Ok(value.clone());
+    }
     let Value::String(text) = value else {
-        let what = if node.or_number {
+        let what = if node.or_number && node.or_bool {
+            "must be a number, true, false or a string"
+        } else if node.or_number {
             "must be a number or a string"
         } else if node.or_integer.is_some() {
             "must be a whole number or a string"
