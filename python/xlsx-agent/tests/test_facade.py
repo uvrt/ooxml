@@ -1,7 +1,9 @@
 """xlsx-agent as the facade over the Rust host (Phase 4, S3).
 
 - The definitions a toolbox of workbooks sends are xlsx-agent 0.1.43's, byte for byte, for
-  every provider (the frozen reference's, ``crates/ooxml-oracle/frozen/xlsx-agent/definitions``).
+  every provider (the frozen reference's, ``crates/ooxml-oracle/frozen/xlsx-agent/definitions``),
+  but the tools a registered decision changed (``changed-definitions.toml``), held by the
+  committed specs (test_tool_specs.py) instead.
 - A workbook opens, saves and closes on the host byte for byte: every part as the file stored it.
 - Every workbook tool is refused as not supported (decision D1's shape) and changes nothing.
 - The application's configuration is checked for its form by the host; a workbook it would
@@ -44,12 +46,78 @@ def toolbox():
         yield box
 
 
-@pytest.mark.parametrize("name", sorted(SENT))
-def test_the_definitions_are_xlsx_agent_0_1s_byte_for_byte(toolbox, name):
+#: The tools a registered decision changed since 0.1, each with its decision id
+#: (crates/ooxml-oracle/changed-definitions.toml, decisions.toml): left out of the comparison,
+#: held by the committed specs (test_tool_specs.py) instead (as pptx-agent's test_facade.py).
+def changed(library: str) -> dict[str, str]:
+    """The file's ``[library]`` table, ``tool = "decision id"`` per line."""
+    out, table = {}, None
+    listed = ROOT / "crates" / "ooxml-oracle" / "changed-definitions.toml"
+    for line in listed.read_text(encoding="utf-8").splitlines():
+        line = line.split("#", 1)[0].strip()
+        if line.startswith("["):
+            table = line.strip("[]").strip()
+        elif "=" in line and table == library:
+            tool, decision = (part.strip() for part in line.split("=", 1))
+            out[tool] = decision.strip('"')
+    return out
+
+
+CHANGED = changed("xlsx")
+
+
+def _name(definition: dict) -> str:
+    return definition.get("name") or definition.get("function", {}).get("name", "")
+
+
+def _kept(value: Any) -> Any:
+    """``value`` without the changed tools' definitions, at any depth (a provider's namespace
+    holds its group's tools)."""
+    if isinstance(value, list):
+        return [_kept(v) for v in value if not (isinstance(v, dict) and _name(v) in CHANGED)]
+    if isinstance(value, dict):
+        return {k: _kept(v) for k, v in value.items()}
+    return value
+
+
+def _named(value: Any, tool: str | None = None) -> list:
+    """Every definition in ``value`` (its namespaces' too), in order; ``tool``'s only where given."""
+    out = []
+    if isinstance(value, list):
+        for item in value:
+            out.extend(_named(item, tool))
+    elif isinstance(value, dict):
+        if _name(value) and value.get("type") != "namespace" and tool in (None, _name(value)):
+            out.append(value)
+        for item in value.values():
+            if isinstance(item, list):
+                out.extend(_named(item, tool))
+    return out
+
+
+def _sent_and_frozen(toolbox, name: str) -> tuple[list, list]:
     provider = name.split(".")[0]
     sent = toolbox.definitions(provider) if SENT[name] else toolbox.definitions(provider, defer=False)
-    text = json.dumps(sent, indent=1, ensure_ascii=False) + "\n"
-    assert text == (FROZEN / f"{name}.json").read_text(encoding="utf-8")
+    return sent, json.loads((FROZEN / f"{name}.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("name", sorted(SENT))
+def test_the_definitions_are_xlsx_agent_0_1s_byte_for_byte(toolbox, name):
+    sent, frozen = _sent_and_frozen(toolbox, name)
+    # every tool still sent, in its place; the changed ones held by the committed specs
+    assert [_name(d) for d in _named(sent)] == [_name(d) for d in _named(frozen)]
+    assert (json.dumps(_kept(sent), indent=1, ensure_ascii=False)
+            == json.dumps(_kept(frozen), indent=1, ensure_ascii=False))
+
+
+@pytest.mark.parametrize("tool", sorted(CHANGED))
+def test_a_tool_listed_as_changed_still_differs_from_0_1(toolbox, tool):
+    # (a deferred variant may send a changed tool as 0.1 did: one variant that differs is enough)
+    differs = []
+    for name in SENT:
+        sent, frozen = _sent_and_frozen(toolbox, name)
+        differs.append(_named(sent, tool) != _named(frozen, tool))
+    assert any(differs), f"{tool} is 0.1's again: take it out of changed-definitions.toml"
 
 
 def _parts(data: bytes) -> dict[str, bytes]:
