@@ -1,1 +1,1 @@
-Join two tables, of one export or two, by key columns (on) or a child table with its parent; then filter, sort, page. at: [left row, right row] from 1, null: no match.
+Join two tables (one export or two) by key columns, or a child with its parent; then filter, sort, page. at: [left row, right row] from 1, null: no match.

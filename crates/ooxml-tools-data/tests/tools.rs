@@ -493,14 +493,14 @@ fn the_definitions_cost_what_the_plan_said() {
         ("data_open", 414),
         ("data_query", 543),
         ("data_profile", 172),
-        ("data_distinct", 373),
-        ("data_search", 224),
-        ("data_group", 566),
-        ("data_join", 588),
+        ("data_distinct", 355),
+        ("data_search", 214),
+        ("data_group", 523),
+        ("data_join", 545),
         ("data_close", 76),
     ];
-    let mut total = 0;
-    for (spec, (name, estimated)) in DataSession::specs().iter().zip(expected) {
+    let mut found = Vec::new();
+    for spec in DataSession::specs() {
         let cost = spec.cost(None);
         println!(
             "{}: {} chars, {} estimated, {:.0} counted",
@@ -509,11 +509,13 @@ fn the_definitions_cost_what_the_plan_said() {
             cost.estimated,
             cost.counted()
         );
-        assert_eq!((spec.name.as_str(), cost.estimated), (name, estimated), "{cost:?}");
-        total += cost.estimated;
+        found.push((spec.name.clone(), cost.estimated));
     }
+    let total: u64 = found.iter().map(|(_, n)| n).sum();
     println!("all: {total} estimated");
-    assert_eq!(total, 2_956);
+    let expected: Vec<(String, u64)> = expected.iter().map(|(n, e)| ((*n).to_owned(), *e)).collect();
+    assert_eq!(found, expected);
+    assert_eq!(total, 2_842);
 }
 
 /// Made-up departments: two of the staff's, and one nobody is in.

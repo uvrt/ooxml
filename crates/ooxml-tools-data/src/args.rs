@@ -191,13 +191,13 @@ pub struct DataDistinct {
     pub table: Option<String>,
     /// Column name.
     pub column: String,
-    /// Only rows meeting these filters, as data_query's.
+    /// Filters, as data_query's.
     #[arg(rename = "where", single_as_list)]
     pub where_: Option<Vec<DataWhere>>,
-    /// Values per page. Default 50, at most 500.
+    /// Default 50, at most 500.
     #[arg(minimum = 1, maximum = 500)]
     pub limit: Option<i64>,
-    /// next_cursor of the previous page, with the same call.
+    /// The previous page's next_cursor.
     pub cursor: Option<String>,
 }
 
@@ -211,10 +211,10 @@ pub struct DataSearch {
     pub text: String,
     /// text is a regular expression (text columns only). Default false.
     pub regex: Option<bool>,
-    /// Hits per page. Default 50, at most 500.
+    /// Default 50, at most 500.
     #[arg(minimum = 1, maximum = 500)]
     pub limit: Option<i64>,
-    /// next_cursor of the previous page, with the same call.
+    /// The previous page's next_cursor.
     pub cursor: Option<String>,
 }
 
@@ -235,7 +235,7 @@ pub struct DataMeasure {
     /// sum, mean: numbers only.
     #[arg(rename = "fn", value_alias("avg", "mean"), value_alias("average", "mean"))]
     pub fn_: DataFn,
-    /// None: count of rows.
+    /// None with count: rows.
     pub column: Option<String>,
 }
 
@@ -247,22 +247,22 @@ pub struct DataGroup {
     pub export: String,
     /// Table. Default root.
     pub table: Option<String>,
-    /// Columns whose values make a group. Default none: one group.
+    /// Default none: one group.
     #[arg(single_as_list, alias = "by")]
     pub group_by: Option<Vec<String>>,
     /// Default count of rows.
     #[arg(single_as_list)]
     pub measures: Option<Vec<DataMeasure>>,
-    /// Only rows meeting these filters, as data_query's.
+    /// Filters, as data_query's.
     #[arg(rename = "where", single_as_list)]
     pub where_: Option<Vec<DataWhere>>,
-    /// By a group_by column or a measure (count, sum(amount)). Default group_by.
+    /// By group_by or a measure (count, sum(amount)).
     #[arg(single_as_list)]
     pub sort: Option<Vec<DataSort>>,
-    /// Groups per page. Default 50, at most 500.
+    /// Default 50, at most 500.
     #[arg(minimum = 1, maximum = 500)]
     pub limit: Option<i64>,
-    /// next_cursor of the previous page, with the same call.
+    /// The previous page's next_cursor.
     pub cursor: Option<String>,
 }
 
@@ -278,30 +278,30 @@ pub enum DataJoinKind {
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
 #[tool(name = "data_join", description = include_str!("data_join.md"))]
 pub struct DataJoin {
-    /// Left export (orders.csv, q3.zip/orders.csv).
+    /// An export (orders.csv, q3.zip/orders.csv).
     pub left: String,
-    /// Its table. Default root.
+    /// Default root.
     pub left_table: Option<String>,
     /// Right export. Default left.
     pub right: Option<String>,
-    /// Its table. Default root.
+    /// Default root.
     pub right_table: Option<String>,
-    /// Key pairs [left column, right column]. Default: a child table with its parent.
+    /// [left column, right column] pairs. Default: child with parent.
     pub on: Option<Vec<Vec<String>>>,
     /// Default inner.
     pub kind: Option<DataJoinKind>,
-    /// Columns to give; left.x/right.x where both have x. Default all.
+    /// Default all; left.x/right.x where both have x.
     #[arg(single_as_list)]
     pub columns: Option<Vec<String>>,
-    /// Filters of joined rows, as data_query's.
+    /// Filters, as data_query's.
     #[arg(rename = "where", single_as_list)]
     pub where_: Option<Vec<DataWhere>>,
-    /// Sort keys, first decides first. Blanks last.
+    /// As data_query's.
     #[arg(single_as_list)]
     pub sort: Option<Vec<DataSort>>,
-    /// Rows per page. Default 50, at most 500.
+    /// Default 50, at most 500.
     #[arg(minimum = 1, maximum = 500)]
     pub limit: Option<i64>,
-    /// next_cursor of the previous page, with the same call.
+    /// The previous page's next_cursor.
     pub cursor: Option<String>,
 }
