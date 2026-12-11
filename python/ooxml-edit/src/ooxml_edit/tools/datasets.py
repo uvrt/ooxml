@@ -200,7 +200,10 @@ class Dataset:
     mapping that works each value out when first asked for (a ``Mapping`` other than a
     ``dict``; ``None`` for a value that turns out to be its text): it is kept as given, a
     row slice a view of it, and it must pickle (working its values out then, say).  Not
-    compared.
+    compared.  ``provenance``: how the producer made it, in words any reader may show -- a
+    data tool's ``{"tool", "arguments", "file", "key", "table", "matched"}`` (the recipe: the
+    call, the export, its content key and table, the rows matched); ``None`` when not said.
+    Not compared.
     :meth:`from_records` makes one of records, as Python code has them.
     """
 
@@ -214,6 +217,7 @@ class Dataset:
     formats: tuple[str | None, ...] | None = field(default=None, compare=False)
     markdown: Mapping[tuple[int, int], str] | None = field(default=None, compare=False,
                                                            repr=False)
+    provenance: Mapping[str, Any] | None = field(default=None, compare=False, repr=False)
 
     def __post_init__(self) -> None:
         columns = tuple(self.columns)
@@ -357,7 +361,7 @@ class Dataset:
             markdown = _Rows(self.markdown, first - 1, end) or None
         return Dataset(self.columns, self.rows[first - 1:end], sources=sources,
                        keys=self.keys, types=self.types, cache=self.cache,
-                       formats=self.formats, markdown=markdown)
+                       formats=self.formats, markdown=markdown, provenance=self.provenance)
 
 
 def _cache(counts: Any) -> dict[str, int] | None:

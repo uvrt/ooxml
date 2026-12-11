@@ -154,6 +154,11 @@ pub struct AppOnly {
     /// An undo or redo by scope: each step it took back or brought back, in states (what
     /// the application's refs of the document follow); empty for any other call.
     pub scoped: Vec<ScopedStep>,
+    /// The envelope leaves out the fields that say nothing (the data tools', which name no
+    /// document and change none: round 62, S1): `doc` and `version` when none,
+    /// `changed`, `created`, `removed`, `renamed`, `warnings` and `checks` when empty,
+    /// `next_cursor` when there is no next page.
+    pub lean: bool,
 }
 
 /// What a scoped undo or redo did to a document's states (ooxml-edit's `ScopedStep`): the
@@ -267,9 +272,14 @@ impl<T: ReplyData> ToolResult<T> {
                     .collect(),
             )
         };
+        let lean = self.app.lean;
         out.insert("ok".into(), Value::Bool(!self.is_error()));
-        out.insert("doc".into(), self.doc.as_deref().map_or(Value::Null, Value::from));
-        out.insert("version".into(), self.version.map_or(Value::Null, Value::from));
+        if !lean || self.doc.is_some() {
+            out.insert("doc".into(), self.doc.as_deref().map_or(Value::Null, Value::from));
+        }
+        if !lean || self.version.is_some() {
+            out.insert("version".into(), self.version.map_or(Value::Null, Value::from));
+        }
         let done = match &self.outcome {
             Outcome::Failed(error) => {
                 out.insert("error".into(), error.to_json());
@@ -281,20 +291,27 @@ impl<T: ReplyData> ToolResult<T> {
             Outcome::Done(done) => done,
         };
         out.insert("summary".into(), Value::from(done.summary.as_str()));
-        out.insert("changed".into(), strings(&done.changed));
-        out.insert("created".into(), strings(&done.created));
-        out.insert("removed".into(), strings(&done.removed));
-        out.insert("renamed".into(), pairs(&done.renamed));
-        out.insert("warnings".into(), strings(&self.warnings));
-        out.insert("checks".into(), Value::Object(done.checks.clone()));
+        let mut said = |key: &str, value: Value, empty: bool| {
+            if !(lean && empty) {
+                out.insert(key.into(), value);
+            }
+        };
+        said("changed", strings(&done.changed), done.changed.is_empty());
+        said("created", strings(&done.created), done.created.is_empty());
+        said("removed", strings(&done.removed), done.removed.is_empty());
+        said("renamed", pairs(&done.renamed), done.renamed.is_empty());
+        said("warnings", strings(&self.warnings), self.warnings.is_empty());
+        said("checks", Value::Object(done.checks.clone()), done.checks.is_empty());
         out.insert(
             "data".into(),
             done.data.as_ref().map_or(Value::Null, ReplyData::to_json),
         );
-        out.insert(
-            "next_cursor".into(),
-            done.next_cursor.as_deref().map_or(Value::Null, Value::from),
-        );
+        if !lean || done.next_cursor.is_some() {
+            out.insert(
+                "next_cursor".into(),
+                done.next_cursor.as_deref().map_or(Value::Null, Value::from),
+            );
+        }
         if !done.refs.is_empty() {
             out.insert("refs".into(), pairs(&done.refs));
         }
@@ -358,8 +375,12 @@ impl<T: ReplyData> ToolResult<T> {
         }
         let mut last = Map::new();
         last.insert("ok".into(), Value::Bool(!self.is_error()));
-        last.insert("doc".into(), self.doc.as_deref().map_or(Value::Null, Value::from));
-        last.insert("version".into(), self.version.map_or(Value::Null, Value::from));
+        if !self.app.lean || self.doc.is_some() {
+            last.insert("doc".into(), self.doc.as_deref().map_or(Value::Null, Value::from));
+        }
+        if !self.app.lean || self.version.is_some() {
+            last.insert("version".into(), self.version.map_or(Value::Null, Value::from));
+        }
         last.insert("truncated".into(), Value::from(truncated));
         python_dumps(&Value::Object(last))
     }
