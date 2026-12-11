@@ -1,0 +1,250 @@
+//! Owns: `data_query` (a table's rows that meet every filter, sorted, from an offset; rows
+//! in order with neither) and `data_profile` (each column's type, blanks, distinct values,
+//! least and greatest), each a page within the reply's budget: the columns named once, the
+//! values as rows, `from` saying where they come from, and what a page left out said with
+//! the total and the next page's cursor (tool rule 4).
+//!
+//! Must not: cut silently.
+
+use super::{done, Call};
+use crate::args::{DataOp, DataProfile, DataQuery, DataWhere};
+use crate::reply::{budget, cell, from, size, Cursor};
+use ooxml_data::query::{profile, select, Condition, Count, Op, Query, SortKey};
+use ooxml_tools::{Done, NumOrStr, ToolError, ToolResult};
+use serde_json::{Map, Value};
+
+/// Rows per page unless the call says.
+const ROWS: i64 = 50;
+
+/// Characters per text unless the call says.
+const TEXT_CHARS: i64 = 2_000;
+
+fn op(op: DataOp) -> Op {
+    match op {
+        DataOp::Eq => Op::Eq,
+        DataOp::In => Op::In,
+        DataOp::Gte => Op::Gte,
+        DataOp::Lte => Op::Lte,
+        DataOp::Contains => Op::Contains,
+        DataOp::ContainsAny => Op::ContainsAny,
+        DataOp::Regex => Op::Regex,
+        DataOp::Blank => Op::Blank,
+        DataOp::NotBlank => Op::NotBlank,
+        DataOp::IsTrue => Op::IsTrue,
+        DataOp::IsFalse => Op::IsFalse,
+    }
+}
+
+/// A filter as the engine takes it: one value or a list, whichever the call gave where
+/// the operator takes the other (rule 1, with a note).
+fn condition(w: &DataWhere, notes: &mut Vec<String>) -> Condition {
+    let op = op(w.op);
+    let given: Vec<String> = w.value.iter().chain(w.values.iter().flatten()).map(text).collect();
+    let values = match op {
+        Op::In | Op::ContainsAny => {
+            if w.values.is_none() && w.value.is_some() {
+                notes.push(format!("{}: value read as values", w.column));
+            }
+            given
+        }
+        Op::Blank | Op::NotBlank | Op::IsTrue | Op::IsFalse => Vec::new(),
+        _ => {
+            if w.value.is_none() && given.len() == 1 {
+                notes.push(format!("{}: values read as value", w.column));
+            }
+            given
+        }
+    };
+    Condition {
+        column: w.column.clone(),
+        op,
+        values,
+        loose: w.loose.unwrap_or(false),
+    }
+}
+
+/// A value as the engine reads it: a number as JSON writes it (`99`, `12.5`).
+fn text(value: &NumOrStr) -> String {
+    match value {
+        NumOrStr::Str(s) => s.clone(),
+        // (a whole number within f64's exact integers is written without a fraction)
+        NumOrStr::Num(x) if x.fract() == 0.0 && x.abs() < 9.0e15 => format!("{}", *x as i64),
+        NumOrStr::Num(x) => x.to_string(),
+    }
+}
+
+/// `n` as a count of the call's `i64` argument, within `1..=max`.
+fn count(n: Option<i64>, default: i64, max: i64) -> usize {
+    usize::try_from(n.unwrap_or(default).clamp(1, max)).unwrap_or(1)
+}
+
+/// What a page left out: the rows after it, and what stopped it (`limit`, or `chars`: the
+/// reply's budget); the texts it cut.
+fn cut(left: u64, by_chars: bool, texts: usize) -> Option<Value> {
+    let mut cut = Map::new();
+    if left > 0 {
+        cut.insert("rows".into(), Value::from(left));
+        cut.insert("by".into(), Value::from(if by_chars { "chars" } else { "limit" }));
+    }
+    if texts > 0 {
+        cut.insert("text".into(), Value::from(texts));
+    }
+    (!cut.is_empty()).then_some(Value::Object(cut))
+}
+
+/// `data_query`'s handler.
+pub(super) fn data_query(
+    args: &DataQuery,
+    call: &Call<'_>,
+    notes: &mut Vec<String>,
+) -> Result<ToolResult<Value>, ToolError> {
+    let opened = call.export(&args.export, notes)?;
+    let table = args.table.as_deref().unwrap_or(ooxml_data::format::ROOT);
+    let cursor = Cursor::of(&call.arguments);
+    let start = match cursor.read(args.cursor.as_deref(), call.with(&["cursor"], &[]))? {
+        Some(at) => at,
+        None => u64::try_from(args.offset.unwrap_or(0)).unwrap_or(0),
+    };
+    let query = Query {
+        columns: args.columns.clone().unwrap_or_default(),
+        filter: args.where_.iter().flatten().map(|w| condition(w, notes)).collect(),
+        sort: args
+            .sort
+            .iter()
+            .flatten()
+            .map(|s| SortKey {
+                column: s.column.clone(),
+                desc: s.desc.unwrap_or(false),
+            })
+            .collect(),
+        offset: start,
+        limit: count(args.limit, ROWS, 500),
+    };
+    let found = select(&opened.store, table, &query, call.scan()).map_err(|e| call.query_error(&opened.export, e))?;
+    let text_chars = count(args.text_chars, TEXT_CHARS, i64::MAX);
+
+    let mut data = Map::new();
+    let locale = call.session.locale_tag();
+    data.insert(
+        "from".into(),
+        from(&opened, table, found.source.rows, &found.source.readings, locale),
+    );
+    data.insert(
+        "columns".into(),
+        found.columns.iter().map(|c| Value::from(c.name.as_str())).collect(),
+    );
+    data.insert(
+        "types".into(),
+        found.columns.iter().map(|c| Value::from(c.kind.label())).collect(),
+    );
+    data.insert("total".into(), Value::from(found.total));
+    // Room for `rows`, `at`, `cut` and their punctuation.
+    let room = budget(call.limits).saturating_sub(size(&Value::Object(data.clone())) + 80);
+    let (mut rows, mut at, mut used, mut texts) = (Vec::new(), Vec::new(), 0, 0);
+    for (row, cells) in found.rows.iter().zip(&found.cells) {
+        let mut cut_here = 0;
+        let values: Value = cells.iter().map(|c| cell(c, text_chars, &mut cut_here)).collect();
+        let n = size(&values) + row.to_string().len() + 4;
+        if !rows.is_empty() && used + n > room {
+            break;
+        }
+        used += n;
+        texts += cut_here;
+        rows.push(values);
+        at.push(Value::from(row + 1));
+    }
+    let shown = rows.len() as u64;
+    data.insert("rows".into(), Value::from(rows));
+    data.insert("at".into(), Value::from(at));
+    let next = start.saturating_add(shown);
+    let left = found.total.saturating_sub(next);
+    if let Some(cut) = cut(left, (shown as usize) < found.rows.len(), texts) {
+        data.insert("cut".into(), cut);
+    }
+    let mut done_ = Done::new(format!("{shown} of {} rows of {} {table}", found.total, opened.export));
+    done_.total = Some(found.total);
+    if left > 0 && shown > 0 {
+        done_.next_cursor = Some(cursor.at(next));
+    }
+    done_.data = Some(Value::Object(data));
+    done(done_)
+}
+
+/// `data_profile`'s handler: every column asked for profiled, a page of them given.
+pub(super) fn data_profile(
+    args: &DataProfile,
+    call: &Call<'_>,
+    notes: &mut Vec<String>,
+) -> Result<ToolResult<Value>, ToolError> {
+    let opened = call.export(&args.export, notes)?;
+    let table = args.table.as_deref().unwrap_or(ooxml_data::format::ROOT);
+    let cursor = Cursor::of(&call.arguments);
+    let start = cursor
+        .read(args.cursor.as_deref(), call.with(&["cursor"], &[]))?
+        .unwrap_or(0);
+    let asked = args.columns.clone().unwrap_or_default();
+    let cap = call.session.limits().profile_cap;
+    let found =
+        profile(&opened.store, table, &asked, cap, call.scan()).map_err(|e| call.query_error(&opened.export, e))?;
+
+    let mut data = Map::new();
+    let locale = call.session.locale_tag();
+    data.insert(
+        "from".into(),
+        from(&opened, table, found.source.rows, &found.source.readings, locale),
+    );
+    data.insert(
+        "columns".into(),
+        ["column", "type", "blanks", "distinct", "min", "max"]
+            .into_iter()
+            .map(Value::from)
+            .collect(),
+    );
+    let room = budget(call.limits).saturating_sub(size(&Value::Object(data.clone())) + 80);
+    let (mut rows, mut used, mut texts) = (Vec::new(), 0, 0);
+    let total = found.columns.len() as u64;
+    for c in found.columns.iter().skip(usize::try_from(start).unwrap_or(usize::MAX)) {
+        let distinct = match c.distinct {
+            Count::Exact(n) => Value::from(n),
+            Count::Over(cap) => Value::from(format!(">{cap}")),
+        };
+        let mut cut_here = 0;
+        let row = Value::from(vec![
+            Value::from(c.column.name.as_str()),
+            Value::from(c.column.kind.label()),
+            Value::from(c.blanks),
+            distinct,
+            cell(&c.min, 200, &mut cut_here),
+            cell(&c.max, 200, &mut cut_here),
+        ]);
+        let n = size(&row) + 2;
+        if !rows.is_empty() && used + n > room {
+            break;
+        }
+        used += n;
+        texts += cut_here;
+        rows.push(row);
+    }
+    let shown = rows.len() as u64;
+    data.insert("rows".into(), Value::from(rows));
+    let next = start.saturating_add(shown);
+    let left = total.saturating_sub(next);
+    if let Some(mut cut) = cut(left, true, texts) {
+        if let Some(c) = cut.as_object_mut() {
+            if let Some(rows) = c.remove("rows") {
+                c.insert("columns".into(), rows);
+            }
+        }
+        data.insert("cut".into(), cut);
+    }
+    let mut done_ = Done::new(format!(
+        "Profiled {shown} of {total} columns of {} {table}",
+        opened.export
+    ));
+    done_.total = Some(total);
+    if left > 0 && shown > 0 {
+        done_.next_cursor = Some(cursor.at(next));
+    }
+    done_.data = Some(Value::Object(data));
+    done(done_)
+}

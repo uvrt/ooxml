@@ -45,6 +45,7 @@ members = [
     "crates/ooxml-raster",
     "crates/ooxml-word-pages",
     "crates/ooxml-data",
+    "crates/ooxml-tools-data",
     "xtask",
 ]
 # cargo-fuzz's layout: its own workspace, built with `cargo fuzz` (nightly).
@@ -119,6 +120,7 @@ ooxml-session = { path = "crates/ooxml-session" }
 ooxml-session-word = { path = "crates/ooxml-session-word" }
 ooxml-host = { path = "crates/ooxml-host" }
 ooxml-python-session = { path = "crates/ooxml-python-session" }
+ooxml-data = { path = "crates/ooxml-data" }
 read-fonts = { version = "0.47", default-features = false, features = ["std"] }
 # The versions resvg-py 0.5.0 links (its Cargo.lock), exactly, so a PNG drawn here is the
 # PNG Python draws (decision 7; DEPENDENCIES.md).  resvg-py's features less `svgz` (an SVG

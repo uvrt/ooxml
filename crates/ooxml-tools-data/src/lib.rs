@@ -1,0 +1,51 @@
+//! The data tools (data toolset step 5): CSV, TSV, JSON and NDJSON exports -- alone, or many
+//! in a zip among other documents -- queried by name, without loading them into a workbook.
+//!
+//! Owns: a session's exports ([`DataSession`]): the files a host registers by name
+//! ([`DataSession::register`]); the tools' definitions ([`args`], [`DataSession::specs`]) and
+//! their handlers ([`DataSession::run`]): `data_open`, `data_query` (which also reads rows by
+//! position), `data_profile` and `data_close`; reading a registered zip's members as streams
+//! (`archive`); and how replies are written within their budget (`reply`).
+//!
+//! # How files arrive
+//!
+//! The model never carries bytes or paths. The host's code registers a file or a zip under a
+//! name; the tools name what is registered (`orders.csv`), or a zip's member
+//! (`q3.zip/exports/orders.csv`). `data_open` reads one as the call says (its decimal mark,
+//! date order, column types: part of the store's content key); any other tool opens an
+//! export with the defaults when it is not open, and says so. The cache directory, the
+//! limits and the user's locale are the host's settings ([`DataSettings`]), never a tool's
+//! argument. A reply's `from.file` is the registered name or `<zip>/<member>`, never a host
+//! path.
+//!
+//! # An export is not a dataset
+//!
+//! A dataset (`ooxml_tools::datasets`, `d:<id>`) is a small table a call derived and the
+//! session keeps, immutable, its values each with their sources, stale when its source
+//! document changes. An export is a registered file read into a store on disk, found by its
+//! content (`key`): it never goes stale (a name registered again is a new export), and holds
+//! up to millions of rows, read a page at a time. The two share the words where the meaning
+//! is the same -- `from` (where it came from), `columns`, `types`, `rows` (a count) -- and
+//! nothing else. Column types are the store's (`int`, `float`, `date`, `timestamp`, `time`,
+//! `text`, `bool`), not a dataset's type labels.
+//!
+//! # A zip is read in memory, for now
+//!
+//! A registered zip's members are listed from its directory and each data member streamed --
+//! inflated as it is read, never whole, refused past its stated size. Until the file-backed
+//! zip reader lands, the zip's compressed bytes are read whole while it is opened (at most
+//! `DataLimits::max_archive_bytes`, 256 MiB), behind one trait that reader replaces.
+//!
+//! Must not: hold a lock while an export is read or a query runs; cut a reply silently
+//! (each page says what it left out, with the total and the next cursor); or be offered by a
+//! host before its exposure (phase 5, data step 5, PR 4).
+#![forbid(unsafe_code)]
+
+mod archive;
+pub mod args;
+mod reply;
+mod session;
+mod tools;
+
+pub use session::{DataLimits, DataSession, DataSettings};
+pub use tools::TOOLS;

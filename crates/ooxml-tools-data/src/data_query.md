@@ -1,0 +1,1 @@
+Rows of an export's table meeting every filter, sorted, from offset (none: rows in order). at: row numbers from 1; total: all matches; from: where they come from, how columns were read.

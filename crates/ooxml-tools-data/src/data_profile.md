@@ -1,0 +1,1 @@
+Each column of an export's table: type, blanks, distinct values, min, max, and how it was read. Paged by column.
