@@ -10,7 +10,7 @@
 
 use ooxml_data::ChunkCache;
 use ooxml_tools::Limits;
-use ooxml_tools_data::{DataSession, DataSettings};
+use ooxml_tools_data::{DataSession, DataSettings, RegisterOptions};
 use serde_json::json;
 use std::fmt::Write as _;
 use std::path::Path;
@@ -148,7 +148,7 @@ fn envelope_memory_child() {
     };
     let (export, cache) = target.split_once('\n').unwrap();
     let s = DataSession::new(DataSettings::new(cache), Arc::new(ChunkCache::new(1 << 22))).unwrap();
-    s.register("orders.json", export).unwrap();
+    s.register("orders.json", export, RegisterOptions::default()).unwrap();
     let opened = s.run("data_open", json!({"export": "orders.json"}), &Limits::DEFAULT, None);
     assert!(!opened.is_error(), "{:?}", opened.to_json());
     if let Ok(status) = std::fs::read_to_string("/proc/self/status") {

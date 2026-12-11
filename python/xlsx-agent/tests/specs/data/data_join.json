@@ -14,6 +14,10 @@
     "description": "The previous page's next_cursor.",
     "type": "string"
    },
+   "id": {
+    "description": "Keep all matches (first limit if given) as d:<id>.",
+    "type": "string"
+   },
    "kind": {
     "description": "Default inner.",
     "enum": [

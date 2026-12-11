@@ -1,0 +1,1 @@
+- `Toolbox(locale="nl-BE")` and `session(locale=...)` take a BCP 47 tag, as the data tools' notes said. Before, a tag raised `ArgumentTypeError`. For documents, a tag alone is `Locale(language=tag)`, with en-US's separators and date order; for the data tools, it gives the tag's ways from the CLDR.

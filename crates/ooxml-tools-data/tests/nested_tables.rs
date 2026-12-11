@@ -8,7 +8,7 @@
 
 use ooxml_data::ChunkCache;
 use ooxml_tools::Limits;
-use ooxml_tools_data::{DataSession, DataSettings};
+use ooxml_tools_data::{DataSession, DataSettings, RegisterOptions};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -34,7 +34,7 @@ impl Scratch {
         let s = DataSession::new(DataSettings::new(dir.join("cache")), Arc::new(ChunkCache::new(1 << 22))).unwrap();
         for (file, text) in files {
             std::fs::write(dir.join(file), text).unwrap();
-            s.register(file, dir.join(file)).unwrap();
+            s.register(file, dir.join(file), RegisterOptions::default()).unwrap();
         }
         Self(dir, s)
     }
@@ -62,7 +62,7 @@ fn an_envelopes_records_table_is_read_by_default_and_listed() {
     assert_eq!(rows["data"]["from"]["table"], "root.value", "{rows}");
     assert_eq!(rows["data"]["rows"], json!([[1, "Ann"], [2, "Bo"], [3, "Cy"]]));
     let grouped = s.run("data_group", json!({"export": "orders.json", "group_by": "customer"}));
-    assert_eq!(grouped["data"]["total"], 3, "{grouped}");
+    assert_eq!(grouped["total"], 3, "{grouped}");
     // The root is still there by name; a flat export has no default_table but its root.
     let root = s.run("data_query", json!({"export": "orders.json", "table": "root"}));
     assert_eq!(root["data"]["rows"], json!([[3, 3, null]]), "{root}");
@@ -112,7 +112,7 @@ fn a_table_is_named_by_its_unique_last_parts() {
             json!({"export": "orders.json", "table": name, "columns": "sku"}),
         );
         assert_eq!(rows["data"]["from"]["table"], "root.value.lines", "{name}: {rows}");
-        assert_eq!(rows["data"]["total"], 3);
+        assert_eq!(rows["total"], 3);
     }
     // Several end so: refused, with their full names.
     let err = s.run(
@@ -129,7 +129,7 @@ fn a_table_is_named_by_its_unique_last_parts() {
         "data_distinct",
         json!({"export": "stock.json", "table": "bins.items", "column": "k"}),
     );
-    assert_eq!(rows["data"]["total"], 1, "{rows}");
+    assert_eq!(rows["total"], 1, "{rows}");
     // None end so: every table, by its full name. A part must be whole.
     let err = s.run("data_query", json!({"export": "orders.json", "table": "ines"}));
     assert_eq!(err["error"]["code"], "not_found", "{err}");

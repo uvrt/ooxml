@@ -119,7 +119,6 @@ pub(super) fn data_group(
         .chain(found.measures.iter().map(|m| Value::from(m.as_str())))
         .collect();
     data.insert("columns".into(), Value::from(columns));
-    data.insert("total".into(), Value::from(found.total));
     data.insert("matched".into(), Value::from(found.rows));
     let blanks: Map<String, Value> = found
         .measures
@@ -153,7 +152,11 @@ pub(super) fn data_group(
     };
     data.insert("rows".into(), Value::from(rows));
     let summary = format!("{} of {} groups of {} {table}", page.shown, found.total, opened.export);
-    done(paged(data, &page, summary))
+    let mut done_ = paged(data, &page, summary);
+    if let Some(keep) = super::keep::wanted(call, args.id.as_deref())? {
+        keep.grouping(&mut done_, (&opened, table), &grouping, (&found, args.limit))?;
+    }
+    done(done_)
 }
 
 /// `on` as the call meant it, before it is checked (rule 1): one name for the same column
@@ -261,7 +264,6 @@ fn join_head(
             .map(|c| Value::from(c.column.kind.label()))
             .collect(),
     );
-    data.insert("total".into(), Value::from(found.total));
     data
 }
 
@@ -338,6 +340,20 @@ pub(super) fn data_join(
         page.shown, found.total, left.export, right.export
     );
     let mut done_ = paged(data, &page, summary);
+    if let Some(keep) = super::keep::wanted(call, args.id.as_deref())? {
+        let rows = keep.rows(found.columns.len(), found.total, args.limit)?;
+        let all = if start == 0 && found.rows.len() >= rows {
+            found
+        } else {
+            let all = Join {
+                offset: 0,
+                limit: rows,
+                ..spec
+            };
+            join(sides.0, sides.1, &all, call.scan()).map_err(|e| call.query_error(&left.export, e))?
+        };
+        keep.joined(&mut done_, (&left, ltable), (&right, rtable), &all)?;
+    }
     if texts > 0 {
         done_.warnings.push(format!(
             "{texts} texts cut at {TEXT_CHARS} characters: data_query reads them whole (text_chars)"

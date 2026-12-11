@@ -114,4 +114,10 @@ pub trait DatasetAccess: Send + Sync {
     /// open document or dataset; `limit` over the values a dataset may hold, or when the
     /// session would keep over its limit of datasets.
     fn define(&self, definition: Definition, field: &str) -> Result<String, ToolError>;
+
+    /// The values (rows times columns) one dataset may hold ([`Definition`]s past it are
+    /// refused), so a producer can stop reading past it; `None`: the session did not say.
+    fn max_cells(&self) -> Option<usize> {
+        None
+    }
 }

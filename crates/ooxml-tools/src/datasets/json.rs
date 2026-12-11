@@ -1,6 +1,7 @@
 //! Owns: a [`Dataset`] as JSON, both ways (design phase 3, decision D3: the application's
 //! host keeps its datasets in the Rust session through a binding, and reads them back):
-//! `{"columns", "rows", "sources", "keys", "types", "cache", "formats", "markdown"}`, each
+//! `{"columns", "rows", "sources", "keys", "types", "cache", "formats", "markdown"}` and,
+//! when its producer said how it was made, `"provenance"`, each
 //! value as [`Cell::to_json`] writes it, the Markdown a list of `[row, column, text]`.
 //!
 //! Must not: carry what the producer keeps for itself (its detail, which no other library
@@ -65,11 +66,14 @@ impl Dataset {
                     .collect()
             }),
         );
+        if let Some(provenance) = &self.provenance {
+            out.insert("provenance".into(), Value::Object(provenance.clone()));
+        }
         out
     }
 
     /// A dataset read from JSON as [`Dataset::to_json`] writes it (`sources`, `keys`,
-    /// `types`, `cache`, `formats` and `markdown` may be left out or `null`).
+    /// `types`, `cache`, `formats`, `markdown` and `provenance` may be left out or `null`).
     ///
     /// # Errors
     /// A field of the wrong shape, or a dataset its checks refuse ([`Dataset::new`] and the
@@ -123,6 +127,12 @@ impl Dataset {
         }
         if let Some(markdown) = present("markdown") {
             dataset = dataset.with_markdown(markdown_of(markdown)?)?;
+        }
+        if let Some(provenance) = present("provenance") {
+            let provenance = provenance
+                .as_object()
+                .ok_or_else(|| DatasetError("a dataset's provenance is a JSON object".into()))?;
+            dataset = dataset.with_provenance(provenance.clone());
         }
         Ok(dataset)
     }
@@ -210,6 +220,22 @@ mod tests {
         let again = Dataset::from_json(&Value::Object(dataset.to_json())).unwrap();
         assert_eq!(again, dataset);
         assert_eq!(again.formats(), dataset.formats());
+    }
+
+    #[test]
+    fn provenance_reads_back_and_is_left_out_when_not_said() {
+        let given = json!({"columns": ["a"], "rows": [[1]], "sources": null, "keys": 0, "types": null,
+            "cache": null, "formats": null, "markdown": null,
+            "provenance": {"tool": "data_query", "file": "made-up.csv", "table": "root"}});
+        let dataset = Dataset::from_json(&given).unwrap();
+        assert_eq!(
+            dataset.provenance().and_then(|p| p.get("tool")),
+            Some(&json!("data_query"))
+        );
+        assert_eq!(Value::Object(dataset.to_json()), given);
+        let bare = Dataset::from_json(&json!({"columns": ["a"], "rows": []})).unwrap();
+        assert!(bare.to_json().get("provenance").is_none());
+        assert!(Dataset::from_json(&json!({"columns": ["a"], "rows": [], "provenance": [1]})).is_err());
     }
 
     #[test]

@@ -4,7 +4,7 @@
 //! fields kept out of the model's JSON.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
-use ooxml_tools::{Done, Refusal, Timing, ToolError, ToolResult, TryCall, WayOut};
+use ooxml_tools::{Done, Outcome, Refusal, Timing, ToolError, ToolResult, TryCall, WayOut};
 use serde_json::{json, Map, Value};
 
 fn sample() -> ToolResult {
@@ -44,6 +44,39 @@ fn the_envelope_is_todays() {
     assert_eq!(
         failed.to_text(None),
         r#"{"ok":false,"doc":"d1","version":3,"error":{"code":"not_found","message":"no paragraph p:Z","field":"target","valid_options":["p:A"]}}"#
+    );
+}
+
+#[test]
+fn a_lean_envelope_leaves_out_what_says_nothing() {
+    let mut done = Done::new("2 of 9 rows");
+    done.data = Some(json!({"rows": [1, 2]}));
+    done.total = Some(9);
+    let mut lean = ToolResult::done(done);
+    lean.app.lean = true;
+    assert_eq!(
+        lean.to_text(None),
+        r#"{"ok":true,"summary":"2 of 9 rows","data":{"rows":[1,2]},"total":9}"#
+    );
+    // what has something to say stays
+    let mut paged = lean.clone();
+    paged.warnings.push("w".into());
+    if let Outcome::Done(done) = &mut paged.outcome {
+        done.next_cursor = Some("q2-abc".into());
+    }
+    assert_eq!(
+        paged.to_text(None),
+        r#"{"ok":true,"summary":"2 of 9 rows","warnings":["w"],"data":{"rows":[1,2]},"next_cursor":"q2-abc","total":9}"#
+    );
+    let mut failed = ToolResult::<Value>::failed(ToolError::refusal(
+        Refusal::NotFound,
+        "no x",
+        WayOut::names(["y"]).unwrap(),
+    ));
+    failed.app.lean = true;
+    assert_eq!(
+        failed.to_text(None),
+        r#"{"ok":false,"error":{"code":"not_found","message":"no x","valid_options":["y"]}}"#
     );
 }
 

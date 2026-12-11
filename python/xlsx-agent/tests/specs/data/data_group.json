@@ -18,6 +18,10 @@
     },
     "type": "array"
    },
+   "id": {
+    "description": "Keep all matches (first limit if given) as d:<id>.",
+    "type": "string"
+   },
    "limit": {
     "description": "Default 50, at most 500.",
     "type": "integer"

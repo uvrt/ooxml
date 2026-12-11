@@ -343,6 +343,7 @@ pub struct Dataset {
     formats: Option<Vec<Option<String>>>,
     markdown: Option<Markdown>,
     warnings: Vec<String>,
+    provenance: Option<Map<String, Value>>,
 }
 
 impl fmt::Debug for Dataset {
@@ -355,6 +356,7 @@ impl fmt::Debug for Dataset {
             .field("types", &self.types)
             .field("cache", &self.cache)
             .field("formats", &self.formats)
+            .field("provenance", &self.provenance)
             .finish_non_exhaustive()
     }
 }
@@ -414,6 +416,7 @@ impl Dataset {
             formats: None,
             markdown: None,
             warnings: Vec::new(),
+            provenance: None,
         })
     }
 
@@ -503,6 +506,21 @@ impl Dataset {
     #[must_use]
     pub fn warnings(&self) -> &[String] {
         &self.warnings
+    }
+
+    /// With how it was made, in words any reader may show (format-neutral JSON: the tool,
+    /// the call's arguments, the file, its content key and table it read, the rows it
+    /// matched). Not compared.
+    #[must_use]
+    pub fn with_provenance(mut self, provenance: Map<String, Value>) -> Dataset {
+        self.provenance = Some(provenance);
+        self
+    }
+
+    /// How it was made, when its producer said ([`Dataset::with_provenance`]).
+    #[must_use]
+    pub fn provenance(&self) -> Option<&Map<String, Value>> {
+        self.provenance.as_ref()
     }
 
     /// With what the producer keeps for itself.
@@ -730,6 +748,7 @@ impl Dataset {
             formats: self.formats.clone(),
             markdown: self.markdown.as_ref().and_then(|m| m.slice(first - 1, end)),
             warnings: Vec::new(),
+            provenance: self.provenance.clone(),
         })
     }
 
