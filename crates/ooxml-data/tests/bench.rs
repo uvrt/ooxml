@@ -11,6 +11,9 @@
 //! rows with a column of JSON, and a made-up `;` export of 224,000 rows written for a locale
 //! with a decimal comma, with their times and peak memory as limits.
 //!
+//! The queries of the step-5 tools run on the 224,000-row export (`query_child`), each case
+//! with its time and peak memory as limits.
+//!
 //! Each measurement prints one `BENCH` line with its limit.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -333,6 +336,7 @@ fn import(scratch: &Scratch) {
     );
     timed_import(scratch, "cells", "cells.csv", "CELLS_S", (CELLS_S, CELLS_PEAK_MB));
     timed_import(scratch, "locale", "locale.csv", "LOCALE_S", (LOCALE_S, LOCALE_PEAK_MB));
+    query_bench(scratch);
 }
 
 /// The import of the export `file` by the child `<name>_child`, which prints its time as
@@ -568,4 +572,186 @@ fn locale_child() {
     if let Some(peak) = peak {
         println!("PEAK_MB {peak}");
     }
+}
+
+/// The query cases on the 224,000-row export written for a locale: each one's name, its
+/// time limit (ms) and its peak-memory limit (MB, the process's peak while it runs, the
+/// store already open). The time is the median of 7 runs with the chunk cache warm, as a
+/// session's queries of one export run.
+const QUERY_CASES: [(&str, f64, f64); 10] = [
+    ("query_eq_limit", 20.0, 80.0),
+    ("query_date_range", 50.0, 80.0),
+    ("query_contains", 50.0, 80.0),
+    ("query_regex", 50.0, 80.0),
+    ("query_top_k", 50.0, 80.0),
+    ("query_top_k_filtered", 50.0, 80.0),
+    ("query_distinct", 50.0, 80.0),
+    ("query_profile", 100.0, 80.0),
+    ("query_search_text", 100.0, 80.0),
+    ("query_search_number", 300.0, 80.0),
+];
+
+/// The query benchmark: `query_child` in a fresh process, each case against its limits.
+fn query_bench(scratch: &Scratch) {
+    let text = child(scratch, "query_child");
+    for (name, limit_ms, limit_mb) in QUERY_CASES {
+        let line = text
+            .lines()
+            .find_map(|l| l.strip_prefix(&format!("QUERY {name} ")))
+            .unwrap_or_else(|| panic!("{name} was not measured"));
+        let mut parts = line.split_whitespace().map(|v| v.parse::<f64>().ok());
+        let (ms, peak) = (parts.next().flatten().unwrap(), parts.next().flatten());
+        bench(&format!("{name}_ms"), ms, "ms", Some(limit_ms));
+        match peak {
+            Some(mb) => bench(&format!("{name}_peak_rss_mb"), mb, "MB", Some(limit_mb)),
+            None => println!("BENCH {name}_peak_rss_mb: not measured (no /proc)"),
+        }
+        assert!(ms <= limit_ms, "{name} took {ms} ms, past {limit_ms} ms");
+        if let Some(mb) = peak {
+            assert!(mb <= limit_mb, "{name}'s peak was {mb} MB, past {limit_mb} MB");
+        }
+    }
+}
+
+/// Resets the process's peak resident memory, where Linux allows (`clear_refs` 5).
+fn reset_peak() -> bool {
+    std::fs::write("/proc/self/clear_refs", "5").is_ok()
+}
+
+/// `query_bench`'s child process: opens the 224,000-row export (imported by `locale_child`)
+/// and runs each query case, printing `QUERY <name> <median ms> [<peak MB>]`. Does nothing
+/// unless `OOXML_DATA_BENCH_IMPORT` names a scratch directory.
+#[test]
+#[ignore = "run by the benchmark as its own process"]
+fn query_child() {
+    use ooxml_data::query::Scan;
+    let Some(dir) = std::env::var_os(IMPORT_CHILD) else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(dir);
+    let cache = ooxml_data::CacheDir::new(dir.join("locale"), Limits::default()).unwrap();
+    let csv = ooxml_data::Import::new(ooxml_data::Format::Csv);
+    let store = cache.import_path(&dir.join("locale.csv"), &csv).unwrap().store;
+    let store = &store;
+    let chunks = ChunkCache::from_limits(&Limits::default());
+    let scan = Scan::new(&chunks);
+    let cases = query_cases(store, scan);
+    println!();
+    for (name, run) in &cases {
+        run();
+        let reset = reset_peak();
+        let times = (0..7)
+            .map(|_| {
+                let start = Instant::now();
+                run();
+                start.elapsed()
+            })
+            .collect();
+        let peak = if reset {
+            peak_mb().map(|mb| format!(" {mb}")).unwrap_or_default()
+        } else {
+            String::new()
+        };
+        println!("QUERY {name} {}{peak}", ms(median(times)));
+    }
+}
+
+/// One query case: its name and its run.
+type Case<'a> = (&'static str, Box<dyn Fn() + 'a>);
+
+/// `query_child`'s cases (`QUERY_CASES`), on `store`.
+#[allow(clippy::too_many_lines)] // one table of cases
+fn query_cases<'a>(store: &'a Store, scan: ooxml_data::query::Scan<'a>) -> Vec<Case<'a>> {
+    use ooxml_data::query::{self, Condition, Matcher, Op, Query, SortKey};
+    let page = |filter: Vec<Condition>, sort: Vec<SortKey>| Query {
+        columns: Vec::new(),
+        filter,
+        sort,
+        offset: 0,
+        limit: 50,
+    };
+    let desc = |c: &str| {
+        vec![SortKey {
+            column: c.into(),
+            desc: true,
+        }]
+    };
+    let select = |q: Query, at_least: u64| {
+        move || {
+            let found = query::select(store, "root", &q, scan).unwrap();
+            assert!(found.total >= at_least && found.rows.len() == 50, "{}", found.total);
+        }
+    };
+    vec![
+        (
+            "query_eq_limit",
+            Box::new(select(
+                page(vec![Condition::new("name", Op::Eq, &["item 42"])], vec![]),
+                200,
+            )),
+        ),
+        (
+            "query_date_range",
+            Box::new(select(
+                page(
+                    vec![
+                        Condition::new("day", Op::Gte, &["2010-01-01"]),
+                        Condition::new("day", Op::Lte, &["2015-12-31"]),
+                    ],
+                    vec![],
+                ),
+                40_000,
+            )),
+        ),
+        (
+            "query_contains",
+            Box::new(select(
+                page(vec![Condition::new("name", Op::Contains, &["M 9"])], vec![]),
+                20_000,
+            )),
+        ),
+        (
+            "query_regex",
+            Box::new(select(
+                page(vec![Condition::new("name", Op::Regex, &["^item [0-9]{2}7$"])], vec![]),
+                10_000,
+            )),
+        ),
+        ("query_top_k", Box::new(select(page(vec![], desc("amount")), 224_000))),
+        (
+            "query_top_k_filtered",
+            Box::new(select(
+                page(vec![Condition::new("seen", Op::Gte, &["2020-01-01"])], desc("at")),
+                50_000,
+            )),
+        ),
+        (
+            "query_distinct",
+            Box::new(move || {
+                let found = query::distinct(store, "root", "name", &[], (20, 100_000), scan).unwrap();
+                assert_eq!(found.distinct, 977);
+            }),
+        ),
+        (
+            "query_profile",
+            Box::new(move || {
+                let found = query::profile(store, "root", &[], 100_000, scan).unwrap();
+                assert_eq!(found.columns.len(), 8);
+            }),
+        ),
+        (
+            "query_search_text",
+            Box::new(move || {
+                let found = query::search(store, &Matcher::contains(&["item 97".into()], false), 50, scan).unwrap();
+                assert!(found.total > 1000);
+            }),
+        ),
+        (
+            "query_search_number",
+            Box::new(move || {
+                let found = query::search(store, &Matcher::contains(&["12345".into()], false), 50, scan).unwrap();
+                assert!(found.total > 0);
+            }),
+        ),
+    ]
 }

@@ -9,7 +9,8 @@
 //! JSON arrays and NDJSON, plain or zstd-compressed ([`Import`], [`CacheDir::import_path`],
 //! [`CacheDir::import_reader`]; nested JSON arrays as linked child tables, and JSON inside a
 //! CSV's cells expanded the same way), an open store
-//! and its tables ([`Store`], [`Table`]), the bounded cache of decoded chunks shared by a process's stores
+//! and its tables ([`Store`], [`Table`]), the queries of a store's tables ([`query`]: a filter
+//! sorted and paged, distinct values, a profile, a search across every table), the bounded cache of decoded chunks shared by a process's stores
 //! ([`ChunkCache`]) and the limits a host sets on all of them ([`Limits`]).
 //!
 //! Must not: know OOXML parts or XML (no OOXML parts or XML dependency; its one workspace
@@ -50,6 +51,7 @@ mod import;
 mod io;
 mod key;
 mod limits;
+pub mod query;
 mod store;
 mod watch;
 mod writer;
