@@ -341,3 +341,48 @@ fn a_protected_sheet_refuses_the_filter_naming_both_ways_out_and_its_allow_works
     assert!(sheet.contains(r#"autoFilter="0""#), "{sheet}");
     assert!(sheet.contains(r#"<autoFilter ref="A1:D7">"#), "{sheet}");
 }
+
+/// Booleans in a value list match by their shown `TRUE` or `FALSE`, as Excel in en_US matches
+/// them (filter-excel.json values_boolean and custom_bool: `TRUE` and `=TRUE` both keep the TRUE
+/// cells and write `<filter val="TRUE"/>`); a comparison of a boolean is not measured and is
+/// refused with the value list as the way out.
+#[test]
+fn a_boolean_column_filters_by_its_shown_true_or_false() {
+    let s = session();
+    let (id, d) = register(&s);
+    let mut cells = vec![json!({"address": "Sheet1!E1", "text": "Done"})];
+    for (row, done) in [(2, true), (3, false), (4, true), (5, false), (6, true), (7, false)] {
+        cells.push(json!({"address": format!("Sheet1!E{row}"), "bool": done}));
+    }
+    let done = call(&s, "xlsx_set_cells", json!({"doc": d, "cells": cells}));
+    assert_eq!(done["ok"], json!(true), "{done}");
+    let done = call(
+        &s,
+        "xlsx_format",
+        json!({"doc": d, "target": ["Sheet1!A1:E1"], "filter": [{"column": "Done", "values": ["TRUE"]}]}),
+    );
+    assert_eq!(done["ok"], json!(true), "{done}");
+    assert_eq!(done["data"]["autofilter"]["hidden"], json!(["3", "5", "7"]), "{done}");
+    assert!(done["data"]["autofilter"].get("unmatched").is_none(), "{done}");
+    let sheet = part(&s, &id, "xl/worksheets/sheet1.xml");
+    assert!(
+        sheet.contains(r#"<filterColumn colId="4"><filters><filter val="TRUE"/></filters></filterColumn>"#),
+        "{sheet}"
+    );
+    // eq TRUE is the same one-value list, as Excel writes =TRUE; false, case aside, the others
+    let done = call(
+        &s,
+        "xlsx_format",
+        json!({"doc": d, "target": ["Sheet1!A1:E1"], "filter": [{"column": "Done", "op": "eq", "value": "false"}]}),
+    );
+    assert_eq!(done["ok"], json!(true), "{done}");
+    assert_eq!(done["data"]["autofilter"]["hidden"], json!(["2", "4", "6"]), "{done}");
+    let done = call(
+        &s,
+        "xlsx_format",
+        json!({"doc": d, "target": ["Sheet1!A1:E1"], "filter": [{"column": "Done", "op": "gt", "value": "A"}]}),
+    );
+    assert_eq!(refused_code(&done), "filter_unmeasured", "{done}");
+    let message = done["error"].to_string();
+    assert!(message.contains(r#"[\"TRUE\"]"#), "{message}");
+}
