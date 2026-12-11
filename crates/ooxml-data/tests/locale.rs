@@ -106,7 +106,7 @@ fn a_european_export_reads_for_en_us_hosts_too() {
     let again = csv(&cache, EUROPEAN, &Import::new(Format::Csv)).unwrap();
     assert_eq!(again.origin, Origin::Reused);
     assert_eq!(again.report, imported.report);
-    assert!(Import::new(Format::Csv).recipe().starts_with("import rules 4;"));
+    assert!(Import::new(Format::Csv).recipe().starts_with("import rules 5;"));
 }
 
 /// Every value reads both ways: `1,234` and `03/04/2026`.
@@ -248,4 +248,159 @@ fn offsets_and_json_dates_are_read() {
     assert_eq!(days(root, 1), [Some(APR_13), Some(APR_3)]);
     let at = imported.report.readings.iter().find(|r| r.column == "at").unwrap();
     assert_eq!(at.offsets, ["+02:00", "-05:30"]);
+}
+
+/// What Excel for Mac made of each made-up CSV it opened (`csv_open_probe.py`).
+const OBSERVED: &str = include_str!("../../ooxml-oracle/excel/observations/csv-open-excel.json");
+
+fn observed() -> serde_json::Value {
+    serde_json::from_str(OBSERVED).unwrap()
+}
+
+/// A value as Excel stores a cell, or as the import read a one-value column.
+#[derive(Debug, PartialEq)]
+enum Read {
+    Text,
+    Bool,
+    Number(f64),
+    /// Days since 1970.
+    Date(i64),
+    /// Milliseconds since 1970, wall clock.
+    Stamp(i64),
+}
+
+/// Excel's cell: its type, its value, and whether its number format is a date's or a time's.
+fn excel_read(cell: &serde_json::Value) -> Read {
+    let value = cell["value"].as_str().unwrap();
+    match cell["type"].as_str().unwrap() {
+        "b" => Read::Bool,
+        "n" => {
+            let n: f64 = value.parse().unwrap();
+            // The built-in date and time formats: 14 date, 15 d-mmm-yy, 20 h:mm, 22 m/d/yy
+            // h:mm, 47 mm:ss.0 (Excel's choice for seconds with a fraction).
+            match cell["format"].as_str().unwrap() {
+                "builtin 14" | "builtin 15" => Read::Date(n as i64 - 25_569),
+                "builtin 20" | "builtin 22" | "builtin 47" => {
+                    Read::Stamp(((n - 25_569.0) * 86_400_000.0).round() as i64)
+                }
+                _ => Read::Number(n),
+            }
+        }
+        _ => Read::Text,
+    }
+}
+
+/// `text`, alone in a CSV column, read as Excel reads a cell under `locale`: the column's
+/// reading given by a schema (the locale's decimal mark and date order).
+fn ours_read(cache: &CacheDir, text: &str, decimal: char, order: DateOrder) -> Read {
+    let import = Import {
+        schema: vec![ColumnRead {
+            decimal: Some(decimal),
+            date_order: Some(order),
+            ..ColumnRead::new("v")
+        }],
+        delimiter: Delimiter::Comma,
+        ..Import::new(Format::Csv)
+    };
+    let quoted = text.replace('"', "\"\"");
+    let imported = csv(cache, &format!("v\n\"{quoted}\"\n"), &import).unwrap();
+    let root = imported.store.root();
+    match root.schema().field(0).data_type() {
+        DataType::Boolean => Read::Bool,
+        DataType::Int64 => Read::Number(ints(root, 0)[0].unwrap() as f64),
+        DataType::Float64 => Read::Number(floats(root, 0)[0].unwrap()),
+        DataType::Date32 => Read::Date(i64::from(days(root, 0)[0].unwrap())),
+        DataType::Timestamp(..) => Read::Stamp(micros(root, 0)[0].unwrap() / 1000),
+        _ => Read::Text,
+    }
+}
+
+/// The values where the import reads otherwise than Excel's cell, on purpose, and why.
+const DIFFERENT: &[(&str, &str)] = &[
+    ("$12", "currency symbols are text for now (a follow-up)"),
+    ("€ 12", "currency symbols are text for now (a follow-up)"),
+    (
+        "3.4.2026",
+        "a date with points is read in either order: exports from such locales write it",
+    ),
+    (
+        "03.04.2026",
+        "a date with points is read in either order: exports from such locales write it",
+    ),
+    (
+        "2026-04-03T13:45:00",
+        "ISO 8601 with a T is a timestamp: Excel opens it as text",
+    ),
+    (
+        "2026-04-03T13:45:00+02:00",
+        "ISO 8601 with a T is a timestamp: Excel opens it as text",
+    ),
+    ("5 Jan 2026", "month names stay text"),
+    ("10:30", "a time alone stays text"),
+    (
+        "03/04/30",
+        "two-digit years: Windows' 2029 rule for imports (Mac reads 1950-2049)",
+    ),
+    (
+        "03/04/49",
+        "two-digit years: Windows' 2029 rule for imports (Mac reads 1950-2049)",
+    ),
+];
+
+#[test]
+fn each_value_reads_as_excel_reads_its_cell() {
+    let observed = observed();
+    let scratch = Scratch::new("locale-excel-values");
+    let cache = scratch.cache(Limits::default());
+    // Excel for Mac reads a CSV's values with a decimal point and month first under every
+    // locale it was started in (the observations say so); the decimal comma and day-first
+    // readings are Windows' and could not be measured.
+    for (locale, found) in observed["locales"].as_object().unwrap() {
+        for cell in found["values"].as_array().unwrap() {
+            let text = cell["text"].as_str().unwrap();
+            if DIFFERENT.iter().any(|(t, _)| *t == text) {
+                continue;
+            }
+            let excel = excel_read(cell);
+            let ours = ours_read(&cache, text, '.', DateOrder::Mdy);
+            assert_eq!(ours, excel, "{text:?} under {locale}");
+        }
+    }
+    // Every difference is one Excel shows.
+    let en_us = observed["locales"]["en_US"]["values"].as_array().unwrap();
+    for (text, why) in DIFFERENT {
+        let cell = en_us.iter().find(|c| c["text"] == *text).unwrap();
+        assert_ne!(
+            ours_read(&cache, text, '.', DateOrder::Mdy),
+            excel_read(cell),
+            "{text}: {why}"
+        );
+    }
+}
+
+#[test]
+fn excel_splits_on_one_separator_and_reads_each_cell_alone() {
+    let observed = observed();
+    let scratch = Scratch::new("locale-excel-split");
+    let cache = scratch.cache(Limits::default());
+    for (locale, found) in observed["locales"].as_object().unwrap() {
+        // A `sep=` line splits under every locale, as here.
+        assert_eq!(found["sep_line"]["C2"]["value"], "3", "{locale}");
+        // Excel splits on one separator (the system's): never on all three. The import
+        // finds the delimiter in the data, so each file splits.
+        let split = ["comma", "semicolon", "tab"]
+            .iter()
+            .filter(|f| found[**f].get("C2").is_some())
+            .count();
+        assert!(split <= 1, "{locale}");
+        // Excel reads each cell on its own: 03/04/2026 a date, 13/04/2026 text.
+        assert_eq!(found["per_cell"]["A2"]["type"], "s", "{locale}");
+    }
+    for text in ["a,b,c\n1,2,3\n", "a;b;c\n1;2;3\n", "a\tb\tc\n1\t2\t3\n"] {
+        let imported = csv(&cache, text, &Import::new(Format::Csv)).unwrap();
+        assert_eq!(imported.store.root().schema().fields().len(), 3, "{text:?}");
+    }
+    // The import reads a column one way: both are day first.
+    let imported = csv(&cache, "d\n03/04/2026\n13/04/2026\n", &Import::new(Format::Csv)).unwrap();
+    assert_eq!(days(imported.store.root(), 0), [Some(APR_3), Some(APR_13)]);
 }

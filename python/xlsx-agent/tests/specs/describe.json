@@ -6,6 +6,10 @@
    "doc": {
     "description": "Document id.",
     "type": "string"
+   },
+   "max_tokens": {
+    "description": "Workbooks: the reply's token target; default 3000, at most 60000 (every region and column, if it fits).",
+    "type": "integer"
    }
   },
   "required": [

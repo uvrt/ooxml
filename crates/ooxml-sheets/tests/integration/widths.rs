@@ -3,7 +3,7 @@
 //! frozen 0.1; decision xlsx-fit-shown-numfmt-2026-12-09).
 
 use ooxml_sheets::widths::{
-    digit_width, fit_padding, fit_text, fitted_width, measurable, stored_width, text_pixels, Face,
+    digit_width, fit_padding, fit_text, fitted_width, measurable, shown_width, stored_width, text_pixels, Face,
 };
 use serde_json::Value;
 
@@ -64,6 +64,26 @@ fn widths_are_stored_as_excel_stores_them() {
     assert_eq!(fit_padding(&calibri), 7);
     assert_eq!(fit_padding(&face("Calibri", 20.0, false)), 9);
     assert!(measurable("Aptos Narrow") && measurable("Calibri") && !measurable("Calibri Light"));
+}
+
+#[test]
+fn a_stored_width_reads_back_as_the_characters_that_store_it() {
+    // ECMA-376's pixels-to-characters, two places: 12 is stored 12.83203125 in a 6 px digit
+    // and reads 12 again; 8.43 is 51 px of a 6 px digit, so 8.5, which stores the same width.
+    assert!((shown_width(12.832_031_25, 6) - 12.0).abs() < 1e-12);
+    assert!((shown_width(9.332_031_25, 6) - 8.5).abs() < 1e-12);
+    assert!((shown_width(stored_width(42.0, 7), 7) - 42.0).abs() < 1e-12);
+    assert!(shown_width(0.0, 7).abs() < 1e-12);
+    for digit in [5, 6, 7, 8, 9, 11, 14] {
+        for tenths in 0..=2550 {
+            let stored = stored_width(f64::from(tenths) / 10.0, digit);
+            let again = stored_width(shown_width(stored, digit), digit);
+            assert!(
+                (again - stored).abs() < 1e-12,
+                "{tenths} tenths in {digit} px: {stored} then {again}"
+            );
+        }
+    }
 }
 
 #[test]

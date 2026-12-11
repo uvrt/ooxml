@@ -200,6 +200,30 @@ fields = ["result.data.cut", "result.data.regions"]
 cause = "round 61 r61-read (Q2): describe's more_columns is always {count, names} (every name, or the first five when the catalogue is tight), where 0.1 gave the names at some levels and a number at others; the level that fits the target changes with it (cut.columns)"
 
 [[difference]]
+decision = "describe-catalogue-2026-12-11"
+stream = "tests/test_declare"
+case = "test_declare::test_the_format_declares_the_tables_and_no_tool_shows_the_hidden_column#1"
+tool = "describe"
+fields = ["result.data.regions"]
+cause = "round 61 r61-describe (#13): describe lists the tables first (Excel's, then the declared ones) and never cuts them, where 0.1 listed the regions detected on each sheet and the defined names before the declared tables; the same regions, in another order"
+
+[[difference]]
+decision = "describe-catalogue-2026-12-11"
+stream = "tests/test_withheld"
+case = "test_withheld::test_describe_lists_a_dataset_of_the_declared_table_without_the_hidden_column#1"
+tool = "describe"
+fields = ["result.data.regions"]
+cause = "round 61 r61-describe (#13): describe lists the tables first (Excel's, then the declared ones) and never cuts them, where 0.1 listed the regions detected on each sheet and the defined names before the declared tables; the same regions, in another order"
+
+[[difference]]
+decision = "describe-catalogue-2026-12-11"
+stream = "tests/test_withheld"
+case = "test_withheld::test_no_tool_shows_the_hidden_column_through_the_excel_table#1"
+tool = "describe"
+fields = ["result.data.regions"]
+cause = "round 61 r61-describe (#13): describe lists the tables first (Excel's, then the declared ones) and never cuts them, where 0.1 listed the regions detected on each sheet and the defined names before the declared tables; the same regions, in another order"
+
+[[difference]]
 decision = "xlsx-format-merge-hidden-2026-12-11"
 stream = "tests/test_format"
 case = "test_format::test_xlsx_format_refuses_with_every_problem_and_the_way_out#1"
