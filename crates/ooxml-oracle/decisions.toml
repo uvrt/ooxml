@@ -371,6 +371,26 @@ id = "xlsx-pivot-refresh-on-load-2026-12-11"
 reason = "set_properties refresh_pivots sets refreshOnLoad on a workbook's PivotTable caches (all, or by PivotTable name), the one attribute edited as text: Excel for Windows refreshes them on open, as Microsoft documents refreshOnLoad, and is followed; Excel for Mac 16.106 keeps the flag through a save but does not refresh on open (excel/observations/sheetops-excel.json); the reply says so; round 61 #12"
 
 [[decision]]
+id = "xlsx-restructure-absolute-anchor-2026-12-11"
+reason = "xlsx_rows_columns leaves a drawing anchored editAs=\"absolute\" on its cells; Excel for Mac 16.106 writes new markers for it from where it shows it, not consistent with the sheet's widths and heights (excel/observations/structure-excel.json, anchor Fixed); main's ruling, r61-rows"
+
+[[decision]]
+id = "xlsx-restructure-note-box-2026-12-11"
+reason = "xlsx_rows_columns moves a note's VML box (x:Anchor) by as many lines as its cell; Excel places it in points, so its offsets differ where the lines passed over have their own sizes (excel/observations/structure-excel.json, notes); main's ruling, r61-rows"
+
+[[decision]]
+id = "xlsx-restructure-onecell-to-2026-12-11"
+reason = "xlsx_rows_columns keeps a move-only picture's size by the lines' sizes; where its from line is deleted Excel's to offset is 1 pt shorter than that size (excel/observations/structure-excel.json, anchor Moved after columns B, B:D, A:E deleted); main's ruling, r61-rows"
+
+[[decision]]
+id = "xlsx-restructure-table-column-name-2026-12-11"
+reason = "a column inserted inside a table is named Column1 (the next free ColumnN), as English Excel names it; the oracle's Dutch Excel UI wrote Kolom1 (excel/observations/structure-excel.json, insert_column_C); r61-rows"
+
+[[decision]]
+id = "xlsx-rows-columns-2026-12-11"
+reason = "xlsx_rows_columns is a tool 0.1 did not have (its insert_rows, delete_rows, insert_columns and delete_columns, now one tool) and the xlsx_edit group's description names it; main's ruling (round 61, r61-rows), held by the committed specs"
+
+[[decision]]
 id = "xlsx-save-verify-net-2026-12-06"
 reason = "a workbook save reads back the net change since the open, not every write; main's ruling"
 

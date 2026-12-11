@@ -120,7 +120,8 @@ fn every_tool_not_ported_is_refused_not_supported_and_changes_nothing() {
         // xlsx_read (E2b-2), xlsx_profile (E2b-4), describe (E2b-5), find_text (E2b-6),
         // xlsx_trace (E2b-7), xlsx_query (E3-1), xlsx_derive (E3-3b), xlsx_record_values (E3-3c), xlsx_validate_data (E4a), xlsx_compare (E4b-1), xlsx_set_cells (E5-1a), save_document (E5-2a), xlsx_manage_sheets (E5-3a,
         // E5-3b), xlsx_write_table (E5-4b) and xlsx_format (ph4-xf PR1, PR2) are ported: the frozen streams and the differentials prove it;
-        // set_properties is served since round 61 (sheet_ops.rs).
+        // set_properties is served since round 61 (sheet_ops.rs), xlsx_rows_columns since r61-rows
+        // (rows_columns.rs).
         if matches!(
             name,
             "undo"
@@ -141,6 +142,7 @@ fn every_tool_not_ported_is_refused_not_supported_and_changes_nothing() {
                 | "xlsx_write_table"
                 | "xlsx_format"
                 | "set_properties"
+                | "xlsx_rows_columns"
         ) {
             continue;
         }

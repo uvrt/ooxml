@@ -1,0 +1,222 @@
+{
+ "_about": "restructure's output for every case it does, opened and saved by Excel for Mac (en_US): ok is no repair prompt",
+ "cases": {
+  "delete_column_A": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_column_B": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_column_C": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_column_D": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_column_E": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_columns_A_E": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_columns_B_D": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_columns_B_and_D": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_columns_C_D": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_columns_H_I": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_row_1": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_row_12": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_row_16": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_row_17": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_row_2": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_row_3": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_row_4": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_row_6": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_row_8": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_rows_10_14": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_rows_11_14": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_rows_16_19": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_rows_1_5": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_rows_2_4": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_rows_30_31": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_rows_3_and_12": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_rows_5_8": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_rows_7_8": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "delete_rows_7_9": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "extra_delete_column_B": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "extra_delete_row_3": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "extra_delete_rows_6_8": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "extra_insert_column_B": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "extra_insert_column_C": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "extra_insert_row_2": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "extra_insert_row_3": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "insert_column_A": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "insert_column_B": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "insert_column_C": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "insert_column_E": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "insert_columns_D_E": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "insert_row_1": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "insert_row_10": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "insert_row_11": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "insert_row_12": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "insert_row_15": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "insert_row_17": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "insert_row_2": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "insert_row_3": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "insert_row_5": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "insert_row_6": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "insert_row_8": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "insert_row_last": {
+   "detail": "",
+   "outcome": "ok"
+  },
+  "insert_rows_4_5": {
+   "detail": "",
+   "outcome": "ok"
+  }
+ },
+ "excel": "16.106"
+}

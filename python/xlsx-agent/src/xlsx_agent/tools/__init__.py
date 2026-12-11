@@ -47,7 +47,7 @@ from .hosting import WorkbookHosting
 
 GROUPS = [*shared.GROUPS,
           ToolGroup("xlsx_edit", "Excel: write cells (text, numbers, dates, formulas, blanks); "
-                    "add, rename, clear, delete, hide sheets."),
+                    "add, rename, clear, delete, hide sheets; insert and delete rows and columns."),
           ToolGroup("xlsx_format", "Excel: format cells (font, fill, border, alignment, number "
                     "format), column widths and AutoFit, row heights, freeze panes, gridlines."),
           ToolGroup("xlsx_trace", "Excel: trace rows to the rows they rest on (sources, keys "
@@ -61,7 +61,7 @@ ORDER = (
     "open_document", "close_document", "undo", "batch", "read_blob", "read_batch", "describe",
     "find_text", "save_document", "set_properties", "xlsx_read", "xlsx_profile", "xlsx_query", "xlsx_derive",
     "xlsx_compare", "xlsx_validate_data", "xlsx_set_cells", "xlsx_write_table", "xlsx_manage_sheets",
-    "xlsx_format", "xlsx_trace", "xlsx_record_values",
+    "xlsx_rows_columns", "xlsx_format", "xlsx_trace", "xlsx_record_values",
 )
 
 #: The shared tools a workbook's calls of run on the host (``open_document``,
