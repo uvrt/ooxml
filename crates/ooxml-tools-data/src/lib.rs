@@ -4,7 +4,8 @@
 //! Owns: a session's exports ([`DataSession`]): the files a host registers by name
 //! ([`DataSession::register`]); the tools' definitions ([`args`], [`DataSession::specs`]) and
 //! their handlers ([`DataSession::run`]): `data_open`, `data_query` (which also reads rows by
-//! position), `data_profile` and `data_close`; reading a registered zip's members as streams
+//! position), `data_profile`, `data_distinct`, `data_search`, `data_group`, `data_join` and
+//! `data_close`; reading a registered zip's members as streams
 //! (`archive`); and how replies are written within their budget (`reply`).
 //!
 //! # How files arrive
@@ -29,12 +30,11 @@
 //! nothing else. Column types are the store's (`int`, `float`, `date`, `timestamp`, `time`,
 //! `text`, `bool`), not a dataset's type labels.
 //!
-//! # A zip is read in memory, for now
+//! # A zip is read where it lies
 //!
-//! A registered zip's members are listed from its directory and each data member streamed --
-//! inflated as it is read, never whole, refused past its stated size. Until the file-backed
-//! zip reader lands, the zip's compressed bytes are read whole while it is opened (at most
-//! `DataLimits::max_archive_bytes`, 256 MiB), behind one trait that reader replaces.
+//! A registered zip's directory is read from its file, and each data member streamed from
+//! it -- inflated as it is read, never whole, refused past its stated size, its CRC-32
+//! checked at the end. Neither the zip nor a member is held in memory: a reader's buffer is.
 //!
 //! A host offers these tools through its `data` family (`ooxml-host`), which registers the
 //! application's files and lists the session's exports ([`DataSession::exports`]).

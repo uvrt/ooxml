@@ -1,0 +1,1 @@
+Find text in every column of every table of an export. Hits as table, row (from 1), column, value; total and by_table count all hits.

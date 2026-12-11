@@ -1,4 +1,5 @@
-- The data tools run on the host: `data_open`, `data_query`, `data_profile` and `data_close` query CSV, TSV, JSON
+- The data tools run on the host: `data_open`, `data_query`, `data_profile`, `data_distinct`, `data_search`,
+  `data_group`, `data_join` and `data_close` query CSV, TSV, JSON
   and NDJSON exports, alone or in a zip, without loading them into a workbook. They are offered when the host is
   given a data folder (`Host` settings `data: {"dir": ...}`), and `tool_specs("data")` gives their definitions.
   Without the folder, a call of one is refused, and the refusal names the `data_dir` setting.

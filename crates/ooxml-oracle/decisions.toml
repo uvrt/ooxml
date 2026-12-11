@@ -92,7 +92,7 @@ reason = "import rule (ooxml-data import docs): two-digit years follow POSIX str
 
 [[decision]]
 id = "data-tools-2026-12-11"
-reason = "the data tools (data_open, data_query, data_profile, data_close; ooxml-tools-data) query CSV, TSV, JSON and NDJSON exports the application registers by name, alone or in a zip, without loading them into a workbook; offered with a host data_dir, opt-in beside the format tools (ooxml_edit.tools.data, xlsx-agent DATA_TOOLS); 0.1 had none; user 2026-12-11, data toolset step 5"
+reason = "the data tools (data_open, data_query, data_profile, data_distinct, data_search, data_group, data_join, data_close; ooxml-tools-data) query CSV, TSV, JSON and NDJSON exports the application registers by name, alone or in a zip, without loading them into a workbook; offered with a host data_dir, opt-in beside the format tools (ooxml_edit.tools.data, xlsx-agent DATA_TOOLS); 0.1 had none; user 2026-12-11, data toolset step 5"
 
 [[decision]]
 id = "deck-check-misaligned-2026-12-06"

@@ -27,6 +27,9 @@ STAFF = "id,name,dept,amount\n" + "".join(f"{i},Person {i},{'sales' if i % 2 els
 EVENTS = "".join(json.dumps({"at": f"2026-01-{d:02d}", "kind": "login" if d % 3 else "logout", "n": d}) + "\n"
                  for d in range(1, 21))
 
+#: Made-up departments and their floors.
+DEPTS = "dept,floor\nsales,2\nops,5\n"
+
 #: A made-up column of dates that read both ways (day first, or month first).
 AMBIGUOUS = "day\n03/04/2026\n04/05/2026\n"
 
@@ -47,7 +50,8 @@ def exports(tmp_path: Path) -> Path:
     folder = tmp_path / "exports-made-up"
     folder.mkdir()
     (folder / "staff.csv").write_text(STAFF, encoding="utf-8")
-    (folder / "q3.zip").write_bytes(_zip({"events/jan.ndjson": EVENTS, "notes.txt": "made up"}))
+    (folder / "q3.zip").write_bytes(_zip({"events/jan.ndjson": EVENTS, "depts.csv": DEPTS,
+                                                            "notes.txt": "made up"}))
     (folder / "days.csv").write_text(AMBIGUOUS, encoding="utf-8")
     return folder
 
@@ -80,7 +84,7 @@ def test_registered_exports_are_opened_queried_profiled_and_listed(tmp_path, exp
         result, text = _call(box, session, "data_open", {"export": "q3.zip"})
         replies.append(text)
         assert result.ok, text
-        assert [e["export"] for e in result.data["exports"]] == ["q3.zip/events/jan.ndjson"]
+        assert [e["export"] for e in result.data["exports"]] == ["q3.zip/events/jan.ndjson", "q3.zip/depts.csv"]
         assert "q3.zip/notes.txt" in json.dumps(result.data["skipped"])
 
         # data_query a page at a time: every row once, the total before the cut
@@ -104,6 +108,25 @@ def test_registered_exports_are_opened_queried_profiled_and_listed(tmp_path, exp
         replies.append(text)
         assert result.ok, text
         assert result.data["total"] == 6
+
+        # data_group: a count and a sum by department
+        result, text = _call(box, session, "data_group", {"export": "staff.csv", "group_by": ["dept"],
+                                                          "measures": [{"fn": "count"},
+                                                                       {"fn": "sum", "column": "amount"}],
+                                                          "sort": [{"column": "dept"}]})
+        replies.append(text)
+        assert result.ok, text
+        assert result.data["columns"] == ["dept", "count", "sum(amount)"]
+        assert result.data["rows"] == [["ops", 60, 36630.0], ["sales", 60, 36030.0]]
+
+        # data_join: a CSV with a zip's member, read from the zip on disk, by department
+        result, text = _call(box, session, "data_join", {"left": "staff.csv", "right": "q3.zip/depts.csv",
+                                                         "on": [["dept", "dept"]],
+                                                         "columns": ["id", "floor"], "limit": 2})
+        replies.append(text)
+        assert result.ok, text
+        assert result.data["from"]["right"]["file"] == "q3.zip/depts.csv"
+        assert result.data["rows"] == [[1, 2], [2, 5]]
 
         # data_profile
         result, text = _call(box, session, "data_profile", {"export": "staff.csv", "columns": ["dept", "amount"]})
