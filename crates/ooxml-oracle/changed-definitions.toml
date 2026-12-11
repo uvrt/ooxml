@@ -13,3 +13,6 @@ set_properties = "ppt-deck-metadata-2026-12-10"
 
 [xlsx]
 describe = "describe-catalogue-2026-12-11"
+xlsx_format = "xlsx-format-merge-hidden-2026-12-11"
+xlsx_manage_sheets = "xlsx-sheet-protection-2026-12-11"
+xlsx_read = "read-whole-rows-2026-12-10"

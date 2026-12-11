@@ -1,4 +1,4 @@
-//! Owns: `xlsx_format`'s definition (xlsx-agent 0.1.43's, byte-equal).
+//! Owns: `xlsx_format`'s definition (xlsx-agent 0.1.43's, with round 61's merge and hidden).
 //!
 //! Must not: hold a handler.
 
@@ -86,4 +86,8 @@ pub struct XlsxFormat {
     pub freeze: Option<String>,
     /// Show gridlines.
     pub gridlines: Option<bool>,
+    /// true merges each target (only its first cell's value stays); false splits merged areas in it.
+    pub merge: Option<bool>,
+    /// Whole rows or columns: true hides, false shows.
+    pub hidden: Option<bool>,
 }

@@ -30,10 +30,12 @@
 
 mod clear;
 mod delete;
+mod protect;
 pub mod sites;
 
 pub use clear::clear_sheet;
 pub use delete::{delete_sheet, referents, tables_on};
+pub use protect::{protect_sheet, unprotect_sheet};
 
 use crate::address::quote_sheet;
 use crate::book::{fold_name, SheetEntry};

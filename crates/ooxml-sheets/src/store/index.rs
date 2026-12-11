@@ -272,7 +272,11 @@ fn row_entry(tag: &ooxml_xml::Tag<'_>, before: u32) -> (RowEntry, Option<Box<str
         _ => before + 1,
     };
     let mut flags = 0u8;
-    if on(tag.attribute(None, "hidden")) {
+    // decision xlsx-zero-height-row-hidden-2026-12-10: a row of height 0 is hidden, as Excel
+    // saves it (excel/observations/merge-excel.json, zero_height_row)
+    let zero = on(tag.attribute(None, "customHeight"))
+        && tag.attribute(None, "ht").and_then(|h| h.trim().parse::<f64>().ok()) == Some(0.0);
+    if on(tag.attribute(None, "hidden")) || zero {
         flags |= HIDDEN;
     }
     if !tag.is(Some(SML_NS), "row") {

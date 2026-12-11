@@ -1258,11 +1258,16 @@ fn guards(facts: &Facts, content: &CellContent, write: &mut Planned, refusals: &
         return false;
     }
     if let Some(area) = facts.merges.iter().find(|a| a.contains(cell) && cell != a.first) {
-        let first = ooxml_sheets::address::column_letters(area.first.column).unwrap_or_default();
+        let first = area.first.reference().unwrap_or_default();
+        let whole = area.reference().unwrap_or_default();
+        let sheet = label.rsplit_once('!').map_or("", |(s, _)| s);
         refusals.add(
             "merged_cell",
             &label,
-            Some(format!("write {first}{}, the merged area's first cell", area.first.row)),
+            Some(format!(
+                "write {first}, the first cell of the merged area {whole}; or split the area first: xlsx_format \
+                 target {sheet}!{whole} merge false"
+            )),
         );
         return false;
     }

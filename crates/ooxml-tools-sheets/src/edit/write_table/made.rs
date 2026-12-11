@@ -64,13 +64,13 @@ impl Asked {
             .facts(head.book, sheet, head.settings)
             .map_err(|e| ToolError::internal(e.message, "tools-sheets:write_table"))?;
         if facts.protected {
-            // decision protected-way-out-2026-12-06: 0.1 named wb.unprotect_sheet, which no tool gives
+            // decision protected-way-out-2026-12-06: 0.1 named wb.unprotect_sheet; xlsx_manage_sheets unprotects
             problems.push((
                 "protected",
                 at.clone(),
                 Some(
-                    "a table is not made on a protected sheet: write the block without table, or the workbook's \
-                     owner unprotects the sheet first (no tool here removes a sheet's protection)"
+                    "a table is not made on a protected sheet: write the block without table, or unprotect the \
+                     sheet first (xlsx_manage_sheets action unprotect)"
                         .into(),
                 ),
             ));

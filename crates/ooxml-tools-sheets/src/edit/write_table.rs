@@ -612,7 +612,7 @@ pub(super) fn block_problems(
         problems.push((
             "merged_cell",
             format_range(label, Some(*merged), Span::Cells),
-            Some("a merged area is there: unmerge it first".into()),
+            Some("a merged area is there: split it first (xlsx_format merge false)".into()),
         ));
     }
     if !empty {

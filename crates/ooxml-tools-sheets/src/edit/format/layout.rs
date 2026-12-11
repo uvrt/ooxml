@@ -1,8 +1,9 @@
 //! Owns: `xlsx_format`'s layout parts, as xlsx-agent 0.1.43's `edit/layout.py` makes them:
 //! the columns' widths (characters as Excel stores them, or fitted: [`super::fit`]), the
 //! rows' heights (points, `customHeight`), a sheet's frozen panes and gridlines, and a whole
-//! column's format (`col style`, with the sheet's default width where it has none) and the
-//! width `like`'s column gives it (round 61). On a
+//! column's format (`col style`, with the sheet's default width where it has none), the
+//! width `like`'s column gives it (round 61), and whole rows and columns hidden or shown
+//! ([`hidden`]). On a
 //! protected sheet, as Excel allows (measured by 0.1): panes and gridlines always; widths
 //! only where `formatColumns` is `0`, heights only where `formatRows` is.
 //!
@@ -184,6 +185,78 @@ pub(super) fn heights(
         changed,
         notes: Vec::new(),
     })
+}
+
+/// The whole rows or columns `given` names hidden, or with `hidden` false shown again (round
+/// 61: Excel's Hide and Unhide, measured in excel/observations/merge-excel.json: a row
+/// `hidden="1"`, a column `width="0" hidden="1" customWidth="1"`). A row or column shown that
+/// had no size gets its default size again.
+pub(super) fn hidden(
+    head: &Head<'_>,
+    call: &BookCall<'_>,
+    writer: &mut WorkbookWriter,
+    given: &[String],
+    hidden: bool,
+) -> Result<Part, ToolError> {
+    let mut problems = Problems::default();
+    let found = targets(head, given, &[Span::Rows, Span::Columns], &mut problems);
+    for item in &found {
+        let needs: &[&str] = if item.span == Span::Rows {
+            &["formatRows"]
+        } else {
+            &["formatColumns"]
+        };
+        guard(head, call, item, Some(needs), false, &mut problems)?;
+    }
+    let total: u64 = found
+        .iter()
+        .filter(|t| t.span == Span::Rows)
+        .map(|t| u64::from(t.area.rows()))
+        .sum();
+    if total > MAX_HEIGHT_ROWS {
+        let at = found.first().map_or("target", |t| t.text.as_str()).to_owned();
+        problems.add(
+            "too_many_cells",
+            &at,
+            format!("{} rows; at most 100,000 in one call", super::thousands(total)),
+        );
+    }
+    problems.refuse_any(call)?;
+    let mut changed = 0u64;
+    let mut listed = Vec::new();
+    for item in &found {
+        let name = item.sheet.stored_name();
+        if item.span == Span::Rows {
+            for row in item.area.first.row..=item.area.last.row {
+                changed += u64::from(writer.set_row_hidden(name, row, hidden).map_err(internal)?);
+            }
+        } else {
+            let mut columns = writer.columns(name).map_err(internal)?;
+            for number in item.area.first.column..=item.area.last.column {
+                let attrs = columns.get(number);
+                let held = |n: &str| attrs.iter().find(|(a, _)| a == n).map(|(_, v)| v.trim().to_owned());
+                let shown = !held("hidden").is_some_and(|v| v == "1" || v == "true");
+                let zero = held("width").and_then(|w| w.parse::<f64>().ok()) == Some(0.0);
+                let set: &[(&str, Option<&str>)] = match (hidden, shown, zero) {
+                    (true, true, _) => &[("width", Some("0")), ("hidden", Some("1")), ("customWidth", Some("1"))],
+                    (false, false, true) => &[("width", None), ("hidden", None), ("customWidth", None)],
+                    (false, false, false) => &[("hidden", None)],
+                    _ => &[],
+                };
+                changed += u64::from(columns.set(number, number, set, None));
+            }
+            writer.put_columns(name, &columns).map_err(internal)?;
+        }
+        listed.push(Value::from(item.text.as_str()));
+    }
+    let mut out = Map::new();
+    out.insert((if hidden { "hidden" } else { "shown" }).into(), Value::Array(listed));
+    let mut notes = Vec::new();
+    if changed == 0 {
+        let state = if hidden { "hidden" } else { "shown" };
+        notes.push(format!("these rows and columns are {state} already"));
+    }
+    Ok(Part { out, changed, notes })
 }
 
 /// The whole sheet `sheet`, as a sheet's settings are guarded.
