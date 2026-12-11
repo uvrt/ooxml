@@ -27,8 +27,9 @@ name: Rust
 #   and chart differentials against ooxml-common were retired in Phase 4: Rust is the truth,
 #   the frozen gates hold the 0.1 comparison);
 # - `data-bench`: ooxml-data's benchmark on a made-up 1M x 12 store (open, resident memory
-#   of 64 open stores, cold and warm scans) and on importing a made-up 1M x 12 CSV export
-#   (time, peak memory), released, its limits failing a regression;
+#   of 64 open stores, cold and warm scans), on importing a made-up 1M x 12 CSV export
+#   (time, peak memory) and on querying a made-up 224k x 8 export (time, peak memory per
+#   case), released, its limits failing a regression;
 # - `sheets-bench`: ooxml-session-sheets' benchmark of repeated appends to one table (a made-up
 #   100k x 8 in 5,000-cell calls: time, CPU per append near 10k and 100k rows, resident memory
 #   per row, peak), released, its limits failing a regression;

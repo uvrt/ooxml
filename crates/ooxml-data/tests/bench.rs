@@ -11,7 +11,7 @@
 //! rows with a column of JSON, and a made-up `;` export of 224,000 rows written for a locale
 //! with a decimal comma, with their times and peak memory as limits.
 //!
-//! The queries of the step-5 tools run on the 224,000-row export (`query_child`), each case
+//! The filters and sorts of the step-5 tools run on the 224,000-row export (`query_child`), each case
 //! with its time and peak memory as limits.
 //!
 //! Each measurement prints one `BENCH` line with its limit.
@@ -578,17 +578,13 @@ fn locale_child() {
 /// time limit (ms) and its peak-memory limit (MB, the process's peak while it runs, the
 /// store already open). The time is the median of 7 runs with the chunk cache warm, as a
 /// session's queries of one export run.
-const QUERY_CASES: [(&str, f64, f64); 10] = [
+const QUERY_CASES: [(&str, f64, f64); 6] = [
     ("query_eq_limit", 20.0, 80.0),
     ("query_date_range", 50.0, 80.0),
     ("query_contains", 50.0, 80.0),
     ("query_regex", 50.0, 80.0),
     ("query_top_k", 50.0, 80.0),
     ("query_top_k_filtered", 50.0, 80.0),
-    ("query_distinct", 50.0, 80.0),
-    ("query_profile", 100.0, 80.0),
-    ("query_search_text", 100.0, 80.0),
-    ("query_search_number", 300.0, 80.0),
 ];
 
 /// The query benchmark: `query_child` in a fresh process, each case against its limits.
@@ -660,9 +656,8 @@ fn query_child() {
 type Case<'a> = (&'static str, Box<dyn Fn() + 'a>);
 
 /// `query_child`'s cases (`QUERY_CASES`), on `store`.
-#[allow(clippy::too_many_lines)] // one table of cases
 fn query_cases<'a>(store: &'a Store, scan: ooxml_data::query::Scan<'a>) -> Vec<Case<'a>> {
-    use ooxml_data::query::{self, Condition, Matcher, Op, Query, SortKey};
+    use ooxml_data::query::{self, Condition, Op, Query, SortKey};
     let page = |filter: Vec<Condition>, sort: Vec<SortKey>| Query {
         columns: Vec::new(),
         filter,
@@ -724,34 +719,6 @@ fn query_cases<'a>(store: &'a Store, scan: ooxml_data::query::Scan<'a>) -> Vec<C
                 page(vec![Condition::new("seen", Op::Gte, &["2020-01-01"])], desc("at")),
                 50_000,
             )),
-        ),
-        (
-            "query_distinct",
-            Box::new(move || {
-                let found = query::distinct(store, "root", "name", &[], (20, 100_000), scan).unwrap();
-                assert_eq!(found.distinct, 977);
-            }),
-        ),
-        (
-            "query_profile",
-            Box::new(move || {
-                let found = query::profile(store, "root", &[], 100_000, scan).unwrap();
-                assert_eq!(found.columns.len(), 8);
-            }),
-        ),
-        (
-            "query_search_text",
-            Box::new(move || {
-                let found = query::search(store, &Matcher::contains(&["item 97".into()], false), 50, scan).unwrap();
-                assert!(found.total > 1000);
-            }),
-        ),
-        (
-            "query_search_number",
-            Box::new(move || {
-                let found = query::search(store, &Matcher::contains(&["12345".into()], false), 50, scan).unwrap();
-                assert!(found.total > 0);
-            }),
         ),
     ]
 }

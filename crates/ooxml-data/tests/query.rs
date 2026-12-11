@@ -1,13 +1,11 @@
-//! Queries of made-up exports: filters, sorts and pages, distinct values, profiles, a
-//! search across tables, chunks skipped by their statistics, and refusals with the way out.
+//! Queries of made-up exports: filters, sorts and pages, the readings an answer carries,
+//! chunks skipped by their statistics, and refusals with the way out.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 mod common;
 
 use common::Scratch;
-use ooxml_data::query::{
-    distinct, profile, search, select, Cell, Condition, Count, Matcher, Op, Query, QueryError, Scan, SortKey,
-};
+use ooxml_data::query::{select, Cell, Condition, Matcher, Op, Query, QueryError, Scan, SortKey};
 use ooxml_data::{CacheDir, CancelToken, ChunkCache, DataError, Format, Import, Limits, Store};
 use std::fmt::Write as _;
 
@@ -156,96 +154,32 @@ fn a_refusal_names_what_would_do() {
 }
 
 #[test]
-fn distinct_values_count_and_refuse_past_their_cap() {
-    let scratch = Scratch::new("query-distinct");
-    let store = open(&scratch.cache(Limits::default()), STAFF, Format::Csv);
-    let cache = ChunkCache::new(1 << 20);
-    let found = distinct(&store, "root", "dept", &[], (2, 100), Scan::new(&cache)).unwrap();
-    let values: Vec<(String, u64)> = found.values.iter().map(|(c, n)| (c.text(), *n)).collect();
-    assert_eq!(values, [("sales".to_owned(), 3), ("hr".to_owned(), 1)]);
-    assert_eq!((found.distinct, found.rows, found.blanks), (3, 6, 1));
-    let active = [Condition::new("active", Op::IsTrue, &[])];
-    let found = distinct(&store, "root", "dept", &active, (10, 100), Scan::new(&cache)).unwrap();
-    assert_eq!((found.distinct, found.rows, found.blanks), (1, 4, 1));
-    let err = distinct(&store, "root", "name", &[], (10, 3), Scan::new(&cache)).unwrap_err();
-    assert!(err.to_string().contains("max_distinct is 3"), "{err}");
-}
-
-#[test]
-fn a_profile_gives_types_blanks_distinct_and_readings() {
-    let scratch = Scratch::new("query-profile");
-    let cache_dir = scratch.cache(Limits::default());
-    let store = open(&cache_dir, STAFF, Format::Csv);
-    let cache = ChunkCache::new(1 << 20);
-    let found = profile(&store, "root", &[], 4, Scan::new(&cache)).unwrap();
-    let row = |name: &str| found.columns.iter().find(|c| c.column.name == name).unwrap();
-    assert_eq!(row("amount").column.kind.label(), "float");
-    assert_eq!(
-        (row("amount").blanks, row("amount").min.text(), row("amount").max.text()),
-        (1, "15.25".into(), "300".into())
+fn an_answer_says_how_its_columns_were_read() {
+    let scratch = Scratch::new("query-readings");
+    let euro = open(
+        &scratch.cache(Limits::default()),
+        "id;amount\n1;1.234,5\n2;2,25\n",
+        Format::Csv,
     );
-    assert_eq!(row("dept").distinct, Count::Exact(3));
-    assert_eq!(row("name").distinct, Count::Over(4));
-    assert_eq!(row("at").max.text(), "2026-03-10T09:15:00Z");
-    // Negative numbers keep their order; -0 and 0 are one value.
-    let signed = open(&cache_dir, "f,n\n-2.5,-7\n-0,3\n0,-7\n3,0\n", Format::Csv);
-    let found = profile(&signed, "root", &[], 10, Scan::new(&cache)).unwrap();
-    let got: Vec<(String, String, Count)> = found
-        .columns
+    let cache = ChunkCache::new(1 << 20);
+    let mut q = query(vec![Condition::new("amount", Op::Gte, &["1000"])], &[], 0, 10);
+    q.columns = vec!["amount".into()];
+    let page = select(&euro, "root", &q, Scan::new(&cache)).unwrap();
+    assert_eq!(texts(&page.cells), [["1234.5"]]);
+    let readings: Vec<(&str, Option<char>)> = page
+        .source
+        .readings
         .iter()
-        .map(|c| (c.min.text(), c.max.text(), c.distinct))
+        .map(|r| (r.column.as_str(), r.decimal))
         .collect();
-    assert_eq!(
-        got,
-        [
-            ("-2.5".into(), "3".into(), Count::Exact(3)),
-            ("-7".into(), "3".into(), Count::Exact(3))
-        ]
-    );
-    // A column read with a decimal comma says so.
-    let euro = open(&cache_dir, "id;amount\n1;1.234,5\n2;2,25\n", Format::Csv);
-    let found = profile(&euro, "root", &["amount".into()], 10, Scan::new(&cache)).unwrap();
-    let reading = found.columns[0].reading.clone().unwrap();
-    assert_eq!(reading.decimal, Some(','));
-    assert_eq!(found.columns[0].max.text(), "1234.5");
-    assert_eq!(found.source.readings, [reading]);
-}
-
-#[test]
-fn a_search_finds_text_in_every_table_but_the_keys() {
-    let scratch = Scratch::new("query-search");
-    let nested = r#"{"name":"vnet-a","rules":[{"port":443,"note":"web"},{"port":22,"note":"ssh to web"}]}
-{"name":"web-b","rules":[]}
-{"name":"vnet-c","rules":[{"port":1443,"note":"db"}]}
-"#;
-    let store = open(&scratch.cache(Limits::default()), nested, Format::Json);
-    let cache = ChunkCache::new(1 << 20);
-    let found = search(&store, &Matcher::contains(&["WEB".into()], false), 2, Scan::new(&cache)).unwrap();
-    assert_eq!(found.total, 3);
-    assert_eq!(found.by_table, [("root".to_owned(), 1), ("root.rules".to_owned(), 2)]);
-    let hits: Vec<(String, u64, String)> = found
-        .hits
-        .iter()
-        .map(|h| (h.table.clone(), h.row, h.column.clone()))
-        .collect();
-    assert_eq!(
-        hits,
-        [
-            ("root".into(), 1, "name".into()),
-            ("root.rules".into(), 0, "note".into())
-        ]
-    );
-    // Numbers are searched as written; the child's key columns are not.
-    let found = search(
-        &store,
-        &Matcher::contains(&["443".into()], false),
-        10,
-        Scan::new(&cache),
-    )
-    .unwrap();
-    assert_eq!(found.by_table, [("root.rules".to_owned(), 2)]);
-    let found = search(&store, &Matcher::regex("^0$", false).unwrap(), 10, Scan::new(&cache)).unwrap();
-    assert_eq!(found.total, 0);
+    assert_eq!(readings, [("amount", Some(','))]);
+    // A column not given is not described.
+    q.columns = vec!["id".into()];
+    assert!(select(&euro, "root", &q, Scan::new(&cache))
+        .unwrap()
+        .source
+        .readings
+        .is_empty());
 }
 
 #[test]

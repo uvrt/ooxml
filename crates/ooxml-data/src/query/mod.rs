@@ -1,6 +1,5 @@
 //! Queries of an open store: the rows of a table that meet a filter, sorted and paged
-//! ([`select`]), a column's distinct values with their counts ([`distinct`]), each column's
-//! profile ([`profile`]), and text found in every column of every table ([`search`]).
+//! ([`select`]). With no filter and no sort it reads rows by position.
 //!
 //! A query reads the column chunks it needs and no others, through the process's
 //! [`crate::ChunkCache`]:
@@ -19,15 +18,11 @@
 //! lock while it reads.
 
 mod cell;
-mod distinct;
 mod filter;
-mod search;
 mod select;
 
 pub use cell::{Cell, ColumnType};
-pub use distinct::{distinct, profile, ColumnProfile, Count, Distinct, Profile};
 pub use filter::{Condition, Matcher, Op, MAX_PATTERN_CHARS};
-pub use search::{search, Hit, Search};
 pub use select::{select, Query, Selection, SortKey};
 
 use crate::format::FIELD_ROLE;
