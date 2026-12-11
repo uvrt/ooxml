@@ -14,7 +14,8 @@ compared under that locale (``ooxml_numfmt``'s tests read it back).
 
 writes crates/ooxml-oracle/excel/observations/number-text-excel.json under the system locale,
 or number-text-excel-en_US.json with Excel started in that locale and English for the run
-(``Session.launch``: nothing of the machine's settings changes).
+(``Session.launch``: nothing of the machine's settings changes; without ``--locale`` Excel is
+started in the system locale the same way).
 """
 
 from __future__ import annotations
@@ -151,8 +152,8 @@ def main(argv: list[str]) -> int:
     out = OUT.with_name(f"number-text-excel-{locale}.json") if locale else OUT
     shown_file = oracle.ORACLE_DIR / f"{name}-shown.txt"
     with oracle.session() as excel:
-        if locale:
-            excel.launch(locale, locale.split("_")[0] + "-" + locale.split("_")[-1])
+        started = locale or system_locale()     # the session starts Excel in en_US otherwise
+        excel.launch(started, started.split("_")[0] + "-" + started.split("_")[-1])
         outcome = excel.operate(workbook(rows), [f"text|Fmt|B1:B{len(rows)}|{shown_file}"], name=name,
                                 script=oracle.VALUES_SCRIPT)
     if outcome.outcome != "ok" or not shown_file.exists():

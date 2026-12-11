@@ -44,9 +44,16 @@ there is one of it.  Modelled on docx-agent's Word oracle (its ``tests/oracle.py
   are found in the file, and such a file is not given to Excel (``preflight``, naming the
   cause) unless asked.  Excel not answering with no dialog found is ``hang``, never a
   plain ``error``.
+* **In one locale, en_US unless named.**  The session starts Excel itself, in its locale
+  (``-AppleLocale``, ``-AppleLanguages`` for the run: :data:`DEFAULT_LOCALE`, or what
+  :meth:`Session.launch` names), before its first run and again after each recovery; a
+  guard then types :data:`DAY_ORDER_TEXT` into a cell and checks the day order Excel read
+  (:class:`LocaleNotInEffect`).  Measured (round 61): an Excel an AppleScript ``tell``
+  starts reads text in the Mac's own region, which is how one probe's runs after a failed
+  one were measured day first.
 * **Cached by content.**  Outcomes (and the files Excel saved) are kept by the SHA-256 of
-  the input and the script in :data:`ORACLE_DIR`, outside the repository: an Excel-saved
-  file is never committed.
+  the input, the script and the locale in :data:`ORACLE_DIR`, outside the repository: an
+  Excel-saved file is never committed.
 * **Paths under the sandbox.**  Excel may read and write the Office group container
   without a grant; workbooks are staged there.
 
@@ -114,6 +121,19 @@ TIMEOUT = 90.0
 #: How long Excel is watched after it was quit, for a queued AppleEvent starting it again.
 SETTLE = 6.0
 
+#: The locale and language a session starts Excel in unless :meth:`Session.launch` names
+#: others: the library's default, en-US.
+DEFAULT_LOCALE = ("en_US", "en-US")
+#: The text the locale guard types into a cell (:meth:`Session._check_reading`): its day
+#: order is the locale's.
+DAY_ORDER_TEXT = "1/5/2026"
+#: What Excel's object model makes of :data:`DAY_ORDER_TEXT` typed into a cell, by the locale
+#: Excel was started in: the serial.  Measured (Excel for Mac 16.106, round 61, a Mac in
+#: nl_BE): with ``-AppleLocale en_US`` 46027 (5 January 2026, month first), with
+#: ``-AppleLocale nl_BE`` or no arguments 46143 (1 May 2026, day first).  A locale not listed
+#: is not checked.
+DAY_ORDER_SERIAL = {"en_US": 46027, "nl_BE": 46143}
+
 #: What a run can come to (:class:`Outcome`).
 OUTCOMES = ("ok", "repair", "mismatch", "hang", "preflight", "error", "refused")
 #: An Excel window of a dialog's size, in points (the repair prompt measured 273 x 274-288).
@@ -134,6 +154,11 @@ _TIMED_OUT = "error -1712"
 
 class ExcelBusy(RuntimeError):
     """Excel is in use by someone else (or the lock is held): the oracle does not run."""
+
+
+class LocaleNotInEffect(RuntimeError):
+    """Excel, started in a locale, does not read text as that locale does (the guard at each
+    start, :meth:`Session._check_reading`): nothing it would measure is that locale's."""
 
 
 def available() -> bool:
@@ -553,18 +578,30 @@ class Session:
         self.orphaned = False
         #: Excel is held by a prompt nobody can answer: it is quit by signal.
         self.modal = False
+        #: The locale and language Excel is started in, each time it starts in this session.
+        self.locale, self.language = DEFAULT_LOCALE
 
     def launch(self, locale: str, language: str) -> None:
         """Excel started now, in the background, with ``locale`` and ``language`` as its
-        region and language for this run only (``-AppleLocale``, ``-AppleLanguages``: the
-        argument domain, nothing written to the machine's or Excel's settings); the work
-        after it talks to that Excel.  Only before any work: the session began with no Excel
-        running, and the scripts leave the Excel they find running."""
-        before = excel_pids()
-        if before:
+        region and language (``-AppleLocale``, ``-AppleLanguages``: the argument domain,
+        nothing written to the machine's or Excel's settings), and started so again whenever
+        the session starts it later (after a run that was not a clean save, :meth:`recover`
+        quits it).  Without a launch a session starts Excel in :data:`DEFAULT_LOCALE` before
+        its first run.  Only before any work: the session began with no Excel running, and
+        the scripts leave the Excel they find running."""
+        if excel_pids():
             raise ExcelBusy("Excel is running: it cannot be started in another locale")
-        subprocess.run(["open", "-g", "-a", str(EXCEL_APP), "--args", "-AppleLocale", locale,
-                        "-AppleLanguages", f"({language})"], check=True, timeout=30)
+        self.locale, self.language = locale, language
+        self._start()
+
+    def _start(self) -> None:
+        """Excel started in the session's locale and language, then the locale guard
+        (:meth:`_check_reading`).  Measured (round 61): an Excel an AppleScript ``tell``
+        starts has no launch arguments and reads text in the Mac's own region -- so no
+        script ever starts it: a run with no Excel running starts it here first."""
+        before = excel_pids()
+        subprocess.run(["open", "-g", "-a", str(EXCEL_APP), "--args", "-AppleLocale", self.locale,
+                        "-AppleLanguages", f"({self.language})"], check=True, timeout=30)
         deadline = time.monotonic() + 60
         while not (fresh := excel_pids() - before):
             if time.monotonic() > deadline:
@@ -572,6 +609,36 @@ class Session:
             time.sleep(0.5)
         self._note(fresh)
         time.sleep(5)         # done launching before the first AppleEvent
+        self._check_reading()
+
+    def _check_reading(self) -> None:
+        """The locale guard: :data:`DAY_ORDER_TEXT` typed into a cell of a made-up workbook
+        through Excel's object model (``scripts/excel_write.applescript``), and the serial
+        Excel saved for it compared with :data:`DAY_ORDER_SERIAL`; never cached.
+        :class:`LocaleNotInEffect` when it differs or the run fails."""
+        expected = DAY_ORDER_SERIAL.get(self.locale)
+        if expected is None:
+            return
+        staged = ORACLE_DIR / "locale-check-in.xlsx"
+        saved = ORACLE_DIR / "locale-check-saved.xlsx"
+        staged.write_bytes(_check_book())
+        saved.unlink(missing_ok=True)
+        try:
+            outcome = self._exec(staged, saved, ["Check"], script=WRITE_SCRIPT,
+                                 extra=(f"text|Check|A1|{DAY_ORDER_TEXT}",))
+            found = _cell_value(saved, "A1") if outcome.ok else None
+        finally:
+            staged.unlink(missing_ok=True)
+            saved.unlink(missing_ok=True)
+            self._clear_locks()
+        if not outcome.ok:
+            raise LocaleNotInEffect(f"the locale check ({DAY_ORDER_TEXT!r} typed into a cell) "
+                                    f"did not run: {outcome.outcome} {outcome.detail}")
+        if found != str(expected):
+            raise LocaleNotInEffect(
+                f"Excel started with -AppleLocale {self.locale} read {DAY_ORDER_TEXT!r} as "
+                f"{found!r}, not {expected} ({self.locale}'s day order): the locale is not in "
+                "effect, so nothing is measured; see DAY_ORDER_SERIAL")
 
     def resave(self, data: bytes, *, name: str = "book", preflight: bool = True) -> Outcome:
         """``data`` opened by Excel and saved again as a .xlsx; cached by content (``ok``
@@ -581,7 +648,7 @@ class Session:
         if causes and preflight:
             return Outcome("preflight", "; ".join(causes) + " (Excel asks to repair such a "
                            "file; not run: preflight=False runs it)")
-        digest = hashlib.sha256(data + SCRIPT.read_bytes()).hexdigest()[:16]
+        digest = hashlib.sha256(data + SCRIPT.read_bytes() + self._key()).hexdigest()[:16]
         record = ORACLE_DIR / f"{name}-{digest}.json"
         saved = ORACLE_DIR / f"{name}-{digest}-saved.xlsx"
         if record.exists():
@@ -607,7 +674,8 @@ class Session:
         opens such a file -- its own splitting into cells and reading of their values -- and
         saved as a .xlsx (the outcome's file); cached by content and ``name``, so a probe
         running Excel in several locales names each run's file apart."""
-        digest = hashlib.sha256(data + SCRIPT.read_bytes() + suffix.encode()).hexdigest()[:16]
+        digest = hashlib.sha256(data + SCRIPT.read_bytes() + suffix.encode()
+                                + self._key()).hexdigest()[:16]
         record = ORACLE_DIR / f"{name}-{digest}.json"
         saved = ORACLE_DIR / f"{name}-{digest}-saved.xlsx"
         if record.exists():
@@ -642,8 +710,8 @@ class Session:
         if causes:
             return Outcome("preflight", "; ".join(causes))
         joined = ";".join(steps)
-        digest = hashlib.sha256(data + script.read_bytes()
-                                + joined.encode()).hexdigest()[:16]
+        digest = hashlib.sha256(data + script.read_bytes() + joined.encode()
+                                + self._key()).hexdigest()[:16]
         record = ORACLE_DIR / f"{name}-{digest}.json"
         saved = ORACLE_DIR / f"{name}-{digest}-saved.xlsx"
         if record.exists():
@@ -665,9 +733,23 @@ class Session:
                                           "detail": outcome.detail}))
         return outcome
 
+    def _key(self) -> bytes:
+        """What of the session a cached answer depends on besides the input: the locale
+        Excel runs in (an answer measured in one is not another's)."""
+        return f"\0{self.locale}\0{self.language}".encode()
+
     def _run(self, staged: Path, saved: Path, expected: list[str] | None = None,
              causes: Sequence[str] = (), *, script: Path = SCRIPT,
              extra: Sequence[str] = ()) -> Outcome:
+        """A script run against an Excel started in the session's locale: started first
+        when none is running (the session's first run, or the next after :meth:`recover`)."""
+        if not excel_pids():
+            self._start()
+        return self._exec(staged, saved, expected, causes, script=script, extra=extra)
+
+    def _exec(self, staged: Path, saved: Path, expected: list[str] | None = None,
+              causes: Sequence[str] = (), *, script: Path = SCRIPT,
+              extra: Sequence[str] = ()) -> Outcome:
         start = time.monotonic()
         before = excel_pids()
         # Its own process group: Ctrl-C at the terminal reaches the oracle, which decides.
@@ -822,6 +904,59 @@ class Session:
             lock.unlink(missing_ok=True)
 
 
+def _check_book() -> bytes:
+    """The locale guard's made-up workbook: one empty sheet, Check."""
+    main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    package = "http://schemas.openxmlformats.org/package/2006/relationships"
+    sml = "application/vnd.openxmlformats-officedocument.spreadsheetml."
+    parts = {
+        "[Content_Types].xml": (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.'
+            'relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+            f'<Override PartName="/xl/workbook.xml" ContentType="{sml}sheet.main+xml"/>'
+            f'<Override PartName="/xl/worksheets/sheet1.xml" ContentType="{sml}worksheet+xml"/>'
+            '</Types>'),
+        "_rels/.rels": (
+            f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{package}">'
+            f'<Relationship Id="rId1" Type="{rel}/officeDocument" Target="xl/workbook.xml"/>'
+            '</Relationships>'),
+        "xl/workbook.xml": (
+            f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{main}" '
+            f'xmlns:r="{rel}"><sheets><sheet name="Check" sheetId="1" r:id="rId1"/></sheets>'
+            '</workbook>'),
+        "xl/_rels/workbook.xml.rels": (
+            f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{package}">'
+            f'<Relationship Id="rId1" Type="{rel}/worksheet" Target="worksheets/sheet1.xml"/>'
+            '</Relationships>'),
+        "xl/worksheets/sheet1.xml": (
+            f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{main}">'
+            '<sheetData/></worksheet>'),
+    }
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, text in parts.items():
+            archive.writestr(name, text)
+    return out.getvalue()
+
+
+def _cell_value(path: Path, ref: str) -> str | None:
+    """The ``<v>`` of cell ``ref`` on the first sheet of the workbook at ``path``."""
+    main = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    with zipfile.ZipFile(path) as archive:
+        sheets = _sheets(archive) or []
+        if not sheets:
+            return None
+        root = ElementTree.fromstring(archive.read(sheets[0][1]))
+    for c in root.iter(main + "c"):
+        if c.get("r") == ref:
+            v = c.find(main + "v")
+            return v.text if v is not None else None
+    return None
+
+
 def _osascript(script: str, timeout: float = 10) -> str:
     done = subprocess.run(["osascript", "-e", script], capture_output=True, text=True,
                           timeout=timeout)
@@ -913,7 +1048,8 @@ def _window_count() -> int | None:
     return int(text) if text.isdigit() else None
 
 
-__all__ = ["ExcelBusy", "LOCK", "ORACLE_DIR", "OUTCOMES", "Outcome", "STARTED", "Session",
+__all__ = ["DAY_ORDER_SERIAL", "DAY_ORDER_TEXT", "DEFAULT_LOCALE", "ExcelBusy", "LOCK",
+           "LocaleNotInEffect", "ORACLE_DIR", "OUTCOMES", "Outcome", "STARTED", "Session",
            "available", "excel_pids", "judge", "repair_causes", "same_name",
            "screen_locked", "session", "sheet_names"]
 
