@@ -5,7 +5,7 @@
 //! the ones it has.
 
 use super::infer::{fits, Cell, Value};
-use super::readings::Reading;
+use super::readings::{Reading, POSIX_FROM};
 use super::schema::{ColumnRead, ReadAs};
 use super::tables::Tables;
 use crate::{DataError, Location};
@@ -18,6 +18,8 @@ struct Check {
     table: String,
     column: String,
     want: ReadAs,
+    /// The first year of the century of its two-digit years.
+    from: i32,
     /// Per reading ([`Reading::of`]): the first value that is not of the type, and where.
     bad: [Option<Box<(Location, String)>>; 4],
     /// Per reading: whether its timestamps have offsets (they all have, or none).
@@ -30,7 +32,11 @@ impl Check {
             if bad.is_some() {
                 continue;
             }
-            let value = cell.value_in(Reading::of(i));
+            let reading = Reading {
+                from: self.from,
+                ..Reading::of(i)
+            };
+            let value = cell.value_in(reading);
             let ok = fits(self.want, value)
                 && match (self.want, value) {
                     (ReadAs::EpochSeconds, Value::Int(n)) => n.checked_mul(1_000_000).is_some(),
@@ -66,6 +72,11 @@ impl<'a> Checks<'a> {
         }
     }
 
+    /// The schema.
+    pub(crate) fn schema(&self) -> &'a [ColumnRead] {
+        self.schema
+    }
+
     /// The row `cells` of table `t`, the column `k`'s place given by `at(k)`.
     pub(crate) fn row(&mut self, t: usize, tables: &Tables, cells: &[Cell<'_>], at: &dyn Fn(usize) -> Location) {
         if self.schema.iter().all(|r| r.as_type.is_none()) {
@@ -88,6 +99,7 @@ impl<'a> Checks<'a> {
                     table: table.name.clone(),
                     column: r.column.clone(),
                     want,
+                    from: r.two_digit_years_from.unwrap_or(POSIX_FROM),
                     bad: Default::default(),
                     zoned: [None; 4],
                 });
