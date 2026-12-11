@@ -25,6 +25,8 @@
 pub mod blank;
 mod calc;
 mod cell_formats;
+mod filter;
+pub use filter::FILTER_DATABASE;
 mod footprint;
 mod layout;
 mod new_book;
@@ -145,6 +147,8 @@ pub struct WorkbookWriter {
     drop_chain: bool,
     /// The sheets' layouts carried to this package ([`WorkbookWriter::with_layouts`]).
     layouts: Vec<Arc<SheetLayout>>,
+    /// Whether the workbook part's root was changed (a defined name written).
+    main_changed: bool,
 }
 
 /// The content type of a shared-string table.
@@ -236,6 +240,7 @@ impl WorkbookWriter {
             drop_chain: false,
             compact: true,
             layouts: Vec::new(),
+            main_changed: false,
         })
     }
 
@@ -731,9 +736,13 @@ impl WorkbookWriter {
         }
         if self.full_calculation {
             if let Some(root) = calc::request_full_calculation(&self.main_root) {
-                package = with_root(&package, &self.main, &Arc::new(root))?;
-                changed = true;
+                self.main_root = Arc::new(root);
+                self.main_changed = true;
             }
+        }
+        if self.main_changed {
+            package = with_root(&package, &self.main, &self.main_root)?;
+            changed = true;
         }
         let sheets = self
             .sheets

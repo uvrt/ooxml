@@ -244,7 +244,7 @@ impl SheetEdit {
 
     /// The root's first child `name` replaced by `node` (taken out for `None`), or `node`
     /// put in among the children in schema order; `sheetData`'s place found again.
-    fn put_child(&mut self, name: &str, node: Option<Element>) {
+    pub(super) fn put_child(&mut self, name: &str, node: Option<Element>) {
         let existing = places(&self.root, name).next().map(|(i, _)| i);
         let root = match (existing, node) {
             (Some(at), Some(node)) => replace_child(&self.root, at, Node::Element(Arc::new(node))),

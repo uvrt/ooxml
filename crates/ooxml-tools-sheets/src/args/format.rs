@@ -1,4 +1,4 @@
-//! Owns: `xlsx_format`'s definition (xlsx-agent 0.1.43's, byte-equal).
+//! Owns: `xlsx_format`'s definition (xlsx-agent 0.1.43's, with round 61's autofilter).
 //!
 //! Must not: hold a handler.
 
@@ -31,6 +31,46 @@ pub enum FormatVertical {
     Top,
     Center,
     Bottom,
+}
+
+#[allow(missing_docs)]
+#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FormatAutofilter {
+    On,
+    None,
+}
+
+#[allow(missing_docs)]
+#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FilterOp {
+    Eq,
+    Ne,
+    Gt,
+    Gte,
+    Lt,
+    Lte,
+    Begins,
+    NotBegins,
+    Ends,
+    NotEnds,
+    Contains,
+    NotContains,
+}
+
+/// One item of `xlsx_format`'s `filter`: one column's criteria.
+#[allow(missing_docs)]
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+pub struct FormatFilter {
+    /// Header text or letters (C).
+    pub column: String,
+    /// Values shown; "" blanks.
+    pub values: Option<Vec<String>>,
+    pub op: Option<FilterOp>,
+    pub value: Option<String>,
+    pub op2: Option<FilterOp>,
+    pub value2: Option<String>,
+    /// Either condition; default both.
+    pub or: Option<bool>,
 }
 
 /// `xlsx_format`'s arguments.
@@ -86,4 +126,8 @@ pub struct XlsxFormat {
     pub freeze: Option<String>,
     /// Show gridlines.
     pub gridlines: Option<bool>,
+    /// AutoFilter on the header row target (or a table's); none removes it.
+    pub autofilter: Option<FormatAutofilter>,
+    /// Rows the AutoFilter shows: criteria per column, all met.
+    pub filter: Option<Vec<FormatFilter>>,
 }

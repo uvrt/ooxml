@@ -12,3 +12,4 @@ ppt_set_shape = "ppt-deck-metadata-2026-12-10"
 set_properties = "ppt-deck-metadata-2026-12-10"
 
 [xlsx]
+xlsx_format = "xlsx-filter-autofilter-2026-12-11"

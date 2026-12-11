@@ -299,6 +299,10 @@ id = "xlsx-delete-local-name-kept-2026-12-09"
 reason = "a name local to a deleted sheet that a formula elsewhere names (Lists!Loc) is kept as the workbook's, #REF!, unless the workbook has a name so called, and the formula names [0]!Loc, as Excel for Mac 16.106 saves it (excel/observations/delete-sheet-excel.json); 0.1 dropped the name and wrote #REF!; agent 31, E5-3b"
 
 [[decision]]
+id = "xlsx-filter-autofilter-2026-12-11"
+reason = "xlsx_format takes `autofilter` (on, none) and `filter` (criteria per column) and sets a sheet's or a table's AutoFilter as Excel for Mac 16.106 writes and applies it (excel/observations/filter-excel.json; round 61, r61-filter): its definition differs from 0.1's, and the empty-call refusal names autofilter"
+
+[[decision]]
 id = "xlsx-fit-no-cache-listed-2026-12-09"
 reason = "xlsx_format's fit lists a formula with no cached value as skipped no_cache; 0.1's check came after blanks were passed over, so it never listed one; main's D1, lane ph4-xf PR2"
 
