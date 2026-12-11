@@ -88,27 +88,32 @@ pub(crate) enum Shape {
     /// Points only, the last not followed by exactly three characters (`12.5`): a decimal
     /// point, never groups, so not a number with a decimal comma.
     PointOnly,
-    /// Anything else: read both ways. Only such a field can be an amount ([`currency`]).
+    /// Anything else: read both ways.
     Other,
+    /// As [`Shape::Other`], with a `$` or a byte past ASCII: only such a field can be an
+    /// amount ([`currency`]).
+    Marked,
     /// A `/`, a `:` or an inner `-` (not an exponent's): not a number, perhaps a date.
     Datey,
 }
 
 /// The [`Shape`] of `text`, in one pass over its bytes.
 pub(crate) fn shape(text: &str) -> Shape {
-    let (mut point, mut last_point, mut other, mut previous) = (false, 0, false, 0);
+    let (mut point, mut last_point, mut other, mut marked, mut previous) = (false, 0, false, false, 0);
     for (at, b) in text.bytes().enumerate() {
         match b {
             b'.' => (point, last_point) = (true, at),
             b'/' | b':' => return Shape::Datey,
             // Not after an exponent's `e`, or a currency symbol's last byte (`$-12`).
             b'-' if at > 0 && !matches!(previous, b'e' | b'E' | b'$' | 0x80..) => return Shape::Datey,
-            b',' | b'%' | b'(' | b' ' | b'$' | 0x80.. => other = true,
+            b'$' | 0x80.. => marked = true,
+            b',' | b'%' | b'(' | b' ' => other = true,
             _ => {}
         }
         previous = b;
     }
     match point {
+        _ if marked => Shape::Marked,
         _ if other => Shape::Other,
         false => Shape::Plain,
         true if text.len() - last_point - 1 != 3 => Shape::PointOnly,
@@ -555,8 +560,11 @@ mod tests {
         for text in ["2026-04-03", "03/04/2026", "3.4.2026 10:00", "1 234-"] {
             assert_eq!(shape(text), Shape::Datey, "{text}");
         }
-        for text in ["1.234", "0.123", "1,5", "12%", "(1)", "1 234", "1\u{a0}234"] {
+        for text in ["1.234", "0.123", "1,5", "12%", "(1)", "1 234"] {
             assert_eq!(shape(text), Shape::Other, "{text}");
+        }
+        for text in ["1\u{a0}234", "$12", "$-12", "12,50 €"] {
+            assert_eq!(shape(text), Shape::Marked, "{text}");
         }
     }
 

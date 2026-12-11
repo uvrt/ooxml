@@ -218,7 +218,7 @@ fn is_space(c: char) -> bool {
 
 /// A field is read without the white space around it, as CSVW parses every type but
 /// strings; text keeps it.
-#[inline]
+#[inline(always)]
 fn start(text: &str) -> Start<'_> {
     if text.is_empty() {
         return Start::Blank;
@@ -232,7 +232,7 @@ fn start(text: &str) -> Start<'_> {
     };
     match inner.as_bytes().first() {
         Some(b'0'..=b'9' | b'+' | b'-' | b'.' | b'(') => Start::Numeric(inner),
-        Some(_) if starts_currency(inner) => Start::Numeric(inner),
+        Some(b'$' | 0x80..) if starts_currency(inner) => Start::Numeric(inner),
         _ => Start::Word(inner),
     }
 }
@@ -265,7 +265,7 @@ fn raw_in(text: &str, reading: Reading) -> Value {
         Start::Word(inner) => word(inner, reading.from).0,
         Start::Numeric(inner) => {
             let shape = shape(inner);
-            if let Some((_, amount)) = (shape == Shape::Other).then(|| currency(inner)).flatten() {
+            if let Some((_, amount)) = (shape == Shape::Marked).then(|| currency(inner)).flatten() {
                 return number_in(&amount, reading.comma).unwrap_or(Value::Text);
             }
             if shape != Shape::Datey {
@@ -296,7 +296,7 @@ fn numbers(text: &str, shape: Shape) -> (Option<Value>, Option<Value>) {
             (value, value)
         }
         Shape::PointOnly => (number_in(text, false), None),
-        Shape::Other => (number_in(text, false), number_in(text, true)),
+        Shape::Other | Shape::Marked => (number_in(text, false), number_in(text, true)),
         Shape::Datey => (None, None),
     }
 }
@@ -314,7 +314,7 @@ fn raw_field(text: &str, from: i32) -> Read {
         }
         Start::Numeric(inner) => {
             let shaped = shape(inner);
-            if let Some((symbol, amount)) = (shaped == Shape::Other).then(|| currency(inner)).flatten() {
+            if let Some((symbol, amount)) = (shaped == Shape::Marked).then(|| currency(inner)).flatten() {
                 let (point, comma) = numbers(&amount, shape(&amount));
                 return Read {
                     currency: (point.is_some() || comma.is_some()).then_some(symbol),
