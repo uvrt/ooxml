@@ -3,7 +3,8 @@
 //! frozen 0.1; decision xlsx-fit-shown-numfmt-2026-12-09).
 
 use ooxml_sheets::widths::{
-    digit_width, fit_padding, fit_text, fitted_width, measurable, shown_width, stored_width, text_pixels, Face,
+    column_pixels, digit_width, fit_padding, fit_text, fitted_width, measurable, sheet_default_width, shown_width,
+    stored_width, text_pixels, Face,
 };
 use serde_json::Value;
 
@@ -74,6 +75,9 @@ fn a_stored_width_reads_back_as_the_characters_that_store_it() {
     assert!((shown_width(9.332_031_25, 6) - 8.5).abs() < 1e-12);
     assert!((shown_width(stored_width(42.0, 7), 7) - 42.0).abs() < 1e-12);
     assert!(shown_width(0.0, 7).abs() < 1e-12);
+    // under one character: 0.5 stored is 3 px of a 6 px digit, 3/11 characters
+    assert!((shown_width(0.5, 6) - 0.27).abs() < 1e-12);
+    assert!((stored_width(0.5, 6) - 1.0).abs() < 1e-12);
     for digit in [5, 6, 7, 8, 9, 11, 14] {
         for tenths in 0..=2550 {
             let stored = stored_width(f64::from(tenths) / 10.0, digit);
@@ -96,4 +100,85 @@ fn a_fitted_width_is_its_text_plus_the_padding() {
     assert!((width("Item") - 4.832_031_25).abs() < 1e-12);
     assert!((width("Quantity") - 8.0).abs() < 1e-12);
     assert!((width("Price") - 5.164_062_5).abs() < 1e-12);
+}
+
+/// Excel for Mac 16.106's widths (crates/ooxml-oracle/excel/observations/widths-excel.json,
+/// made-up workbooks; decision xlsx-column-width-unit-2026-12-11), for each default font:
+/// a stored width reads back as `column width` and is `width` points (a point a pixel); a
+/// `column width` given through the object model is stored as Excel stores it and reads back
+/// as Excel reads it; and the default width with and without a `sheetFormatPr`.
+#[test]
+fn widths_replay_excel_for_mac() {
+    let data: Value = serde_json::from_str(include_str!(
+        "../../../ooxml-oracle/excel/observations/widths-excel.json"
+    ))
+    .unwrap();
+    let close = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    let mut wrong = Vec::new();
+    let mut checked = 0;
+    for (font, cases) in data["fonts"].as_object().unwrap() {
+        let (name, size) = font.rsplit_once(' ').unwrap();
+        let digit = digit_width(&face(name, size.parse().unwrap(), false));
+        let main = &cases["none"];
+        let read = &main["read"];
+        for (column, stored) in data["stored"].as_object().unwrap() {
+            let stored = stored.as_f64().unwrap();
+            let seen = &read[column];
+            let (characters, points) = (seen["column_width"].as_f64().unwrap(), seen["points"].as_f64().unwrap());
+            if !close(shown_width(stored, digit), characters) || !close(column_pixels(stored, digit), points) {
+                wrong.push(format!(
+                    "{font}: stored {stored} reads {characters} ({points} pt); here {} ({} px)",
+                    shown_width(stored, digit),
+                    column_pixels(stored, digit)
+                ));
+            }
+            checked += 1;
+        }
+        for (column, given) in data["given"].as_object().unwrap() {
+            let given = given.as_f64().unwrap();
+            let saved = &main["saved"]["cols"][column]["width"];
+            // a width the same as the sheet's default is saved with no `col`
+            let saved = saved.as_str().map_or_else(
+                || sheet_default_width(None, None, false, digit),
+                |w| w.parse::<f64>().unwrap(),
+            );
+            let characters = read[column]["column_width"].as_f64().unwrap();
+            let ours = stored_width(given, digit);
+            if !close(ours, saved) || !close(shown_width(ours, digit), characters) {
+                wrong.push(format!(
+                    "{font}: given {given}, Excel stores {saved} and reads {characters}; here {ours}, {}",
+                    shown_width(ours, digit)
+                ));
+            }
+            checked += 1;
+        }
+        for (case, format, present) in [
+            ("none", None, false),
+            ("row_height_only", None, true),
+            ("base8", Some("8"), true),
+        ] {
+            let seen = &cases[case]["read"];
+            let ours = sheet_default_width(None, format, present, digit);
+            let standard = seen["standard"].as_f64().unwrap();
+            if !close(shown_width(ours, digit), standard)
+                || !close(column_pixels(ours, digit), seen["W"]["points"].as_f64().unwrap())
+            {
+                wrong.push(format!("{font} {case}: standard width {standard}; here {ours} stored"));
+            }
+            checked += 1;
+        }
+        let seen = &cases["default12"]["read"];
+        let ours = sheet_default_width(Some("12.7109375"), Some("8"), true, digit);
+        if !close(shown_width(ours, digit), seen["standard"].as_f64().unwrap()) {
+            wrong.push(format!("{font} default12: {}", seen["standard"]));
+        }
+        checked += 1;
+    }
+    assert_eq!(checked, 5 * (13 + 8 + 4));
+    assert!(
+        wrong.is_empty(),
+        "{} of {checked} differ:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
 }

@@ -1,9 +1,11 @@
 //! Round 61's `describe` repros through a session, on made-up workbooks: a column's width
 //! read back as `xlsx_format` set it (#11), and copied by `like` onto whole columns; a token
 //! target that gives every column of a wide table (#13); the tables listed before the detected
-//! regions and never cut, whatever the target.
+//! regions and never cut, whatever the target; widths in Excel for Mac's unit (r61-close4).
 
 use crate::common::{call, session};
+use ooxml_base::Limits;
+use ooxml_opc::Package;
 use ooxml_session::{DocId, DocKind, Session};
 use ooxml_sheets::{NewBook, NewCell, NewValue};
 use ooxml_tools_sheets::config::{declarations, SessionConfig};
@@ -96,6 +98,66 @@ fn a_columns_width_set_by_xlsx_format_reads_back_in_describe() {
     ));
     let runs = described(&s, &d, &json!({}));
     assert_eq!(runs["sheets"][0]["widths"], json!({"B:D": 42, "F:F": 12.5}), "{runs}");
+}
+
+/// The workbook `opened` makes, its sheet given `cols`.
+fn opened_with_cols(s: &Session, cols: &str) -> DocId {
+    let bytes = NewBook {
+        sheet: "Sheet1".into(),
+        rows: vec![(1, vec![text(1, "Name"), text(2, "Notes")])],
+        dimension: "A1:B1".into(),
+        formats: Vec::new(),
+    }
+    .write()
+    .unwrap();
+    let package = Package::open(Arc::from(bytes.as_slice()), &Limits::default()).unwrap();
+    let part = "xl/worksheets/sheet1.xml";
+    let sheet = String::from_utf8(package.read_owned(part).unwrap().unwrap()).unwrap();
+    assert!(sheet.contains("<sheetData"), "{sheet}");
+    let sheet = sheet.replacen("<sheetData", &format!("{cols}<sheetData"), 1);
+    let bytes = package.with_bytes(part, Arc::from(sheet.as_bytes())).save().unwrap();
+    s.open(Arc::from(bytes.as_slice()), DocKind::Xlsx, "made-up.xlsx")
+        .unwrap()
+}
+
+#[test]
+fn widths_read_and_set_as_excel_for_mac_counts_them() {
+    // r61-close4's repro: Excel for Mac (Calibri 11, a 6 px digit) reads a stored 9.33 as
+    // 8.5, Windows' 8.43 (9.140625) as 8.33, and a 0.5 under one character as 0.27
+    // (crates/ooxml-oracle/excel/observations/widths-excel.json).
+    let s = session();
+    let d = opened_with_cols(
+        &s,
+        r#"<cols><col min="2" max="2" width="9.33" customWidth="1"/><col min="3" max="3" width="9.140625" customWidth="1"/><col min="4" max="4" width="0.5" customWidth="1"/></cols>"#,
+    );
+    let read = described(&s, &d, &json!({}));
+    assert_eq!(
+        read["sheets"][0]["widths"],
+        json!({"B:B": 8.5, "C:C": 8.33, "D:D": 0.27}),
+        "{read}"
+    );
+    // Given through xlsx_format, a width is stored as Excel stores it for its Column Width:
+    // 8.43 is 56 px (9.33203125), 0.5 is 6 px (1), and each reads back as Excel reads it.
+    let set = call(
+        &s,
+        "xlsx_format",
+        json!({"doc": d.to_string(), "target": ["Sheet1!E:E"], "width": 8.43}),
+    );
+    ok(&set);
+    assert_eq!(set["data"]["widths"], json!({"Sheet1!E": 9.33203125}), "{set}");
+    let small = call(
+        &s,
+        "xlsx_format",
+        json!({"doc": d.to_string(), "target": ["Sheet1!F:F"], "width": 0.5}),
+    );
+    ok(&small);
+    assert_eq!(small["data"]["widths"], json!({"Sheet1!F": 1.0}), "{small}");
+    let after = described(&s, &d, &json!({}));
+    assert_eq!(
+        after["sheets"][0]["widths"],
+        json!({"B:B": 8.5, "C:C": 8.33, "D:D": 0.27, "E:E": 8.5, "F:F": 0.55}),
+        "{after}"
+    );
 }
 
 #[test]

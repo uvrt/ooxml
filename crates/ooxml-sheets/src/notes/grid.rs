@@ -6,7 +6,7 @@
 //! Must not: read anything but the sheet's root and the default font's digit.
 
 use crate::items::{is_main, local};
-use crate::widths::{stored_width, BASE_COLUMN_WIDTH, BASE_COLUMN_WIDTH_ABSENT};
+use crate::widths::{column_pixels, sheet_default_width};
 use crate::{MAX_COLUMN, MAX_ROW};
 use ooxml_xml::Element;
 use std::collections::HashMap;
@@ -188,33 +188,22 @@ impl Grid {
     }
 }
 
-/// The sheet's default column width in the file's unit: `defaultColWidth`, or `baseColWidth`
-/// (8; 10 without a `sheetFormatPr`, as Excel for Mac wrote) as Excel stores it.
+/// The sheet's default column width in the file's unit ([`sheet_default_width`]).
 fn default_width(format: Option<&Element>, digit: u32) -> f64 {
-    if let Some(width) = format
-        .and_then(|f| f.attribute(None, "defaultColWidth"))
-        .and_then(|w| w.trim().parse::<f64>().ok())
-    {
-        return width;
-    }
-    let base = format
-        .and_then(|f| f.attribute(None, "baseColWidth"))
-        .filter(|b| !b.is_empty() && b.bytes().all(|c| c.is_ascii_digit()))
-        .and_then(|b| b.parse::<u32>().ok())
-        .unwrap_or(if format.is_some() {
-            BASE_COLUMN_WIDTH
-        } else {
-            BASE_COLUMN_WIDTH_ABSENT
-        });
-    stored_width(f64::from(base), digit)
+    let attribute = |name: &str| format.and_then(|f| f.attribute(None, name));
+    sheet_default_width(
+        attribute("defaultColWidth"),
+        attribute("baseColWidth"),
+        format.is_some(),
+        digit,
+    )
 }
 
-/// A stored column width in pixels (ECMA-376 Part 1, 18.3.1.13).
+/// A stored column width in pixels ([`column_pixels`]).
 #[allow(clippy::cast_possible_truncation)]
 fn pixels(width: f64, digit: u32) -> i64 {
-    let digit = digit.max(1);
     // a column is at most 255 characters: a few thousand pixels
-    (((256.0 * width + f64::from(128 / digit)) / 256.0) * f64::from(digit)).trunc() as i64
+    column_pixels(width, digit) as i64
 }
 
 /// A height in points rounded as Python's `round` does (half to even).

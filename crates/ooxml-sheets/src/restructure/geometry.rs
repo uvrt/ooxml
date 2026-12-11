@@ -4,13 +4,14 @@
 //! Measured (crates/ooxml-oracle/excel/observations/structure-excel.json, the anchor
 //! `Moved` after columns of widths 12, 15 and 20 went in or out): a pixel is a point (12,700
 //! EMUs); a column `w` characters wide is `⌊(256·w + ⌊128/d⌋)/256 · d⌋` pixels, `d` the
-//! default font's widest digit ([`crate::widths::digit_width`]: 6 for Calibri 11); a column
-//! with no width the base width's `8·d + 5` (`sheetFormatPr`'s `defaultColWidth` or
-//! `baseColWidth` where given); a row its `ht` in points, or the sheet's
+//! default font's widest digit ([`crate::widths::digit_width`]: 6 for Calibri 11,
+//! [`crate::widths::column_pixels`]); a column with no width the sheet's default
+//! ([`crate::widths::sheet_default_width`]); a row its `ht` in points, or the sheet's
 //! `defaultRowHeight`; a hidden line none.
 
 use super::lines::Line;
 use crate::items::is;
+use crate::widths::{column_pixels, sheet_default_width};
 use ooxml_xml::Element;
 use std::collections::BTreeMap;
 
@@ -29,24 +30,25 @@ pub(super) struct Sizes {
 impl Sizes {
     /// The sizes in `sheet` (a worksheet's root) along `axis`, `digit` the widest digit.
     pub(super) fn of(sheet: &Element, axis: Line, digit: u32) -> Sizes {
-        let digit = i64::from(digit.max(1));
         let format = sheet.child_elements().find(|c| is(c, "sheetFormatPr"));
         let number = |name: &str| {
             format
                 .and_then(|f| f.attribute(None, name))
                 .and_then(|v| v.parse::<f64>().ok())
         };
-        let chars = |width: f64| {
-            let d = digit as f64;
-            (((256.0 * width + (128 / digit) as f64) / 256.0) * d).floor() as i64
-        };
+        // a column is at most 255 characters: a few thousand pixels
+        #[allow(clippy::cast_possible_truncation)]
+        let chars = |width: f64| column_pixels(width, digit) as i64;
         let mut own = BTreeMap::new();
         let default = match axis {
             Line::Column => {
-                let default = match (number("defaultColWidth"), number("baseColWidth")) {
-                    (Some(width), _) => chars(width),
-                    (None, base) => base.map_or(8, |b| b as i64) * digit + 5,
-                };
+                let attribute = |name: &str| format.and_then(|f| f.attribute(None, name));
+                let default = chars(sheet_default_width(
+                    attribute("defaultColWidth"),
+                    attribute("baseColWidth"),
+                    format.is_some(),
+                    digit,
+                ));
                 for col in sheet
                     .child_elements()
                     .filter(|c| is(c, "cols"))
@@ -132,15 +134,22 @@ mod tests {
 
     #[test]
     fn a_column_is_its_characters_in_points() {
-        let sheet = parse(
-            br#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="2" max="2" width="20" customWidth="1"/><col min="3" max="3" width="15" customWidth="1"/></cols><sheetData/></worksheet>"#,
-            &ooxml_xml::Limits::default(),
-        )
-        .unwrap();
-        let sizes = Sizes::of(sheet.root(), Line::Column, 6);
-        assert_eq!(sizes.at(2, 0), 53 * EMU);
-        assert_eq!(sizes.at(4, 0), (53 + 120 + 90) * EMU);
-        assert_eq!(sizes.place((53 + 120 + 10) * EMU, 16_384), (3, 10 * EMU));
-        assert_eq!(sizes.place((53 + 210 + 60) * EMU, 16_384), (5, 7 * EMU));
+        // a column with no width: 8 characters with a `sheetFormatPr`, 10 without (Excel for
+        // Mac, observations/widths-excel.json)
+        for (format, default) in [(r#"<sheetFormatPr defaultRowHeight="15"/>"#, 53), ("", 65)] {
+            let sheet = parse(
+                format!(
+                    r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">{format}<cols><col min="2" max="2" width="20" customWidth="1"/><col min="3" max="3" width="15" customWidth="1"/></cols><sheetData/></worksheet>"#
+                )
+                .as_bytes(),
+                &ooxml_xml::Limits::default(),
+            )
+            .unwrap();
+            let sizes = Sizes::of(sheet.root(), Line::Column, 6);
+            assert_eq!(sizes.at(2, 0), default * EMU);
+            assert_eq!(sizes.at(4, 0), (default + 120 + 90) * EMU);
+            assert_eq!(sizes.place((default + 120 + 10) * EMU, 16_384), (3, 10 * EMU));
+            assert_eq!(sizes.place((2 * default + 210 + 7) * EMU, 16_384), (5, 7 * EMU));
+        }
     }
 }

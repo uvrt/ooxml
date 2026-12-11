@@ -105,6 +105,8 @@ VIEW_SCRIPT = SCRIPT.with_name("excel_view.applescript")
 #: The script that merges and unmerges cells, protects and unprotects a sheet, and hides rows and
 #: columns before saving (round 61, r61-merge).
 MERGE_SCRIPT = SCRIPT.with_name("excel_merge.applescript")
+#: The script that sets and reads column widths before saving (round 61, r61-close4).
+WIDTHS_SCRIPT = SCRIPT.with_name("excel_widths.applescript")
 
 GROUP_CONTAINER = Path.home() / "Library" / "Group Containers" / "UBF8T346G9.Office"
 #: The machine-wide Excel lock.
