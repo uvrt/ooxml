@@ -1,0 +1,1 @@
+A column's distinct values among the rows meeting every filter, the most frequent first, with their counts. total: all distinct values; blanks counted apart.

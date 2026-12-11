@@ -180,3 +180,128 @@ pub struct DataProfile {
     /// next_cursor of the previous page, with the same call.
     pub cursor: Option<String>,
 }
+
+/// `data_distinct`'s arguments.
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+#[tool(name = "data_distinct", description = include_str!("data_distinct.md"))]
+pub struct DataDistinct {
+    /// An export (orders.csv, q3.zip/orders.csv).
+    pub export: String,
+    /// Table. Default root.
+    pub table: Option<String>,
+    /// Column name.
+    pub column: String,
+    /// Only rows meeting these filters, as data_query's.
+    #[arg(rename = "where", single_as_list)]
+    pub where_: Option<Vec<DataWhere>>,
+    /// Values per page. Default 50, at most 500.
+    #[arg(minimum = 1, maximum = 500)]
+    pub limit: Option<i64>,
+    /// next_cursor of the previous page, with the same call.
+    pub cursor: Option<String>,
+}
+
+/// `data_search`'s arguments.
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+#[tool(name = "data_search", description = include_str!("data_search.md"))]
+pub struct DataSearch {
+    /// An export (orders.csv, q3.zip/orders.csv).
+    pub export: String,
+    /// Text to find, case ignored. Numbers, dates, times and true/false also find equal values.
+    pub text: String,
+    /// text is a regular expression (text columns only). Default false.
+    pub regex: Option<bool>,
+    /// Hits per page. Default 50, at most 500.
+    #[arg(minimum = 1, maximum = 500)]
+    pub limit: Option<i64>,
+    /// next_cursor of the previous page, with the same call.
+    pub cursor: Option<String>,
+}
+
+/// What a measure gives of a group's values.
+#[allow(missing_docs)]
+#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DataFn {
+    Count,
+    Sum,
+    Min,
+    Max,
+    Mean,
+}
+
+/// One measure of `data_group`.
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+pub struct DataMeasure {
+    /// sum, mean: numbers only.
+    #[arg(rename = "fn", value_alias("avg", "mean"), value_alias("average", "mean"))]
+    pub fn_: DataFn,
+    /// None: count of rows.
+    pub column: Option<String>,
+}
+
+/// `data_group`'s arguments.
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+#[tool(name = "data_group", description = include_str!("data_group.md"))]
+pub struct DataGroup {
+    /// An export (orders.csv, q3.zip/orders.csv).
+    pub export: String,
+    /// Table. Default root.
+    pub table: Option<String>,
+    /// Columns whose values make a group. Default none: one group.
+    #[arg(single_as_list, alias = "by")]
+    pub group_by: Option<Vec<String>>,
+    /// Default count of rows.
+    #[arg(single_as_list)]
+    pub measures: Option<Vec<DataMeasure>>,
+    /// Only rows meeting these filters, as data_query's.
+    #[arg(rename = "where", single_as_list)]
+    pub where_: Option<Vec<DataWhere>>,
+    /// By a group_by column or a measure (count, sum(amount)). Default group_by.
+    #[arg(single_as_list)]
+    pub sort: Option<Vec<DataSort>>,
+    /// Groups per page. Default 50, at most 500.
+    #[arg(minimum = 1, maximum = 500)]
+    pub limit: Option<i64>,
+    /// next_cursor of the previous page, with the same call.
+    pub cursor: Option<String>,
+}
+
+/// Which left rows a join gives.
+#[allow(missing_docs)]
+#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DataJoinKind {
+    Inner,
+    Left,
+}
+
+/// `data_join`'s arguments.
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+#[tool(name = "data_join", description = include_str!("data_join.md"))]
+pub struct DataJoin {
+    /// Left export (orders.csv, q3.zip/orders.csv).
+    pub left: String,
+    /// Its table. Default root.
+    pub left_table: Option<String>,
+    /// Right export. Default left.
+    pub right: Option<String>,
+    /// Its table. Default root.
+    pub right_table: Option<String>,
+    /// Key pairs [left column, right column]. Default: a child table with its parent.
+    pub on: Option<Vec<Vec<String>>>,
+    /// Default inner.
+    pub kind: Option<DataJoinKind>,
+    /// Columns to give; left.x/right.x where both have x. Default all.
+    #[arg(single_as_list)]
+    pub columns: Option<Vec<String>>,
+    /// Filters of joined rows, as data_query's.
+    #[arg(rename = "where", single_as_list)]
+    pub where_: Option<Vec<DataWhere>>,
+    /// Sort keys, first decides first. Blanks last.
+    #[arg(single_as_list)]
+    pub sort: Option<Vec<DataSort>>,
+    /// Rows per page. Default 50, at most 500.
+    #[arg(minimum = 1, maximum = 500)]
+    pub limit: Option<i64>,
+    /// next_cursor of the previous page, with the same call.
+    pub cursor: Option<String>,
+}

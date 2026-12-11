@@ -431,9 +431,9 @@ fn closing_and_the_limits_on_what_is_open() {
     let mut settings = scratch.settings();
     settings.data = DataLimits {
         max_open: 1,
-        max_archive_bytes: 64,
         ..DataLimits::default()
     };
+    settings.zip.max_entries = 2;
     let s = scratch.session(settings);
     s.register("staff.csv", scratch.file("staff.csv", STAFF.as_bytes()))
         .unwrap();
@@ -443,10 +443,7 @@ fn closing_and_the_limits_on_what_is_open() {
 
     let reply = run(&s, "data_open", json!({"export": "q3.zip"}));
     assert_eq!(reply["error"]["code"], "limit", "{reply}");
-    assert!(reply["error"]["message"]
-        .as_str()
-        .unwrap()
-        .contains("max_archive_bytes"));
+    assert!(reply["error"]["message"].as_str().unwrap().contains("entries is 2"));
 
     assert_eq!(run(&s, "data_open", json!({"export": "staff.csv"}))["ok"], true);
     let reply = run(&s, "data_query", json!({"export": "events.ndjson"}));
@@ -468,11 +465,17 @@ fn closing_and_the_limits_on_what_is_open() {
 #[test]
 fn every_definition_is_well_formed() {
     use ooxml_tools::ToolArgs;
-    use ooxml_tools_data::args::{DataClose, DataOpen, DataProfile, DataQuery};
+    use ooxml_tools_data::args::{
+        DataClose, DataDistinct, DataGroup, DataJoin, DataOpen, DataProfile, DataQuery, DataSearch,
+    };
     for problems in [
         DataOpen::problems(),
         DataQuery::problems(),
         DataProfile::problems(),
+        DataDistinct::problems(),
+        DataSearch::problems(),
+        DataGroup::problems(),
+        DataJoin::problems(),
         DataClose::problems(),
     ] {
         assert!(problems.is_empty(), "{problems:?}");
@@ -485,8 +488,19 @@ fn every_definition_is_well_formed() {
 
 #[test]
 fn the_definitions_cost_what_the_plan_said() {
+    // Each definition's estimated tokens (`cost::cost`), exactly: a change to one is seen.
+    let expected = [
+        ("data_open", 414),
+        ("data_query", 543),
+        ("data_profile", 172),
+        ("data_distinct", 373),
+        ("data_search", 224),
+        ("data_group", 566),
+        ("data_join", 588),
+        ("data_close", 76),
+    ];
     let mut total = 0;
-    for spec in DataSession::specs() {
+    for (spec, (name, estimated)) in DataSession::specs().iter().zip(expected) {
         let cost = spec.cost(None);
         println!(
             "{}: {} chars, {} estimated, {:.0} counted",
@@ -495,10 +509,392 @@ fn the_definitions_cost_what_the_plan_said() {
             cost.estimated,
             cost.counted()
         );
-        let most = if spec.name == "data_query" { 560 } else { 430 };
-        assert!(cost.estimated <= most, "{}: {cost:?}", spec.name);
+        assert_eq!((spec.name.as_str(), cost.estimated), (name, estimated), "{cost:?}");
         total += cost.estimated;
     }
     println!("all: {total} estimated");
-    assert!(total <= 1_250, "{total}");
+    assert_eq!(total, 2_956);
+}
+
+/// Made-up departments: two of the staff's, and one nobody is in.
+const DEPTS: &str = "dept,floor\nsales,2\nops,1\nlegal,5\n";
+
+#[test]
+fn distinct_values_come_most_frequent_first_and_page_on() {
+    let scratch = Scratch::new("distinct");
+    let s = scratch.session(scratch.settings());
+    s.register("staff.csv", scratch.file("staff.csv", STAFF.as_bytes()))
+        .unwrap();
+    let reply = run(&s, "data_distinct", json!({"export": "staff.csv", "column": "dept"}));
+    assert_eq!(reply["ok"], true, "{reply}");
+    no_path(&reply, &scratch.0);
+    let data = &reply["data"];
+    assert_eq!(data["columns"], json!(["value", "count"]));
+    assert_eq!(data["rows"], json!([["sales", 3], ["hr", 1], ["ops", 1]]), "{reply}");
+    assert_eq!(
+        (data["total"].clone(), data["matched"].clone(), data["blanks"].clone()),
+        (json!(3), json!(6), json!(1))
+    );
+    assert_eq!(data["type"], "text");
+    assert_eq!(data["from"]["file"], "staff.csv");
+    // Rule 1: opened with the defaults, said.
+    assert!(reply["warnings"].to_string().contains("default readings"), "{reply}");
+
+    // Filtered, as data_query filters.
+    let reply = run(
+        &s,
+        "data_distinct",
+        json!({"export": "staff.csv", "column": "active", "where": {"column": "amount", "op": ">=", "value": 99}}),
+    );
+    assert_eq!(reply["data"]["rows"], json!([[true, 3]]), "{reply}");
+    assert_eq!(reply["data"]["matched"], 3, "{reply}");
+
+    // Rule 4: a page at a time, each value once, the cut said with the cursor.
+    let mut args = json!({"export": "staff.csv", "column": "dept", "limit": 1});
+    let mut seen = Vec::new();
+    loop {
+        let reply = run(&s, "data_distinct", args.clone());
+        seen.extend(reply["data"]["rows"].as_array().unwrap().iter().map(|r| r[0].clone()));
+        let Some(cursor) = reply["next_cursor"].as_str() else {
+            assert!(reply["data"].get("cut").is_none(), "{reply}");
+            break;
+        };
+        assert_eq!(reply["data"]["cut"]["by"], "limit", "{reply}");
+        assert_eq!(reply["data"]["cut"]["rows"], 3 - seen.len(), "{reply}");
+        args["cursor"] = json!(cursor);
+    }
+    assert_eq!(seen, [json!("sales"), json!("hr"), json!("ops")]);
+
+    // Rule 2: a column that is not there lists those that are, at the field that named it.
+    let reply = run(&s, "data_distinct", json!({"export": "staff.csv", "column": "region"}));
+    assert_eq!(reply["error"]["field"], "column", "{reply}");
+    assert_eq!(reply["error"]["valid_options"][1], "name", "{reply}");
+}
+
+#[test]
+fn a_search_finds_text_and_values_in_every_table() {
+    let scratch = Scratch::new("search");
+    let s = scratch.session(scratch.settings());
+    s.register("staff.csv", scratch.file("staff.csv", STAFF.as_bytes()))
+        .unwrap();
+    s.register("events.ndjson", scratch.file("events.ndjson", EVENTS.as_bytes()))
+        .unwrap();
+    let reply = run(&s, "data_search", json!({"export": "staff.csv", "text": "SALES"}));
+    assert_eq!(reply["ok"], true, "{reply}");
+    let data = &reply["data"];
+    assert_eq!(data["columns"], json!(["table", "row", "column", "value"]));
+    assert_eq!(
+        data["rows"],
+        json!([
+            ["root", 1, "dept", "sales"],
+            ["root", 3, "dept", "sales"],
+            ["root", 6, "dept", "sales"]
+        ]),
+        "{reply}"
+    );
+    assert_eq!(data["total"], 3);
+    assert_eq!(data["by_table"], json!({"root": 3}));
+    assert_eq!(data["from"]["file"], "staff.csv");
+
+    // A number finds equal numbers, a day its dates: by value, never as text.
+    let reply = run(&s, "data_search", json!({"export": "staff.csv", "text": "80"}));
+    assert_eq!(reply["data"]["rows"], json!([["root", 2, "amount", 80.0]]), "{reply}");
+    let reply = run(&s, "data_search", json!({"export": "staff.csv", "text": "2026-01-05"}));
+    let rows: Vec<i64> = reply["data"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r[1].as_i64().unwrap())
+        .collect();
+    assert_eq!(rows, [1, 4], "{reply}");
+
+    // Every table: a child table's values too.
+    let reply = run(&s, "data_search", json!({"export": "events.ndjson", "text": "b"}));
+    assert_eq!(reply["data"]["by_table"]["root.tags"], 1, "{reply}");
+
+    // A regular expression, text columns only.
+    let reply = run(
+        &s,
+        "data_search",
+        json!({"export": "staff.csv", "text": "^(ann|bo) ", "regex": true}),
+    );
+    assert_eq!(reply["data"]["total"], 2, "{reply}");
+
+    // Rule 2: an empty text and a pattern refused each give the call that works.
+    let reply = run(&s, "data_search", json!({"export": "staff.csv", "text": ""}));
+    assert_eq!(reply["error"]["field"], "text", "{reply}");
+    assert_eq!(reply["error"]["try_call"]["fill"], json!(["text"]), "{reply}");
+    let reply = run(
+        &s,
+        "data_search",
+        json!({"export": "staff.csv", "text": "(?=x)ann", "regex": true}),
+    );
+    assert_eq!(reply["error"]["field"], "text", "{reply}");
+    assert!(
+        reply["error"]["message"].as_str().unwrap().contains("lookaround"),
+        "{reply}"
+    );
+    let try_call = reply["error"]["try_call"]["arguments"].clone();
+    assert!(try_call.get("regex").is_none(), "{reply}");
+    assert_eq!(run(&s, "data_search", try_call)["ok"], true);
+}
+
+#[test]
+fn search_pages_say_what_they_left_out() {
+    let scratch = Scratch::new("search-pages");
+    let s = scratch.session(scratch.settings());
+    let mut text = String::from("id,note\n");
+    for i in 1..=300 {
+        writeln!(text, "{i},made-up note number {i} of a long list").unwrap();
+    }
+    s.register("notes.csv", scratch.file("notes.csv", text.as_bytes()))
+        .unwrap();
+    let small = Limits {
+        result_chars: 4_000,
+        ..Limits::DEFAULT
+    };
+    let mut args = json!({"export": "notes.csv", "text": "note", "limit": 500});
+    let mut seen = Vec::new();
+    loop {
+        let reply = run_within(&s, "data_search", args.clone(), &small);
+        assert_eq!(reply["total"], 300, "{reply}");
+        seen.extend(
+            reply["data"]["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| r[1].as_i64().unwrap()),
+        );
+        let Some(cursor) = reply["next_cursor"].as_str() else {
+            break;
+        };
+        assert_eq!(reply["data"]["cut"]["by"], "chars", "{reply}");
+        assert_eq!(reply["data"]["cut"]["rows"], 300 - seen.len(), "{reply}");
+        args["cursor"] = json!(cursor);
+    }
+    assert_eq!(seen, (1..=300).collect::<Vec<_>>());
+}
+
+#[test]
+fn groups_give_their_measures_and_take_avg_as_mean() {
+    let scratch = Scratch::new("group");
+    let s = scratch.session(scratch.settings());
+    s.register("staff.csv", scratch.file("staff.csv", STAFF.as_bytes()))
+        .unwrap();
+    // Rule 1: `by` as group_by, `avg` as mean, a single sort key as a list; each said.
+    let reply = run(
+        &s,
+        "data_group",
+        json!({"export": "staff.csv", "by": "dept",
+               "measures": [{"fn": "count"}, {"fn": "sum", "column": "amount"}, {"fn": "avg", "column": "amount"}],
+               "sort": {"column": "sum(amount)", "desc": true}}),
+    );
+    assert_eq!(reply["ok"], true, "{reply}");
+    let warnings = reply["warnings"].to_string();
+    assert!(warnings.contains("avg"), "{warnings}");
+    assert!(warnings.contains("by"), "{warnings}");
+    let data = &reply["data"];
+    assert_eq!(
+        data["columns"],
+        json!(["dept", "count", "sum(amount)", "mean(amount)"]),
+        "{reply}"
+    );
+    assert_eq!(
+        data["rows"],
+        json!([
+            [null, 1, 300.0, 300.0],
+            ["sales", 3, 219.5, 109.75],
+            ["ops", 1, 80.0, 80.0],
+            ["hr", 1, 15.25, 15.25]
+        ]),
+        "{reply}"
+    );
+    assert_eq!(data["total"], 4);
+    assert_eq!(data["matched"], 6);
+    // The blank amount each amount measure passed over (rule 4: nothing dropped unsaid).
+    assert_eq!(data["blanks"], json!({"sum(amount)": 1, "mean(amount)": 1}), "{reply}");
+
+    // No measures: the count of rows; no group_by: one group.
+    let reply = run(
+        &s,
+        "data_group",
+        json!({"export": "staff.csv", "where": {"column": "active", "op": "is_true"}}),
+    );
+    assert_eq!(reply["data"]["columns"], json!(["count"]), "{reply}");
+    assert_eq!(reply["data"]["rows"], json!([[4]]), "{reply}");
+
+    // Rule 4: paged, each group once.
+    let mut args = json!({"export": "staff.csv", "group_by": ["dept"], "limit": 3});
+    let reply = run(&s, "data_group", args.clone());
+    assert_eq!(reply["data"]["cut"], json!({"rows": 1, "by": "limit"}), "{reply}");
+    args["cursor"] = reply["next_cursor"].clone();
+    let reply = run(&s, "data_group", args);
+    assert_eq!(reply["data"]["rows"], json!([[null, 1]]), "{reply}");
+    assert!(reply["next_cursor"].is_null(), "{reply}");
+
+    // Rule 2: a sum without a column, a sum of text, a sort or a group_by not there; each
+    // with the way out.
+    let reply = run(
+        &s,
+        "data_group",
+        json!({"export": "staff.csv", "group_by": "dept", "measures": {"fn": "sum"}}),
+    );
+    assert_eq!(reply["error"]["field"], "measures", "{reply}");
+    assert_eq!(
+        reply["error"]["try_call"]["fill"],
+        json!(["measures[0].column"]),
+        "{reply}"
+    );
+    let reply = run(
+        &s,
+        "data_group",
+        json!({"export": "staff.csv", "measures": [{"fn": "sum", "column": "name"}]}),
+    );
+    assert_eq!(reply["error"]["field"], "measures", "{reply}");
+    assert_eq!(
+        reply["error"]["valid_options"],
+        json!(["count", "min", "max"]),
+        "{reply}"
+    );
+    let reply = run(
+        &s,
+        "data_group",
+        json!({"export": "staff.csv", "group_by": "dept", "sort": {"column": "total"}}),
+    );
+    assert_eq!(reply["error"]["field"], "sort", "{reply}");
+    assert_eq!(reply["error"]["valid_options"], json!(["dept", "count"]), "{reply}");
+    let reply = run(&s, "data_group", json!({"export": "staff.csv", "group_by": "region"}));
+    assert_eq!(reply["error"]["field"], "group_by", "{reply}");
+}
+
+#[test]
+fn joins_by_keys_across_exports_and_a_child_with_its_parent() {
+    let scratch = Scratch::new("join");
+    let s = scratch.session(scratch.settings());
+    s.register("staff.csv", scratch.file("staff.csv", STAFF.as_bytes()))
+        .unwrap();
+    s.register("depts.csv", scratch.file("depts.csv", DEPTS.as_bytes()))
+        .unwrap();
+    s.register("events.ndjson", scratch.file("events.ndjson", EVENTS.as_bytes()))
+        .unwrap();
+
+    // Two exports by a key both name `dept`; `on` written flat (rule 1, said).
+    let reply = run(
+        &s,
+        "data_join",
+        json!({"left": "staff.csv", "right": "depts.csv", "on": ["dept", "dept"],
+               "columns": ["id", "dept", "floor"], "kind": "left"}),
+    );
+    assert_eq!(reply["ok"], true, "{reply}");
+    no_path(&reply, &scratch.0);
+    assert!(reply["warnings"].to_string().contains("one pair"), "{reply}");
+    let data = &reply["data"];
+    assert_eq!(data["from"]["left"]["file"], "staff.csv", "{reply}");
+    assert_eq!(data["from"]["right"]["file"], "depts.csv", "{reply}");
+    assert_eq!(data["on"], json!([["dept", "dept"]]));
+    assert_eq!(data["types"], json!(["int", "text", "int"]));
+    assert_eq!(
+        data["rows"],
+        json!([
+            [1, "sales", 2],
+            [2, "ops", 1],
+            [3, "sales", 2],
+            [4, null, null],
+            [5, "hr", null],
+            [6, "sales", 2]
+        ]),
+        "{reply}"
+    );
+    assert_eq!(
+        data["at"],
+        json!([[1, 1], [2, 2], [3, 1], [4, null], [5, null], [6, 1]]),
+        "{reply}"
+    );
+    assert_eq!(data["total"], 6);
+
+    // Inner, filtered on the right and sorted, a page at a time.
+    let args = json!({"left": "staff.csv", "right": "depts.csv", "on": [["dept", "dept"]],
+                      "columns": ["id"], "where": {"column": "floor", "op": "eq", "value": 2},
+                      "sort": {"column": "id", "desc": true}, "limit": 2});
+    let reply = run(&s, "data_join", args.clone());
+    assert_eq!(reply["data"]["rows"], json!([[6], [3]]), "{reply}");
+    assert_eq!(reply["data"]["cut"], json!({"rows": 1, "by": "limit"}), "{reply}");
+    let mut next = args;
+    next["cursor"] = reply["next_cursor"].clone();
+    assert_eq!(run(&s, "data_join", next)["data"]["rows"], json!([[1]]));
+
+    // A child table with its parent: on left out, right the same export.
+    let reply = run(
+        &s,
+        "data_join",
+        json!({"left": "events.ndjson", "right_table": "root.tags", "columns": ["kind", "value"]}),
+    );
+    assert_eq!(
+        reply["data"]["rows"],
+        json!([["login", "a"], ["login", "b"]]),
+        "{reply}"
+    );
+}
+
+#[test]
+fn join_refusals_carry_the_way_out() {
+    let scratch = Scratch::new("join-refusals");
+    let s = scratch.session(scratch.settings());
+    s.register("staff.csv", scratch.file("staff.csv", STAFF.as_bytes()))
+        .unwrap();
+    s.register("depts.csv", scratch.file("depts.csv", DEPTS.as_bytes()))
+        .unwrap();
+    // Rule 2: a bare name both sides have, not the key; no relation; an unknown export; an
+    // `on` item of three names.
+    let reply = run(
+        &s,
+        "data_join",
+        json!({"left": "staff.csv", "right": "depts.csv", "on": [["name", "dept"]], "columns": ["dept"]}),
+    );
+    assert_eq!(reply["error"]["code"], "ambiguous", "{reply}");
+    assert_eq!(reply["error"]["valid_options"], json!(["left.dept", "right.dept"]));
+    let reply = run(&s, "data_join", json!({"left": "staff.csv", "right": "depts.csv"}));
+    assert_eq!(reply["error"]["field"], "on", "{reply}");
+    assert_eq!(
+        reply["error"]["try_call"]["fill"],
+        json!(["on[0][0]", "on[0][1]"]),
+        "{reply}"
+    );
+    let reply = run(&s, "data_join", json!({"left": "staff.csv", "right": "floors.csv"}));
+    assert_eq!(reply["error"]["field"], "right", "{reply}");
+    assert!(
+        reply["error"]["valid_options"].to_string().contains("depts.csv"),
+        "{reply}"
+    );
+    let reply = run(
+        &s,
+        "data_join",
+        json!({"left": "staff.csv", "right": "depts.csv", "on": [["id", "floor", "dept"]]}),
+    );
+    assert_eq!(reply["error"]["field"], "on", "{reply}");
+}
+
+#[test]
+fn a_damaged_member_is_skipped_with_why_and_the_others_open() {
+    let scratch = Scratch::new("damaged");
+    let s = scratch.session(scratch.settings());
+    let mut bytes = zip(&[
+        ("good.csv", STAFF.as_bytes(), Method::Stored),
+        ("bad.csv", b"id,n\n1,2\n", Method::Stored),
+    ]);
+    // Flip a byte of bad.csv's stored data: its CRC-32 no longer agrees.
+    let at = bytes.windows(9).position(|w| w == b"id,n\n1,2\n").unwrap();
+    bytes[at + 5] = b'7';
+    s.register("q.zip", scratch.file("q.zip", &bytes)).unwrap();
+    let reply = run(&s, "data_open", json!({"export": "q.zip"}));
+    assert_eq!(reply["ok"], true, "{reply}");
+    assert_eq!(reply["data"]["exports"][0]["export"], "q.zip/good.csv");
+    let skipped = reply["data"]["skipped"].as_object().unwrap();
+    assert!(
+        skipped
+            .iter()
+            .any(|(why, m)| m == &json!(["q.zip/bad.csv"]) && why.contains("CRC-32")),
+        "{skipped:?}"
+    );
+    no_path(&reply, &scratch.0);
 }

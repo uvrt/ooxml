@@ -1332,7 +1332,6 @@ dependencies = [
 name = "ooxml-tools-data"
 version = "0.1.0"
 dependencies = [
- "flate2",
  "ooxml-data",
  "ooxml-numfmt",
  "ooxml-tools",

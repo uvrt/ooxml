@@ -1,0 +1,1 @@
+Group rows meeting every filter by the values of columns; per group a count of rows or measures of columns. total: all groups.

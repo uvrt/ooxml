@@ -1,0 +1,1 @@
+The remaining data tools in crates/ooxml-tools-data (data toolset step 5, PR 3b): data_distinct, data_search, data_group and data_join, paged as data_query is; and a registered zip read where it lies (ooxml-zip's FileArchive), never whole. Unexposed until the data tools ship (PR 4), so nothing in ooxml-core changes.

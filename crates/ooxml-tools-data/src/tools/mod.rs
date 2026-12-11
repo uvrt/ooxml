@@ -1,15 +1,17 @@
 //! Owns: running a data tool ([`DataSession::run`]): its arguments taken as meant (the notes
-//! become warnings), its handler ([`open`], [`query`]), the export a call names opened with
+//! become warnings), its handler ([`open`], [`query`], [`explore`], [`combine`]), the export a call names opened with
 //! the defaults when it is not open yet (tool rule 1), and every refusal with its way out
 //! (rule 2): an export not registered, a zip's member that is not there, no room, a query's
 //! table, column, operator, value or limit, a join's column, keys or relation.
 //!
 //! Must not: hold a lock while a handler runs.
 
+mod combine;
+mod explore;
 mod open;
 mod query;
 
-use crate::args::{DataClose, DataOpen, DataProfile, DataQuery};
+use crate::args::{DataClose, DataDistinct, DataGroup, DataJoin, DataOpen, DataProfile, DataQuery, DataSearch};
 use crate::reply::data_why;
 use crate::session::{DataSession, Named, OpenError, Opened};
 use ooxml_data::query::{QueryError, Scan};
@@ -21,7 +23,16 @@ use serde_json::{Map, Value};
 use std::sync::Arc;
 
 /// The data tools this crate serves, in order.
-pub const TOOLS: [&str; 4] = ["data_open", "data_query", "data_profile", "data_close"];
+pub const TOOLS: [&str; 8] = [
+    "data_open",
+    "data_query",
+    "data_profile",
+    "data_distinct",
+    "data_search",
+    "data_group",
+    "data_join",
+    "data_close",
+];
 
 /// One call: the session, the tool, its arguments as taken, and the host's limits.
 pub(crate) struct Call<'a> {
@@ -71,13 +82,26 @@ impl Call<'_> {
     /// The open export `export`, opened with the defaults first when it is not open (a
     /// note says so); a zip of one data member stands for it (a note says so).
     pub(crate) fn export(&self, export: &str, notes: &mut Vec<String>) -> Result<Arc<Opened>, ToolError> {
+        self.export_at(export, "export", notes)
+    }
+
+    /// As [`Call::export`], for the export the argument `field` names.
+    pub(crate) fn export_at(
+        &self,
+        export: &str,
+        field: &'static str,
+        notes: &mut Vec<String>,
+    ) -> Result<Arc<Opened>, ToolError> {
         if let Some(open) = self.session.opened(export) {
             return Ok(open);
         }
-        let mut named = self.session.named(export).map_err(|e| self.open_error(e))?;
+        let mut named = self.session.named(export).map_err(|e| self.open_error_at(e, field))?;
         if let Named::Zip(zip, None) = &named {
             // A zip stands for its one data export; of several, the call names one.
-            let members = self.session.data_members(zip).map_err(|e| self.open_error(e))?;
+            let members = self
+                .session
+                .data_members(zip)
+                .map_err(|e| self.open_error_at(e, field))?;
             let [one] = members.as_slice() else {
                 return Err(ToolError::refusal(
                     Refusal::Ambiguous,
@@ -88,7 +112,7 @@ impl Call<'_> {
                         members.clone()
                     }),
                 )
-                .at("export"));
+                .at(field));
             };
             notes.push(format!("{export} holds one data export: read {one}"));
             named = Named::Zip(zip.clone(), one.strip_prefix(&format!("{zip}/")).map(str::to_owned));
@@ -96,7 +120,7 @@ impl Call<'_> {
         let opening = self
             .session
             .open(&named, &self.session.import(ooxml_data::Format::Csv), self.cancel)
-            .map_err(|e| self.open_error(e))?;
+            .map_err(|e| self.open_error_at(e, field))?;
         let opened = opening
             .opened
             .first()
@@ -111,9 +135,14 @@ impl Call<'_> {
 
     /// An open refused, with its way out.
     pub(crate) fn open_error(&self, error: OpenError) -> ToolError {
+        self.open_error_at(error, "export")
+    }
+
+    /// An open of the export the argument `field` names refused, with its way out.
+    pub(crate) fn open_error_at(&self, error: OpenError, field: &'static str) -> ToolError {
         match error {
             OpenError::Unknown(names) => {
-                let given = self.arguments.get("export").and_then(Value::as_str).unwrap_or_default();
+                let given = self.arguments.get(field).and_then(Value::as_str).unwrap_or_default();
                 let message = if names.is_empty() {
                     format!("no export is registered: {given:?} is not one (the application registers files)")
                 } else {
@@ -121,10 +150,10 @@ impl Call<'_> {
                 };
                 // With nothing registered, no call would work: the application's to fix.
                 let way_out = self.names_or_retry(names);
-                ToolError::refusal(Refusal::NotFound, message, way_out).at("export")
+                ToolError::refusal(Refusal::NotFound, message, way_out).at(field)
             }
             OpenError::NoMember { why, members } => {
-                ToolError::refusal(Refusal::NotFound, why, self.names_or_retry(members)).at("export")
+                ToolError::refusal(Refusal::NotFound, why, self.names_or_retry(members)).at(field)
             }
             OpenError::TooManyMembers(members) => {
                 let first = members.first().cloned().unwrap_or_default();
@@ -136,8 +165,8 @@ impl Call<'_> {
                         self.session.limits().max_members
                     ),
                 )
-                .with_way_out(WayOut::call(self.with(&[], &[("export", Value::from(first))])))
-                .at("export")
+                .with_way_out(WayOut::call(self.with(&[], &[(field, Value::from(first))])))
+                .at(field)
             }
             OpenError::Full(close) => {
                 let oldest = close.first().cloned().unwrap_or_default();
@@ -157,14 +186,14 @@ impl Call<'_> {
                 }))
             }
             OpenError::Archive(e @ crate::archive::ArchiveError::Limit { .. }) => {
-                ToolError::failure(Failure::Limit, e.to_string()).at("export")
+                ToolError::failure(Failure::Limit, e.to_string()).at(field)
             }
             OpenError::Archive(crate::archive::ArchiveError::Unreadable(why)) => ToolError::refusal(
                 Refusal::Refused,
                 format!("the zip cannot be read: {why}"),
                 self.names_or_retry(self.session.registered()),
             )
-            .at("export"),
+            .at(field),
             OpenError::Data(export, error) => self.data_error(&export, &error),
         }
     }
@@ -212,7 +241,7 @@ impl Call<'_> {
                 format!("{op} does not apply to column {column:?} ({kind})"),
                 self.names_or_retry(ops.iter().map(|o| (*o).to_owned()).collect()),
             )
-            .at("where")
+            .at(self.op_field(&column, op))
             .with_detail("column", Value::from(column))
             .with_detail("column_type", Value::from(kind)),
             QueryError::BadValue { ref column, .. } => {
@@ -317,22 +346,44 @@ impl Call<'_> {
         call
     }
 
-    /// The argument that names `column`: a filter, a sort key, or `columns`.
+    /// The argument that names `column`: a filter, a sort key, `columns`, `group_by`, a
+    /// measure, a join's key or a distinct's `column`.
     fn field_naming(&self, column: &str) -> &'static str {
-        let names = |field: &str| {
-            self.arguments
-                .get(field)
-                .and_then(Value::as_array)
-                .is_some_and(|items| {
-                    items
-                        .iter()
-                        .any(|i| i.as_str() == Some(column) || i.get("column").and_then(Value::as_str) == Some(column))
-                })
+        let named = |i: &Value| {
+            i.as_str() == Some(column)
+                || i.get("column").and_then(Value::as_str) == Some(column)
+                || i.as_array()
+                    .is_some_and(|pair| pair.iter().any(|n| n.as_str() == Some(column)))
         };
-        ["where", "sort", "columns"]
+        let names = |field: &str| match self.arguments.get(field) {
+            Some(Value::Array(items)) => items.iter().any(named),
+            Some(other) => other.as_str() == Some(column),
+            None => false,
+        };
+        ["where", "sort", "columns", "group_by", "measures", "on", "column"]
             .into_iter()
             .find(|f| names(f))
             .unwrap_or("columns")
+    }
+
+    /// The argument whose operator `op` a column of `column` does not take: a measure's
+    /// (`data_group`), else a filter's.
+    fn op_field(&self, column: &str, op: &str) -> &'static str {
+        let measure = self
+            .arguments
+            .get("measures")
+            .and_then(Value::as_array)
+            .is_some_and(|items| {
+                items.iter().any(|m| {
+                    m.get("column").and_then(Value::as_str) == Some(column)
+                        && m.get("fn").and_then(Value::as_str) == Some(op)
+                })
+            });
+        if measure {
+            "measures"
+        } else {
+            "where"
+        }
     }
 
     /// The call without the filters on `column`.
@@ -392,6 +443,10 @@ impl DataSession {
             DataOpen::spec(),
             DataQuery::spec(),
             DataProfile::spec(),
+            DataDistinct::spec(),
+            DataSearch::spec(),
+            DataGroup::spec(),
+            DataJoin::spec(),
             DataClose::spec(),
         ]
     }
@@ -402,7 +457,7 @@ impl DataSession {
     pub fn run(
         &self,
         tool: &str,
-        arguments: Value,
+        mut arguments: Value,
         limits: &Limits,
         cancel: Option<&CancelToken>,
     ) -> ToolResult<Value> {
@@ -418,6 +473,17 @@ impl DataSession {
             "data_close" => taken::<DataClose>(&mut call, arguments, open::data_close),
             "data_query" => taken::<DataQuery>(&mut call, arguments, query::data_query),
             "data_profile" => taken::<DataProfile>(&mut call, arguments, query::data_profile),
+            "data_distinct" => taken::<DataDistinct>(&mut call, arguments, explore::data_distinct),
+            "data_search" => taken::<DataSearch>(&mut call, arguments, explore::data_search),
+            "data_group" => taken::<DataGroup>(&mut call, arguments, combine::data_group),
+            "data_join" => {
+                let note = combine::on_as_pairs(&mut arguments);
+                let mut result = taken::<DataJoin>(&mut call, arguments, combine::data_join);
+                if let Some(note) = note {
+                    result.warnings.insert(0, note);
+                }
+                result
+            }
             _ => ToolResult::failed(ToolError::refusal(
                 Refusal::InvalidArguments,
                 format!("{tool} is not a data tool"),
