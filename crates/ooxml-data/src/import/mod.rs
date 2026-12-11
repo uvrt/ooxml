@@ -66,6 +66,17 @@
 //!   reads them. ISO 8601's basic format and an integer id cannot be told apart by value.
 //! - **A schema always wins**, then the caller's own ways ([`Import::decimal`],
 //!   [`Import::date_order`]) ([Table Schema](https://datapackage.org/standard/table-schema/)).
+//! - **The encoding from the bytes:** a byte-order mark, else the caller's, else UTF-16 by its
+//!   NUL bytes, UTF-8, then Windows-1252 ([`decode`]; the
+//!   [WHATWG Encoding Standard](https://encoding.spec.whatwg.org/)'s BOM sniffing and labels).
+//! - **The table where it starts:** lines above the header that are not the table's (a title,
+//!   a date line) are passed over and reported ([`delimit::preamble`]), as dialect sniffers
+//!   find a table's start; never a line that could be the header.
+//! - **No field dropped:** a record longer than the header keeps its extra fields as columns
+//!   (`_extra1`, ...), reported; a shorter one is padded with blanks, reported.
+//! - **Blanks only as named:** `N/A`, `-` or `Never` are data unless the caller names them
+//!   ([`blanks`]; CSVW's `null`, Table Schema's `missingValues`), counted per column; a
+//!   text column whose values mostly read as one type says which did not.
 //! - **Not read yet:** ISO week dates (`2026-W14-5`), ordinal dates (`2026-093`), RFC 9557
 //!   zone suffixes (`...+02:00[Europe/Amsterdam]`), currency codes (`EUR 12`) and leap
 //!   seconds (`:60`) stay text: nothing is lost.
@@ -123,9 +134,11 @@
 //! Spool files hold an advisory lock while their import runs; an import deletes the
 //! spool files whose lock it can take (their process died).
 
+mod blanks;
 mod cells;
 mod columns;
 mod csv;
+mod decode;
 mod delimit;
 mod forced;
 mod infer;
@@ -135,13 +148,17 @@ mod schema;
 mod tables;
 mod zstd;
 
-pub use schema::{Ambiguity, ColumnRead, ColumnReading, DateOrder, Delimiter, DelimiterBy, ReadAs, ReadBy};
+pub use decode::{EncodingBy, TextEncoding};
+pub use schema::{
+    Ambiguity, ColumnRead, ColumnReading, DateOrder, Delimiter, DelimiterBy, ReadAs, ReadBy, TextBecause, Unread,
+};
 
 use crate::format::{CHUNK_ROWS, FIELD_ROLE};
 use crate::watch::Ticker;
 use crate::{CacheDir, ContentHasher, ContentKey, DataError, Limits, Location, Origin, Store, StoreWriter};
 use crate::{ImportPhase, ImportWatch, TableSpec};
 use arrow_schema::{Field, Schema};
+use blanks::Blanks;
 use columns::Column;
 use delimit::Found;
 use infer::{Cell, Decided, FileSays, Kind, Seen, UserWays};
@@ -162,6 +179,19 @@ const META_LONGEST: &str = "ooxml-data.longest_field";
 const META_PADDED: &str = "ooxml-data.padded_rows";
 /// Metadata key: the line of the first padded record.
 const META_FIRST_PADDED: &str = "ooxml-data.first_padded_line";
+/// Metadata key: the records with more fields than the header, given extra columns.
+const META_EXTRA: &str = "ooxml-data.extra_rows";
+/// Metadata key: the first of them, as JSON (`[record, ...]`).
+const META_EXTRA_RECORDS: &str = "ooxml-data.extra_records";
+/// Metadata key: the lines before the header passed over, as JSON (`[count, [text, ...]]`).
+const META_SKIPPED: &str = "ooxml-data.skipped_lines";
+/// Metadata key: the export's encoding, where it is not UTF-8, and how it was found, as
+/// JSON (`[name, by]`).
+const META_ENCODING: &str = "ooxml-data.encoding";
+/// The extra records, and the skipped lines, listed at most.
+const LISTED: usize = 5;
+/// The characters of a skipped line kept.
+const SKIPPED_CHARS: usize = 40;
 /// Metadata key: the empty lines skipped.
 const META_EMPTY_LINES: &str = "ooxml-data.empty_lines";
 /// Metadata key: a delimited export's delimiter.
@@ -219,8 +249,18 @@ pub struct Import {
     /// The caller's date order for every column a schema does not give one.
     pub date_order: Option<DateOrder>,
     /// Columns read otherwise than detected: a type, a decimal mark, a date order, a
-    /// window for two-digit years.
+    /// window for two-digit years, values that are blanks.
     pub schema: Vec<ColumnRead>,
+    /// The export's encoding, when the caller knows it ([`decode`]): a byte-order mark
+    /// still wins; otherwise UTF-8, UTF-16 found by its bytes, or Windows-1252.
+    pub encoding: Option<TextEncoding>,
+    /// CSV and TSV: the lines at the top passed over before the header (or the first
+    /// record), quotes or not. `None`: lines that are not the table's are found
+    /// ([`delimit::preamble`]); `Some(0)`: the first line is the header.
+    pub skip_lines: Option<u64>,
+    /// Values of every column that are blanks (`N/A`, `-`), as written (white space around
+    /// them ignored). None by default: a value is data until the caller says it is not.
+    pub blank_values: Vec<String>,
 }
 
 impl Import {
@@ -236,6 +276,9 @@ impl Import {
             decimal: None,
             date_order: None,
             schema: Vec::new(),
+            encoding: None,
+            skip_lines: None,
+            blank_values: Vec::new(),
         }
     }
 
@@ -254,15 +297,20 @@ impl Import {
         let mut schema = self.schema.clone();
         schema.sort();
         let schema = serde_json::to_string(&schema).unwrap_or_default();
+        let mut blank_values = self.blank_values.clone();
+        blank_values.sort();
         format!(
             "import rules {}; format {format}; header {header}; delimiter {delimiter}; list separator {:?}; \
-             decimal {:?}; date order {:?}; user locale {}; schema {schema}",
+             decimal {:?}; date order {:?}; user locale {}; schema {schema}; encoding {}; skip lines {:?}; \
+             blank values {blank_values:?}",
             infer::RULES_VERSION,
             self.locale.list_separator,
             self.decimal,
             self.date_order,
             self.user_ways()
                 .map_or("none".to_owned(), |u| format!("{} {:?}", u.tag, u.ways)),
+            self.encoding.map_or("auto", TextEncoding::name),
+            self.skip_lines,
         )
     }
 
@@ -310,6 +358,18 @@ pub struct ImportReport {
     pub first_padded_line: Option<u64>,
     /// Empty lines skipped.
     pub empty_lines: u64,
+    /// Records with more fields than the header: their extra fields are the columns
+    /// `_extra1`, `_extra2`, ... (blank in the other rows).
+    pub extra_rows: u64,
+    /// The first of them (records, from 1), at most 5.
+    pub extra_records: Vec<u64>,
+    /// Lines before the header passed over: found ([`delimit::preamble`]) or as
+    /// [`Import::skip_lines`] said.
+    pub skipped_lines: u64,
+    /// The first of them that are not blank, at most 5, each its first 40 characters.
+    pub skipped: Vec<String>,
+    /// The export's encoding where it is not UTF-8 (its WHATWG name), and how it was found.
+    pub encoding: Option<(String, EncodingBy)>,
     /// Columns named otherwise than their header (empty, or repeated): the column (from
     /// 1), its name and the header as written.
     pub renamed: Vec<(usize, String, String)>,
@@ -343,6 +403,13 @@ impl ImportReport {
             padded_rows: meta(META_PADDED).unwrap_or(0),
             first_padded_line: meta(META_FIRST_PADDED),
             empty_lines: meta(META_EMPTY_LINES).unwrap_or(0),
+            extra_rows: meta(META_EXTRA).unwrap_or(0),
+            extra_records: json_meta(store, META_EXTRA_RECORDS).unwrap_or_default(),
+            skipped_lines: json_meta::<(u64, Vec<String>)>(store, META_SKIPPED).map_or(0, |s| s.0),
+            skipped: json_meta::<(u64, Vec<String>)>(store, META_SKIPPED)
+                .map(|s| s.1)
+                .unwrap_or_default(),
+            encoding: json_meta(store, META_ENCODING),
             renamed: renamed.collect(),
             tables: store.tables().map(|t| (t.name().to_owned(), t.rows())).collect(),
             expanded: store
@@ -358,6 +425,11 @@ impl ImportReport {
             readings: store.tables().flat_map(readings_of).collect(),
         }
     }
+}
+
+/// The store's metadata `key`, read as JSON.
+fn json_meta<T: serde::de::DeserializeOwned>(store: &Store, key: &str) -> Option<T> {
+    serde_json::from_str(store.metadata().get(key)?).ok()
 }
 
 /// How each of `table`'s columns a reading applied to was read.
@@ -509,11 +581,21 @@ impl CacheDir {
         let ticker = Ticker::new(watch, ImportPhase::Scan, size);
         let mut scan = Scan::new(limits, Some(&ticker), &import.schema);
         let mut guesses = cells::Guesses::new(limits, &import.schema);
+        let mut blanks = Blanks::new(&import.blank_values, &import.schema);
+        let mut blanking = blanks.sink(&mut scan);
         let (key, walked) = match spool.as_deref_mut() {
             Some(spool) => {
                 let mut copy = BufWriter::with_capacity(1 << 20, spool.file()?);
-                let mut walk = Walk::new(&mut tables, &mut scan, Some(&mut guesses));
-                let done = pass(import, src, Some(&mut copy), &mut walk, &ticker, limits, None)?;
+                let mut walk = Walk::new(&mut tables, &mut blanking, Some(&mut guesses));
+                let done = pass(
+                    import,
+                    src,
+                    Some(&mut copy),
+                    &mut walk,
+                    &ticker,
+                    limits,
+                    Fixed::default(),
+                )?;
                 copy.flush().map_err(|e| DataError::io(&spool.path, e))?;
                 done
             }
@@ -521,15 +603,16 @@ impl CacheDir {
                 import,
                 src,
                 None,
-                &mut Walk::new(&mut tables, &mut scan, Some(&mut guesses)),
+                &mut Walk::new(&mut tables, &mut blanking, Some(&mut guesses)),
                 &ticker,
                 limits,
-                None,
+                Fixed::default(),
             )?,
         };
         if let Some(found) = self.open_import(&key)? {
             return Ok(found);
         }
+        scan.blanked = std::mem::take(&mut blanks.counts);
         guesses.finish(&mut tables, &mut scan)?;
         let (decided, specs, metadata) = settled(import, &tables, &scan, &walked)?;
         tables.frozen = true;
@@ -558,8 +641,10 @@ impl CacheDir {
                 bytes: 0,
                 budget: self.chunk_bytes,
             };
-            let mut walk = Walk::new(&mut tables, &mut sink, None);
-            let (again_key, _) = pass(import, &mut again, None, &mut walk, &ticker, limits, walked.delimiter)?;
+            let mut blanks = Blanks::new(&import.blank_values, &import.schema);
+            let mut blanking = blanks.sink(&mut sink);
+            let mut walk = Walk::new(&mut tables, &mut blanking, None);
+            let (again_key, _) = pass(import, &mut again, None, &mut walk, &ticker, limits, walked.fixed())?;
             sink.flush_all()?;
             if again_key != key {
                 return Err(DataError::Invalid(
@@ -724,9 +809,23 @@ struct Walked {
     padded_rows: u64,
     first_padded_line: Option<u64>,
     empty_lines: u64,
+    /// The encoding read.
+    encoding: Option<decode::Sniffed>,
+    extra_rows: u64,
+    extra_records: Vec<u64>,
+    /// The lines before the header passed over, and the first of them that are not blank.
+    skipped_lines: u64,
+    skipped: Vec<String>,
 }
 
+/// What the first pass found that the second reads by: the delimiter and the encoding.
+type Fixed = (Option<Found>, Option<decode::Sniffed>);
+
 impl Walked {
+    fn fixed(&self) -> Fixed {
+        (self.delimiter, self.encoding)
+    }
+
     /// The store's metadata of what the import found.
     fn metadata(&self, longest: u64) -> Vec<(&'static str, String)> {
         let mut metadata = vec![
@@ -737,6 +836,20 @@ impl Walked {
         ];
         if let Some(line) = self.first_padded_line {
             metadata.push((META_FIRST_PADDED, line.to_string()));
+        }
+        let json = |value: serde_json::Value| value.to_string();
+        if self.extra_rows > 0 {
+            metadata.push((META_EXTRA, self.extra_rows.to_string()));
+            metadata.push((META_EXTRA_RECORDS, json(serde_json::json!(self.extra_records))));
+        }
+        if self.skipped_lines > 0 {
+            metadata.push((
+                META_SKIPPED,
+                json(serde_json::json!([self.skipped_lines, self.skipped])),
+            ));
+        }
+        if let Some((name, by)) = self.encoding.and_then(decode::Sniffed::reported) {
+            metadata.push((META_ENCODING, json(serde_json::json!([name, by]))));
         }
         if let Some(found) = self.delimiter {
             metadata.push((META_DELIMITER, char::from(found.byte).to_string()));
@@ -762,8 +875,9 @@ impl<'a, 'l> Walk<'a, 'l> {
     }
 }
 
-/// One pass over the export: hashed, parsed and each record handed to `walk`; the key. The
-/// pass's last check reports its end.
+/// One pass over the export: hashed, decoded, parsed and each record handed to `walk`; the
+/// key. The second pass reads with the first's `delimiter` and `encoding`. The pass's last
+/// check reports its end.
 fn pass<'t>(
     import: &Import,
     src: &mut dyn Read,
@@ -771,7 +885,7 @@ fn pass<'t>(
     walk: &mut Walk<'_, '_>,
     ticker: &'t Ticker<'t, 't>,
     limits: &Limits,
-    delimiter: Option<Found>,
+    (delimiter, encoding): Fixed,
 ) -> Result<(ContentKey, Walked), DataError> {
     walk.tables.begin_pass();
     let mut tee = Tee {
@@ -787,11 +901,22 @@ fn pass<'t>(
         padded_rows: 0,
         first_padded_line: None,
         empty_lines: 0,
+        encoding: None,
+        extra_rows: 0,
+        extra_records: Vec::new(),
+        skipped_lines: 0,
+        skipped: Vec::new(),
     };
     {
         let mut buffered = BufReader::with_capacity(1 << 20, &mut tee);
-        records(import, &mut buffered, walk, limits, &mut walked)?;
+        let delimited = import.format != Format::Json;
+        let text = decode::decode(&mut buffered, import.encoding, delimited, encoding)?;
+        let mut text = BufReader::with_capacity(1 << 20, text);
+        records(import, &mut text, walk, limits, &mut walked)?;
         // Whatever a reader left (white space after a JSON array) is part of the key.
+        std::io::copy(&mut text, &mut std::io::sink()).map_err(read_error)?;
+        walked.encoding = Some(text.get_ref().sniffed());
+        drop(text);
         std::io::copy(&mut buffered, &mut std::io::sink()).map_err(read_error)?;
     }
     walked.export_bytes = tee.hasher.bytes();
@@ -820,10 +945,9 @@ fn records(
         .take(delimit::SAMPLE as u64)
         .read_to_end(&mut sample)
         .map_err(read_error)?;
-    let found = match (walked.delimiter, given) {
-        (Some(found), _) => found,
-        (None, Some(byte)) => Found::given(byte),
-        (None, None) => delimit::detect(&sample, sample.len() < delimit::SAMPLE, import.list_separator()),
+    let found = match walked.delimiter {
+        Some(found) => found,
+        None => dialect(import, given, &sample, walked),
     };
     walked.delimiter = Some(found);
     let mut sample = std::io::Cursor::new(sample);
@@ -832,7 +956,11 @@ fn records(
     let Walk { tables, sink, guesses } = walk;
     let mut reader = csv::CsvReader::new(src, found.byte, import.header, limits)?.after(found.skip, found.lines);
     let mut record = 0;
+    let mut header_width = 0;
     while let Some((line, fields)) = reader.next_record()? {
+        if record == 0 {
+            header_width = fields.len();
+        }
         if record == 0 && tables.root_names().is_empty() && !tables.frozen {
             let header = if import.header {
                 fields.clone()
@@ -853,15 +981,24 @@ fn records(
             record: Some(n),
             ..Location::default()
         };
-        let width = tables.csv_width();
-        if fields.len() > width {
-            let why = format!(
-                "this record has {} fields and the header {width}: quote a field that holds the delimiter",
-                fields.len(),
-            );
-            return Err(DataError::malformed(at, why));
+        let mut width = tables.csv_width();
+        if fields.len() > header_width {
+            // Extra fields: columns of their own, never dropped.
+            if !tables.frozen {
+                for k in width..fields.len() {
+                    tables.add_root_column(&format!("_extra{}", k + 1 - header_width));
+                }
+                width = tables.csv_width();
+            }
+            walked.extra_rows += 1;
+            if walked.extra_records.len() < LISTED {
+                walked.extra_records.push(n);
+            }
         }
-        if fields.len() < width {
+        if fields.len() > width {
+            return Err(DataError::Invalid("the export changed while it was imported".into()));
+        }
+        if fields.len() < header_width {
             walked.padded_rows += 1;
             walked.first_padded_line.get_or_insert(line);
         }
@@ -875,6 +1012,52 @@ fn records(
     }
     walked.empty_lines = reader.empty_lines();
     Ok(())
+}
+
+/// A delimited export's delimiter (`given`, or found in `sample`), and the bytes and lines
+/// before its first record: a byte-order mark, a `sep=` line, and the lines before the
+/// header -- `skip_lines`, or those found ([`delimit::preamble`]), counted in `walked`.
+fn dialect(import: &Import, given: Option<u8>, sample: &[u8], walked: &mut Walked) -> Found {
+    let whole = sample.len() < delimit::SAMPLE;
+    let bom = if sample.starts_with(b"\xEF\xBB\xBF") { 3 } else { 0 };
+    let (skip, lines) = delimit::lines(sample.get(bom..).unwrap_or_default(), import.skip_lines.unwrap_or(0));
+    let at = bom + skip;
+    let body = sample.get(at..).unwrap_or_default();
+    let found = match given {
+        Some(byte) => Found::given(byte),
+        None => delimit::detect(body, whole, import.list_separator()),
+    };
+    let (mut skip, mut skipped_lines) = (at + found.skip, lines);
+    let mut found_lines = found.lines;
+    if import.skip_lines.is_none() && import.header {
+        let (bytes, more) = delimit::preamble(sample.get(skip..).unwrap_or_default(), found.byte, whole);
+        let before = skip;
+        skip += bytes;
+        skipped_lines += more;
+        found_lines += more;
+        walked.skipped = skipped_texts(sample.get(before..skip).unwrap_or_default());
+    } else if lines > 0 {
+        walked.skipped = skipped_texts(sample.get(bom..at).unwrap_or_default());
+    }
+    walked.skipped_lines = skipped_lines;
+    Found {
+        skip,
+        lines: lines + found_lines,
+        ..found
+    }
+}
+
+/// The first [`LISTED`] lines of `bytes` that are not blank, each its first
+/// [`SKIPPED_CHARS`] characters.
+fn skipped_texts(bytes: &[u8]) -> Vec<String> {
+    String::from_utf8_lossy(bytes)
+        .lines()
+        .flat_map(|l| l.split('\r'))
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .take(LISTED)
+        .map(|l| l.chars().take(SKIPPED_CHARS).collect::<String>().trim_end().to_owned())
+        .collect()
 }
 
 fn walk_json(
@@ -969,6 +1152,8 @@ pub(crate) struct Scan<'a> {
     longest: u64,
     /// The columns a schema gives a type, checked.
     checks: forced::Checks<'a>,
+    /// The values read as blanks because the import named them, by table and column.
+    blanked: HashMap<(String, String), u64>,
 }
 
 impl<'a> Scan<'a> {
@@ -980,6 +1165,7 @@ impl<'a> Scan<'a> {
             rows: Vec::new(),
             longest: 0,
             checks: forced::Checks::new(schema),
+            blanked: HashMap::new(),
         }
     }
 
@@ -1057,7 +1243,10 @@ impl<'a> Scan<'a> {
             let (rule, column) = (rule(table, k), name(table, k));
             let fits = self.checks.fits(&table.name, &column);
             let file = says.get(if one_file { 0 } else { t }).cloned().unwrap_or_default();
-            let decided = seen(t, k).decide(&table.name, rule, fixed, &file, user.as_ref(), fits);
+            let mut decided = seen(t, k).decide(&table.name, rule, fixed, &file, user.as_ref(), fits);
+            if let Some(&n) = self.blanked.get(&(table.name.clone(), column.clone())) {
+                decided.note.get_or_insert_with(ColumnReading::default).blank_values = n;
+            }
             let Some(want) = rule.and_then(|r| r.as_type) else {
                 return Ok(decided);
             };

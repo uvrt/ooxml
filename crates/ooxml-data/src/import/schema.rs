@@ -88,6 +88,9 @@ pub struct ColumnRead {
     /// The first year of the century a two-digit year falls in (`1950`: `50` is 1950, `49`
     /// is 2049). Detected: 1969, POSIX's window.
     pub two_digit_years_from: Option<i32>,
+    /// Values of this column that are blanks (`Never`, `N/A`), beside the import's own
+    /// ([`super::Import::blank_values`]).
+    pub blank_values: Vec<String>,
 }
 
 impl ColumnRead {
@@ -101,6 +104,7 @@ impl ColumnRead {
             decimal: None,
             date_order: None,
             two_digit_years_from: None,
+            blank_values: Vec::new(),
         }
     }
 
@@ -218,4 +222,36 @@ pub struct ColumnReading {
     /// read as integers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub date_hint: Option<ReadAs>,
+    /// Values read as blanks because the import's or the column's `blank_values` name them.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub blank_values: u64,
+    /// Why a column whose values mostly read as one type is text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_because: Option<TextBecause>,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
+}
+
+/// Why a column is text when most of its values read as one type: the values that did not.
+/// Naming them as `blank_values`, or a schema's `as_type`, reads the column as the type.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TextBecause {
+    /// The type the other values read as.
+    #[serde(rename = "type")]
+    pub as_type: ReadAs,
+    /// The values that are not of it.
+    pub values: u64,
+    /// The first of them (at most 3): where and what.
+    pub first: Vec<Unread>,
+}
+
+/// A value that did not read as its column's type.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Unread {
+    /// Its record (from 1).
+    pub record: u64,
+    /// The value (its first 32 bytes).
+    pub value: String,
 }

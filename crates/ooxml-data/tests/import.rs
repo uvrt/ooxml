@@ -324,11 +324,6 @@ fn malformed_exports_are_refused_with_where_and_what_would_read() {
     let csv = csv();
     let json = Import::new(Format::Json);
     let ok = Limits::default;
-    let err = refusal("a,b\n1,2,3\n", &csv, ok());
-    assert!(
-        err.starts_with("line 2, record 1: this record has 3 fields and the header 2"),
-        "{err}"
-    );
     let err = refusal("a,b\n1,\"x\"y\n", &csv, ok());
     assert!(
         err.starts_with("line 2, record 1, column 2, byte 9: a quoted field's closing"),
@@ -342,11 +337,11 @@ fn malformed_exports_are_refused_with_where_and_what_would_read() {
     let scratch = Scratch::new("import-utf8");
     let err = scratch
         .cache(ok())
-        .import_reader(&b"a,b\n1,\xFF\n"[..], &csv)
+        .import_reader(&b"a,b\n\xC3\xBC,\xFF\n"[..], &csv)
         .unwrap_err()
         .to_string();
     assert!(
-        err.starts_with("line 2, record 1, column 2: this field is not UTF-8"),
+        err.starts_with("line 2, byte 7: this byte is not UTF-8, and UTF-8 characters come before it"),
         "{err}"
     );
     let err = refusal("{\"a\": 1}\n{\"a\": }\n", &json, ok());

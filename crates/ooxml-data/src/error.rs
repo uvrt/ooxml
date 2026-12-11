@@ -50,6 +50,17 @@ impl fmt::Display for Location {
     }
 }
 
+/// A column whose values are not all of the type it is read as ([`DataError::NotOfType`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unfit {
+    /// The table, when not the root.
+    pub table: Option<String>,
+    /// The column.
+    pub column: String,
+    /// The first distinct values that are not of the type (at most 5).
+    pub values: Vec<String>,
+}
+
 /// Why a store could not be built, opened or read (section 2.5: one typed error per crate).
 #[derive(Debug, thiserror::Error)]
 pub enum DataError {
@@ -71,6 +82,26 @@ pub enum DataError {
     Malformed {
         /// Where.
         at: Box<Location>,
+        /// What is wrong, and what would read.
+        why: String,
+    },
+    /// An export's bytes that are not of its encoding (the one given, marked, or UTF-8 after
+    /// UTF-8 characters): where, and the encoding to give.
+    #[error("{at}: {why}")]
+    Encoding {
+        /// Where.
+        at: Box<Location>,
+        /// What is wrong, and what would read.
+        why: String,
+    },
+    /// A column the import reads as a type has values that are not of it: the column (and
+    /// its table, when not the root), the first distinct values, and why with the ways out.
+    #[error("{at}: {why}")]
+    NotOfType {
+        /// Where the first is.
+        at: Box<Location>,
+        /// The column and its values.
+        unfit: Box<Unfit>,
         /// What is wrong, and what would read.
         why: String,
     },

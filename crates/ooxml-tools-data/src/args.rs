@@ -106,6 +106,9 @@ pub struct DataRead {
     pub date_order: Option<DataDateOrder>,
     /// First year of two-digit years (1950).
     pub two_digit_years_from: Option<i64>,
+    /// Read as blanks.
+    #[arg(single_as_list)]
+    pub blank_values: Option<Vec<String>>,
 }
 
 /// `data_open`'s arguments.
@@ -128,6 +131,17 @@ pub struct DataOpen {
     /// Columns read otherwise than detected.
     #[arg(single_as_list)]
     pub read: Option<Vec<DataRead>>,
+    /// Values read as blanks (N/A).
+    #[arg(single_as_list)]
+    pub blank_values: Option<Vec<String>>,
+    /// Encoding (windows-1252). Default found.
+    pub encoding: Option<String>,
+    /// Lines above the header. Default found.
+    #[arg(minimum = 0)]
+    pub skip_lines: Option<i64>,
+    /// Or the header's line number.
+    #[arg(minimum = 1)]
+    pub header_line: Option<i64>,
 }
 
 /// `data_close`'s arguments.

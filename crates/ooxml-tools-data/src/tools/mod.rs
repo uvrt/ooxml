@@ -34,6 +34,9 @@ pub const TOOLS: [&str; 8] = [
     "data_close",
 ];
 
+/// The lines at an export's top a refusal there offers to pass over (`skip_lines`).
+const TOP_LINES: u64 = 20;
+
 /// One call: the session, the tool, its arguments as taken, and the host's limits.
 pub(crate) struct Call<'a> {
     pub session: &'a DataSession,
@@ -204,7 +207,15 @@ impl Call<'_> {
         match error {
             DataError::Limit { .. } => ToolError::failure(Failure::Limit, why),
             DataError::Cancelled { .. } => ToolError::failure(Failure::Timeout, why),
-            DataError::Malformed { .. } => {
+            DataError::Malformed { at, .. } => {
+                // A line near the top that does not read: a title, passed over.
+                let skip = !["skip_lines", "header_line"]
+                    .iter()
+                    .any(|f| self.arguments.contains_key(*f));
+                if let Some(line) = at.line.filter(|&l| skip && l <= TOP_LINES) {
+                    let way_out = WayOut::call(self.open_call(export, &[("skip_lines", Value::from(line))]));
+                    return ToolError::refusal(Refusal::Refused, why, way_out).at("export");
+                }
                 // The readings a call gave are the likeliest cause; without them, another export.
                 let given = ["read", "decimal", "date_order", "header"]
                     .iter()
@@ -216,8 +227,65 @@ impl Call<'_> {
                 };
                 ToolError::refusal(Refusal::Refused, why, way_out).at("export")
             }
+            DataError::Encoding { .. } => {
+                let way_out = WayOut::call(self.open_call(export, &[("encoding", Value::from("windows-1252"))]));
+                ToolError::refusal(Refusal::Refused, why, way_out).at("encoding")
+            }
+            DataError::NotOfType { unfit, .. } => ToolError::refusal(
+                Refusal::Refused,
+                why,
+                WayOut::call(self.with_blanks(unfit.table.as_deref(), &unfit.column, &unfit.values)),
+            )
+            .at("read")
+            .with_detail("column", Value::from(unfit.column.as_str())),
             _ => ToolError::internal(why, self.tool),
         }
+    }
+
+    /// `data_open` of `export` with `set` set: this call when it is one, else a new one.
+    fn open_call(&self, export: &str, set: &[(&str, Value)]) -> TryCall {
+        if self.tool == "data_open" {
+            return self.with(&[], set);
+        }
+        let mut arguments = Map::from_iter([("export".to_owned(), Value::from(export))]);
+        arguments.extend(set.iter().map(|(f, v)| ((*f).to_owned(), v.clone())));
+        TryCall {
+            tool: "data_open".into(),
+            arguments,
+            fill: Vec::new(),
+        }
+    }
+
+    /// This `data_open` call with `values` added to the `blank_values` of its `read` entry for
+    /// `column` (of `table`).
+    fn with_blanks(&self, table: Option<&str>, column: &str, values: &[String]) -> TryCall {
+        let mut call = self.with(&[], &[]);
+        let Some(Value::Array(reads)) = call.arguments.get_mut("read").map(|r| {
+            if !r.is_array() {
+                *r = Value::Array(vec![r.take()]);
+            }
+            r
+        }) else {
+            return call;
+        };
+        let same = |r: &&mut Value| {
+            r.get("column").and_then(Value::as_str) == Some(column)
+                && r.get("table").and_then(Value::as_str).filter(|t| *t != "root") == table
+        };
+        if let Some(Value::Object(entry)) = reads.iter_mut().find(same) {
+            let blanks = entry.entry("blank_values").or_insert_with(|| Value::Array(Vec::new()));
+            if !blanks.is_array() {
+                *blanks = Value::Array(vec![blanks.take()]);
+            }
+            if let Value::Array(blanks) = blanks {
+                for value in values {
+                    if !blanks.iter().any(|b| b.as_str() == Some(value)) {
+                        blanks.push(Value::from(value.as_str()));
+                    }
+                }
+            }
+        }
+        call
     }
 
     /// A query refused: its field, the valid options, or the call that would work.

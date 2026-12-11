@@ -9,8 +9,8 @@ use crate::args::{DataClose, DataDateOrder, DataDecimal, DataOpen, DataRead, Dat
 use crate::reply::{budget, key, readings, size};
 use crate::session::Opened;
 use ooxml_data::query::ColumnType;
-use ooxml_data::{ColumnRead, DateOrder, ReadAs};
-use ooxml_tools::{Done, ToolError, ToolResult};
+use ooxml_data::{ColumnRead, DateOrder, ReadAs, TextEncoding};
+use ooxml_tools::{Done, Refusal, ToolError, ToolResult, WayOut};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
@@ -53,7 +53,51 @@ fn column_read(r: &DataRead) -> ColumnRead {
         decimal: r.decimal.map(decimal),
         date_order: r.date_order.map(date_order),
         two_digit_years_from: r.two_digit_years_from.and_then(|y| i32::try_from(y).ok()),
+        blank_values: r.blank_values.clone().unwrap_or_default(),
     }
+}
+
+/// The lines above the header the call says to pass over: `skip_lines`, or `header_line`
+/// less one (both: they must agree).
+fn skip_lines(args: &DataOpen, call: &Call<'_>) -> Result<Option<u64>, ToolError> {
+    let from_header = args.header_line.map(|h| h.saturating_sub(1));
+    match (args.skip_lines, from_header) {
+        (Some(skip), Some(header)) if skip != header => Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            format!(
+                "skip_lines {skip} and header_line {} disagree: header_line is skip_lines + 1",
+                header + 1
+            ),
+            WayOut::call(call.with(&["header_line"], &[])),
+        )
+        .at("header_line")),
+        (skip, header) => Ok(skip.or(header).and_then(|n| u64::try_from(n).ok())),
+    }
+}
+
+/// The encoding the call names, if any (an empty one is none).
+fn encoding(args: &DataOpen, call: &Call<'_>) -> Result<Option<TextEncoding>, ToolError> {
+    let Some(label) = args.encoding.as_deref().filter(|l| !l.trim().is_empty()) else {
+        return Ok(None);
+    };
+    TextEncoding::for_label(label).map(Some).ok_or_else(|| {
+        let names = [
+            "utf-8",
+            "windows-1252",
+            "utf-16le",
+            "utf-16be",
+            "iso-8859-2",
+            "windows-1251",
+            "shift_jis",
+            "gbk",
+        ];
+        ToolError::refusal(
+            Refusal::InvalidArguments,
+            format!("{label:?} is not an encoding: give a WHATWG label, such as windows-1252"),
+            WayOut::names(names).unwrap_or_else(|| WayOut::call(call.with(&["encoding"], &[]))),
+        )
+        .at("encoding")
+    })
 }
 
 /// An open export as `data_open` lists it: its key, each table's rows, columns and types,
@@ -100,10 +144,25 @@ fn listed(opened: &Opened) -> Value {
     if let Some(d) = report.delimiter {
         out.insert("delimiter".into(), Value::from(d.to_string()));
     }
-    for (name, n) in [("padded_rows", report.padded_rows), ("empty_lines", report.empty_lines)] {
+    if let Some((name, by)) = &report.encoding {
+        out.insert("encoding".into(), Value::from(name.as_str()));
+        out.insert("encoding_by".into(), serde_json::to_value(by).unwrap_or_default());
+    }
+    for (name, n) in [
+        ("padded_rows", report.padded_rows),
+        ("empty_lines", report.empty_lines),
+        ("extra_rows", report.extra_rows),
+        ("skipped_lines", report.skipped_lines),
+    ] {
         if n > 0 {
             out.insert(name.into(), Value::from(n));
         }
+    }
+    if report.extra_rows > 0 {
+        out.insert("extra_records".into(), Value::from(report.extra_records.clone()));
+    }
+    if report.skipped_lines > 0 {
+        out.insert("skipped".into(), Value::from(report.skipped.clone()));
     }
     if !report.renamed.is_empty() {
         let renamed: Map<String, Value> = report
@@ -129,6 +188,9 @@ pub(super) fn data_open(
     import.decimal = args.decimal.map(decimal);
     import.date_order = args.date_order.map(date_order);
     import.schema = args.read.iter().flatten().map(column_read).collect();
+    import.blank_values = args.blank_values.clone().unwrap_or_default();
+    import.encoding = encoding(args, call)?;
+    import.skip_lines = skip_lines(args, call)?;
     let opening = session
         .open(&named, &import, call.cancel)
         .map_err(|e| call.open_error(e))?;
