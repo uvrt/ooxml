@@ -14,11 +14,16 @@
 //!   (decision xlsx-restructure-table-column-name-2026-12-11);
 //! - a structured reference to a deleted column, or to a table that is gone, reads `#REF!`.
 //!
+//! - a move takes no line out of a table nor puts one into it (Excel refuses: `table_split`),
+//!   but for its data rows moved among themselves, rows moved into its data rows (it grows
+//!   as for an insert) and its columns moved among themselves: they are reordered, ids and
+//!   names kept, its range the same.
+//!
 //! A table with a totals row the change reaches is refused (`not_measured`).
 //!
 //! Must not: give a cell's value in a message.
 
-use super::lines::{Line, Lines};
+use super::lines::{Line, Lines, Move};
 use super::refs::Refs;
 use super::sheet::Ctx;
 use super::{refused, Tally};
@@ -57,6 +62,8 @@ pub(super) struct Plan {
     pub parts: Vec<String>,
     /// Table cells emptied in place (new coordinates): a table's kept first data row.
     clear: Vec<Area>,
+    /// The table parts whose columns a move reorders: their ranges stay.
+    reordered: Vec<String>,
 }
 
 /// The sheet's tables read and the change checked against them; `lines` adjusted where a
@@ -85,8 +92,10 @@ pub(super) fn plan(book: &Workbook, entry: &SheetEntry, part: &str, lines: &mut 
         };
         let area = table.area;
         let (a, b) = along(lines.axis, area);
-        let reached = (a..=b).any(|n| lines.deleted(n)) || lines.inside(a, b) || (lines.insert && lines.first() == a);
-        if totals && reached {
+        if let Some(m) = lines.moved.filter(|m| m.moves()) {
+            moved_over(&table, m, lines.axis, entry, &mut plan)?;
+        }
+        if totals && reached(lines, a, b) {
             return Err(refused(
                 "not_measured",
                 format!(
@@ -125,7 +134,7 @@ pub(super) fn plan(book: &Workbook, entry: &SheetEntry, part: &str, lines: &mut 
                 });
             }
         }
-        if lines.axis == Line::Row && lines.insert && table.header > 0 && b > a {
+        if lines.axis == Line::Row && (lines.insert || lines.moved.is_some()) && table.header > 0 && b > a {
             lines.bodies.push(Area {
                 first: Cell {
                     row: a + table.header,
@@ -143,6 +152,63 @@ pub(super) fn plan(book: &Workbook, entry: &SheetEntry, part: &str, lines: &mut 
         area.last.row = row;
     }
     Ok(plan)
+}
+
+/// Whether the change reaches the lines `a..=b` of a table.
+fn reached(lines: &Lines, a: u32, b: u32) -> bool {
+    (a..=b).any(|n| lines.deleted(n))
+        || lines.inside(a, b)
+        || (lines.insert && lines.first() == a)
+        || lines
+            .moved
+            .is_some_and(|m| (m.first <= b && a <= m.last) || (a..=b + 1).contains(&m.before))
+}
+
+/// A move checked against `table`: refused where it parts it; a table whose columns it
+/// reorders noted in `plan`.
+fn moved_over(table: &Table, m: Move, axis: Line, entry: &SheetEntry, plan: &mut Plan) -> Result<(), Refused> {
+    let (a, b) = along(axis, table.area);
+    if move_cuts(m, axis, a, b, table.header) {
+        let (lines, among) = match axis {
+            Line::Row => ("rows", "data rows within its data rows"),
+            Line::Column => ("columns", "columns within its columns"),
+        };
+        return Err(refused(
+            "table_split",
+            format!(
+                "the move takes {lines} out of or into the table {} ({}), which Excel refuses: move all of the \
+                 table, or {among}",
+                table.name,
+                table.area.reference().unwrap_or_default(),
+            ),
+            entry,
+        ));
+    }
+    if axis == Line::Column && !(m.first <= a && b <= m.last) && m.first <= b && a <= m.last {
+        plan.reordered.push(table.part.clone());
+    }
+    Ok(())
+}
+
+/// Whether a move parts the table over `a..=b` (its lines along the axis) as Excel refuses
+/// to (measured, plan_move_* cases): lines taken out of it or put into it, but for its data
+/// rows moved among themselves, rows moved into its data rows (it grows), and its columns
+/// moved among themselves (they are reordered). A header row moves only with the table.
+fn move_cuts(m: Move, axis: Line, a: u32, b: u32, header: u32) -> bool {
+    if m.first <= a && b <= m.last {
+        return false;
+    }
+    let takes = m.first <= b && a <= m.last;
+    let lands = a < m.before && m.before <= b;
+    match axis {
+        Line::Column if takes => !(a <= m.first && m.last <= b && (a..=b).contains(&m.before)),
+        Line::Column => lands,
+        Line::Row if takes => {
+            let body = a + header;
+            !(body <= m.first && m.last <= b && (body..=b).contains(&m.before))
+        }
+        Line::Row => false,
+    }
 }
 
 /// A table part's table, and whether it has a totals row.
@@ -285,7 +351,12 @@ impl Plan {
         let mut cells: Vec<(Cell, Owned)> = Vec::new();
         let like = package.tree(part)?.map(|t| Arc::clone(t.root().name()));
         for table in &self.tables {
-            let Some(area) = ctx.area(table.area) else {
+            let area = if self.reordered.contains(&table.part) {
+                Some(table.area)
+            } else {
+                ctx.area(table.area)
+            };
+            let Some(area) = area else {
                 gone.push(table.rel.clone());
                 tally.removed("tables");
                 continue;
@@ -363,7 +434,24 @@ fn columns(table: &Table, root: &mut Owned, ctx: &Ctx<'_>, tally: &mut Tally) ->
         .max()
         .unwrap_or(0);
     let mut new = Vec::new();
-    if lines.insert {
+    if lines.moved.is_some() {
+        // measured (plan_move_column_M_before_L): the columns go with their cells, their ids
+        // and names kept
+        let mut moved: Vec<(u32, Owned)> = places
+            .iter()
+            .enumerate()
+            .rev()
+            .filter_map(|(i, p)| {
+                let n = table.area.first.column + i as u32;
+                Some((lines.line(n).unwrap_or(n), holder.remove(*p)?))
+            })
+            .collect();
+        moved.sort_by_key(|(n, _)| *n);
+        let at = places.first().copied().unwrap_or(0);
+        for (i, (_, column)) in moved.into_iter().enumerate() {
+            holder.insert(at + i, column);
+        }
+    } else if lines.insert {
         let at = lines.first();
         if lines.inside(table.area.first.column, table.area.last.column) {
             let place = places

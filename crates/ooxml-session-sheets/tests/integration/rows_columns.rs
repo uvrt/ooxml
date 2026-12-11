@@ -104,3 +104,101 @@ fn rows_inserted_move_what_follows() {
     assert_eq!(done["data"]["count"], json!(2), "{done}");
     assert!(xml(&s, &id, "xl/worksheets/sheet2.xml").contains("AVERAGE(Controls!C4:C5)"));
 }
+
+/// The move lane's repro: Controls returned as Note, Id, Owner, Score; Summary averages the
+/// scores, counts the owners and the whole block; the name Scores is the scores.
+const RETURNED: &[u8] = include_bytes!("../../../ooxml-sheets/tests/data/structure/returned.xlsx");
+
+/// The text of each cell of row `row` on Controls, in column order.
+fn heads(s: &ooxml_session::Session, id: &ooxml_session::DocId) -> String {
+    let controls = xml(s, id, "xl/worksheets/sheet1.xml");
+    let row = controls.split("<row ").nth(1).unwrap_or_default();
+    row.split("<t>")
+        .skip(1)
+        .map(|t| t.split("</t>").next().unwrap_or_default())
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+#[test]
+fn a_returned_sheet_is_moved_back_to_the_template_order_with_its_references() {
+    let s = session();
+    let id = s.open(Arc::from(RETURNED), DocKind::Xlsx, "returned.xlsx").unwrap();
+    let d = id.to_string();
+    assert_eq!(heads(&s, &id), "Note,Id,Owner,Score");
+    // Id before Note, then Score before Note: Excel's own steps (structure-excel.json, returned)
+    let done = call(
+        &s,
+        "xlsx_rows_columns",
+        json!({"doc": d, "action": "move", "sheet": "Controls", "lines": "B", "before": "A"}),
+    );
+    ok(&done);
+    assert_eq!(done["data"]["before"], json!("A"), "{done}");
+    let done = call(
+        &s,
+        "xlsx_rows_columns",
+        json!({"doc": d, "action": "move", "sheet": "", "lines": "Controls!D:D", "before": "$B"}),
+    );
+    ok(&done);
+    assert_eq!(done["data"]["ref_formulas"], json!(0), "{done}");
+    assert_eq!(heads(&s, &id), "Id,Score,Note,Owner");
+    let summary = xml(&s, &id, "xl/worksheets/sheet2.xml");
+    assert!(summary.contains("AVERAGE(Controls!B2:B4)"), "{summary}");
+    assert!(summary.contains("COUNTA(Controls!D2:D4)"), "{summary}");
+    // Excel's own result: a range over the block keeps only what its ends keep
+    // (structure-excel.json, returned)
+    assert!(summary.contains("COUNTA(Controls!C1:D4)"), "{summary}");
+    let workbook = xml(&s, &id, "xl/workbook.xml");
+    assert!(workbook.contains("Controls!$B$2:$B$4"), "{workbook}");
+    assert!(xml(&s, &id, "xl/worksheets/sheet1.xml").contains("sqref=\"D2:D4\""));
+    ok(&call(&s, "undo", json!({"doc": d})));
+    assert_eq!(heads(&s, &id), "Id,Note,Owner,Score");
+}
+
+#[test]
+fn a_move_to_where_the_lines_are_changes_nothing_and_a_bad_move_says_the_way_out() {
+    let s = session();
+    let id = s.open(Arc::from(RETURNED), DocKind::Xlsx, "returned.xlsx").unwrap();
+    let d = id.to_string();
+    let before = xml(&s, &id, "xl/worksheets/sheet1.xml");
+    // rule 3: already there
+    for to in ["B", "D"] {
+        let done = call(
+            &s,
+            "xlsx_rows_columns",
+            json!({"doc": d, "action": "move", "sheet": "Controls", "lines": "B:C", "before": to}),
+        );
+        ok(&done);
+        assert!(done["changed"].as_array().is_none_or(Vec::is_empty), "{done}");
+        assert_eq!(done["data"]["count"], json!(0), "{done}");
+    }
+    // rule 2: inside itself, no before, before of the other kind, before for an insert
+    let refused = |args: Value, field: &str| {
+        let done = call(&s, "xlsx_rows_columns", args);
+        assert_eq!(done["ok"], json!(false), "{done}");
+        assert_eq!(done["error"]["field"], json!(field), "{done}");
+        done
+    };
+    let done = refused(
+        json!({"doc": d, "action": "move", "sheet": "Controls", "lines": "A:C", "before": "B"}),
+        "lines",
+    );
+    assert_eq!(done["error"]["details"]["code"], json!("move_into_itself"), "{done}");
+    refused(
+        json!({"doc": d, "action": "move", "sheet": "Controls", "lines": "B"}),
+        "before",
+    );
+    refused(
+        json!({"doc": d, "action": "move", "sheet": "Controls", "lines": "B", "before": "3"}),
+        "before",
+    );
+    refused(
+        json!({"doc": d, "action": "insert", "sheet": "Controls", "lines": "B", "before": "A"}),
+        "before",
+    );
+    refused(
+        json!({"doc": d, "action": "move", "sheet": "Controls", "lines": ["B", "D"], "before": "A"}),
+        "lines",
+    );
+    assert_eq!(xml(&s, &id, "xl/worksheets/sheet1.xml"), before);
+}

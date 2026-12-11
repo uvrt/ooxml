@@ -371,6 +371,14 @@ id = "xlsx-pivot-refresh-on-load-2026-12-11"
 reason = "set_properties refresh_pivots sets refreshOnLoad on a workbook's PivotTable caches (all, or by PivotTable name), the one attribute edited as text: Excel for Windows refreshes them on open, as Microsoft documents refreshOnLoad, and is followed; Excel for Mac 16.106 keeps the flag through a save but does not refresh on open (excel/observations/sheetops-excel.json); the reply says so; round 61 #12"
 
 [[decision]]
+id = "xlsx-move-drawing-2026-12-11"
+reason = "xlsx_rows_columns move: a picture follows the moved lines when it lies on them, else the move's insert then delete; Excel places a picture partly on a moved line to its left (plan_move_column_D_before_C), a one-cell anchor (move_rows_3_4_before_2) and an offset on a move to where the lines are (plan_move_column_C_before_D) otherwise (excel/observations/structure-excel.json); r61-rows2, for main's review"
+
+[[decision]]
+id = "xlsx-move-filter-header-2026-12-11"
+reason = "xlsx_rows_columns move: an autofilter whose header row is moved inside it keeps the range its _FilterDatabase name gets; Excel's filter ref ends a row lower than that name (plan_move_row_1_before_4, excel/observations/structure-excel.json); r61-rows2, for main's review"
+
+[[decision]]
 id = "xlsx-restructure-absolute-anchor-2026-12-11"
 reason = "xlsx_rows_columns leaves a drawing anchored editAs=\"absolute\" on its cells; Excel for Mac 16.106 writes new markers for it from where it shows it, not consistent with the sheet's widths and heights (excel/observations/structure-excel.json, anchor Fixed); main's ruling, r61-rows"
 

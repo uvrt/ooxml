@@ -10,6 +10,7 @@ use ooxml_tools::{ArgEnum, ToolArgs};
 pub enum RowsColumnsAction {
     Insert,
     Delete,
+    Move,
 }
 
 /// `xlsx_rows_columns`'s arguments.
@@ -31,4 +32,6 @@ pub struct XlsxRowsColumns {
     /// C, C:E, 5 or 5:7. insert: that many before the first. delete: several allowed.
     #[arg(single_as_list, min_items = 1)]
     pub lines: Vec<String>,
+    /// move: the column or row the lines go before.
+    pub before: Option<String>,
 }

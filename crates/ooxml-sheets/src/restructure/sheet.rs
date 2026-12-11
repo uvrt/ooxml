@@ -92,6 +92,9 @@ impl Ctx<'_> {
     }
 
     fn ranges(&self, text: &str, rule: bool) -> Option<String> {
+        if self.lines.moved.is_some() {
+            return self.moved_ranges(text);
+        }
         let kept: Vec<String> = text
             .split_whitespace()
             .filter_map(|r| Area::parse_lenient(r).ok())
@@ -112,12 +115,94 @@ impl Ctx<'_> {
         (!kept.is_empty()).then(|| kept.join(" "))
     }
 
+    /// A move's ranges: each area's cells where the move puts them (split where the move
+    /// parts its lines), pieces that meet along the axis joined again (measured: Excel's
+    /// `B2:D4` with row 2 moved before 6 is `B2:D3 B5:D5`; with rows 3:4 before 2, `B2:D4`).
+    fn moved_ranges(&self, text: &str) -> Option<String> {
+        let mut pieces: Vec<Area> = text
+            .split_whitespace()
+            .filter_map(|r| Area::parse_lenient(r).ok())
+            .flat_map(|a| self.pieces(a))
+            .collect();
+        let key = |a: &Area| match self.lines.axis {
+            Line::Row => (a.first.column, a.last.column, a.first.row),
+            Line::Column => (a.first.row, a.last.row, a.first.column),
+        };
+        pieces.sort_by_key(key);
+        let mut joined: Vec<Area> = Vec::new();
+        for piece in pieces {
+            if let Some(last) = joined.last_mut() {
+                let (c, d, _) = key(last);
+                let (e, f, start) = key(&piece);
+                if (c, d) == (e, f) && self.along(*last).1 + 1 == start {
+                    last.last = piece.last;
+                    continue;
+                }
+            }
+            joined.push(piece);
+        }
+        joined.sort_by_key(|a| (a.first.row, a.first.column));
+        let kept: Vec<String> = joined.iter().filter_map(|a| a.reference().ok()).collect();
+        (!kept.is_empty()).then(|| kept.join(" "))
+    }
+
+    /// An area's cells where a move puts them: one area for each run of its lines that
+    /// stays together (the move's permutation is straight between its block's ends and its
+    /// destination).
+    fn pieces(&self, area: Area) -> Vec<Area> {
+        let (a, b) = self.along(area);
+        match self.lines.parts(a, b) {
+            Some(parts) => parts.into_iter().map(|(x, y)| self.with_along(area, x, y)).collect(),
+            None => self.area(area).into_iter().collect(),
+        }
+    }
+
+    fn with_along(&self, area: Area, a: u32, b: u32) -> Area {
+        match self.lines.axis {
+            Line::Row => Area {
+                first: Cell { row: a, ..area.first },
+                last: Cell { row: b, ..area.last },
+            },
+            Line::Column => Area {
+                first: Cell {
+                    column: a,
+                    ..area.first
+                },
+                last: Cell { column: b, ..area.last },
+            },
+        }
+    }
+
+    /// For a move: the cell, as numbered before it, that becomes the first of `sqref`'s
+    /// moved ranges.
+    fn moved_first(&self, sqref: &str) -> Option<Cell> {
+        let new = self.moved_ranges(sqref)?;
+        let first = Area::parse_lenient(new.split_whitespace().next()?).ok()?.first;
+        Some(match self.lines.axis {
+            Line::Row => Cell {
+                row: self.lines.origin(first.row),
+                ..first
+            },
+            Line::Column => Cell {
+                column: self.lines.origin(first.column),
+                ..first
+            },
+        })
+    }
+
     /// A rule's formula, relative to the first cell of `sqref`, as the formula of the cell
     /// that becomes the moved range's first; counted in `tally`.
     pub fn rule(&self, text: &str, sqref: &str, tally: &mut Tally) -> String {
         let first = sqref.split_whitespace().find_map(|r| Area::parse_lenient(r).ok());
         let moved = first
-            .and_then(|area| Some((area.first, self.first_kept(area)?)))
+            .and_then(|area| {
+                let to = if self.lines.moved.is_some() {
+                    self.moved_first(sqref)?
+                } else {
+                    self.first_kept(area)?
+                };
+                Some((area.first, to))
+            })
             .and_then(|(from, to)| {
                 shift(
                     text,
@@ -172,6 +257,9 @@ pub(super) fn sheet_data(data: &Element, ctx: &Ctx<'_>, tally: &mut Tally) -> El
     }
     if let (Some(at), Line::Row, false) = (insert_at, ctx.lines.axis, inserted) {
         rows.extend(new_rows(before.as_deref(), at, ctx));
+    }
+    if ctx.lines.moved.is_some() && ctx.lines.axis == Line::Row {
+        in_order(&mut rows, |row| row.attribute(None, "r").and_then(|r| r.parse().ok()));
     }
     Element::new(
         Arc::clone(data.name()),
@@ -302,7 +390,48 @@ fn row(
     if ctx.lines.axis == Line::Column && owned.attr("spans").is_some() {
         spans(&mut owned);
     }
-    Some(owned.close())
+    let row = owned.close();
+    if ctx.lines.moved.is_some() && ctx.lines.axis == Line::Column {
+        return Some(cells_in_order(&row));
+    }
+    Some(row)
+}
+
+/// A row's cells put back in column order after a move of columns.
+fn cells_in_order(row: &Element) -> Element {
+    let mut cells = row.children().to_vec();
+    in_order(&mut cells, |c| {
+        is(c, "c")
+            .then(|| Cell::parse(c.attribute(None, "r")?).ok().map(|c| c.column))
+            .flatten()
+    });
+    Element::new(
+        Arc::clone(row.name()),
+        row.namespaces().to_vec(),
+        row.attributes().to_vec(),
+        cells,
+    )
+}
+
+/// `nodes`' elements put in order by `key` where a move left them out of it (the other
+/// nodes kept in their places, an element without a key kept after the keyed one before it).
+fn in_order(nodes: &mut [Node], key: impl Fn(&Element) -> Option<u32>) {
+    let mut last = 0;
+    let mut keyed: Vec<(u32, Node)> = nodes
+        .iter()
+        .filter_map(|n| n.as_element().map(|e| (e, n)))
+        .map(|(e, n)| {
+            last = key(e).unwrap_or(last);
+            (last, n.clone())
+        })
+        .collect();
+    keyed.sort_by_key(|(k, _)| *k);
+    let mut sorted = keyed.into_iter().map(|(_, n)| n);
+    for slot in nodes.iter_mut().filter(|n| n.as_element().is_some()) {
+        if let Some(node) = sorted.next() {
+            *slot = node;
+        }
+    }
 }
 
 /// A row's `spans` brought to its cells' columns (taken out when it has none).
@@ -421,6 +550,22 @@ fn groups(data: &Element, ctx: &Ctx<'_>) -> BTreeMap<String, Group> {
             .map(|r| r.map_or_else(|| text.to_owned(), |r| r.text))
     };
     for (si, group) in &mut masters {
+        // measured (move_rows_3_4_before_2): a group the move parts is shared no longer
+        let along = |c: Cell| match ctx.lines.axis {
+            Line::Row => c.row,
+            Line::Column => c.column,
+        };
+        let carried = |c: Cell| ctx.lines.carried(along(c), along(c));
+        let parted = ctx.lines.moved.is_some()
+            && members
+                .get(si)
+                .into_iter()
+                .flatten()
+                .any(|&at| carried(at) != carried(group.master));
+        if parted {
+            group.keep = false;
+            continue;
+        }
         let Some(master_to) = ctx.cell(group.master) else {
             group.keep = false;
             continue;
@@ -454,6 +599,10 @@ pub(super) fn cols(cols: &Element, lines: &Lines) -> Option<Element> {
         ) else {
             continue;
         };
+        if let Some(parts) = lines.parts(min, max) {
+            runs.extend(parts.into_iter().map(|(a, b)| (a, b, Arc::clone(col))));
+            continue;
+        }
         let left = lines.insert && (min..=max).contains(&(lines.first().saturating_sub(1)));
         let Some((a, b)) = lines.span(min, max) else { continue };
         let b = if left && max + 1 == lines.first() {
@@ -466,6 +615,7 @@ pub(super) fn cols(cols: &Element, lines: &Lines) -> Option<Element> {
     if runs.is_empty() {
         return None;
     }
+    runs.sort_by_key(|r| r.0);
     let children: Vec<Node> = runs
         .into_iter()
         .map(|(a, b, col)| {
@@ -527,7 +677,19 @@ pub(super) fn places(root: &mut Owned, ctx: &Ctx<'_>, tally: &mut Tally) {
                 }
             },
             "sheetViews" => {
-                views(child, ctx);
+                // a move's insert grows a frozen pane as an insert does (measured:
+                // plan_move_column_C_before_A); its delete leaves views be
+                match ctx.lines.steps() {
+                    Some((insert, _)) => views(
+                        child,
+                        &Ctx {
+                            lines: &insert,
+                            refs: ctx.refs,
+                            prefix: ctx.prefix.clone(),
+                        },
+                    ),
+                    None => views(child, ctx),
+                }
                 false
             }
             "rowBreaks" | "colBreaks" => {

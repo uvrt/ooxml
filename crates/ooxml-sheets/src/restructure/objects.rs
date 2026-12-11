@@ -12,7 +12,10 @@
 //!   deleted Excel's is a point shorter: decision xlsx-restructure-onecell-to-2026-12-11);
 //!   `editAs="absolute"` (decision xlsx-restructure-absolute-anchor-2026-12-11) and an
 //!   `absoluteAnchor` stay; a `oneCellAnchor` follows its cell;
-//! - a marker on a deleted line goes to where the lines closed up, its offset 0.
+//! - a marker on a deleted line goes to where the lines closed up, its offset 0;
+//! - in a move, notes and one-cell anchors follow their cells; a two-cell anchor that moves
+//!   and sizes goes with the moved lines when it lies on them (its `to` on them or on the
+//!   line after), and else follows the move's insert and then its delete.
 //!
 //! Must not: give a note's text in a message.
 
@@ -269,11 +272,25 @@ fn closed_line(n: u32, lines: &Lines) -> (u32, bool) {
     }
 }
 
-/// A move-and-size anchor; false when every line it covers is deleted.
+/// A move-and-size anchor; false when every line it covers is deleted. In a move, one that
+/// starts on a moved line and ends on one, or on the line after them, goes with them, its
+/// size kept; any other is what the move's insert, then its delete, make of it (measured:
+/// the plan_move_* drawings Inside and Across, move_column_E_before_B; decision
+/// xlsx-move-drawing-2026-12-11 for the two cases Excel places otherwise).
 fn sized(anchor: &mut Owned, lines: &Lines) -> bool {
     let (Some(from), Some(to)) = (marker_line(anchor, "from", lines), marker_line(anchor, "to", lines)) else {
         return true;
     };
+    if let (Some((insert, delete)), Some(m)) = (lines.steps(), lines.moved) {
+        if !(lines.carried(from, from) && to <= m.last + 1) {
+            return sized(anchor, &insert) && sized(anchor, &delete);
+        }
+        let landed = lines.line(from).unwrap_or(from);
+        let end = i64::from(to) + i64::from(landed) - i64::from(from);
+        set_marker(anchor, "from", lines.axis, landed, false);
+        set_marker(anchor, "to", lines.axis, u32::try_from(end.max(1)).unwrap_or(1), false);
+        return true;
+    }
     if !lines.insert && (from..=to).all(|n| lines.deleted(n)) {
         return false;
     }

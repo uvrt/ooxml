@@ -15,6 +15,10 @@
 //! it on screen (measured, not consistent with the sheet's sizes), ours keeps its cells
 //! (decisions xlsx-restructure-note-box-2026-12-11, xlsx-restructure-absolute-anchor-2026-12-11;
 //! a move-only picture's `to` within a point: xlsx-restructure-onecell-to-2026-12-11).
+//!
+//! Moves (Excel's Cut and Insert Cut Cells, the move_* and plan_move_* cases, the latter on a
+//! workbook of their own, tests/data/structure/moves.xlsx) are compared the same way, and
+//! the moved cells' values too; the facts listed in [`KNOWN`] differ by a decision.
 
 use ooxml_opc::Limits;
 use ooxml_sheets::formula::{normalise, shift};
@@ -29,9 +33,30 @@ const OBSERVED: &str = include_str!("../../../ooxml-oracle/excel/observations/st
 const GRID: &[u8] = include_bytes!("../data/structure/grid.xlsx");
 const EXTRA: &[u8] = include_bytes!("../data/structure/extra.xlsx");
 const REPRO: &[u8] = include_bytes!("../data/structure/repro.xlsx");
+const MOVES: &[u8] = include_bytes!("../data/structure/moves.xlsx");
+const RETURNED: &[u8] = include_bytes!("../data/structure/returned.xlsx");
 
-/// A case's steps as one change: the axis, insert or delete, and the blocks.
+/// A move step (`move|E:F|B:B`, Excel's Cut and Insert Cut Cells) as its lines.
+fn moving(step: &str) -> Option<Lines> {
+    let mut parts = step.split('|');
+    let (_, range, before) = (parts.next()?, parts.next()?, parts.next()?);
+    let (a, b) = range.split_once(':')?;
+    let (before, _) = before.split_once(':')?;
+    let (axis, n): (Line, fn(&str) -> Option<u32>) = if a.parse::<u32>().is_ok() {
+        (Line::Row, |t| t.parse().ok())
+    } else {
+        (Line::Column, |t| ooxml_sheets::column_index(t).ok())
+    };
+    Some(Lines::moving(axis, n(a)?, n(b)?, n(before)?))
+}
+
+/// A case's steps as one change: the axis, insert or delete, and the blocks; or a move.
 fn change(steps: &[Value]) -> Option<Lines> {
+    if let [one] = steps {
+        if one.as_str()?.starts_with("move|") {
+            return moving(one.as_str()?);
+        }
+    }
     let mut blocks = Vec::new();
     let mut found: Option<(Line, bool)> = None;
     for step in steps {
@@ -137,6 +162,35 @@ fn formulas_of(sheet: &Value) -> Map<String, Value> {
     formulas
 }
 
+/// A rule's ranges as the cells they cover, in order (Excel writes a move's ranges in an
+/// order of its own: `E3:E4 E5:E6 E1`); as written where they cover many.
+fn cells_of(sqref: &str) -> String {
+    let areas: Vec<ooxml_sheets::Area> = sqref
+        .split_whitespace()
+        .filter_map(|r| ooxml_sheets::Area::parse_lenient(r).ok())
+        .collect();
+    let size: u64 = areas
+        .iter()
+        .map(|a| u64::from(a.last.row - a.first.row + 1) * u64::from(a.last.column - a.first.column + 1))
+        .sum();
+    if size > 10_000 {
+        return sqref.to_owned();
+    }
+    let mut cells: Vec<(u32, u32)> = areas
+        .iter()
+        .flat_map(|a| {
+            (a.first.row..=a.last.row).flat_map(move |r| (a.first.column..=a.last.column).map(move |c| (r, c)))
+        })
+        .collect();
+    cells.sort_unstable();
+    cells.dedup();
+    cells
+        .into_iter()
+        .map(|(row, column)| Cell { row, column }.reference().unwrap_or_default())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// The facts compared, from a sheet's facts as the probe writes them.
 fn project(sheet: &Value) -> Value {
     let sorted = |v: &Value| {
@@ -153,6 +207,7 @@ fn project(sheet: &Value) -> Value {
                     r.iter()
                         .enumerate()
                         .map(|(i, x)| match (i, x.as_str()) {
+                            (0, Some(sqref)) => Value::from(cells_of(sqref)),
                             (0, _) | (_, None) => x.clone(),
                             (_, Some(f)) => Value::from(respelled(f)),
                         })
@@ -256,8 +311,25 @@ fn cell_facts(root: &Element) -> Map<String, Value> {
     let mut found = Vec::new();
     all(root, "c", &mut found);
     for c in found {
-        let Some(f) = kids(c, "f").next() else { continue };
         let mut one = Map::new();
+        if let Some(s) = c.attribute(None, "s").filter(|s| *s != "0") {
+            one.insert("s".into(), Value::from(s));
+        }
+        let Some(f) = kids(c, "f").next() else {
+            let mut inline = Vec::new();
+            all(c, "t", &mut inline);
+            let value = match c.attribute(None, "t") {
+                Some("inlineStr") => Some(inline.iter().map(|t| text(t)).collect::<String>()),
+                _ => kids(c, "v").next().map(|v| text(v)),
+            };
+            if let Some(v) = value {
+                one.insert("v".into(), Value::from(v));
+            }
+            if !one.is_empty() {
+                cells.insert(c.attribute(None, "r").unwrap().to_owned(), Value::Object(one));
+            }
+            continue;
+        };
         one.insert("f".into(), Value::from(text(f)));
         for k in ["t", "ref", "si"] {
             if let Some(v) = f.attribute(None, k) {
@@ -481,6 +553,52 @@ fn within_a_point(excel: &Value, ours: &Value) -> bool {
         })
 }
 
+/// A move's cells' values that differ (not formulas', nor an array formula's other cells,
+/// which Excel calculates): the moved cells are where Excel put them.
+fn value_differences(case: &str, observed: &Value, ours: &Value, sheets: &[&str]) -> Vec<String> {
+    let values = |sheet: &Value| -> Map<String, Value> {
+        let cells = sheet["cells"].as_object().cloned().unwrap_or_default();
+        let arrays: Vec<ooxml_sheets::Area> = cells
+            .values()
+            .filter(|c| c["t"] == json!("array"))
+            .filter_map(|c| ooxml_sheets::Area::parse(c["ref"].as_str()?).ok())
+            .collect();
+        cells
+            .into_iter()
+            .filter(|(at, c)| {
+                let at = Cell::parse(at).unwrap();
+                c["f"].is_null()
+                    && c["v"].is_string()
+                    && !arrays.iter().any(|a| {
+                        (a.first.row..=a.last.row).contains(&at.row)
+                            && (a.first.column..=a.last.column).contains(&at.column)
+                    })
+            })
+            .map(|(at, c)| (at, c["v"].clone()))
+            .collect()
+    };
+    sheets
+        .iter()
+        .filter_map(|sheet| {
+            let (a, b) = (values(&observed[*sheet]), values(&ours[*sheet]));
+            (a != b).then(|| format!("{case} {sheet} values: excel {a:?} != ours {b:?}"))
+        })
+        .collect()
+}
+
+/// Facts of move cases where ours differs from Excel by a registered decision
+/// (crates/ooxml-oracle/decisions.toml): case, sheet, fact.
+const KNOWN: [(&str, &str, &str); 4] = [
+    // xlsx-move-drawing-2026-12-11: Excel's own placement of a picture partly on a moved
+    // line, of a one-cell anchor, and its offset reset for a move to where the lines are
+    ("plan_move_column_D_before_C", "Plan", "drawing"),
+    ("plan_move_column_C_before_D", "Plan", "drawing"),
+    ("move_rows_3_4_before_2", "Grid", "drawing"),
+    // xlsx-move-filter-header-2026-12-11: the filter's header row moved into it; Excel's
+    // filter ends a row lower than its own _FilterDatabase name, which ours matches
+    ("plan_move_row_1_before_4", "Plan", "autofilter"),
+];
+
 /// The facts of `observed` and `ours` that differ, each as `key: excel != ours`.
 fn differences(case: &str, observed: &Value, ours: &Value, sheets: &[&str]) -> Vec<String> {
     let mut out = Vec::new();
@@ -494,7 +612,8 @@ fn differences(case: &str, observed: &Value, ours: &Value, sheets: &[&str]) -> V
     for sheet in sheets {
         let (a, b) = (project(&observed[*sheet]), project(&ours[*sheet]));
         for key in a.as_object().unwrap().keys() {
-            if a[key] != b[key] && !(key == "drawing" && within_a_point(&a[key], &b[key])) {
+            let known = KNOWN.contains(&(case, *sheet, key.as_str()));
+            if a[key] != b[key] && !known && !(key == "drawing" && within_a_point(&a[key], &b[key])) {
                 out.push(format!("{case} {sheet} {key}: excel {} != ours {}", a[key], b[key]));
             }
         }
@@ -511,13 +630,16 @@ fn every_measured_insert_and_delete_writes_what_excel_writes() {
         let Some(lines) = change(entry["steps"].as_array().unwrap()) else {
             continue;
         };
-        let (bytes, sheet, sheets, before) = if case.starts_with("extra_") {
+        let (bytes, sheet, sheets, before) = if case.starts_with("plan_") {
+            (MOVES, "Plan", vec!["Plan", "Look"], &observed["move_input_saved"])
+        } else if case.starts_with("extra_") {
             (EXTRA, "Data", vec!["Data"], &observed["extra_input_saved"])
         } else {
             (GRID, "Grid", vec!["Grid", "Refs", "Tail"], &observed["input_saved"])
         };
         let book = Workbook::open(Arc::from(bytes), &Limits::default()).unwrap();
         let which = book.sheets().iter().position(|s| s.name == sheet).unwrap();
+        let moved = lines.moved.is_some();
         let ours = restructure(&book, which, lines, None);
         let saved = &entry["saved"];
         let refused = entry["outcome"] != json!("ok") || saved.is_null();
@@ -539,7 +661,11 @@ fn every_measured_insert_and_delete_writes_what_excel_writes() {
                     let bytes = done.package.save().unwrap();
                     std::fs::write(std::path::Path::new(&dir).join(format!("{case}.xlsx")), bytes).unwrap();
                 }
-                problems.extend(differences(case, saved, &facts(&done.package), &sheets));
+                let ours = facts(&done.package);
+                problems.extend(differences(case, saved, &ours, &sheets));
+                if moved {
+                    problems.extend(value_differences(case, saved, &ours, &sheets));
+                }
             }
         }
     }
@@ -563,6 +689,28 @@ fn the_repro_follows_the_score_column() {
     if observed["repro"]["outcome"] == json!("ok") {
         assert!(differences("repro", &observed["repro"]["saved"], &ours, &["Controls", "Summary"]).is_empty());
     }
+}
+
+/// The move lane's repro: a returned sheet's columns moved back to the template's order
+/// (Id before Note, then Score before Note), as Excel did it.
+#[test]
+fn a_returned_sheet_moved_back_writes_what_excel_writes() {
+    let observed: Value = serde_json::from_str(OBSERVED).unwrap();
+    let mut book = Workbook::open(Arc::from(RETURNED), &Limits::default()).unwrap();
+    for step in observed["returned"]["steps"].as_array().unwrap() {
+        let step = step.as_str().unwrap().replacen("|Controls", "", 1);
+        let done = restructure(&book, 0, moving(&step).unwrap(), None).unwrap();
+        book = Workbook::from_package(done.package).unwrap();
+    }
+    if let Some(dir) = std::env::var_os("STRUCTURE_OUT") {
+        let bytes = book.package().save().unwrap();
+        std::fs::write(std::path::Path::new(&dir).join("returned.xlsx"), bytes).unwrap();
+    }
+    let ours = facts(book.package());
+    let saved = &observed["returned"]["saved"];
+    let mut problems = differences("returned", saved, &ours, &["Controls", "Summary"]);
+    problems.extend(value_differences("returned", saved, &ours, &["Controls"]));
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
 /// Excel asks to repair a sheet whose frozen pane starts inside its frozen lines (measured:
