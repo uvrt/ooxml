@@ -25,7 +25,9 @@
 //! one store file. Each table's chunk is written when it has 65,536 rows; when the open
 //! chunks of all tables together hold 64 MiB of fields, the largest is written early. So
 //! an import holds one 64 MiB budget of fields (plus 8 bytes per pending value and the
-//! dictionaries), and one record, however many tables it has.
+//! dictionaries), and one record, however many tables it has. A chunk is written to the
+//! store as it is encoded, with no copy of its stream held, so its peak memory is the same
+//! for any number of rows once they fill a chunk.
 //!
 //! A delimited export's column whose cells are all JSON objects or arrays is expanded as a
 //! JSON export's would be ([`cells`]): its objects as dotted columns, its arrays as child
