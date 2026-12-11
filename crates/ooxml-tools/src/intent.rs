@@ -11,6 +11,7 @@
 //! Must not: resolve refs, datasets or sources, or know which documents are open (the
 //! session does). Today's tool-name aliases and action hints need the toolbox: lane P0d.
 
+use crate::arg_path::ArgPath;
 use crate::error::{Refusal, ToolError, TryCall, WayOut};
 use crate::places::Places;
 use crate::schema::Kind;
@@ -50,10 +51,12 @@ impl ToolSpec {
         let arguments = self.aliased(arguments, &mut notes)?;
         let arguments = self.defaulted(arguments, &mut notes);
         let arguments = self.json_strings(arguments);
-        let given = arguments.as_object().cloned().unwrap_or_default();
-        let checked = validate(&self.arguments, &arguments, &mut notes).map_err(|e| self.refuse(&e, &given))?;
+        // the arguments as given, for a refusal's way out (borrowed: copied only to refuse)
+        let none = Map::new();
+        let given = arguments.as_object().unwrap_or(&none);
+        let checked = validate(&self.arguments, &arguments, &mut notes).map_err(|e| self.refuse(&e, given))?;
         let Value::Object(checked) = checked else {
-            return Err(self.refuse(&self.not_object(), &given));
+            return Err(self.refuse(&self.not_object(), given));
         };
         self.exactly_one(&checked)?;
         Ok(Accepted {
@@ -138,11 +141,11 @@ impl ToolSpec {
             } else {
                 alias.path.split('.').collect()
             };
-            walk(&mut arguments, &parts, "", &mut |node, where_| {
+            walk(&mut arguments, &parts, ArgPath::ROOT, &mut |node, at| {
                 if !applies(node, alias.when.as_ref()) {
                     return Ok(());
                 }
-                renamed(node, &alias.alias, &alias.name, where_, notes)
+                renamed(node, &alias.alias, &alias.name, at, notes)
             })?;
         }
         for property in self.arguments.properties() {
@@ -150,7 +153,7 @@ impl ToolSpec {
                 continue;
             };
             if names_meant(&arguments, &property.name, name) {
-                renamed(&mut arguments, &property.name, name, "", notes)?;
+                renamed(&mut arguments, &property.name, name, ArgPath::ROOT, notes)?;
             }
         }
         if let Some(places) = &self.places {
@@ -162,7 +165,7 @@ impl ToolSpec {
                     continue;
                 };
                 if let Some(meant) = places.meant(&self.name, name, map)? {
-                    renamed(&mut arguments, name, &meant, "", notes)?;
+                    renamed(&mut arguments, name, &meant, ArgPath::ROOT, notes)?;
                 }
             }
             if let Some(field) = &places.items {
@@ -202,13 +205,14 @@ impl ToolSpec {
         let Some(Value::Array(items)) = arguments.as_object_mut().and_then(|m| m.get_mut(field)) else {
             return Ok(());
         };
+        let items_at = ArgPath::Text(field);
         for (index, item) in items.iter_mut().enumerate() {
             for name in &places.names {
                 let Some(map) = item.as_object().filter(|m| m.get(name).is_some_and(|v| !v.is_null())) else {
                     continue;
                 };
                 if let Some(meant) = places.meant(&self.name, name, map)? {
-                    renamed(item, name, &meant, &format!("{field}[{index}]"), notes)?;
+                    renamed(item, name, &meant, items_at.index(index), notes)?;
                 }
             }
         }
@@ -281,39 +285,39 @@ fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
-type Visit<'a> = dyn FnMut(&mut Value, &str) -> Result<(), ToolError> + 'a;
+type Visit<'a> = dyn FnMut(&mut Value, ArgPath<'_>) -> Result<(), ToolError> + 'a;
 
 /// `visit(node, where)` at the argument path `parts` (`["items[]", "frame"]`), each value
 /// named by where it is, as today's `_walk`.
-fn walk(node: &mut Value, parts: &[&str], where_: &str, visit: &mut Visit) -> Result<(), ToolError> {
+fn walk(node: &mut Value, parts: &[&str], at: ArgPath<'_>, visit: &mut Visit) -> Result<(), ToolError> {
     let Some((part, rest)) = parts.split_first() else {
         if let Value::Array(items) = node {
             for (index, item) in items.iter_mut().enumerate() {
-                visit(item, &format!("{where_}[{index}]"))?;
+                visit(item, at.index(index))?;
             }
             return Ok(());
         }
-        return visit(node, where_);
+        return visit(node, at);
     };
     let many = part.ends_with("[]");
     let name = part.trim_end_matches("[]");
     let Some(child) = node.as_object_mut().and_then(|map| map.get_mut(name)) else {
         return Ok(());
     };
-    let path = crate::validate::join(where_, name);
+    let path = at.name(name);
     match child {
         Value::Array(items) if many => {
             for (index, item) in items.iter_mut().enumerate() {
-                let at = format!("{path}[{index}]");
+                let at = path.index(index);
                 if rest.is_empty() {
-                    visit(item, &at)?;
+                    visit(item, at)?;
                 } else {
-                    walk(item, rest, &at, visit)?;
+                    walk(item, rest, at, visit)?;
                 }
             }
             Ok(())
         }
-        other => walk(other, rest, &path, visit),
+        other => walk(other, rest, path, visit),
     }
 }
 
@@ -342,12 +346,18 @@ fn applies(node: &Value, when: Option<&(String, String)>) -> bool {
     when.is_none_or(|(argument, value)| node.get(argument).and_then(Value::as_str) == Some(value))
 }
 
-fn renamed(node: &mut Value, alias: &str, name: &str, where_: &str, notes: &mut Vec<String>) -> Result<(), ToolError> {
+fn renamed(
+    node: &mut Value,
+    alias: &str,
+    name: &str,
+    at: ArgPath<'_>,
+    notes: &mut Vec<String>,
+) -> Result<(), ToolError> {
     let Value::Object(map) = node else { return Ok(()) };
     if map.get(alias).is_none_or(Value::is_null) {
         return Ok(());
     }
-    let field = crate::validate::join(where_, alias);
+    let field = at.name(alias).to_string();
     if map.get(name).is_some_and(|v| !v.is_null()) {
         let way_out = WayOut::one(Value::from(name));
         let message = format!("{alias} and {name} say the same here; give {name} only");

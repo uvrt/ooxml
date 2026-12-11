@@ -837,8 +837,7 @@ def _definition_name(definition: dict) -> str:
 
 
 def _groups_holding(value: Any, tools: dict[str, str]) -> set[str]:
-    """The namespaces in ``value`` holding one of ``tools`` (a group's description names what
-    its tools do)."""
+    """The namespaces in ``value`` holding one of ``tools``."""
     if isinstance(value, list):
         return set().union(*(_groups_holding(v, tools) for v in value))
     if isinstance(value, dict):
@@ -885,7 +884,8 @@ def definitions_differ(package: str) -> list[str]:
             out.append(name)
             continue
         frozen = json.loads(path.read_text(encoding="utf-8"))
-        groups = _groups_holding(found, changed)
+        # a group's description names its tools: a group given a tool 0.1 did not have says so
+        groups = _groups_holding(found, {t: d for t, d in changed.items() if not _definitions_of(frozen, t)})
         text = json.dumps(_without(found, changed, groups), indent=1, ensure_ascii=False)
         if text != json.dumps(_without(frozen, changed, groups), indent=1, ensure_ascii=False):
             out.append(name)

@@ -1,6 +1,7 @@
 //! The data importer (`ooxml-data`): any bytes, read as CSV, TSV, JSON or headerless CSV
-//! (the first byte's low two bits), plain or zstd, under small limits, for en-US or a Dutch
-//! locale (bit 2), with or without a schema typing column `a` (bit 3). An import either
+//! (the first byte's low two bits), plain or zstd, under small limits, with or without a
+//! Dutch user locale (bit 2: what the export leaves open), with or without a schema typing
+//! column `a` (bit 3). An import either
 //! builds a store whose every table opens and reads back, each child's `#parent` a row of
 //! its parent, and each expanded column of JSON cells replaced by what it expands to, or is
 //! refused with an error; it never panics.
@@ -30,7 +31,7 @@ fuzz_target!(|data: &[u8]| {
     };
     if pick & 4 != 0 {
         if let Ok(dutch) = ooxml_numfmt::Locale::new(',', '.', "dmy", "nl-NL", ';') {
-            import.locale = dutch;
+            import.user_locale = Some(dutch);
         }
     }
     if pick & 8 != 0 {

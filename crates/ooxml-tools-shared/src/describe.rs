@@ -1,4 +1,5 @@
-//! Owns: `describe`'s definition (one schema for every kind, as the shared `describe` has).
+//! Owns: `describe`'s definition (one schema for every kind, as the shared `describe` has;
+//! a workbook's catalogue its token target too: round 61).
 //!
 //! Must not: hold a handler.
 
@@ -10,4 +11,7 @@ use ooxml_tools::ToolArgs;
 pub struct Describe {
     /// Document id.
     pub doc: String,
+    /// Workbooks: the reply's token target; default 3000, at most 60000 (every region and column, if it fits).
+    #[arg(kinds("xlsx"), minimum = 1000, maximum = 60000)]
+    pub max_tokens: Option<i64>,
 }

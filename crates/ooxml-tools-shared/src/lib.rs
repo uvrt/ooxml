@@ -29,5 +29,5 @@ pub use find_text::{FindStories, FindText};
 pub use render::{Render, RenderSheet};
 pub use replace_text::{Expect, ReplaceStories, ReplaceText};
 pub use save_document::{SaveDocument, SaveFormat};
-pub use set_properties::SetProperties;
+pub use set_properties::{SetProperties, SetPropertiesCustom};
 pub use style_by_value::{StyleByValue, StyleScale, StyleStep};

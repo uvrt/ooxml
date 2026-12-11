@@ -880,6 +880,7 @@ dependencies = [
  "blake3",
  "lz4_flex",
  "ooxml-numfmt",
+ "regex",
  "ruzstd",
  "serde",
  "serde_json",
@@ -1328,6 +1329,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ooxml-tools-data"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "ooxml-data",
+ "ooxml-numfmt",
+ "ooxml-tools",
+ "ooxml-zip",
+ "serde_json",
+]
+
+[[package]]
 name = "ooxml-tools-derive"
 version = "0.1.0"
 dependencies = [
@@ -1352,6 +1365,7 @@ version = "0.1.0"
 dependencies = [
  "ooxml-base",
  "ooxml-tools",
+ "serde_json",
 ]
 
 [[package]]

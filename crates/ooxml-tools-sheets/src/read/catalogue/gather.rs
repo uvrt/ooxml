@@ -1,7 +1,8 @@
 //! Owns: what the catalogue is made from (xlsx-agent 0.1.43's `catalogue._gather`), gathered
 //! once per call: the workbook's head (kind, date system, protection, flags, cache,
-//! `writable`), its sheets, its regions -- Excel tables, the regions detected on each sheet,
-//! defined names over a range, declared tables -- each with its columns profiled, its key
+//! `writable`), its sheets with the widths their columns are given ([`Widths`]: round 61), its
+//! regions -- the tables first (Excel's, then the declared ones: round 61, never cut), then the
+//! regions detected on each sheet and defined names over a range -- each with its columns profiled, its key
 //! columns and its first rows, the blocks whose header is not detected, the names that are
 //! not ranges, and the problems the workbook has (its tables' and names', then each sheet's
 //! issues by code, the cells a declared table hides left out).
@@ -13,11 +14,14 @@ use super::super::profile::profile;
 use super::super::read_error;
 use crate::call::BookCall;
 use ooxml_base::pystr::casefold;
-use ooxml_sheets::address::{format_sheet, is_address_name, parse_address, Address, SheetRef, TableAddress, TableBase};
+use ooxml_sheets::address::{
+    column_letters, format_sheet, is_address_name, parse_address, Address, SheetRef, TableAddress, TableBase,
+};
 use ooxml_sheets::book::SheetEntry;
-use ooxml_sheets::cells::{read_cells_hiding, Hiding, SheetFacts, TypedCell};
+use ooxml_sheets::cells::{read_cells_hiding, ColumnWidth, Hiding, SheetFacts, TypedCell};
 use ooxml_sheets::config::WritePolicy;
 use ooxml_sheets::source::{read_region, Block, Region, SourceError, SourceErrorKind, TableCells};
+use ooxml_sheets::widths::{digit_known, digit_width, shown_width};
 use ooxml_sheets::{Area, Cell};
 use ooxml_tools::ToolError;
 use serde_json::{Map, Value};
@@ -59,7 +63,12 @@ pub(super) struct Sampled {
 pub(super) struct Gathered {
     pub(super) head: Map<String, Value>,
     pub(super) sheets: Vec<Value>,
+    /// Each of `sheets`' column widths, by index.
+    pub(super) widths: Vec<Widths>,
+    /// The regions, the tables first.
     pub(super) regions: Vec<Found>,
+    /// How many of `regions`, from the first, are tables (Excel's or declared): never cut.
+    pub(super) tables: usize,
     pub(super) unclear: Vec<Value>,
     pub(super) names: Vec<Value>,
     pub(super) problems: Vec<Value>,
@@ -77,13 +86,21 @@ pub(super) fn gather(call: &BookCall<'_>) -> Result<Gathered, ToolError> {
         .filter(|s| !regions.sheet_withheld(&s.name))
         .collect();
     let mut problems = region_problems(call)?;
+    let face = book
+        .default_face()
+        .map_err(|e| read_error(call, SourceError::from(e)))?;
+    let digit = digit_known(&face).then(|| digit_width(&face));
     let mut sheets = Vec::with_capacity(shown.len());
+    let mut widths = Vec::with_capacity(shown.len());
     for sheet in &shown {
-        let (item, found) = sheet_item(call, sheet)?;
+        let (item, facts, found) = sheet_item(call, sheet)?;
         sheets.push(item);
+        widths.push(facts.map_or_else(Widths::default, |f| Widths::of(&f.widths, digit)));
         problems.extend(found);
     }
     let mut found_regions: Vec<Region> = regions.tables().cloned().collect();
+    found_regions.extend(regions.declared().iter().cloned());
+    let tables = found_regions.len();
     let mut unclear = Vec::new();
     for sheet in shown.iter().filter(|s| holds_cells(s)) {
         match regions.blocks(book, &sheet.name, call.sources, call.settings) {
@@ -114,7 +131,6 @@ pub(super) fn gather(call: &BookCall<'_>) -> Result<Gathered, ToolError> {
         }
     }
     let names = names(call, &mut found_regions)?;
-    found_regions.extend(regions.declared().iter().cloned());
     let found = found_regions
         .into_iter()
         .map(|region| found(call, region))
@@ -122,7 +138,9 @@ pub(super) fn gather(call: &BookCall<'_>) -> Result<Gathered, ToolError> {
     Ok(Gathered {
         head: head(call),
         sheets,
+        widths,
         regions: found,
+        tables,
         unclear,
         names,
         problems,
@@ -177,6 +195,9 @@ fn head(call: &BookCall<'_>) -> Map<String, Value> {
     if !calculation.is_empty() {
         // Every formula value reads cache "invalidated": said once, not per column.
         out.insert("cache".into(), Value::from("invalidated"));
+    }
+    if let Some(properties) = super::properties::properties(book) {
+        out.insert("properties".into(), properties);
     }
     if !call.policies.is_empty() {
         let shown: Vec<Value> = call.policies.iter().map(policy).collect();
@@ -233,9 +254,58 @@ fn policy(policy: &WritePolicy) -> Value {
     Value::Object(out)
 }
 
-/// A sheet as the catalogue lists it (0.1's `_sheet`), and the issues its cells have, by
-/// code (0.1's `_sheet_problems`).
-fn sheet_item(call: &BookCall<'_>, sheet: &SheetEntry) -> Result<(Value, Vec<Value>), ToolError> {
+/// The widths a sheet's columns are given, as `xlsx_format`'s `width` takes them: each run of
+/// neighbouring columns of one width, `B:B` or `B:D`, in characters
+/// ([`ooxml_sheets::widths::shown_width`]); as stored (`stored`) where the default font's
+/// digits are not measured.
+#[derive(Debug, Default)]
+pub(super) struct Widths {
+    pub(super) runs: Vec<(String, Value)>,
+    pub(super) stored: bool,
+}
+
+impl Widths {
+    /// `given`'s runs, in `digit` (the default font's widest digit; `None`: not measured).
+    fn of(given: &[ColumnWidth], digit: Option<u32>) -> Widths {
+        let mut sorted: Vec<&ColumnWidth> = given.iter().collect();
+        sorted.sort_by_key(|w| w.first);
+        let mut joined: Vec<(u32, u32, f64)> = Vec::new();
+        for width in sorted {
+            let stored = width.width.parse::<f64>().unwrap_or_default();
+            let value = digit.map_or(stored, |d| shown_width(stored, d));
+            match joined.last_mut() {
+                Some(last) if last.1 + 1 == width.first && last.2.to_bits() == value.to_bits() => last.1 = width.last,
+                Some(last) if last.1 >= width.first => {}
+                _ => joined.push((width.first, width.last, value)),
+            }
+        }
+        let runs = joined
+            .into_iter()
+            .filter_map(|(first, last, value)| {
+                let (first, last) = (column_letters(first).ok()?, column_letters(last).ok()?);
+                Some((format!("{first}:{last}"), number(value)))
+            })
+            .collect();
+        Widths {
+            runs,
+            stored: digit.is_none(),
+        }
+    }
+}
+
+/// A width as a JSON number: whole widths without a fraction.
+fn number(value: f64) -> Value {
+    if value.fract() == 0.0 && value.abs() < 1e9 {
+        #[allow(clippy::cast_possible_truncation)] // whole, small
+        Value::from(value as i64)
+    } else {
+        Value::from(value)
+    }
+}
+
+/// A sheet as the catalogue lists it (0.1's `_sheet`), what a pass over its cells found, and
+/// the issues its cells have, by code (0.1's `_sheet_problems`).
+fn sheet_item(call: &BookCall<'_>, sheet: &SheetEntry) -> Result<(Value, Option<SheetFacts>, Vec<Value>), ToolError> {
     let mut out = Map::new();
     out.insert("name".into(), Value::from(sheet.name.as_str()));
     out.insert("id".into(), sheet.id.map_or(Value::Null, Value::from));
@@ -267,7 +337,7 @@ fn sheet_item(call: &BookCall<'_>, sheet: &SheetEntry) -> Result<(Value, Vec<Val
         out.insert("used".into(), used);
     }
     hidden_lines(&mut out, &hiding);
-    Ok((Value::Object(out), problems))
+    Ok((Value::Object(out), facts, problems))
 }
 
 /// The sheet's hidden rows and columns, as whole-row and whole-column ranges (`3:3`, `B:D`),

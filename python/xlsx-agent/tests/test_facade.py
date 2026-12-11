@@ -2,7 +2,7 @@
 
 - The definitions a toolbox of workbooks sends are xlsx-agent 0.1.43's, byte for byte, for
   every provider (the frozen reference's, ``crates/ooxml-oracle/frozen/xlsx-agent/definitions``),
-  but for the tools a registered decision changed (``crates/ooxml-oracle/changed-definitions.toml``).
+  but for the tools a registered decision changed or added (``changed-definitions.toml``).
 - A workbook opens, saves and closes on the host byte for byte: every part as the file stored it.
 - Every workbook tool is refused as not supported (decision D1's shape) and changes nothing.
 - The application's configuration is checked for its form by the host; a workbook it would
@@ -45,7 +45,7 @@ def toolbox():
         yield box
 
 
-#: The tools a registered decision changed since 0.1, each with its decision id
+#: The tools a registered decision changed or added since 0.1, each with its decision id
 #: (crates/ooxml-oracle/changed-definitions.toml, decisions.toml): left out of the comparison,
 #: held by the committed specs (test_tool_specs.py) instead.
 def changed(library: str) -> dict[str, str]:
@@ -70,15 +70,14 @@ def _name(definition: dict) -> str:
     return definition.get("name") or definition.get("function", {}).get("name", "")
 
 
-def _groups(value: Any) -> set[str]:
-    """The namespaces in ``value`` holding a changed tool (their group's description names what
-    its tools do)."""
+def _groups(value: Any, tools: set[str]) -> set[str]:
+    """The namespaces in ``value`` holding one of ``tools``."""
     if isinstance(value, list):
-        return set().union(*(_groups(v) for v in value))
+        return set().union(*(_groups(v, tools) for v in value))
     if isinstance(value, dict):
         own = {value["name"]} if value.get("type") == "namespace" and any(
-            _name(t) in CHANGED for t in value.get("tools", [])) else set()
-        return own.union(*(_groups(v) for v in value.values() if isinstance(v, list)))
+            _name(t) in tools for t in value.get("tools", [])) else set()
+        return own.union(*(_groups(v, tools) for v in value.values() if isinstance(v, list)))
     return set()
 
 
@@ -108,7 +107,7 @@ def _named(value: Any, tool: str | None = None) -> list:
     return out
 
 
-def _sent_and_frozen(toolbox, name: str) -> tuple[list, list]:
+def _sent_and_frozen(toolbox, name: str) -> tuple[Any, Any]:
     provider = name.split(".")[0]
     sent = toolbox.definitions(provider) if SENT[name] else toolbox.definitions(provider, defer=False)
     return sent, json.loads((FROZEN / f"{name}.json").read_text(encoding="utf-8"))
@@ -117,19 +116,18 @@ def _sent_and_frozen(toolbox, name: str) -> tuple[list, list]:
 @pytest.mark.parametrize("name", sorted(SENT))
 def test_the_definitions_are_xlsx_agent_0_1s_byte_for_byte(toolbox, name):
     sent, frozen = _sent_and_frozen(toolbox, name)
-    # every tool still sent, in its place (a listed tool 0.1 did not have aside); the changed
-    # ones held by the committed specs
-    old = {_name(d) for d in _named(frozen)}
-    assert ([_name(d) for d in _named(sent) if _name(d) in old or _name(d) not in CHANGED]
-            == [_name(d) for d in _named(frozen)])
-    groups = _groups(sent)
+    # every tool of 0.1 still sent, in its order; the changed and added ones held by the specs,
+    # with the description of a group given a tool 0.1 did not have (it names its tools)
+    groups = _groups(sent, {t for t in CHANGED if not _named(frozen, t)})
+    assert ([_name(d) for d in _named(_kept(sent, groups))]
+            == [_name(d) for d in _named(_kept(frozen, groups))])
     assert (json.dumps(_kept(sent, groups), indent=1, ensure_ascii=False)
             == json.dumps(_kept(frozen, groups), indent=1, ensure_ascii=False))
 
 
 @pytest.mark.parametrize("tool", sorted(CHANGED))
 def test_a_tool_listed_as_changed_still_differs_from_0_1(toolbox, tool):
-    # (a deferred variant sends a changed tool as 0.1 did: one variant that differs is enough)
+    # (a deferred variant may send a changed tool as 0.1 did: one variant that differs is enough)
     differs = []
     for name in SENT:
         sent, frozen = _sent_and_frozen(toolbox, name)
@@ -197,11 +195,12 @@ def _call(tool: Any, doc: str) -> dict[str, Any]:
 #: E4b-1, xlsx_set_cells since E5-1a, save_document since E5-2a, xlsx_manage_sheets since E5-3a
 #: but for clear and delete, xlsx_write_table since E5-4b but for a table made, rows appended and a
 #: dataset's rows, xlsx_format since ph4-xf PR1 but for widths, fit, heights, panes and gridlines,
-#: xlsx_rows_columns since r61-rows: the frozen streams and the differentials prove them).
+#: set_properties since round 61, xlsx_rows_columns since r61-rows:
+#: the frozen streams and the differentials prove them).
 SERVED = {"open_document", "close_document", "read_blob", "undo", "batch", "read_batch", "xlsx_read",
           "xlsx_profile", "describe", "find_text", "xlsx_trace", "xlsx_query", "xlsx_derive",
           "xlsx_record_values", "xlsx_validate_data", "xlsx_compare", "xlsx_set_cells", "save_document",
-          "xlsx_manage_sheets", "xlsx_write_table", "xlsx_format", "xlsx_rows_columns"}
+          "xlsx_manage_sheets", "xlsx_write_table", "xlsx_format", "set_properties", "xlsx_rows_columns"}
 
 
 @pytest.mark.parametrize("name", sorted(t.name for t in TOOLS if t.name not in SERVED))

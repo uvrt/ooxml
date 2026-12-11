@@ -28,6 +28,7 @@ mod tables;
 
 use crate::redact::Redaction;
 pub use calc::{Cache, Calculation, StaleReason};
+pub(crate) use comments::item_text as comments_item_text;
 pub use comments::Comment;
 pub(crate) use names::range_of;
 pub use names::{DefinedName, NotARange};
@@ -431,6 +432,19 @@ impl Workbook {
             None => Ok(None),
         })?;
         Ok(Styles::new(tree.as_ref().map(Tree::root).map(|r| &**r), language))
+    }
+
+    /// The workbook's default font (the `Normal` style's; Calibri 11 without a stylesheet),
+    /// the face its column widths are counted in.
+    ///
+    /// # Errors
+    /// The style part's XML error.
+    pub fn default_face(&self) -> Result<crate::widths::Face, SheetsError> {
+        let tree = once(&self.styles, || match self.related("styles")? {
+            Some(part) => Ok(self.package.tree(&part)?),
+            None => Ok(None),
+        })?;
+        Ok(crate::widths::default_face(tree.as_ref().map(Tree::root).map(|r| &**r)))
     }
 
     /// The defined names, in the file's order.

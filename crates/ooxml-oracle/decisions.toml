@@ -67,6 +67,30 @@ id = "columns-spacing-2026-12-02"
 reason = "PowerPoint's text columns stand spcCol apart; lane ph4-r1, main's ruling"
 
 [[decision]]
+id = "csv-delimiter-from-data-2026-12-11"
+reason = "import rule (ooxml-data import docs): the delimiter comes from the data, as one host gets exports from several locales (CleverCSV); Excel splits on the system's list separator (excel/observations/csv-open-excel.json, compatibility only); main's ruling, ph5-data 4c"
+
+[[decision]]
+id = "csv-dotted-dates-2026-12-11"
+reason = "import rule (ooxml-data import docs): D.M.Y dates are read in the column's order, settled by evidence; Excel for en-US opens them as text (excel/observations/csv-open-excel.json, compatibility only); lane ph5-data 4c"
+
+[[decision]]
+id = "csv-iso-t-timestamp-2026-12-11"
+reason = "import rule (ooxml-data import docs): ISO 8601 / RFC 3339 with a T is a timestamp; Excel opens it as text (excel/observations/csv-open-excel.json, compatibility only); lane ph5-data 4c"
+
+[[decision]]
+id = "csv-no-data-conversion-2026-12-11"
+reason = "import rule (ooxml-data import docs): never lose data, so 007 stays text and long integers exact (Table Schema); Excel asks Convert/Don't Convert (excel/observations/csv-open-excel.json, compatibility only); lane ph5-data 4c"
+
+[[decision]]
+id = "csv-one-reading-per-column-2026-12-11"
+reason = "import rule (ooxml-data import docs): one type per column decided on all its values (type consistency, van den Burg et al.); Excel reads each cell alone (excel/observations/csv-open-excel.json, compatibility only); main's ruling, ph5-data 4c"
+
+[[decision]]
+id = "csv-two-digit-year-windows-2026-12-11"
+reason = "import rule (ooxml-data import docs): two-digit years follow POSIX strptime's window (69-99 1900s, 00-68 2000s), reported, a schema may move it; Excel for Mac reads 50-99 as 1900s (excel/observations/csv-open-excel.json, compatibility only); lane ph5-data 4c"
+
+[[decision]]
 id = "deck-check-misaligned-2026-12-06"
 reason = "a deck's check names a shape a little off the line its neighbours share; main's ruling"
 
@@ -93,6 +117,10 @@ reason = "a renamed layout is checked as every changed layout is (the host check
 [[decision]]
 id = "deck-scale-cell-of-no-table-2026-12-09"
 reason = "style_by_value or check's scale naming a cell of a shape that is no table (`256.2/cell0,0`) skips it as not a table, where 0.1 failed with an internal error; lane ph4-t7, T7d"
+
+[[decision]]
+id = "describe-catalogue-2026-12-11"
+reason = "describe of a workbook takes max_tokens (1,000 to 60,000), lists the tables (Excel's, then declared) first and never cuts them, and gives each sheet's column widths; xlsx_format's like gives whole columns its column's width; user decision 2026-12-10 (round 61, all team requests #11 and #13), lane r61-describe"
 
 [[decision]]
 id = "describe-more-columns-2026-12-10"
@@ -295,12 +323,20 @@ id = "xlsx-calc-chain-at-open-2026-12-10"
 reason = "a workbook's structure baseline at open, which checks no sheet's cells, does not read xl/calcChain.xml (only a checked sheet's formulas are compared with it): an unreadable chain no longer fails the open, where 0.1 parsed it there and raised; a changed sheet's check still reads it (unreadable_part); ph4-wbopen, the 200 ms workbook-open budget"
 
 [[decision]]
+id = "xlsx-cell-notes-2026-12-11"
+reason = "xlsx_set_cells writes, replaces and removes a cell's note (comment {text, author}, text \"\" removing it) with or without a value, in the same step, as xlsx-agent 0.1.27's notes measured Excel for Mac 16.106 (the comments part, the VML shape, legacyDrawing; excel/observations/sheetops-excel.json: Excel opens the books so written with no repair prompt and keeps each note); 0.1's tool wrote no notes; round 61 #9"
+
+[[decision]]
 id = "xlsx-delete-local-name-kept-2026-12-09"
 reason = "a name local to a deleted sheet that a formula elsewhere names (Lists!Loc) is kept as the workbook's, #REF!, unless the workbook has a name so called, and the formula names [0]!Loc, as Excel for Mac 16.106 saves it (excel/observations/delete-sheet-excel.json); 0.1 dropped the name and wrote #REF!; agent 31, E5-3b"
 
 [[decision]]
 id = "xlsx-describe-hidden-lines-2026-12-11"
 reason = "describe lists a sheet's hidden rows and columns as runs (`hidden_rows`, `hidden_columns`, at most 20 each with a `_cut` count), which 0.1 did not report: round 61's \"hidden state readable in describe\" (r61-merge)"
+
+[[decision]]
+id = "xlsx-filter-autofilter-2026-12-11"
+reason = "xlsx_format takes `autofilter` (on, none) and `filter` (criteria per column) and sets a sheet's or a table's AutoFilter as Excel for Mac 16.106 writes and applies it (excel/observations/filter-excel.json; round 61, r61-filter): its definition differs from 0.1's, and the empty-call refusal names autofilter"
 
 [[decision]]
 id = "xlsx-fit-no-cache-listed-2026-12-09"
@@ -325,6 +361,10 @@ reason = "xlsx_format refuses (bad_format, on number_format) a format code Excel
 [[decision]]
 id = "xlsx-part-bytes-kept-2026-12-09"
 reason = "a part a sheet operation leaves as it was (shared strings whose counts stand) keeps its bytes, where 0.1 marked it changed and lxml wrote it again (an XML declaration added, namespace declarations first); one corpus book, agent 31, E5-3b"
+
+[[decision]]
+id = "xlsx-pivot-refresh-on-load-2026-12-11"
+reason = "set_properties refresh_pivots sets refreshOnLoad on a workbook's PivotTable caches (all, or by PivotTable name), the one attribute edited as text: Excel for Windows refreshes them on open, as Microsoft documents refreshOnLoad, and is followed; Excel for Mac 16.106 keeps the flag through a save but does not refresh on open (excel/observations/sheetops-excel.json); the reply says so; round 61 #12"
 
 [[decision]]
 id = "xlsx-restructure-absolute-anchor-2026-12-11"
@@ -373,6 +413,10 @@ reason = "a workbook's baseline issue still there is not listed as fixed once a 
 [[decision]]
 id = "xlsx-validation-unreadable-2026-12-08"
 reason = "a workbook part the save gate's structure check cannot read is a new problem `unreadable_part` naming it, never a check skipped (0.1's check raised, failing the save without a code); main's E5-2c brief"
+
+[[decision]]
+id = "xlsx-workbook-properties-2026-12-11"
+reason = "set_properties serves workbooks (title, author, subject; custom properties typed text, number, bool or date, none removing one; refresh_pivots) through the one core-and-custom writer of ooxml-opc that decks use, and describe gives a workbook's properties as a deck's describe does; language is refused (a workbook has no editing language); 0.1 offered no set_properties for workbooks; round 61 #10"
 
 [[decision]]
 id = "xlsx-write-from-stale-warning-2026-12-10"

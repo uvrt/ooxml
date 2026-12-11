@@ -7,6 +7,7 @@
 //!
 //! Must not: be called by hand; it is public for the derive's generated code only.
 
+use crate::arg_path::ArgPath;
 use crate::schema::{Bound, Format, Kind, Property, Schema};
 use crate::types::{ArgError, ArgType};
 use serde_json::{Map, Value};
@@ -326,7 +327,7 @@ fn innermost(schema: &mut Schema) -> &mut Schema {
 ///
 /// # Errors
 /// [`ArgError`] when it is not an object.
-pub fn object<'a>(value: &'a Value, at: &str) -> Result<&'a Map<String, Value>, ArgError> {
+pub fn object<'a>(value: &'a Value, at: ArgPath<'_>) -> Result<&'a Map<String, Value>, ArgError> {
     value.as_object().ok_or_else(|| ArgError::new(at, "an object"))
 }
 
@@ -334,10 +335,10 @@ pub fn object<'a>(value: &'a Value, at: &str) -> Result<&'a Map<String, Value>, 
 ///
 /// # Errors
 /// [`ArgError`] when it does not read as `T`.
-pub fn field<T: ArgType>(map: &Map<String, Value>, name: &str, at: &str) -> Result<T, ArgError> {
-    let path = crate::validate::join(at, name);
+pub fn field<T: ArgType>(map: &Map<String, Value>, name: &str, at: ArgPath<'_>) -> Result<T, ArgError> {
+    let path = at.name(name);
     match map.get(name) {
-        Some(value) => T::from_arg(value, &path),
-        None => T::absent(&path),
+        Some(value) => T::from_arg_at(value, path),
+        None => T::absent(path),
     }
 }

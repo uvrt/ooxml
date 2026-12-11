@@ -17,6 +17,7 @@ blake3.workspace = true
 lz4_flex.workspace = true
 ooxml-numfmt.workspace = true
 ruzstd.workspace = true
+regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

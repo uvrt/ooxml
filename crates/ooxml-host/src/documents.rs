@@ -178,6 +178,18 @@ impl HostSession {
         })
     }
 
+    /// Where the values placed in the open document `doc` from sources came from, as its
+    /// head keeps it (ooxml-edit's `Session.provenance`, [`Format`]'s document's
+    /// `provenance`): each `(address, record)` in the document's order; empty for a format
+    /// that keeps none.
+    ///
+    /// # Errors
+    /// [`SessionError::NotOpen`]; a part holding records that cannot be read.
+    pub fn provenance(&self, doc: &DocId) -> Result<ooxml_session::KeptRecords, SessionError> {
+        let head = self.session.snapshot(doc)?;
+        self.session.format_doc(doc)?.provenance(head.any())
+    }
+
     /// The application's undo (`redo`: redo) of up to `steps` calls on `doc` (with a caller,
     /// its own; with `scope`, within it: [`ooxml_session::Session::history_in`]): how many it
     /// took back; the refs those it took back defined go with them. Nothing to take is 0.
@@ -210,14 +222,33 @@ impl HostSession {
 
     /// Datasets the application keeps itself (ooxml-edit's `Session.keep_datasets`): each
     /// defined as a call would define it, a redefined id replaced; the serial each was kept
-    /// under, in order.
+    /// under, in order. A source named by an open document's handle alone takes that
+    /// document's kind and name, and (given no version) its head now: it goes stale when
+    /// the document changes; one naming a document not open is closed.
     ///
     /// # Errors
     /// `limit`: the session would keep over its limit (nothing is kept).
     pub fn keep_datasets(
         &self,
-        entries: Vec<ooxml_session::datasets::DatasetEntry>,
+        mut entries: Vec<ooxml_session::datasets::DatasetEntry>,
     ) -> Result<Vec<u64>, ooxml_tools::ToolError> {
+        let open: Vec<(String, DocKind, String)> = self
+            .session
+            .documents()
+            .into_iter()
+            .filter_map(|id| {
+                let head = self.session.snapshot(&id).ok()?;
+                Some((id.to_string(), head.kind(), head.name().to_owned()))
+            })
+            .collect();
+        let named = |doc: &str| {
+            open.iter()
+                .find(|(d, _, _)| d == doc)
+                .map(|(_, kind, name)| (*kind, name.clone()))
+        };
+        for entry in &mut entries {
+            entry.source.name_documents(&named);
+        }
         let heads = self.heads_now();
         let heads = |doc: &str| heads.iter().find(|(d, _)| d == doc).map(|(_, n)| *n);
         let ids: Vec<String> = entries.iter().map(|e| e.id.clone()).collect();

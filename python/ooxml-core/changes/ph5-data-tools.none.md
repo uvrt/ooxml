@@ -1,0 +1,1 @@
+The data tools' surface, crates/ooxml-tools-data (data toolset step 5, PR 3): data_open, data_query, data_profile and data_close over exports a host registers by name, alone or in a zip, with paged replies that say what they left out. Unexposed until the data tools ship (PR 4), so nothing in ooxml-core changes.

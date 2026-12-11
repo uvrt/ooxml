@@ -1,7 +1,8 @@
 # What the workbook tools support
 
 The tools in `xlsx_agent.tools`, as a model sees them. Their definitions are fixed: the same
-names, arguments and descriptions as xlsx-agent 0.1.43's, for every provider. Each workbook is
+names, arguments and descriptions as xlsx-agent 0.1.43's, for every provider, but for the tools a
+registered decision changed or added (`crates/ooxml-oracle/changed-definitions.toml`). Each workbook is
 held by the Rust core; a tool runs there once it is served for workbooks.
 
 ## Served
@@ -11,6 +12,7 @@ held by the Rust core; a tool runs there once it is served for workbooks.
 | Workbooks | `open_document`, `close_document`, `read_blob` | a workbook (`.xlsx`, `.xlsm`, `.xltx`, `.xltm`) opened from a blob, with its kind, sheets, hidden sheets and tables; a `.xls`, `.xlsb` or encrypted file refused saying what it is; closed; a text blob read a page at a time |
 | New workbooks | `NEW_DOCUMENT` (`new_document`, added by the application: `Toolbox([*TOOLS, NEW_DOCUMENT], ...)`) | a blank workbook as Excel makes one (`Sheet1`, the title and author given), or a template blob's content saved as a workbook (its properties the template's: a title or author given is ignored, with a warning); a size refused |
 | History | `undo` | the session's steps of the workbook |
+| Properties | `set_properties` | title, author, subject and typed custom properties; PivotTables marked to refresh when Excel opens the file (round 61) |
 | Saving | the application's `session.save(doc)` | every part as the file stored it, byte for byte |
 | Saving | `save_document` | the workbook as xlsx, xlsm or xltx, its shared strings compacted; a VBA project refused for a kind without macros; the file reopened and every cell changed since the open read back |
 | Configuration | `format(...)`, `declare`, `policy`, `narrow` | checked for their form by the core, in 0.1's codes, paths and words |

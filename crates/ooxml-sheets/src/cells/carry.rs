@@ -2,7 +2,7 @@
 //! cell writes ([`SheetFacts::after`]), equal to what a whole pass over the new version finds.
 //!
 //! What a pass finds splits in two. The root's children other than `sheetData` (merges,
-//! hyperlinks, validations, the dimension, the protection) are noted again from the written
+//! hyperlinks, validations, the dimension, the protection, the column widths) are noted again from the written
 //! root: they are few, and a write may change the dimension. The rest comes from the cells:
 //! the array blocks stay as they were (no write touched one: [`SheetWrites`] holds no write
 //! of an array formula, and a write inside a block carries nothing), and the used range grows

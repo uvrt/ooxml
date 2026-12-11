@@ -3,10 +3,14 @@
 //! the checks Python's zipfile makes (local and central names agree, entries do not
 //! overlap) and the zip-bomb limits it does not.
 //!
+//! The structure is read through [`Source`]: the archive's bytes in memory ([`Archive`]) or
+//! a file read where needed (`file::FileArchive`), with the same checks for both.
+//!
 //! Must not: inflate (see `inflate`), or write.
 
 use crate::{cp437, ZipError};
 use ooxml_base::ZipLimits;
+use std::borrow::Cow;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -108,6 +112,9 @@ impl Entry {
     pub fn meta(&self) -> &EntryMeta {
         &self.meta
     }
+    pub(crate) fn data(&self) -> Range<usize> {
+        self.data.clone()
+    }
     pub(crate) fn local(&self) -> Range<usize> {
         self.local.clone()
     }
@@ -125,21 +132,41 @@ pub struct Archive {
     comment: Range<usize>,
 }
 
-/// Little-endian fields read from a slice, refusing to read past its end.
-struct Fields<'a> {
-    s: &'a [u8],
+/// An archive's bytes, read by position: in memory, or from a file as they are needed.
+pub(crate) trait Source {
+    /// The archive's length.
+    fn len(&self) -> usize;
+    /// `n` bytes at `at`, or `None` where they run past the end.
+    fn get(&self, at: usize, n: usize) -> Result<Option<Cow<'_, [u8]>>, ZipError>;
+}
+
+impl Source for [u8] {
+    fn len(&self) -> usize {
+        <[u8]>::len(self)
+    }
+    fn get(&self, at: usize, n: usize) -> Result<Option<Cow<'_, [u8]>>, ZipError> {
+        Ok(at
+            .checked_add(n)
+            .and_then(|end| <[u8]>::get(self, at..end))
+            .map(Cow::Borrowed))
+    }
+}
+
+/// Little-endian fields read from a source, refusing to read past its end.
+struct Fields<'a, S: Source + ?Sized> {
+    s: &'a S,
     at: usize,
 }
 
-impl<'a> Fields<'a> {
-    fn new(s: &'a [u8], at: usize) -> Self {
+impl<'a, S: Source + ?Sized> Fields<'a, S> {
+    fn new(s: &'a S, at: usize) -> Self {
         Fields { s, at }
     }
     fn take<const N: usize>(&mut self) -> Result<[u8; N], ZipError> {
         let b = self
             .s
-            .get(self.at..self.at + N)
-            .and_then(|b| <[u8; N]>::try_from(b).ok())
+            .get(self.at, N)?
+            .and_then(|b| <[u8; N]>::try_from(&*b).ok())
             .ok_or_else(|| malformed("a record runs past the end of the archive"))?;
         self.at += N;
         Ok(b)
@@ -153,10 +180,10 @@ impl<'a> Fields<'a> {
     fn u64(&mut self) -> Result<u64, ZipError> {
         self.take::<8>().map(u64::from_le_bytes)
     }
-    fn bytes(&mut self, n: usize) -> Result<&'a [u8], ZipError> {
+    fn bytes(&mut self, n: usize) -> Result<Cow<'a, [u8]>, ZipError> {
         let b = self
             .s
-            .get(self.at..self.at + n)
+            .get(self.at, n)?
             .ok_or_else(|| malformed("a field runs past the end of the archive"))?;
         self.at += n;
         Ok(b)
@@ -179,36 +206,46 @@ struct Directory {
     comment: Range<usize>,
 }
 
+/// An archive's entries, in central-directory order, and where its comment is: read within
+/// `limits`, every check made, nothing inflated.
+pub(crate) fn structure<S: Source + ?Sized>(
+    src: &S,
+    limits: &ZipLimits,
+) -> Result<(Vec<Entry>, Range<usize>), ZipError> {
+    let dir = end_of_directory(src)?;
+    if dir.count > limits.max_entries as u64 {
+        return Err(ZipError::Limit {
+            what: "entries",
+            limit: limits.max_entries as u64,
+        });
+    }
+    let mut entries = Vec::with_capacity(to_usize(dir.count)?.min(1 << 16));
+    let mut at = to_usize(dir.offset)?;
+    let end = at
+        .checked_add(to_usize(dir.size)?)
+        .ok_or_else(|| malformed("central directory size"))?;
+    let mut total: u64 = 0;
+    for _ in 0..dir.count {
+        let entry = central_record(src, at)?;
+        check_limits(&entry.meta, limits, &mut total)?;
+        at = entry.central.end;
+        entries.push(entry);
+    }
+    if at > end {
+        return Err(malformed("the central directory is longer than its stated size"));
+    }
+    check_overlaps(&entries, dir.offset)?;
+    Ok((entries, dir.comment))
+}
+
 impl Archive {
     /// Read an archive's structure within `limits`. Nothing is inflated.
     pub fn read(bytes: Arc<[u8]>, limits: &ZipLimits) -> Result<Archive, ZipError> {
-        let dir = end_of_directory(&bytes)?;
-        if dir.count > limits.max_entries as u64 {
-            return Err(ZipError::Limit {
-                what: "entries",
-                limit: limits.max_entries as u64,
-            });
-        }
-        let mut entries = Vec::with_capacity(to_usize(dir.count)?.min(1 << 16));
-        let mut at = to_usize(dir.offset)?;
-        let end = at
-            .checked_add(to_usize(dir.size)?)
-            .ok_or_else(|| malformed("central directory size"))?;
-        let mut total: u64 = 0;
-        for _ in 0..dir.count {
-            let entry = central_record(&bytes, at)?;
-            check_limits(&entry.meta, limits, &mut total)?;
-            at = entry.central.end;
-            entries.push(entry);
-        }
-        if at > end {
-            return Err(malformed("the central directory is longer than its stated size"));
-        }
-        check_overlaps(&entries, dir.offset)?;
+        let (entries, comment) = structure(&*bytes, limits)?;
         Ok(Archive {
             bytes,
             entries,
-            comment: dir.comment,
+            comment,
         })
     }
 
@@ -239,7 +276,7 @@ impl Archive {
     /// header (ooxml-common's `zipparts.local_record`, its `copyable`: the same rule).
     pub fn header_copyable(&self, entry: &Entry) -> bool {
         let meta = &entry.meta;
-        let mut f = Fields::new(&self.bytes, entry.local.start + 6);
+        let mut f = Fields::new(&*self.bytes, entry.local.start + 6);
         let read = (|| -> Result<_, ZipError> {
             let flags = f.u16()?;
             let _method_time_date = (f.u16()?, f.u16()?, f.u16()?);
@@ -258,7 +295,8 @@ impl Archive {
         if (crc, u64::from(compressed), u64::from(size)) != (meta.crc32, meta.compressed_size, meta.size) {
             return false;
         }
-        !extra_ids(extra).any(|tag| tag == ZIP64_EXTRA)
+        let zip64 = extra_ids(&extra).any(|tag| tag == ZIP64_EXTRA);
+        !zip64
     }
 }
 
@@ -315,19 +353,22 @@ fn check_overlaps(entries: &[Entry], directory: u64) -> Result<(), ZipError> {
     Ok(())
 }
 
-fn end_of_directory(bytes: &[u8]) -> Result<Directory, ZipError> {
-    // the record is 22 bytes plus a comment of at most 65,535
-    let floor = bytes.len().saturating_sub(22 + 65_535);
-    let at = (floor..=bytes.len().saturating_sub(22))
+fn end_of_directory<S: Source + ?Sized>(src: &S) -> Result<Directory, ZipError> {
+    // the record is 22 bytes plus a comment of at most 65,535: read that tail at once
+    let len = src.len();
+    let floor = len.saturating_sub(22 + 65_535);
+    let tail = src.get(floor, len - floor)?.unwrap_or_default();
+    let found = (0..=tail.len().saturating_sub(22))
         .rev()
-        .find(|&i| bytes.get(i..i + 4) == Some(&END_SIG.to_le_bytes()[..]))
+        .find(|&i| tail.get(i..i + 4) == Some(&END_SIG.to_le_bytes()[..]))
         .ok_or(ZipError::NotZip)?;
-    let mut f = Fields::new(bytes, at + 4);
+    let at = floor + found;
+    let mut f = Fields::new(&*tail, found + 4);
     let (disk, dir_disk) = (f.u16()?, f.u16()?);
     let (_count_here, count) = (f.u16()?, f.u16()?);
     let (size, offset) = (f.u32()?, f.u32()?);
     let comment_len = usize::from(f.u16()?);
-    let comment = at + 22..(at + 22 + comment_len).min(bytes.len());
+    let comment = at + 22..(at + 22 + comment_len).min(len);
     if disk != 0 || dir_disk != 0 {
         return Err(ZipError::Unsupported("archives split over several disks".into()));
     }
@@ -338,19 +379,19 @@ fn end_of_directory(bytes: &[u8]) -> Result<Directory, ZipError> {
         comment,
     };
     if count == 0xFFFF || size == u32::MAX || offset == u32::MAX {
-        zip64_directory(bytes, at, &mut dir)?;
+        zip64_directory(src, at, &mut dir)?;
     }
     Ok(dir)
 }
 
-fn zip64_directory(bytes: &[u8], end_at: usize, dir: &mut Directory) -> Result<(), ZipError> {
+fn zip64_directory<S: Source + ?Sized>(src: &S, end_at: usize, dir: &mut Directory) -> Result<(), ZipError> {
     let locator = end_at.checked_sub(20).ok_or_else(|| malformed("no ZIP64 locator"))?;
-    let mut f = Fields::new(bytes, locator);
+    let mut f = Fields::new(src, locator);
     if f.u32()? != END64_LOCATOR_SIG {
         return Ok(());
     }
     let _disk = f.u32()?;
-    let mut g = Fields::new(bytes, to_usize(f.u64()?)?);
+    let mut g = Fields::new(src, to_usize(f.u64()?)?);
     if g.u32()? != END64_SIG {
         return Err(malformed("the ZIP64 end of central directory record is missing"));
     }
@@ -367,8 +408,8 @@ fn zip64_directory(bytes: &[u8], end_at: usize, dir: &mut Directory) -> Result<(
 }
 
 /// The central record at `at`, its local record located and checked.
-fn central_record(bytes: &[u8], at: usize) -> Result<Entry, ZipError> {
-    let mut f = Fields::new(bytes, at);
+fn central_record<S: Source + ?Sized>(src: &S, at: usize) -> Result<Entry, ZipError> {
+    let mut f = Fields::new(src, at);
     if f.u32()? != CENTRAL_SIG {
         return Err(malformed("a central directory record has a bad signature"));
     }
@@ -378,9 +419,9 @@ fn central_record(bytes: &[u8], at: usize) -> Result<Entry, ZipError> {
     let (name_len, extra_len, comment_len) = (usize::from(f.u16()?), usize::from(f.u16()?), usize::from(f.u16()?));
     let (_disk, internal_attr, external_attr) = (f.u16()?, f.u16()?, f.u32()?);
     let mut local_offset = u64::from(f.u32()?);
-    let raw_name: Box<[u8]> = f.bytes(name_len)?.into();
-    let extra: Box<[u8]> = f.bytes(extra_len)?.into();
-    let comment: Box<[u8]> = f.bytes(comment_len)?.into();
+    let raw_name: Box<[u8]> = Box::from(&*f.bytes(name_len)?);
+    let extra: Box<[u8]> = Box::from(&*f.bytes(extra_len)?);
+    let comment: Box<[u8]> = Box::from(&*f.bytes(comment_len)?);
     zip64_extra(&extra, &mut size, &mut compressed_size, &mut local_offset)?;
     let name = if flags & 0x800 != 0 {
         String::from_utf8(raw_name.to_vec()).map_err(|_| malformed("an entry name flagged UTF-8 is not"))?
@@ -404,7 +445,7 @@ fn central_record(bytes: &[u8], at: usize) -> Result<Entry, ZipError> {
         extra,
         comment,
     };
-    let (local, data) = local_record(bytes, to_usize(local_offset)?, &meta)?;
+    let (local, data) = local_record(src, to_usize(local_offset)?, &meta)?;
     Ok(Entry {
         meta,
         local,
@@ -422,7 +463,7 @@ fn zip64_extra(extra: &[u8], size: &mut u64, compressed: &mut u64, offset: &mut 
         if id != 0x0001 {
             continue;
         }
-        let mut g = Fields::new(body, 0);
+        let mut g = Fields::new(&*body, 0);
         for field in [size, compressed, offset] {
             if *field == u64::from(u32::MAX) {
                 *field = g.u64()?;
@@ -434,14 +475,18 @@ fn zip64_extra(extra: &[u8], size: &mut u64, compressed: &mut u64, offset: &mut 
 }
 
 /// The local record of `meta` at `at`: its whole span and its data's span.
-fn local_record(bytes: &[u8], at: usize, meta: &EntryMeta) -> Result<(Range<usize>, Range<usize>), ZipError> {
-    let mut f = Fields::new(bytes, at);
+fn local_record<S: Source + ?Sized>(
+    src: &S,
+    at: usize,
+    meta: &EntryMeta,
+) -> Result<(Range<usize>, Range<usize>), ZipError> {
+    let mut f = Fields::new(src, at);
     if f.u32()? != LOCAL_SIG {
         return Err(malformed("a local header has a bad signature"));
     }
     f.at += 22;
     let (name_len, extra_len) = (usize::from(f.u16()?), usize::from(f.u16()?));
-    if f.bytes(name_len)? != &*meta.raw_name {
+    if *f.bytes(name_len)? != *meta.raw_name {
         return Err(malformed("an entry's local and central names differ"));
     }
     f.at += extra_len;
@@ -449,17 +494,17 @@ fn local_record(bytes: &[u8], at: usize, meta: &EntryMeta) -> Result<(Range<usiz
     let end = start
         .checked_add(to_usize(meta.compressed_size)?)
         .ok_or_else(|| malformed("entry size"))?;
-    if end > bytes.len() {
+    if end > src.len() {
         return Err(malformed("an entry's data is cut short"));
     }
     let mut record_end = end;
     if meta.flags & 0x8 != 0 {
         // a data descriptor: optional signature, CRC-32, then two sizes (8 bytes each with ZIP64)
-        let mut d = Fields::new(bytes, end);
+        let mut d = Fields::new(src, end);
         let signed = d.u32()? == DESCRIPTOR_SIG;
         let sizes = if meta.extra_has_zip64() { 16 } else { 8 };
         record_end = end + usize::from(signed) * 4 + 4 + sizes;
-        if record_end > bytes.len() {
+        if record_end > src.len() {
             return Err(malformed("an entry's data descriptor is cut short"));
         }
     }
@@ -468,7 +513,7 @@ fn local_record(bytes: &[u8], at: usize, meta: &EntryMeta) -> Result<(Range<usiz
 
 impl EntryMeta {
     fn extra_has_zip64(&self) -> bool {
-        let mut f = Fields::new(&self.extra, 0);
+        let mut f = Fields::new(&*self.extra, 0);
         while let (Ok(id), Ok(len)) = (f.u16(), f.u16()) {
             if id == 0x0001 {
                 return true;

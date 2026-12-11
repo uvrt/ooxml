@@ -11,6 +11,10 @@
 //! rows with a column of JSON, and a made-up `;` export of 224,000 rows written for a locale
 //! with a decimal comma, with their times and peak memory as limits.
 //!
+//! The queries of the step-5 tools run on the 224,000-row export (`query_child`), each case
+//! with its time and peak memory as limits: its groups, its join with a made-up 5,000-row
+//! lookup export, and the nested export's child table joined with its parents.
+//!
 //! Each measurement prints one `BENCH` line with its limit.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -333,6 +337,7 @@ fn import(scratch: &Scratch) {
     );
     timed_import(scratch, "cells", "cells.csv", "CELLS_S", (CELLS_S, CELLS_PEAK_MB));
     timed_import(scratch, "locale", "locale.csv", "LOCALE_S", (LOCALE_S, LOCALE_PEAK_MB));
+    query_bench(scratch);
 }
 
 /// The import of the export `file` by the child `<name>_child`, which prints its time as
@@ -568,4 +573,265 @@ fn locale_child() {
     if let Some(peak) = peak {
         println!("PEAK_MB {peak}");
     }
+}
+
+/// The query cases on the 224,000-row export written for a locale: each one's name, its
+/// time limit (ms) and its peak-memory limit (MB, the process's peak while it runs, the
+/// store already open). The time is the median of 7 runs after one warm-up, with the chunk
+/// cache warm, as a session's queries of one export run. Each limit is 1.5x of the slower of
+/// two CI runs, and at least 1 ms: below that a runner's noise is wider than 1.5x (main,
+/// 2026-12-11). The select cases: run 48740921488, attempts 1 and 2, on 4d2611098; distinct,
+/// profile and search: runs 48752240554 (d1d9542d3) and 48753862991 (f36ce022c). Group and
+/// join: run 48763279061 on 1a28c9b66, attempts 1 and 2.
+const QUERY_CASES: [(&str, f64, f64); 13] = [
+    ("query_eq_limit", 1.0, 15.4),
+    ("query_date_range", 3.0, 16.3),
+    ("query_contains", 1.0, 16.3),
+    ("query_regex", 1.0, 17.0),
+    ("query_top_k", 5.25, 28.0),
+    ("query_top_k_filtered", 3.3, 28.0),
+    ("query_distinct", 1.0, 28.3),
+    ("query_profile", 36.4, 31.3),
+    ("query_search_text", 1.0, 31.1),
+    ("query_search_number", 2.6, 31.1),
+    ("query_group", 9.71, 32.2),
+    ("query_join_child", 9.33, 50.2),
+    ("query_join_keys", 4.2, 50.2),
+];
+
+/// The rows of the made-up lookup export joined with the 224,000-row export.
+const LOOKUP_ROWS: usize = 5_000;
+
+/// The query benchmark: `query_child` in a fresh process, each case against its limits.
+fn query_bench(scratch: &Scratch) {
+    let text = child(scratch, "query_child");
+    for (name, limit_ms, limit_mb) in QUERY_CASES {
+        let line = text
+            .lines()
+            .find_map(|l| l.strip_prefix(&format!("QUERY {name} ")))
+            .unwrap_or_else(|| panic!("{name} was not measured"));
+        let mut parts = line.split_whitespace().map(|v| v.parse::<f64>().ok());
+        let (ms, peak) = (parts.next().flatten().unwrap(), parts.next().flatten());
+        bench(&format!("{name}_ms"), ms, "ms", Some(limit_ms));
+        match peak {
+            Some(mb) => bench(&format!("{name}_peak_rss_mb"), mb, "MB", Some(limit_mb)),
+            None => println!("BENCH {name}_peak_rss_mb: not measured (no /proc)"),
+        }
+        assert!(ms <= limit_ms, "{name} took {ms} ms, past {limit_ms} ms");
+        if let Some(mb) = peak {
+            assert!(mb <= limit_mb, "{name}'s peak was {mb} MB, past {limit_mb} MB");
+        }
+    }
+}
+
+/// Resets the process's peak resident memory, where Linux allows (`clear_refs` 5).
+fn reset_peak() -> bool {
+    std::fs::write("/proc/self/clear_refs", "5").is_ok()
+}
+
+/// `query_bench`'s child process: opens the 224,000-row export (imported by `locale_child`)
+/// and runs each query case, printing `QUERY <name> <median ms> [<peak MB>]`. Does nothing
+/// unless `OOXML_DATA_BENCH_IMPORT` names a scratch directory.
+#[test]
+#[ignore = "run by the benchmark as its own process"]
+fn query_child() {
+    use ooxml_data::query::Scan;
+    let Some(dir) = std::env::var_os(IMPORT_CHILD) else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(dir);
+    let cache = ooxml_data::CacheDir::new(dir.join("locale"), Limits::default()).unwrap();
+    let csv = ooxml_data::Import::new(ooxml_data::Format::Csv);
+    let store = cache.import_path(&dir.join("locale.csv"), &csv).unwrap().store;
+    let store = &store;
+    let mut lookup = String::from("name,region,score\n");
+    for i in 0..LOOKUP_ROWS {
+        lookup.push_str(&format!("item {i},region {},{}\n", i % 7, i * 3));
+    }
+    let lookup = cache
+        .import_reader(lookup.as_bytes(), &ooxml_data::Import::new(ooxml_data::Format::Csv))
+        .unwrap()
+        .store;
+    let nested = ooxml_data::CacheDir::new(dir.join("nested"), Limits::default()).unwrap();
+    let json = ooxml_data::Import::new(ooxml_data::Format::Json);
+    let nested = nested.import_path(&dir.join("nested.ndjson"), &json).unwrap().store;
+    let chunks = ChunkCache::from_limits(&Limits::default());
+    let scan = Scan::new(&chunks);
+    let mut cases = query_cases(store, scan);
+    cases.extend(group_join_cases(store, &lookup, &nested, scan));
+    println!();
+    for (name, run) in &cases {
+        run();
+        let reset = reset_peak();
+        let times = (0..7)
+            .map(|_| {
+                let start = Instant::now();
+                run();
+                start.elapsed()
+            })
+            .collect();
+        let peak = if reset {
+            peak_mb().map(|mb| format!(" {mb}")).unwrap_or_default()
+        } else {
+            String::new()
+        };
+        println!("QUERY {name} {}{peak}", ms(median(times)));
+    }
+}
+
+/// One query case: its name and its run.
+type Case<'a> = (&'static str, Box<dyn Fn() + 'a>);
+
+/// `query_child`'s cases (`QUERY_CASES`), on `store`.
+#[allow(clippy::too_many_lines)] // one table of cases
+fn query_cases<'a>(store: &'a Store, scan: ooxml_data::query::Scan<'a>) -> Vec<Case<'a>> {
+    use ooxml_data::query::{self, Condition, Matcher, Op, Query, SortKey};
+    let page = |filter: Vec<Condition>, sort: Vec<SortKey>| Query {
+        columns: Vec::new(),
+        filter,
+        sort,
+        offset: 0,
+        limit: 50,
+    };
+    let desc = |c: &str| {
+        vec![SortKey {
+            column: c.into(),
+            desc: true,
+        }]
+    };
+    let select = |q: Query, at_least: u64| {
+        move || {
+            let found = query::select(store, "root", &q, scan).unwrap();
+            assert!(found.total >= at_least && found.rows.len() == 50, "{}", found.total);
+        }
+    };
+    vec![
+        (
+            "query_eq_limit",
+            Box::new(select(
+                page(vec![Condition::new("name", Op::Eq, &["item 42"])], vec![]),
+                200,
+            )),
+        ),
+        (
+            "query_date_range",
+            Box::new(select(
+                page(
+                    vec![
+                        Condition::new("day", Op::Gte, &["2010-01-01"]),
+                        Condition::new("day", Op::Lte, &["2015-12-31"]),
+                    ],
+                    vec![],
+                ),
+                40_000,
+            )),
+        ),
+        (
+            "query_contains",
+            Box::new(select(
+                page(vec![Condition::new("name", Op::Contains, &["M 9"])], vec![]),
+                20_000,
+            )),
+        ),
+        (
+            "query_regex",
+            Box::new(select(
+                page(vec![Condition::new("name", Op::Regex, &["^item [0-9]{2}7$"])], vec![]),
+                10_000,
+            )),
+        ),
+        ("query_top_k", Box::new(select(page(vec![], desc("amount")), 224_000))),
+        (
+            "query_top_k_filtered",
+            Box::new(select(
+                page(vec![Condition::new("seen", Op::Gte, &["2020-01-01"])], desc("at")),
+                50_000,
+            )),
+        ),
+        (
+            "query_distinct",
+            Box::new(move || {
+                let found = query::distinct(store, "root", "name", &[], (20, 100_000), scan).unwrap();
+                assert_eq!(found.distinct, 977);
+            }),
+        ),
+        (
+            "query_profile",
+            Box::new(move || {
+                let found = query::profile(store, "root", &[], 100_000, scan).unwrap();
+                assert_eq!(found.columns.len(), 8);
+            }),
+        ),
+        (
+            "query_search_text",
+            Box::new(move || {
+                let found = query::search(store, &Matcher::contains(&["item 97".into()], false), 50, scan).unwrap();
+                assert!(found.total > 1000);
+            }),
+        ),
+        (
+            "query_search_number",
+            Box::new(move || {
+                let found = query::search(store, &Matcher::contains(&["12345".into()], false), 50, scan).unwrap();
+                assert!(found.total > 0);
+            }),
+        ),
+    ]
+}
+
+/// `query_child`'s group and join cases: the 224,000 rows grouped by name (977 groups, the
+/// export's department-like column) with a sum and a mean; joined with the 5,000-row lookup
+/// export by name (its smaller side hashed); and the nested export's 100,000 parents joined
+/// with their rules (`#parent`).
+fn group_join_cases<'a>(
+    store: &'a Store,
+    lookup: &'a Store,
+    nested: &'a Store,
+    scan: ooxml_data::query::Scan<'a>,
+) -> Vec<Case<'a>> {
+    use ooxml_data::query::{self, Aggregate, Grouping, Join, Measure, Side};
+    let side = |store: &'a Store, table: &'a str| Side { store, table };
+    vec![
+        (
+            "query_group",
+            Box::new(move || {
+                let grouping = Grouping {
+                    by: vec!["name".into()],
+                    measures: vec![
+                        Aggregate::Rows,
+                        Aggregate::Of(Measure::Sum, "amount".into()),
+                        Aggregate::Of(Measure::Mean, "amount".into()),
+                    ],
+                    limit: 50,
+                    ..Grouping::default()
+                };
+                let found = query::group(store, "root", &grouping, scan).unwrap();
+                assert_eq!((found.total, found.groups.len()), (977, 50));
+            }),
+        ),
+        (
+            "query_join_child",
+            Box::new(move || {
+                let j = Join {
+                    limit: 50,
+                    ..Join::default()
+                };
+                let rules = nested.table("root.properties.rules").unwrap().rows();
+                let found = query::join(side(nested, "root"), side(nested, "root.properties.rules"), &j, scan).unwrap();
+                assert_eq!((found.total, found.rows.len()), (rules, 50));
+            }),
+        ),
+        (
+            "query_join_keys",
+            Box::new(move || {
+                let j = Join {
+                    on: vec![("name".into(), "name".into())],
+                    limit: 50,
+                    ..Join::default()
+                };
+                let found = query::join(side(store, "root"), side(lookup, "root"), &j, scan).unwrap();
+                assert_eq!((found.total, found.rows.len()), (LOCALE_ROWS as u64, 50));
+            }),
+        ),
+    ]
 }

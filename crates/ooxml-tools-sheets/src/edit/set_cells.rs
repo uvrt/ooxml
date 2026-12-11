@@ -33,9 +33,12 @@ use super::{edit_error, read_again, write_error, BookEdit, Head, Prepared, Refus
 use crate::args::{SetCellsCells, SetCellsExpect, XlsxSetCells};
 use crate::call::BookCall;
 use crate::markdown::cell_runs;
+use notes::NoteItem;
 use ooxml_markdown::runs::{plain, Run};
 use ooxml_sheets::address::{format_cell, parse_address, quote_sheet, Address, Kind};
-use ooxml_sheets::book::{decode_xstring, encode_xstring, format_language, needs_xstring, SheetEntry};
+use ooxml_sheets::book::{
+    decode_xstring, encode_xstring, format_language, needs_xstring, NumberFormat, SheetEntry, Styles,
+};
 use ooxml_sheets::cells::{day_serial, is_real_day};
 use ooxml_sheets::config::WritePolicy;
 use ooxml_sheets::formula::{shift, tokens, TokenKind};
@@ -46,6 +49,7 @@ use ooxml_tools::{Done, Failure, Refusal, ToolError, ToolResult, WayOut};
 use ooxml_xml::view::py_space;
 use serde_json::{Map, Value};
 use std::borrow::Cow;
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// The most cells one call writes.
@@ -133,18 +137,15 @@ fn run(args: &XlsxSetCells, call: &BookCall<'_>) -> Result<ToolResult<Value>, To
         )
         .at("cells"));
     }
-    let raw = call.arguments.get("cells").and_then(Value::as_array);
-    let mut items = Vec::with_capacity(args.cells.len());
-    for (index, item) in args.cells.iter().enumerate() {
-        items.push(item_of(item, index, raw.and_then(|r| r.get(index)))?);
-    }
-    withheld(call, &items)?;
+    let (items, notes) = items_and_notes(args, call)?;
+    withheld(call, &items, &notes)?;
     let allocate = allocated(args)?;
     let Some(editor) = call.editor else {
         return Err(ToolError::internal("no editor for a workbook edit", WHERE));
     };
     let edit = SetCells {
         items,
+        notes,
         allocate,
         revision: args.revision,
         writes: Writes {
@@ -162,6 +163,9 @@ fn run(args: &XlsxSetCells, call: &BookCall<'_>) -> Result<ToolResult<Value>, To
     let mut summary = format!("Wrote {written} cell(s) ({changed} changed)");
     if changed > 0 {
         summary.push_str("; formula caches invalidated");
+    }
+    if let Some(notes) = data.get("notes").and_then(Value::as_object) {
+        summary.push_str(&notes_said(notes));
     }
     let mut done = Done::new(summary);
     if let Some(fixed) = data.get("fixed_height").and_then(Value::as_array) {
@@ -189,6 +193,47 @@ fn run(args: &XlsxSetCells, call: &BookCall<'_>) -> Result<ToolResult<Value>, To
     Ok(ToolResult::done(done))
 }
 
+/// The call's items with a value, and its notes (a note by a cell's address only).
+fn items_and_notes(args: &XlsxSetCells, call: &BookCall<'_>) -> Result<(Vec<Item>, Vec<NoteItem>), ToolError> {
+    let raw = call.arguments.get("cells").and_then(Value::as_array);
+    let mut items = Vec::with_capacity(args.cells.len());
+    let mut notes = Vec::new();
+    for (index, item) in args.cells.iter().enumerate() {
+        if let Some(comment) = &item.comment {
+            if is_keyed(&item.address) {
+                return Err(ToolError::refusal(
+                    Refusal::InvalidArguments,
+                    "a comment is written on a cell by its address, as Stock!B3: read the key's cell first",
+                    WayOut::one(Value::from("Stock!B3")),
+                )
+                .at(format!("cells[{index}].comment")));
+            }
+            notes.push(NoteItem::of(&item.address, comment));
+        }
+        if let Some(found) = item_of(item, index, raw.and_then(|r| r.get(index)))? {
+            items.push(found);
+        }
+    }
+    Ok((items, notes))
+}
+
+/// The summary's word on the notes written: how many added, replaced and removed.
+fn notes_said(notes: &Map<String, Value>) -> String {
+    let count = |name: &str| {
+        notes.get(name).and_then(Value::as_array).map_or(0, Vec::len)
+            + notes
+                .get(&format!("{name}_cut"))
+                .and_then(Value::as_u64)
+                .map_or(0, |n| usize::try_from(n).unwrap_or(usize::MAX))
+    };
+    format!(
+        "; notes: {} added, {} replaced, {} removed",
+        count("added"),
+        count("replaced"),
+        count("removed")
+    )
+}
+
 /// `n` with thousands separators (Python's `{n:,}`).
 pub(super) fn thousands(n: usize) -> String {
     let digits = n.to_string();
@@ -203,7 +248,7 @@ pub(super) fn thousands(n: usize) -> String {
 }
 
 /// One item checked for its form (0.1's `_address`, `_value`, `_expected`).
-fn item_of(item: &SetCellsCells, index: usize, raw: Option<&Value>) -> Result<Item, ToolError> {
+fn item_of(item: &SetCellsCells, index: usize, raw: Option<&Value>) -> Result<Option<Item>, ToolError> {
     if item.address.trim_matches(py_space).is_empty() {
         return Err(ToolError::refusal(
             Refusal::InvalidArguments,
@@ -225,6 +270,15 @@ fn item_of(item: &SetCellsCells, index: usize, raw: Option<&Value>) -> Result<It
         if set {
             given.push(name);
         }
+    }
+    if given.is_empty()
+        && item.comment.is_some()
+        && item.format.is_none()
+        && item.expect.is_none()
+        && item.expect_value.is_none()
+    {
+        // the cell's note alone
+        return Ok(None);
     }
     let [name] = given.as_slice() else {
         return Err(ToolError::refusal(
@@ -269,11 +323,11 @@ fn item_of(item: &SetCellsCells, index: usize, raw: Option<&Value>) -> Result<It
         }),
         shown: item.expect_value.clone(),
     });
-    Ok(Item {
+    Ok(Some(Item {
         address: item.address.clone(),
         given,
         expect,
-    })
+    }))
 }
 
 /// The rows the items allocate (`row`, 0.1's `_allocated`): each a value by a new key's
@@ -303,14 +357,15 @@ fn allocated(args: &XlsxSetCells) -> Result<Vec<Allocate>, ToolError> {
 
 /// Refuse a cell of a column the application withholds from the model (0.1's
 /// `_withheld`): an address that does not read is left to the plan.
-fn withheld(call: &BookCall<'_>, items: &[Item]) -> Result<(), ToolError> {
-    let mut refused = Vec::new();
-    for item in items {
-        let Some((sheet, cell)) = cell_of(call.book, call.regions, &item.address) else {
+fn withheld(call: &BookCall<'_>, items: &[Item], notes: &[NoteItem]) -> Result<(), ToolError> {
+    let mut refused: Vec<String> = Vec::new();
+    let addresses = items.iter().map(|i| &i.address).chain(notes.iter().map(|n| &n.address));
+    for address in addresses {
+        let Some((sheet, cell)) = cell_of(call.book, call.regions, address) else {
             continue;
         };
-        if call.regions.withheld(&sheet.name).iter().any(|a| a.contains(cell)) {
-            refused.push(item.address.clone());
+        if call.regions.withheld(&sheet.name).iter().any(|a| a.contains(cell)) && !refused.contains(address) {
+            refused.push(address.clone());
         }
     }
     if refused.is_empty() {
@@ -350,6 +405,8 @@ fn cell_of<'w>(
 /// The call's writes, worked out on the head.
 struct SetCells<'a> {
     items: Vec<Item>,
+    /// The cells' notes (`comment`), written after the values in the same step.
+    notes: Vec<NoteItem>,
     /// The rows the items allocate to new keys.
     allocate: Vec<Allocate>,
     revision: Option<i64>,
@@ -373,12 +430,23 @@ impl BookEdit for SetCells<'_> {
     fn prepare(&self, head: &Head<'_>) -> Result<Prepared, ToolError> {
         self.check_revision(head)?;
         let writer = Writes::writer(head, head.package.clone())?;
-        self.writes.prepare(
+        let prepared = self.writes.prepare(
             head,
             writer,
             |writer, refusals| self.targets(head, writer, refusals),
             |code, first| self.way_out(code, first),
-        )
+        )?;
+        if self.notes.is_empty() {
+            return Ok(prepared);
+        }
+        let guards = Guards::new(head, self.writes.policies, self.writes.doc)?;
+        let mut refusals = Refusals::default();
+        let limit = self.writes.limit.max(1);
+        let prepared = notes::write_notes(head, &guards, &self.notes, limit, prepared, &mut refusals)?;
+        match refusals.error(|code, first| self.way_out(code, first)) {
+            Some(error) => Err(error),
+            None => Ok(prepared),
+        }
     }
 }
 
@@ -596,6 +664,7 @@ impl Writes<'_> {
         let mut masters: Vec<(usize, ooxml_sheets::write::SharedGroup)> = Vec::new();
         let mut guarded = Guards::new(head, self.policies, self.doc)?;
         let mut labels = Labels::default();
+        let mut formats = DateFormats::default();
         // every address read first, as 0.1's plan reads them before it checks a cell
         for entry in targets(writer, refusals)? {
             let Target {
@@ -623,7 +692,9 @@ impl Writes<'_> {
             let Some((value, wrap)) = value_of(&entry.given, &label, refusals) else {
                 continue;
             };
-            let Some((value, style, format)) = self.dated(head, writer, &name, cell, value, &label, refusals)? else {
+            let Some((value, style, format)) =
+                self.dated(head, writer, &name, cell, value, &label, &mut formats, refusals)?
+            else {
                 continue;
             };
             if let Some(expect) = entry.expect {
@@ -655,17 +726,7 @@ impl Writes<'_> {
             if !guards(fact, &content, &mut write, refusals, self.replace_formulas) {
                 continue;
             }
-            if write.release {
-                if let Some(group) = writer.shared_group(&write.sheet, cell).map_err(sheets_error)? {
-                    if group.master == cell {
-                        masters.push((out.len(), group));
-                    } else {
-                        write.release = false;
-                    }
-                } else {
-                    write.release = false;
-                }
-            }
+            released(writer, &mut write, out.len(), &mut masters)?;
             out.push(write);
         }
         shifted_masters(&out, masters, refusals);
@@ -1171,6 +1232,7 @@ impl Writes<'_> {
         cell: Cell,
         value: Given,
         label: &str,
+        formats: &mut DateFormats,
         refusals: &mut Refusals,
     ) -> Result<Option<DatedValue>, ToolError> {
         let Given::Date(text, format) = value else {
@@ -1203,11 +1265,8 @@ impl Writes<'_> {
         }
         let style = writer.style(sheet, cell, true).map_err(sheets_error)?;
         let own = writer.style(sheet, cell, false).map_err(sheets_error)?;
-        let styles = head
-            .book
-            .styles(format_language(&head.settings.locale.language))
-            .map_err(sheets_error)?;
-        Ok(match dated::shows(moment, style, count, &styles) {
+        let found = formats.of(head, style)?;
+        Ok(match dated::shows(moment, style, count, found) {
             Ok(Dated::Format(format)) => Some((Given::Moment(moment), None, Some(format))),
             Ok(Dated::Keep) => Some((Given::Moment(moment), (style != own).then_some(style), None)),
             Err(_) if self.typed && count.is_some() => {
@@ -1218,6 +1277,54 @@ impl Writes<'_> {
                 None
             }
         })
+    }
+}
+
+/// A write that releases a shared formula, `at` in the plan: its group noted where the cell
+/// is the group's master; else it has none to release.
+fn released(
+    writer: &mut WorkbookWriter,
+    write: &mut Planned,
+    at: usize,
+    masters: &mut Vec<(usize, ooxml_sheets::write::SharedGroup)>,
+) -> Result<(), ToolError> {
+    if !write.release {
+        return Ok(());
+    }
+    match writer.shared_group(&write.sheet, write.cell).map_err(sheets_error)? {
+        Some(group) if group.master == write.cell => masters.push((at, group)),
+        _ => write.release = false,
+    }
+    Ok(())
+}
+
+/// The number formats one call's dates are checked against: the workbook's styles read
+/// once, and each cell format's number format classified once (the head's, which the call
+/// does not change).
+#[derive(Default)]
+struct DateFormats {
+    styles: Option<Styles>,
+    formats: HashMap<u32, NumberFormat>,
+}
+
+impl DateFormats {
+    /// The number format of the cell format `style`, as read in the locale's language.
+    fn of(&mut self, head: &Head<'_>, style: u32) -> Result<&NumberFormat, ToolError> {
+        let Self { styles, formats } = self;
+        match formats.entry(style) {
+            Entry::Occupied(found) => Ok(found.into_mut()),
+            Entry::Vacant(slot) => {
+                let styles = match styles {
+                    Some(styles) => styles,
+                    None => styles.insert(
+                        head.book
+                            .styles(format_language(&head.settings.locale.language))
+                            .map_err(sheets_error)?,
+                    ),
+                };
+                Ok(slot.insert(styles.format(i64::from(style))))
+            }
+        }
     }
 }
 
@@ -1477,5 +1584,6 @@ fn sheets_error(error: SheetsError) -> ToolError {
     write_error(error, WHERE)
 }
 
+mod notes;
 #[cfg(test)]
 mod tests;

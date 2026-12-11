@@ -1,14 +1,15 @@
 //! Owns: `xlsx_format`'s layout parts, as xlsx-agent 0.1.43's `edit/layout.py` makes them:
 //! the columns' widths (characters as Excel stores them, or fitted: [`super::fit`]), the
 //! rows' heights (points, `customHeight`), a sheet's frozen panes and gridlines, and a whole
-//! column's format (`col style`, with the sheet's default width where it has none), and whole
-//! rows and columns hidden or shown ([`hidden`]). On a
+//! column's format (`col style`, with the sheet's default width where it has none), the
+//! width `like`'s column gives it (round 61), and whole rows and columns hidden or shown
+//! ([`hidden`]). On a
 //! protected sheet, as Excel allows (measured by 0.1): panes and gridlines always; widths
 //! only where `formatColumns` is `0`, heights only where `formatRows` is.
 //!
 //! Must not: change a cell's value.
 
-use super::{fit, guard, internal, label, targets, Made, Part, Problems, Target};
+use super::{fit, guard, internal, label, targets, LikeColumn, Made, Part, Problems, Target};
 use crate::call::BookCall;
 use crate::edit::Head;
 use ooxml_base::pyfmt::repr_str;
@@ -343,6 +344,44 @@ pub(super) fn column_styles(
         columns.set(number, number, &set, Some(&default));
     }
     writer.put_columns(name, &columns).map_err(internal)
+}
+
+/// Each column of `item` (whole columns) given the width of `like`'s column: its own
+/// (`width`, `customWidth`, `bestFit`), or the target sheet's default where it has none; each
+/// width written put in `widths`, as [`widths`] gives them. How many columns changed.
+pub(super) fn width_like(
+    writer: &mut WorkbookWriter,
+    item: &Target<'_>,
+    like: &LikeColumn,
+    widths: &mut Map<String, Value>,
+) -> Result<u64, ToolError> {
+    let source = writer.columns(&like.sheet).map_err(internal)?.get(like.column);
+    let attribute = |name: &str| source.iter().find(|(n, _)| n == name).map(|(_, v)| v.clone());
+    let on = |name: &str| attribute(name).is_some_and(|v| matches!(v.trim(), "1" | "true"));
+    let own = attribute("width").filter(|w| on("customWidth") && w.trim().parse::<f64>().is_ok_and(f64::is_finite));
+    let name = item.sheet.stored_name();
+    let width = match &own {
+        Some(width) => width.trim().to_owned(),
+        None => default_width(writer, name)?,
+    };
+    let fitted = own.is_some() && on("bestFit");
+    let set = [
+        ("width", Some(width.as_str())),
+        ("customWidth", own.is_some().then_some("1")),
+        ("bestFit", fitted.then_some("1")),
+    ];
+    let mut columns = writer.columns(name).map_err(internal)?;
+    let mut changed = 0;
+    for number in item.area.first.column..=item.area.last.column {
+        changed += u64::from(columns.set(number, number, &set, None));
+        let letters = column_letters(number).map_err(|e| ToolError::internal(e.to_string(), super::WHERE))?;
+        widths.insert(
+            format!("{}!{letters}", label(item.sheet)),
+            Value::from(width.parse::<f64>().unwrap_or_default()),
+        );
+    }
+    writer.put_columns(name, &columns).map_err(internal)?;
+    Ok(changed)
 }
 
 /// The sheet's default column width as Excel stores it, written as a `col width`

@@ -1,21 +1,24 @@
 //! Owns: `describe` of a workbook (xlsx-agent 0.1.43's `describe` handler and
 //! `catalogue.catalogue`): what the workbook holds in one result within its token target
-//! ([`DEFAULT_TOKENS`], as the siblings' offline proxy counts them, [`estimate_tokens`]) -- the
-//! workbook's head, its sheets, every region with its columns' profiles summarised, key
+//! (`max_tokens`, [`DEFAULT_TOKENS`] by default, at most [`MAX_TOKENS`], as the siblings'
+//! offline proxy counts them, [`estimate_tokens`]: round 61) -- the workbook's head, its
+//! sheets with their columns' widths, every region with its columns' profiles summarised, key
 //! columns and sample rows, the blocks whose header is not detected, the names that are not
 //! ranges and the problems -- a workbook too big for it losing, level by level, its second
 //! sample row, then columns past the first ones (`more_columns`: always their count and
 //! names, every name, then the first [`FEW_ITEMS`]: round 61), then the problems,
-//! blocks and names past the first few, then every column, then regions; `cut` says what
-//! was left out and `next` the tool that gives it.
+//! blocks, names and widths past the first few, then every column, then the regions that are
+//! not tables (the tables, listed first, are never cut: round 61); `cut` says what was left
+//! out and `next` the tool or target that gives it.
 //!
 //! Must not: give a cell's content but as a read returns it (text cut at [`SAMPLE_TEXT`]
 //! characters).
 
 mod gather;
+pub(crate) mod properties;
 
 pub(super) use self::gather::name_text;
-use self::gather::{gather, problem, Found, Gathered, Sampled, SAMPLE_ROWS};
+use self::gather::{gather, problem, Found, Gathered, Sampled, Widths, SAMPLE_ROWS};
 use super::size::size;
 use crate::call::BookCall;
 use ooxml_base::pyfmt::{general, repr_float, round2};
@@ -27,6 +30,9 @@ use serde_json::{Map, Value};
 
 /// The catalogue's token target ("about 3,000 tokens").
 const DEFAULT_TOKENS: usize = 3000;
+/// The largest token target a call may set (`max_tokens`'s maximum: 0.1's
+/// `catalogue(max_tokens=60000)`).
+const MAX_TOKENS: usize = 60_000;
 /// Text in a sample, a value list or an allowed list is cut at this many characters.
 const SAMPLE_TEXT: usize = 40;
 /// The most allowed values a column's summary shows per validation list.
@@ -40,16 +46,22 @@ const NEXT: [(&str, &str); 2] = [
     ("columns", "xlsx_profile gives a region's every column"),
     ("sample_rows", "xlsx_read gives its rows"),
 ];
+/// What a cut catalogue says beside [`NEXT`] while its target is below [`MAX_TOKENS`].
+const LARGER: &str = "describe with a larger max_tokens (at most 60000) gives more";
 
 /// `describe`'s handler for a workbook (see the module's notes).
 ///
 /// # Errors
 /// The workbook's parts unreadable, or a region that cannot be read.
-pub(crate) fn describe(_: &Describe, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub(crate) fn describe(args: &Describe, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
     let found = gather(call)?;
+    let max_tokens = args
+        .max_tokens
+        .and_then(|n| usize::try_from(n).ok())
+        .map_or(DEFAULT_TOKENS, |n| n.min(MAX_TOKENS));
     let mut data = Map::new();
     data.insert("name".into(), Value::from(call.name));
-    data.extend(catalogue(&found, DEFAULT_TOKENS));
+    data.extend(catalogue(&found, max_tokens));
     let mut done = Done::new(format!("Described {}", call.name));
     done.data = Some(Value::Object(data));
     Ok(done)
@@ -73,7 +85,7 @@ fn estimate_tokens(data: &Map<String, Value>) -> usize {
 fn catalogue(found: &Gathered, max_tokens: usize) -> Map<String, Value> {
     let mut data = Map::new();
     for level in Levels::new(found, max_tokens) {
-        data = render(found, &level);
+        data = render(found, &level, max_tokens);
         if estimate_tokens(&data) <= max_tokens {
             return data;
         }
@@ -89,9 +101,9 @@ struct Level {
     samples: usize,
     /// Every name of the columns not summarised (else the first [`FEW_ITEMS`]).
     column_names: bool,
-    /// Problems, unclear blocks and names shown (`None`: all).
+    /// Problems, unclear blocks, names and each sheet's widths shown (`None`: all).
     items: Option<usize>,
-    /// Regions shown (`None`: all).
+    /// Regions shown (`None`: all; never fewer than the tables).
     regions: Option<usize>,
     /// The regions, from the first, that get `columns` summaries; the rest none.
     summarised: Option<usize>,
@@ -161,7 +173,7 @@ impl<'g> Levels<'g> {
     }
 
     fn fits(&self, level: &Level) -> bool {
-        estimate_tokens(&render(self.found, level)) <= self.max_tokens
+        estimate_tokens(&render(self.found, level, self.max_tokens)) <= self.max_tokens
     }
 
     /// The largest `n` from `low` to `high` whose level fits (the estimate grows with `n`),
@@ -222,12 +234,14 @@ impl Iterator for Levels<'_> {
                 }),
                 7 => Some(Level::bare(None, None)),
                 8 => Some(Level::bare(Some(FEW_ITEMS), None)),
-                9 if self.regions > 1 => {
-                    self.regions /= 2;
+                9 if self.regions > self.found.tables.max(1) => {
+                    // The regions past the tables halved; the tables are never cut.
+                    let tables = self.found.tables;
+                    self.regions = tables + (self.regions - tables) / 2;
                     self.step = 9;
                     Some(Level::bare(Some(FEW_ITEMS), Some(self.regions)))
                 }
-                9 => Some(Level::bare(Some(0), Some(0))),
+                9 => Some(Level::bare(Some(0), Some(self.found.tables))),
                 _ => return None,
             };
             if found.is_some() {
@@ -237,12 +251,23 @@ impl Iterator for Levels<'_> {
     }
 }
 
-/// What was gathered, shown at `level` (0.1's `_render`).
-fn render(found: &Gathered, level: &Level) -> Map<String, Value> {
+/// What was gathered, shown at `level` (0.1's `_render`), `max_tokens` the call's target.
+fn render(found: &Gathered, level: &Level, max_tokens: usize) -> Map<String, Value> {
     let mut out = found.head.clone();
-    out.insert("sheets".into(), Value::Array(found.sheets.clone()));
+    let mut widths_cut = 0;
+    let sheets = found
+        .sheets
+        .iter()
+        .zip(&found.widths)
+        .map(|(sheet, widths)| {
+            let shown = level.items.map_or(widths.runs.len(), |n| n.min(widths.runs.len()));
+            widths_cut += widths.runs.len() - shown;
+            with_widths(sheet, widths, shown)
+        })
+        .collect();
+    out.insert("sheets".into(), Value::Array(sheets));
     let regions = match level.regions {
-        Some(n) => found.regions.get(..n).unwrap_or(&found.regions[..]),
+        Some(n) => found.regions.get(..n.max(found.tables)).unwrap_or(&found.regions[..]),
         None => &found.regions[..],
     };
     out.insert(
@@ -282,11 +307,17 @@ fn render(found: &Gathered, level: &Level) -> Map<String, Value> {
     if regions.len() < found.regions.len() {
         cut.insert("regions".into(), Value::from(found.regions.len() - regions.len()));
     }
-    let hints: Vec<&str> = NEXT
+    if widths_cut > 0 {
+        cut.insert("widths".into(), Value::from(widths_cut));
+    }
+    let mut hints: Vec<&str> = NEXT
         .iter()
         .filter(|(key, _)| cut.contains_key(*key))
         .map(|(_, hint)| *hint)
         .collect();
+    if !cut.is_empty() && max_tokens < MAX_TOKENS {
+        hints.push(LARGER);
+    }
     if !hints.is_empty() {
         cut.insert("next".into(), Value::from(hints.join("; ")));
     }
@@ -294,6 +325,20 @@ fn render(found: &Gathered, level: &Level) -> Map<String, Value> {
         out.insert("cut".into(), Value::Object(cut));
     }
     out
+}
+
+/// A sheet's item with the first `shown` of its column widths (`widths`, none: no field).
+fn with_widths(sheet: &Value, widths: &Widths, shown: usize) -> Value {
+    let (Value::Object(item), false) = (sheet, widths.runs.is_empty()) else {
+        return sheet.clone();
+    };
+    let mut item = item.clone();
+    let runs: Map<String, Value> = widths.runs.iter().take(shown).cloned().collect();
+    item.insert("widths".into(), Value::Object(runs));
+    if widths.stored {
+        item.insert("widths_stored".into(), Value::Bool(true));
+    }
+    Value::Object(item)
 }
 
 /// A region as the catalogue shows it, `shown` of its columns summarised (0.1's `_region`).

@@ -10,8 +10,7 @@ pub enum Delimiter {
     /// Found in the export: a `sep=` first line (as Excel writes one), else the one of `,`,
     /// `;` and tab that splits the first records alike.
     ///
-    /// Excel itself splits a CSV on the system's list separator: this reads the data
-    /// instead, on purpose, as exports from several locales arrive at one host.
+    /// The data says it, not the host: exports from several locales arrive at one host.
     #[default]
     Auto,
     /// `,`.
@@ -67,6 +66,8 @@ pub enum ReadAs {
     EpochSeconds,
     /// Integers counting milliseconds since 1970-01-01 UTC, read as UTC timestamps.
     EpochMillis,
+    /// Times of day without a date (`10:30`, `10:30:15.25`, `1:30 PM`).
+    Time,
 }
 
 /// A host's reading of one column, over what the import would detect. A field left `None`
@@ -84,6 +85,9 @@ pub struct ColumnRead {
     pub decimal: Option<char>,
     /// The order of day and month.
     pub date_order: Option<DateOrder>,
+    /// The first year of the century a two-digit year falls in (`1950`: `50` is 1950, `49`
+    /// is 2049). Detected: 1969, POSIX's window.
+    pub two_digit_years_from: Option<i32>,
 }
 
 impl ColumnRead {
@@ -96,6 +100,7 @@ impl ColumnRead {
             as_type: None,
             decimal: None,
             date_order: None,
+            two_digit_years_from: None,
         }
     }
 
@@ -111,14 +116,21 @@ impl ColumnRead {
 pub enum ReadBy {
     /// Its values: they read one way only.
     Data,
-    /// The import's locale: they read both ways.
+    /// Another column of the export: its values read one way only, and no column of the
+    /// export reads the other way (an export is written in one locale).
+    File,
+    /// The import's own reading ([`super::Import::decimal`], [`super::Import::date_order`]).
+    Import,
+    /// The user's locale the caller gave ([`super::Import::user_locale`]): nothing in the
+    /// export settled it. Its tag is in the `_from` field.
     Locale,
     /// The import's schema.
     Schema,
 }
 
 /// A column whose values read both ways, the readings giving different values: the first
-/// such value.
+/// such value. Unless a schema, the import or another column of the export settled it, the
+/// column is text.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ambiguity {
     /// `decimal` or `date_order`.
@@ -127,6 +139,13 @@ pub struct Ambiguity {
     pub record: u64,
     /// That value (its first 32 bytes).
     pub value: String,
+    /// The readings the values allow: `.` and `,`, or `dmy` and `mdy`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allows: Vec<String>,
+    /// Other columns of the export read one way and others the other way: they settle
+    /// nothing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub file_conflict: bool,
 }
 
 /// How an import read one column, kept in the column's metadata (`ooxml-data.reading`).
@@ -145,19 +164,40 @@ pub struct ColumnReading {
     /// Who chose it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decimal_by: Option<ReadBy>,
+    /// The column whose values chose it, when another's did ([`ReadBy::File`]): its name,
+    /// after its table's and a `/` when it is in another table; the locale's tag when the
+    /// user's locale did ([`ReadBy::Locale`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decimal_from: Option<String>,
     /// Its dates' order, where it had dates written day or month first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub date_order: Option<DateOrder>,
     /// Who chose it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub date_order_by: Option<ReadBy>,
+    /// The column whose values chose it, as [`ColumnReading::decimal_from`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date_order_from: Option<String>,
+    /// Some of its dates had a two-digit year: the first year of the century they were
+    /// read in (1969, POSIX's window, unless a schema said otherwise).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub two_digit_years_from: Option<i32>,
     /// The readings the column's values allowed both ways, with different values: the
-    /// choice is the locale's or the schema's, and it may be wrong.
+    /// column is text, unless a schema, the import or another column settled it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ambiguous: Vec<Ambiguity>,
     /// The schema's type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub as_type: Option<ReadAs>,
+    /// Its numbers were written with this currency symbol, every one of them; the symbol
+    /// is kept here and the amounts are numbers. (A column of several symbols, or of
+    /// amounts with and without one, is text.)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currency: Option<String>,
+    /// A schema read a column of several currency symbols, or of amounts with and without
+    /// one, as numbers: `currency` is the first symbol.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mixed_currency: bool,
     /// Some of its numbers were percentages, read as hundredths.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub percent: bool,
@@ -170,7 +210,12 @@ pub struct ColumnReading {
     pub more_offsets: bool,
     /// Every value is an integer of the 21st century as seconds or milliseconds since
     /// 1970 (`epoch_seconds`, `epoch_millis`): the schema reads it as timestamps. It is
-    /// read as integers, as Excel reads it.
+    /// read as integers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub epoch_hint: Option<ReadAs>,
+    /// Every value is an integer that is a day of the calendar written `YYYYMMDD` (ISO
+    /// 8601's basic format): `date`. A schema's `as_type: date` reads it as dates; it is
+    /// read as integers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date_hint: Option<ReadAs>,
 }

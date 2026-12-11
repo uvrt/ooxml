@@ -3,6 +3,7 @@
 use super::*;
 use crate::comments::without_unused_authors;
 use crate::Deck;
+use ooxml_opc::write::with_relationship;
 use ooxml_opc::Limits;
 
 const SAMPLE: &[u8] = include_bytes!("../../../ooxml-oracle/frozen/pptx2svg/decks/vrt/sample.pptx");

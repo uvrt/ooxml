@@ -38,7 +38,7 @@ on Azure OpenAI's Responses API.
 | Group | Tools |
 | --- | --- |
 | `core` (always loaded) | `open_document`, `undo`, `batch`, `read_batch`, `describe`, `find_text`, `save_document`, `xlsx_read`, `xlsx_profile`, `xlsx_query`, `xlsx_derive`, `xlsx_compare`, `xlsx_validate_data` |
-| `shared_misc` | `close_document`, `read_blob` |
+| `shared_misc` | `close_document`, `read_blob`, `set_properties` |
 | `xlsx_edit` (E3, E4, E5) | `xlsx_set_cells`, `xlsx_write_table`, `xlsx_manage_sheets` |
 | `xlsx_format` (E7) | `xlsx_format`: font, fill, border, alignment, number format, locked, `like` or a named `style`, column `width` or `fit` (Excel's AutoFit, measured), row `height`, `freeze`, `gridlines` |
 | `xlsx_trace` (round 31) | `xlsx_trace`: rows of a table or dataset, each with the rows it rests on and why (`source`, `names` by key, `lists` its key), every value in full, within a size budget, what did not fit listed |
@@ -134,6 +134,23 @@ a referent on one is counted (`referents_withheld`). The workbook's structure lo
 protected sheet (for `clear`) and the host's write policy (a sheet covered whole) refuse
 before anything changes. Sent non-strict (the strict set stays `xlsx_set_cells`). Merged
 cells (`Workbook.merge`, `unmerge`) are host calls only.
+
+**Notes** (round 61). An item's `comment: {text, author}` writes the cell's note, with or
+without a value, in the same step: replaced where the cell has one (its author kept unless
+given), `text: ""` removing it; written as Excel writes a note (the comments part, its VML
+shape beside the cell, `legacyDrawing`), and read back by `xlsx_read comments=true`. The reply's
+`notes` lists the cells `added`, `replaced`, `removed`, `unchanged` and `absent`. A note is
+written by a cell's address only; a threaded comment's cell, and a sheet protected with its
+objects, are refused.
+
+**Properties** (round 61). `set_properties` sets a workbook's `title`, `author` and `subject`,
+and its custom properties (`custom`: each a `name` and one of `text`, `number`, `bool` or
+`date`; none removes it; names compare case aside) through the one writer decks use, and
+returns the properties as they now are; `describe` shows them (`properties`, custom ones with
+their `type`). `language` is refused: a workbook has no editing language. `refresh_pivots: true`
+marks the PivotTables' caches (all, or `pivots` by name) to be refreshed when Excel opens the
+file -- Excel for Windows refreshes them; Excel for Mac keeps the flag but does not refresh --
+and `false` takes the mark away; a workbook without PivotTables is refused (`no_pivot`).
 
 **Text XML cannot carry** (R63b). `xlsx_set_cells` writes text holding control characters
 (and a carriage return, and text that reads as an `_xHHHH_` escape) as Excel writes it,
@@ -464,10 +481,16 @@ cursor for the rest. The ones a workbook meets:
 | `max_list_items` | 50 | rows, matches, differences or problems on one page |
 | `max_datasets`, `max_dataset_cells` | 50, 50,000 | datasets in a session; values in one |
 
-And the tools' own: `describe` targets about 3,000 tokens and names what it left for
-`xlsx_profile` (a region's columns past those it summarises are `more_columns`, always
+And the tools' own: `describe` targets about 3,000 tokens, or its `max_tokens` (1,000 to
+60,000: the whole catalogue, every region and column, when it fits), and names what it left
+for `xlsx_profile` (a region's columns past those it summarises are `more_columns`, always
 `{"count": n, "names": [...]}`: every name, or the first five when the catalogue is
-tight); `xlsx_read` gives 50 rows by default and at most 500, and `xlsx_read`
+tight). It lists the tables first, Excel's and then the declared ones, and never cuts them:
+a tight catalogue leaves out detected regions only, and in the end gives a table by its name,
+range and rows alone. Each sheet's `widths` are the widths its columns are given, by run
+(`{"B:B": 42}`), in characters as `xlsx_format`'s `width` takes them (given back, the same
+width); `xlsx_format` with `like` on whole columns gives them the width of the
+cell's column too. `xlsx_read` gives 50 rows by default and at most 500, and `xlsx_read`
 and `xlsx_query` cut a cell's text at 2,000 characters unless `text_chars` says otherwise
 (`cut.text` names the cells, the longest one's length and the call that gives them in
 full, paged); `xlsx_derive` keeps

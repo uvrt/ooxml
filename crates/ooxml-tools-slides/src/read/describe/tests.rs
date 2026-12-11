@@ -20,7 +20,15 @@ fn a_deck_is_described_as_0_1_describes_it() {
     let deck = Deck::read(Package::open(Arc::from(DECK), &Limits::default()).unwrap()).unwrap();
     let arguments = Map::new();
     let call = DeckCall::bare(&deck, "describe", &arguments);
-    let done = describe(&Describe { doc: "d1".into() }, &call, &Never).unwrap();
+    let done = describe(
+        &Describe {
+            doc: "d1".into(),
+            max_tokens: None,
+        },
+        &call,
+        &Never,
+    )
+    .unwrap();
     assert_eq!(done.summary, "1 slide(s), 1 layout(s)");
     let data = done.data.unwrap();
     assert_eq!(

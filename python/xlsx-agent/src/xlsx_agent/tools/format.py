@@ -79,9 +79,10 @@ TOOL_HINTS = {
     "xlsx_check_data": "xlsx_validate_data",
 }
 
-#: Claude's strict mode fits only some tools; the read tools have few optional parameters
-#: and need no order yet (``describe`` has none).
-STRICT_FIRST: tuple[str, ...] = ()
+#: Claude's strict mode fits only some tools (24 optional parameters in all): xlsx_set_cells
+#: first, as 0.1 sent it; set_properties (round 61), whose options would not fit beside it, is
+#: sent non-strict.
+STRICT_FIRST: tuple[str, ...] = ("xlsx_set_cells",)
 
 #: A compound file's signature ([MS-CFB]: a ``.xls`` or an encrypted workbook), and a bare BIFF
 #: file's first record.

@@ -1,0 +1,2711 @@
+{
+ "_about": "What Excel for Mac makes of a CSV it opens, per locale Excel was started in (-AppleLocale for the run): each cell's stored value, type (n: number or date serial, s/str/inlineStr: text, b: boolean) and number format, of made-up files: delimiters, values (one quoted value per line, in VALUES order) and per_cell; conversions: values of Excel's automatic data conversion, each alone under en_US, with the outcome where Excel did not save (its question whether to convert, not answered). Regenerate with python crates/ooxml-oracle/excel/probes/csv_open_probe.py.",
+ "excel": "16.106",
+ "locales": {
+  "en_US": {
+   "comma": {
+    "A1": {
+     "value": "a",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "B1": {
+     "value": "b",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "C1": {
+     "value": "c",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "A2": {
+     "value": "1",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    "B2": {
+     "value": "2",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    "C2": {
+     "value": "3",
+     "type": "n",
+     "format": "builtin 0"
+    }
+   },
+   "semicolon": {
+    "A1": {
+     "value": "a;b;c",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "A2": {
+     "value": "1;2;3",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   },
+   "tab": {
+    "A1": {
+     "value": "a\tb\tc",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "A2": {
+     "value": "1\t2\t3",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   },
+   "sep_line": {
+    "A1": {
+     "value": "a",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "B1": {
+     "value": "b",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "C1": {
+     "value": "c",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "A2": {
+     "value": "1",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    "B2": {
+     "value": "2",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    "C2": {
+     "value": "3",
+     "type": "n",
+     "format": "builtin 0"
+    }
+   },
+   "per_cell": {
+    "A1": {
+     "value": "46085",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    "A2": {
+     "value": "13/04/2026",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   },
+   "values": [
+    {
+     "text": "1,234.56",
+     "value": "1234.56",
+     "type": "n",
+     "format": "builtin 4"
+    },
+    {
+     "text": "1.234,56",
+     "value": "1.234,56",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1 234,56",
+     "value": "1 234,56",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1 234,56",
+     "value": "1 234,56",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1 234,56",
+     "value": "1 234,56",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1,234",
+     "value": "1234",
+     "type": "n",
+     "format": "builtin 3"
+    },
+    {
+     "text": "1.234",
+     "value": "1.234",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1,234,567",
+     "value": "1234567",
+     "type": "n",
+     "format": "builtin 3"
+    },
+    {
+     "text": "1.234.567",
+     "value": "1.234.567",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "(12.5)",
+     "value": "-12.5",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "(12,5)",
+     "value": "(12,5)",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "12-",
+     "value": "12-",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "-12",
+     "value": "-12",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "+12",
+     "value": "12",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "12%",
+     "value": "0.12",
+     "type": "n",
+     "format": "builtin 9"
+    },
+    {
+     "text": "12,5 %",
+     "value": "12,5 %",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "12.5 %",
+     "value": "0.125",
+     "type": "n",
+     "format": "builtin 10"
+    },
+    {
+     "text": "12,5%",
+     "value": "12,5%",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": " 42 ",
+     "value": "42",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": " 1,5 ",
+     "value": " 1,5 ",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": ".5",
+     "value": "0.5",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": ",5",
+     "value": ",5",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "-.5",
+     "value": "-0.5",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "3.",
+     "value": "3",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "5,",
+     "value": "5,",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1,23",
+     "value": "1,23",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1.2.3",
+     "value": "1.2.3",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "$12",
+     "value": "12",
+     "type": "n",
+     "format": "\"$\"#,##0_);[Red]\\(\"$\"#,##0\\)"
+    },
+    {
+     "text": "€ 12",
+     "value": "12",
+     "type": "n",
+     "format": "[$€-2]\\ #,##0;[Red]\\-[$€-2]\\ #,##0"
+    },
+    {
+     "text": "1775000000",
+     "value": "1775000000",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1775000000000",
+     "value": "1775000000000",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "03/04/2026",
+     "value": "46085",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "13/04/2026",
+     "value": "13/04/2026",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "04/13/2026",
+     "value": "46125",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "3.4.2026",
+     "value": "3.4.2026",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "03.04.2026",
+     "value": "03.04.2026",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "03-04-2026",
+     "value": "46085",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "2026/04/03",
+     "value": "46115",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "2026.04.03",
+     "value": "2026.04.03",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "2026-4-3",
+     "value": "46115",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "2026-04-03",
+     "value": "46115",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/26",
+     "value": "46085",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/29",
+     "value": "47181",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/30",
+     "value": "47546",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/49",
+     "value": "54486",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/50",
+     "value": "18326",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": " 03/04/2026 ",
+     "value": " 03/04/2026 ",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "03/04/2026 13:45",
+     "value": "46085.572916666664",
+     "type": "n",
+     "format": "builtin 22"
+    },
+    {
+     "text": "03/04/2026 1:45 PM",
+     "value": "46085.572916666664",
+     "type": "n",
+     "format": "builtin 22"
+    },
+    {
+     "text": "03/04/2026 13:45:10.250",
+     "value": "46085.573035300928",
+     "type": "n",
+     "format": "builtin 47"
+    },
+    {
+     "text": "2026-04-03 13:45",
+     "value": "46115.572916666664",
+     "type": "n",
+     "format": "builtin 22"
+    },
+    {
+     "text": "2026-04-03T13:45:00",
+     "value": "2026-04-03T13:45:00",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "2026-04-03T13:45:00+02:00",
+     "value": "2026-04-03T13:45:00+02:00",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1.5",
+     "value": "1.5",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "5 Jan 2026",
+     "value": "46027",
+     "type": "n",
+     "format": "builtin 15"
+    },
+    {
+     "text": "10:30",
+     "value": "0.4375",
+     "type": "n",
+     "format": "builtin 20"
+    },
+    {
+     "text": "TRUE",
+     "value": "1",
+     "type": "b",
+     "format": "builtin 0"
+    },
+    {
+     "text": "WAHR",
+     "value": "WAHR",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "VRAI",
+     "value": "VRAI",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   ]
+  },
+  "en_GB": {
+   "comma": {
+    "A1": {
+     "value": "a",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "B1": {
+     "value": "b",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "C1": {
+     "value": "c",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "A2": {
+     "value": "1",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    "B2": {
+     "value": "2",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    "C2": {
+     "value": "3",
+     "type": "n",
+     "format": "builtin 0"
+    }
+   },
+   "semicolon": {
+    "A1": {
+     "value": "a;b;c",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "A2": {
+     "value": "1;2;3",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   },
+   "tab": {
+    "A1": {
+     "value": "a\tb\tc",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "A2": {
+     "value": "1\t2\t3",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   },
+   "sep_line": {
+    "A1": {
+     "value": "a",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "B1": {
+     "value": "b",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "C1": {
+     "value": "c",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "A2": {
+     "value": "1",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    "B2": {
+     "value": "2",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    "C2": {
+     "value": "3",
+     "type": "n",
+     "format": "builtin 0"
+    }
+   },
+   "per_cell": {
+    "A1": {
+     "value": "46085",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    "A2": {
+     "value": "13/04/2026",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   },
+   "values": [
+    {
+     "text": "1,234.56",
+     "value": "1234.56",
+     "type": "n",
+     "format": "builtin 4"
+    },
+    {
+     "text": "1.234,56",
+     "value": "1.234,56",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1 234,56",
+     "value": "1 234,56",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1 234,56",
+     "value": "1 234,56",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1 234,56",
+     "value": "1 234,56",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1,234",
+     "value": "1234",
+     "type": "n",
+     "format": "builtin 3"
+    },
+    {
+     "text": "1.234",
+     "value": "1.234",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1,234,567",
+     "value": "1234567",
+     "type": "n",
+     "format": "builtin 3"
+    },
+    {
+     "text": "1.234.567",
+     "value": "1.234.567",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "(12.5)",
+     "value": "-12.5",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "(12,5)",
+     "value": "(12,5)",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "12-",
+     "value": "12-",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "-12",
+     "value": "-12",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "+12",
+     "value": "12",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "12%",
+     "value": "0.12",
+     "type": "n",
+     "format": "builtin 9"
+    },
+    {
+     "text": "12,5 %",
+     "value": "12,5 %",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "12.5 %",
+     "value": "0.125",
+     "type": "n",
+     "format": "builtin 10"
+    },
+    {
+     "text": "12,5%",
+     "value": "12,5%",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": " 42 ",
+     "value": "42",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": " 1,5 ",
+     "value": " 1,5 ",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": ".5",
+     "value": "0.5",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": ",5",
+     "value": ",5",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "-.5",
+     "value": "-0.5",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "3.",
+     "value": "3",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "5,",
+     "value": "5,",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1,23",
+     "value": "1,23",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1.2.3",
+     "value": "1.2.3",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "$12",
+     "value": "12",
+     "type": "n",
+     "format": "\"£\"#,##0_);[Red]\\(\"£\"#,##0\\)"
+    },
+    {
+     "text": "€ 12",
+     "value": "12",
+     "type": "n",
+     "format": "[$€-2]\\ #,##0;[Red]\\-[$€-2]\\ #,##0"
+    },
+    {
+     "text": "1775000000",
+     "value": "1775000000",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1775000000000",
+     "value": "1775000000000",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "03/04/2026",
+     "value": "46085",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "13/04/2026",
+     "value": "13/04/2026",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "04/13/2026",
+     "value": "46125",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "3.4.2026",
+     "value": "3.4.2026",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "03.04.2026",
+     "value": "03.04.2026",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "03-04-2026",
+     "value": "46085",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "2026/04/03",
+     "value": "46115",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "2026.04.03",
+     "value": "2026.04.03",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "2026-4-3",
+     "value": "46115",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "2026-04-03",
+     "value": "46115",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/26",
+     "value": "46085",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/29",
+     "value": "47181",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/30",
+     "value": "47546",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/49",
+     "value": "54486",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/50",
+     "value": "18326",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": " 03/04/2026 ",
+     "value": " 03/04/2026 ",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "03/04/2026 13:45",
+     "value": "46085.572916666664",
+     "type": "n",
+     "format": "builtin 22"
+    },
+    {
+     "text": "03/04/2026 1:45 PM",
+     "value": "46085.572916666664",
+     "type": "n",
+     "format": "builtin 22"
+    },
+    {
+     "text": "03/04/2026 13:45:10.250",
+     "value": "46085.573035300928",
+     "type": "n",
+     "format": "builtin 47"
+    },
+    {
+     "text": "2026-04-03 13:45",
+     "value": "46115.572916666664",
+     "type": "n",
+     "format": "builtin 22"
+    },
+    {
+     "text": "2026-04-03T13:45:00",
+     "value": "2026-04-03T13:45:00",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "2026-04-03T13:45:00+02:00",
+     "value": "2026-04-03T13:45:00+02:00",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1.5",
+     "value": "1.5",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "5 Jan 2026",
+     "value": "46027",
+     "type": "n",
+     "format": "builtin 15"
+    },
+    {
+     "text": "10:30",
+     "value": "0.4375",
+     "type": "n",
+     "format": "builtin 20"
+    },
+    {
+     "text": "TRUE",
+     "value": "1",
+     "type": "b",
+     "format": "builtin 0"
+    },
+    {
+     "text": "WAHR",
+     "value": "WAHR",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "VRAI",
+     "value": "VRAI",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   ]
+  },
+  "nl_NL": {
+   "comma": {
+    "A1": {
+     "value": "a,b,c",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "A2": {
+     "value": "1,2,3",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   },
+   "semicolon": {
+    "A1": {
+     "value": "a;b;c",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "A2": {
+     "value": "1;2;3",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   },
+   "tab": {
+    "A1": {
+     "value": "a\tb\tc",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "A2": {
+     "value": "1\t2\t3",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   },
+   "sep_line": {
+    "A1": {
+     "value": "a",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "B1": {
+     "value": "b",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "C1": {
+     "value": "c",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "A2": {
+     "value": "1",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    "B2": {
+     "value": "2",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    "C2": {
+     "value": "3",
+     "type": "n",
+     "format": "builtin 0"
+    }
+   },
+   "per_cell": {
+    "A1": {
+     "value": "46085",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    "A2": {
+     "value": "13/04/2026",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   },
+   "values": [
+    {
+     "text": "1,234.56",
+     "value": "1234.56",
+     "type": "n",
+     "format": "builtin 4"
+    },
+    {
+     "text": "1.234,56",
+     "value": "1.234,56",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1 234,56",
+     "value": "1 234,56",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1 234,56",
+     "value": "1 234,56",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1 234,56",
+     "value": "1 234,56",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1,234",
+     "value": "1234",
+     "type": "n",
+     "format": "builtin 3"
+    },
+    {
+     "text": "1.234",
+     "value": "1.234",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1,234,567",
+     "value": "1234567",
+     "type": "n",
+     "format": "builtin 3"
+    },
+    {
+     "text": "1.234.567",
+     "value": "1.234.567",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "(12.5)",
+     "value": "-12.5",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "(12,5)",
+     "value": "(12,5)",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "12-",
+     "value": "12-",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "-12",
+     "value": "-12",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "+12",
+     "value": "12",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "12%",
+     "value": "0.12",
+     "type": "n",
+     "format": "builtin 9"
+    },
+    {
+     "text": "12,5 %",
+     "value": "12,5 %",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "12.5 %",
+     "value": "0.125",
+     "type": "n",
+     "format": "builtin 10"
+    },
+    {
+     "text": "12,5%",
+     "value": "12,5%",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": " 42 ",
+     "value": "42",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": " 1,5 ",
+     "value": " 1,5 ",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": ".5",
+     "value": "0.5",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": ",5",
+     "value": ",5",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "-.5",
+     "value": "-0.5",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "3.",
+     "value": "3",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "5,",
+     "value": "5,",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1,23",
+     "value": "1,23",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1.2.3",
+     "value": "1.2.3",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "$12",
+     "value": "12",
+     "type": "n",
+     "format": "\"€\"\\ #,##0_);[Red]\\(\"€\"\\ #,##0\\)"
+    },
+    {
+     "text": "€ 12",
+     "value": "12",
+     "type": "n",
+     "format": "[$€-2]\\ #,##0;[Red]\\-[$€-2]\\ #,##0"
+    },
+    {
+     "text": "1775000000",
+     "value": "1775000000",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1775000000000",
+     "value": "1775000000000",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "03/04/2026",
+     "value": "46085",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "13/04/2026",
+     "value": "13/04/2026",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "04/13/2026",
+     "value": "46125",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "3.4.2026",
+     "value": "3.4.2026",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "03.04.2026",
+     "value": "03.04.2026",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "03-04-2026",
+     "value": "46085",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "2026/04/03",
+     "value": "46115",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "2026.04.03",
+     "value": "2026.04.03",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "2026-4-3",
+     "value": "46115",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "2026-04-03",
+     "value": "46115",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/26",
+     "value": "46085",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/29",
+     "value": "47181",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/30",
+     "value": "47546",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/49",
+     "value": "54486",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/50",
+     "value": "18326",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": " 03/04/2026 ",
+     "value": " 03/04/2026 ",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "03/04/2026 13:45",
+     "value": "46085.572916666664",
+     "type": "n",
+     "format": "builtin 22"
+    },
+    {
+     "text": "03/04/2026 1:45 PM",
+     "value": "46085.572916666664",
+     "type": "n",
+     "format": "builtin 22"
+    },
+    {
+     "text": "03/04/2026 13:45:10.250",
+     "value": "46085.573035300928",
+     "type": "n",
+     "format": "builtin 47"
+    },
+    {
+     "text": "2026-04-03 13:45",
+     "value": "46115.572916666664",
+     "type": "n",
+     "format": "builtin 22"
+    },
+    {
+     "text": "2026-04-03T13:45:00",
+     "value": "2026-04-03T13:45:00",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "2026-04-03T13:45:00+02:00",
+     "value": "2026-04-03T13:45:00+02:00",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1.5",
+     "value": "1.5",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "5 Jan 2026",
+     "value": "46027",
+     "type": "n",
+     "format": "builtin 15"
+    },
+    {
+     "text": "10:30",
+     "value": "0.4375",
+     "type": "n",
+     "format": "builtin 20"
+    },
+    {
+     "text": "TRUE",
+     "value": "1",
+     "type": "b",
+     "format": "builtin 0"
+    },
+    {
+     "text": "WAHR",
+     "value": "WAHR",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "VRAI",
+     "value": "VRAI",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   ]
+  },
+  "de_DE": {
+   "comma": {
+    "A1": {
+     "value": "a,b,c",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "A2": {
+     "value": "1,2,3",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   },
+   "semicolon": {
+    "A1": {
+     "value": "a;b;c",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "A2": {
+     "value": "1;2;3",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   },
+   "tab": {
+    "A1": {
+     "value": "a\tb\tc",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "A2": {
+     "value": "1\t2\t3",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   },
+   "sep_line": {
+    "A1": {
+     "value": "a",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "B1": {
+     "value": "b",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "C1": {
+     "value": "c",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "A2": {
+     "value": "1",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    "B2": {
+     "value": "2",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    "C2": {
+     "value": "3",
+     "type": "n",
+     "format": "builtin 0"
+    }
+   },
+   "per_cell": {
+    "A1": {
+     "value": "46085",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    "A2": {
+     "value": "13/04/2026",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   },
+   "values": [
+    {
+     "text": "1,234.56",
+     "value": "1234.56",
+     "type": "n",
+     "format": "builtin 4"
+    },
+    {
+     "text": "1.234,56",
+     "value": "1.234,56",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1 234,56",
+     "value": "1 234,56",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1 234,56",
+     "value": "1 234,56",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1 234,56",
+     "value": "1 234,56",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1,234",
+     "value": "1234",
+     "type": "n",
+     "format": "builtin 3"
+    },
+    {
+     "text": "1.234",
+     "value": "1.234",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1,234,567",
+     "value": "1234567",
+     "type": "n",
+     "format": "builtin 3"
+    },
+    {
+     "text": "1.234.567",
+     "value": "1.234.567",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "(12.5)",
+     "value": "-12.5",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "(12,5)",
+     "value": "(12,5)",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "12-",
+     "value": "12-",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "-12",
+     "value": "-12",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "+12",
+     "value": "12",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "12%",
+     "value": "0.12",
+     "type": "n",
+     "format": "builtin 9"
+    },
+    {
+     "text": "12,5 %",
+     "value": "12,5 %",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "12.5 %",
+     "value": "0.125",
+     "type": "n",
+     "format": "builtin 10"
+    },
+    {
+     "text": "12,5%",
+     "value": "12,5%",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": " 42 ",
+     "value": "42",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": " 1,5 ",
+     "value": " 1,5 ",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": ".5",
+     "value": "0.5",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": ",5",
+     "value": ",5",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "-.5",
+     "value": "-0.5",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "3.",
+     "value": "3",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "5,",
+     "value": "5,",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1,23",
+     "value": "1,23",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1.2.3",
+     "value": "1.2.3",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "$12",
+     "value": "12",
+     "type": "n",
+     "format": "#,##0\\ \"€\";[Red]\\-#,##0\\ \"€\""
+    },
+    {
+     "text": "€ 12",
+     "value": "12",
+     "type": "n",
+     "format": "[$€-2]\\ #,##0;[Red]\\-[$€-2]\\ #,##0"
+    },
+    {
+     "text": "1775000000",
+     "value": "1775000000",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1775000000000",
+     "value": "1775000000000",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "03/04/2026",
+     "value": "46085",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "13/04/2026",
+     "value": "13/04/2026",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "04/13/2026",
+     "value": "46125",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "3.4.2026",
+     "value": "3.4.2026",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "03.04.2026",
+     "value": "03.04.2026",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "03-04-2026",
+     "value": "46085",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "2026/04/03",
+     "value": "46115",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "2026.04.03",
+     "value": "2026.04.03",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "2026-4-3",
+     "value": "46115",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "2026-04-03",
+     "value": "46115",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/26",
+     "value": "46085",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/29",
+     "value": "47181",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/30",
+     "value": "47546",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/49",
+     "value": "54486",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/50",
+     "value": "18326",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": " 03/04/2026 ",
+     "value": " 03/04/2026 ",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "03/04/2026 13:45",
+     "value": "46085.572916666664",
+     "type": "n",
+     "format": "builtin 22"
+    },
+    {
+     "text": "03/04/2026 1:45 PM",
+     "value": "46085.572916666664",
+     "type": "n",
+     "format": "builtin 22"
+    },
+    {
+     "text": "03/04/2026 13:45:10.250",
+     "value": "46085.573035300928",
+     "type": "n",
+     "format": "builtin 47"
+    },
+    {
+     "text": "2026-04-03 13:45",
+     "value": "46115.572916666664",
+     "type": "n",
+     "format": "builtin 22"
+    },
+    {
+     "text": "2026-04-03T13:45:00",
+     "value": "2026-04-03T13:45:00",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "2026-04-03T13:45:00+02:00",
+     "value": "2026-04-03T13:45:00+02:00",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1.5",
+     "value": "1.5",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "5 Jan 2026",
+     "value": "46027",
+     "type": "n",
+     "format": "builtin 15"
+    },
+    {
+     "text": "10:30",
+     "value": "0.4375",
+     "type": "n",
+     "format": "builtin 20"
+    },
+    {
+     "text": "TRUE",
+     "value": "1",
+     "type": "b",
+     "format": "builtin 0"
+    },
+    {
+     "text": "WAHR",
+     "value": "WAHR",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "VRAI",
+     "value": "VRAI",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   ]
+  },
+  "fr_FR": {
+   "comma": {
+    "A1": {
+     "value": "a,b,c",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "A2": {
+     "value": "1,2,3",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   },
+   "semicolon": {
+    "A1": {
+     "value": "a;b;c",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "A2": {
+     "value": "1;2;3",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   },
+   "tab": {
+    "A1": {
+     "value": "a\tb\tc",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "A2": {
+     "value": "1\t2\t3",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   },
+   "sep_line": {
+    "A1": {
+     "value": "a",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "B1": {
+     "value": "b",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "C1": {
+     "value": "c",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "A2": {
+     "value": "1",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    "B2": {
+     "value": "2",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    "C2": {
+     "value": "3",
+     "type": "n",
+     "format": "builtin 0"
+    }
+   },
+   "per_cell": {
+    "A1": {
+     "value": "46085",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    "A2": {
+     "value": "13/04/2026",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   },
+   "values": [
+    {
+     "text": "1,234.56",
+     "value": "1234.56",
+     "type": "n",
+     "format": "builtin 4"
+    },
+    {
+     "text": "1.234,56",
+     "value": "1.234,56",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1 234,56",
+     "value": "1 234,56",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1 234,56",
+     "value": "1 234,56",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1 234,56",
+     "value": "1 234,56",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1,234",
+     "value": "1234",
+     "type": "n",
+     "format": "builtin 3"
+    },
+    {
+     "text": "1.234",
+     "value": "1.234",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1,234,567",
+     "value": "1234567",
+     "type": "n",
+     "format": "builtin 3"
+    },
+    {
+     "text": "1.234.567",
+     "value": "1.234.567",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "(12.5)",
+     "value": "-12.5",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "(12,5)",
+     "value": "(12,5)",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "12-",
+     "value": "12-",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "-12",
+     "value": "-12",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "+12",
+     "value": "12",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "12%",
+     "value": "0.12",
+     "type": "n",
+     "format": "builtin 9"
+    },
+    {
+     "text": "12,5 %",
+     "value": "12,5 %",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "12.5 %",
+     "value": "0.125",
+     "type": "n",
+     "format": "builtin 10"
+    },
+    {
+     "text": "12,5%",
+     "value": "12,5%",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": " 42 ",
+     "value": "42",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": " 1,5 ",
+     "value": " 1,5 ",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": ".5",
+     "value": "0.5",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": ",5",
+     "value": ",5",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "-.5",
+     "value": "-0.5",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "3.",
+     "value": "3",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "5,",
+     "value": "5,",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1,23",
+     "value": "1,23",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1.2.3",
+     "value": "1.2.3",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "$12",
+     "value": "12",
+     "type": "n",
+     "format": "#,##0\\ \"€\"_);[Red]\\(#,##0\\ \"€\"\\)"
+    },
+    {
+     "text": "€ 12",
+     "value": "12",
+     "type": "n",
+     "format": "[$€-2]\\ #,##0;[Red]\\-[$€-2]\\ #,##0"
+    },
+    {
+     "text": "1775000000",
+     "value": "1775000000",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1775000000000",
+     "value": "1775000000000",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "03/04/2026",
+     "value": "46085",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "13/04/2026",
+     "value": "13/04/2026",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "04/13/2026",
+     "value": "46125",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "3.4.2026",
+     "value": "3.4.2026",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "03.04.2026",
+     "value": "03.04.2026",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "03-04-2026",
+     "value": "46085",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "2026/04/03",
+     "value": "46115",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "2026.04.03",
+     "value": "2026.04.03",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "2026-4-3",
+     "value": "46115",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "2026-04-03",
+     "value": "46115",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/26",
+     "value": "46085",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/29",
+     "value": "47181",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/30",
+     "value": "47546",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/49",
+     "value": "54486",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/50",
+     "value": "18326",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": " 03/04/2026 ",
+     "value": " 03/04/2026 ",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "03/04/2026 13:45",
+     "value": "46085.572916666664",
+     "type": "n",
+     "format": "builtin 22"
+    },
+    {
+     "text": "03/04/2026 1:45 PM",
+     "value": "46085.572916666664",
+     "type": "n",
+     "format": "builtin 22"
+    },
+    {
+     "text": "03/04/2026 13:45:10.250",
+     "value": "46085.573035300928",
+     "type": "n",
+     "format": "builtin 47"
+    },
+    {
+     "text": "2026-04-03 13:45",
+     "value": "46115.572916666664",
+     "type": "n",
+     "format": "builtin 22"
+    },
+    {
+     "text": "2026-04-03T13:45:00",
+     "value": "2026-04-03T13:45:00",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "2026-04-03T13:45:00+02:00",
+     "value": "2026-04-03T13:45:00+02:00",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1.5",
+     "value": "1.5",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "5 Jan 2026",
+     "value": "46027",
+     "type": "n",
+     "format": "builtin 15"
+    },
+    {
+     "text": "10:30",
+     "value": "0.4375",
+     "type": "n",
+     "format": "builtin 20"
+    },
+    {
+     "text": "TRUE",
+     "value": "1",
+     "type": "b",
+     "format": "builtin 0"
+    },
+    {
+     "text": "WAHR",
+     "value": "WAHR",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "VRAI",
+     "value": "VRAI",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   ]
+  },
+  "ja_JP": {
+   "comma": {
+    "A1": {
+     "value": "a",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "B1": {
+     "value": "b",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "C1": {
+     "value": "c",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "A2": {
+     "value": "1",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    "B2": {
+     "value": "2",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    "C2": {
+     "value": "3",
+     "type": "n",
+     "format": "builtin 0"
+    }
+   },
+   "semicolon": {
+    "A1": {
+     "value": "a;b;c",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "A2": {
+     "value": "1;2;3",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   },
+   "tab": {
+    "A1": {
+     "value": "a\tb\tc",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "A2": {
+     "value": "1\t2\t3",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   },
+   "sep_line": {
+    "A1": {
+     "value": "a",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "B1": {
+     "value": "b",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "C1": {
+     "value": "c",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    "A2": {
+     "value": "1",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    "B2": {
+     "value": "2",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    "C2": {
+     "value": "3",
+     "type": "n",
+     "format": "builtin 0"
+    }
+   },
+   "per_cell": {
+    "A1": {
+     "value": "46085",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    "A2": {
+     "value": "13/04/2026",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   },
+   "values": [
+    {
+     "text": "1,234.56",
+     "value": "1234.56",
+     "type": "n",
+     "format": "builtin 4"
+    },
+    {
+     "text": "1.234,56",
+     "value": "1.234,56",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1 234,56",
+     "value": "1 234,56",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1 234,56",
+     "value": "1 234,56",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1 234,56",
+     "value": "1 234,56",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1,234",
+     "value": "1234",
+     "type": "n",
+     "format": "builtin 3"
+    },
+    {
+     "text": "1.234",
+     "value": "1.234",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1,234,567",
+     "value": "1234567",
+     "type": "n",
+     "format": "builtin 3"
+    },
+    {
+     "text": "1.234.567",
+     "value": "1.234.567",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "(12.5)",
+     "value": "-12.5",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "(12,5)",
+     "value": "(12,5)",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "12-",
+     "value": "12-",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "-12",
+     "value": "-12",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "+12",
+     "value": "12",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "12%",
+     "value": "0.12",
+     "type": "n",
+     "format": "builtin 9"
+    },
+    {
+     "text": "12,5 %",
+     "value": "12,5 %",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "12.5 %",
+     "value": "0.125",
+     "type": "n",
+     "format": "builtin 10"
+    },
+    {
+     "text": "12,5%",
+     "value": "12,5%",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": " 42 ",
+     "value": "42",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": " 1,5 ",
+     "value": " 1,5 ",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": ".5",
+     "value": "0.5",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": ",5",
+     "value": ",5",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "-.5",
+     "value": "-0.5",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "3.",
+     "value": "3",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "5,",
+     "value": "5,",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1,23",
+     "value": "1,23",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1.2.3",
+     "value": "1.2.3",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "$12",
+     "value": "12",
+     "type": "n",
+     "format": "\"¥\"#,##0;[Red]\"¥\"\\-#,##0"
+    },
+    {
+     "text": "€ 12",
+     "value": "12",
+     "type": "n",
+     "format": "[$€-2]\\ #,##0;[Red]\\-[$€-2]\\ #,##0"
+    },
+    {
+     "text": "1775000000",
+     "value": "1775000000",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1775000000000",
+     "value": "1775000000000",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "03/04/2026",
+     "value": "46085",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "13/04/2026",
+     "value": "13/04/2026",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "04/13/2026",
+     "value": "46125",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "3.4.2026",
+     "value": "3.4.2026",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "03.04.2026",
+     "value": "03.04.2026",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "03-04-2026",
+     "value": "46085",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "2026/04/03",
+     "value": "46115",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "2026.04.03",
+     "value": "2026.04.03",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "2026-4-3",
+     "value": "46115",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "2026-04-03",
+     "value": "46115",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/26",
+     "value": "46085",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/29",
+     "value": "47181",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/30",
+     "value": "47546",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/49",
+     "value": "54486",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": "03/04/50",
+     "value": "18326",
+     "type": "n",
+     "format": "builtin 14"
+    },
+    {
+     "text": " 03/04/2026 ",
+     "value": " 03/04/2026 ",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "03/04/2026 13:45",
+     "value": "46085.572916666664",
+     "type": "n",
+     "format": "builtin 22"
+    },
+    {
+     "text": "03/04/2026 1:45 PM",
+     "value": "46085.572916666664",
+     "type": "n",
+     "format": "builtin 22"
+    },
+    {
+     "text": "03/04/2026 13:45:10.250",
+     "value": "46085.573035300928",
+     "type": "n",
+     "format": "builtin 47"
+    },
+    {
+     "text": "2026-04-03 13:45",
+     "value": "46115.572916666664",
+     "type": "n",
+     "format": "builtin 22"
+    },
+    {
+     "text": "2026-04-03T13:45:00",
+     "value": "2026-04-03T13:45:00",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "2026-04-03T13:45:00+02:00",
+     "value": "2026-04-03T13:45:00+02:00",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "1.5",
+     "value": "1.5",
+     "type": "n",
+     "format": "builtin 0"
+    },
+    {
+     "text": "5 Jan 2026",
+     "value": "46027",
+     "type": "n",
+     "format": "builtin 15"
+    },
+    {
+     "text": "10:30",
+     "value": "0.4375",
+     "type": "n",
+     "format": "builtin 20"
+    },
+    {
+     "text": "TRUE",
+     "value": "1",
+     "type": "b",
+     "format": "builtin 0"
+    },
+    {
+     "text": "WAHR",
+     "value": "WAHR",
+     "type": "s",
+     "format": "builtin 0"
+    },
+    {
+     "text": "VRAI",
+     "value": "VRAI",
+     "type": "s",
+     "format": "builtin 0"
+    }
+   ]
+  }
+ },
+ "conversions": [
+  {
+   "text": "007",
+   "outcome": "error",
+   "detail": "a dialog with ['Convert', \"Don't Convert\"]"
+  },
+  {
+   "text": "9007199254740993",
+   "outcome": "error",
+   "detail": "a dialog with ['Convert', \"Don't Convert\"]"
+  },
+  {
+   "text": "1e3",
+   "outcome": "error",
+   "detail": "a dialog with ['Convert', \"Don't Convert\"]"
+  }
+ ]
+}
