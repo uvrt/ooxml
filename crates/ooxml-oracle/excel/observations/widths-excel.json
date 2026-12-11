@@ -1,0 +1,182 @@
+{
+ "what": "column widths per default font: the object model's column width (characters) and width (points) read back for stored widths, the stored width Excel writes for a column width given through the object model, and the default width (r61-close4)",
+ "excel": "16.106",
+ "locale": "en_US",
+ "stored": {
+  "A": 9.140625,
+  "B": 9.33,
+  "C": 12.7109375,
+  "D": 8.43,
+  "E": 8.5,
+  "F": 10.0,
+  "G": 12.83203125,
+  "H": 0.5,
+  "I": 1.5,
+  "J": 2.0,
+  "K": 15.5,
+  "L": 20.7109375,
+  "M": 50.7109375
+ },
+ "given": {
+  "N": 8.43,
+  "O": 10.0,
+  "P": 15.0,
+  "Q": 20.5,
+  "R": 50.0,
+  "S": 1.0,
+  "T": 0.5,
+  "U": 2.5
+ },
+ "fonts": {
+  "Calibri 11": {
+   "none": {
+    "sheetFormatPr_given": null,
+    "outcome": "ok",
+    "detail": "",
+    "saved": {"sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>", "cols": {"A": {"width": "9.1640625", "customWidth": "1"}, "B": {"width": "9.33203125", "customWidth": "1"}, "C": {"width": "12.6640625", "customWidth": "1"}, "D": {"width": "8.5", "customWidth": "1"}, "E": {"width": "8.5", "customWidth": "1"}, "F": {"width": "10", "customWidth": "1"}, "G": {"width": "12.83203125", "customWidth": "1"}, "H": {"width": "0.5", "customWidth": "1"}, "I": {"width": "1.5", "customWidth": "1"}, "J": {"width": "2", "customWidth": "1"}, "K": {"width": "15.5", "customWidth": "1"}, "L": {"width": "20.6640625", "customWidth": "1"}, "M": {"width": "50.6640625", "customWidth": "1"}, "N": {"width": "9.33203125", "customWidth": "1"}, "P": {"width": "15.83203125", "customWidth": "1"}, "Q": {"width": "21.33203125", "customWidth": "1"}, "R": {"width": "50.83203125", "customWidth": "1"}, "S": {"width": "1.83203125", "customWidth": "1"}, "T": {"width": "1", "customWidth": "1"}, "U": {"width": "3.33203125", "customWidth": "1"}}},
+    "read": {"A": {"column_width": 8.33, "points": 55.0}, "B": {"column_width": 8.5, "points": 56.0}, "C": {"column_width": 11.83, "points": 76.0}, "D": {"column_width": 7.67, "points": 51.0}, "E": {"column_width": 7.67, "points": 51.0}, "F": {"column_width": 9.17, "points": 60.0}, "G": {"column_width": 12.0, "points": 77.0}, "H": {"column_width": 0.27, "points": 3.0}, "I": {"column_width": 0.82, "points": 9.0}, "J": {"column_width": 1.17, "points": 12.0}, "K": {"column_width": 14.67, "points": 93.0}, "L": {"column_width": 19.83, "points": 124.0}, "M": {"column_width": 49.83, "points": 304.0}, "N": {"column_width": 8.5, "points": 56.0}, "O": {"column_width": 10.0, "points": 65.0}, "P": {"column_width": 15.0, "points": 95.0}, "Q": {"column_width": 20.5, "points": 128.0}, "R": {"column_width": 50.0, "points": 305.0}, "S": {"column_width": 1.0, "points": 11.0}, "T": {"column_width": 0.55, "points": 6.0}, "U": {"column_width": 2.5, "points": 20.0}, "V": {"column_width": 10.0, "points": 65.0}, "W": {"column_width": 10.0, "points": 65.0}, "X": {"column_width": 10.0, "points": 65.0}, "standard": 10.0}
+   },
+   "row_height_only": {
+    "sheetFormatPr_given": "<sheetFormatPr defaultRowHeight=\"15\"/>",
+    "outcome": "ok",
+    "detail": "",
+    "saved": {"sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultColWidth=\"8.83203125\" defaultRowHeight=\"15\" x14ac:dyDescent=\"0.2\"/>", "cols": {}},
+    "read": {"A": {"column_width": 8.0, "points": 53.0}, "B": {"column_width": 8.0, "points": 53.0}, "C": {"column_width": 8.0, "points": 53.0}, "D": {"column_width": 8.0, "points": 53.0}, "E": {"column_width": 8.0, "points": 53.0}, "F": {"column_width": 8.0, "points": 53.0}, "G": {"column_width": 8.0, "points": 53.0}, "H": {"column_width": 8.0, "points": 53.0}, "I": {"column_width": 8.0, "points": 53.0}, "J": {"column_width": 8.0, "points": 53.0}, "K": {"column_width": 8.0, "points": 53.0}, "L": {"column_width": 8.0, "points": 53.0}, "M": {"column_width": 8.0, "points": 53.0}, "N": {"column_width": 8.0, "points": 53.0}, "O": {"column_width": 8.0, "points": 53.0}, "P": {"column_width": 8.0, "points": 53.0}, "Q": {"column_width": 8.0, "points": 53.0}, "R": {"column_width": 8.0, "points": 53.0}, "S": {"column_width": 8.0, "points": 53.0}, "T": {"column_width": 8.0, "points": 53.0}, "U": {"column_width": 8.0, "points": 53.0}, "V": {"column_width": 8.0, "points": 53.0}, "W": {"column_width": 8.0, "points": 53.0}, "X": {"column_width": 8.0, "points": 53.0}, "standard": 8.0}
+   },
+   "base8": {
+    "sheetFormatPr_given": "<sheetFormatPr baseColWidth=\"8\" defaultRowHeight=\"15\"/>",
+    "outcome": "ok",
+    "detail": "",
+    "saved": {"sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultColWidth=\"8.83203125\" defaultRowHeight=\"15\" x14ac:dyDescent=\"0.2\"/>", "cols": {}},
+    "read": {"A": {"column_width": 8.0, "points": 53.0}, "B": {"column_width": 8.0, "points": 53.0}, "C": {"column_width": 8.0, "points": 53.0}, "D": {"column_width": 8.0, "points": 53.0}, "E": {"column_width": 8.0, "points": 53.0}, "F": {"column_width": 8.0, "points": 53.0}, "G": {"column_width": 8.0, "points": 53.0}, "H": {"column_width": 8.0, "points": 53.0}, "I": {"column_width": 8.0, "points": 53.0}, "J": {"column_width": 8.0, "points": 53.0}, "K": {"column_width": 8.0, "points": 53.0}, "L": {"column_width": 8.0, "points": 53.0}, "M": {"column_width": 8.0, "points": 53.0}, "N": {"column_width": 8.0, "points": 53.0}, "O": {"column_width": 8.0, "points": 53.0}, "P": {"column_width": 8.0, "points": 53.0}, "Q": {"column_width": 8.0, "points": 53.0}, "R": {"column_width": 8.0, "points": 53.0}, "S": {"column_width": 8.0, "points": 53.0}, "T": {"column_width": 8.0, "points": 53.0}, "U": {"column_width": 8.0, "points": 53.0}, "V": {"column_width": 8.0, "points": 53.0}, "W": {"column_width": 8.0, "points": 53.0}, "X": {"column_width": 8.0, "points": 53.0}, "standard": 8.0}
+   },
+   "default12": {
+    "sheetFormatPr_given": "<sheetFormatPr defaultColWidth=\"12.7109375\" defaultRowHeight=\"15\"/>",
+    "outcome": "ok",
+    "detail": "",
+    "saved": {"sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultColWidth=\"12.6640625\" defaultRowHeight=\"15\" x14ac:dyDescent=\"0.2\"/>", "cols": {}},
+    "read": {"A": {"column_width": 11.83, "points": 76.0}, "B": {"column_width": 11.83, "points": 76.0}, "C": {"column_width": 11.83, "points": 76.0}, "D": {"column_width": 11.83, "points": 76.0}, "E": {"column_width": 11.83, "points": 76.0}, "F": {"column_width": 11.83, "points": 76.0}, "G": {"column_width": 11.83, "points": 76.0}, "H": {"column_width": 11.83, "points": 76.0}, "I": {"column_width": 11.83, "points": 76.0}, "J": {"column_width": 11.83, "points": 76.0}, "K": {"column_width": 11.83, "points": 76.0}, "L": {"column_width": 11.83, "points": 76.0}, "M": {"column_width": 11.83, "points": 76.0}, "N": {"column_width": 11.83, "points": 76.0}, "O": {"column_width": 11.83, "points": 76.0}, "P": {"column_width": 11.83, "points": 76.0}, "Q": {"column_width": 11.83, "points": 76.0}, "R": {"column_width": 11.83, "points": 76.0}, "S": {"column_width": 11.83, "points": 76.0}, "T": {"column_width": 11.83, "points": 76.0}, "U": {"column_width": 11.83, "points": 76.0}, "V": {"column_width": 11.83, "points": 76.0}, "W": {"column_width": 11.83, "points": 76.0}, "X": {"column_width": 11.83, "points": 76.0}, "standard": 11.83}
+   }
+  },
+  "Aptos 11": {
+   "none": {
+    "sheetFormatPr_given": null,
+    "outcome": "ok",
+    "detail": "",
+    "saved": {"sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>", "cols": {"A": {"width": "9.1640625", "customWidth": "1"}, "B": {"width": "9.33203125", "customWidth": "1"}, "C": {"width": "12.6640625", "customWidth": "1"}, "D": {"width": "8.5", "customWidth": "1"}, "E": {"width": "8.5", "customWidth": "1"}, "F": {"width": "10", "customWidth": "1"}, "G": {"width": "12.83203125", "customWidth": "1"}, "H": {"width": "0.5", "customWidth": "1"}, "I": {"width": "1.5", "customWidth": "1"}, "J": {"width": "2", "customWidth": "1"}, "K": {"width": "15.5", "customWidth": "1"}, "L": {"width": "20.6640625", "customWidth": "1"}, "M": {"width": "50.6640625", "customWidth": "1"}, "N": {"width": "9.33203125", "customWidth": "1"}, "P": {"width": "15.83203125", "customWidth": "1"}, "Q": {"width": "21.33203125", "customWidth": "1"}, "R": {"width": "50.83203125", "customWidth": "1"}, "S": {"width": "1.83203125", "customWidth": "1"}, "T": {"width": "1", "customWidth": "1"}, "U": {"width": "3.33203125", "customWidth": "1"}}},
+    "read": {"A": {"column_width": 8.33, "points": 55.0}, "B": {"column_width": 8.5, "points": 56.0}, "C": {"column_width": 11.83, "points": 76.0}, "D": {"column_width": 7.67, "points": 51.0}, "E": {"column_width": 7.67, "points": 51.0}, "F": {"column_width": 9.17, "points": 60.0}, "G": {"column_width": 12.0, "points": 77.0}, "H": {"column_width": 0.27, "points": 3.0}, "I": {"column_width": 0.82, "points": 9.0}, "J": {"column_width": 1.17, "points": 12.0}, "K": {"column_width": 14.67, "points": 93.0}, "L": {"column_width": 19.83, "points": 124.0}, "M": {"column_width": 49.83, "points": 304.0}, "N": {"column_width": 8.5, "points": 56.0}, "O": {"column_width": 10.0, "points": 65.0}, "P": {"column_width": 15.0, "points": 95.0}, "Q": {"column_width": 20.5, "points": 128.0}, "R": {"column_width": 50.0, "points": 305.0}, "S": {"column_width": 1.0, "points": 11.0}, "T": {"column_width": 0.55, "points": 6.0}, "U": {"column_width": 2.5, "points": 20.0}, "V": {"column_width": 10.0, "points": 65.0}, "W": {"column_width": 10.0, "points": 65.0}, "X": {"column_width": 10.0, "points": 65.0}, "standard": 10.0}
+   },
+   "row_height_only": {
+    "sheetFormatPr_given": "<sheetFormatPr defaultRowHeight=\"15\"/>",
+    "outcome": "ok",
+    "detail": "",
+    "saved": {"sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultColWidth=\"8.83203125\" defaultRowHeight=\"15\" x14ac:dyDescent=\"0.2\"/>", "cols": {}},
+    "read": {"A": {"column_width": 8.0, "points": 53.0}, "B": {"column_width": 8.0, "points": 53.0}, "C": {"column_width": 8.0, "points": 53.0}, "D": {"column_width": 8.0, "points": 53.0}, "E": {"column_width": 8.0, "points": 53.0}, "F": {"column_width": 8.0, "points": 53.0}, "G": {"column_width": 8.0, "points": 53.0}, "H": {"column_width": 8.0, "points": 53.0}, "I": {"column_width": 8.0, "points": 53.0}, "J": {"column_width": 8.0, "points": 53.0}, "K": {"column_width": 8.0, "points": 53.0}, "L": {"column_width": 8.0, "points": 53.0}, "M": {"column_width": 8.0, "points": 53.0}, "N": {"column_width": 8.0, "points": 53.0}, "O": {"column_width": 8.0, "points": 53.0}, "P": {"column_width": 8.0, "points": 53.0}, "Q": {"column_width": 8.0, "points": 53.0}, "R": {"column_width": 8.0, "points": 53.0}, "S": {"column_width": 8.0, "points": 53.0}, "T": {"column_width": 8.0, "points": 53.0}, "U": {"column_width": 8.0, "points": 53.0}, "V": {"column_width": 8.0, "points": 53.0}, "W": {"column_width": 8.0, "points": 53.0}, "X": {"column_width": 8.0, "points": 53.0}, "standard": 8.0}
+   },
+   "base8": {
+    "sheetFormatPr_given": "<sheetFormatPr baseColWidth=\"8\" defaultRowHeight=\"15\"/>",
+    "outcome": "ok",
+    "detail": "",
+    "saved": {"sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultColWidth=\"8.83203125\" defaultRowHeight=\"15\" x14ac:dyDescent=\"0.2\"/>", "cols": {}},
+    "read": {"A": {"column_width": 8.0, "points": 53.0}, "B": {"column_width": 8.0, "points": 53.0}, "C": {"column_width": 8.0, "points": 53.0}, "D": {"column_width": 8.0, "points": 53.0}, "E": {"column_width": 8.0, "points": 53.0}, "F": {"column_width": 8.0, "points": 53.0}, "G": {"column_width": 8.0, "points": 53.0}, "H": {"column_width": 8.0, "points": 53.0}, "I": {"column_width": 8.0, "points": 53.0}, "J": {"column_width": 8.0, "points": 53.0}, "K": {"column_width": 8.0, "points": 53.0}, "L": {"column_width": 8.0, "points": 53.0}, "M": {"column_width": 8.0, "points": 53.0}, "N": {"column_width": 8.0, "points": 53.0}, "O": {"column_width": 8.0, "points": 53.0}, "P": {"column_width": 8.0, "points": 53.0}, "Q": {"column_width": 8.0, "points": 53.0}, "R": {"column_width": 8.0, "points": 53.0}, "S": {"column_width": 8.0, "points": 53.0}, "T": {"column_width": 8.0, "points": 53.0}, "U": {"column_width": 8.0, "points": 53.0}, "V": {"column_width": 8.0, "points": 53.0}, "W": {"column_width": 8.0, "points": 53.0}, "X": {"column_width": 8.0, "points": 53.0}, "standard": 8.0}
+   },
+   "default12": {
+    "sheetFormatPr_given": "<sheetFormatPr defaultColWidth=\"12.7109375\" defaultRowHeight=\"15\"/>",
+    "outcome": "ok",
+    "detail": "",
+    "saved": {"sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultColWidth=\"12.6640625\" defaultRowHeight=\"15\" x14ac:dyDescent=\"0.2\"/>", "cols": {}},
+    "read": {"A": {"column_width": 11.83, "points": 76.0}, "B": {"column_width": 11.83, "points": 76.0}, "C": {"column_width": 11.83, "points": 76.0}, "D": {"column_width": 11.83, "points": 76.0}, "E": {"column_width": 11.83, "points": 76.0}, "F": {"column_width": 11.83, "points": 76.0}, "G": {"column_width": 11.83, "points": 76.0}, "H": {"column_width": 11.83, "points": 76.0}, "I": {"column_width": 11.83, "points": 76.0}, "J": {"column_width": 11.83, "points": 76.0}, "K": {"column_width": 11.83, "points": 76.0}, "L": {"column_width": 11.83, "points": 76.0}, "M": {"column_width": 11.83, "points": 76.0}, "N": {"column_width": 11.83, "points": 76.0}, "O": {"column_width": 11.83, "points": 76.0}, "P": {"column_width": 11.83, "points": 76.0}, "Q": {"column_width": 11.83, "points": 76.0}, "R": {"column_width": 11.83, "points": 76.0}, "S": {"column_width": 11.83, "points": 76.0}, "T": {"column_width": 11.83, "points": 76.0}, "U": {"column_width": 11.83, "points": 76.0}, "V": {"column_width": 11.83, "points": 76.0}, "W": {"column_width": 11.83, "points": 76.0}, "X": {"column_width": 11.83, "points": 76.0}, "standard": 11.83}
+   }
+  },
+  "Arial 10": {
+   "none": {
+    "sheetFormatPr_given": null,
+    "outcome": "ok",
+    "detail": "",
+    "saved": {"sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.15\"/>", "cols": {"A": {"width": "9.1640625", "customWidth": "1"}, "B": {"width": "9.33203125", "customWidth": "1"}, "C": {"width": "12.6640625", "customWidth": "1"}, "D": {"width": "8.5", "customWidth": "1"}, "E": {"width": "8.5", "customWidth": "1"}, "F": {"width": "10", "customWidth": "1"}, "G": {"width": "12.83203125", "customWidth": "1"}, "H": {"width": "0.5", "customWidth": "1"}, "I": {"width": "1.5", "customWidth": "1"}, "J": {"width": "2", "customWidth": "1"}, "K": {"width": "15.5", "customWidth": "1"}, "L": {"width": "20.6640625", "customWidth": "1"}, "M": {"width": "50.6640625", "customWidth": "1"}, "N": {"width": "9.33203125", "customWidth": "1"}, "P": {"width": "15.83203125", "customWidth": "1"}, "Q": {"width": "21.33203125", "customWidth": "1"}, "R": {"width": "50.83203125", "customWidth": "1"}, "S": {"width": "1.83203125", "customWidth": "1"}, "T": {"width": "1", "customWidth": "1"}, "U": {"width": "3.33203125", "customWidth": "1"}}},
+    "read": {"A": {"column_width": 8.33, "points": 55.0}, "B": {"column_width": 8.5, "points": 56.0}, "C": {"column_width": 11.83, "points": 76.0}, "D": {"column_width": 7.67, "points": 51.0}, "E": {"column_width": 7.67, "points": 51.0}, "F": {"column_width": 9.17, "points": 60.0}, "G": {"column_width": 12.0, "points": 77.0}, "H": {"column_width": 0.27, "points": 3.0}, "I": {"column_width": 0.82, "points": 9.0}, "J": {"column_width": 1.17, "points": 12.0}, "K": {"column_width": 14.67, "points": 93.0}, "L": {"column_width": 19.83, "points": 124.0}, "M": {"column_width": 49.83, "points": 304.0}, "N": {"column_width": 8.5, "points": 56.0}, "O": {"column_width": 10.0, "points": 65.0}, "P": {"column_width": 15.0, "points": 95.0}, "Q": {"column_width": 20.5, "points": 128.0}, "R": {"column_width": 50.0, "points": 305.0}, "S": {"column_width": 1.0, "points": 11.0}, "T": {"column_width": 0.55, "points": 6.0}, "U": {"column_width": 2.5, "points": 20.0}, "V": {"column_width": 10.0, "points": 65.0}, "W": {"column_width": 10.0, "points": 65.0}, "X": {"column_width": 10.0, "points": 65.0}, "standard": 10.0}
+   },
+   "row_height_only": {
+    "sheetFormatPr_given": "<sheetFormatPr defaultRowHeight=\"15\"/>",
+    "outcome": "ok",
+    "detail": "",
+    "saved": {"sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultColWidth=\"8.83203125\" defaultRowHeight=\"13\" x14ac:dyDescent=\"0.15\"/>", "cols": {}},
+    "read": {"A": {"column_width": 8.0, "points": 53.0}, "B": {"column_width": 8.0, "points": 53.0}, "C": {"column_width": 8.0, "points": 53.0}, "D": {"column_width": 8.0, "points": 53.0}, "E": {"column_width": 8.0, "points": 53.0}, "F": {"column_width": 8.0, "points": 53.0}, "G": {"column_width": 8.0, "points": 53.0}, "H": {"column_width": 8.0, "points": 53.0}, "I": {"column_width": 8.0, "points": 53.0}, "J": {"column_width": 8.0, "points": 53.0}, "K": {"column_width": 8.0, "points": 53.0}, "L": {"column_width": 8.0, "points": 53.0}, "M": {"column_width": 8.0, "points": 53.0}, "N": {"column_width": 8.0, "points": 53.0}, "O": {"column_width": 8.0, "points": 53.0}, "P": {"column_width": 8.0, "points": 53.0}, "Q": {"column_width": 8.0, "points": 53.0}, "R": {"column_width": 8.0, "points": 53.0}, "S": {"column_width": 8.0, "points": 53.0}, "T": {"column_width": 8.0, "points": 53.0}, "U": {"column_width": 8.0, "points": 53.0}, "V": {"column_width": 8.0, "points": 53.0}, "W": {"column_width": 8.0, "points": 53.0}, "X": {"column_width": 8.0, "points": 53.0}, "standard": 8.0}
+   },
+   "base8": {
+    "sheetFormatPr_given": "<sheetFormatPr baseColWidth=\"8\" defaultRowHeight=\"15\"/>",
+    "outcome": "ok",
+    "detail": "",
+    "saved": {"sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultColWidth=\"8.83203125\" defaultRowHeight=\"13\" x14ac:dyDescent=\"0.15\"/>", "cols": {}},
+    "read": {"A": {"column_width": 8.0, "points": 53.0}, "B": {"column_width": 8.0, "points": 53.0}, "C": {"column_width": 8.0, "points": 53.0}, "D": {"column_width": 8.0, "points": 53.0}, "E": {"column_width": 8.0, "points": 53.0}, "F": {"column_width": 8.0, "points": 53.0}, "G": {"column_width": 8.0, "points": 53.0}, "H": {"column_width": 8.0, "points": 53.0}, "I": {"column_width": 8.0, "points": 53.0}, "J": {"column_width": 8.0, "points": 53.0}, "K": {"column_width": 8.0, "points": 53.0}, "L": {"column_width": 8.0, "points": 53.0}, "M": {"column_width": 8.0, "points": 53.0}, "N": {"column_width": 8.0, "points": 53.0}, "O": {"column_width": 8.0, "points": 53.0}, "P": {"column_width": 8.0, "points": 53.0}, "Q": {"column_width": 8.0, "points": 53.0}, "R": {"column_width": 8.0, "points": 53.0}, "S": {"column_width": 8.0, "points": 53.0}, "T": {"column_width": 8.0, "points": 53.0}, "U": {"column_width": 8.0, "points": 53.0}, "V": {"column_width": 8.0, "points": 53.0}, "W": {"column_width": 8.0, "points": 53.0}, "X": {"column_width": 8.0, "points": 53.0}, "standard": 8.0}
+   },
+   "default12": {
+    "sheetFormatPr_given": "<sheetFormatPr defaultColWidth=\"12.7109375\" defaultRowHeight=\"15\"/>",
+    "outcome": "ok",
+    "detail": "",
+    "saved": {"sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultColWidth=\"12.6640625\" defaultRowHeight=\"13\" x14ac:dyDescent=\"0.15\"/>", "cols": {}},
+    "read": {"A": {"column_width": 11.83, "points": 76.0}, "B": {"column_width": 11.83, "points": 76.0}, "C": {"column_width": 11.83, "points": 76.0}, "D": {"column_width": 11.83, "points": 76.0}, "E": {"column_width": 11.83, "points": 76.0}, "F": {"column_width": 11.83, "points": 76.0}, "G": {"column_width": 11.83, "points": 76.0}, "H": {"column_width": 11.83, "points": 76.0}, "I": {"column_width": 11.83, "points": 76.0}, "J": {"column_width": 11.83, "points": 76.0}, "K": {"column_width": 11.83, "points": 76.0}, "L": {"column_width": 11.83, "points": 76.0}, "M": {"column_width": 11.83, "points": 76.0}, "N": {"column_width": 11.83, "points": 76.0}, "O": {"column_width": 11.83, "points": 76.0}, "P": {"column_width": 11.83, "points": 76.0}, "Q": {"column_width": 11.83, "points": 76.0}, "R": {"column_width": 11.83, "points": 76.0}, "S": {"column_width": 11.83, "points": 76.0}, "T": {"column_width": 11.83, "points": 76.0}, "U": {"column_width": 11.83, "points": 76.0}, "V": {"column_width": 11.83, "points": 76.0}, "W": {"column_width": 11.83, "points": 76.0}, "X": {"column_width": 11.83, "points": 76.0}, "standard": 11.83}
+   }
+  },
+  "Calibri 14": {
+   "none": {
+    "sheetFormatPr_given": null,
+    "outcome": "ok",
+    "detail": "",
+    "saved": {"sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.25\"/>", "cols": {"A": {"width": "9.140625", "customWidth": "1"}, "B": {"width": "9.28515625", "customWidth": "1"}, "C": {"width": "12.7109375", "customWidth": "1"}, "D": {"width": "8.42578125", "customWidth": "1"}, "E": {"width": "8.42578125", "customWidth": "1"}, "F": {"width": "10", "customWidth": "1"}, "G": {"width": "12.85546875", "customWidth": "1"}, "H": {"width": "0.42578125", "customWidth": "1"}, "I": {"width": "1.42578125", "customWidth": "1"}, "J": {"width": "2", "customWidth": "1"}, "K": {"width": "15.42578125", "customWidth": "1"}, "L": {"width": "20.7109375", "customWidth": "1"}, "M": {"width": "50.7109375", "customWidth": "1"}, "N": {"width": "9.140625", "customWidth": "1"}, "P": {"width": "15.7109375", "customWidth": "1"}, "Q": {"width": "21.28515625", "customWidth": "1"}, "R": {"width": "50.7109375", "customWidth": "1"}, "S": {"width": "1.7109375", "customWidth": "1"}, "T": {"width": "0.85546875", "customWidth": "1"}, "U": {"width": "3.28515625", "customWidth": "1"}}},
+    "read": {"A": {"column_width": 8.43, "points": 64.0}, "B": {"column_width": 8.57, "points": 65.0}, "C": {"column_width": 12.0, "points": 89.0}, "D": {"column_width": 7.71, "points": 59.0}, "E": {"column_width": 7.71, "points": 59.0}, "F": {"column_width": 9.29, "points": 70.0}, "G": {"column_width": 12.14, "points": 90.0}, "H": {"column_width": 0.25, "points": 3.0}, "I": {"column_width": 0.83, "points": 10.0}, "J": {"column_width": 1.29, "points": 14.0}, "K": {"column_width": 14.71, "points": 108.0}, "L": {"column_width": 20.0, "points": 145.0}, "M": {"column_width": 50.0, "points": 355.0}, "N": {"column_width": 8.43, "points": 64.0}, "O": {"column_width": 10.0, "points": 75.0}, "P": {"column_width": 15.0, "points": 110.0}, "Q": {"column_width": 20.57, "points": 149.0}, "R": {"column_width": 50.0, "points": 355.0}, "S": {"column_width": 1.0, "points": 12.0}, "T": {"column_width": 0.5, "points": 6.0}, "U": {"column_width": 2.57, "points": 23.0}, "V": {"column_width": 10.0, "points": 75.0}, "W": {"column_width": 10.0, "points": 75.0}, "X": {"column_width": 10.0, "points": 75.0}, "standard": 10.0}
+   },
+   "row_height_only": {
+    "sheetFormatPr_given": "<sheetFormatPr defaultRowHeight=\"15\"/>",
+    "outcome": "ok",
+    "detail": "",
+    "saved": {"sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultColWidth=\"8.7109375\" defaultRowHeight=\"19\" x14ac:dyDescent=\"0.25\"/>", "cols": {}},
+    "read": {"A": {"column_width": 8.0, "points": 61.0}, "B": {"column_width": 8.0, "points": 61.0}, "C": {"column_width": 8.0, "points": 61.0}, "D": {"column_width": 8.0, "points": 61.0}, "E": {"column_width": 8.0, "points": 61.0}, "F": {"column_width": 8.0, "points": 61.0}, "G": {"column_width": 8.0, "points": 61.0}, "H": {"column_width": 8.0, "points": 61.0}, "I": {"column_width": 8.0, "points": 61.0}, "J": {"column_width": 8.0, "points": 61.0}, "K": {"column_width": 8.0, "points": 61.0}, "L": {"column_width": 8.0, "points": 61.0}, "M": {"column_width": 8.0, "points": 61.0}, "N": {"column_width": 8.0, "points": 61.0}, "O": {"column_width": 8.0, "points": 61.0}, "P": {"column_width": 8.0, "points": 61.0}, "Q": {"column_width": 8.0, "points": 61.0}, "R": {"column_width": 8.0, "points": 61.0}, "S": {"column_width": 8.0, "points": 61.0}, "T": {"column_width": 8.0, "points": 61.0}, "U": {"column_width": 8.0, "points": 61.0}, "V": {"column_width": 8.0, "points": 61.0}, "W": {"column_width": 8.0, "points": 61.0}, "X": {"column_width": 8.0, "points": 61.0}, "standard": 8.0}
+   },
+   "base8": {
+    "sheetFormatPr_given": "<sheetFormatPr baseColWidth=\"8\" defaultRowHeight=\"15\"/>",
+    "outcome": "ok",
+    "detail": "",
+    "saved": {"sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultColWidth=\"8.7109375\" defaultRowHeight=\"19\" x14ac:dyDescent=\"0.25\"/>", "cols": {}},
+    "read": {"A": {"column_width": 8.0, "points": 61.0}, "B": {"column_width": 8.0, "points": 61.0}, "C": {"column_width": 8.0, "points": 61.0}, "D": {"column_width": 8.0, "points": 61.0}, "E": {"column_width": 8.0, "points": 61.0}, "F": {"column_width": 8.0, "points": 61.0}, "G": {"column_width": 8.0, "points": 61.0}, "H": {"column_width": 8.0, "points": 61.0}, "I": {"column_width": 8.0, "points": 61.0}, "J": {"column_width": 8.0, "points": 61.0}, "K": {"column_width": 8.0, "points": 61.0}, "L": {"column_width": 8.0, "points": 61.0}, "M": {"column_width": 8.0, "points": 61.0}, "N": {"column_width": 8.0, "points": 61.0}, "O": {"column_width": 8.0, "points": 61.0}, "P": {"column_width": 8.0, "points": 61.0}, "Q": {"column_width": 8.0, "points": 61.0}, "R": {"column_width": 8.0, "points": 61.0}, "S": {"column_width": 8.0, "points": 61.0}, "T": {"column_width": 8.0, "points": 61.0}, "U": {"column_width": 8.0, "points": 61.0}, "V": {"column_width": 8.0, "points": 61.0}, "W": {"column_width": 8.0, "points": 61.0}, "X": {"column_width": 8.0, "points": 61.0}, "standard": 8.0}
+   },
+   "default12": {
+    "sheetFormatPr_given": "<sheetFormatPr defaultColWidth=\"12.7109375\" defaultRowHeight=\"15\"/>",
+    "outcome": "ok",
+    "detail": "",
+    "saved": {"sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultColWidth=\"12.7109375\" defaultRowHeight=\"19\" x14ac:dyDescent=\"0.25\"/>", "cols": {}},
+    "read": {"A": {"column_width": 12.0, "points": 89.0}, "B": {"column_width": 12.0, "points": 89.0}, "C": {"column_width": 12.0, "points": 89.0}, "D": {"column_width": 12.0, "points": 89.0}, "E": {"column_width": 12.0, "points": 89.0}, "F": {"column_width": 12.0, "points": 89.0}, "G": {"column_width": 12.0, "points": 89.0}, "H": {"column_width": 12.0, "points": 89.0}, "I": {"column_width": 12.0, "points": 89.0}, "J": {"column_width": 12.0, "points": 89.0}, "K": {"column_width": 12.0, "points": 89.0}, "L": {"column_width": 12.0, "points": 89.0}, "M": {"column_width": 12.0, "points": 89.0}, "N": {"column_width": 12.0, "points": 89.0}, "O": {"column_width": 12.0, "points": 89.0}, "P": {"column_width": 12.0, "points": 89.0}, "Q": {"column_width": 12.0, "points": 89.0}, "R": {"column_width": 12.0, "points": 89.0}, "S": {"column_width": 12.0, "points": 89.0}, "T": {"column_width": 12.0, "points": 89.0}, "U": {"column_width": 12.0, "points": 89.0}, "V": {"column_width": 12.0, "points": 89.0}, "W": {"column_width": 12.0, "points": 89.0}, "X": {"column_width": 12.0, "points": 89.0}, "standard": 12.0}
+   }
+  },
+  "Times New Roman 12": {
+   "none": {
+    "sheetFormatPr_given": null,
+    "outcome": "ok",
+    "detail": "",
+    "saved": {"sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>", "cols": {"A": {"width": "9.1640625", "customWidth": "1"}, "B": {"width": "9.33203125", "customWidth": "1"}, "C": {"width": "12.6640625", "customWidth": "1"}, "D": {"width": "8.5", "customWidth": "1"}, "E": {"width": "8.5", "customWidth": "1"}, "F": {"width": "10", "customWidth": "1"}, "G": {"width": "12.83203125", "customWidth": "1"}, "H": {"width": "0.5", "customWidth": "1"}, "I": {"width": "1.5", "customWidth": "1"}, "J": {"width": "2", "customWidth": "1"}, "K": {"width": "15.5", "customWidth": "1"}, "L": {"width": "20.6640625", "customWidth": "1"}, "M": {"width": "50.6640625", "customWidth": "1"}, "N": {"width": "9.33203125", "customWidth": "1"}, "P": {"width": "15.83203125", "customWidth": "1"}, "Q": {"width": "21.33203125", "customWidth": "1"}, "R": {"width": "50.83203125", "customWidth": "1"}, "S": {"width": "1.83203125", "customWidth": "1"}, "T": {"width": "1", "customWidth": "1"}, "U": {"width": "3.33203125", "customWidth": "1"}}},
+    "read": {"A": {"column_width": 8.33, "points": 55.0}, "B": {"column_width": 8.5, "points": 56.0}, "C": {"column_width": 11.83, "points": 76.0}, "D": {"column_width": 7.67, "points": 51.0}, "E": {"column_width": 7.67, "points": 51.0}, "F": {"column_width": 9.17, "points": 60.0}, "G": {"column_width": 12.0, "points": 77.0}, "H": {"column_width": 0.27, "points": 3.0}, "I": {"column_width": 0.82, "points": 9.0}, "J": {"column_width": 1.17, "points": 12.0}, "K": {"column_width": 14.67, "points": 93.0}, "L": {"column_width": 19.83, "points": 124.0}, "M": {"column_width": 49.83, "points": 304.0}, "N": {"column_width": 8.5, "points": 56.0}, "O": {"column_width": 10.0, "points": 65.0}, "P": {"column_width": 15.0, "points": 95.0}, "Q": {"column_width": 20.5, "points": 128.0}, "R": {"column_width": 50.0, "points": 305.0}, "S": {"column_width": 1.0, "points": 11.0}, "T": {"column_width": 0.55, "points": 6.0}, "U": {"column_width": 2.5, "points": 20.0}, "V": {"column_width": 10.0, "points": 65.0}, "W": {"column_width": 10.0, "points": 65.0}, "X": {"column_width": 10.0, "points": 65.0}, "standard": 10.0}
+   },
+   "row_height_only": {
+    "sheetFormatPr_given": "<sheetFormatPr defaultRowHeight=\"15\"/>",
+    "outcome": "ok",
+    "detail": "",
+    "saved": {"sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultColWidth=\"8.83203125\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>", "cols": {}},
+    "read": {"A": {"column_width": 8.0, "points": 53.0}, "B": {"column_width": 8.0, "points": 53.0}, "C": {"column_width": 8.0, "points": 53.0}, "D": {"column_width": 8.0, "points": 53.0}, "E": {"column_width": 8.0, "points": 53.0}, "F": {"column_width": 8.0, "points": 53.0}, "G": {"column_width": 8.0, "points": 53.0}, "H": {"column_width": 8.0, "points": 53.0}, "I": {"column_width": 8.0, "points": 53.0}, "J": {"column_width": 8.0, "points": 53.0}, "K": {"column_width": 8.0, "points": 53.0}, "L": {"column_width": 8.0, "points": 53.0}, "M": {"column_width": 8.0, "points": 53.0}, "N": {"column_width": 8.0, "points": 53.0}, "O": {"column_width": 8.0, "points": 53.0}, "P": {"column_width": 8.0, "points": 53.0}, "Q": {"column_width": 8.0, "points": 53.0}, "R": {"column_width": 8.0, "points": 53.0}, "S": {"column_width": 8.0, "points": 53.0}, "T": {"column_width": 8.0, "points": 53.0}, "U": {"column_width": 8.0, "points": 53.0}, "V": {"column_width": 8.0, "points": 53.0}, "W": {"column_width": 8.0, "points": 53.0}, "X": {"column_width": 8.0, "points": 53.0}, "standard": 8.0}
+   },
+   "base8": {
+    "sheetFormatPr_given": "<sheetFormatPr baseColWidth=\"8\" defaultRowHeight=\"15\"/>",
+    "outcome": "ok",
+    "detail": "",
+    "saved": {"sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultColWidth=\"8.83203125\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>", "cols": {}},
+    "read": {"A": {"column_width": 8.0, "points": 53.0}, "B": {"column_width": 8.0, "points": 53.0}, "C": {"column_width": 8.0, "points": 53.0}, "D": {"column_width": 8.0, "points": 53.0}, "E": {"column_width": 8.0, "points": 53.0}, "F": {"column_width": 8.0, "points": 53.0}, "G": {"column_width": 8.0, "points": 53.0}, "H": {"column_width": 8.0, "points": 53.0}, "I": {"column_width": 8.0, "points": 53.0}, "J": {"column_width": 8.0, "points": 53.0}, "K": {"column_width": 8.0, "points": 53.0}, "L": {"column_width": 8.0, "points": 53.0}, "M": {"column_width": 8.0, "points": 53.0}, "N": {"column_width": 8.0, "points": 53.0}, "O": {"column_width": 8.0, "points": 53.0}, "P": {"column_width": 8.0, "points": 53.0}, "Q": {"column_width": 8.0, "points": 53.0}, "R": {"column_width": 8.0, "points": 53.0}, "S": {"column_width": 8.0, "points": 53.0}, "T": {"column_width": 8.0, "points": 53.0}, "U": {"column_width": 8.0, "points": 53.0}, "V": {"column_width": 8.0, "points": 53.0}, "W": {"column_width": 8.0, "points": 53.0}, "X": {"column_width": 8.0, "points": 53.0}, "standard": 8.0}
+   },
+   "default12": {
+    "sheetFormatPr_given": "<sheetFormatPr defaultColWidth=\"12.7109375\" defaultRowHeight=\"15\"/>",
+    "outcome": "ok",
+    "detail": "",
+    "saved": {"sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultColWidth=\"12.6640625\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>", "cols": {}},
+    "read": {"A": {"column_width": 11.83, "points": 76.0}, "B": {"column_width": 11.83, "points": 76.0}, "C": {"column_width": 11.83, "points": 76.0}, "D": {"column_width": 11.83, "points": 76.0}, "E": {"column_width": 11.83, "points": 76.0}, "F": {"column_width": 11.83, "points": 76.0}, "G": {"column_width": 11.83, "points": 76.0}, "H": {"column_width": 11.83, "points": 76.0}, "I": {"column_width": 11.83, "points": 76.0}, "J": {"column_width": 11.83, "points": 76.0}, "K": {"column_width": 11.83, "points": 76.0}, "L": {"column_width": 11.83, "points": 76.0}, "M": {"column_width": 11.83, "points": 76.0}, "N": {"column_width": 11.83, "points": 76.0}, "O": {"column_width": 11.83, "points": 76.0}, "P": {"column_width": 11.83, "points": 76.0}, "Q": {"column_width": 11.83, "points": 76.0}, "R": {"column_width": 11.83, "points": 76.0}, "S": {"column_width": 11.83, "points": 76.0}, "T": {"column_width": 11.83, "points": 76.0}, "U": {"column_width": 11.83, "points": 76.0}, "V": {"column_width": 11.83, "points": 76.0}, "W": {"column_width": 11.83, "points": 76.0}, "X": {"column_width": 11.83, "points": 76.0}, "standard": 11.83}
+   }
+  }
+ }
+}

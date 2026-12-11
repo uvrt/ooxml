@@ -16,8 +16,7 @@ use ooxml_base::pyfmt::repr_str;
 use ooxml_sheets::address::{column_letters, Span};
 use ooxml_sheets::book::SheetEntry;
 use ooxml_sheets::widths::{
-    digit_known, digit_width, stored_width, Face, BASE_COLUMN_WIDTH, BASE_COLUMN_WIDTH_ABSENT, MAX_WIDTH,
-    MEASURED_FONTS,
+    digit_known, digit_width, sheet_default_width, stored_width, Face, MAX_WIDTH, MEASURED_FONTS,
 };
 use ooxml_sheets::write::{number_text, ColumnRuns, Edges};
 use ooxml_sheets::{Area, Cell, WorkbookWriter, MAX_COLUMN, MAX_ROW};
@@ -385,25 +384,19 @@ pub(super) fn width_like(
 }
 
 /// The sheet's default column width as Excel stores it, written as a `col width`
-/// (`defaultColWidth`, else `baseColWidth` in the default font's widest digit).
+/// ([`sheet_default_width`], in the default font's widest digit).
 fn default_width(writer: &mut WorkbookWriter, name: &str) -> Result<String, ToolError> {
     let (given, base, present) = writer.sheet_format(name).map_err(internal)?;
-    if let Some(width) = given.and_then(|w| w.trim().parse::<f64>().ok()) {
-        return Ok(number_text(width));
-    }
-    let mut characters = if present {
-        BASE_COLUMN_WIDTH
-    } else {
-        BASE_COLUMN_WIDTH_ABSENT
-    };
-    if let Some(base) = base.filter(|b| !b.is_empty() && b.bytes().all(|c| c.is_ascii_digit())) {
-        characters = base.parse().unwrap_or(characters);
-    }
     let face = writer
         .default_face()
         .map_err(internal)?
         .unwrap_or_else(|| Face::of(None));
-    Ok(number_text(stored_width(f64::from(characters), digit_width(&face))))
+    Ok(number_text(sheet_default_width(
+        given.as_deref(),
+        base.as_deref(),
+        present,
+        digit_width(&face),
+    )))
 }
 
 /// A number as Python's `repr` writes the value given (`12`, `12.5`).

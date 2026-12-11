@@ -8,8 +8,13 @@
 //! **Widths** are characters of the default font's widest digit, as Excel's Column Width
 //! dialog takes them: 12 is stored `12.83203125` in Calibri 11 (widest digit 6 px): the
 //! characters times the digit's pixels, rounded, plus 5 px, over the digit's pixels,
-//! truncated to 1/256 (ECMA-376 Part 1, 18.3.1.13). The widest digit is the default font's
-//! digits' advance widths at its size, each rounded to whole pixels at 72 per inch.
+//! truncated to 1/256 (ECMA-376 Part 1, 18.3.1.13). Under one character the column is the
+//! characters times the digit and its padding, rounded, with no padding added. The widest
+//! digit is the default font's digits' advance widths at its size, each rounded to whole
+//! pixels at [`PIXELS_PER_INCH`]. Measured in Excel for Mac 16.106 for Calibri 11 and 14,
+//! Aptos 11, Arial 10 and Times New Roman 12 (`ooxml-oracle`'s
+//! `excel/observations/widths-excel.json`; decision xlsx-column-width-unit-2026-12-11: the
+//! Mac's 72 pixels per inch, Windows' 96 is not measured).
 //!
 //! **Fitted widths**: a text's width `T` in pixels is the sum of its characters' advance
 //! widths at the font's size, each rounded to whole pixels (bold widths for bold); Excel adds
@@ -30,6 +35,10 @@ use ooxml_xml::Element;
 
 /// The pixels Excel adds to a width set by hand.
 pub const PADDING: u32 = 5;
+/// The screen's pixels per inch the widths are counted in: a font's advance at its size in
+/// points is this many pixels per 72 (Excel for Mac: 72, one pixel a point; decision
+/// xlsx-column-width-unit-2026-12-11). Every pixel count of this module follows from it.
+pub const PIXELS_PER_INCH: f64 = 72.0;
 /// A sheet's base column width in characters when its `sheetFormatPr` gives none
 /// (ECMA-376 Part 1, 18.3.1.81).
 pub const BASE_COLUMN_WIDTH: u32 = 8;
@@ -104,7 +113,7 @@ pub fn digit_known(face: &Face) -> bool {
     office_metrics_for(&face.name).is_some()
 }
 
-/// Each character's advance in points (= pixels at 72 per inch): the face's own widths, or
+/// Each character's advance in pixels at [`PIXELS_PER_INCH`]: the face's own widths, or
 /// with `near` the ones it is measured with when it has none of its own.
 fn advances(face: &Face, text: &str, near: bool) -> Vec<f64> {
     let table: Option<&OfficeFace> =
@@ -118,7 +127,7 @@ fn advances(face: &Face, text: &str, near: bool) -> Vec<f64> {
     } else {
         table.default_width
     };
-    let scale = face.size / f64::from(table.units_per_em.max(1));
+    let scale = face.size * (PIXELS_PER_INCH / 72.0) / f64::from(table.units_per_em.max(1));
     text.chars()
         .map(|c| f64::from(table.advance(c, bold).unwrap_or(default)) * scale)
         .collect()
@@ -174,23 +183,67 @@ pub fn fitted_width(pixels: u32, digit: u32, padding: u32) -> f64 {
     truncated(f64::from(pixels + padding) / f64::from(digit.max(1)))
 }
 
-/// A width given in `characters` as Excel stores it.
+/// A width given in `characters` as Excel stores it: the column's pixels over the digit's,
+/// truncated to 1/256. From one character on, the pixels are the characters times the digit,
+/// rounded, plus [`PADDING`] (8.43 in a 6 px digit: 51 + 5 = 56 px, `9.33203125`); under one,
+/// the characters times the digit and its padding, rounded (0.5 in a 6 px digit: 6 px, `1`).
 #[must_use]
 pub fn stored_width(characters: f64, digit: u32) -> f64 {
-    let pixels = (characters * f64::from(digit) + 0.5).floor() + f64::from(PADDING);
-    truncated(pixels / f64::from(digit.max(1)))
+    let digit = digit.max(1);
+    let pixels = if characters < 1.0 {
+        (characters * f64::from(digit + PADDING) + 0.5).floor()
+    } else {
+        (characters * f64::from(digit) + 0.5).floor() + f64::from(PADDING)
+    };
+    truncated(pixels / f64::from(digit))
 }
 
-/// A stored width in characters to two places, as ECMA-376 Part 1, 18.3.1.13 translates it:
-/// the column's pixels (`trunc(((256 * width + trunc(128 / digit)) / 256) * digit)`) less the
-/// padding, over the widest digit's pixels; 0 for a column no wider than its padding. What
-/// [`stored_width`] takes back: given these characters it stores the same width again.
+/// A stored width in characters to two places, as Excel reads it: the column's pixels
+/// (`trunc(((256 * width + trunc(128 / digit)) / 256) * digit)`, ECMA-376 Part 1, 18.3.1.13)
+/// less the padding, over the widest digit's pixels; a column narrower than one character
+/// (fewer pixels than the digit and its padding) is its pixels over those (`0.5` in a 6 px
+/// digit: 3 px, 0.27). What [`stored_width`] takes back: given these characters it stores
+/// the same width again.
 #[must_use]
 pub fn shown_width(stored: f64, digit: u32) -> f64 {
+    let pixels = column_pixels(stored, digit);
     let digit = f64::from(digit.max(1));
-    let pixels = (((256.0 * stored + (128.0 / digit).trunc()) / 256.0) * digit).trunc();
-    let characters = ((pixels - f64::from(PADDING)) / digit).max(0.0);
+    let padding = f64::from(PADDING);
+    let characters = if pixels < digit + padding {
+        pixels / (digit + padding)
+    } else {
+        (pixels - padding) / digit
+    };
     (characters * 100.0 + 0.5).floor() / 100.0
+}
+
+/// A stored width's pixels on screen (ECMA-376 Part 1, 18.3.1.13): what Excel's object model
+/// gives as a column's `width` in points on the Mac.
+#[must_use]
+pub fn column_pixels(stored: f64, digit: u32) -> f64 {
+    let digit = f64::from(digit.max(1));
+    (((256.0 * stored.max(0.0) + (128.0 / digit).trunc()) / 256.0) * digit).trunc()
+}
+
+/// A sheet's default column width as stored, from its `sheetFormatPr`'s `defaultColWidth`
+/// and `baseColWidth` (`present`: the sheet has a `sheetFormatPr`): `defaultColWidth` where
+/// it is a number, else `baseColWidth` characters ([`BASE_COLUMN_WIDTH`], or
+/// [`BASE_COLUMN_WIDTH_ABSENT`] without a `sheetFormatPr`) as [`stored_width`] stores them.
+/// Measured: `baseColWidth="8"` is a column of `8 * digit + 5` pixels, not rounded up.
+#[must_use]
+pub fn sheet_default_width(default_width: Option<&str>, base: Option<&str>, present: bool, digit: u32) -> f64 {
+    if let Some(width) = default_width.and_then(|w| w.trim().parse::<f64>().ok()) {
+        return width;
+    }
+    let base = base
+        .filter(|b| !b.is_empty() && b.bytes().all(|c| c.is_ascii_digit()))
+        .and_then(|b| b.parse::<u32>().ok())
+        .unwrap_or(if present {
+            BASE_COLUMN_WIDTH
+        } else {
+            BASE_COLUMN_WIDTH_ABSENT
+        });
+    stored_width(f64::from(base), digit)
 }
 
 fn truncated(value: f64) -> f64 {

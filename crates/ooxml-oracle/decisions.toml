@@ -331,6 +331,10 @@ id = "xlsx-cell-notes-2026-12-11"
 reason = "xlsx_set_cells writes, replaces and removes a cell's note (comment {text, author}, text \"\" removing it) with or without a value, in the same step, as xlsx-agent 0.1.27's notes measured Excel for Mac 16.106 (the comments part, the VML shape, legacyDrawing; excel/observations/sheetops-excel.json: Excel opens the books so written with no repair prompt and keeps each note); 0.1's tool wrote no notes; round 61 #9"
 
 [[decision]]
+id = "xlsx-column-width-unit-2026-12-11"
+reason = "column widths in characters follow Excel for Mac as measured: the default font's widest digit in whole pixels at 72 per inch (1 pt = 1 px; Calibri/Aptos 11, Arial 10, Times New Roman 12: 6 px, Calibri 14: 7 px), ECMA-376 18.3.1.13's rounding, under one character the digit and padding together (excel/observations/widths-excel.json, probes/widths_probe.py); Windows' 96 per inch is not measured, so not followed; main's r61-close4 ruling"
+
+[[decision]]
 id = "xlsx-delete-local-name-kept-2026-12-09"
 reason = "a name local to a deleted sheet that a formula elsewhere names (Lists!Loc) is kept as the workbook's, #REF!, unless the workbook has a name so called, and the formula names [0]!Loc, as Excel for Mac 16.106 saves it (excel/observations/delete-sheet-excel.json); 0.1 dropped the name and wrote #REF!; agent 31, E5-3b"
 
