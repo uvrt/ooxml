@@ -23,8 +23,8 @@
 //!
 //! A JSON export's arrays are child tables ([`tables`]), written beside the root in the
 //! one store file. Each table's chunk is written when it has 65,536 rows; when the open
-//! chunks of all tables together hold 64 MiB of fields, the largest is written early. So
-//! an import holds one 64 MiB budget of fields (plus 8 bytes per pending value and the
+//! chunks of all tables together hold 16 MiB of fields, the largest is written early. So
+//! an import holds one 16 MiB budget of fields (plus 8 bytes per pending value and the
 //! dictionaries), and one record, however many tables it has. A chunk is written to the
 //! store as it is encoded, with no copy of its stream held, so its peak memory is the same
 //! for any number of rows once they fill a chunk.
@@ -183,8 +183,11 @@ const META_EXPANDED: &str = "ooxml-data.expanded";
 /// differs (an empty or repeated header).
 const FIELD_HEADER: &str = "ooxml-data.header";
 /// The bytes of fields the chunks of all tables hold before the largest is written,
-/// whatever its rows.
-pub(crate) const CHUNK_BYTES: usize = 64 << 20;
+/// whatever its rows. A chunk's text takes about three times its bytes while it is built
+/// and written (the builder's growth, Arrow IPC's encoded body): 16 MiB keeps an import's
+/// peak under the team's 64 MB build budget with a long text column, such as a CSV column of
+/// JSON kept as text (round 62; 64 MiB let a 65,536-row chunk of it reach 59 MB in CI).
+pub(crate) const CHUNK_BYTES: usize = 16 << 20;
 
 /// The next spool file's number in this process.
 static NEXT_SPOOL: AtomicU64 = AtomicU64::new(0);
