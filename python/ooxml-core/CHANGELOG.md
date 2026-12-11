@@ -114,7 +114,6 @@ ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python mod
   of an append went from 150 ms near 10k rows and 230 ms near 100k to about 120 ms at both. Undo is exact as before.
 
 - `xlsx_format`'s refusal of an AutoFilter on a protected sheet named `allow auto_filter` as its second way out; it now names `allow autofilter`, the value `xlsx_manage_sheets` accepts.
-- The data tools' definitions (`data_open`, `data_query`, `data_profile`, `data_distinct`, `data_search`, `data_group`, `data_join`, `data_close`) now declare what the host already did: they name no document, and they cannot run inside `batch` or `read_batch`. What the model is sent does not change.
 
 - `xlsx_write_table` now refuses the table name `RC` (it reads as an R1C1 reference), as Excel does: Excel for Mac refuses it in its Table Name box and asks to repair a file that holds it. The refusal says which name would do (`RC_`). Names like `T2`, `A1`, `R1C1` and `XFD1048576` were already refused this way; `XFE1`, `A1048577` and `AB` stay allowed, as Excel allows them.
 

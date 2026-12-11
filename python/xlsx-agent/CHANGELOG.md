@@ -12,15 +12,19 @@ has the detail of every milestone. Why each dependency is needed at its version:
 - `DATA_TOOLS`, opt-in beside `TOOLS` (`Toolbox([*TOOLS, *DATA_TOOLS], ..., data_dir=folder)`): query CSV, TSV,
   JSON and NDJSON exports the application registers by name (`session.register_data(name, path)`), alone or in a
   zip, without loading them into a workbook. Open them, filter, sort and page through their rows, profile their
-  columns, count distinct values, search, group and join them. `TOOLS` and their definitions are unchanged.
+  columns, count distinct values, search, group and join them. The eight tools are `data_open`, `data_query`,
+  `data_profile`, `data_distinct`, `data_search`, `data_group`, `data_join` and `data_close`; their definitions
+  cost about 2,840 estimated tokens (characters / 3.5). `data_dir` is the folder their stores are built in, and a
+  toolbox given them without one is refused. The model names an export, never its path. `TOOLS` and their
+  definitions are unchanged.
 
 - `describe` takes `max_tokens` (1,000 to 60,000; about 40 tokens more in its definition), lists the tables first and
   never cuts them, and gives each sheet's column `widths`; `xlsx_format`'s `like` copies a column's width onto whole
   columns. The tools' README says how.
 
 - `xlsx_rows_columns` (group `xlsx_edit`): insert or delete whole rows or columns, every reference following as in
-  Excel (0.1's `insert_rows`, `delete_rows`, `insert_columns` and `delete_columns`, now a tool). Moving columns
-  follows in a later release.
+  Excel (0.1's `insert_rows`, `delete_rows`, `insert_columns` and `delete_columns`, now a tool). Formulas and
+  names, tables, merged areas, conditional formats and data validations, hyperlinks, notes and drawings follow.
 
 - `xlsx_rows_columns` moves whole rows or columns (`action: "move"` with `before`), every reference following as in
   Excel's Cut and Insert Cut Cells: for bringing a returned sheet back to a template's column order (0.1's
@@ -29,11 +33,41 @@ has the detail of every milestone. Why each dependency is needed at its version:
 - Workbooks are offered `set_properties` (title, author, subject, typed custom properties, PivotTables refreshed on
   open) and `xlsx_set_cells` writes cell notes (`comment`); `describe` gives a workbook's properties (round 61).
 
+- `xlsx_format` sets an AutoFilter (`autofilter: on` on a header row or a table's header row) and filters by column
+  (`filter`): a value list, including `TRUE` and `FALSE` in a column of booleans, or Excel's custom comparisons. The
+  rows the criteria exclude are hidden, as Excel shows them; `autofilter: none` takes the filter away.
+
+- Merged cells, sheet protection and hidden rows and columns in the workbook tools: `xlsx_format` takes `merge`
+  (true merges, false splits) and `hidden` (whole rows and columns), and `xlsx_manage_sheets` takes `protect` and
+  `unprotect` (with `password` and `allow`). A write into a merged area's other cells is refused, naming the area
+  and the call that splits it.
+
 ### Changed
 
 - The tools' README says how a read pages (whole rows; a row alone wider than a page split, `cut.cells`; a text
   longer than a page in parts, `from` and `length`) and what `describe`'s `more_columns` holds; `xlsx_read`'s
   description says the paging in one sentence (about 45 tokens more).
+
+- Column widths read and set as Excel for Mac counts them: in Calibri 11, a stored 9.33 reads back as 8.5. A
+  `width` under one character is stored as Excel stores it (0.5 is stored as 1), and a small stored width reads
+  back as Excel reads it (a stored 0.5 reads as 0.27).
+
+- Argument checks cost less CPU: on a made-up workbook, a 5,000-cell `xlsx_write_table` append went from about
+  71 to 50 ms and a 5,000-cell `xlsx_set_cells` from about 144 to 102 ms. Refusals, notes and the cells written
+  are as before.
+
+### Fixed
+
+- `xlsx_write_table` refuses the table name `RC`, which Excel refuses (it reads as an R1C1 reference), and
+  suggests `RC_` instead.
+
+- Appending rows to a table again and again (`xlsx_write_table` at `t:<table>`) no longer grows memory and time
+  with the table: on a made-up 100,000 × 8 table grown in 5,000-cell calls, memory went from about 15 KB to 3 KB
+  per row, and an append takes about 120 ms however large the table.
+
+- `xlsx_read` gives a cell's whole text, up to Excel's 32,767 characters: a text longer than a page comes in
+  parts (`from`, `length`, `cut.continues`), where every read gave the same first 11,500 or so characters before.
+  A declared table's rows under a merged group label read the label's value (`merged_cells_filled`).
 
 ## 0.2.0 -- v2026.12.10
 
