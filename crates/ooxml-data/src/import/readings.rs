@@ -83,12 +83,12 @@ const SPACES: [char; 3] = [' ', '\u{a0}', '\u{202f}'];
 /// How `text` may read under the two number readings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Shape {
-    /// No mark, space, percent, parentheses or other than ASCII: the same under both.
+    /// No mark, space, percent, parentheses, `$` or other than ASCII: the same under both.
     Plain,
     /// Points only, the last not followed by exactly three characters (`12.5`): a decimal
     /// point, never groups, so not a number with a decimal comma.
     PointOnly,
-    /// Anything else: read both ways.
+    /// Anything else: read both ways. Only such a field can be an amount ([`currency`]).
     Other,
     /// A `/`, a `:` or an inner `-` (not an exponent's): not a number, perhaps a date.
     Datey,
@@ -101,8 +101,9 @@ pub(crate) fn shape(text: &str) -> Shape {
         match b {
             b'.' => (point, last_point) = (true, at),
             b'/' | b':' => return Shape::Datey,
-            b'-' if at > 0 && !matches!(previous, b'e' | b'E') => return Shape::Datey,
-            b',' | b'%' | b'(' | b' ' | 0x80.. => other = true,
+            // Not after an exponent's `e`, or a currency symbol's last byte (`$-12`).
+            b'-' if at > 0 && !matches!(previous, b'e' | b'E' | b'$' | 0x80..) => return Shape::Datey,
+            b',' | b'%' | b'(' | b' ' | b'$' | 0x80.. => other = true,
             _ => {}
         }
         previous = b;
@@ -117,7 +118,7 @@ pub(crate) fn shape(text: &str) -> Shape {
 
 /// `text` as a number under the decimal comma (`comma`) or point reading, or `None`.
 pub(crate) fn number_in(text: &str, comma: bool) -> Option<Value> {
-    let (mark, group) = if comma { (',', '.') } else { ('.', ',') };
+    let group = if comma { '.' } else { ',' };
     let mut rest = text;
     let mut negative = false;
     if let Some(inner) = rest.strip_prefix('(').and_then(|r| r.strip_suffix(')')) {
@@ -138,8 +139,10 @@ pub(crate) fn number_in(text: &str, comma: bool) -> Option<Value> {
         Some(at) => (rest.get(..at)?, Some(rest.get(at + 1..)?)),
         None => (rest, None),
     };
-    let (whole, fraction) = match mantissa.split_once(mark) {
-        Some((whole, fraction)) => (whole, Some(fraction)),
+    // By the mark's byte, not `split_once`: this is the hottest line of an import.
+    let mark = if comma { b',' } else { b'.' };
+    let (whole, fraction) = match mantissa.bytes().position(|b| b == mark) {
+        Some(at) => (mantissa.get(..at)?, Some(mantissa.get(at + 1..)?)),
         None => (mantissa, None),
     };
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
@@ -366,16 +369,6 @@ fn is_currency(c: char) -> bool {
         | '\u{11fdd}'..='\u{11fe0}' | '\u{1e2ff}' | '\u{1ecb0}')
 }
 
-/// Whether `text` may have a currency symbol at either end: a cheap test on its first and
-/// last bytes (`$` or not ASCII), before [`currency`].
-pub(crate) fn may_be_amount(text: &str) -> bool {
-    let b = text.as_bytes();
-    let edge = |x: Option<&u8>| x.is_some_and(|&x| x == b'$' || x >= 0x80);
-    let front = b.iter().position(|x| !matches!(x, b'(' | b'-' | b'+'));
-    let back = b.iter().rposition(|&x| x != b')');
-    edge(front.and_then(|k| b.get(k))) || edge(back.and_then(|k| b.get(k)))
-}
-
 /// Whether `text` may begin with a currency symbol (after an optional sign or parenthesis).
 pub(crate) fn starts_currency(text: &str) -> bool {
     let text = text.trim_start_matches(['(', '-', '+']);
@@ -416,6 +409,7 @@ pub(crate) fn currency(text: &str) -> Option<(char, String)> {
 
 /// An integer written `YYYYMMDD` (ISO 8601's basic format), years 1000 to 9999, as days
 /// since 1970, if it is a day of the calendar.
+#[inline]
 pub(crate) fn basic_date(n: i64) -> Option<Value> {
     if !(10_000_101..=99_991_231).contains(&n) {
         return None;

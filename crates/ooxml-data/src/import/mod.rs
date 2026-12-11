@@ -1132,6 +1132,7 @@ impl Sink for Scan<'_> {
                     .schema()
                     .iter()
                     .find(|r| Some((r.table_name(), r.column.as_str())) == name);
+                s.ruled = window.is_some();
                 if let Some(window) = window.and_then(|r| r.two_digit_years_from) {
                     s.from = window;
                 }

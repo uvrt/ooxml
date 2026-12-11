@@ -36,8 +36,8 @@
 //! all without are wall-clock; any other mix is text. A column of blanks only is text.
 
 use super::readings::{
-    basic_date, currency, local_date, may_be_amount, named_date, number_in, shape, starts_currency, time_alone,
-    year_first, Reading, Shape, POSIX_FROM,
+    basic_date, currency, local_date, named_date, number_in, shape, starts_currency, time_alone, year_first, Reading,
+    Shape, POSIX_FROM,
 };
 use super::schema::{Ambiguity, ColumnRead, ColumnReading, DateOrder, ReadAs, ReadBy};
 use arrow_schema::{DataType, TimeUnit};
@@ -122,6 +122,7 @@ impl Cell<'_> {
     }
 
     /// What the field is under each reading, two-digit years in the century from `from`.
+    #[inline]
     pub(crate) fn field(&self, from: i32) -> Read {
         match self {
             Cell::Raw(text) => raw_field(text, from),
@@ -217,6 +218,7 @@ fn is_space(c: char) -> bool {
 
 /// A field is read without the white space around it, as CSVW parses every type but
 /// strings; text keeps it.
+#[inline]
 fn start(text: &str) -> Start<'_> {
     if text.is_empty() {
         return Start::Blank;
@@ -241,6 +243,7 @@ fn percent(text: &str) -> bool {
 }
 
 /// A boolean, a date with its month's name, or text.
+#[inline]
 fn word(text: &str, from: i32) -> (Value, bool) {
     if text.eq_ignore_ascii_case("true") {
         (Value::Bool(true), false)
@@ -255,15 +258,17 @@ fn word(text: &str, from: i32) -> (Value, bool) {
 // number ([`Shape::Datey`]), and is tried as a date only; any other, as a number first. An
 // amount with a currency symbol is a number or text.
 
+#[inline]
 fn raw_in(text: &str, reading: Reading) -> Value {
     match start(text) {
         Start::Blank => Value::Blank,
         Start::Word(inner) => word(inner, reading.from).0,
         Start::Numeric(inner) => {
-            if let Some((_, amount)) = may_be_amount(inner).then(|| currency(inner)).flatten() {
+            let shape = shape(inner);
+            if let Some((_, amount)) = (shape == Shape::Other).then(|| currency(inner)).flatten() {
                 return number_in(&amount, reading.comma).unwrap_or(Value::Text);
             }
-            if shape(inner) != Shape::Datey {
+            if shape != Shape::Datey {
                 if let Some(value) = number_in(inner, reading.comma) {
                     return value;
                 }
@@ -283,8 +288,9 @@ fn raw_in(text: &str, reading: Reading) -> Value {
 }
 
 /// The two number readings of `text`, by its shape.
-fn numbers(text: &str) -> (Option<Value>, Option<Value>) {
-    match shape(text) {
+#[inline]
+fn numbers(text: &str, shape: Shape) -> (Option<Value>, Option<Value>) {
+    match shape {
         Shape::Plain => {
             let value = number_in(text, false);
             (value, value)
@@ -295,6 +301,7 @@ fn numbers(text: &str) -> (Option<Value>, Option<Value>) {
     }
 }
 
+#[inline]
 fn raw_field(text: &str, from: i32) -> Read {
     match start(text) {
         Start::Blank => Read::of(Field::Same(Value::Blank)),
@@ -306,14 +313,15 @@ fn raw_field(text: &str, from: i32) -> Read {
             }
         }
         Start::Numeric(inner) => {
-            if let Some((symbol, amount)) = may_be_amount(inner).then(|| currency(inner)).flatten() {
-                let (point, comma) = numbers(&amount);
+            let shaped = shape(inner);
+            if let Some((symbol, amount)) = (shaped == Shape::Other).then(|| currency(inner)).flatten() {
+                let (point, comma) = numbers(&amount, shape(&amount));
                 return Read {
                     currency: (point.is_some() || comma.is_some()).then_some(symbol),
                     ..Read::of(both(Field::Num, point, comma))
                 };
             }
-            let (point, comma) = numbers(inner);
+            let (point, comma) = numbers(inner, shaped);
             if point.is_some() || comma.is_some() {
                 return Read::of(both(Field::Num, point, comma));
             }
@@ -578,6 +586,8 @@ const OFFSETS: usize = 8;
 pub(crate) struct Seen {
     /// The first year of the century of its two-digit years (its schema's, else POSIX's).
     pub(crate) from: i32,
+    /// A schema reads it: everything is reported, even once it is text.
+    pub(crate) ruled: bool,
     /// Kinds of the values that read the same under every reading.
     common: u16,
     /// Kinds of the numbers that read differently: under the decimal point and comma.
@@ -606,6 +616,7 @@ impl Default for Seen {
     fn default() -> Self {
         Self {
             from: POSIX_FROM,
+            ruled: false,
             common: 0,
             num: [0; 2],
             date: [0; 2],
@@ -686,6 +697,12 @@ fn way(index: usize, axis: usize) -> bool {
 impl Seen {
     /// The field `cell` of the record `record` (from 1).
     pub(crate) fn see(&mut self, cell: &Cell<'_>, record: u64) {
+        // A value that is text under every reading makes the column text, whatever follows,
+        // and nothing more of it is reported: the rest need not be read (unless a schema
+        // reads the column).
+        if self.common & TEXT != 0 && !self.ruled {
+            return;
+        }
         let read = cell.field(self.from);
         self.short |= read.short;
         match read.field {
@@ -720,6 +737,7 @@ impl Seen {
     }
 
     /// A number written with the currency symbol `symbol`, or none.
+    #[inline]
     fn amount(&mut self, symbol: Option<char>) {
         match (symbol, self.currency) {
             (None, _) => self.bare_number = true,
