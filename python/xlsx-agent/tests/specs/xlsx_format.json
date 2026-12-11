@@ -3,6 +3,14 @@
  "input_schema": {
   "additionalProperties": false,
   "properties": {
+   "autofilter": {
+    "description": "AutoFilter on the header row target (or a table's); none removes it.",
+    "enum": [
+     "on",
+     "none"
+    ],
+    "type": "string"
+   },
    "bold": {
     "description": "Bold.",
     "type": "boolean"
@@ -31,6 +39,74 @@
    "fill": {
     "description": "#RRGGBB or none.",
     "type": "string"
+   },
+   "filter": {
+    "description": "Rows the AutoFilter shows: criteria per column, all met.",
+    "items": {
+     "additionalProperties": false,
+     "properties": {
+      "column": {
+       "description": "Header text or letters (C).",
+       "type": "string"
+      },
+      "op": {
+       "enum": [
+        "eq",
+        "ne",
+        "gt",
+        "gte",
+        "lt",
+        "lte",
+        "begins",
+        "not_begins",
+        "ends",
+        "not_ends",
+        "contains",
+        "not_contains"
+       ],
+       "type": "string"
+      },
+      "op2": {
+       "enum": [
+        "eq",
+        "ne",
+        "gt",
+        "gte",
+        "lt",
+        "lte",
+        "begins",
+        "not_begins",
+        "ends",
+        "not_ends",
+        "contains",
+        "not_contains"
+       ],
+       "type": "string"
+      },
+      "or": {
+       "description": "Either condition; default both.",
+       "type": "boolean"
+      },
+      "value": {
+       "type": "string"
+      },
+      "value2": {
+       "type": "string"
+      },
+      "values": {
+       "description": "Values shown; \"\" blanks.",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "column"
+     ],
+     "type": "object"
+    },
+    "type": "array"
    },
    "fit": {
     "description": "AutoFit the columns.",

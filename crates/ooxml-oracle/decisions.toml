@@ -67,6 +67,30 @@ id = "columns-spacing-2026-12-02"
 reason = "PowerPoint's text columns stand spcCol apart; lane ph4-r1, main's ruling"
 
 [[decision]]
+id = "csv-delimiter-from-data-2026-12-11"
+reason = "ooxml-data finds a CSV's delimiter in the data; Excel splits on the system's list separator only (excel/observations/csv-open-excel.json); main's ruling, ph5-data step 4"
+
+[[decision]]
+id = "csv-dotted-dates-2026-12-11"
+reason = "ooxml-data reads D.M.Y dates in the column's order; Excel for en-US opens them as text (excel/observations/csv-open-excel.json); lane ph5-data 4b"
+
+[[decision]]
+id = "csv-iso-t-timestamp-2026-12-11"
+reason = "ooxml-data reads ISO 8601 with a T as a timestamp; Excel opens it as text (excel/observations/csv-open-excel.json); lane ph5-data 4b"
+
+[[decision]]
+id = "csv-no-data-conversion-2026-12-11"
+reason = "ooxml-data keeps 007 text and long integers exact; Excel asks Convert/Don't Convert (excel/observations/csv-open-excel.json, conversions); lane ph5-data 4b"
+
+[[decision]]
+id = "csv-one-reading-per-column-2026-12-11"
+reason = "ooxml-data reads a CSV column one way, decided on all its values; Excel reads each cell alone (excel/observations/csv-open-excel.json, per_cell); main's ruling, ph5-data step 4"
+
+[[decision]]
+id = "csv-two-digit-year-windows-2026-12-11"
+reason = "two-digit years follow Windows' documented 2029 rule for imports; Excel for Mac reads 30-49 as 2030-2049 (excel/observations/csv-open-excel.json); lane ph5-data 4b"
+
+[[decision]]
 id = "deck-check-misaligned-2026-12-06"
 reason = "a deck's check names a shape a little off the line its neighbours share; main's ruling"
 
@@ -305,6 +329,10 @@ reason = "a name local to a deleted sheet that a formula elsewhere names (Lists!
 [[decision]]
 id = "xlsx-describe-hidden-lines-2026-12-11"
 reason = "describe lists a sheet's hidden rows and columns as runs (`hidden_rows`, `hidden_columns`, at most 20 each with a `_cut` count), which 0.1 did not report: round 61's \"hidden state readable in describe\" (r61-merge)"
+
+[[decision]]
+id = "xlsx-filter-autofilter-2026-12-11"
+reason = "xlsx_format takes `autofilter` (on, none) and `filter` (criteria per column) and sets a sheet's or a table's AutoFilter as Excel for Mac 16.106 writes and applies it (excel/observations/filter-excel.json; round 61, r61-filter): its definition differs from 0.1's, and the empty-call refusal names autofilter"
 
 [[decision]]
 id = "xlsx-fit-no-cache-listed-2026-12-09"

@@ -26,6 +26,7 @@ use std::sync::Arc;
 
 mod cells;
 mod content;
+mod filter;
 mod layout;
 mod locks;
 mod merges;
