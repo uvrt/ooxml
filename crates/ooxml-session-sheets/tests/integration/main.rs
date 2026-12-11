@@ -11,6 +11,7 @@ mod book;
 mod common;
 mod damaged;
 mod datasets;
+mod describe;
 mod edits;
 mod frozen;
 mod made;

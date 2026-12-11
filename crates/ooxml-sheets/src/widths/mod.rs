@@ -181,6 +181,18 @@ pub fn stored_width(characters: f64, digit: u32) -> f64 {
     truncated(pixels / f64::from(digit.max(1)))
 }
 
+/// A stored width in characters to two places, as ECMA-376 Part 1, 18.3.1.13 translates it:
+/// the column's pixels (`trunc(((256 * width + trunc(128 / digit)) / 256) * digit)`) less the
+/// padding, over the widest digit's pixels; 0 for a column no wider than its padding. What
+/// [`stored_width`] takes back: given these characters it stores the same width again.
+#[must_use]
+pub fn shown_width(stored: f64, digit: u32) -> f64 {
+    let digit = f64::from(digit.max(1));
+    let pixels = (((256.0 * stored + (128.0 / digit).trunc()) / 256.0) * digit).trunc();
+    let characters = ((pixels - f64::from(PADDING)) / digit).max(0.0);
+    (characters * 100.0 + 0.5).floor() / 100.0
+}
+
 fn truncated(value: f64) -> f64 {
     (value * 256.0).floor() / 256.0
 }

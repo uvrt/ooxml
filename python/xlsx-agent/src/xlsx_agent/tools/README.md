@@ -464,10 +464,16 @@ cursor for the rest. The ones a workbook meets:
 | `max_list_items` | 50 | rows, matches, differences or problems on one page |
 | `max_datasets`, `max_dataset_cells` | 50, 50,000 | datasets in a session; values in one |
 
-And the tools' own: `describe` targets about 3,000 tokens and names what it left for
-`xlsx_profile` (a region's columns past those it summarises are `more_columns`, always
+And the tools' own: `describe` targets about 3,000 tokens, or its `max_tokens` (1,000 to
+60,000: the whole catalogue, every region and column, when it fits), and names what it left
+for `xlsx_profile` (a region's columns past those it summarises are `more_columns`, always
 `{"count": n, "names": [...]}`: every name, or the first five when the catalogue is
-tight); `xlsx_read` gives 50 rows by default and at most 500, and `xlsx_read`
+tight). It lists the tables first, Excel's and then the declared ones, and never cuts them:
+a tight catalogue leaves out detected regions only, and in the end gives a table by its name,
+range and rows alone. Each sheet's `widths` are the widths its columns are given, by run
+(`{"B:B": 42}`), in characters as `xlsx_format`'s `width` takes them (given back, the same
+width); `xlsx_format` with `like` on whole columns gives them the width of the
+cell's column too. `xlsx_read` gives 50 rows by default and at most 500, and `xlsx_read`
 and `xlsx_query` cut a cell's text at 2,000 characters unless `text_chars` says otherwise
 (`cut.text` names the cells, the longest one's length and the call that gives them in
 full, paged); `xlsx_derive` keeps

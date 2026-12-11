@@ -6,7 +6,7 @@
 //!
 //! A pass also finds what 0.1's scan finds of the sheet ([`SheetFacts`]): the used range,
 //! computed from the cells that hold a value or a formula (a `dimension` is never trusted),
-//! and the merged areas, in the file's order.
+//! the merged areas, in the file's order, and the columns given their own width ([`ColumnWidth`]).
 //!
 //! Must not: evaluate a formula (a formula cell holds the value Excel last saved), or hold
 //! more than one row of the sheet.
@@ -242,6 +242,21 @@ pub struct SheetFacts {
     /// A cell names a shared string the table lacks (it reads as no value, until a string
     /// added to the table gives it one).
     pub strings_missing: bool,
+    /// The columns given their own width (`customWidth`), shown (not hidden), in the file's
+    /// order.
+    pub widths: Vec<ColumnWidth>,
+}
+
+/// Columns given their own width: a `col` with `customWidth` on (ECMA-376 Part 1, §18.3.1.13).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ColumnWidth {
+    /// The first column's number, from 1.
+    pub first: u32,
+    /// The last column's number.
+    pub last: u32,
+    /// The width as stored (`width`: characters of the default font's widest digit, the
+    /// padding counted in; [`crate::widths::shown_width`] gives what Excel shows).
+    pub width: String,
 }
 
 /// One data-validation rule as the sheet writes it (ECMA-376 Part 1, §18.3.1.32
@@ -790,8 +805,8 @@ impl Pass<'_> {
     /// A child of the sheet's root other than `sheetData`: hidden columns, and what
     /// [`note_fact`] notes.
     fn note(&mut self, element: &Element, facts: &mut SheetFacts) {
+        note_fact(element, facts);
         if local(element) != "cols" {
-            note_fact(element, facts);
             return;
         }
         for col in element.child_elements().filter(|c| is_main(c, "col")) {
@@ -1111,8 +1126,37 @@ fn note_fact(element: &Element, facts: &mut SheetFacts) {
         "sheetProtection" if is_main(element, "sheetProtection") => {
             facts.protected = on(element.attribute(None, "sheet"));
         }
+        "cols" if is_main(element, "cols") => {
+            for col in element.child_elements().filter(|c| is_main(c, "col")) {
+                if let Some(width) = column_width(col) {
+                    facts.widths.push(width);
+                }
+            }
+        }
         _ => {}
     }
+}
+
+/// A `col`'s own width: `customWidth` on, a `width`, not hidden, its columns within the grid.
+fn column_width(col: &Element) -> Option<ColumnWidth> {
+    if !on(col.attribute(None, "customWidth")) || on(col.attribute(None, "hidden")) {
+        return None;
+    }
+    let width = col
+        .attribute(None, "width")
+        .map(str::trim)
+        .filter(|w| py_float(w).is_some_and(|f| f.is_finite() && f >= 0.0))?;
+    let first = col.attribute(None, "min").and_then(py_int)?;
+    let last = col.attribute(None, "max").and_then(py_int)?;
+    if !(1 <= first && first <= last && first <= i64::from(MAX_COLUMN)) {
+        return None;
+    }
+    let clip = |n: i64| u32::try_from(n.min(i64::from(MAX_COLUMN))).unwrap_or(MAX_COLUMN);
+    Some(ColumnWidth {
+        first: clip(first),
+        last: clip(last),
+        width: width.to_owned(),
+    })
 }
 
 /// `[+-]?[0-9]+`, the whole text.

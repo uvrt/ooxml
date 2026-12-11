@@ -4,8 +4,9 @@
 //! options read as a cell format's parts, the targets (ranges, whole columns and whole rows,
 //! with their sheet) found among the sheets the model may see, the cells' formats derived by
 //! [`ooxml_sheets::write::CellFormats`] (a whole column's `col style` and a whole row's
-//! `customFormat` too, and the cells they hold), then the columns' widths ([`layout`], fitted
-//! by [`fit`]), the rows' heights, and each target's sheet's panes and gridlines.
+//! `customFormat` too, and the cells they hold; with `like`, a whole column the width of the
+//! cell's column too: round 61), then the columns' widths ([`layout`], fitted by [`fit`]), the
+//! rows' heights, and each target's sheet's panes and gridlines.
 //!
 //! Each part's problems are met before anything changes and refused together (0.1's
 //! `Problems`: the first code's places as `addresses`, each problem in `problems`); the first
@@ -322,7 +323,7 @@ impl FormatCall<'_> {
             let detail = "the workbook has no stylesheet to add formats to".to_owned();
             return Err(refused(call, "bad_format", Some(detail), &Problems::default()));
         }
-        let spec = self.spec(head, writer, &mut problems)?;
+        let (spec, like) = self.spec(head, writer, &mut problems)?;
         if spec.is_empty() && problems.0.is_empty() {
             problems.add(
                 "bad_format",
@@ -359,16 +360,18 @@ impl FormatCall<'_> {
             );
         }
         problems.refuse_any(call)?;
-        apply(writer, &found, plan, &spec)
+        apply(writer, &found, plan, &spec, like.as_ref())
     }
 
-    /// The options checked (0.1's `read_spec`): every problem added to `problems`.
+    /// The options checked (0.1's `read_spec`): every problem added to `problems`; with
+    /// `like`, the column its cell is in.
     fn spec(
         &self,
         head: &Head<'_>,
         writer: &mut WorkbookWriter,
         problems: &mut Problems,
-    ) -> Result<FormatSpec, ToolError> {
+    ) -> Result<(FormatSpec, Option<LikeColumn>), ToolError> {
+        let mut column = None;
         let o = &self.options;
         let mut spec = FormatSpec {
             font: FontSpec {
@@ -429,24 +432,31 @@ impl FormatCall<'_> {
                 "like",
                 "like and style both give the whole format: give one",
             ),
-            (Some(like), None) => spec.like = like_of(head, writer, like, problems)?,
+            (Some(like), None) => {
+                if let Some((style, source)) = like_of(head, writer, like, problems)? {
+                    spec.like = Some(style);
+                    column = Some(source);
+                }
+            }
             (None, Some(style)) => match writer.cell_style(style).map_err(internal)? {
                 Ok(found) => spec.style = Some(found),
                 Err(detail) => problems.add("no_cell_style", "style", detail),
             },
             (None, None) => {}
         }
-        Ok(spec)
+        Ok((spec, column))
     }
 }
 
-/// Each target's cells (and a whole column's or row's own format) given their format with
-/// `spec` applied: the reply's fields and how many cells changed.
+/// Each target's cells (and a whole column's or row's own format, a whole column `like`'s
+/// column's width) given their format with `spec` applied: the reply's fields and how many
+/// cells and widths changed.
 fn apply(
     writer: &mut WorkbookWriter,
     found: &[Target<'_>],
     plan: Vec<Vec<Cell>>,
     spec: &FormatSpec,
+    like: Option<&LikeColumn>,
 ) -> Result<Part, ToolError> {
     let mut made = Made {
         formats: CellFormats::default(),
@@ -456,12 +466,16 @@ fn apply(
     let mut changed = 0u64;
     let mut cells: Vec<(String, u32, u32)> = Vec::new();
     let (mut columns, mut rows) = (Vec::new(), Vec::new());
+    let mut widths = Map::new();
     for (item, positions) in found.iter().zip(plan) {
         let name = item.sheet.stored_name().to_owned();
         match item.span {
             Span::Columns => {
                 columns.push(Value::from(item.text.as_str()));
                 layout::column_styles(writer, item, &mut made)?;
+                if let Some(like) = like {
+                    changed += layout::width_like(writer, item, like, &mut widths)?;
+                }
             }
             Span::Rows => {
                 rows.push(Value::from(item.text.as_str()));
@@ -496,6 +510,9 @@ fn apply(
     }
     if !rows.is_empty() {
         out.insert("rows".into(), Value::Array(rows));
+    }
+    if !widths.is_empty() {
+        out.insert("widths".into(), Value::Object(widths));
     }
     if made.formats.added() > 0 {
         out.insert("formats_added".into(), Value::from(made.formats.added()));
@@ -644,14 +661,20 @@ fn number_format_checked(code: &str, problems: &mut Problems) -> Option<String> 
     Some(code.to_owned())
 }
 
-/// The cell format of the cell `like` names (0.1's `_like`); `None`, its problem noted, where
-/// it names none.
+/// The column of the cell `like` names: its sheet as stored, and its number.
+struct LikeColumn {
+    sheet: String,
+    column: u32,
+}
+
+/// The cell format of the cell `like` names (0.1's `_like`) and its column; `None`, its
+/// problem noted, where it names none.
 fn like_of(
     head: &Head<'_>,
     writer: &mut WorkbookWriter,
     like: &str,
     problems: &mut Problems,
-) -> Result<Option<u32>, ToolError> {
+) -> Result<Option<(u32, LikeColumn)>, ToolError> {
     let cell = match parse_address(like) {
         Ok(Address::Range(range)) if range.kind() == Kind::Cell => range,
         _ => {
@@ -675,10 +698,13 @@ fn like_of(
         problems.add("bad_format", "like", format!("{like} is not on a worksheet"));
         return Ok(None);
     }
-    let style = writer
-        .style(sheet.stored_name(), cell.area().first, true)
-        .map_err(internal)?;
-    Ok(Some(style))
+    let first = cell.area().first;
+    let style = writer.style(sheet.stored_name(), first, true).map_err(internal)?;
+    let column = LikeColumn {
+        sheet: sheet.stored_name().to_owned(),
+        column: first.column,
+    };
+    Ok(Some((style, column)))
 }
 
 /// The sheets the model may see, as a refusal lists them (at most 20).
