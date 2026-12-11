@@ -8,7 +8,8 @@
 //!   U+00A0 or a narrow no-break space U+202F);
 //! - an optional decimal mark and at least one digit, and an exponent (ungrouped only);
 //! - an optional `%` (after an optional space or no-break space): a hundredth, a float;
-//! - no leading zero (`007` stays text, a code), and `.5`, `5.` are not numbers.
+//! - no leading zero (`007` stays text, a code); either side of the mark may be left out
+//!   (`.5`, `3.`, `,5` under the decimal comma), as Excel reads them.
 //!
 //! Dates (two readings: month first, day first):
 //! - `D/M/Y` or `M/D/Y` with one separator throughout (`/`, `-` or `.`), day and month of
@@ -116,12 +117,14 @@ pub(crate) fn number_in(text: &str, comma: bool) -> Option<Value> {
         None => (mantissa, None),
     };
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-    if fraction.is_some_and(|f| !digits(f))
+    // Either side of the mark may be left out (`.5`, `3.`), not both; no mark, digits.
+    let bare = whole.is_empty();
+    if fraction.map_or(bare, |f| !(f.is_empty() || digits(f)) || (f.is_empty() && bare))
         || exponent.is_some_and(|e| !digits(e.strip_prefix(['+', '-']).unwrap_or(e)))
     {
         return None;
     }
-    let grouped = !digits(whole);
+    let grouped = !bare && !digits(whole);
     if grouped {
         if exponent.is_some() {
             return None;
@@ -132,7 +135,12 @@ pub(crate) fn number_in(text: &str, comma: bool) -> Option<Value> {
     }
     let int = fraction.is_none() && exponent.is_none() && !percent;
     // Written as Rust reads it: parsed as it is, without a copy.
-    if !grouped && !percent && rest.len() + usize::from(sign.is_some()) == text.len() && (fraction.is_none() || !comma)
+    let spelled = !bare && fraction != Some("");
+    if spelled
+        && !grouped
+        && !percent
+        && rest.len() + usize::from(sign.is_some()) == text.len()
+        && (fraction.is_none() || !comma)
     {
         return if int {
             text.parse().ok().map(Value::Int)
@@ -146,12 +154,13 @@ pub(crate) fn number_in(text: &str, comma: bool) -> Option<Value> {
     }
     match grouped {
         true => groups(whole, group, Some(&mut plain))?,
+        false if bare => plain.push('0'),
         false => plain.push_str(whole),
     }
     if int {
         return plain.parse().ok().map(Value::Int);
     }
-    if let Some(fraction) = fraction {
+    if let Some(fraction) = fraction.filter(|f| !f.is_empty()) {
         plain.push('.');
         plain.push_str(fraction);
     }
@@ -335,16 +344,33 @@ mod tests {
             assert_eq!(num(text)[0], None, "{text}");
         }
         assert_eq!(num("1,234e3"), [None, Some(Float(1234.0))]);
+    }
+
+    #[test]
+    fn a_mark_at_either_end() {
+        use Value::Float;
+        // Excel reads `.5`, `-.5` and `3.` (csv-open-excel.json); the decimal comma's own
+        // (`,5`) is Windows' reading by symmetry: Excel for Mac reads a CSV with a point.
+        assert_eq!(num(".5"), [Some(Float(0.5)), None]);
+        assert_eq!(num(",5"), [None, Some(Float(0.5))]);
+        assert_eq!(num("3."), [Some(Float(3.0)), None]);
+        assert_eq!(num("-,5"), [None, Some(Float(-0.5))]);
+        assert_eq!(num("1,234."), [Some(Float(1234.0)), None]);
+        assert_eq!(num("1 234 567,"), [None, Some(Float(1_234_567.0))]);
+    }
+
+    #[test]
+    fn not_numbers() {
         for text in [
             "007",
-            ".5",
-            ",5",
-            "5.",
+            ".",
+            ",",
+            "-.",
+            ".e3",
             "1.2.3",
             "1.2345,6",
             "-(1)",
             "(-1)",
-            "1 234 567,",
             "0,123,456",
             "12-",
             "$12",

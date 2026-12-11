@@ -35,12 +35,32 @@
 //! value ([`ColumnReading`], kept in the column's metadata). A schema
 //! ([`Import::schema`]) reads a column otherwise: a type, a decimal mark, a date order.
 //!
-//! Two differences from Excel, on purpose (observations in the oracle's
-//! `excel/observations/csv-open-excel.json`):
-//! - Excel splits a CSV on the system's list separator; the import finds the delimiter in
-//!   the data, as one host gets exports from several locales;
-//! - Excel reads each cell on its own, so a column of `03/04/2026` and `13/04/2026` holds 4
-//!   March and a text; the import reads a column one way (3 and 13 April).
+//! Excel is the reference: Excel for Mac opened made-up CSV files under six locales (the
+//! oracle's `excel/observations/csv-open-excel.json`, tested in `tests/locale.rs`); a column
+//! read the way of an en-US host reads each value as Excel reads its cell, except where it
+//! differs on purpose (each in the oracle's `decisions.toml`):
+//! - **the delimiter** (`csv-delimiter-from-data-2026-12-11`): Excel splits a CSV on one
+//!   separator, the system's (Mac: `,` under en_US, en_GB and ja_JP, none of `,` `;` tab under
+//!   nl_NL, de_DE and fr_FR); the import finds it in the data, as one host gets exports from
+//!   several locales. A `sep=` line splits the same in both;
+//! - **one reading per column** (`csv-one-reading-per-column-2026-12-11`): Excel reads each
+//!   cell on its own, so a column of `03/04/2026` and `13/04/2026` holds 4 March and a text;
+//!   the import reads a column one way (3 and 13 April);
+//! - **no data conversion** (`csv-no-data-conversion-2026-12-11`): for `007`, a number of more
+//!   than 15 digits or `1e3`, Excel asks whether to convert; the import keeps `007` text (a
+//!   code) and integers exact, and reads `1e3` as 1000;
+//! - **ISO with a `T`** (`csv-iso-t-timestamp-2026-12-11`): Excel opens `2026-04-03T13:45:00`
+//!   as text; it is a timestamp here;
+//! - **dates with points** (`csv-dotted-dates-2026-12-11`): Excel for en-US reads `3.4.2026` as
+//!   text; the import reads it as dates with `/` are read, in the column's order;
+//! - **two-digit years** (`csv-two-digit-year-windows-2026-12-11`): Excel for Mac reads `30` to
+//!   `49` as 2030-2049; Windows' documented rule for imported dates, 00-29 as 2000-2029 and
+//!   30-99 as 1930-1999, is followed.
+//!
+//! Excel for Mac reads a CSV's values with a decimal point and month first under every locale
+//! it was started in, so the decimal comma and day-first readings follow Windows' documented
+//! behaviour (the system's decimal mark and date order) with the same grammar. Currency
+//! symbols, month names and times alone, which Excel reads, stay text for now.
 //!
 //! A host watches a long import ([`crate::ImportWatch`]): its progress is reported, and a
 //! cancel stops it at the next check -- each chunk, at most 16 MiB of the export apart, and
