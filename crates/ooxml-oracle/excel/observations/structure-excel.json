@@ -1,5 +1,5 @@
 {
- "_about": "What Excel for Mac (en_US, -AppleLocale for the run) makes of inserting, deleting and moving whole rows and columns of the sheet Grid (round 61, r61-rows): 'input' is the made-up workbook's facts (sheets Grid, Refs, Tail; Refs refers to Grid's cells in each form), each case's 'steps' Excel's own steps (insert into / delete range with a shift, cut + insert for a move), its 'outcome' (refused: Excel's alert, its text the detail) and 'saved' the facts of what Excel saved. 'repro' is the brief's Controls/Summary workbook with column B of Controls deleted. Regenerate with caffeinate -d -i -u python3 crates/ooxml-oracle/excel/probes/structure_probe.py.",
+ "_about": "What Excel for Mac (en_US, -AppleLocale for the run) makes of inserting, deleting and moving whole rows and columns of the sheet Grid (round 61, r61-rows): 'input' is the made-up workbook's facts (sheets Grid, Refs, Tail; Refs refers to Grid's cells in each form), 'input_saved' what Excel saves of it unchanged (its own normalising, to compare cases with), each case's 'steps' Excel's own steps (insert into / delete range with a shift, cut + insert for a move), its 'outcome' (refused: Excel's alert, its text the detail) and 'saved' the facts of what Excel saved. 'extra_input' a second workbook (sheet Data: styled cells, names relative along one axis, a table T2 with a value beside its first data row) whose cases are named extra_*; 'repro' is the brief's Controls/Summary workbook with column B of Controls deleted. Regenerate with caffeinate -d -i -u python3 crates/ooxml-oracle/excel/probes/structure_probe.py.",
  "excel": "16.106",
  "locale": "en_US",
  "input": {
@@ -584,6 +584,714 @@
   }
  },
  "input_resave": "ok",
+ "input_saved": {
+  "names": [
+   [
+    "_xlnm._FilterDatabase",
+    "0",
+    "Grid!$A$16:$C$19"
+   ],
+   [
+    "Cell",
+    null,
+    "Grid!$C$3"
+   ],
+   [
+    "Col",
+    null,
+    "Grid!$C:$C"
+   ],
+   [
+    "Gone",
+    null,
+    "Grid!$C$3:$C$3"
+   ],
+   [
+    "_xlnm.Print_Area",
+    "0",
+    "Grid!$A$1:$F$20"
+   ],
+   [
+    "_xlnm.Print_Titles",
+    "0",
+    "Grid!$1:$1"
+   ],
+   [
+    "Rel",
+    null,
+    "Grid!B3"
+   ],
+   [
+    "Rng",
+    null,
+    "Grid!$B$2:$D$4"
+   ]
+  ],
+  "Grid": {
+   "cells": {
+    "A1": {
+     "v": "Head"
+    },
+    "B1": {
+     "v": "Link"
+    },
+    "H1": {
+     "v": "3"
+    },
+    "B2": {
+     "v": "2"
+    },
+    "C2": {
+     "v": "20"
+    },
+    "D2": {
+     "v": "200"
+    },
+    "F2": {
+     "f": "B2*2"
+    },
+    "H2": {
+     "v": "opt2"
+    },
+    "B3": {
+     "v": "3"
+    },
+    "C3": {
+     "v": "30"
+    },
+    "D3": {
+     "v": "300"
+    },
+    "F3": {
+     "f": "SUM(B2:D4)"
+    },
+    "H3": {
+     "v": "opt3"
+    },
+    "B4": {
+     "v": "4"
+    },
+    "C4": {
+     "v": "40"
+    },
+    "D4": {
+     "v": "400"
+    },
+    "F4": {
+     "f": "B4+C4",
+     "t": "shared",
+     "ref": "F4:F6",
+     "si": "0"
+    },
+    "H4": {
+     "v": "opt4"
+    },
+    "B5": {
+     "v": "5"
+    },
+    "C5": {
+     "v": "50"
+    },
+    "D5": {
+     "v": "500"
+    },
+    "F5": {
+     "f": "",
+     "t": "shared",
+     "si": "0"
+    },
+    "B6": {
+     "v": "Merged row",
+     "s": "2"
+    },
+    "C6": {
+     "s": "3"
+    },
+    "D6": {
+     "s": "2"
+    },
+    "F6": {
+     "f": "",
+     "t": "shared",
+     "si": "0"
+    },
+    "A7": {
+     "v": "Merged column",
+     "s": "2"
+    },
+    "A8": {
+     "s": "2"
+    },
+    "A9": {
+     "s": "2"
+    },
+    "B10": {
+     "v": "Id"
+    },
+    "C10": {
+     "v": "Score"
+    },
+    "D10": {
+     "v": "Note"
+    },
+    "B11": {
+     "v": "C-1"
+    },
+    "C11": {
+     "v": "2"
+    },
+    "D11": {
+     "f": "Tbl[[#This Row],[Score]]*2"
+    },
+    "B12": {
+     "v": "C-2"
+    },
+    "C12": {
+     "v": "3"
+    },
+    "D12": {
+     "f": "Tbl[[#This Row],[Score]]*2"
+    },
+    "B13": {
+     "v": "C-3"
+    },
+    "C13": {
+     "v": "4"
+    },
+    "D13": {
+     "f": "Tbl[[#This Row],[Score]]*2"
+    },
+    "B14": {
+     "v": "C-4"
+    },
+    "C14": {
+     "v": "5"
+    },
+    "D14": {
+     "f": "Tbl[[#This Row],[Score]]*2"
+    },
+    "A16": {
+     "v": "Key"
+    },
+    "B16": {
+     "v": "Val"
+    },
+    "C16": {
+     "v": "Mark"
+    },
+    "A17": {
+     "v": "17"
+    },
+    "B17": {
+     "v": "34"
+    },
+    "C17": {
+     "v": "x"
+    },
+    "A18": {
+     "v": "18"
+    },
+    "B18": {
+     "v": "36"
+    },
+    "C18": {
+     "v": "x"
+    },
+    "A19": {
+     "v": "19"
+    },
+    "B19": {
+     "v": "38"
+    },
+    "C19": {
+     "v": "x"
+    },
+    "H30": {
+     "f": "B2:C3*1",
+     "t": "array",
+     "ref": "H30:I31"
+    },
+    "I30": {
+     "v": "20"
+    },
+    "H31": {
+     "v": "3"
+    },
+    "I31": {
+     "v": "30"
+    }
+   },
+   "dimension": "A1:I31",
+   "cols": [
+    {
+     "min": "2",
+     "max": "2",
+     "width": "20",
+     "customWidth": "1"
+    },
+    {
+     "min": "3",
+     "max": "3",
+     "width": "15",
+     "style": "1",
+     "customWidth": "1"
+    },
+    {
+     "min": "4",
+     "max": "5",
+     "width": "12",
+     "customWidth": "1"
+    }
+   ],
+   "rows": {
+    "3": {
+     "ht": "30",
+     "customHeight": "1"
+    },
+    "4": {
+     "s": "1",
+     "customFormat": "1"
+    }
+   },
+   "merges": [
+    "B6:D6",
+    "A7:A9"
+   ],
+   "validations": [
+    [
+     "C2:C4",
+     "$H$2:$H$4",
+     null
+    ]
+   ],
+   "conditional": [
+    [
+     "B2:D4",
+     "B2>$H$1"
+    ]
+   ],
+   "x14": [],
+   "hyperlinks": [
+    [
+     "B1",
+     "Grid!D4"
+    ]
+   ],
+   "autofilter": "A16:C19",
+   "panes": [
+    {
+     "xSplit": "1",
+     "ySplit": "1",
+     "topLeftCell": "B2",
+     "state": "frozen"
+    }
+   ],
+   "selections": [
+    [
+     "topRight",
+     null,
+     null
+    ],
+    [
+     "bottomLeft",
+     null,
+     null
+    ],
+    [
+     "bottomRight",
+     "C3",
+     "C3"
+    ]
+   ],
+   "tables": [
+    {
+     "name": "Tbl",
+     "ref": "B10:D14",
+     "autofilter": "B10:D14",
+     "columns": [
+      [
+       "1",
+       "Id",
+       null
+      ],
+      [
+       "2",
+       "Score",
+       null
+      ],
+      [
+       "3",
+       "Note",
+       "Tbl[[#This Row],[Score]]*2"
+      ]
+     ]
+    }
+   ],
+   "notes": [
+    [
+     "2",
+     "2",
+     "3, 15, 1, 10, 5, 15, 5, 4",
+     true,
+     true
+    ],
+    [
+     "11",
+     "3",
+     "4, 15, 10, 10, 6, 15, 14, 4",
+     true,
+     true
+    ],
+    [
+     "7",
+     "4",
+     "5, 15, 6, 10, 7, 15, 10, 4",
+     true,
+     true
+    ]
+   ],
+   "drawing": [
+    {
+     "kind": "twoCellAnchor",
+     "name": "Sized",
+     "editAs": null,
+     "from": [
+      2,
+      12700,
+      4,
+      12700
+     ],
+     "to": [
+      4,
+      12700,
+      7,
+      12700
+     ]
+    },
+    {
+     "kind": "twoCellAnchor",
+     "name": "Moved",
+     "editAs": "oneCell",
+     "from": [
+      1,
+      12700,
+      14,
+      12700
+     ],
+     "to": [
+      3,
+      12700,
+      16,
+      12700
+     ]
+    },
+    {
+     "kind": "oneCellAnchor",
+     "name": "One",
+     "editAs": null,
+     "from": [
+      4,
+      12700,
+      1,
+      12700
+     ],
+     "ext": [
+      "914400",
+      "457200"
+     ]
+    },
+    {
+     "kind": "absoluteAnchor",
+     "name": "Absolute",
+     "editAs": null,
+     "ext": [
+      "914400",
+      "457200"
+     ],
+     "pos": [
+      "5000000",
+      "2000000"
+     ]
+    },
+    {
+     "kind": "twoCellAnchor",
+     "name": "Fixed",
+     "editAs": "absolute",
+     "from": [
+      6,
+      12700,
+      4,
+      12700
+     ],
+     "to": [
+      7,
+      12700,
+      7,
+      12700
+     ]
+    }
+   ],
+   "comments": [
+    [
+     "C3",
+     "note one"
+    ],
+    [
+     "E8",
+     "note three"
+    ],
+    [
+     "D12",
+     "note two"
+    ]
+   ]
+  },
+  "Refs": {
+   "cells": {
+    "A1": {
+     "f": "Grid!B2"
+    },
+    "A2": {
+     "f": "Grid!$B$2"
+    },
+    "A3": {
+     "f": "SUM(Grid!B2:D4)"
+    },
+    "A4": {
+     "f": "SUM(Grid!$B$2:$D$4)"
+    },
+    "A5": {
+     "f": "SUM(Grid!B:B)"
+    },
+    "A6": {
+     "f": "SUM(Grid!B:D)"
+    },
+    "A7": {
+     "f": "SUM(Grid!2:2)"
+    },
+    "A8": {
+     "f": "SUM(Grid!2:4)"
+    },
+    "A9": {
+     "f": "SUM(Grid!B2:B1048576)"
+    },
+    "A10": {
+     "f": "SUM(Grid!2:2)"
+    },
+    "A11": {
+     "f": "Grid!$B2+Grid!B$3"
+    },
+    "A12": {
+     "f": "SUM(Grid!B3:C3)"
+    },
+    "A13": {
+     "f": "SUM(Grid!C2:C4)"
+    },
+    "A14": {
+     "f": "SUM(Grid!D4)"
+    },
+    "A15": {
+     "f": "SUM(Grid!B5:D5)"
+    },
+    "A16": {
+     "f": "SUM(Grid:Tail!B2)"
+    },
+    "A17": {
+     "f": "INDIRECT(\"Grid!B3\")"
+    },
+    "A18": {
+     "f": "OFFSET(Grid!B2,1,1)"
+    },
+    "A19": {
+     "f": "SUM(Rng)"
+    },
+    "A20": {
+     "f": "SUM(Tbl[Score])"
+    },
+    "A21": {
+     "f": "COUNTA(Tbl[#All])"
+    },
+    "A22": {
+     "f": "SUM(Tbl[[Id]:[Score]])"
+    },
+    "A23": {
+     "f": "SUM(Grid!B11:B14)"
+    },
+    "A24": {
+     "f": "SUM(Grid!C11:C14)"
+    },
+    "A25": {
+     "f": "SUM(Grid!$C$11:$C$14)"
+    },
+    "A26": {
+     "f": "SUM(Grid!B10:D14)"
+    },
+    "A27": {
+     "f": "SUM((Grid!B2,Grid!D4))"
+    },
+    "A28": {
+     "f": "Rel"
+    },
+    "A29": {
+     "f": "SUM(Grid!A7:A9)"
+    },
+    "A30": {
+     "f": "SUM(Grid!H30:I31)"
+    },
+    "A31": {
+     "f": "SUM(Grid!E1:E20)"
+    },
+    "A32": {
+     "f": "SUM(Grid!C:C)"
+    },
+    "A33": {
+     "f": "SUM(Grid!A1:F1)"
+    }
+   },
+   "dimension": "A1:A33",
+   "cols": [],
+   "rows": {},
+   "merges": [],
+   "validations": [],
+   "conditional": [],
+   "x14": [],
+   "hyperlinks": [],
+   "autofilter": null,
+   "panes": [],
+   "selections": []
+  },
+  "Tail": {
+   "cells": {
+    "B2": {
+     "v": "5"
+    }
+   },
+   "dimension": "B2",
+   "cols": [],
+   "rows": {},
+   "merges": [],
+   "validations": [],
+   "conditional": [],
+   "x14": [],
+   "hyperlinks": [],
+   "autofilter": null,
+   "panes": [],
+   "selections": []
+  }
+ },
+ "extra_input": {
+  "names": [
+   [
+    "Mixed1",
+    null,
+    "Data!$B3"
+   ],
+   [
+    "Mixed2",
+    null,
+    "Data!B$3"
+   ],
+   [
+    "Mixed3",
+    null,
+    "Data!$B$2:B3"
+   ],
+   [
+    "Mixed4",
+    null,
+    "Data!$A$1:$B$3"
+   ]
+  ],
+  "Data": {
+   "cells": {
+    "A1": {
+     "v": "a",
+     "s": "1"
+    },
+    "B1": {
+     "v": "b",
+     "s": "1"
+    },
+    "C1": {
+     "v": "c"
+    },
+    "A2": {
+     "v": "1",
+     "s": "1"
+    },
+    "B2": {
+     "v": "2"
+    },
+    "A3": {
+     "v": "3",
+     "s": "1"
+    },
+    "B3": {
+     "v": "4"
+    },
+    "D5": {
+     "v": "K"
+    },
+    "E5": {
+     "v": "V"
+    },
+    "A6": {
+     "v": "beside"
+    },
+    "D6": {
+     "v": "k1"
+    },
+    "E6": {
+     "v": "1"
+    },
+    "D7": {
+     "v": "k2"
+    },
+    "E7": {
+     "v": "2"
+    },
+    "D8": {
+     "v": "k3"
+    },
+    "E8": {
+     "v": "3"
+    },
+    "A9": {
+     "f": "SUM(Mixed1,Mixed2,Mixed3,Mixed4)"
+    }
+   },
+   "dimension": null,
+   "cols": [],
+   "rows": {},
+   "merges": [],
+   "validations": [],
+   "conditional": [],
+   "x14": [],
+   "hyperlinks": [],
+   "autofilter": null,
+   "panes": [],
+   "selections": [],
+   "tables": [
+    {
+     "name": "Pairs",
+     "ref": "D5:E8",
+     "autofilter": "D5:E8",
+     "columns": [
+      [
+       "1",
+       "K",
+       null
+      ],
+      [
+       "2",
+       "V",
+       null
+      ]
+     ]
+    }
+   ]
+  }
+ },
  "cases": {
   "insert_row_1": {
    "steps": [
@@ -4223,6 +4931,16 @@
       "Grid!$A$17:$C$20"
      ],
      [
+      "_xlnm.Print_Area",
+      "0",
+      "Grid!$A$1:$F$21"
+     ],
+     [
+      "_xlnm.Print_Titles",
+      "0",
+      "Grid!$1:$1"
+     ],
+     [
       "Cell",
       null,
       "Grid!$C$3"
@@ -4236,16 +4954,6 @@
       "Gone",
       null,
       "Grid!$C$3:$C$3"
-     ],
-     [
-      "_xlnm.Print_Area",
-      "0",
-      "Grid!$A$1:$F$21"
-     ],
-     [
-      "_xlnm.Print_Titles",
-      "0",
-      "Grid!$1:$1"
      ],
      [
       "Rel",
@@ -5430,6 +6138,16 @@
       "Grid!$A$17:$C$20"
      ],
      [
+      "_xlnm.Print_Area",
+      "0",
+      "Grid!$A$1:$F$21"
+     ],
+     [
+      "_xlnm.Print_Titles",
+      "0",
+      "Grid!$1:$1"
+     ],
+     [
       "Cell",
       null,
       "Grid!$C$3"
@@ -5443,16 +6161,6 @@
       "Gone",
       null,
       "Grid!$C$3:$C$3"
-     ],
-     [
-      "_xlnm.Print_Area",
-      "0",
-      "Grid!$A$1:$F$21"
-     ],
-     [
-      "_xlnm.Print_Titles",
-      "0",
-      "Grid!$1:$1"
      ],
      [
       "Rel",
@@ -6035,6 +6743,16 @@
       "Grid!$A$17:$C$20"
      ],
      [
+      "_xlnm.Print_Area",
+      "0",
+      "Grid!$A$1:$F$21"
+     ],
+     [
+      "_xlnm.Print_Titles",
+      "0",
+      "Grid!$1:$1"
+     ],
+     [
       "Cell",
       null,
       "Grid!$C$3"
@@ -6048,16 +6766,6 @@
       "Gone",
       null,
       "Grid!$C$3:$C$3"
-     ],
-     [
-      "_xlnm.Print_Area",
-      "0",
-      "Grid!$A$1:$F$21"
-     ],
-     [
-      "_xlnm.Print_Titles",
-      "0",
-      "Grid!$1:$1"
      ],
      [
       "Rel",
@@ -7242,6 +7950,16 @@
       "Grid!$A$16:$C$20"
      ],
      [
+      "_xlnm.Print_Area",
+      "0",
+      "Grid!$A$1:$F$21"
+     ],
+     [
+      "_xlnm.Print_Titles",
+      "0",
+      "Grid!$1:$1"
+     ],
+     [
       "Cell",
       null,
       "Grid!$C$3"
@@ -7255,16 +7973,6 @@
       "Gone",
       null,
       "Grid!$C$3:$C$3"
-     ],
-     [
-      "_xlnm.Print_Area",
-      "0",
-      "Grid!$A$1:$F$21"
-     ],
-     [
-      "_xlnm.Print_Titles",
-      "0",
-      "Grid!$1:$1"
      ],
      [
       "Rel",
@@ -9041,16 +9749,6 @@
       "Grid!$A$15:$C$18"
      ],
      [
-      "_xlnm.Print_Area",
-      "0",
-      "Grid!$A$1:$F$19"
-     ],
-     [
-      "_xlnm.Print_Titles",
-      "0",
-      "Grid!$1:$1"
-     ],
-     [
       "Cell",
       null,
       "Grid!$C$2"
@@ -9064,6 +9762,16 @@
       "Gone",
       null,
       "Grid!$C$2:$C$2"
+     ],
+     [
+      "_xlnm.Print_Area",
+      "0",
+      "Grid!$A$1:$F$19"
+     ],
+     [
+      "_xlnm.Print_Titles",
+      "0",
+      "Grid!$1:$1"
      ],
      [
       "Rel",
@@ -19848,7 +20556,8 @@
   },
   "delete_rows_3_and_12": {
    "steps": [
-    "delete_rows|3:3,12:12"
+    "delete_rows|12:12",
+    "delete_rows|3:3"
    ],
    "outcome": "ok",
    "detail": "",
@@ -19857,12 +20566,12 @@
      [
       "_xlnm._FilterDatabase",
       "0",
-      "Grid!$A$16:$C$19"
+      "Grid!$A$14:$C$17"
      ],
      [
       "_xlnm.Print_Area",
       "0",
-      "Grid!$A$1:$F$20"
+      "Grid!$A$1:$F$18"
      ],
      [
       "_xlnm.Print_Titles",
@@ -19872,7 +20581,7 @@
      [
       "Cell",
       null,
-      "Grid!$C$3"
+      "Grid!#REF!"
      ],
      [
       "Col",
@@ -19882,7 +20591,7 @@
      [
       "Gone",
       null,
-      "Grid!$C$3:$C$3"
+      "Grid!#REF!"
      ],
      [
       "Rel",
@@ -19892,7 +20601,7 @@
      [
       "Rng",
       null,
-      "Grid!$B$2:$D$4"
+      "Grid!$B$2:$D$3"
      ]
     ],
     "Grid": {
@@ -19922,174 +20631,150 @@
        "v": "opt2"
       },
       "B3": {
-       "v": "3"
-      },
-      "C3": {
-       "v": "30"
-      },
-      "D3": {
-       "v": "300"
-      },
-      "F3": {
-       "f": "SUM(B2:D4)"
-      },
-      "H3": {
-       "v": "opt3"
-      },
-      "B4": {
        "v": "4"
       },
-      "C4": {
+      "C3": {
        "v": "40"
       },
-      "D4": {
+      "D3": {
        "v": "400"
       },
-      "F4": {
-       "f": "B4+C4",
+      "F3": {
+       "f": "B3+C3",
        "t": "shared",
-       "ref": "F4:F6",
+       "ref": "F3:F5",
        "si": "0"
       },
-      "H4": {
+      "H3": {
        "v": "opt4"
       },
-      "B5": {
+      "B4": {
        "v": "5"
       },
-      "C5": {
+      "C4": {
        "v": "50"
       },
-      "D5": {
+      "D4": {
        "v": "500"
+      },
+      "F4": {
+       "f": "",
+       "t": "shared",
+       "si": "0"
+      },
+      "B5": {
+       "v": "Merged row",
+       "s": "2"
+      },
+      "C5": {
+       "s": "3"
+      },
+      "D5": {
+       "s": "2"
       },
       "F5": {
        "f": "",
        "t": "shared",
        "si": "0"
       },
-      "B6": {
-       "v": "Merged row",
+      "A6": {
+       "v": "Merged column",
        "s": "2"
-      },
-      "C6": {
-       "s": "3"
-      },
-      "D6": {
-       "s": "2"
-      },
-      "F6": {
-       "f": "",
-       "t": "shared",
-       "si": "0"
       },
       "A7": {
-       "v": "Merged column",
        "s": "2"
       },
       "A8": {
        "s": "2"
       },
-      "A9": {
-       "s": "2"
-      },
-      "B10": {
+      "B9": {
        "v": "Id"
       },
-      "C10": {
+      "C9": {
        "v": "Score"
       },
-      "D10": {
+      "D9": {
        "v": "Note"
       },
-      "B11": {
+      "B10": {
        "v": "C-1"
       },
-      "C11": {
+      "C10": {
        "v": "2"
+      },
+      "D10": {
+       "f": "Tbl[[#This Row],[Score]]*2"
+      },
+      "B11": {
+       "v": "C-3"
+      },
+      "C11": {
+       "v": "4"
       },
       "D11": {
        "f": "Tbl[[#This Row],[Score]]*2"
       },
       "B12": {
-       "v": "C-2"
+       "v": "C-4"
       },
       "C12": {
-       "v": "3"
+       "v": "5"
       },
       "D12": {
        "f": "Tbl[[#This Row],[Score]]*2"
       },
-      "B13": {
-       "v": "C-3"
-      },
-      "C13": {
-       "v": "4"
-      },
-      "D13": {
-       "f": "Tbl[[#This Row],[Score]]*2"
-      },
-      "B14": {
-       "v": "C-4"
-      },
-      "C14": {
-       "v": "5"
-      },
-      "D14": {
-       "f": "Tbl[[#This Row],[Score]]*2"
-      },
-      "A16": {
+      "A14": {
        "v": "Key"
       },
-      "B16": {
+      "B14": {
        "v": "Val"
       },
-      "C16": {
+      "C14": {
        "v": "Mark"
       },
-      "A17": {
+      "A15": {
        "v": "17"
       },
-      "B17": {
+      "B15": {
        "v": "34"
+      },
+      "C15": {
+       "v": "x"
+      },
+      "A16": {
+       "v": "18"
+      },
+      "B16": {
+       "v": "36"
+      },
+      "C16": {
+       "v": "x"
+      },
+      "A17": {
+       "v": "19"
+      },
+      "B17": {
+       "v": "38"
       },
       "C17": {
        "v": "x"
       },
-      "A18": {
-       "v": "18"
-      },
-      "B18": {
-       "v": "36"
-      },
-      "C18": {
-       "v": "x"
-      },
-      "A19": {
-       "v": "19"
-      },
-      "B19": {
-       "v": "38"
-      },
-      "C19": {
-       "v": "x"
-      },
-      "H30": {
-       "f": "B2:C3*1",
+      "H28": {
+       "f": "B2:C2*1",
        "t": "array",
-       "ref": "H30:I31"
+       "ref": "H28:I29"
       },
-      "I30": {
+      "I28": {
        "v": "20"
       },
-      "H31": {
-       "v": "3"
+      "H29": {
+       "v": "2"
       },
-      "I31": {
-       "v": "30"
+      "I29": {
+       "v": "20"
       }
      },
-     "dimension": "A1:I31",
+     "dimension": "A1:I29",
      "cols": [
       {
        "min": "2",
@@ -20113,28 +20798,24 @@
      ],
      "rows": {
       "3": {
-       "ht": "30",
-       "customHeight": "1"
-      },
-      "4": {
        "s": "1",
        "customFormat": "1"
       }
      },
      "merges": [
-      "B6:D6",
-      "A7:A9"
+      "B5:D5",
+      "A6:A8"
      ],
      "validations": [
       [
-       "C2:C4",
-       "$H$2:$H$4",
+       "C2:C3",
+       "$H$2:$H$3",
        null
       ]
      ],
      "conditional": [
       [
-       "B2:D4",
+       "B2:D3",
        "B2>$H$1"
       ]
      ],
@@ -20145,7 +20826,7 @@
        "Grid!D4"
       ]
      ],
-     "autofilter": "A16:C19",
+     "autofilter": "A14:C17",
      "panes": [
       {
        "xSplit": "1",
@@ -20174,8 +20855,8 @@
      "tables": [
       {
        "name": "Tbl",
-       "ref": "B10:D14",
-       "autofilter": "B10:D14",
+       "ref": "B9:D12",
+       "autofilter": "B9:D12",
        "columns": [
         [
          "1",
@@ -20197,23 +20878,9 @@
      ],
      "notes": [
       [
-       "2",
-       "2",
-       "3, 15, 1, 10, 5, 15, 5, 4",
-       true,
-       true
-      ],
-      [
-       "11",
-       "3",
-       "4, 15, 10, 10, 6, 15, 14, 4",
-       true,
-       true
-      ],
-      [
-       "7",
+       "6",
        "4",
-       "5, 15, 6, 10, 7, 15, 10, 4",
+       "5, 15, 6, 8, 7, 15, 10, 2",
        true,
        true
       ]
@@ -20226,13 +20893,13 @@
        "from": [
         2,
         12700,
-        4,
+        3,
         12700
        ],
        "to": [
         4,
         12700,
-        7,
+        6,
         12700
        ]
       },
@@ -20243,13 +20910,13 @@
        "from": [
         1,
         12700,
-        14,
+        12,
         12700
        ],
        "to": [
         3,
         12700,
-        16,
+        14,
         12700
        ]
       },
@@ -20289,28 +20956,20 @@
         6,
         12700,
         4,
-        12700
+        190500
        ],
        "to": [
         7,
         12700,
         7,
-        12700
+        190500
        ]
       }
      ],
      "comments": [
       [
-       "C3",
-       "note one"
-      ],
-      [
-       "E8",
+       "E7",
        "note three"
-      ],
-      [
-       "D12",
-       "note two"
       ]
      ]
     },
@@ -20323,10 +20982,10 @@
        "f": "Grid!$B$2"
       },
       "A3": {
-       "f": "SUM(Grid!B2:D4)"
+       "f": "SUM(Grid!B2:D3)"
       },
       "A4": {
-       "f": "SUM(Grid!$B$2:$D$4)"
+       "f": "SUM(Grid!$B$2:$D$3)"
       },
       "A5": {
        "f": "SUM(Grid!B:B)"
@@ -20338,7 +20997,7 @@
        "f": "SUM(Grid!2:2)"
       },
       "A8": {
-       "f": "SUM(Grid!2:4)"
+       "f": "SUM(Grid!2:3)"
       },
       "A9": {
        "f": "SUM(Grid!B2:B1048576)"
@@ -20347,19 +21006,19 @@
        "f": "SUM(Grid!2:2)"
       },
       "A11": {
-       "f": "Grid!$B2+Grid!B$3"
+       "f": "Grid!$B2+Grid!#REF!"
       },
       "A12": {
-       "f": "SUM(Grid!B3:C3)"
+       "f": "SUM(Grid!#REF!)"
       },
       "A13": {
-       "f": "SUM(Grid!C2:C4)"
+       "f": "SUM(Grid!C2:C3)"
       },
       "A14": {
-       "f": "SUM(Grid!D4)"
+       "f": "SUM(Grid!D3)"
       },
       "A15": {
-       "f": "SUM(Grid!B5:D5)"
+       "f": "SUM(Grid!B4:D4)"
       },
       "A16": {
        "f": "SUM(Grid:Tail!B2)"
@@ -20383,31 +21042,31 @@
        "f": "SUM(Tbl[[Id]:[Score]])"
       },
       "A23": {
-       "f": "SUM(Grid!B11:B14)"
+       "f": "SUM(Grid!B10:B12)"
       },
       "A24": {
-       "f": "SUM(Grid!C11:C14)"
+       "f": "SUM(Grid!C10:C12)"
       },
       "A25": {
-       "f": "SUM(Grid!$C$11:$C$14)"
+       "f": "SUM(Grid!$C$10:$C$12)"
       },
       "A26": {
-       "f": "SUM(Grid!B10:D14)"
+       "f": "SUM(Grid!B9:D12)"
       },
       "A27": {
-       "f": "SUM((Grid!B2,Grid!D4))"
+       "f": "SUM((Grid!B2,Grid!D3))"
       },
       "A28": {
        "f": "Rel"
       },
       "A29": {
-       "f": "SUM(Grid!A7:A9)"
+       "f": "SUM(Grid!A6:A8)"
       },
       "A30": {
-       "f": "SUM(Grid!H30:I31)"
+       "f": "SUM(Grid!H28:I29)"
       },
       "A31": {
-       "f": "SUM(Grid!E1:E20)"
+       "f": "SUM(Grid!E1:E18)"
       },
       "A32": {
        "f": "SUM(Grid!C:C)"
@@ -25135,8 +25794,557 @@
    "steps": [
     "delete_columns|D:D"
    ],
-   "outcome": "hang",
-   "detail": "osascript did not return within 90 s: no known cause in the file; the screen is locked, and System Events then sees no window of Excel's, so a repair prompt the window server did not show either cannot be told from a hang: unlock it and run again"
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "names": [
+     [
+      "_xlnm._FilterDatabase",
+      "0",
+      "Grid!$A$16:$C$19"
+     ],
+     [
+      "_xlnm.Print_Area",
+      "0",
+      "Grid!$A$1:$E$20"
+     ],
+     [
+      "_xlnm.Print_Titles",
+      "0",
+      "Grid!$1:$1"
+     ],
+     [
+      "Cell",
+      null,
+      "Grid!$C$3"
+     ],
+     [
+      "Col",
+      null,
+      "Grid!$C:$C"
+     ],
+     [
+      "Gone",
+      null,
+      "Grid!$C$3:$C$3"
+     ],
+     [
+      "Rel",
+      null,
+      "Grid!B3"
+     ],
+     [
+      "Rng",
+      null,
+      "Grid!$B$2:$C$4"
+     ]
+    ],
+    "Grid": {
+     "cells": {
+      "A1": {
+       "v": "Head"
+      },
+      "B1": {
+       "v": "Link"
+      },
+      "G1": {
+       "v": "3"
+      },
+      "B2": {
+       "v": "2"
+      },
+      "C2": {
+       "v": "20"
+      },
+      "E2": {
+       "f": "B2*2"
+      },
+      "G2": {
+       "v": "opt2"
+      },
+      "B3": {
+       "v": "3"
+      },
+      "C3": {
+       "v": "30"
+      },
+      "E3": {
+       "f": "SUM(B2:C4)"
+      },
+      "G3": {
+       "v": "opt3"
+      },
+      "B4": {
+       "v": "4"
+      },
+      "C4": {
+       "v": "40"
+      },
+      "E4": {
+       "f": "B4+C4",
+       "t": "shared",
+       "ref": "E4:E6",
+       "si": "0"
+      },
+      "G4": {
+       "v": "opt4"
+      },
+      "B5": {
+       "v": "5"
+      },
+      "C5": {
+       "v": "50"
+      },
+      "E5": {
+       "f": "",
+       "t": "shared",
+       "si": "0"
+      },
+      "B6": {
+       "v": "Merged row",
+       "s": "2"
+      },
+      "C6": {
+       "s": "3"
+      },
+      "E6": {
+       "f": "",
+       "t": "shared",
+       "si": "0"
+      },
+      "A7": {
+       "v": "Merged column",
+       "s": "2"
+      },
+      "A8": {
+       "s": "2"
+      },
+      "A9": {
+       "s": "2"
+      },
+      "B10": {
+       "v": "Id"
+      },
+      "C10": {
+       "v": "Score"
+      },
+      "B11": {
+       "v": "C-1"
+      },
+      "C11": {
+       "v": "2"
+      },
+      "B12": {
+       "v": "C-2"
+      },
+      "C12": {
+       "v": "3"
+      },
+      "B13": {
+       "v": "C-3"
+      },
+      "C13": {
+       "v": "4"
+      },
+      "B14": {
+       "v": "C-4"
+      },
+      "C14": {
+       "v": "5"
+      },
+      "A16": {
+       "v": "Key"
+      },
+      "B16": {
+       "v": "Val"
+      },
+      "C16": {
+       "v": "Mark"
+      },
+      "A17": {
+       "v": "17"
+      },
+      "B17": {
+       "v": "34"
+      },
+      "C17": {
+       "v": "x"
+      },
+      "A18": {
+       "v": "18"
+      },
+      "B18": {
+       "v": "36"
+      },
+      "C18": {
+       "v": "x"
+      },
+      "A19": {
+       "v": "19"
+      },
+      "B19": {
+       "v": "38"
+      },
+      "C19": {
+       "v": "x"
+      },
+      "G30": {
+       "f": "B2:C3*1",
+       "t": "array",
+       "ref": "G30:H31"
+      },
+      "H30": {
+       "v": "20"
+      },
+      "G31": {
+       "v": "3"
+      },
+      "H31": {
+       "v": "30"
+      }
+     },
+     "dimension": "A1:H31",
+     "cols": [
+      {
+       "min": "2",
+       "max": "2",
+       "width": "20",
+       "customWidth": "1"
+      },
+      {
+       "min": "3",
+       "max": "3",
+       "width": "15",
+       "style": "1",
+       "customWidth": "1"
+      },
+      {
+       "min": "4",
+       "max": "4",
+       "width": "12",
+       "customWidth": "1"
+      }
+     ],
+     "rows": {
+      "3": {
+       "ht": "30",
+       "customHeight": "1"
+      },
+      "4": {
+       "s": "1",
+       "customFormat": "1"
+      }
+     },
+     "merges": [
+      "B6:C6",
+      "A7:A9"
+     ],
+     "validations": [
+      [
+       "C2:C4",
+       "$G$2:$G$4",
+       null
+      ]
+     ],
+     "conditional": [
+      [
+       "B2:C4",
+       "B2>$G$1"
+      ]
+     ],
+     "x14": [],
+     "hyperlinks": [
+      [
+       "B1",
+       "Grid!D4"
+      ]
+     ],
+     "autofilter": "A16:C19",
+     "panes": [
+      {
+       "xSplit": "1",
+       "ySplit": "1",
+       "topLeftCell": "B2",
+       "state": "frozen"
+      }
+     ],
+     "selections": [
+      [
+       "topRight",
+       null,
+       null
+      ],
+      [
+       "bottomLeft",
+       null,
+       null
+      ],
+      [
+       "bottomRight",
+       "C3",
+       "C3"
+      ]
+     ],
+     "tables": [
+      {
+       "name": "Tbl",
+       "ref": "B10:C14",
+       "autofilter": "B10:C14",
+       "columns": [
+        [
+         "1",
+         "Id",
+         null
+        ],
+        [
+         "2",
+         "Score",
+         null
+        ]
+       ]
+      }
+     ],
+     "notes": [
+      [
+       "2",
+       "2",
+       "3, 15, 1, 10, 5, 34, 5, 4",
+       true,
+       true
+      ],
+      [
+       "7",
+       "3",
+       "4, 34, 6, 10, 6, 15, 10, 4",
+       true,
+       true
+      ]
+     ],
+     "drawing": [
+      {
+       "kind": "twoCellAnchor",
+       "name": "Sized",
+       "editAs": null,
+       "from": [
+        2,
+        12700,
+        4,
+        12700
+       ],
+       "to": [
+        3,
+        12700,
+        7,
+        12700
+       ]
+      },
+      {
+       "kind": "twoCellAnchor",
+       "name": "Moved",
+       "editAs": "oneCell",
+       "from": [
+        1,
+        12700,
+        14,
+        12700
+       ],
+       "to": [
+        3,
+        12700,
+        16,
+        12700
+       ]
+      },
+      {
+       "kind": "oneCellAnchor",
+       "name": "One",
+       "editAs": null,
+       "from": [
+        3,
+        12700,
+        1,
+        12700
+       ],
+       "ext": [
+        "914400",
+        "457200"
+       ]
+      },
+      {
+       "kind": "absoluteAnchor",
+       "name": "Absolute",
+       "editAs": null,
+       "ext": [
+        "914400",
+        "457200"
+       ],
+       "pos": [
+        "5000000",
+        "2000000"
+       ]
+      },
+      {
+       "kind": "twoCellAnchor",
+       "name": "Fixed",
+       "editAs": "absolute",
+       "from": [
+        6,
+        254000,
+        4,
+        12700
+       ],
+       "to": [
+        7,
+        254000,
+        7,
+        12700
+       ]
+      }
+     ],
+     "comments": [
+      [
+       "C3",
+       "note one"
+      ],
+      [
+       "D8",
+       "note three"
+      ]
+     ]
+    },
+    "Refs": {
+     "cells": {
+      "A1": {
+       "f": "Grid!B2"
+      },
+      "A2": {
+       "f": "Grid!$B$2"
+      },
+      "A3": {
+       "f": "SUM(Grid!B2:C4)"
+      },
+      "A4": {
+       "f": "SUM(Grid!$B$2:$C$4)"
+      },
+      "A5": {
+       "f": "SUM(Grid!B:B)"
+      },
+      "A6": {
+       "f": "SUM(Grid!B:C)"
+      },
+      "A7": {
+       "f": "SUM(Grid!2:2)"
+      },
+      "A8": {
+       "f": "SUM(Grid!2:4)"
+      },
+      "A9": {
+       "f": "SUM(Grid!B2:B1048576)"
+      },
+      "A10": {
+       "f": "SUM(Grid!2:2)"
+      },
+      "A11": {
+       "f": "Grid!$B2+Grid!B$3"
+      },
+      "A12": {
+       "f": "SUM(Grid!B3:C3)"
+      },
+      "A13": {
+       "f": "SUM(Grid!C2:C4)"
+      },
+      "A14": {
+       "f": "SUM(Grid!#REF!)"
+      },
+      "A15": {
+       "f": "SUM(Grid!B5:C5)"
+      },
+      "A16": {
+       "f": "SUM(Grid:Tail!B2)"
+      },
+      "A17": {
+       "f": "INDIRECT(\"Grid!B3\")"
+      },
+      "A18": {
+       "f": "OFFSET(Grid!B2,1,1)"
+      },
+      "A19": {
+       "f": "SUM(Rng)"
+      },
+      "A20": {
+       "f": "SUM(Tbl[Score])"
+      },
+      "A21": {
+       "f": "COUNTA(Tbl[#All])"
+      },
+      "A22": {
+       "f": "SUM(Tbl[[Id]:[Score]])"
+      },
+      "A23": {
+       "f": "SUM(Grid!B11:B14)"
+      },
+      "A24": {
+       "f": "SUM(Grid!C11:C14)"
+      },
+      "A25": {
+       "f": "SUM(Grid!$C$11:$C$14)"
+      },
+      "A26": {
+       "f": "SUM(Grid!B10:C14)"
+      },
+      "A27": {
+       "f": "SUM((Grid!B2,Grid!#REF!))"
+      },
+      "A28": {
+       "f": "Rel"
+      },
+      "A29": {
+       "f": "SUM(Grid!A7:A9)"
+      },
+      "A30": {
+       "f": "SUM(Grid!G30:H31)"
+      },
+      "A31": {
+       "f": "SUM(Grid!D1:D20)"
+      },
+      "A32": {
+       "f": "SUM(Grid!C:C)"
+      },
+      "A33": {
+       "f": "SUM(Grid!A1:E1)"
+      }
+     },
+     "dimension": "A1:A33",
+     "cols": [],
+     "rows": {},
+     "merges": [],
+     "validations": [],
+     "conditional": [],
+     "x14": [],
+     "hyperlinks": [],
+     "autofilter": null,
+     "panes": [],
+     "selections": []
+    },
+    "Tail": {
+     "cells": {
+      "B2": {
+       "v": "5"
+      }
+     },
+     "dimension": "B2",
+     "cols": [],
+     "rows": {},
+     "merges": [],
+     "validations": [],
+     "conditional": [],
+     "x14": [],
+     "hyperlinks": [],
+     "autofilter": null,
+     "panes": [],
+     "selections": []
+    }
+   }
   },
   "delete_columns_B_D": {
    "steps": [
@@ -25873,8 +27081,477 @@
    "steps": [
     "delete_columns|C:D"
    ],
-   "outcome": "hang",
-   "detail": "osascript did not return within 90 s: no known cause in the file; the screen is locked, and System Events then sees no window of Excel's, so a repair prompt the window server did not show either cannot be told from a hang: unlock it and run again"
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "names": [
+     [
+      "_xlnm._FilterDatabase",
+      "0",
+      "Grid!$A$16:$B$19"
+     ],
+     [
+      "_xlnm.Print_Area",
+      "0",
+      "Grid!$A$1:$D$20"
+     ],
+     [
+      "_xlnm.Print_Titles",
+      "0",
+      "Grid!$1:$1"
+     ],
+     [
+      "Cell",
+      null,
+      "Grid!#REF!"
+     ],
+     [
+      "Col",
+      null,
+      "Grid!#REF!"
+     ],
+     [
+      "Gone",
+      null,
+      "Grid!#REF!"
+     ],
+     [
+      "Rel",
+      null,
+      "Grid!B3"
+     ],
+     [
+      "Rng",
+      null,
+      "Grid!$B$2:$B$4"
+     ]
+    ],
+    "Grid": {
+     "cells": {
+      "A1": {
+       "v": "Head"
+      },
+      "B1": {
+       "v": "Link"
+      },
+      "F1": {
+       "v": "3"
+      },
+      "B2": {
+       "v": "2"
+      },
+      "D2": {
+       "f": "B2*2"
+      },
+      "F2": {
+       "v": "opt2"
+      },
+      "B3": {
+       "v": "3"
+      },
+      "D3": {
+       "f": "SUM(B2:B4)"
+      },
+      "F3": {
+       "v": "opt3"
+      },
+      "B4": {
+       "v": "4"
+      },
+      "D4": {
+       "f": "B4+#REF!"
+      },
+      "F4": {
+       "v": "opt4"
+      },
+      "B5": {
+       "v": "5"
+      },
+      "D5": {
+       "f": "B5+#REF!"
+      },
+      "B6": {
+       "v": "Merged row"
+      },
+      "D6": {
+       "f": "B6+#REF!"
+      },
+      "A7": {
+       "v": "Merged column",
+       "s": "2"
+      },
+      "A8": {
+       "s": "2"
+      },
+      "A9": {
+       "s": "2"
+      },
+      "B10": {
+       "v": "Id"
+      },
+      "B11": {
+       "v": "C-1"
+      },
+      "B12": {
+       "v": "C-2"
+      },
+      "B13": {
+       "v": "C-3"
+      },
+      "B14": {
+       "v": "C-4"
+      },
+      "A16": {
+       "v": "Key"
+      },
+      "B16": {
+       "v": "Val"
+      },
+      "A17": {
+       "v": "17"
+      },
+      "B17": {
+       "v": "34"
+      },
+      "A18": {
+       "v": "18"
+      },
+      "B18": {
+       "v": "36"
+      },
+      "A19": {
+       "v": "19"
+      },
+      "B19": {
+       "v": "38"
+      },
+      "F30": {
+       "f": "B2:B3*1",
+       "t": "array",
+       "ref": "F30:G31"
+      },
+      "G30": {
+       "v": "2"
+      },
+      "F31": {
+       "v": "3"
+      },
+      "G31": {
+       "v": "3"
+      }
+     },
+     "dimension": "A1:G31",
+     "cols": [
+      {
+       "min": "2",
+       "max": "2",
+       "width": "20",
+       "customWidth": "1"
+      },
+      {
+       "min": "3",
+       "max": "3",
+       "width": "12",
+       "customWidth": "1"
+      }
+     ],
+     "rows": {
+      "3": {
+       "ht": "30",
+       "customHeight": "1"
+      },
+      "4": {
+       "s": "1",
+       "customFormat": "1"
+      }
+     },
+     "merges": [
+      "A7:A9"
+     ],
+     "validations": [],
+     "conditional": [
+      [
+       "B2:B4",
+       "B2>$F$1"
+      ]
+     ],
+     "x14": [],
+     "hyperlinks": [
+      [
+       "B1",
+       "Grid!D4"
+      ]
+     ],
+     "autofilter": "A16:B19",
+     "panes": [
+      {
+       "xSplit": "1",
+       "ySplit": "1",
+       "topLeftCell": "B2",
+       "state": "frozen"
+      }
+     ],
+     "selections": [
+      [
+       "topRight",
+       null,
+       null
+      ],
+      [
+       "bottomLeft",
+       null,
+       null
+      ],
+      [
+       "bottomRight",
+       "C3",
+       "C3"
+      ]
+     ],
+     "tables": [
+      {
+       "name": "Tbl",
+       "ref": "B10:B14",
+       "autofilter": "B10:B14",
+       "columns": [
+        [
+         "1",
+         "Id",
+         null
+        ]
+       ]
+      }
+     ],
+     "notes": [
+      [
+       "7",
+       "2",
+       "4, 18, 6, 10, 5, 52, 10, 4",
+       true,
+       true
+      ]
+     ],
+     "drawing": [
+      {
+       "kind": "twoCellAnchor",
+       "name": "Sized",
+       "editAs": null,
+       "from": [
+        2,
+        0,
+        4,
+        12700
+       ],
+       "to": [
+        2,
+        12700,
+        7,
+        12700
+       ]
+      },
+      {
+       "kind": "twoCellAnchor",
+       "name": "Moved",
+       "editAs": "oneCell",
+       "from": [
+        1,
+        12700,
+        14,
+        12700
+       ],
+       "to": [
+        3,
+        241300,
+        16,
+        12700
+       ]
+      },
+      {
+       "kind": "oneCellAnchor",
+       "name": "One",
+       "editAs": null,
+       "from": [
+        2,
+        12700,
+        1,
+        12700
+       ],
+       "ext": [
+        "914400",
+        "457200"
+       ]
+      },
+      {
+       "kind": "absoluteAnchor",
+       "name": "Absolute",
+       "editAs": null,
+       "ext": [
+        "914400",
+        "457200"
+       ],
+       "pos": [
+        "5000000",
+        "2000000"
+       ]
+      },
+      {
+       "kind": "twoCellAnchor",
+       "name": "Fixed",
+       "editAs": "absolute",
+       "from": [
+        7,
+        50800,
+        4,
+        12700
+       ],
+       "to": [
+        8,
+        50800,
+        7,
+        12700
+       ]
+      }
+     ],
+     "comments": [
+      [
+       "C8",
+       "note three"
+      ]
+     ]
+    },
+    "Refs": {
+     "cells": {
+      "A1": {
+       "f": "Grid!B2"
+      },
+      "A2": {
+       "f": "Grid!$B$2"
+      },
+      "A3": {
+       "f": "SUM(Grid!B2:B4)"
+      },
+      "A4": {
+       "f": "SUM(Grid!$B$2:$B$4)"
+      },
+      "A5": {
+       "f": "SUM(Grid!B:B)"
+      },
+      "A6": {
+       "f": "SUM(Grid!B:B)"
+      },
+      "A7": {
+       "f": "SUM(Grid!2:2)"
+      },
+      "A8": {
+       "f": "SUM(Grid!2:4)"
+      },
+      "A9": {
+       "f": "SUM(Grid!B2:B1048576)"
+      },
+      "A10": {
+       "f": "SUM(Grid!2:2)"
+      },
+      "A11": {
+       "f": "Grid!$B2+Grid!B$3"
+      },
+      "A12": {
+       "f": "SUM(Grid!B3:B3)"
+      },
+      "A13": {
+       "f": "SUM(Grid!#REF!)"
+      },
+      "A14": {
+       "f": "SUM(Grid!#REF!)"
+      },
+      "A15": {
+       "f": "SUM(Grid!B5:B5)"
+      },
+      "A16": {
+       "f": "SUM(Grid:Tail!B2)"
+      },
+      "A17": {
+       "f": "INDIRECT(\"Grid!B3\")"
+      },
+      "A18": {
+       "f": "OFFSET(Grid!B2,1,1)"
+      },
+      "A19": {
+       "f": "SUM(Rng)"
+      },
+      "A20": {
+       "f": "SUM(#REF!)"
+      },
+      "A21": {
+       "f": "COUNTA(Tbl[#All])"
+      },
+      "A22": {
+       "f": "SUM(#REF!)"
+      },
+      "A23": {
+       "f": "SUM(Grid!B11:B14)"
+      },
+      "A24": {
+       "f": "SUM(Grid!#REF!)"
+      },
+      "A25": {
+       "f": "SUM(Grid!#REF!)"
+      },
+      "A26": {
+       "f": "SUM(Grid!B10:B14)"
+      },
+      "A27": {
+       "f": "SUM((Grid!B2,Grid!#REF!))"
+      },
+      "A28": {
+       "f": "Rel"
+      },
+      "A29": {
+       "f": "SUM(Grid!A7:A9)"
+      },
+      "A30": {
+       "f": "SUM(Grid!F30:G31)"
+      },
+      "A31": {
+       "f": "SUM(Grid!C1:C20)"
+      },
+      "A32": {
+       "f": "SUM(Grid!#REF!)"
+      },
+      "A33": {
+       "f": "SUM(Grid!A1:D1)"
+      }
+     },
+     "dimension": "A1:A33",
+     "cols": [],
+     "rows": {},
+     "merges": [],
+     "validations": [],
+     "conditional": [],
+     "x14": [],
+     "hyperlinks": [],
+     "autofilter": null,
+     "panes": [],
+     "selections": []
+    },
+    "Tail": {
+     "cells": {
+      "B2": {
+       "v": "5"
+      }
+     },
+     "dimension": "B2",
+     "cols": [],
+     "rows": {},
+     "merges": [],
+     "validations": [],
+     "conditional": [],
+     "x14": [],
+     "hyperlinks": [],
+     "autofilter": null,
+     "panes": [],
+     "selections": []
+    }
+   }
   },
   "delete_column_E": {
    "steps": [
@@ -27647,10 +29324,487 @@
   },
   "delete_columns_B_and_D": {
    "steps": [
-    "delete_columns|B:B,D:D"
+    "delete_columns|D:D",
+    "delete_columns|B:B"
    ],
-   "outcome": "error",
-   "detail": "error -1728: The object you are trying to access does not exist"
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "names": [
+     [
+      "_xlnm._FilterDatabase",
+      "0",
+      "Grid!$A$16:$B$19"
+     ],
+     [
+      "Cell",
+      null,
+      "Grid!$B$3"
+     ],
+     [
+      "Col",
+      null,
+      "Grid!$B:$B"
+     ],
+     [
+      "Gone",
+      null,
+      "Grid!$B$3:$B$3"
+     ],
+     [
+      "_xlnm.Print_Area",
+      "0",
+      "Grid!$A$1:$D$20"
+     ],
+     [
+      "_xlnm.Print_Titles",
+      "0",
+      "Grid!$1:$1"
+     ],
+     [
+      "Rel",
+      null,
+      "Grid!B3"
+     ],
+     [
+      "Rng",
+      null,
+      "Grid!$B$2:$B$4"
+     ]
+    ],
+    "Grid": {
+     "cells": {
+      "A1": {
+       "v": "Head"
+      },
+      "F1": {
+       "v": "3"
+      },
+      "B2": {
+       "v": "20"
+      },
+      "D2": {
+       "f": "#REF!*2"
+      },
+      "F2": {
+       "v": "opt2"
+      },
+      "B3": {
+       "v": "30"
+      },
+      "D3": {
+       "f": "SUM(B2:B4)"
+      },
+      "F3": {
+       "v": "opt3"
+      },
+      "B4": {
+       "v": "40"
+      },
+      "D4": {
+       "f": "#REF!+B4"
+      },
+      "F4": {
+       "v": "opt4"
+      },
+      "B5": {
+       "v": "50"
+      },
+      "D5": {
+       "f": "#REF!+B5"
+      },
+      "D6": {
+       "f": "#REF!+B6"
+      },
+      "A7": {
+       "v": "Merged column",
+       "s": "2"
+      },
+      "A8": {
+       "s": "2"
+      },
+      "A9": {
+       "s": "2"
+      },
+      "B10": {
+       "v": "Score"
+      },
+      "B11": {
+       "v": "2"
+      },
+      "B12": {
+       "v": "3"
+      },
+      "B13": {
+       "v": "4"
+      },
+      "B14": {
+       "v": "5"
+      },
+      "A16": {
+       "v": "Key"
+      },
+      "B16": {
+       "v": "Mark"
+      },
+      "A17": {
+       "v": "17"
+      },
+      "B17": {
+       "v": "x"
+      },
+      "A18": {
+       "v": "18"
+      },
+      "B18": {
+       "v": "x"
+      },
+      "A19": {
+       "v": "19"
+      },
+      "B19": {
+       "v": "x"
+      },
+      "F30": {
+       "f": "B2:B3*1",
+       "t": "array",
+       "ref": "F30:G31"
+      },
+      "G30": {
+       "v": "20"
+      },
+      "F31": {
+       "v": "30"
+      },
+      "G31": {
+       "v": "30"
+      }
+     },
+     "dimension": "A1:G31",
+     "cols": [
+      {
+       "min": "2",
+       "max": "2",
+       "width": "15",
+       "style": "1",
+       "customWidth": "1"
+      },
+      {
+       "min": "3",
+       "max": "3",
+       "width": "12",
+       "customWidth": "1"
+      }
+     ],
+     "rows": {
+      "3": {
+       "ht": "30",
+       "customHeight": "1"
+      },
+      "4": {
+       "s": "1",
+       "customFormat": "1"
+      }
+     },
+     "merges": [
+      "A7:A9"
+     ],
+     "validations": [
+      [
+       "B2:B4",
+       "$F$2:$F$4",
+       null
+      ]
+     ],
+     "conditional": [
+      [
+       "B2:B4",
+       "B2>$F$1"
+      ]
+     ],
+     "x14": [],
+     "hyperlinks": [],
+     "autofilter": "A16:B19",
+     "panes": [
+      {
+       "xSplit": "1",
+       "ySplit": "1",
+       "topLeftCell": "B2",
+       "state": "frozen"
+      }
+     ],
+     "selections": [
+      [
+       "topRight",
+       null,
+       null
+      ],
+      [
+       "bottomLeft",
+       null,
+       null
+      ],
+      [
+       "bottomRight",
+       "C3",
+       "C3"
+      ]
+     ],
+     "tables": [
+      {
+       "name": "Tbl",
+       "ref": "B10:B14",
+       "autofilter": "B10:B14",
+       "columns": [
+        [
+         "2",
+         "Score",
+         null
+        ]
+       ]
+      }
+     ],
+     "notes": [
+      [
+       "2",
+       "1",
+       "3, 10, 1, 10, 5, 29, 5, 4",
+       true,
+       true
+      ],
+      [
+       "7",
+       "2",
+       "4, 48, 6, 10, 6, 29, 10, 4",
+       true,
+       true
+      ]
+     ],
+     "drawing": [
+      {
+       "kind": "twoCellAnchor",
+       "name": "Sized",
+       "editAs": null,
+       "from": [
+        1,
+        12700,
+        4,
+        12700
+       ],
+       "to": [
+        2,
+        12700,
+        7,
+        12700
+       ]
+      },
+      {
+       "kind": "twoCellAnchor",
+       "name": "Moved",
+       "editAs": "oneCell",
+       "from": [
+        1,
+        0,
+        14,
+        12700
+       ],
+       "to": [
+        3,
+        609600,
+        16,
+        12700
+       ]
+      },
+      {
+       "kind": "oneCellAnchor",
+       "name": "One",
+       "editAs": null,
+       "from": [
+        2,
+        12700,
+        1,
+        12700
+       ],
+       "ext": [
+        "914400",
+        "457200"
+       ]
+      },
+      {
+       "kind": "absoluteAnchor",
+       "name": "Absolute",
+       "editAs": null,
+       "ext": [
+        "914400",
+        "457200"
+       ],
+       "pos": [
+        "5000000",
+        "2000000"
+       ]
+      },
+      {
+       "kind": "twoCellAnchor",
+       "name": "Fixed",
+       "editAs": "absolute",
+       "from": [
+        7,
+        431800,
+        4,
+        12700
+       ],
+       "to": [
+        8,
+        431800,
+        7,
+        12700
+       ]
+      }
+     ],
+     "comments": [
+      [
+       "B3",
+       "note one"
+      ],
+      [
+       "C8",
+       "note three"
+      ]
+     ]
+    },
+    "Refs": {
+     "cells": {
+      "A1": {
+       "f": "Grid!#REF!"
+      },
+      "A2": {
+       "f": "Grid!#REF!"
+      },
+      "A3": {
+       "f": "SUM(Grid!B2:B4)"
+      },
+      "A4": {
+       "f": "SUM(Grid!$B$2:$B$4)"
+      },
+      "A5": {
+       "f": "SUM(Grid!#REF!)"
+      },
+      "A6": {
+       "f": "SUM(Grid!B:B)"
+      },
+      "A7": {
+       "f": "SUM(Grid!2:2)"
+      },
+      "A8": {
+       "f": "SUM(Grid!2:4)"
+      },
+      "A9": {
+       "f": "SUM(Grid!#REF!)"
+      },
+      "A10": {
+       "f": "SUM(Grid!2:2)"
+      },
+      "A11": {
+       "f": "Grid!#REF!+Grid!#REF!"
+      },
+      "A12": {
+       "f": "SUM(Grid!B3:B3)"
+      },
+      "A13": {
+       "f": "SUM(Grid!B2:B4)"
+      },
+      "A14": {
+       "f": "SUM(Grid!#REF!)"
+      },
+      "A15": {
+       "f": "SUM(Grid!B5:B5)"
+      },
+      "A16": {
+       "f": "SUM(Grid:Tail!B2)"
+      },
+      "A17": {
+       "f": "INDIRECT(\"Grid!B3\")"
+      },
+      "A18": {
+       "f": "OFFSET(Grid!#REF!,1,1)"
+      },
+      "A19": {
+       "f": "SUM(Rng)"
+      },
+      "A20": {
+       "f": "SUM(Tbl[Score])"
+      },
+      "A21": {
+       "f": "COUNTA(Tbl[#All])"
+      },
+      "A22": {
+       "f": "SUM(#REF!)"
+      },
+      "A23": {
+       "f": "SUM(Grid!#REF!)"
+      },
+      "A24": {
+       "f": "SUM(Grid!B11:B14)"
+      },
+      "A25": {
+       "f": "SUM(Grid!$B$11:$B$14)"
+      },
+      "A26": {
+       "f": "SUM(Grid!B10:B14)"
+      },
+      "A27": {
+       "f": "SUM((Grid!#REF!,Grid!#REF!))"
+      },
+      "A28": {
+       "f": "Rel"
+      },
+      "A29": {
+       "f": "SUM(Grid!A7:A9)"
+      },
+      "A30": {
+       "f": "SUM(Grid!F30:G31)"
+      },
+      "A31": {
+       "f": "SUM(Grid!C1:C20)"
+      },
+      "A32": {
+       "f": "SUM(Grid!B:B)"
+      },
+      "A33": {
+       "f": "SUM(Grid!A1:D1)"
+      }
+     },
+     "dimension": "A1:A33",
+     "cols": [],
+     "rows": {},
+     "merges": [],
+     "validations": [],
+     "conditional": [],
+     "x14": [],
+     "hyperlinks": [],
+     "autofilter": null,
+     "panes": [],
+     "selections": []
+    },
+    "Tail": {
+     "cells": {
+      "B2": {
+       "v": "5"
+      }
+     },
+     "dimension": "B2",
+     "cols": [],
+     "rows": {},
+     "merges": [],
+     "validations": [],
+     "conditional": [],
+     "x14": [],
+     "hyperlinks": [],
+     "autofilter": null,
+     "panes": [],
+     "selections": []
+    }
+   }
   },
   "move_column_E_before_B": {
    "steps": [
@@ -29496,601 +31650,8 @@
    "steps": [
     "move|5:5|2:2"
    ],
-   "outcome": "ok",
-   "detail": "",
-   "saved": {
-    "names": [
-     [
-      "_xlnm._FilterDatabase",
-      "0",
-      "Grid!$A$16:$C$19"
-     ],
-     [
-      "_xlnm.Print_Area",
-      "0",
-      "Grid!$A$1:$F$20"
-     ],
-     [
-      "_xlnm.Print_Titles",
-      "0",
-      "Grid!$1:$1"
-     ],
-     [
-      "Cell",
-      null,
-      "Grid!$C$4"
-     ],
-     [
-      "Col",
-      null,
-      "Grid!$C:$C"
-     ],
-     [
-      "Gone",
-      null,
-      "Grid!$C$4:$C$4"
-     ],
-     [
-      "Rel",
-      null,
-      "Grid!B3"
-     ],
-     [
-      "Rng",
-      null,
-      "Grid!$B$3:$D$5"
-     ]
-    ],
-    "Grid": {
-     "cells": {
-      "A1": {
-       "v": "Head"
-      },
-      "B1": {
-       "v": "Link"
-      },
-      "H1": {
-       "v": "3"
-      },
-      "B2": {
-       "v": "5"
-      },
-      "C2": {
-       "v": "50"
-      },
-      "D2": {
-       "v": "500"
-      },
-      "F2": {
-       "f": "B2+C2"
-      },
-      "B3": {
-       "v": "2"
-      },
-      "C3": {
-       "v": "20"
-      },
-      "D3": {
-       "v": "200"
-      },
-      "F3": {
-       "f": "B3*2"
-      },
-      "H3": {
-       "v": "opt2"
-      },
-      "B4": {
-       "v": "3"
-      },
-      "C4": {
-       "v": "30"
-      },
-      "D4": {
-       "v": "300"
-      },
-      "F4": {
-       "f": "SUM(B3:D5)"
-      },
-      "H4": {
-       "v": "opt3"
-      },
-      "B5": {
-       "v": "4"
-      },
-      "C5": {
-       "v": "40"
-      },
-      "D5": {
-       "v": "400"
-      },
-      "F5": {
-       "f": "B5+C5",
-       "t": "shared",
-       "ref": "F5:F6",
-       "si": "0"
-      },
-      "H5": {
-       "v": "opt4"
-      },
-      "B6": {
-       "v": "Merged row",
-       "s": "2"
-      },
-      "C6": {
-       "s": "3"
-      },
-      "D6": {
-       "s": "2"
-      },
-      "F6": {
-       "f": "",
-       "t": "shared",
-       "si": "0"
-      },
-      "A7": {
-       "v": "Merged column",
-       "s": "2"
-      },
-      "A8": {
-       "s": "2"
-      },
-      "A9": {
-       "s": "2"
-      },
-      "B10": {
-       "v": "Id"
-      },
-      "C10": {
-       "v": "Score"
-      },
-      "D10": {
-       "v": "Note"
-      },
-      "B11": {
-       "v": "C-1"
-      },
-      "C11": {
-       "v": "2"
-      },
-      "D11": {
-       "f": "Tbl[[#This Row],[Score]]*2"
-      },
-      "B12": {
-       "v": "C-2"
-      },
-      "C12": {
-       "v": "3"
-      },
-      "D12": {
-       "f": "Tbl[[#This Row],[Score]]*2"
-      },
-      "B13": {
-       "v": "C-3"
-      },
-      "C13": {
-       "v": "4"
-      },
-      "D13": {
-       "f": "Tbl[[#This Row],[Score]]*2"
-      },
-      "B14": {
-       "v": "C-4"
-      },
-      "C14": {
-       "v": "5"
-      },
-      "D14": {
-       "f": "Tbl[[#This Row],[Score]]*2"
-      },
-      "A16": {
-       "v": "Key"
-      },
-      "B16": {
-       "v": "Val"
-      },
-      "C16": {
-       "v": "Mark"
-      },
-      "A17": {
-       "v": "17"
-      },
-      "B17": {
-       "v": "34"
-      },
-      "C17": {
-       "v": "x"
-      },
-      "A18": {
-       "v": "18"
-      },
-      "B18": {
-       "v": "36"
-      },
-      "C18": {
-       "v": "x"
-      },
-      "A19": {
-       "v": "19"
-      },
-      "B19": {
-       "v": "38"
-      },
-      "C19": {
-       "v": "x"
-      },
-      "H30": {
-       "f": "B3:C4*1",
-       "t": "array",
-       "ref": "H30:I31"
-      },
-      "I30": {
-       "v": "20"
-      },
-      "H31": {
-       "v": "3"
-      },
-      "I31": {
-       "v": "30"
-      }
-     },
-     "dimension": "A1:I31",
-     "cols": [
-      {
-       "min": "2",
-       "max": "2",
-       "width": "20",
-       "customWidth": "1"
-      },
-      {
-       "min": "3",
-       "max": "3",
-       "width": "15",
-       "style": "1",
-       "customWidth": "1"
-      },
-      {
-       "min": "4",
-       "max": "5",
-       "width": "12",
-       "customWidth": "1"
-      }
-     ],
-     "rows": {
-      "4": {
-       "ht": "30",
-       "customHeight": "1"
-      },
-      "5": {
-       "s": "1",
-       "customFormat": "1"
-      }
-     },
-     "merges": [
-      "B6:D6",
-      "A7:A9"
-     ],
-     "validations": [
-      [
-       "C3:C5",
-       "$H$3:$H$5",
-       null
-      ]
-     ],
-     "conditional": [
-      [
-       "B3:D5",
-       "B3>$H$1"
-      ]
-     ],
-     "x14": [],
-     "hyperlinks": [
-      [
-       "B1",
-       "Grid!D4"
-      ]
-     ],
-     "autofilter": "A16:C19",
-     "panes": [
-      {
-       "xSplit": "1",
-       "ySplit": "1",
-       "topLeftCell": "B2",
-       "state": "frozen"
-      }
-     ],
-     "selections": [
-      [
-       "topRight",
-       null,
-       null
-      ],
-      [
-       "bottomLeft",
-       null,
-       null
-      ],
-      [
-       "bottomRight",
-       "C3",
-       "C3"
-      ]
-     ],
-     "tables": [
-      {
-       "name": "Tbl",
-       "ref": "B10:D14",
-       "autofilter": "B10:D14",
-       "columns": [
-        [
-         "1",
-         "Id",
-         null
-        ],
-        [
-         "2",
-         "Score",
-         null
-        ],
-        [
-         "3",
-         "Note",
-         "Tbl[[#This Row],[Score]]*2"
-        ]
-       ]
-      }
-     ],
-     "notes": [
-      [
-       "3",
-       "2",
-       "3, 15, 2, 10, 5, 15, 6, 4",
-       true,
-       true
-      ],
-      [
-       "11",
-       "3",
-       "4, 15, 10, 10, 6, 15, 14, 4",
-       true,
-       true
-      ],
-      [
-       "7",
-       "4",
-       "5, 15, 6, 10, 7, 15, 10, 4",
-       true,
-       true
-      ]
-     ],
-     "drawing": [
-      {
-       "kind": "twoCellAnchor",
-       "name": "Sized",
-       "editAs": null,
-       "from": [
-        2,
-        12700,
-        5,
-        0
-       ],
-       "to": [
-        4,
-        12700,
-        7,
-        12700
-       ]
-      },
-      {
-       "kind": "twoCellAnchor",
-       "name": "Moved",
-       "editAs": "oneCell",
-       "from": [
-        1,
-        12700,
-        14,
-        12700
-       ],
-       "to": [
-        3,
-        12700,
-        16,
-        12700
-       ]
-      },
-      {
-       "kind": "oneCellAnchor",
-       "name": "One",
-       "editAs": null,
-       "from": [
-        4,
-        12700,
-        2,
-        12700
-       ],
-       "ext": [
-        "914400",
-        "457200"
-       ]
-      },
-      {
-       "kind": "absoluteAnchor",
-       "name": "Absolute",
-       "editAs": null,
-       "ext": [
-        "914400",
-        "457200"
-       ],
-       "pos": [
-        "5000000",
-        "2000000"
-       ]
-      },
-      {
-       "kind": "twoCellAnchor",
-       "name": "Fixed",
-       "editAs": "absolute",
-       "from": [
-        6,
-        12700,
-        4,
-        12700
-       ],
-       "to": [
-        7,
-        12700,
-        7,
-        12700
-       ]
-      }
-     ],
-     "comments": [
-      [
-       "C4",
-       "note one"
-      ],
-      [
-       "E8",
-       "note three"
-      ],
-      [
-       "D12",
-       "note two"
-      ]
-     ]
-    },
-    "Refs": {
-     "cells": {
-      "A1": {
-       "f": "Grid!B3"
-      },
-      "A2": {
-       "f": "Grid!$B$3"
-      },
-      "A3": {
-       "f": "SUM(Grid!B3:D5)"
-      },
-      "A4": {
-       "f": "SUM(Grid!$B$3:$D$5)"
-      },
-      "A5": {
-       "f": "SUM(Grid!B:B)"
-      },
-      "A6": {
-       "f": "SUM(Grid!B:D)"
-      },
-      "A7": {
-       "f": "SUM(Grid!3:3)"
-      },
-      "A8": {
-       "f": "SUM(Grid!3:5)"
-      },
-      "A9": {
-       "f": "SUM(Grid!B3:B1048576)"
-      },
-      "A10": {
-       "f": "SUM(Grid!3:3)"
-      },
-      "A11": {
-       "f": "Grid!$B3+Grid!B$4"
-      },
-      "A12": {
-       "f": "SUM(Grid!B4:C4)"
-      },
-      "A13": {
-       "f": "SUM(Grid!C3:C5)"
-      },
-      "A14": {
-       "f": "SUM(Grid!D5)"
-      },
-      "A15": {
-       "f": "SUM(Grid!B2:D2)"
-      },
-      "A16": {
-       "f": "SUM(Grid:Tail!B2)"
-      },
-      "A17": {
-       "f": "INDIRECT(\"Grid!B3\")"
-      },
-      "A18": {
-       "f": "OFFSET(Grid!B3,1,1)"
-      },
-      "A19": {
-       "f": "SUM(Rng)"
-      },
-      "A20": {
-       "f": "SUM(Tbl[Score])"
-      },
-      "A21": {
-       "f": "COUNTA(Tbl[#All])"
-      },
-      "A22": {
-       "f": "SUM(Tbl[[Id]:[Score]])"
-      },
-      "A23": {
-       "f": "SUM(Grid!B11:B14)"
-      },
-      "A24": {
-       "f": "SUM(Grid!C11:C14)"
-      },
-      "A25": {
-       "f": "SUM(Grid!$C$11:$C$14)"
-      },
-      "A26": {
-       "f": "SUM(Grid!B10:D14)"
-      },
-      "A27": {
-       "f": "SUM((Grid!B3,Grid!D5))"
-      },
-      "A28": {
-       "f": "Rel"
-      },
-      "A29": {
-       "f": "SUM(Grid!A7:A9)"
-      },
-      "A30": {
-       "f": "SUM(Grid!H30:I31)"
-      },
-      "A31": {
-       "f": "SUM(Grid!E1:E20)"
-      },
-      "A32": {
-       "f": "SUM(Grid!C:C)"
-      },
-      "A33": {
-       "f": "SUM(Grid!A1:F1)"
-      }
-     },
-     "dimension": "A1:A33",
-     "cols": [],
-     "rows": {},
-     "merges": [],
-     "validations": [],
-     "conditional": [],
-     "x14": [],
-     "hyperlinks": [],
-     "autofilter": null,
-     "panes": [],
-     "selections": []
-    },
-    "Tail": {
-     "cells": {
-      "B2": {
-       "v": "5"
-      }
-     },
-     "dimension": "B2",
-     "cols": [],
-     "rows": {},
-     "merges": [],
-     "validations": [],
-     "conditional": [],
-     "x14": [],
-     "hyperlinks": [],
-     "autofilter": null,
-     "panes": [],
-     "selections": []
-    }
-   }
+   "outcome": "error",
+   "detail": "error -609: Microsoft Excel kreeg een fout: Ongeldige verbinding."
   },
   "move_rows_3_4_before_2": {
    "steps": [
@@ -31902,6 +33463,832 @@
      "selections": []
     }
    }
+  },
+  "extra_insert_row_2": {
+   "steps": [
+    "insert_rows|2:2"
+   ],
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "names": [
+     [
+      "Mixed1",
+      null,
+      "Data!$B3"
+     ],
+     [
+      "Mixed2",
+      null,
+      "Data!B$4"
+     ],
+     [
+      "Mixed3",
+      null,
+      "Data!$B$3:B3"
+     ],
+     [
+      "Mixed4",
+      null,
+      "Data!$A$1:$B$4"
+     ]
+    ],
+    "Data": {
+     "cells": {
+      "A1": {
+       "v": "a",
+       "s": "1"
+      },
+      "B1": {
+       "v": "b",
+       "s": "1"
+      },
+      "C1": {
+       "v": "c"
+      },
+      "A2": {
+       "s": "1"
+      },
+      "B2": {
+       "s": "1"
+      },
+      "A3": {
+       "v": "1",
+       "s": "1"
+      },
+      "B3": {
+       "v": "2"
+      },
+      "A4": {
+       "v": "3",
+       "s": "1"
+      },
+      "B4": {
+       "v": "4"
+      },
+      "D6": {
+       "v": "K"
+      },
+      "E6": {
+       "v": "V"
+      },
+      "A7": {
+       "v": "beside"
+      },
+      "D7": {
+       "v": "k1"
+      },
+      "E7": {
+       "v": "1"
+      },
+      "D8": {
+       "v": "k2"
+      },
+      "E8": {
+       "v": "2"
+      },
+      "D9": {
+       "v": "k3"
+      },
+      "E9": {
+       "v": "3"
+      },
+      "A10": {
+       "f": "SUM(Mixed1,Mixed2,Mixed3,Mixed4)"
+      }
+     },
+     "dimension": "A1:E10",
+     "cols": [],
+     "rows": {},
+     "merges": [],
+     "validations": [],
+     "conditional": [],
+     "x14": [],
+     "hyperlinks": [],
+     "autofilter": null,
+     "panes": [],
+     "selections": [],
+     "tables": [
+      {
+       "name": "Pairs",
+       "ref": "D6:E9",
+       "autofilter": "D6:E9",
+       "columns": [
+        [
+         "1",
+         "K",
+         null
+        ],
+        [
+         "2",
+         "V",
+         null
+        ]
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "extra_insert_row_3": {
+   "steps": [
+    "insert_rows|3:3"
+   ],
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "names": [
+     [
+      "Mixed1",
+      null,
+      "Data!$B3"
+     ],
+     [
+      "Mixed2",
+      null,
+      "Data!B$4"
+     ],
+     [
+      "Mixed3",
+      null,
+      "Data!$B$2:B3"
+     ],
+     [
+      "Mixed4",
+      null,
+      "Data!$A$1:$B$4"
+     ]
+    ],
+    "Data": {
+     "cells": {
+      "A1": {
+       "v": "a",
+       "s": "1"
+      },
+      "B1": {
+       "v": "b",
+       "s": "1"
+      },
+      "C1": {
+       "v": "c"
+      },
+      "A2": {
+       "v": "1",
+       "s": "1"
+      },
+      "B2": {
+       "v": "2"
+      },
+      "A3": {
+       "s": "1"
+      },
+      "A4": {
+       "v": "3",
+       "s": "1"
+      },
+      "B4": {
+       "v": "4"
+      },
+      "D6": {
+       "v": "K"
+      },
+      "E6": {
+       "v": "V"
+      },
+      "A7": {
+       "v": "beside"
+      },
+      "D7": {
+       "v": "k1"
+      },
+      "E7": {
+       "v": "1"
+      },
+      "D8": {
+       "v": "k2"
+      },
+      "E8": {
+       "v": "2"
+      },
+      "D9": {
+       "v": "k3"
+      },
+      "E9": {
+       "v": "3"
+      },
+      "A10": {
+       "f": "SUM(Mixed1,Mixed2,Mixed3,Mixed4)"
+      }
+     },
+     "dimension": "A1:E10",
+     "cols": [],
+     "rows": {},
+     "merges": [],
+     "validations": [],
+     "conditional": [],
+     "x14": [],
+     "hyperlinks": [],
+     "autofilter": null,
+     "panes": [],
+     "selections": [],
+     "tables": [
+      {
+       "name": "Pairs",
+       "ref": "D6:E9",
+       "autofilter": "D6:E9",
+       "columns": [
+        [
+         "1",
+         "K",
+         null
+        ],
+        [
+         "2",
+         "V",
+         null
+        ]
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "extra_insert_column_B": {
+   "steps": [
+    "insert_columns|B:B"
+   ],
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "names": [
+     [
+      "Mixed1",
+      null,
+      "Data!$C3"
+     ],
+     [
+      "Mixed2",
+      null,
+      "Data!B$3"
+     ],
+     [
+      "Mixed3",
+      null,
+      "Data!$C$2:B3"
+     ],
+     [
+      "Mixed4",
+      null,
+      "Data!$A$1:$C$3"
+     ]
+    ],
+    "Data": {
+     "cells": {
+      "A1": {
+       "v": "a",
+       "s": "1"
+      },
+      "B1": {
+       "s": "1"
+      },
+      "C1": {
+       "v": "b",
+       "s": "1"
+      },
+      "D1": {
+       "v": "c"
+      },
+      "A2": {
+       "v": "1",
+       "s": "1"
+      },
+      "B2": {
+       "s": "1"
+      },
+      "C2": {
+       "v": "2"
+      },
+      "A3": {
+       "v": "3",
+       "s": "1"
+      },
+      "B3": {
+       "s": "1"
+      },
+      "C3": {
+       "v": "4"
+      },
+      "E5": {
+       "v": "K"
+      },
+      "F5": {
+       "v": "V"
+      },
+      "A6": {
+       "v": "beside"
+      },
+      "E6": {
+       "v": "k1"
+      },
+      "F6": {
+       "v": "1"
+      },
+      "E7": {
+       "v": "k2"
+      },
+      "F7": {
+       "v": "2"
+      },
+      "E8": {
+       "v": "k3"
+      },
+      "F8": {
+       "v": "3"
+      },
+      "A9": {
+       "f": "SUM(Mixed1,Mixed2,Mixed3,Mixed4)"
+      }
+     },
+     "dimension": "A1:F9",
+     "cols": [],
+     "rows": {},
+     "merges": [],
+     "validations": [],
+     "conditional": [],
+     "x14": [],
+     "hyperlinks": [],
+     "autofilter": null,
+     "panes": [],
+     "selections": [],
+     "tables": [
+      {
+       "name": "Pairs",
+       "ref": "E5:F8",
+       "autofilter": "E5:F8",
+       "columns": [
+        [
+         "1",
+         "K",
+         null
+        ],
+        [
+         "2",
+         "V",
+         null
+        ]
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "extra_insert_column_C": {
+   "steps": [
+    "insert_columns|C:C"
+   ],
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "names": [
+     [
+      "Mixed1",
+      null,
+      "Data!$B3"
+     ],
+     [
+      "Mixed2",
+      null,
+      "Data!B$3"
+     ],
+     [
+      "Mixed3",
+      null,
+      "Data!$B$2:B3"
+     ],
+     [
+      "Mixed4",
+      null,
+      "Data!$A$1:$B$3"
+     ]
+    ],
+    "Data": {
+     "cells": {
+      "A1": {
+       "v": "a",
+       "s": "1"
+      },
+      "B1": {
+       "v": "b",
+       "s": "1"
+      },
+      "C1": {
+       "s": "1"
+      },
+      "D1": {
+       "v": "c"
+      },
+      "A2": {
+       "v": "1",
+       "s": "1"
+      },
+      "B2": {
+       "v": "2"
+      },
+      "A3": {
+       "v": "3",
+       "s": "1"
+      },
+      "B3": {
+       "v": "4"
+      },
+      "E5": {
+       "v": "K"
+      },
+      "F5": {
+       "v": "V"
+      },
+      "A6": {
+       "v": "beside"
+      },
+      "E6": {
+       "v": "k1"
+      },
+      "F6": {
+       "v": "1"
+      },
+      "E7": {
+       "v": "k2"
+      },
+      "F7": {
+       "v": "2"
+      },
+      "E8": {
+       "v": "k3"
+      },
+      "F8": {
+       "v": "3"
+      },
+      "A9": {
+       "f": "SUM(Mixed1,Mixed2,Mixed3,Mixed4)"
+      }
+     },
+     "dimension": "A1:F9",
+     "cols": [],
+     "rows": {},
+     "merges": [],
+     "validations": [],
+     "conditional": [],
+     "x14": [],
+     "hyperlinks": [],
+     "autofilter": null,
+     "panes": [],
+     "selections": [],
+     "tables": [
+      {
+       "name": "Pairs",
+       "ref": "E5:F8",
+       "autofilter": "E5:F8",
+       "columns": [
+        [
+         "1",
+         "K",
+         null
+        ],
+        [
+         "2",
+         "V",
+         null
+        ]
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "extra_delete_rows_6_8": {
+   "steps": [
+    "delete_rows|6:8"
+   ],
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "names": [
+     [
+      "Mixed1",
+      null,
+      "Data!$B3"
+     ],
+     [
+      "Mixed2",
+      null,
+      "Data!B$3"
+     ],
+     [
+      "Mixed3",
+      null,
+      "Data!$B$2:B3"
+     ],
+     [
+      "Mixed4",
+      null,
+      "Data!$A$1:$B$3"
+     ]
+    ],
+    "Data": {
+     "cells": {
+      "A1": {
+       "v": "a",
+       "s": "1"
+      },
+      "B1": {
+       "v": "b",
+       "s": "1"
+      },
+      "C1": {
+       "v": "c"
+      },
+      "A2": {
+       "v": "1",
+       "s": "1"
+      },
+      "B2": {
+       "v": "2"
+      },
+      "A3": {
+       "v": "3",
+       "s": "1"
+      },
+      "B3": {
+       "v": "4"
+      },
+      "D5": {
+       "v": "K"
+      },
+      "E5": {
+       "v": "V"
+      },
+      "A6": {
+       "v": "beside"
+      },
+      "A7": {
+       "f": "SUM(Mixed1,Mixed2,Mixed3,Mixed4)"
+      }
+     },
+     "dimension": "A1:E7",
+     "cols": [],
+     "rows": {},
+     "merges": [],
+     "validations": [],
+     "conditional": [],
+     "x14": [],
+     "hyperlinks": [],
+     "autofilter": null,
+     "panes": [],
+     "selections": [],
+     "tables": [
+      {
+       "name": "Pairs",
+       "ref": "D5:E6",
+       "autofilter": "D5:E6",
+       "columns": [
+        [
+         "1",
+         "K",
+         null
+        ],
+        [
+         "2",
+         "V",
+         null
+        ]
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "extra_delete_row_3": {
+   "steps": [
+    "delete_rows|3:3"
+   ],
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "names": [
+     [
+      "Mixed1",
+      null,
+      "Data!$B3"
+     ],
+     [
+      "Mixed2",
+      null,
+      "Data!#REF!"
+     ],
+     [
+      "Mixed3",
+      null,
+      "Data!$B$2:B3"
+     ],
+     [
+      "Mixed4",
+      null,
+      "Data!$A$1:$B$2"
+     ]
+    ],
+    "Data": {
+     "cells": {
+      "A1": {
+       "v": "a",
+       "s": "1"
+      },
+      "B1": {
+       "v": "b",
+       "s": "1"
+      },
+      "C1": {
+       "v": "c"
+      },
+      "A2": {
+       "v": "1",
+       "s": "1"
+      },
+      "B2": {
+       "v": "2"
+      },
+      "D4": {
+       "v": "K"
+      },
+      "E4": {
+       "v": "V"
+      },
+      "A5": {
+       "v": "beside"
+      },
+      "D5": {
+       "v": "k1"
+      },
+      "E5": {
+       "v": "1"
+      },
+      "D6": {
+       "v": "k2"
+      },
+      "E6": {
+       "v": "2"
+      },
+      "D7": {
+       "v": "k3"
+      },
+      "E7": {
+       "v": "3"
+      },
+      "A8": {
+       "f": "SUM(Mixed1,Mixed2,Mixed3,Mixed4)"
+      }
+     },
+     "dimension": "A1:E8",
+     "cols": [],
+     "rows": {},
+     "merges": [],
+     "validations": [],
+     "conditional": [],
+     "x14": [],
+     "hyperlinks": [],
+     "autofilter": null,
+     "panes": [],
+     "selections": [],
+     "tables": [
+      {
+       "name": "Pairs",
+       "ref": "D4:E7",
+       "autofilter": "D4:E7",
+       "columns": [
+        [
+         "1",
+         "K",
+         null
+        ],
+        [
+         "2",
+         "V",
+         null
+        ]
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "extra_delete_column_B": {
+   "steps": [
+    "delete_columns|B:B"
+   ],
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "names": [
+     [
+      "Mixed1",
+      null,
+      "Data!#REF!"
+     ],
+     [
+      "Mixed2",
+      null,
+      "Data!B$3"
+     ],
+     [
+      "Mixed3",
+      null,
+      "Data!#REF!"
+     ],
+     [
+      "Mixed4",
+      null,
+      "Data!$A$1:$A$3"
+     ]
+    ],
+    "Data": {
+     "cells": {
+      "A1": {
+       "v": "a",
+       "s": "1"
+      },
+      "B1": {
+       "v": "c"
+      },
+      "A2": {
+       "v": "1",
+       "s": "1"
+      },
+      "A3": {
+       "v": "3",
+       "s": "1"
+      },
+      "C5": {
+       "v": "K"
+      },
+      "D5": {
+       "v": "V"
+      },
+      "A6": {
+       "v": "beside"
+      },
+      "C6": {
+       "v": "k1"
+      },
+      "D6": {
+       "v": "1"
+      },
+      "C7": {
+       "v": "k2"
+      },
+      "D7": {
+       "v": "2"
+      },
+      "C8": {
+       "v": "k3"
+      },
+      "D8": {
+       "v": "3"
+      },
+      "A9": {
+       "f": "SUM(Mixed1,Mixed2,Mixed3,Mixed4)"
+      }
+     },
+     "dimension": "A1:D9",
+     "cols": [],
+     "rows": {},
+     "merges": [],
+     "validations": [],
+     "conditional": [],
+     "x14": [],
+     "hyperlinks": [],
+     "autofilter": null,
+     "panes": [],
+     "selections": [],
+     "tables": [
+      {
+       "name": "Pairs",
+       "ref": "C5:D8",
+       "autofilter": "C5:D8",
+       "columns": [
+        [
+         "1",
+         "K",
+         null
+        ],
+        [
+         "2",
+         "V",
+         null
+        ]
+       ]
+      }
+     ]
+    }
+   }
   }
  },
  "repro_input": {
@@ -31968,7 +34355,174 @@
   }
  },
  "repro": {
-  "outcome": "error",
-  "detail": "error -609: Microsoft Excel kreeg een fout: Ongeldige verbinding."
+  "outcome": "ok",
+  "detail": "",
+  "saved": {
+   "names": [],
+   "Controls": {
+    "cells": {
+     "A1": {
+      "v": "Id"
+     },
+     "B1": {
+      "v": "Score"
+     },
+     "A2": {
+      "v": "C-1"
+     },
+     "B2": {
+      "v": "3"
+     },
+     "A3": {
+      "v": "C-2"
+     },
+     "B3": {
+      "v": "4"
+     }
+    },
+    "dimension": "A1:B3",
+    "cols": [],
+    "rows": {},
+    "merges": [],
+    "validations": [],
+    "conditional": [],
+    "x14": [],
+    "hyperlinks": [],
+    "autofilter": null,
+    "panes": [],
+    "selections": []
+   },
+   "Summary": {
+    "cells": {
+     "A1": {
+      "f": "AVERAGE(Controls!B2:B3)"
+     }
+    },
+    "dimension": "A1",
+    "cols": [],
+    "rows": {},
+    "merges": [],
+    "validations": [],
+    "conditional": [],
+    "x14": [],
+    "hyperlinks": [],
+    "autofilter": null,
+    "panes": [],
+    "selections": []
+   }
+  }
+ },
+ "extra_input_saved": {
+  "names": [
+   [
+    "Mixed1",
+    null,
+    "Data!$B3"
+   ],
+   [
+    "Mixed2",
+    null,
+    "Data!B$3"
+   ],
+   [
+    "Mixed3",
+    null,
+    "Data!$B$2:B3"
+   ],
+   [
+    "Mixed4",
+    null,
+    "Data!$A$1:$B$3"
+   ]
+  ],
+  "Data": {
+   "cells": {
+    "A1": {
+     "v": "a",
+     "s": "1"
+    },
+    "B1": {
+     "v": "b",
+     "s": "1"
+    },
+    "C1": {
+     "v": "c"
+    },
+    "A2": {
+     "v": "1",
+     "s": "1"
+    },
+    "B2": {
+     "v": "2"
+    },
+    "A3": {
+     "v": "3",
+     "s": "1"
+    },
+    "B3": {
+     "v": "4"
+    },
+    "D5": {
+     "v": "K"
+    },
+    "E5": {
+     "v": "V"
+    },
+    "A6": {
+     "v": "beside"
+    },
+    "D6": {
+     "v": "k1"
+    },
+    "E6": {
+     "v": "1"
+    },
+    "D7": {
+     "v": "k2"
+    },
+    "E7": {
+     "v": "2"
+    },
+    "D8": {
+     "v": "k3"
+    },
+    "E8": {
+     "v": "3"
+    },
+    "A9": {
+     "f": "SUM(Mixed1,Mixed2,Mixed3,Mixed4)"
+    }
+   },
+   "dimension": "A1:E9",
+   "cols": [],
+   "rows": {},
+   "merges": [],
+   "validations": [],
+   "conditional": [],
+   "x14": [],
+   "hyperlinks": [],
+   "autofilter": null,
+   "panes": [],
+   "selections": [],
+   "tables": [
+    {
+     "name": "Pairs",
+     "ref": "D5:E8",
+     "autofilter": "D5:E8",
+     "columns": [
+      [
+       "1",
+       "K",
+       null
+      ],
+      [
+       "2",
+       "V",
+       null
+      ]
+     ]
+    }
+   ]
+  }
  }
 }

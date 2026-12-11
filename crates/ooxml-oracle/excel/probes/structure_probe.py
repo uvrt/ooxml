@@ -11,6 +11,7 @@ Excel's own steps (``scripts/excel_structure.applescript``, through ``oracle.Ses
 recorded: its outcome and the saved package's facts (:func:`facts`).
 
     caffeinate -d -i -u python3 crates/ooxml-oracle/excel/probes/structure_probe.py
+        [--only case,case | --roundtrip DIR]
 
 writes crates/ooxml-oracle/excel/observations/structure-excel.json, and the made-up workbooks to
 crates/ooxml-sheets/tests/data/structure/ for the Rust tests that replay each case.
@@ -348,7 +349,8 @@ def repro() -> bytes:
 
 def extras() -> bytes:
     """A second workbook: sheet Data with styled cells (row 1, column A), names relative along
-    one axis, and a table T2 (D5:E8) with a value beside its first data row (A6)."""
+    one axis, and a table Pairs (D5:E8; not T2, a cell's address, which Excel repairs) with a
+    value beside its first data row (A6)."""
     rows = (f'<row r="1">{_c("A1", "a", style=1)}{_c("B1", "b", style=1)}{_c("C1", "c")}</row>'
             f'<row r="2">{_c("A2", 1, style=1)}{_c("B2", 2)}</row>'
             f'<row r="3">{_c("A3", 3, style=1)}{_c("B3", 4)}</row>'
@@ -357,7 +359,7 @@ def extras() -> bytes:
             f'<row r="7">{_c("D7", "k2")}{_c("E7", 2)}</row>'
             f'<row r="8">{_c("D8", "k3")}{_c("E8", 3)}</row>'
             f'<row r="9">{_c("A9", 0, "SUM(Mixed1,Mixed2,Mixed3,Mixed4)")}</row>')
-    table = (f'{HEAD}<table xmlns="{MAIN}" id="1" name="T2" displayName="T2" ref="D5:E8">'
+    table = (f'{HEAD}<table xmlns="{MAIN}" id="1" name="Pairs" displayName="Pairs" ref="D5:E8">'
              '<autoFilter ref="D5:E8"/><tableColumns count="2"><tableColumn id="1" name="K"/>'
              '<tableColumn id="2" name="V"/></tableColumns><tableStyleInfo name="TableStyleMedium2" '
              'showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/></table>')
@@ -616,9 +618,56 @@ def roundtrip(folder: Path) -> int:
     return 0 if all(v["outcome"] == "ok" for v in seen.values()) else 1
 
 
+def run_case(excel: "oracle.Session", case: str, steps: list[str]) -> dict:
+    """One case's steps done by Excel on its workbook (Grid's, or Data's for an extra_* case),
+    and what it saved."""
+    if case.startswith("extra_"):
+        data, full = extras(), [f"{s.split('|')[0]}|Data|{s.split('|')[1]}|" for s in steps]
+    else:
+        data = book()
+        full = [f"{s.split('|')[0]}|Grid|{'|'.join(s.split('|')[1:])}" + ("|" if s.count("|") == 1 else "")
+                for s in steps]
+    got = excel.operate(data, full, name=f"structure-{case}")
+    entry: dict = {"steps": steps, "outcome": got.outcome, "detail": got.detail}
+    if got.ok and got.saved is not None:
+        entry["saved"] = facts(got.saved.read_bytes())
+    print(case, got.outcome, got.detail, flush=True)
+    return entry
+
+
+def again(names: list[str]) -> int:
+    """The named cases done again, their entries replaced in the observations (a case whose
+    Excel quit mid-run, -609, is measured again without the whole run)."""
+    observed = json.loads(OUT.read_text(encoding="utf-8"))
+    known = dict(CASES + EXTRA_CASES)
+    unknown = [n for n in names if n not in known]
+    if unknown:
+        print("no such case:", ", ".join(unknown), file=sys.stderr)
+        return 2
+    write_inputs()
+    with oracle.session() as excel:
+        excel.launch(LOCALE, "en-US")
+        if any(n.startswith("extra_") for n in names):
+            # the extra cases are compared with what Excel saves of their workbook unchanged
+            extra = extras()
+            observed["extra_input"] = facts(extra)
+            got = excel.resave(extra, name="structure-extra-input")
+            observed.pop("extra_input_saved", None)
+            if got.ok and got.saved is not None:
+                observed["extra_input_saved"] = facts(got.saved.read_bytes())
+            print("extra input", got.outcome, got.detail, flush=True)
+        for name in names:
+            observed["cases"][name] = run_case(excel, name, known[name])
+    OUT.write_text(json.dumps(observed, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print("wrote", OUT)
+    return 0
+
+
 def main() -> int:
     if len(sys.argv) == 3 and sys.argv[1] == "--roundtrip":
         return roundtrip(Path(sys.argv[2]))
+    if len(sys.argv) == 3 and sys.argv[1] == "--only":
+        return again(sys.argv[2].split(","))
     write_inputs()
     observed: dict = {
         "_about": (
@@ -628,7 +677,7 @@ def main() -> int:
             "saves of it unchanged (its own normalising, to compare cases with), each case's 'steps' "
             "Excel's own steps (insert into / delete range with a shift, cut + insert for a move), its "
             "'outcome' (refused: Excel's alert, its text the detail) and 'saved' the facts of what Excel saved. "
-            "'extra_input' a second workbook (sheet Data: styled cells, names relative along one axis, a table T2 with a value beside its first data row) whose cases are named extra_*; 'repro' is the brief's Controls/Summary workbook with column B of Controls deleted. Regenerate "
+            "'extra_input' a second workbook (sheet Data: styled cells, names relative along one axis, a table Pairs with a value beside its first data row) whose cases are named extra_*; 'repro' is the brief's Controls/Summary workbook with column B of Controls deleted. Regenerate "
             "with caffeinate -d -i -u python3 crates/ooxml-oracle/excel/probes/structure_probe.py."),
         "excel": oracle_version(),
         "locale": LOCALE,
@@ -644,27 +693,15 @@ def main() -> int:
         print("input", got.outcome, got.detail, flush=True)
         cases: dict = {}
         for case, steps in CASES:
-            full = [f"{s.split('|')[0]}|Grid|{'|'.join(s.split('|')[1:])}" + ("|" if s.count("|") == 1 else "")
-                    for s in steps]
-            got = excel.operate(data, full, name=f"structure-{case}")
-            entry: dict = {"steps": steps, "outcome": got.outcome, "detail": got.detail}
-            if got.ok and got.saved is not None:
-                entry["saved"] = facts(got.saved.read_bytes())
-            cases[case] = entry
-            print(case, got.outcome, got.detail, flush=True)
+            cases[case] = run_case(excel, case, steps)
         extra = extras()
         observed["extra_input"] = facts(extra)
         got = excel.resave(extra, name="structure-extra-input")
         if got.ok and got.saved is not None:
             observed["extra_input_saved"] = facts(got.saved.read_bytes())
+        print("extra input", got.outcome, got.detail, flush=True)
         for case, steps in EXTRA_CASES:
-            full = [f"{s.split('|')[0]}|Data|{s.split('|')[1]}|" for s in steps]
-            got = excel.operate(extra, full, name=f"structure-{case}")
-            entry = {"steps": steps, "outcome": got.outcome, "detail": got.detail}
-            if got.ok and got.saved is not None:
-                entry["saved"] = facts(got.saved.read_bytes())
-            cases[case] = entry
-            print(case, got.outcome, got.detail, flush=True)
+            cases[case] = run_case(excel, case, steps)
         observed["cases"] = cases
         small = repro()
         observed["repro_input"] = facts(small)
