@@ -169,6 +169,21 @@ fn a_table_refused_says_why_and_changes_nothing() {
         message.contains("it reads as a cell reference; 'A1_' would do"),
         "{message}"
     );
+    // names Excel refuses and repairs (table-names-excel.json): the way out is one it takes
+    for (name, instead) in [
+        ("T2", "'T2_' would do"),
+        ("RC", "'RC_' would do"),
+        ("XFD1048576", "'XFD1048576_' would do"),
+    ] {
+        let done = write(
+            &s,
+            &d,
+            json!({"at": "Orders!H1", "headers": ["K"], "rows": rows, "name": name}),
+        );
+        assert_eq!(code(&done).0, "bad_table_name", "{done}");
+        let message = done["error"]["message"].as_str().unwrap();
+        assert!(message.contains(instead), "{message}");
+    }
     assert_eq!(s.snapshot(&d).unwrap().number(), 0);
 }
 

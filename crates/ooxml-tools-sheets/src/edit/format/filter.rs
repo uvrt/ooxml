@@ -14,8 +14,14 @@
 //! keeps its buttons). Hiding or showing rows asks for a calculation on open where a formula
 //! reads hidden rows (`SUBTOTAL`, `AGGREGATE`, a totals row).
 //!
+//! What a cell shows the filter: its formatted text, a date its day, a boolean `TRUE` or
+//! `FALSE` (Excel in en_US: a value list `TRUE` keeps the TRUE cells, measured; a comparison
+//! of a boolean is not measured and is refused, the value list its way out).
+//!
 //! Accepting intent (rule 1): `filter` given alone turns the filter on; a column is named by
-//! its header (case aside) or letters. A no-op is no error (rule 3). Every refusal names the
+//! its header (case aside) or letters; a date in a value list, or a lone equality, on a date
+//! column filters its whole day (`2026-01-05` or month first `1/5/2026`), where Excel's
+//! object model writes the text and matches no date (decision xlsx-filter-autofilter-2026-12-11). A no-op is no error (rule 3). Every refusal names the
 //! way out (rule 2): the header row as a target, the columns there are, the cells that are
 //! not measured.
 //!
@@ -29,7 +35,7 @@ use ooxml_base::pystr::casefold;
 use ooxml_numfmt::{CellFormat, CellValue};
 use ooxml_sheets::address::{column_index, column_letters, format_range, Span};
 use ooxml_sheets::book::{format_language, Cache, FormatKind, Styles, Table};
-use ooxml_sheets::filter::{parse_day, serial_day, Condition, Criterion, Day, Op, Shown};
+use ooxml_sheets::filter::{bool_text, parse_day, serial_day, Condition, Criterion, Day, Op, Shown};
 use ooxml_sheets::{Area, Cell, Value as CellData, WorkbookWriter, MAX_ROW};
 use ooxml_tools::ToolError;
 use serde_json::{Map, Value};
@@ -711,6 +717,12 @@ fn read_columns(
                     None => shown(head, writer, &formats, name, cell)?,
                 }
             };
+            // a value list matches a boolean by its shown TRUE or FALSE (measured); a
+            // comparison of one is not measured
+            let read = match read {
+                Read::Shown(Shown::Bool(_)) if want.custom.is_some() => Read::Unmeasured(COMPARED_BOOLEAN),
+                read => read,
+            };
             cells.push(match read {
                 Read::Shown(s) => s,
                 Read::Stale => {
@@ -740,17 +752,26 @@ fn read_columns(
         );
     }
     for (why, cells) in unmeasured {
+        let way = if why == COMPARED_BOOLEAN {
+            "give the column values instead, as [\"TRUE\"] or [\"FALSE\"]"
+        } else {
+            "filter on another column"
+        };
         problems.add(
             "filter_unmeasured",
             cells.first().map_or("target", String::as_str),
             format!(
-                "{} cell(s) hold {why}, whose text Excel's filter compares is not measured here: filter on another column",
+                "{} cell(s) hold {why}, whose text Excel's filter compares is not measured here: {way}",
                 cells.len()
             ),
         );
     }
     Ok(Reading { columns })
 }
+
+/// Why a boolean compared (`gt`, `contains`, ...) is refused: only a value list of one is
+/// measured.
+const COMPARED_BOOLEAN: &str = "a boolean under a comparison";
 
 /// What `cell` shows the filter (a formula its saved value).
 fn shown(
@@ -775,7 +796,7 @@ fn shown(
         }
         Some(CellData::Text(text)) if text.is_empty() => Read::Shown(Shown::Blank),
         Some(CellData::Text(text)) => Read::Shown(Shown::Text(text)),
-        Some(CellData::Bool(_)) => Read::Unmeasured("a boolean"),
+        Some(CellData::Bool(value)) => Read::Shown(Shown::Bool(value)),
         Some(CellData::Number(value) | CellData::Integer(value)) => {
             let style = writer.style(name, cell, false).map_err(internal)?;
             let format = formats.format(i64::from(style));
@@ -844,6 +865,7 @@ fn written(want: &Wanted, read: &Column) -> (Criterion, Vec<Value>) {
         let folded = casefold(&value);
         let seen = read.cells.iter().any(|c| match c {
             Shown::Text(t) => casefold(t) == folded,
+            Shown::Bool(value) => casefold(bool_text(*value)) == folded,
             Shown::Number { text, day: None, .. } => casefold(text) == folded,
             _ => false,
         });

@@ -1,0 +1,175 @@
+{
+ "probe": "excel/probes/round61_written_probe.py (round 61, r61-close3)",
+ "excel": "16.106",
+ "locale": "en_US",
+ "cases": {
+  "r61-append-many": {
+   "outcome": "ok",
+   "written": {
+    "merged": [],
+    "hidden_rows": [],
+    "hidden_columns": []
+   },
+   "saved": {
+    "merged": [],
+    "hidden_rows": [],
+    "hidden_columns": []
+   }
+  },
+  "r61-append-totals": {
+   "outcome": "ok",
+   "written": {
+    "merged": [],
+    "hidden_rows": [],
+    "hidden_columns": []
+   },
+   "saved": {
+    "merged": [],
+    "hidden_rows": [],
+    "hidden_columns": []
+   }
+  },
+  "r61-hidden": {
+   "outcome": "ok",
+   "written": {
+    "merged": [],
+    "hidden_rows": [
+     3
+    ],
+    "hidden_columns": [
+     "3:4"
+    ]
+   },
+   "saved": {
+    "merged": [],
+    "hidden_rows": [
+     3
+    ],
+    "hidden_columns": [
+     "3:4"
+    ]
+   }
+  },
+  "r61-merged-borders": {
+   "outcome": "ok",
+   "written": {
+    "merged": [
+     "B2:C3"
+    ],
+    "hidden_rows": [],
+    "hidden_columns": []
+   },
+   "saved": {
+    "merged": [
+     "B2:C3"
+    ],
+    "hidden_rows": [],
+    "hidden_columns": []
+   }
+  },
+  "r61-merged": {
+   "outcome": "ok",
+   "written": {
+    "merged": [
+     "A1:C1"
+    ],
+    "hidden_rows": [],
+    "hidden_columns": []
+   },
+   "saved": {
+    "merged": [
+     "A1:C1"
+    ],
+    "hidden_rows": [],
+    "hidden_columns": []
+   }
+  },
+  "r61-ops-notes": {
+   "outcome": "ok",
+   "written": {
+    "merged": [],
+    "hidden_rows": [],
+    "hidden_columns": []
+   },
+   "saved": {
+    "merged": [],
+    "hidden_rows": [],
+    "hidden_columns": []
+   }
+  },
+  "r61-ops-pivot-refresh": {
+   "outcome": "ok",
+   "written": {
+    "merged": [],
+    "hidden_rows": [],
+    "hidden_columns": []
+   },
+   "saved": {
+    "merged": [],
+    "hidden_rows": [],
+    "hidden_columns": []
+   }
+  },
+  "r61-ops-properties": {
+   "outcome": "ok",
+   "written": {
+    "merged": [],
+    "hidden_rows": [],
+    "hidden_columns": []
+   },
+   "saved": {
+    "merged": [],
+    "hidden_rows": [],
+    "hidden_columns": []
+   }
+  },
+  "r61-protected": {
+   "outcome": "ok",
+   "written": {
+    "merged": [],
+    "protection": [
+     "algorithmName",
+     "formatCells",
+     "hashValue",
+     "objects",
+     "saltValue",
+     "scenarios",
+     "selectLockedCells",
+     "sheet",
+     "spinCount"
+    ],
+    "hidden_rows": [],
+    "hidden_columns": []
+   },
+   "saved": {
+    "merged": [],
+    "protection": [
+     "algorithmName",
+     "formatCells",
+     "hashValue",
+     "objects",
+     "saltValue",
+     "scenarios",
+     "selectLockedCells",
+     "sheet",
+     "spinCount"
+    ],
+    "hidden_rows": [],
+    "hidden_columns": []
+   }
+  },
+  "r61-split": {
+   "outcome": "ok",
+   "written": {
+    "merged": [],
+    "hidden_rows": [],
+    "hidden_columns": []
+   },
+   "saved": {
+    "merged": [],
+    "hidden_rows": [],
+    "hidden_columns": []
+   }
+  }
+ }
+}

@@ -246,6 +246,37 @@ fn a_merged_area_keeps_the_outline_sides_its_cells_draw_alike_and_no_other_borde
     keep(&s, &id, "merged-borders");
 }
 
+#[test]
+fn a_merged_area_drops_the_last_cells_box_and_takes_the_first_cells_format() {
+    // measured (merge-excel.json merge_box_last, rerun in r61-close3): B2 plain, C3 boxed;
+    // after Merge Cells every cell of B2:C3 has B2's plain format, C3's box gone
+    let s = session();
+    let (id, d) = book(&s, json!([{"address": "Sheet1!B2", "number": 1}]));
+    ok(&call(
+        &s,
+        "xlsx_format",
+        json!({"doc": d, "target": ["Sheet1!C3"], "border": "all"}),
+    ));
+    let done = call(
+        &s,
+        "xlsx_format",
+        json!({"doc": d, "target": ["Sheet1!B2:C3"], "merge": true}),
+    );
+    ok(&done);
+    // Excel writes C2, B3 and C3 with a copy of B2's plain format; here B2 has the default
+    // one, so they are left out: the same cells to see
+    let sheet = sheet_xml(&s, &id);
+    assert!(
+        sheet.contains(r#"<sheetData><row r="2"><c r="B2"><v>1</v></c></row></sheetData>"#),
+        "{sheet}"
+    );
+    assert_eq!(
+        border_of(&s, &id, "B2"),
+        "<border><left/><right/><top/><bottom/><diagonal/>"
+    );
+    assert!(sheet.contains(r#"<mergeCell ref="B2:C3"/>"#), "{sheet}");
+}
+
 /// The brief's repro: a new workbook, Sheet1 A1 "Question", C1 "Answer", C2:C10 unlocked.
 fn questionnaire(s: &Session) -> (DocId, String) {
     let (id, d) = book(

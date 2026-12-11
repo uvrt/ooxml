@@ -41,6 +41,12 @@ fn part(s: &Session, d: &DocId, part: &str) -> String {
     String::from_utf8(s.snapshot(d).unwrap().package().read(part).unwrap().unwrap().to_vec()).unwrap()
 }
 
+/// The workbook as saved, kept for Excel to open (excel/probes/round61_written_probe.py).
+fn keep(bytes: &[u8], name: &str) {
+    let path = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("r61-append-{name}.xlsx"));
+    std::fs::write(path, bytes).unwrap();
+}
+
 /// The refusal's code, field and addresses.
 fn refused(done: &Value) -> (String, String, Value) {
     assert_eq!(done["ok"], json!(false), "{done}");
@@ -103,6 +109,7 @@ fn rows_appended_grow_the_table_fill_its_calculated_column_and_move_its_totals_r
         "{sheet}"
     );
     assert!(sheet.contains(r#"<c r="C5" s="1">"#), "the format above: {sheet}");
+    keep(&s.snapshot(&d).unwrap().package().save().unwrap(), "totals");
     assert_eq!(call(&s, "undo", json!({"doc": d.to_string()}))["ok"], json!(true));
     assert_eq!(s.snapshot(&d).unwrap().package().save().unwrap(), before);
 }
@@ -197,6 +204,7 @@ fn undo_and_redo_of_many_appends_bring_back_each_version_exactly() {
         assert_eq!(done["ok"], json!(true), "{done}");
         versions.push(saved(&s));
     }
+    keep(&versions[appends], "many");
     let undo = |s: &Session, redo: bool| {
         let done = call(s, "undo", json!({"doc": d.to_string(), "redo": redo}));
         assert_eq!(done["ok"], json!(true), "{done}");

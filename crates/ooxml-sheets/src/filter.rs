@@ -5,12 +5,14 @@
 //! ([`Criterion::passes`]).
 //!
 //! What Excel compares (measured): a value list a cell's shown text, case aside (a number
-//! shown `1.50` is not matched by `1.5`); a day its date; a comparison of a number (or a date,
+//! shown `1.50` is not matched by `1.5`; a boolean shown `TRUE` or `FALSE`); a day its date
+//! (a date given month first, `1/5/2026` is 5 January); a comparison of a number (or a date,
 //! written as its serial) a number cell's value, never a text cell nor a blank one; a
 //! comparison of text a text cell, case aside, `*` and `?` its wildcards (`~` escaping them);
 //! `notEqual` passes the blank cells, and "not blank" is written `notEqual` a space. Excel
 //! writes a lone equality without wildcards as a value list (the caller does,
-//! [`Condition::is_value`]).
+//! [`Condition::is_value`]): `=TRUE` too. A comparison of a boolean is not measured: no
+//! boolean passes one, and callers refuse it.
 //!
 //! Must not: read a cell (the caller gives what a cell shows, [`Shown`]), or write a part.
 
@@ -96,6 +98,8 @@ pub enum Shown {
     Blank,
     /// Text.
     Text(String),
+    /// A boolean, shown `TRUE` or `FALSE` (Excel in en_US).
+    Bool(bool),
     /// A number (a date's serial among them): its value, its shown text, and its day where
     /// its format shows a date.
     Number {
@@ -106,6 +110,16 @@ pub enum Shown {
         /// The day, where it is a date.
         day: Option<Day>,
     },
+}
+
+/// The text a boolean shows (Excel in en_US, measured).
+#[must_use]
+pub fn bool_text(value: bool) -> &'static str {
+    if value {
+        "TRUE"
+    } else {
+        "FALSE"
+    }
 }
 
 /// What a condition's value reads as.
@@ -191,7 +205,7 @@ impl Condition {
 /// (wildcards, case aside) against a text or a number's shown text; blank never.
 fn equals(operand: &Operand, pattern: &str, cell: &Shown) -> bool {
     match (operand, cell) {
-        (_, Shown::Blank) => false,
+        (_, Shown::Blank | Shown::Bool(_)) => false,
         (Operand::Number(n), Shown::Number { value, .. }) => value == n,
         (Operand::Number(_), Shown::Text(text)) => wildcard(pattern, text),
         (Operand::Text(_), Shown::Text(text)) => wildcard(pattern, text),
@@ -225,6 +239,10 @@ impl Criterion {
                 Shown::Blank => *blanks,
                 Shown::Text(text) => {
                     let folded = casefold(text);
+                    texts.iter().any(|t| casefold(t) == folded)
+                }
+                Shown::Bool(value) => {
+                    let folded = casefold(bool_text(*value));
                     texts.iter().any(|t| casefold(t) == folded)
                 }
                 Shown::Number { text, day, .. } => match day {
@@ -422,6 +440,25 @@ mod tests {
         assert_eq!(parse_day("1/5/2026"), Some(day));
         assert_eq!(parse_day("2026-01-05"), Some(day));
         assert_eq!(parse_day("2026-02-30"), None);
+    }
+
+    #[test]
+    fn a_value_list_matches_booleans_by_their_shown_text() {
+        // filter-excel.json values_boolean and custom_bool: TRUE keeps the TRUE cells
+        let values = |texts: &[&str]| Criterion::Values {
+            texts: texts.iter().map(|t| (*t).to_owned()).collect(),
+            blanks: false,
+            days: Vec::new(),
+        };
+        assert!(values(&["TRUE"]).passes(&Shown::Bool(true)));
+        assert!(!values(&["TRUE"]).passes(&Shown::Bool(false)));
+        assert!(values(&["false"]).passes(&Shown::Bool(false)));
+        assert!(!values(&["TRUE"]).passes(&Shown::Text("yes".into())));
+        let equal = Condition {
+            op: Op::Eq,
+            value: "TRUE".into(),
+        };
+        assert!(equal.is_value());
     }
 
     #[test]
