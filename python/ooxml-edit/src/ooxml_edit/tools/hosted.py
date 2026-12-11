@@ -113,9 +113,10 @@ def on_host(call: Any, **arguments: Any) -> Result:
     raise ToolError("internal", f"{call.tool.name} runs on the Rust host, never in the tool layer")
 
 
-def tool_of(export: Mapping[str, Any], kind: str, *, place: Any = None) -> Any:
+def tool_of(export: Mapping[str, Any], kind: str | None, *, place: Any = None) -> Any:
     """A :class:`~.registry.Tool` from one of the host's tool specs (:func:`tool_specs`'
-    exports), serving documents of ``kind``: its definition only (its calls run on the Rust
+    exports), serving documents of ``kind`` (``None``: a tool of no document's, as the data
+    tools are): its definition only (its calls run on the Rust
     host).  ``place(tool, kind, alias, where)`` makes a format's alias of a place said in
     another placing tool's words (an export's ``place:<kind>``)."""
     from .registry import Tool
