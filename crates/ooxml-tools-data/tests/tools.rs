@@ -267,6 +267,34 @@ fn refusals_carry_the_way_out() {
     assert_eq!(reply["error"]["field"], "cursor", "{reply}");
     assert!(reply["error"]["try_call"].is_object());
 
+    // A pattern past the engine's limit: a limit with its numbers, and the call without the
+    // regex that would work.
+    let long = "a".repeat(1_001);
+    let reply = run(
+        &s,
+        "data_query",
+        json!({"export": "staff.csv", "where": [{"column": "name", "op": "regex", "value": long},
+                                                {"column": "dept", "op": "eq", "value": "sales"}]}),
+    );
+    assert_eq!(reply["error"]["code"], "limit", "{reply}");
+    assert_eq!(reply["error"]["field"], "where", "{reply}");
+    assert_eq!(reply["error"]["details"]["name"], "max_pattern_chars", "{reply}");
+    assert_eq!(reply["error"]["details"]["limit"], 1_000, "{reply}");
+    assert_eq!(reply["error"]["details"]["given"], 1_001, "{reply}");
+    assert!(
+        reply["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("a shorter pattern"),
+        "{reply}"
+    );
+    let try_call = &reply["error"]["try_call"];
+    assert_eq!(
+        try_call["arguments"]["where"],
+        json!([{"column": "dept", "op": "eq", "value": "sales"}])
+    );
+    assert_eq!(run(&s, "data_query", try_call["arguments"].clone())["ok"], true);
+
     let reply = run(&s, "data_tally", json!({}));
     assert!(
         reply["error"]["valid_options"].to_string().contains("data_query"),

@@ -2,7 +2,7 @@
 //! become warnings), its handler ([`open`], [`query`]), the export a call names opened with
 //! the defaults when it is not open yet (tool rule 1), and every refusal with its way out
 //! (rule 2): an export not registered, a zip's member that is not there, no room, a query's
-//! table, column, operator or value.
+//! table, column, operator, value or limit, a join's column, keys or relation.
 //!
 //! Must not: hold a lock while a handler runs.
 
@@ -231,9 +231,90 @@ impl Call<'_> {
                 WayOut::call(self.without_regex()),
             )
             .at("where"),
-            QueryError::Limit { .. } => ToolError::failure(Failure::Limit, error.to_string()),
+            QueryError::Ambiguous { column, choices } => ToolError::refusal(
+                Refusal::Ambiguous,
+                format!("column {column:?} is in both tables: name one"),
+                self.names_or_retry(choices),
+            )
+            .at(self.field_naming(&column))
+            .with_detail("column", Value::from(column)),
+            QueryError::KeyTypes {
+                left,
+                left_kind,
+                right,
+                right_kind,
+            } => self.key_types((left, left_kind), (right, right_kind)),
+            QueryError::NoRelation { left, right, why } => ToolError::refusal(
+                Refusal::InvalidArguments,
+                format!("{left:?} and {right:?} are not parent and child: {why}; give on, the key columns to join"),
+                WayOut::call(self.with_on_to_fill()),
+            )
+            .at("on")
+            .with_detail("left", Value::from(left))
+            .with_detail("right", Value::from(right)),
+            QueryError::Limit { limit, max, found, .. } => self.limit(error.to_string(), limit, max, found),
             QueryError::Data(e) => self.data_error(export, &e),
         }
+    }
+
+    /// Join keys whose types do not compare: both columns and their types, and `on` to fill.
+    fn key_types(&self, (left, left_kind): (String, &str), (right, right_kind): (String, &str)) -> ToolError {
+        ToolError::refusal(
+            Refusal::InvalidArguments,
+            format!(
+                "{left:?} ({left_kind}) cannot be joined with {right:?} ({right_kind}): keys join numbers with \
+                 numbers, and otherwise only a type with itself"
+            ),
+            WayOut::call(self.with_on_to_fill()),
+        )
+        .at("on")
+        .with_detail("left", Value::from(left))
+        .with_detail("left_type", Value::from(left_kind))
+        .with_detail("right", Value::from(right))
+        .with_detail("right_type", Value::from(right_kind))
+    }
+
+    /// A query past the engine's limit `limit`: its numbers, and its way out said as the call
+    /// that takes it (a shorter pattern is the call without its regex; every other limit asks
+    /// for a narrower filter).
+    fn limit(&self, message: String, limit: &str, max: u64, found: Option<u64>) -> ToolError {
+        let way_out = if limit == "max_pattern_chars" {
+            self.without_regex()
+        } else {
+            self.with_filter_to_fill()
+        };
+        let error = ToolError::failure(Failure::Limit, message)
+            .with_way_out(WayOut::call(way_out))
+            .at("where")
+            .with_detail("name", Value::from(limit))
+            .with_detail("limit", Value::from(max));
+        match found {
+            Some(found) => error.with_detail("given", Value::from(found)),
+            None => error,
+        }
+    }
+
+    /// The call with one more filter, its column and value examples to replace.
+    fn with_filter_to_fill(&self) -> TryCall {
+        let mut filters: Vec<Value> = self
+            .arguments
+            .get("where")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let n = filters.len();
+        filters.push(serde_json::json!({"column": "column", "op": "eq", "value": "value"}));
+        let mut call = self.with(&["cursor"], &[("where", Value::from(filters))]);
+        call.fill = vec![format!("where[{n}].column"), format!("where[{n}].value")];
+        call
+    }
+
+    /// The call with `on`, a pair of key columns (left, right), as examples to replace.
+    fn with_on_to_fill(&self) -> TryCall {
+        let on = serde_json::json!([["left_column", "right_column"]]);
+        let mut call = self.with(&["cursor"], &[("on", on)]);
+        call.fill = vec!["on[0][0]".to_owned(), "on[0][1]".to_owned()];
+        call
     }
 
     /// The argument that names `column`: a filter, a sort key, or `columns`.
@@ -351,4 +432,132 @@ impl DataSession {
 /// A finished call's result.
 pub(crate) fn done(done: Done<Value>) -> Result<ToolResult<Value>, ToolError> {
     Ok(ToolResult::done(done))
+}
+
+#[cfg(test)]
+mod tests {
+    //! The query errors no data tool reaches yet (a join's and a grouping's), mapped to their
+    //! refusals with the way out (tool rule 2). Every name here is made up.
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+
+    use super::*;
+    use crate::DataSettings;
+    use ooxml_data::ChunkCache;
+    use serde_json::json;
+
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+    /// A session in its own scratch directory (the tests run side by side).
+    fn session() -> (DataSession, std::path::PathBuf) {
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("ooxml-tools-data-map-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let s = DataSession::new(DataSettings::new(dir.join("cache")), Arc::new(ChunkCache::new(1 << 20))).unwrap();
+        (s, dir)
+    }
+
+    fn mapped(arguments: Value, error: QueryError) -> Value {
+        let (s, dir) = session();
+        let call = Call {
+            session: &s,
+            tool: "data_query",
+            arguments: arguments.as_object().cloned().unwrap(),
+            limits: &Limits::DEFAULT,
+            cancel: None,
+        };
+        let json = call.query_error("orders.csv", error).to_json();
+        let _ = std::fs::remove_dir_all(dir);
+        json
+    }
+
+    #[test]
+    fn ambiguous_gives_the_names_that_would_do() {
+        let e = mapped(
+            json!({"export": "orders.csv", "columns": ["id"]}),
+            QueryError::Ambiguous {
+                column: "id".into(),
+                choices: vec!["left.id".into(), "right.id".into()],
+            },
+        );
+        assert_eq!(e["code"], "ambiguous", "{e}");
+        assert_eq!(e["field"], "columns", "{e}");
+        assert_eq!(e["valid_options"], json!(["left.id", "right.id"]), "{e}");
+        assert_eq!(e["details"]["column"], "id", "{e}");
+    }
+
+    #[test]
+    fn key_types_give_both_types_and_on_to_fill() {
+        let e = mapped(
+            json!({"export": "orders.csv", "on": [["sku", "price"]], "cursor": "x"}),
+            QueryError::KeyTypes {
+                left: "sku".into(),
+                left_kind: "text",
+                right: "price".into(),
+                right_kind: "float",
+            },
+        );
+        assert_eq!(e["code"], "invalid_arguments", "{e}");
+        assert_eq!(e["field"], "on", "{e}");
+        assert_eq!(e["details"]["left_type"], "text", "{e}");
+        assert_eq!(e["details"]["right_type"], "float", "{e}");
+        assert_eq!(e["details"]["left"], "sku", "{e}");
+        let try_call = &e["try_call"];
+        assert_eq!(
+            try_call["arguments"]["on"],
+            json!([["left_column", "right_column"]]),
+            "{e}"
+        );
+        assert_eq!(try_call["fill"], json!(["on[0][0]", "on[0][1]"]), "{e}");
+        assert!(try_call["arguments"].get("cursor").is_none(), "{e}");
+    }
+
+    #[test]
+    fn no_relation_says_how_to_give_on() {
+        let e = mapped(
+            json!({"export": "orders.csv"}),
+            QueryError::NoRelation {
+                left: "orders".into(),
+                right: "regions".into(),
+                why: "they come from two exports".into(),
+            },
+        );
+        assert_eq!(e["code"], "invalid_arguments", "{e}");
+        assert_eq!(e["field"], "on", "{e}");
+        assert!(e["message"].as_str().unwrap().contains("give on"), "{e}");
+        assert_eq!(
+            e["try_call"]["arguments"]["on"],
+            json!([["left_column", "right_column"]]),
+            "{e}"
+        );
+        assert_eq!(e["try_call"]["fill"], json!(["on[0][0]", "on[0][1]"]), "{e}");
+    }
+
+    #[test]
+    fn a_group_or_join_limit_asks_for_one_more_filter() {
+        let e = mapped(
+            json!({"export": "orders.csv", "where": [{"column": "region", "op": "eq", "value": "north"}],
+                   "cursor": "x"}),
+            QueryError::Limit {
+                limit: "max_groups",
+                max: 10_000,
+                found: None,
+                way_out: "add a where condition, or group by fewer columns",
+            },
+        );
+        assert_eq!(e["code"], "limit", "{e}");
+        assert_eq!(e["field"], "where", "{e}");
+        assert_eq!(e["details"]["name"], "max_groups", "{e}");
+        assert_eq!(e["details"]["limit"], 10_000, "{e}");
+        assert!(e["details"].get("given").is_none(), "{e}");
+        assert!(e["message"].as_str().unwrap().contains("group by fewer columns"), "{e}");
+        let try_call = &e["try_call"];
+        assert_eq!(
+            try_call["arguments"]["where"],
+            json!([{"column": "region", "op": "eq", "value": "north"},
+                   {"column": "column", "op": "eq", "value": "value"}]),
+            "{e}"
+        );
+        assert_eq!(try_call["fill"], json!(["where[1].column", "where[1].value"]), "{e}");
+        assert!(try_call["arguments"].get("cursor").is_none(), "{e}");
+    }
 }
