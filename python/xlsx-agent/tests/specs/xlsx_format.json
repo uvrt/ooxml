@@ -52,6 +52,10 @@
     "description": "Row height, points.",
     "type": "number"
    },
+   "hidden": {
+    "description": "Whole rows or columns: true hides, false shows.",
+    "type": "boolean"
+   },
    "horizontal": {
     "description": "Alignment.",
     "enum": [
@@ -72,6 +76,10 @@
    },
    "locked": {
     "description": "false: editable when protected.",
+    "type": "boolean"
+   },
+   "merge": {
+    "description": "true merges each target (only its first cell's value stays); false splits merged areas in it.",
     "type": "boolean"
    },
    "number_format": {

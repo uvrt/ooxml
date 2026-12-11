@@ -158,8 +158,8 @@ impl Guards {
 }
 
 /// A locked cell's refusal detail (0.1's `protection.refusal`): why, the sheet's unlocked
-/// cells, and the way out that exists (`protected-way-out-2026-12-06`: 0.1 named
-/// `wb.unprotect_sheet`, a Python call no tool gives).
+/// cells, and the way out (`protected-way-out-2026-12-06`: 0.1 named `wb.unprotect_sheet`;
+/// since round 61 `xlsx_manage_sheets` unprotects).
 fn protected_detail(label: &str, shown: &[String], more: bool) -> String {
     let place = if shown.is_empty() {
         "; it has no unlocked cells".to_owned()
@@ -172,8 +172,8 @@ fn protected_detail(label: &str, shown: &[String], more: bool) -> String {
     };
     format!(
         "the cell is locked (sheet {label}'s sheetProtection): only unlocked cells are written{place}. Write \
-         the unlocked cells; a locked cell is written only once the workbook's owner unprotects the sheet or \
-         unlocks the cell: no tool here removes a sheet's protection"
+         the unlocked cells; a locked cell is written once the sheet is unprotected (xlsx_manage_sheets action \
+         unprotect, with its password) or the cell unlocked"
     )
 }
 
