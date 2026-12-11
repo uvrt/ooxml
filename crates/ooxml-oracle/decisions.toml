@@ -343,6 +343,10 @@ id = "xlsx-restructure-table-column-name-2026-12-11"
 reason = "a column inserted inside a table is named Column1 (the next free ColumnN), as English Excel names it; the oracle's Dutch Excel UI wrote Kolom1 (excel/observations/structure-excel.json, insert_column_C); r61-rows"
 
 [[decision]]
+id = "xlsx-rows-columns-2026-12-11"
+reason = "xlsx_rows_columns is a tool 0.1 did not have (its insert_rows, delete_rows, insert_columns and delete_columns, now one tool) and the xlsx_edit group's description names it; main's ruling (round 61, r61-rows), held by the committed specs"
+
+[[decision]]
 id = "xlsx-save-verify-net-2026-12-06"
 reason = "a workbook save reads back the net change since the open, not every write; main's ruling"
 

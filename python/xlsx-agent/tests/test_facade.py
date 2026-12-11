@@ -70,13 +70,26 @@ def _name(definition: dict) -> str:
     return definition.get("name") or definition.get("function", {}).get("name", "")
 
 
-def _kept(value: Any) -> Any:
-    """``value`` without the changed tools' definitions, at any depth (a provider's namespace
-    holds its group's tools)."""
+def _groups(value: Any) -> set[str]:
+    """The namespaces in ``value`` holding a changed tool (their group's description names what
+    its tools do)."""
     if isinstance(value, list):
-        return [_kept(v) for v in value if not (isinstance(v, dict) and _name(v) in CHANGED)]
+        return set().union(*(_groups(v) for v in value))
     if isinstance(value, dict):
-        return {k: _kept(v) for k, v in value.items()}
+        own = {value["name"]} if value.get("type") == "namespace" and any(
+            _name(t) in CHANGED for t in value.get("tools", [])) else set()
+        return own.union(*(_groups(v) for v in value.values() if isinstance(v, list)))
+    return set()
+
+
+def _kept(value: Any, groups: set[str]) -> Any:
+    """``value`` without the changed tools' definitions, at any depth (a provider's namespace
+    holds its group's tools), and without the description of ``groups``' namespaces."""
+    if isinstance(value, list):
+        return [_kept(v, groups) for v in value if not (isinstance(v, dict) and _name(v) in CHANGED)]
+    if isinstance(value, dict):
+        holds = value.get("type") == "namespace" and value.get("name") in groups
+        return {k: _kept(v, groups) for k, v in value.items() if not (holds and k == "description")}
     return value
 
 
@@ -104,10 +117,14 @@ def _sent_and_frozen(toolbox, name: str) -> tuple[list, list]:
 @pytest.mark.parametrize("name", sorted(SENT))
 def test_the_definitions_are_xlsx_agent_0_1s_byte_for_byte(toolbox, name):
     sent, frozen = _sent_and_frozen(toolbox, name)
-    # every tool still sent, in its place; the changed ones held by the committed specs
-    assert [_name(d) for d in _named(sent)] == [_name(d) for d in _named(frozen)]
-    assert (json.dumps(_kept(sent), indent=1, ensure_ascii=False)
-            == json.dumps(_kept(frozen), indent=1, ensure_ascii=False))
+    # every tool still sent, in its place (a listed tool 0.1 did not have aside); the changed
+    # ones held by the committed specs
+    old = {_name(d) for d in _named(frozen)}
+    assert ([_name(d) for d in _named(sent) if _name(d) in old or _name(d) not in CHANGED]
+            == [_name(d) for d in _named(frozen)])
+    groups = _groups(sent)
+    assert (json.dumps(_kept(sent, groups), indent=1, ensure_ascii=False)
+            == json.dumps(_kept(frozen, groups), indent=1, ensure_ascii=False))
 
 
 @pytest.mark.parametrize("tool", sorted(CHANGED))

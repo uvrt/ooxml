@@ -836,13 +836,28 @@ def _definition_name(definition: dict) -> str:
     return definition.get("name") or definition.get("function", {}).get("name", "")
 
 
-def _without(value: Any, tools: dict[str, str]) -> Any:
-    """``value`` without ``tools``' definitions, at any depth (a provider's namespaces hold their
-    group's tools)."""
+def _groups_holding(value: Any, tools: dict[str, str]) -> set[str]:
+    """The namespaces in ``value`` holding one of ``tools`` (a group's description names what
+    its tools do)."""
     if isinstance(value, list):
-        return [_without(v, tools) for v in value if not (isinstance(v, dict) and _definition_name(v) in tools)]
+        return set().union(*(_groups_holding(v, tools) for v in value))
     if isinstance(value, dict):
-        return {k: _without(v, tools) for k, v in value.items()}
+        own = {value["name"]} if value.get("type") == "namespace" and any(
+            _definition_name(t) in tools for t in value.get("tools", [])) else set()
+        return own.union(*(_groups_holding(v, tools) for v in value.values() if isinstance(v, list)))
+    return set()
+
+
+def _without(value: Any, tools: dict[str, str], groups: set[str] = frozenset()) -> Any:
+    """``value`` without ``tools``' definitions, at any depth (a provider's namespaces hold their
+    group's tools; a listed tool the frozen definitions lack, a new one, goes the same way), and
+    without the description of ``groups``' namespaces."""
+    if isinstance(value, list):
+        return [_without(v, tools, groups) for v in value
+                if not (isinstance(v, dict) and _definition_name(v) in tools)]
+    if isinstance(value, dict):
+        holds = value.get("type") == "namespace" and value.get("name") in groups
+        return {k: _without(v, tools, groups) for k, v in value.items() if not (holds and k == "description")}
     return value
 
 
@@ -870,8 +885,9 @@ def definitions_differ(package: str) -> list[str]:
             out.append(name)
             continue
         frozen = json.loads(path.read_text(encoding="utf-8"))
-        text = json.dumps(_without(found, changed), indent=1, ensure_ascii=False)
-        if text != json.dumps(_without(frozen, changed), indent=1, ensure_ascii=False):
+        groups = _groups_holding(found, changed)
+        text = json.dumps(_without(found, changed, groups), indent=1, ensure_ascii=False)
+        if text != json.dumps(_without(frozen, changed, groups), indent=1, ensure_ascii=False):
             out.append(name)
         differs.update(t for t in changed if _definitions_of(found, t) != _definitions_of(frozen, t))
     return out + [f"stale {t}" for t in sorted(set(changed) - differs)]
