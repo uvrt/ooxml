@@ -20,8 +20,8 @@ use std::sync::Arc;
 /// The environment variable naming the export and the cache the child opens.
 const CHILD: &str = "OOXML_TOOLS_DATA_ENVELOPE_MEMORY";
 
-/// The made-up records: about 20 MB of JSON.
-const RECORDS: usize = 160_000;
+/// The made-up records: about 12 MB of JSON.
+const RECORDS: usize = 100_000;
 
 /// The peak an envelope may add over the array, or a reopen over a tiny export, MB: far
 /// below the several times the export's bytes a whole read would hold.

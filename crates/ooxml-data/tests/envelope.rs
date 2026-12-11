@@ -7,7 +7,9 @@
 mod common;
 
 use common::{ints, text_values, Scratch};
-use ooxml_data::{CacheDir, DataError, Format, Import, ImportPhase, ImportProgress, ImportWatch, Limits, Origin, Store};
+use ooxml_data::{
+    CacheDir, DataError, Format, Import, ImportPhase, ImportProgress, ImportWatch, Limits, Origin, Store,
+};
 use std::sync::Mutex;
 
 fn json() -> Import {
@@ -61,8 +63,15 @@ fn an_envelope_one_line_or_pretty_reads_its_records_as_a_child_table() {
     assert_eq!(names, ["count", "value#items", "next"]);
     assert_eq!(ints(root, 1), [Some(3)]);
     let value = pretty.store.table("root.value").unwrap();
-    assert_eq!(ints(value, 0), [Some(0), Some(0), Some(0)], "every record links to the one root row");
-    assert_eq!(text_values(value, 3), [Some("Ann".into()), Some("Bo".into()), Some("Cy".into())]);
+    assert_eq!(
+        ints(value, 0),
+        [Some(0), Some(0), Some(0)],
+        "every record links to the one root row"
+    );
+    assert_eq!(
+        text_values(value, 3),
+        [Some("Ann".into()), Some("Bo".into()), Some("Cy".into())]
+    );
     let lines = pretty.store.table("root.value.lines").unwrap();
     assert_eq!(ints(lines, 0), [Some(0), Some(0), Some(2)]);
 }
@@ -71,7 +80,8 @@ fn an_envelope_one_line_or_pretty_reads_its_records_as_a_child_table() {
 fn an_envelopes_records_are_the_rows_an_array_of_them_makes() {
     let scratch = Scratch::new("envelope-array");
     let cache = scratch.cache(Limits::default());
-    let records = r#"[{"id": 1, "tags": ["x"], "at": {"city": "Ghent"}}, {"id": 2, "tags": [], "at": {"city": "Lyon"}}]"#;
+    let records =
+        r#"[{"id": 1, "tags": ["x"], "at": {"city": "Ghent"}}, {"id": 2, "tags": [], "at": {"city": "Lyon"}}]"#;
     let array = cache.import_reader(records.as_bytes(), &json()).unwrap();
     let wrapped = format!("{{\"data\": {records}}}");
     let wrapped = cache.import_reader(wrapped.as_bytes(), &json()).unwrap();
@@ -117,9 +127,13 @@ fn one_object_per_line_still_reads_each_line_as_a_record() {
     let tags = imported.store.table("root.tags").unwrap();
     assert_eq!(ints(tags, 0), [Some(0), Some(1), Some(1)]);
     // A later line's error names its line.
-    let err = cache.import_reader("{\"id\": 1}\n{\"id\": \n".as_bytes(), &json()).unwrap_err();
+    let err = cache
+        .import_reader("{\"id\": 1}\n{\"id\": \n".as_bytes(), &json())
+        .unwrap_err();
     assert!(err.to_string().starts_with("line 2, record 2"), "{err}");
-    let err = cache.import_reader("{\"id\": 1} {\"id\": 2}\n".as_bytes(), &json()).unwrap_err();
+    let err = cache
+        .import_reader("{\"id\": 1} {\"id\": 2}\n".as_bytes(), &json())
+        .unwrap_err();
     assert!(err.to_string().contains("line 1"), "{err}");
 }
 

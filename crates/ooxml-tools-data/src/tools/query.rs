@@ -132,7 +132,8 @@ pub(super) fn data_query(
     notes: &mut Vec<String>,
 ) -> Result<ToolResult<Value>, ToolError> {
     let opened = call.export(&args.export, notes)?;
-    let table = args.table.as_deref().unwrap_or(ooxml_data::format::ROOT);
+    let table = call.table_of(&opened, args.table.as_deref(), "table")?;
+    let table = table.as_str();
     let cursor = Cursor::of(&call.arguments);
     let start = match cursor.read(args.cursor.as_deref(), call.with(&["cursor"], &[]))? {
         Some(at) => at,
@@ -210,7 +211,8 @@ pub(super) fn data_profile(
     notes: &mut Vec<String>,
 ) -> Result<ToolResult<Value>, ToolError> {
     let opened = call.export(&args.export, notes)?;
-    let table = args.table.as_deref().unwrap_or(ooxml_data::format::ROOT);
+    let table = call.table_of(&opened, args.table.as_deref(), "table")?;
+    let table = table.as_str();
     let cursor = Cursor::of(&call.arguments);
     let start = cursor
         .read(args.cursor.as_deref(), call.with(&["cursor"], &[]))?

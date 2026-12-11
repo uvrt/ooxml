@@ -149,8 +149,8 @@ use arrow_schema::{Field, Schema};
 use columns::Column;
 use delimit::Found;
 use infer::{Cell, Decided, FileSays, Kind, Seen, UserWays};
-use ooxml_numfmt::Locale;
 use json::Members as _;
+use ooxml_numfmt::Locale;
 use readings::Reading;
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions, TryLockError};
@@ -935,11 +935,15 @@ fn walk_json(
         }
         json::Start::Array => {
             walked.layout = "json-array".to_owned();
-            json::array(src, limits, &mut |record, line, value| streamed.whole(record, line, value))
+            json::array(src, limits, &mut |record, line, value| {
+                streamed.whole(record, line, value)
+            })
         }
         json::Start::Other => {
             walked.layout = "ndjson".to_owned();
-            json::lines(src, limits, &mut |record, line, value| streamed.whole(record, line, value))
+            json::lines(src, limits, &mut |record, line, value| {
+                streamed.whole(record, line, value)
+            })
         }
     }
 }
@@ -996,8 +1000,14 @@ impl json::Members for Streamed<'_> {
             return Err(DataError::Invalid(format!("no array {array}")));
         };
         self.place(here);
-        self.tables
-            .object_item(child, (self.number, item), &value, &self.at, self.limits, &mut *self.sink)
+        self.tables.object_item(
+            child,
+            (self.number, item),
+            &value,
+            &self.at,
+            self.limits,
+            &mut *self.sink,
+        )
     }
 
     fn array_end(&mut self, array: usize, items: u64) {

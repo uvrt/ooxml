@@ -14,6 +14,7 @@ use crate::session::Opened;
 use ooxml_data::query::{group, join, Aggregate, Grouping, Join, JoinKind, Joined, Measure, Side, SortKey};
 use ooxml_tools::{Refusal, ToolError, ToolResult, WayOut};
 use serde_json::{Map, Value};
+use std::sync::Arc;
 
 /// Characters of a group's key value (`cut.text` counts the values cut).
 const KEY_CHARS: usize = 200;
@@ -90,7 +91,8 @@ pub(super) fn data_group(
     notes: &mut Vec<String>,
 ) -> Result<ToolResult<Value>, ToolError> {
     let opened = call.export(&args.export, notes)?;
-    let table = args.table.as_deref().unwrap_or(ooxml_data::format::ROOT);
+    let table = call.table_of(&opened, args.table.as_deref(), "table")?;
+    let table = table.as_str();
     let cursor = Cursor::of(&call.arguments);
     let start = start_of(&cursor, args.cursor.as_deref(), call)?;
     let grouping = Grouping {
@@ -272,12 +274,21 @@ pub(super) fn data_join(
     let left = call.export_at(&args.left, "left", notes)?;
     let right = match args.right.as_deref() {
         Some(name) if name != left.export && name != args.left => call.export_at(name, "right", notes)?,
-        _ => std::sync::Arc::clone(&left),
+        _ => Arc::clone(&left),
     };
-    let (ltable, rtable) = (
-        args.left_table.as_deref().unwrap_or(ooxml_data::format::ROOT),
-        args.right_table.as_deref().unwrap_or(ooxml_data::format::ROOT),
-    );
+    let ltable = call.table_of(&left, args.left_table.as_deref(), "left_table")?;
+    let rtable = match args.right_table.as_deref() {
+        Some(given) => call.table_of(&right, Some(given), "right_table")?,
+        // One export: left_table's parent (a child joins its parent by #parent).
+        None if Arc::ptr_eq(&left, &right) => left
+            .store
+            .find_table(&ltable)
+            .ok()
+            .and_then(|t| t.parent())
+            .map_or_else(|| right.store.default_table().name().to_owned(), str::to_owned),
+        None => right.store.default_table().name().to_owned(),
+    };
+    let (ltable, rtable) = (ltable.as_str(), rtable.as_str());
     let cursor = Cursor::of(&call.arguments);
     let start = start_of(&cursor, args.cursor.as_deref(), call)?;
     let spec = join_spec(args, call, start, notes)?;

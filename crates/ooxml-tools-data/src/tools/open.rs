@@ -96,6 +96,10 @@ fn listed(opened: &Opened) -> Value {
         })
         .collect();
     out.insert("tables".into(), Value::from(tables));
+    let default = opened.store.default_table();
+    if default.parent().is_some() {
+        out.insert("default_table".into(), Value::from(default.name()));
+    }
     let report = &opened.report;
     if let Some(d) = report.delimiter {
         out.insert("delimiter".into(), Value::from(d.to_string()));

@@ -43,7 +43,9 @@ pub(crate) enum Start {
 pub(crate) fn start(src: &mut (impl BufRead + ?Sized)) -> Result<Start, DataError> {
     loop {
         let chunk = src.fill_buf().map_err(super::read_error)?;
-        let Some(&first) = chunk.first() else { return Ok(Start::Other) };
+        let Some(&first) = chunk.first() else {
+            return Ok(Start::Other);
+        };
         if first.is_ascii_whitespace() {
             src.consume(1);
             continue;
@@ -332,7 +334,8 @@ impl<'de> Visitor<'de> for Member<'_, '_, '_> {
             }
             path.push_str(&key);
             reader.begin_value();
-            map.next_value_seed(Member { reader, path }).map_err(|e| reader.over(e))?;
+            map.next_value_seed(Member { reader, path })
+                .map_err(|e| reader.over(e))?;
         }
         Ok(())
     }

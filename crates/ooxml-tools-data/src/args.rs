@@ -154,7 +154,7 @@ pub struct DataClose {
 pub struct DataQuery {
     /// An export (orders.csv, q3.zip/orders.csv).
     pub export: String,
-    /// Table. Default root.
+    /// Table or its last part. Default records' table.
     pub table: Option<String>,
     /// Columns to give. Default all.
     #[arg(single_as_list)]
@@ -189,7 +189,7 @@ pub struct DataQuery {
 pub struct DataProfile {
     /// An export (orders.csv, q3.zip/orders.csv).
     pub export: String,
-    /// Table. Default root.
+    /// Table or its last part. Default records' table.
     pub table: Option<String>,
     /// Only these columns. Default all.
     #[arg(single_as_list)]
@@ -209,7 +209,7 @@ pub struct DataProfile {
 pub struct DataDistinct {
     /// An export (orders.csv, q3.zip/orders.csv).
     pub export: String,
-    /// Table. Default root.
+    /// Table or its last part. Default records' table.
     pub table: Option<String>,
     /// Column name.
     pub column: String,
@@ -277,7 +277,7 @@ pub struct DataMeasure {
 pub struct DataGroup {
     /// An export (orders.csv, q3.zip/orders.csv).
     pub export: String,
-    /// Table. Default root.
+    /// Table or its last part. Default records' table.
     pub table: Option<String>,
     /// Default none: one group.
     #[arg(single_as_list, alias = "by")]
@@ -317,11 +317,11 @@ pub enum DataJoinKind {
 pub struct DataJoin {
     /// An export (orders.csv, q3.zip/orders.csv).
     pub left: String,
-    /// Default root.
+    /// As data_query's table.
     pub left_table: Option<String>,
     /// Right export. Default left.
     pub right: Option<String>,
-    /// Default root.
+    /// Default left_table's parent.
     pub right_table: Option<String>,
     /// [left column, right column] pairs. Default: child with parent.
     pub on: Option<Vec<Vec<String>>>,
