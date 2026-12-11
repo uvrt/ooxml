@@ -283,12 +283,20 @@ id = "xlsx-delete-local-name-kept-2026-12-09"
 reason = "a name local to a deleted sheet that a formula elsewhere names (Lists!Loc) is kept as the workbook's, #REF!, unless the workbook has a name so called, and the formula names [0]!Loc, as Excel for Mac 16.106 saves it (excel/observations/delete-sheet-excel.json); 0.1 dropped the name and wrote #REF!; agent 31, E5-3b"
 
 [[decision]]
+id = "xlsx-describe-hidden-lines-2026-12-11"
+reason = "describe lists a sheet's hidden rows and columns as runs (`hidden_rows`, `hidden_columns`, at most 20 each with a `_cut` count), which 0.1 did not report: round 61's \"hidden state readable in describe\" (r61-merge)"
+
+[[decision]]
 id = "xlsx-fit-no-cache-listed-2026-12-09"
 reason = "xlsx_format's fit lists a formula with no cached value as skipped no_cache; 0.1's check came after blanks were passed over, so it never listed one; main's D1, lane ph4-xf PR2"
 
 [[decision]]
 id = "xlsx-fit-shown-numfmt-2026-12-09"
 reason = "xlsx_format's fit takes a number's text from ooxml_numfmt's CellFormat::text inside 0.1's measured domain (the same text on 1400 cases made by the frozen 0.1, ooxml-sheets tests/data/fit-text-0.1.json), not a port of 0.1's shown_text; main's ruling, lane ph4-xf PR2"
+
+[[decision]]
+id = "xlsx-format-merge-hidden-2026-12-11"
+reason = "xlsx_format takes `merge` and `hidden` (round 61, r61-merge), so the refusal of a call that changes nothing names them among what to give"
 
 [[decision]]
 id = "xlsx-missing-string-no-value-2026-12-08"

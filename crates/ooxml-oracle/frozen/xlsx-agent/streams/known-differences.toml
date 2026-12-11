@@ -76,3 +76,20 @@ tool = "edit_chart"
 at = 6
 fields = ["result.changed", "result.changed[0]", "result.checks.slides", "result.summary", "result.warnings", "result.warnings[0]"]
 cause = "ph4-ch (decision chart-legend-moves-2026-12-10): set_values from the table gives the values the chart holds already, so no version is made and the reply says nothing changed (no changed shape, no slide checked); 0.1 wrote nothing and said changed"
+
+[[difference]]
+decision = "xlsx-format-merge-hidden-2026-12-11"
+stream = "tests/test_format"
+case = "test_format::test_xlsx_format_refuses_with_every_problem_and_the_way_out#1"
+at = 4
+tool = "xlsx_format"
+fields = ["result.error.message"]
+cause = "round 61 (r61-merge): xlsx_format's merge and hidden are among what a call that changes nothing is told to give"
+
+[[difference]]
+decision = "xlsx-describe-hidden-lines-2026-12-11"
+stream = "tests/test_perf"
+case_glob = "test_perf::test_every_tool_gives_what_it_gave_the_long_way_round*"
+tool = "describe"
+fields = ["result.data.sheets[0].hidden_rows", "result.data.sheets[0].hidden_rows_cut", "result.data.sheets[0].hidden_columns", "result.data.sheets[0].hidden_columns_cut"]
+cause = "round 61 (r61-merge): describe lists the sheet's hidden rows and columns, which the workbook has and 0.1 did not report"
