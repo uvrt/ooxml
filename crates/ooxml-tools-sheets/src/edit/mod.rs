@@ -13,11 +13,13 @@ mod format;
 mod guards;
 mod keys;
 mod manage_sheets;
+mod properties;
 mod set_cells;
 mod write_table;
 
 pub use format::xlsx_format;
 pub use manage_sheets::xlsx_manage_sheets;
+pub use properties::set_properties;
 pub use set_cells::xlsx_set_cells;
 pub use write_table::xlsx_write_table;
 
@@ -160,6 +162,10 @@ fn message_of(code: &str) -> &'static str {
         "last_sheet" => "the workbook's last sheet",
         "last_visible" => "the workbook's last visible sheet",
         "revision" => "the workbook is not at the version the call expected",
+        "threaded_comment" => "the cell holds a threaded comment, which a note is not written over",
+        "not_measured" => "what the workbook holds there is not read here",
+        "no_pivot" => "the workbook has no such PivotTable",
+        "pivot_part" => "a PivotTable cache is not written as Excel writes one",
         _ => "the edit was refused",
     }
 }
@@ -177,6 +183,11 @@ pub(crate) struct Refusals {
 impl Refusals {
     pub(crate) fn add(&mut self, code: &'static str, address: &str, detail: Option<String>) {
         self.found.push((code, address.to_owned(), detail));
+    }
+
+    /// Whether anything was refused.
+    pub(crate) fn any(&self) -> bool {
+        !self.found.is_empty()
     }
 
     /// `shown` (an item named by its place in the call) is in the table `target`.

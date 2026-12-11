@@ -1,4 +1,4 @@
-# The tool definitions a registered decision (decisions.toml) changed since the frozen 0.1
+# The tool definitions a registered decision (decisions.toml) changed or added since the frozen 0.1
 # reference (frozen/<library>/definitions, never rewritten). Each library's facade test
 # (python/pptx-agent/tests/test_facade.py, python/xlsx-agent/tests/test_facade.py) compares
 # the definitions it sends with the frozen ones byte for byte, these tools left out, and fails
@@ -13,6 +13,8 @@ set_properties = "ppt-deck-metadata-2026-12-10"
 
 [xlsx]
 describe = "describe-catalogue-2026-12-11"
+set_properties = "xlsx-workbook-properties-2026-12-11"
 xlsx_format = "xlsx-format-merge-hidden-2026-12-11"
 xlsx_manage_sheets = "xlsx-sheet-protection-2026-12-11"
 xlsx_read = "read-whole-rows-2026-12-10"
+xlsx_set_cells = "xlsx-cell-notes-2026-12-11"

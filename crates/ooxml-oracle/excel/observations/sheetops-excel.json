@@ -1,0 +1,171 @@
+{
+ "probe": "excel/probes/sheetops_probe.py (round 61, r61-sheetops)",
+ "excel": "16.106",
+ "locale": "en_US",
+ "cases": {
+  "notes": {
+   "outcome": "ok",
+   "written": {
+    "notes": [
+     {
+      "ref": "A1",
+      "author": "",
+      "text": "Scope of the run"
+     },
+     {
+      "ref": "B2",
+      "author": "Review",
+      "text": "Current: 12"
+     }
+    ],
+    "note_shapes": [
+     {
+      "row": 0,
+      "column": 0
+     },
+     {
+      "row": 1,
+      "column": 1
+     }
+    ],
+    "legacy_drawing": true,
+    "core": {}
+   },
+   "saved": {
+    "notes": [
+     {
+      "ref": "A1",
+      "author": "",
+      "text": "Scope of the run"
+     },
+     {
+      "ref": "B2",
+      "author": "Review",
+      "text": "Current: 12"
+     }
+    ],
+    "note_shapes": [
+     {
+      "row": 0,
+      "column": 0
+     },
+     {
+      "row": 1,
+      "column": 1
+     }
+    ],
+    "legacy_drawing": true,
+    "core": {}
+   }
+  },
+  "properties": {
+   "outcome": "ok",
+   "written": {
+    "core": {
+     "dc:title": "Register",
+     "dc:creator": "Client"
+    },
+    "custom": {
+     "Run": {
+      "type": "i4",
+      "value": "42"
+     },
+     "Ratio": {
+      "type": "r8",
+      "value": "0.5"
+     },
+     "Client": {
+      "type": "lpwstr",
+      "value": "Acme"
+     },
+     "Final": {
+      "type": "bool",
+      "value": "true"
+     },
+     "Returned": {
+      "type": "filetime",
+      "value": "2026-11-09T00:00:00Z"
+     }
+    }
+   },
+   "saved": {
+    "core": {
+     "dc:title": "Register",
+     "dc:creator": "Client"
+    },
+    "custom": {
+     "Run": {
+      "type": "i4",
+      "value": "42"
+     },
+     "Ratio": {
+      "type": "r8",
+      "value": "0.5"
+     },
+     "Client": {
+      "type": "lpwstr",
+      "value": "Acme"
+     },
+     "Final": {
+      "type": "bool",
+      "value": "true"
+     },
+     "Returned": {
+      "type": "filetime",
+      "value": "2026-11-09T00:00:00Z"
+     }
+    }
+   }
+  },
+  "pivot-refresh": {
+   "outcome": "ok",
+   "written": {
+    "core": {},
+    "pivot": {
+     "refresh_on_load": true,
+     "records": [
+      "5",
+      "15"
+     ],
+     "max_value": "15"
+    }
+   },
+   "saved": {
+    "core": {},
+    "pivot": {
+     "refresh_on_load": true,
+     "records": [
+      "5",
+      "15"
+     ],
+     "max_value": "15"
+    }
+   }
+  },
+  "pivot-plain": {
+   "outcome": "ok",
+   "written": {
+    "core": {},
+    "pivot": {
+     "refresh_on_load": false,
+     "records": [
+      "5",
+      "15"
+     ],
+     "max_value": "15"
+    }
+   },
+   "saved": {
+    "core": {},
+    "pivot": {
+     "refresh_on_load": false,
+     "records": [
+      "5",
+      "15"
+     ],
+     "max_value": "15"
+    }
+   }
+  }
+ }
+}

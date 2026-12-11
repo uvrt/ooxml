@@ -19,13 +19,15 @@ pub use derive::{
     DeriveBins, DeriveCoerce, DeriveFill, DeriveFillCoerce, DeriveFn, DeriveJoin, DeriveMeasures, DeriveOp, DeriveSort,
     DeriveSplit, DeriveWhere, XlsxDerive,
 };
-pub use format::{FormatBorder, FormatHorizontal, FormatVertical, XlsxFormat};
+pub use format::{
+    FilterOp, FormatAutofilter, FormatBorder, FormatFilter, FormatHorizontal, FormatVertical, XlsxFormat,
+};
 pub use manage_sheets::{ManageSheetsAction, ManageSheetsAllow, XlsxManageSheets};
 pub use profile::XlsxProfile;
 pub use query::{QueryOp, QuerySort, QueryWhere, XlsxQuery};
 pub use read::XlsxRead;
 pub use record_values::{RecordValuesType, RecordValuesValues, XlsxRecordValues};
-pub use set_cells::{SetCellsCells, SetCellsExpect, XlsxSetCells};
+pub use set_cells::{SetCellsCells, SetCellsComment, SetCellsExpect, XlsxSetCells};
 pub use trace::XlsxTrace;
 pub use validate_data::{
     ValidateDataCase, ValidateDataColumns, ValidateDataSchema, ValidateDataTables, ValidateDataType, XlsxValidateData,

@@ -67,7 +67,7 @@ pub use error::{store_error, SessionError};
 pub use feed::{FeedAnswer, FeedAsk, FeedBytes, FeedError};
 pub use format::{
     no_source, AnyVersion, BatchHold, Deferred, Finished, Format, FormatDoc, FormatRun, FormatSettings, Holding,
-    LockSpent, NewDocument, OpenEnv, OwnFact, ReadTexts, ReadValues, ValueRead, WithState,
+    KeptRecords, LockSpent, NewDocument, OpenEnv, OwnFact, ReadTexts, ReadValues, ValueRead, WithState,
 };
 pub use history::{Direction, NumberedStep, Numbers, Undone};
 pub use ids::{DocId, DocKind};

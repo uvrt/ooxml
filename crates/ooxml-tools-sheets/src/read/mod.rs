@@ -33,7 +33,7 @@
 //! Must not: change the workbook; give cell content in a summary or an error.
 
 mod annotate;
-mod catalogue;
+pub(crate) mod catalogue;
 mod compare;
 mod dataset;
 mod derive;

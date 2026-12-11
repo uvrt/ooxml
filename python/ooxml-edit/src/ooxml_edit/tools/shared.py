@@ -630,8 +630,20 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
           "language": string("Editing language, e.g. en-US.", optional=True),
           "subject": string("Subject.", optional=True),
           "clear": boolean("Decks: first remove every property naming people or origin (core, company, "
-                           "manager, custom, thumbnail).", optional=True)},
-         group=MISC, mutates=True, kind_fields={"clear": ("pptx",)}),
+                           "manager, custom, thumbnail).", optional=True),
+          # round 61 (#10, #12): a workbook's custom properties and PivotTables
+          "custom": array(obj({"name": string(),
+                               "text": string(optional=True),
+                               "number": number(optional=True),
+                               "bool": boolean(optional=True),
+                               "date": string("YYYY-MM-DD or YYYY-MM-DDThh:mm:ssZ.", optional=True)}),
+                          "Workbooks: custom properties set; one with no value removed.", optional=True),
+          "refresh_pivots": boolean("Workbooks: PivotTables refreshed when Excel opens the file (Excel for "
+                                    "Windows; Mac keeps the flag); false: not.", optional=True),
+          "pivots": array(string(), "With refresh_pivots: these PivotTables only, by name.", optional=True)},
+         group=MISC, mutates=True,
+         kind_fields={"clear": ("pptx",), "custom": ("xlsx",), "refresh_pivots": ("xlsx",),
+                      "pivots": ("xlsx",)}),
     # Round 36, R31: values styled by a scale given once (scales.apply in each kind's
     # handler); preview reads.  Strict where the limits leave room (a library lists it last).
     Spec(scales.TOOL,

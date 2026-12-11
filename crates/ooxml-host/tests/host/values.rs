@@ -128,6 +128,34 @@ fn a_dataset_the_application_kept_reads_back_with_its_serial_and_goes_stale_with
 }
 
 #[test]
+fn a_dataset_kept_with_its_documents_handle_alone_takes_the_document_from_the_host() {
+    // round 61 #15: the application names the document the host holds by its handle, with no
+    // kind, name or version; a handle that names no open document is closed
+    let s = session();
+    let entry = |id: &str, doc: &str| {
+        DatasetEntry::from_json(&json!({
+            "id": id,
+            "dataset": {"columns": ["code"], "rows": [["G1"]]},
+            "source": {"id": id, "doc": doc},
+        }))
+        .unwrap()
+    };
+    s.keep_datasets(vec![entry("codes", "d1"), entry("gone", "d9")])
+        .unwrap();
+    let kept = s.kept_dataset("codes").unwrap();
+    assert!(!kept.stale && !kept.closed);
+    assert_eq!(kept.entry.version(), Some(0), "of the document's head when kept");
+    assert_eq!(kept.entry.source.kind, Some(ooxml_session::DocKind::Pptx));
+    assert_eq!(kept.entry.source.name.as_deref(), Some("deck.pptx"));
+    let gone = s.kept_dataset("gone").unwrap();
+    assert!(gone.closed && !gone.stale, "no open document d9");
+    assert_eq!(gone.entry.source.name, None);
+    let reply = call(&s, "toy_set", json!({"doc": "d1", "target": "a", "text": "changed"}));
+    assert_eq!(reply["ok"], json!(true), "{reply}");
+    assert!(s.kept_dataset("codes").unwrap().stale, "its document changed since");
+}
+
+#[test]
 fn the_applications_images_and_outputs_are_the_sessions() {
     let s = session();
     assert_eq!(s.images_remaining(), Some(40));

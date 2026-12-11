@@ -38,7 +38,7 @@ on Azure OpenAI's Responses API.
 | Group | Tools |
 | --- | --- |
 | `core` (always loaded) | `open_document`, `undo`, `batch`, `read_batch`, `describe`, `find_text`, `save_document`, `xlsx_read`, `xlsx_profile`, `xlsx_query`, `xlsx_derive`, `xlsx_compare`, `xlsx_validate_data` |
-| `shared_misc` | `close_document`, `read_blob` |
+| `shared_misc` | `close_document`, `read_blob`, `set_properties` |
 | `xlsx_edit` (E3, E4, E5) | `xlsx_set_cells`, `xlsx_write_table`, `xlsx_manage_sheets` |
 | `xlsx_format` (E7) | `xlsx_format`: font, fill, border, alignment, number format, locked, `like` or a named `style`, column `width` or `fit` (Excel's AutoFit, measured), row `height`, `freeze`, `gridlines` |
 | `xlsx_trace` (round 31) | `xlsx_trace`: rows of a table or dataset, each with the rows it rests on and why (`source`, `names` by key, `lists` its key), every value in full, within a size budget, what did not fit listed |
@@ -134,6 +134,23 @@ a referent on one is counted (`referents_withheld`). The workbook's structure lo
 protected sheet (for `clear`) and the host's write policy (a sheet covered whole) refuse
 before anything changes. Sent non-strict (the strict set stays `xlsx_set_cells`). Merged
 cells (`Workbook.merge`, `unmerge`) are host calls only.
+
+**Notes** (round 61). An item's `comment: {text, author}` writes the cell's note, with or
+without a value, in the same step: replaced where the cell has one (its author kept unless
+given), `text: ""` removing it; written as Excel writes a note (the comments part, its VML
+shape beside the cell, `legacyDrawing`), and read back by `xlsx_read comments=true`. The reply's
+`notes` lists the cells `added`, `replaced`, `removed`, `unchanged` and `absent`. A note is
+written by a cell's address only; a threaded comment's cell, and a sheet protected with its
+objects, are refused.
+
+**Properties** (round 61). `set_properties` sets a workbook's `title`, `author` and `subject`,
+and its custom properties (`custom`: each a `name` and one of `text`, `number`, `bool` or
+`date`; none removes it; names compare case aside) through the one writer decks use, and
+returns the properties as they now are; `describe` shows them (`properties`, custom ones with
+their `type`). `language` is refused: a workbook has no editing language. `refresh_pivots: true`
+marks the PivotTables' caches (all, or `pivots` by name) to be refreshed when Excel opens the
+file -- Excel for Windows refreshes them; Excel for Mac keeps the flag but does not refresh --
+and `false` takes the mark away; a workbook without PivotTables is refused (`no_pivot`).
 
 **Text XML cannot carry** (R63b). `xlsx_set_cells` writes text holding control characters
 (and a carriage return, and text that reads as an `_xHHHH_` escape) as Excel writes it,

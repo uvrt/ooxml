@@ -750,6 +750,16 @@ impl FormatDoc for Word {
         }
     }
 
+    /// The tables' and charts' records the document's custom XML item keeps (docx-agent's
+    /// `provenance()`); empty for a version the session does not hold as a Word document.
+    fn provenance(&self, at: &AnyVersion) -> Result<ooxml_session::KeptRecords, SessionError> {
+        let Some(version) = at.snapshot::<WordDoc>() else {
+            return Ok(Vec::new());
+        };
+        let docx = version.doc().docx().map_err(SessionError::format)?;
+        Ok(ooxml_word_model::docx::provenance::provenance(&docx)?.records)
+    }
+
     fn state(&self, at: &AnyVersion) -> Option<String> {
         let version = at.snapshot::<WordDoc>()?;
         crate::host_reads::id_state_of(version.doc(), &self.id_state_of(at.number())).ok()

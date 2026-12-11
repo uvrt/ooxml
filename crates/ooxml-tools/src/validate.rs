@@ -11,10 +11,12 @@
 //! Must not: know tool names, aliases of argument names, defaults or document kinds
 //! ([`crate::intent`] applies those around this walk).
 
+use crate::arg_path::ArgPath;
 use crate::difflib::{close_match, fold};
 use crate::pyfmt::{number, repr_str};
 use crate::schema::{ArrayNode, Bound, Format, Kind, NumberNode, ObjectNode, Schema, StringNode};
 use serde_json::{Map, Value};
+use std::borrow::Cow;
 
 /// What is wrong with a call; every refusal site of the tool contract is one of these, so
 /// a test can walk them all ([`Problem::ALL`]).
@@ -126,7 +128,7 @@ impl CallError {
     }
 }
 
-type Outer<'a> = Option<(&'a ObjectNode, &'a str)>;
+type Outer<'a> = Option<(&'a ObjectNode, ArgPath<'a>)>;
 
 /// `arguments` checked against the object `root` and normalised; `notes` gets a line for
 /// each value read as another.
@@ -142,14 +144,14 @@ pub fn validate(root: &ObjectNode, arguments: &Value, notes: &mut Vec<String>) -
             Retry::Example,
         ));
     }
-    object(root, arguments, "", notes, None)
+    object(root, arguments, ArgPath::ROOT, notes, None)
 }
 
-fn label(where_: &str) -> &str {
-    if where_.is_empty() {
-        "the arguments"
+fn label(at: ArgPath<'_>) -> String {
+    if at.is_empty() {
+        "the arguments".to_owned()
     } else {
-        where_
+        at.to_string()
     }
 }
 
@@ -164,7 +166,7 @@ pub(crate) fn join(where_: &str, name: &str) -> String {
 fn check(
     schema: &Schema,
     value: &Value,
-    where_: &str,
+    at: ArgPath<'_>,
     notes: &mut Vec<String>,
     outer: Outer,
 ) -> Result<Value, Box<CallError>> {
@@ -172,43 +174,49 @@ fn check(
         return Ok(Value::Null);
     }
     match &schema.kind {
-        Kind::Object(node) => object(node, value, where_, notes, outer),
+        Kind::Object(node) => object(node, value, at, notes, outer),
         Kind::Free => match value {
             Value::Object(_) => Ok(value.clone()),
-            _ => Err(type_error(Problem::NotObject, "must be an object", schema, where_)),
+            _ => Err(type_error(Problem::NotObject, "must be an object", schema, at)),
         },
-        Kind::Array(node) => array(node, schema, value, where_, notes, outer),
-        Kind::String(node) => string(node, schema, value, where_, notes),
+        Kind::Array(node) => array(node, schema, value, at, notes, outer),
+        Kind::String(node) => string(node, schema, value, at, notes),
         Kind::Boolean => match value {
             Value::Bool(_) => Ok(value.clone()),
-            _ => Err(type_error(Problem::NotBoolean, "must be true or false", schema, where_)),
+            _ => Err(type_error(Problem::NotBoolean, "must be true or false", schema, at)),
         },
-        Kind::Integer(node) => numeric(node, true, schema, value, where_),
-        Kind::Number(node) => numeric(node, false, schema, value, where_),
+        Kind::Integer(node) => numeric(node, true, schema, value, at),
+        Kind::Number(node) => numeric(node, false, schema, value, at),
     }
 }
 
-fn type_error(problem: Problem, what: &str, schema: &Schema, where_: &str) -> Box<CallError> {
+/// The problem at `at`, its path written out (the walk writes a path only here).
+fn refused(problem: Problem, message: String, at: ArgPath<'_>, retry: Retry) -> Box<CallError> {
+    CallError::new(problem, message, &at.to_string(), retry)
+}
+
+fn type_error(problem: Problem, what: &str, schema: &Schema, at: ArgPath<'_>) -> Box<CallError> {
+    let where_ = at.to_string();
     let retry = Retry::Value {
-        value: example(schema, where_),
+        value: example(schema, &where_),
         fill: true,
     };
-    CallError::new(problem, format!("{} {what}", label(where_)), where_, retry)
+    CallError::new(problem, format!("{} {what}", label(at)), &where_, retry)
 }
 
 fn object(
     node: &ObjectNode,
     value: &Value,
-    where_: &str,
+    at: ArgPath<'_>,
     notes: &mut Vec<String>,
     outer: Outer,
 ) -> Result<Value, Box<CallError>> {
     let Value::Object(given) = value else {
         let schema = Schema::new(Kind::Object(node.clone()));
-        return Err(type_error(Problem::NotObject, "must be an object", &schema, where_));
+        return Err(type_error(Problem::NotObject, "must be an object", &schema, at));
     };
     if let Some(unknown) = given.keys().find(|key| node.property(key).is_none()) {
-        let name = join(where_, unknown);
+        let name = at.name(unknown).to_string();
         let names: Vec<&str> = node.properties().iter().map(|p| p.name.as_str()).collect();
         let refused = node
             .properties()
@@ -216,7 +224,7 @@ fn object(
             .find(|p| p.intent.refused_aliases.iter().any(|a| a == unknown))
             .map(|p| format!("; did you mean {}?", repr_str(&p.name)));
         let hint = refused
-            .or_else(|| misplaced(unknown, node, where_, outer))
+            .or_else(|| misplaced(unknown, node, at, outer))
             .unwrap_or_else(|| did_you_mean(unknown, &names));
         let mut sorted: Vec<&str> = names.clone();
         sorted.sort_unstable();
@@ -230,7 +238,7 @@ fn object(
     }
     let mut result = Map::new();
     for property in node.properties() {
-        let path = join(where_, &property.name);
+        let path = at.name(&property.name);
         let found = given.get(&property.name).filter(|v| !v.is_null());
         let found = match found {
             Some(v) if property.intent.empty_is_absent && !property.required && is_empty(v) => {
@@ -241,6 +249,7 @@ fn object(
         };
         let Some(found) = found else {
             if property.required {
+                let path = path.to_string();
                 let retry = Retry::Value {
                     value: example(&property.schema, &path),
                     fill: true,
@@ -254,7 +263,7 @@ fn object(
             }
             continue;
         };
-        let checked = check(&property.schema, found, &path, notes, Some((node, where_)))?;
+        let checked = check(&property.schema, found, path, notes, Some((node, at)))?;
         result.insert(property.name.clone(), checked);
     }
     Ok(Value::Object(result))
@@ -282,7 +291,8 @@ fn did_you_mean(value: &str, options: &[&str]) -> String {
 
 /// Where an unknown `key` of the object at `where_` belongs when it is a property one
 /// level up or one level down.
-fn misplaced(key: &str, node: &ObjectNode, where_: &str, outer: Outer) -> Option<String> {
+fn misplaced(key: &str, node: &ObjectNode, at: ArgPath<'_>, outer: Outer) -> Option<String> {
+    let where_ = &at.to_string();
     let folded = fold(key);
     let named = |object: &ObjectNode| -> Option<String> {
         // Python's dict of folded names: the last name of a folded key wins.
@@ -293,8 +303,9 @@ fn misplaced(key: &str, node: &ObjectNode, where_: &str, outer: Outer) -> Option
             .find(|p| fold(&p.name) == folded)
             .map(|p| p.name.clone())
     };
-    if let Some((up, up_where)) = outer {
+    if let Some((up, up_at)) = outer {
         if let Some(meant) = named(up) {
+            let up_where = &up_at.to_string();
             let inner = if up_where.is_empty() {
                 where_.to_owned()
             } else {
@@ -353,13 +364,14 @@ fn array(
     node: &ArrayNode,
     schema: &Schema,
     value: &Value,
-    where_: &str,
+    at: ArgPath<'_>,
     notes: &mut Vec<String>,
     outer: Outer,
 ) -> Result<Value, Box<CallError>> {
-    let mut value = value.clone();
+    // Borrowed unless an intent rule reads it as another value: the items are copied once, as checked.
+    let mut value = Cow::Borrowed(value);
     if node.map_as_pairs {
-        if let (Value::Object(map), Some((first, second))) = (&value, pair_names(&node.items)) {
+        if let (Value::Object(map), Some((first, second))) = (&*value, pair_names(&node.items)) {
             let pairs: Vec<Value> = map
                 .iter()
                 .map(|(a, b)| {
@@ -371,30 +383,30 @@ fn array(
                 .collect();
             notes.push(format!(
                 "{} given as an object: read as {} pair(s) {{{first}, {second}}}",
-                label(where_),
+                label(at),
                 pairs.len()
             ));
-            value = Value::Array(pairs);
+            value = Cow::Owned(Value::Array(pairs));
         }
     }
     if node.single_as_list && !value.is_array() {
         // One item in the array's place: a one-item array, when it is an item.
         let mut ignored = Vec::new();
-        if check(&node.items, &value, &format!("{where_}[0]"), &mut ignored, outer).is_ok() {
-            value = Value::Array(vec![value]);
+        if check(&node.items, &value, at.index(0), &mut ignored, outer).is_ok() {
+            value = Cow::Owned(Value::Array(vec![value.into_owned()]));
         }
     }
-    let Value::Array(items) = &value else {
-        return Err(type_error(Problem::NotArray, "must be an array", schema, where_));
+    let Value::Array(items) = &*value else {
+        return Err(type_error(Problem::NotArray, "must be an array", schema, at));
     };
     if let Some(least) = node.min_items {
         if items.len() < usize::from(least) {
             let retry = Retry::Value {
-                value: example(schema, where_),
+                value: example(schema, &at.to_string()),
                 fill: true,
             };
-            let message = format!("{} needs at least {least} item(s)", label(where_));
-            return Err(CallError::new(Problem::TooFewItems, message, where_, retry));
+            let message = format!("{} needs at least {least} item(s)", label(at));
+            return Err(refused(Problem::TooFewItems, message, at, retry));
         }
     }
     if let Some(most) = node.max_items {
@@ -408,13 +420,13 @@ fn array(
                 value: Value::Array(kept),
                 fill: true,
             };
-            let message = format!("{} has {} items; at most {most}", label(where_), items.len());
-            return Err(CallError::new(Problem::TooManyItems, message, where_, retry));
+            let message = format!("{} has {} items; at most {most}", label(at), items.len());
+            return Err(refused(Problem::TooManyItems, message, at, retry));
         }
     }
     let mut out = Vec::with_capacity(items.len());
     for (index, item) in items.iter().enumerate() {
-        out.push(check(&node.items, item, &format!("{where_}[{index}]"), notes, outer)?);
+        out.push(check(&node.items, item, at.index(index), notes, outer)?);
     }
     Ok(Value::Array(out))
 }
@@ -423,7 +435,7 @@ fn string(
     node: &StringNode,
     schema: &Schema,
     value: &Value,
-    where_: &str,
+    at: ArgPath<'_>,
     notes: &mut Vec<String>,
 ) -> Result<Value, Box<CallError>> {
     if let Value::Number(_) = value {
@@ -432,11 +444,11 @@ fn string(
                 minimum: Some(Bound::Int(least)),
                 maximum: None,
             };
-            return numeric(&whole, true, &Schema::new(Kind::Integer(whole.clone())), value, where_);
+            return numeric(&whole, true, &Schema::new(Kind::Integer(whole.clone())), value, at);
         }
         if node.or_number {
             let any = NumberNode::default();
-            return numeric(&any, false, &Schema::new(Kind::Number(any.clone())), value, where_);
+            return numeric(&any, false, &Schema::new(Kind::Number(any.clone())), value, at);
         }
     }
     let Value::String(text) = value else {
@@ -447,7 +459,7 @@ fn string(
         } else {
             "must be a string"
         };
-        return Err(type_error(Problem::NotString, what, schema, where_));
+        return Err(type_error(Problem::NotString, what, schema, at));
     };
     let mut text = text.clone();
     if !node.value_aliases.is_empty() && !node.values.contains(&text) {
@@ -459,12 +471,7 @@ fn string(
             .rev()
             .find(|(alias, _)| alias.to_lowercase() == lower)
         {
-            notes.push(format!(
-                "{} {} read as {}",
-                label(where_),
-                repr_str(&text),
-                repr_str(meant)
-            ));
+            notes.push(format!("{} {} read as {}", label(at), repr_str(&text), repr_str(meant)));
             text.clone_from(meant);
         }
     }
@@ -472,36 +479,36 @@ fn string(
         let options: Vec<&str> = node.values.iter().map(String::as_str).collect();
         let message = format!(
             "{} is {}; not one of the allowed values{}",
-            label(where_),
+            label(at),
             repr_str(&text),
             did_you_mean(&text, &options)
         );
         let retry = Retry::Options(node.values.iter().map(|v| Value::from(v.as_str())).collect());
-        return Err(CallError::new(Problem::NotInEnum, message, where_, retry));
+        return Err(refused(Problem::NotInEnum, message, at, retry));
     }
-    lengths_and_format(node, schema, &text, where_)?;
+    lengths_and_format(node, schema, &text, at)?;
     Ok(Value::String(text))
 }
 
 /// A string's `minLength`, `maxLength` and `format`.
-fn lengths_and_format(node: &StringNode, schema: &Schema, text: &str, where_: &str) -> Result<(), Box<CallError>> {
+fn lengths_and_format(node: &StringNode, schema: &Schema, text: &str, at: ArgPath<'_>) -> Result<(), Box<CallError>> {
     let length = text.chars().count() as u64;
     if let Some(least) = node.min_length.filter(|least| length < *least) {
-        let message = format!("{} must be at least {least} characters", label(where_));
+        let message = format!("{} must be at least {least} characters", label(at));
         let retry = Retry::Value {
-            value: example(schema, where_),
+            value: example(schema, &at.to_string()),
             fill: true,
         };
-        return Err(CallError::new(Problem::TooShort, message, where_, retry));
+        return Err(refused(Problem::TooShort, message, at, retry));
     }
     if let Some(most) = node.max_length.filter(|most| length > *most) {
-        let message = format!("{} is {length} characters; at most {most}", label(where_));
+        let message = format!("{} is {length} characters; at most {most}", label(at));
         let cut: String = text.chars().take(usize::try_from(most).unwrap_or(usize::MAX)).collect();
         let retry = Retry::Value {
             value: Value::String(cut),
             fill: true,
         };
-        return Err(CallError::new(Problem::TooLong, message, where_, retry));
+        return Err(refused(Problem::TooLong, message, at, retry));
     }
     if let Some(format) = node.format {
         let (ok, what) = match format {
@@ -512,7 +519,7 @@ fn lengths_and_format(node: &StringNode, schema: &Schema, text: &str, where_: &s
             ),
         };
         if !ok {
-            return Err(type_error(Problem::NotFormat, what, schema, where_));
+            return Err(type_error(Problem::NotFormat, what, schema, at));
         }
     }
     Ok(())
@@ -523,10 +530,10 @@ fn numeric(
     whole: bool,
     schema: &Schema,
     value: &Value,
-    where_: &str,
+    at: ArgPath<'_>,
 ) -> Result<Value, Box<CallError>> {
     let Value::Number(n) = value else {
-        return Err(type_error(Problem::NotNumber, "must be a number", schema, where_));
+        return Err(type_error(Problem::NotNumber, "must be a number", schema, at));
     };
     let mut n = n.clone();
     if whole && n.is_f64() {
@@ -536,8 +543,8 @@ fn numeric(
                 value: Value::from(float.round()),
                 fill: true,
             };
-            let message = format!("{} must be a whole number", label(where_));
-            return Err(CallError::new(Problem::NotWhole, message, where_, retry));
+            let message = format!("{} must be a whole number", label(at));
+            return Err(refused(Problem::NotWhole, message, at, retry));
         }
         #[allow(clippy::cast_possible_truncation)] // whole and finite
         let int = float as i64;
@@ -545,20 +552,20 @@ fn numeric(
     }
     let float = n.as_f64().unwrap_or(0.0);
     if let Some(least) = node.minimum.filter(|least| float < least.as_f64()) {
-        let message = format!("{} is {}; at least {}", label(where_), number(&n), bound(least));
+        let message = format!("{} is {}; at least {}", label(at), number(&n), bound(least));
         let retry = Retry::Value {
             value: least.to_json(),
             fill: false,
         };
-        return Err(CallError::new(Problem::BelowMinimum, message, where_, retry));
+        return Err(refused(Problem::BelowMinimum, message, at, retry));
     }
     if let Some(most) = node.maximum.filter(|most| float > most.as_f64()) {
-        let message = format!("{} is {}; at most {}", label(where_), number(&n), bound(most));
+        let message = format!("{} is {}; at most {}", label(at), number(&n), bound(most));
         let retry = Retry::Value {
             value: most.to_json(),
             fill: false,
         };
-        return Err(CallError::new(Problem::AboveMaximum, message, where_, retry));
+        return Err(refused(Problem::AboveMaximum, message, at, retry));
     }
     Ok(Value::Number(n))
 }

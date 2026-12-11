@@ -12,7 +12,7 @@
 //! Must not: write a cell (the caller does), or read a format code as Excel's language-bound
 //! built-ins (the reader's `Styles` does).
 
-use ooxml_sheets::book::{classify_format, FormatKind, Styles};
+use ooxml_sheets::book::{classify_format, FormatKind, NumberFormat};
 use ooxml_sheets::cells::{day_serial, is_real_day};
 use ooxml_sheets::write::NumberFormatRef;
 
@@ -366,14 +366,13 @@ pub(crate) fn format_problem(code: &str, kind: &str) -> Option<String> {
 /// What the cell format `style` makes of `moment` (0.1's `_shows`): kept where it shows it,
 /// Excel's built-in for a typed value where Excel replaces it; the refusal's detail
 /// (`date_format`) otherwise. `count`: the workbook's cell formats (`None`: it has none);
-/// `styles`: its formats as read in the locale's language.
-pub(crate) fn shows(moment: Moment, style: u32, count: Option<usize>, styles: &Styles) -> Result<Dated, String> {
+/// `found`: the number format of `style`, as read in the locale's language.
+pub(crate) fn shows(moment: Moment, style: u32, count: Option<usize>, found: &NumberFormat) -> Result<Dated, String> {
     let kind = moment.kind();
     let give = give(kind);
     let Some(count) = count else {
         return Err(format!("the workbook has no cell formats; give one: {give}"));
     };
-    let found = styles.format(i64::from(style));
     let takes: &[i64] = if kind == "time" { &TAKES_TIME } else { &TAKES_SHORT_DATE };
     if (style as usize) < count && (found.kind == FormatKind::General || takes.contains(&found.id)) {
         return Ok(Dated::Format(NumberFormatRef::Id(moment.builtin())));

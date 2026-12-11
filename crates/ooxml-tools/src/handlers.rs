@@ -155,7 +155,7 @@ pub trait Tool: Send + Sync {
 
 /// `arguments` read as `T` (already taken as meant: a failure is a fault in the contract).
 fn typed<T: ToolArgs>(spec: &ToolSpec, arguments: &Map<String, Value>) -> Result<T, ToolError> {
-    T::from_arg(&Value::Object(arguments.clone()), "")
+    T::from_object(arguments, crate::ArgPath::ROOT)
         .map_err(|e| ToolError::internal(e.to_string(), &format!("{}:arguments", spec.name)))
 }
 
