@@ -42,9 +42,9 @@ mod stages;
 mod tests;
 
 use super::dataset::{page_values, plain, Named, SOURCES_SHOWN};
-use super::page::{fill, text_cut, MARGIN};
+use super::page::{fill, stopped, text_cut, MARGIN};
 use super::query::{listed, Count};
-use super::size::{cursor, size};
+use super::size::{cursor_at, size, At};
 use super::{address_error, read_error, Annotations, READ_ROWS, TEXT_SHOWN};
 use crate::args::XlsxDerive;
 use crate::call::{Asked, BookCall};
@@ -732,7 +732,7 @@ fn pivots(data: &mut Map<String, Value>, derived: &Derived) {
 /// The reply (0.1's `_derived_result`): what the result is and counted, and its first rows,
 /// each value with its first sources, within the reply's budget.
 fn result(asked: Asked<'_>, name: &str, derived: &Derived, table: &DatasetTable<'_>) -> Done<Value> {
-    let (mut data, mut warnings) = about(name, derived);
+    let (mut data, warnings) = about(name, derived);
     let total = derived.rows.len();
     let chars = asked.limits.result_chars;
     // what is about the dataset, not its rows, may take half the page at most
@@ -764,37 +764,25 @@ fn result(asked: Asked<'_>, name: &str, derived: &Derived, table: &DatasetTable<
     let offsets: Vec<usize> = (0..derived.columns.len()).collect();
     let values = page_values(table, &positions, &offsets, Some(SOURCES_SHOWN));
     let annotations = Annotations::default();
-    let filled = fill(values, (0, 0), budget, &plain(&annotations), Some(TEXT_SHOWN));
+    let filled = fill(values, At::default(), budget, &plain(&annotations), Some(TEXT_SHOWN));
     let stop = filled
         .stop
-        .or_else(|| (total > filled.shown.len()).then_some((filled.shown.len(), 0)));
+        .or_else(|| (total > filled.shown.len()).then_some(At::row(filled.shown.len())));
     data.insert(
         "rows".into(),
         Value::Array(filled.shown.iter().cloned().map(Value::Array).collect()),
     );
-    if let Some((row, column)) = stop {
-        cut.insert("rows".into(), Value::from(total.saturating_sub(row)));
-        if column > 0 {
-            cut.insert(
-                "cells".into(),
-                Value::from(derived.columns.len().saturating_sub(column)),
-            );
-        }
-        if filled.full {
-            cut.insert("chars".into(), Value::Bool(true));
-        }
+    if let Some(at) = stop {
+        cut.extend(stopped(&filled, stop, (total, derived.columns.len())));
         data.insert(
             "next".into(),
-            json!({"target": name, "sources": true, "cursor": cursor(name, row, column)}),
+            json!({"target": name, "sources": true, "cursor": cursor_at(name, at)}),
         );
     }
     if !filled.cut_text.is_empty() {
         let mut target = Map::new();
         target.insert("target".into(), Value::from(name));
-        cut.insert(
-            "text".into(),
-            text_cut(&filled.cut_text, &filled.shown, &target, chars, &mut warnings),
-        );
+        cut.insert("text".into(), text_cut(&filled.cut_text, &filled.shown, &target));
     }
     if !cut.is_empty() {
         data.insert("cut".into(), Value::Object(cut));

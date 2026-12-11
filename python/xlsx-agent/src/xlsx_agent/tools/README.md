@@ -465,7 +465,9 @@ cursor for the rest. The ones a workbook meets:
 | `max_datasets`, `max_dataset_cells` | 50, 50,000 | datasets in a session; values in one |
 
 And the tools' own: `describe` targets about 3,000 tokens and names what it left for
-`xlsx_profile`; `xlsx_read` gives 50 rows by default and at most 500, and `xlsx_read`
+`xlsx_profile` (a region's columns past those it summarises are `more_columns`, always
+`{"count": n, "names": [...]}`: every name, or the first five when the catalogue is
+tight); `xlsx_read` gives 50 rows by default and at most 500, and `xlsx_read`
 and `xlsx_query` cut a cell's text at 2,000 characters unless `text_chars` says otherwise
 (`cut.text` names the cells, the longest one's length and the call that gives them in
 full, paged); `xlsx_derive` keeps
@@ -473,6 +475,16 @@ at most 1,000 result rows and shows 50, with at most eight sources per value, co
 units -- a range, or one key of a key set (the rest through `xlsx_read`'s `sources`); `xlsx_validate_data` keeps 10,000 problems and
 counts the rest. The read tools do not check `Limits.soft_deadline` yet: a call on a very
 large sheet runs to the end (ROADMAP.md, design rule 6).
+
+**Pages.** A page of `xlsx_read`, `xlsx_query` or a dataset read ends at a row's end: a
+row that does not fit after others starts the next page whole. Only a row alone wider than
+a page is split between its cells, and its page says so (`cut.cells`: the cells of that row
+the next page gives). A text alone longer than a page -- a cell holds up to 32,767
+characters, a page at most `max_chars` (24,000) -- comes in parts, one a page: each part is
+the cell with `from` (where in the text the part starts, in characters from 0) and `length`
+(the whole text's), the first part with all the cell says, a later one its address and type;
+`cut.continues` names the cell and `next_cursor` gives the next part. Join the parts in
+order. `text_chars` still cuts each text first (a single cell read alone is not cut).
 
 **What is never logged.** Every call is recorded on the session and logged to the
 `ooxml_edit.tools` logger at INFO with its tool, documents, outcome, version and duration;

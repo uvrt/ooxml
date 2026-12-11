@@ -67,7 +67,7 @@ pub(crate) fn xlsx_validate_data(
         }
     };
     let total = report.problems.len();
-    let (start, _) = start_at(call.asked(), args.cursor.as_deref(), &ident, (total, 1), Some(call.doc))?;
+    let start = start_at(call.asked(), args.cursor.as_deref(), &ident, (total, 1), Some(call.doc))?.row;
     page(call, &report, &ident, (start, total))
 }
 
