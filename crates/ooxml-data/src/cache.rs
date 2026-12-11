@@ -55,6 +55,12 @@ impl ChunkCache {
         Self::new(limits.cache_bytes)
     }
 
+    /// The most bytes of arrays it keeps.
+    #[must_use]
+    pub fn budget_bytes(&self) -> u64 {
+        self.lock().budget
+    }
+
     /// The bytes of the arrays kept.
     #[must_use]
     pub fn used_bytes(&self) -> u64 {
