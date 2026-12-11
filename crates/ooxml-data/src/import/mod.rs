@@ -581,38 +581,24 @@ impl CacheDir {
         let ticker = Ticker::new(watch, ImportPhase::Scan, size);
         let mut scan = Scan::new(limits, Some(&ticker), &import.schema);
         let mut guesses = cells::Guesses::new(limits, &import.schema);
-        let mut blanks = Blanks::new(&import.blank_values, &import.schema);
-        let mut blanking = blanks.sink(&mut scan);
+        let mut blanking = Blanks::new(&import.blank_values, &import.schema).sink(&mut scan);
         let (key, walked) = match spool.as_deref_mut() {
             Some(spool) => {
                 let mut copy = BufWriter::with_capacity(1 << 20, spool.file()?);
                 let mut walk = Walk::new(&mut tables, &mut blanking, Some(&mut guesses));
-                let done = pass(
-                    import,
-                    src,
-                    Some(&mut copy),
-                    &mut walk,
-                    &ticker,
-                    limits,
-                    Fixed::default(),
-                )?;
+                let done = pass(import, src, Some(&mut copy), &mut walk, &ticker, limits, FIRST)?;
                 copy.flush().map_err(|e| DataError::io(&spool.path, e))?;
                 done
             }
-            None => pass(
-                import,
-                src,
-                None,
-                &mut Walk::new(&mut tables, &mut blanking, Some(&mut guesses)),
-                &ticker,
-                limits,
-                Fixed::default(),
-            )?,
+            None => {
+                let mut walk = Walk::new(&mut tables, &mut blanking, Some(&mut guesses));
+                pass(import, src, None, &mut walk, &ticker, limits, FIRST)?
+            }
         };
         if let Some(found) = self.open_import(&key)? {
             return Ok(found);
         }
-        scan.blanked = std::mem::take(&mut blanks.counts);
+        scan.blanked = blanking.counts();
         guesses.finish(&mut tables, &mut scan)?;
         let (decided, specs, metadata) = settled(import, &tables, &scan, &walked)?;
         tables.frozen = true;
@@ -641,8 +627,7 @@ impl CacheDir {
                 bytes: 0,
                 budget: self.chunk_bytes,
             };
-            let mut blanks = Blanks::new(&import.blank_values, &import.schema);
-            let mut blanking = blanks.sink(&mut sink);
+            let mut blanking = Blanks::new(&import.blank_values, &import.schema).sink(&mut sink);
             let mut walk = Walk::new(&mut tables, &mut blanking, None);
             let (again_key, _) = pass(import, &mut again, None, &mut walk, &ticker, limits, walked.fixed())?;
             sink.flush_all()?;
@@ -820,6 +805,9 @@ struct Walked {
 
 /// What the first pass found that the second reads by: the delimiter and the encoding.
 type Fixed = (Option<Found>, Option<decode::Sniffed>);
+
+/// The first pass's: nothing fixed yet.
+const FIRST: Fixed = (None, None);
 
 impl Walked {
     fn fixed(&self) -> Fixed {
@@ -1251,7 +1239,7 @@ impl<'a> Scan<'a> {
                 return Ok(decided);
             };
             if let (Some(axis), Some(note)) = (decided.unsettled, &decided.note) {
-                return Err(unsettled_refusal(&column, want, axis, note));
+                return Err(unsettled_refusal(&table.name, &column, want, axis, note));
             }
             if !fits.get(decided.reading.index()).copied().unwrap_or(false) {
                 return Err(self.checks.refusal(&table.name, &column, decided.reading));
@@ -1273,19 +1261,29 @@ impl<'a> Scan<'a> {
 
 /// The refusal of a column a schema types whose values read two ways (`axis`: 0 the decimal
 /// mark, 1 the date order) that nothing settled, with the way out.
-fn unsettled_refusal(column: &str, want: ReadAs, axis: usize, note: &ColumnReading) -> DataError {
+fn unsettled_refusal(table: &str, column: &str, want: ReadAs, axis: usize, note: &ColumnReading) -> DataError {
     let want = serde_json::to_value(want).ok();
     let want = want.as_ref().and_then(serde_json::Value::as_str).unwrap_or("its type");
     let (what, field, options) = match axis {
-        0 => ("with a decimal point or a decimal comma", "decimal", "\".\" or \",\""),
-        _ => ("day first or month first", "date_order", "\"dmy\" or \"mdy\""),
+        0 => ("with a decimal point or a decimal comma", "decimal", [".", ","]),
+        _ => ("day first or month first", "date_order", ["dmy", "mdy"]),
     };
     let sample = note.ambiguous.first();
     let value = sample.map_or(String::new(), |a| format!(" ({:?}, record {})", a.value, a.record));
-    DataError::Invalid(format!(
-        "the schema reads column {column:?} as {want}, and its values read both {what}{value}, and no other column \
-         of the export settles which: give the column's {field} ({options}) in the schema, or the import's"
-    ))
+    let why = format!(
+        "column {column:?} is read as {want}, and its values read both {what}{value}, and no other column of the \
+         export settles which: give the column's {field} ({:?} or {:?})",
+        options[0], options[1]
+    );
+    DataError::Unsettled {
+        unsettled: Box::new(crate::Unsettled {
+            table: (table != crate::format::ROOT).then(|| table.to_owned()),
+            column: column.to_owned(),
+            field,
+            allows: options.map(str::to_owned).to_vec(),
+        }),
+        why,
+    }
 }
 
 impl Sink for Scan<'_> {

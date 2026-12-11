@@ -58,7 +58,7 @@ mod writer;
 
 pub use cache::ChunkCache;
 pub use dir::{Built, CacheDir, Origin};
-pub use error::{DataError, Location, Unfit};
+pub use error::{DataError, Location, Unfit, Unsettled};
 pub use format::ChunkCodec;
 pub use import::{
     Ambiguity, ColumnRead, ColumnReading, DateOrder, Delimiter, DelimiterBy, EncodingBy, Format, Import, ImportReport,

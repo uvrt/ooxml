@@ -57,22 +57,36 @@ fn column_read(r: &DataRead) -> ColumnRead {
     }
 }
 
-/// The lines above the header the call says to pass over: `skip_lines`, or `header_line`
-/// less one (both: they must agree).
-fn skip_lines(args: &DataOpen, call: &Call<'_>) -> Result<Option<u64>, ToolError> {
-    let from_header = args.header_line.map(|h| h.saturating_sub(1));
-    match (args.skip_lines, from_header) {
-        (Some(skip), Some(header)) if skip != header => Err(ToolError::refusal(
+/// A `header_line` the call sent (not in the definition: `skip_lines` says it) taken as
+/// `skip_lines` one less, with a note (tool rule 1); one that disagrees with the call's
+/// `skip_lines` is refused, with the call without it.
+pub(super) fn header_line_as_skip(call: &mut Call<'_>, arguments: &mut Value) -> Result<Option<String>, ToolError> {
+    let Some(header) = arguments.as_object_mut().and_then(|a| a.shift_remove("header_line")) else {
+        return Ok(None);
+    };
+    let Some(line) = header.as_u64().filter(|&l| l >= 1) else {
+        return Err(ToolError::refusal(
             Refusal::InvalidArguments,
-            format!(
-                "skip_lines {skip} and header_line {} disagree: header_line is skip_lines + 1",
-                header + 1
-            ),
+            format!("header_line {header} is not a line number (from 1): skip_lines gives the lines above the header"),
             WayOut::call(call.with(&["header_line"], &[])),
         )
-        .at("header_line")),
-        (skip, header) => Ok(skip.or(header).and_then(|n| u64::try_from(n).ok())),
+        .at("header_line"));
+    };
+    let skip = line - 1;
+    if let Some(given) = arguments.get("skip_lines").filter(|s| s.as_u64() != Some(skip)) {
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            format!("skip_lines {given} and header_line {line} disagree: header_line is skip_lines + 1"),
+            WayOut::call(call.with(&["header_line"], &[])),
+        )
+        .at("header_line"));
     }
+    if let Some(a) = arguments.as_object_mut() {
+        a.insert("skip_lines".into(), Value::from(skip));
+    }
+    call.arguments.shift_remove("header_line");
+    call.arguments.insert("skip_lines".into(), Value::from(skip));
+    Ok(Some(format!("header_line {line} read as skip_lines {skip}")))
 }
 
 /// The encoding the call names, if any (an empty one is none).
@@ -190,7 +204,7 @@ pub(super) fn data_open(
     import.schema = args.read.iter().flatten().map(column_read).collect();
     import.blank_values = args.blank_values.clone().unwrap_or_default();
     import.encoding = encoding(args, call)?;
-    import.skip_lines = skip_lines(args, call)?;
+    import.skip_lines = args.skip_lines.and_then(|n| u64::try_from(n).ok());
     let opening = session
         .open(&named, &import, call.cancel)
         .map_err(|e| call.open_error(e))?;

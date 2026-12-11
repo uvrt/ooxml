@@ -221,4 +221,22 @@ fn a_typed_column_refuses_its_values_by_name_unless_they_are_blanks() {
     let read = import(&cache, export.as_bytes(), &covered).unwrap();
     assert_eq!(days(read.store.root(), 1)[1..4], [None, None, None]);
     assert_eq!(read.report.readings[0].blank_values, 3);
+
+    // Values that read two ways nothing settles: refused with the reading to give.
+    let float = Import {
+        schema: vec![ColumnRead {
+            as_type: Some(ReadAs::Float),
+            ..ColumnRead::new("n")
+        }],
+        ..csv()
+    };
+    let err = import(&cache, b"n\n\"1,234\"\n12\n", &float).unwrap_err();
+    let DataError::Unsettled { unsettled, why } = err else {
+        panic!("{err:?}")
+    };
+    assert_eq!(
+        (unsettled.field, unsettled.allows.as_slice()),
+        ("decimal", &[".".to_owned(), ",".to_owned()][..])
+    );
+    assert!(why.contains("is read as float") && !why.contains("schema"), "{why}");
 }

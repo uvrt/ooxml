@@ -61,6 +61,20 @@ pub struct Unfit {
     pub values: Vec<String>,
 }
 
+/// A column read as a type whose values read two ways that nothing in the export settles
+/// ([`DataError::Unsettled`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unsettled {
+    /// The table, when not the root.
+    pub table: Option<String>,
+    /// The column.
+    pub column: String,
+    /// The reading to give it: `decimal` or `date_order`.
+    pub field: &'static str,
+    /// The values that field allows.
+    pub allows: Vec<String>,
+}
+
 /// Why a store could not be built, opened or read (section 2.5: one typed error per crate).
 #[derive(Debug, thiserror::Error)]
 pub enum DataError {
@@ -102,6 +116,15 @@ pub enum DataError {
         at: Box<Location>,
         /// The column and its values.
         unfit: Box<Unfit>,
+        /// What is wrong, and what would read.
+        why: String,
+    },
+    /// A column read as a type whose values read two ways (decimal mark, date order) that
+    /// nothing settles: the column and the reading to give it.
+    #[error("{why}")]
+    Unsettled {
+        /// The column, and the reading that settles it.
+        unsettled: Box<Unsettled>,
         /// What is wrong, and what would read.
         why: String,
     },

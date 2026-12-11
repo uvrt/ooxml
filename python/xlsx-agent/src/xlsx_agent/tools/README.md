@@ -119,7 +119,7 @@ cells are objects in an array in an array, and the strict set stays `xlsx_set_ce
 application that offers new workbooks adds it (`Toolbox([*TOOLS, NEW_DOCUMENT], ...)`); in
 the core it would cost about 225 estimated tokens, past the core's budget.
 
-**Data exports** (`xlsx_agent.tools.DATA_TOOLS`, opt-in like `NEW_DOCUMENT`: about 2,870
+**Data exports** (`xlsx_agent.tools.DATA_TOOLS`, opt-in like `NEW_DOCUMENT`: about 2,920
 estimated tokens for the eight). `data_open`, `data_query`, `data_profile`, `data_distinct`,
 `data_search`, `data_group`, `data_join` and `data_close` query CSV, TSV, JSON and NDJSON exports
 without loading them into a workbook. The application gives
@@ -135,6 +135,18 @@ session.register_data("orders.csv", "/srv/exports/orders.csv")    # or a zip of 
 `describe` lists the session's exports (name, kind, and for an open one its tables and rows). The
 user's locale (`Toolbox(locale=...)` or `session(locale=...)`) decides a column that reads both ways
 only when the application gave one.
+
+How an export is read, as `data_open` reports it:
+- **Encoding.** A byte-order mark decides it, then `encoding` (a WHATWG label), then UTF-16 found by
+  its bytes, then UTF-8, then Windows-1252. Anything but UTF-8 is reported as `encoding` and
+  `encoding_by`.
+- **Lines above the header.** A title or a "generated on" line is passed over and listed under
+  `skipped`. `skip_lines` sets the count instead, and `skip_lines: 0` reads the first line as the
+  header.
+- **Extra fields.** A record's fields past the header become columns `_extra1`, ...
+- **Blanks.** `blank_values` names values to read as blanks; none are by default.
+- **Columns read as text.** A column whose values mostly read as one type says why in its readings
+  (`text_because`).
 
 **Sheets** (`xlsx_manage_sheets`, E5; round 44). One `action` a call, each one undoable
 step: `add` (`name`, `position`: 1 the first tab, the end by default; an empty worksheet as

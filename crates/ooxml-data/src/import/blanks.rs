@@ -29,7 +29,7 @@ pub(crate) struct Blanks<'a> {
     at: Vec<Vec<Option<usize>>>,
     lists: Vec<Vec<&'a str>>,
     /// Blanks read so far, by table and column.
-    pub(crate) counts: HashMap<(String, String), u64>,
+    counts: HashMap<(String, String), u64>,
 }
 
 impl<'a> Blanks<'a> {
@@ -93,15 +93,22 @@ impl<'a> Blanks<'a> {
 
 impl<'a> Blanks<'a> {
     /// `inner`, its rows' blanks read as blanks first.
-    pub(crate) fn sink<'s>(&'s mut self, inner: &'s mut dyn Sink) -> Blanking<'s, 'a> {
+    pub(crate) fn sink<'s>(self, inner: &'s mut dyn Sink) -> Blanking<'s, 'a> {
         Blanking { inner, blanks: self }
     }
 }
 
 /// A sink whose rows have their blanks read as blanks first.
 pub(crate) struct Blanking<'s, 'a> {
-    pub(crate) inner: &'s mut dyn Sink,
-    pub(crate) blanks: &'s mut Blanks<'a>,
+    inner: &'s mut dyn Sink,
+    blanks: Blanks<'a>,
+}
+
+impl Blanking<'_, '_> {
+    /// The blanks read, by table and column.
+    pub(crate) fn counts(self) -> HashMap<(String, String), u64> {
+        self.blanks.counts
+    }
 }
 
 impl Sink for Blanking<'_, '_> {

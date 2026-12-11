@@ -147,4 +147,49 @@ fn refusals_give_the_call_that_reads() {
         json!({"export": "mixed.csv", "skip_lines": 0, "header_line": 1, "encoding": "", "blank_values": []}),
     );
     assert_eq!(reply["error"]["field"], "encoding", "{reply}");
+
+    // A typed column that reads two ways nothing settles: the readings, and the call
+    // that gives one; never internal.
+    s.register("amounts.csv", b"n\n\"1,234\"\n12\n");
+    let reply = s.run(
+        "data_open",
+        json!({"export": "amounts.csv", "read": {"column": "n", "as": "float"}}),
+    );
+    assert_eq!(reply["error"]["code"], "ambiguous", "{reply}");
+    assert_eq!(reply["error"]["valid_options"], json!([".", ","]));
+    let try_call = reply["error"]["try_call"].clone();
+    assert_eq!(try_call["fill"], json!(["read[0].decimal"]));
+    assert_eq!(
+        try_call["arguments"]["read"],
+        json!([{"column": "n", "as": "float", "decimal": "."}])
+    );
+    assert_eq!(s.run("data_open", try_call["arguments"].clone())["ok"], true);
+}
+
+#[test]
+fn a_header_line_is_taken_as_skip_lines() {
+    let s = Scratch::new("header-line");
+    s.register("latin.csv", b"Prijslijst\nnaam,prijs\nCr\xE8me,3\n");
+    let reply = s.run("data_open", json!({"export": "latin.csv", "header_line": 2}));
+    assert_eq!(reply["data"]["exports"][0]["skipped_lines"], 1, "{reply}");
+    assert!(
+        reply["warnings"]
+            .to_string()
+            .contains("header_line 2 read as skip_lines 1"),
+        "{reply}"
+    );
+    let reply = s.run(
+        "data_open",
+        json!({"export": "latin.csv", "skip_lines": 1, "header_line": 2}),
+    );
+    assert_eq!(reply["ok"], true, "{reply}");
+    let reply = s.run(
+        "data_open",
+        json!({"export": "latin.csv", "skip_lines": 1, "header_line": 3}),
+    );
+    assert_eq!(reply["error"]["field"], "header_line", "{reply}");
+    assert_eq!(
+        reply["error"]["try_call"]["arguments"],
+        json!({"export": "latin.csv", "skip_lines": 1})
+    );
 }
