@@ -1,0 +1,391 @@
+{
+ "what": "merge and unmerge, protect and unprotect, hide and unhide as Excel writes them after its own commands (round 61, r61-merge); the steps are excel_merge.applescript's",
+ "excel": "16.106",
+ "locale": "en_US",
+ "styles": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fonts count=\"3\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font><font><b/><sz val=\"11\"/><name val=\"Calibri\"/></font><font><i/><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts><fills count=\"3\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFFFFF00\"/><bgColor indexed=\"64\"/></patternFill></fill></fills><borders count=\"3\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style=\"thin\"><color auto=\"1\"/></left><right style=\"thin\"><color auto=\"1\"/></right><top style=\"thin\"><color auto=\"1\"/></top><bottom style=\"thin\"><color auto=\"1\"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style=\"thick\"><color auto=\"1\"/></bottom><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"3\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"2\" fillId=\"0\" borderId=\"2\" xfId=\"0\" applyFont=\"1\" applyBorder=\"1\"/></cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>",
+ "cases": {
+  "merge_over_values": {
+   "given": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Id</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t>Result</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>A</t></is></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>B</t></is></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t>C</t></is></c><c r=\"B4\"><v>4</v></c></row></sheetData></worksheet>",
+   "steps": [
+    "merge|F|B2:C3|"
+   ],
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "sheetData": "<sheetData><row r=\"1\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>1</v></c></row><row r=\"2\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A2\" t=\"s\"><v>2</v></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\" s=\"1\"/></row><row r=\"3\" spans=\"1:3\" thickBot=\"1\" x14ac:dyDescent=\"0.25\"><c r=\"A3\" t=\"s\"><v>3</v></c><c r=\"B3\" s=\"2\"/><c r=\"C3\" s=\"2\"/></row><row r=\"4\" spans=\"1:3\" thickTop=\"1\" x14ac:dyDescent=\"0.2\"><c r=\"A4\" t=\"s\"><v>4</v></c><c r=\"B4\"><v>4</v></c></row></sheetData>",
+    "mergeCells": "<mergeCells count=\"1\"><mergeCell ref=\"B2:C3\"/></mergeCells>",
+    "sheetProtection": null,
+    "cols": null,
+    "sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>",
+    "cellXfs": "<cellXfs count=\"3\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/></cellXfs>",
+    "borders": "<borders count=\"2\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style=\"thick\"><color auto=\"1\"/></bottom><diagonal/></border></borders>",
+    "sharedStrings": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"5\" uniqueCount=\"5\"><si><t>Id</t></si><si><t>Result</t></si><si><t>A</t></si><si><t>B</t></si><si><t>C</t></si></sst>"
+   }
+  },
+  "unmerge_given": {
+   "given": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Id</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t>Result</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>A</t></is></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>B</t></is></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t>C</t></is></c><c r=\"B4\"><v>4</v></c></row></sheetData><mergeCells count=\"1\"><mergeCell ref=\"B2:C3\"/></mergeCells></worksheet>",
+   "steps": [
+    "unmerge|F|B2:C3|"
+   ],
+   "outcome": "error",
+   "detail": "error -609: Microsoft Excel kreeg een fout: Ongeldige verbinding."
+  },
+  "unmerge_first_only": {
+   "given": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Id</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>A</t></is></c><c r=\"B2\" s=\"1\"><v>1</v></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>B</t></is></c></row></sheetData><mergeCells count=\"1\"><mergeCell ref=\"B2:C3\"/></mergeCells></worksheet>",
+   "steps": [
+    "unmerge|F|B2:C3|"
+   ],
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "sheetData": "<sheetData><row r=\"1\" spans=\"1:2\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A1\" t=\"s\"><v>0</v></c></row><row r=\"2\" spans=\"1:2\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A2\" t=\"s\"><v>1</v></c><c r=\"B2\" s=\"1\"><v>1</v></c></row><row r=\"3\" spans=\"1:2\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A3\" t=\"s\"><v>2</v></c></row><row r=\"4\" spans=\"1:2\" ht=\"15\" x14ac:dyDescent=\"0.2\"/></sheetData>",
+    "mergeCells": null,
+    "sheetProtection": null,
+    "cols": null,
+    "sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>",
+    "cellXfs": "<cellXfs count=\"2\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/></cellXfs>",
+    "borders": "<borders count=\"2\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style=\"thin\"><color auto=\"1\"/></left><right style=\"thin\"><color auto=\"1\"/></right><top style=\"thin\"><color auto=\"1\"/></top><bottom style=\"thin\"><color auto=\"1\"/></bottom><diagonal/></border></borders>",
+    "sharedStrings": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"3\" uniqueCount=\"3\"><si><t>Id</t></si><si><t>A</t></si><si><t>B</t></si></sst>"
+   }
+  },
+  "merge_then_unmerge": {
+   "given": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Id</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t>Result</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>A</t></is></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>B</t></is></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t>C</t></is></c><c r=\"B4\"><v>4</v></c></row></sheetData></worksheet>",
+   "steps": [
+    "merge|F|B2:C3|",
+    "unmerge|F|B2:C3|"
+   ],
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "sheetData": "<sheetData><row r=\"1\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>1</v></c></row><row r=\"2\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A2\" t=\"s\"><v>2</v></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\" s=\"1\"/></row><row r=\"3\" spans=\"1:3\" thickBot=\"1\" x14ac:dyDescent=\"0.25\"><c r=\"A3\" t=\"s\"><v>3</v></c><c r=\"B3\" s=\"2\"/><c r=\"C3\" s=\"2\"/></row><row r=\"4\" spans=\"1:3\" thickTop=\"1\" x14ac:dyDescent=\"0.2\"><c r=\"A4\" t=\"s\"><v>4</v></c><c r=\"B4\"><v>4</v></c></row></sheetData>",
+    "mergeCells": null,
+    "sheetProtection": null,
+    "cols": null,
+    "sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>",
+    "cellXfs": "<cellXfs count=\"3\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/></cellXfs>",
+    "borders": "<borders count=\"2\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style=\"thick\"><color auto=\"1\"/></bottom><diagonal/></border></borders>",
+    "sharedStrings": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"5\" uniqueCount=\"5\"><si><t>Id</t></si><si><t>Result</t></si><si><t>A</t></si><si><t>B</t></si><si><t>C</t></si></sst>"
+   }
+  },
+  "unmerge_repro": {
+   "given": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Id</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t>Result</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>A</t></is></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>B</t></is></c></row></sheetData><mergeCells count=\"1\"><mergeCell ref=\"B2:B3\"/></mergeCells></worksheet>",
+   "steps": [
+    "unmerge|F|B2:B3|"
+   ],
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "sheetData": "<sheetData><row r=\"1\" spans=\"1:2\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>1</v></c></row><row r=\"2\" spans=\"1:2\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A2\" t=\"s\"><v>2</v></c></row><row r=\"3\" spans=\"1:2\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A3\" t=\"s\"><v>3</v></c></row><row r=\"4\" spans=\"1:2\" ht=\"15\" x14ac:dyDescent=\"0.2\"/></sheetData>",
+    "mergeCells": null,
+    "sheetProtection": null,
+    "cols": null,
+    "sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>",
+    "cellXfs": "<cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/></cellXfs>",
+    "borders": "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>",
+    "sharedStrings": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"4\" uniqueCount=\"4\"><si><t>Id</t></si><si><t>Result</t></si><si><t>A</t></si><si><t>B</t></si></sst>"
+   }
+  },
+  "merge_title_row": {
+   "given": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Id</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t>Result</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>A</t></is></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>B</t></is></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t>C</t></is></c><c r=\"B4\"><v>4</v></c></row></sheetData></worksheet>",
+   "steps": [
+    "merge|F|A1:C1|"
+   ],
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "sheetData": "<sheetData><row r=\"1\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A1\" s=\"3\" t=\"s\"><v>0</v></c><c r=\"B1\" s=\"3\"/><c r=\"C1\" s=\"3\"/></row><row r=\"2\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A2\" t=\"s\"><v>1</v></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A3\" t=\"s\"><v>2</v></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A4\" t=\"s\"><v>3</v></c><c r=\"B4\"><v>4</v></c></row></sheetData>",
+    "mergeCells": "<mergeCells count=\"1\"><mergeCell ref=\"A1:C1\"/></mergeCells>",
+    "sheetProtection": null,
+    "cols": null,
+    "sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>",
+    "cellXfs": "<cellXfs count=\"4\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"2\" fillId=\"0\" borderId=\"2\" xfId=\"0\" applyFont=\"1\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/></cellXfs>",
+    "borders": "<borders count=\"3\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style=\"thin\"><color auto=\"1\"/></left><right style=\"thin\"><color auto=\"1\"/></right><top style=\"thin\"><color auto=\"1\"/></top><bottom style=\"thin\"><color auto=\"1\"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style=\"thick\"><color auto=\"1\"/></bottom><diagonal/></border></borders>",
+    "sharedStrings": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"4\" uniqueCount=\"4\"><si><t>Id</t></si><si><t>A</t></si><si><t>B</t></si><si><t>C</t></si></sst>"
+   }
+  },
+  "merge_box_first": {
+   "given": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"2\"><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"/></row><row r=\"3\"><c r=\"B3\"/><c r=\"C3\"/></row></sheetData></worksheet>",
+   "steps": [
+    "merge|F|B2:C3|"
+   ],
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "sheetData": "<sheetData><row r=\"1\" spans=\"2:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"/><row r=\"2\" spans=\"2:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\" s=\"1\"/></row><row r=\"3\" spans=\"2:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"B3\" s=\"1\"/><c r=\"C3\" s=\"1\"/></row><row r=\"4\" spans=\"2:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"/></sheetData>",
+    "mergeCells": "<mergeCells count=\"1\"><mergeCell ref=\"B2:C3\"/></mergeCells>",
+    "sheetProtection": null,
+    "cols": null,
+    "sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>",
+    "cellXfs": "<cellXfs count=\"2\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/></cellXfs>",
+    "borders": "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>",
+    "sharedStrings": null
+   }
+  },
+  "merge_box_last": {
+   "given": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"2\"><c r=\"B2\"><v>1</v></c><c r=\"C2\"/></row><row r=\"3\"><c r=\"B3\"/><c r=\"C3\" s=\"1\"/></row></sheetData></worksheet>",
+   "steps": [
+    "merge|F|B2:C3|"
+   ],
+   "outcome": "error",
+   "detail": "error -609: Microsoft Excel kreeg een fout: Ongeldige verbinding."
+  },
+  "merge_bottom_edge_top_right": {
+   "given": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"2\"><c r=\"B2\"><v>1</v></c><c r=\"C2\" s=\"2\"/></row><row r=\"3\"><c r=\"B3\"/><c r=\"C3\"/></row></sheetData></worksheet>",
+   "steps": [
+    "merge|F|B2:C3|"
+   ],
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "sheetData": "<sheetData><row r=\"1\" spans=\"2:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"/><row r=\"2\" spans=\"2:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\" s=\"1\"/></row><row r=\"3\" spans=\"2:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"B3\" s=\"1\"/><c r=\"C3\" s=\"1\"/></row><row r=\"4\" spans=\"2:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"/></sheetData>",
+    "mergeCells": "<mergeCells count=\"1\"><mergeCell ref=\"B2:C3\"/></mergeCells>",
+    "sheetProtection": null,
+    "cols": null,
+    "sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>",
+    "cellXfs": "<cellXfs count=\"2\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/></cellXfs>",
+    "borders": "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>",
+    "sharedStrings": null
+   }
+  },
+  "protect_default": {
+   "given": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Id</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t>Result</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>A</t></is></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>B</t></is></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t>C</t></is></c><c r=\"B4\"><v>4</v></c></row></sheetData></worksheet>",
+   "steps": [
+    "protect|F||"
+   ],
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "sheetData": "<sheetData><row r=\"1\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>1</v></c></row><row r=\"2\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A2\" t=\"s\"><v>2</v></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A3\" t=\"s\"><v>3</v></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A4\" t=\"s\"><v>4</v></c><c r=\"B4\"><v>4</v></c></row></sheetData>",
+    "mergeCells": null,
+    "sheetProtection": "<sheetProtection sheet=\"1\" objects=\"1\" scenarios=\"1\"/>",
+    "cols": null,
+    "sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>",
+    "cellXfs": "<cellXfs count=\"3\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"2\" fillId=\"0\" borderId=\"2\" xfId=\"0\" applyFont=\"1\" applyBorder=\"1\"/></cellXfs>",
+    "borders": "<borders count=\"3\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style=\"thin\"><color auto=\"1\"/></left><right style=\"thin\"><color auto=\"1\"/></right><top style=\"thin\"><color auto=\"1\"/></top><bottom style=\"thin\"><color auto=\"1\"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style=\"thick\"><color auto=\"1\"/></bottom><diagonal/></border></borders>",
+    "sharedStrings": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"5\" uniqueCount=\"5\"><si><t>Id</t></si><si><t>Result</t></si><si><t>A</t></si><si><t>B</t></si><si><t>C</t></si></sst>"
+   }
+  },
+  "protect_password": {
+   "given": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Id</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t>Result</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>A</t></is></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>B</t></is></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t>C</t></is></c><c r=\"B4\"><v>4</v></c></row></sheetData></worksheet>",
+   "steps": [
+    "protect|F|secret|"
+   ],
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "sheetData": "<sheetData><row r=\"1\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>1</v></c></row><row r=\"2\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A2\" t=\"s\"><v>2</v></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A3\" t=\"s\"><v>3</v></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A4\" t=\"s\"><v>4</v></c><c r=\"B4\"><v>4</v></c></row></sheetData>",
+    "mergeCells": null,
+    "sheetProtection": "<sheetProtection algorithmName=\"SHA-512\" hashValue=\"HcdM20axJZPDMB644pyGCeXVZspnI+5VP53d8svHhkRvknh3BzC+K3g1sqyv2G17q+Wszc7Ys8N8Lt2qQ7hayA==\" saltValue=\"7XR4ln5a/tlnyw91uxjSMQ==\" spinCount=\"100000\" sheet=\"1\" objects=\"1\" scenarios=\"1\"/>",
+    "cols": null,
+    "sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>",
+    "cellXfs": "<cellXfs count=\"3\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"2\" fillId=\"0\" borderId=\"2\" xfId=\"0\" applyFont=\"1\" applyBorder=\"1\"/></cellXfs>",
+    "borders": "<borders count=\"3\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style=\"thin\"><color auto=\"1\"/></left><right style=\"thin\"><color auto=\"1\"/></right><top style=\"thin\"><color auto=\"1\"/></top><bottom style=\"thin\"><color auto=\"1\"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style=\"thick\"><color auto=\"1\"/></bottom><diagonal/></border></borders>",
+    "sharedStrings": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"5\" uniqueCount=\"5\"><si><t>Id</t></si><si><t>Result</t></si><si><t>A</t></si><si><t>B</t></si><si><t>C</t></si></sst>"
+   }
+  },
+  "protect_every_allowance": {
+   "given": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Id</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t>Result</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>A</t></is></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>B</t></is></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t>C</t></is></c><c r=\"B4\"><v>4</v></c></row></sheetData></worksheet>",
+   "steps": [
+    "protect|F|secret|cells,columns,rows,inscols,insrows,links,delcols,delrows,sort,filter,pivot"
+   ],
+   "outcome": "error",
+   "detail": "error -609: Microsoft Excel kreeg een fout: Ongeldige verbinding."
+  },
+  "protect_unlocked_only": {
+   "given": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Id</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t>Result</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>A</t></is></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>B</t></is></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t>C</t></is></c><c r=\"B4\"><v>4</v></c></row></sheetData></worksheet>",
+   "steps": [
+    "unlocked_only|F||",
+    "protect|F||"
+   ],
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "sheetData": "<sheetData><row r=\"1\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>1</v></c></row><row r=\"2\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A2\" t=\"s\"><v>2</v></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A3\" t=\"s\"><v>3</v></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A4\" t=\"s\"><v>4</v></c><c r=\"B4\"><v>4</v></c></row></sheetData>",
+    "mergeCells": null,
+    "sheetProtection": "<sheetProtection sheet=\"1\" objects=\"1\" scenarios=\"1\" selectLockedCells=\"1\"/>",
+    "cols": null,
+    "sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>",
+    "cellXfs": "<cellXfs count=\"3\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"2\" fillId=\"0\" borderId=\"2\" xfId=\"0\" applyFont=\"1\" applyBorder=\"1\"/></cellXfs>",
+    "borders": "<borders count=\"3\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style=\"thin\"><color auto=\"1\"/></left><right style=\"thin\"><color auto=\"1\"/></right><top style=\"thin\"><color auto=\"1\"/></top><bottom style=\"thin\"><color auto=\"1\"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style=\"thick\"><color auto=\"1\"/></bottom><diagonal/></border></borders>",
+    "sharedStrings": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"5\" uniqueCount=\"5\"><si><t>Id</t></si><si><t>Result</t></si><si><t>A</t></si><si><t>B</t></si><si><t>C</t></si></sst>"
+   }
+  },
+  "unprotect_legacy": {
+   "given": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Id</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t>Result</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>A</t></is></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>B</t></is></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t>C</t></is></c><c r=\"B4\"><v>4</v></c></row></sheetData><sheetProtection password=\"DAA7\" sheet=\"1\" objects=\"1\" scenarios=\"1\"/></worksheet>",
+   "steps": [
+    "unprotect|F|secret|"
+   ],
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "sheetData": "<sheetData><row r=\"1\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>1</v></c></row><row r=\"2\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A2\" t=\"s\"><v>2</v></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A3\" t=\"s\"><v>3</v></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A4\" t=\"s\"><v>4</v></c><c r=\"B4\"><v>4</v></c></row></sheetData>",
+    "mergeCells": null,
+    "sheetProtection": null,
+    "cols": null,
+    "sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>",
+    "cellXfs": "<cellXfs count=\"3\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"2\" fillId=\"0\" borderId=\"2\" xfId=\"0\" applyFont=\"1\" applyBorder=\"1\"/></cellXfs>",
+    "borders": "<borders count=\"3\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style=\"thin\"><color auto=\"1\"/></left><right style=\"thin\"><color auto=\"1\"/></right><top style=\"thin\"><color auto=\"1\"/></top><bottom style=\"thin\"><color auto=\"1\"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style=\"thick\"><color auto=\"1\"/></bottom><diagonal/></border></borders>",
+    "sharedStrings": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"5\" uniqueCount=\"5\"><si><t>Id</t></si><si><t>Result</t></si><si><t>A</t></si><si><t>B</t></si><si><t>C</t></si></sst>"
+   }
+  },
+  "unprotect_legacy_wrong": {
+   "given": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Id</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t>Result</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>A</t></is></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>B</t></is></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t>C</t></is></c><c r=\"B4\"><v>4</v></c></row></sheetData><sheetProtection password=\"DAA7\" sheet=\"1\" objects=\"1\" scenarios=\"1\"/></worksheet>",
+   "steps": [
+    "unprotect|F|wrong|"
+   ],
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "sheetData": "<sheetData><row r=\"1\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>1</v></c></row><row r=\"2\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A2\" t=\"s\"><v>2</v></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A3\" t=\"s\"><v>3</v></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A4\" t=\"s\"><v>4</v></c><c r=\"B4\"><v>4</v></c></row></sheetData>",
+    "mergeCells": null,
+    "sheetProtection": "<sheetProtection password=\"DAA7\" sheet=\"1\" objects=\"1\" scenarios=\"1\"/>",
+    "cols": null,
+    "sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>",
+    "cellXfs": "<cellXfs count=\"3\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"2\" fillId=\"0\" borderId=\"2\" xfId=\"0\" applyFont=\"1\" applyBorder=\"1\"/></cellXfs>",
+    "borders": "<borders count=\"3\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style=\"thin\"><color auto=\"1\"/></left><right style=\"thin\"><color auto=\"1\"/></right><top style=\"thin\"><color auto=\"1\"/></top><bottom style=\"thin\"><color auto=\"1\"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style=\"thick\"><color auto=\"1\"/></bottom><diagonal/></border></borders>",
+    "sharedStrings": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"5\" uniqueCount=\"5\"><si><t>Id</t></si><si><t>Result</t></si><si><t>A</t></si><si><t>B</t></si><si><t>C</t></si></sst>"
+   }
+  },
+  "unprotect_none_with_password": {
+   "given": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Id</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t>Result</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>A</t></is></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>B</t></is></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t>C</t></is></c><c r=\"B4\"><v>4</v></c></row></sheetData><sheetProtection sheet=\"1\" objects=\"1\" scenarios=\"1\"/></worksheet>",
+   "steps": [
+    "unprotect|F|secret|"
+   ],
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "sheetData": "<sheetData><row r=\"1\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>1</v></c></row><row r=\"2\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A2\" t=\"s\"><v>2</v></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A3\" t=\"s\"><v>3</v></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A4\" t=\"s\"><v>4</v></c><c r=\"B4\"><v>4</v></c></row></sheetData>",
+    "mergeCells": null,
+    "sheetProtection": null,
+    "cols": null,
+    "sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>",
+    "cellXfs": "<cellXfs count=\"3\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"2\" fillId=\"0\" borderId=\"2\" xfId=\"0\" applyFont=\"1\" applyBorder=\"1\"/></cellXfs>",
+    "borders": "<borders count=\"3\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style=\"thin\"><color auto=\"1\"/></left><right style=\"thin\"><color auto=\"1\"/></right><top style=\"thin\"><color auto=\"1\"/></top><bottom style=\"thin\"><color auto=\"1\"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style=\"thick\"><color auto=\"1\"/></bottom><diagonal/></border></borders>",
+    "sharedStrings": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"5\" uniqueCount=\"5\"><si><t>Id</t></si><si><t>Result</t></si><si><t>A</t></si><si><t>B</t></si><si><t>C</t></si></sst>"
+   }
+  },
+  "hide_row": {
+   "given": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Id</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t>Result</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>A</t></is></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>B</t></is></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t>C</t></is></c><c r=\"B4\"><v>4</v></c></row></sheetData></worksheet>",
+   "steps": [
+    "hide|F|3:3|"
+   ],
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "sheetData": "<sheetData><row r=\"1\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>1</v></c></row><row r=\"2\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A2\" t=\"s\"><v>2</v></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\" spans=\"1:3\" ht=\"15\" hidden=\"1\" x14ac:dyDescent=\"0.2\"><c r=\"A3\" t=\"s\"><v>3</v></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A4\" t=\"s\"><v>4</v></c><c r=\"B4\"><v>4</v></c></row></sheetData>",
+    "mergeCells": null,
+    "sheetProtection": null,
+    "cols": null,
+    "sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>",
+    "cellXfs": "<cellXfs count=\"3\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"2\" fillId=\"0\" borderId=\"2\" xfId=\"0\" applyFont=\"1\" applyBorder=\"1\"/></cellXfs>",
+    "borders": "<borders count=\"3\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style=\"thin\"><color auto=\"1\"/></left><right style=\"thin\"><color auto=\"1\"/></right><top style=\"thin\"><color auto=\"1\"/></top><bottom style=\"thin\"><color auto=\"1\"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style=\"thick\"><color auto=\"1\"/></bottom><diagonal/></border></borders>",
+    "sharedStrings": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"5\" uniqueCount=\"5\"><si><t>Id</t></si><si><t>Result</t></si><si><t>A</t></si><si><t>B</t></si><si><t>C</t></si></sst>"
+   }
+  },
+  "hide_column": {
+   "given": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Id</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t>Result</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>A</t></is></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>B</t></is></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t>C</t></is></c><c r=\"B4\"><v>4</v></c></row></sheetData></worksheet>",
+   "steps": [
+    "hide|F|B:B|"
+   ],
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "sheetData": "<sheetData><row r=\"1\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>1</v></c></row><row r=\"2\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A2\" t=\"s\"><v>2</v></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A3\" t=\"s\"><v>3</v></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A4\" t=\"s\"><v>4</v></c><c r=\"B4\"><v>4</v></c></row></sheetData>",
+    "mergeCells": null,
+    "sheetProtection": null,
+    "cols": "<cols><col min=\"2\" max=\"2\" width=\"0\" hidden=\"1\" customWidth=\"1\"/></cols>",
+    "sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>",
+    "cellXfs": "<cellXfs count=\"3\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"2\" fillId=\"0\" borderId=\"2\" xfId=\"0\" applyFont=\"1\" applyBorder=\"1\"/></cellXfs>",
+    "borders": "<borders count=\"3\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style=\"thin\"><color auto=\"1\"/></left><right style=\"thin\"><color auto=\"1\"/></right><top style=\"thin\"><color auto=\"1\"/></top><bottom style=\"thin\"><color auto=\"1\"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style=\"thick\"><color auto=\"1\"/></bottom><diagonal/></border></borders>",
+    "sharedStrings": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"5\" uniqueCount=\"5\"><si><t>Id</t></si><si><t>Result</t></si><si><t>A</t></si><si><t>B</t></si><si><t>C</t></si></sst>"
+   }
+  },
+  "hide_columns": {
+   "given": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Id</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t>Result</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>A</t></is></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>B</t></is></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t>C</t></is></c><c r=\"B4\"><v>4</v></c></row></sheetData></worksheet>",
+   "steps": [
+    "hide|F|C:D|"
+   ],
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "sheetData": "<sheetData><row r=\"1\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>1</v></c></row><row r=\"2\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A2\" t=\"s\"><v>2</v></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A3\" t=\"s\"><v>3</v></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A4\" t=\"s\"><v>4</v></c><c r=\"B4\"><v>4</v></c></row></sheetData>",
+    "mergeCells": null,
+    "sheetProtection": null,
+    "cols": "<cols><col min=\"3\" max=\"4\" width=\"0\" hidden=\"1\" customWidth=\"1\"/></cols>",
+    "sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>",
+    "cellXfs": "<cellXfs count=\"3\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"2\" fillId=\"0\" borderId=\"2\" xfId=\"0\" applyFont=\"1\" applyBorder=\"1\"/></cellXfs>",
+    "borders": "<borders count=\"3\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style=\"thin\"><color auto=\"1\"/></left><right style=\"thin\"><color auto=\"1\"/></right><top style=\"thin\"><color auto=\"1\"/></top><bottom style=\"thin\"><color auto=\"1\"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style=\"thick\"><color auto=\"1\"/></bottom><diagonal/></border></borders>",
+    "sharedStrings": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"5\" uniqueCount=\"5\"><si><t>Id</t></si><si><t>Result</t></si><si><t>A</t></si><si><t>B</t></si><si><t>C</t></si></sst>"
+   }
+  },
+  "unhide_row": {
+   "given": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Id</t></is></c></row><row r=\"2\" hidden=\"1\"><c r=\"A2\" t=\"inlineStr\"><is><t>A</t></is></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>B</t></is></c></row></sheetData></worksheet>",
+   "steps": [
+    "unhide|F|2:2|"
+   ],
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "sheetData": "<sheetData><row r=\"1\" spans=\"1:1\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A1\" t=\"s\"><v>0</v></c></row><row r=\"2\" spans=\"1:1\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A2\" t=\"s\"><v>1</v></c></row><row r=\"3\" spans=\"1:1\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A3\" t=\"s\"><v>2</v></c></row></sheetData>",
+    "mergeCells": null,
+    "sheetProtection": null,
+    "cols": null,
+    "sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>",
+    "cellXfs": "<cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/></cellXfs>",
+    "borders": "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>",
+    "sharedStrings": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"3\" uniqueCount=\"3\"><si><t>Id</t></si><si><t>A</t></si><si><t>B</t></si></sst>"
+   }
+  },
+  "unprotect_sha512": {
+   "given": "the saved file of protect_password",
+   "steps": [
+    "unprotect|F|secret|"
+   ],
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "sheetData": "<sheetData><row r=\"1\" spans=\"1:3\" x14ac:dyDescent=\"0.2\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>1</v></c></row><row r=\"2\" spans=\"1:3\" x14ac:dyDescent=\"0.2\"><c r=\"A2\" t=\"s\"><v>2</v></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\" spans=\"1:3\" x14ac:dyDescent=\"0.2\"><c r=\"A3\" t=\"s\"><v>3</v></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\" spans=\"1:3\" x14ac:dyDescent=\"0.2\"><c r=\"A4\" t=\"s\"><v>4</v></c><c r=\"B4\"><v>4</v></c></row></sheetData>",
+    "mergeCells": null,
+    "sheetProtection": null,
+    "cols": null,
+    "sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"15\" x14ac:dyDescent=\"0.2\"/>",
+    "cellXfs": "<cellXfs count=\"3\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"2\" fillId=\"0\" borderId=\"2\" xfId=\"0\" applyFont=\"1\" applyBorder=\"1\"/></cellXfs>",
+    "borders": "<borders count=\"3\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style=\"thin\"><color auto=\"1\"/></left><right style=\"thin\"><color auto=\"1\"/></right><top style=\"thin\"><color auto=\"1\"/></top><bottom style=\"thin\"><color auto=\"1\"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style=\"thick\"><color auto=\"1\"/></bottom><diagonal/></border></borders>",
+    "sharedStrings": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"5\" uniqueCount=\"5\"><si><t>Id</t></si><si><t>Result</t></si><si><t>A</t></si><si><t>B</t></si><si><t>C</t></si></sst>"
+   }
+  },
+  "unprotect_sha512_wrong": {
+   "given": "the saved file of protect_password",
+   "steps": [
+    "unprotect|F|wrong|"
+   ],
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "sheetData": "<sheetData><row r=\"1\" spans=\"1:3\" x14ac:dyDescent=\"0.2\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>1</v></c></row><row r=\"2\" spans=\"1:3\" x14ac:dyDescent=\"0.2\"><c r=\"A2\" t=\"s\"><v>2</v></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\" spans=\"1:3\" x14ac:dyDescent=\"0.2\"><c r=\"A3\" t=\"s\"><v>3</v></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\" spans=\"1:3\" x14ac:dyDescent=\"0.2\"><c r=\"A4\" t=\"s\"><v>4</v></c><c r=\"B4\"><v>4</v></c></row></sheetData>",
+    "mergeCells": null,
+    "sheetProtection": "<sheetProtection algorithmName=\"SHA-512\" hashValue=\"HcdM20axJZPDMB644pyGCeXVZspnI+5VP53d8svHhkRvknh3BzC+K3g1sqyv2G17q+Wszc7Ys8N8Lt2qQ7hayA==\" saltValue=\"7XR4ln5a/tlnyw91uxjSMQ==\" spinCount=\"100000\" sheet=\"1\" objects=\"1\" scenarios=\"1\"/>",
+    "cols": null,
+    "sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"15\" x14ac:dyDescent=\"0.2\"/>",
+    "cellXfs": "<cellXfs count=\"3\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"2\" fillId=\"0\" borderId=\"2\" xfId=\"0\" applyFont=\"1\" applyBorder=\"1\"/></cellXfs>",
+    "borders": "<borders count=\"3\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style=\"thin\"><color auto=\"1\"/></left><right style=\"thin\"><color auto=\"1\"/></right><top style=\"thin\"><color auto=\"1\"/></top><bottom style=\"thin\"><color auto=\"1\"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style=\"thick\"><color auto=\"1\"/></bottom><diagonal/></border></borders>",
+    "sharedStrings": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"5\" uniqueCount=\"5\"><si><t>Id</t></si><si><t>Result</t></si><si><t>A</t></si><si><t>B</t></si><si><t>C</t></si></sst>"
+   }
+  },
+  "zero_height_row": {
+   "given": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Id</t></is></c></row><row r=\"2\" ht=\"0\" customHeight=\"1\"><c r=\"A2\" t=\"inlineStr\"><is><t>A</t></is></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>B</t></is></c></row></sheetData></worksheet>",
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "sheetData": "<sheetData><row r=\"1\" spans=\"1:1\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A1\" t=\"s\"><v>0</v></c></row><row r=\"2\" spans=\"1:1\" ht=\"0\" hidden=\"1\" customHeight=\"1\" x14ac:dyDescent=\"0.2\"><c r=\"A2\" t=\"s\"><v>1</v></c></row><row r=\"3\" spans=\"1:1\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A3\" t=\"s\"><v>2</v></c></row></sheetData>",
+    "mergeCells": null,
+    "sheetProtection": null,
+    "cols": null,
+    "sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>",
+    "cellXfs": "<cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/></cellXfs>",
+    "borders": "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>",
+    "sharedStrings": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"3\" uniqueCount=\"3\"><si><t>Id</t></si><si><t>A</t></si><si><t>B</t></si></sst>"
+   }
+  }
+ }
+}

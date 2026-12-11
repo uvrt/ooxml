@@ -28,6 +28,7 @@ mod cells;
 mod content;
 mod layout;
 mod locks;
+mod merges;
 mod moves;
 mod plain;
 mod rows;

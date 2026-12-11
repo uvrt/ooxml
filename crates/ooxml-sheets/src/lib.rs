@@ -41,6 +41,7 @@ pub mod manage;
 pub mod notes;
 pub mod pivots;
 pub mod policy;
+pub mod protection;
 mod read;
 pub mod redact;
 mod sheet;
