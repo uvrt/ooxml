@@ -7,8 +7,9 @@
 //! ```
 //!
 //! The same job imports a made-up 1M x 12 CSV export, a made-up nested NDJSON export of
-//! 100,000 parents with child and grandchild arrays, and a made-up CSV export of 200,000
-//! rows with a column of JSON, with their times and peak memory as limits.
+//! 100,000 parents with child and grandchild arrays, a made-up CSV export of 200,000
+//! rows with a column of JSON, and a made-up `;` export of 224,000 rows written for a locale
+//! with a decimal comma, with their times and peak memory as limits.
 //!
 //! Each measurement prints one `BENCH` line with its limit.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
@@ -271,11 +272,11 @@ const CELLS_PEAK_MB: f64 = 43.0;
 const CELLS_ROWS: usize = 200_000;
 
 /// An import of the made-up export written for a locale (224,000 rows x 8 columns, `;`,
-/// decimal commas, dates day first: the team's largest export) from a path: first limits,
-/// to be set at 1.5x of the slower of two CI runs.
-const LOCALE_S: f64 = 3.0;
-/// Its peak resident memory, in a fresh process.
-const LOCALE_PEAK_MB: f64 = 60.0;
+/// decimal commas, dates day first: the team's largest export) from a path: 1.5x of the
+/// slower of two CI runs (0.438 s and 0.376 s on 4ede818f7).
+const LOCALE_S: f64 = 0.66;
+/// Its peak resident memory, in a fresh process: 1.5x of CI's 16.4 MB.
+const LOCALE_PEAK_MB: f64 = 25.0;
 /// The rows of the export written for a locale.
 const LOCALE_ROWS: usize = 224_000;
 
