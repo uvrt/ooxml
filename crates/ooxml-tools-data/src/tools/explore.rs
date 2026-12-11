@@ -56,7 +56,6 @@ pub(super) fn data_distinct(
     );
     data.insert("column".into(), Value::from(found.column.name.as_str()));
     data.insert("type".into(), Value::from(found.column.kind.label()));
-    data.insert("total".into(), Value::from(found.distinct));
     data.insert("matched".into(), Value::from(found.rows));
     data.insert("blanks".into(), Value::from(found.blanks));
     data.insert("columns".into(), Value::from(vec!["value", "count"]));
@@ -84,7 +83,26 @@ pub(super) fn data_distinct(
         "{} of {} distinct values of {} in {} {table}",
         page.shown, found.distinct, found.column.name, opened.export
     );
-    done(paged(data, &page, summary))
+    let mut done_ = paged(data, &page, summary);
+    if let Some(keep) = super::keep::wanted(call, args.id.as_deref())? {
+        let values = keep.rows(2, found.distinct, args.limit)?;
+        let mut all = if found.values.len() >= values {
+            found
+        } else {
+            distinct(
+                &opened.store,
+                table,
+                &args.column,
+                &filter,
+                (values, MAX_DISTINCT),
+                call.scan(),
+            )
+            .map_err(|e| call.query_error(&opened.export, e))?
+        };
+        all.values.truncate(values);
+        keep.distinct(&mut done_, (&opened, table), &all, &filter)?;
+    }
+    done(done_)
 }
 
 /// What `args` searches for: its text, or its pattern (case ignored).
@@ -144,7 +162,6 @@ pub(super) fn data_search(
     });
     let mut data = Map::new();
     data.insert("from".into(), Value::Null);
-    data.insert("total".into(), Value::from(found.total));
     let by_table: Map<String, Value> = found
         .by_table
         .iter()

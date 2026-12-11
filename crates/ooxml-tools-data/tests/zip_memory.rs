@@ -8,7 +8,7 @@
 
 use ooxml_data::ChunkCache;
 use ooxml_tools::Limits;
-use ooxml_tools_data::{DataSession, DataSettings};
+use ooxml_tools_data::{DataSession, DataSettings, RegisterOptions};
 use ooxml_zip::{Method, NewEntry, Writer};
 use serde_json::json;
 use std::fmt::Write as _;
@@ -140,7 +140,7 @@ fn zip_memory_child() {
     };
     let (zip, cache) = target.split_once('\n').unwrap();
     let s = DataSession::new(DataSettings::new(cache), Arc::new(ChunkCache::new(1 << 22))).unwrap();
-    s.register("q.zip", zip).unwrap();
+    s.register("q.zip", zip, RegisterOptions::default()).unwrap();
     let opened = s.run("data_open", json!({"export": "q.zip"}), &Limits::DEFAULT, None);
     assert!(!opened.is_error(), "{:?}", opened.to_json());
     let reply = s.run(

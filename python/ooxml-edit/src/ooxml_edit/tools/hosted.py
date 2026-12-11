@@ -844,17 +844,21 @@ class HostedSession(Session):
 
     # -- blobs and outputs -----------------------------------------------------------------------
 
-    def register_data(self, name: str, path: Any) -> None:
+    def register_data(self, name: str, path: Any, *, locale: Any = None) -> None:
         """Register the export at ``path`` (a CSV, TSV, JSON or NDJSON file, or a zip of
         them) under ``name``, which the data tools (:mod:`.data`) name it by; the model never
-        sees ``path``.  A name registered again names the new file and closes its open
+        sees ``path``.  ``locale`` -- a BCP 47 tag (``"nl-BE"``, its decimal mark and date
+        order from the CLDR) or an :class:`ooxml_common.locales.Locale` -- is the user's
+        locale for this export alone: it settles its columns that read both ways, where the
+        export itself does not; the session's locale stays its documents'.  ``None``: the
+        session's.  A name registered again names the new file and closes its open
         exports.  ``ArgumentError`` (a ``ValueError``): the toolbox has no ``data_dir``, a
         name that is not one (empty, past 200 characters, or holding ``/``), a file that
-        cannot be read."""
+        cannot be read, a tag whose ways are not known (the message names the known ones)."""
         import os
 
         try:
-            self.rust.register_data(name, os.fspath(path))
+            self.rust.register_data(name, os.fspath(path), locale=locale)
         except ValueError as exc:
             raise ArgumentError(str(exc)) from None
 

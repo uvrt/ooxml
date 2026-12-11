@@ -8,6 +8,7 @@
 
 mod combine;
 mod explore;
+mod keep;
 mod open;
 mod query;
 
@@ -16,6 +17,7 @@ use crate::reply::data_why;
 use crate::session::{DataSession, Named, OpenError, Opened};
 use ooxml_data::query::{QueryError, Scan};
 use ooxml_data::{CancelToken, DataError};
+use ooxml_tools::datasets::DatasetAccess;
 use ooxml_tools::{
     ArgPath, Done, Failure, Limits, Refusal, ToolArgs, ToolError, ToolResult, ToolSpec, TryCall, WayOut,
 };
@@ -41,6 +43,8 @@ pub(crate) struct Call<'a> {
     pub arguments: Map<String, Value>,
     pub limits: &'a Limits,
     pub cancel: Option<&'a CancelToken>,
+    /// The session's datasets, where the host keeps them (a call's `id` keeps its answer).
+    pub datasets: Option<&'a dyn DatasetAccess>,
 }
 
 impl Call<'_> {
@@ -95,6 +99,9 @@ impl Call<'_> {
         if let Some(open) = self.session.opened(export) {
             return Ok(open);
         }
+        if export.starts_with(ooxml_tools::datasets::DATASET_PREFIX) {
+            return Err(self.dataset_named(export, field));
+        }
         let mut named = self.session.named(export).map_err(|e| self.open_error_at(e, field))?;
         if let Named::Zip(zip, None) = &named {
             // A zip stands for its one data export; of several, the call names one.
@@ -119,7 +126,11 @@ impl Call<'_> {
         }
         let opening = self
             .session
-            .open(&named, &self.session.import(ooxml_data::Format::Csv), self.cancel)
+            .open(
+                &named,
+                &self.session.import(&named, ooxml_data::Format::Csv),
+                self.cancel,
+            )
             .map_err(|e| self.open_error_at(e, field))?;
         let opened = opening
             .opened
@@ -131,6 +142,25 @@ impl Call<'_> {
             opened.export
         ));
         Ok(opened)
+    }
+
+    /// A dataset (`d:<id>`) named where an export goes: the data tools read registered
+    /// exports; `xlsx_read` reads a dataset, and `xlsx_derive` (`from`) filters, groups and
+    /// joins one.
+    fn dataset_named(&self, dataset: &str, field: &'static str) -> ToolError {
+        ToolError::refusal(
+            Refusal::InvalidArguments,
+            format!(
+                "{dataset} is a dataset, not an export: read it with xlsx_read (target {dataset}), or filter, group \
+                 or join it with xlsx_derive (from {dataset})"
+            ),
+            WayOut::call(TryCall {
+                tool: "xlsx_read".into(),
+                arguments: Map::from_iter([("target".to_owned(), Value::from(dataset))]),
+                fill: Vec::new(),
+            }),
+        )
+        .at(field)
     }
 
     /// An open refused, with its way out.
@@ -453,13 +483,27 @@ impl DataSession {
 
     /// Runs the data tool `tool` with `arguments` (as the model wrote them) within
     /// `limits`, stopping at the next chunk once `cancel` is cancelled. Never fails: a
-    /// refusal is the result's error.
+    /// refusal is the result's error. No dataset is kept: a call's `id` is refused
+    /// ([`DataSession::run_keeping`] keeps them).
     pub fn run(
+        &self,
+        tool: &str,
+        arguments: Value,
+        limits: &Limits,
+        cancel: Option<&CancelToken>,
+    ) -> ToolResult<Value> {
+        self.run_keeping(tool, arguments, limits, cancel, None)
+    }
+
+    /// [`DataSession::run`], a call's `id` keeping its whole answer as a dataset in
+    /// `datasets` (the session's, as the host hands them to a call).
+    pub fn run_keeping(
         &self,
         tool: &str,
         mut arguments: Value,
         limits: &Limits,
         cancel: Option<&CancelToken>,
+        datasets: Option<&dyn DatasetAccess>,
     ) -> ToolResult<Value> {
         let mut call = Call {
             session: self,
@@ -467,6 +511,7 @@ impl DataSession {
             arguments: arguments.as_object().cloned().unwrap_or_default(),
             limits,
             cancel,
+            datasets,
         };
         let mut result = match tool {
             "data_open" => taken::<DataOpen>(&mut call, arguments, open::data_open),
@@ -491,6 +536,8 @@ impl DataSession {
             )),
         };
         result.app.tool = tool.to_owned();
+        // (no document, no change: the envelope's empty fields say nothing)
+        result.app.lean = true;
         result
     }
 }
@@ -530,6 +577,7 @@ mod tests {
             arguments: arguments.as_object().cloned().unwrap(),
             limits: &Limits::DEFAULT,
             cancel: None,
+            datasets: None,
         };
         let json = call.query_error("orders.csv", error).to_json();
         let _ = std::fs::remove_dir_all(dir);

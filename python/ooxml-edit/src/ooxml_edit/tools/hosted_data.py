@@ -105,7 +105,8 @@ def dataset_json(dataset: Dataset) -> dict[str, Any]:
             "cache": dict(dataset.cache) if dataset.cache else None,
             "formats": list(dataset.formats) if dataset.formats is not None else None,
             "markdown": ([[row, column, text] for (row, column), text in markdown.items()
-                          if text is not None] if markdown else None)}
+                          if text is not None] if markdown else None),
+            **({"provenance": dict(dataset.provenance)} if dataset.provenance else {})}
 
 
 def dataset_of(given: Mapping[str, Any]) -> Dataset:
@@ -114,7 +115,8 @@ def dataset_of(given: Mapping[str, Any]) -> Dataset:
     return Dataset(tuple(given["columns"]), tuple(tuple(value_of(v) for v in row) for row in given["rows"]),
                    sources=given.get("sources"), keys=given.get("keys") or 0, types=given.get("types"),
                    cache=given.get("cache"), formats=given.get("formats"),
-                   markdown={(r, c): text for r, c, text in markdown} if markdown else None)
+                   markdown={(r, c): text for r, c, text in markdown} if markdown else None,
+                   provenance=given.get("provenance"))
 
 
 # -- entries -----------------------------------------------------------------------------------
