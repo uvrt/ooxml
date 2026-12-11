@@ -31660,16 +31660,6 @@
       "Grid!$A$16:$C$19"
      ],
      [
-      "_xlnm.Print_Area",
-      "0",
-      "Grid!$A$1:$F$20"
-     ],
-     [
-      "_xlnm.Print_Titles",
-      "0",
-      "Grid!$1:$1"
-     ],
-     [
       "Cell",
       null,
       "Grid!$C$4"
@@ -31683,6 +31673,16 @@
       "Gone",
       null,
       "Grid!$C$4:$C$4"
+     ],
+     [
+      "_xlnm.Print_Area",
+      "0",
+      "Grid!$A$1:$F$20"
+     ],
+     [
+      "_xlnm.Print_Titles",
+      "0",
+      "Grid!$1:$1"
      ],
      [
       "Rel",
@@ -35400,14 +35400,14 @@
       "Plan!$A$1:$G$6"
      ],
      [
-      "_xlnm.Print_Area",
-      "0",
-      "Plan!$A$1:$G$6"
-     ],
-     [
       "Due",
       null,
       "Plan!$C:$C"
+     ],
+     [
+      "_xlnm.Print_Area",
+      "0",
+      "Plan!$A$1:$G$6"
      ],
      [
       "Pts",
@@ -35896,14 +35896,14 @@
       "Plan!$A$1:$G$6"
      ],
      [
-      "_xlnm.Print_Area",
-      "0",
-      "Plan!$A$1:$G$6"
-     ],
-     [
       "Due",
       null,
       "Plan!$B:$B"
+     ],
+     [
+      "_xlnm.Print_Area",
+      "0",
+      "Plan!$A$1:$G$6"
      ],
      [
       "Pts",
@@ -36399,14 +36399,14 @@
       "Plan!$A$1:$F$6"
      ],
      [
-      "_xlnm.Print_Area",
-      "0",
-      "Plan!$A$1:$F$6"
-     ],
-     [
       "Due",
       null,
       "Plan!$D:$D"
+     ],
+     [
+      "_xlnm.Print_Area",
+      "0",
+      "Plan!$A$1:$F$6"
      ],
      [
       "Pts",
@@ -36902,14 +36902,14 @@
       "Plan!$A$1:$G$6"
      ],
      [
-      "_xlnm.Print_Area",
-      "0",
-      "Plan!$A$1:$G$6"
-     ],
-     [
       "Due",
       null,
       "Plan!$E:$E"
+     ],
+     [
+      "_xlnm.Print_Area",
+      "0",
+      "Plan!$A$1:$G$6"
      ],
      [
       "Pts",
@@ -37405,14 +37405,14 @@
       "Plan!$A$1:$G$6"
      ],
      [
-      "_xlnm.Print_Area",
-      "0",
-      "Plan!$A$1:$G$6"
-     ],
-     [
       "Due",
       null,
       "Plan!$E:$E"
+     ],
+     [
+      "_xlnm.Print_Area",
+      "0",
+      "Plan!$A$1:$G$6"
      ],
      [
       "Pts",
@@ -37901,14 +37901,14 @@
       "Plan!$A$1:$G$6"
      ],
      [
-      "_xlnm.Print_Area",
-      "0",
-      "Plan!$A$1:$G$6"
-     ],
-     [
       "Due",
       null,
       "Plan!$E:$E"
+     ],
+     [
+      "_xlnm.Print_Area",
+      "0",
+      "Plan!$A$1:$G$6"
      ],
      [
       "Pts",
@@ -38397,14 +38397,14 @@
       "Plan!$B$1:$H$6"
      ],
      [
-      "_xlnm.Print_Area",
-      "0",
-      "Plan!$B$1:$H$6"
-     ],
-     [
       "Due",
       null,
       "Plan!$F:$F"
+     ],
+     [
+      "_xlnm.Print_Area",
+      "0",
+      "Plan!$B$1:$H$6"
      ],
      [
       "Pts",
@@ -38900,14 +38900,14 @@
       "Plan!$A$1:$I$6"
      ],
      [
-      "_xlnm.Print_Area",
-      "0",
-      "Plan!$A$1:$I$6"
-     ],
-     [
       "Due",
       null,
       "Plan!$G:$G"
+     ],
+     [
+      "_xlnm.Print_Area",
+      "0",
+      "Plan!$A$1:$I$6"
      ],
      [
       "Pts",
@@ -39403,14 +39403,14 @@
       "Plan!$A$1:$G$6"
      ],
      [
-      "_xlnm.Print_Area",
-      "0",
-      "Plan!$A$1:$G$6"
-     ],
-     [
       "Due",
       null,
       "Plan!$B:$B"
+     ],
+     [
+      "_xlnm.Print_Area",
+      "0",
+      "Plan!$A$1:$G$6"
      ],
      [
       "Pts",
@@ -39889,15 +39889,15 @@
    "steps": [
     "move|C:C|C:C"
    ],
-   "outcome": "refused",
-   "detail": "Excel showed an alert (seen through the window server; the screen is locked, so its text could not be read)"
+   "outcome": "hang",
+   "detail": "osascript did not return within 90 s: no known cause in the file; the screen is locked, and System Events then sees no window of Excel's, so a repair prompt the window server did not show either cannot be told from a hang: unlock it and run again"
   },
   "plan_move_columns_B_D_before_C": {
    "steps": [
     "move|B:D|C:C"
    ],
-   "outcome": "refused",
-   "detail": "Excel showed an alert (seen through the window server; the screen is locked, so its text could not be read)"
+   "outcome": "hang",
+   "detail": "osascript did not return within 90 s: no known cause in the file; the screen is locked, and System Events then sees no window of Excel's, so a repair prompt the window server did not show either cannot be told from a hang: unlock it and run again"
   },
   "plan_move_column_B_before_E": {
    "steps": [
@@ -39913,14 +39913,14 @@
       "Plan!$A$1:$G$6"
      ],
      [
-      "_xlnm.Print_Area",
-      "0",
-      "Plan!$A$1:$G$6"
-     ],
-     [
       "Due",
       null,
       "Plan!$E:$E"
+     ],
+     [
+      "_xlnm.Print_Area",
+      "0",
+      "Plan!$A$1:$G$6"
      ],
      [
       "Pts",
@@ -40416,14 +40416,14 @@
       "Plan!$A$1:$G$6"
      ],
      [
-      "_xlnm.Print_Area",
-      "0",
-      "Plan!$A$1:$G$6"
-     ],
-     [
       "Due",
       null,
       "Plan!$E:$E"
+     ],
+     [
+      "_xlnm.Print_Area",
+      "0",
+      "Plan!$A$1:$G$6"
      ],
      [
       "Pts",
@@ -40919,14 +40919,14 @@
       "Plan!$A$1:$G$6"
      ],
      [
-      "_xlnm.Print_Area",
-      "0",
-      "Plan!$A$1:$G$6"
-     ],
-     [
       "Due",
       null,
       "Plan!$E:$E"
+     ],
+     [
+      "_xlnm.Print_Area",
+      "0",
+      "Plan!$A$1:$G$6"
      ],
      [
       "Pts",
@@ -41412,15 +41412,15 @@
    "steps": [
     "move|M:M|P:P"
    ],
-   "outcome": "refused",
-   "detail": "Excel showed an alert (seen through the window server; the screen is locked, so its text could not be read)"
+   "outcome": "hang",
+   "detail": "osascript did not return within 90 s: no known cause in the file; the screen is locked, and System Events then sees no window of Excel's, so a repair prompt the window server did not show either cannot be told from a hang: unlock it and run again"
   },
   "plan_move_column_P_before_M": {
    "steps": [
     "move|P:P|M:M"
    ],
-   "outcome": "refused",
-   "detail": "Excel showed an alert (seen through the window server; the screen is locked, so its text could not be read)"
+   "outcome": "hang",
+   "detail": "osascript did not return within 90 s: no known cause in the file; the screen is locked, and System Events then sees no window of Excel's, so a repair prompt the window server did not show either cannot be told from a hang: unlock it and run again"
   },
   "plan_move_columns_L_N_before_B": {
    "steps": [
@@ -41436,14 +41436,14 @@
       "Plan!$A$1:$J$6"
      ],
      [
-      "_xlnm.Print_Area",
-      "0",
-      "Plan!$A$1:$J$6"
-     ],
-     [
       "Due",
       null,
       "Plan!$H:$H"
+     ],
+     [
+      "_xlnm.Print_Area",
+      "0",
+      "Plan!$A$1:$J$6"
      ],
      [
       "Pts",
@@ -41939,14 +41939,14 @@
       "Plan!$A$1:$G$6"
      ],
      [
-      "_xlnm.Print_Area",
-      "0",
-      "Plan!$A$1:$G$6"
-     ],
-     [
       "Due",
       null,
       "Plan!$E:$E"
+     ],
+     [
+      "_xlnm.Print_Area",
+      "0",
+      "Plan!$A$1:$G$6"
      ],
      [
       "Pts",
@@ -42439,15 +42439,15 @@
    "steps": [
     "move|J:J|B:B"
    ],
-   "outcome": "refused",
-   "detail": "Excel showed an alert (seen through the window server; the screen is locked, so its text could not be read)"
+   "outcome": "repair",
+   "detail": ""
   },
   "plan_move_column_B_before_J": {
    "steps": [
     "move|B:B|J:J"
    ],
-   "outcome": "refused",
-   "detail": "Excel showed an alert (seen through the window server; the screen is locked, so its text could not be read)"
+   "outcome": "repair",
+   "detail": ""
   },
   "plan_move_column_F_before_A": {
    "steps": [
@@ -42460,8 +42460,8 @@
    "steps": [
     "move|3:3|6:6"
    ],
-   "outcome": "refused",
-   "detail": "Excel showed an alert (seen through the window server; the screen is locked, so its text could not be read)"
+   "outcome": "repair",
+   "detail": ""
   },
   "plan_move_rows_2_3_before_7": {
    "steps": [
@@ -42477,14 +42477,14 @@
       "Plan!$A$1:$G$4"
      ],
      [
-      "_xlnm.Print_Area",
-      "0",
-      "Plan!$A$1:$G$4"
-     ],
-     [
       "Due",
       null,
       "Plan!$E:$E"
+     ],
+     [
+      "_xlnm.Print_Area",
+      "0",
+      "Plan!$A$1:$G$4"
      ],
      [
       "Pts",
@@ -42978,14 +42978,14 @@
       "Plan!$A$1:$G$6"
      ],
      [
-      "_xlnm.Print_Area",
-      "0",
-      "Plan!$A$1:$G$6"
-     ],
-     [
       "Due",
       null,
       "Plan!$E:$E"
+     ],
+     [
+      "_xlnm.Print_Area",
+      "0",
+      "Plan!$A$1:$G$6"
      ],
      [
       "Pts",
@@ -43481,14 +43481,14 @@
       "Plan!$A$2:$G$6"
      ],
      [
-      "_xlnm.Print_Area",
-      "0",
-      "Plan!$A$2:$G$6"
-     ],
-     [
       "Due",
       null,
       "Plan!$E:$E"
+     ],
+     [
+      "_xlnm.Print_Area",
+      "0",
+      "Plan!$A$2:$G$6"
      ],
      [
       "Pts",
@@ -43982,14 +43982,14 @@
       "Plan!$A$1:$G$6"
      ],
      [
-      "_xlnm.Print_Area",
-      "0",
-      "Plan!$A$1:$G$6"
-     ],
-     [
       "Due",
       null,
       "Plan!$E:$E"
+     ],
+     [
+      "_xlnm.Print_Area",
+      "0",
+      "Plan!$A$1:$G$6"
      ],
      [
       "Pts",
@@ -44485,14 +44485,14 @@
       "Plan!$A$1:$G$6"
      ],
      [
-      "_xlnm.Print_Area",
-      "0",
-      "Plan!$A$1:$G$6"
-     ],
-     [
       "Due",
       null,
       "Plan!$E:$E"
+     ],
+     [
+      "_xlnm.Print_Area",
+      "0",
+      "Plan!$A$1:$G$6"
      ],
      [
       "Pts",
@@ -44978,8 +44978,8 @@
    "steps": [
     "move|17:17|20:20"
    ],
-   "outcome": "refused",
-   "detail": "Excel showed an alert (seen through the window server; the screen is locked, so its text could not be read)"
+   "outcome": "repair",
+   "detail": ""
   },
   "plan_move_row_10_before_17": {
    "steps": [
@@ -44995,14 +44995,14 @@
       "Plan!$A$1:$G$6"
      ],
      [
-      "_xlnm.Print_Area",
-      "0",
-      "Plan!$A$1:$G$6"
-     ],
-     [
       "Due",
       null,
       "Plan!$E:$E"
+     ],
+     [
+      "_xlnm.Print_Area",
+      "0",
+      "Plan!$A$1:$G$6"
      ],
      [
       "Pts",
@@ -45498,14 +45498,14 @@
       "Plan!$A$1:$G$9"
      ],
      [
-      "_xlnm.Print_Area",
-      "0",
-      "Plan!$A$1:$G$9"
-     ],
-     [
       "Due",
       null,
       "Plan!$E:$E"
+     ],
+     [
+      "_xlnm.Print_Area",
+      "0",
+      "Plan!$A$1:$G$9"
      ],
      [
       "Pts",
@@ -45991,15 +45991,15 @@
    "steps": [
     "move|15:15|13:13"
    ],
-   "outcome": "refused",
-   "detail": "Excel showed an alert (seen through the window server; the screen is locked, so its text could not be read)"
+   "outcome": "repair",
+   "detail": ""
   },
   "plan_move_row_3_before_5": {
    "steps": [
     "move|3:3|5:5"
    ],
-   "outcome": "refused",
-   "detail": "Excel showed an alert (seen through the window server; the screen is locked, so its text could not be read)"
+   "outcome": "repair",
+   "detail": ""
   },
   "plan_move_row_21_before_24": {
    "steps": [
@@ -46012,22 +46012,22 @@
    "steps": [
     "move|22:22|21:21"
    ],
-   "outcome": "refused",
-   "detail": "Excel showed an alert (seen through the window server; the screen is locked, so its text could not be read)"
+   "outcome": "error",
+   "detail": "a dialog with ['Cancel', 'OK']"
   },
   "plan_move_row_15_before_17": {
    "steps": [
     "move|15:15|17:17"
    ],
-   "outcome": "refused",
-   "detail": "Excel showed an alert (seen through the window server; the screen is locked, so its text could not be read)"
+   "outcome": "repair",
+   "detail": ""
   },
   "plan_move_row_2_before_3": {
    "steps": [
     "move|2:2|3:3"
    ],
-   "outcome": "refused",
-   "detail": "Excel showed an alert (seen through the window server; the screen is locked, so its text could not be read)"
+   "outcome": "repair",
+   "detail": ""
   }
  },
  "repro_input": {
@@ -46754,6 +46754,258 @@
    "selections": []
   }
  },
+ "returned_input": {
+  "names": [
+   [
+    "Scores",
+    null,
+    "Controls!$D$2:$D$4"
+   ]
+  ],
+  "Controls": {
+   "cells": {
+    "A1": {
+     "v": "Note",
+     "s": "1"
+    },
+    "B1": {
+     "v": "Id",
+     "s": "1"
+    },
+    "C1": {
+     "v": "Owner",
+     "s": "1"
+    },
+    "D1": {
+     "v": "Score",
+     "s": "1"
+    },
+    "A2": {
+     "v": "remark 2"
+    },
+    "B2": {
+     "v": "C-1"
+    },
+    "C2": {
+     "v": "owner0"
+    },
+    "D2": {
+     "v": "3"
+    },
+    "A3": {
+     "v": "remark 3"
+    },
+    "B3": {
+     "v": "C-2"
+    },
+    "C3": {
+     "v": "owner1"
+    },
+    "D3": {
+     "v": "4"
+    },
+    "A4": {
+     "v": "remark 4"
+    },
+    "B4": {
+     "v": "C-3"
+    },
+    "C4": {
+     "v": "owner0"
+    },
+    "D4": {
+     "v": "5"
+    }
+   },
+   "dimension": null,
+   "cols": [
+    {
+     "min": "1",
+     "max": "1",
+     "width": "30",
+     "customWidth": "1"
+    },
+    {
+     "min": "4",
+     "max": "4",
+     "width": "9",
+     "customWidth": "1"
+    }
+   ],
+   "rows": {},
+   "merges": [],
+   "validations": [
+    [
+     "C2:C4",
+     "\"owner0,owner1\"",
+     null
+    ]
+   ],
+   "conditional": [],
+   "x14": [],
+   "hyperlinks": [],
+   "autofilter": null,
+   "panes": [],
+   "selections": []
+  },
+  "Summary": {
+   "cells": {
+    "A1": {
+     "f": "AVERAGE(Controls!D2:D4)"
+    },
+    "A2": {
+     "f": "COUNTA(Controls!C2:C4)"
+    },
+    "A3": {
+     "f": "SUM(Scores)"
+    },
+    "A4": {
+     "f": "COUNTA(Controls!A1:D4)"
+    }
+   },
+   "dimension": null,
+   "cols": [],
+   "rows": {},
+   "merges": [],
+   "validations": [],
+   "conditional": [],
+   "x14": [],
+   "hyperlinks": [],
+   "autofilter": null,
+   "panes": [],
+   "selections": []
+  }
+ },
+ "returned": {
+  "steps": [
+   "move|Controls|B:B|A:A",
+   "move|Controls|D:D|B:B"
+  ],
+  "outcome": "ok",
+  "detail": "",
+  "saved": {
+   "names": [
+    [
+     "Scores",
+     null,
+     "Controls!$B$2:$B$4"
+    ]
+   ],
+   "Controls": {
+    "cells": {
+     "A1": {
+      "v": "Id",
+      "s": "1"
+     },
+     "B1": {
+      "v": "Score",
+      "s": "1"
+     },
+     "C1": {
+      "v": "Note",
+      "s": "1"
+     },
+     "D1": {
+      "v": "Owner",
+      "s": "1"
+     },
+     "A2": {
+      "v": "C-1"
+     },
+     "B2": {
+      "v": "3"
+     },
+     "C2": {
+      "v": "remark 2"
+     },
+     "D2": {
+      "v": "owner0"
+     },
+     "A3": {
+      "v": "C-2"
+     },
+     "B3": {
+      "v": "4"
+     },
+     "C3": {
+      "v": "remark 3"
+     },
+     "D3": {
+      "v": "owner1"
+     },
+     "A4": {
+      "v": "C-3"
+     },
+     "B4": {
+      "v": "5"
+     },
+     "C4": {
+      "v": "remark 4"
+     },
+     "D4": {
+      "v": "owner0"
+     }
+    },
+    "dimension": "A1:D4",
+    "cols": [
+     {
+      "min": "2",
+      "max": "2",
+      "width": "9",
+      "customWidth": "1"
+     },
+     {
+      "min": "3",
+      "max": "3",
+      "width": "30",
+      "customWidth": "1"
+     }
+    ],
+    "rows": {},
+    "merges": [],
+    "validations": [
+     [
+      "D2:D4",
+      "\"owner0,owner1\"",
+      null
+     ]
+    ],
+    "conditional": [],
+    "x14": [],
+    "hyperlinks": [],
+    "autofilter": null,
+    "panes": [],
+    "selections": []
+   },
+   "Summary": {
+    "cells": {
+     "A1": {
+      "f": "AVERAGE(Controls!B2:B4)"
+     },
+     "A2": {
+      "f": "COUNTA(Controls!D2:D4)"
+     },
+     "A3": {
+      "f": "SUM(Scores)"
+     },
+     "A4": {
+      "f": "COUNTA(Controls!C1:D4)"
+     }
+    },
+    "dimension": "A1:A4",
+    "cols": [],
+    "rows": {},
+    "merges": [],
+    "validations": [],
+    "conditional": [],
+    "x14": [],
+    "hyperlinks": [],
+    "autofilter": null,
+    "panes": [],
+    "selections": []
+   }
+  }
+ },
  "move_input_saved": {
   "names": [
    [
@@ -47248,258 +47500,6 @@
    "autofilter": null,
    "panes": [],
    "selections": []
-  }
- },
- "returned_input": {
-  "names": [
-   [
-    "Scores",
-    null,
-    "Controls!$D$2:$D$4"
-   ]
-  ],
-  "Controls": {
-   "cells": {
-    "A1": {
-     "v": "Note",
-     "s": "1"
-    },
-    "B1": {
-     "v": "Id",
-     "s": "1"
-    },
-    "C1": {
-     "v": "Owner",
-     "s": "1"
-    },
-    "D1": {
-     "v": "Score",
-     "s": "1"
-    },
-    "A2": {
-     "v": "remark 2"
-    },
-    "B2": {
-     "v": "C-1"
-    },
-    "C2": {
-     "v": "owner0"
-    },
-    "D2": {
-     "v": "3"
-    },
-    "A3": {
-     "v": "remark 3"
-    },
-    "B3": {
-     "v": "C-2"
-    },
-    "C3": {
-     "v": "owner1"
-    },
-    "D3": {
-     "v": "4"
-    },
-    "A4": {
-     "v": "remark 4"
-    },
-    "B4": {
-     "v": "C-3"
-    },
-    "C4": {
-     "v": "owner0"
-    },
-    "D4": {
-     "v": "5"
-    }
-   },
-   "dimension": null,
-   "cols": [
-    {
-     "min": "1",
-     "max": "1",
-     "width": "30",
-     "customWidth": "1"
-    },
-    {
-     "min": "4",
-     "max": "4",
-     "width": "9",
-     "customWidth": "1"
-    }
-   ],
-   "rows": {},
-   "merges": [],
-   "validations": [
-    [
-     "C2:C4",
-     "\"owner0,owner1\"",
-     null
-    ]
-   ],
-   "conditional": [],
-   "x14": [],
-   "hyperlinks": [],
-   "autofilter": null,
-   "panes": [],
-   "selections": []
-  },
-  "Summary": {
-   "cells": {
-    "A1": {
-     "f": "AVERAGE(Controls!D2:D4)"
-    },
-    "A2": {
-     "f": "COUNTA(Controls!C2:C4)"
-    },
-    "A3": {
-     "f": "SUM(Scores)"
-    },
-    "A4": {
-     "f": "COUNTA(Controls!A1:D4)"
-    }
-   },
-   "dimension": null,
-   "cols": [],
-   "rows": {},
-   "merges": [],
-   "validations": [],
-   "conditional": [],
-   "x14": [],
-   "hyperlinks": [],
-   "autofilter": null,
-   "panes": [],
-   "selections": []
-  }
- },
- "returned": {
-  "steps": [
-   "move|Controls|B:B|A:A",
-   "move|Controls|D:D|B:B"
-  ],
-  "outcome": "ok",
-  "detail": "",
-  "saved": {
-   "names": [
-    [
-     "Scores",
-     null,
-     "Controls!$B$2:$B$4"
-    ]
-   ],
-   "Controls": {
-    "cells": {
-     "A1": {
-      "v": "Id",
-      "s": "1"
-     },
-     "B1": {
-      "v": "Score",
-      "s": "1"
-     },
-     "C1": {
-      "v": "Note",
-      "s": "1"
-     },
-     "D1": {
-      "v": "Owner",
-      "s": "1"
-     },
-     "A2": {
-      "v": "C-1"
-     },
-     "B2": {
-      "v": "3"
-     },
-     "C2": {
-      "v": "remark 2"
-     },
-     "D2": {
-      "v": "owner0"
-     },
-     "A3": {
-      "v": "C-2"
-     },
-     "B3": {
-      "v": "4"
-     },
-     "C3": {
-      "v": "remark 3"
-     },
-     "D3": {
-      "v": "owner1"
-     },
-     "A4": {
-      "v": "C-3"
-     },
-     "B4": {
-      "v": "5"
-     },
-     "C4": {
-      "v": "remark 4"
-     },
-     "D4": {
-      "v": "owner0"
-     }
-    },
-    "dimension": "A1:D4",
-    "cols": [
-     {
-      "min": "2",
-      "max": "2",
-      "width": "9",
-      "customWidth": "1"
-     },
-     {
-      "min": "3",
-      "max": "3",
-      "width": "30",
-      "customWidth": "1"
-     }
-    ],
-    "rows": {},
-    "merges": [],
-    "validations": [
-     [
-      "D2:D4",
-      "\"owner0,owner1\"",
-      null
-     ]
-    ],
-    "conditional": [],
-    "x14": [],
-    "hyperlinks": [],
-    "autofilter": null,
-    "panes": [],
-    "selections": []
-   },
-   "Summary": {
-    "cells": {
-     "A1": {
-      "f": "AVERAGE(Controls!B2:B4)"
-     },
-     "A2": {
-      "f": "COUNTA(Controls!D2:D4)"
-     },
-     "A3": {
-      "f": "SUM(Scores)"
-     },
-     "A4": {
-      "f": "COUNTA(Controls!C1:D4)"
-     }
-    },
-    "dimension": "A1:A4",
-    "cols": [],
-    "rows": {},
-    "merges": [],
-    "validations": [],
-    "conditional": [],
-    "x14": [],
-    "hyperlinks": [],
-    "autofilter": null,
-    "panes": [],
-    "selections": []
-   }
   }
  }
 }
