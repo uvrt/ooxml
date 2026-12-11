@@ -40,6 +40,7 @@ pub mod formula;
 mod items;
 pub mod manage;
 pub mod policy;
+pub mod protection;
 mod read;
 pub mod redact;
 mod sheet;

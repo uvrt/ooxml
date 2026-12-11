@@ -183,6 +183,12 @@ fn apply(attrs: &mut Vec<(String, String)>, changes: &[(&str, Option<&str>)], wi
     }
 }
 
+/// Whether a row has a height of its own of 0 points.
+fn zero_height(row: &Element) -> bool {
+    flag(row.attribute(None, "customHeight"))
+        && row.attribute(None, "ht").and_then(|h| h.trim().parse::<f64>().ok()) == Some(0.0)
+}
+
 /// Whether an attribute's value is on (`1`, `true`).
 fn flag(value: Option<&str>) -> bool {
     value.is_some_and(|v| matches!(v.trim().to_lowercase().as_str(), "1" | "true"))
@@ -336,6 +342,32 @@ impl SheetEdit {
             Some(w) => vec![("ht", Some(w.as_str())), ("customHeight", Some("1"))],
         };
         self.change_row(row, wanted.is_some(), &set)
+    }
+
+    /// Whether row `row` is hidden (`hidden`; a row of height 0 too, as Excel saves it hidden:
+    /// excel/observations/merge-excel.json, zero_height_row).
+    pub(crate) fn row_hidden(&self, row: u32) -> bool {
+        self.row_place(i64::from(row))
+            .and_then(|place| self.row(place))
+            .is_some_and(|node| flag(node.attribute(None, "hidden")) || zero_height(node))
+    }
+
+    /// Row `row` hidden or shown; whether anything changed. A row shown that had height 0
+    /// gets its height back (`ht` taken away), as it fits its text.
+    pub(crate) fn set_row_hidden(&mut self, row: u32, hidden: bool) -> Result<bool, SheetsError> {
+        if self.row_hidden(row) == hidden {
+            return Ok(false);
+        }
+        let zero = self
+            .row_place(i64::from(row))
+            .and_then(|place| self.row(place))
+            .is_some_and(|node| zero_height(node));
+        let set: &[(&str, Option<&str>)] = match (hidden, zero) {
+            (true, _) => &[("hidden", Some("1"))],
+            (false, true) => &[("hidden", None), ("ht", None), ("customHeight", None)],
+            (false, false) => &[("hidden", None)],
+        };
+        self.change_row(row, hidden, set)
     }
 
     /// Row `row`'s attributes set or taken away, the row made where `create` and there is

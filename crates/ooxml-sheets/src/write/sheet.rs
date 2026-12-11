@@ -29,6 +29,7 @@ mod content;
 mod filter;
 mod layout;
 mod locks;
+mod merges;
 mod moves;
 mod plain;
 mod rows;

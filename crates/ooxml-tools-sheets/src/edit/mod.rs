@@ -118,6 +118,10 @@ fn message_of(code: &str) -> &'static str {
             "the sheet is protected: its locked cells, and what its protection does not allow, are not changed"
         }
         "not_writable" => "the host's write policy does not let this cell be written",
+        "already_protected" => "the sheet is protected already",
+        "password_needed" => "the sheet's protection has a password: give it as password, or unprotect with force",
+        "wrong_password" => "the password does not open the sheet's protection: give its password, or force",
+        "unchecked_password" => "the sheet's password is hashed in a way not checked here: unprotect it with force",
         "formulas_not_allowed" => "the host's write policy writes no formula here",
         "bad_policy" => "the host's write policy names what the workbook does not have",
         "capacity_row" => "the cell is in a table's free capacity, where a row is started by key",

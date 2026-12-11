@@ -1,4 +1,4 @@
-//! Owns: `xlsx_manage_sheets`'s definition (xlsx-agent 0.1.43's, byte-equal).
+//! Owns: `xlsx_manage_sheets`'s definition (xlsx-agent 0.1.43's, with round 61's protect and unprotect).
 //!
 //! Must not: hold a handler.
 
@@ -13,6 +13,28 @@ pub enum ManageSheetsAction {
     Delete,
     Hide,
     Unhide,
+    Protect,
+    Unprotect,
+}
+
+#[allow(missing_docs)]
+#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ManageSheetsAllow {
+    SelectLocked,
+    SelectUnlocked,
+    FormatCells,
+    FormatColumns,
+    FormatRows,
+    InsertColumns,
+    InsertRows,
+    InsertHyperlinks,
+    DeleteColumns,
+    DeleteRows,
+    Sort,
+    Autofilter,
+    PivotTables,
+    Objects,
+    Scenarios,
 }
 
 /// `xlsx_manage_sheets`'s arguments.
@@ -35,6 +57,10 @@ pub struct XlsxManageSheets {
     pub name: Option<String>,
     /// add: 1 is the first tab; default the end.
     pub position: Option<i64>,
-    /// delete: write #REF! into what refers to it. clear: into formulas naming its tables.
+    /// delete: write #REF! into what refers to it. clear: into formulas naming its tables. unprotect: no password.
     pub force: Option<bool>,
+    /// protect, unprotect: the sheet's password.
+    pub password: Option<String>,
+    /// protect: what stays allowed; default select_locked, select_unlocked.
+    pub allow: Option<Vec<ManageSheetsAllow>>,
 }

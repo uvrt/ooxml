@@ -11,6 +11,7 @@
 //! of the ports (file-system fonts, the system clock, ...) live in leaf crates.
 #![forbid(unsafe_code)]
 
+pub mod base64;
 pub mod compact;
 pub mod context;
 pub mod difflib;

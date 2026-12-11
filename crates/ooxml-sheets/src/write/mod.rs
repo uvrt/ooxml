@@ -40,7 +40,7 @@ mod styles;
 mod table_shift;
 mod tables;
 
-pub use cell_formats::{BorderLine, BorderSides, CellFormats, Edges, FontSpec, FormatSpec};
+pub use cell_formats::{BorderLine, BorderSides, CellFormats, Edges, FontSpec, FormatSpec, MergedSides};
 pub use footprint::outside_footprint;
 pub use layout::CellLook;
 pub use new_book::{NewBook, NewCell, NewValue};

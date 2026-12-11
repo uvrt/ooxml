@@ -443,6 +443,34 @@ impl Hiding {
     pub fn hides(&self, cell: Cell) -> bool {
         self.rows.contains(&cell.row) || self.columns.iter().any(|(a, b)| (*a..=*b).contains(&cell.column))
     }
+
+    /// The hidden rows as runs (first, last), in order.
+    #[must_use]
+    pub fn row_runs(&self) -> Vec<(u32, u32)> {
+        let mut rows: Vec<u32> = self.rows.iter().copied().collect();
+        rows.sort_unstable();
+        runs(rows.into_iter().map(|r| (r, r)))
+    }
+
+    /// The hidden columns as runs (first, last), in order.
+    #[must_use]
+    pub fn column_runs(&self) -> Vec<(u32, u32)> {
+        let mut columns = self.columns.clone();
+        columns.sort_unstable();
+        runs(columns.into_iter())
+    }
+}
+
+/// Spans in order joined where they touch or overlap.
+fn runs(spans: impl Iterator<Item = (u32, u32)>) -> Vec<(u32, u32)> {
+    let mut out: Vec<(u32, u32)> = Vec::new();
+    for (first, last) in spans {
+        match out.last_mut() {
+            Some(run) if first <= run.1.saturating_add(1) => run.1 = run.1.max(last),
+            _ => out.push((first, last)),
+        }
+    }
+    out
 }
 
 /// [`read_cells`], and which rows and columns the pass found hidden.
