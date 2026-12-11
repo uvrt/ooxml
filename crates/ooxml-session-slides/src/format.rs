@@ -698,6 +698,13 @@ impl FormatDoc for SlidesDoc {
         Some(out)
     }
 
+    /// pptx-agent 0.1's `Document.provenance()`: each frame's source record and each
+    /// shape's or table's text facts still true, by shape address
+    /// (`ooxml_tools_slides::provenance`).
+    fn provenance(&self, at: &AnyVersion) -> Result<ooxml_session::KeptRecords, SessionError> {
+        ooxml_tools_slides::provenance::deck_provenance(&self.deck(at)?).map_err(SessionError::format)
+    }
+
     /// 0.1's reply of a new deck: its slides, size and layouts.
     fn made(&self, at: &AnyVersion, id: &str, _described: &Map<String, Value>) -> Option<(String, Map<String, Value>)> {
         crate::new_deck::made_reply(&self.deck(at).ok()?, id)

@@ -132,18 +132,19 @@ fn invalid(call: &BookCall<'_>, message: &str, field: &str) -> ToolError {
 fn checked_custom(given: &[SetPropertiesCustom]) -> Result<Vec<(String, Option<CustomValue>)>, ToolError> {
     let mut out: Vec<(String, Option<CustomValue>)> = Vec::new();
     for (index, item) in given.iter().enumerate() {
-        let at = format!("custom[{index}]");
+        // the path is built only when this item is refused
+        let at = || format!("custom[{index}]");
         let name = item.name.trim();
         if name.is_empty() || item.name.chars().count() > MAX_CUSTOM_NAME || item.name.chars().any(char::is_control) {
             return Err(invalid_at(
-                &at,
+                &at(),
                 "a custom property's name is text of 1 to 255 characters, no control characters",
                 "Run",
             ));
         }
         if out.iter().any(|(n, _)| n.to_lowercase() == item.name.to_lowercase()) {
             return Err(invalid_at(
-                &at,
+                &at(),
                 "a custom property is named twice (names compare case aside)",
                 &item.name,
             ));
@@ -160,12 +161,12 @@ fn checked_custom(given: &[SetPropertiesCustom]) -> Result<Vec<(String, Option<C
                 "give one of text, number, bool or date (none removes the property)",
                 WayOut::names(["text", "number", "bool", "date"]).unwrap_or_else(|| WayOut::one(Value::from("text"))),
             )
-            .at(at));
+            .at(at()));
         }
         let value = if let Some(text) = &item.text {
             if text.chars().any(|c| c.is_control() && !matches!(c, '\t' | '\n' | '\r')) {
                 return Err(invalid_at(
-                    &at,
+                    &at(),
                     "a property's text holds no control characters but tabs and line breaks",
                     "text",
                 ));
@@ -173,7 +174,7 @@ fn checked_custom(given: &[SetPropertiesCustom]) -> Result<Vec<(String, Option<C
             Some(CustomValue::Text(text.clone()))
         } else if let Some(number) = item.number {
             if !number.is_finite() {
-                return Err(invalid_at(&at, "a property's number is finite", "12.5"));
+                return Err(invalid_at(&at(), "a property's number is finite", "12.5"));
             }
             #[allow(clippy::cast_possible_truncation)]
             let whole = (number.fract() == 0.0 && number.abs() < 2f64.powi(31)).then_some(number as i64);
@@ -183,7 +184,7 @@ fn checked_custom(given: &[SetPropertiesCustom]) -> Result<Vec<(String, Option<C
         } else if let Some(date) = &item.date {
             let Some(text) = w3cdtf(date) else {
                 return Err(invalid_at(
-                    &at,
+                    &at(),
                     "a date is YYYY-MM-DD or YYYY-MM-DDThh:mm:ssZ (UTC)",
                     "2026-11-09",
                 ));
