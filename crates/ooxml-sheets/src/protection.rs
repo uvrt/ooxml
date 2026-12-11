@@ -360,6 +360,8 @@ mod tests {
             .into_iter()
             .filter(|a| !matches!(a, Allowance::Objects | Allowance::Scenarios))
             .collect();
+        // protect_every_allowance (merge-excel.json, measured in r61-close3): every allowance
+        // written "0", in this order, after objects and scenarios
         let made = protection_attributes(Some("secret"), &every).unwrap();
         let written = names(made.clone());
         assert_eq!(

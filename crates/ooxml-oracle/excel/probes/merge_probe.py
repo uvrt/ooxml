@@ -19,9 +19,10 @@ stylesheet's cell formats:
 * **hide**: a row, a column and two columns hidden; a hidden row shown again; a row of height
   0 given in the file, as Excel saves it.
 
-    caffeinate -d -i -u python3 crates/ooxml-oracle/excel/probes/merge_probe.py
+    caffeinate -d -i -u python3 crates/ooxml-oracle/excel/probes/merge_probe.py [CASE...]
 
-writes crates/ooxml-oracle/excel/observations/merge-excel.json.
+writes crates/ooxml-oracle/excel/observations/merge-excel.json; with case names, runs only
+those and replaces their entries in it (the rest kept as measured).
 """
 
 from __future__ import annotations
@@ -161,7 +162,26 @@ def parts(path: Path) -> dict:
     return keep
 
 
-def main() -> int:
+def main(only: list[str]) -> int:
+    unknown = [name for name in only if name not in CASES]
+    if unknown:
+        print("unknown case(s):", ", ".join(unknown), "; the cases:", ", ".join(CASES), file=sys.stderr)
+        return 2
+    if only:
+        observed = json.loads(OUT.read_text(encoding="utf-8"))
+        with oracle.session() as excel:
+            excel.launch(LOCALE, "en-US")
+            for name in only:
+                given, steps = CASES[name]
+                got = excel.operate(package(given, STYLES), steps, name=f"merge-{name}", script=oracle.MERGE_SCRIPT)
+                entry = {"given": given, "steps": steps, "outcome": got.outcome, "detail": got.detail}
+                if got.ok and got.saved is not None:
+                    entry["saved"] = parts(got.saved)
+                observed["cases"][name] = entry
+                print(name, got.outcome, got.detail, flush=True)
+        OUT.write_text(json.dumps(observed, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        print("wrote", OUT)
+        return 0
     observed: dict = {
         "what": "merge and unmerge, protect and unprotect, hide and unhide as Excel writes them after its own "
                 "commands (round 61, r61-merge); the steps are excel_merge.applescript's",
@@ -206,4 +226,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

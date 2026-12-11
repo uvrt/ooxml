@@ -404,7 +404,7 @@ impl CellFormats {
     /// every cell along it draws that side alike, and goes otherwise; inner sides always go
     /// (measured, excel/observations/merge-excel.json: `merge_over_values` keeps the bottom
     /// both bottom cells draw thick, `merge_box_first` and `merge_box_last` keep none of one
-    /// cell's box).
+    /// cell's box; `merge_box_last` measured again in round 61, r61-close3).
     ///
     /// # Errors
     /// A workbook without cell formats.

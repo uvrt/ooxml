@@ -27,8 +27,18 @@
    "steps": [
     "unmerge|F|B2:C3|"
    ],
-   "outcome": "error",
-   "detail": "error -609: Microsoft Excel kreeg een fout: Ongeldige verbinding."
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "sheetData": "<sheetData><row r=\"1\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>1</v></c></row><row r=\"2\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A2\" t=\"s\"><v>2</v></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A3\" t=\"s\"><v>3</v></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A4\" t=\"s\"><v>4</v></c><c r=\"B4\"><v>4</v></c></row></sheetData>",
+    "mergeCells": null,
+    "sheetProtection": null,
+    "cols": null,
+    "sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>",
+    "cellXfs": "<cellXfs count=\"3\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"2\" fillId=\"0\" borderId=\"2\" xfId=\"0\" applyFont=\"1\" applyBorder=\"1\"/></cellXfs>",
+    "borders": "<borders count=\"3\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style=\"thin\"><color auto=\"1\"/></left><right style=\"thin\"><color auto=\"1\"/></right><top style=\"thin\"><color auto=\"1\"/></top><bottom style=\"thin\"><color auto=\"1\"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style=\"thick\"><color auto=\"1\"/></bottom><diagonal/></border></borders>",
+    "sharedStrings": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"5\" uniqueCount=\"5\"><si><t>Id</t></si><si><t>Result</t></si><si><t>A</t></si><si><t>B</t></si><si><t>C</t></si></sst>"
+   }
   },
   "unmerge_first_only": {
    "given": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Id</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>A</t></is></c><c r=\"B2\" s=\"1\"><v>1</v></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>B</t></is></c></row></sheetData><mergeCells count=\"1\"><mergeCell ref=\"B2:C3\"/></mergeCells></worksheet>",
@@ -126,8 +136,18 @@
    "steps": [
     "merge|F|B2:C3|"
    ],
-   "outcome": "error",
-   "detail": "error -609: Microsoft Excel kreeg een fout: Ongeldige verbinding."
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "sheetData": "<sheetData><row r=\"1\" spans=\"2:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"/><row r=\"2\" spans=\"2:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\" s=\"1\"/></row><row r=\"3\" spans=\"2:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"B3\" s=\"1\"/><c r=\"C3\" s=\"1\"/></row><row r=\"4\" spans=\"2:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"/></sheetData>",
+    "mergeCells": "<mergeCells count=\"1\"><mergeCell ref=\"B2:C3\"/></mergeCells>",
+    "sheetProtection": null,
+    "cols": null,
+    "sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>",
+    "cellXfs": "<cellXfs count=\"2\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/></cellXfs>",
+    "borders": "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>",
+    "sharedStrings": null
+   }
   },
   "merge_bottom_edge_top_right": {
    "given": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"2\"><c r=\"B2\"><v>1</v></c><c r=\"C2\" s=\"2\"/></row><row r=\"3\"><c r=\"B3\"/><c r=\"C3\"/></row></sheetData></worksheet>",
@@ -188,8 +208,18 @@
    "steps": [
     "protect|F|secret|cells,columns,rows,inscols,insrows,links,delcols,delrows,sort,filter,pivot"
    ],
-   "outcome": "error",
-   "detail": "error -609: Microsoft Excel kreeg een fout: Ongeldige verbinding."
+   "outcome": "ok",
+   "detail": "",
+   "saved": {
+    "sheetData": "<sheetData><row r=\"1\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>1</v></c></row><row r=\"2\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A2\" t=\"s\"><v>2</v></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A3\" t=\"s\"><v>3</v></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\" spans=\"1:3\" ht=\"15\" x14ac:dyDescent=\"0.2\"><c r=\"A4\" t=\"s\"><v>4</v></c><c r=\"B4\"><v>4</v></c></row></sheetData>",
+    "mergeCells": null,
+    "sheetProtection": "<sheetProtection algorithmName=\"SHA-512\" hashValue=\"PBXfkcfGrkL+bvqxS3ppce/FVe1x3mEUKTDY0AeU2OwbJO14fjxOgolVHsGyRnVCGNd8tgLX8vW1506AxIO7Lg==\" saltValue=\"kVzADiiVMwwo/TOzIfwHBA==\" spinCount=\"100000\" sheet=\"1\" objects=\"1\" scenarios=\"1\" formatCells=\"0\" formatColumns=\"0\" formatRows=\"0\" insertColumns=\"0\" insertRows=\"0\" insertHyperlinks=\"0\" deleteColumns=\"0\" deleteRows=\"0\" sort=\"0\" autoFilter=\"0\" pivotTables=\"0\"/>",
+    "cols": null,
+    "sheetFormatPr": "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"16\" x14ac:dyDescent=\"0.2\"/>",
+    "cellXfs": "<cellXfs count=\"3\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"2\" fillId=\"0\" borderId=\"2\" xfId=\"0\" applyFont=\"1\" applyBorder=\"1\"/></cellXfs>",
+    "borders": "<borders count=\"3\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style=\"thin\"><color auto=\"1\"/></left><right style=\"thin\"><color auto=\"1\"/></right><top style=\"thin\"><color auto=\"1\"/></top><bottom style=\"thin\"><color auto=\"1\"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style=\"thick\"><color auto=\"1\"/></bottom><diagonal/></border></borders>",
+    "sharedStrings": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"5\" uniqueCount=\"5\"><si><t>Id</t></si><si><t>Result</t></si><si><t>A</t></si><si><t>B</t></si><si><t>C</t></si></sst>"
+   }
   },
   "protect_unlocked_only": {
    "given": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Id</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t>Result</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>A</t></is></c><c r=\"B2\" s=\"1\"><v>1</v></c><c r=\"C2\"><v>3</v></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>B</t></is></c><c r=\"B3\" s=\"2\"><v>2</v></c><c r=\"C3\" s=\"2\"/></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t>C</t></is></c><c r=\"B4\"><v>4</v></c></row></sheetData></worksheet>",
