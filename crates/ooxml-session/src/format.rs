@@ -336,6 +336,10 @@ pub type BatchHold<'a> = Box<dyn Holding + 'a>;
 /// the fields its fact keeps, or the refusal of a name that names nothing.
 pub type OwnFact = Result<(String, Map<String, Value>), ToolError>;
 
+/// The records of placed values a document keeps ([`FormatDoc::provenance`]): each
+/// `(address, record)`, in the document's order.
+pub type KeptRecords = Vec<(String, Map<String, Value>)>;
+
 /// One open document as its format keeps it.
 pub trait FormatDoc: Send + Sync + 'static {
     /// Its versions and history: the head, numbered states, undo and redo, who made each
@@ -551,6 +555,19 @@ pub trait FormatDoc: Send + Sync + 'static {
     /// layout (a Word document's headings, paragraphs, tables...); `None` where its format
     /// says nothing of a document.
     fn summary(&self, at: &AnyVersion) -> Option<Map<String, Value>>;
+
+    /// Where the values placed in it from sources came from, as the version `at` keeps it
+    /// (ooxml-edit's `Session.provenance`, 0.1's `DocumentFormat.read_provenance`): each
+    /// `(address, record)` in the document's order -- a Word table's or chart's key, a
+    /// deck's shape address. Empty where its format keeps no records (by default; a
+    /// workbook keeps none).
+    ///
+    /// # Errors
+    /// Where a part holding records cannot be read.
+    fn provenance(&self, at: &AnyVersion) -> Result<KeptRecords, SessionError> {
+        let _ = at;
+        Ok(Vec::new())
+    }
 
     /// What `new_document` replies of the version `at` it just made as `id`, where the format
     /// words that reply itself: its summary and data (pptx-agent 0.1's deck: `Made d1: a new

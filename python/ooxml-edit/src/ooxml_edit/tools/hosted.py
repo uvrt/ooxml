@@ -734,16 +734,17 @@ class HostedSession(Session):
     def entry(self, doc_id: str) -> Any:
         self._named(doc_id)
         raise ArgumentError(f"{doc_id} is held by the Rust host, which keeps no Python entry of it: "
-                            "read it with a tool, or save it")
+                            "read it with a tool, or save it; to keep a dataset made from it, give "
+                            f"keep_datasets a DatasetEntry(id, dataset, doc={doc_id!r}) -- the host "
+                            "takes its kind, name and version")
 
     def provenance(self, doc_id: str) -> dict[str, dict[str, Any]]:
         """:meth:`Session.provenance`: where the values placed in ``doc_id`` from sources came
-        from, as the host reads the records its head keeps; empty for a document that keeps
-        none."""
-        found = self.rust.version(self._named(doc_id)).records()
-        if found is None:
-            return {}
-        return {str(address): dict(record) for address, record in json.loads(found).get("provenance", ())}
+        from, as the host reads the records its head keeps -- by a Word table's or chart's
+        key, by a deck's shape address (``256.4``); empty for a document that keeps none (a
+        workbook keeps none)."""
+        found = json.loads(self.rust.provenance(self._named(doc_id)))
+        return {str(address): dict(record) for address, record in found}
 
     def refs(self, doc_id: str) -> dict[str, str]:
         """:meth:`Session.refs`: the document's refs as they are now, a copy."""
@@ -790,6 +791,11 @@ class HostedSession(Session):
             raise AttributeError("a session on the Rust host keeps its datasets with keep_datasets()")
 
     def keep_datasets(self, entries: Iterable[Any]) -> None:
+        """:meth:`Session.keep_datasets`, in the Rust session's store.  A dataset made from a
+        document the host holds names it by handle alone --
+        ``DatasetEntry(id, dataset, doc="d1")``, no ``source`` --: the host gives it the
+        document's kind, name and version now, so it goes stale when the document changes
+        (``closed`` once it is closed, or when ``doc`` names no open document)."""
         self.data.keep(entries)
 
     def dataset(self, address: str, *, field: str | None = None) -> Any:
