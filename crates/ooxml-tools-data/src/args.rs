@@ -110,7 +110,12 @@ pub struct DataRead {
 
 /// `data_open`'s arguments.
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
-#[tool(name = "data_open", description = include_str!("data_open.md"))]
+#[tool(
+    name = "data_open",
+    description = include_str!("data_open.md"),
+    documents(),
+    batchable = false
+)]
 pub struct DataOpen {
     /// A registered export or zip, or a zip's member (q3.zip/orders.csv).
     pub export: String,
@@ -129,7 +134,9 @@ pub struct DataOpen {
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
 #[tool(
     name = "data_close",
-    description = "Close an open export, or every open member of a zip."
+    description = "Close an open export, or every open member of a zip.",
+    documents(),
+    batchable = false
 )]
 pub struct DataClose {
     /// An open export, or a zip's name.
@@ -138,7 +145,12 @@ pub struct DataClose {
 
 /// `data_query`'s arguments.
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
-#[tool(name = "data_query", description = include_str!("data_query.md"))]
+#[tool(
+    name = "data_query",
+    description = include_str!("data_query.md"),
+    documents(),
+    batchable = false
+)]
 pub struct DataQuery {
     /// An export (orders.csv, q3.zip/orders.csv).
     pub export: String,
@@ -168,7 +180,12 @@ pub struct DataQuery {
 
 /// `data_profile`'s arguments.
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
-#[tool(name = "data_profile", description = include_str!("data_profile.md"))]
+#[tool(
+    name = "data_profile",
+    description = include_str!("data_profile.md"),
+    documents(),
+    batchable = false
+)]
 pub struct DataProfile {
     /// An export (orders.csv, q3.zip/orders.csv).
     pub export: String,
@@ -183,7 +200,12 @@ pub struct DataProfile {
 
 /// `data_distinct`'s arguments.
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
-#[tool(name = "data_distinct", description = include_str!("data_distinct.md"))]
+#[tool(
+    name = "data_distinct",
+    description = include_str!("data_distinct.md"),
+    documents(),
+    batchable = false
+)]
 pub struct DataDistinct {
     /// An export (orders.csv, q3.zip/orders.csv).
     pub export: String,
@@ -203,7 +225,12 @@ pub struct DataDistinct {
 
 /// `data_search`'s arguments.
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
-#[tool(name = "data_search", description = include_str!("data_search.md"))]
+#[tool(
+    name = "data_search",
+    description = include_str!("data_search.md"),
+    documents(),
+    batchable = false
+)]
 pub struct DataSearch {
     /// An export (orders.csv, q3.zip/orders.csv).
     pub export: String,
@@ -241,7 +268,12 @@ pub struct DataMeasure {
 
 /// `data_group`'s arguments.
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
-#[tool(name = "data_group", description = include_str!("data_group.md"))]
+#[tool(
+    name = "data_group",
+    description = include_str!("data_group.md"),
+    documents(),
+    batchable = false
+)]
 pub struct DataGroup {
     /// An export (orders.csv, q3.zip/orders.csv).
     pub export: String,
@@ -276,7 +308,12 @@ pub enum DataJoinKind {
 
 /// `data_join`'s arguments.
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
-#[tool(name = "data_join", description = include_str!("data_join.md"))]
+#[tool(
+    name = "data_join",
+    description = include_str!("data_join.md"),
+    documents(),
+    batchable = false
+)]
 pub struct DataJoin {
     /// An export (orders.csv, q3.zip/orders.csv).
     pub left: String,

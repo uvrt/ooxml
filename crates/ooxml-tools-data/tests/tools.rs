@@ -487,6 +487,20 @@ fn every_definition_is_well_formed() {
 }
 
 #[test]
+fn the_definitions_say_the_host_runs_them_alone_on_no_document() {
+    // The host runs a data tool alone, never in a batch, and it names exports, not
+    // documents: the definitions say so too (round 61, #784's follow-up).
+    for spec in DataSession::specs() {
+        assert!(spec.documents.is_empty(), "{}: {:?}", spec.name, spec.documents);
+        assert!(!spec.flags.batchable, "{} is batchable", spec.name);
+        assert!(!spec.flags.read_batchable, "{} is read-batchable", spec.name);
+        let exported = spec.export(None);
+        assert_eq!(exported["documents"], json!([]), "{}", spec.name);
+        assert_eq!(exported["batchable"], json!(false), "{}", spec.name);
+    }
+}
+
+#[test]
 fn the_definitions_cost_what_the_plan_said() {
     // Each definition's estimated tokens (`cost::cost`), exactly: a change to one is seen.
     let expected = [
