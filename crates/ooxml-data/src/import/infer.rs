@@ -36,8 +36,8 @@
 //! all without are wall-clock; any other mix is text. A column of blanks only is text.
 
 use super::readings::{
-    basic_date, currency, local_date, named_date, number_in, shape, starts_currency, time_alone, year_first, Reading,
-    Shape, POSIX_FROM,
+    basic_date, currency, local_date, may_be_amount, named_date, number_in, shape, starts_currency, time_alone,
+    year_first, Reading, Shape, POSIX_FROM,
 };
 use super::schema::{Ambiguity, ColumnRead, ColumnReading, DateOrder, ReadAs, ReadBy};
 use arrow_schema::{DataType, TimeUnit};
@@ -254,7 +254,7 @@ fn raw_in(text: &str, reading: Reading) -> Value {
         Start::Blank => Value::Blank,
         Start::Word(inner) => word(inner, reading.from).0,
         Start::Numeric(inner) => {
-            if let Some((_, amount)) = currency(inner) {
+            if let Some((_, amount)) = may_be_amount(inner).then(|| currency(inner)).flatten() {
                 return number_in(&amount, reading.comma).unwrap_or(Value::Text);
             }
             if shape(inner) != Shape::Datey {
@@ -300,7 +300,7 @@ fn raw_field(text: &str, from: i32) -> Read {
             }
         }
         Start::Numeric(inner) => {
-            if let Some((symbol, amount)) = currency(inner) {
+            if let Some((symbol, amount)) = may_be_amount(inner).then(|| currency(inner)).flatten() {
                 let (point, comma) = numbers(&amount);
                 return Read {
                     currency: (point.is_some() || comma.is_some()).then_some(symbol),

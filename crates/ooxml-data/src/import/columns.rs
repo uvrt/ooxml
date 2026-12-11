@@ -61,7 +61,11 @@ impl Column {
     /// Adds a field. Its value fits the column's type, which the first pass chose from
     /// every value; one that does not means the export changed between the passes.
     pub(crate) fn push(&mut self, cell: &Cell<'_>) -> Result<(), DataError> {
-        let value = cell.value_in(self.reading);
+        // Text is kept as written: only a blank needs reading.
+        let value = match (&self.values, cell) {
+            (Values::Text(_), Cell::Raw(text)) if !text.is_empty() => Value::Text,
+            _ => cell.value_in(self.reading),
+        };
         if value == Value::Blank {
             self.append_null();
             return Ok(());

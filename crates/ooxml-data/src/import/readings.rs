@@ -287,6 +287,14 @@ impl LocalDate {
 /// The year has four digits or two ([`century`] from `from`). The value, and whether the
 /// year had two digits.
 pub(crate) fn named_date(text: &str, from: i32) -> Option<(Value, bool)> {
+    // A year, a time's minutes or seconds, or AM/PM ends it.
+    if !text
+        .as_bytes()
+        .last()
+        .is_some_and(|b| b.is_ascii_digit() || matches!(b, b'm' | b'M'))
+    {
+        return None;
+    }
     let first = text.as_bytes().first()?;
     let (day, month, rest) = if first.is_ascii_digit() {
         let digits = text.bytes().take_while(u8::is_ascii_digit).count();
@@ -356,6 +364,16 @@ fn is_currency(c: char) -> bool {
         | '\u{9fb}' | '\u{af1}' | '\u{bf9}' | '\u{e3f}' | '\u{17db}' | '\u{20a0}'..='\u{20c1}' | '\u{a838}'
         | '\u{fdfc}' | '\u{fe69}' | '\u{ff04}' | '\u{ffe0}' | '\u{ffe1}' | '\u{ffe5}' | '\u{ffe6}'
         | '\u{11fdd}'..='\u{11fe0}' | '\u{1e2ff}' | '\u{1ecb0}')
+}
+
+/// Whether `text` may have a currency symbol at either end: a cheap test on its first and
+/// last bytes (`$` or not ASCII), before [`currency`].
+pub(crate) fn may_be_amount(text: &str) -> bool {
+    let b = text.as_bytes();
+    let edge = |x: Option<&u8>| x.is_some_and(|&x| x == b'$' || x >= 0x80);
+    let front = b.iter().position(|x| !matches!(x, b'(' | b'-' | b'+'));
+    let back = b.iter().rposition(|&x| x != b')');
+    edge(front.and_then(|k| b.get(k))) || edge(back.and_then(|k| b.get(k)))
 }
 
 /// Whether `text` may begin with a currency symbol (after an optional sign or parenthesis).
