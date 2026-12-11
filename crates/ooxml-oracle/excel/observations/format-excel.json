@@ -51,7 +51,7 @@
    "code": "0.0.0",
    "outcome": "ok",
    "detail": "",
-   "shown": "1234,5,0",
+   "shown": "1234.5.0",
    "saved_code": "0.0.0"
   },
   "bad_locale": {
@@ -86,7 +86,7 @@
     "font": "<font><b /><sz val=\"11\" /><color rgb=\"FF1F3864\" /><name val=\"Aptos Narrow\" /><family val=\"2\" /><scheme val=\"minor\" /></font>",
     "fill": "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFDDEBF7\" /><bgColor indexed=\"64\" /></patternFill></fill>",
     "border": "<border><left /><right /><top /><bottom style=\"thin\"><color indexed=\"64\" /></bottom><diagonal /></border>",
-    "style": "Standaard",
+    "style": "Normal",
     "style_xf": "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" />"
    },
    "B1": {
@@ -95,7 +95,7 @@
     "font": "<font><i /><sz val=\"14\" /><color theme=\"1\" /><name val=\"Arial\" /><family val=\"2\" /></font>",
     "fill": "<fill><patternFill patternType=\"none\" /></fill>",
     "border": "<border><left style=\"thin\"><color indexed=\"64\" /></left><right style=\"thin\"><color indexed=\"64\" /></right><top style=\"thin\"><color indexed=\"64\" /></top><bottom style=\"thin\"><color indexed=\"64\" /></bottom><diagonal /></border>",
-    "style": "Standaard",
+    "style": "Normal",
     "style_xf": "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" />"
    },
    "C1": {
@@ -104,7 +104,7 @@
     "font": "<font><sz val=\"11\" /><color theme=\"1\" /><name val=\"Aptos Narrow\" /><family val=\"2\" /><scheme val=\"minor\" /></font>",
     "fill": "<fill><patternFill patternType=\"none\" /></fill>",
     "border": "<border><left /><right /><top /><bottom /><diagonal /></border>",
-    "style": "Standaard",
+    "style": "Normal",
     "style_xf": "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" />"
    },
    "D1": {
@@ -113,7 +113,7 @@
     "font": "<font><b /><sz val=\"13\" /><color theme=\"3\" /><name val=\"Aptos Narrow\" /><family val=\"2\" /><scheme val=\"minor\" /></font>",
     "fill": "<fill><patternFill patternType=\"none\" /></fill>",
     "border": "<border><left /><right /><top /><bottom style=\"thin\"><color indexed=\"64\" /></bottom><diagonal /></border>",
-    "style": "Kop 2",
+    "style": "Heading 2",
     "style_xf": "<xf numFmtId=\"0\" fontId=\"3\" fillId=\"0\" borderId=\"1\" applyNumberFormat=\"0\" applyFill=\"0\" applyAlignment=\"0\" applyProtection=\"0\" />"
    },
    "E1": {
@@ -122,9 +122,10 @@
     "font": "<font><b /><sz val=\"13\" /><color theme=\"3\" /><name val=\"Aptos Narrow\" /><family val=\"2\" /><scheme val=\"minor\" /></font>",
     "fill": "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFDDEBF7\" /><bgColor indexed=\"64\" /></patternFill></fill>",
     "border": "<border><left /><right /><top /><bottom style=\"thin\"><color indexed=\"64\" /></bottom><diagonal /></border>",
-    "style": "Kop 2",
+    "style": "Heading 2",
     "style_xf": "<xf numFmtId=\"0\" fontId=\"3\" fillId=\"0\" borderId=\"1\" applyNumberFormat=\"0\" applyFill=\"0\" applyAlignment=\"0\" applyProtection=\"0\" />"
    }
   }
- }
+ },
+ "remeasured": "2026-12-11 (round 61, r61-oracle-locale): measured again with Excel in en_US for every run; the earlier run's codes after its first repair ran in an Excel started without -AppleLocale (the Mac's nl_BE). With the screen locked the repair prompt cannot be answered (a hang), so open_quote, open_bracket, five_sections, trailing_backslash, trailing_underscore, trailing_star keep the earlier run's outcome, measured unlocked (a repair prompt on open, which no locale changes)."
 }
