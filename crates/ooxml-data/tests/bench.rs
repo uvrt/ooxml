@@ -576,14 +576,15 @@ fn locale_child() {
 
 /// The query cases on the 224,000-row export written for a locale: each one's name, its
 /// time limit (ms) and its peak-memory limit (MB, the process's peak while it runs, the
-/// store already open). The time is the median of 7 runs with the chunk cache warm, as a
-/// session's queries of one export run. Each limit is 1.5x of the slower of two CI runs
-/// (run 48740921488, attempts 1 and 2, on 4d2611098).
+/// store already open). The time is the median of 7 runs after one warm-up, with the chunk
+/// cache warm, as a session's queries of one export run. Each limit is 1.5x of the slower of
+/// two CI runs (run 48740921488, attempts 1 and 2, on 4d2611098), and at least 1 ms: below
+/// that a runner's noise is wider than 1.5x (main, 2026-12-11).
 const QUERY_CASES: [(&str, f64, f64); 6] = [
-    ("query_eq_limit", 0.40, 15.4),
+    ("query_eq_limit", 1.0, 15.4),
     ("query_date_range", 3.0, 16.3),
-    ("query_contains", 0.46, 16.3),
-    ("query_regex", 0.40, 17.0),
+    ("query_contains", 1.0, 16.3),
+    ("query_regex", 1.0, 17.0),
     ("query_top_k", 5.25, 28.0),
     ("query_top_k_filtered", 3.3, 28.0),
 ];
