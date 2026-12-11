@@ -355,6 +355,18 @@ impl DataSession {
         Ok(opening)
     }
 
+    /// The data members of the registered zip `zip`, as exports (`<zip>/<member>`), from its
+    /// directory alone.
+    ///
+    /// # Errors
+    /// The zip is not registered, or cannot be read.
+    pub(crate) fn data_members(&self, zip: &str) -> Result<Vec<String>, OpenError> {
+        let path = self.path(zip)?;
+        let limits = &self.settings;
+        let source = InMemory::read(&path, limits.data.max_archive_bytes, &limits.zip).map_err(OpenError::Archive)?;
+        Ok(exports(&source, zip))
+    }
+
     /// The data members of `source` (the zip `zip`) to open: `member` alone when named, else
     /// every one; the others listed in `opening` as skipped.
     fn members<'s>(
@@ -365,14 +377,7 @@ impl DataSession {
         opening: &mut Opening,
     ) -> Result<Vec<(&'s Member, Format)>, OpenError> {
         let data = |m: &'s Member| m.kind.as_ref().ok().map(|f| (m, *f));
-        let exports = || {
-            source
-                .members()
-                .iter()
-                .filter(|m| m.kind.is_ok())
-                .map(|m| format!("{zip}/{}", m.name))
-                .collect()
-        };
+        let exports = || exports(source, zip);
         if let Some(wanted) = member {
             let found = source.members().iter().find(|m| m.name == wanted);
             return match found {
@@ -432,6 +437,16 @@ impl DataSession {
             open.iter().take(past).map(|o| o.export.clone()).collect(),
         ))
     }
+}
+
+/// The data members of `source` (the zip `zip`), as exports (`<zip>/<member>`).
+fn exports(source: &dyn ArchiveSource, zip: &str) -> Vec<String> {
+    source
+        .members()
+        .iter()
+        .filter(|m| m.kind.is_ok())
+        .map(|m| format!("{zip}/{}", m.name))
+        .collect()
 }
 
 /// The format of a registered file whose name says none: JSON when its first byte that is

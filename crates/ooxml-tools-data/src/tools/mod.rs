@@ -54,6 +54,12 @@ impl Call<'_> {
         }
     }
 
+    /// The way out `names` gives; with none, the call again (nothing else would work: the
+    /// application's to fix).
+    pub(crate) fn names_or_retry(&self, names: Vec<String>) -> WayOut {
+        WayOut::names(names).unwrap_or_else(|| WayOut::call(self.retry()))
+    }
+
     /// How a query of this call reads.
     pub(crate) fn scan(&self) -> Scan<'_> {
         Scan {
@@ -68,30 +74,39 @@ impl Call<'_> {
         if let Some(open) = self.session.opened(export) {
             return Ok(open);
         }
-        let named = self.session.named(export).map_err(|e| self.open_error(e))?;
+        let mut named = self.session.named(export).map_err(|e| self.open_error(e))?;
+        if let Named::Zip(zip, None) = &named {
+            // A zip stands for its one data export; of several, the call names one.
+            let members = self.session.data_members(zip).map_err(|e| self.open_error(e))?;
+            let [one] = members.as_slice() else {
+                return Err(ToolError::refusal(
+                    Refusal::Ambiguous,
+                    format!("{zip} is a zip of {} data exports: name one", members.len()),
+                    self.names_or_retry(if members.is_empty() {
+                        self.session.registered()
+                    } else {
+                        members.clone()
+                    }),
+                )
+                .at("export"));
+            };
+            notes.push(format!("{export} holds one data export: read {one}"));
+            named = Named::Zip(zip.clone(), one.strip_prefix(&format!("{zip}/")).map(str::to_owned));
+        }
         let opening = self
             .session
             .open(&named, &self.session.import(ooxml_data::Format::Csv), self.cancel)
             .map_err(|e| self.open_error(e))?;
-        match (&named, opening.opened.as_slice()) {
-            (Named::Zip(_, None), [one]) => {
-                notes.push(format!("{export} holds one data export: read {}", one.export));
-                Ok(Arc::clone(one))
-            }
-            (Named::Zip(zip, None), many) => Err(ToolError::refusal(
-                Refusal::Ambiguous,
-                format!("{zip} is a zip of {} data exports: name one", many.len()),
-                WayOut::names(many.iter().map(|o| o.export.clone())).unwrap_or_else(|| WayOut::call(self.retry())),
-            )
-            .at("export")),
-            (_, [one, ..]) => {
-                notes.push(format!(
-                    "{export} opened with the default readings (data_open reads columns otherwise)"
-                ));
-                Ok(Arc::clone(one))
-            }
-            (_, []) => Err(ToolError::internal(format!("{export} opened nothing"), self.tool)),
-        }
+        let opened = opening
+            .opened
+            .first()
+            .cloned()
+            .ok_or_else(|| ToolError::internal(format!("{export} opened nothing"), self.tool))?;
+        notes.push(format!(
+            "{} opened with the default readings (data_open reads columns otherwise)",
+            opened.export
+        ));
+        Ok(opened)
     }
 
     /// An open refused, with its way out.
@@ -105,15 +120,12 @@ impl Call<'_> {
                     format!("{given:?} is not a registered export or zip member")
                 };
                 // With nothing registered, no call would work: the application's to fix.
-                let way_out = WayOut::names(names).unwrap_or_else(|| WayOut::call(self.retry()));
+                let way_out = self.names_or_retry(names);
                 ToolError::refusal(Refusal::NotFound, message, way_out).at("export")
             }
-            OpenError::NoMember { why, members } => ToolError::refusal(
-                Refusal::NotFound,
-                why,
-                WayOut::names(members).unwrap_or_else(|| WayOut::call(self.retry())),
-            )
-            .at("export"),
+            OpenError::NoMember { why, members } => {
+                ToolError::refusal(Refusal::NotFound, why, self.names_or_retry(members)).at("export")
+            }
             OpenError::TooManyMembers(members) => {
                 let first = members.first().cloned().unwrap_or_default();
                 ToolError::failure(
@@ -150,7 +162,7 @@ impl Call<'_> {
             OpenError::Archive(crate::archive::ArchiveError::Unreadable(why)) => ToolError::refusal(
                 Refusal::Refused,
                 format!("the zip cannot be read: {why}"),
-                WayOut::names(self.session.registered()).unwrap_or_else(|| WayOut::call(self.retry())),
+                self.names_or_retry(self.session.registered()),
             )
             .at("export"),
             OpenError::Data(export, error) => self.data_error(&export, &error),
@@ -171,7 +183,7 @@ impl Call<'_> {
                 let way_out = if given {
                     WayOut::call(self.with(&["read", "decimal", "date_order", "header"], &[]))
                 } else {
-                    WayOut::names(self.session.registered()).unwrap_or_else(|| WayOut::call(self.retry()))
+                    self.names_or_retry(self.session.registered())
                 };
                 ToolError::refusal(Refusal::Refused, why, way_out).at("export")
             }
@@ -181,25 +193,24 @@ impl Call<'_> {
 
     /// A query refused: its field, the valid options, or the call that would work.
     pub(crate) fn query_error(&self, export: &str, error: QueryError) -> ToolError {
-        let names = |n: Vec<String>| WayOut::names(n).unwrap_or_else(|| WayOut::call(self.retry()));
         match error {
             QueryError::NoTable { name, tables } => ToolError::refusal(
                 Refusal::NotFound,
                 format!("{export} has no table {name:?}"),
-                names(tables),
+                self.names_or_retry(tables),
             )
             .at("table"),
             QueryError::NoColumn { table, column, columns } => ToolError::refusal(
                 Refusal::NotFound,
                 format!("no column {column:?} in table {table:?}"),
-                names(columns),
+                self.names_or_retry(columns),
             )
             .at(self.field_naming(&column))
             .with_detail("column", Value::from(column)),
             QueryError::WrongOp { column, op, kind, ops } => ToolError::refusal(
                 Refusal::InvalidArguments,
                 format!("{op} does not apply to column {column:?} ({kind})"),
-                names(ops.iter().map(|o| (*o).to_owned()).collect()),
+                self.names_or_retry(ops.iter().map(|o| (*o).to_owned()).collect()),
             )
             .at("where")
             .with_detail("column", Value::from(column))
@@ -329,7 +340,7 @@ impl DataSession {
             _ => ToolResult::failed(ToolError::refusal(
                 Refusal::InvalidArguments,
                 format!("{tool} is not a data tool"),
-                WayOut::names(TOOLS).unwrap_or_else(|| WayOut::call(call.retry())),
+                call.names_or_retry(TOOLS.map(str::to_owned).to_vec()),
             )),
         };
         result.app.tool = tool.to_owned();
