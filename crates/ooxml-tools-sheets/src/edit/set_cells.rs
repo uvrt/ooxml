@@ -33,6 +33,7 @@ use super::{edit_error, read_again, write_error, BookEdit, Head, Prepared, Refus
 use crate::args::{SetCellsCells, SetCellsExpect, XlsxSetCells};
 use crate::call::BookCall;
 use crate::markdown::cell_runs;
+use notes::NoteItem;
 use ooxml_markdown::runs::{plain, Run};
 use ooxml_sheets::address::{format_cell, parse_address, quote_sheet, Address, Kind};
 use ooxml_sheets::book::{
@@ -136,18 +137,15 @@ fn run(args: &XlsxSetCells, call: &BookCall<'_>) -> Result<ToolResult<Value>, To
         )
         .at("cells"));
     }
-    let raw = call.arguments.get("cells").and_then(Value::as_array);
-    let mut items = Vec::with_capacity(args.cells.len());
-    for (index, item) in args.cells.iter().enumerate() {
-        items.push(item_of(item, index, raw.and_then(|r| r.get(index)))?);
-    }
-    withheld(call, &items)?;
+    let (items, notes) = items_and_notes(args, call)?;
+    withheld(call, &items, &notes)?;
     let allocate = allocated(args)?;
     let Some(editor) = call.editor else {
         return Err(ToolError::internal("no editor for a workbook edit", WHERE));
     };
     let edit = SetCells {
         items,
+        notes,
         allocate,
         revision: args.revision,
         writes: Writes {
@@ -165,6 +163,9 @@ fn run(args: &XlsxSetCells, call: &BookCall<'_>) -> Result<ToolResult<Value>, To
     let mut summary = format!("Wrote {written} cell(s) ({changed} changed)");
     if changed > 0 {
         summary.push_str("; formula caches invalidated");
+    }
+    if let Some(notes) = data.get("notes").and_then(Value::as_object) {
+        summary.push_str(&notes_said(notes));
     }
     let mut done = Done::new(summary);
     if let Some(fixed) = data.get("fixed_height").and_then(Value::as_array) {
@@ -192,6 +193,47 @@ fn run(args: &XlsxSetCells, call: &BookCall<'_>) -> Result<ToolResult<Value>, To
     Ok(ToolResult::done(done))
 }
 
+/// The call's items with a value, and its notes (a note by a cell's address only).
+fn items_and_notes(args: &XlsxSetCells, call: &BookCall<'_>) -> Result<(Vec<Item>, Vec<NoteItem>), ToolError> {
+    let raw = call.arguments.get("cells").and_then(Value::as_array);
+    let mut items = Vec::with_capacity(args.cells.len());
+    let mut notes = Vec::new();
+    for (index, item) in args.cells.iter().enumerate() {
+        if let Some(comment) = &item.comment {
+            if is_keyed(&item.address) {
+                return Err(ToolError::refusal(
+                    Refusal::InvalidArguments,
+                    "a comment is written on a cell by its address, as Stock!B3: read the key's cell first",
+                    WayOut::one(Value::from("Stock!B3")),
+                )
+                .at(format!("cells[{index}].comment")));
+            }
+            notes.push(NoteItem::of(&item.address, comment));
+        }
+        if let Some(found) = item_of(item, index, raw.and_then(|r| r.get(index)))? {
+            items.push(found);
+        }
+    }
+    Ok((items, notes))
+}
+
+/// The summary's word on the notes written: how many added, replaced and removed.
+fn notes_said(notes: &Map<String, Value>) -> String {
+    let count = |name: &str| {
+        notes.get(name).and_then(Value::as_array).map_or(0, Vec::len)
+            + notes
+                .get(&format!("{name}_cut"))
+                .and_then(Value::as_u64)
+                .map_or(0, |n| usize::try_from(n).unwrap_or(usize::MAX))
+    };
+    format!(
+        "; notes: {} added, {} replaced, {} removed",
+        count("added"),
+        count("replaced"),
+        count("removed")
+    )
+}
+
 /// `n` with thousands separators (Python's `{n:,}`).
 pub(super) fn thousands(n: usize) -> String {
     let digits = n.to_string();
@@ -206,7 +248,7 @@ pub(super) fn thousands(n: usize) -> String {
 }
 
 /// One item checked for its form (0.1's `_address`, `_value`, `_expected`).
-fn item_of(item: &SetCellsCells, index: usize, raw: Option<&Value>) -> Result<Item, ToolError> {
+fn item_of(item: &SetCellsCells, index: usize, raw: Option<&Value>) -> Result<Option<Item>, ToolError> {
     if item.address.trim_matches(py_space).is_empty() {
         return Err(ToolError::refusal(
             Refusal::InvalidArguments,
@@ -228,6 +270,15 @@ fn item_of(item: &SetCellsCells, index: usize, raw: Option<&Value>) -> Result<It
         if set {
             given.push(name);
         }
+    }
+    if given.is_empty()
+        && item.comment.is_some()
+        && item.format.is_none()
+        && item.expect.is_none()
+        && item.expect_value.is_none()
+    {
+        // the cell's note alone
+        return Ok(None);
     }
     let [name] = given.as_slice() else {
         return Err(ToolError::refusal(
@@ -272,11 +323,11 @@ fn item_of(item: &SetCellsCells, index: usize, raw: Option<&Value>) -> Result<It
         }),
         shown: item.expect_value.clone(),
     });
-    Ok(Item {
+    Ok(Some(Item {
         address: item.address.clone(),
         given,
         expect,
-    })
+    }))
 }
 
 /// The rows the items allocate (`row`, 0.1's `_allocated`): each a value by a new key's
@@ -306,14 +357,15 @@ fn allocated(args: &XlsxSetCells) -> Result<Vec<Allocate>, ToolError> {
 
 /// Refuse a cell of a column the application withholds from the model (0.1's
 /// `_withheld`): an address that does not read is left to the plan.
-fn withheld(call: &BookCall<'_>, items: &[Item]) -> Result<(), ToolError> {
-    let mut refused = Vec::new();
-    for item in items {
-        let Some((sheet, cell)) = cell_of(call.book, call.regions, &item.address) else {
+fn withheld(call: &BookCall<'_>, items: &[Item], notes: &[NoteItem]) -> Result<(), ToolError> {
+    let mut refused: Vec<String> = Vec::new();
+    let addresses = items.iter().map(|i| &i.address).chain(notes.iter().map(|n| &n.address));
+    for address in addresses {
+        let Some((sheet, cell)) = cell_of(call.book, call.regions, address) else {
             continue;
         };
-        if call.regions.withheld(&sheet.name).iter().any(|a| a.contains(cell)) {
-            refused.push(item.address.clone());
+        if call.regions.withheld(&sheet.name).iter().any(|a| a.contains(cell)) && !refused.contains(address) {
+            refused.push(address.clone());
         }
     }
     if refused.is_empty() {
@@ -353,6 +405,8 @@ fn cell_of<'w>(
 /// The call's writes, worked out on the head.
 struct SetCells<'a> {
     items: Vec<Item>,
+    /// The cells' notes (`comment`), written after the values in the same step.
+    notes: Vec<NoteItem>,
     /// The rows the items allocate to new keys.
     allocate: Vec<Allocate>,
     revision: Option<i64>,
@@ -376,12 +430,23 @@ impl BookEdit for SetCells<'_> {
     fn prepare(&self, head: &Head<'_>) -> Result<Prepared, ToolError> {
         self.check_revision(head)?;
         let writer = Writes::writer(head, head.package.clone())?;
-        self.writes.prepare(
+        let prepared = self.writes.prepare(
             head,
             writer,
             |writer, refusals| self.targets(head, writer, refusals),
             |code, first| self.way_out(code, first),
-        )
+        )?;
+        if self.notes.is_empty() {
+            return Ok(prepared);
+        }
+        let guards = Guards::new(head, self.writes.policies, self.writes.doc)?;
+        let mut refusals = Refusals::default();
+        let limit = self.writes.limit.max(1);
+        let prepared = notes::write_notes(head, &guards, &self.notes, limit, prepared, &mut refusals)?;
+        match refusals.error(|code, first| self.way_out(code, first)) {
+            Some(error) => Err(error),
+            None => Ok(prepared),
+        }
     }
 }
 
@@ -1519,5 +1584,6 @@ fn sheets_error(error: SheetsError) -> ToolError {
     write_error(error, WHERE)
 }
 
+mod notes;
 #[cfg(test)]
 mod tests;

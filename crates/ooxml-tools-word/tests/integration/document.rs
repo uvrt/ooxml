@@ -70,6 +70,9 @@ fn args() -> SetProperties {
         language: None,
         subject: None,
         clear: None,
+        custom: None,
+        refresh_pivots: None,
+        pivots: None,
     }
 }
 

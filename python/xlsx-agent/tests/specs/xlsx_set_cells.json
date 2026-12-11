@@ -1,5 +1,5 @@
 {
- "description": "Write cells, typed: each item an address and exactly one of text (always literal, =x too), number, bool, date (YYYY-MM-DD, YYYY-MM-DD hh:mm[:ss] or hh:mm; a General cell gets Excel's format, a number format needs format), formula (=D10*2), blank or markdown. One step; any refusal changes nothing. Afterwards every formula value reads cache invalidated: Excel recalculates on open. describe's writable is all you may write.",
+ "description": "Write cells, typed: each item an address and exactly one of text (always literal, =x too), number, bool, date (YYYY-MM-DD, YYYY-MM-DD hh:mm[:ss] or hh:mm; a General cell gets Excel's format, a number format needs format), formula (=D10*2), blank or markdown, and/or comment (the cell's note). One step; any refusal changes nothing. Afterwards every formula value reads cache invalidated: Excel recalculates on open. describe's writable is all you may write.",
  "input_schema": {
   "additionalProperties": false,
   "properties": {
@@ -18,6 +18,23 @@
       },
       "bool": {
        "type": "boolean"
+      },
+      "comment": {
+       "additionalProperties": false,
+       "description": "The cell's note, with or without a value; text \"\" removes it.",
+       "properties": {
+        "author": {
+         "description": "Default: the note's own (new: none).",
+         "type": "string"
+        },
+        "text": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "text"
+       ],
+       "type": "object"
       },
       "date": {
        "type": "string"

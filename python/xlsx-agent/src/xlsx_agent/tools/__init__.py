@@ -56,10 +56,10 @@ GROUPS = [*shared.GROUPS,
                     "per row by key, as a dataset traced to the cells judged.")]
 
 #: The workbook tools and the shared tools offered for workbooks, in the order they are
-#: offered (xlsx-agent 0.1's).
+#: offered (xlsx-agent 0.1's; ``set_properties`` since round 61).
 ORDER = (
     "open_document", "close_document", "undo", "batch", "read_blob", "read_batch", "describe",
-    "find_text", "save_document", "xlsx_read", "xlsx_profile", "xlsx_query", "xlsx_derive",
+    "find_text", "save_document", "set_properties", "xlsx_read", "xlsx_profile", "xlsx_query", "xlsx_derive",
     "xlsx_compare", "xlsx_validate_data", "xlsx_set_cells", "xlsx_write_table", "xlsx_manage_sheets",
     "xlsx_format", "xlsx_trace", "xlsx_record_values",
 )
@@ -67,7 +67,7 @@ ORDER = (
 #: The shared tools a workbook's calls of run on the host (``open_document``,
 #: ``close_document``, ``undo``, ``batch``, ``read_blob`` and ``read_batch`` are the session's
 #: own).
-SHARED = ("describe", "find_text", "save_document")
+SHARED = ("describe", "find_text", "save_document", "set_properties")
 
 
 def _tools() -> list[Any]:

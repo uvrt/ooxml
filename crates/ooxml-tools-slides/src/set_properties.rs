@@ -33,6 +33,11 @@ pub fn set_properties(args: &SetProperties, call: &DeckCall<'_>) -> ToolResult<V
 }
 
 fn properties_set(args: &SetProperties, call: &DeckCall<'_>) -> Result<Done<Value>, ToolError> {
+    if let Some(field) = args.workbook_only() {
+        let message = format!("{field} is for workbooks; a deck's set_properties sets title, author or language");
+        let way_out = WayOut::call(retry(call, field, None));
+        return Err(ToolError::refusal(Refusal::InvalidArguments, message, way_out).at(field));
+    }
     if args.subject.is_some() {
         let message = "a deck has no subject property here; set title, author or language";
         let way_out = WayOut::names(SETS).unwrap_or_else(|| WayOut::call(retry(call, "subject", None)));

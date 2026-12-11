@@ -10,39 +10,20 @@
 use crate::new_parts::{a, p, REL};
 use crate::SlidesError;
 use ooxml_opc::name::rels_for;
+use ooxml_opc::properties::{self, core_element, core_part, CORE_NS, REL_CUSTOM, XSI};
 use ooxml_opc::release::{release, removed_keeping_layout, Released};
-use ooxml_opc::write::{unused_name, with_override, with_relationship};
 use ooxml_opc::Package;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::{Atom, Element, NamespaceDecl, Tree};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-/// The core properties' namespaces, as 0.1 declares them on a new part.
-const CORE_NS: [(&str, &str); 5] = [
-    (
-        "cp",
-        "http://schemas.openxmlformats.org/package/2006/metadata/core-properties",
-    ),
-    ("dc", "http://purl.org/dc/elements/1.1/"),
-    ("dcterms", "http://purl.org/dc/terms/"),
-    ("dcmitype", "http://purl.org/dc/dcmitype/"),
-    ("xsi", XSI),
-];
-/// XML Schema instances' namespace (`xsi:type`).
-const XSI: &str = "http://www.w3.org/2001/XMLSchema-instance";
-/// The package relationship to the core properties.
-const REL_CORE: &str = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties";
-/// The core properties' content type.
-const CT_CORE: &str = "application/vnd.openxmlformats-package.core-properties+xml";
 /// The extended properties' namespaces.
 const APP_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties";
 const VT_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes";
 
 /// The package relationship to the extended properties.
 const REL_APP: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties";
-/// The package relationship to the custom properties.
-const REL_CUSTOM: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties";
 /// The package relationship to the thumbnail.
 const REL_THUMBNAIL: &str = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail";
 /// The presentation's custom XML data (a document library's columns, the document
@@ -67,101 +48,22 @@ const PARTS_CLEARED: [(bool, &str, &str); 4] = [
     (true, REL_REVISION, "revision_info"),
 ];
 
-/// A core property's element, `cp:revision`, `dc:title`... (`prefix:local`, one of [`CORE_NS`]).
-fn core_element(tag: &str) -> Owned {
-    let (prefix, local) = tag.split_once(':').unwrap_or(("cp", tag));
-    let namespace = CORE_NS.iter().find(|(p, _)| *p == prefix).map(|(_, n)| *n);
-    Owned::named(Some(prefix), local, namespace)
-}
-
-/// Whether `element` is the core property `tag`.
-fn is_tag(element: &Element, tag: &str) -> bool {
-    let wanted = core_element(tag);
-    element.name().local() == wanted.local() && element.name().namespace() == wanted.name().namespace()
-}
-
-/// The core properties' part, where the package relates one it has.
-fn core_part(package: &Package) -> Result<Option<String>, SlidesError> {
-    Ok(package
-        .relationships("")?
-        .iter()
-        .filter(|r| r.rel_type == REL_CORE && !r.external)
-        .filter_map(|r| r.target_part.clone())
-        .find(|p| package.has_part(p)))
-}
-
 /// The core property `tag`'s text (empty where the element is empty), `None` where there is
-/// none (0.1's `CoreProperties.get`).
+/// none (0.1's `CoreProperties.get`; [`ooxml_opc::properties::core_text`]).
 ///
 /// # Errors
 /// The package's, where a part is not XML.
 pub fn core_text(package: &Package, tag: &str) -> Result<Option<String>, SlidesError> {
-    let Some(part) = core_part(package)? else {
-        return Ok(None);
-    };
-    let Some(tree) = package.tree(&part)? else {
-        return Ok(None);
-    };
-    let found = tree
-        .root()
-        .child_elements()
-        .find(|e| is_tag(e, tag))
-        .map(|e| ooxml_xml::view::text(e));
-    Ok(found)
+    Ok(properties::core_text(package, tag)?)
 }
 
-/// `package` with each core property of `changes` set in turn: `None` takes it out, a value
-/// replaces its text where it is there and adds it last otherwise (`dcterms:` ones dated
-/// W3CDTF); a part made where the package has none (0.1's `CoreProperties.set`).
+/// `package` with each core property of `changes` set in turn (0.1's `CoreProperties.set`;
+/// [`ooxml_opc::properties::with_core`]).
 ///
 /// # Errors
 /// The package's, where a part is not XML.
 pub fn with_core(package: &Package, changes: &[(&str, Option<&str>)]) -> Result<Package, SlidesError> {
-    let (mut package, part) = match core_part(package)? {
-        Some(part) => (package.clone(), part),
-        None => {
-            let part = if package.has_part("docProps/core.xml") {
-                unused_name(package, "docProps/core{n}.xml")
-            } else {
-                "docProps/core.xml".to_owned()
-            };
-            let root = CORE_NS
-                .iter()
-                .fold(core_element("cp:coreProperties"), |r, (p, n)| r.declaring(p, n));
-            let made = package.with_new_tree(&part, Tree::from_root(Arc::new(root.close())));
-            let made = with_override(&made, &part, CT_CORE)?;
-            (with_relationship(&made, "", REL_CORE, &part)?.0, part)
-        }
-    };
-    let tree = package
-        .tree(&part)?
-        .ok_or_else(|| SlidesError::Unwritable(format!("{part} is not XML")))?;
-    let mut root = Owned::open(tree.root());
-    for (tag, value) in changes {
-        let found = root
-            .elements()
-            .into_iter()
-            .find(|(place, _)| root.read(*place).is_some_and(|e| is_tag(&e, tag)))
-            .map(|(place, _)| place);
-        let Some(value) = value else {
-            if let Some(place) = found {
-                root.remove(place);
-            }
-            continue;
-        };
-        let mut node = match found {
-            Some(place) => root.remove(place).map(|n| (place, n)),
-            None => None,
-        };
-        let (place, element) = node.take().unwrap_or_else(|| (root.len(), core_element(tag)));
-        let mut element = element.with_text(value);
-        if tag.starts_with("dcterms:") {
-            element.set_ns_attr(("xsi", XSI), "type", "dcterms:W3CDTF");
-        }
-        root.insert(place, element);
-    }
-    package = package.with_tree(&part, tree.with_root(Arc::new(root.close())))?;
-    Ok(package)
+    Ok(properties::with_core(package, changes)?)
 }
 
 /// A new deck's core properties: its title (empty where none), the author as creator and last

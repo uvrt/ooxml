@@ -1,4 +1,5 @@
-//! Owns: `xlsx_set_cells`'s definition (xlsx-agent 0.1.43's, byte-equal).
+//! Owns: `xlsx_set_cells`'s definition (xlsx-agent 0.1.43's, with round 61's `comment`:
+//! decision xlsx-cell-notes-2026-12-11).
 //!
 //! Must not: hold a handler.
 
@@ -14,6 +15,15 @@ pub enum SetCellsExpect {
     Bool,
     Error,
     Formula,
+}
+
+/// A cell's note (round 61, #9): its text ("" removes it) and author.
+#[allow(missing_docs)]
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+pub struct SetCellsComment {
+    pub text: String,
+    /// Default: the note's own (new: none).
+    pub author: Option<String>,
 }
 
 /// One item of `xlsx_set_cells`'s `SetCellsCells`.
@@ -39,6 +49,8 @@ pub struct SetCellsCells {
     pub expect_value: Option<String>,
     /// New key (t:...): the free capacity row it starts in.
     pub row: Option<i64>,
+    /// The cell's note, with or without a value; text "" removes it.
+    pub comment: Option<SetCellsComment>,
 }
 
 /// `xlsx_set_cells`'s arguments.

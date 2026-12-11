@@ -9,7 +9,7 @@ use crate::args::{
 };
 use crate::call::Sheets;
 use ooxml_tools::Registrar;
-use ooxml_tools_shared::{Describe, FindText, SaveDocument};
+use ooxml_tools_shared::{Describe, FindText, SaveDocument, SetProperties};
 
 /// Every workbook tool, in the order xlsx-agent offers them (the session's own --
 /// `open_document`, `undo`, `batch`, `read_batch`... -- are the host's).
@@ -27,6 +27,7 @@ pub fn register(r: &mut impl Registrar<Sheets>) {
     r.edit::<XlsxWriteTable>(crate::edit::xlsx_write_table);
     r.edit::<XlsxManageSheets>(crate::edit::xlsx_manage_sheets);
     r.edit::<XlsxFormat>(crate::edit::xlsx_format);
+    r.edit::<SetProperties>(crate::edit::set_properties);
     r.read::<XlsxTrace>(crate::read::xlsx_trace);
     r.read::<XlsxRecordValues>(crate::read::xlsx_record_values);
 }
