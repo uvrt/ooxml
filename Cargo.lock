@@ -880,6 +880,7 @@ dependencies = [
  "blake3",
  "lz4_flex",
  "ooxml-numfmt",
+ "regex",
  "ruzstd",
  "serde",
  "serde_json",
