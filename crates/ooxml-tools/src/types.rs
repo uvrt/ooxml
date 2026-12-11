@@ -9,6 +9,7 @@
 //! Must not: validate. Reading runs after [`crate::validate`], so a value of the wrong
 //! shape here is a fault of the tool contract ([`ArgError`]), never the model's.
 
+use crate::arg_path::ArgPath;
 use crate::error::ToolError;
 use crate::intent::Accepted;
 use crate::schema::{Kind, NumberNode, Schema, StringNode};
@@ -27,11 +28,12 @@ pub struct ArgError {
 }
 
 impl ArgError {
-    /// A value at `at` that is not `wanted`.
+    /// A value at `at` (a path, written out here) that is not `wanted`.
     #[must_use]
-    pub fn new(at: &str, wanted: &'static str) -> Self {
+    pub fn new(at: impl std::fmt::Display, wanted: &'static str) -> Self {
+        let at = at.to_string();
         Self {
-            at: if at.is_empty() { "arguments".into() } else { at.into() },
+            at: if at.is_empty() { "arguments".into() } else { at },
             wanted,
         }
     }
@@ -51,11 +53,29 @@ pub trait ArgType: Sized {
         Self::schema()
     }
 
-    /// The value read from validated JSON.
+    /// The value read from validated JSON at `at` (written out only for an error).
     ///
     /// # Errors
     /// [`ArgError`] when the value does not have the type's shape.
-    fn from_arg(value: &Value, at: &str) -> Result<Self, ArgError>;
+    fn from_arg_at(value: &Value, at: ArgPath<'_>) -> Result<Self, ArgError>;
+
+    /// The value read from validated JSON at the written path `at` (`""`: the whole
+    /// arguments).
+    ///
+    /// # Errors
+    /// [`ArgError`] when the value does not have the type's shape.
+    fn from_arg(value: &Value, at: &str) -> Result<Self, ArgError> {
+        Self::from_arg_at(value, ArgPath::Text(at))
+    }
+
+    /// The value read from a validated object `map` at `at`: a derived struct reads its
+    /// fields in place; any other type, the object as a value.
+    ///
+    /// # Errors
+    /// [`ArgError`] when the object does not have the type's shape.
+    fn from_object(map: &Map<String, Value>, at: ArgPath<'_>) -> Result<Self, ArgError> {
+        Self::from_arg_at(&Value::Object(map.clone()), at)
+    }
 
     /// The problems of attributes that do not fit their fields, in this type and the
     /// types it holds (a derived struct's; none for the others).
@@ -68,7 +88,7 @@ pub trait ArgType: Sized {
     ///
     /// # Errors
     /// [`ArgError`] for a required type.
-    fn absent(at: &str) -> Result<Self, ArgError> {
+    fn absent(at: ArgPath<'_>) -> Result<Self, ArgError> {
         Err(ArgError::new(at, "given"))
     }
 }
@@ -109,7 +129,7 @@ pub trait ToolArgs: ArgType {
             mut notes,
         } = spec.accept(arguments)?;
         notes.extend(spec.ignored_for(kind, &mut arguments));
-        let read = Self::from_arg(&Value::Object(arguments), "")
+        let read = Self::from_object(&arguments, ArgPath::ROOT)
             .map_err(|e| ToolError::internal(e.to_string(), &format!("{}:arguments", spec.name)))?;
         Ok((read, notes))
     }
@@ -132,7 +152,7 @@ impl ArgType for String {
         Schema::string()
     }
 
-    fn from_arg(value: &Value, at: &str) -> Result<Self, ArgError> {
+    fn from_arg_at(value: &Value, at: ArgPath<'_>) -> Result<Self, ArgError> {
         value
             .as_str()
             .map(str::to_owned)
@@ -145,7 +165,7 @@ impl ArgType for bool {
         Schema::new(Kind::Boolean)
     }
 
-    fn from_arg(value: &Value, at: &str) -> Result<Self, ArgError> {
+    fn from_arg_at(value: &Value, at: ArgPath<'_>) -> Result<Self, ArgError> {
         value.as_bool().ok_or_else(|| ArgError::new(at, "a boolean"))
     }
 }
@@ -155,7 +175,7 @@ impl ArgType for i64 {
         Schema::new(Kind::Integer(NumberNode::default()))
     }
 
-    fn from_arg(value: &Value, at: &str) -> Result<Self, ArgError> {
+    fn from_arg_at(value: &Value, at: ArgPath<'_>) -> Result<Self, ArgError> {
         value.as_i64().ok_or_else(|| ArgError::new(at, "a whole number"))
     }
 }
@@ -165,7 +185,7 @@ impl ArgType for f64 {
         Schema::new(Kind::Number(NumberNode::default()))
     }
 
-    fn from_arg(value: &Value, at: &str) -> Result<Self, ArgError> {
+    fn from_arg_at(value: &Value, at: ArgPath<'_>) -> Result<Self, ArgError> {
         value.as_f64().ok_or_else(|| ArgError::new(at, "a number"))
     }
 }
@@ -177,7 +197,7 @@ impl ArgType for PyNumber {
         f64::schema()
     }
 
-    fn from_arg(value: &Value, at: &str) -> Result<Self, ArgError> {
+    fn from_arg_at(value: &Value, at: ArgPath<'_>) -> Result<Self, ArgError> {
         let number = value.as_number().ok_or_else(|| ArgError::new(at, "a number"))?;
         if let Some(int) = number.as_i64() {
             return Ok(Self::Int(int.into()));
@@ -199,7 +219,7 @@ impl ArgType for Map<String, Value> {
         Schema::new(Kind::Free)
     }
 
-    fn from_arg(value: &Value, at: &str) -> Result<Self, ArgError> {
+    fn from_arg_at(value: &Value, at: ArgPath<'_>) -> Result<Self, ArgError> {
         value.as_object().cloned().ok_or_else(|| ArgError::new(at, "an object"))
     }
 }
@@ -221,14 +241,14 @@ impl<T: ArgType> ArgType for Option<T> {
         schema
     }
 
-    fn from_arg(value: &Value, at: &str) -> Result<Self, ArgError> {
+    fn from_arg_at(value: &Value, at: ArgPath<'_>) -> Result<Self, ArgError> {
         if value.is_null() {
             return Ok(None);
         }
-        T::from_arg(value, at).map(Some)
+        T::from_arg_at(value, at).map(Some)
     }
 
-    fn absent(_at: &str) -> Result<Self, ArgError> {
+    fn absent(_at: ArgPath<'_>) -> Result<Self, ArgError> {
         Ok(None)
     }
 }
@@ -242,12 +262,12 @@ impl<T: ArgType> ArgType for Vec<T> {
         T::definition_problems()
     }
 
-    fn from_arg(value: &Value, at: &str) -> Result<Self, ArgError> {
+    fn from_arg_at(value: &Value, at: ArgPath<'_>) -> Result<Self, ArgError> {
         let items = value.as_array().ok_or_else(|| ArgError::new(at, "an array"))?;
         items
             .iter()
             .enumerate()
-            .map(|(i, item)| T::from_arg(item, &format!("{at}[{i}]")))
+            .map(|(i, item)| T::from_arg_at(item, at.index(i)))
             .collect()
     }
 }
@@ -270,7 +290,7 @@ impl<const MIN: i64> ArgType for IntOrStr<MIN> {
         }))
     }
 
-    fn from_arg(value: &Value, at: &str) -> Result<Self, ArgError> {
+    fn from_arg_at(value: &Value, at: ArgPath<'_>) -> Result<Self, ArgError> {
         match value {
             Value::String(text) => Ok(Self::Str(text.clone())),
             Value::Number(n) => n
@@ -300,7 +320,7 @@ impl ArgType for NumOrStr {
         }))
     }
 
-    fn from_arg(value: &Value, at: &str) -> Result<Self, ArgError> {
+    fn from_arg_at(value: &Value, at: ArgPath<'_>) -> Result<Self, ArgError> {
         match value {
             Value::String(text) => Ok(Self::Str(text.clone())),
             Value::Number(n) => n.as_f64().map(Self::Num).ok_or_else(|| ArgError::new(at, "a number")),

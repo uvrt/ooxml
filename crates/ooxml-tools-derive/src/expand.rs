@@ -62,11 +62,18 @@ pub fn tool_args(input: &DeriveInput) -> syn::Result<TokenStream> {
                 problems
             }
 
-            fn from_arg(
+            fn from_arg_at(
                 value: &::ooxml_tools::serde_json::Value,
-                at: &str,
+                at: ::ooxml_tools::ArgPath<'_>,
             ) -> ::std::result::Result<Self, ::ooxml_tools::ArgError> {
                 let map = ::ooxml_tools::support::object(value, at)?;
+                <Self as ::ooxml_tools::ArgType>::from_object(map, at)
+            }
+
+            fn from_object(
+                map: &::ooxml_tools::serde_json::Map<::std::string::String, ::ooxml_tools::serde_json::Value>,
+                at: ::ooxml_tools::ArgPath<'_>,
+            ) -> ::std::result::Result<Self, ::ooxml_tools::ArgError> {
                 ::std::result::Result::Ok(Self { #(#readers),* })
             }
         }
@@ -275,9 +282,9 @@ pub fn arg_enum(input: &DeriveInput) -> syn::Result<TokenStream> {
                 ::ooxml_tools::schema::Schema::one_of(<Self as ::ooxml_tools::ArgEnum>::VALUES)
             }
 
-            fn from_arg(
+            fn from_arg_at(
                 value: &::ooxml_tools::serde_json::Value,
-                at: &str,
+                at: ::ooxml_tools::ArgPath<'_>,
             ) -> ::std::result::Result<Self, ::ooxml_tools::ArgError> {
                 value
                     .as_str()

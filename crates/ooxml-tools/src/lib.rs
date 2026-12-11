@@ -43,6 +43,7 @@
 //! ```
 #![forbid(unsafe_code)]
 
+mod arg_path;
 pub mod assets;
 pub mod blobs;
 mod changed_meanwhile;
@@ -78,6 +79,7 @@ mod types;
 mod validate;
 pub mod written;
 
+pub use arg_path::ArgPath;
 pub use changed_meanwhile::Meanwhile;
 pub use difflib::close_matches;
 pub use error::{ErrorCode, Failure, Refusal, ToolError, TryCall, WayOut};

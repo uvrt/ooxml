@@ -4,7 +4,7 @@
 
 use ooxml_tools::schema::Schema;
 use ooxml_tools::serde_json::Value;
-use ooxml_tools::{ArgError, ArgType, ToolArgs};
+use ooxml_tools::{ArgError, ArgPath, ArgType, ToolArgs};
 
 /// One item of `xlsx_write_table`'s `WriteTableRows`.
 #[allow(missing_docs)]
@@ -34,7 +34,7 @@ impl ArgType for Rows {
         <Vec<Vec<WriteTableRows>>>::definition_problems()
     }
 
-    fn from_arg(value: &Value, at: &str) -> Result<Self, ArgError> {
+    fn from_arg_at(value: &Value, at: ArgPath<'_>) -> Result<Self, ArgError> {
         value
             .as_array()
             .map(|_| Rows)
