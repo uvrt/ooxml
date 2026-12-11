@@ -35,7 +35,9 @@ use crate::call::BookCall;
 use crate::markdown::cell_runs;
 use ooxml_markdown::runs::{plain, Run};
 use ooxml_sheets::address::{format_cell, parse_address, quote_sheet, Address, Kind};
-use ooxml_sheets::book::{decode_xstring, encode_xstring, format_language, needs_xstring, SheetEntry};
+use ooxml_sheets::book::{
+    decode_xstring, encode_xstring, format_language, needs_xstring, NumberFormat, SheetEntry, Styles,
+};
 use ooxml_sheets::cells::{day_serial, is_real_day};
 use ooxml_sheets::config::WritePolicy;
 use ooxml_sheets::formula::{shift, tokens, TokenKind};
@@ -46,6 +48,7 @@ use ooxml_tools::{Done, Failure, Refusal, ToolError, ToolResult, WayOut};
 use ooxml_xml::view::py_space;
 use serde_json::{Map, Value};
 use std::borrow::Cow;
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// The most cells one call writes.
@@ -596,6 +599,7 @@ impl Writes<'_> {
         let mut masters: Vec<(usize, ooxml_sheets::write::SharedGroup)> = Vec::new();
         let mut guarded = Guards::new(head, self.policies, self.doc)?;
         let mut labels = Labels::default();
+        let mut formats = DateFormats::default();
         // every address read first, as 0.1's plan reads them before it checks a cell
         for entry in targets(writer, refusals)? {
             let Target {
@@ -623,7 +627,9 @@ impl Writes<'_> {
             let Some((value, wrap)) = value_of(&entry.given, &label, refusals) else {
                 continue;
             };
-            let Some((value, style, format)) = self.dated(head, writer, &name, cell, value, &label, refusals)? else {
+            let Some((value, style, format)) =
+                self.dated(head, writer, &name, cell, value, &label, &mut formats, refusals)?
+            else {
                 continue;
             };
             if let Some(expect) = entry.expect {
@@ -655,17 +661,7 @@ impl Writes<'_> {
             if !guards(fact, &content, &mut write, refusals, self.replace_formulas) {
                 continue;
             }
-            if write.release {
-                if let Some(group) = writer.shared_group(&write.sheet, cell).map_err(sheets_error)? {
-                    if group.master == cell {
-                        masters.push((out.len(), group));
-                    } else {
-                        write.release = false;
-                    }
-                } else {
-                    write.release = false;
-                }
-            }
+            released(writer, &mut write, out.len(), &mut masters)?;
             out.push(write);
         }
         shifted_masters(&out, masters, refusals);
@@ -1171,6 +1167,7 @@ impl Writes<'_> {
         cell: Cell,
         value: Given,
         label: &str,
+        formats: &mut DateFormats,
         refusals: &mut Refusals,
     ) -> Result<Option<DatedValue>, ToolError> {
         let Given::Date(text, format) = value else {
@@ -1203,11 +1200,8 @@ impl Writes<'_> {
         }
         let style = writer.style(sheet, cell, true).map_err(sheets_error)?;
         let own = writer.style(sheet, cell, false).map_err(sheets_error)?;
-        let styles = head
-            .book
-            .styles(format_language(&head.settings.locale.language))
-            .map_err(sheets_error)?;
-        Ok(match dated::shows(moment, style, count, &styles) {
+        let found = formats.of(head, style)?;
+        Ok(match dated::shows(moment, style, count, found) {
             Ok(Dated::Format(format)) => Some((Given::Moment(moment), None, Some(format))),
             Ok(Dated::Keep) => Some((Given::Moment(moment), (style != own).then_some(style), None)),
             Err(_) if self.typed && count.is_some() => {
@@ -1218,6 +1212,54 @@ impl Writes<'_> {
                 None
             }
         })
+    }
+}
+
+/// A write that releases a shared formula, `at` in the plan: its group noted where the cell
+/// is the group's master; else it has none to release.
+fn released(
+    writer: &mut WorkbookWriter,
+    write: &mut Planned,
+    at: usize,
+    masters: &mut Vec<(usize, ooxml_sheets::write::SharedGroup)>,
+) -> Result<(), ToolError> {
+    if !write.release {
+        return Ok(());
+    }
+    match writer.shared_group(&write.sheet, write.cell).map_err(sheets_error)? {
+        Some(group) if group.master == write.cell => masters.push((at, group)),
+        _ => write.release = false,
+    }
+    Ok(())
+}
+
+/// The number formats one call's dates are checked against: the workbook's styles read
+/// once, and each cell format's number format classified once (the head's, which the call
+/// does not change).
+#[derive(Default)]
+struct DateFormats {
+    styles: Option<Styles>,
+    formats: HashMap<u32, NumberFormat>,
+}
+
+impl DateFormats {
+    /// The number format of the cell format `style`, as read in the locale's language.
+    fn of(&mut self, head: &Head<'_>, style: u32) -> Result<&NumberFormat, ToolError> {
+        let Self { styles, formats } = self;
+        match formats.entry(style) {
+            Entry::Occupied(found) => Ok(found.into_mut()),
+            Entry::Vacant(slot) => {
+                let styles = match styles {
+                    Some(styles) => styles,
+                    None => styles.insert(
+                        head.book
+                            .styles(format_language(&head.settings.locale.language))
+                            .map_err(sheets_error)?,
+                    ),
+                };
+                Ok(slot.insert(styles.format(i64::from(style))))
+            }
+        }
     }
 }
 
