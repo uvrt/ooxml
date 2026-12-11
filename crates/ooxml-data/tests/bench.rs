@@ -9,7 +9,7 @@
 //! The same job imports a made-up 1M x 12 CSV export, a made-up nested NDJSON export of
 //! 100,000 parents with child and grandchild arrays, a made-up CSV export of 200,000
 //! rows with a column of JSON, and a made-up `;` export of 224,000 rows written for a locale
-//! with a decimal comma, with their times and peak memory as limits.
+//! with a decimal comma, with their CPU times and peak memory as limits.
 //!
 //! The queries of the step-5 tools run on the 224,000-row export (`query_child`), each case
 //! with its time and peak memory as limits: its groups, its join with a made-up 5,000-row
@@ -254,31 +254,33 @@ fn a_million_rows_by_twelve_columns() {
     import(&scratch);
 }
 
-/// An import of the made-up 1M x 12 CSV export from a path: 1.5x of the slower of the
-/// first two CI runs (1.50 s on 851239254, 2.14 s on e268b0ac6; main, 2026-12-10).
-const IMPORT_S: f64 = 3.2;
+/// The import limits are on the importing process's CPU time, which a busy shared runner
+/// changes far less than the wall time: 2.5x the slower of two CI runs (r61-close,
+/// 2026-12-11: runs 48804695752 on 6119699b1 and 48805659499 on 424d460aa; the import is
+/// one thread, its CPU time within 5% of its wall time). The wall time is printed beside
+/// it, with no limit.
+///
+/// The 1M x 12 CSV export (2.43 s and 1.62 s of CPU).
+const IMPORT_CPU_S: f64 = 6.1;
 /// The import's peak resident memory, in a fresh process: 1.5x of CI's 38.3 MB.
 const IMPORT_PEAK_MB: f64 = 60.0;
-/// An import of the made-up nested NDJSON export (100,000 parents) from a path: 1.5x of
-/// CI's first run (1.77 s on 6a477ba03).
-const NESTED_S: f64 = 2.7;
+/// The nested NDJSON export, 100,000 parents (2.13 s and 1.45 s).
+const NESTED_CPU_S: f64 = 5.3;
 /// The nested import's peak resident memory, in a fresh process: 1.5x of CI's 25.6 MB.
 const NESTED_PEAK_MB: f64 = 39.0;
 /// The nested export's parents.
 const NESTED_PARENTS: usize = 100_000;
 
-/// An import of the made-up CSV export with a JSON column (200,000 rows) from a path: 1.5x
-/// of CI's first run (2.69 s on e2315375f).
-const CELLS_S: f64 = 4.0;
+/// The CSV export with a JSON column, 200,000 rows (2.85 s and 1.92 s).
+const CELLS_CPU_S: f64 = 7.1;
 /// Its peak resident memory, in a fresh process: 1.5x of CI's 28.9 MB.
 const CELLS_PEAK_MB: f64 = 43.0;
 /// The rows of the CSV export with a JSON column.
 const CELLS_ROWS: usize = 200_000;
 
-/// An import of the made-up export written for a locale (224,000 rows x 8 columns, `;`,
-/// decimal commas, dates day first: the team's largest export) from a path: 1.5x of the
-/// slower of two CI runs (0.438 s and 0.376 s on 4ede818f7).
-const LOCALE_S: f64 = 0.66;
+/// The export written for a locale (224,000 rows x 8 columns, `;`, decimal commas, dates
+/// day first: the team's largest export; 0.44 s and 0.33 s).
+const LOCALE_CPU_S: f64 = 1.1;
 /// Its peak resident memory, in a fresh process: 1.5x of CI's 16.4 MB.
 const LOCALE_PEAK_MB: f64 = 25.0;
 /// The rows of the export written for a locale.
@@ -311,8 +313,9 @@ fn import(scratch: &Scratch) {
     bench("import_export_mb", mb, "MB", None);
     let text = child(scratch, "import_child");
     let value = |name: &str| value_of(&text, name);
-    let seconds = value("IMPORT_S").unwrap();
-    bench("import_s", seconds, "s", Some(IMPORT_S));
+    bench("import_s", value("IMPORT_S").unwrap(), "s", None);
+    let cpu = value("IMPORT_CPU_S").unwrap();
+    bench("import_cpu_s", cpu, "s", Some(IMPORT_CPU_S));
     bench("import_reuse_ms", value("REUSE_MS").unwrap(), "ms", None);
     bench("import_ndjson_100k_s", value("NDJSON_S").unwrap(), "s", None);
     let peak = value("PEAK_MB");
@@ -320,7 +323,10 @@ fn import(scratch: &Scratch) {
         Some(mb) => bench("import_peak_rss_mb", mb, "MB", Some(IMPORT_PEAK_MB)),
         None => println!("BENCH import_peak_rss_mb: not measured (no /proc)"),
     }
-    assert!(seconds <= IMPORT_S, "the import took {seconds} s, past {IMPORT_S} s");
+    assert!(
+        cpu <= IMPORT_CPU_S,
+        "the import took {cpu} s of CPU, past {IMPORT_CPU_S} s"
+    );
     if let Some(mb) = peak {
         assert!(
             mb <= IMPORT_PEAK_MB,
@@ -332,23 +338,36 @@ fn import(scratch: &Scratch) {
         scratch,
         "nested",
         "nested.ndjson",
-        "NESTED_S",
-        (NESTED_S, NESTED_PEAK_MB),
+        "NESTED",
+        (NESTED_CPU_S, NESTED_PEAK_MB),
     );
-    timed_import(scratch, "cells", "cells.csv", "CELLS_S", (CELLS_S, CELLS_PEAK_MB));
-    timed_import(scratch, "locale", "locale.csv", "LOCALE_S", (LOCALE_S, LOCALE_PEAK_MB));
+    timed_import(scratch, "cells", "cells.csv", "CELLS", (CELLS_CPU_S, CELLS_PEAK_MB));
+    timed_import(
+        scratch,
+        "locale",
+        "locale.csv",
+        "LOCALE",
+        (LOCALE_CPU_S, LOCALE_PEAK_MB),
+    );
     query_bench(scratch);
 }
 
-/// The import of the export `file` by the child `<name>_child`, which prints its time as
-/// `key`: its time and peak memory against `limits` (seconds, MB).
+/// The import of the export `file` by the child `<name>_child`, which prints its wall and
+/// CPU time as `<key>_S` and `<key>_CPU_S`: its CPU time and peak memory against `limits`
+/// (seconds, MB).
 fn timed_import(scratch: &Scratch, name: &str, file: &str, key: &str, limits: (f64, f64)) {
     let (limit_s, limit_mb) = limits;
     let mb = std::fs::metadata(scratch.0.join(file)).unwrap().len() as f64 / 1048576.0;
     bench(&format!("{name}_export_mb"), mb, "MB", None);
     let text = child(scratch, &format!("{name}_child"));
-    let seconds = value_of(&text, key).unwrap();
-    bench(&format!("{name}_import_s"), seconds, "s", Some(limit_s));
+    bench(
+        &format!("{name}_import_s"),
+        value_of(&text, &format!("{key}_S")).unwrap(),
+        "s",
+        None,
+    );
+    let cpu = value_of(&text, &format!("{key}_CPU_S")).unwrap();
+    bench(&format!("{name}_import_cpu_s"), cpu, "s", Some(limit_s));
     for table in text.lines().filter_map(|l| l.strip_prefix("TABLE ")) {
         println!("BENCH {name} table {table}");
     }
@@ -358,8 +377,8 @@ fn timed_import(scratch: &Scratch, name: &str, file: &str, key: &str, limits: (f
         None => println!("BENCH {name}_peak_rss_mb: not measured (no /proc)"),
     }
     assert!(
-        seconds <= limit_s,
-        "the {name} import took {seconds} s, past {limit_s} s"
+        cpu <= limit_s,
+        "the {name} import took {cpu} s of CPU, past {limit_s} s"
     );
     if let Some(mb) = peak {
         assert!(
@@ -395,6 +414,26 @@ fn peak_mb() -> Option<f64> {
     Some(kb / 1024.0)
 }
 
+/// The process's CPU time so far, in seconds, every thread's: /proc's ticks on Linux,
+/// `ps` elsewhere.
+fn cpu_s() -> f64 {
+    if let Ok(stat) = std::fs::read_to_string("/proc/self/stat") {
+        // the fields after the command's closing parenthesis: utime and stime are 14 and 15
+        let rest = stat.rsplit_once(')').map_or("", |(_, r)| r);
+        let fields: Vec<&str> = rest.split_whitespace().collect();
+        let ticks = |i: usize| fields.get(i).and_then(|f| f.parse::<f64>().ok()).unwrap_or(0.0);
+        return (ticks(11) + ticks(12)) / 100.0;
+    }
+    let out = std::process::Command::new("ps")
+        .args(["-o", "time=", "-p", &std::process::id().to_string()])
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&out.stdout)
+        .trim()
+        .split(':')
+        .fold(0.0, |acc, part| acc * 60.0 + part.parse::<f64>().unwrap_or(0.0))
+}
+
 /// `import`'s child process: imports the export, then again (a reuse), then the NDJSON,
 /// and prints the times and its peak memory. Does nothing unless `OOXML_DATA_BENCH_IMPORT`
 /// names a scratch directory.
@@ -407,9 +446,9 @@ fn import_child() {
     let dir = std::path::PathBuf::from(dir);
     let cache = ooxml_data::CacheDir::new(dir.join("imports"), Limits::default()).unwrap();
     let csv = ooxml_data::Import::new(ooxml_data::Format::Csv);
-    let start = Instant::now();
+    let (start, cpu) = (Instant::now(), cpu_s());
     let imported = cache.import_path(&dir.join("export.csv"), &csv).unwrap();
-    let seconds = start.elapsed().as_secs_f64();
+    let (seconds, cpu) = (start.elapsed().as_secs_f64(), cpu_s() - cpu);
     let peak = peak_mb();
     assert_eq!(
         (imported.origin, imported.store.root().rows()),
@@ -425,7 +464,7 @@ fn import_child() {
     let lines = cache.import_path(&dir.join("export.ndjson"), &json).unwrap();
     assert_eq!(lines.store.root().rows(), 100_000);
     let ndjson = start.elapsed().as_secs_f64();
-    println!("\nIMPORT_S {seconds}\nREUSE_MS {reuse}\nNDJSON_S {ndjson}");
+    println!("\nIMPORT_S {seconds}\nIMPORT_CPU_S {cpu}\nREUSE_MS {reuse}\nNDJSON_S {ndjson}");
     if let Some(peak) = peak {
         println!("PEAK_MB {peak}");
     }
@@ -443,9 +482,9 @@ fn nested_child() {
     let dir = std::path::PathBuf::from(dir);
     let cache = ooxml_data::CacheDir::new(dir.join("nested"), Limits::default()).unwrap();
     let json = ooxml_data::Import::new(ooxml_data::Format::Json);
-    let start = Instant::now();
+    let (start, cpu) = (Instant::now(), cpu_s());
     let imported = cache.import_path(&dir.join("nested.ndjson"), &json).unwrap();
-    let seconds = start.elapsed().as_secs_f64();
+    let (seconds, cpu) = (start.elapsed().as_secs_f64(), cpu_s() - cpu);
     let peak = peak_mb();
     assert_eq!(imported.store.root().rows(), NESTED_PARENTS as u64);
     let names: Vec<&str> = imported.store.tables().map(ooxml_data::Table::name).collect();
@@ -467,7 +506,7 @@ fn nested_child() {
             table.chunk_rows().len()
         );
     }
-    println!("NESTED_S {seconds}");
+    println!("NESTED_S {seconds}\nNESTED_CPU_S {cpu}");
     if let Some(peak) = peak {
         println!("PEAK_MB {peak}");
     }
@@ -485,9 +524,9 @@ fn cells_child() {
     let dir = std::path::PathBuf::from(dir);
     let cache = ooxml_data::CacheDir::new(dir.join("cells"), Limits::default()).unwrap();
     let csv = ooxml_data::Import::new(ooxml_data::Format::Csv);
-    let start = Instant::now();
+    let (start, cpu) = (Instant::now(), cpu_s());
     let imported = cache.import_path(&dir.join("cells.csv"), &csv).unwrap();
-    let seconds = start.elapsed().as_secs_f64();
+    let (seconds, cpu) = (start.elapsed().as_secs_f64(), cpu_s() - cpu);
     let peak = peak_mb();
     assert_eq!(imported.store.root().rows(), CELLS_ROWS as u64);
     assert_eq!(imported.report.expanded, [(4, "properties".to_owned())]);
@@ -512,7 +551,7 @@ fn cells_child() {
             table.chunk_rows().len()
         );
     }
-    println!("CELLS_S {seconds}");
+    println!("CELLS_S {seconds}\nCELLS_CPU_S {cpu}");
     if let Some(peak) = peak {
         println!("PEAK_MB {peak}");
     }
@@ -532,9 +571,9 @@ fn locale_child() {
     let dir = std::path::PathBuf::from(dir);
     let cache = ooxml_data::CacheDir::new(dir.join("locale"), Limits::default()).unwrap();
     let csv = ooxml_data::Import::new(ooxml_data::Format::Csv);
-    let start = Instant::now();
+    let (start, cpu) = (Instant::now(), cpu_s());
     let imported = cache.import_path(&dir.join("locale.csv"), &csv).unwrap();
-    let seconds = start.elapsed().as_secs_f64();
+    let (seconds, cpu) = (start.elapsed().as_secs_f64(), cpu_s() - cpu);
     let peak = peak_mb();
     assert_eq!(imported.store.root().rows(), LOCALE_ROWS as u64);
     assert_eq!(imported.report.delimiter, Some(';'));
@@ -569,7 +608,7 @@ fn locale_child() {
         readings.contains(&("day", None, Some(ooxml_data::DateOrder::Dmy))),
         "{readings:?}"
     );
-    println!("\nLOCALE_S {seconds}");
+    println!("\nLOCALE_S {seconds}\nLOCALE_CPU_S {cpu}");
     if let Some(peak) = peak {
         println!("PEAK_MB {peak}");
     }
@@ -578,25 +617,24 @@ fn locale_child() {
 /// The query cases on the 224,000-row export written for a locale: each one's name, its
 /// time limit (ms) and its peak-memory limit (MB, the process's peak while it runs, the
 /// store already open). The time is the median of 7 runs after one warm-up, with the chunk
-/// cache warm, as a session's queries of one export run. Each limit is 1.5x of the slower of
-/// two CI runs, and at least 1 ms: below that a runner's noise is wider than 1.5x (main,
-/// 2026-12-11). The select cases: run 48740921488, attempts 1 and 2, on 4d2611098; distinct,
-/// profile and search: runs 48752240554 (d1d9542d3) and 48753862991 (f36ce022c). Group and
-/// join: run 48763279061 on 1a28c9b66, attempts 1 and 2.
+/// cache warm, as a session's queries of one export run. Each time limit is 2.5x the slower
+/// of two CI runs, and at least 5 ms: a busy shared runner slowed whole runs 1.3-1.6x and
+/// failed limits of 1.5x (main, 2026-12-11). The runs: 48789654926 on 739086368 and
+/// 48793358891 (attempt 2) on 8c5aadb29; the memory limits stay 1.5x of their first runs.
 const QUERY_CASES: [(&str, f64, f64); 13] = [
-    ("query_eq_limit", 1.0, 15.4),
-    ("query_date_range", 3.0, 16.3),
-    ("query_contains", 1.0, 16.3),
-    ("query_regex", 1.0, 17.0),
-    ("query_top_k", 5.25, 28.0),
-    ("query_top_k_filtered", 3.3, 28.0),
-    ("query_distinct", 1.0, 28.3),
-    ("query_profile", 36.4, 31.3),
-    ("query_search_text", 1.0, 31.1),
-    ("query_search_number", 2.6, 31.1),
-    ("query_group", 9.71, 32.2),
-    ("query_join_child", 9.33, 50.2),
-    ("query_join_keys", 4.2, 50.2),
+    ("query_eq_limit", 5.0, 15.4),       // 0.43 ms
+    ("query_date_range", 5.6, 16.3),     // 2.24 ms
+    ("query_contains", 5.0, 16.3),       // 0.48 ms
+    ("query_regex", 5.0, 17.0),          // 0.42 ms
+    ("query_top_k", 11.2, 28.0),         // 4.49 ms
+    ("query_top_k_filtered", 7.0, 28.0), // 2.82 ms
+    ("query_distinct", 5.0, 28.3),       // 0.93 ms
+    ("query_profile", 74.9, 31.3),       // 29.97 ms
+    ("query_search_text", 5.0, 31.1),    // 0.33 ms
+    ("query_search_number", 5.2, 31.1),  // 2.06 ms
+    ("query_group", 19.9, 32.2),         // 7.95 ms
+    ("query_join_child", 18.6, 50.2),    // 7.46 ms
+    ("query_join_keys", 7.4, 50.2),      // 2.97 ms
 ];
 
 /// The rows of the made-up lookup export joined with the 224,000-row export.

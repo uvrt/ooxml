@@ -1,8 +1,7 @@
 //! Owns: the embedded pictures of a drawing's SVG as the passes on its way in find them --
 //! each `data:image/<type>;base64,<text>` of the types a pass asks for, rewritten where the
-//! pass gives a replacement ([`rewrite`]) -- the base64 they are written in, and the pictures a
-//! pass has already rewritten, the last [`KEPT`] kept ([`Kept`]: a deck repeats its pictures
-//! across slides).
+//! pass gives a replacement ([`rewrite`]) -- and the pictures a pass has already rewritten,
+//! the last [`KEPT`] kept ([`Kept`]: a deck repeats its pictures across slides).
 //!
 //! Must not: change anything but the `data:` values a pass replaces.
 
@@ -72,51 +71,4 @@ impl Kept {
         }
         made
     }
-}
-
-const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-/// `bytes` in padded base64.
-pub(crate) fn encode_base64(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let b = |i: usize| u32::from(chunk.get(i).copied().unwrap_or(0));
-        let n = (b(0) << 16) | (b(1) << 8) | b(2);
-        for (i, shift) in [18, 12, 6, 0].into_iter().enumerate() {
-            if i <= chunk.len() {
-                out.push(char::from(
-                    ALPHABET.get(((n >> shift) & 63) as usize).copied().unwrap_or(b'A'),
-                ));
-            } else {
-                out.push('=');
-            }
-        }
-    }
-    out
-}
-
-/// Padded base64 decoded; `None` where it is not (Python's `b64decode(validate=True)`: its
-/// length a multiple of four, padding only at its end).
-pub(crate) fn decode_base64(text: &str) -> Option<Vec<u8>> {
-    if !text.len().is_multiple_of(4) {
-        return None;
-    }
-    let body = text.trim_end_matches('=');
-    if text.len() - body.len() > 2 {
-        return None;
-    }
-    let mut out = Vec::with_capacity(text.len() / 4 * 3);
-    let (mut acc, mut bits) = (0u32, 0u32);
-    for c in body.bytes() {
-        let value = u32::try_from(ALPHABET.iter().position(|a| *a == c)?).ok()?;
-        acc = (acc << 6) | value;
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            #[allow(clippy::cast_possible_truncation)]
-            out.push((acc >> bits) as u8);
-            acc &= (1 << bits) - 1;
-        }
-    }
-    Some(out)
 }

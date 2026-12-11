@@ -476,7 +476,7 @@ fn write_value(out: &mut String, value: &Value) {
             out.push_str("data:");
             out.push_str(&escape(mime, true));
             out.push_str(";base64,");
-            crate::base64::encode_into(bytes, out);
+            ooxml_base::base64::encode_into(bytes, out);
         }
     }
 }

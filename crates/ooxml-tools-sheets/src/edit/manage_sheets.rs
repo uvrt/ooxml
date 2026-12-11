@@ -31,7 +31,7 @@ use ooxml_sheets::policy::{Allowed, PolicyError};
 use ooxml_sheets::protection::Allowance;
 use ooxml_sheets::source::Regions;
 use ooxml_sheets::Workbook;
-use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
+use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use serde_json::{Map, Value};
 
 /// Where this module's internal errors say they came from.
@@ -221,6 +221,16 @@ fn allowance(allow: ManageSheetsAllow) -> Allowance {
         ManageSheetsAllow::Objects => Allowance::Objects,
         ManageSheetsAllow::Scenarios => Allowance::Scenarios,
     }
+}
+
+/// The `allow` value that keeps the protection attribute `attribute` allowed
+/// (`autoFilter`: `autofilter`), for a refusal's way out.
+pub(super) fn allow_named(attribute: &str) -> Option<&'static str> {
+    ManageSheetsAllow::VALUES
+        .iter()
+        .filter_map(|value| ManageSheetsAllow::from_str_value(value))
+        .find(|allow| allowance(*allow).attribute() == attribute)
+        .map(allow_name)
 }
 
 /// An allowance's name in the call (the schema's enum value).

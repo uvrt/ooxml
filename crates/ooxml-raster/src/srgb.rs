@@ -13,8 +13,9 @@
 //! Must not: change a picture it cannot convert, or the drawing's markup otherwise; be used
 //! by a caller that wants pictures drawn as resvg reads them (Word's pages are drawn so).
 
-use crate::data_uri::{decode_base64, encode_base64, rewrite, Kept};
+use crate::data_uri::{rewrite, Kept};
 use crate::icc::{embedded_profile, RgbProfile, ToSrgb};
+use ooxml_base::base64;
 use std::borrow::Cow;
 use std::io::{Read, Write};
 
@@ -31,9 +32,9 @@ impl SrgbPictures {
         rewrite(svg, &["png;base64,", "jpeg;base64,", "jpg;base64,"], |encoded| {
             self.kept
                 .get_or_make(encoded, || {
-                    decode_base64(encoded)
+                    base64::decode(encoded)
                         .and_then(|data| srgb_picture(&data))
-                        .map(|png| encode_base64(&png))
+                        .map(|png| base64::encode(&png))
                 })
                 .map(|text| format!("data:image/png;base64,{text}"))
         })
@@ -271,8 +272,8 @@ mod tests {
     #[test]
     fn a_tagged_picture_is_converted_and_the_rest_kept() {
         let png = tagged_png([[0, 255, 0], [128, 128, 128]], &profile(ADOBE, 563.0 / 256.0));
-        let text = encode_base64(&png);
-        assert_eq!(decode_base64(&text).as_deref(), Some(png.as_slice()));
+        let text = base64::encode(&png);
+        assert_eq!(base64::decode(&text).as_deref(), Some(png.as_slice()));
         let svg = format!(
             "<svg><image href=\"data:image/png;base64,{text}\"/><image href=\"data:image/png;base64,AAAA\"/></svg>"
         );
@@ -282,7 +283,7 @@ mod tests {
         assert!(out.ends_with("<image href=\"data:image/png;base64,AAAA\"/></svg>"));
         let start = out.find("base64,").unwrap_or(0) + 7;
         let end = start + out.get(start..).and_then(|r| r.find('"')).unwrap_or(0);
-        let converted = decode_base64(out.get(start..end).unwrap_or_default()).unwrap_or_default();
+        let converted = base64::decode(out.get(start..end).unwrap_or_default()).unwrap_or_default();
         assert!(embedded_profile(&converted).is_none(), "untagged");
         let all = chunks(&converted);
         let idat: Vec<u8> = all

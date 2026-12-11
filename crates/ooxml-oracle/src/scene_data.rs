@@ -17,7 +17,7 @@ use serde_json::Value as J;
 
 /// A frozen picture's bytes: its `image_data`, base64 as the reference wrote it.
 fn picture(v: &J) -> std::sync::Arc<[u8]> {
-    ooxml_render::image::base64_decode(&s(v, "image_data", ""))
+    ooxml_base::base64::decode(&s(v, "image_data", ""))
         .unwrap_or_default()
         .into()
 }

@@ -4,7 +4,8 @@
 //! CPU of an append near 10k rows and near 100k rows (flat: an append's cost must not grow
 //! with the table), the resident memory each row adds, and the peak; then undoes the last
 //! append and saves. rust.yml's `sheets-bench` job runs it on Linux, released; there the
-//! limits fail a regression (1.5x what CI measured when they were set).
+//! limits fail a regression. The time limits are on CPU time, which a busy shared runner
+//! changes far less than the wall time (the wall times are printed, with no limit).
 //!
 //! Run: `cargo test --release -p ooxml-session-sheets --test append_bench -- --ignored --nocapture`
 //! (`ROWS=40000` for a shorter run; the limits are checked only at the full size, on Linux).
@@ -31,11 +32,13 @@ const ROWS: usize = 100_000;
 /// Appends each measurement window averages over.
 const WINDOW: usize = 10;
 
-/// Limits on a Linux CI runner (ubuntu-latest), 1.5x its measurement (2026-12-10, run
-/// 48668100402: 5.42 s in all, 31-35 ms an append from 7k to 100k rows, 3.27 KB a row, a
-/// 406 MB peak).
-const TOTAL_S: f64 = 8.2;
-const APPEND_MS_AT_100K: f64 = 52.0;
+/// Limits on a Linux CI runner (ubuntu-latest). CPU time: 2.5x the slower of two CI runs
+/// (r61-close, 2026-12-11: runs 48804695752 and 48805659499, 5.17 s and 5.48 s of CPU in
+/// all, 30 and 33 ms an append near 100k rows, CPU time within 1% of the wall time; main's
+/// runs that day took 4.1 s: runners differ by about 1.35x). Memory: 1.5x of run
+/// 48668100402 (3.27 KB a row, a 406 MB peak).
+const TOTAL_CPU_S: f64 = 13.7;
+const APPEND_CPU_MS_AT_100K: f64 = 83.0;
 const PEAK_MB: f64 = 610.0;
 const KB_PER_ROW: f64 = 4.9;
 
@@ -144,18 +147,19 @@ fn opened_table(s: &Session) -> DocId {
 }
 
 /// The measurements printed, and held to their limits where `checked` (the full size, on Linux).
-fn report(checked: bool, total: f64, kb_per_row: f64, (early, late): (&Window, &Window)) {
+fn report(checked: bool, (total, total_cpu): (f64, f64), kb_per_row: f64, (early, late): (&Window, &Window)) {
     let limit = |value: f64| checked.then_some(value);
-    bench("append_total_s", total, "s", limit(TOTAL_S));
+    bench("append_total_s", total, "s", None);
+    bench("append_total_cpu_s", total_cpu, "s", limit(TOTAL_CPU_S));
     bench(&format!("append_ms_near_{}", early.rows), early.wall_ms, "ms", None);
     bench(&format!("append_cpu_ms_near_{}", early.rows), early.cpu_ms, "ms", None);
+    bench(&format!("append_ms_near_{}", late.rows), late.wall_ms, "ms", None);
     bench(
-        &format!("append_ms_near_{}", late.rows),
-        late.wall_ms,
+        &format!("append_cpu_ms_near_{}", late.rows),
+        late.cpu_ms,
         "ms",
-        limit(APPEND_MS_AT_100K),
+        limit(APPEND_CPU_MS_AT_100K),
     );
-    bench(&format!("append_cpu_ms_near_{}", late.rows), late.cpu_ms, "ms", None);
     bench("append_rss_kb_per_row", kb_per_row, "KB", limit(KB_PER_ROW));
     let peak = status_mb("VmHWM:");
     match peak {
@@ -163,11 +167,11 @@ fn report(checked: bool, total: f64, kb_per_row: f64, (early, late): (&Window, &
         None => println!("BENCH append_peak_rss_mb: not measured (no /proc)"),
     }
     if let (true, Some(peak)) = (checked, peak) {
-        assert!(total <= TOTAL_S, "{total:.1} s past {TOTAL_S} s");
+        assert!(total_cpu <= TOTAL_CPU_S, "{total_cpu:.1} s of CPU past {TOTAL_CPU_S} s");
         assert!(
-            late.wall_ms <= APPEND_MS_AT_100K,
-            "{:.1} ms past {APPEND_MS_AT_100K} ms",
-            late.wall_ms
+            late.cpu_ms <= APPEND_CPU_MS_AT_100K,
+            "{:.1} ms of CPU an append past {APPEND_CPU_MS_AT_100K} ms",
+            late.cpu_ms
         );
         assert!(kb_per_row <= KB_PER_ROW, "{kb_per_row:.2} KB/row past {KB_PER_ROW}");
         assert!(peak <= PEAK_MB, "{peak:.0} MB past {PEAK_MB} MB");
@@ -179,7 +183,7 @@ fn report(checked: bool, total: f64, kb_per_row: f64, (early, late): (&Window, &
 fn a_hundred_thousand_rows_appended_in_five_thousand_cell_calls() {
     let target: usize = std::env::var("ROWS").ok().and_then(|v| v.parse().ok()).unwrap_or(ROWS);
     let s = session();
-    let start = Instant::now();
+    let (start, start_cpu) = (Instant::now(), cpu_s());
     let id = opened_table(&s);
     let d = id.to_string();
     let mut written = ROWS_PER_CALL - 1;
@@ -216,7 +220,7 @@ fn a_hundred_thousand_rows_appended_in_five_thousand_cell_calls() {
             (wall, cpu) = (Instant::now(), now);
         }
     }
-    let total = start.elapsed().as_secs_f64();
+    let total = (start.elapsed().as_secs_f64(), cpu_s() - start_cpu);
     let rows_added = (written - (ROWS_PER_CALL - 1)) as f64;
     let kb_per_row = (resident_mb() - resident_start) * 1024.0 / rows_added;
     let near = |rows: usize| windows.iter().min_by_key(|w| w.rows.abs_diff(rows)).unwrap();

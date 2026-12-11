@@ -302,3 +302,42 @@ fn values_and_a_comparison_on_one_column_are_refused_with_the_way_out() {
     );
     assert_eq!(refused_code(&done), "filter_range", "{done}");
 }
+
+#[test]
+fn a_protected_sheet_refuses_the_filter_naming_both_ways_out_and_its_allow_works() {
+    let s = session();
+    let (id, d) = register(&s);
+    let filter = json!({"doc": d, "target": ["Sheet1!A1:D1"], "filter": [{"column": "Status", "values": ["open"]}]});
+    let done = call(
+        &s,
+        "xlsx_manage_sheets",
+        json!({"doc": d, "action": "protect", "sheet": "Sheet1"}),
+    );
+    assert_eq!(done["ok"], json!(true), "{done}");
+    let before = s.snapshot(&id).unwrap().number();
+    let done = call(&s, "xlsx_format", filter.clone());
+    assert_eq!(refused_code(&done), "protected", "{done}");
+    let message = done["error"]["message"].as_str().unwrap();
+    assert!(
+        message.contains("xlsx_manage_sheets action unprotect") && message.contains("allow autofilter"),
+        "{done}"
+    );
+    assert_eq!(s.snapshot(&id).unwrap().number(), before);
+    assert!(!part(&s, &id, "xl/worksheets/sheet1.xml").contains("<autoFilter"));
+    // the second way out, as the refusal names it: protected again allowing autofilter
+    for action in [
+        json!({"action": "unprotect"}),
+        json!({"action": "protect", "allow": ["autofilter"]}),
+    ] {
+        let mut args = action;
+        args["doc"] = json!(d);
+        args["sheet"] = json!("Sheet1");
+        let done = call(&s, "xlsx_manage_sheets", args);
+        assert_eq!(done["ok"], json!(true), "{done}");
+    }
+    let done = call(&s, "xlsx_format", filter);
+    assert_eq!(done["ok"], json!(true), "{done}");
+    let sheet = part(&s, &id, "xl/worksheets/sheet1.xml");
+    assert!(sheet.contains(r#"autoFilter="0""#), "{sheet}");
+    assert!(sheet.contains(r#"<autoFilter ref="A1:D7">"#), "{sheet}");
+}

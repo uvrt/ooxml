@@ -1,14 +1,28 @@
 //! Owns: standard padded base64 (RFC 4648, section 4), as the OOXML schemas' `xsd:base64Binary`
-//! values are written (a sheet protection's `hashValue` and `saltValue`).
+//! values are written (a sheet protection's `hashValue` and `saltValue`) and as `data:` URIs
+//! carry pictures (the SVG writers, the rasterizer's passes, the render's reader).
 //!
 //! Must not: accept what is not padded base64 (no line breaks, no URL alphabet).
 
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
+/// How many characters [`encode_into`] writes for `len` bytes.
+#[must_use]
+pub fn encoded_len(len: usize) -> usize {
+    len.div_ceil(3) * 4
+}
+
 /// `bytes` in padded base64.
 #[must_use]
 pub fn encode(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    let mut out = String::new();
+    encode_into(bytes, &mut out);
+    out
+}
+
+/// `bytes` in padded base64, appended to `out`.
+pub fn encode_into(bytes: &[u8], out: &mut String) {
+    out.reserve(encoded_len(bytes.len()));
     for chunk in bytes.chunks(3) {
         let b = |i: usize| u32::from(chunk.get(i).copied().unwrap_or(0));
         let n = (b(0) << 16) | (b(1) << 8) | b(2);
@@ -21,7 +35,6 @@ pub fn encode(bytes: &[u8]) -> String {
             }
         }
     }
-    out
 }
 
 /// Padded base64 decoded; `None` where it is not (its length a multiple of four, at most two
@@ -52,7 +65,7 @@ pub fn decode(text: &str) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{decode, encode};
+    use super::{decode, encode, encode_into, encoded_len};
 
     #[test]
     fn rfc_4648_vectors_round_trip() {
@@ -67,6 +80,10 @@ mod tests {
         ];
         for (plain, coded) in vectors {
             assert_eq!(encode(plain.as_bytes()), coded);
+            assert_eq!(encoded_len(plain.len()), coded.len());
+            let mut out = String::from("data:,");
+            encode_into(plain.as_bytes(), &mut out);
+            assert_eq!(out, format!("data:,{coded}"));
             assert_eq!(decode(coded).as_deref(), Some(plain.as_bytes()));
         }
     }

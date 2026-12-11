@@ -179,7 +179,7 @@ impl HeldPictures {
                 .strip_prefix("data:")
                 .and_then(|uri| uri.split_once(";base64,"))
                 .filter(|(mime, _)| mime.starts_with("image/"))
-                .and_then(|(mime, text)| Some((mime, crate::data_uri::decode_base64(text)?)));
+                .and_then(|(mime, text)| Some((mime, ooxml_base::base64::decode(text)?)));
             let Some((mime, bytes)) = lifted else { continue };
             let place = refs
                 .pictures
@@ -329,7 +329,7 @@ mod tests {
     #[test]
     fn written_pictures_are_held_by_reference() {
         let held = HeldPictures::default();
-        let one = crate::data_uri::encode_base64(b"one");
+        let one = ooxml_base::base64::encode(b"one");
         let svg = format!(
             r#"<image href="data:image/png;base64,{one}"/><image href='data:image/png;base64,{one}'/><a href="x"/>"#
         );

@@ -196,7 +196,7 @@ digests), and no other edge inside a layer is allowed.
 What each crate owns, the outline of its API, and what it must not do:
 
 - **`ooxml-base`**
-  - Owns: units (EMU, twips, half-points, 1/4096 pt), exact rationals and fixed point, the `Context` ports, digests.
+  - Owns: units (EMU, twips, half-points, 1/4096 pt), exact rationals and fixed point, the `Context` ports, digests, standard base64 (the one encoder and strict decoder).
   - API: `Emu`, `Q`, `Digest`, `Context {fonts, clock, cancel, limits, locale}`.
   - Must not: do I/O.
 - **`ooxml-xml`**

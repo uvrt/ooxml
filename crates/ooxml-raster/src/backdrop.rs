@@ -297,7 +297,7 @@ mod tests {
         let mut pixmap = Pixmap::new(4, 4).unwrap_or_else(|| panic!("a pixmap"));
         pixmap.fill(resvg::tiny_skia::Color::from_rgba8(200, 30, 30, 255));
         let png = pixmap.encode_png().unwrap_or_else(|e| panic!("{e}"));
-        crate::data_uri::encode_base64(&png)
+        ooxml_base::base64::encode(&png)
     }
 
     /// A slide: a background picture, a shadowed shape (a filter and a gradient from `defs`)
