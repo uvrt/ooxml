@@ -221,7 +221,13 @@ fn start(text: &str) -> Start<'_> {
     if text.is_empty() {
         return Start::Blank;
     }
-    let inner = text.trim_matches(is_space);
+    let b = text.as_bytes();
+    let padded = |x: Option<&u8>| x.is_some_and(|&x| matches!(x, b' ' | b'\t' | b'\r' | b'\n'));
+    let inner = if padded(b.first()) || padded(b.last()) {
+        text.trim_matches(is_space)
+    } else {
+        text
+    };
     match inner.as_bytes().first() {
         Some(b'0'..=b'9' | b'+' | b'-' | b'.' | b'(') => Start::Numeric(inner),
         Some(_) if starts_currency(inner) => Start::Numeric(inner),
