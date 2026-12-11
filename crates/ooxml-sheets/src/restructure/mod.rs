@@ -1,5 +1,5 @@
-//! Owns: whole rows and columns of a worksheet inserted or deleted as Excel inserts and
-//! deletes them (round 61; 0.1's `edit/restructure.py`, Rust only), every part that refers to
+//! Owns: whole rows and columns of a worksheet inserted, deleted or moved as Excel inserts,
+//! deletes and moves them (Cut, then Insert Cut Cells: [`Move`]) (round 61; 0.1's `edit/restructure.py`, Rust only), every part that refers to
 //! the sheet's cells rewritten through one [`Lines`] in one new package ([`restructure`]):
 //! - the sheet's own part ([`sheet`]): rows, cells, formulas, widths, merged areas, rules,
 //!   hyperlinks, filter, views and breaks;
@@ -13,7 +13,9 @@
 //! pushed past the grid), `table_header_row` (a table's header row deleted without the
 //! table), `protected`, `not_writable`, `strict`, `not_measured` (a data table, a pivot table
 //! on the sheet or fed from it), `not_rewritten` (a part that holds places this module does
-//! not rewrite: scenarios, custom views, embedded objects and the like, named).
+//! not rewrite: scenarios, custom views, embedded objects and the like, named); a move adds
+//! `move_into_itself`, `merge_split` and `array_split` (a merged area or array formula the
+//! moved block takes part of, or lands inside) and `table_split` ([`tables`]).
 //!
 //! What Excel does is measured: crates/ooxml-oracle/excel/observations/structure-excel.json
 //! (probes/structure_probe.py), each case a test of this module.
@@ -27,9 +29,9 @@ pub mod refs;
 mod sheet;
 mod tables;
 
-pub use lines::{Line, Lines};
+pub use lines::{Line, Lines, Move};
 
-use crate::address::quote_sheet;
+use crate::address::{quote_sheet, Area};
 use crate::book::SheetEntry;
 use crate::manage::sites::{rewritten, sites, SiteKind};
 use crate::manage::{Refused, SheetError};
@@ -153,6 +155,9 @@ pub fn restructure(
     let tree = package.tree(&part)?.ok_or(SheetsError::NotAWorkbook)?;
     let root = tree.root();
     check(root, &lines, entry)?;
+    if let Some(m) = lines.moved {
+        check_move(root, m, lines.axis, entry)?;
+    }
     let tables = tables::plan(book, entry, &part, &mut lines)?;
     let mut refs = Refs::new(&lines, entry.stored_name());
     tables.gone(&mut refs);
@@ -208,6 +213,83 @@ pub fn restructure(
         removed: tally.removed,
         package: out,
     })
+}
+
+/// What a move does to the run `a..=b` (an area's lines along the axis) that Excel refuses:
+/// the moved block takes part of it, or lands inside it.
+fn parted(m: Move, a: u32, b: u32) -> bool {
+    let overlaps = m.first <= b && a <= m.last;
+    let inside = m.first <= a && b <= m.last;
+    (overlaps && !inside) || (a < m.before && m.before <= b && !inside)
+}
+
+/// The refusals a move gives, beyond those of [`check`]: a block moved into itself, a
+/// merged area or an array formula the move parts (measured: Excel's alert).
+fn check_move(root: &Element, m: Move, axis: Line, entry: &SheetEntry) -> Result<(), Refused> {
+    let one = |n: u32| match axis {
+        Line::Row => n.to_string(),
+        Line::Column => crate::address::column_letters(n).unwrap_or_default(),
+    };
+    // measured: Excel refuses a column moved before itself (plan_move_column_C_before_C)
+    if m.first <= m.before && m.before <= m.last {
+        return Err(refused(
+            "move_into_itself",
+            format!(
+                "{}:{} cannot go before {}, inside itself: give before outside the moved lines",
+                one(m.first),
+                one(m.last),
+                one(m.before)
+            ),
+            entry,
+        ));
+    }
+    let along = |area: Area| match axis {
+        Line::Row => (area.first.row, area.last.row),
+        Line::Column => (area.first.column, area.last.column),
+    };
+    let merges = root
+        .child_elements()
+        .filter(|e| e.name().local() == "mergeCells")
+        .flat_map(|e| e.child_elements())
+        .filter_map(|e| e.attribute(None, "ref"))
+        .filter_map(|r| Area::parse_lenient(r).ok());
+    for area in merges {
+        let (a, b) = along(area);
+        if parted(m, a, b) {
+            return Err(refused(
+                "merge_split",
+                format!(
+                    "the merged cells {} would be parted by the move, which Excel refuses: unmerge them first, or move \
+                     all of their lines",
+                    area.reference().unwrap_or_default()
+                ),
+                entry,
+            ));
+        }
+    }
+    let data = root.child_elements().find(|e| e.name().local() == "sheetData");
+    let arrays = data
+        .iter()
+        .flat_map(|d| d.child_elements())
+        .flat_map(|r| r.child_elements())
+        .filter_map(|c| c.child_elements().find(|e| e.name().local() == "f"))
+        .filter(|f| f.attribute(None, "t") == Some("array"))
+        .filter_map(|f| f.attribute(None, "ref").and_then(|r| Area::parse_lenient(r).ok()));
+    for area in arrays {
+        let (a, b) = along(area);
+        if parted(m, a, b) {
+            return Err(refused(
+                "array_split",
+                format!(
+                    "the array formula at {} would be parted by the move, which Excel refuses: move all of its lines, \
+                     or none",
+                    area.reference().unwrap_or_default()
+                ),
+                entry,
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The refusals the sheet's own part gives, before anything changes.

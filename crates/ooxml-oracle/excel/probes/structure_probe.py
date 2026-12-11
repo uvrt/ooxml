@@ -371,6 +371,217 @@ def extras() -> bytes:
         {1: f'<Relationship Id="rId1" Type="{REL}/table" Target="../tables/table1.xml"/>'})
 
 
+#: Look's formulas, by cell: references to Plan's cells around the moved lines (round 61,
+#: r61-rows2).
+LOOK = {
+    "A1": "Plan!C3",
+    "A2": "SUM(Plan!C2:C6)",
+    "A3": "SUM(Plan!B2:D6)",
+    "A4": "SUM(Plan!C:C)",
+    "A5": "SUM(Plan!B:D)",
+    "A6": "SUM(Plan!A2:G2)",
+    "A7": "SUM(Plan!$E$4)",
+    "A8": "SUM(Plan!D2:F2)",
+    "A9": "SUM(Plan!3:3)",
+    "A10": "SUM(Plan!2:4)",
+    "A11": "SUM(Plan!3:6)",
+    "A12": "SUM(Jobs[Pts])",
+    "A13": "SUM(Plan!M16:M18)",
+    "A14": "SUM(Plan!L15:N18)",
+    "A15": "Plan!$C2+Plan!C$2",
+    "A16": "SUM(Plan!A1:A6)",
+    "A17": "SUM(Plan!C2:E2)",
+    "A18": "SUM(Plan!B5:G6)",
+}
+MOVE_NAMES = [
+    ("Pts", None, "Plan!$C$2:$C$6"),
+    ("Whole", None, "Plan!$A$1:$G$6"),
+    ("Rel", None, "Plan!C3"),
+    ("Due", None, "Plan!$E:$E"),
+    ("_xlnm.Print_Area", "0", "Plan!$A$1:$G$6"),
+    ("_xlnm._FilterDatabase", "0", "Plan!$A$1:$G$6"),
+]
+
+
+def _plan_sheet() -> str:
+    rows: dict[int, list[str]] = {}
+
+    def put(ref: str, value=None, formula: str | None = None, extra: str = "", style: int | None = None):
+        rows.setdefault(int(re.sub(r"[A-Z]", "", ref)), []).append(_c(ref, value, formula, extra, style))
+
+    for col, head in zip("ABCDEFG", ("Id", "Owner", "Score", "Note", "Due", "Flag", "Twice")):
+        put(f"{col}1", head)
+    for r in range(2, 7):
+        put(f"A{r}", f"P-{r - 1}")
+        put(f"B{r}", f"own{r}")
+        put(f"C{r}", r * 3)
+        put(f"D{r}", f"note{r}")
+        put(f"E{r}", r * 10)
+        put(f"F{r}", "y" if r % 2 else "n")
+    put("G2", 12, "C2*2")
+    put("G3", 18, "C3*2", ' t="shared" ref="G3:G5" si="0"')
+    for r in (4, 5):
+        rows[r].append(_c(f"G{r}", r * 6, "", ' t="shared" si="0"').replace("></f>", "/>"))
+    put("G6", 0, "SUM(C2:C6)")
+    put("I1", 4)
+    put("I2", 6, "C2:D3*1", ' t="array" ref="I2:J3"')
+    for ref in ("J2", "I3", "J3"):
+        put(ref, 0)
+    put("K1", 20)
+    put("K2", 40)
+    put("K3", 60)
+    put("E8", "Merged", style=1)
+    put("L15", "Ids")
+    put("M15", "Pts")
+    put("N15", "Memo")
+    for i, r in enumerate(range(16, 19)):
+        put(f"L{r}", f"J-{i + 1}")
+        put(f"M{r}", i + 5)
+        put(f"N{r}", 0, "Jobs[[#This Row],[Pts]]+1")
+    put("A20", "Tall", style=1)
+    out = []
+    attrs = {4: ' ht="28" customHeight="1"', 6: ' s="1" customFormat="1"'}
+    for r in sorted(set(rows) | set(attrs)):
+        cells = sorted(rows.get(r, []), key=lambda c: _col(re.search(r'r="([A-Z]+)', c).group(1)))
+        out.append(f'<row r="{r}"{attrs.get(r, "")}>{"".join(cells)}</row>')
+    widths = "".join(f'<col min="{i}" max="{i}" width="{8 + i}" customWidth="1"/>' for i in range(1, 8))
+    return (
+        f'{HEAD}<worksheet xmlns="{MAIN}" xmlns:r="{REL}"><dimension ref="A1:N20"/>'
+        '<sheetViews><sheetView tabSelected="1" workbookViewId="0"><pane xSplit="1" ySplit="1" '
+        'topLeftCell="B2" activePane="bottomRight" state="frozen"/><selection pane="topRight"/>'
+        '<selection pane="bottomLeft"/><selection pane="bottomRight" activeCell="C3" sqref="C3"/>'
+        '</sheetView></sheetViews><sheetFormatPr defaultRowHeight="16"/>'
+        f'<cols>{widths}</cols><sheetData>{"".join(out)}</sheetData>'
+        '<autoFilter ref="A1:G6"/>'
+        '<mergeCells count="2"><mergeCell ref="E8:F8"/><mergeCell ref="A20:A21"/></mergeCells>'
+        '<conditionalFormatting sqref="C2:C6"><cfRule type="expression" dxfId="0" priority="1">'
+        '<formula>C2&gt;$I$1*3</formula></cfRule></conditionalFormatting>'
+        '<dataValidations count="1"><dataValidation type="list" allowBlank="1" sqref="E2:E6">'
+        '<formula1>$K$1:$K$3</formula1></dataValidation></dataValidations>'
+        '<hyperlinks><hyperlink ref="B1" location="Plan!C4" display="Owner"/></hyperlinks>'
+        '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>'
+        '<drawing r:id="rId2"/><legacyDrawing r:id="rId3"/>'
+        '<tableParts count="1"><tablePart r:id="rId1"/></tableParts></worksheet>')
+
+
+def moves() -> bytes:
+    """The move workbook: Plan (sheet 1) laid out as a client's sheet (headers in row 1, an
+    autofilter, a frozen pane, widths per column, a merge E8:F8 and A20:A21, an array I2:J3, a
+    shared group, a table Jobs L15:N18 with a calculated column, a note, two pictures) and
+    Look, whose formulas refer to Plan around the moved lines."""
+    look = "".join(f'<row r="{c[1:]}">{_c(c, 0, f)}</row>' for c, f in LOOK.items())
+    table = (f'{HEAD}<table xmlns="{MAIN}" id="1" name="Jobs" displayName="Jobs" ref="L15:N18">'
+             '<autoFilter ref="L15:N18"/><tableColumns count="3"><tableColumn id="1" name="Ids"/>'
+             '<tableColumn id="2" name="Pts"/><tableColumn id="3" name="Memo"><calculatedColumnFormula>'
+             'Jobs[[#This Row],[Pts]]+1</calculatedColumnFormula></tableColumn></tableColumns>'
+             '<tableStyleInfo name="TableStyleMedium2" showFirstColumn="0" showLastColumn="0" '
+             'showRowStripes="1" showColumnStripes="0"/></table>')
+    comments = (f'{HEAD}<comments xmlns="{MAIN}"><authors><author>Probe</author></authors><commentList>'
+                '<comment ref="C3" authorId="0"><text><r><t>check</t></r></text></comment>'
+                '</commentList></comments>')
+    vml = _vml().split("<v:shape ")[0] + _vml_shape(1, 2, 2) + "</xml>"
+    drawing = (f'{HEAD}<xdr:wsDr xmlns:xdr="{XDR}" xmlns:a="{A}">'
+               # C10:D12, inside columns C:D and rows 10:12
+               f'<xdr:twoCellAnchor>{_marker("from", 2, 9)}{_marker("to", 3, 11)}{_shape(1, "Inside")}'
+               '</xdr:twoCellAnchor>'
+               # B10:F13, across
+               f'<xdr:twoCellAnchor>{_marker("from", 1, 9)}{_marker("to", 5, 12)}{_shape(2, "Across")}'
+               '</xdr:twoCellAnchor></xdr:wsDr>')
+    rels = (f'<Relationship Id="rId1" Type="{REL}/table" Target="../tables/table1.xml"/>'
+            f'<Relationship Id="rId2" Type="{REL}/drawing" Target="../drawings/drawing1.xml"/>'
+            f'<Relationship Id="rId3" Type="{REL}/vmlDrawing" Target="../drawings/vmlDrawing1.vml"/>'
+            f'<Relationship Id="rId4" Type="{REL}/comments" Target="../comments1.xml"/>')
+    return _package(
+        [("Plan", _plan_sheet()), ("Look", _simple(look))], MOVE_NAMES,
+        {"xl/tables/table1.xml": table, "xl/drawings/drawing1.xml": drawing,
+         "xl/drawings/vmlDrawing1.vml": vml, "xl/comments1.xml": comments},
+        [("/xl/tables/table1.xml", f"{SML}table+xml"), ("/xl/drawings/drawing1.xml", DML),
+         ("/xl/comments1.xml", f"{SML}comments+xml")],
+        {1: rels})
+
+
+def returned() -> bytes:
+    """The move lane's repro: a client returns Controls with its columns in its own order
+    (Note, Id, Owner, Score); the template's order is Id, Score, Note, Owner. Summary refers
+    to the scores and the owners, a name to the scores, a validation lists the owners."""
+    heads = ("Note", "Id", "Owner", "Score")
+    rows = [f'<row r="1">{"".join(_c(f"{c}1", h, style=1) for c, h in zip("ABCD", heads))}</row>']
+    for r in range(2, 5):
+        cells = [_c(f"A{r}", f"remark {r}"), _c(f"B{r}", f"C-{r - 1}"), _c(f"C{r}", f"owner{r % 2}"),
+                 _c(f"D{r}", r + 1)]
+        rows.append(f'<row r="{r}">{"".join(cells)}</row>')
+    controls = _simple(
+        "".join(rows),
+        '<dataValidations count="1"><dataValidation type="list" allowBlank="1" sqref="C2:C4">'
+        '<formula1>"owner0,owner1"</formula1></dataValidation></dataValidations>',
+    ).replace("<sheetData>", '<cols><col min="1" max="1" width="30" customWidth="1"/>'
+              '<col min="4" max="4" width="9" customWidth="1"/></cols><sheetData>')
+    summary = (f'<row r="1">{_c("A1", 4, "AVERAGE(Controls!D2:D4)")}</row>'
+               f'<row r="2">{_c("A2", 3, "COUNTA(Controls!C2:C4)")}</row>'
+               f'<row r="3">{_c("A3", 0, "SUM(Scores)")}</row>'
+               f'<row r="4">{_c("A4", 0, "COUNTA(Controls!A1:D4)")}</row>')
+    return _package([("Controls", controls), ("Summary", _simple(summary))],
+                    [("Scores", None, "Controls!$D$2:$D$4")], {}, [], {})
+
+
+#: The repro's steps, Excel's own: Id before Note, then Score before Note.
+RETURNED_STEPS = ["move|Controls|B:B|A:A", "move|Controls|D:D|B:B"]
+
+
+#: The move workbook's cases, on Plan: Excel's Cut and Insert Cut Cells.  The form with the
+#: destination selected first and the insert given its shift showed an alert for every case
+#: (2026-12-11, screen locked), so the bare form is the one measured; its -50 is Excel refusing
+#: to cut part of a merged area (plan_move_column_F_before_B, as Grid's B, C, D and row 8).
+MOVE_CASES = [
+    ("plan_move_column_C_before_A", ["move|C:C|A:A"]),
+    ("plan_move_column_B_before_F", ["move|B:B|F:F"]),
+    ("plan_move_columns_B_C_before_G", ["move|B:C|G:G"]),
+    ("plan_move_columns_E_F_before_B", ["move|E:F|B:B"]),
+    ("plan_move_column_A_before_H", ["move|A:A|H:H"]),
+    ("plan_move_column_D_before_C", ["move|D:D|C:C"]),
+    ("plan_move_column_C_before_E", ["move|C:C|E:E"]),
+    ("plan_move_column_C_before_D", ["move|C:C|D:D"]),
+    ("plan_move_column_K_before_A", ["move|K:K|A:A"]),
+    ("plan_move_columns_I_J_before_B", ["move|I:J|B:B"]),
+    ("plan_move_columns_B_D_before_G", ["move|B:D|G:G"]),
+    ("plan_move_column_C_before_C", ["move|C:C|C:C"]),
+    ("plan_move_columns_B_D_before_C", ["move|B:D|C:C"]),
+    ("plan_move_column_B_before_E", ["move|B:B|E:E"]),
+    ("plan_move_column_M_before_L", ["move|M:M|L:L"]),
+    ("plan_move_column_N_before_M", ["move|N:N|M:M"]),
+    ("plan_move_column_M_before_P", ["move|M:M|P:P"]),
+    ("plan_move_column_P_before_M", ["move|P:P|M:M"]),
+    ("plan_move_columns_L_N_before_B", ["move|L:N|B:B"]),
+    ("plan_move_columns_M_N_before_L", ["move|M:N|L:L"]),
+    # refusals expected: a merge, an array or a table cut through
+    ("plan_move_column_F_before_B", ["move|F:F|B:B"]),
+    ("plan_move_column_J_before_B", ["move|J:J|B:B"]),
+    ("plan_move_column_B_before_J", ["move|B:B|J:J"]),
+    ("plan_move_column_F_before_A", ["move|F:F|A:A"]),
+    # rows
+    ("plan_move_row_3_before_6", ["move|3:3|6:6"]),
+    ("plan_move_rows_2_3_before_7", ["move|2:3|7:7"]),
+    ("plan_move_row_6_before_2", ["move|6:6|2:2"]),
+    ("plan_move_row_4_before_1", ["move|4:4|1:1"]),
+    ("plan_move_row_1_before_4", ["move|1:1|4:4"]),
+    ("plan_move_row_17_before_16", ["move|17:17|16:16"]),
+    ("plan_move_row_17_before_20", ["move|17:17|20:20"]),
+    ("plan_move_row_10_before_17", ["move|10:10|17:17"]),
+    ("plan_move_rows_10_12_before_2", ["move|10:12|2:2"]),
+    ("plan_move_row_15_before_13", ["move|15:15|13:13"]),
+    ("plan_move_row_3_before_5", ["move|3:3|5:5"]),
+    ("plan_move_row_21_before_24", ["move|21:21|24:24"]),
+    ("plan_move_row_22_before_21", ["move|22:22|21:21"]),
+    ("plan_move_row_15_before_17", ["move|15:15|17:17"]),
+    ("plan_move_row_2_before_3", ["move|2:2|3:3"]),
+]
+
+#: Grid's move case whose run ended with Excel quitting (-609), done again.
+GRID_MOVE_AGAIN = [
+    ("move_row_5_before_2", ["move|5:5|2:2"]),
+]
+
+
 #: The second workbook's cases, on Data.
 EXTRA_CASES = [
     ("extra_insert_row_2", ["insert_rows|2:2"]),
@@ -596,7 +807,7 @@ CASES = [
 def write_inputs() -> None:
     """The made-up workbooks, written for the Rust tests (grid.xlsx, extra.xlsx, repro.xlsx)."""
     INPUTS.mkdir(parents=True, exist_ok=True)
-    for name, data in (("grid", book()), ("extra", extras()), ("repro", repro())):
+    for name, data in (("grid", book()), ("extra", extras()), ("repro", repro()), ("moves", moves()), ("returned", returned())):
         (INPUTS / f"{name}.xlsx").write_bytes(data)
 
 
@@ -621,7 +832,9 @@ def roundtrip(folder: Path) -> int:
 def run_case(excel: "oracle.Session", case: str, steps: list[str]) -> dict:
     """One case's steps done by Excel on its workbook (Grid's, or Data's for an extra_* case),
     and what it saved."""
-    if case.startswith("extra_"):
+    if case.startswith("plan_"):
+        data, full = moves(), [f"{s.split('|')[0]}|Plan|{'|'.join(s.split('|')[1:])}" for s in steps]
+    elif case.startswith("extra_"):
         data, full = extras(), [f"{s.split('|')[0]}|Data|{s.split('|')[1]}|" for s in steps]
     else:
         data = book()
@@ -639,7 +852,7 @@ def again(names: list[str]) -> int:
     """The named cases done again, their entries replaced in the observations (a case whose
     Excel quit mid-run, -609, is measured again without the whole run)."""
     observed = json.loads(OUT.read_text(encoding="utf-8"))
-    known = dict(CASES + EXTRA_CASES)
+    known = dict(CASES + EXTRA_CASES + MOVE_CASES + GRID_MOVE_AGAIN)
     unknown = [n for n in names if n not in known]
     if unknown:
         print("no such case:", ", ".join(unknown), file=sys.stderr)
@@ -663,7 +876,37 @@ def again(names: list[str]) -> int:
     return 0
 
 
+def measure_moves() -> int:
+    """The move cases (round 61, r61-rows2): the move workbook's input and its cases, and
+    Grid's cases again by the menu path, added to the observations."""
+    observed = json.loads(OUT.read_text(encoding="utf-8"))
+    write_inputs()
+    data = moves()
+    observed["move_input"] = facts(data)
+    with oracle.session() as excel:
+        excel.launch(LOCALE, "en-US")
+        got = excel.resave(data, name="structure-move-input")
+        observed.pop("move_input_saved", None)
+        if got.ok and got.saved is not None:
+            observed["move_input_saved"] = facts(got.saved.read_bytes())
+        print("move input", got.outcome, got.detail, flush=True)
+        back = returned()
+        observed["returned_input"] = facts(back)
+        got = excel.operate(back, RETURNED_STEPS, name="structure-returned")
+        observed["returned"] = {"steps": RETURNED_STEPS, "outcome": got.outcome, "detail": got.detail,
+                                **({"saved": facts(got.saved.read_bytes())} if got.ok and got.saved else {})}
+        print("returned", got.outcome, got.detail, flush=True)
+        for case, steps in MOVE_CASES + GRID_MOVE_AGAIN:
+            observed["cases"][case] = run_case(excel, case, steps)
+            OUT.write_text(json.dumps(observed, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    OUT.write_text(json.dumps(observed, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print("wrote", OUT)
+    return 0
+
+
 def main() -> int:
+    if sys.argv[1:] == ["--moves"]:
+        return measure_moves()
     if len(sys.argv) == 3 and sys.argv[1] == "--roundtrip":
         return roundtrip(Path(sys.argv[2]))
     if len(sys.argv) == 3 and sys.argv[1] == "--only":

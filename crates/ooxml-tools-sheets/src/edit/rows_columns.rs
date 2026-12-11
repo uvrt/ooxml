@@ -1,12 +1,13 @@
-//! Owns: `xlsx_rows_columns` (round 61): whole rows or columns of one sheet inserted or
-//! deleted as one step, the work done by [`ooxml_sheets::restructure`] on the head, and the
+//! Owns: `xlsx_rows_columns` (round 61): whole rows or columns of one sheet inserted,
+//! deleted or moved (before another line, as Excel's Cut and Insert Cut Cells) as one step, the work done by [`ooxml_sheets::restructure`] on the head, and the
 //! reply: what went where, how many formulas were rewritten and how many now hold `#REF!`
 //! (their places listed to the host's list limit, those on withheld sheets counted only),
 //! what went with deleted cells.
 //!
 //! Accepting intent (rule 1): `lines` as `C`, `C:E`, `$C:$E`, `5`, `5:7`, a sheet prefix
 //! naming the call's sheet (or giving it, when `sheet` is empty), several deleted blocks in
-//! one call (overlapping ones joined). Every refusal carries its way out (rule 2): the forms
+//! one call (overlapping ones joined), `before` as `B`, `$B`, `B:B` or `7`. A move to where the
+//! lines already are changes nothing (rule 3). Every refusal carries its way out (rule 2): the forms
 //! `lines` takes, the sheets there are, or `describe`.
 //!
 //! Must not: name a cell's value or a formula's text.
@@ -71,24 +72,18 @@ fn run(args: &XlsxRowsColumns, call: &BookCall<'_>) -> Result<ToolResult<Value>,
             "lines mixes rows and columns: one call does one".into(),
         ));
     }
-    if insert && found.len() > 1 {
+    let moving = args.action == RowsColumnsAction::Move;
+    if (insert || moving) && found.len() > 1 {
         return Err(bad_lines(
             call,
-            "insert takes one block of lines: call again for each".into(),
+            format!(
+                "{} takes one block of lines: call again for each (batch them)",
+                action_name(args.action)
+            ),
         ));
     }
-    let mut blocks: Vec<(u32, u32)> = found.iter().map(|(_, a, b)| (*a, *b)).collect();
-    blocks.sort_unstable();
-    let mut joined: Vec<(u32, u32)> = Vec::new();
-    for (a, b) in blocks {
-        match joined.last_mut() {
-            Some(last) if a <= last.1 + 1 => last.1 = last.1.max(b),
-            _ => joined.push((a, b)),
-        }
-    }
-    if joined.len() < found.len() {
-        notes.push("overlapping lines joined".to_owned());
-    }
+    let before = read_before(args, call, axis, &sheet, &mut notes)?;
+    let joined = joined(&found, &mut notes);
     if sheet.is_empty() {
         let options = WayOut::names(shown(call.book, call.regions)).unwrap_or_else(|| describe(call.doc));
         return Err(
@@ -96,7 +91,13 @@ fn run(args: &XlsxRowsColumns, call: &BookCall<'_>) -> Result<ToolResult<Value>,
         );
     }
     let target = reached(call, &sheet)?;
-    let lines = Lines::new(axis, insert, joined);
+    let lines = match (before, joined.first()) {
+        (Some(before), Some(&(a, b))) if before == a || before == b + 1 => {
+            return Ok(already_there(&target, &Lines::moving(axis, a, b, before), notes));
+        }
+        (Some(before), Some(&(a, b))) => Lines::moving(axis, a, b, before),
+        _ => Lines::new(axis, insert, joined),
+    };
     let Some(editor) = call.editor else {
         return Err(ToolError::internal("no editor for a workbook edit", WHERE));
     };
@@ -116,6 +117,128 @@ fn run(args: &XlsxRowsColumns, call: &BookCall<'_>) -> Result<ToolResult<Value>,
     }
     done.data = Some(data);
     Ok(ToolResult::done(done))
+}
+
+/// The blocks of `found`, in order, overlapping ones joined (and noted).
+fn joined(found: &[(Line, u32, u32)], notes: &mut Vec<String>) -> Vec<(u32, u32)> {
+    let mut blocks: Vec<(u32, u32)> = found.iter().map(|(_, a, b)| (*a, *b)).collect();
+    blocks.sort_unstable();
+    let mut joined: Vec<(u32, u32)> = Vec::new();
+    for (a, b) in blocks {
+        match joined.last_mut() {
+            Some(last) if a <= last.1 + 1 => last.1 = last.1.max(b),
+            _ => joined.push((a, b)),
+        }
+    }
+    if joined.len() < found.len() {
+        notes.push("overlapping lines joined".to_owned());
+    }
+    joined
+}
+
+/// `before`, for a move: the line, of `axis`, the lines go before (`None` for an insert or
+/// delete, which take none).
+fn read_before(
+    args: &XlsxRowsColumns,
+    call: &BookCall<'_>,
+    axis: Line,
+    sheet: &str,
+    notes: &mut Vec<String>,
+) -> Result<Option<u32>, ToolError> {
+    let moving = args.action == RowsColumnsAction::Move;
+    let before = args.before.as_deref().map(str::trim).filter(|b| !b.is_empty());
+    Ok(match (moving, before) {
+        (false, None) => None,
+        (false, Some(_)) => {
+            let mut arguments = call.arguments.clone();
+            arguments.insert("action".into(), Value::from("move"));
+            return Err(ToolError::refusal(
+                Refusal::InvalidArguments,
+                format!(
+                    "before is for move, not {}: leave it out, or send action move",
+                    action_name(args.action)
+                ),
+                WayOut::call(TryCall {
+                    tool: call.tool.to_owned(),
+                    arguments,
+                    fill: Vec::new(),
+                }),
+            )
+            .at("before"));
+        }
+        (true, None) => {
+            return Err(bad_before(
+                call,
+                "move needs before: the column or row the lines go before".into(),
+            ))
+        }
+        (true, Some(text)) => {
+            let (prefix, body) = split_sheet(text);
+            if prefix.is_some_and(|p| !sheet.is_empty() && !same_sheet(call.book, &p, sheet)) {
+                return Err(bad_before(
+                    call,
+                    format!("{} names another sheet: a move stays on its sheet", repr_str(text)),
+                ));
+            }
+            match read_lines(&body) {
+                Some((x, n, last)) if x == axis => {
+                    if last > n {
+                        notes.push("before taken as its first line".to_owned());
+                    }
+                    Some(n)
+                }
+                Some(_) => {
+                    return Err(bad_before(
+                        call,
+                        format!("{} is not the same kind of line as lines", repr_str(text)),
+                    ))
+                }
+                None => return Err(bad_before(call, format!("{} is no row or column", repr_str(text)))),
+            }
+        }
+    })
+}
+
+fn action_name(action: RowsColumnsAction) -> &'static str {
+    match action {
+        RowsColumnsAction::Insert => "insert",
+        RowsColumnsAction::Delete => "delete",
+        RowsColumnsAction::Move => "move",
+    }
+}
+
+/// A move to where its lines already are (before its first line, or the line after its
+/// last): nothing changes (rule 3).
+fn already_there(target: &Target, lines: &Lines, mut notes: Vec<String>) -> ToolResult<Value> {
+    let spelled = spelled(lines);
+    notes.push("the lines are already there: nothing moved".to_owned());
+    let mut done = Done::new(format!("{} of {} already there", spelled.join(","), target.shown));
+    done.data = Some(serde_json::json!({
+        "action": "move",
+        "sheet": target.shown,
+        "lines": spelled,
+        "count": 0,
+        "formulas": 0,
+        "ref_formulas": 0,
+        "notes": notes,
+    }));
+    ToolResult::done(done)
+}
+
+/// A `before` refusal: the forms it takes as the way out.
+fn bad_before(call: &BookCall<'_>, message: String) -> ToolError {
+    let mut arguments = call.arguments.clone();
+    arguments.insert("before".into(), Value::from("B"));
+    ToolError::refusal(
+        Refusal::InvalidArguments,
+        format!("{message}; before takes C or 5, of the same kind as lines"),
+        WayOut::call(TryCall {
+            tool: call.tool.to_owned(),
+            arguments,
+            fill: vec!["before".to_owned()],
+        }),
+    )
+    .at("before")
 }
 
 /// A `lines` entry's sheet prefix (unquoted) and the rest.
@@ -181,20 +304,27 @@ fn bad_lines(call: &BookCall<'_>, message: String) -> ToolError {
     .at("lines")
 }
 
+/// A line as written back (`B`, `5`).
+fn one(axis: Line, n: u32) -> String {
+    match axis {
+        Line::Row => n.to_string(),
+        Line::Column => column_letters(n).unwrap_or_default(),
+    }
+}
+
 /// The lines as written back (`B:C`, `5`).
 fn spelled(lines: &Lines) -> Vec<String> {
-    lines
-        .blocks
-        .iter()
-        .map(|&(a, b)| {
-            let one = |n: u32| match lines.axis {
-                Line::Row => n.to_string(),
-                Line::Column => column_letters(n).unwrap_or_default(),
-            };
+    let blocks = match lines.moved {
+        Some(m) => vec![(m.first, m.last)],
+        None => lines.blocks.clone(),
+    };
+    blocks
+        .into_iter()
+        .map(|(a, b)| {
             if a == b {
-                one(a)
+                one(lines.axis, a)
             } else {
-                format!("{}:{}", one(a), one(b))
+                format!("{}:{}", one(lines.axis, a), one(lines.axis, b))
             }
         })
         .collect()
@@ -257,22 +387,28 @@ fn refusal(call: &BookCall<'_>, refused: Refused) -> ToolError {
 /// The reply's data, with the summary for the handler.
 fn reply(call: &BookCall<'_>, head: &Head<'_>, target: &Target, done: &Restructured) -> Value {
     let limit = call.limits.list_items;
-    let kind = match (done.lines.axis, done.lines.count()) {
+    let count = done.lines.moved.map_or(done.lines.count(), |m| m.last - m.first + 1);
+    let kind = match (done.lines.axis, count) {
         (Line::Row, 1) => "row",
         (Line::Row, _) => "rows",
         (Line::Column, 1) => "column",
         (Line::Column, _) => "columns",
     };
-    let verb = if done.lines.insert { "Inserted" } else { "Deleted" };
+    let (verb, action) = match (done.lines.moved, done.lines.insert) {
+        (Some(_), _) => ("Moved", "move"),
+        (None, true) => ("Inserted", "insert"),
+        (None, false) => ("Deleted", "delete"),
+    };
     let lines = spelled(&done.lines);
     let mut data = Map::new();
-    data.insert(
-        "action".into(),
-        Value::from(if done.lines.insert { "insert" } else { "delete" }),
-    );
+    data.insert("action".into(), Value::from(action));
     data.insert("sheet".into(), Value::from(target.shown.as_str()));
     data.insert("lines".into(), Value::from(lines.clone()));
-    data.insert("count".into(), Value::from(done.lines.count()));
+    let before = done.lines.moved.map(|m| one(done.lines.axis, m.before));
+    if let Some(before) = &before {
+        data.insert("before".into(), Value::from(before.as_str()));
+    }
+    data.insert("count".into(), Value::from(count));
     data.insert("formulas".into(), Value::from(done.formulas));
     data.insert("ref_formulas".into(), Value::from(done.broken.len()));
     let (mut listed, mut withheld) = (Vec::new(), 0);
@@ -306,8 +442,9 @@ fn reply(call: &BookCall<'_>, head: &Head<'_>, target: &Target, done: &Restructu
         data.insert("removed".into(), Value::Object(removed));
     }
     data.insert("calculation".into(), Value::from("invalidated"));
+    let to = before.map(|b| format!(" before {b}")).unwrap_or_default();
     let mut summary = format!(
-        "{verb} {kind} {} of {}; {} formula(s) rewritten",
+        "{verb} {kind} {}{to} of {}; {} formula(s) rewritten",
         lines.join(","),
         target.shown,
         done.formulas
