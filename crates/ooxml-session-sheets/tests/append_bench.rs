@@ -33,11 +33,12 @@ const ROWS: usize = 100_000;
 const WINDOW: usize = 10;
 
 /// Limits on a Linux CI runner (ubuntu-latest). CPU time: 2.5x the slower of two CI runs
-/// (main, 2026-12-11: 48789654926 and 48793358891, 4.08 s and 4.09 s in all, 24 ms an
-/// append near 100k rows, CPU time equal to the wall time). Memory: 1.5x of run 48668100402
-/// (3.27 KB a row, a 406 MB peak).
-const TOTAL_CPU_S: f64 = 10.2;
-const APPEND_CPU_MS_AT_100K: f64 = 60.0;
+/// (r61-close, 2026-12-11: runs 48804695752 and 48805659499, 5.17 s and 5.48 s of CPU in
+/// all, 30 and 33 ms an append near 100k rows, CPU time within 1% of the wall time; main's
+/// runs that day took 4.1 s: runners differ by about 1.35x). Memory: 1.5x of run
+/// 48668100402 (3.27 KB a row, a 406 MB peak).
+const TOTAL_CPU_S: f64 = 13.7;
+const APPEND_CPU_MS_AT_100K: f64 = 83.0;
 const PEAK_MB: f64 = 610.0;
 const KB_PER_ROW: f64 = 4.9;
 

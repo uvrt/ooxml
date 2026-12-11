@@ -255,22 +255,23 @@ fn a_million_rows_by_twelve_columns() {
 }
 
 /// The import limits are on the importing process's CPU time, which a busy shared runner
-/// changes far less than the wall time: 2.5x the slower of two CI runs (main, 2026-12-11:
-/// runs 48789654926 and 48793358891, whose CPU time equals their wall time, the import
-/// being one thread). The wall time is printed beside it, with no limit.
+/// changes far less than the wall time: 2.5x the slower of two CI runs (r61-close,
+/// 2026-12-11: runs 48804695752 on 6119699b1 and 48805659499 on 424d460aa; the import is
+/// one thread, its CPU time within 5% of its wall time). The wall time is printed beside
+/// it, with no limit.
 ///
-/// The 1M x 12 CSV export (2.37 s and 2.20 s).
-const IMPORT_CPU_S: f64 = 5.9;
+/// The 1M x 12 CSV export (2.43 s and 1.62 s of CPU).
+const IMPORT_CPU_S: f64 = 6.1;
 /// The import's peak resident memory, in a fresh process: 1.5x of CI's 38.3 MB.
 const IMPORT_PEAK_MB: f64 = 60.0;
-/// The nested NDJSON export, 100,000 parents (2.12 s and 1.46 s).
+/// The nested NDJSON export, 100,000 parents (2.13 s and 1.45 s).
 const NESTED_CPU_S: f64 = 5.3;
 /// The nested import's peak resident memory, in a fresh process: 1.5x of CI's 25.6 MB.
 const NESTED_PEAK_MB: f64 = 39.0;
 /// The nested export's parents.
 const NESTED_PARENTS: usize = 100_000;
 
-/// The CSV export with a JSON column, 200,000 rows (2.83 s and 1.90 s).
+/// The CSV export with a JSON column, 200,000 rows (2.85 s and 1.92 s).
 const CELLS_CPU_S: f64 = 7.1;
 /// Its peak resident memory, in a fresh process: 1.5x of CI's 28.9 MB.
 const CELLS_PEAK_MB: f64 = 43.0;
@@ -278,7 +279,7 @@ const CELLS_PEAK_MB: f64 = 43.0;
 const CELLS_ROWS: usize = 200_000;
 
 /// The export written for a locale (224,000 rows x 8 columns, `;`, decimal commas, dates
-/// day first: the team's largest export; 0.44 s and 0.30 s).
+/// day first: the team's largest export; 0.44 s and 0.33 s).
 const LOCALE_CPU_S: f64 = 1.1;
 /// Its peak resident memory, in a fresh process: 1.5x of CI's 16.4 MB.
 const LOCALE_PEAK_MB: f64 = 25.0;
