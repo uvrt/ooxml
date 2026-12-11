@@ -235,16 +235,58 @@ fn a_search_finds_text_in_every_table_but_the_keys() {
             ("root.rules".into(), 0, "note".into())
         ]
     );
-    // Numbers are searched as written; the child's key columns are not.
-    let found = search(
-        &store,
-        &Matcher::contains(&["443".into()], false),
-        10,
-        Scan::new(&cache),
-    )
-    .unwrap();
-    assert_eq!(found.by_table, [("root.rules".to_owned(), 2)]);
+    // Numbers are compared by value, not as text: 443 is not in 1443, and 443.0 is 443.
+    // The child's key columns are not searched.
+    for text in ["443", "443.0", " 4.43e2 "] {
+        let found = search(&store, &Matcher::contains(&[text.into()], false), 10, Scan::new(&cache)).unwrap();
+        assert_eq!(found.by_table, [("root.rules".to_owned(), 1)], "{text}");
+        assert_eq!((found.hits[0].row, found.hits[0].column.as_str()), (0, "port"));
+    }
+    let found = search(&store, &Matcher::contains(&["44".into()], false), 10, Scan::new(&cache)).unwrap();
+    assert_eq!(found.total, 0);
     let found = search(&store, &Matcher::regex("^0$", false).unwrap(), 10, Scan::new(&cache)).unwrap();
+    assert_eq!(found.total, 0);
+}
+
+#[test]
+fn a_search_reads_its_text_as_numbers_dates_and_timestamps() {
+    let scratch = Scratch::new("query-search-typed");
+    let store = open(&scratch.cache(Limits::default()), STAFF, Format::Csv);
+    let cache = ChunkCache::new(1 << 20);
+    let find = |texts: &[&str]| {
+        let texts: Vec<String> = texts.iter().map(|t| (*t).to_owned()).collect();
+        let found = search(&store, &Matcher::contains(&texts, false), 20, Scan::new(&cache)).unwrap();
+        let hits: Vec<(u64, String, String)> = found
+            .hits
+            .iter()
+            .map(|h| (h.row, h.column.clone(), h.cell.text()))
+            .collect();
+        (found.total, hits)
+    };
+    // A day finds the date column's day and the timestamp column's times that day.
+    let (total, hits) = find(&["2026-01-05"]);
+    assert_eq!(total, 4);
+    let at = |row: u64, column: &str, text: &str| (row, column.to_owned(), text.to_owned());
+    assert_eq!(
+        hits,
+        [
+            at(0, "day", "2026-01-05"),
+            at(0, "at", "2026-01-05T08:00:00Z"),
+            at(3, "day", "2026-01-05"),
+            at(3, "at", "2026-01-05T12:30:00Z")
+        ]
+    );
+    // A time finds that instant; a whole number finds an amount of that value; any text
+    // given counts.
+    let (total, hits) = find(&["2026-03-10T09:15:00Z", "300", "ann"]);
+    assert_eq!(total, 3, "{hits:?}");
+    assert!(hits.iter().any(|h| h.1 == "amount" && h.2 == "300"), "{hits:?}");
+    // A bool column holds true and false only; a text that reads as nothing typed only
+    // searches text.
+    assert_eq!(find(&["TRUE"]).0, 4);
+    assert_eq!(find(&["15.2"]).0, 0);
+    // A regular expression searches text columns only.
+    let found = search(&store, &Matcher::regex("^300$", false).unwrap(), 10, Scan::new(&cache)).unwrap();
     assert_eq!(found.total, 0);
 }
 

@@ -1,6 +1,6 @@
 //! Text found in every column of every table of a store ([`search`]).
 
-use super::filter::texts;
+use super::filter::{texts, Test};
 use super::{columns, Cell, ColumnType, Matcher, QueryError, Scan};
 use crate::Store;
 
@@ -31,22 +31,14 @@ pub struct Search {
     pub hits: Vec<Hit>,
 }
 
-/// The characters a value of `kind` is written with, or `None` for any.
-fn alphabet(kind: ColumnType) -> Option<&'static str> {
-    match kind {
-        ColumnType::Int => Some("-0123456789"),
-        ColumnType::Float => Some("-.0123456789einf"),
-        ColumnType::Date => Some("-0123456789"),
-        ColumnType::Timestamp { .. } => Some("-.:0123456789tz"),
-        ColumnType::Bool => Some("truefals"),
-        ColumnType::Text => None,
-    }
-}
-
-/// The values of every column of every table of `store` that `matcher` matches (numbers,
-/// dates and timestamps as a filter writes them: `12.5`, `2026-01-05`), the first `limit`
-/// given and all counted. A child table's key columns and a parent's count columns are not
-/// searched: they hold the importer's numbers, not the export's.
+/// The values of every column of every table of `store` that `matcher` matches, the first
+/// `limit` given and all counted. Text columns are matched as text. A number, date,
+/// timestamp or bool column is compared by value with each searched text that reads as
+/// its type, read once (`443` finds 443 and 443.0, not 1443; `2026-01-05` finds that day,
+/// and any time that day in a timestamp column); its values are never written out as
+/// text, and its chunks whose min and max rule the values out are not read. A regular
+/// expression searches text columns only. A child table's key columns and a parent's
+/// count columns are not searched: they hold the importer's numbers, not the export's.
 ///
 /// # Errors
 /// The store cannot be read; cancelled.
@@ -59,16 +51,13 @@ pub fn search(store: &Store, matcher: &Matcher, limit: usize, scan: Scan<'_>) ->
     };
     for table in store.tables() {
         let all = columns(table)?;
-        // A column of numbers can only hold a substring of its own characters.
-        let searched: Vec<(usize, &super::Column)> = all
+        let searched: Vec<(usize, Option<Test>)> = all
             .iter()
             .enumerate()
             .filter(|(_, c)| c.role.is_none())
-            .filter(|(_, c)| match alphabet(c.kind) {
-                Some(chars) if !matcher.folded().is_empty() => {
-                    matcher.folded().iter().any(|f| f.chars().all(|ch| chars.contains(ch)))
-                }
-                _ => true,
+            .filter_map(|(at, c)| match c.kind {
+                ColumnType::Text => Some((at, None)),
+                _ => Test::any_of(matcher.texts(), c, at).map(|t| (at, Some(t))),
             })
             .collect();
         let mut in_table = 0u64;
@@ -76,24 +65,26 @@ pub fn search(store: &Store, matcher: &Matcher, limit: usize, scan: Scan<'_>) ->
         for (chunk, &rows) in table.chunk_rows().iter().enumerate() {
             scan.check(table)?;
             let mut chunk_hits: Vec<(usize, usize, Cell)> = Vec::new();
-            for &(c, column) in &searched {
+            for (c, test) in &searched {
+                let c = *c;
+                let stats = table.stats(c, chunk);
+                let ruled_out = match test {
+                    Some(test) => stats.is_some_and(|s| test.rules_out(&s, rows)),
+                    None => stats.is_some_and(|s| s.blanks == Some(rows)),
+                };
+                if ruled_out {
+                    continue;
+                }
                 let array = table.column_chunk(c, chunk, scan.cache)?;
                 let mut mask = vec![true; rows as usize];
-                if column.kind == ColumnType::Text {
-                    texts(&array, &mut mask, |t| matcher.is_match(t));
-                } else {
-                    let mut text = String::new();
-                    for (i, m) in mask.iter_mut().enumerate() {
-                        let cell = Cell::at(&array, column.kind, i);
-                        text.clear();
-                        cell.write(&mut text);
-                        *m = !cell.is_blank() && matcher.is_match(&text);
-                    }
+                match test {
+                    Some(test) => test.apply(&array, &mut mask),
+                    None => texts(&array, &mut mask, |t| matcher.is_match(t)),
                 }
+                let kind = all.get(c).map_or(ColumnType::Text, |col| col.kind);
                 let room = limit.saturating_sub(found.hits.len());
                 let shown = mask.iter().enumerate().filter(|(_, &m)| m).take(room);
-                let shown: Vec<(usize, usize, Cell)> =
-                    shown.map(|(i, _)| (i, c, Cell::at(&array, column.kind, i))).collect();
+                let shown: Vec<(usize, usize, Cell)> = shown.map(|(i, _)| (i, c, Cell::at(&array, kind, i))).collect();
                 let passed = mask.iter().filter(|&&m| m).count();
                 in_table += passed as u64;
                 chunk_hits.extend(shown);

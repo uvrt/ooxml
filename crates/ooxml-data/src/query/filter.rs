@@ -114,7 +114,11 @@ pub struct Matcher(Matching);
 
 #[derive(Debug, Clone)]
 enum Matching {
-    Contains { folded: Vec<String>, loose: bool },
+    Contains {
+        texts: Vec<String>,
+        folded: Vec<String>,
+        loose: bool,
+    },
     Regex(regex::Regex),
 }
 
@@ -123,6 +127,7 @@ impl Matcher {
     #[must_use]
     pub fn contains(texts: &[String], loose: bool) -> Self {
         Self(Matching::Contains {
+            texts: texts.to_vec(),
             folded: texts.iter().map(|t| fold(t, loose)).collect(),
             loose,
         })
@@ -170,7 +175,7 @@ impl Matcher {
     #[must_use]
     pub fn is_match(&self, text: &str) -> bool {
         match &self.0 {
-            Matching::Contains { folded, loose } => {
+            Matching::Contains { folded, loose, .. } => {
                 let text = fold(text, *loose);
                 folded.iter().any(|f| text.contains(f.as_str()))
             }
@@ -178,10 +183,10 @@ impl Matcher {
         }
     }
 
-    /// The substrings it looks for, folded (none for a regular expression).
-    pub(crate) fn folded(&self) -> &[String] {
+    /// The texts it looks for, as given (none for a regular expression).
+    pub(crate) fn texts(&self) -> &[String] {
         match &self.0 {
-            Matching::Contains { folded, .. } => folded,
+            Matching::Contains { texts, .. } => texts,
             Matching::Regex(_) => &[],
         }
     }
@@ -295,6 +300,49 @@ impl Test {
             ),
         };
         Ok(Self {
+            column: place,
+            ty: column.kind,
+            kind,
+        })
+    }
+
+    /// A search's test of a number, date, timestamp or bool `column` (at `place`): a value
+    /// equal to any of `texts` that reads as the column's type (a date given for a
+    /// timestamp column: any time that day), each text read once; `None` when none reads,
+    /// or the column is text.
+    pub fn any_of(texts: &[String], column: &Column, place: usize) -> Option<Self> {
+        let kind = match column.kind {
+            ColumnType::Text => return None,
+            ColumnType::Bool => {
+                let mut wanted = texts
+                    .iter()
+                    .filter_map(|t| match t.trim().to_ascii_lowercase().as_str() {
+                        "true" => Some(true),
+                        "false" => Some(false),
+                        _ => None,
+                    });
+                let first = wanted.next()?;
+                if wanted.any(|b| b != first) {
+                    Kind::Blank(false)
+                } else {
+                    Kind::Bool(first)
+                }
+            }
+            ColumnType::Float => Kind::Floats(texts.iter().filter_map(|t| number(t)).map(|x| (x, x)).collect()),
+            ty => Kind::Ints(
+                texts
+                    .iter()
+                    .filter_map(|t| int_range(Op::Eq, ty, t).ok())
+                    .filter(|(lo, hi)| lo <= hi)
+                    .collect(),
+            ),
+        };
+        let empty = match &kind {
+            Kind::Floats(ranges) => ranges.is_empty(),
+            Kind::Ints(ranges) => ranges.is_empty(),
+            _ => false,
+        };
+        (!empty).then_some(Self {
             column: place,
             ty: column.kind,
             kind,
