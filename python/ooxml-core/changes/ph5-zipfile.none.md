@@ -1,0 +1,1 @@
+ooxml-zip gains `FileArchive`, a ZIP archive read from its file with positioned reads and its entries streamed (`EntryReader`), and `ZipError::Io`; the module does not use it yet, and the in-memory `Archive` it uses reads as before, so ooxml-core is unchanged.

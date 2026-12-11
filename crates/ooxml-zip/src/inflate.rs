@@ -4,7 +4,7 @@
 //!
 //! Must not: read the archive's structure (see `read`).
 
-use crate::read::{Archive, Entry, Method};
+use crate::read::{Archive, Entry, EntryMeta, Method};
 use crate::ZipError;
 use flate2::{Compress, Compression, Crc, Decompress, FlushCompress, FlushDecompress, Status};
 
@@ -16,17 +16,13 @@ impl Archive {
             name: meta.name.clone(),
             message: message.to_owned(),
         };
-        if meta.flags & 0x1 != 0 {
-            return Err(ZipError::Unsupported(format!("{}: encrypted", meta.name)));
-        }
+        let deflated = readable(meta)?;
         let stored = self.stored_data(entry);
         let size = usize::try_from(meta.size).map_err(|_| corrupt("its size does not fit this platform"))?;
-        let data = match meta.method {
-            Method::Stored => stored.to_vec(),
-            Method::Deflated => {
-                inflate(stored, size).ok_or_else(|| corrupt("its data does not inflate to its size"))?
-            }
-            Method::Other(m) => return Err(ZipError::Unsupported(format!("{}: compression method {m}", meta.name))),
+        let data = if deflated {
+            inflate(stored, size).ok_or_else(|| corrupt("its data does not inflate to its size"))?
+        } else {
+            stored.to_vec()
         };
         if data.len() != size {
             return Err(corrupt("its data is not its stated size"));
@@ -37,6 +33,19 @@ impl Archive {
             return Err(corrupt("bad CRC-32"));
         }
         Ok(data)
+    }
+}
+
+/// Whether an entry's data is deflated (else stored), or why this crate cannot read it
+/// (encrypted, another compression method).
+pub(crate) fn readable(meta: &EntryMeta) -> Result<bool, ZipError> {
+    if meta.flags & 0x1 != 0 {
+        return Err(ZipError::Unsupported(format!("{}: encrypted", meta.name)));
+    }
+    match meta.method {
+        Method::Stored => Ok(false),
+        Method::Deflated => Ok(true),
+        Method::Other(m) => Err(ZipError::Unsupported(format!("{}: compression method {m}", meta.name))),
     }
 }
 

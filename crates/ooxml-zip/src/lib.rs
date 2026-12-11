@@ -1,7 +1,8 @@
 //! ZIP archives as OOXML packages use them (docs/architecture/README.md, sections 3, 4, 11).
 //!
 //! Owns: reading an archive's entries within the zip-bomb limits ([`Archive`]), an entry's
-//! uncompressed bytes checked by size and CRC-32 ([`Archive::read_entry`]), and writing an
+//! uncompressed bytes checked by size and CRC-32 ([`Archive::read_entry`]), the same for an
+//! archive left in its file, its entries streamed ([`FileArchive`]), and writing an
 //! archive ([`Writer`]): untouched entries copied raw, compressed bytes and all; new or
 //! changed ones deflated (zlib-rs) in the form Python's zipfile writes; and a file's
 //! MS-FSSHTTPD chunks for a co-authoring host, with the delta against a held version
@@ -13,11 +14,15 @@
 pub mod chunks;
 mod cp437;
 mod error;
+#[cfg(any(unix, windows))]
+mod file;
 mod inflate;
 mod read;
 mod write;
 
 pub use error::ZipError;
+#[cfg(any(unix, windows))]
+pub use file::{EntryReader, FileArchive};
 pub use inflate::crc32;
 pub use ooxml_base::ZipLimits as Limits;
 pub use read::{Archive, Entry, EntryMeta, Method};
