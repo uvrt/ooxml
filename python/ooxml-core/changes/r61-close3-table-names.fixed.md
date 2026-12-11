@@ -1,1 +1,0 @@
-- `xlsx_write_table` now refuses the table name `RC` (it reads as an R1C1 reference), as Excel does: Excel for Mac refuses it in its Table Name box and asks to repair a file that holds it. The refusal says which name would do (`RC_`). Names like `T2`, `A1`, `R1C1` and `XFD1048576` were already refused this way; `XFE1`, `A1048577` and `AB` stay allowed, as Excel allows them.

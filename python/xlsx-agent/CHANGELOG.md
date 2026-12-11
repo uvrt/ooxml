@@ -5,6 +5,36 @@ reaches `main` is tagged `v<version>`, from 0.1.1, the first tagged. [`ROADMAP.m
 has the detail of every milestone. Why each dependency is needed at its version:
 [Dependencies](#dependencies), at the end.
 
+## 0.2.1 -- v2026.12.11
+
+### Added
+
+- `DATA_TOOLS`, opt-in beside `TOOLS` (`Toolbox([*TOOLS, *DATA_TOOLS], ..., data_dir=folder)`): query CSV, TSV,
+  JSON and NDJSON exports the application registers by name (`session.register_data(name, path)`), alone or in a
+  zip, without loading them into a workbook. Open them, filter, sort and page through their rows, profile their
+  columns, count distinct values, search, group and join them. `TOOLS` and their definitions are unchanged.
+
+- `describe` takes `max_tokens` (1,000 to 60,000; about 40 tokens more in its definition), lists the tables first and
+  never cuts them, and gives each sheet's column `widths`; `xlsx_format`'s `like` copies a column's width onto whole
+  columns. The tools' README says how.
+
+- `xlsx_rows_columns` (group `xlsx_edit`): insert or delete whole rows or columns, every reference following as in
+  Excel (0.1's `insert_rows`, `delete_rows`, `insert_columns` and `delete_columns`, now a tool). Moving columns
+  follows in a later release.
+
+- `xlsx_rows_columns` moves whole rows or columns (`action: "move"` with `before`), every reference following as in
+  Excel's Cut and Insert Cut Cells: for bringing a returned sheet back to a template's column order (0.1's
+  `rearrange_columns`, now a tool).
+
+- Workbooks are offered `set_properties` (title, author, subject, typed custom properties, PivotTables refreshed on
+  open) and `xlsx_set_cells` writes cell notes (`comment`); `describe` gives a workbook's properties (round 61).
+
+### Changed
+
+- The tools' README says how a read pages (whole rows; a row alone wider than a page split, `cut.cells`; a text
+  longer than a page in parts, `from` and `length`) and what `describe`'s `more_columns` holds; `xlsx_read`'s
+  description says the paging in one sentence (about 45 tokens more).
+
 ## 0.2.0 -- v2026.12.10
 
 ### Added

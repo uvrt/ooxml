@@ -15,6 +15,6 @@ saves it, and runs every call of a deck tool.  pptx-agent is the tool layer on i
 The Python ``Document`` API of 0.1 is gone (CHANGELOG.md).
 """
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 __all__ = ["__version__"]
