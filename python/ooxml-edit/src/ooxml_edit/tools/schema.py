@@ -65,6 +65,9 @@ SUBSET_KEYWORDS = frozenset({
 #: string's place, kept a number (round 54): a value that is text or a number -- a judged
 #: grade, ``3`` or ``"3.5"`` -- is a string to a strict decoder, while a model naturally
 #: writes a number as one.  Never sent; the handler reads what it got.
+#: ``orBool`` (``true``, on a string) lets the dispatcher take ``true`` or ``false`` in the
+#: string's place, kept a boolean (round 62): a data filter's value, which a model writes as
+#: JSON writes it.  Never sent.
 #: ``valueAliases`` (on a string, ``{alias: value}``) are values a model naturally writes for
 #: one it may give -- an application's own word for an enum value (``shrink`` for
 #: ``normal``): the dispatcher reads the alias, matched ignoring case, as its value and says
@@ -82,8 +85,8 @@ SUBSET_KEYWORDS = frozenset({
 #: an array -- the subset has no object of free keys -- and a model naturally writes as one
 #: object.  Never sent; the result's warnings say what was read.
 BOUND_KEYWORDS = frozenset({"minimum", "maximum", "minLength", "maxLength", "maxItems",
-                            "orInteger", "orNumber", "valueAliases", "orNull", "orSingle",
-                            "orMap"})
+                            "orInteger", "orNumber", "orBool", "valueAliases", "orNull",
+                            "orSingle", "orMap"})
 
 #: Words that make a property name a file-system path.  The tool layer has no paths: inputs
 #: are blob handles, outputs go to the application.
@@ -193,6 +196,8 @@ def _check_node(node: Any, where: str, depth: int, problems: list[str], enum_tot
     if "orNumber" in node and (node["orNumber"] is not True or kind != "string"
                                or "orInteger" in node):
         problems.append(f"{where}: orNumber must be true, on a string without orInteger")
+    if "orBool" in node and (node["orBool"] is not True or kind != "string"):
+        problems.append(f"{where}: orBool must be true, on a string")
     if "orNull" in node and node["orNull"] is not True:
         problems.append(f"{where}: orNull must be true")
     if "orSingle" in node and (node["orSingle"] is not True or kind != "array"):
@@ -561,6 +566,8 @@ def _validate(node: Mapping[str, Any], value: Any, where: str, notes: list[str],
         return [_validate(items, item, f"{where}[{index}]", notes, outer)
                 for index, item in enumerate(value)]
     if kind == "string":
+        if node.get("orBool") and isinstance(value, bool):
+            return value
         if "orInteger" in node and not isinstance(value, (str, bool)) and isinstance(value, (int, float)):
             return _validate({"type": "integer", "minimum": node["orInteger"]}, value, where,
                              notes)
@@ -568,6 +575,8 @@ def _validate(node: Mapping[str, Any], value: Any, where: str, notes: list[str],
                 value, (int, float)):
             return _validate({"type": "number"}, value, where, notes)
         if not isinstance(value, str):
+            if node.get("orNumber") and node.get("orBool"):
+                raise CallError(f"{label} must be a number, true, false or a string", where)
             if node.get("orNumber"):
                 raise CallError(f"{label} must be a number or a string", where)
             if "orInteger" in node:

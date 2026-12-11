@@ -264,6 +264,21 @@ def test_a_number_or_text_is_a_string_to_the_provider_and_either_to_the_dispatch
         assert any("orNumber" in p for p in subset_problems(node, allow_bounds=True))
 
 
+def test_a_boolean_may_stand_for_a_string_where_or_bool_says():
+    """orBool (round 62): true or false in a string's place, kept a boolean; never sent."""
+    node = {"type": "object", "additionalProperties": False, "required": ["value"],
+            "properties": {"value": {"type": "string", "description": "A value.",
+                                     "orNumber": True, "orBool": True}}}
+    assert subset_problems(node, allow_bounds=True) == []
+    for given in (True, False, 3, "x"):
+        assert validate_call(node, {"value": given}) == {"value": given}
+    with pytest.raises(CallError) as caught:
+        validate_call(node, {"value": [1]})
+    assert "true, false" in caught.value.message
+    wrong = {**node, "properties": {"value": {"type": "integer", "description": "N.", "orBool": True}}}
+    assert any("orBool" in p for p in subset_problems(wrong, allow_bounds=True))
+
+
 def test_or_integer_belongs_on_a_string():
     wrong = {"type": "object", "additionalProperties": False, "required": ["n"],
              "properties": {"n": {"type": "integer", "description": "N.", "orInteger": 1}}}

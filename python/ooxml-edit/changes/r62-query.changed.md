@@ -1,0 +1,1 @@
+- A tool schema's string may carry `orBool: true` (never sent to a provider): the dispatcher then takes `true` or `false` in the string's place and keeps it a boolean. The data tools' filter values use it.
