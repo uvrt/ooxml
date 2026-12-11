@@ -923,11 +923,13 @@ name = "ooxml-host"
 version = "0.1.0"
 dependencies = [
  "ooxml-base",
+ "ooxml-data",
  "ooxml-numfmt",
  "ooxml-opc",
  "ooxml-session",
  "ooxml-store",
  "ooxml-tools",
+ "ooxml-tools-data",
  "ooxml-zip",
  "serde_json",
  "thiserror",
@@ -1047,6 +1049,7 @@ dependencies = [
  "ooxml-slides-render",
  "ooxml-store",
  "ooxml-tools",
+ "ooxml-tools-data",
  "ooxml-tools-sheets",
  "ooxml-tools-slides",
  "ooxml-tools-word",

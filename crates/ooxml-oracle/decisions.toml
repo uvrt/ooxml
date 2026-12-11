@@ -91,6 +91,10 @@ id = "csv-two-digit-year-windows-2026-12-11"
 reason = "import rule (ooxml-data import docs): two-digit years follow POSIX strptime's window (69-99 1900s, 00-68 2000s), reported, a schema may move it; Excel for Mac reads 50-99 as 1900s (excel/observations/csv-open-excel.json, compatibility only); lane ph5-data 4c"
 
 [[decision]]
+id = "data-tools-2026-12-11"
+reason = "the data tools (data_open, data_query, data_profile, data_distinct, data_search, data_group, data_join, data_close; ooxml-tools-data) query CSV, TSV, JSON and NDJSON exports the application registers by name, alone or in a zip, without loading them into a workbook; offered with a host data_dir, opt-in beside the format tools (ooxml_edit.tools.data, xlsx-agent DATA_TOOLS); 0.1 had none; user 2026-12-11, data toolset step 5"
+
+[[decision]]
 id = "deck-check-misaligned-2026-12-06"
 reason = "a deck's check names a shape a little off the line its neighbours share; main's ruling"
 

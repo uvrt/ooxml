@@ -86,6 +86,7 @@ impl HostSession {
             "describe" => {
                 describe_problems(format, result);
                 self.describe_datasets(result);
+                self.describe_exports(result);
             }
             _ => {}
         }

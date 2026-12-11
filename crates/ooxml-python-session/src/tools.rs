@@ -16,11 +16,18 @@ use pyo3::types::PyBytes;
 use serde_json::Value;
 
 /// The tools' definitions for `kind` as JSON text (a list of `ToolSpec` exports): what a
-/// session made now would serve; with the application's asset catalogue where `assets`
+/// session made now would serve (`data`: the data tools, which serve no document); with the application's asset catalogue where `assets`
 /// (`word_drawings`' `asset`, and `word_find_asset` last).
 #[pyfunction]
 #[pyo3(signature = (kind, *, assets = false))]
 pub fn tool_specs(py: Python<'_>, kind: &str, assets: bool) -> PyResult<String> {
+    if kind == "data" {
+        let exports: Vec<Value> = ooxml_tools_data::DataSession::specs()
+            .iter()
+            .map(|spec| spec.export(None))
+            .collect();
+        return Ok(compact(&Value::Array(exports)));
+    }
     let kind = kind_of(kind)?;
     Ok(py.detach(|| {
         let exports = match kind {

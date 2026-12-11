@@ -147,6 +147,9 @@ impl HostSession {
         // 1. the tool's name
         going.tool = catalogue.tool_named(name, &mut going.notes, true);
         let Some(entry) = catalogue.get(&going.tool) else {
+            if let Some(unset) = crate::data::data_unset(name, &retry) {
+                return ToolResult::failed(unset);
+            }
             return ToolResult::failed(catalogue.no_tool(name, roles, false, "batch", &retry));
         };
         let given = TryCall {
@@ -157,6 +160,10 @@ impl HostSession {
         // 2. the role, then 3. the one acceptance, then the call's own role
         if let Err(error) = Catalogue::check_role(entry, None, roles, None, retry) {
             return ToolResult::failed(error);
+        }
+        // a data tool takes its arguments as meant itself (its one acceptance)
+        if entry.own == Some(Own::Data) {
+            return self.run_data(entry.name(), arguments);
         }
         // a batch's op is its tool and its arguments: what else it gives is not read (today's
         // host reads those two alone)

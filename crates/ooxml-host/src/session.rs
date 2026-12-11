@@ -79,6 +79,10 @@ pub struct HostSettings {
     /// The application's asset catalogue (`docx_format(assets=...)`): the formats' search
     /// tools are served, and their placing tools take an asset, only with one.
     pub assets: Option<Arc<dyn ooxml_session::assets::AssetCatalogue>>,
+    /// The data tools' settings (`ooxml-tools-data`): its data directory, limits and user
+    /// locale. `None`: the data tools are not offered, and a call of one is refused naming
+    /// the setting (`data_dir`).
+    pub data: Option<ooxml_tools_data::DataSettings>,
 }
 
 impl Default for HostSettings {
@@ -102,6 +106,7 @@ impl Default for HostSettings {
             numbers: NumberRules::default(),
             own_tools: Vec::new(),
             assets: None,
+            data: None,
         }
     }
 }
@@ -112,6 +117,8 @@ pub struct Host {
     pub(crate) catalogue: Catalogue,
     pub(crate) settings: HostSettings,
     pub(crate) own: Arc<dyn SessionTools>,
+    /// The decoded column chunks every session's data exports share (with data settings).
+    pub(crate) chunks: Option<Arc<ooxml_data::ChunkCache>>,
     /// The owners its batches of several documents hold their transactions as, one per batch.
     owners: AtomicU64,
 }
@@ -126,12 +133,17 @@ impl Host {
     /// `own`.
     #[must_use]
     pub fn new(formats: Vec<Arc<dyn Format>>, settings: HostSettings, own: Arc<dyn SessionTools>) -> Host {
-        let catalogue = catalogue_of(&formats, settings.assets.is_some());
+        let catalogue = catalogue_of(&formats, settings.assets.is_some(), settings.data.is_some());
+        let chunks = settings
+            .data
+            .as_ref()
+            .map(|data| Arc::new(ooxml_data::ChunkCache::new(data.limits.cache_bytes)));
         Host {
             formats,
             catalogue,
             settings,
             own,
+            chunks,
             owners: AtomicU64::new(OWNERS_FROM),
         }
     }
@@ -183,6 +195,7 @@ impl Host {
                 log: Vec::new(),
                 numbers: None,
             }),
+            data: crate::data::SessionData::default(),
         }
     }
 }
@@ -190,8 +203,9 @@ impl Host {
 /// The catalogue of `formats`: the formats' tools in their order, with their host facts,
 /// and the host's own around them in today's order (`new_document` first; the session
 /// tools, `undo` and `read_batch` after); with the application's asset catalogue
-/// (`assets`), each format's search of it after the formats' tools.
-fn catalogue_of(formats: &[Arc<dyn Format>], assets: bool) -> Catalogue {
+/// (`assets`), each format's search of it after the formats' tools; with a data directory
+/// (`data`), the data tools before `read_batch`.
+fn catalogue_of(formats: &[Arc<dyn Format>], assets: bool, data: bool) -> Catalogue {
     let registry = Registry::of(formats);
     let facts: BTreeMap<String, HostFacts> = formats.iter().flat_map(|f| f.host_facts()).collect();
     let fact = |name: &str| facts.get(name).cloned().unwrap_or_default();
@@ -227,6 +241,12 @@ fn catalogue_of(formats: &[Arc<dyn Format>], assets: bool) -> Catalogue {
     entries.push(Entry::new(registry.undo_spec().clone(), fact("undo"), Some(Own::Undo)));
     for which in [Own::Batch, Own::ReadBlob] {
         push_own(which, &mut entries);
+    }
+    if data {
+        for spec in ooxml_tools_data::DataSession::specs() {
+            let name = spec.name.clone();
+            entries.push(Entry::new(spec, fact(&name), Some(Own::Data)));
+        }
     }
     entries.push(Entry::new(
         registry.batch_spec().clone(),
@@ -281,6 +301,8 @@ pub struct HostSession {
     pub(crate) numbers: Mutex<NumberRules>,
     pub(crate) session: Session,
     stores: Mutex<Stores>,
+    /// The session's data exports, made on first use.
+    pub(crate) data: crate::data::SessionData,
 }
 
 impl HostSession {

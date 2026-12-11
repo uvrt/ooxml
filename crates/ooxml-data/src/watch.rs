@@ -9,8 +9,21 @@ use std::sync::Arc;
 /// at its next check (each chunk, at most 16 MiB of the export apart, and while it waits for
 /// another process's build), refused with [`DataError::Cancelled`]. A cancelled import leaves
 /// no temporary file and no spool, and lets its lock go.
-#[derive(Debug, Clone, Default)]
-pub struct CancelToken(Arc<AtomicBool>);
+#[derive(Clone, Default)]
+pub struct CancelToken {
+    flag: Arc<AtomicBool>,
+    /// The host's own cancel, read at each check beside the flag.
+    linked: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
+}
+
+impl std::fmt::Debug for CancelToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CancelToken")
+            .field("cancelled", &self.is_cancelled())
+            .field("linked", &self.linked.is_some())
+            .finish()
+    }
+}
 
 impl CancelToken {
     /// A token not cancelled.
@@ -19,15 +32,26 @@ impl CancelToken {
         Self::default()
     }
 
-    /// Cancels every import holding a clone of this token.
-    pub fn cancel(&self) {
-        self.0.store(true, Ordering::Relaxed);
+    /// A token also cancelled once `cancelled` says so: the bridge from a host's own
+    /// cancellation, which is no flag of this crate's (read at each check, never stored).
+    #[must_use]
+    pub fn linked(cancelled: Arc<dyn Fn() -> bool + Send + Sync>) -> Self {
+        Self {
+            flag: Arc::default(),
+            linked: Some(cancelled),
+        }
     }
 
-    /// Whether [`CancelToken::cancel`] was called.
+    /// Cancels every import holding a clone of this token.
+    pub fn cancel(&self) {
+        self.flag.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether [`CancelToken::cancel`] was called, or the host's cancel it is linked to
+    /// ([`CancelToken::linked`]) says so.
     #[must_use]
     pub fn is_cancelled(&self) -> bool {
-        self.0.load(Ordering::Relaxed)
+        self.flag.load(Ordering::Relaxed) || self.linked.as_ref().is_some_and(|linked| linked())
     }
 }
 
@@ -139,5 +163,25 @@ impl<'w, 'a> Ticker<'w, 'a> {
             });
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_linked_token_reads_its_host_cancel_and_its_own_flag() {
+        let host = Arc::new(AtomicBool::new(false));
+        let seen = Arc::clone(&host);
+        let token = CancelToken::linked(Arc::new(move || seen.load(Ordering::Relaxed)));
+        let clone = token.clone();
+        assert!(!clone.is_cancelled());
+        host.store(true, Ordering::Relaxed);
+        assert!(clone.is_cancelled());
+        let own = CancelToken::linked(Arc::new(|| false));
+        own.clone().cancel();
+        assert!(own.is_cancelled());
+        assert!(!CancelToken::new().is_cancelled());
     }
 }

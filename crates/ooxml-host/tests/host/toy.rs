@@ -835,12 +835,17 @@ impl Cancel for Never {
 
 /// A context with a fixed clock and no fonts.
 fn context() -> Context {
+    context_cancelled_by(Arc::new(Never))
+}
+
+/// [`context`], cancelled by `cancel`.
+fn context_cancelled_by(cancel: Arc<dyn Cancel>) -> Context {
     Context {
         fonts: Arc::new(NoFonts),
         parts: Arc::new(NoParts),
         clock: Arc::new(Fixed::default()),
         budget: Arc::new(Unlimited),
-        cancel: Arc::new(Never),
+        cancel,
         limits: ooxml_base::Limits::default(),
         locale: ooxml_base::Locale::default(),
     }
@@ -962,6 +967,21 @@ fn toy_session_of(toy: ToyFormat, settings: HostSettings, config: SessionConfig)
     let formats: Vec<Arc<dyn Format>> = vec![Arc::new(toy), Arc::new(PackageFormat(DocKind::Xlsx))];
     let host = Arc::new(Host::new(formats, settings, Arc::new(HostTools)));
     host.session(config, context())
+}
+
+/// A host of the toy format with `settings`, and a session of it cancelled by `cancel`,
+/// one toy document open (`d1`).
+pub fn session_cancelled_by(settings: HostSettings, cancel: Arc<dyn Cancel>) -> HostSession {
+    let formats: Vec<Arc<dyn Format>> = vec![Arc::new(ToyFormat::default()), Arc::new(PackageFormat(DocKind::Xlsx))];
+    let host = Arc::new(Host::new(formats, settings, Arc::new(HostTools)));
+    let config = SessionConfig {
+        store: StoreConfig::default(),
+        locale: None,
+        fixed_time: None,
+    };
+    let session = host.session(config, context_cancelled_by(cancel));
+    session.open(package(), DocKind::Pptx, "deck.pptx").unwrap();
+    session
 }
 
 /// Workbooks whose sources wait for their port (as a workbook's defined names do until E2): packages with no
