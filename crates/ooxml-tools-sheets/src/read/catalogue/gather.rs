@@ -15,7 +15,7 @@ use crate::call::BookCall;
 use ooxml_base::pystr::casefold;
 use ooxml_sheets::address::{format_sheet, is_address_name, parse_address, Address, SheetRef, TableAddress, TableBase};
 use ooxml_sheets::book::SheetEntry;
-use ooxml_sheets::cells::{read_cells, SheetFacts, TypedCell};
+use ooxml_sheets::cells::{read_cells_hiding, Hiding, SheetFacts, TypedCell};
 use ooxml_sheets::config::WritePolicy;
 use ooxml_sheets::source::{read_region, Block, Region, SourceError, SourceErrorKind, TableCells};
 use ooxml_sheets::{Area, Cell};
@@ -29,6 +29,8 @@ pub(super) const SAMPLE_ROWS: usize = 2;
 pub(super) const FIELDS_SHOWN: usize = 25;
 /// The sheet types that hold cells.
 const CELL_SHEETS: [&str; 2] = ["worksheet", "macrosheet"];
+/// The most runs of hidden rows, and of hidden columns, a sheet lists (more are counted).
+const HIDDEN_LISTED: usize = 20;
 /// The relationship types (their last segment) of the workbook part that are flagged.
 const LINKS: [(&str, &str); 3] = [
     ("externalLink", "external_links"),
@@ -241,11 +243,11 @@ fn sheet_item(call: &BookCall<'_>, sheet: &SheetEntry) -> Result<(Value, Vec<Val
         out.insert("state".into(), Value::from(sheet.state.as_str()));
     }
     let unreadable = |e: ooxml_sheets::SheetsError| read_error(call, SourceError::from(e));
-    let (facts, problems) = if holds_cells(sheet) {
-        let (facts, problems) = scan(call, sheet).map_err(unreadable)?;
-        (Some(facts), problems)
+    let (facts, problems, hiding) = if holds_cells(sheet) {
+        let (facts, problems, hiding) = scan(call, sheet).map_err(unreadable)?;
+        (Some(facts), problems, hiding)
     } else {
-        (None, Vec::new())
+        (None, Vec::new(), Hiding::default())
     };
     let protected = match &facts {
         Some(facts) => facts.protected,
@@ -264,15 +266,49 @@ fn sheet_item(call: &BookCall<'_>, sheet: &SheetEntry) -> Result<(Value, Vec<Val
             .map_or(Value::Null, Value::from);
         out.insert("used".into(), used);
     }
+    hidden_lines(&mut out, &hiding);
     Ok((Value::Object(out), problems))
+}
+
+/// The sheet's hidden rows and columns, as whole-row and whole-column ranges (`3:3`, `B:D`),
+/// at most [`HIDDEN_LISTED`] runs of each, the rest counted (round 61).
+fn hidden_lines(out: &mut Map<String, Value>, hiding: &Hiding) {
+    let letters = |n: u32| ooxml_sheets::column_letters(n).unwrap_or_default();
+    let found = [
+        ("hidden_rows", hiding.row_runs(), false),
+        ("hidden_columns", hiding.column_runs(), true),
+    ];
+    for (key, runs, columns) in found {
+        if runs.is_empty() {
+            continue;
+        }
+        let listed: Vec<Value> = runs
+            .iter()
+            .take(HIDDEN_LISTED)
+            .map(|(first, last)| {
+                Value::from(if columns {
+                    format!("{}:{}", letters(*first), letters(*last))
+                } else {
+                    format!("{first}:{last}")
+                })
+            })
+            .collect();
+        out.insert(key.into(), Value::Array(listed));
+        if runs.len() > HIDDEN_LISTED {
+            out.insert(format!("{key}_cut"), Value::from(runs.len() - HIDDEN_LISTED));
+        }
+    }
 }
 
 /// One pass over `sheet`'s cells: what it finds of the sheet, and each issue its cells have
 /// with its first address and count, by code, the cells a declared table hides left out.
-fn scan(call: &BookCall<'_>, sheet: &SheetEntry) -> Result<(SheetFacts, Vec<Value>), ooxml_sheets::SheetsError> {
+fn scan(
+    call: &BookCall<'_>,
+    sheet: &SheetEntry,
+) -> Result<(SheetFacts, Vec<Value>, Hiding), ooxml_sheets::SheetsError> {
     let hidden = call.regions.withheld(&sheet.name);
     let mut counted: BTreeMap<String, (usize, String)> = BTreeMap::new();
-    let facts = read_cells(call.book, sheet, call.settings, &mut |cell: TypedCell| {
+    let (facts, hiding) = read_cells_hiding(call.book, sheet, call.settings, &mut |cell: TypedCell| {
         if !hidden.iter().any(|a| inside(*a, cell.cell)) {
             for code in issues(&cell) {
                 counted
@@ -287,7 +323,7 @@ fn scan(call: &BookCall<'_>, sheet: &SheetEntry) -> Result<(SheetFacts, Vec<Valu
         .into_iter()
         .map(|(code, (count, address))| problem(&code, Some(&address), count))
         .collect();
-    Ok((facts, problems))
+    Ok((facts, problems, hiding))
 }
 
 fn inside(area: Area, cell: Cell) -> bool {

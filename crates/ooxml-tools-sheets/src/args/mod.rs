@@ -21,7 +21,7 @@ pub use derive::{
     DeriveSplit, DeriveWhere, XlsxDerive,
 };
 pub use format::{FormatBorder, FormatHorizontal, FormatVertical, XlsxFormat};
-pub use manage_sheets::{ManageSheetsAction, XlsxManageSheets};
+pub use manage_sheets::{ManageSheetsAction, ManageSheetsAllow, XlsxManageSheets};
 pub use profile::XlsxProfile;
 pub use query::{QueryOp, QuerySort, QueryWhere, XlsxQuery};
 pub use read::XlsxRead;

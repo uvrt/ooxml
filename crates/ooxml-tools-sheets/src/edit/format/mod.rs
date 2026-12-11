@@ -21,6 +21,7 @@
 
 mod fit;
 mod layout;
+mod merge;
 
 use super::{BookEdit, Head, Prepared};
 use crate::args::{FormatBorder, FormatHorizontal, FormatVertical, XlsxFormat};
@@ -61,11 +62,13 @@ fn run(args: &XlsxFormat, call: &BookCall<'_>) -> Result<ToolResult<Value>, Tool
         || args.fit.is_some()
         || args.height.is_some()
         || args.freeze.is_some()
-        || args.gridlines.is_some();
+        || args.gridlines.is_some()
+        || args.merge.is_some()
+        || args.hidden.is_some();
     if options.is_empty() && !layout {
         return Err(invalid(
             call,
-            "nothing to change: give a format, width, fit, height, freeze or gridlines",
+            "nothing to change: give a format, width, fit, height, freeze, gridlines, merge or hidden",
             "target",
             &["bold"],
         ));
@@ -220,6 +223,10 @@ impl BookEdit for FormatCall<'_> {
         }
         let mut writer = WorkbookWriter::for_edit(head.package.clone()).map_err(internal)?;
         let mut parts = Vec::new();
+        // merged first: a format given with it (an outline, centred) is the merged area's
+        if let Some(merge) = args.merge {
+            parts.push(merge::merge(head, call, &mut writer, &args.target, merge)?);
+        }
         if !self.options.is_empty() {
             parts.push(self.format_cells(head, &mut writer)?);
         }
@@ -228,6 +235,9 @@ impl BookEdit for FormatCall<'_> {
         }
         if let Some(height) = args.height {
             parts.push(layout::heights(head, call, &mut writer, &args.target, height)?);
+        }
+        if let Some(hidden) = args.hidden {
+            parts.push(layout::hidden(head, call, &mut writer, &args.target, hidden)?);
         }
         for sheet in &sheets {
             if let Some(at) = &args.freeze {
@@ -753,14 +763,15 @@ fn guard(
         }
     };
     if !protection_allows(head, &part, protected)? {
-        // decision protected-way-out-2026-12-06: 0.1 named wb.unprotect_sheet, which no tool gives
+        // decision protected-way-out-2026-12-06: 0.1 named wb.unprotect_sheet; xlsx_manage_sheets unprotects
         let allowing = protected.map_or(String::new(), |a| {
-            format!(", or protects it allowing {}", a.join(" and "))
+            let named: Vec<String> = a.iter().map(|attribute| snake(attribute)).collect();
+            format!(", or protect it with allow {}", named.join(" and "))
         });
         problems.add(
             "protected",
             &item.text,
-            format!("the workbook's owner unprotects the sheet{allowing}: no tool here removes a sheet's protection"),
+            format!("unprotect the sheet first (xlsx_manage_sheets action unprotect){allowing}"),
         );
         return Ok(());
     }
@@ -784,6 +795,19 @@ fn guard(
         );
     }
     Ok(())
+}
+
+/// A protection attribute as `xlsx_manage_sheets`'s `allow` names it (`formatCells`:
+/// `format_cells`).
+fn snake(attribute: &str) -> String {
+    let mut out = String::new();
+    for c in attribute.chars() {
+        if c.is_ascii_uppercase() {
+            out.push('_');
+        }
+        out.push(c.to_ascii_lowercase());
+    }
+    out
 }
 
 /// Whether the sheet `part`'s protection lets every action of `actions` be done: true for a

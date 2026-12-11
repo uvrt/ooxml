@@ -95,6 +95,9 @@ WRITE_SCRIPT = SCRIPT.with_name("excel_write.applescript")
 SHEETS_SCRIPT = SCRIPT.with_name("excel_sheets.applescript")
 #: The script that freezes and unfreezes a sheet's panes before saving (Phase 4 ph4-xf).
 VIEW_SCRIPT = SCRIPT.with_name("excel_view.applescript")
+#: The script that merges and unmerges cells, protects and unprotects a sheet, and hides rows and
+#: columns before saving (round 61, r61-merge).
+MERGE_SCRIPT = SCRIPT.with_name("excel_merge.applescript")
 
 GROUP_CONTAINER = Path.home() / "Library" / "Group Containers" / "UBF8T346G9.Office"
 #: The machine-wide Excel lock.

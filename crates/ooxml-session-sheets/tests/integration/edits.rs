@@ -439,7 +439,7 @@ fn a_format_code_excel_does_not_open_and_a_protected_sheet_are_refused_together(
     let message = done["error"]["message"].as_str().unwrap();
     assert!(message.contains("a bracket is not closed"), "{message}");
     assert!(
-        message.contains("Notes!A1:B2: the workbook's owner unprotects the sheet"),
+        message.contains("Notes!A1:B2: unprotect the sheet first (xlsx_manage_sheets action unprotect)"),
         "{message}"
     );
     assert_eq!(s.snapshot(&id).unwrap().number(), 0);

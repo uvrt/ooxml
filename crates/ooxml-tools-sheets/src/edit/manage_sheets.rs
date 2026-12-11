@@ -9,22 +9,26 @@
 //! with a `note`. Every refusal carries its way out (rule 2): the sheets there are, the call
 //! again with what to fill in, or `describe`.
 //!
-//! Served: add, rename, clear, delete, hide, unhide. A delete or clear something refers to is
-//! refused with each referent listed (those on withheld sheets counted), and the call again
-//! with `force` as its way out.
+//! Served: add, rename, clear, delete, hide, unhide, protect, unprotect. A delete or clear
+//! something refers to is refused with each referent listed (those on withheld sheets
+//! counted), and the call again with `force` as its way out. Protect writes Excel 365's
+//! protection (round 61: `ooxml_sheets::manage::protect_sheet`); unprotect takes the password
+//! that opens it, either kind of hash, or `force`, and a refusal says which way out is left.
 //!
 //! Must not: name a cell's value or a formula's text.
 
 use super::guards::describe;
 use super::{edit_error, BookEdit, Head, Prepared};
-use crate::args::{ManageSheetsAction, XlsxManageSheets};
+use crate::args::{ManageSheetsAction, ManageSheetsAllow, XlsxManageSheets};
 use crate::call::BookCall;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_sheets::book::{pick_sheet, SheetEntry};
 use ooxml_sheets::manage::{
-    add_sheet, clear_sheet, delete_sheet, rename_sheet, set_sheet_state, Managed, Referent, Refused, SheetError,
+    add_sheet, clear_sheet, delete_sheet, protect_sheet, rename_sheet, set_sheet_state, unprotect_sheet, Managed,
+    Referent, Refused, SheetError,
 };
 use ooxml_sheets::policy::{Allowed, PolicyError};
+use ooxml_sheets::protection::Allowance;
 use ooxml_sheets::source::Regions;
 use ooxml_sheets::Workbook;
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
@@ -56,6 +60,48 @@ enum Act {
     State(Target, &'static str),
     Clear(Target, bool),
     Delete(Target, bool),
+    Protect(Target, Option<String>, Vec<Allowance>),
+    Unprotect(Target, Option<String>, bool),
+}
+
+/// What `args` asks of `target` (none for add; `name` the new name), with a note for what it
+/// ignores.
+fn act_of(
+    args: &XlsxManageSheets,
+    call: &BookCall<'_>,
+    target: Option<Target>,
+    name: Option<String>,
+    notes: &mut Vec<&'static str>,
+) -> Result<Act, ToolError> {
+    Ok(match (args.action, target) {
+        (ManageSheetsAction::Add, _) => Act::Add {
+            name: name.unwrap_or_default(),
+            index: index_of(args.position, call)?,
+        },
+        (ManageSheetsAction::Rename, Some(target)) => Act::Rename(target, name.unwrap_or_default()),
+        (ManageSheetsAction::Hide, Some(target)) => Act::State(target, "hidden"),
+        (ManageSheetsAction::Unhide, Some(target)) => Act::State(target, "visible"),
+        (ManageSheetsAction::Clear, Some(target)) => Act::Clear(target, args.force.unwrap_or(false)),
+        (ManageSheetsAction::Delete, Some(target)) => Act::Delete(target, args.force.unwrap_or(false)),
+        (ManageSheetsAction::Protect, Some(target)) => {
+            let allowed = args.allow.as_ref().map_or_else(
+                || Allowance::DEFAULT.to_vec(),
+                |a| a.iter().map(|a| allowance(*a)).collect(),
+            );
+            Act::Protect(target, args.password.clone().filter(|s| !s.is_empty()), allowed)
+        }
+        (ManageSheetsAction::Unprotect, Some(target)) => {
+            if args.allow.is_some() {
+                notes.push("allow is protect's: ignored");
+            }
+            Act::Unprotect(
+                target,
+                args.password.clone().filter(|s| !s.is_empty()),
+                args.force.unwrap_or(false),
+            )
+        }
+        (_, None) => return Err(ToolError::internal("a sheet action without its sheet", WHERE)),
+    })
 }
 
 fn run(args: &XlsxManageSheets, call: &BookCall<'_>) -> Result<ToolResult<Value>, ToolError> {
@@ -88,18 +134,7 @@ fn run(args: &XlsxManageSheets, call: &BookCall<'_>) -> Result<ToolResult<Value>
         }
         (_, Some(text)) => Some(reached(call, &text)?),
     };
-    let act = match (action, target) {
-        (ManageSheetsAction::Add, _) => Act::Add {
-            name: name.unwrap_or_default(),
-            index: index_of(args.position, call)?,
-        },
-        (ManageSheetsAction::Rename, Some(target)) => Act::Rename(target, name.unwrap_or_default()),
-        (ManageSheetsAction::Hide, Some(target)) => Act::State(target, "hidden"),
-        (ManageSheetsAction::Unhide, Some(target)) => Act::State(target, "visible"),
-        (ManageSheetsAction::Clear, Some(target)) => Act::Clear(target, args.force.unwrap_or(false)),
-        (ManageSheetsAction::Delete, Some(target)) => Act::Delete(target, args.force.unwrap_or(false)),
-        (_, None) => return Err(ToolError::internal("a sheet action without its sheet", WHERE)),
-    };
+    let act = act_of(args, call, target, name, &mut notes)?;
     let Some(editor) = call.editor else {
         return Err(ToolError::internal("no editor for a workbook edit", WHERE));
     };
@@ -118,6 +153,14 @@ fn run(args: &XlsxManageSheets, call: &BookCall<'_>) -> Result<ToolResult<Value>
         .unwrap_or(0);
     if let (false, Some(map)) = (notes.is_empty(), data.as_object_mut()) {
         map.insert("notes".into(), Value::from(notes));
+    }
+    if let (ManageSheetsAction::Protect, Some(map)) = (action, data.as_object_mut()) {
+        let allowed: Vec<Value> = match &args.allow {
+            Some(given) => given.iter().map(|a| Value::from(allow_name(*a))).collect(),
+            None => vec![Value::from("select_locked"), Value::from("select_unlocked")],
+        };
+        map.insert("allowed".into(), Value::Array(allowed));
+        map.insert("password".into(), Value::Bool(given(&args.password).is_some()));
     }
     let mut done = Done::new(summary);
     if stale > 0 {
@@ -154,6 +197,50 @@ fn action_name(action: ManageSheetsAction) -> &'static str {
         ManageSheetsAction::Delete => "delete",
         ManageSheetsAction::Hide => "hide",
         ManageSheetsAction::Unhide => "unhide",
+        ManageSheetsAction::Protect => "protect",
+        ManageSheetsAction::Unprotect => "unprotect",
+    }
+}
+
+/// What a protected sheet still allows, as the call names it.
+fn allowance(allow: ManageSheetsAllow) -> Allowance {
+    match allow {
+        ManageSheetsAllow::SelectLocked => Allowance::SelectLocked,
+        ManageSheetsAllow::SelectUnlocked => Allowance::SelectUnlocked,
+        ManageSheetsAllow::FormatCells => Allowance::FormatCells,
+        ManageSheetsAllow::FormatColumns => Allowance::FormatColumns,
+        ManageSheetsAllow::FormatRows => Allowance::FormatRows,
+        ManageSheetsAllow::InsertColumns => Allowance::InsertColumns,
+        ManageSheetsAllow::InsertRows => Allowance::InsertRows,
+        ManageSheetsAllow::InsertHyperlinks => Allowance::InsertHyperlinks,
+        ManageSheetsAllow::DeleteColumns => Allowance::DeleteColumns,
+        ManageSheetsAllow::DeleteRows => Allowance::DeleteRows,
+        ManageSheetsAllow::Sort => Allowance::Sort,
+        ManageSheetsAllow::Autofilter => Allowance::AutoFilter,
+        ManageSheetsAllow::PivotTables => Allowance::PivotTables,
+        ManageSheetsAllow::Objects => Allowance::Objects,
+        ManageSheetsAllow::Scenarios => Allowance::Scenarios,
+    }
+}
+
+/// An allowance's name in the call (the schema's enum value).
+fn allow_name(allow: ManageSheetsAllow) -> &'static str {
+    match allow {
+        ManageSheetsAllow::SelectLocked => "select_locked",
+        ManageSheetsAllow::SelectUnlocked => "select_unlocked",
+        ManageSheetsAllow::FormatCells => "format_cells",
+        ManageSheetsAllow::FormatColumns => "format_columns",
+        ManageSheetsAllow::FormatRows => "format_rows",
+        ManageSheetsAllow::InsertColumns => "insert_columns",
+        ManageSheetsAllow::InsertRows => "insert_rows",
+        ManageSheetsAllow::InsertHyperlinks => "insert_hyperlinks",
+        ManageSheetsAllow::DeleteColumns => "delete_columns",
+        ManageSheetsAllow::DeleteRows => "delete_rows",
+        ManageSheetsAllow::Sort => "sort",
+        ManageSheetsAllow::Autofilter => "autofilter",
+        ManageSheetsAllow::PivotTables => "pivot_tables",
+        ManageSheetsAllow::Objects => "objects",
+        ManageSheetsAllow::Scenarios => "scenarios",
     }
 }
 
@@ -213,22 +300,36 @@ pub(super) fn reached(call: &BookCall<'_>, text: &str) -> Result<Target, ToolErr
     })
 }
 
+/// The call's arguments as a way out repeats them: a password given never echoed back.
+fn echoed(call: &BookCall<'_>) -> Map<String, Value> {
+    let mut arguments = call.arguments.clone();
+    if let Some(password) = arguments.get_mut("password") {
+        *password = Value::from("");
+    }
+    arguments
+}
+
 /// The call again, with `field` to fill in (or left out, for `position`).
 fn again(call: &BookCall<'_>, field: &str) -> WayOut {
-    let mut arguments = call.arguments.clone();
+    let mut arguments = echoed(call);
     let mut fill = Vec::new();
     if field == "position" {
         arguments.remove("position");
     } else {
         fill.push(field.to_owned());
-        if !arguments
-            .get(field)
-            .and_then(Value::as_str)
-            .is_some_and(|v| !v.is_empty())
+        if field == "password"
+            || !arguments
+                .get(field)
+                .and_then(Value::as_str)
+                .is_some_and(|v| !v.is_empty())
         {
             arguments.insert(
                 field.into(),
-                Value::from(if field == "name" { "New sheet" } else { "Sheet1" }),
+                Value::from(match field {
+                    "name" => "New sheet",
+                    "password" => "",
+                    _ => "Sheet1",
+                }),
             );
         }
     }
@@ -247,6 +348,26 @@ fn invalid(call: &BookCall<'_>, message: String, field: &str) -> ToolError {
 struct ManageSheets<'c> {
     act: Act,
     call: &'c BookCall<'c>,
+}
+
+impl ManageSheets<'_> {
+    /// The parts the action reads, for the edit's conflict check.
+    fn reads(&self, head: &Head<'_>) -> Vec<String> {
+        let book = head.book;
+        match &self.act {
+            Act::Rename(..) | Act::Clear(..) | Act::Delete(..) => head.package.part_names(),
+            Act::Protect(target, ..) | Act::Unprotect(target, ..) => book
+                .sheets()
+                .iter()
+                .filter(|s| s.stored_name() == target.stored)
+                .filter_map(|s| s.part.clone())
+                .chain(std::iter::once(book.part().to_owned()))
+                .collect(),
+            _ => std::iter::once(book.part().to_owned())
+                .chain(book.sheets().iter().filter_map(|s| s.part.clone()))
+                .collect(),
+        }
+    }
 }
 
 impl BookEdit for ManageSheets<'_> {
@@ -302,6 +423,16 @@ impl BookEdit for ManageSheets<'_> {
                     Some(target.shown.clone()),
                 )
             }
+            Act::Protect(target, password, allows) => (
+                protect_sheet(book, found(target)?, password.as_deref(), allows, allowed()?.as_ref()),
+                "Protected",
+                Some(target.shown.clone()),
+            ),
+            Act::Unprotect(target, password, force) => (
+                unprotect_sheet(book, found(target)?, password.as_deref(), *force, allowed()?.as_ref()),
+                "Unprotected",
+                Some(target.shown.clone()),
+            ),
         };
         let managed = managed.map_err(|refused| refusal(call, head, refused))?;
         let after = match &managed.package {
@@ -313,12 +444,7 @@ impl BookEdit for ManageSheets<'_> {
             None => None,
         };
         let out = reply(call, head, &managed, after.as_ref().unwrap_or(book), verb, shown_target);
-        let reads = match &self.act {
-            Act::Rename(..) | Act::Clear(..) | Act::Delete(..) => head.package.part_names(),
-            _ => std::iter::once(book.part().to_owned())
-                .chain(book.sheets().iter().filter_map(|s| s.part.clone()))
-                .collect(),
-        };
+        let reads = self.reads(head);
         Ok(Prepared {
             out,
             package: managed.package,
@@ -381,6 +507,7 @@ fn refusal(call: &BookCall<'_>, head: &Head<'_>, refused: Refused) -> ToolError 
     let field = match error.code {
         "bad_sheet_name" | "sheet_exists" => "name",
         "bad_index" => "position",
+        "password_needed" | "wrong_password" | "already_protected" => "password",
         _ => "sheet",
     };
     let way_out = way_out(call, head, error.code);
@@ -431,8 +558,20 @@ fn way_out(call: &BookCall<'_>, head: &Head<'_>, code: &str) -> WayOut {
                 None => describe(call.doc),
             }
         }
-        "referred" => {
-            let mut arguments = call.arguments.clone();
+        "password_needed" | "wrong_password" => again(call, "password"),
+        "already_protected" => {
+            let mut arguments = echoed(call);
+            arguments.insert("action".into(), Value::from("unprotect"));
+            arguments.remove("allow");
+            arguments.entry("password").or_insert_with(|| Value::from(""));
+            WayOut::call(TryCall {
+                tool: call.tool.to_owned(),
+                arguments,
+                fill: vec!["password".to_owned()],
+            })
+        }
+        "referred" | "unchecked_password" => {
+            let mut arguments = echoed(call);
             arguments.insert("force".into(), Value::from(true));
             WayOut::call(TryCall {
                 tool: call.tool.to_owned(),
