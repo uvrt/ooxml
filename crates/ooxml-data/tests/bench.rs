@@ -7,8 +7,9 @@
 //! ```
 //!
 //! The same job imports a made-up 1M x 12 CSV export, a made-up nested NDJSON export of
-//! 100,000 parents with child and grandchild arrays, and a made-up CSV export of 200,000
-//! rows with a column of JSON, with their times and peak memory as limits.
+//! 100,000 parents with child and grandchild arrays, a made-up CSV export of 200,000
+//! rows with a column of JSON, and a made-up `;` export of 224,000 rows written for a locale
+//! with a decimal comma, with their times and peak memory as limits.
 //!
 //! Each measurement prints one `BENCH` line with its limit.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
@@ -270,6 +271,15 @@ const CELLS_PEAK_MB: f64 = 43.0;
 /// The rows of the CSV export with a JSON column.
 const CELLS_ROWS: usize = 200_000;
 
+/// An import of the made-up export written for a locale (224,000 rows x 8 columns, `;`,
+/// decimal commas, dates day first: the team's largest export) from a path: 1.5x of the
+/// slower of two CI runs (0.438 s and 0.376 s on 4ede818f7).
+const LOCALE_S: f64 = 0.66;
+/// Its peak resident memory, in a fresh process: 1.5x of CI's 16.4 MB.
+const LOCALE_PEAK_MB: f64 = 25.0;
+/// The rows of the export written for a locale.
+const LOCALE_ROWS: usize = 224_000;
+
 /// The environment variable naming the export and the cache `import_child` imports into.
 const IMPORT_CHILD: &str = "OOXML_DATA_BENCH_IMPORT";
 
@@ -289,6 +299,9 @@ fn import(scratch: &Scratch) {
     drop(out);
     let mut out = std::io::BufWriter::new(std::fs::File::create(scratch.0.join("cells.csv")).unwrap());
     common::write_csv_with_json(&mut out, CELLS_ROWS);
+    drop(out);
+    let mut out = std::io::BufWriter::new(std::fs::File::create(scratch.0.join("locale.csv")).unwrap());
+    common::write_locale_csv(&mut out, LOCALE_ROWS);
     drop(out);
     let mb = std::fs::metadata(&csv).unwrap().len() as f64 / 1048576.0;
     bench("import_export_mb", mb, "MB", None);
@@ -311,51 +324,42 @@ fn import(scratch: &Scratch) {
         );
     }
 
-    let mb = std::fs::metadata(scratch.0.join("nested.ndjson")).unwrap().len() as f64 / 1048576.0;
-    bench("nested_export_mb", mb, "MB", None);
-    let text = child(scratch, "nested_child");
-    let seconds = value_of(&text, "NESTED_S").unwrap();
-    bench("nested_import_s", seconds, "s", Some(NESTED_S));
-    for table in text.lines().filter_map(|l| l.strip_prefix("TABLE ")) {
-        println!("BENCH nested table {table}");
-    }
-    let peak = value_of(&text, "PEAK_MB");
-    match peak {
-        Some(mb) => bench("nested_peak_rss_mb", mb, "MB", Some(NESTED_PEAK_MB)),
-        None => println!("BENCH nested_peak_rss_mb: not measured (no /proc)"),
-    }
-    assert!(
-        seconds <= NESTED_S,
-        "the nested import took {seconds} s, past {NESTED_S} s"
+    timed_import(
+        scratch,
+        "nested",
+        "nested.ndjson",
+        "NESTED_S",
+        (NESTED_S, NESTED_PEAK_MB),
     );
-    if let Some(mb) = peak {
-        assert!(
-            mb <= NESTED_PEAK_MB,
-            "the nested import's peak was {mb} MB, past {NESTED_PEAK_MB} MB"
-        );
-    }
+    timed_import(scratch, "cells", "cells.csv", "CELLS_S", (CELLS_S, CELLS_PEAK_MB));
+    timed_import(scratch, "locale", "locale.csv", "LOCALE_S", (LOCALE_S, LOCALE_PEAK_MB));
+}
 
-    let mb = std::fs::metadata(scratch.0.join("cells.csv")).unwrap().len() as f64 / 1048576.0;
-    bench("cells_export_mb", mb, "MB", None);
-    let text = child(scratch, "cells_child");
-    let seconds = value_of(&text, "CELLS_S").unwrap();
-    bench("cells_import_s", seconds, "s", Some(CELLS_S));
+/// The import of the export `file` by the child `<name>_child`, which prints its time as
+/// `key`: its time and peak memory against `limits` (seconds, MB).
+fn timed_import(scratch: &Scratch, name: &str, file: &str, key: &str, limits: (f64, f64)) {
+    let (limit_s, limit_mb) = limits;
+    let mb = std::fs::metadata(scratch.0.join(file)).unwrap().len() as f64 / 1048576.0;
+    bench(&format!("{name}_export_mb"), mb, "MB", None);
+    let text = child(scratch, &format!("{name}_child"));
+    let seconds = value_of(&text, key).unwrap();
+    bench(&format!("{name}_import_s"), seconds, "s", Some(limit_s));
     for table in text.lines().filter_map(|l| l.strip_prefix("TABLE ")) {
-        println!("BENCH cells table {table}");
+        println!("BENCH {name} table {table}");
     }
     let peak = value_of(&text, "PEAK_MB");
     match peak {
-        Some(mb) => bench("cells_peak_rss_mb", mb, "MB", Some(CELLS_PEAK_MB)),
-        None => println!("BENCH cells_peak_rss_mb: not measured (no /proc)"),
+        Some(mb) => bench(&format!("{name}_peak_rss_mb"), mb, "MB", Some(limit_mb)),
+        None => println!("BENCH {name}_peak_rss_mb: not measured (no /proc)"),
     }
     assert!(
-        seconds <= CELLS_S,
-        "the JSON-cell import took {seconds} s, past {CELLS_S} s"
+        seconds <= limit_s,
+        "the {name} import took {seconds} s, past {limit_s} s"
     );
     if let Some(mb) = peak {
         assert!(
-            mb <= CELLS_PEAK_MB,
-            "the JSON-cell import's peak was {mb} MB, past {CELLS_PEAK_MB} MB"
+            mb <= limit_mb,
+            "the {name} import's peak was {mb} MB, past {limit_mb} MB"
         );
     }
 }
@@ -504,6 +508,63 @@ fn cells_child() {
         );
     }
     println!("CELLS_S {seconds}");
+    if let Some(peak) = peak {
+        println!("PEAK_MB {peak}");
+    }
+}
+
+/// `import`'s fourth child process: imports the export written for a locale (read for
+/// en-US: its columns read one way only), checks each column's type and reading, and prints
+/// its time and peak memory. Does nothing unless `OOXML_DATA_BENCH_IMPORT` names a scratch
+/// directory.
+#[test]
+#[ignore = "run by the benchmark as its own process"]
+fn locale_child() {
+    use arrow_schema::{DataType, TimeUnit};
+    let Some(dir) = std::env::var_os(IMPORT_CHILD) else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(dir);
+    let cache = ooxml_data::CacheDir::new(dir.join("locale"), Limits::default()).unwrap();
+    let csv = ooxml_data::Import::new(ooxml_data::Format::Csv);
+    let start = Instant::now();
+    let imported = cache.import_path(&dir.join("locale.csv"), &csv).unwrap();
+    let seconds = start.elapsed().as_secs_f64();
+    let peak = peak_mb();
+    assert_eq!(imported.store.root().rows(), LOCALE_ROWS as u64);
+    assert_eq!(imported.report.delimiter, Some(';'));
+    let types: Vec<DataType> = imported
+        .store
+        .root()
+        .schema()
+        .fields()
+        .iter()
+        .map(|f| f.data_type().clone())
+        .collect();
+    let stamp = |zone: Option<&str>| DataType::Timestamp(TimeUnit::Microsecond, zone.map(Into::into));
+    assert_eq!(
+        types[2..],
+        [
+            DataType::Float64,
+            DataType::Float64,
+            DataType::Date32,
+            stamp(None),
+            DataType::Int64,
+            stamp(Some("UTC"))
+        ]
+    );
+    let readings: Vec<(&str, Option<char>, Option<ooxml_data::DateOrder>)> = imported
+        .report
+        .readings
+        .iter()
+        .map(|r| (r.column.as_str(), r.decimal, r.date_order))
+        .collect();
+    assert!(readings.contains(&("amount", Some(','), None)), "{readings:?}");
+    assert!(
+        readings.contains(&("day", None, Some(ooxml_data::DateOrder::Dmy))),
+        "{readings:?}"
+    );
+    println!("\nLOCALE_S {seconds}");
     if let Some(peak) = peak {
         println!("PEAK_MB {peak}");
     }

@@ -1,0 +1,1 @@
+ooxml-data reads exports written for a locale (the delimiter found in the data, decimal commas and groups, dates day or month first, each column read one way, a schema over detection); the module does not link it yet, so ooxml-core is unchanged.

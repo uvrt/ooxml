@@ -23,6 +23,7 @@
 //! tables (a guess past either is freed), so at most the export's columns x `max_columns`
 //! column states, each a name and a 2-byte type.
 
+use super::schema::ColumnRead;
 use super::tables::Tables;
 use super::Scan;
 use crate::{DataError, Limits, Location};
@@ -44,13 +45,15 @@ enum Guess<'l> {
 /// Each column's guess, through the first pass.
 pub(crate) struct Guesses<'l> {
     limits: &'l Limits,
+    schema: &'l [ColumnRead],
     columns: Vec<Guess<'l>>,
 }
 
 impl<'l> Guesses<'l> {
-    pub(crate) fn new(limits: &'l Limits) -> Self {
+    pub(crate) fn new(limits: &'l Limits, schema: &'l [ColumnRead]) -> Self {
         Self {
             limits,
+            schema,
             columns: Vec::new(),
         }
     }
@@ -69,7 +72,7 @@ impl<'l> Guesses<'l> {
                 continue;
             };
             if matches!(guess, Guess::Open) {
-                *guess = Guess::Json(Box::new((Tables::default(), Scan::new(self.limits, None))));
+                *guess = Guess::Json(Box::new((Tables::default(), Scan::new(self.limits, None, self.schema))));
             }
             let Guess::Json(spec) = guess else { continue };
             let (tables, scan) = &mut **spec;
@@ -82,7 +85,7 @@ impl<'l> Guesses<'l> {
 
     /// The columns that ended as JSON expanded in `tables`, and their types and rows added
     /// to `scan`; the first refusal one of them kept.
-    pub(crate) fn finish(self, tables: &mut Tables, scan: &mut Scan<'_>) -> Result<(), DataError> {
+    pub(crate) fn finish(self, tables: &mut Tables, scan: &mut Scan<'l>) -> Result<(), DataError> {
         let (mut subs, mut scans) = (Vec::new(), Vec::new());
         for (k, guess) in self.columns.into_iter().enumerate() {
             match guess {

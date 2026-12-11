@@ -72,6 +72,15 @@ impl<R: BufRead> CsvReader<R> {
         })
     }
 
+    /// The reader of records that come after `bytes` bytes in `lines` lines which are not
+    /// records (a `sep=` line): its places count them.
+    pub(crate) fn after(mut self, bytes: usize, lines: u64) -> Self {
+        self.pos.byte += bytes as u64;
+        self.pos.line += lines;
+        self.pos.record_line += lines;
+        self
+    }
+
     /// The empty lines passed over.
     pub(crate) fn empty_lines(&self) -> u64 {
         self.pos.empty_lines

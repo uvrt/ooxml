@@ -12,8 +12,9 @@
 //! and its tables ([`Store`], [`Table`]), the bounded cache of decoded chunks shared by a process's stores
 //! ([`ChunkCache`]) and the limits a host sets on all of them ([`Limits`]).
 //!
-//! Must not: know OOXML (this crate has no dependency on the others, so it can be taken out
-//! of the workspace whole), hold a whole export in memory (an import streams it, a chunk at
+//! Must not: know OOXML parts or XML (no OOXML parts or XML dependency; its one workspace
+//! dependency is ooxml-numfmt's `Locale`, the host's default reading of numbers and dates,
+//! so it is extractable together with ooxml-numfmt (base, thiserror)), hold a whole export in memory (an import streams it, a chunk at
 //! a time), or hold a whole cache file in memory: an open reads its index, a query reads the chunks it names
 //! with positional reads, and many threads read one file at once without a lock.
 //!
@@ -57,7 +58,10 @@ pub use cache::ChunkCache;
 pub use dir::{Built, CacheDir, Origin};
 pub use error::{DataError, Location};
 pub use format::ChunkCodec;
-pub use import::{Format, Import, ImportReport, Imported};
+pub use import::{
+    Ambiguity, ColumnRead, ColumnReading, DateOrder, Delimiter, DelimiterBy, Format, Import, ImportReport, Imported,
+    ReadAs, ReadBy,
+};
 pub use key::{ContentHasher, ContentKey};
 pub use limits::Limits;
 pub use store::{Store, Table};

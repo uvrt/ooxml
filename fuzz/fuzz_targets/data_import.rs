@@ -1,5 +1,6 @@
 //! The data importer (`ooxml-data`): any bytes, read as CSV, TSV, JSON or headerless CSV
-//! (the first byte's low two bits), plain or zstd, under small limits. An import either
+//! (the first byte's low two bits), plain or zstd, under small limits, for en-US or a Dutch
+//! locale (bit 2), with or without a schema typing column `a` (bit 3). An import either
 //! builds a store whose every table opens and reads back, each child's `#parent` a row of
 //! its parent, and each expanded column of JSON cells replaced by what it expands to, or is
 //! refused with an error; it never panics.
@@ -8,7 +9,7 @@
 use arrow_array::cast::AsArray;
 use arrow_array::types::Int64Type;
 use libfuzzer_sys::fuzz_target;
-use ooxml_data::{CacheDir, Format, Import, Limits};
+use ooxml_data::{CacheDir, ColumnRead, Format, Import, Limits, ReadAs};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -18,15 +19,27 @@ fuzz_target!(|data: &[u8]| {
     let Some((&pick, export)) = data.split_first() else {
         return;
     };
-    let import = match pick & 3 {
+    let mut import = match pick & 3 {
         0 => Import::new(Format::Csv),
         1 => Import::new(Format::Tsv),
         2 => Import::new(Format::Json),
         _ => Import {
-            format: Format::Csv,
             header: false,
+            ..Import::new(Format::Csv)
         },
     };
+    if pick & 4 != 0 {
+        if let Ok(dutch) = ooxml_numfmt::Locale::new(',', '.', "dmy", "nl-NL", ';') {
+            import.locale = dutch;
+        }
+    }
+    if pick & 8 != 0 {
+        import.schema = vec![ColumnRead {
+            as_type: Some(ReadAs::Float),
+            decimal: Some(','),
+            ..ColumnRead::new("a")
+        }];
+    }
     let limits = Limits {
         max_export_bytes: 1 << 20,
         max_rows: 10_000,
