@@ -2,7 +2,8 @@
 # reference (frozen/<library>/definitions, never rewritten). Each library's facade test
 # (python/pptx-agent/tests/test_facade.py, python/xlsx-agent/tests/test_facade.py) compares
 # the definitions it sends with the frozen ones byte for byte, these tools left out, and fails
-# when a tool listed here is no longer different (a stale entry). The tools left out stay held
+# when a tool listed here is no longer different (a stale entry); so does the frozen gate's
+# definitions check (python/frozen_streams.py definitions --check). The tools left out stay held
 # by the committed specs (tests/specs, test_tool_specs.py). One line per tool, by library:
 #   <tool> = "<decision id>"
 
