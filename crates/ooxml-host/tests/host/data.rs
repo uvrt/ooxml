@@ -99,7 +99,7 @@ fn registered_exports_are_queried_by_name_and_described_without_a_path() {
         json!({"export": "staff.csv", "where": {"column": "dept", "op": "=", "value": "sales"}}),
     );
     assert_eq!(reply["ok"], true, "{reply}");
-    assert_eq!(reply["data"]["total"], 2, "{reply}");
+    assert_eq!(reply["total"], 2, "{reply}");
     assert_eq!(reply["data"]["from"]["file"], "staff.csv", "{reply}");
     // (the one acceptance: each note said once)
     let notes: Vec<&str> = reply["warnings"]
@@ -174,4 +174,59 @@ fn the_changed_definitions_list_every_data_tool() {
         tools, served,
         "changed-definitions.toml [data]: one line per data tool, sorted"
     );
+}
+
+#[test]
+fn an_id_keeps_the_answer_among_the_sessions_datasets() {
+    let scratch = Scratch::new();
+    let s = session_with(scratch.settings());
+    s.register_data("staff.csv", scratch.0.join("staff.csv"), RegisterOptions::default())
+        .unwrap();
+    let reply = call(
+        &s,
+        "data_group",
+        json!({"export": "staff.csv", "group_by": "dept", "id": "by_dept"}),
+    );
+    assert_eq!(reply["ok"], true, "{reply}");
+    assert_eq!(reply["datasets"], json!(["d:by_dept"]), "{reply}");
+    assert_eq!(s.stores().datasets.ids(), ["d:by_dept"]);
+    let described = call(&s, "describe", json!({"doc": "d1"}));
+    let listed = described["data"]["datasets"].to_string();
+    assert!(
+        listed.contains("d:by_dept") && listed.contains("staff.csv/root"),
+        "{described}"
+    );
+    // a failed keep keeps nothing
+    let reply = call(
+        &s,
+        "data_query",
+        json!({"export": "staff.csv", "columns": ["nope"], "id": "gone"}),
+    );
+    assert_eq!(reply["ok"], false, "{reply}");
+    assert_eq!(s.stores().datasets.ids(), ["d:by_dept"]);
+}
+
+#[test]
+fn a_registered_locale_settles_its_own_export_only() {
+    let scratch = Scratch::new();
+    let s = session_with(scratch.settings());
+    let ambiguous = "n,day\n\"1,500\",03/04/2026\n\"2,250\",04/05/2026\n";
+    for name in ["be.csv", "plain.csv"] {
+        std::fs::write(scratch.0.join(name), ambiguous).unwrap();
+    }
+    let nl = ooxml_tools_data::locales::for_import("nl-BE").unwrap();
+    let own = RegisterOptions {
+        locale: Some(nl),
+        ..RegisterOptions::default()
+    };
+    s.register_data("be.csv", scratch.0.join("be.csv"), own).unwrap();
+    s.register_data("plain.csv", scratch.0.join("plain.csv"), RegisterOptions::default())
+        .unwrap();
+    let be = call(&s, "data_query", json!({"export": "be.csv"}));
+    assert_eq!(be["data"]["types"], json!(["float", "date"]), "{be}");
+    assert_eq!(be["data"]["rows"][0], json!([1.5, "2026-04-03"]), "{be}");
+    assert_eq!(be["data"]["from"]["locale"], "nl-BE", "{be}");
+    let plain = call(&s, "data_query", json!({"export": "plain.csv"}));
+    assert_eq!(plain["data"]["types"], json!(["text", "text"]), "{plain}");
+    assert!(plain["data"]["from"].get("locale").is_none(), "{plain}");
 }

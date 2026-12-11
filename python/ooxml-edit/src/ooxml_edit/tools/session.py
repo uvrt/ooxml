@@ -1280,19 +1280,29 @@ DEFAULT_LOCALE = EN_US
 
 
 def locale_of(locale: Any) -> Any:
-    """``locale`` as a session keeps it: ``None`` is :data:`DEFAULT_LOCALE` (en-US);
-    anything else is kept as given -- normally an :class:`ooxml_common.locales.Locale`,
-    which validates its values, is frozen and pickles into a worker process -- once it has
-    the :data:`LOCALE_FIELDS`, each a string.  Raises :class:`TypeError` otherwise.  A
-    language tag alone (``"nl-NL"``) is not a locale: its separators and date order are
-    the application's to state."""
+    """``locale`` as a session keeps it: ``None`` is :data:`DEFAULT_LOCALE` (en-US); a BCP 47
+    tag alone (``"nl-BE"``) is ``Locale(language=tag)`` -- the language of the words the
+    application writes, en-US's separators and date order, which a document's own locale
+    data is measured for and not taken from a table (the data tools read a tag's ways from
+    the CLDR: :meth:`HostedSession.register_data`); anything else is kept as given --
+    normally an :class:`ooxml_common.locales.Locale`, which validates its values, is frozen
+    and pickles into a worker process -- once it has the :data:`LOCALE_FIELDS`, each a
+    string.  Raises :class:`ArgumentError` for a string that is not a tag,
+    :class:`ArgumentTypeError` otherwise."""
     if locale is None:
         return DEFAULT_LOCALE
+    if isinstance(locale, str):
+        from ooxml_common.locales import Locale
+
+        try:
+            return Locale(language=locale)
+        except ValueError as exc:
+            raise ArgumentError(f"locale: {exc}") from None
     missing = [name for name in LOCALE_FIELDS
                if not isinstance(getattr(locale, name, None), str)]
     if missing:
-        raise ArgumentTypeError(f"locale takes an ooxml_common.locales.Locale (or an object with "
-                                f"string {', '.join(LOCALE_FIELDS)}), not {type(locale).__name__}: "
+        raise ArgumentTypeError(f"locale takes an ooxml_common.locales.Locale, a BCP 47 tag (or an object "
+                                f"with string {', '.join(LOCALE_FIELDS)}), not {type(locale).__name__}: "
                                 f"no {', '.join(missing)}")
     return locale
 

@@ -2,7 +2,8 @@
 //! ([`ooxml_tools_data::DataSession`], made on first use from the host's data settings and
 //! the session's user locale), the files the application registers by name
 //! ([`HostSession::register_data`]), a data tool's call run on them with the host's reply
-//! limits and the session's cancel bridged to the import's ([`CancelToken::linked`]),
+//! limits and the session's cancel bridged to the import's ([`CancelToken::linked`]), a
+//! call's `id` keeping its answer among the session's datasets,
 //! `describe`'s listing of them (`exports`), and the refusal of a data tool on a host with
 //! no data directory, naming the setting.
 //!
@@ -12,6 +13,7 @@
 use crate::session::HostSession;
 use ooxml_data::CancelToken;
 use ooxml_numfmt::Locale;
+use ooxml_session::datasets::CallDatasets;
 use ooxml_tools::{Outcome, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_tools_data::{DataSession, ExportBrief, RegisterOptions};
 use serde_json::{json, Map, Value};
@@ -44,10 +46,11 @@ impl HostSession {
     }
 
     /// Register the file at `path` (a CSV, TSV, JSON or NDJSON export, or a zip of them)
-    /// under `name`, which the data tools name it by, as `options` say: with its key (the
-    /// SHA-256 the application holds for the file, trusted), a store built from it before
-    /// opens without reading the file ([`RegisterOptions::key`]). The model never sees
-    /// `path`. A name registered again names the new file, and closes its open exports.
+    /// under `name`, which the data tools name it by, read as `options` say: its own user
+    /// locale (the session's stays the documents'), and its key (the SHA-256 the application
+    /// holds for the file, trusted: a store built from it before opens without reading the
+    /// file, [`RegisterOptions::key`]). The model never sees `path`. A name registered again
+    /// names the new file, and closes its open exports.
     ///
     /// # Errors
     /// The host has no data directory (the message names `data_dir`); the name is not one
@@ -82,22 +85,41 @@ impl HostSession {
 
     /// A call of the data tool `tool` with `arguments` as the model wrote them: run on the
     /// session's exports within the host's reply limits, stopped at the import's next check
-    /// once the session is cancelled.
-    pub(crate) fn run_data(&self, tool: &str, arguments: Value) -> ToolResult<Value> {
+    /// once the session is cancelled. A call that gives an `id` keeps its answer as one of
+    /// the session's datasets (defined at `date`, the session clock's time unless given),
+    /// kept only when it succeeds.
+    pub(crate) fn run_data(&self, tool: &str, arguments: Value, date: Option<&str>) -> ToolResult<Value> {
+        let retry = TryCall {
+            tool: tool.to_owned(),
+            arguments: arguments.as_object().cloned().unwrap_or_default(),
+            fill: Vec::new(),
+        };
         let session = match self.data_session() {
             Ok(session) => session,
-            Err(message) => {
-                let retry = TryCall {
-                    tool: tool.to_owned(),
-                    arguments: arguments.as_object().cloned().unwrap_or_default(),
-                    fill: Vec::new(),
-                };
-                return ToolResult::failed(refused(message, &retry));
-            }
+            Err(message) => return ToolResult::failed(refused(message, &retry)),
         };
         let cancel = Arc::clone(&self.session.context().cancel);
         let token = CancelToken::linked(Arc::new(move || cancel.is_cancelled()));
-        session.run(tool, arguments, &self.host.settings.limits, Some(&token))
+        let limits = &self.host.settings.limits;
+        let keeps = arguments
+            .get("id")
+            .and_then(Value::as_str)
+            .is_some_and(|id| !id.is_empty());
+        if !keeps {
+            return session.run(tool, arguments, limits, Some(&token));
+        }
+        let mut datasets = CallDatasets::new();
+        let mut context = self.context(None, date);
+        let access = self.hand_datasets(&mut datasets, None, &mut context, &retry);
+        let mut result = session.run_keeping(tool, arguments, limits, Some(&token), Some(access.as_ref()));
+        Self::datasets_back(access, &mut context, &mut datasets);
+        if !result.is_error() {
+            match self.finish_datasets(datasets) {
+                Ok(mut stale) => result.warnings.append(&mut stale),
+                Err(error) => return ToolResult::failed(error),
+            }
+        }
+        result
     }
 
     /// `describe`'s `exports`: what the session's exports are (only once one is

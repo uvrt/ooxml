@@ -11,7 +11,7 @@
 use crate::adapters::{context, SessionStop};
 use crate::errors::to_py;
 use crate::layout::PyWordPages;
-use crate::locale::locale_of;
+use crate::locale::{data_locale_of, locale_of};
 use crate::pages::PyPageSetup;
 use crate::version::PyVersion;
 use ooxml_base::context::Timestamp;
@@ -363,9 +363,10 @@ impl PyHost {
     /// `None`: each document's own language. `fixed_time` (whole seconds since 1970-01-01
     /// UTC) is the moment every write of the session is dated by, whatever the format;
     /// `None`: the system's time.
-    /// `data_locale` (a `Locale` or a BCP 47 tag) is the user's locale for the data tools,
-    /// given only where the application stated one: it settles a column that reads both
-    /// ways; `None`, no locale decides.
+    /// `data_locale` (a `Locale` or a BCP 47 tag, whose ways the CLDR gives) is the user's
+    /// locale for the data tools, given only where the application stated one: it settles a
+    /// column that reads both ways; `None`, or a tag whose ways are not known, no locale
+    /// decides.
     #[pyo3(signature = (*, locale = None, history_depth = 50, fixed_time = None, data_locale = None))]
     fn session(
         &self,
@@ -375,7 +376,13 @@ impl PyHost {
         data_locale: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<PyHostSession> {
         let locale = locale.map(locale_of).transpose()?;
-        let data_locale = data_locale.map(locale_of).transpose()?;
+        // (a session's tag whose ways the CLDR table lacks decides nothing for the data tools: its
+        // documents still take it; a registration naming one is refused)
+        let data_locale = match data_locale {
+            Some(tag) if tag.is_instance_of::<pyo3::types::PyString>() => data_locale_of(tag).ok(),
+            Some(given) => Some(data_locale_of(given)?),
+            None => None,
+        };
         let tag = locale.as_ref().map(ooxml_base::Locale::from).unwrap_or_default();
         let stop = Arc::new(SessionStop::default());
         let config = SessionConfig {
@@ -1008,18 +1015,32 @@ impl PyHostSession {
     /// Register the file at `path` (a CSV, TSV, JSON or NDJSON export, or a zip of them)
     /// under `name`, which the data tools name it by; the model never sees the path. `key`:
     /// the SHA-256 hex digest the application holds for the file's bytes, trusted: a store
-    /// built from it before opens without reading the file.
+    /// built from it before opens without reading the file. `locale` (a `Locale`, or a BCP
+    /// 47 tag whose ways the CLDR gives) is the user's locale for this export alone: it
+    /// settles its columns that read both ways; the session's stays the documents'. `None`:
+    /// the session's data locale.
     ///
     /// # Errors
     /// `ValueError`: the host has no data directory (naming `data_dir`), a name that is not
-    /// one, a key that is not 64 hex digits, without a key a file that cannot be read.
-    #[pyo3(signature = (name, path, key = None))]
-    fn register_data(&self, py: Python<'_>, name: &str, path: PathBuf, key: Option<&str>) -> PyResult<()> {
+    /// one, a key that is not 64 hex digits, without a key a file that cannot be read, a
+    /// locale refused.
+    #[pyo3(signature = (name, path, key = None, *, locale = None))]
+    fn register_data(
+        &self,
+        py: Python<'_>,
+        name: &str,
+        path: PathBuf,
+        key: Option<&str>,
+        locale: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<()> {
         let key = key
             .map(ooxml_tools_data::SourceKey::parse)
             .transpose()
             .map_err(PyValueError::new_err)?;
-        let options = ooxml_tools_data::RegisterOptions { key };
+        let options = ooxml_tools_data::RegisterOptions {
+            key,
+            locale: locale.map(data_locale_of).transpose()?,
+        };
         py.detach(|| self.inner.register_data(name, path, options))
             .map_err(PyValueError::new_err)
     }

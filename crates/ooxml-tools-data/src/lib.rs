@@ -49,6 +49,7 @@ mod reply;
 mod session;
 mod tools;
 
+pub use ooxml_data::locales;
 pub use ooxml_data::SourceKey;
 pub use session::{DataLimits, DataSession, DataSettings, ExportBrief, RegisterOptions};
 pub use tools::TOOLS;

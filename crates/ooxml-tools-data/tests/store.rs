@@ -60,6 +60,7 @@ impl Drop for Scratch {
 fn keyed(key: &str) -> RegisterOptions {
     RegisterOptions {
         key: Some(SourceKey::parse(key).unwrap()),
+        ..RegisterOptions::default()
     }
 }
 

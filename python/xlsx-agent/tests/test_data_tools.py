@@ -107,7 +107,7 @@ def test_registered_exports_are_opened_queried_profiled_and_listed(tmp_path, exp
                                                                      "value": "logout"}]})
         replies.append(text)
         assert result.ok, text
-        assert result.data["total"] == 6
+        assert result.total == 6 and "total" not in result.data
 
         # data_group: a count and a sum by department
         result, text = _call(box, session, "data_group", {"export": "staff.csv", "group_by": ["dept"],
@@ -164,6 +164,54 @@ def test_the_users_locale_decides_only_where_the_application_gave_one(tmp_path, 
         assert result.ok, text
         assert result.data["types"] == ["date"]
         assert result.data["rows"][0] == ["2026-04-03"]
+
+
+def test_a_tag_is_a_locale_and_an_export_may_have_its_own(tmp_path, exports):
+    # the toolbox's tag: documents take its language, the data tools its CLDR ways
+    with _box(tmp_path, locale="nl-BE") as box:
+        session = box.session()
+        session.register_data("days.csv", exports / "days.csv")
+        result, text = _call(box, session, "data_query", {"export": "days.csv"})
+        assert result.ok, text
+        assert result.data["from"]["locale"] == "nl-BE"
+        assert result.data["rows"][0] == ["2026-04-03"]
+    # one export's own locale; the session's (none) stays for the rest
+    with _box(tmp_path) as box:
+        session = box.session()
+        session.register_data("be.csv", exports / "days.csv", locale="nl-BE")
+        session.register_data("plain.csv", exports / "days.csv")
+        result, text = _call(box, session, "data_query", {"export": "be.csv"})
+        assert result.data["types"] == ["date"] and result.data["from"]["locale"] == "nl-BE", text
+        result, text = _call(box, session, "data_query", {"export": "plain.csv"})
+        assert result.data["types"] == ["text"] and "locale" not in result.data["from"], text
+        with pytest.raises(ArgumentError, match="nl-BE"):
+            session.register_data("xx.csv", exports / "days.csv", locale="xx-YY")
+
+
+def test_an_id_keeps_the_answer_for_the_workbook_tools(tmp_path, exports):
+    with _box(tmp_path) as box:
+        session = box.session()
+        session.register_data("staff.csv", exports / "staff.csv")
+        result, text = _call(box, session, "data_group", {"export": "staff.csv", "group_by": "dept",
+                                                          "measures": [{"fn": "sum", "column": "amount"}],
+                                                          "id": "by_dept"})
+        assert result.ok, text
+        assert result.datasets == ["d:by_dept"] and result.data["kept"]["rows"] == 2, text
+        # the lean envelope: nothing that says nothing
+        assert {"doc", "version", "changed", "checks"}.isdisjoint(result.to_json()), text
+        kept = session.datasets["by_dept"].dataset
+        assert kept.provenance["tool"] == "data_group" and kept.provenance["file"] == "staff.csv"
+        assert kept.sources[0][0][0].endswith("(60 records)")
+        made, text = _call(box, session, "new_document", {"kind": "xlsx", "name": "made-up.xlsx"})
+        assert made.ok, text
+        result, text = _call(box, session, "xlsx_write_table", {"doc": made.doc, "at": "Sheet1!A1",
+                                                                "from": "d:by_dept"})
+        assert result.ok, text
+        result, text = _call(box, session, "xlsx_derive", {"from": "d:by_dept", "id": "sales",
+                                                           "where": [{"column": "dept", "op": "eq",
+                                                                      "value": "sales"}]})
+        assert result.ok, text
+        assert session.datasets["sales"].dataset.rows == (("sales", 36030.0),)
 
 
 def test_the_data_tools_need_a_data_dir(tmp_path, exports):

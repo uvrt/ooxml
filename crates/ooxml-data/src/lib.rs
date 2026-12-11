@@ -52,6 +52,7 @@ mod import;
 mod io;
 mod key;
 mod limits;
+pub mod locales;
 pub mod query;
 mod source;
 mod store;

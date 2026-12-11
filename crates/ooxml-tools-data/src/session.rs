@@ -90,7 +90,7 @@ pub struct ExportBrief {
 }
 
 /// How the application registers a file, beside its name and path.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default)]
 pub struct RegisterOptions {
     /// The SHA-256 digest the application holds for the file's bytes (the file at its path
     /// as given: a `.zst` or a zip is keyed as that file). Trusted, never checked: a store
@@ -98,14 +98,20 @@ pub struct RegisterOptions {
     /// with the file gone), and a wrong key opens that key's stores. Without one, the file
     /// is read at each open to find its store.
     pub key: Option<SourceKey>,
+    /// The user's locale for this export (each of a zip's): it settles a column that reads
+    /// both ways and nothing in the export settles, in place of the session's
+    /// ([`DataSettings::user_locale`], which stays the documents'). `None`: the session's.
+    pub locale: Option<Locale>,
 }
 
-/// A registered file: its path (never shown), whether it is a zip, and its key if given.
+/// A registered file: its path (never shown), whether it is a zip, its key if given, and
+/// its own locale.
 #[derive(Debug, Clone)]
 struct Registered {
     path: PathBuf,
     zip: bool,
     key: Option<SourceKey>,
+    locale: Option<Locale>,
 }
 
 /// A member of a registered zip, as a listing of the zip gives it.
@@ -211,9 +217,9 @@ impl DataSession {
     }
 
     /// Registers the file at `path` (a CSV, TSV, JSON or NDJSON export, or a zip of them,
-    /// told by its first bytes) under `name`, which the tools name it by, as `options` say
-    /// (its key). A name registered again names the new file, and its exports open now are
-    /// closed.
+    /// told by its first bytes) under `name`, which the tools name it by, read as `options`
+    /// say (its key, its locale). A name registered again names the new file, and its
+    /// exports open now are closed.
     ///
     /// With a key, a file that cannot be read is registered still: a store recorded under
     /// the key opens without it (whether it is a zip comes from the record, else from its
@@ -243,6 +249,7 @@ impl DataSession {
             path,
             zip,
             key: options.key,
+            locale: options.locale,
         };
         locked(&self.registered).insert(name.to_owned(), registered);
         self.close(name);
@@ -310,10 +317,15 @@ impl DataSession {
         self.settings.user_locale.as_ref().map(|l| l.language.to_string())
     }
 
-    /// An import of `format` as the session reads it: the host's user locale.
-    pub(crate) fn import(&self, format: Format) -> Import {
+    /// An import of `format` of what `named` names as the session reads it: the user
+    /// locale its registration gave, else the host's.
+    pub(crate) fn import(&self, named: &Named, format: Format) -> Import {
+        let name = match named {
+            Named::File(name) | Named::Zip(name, _) => name,
+        };
+        let own = locked(&self.registered).get(name).and_then(|r| r.locale.clone());
         Import {
-            user_locale: self.settings.user_locale.clone(),
+            user_locale: own.or_else(|| self.settings.user_locale.clone()),
             ..Import::new(format)
         }
     }
