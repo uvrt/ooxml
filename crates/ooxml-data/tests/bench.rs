@@ -273,8 +273,11 @@ const NESTED_PARENTS: usize = 100_000;
 
 /// The CSV export with a JSON column, 200,000 rows (2.85 s and 1.92 s).
 const CELLS_CPU_S: f64 = 7.1;
-/// Its peak resident memory, in a fresh process: 1.5x of CI's 28.9 MB.
-const CELLS_PEAK_MB: f64 = 43.0;
+/// Its peak resident memory, in a fresh process: 1.5x of CI's 89.2 MB (r62-json, run
+/// 48893910712 on 2cc120460). The JSON column is kept as text beside what its JSON makes
+/// (round 62 T9), so its chunks hold the JSON's text too, within the import's 64 MiB budget
+/// of fields (28.9 MB before).
+const CELLS_PEAK_MB: f64 = 134.0;
 /// The rows of the CSV export with a JSON column.
 const CELLS_ROWS: usize = 200_000;
 
