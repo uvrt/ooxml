@@ -8,8 +8,8 @@ use super::{
 use crate::{ColumnReading, Store};
 use arrow_array::cast::AsArray;
 use arrow_array::types::{
-    Date32Type, Float64Type, Int32Type, Int64Type, TimestampMicrosecondType, TimestampMillisecondType,
-    TimestampNanosecondType, TimestampSecondType,
+    Date32Type, Float64Type, Int32Type, Int64Type, Time64MicrosecondType, TimestampMicrosecondType,
+    TimestampMillisecondType, TimestampNanosecondType, TimestampSecondType,
 };
 use arrow_array::{Array, ArrayRef, ArrowPrimitiveType, PrimitiveArray};
 use arrow_schema::{DataType, TimeUnit};
@@ -364,6 +364,7 @@ fn order_keys(array: &ArrayRef) -> Vec<u64> {
         DataType::Int64 => keyed(array.as_primitive::<Int64Type>(), int),
         DataType::Date32 => keyed(array.as_primitive::<Date32Type>(), |d| int(i64::from(d))),
         DataType::Boolean => array.as_boolean().iter().flatten().map(u64::from).collect(),
+        DataType::Time64(_) => keyed(array.as_primitive::<Time64MicrosecondType>(), int),
         DataType::Timestamp(TimeUnit::Second, _) => keyed(array.as_primitive::<TimestampSecondType>(), int),
         DataType::Timestamp(TimeUnit::Millisecond, _) => keyed(array.as_primitive::<TimestampMillisecondType>(), int),
         DataType::Timestamp(TimeUnit::Nanosecond, _) => keyed(array.as_primitive::<TimestampNanosecondType>(), int),
@@ -383,6 +384,7 @@ fn from_order_key(key: u64, kind: ColumnType) -> Cell {
             per_second,
             zoned,
         },
+        ColumnType::Time => Cell::Time(int),
         ColumnType::Bool => Cell::Bool(key != 0),
         ColumnType::Text => Cell::Blank,
     }

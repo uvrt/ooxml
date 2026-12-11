@@ -2,13 +2,13 @@
 //! tested a chunk at a time: a chunk whose statistics rule it out is never read, and a
 //! dictionary-encoded text chunk is tested once per distinct value, not once per row.
 
-use super::cell::{ColumnType, IsoTime};
+use super::cell::{time_of_day, ColumnType, IsoTime};
 use super::{Column, QueryError};
 use crate::ColumnStats;
 use arrow_array::cast::AsArray;
 use arrow_array::types::{
-    Date32Type, Float64Type, Int32Type, Int64Type, TimestampMicrosecondType, TimestampMillisecondType,
-    TimestampNanosecondType, TimestampSecondType,
+    Date32Type, Float64Type, Int32Type, Int64Type, Time64MicrosecondType, TimestampMicrosecondType,
+    TimestampMillisecondType, TimestampNanosecondType, TimestampSecondType,
 };
 use arrow_array::{Array, ArrayRef, ArrowPrimitiveType, PrimitiveArray};
 use arrow_schema::{DataType, TimeUnit};
@@ -26,9 +26,9 @@ pub enum Op {
     Eq,
     /// Equal to one of its values.
     In,
-    /// At least its value: numbers, dates and timestamps.
+    /// At least its value: numbers, dates, timestamps and times of day.
     Gte,
-    /// At most its value: numbers, dates and timestamps (a date given for a timestamp
+    /// At most its value: numbers, dates, timestamps and times of day (a date given for a timestamp
     /// column: up to the end of that day).
     Lte,
     /// Text holding its value, case ignored.
@@ -306,7 +306,7 @@ impl Test {
         })
     }
 
-    /// A search's test of a number, date, timestamp or bool `column` (at `place`): a value
+    /// A search's test of a number, date, timestamp, time-of-day or bool `column` (at `place`): a value
     /// equal to any of `texts` that reads as the column's type (a date given for a
     /// timestamp column: any time that day), each text read once; `None` when none reads,
     /// or the column is text.
@@ -362,7 +362,7 @@ impl Test {
                 let as_int = |c: Option<super::Cell>| match c? {
                     super::Cell::Int(n) => Some(n),
                     super::Cell::Date(d) => Some(i64::from(d)),
-                    super::Cell::Stamp { ticks, .. } => Some(ticks),
+                    super::Cell::Stamp { ticks, .. } | super::Cell::Time(ticks) => Some(ticks),
                     _ => None,
                 };
                 match (as_int(bound(&stats.min)), as_int(bound(&stats.max))) {
@@ -406,6 +406,7 @@ impl Test {
                 match array.data_type() {
                     DataType::Int64 => ints(array.as_primitive::<Int64Type>(), mask, pass),
                     DataType::Date32 => ints(array.as_primitive::<Date32Type>(), mask, pass),
+                    DataType::Time64(_) => ints(array.as_primitive::<Time64MicrosecondType>(), mask, pass),
                     DataType::Timestamp(TimeUnit::Second, _) => {
                         ints(array.as_primitive::<TimestampSecondType>(), mask, pass)
                     }
@@ -455,6 +456,11 @@ fn int_range(op: Op, ty: ColumnType, v: &str) -> Result<(i64, i64), String> {
                 .filter(|t| t.micros.is_none())
                 .ok_or_else(|| format!("{v:?} is not a date: a date column holds days, written 2026-01-05"))?;
             Ok(bounds(op, t.days, t.days))
+        }
+        ColumnType::Time => {
+            let t = time_of_day(v)
+                .ok_or_else(|| format!("{v:?} is not a time of day: write 10:30, 10:30:15 or 10:30:15.25 (24-hour)"))?;
+            Ok(bounds(op, t, t))
         }
         ColumnType::Timestamp { per_second, zoned } => {
             let t = IsoTime::read(v).ok_or_else(|| {

@@ -1,1 +1,1 @@
-ooxml-data gains distinct values, the profile and the search across tables, numbers, dates and timestamps compared by value (data toolset step 5, PR 1b): unexposed until the data tools ship, so nothing in ooxml-core changes.
+ooxml-data gains distinct values, the profile and the search across tables, numbers, dates, timestamps and times of day compared by value, and its queries read the time-of-day columns the CSV importer now builds (data toolset step 5, PR 1b): unexposed until the data tools ship, so nothing in ooxml-core changes.

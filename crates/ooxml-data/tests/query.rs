@@ -291,6 +291,78 @@ fn a_search_reads_its_text_as_numbers_dates_and_timestamps() {
 }
 
 #[test]
+fn times_of_day_filter_sort_count_profile_and_search() {
+    let scratch = Scratch::new("query-times");
+    let shifts = "id,start\n1,10:30\n2,09:05:07\n3,\n4,23:59\n5,10:30\n";
+    let store = open(&scratch.cache(Limits::default()), shifts, Format::Csv);
+    let cache = ChunkCache::new(1 << 20);
+    let scan = Scan::new(&cache);
+    let query = |filter: Vec<Condition>, desc: bool| Query {
+        columns: vec!["id".into(), "start".into()],
+        filter,
+        sort: vec![SortKey {
+            column: "start".into(),
+            desc,
+        }],
+        offset: 0,
+        limit: 10,
+    };
+    let ids = |q: Query| -> Vec<String> {
+        let found = select(&store, "root", &q, scan).unwrap();
+        found.cells.iter().map(|r| r[0].text()).collect()
+    };
+    // Sorted by time of day, blanks last.
+    assert_eq!(ids(query(vec![], false)), ["2", "1", "5", "4", "3"]);
+    let after = vec![Condition::new("start", Op::Gte, &["10:00"])];
+    assert_eq!(ids(query(after, true)), ["4", "1", "5"]);
+    let exact = vec![Condition::new("start", Op::In, &["9:05:07", "23:59:00"])];
+    assert_eq!(ids(query(exact, false)), ["2", "4"]);
+    let err = select(
+        &store,
+        "root",
+        &query(vec![Condition::new("start", Op::Eq, &["half past ten"])], false),
+        scan,
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("write 10:30"), "{err}");
+    // Distinct values and the profile.
+    let found = distinct(&store, "root", "start", &[], (10, 100), scan).unwrap();
+    assert_eq!(found.column.kind.label(), "time");
+    assert_eq!((found.values[0].0.text(), found.values[0].1), ("10:30:00".into(), 2));
+    let found = profile(&store, "root", &["start".into()], 10, scan).unwrap();
+    let start = &found.columns[0];
+    assert_eq!(
+        (start.blanks, start.distinct, start.min.text(), start.max.text()),
+        (1, Count::Exact(3), "09:05:07".into(), "23:59:00".into())
+    );
+    // A search reads its text as a time of day too.
+    let found = search(&store, &Matcher::contains(&["10:30".into()], false), 10, scan).unwrap();
+    assert_eq!(found.total, 2);
+}
+
+#[test]
+fn currency_and_date_hints_are_in_the_readings() {
+    let scratch = Scratch::new("query-hints");
+    let text = "id,price,day\n1,$12.50,20260105\n2,$3.00,20251231\n";
+    let store = open(&scratch.cache(Limits::default()), text, Format::Csv);
+    let cache = ChunkCache::new(1 << 20);
+    let found = profile(&store, "root", &[], 10, Scan::new(&cache)).unwrap();
+    let reading = |name: &str| {
+        found
+            .columns
+            .iter()
+            .find(|c| c.column.name == name)
+            .and_then(|c| c.reading.clone())
+            .unwrap_or_else(|| panic!("{name} has no reading: {:?}", found.source.readings))
+    };
+    assert_eq!(reading("price").currency.as_deref(), Some("$"));
+    assert!(reading("day").date_hint.is_some());
+    assert_eq!(found.source.readings.len(), 2);
+    let price = found.columns.iter().find(|c| c.column.name == "price").unwrap();
+    assert_eq!(price.max.text(), "12.5");
+}
+
+#[test]
 fn an_answer_says_how_its_columns_were_read() {
     let scratch = Scratch::new("query-readings");
     let euro = open(

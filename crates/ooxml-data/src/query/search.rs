@@ -33,9 +33,9 @@ pub struct Search {
 
 /// The values of every column of every table of `store` that `matcher` matches, the first
 /// `limit` given and all counted. Text columns are matched as text. A number, date,
-/// timestamp or bool column is compared by value with each searched text that reads as
+/// timestamp, time-of-day or bool column is compared by value with each searched text that reads as
 /// its type, read once (`443` finds 443 and 443.0, not 1443; `2026-01-05` finds that day,
-/// and any time that day in a timestamp column); its values are never written out as
+/// and any time that day in a timestamp column; `10:30` finds 10:30:00 in a time column); its values are never written out as
 /// text, and its chunks whose min and max rule the values out are not read. A regular
 /// expression searches text columns only. A child table's key columns and a parent's
 /// count columns are not searched: they hold the importer's numbers, not the export's.
