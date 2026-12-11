@@ -145,6 +145,7 @@ impl Matcher {
                 limit: "max_pattern_chars",
                 max: MAX_PATTERN_CHARS as u64,
                 found: Some(chars as u64),
+                way_out: "a shorter pattern",
             });
         }
         regex::RegexBuilder::new(pattern)

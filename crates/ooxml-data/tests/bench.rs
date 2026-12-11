@@ -12,7 +12,8 @@
 //! with a decimal comma, with their times and peak memory as limits.
 //!
 //! The queries of the step-5 tools run on the 224,000-row export (`query_child`), each case
-//! with its time and peak memory as limits.
+//! with its time and peak memory as limits: its groups, its join with a made-up 5,000-row
+//! lookup export, and the nested export's child table joined with its parents.
 //!
 //! Each measurement prints one `BENCH` line with its limit.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
@@ -580,8 +581,9 @@ fn locale_child() {
 /// cache warm, as a session's queries of one export run. Each limit is 1.5x of the slower of
 /// two CI runs, and at least 1 ms: below that a runner's noise is wider than 1.5x (main,
 /// 2026-12-11). The select cases: run 48740921488, attempts 1 and 2, on 4d2611098; distinct,
-/// profile and search: runs 48752240554 (d1d9542d3) and 48753862991 (f36ce022c).
-const QUERY_CASES: [(&str, f64, f64); 10] = [
+/// profile and search: runs 48752240554 (d1d9542d3) and 48753862991 (f36ce022c). Group and
+/// join: run 48763279061 on 1a28c9b66, attempts 1 and 2.
+const QUERY_CASES: [(&str, f64, f64); 13] = [
     ("query_eq_limit", 1.0, 15.4),
     ("query_date_range", 3.0, 16.3),
     ("query_contains", 1.0, 16.3),
@@ -592,7 +594,13 @@ const QUERY_CASES: [(&str, f64, f64); 10] = [
     ("query_profile", 36.4, 31.3),
     ("query_search_text", 1.0, 31.1),
     ("query_search_number", 2.6, 31.1),
+    ("query_group", 9.71, 32.2),
+    ("query_join_child", 9.33, 50.2),
+    ("query_join_keys", 4.2, 50.2),
 ];
+
+/// The rows of the made-up lookup export joined with the 224,000-row export.
+const LOOKUP_ROWS: usize = 5_000;
 
 /// The query benchmark: `query_child` in a fresh process, each case against its limits.
 fn query_bench(scratch: &Scratch) {
@@ -636,9 +644,21 @@ fn query_child() {
     let csv = ooxml_data::Import::new(ooxml_data::Format::Csv);
     let store = cache.import_path(&dir.join("locale.csv"), &csv).unwrap().store;
     let store = &store;
+    let mut lookup = String::from("name,region,score\n");
+    for i in 0..LOOKUP_ROWS {
+        lookup.push_str(&format!("item {i},region {},{}\n", i % 7, i * 3));
+    }
+    let lookup = cache
+        .import_reader(lookup.as_bytes(), &ooxml_data::Import::new(ooxml_data::Format::Csv))
+        .unwrap()
+        .store;
+    let nested = ooxml_data::CacheDir::new(dir.join("nested"), Limits::default()).unwrap();
+    let json = ooxml_data::Import::new(ooxml_data::Format::Json);
+    let nested = nested.import_path(&dir.join("nested.ndjson"), &json).unwrap().store;
     let chunks = ChunkCache::from_limits(&Limits::default());
     let scan = Scan::new(&chunks);
-    let cases = query_cases(store, scan);
+    let mut cases = query_cases(store, scan);
+    cases.extend(group_join_cases(store, &lookup, &nested, scan));
     println!();
     for (name, run) in &cases {
         run();
@@ -754,6 +774,63 @@ fn query_cases<'a>(store: &'a Store, scan: ooxml_data::query::Scan<'a>) -> Vec<C
             Box::new(move || {
                 let found = query::search(store, &Matcher::contains(&["12345".into()], false), 50, scan).unwrap();
                 assert!(found.total > 0);
+            }),
+        ),
+    ]
+}
+
+/// `query_child`'s group and join cases: the 224,000 rows grouped by name (977 groups, the
+/// export's department-like column) with a sum and a mean; joined with the 5,000-row lookup
+/// export by name (its smaller side hashed); and the nested export's 100,000 parents joined
+/// with their rules (`#parent`).
+fn group_join_cases<'a>(
+    store: &'a Store,
+    lookup: &'a Store,
+    nested: &'a Store,
+    scan: ooxml_data::query::Scan<'a>,
+) -> Vec<Case<'a>> {
+    use ooxml_data::query::{self, Aggregate, Grouping, Join, Measure, Side};
+    let side = |store: &'a Store, table: &'a str| Side { store, table };
+    vec![
+        (
+            "query_group",
+            Box::new(move || {
+                let grouping = Grouping {
+                    by: vec!["name".into()],
+                    measures: vec![
+                        Aggregate::Rows,
+                        Aggregate::Of(Measure::Sum, "amount".into()),
+                        Aggregate::Of(Measure::Mean, "amount".into()),
+                    ],
+                    limit: 50,
+                    ..Grouping::default()
+                };
+                let found = query::group(store, "root", &grouping, scan).unwrap();
+                assert_eq!((found.total, found.groups.len()), (977, 50));
+            }),
+        ),
+        (
+            "query_join_child",
+            Box::new(move || {
+                let j = Join {
+                    limit: 50,
+                    ..Join::default()
+                };
+                let rules = nested.table("root.properties.rules").unwrap().rows();
+                let found = query::join(side(nested, "root"), side(nested, "root.properties.rules"), &j, scan).unwrap();
+                assert_eq!((found.total, found.rows.len()), (rules, 50));
+            }),
+        ),
+        (
+            "query_join_keys",
+            Box::new(move || {
+                let j = Join {
+                    on: vec![("name".into(), "name".into())],
+                    limit: 50,
+                    ..Join::default()
+                };
+                let found = query::join(side(store, "root"), side(lookup, "root"), &j, scan).unwrap();
+                assert_eq!((found.total, found.rows.len()), (LOCALE_ROWS as u64, 50));
             }),
         ),
     ]

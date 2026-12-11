@@ -161,7 +161,7 @@ pub(super) fn read_rows(
 
 /// The best `k` rows by their keys, kept as they come: a buffer of at most `2k` rows,
 /// sorted and cut back to `k` when full.
-struct TopK {
+pub(super) struct TopK {
     k: usize,
     desc: Vec<bool>,
     rows: Vec<(Vec<Cell>, u64)>,
@@ -171,7 +171,7 @@ struct TopK {
 }
 
 impl TopK {
-    fn new(k: usize, desc: Vec<bool>) -> Self {
+    pub(super) fn new(k: usize, desc: Vec<bool>) -> Self {
         Self {
             k,
             desc,
@@ -181,7 +181,7 @@ impl TopK {
     }
 
     /// Whether a row whose keys begin with `first` is worse than every row kept.
-    fn hopeless(&self, first: &Cell) -> bool {
+    pub(super) fn hopeless(&self, first: &Cell) -> bool {
         match (&self.bar, self.desc.first()) {
             (Some(bar), Some(&desc)) => Self::compare(first, bar, desc) == Ordering::Greater,
             _ => false,
@@ -189,7 +189,7 @@ impl TopK {
     }
 
     /// One key of two rows in the sort's order: blanks last.
-    fn compare(x: &Cell, y: &Cell, desc: bool) -> Ordering {
+    pub(super) fn compare(x: &Cell, y: &Cell, desc: bool) -> Ordering {
         match (x.is_blank(), y.is_blank()) {
             (true, true) => Ordering::Equal,
             (true, false) => Ordering::Greater,
@@ -209,7 +209,7 @@ impl TopK {
         a.1.cmp(&b.1)
     }
 
-    fn push(&mut self, key: Vec<Cell>, row: u64) {
+    pub(super) fn push(&mut self, key: Vec<Cell>, row: u64) {
         if self.k == 0 {
             return;
         }
@@ -233,7 +233,7 @@ impl TopK {
         }
     }
 
-    fn finish(mut self) -> Vec<u64> {
+    pub(super) fn finish(mut self) -> Vec<u64> {
         self.cut();
         let desc = &self.desc;
         self.rows.sort_by(|a, b| Self::order(desc, a, b));

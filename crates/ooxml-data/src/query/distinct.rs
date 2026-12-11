@@ -65,6 +65,7 @@ pub fn distinct(
                 limit: "max_distinct",
                 max: cap as u64,
                 found: None,
+                way_out: "a narrower filter",
             });
         }
         Ok(())
