@@ -1619,3 +1619,24 @@ tool = "edit_chart"
 at = 6
 fields = ["result.app", "result.app.changed_parts[0].doc", "result.app.changed_parts[0].part", "result.version"]
 cause = "ph4-ch (decision chart-legend-moves-2026-12-10): set_legend bottom moves the chart's shown legend, writing its chart part in a new version; 0.1 wrote nothing, made no version and said changed"
+
+# ppt-deck-metadata-2026-12-10: deleting the deck's last comment drops its author no comment names
+# any more, and the authors part with its relationship (round 61 #6); the delete and its undo list
+# those parts among the changed ones.
+[[difference]]
+decision = "ppt-deck-metadata-2026-12-10"
+stream = "tests/test_tools_roles"
+case = "test_tools_roles::test_every_role_by_default_runs_every_tool#1"
+tool = "ppt_comments"
+at = 4
+fields = ["result.app.changed_parts[1].part", "result.app.changed_parts[2].part", "result.app.changed_parts[3].part", "result.app.changed_parts[4].doc", "result.app.changed_parts[4].part", "result.app.changed_parts[5].doc", "result.app.changed_parts[5].part"]
+cause = "r61-deckmeta (decision ppt-deck-metadata-2026-12-10): the delete of the last comment drops its unused author and ppt/authors.xml with its relationship, so ppt/_rels/presentation.xml.rels and ppt/authors.xml are changed parts too; 0.1 kept the author"
+
+[[difference]]
+decision = "ppt-deck-metadata-2026-12-10"
+stream = "tests/test_tools_roles"
+case = "test_tools_roles::test_every_role_by_default_runs_every_tool#1"
+tool = "undo"
+at = 5
+fields = ["result.app.changed_parts[1].part", "result.app.changed_parts[2].part", "result.app.changed_parts[3].part", "result.app.changed_parts[4].doc", "result.app.changed_parts[4].part", "result.app.changed_parts[5].doc", "result.app.changed_parts[5].part", "result.app.touched[1].deck[0]", "result.app.touched[1].doc"]
+cause = "r61-deckmeta (decision ppt-deck-metadata-2026-12-10): undoing that delete brings ppt/authors.xml and its relationship back, so they are changed parts of the undo too; 0.1 had not dropped them"

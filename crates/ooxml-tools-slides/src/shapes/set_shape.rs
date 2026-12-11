@@ -1,6 +1,6 @@
 //! Owns: `ppt_set_shape` (pptx-agent 0.1's): shapes moved, sized, turned, flipped, given a
 //! fill, a gradient, an outline, a preset geometry, adjustments or a name, item by item in
-//! 0.1's order; a table's columns or rows rescaled with its frame (a warning where its rows
+//! 0.1's order, then its alt text, alt text title and click hyperlink (round 61); a table's columns or rows rescaled with its frame (a warning where its rows
 //! changed); and, as 0.1 follows each change, the groups around a moved or sized shape
 //! fitted again and every connector glued to it routed again ([`super::glued`]). The reply
 //! names each shape changed and its box on the slide.
@@ -19,7 +19,7 @@ use crate::edit::{DeckEdit, Working};
 use crate::read::sheet::{box_pt, pt};
 use crate::shapes::fit::inherited_frame;
 use crate::text::spec::{colour_refusal, deck_colour};
-use crate::text::Found;
+use crate::text::{links, Found};
 use ooxml_drawingml::shape_props::{
     is_preset, preset_names, set_adjustments, set_fill, set_outline, set_preset, Fill, Gradient, Transform,
 };
@@ -34,6 +34,9 @@ use ooxml_xml::{Element, Name};
 use serde_json::{json, Map, Value};
 
 mod recolour;
+
+/// The relationships namespace (`r:id`).
+const RELATIONSHIPS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
 /// How many changed shapes the reply gives the box of.
 const BOXES: usize = 20;
@@ -247,6 +250,56 @@ impl Item<'_> {
                 nv.child("cNvPr")?.set_attr("name", name);
                 Some(())
             })?;
+        }
+        for (field, value) in [("descr", &item.alt_text), ("title", &item.alt_title)] {
+            if let Some(value) = value {
+                self.change(working, |shape, _| {
+                    let info = shape.child(nv_tag(shape.local()))?.child("cNvPr")?;
+                    if value.is_empty() {
+                        info.remove_attr(field);
+                    } else {
+                        info.set_attr(field, value);
+                    }
+                    Some(())
+                })?;
+            }
+        }
+        if let Some(link) = &item.link {
+            self.linked(working, link.trim())?;
+        }
+        Ok(())
+    }
+
+    /// The shape's click hyperlink to `address` (an external relationship of the hyperlink
+    /// type from its part, one to the same address reused), in place of the one it has; ""
+    /// takes it off, its hover link too (round 61). A relationship no longer used goes as the
+    /// edit settles.
+    fn linked(&self, working: &mut Working, address: &str) -> Result<(), ToolError> {
+        let related = if address.is_empty() {
+            None
+        } else {
+            Some(links::related(working, &self.found.part, address)?)
+        };
+        let id = related.as_ref().map(|(id, _)| id.as_str());
+        self.change(working, |shape, a| {
+            let info = shape.child(nv_tag(shape.local()))?.child("cNvPr")?;
+            let dropped = if id.is_some() { 1 } else { 2 };
+            for tag in ["hlinkClick", "hlinkHover"].into_iter().take(dropped) {
+                if let Some(at) = info.place(tag) {
+                    info.remove_with_space(at);
+                }
+            }
+            if let Some(id) = id {
+                let at = info.first_after_text();
+                info.insert(
+                    at,
+                    Owned::like(a, "hlinkClick").with_ns_attr(("r", RELATIONSHIPS), "id", id),
+                );
+            }
+            Some(())
+        })?;
+        if let Some((id, true)) = &related {
+            links::unused_dropped(working, &self.found.part, id)?;
         }
         Ok(())
     }

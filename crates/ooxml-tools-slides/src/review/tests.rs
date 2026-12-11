@@ -156,8 +156,63 @@ fn comments_are_listed_added_and_changed_as_0_1_does() {
             let refs = expected.get("refs").cloned().unwrap_or_else(|| json!({}));
             assert_eq!(reply["refs"], refs, "{at}: refs");
         }
-        parts_as_0_1_left_them(name, &start, &package, &case["parts"]);
+        let parts = without_unused_authors_as_0_1_kept_them(&start, &package, &case["parts"]);
+        parts_as_0_1_left_them(name, &start, &package, &parts);
     }
+}
+
+/// The parts 0.1 left, but the authors part a deleted comment left naming no comment gone
+/// with its relationship and content type (round 61: an uploaded deck keeps no name of its
+/// reviewers; 0.1 kept the part).
+fn without_unused_authors_as_0_1_kept_them(start: &Package, package: &Package, parts: &Value) -> Value {
+    const AUTHORS: &str = "ppt/authors.xml";
+    const PRESENTATION_RELS: &str = "ppt/_rels/presentation.xml.rels";
+    if package.has_part(AUTHORS) {
+        return parts.clone();
+    }
+    let mut parts = parts.clone();
+    let declared = json!(["/ppt/authors.xml", ooxml_slides::comments::CT_AUTHORS]);
+    let types = parts["[Content_Types].xml"].clone();
+    let without = |list: &Value| -> Vec<Value> {
+        list.as_array()
+            .into_iter()
+            .flatten()
+            .filter(|d| **d != declared)
+            .cloned()
+            .collect()
+    };
+    let (added, mut removed) = (without(&types["added"]), without(&types["removed"]));
+    let mut parts_added = without(&parts["added"]);
+    parts_added.retain(|p| p != AUTHORS);
+    parts["added"] = Value::from(parts_added);
+    if start.has_part(AUTHORS) {
+        let mut gone = without(&parts["removed"]);
+        gone.push(Value::from(AUTHORS));
+        gone.sort_by_key(ToString::to_string);
+        parts["removed"] = Value::from(gone);
+        removed.push(declared);
+    }
+    let map = parts.as_object_mut().unwrap();
+    map.remove(AUTHORS);
+    if added.is_empty() && removed.is_empty() {
+        map.remove("[Content_Types].xml");
+    } else {
+        removed.sort_by_key(ToString::to_string);
+        map.insert(
+            "[Content_Types].xml".into(),
+            json!({"added": added, "removed": removed}),
+        );
+    }
+    // the presentation relates to the authors no more: its relationships as the deck left them
+    let held = package.relationships("ppt/presentation.xml").unwrap();
+    let mut listed: Vec<Value> = held.iter().map(|r| json!([r.id, r.rel_type, r.target])).collect();
+    listed.sort_by_key(ToString::to_string);
+    if start.read(PRESENTATION_RELS).ok().flatten() == package.read(PRESENTATION_RELS).ok().flatten() {
+        map.remove(PRESENTATION_RELS);
+    } else {
+        map.insert(PRESENTATION_RELS.into(), Value::from(listed));
+    }
+    parts
 }
 
 #[test]

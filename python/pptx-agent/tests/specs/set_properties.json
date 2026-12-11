@@ -7,6 +7,10 @@
     "description": "Author.",
     "type": "string"
    },
+   "clear": {
+    "description": "Decks: first remove every property naming people or origin (core, company, manager, custom, thumbnail).",
+    "type": "boolean"
+   },
    "doc": {
     "description": "Document id.",
     "type": "string"
