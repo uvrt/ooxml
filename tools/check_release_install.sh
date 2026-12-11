@@ -14,7 +14,8 @@
 # Either way it does so for each agent (and the extras that pull in the renderers) and for
 # ooxml-core (with its font bundle, ooxml-fonts), and checks that every package of this
 # repository it pulled in came from the page (the version the checkout names), with
-# third-party dependencies from PyPI.
+# third-party dependencies from PyPI.  xlsx-agent's environment also runs its opt-in data
+# tools (DATA_TOOLS, ooxml_edit.tools.data): data_open and data_query of a made-up CSV.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -79,5 +80,28 @@ PY
   # ooxml-core brought its font bundle (ooxml-fonts) from the page, and found its files
   if [ "$agent" = ooxml-core ]; then
     "$work/$agent/bin/python" -c "import ooxml_core; assert ooxml_core.FONT_BUNDLE, 'no font bundle'; print('  font bundle ok')"
+  fi
+  # xlsx-agent's opt-in data tools: a made-up CSV registered, opened and queried
+  if [ "$agent" = xlsx-agent ]; then
+    mkdir "$work/data"
+    printf 'id,name,amount\n1,Made-up A,10.5\n2,Made-up B,20\n3,Made-up C,30.25\n' > "$work/data/made-up.csv"
+    "$work/$agent/bin/python" - "$work/data" <<'PY'
+import sys
+from pathlib import Path
+from ooxml_edit.tools import Toolbox
+from ooxml_edit.tools.data import TOOLS as DATA
+from xlsx_agent.tools import DATA_TOOLS, FORMAT, GROUPS, TOOLS
+folder = Path(sys.argv[1])
+assert [t.name for t in DATA_TOOLS] == [t.name for t in DATA], "DATA_TOOLS are not ooxml_edit's data tools"
+with Toolbox([*TOOLS, *DATA_TOOLS], formats=[FORMAT], groups=GROUPS, workers=0, data_dir=folder / "stores") as box:
+    session = box.session()
+    session.register_data("made-up.csv", folder / "made-up.csv")
+    opened = box.dispatch(session, "data_open", {"export": "made-up.csv"})
+    assert opened.ok and opened.data["exports"][0]["tables"][0]["rows"] == 3, opened.to_json()
+    found = box.dispatch(session, "data_query", {"export": "made-up.csv", "columns": ["id"],
+                                                 "where": [{"column": "amount", "op": "gte", "value": 15}]})
+    assert found.ok and found.data["rows"] == [[2], [3]], found.to_json()
+print("  data tools ok:", len(DATA_TOOLS), "tools; data_open and data_query of a made-up CSV")
+PY
   fi
 done

@@ -74,11 +74,18 @@ TAG_PATTERN = re.compile(r"v\d{4}\.\d\d\.\d\d(\.\d+)?")
 SPECS = {"docx-agent": "crates/ooxml-tools-word/tests/golden",
          "pptx-agent": "python/pptx-agent/tests/specs",
          "xlsx-agent": "python/xlsx-agent/tests/specs"}
+#: Each package's document kind: a Rust export's shared definition lists, in ``kind_fields``,
+#: the arguments only some kinds are sent (``{"max_tokens": ["xlsx"]}``); the package's
+#: notes compare only what its kind is sent.
+KINDS = {"docx-agent": "docx", "pptx-agent": "pptx", "xlsx-agent": "xlsx"}
 #: The definitions a package's tools take only with an option, by the option, said for the
 #: team: the definitions it adds or changes, each folder held to the package by a test
-#: (ooxml-session-word's tests/integration/registry.rs for docx-agent's catalogue).
+#: (ooxml-session-word's tests/integration/registry.rs for docx-agent's catalogue,
+#: xlsx-agent's tests/test_tool_specs.py for its data tools).
 CONDITIONAL = {"docx-agent": {"with an asset catalogue (`docx_format(assets=...)`)":
-                              "crates/ooxml-tools-word/tests/golden/assets"}}
+                              "crates/ooxml-tools-word/tests/golden/assets"},
+               "xlsx-agent": {"with the data tools (`Toolbox([*TOOLS, *DATA_TOOLS], ..., data_dir=...)`)":
+                              "python/xlsx-agent/tests/specs/data"}}
 #: The support matrices the notes link to.
 SUPPORTED = ["python/docx-agent/src/docx_agent/tools/SUPPORTED.md",
              "python/pptx-agent/src/pptx_agent/tools/SUPPORTED.md",
@@ -361,10 +368,23 @@ def arguments(schema: dict, prefix: str = "") -> dict[str, Argument]:
     return out
 
 
-def specs_at(ref: str, folder: str) -> dict[str, dict[str, Argument]]:
+def for_kind(spec: dict, kind: str | None) -> dict:
+    """A Rust export's ``schema`` without the arguments its ``kind_fields`` give only other
+    kinds than ``kind`` (what a toolbox of that kind is sent); as it is without a kind."""
+    schema = spec.get("schema")
+    only = spec.get("kind_fields")
+    if kind is None or not isinstance(schema, dict) or not isinstance(only, dict):
+        return spec.get("schema", spec.get("input_schema"))
+    others = {name for name, kinds in only.items() if kind not in kinds}
+    properties = {name: sub for name, sub in (schema.get("properties") or {}).items() if name not in others}
+    required = [name for name in schema.get("required", []) if name not in others]
+    return {**schema, "properties": properties, "required": required}
+
+
+def specs_at(ref: str, folder: str, kind: str | None = None) -> dict[str, dict[str, Argument]]:
     """Each tool's argument tree (arguments) in its definition in ``folder`` at ``ref`` (read
-    with one ``git cat-file --batch``): its ``schema`` (a Rust export) or ``input_schema`` (a
-    Claude definition)."""
+    with one ``git cat-file --batch``): its ``schema`` (a Rust export, only what ``kind`` is
+    sent: for_kind) or ``input_schema`` (a Claude definition)."""
     listing = _git("ls-tree", "--name-only", f"{ref}:{folder}")
     names = [name for name in (listing or "").split() if name.endswith(".json")]
     if not names:
@@ -384,7 +404,7 @@ def specs_at(ref: str, folder: str) -> dict[str, dict[str, Argument]]:
             spec = json.loads(text)
         except (json.JSONDecodeError, UnicodeDecodeError):
             continue
-        schema = spec.get("schema", spec.get("input_schema")) if isinstance(spec, dict) else None
+        schema = for_kind(spec, kind) if isinstance(spec, dict) else None
         if spec.get("name") == name[:-5] and isinstance(schema, dict):
             out[name[:-5]] = arguments(schema)
     return out
@@ -472,10 +492,11 @@ def changes(tag: str, since: str | None) -> str:
     else:
         parts += [f"Against {since}:", ""]
         for package, folder in SPECS.items():
-            plain = specs_at(head, folder)
-            diff = spec_changes(specs_at(since, folder), plain)
+            kind = KINDS.get(package)
+            plain = specs_at(head, folder, kind)
+            diff = spec_changes(specs_at(since, folder, kind), plain)
             for option, extra in CONDITIONAL.get(package, {}).items():
-                diff += conditional_lines(plain, option, specs_at(since, extra), specs_at(head, extra))
+                diff += conditional_lines(plain, option, specs_at(since, extra, kind), specs_at(head, extra, kind))
             parts += [f"**{package}**", "", *(diff or ["- none"]), ""]
     parts += ["## Refused at this release, returning later", "",
               ("The tools refuse these calls as not supported yet (code `refused`, the form in "

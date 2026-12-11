@@ -1,0 +1,18 @@
+{
+ "description": "Close an open export, or every open member of a zip.",
+ "input_schema": {
+  "additionalProperties": false,
+  "properties": {
+   "export": {
+    "description": "An open export, or a zip's name.",
+    "type": "string"
+   }
+  },
+  "required": [
+   "export"
+  ],
+  "type": "object"
+ },
+ "name": "data_close",
+ "strict": false
+}

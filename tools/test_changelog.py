@@ -400,6 +400,18 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertEqual(release_notes.spec_changes({}, after), ["- first snapshot of 3 tools; no comparison"])
         self.assertEqual(release_notes.spec_changes({}, {}), [])
 
+    def test_a_rust_export_is_compared_as_its_kind_is_sent(self) -> None:
+        spec = {"name": "describe", "kind_fields": {"max_tokens": ["xlsx"], "clear": ["pptx", "docx"]},
+                "schema": {"type": "object", "required": ["doc", "max_tokens"], "properties": {
+                    "doc": {"type": "string"}, "max_tokens": {"type": "integer"}, "clear": {"type": "boolean"}}}}
+        self.assertEqual(sorted(release_notes.arguments(release_notes.for_kind(spec, "docx"))), ["clear", "doc"])
+        self.assertEqual(release_notes.for_kind(spec, "docx")["required"], ["doc"])
+        self.assertEqual(sorted(release_notes.arguments(release_notes.for_kind(spec, "xlsx"))), ["doc", "max_tokens"])
+        # no kind, or a Claude definition (no kind_fields): as it is
+        self.assertIs(release_notes.for_kind(spec, None), spec["schema"])
+        claude = {"name": "check", "input_schema": {"type": "object", "properties": {"doc": {"type": "string"}}}}
+        self.assertIs(release_notes.for_kind(claude, "pptx"), claude["input_schema"])
+
     def test_argument_trees(self) -> None:
         old = {"type": "object", "required": ["doc"], "properties": {
             "doc": {"type": "string"},

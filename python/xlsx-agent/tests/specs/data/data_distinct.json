@@ -1,0 +1,85 @@
+{
+ "description": "A column's distinct values among the rows meeting every filter, the most frequent first, with their counts. total: all distinct values; blanks counted apart.",
+ "input_schema": {
+  "additionalProperties": false,
+  "properties": {
+   "column": {
+    "description": "Column name.",
+    "type": "string"
+   },
+   "cursor": {
+    "description": "The previous page's next_cursor.",
+    "type": "string"
+   },
+   "export": {
+    "description": "An export (orders.csv, q3.zip/orders.csv).",
+    "type": "string"
+   },
+   "limit": {
+    "description": "Default 50, at most 500.",
+    "type": "integer"
+   },
+   "table": {
+    "description": "Table. Default root.",
+    "type": "string"
+   },
+   "where": {
+    "description": "Filters, as data_query's.",
+    "items": {
+     "additionalProperties": false,
+     "properties": {
+      "column": {
+       "description": "Column name.",
+       "type": "string"
+      },
+      "loose": {
+       "description": "Ignore case and white space.",
+       "type": "boolean"
+      },
+      "op": {
+       "description": "Operator.",
+       "enum": [
+        "eq",
+        "in",
+        "gte",
+        "lte",
+        "contains",
+        "contains_any",
+        "regex",
+        "blank",
+        "not_blank",
+        "is_true",
+        "is_false"
+       ],
+       "type": "string"
+      },
+      "value": {
+       "description": "Value.",
+       "type": "string"
+      },
+      "values": {
+       "description": "For in, contains_any.",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "column",
+      "op"
+     ],
+     "type": "object"
+    },
+    "type": "array"
+   }
+  },
+  "required": [
+   "export",
+   "column"
+  ],
+  "type": "object"
+ },
+ "name": "data_distinct",
+ "strict": false
+}

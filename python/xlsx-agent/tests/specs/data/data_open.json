@@ -1,0 +1,94 @@
+{
+ "description": "Open a registered export, or each data export of a zip (cached by content): each table's rows, columns and types, and how columns were read. Other data tools open with the defaults; open to read columns otherwise.",
+ "input_schema": {
+  "additionalProperties": false,
+  "properties": {
+   "date_order": {
+    "description": "Date order of all columns.",
+    "enum": [
+     "dmy",
+     "mdy"
+    ],
+    "type": "string"
+   },
+   "decimal": {
+    "description": "Decimal mark of all columns.",
+    "enum": [
+     ".",
+     ","
+    ],
+    "type": "string"
+   },
+   "export": {
+    "description": "A registered export or zip, or a zip's member (q3.zip/orders.csv).",
+    "type": "string"
+   },
+   "header": {
+    "description": "CSV/TSV: the first row names the columns. Default true.",
+    "type": "boolean"
+   },
+   "read": {
+    "description": "Columns read otherwise than detected.",
+    "items": {
+     "additionalProperties": false,
+     "properties": {
+      "as": {
+       "description": "Read as this type.",
+       "enum": [
+        "text",
+        "bool",
+        "int",
+        "float",
+        "date",
+        "timestamp",
+        "epoch_seconds",
+        "epoch_millis",
+        "time"
+       ],
+       "type": "string"
+      },
+      "column": {
+       "description": "Column name.",
+       "type": "string"
+      },
+      "date_order": {
+       "description": "Its date order.",
+       "enum": [
+        "dmy",
+        "mdy"
+       ],
+       "type": "string"
+      },
+      "decimal": {
+       "description": "Its decimal mark.",
+       "enum": [
+        ".",
+        ","
+       ],
+       "type": "string"
+      },
+      "table": {
+       "description": "Its table. Default root.",
+       "type": "string"
+      },
+      "two_digit_years_from": {
+       "description": "First year of two-digit years (1950).",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "column"
+     ],
+     "type": "object"
+    },
+    "type": "array"
+   }
+  },
+  "required": [
+   "export"
+  ],
+  "type": "object"
+ },
+ "name": "data_open",
+ "strict": false
+}

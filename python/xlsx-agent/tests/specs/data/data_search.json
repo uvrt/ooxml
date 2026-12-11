@@ -1,0 +1,35 @@
+{
+ "description": "Find text in every column of every table of an export. Hits as table, row (from 1), column, value; total and by_table count all hits.",
+ "input_schema": {
+  "additionalProperties": false,
+  "properties": {
+   "cursor": {
+    "description": "The previous page's next_cursor.",
+    "type": "string"
+   },
+   "export": {
+    "description": "An export (orders.csv, q3.zip/orders.csv).",
+    "type": "string"
+   },
+   "limit": {
+    "description": "Default 50, at most 500.",
+    "type": "integer"
+   },
+   "regex": {
+    "description": "text is a regular expression (text columns only). Default false.",
+    "type": "boolean"
+   },
+   "text": {
+    "description": "Text to find, case ignored. Numbers, dates, times and true/false also find equal values.",
+    "type": "string"
+   }
+  },
+  "required": [
+   "export",
+   "text"
+  ],
+  "type": "object"
+ },
+ "name": "data_search",
+ "strict": false
+}
