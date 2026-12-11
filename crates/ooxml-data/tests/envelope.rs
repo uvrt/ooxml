@@ -16,8 +16,11 @@ fn json() -> Import {
     Import::new(Format::Json)
 }
 
-/// Each table's name, parent and columns, and every value as text.
-fn shape(store: &Store) -> Vec<(String, Option<String>, Vec<String>, Vec<Vec<Option<String>>>)> {
+/// A table's name, parent and columns, and every value as text, column by column.
+type Shape = (String, Option<String>, Vec<String>, Vec<Vec<Option<String>>>);
+
+/// Each table's [`Shape`].
+fn shape(store: &Store) -> Vec<Shape> {
     store
         .tables()
         .map(|t| {

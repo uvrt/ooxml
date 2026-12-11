@@ -322,8 +322,9 @@ pub struct ImportReport {
     /// The tables, the root first: each one's name and rows.
     pub tables: Vec<(String, u64)>,
     /// A delimited export's columns whose cells are JSON, expanded: each one's place in the
-    /// export (from 1) and name. Each is replaced by its dotted columns (`<name>.<key>`),
-    /// its arrays' tables (`root.<name>`, ...) and their count columns (`<name>#items`).
+    /// export (from 1) and name. Each is kept as text, followed by its dotted columns
+    /// (`<name>.<key>`) and its arrays' count columns (`<name>#items`); its arrays' tables
+    /// are `root.<name>`, ....
     pub expanded: Vec<(usize, String)>,
     /// A delimited export's delimiter.
     pub delimiter: Option<char>,
@@ -609,7 +610,12 @@ type Settled = (Vec<Vec<Decided>>, Vec<TableSpec>, Vec<(&'static str, String)>);
 /// against `tables`; their schemas, and the store's metadata of what the import found.
 fn settled(import: &Import, tables: &Tables, scan: &Scan<'_>, walked: &Walked) -> Result<Settled, DataError> {
     forced::check_schema(&import.schema, tables)?;
-    let decided = scan.decide(tables, import)?;
+    let mut decided = scan.decide(tables, import)?;
+    for k in tables.json_text_columns() {
+        if let Some(d) = decided.first_mut().and_then(|root| root.get_mut(k)) {
+            d.note.get_or_insert_with(ColumnReading::default).json_parsed = true;
+        }
+    }
     let specs = schemas(tables, &decided)?;
     let mut metadata = walked.metadata(scan.longest);
     let expanded = tables.expanded();

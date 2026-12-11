@@ -140,3 +140,48 @@ fn a_table_is_named_by_its_unique_last_parts() {
     let err = s.run("data_join", json!({"left": "orders.json", "right_table": "nope"}));
     assert_eq!(err["error"]["field"], "right_table", "{err}");
 }
+
+/// Made-up hosts: their properties as JSON text in a CSV column.
+const HOSTS: &str =
+    "id,props\n1,\"{\"\"zone\"\": \"\"a\"\", \"\"ports\"\": [80, 443]}\"\n2,\"{\"\"zone\"\": \"\"b\"\"}\"\n";
+
+#[test]
+fn a_csv_column_of_json_keeps_its_text_beside_what_its_json_makes() {
+    let s = Scratch::new("json-text", &[("hosts.csv", HOSTS)]);
+    let opened = s.run("data_open", json!({"export": "hosts.csv"}));
+    let export = &opened["data"]["exports"][0];
+    assert_eq!(
+        export["tables"][0]["columns"],
+        json!(["id", "props", "props.zone", "props.ports#items"]),
+        "{opened}"
+    );
+    assert_eq!(
+        export["tables"][0]["readings"],
+        json!({"props": {"json_parsed": true}}),
+        "{opened}"
+    );
+    assert_eq!(export["tables"][1]["table"], "root.props.ports");
+    let rows = s.run(
+        "data_query",
+        json!({"export": "hosts.csv", "columns": ["props", "props.zone"]}),
+    );
+    assert_eq!(rows["data"]["rows"][1], json!(["{\"zone\": \"b\"}", "b"]), "{rows}");
+    // Read as text: its JSON is left unread.
+    let text = s.run(
+        "data_open",
+        json!({"export": "hosts.csv", "read": [{"column": "props", "as": "text"}]}),
+    );
+    let export = &text["data"]["exports"][0];
+    assert_eq!(export["tables"][0]["columns"], json!(["id", "props"]), "{text}");
+    assert_eq!(export["tables"].as_array().unwrap().len(), 1);
+    // A read naming a column the export does not have is a refusal with the way out.
+    let err = s.run(
+        "data_open",
+        json!({"export": "hosts.csv", "read": [{"column": "zone", "as": "text"}]}),
+    );
+    assert_eq!(err["error"]["code"], "refused", "{err}");
+    assert!(
+        err["error"]["message"].as_str().unwrap().contains("\"props.zone\""),
+        "{err}"
+    );
+}

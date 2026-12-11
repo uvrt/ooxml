@@ -164,12 +164,18 @@ impl<'a> Checks<'a> {
 pub(crate) fn check_schema(schema: &[ColumnRead], tables: &Tables) -> Result<(), DataError> {
     for rule in schema {
         let name = rule.table_name();
+        let at = Location {
+            table: (name != crate::format::ROOT).then(|| name.to_owned()),
+            name: Some(rule.column.clone()),
+            ..Location::default()
+        };
         let Some(table) = tables.list.iter().find(|t| t.name == name) else {
             let names: Vec<&str> = tables.list.iter().map(|t| t.name.as_str()).collect();
-            return Err(DataError::Invalid(format!(
+            let why = format!(
                 "the schema names table {name:?}, which the export does not have: its tables are {}",
                 listed(&names)
-            )));
+            );
+            return Err(DataError::malformed(at, why));
         };
         let columns = &table.columns;
         let data = columns
@@ -179,11 +185,12 @@ pub(crate) fn check_schema(schema: &[ColumnRead], tables: &Tables) -> Result<(),
             .filter(|(_, role)| role.is_none());
         let names: Vec<&str> = data.map(|(n, _)| n.as_str()).collect();
         if !names.contains(&rule.column.as_str()) {
-            return Err(DataError::Invalid(format!(
+            let why = format!(
                 "the schema names column {:?} of table {name:?}, which it does not have: its columns are {}",
                 rule.column,
                 listed(&names)
-            )));
+            );
+            return Err(DataError::malformed(at, why));
         }
     }
     Ok(())
