@@ -30,37 +30,87 @@
 //! An export written for a locale is read as it is written ([`readings`]): its delimiter is
 //! found in its first bytes ([`delimit`]), numbers with a decimal comma or point and with
 //! groups, and dates day or month first. Each column is read one way, decided on all its
-//! values ([`infer::Seen::decide`]): a column whose values read both ways is read the way of
-//! the import's locale ([`Import::locale`]), and reported as ambiguous with its first such
-//! value ([`ColumnReading`], kept in the column's metadata). A schema
-//! ([`Import::schema`]) reads a column otherwise: a type, a decimal mark, a date order.
+//! values ([`infer::Seen::decide`]); how is kept in the column's metadata
+//! (`ooxml-data.reading`, [`ColumnReading`]) and reported ([`ImportReport::readings`]).
 //!
-//! Excel is the reference: Excel for Mac opened made-up CSV files under six locales (the
-//! oracle's `excel/observations/csv-open-excel.json`, tested in `tests/locale.rs`); a column
-//! read the way of an en-US host reads each value as Excel reads its cell, except where it
-//! differs on purpose (each in the oracle's `decisions.toml`):
-//! - **the delimiter** (`csv-delimiter-from-data-2026-12-11`): Excel splits a CSV on one
-//!   separator, the system's (Mac: `,` under en_US, en_GB and ja_JP, none of `,` `;` tab under
-//!   nl_NL, de_DE and fr_FR); the import finds it in the data, as one host gets exports from
-//!   several locales. A `sep=` line splits the same in both;
+//! ## Import rules
+//! They follow current standards and practice, not one application's defaults. Where values
+//! leave a choice, the tie-breakers are, in order: never lose data; never guess silently;
+//! standards and current practice; convenience.
+//! - **Each column one type, decided on all its values**, so a value never reads otherwise
+//!   than its neighbours. Type-consistency scoring, as dialect and type detection does it
+//!   ([van den Burg et al. 2019](https://arxiv.org/abs/1811.11242)).
+//! - **The delimiter from the data**, not the host: one host receives exports from several
+//!   locales ([CleverCSV](https://github.com/alan-turing-institute/CleverCSV)).
+//! - **White space around a value that is not text is no part of it**; text keeps it
+//!   ([CSVW, parsing cells](https://www.w3.org/TR/tabular-data-model/#parsing-cells)).
+//! - **Numbers:** a decimal mark and groups per column, an optional sign or accounting
+//!   parentheses, `%` a hundredth; `007` stays text and integers stay exact (|n| <= 2^53 for
+//!   a float column), so no code or id is changed
+//!   ([Table Schema, number](https://datapackage.org/standard/table-schema/#number)).
+//! - **Amounts:** one currency symbol (Unicode `Sc`) before or after every amount of a
+//!   column: numbers, the symbol kept in the metadata; otherwise text, as stripping it would
+//!   lose which currency ([Table Schema, bareNumber](https://datapackage.org/standard/table-schema/#number)).
+//! - **Dates and times:** ISO 8601 / RFC 3339 (`T` or a space, `Z` or an offset, either
+//!   case), stored as UTC with the offsets listed
+//!   ([RFC 3339 5.6](https://www.rfc-editor.org/rfc/rfc3339#section-5.6)); dates day or
+//!   month first; a time alone is a time of day (Arrow `Time64`)
+//!   ([Table Schema, time](https://datapackage.org/standard/table-schema/#time)).
+//! - **Month names**, in English and in each language ooxml-numfmt has measured names for
+//!   (Dutch, German, French, Spanish, Italian), in any case, as `strptime`'s `%b` matches
+//!   them ([POSIX strptime](https://pubs.opengroup.org/onlinepubs/9799919799/functions/strptime.html)).
+//! - **Two-digit years:** POSIX's window, `69`-`99` 1969-1999 and `00`-`68` 2000-2068, fixed
+//!   so a key never depends on the date of the import; reported; a schema moves it
+//!   ([POSIX strptime `%y`](https://pubs.opengroup.org/onlinepubs/9799919799/functions/strptime.html)).
+//! - **`YYYYMMDD` integers stay integers** with a `date_hint`; a schema's `as_type: date`
+//!   reads them. ISO 8601's basic format and an integer id cannot be told apart by value.
+//! - **A schema always wins**, then the caller's own ways ([`Import::decimal`],
+//!   [`Import::date_order`]) ([Table Schema](https://datapackage.org/standard/table-schema/)).
+//! - **Not read yet:** ISO week dates (`2026-W14-5`), ordinal dates (`2026-093`), RFC 9557
+//!   zone suffixes (`...+02:00[Europe/Amsterdam]`), currency codes (`EUR 12`) and leap
+//!   seconds (`:60`) stay text: nothing is lost.
+//!
+//! ## Grey areas
+//! Where reasonable methods disagree, or the values cannot settle it. Each has a default read
+//! only on evidence, what `ooxml-data.reading` reports, how a [`ColumnRead`] overrides it,
+//! and when the column stays text.
+//! - **Day or month first, decimal point or comma** (`03/04/2026`, `1,234`): settled, in
+//!   order, by the schema (`by: schema`), the import's ways (`import`), the column's own
+//!   values (`data`: `13/04`, `1.234,5`, `12,345,678`), the export's other columns (`file`,
+//!   with `*_from` naming the column; one export is written in one locale; columns that
+//!   disagree settle nothing, `file_conflict`), then the user's locale when the caller gives
+//!   one ([`Import::user_locale`], `locale`, its tag in `*_from`). Otherwise the column is
+//!   text, reported as `ambiguous` (axis, record, value, the readings it `allows`); the
+//!   host's default locale never decides. A schema type on such a column is refused, with
+//!   the way out.
+//! - **Two-digit years:** POSIX's window, `two_digit_years_from: 1969`; a schema's
+//!   `two_digit_years_from` moves it. POSIX expects to change its default one day, so the
+//!   window is reported with every column that used it.
+//! - **Currency symbols:** a symbol names no currency (`$`, `¥`): the symbol is kept as
+//!   written in `currency`. Several symbols, or amounts with and without one: text, with
+//!   `mixed_currency`; a schema's `as_type: float` reads them, still reported.
+//! - **A time alone or a duration** (`10:30`): a time of day when every value is one (hours
+//!   0-23); `25:30` makes the column text. A schema's `as_type: text` keeps it as written.
+//! - **`YYYYMMDD`:** integers, `date_hint: date`; a schema's `as_type: date` reads them.
+//!   A column's name does not decide: names are missing, generic or in another language.
+//! - **Epoch seconds or milliseconds:** integers, `epoch_hint`; a schema reads them.
+//! - **Month names that two languages give different months:** none; the value is text.
+//!
+//! Excel (for Mac, under six locales: the oracle's `excel/observations/csv-open-excel.json`,
+//! tested in `tests/locale.rs`) is a compatibility reference only. A column read with a point
+//! and month first reads each value as Excel reads its cell, except (each in the oracle's
+//! `decisions.toml`):
+//! - **the delimiter** (`csv-delimiter-from-data-2026-12-11`): Excel splits on the system's
+//!   list separator; a `sep=` line splits the same in both;
 //! - **one reading per column** (`csv-one-reading-per-column-2026-12-11`): Excel reads each
-//!   cell on its own, so a column of `03/04/2026` and `13/04/2026` holds 4 March and a text;
-//!   the import reads a column one way (3 and 13 April);
-//! - **no data conversion** (`csv-no-data-conversion-2026-12-11`): for `007`, a number of more
-//!   than 15 digits or `1e3`, Excel asks whether to convert; the import keeps `007` text (a
-//!   code) and integers exact, and reads `1e3` as 1000;
-//! - **ISO with a `T`** (`csv-iso-t-timestamp-2026-12-11`): Excel opens `2026-04-03T13:45:00`
-//!   as text; it is a timestamp here;
-//! - **dates with points** (`csv-dotted-dates-2026-12-11`): Excel for en-US reads `3.4.2026` as
-//!   text; the import reads it as dates with `/` are read, in the column's order;
-//! - **two-digit years** (`csv-two-digit-year-windows-2026-12-11`): Excel for Mac reads `30` to
-//!   `49` as 2030-2049; Windows' documented rule for imported dates, 00-29 as 2000-2029 and
-//!   30-99 as 1930-1999, is followed.
-//!
-//! Excel for Mac reads a CSV's values with a decimal point and month first under every locale
-//! it was started in, so the decimal comma and day-first readings follow Windows' documented
-//! behaviour (the system's decimal mark and date order) with the same grammar. Currency
-//! symbols, month names and times alone, which Excel reads, stay text for now.
+//!   cell alone, so `03/04/2026` and `13/04/2026` are 4 March and a text there;
+//! - **no data conversion** (`csv-no-data-conversion-2026-12-11`): Excel asks whether to
+//!   convert `007`, long integers and `1e3`;
+//! - **ISO with a `T`** (`csv-iso-t-timestamp-2026-12-11`): text in Excel;
+//! - **dates with points** (`csv-dotted-dates-2026-12-11`): text in Excel for en-US;
+//! - **two-digit years** (`csv-two-digit-year-windows-2026-12-11`): Excel for Mac reads
+//!   `50`-`99` as 1900s; Windows' documented window differs again;
+//! - **white space around a date**: Excel keeps ` 03/04/2026 ` as text.
 //!
 //! A host watches a long import ([`crate::ImportWatch`]): its progress is reported, and a
 //! cancel stops it at the next check -- each chunk, at most 16 MiB of the export apart, and
@@ -94,7 +144,7 @@ use crate::{ImportPhase, ImportWatch, TableSpec};
 use arrow_schema::{Field, Schema};
 use columns::Column;
 use delimit::Found;
-use infer::{Cell, Decided, Kind, Seen};
+use infer::{Cell, Decided, FileSays, Kind, Seen, UserWays};
 use ooxml_numfmt::Locale;
 use readings::Reading;
 use std::collections::HashMap;
@@ -154,12 +204,22 @@ pub struct Import {
     pub header: bool,
     /// CSV: the delimiter, found in the export by default. TSV's is a tab.
     pub delimiter: Delimiter,
-    /// The host's locale: how a column whose numbers or dates read both ways is read (its
-    /// decimal separator and date order; a year-first order reads month first, as en-US),
-    /// and the one column of an export with no delimiter is split on (its list separator).
-    /// A column whose values read one way only is read that way, whatever the locale.
+    /// The host's locale (en-US unless set): only its list separator is used, to split the
+    /// one column of an export with no delimiter. It never decides a value: a default says
+    /// nothing of an export (see [`Import::user_locale`]).
     pub locale: Locale,
-    /// Columns read otherwise than detected: a type, a decimal mark, a date order.
+    /// The user's locale, when the caller gives it: it decides a column whose values read
+    /// both ways and that nothing in the export settles (after the schema, the import's
+    /// ways, the column's values and the export's other columns), reported as `locale`
+    /// with its tag. A year-first date order reads month first.
+    pub user_locale: Option<Locale>,
+    /// The caller's decimal mark (`.` or `,`) for every column a schema does not give one:
+    /// what the caller knows of the export, over what its values say.
+    pub decimal: Option<char>,
+    /// The caller's date order for every column a schema does not give one.
+    pub date_order: Option<DateOrder>,
+    /// Columns read otherwise than detected: a type, a decimal mark, a date order, a
+    /// window for two-digit years.
     pub schema: Vec<ColumnRead>,
 }
 
@@ -172,6 +232,9 @@ impl Import {
             header: true,
             delimiter: Delimiter::Auto,
             locale: Locale::default(),
+            user_locale: None,
+            decimal: None,
+            date_order: None,
             schema: Vec::new(),
         }
     }
@@ -188,27 +251,36 @@ impl Import {
             Format::Json => ("json", "none".to_owned()),
         };
         let header = self.header && self.format != Format::Json;
-        let l = &self.locale;
         let mut schema = self.schema.clone();
         schema.sort();
         let schema = serde_json::to_string(&schema).unwrap_or_default();
         format!(
-            "import rules {}; format {format}; header {header}; delimiter {delimiter}; locale {:?} {:?} {:?} {}; schema {schema}",
+            "import rules {}; format {format}; header {header}; delimiter {delimiter}; list separator {:?}; \
+             decimal {:?}; date order {:?}; user locale {}; schema {schema}",
             infer::RULES_VERSION,
-            l.decimal_separator,
-            l.thousands_separator,
-            l.list_separator,
-            l.date_order,
+            self.locale.list_separator,
+            self.decimal,
+            self.date_order,
+            self.user_ways()
+                .map_or("none".to_owned(), |u| format!("{} {:?}", u.tag, u.ways)),
         )
     }
 
-    /// How a column that reads both ways is read: the locale's way.
-    fn prefer(&self) -> Reading {
-        Reading {
-            comma: self.locale.decimal_separator == ',',
-            dmy: self.locale.date_order == "dmy",
-            epoch: None,
-        }
+    /// The ways of the user's locale, when given.
+    fn user_ways(&self) -> Option<UserWays> {
+        let l = self.user_locale.as_ref()?;
+        Some(UserWays {
+            ways: [l.decimal_separator == ',', l.date_order == "dmy"],
+            tag: l.language.to_string(),
+        })
+    }
+
+    /// The import's own ways: a decimal comma, day first (`None`: the data says).
+    fn fixed(&self) -> [Option<bool>; 2] {
+        [
+            self.decimal.map(|d| d == ','),
+            self.date_order.map(|o| o == DateOrder::Dmy),
+        ]
     }
 
     /// The byte a delimited export with no delimiter is split on: the locale's list
@@ -940,30 +1012,60 @@ impl<'a> Scan<'a> {
     }
 
     /// Each table's columns' types and readings, each decided on all its values
-    /// ([`Seen::decide`]) under `import`'s locale and schema; the importer's columns are
-    /// integers. A column whose values do not fit its schema type is refused, at the first
-    /// that does not.
+    /// ([`Seen::decide`]) under `import`'s schema and ways, then what the export's other
+    /// columns settle: a delimited export's columns are one file, each JSON table its own
+    /// (one export is written in one locale). The importer's columns are integers. A column
+    /// whose values do not fit its schema type is refused, at the first that does not; so is
+    /// a typed column whose values read two ways that nothing settles.
     fn decide(&self, tables: &Tables, import: &Import) -> Result<Vec<Vec<Decided>>, DataError> {
-        let prefer = import.prefer();
+        let fixed = import.fixed();
+        let user = import.user_ways();
+        let rule = |table: &tables::Table, k: usize| {
+            let name = table.columns.names.get(k).map_or("", String::as_str);
+            import
+                .schema
+                .iter()
+                .find(|r| r.table_name() == table.name && r.column == name)
+        };
+        let data = |table: &tables::Table, k: usize| table.columns.roles.get(k).copied().flatten().is_none();
+        let seen = |t: usize, k: usize| self.seen.get(t).and_then(|s| s.get(k)).copied().unwrap_or_default();
+        let name = |table: &tables::Table, k: usize| table.columns.names.get(k).cloned().unwrap_or_default();
+        // What each scope's columns settle: one scope for a delimited export, else a table each.
+        let one_file = import.format != Format::Json;
+        let mut says: Vec<[FileSays; 2]> = vec![Default::default(); tables.list.len()];
+        for (t, table) in tables.list.iter().enumerate() {
+            for k in (0..table.columns.names.len()).filter(|&k| data(table, k)) {
+                let fits = self.checks.fits(&table.name, &name(table, k));
+                let settles = seen(t, k).settles(rule(table, k), fixed, fits);
+                let scope = if one_file { 0 } else { t };
+                for (axis, way) in settles.iter().enumerate() {
+                    if let (Some(way), Some(says)) = (way, says.get_mut(scope).and_then(|s| s.get_mut(axis))) {
+                        says.add(*way, || (table.name.clone(), name(table, k)));
+                    }
+                }
+            }
+        }
         let decide_one = |t: usize, table: &tables::Table, k: usize| -> Result<Decided, DataError> {
-            if table.columns.roles.get(k).copied().flatten().is_some() {
+            if !data(table, k) {
                 return Ok(Decided {
                     kind: Kind::Int,
                     reading: Reading::default(),
                     note: None,
+                    unsettled: None,
                 });
             }
-            let name = table.columns.names.get(k).map_or("", String::as_str);
-            let rule = import
-                .schema
-                .iter()
-                .find(|r| r.table_name() == table.name && r.column == name);
-            let fits = self.checks.fits(&table.name, name);
-            let seen = self.seen.get(t).and_then(|s| s.get(k)).copied().unwrap_or_default();
-            let decided = seen.decide(prefer, rule, fits);
-            if rule.is_some_and(|r| r.as_type.is_some()) && !fits.get(decided.reading.index()).copied().unwrap_or(false)
-            {
-                return Err(self.checks.refusal(&table.name, name, decided.reading));
+            let (rule, column) = (rule(table, k), name(table, k));
+            let fits = self.checks.fits(&table.name, &column);
+            let file = says.get(if one_file { 0 } else { t }).cloned().unwrap_or_default();
+            let decided = seen(t, k).decide(&table.name, rule, fixed, &file, user.as_ref(), fits);
+            let Some(want) = rule.and_then(|r| r.as_type) else {
+                return Ok(decided);
+            };
+            if let (Some(axis), Some(note)) = (decided.unsettled, &decided.note) {
+                return Err(unsettled_refusal(&column, want, axis, note));
+            }
+            if !fits.get(decided.reading.index()).copied().unwrap_or(false) {
+                return Err(self.checks.refusal(&table.name, &column, decided.reading));
             }
             Ok(decided)
         };
@@ -978,6 +1080,23 @@ impl<'a> Scan<'a> {
             })
             .collect()
     }
+}
+
+/// The refusal of a column a schema types whose values read two ways (`axis`: 0 the decimal
+/// mark, 1 the date order) that nothing settled, with the way out.
+fn unsettled_refusal(column: &str, want: ReadAs, axis: usize, note: &ColumnReading) -> DataError {
+    let want = serde_json::to_value(want).ok();
+    let want = want.as_ref().and_then(serde_json::Value::as_str).unwrap_or("its type");
+    let (what, field, options) = match axis {
+        0 => ("with a decimal point or a decimal comma", "decimal", "\".\" or \",\""),
+        _ => ("day first or month first", "date_order", "\"dmy\" or \"mdy\""),
+    };
+    let sample = note.ambiguous.first();
+    let value = sample.map_or(String::new(), |a| format!(" ({:?}, record {})", a.value, a.record));
+    DataError::Invalid(format!(
+        "the schema reads column {column:?} as {want}, and its values read both {what}{value}, and no other column \
+         of the export settles which: give the column's {field} ({options}) in the schema, or the import's"
+    ))
 }
 
 impl Sink for Scan<'_> {
@@ -1003,7 +1122,21 @@ impl Sink for Scan<'_> {
             return Ok(());
         };
         if seen.len() < cells.len() {
+            let from = seen.len();
             seen.resize(cells.len(), Seen::default());
+            let names = table.map(|t| (t.name.as_str(), &t.columns.names));
+            for (k, s) in seen.iter_mut().enumerate().skip(from) {
+                let name = names.and_then(|(t, n)| Some((t, n.get(k)?.as_str())));
+                let window = self
+                    .checks
+                    .schema()
+                    .iter()
+                    .find(|r| Some((r.table_name(), r.column.as_str())) == name);
+                s.ruled = window.is_some();
+                if let Some(window) = window.and_then(|r| r.two_digit_years_from) {
+                    s.from = window;
+                }
+            }
         }
         for (k, (cell, seen)) in cells.iter().zip(seen.iter_mut()).enumerate() {
             let bytes = match cell {

@@ -56,7 +56,7 @@ fn an_object_column_is_dotted_columns_in_its_place() {
     let again = csv(&cache, OBJECTS).unwrap();
     assert_eq!(again.origin, Origin::Reused);
     assert_eq!(again.report.expanded, imported.report.expanded);
-    assert!(Import::new(Format::Csv).recipe().starts_with("import rules 5;"));
+    assert!(Import::new(Format::Csv).recipe().starts_with("import rules 6;"));
 }
 
 /// Made-up role assignments: an array of scopes, and an array of rules with ports.
