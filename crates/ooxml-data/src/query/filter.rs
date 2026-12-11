@@ -14,7 +14,7 @@ use arrow_array::{Array, ArrayRef, ArrowPrimitiveType, PrimitiveArray};
 use arrow_schema::{DataType, TimeUnit};
 use std::collections::HashSet;
 
-/// The longest regular expression a filter takes, in characters.
+/// The longest regular expression a filter or search takes, in characters.
 pub const MAX_PATTERN_CHARS: usize = 1_000;
 /// The most memory one compiled regular expression takes, in bytes.
 pub const MAX_PATTERN_BYTES: usize = 1 << 20;
@@ -175,6 +175,14 @@ impl Matcher {
                 folded.iter().any(|f| text.contains(f.as_str()))
             }
             Matching::Regex(re) => re.is_match(text),
+        }
+    }
+
+    /// The substrings it looks for, folded (none for a regular expression).
+    pub(crate) fn folded(&self) -> &[String] {
+        match &self.0 {
+            Matching::Contains { folded, .. } => folded,
+            Matching::Regex(_) => &[],
         }
     }
 }
