@@ -3,8 +3,10 @@
 //! made-up workbook (tests/data/structure), and what it writes compared, fact by fact, with
 //! what Excel saved: each cell's formula (a shared one's member worked out from its master),
 //! defined names, merged areas, validations, conditional formats, hyperlinks, the
-//! autofilter, tables, notes, drawing anchors, column widths and row heights. A case Excel
-//! refused (an error, or the sheet left as it was) is refused here.
+//! autofilter, tables, notes, drawing anchors, column widths, row heights, the frozen pane's
+//! top left cell and the selections. A case Excel
+//! refused (an error) is refused here; where Excel's step left the sheet as it was, ours
+//! refuses or writes the same.
 //!
 //! Left out of the comparison, as Excel's own writing rather than the restructure: references
 //! Excel respells on any save (`A2:XFD2` as `2:2`), style numbers (only whether a row has a
@@ -209,6 +211,8 @@ fn project(sheet: &Value) -> Value {
         "drawing": sorted(&Value::from(drawing)),
         "cols": cols,
         "rows": rows,
+        "panes": sheet["panes"],
+        "selections": sheet["selections"],
     })
 }
 
@@ -282,6 +286,29 @@ fn row_facts(root: &Element) -> Map<String, Value> {
     rows
 }
 
+/// The view: each pane's split and top left cell, each selection (Excel asks to repair a
+/// frozen pane whose top left cell is in its frozen lines).
+fn view_facts(root: &Element) -> (Vec<Value>, Vec<Value>) {
+    let panes = {
+        let mut out = Vec::new();
+        all(root, "pane", &mut out);
+        out.into_iter()
+            .map(|p| {
+                json!({"xSplit": attr(p, "xSplit"), "ySplit": attr(p, "ySplit"),
+                       "topLeftCell": attr(p, "topLeftCell"), "state": attr(p, "state")})
+            })
+            .collect()
+    };
+    let selections = {
+        let mut out = Vec::new();
+        all(root, "selection", &mut out);
+        out.into_iter()
+            .map(|e| json!([attr(e, "pane"), attr(e, "activeCell"), attr(e, "sqref")]))
+            .collect()
+    };
+    (panes, selections)
+}
+
 fn sheet_facts(package: &ooxml_opc::Package, part: &str) -> Value {
     let tree = package.tree(part).unwrap().unwrap();
     let root = tree.root();
@@ -321,6 +348,7 @@ fn sheet_facts(package: &ooxml_opc::Package, part: &str) -> Value {
             .collect()
     };
     let rows = row_facts(root);
+    let (panes, selections) = view_facts(root);
     let mut out = json!({
         "cells": cells,
         "merges": list("mergeCell", "ref"),
@@ -330,6 +358,8 @@ fn sheet_facts(package: &ooxml_opc::Package, part: &str) -> Value {
         "autofilter": kids(root, "autoFilter").next().map_or(Value::Null, |a| attr(a, "ref")),
         "cols": cols,
         "rows": rows,
+        "panes": panes,
+        "selections": selections,
     });
     for rel in package.relationships(part).unwrap().iter() {
         let Some(target) = rel.target_part.as_deref().filter(|t| package.has_part(t)) else {
@@ -490,7 +520,9 @@ fn every_measured_insert_and_delete_writes_what_excel_writes() {
         let which = book.sheets().iter().position(|s| s.name == sheet).unwrap();
         let ours = restructure(&book, which, lines, None);
         let saved = &entry["saved"];
-        let refused = entry["outcome"] != json!("ok") || saved.is_null() || (saved[sheet] == before[sheet]);
+        let refused = entry["outcome"] != json!("ok") || saved.is_null();
+        // Excel's step left the sheet as it was: ours refuses, or does what leaves it the same
+        let unchanged = !refused && saved[sheet] == before[sheet];
         match entry["outcome"].as_str() {
             Some("hang" | "error") if !entry["detail"].as_str().unwrap_or_default().contains("-50") => continue,
             _ => {}
@@ -498,6 +530,7 @@ fn every_measured_insert_and_delete_writes_what_excel_writes() {
         match (refused, ours) {
             (true, Ok(_)) => problems.push(format!("{case}: Excel refused, ours did it")),
             (true, Err(_)) => {}
+            (false, Err(_)) if unchanged => {}
             (false, Err(e)) => problems.push(format!("{case}: ours refused: {e:?}")),
             (false, Ok(done)) => {
                 compared += 1;
@@ -530,4 +563,30 @@ fn the_repro_follows_the_score_column() {
     if observed["repro"]["outcome"] == json!("ok") {
         assert!(differences("repro", &observed["repro"]["saved"], &ours, &["Controls", "Summary"]).is_empty());
     }
+}
+
+/// Excel asks to repair a sheet whose frozen pane starts inside its frozen lines (measured:
+/// our delete of row 1, rows 1:5, column A and columns A:E, opened in Excel, with the pane
+/// moved to B1 or A2; structure-roundtrip-excel.json). Grid is frozen at B2: deletes leave
+/// the pane where it is, an insert inside the frozen lines grows it and moves it on.
+#[test]
+fn a_frozen_pane_never_starts_inside_its_frozen_lines() {
+    let book = Workbook::open(Arc::from(GRID), &Limits::default()).unwrap();
+    let pane = |axis: Line, insert: bool, blocks: Vec<(u32, u32)>| {
+        let done = restructure(&book, 0, Lines::new(axis, insert, blocks), None).unwrap();
+        let grid = &facts(&done.package)["Grid"];
+        let p = &grid["panes"][0];
+        (
+            json!([p["xSplit"], p["ySplit"], p["topLeftCell"]]),
+            grid["selections"][2].clone(),
+        )
+    };
+    let kept = (json!(["1", "1", "B2"]), json!(["bottomRight", "C3", "C3"]));
+    assert_eq!(pane(Line::Row, false, vec![(1, 1)]), kept);
+    assert_eq!(pane(Line::Row, false, vec![(1, 5)]), kept);
+    assert_eq!(pane(Line::Column, false, vec![(1, 1)]), kept);
+    assert_eq!(pane(Line::Column, false, vec![(1, 5)]), kept);
+    assert_eq!(pane(Line::Row, true, vec![(2, 2)]), kept);
+    assert_eq!(pane(Line::Row, true, vec![(1, 1)]).0, json!(["1", "2", "B3"]));
+    assert_eq!(pane(Line::Column, true, vec![(1, 1)]).0, json!(["2", "1", "C2"]));
 }

@@ -3,7 +3,7 @@
 //! its formulas rewritten (a shared formula group kept shared where its members still read
 //! alike, else each member given its own text; an array formula's area moved), the column
 //! widths, merged areas, conditional formats and data validations (their `x14` forms too),
-//! hyperlinks, autofilter, dimension, panes, selections and page breaks.
+//! hyperlinks, autofilter, dimension, a frozen pane's top left cell and page breaks.
 //!
 //! A rule's formula reads relative to the first cell of its range: it is rewritten as the
 //! formula of the cell that becomes the range's first (measured,
@@ -641,46 +641,64 @@ fn filter_columns(filter: &mut Owned, ctx: &Ctx<'_>) {
     }
 }
 
-/// Panes' top left cells and selections' cells moved (a deleted one to where its line
-/// closed up).
+/// A frozen pane grown by the lines inserted inside its frozen lines, its top left cell (its
+/// first scrolled cell) moved on by as many; nothing else in a view moves. Measured
+/// (excel/observations/structure-excel.json): over every insert and delete of rows and
+/// columns of Grid, frozen at B2, Excel kept the pane (one row, one column, B2) and the
+/// selection C3, except an insert at row 1 (two rows frozen, B3) or column A (two columns,
+/// C2). A top left cell moved as a reference lands in the frozen lines when row 1 or column
+/// A is deleted (B1, A2), and Excel asks to repair such a sheet
+/// (structure-roundtrip-excel.json: delete_row_1, delete_rows_1_5, delete_column_A,
+/// delete_columns_A_E).
 fn views(views: &mut Owned, ctx: &Ctx<'_>) {
+    if !ctx.lines.insert {
+        return;
+    }
     for (place, _) in views.elements() {
         let Some(view) = views.at(place) else { continue };
+        let origin = view
+            .attr("topLeftCell")
+            .and_then(|c| Cell::parse(c).ok())
+            .unwrap_or(Cell { row: 1, column: 1 });
         for (at, name) in view.elements() {
-            let Some(child) = view.at(at) else { continue };
-            for attr in ["topLeftCell", "activeCell"] {
-                if let Some(cell) = child.attr(attr).and_then(|c| Cell::parse(c).ok()) {
-                    child.set_attr(attr, &super::a1(closed(cell, ctx)));
-                }
+            if name != "pane" {
+                continue;
             }
-            if name == "selection" {
-                if let Some(sqref) = child.attr("sqref").map(str::to_owned) {
-                    let new = ctx
-                        .sqref(&sqref)
-                        .unwrap_or_else(|| child.attr("activeCell").map_or_else(|| "A1".to_owned(), str::to_owned));
-                    child.set_attr("sqref", &new);
-                }
+            let Some(pane) = view.at(at) else { continue };
+            if !matches!(pane.attr("state"), Some("frozen" | "frozenSplit")) {
+                continue;
             }
+            let (key, start) = match ctx.lines.axis {
+                Line::Row => ("ySplit", origin.row),
+                Line::Column => ("xSplit", origin.column),
+            };
+            // a frozen split counts whole lines
+            let Some(split) = pane.attr(key).and_then(|v| v.parse::<u32>().ok()) else {
+                continue;
+            };
+            let unfrozen = start.saturating_add(split);
+            if ctx.lines.first() >= unfrozen {
+                continue;
+            }
+            let Some(cell) = pane.attr("topLeftCell").and_then(|c| Cell::parse(c).ok()) else {
+                continue;
+            };
+            let limit = ctx.lines.axis.limit();
+            let on = |n: u32| n.saturating_add(ctx.lines.count()).min(limit);
+            pane.set_attr(key, &on(split).to_string());
+            let moved = match ctx.lines.axis {
+                Line::Row => Cell {
+                    row: on(cell.row),
+                    ..cell
+                },
+                Line::Column => Cell {
+                    column: on(cell.column),
+                    ..cell
+                },
+            };
+            pane.set_attr("topLeftCell", &super::a1(moved));
         }
     }
-}
-
-/// A cell moved, or where its line closed up when it is deleted.
-fn closed(cell: Cell, ctx: &Ctx<'_>) -> Cell {
-    ctx.cell(cell).unwrap_or_else(|| {
-        let n = match ctx.lines.axis {
-            Line::Row => cell.row,
-            Line::Column => cell.column,
-        };
-        let kept = (n..=ctx.lines.axis.limit())
-            .find(|m| !ctx.lines.deleted(*m))
-            .and_then(|m| ctx.lines.line(m))
-            .unwrap_or(1);
-        match ctx.lines.axis {
-            Line::Row => Cell { row: kept, ..cell },
-            Line::Column => Cell { column: kept, ..cell },
-        }
-    })
 }
 
 /// Page breaks (`brk id`: the line a break follows) moved; a deleted line's break gone.
