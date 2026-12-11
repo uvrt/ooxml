@@ -50,7 +50,7 @@ pub const MAP: &[(&str, Place)] = &[
     ("ooxml-markdown", Place::Layer(1, 0)),
     // The data exports' column store: no OOXML parts or XML dependency; it reads numbers and
     // dates with ooxml-numfmt's Locale (data toolset step 4), so it can be taken out together
-    // with ooxml-numfmt (base, thiserror). Its tools will sit in layer 4.
+    // with ooxml-numfmt (base, thiserror). Its tools (ooxml-tools-data) sit in layer 4.
     ("ooxml-data", Place::Layer(1, 1)),
     ("ooxml-drawingml", Place::Layer(2, 0)),
     // Charts and metafiles lower to a scene (design section 8): the scene under them; charts
@@ -89,6 +89,9 @@ pub const MAP: &[(&str, Place)] = &[
     // What a tool placing a picture reads, for every format: a blob or asset's bytes, an
     // SVG's PNG fallback (phase 4, T3e-1).
     ("ooxml-tools-pictures", Place::Layer(4, 2)),
+    // The data tools over ooxml-data's store and a zip's members, no format's model (data
+    // toolset step 5): beside the tools the formats share.
+    ("ooxml-tools-data", Place::Layer(4, 2)),
     // Each format's tools above the tools the formats share; each implements the chart
     // tools' hosts.
     ("ooxml-tools-word", Place::Layer(4, 3)),
