@@ -6,9 +6,15 @@ cell's stored value, its type and its number format.
 
 - ``delimiters``: one file per delimiter (`,`, `;`, tab, and a ``sep=;`` first line): which
   splits into columns under which locale;
-- ``values``: one quoted value per line, numbers and dates written for several locales;
+- ``values``: one quoted value per line, numbers and dates written for several locales, in
+  UTF-8 with a byte order mark (without one, Excel reads a CSV in the system's code page);
 - ``per_cell``: a column of ``03/04/2026`` and ``13/04/2026`` unquoted, whether Excel reads
-  each cell on its own (ooxml-data decides a column on all its values).
+  each cell on its own (ooxml-data decides a column on all its values);
+- ``conversions`` (en_US only, each value in a file and an Excel of its own, last): values
+  Excel's automatic data conversion takes (leading zeros, more than 15 digits, an ``E``
+  exponent). Opening such a CSV, Excel asks whether to convert (``Convert``, ``Don't
+  Convert``); the probe does not answer, and records the outcome: that dialog, or a hang
+  when the screen is locked and the dialog cannot be seen.
 
     python crates/ooxml-oracle/excel/probes/csv_open_probe.py [locale ...]
 
@@ -47,20 +53,23 @@ VALUES = (
     # Numbers.
     "1,234.56", "1.234,56", "1 234,56", "1 234,56", "1 234,56", "1,234", "1.234",
     "1,234,567", "1.234.567", "(12.5)", "(12,5)", "12-", "-12", "+12", "12%", "12,5 %", "12.5 %",
-    "12,5%", " 42 ", ".5", ",5", "3.", "007", "1,23", "1.2.3", "9007199254740993", "$12", "€ 12",
-    "1e3", "1775000000", "1775000000000",
+    "12,5%", " 42 ", " 1,5 ", ".5", ",5", "-.5", "3.", "5,", "1,23", "1.2.3", "$12", "€ 12", "1775000000",
+    "1775000000000",
     # Dates.
     "03/04/2026", "13/04/2026", "04/13/2026", "3.4.2026", "03.04.2026", "03-04-2026", "2026/04/03",
-    "2026.04.03", "2026-4-3", "2026-04-03", "03/04/26", "03/04/29", "03/04/30", "03/04/2026 13:45",
+    "2026.04.03", "2026-4-3", "2026-04-03", "03/04/26", "03/04/29", "03/04/30", "03/04/49", "03/04/50", " 03/04/2026 ", "03/04/2026 13:45",
     "03/04/2026 1:45 PM", "03/04/2026 13:45:10.250", "2026-04-03 13:45", "2026-04-03T13:45:00",
     "2026-04-03T13:45:00+02:00", "1.5", "5 Jan 2026", "10:30", "TRUE", "WAHR", "VRAI",
 )
 
 PER_CELL = "03/04/2026\r\n13/04/2026\r\n"
 
+#: Values Excel's automatic data conversion takes; each opened alone, under en_US.
+CONVERSIONS = ("007", "9007199254740993", "1e3")
+
 
 def values_csv() -> str:
-    return "".join(f'"{v}"\r\n' for v in VALUES)
+    return "\ufeff" + "".join(f'"{v}"\r\n' for v in VALUES)
 
 
 def formats(archive: zipfile.ZipFile) -> list[str]:
@@ -117,6 +126,17 @@ def measure(locale: str) -> dict[str, object] | str:
     return found
 
 
+def conversion(value: str) -> dict[str, object]:
+    """``value`` alone in a CSV, opened by an Excel of its own under en_US: its cell, or the
+    outcome when Excel did not save it."""
+    with oracle.session() as excel:
+        excel.launch("en_US", "en-US")
+        outcome = excel.open_text(f'"{value}"\r\n'.encode(), name="csv-open-conversion")
+        if outcome.outcome != "ok" or outcome.saved is None:
+            return {"text": value, "outcome": outcome.outcome, "detail": outcome.detail}
+        return {"text": value, **cells(outcome.saved).get("A1", {})}
+
+
 def main(argv: list[str]) -> int:
     locales = tuple(argv) or LOCALES
     measured = {}
@@ -126,15 +146,20 @@ def main(argv: list[str]) -> int:
             print(f"Excel under {locale}: {found}")
             return 1
         measured[locale] = found
+    conversions = [conversion(v) for v in CONVERSIONS] if "en_US" in locales else []
     observed = {
         "_about": (
             "What Excel for Mac makes of a CSV it opens, per locale Excel was started in "
             "(-AppleLocale for the run): each cell's stored value, type (n: number or date serial, "
             "s/str/inlineStr: text, b: boolean) and number format, of made-up files: delimiters, "
-            "values (one quoted value per line, in VALUES order) and per_cell. Regenerate with "
+            "values (one quoted value per line, in VALUES order) and per_cell; conversions: values "
+            "of Excel's automatic data conversion, each alone under en_US, with the outcome "
+            "where Excel did not save (its question whether to convert, not answered). "
+            "Regenerate with "
             "python crates/ooxml-oracle/excel/probes/csv_open_probe.py."),
         "excel": oracle_version(),
         "locales": measured,
+        "conversions": conversions,
     }
     OUT.write_text(json.dumps(observed, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"wrote {OUT}: {len(VALUES)} values under {', '.join(locales)}")
