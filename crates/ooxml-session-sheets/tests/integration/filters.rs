@@ -40,12 +40,24 @@ fn register(s: &Session) -> (DocId, String) {
     ];
     let mut cells = vec![json!([{"text": "Run"}, {"text": "Status"}, {"text": "Signed"}, {"text": "Score"}])];
     for (run, status, signed, score) in rows {
-        let status = if status.is_empty() { json!({"blank": true}) } else { json!({"text": status}) };
+        let status = if status.is_empty() {
+            json!({"blank": true})
+        } else {
+            json!({"text": status})
+        };
         cells.push(json!([{"text": run}, status, {"date": signed}, {"number": score}]));
     }
-    let done = call(s, "xlsx_write_table", json!({"doc": d, "at": "Sheet1!A1", "rows": cells}));
+    let done = call(
+        s,
+        "xlsx_write_table",
+        json!({"doc": d, "at": "Sheet1!A1", "rows": cells}),
+    );
     assert_eq!(done["ok"], json!(true), "{done}");
-    let done = call(s, "xlsx_set_cells", json!({"doc": d, "cells": [{"cell": "Sheet1!A9", "text": "Below"}]}));
+    let done = call(
+        s,
+        "xlsx_set_cells",
+        json!({"doc": d, "cells": [{"address": "Sheet1!A9", "text": "Below"}]}),
+    );
     assert_eq!(done["ok"], json!(true), "{done}");
     (id, d)
 }
@@ -53,6 +65,15 @@ fn register(s: &Session) -> (DocId, String) {
 fn part(s: &Session, id: &DocId, name: &str) -> String {
     let bytes = s.snapshot(id).unwrap().package().read(name).unwrap().unwrap();
     String::from_utf8(bytes.to_vec()).unwrap()
+}
+
+/// The workbook saved to `$FILTER_OUT/<name>.xlsx` where that is set: the files the Excel
+/// probe opens (excel/probes/filter_probe.py --ours), to see Excel open them without repair.
+fn export(s: &Session, id: &DocId, name: &str) {
+    if let Some(dir) = std::env::var_os("FILTER_OUT") {
+        let bytes = s.snapshot(id).unwrap().package().save().unwrap();
+        std::fs::write(std::path::Path::new(&dir).join(format!("{name}.xlsx")), bytes).unwrap();
+    }
 }
 
 fn hidden_rows(xml: &str) -> Vec<u32> {
@@ -84,25 +105,39 @@ fn the_repro_a_register_gets_a_filter_row_and_the_rows_excluded_are_hidden() {
     let sheet = part(&s, &id, "xl/worksheets/sheet1.xml");
     assert!(sheet.contains(r#"<sheetPr filterMode="1"/>"#), "{sheet}");
     assert!(
-        sheet.contains(r#"<autoFilter ref="A1:D7"><filterColumn colId="1"><filters blank="1"><filter val="Open"/></filters></filterColumn></autoFilter>"#),
+        sheet.contains(r#"<autoFilter ref="A1:D7"><filterColumn colId="1"><filters blank="1"><filter val="open"/></filters></filterColumn></autoFilter>"#),
         "{sheet}"
     );
     assert_eq!(hidden_rows(&sheet), vec![3, 5, 7]);
+    export(&s, &id, "values");
     let book = part(&s, &id, "xl/workbook.xml");
     assert!(
-        book.contains(r#"<definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Sheet1!$A$1:$D$7</definedName>"#),
+        book.contains(
+            r#"<definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Sheet1!$A$1:$D$7</definedName>"#
+        ),
         "{book}"
     );
     // off: the filter and filterMode go, every row of it shown, the name stays (as Excel)
-    let done = call(&s, "xlsx_format", json!({"doc": d, "target": ["Sheet1!A1:D1"], "autofilter": "none"}));
+    let done = call(
+        &s,
+        "xlsx_format",
+        json!({"doc": d, "target": ["Sheet1!A1:D1"], "autofilter": "none"}),
+    );
     assert_eq!(done["ok"], json!(true), "{done}");
     assert_eq!(done["data"]["autofilter"]["shown"], json!(["3", "5", "7"]), "{done}");
     let sheet = part(&s, &id, "xl/worksheets/sheet1.xml");
-    assert!(!sheet.contains("autoFilter") && !sheet.contains("filterMode"), "{sheet}");
+    assert!(
+        !sheet.contains("autoFilter") && !sheet.contains("filterMode"),
+        "{sheet}"
+    );
     assert!(hidden_rows(&sheet).is_empty(), "{sheet}");
     assert!(part(&s, &id, "xl/workbook.xml").contains("_xlnm._FilterDatabase"));
     // again: a no-op, not an error
-    let done = call(&s, "xlsx_format", json!({"doc": d, "target": ["Sheet1!A1:D1"], "autofilter": "none"}));
+    let done = call(
+        &s,
+        "xlsx_format",
+        json!({"doc": d, "target": ["Sheet1!A1:D1"], "autofilter": "none"}),
+    );
     assert_eq!(done["ok"], json!(true), "{done}");
     assert_eq!(done["data"]["changed"], json!(0), "{done}");
 }
@@ -127,6 +162,7 @@ fn comparisons_and_days_are_written_and_applied_as_excel_does() {
     );
     // R-2 (12, 1/7) and R-5 (10, 1/5) pass
     assert_eq!(hidden_rows(&sheet), vec![2, 4, 5, 7], "{done}");
+    export(&s, &id, "days_and_comparison");
     let done = call(
         &s,
         "xlsx_format",
@@ -134,7 +170,10 @@ fn comparisons_and_days_are_written_and_applied_as_excel_does() {
     );
     assert_eq!(done["ok"], json!(true), "{done}");
     let sheet = part(&s, &id, "xl/worksheets/sheet1.xml");
-    assert!(sheet.contains(r#"<customFilters><customFilter val="*-1*"/></customFilters>"#), "{sheet}");
+    assert!(
+        sheet.contains(r#"<customFilters><customFilter val="*-1*"/></customFilters>"#),
+        "{sheet}"
+    );
     assert_eq!(hidden_rows(&sheet), vec![3, 4, 5, 6, 7], "{done}");
 }
 
@@ -142,13 +181,17 @@ fn comparisons_and_days_are_written_and_applied_as_excel_does() {
 fn a_tables_header_row_sets_the_tables_own_filter() {
     let s = session();
     let (id, d) = register(&s);
-    let done = call(&s, "xlsx_format", json!({"doc": d, "target": ["Sheet1!A1:D1"], "autofilter": "none"}));
+    let done = call(
+        &s,
+        "xlsx_format",
+        json!({"doc": d, "target": ["Sheet1!A1:D1"], "autofilter": "none"}),
+    );
     assert_eq!(done["ok"], json!(true), "{done}");
     let table = call(
         &s,
         "xlsx_write_table",
-        json!({"doc": d, "at": "Sheet1!F1", "table": true, "name": "Runs", "rows": [
-            [{"text": "Run"}, {"text": "Score"}], [{"text": "A"}, {"number": 1}], [{"text": "B"}, {"number": 30}]
+        json!({"doc": d, "at": "Sheet1!F1", "table": true, "name": "Runs", "headers": ["Run", "Score"], "rows": [
+            [{"text": "A"}, {"number": 1}], [{"text": "B"}, {"number": 30}]
         ]}),
     );
     assert_eq!(table["ok"], json!(true), "{table}");
@@ -167,10 +210,18 @@ fn a_tables_header_row_sets_the_tables_own_filter() {
     let sheet = part(&s, &id, "xl/worksheets/sheet1.xml");
     assert!(!sheet.contains("filterMode"), "{sheet}");
     assert_eq!(hidden_rows(&sheet), vec![2], "{sheet}");
+    export(&s, &id, "table");
     // a range meeting the table is refused with the way out
-    let done = call(&s, "xlsx_format", json!({"doc": d, "target": ["Sheet1!F2:G2"], "autofilter": "on"}));
+    let done = call(
+        &s,
+        "xlsx_format",
+        json!({"doc": d, "target": ["Sheet1!F2:G2"], "autofilter": "on"}),
+    );
     assert_eq!(refused_code(&done), "filter_table", "{done}");
-    assert!(done["error"]["message"].as_str().unwrap().contains("Sheet1!F1:G1"), "{done}");
+    assert!(
+        done["error"]["message"].as_str().unwrap().contains("Sheet1!F1:G1"),
+        "{done}"
+    );
 }
 
 #[test]
@@ -184,6 +235,70 @@ fn an_unknown_column_is_refused_naming_the_columns_and_nothing_changes() {
         json!({"doc": d, "target": ["Sheet1!A1:D1"], "filter": [{"column": "Owner", "values": ["Ann"]}]}),
     );
     assert_eq!(refused_code(&done), "filter_column", "{done}");
-    assert!(done["error"]["message"].as_str().unwrap().contains("Status (B)"), "{done}");
+    assert!(
+        done["error"]["message"].as_str().unwrap().contains("Status (B)"),
+        "{done}"
+    );
     assert_eq!(s.snapshot(&id).unwrap().number(), before);
+}
+
+#[test]
+fn one_cell_targets_the_whole_header_and_a_lone_equality_is_a_value_list() {
+    // Excel's object model: one header cell filters the region around it; a target inside a
+    // sheet's filter is that filter; `=12` is written as a one-value list, `<>` as notEqual " "
+    let s = session();
+    let (id, d) = register(&s);
+    let done = call(
+        &s,
+        "xlsx_format",
+        json!({"doc": d, "target": ["Sheet1!B1"], "filter": [{"column": "Score", "op": "eq", "value": "12"}]}),
+    );
+    assert_eq!(done["ok"], json!(true), "{done}");
+    assert_eq!(done["data"]["autofilter"]["range"], json!("Sheet1!A1:D7"), "{done}");
+    let sheet = part(&s, &id, "xl/worksheets/sheet1.xml");
+    assert!(
+        sheet.contains(r#"<filterColumn colId="3"><filters><filter val="12"/></filters></filterColumn>"#),
+        "{sheet}"
+    );
+    assert_eq!(hidden_rows(&sheet), vec![2, 4, 5, 6, 7]);
+    let done = call(
+        &s,
+        "xlsx_format",
+        json!({"doc": d, "target": ["Sheet1!B1:C1"], "filter": [{"column": "Status", "op": "ne", "value": ""}]}),
+    );
+    assert_eq!(done["ok"], json!(true), "{done}");
+    assert_eq!(done["data"]["autofilter"]["range"], json!("Sheet1!A1:D7"), "{done}");
+    assert_eq!(done["data"]["autofilter"]["shown"], json!(["2", "4:5", "7"]), "{done}");
+    let sheet = part(&s, &id, "xl/worksheets/sheet1.xml");
+    assert!(
+        sheet.contains(r#"<customFilters><customFilter operator="notEqual" val=" "/></customFilters>"#),
+        "{sheet}"
+    );
+    assert_eq!(hidden_rows(&sheet), vec![6]);
+    // undo takes the step back whole
+    let undone = call(&s, "undo", json!({"doc": d}));
+    assert_eq!(undone["ok"], json!(true), "{undone}");
+    assert_eq!(
+        hidden_rows(&part(&s, &id, "xl/worksheets/sheet1.xml")),
+        vec![2, 4, 5, 6, 7]
+    );
+}
+
+#[test]
+fn values_and_a_comparison_on_one_column_are_refused_with_the_way_out() {
+    let s = session();
+    let (_, d) = register(&s);
+    let done = call(
+        &s,
+        "xlsx_format",
+        json!({"doc": d, "target": ["Sheet1!A1:D1"], "filter": [{"column": "Score", "values": ["3"], "op": "gt", "value": "1"}]}),
+    );
+    assert_eq!(refused_code(&done), "bad_filter", "{done}");
+    assert_eq!(done["error"]["try_call"]["tool"], json!("xlsx_format"), "{done}");
+    let done = call(
+        &s,
+        "xlsx_format",
+        json!({"doc": d, "target": ["Sheet1!A20"], "autofilter": "on"}),
+    );
+    assert_eq!(refused_code(&done), "filter_range", "{done}");
 }

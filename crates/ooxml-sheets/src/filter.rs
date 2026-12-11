@@ -4,10 +4,13 @@
 //! each column's `filterColumn` element ([`column_element`]), and whether a cell passes it
 //! ([`Criterion::passes`]).
 //!
-//! What Excel compares (measured): a value list a cell's shown text, case aside; a day its
-//! date; a comparison of a number (or a date given as Excel reads one) a number cell's value,
-//! never a text cell; a comparison of text a text cell, case aside, `*` and `?` its wildcards
-//! (`~` escaping them), equality a number's shown text too.
+//! What Excel compares (measured): a value list a cell's shown text, case aside (a number
+//! shown `1.50` is not matched by `1.5`); a day its date; a comparison of a number (or a date,
+//! written as its serial) a number cell's value, never a text cell nor a blank one; a
+//! comparison of text a text cell, case aside, `*` and `?` its wildcards (`~` escaping them);
+//! `notEqual` passes the blank cells, and "not blank" is written `notEqual` a space. Excel
+//! writes a lone equality without wildcards as a value list (the caller does,
+//! [`Condition::is_value`]).
 //!
 //! Must not: read a cell (the caller gives what a cell shows, [`Shown`]), or write a part.
 
@@ -135,6 +138,8 @@ impl Condition {
         let escaped = || escape_wildcards(&self.value);
         let value = match self.operand() {
             Operand::Number(n) => crate::write::number_text(n),
+            // Excel writes "not blank" (`<>`) as notEqual a space (measured)
+            Operand::Text(t) if self.op == Op::Ne && t.trim().is_empty() => " ".to_owned(),
             Operand::Text(t) => t,
         };
         match self.op {
@@ -153,9 +158,19 @@ impl Condition {
         }
     }
 
+    /// Whether Excel writes this condition, alone, as a one-value list: equality without a
+    /// wildcard (`=12`, `=lamp`; `=` the blank cells), measured.
+    #[must_use]
+    pub fn is_value(&self) -> bool {
+        self.op == Op::Eq && !self.value.contains(['*', '?'])
+    }
+
     /// Whether `cell` meets the condition.
     #[must_use]
     pub fn passes(&self, cell: &Shown) -> bool {
+        if self.value.trim().is_empty() && matches!(self.op, Op::Eq | Op::Ne) {
+            return (*cell == Shown::Blank) == (self.op == Op::Eq);
+        }
         let (operator, val) = self.written();
         let operand = self.operand();
         match operator {
@@ -313,7 +328,10 @@ pub fn parse_day(text: &str) -> Option<Day> {
     let text = text.trim();
     let iso = text.contains('-');
     let parts: Vec<&str> = text.split(if iso { '-' } else { '/' }).collect();
-    if parts.iter().any(|p| p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit())) {
+    if parts
+        .iter()
+        .any(|p| p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit()))
+    {
         return None;
     }
     let [a, b, c] = parts.as_slice() else { return None };
@@ -394,7 +412,11 @@ mod tests {
 
     #[test]
     fn serials_are_excels() {
-        let day = Day { year: 2026, month: 1, day: 5 };
+        let day = Day {
+            year: 2026,
+            month: 1,
+            day: 5,
+        };
         assert_eq!(day_serial(day), Some(46027));
         assert_eq!(serial_day(46027.5), Some(day));
         assert_eq!(parse_day("1/5/2026"), Some(day));

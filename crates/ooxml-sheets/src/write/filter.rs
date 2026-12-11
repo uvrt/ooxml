@@ -11,10 +11,10 @@ use super::calc::WORKBOOK_ORDER;
 use super::nodes::{element, insert_child, places, replace_child, text_nodes};
 use super::{WorkbookWriter, REL_TABLE};
 use crate::address::{column_letters, quote_sheet};
-use crate::items::{descendants, is, leading_text, local};
-use ooxml_base::pystr::casefold;
 use crate::filter::Criterion;
+use crate::items::{descendants, is, leading_text, local};
 use crate::{Area, SheetsError, SML_NS};
+use ooxml_base::pystr::casefold;
 use ooxml_xml::{Children, Element, Node};
 use std::sync::Arc;
 
@@ -39,13 +39,22 @@ impl WorkbookWriter {
     ///
     /// # Errors
     /// [`SheetsError::NoSheet`]; an area off the grid.
-    pub fn put_auto_filter(&mut self, name: &str, filter: Option<(Area, &[(u32, Criterion)])>) -> Result<bool, SheetsError> {
+    pub fn put_auto_filter(
+        &mut self,
+        name: &str,
+        filter: Option<(Area, &[(u32, Criterion)])>,
+    ) -> Result<bool, SheetsError> {
         let sheet = self.opened(name)?;
         let node = match filter {
             None => None,
             Some((area, columns)) => {
                 let root = Arc::clone(sheet.root()?);
-                Some(auto_filter_element(&root, sheet.auto_filter().as_deref(), area, columns)?)
+                Some(auto_filter_element(
+                    &root,
+                    sheet.auto_filter().as_deref(),
+                    area,
+                    columns,
+                )?)
             }
         };
         let filtering = filter.is_some_and(|(_, c)| !c.is_empty());
@@ -71,7 +80,12 @@ impl WorkbookWriter {
     ///
     /// # Errors
     /// [`SheetsError::InvalidWrite`] where there is no such part; its XML error.
-    pub fn put_table_auto_filter(&mut self, part: &str, area: Area, columns: &[(u32, Criterion)]) -> Result<bool, SheetsError> {
+    pub fn put_table_auto_filter(
+        &mut self,
+        part: &str,
+        area: Area,
+        columns: &[(u32, Criterion)],
+    ) -> Result<bool, SheetsError> {
         let root = self.table_root(part)?.ok_or_else(|| no_table(part))?;
         let existing = places(&root, "autoFilter").next().map(|(i, e)| (i, Arc::clone(e)));
         let new = auto_filter_element(&root, existing.as_ref().map(|(_, e)| e.as_ref()), area, columns)?;
@@ -117,7 +131,11 @@ impl WorkbookWriter {
         let made = element(
             &root,
             "definedName",
-            &[("name", FILTER_DATABASE), ("localSheetId", &index_text), ("hidden", "1")],
+            &[
+                ("name", FILTER_DATABASE),
+                ("localSheetId", &index_text),
+                ("hidden", "1"),
+            ],
             text_nodes(&text),
         );
         let changed = match holder {
@@ -192,13 +210,10 @@ fn no_table(part: &str) -> SheetsError {
 /// Whether `bytes` name `SUBTOTAL(` or `AGGREGATE(`, case aside.
 fn hidden_aware(bytes: &[u8]) -> bool {
     ["SUBTOTAL", "AGGREGATE"].iter().any(|word| {
-        bytes
-            .windows(word.len())
-            .enumerate()
-            .any(|(at, w)| {
-                w.eq_ignore_ascii_case(word.as_bytes())
-                    && bytes.iter().skip(at + word.len()).find(|b| !b.is_ascii_whitespace()) == Some(&b'(')
-            })
+        bytes.windows(word.len()).enumerate().any(|(at, w)| {
+            w.eq_ignore_ascii_case(word.as_bytes())
+                && bytes.iter().skip(at + word.len()).find(|b| !b.is_ascii_whitespace()) == Some(&b'(')
+        })
     })
 }
 
@@ -285,5 +300,10 @@ fn column_element(parent: &Element, at: u32, criterion: &Criterion) -> Element {
         }
     };
     let id = at.to_string();
-    element(parent, "filterColumn", &[("colId", &id)], vec![Node::Element(Arc::new(inner))])
+    element(
+        parent,
+        "filterColumn",
+        &[("colId", &id)],
+        vec![Node::Element(Arc::new(inner))],
+    )
 }

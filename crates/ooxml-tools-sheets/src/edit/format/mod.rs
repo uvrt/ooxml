@@ -243,14 +243,7 @@ impl BookEdit for FormatCall<'_> {
             parts.push(layout::hidden(head, call, &mut writer, &args.target, hidden)?);
         }
         if args.autofilter.is_some() || args.filter.is_some() {
-            parts.push(filter::autofilter(
-                head,
-                call,
-                &mut writer,
-                &args.target,
-                args.autofilter,
-                args.filter.as_deref(),
-            )?);
+            parts.push(filter::autofilter(head, call, &mut writer, args)?);
         }
         for sheet in &sheets {
             if let Some(at) = &args.freeze {

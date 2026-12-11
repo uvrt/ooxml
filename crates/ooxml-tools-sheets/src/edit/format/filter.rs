@@ -22,7 +22,7 @@
 //! Must not: change a cell's value.
 
 use super::{guard, internal, label, targets, Part, Problems, Target};
-use crate::args::{FilterOp, FormatAutofilter, FormatFilter};
+use crate::args::{FilterOp, FormatAutofilter, FormatFilter, XlsxFormat};
 use crate::call::BookCall;
 use crate::edit::Head;
 use ooxml_base::pystr::casefold;
@@ -58,10 +58,9 @@ pub(super) fn autofilter(
     head: &Head<'_>,
     call: &BookCall<'_>,
     writer: &mut WorkbookWriter,
-    given: &[String],
-    mode: Option<FormatAutofilter>,
-    criteria: Option<&[FormatFilter]>,
+    args: &XlsxFormat,
 ) -> Result<Part, ToolError> {
+    let (given, mode, criteria) = (&args.target, args.autofilter, args.filter.as_deref());
     let mut problems = Problems::default();
     let off = mode == Some(FormatAutofilter::None);
     if off && criteria.is_some_and(|c| !c.is_empty()) {
@@ -78,7 +77,7 @@ pub(super) fn autofilter(
             "an AutoFilter takes one target: its header row, as Stock!A1:F1 (a table's header row for its own filter)",
         );
     }
-    let found = targets(head, &given[..given.len().min(1)], &[Span::Cells], &mut problems);
+    let found = targets(head, given.get(..1).unwrap_or_default(), &[Span::Cells], &mut problems);
     problems.refuse_any(call)?;
     let Some(target) = found.into_iter().next() else {
         return Ok(Part::default());
@@ -101,6 +100,18 @@ pub(super) fn autofilter(
     }
     let reading = read_columns(head, writer, &place, &name, &wanted, &mut problems)?;
     problems.refuse_any(call)?;
+    turn_on(writer, &place, &name, &wanted, &reading)
+}
+
+/// The filter set with `wanted`'s criteria over the cells read, and the rows it excludes
+/// hidden (the others shown).
+fn turn_on(
+    writer: &mut WorkbookWriter,
+    place: &Place<'_>,
+    name: &str,
+    wanted: &[Wanted],
+    reading: &Reading,
+) -> Result<Part, ToolError> {
     let mut columns: Vec<(u32, Criterion)> = Vec::new();
     let mut unmatched = Map::new();
     for (want, read) in wanted.iter().zip(&reading.columns) {
@@ -118,13 +129,19 @@ pub(super) fn autofilter(
     let first = place.area.first.row + 1;
     match &place.table {
         Some(table) => {
-            changed += u64::from(writer.put_table_auto_filter(&table.part, place.area, &columns).map_err(internal)?);
+            changed += u64::from(
+                writer
+                    .put_table_auto_filter(&table.part, place.area, &columns)
+                    .map_err(internal)?,
+            );
         }
         None => {
-            if let Some(old) = old_area(writer, &name)?.filter(|a| *a != place.area) {
+            if let Some(old) = old_area(writer, name)?.filter(|a| *a != place.area) {
                 // a sheet holds one filter: the old one's rows shown again, as turning it off shows them
                 for row in old.first.row + 1..=old.last.row {
-                    if !(first..=place.area.last.row).contains(&row) && writer.set_row_hidden(&name, row, false).map_err(internal)? {
+                    if !(first..=place.area.last.row).contains(&row)
+                        && writer.set_row_hidden(name, row, false).map_err(internal)?
+                    {
                         shown_rows.push(row);
                     }
                 }
@@ -133,8 +150,10 @@ pub(super) fn autofilter(
                     format_range(&label(place.target.sheet), Some(old), Span::Cells)
                 ));
             }
-            let set = writer.put_auto_filter(&name, Some((place.area, &columns))).map_err(internal)?;
-            let named = writer.put_filter_database(&name, place.area).map_err(internal)?;
+            let set = writer
+                .put_auto_filter(name, Some((place.area, &columns)))
+                .map_err(internal)?;
+            let named = writer.put_filter_database(name, place.area).map_err(internal)?;
             changed += u64::from(set || named);
         }
     }
@@ -147,7 +166,7 @@ pub(super) fn autofilter(
         if !passes {
             hidden_rows.push(row);
         }
-        if writer.set_row_hidden(&name, row, !passes).map_err(internal)? {
+        if writer.set_row_hidden(name, row, !passes).map_err(internal)? {
             rows_changed = true;
             if passes {
                 shown_rows.push(row);
@@ -160,7 +179,10 @@ pub(super) fn autofilter(
             notes.push("a formula reads which rows are hidden (SUBTOTAL, AGGREGATE or a totals row): Excel recalculates on open".into());
         }
     }
-    out.insert("autofilter".into(), Value::Object(reply(&place, &columns, &hidden_rows, &shown_rows, unmatched)));
+    out.insert(
+        "autofilter".into(),
+        Value::Object(reply(place, &columns, &hidden_rows, &shown_rows, unmatched)),
+    );
     if !hidden_rows.is_empty() {
         notes.push(NOT_APPLIED.into());
     }
@@ -184,7 +206,11 @@ fn turn_off(writer: &mut WorkbookWriter, place: &Place<'_>, name: &str) -> Resul
     let mut changed = 0u64;
     let area = match &place.table {
         Some(table) => {
-            changed += u64::from(writer.put_table_auto_filter(&table.part, place.area, &[]).map_err(internal)?);
+            changed += u64::from(
+                writer
+                    .put_table_auto_filter(&table.part, place.area, &[])
+                    .map_err(internal)?,
+            );
             Some(place.area)
         }
         None => {
@@ -215,7 +241,10 @@ fn turn_off(writer: &mut WorkbookWriter, place: &Place<'_>, name: &str) -> Resul
             filter.insert("table".into(), Value::from(table.name.as_str()));
         }
         (None, Some(area)) => {
-            filter.insert("range".into(), Value::from(format_range(&sheet, Some(area), Span::Cells)));
+            filter.insert(
+                "range".into(),
+                Value::from(format_range(&sheet, Some(area), Span::Cells)),
+            );
         }
         (None, None) => {}
     }
@@ -225,7 +254,14 @@ fn turn_off(writer: &mut WorkbookWriter, place: &Place<'_>, name: &str) -> Resul
         notes.push("a table keeps its filter buttons: its criteria were cleared".to_owned());
     }
     if changed == 0 {
-        notes.push(if place.table.is_some() { "the table's filter has no criteria" } else { "the sheet has no AutoFilter" }.to_owned());
+        notes.push(
+            if place.table.is_some() {
+                "the table's filter has no criteria"
+            } else {
+                "the sheet has no AutoFilter"
+            }
+            .to_owned(),
+        );
     }
     let mut out = Map::new();
     out.insert("autofilter".into(), Value::Object(filter));
@@ -241,56 +277,27 @@ fn locate<'h>(
     off: bool,
     problems: &mut Problems,
 ) -> Result<Option<Place<'h>>, ToolError> {
-    let sheet_label = label(target.sheet);
-    let tables = head.book.tables().map_err(|e| internal(e))?;
+    let tables = head.book.tables().map_err(internal)?;
     let on_sheet: Vec<&Table> = tables.iter().filter(|t| t.sheet == target.sheet.name).collect();
     let meets = |a: Area, b: Area| {
-        a.first.row <= b.last.row && b.first.row <= a.last.row && a.first.column <= b.last.column && b.first.column <= a.last.column
+        a.first.row <= b.last.row
+            && b.first.row <= a.last.row
+            && a.first.column <= b.last.column
+            && b.first.column <= a.last.column
     };
     if let Some(table) = on_sheet.iter().find(|t| t.area.is_some_and(|a| meets(a, target.area))) {
-        let Some(area) = table.area else { return Ok(None) };
-        let header = Area {
-            first: area.first,
-            last: Cell { row: area.first.row, column: area.last.column },
-        };
-        if table.header_rows < 1 || target.area.first.row != area.first.row || target.area.last.row != area.first.row {
-            let way = if table.header_rows < 1 {
-                format!("table {} has no header row, so no filter", table.name)
-            } else {
-                format!(
-                    "the target meets table {}: target its header row, {}, for the table's own filter",
-                    table.name,
-                    format_range(&sheet_label, Some(header), Span::Cells)
-                )
-            };
-            problems.add("filter_table", &target.text, way);
-            return Ok(None);
-        }
-        let last = area.last.row.saturating_sub(u32::try_from(table.totals_rows).unwrap_or(0));
-        if last <= area.first.row && !off {
-            problems.add("filter_range", &target.text, format!("table {} has no data rows to filter", table.name));
-            return Ok(None);
-        }
-        let headers = table.columns.clone();
-        return Ok(Some(Place {
-            target,
-            area: Area { first: area.first, last: Cell { row: last.max(area.first.row), column: area.last.column } },
-            table: Some((*table).clone()),
-            headers,
-        }));
+        return Ok(table_place(target, table, off, problems));
     }
     let name = target.sheet.stored_name().to_owned();
     if off {
-        return Ok(Some(Place { area: target.area, target, table: None, headers: Vec::new() }));
+        return Ok(Some(Place {
+            area: target.area,
+            target,
+            table: None,
+            headers: Vec::new(),
+        }));
     }
-    let area = if target.area.rows() > 1 {
-        target.area
-    } else {
-        Area {
-            first: target.area.first,
-            last: Cell { row: region_end(writer, &name, target.area)?, column: target.area.last.column },
-        }
-    };
+    let area = sheet_area(writer, &name, target.area)?;
     if area.last.row <= area.first.row {
         problems.add(
             "filter_range",
@@ -300,28 +307,180 @@ fn locate<'h>(
         return Ok(None);
     }
     if area.rows() > MAX_FILTER_ROWS {
-        problems.add("filter_range", &target.text, "more than 1,000,000 rows under one filter");
+        problems.add(
+            "filter_range",
+            &target.text,
+            "more than 1,000,000 rows under one filter",
+        );
         return Ok(None);
     }
     if let Some(table) = on_sheet.iter().find(|t| t.area.is_some_and(|a| meets(a, area))) {
         problems.add(
             "filter_table",
             &target.text,
-            format!("the range meets table {}, which has its own filter: target the table's header row", table.name),
+            format!(
+                "the range meets table {}, which has its own filter: target the table's header row",
+                table.name
+            ),
         );
         return Ok(None);
     }
+    let headers = header_texts(head, writer, &name, area)?;
+    Ok(Some(Place {
+        target,
+        area,
+        table: None,
+        headers,
+    }))
+}
+
+/// A sheet filter's area for `wanted`: the existing filter where `wanted` is in its header
+/// row, a range as given, else the header row and the region below it.
+fn sheet_area(writer: &mut WorkbookWriter, name: &str, wanted: Area) -> Result<Area, ToolError> {
+    let existing = old_area(writer, name)?.filter(|o| {
+        wanted.rows() == 1
+            && wanted.first.row == o.first.row
+            && o.first.column <= wanted.first.column
+            && wanted.last.column <= o.last.column
+    });
+    Ok(match existing {
+        // a target in the filter's header row is that filter (Excel's object model, measured)
+        Some(old) => old,
+        None if wanted.rows() > 1 => wanted,
+        None => {
+            let header = if wanted.columns() == 1 {
+                header_of(writer, name, wanted.first)?
+            } else {
+                wanted
+            };
+            Area {
+                first: header.first,
+                last: Cell {
+                    row: region_end(writer, name, header)?,
+                    column: header.last.column,
+                },
+            }
+        }
+    })
+}
+
+/// The header row's shown texts, one per column of `area`.
+fn header_texts(
+    head: &Head<'_>,
+    writer: &mut WorkbookWriter,
+    name: &str,
+    area: Area,
+) -> Result<Vec<String>, ToolError> {
     let mut headers = Vec::new();
-    let formats = writer.number_formats(format_language(&head.settings.locale.language)).map_err(internal)?;
+    let formats = writer
+        .number_formats(format_language(&head.settings.locale.language))
+        .map_err(internal)?;
     for column in area.first.column..=area.last.column {
-        let cell = Cell { row: area.first.row, column };
-        headers.push(match shown(head, writer, &formats, &name, cell)? {
+        let cell = Cell {
+            row: area.first.row,
+            column,
+        };
+        headers.push(match shown(head, writer, &formats, name, cell)? {
             Read::Shown(Shown::Text(t)) => t,
             Read::Shown(Shown::Number { text, .. }) => text,
             _ => String::new(),
         });
     }
-    Ok(Some(Place { target, area, table: None, headers }))
+    Ok(headers)
+}
+
+/// A table's own filter, where the target is its header row; `None`, its problem noted,
+/// otherwise.
+fn table_place<'h>(target: Target<'h>, table: &Table, off: bool, problems: &mut Problems) -> Option<Place<'h>> {
+    let sheet_label = label(target.sheet);
+    let area = table.area?;
+    let header = Area {
+        first: area.first,
+        last: Cell {
+            row: area.first.row,
+            column: area.last.column,
+        },
+    };
+    if table.header_rows < 1 || target.area.first.row != area.first.row || target.area.last.row != area.first.row {
+        let way = if table.header_rows < 1 {
+            format!("table {} has no header row, so no filter", table.name)
+        } else {
+            format!(
+                "the target meets table {}: target its header row, {}, for the table's own filter",
+                table.name,
+                format_range(&sheet_label, Some(header), Span::Cells)
+            )
+        };
+        problems.add("filter_table", &target.text, way);
+        return None;
+    }
+    let last = area
+        .last
+        .row
+        .saturating_sub(u32::try_from(table.totals_rows).unwrap_or(0));
+    if last <= area.first.row && !off {
+        problems.add(
+            "filter_range",
+            &target.text,
+            format!("table {} has no data rows to filter", table.name),
+        );
+        return None;
+    }
+    let headers = table.columns.clone();
+    Some(Place {
+        target,
+        area: Area {
+            first: area.first,
+            last: Cell {
+                row: last.max(area.first.row),
+                column: area.last.column,
+            },
+        },
+        table: Some(table.clone()),
+        headers,
+    })
+}
+
+/// The header row a one-cell target is in: the cells beside it that hold a value, left and
+/// right (Excel's own extent for one cell, measured).
+fn header_of(writer: &mut WorkbookWriter, name: &str, cell: Cell) -> Result<Area, ToolError> {
+    let (mut first, mut last) = (cell.column, cell.column);
+    while first > 1
+        && !writer
+            .is_empty(
+                name,
+                Cell {
+                    row: cell.row,
+                    column: first - 1,
+                },
+            )
+            .map_err(internal)?
+    {
+        first -= 1;
+    }
+    while last < ooxml_sheets::MAX_COLUMN
+        && !writer
+            .is_empty(
+                name,
+                Cell {
+                    row: cell.row,
+                    column: last + 1,
+                },
+            )
+            .map_err(internal)?
+    {
+        last += 1;
+    }
+    Ok(Area {
+        first: Cell {
+            row: cell.row,
+            column: first,
+        },
+        last: Cell {
+            row: cell.row,
+            column: last,
+        },
+    })
 }
 
 /// The last row of the region below a header row `header`: rows down while one holds a value
@@ -361,72 +520,109 @@ struct Wanted {
 fn parsed(given: &[FormatFilter], place: &Place<'_>, problems: &mut Problems) -> Vec<Wanted> {
     let mut out: Vec<Wanted> = Vec::new();
     for item in given {
-        let shown: String = item.column.chars().take(40).collect();
-        let Some(at) = column_of(&item.column, place) else {
-            let columns: Vec<String> = place
-                .headers
-                .iter()
-                .enumerate()
-                .take(MAX_LISTED)
-                .map(|(i, h)| {
-                    let letters = column_letters(place.area.first.column + u32::try_from(i).unwrap_or(0)).unwrap_or_default();
-                    if h.is_empty() { format!("(no header) ({letters})") } else { format!("{h} ({letters})") }
-                })
-                .collect();
-            problems.add("filter_column", &shown, format!("a column is its header or letters; the filter's columns: {}", columns.join(", ")));
-            continue;
-        };
-        if out.iter().any(|w| w.at == at) {
-            problems.add("bad_filter", &shown, "this column is named twice: give its criteria in one item");
-            continue;
+        if let Some(wanted) = parsed_item(item, place, &out, problems) {
+            out.push(wanted);
         }
-        let header = place.headers.get(at as usize).filter(|h| !h.is_empty()).cloned().unwrap_or_else(|| {
-            column_letters(place.area.first.column + at).unwrap_or_default()
-        });
-        let custom = match (item.op, &item.value) {
-            (Some(op), Some(value)) => Some(Condition { op: op_of(op), value: value.clone() }),
-            (None, None) => None,
-            _ => {
-                problems.add("bad_filter", &shown, "a comparison is op with value, as {\"op\": \"gte\", \"value\": \"10\"}");
-                continue;
-            }
-        };
-        let second = match (item.op2, &item.value2) {
-            (Some(op), Some(value)) => Some(Condition { op: op_of(op), value: value.clone() }),
-            (None, None) => None,
-            _ => {
-                problems.add("bad_filter", &shown, "a second comparison is op2 with value2");
-                continue;
-            }
-        };
-        let values = item.values.clone();
-        match (&values, &custom, &second) {
-            (Some(_), Some(_), _) => {
-                problems.add("bad_filter", &shown, "give values or a comparison (op, value) for a column, not both: Excel keeps one kind");
-                continue;
-            }
-            (Some(v), None, _) if v.is_empty() => {
-                problems.add("bad_filter", &shown, "values lists the values shown, as [\"Open\", \"\"] (\"\" the blank cells)");
-                continue;
-            }
-            (None, None, Some(_)) => {
-                problems.add("bad_filter", &shown, "op2 and value2 are a second condition: give op and value first");
-                continue;
-            }
-            (None, None, None) => {
-                problems.add("bad_filter", &shown, "give values, as [\"Open\"], or a comparison, as {\"op\": \"gte\", \"value\": \"10\"}");
-                continue;
-            }
-            _ => {}
-        }
-        out.push(Wanted {
-            at,
-            header,
-            values,
-            custom: custom.map(|c| (c, second, item.or.unwrap_or(false))),
-        });
     }
     out
+}
+
+/// One `filter` item checked; `None`, its problem noted, where it is no criterion.
+fn parsed_item(item: &FormatFilter, place: &Place<'_>, out: &[Wanted], problems: &mut Problems) -> Option<Wanted> {
+    let shown: String = item.column.chars().take(40).collect();
+    let Some(at) = column_of(&item.column, place) else {
+        problems.add("filter_column", &shown, unknown_column(place));
+        return None;
+    };
+    if out.iter().any(|w| w.at == at) {
+        problems.add(
+            "bad_filter",
+            &shown,
+            "this column is named twice: give its criteria in one item",
+        );
+        return None;
+    }
+    let header = place
+        .headers
+        .get(at as usize)
+        .filter(|h| !h.is_empty())
+        .cloned()
+        .unwrap_or_else(|| column_letters(place.area.first.column + at).unwrap_or_default());
+    let (Some(custom), Some(second)) = (condition(item.op, &item.value), condition(item.op2, &item.value2)) else {
+        problems.add(
+            "bad_filter",
+            &shown,
+            "a comparison is op with value, as {\"op\": \"gte\", \"value\": \"10\"}; a second one op2 with value2",
+        );
+        return None;
+    };
+    let values = item.values.clone();
+    if let Some(way) = kind_problem(values.as_deref(), custom.is_some(), second.is_some()) {
+        problems.add("bad_filter", &shown, way);
+        return None;
+    }
+    // a lone equality without wildcards is a one-value list, as Excel writes it (measured)
+    let (values, custom) = match (values, custom, &second) {
+        (None, Some(c), None) if c.is_value() => (Some(vec![c.value]), None),
+        (values, custom, _) => (values, custom),
+    };
+    Some(Wanted {
+        at,
+        header,
+        values,
+        custom: custom.map(|c| (c, second, item.or.unwrap_or(false))),
+    })
+}
+
+/// The way out for a column not found: the filter's columns, by header and letters.
+fn unknown_column(place: &Place<'_>) -> String {
+    let columns: Vec<String> = place
+        .headers
+        .iter()
+        .enumerate()
+        .take(MAX_LISTED)
+        .map(|(i, h)| {
+            let letters = column_letters(place.area.first.column + u32::try_from(i).unwrap_or(0)).unwrap_or_default();
+            if h.is_empty() {
+                format!("(no header) ({letters})")
+            } else {
+                format!("{h} ({letters})")
+            }
+        })
+        .collect();
+    format!(
+        "a column is its header or letters; the filter's columns: {}",
+        columns.join(", ")
+    )
+}
+
+/// A comparison from its op and value: `Some(None)` where neither is given, `None` where
+/// only one is.
+fn condition(op: Option<FilterOp>, value: &Option<String>) -> Option<Option<Condition>> {
+    match (op, value) {
+        (Some(op), Some(value)) => Some(Some(Condition {
+            op: op_of(op),
+            value: value.clone(),
+        })),
+        (None, None) => Some(None),
+        _ => None,
+    }
+}
+
+/// What is wrong with an item's kinds of criteria, if anything: one kind per column, a value
+/// list not empty, a second comparison only after a first.
+fn kind_problem(values: Option<&[String]>, custom: bool, second: bool) -> Option<&'static str> {
+    match (values, custom, second) {
+        (Some(_), true, _) => {
+            Some("give values or a comparison (op, value) for a column, not both: Excel keeps one kind")
+        }
+        (Some([]), false, _) => Some("values lists the values shown, as [\"Open\", \"\"] (\"\" the blank cells)"),
+        (None, false, true) => Some("op2 and value2 are a second condition: give op and value first"),
+        (None, false, false) => {
+            Some("give values, as [\"Open\"], or a comparison, as {\"op\": \"gte\", \"value\": \"10\"}")
+        }
+        _ => None,
+    }
 }
 
 /// The column of the place `key` names: a header (case aside), else letters inside it.
@@ -493,7 +689,9 @@ fn read_columns(
     wanted: &[Wanted],
     problems: &mut Problems,
 ) -> Result<Reading, ToolError> {
-    let formats = writer.number_formats(format_language(&head.settings.locale.language)).map_err(internal)?;
+    let formats = writer
+        .number_formats(format_language(&head.settings.locale.language))
+        .map_err(internal)?;
     let sheet = label(place.target.sheet);
     let mut columns = Vec::new();
     let mut stale: Vec<String> = Vec::new();
@@ -598,14 +796,24 @@ fn shown(
 }
 
 /// The criterion written for `want` over its column's cells, and the values no cell matched:
-/// a value list's texts as the cells show them (the first cell's spelling), a day where the
-/// value is a date and the column holds dates.
+/// a value list's texts as given (as Excel writes them), a day where the value is a date and
+/// the column holds dates.
 fn written(want: &Wanted, read: &Column) -> (Criterion, Vec<Value>) {
     if let Some((first, second, or)) = &want.custom {
-        return (Criterion::Custom { first: first.clone(), second: second.clone(), or: *or }, Vec::new());
+        return (
+            Criterion::Custom {
+                first: first.clone(),
+                second: second.clone(),
+                or: *or,
+            },
+            Vec::new(),
+        );
     }
     let values = want.values.clone().unwrap_or_default();
-    let has_dates = read.cells.iter().any(|c| matches!(c, Shown::Number { day: Some(_), .. }));
+    let has_dates = read
+        .cells
+        .iter()
+        .any(|c| matches!(c, Shown::Number { day: Some(_), .. }));
     let mut texts: Vec<String> = Vec::new();
     let mut days: Vec<Day> = Vec::new();
     let mut blanks = false;
@@ -613,7 +821,7 @@ fn written(want: &Wanted, read: &Column) -> (Criterion, Vec<Value>) {
     for value in values {
         if value.trim().is_empty() {
             blanks = true;
-            if !read.cells.iter().any(|c| *c == Shown::Blank) {
+            if !read.cells.contains(&Shown::Blank) {
                 missing.push(Value::from(value));
             }
             continue;
@@ -623,24 +831,28 @@ fn written(want: &Wanted, read: &Column) -> (Criterion, Vec<Value>) {
                 if !days.contains(&day) {
                     days.push(day);
                 }
-                if !read.cells.iter().any(|c| matches!(c, Shown::Number { day: Some(d), .. } if *d == day)) {
+                if !read
+                    .cells
+                    .iter()
+                    .any(|c| matches!(c, Shown::Number { day: Some(d), .. } if *d == day))
+                {
                     missing.push(Value::from(value));
                 }
                 continue;
             }
         }
         let folded = casefold(&value);
-        let seen = read.cells.iter().find_map(|c| match c {
-            Shown::Text(t) if casefold(t) == folded => Some(t.clone()),
-            Shown::Number { text, day: None, .. } if casefold(text) == folded => Some(text.clone()),
-            _ => None,
+        let seen = read.cells.iter().any(|c| match c {
+            Shown::Text(t) => casefold(t) == folded,
+            Shown::Number { text, day: None, .. } => casefold(text) == folded,
+            _ => false,
         });
-        if seen.is_none() {
+        if !seen {
             missing.push(Value::from(value.clone()));
         }
-        let text = seen.unwrap_or(value);
-        if !texts.iter().any(|t| casefold(t) == casefold(&text)) {
-            texts.push(text);
+        // written as given, as Excel writes a value list (measured)
+        if !texts.iter().any(|t| casefold(t) == folded) {
+            texts.push(value);
         }
     }
     (Criterion::Values { texts, blanks, days }, missing)
@@ -656,16 +868,22 @@ fn reply(
 ) -> Map<String, Value> {
     let mut out = Map::new();
     let sheet = label(place.target.sheet);
-    out.insert("range".into(), Value::from(format_range(&sheet, Some(place.area), Span::Cells)));
+    out.insert(
+        "range".into(),
+        Value::from(format_range(&sheet, Some(place.area), Span::Cells)),
+    );
     if let Some(table) = &place.table {
         out.insert("table".into(), Value::from(table.name.as_str()));
     }
     if !columns.is_empty() {
         let mut criteria = Map::new();
         for (at, criterion) in columns {
-            let header = place.headers.get(*at as usize).filter(|h| !h.is_empty()).cloned().unwrap_or_else(|| {
-                column_letters(place.area.first.column + at).unwrap_or_default()
-            });
+            let header = place
+                .headers
+                .get(*at as usize)
+                .filter(|h| !h.is_empty())
+                .cloned()
+                .unwrap_or_else(|| column_letters(place.area.first.column + at).unwrap_or_default());
             criteria.insert(header, describe(criterion));
         }
         out.insert("criteria".into(), Value::Object(criteria));
@@ -690,7 +908,10 @@ fn describe(criterion: &Criterion) -> Value {
     match criterion {
         Criterion::Values { texts, blanks, days } => {
             let mut values: Vec<Value> = texts.iter().map(|t| Value::from(t.as_str())).collect();
-            values.extend(days.iter().map(|d| Value::from(format!("{:04}-{:02}-{:02}", d.year, d.month, d.day))));
+            values.extend(
+                days.iter()
+                    .map(|d| Value::from(format!("{:04}-{:02}-{:02}", d.year, d.month, d.day))),
+            );
             if *blanks {
                 values.push(Value::from(""));
             }
@@ -726,7 +947,9 @@ fn listed(out: &mut Map<String, Value>, key: &str, rows: &[u32]) {
     sorted.sort_unstable();
     sorted.dedup();
     let mut runs: Vec<String> = Vec::new();
-    let Some((&start_at, rest)) = sorted.split_first() else { return };
+    let Some((&start_at, rest)) = sorted.split_first() else {
+        return;
+    };
     let mut start = start_at;
     let mut previous = start;
     for &row in rest {
@@ -734,11 +957,19 @@ fn listed(out: &mut Map<String, Value>, key: &str, rows: &[u32]) {
             previous = row;
             continue;
         }
-        runs.push(if start == previous { start.to_string() } else { format!("{start}:{previous}") });
+        runs.push(if start == previous {
+            start.to_string()
+        } else {
+            format!("{start}:{previous}")
+        });
         start = row;
         previous = row;
     }
-    runs.push(if start == previous { start.to_string() } else { format!("{start}:{previous}") });
+    runs.push(if start == previous {
+        start.to_string()
+    } else {
+        format!("{start}:{previous}")
+    });
     let total = runs.len();
     runs.truncate(MAX_LISTED);
     out.insert(key.into(), Value::from(runs));

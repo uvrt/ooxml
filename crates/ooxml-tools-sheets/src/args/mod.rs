@@ -19,7 +19,9 @@ pub use derive::{
     DeriveBins, DeriveCoerce, DeriveFill, DeriveFillCoerce, DeriveFn, DeriveJoin, DeriveMeasures, DeriveOp, DeriveSort,
     DeriveSplit, DeriveWhere, XlsxDerive,
 };
-pub use format::{FilterOp, FormatAutofilter, FormatBorder, FormatFilter, FormatHorizontal, FormatVertical, XlsxFormat};
+pub use format::{
+    FilterOp, FormatAutofilter, FormatBorder, FormatFilter, FormatHorizontal, FormatVertical, XlsxFormat,
+};
 pub use manage_sheets::{ManageSheetsAction, ManageSheetsAllow, XlsxManageSheets};
 pub use profile::XlsxProfile;
 pub use query::{QueryOp, QuerySort, QueryWhere, XlsxQuery};

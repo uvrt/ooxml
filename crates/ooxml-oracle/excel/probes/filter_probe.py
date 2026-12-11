@@ -12,8 +12,10 @@ For each run: the outcome, and when saved the ``autoFilter`` element (sheet's or
 written), ``sheetPr``, the defined names, and which rows of 2..11 are hidden.
 
     python crates/ooxml-oracle/excel/probes/filter_probe.py
+    python crates/ooxml-oracle/excel/probes/filter_probe.py --ours <folder>
 
-writes crates/ooxml-oracle/excel/observations/filter-excel.json.
+writes crates/ooxml-oracle/excel/observations/filter-excel.json (and, with --ours, Excel's
+re-save of the workbooks the tools tests wrote: filter-ours-excel.json).
 """
 
 from __future__ import annotations
@@ -260,7 +262,37 @@ def read(path: Path) -> dict:
     return out
 
 
+def ours(folder: Path) -> int:
+    """Each workbook in ``folder`` (made by the tools tests with FILTER_OUT set) opened and
+    saved by Excel: the outcome (``repair`` when Excel asks to repair it) and the filter
+    Excel kept, written to ``observations/filter-ours-excel.json``."""
+    runs = []
+    with oracle.session() as excel:
+        excel.launch(LOCALE, "en-US")
+        for path in sorted(folder.glob("*.xlsx")):
+            got = excel.resave(path.read_bytes(), name="filter-ours")
+            one = {"file": path.name, "outcome": got.outcome}
+            if got.detail:
+                one["detail"] = got.detail[:200]
+            if got.ok and got.saved is not None:
+                one["after"] = read(got.saved)
+            runs.append(one)
+            print(json.dumps(one), flush=True)
+    target = OUT.with_name("filter-ours-excel.json")
+    target.write_text(json.dumps({
+        "_about": ("Workbooks xlsx_format's AutoFilter wrote (crates/ooxml-session-sheets tests filters.rs, "
+                   "FILTER_OUT set) opened and saved by Excel for Mac (en_US): whether Excel opened each without "
+                   "repair, and the filter and hidden rows it kept. Regenerate with python "
+                   "crates/ooxml-oracle/excel/probes/filter_probe.py --ours <folder>."),
+        "excel": oracle_version(), "locale": LOCALE, "runs": runs}, indent=1, ensure_ascii=False) + "\n",
+        encoding="utf-8")
+    print(f"wrote {target}")
+    return 0
+
+
 def main() -> int:
+    if len(sys.argv) == 3 and sys.argv[1] == "--ours":
+        return ours(Path(sys.argv[2]))
     observed: dict = {
         "_about": (
             "What Excel for Mac (en_US) writes for AutoFilters set through its object model (round 61, "

@@ -14,10 +14,7 @@ use std::sync::Arc;
 impl SheetEdit {
     /// The sheet's `autoFilter`, if any.
     pub(crate) fn auto_filter(&self) -> Option<Arc<Element>> {
-        self.root
-            .child_elements()
-            .find(|c| is(c, "autoFilter"))
-            .map(Arc::clone)
+        self.root.child_elements().find(|c| is(c, "autoFilter")).map(Arc::clone)
     }
 
     /// The sheet's `autoFilter` replaced by `node` (taken out for `None`); whether anything
@@ -43,7 +40,12 @@ impl SheetEdit {
             .as_ref()
             .and_then(|p| p.attribute(None, "filterMode"))
             .is_some_and(|v| matches!(v.trim(), "1" | "true"));
-        if flagged == on && (on || current.as_ref().is_none_or(|p| p.attribute(None, "filterMode").is_none())) {
+        if flagged == on
+            && (on
+                || current
+                    .as_ref()
+                    .is_none_or(|p| p.attribute(None, "filterMode").is_none()))
+        {
             return false;
         }
         let node = match (current, on) {
