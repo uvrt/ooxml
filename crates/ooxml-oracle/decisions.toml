@@ -68,27 +68,27 @@ reason = "PowerPoint's text columns stand spcCol apart; lane ph4-r1, main's ruli
 
 [[decision]]
 id = "csv-delimiter-from-data-2026-12-11"
-reason = "ooxml-data finds a CSV's delimiter in the data; Excel splits on the system's list separator only (excel/observations/csv-open-excel.json); main's ruling, ph5-data step 4"
+reason = "import rule (ooxml-data import docs): the delimiter comes from the data, as one host gets exports from several locales (CleverCSV); Excel splits on the system's list separator (excel/observations/csv-open-excel.json, compatibility only); main's ruling, ph5-data 4c"
 
 [[decision]]
 id = "csv-dotted-dates-2026-12-11"
-reason = "ooxml-data reads D.M.Y dates in the column's order; Excel for en-US opens them as text (excel/observations/csv-open-excel.json); lane ph5-data 4b"
+reason = "import rule (ooxml-data import docs): D.M.Y dates are read in the column's order, settled by evidence; Excel for en-US opens them as text (excel/observations/csv-open-excel.json, compatibility only); lane ph5-data 4c"
 
 [[decision]]
 id = "csv-iso-t-timestamp-2026-12-11"
-reason = "ooxml-data reads ISO 8601 with a T as a timestamp; Excel opens it as text (excel/observations/csv-open-excel.json); lane ph5-data 4b"
+reason = "import rule (ooxml-data import docs): ISO 8601 / RFC 3339 with a T is a timestamp; Excel opens it as text (excel/observations/csv-open-excel.json, compatibility only); lane ph5-data 4c"
 
 [[decision]]
 id = "csv-no-data-conversion-2026-12-11"
-reason = "ooxml-data keeps 007 text and long integers exact; Excel asks Convert/Don't Convert (excel/observations/csv-open-excel.json, conversions); lane ph5-data 4b"
+reason = "import rule (ooxml-data import docs): never lose data, so 007 stays text and long integers exact (Table Schema); Excel asks Convert/Don't Convert (excel/observations/csv-open-excel.json, compatibility only); lane ph5-data 4c"
 
 [[decision]]
 id = "csv-one-reading-per-column-2026-12-11"
-reason = "ooxml-data reads a CSV column one way, decided on all its values; Excel reads each cell alone (excel/observations/csv-open-excel.json, per_cell); main's ruling, ph5-data step 4"
+reason = "import rule (ooxml-data import docs): one type per column decided on all its values (type consistency, van den Burg et al.); Excel reads each cell alone (excel/observations/csv-open-excel.json, compatibility only); main's ruling, ph5-data 4c"
 
 [[decision]]
 id = "csv-two-digit-year-windows-2026-12-11"
-reason = "two-digit years follow Windows' documented 2029 rule for imports; Excel for Mac reads 30-49 as 2030-2049 (excel/observations/csv-open-excel.json); lane ph5-data 4b"
+reason = "import rule (ooxml-data import docs): two-digit years follow POSIX strptime's window (69-99 1900s, 00-68 2000s), reported, a schema may move it; Excel for Mac reads 50-99 as 1900s (excel/observations/csv-open-excel.json, compatibility only); lane ph5-data 4c"
 
 [[decision]]
 id = "deck-check-misaligned-2026-12-06"

@@ -4,11 +4,12 @@ use super::infer::{Cell, Kind, Value};
 use super::readings::Reading;
 use crate::{ColumnStats, DataError};
 use arrow_array::builder::{
-    BooleanBuilder, Date32Builder, Float64Builder, Int64Builder, StringDictionaryBuilder, TimestampMicrosecondBuilder,
+    BooleanBuilder, Date32Builder, Float64Builder, Int64Builder, StringDictionaryBuilder, Time64MicrosecondBuilder,
+    TimestampMicrosecondBuilder,
 };
 use arrow_array::types::Int32Type;
-use arrow_array::TimestampMicrosecondArray;
 use arrow_array::{Array, ArrayRef, BooleanArray, Date32Array, Float64Array, Int64Array, StringArray};
+use arrow_array::{Time64MicrosecondArray, TimestampMicrosecondArray};
 use std::sync::Arc;
 
 /// Microseconds in a day.
@@ -19,6 +20,7 @@ enum Values {
     Int(Int64Builder),
     Float(Float64Builder),
     Date(Date32Builder),
+    Time(Time64MicrosecondBuilder),
     Stamp(TimestampMicrosecondBuilder),
     Text(StringDictionaryBuilder<Int32Type>),
 }
@@ -42,6 +44,7 @@ impl Column {
             Kind::Int => Values::Int(Int64Builder::new()),
             Kind::Float => Values::Float(Float64Builder::new()),
             Kind::Date => Values::Date(Date32Builder::new()),
+            Kind::Time => Values::Time(Time64MicrosecondBuilder::new()),
             Kind::Stamp { zoned } => {
                 Values::Stamp(TimestampMicrosecondBuilder::new().with_timezone_opt(zoned.then_some("UTC")))
             }
@@ -84,6 +87,10 @@ impl Column {
                 b.append_value(v);
                 v as u64
             }
+            (Values::Time(b), Value::Time(v)) => {
+                b.append_value(v);
+                v as u64
+            }
             (Values::Stamp(b), Value::Date(v)) => {
                 b.append_value(i64::from(v) * DAY);
                 (i64::from(v) * DAY) as u64
@@ -106,6 +113,7 @@ impl Column {
             Values::Int(b) => b.append_null(),
             Values::Float(b) => b.append_null(),
             Values::Date(b) => b.append_null(),
+            Values::Time(b) => b.append_null(),
             Values::Stamp(b) => b.append_null(),
             Values::Text(b) => b.append_null(),
         }
@@ -140,6 +148,11 @@ impl Column {
                 Values::Date(b) => {
                     let a = b.finish();
                     let (min, max) = bounds(a.iter().flatten(), |v| Arc::new(Date32Array::from(vec![v])));
+                    (Arc::new(a), min, max, distinct)
+                }
+                Values::Time(b) => {
+                    let a = b.finish();
+                    let (min, max) = bounds(a.iter().flatten(), |v| Arc::new(Time64MicrosecondArray::from(vec![v])));
                     (Arc::new(a), min, max, distinct)
                 }
                 Values::Stamp(b) => {
