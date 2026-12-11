@@ -9,7 +9,7 @@
 use ooxml_data::ChunkCache;
 use ooxml_numfmt::Locale;
 use ooxml_tools::Limits;
-use ooxml_tools_data::{DataLimits, DataSession, DataSettings};
+use ooxml_tools_data::{DataLimits, DataSession, DataSettings, RegisterOptions};
 use ooxml_zip::{Method, NewEntry, Writer};
 use serde_json::{json, Value};
 use std::fmt::Write as _;
@@ -98,6 +98,11 @@ fn quarter() -> Vec<u8> {
     ])
 }
 
+/// Registers `path` as `name`, read with the session's defaults.
+fn register(s: &DataSession, name: &str, path: PathBuf) {
+    s.register(name, path, RegisterOptions::default()).unwrap();
+}
+
 fn run(s: &DataSession, tool: &str, args: Value) -> Value {
     run_within(s, tool, args, &Limits::DEFAULT)
 }
@@ -115,7 +120,7 @@ fn no_path(reply: &Value, dir: &Path) {
 fn a_zip_opens_its_data_members_and_lists_what_it_skipped() {
     let scratch = Scratch::new("zip");
     let s = scratch.session(scratch.settings());
-    s.register("q3.zip", scratch.file("q3.zip", &quarter())).unwrap();
+    register(&s, "q3.zip", scratch.file("q3.zip", &quarter()));
     let reply = run(&s, "data_open", json!({"export": "q3.zip"}));
     assert_eq!(reply["ok"], true, "{reply}");
     no_path(&reply, &scratch.0);
@@ -166,8 +171,7 @@ fn a_zip_opens_its_data_members_and_lists_what_it_skipped() {
 fn a_query_accepts_what_the_call_means_with_a_note() {
     let scratch = Scratch::new("intent");
     let s = scratch.session(scratch.settings());
-    s.register("staff.csv", scratch.file("staff.csv", STAFF.as_bytes()))
-        .unwrap();
+    register(&s, "staff.csv", scratch.file("staff.csv", STAFF.as_bytes()));
     // Not opened first: opened with the defaults. `=` and `>=` read as eq and gte, a number
     // as its text, a single filter as a list.
     let reply = run(
@@ -181,7 +185,7 @@ fn a_query_accepts_what_the_call_means_with_a_note() {
     assert_eq!(reply["ok"], true, "{reply}");
     assert_eq!(reply["data"]["rows"], json!([[1, 120.5], [6, 99.0]]), "{reply}");
     assert_eq!(reply["data"]["at"], json!([1, 6]));
-    assert_eq!(reply["data"]["total"], 2);
+    assert_eq!(reply["total"], 2);
     assert_eq!(reply["data"]["from"]["rows"], 6);
     let warnings = reply["warnings"].to_string();
     assert!(warnings.contains("default readings"), "{warnings}");
@@ -209,9 +213,8 @@ fn a_query_accepts_what_the_call_means_with_a_note() {
 fn refusals_carry_the_way_out() {
     let scratch = Scratch::new("refusals");
     let s = scratch.session(scratch.settings());
-    s.register("staff.csv", scratch.file("staff.csv", STAFF.as_bytes()))
-        .unwrap();
-    s.register("q3.zip", scratch.file("q3.zip", &quarter())).unwrap();
+    register(&s, "staff.csv", scratch.file("staff.csv", STAFF.as_bytes()));
+    register(&s, "q3.zip", scratch.file("q3.zip", &quarter()));
 
     let reply = run(&s, "data_query", json!({"export": "stuff.csv"}));
     assert_eq!(reply["error"]["code"], "not_found", "{reply}");
@@ -310,8 +313,7 @@ fn pages_say_what_they_left_out_and_the_cursor_reads_on() {
     for i in 1..=300 {
         writeln!(text, "{i},made-up note number {i} of a long list").unwrap();
     }
-    s.register("notes.csv", scratch.file("notes.csv", text.as_bytes()))
-        .unwrap();
+    register(&s, "notes.csv", scratch.file("notes.csv", text.as_bytes()));
     let small = Limits {
         result_chars: 4_000,
         ..Limits::DEFAULT
@@ -362,8 +364,7 @@ fn a_profile_gives_each_column_and_never_guesses_a_count() {
         ..DataLimits::default()
     };
     let s = scratch.session(settings);
-    s.register("staff.csv", scratch.file("staff.csv", STAFF.as_bytes()))
-        .unwrap();
+    register(&s, "staff.csv", scratch.file("staff.csv", STAFF.as_bytes()));
     let reply = run(
         &s,
         "data_profile",
@@ -419,8 +420,7 @@ fn every_reply_names_the_user_locale_that_read_a_column() {
     let mut settings = scratch.settings();
     settings.user_locale = Some(Locale::new(',', '.', "dmy", "nl-NL", ';').unwrap());
     let s = scratch.session(settings);
-    s.register("mixed.csv", scratch.file("mixed.csv", AMBIGUOUS.as_bytes()))
-        .unwrap();
+    register(&s, "mixed.csv", scratch.file("mixed.csv", AMBIGUOUS.as_bytes()));
     let opened = run(&s, "data_open", json!({"export": "mixed.csv"}));
     assert_eq!(opened["data"]["locale"], "nl-NL", "{opened}");
     let reply = run(&s, "data_query", json!({"export": "mixed.csv"}));
@@ -450,11 +450,9 @@ fn closing_and_the_limits_on_what_is_open() {
     };
     settings.zip.max_entries = 2;
     let s = scratch.session(settings);
-    s.register("staff.csv", scratch.file("staff.csv", STAFF.as_bytes()))
-        .unwrap();
-    s.register("events.ndjson", scratch.file("events.ndjson", EVENTS.as_bytes()))
-        .unwrap();
-    s.register("q3.zip", scratch.file("q3.zip", &quarter())).unwrap();
+    register(&s, "staff.csv", scratch.file("staff.csv", STAFF.as_bytes()));
+    register(&s, "events.ndjson", scratch.file("events.ndjson", EVENTS.as_bytes()));
+    register(&s, "q3.zip", scratch.file("q3.zip", &quarter()));
 
     let reply = run(&s, "data_open", json!({"export": "q3.zip"}));
     assert_eq!(reply["error"]["code"], "limit", "{reply}");
@@ -520,12 +518,12 @@ fn the_definitions_cost_what_the_plan_said() {
     // Each definition's estimated tokens (`cost::cost`), exactly: a change to one is seen.
     let expected = [
         ("data_open", 414),
-        ("data_query", 562),
+        ("data_query", 588),
         ("data_profile", 195),
-        ("data_distinct", 374),
+        ("data_distinct", 400),
         ("data_search", 214),
-        ("data_group", 542),
-        ("data_join", 556),
+        ("data_group", 568),
+        ("data_join", 581),
         ("data_close", 76),
     ];
     let mut found = Vec::new();
@@ -544,7 +542,7 @@ fn the_definitions_cost_what_the_plan_said() {
     println!("all: {total} estimated");
     let expected: Vec<(String, u64)> = expected.iter().map(|(n, e)| ((*n).to_owned(), *e)).collect();
     assert_eq!(found, expected);
-    assert_eq!(total, 2_933);
+    assert_eq!(total, 3_036);
 }
 
 /// Made-up departments: two of the staff's, and one nobody is in.
@@ -554,8 +552,7 @@ const DEPTS: &str = "dept,floor\nsales,2\nops,1\nlegal,5\n";
 fn distinct_values_come_most_frequent_first_and_page_on() {
     let scratch = Scratch::new("distinct");
     let s = scratch.session(scratch.settings());
-    s.register("staff.csv", scratch.file("staff.csv", STAFF.as_bytes()))
-        .unwrap();
+    register(&s, "staff.csv", scratch.file("staff.csv", STAFF.as_bytes()));
     let reply = run(&s, "data_distinct", json!({"export": "staff.csv", "column": "dept"}));
     assert_eq!(reply["ok"], true, "{reply}");
     no_path(&reply, &scratch.0);
@@ -563,7 +560,7 @@ fn distinct_values_come_most_frequent_first_and_page_on() {
     assert_eq!(data["columns"], json!(["value", "count"]));
     assert_eq!(data["rows"], json!([["sales", 3], ["hr", 1], ["ops", 1]]), "{reply}");
     assert_eq!(
-        (data["total"].clone(), data["matched"].clone(), data["blanks"].clone()),
+        (reply["total"].clone(), data["matched"].clone(), data["blanks"].clone()),
         (json!(3), json!(6), json!(1))
     );
     assert_eq!(data["type"], "text");
@@ -606,10 +603,8 @@ fn distinct_values_come_most_frequent_first_and_page_on() {
 fn a_search_finds_text_and_values_in_every_table() {
     let scratch = Scratch::new("search");
     let s = scratch.session(scratch.settings());
-    s.register("staff.csv", scratch.file("staff.csv", STAFF.as_bytes()))
-        .unwrap();
-    s.register("events.ndjson", scratch.file("events.ndjson", EVENTS.as_bytes()))
-        .unwrap();
+    register(&s, "staff.csv", scratch.file("staff.csv", STAFF.as_bytes()));
+    register(&s, "events.ndjson", scratch.file("events.ndjson", EVENTS.as_bytes()));
     let reply = run(&s, "data_search", json!({"export": "staff.csv", "text": "SALES"}));
     assert_eq!(reply["ok"], true, "{reply}");
     let data = &reply["data"];
@@ -623,7 +618,7 @@ fn a_search_finds_text_and_values_in_every_table() {
         ]),
         "{reply}"
     );
-    assert_eq!(data["total"], 3);
+    assert_eq!(reply["total"], 3, "total said once, in the envelope");
     assert_eq!(data["by_table"], json!({"root": 3}));
     assert_eq!(data["from"]["file"], "staff.csv");
 
@@ -649,7 +644,7 @@ fn a_search_finds_text_and_values_in_every_table() {
         "data_search",
         json!({"export": "staff.csv", "text": "^(ann|bo) ", "regex": true}),
     );
-    assert_eq!(reply["data"]["total"], 2, "{reply}");
+    assert_eq!(reply["total"], 2, "{reply}");
 
     // Rule 2: an empty text and a pattern refused each give the call that works.
     let reply = run(&s, "data_search", json!({"export": "staff.csv", "text": ""}));
@@ -678,8 +673,7 @@ fn search_pages_say_what_they_left_out() {
     for i in 1..=300 {
         writeln!(text, "{i},made-up note number {i} of a long list").unwrap();
     }
-    s.register("notes.csv", scratch.file("notes.csv", text.as_bytes()))
-        .unwrap();
+    register(&s, "notes.csv", scratch.file("notes.csv", text.as_bytes()));
     let small = Limits {
         result_chars: 4_000,
         ..Limits::DEFAULT
@@ -710,8 +704,7 @@ fn search_pages_say_what_they_left_out() {
 fn groups_give_their_measures_and_take_avg_as_mean() {
     let scratch = Scratch::new("group");
     let s = scratch.session(scratch.settings());
-    s.register("staff.csv", scratch.file("staff.csv", STAFF.as_bytes()))
-        .unwrap();
+    register(&s, "staff.csv", scratch.file("staff.csv", STAFF.as_bytes()));
     // Rule 1: `by` as group_by, `avg` as mean, a single sort key as a list; each said.
     let reply = run(
         &s,
@@ -740,7 +733,7 @@ fn groups_give_their_measures_and_take_avg_as_mean() {
         ]),
         "{reply}"
     );
-    assert_eq!(data["total"], 4);
+    assert_eq!(reply["total"], 4, "total said once, in the envelope");
     assert_eq!(data["matched"], 6);
     // The blank amount each amount measure passed over (rule 4: nothing dropped unsaid).
     assert_eq!(data["blanks"], json!({"sum(amount)": 1, "mean(amount)": 1}), "{reply}");
@@ -802,12 +795,9 @@ fn groups_give_their_measures_and_take_avg_as_mean() {
 fn joins_by_keys_across_exports_and_a_child_with_its_parent() {
     let scratch = Scratch::new("join");
     let s = scratch.session(scratch.settings());
-    s.register("staff.csv", scratch.file("staff.csv", STAFF.as_bytes()))
-        .unwrap();
-    s.register("depts.csv", scratch.file("depts.csv", DEPTS.as_bytes()))
-        .unwrap();
-    s.register("events.ndjson", scratch.file("events.ndjson", EVENTS.as_bytes()))
-        .unwrap();
+    register(&s, "staff.csv", scratch.file("staff.csv", STAFF.as_bytes()));
+    register(&s, "depts.csv", scratch.file("depts.csv", DEPTS.as_bytes()));
+    register(&s, "events.ndjson", scratch.file("events.ndjson", EVENTS.as_bytes()));
 
     // Two exports by a key both name `dept`; `on` written flat (rule 1, said).
     let reply = run(
@@ -841,7 +831,7 @@ fn joins_by_keys_across_exports_and_a_child_with_its_parent() {
         json!([[1, 1], [2, 2], [3, 1], [4, null], [5, null], [6, 1]]),
         "{reply}"
     );
-    assert_eq!(data["total"], 6);
+    assert_eq!(reply["total"], 6, "total said once, in the envelope");
 
     // Inner, filtered on the right and sorted, a page at a time.
     let args = json!({"left": "staff.csv", "right": "depts.csv", "on": [["dept", "dept"]],
@@ -871,10 +861,8 @@ fn joins_by_keys_across_exports_and_a_child_with_its_parent() {
 fn join_refusals_carry_the_way_out() {
     let scratch = Scratch::new("join-refusals");
     let s = scratch.session(scratch.settings());
-    s.register("staff.csv", scratch.file("staff.csv", STAFF.as_bytes()))
-        .unwrap();
-    s.register("depts.csv", scratch.file("depts.csv", DEPTS.as_bytes()))
-        .unwrap();
+    register(&s, "staff.csv", scratch.file("staff.csv", STAFF.as_bytes()));
+    register(&s, "depts.csv", scratch.file("depts.csv", DEPTS.as_bytes()));
     // Rule 2: a bare name both sides have, not the key; no relation; an unknown export; an
     // `on` item of three names.
     let reply = run(
@@ -916,7 +904,7 @@ fn a_damaged_member_is_skipped_with_why_and_the_others_open() {
     // Flip a byte of bad.csv's stored data: its CRC-32 no longer agrees.
     let at = bytes.windows(9).position(|w| w == b"id,n\n1,2\n").unwrap();
     bytes[at + 5] = b'7';
-    s.register("q.zip", scratch.file("q.zip", &bytes)).unwrap();
+    register(&s, "q.zip", scratch.file("q.zip", &bytes));
     let reply = run(&s, "data_open", json!({"export": "q.zip"}));
     assert_eq!(reply["ok"], true, "{reply}");
     assert_eq!(reply["data"]["exports"][0]["export"], "q.zip/good.csv");
@@ -934,8 +922,7 @@ fn a_damaged_member_is_skipped_with_why_and_the_others_open() {
 fn filters_negate_and_compare_strictly_and_blanks_meet_none_of_them() {
     let scratch = Scratch::new("filters");
     let s = scratch.session(scratch.settings());
-    s.register("staff.csv", scratch.file("staff.csv", STAFF.as_bytes()))
-        .unwrap();
+    register(&s, "staff.csv", scratch.file("staff.csv", STAFF.as_bytes()));
     let ids = |filter: Value| {
         let reply = run(
             &s,
@@ -994,8 +981,7 @@ fn filters_negate_and_compare_strictly_and_blanks_meet_none_of_them() {
 fn a_column_in_another_case_is_read_and_a_misspelt_one_gets_the_closest() {
     let scratch = Scratch::new("names");
     let s = scratch.session(scratch.settings());
-    s.register("staff.csv", scratch.file("staff.csv", STAFF.as_bytes()))
-        .unwrap();
+    register(&s, "staff.csv", scratch.file("staff.csv", STAFF.as_bytes()));
     // Rule 1: one column in another case is that column, with a note per name.
     let reply = run(
         &s,
@@ -1046,8 +1032,7 @@ fn a_column_in_another_case_is_read_and_a_misspelt_one_gets_the_closest() {
 fn a_limit_past_the_most_gives_the_most_with_a_note() {
     let scratch = Scratch::new("limit");
     let s = scratch.session(scratch.settings());
-    s.register("staff.csv", scratch.file("staff.csv", STAFF.as_bytes()))
-        .unwrap();
+    register(&s, "staff.csv", scratch.file("staff.csv", STAFF.as_bytes()));
     for tool in ["data_query", "data_distinct", "data_group", "data_search"] {
         let args = match tool {
             "data_distinct" => json!({"export": "staff.csv", "column": "dept", "limit": 800}),
@@ -1070,8 +1055,7 @@ fn a_limit_past_the_most_gives_the_most_with_a_note() {
 fn groups_come_largest_first_unless_sorted() {
     let scratch = Scratch::new("largest");
     let s = scratch.session(scratch.settings());
-    s.register("staff.csv", scratch.file("staff.csv", STAFF.as_bytes()))
-        .unwrap();
+    register(&s, "staff.csv", scratch.file("staff.csv", STAFF.as_bytes()));
     // Cut by the limit: the largest group, not the first by name.
     let reply = run(
         &s,
@@ -1100,8 +1084,7 @@ fn distinct_past_its_cap_gives_the_most_frequent_and_says_the_total_is_a_floor()
             let _ = writeln!(text, "c{i}");
         }
     }
-    s.register("codes.csv", scratch.file("codes.csv", text.as_bytes()))
-        .unwrap();
+    register(&s, "codes.csv", scratch.file("codes.csv", text.as_bytes()));
     let reply = run(
         &s,
         "data_distinct",
@@ -1110,7 +1093,7 @@ fn distinct_past_its_cap_gives_the_most_frequent_and_says_the_total_is_a_floor()
     assert_eq!(reply["ok"], true, "{reply}");
     let data = &reply["data"];
     assert_eq!(data["total_at_least"], true, "{reply}");
-    assert!(data["total"].as_u64().unwrap() > 100_000, "{reply}");
+    assert!(reply["total"].as_u64().unwrap() > 100_000, "{reply}");
     assert_eq!(data["rows"][0], json!(["common", 12_000]), "{reply}");
     let warnings = reply["warnings"].to_string();
     assert!(warnings.contains("total is at least"), "{warnings}");

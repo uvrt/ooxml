@@ -195,7 +195,6 @@ pub(super) fn data_query(
         "types".into(),
         found.columns.iter().map(|c| Value::from(c.kind.label())).collect(),
     );
-    data.insert("total".into(), Value::from(found.total));
     // Room for `rows`, `at`, `cut` and their punctuation.
     let room = budget(call.limits).saturating_sub(size(&Value::Object(data.clone())) + 80);
     let (mut rows, mut at, mut used, mut texts) = (Vec::new(), Vec::new(), 0, 0);
@@ -225,6 +224,9 @@ pub(super) fn data_query(
         done_.next_cursor = Some(cursor.at(next));
     }
     done_.data = Some(Value::Object(data));
+    if let Some(keep) = super::keep::wanted(call, args.id.as_deref())? {
+        keep.selection(&mut done_, (&opened, table), &query, (found, args.limit))?;
+    }
     done(done_)
 }
 

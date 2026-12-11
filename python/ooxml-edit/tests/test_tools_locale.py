@@ -11,6 +11,7 @@ import pickle
 from types import SimpleNamespace
 
 import pytest
+from ooxml_edit.errors import ArgumentError
 from ooxml_common import locales
 
 from ooxml_edit.tools import (DEFAULT_LOCALE, LOCALE_FIELDS, DefaultLocale, DocumentFormat,
@@ -135,8 +136,21 @@ def test_adopted_documents_are_configured_too():
         assert CONFIGURED[-1] == (document, Dutch())
 
 
+def test_a_tag_alone_is_a_locale_of_its_language():
+    """Round 62, T10: a BCP 47 tag is taken wherever a locale is (the notes promised it).
+    Documents read it as its language with en-US's separators; the data tools read its ways
+    from the CLDR (xlsx-agent's tests/test_data_tools.py)."""
+    taken = locale_of("nl_be")
+    assert taken.language == "nl-BE"
+    assert (taken.decimal_separator, taken.date_order) == (".", "mdy")
+    with Toolbox([toy_locale], formats=[FORMAT], locale="nl-BE") as box:
+        assert box.locale.language == "nl-BE"
+    with pytest.raises(ArgumentError, match="BCP 47"):
+        locale_of("not a tag")
+
+
 @pytest.mark.parametrize("bad", [
-    "nl-NL", 3, object(),
+    3, object(),
     SimpleNamespace(decimal_separator=",", thousands_separator=".", date_order="dmy",
                     language="nl-NL"),
     SimpleNamespace(decimal_separator=",", thousands_separator=".", date_order="dmy",

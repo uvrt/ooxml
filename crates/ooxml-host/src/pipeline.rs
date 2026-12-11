@@ -163,7 +163,7 @@ impl HostSession {
         }
         // a data tool takes its arguments as meant itself (its one acceptance)
         if entry.own == Some(Own::Data) {
-            return self.run_data(entry.name(), arguments);
+            return self.run_data(entry.name(), arguments, going.date.as_deref());
         }
         // a batch's op is its tool and its arguments: what else it gives is not read (today's
         // host reads those two alone)

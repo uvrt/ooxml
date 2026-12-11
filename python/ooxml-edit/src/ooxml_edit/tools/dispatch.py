@@ -1112,6 +1112,8 @@ class Toolbox:
         #: Whether the application gave :attr:`locale` (the data tools' user locale is only
         #: one it gave; the default never decides).
         self.locale_given = locale is not None
+        # (as given: a tag alone gives the data tools its ways from the CLDR)
+        self._data_locale: Any = locale
         #: The data tools' folder (:mod:`.data`); ``None``: no data tools.
         self.data_dir: Any = None if data_dir is None else os.fspath(data_dir)
         #: The default :attr:`Session.numbers` of the sessions this toolbox makes.
@@ -1181,7 +1183,7 @@ class Toolbox:
             given = locale is not _TOOLBOX_DEFAULT and locale is not None
             own = self.locale_given if locale is _TOOLBOX_DEFAULT else given
             return self._hosting.session(
-                data_locale=(self.locale if locale is _TOOLBOX_DEFAULT else locale) if own else None,
+                data_locale=(self._data_locale if locale is _TOOLBOX_DEFAULT else locale) if own else None,
                 clock=clock, limits=limits or self.limits, on_output=on_output,
                 font_dirs=self.font_dirs if font_dirs is _TOOLBOX_DEFAULT else font_dirs,
                 locale=self.locale if locale is _TOOLBOX_DEFAULT else locale,

@@ -124,7 +124,7 @@ pub(super) fn data_open(
 ) -> Result<ToolResult<Value>, ToolError> {
     let session = call.session;
     let named = session.named(&args.export).map_err(|e| call.open_error(e))?;
-    let mut import = session.import(ooxml_data::Format::Csv);
+    let mut import = session.import(&named, ooxml_data::Format::Csv);
     import.header = args.header.unwrap_or(true);
     import.decimal = args.decimal.map(decimal);
     import.date_order = args.date_order.map(date_order);
@@ -135,7 +135,7 @@ pub(super) fn data_open(
 
     let room = budget(call.limits);
     let mut data = Map::new();
-    if let Some(tag) = session.locale_tag() {
+    if let Some(tag) = import.user_locale.as_ref().map(|l| l.language.to_string()) {
         data.insert("locale".into(), Value::from(tag));
     }
     let mut used = size(&Value::Object(data.clone()));
