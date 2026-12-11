@@ -740,9 +740,9 @@ class HostedSession(Session):
 
     def provenance(self, doc_id: str) -> dict[str, dict[str, Any]]:
         """:meth:`Session.provenance`: where the values placed in ``doc_id`` from sources came
-        from, as the host reads the records its head keeps -- by a Word table's or chart's
-        key, by a deck's shape address (``256.4``); empty for a document that keeps none (a
-        workbook keeps none)."""
+        from, as the host reads the records its head keeps: ``{address: record}``, each
+        address as the document's format names the place (a shape's, a table's key); empty
+        for a document whose format keeps none."""
         found = json.loads(self.rust.provenance(self._named(doc_id)))
         return {str(address): dict(record) for address, record in found}
 
