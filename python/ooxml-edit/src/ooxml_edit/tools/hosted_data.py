@@ -126,12 +126,15 @@ def _invalidated(dataset: Dataset) -> int:
 
 def _source_json(entry: DatasetEntry, id: str, dataset: Dataset) -> dict[str, Any]:
     """Where ``entry``'s values came from, as the store reads it, for the dataset ``id`` of
-    ``dataset``'s values."""
+    ``dataset``'s values.  An entry the application made names its document by handle
+    (``doc``) and has no Python source -- the host holds the document --, so whether that
+    document is closed is the store's to say: it gives an open one's kind, name and (where
+    none is given) version, and closes one not open."""
     kept = getattr(entry, "store_source", None)
     if kept is not None:            # (a view's, or one derived from a view: the store's own)
         return {**kept, "id": id, "invalidated": _invalidated(dataset)}
     return {"id": id, "doc": entry.doc, "kind": entry.kind, "name": entry.name,
-            "version": entry.version, "closed": entry.closed, "for_good": bool(entry._stale),
+            "version": entry.version, "closed": False, "for_good": bool(entry._stale),
             "invalidated": _invalidated(dataset),
             "also": [_source_json(other, other.id, other.dataset) for other in entry.also]}
 

@@ -567,6 +567,23 @@ impl PyHostSession {
         Ok(compact(&Value::Object(refs)))
     }
 
+    /// Where the values placed in the open document `doc` from sources came from, as its
+    /// head keeps it: `[[address, record], ...]` in the document's order (JSON text; empty
+    /// for a format that keeps none).
+    ///
+    /// # Errors
+    /// `KeyError` for a document not open; a part holding records that cannot be read.
+    fn provenance(&self, py: Python<'_>, doc: &str) -> PyResult<String> {
+        let id = self.doc(doc)?;
+        let session = &self.inner;
+        let found = py.detach(|| session.provenance(&id)).map_err(|e| to_py(&e))?;
+        let listed = found
+            .into_iter()
+            .map(|(address, record)| Value::Array(vec![Value::from(address), Value::Object(record)]))
+            .collect();
+        Ok(compact(&Value::Array(listed)))
+    }
+
     /// `doc` at its head version (an `ooxml_core.Version`, held while Python holds it).
     ///
     /// # Errors

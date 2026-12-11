@@ -167,6 +167,20 @@ impl Derivation {
         }
     }
 
+    /// Its document's kind and name where only its handle was given (an application's own
+    /// dataset, named by `doc` alone), as `open` -- the session's open document by handle --
+    /// says; a kind or name given is kept. The same for every source it also read, at any
+    /// depth.
+    pub fn name_documents(&mut self, open: &dyn Fn(&str) -> Option<(DocKind, String)>) {
+        if let Some((kind, name)) = self.doc.as_deref().and_then(open) {
+            self.kind.get_or_insert(kind);
+            self.name.get_or_insert(name);
+        }
+        for other in &mut self.also {
+            other.name_documents(open);
+        }
+    }
+
     /// The same source, its definition `id`'s.
     fn as_of(&self, id: &str, invalidated: u64) -> Derivation {
         Derivation {
