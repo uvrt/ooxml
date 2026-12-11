@@ -3,7 +3,8 @@
 //! time.
 //!
 //! Owns: the cache file's format ([`format`]: the column chunks Arrow-encoded and the index
-//! over them), the content key an export's file is found by ([`ContentKey`]), the cache
+//! over them), the content key an export's file is found by ([`ContentKey`]), an application's key
+//! of a registered file and the stores built from it ([`SourceKey`]), the cache
 //! directory with its atomic build and its wait-and-reuse across processes ([`CacheDir`]),
 //! the writer an importer fills a store with ([`StoreWriter`]), the importers of CSV, TSV,
 //! JSON arrays and NDJSON, plain or zstd-compressed ([`Import`], [`CacheDir::import_path`],
@@ -52,6 +53,7 @@ mod io;
 mod key;
 mod limits;
 pub mod query;
+mod source;
 mod store;
 mod watch;
 mod writer;
@@ -66,6 +68,7 @@ pub use import::{
 };
 pub use key::{ContentHasher, ContentKey};
 pub use limits::Limits;
+pub use source::{SourceKey, SourceManifest};
 pub use store::{Store, Table};
 pub use watch::{CancelToken, ImportPhase, ImportProgress, ImportWatch};
 pub use writer::{ColumnStats, StoreWriter, TableSpec};

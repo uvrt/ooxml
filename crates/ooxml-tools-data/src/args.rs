@@ -128,6 +128,8 @@ pub struct DataOpen {
     /// Columns read otherwise than detected.
     #[arg(single_as_list)]
     pub read: Option<Vec<DataRead>>,
+    /// Members' next page.
+    pub cursor: Option<String>,
 }
 
 /// `data_close`'s arguments.

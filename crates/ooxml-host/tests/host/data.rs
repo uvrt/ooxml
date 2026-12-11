@@ -10,7 +10,7 @@
 use crate::toy::{call, session_cancelled_by, session_with};
 use ooxml_base::Cancel;
 use ooxml_host::HostSettings;
-use ooxml_tools_data::DataSettings;
+use ooxml_tools_data::{DataSettings, RegisterOptions};
 use serde_json::json;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -62,7 +62,9 @@ fn without_a_data_directory_the_tools_are_not_offered_and_a_call_names_the_setti
     assert_eq!(reply["ok"], false, "{reply}");
     assert_eq!(reply["error"]["code"], "refused", "{reply}");
     assert_eq!(reply["error"]["details"]["setting"], "data_dir", "{reply}");
-    let error = s.register_data("staff.csv", "/nowhere/staff.csv").unwrap_err();
+    let error = s
+        .register_data("staff.csv", "/nowhere/staff.csv", RegisterOptions::default())
+        .unwrap_err();
     assert!(error.contains("data_dir"), "{error}");
     // (describe lists no exports)
     let described = call(&s, "describe", json!({"doc": "d1"}));
@@ -83,7 +85,8 @@ fn registered_exports_are_queried_by_name_and_described_without_a_path() {
     let described = call(&s, "describe", json!({"doc": "d1"}));
     assert!(described["data"].get("exports").is_none(), "{described}");
 
-    s.register_data("staff.csv", scratch.0.join("staff.csv")).unwrap();
+    s.register_data("staff.csv", scratch.0.join("staff.csv"), RegisterOptions::default())
+        .unwrap();
     let described = call(&s, "describe", json!({"doc": "d1"}));
     assert_eq!(
         described["data"]["exports"],
@@ -139,7 +142,8 @@ fn the_sessions_cancel_stops_an_import() {
     let scratch = Scratch::new();
     let flag = Arc::new(Flag(AtomicBool::new(false)));
     let s = session_cancelled_by(scratch.settings(), Arc::clone(&flag) as Arc<dyn Cancel>);
-    s.register_data("staff.csv", scratch.0.join("staff.csv")).unwrap();
+    s.register_data("staff.csv", scratch.0.join("staff.csv"), RegisterOptions::default())
+        .unwrap();
     flag.0.store(true, Ordering::Relaxed);
     let reply = call(&s, "data_open", json!({"export": "staff.csv"}));
     assert_eq!(reply["ok"], false, "{reply}");

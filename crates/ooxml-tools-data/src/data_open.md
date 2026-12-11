@@ -1,1 +1,1 @@
-Open a registered export, or each data export of a zip (cached by content): each table's rows, columns and types, and how columns were read. Other data tools open with the defaults; open to read columns otherwise.
+Open a registered export, or each data export of a zip (cached by content): each table's rows, columns and types, and how columns were read. A zip of too many lists its members. Other data tools open with the defaults; open to read columns otherwise.

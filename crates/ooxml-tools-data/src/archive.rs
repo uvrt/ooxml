@@ -71,6 +71,8 @@ pub(crate) struct Member {
     pub name: String,
     /// What it is: a data export of a format, or skipped with why.
     pub kind: Result<Format, String>,
+    /// Its uncompressed bytes, as the directory states them.
+    pub size: u64,
     /// Its place in the directory.
     place: usize,
 }
@@ -105,6 +107,7 @@ impl ZipSource {
             .map(|(place, e)| Member {
                 name: e.meta().name.clone(),
                 kind: classify(e),
+                size: e.meta().size,
                 place,
             })
             .collect();

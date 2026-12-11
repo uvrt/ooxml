@@ -844,17 +844,25 @@ class HostedSession(Session):
 
     # -- blobs and outputs -----------------------------------------------------------------------
 
-    def register_data(self, name: str, path: Any) -> None:
+    def register_data(self, name: str, path: Any, key: str | None = None) -> None:
         """Register the export at ``path`` (a CSV, TSV, JSON or NDJSON file, or a zip of
         them) under ``name``, which the data tools (:mod:`.data`) name it by; the model never
         sees ``path``.  A name registered again names the new file and closes its open
-        exports.  ``ArgumentError`` (a ``ValueError``): the toolbox has no ``data_dir``, a
-        name that is not one (empty, past 200 characters, or holding ``/``), a file that
-        cannot be read."""
+        exports.
+
+        ``key``: the SHA-256 hex digest the application holds for the file's bytes (the file
+        at ``path`` as given: a ``.zst`` or zip is keyed as that file).  It is trusted, never
+        checked: a store built from a file registered with this key opens from ``data_dir``
+        without reading the file, even with the file gone; a wrong key opens that key's
+        stores.  Without a key, each open reads the file to find its store.
+
+        ``ArgumentError`` (a ``ValueError``): the toolbox has no ``data_dir``, a name that is
+        not one (empty, past 200 characters, or holding ``/``), a key that is not 64 hex
+        digits, without a key a file that cannot be read."""
         import os
 
         try:
-            self.rust.register_data(name, os.fspath(path))
+            self.rust.register_data(name, os.fspath(path), key)
         except ValueError as exc:
             raise ArgumentError(str(exc)) from None
 

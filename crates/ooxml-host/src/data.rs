@@ -13,7 +13,7 @@ use crate::session::HostSession;
 use ooxml_data::CancelToken;
 use ooxml_numfmt::Locale;
 use ooxml_tools::{Outcome, Refusal, ToolError, ToolResult, TryCall, WayOut};
-use ooxml_tools_data::{DataSession, ExportBrief};
+use ooxml_tools_data::{DataSession, ExportBrief, RegisterOptions};
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -44,15 +44,17 @@ impl HostSession {
     }
 
     /// Register the file at `path` (a CSV, TSV, JSON or NDJSON export, or a zip of them)
-    /// under `name`, which the data tools name it by; the model never sees `path`. A name
-    /// registered again names the new file, and closes its open exports.
+    /// under `name`, which the data tools name it by, as `options` say: with its key (the
+    /// SHA-256 the application holds for the file, trusted), a store built from it before
+    /// opens without reading the file ([`RegisterOptions::key`]). The model never sees
+    /// `path`. A name registered again names the new file, and closes its open exports.
     ///
     /// # Errors
     /// The host has no data directory (the message names `data_dir`); the name is not one
-    /// (empty, past 200 characters, or holding `/`); the file cannot be read; the data
-    /// directory cannot be made.
-    pub fn register_data(&self, name: &str, path: impl Into<PathBuf>) -> Result<(), String> {
-        self.data_session()?.register(name, path)
+    /// (empty, past 200 characters, or holding `/`); without a key, the file cannot be read;
+    /// the data directory cannot be made.
+    pub fn register_data(&self, name: &str, path: impl Into<PathBuf>, options: RegisterOptions) -> Result<(), String> {
+        self.data_session()?.register(name, path, options)
     }
 
     /// The session's exports, made on first use.

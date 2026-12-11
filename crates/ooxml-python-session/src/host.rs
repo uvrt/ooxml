@@ -1006,13 +1006,21 @@ impl PyHostSession {
     }
 
     /// Register the file at `path` (a CSV, TSV, JSON or NDJSON export, or a zip of them)
-    /// under `name`, which the data tools name it by; the model never sees the path.
+    /// under `name`, which the data tools name it by; the model never sees the path. `key`:
+    /// the SHA-256 hex digest the application holds for the file's bytes, trusted: a store
+    /// built from it before opens without reading the file.
     ///
     /// # Errors
     /// `ValueError`: the host has no data directory (naming `data_dir`), a name that is not
-    /// one, a file that cannot be read.
-    fn register_data(&self, py: Python<'_>, name: &str, path: PathBuf) -> PyResult<()> {
-        py.detach(|| self.inner.register_data(name, path))
+    /// one, a key that is not 64 hex digits, without a key a file that cannot be read.
+    #[pyo3(signature = (name, path, key = None))]
+    fn register_data(&self, py: Python<'_>, name: &str, path: PathBuf, key: Option<&str>) -> PyResult<()> {
+        let key = key
+            .map(ooxml_tools_data::SourceKey::parse)
+            .transpose()
+            .map_err(PyValueError::new_err)?;
+        let options = ooxml_tools_data::RegisterOptions { key };
+        py.detach(|| self.inner.register_data(name, path, options))
             .map_err(PyValueError::new_err)
     }
 
