@@ -75,6 +75,20 @@ impl DataSettings {
     }
 }
 
+/// One export a session holds, as a host lists it: its name (the registered one, or
+/// `<zip>/<member>`), its kind (an open export's layout: `csv`, `tsv`, `json-array`,
+/// `ndjson`; else `zip`, or the format its name says, `file` when it says none) and, when
+/// open, its tables with their rows, the root first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExportBrief {
+    /// The name the tools take.
+    pub export: String,
+    /// What it is.
+    pub kind: String,
+    /// Open: each table's name and rows.
+    pub tables: Option<Vec<(String, u64)>>,
+}
+
 /// A registered file: its path (never shown), and whether it is a zip.
 #[derive(Debug, Clone)]
 struct Registered {
@@ -202,6 +216,42 @@ impl DataSession {
     #[must_use]
     pub fn open_exports(&self) -> Vec<String> {
         locked(&self.open).iter().map(|o| o.export.clone()).collect()
+    }
+
+    /// What the session holds, for a host's listing (`describe`): each registered name,
+    /// then each open member of a zip, in order; never a path.
+    #[must_use]
+    pub fn exports(&self) -> Vec<ExportBrief> {
+        let open: Vec<Arc<Opened>> = locked(&self.open).clone();
+        let brief = |o: &Opened| ExportBrief {
+            export: o.export.clone(),
+            kind: o.report.layout.clone(),
+            tables: Some(o.report.tables.clone()),
+        };
+        let mut out: Vec<ExportBrief> = Vec::new();
+        for (name, registered) in locked(&self.registered).iter() {
+            match open.iter().find(|o| o.export == *name) {
+                Some(o) => out.push(brief(o)),
+                None => out.push(ExportBrief {
+                    export: name.clone(),
+                    kind: if registered.zip {
+                        "zip".to_owned()
+                    } else {
+                        format_of(name)
+                            .map_or("file", |f| match f {
+                                Format::Csv => "csv",
+                                Format::Tsv => "tsv",
+                                Format::Json => "json",
+                            })
+                            .to_owned()
+                    },
+                    tables: None,
+                }),
+            }
+            let prefix = format!("{name}/");
+            out.extend(open.iter().filter(|o| o.export.starts_with(&prefix)).map(|o| brief(o)));
+        }
+        out
     }
 
     pub(crate) fn chunks(&self) -> &ChunkCache {

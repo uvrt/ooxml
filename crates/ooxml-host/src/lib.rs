@@ -23,6 +23,7 @@
 mod batch;
 mod catalogue;
 mod check_values;
+mod data;
 mod documents;
 pub mod hints;
 pub mod images;

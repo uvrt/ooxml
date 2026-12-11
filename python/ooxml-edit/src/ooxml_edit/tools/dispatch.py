@@ -96,6 +96,7 @@ import difflib
 import functools
 import json
 import logging
+import os
 import re
 import threading
 import time
@@ -1013,7 +1014,7 @@ class Toolbox:
                  strict_first: Sequence[str] | None = None,
                  runner: Any = None, font_dirs: Any = None, locale: Any = None,
                  roles: str | Iterable[str] | None = None, prewarm: bool = True,
-                 numbers: Any = None, block_edits: str = "auto") -> None:
+                 numbers: Any = None, block_edits: str = "auto", data_dir: Any = None) -> None:
         """``workers`` worker processes render and lay out (:class:`~.worker.WorkerPool`);
         ``None`` (the default) is what this process may use -- its CPUs and its container's
         CPU quota, at most eight (:func:`~.worker.default_workers`).  One call's views
@@ -1073,7 +1074,13 @@ class Toolbox:
         format says the call is worth a draft alone (``BlockEdits.alone``), ``"always"``
         for every one it admits, ``"off"`` never.  Results and bytes are the same either
         way; ``"auto"`` leaves a call made with no other edit in flight exactly as it was.
-        Not a tool argument."""
+        Not a tool argument.
+
+        ``data_dir`` -- the folder the data tools (:mod:`.data`) build their exports' stores
+        in, on a local disk -- turns those tools on: a toolbox given them without it is
+        refused (``ArgumentError``), and a session registers its exports with
+        :meth:`~.hosted.HostedSession.register_data`.  The data tools run on the Rust host,
+        beside a format it holds.  Not a tool argument."""
         if block_edits not in BLOCK_MODES:
             raise ArgumentError(f"block_edits is one of {', '.join(BLOCK_MODES)}, not {block_edits!r}")
         #: When a changing call runs on a draft (:mod:`.blocks`): ``auto``, ``always``, ``off``.
@@ -1102,6 +1109,11 @@ class Toolbox:
         self.font_dirs: tuple[str, ...] | None = font_dirs_of(font_dirs)
         #: The default :attr:`Session.locale` of the sessions this toolbox makes.
         self.locale: Any = locale_of(locale)
+        #: Whether the application gave :attr:`locale` (the data tools' user locale is only
+        #: one it gave; the default never decides).
+        self.locale_given = locale is not None
+        #: The data tools' folder (:mod:`.data`); ``None``: no data tools.
+        self.data_dir: Any = None if data_dir is None else os.fspath(data_dir)
         #: The default :attr:`Session.numbers` of the sessions this toolbox makes.
         self.numbers: NumberRules = rules_of(numbers)
         #: The default roles of the sessions, definitions and prompt (:data:`~.registry.ROLES`).
@@ -1133,10 +1145,24 @@ class Toolbox:
         # Phase 3 E1: the Rust host behind this toolbox, where it runs its sessions
         # (hosted.runs_on_host).
         self._hosting = hosted.Hosting(self) if hosted.runs_on_host(self) else None
+        self._check_data_tools()
         for category in self._warning_categories:
             # Every occurrence reaches the collector, not only the first per location.  A
             # filter the application adds later for these categories takes precedence.
             warnings.filterwarnings("always", category=category)
+
+    def _check_data_tools(self) -> None:
+        """The data tools offered only with a ``data_dir`` and the Rust host; a ``data_dir``
+        only where the host runs the sessions."""
+        if self.data_dir is not None and self._hosting is None:
+            raise ArgumentError("data_dir needs a format the Rust host holds: the data tools run on it")
+        if not any(name.startswith("data_") for name in self.tools):
+            return                              # (no data tool: the core need not be asked)
+        names = hosted.data_tool_names()
+        given = [name for name in self.tools if name in names]
+        if given and (self.data_dir is None or self._hosting is None):
+            raise ArgumentError(f"{given[0]} is a data tool, which needs Toolbox(data_dir=...), the folder its "
+                                "exports' stores are built in, and a format the Rust host holds")
 
     # -- sessions and definitions ------------------------------------------------------------
 
@@ -1152,7 +1178,10 @@ class Toolbox:
         ``numbers`` the toolbox's :attr:`numbers` (``None``: the defaults).  ``clock``: the
         time the session's writes are dated by (a ``datetime``: fixed; see :class:`Session`)."""
         if self._hosting is not None:
+            given = locale is not _TOOLBOX_DEFAULT and locale is not None
+            own = self.locale_given if locale is _TOOLBOX_DEFAULT else given
             return self._hosting.session(
+                data_locale=(self.locale if locale is _TOOLBOX_DEFAULT else locale) if own else None,
                 clock=clock, limits=limits or self.limits, on_output=on_output,
                 font_dirs=self.font_dirs if font_dirs is _TOOLBOX_DEFAULT else font_dirs,
                 locale=self.locale if locale is _TOOLBOX_DEFAULT else locale,

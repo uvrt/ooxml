@@ -28,6 +28,9 @@ def test_tool_specs_are_the_exports():
     books = [s["name"] for s in json.loads(ooxml_core.tool_specs("xlsx"))]
     assert {"xlsx_read", "xlsx_set_cells", "describe", "find_text", "save_document"} <= set(books)
     assert books[-1] == "read_batch" and len(set(books)) == len(books)
+    # the data tools, offered by a host with a data folder
+    data = json.loads(ooxml_core.tool_specs("data"))
+    assert {"data_open", "data_query", "data_profile", "data_close"} <= {s["name"] for s in data}
     with pytest.raises(ValueError):
         ooxml_core.tool_specs("doc")
 

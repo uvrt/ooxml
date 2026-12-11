@@ -119,6 +119,22 @@ cells are objects in an array in an array, and the strict set stays `xlsx_set_ce
 application that offers new workbooks adds it (`Toolbox([*TOOLS, NEW_DOCUMENT], ...)`); in
 the core it would cost about 225 estimated tokens, past the core's budget.
 
+**Data exports** (`xlsx_agent.tools.DATA_TOOLS`, opt-in like `NEW_DOCUMENT`: about 1,220
+estimated tokens for the four). `data_open`, `data_query`, `data_profile` and `data_close` query
+CSV, TSV, JSON and NDJSON exports without loading them into a workbook. The application gives
+the folder their stores are built in, and registers each export by name; the model names it and
+never sees a path:
+
+```python
+toolbox = Toolbox([*TOOLS, *DATA_TOOLS], formats=[FORMAT], groups=GROUPS, data_dir=cache_folder)
+session = toolbox.session()
+session.register_data("orders.csv", "/srv/exports/orders.csv")    # or a zip of exports
+```
+
+`describe` lists the session's exports (name, kind, and for an open one its tables and rows). The
+user's locale (`Toolbox(locale=...)` or `session(locale=...)`) decides a column that reads both ways
+only when the application gave one.
+
 **Sheets** (`xlsx_manage_sheets`, E5; round 44). One `action` a call, each one undoable
 step: `add` (`name`, `position`: 1 the first tab, the end by default; an empty worksheet as
 Excel makes one), `rename` (`sheet`, `name`: every formula, defined name, rule,

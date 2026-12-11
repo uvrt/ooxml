@@ -36,9 +36,11 @@
 //! zip reader lands, the zip's compressed bytes are read whole while it is opened (at most
 //! `DataLimits::max_archive_bytes`, 256 MiB), behind one trait that reader replaces.
 //!
-//! Must not: hold a lock while an export is read or a query runs; cut a reply silently
-//! (each page says what it left out, with the total and the next cursor); or be offered by a
-//! host before its exposure (phase 5, data step 5, PR 4).
+//! A host offers these tools through its `data` family (`ooxml-host`), which registers the
+//! application's files and lists the session's exports ([`DataSession::exports`]).
+//!
+//! Must not: hold a lock while an export is read or a query runs; or cut a reply silently
+//! (each page says what it left out, with the total and the next cursor).
 #![forbid(unsafe_code)]
 
 mod archive;
@@ -47,5 +49,5 @@ mod reply;
 mod session;
 mod tools;
 
-pub use session::{DataLimits, DataSession, DataSettings};
+pub use session::{DataLimits, DataSession, DataSettings, ExportBrief};
 pub use tools::TOOLS;
