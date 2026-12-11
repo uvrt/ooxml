@@ -1,0 +1,49 @@
+{
+ "_about": "Workbooks xlsx_format's AutoFilter wrote (crates/ooxml-session-sheets tests filters.rs, FILTER_OUT set) opened and saved by Excel for Mac (en_US): whether Excel opened each without repair, and the filter and hidden rows it kept. Regenerate with python crates/ooxml-oracle/excel/probes/filter_probe.py --ours <folder>.",
+ "excel": "16.106",
+ "locale": "en_US",
+ "runs": [
+  {
+   "file": "days_and_comparison.xlsx",
+   "outcome": "ok",
+   "after": {
+    "autoFilter": "<autoFilter ref=\"A1:D7\" ns1:uid=\"{00000000-0009-0000-0000-000000000000}\"><filterColumn colId=\"2\"><filters><dateGroupItem year=\"2026\" month=\"1\" day=\"5\" dateTimeGrouping=\"day\" /><dateGroupItem year=\"2026\" month=\"1\" day=\"7\" dateTimeGrouping=\"day\" /></filters></filterColumn><filterColumn colId=\"3\"><customFilters and=\"1\"><customFilter operator=\"greaterThan\" val=\"5\" /><customFilter operator=\"lessThan\" val=\"20\" /></customFilters></filterColumn></autoFilter>",
+    "sheetPr": "<sheetPr filterMode=\"1\" />",
+    "definedNames": "<definedNames><definedName name=\"_xlnm._FilterDatabase\" localSheetId=\"0\" hidden=\"1\">Sheet1!$A$1:$D$7</definedName></definedNames>",
+    "hidden_rows": [
+     2,
+     4,
+     5,
+     7
+    ]
+   }
+  },
+  {
+   "file": "table.xlsx",
+   "outcome": "ok",
+   "after": {
+    "autoFilter": null,
+    "sheetPr": null,
+    "definedNames": null,
+    "hidden_rows": [
+     2
+    ],
+    "table_autoFilter": "<autoFilter ref=\"F1:G3\" ns1:uid=\"{00000000-0009-0000-0100-000001000000}\"><filterColumn colId=\"1\"><customFilters><customFilter operator=\"greaterThanOrEqual\" val=\"10\" /></customFilters></filterColumn></autoFilter>"
+   }
+  },
+  {
+   "file": "values.xlsx",
+   "outcome": "ok",
+   "after": {
+    "autoFilter": "<autoFilter ref=\"A1:D7\" ns1:uid=\"{00000000-0009-0000-0000-000000000000}\"><filterColumn colId=\"1\"><filters blank=\"1\"><filter val=\"open\" /></filters></filterColumn></autoFilter>",
+    "sheetPr": "<sheetPr filterMode=\"1\" />",
+    "definedNames": "<definedNames><definedName name=\"_xlnm._FilterDatabase\" localSheetId=\"0\" hidden=\"1\">Sheet1!$A$1:$D$7</definedName></definedNames>",
+    "hidden_rows": [
+     3,
+     5,
+     7
+    ]
+   }
+  }
+ ]
+}

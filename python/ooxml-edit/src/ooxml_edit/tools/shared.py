@@ -373,7 +373,14 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
          "revisions, fields, tables, drawings, pages. Workbooks: sheets, tables and regions "
          "with key columns, column types and fill, sample rows, flags. All: the problems it "
          "opened with.",
-         {"doc": _DOC}, wrap=lambda fn: _with_datasets(fn)),
+         {"doc": _DOC,
+          # Round 61 (#13): a workbook's catalogue within this target, 0.1's
+          # catalogue(max_tokens=60000) the largest (the Rust handler's MAX_TOKENS).
+          "max_tokens": integer("Workbooks: the reply's token target; default 3000, at most 60000 (every "
+                                "region and column, if it fits).", minimum=1000, maximum=60000,
+                                optional=True)},
+         wrap=lambda fn: _with_datasets(fn),
+         kind_fields={"max_tokens": ("xlsx",)}),
     # S6
     Spec("find_text",
          "Find text: each match's address, kind and context, in order, across slides, notes, "

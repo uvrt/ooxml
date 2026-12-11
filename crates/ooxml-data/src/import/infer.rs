@@ -2,8 +2,9 @@
 //!
 //! The rules (version [`RULES_VERSION`], part of every import's recipe and so of its key):
 //!
-//! - blank: an empty field, JSON `null`, a JSON key that is missing, or a JSON `""`; text is
-//!   never trimmed, so `" 12"` is text;
+//! - blank: an empty field, JSON `null`, a JSON key that is missing, or a JSON `""`; a
+//!   delimited number is read without the spaces around it (` 12 ` is 12, as Excel reads
+//!   it; a date is not), and text is kept as written;
 //! - boolean: `true` or `false`, in any case (Excel writes `TRUE`);
 //! - integer and float: as [`super::readings`] reads numbers, under the column's reading
 //!   of the decimal mark; an integer has no mark, exponent or percent and fits `i64`;
@@ -19,6 +20,9 @@
 //! expanded as JSON is ([`super::cells`]).
 //! Version 4: numbers and dates written for a locale, each column read one way decided on
 //! all its values ([`Seen::decide`]).
+//! Version 5: as Excel reads a CSV (the oracle's `excel/observations/csv-open-excel.json`):
+//! a number with spaces around it, and one with nothing before or after its mark (`.5`,
+//! `3.`), are numbers.
 //!
 //! A JSON string is only ever a date, a timestamp or text: the export said string. A
 //! column's type covers every value it has: integers with floats are floats when every
@@ -33,7 +37,7 @@ use serde_json::Number;
 use std::borrow::Cow;
 
 /// The version of these rules: a change to any of them changes every import's key.
-pub(crate) const RULES_VERSION: u32 = 4;
+pub(crate) const RULES_VERSION: u32 = 5;
 
 /// One field as a reader found it.
 #[derive(Debug, Clone)]
@@ -151,13 +155,30 @@ fn str_in(text: &str, dmy: bool) -> Value {
         .unwrap_or(Value::Text)
 }
 
-/// Whether a delimited field may be a number or a date: it starts as one does.
-fn numeric_start(text: &str) -> Option<bool> {
-    match text.as_bytes().first() {
-        None => None,
-        Some(b'0'..=b'9' | b'+' | b'-' | b'.' | b'(') => Some(true),
-        Some(_) => Some(false),
+/// How a delimited field begins.
+enum Start<'a> {
+    Blank,
+    /// Not as a number or a date does: a boolean or text.
+    Word,
+    /// As a number or a date does. A number is read without the spaces around it, a date
+    /// as written: Excel reads ` 42 ` as 42, and ` 03/04/2026 ` as text.
+    Numeric(&'a str),
+}
+
+fn start(text: &str) -> Start<'_> {
+    if text.is_empty() {
+        return Start::Blank;
     }
+    let inner = text.trim_matches(' ');
+    match inner.as_bytes().first() {
+        Some(b'0'..=b'9' | b'+' | b'-' | b'.' | b'(') => Start::Numeric(inner),
+        _ => Start::Word,
+    }
+}
+
+/// Whether a delimited field is a percentage.
+fn percent(text: &str) -> bool {
+    text.trim_end_matches(' ').ends_with('%')
 }
 
 /// A boolean, or text.
@@ -175,12 +196,12 @@ fn word(text: &str) -> Value {
 // number ([`Shape::Datey`]), and is tried as a date only; any other, as a number first.
 
 fn raw_in(text: &str, reading: Reading) -> Value {
-    match numeric_start(text) {
-        None => Value::Blank,
-        Some(false) => word(text),
-        Some(true) => {
-            if shape(text) != Shape::Datey {
-                if let Some(value) = number_in(text, reading.comma) {
+    match start(text) {
+        Start::Blank => Value::Blank,
+        Start::Word => word(text),
+        Start::Numeric(number) => {
+            if shape(number) != Shape::Datey {
+                if let Some(value) = number_in(number, reading.comma) {
                     return value;
                 }
             }
@@ -195,17 +216,17 @@ fn raw_in(text: &str, reading: Reading) -> Value {
 }
 
 fn raw_field(text: &str) -> Field {
-    match numeric_start(text) {
-        None => Field::Same(Value::Blank),
-        Some(false) => Field::Same(word(text)),
-        Some(true) => {
-            let (point, comma) = match shape(text) {
+    match start(text) {
+        Start::Blank => Field::Same(Value::Blank),
+        Start::Word => Field::Same(word(text)),
+        Start::Numeric(number) => {
+            let (point, comma) = match shape(number) {
                 Shape::Plain => {
-                    let value = number_in(text, false);
+                    let value = number_in(number, false);
                     (value, value)
                 }
-                Shape::PointOnly => (number_in(text, false), None),
-                Shape::Other => (number_in(text, false), number_in(text, true)),
+                Shape::PointOnly => (number_in(number, false), None),
+                Shape::Other => (number_in(number, false), number_in(number, true)),
                 Shape::Datey => (None, None),
             };
             if point.is_some() || comma.is_some() {
@@ -483,14 +504,14 @@ impl Seen {
                 match value {
                     Value::Stamp { offset: Some(o), .. } => self.offset(o),
                     Value::Int(i) => self.ints = Some(self.ints.map_or((i, i), |(lo, hi)| (lo.min(i), hi.max(i)))),
-                    Value::Float(_) if matches!(cell, Cell::Raw(text) if text.ends_with('%')) => self.percent = true,
+                    Value::Float(_) if matches!(cell, Cell::Raw(text) if percent(text)) => self.percent = true,
                     _ => {}
                 }
             }
             Field::Num(values) => {
                 self.num[0] |= bit(values[0]);
                 self.num[1] |= bit(values[1]);
-                self.percent |= matches!(cell, Cell::Raw(text) if text.ends_with('%'));
+                self.percent |= matches!(cell, Cell::Raw(text) if percent(text));
                 self.ambiguous_at(0, values, cell, record);
             }
             Field::Date(values) => {
@@ -684,7 +705,25 @@ mod tests {
         assert_eq!(raw("0.5"), Value::Float(0.5));
         assert_eq!(raw("1,000"), Value::Int(1000));
         assert_eq!(raw("12/31/2026"), Value::Date(20_818));
-        for text in ["1,5", "NaN", "inf", " 12", ".5", "5.", "1e", "--1", "31/12/2026"] {
+        // As Excel reads them (csv-open-excel.json, en_US): spaces around, a mark at either end.
+        assert_eq!(raw(" 12 "), Value::Int(12));
+        assert_eq!(raw(".5"), Value::Float(0.5));
+        assert_eq!(raw("5."), Value::Float(5.0));
+        assert_eq!(raw("-.5"), Value::Float(-0.5));
+        for text in [
+            "1,5",
+            " 12/31/2026",
+            "12/31/2026 ",
+            "NaN",
+            "inf",
+            "  ",
+            " x",
+            ".",
+            "-",
+            "1e",
+            "--1",
+            "31/12/2026",
+        ] {
             assert_eq!(raw(text), Value::Text, "{text}");
         }
     }

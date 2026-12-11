@@ -9,6 +9,10 @@
 --                                    "~"; "=" is the blank cells) with operator filter by value
 --   filter|Stock|A1:F8|3|=           ... one value "=" alone: criteria1 "=" (the blank cells)
 --   filter|Stock|A1:F8||             autofilter range "A1:F8": the buttons, no criteria
+--   custom|Stock|A1:F8|2|>=10        ... field 2, criteria1 ">=10" alone (a custom comparison)
+--   custom|Stock|A1:F8|2|>5|and|<20  ... criteria1, operator autofilter and (or: "or"), criteria2
+--   dates|Stock|A1:F8|4|1/5/2026~1/7/2026  ... field 4, operator filter by value, criteria2 the
+--                                    days as Excel's {2, day, 2, day} list (level 2: a day)
 --   off|Stock                        autofilter mode false: the filter off
 --   showall|Stock                    show all data: the criteria cleared, the buttons kept
 -- A table's filter is set on the table's range.  Prints "done" when every step ran and the
@@ -52,6 +56,27 @@ on run argv
 						else
 							autofilter range r field (f as integer) criteria1 crit operator filter by value
 						end if
+					else if k is "custom" then
+						set r to range (item 3 of p) of ws
+						set f to (item 4 of p) as integer
+						if (count of p) < 6 then
+							autofilter range r field f criteria1 (item 5 of p)
+						else if item 6 of p is "and" then
+							autofilter range r field f criteria1 (item 5 of p) operator autofilter and criteria2 (item 7 of p)
+						else
+							autofilter range r field f criteria1 (item 5 of p) operator autofilter or criteria2 (item 7 of p)
+						end if
+					else if k is "dates" then
+						set r to range (item 3 of p) of ws
+						set AppleScript's text item delimiters to "~"
+						set dayList to text items of (item 5 of p)
+						set AppleScript's text item delimiters to ""
+						set crit to {}
+						repeat with d in dayList
+							set end of crit to 2
+							set end of crit to (d as text)
+						end repeat
+						autofilter range r field ((item 4 of p) as integer) operator filter by value criteria2 crit
 					else if k is "off" then
 						set autofilter mode of ws to false
 					else if k is "showall" then

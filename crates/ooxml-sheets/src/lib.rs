@@ -35,6 +35,7 @@ pub mod config;
 pub mod declare;
 mod error;
 pub mod exact;
+pub mod filter;
 pub mod formula;
 mod items;
 pub mod manage;
