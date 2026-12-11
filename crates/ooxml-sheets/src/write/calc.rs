@@ -17,7 +17,7 @@ use std::sync::Arc;
 const REL_CALC_CHAIN: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/calcChain";
 
 /// `CT_Workbook`'s children in order (ECMA-376 Part 1, 18.2.27), for placing `calcPr`.
-const WORKBOOK_ORDER: [&str; 19] = [
+pub(super) const WORKBOOK_ORDER: [&str; 19] = [
     "fileVersion",
     "fileSharing",
     "workbookPr",
