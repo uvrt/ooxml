@@ -1,0 +1,116 @@
+{
+ "description": "Rows of an export's table meeting every filter, sorted, from offset (none: rows in order). at: row numbers from 1; total: all matches; from: where they come from, how columns were read.",
+ "input_schema": {
+  "additionalProperties": false,
+  "properties": {
+   "columns": {
+    "description": "Columns to give. Default all.",
+    "items": {
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "cursor": {
+    "description": "next_cursor of the previous page, with the same call.",
+    "type": "string"
+   },
+   "export": {
+    "description": "An export (orders.csv, q3.zip/orders.csv).",
+    "type": "string"
+   },
+   "limit": {
+    "description": "Rows per page. Default 50, at most 500.",
+    "type": "integer"
+   },
+   "offset": {
+    "description": "Matching rows to pass over. Default 0.",
+    "type": "integer"
+   },
+   "sort": {
+    "description": "Sort keys, first decides first. Blanks last.",
+    "items": {
+     "additionalProperties": false,
+     "properties": {
+      "column": {
+       "description": "Column name.",
+       "type": "string"
+      },
+      "desc": {
+       "description": "Greatest first.",
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "column"
+     ],
+     "type": "object"
+    },
+    "type": "array"
+   },
+   "table": {
+    "description": "Table. Default root.",
+    "type": "string"
+   },
+   "text_chars": {
+    "description": "Characters per text. Default 2000.",
+    "type": "integer"
+   },
+   "where": {
+    "description": "Filters, all met. value as JSON writes it (12.5, 2026-01-05). gte/lte: numbers, dates, times; contains, regex: text, case ignored.",
+    "items": {
+     "additionalProperties": false,
+     "properties": {
+      "column": {
+       "description": "Column name.",
+       "type": "string"
+      },
+      "loose": {
+       "description": "Ignore case and white space.",
+       "type": "boolean"
+      },
+      "op": {
+       "description": "Operator.",
+       "enum": [
+        "eq",
+        "in",
+        "gte",
+        "lte",
+        "contains",
+        "contains_any",
+        "regex",
+        "blank",
+        "not_blank",
+        "is_true",
+        "is_false"
+       ],
+       "type": "string"
+      },
+      "value": {
+       "description": "Value.",
+       "type": "string"
+      },
+      "values": {
+       "description": "For in, contains_any.",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "column",
+      "op"
+     ],
+     "type": "object"
+    },
+    "type": "array"
+   }
+  },
+  "required": [
+   "export"
+  ],
+  "type": "object"
+ },
+ "name": "data_query",
+ "strict": false
+}

@@ -3,6 +3,139 @@
 ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python module
 `ooxml_core`. Its version is the `crates/python` crate's.
 
+## 0.13.2 -- v2026.12.11
+
+### Added
+
+- The data tools run on the host: `data_open`, `data_query`, `data_profile`, `data_distinct`, `data_search`,
+  `data_group`, `data_join` and `data_close` query CSV, TSV, JSON
+  and NDJSON exports, alone or in a zip, without loading them into a workbook. They are offered when the host is
+  given a data folder (`Host` settings `data: {"dir": ...}`), and `tool_specs("data")` gives their definitions.
+  Without the folder, a call of one is refused, and the refusal names the `data_dir` setting.
+- `HostSession.register_data(name, path)` registers an export under the name the tools take. The model never sees
+  the path. `describe` lists the registered exports and the open ones, with their kind, tables and rows.
+- `Host.session(data_locale=...)` sets the user's locale for the data tools. It decides a column that reads both
+  ways, and only when it is given. `HostSession.stop()` stops an export's import at its next chunk.
+
+- Decks can be made neutral samples (round 61): `set_properties clear: true` takes out every property that names a
+  deck's people or origin (every core property, the last modifier included; company, manager, hyperlink base and
+  template; custom properties, custom XML data, revision information, the thumbnail) and lists what it cleared;
+  `ppt_read_slides` geometry shows a shape's alt text (`alt_text`, `alt_title`), its click link (`link`) and whether
+  a picture plays media (`image.media`), and `ppt_set_shape` sets or removes them; `replace_text` replaces inside
+  SmartArt nodes (data model and drawing) instead of failing the call; a comment author no comment names any more
+  is dropped from the authors part, and the part with it when it lists none (after deleting comments or a commented
+  slide). A Word document refuses `clear` with the call that sets each property instead.
+
+- `describe` of a workbook takes `max_tokens`, its token target: 3,000 by default, at most 60,000, where every region
+  and column comes back when it fits (0.1's `catalogue(max_tokens=60000)`). A cut catalogue names it in `cut.next`.
+- `describe` lists the tables first, Excel's and then the declared ones, and never cuts them: a tight catalogue leaves
+  out detected regions only. Declared tables came last before and went to `cut` first.
+- Each sheet in `describe` gives `widths`, the widths its columns are given, by run (`{"B:B": 42}`), in characters as
+  `xlsx_format`'s `width` takes them (the width given back gives the column the same width).
+- `xlsx_format` with `like` on whole columns gives them the width of the cell's column too (or the default width,
+  where that column has none of its own).
+
+- `xlsx_format` sets an AutoFilter (round 61): `autofilter: on` on a header row target (Stock!A1:F1) puts the
+  filter buttons over the header and the rows below it; on a table's header row it sets the table's own filter.
+  `filter` gives criteria per column (by header or letters): a value list (`values`, `""` the blank cells, dates as
+  whole days) or Excel's custom comparison (`op`/`value`, a second `op2`/`value2`, `or`). It is written as Excel for
+  Mac writes it (`autoFilter`, `filterMode`, the hidden `_xlnm._FilterDatabase` name; a table's in its part), and the
+  rows the criteria exclude are hidden, because Excel does not apply saved criteria when it opens a file. The reply
+  lists the hidden and shown rows as runs, bounded with counts. `autofilter: none` takes the filter away and shows its
+  rows (a table keeps its buttons; its criteria are cleared).
+
+- **Merged cells, sheet protection and hidden rows and columns in the workbook tools** (round 61,
+  r61-merge), as Excel for Mac writes them (measured: `excel/observations/merge-excel.json`):
+  - `xlsx_format` `merge: true` merges each target range: only its first cell's value stays and
+    the reply lists every value dropped (`dropped`, with a warning); every cell takes the first
+    cell's format. `merge: false` splits the merged areas the targets meet, changing no cell, as
+    Excel's Unmerge does (`like` with the first cell gives every cell its format). A write into
+    a merged area's other cells is refused naming the area and the call that splits it.
+  - `xlsx_manage_sheets` `protect` (optional `password`, `allow`: what stays allowed, Excel's
+    default selecting cells) writes Excel 365's protection (SHA-512, a random 16-byte salt,
+    100,000 spins); `unprotect` takes the password that opens it, Excel's own hash or the legacy
+    16-bit one, or `force`. The password is never kept or echoed back.
+  - `xlsx_format` `hidden: true|false` hides or shows whole rows and columns; `describe` lists
+    each sheet's `hidden_rows` and `hidden_columns`. A row of height 0 reads as hidden, as Excel
+    saves it.
+
+- `xlsx_rows_columns` inserts or deletes whole rows or columns of a sheet as Excel does (round 61): every reference
+  follows, on every sheet, in defined names (print area and titles too), merged areas, data validations, conditional
+  formats, the autofilter, tables (a column put in inside a table becomes a table column), column widths, row heights,
+  notes and drawings. A reference to deleted cells becomes `#REF!`; the reply counts the formulas that now hold one
+  (`ref_formulas`) and lists where. Inserted lines take the format of the line before. Refused with a code, nothing
+  changed: `array_split`, `off_grid`, `table_header_row`, `protected`, `not_measured`, `not_rewritten`. Measured in
+  Excel for Mac: `crates/ooxml-oracle/excel/observations/structure-excel.json`.
+
+- `xlsx_rows_columns` moves whole rows or columns of a sheet as Excel's Cut and Insert Cut Cells does
+  (`action: "move"`, `lines`, `before`), several adjacent lines in one step (round 61). The cells, their formats,
+  widths and heights, notes, merges, hyperlinks, conditional formats and data validations go with the moved lines,
+  and every reference follows as Excel rewrites it: on every sheet, in defined names and the print area, the
+  autofilter and tables (a table's columns or data rows moved among themselves are reordered). A move to where the
+  lines already are changes nothing. Refused with a code, nothing changed: `move_into_itself`, `merge_split`,
+  `array_split` and `table_split` (a merged area, array formula or table the move would part, which Excel refuses).
+  Measured in Excel for Mac: `crates/ooxml-oracle/excel/observations/structure-excel.json`.
+
+- Workbook notes, properties and PivotTable refresh (round 61): `xlsx_set_cells` writes, replaces and removes a
+  cell's note (`comment: {text, author}`, text `""` removing it) with or without a value, in one step, as Excel
+  writes a note (comments part, VML shape, `legacyDrawing`); `set_properties` serves workbooks: title, author,
+  subject, custom properties typed text, number, bool or date (`custom`, a property with no value removed) and
+  `refresh_pivots` (all PivotTables or `pivots` by name) marking their caches to refresh when Excel opens the file
+  (Excel for Windows; Excel for Mac keeps the flag but does not refresh); `describe` of a workbook gives its
+  properties as a deck's does. Decks and workbooks now share one core-and-custom properties writer.
+
+### Changed
+
+- Every tool call checks its arguments with less work: a path such as `cells[4321].number` is written out only when
+  a refusal or a note names it, the arguments are no longer copied whole to keep them for a refusal or to read
+  them as the tool's types, and a call's dates classify each cell format once. On a made-up workbook, the CPU of a
+  5,000-cell call went from about 71 to 50 ms (`xlsx_write_table` appending to a table) and from about 144 to
+  102 ms (`xlsx_set_cells`). Refusals, notes and the cells written are as before.
+
+- `xlsx_format`'s AutoFilter now filters a column of booleans by a value list, as Excel does in en_US: `values: ["TRUE"]` (or `op: eq`, `value: "TRUE"`) keeps the TRUE cells and is written `<filter val="TRUE"/>`. It used to refuse booleans as `filter_unmeasured`; a comparison of a boolean (`gt`, `contains`, ...) is still refused, and the refusal now says to give the value list instead.
+
+- A page of `xlsx_read`, `xlsx_query` or a dataset read ends at a row's end: a row that does not fit after others
+  starts the next page whole. Only a row alone wider than a page is split between its cells, and says so
+  (`cut.cells`).
+- `describe`'s `more_columns` is always `{"count": n, "names": [...]}`: every name, or the first five when the
+  catalogue is tight. It was a list of names at some sizes and a number at others.
+
+### Fixed
+
+- A slide with drop shadows or 3-D bevels is drawn as PNG faster: resvg works a filter only as far beyond the canvas
+  as the canvas's pixels read it, and runs its blurs, lights and pixel-wise steps on several threads. The pixels are
+  unchanged.
+
+- Appending rows to an Excel table again and again (`xlsx_write_table` at `t:<table>`) no longer grows memory and
+  time with the table. The rows the writer makes share their element and attribute names and the heads of
+  elements without attributes. A sheet's rows are spliced into its data, so a version shares all but its last
+  chunk of rows with the one before. The row index each version carries is shared in chunks too. On a made-up
+  100,000 × 8 table grown in 5,000-cell calls, resident memory went from about 15 KB to 3 KB per row, and the CPU
+  of an append went from 150 ms near 10k rows and 230 ms near 100k to about 120 ms at both. Undo is exact as before.
+
+- `xlsx_format`'s refusal of an AutoFilter on a protected sheet named `allow auto_filter` as its second way out; it now names `allow autofilter`, the value `xlsx_manage_sheets` accepts.
+
+- `xlsx_write_table` now refuses the table name `RC` (it reads as an R1C1 reference), as Excel does: Excel for Mac refuses it in its Table Name box and asks to repair a file that holds it. The refusal says which name would do (`RC_`). Names like `T2`, `A1`, `R1C1` and `XFD1048576` were already refused this way; `XFE1`, `A1048577` and `AB` stay allowed, as Excel allows them.
+
+- Column widths are now checked against Excel for Mac for five default fonts (Calibri 11 and 14, Aptos 11, Arial 10, Times New Roman 12). `describe` and `xlsx_format`'s `width` now treat widths under one character as Excel does. Before, a stored width of 0.5 read back as 0; it now reads back as 0.27. A `width` of 0.5 is now stored as 1, as Excel stores it, where before it was stored as about 1.3. Wider columns were already right. They read and set as Excel for Mac does: in Calibri 11, a stored 9.33 reads back as 8.5. Notes and moved drawings now place a column that has no width and whose sheet has no `sheetFormatPr` at Excel's 10 characters, not 8. Widths follow the Mac's pixel unit (72 per inch). Excel for Windows' 96 per inch is not measured yet.
+
+- **Provenance and the application's datasets on the Rust host** (round 61, r61-hosted):
+  - The host reads a document's records of placed values through its format
+    (`HostSession.provenance`). A deck lists every frame's source record (a table's or a chart's,
+    from its tags part, or a chart part's own record) and the text facts still true in its
+    shapes and table cells, by shape address. A Word document lists its tables' and charts'
+    records, as before. A workbook keeps none.
+  - A dataset the application keeps that names an open document by handle alone takes that
+    document's kind and name from the host, and its head now when no version is given.
+
+- `xlsx_read` gives a cell's whole text, up to Excel's 32,767 characters: a text alone longer than a page comes in
+  parts, one a page, each with `from` and `length`, and `next_cursor` continues inside the text (`cut.continues`
+  names the cell). Every read gave the same prefix of about 11,500 characters before, and the call `cut.text`
+  suggested (`text_chars` as long as the text) gave that prefix again. `xlsx_query` and dataset reads page the same.
+- A declared table's rows under a merged group label (a merged area of one column in its data rows) read the
+  label's value, and `describe` flags it `merged_cells_filled`, as a detected region's always did. A read of the
+  sheet's cells as cells is as stored.
+
 ## 0.13.1 -- v2026.12.10
 
 ### Added

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pptx-agent"
-version = "0.2.0"
+version = "0.2.1"
 description = "PowerPoint decks for a model, as tool calls on the Rust core: the deck tools' definitions and format"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -26,7 +26,7 @@ classifiers = [
     "Topic :: Text Processing :: Markup :: XML",
 ]
 # Why each dependency, and why at its version: CONTRIBUTING.md, "Dependencies".
-dependencies = ["ooxml-edit>=0.130.1", "ooxml-core>=0.13.1"]
+dependencies = ["ooxml-edit>=0.130.2", "ooxml-core>=0.13.2"]
 
 [project.optional-dependencies]
 # docx-agent: tests/test_mixed.py holds a toolbox of decks and Word documents.  ruff: the

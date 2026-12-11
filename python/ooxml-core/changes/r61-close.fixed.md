@@ -1,2 +1,0 @@
-- `xlsx_format`'s refusal of an AutoFilter on a protected sheet named `allow auto_filter` as its second way out; it now names `allow autofilter`, the value `xlsx_manage_sheets` accepts.
-- The data tools' definitions (`data_open`, `data_query`, `data_profile`, `data_distinct`, `data_search`, `data_group`, `data_join`, `data_close`) now declare what the host already did: they name no document, and they cannot run inside `batch` or `read_batch`. What the model is sent does not change.

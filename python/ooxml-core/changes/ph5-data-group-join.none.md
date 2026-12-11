@@ -1,1 +1,0 @@
-ooxml-data gains groups with counts, sums, least and greatest values and means, and joins of a child table with its parent or of any two tables by key columns, of one export or two, inner or left (data toolset step 5, PR 2): unexposed until the data tools ship, so nothing in ooxml-core changes.

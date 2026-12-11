@@ -5,6 +5,19 @@ pptx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail.
 
+## 0.2.1 -- v2026.12.11
+
+### Added
+
+- Deck metadata can be cleared and read (round 61): `set_properties clear`, alt text and click links in
+  `ppt_read_slides` and `ppt_set_shape`, `replace_text` inside SmartArt, unused comment authors dropped.
+
+### Fixed
+
+- A slide with drop shadows or 3-D bevels is drawn as PNG faster: a filter is worked only as far beyond the slide as
+  the slide's pixels read it, and its blurs, lights and pixel-wise steps run on several threads. The pixels are
+  unchanged.
+
 ## 0.2.0 -- v2026.12.10
 
 ### Added

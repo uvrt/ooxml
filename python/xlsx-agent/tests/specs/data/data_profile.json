@@ -1,0 +1,33 @@
+{
+ "description": "Each column of an export's table: type, blanks, distinct values, min, max, and how it was read. Paged by column.",
+ "input_schema": {
+  "additionalProperties": false,
+  "properties": {
+   "columns": {
+    "description": "Only these columns. Default all.",
+    "items": {
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "cursor": {
+    "description": "next_cursor of the previous page, with the same call.",
+    "type": "string"
+   },
+   "export": {
+    "description": "An export (orders.csv, q3.zip/orders.csv).",
+    "type": "string"
+   },
+   "table": {
+    "description": "Table. Default root.",
+    "type": "string"
+   }
+  },
+  "required": [
+   "export"
+  ],
+  "type": "object"
+ },
+ "name": "data_profile",
+ "strict": false
+}

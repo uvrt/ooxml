@@ -4,6 +4,39 @@ Versions are those in `pyproject.toml`; none is published to PyPI yet. Each vers
 reaches `main` is tagged `v<version>` on the commit that brought it, from 0.62.0; the
 earlier ones were never tagged.
 
+## 0.130.2 -- v2026.12.11
+
+### Added
+
+- `ooxml_edit.tools.data.TOOLS`: the data tools, run on the Rust host. They query CSV, TSV, JSON and NDJSON exports,
+  alone or in a zip among other documents, without loading them into a workbook. Offer them with
+  `Toolbox(..., data_dir=folder)`, the folder their stores are built in; a toolbox given them without one is
+  refused. Register each export with `session.register_data(name, path)`: the model names it, never the path.
+  `describe` lists the session's exports.
+- The user's locale decides a column of the data tools that reads both ways only when the application gave one
+  (`Toolbox(locale=...)` or `session(locale=...)`), never by default.
+
+- `set_properties` takes `clear` (decks only: sent to a toolbox that serves decks), which first removes every
+  property naming the deck's people or origin.
+
+- `describe`'s shared definition has `max_tokens`, a workbook's token target (1,000 to 60,000; `kind_fields`: xlsx
+  only, so a deck or document toolbox is sent `describe` as before).
+
+- The shared `set_properties` takes, for workbooks only, `custom` (typed custom properties), `refresh_pivots` and
+  `pivots`; its definitions for documents and decks are unchanged (round 61).
+
+### Fixed
+
+- **`session.provenance(doc)` reads a deck's records on the Rust host** (round 61, r61-hosted).
+  It used to return `{}` for every deck. It now gives `{shape address: record}`, both live and
+  after a save and reopen, as pptx-agent 0.1's `Document.provenance()` did. Word is unchanged,
+  and a workbook keeps no records (`{}`).
+- **A dataset made from a hosted document can be kept with `DatasetEntry(id, dataset, doc="d1")`**
+  (round 61, r61-hosted), with no `source`. The host gives it the document's kind, name and
+  version, so `describe` lists it as current, not `closed`, and it goes stale when the document
+  changes. It is closed once the document closes, or when `doc` names no open document.
+  `session.entry(doc)` still refuses a hosted document, and its message now names this way out.
+
 ## 0.130.1 -- v2026.12.10
 
 ### Added

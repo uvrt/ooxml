@@ -1,0 +1,136 @@
+{
+ "description": "Group rows meeting every filter by column values: per group a count or measures. total: all groups.",
+ "input_schema": {
+  "additionalProperties": false,
+  "properties": {
+   "cursor": {
+    "description": "The previous page's next_cursor.",
+    "type": "string"
+   },
+   "export": {
+    "description": "An export (orders.csv, q3.zip/orders.csv).",
+    "type": "string"
+   },
+   "group_by": {
+    "description": "Default none: one group.",
+    "items": {
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "limit": {
+    "description": "Default 50, at most 500.",
+    "type": "integer"
+   },
+   "measures": {
+    "description": "Default count of rows.",
+    "items": {
+     "additionalProperties": false,
+     "properties": {
+      "column": {
+       "description": "None with count: rows.",
+       "type": "string"
+      },
+      "fn": {
+       "description": "sum, mean: numbers only.",
+       "enum": [
+        "count",
+        "sum",
+        "min",
+        "max",
+        "mean"
+       ],
+       "type": "string"
+      }
+     },
+     "required": [
+      "fn"
+     ],
+     "type": "object"
+    },
+    "type": "array"
+   },
+   "sort": {
+    "description": "By group_by or a measure (count, sum(amount)).",
+    "items": {
+     "additionalProperties": false,
+     "properties": {
+      "column": {
+       "description": "Column name.",
+       "type": "string"
+      },
+      "desc": {
+       "description": "Greatest first.",
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "column"
+     ],
+     "type": "object"
+    },
+    "type": "array"
+   },
+   "table": {
+    "description": "Table. Default root.",
+    "type": "string"
+   },
+   "where": {
+    "description": "Filters, as data_query's.",
+    "items": {
+     "additionalProperties": false,
+     "properties": {
+      "column": {
+       "description": "Column name.",
+       "type": "string"
+      },
+      "loose": {
+       "description": "Ignore case and white space.",
+       "type": "boolean"
+      },
+      "op": {
+       "description": "Operator.",
+       "enum": [
+        "eq",
+        "in",
+        "gte",
+        "lte",
+        "contains",
+        "contains_any",
+        "regex",
+        "blank",
+        "not_blank",
+        "is_true",
+        "is_false"
+       ],
+       "type": "string"
+      },
+      "value": {
+       "description": "Value.",
+       "type": "string"
+      },
+      "values": {
+       "description": "For in, contains_any.",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "column",
+      "op"
+     ],
+     "type": "object"
+    },
+    "type": "array"
+   }
+  },
+  "required": [
+   "export"
+  ],
+  "type": "object"
+ },
+ "name": "data_group",
+ "strict": false
+}

@@ -1,1 +1,0 @@
-ooxml-data's locale readings checked against Excel's CSV open (spaces around a number, a mark at either end of it, import rules 5); the module does not link ooxml-data yet, so ooxml-core is unchanged.

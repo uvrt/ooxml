@@ -18,7 +18,7 @@ The Python ``Workbook`` API of 0.1 is gone (CHANGELOG.md); its configuration ref
 
 from typing import Any
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 
 def __getattr__(name: str) -> Any:
