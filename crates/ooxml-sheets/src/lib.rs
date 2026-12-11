@@ -38,6 +38,8 @@ pub mod exact;
 pub mod formula;
 mod items;
 pub mod manage;
+pub mod notes;
+pub mod pivots;
 pub mod policy;
 mod read;
 pub mod redact;

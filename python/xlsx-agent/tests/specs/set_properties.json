@@ -1,0 +1,74 @@
+{
+ "description": "Set the title, author, language or subject property. Returns them all.",
+ "input_schema": {
+  "additionalProperties": false,
+  "properties": {
+   "author": {
+    "description": "Author.",
+    "type": "string"
+   },
+   "custom": {
+    "description": "Workbooks: custom properties set; one with no value removed.",
+    "items": {
+     "additionalProperties": false,
+     "properties": {
+      "bool": {
+       "type": "boolean"
+      },
+      "date": {
+       "description": "YYYY-MM-DD or YYYY-MM-DDThh:mm:ssZ.",
+       "type": "string"
+      },
+      "name": {
+       "type": "string"
+      },
+      "number": {
+       "type": "number"
+      },
+      "text": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "name"
+     ],
+     "type": "object"
+    },
+    "type": "array"
+   },
+   "doc": {
+    "description": "Document id.",
+    "type": "string"
+   },
+   "language": {
+    "description": "Editing language, e.g. en-US.",
+    "type": "string"
+   },
+   "pivots": {
+    "description": "With refresh_pivots: these PivotTables only, by name.",
+    "items": {
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "refresh_pivots": {
+    "description": "Workbooks: PivotTables refreshed when Excel opens the file (Excel for Windows; Mac keeps the flag); false: not.",
+    "type": "boolean"
+   },
+   "subject": {
+    "description": "Subject.",
+    "type": "string"
+   },
+   "title": {
+    "description": "Title.",
+    "type": "string"
+   }
+  },
+  "required": [
+   "doc"
+  ],
+  "type": "object"
+ },
+ "name": "set_properties",
+ "strict": false
+}

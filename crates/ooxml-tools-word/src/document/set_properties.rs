@@ -70,6 +70,14 @@ fn set(args: &SetProperties, editing: &Editing<'_>) -> Result<Done<Value>, ToolE
         )
         .at("clear"));
     }
+    if let Some(field) = args.workbook_only() {
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            format!("{field} is for workbooks; a document's set_properties sets title, author, subject or language"),
+            WayOut::call(try_call(args)),
+        )
+        .at(field));
+    }
     let given = given(args);
     if given.is_empty() {
         return Err(ToolError::refusal(

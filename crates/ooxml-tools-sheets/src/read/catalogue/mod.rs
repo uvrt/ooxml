@@ -13,6 +13,7 @@
 //! characters).
 
 mod gather;
+pub(crate) mod properties;
 
 pub(super) use self::gather::name_text;
 use self::gather::{gather, problem, Found, Gathered, Sampled, SAMPLE_ROWS};

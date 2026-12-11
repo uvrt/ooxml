@@ -19,6 +19,7 @@ pub mod merge;
 pub mod name;
 mod package;
 pub mod problems;
+pub mod properties;
 pub mod release;
 mod rels;
 pub mod write;

@@ -138,7 +138,7 @@ fn read_comments(root: &Element, threaded: &HashSet<Cell>) -> Vec<Comment> {
 
 /// A string item's text as 0.1's `item_text` reads it: its `t` children's and its runs' `t`
 /// joined, in order (a phonetic run left out), the `_xHHHH_` escapes decoded.
-fn item_text(item: &Element) -> String {
+pub(crate) fn item_text(item: &Element) -> String {
     let mut out = String::new();
     for child in item.child_elements() {
         if is_main(child, "t") {

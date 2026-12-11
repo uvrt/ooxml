@@ -1302,6 +1302,7 @@ version = "0.1.0"
 dependencies = [
  "ooxml-base",
  "ooxml-tools",
+ "serde_json",
 ]
 
 [[package]]

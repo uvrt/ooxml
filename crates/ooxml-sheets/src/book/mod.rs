@@ -28,6 +28,7 @@ mod tables;
 
 use crate::redact::Redaction;
 pub use calc::{Cache, Calculation, StaleReason};
+pub(crate) use comments::item_text as comments_item_text;
 pub use comments::Comment;
 pub(crate) use names::range_of;
 pub use names::{DefinedName, NotARange};

@@ -176,6 +176,9 @@ fn head(call: &BookCall<'_>) -> Map<String, Value> {
         // Every formula value reads cache "invalidated": said once, not per column.
         out.insert("cache".into(), Value::from("invalidated"));
     }
+    if let Some(properties) = super::properties::properties(book) {
+        out.insert("properties".into(), properties);
+    }
     if !call.policies.is_empty() {
         let shown: Vec<Value> = call.policies.iter().map(policy).collect();
         let writable = if shown.len() == 1 {
