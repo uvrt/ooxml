@@ -213,6 +213,14 @@ fn every_decision_used_is_registered_and_every_temporary_one_still_used() {
                 .map(|d| (d.to_owned(), name.clone())),
         );
     }
+    // the tool definitions a decision changed since the frozen ones (each library's facade test)
+    let changed = "crates/ooxml-oracle/changed-definitions.toml";
+    for line in std::fs::read_to_string(root().join(changed)).unwrap().lines() {
+        let line = line.split('#').next().unwrap_or_default();
+        if let Some((_, id)) = line.split_once('=') {
+            used.push((id.trim().trim_matches('"').to_owned(), changed.to_owned()));
+        }
+    }
     for (id, file) in &used {
         assert!(
             registered.iter().any(|d| &d.id == id),

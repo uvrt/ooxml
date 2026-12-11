@@ -1,4 +1,4 @@
-//! Owns: `xlsx_read`'s definition (xlsx-agent 0.1.43's, byte-equal).
+//! Owns: `xlsx_read`'s definition (xlsx-agent 0.1.43's, its paging said: round 61).
 //!
 //! Must not: hold a handler.
 

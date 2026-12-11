@@ -23,7 +23,7 @@ use ooxml_base::Cancel;
 use ooxml_opc::name::rels_for;
 use ooxml_slides::comments::{
     authors_parts, comments_part, legacy_part, locate, threads, with_reply, with_status, with_text, with_thread,
-    without_comment, Located, ShapeAnchor, Thread, Writing,
+    without_comment, without_unused_authors, Located, ShapeAnchor, Thread, Writing,
 };
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::{Deck, ShapeIndex, SlideEntry, SlidesError};
@@ -253,7 +253,13 @@ impl DeckEdit for CommentEditing<'_> {
         for (part, local) in &made.shapes {
             working.reads_shape(part, local);
         }
-        working.adopt(&package)?;
+        if made.removed.is_empty() {
+            working.adopt(&package)?;
+        } else {
+            // the authors no comment names any more go with the last of theirs (round 61)
+            let tidied = without_unused_authors(&package, &presentation, &slides).map_err(|e| internal(&e))?;
+            working.adopt_released(&tidied)?;
+        }
         *self.made.lock().unwrap_or_else(PoisonError::into_inner) = made;
         Ok(Value::Null)
     }

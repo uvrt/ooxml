@@ -823,16 +823,58 @@ def write_definitions(package: str) -> None:
         (folder / f"{name}.json").write_text(json.dumps(found, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+def changed_definitions(package: str) -> dict[str, str]:
+    """The tools a registered decision changed since ``package``'s frozen definitions, with that
+    decision (``changed-definitions.toml``, the list the facade tests read too)."""
+    import tomllib
+
+    with open(ORACLE / "changed-definitions.toml", "rb") as f:
+        return dict(tomllib.load(f).get(package.split("-")[0], {}))
+
+
+def _definition_name(definition: dict) -> str:
+    return definition.get("name") or definition.get("function", {}).get("name", "")
+
+
+def _without(value: Any, tools: dict[str, str]) -> Any:
+    """``value`` without ``tools``' definitions, at any depth (a provider's namespaces hold their
+    group's tools)."""
+    if isinstance(value, list):
+        return [_without(v, tools) for v in value if not (isinstance(v, dict) and _definition_name(v) in tools)]
+    if isinstance(value, dict):
+        return {k: _without(v, tools) for k, v in value.items()}
+    return value
+
+
+def _definitions_of(value: Any, tool: str) -> list:
+    """``tool``'s definitions in ``value``, at any depth."""
+    if isinstance(value, list):
+        return [d for v in value for d in _definitions_of(v, tool)]
+    if isinstance(value, dict):
+        own = [value] if _definition_name(value) == tool and value.get("type") != "namespace" else []
+        return own + [d for v in value.values() if isinstance(v, list) for d in _definitions_of(v, tool)]
+    return []
+
+
 def definitions_differ(package: str) -> list[str]:
-    """The providers whose definitions the reference gives otherwise than frozen."""
+    """The providers whose definitions the reference gives otherwise than frozen, the tools a
+    decision changed (``changed_definitions``) left out; and each such tool no provider gives
+    otherwise any more (a stale entry), as ``stale <tool>``."""
     folder = root_of(package) / "definitions"
+    changed = changed_definitions(package)
     out = []
+    differs: set[str] = set()
     for name, found in definitions(package).items():
         path = folder / f"{name}.json"
-        text = json.dumps(found, indent=1, ensure_ascii=False) + "\n"
-        if not path.exists() or path.read_text(encoding="utf-8") != text:
+        if not path.exists():
             out.append(name)
-    return out
+            continue
+        frozen = json.loads(path.read_text(encoding="utf-8"))
+        text = json.dumps(_without(found, changed), indent=1, ensure_ascii=False)
+        if text != json.dumps(_without(frozen, changed), indent=1, ensure_ascii=False):
+            out.append(name)
+        differs.update(t for t in changed if _definitions_of(found, t) != _definitions_of(frozen, t))
+    return out + [f"stale {t}" for t in sorted(set(changed) - differs)]
 
 
 # -- the command -------------------------------------------------------------------------------

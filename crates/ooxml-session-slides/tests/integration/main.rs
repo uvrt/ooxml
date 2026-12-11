@@ -8,6 +8,7 @@
 mod charts;
 mod common;
 mod deck;
+mod deck_metadata;
 mod embedded_faces;
 mod fallback_fonts;
 mod feed;

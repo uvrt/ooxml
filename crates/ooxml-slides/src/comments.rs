@@ -21,6 +21,8 @@ use crate::new_parts::{a, A, R};
 use crate::slide_list::without_comments;
 use crate::{ShapeIndex, SlideEntry, SlidesError};
 use ooxml_base::uuid::{braced_upper, uuid5};
+use ooxml_opc::name::rels_for;
+use ooxml_opc::release::{release, removed_keeping_layout, Released};
 use ooxml_opc::write::{unused_name, with_override, with_relationship};
 use ooxml_opc::Package;
 use ooxml_xml::owned::Owned;
@@ -300,6 +302,89 @@ fn thread(
         done: attr(node, "status") == Some("resolved"),
         replies,
         legacy: false,
+    }
+}
+
+/// `package` without the comment authors no comment on `slides` names any more, modern and
+/// legacy (each `authorId` of a thread, a reply or a legacy comment is a name): an authors
+/// part left listing none released with its relationship and content type, as a deck that
+/// never had a comment is (round 61: an uploaded deck keeps no name of its reviewers). What
+/// it decided on is in the [`Released`] (every slide's comments, the authors parts).
+///
+/// # Errors
+/// The package's error for a part it cannot read or write.
+pub fn without_unused_authors(
+    package: &Package,
+    presentation: &str,
+    slides: &[SlideEntry],
+) -> Result<Released, SlidesError> {
+    let mut out = Released {
+        package: package.clone(),
+        changed: BTreeSet::new(),
+        removed: BTreeSet::new(),
+        unreferenced: BTreeSet::new(),
+        read: BTreeSet::from([rels_for(presentation)]),
+        extensions: BTreeSet::new(),
+    };
+    // the ids each kind of comment names, read from every slide's comments
+    let (mut modern, mut legacy) = (BTreeSet::new(), BTreeSet::new());
+    for slide in slides {
+        out.read.insert(rels_for(&slide.part));
+        let parts = [
+            (comments_part(package, &slide.part)?, &mut modern),
+            (legacy_part(package, &slide.part)?, &mut legacy),
+        ];
+        for (part, named) in parts {
+            let Some(part) = part else { continue };
+            out.read.insert(part.clone());
+            author_ids(xml(package, &part)?.root(), named);
+        }
+    }
+    let named = [modern, legacy];
+    for ((rel_type, tag), named) in [(REL_AUTHORS, "author"), (REL_LEGACY_AUTHORS, "cmAuthor")]
+        .into_iter()
+        .zip(&named)
+    {
+        let Some(part) = related(&out.package, presentation, rel_type)? else {
+            continue;
+        };
+        out.read.insert(part.clone());
+        let tree = xml(&out.package, &part)?;
+        let unused = |e: &Element| local(e) == tag && attr(e, "id").is_none_or(|id| !named.contains(id));
+        if !elements(tree.root()).any(unused) {
+            continue;
+        }
+        if elements(tree.root()).any(|e| local(e) == tag && !unused(e)) {
+            let root = removed_keeping_layout(tree.root(), unused);
+            out.package = out.package.with_tree(&part, tree.with_root(Arc::new(root)))?;
+            out.changed.insert(part);
+            continue;
+        }
+        let ids: Vec<String> = out
+            .package
+            .relationships(presentation)?
+            .iter()
+            .filter(|r| r.rel_type == rel_type && r.target_part.as_deref() == Some(part.as_str()))
+            .map(|r| r.id.clone())
+            .collect();
+        let released = release(&out.package, presentation, &ids)?;
+        out.package = released.package;
+        out.changed.extend(released.changed);
+        out.removed.extend(released.removed);
+        out.unreferenced.extend(released.unreferenced);
+        out.read.extend(released.read);
+        out.extensions.extend(released.extensions);
+    }
+    Ok(out)
+}
+
+/// Every `authorId` in `root` (a thread's, each reply's; a legacy comment's).
+fn author_ids(root: &Element, out: &mut BTreeSet<String>) {
+    for element in elements(root) {
+        if let Some(id) = attr(element, "authorId") {
+            out.insert(id.to_owned());
+        }
+        author_ids(element, out);
     }
 }
 

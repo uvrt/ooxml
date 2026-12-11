@@ -19,7 +19,7 @@ use crate::read::outline::{related, REL};
 use crate::shapes::shape_at;
 use crate::text::Found;
 use ooxml_drawingml::diagram::{diagram_nodes, DiagramNode};
-use ooxml_drawingml::diagram_edit::{drawing_relationship, Diagram, DiagramError, Drawing};
+use ooxml_drawingml::diagram_edit::{drawing_relationship, Diagram, DiagramEdit, DiagramError, Drawing};
 use ooxml_opc::release::release;
 use ooxml_opc::Package;
 use ooxml_slides::new_parts::default_language;
@@ -27,7 +27,7 @@ use ooxml_slides::{reshape, ShapeIndex};
 use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_tools_shared::{EditSmartArt, SmartArtAction};
 use ooxml_xml::view::{child, local};
-use ooxml_xml::Element;
+use ooxml_xml::{Element, Tree};
 use serde_json::{json, Map, Value};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -78,41 +78,16 @@ struct SmartArtEditing<'a> {
 
 impl DeckEdit for SmartArtEditing<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
-        let internal = |e: &dyn std::fmt::Display| ToolError::internal(e.to_string(), WHERE);
         // the frame found again on the version this prepare runs on (another writer may have
         // taken it, or its slide, out since the call read the deck)
         let shape = &shape_at(working.deck(), &self.args.target, "target")?;
-        // the frame, read: the edit depends on its relationships
-        working.tree(&shape.part)?;
-        let package = working.package_now()?;
-        let data = diagram_part(&package, shape, &self.args.target)?;
-        let model = working.tree(&data)?;
-        let nodes = diagram_nodes(model.root()).map_err(|_| too_deep(self.address))?;
+        let opened = Opened::of(working, shape, &self.args.target)?;
+        let nodes = diagram_nodes(opened.model.root()).map_err(|_| too_deep(self.address))?;
         let chosen = match self.args.action {
             SmartArtAction::AddNode => None,
             _ => Some(self.node(&nodes)?),
         };
-        let relationship = drawing_relationship(model.root()).map(str::to_owned);
-        let drawing = match &relationship {
-            Some(id) => {
-                let target = package
-                    .relationships(&shape.part)
-                    .map_err(|e| internal(&e))?
-                    .get(id)
-                    .and_then(|r| r.target_part.clone())
-                    .filter(|p| package.has_part(p));
-                match target {
-                    Some(part) => Some((part.clone(), working.tree(&part)?)),
-                    None => None,
-                }
-            }
-            None => None,
-        };
-        let diagram = Diagram {
-            model: model.root(),
-            drawing: drawing.as_ref().map(|(_, tree)| &**tree.root()),
-            language: self.language,
-        };
+        let diagram = opened.diagram(self.language);
         let text = self.args.text.as_deref().unwrap_or_default();
         let made = match (self.args.action, chosen) {
             (SmartArtAction::SetText, Some(node)) => diagram.set_text(node, text),
@@ -126,20 +101,7 @@ impl DeckEdit for SmartArtEditing<'_> {
             None => nodes,
             Some(made) => {
                 let after = diagram_nodes(&made.model).map_err(|_| too_deep(self.address))?;
-                working.put(&data, model.with_root(Arc::new(made.model)));
-                match made.drawing {
-                    Drawing::Kept => {}
-                    Drawing::Patched(root) => {
-                        if let Some((part, tree)) = drawing {
-                            working.put(&part, tree.with_root(Arc::new(root)));
-                        }
-                    }
-                    Drawing::Dropped(id) => {
-                        let released =
-                            release(&working.package_now()?, &shape.part, &[id]).map_err(|e| internal(&e))?;
-                        working.adopt_released(&released)?;
-                    }
-                }
+                opened.written(working, shape, made)?;
                 after
             }
         };
@@ -206,6 +168,111 @@ impl SmartArtEditing<'_> {
             fill: vec!["text".to_owned()],
         }
     }
+}
+
+/// The SmartArt of a frame as an edit reads it: its data model and its cached drawing.
+struct Opened {
+    /// The data model's part and tree.
+    data: String,
+    model: Tree,
+    /// The cached drawing's part and tree, where the diagram has one.
+    drawing: Option<(String, Tree)>,
+}
+
+impl Opened {
+    /// The SmartArt in the frame `shape` (`target` as the call names it), read: the edit
+    /// depends on the frame's relationships, its data model and its drawing.
+    ///
+    /// # Errors
+    /// As [`diagram_part`].
+    fn of(working: &mut Working, shape: &Found, target: &str) -> Result<Opened, ToolError> {
+        let internal = |e: &dyn std::fmt::Display| ToolError::internal(e.to_string(), WHERE);
+        // the frame, read: the edit depends on its relationships
+        working.tree(&shape.part)?;
+        let package = working.package_now()?;
+        let data = diagram_part(&package, shape, target)?;
+        let model = working.tree(&data)?;
+        let drawing = match drawing_relationship(model.root()) {
+            Some(id) => {
+                let target = package
+                    .relationships(&shape.part)
+                    .map_err(|e| internal(&e))?
+                    .get(id)
+                    .and_then(|r| r.target_part.clone())
+                    .filter(|p| package.has_part(p));
+                match target {
+                    Some(part) => Some((part.clone(), working.tree(&part)?)),
+                    None => None,
+                }
+            }
+            None => None,
+        };
+        Ok(Opened { data, model, drawing })
+    }
+
+    /// The diagram to edit, new text marked `language`.
+    fn diagram<'d>(&'d self, language: &'d str) -> Diagram<'d> {
+        Diagram {
+            model: self.model.root(),
+            drawing: self.drawing.as_ref().map(|(_, tree)| &**tree.root()),
+            language,
+        }
+    }
+
+    /// `made` written: the data model, the cached drawing patched, or dropped with its
+    /// relationship, part and content type.
+    ///
+    /// # Errors
+    /// As [`Working::adopt_released`].
+    fn written(&self, working: &mut Working, shape: &Found, made: DiagramEdit) -> Result<(), ToolError> {
+        working.put(&self.data, self.model.with_root(Arc::new(made.model)));
+        match made.drawing {
+            Drawing::Kept => {}
+            Drawing::Patched(root) => {
+                if let Some((part, tree)) = &self.drawing {
+                    working.put(part, tree.with_root(Arc::new(root)));
+                }
+            }
+            Drawing::Dropped(id) => {
+                let released = release(&working.package_now()?, &shape.part, &[id])
+                    .map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
+                working.adopt_released(&released)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The text of node `node` (numbered depth first, from 0) of the SmartArt in the frame
+/// `shape` set to `text` as `edit_smartart` sets it (`replace_text` in a SmartArt node, round
+/// 61): the data model written, the cached drawing patched or dropped.
+///
+/// # Errors
+/// A diagram gone or too deep, a node it does not have.
+pub(crate) fn set_node_text(
+    working: &mut Working,
+    shape: &Found,
+    node: usize,
+    text: &str,
+    language: &str,
+) -> Result<(), ToolError> {
+    let address = format!("{}.{}", shape.sheet, shape.local);
+    let opened = Opened::of(working, shape, &address)?;
+    let nodes = diagram_nodes(opened.model.root()).map_err(|_| too_deep(&address))?;
+    let Some(chosen) = nodes.get(node) else {
+        return Err(ToolError::internal(format!("{address} has no node {node}"), WHERE));
+    };
+    let made = opened.diagram(language).set_text(chosen, text).map_err(|error| {
+        ToolError::refusal(
+            Refusal::Refused,
+            format!("{address}: {error}"),
+            WayOut::one(Value::from("describe")),
+        )
+    })?;
+    if let Some(made) = made {
+        opened.written(working, shape, made)?;
+    }
+    Ok(())
 }
 
 /// A diagram nested too deep to read (as reading it refuses it).

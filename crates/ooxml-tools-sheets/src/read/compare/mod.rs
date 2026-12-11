@@ -88,7 +88,7 @@ pub(crate) fn xlsx_compare(args: &XlsxCompare, call: &BookCall<'_>, _: &dyn Canc
     let items = items(&found);
     let total = items.len();
     let label = format!("{} and {}", call.doc, args.b);
-    let (start, _) = start_at(asked, args.cursor.as_deref(), &ident, (total, 1), Some(&label))?;
+    let start = start_at(asked, args.cursor.as_deref(), &ident, (total, 1), Some(&label))?.row;
     Ok(page(call, (&args.b, &found), &items, &ident, (start, total)))
 }
 

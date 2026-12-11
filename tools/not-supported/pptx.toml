@@ -25,10 +25,6 @@ cause = """a cell or node step under a shape that is no table (T2 D3: a table's 
 SmartArt nodes left to edit_smartart)"""
 
 [[not_supported]]
-form = "replace_text in a SmartArt node on a deck"
-cause = "replace_text matching text in a SmartArt node (T2 PR C2: nodes left to edit_smartart)"
-
-[[not_supported]]
 form = "* with a label holding characters newer than Unicode 15.0 on a deck"
 cause = """a label (find_by_title's title, ppt_edit_table's row or column label) whose loose match \
 needs characters newer than Unicode 15.0: ooxml_tools::fold::loose folds as pptx-agent 0.1's \

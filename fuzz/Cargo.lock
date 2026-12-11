@@ -758,6 +758,7 @@ dependencies = [
  "arrow-select",
  "blake3",
  "lz4_flex",
+ "ooxml-numfmt",
  "ruzstd",
  "serde",
  "serde_json",

@@ -10,8 +10,10 @@
 //! array blocks over the rows listed.
 //!
 //! Bounded as 0.1 bounded it: `limit` rows a page (50, at most 500), `max_chars` a page
-//! (24,000 at most), `text_chars` a text (2,000; one cell as far as the page holds); `cut`
-//! says what a page left out and `next_cursor` gives the next.
+//! (24,000 at most), `text_chars` a text (2,000; one cell's whole); `cut` says what a page
+//! left out and `next_cursor` gives the next. A page ends at a row's end; a row alone wider
+//! than a page is split between its cells (`cut.cells`), and a text alone longer than a page
+//! comes in parts, the cursor continuing inside it (`cut.continues`, [`page`]).
 //!
 //! A sheet's cells that one table's data rows hold are read as those rows (`held_by` says
 //! which; the first such read in the workbook's session says so once), or alone with
@@ -73,7 +75,7 @@ use ooxml_sheets::{Area, Cell};
 use ooxml_tools::{Done, Refusal, ToolError, TryCall, WayOut};
 use page::{counted, cut_room, text_cut, Filler, Giving, Shown, MARGIN};
 use serde_json::{Map, Value};
-use size::{cursor as cursor_of, parse_cursor, size, BadCursor};
+use size::{cursor_at, parse_cursor_at, size, At, BadCursor};
 
 /// The most rows a page holds.
 const READ_ROWS: usize = 500;
@@ -177,7 +179,7 @@ fn read(
     let at = start(call, args, found, total, width)?;
     let mut notes: Vec<String> = found.notes.clone();
     notes.extend(held.and_then(|held| rows_for_cells(call, held)));
-    let (mut data, names_cut) = head(call, args, found, (chars, at == (0, 0)), held)?;
+    let (mut data, names_cut) = head(call, args, found, (chars, at == At::default()), held)?;
     if found.area.is_none() && found.rows.as_ref().is_none_or(Vec::is_empty) {
         let mut done = Done::new(format!("{}: no cells to read", found.label));
         done.data = Some(Value::Object(data));
@@ -185,7 +187,7 @@ fn read(
         done.warnings = notes;
         return Ok(done);
     }
-    let page = Page::of(found, at.0, rows_limit);
+    let page = Page::of(found, at.row, rows_limit);
     let arguments = given(call.asked());
     let mut room = data.clone();
     let merges = args.merges == Some(true);
@@ -207,7 +209,7 @@ fn read(
     page.each_row(call, args, found, &mut |row| filler.push(&row))?;
     let filled = filler.filled();
     let (next, areas) = (page.next, page.areas);
-    let stop = filled.stop.or(next.map(|n| (at.0 + n, 0)));
+    let stop = filled.stop.or(next.map(|n| At::row(at.row + n)));
     data.insert(
         "rows".into(),
         Value::Array(filled.shown.iter().cloned().map(Value::Array).collect()),
@@ -221,21 +223,15 @@ fn read(
     }
     data.extend(found.extras(call, &covered(found, &areas, filled.shown.len()), merges)?);
     let shape = (total, width, names_cut);
-    let (cut, next_cursor) = cut_of(
-        found,
-        &filled,
-        stop,
-        shape,
-        (&arguments, limits.result_chars, &mut notes),
-    );
+    let (cut, next_cursor) = cut_of(found, &filled, stop, shape, &arguments);
     if let Some(cut) = cut {
         data.insert("cut".into(), cut);
     }
     let shown = filled.shown.len();
     let mut done = Done::new(summary(
         &found.label,
-        at.0 + 1,
-        at.0 + shown,
+        at.row + 1,
+        at.row + shown,
         total,
         next_cursor.is_some(),
     ));
@@ -267,32 +263,20 @@ fn annotations(call: &BookCall<'_>, args: &XlsxRead, found: &Found<'_>) -> Resul
     .map_err(|e| read_error(call, e))
 }
 
-/// What the page left out (`cut`: rows not given, cells of a split row, whether the page was
-/// full, the texts cut, the column names left out), and the next page's cursor.
+/// What the page left out (`cut`: rows not given, cells of a split row, the cell whose text
+/// continues, whether the page was full, the texts cut, the column names left out), and the
+/// next page's cursor.
 fn cut_of(
     found: &Found<'_>,
     filled: &page::Filled,
-    stop: Option<(usize, usize)>,
+    stop: Option<At>,
     (total, width, names_cut): (usize, usize, usize),
-    (arguments, most, notes): (&Map<String, Value>, usize, &mut Vec<String>),
+    arguments: &Map<String, Value>,
 ) -> (Option<Value>, Option<String>) {
-    let mut cut = Map::new();
-    let mut next_cursor = None;
-    if let Some((row, column)) = stop {
-        cut.insert("rows".into(), Value::from(total.saturating_sub(row)));
-        if column > 0 {
-            cut.insert("cells".into(), Value::from(width.saturating_sub(column)));
-        }
-        if filled.full {
-            cut.insert("chars".into(), Value::Bool(true));
-        }
-        next_cursor = Some(cursor_of(&found.token, row, column));
-    }
+    let mut cut = page::stopped(filled, stop, (total, width));
+    let next_cursor = stop.map(|at| cursor_at(&found.token, at));
     if !filled.cut_text.is_empty() {
-        cut.insert(
-            "text".into(),
-            text_cut(&filled.cut_text, &filled.shown, arguments, most, notes),
-        );
+        cut.insert("text".into(), text_cut(&filled.cut_text, &filled.shown, arguments));
     }
     if names_cut > 0 {
         cut.insert("column_names".into(), Value::from(names_cut));
@@ -549,27 +533,21 @@ fn covered(found: &Found<'_>, areas: &[Area], shown: usize) -> Vec<Area> {
     }
 }
 
-/// Where the page starts: the cursor's row and column, refused unless a page of this target
-/// gave it.
-fn start(
-    call: &BookCall<'_>,
-    args: &XlsxRead,
-    found: &Found<'_>,
-    rows: usize,
-    width: usize,
-) -> Result<(usize, usize), ToolError> {
+/// Where the page starts: the cursor's row, cell and character, refused unless a page of
+/// this target gave it.
+fn start(call: &BookCall<'_>, args: &XlsxRead, found: &Found<'_>, rows: usize, width: usize) -> Result<At, ToolError> {
     let Some(given) = args.cursor.as_deref().filter(|c| !c.is_empty()) else {
-        return Ok((0, 0));
+        return Ok(At::default());
     };
     let refused =
         |message: String| ToolError::refusal(Refusal::InvalidArguments, message, first_page(call.asked())).at("cursor");
-    match parse_cursor(given, &found.token) {
+    match parse_cursor_at(given, &found.token) {
         Err(BadCursor::Form) => Err(refused("cursor is not one this tool gave".into())),
         Err(BadCursor::Other) => Err(refused(format!(
             "cursor belongs to another target than {}",
             found.token
         ))),
-        Ok((row, column)) if row >= rows || column >= width.max(1) => {
+        Ok(At { row, column, .. }) if row >= rows || column >= width.max(1) => {
             Err(refused("cursor is past the end of the target".into()))
         }
         Ok(at) => Ok(at),

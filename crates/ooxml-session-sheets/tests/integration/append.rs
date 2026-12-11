@@ -177,3 +177,54 @@ fn a_target_or_rows_that_name_no_append_are_refused_in_01s_words() {
     assert_eq!(refused(&done), ("bad_value".into(), "rows".into(), json!(["t:Orders"])));
     assert_eq!(s.snapshot(&d).unwrap().number(), 0);
 }
+
+/// Made-up row `n` of `Orders`' three given columns: an item, a quantity and a price.
+fn order(n: usize) -> Value {
+    json!([{"text": format!("Item {n}")}, {"number": n % 7}, {"number": n as f64 / 4.0}])
+}
+
+/// Undo stays exact across many appends (r61-append): the versions now share their rows'
+/// chunks, so each one undo brings back must still save as it was saved.
+#[test]
+fn undo_and_redo_of_many_appends_bring_back_each_version_exactly() {
+    let (s, d) = opened(&[]);
+    let saved = |s: &Session| s.save(&d).unwrap();
+    let mut versions = vec![saved(&s)];
+    let appends = 12;
+    for n in 0..appends {
+        let rows: Vec<Value> = (n * 40..n * 40 + 40).map(order).collect();
+        let done = append(&s, &d, json!({"at": "t:Orders", "rows": rows}));
+        assert_eq!(done["ok"], json!(true), "{done}");
+        versions.push(saved(&s));
+    }
+    let undo = |s: &Session, redo: bool| {
+        let done = call(s, "undo", json!({"doc": d.to_string(), "redo": redo}));
+        assert_eq!(done["ok"], json!(true), "{done}");
+    };
+    for k in 1..=5 {
+        undo(&s, false);
+        assert!(saved(&s) == versions[appends - k], "undo {k}");
+    }
+    undo(&s, true);
+    assert!(saved(&s) == versions[appends - 4], "redo");
+    // a plain cell edit between appends, and undo back across it
+    let base = saved(&s);
+    let set = call(
+        &s,
+        "xlsx_set_cells",
+        json!({"doc": d.to_string(), "cells": [{"address": "Orders!H1", "number": 5}]}),
+    );
+    assert_eq!(set["ok"], json!(true), "{set}");
+    let edited = saved(&s);
+    let rows: Vec<Value> = (900..940).map(order).collect();
+    assert_eq!(
+        append(&s, &d, json!({"at": "t:Orders", "rows": rows}))["ok"],
+        json!(true)
+    );
+    undo(&s, false);
+    assert!(saved(&s) == edited, "the append undone");
+    undo(&s, false);
+    assert!(saved(&s) == base, "the cell edit undone");
+    undo(&s, false);
+    assert!(saved(&s) == versions[appends - 5], "an append before it undone");
+}

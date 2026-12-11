@@ -219,7 +219,7 @@
  },
  {
   "name": "xlsx_read",
-  "description": "Cells by address, typed, row by row, each with its address; paged. Options add number formats, formula text (f), comments, hyperlinks, merged areas. cut says what a page left out; pass next_cursor back for more.",
+  "description": "Cells by address, typed, row by row, each with its address; paged, a page ending at a row's end (a row wider than a page goes on in the next: cut.cells; a text longer than a page comes in parts, each with from and length). Options add number formats, formula text (f), comments, hyperlinks, merged areas. cut says what a page left out; pass next_cursor back for more.",
   "input_schema": {
    "type": "object",
    "properties": {

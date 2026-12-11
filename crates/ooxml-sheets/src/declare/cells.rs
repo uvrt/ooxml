@@ -1,5 +1,5 @@
 //! Owns: the cells declaring tables reads ([`SheetCells`]): each sheet read once, in one
-//! pass, its cells that hold something kept by row, and its used range; and the sheet globs
+//! pass, its cells that hold something kept by row, its used range and its merged areas; and the sheet globs
 //! of a declaration ([`globbed`], Python's `fnmatch.fnmatchcase`).
 //!
 //! Must not: keep cells past the declaration (they are dropped with it).
@@ -9,12 +9,13 @@ use crate::cells::{read_cells, ReadSettings, TypedCell, ValueType};
 use crate::{Area, SheetsError, Workbook};
 use std::collections::{BTreeMap, HashMap};
 
-/// One sheet's cells that hold a value or a formula, by row, each row by column; and its
-/// used range.
+/// One sheet's cells that hold a value or a formula, by row, each row by column; its used
+/// range and its merged areas.
 #[derive(Debug, Default)]
 pub(crate) struct SheetCells {
     rows: BTreeMap<u32, Vec<TypedCell>>,
     pub(crate) used: Option<Area>,
+    pub(crate) merges: Vec<Area>,
 }
 
 impl SheetCells {
@@ -91,7 +92,11 @@ impl<'a> Reader<'a> {
                 cells.sort_by_key(|c| c.cell.column);
                 cells.dedup_by_key(|c| c.cell.column);
             }
-            slot.insert(SheetCells { rows, used: facts.used });
+            slot.insert(SheetCells {
+                rows,
+                used: facts.used,
+                merges: facts.merges,
+            });
         }
         Ok(self.read.get(&sheet.name).map_or(&self.empty, |s| s))
     }

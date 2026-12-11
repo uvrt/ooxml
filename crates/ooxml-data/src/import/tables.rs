@@ -10,6 +10,11 @@
 //! `<child>.value`, counted in `value#items`. Arrays are always tables and scalars always
 //! columns, so a path that is an array in one record and a scalar in another has both: the
 //! column `a.b` and the table `root.a.b`. Null, a missing key and `""` are blank.
+//!
+//! A delimited export's column whose cells are all JSON objects or arrays ([`super::cells`])
+//! is expanded the same way, with its name as the path: `props` holding `{"a": 1}` is the
+//! column `props.a`, `tags` holding `[1, 2]` is the table `root.tags` and the count column
+//! `tags#items`. Its other columns are kept as they are, in their places.
 
 use super::infer::Cell;
 use super::{limit_at, Sink};
@@ -71,6 +76,49 @@ impl Columns {
         self.roles.push(role);
         k
     }
+
+    /// Adds the column `name`, as it is (`header`: as the export wrote it): its index, or
+    /// the index of the column that has the name already.
+    fn push(&mut self, name: &str, header: Option<String>, role: Option<Role>) -> Result<usize, usize> {
+        let k = self.names.len();
+        if let Some(&other) = self.by_path.get(name) {
+            return Err(other);
+        }
+        self.by_path.insert(name.to_owned(), k);
+        self.names.push(name.to_owned());
+        self.headers.push(header);
+        self.roles.push(role);
+        Ok(k)
+    }
+}
+
+/// A root column `name` of an expanded delimited export added (`added`), or refused for a
+/// name the root's column `other` has: where. The new column came from the export's column
+/// `k` (expanded when `json`), and each root column so far from the export's column `from`.
+fn collided(
+    added: Result<usize, usize>,
+    name: &str,
+    (k, json): (usize, bool),
+    from: &[usize],
+    names: &[String],
+) -> Result<(), DataError> {
+    let Err(other) = added else { return Ok(()) };
+    let first = from.get(other).copied().unwrap_or(k);
+    // The refusal is the expanded column's: the new one, or else the one before it.
+    let (expanded, other) = if json { (k, first) } else { (first, k) };
+    let named = |k: usize| names.get(k).map_or("", String::as_str);
+    let why = format!(
+        "the JSON in this column makes the column {name:?}, which the column {:?} (column {}) is or makes \
+         too: rename one of them in the export",
+        named(other),
+        other + 1
+    );
+    let at = Location {
+        column: Some(expanded + 1),
+        name: Some(named(expanded).to_owned()),
+        ..Location::default()
+    };
+    Err(DataError::malformed(at, why))
 }
 
 /// One table.
@@ -83,6 +131,22 @@ pub(crate) struct Table {
     children: HashMap<String, usize>,
 }
 
+/// Where a delimited export's column goes, once one of its columns is expanded.
+enum CsvColumn {
+    /// Kept: the root's column.
+    Plain(usize),
+    /// Expanded: its JSON cells are flattened under its name.
+    Json(String),
+}
+
+/// Where a root column of an expanded delimited export comes from: a column of the export
+/// (from 0), or the root column of the `n`th expansion.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Source {
+    Plain(usize),
+    Json(usize, usize),
+}
+
 /// An export's tables, the root first and each parent before its children, and the rows
 /// each has been given in the current pass.
 pub(crate) struct Tables {
@@ -92,6 +156,9 @@ pub(crate) struct Tables {
     /// The second pass: no table or column is added.
     pub(crate) frozen: bool,
     rows: Vec<u64>,
+    /// A delimited export with expanded columns: where each of its columns goes (empty: its
+    /// columns are the root's).
+    csv: Vec<CsvColumn>,
 }
 
 impl Default for Tables {
@@ -107,6 +174,7 @@ impl Default for Tables {
             data_columns: 0,
             frozen: false,
             rows: Vec::new(),
+            csv: Vec::new(),
         }
     }
 }
@@ -143,10 +211,165 @@ impl Tables {
         }
     }
 
-    /// The root's next row of a delimited export.
-    pub(crate) fn root_row(&mut self, at: &Location, cells: &[Cell<'_>], sink: &mut dyn Sink) -> Result<(), DataError> {
-        self.next_row(0);
-        sink.row(0, self, at, cells)
+    /// The fields a record of a delimited export has: its header's.
+    pub(crate) fn csv_width(&self) -> usize {
+        match self.csv.len() {
+            0 => self.root_names().len(),
+            n => n,
+        }
+    }
+
+    /// The delimited export's expanded columns: each one's place (from 1) and name.
+    pub(crate) fn expanded(&self) -> Vec<(usize, String)> {
+        let json = self.csv.iter().enumerate();
+        json.filter_map(|(k, column)| match column {
+            CsvColumn::Json(name) => Some((k + 1, name.clone())),
+            CsvColumn::Plain(_) => None,
+        })
+        .collect()
+    }
+
+    /// The root's next row of a delimited export (with its expanded columns' rows).
+    pub(crate) fn root_row(
+        &mut self,
+        at: &Location,
+        cells: &[Cell<'_>],
+        limits: &Limits,
+        sink: &mut dyn Sink,
+    ) -> Result<(), DataError> {
+        if self.csv.is_empty() {
+            self.next_row(0);
+            return sink.row(0, self, at, cells);
+        }
+        let changed = || DataError::Invalid("the export changed while it was imported".into());
+        let mut values = Vec::new();
+        for (k, (column, cell)) in self.csv.iter().zip(cells).enumerate() {
+            if let (CsvColumn::Json(_), Cell::Raw(text)) = (column, cell) {
+                if !text.is_empty() {
+                    values.push((k, serde_json::from_str::<Value>(text).map_err(|_| changed())?));
+                }
+            }
+        }
+        let width = self.root_names().len();
+        let mut row = Row {
+            cells: vec![Cell::Blank; width],
+            set: vec![false; width],
+        };
+        for (column, cell) in self.csv.iter().zip(cells) {
+            if let CsvColumn::Plain(k) = column {
+                if let (Some(slot), Some(set)) = (row.cells.get_mut(*k), row.set.get_mut(*k)) {
+                    (*slot, *set) = (cell.clone(), true);
+                }
+            }
+        }
+        let mut record = Record { at, limits, sink };
+        let (mut arrays, mut path) = (Vec::new(), String::new());
+        for (k, value) in &values {
+            path.clear();
+            if let Some(CsvColumn::Json(name)) = self.csv.get(*k) {
+                path.push_str(name);
+            }
+            self.value(0, &mut path, value, &mut row, &mut arrays, &mut record)?;
+        }
+        self.finish(0, &row, arrays, &mut record)
+    }
+
+    /// A delimited export's JSON cell `value` (an object or an array), as the root's row of
+    /// a column `name` would expand it: the rows of the tables of the column alone.
+    pub(crate) fn json_cell(
+        &mut self,
+        name: &str,
+        value: &Value,
+        at: &Location,
+        limits: &Limits,
+        sink: &mut dyn Sink,
+    ) -> Result<(), DataError> {
+        let width = self.root_names().len();
+        let mut row = Row {
+            cells: vec![Cell::Blank; width],
+            set: vec![false; width],
+        };
+        let mut record = Record { at, limits, sink };
+        let (mut arrays, mut path) = (Vec::new(), name.to_owned());
+        self.value(0, &mut path, value, &mut row, &mut arrays, &mut record)?;
+        self.finish(0, &row, arrays, &mut record)
+    }
+
+    /// The root's columns replaced as `subs` expand the delimited export's columns (each
+    /// one's place from 0, and the tables its JSON cells made alone), and their tables added
+    /// after the root's: where each root column comes from. An expanded name that another
+    /// column has, or an export past `max_columns` or `max_tables` with them, is refused,
+    /// with where.
+    pub(crate) fn expand(&mut self, subs: Vec<(usize, Tables)>, limits: &Limits) -> Result<Vec<Source>, DataError> {
+        let old = match self.list.first_mut() {
+            Some(root) => std::mem::take(&mut root.columns),
+            None => return Err(DataError::Invalid("no root table".into())),
+        };
+        let mut columns = Columns::default();
+        let mut children = HashMap::new();
+        let (mut sources, mut csv, mut from) = (Vec::new(), Vec::new(), Vec::new());
+        // Every column of the export counts one until it is expanded.
+        let (mut data_columns, mut tables) = (old.names.len() as u64, 1u64);
+        let mut subs = subs.into_iter().enumerate().peekable();
+        for (k, name) in old.names.iter().enumerate() {
+            let Some((n, (_, sub))) = subs.next_if(|(_, (place, _))| *place == k) else {
+                csv.push(CsvColumn::Plain(columns.names.len()));
+                let header = old.headers.get(k).cloned().flatten();
+                collided(columns.push(name, header, None), name, (k, false), &from, &old.names)?;
+                sources.push(Source::Plain(k));
+                from.push(k);
+                continue;
+            };
+            let at = Location {
+                column: Some(k + 1),
+                name: Some(name.clone()),
+                ..Location::default()
+            };
+            csv.push(CsvColumn::Json(name.clone()));
+            let mut list = sub.list.into_iter();
+            let Some(sub_root) = list.next() else {
+                return Err(DataError::Invalid("an expansion with no root".into()));
+            };
+            let sub_columns = &sub_root.columns;
+            for (j, (column, role)) in sub_columns.names.iter().zip(&sub_columns.roles).enumerate() {
+                collided(columns.push(column, None, *role), column, (k, true), &from, &old.names)?;
+                sources.push(Source::Json(n, j));
+                from.push(k);
+            }
+            // Its tables are named by the column's own path: only another expanded column's
+            // can have their names.
+            let base = self.list.len() - 1;
+            let place = |t: usize| if t == 0 { 0 } else { base + t };
+            for table in list {
+                if self.list.iter().any(|t| t.name == table.name) {
+                    let why = format!(
+                        "the JSON in this column makes the table {:?}, which the JSON of an expanded column \
+                         before it makes too: rename one of the columns in the export",
+                        table.name
+                    );
+                    return Err(DataError::malformed(at, why));
+                }
+                self.list.push(Table {
+                    parent: table.parent.map(place),
+                    children: table.children.into_iter().map(|(p, c)| (p, place(c))).collect(),
+                    ..table
+                });
+                tables += 1;
+            }
+            children.extend(sub_root.children.into_iter().map(|(p, c)| (p, place(c))));
+            data_columns = data_columns - 1 + sub.data_columns;
+            if data_columns > limits.max_columns {
+                return Err(super::limit_at("max_columns", limits.max_columns, data_columns, at));
+            }
+            if tables > limits.max_tables {
+                return Err(super::limit_at("max_tables", limits.max_tables, tables, at));
+            }
+        }
+        if let Some(root) = self.list.first_mut() {
+            (root.columns, root.children) = (columns, children);
+        }
+        (self.data_columns, self.csv) = (data_columns, csv);
+        Ok(sources)
     }
 
     /// The row number the table `t` gives next, counted.
@@ -210,14 +433,39 @@ impl Tables {
         }
         let mut arrays = Vec::new();
         let mut path = String::new();
-        match value {
-            Value::Object(map) => self.flatten(t, map, &mut path, &mut row, &mut arrays, record)?,
-            Value::Array(items) => {
-                path.push_str("value");
-                self.array(t, &mut path, items, &mut row, &mut arrays, record)?;
-            }
-            scalar => self.put(t, "value", scalar_cell(scalar), None, &mut row, record)?,
+        if !matches!(value, Value::Object(_)) {
+            path.push_str("value");
         }
+        self.value(t, &mut path, value, &mut row, &mut arrays, record)?;
+        self.finish(t, &row, arrays, record)
+    }
+
+    /// `value` at `path` into `row` of the table `t`: an object's fields, an array's count
+    /// (its items into `arrays`), or a scalar.
+    fn value<'v>(
+        &mut self,
+        t: usize,
+        path: &mut String,
+        value: &'v Value,
+        row: &mut Row<'v>,
+        arrays: &mut Vec<(usize, &'v Vec<Value>)>,
+        record: &mut Record<'_, '_>,
+    ) -> Result<(), DataError> {
+        match value {
+            Value::Object(map) => self.flatten(t, map, path, row, arrays, record),
+            Value::Array(items) => self.array(t, path, items, row, arrays, record),
+            scalar => self.put(t, path, scalar_cell(scalar), None, row, record),
+        }
+    }
+
+    /// `row` given to the sink as the table `t`'s next, then the rows of `arrays`' items.
+    fn finish(
+        &mut self,
+        t: usize,
+        row: &Row<'_>,
+        arrays: Vec<(usize, &Vec<Value>)>,
+        record: &mut Record<'_, '_>,
+    ) -> Result<(), DataError> {
         let number = self.next_row(t);
         record.sink.row(t, self, record.at, &row.cells)?;
         for (child, items) in arrays {
@@ -244,11 +492,7 @@ impl Tables {
                 path.push('.');
             }
             path.push_str(key);
-            match value {
-                Value::Object(inner) => self.flatten(t, inner, path, row, arrays, record)?,
-                Value::Array(items) => self.array(t, path, items, row, arrays, record)?,
-                scalar => self.put(t, path, scalar_cell(scalar), None, row, record)?,
-            }
+            self.value(t, path, value, row, arrays, record)?;
             path.truncate(len);
         }
         Ok(())

@@ -11,21 +11,24 @@
 //! columns written; the reply as 0.1's (`count`, the blocks changed, a
 //! warning when nothing matched here but a layout or master has it).
 //!
-//! The form not ported yet is refused as waiting: a match in a SmartArt node.
+//! A match in a SmartArt node is replaced there (round 61), as `edit_smartart` sets a node's
+//! text: the data model written, the cached drawing patched (PowerPoint draws it again).
 //!
 //! Must not: write the deck but through the editor it is handed, or search a version but the
 //! one its edit runs on.
 
 use super::cells::cell_step;
 use super::facts::{forget_cells, replaced_at, Spot};
-use super::{notes_text, resolve, text_address, waiting_form, write_cell_text, write_notes, write_text, Found};
+use super::{notes_text, resolve, text_address, write_cell_text, write_notes, write_text, Found};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
 use crate::read::find_text::{context, literal_matches};
 use crate::read::markdown::escape_warning;
 use crate::read::outline::{text_blocks, Scope, TextBlock};
 use crate::read::read_slides::slide_numbers;
+use crate::smartart::set_node_text;
 use ooxml_base::pyfmt::repr_str;
+use ooxml_slides::new_parts::default_language;
 use ooxml_slides::Deck;
 use ooxml_tools::pyre::PyRegex;
 use ooxml_tools::written::Written;
@@ -181,6 +184,8 @@ enum Target {
     Shape(Found, Option<(usize, usize)>),
     /// A slide's speaker notes.
     Notes(u32),
+    /// A SmartArt frame's node, numbered depth first from 0.
+    Node(Found, usize),
 }
 
 impl DeckEdit for ReplaceEdit<'_> {
@@ -292,6 +297,12 @@ fn write_targets(working: &mut Working, targets: &[Rewrite<'_>], language: &str)
                 // the notes take the values but keep no facts
                 write_notes(working, *slide, text, language)?;
             }
+            Target::Node(found, node) => {
+                // new text marked as edit_smartart marks it: the deck's language, else the call's
+                let presentation = working.deck().presentation().to_owned();
+                let marked = default_language(&working.package_now()?, &presentation, Some(language));
+                set_node_text(working, found, *node, text, &marked)?;
+            }
         }
     }
     forget_cells(working, &cells)?;
@@ -301,10 +312,17 @@ fn write_targets(working: &mut Working, targets: &[Rewrite<'_>], language: &str)
 /// Where `block` is written: its shape (checked as served) or cell, or its slide's notes.
 ///
 /// # Errors
-/// `not_supported` for a SmartArt node; as [`resolve`].
+/// As [`resolve`].
 fn target_of(deck: &Deck, block: &TextBlock) -> Result<Target, ToolError> {
     let (shape, cell) = match block.kind {
-        "smartart" => return Err(waiting_form(TOOL, "in a SmartArt node")),
+        "smartart" => {
+            let (shape, node) = block
+                .address
+                .split_once("/node")
+                .and_then(|(shape, n)| Some((shape, n.parse().ok()?)))
+                .ok_or_else(|| ToolError::internal(format!("SmartArt node at {}", block.address), TOOL))?;
+            return Ok(Target::Node(resolve(deck, shape, "find")?, node));
+        }
         "notes" => {
             let slide = block
                 .address

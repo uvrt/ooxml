@@ -1,5 +1,5 @@
 {
- "description": "Change shapes' position, size, rotation, flips, fill, gradient, outline, geometry or name; only the fields given change. Text and frames: ppt_set_text, ppt_format_text.",
+ "description": "Change shapes' position, size, rotation, flips, fill, gradient, outline, geometry, name, alt text or click link; only the fields given change. Text and frames: ppt_set_text, ppt_format_text.",
  "input_schema": {
   "additionalProperties": false,
   "properties": {
@@ -33,6 +33,14 @@
         "type": "object"
        },
        "type": "array"
+      },
+      "alt_text": {
+       "description": "Alt text; \"\" removes.",
+       "type": "string"
+      },
+      "alt_title": {
+       "description": "Alt text title; \"\" removes.",
+       "type": "string"
       },
       "fill": {
        "description": "Colour, none or inherit.",
@@ -128,6 +136,10 @@
         }
        },
        "type": "object"
+      },
+      "link": {
+       "description": "Click hyperlink URL; \"\" removes.",
+       "type": "string"
       },
       "name": {
        "type": "string"

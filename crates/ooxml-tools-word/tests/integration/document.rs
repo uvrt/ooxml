@@ -69,6 +69,7 @@ fn args() -> SetProperties {
         author: None,
         language: None,
         subject: None,
+        clear: None,
     }
 }
 

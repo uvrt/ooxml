@@ -2,6 +2,8 @@
 //! language and subject core properties set through the edit core's
 //! [`SetCoreProperties`], and the four read back.
 //!
+//! `clear` is a deck's: refused here, with the call that sets each property instead.
+//!
 //! Must not: set the dates or the revision (the tool takes none).
 
 use crate::review::{edit_refusal, stopped, Editing};
@@ -54,6 +56,20 @@ pub fn set_properties(args: &SetProperties, editing: &Editing<'_>) -> ToolResult
 
 fn set(args: &SetProperties, editing: &Editing<'_>) -> Result<Done<Value>, ToolError> {
     stopped(editing.cancel)?;
+    if args.clear == Some(true) {
+        // (a deck's: a document's properties are set one by one)
+        let mut without = try_call(args);
+        for name in ["title", "author", "subject"] {
+            without.arguments.insert(name.into(), Value::from(""));
+        }
+        without.fill = vec!["title".into(), "author".into(), "subject".into()];
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            "clear is for decks; set a document's title, author or subject to \"\" instead",
+            WayOut::call(without),
+        )
+        .at("clear"));
+    }
     let given = given(args);
     if given.is_empty() {
         return Err(ToolError::refusal(

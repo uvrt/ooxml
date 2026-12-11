@@ -98,14 +98,28 @@ impl Strings {
     /// tree, in a single splice before the first `extLst` (else last).
     pub(crate) fn root(&mut self) -> &Arc<Element> {
         if !self.appended.is_empty() {
-            let at = places(&self.root, "extLst")
-                .next()
-                .map_or(self.root.children().len(), |(i, _)| i);
-            let mut children: Vec<Node> = self.root.children().iter().cloned().collect();
-            children.splice(at..at, std::mem::take(&mut self.appended));
-            self.root = Arc::new(self.root.with_children(ooxml_xml::Children::from_vec(children)));
+            let at = self.extensions_at();
+            let children = self.root.children();
+            // spliced, so the table shares all but its last chunk with the version before
+            if let Some(spliced) = children.splice(at..at, std::mem::take(&mut self.appended)) {
+                self.root = Arc::new(self.root.with_children(spliced));
+            }
         }
         &self.root
+    }
+
+    /// The place of the table's first `extLst` (else its end). The schema puts it last: where
+    /// the last element is an item, the end, found from the end without passing over the
+    /// items; else the first `extLst`, scanned for.
+    fn extensions_at(&self) -> usize {
+        let children = self.root.children();
+        let last = (0..children.len())
+            .rev()
+            .find_map(|i| children.get(i).and_then(Node::as_element).map(|e| (i, e)));
+        match last {
+            Some((_, e)) if e.name().is(Some(crate::SML_NS), "si") => children.len(),
+            _ => places(&self.root, "extLst").next().map_or(children.len(), |(i, _)| i),
+        }
     }
 
     /// The element new items and runs take their namespaces from (the root, its items aside).

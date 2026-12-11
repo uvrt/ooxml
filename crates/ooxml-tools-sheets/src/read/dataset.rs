@@ -7,8 +7,8 @@
 //!
 //! Must not: read a workbook, or keep or change a dataset.
 
-use super::page::{cut_room, fill, text_cut, Filled, Giving, ReadValue, MARGIN};
-use super::size::{cursor as cursor_of, parse_cursor, size, BadCursor};
+use super::page::{cut_room, fill, stopped, text_cut, Filled, Giving, ReadValue, MARGIN};
+use super::size::{cursor as cursor_of, cursor_at, parse_cursor_at, size, At, BadCursor};
 use super::{address_error, first_page, given, Annotations, READ_ROWS, TEXT_SHOWN};
 use crate::args::XlsxRead;
 use crate::call::Asked;
@@ -185,7 +185,7 @@ pub(crate) fn read_dataset(
     room.insert("cut".into(), cut_room(&arguments));
     let budget = big(chars) - big(MARGIN) - big(size(&Value::Object(room))) - 80;
     let order = selection.order();
-    let page: Vec<usize> = order.iter().skip(at.0).take(rows_limit).copied().collect();
+    let page: Vec<usize> = order.iter().skip(at.row).take(rows_limit).copied().collect();
     let sources = (args.sources == Some(true)).then_some(SOURCES_SHOWN);
     let values = page_values(&table, &page, &selection.offsets, sources);
     let cap = wanted(args.text_chars).or(if selection.kind == Kind::Value {
@@ -197,24 +197,19 @@ pub(crate) fn read_dataset(
     let filled = fill(values, at, budget, &plain(&annotations), cap);
     let stop = filled
         .stop
-        .or_else(|| (at.0 + page.len() < order.len()).then_some((at.0 + page.len(), 0)));
+        .or_else(|| (at.row + page.len() < order.len()).then_some(At::row(at.row + page.len())));
     data.insert(
         "rows".into(),
         Value::Array(filled.shown.iter().cloned().map(Value::Array).collect()),
     );
-    let (cut, next_cursor) = cut_of(
-        &filled,
-        (stop, total, width),
-        &token,
-        (&arguments, limits.result_chars, &mut warnings),
-    );
+    let (cut, next_cursor) = cut_of(&filled, (stop, total, width), &token, &arguments);
     if !cut.is_empty() {
         data.insert("cut".into(), Value::Object(cut));
     }
     let shown = filled.shown.len();
     let mut done = Done::new(summary(
         &selection.text,
-        (at.0 + 1, at.0 + shown, total),
+        (at.row + 1, at.row + shown, total),
         next_cursor.is_some(),
         named.entry.stale,
     ));
@@ -228,27 +223,14 @@ pub(crate) fn read_dataset(
 /// What a page left out (`cut`) and the cursor of the next page.
 fn cut_of(
     filled: &Filled,
-    (stop, total, width): (Option<(usize, usize)>, usize, usize),
+    (stop, total, width): (Option<At>, usize, usize),
     token: &str,
-    (arguments, chars, warnings): (&Map<String, Value>, usize, &mut Vec<String>),
+    arguments: &Map<String, Value>,
 ) -> (Map<String, Value>, Option<String>) {
-    let mut cut = Map::new();
-    let mut next_cursor = None;
-    if let Some((row, column)) = stop {
-        cut.insert("rows".into(), Value::from(total.saturating_sub(row)));
-        if column > 0 {
-            cut.insert("cells".into(), Value::from(width.saturating_sub(column)));
-        }
-        if filled.full {
-            cut.insert("chars".into(), Value::Bool(true));
-        }
-        next_cursor = Some(cursor_of(token, row, column));
-    }
+    let mut cut = stopped(filled, stop, (total, width));
+    let next_cursor = stop.map(|at| cursor_at(token, at));
     if !filled.cut_text.is_empty() {
-        cut.insert(
-            "text".into(),
-            text_cut(&filled.cut_text, &filled.shown, arguments, chars, warnings),
-        );
+        cut.insert("text".into(), text_cut(&filled.cut_text, &filled.shown, arguments));
     }
     (cut, next_cursor)
 }
@@ -419,7 +401,7 @@ fn value_sources(
     let every = source_units(&table.cell_sources(position, offset));
     let total = every.len();
     let token = format!("{} sources", selection.text);
-    let (start, _) = start(asked, cursor, &token, total.max(1), 1)?;
+    let start = start(asked, cursor, &token, total.max(1), 1)?.row;
     data.insert(
         "value".into(),
         Value::Object(table.value(position, offset, None).json()),
@@ -480,40 +462,34 @@ fn sources_room() -> Value {
                     "call": {"target": format!("d:{}", "x".repeat(40)), "text_chars": 100_000}}})
 }
 
-/// Where a page starts: the cursor's row and column, refused unless a page of `token` gave it
-/// (0.1's `_read_cursor`); `label` names a query's target in the refusal.
+/// Where a page starts: the cursor's row, cell and character, refused unless a page of
+/// `token` gave it (0.1's `_read_cursor`); `label` names a query's target in the refusal.
 pub(crate) fn start_at(
     asked: Asked<'_>,
     cursor: Option<&str>,
     token: &str,
     (rows, width): (usize, usize),
     label: Option<&str>,
-) -> Result<(usize, usize), ToolError> {
+) -> Result<At, ToolError> {
     let Some(given) = cursor.filter(|c| !c.is_empty()) else {
-        return Ok((0, 0));
+        return Ok(At::default());
     };
     let refused =
         |message: String| ToolError::refusal(Refusal::InvalidArguments, message, first_page(asked)).at("cursor");
-    match parse_cursor(given, token) {
+    match parse_cursor_at(given, token) {
         Err(BadCursor::Form) => Err(refused("cursor is not one this tool gave".into())),
         Err(BadCursor::Other) => Err(refused(match label {
             Some(label) => format!("cursor belongs to another query than this one of {label}"),
             None => format!("cursor belongs to another target than {token}"),
         })),
-        Ok((row, column)) if row >= rows || column >= width.max(1) => {
+        Ok(At { row, column, .. }) if row >= rows || column >= width.max(1) => {
             Err(refused("cursor is past the end of the target".into()))
         }
         Ok(at) => Ok(at),
     }
 }
 
-fn start(
-    asked: Asked<'_>,
-    cursor: Option<&str>,
-    token: &str,
-    rows: usize,
-    width: usize,
-) -> Result<(usize, usize), ToolError> {
+fn start(asked: Asked<'_>, cursor: Option<&str>, token: &str, rows: usize, width: usize) -> Result<At, ToolError> {
     start_at(asked, cursor, token, (rows, width), None)
 }
 

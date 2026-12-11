@@ -1,9 +1,11 @@
 //! Owns: a declared table's columns and key against its sheets (0.1's `_region`,
 //! `_own_columns` and `_check_keys`): each field found by its column or header; the columns'
 //! names, ids, descriptions and rules; the columns hidden from the model; the fields derived
-//! from another; the key column, every data row's key its own; and the [`Region`] made,
-//! read through a [`Span`] when it lies on several sheets, hides a column, cleans one or
-//! derives one.
+//! from another; the key column, every data row's key its own; the merged areas of one
+//! column in its data rows, whose first cell's value its reading gives each of their rows
+//! (`merged_cells_filled`, as a detected region's: round 61); and the [`Region`] made, read
+//! through a [`Span`] when it lies on several sheets, hides a column, cleans one or derives
+//! one.
 //!
 //! Must not: keep the table.
 
@@ -136,6 +138,9 @@ impl Columns<'_> {
         }
         let mut region = self.made(&own, key.map(|k| k.called().to_owned()), flags, belows);
         self.place(&mut region, parts, &own, &cols)?;
+        if spec.kind == TableType::Rows {
+            region.fills = merged_fills(&region, reader, workbook)?;
+        }
         if region.key.is_some() {
             check_keys(&region, &spec.path, reader, workbook)?;
         }
@@ -511,6 +516,74 @@ fn column_of(address: &str) -> Option<u32> {
         return None;
     }
     column_index(letters).ok()
+}
+
+/// The merged areas of one column that start in `region`'s data rows and run down, each cut
+/// at its last data row, in the region's own cells (a [`Span`]'s rows and columns: one area
+/// for each of its columns that reads the merged column; none for a hidden one): what its
+/// reading fills, as a detected region's.
+fn merged_fills(region: &Region, reader: &mut Reader<'_>, workbook: &Workbook) -> Result<Vec<Area>, DeclareError> {
+    let downward = |merges: &[Area], (top, bottom): (u32, u32), (left, right): (u32, u32)| -> Vec<Area> {
+        merges
+            .iter()
+            .filter(|m| {
+                m.first.column == m.last.column
+                    && (left..=right).contains(&m.first.column)
+                    && (top..bottom).contains(&m.first.row)
+                    && m.first.row < m.last.row
+            })
+            .map(|m| Area {
+                first: m.first,
+                last: Cell {
+                    row: m.last.row.min(bottom),
+                    column: m.last.column,
+                },
+            })
+            .collect()
+    };
+    let mut fills = Vec::new();
+    match &region.span {
+        None => {
+            let Some(data) = region.data() else { return Ok(fills) };
+            if let Some(entry) = workbook.sheets().iter().find(|s| s.name == region.sheet) {
+                let merges = &reader.sheet(entry)?.merges;
+                let rows = (data.first.row, data.last.row);
+                fills = downward(merges, rows, (data.first.column, data.last.column));
+            }
+        }
+        Some(span) => {
+            let mut offset = span.header_rows;
+            for part in &span.parts {
+                let entry = workbook.sheets().iter().find(|s| s.name == part.sheet);
+                if let (Some(entry), true) = (entry, part.rows() > 0) {
+                    let merges = &reader.sheet(entry)?.merges;
+                    for merge in downward(merges, (part.first, part.last), (span.left, span.right)) {
+                        let own_row = |row: u32| offset + row - part.first + 1;
+                        let reading = span
+                            .columns
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, c)| **c == merge.first.column);
+                        for (index, _) in reading {
+                            let column = u32::try_from(index + 1).unwrap_or(u32::MAX);
+                            fills.push(Area {
+                                first: Cell {
+                                    row: own_row(merge.first.row),
+                                    column,
+                                },
+                                last: Cell {
+                                    row: own_row(merge.last.row),
+                                    column,
+                                },
+                            });
+                        }
+                    }
+                }
+                offset += part.rows();
+            }
+        }
+    }
+    Ok(fills)
 }
 
 /// Every data row has a key no other row has: refused otherwise, naming the cells.

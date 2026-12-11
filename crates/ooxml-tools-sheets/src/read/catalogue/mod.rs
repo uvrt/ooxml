@@ -4,7 +4,8 @@
 //! workbook's head, its sheets, every region with its columns' profiles summarised, key
 //! columns and sample rows, the blocks whose header is not detected, the names that are not
 //! ranges and the problems -- a workbook too big for it losing, level by level, its second
-//! sample row, then columns past the first ones (named, then counted), then the problems,
+//! sample row, then columns past the first ones (`more_columns`: always their count and
+//! names, every name, then the first [`FEW_ITEMS`]: round 61), then the problems,
 //! blocks and names past the first few, then every column, then regions; `cut` says what
 //! was left out and `next` the tool that gives it.
 //!
@@ -86,7 +87,7 @@ struct Level {
     /// Columns summarised per region (`None`: all).
     columns: Option<usize>,
     samples: usize,
-    /// The names of the columns not summarised (else their count).
+    /// Every name of the columns not summarised (else the first [`FEW_ITEMS`]).
     column_names: bool,
     /// Problems, unclear blocks and names shown (`None`: all).
     items: Option<usize>,
@@ -349,14 +350,16 @@ fn region(found: &Found, level: &Level, shown: usize) -> Value {
     out.insert("columns".into(), found.stats.iter().take(shown).map(column).collect());
     let rest = found.stats.get(shown..).unwrap_or_default();
     if !rest.is_empty() {
-        let more = if level.column_names {
-            rest.iter()
-                .map(|s| s.get("column").cloned().unwrap_or(Value::Null))
-                .collect()
-        } else {
-            Value::from(rest.len())
-        };
-        out.insert("more_columns".into(), more);
+        let named = if level.column_names { rest.len() } else { FEW_ITEMS };
+        let names: Vec<Value> = rest
+            .iter()
+            .take(named)
+            .map(|s| s.get("column").cloned().unwrap_or(Value::Null))
+            .collect();
+        let mut more = Map::new();
+        more.insert("count".into(), Value::from(rest.len()));
+        more.insert("names".into(), Value::Array(names));
+        out.insert("more_columns".into(), Value::Object(more));
     }
     if !found.samples.is_empty() && level.samples > 0 && shown > 0 {
         let rows = found
