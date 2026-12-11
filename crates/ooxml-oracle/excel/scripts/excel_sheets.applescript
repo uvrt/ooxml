@@ -4,10 +4,12 @@
 --
 --   osascript excel_sheets.applescript <in.xlsx> <out.xlsx> <steps>
 --
--- <steps> is one or more steps joined by ";", each "kind|sheet":
+-- <steps> is one or more steps joined by ";", each "kind|sheet" (and its arguments):
 --   delete_sheet|Lists     the worksheet deleted (Excel's confirmation not shown: display
 --                          alerts off for the step)
 --   clear_sheet|Lists      Clear All on rows 1:1048576 (every cell of the sheet)
+--   rename_table|Stock|Orders|Items   the table Orders of the sheet given the display name
+--                          Items, as its Table Name box does (a name Excel refuses: error)
 -- Prints "done" when every step ran and the workbook was saved as <out.xlsx>; "error <n>: ..."
 -- when Excel refused a step (nothing is saved then).  Opening and saving are as
 -- excel_resave.applescript does them (the workbook saved by its name).
@@ -42,6 +44,8 @@ on run argv
 						set display alerts to true
 					else if stepKind is "clear_sheet" then
 						clear range (range "1:1048576" of ws)
+					else if stepKind is "rename_table" then
+						set display name of list object (item 3 of stepParts) of ws to (item 4 of stepParts)
 					else
 						return "error 0: unknown step " & stepKind
 					end if

@@ -211,7 +211,9 @@ pub fn name_problem(name: &str, taken: &HashSet<String>) -> Option<&'static str>
     if reads_as_cell(name) {
         return Some("it reads as a cell reference");
     }
-    if reads_as_r1c1(name) && name.to_uppercase() != "RC" {
+    // RC too: Excel refuses it as a table's name and repairs a file holding it (measured,
+    // excel/observations/table-names-excel.json), where 0.1 let it through
+    if reads_as_r1c1(name) {
         return Some("it reads as an R1C1 reference");
     }
     if taken.contains(&casefold(name)) {

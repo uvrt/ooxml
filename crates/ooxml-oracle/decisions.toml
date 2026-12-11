@@ -340,7 +340,7 @@ reason = "describe lists a sheet's hidden rows and columns as runs (`hidden_rows
 
 [[decision]]
 id = "xlsx-filter-autofilter-2026-12-11"
-reason = "xlsx_format takes `autofilter` (on, none) and `filter` (criteria per column) and sets a sheet's or a table's AutoFilter as Excel for Mac 16.106 writes and applies it (excel/observations/filter-excel.json; round 61, r61-filter): its definition differs from 0.1's, and the empty-call refusal names autofilter"
+reason = "xlsx_format takes `autofilter` (on, none) and `filter` (criteria per column) and sets a sheet's or a table's AutoFilter as Excel for Mac 16.106 writes and applies it (excel/observations/filter-excel.json, re-measured in en_US by #788: dates month first, TRUE/FALSE matching booleans; round 61, r61-filter, r61-close3): its definition differs from 0.1's, and the empty-call refusal names autofilter. A date given in a value list or as a lone equality on a date column filters its day (dateGroupItem), where Excel's object model writes the text and matches no date (values_date_text, custom_date_eq): the caller's intent, rule 1"
 
 [[decision]]
 id = "xlsx-fit-no-cache-listed-2026-12-09"
@@ -401,6 +401,10 @@ reason = "xlsx_manage_sheets protects and unprotects a sheet (actions protect an
 [[decision]]
 id = "xlsx-structure-problem-words-2026-12-08"
 reason = "a workbook's structure issues in the one problem shape, `[code] address` in words (0.1 said its Problem repr); main's ruling (B)"
+
+[[decision]]
+id = "xlsx-table-name-rc-2026-12-11"
+reason = "xlsx_write_table refuses the table name RC (reads as an R1C1 reference), which 0.1 let through: Excel for Mac 16.106 refuses it in its Table Name box and repairs a file holding it, as for T2, A1, R1C1, R, C (excel/observations/table-names-excel.json; round 61, r61-close3)"
 
 [[decision]]
 id = "xlsx-template-ignores-properties-2026-12-09"

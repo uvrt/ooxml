@@ -1,0 +1,205 @@
+{
+ "probe": "excel/probes/table_name_probe.py (round 61, r61-close3)",
+ "excel": "16.106",
+ "locale": "en_US",
+ "cases": {
+  "T2": {
+   "rename": {
+    "outcome": "error",
+    "detail": "error -10006: Excel refused the display name"
+   },
+   "file": {
+    "outcome": "repair"
+   }
+  },
+  "A1": {
+   "rename": {
+    "outcome": "error",
+    "detail": "error -10006: Excel refused the display name"
+   },
+   "file": {
+    "outcome": "repair"
+   }
+  },
+  "a1": {
+   "rename": {
+    "outcome": "error",
+    "detail": "error -10006: Excel refused the display name"
+   },
+   "file": {
+    "outcome": "repair"
+   }
+  },
+  "$A$1": {
+   "rename": {
+    "outcome": "error",
+    "detail": "error -10006: Excel refused the display name"
+   },
+   "file": {
+    "outcome": "repair"
+   }
+  },
+  "XFD1048576": {
+   "rename": {
+    "outcome": "error",
+    "detail": "error -10006: Excel refused the display name"
+   },
+   "file": {
+    "outcome": "repair"
+   }
+  },
+  "XFE1": {
+   "rename": {
+    "outcome": "ok",
+    "saved_name": "XFE1"
+   },
+   "file": {
+    "outcome": "ok",
+    "saved_name": "XFE1"
+   }
+  },
+  "A1048577": {
+   "rename": {
+    "outcome": "ok",
+    "saved_name": "A1048577"
+   },
+   "file": {
+    "outcome": "ok",
+    "saved_name": "A1048577"
+   }
+  },
+  "R1C1": {
+   "rename": {
+    "outcome": "error",
+    "detail": "error -10006: Excel refused the display name"
+   },
+   "file": {
+    "outcome": "repair"
+   }
+  },
+  "R1": {
+   "rename": {
+    "outcome": "error",
+    "detail": "error -10006: Excel refused the display name"
+   },
+   "file": {
+    "outcome": "repair"
+   }
+  },
+  "C1": {
+   "rename": {
+    "outcome": "error",
+    "detail": "error -10006: Excel refused the display name"
+   },
+   "file": {
+    "outcome": "repair"
+   }
+  },
+  "R": {
+   "rename": {
+    "outcome": "error",
+    "detail": "error -10006: Excel refused the display name"
+   },
+   "file": {
+    "outcome": "repair"
+   }
+  },
+  "C": {
+   "rename": {
+    "outcome": "error",
+    "detail": "error -10006: Excel refused the display name"
+   },
+   "file": {
+    "outcome": "repair"
+   }
+  },
+  "RC": {
+   "rename": {
+    "outcome": "error",
+    "detail": "error -10006: Excel refused the display name"
+   },
+   "file": {
+    "outcome": "repair"
+   }
+  },
+  "R1C": {
+   "rename": {
+    "outcome": "error",
+    "detail": "error -10006: Excel refused the display name"
+   },
+   "file": {
+    "outcome": "repair"
+   }
+  },
+  "AB": {
+   "rename": {
+    "outcome": "ok",
+    "saved_name": "AB"
+   },
+   "file": {
+    "outcome": "ok",
+    "saved_name": "AB"
+   }
+  },
+  "XFD": {
+   "rename": {
+    "outcome": "ok",
+    "saved_name": "XFD"
+   },
+   "file": {
+    "outcome": "ok",
+    "saved_name": "XFD"
+   }
+  },
+  "Table1": {
+   "rename": {
+    "outcome": "ok",
+    "saved_name": "Table1"
+   },
+   "file": {
+    "outcome": "ok",
+    "saved_name": "Table1"
+   }
+  },
+  "T2_": {
+   "rename": {
+    "outcome": "ok",
+    "saved_name": "T2_"
+   },
+   "file": {
+    "outcome": "ok",
+    "saved_name": "T2_"
+   }
+  },
+  "_T2": {
+   "rename": {
+    "outcome": "ok",
+    "saved_name": "_T2"
+   },
+   "file": {
+    "outcome": "ok",
+    "saved_name": "_T2"
+   }
+  },
+  "T2x": {
+   "rename": {
+    "outcome": "ok",
+    "saved_name": "T2x"
+   },
+   "file": {
+    "outcome": "ok",
+    "saved_name": "T2x"
+   }
+  },
+  "Q3.sales": {
+   "rename": {
+    "outcome": "ok",
+    "saved_name": "Q3.sales"
+   },
+   "file": {
+    "outcome": "ok",
+    "saved_name": "Q3.sales"
+   }
+  }
+ }
+}

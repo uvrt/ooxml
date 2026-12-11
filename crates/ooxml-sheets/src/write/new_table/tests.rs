@@ -61,7 +61,6 @@ fn a_name_is_checked_as_excel_checks_one() {
         "XFE1",
         "XFD1048577",
         "ABCD1",
-        "RC",
         "a€uro",
         "_x",
         "\\back",
@@ -99,6 +98,32 @@ fn a_name_is_checked_as_excel_checks_one() {
         name_problem(&"a".repeat(256), &taken),
         Some("longer than 255 characters")
     );
+}
+
+/// What Excel for Mac (en_US) did with each name (excel/probes/table_name_probe.py, round 61):
+/// a name its Table Name box refuses is also one it repairs in a file, and is refused here,
+/// with a name that is taken (`T2` gets `T2_`, which Excel takes).
+#[test]
+fn a_name_excel_refuses_or_repairs_is_refused_with_one_it_takes() {
+    let observed: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../ooxml-oracle/excel/observations/table-names-excel.json"
+    ))
+    .unwrap();
+    let taken = HashSet::new();
+    let cases = observed["cases"].as_object().unwrap();
+    assert!(cases.len() >= 20);
+    for (name, seen) in cases {
+        let takes = seen["rename"]["outcome"] == "ok";
+        assert_eq!(takes, seen["file"]["outcome"] == "ok", "{name}: {seen}");
+        assert_eq!(name_problem(name, &taken).is_none(), takes, "{name}: {seen}");
+        if !takes && name.starts_with(|c: char| c.is_ascii_alphabetic()) {
+            let instead = suggest_name(name, &taken);
+            let accepted = cases.get(&instead).map(|c| c["rename"]["outcome"] == "ok");
+            assert!(name_problem(&instead, &taken).is_none(), "{name} -> {instead}");
+            assert_ne!(accepted, Some(false), "{name} -> {instead}");
+        }
+    }
+    assert_eq!(suggest_name("T2", &taken), "T2_");
 }
 
 #[test]
