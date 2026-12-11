@@ -582,7 +582,7 @@ fn locale_child() {
 /// two CI runs, and at least 1 ms: below that a runner's noise is wider than 1.5x (main,
 /// 2026-12-11). The select cases: run 48740921488, attempts 1 and 2, on 4d2611098; distinct,
 /// profile and search: runs 48752240554 (d1d9542d3) and 48753862991 (f36ce022c). Group and
-/// join: provisional, until two CI runs.
+/// join: run 48763279061 on 1a28c9b66, attempts 1 and 2.
 const QUERY_CASES: [(&str, f64, f64); 13] = [
     ("query_eq_limit", 1.0, 15.4),
     ("query_date_range", 3.0, 16.3),
@@ -594,9 +594,9 @@ const QUERY_CASES: [(&str, f64, f64); 13] = [
     ("query_profile", 36.4, 31.3),
     ("query_search_text", 1.0, 31.1),
     ("query_search_number", 2.6, 31.1),
-    ("query_group", 100.0, 60.0),
-    ("query_join_child", 100.0, 80.0),
-    ("query_join_keys", 100.0, 80.0),
+    ("query_group", 9.71, 32.2),
+    ("query_join_child", 9.33, 50.2),
+    ("query_join_keys", 4.2, 50.2),
 ];
 
 /// The rows of the made-up lookup export joined with the 224,000-row export.
