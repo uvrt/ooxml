@@ -797,7 +797,10 @@ fn guard(
     if !protection_allows(head, &part, protected)? {
         // decision protected-way-out-2026-12-06: 0.1 named wb.unprotect_sheet; xlsx_manage_sheets unprotects
         let allowing = protected.map_or(String::new(), |a| {
-            let named: Vec<String> = a.iter().map(|attribute| snake(attribute)).collect();
+            let named: Vec<&str> = a
+                .iter()
+                .map(|attribute| super::manage_sheets::allow_named(attribute).unwrap_or(attribute))
+                .collect();
             format!(", or protect it with allow {}", named.join(" and "))
         });
         problems.add(
@@ -827,19 +830,6 @@ fn guard(
         );
     }
     Ok(())
-}
-
-/// A protection attribute as `xlsx_manage_sheets`'s `allow` names it (`formatCells`:
-/// `format_cells`).
-fn snake(attribute: &str) -> String {
-    let mut out = String::new();
-    for c in attribute.chars() {
-        if c.is_ascii_uppercase() {
-            out.push('_');
-        }
-        out.push(c.to_ascii_lowercase());
-    }
-    out
 }
 
 /// Whether the sheet `part`'s protection lets every action of `actions` be done: true for a
