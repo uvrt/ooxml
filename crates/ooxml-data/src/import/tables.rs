@@ -262,16 +262,17 @@ impl Tables {
                 }
             }
         }
+        let number = self.next_row(0);
         let mut record = Record { at, limits, sink };
-        let (mut arrays, mut path) = (Vec::new(), String::new());
+        let mut path = String::new();
         for (k, value) in &values {
             path.clear();
             if let Some(CsvColumn::Json(name)) = self.csv.get(*k) {
                 path.push_str(name);
             }
-            self.value(0, &mut path, value, &mut row, &mut arrays, &mut record)?;
+            self.value(0, &mut path, value, &mut row, number, &mut record)?;
         }
-        self.finish(0, &row, arrays, &mut record)
+        record.sink.row(0, self, at, &row.cells)
     }
 
     /// A delimited export's JSON cell `value` (an object or an array), as the root's row of
@@ -289,10 +290,11 @@ impl Tables {
             cells: vec![Cell::Blank; width],
             set: vec![false; width],
         };
+        let number = self.next_row(0);
         let mut record = Record { at, limits, sink };
-        let (mut arrays, mut path) = (Vec::new(), name.to_owned());
-        self.value(0, &mut path, value, &mut row, &mut arrays, &mut record)?;
-        self.finish(0, &row, arrays, &mut record)
+        let mut path = name.to_owned();
+        self.value(0, &mut path, value, &mut row, number, &mut record)?;
+        record.sink.row(0, self, at, &row.cells)
     }
 
     /// The root's columns replaced as `subs` expand the delimited export's columns (each
@@ -384,7 +386,7 @@ impl Tables {
         row
     }
 
-    /// The rows of the JSON record `value` (an object): the root's row, then its arrays'.
+    /// The rows of the JSON record `value` (an object): its arrays' rows, then the root's.
     pub(crate) fn json_record(
         &mut self,
         value: &Value,
@@ -409,8 +411,10 @@ impl Tables {
         self.emit(0, None, value, &mut record)
     }
 
-    /// The row of `value` in the table `t` (with its key, for a child), then the rows of
-    /// its arrays in their tables.
+    /// The row of `value` in the table `t` (with its key, for a child), after the rows of
+    /// its arrays in their tables: its row's number is taken first, so its items link to it,
+    /// and its row is handed on last. A table is never its own descendant, so each table's
+    /// rows are handed on in their numbers' order.
     fn emit(
         &mut self,
         t: usize,
@@ -431,59 +435,95 @@ impl Tables {
                 }
             }
         }
-        let mut arrays = Vec::new();
+        let number = self.next_row(t);
         let mut path = String::new();
         if !matches!(value, Value::Object(_)) {
             path.push_str("value");
         }
-        self.value(t, &mut path, value, &mut row, &mut arrays, record)?;
-        self.finish(t, &row, arrays, record)
+        self.value(t, &mut path, value, &mut row, number, record)?;
+        record.sink.row(t, self, record.at, &row.cells)
     }
 
-    /// `value` at `path` into `row` of the table `t`: an object's fields, an array's count
-    /// (its items into `arrays`), or a scalar.
+    /// A JSON record read member by member ([`super::json::objects`]) begins: its root row's
+    /// number.
+    pub(crate) fn object_begin(&mut self) -> u64 {
+        self.next_row(0)
+    }
+
+    /// The record's array at `path` begins: its child table of the root (added if new).
+    pub(crate) fn object_array(&mut self, path: &str, at: &Location, limits: &Limits) -> Result<usize, DataError> {
+        self.table(0, path, at, limits)
+    }
+
+    /// The `item`th item (from 0) of an array of the record (root row `number`): its rows in
+    /// the table `child`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn object_item(
+        &mut self,
+        child: usize,
+        (number, item): (u64, u64),
+        value: &Value,
+        at: &Location,
+        limits: &Limits,
+        sink: &mut dyn Sink,
+    ) -> Result<(), DataError> {
+        let mut record = Record { at, limits, sink };
+        self.emit(child, Some((number, item)), value, &mut record)
+    }
+
+    /// The record ends: its root row of its `members` (each one's path and scalar value or
+    /// array's count, in the record's order) handed on.
+    pub(crate) fn object_end(
+        &mut self,
+        members: &[(String, Member)],
+        at: &Location,
+        limits: &Limits,
+        sink: &mut dyn Sink,
+    ) -> Result<(), DataError> {
+        let width = self.list.first().map_or(0, |table| table.columns.names.len());
+        let mut row = Row {
+            cells: vec![Cell::Blank; width],
+            set: vec![false; width],
+        };
+        let mut record = Record { at, limits, sink };
+        let mut path = String::new();
+        for (name, member) in members {
+            path.clear();
+            path.push_str(name);
+            match member {
+                Member::Scalar(value) => self.put(0, &path, scalar_cell(value), None, &mut row, &mut record)?,
+                Member::Count(n) => self.count(0, &mut path, *n, &mut row, &mut record)?,
+            }
+        }
+        record.sink.row(0, self, at, &row.cells)
+    }
+
+    /// `value` at `path` into `row` (numbered `number`) of the table `t`: an object's fields,
+    /// an array's count (its items' rows handed on), or a scalar.
     fn value<'v>(
         &mut self,
         t: usize,
         path: &mut String,
         value: &'v Value,
         row: &mut Row<'v>,
-        arrays: &mut Vec<(usize, &'v Vec<Value>)>,
+        number: u64,
         record: &mut Record<'_, '_>,
     ) -> Result<(), DataError> {
         match value {
-            Value::Object(map) => self.flatten(t, map, path, row, arrays, record),
-            Value::Array(items) => self.array(t, path, items, row, arrays, record),
+            Value::Object(map) => self.flatten(t, map, path, row, number, record),
+            Value::Array(items) => self.array(t, path, items, row, number, record),
             scalar => self.put(t, path, scalar_cell(scalar), None, row, record),
         }
     }
 
-    /// `row` given to the sink as the table `t`'s next, then the rows of `arrays`' items.
-    fn finish(
-        &mut self,
-        t: usize,
-        row: &Row<'_>,
-        arrays: Vec<(usize, &Vec<Value>)>,
-        record: &mut Record<'_, '_>,
-    ) -> Result<(), DataError> {
-        let number = self.next_row(t);
-        record.sink.row(t, self, record.at, &row.cells)?;
-        for (child, items) in arrays {
-            for (item, value) in items.iter().enumerate() {
-                self.emit(child, Some((number, item as u64)), value, record)?;
-            }
-        }
-        Ok(())
-    }
-
-    /// The fields of `map` (at `path`) into `row` of the table `t`; its arrays into `arrays`.
+    /// The fields of `map` (at `path`) into `row` (numbered `number`) of the table `t`.
     fn flatten<'v>(
         &mut self,
         t: usize,
         map: &'v Map<String, Value>,
         path: &mut String,
         row: &mut Row<'v>,
-        arrays: &mut Vec<(usize, &'v Vec<Value>)>,
+        number: u64,
         record: &mut Record<'_, '_>,
     ) -> Result<(), DataError> {
         for (key, value) in map {
@@ -492,32 +532,46 @@ impl Tables {
                 path.push('.');
             }
             path.push_str(key);
-            self.value(t, path, value, row, arrays, record)?;
+            self.value(t, path, value, row, number, record)?;
             path.truncate(len);
         }
         Ok(())
     }
 
-    /// The array `items` at `path` in the table `t`: its count into `row`, its child table
-    /// (added if new) and items into `arrays`.
-    fn array<'v>(
+    /// The array `items` at `path` in the table `t`: its count into `row` (numbered
+    /// `number`), its items' rows handed on in its child table (added if new).
+    fn array(
         &mut self,
         t: usize,
         path: &mut String,
-        items: &'v Vec<Value>,
+        items: &[Value],
         row: &mut Row<'_>,
-        arrays: &mut Vec<(usize, &'v Vec<Value>)>,
+        number: u64,
         record: &mut Record<'_, '_>,
     ) -> Result<(), DataError> {
-        let child = self.table(t, path, record)?;
+        let child = self.table(t, path, record.at, record.limits)?;
+        self.count(t, path, items.len() as u64, row, record)?;
+        for (item, value) in items.iter().enumerate() {
+            self.emit(child, Some((number, item as u64)), value, record)?;
+        }
+        Ok(())
+    }
+
+    /// The count `n` of the array at `path` into `row` of the table `t`.
+    fn count(
+        &mut self,
+        t: usize,
+        path: &mut String,
+        n: u64,
+        row: &mut Row<'_>,
+        record: &mut Record<'_, '_>,
+    ) -> Result<(), DataError> {
         let len = path.len();
         path.push_str(ITEMS_SUFFIX);
-        let count = Cell::Int(i64::try_from(items.len()).unwrap_or(i64::MAX));
+        let count = Cell::Int(i64::try_from(n).unwrap_or(i64::MAX));
         let counted = self.put(t, path, count, Some(Role::Count), row, record);
         path.truncate(len);
-        counted?;
-        arrays.push((child, items));
-        Ok(())
+        counted
     }
 
     /// `cell` into `row`, in the column of `path` of the table `t` (added if new), which must
@@ -583,7 +637,7 @@ impl Tables {
     }
 
     /// The child table of the array at `path` in the table `t`, added if new.
-    fn table(&mut self, t: usize, path: &str, record: &Record<'_, '_>) -> Result<usize, DataError> {
+    fn table(&mut self, t: usize, path: &str, at: &Location, limits: &Limits) -> Result<usize, DataError> {
         let parent = self
             .list
             .get(t)
@@ -595,9 +649,8 @@ impl Tables {
         if self.frozen {
             return Err(DataError::Invalid("the export changed while it was imported".into()));
         }
-        let mut at = record.at.clone();
+        let mut at = at.clone();
         at.table = Some(name.clone());
-        let limits = record.limits;
         if depth > limits.max_depth {
             return Err(limit_at("max_depth", limits.max_depth, depth, at));
         }
@@ -621,6 +674,12 @@ impl Tables {
         }
         Ok(child)
     }
+}
+
+/// A member of a JSON record read member by member: a scalar, or an array's count.
+pub(crate) enum Member {
+    Scalar(Value),
+    Count(u64),
 }
 
 /// A JSON scalar's cell (an object or an array is never one).

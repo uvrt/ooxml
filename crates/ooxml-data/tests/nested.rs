@@ -53,8 +53,8 @@ fn arrays_are_tables_linked_to_their_parent_rows() {
         [
             ("root", None, 3),
             ("root.properties.rules", Some("root"), 3),
-            ("root.tags", Some("root"), 2),
             ("root.properties.rules.ports", Some("root.properties.rules"), 3),
+            ("root.tags", Some("root"), 2),
         ]
     );
     assert_eq!(
@@ -85,7 +85,7 @@ fn arrays_are_tables_linked_to_their_parent_rows() {
 
     let err = store.table("root.rules").unwrap_err().to_string();
     assert!(
-        err.contains("root, root.properties.rules, root.tags, root.properties.rules.ports"),
+        err.contains("root, root.properties.rules, root.properties.rules.ports, root.tags"),
         "{err}"
     );
 
@@ -223,11 +223,12 @@ fn depth_tables_columns_and_rows_are_refused_by_name_with_where() {
         limit_of(&import(&cache, wide).unwrap_err()),
         ("max_tables", 4, Some("root.c".into()), Some(1))
     );
-    // Columns count across tables, key columns not: a#items, b#items, a's value, then b's.
+    // Columns count across tables, key columns not: a's value, b's value, then the root's
+    // a#items and b#items (a first object is read member by member: its root row last).
     let cache = CacheDir::new(scratch.0.join("columns"), tight(&|l| l.max_columns = 3)).unwrap();
     assert_eq!(
         limit_of(&import(&cache, "{\"a\": [1], \"b\": [2]}\n").unwrap_err()),
-        ("max_columns", 4, Some("root.b".into()), Some(1))
+        ("max_columns", 4, None, Some(1))
     );
     // Rows count per table: three items in one child, one root row.
     let cache = CacheDir::new(scratch.0.join("rows"), tight(&|l| l.max_rows = 2)).unwrap();
