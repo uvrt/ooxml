@@ -10,7 +10,7 @@
 //! [`CacheDir::import_reader`]; nested JSON arrays as linked child tables, and JSON inside a
 //! CSV's cells expanded the same way), an open store
 //! and its tables ([`Store`], [`Table`]), the queries of a store's tables ([`query`]: a filter
-//! sorted and paged), the bounded cache of decoded chunks shared by a process's stores
+//! sorted and paged, distinct values, a profile, a search across every table), the bounded cache of decoded chunks shared by a process's stores
 //! ([`ChunkCache`]) and the limits a host sets on all of them ([`Limits`]).
 //!
 //! Must not: know OOXML parts or XML (no OOXML parts or XML dependency; its one workspace

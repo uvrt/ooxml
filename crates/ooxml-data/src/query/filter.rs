@@ -2,19 +2,19 @@
 //! tested a chunk at a time: a chunk whose statistics rule it out is never read, and a
 //! dictionary-encoded text chunk is tested once per distinct value, not once per row.
 
-use super::cell::{ColumnType, IsoTime};
+use super::cell::{time_of_day, ColumnType, IsoTime};
 use super::{Column, QueryError};
 use crate::ColumnStats;
 use arrow_array::cast::AsArray;
 use arrow_array::types::{
-    Date32Type, Float64Type, Int32Type, Int64Type, TimestampMicrosecondType, TimestampMillisecondType,
-    TimestampNanosecondType, TimestampSecondType,
+    Date32Type, Float64Type, Int32Type, Int64Type, Time64MicrosecondType, TimestampMicrosecondType,
+    TimestampMillisecondType, TimestampNanosecondType, TimestampSecondType,
 };
 use arrow_array::{Array, ArrayRef, ArrowPrimitiveType, PrimitiveArray};
 use arrow_schema::{DataType, TimeUnit};
 use std::collections::HashSet;
 
-/// The longest regular expression a filter takes, in characters.
+/// The longest regular expression a filter or search takes, in characters.
 pub const MAX_PATTERN_CHARS: usize = 1_000;
 /// The most memory one compiled regular expression takes, in bytes.
 pub const MAX_PATTERN_BYTES: usize = 1 << 20;
@@ -26,9 +26,9 @@ pub enum Op {
     Eq,
     /// Equal to one of its values.
     In,
-    /// At least its value: numbers, dates and timestamps.
+    /// At least its value: numbers, dates, timestamps and times of day.
     Gte,
-    /// At most its value: numbers, dates and timestamps (a date given for a timestamp
+    /// At most its value: numbers, dates, timestamps and times of day (a date given for a timestamp
     /// column: up to the end of that day).
     Lte,
     /// Text holding its value, case ignored.
@@ -114,7 +114,11 @@ pub struct Matcher(Matching);
 
 #[derive(Debug, Clone)]
 enum Matching {
-    Contains { folded: Vec<String>, loose: bool },
+    Contains {
+        texts: Vec<String>,
+        folded: Vec<String>,
+        loose: bool,
+    },
     Regex(regex::Regex),
 }
 
@@ -123,6 +127,7 @@ impl Matcher {
     #[must_use]
     pub fn contains(texts: &[String], loose: bool) -> Self {
         Self(Matching::Contains {
+            texts: texts.to_vec(),
             folded: texts.iter().map(|t| fold(t, loose)).collect(),
             loose,
         })
@@ -170,11 +175,19 @@ impl Matcher {
     #[must_use]
     pub fn is_match(&self, text: &str) -> bool {
         match &self.0 {
-            Matching::Contains { folded, loose } => {
+            Matching::Contains { folded, loose, .. } => {
                 let text = fold(text, *loose);
                 folded.iter().any(|f| text.contains(f.as_str()))
             }
             Matching::Regex(re) => re.is_match(text),
+        }
+    }
+
+    /// The texts it looks for, as given (none for a regular expression).
+    pub(crate) fn texts(&self) -> &[String] {
+        match &self.0 {
+            Matching::Contains { texts, .. } => texts,
+            Matching::Regex(_) => &[],
         }
     }
 }
@@ -293,6 +306,49 @@ impl Test {
         })
     }
 
+    /// A search's test of a number, date, timestamp, time-of-day or bool `column` (at `place`): a value
+    /// equal to any of `texts` that reads as the column's type (a date given for a
+    /// timestamp column: any time that day), each text read once; `None` when none reads,
+    /// or the column is text.
+    pub fn any_of(texts: &[String], column: &Column, place: usize) -> Option<Self> {
+        let kind = match column.kind {
+            ColumnType::Text => return None,
+            ColumnType::Bool => {
+                let mut wanted = texts
+                    .iter()
+                    .filter_map(|t| match t.trim().to_ascii_lowercase().as_str() {
+                        "true" => Some(true),
+                        "false" => Some(false),
+                        _ => None,
+                    });
+                let first = wanted.next()?;
+                if wanted.any(|b| b != first) {
+                    Kind::Blank(false)
+                } else {
+                    Kind::Bool(first)
+                }
+            }
+            ColumnType::Float => Kind::Floats(texts.iter().filter_map(|t| number(t)).map(|x| (x, x)).collect()),
+            ty => Kind::Ints(
+                texts
+                    .iter()
+                    .filter_map(|t| int_range(Op::Eq, ty, t).ok())
+                    .filter(|(lo, hi)| lo <= hi)
+                    .collect(),
+            ),
+        };
+        let empty = match &kind {
+            Kind::Floats(ranges) => ranges.is_empty(),
+            Kind::Ints(ranges) => ranges.is_empty(),
+            _ => false,
+        };
+        (!empty).then_some(Self {
+            column: place,
+            ty: column.kind,
+            kind,
+        })
+    }
+
     /// Whether `stats` (of a chunk of `rows` rows) say no row of the chunk can pass.
     pub fn rules_out(&self, stats: &ColumnStats, rows: u32) -> bool {
         let kind = self.ty;
@@ -306,7 +362,7 @@ impl Test {
                 let as_int = |c: Option<super::Cell>| match c? {
                     super::Cell::Int(n) => Some(n),
                     super::Cell::Date(d) => Some(i64::from(d)),
-                    super::Cell::Stamp { ticks, .. } => Some(ticks),
+                    super::Cell::Stamp { ticks, .. } | super::Cell::Time(ticks) => Some(ticks),
                     _ => None,
                 };
                 match (as_int(bound(&stats.min)), as_int(bound(&stats.max))) {
@@ -350,6 +406,7 @@ impl Test {
                 match array.data_type() {
                     DataType::Int64 => ints(array.as_primitive::<Int64Type>(), mask, pass),
                     DataType::Date32 => ints(array.as_primitive::<Date32Type>(), mask, pass),
+                    DataType::Time64(_) => ints(array.as_primitive::<Time64MicrosecondType>(), mask, pass),
                     DataType::Timestamp(TimeUnit::Second, _) => {
                         ints(array.as_primitive::<TimestampSecondType>(), mask, pass)
                     }
@@ -399,6 +456,11 @@ fn int_range(op: Op, ty: ColumnType, v: &str) -> Result<(i64, i64), String> {
                 .filter(|t| t.micros.is_none())
                 .ok_or_else(|| format!("{v:?} is not a date: a date column holds days, written 2026-01-05"))?;
             Ok(bounds(op, t.days, t.days))
+        }
+        ColumnType::Time => {
+            let t = time_of_day(v)
+                .ok_or_else(|| format!("{v:?} is not a time of day: write 10:30, 10:30:15 or 10:30:15.25 (24-hour)"))?;
+            Ok(bounds(op, t, t))
         }
         ColumnType::Timestamp { per_second, zoned } => {
             let t = IsoTime::read(v).ok_or_else(|| {

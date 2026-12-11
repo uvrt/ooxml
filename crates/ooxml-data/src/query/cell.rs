@@ -2,7 +2,7 @@
 //! it ([`ColumnType`]), and a filter's value read as a column's type ([`Bound`]).
 
 use arrow_array::cast::AsArray;
-use arrow_array::types::{Date32Type, Float64Type, Int32Type, Int64Type};
+use arrow_array::types::{Date32Type, Float64Type, Int32Type, Int64Type, Time64MicrosecondType};
 use arrow_array::{Array, ArrayRef};
 use arrow_schema::{DataType, TimeUnit};
 use std::cmp::Ordering;
@@ -28,6 +28,8 @@ pub enum ColumnType {
         /// UTC, or wall-clock.
         zoned: bool,
     },
+    /// Times of day, in microseconds since midnight.
+    Time,
     /// Text (dictionary-encoded, or plain).
     Text,
 }
@@ -50,6 +52,7 @@ impl ColumnType {
                 },
                 zoned: zone.is_some(),
             },
+            DataType::Time64(TimeUnit::Microsecond) => Self::Time,
             DataType::Utf8 => Self::Text,
             DataType::Dictionary(key, value) if **key == DataType::Int32 && **value == DataType::Utf8 => Self::Text,
             _ => return None,
@@ -65,6 +68,7 @@ impl ColumnType {
             Self::Float => "float",
             Self::Date => "date",
             Self::Timestamp { .. } => "timestamp",
+            Self::Time => "time",
             Self::Text => "text",
         }
     }
@@ -92,6 +96,8 @@ pub enum Cell {
         /// UTC, or wall-clock.
         zoned: bool,
     },
+    /// A time of day, in microseconds since midnight.
+    Time(i64),
     /// Text.
     Text(Arc<str>),
 }
@@ -113,6 +119,7 @@ impl Cell {
                 per_second,
                 zoned,
             },
+            ColumnType::Time => Self::Time(array.as_primitive::<Time64MicrosecondType>().value(row)),
             ColumnType::Text => Self::Text(text_at(array, row).into()),
         }
     }
@@ -124,7 +131,8 @@ impl Cell {
     }
 
     /// Its text, as a filter writes it: numbers as written, dates ISO (`2026-01-05`),
-    /// timestamps ISO with a `T` (and `Z` when UTC), blanks empty.
+    /// timestamps ISO with a `T` (and `Z` when UTC), times of day `10:30:00` (`10:30:00.25`),
+    /// blanks empty.
     #[must_use]
     pub fn text(&self) -> String {
         let mut out = String::new();
@@ -151,20 +159,20 @@ impl Cell {
                 let (seconds, rest) = (ticks.div_euclid(*per_second), ticks.rem_euclid(*per_second));
                 let (days, time) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
                 let _ = write_date(out, days);
-                for (sep, part) in [('T', time / 3600), (':', time / 60 % 60), (':', time % 60)] {
-                    out.push(sep);
-                    digits(out, part, 2);
-                }
-                if rest != 0 {
-                    let digits = per_second.ilog10() as usize;
-                    let _ = write!(out, ".{rest:0digits$}");
-                    while out.ends_with('0') {
-                        out.pop();
-                    }
-                }
+                out.push('T');
+                write_time(out, time, rest, *per_second);
                 if *zoned {
                     out.push('Z');
                 }
+                Ok(())
+            }
+            Self::Time(micros) => {
+                write_time(
+                    out,
+                    micros.div_euclid(1_000_000),
+                    micros.rem_euclid(1_000_000),
+                    1_000_000,
+                );
                 Ok(())
             }
             Self::Text(t) => {
@@ -180,8 +188,9 @@ impl Cell {
             Self::Int(_) | Self::Float(_) => 1,
             Self::Date(_) => 2,
             Self::Stamp { .. } => 3,
-            Self::Text(_) => 4,
-            Self::Blank => 5,
+            Self::Time(_) => 4,
+            Self::Text(_) => 5,
+            Self::Blank => 6,
         }
     }
 
@@ -196,6 +205,7 @@ impl Cell {
             (Self::Float(a), Self::Int(b)) => a.total_cmp(&(*b as f64)),
             (Self::Date(a), Self::Date(b)) => a.cmp(b),
             (Self::Stamp { ticks: a, .. }, Self::Stamp { ticks: b, .. }) => a.cmp(b),
+            (Self::Time(a), Self::Time(b)) => a.cmp(b),
             (Self::Text(a), Self::Text(b)) => a.cmp(b),
             _ => self.rank().cmp(&other.rank()),
         }
@@ -219,7 +229,7 @@ impl Hash for Cell {
             Self::Int(n) => (*n as f64).to_bits().hash(state),
             Self::Float(x) => (if *x == 0.0 { 0.0f64 } else { *x }).to_bits().hash(state),
             Self::Date(d) => d.hash(state),
-            Self::Stamp { ticks, .. } => ticks.hash(state),
+            Self::Stamp { ticks, .. } | Self::Time(ticks) => ticks.hash(state),
             Self::Text(t) => t.hash(state),
         }
     }
@@ -252,6 +262,56 @@ pub(crate) fn ticks(array: &ArrayRef, row: usize) -> i64 {
             .as_primitive::<arrow_array::types::TimestampMicrosecondType>()
             .value(row),
     }
+}
+
+/// `seconds` into a day as `10:30:00`, then `rest` of `per_second` as a fraction where not
+/// zero (`.25`).
+fn write_time(out: &mut String, seconds: i64, rest: i64, per_second: i64) {
+    for (at, part) in [seconds / 3600, seconds / 60 % 60, seconds % 60]
+        .into_iter()
+        .enumerate()
+    {
+        if at > 0 {
+            out.push(':');
+        }
+        digits(out, part, 2);
+    }
+    if rest != 0 {
+        let digits = per_second.ilog10() as usize;
+        let _ = write!(out, ".{rest:0digits$}");
+        while out.ends_with('0') {
+            out.pop();
+        }
+    }
+}
+
+/// A time of day a filter wrote, `10:30`, `10:30:15` or `10:30:15.25` (24-hour; the hour
+/// one or two digits): microseconds since midnight, or `None`.
+pub(crate) fn time_of_day(text: &str) -> Option<i64> {
+    let mut parts = text.trim().split(':');
+    let (h, m, s) = (parts.next()?, parts.next()?, parts.next());
+    let (s, f) = s.map_or(("00", ""), |s| s.split_once('.').unwrap_or((s, "")));
+    let digits = |t: &str| t.bytes().all(|b| b.is_ascii_digit()) && !t.is_empty();
+    let ok = parts.next().is_none()
+        && (1..=2).contains(&h.len())
+        && m.len() == 2
+        && s.len() == 2
+        && f.len() <= 6
+        && [h, m, s].into_iter().all(digits)
+        && (f.is_empty() || digits(f));
+    if !ok {
+        return None;
+    }
+    let (hour, minute, second): (i64, i64, i64) = (h.parse().ok()?, m.parse().ok()?, s.parse().ok()?);
+    if hour > 23 || minute > 59 || second > 59 {
+        return None;
+    }
+    let fraction = if f.is_empty() {
+        0
+    } else {
+        f.parse::<i64>().ok()? * 10i64.pow(6 - f.len() as u32)
+    };
+    Some(((hour * 60 + minute) * 60 + second) * 1_000_000 + fraction)
 }
 
 fn write_date(out: &mut String, days: i64) -> std::fmt::Result {
@@ -408,6 +468,17 @@ mod tests {
         assert_eq!(stamp(1_767_609_000_250_000, 1_000_000, true), "2026-01-05T10:30:00.25Z");
         assert_eq!(stamp(1_767_609_000_000, 1_000, false), "2026-01-05T10:30:00");
         assert_eq!(days_from_civil(2026, 1, 5), 20_458);
+    }
+
+    #[test]
+    fn times_of_day_read_and_write() {
+        assert_eq!(time_of_day("10:30"), Some(37_800_000_000));
+        assert_eq!(time_of_day(" 9:05:07.5 "), Some(32_707_500_000));
+        assert_eq!(time_of_day("24:00"), None);
+        assert_eq!(time_of_day("10:3"), None);
+        assert_eq!(time_of_day("10:30:15:00"), None);
+        assert_eq!(Cell::Time(32_707_500_000).text(), "09:05:07.5");
+        assert_eq!(Cell::Time(0).text(), "00:00:00");
     }
 
     #[test]

@@ -11,7 +11,7 @@
 //! rows with a column of JSON, and a made-up `;` export of 224,000 rows written for a locale
 //! with a decimal comma, with their times and peak memory as limits.
 //!
-//! The filters and sorts of the step-5 tools run on the 224,000-row export (`query_child`), each case
+//! The queries of the step-5 tools run on the 224,000-row export (`query_child`), each case
 //! with its time and peak memory as limits.
 //!
 //! Each measurement prints one `BENCH` line with its limit.
@@ -578,15 +578,20 @@ fn locale_child() {
 /// time limit (ms) and its peak-memory limit (MB, the process's peak while it runs, the
 /// store already open). The time is the median of 7 runs after one warm-up, with the chunk
 /// cache warm, as a session's queries of one export run. Each limit is 1.5x of the slower of
-/// two CI runs (run 48740921488, attempts 1 and 2, on 4d2611098), and at least 1 ms: below
-/// that a runner's noise is wider than 1.5x (main, 2026-12-11).
-const QUERY_CASES: [(&str, f64, f64); 6] = [
+/// two CI runs, and at least 1 ms: below that a runner's noise is wider than 1.5x (main,
+/// 2026-12-11). The select cases: run 48740921488, attempts 1 and 2, on 4d2611098; distinct,
+/// profile and search: runs 48752240554 (d1d9542d3) and 48753862991 (f36ce022c).
+const QUERY_CASES: [(&str, f64, f64); 10] = [
     ("query_eq_limit", 1.0, 15.4),
     ("query_date_range", 3.0, 16.3),
     ("query_contains", 1.0, 16.3),
     ("query_regex", 1.0, 17.0),
     ("query_top_k", 5.25, 28.0),
     ("query_top_k_filtered", 3.3, 28.0),
+    ("query_distinct", 1.0, 28.3),
+    ("query_profile", 36.4, 31.3),
+    ("query_search_text", 1.0, 31.1),
+    ("query_search_number", 2.6, 31.1),
 ];
 
 /// The query benchmark: `query_child` in a fresh process, each case against its limits.
@@ -658,8 +663,9 @@ fn query_child() {
 type Case<'a> = (&'static str, Box<dyn Fn() + 'a>);
 
 /// `query_child`'s cases (`QUERY_CASES`), on `store`.
+#[allow(clippy::too_many_lines)] // one table of cases
 fn query_cases<'a>(store: &'a Store, scan: ooxml_data::query::Scan<'a>) -> Vec<Case<'a>> {
-    use ooxml_data::query::{self, Condition, Op, Query, SortKey};
+    use ooxml_data::query::{self, Condition, Matcher, Op, Query, SortKey};
     let page = |filter: Vec<Condition>, sort: Vec<SortKey>| Query {
         columns: Vec::new(),
         filter,
@@ -721,6 +727,34 @@ fn query_cases<'a>(store: &'a Store, scan: ooxml_data::query::Scan<'a>) -> Vec<C
                 page(vec![Condition::new("seen", Op::Gte, &["2020-01-01"])], desc("at")),
                 50_000,
             )),
+        ),
+        (
+            "query_distinct",
+            Box::new(move || {
+                let found = query::distinct(store, "root", "name", &[], (20, 100_000), scan).unwrap();
+                assert_eq!(found.distinct, 977);
+            }),
+        ),
+        (
+            "query_profile",
+            Box::new(move || {
+                let found = query::profile(store, "root", &[], 100_000, scan).unwrap();
+                assert_eq!(found.columns.len(), 8);
+            }),
+        ),
+        (
+            "query_search_text",
+            Box::new(move || {
+                let found = query::search(store, &Matcher::contains(&["item 97".into()], false), 50, scan).unwrap();
+                assert!(found.total > 1000);
+            }),
+        ),
+        (
+            "query_search_number",
+            Box::new(move || {
+                let found = query::search(store, &Matcher::contains(&["12345".into()], false), 50, scan).unwrap();
+                assert!(found.total > 0);
+            }),
         ),
     ]
 }
