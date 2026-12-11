@@ -1,5 +1,5 @@
-//! Imports: an export (CSV, TSV, a JSON array, object or NDJSON; from a path or a stream; plain or
-//! zstd-compressed) read into a store of the cache directory.
+//! Imports: an export (CSV, TSV, a JSON array, object or NDJSON; from a path or a stream;
+//! plain or zstd-compressed) read into a store of the cache directory.
 //!
 //! An import reads the export up to three times, with memory bounded by one chunk however
 //! long the export is:
