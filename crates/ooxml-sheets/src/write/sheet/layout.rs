@@ -378,12 +378,12 @@ impl SheetEdit {
     pub(crate) fn cells_in(&mut self, area: Area) -> Result<Vec<Cell>, SheetsError> {
         self.flush()?;
         let mut out = Vec::new();
-        for (number, place) in &self.rows {
-            let Ok(number) = u32::try_from(*number) else { continue };
+        for (number, place) in self.rows.iter() {
+            let Ok(number) = u32::try_from(number) else { continue };
             if !(area.first.row..=area.last.row).contains(&number) {
                 continue;
             }
-            let Some(row) = self.row(*place) else { continue };
+            let Some(row) = self.row(place) else { continue };
             for (column, _, _) in cells(row)? {
                 if (area.first.column..=area.last.column).contains(&column) {
                     out.push(Cell { row: number, column });
