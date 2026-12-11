@@ -880,6 +880,7 @@ dependencies = [
  "image-webp",
  "imagesize",
  "jpeg-decoder",
+ "ooxml-base",
  "ooxml-drawingml",
  "ooxml-fonts",
  "ooxml-scene",
