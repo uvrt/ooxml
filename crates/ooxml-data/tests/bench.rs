@@ -493,8 +493,8 @@ fn nested_child() {
         [
             "root",
             "root.properties.rules",
-            "root.tags",
-            "root.properties.rules.ports"
+            "root.properties.rules.ports",
+            "root.tags"
         ]
     );
     println!();
