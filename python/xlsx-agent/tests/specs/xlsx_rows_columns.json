@@ -1,0 +1,41 @@
+{
+ "description": "Insert or delete whole rows or columns of a sheet, as Excel does; every reference follows: formulas on all sheets, names, print area, merges, validations, conditional formats, filter, tables, widths, notes, drawings. A reference to deleted cells becomes #REF! (ref_formulas counts the formulas); INDIRECT text stays. Inserted lines take the line before's format. Refused: array_split, off_grid, table_header_row, protected, not_measured, not_rewritten.",
+ "input_schema": {
+  "additionalProperties": false,
+  "properties": {
+   "action": {
+    "description": "What to do.",
+    "enum": [
+     "insert",
+     "delete"
+    ],
+    "type": "string"
+   },
+   "doc": {
+    "description": "Document id.",
+    "type": "string"
+   },
+   "lines": {
+    "description": "C, C:E, 5 or 5:7. insert: that many before the first. delete: several allowed.",
+    "items": {
+     "type": "string"
+    },
+    "minItems": 1,
+    "type": "array"
+   },
+   "sheet": {
+    "description": "The sheet: its name or #id.",
+    "type": "string"
+   }
+  },
+  "required": [
+   "doc",
+   "action",
+   "sheet",
+   "lines"
+  ],
+  "type": "object"
+ },
+ "name": "xlsx_rows_columns",
+ "strict": false
+}
