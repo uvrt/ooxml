@@ -10,7 +10,7 @@
 //! Must not: take a path, a cache directory or bytes from a tool's arguments (only
 //! registered names), name a host path in what it reports, or write JSON (the tools do).
 
-use crate::archive::{format_of, ArchiveError, ArchiveSource, InMemory, Member};
+use crate::archive::{format_of, ArchiveError, Member, ZipSource};
 use ooxml_data::{CacheDir, CancelToken, ChunkCache, DataError, Format, Import, ImportReport, ImportWatch, Store};
 use ooxml_numfmt::Locale;
 use ooxml_zip::Limits as ZipLimits;
@@ -26,20 +26,16 @@ pub struct DataLimits {
     pub max_open: usize,
     /// The data members one open of a zip imports.
     pub max_members: usize,
-    /// The bytes of a registered zip (held in memory while it is opened, for now).
-    pub max_archive_bytes: u64,
     /// A profile's distinct values counted exactly up to this many per column.
     pub profile_cap: usize,
 }
 
 impl Default for DataLimits {
-    /// 32 open exports, 1,000 data members per zip, zips of 256 MiB, distinct values
-    /// exact up to 10,000.
+    /// 32 open exports, 1,000 data members per zip, distinct values exact up to 10,000.
     fn default() -> Self {
         Self {
             max_open: 32,
             max_members: 1_000,
-            max_archive_bytes: 256 << 20,
             profile_cap: 10_000,
         }
     }
@@ -73,6 +69,20 @@ impl DataSettings {
             user_locale: None,
         }
     }
+}
+
+/// One export a session holds, as a host lists it: its name (the registered one, or
+/// `<zip>/<member>`), its kind (an open export's layout: `csv`, `tsv`, `json-array`,
+/// `ndjson`; else `zip`, or the format its name says, `file` when it says none) and, when
+/// open, its tables with their rows, the root first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExportBrief {
+    /// The name the tools take.
+    pub export: String,
+    /// What it is.
+    pub kind: String,
+    /// Open: each table's name and rows.
+    pub tables: Option<Vec<(String, u64)>>,
 }
 
 /// A registered file: its path (never shown), and whether it is a zip.
@@ -204,6 +214,42 @@ impl DataSession {
         locked(&self.open).iter().map(|o| o.export.clone()).collect()
     }
 
+    /// What the session holds, for a host's listing (`describe`): each registered name,
+    /// then each open member of a zip, in order; never a path.
+    #[must_use]
+    pub fn exports(&self) -> Vec<ExportBrief> {
+        let open: Vec<Arc<Opened>> = locked(&self.open).clone();
+        let brief = |o: &Opened| ExportBrief {
+            export: o.export.clone(),
+            kind: o.report.layout.clone(),
+            tables: Some(o.report.tables.clone()),
+        };
+        let mut out: Vec<ExportBrief> = Vec::new();
+        for (name, registered) in locked(&self.registered).iter() {
+            match open.iter().find(|o| o.export == *name) {
+                Some(o) => out.push(brief(o)),
+                None => out.push(ExportBrief {
+                    export: name.clone(),
+                    kind: if registered.zip {
+                        "zip".to_owned()
+                    } else {
+                        format_of(name)
+                            .map_or("file", |f| match f {
+                                Format::Csv => "csv",
+                                Format::Tsv => "tsv",
+                                Format::Json => "json",
+                            })
+                            .to_owned()
+                    },
+                    tables: None,
+                }),
+            }
+            let prefix = format!("{name}/");
+            out.extend(open.iter().filter(|o| o.export.starts_with(&prefix)).map(|o| brief(o)));
+        }
+        out
+    }
+
     pub(crate) fn chunks(&self) -> &ChunkCache {
         &self.chunks
     }
@@ -309,9 +355,7 @@ impl DataSession {
             }
             Named::Zip(name, member) => {
                 let path = self.path(name)?;
-                let limits = &self.settings;
-                let source =
-                    InMemory::read(&path, limits.data.max_archive_bytes, &limits.zip).map_err(OpenError::Archive)?;
+                let source = ZipSource::open(&path, &self.settings.zip).map_err(OpenError::Archive)?;
                 let chosen = self.members(&source, name, member.as_deref(), &mut opening)?;
                 let new = chosen
                     .iter()
@@ -330,7 +374,7 @@ impl DataSession {
                         opening.unchanged.push(true);
                         continue;
                     }
-                    let reader = match source.open(member) {
+                    let reader = match source.reader(member) {
                         Ok(reader) => reader,
                         Err(ArchiveError::Unreadable(why)) if member_alone => {
                             return Err(OpenError::Archive(ArchiveError::Unreadable(why)))
@@ -362,8 +406,7 @@ impl DataSession {
     /// The zip is not registered, or cannot be read.
     pub(crate) fn data_members(&self, zip: &str) -> Result<Vec<String>, OpenError> {
         let path = self.path(zip)?;
-        let limits = &self.settings;
-        let source = InMemory::read(&path, limits.data.max_archive_bytes, &limits.zip).map_err(OpenError::Archive)?;
+        let source = ZipSource::open(&path, &self.settings.zip).map_err(OpenError::Archive)?;
         Ok(exports(&source, zip))
     }
 
@@ -371,7 +414,7 @@ impl DataSession {
     /// every one; the others listed in `opening` as skipped.
     fn members<'s>(
         &self,
-        source: &'s InMemory,
+        source: &'s ZipSource,
         zip: &str,
         member: Option<&str>,
         opening: &mut Opening,
@@ -440,7 +483,7 @@ impl DataSession {
 }
 
 /// The data members of `source` (the zip `zip`), as exports (`<zip>/<member>`).
-fn exports(source: &dyn ArchiveSource, zip: &str) -> Vec<String> {
+fn exports(source: &ZipSource, zip: &str) -> Vec<String> {
     source
         .members()
         .iter()

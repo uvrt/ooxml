@@ -40,6 +40,9 @@ pub enum Own {
     ReadBatch,
     /// Search the application's asset catalogue (a format's: `word_find_asset`).
     FindAsset,
+    /// A data tool (`ooxml-tools-data`: `data_open`, `data_query`...), run on the session's
+    /// exports, offered only when the host has a data directory.
+    Data,
 }
 
 /// One tool of the catalogue.
@@ -149,7 +152,7 @@ impl Entry {
     /// Whether it may run as an op of `within` (`batch` or `read_batch`).
     #[must_use]
     pub fn runs_in(&self, within: &str) -> bool {
-        if matches!(self.own, Some(Own::Batch | Own::ReadBatch)) {
+        if matches!(self.own, Some(Own::Batch | Own::ReadBatch | Own::Data)) {
             return false;
         }
         self.spec.flags.batchable || (within == "read_batch" && self.spec.flags.read_batchable)

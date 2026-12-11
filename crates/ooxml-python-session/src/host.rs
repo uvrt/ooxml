@@ -206,6 +206,28 @@ pub(crate) fn config_error(error: &ooxml_tools_sheets::config::ConfigError) -> P
     ))
 }
 
+/// The data tools' settings from `{"dir": <folder>}`: the cache directory, the defaults else.
+fn data_settings(value: &Value) -> PyResult<ooxml_tools_data::DataSettings> {
+    let given = value
+        .as_object()
+        .ok_or_else(|| PyValueError::new_err("settings.data: a JSON object"))?;
+    let mut dir = None;
+    for (key, value) in given {
+        match key.as_str() {
+            "dir" => {
+                dir = Some(
+                    value
+                        .as_str()
+                        .ok_or_else(|| PyValueError::new_err("settings.data.dir: a folder's path"))?,
+                );
+            }
+            other => return Err(PyValueError::new_err(format!("settings.data has no {other:?}"))),
+        }
+    }
+    let dir = dir.ok_or_else(|| PyValueError::new_err("settings.data: no dir"))?;
+    Ok(ooxml_tools_data::DataSettings::new(dir))
+}
+
 fn roles_of(names: Vec<String>) -> PyResult<RoleSet> {
     RoleSet::parse(names.iter().map(String::as_str)).map_err(PyValueError::new_err)
 }
@@ -224,7 +246,8 @@ impl PyHost {
     /// the fields only the Python host reads are left to it), `roles` (a list of role
     /// names), `log_arguments`, `allow_new_problems`, `numbers` (the rules of `check`'s
     /// numbers), `own_tools` (the application's own tools, which its facade runs: refused
-    /// inside a batch) -- laying its Word documents out with `pages` (a `PageSetup`), docx-agent's
+    /// inside a batch), `data` (`{"dir": <folder>}`: the data tools' cache directory; none,
+    /// no data tools) -- laying its Word documents out with `pages` (a `PageSetup`), docx-agent's
     /// `min_text_size` (JSON text: points, or points by kind) and `typography`, and the
     /// application's asset catalogue `assets` (`(folder, index)`: a folder and its index
     /// file, `None` for `index.json` or `index.csv` in it), read once here, offered by the
@@ -289,6 +312,7 @@ impl PyHost {
                         .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
                         .ok_or_else(|| PyValueError::new_err("settings.own_tools: a list of tool names"))?;
                 }
+                "data" => host.data = Some(data_settings(value)?),
                 other => return Err(PyValueError::new_err(format!("settings has no {other:?}"))),
             }
         }
@@ -339,14 +363,19 @@ impl PyHost {
     /// `None`: each document's own language. `fixed_time` (whole seconds since 1970-01-01
     /// UTC) is the moment every write of the session is dated by, whatever the format;
     /// `None`: the system's time.
-    #[pyo3(signature = (*, locale = None, history_depth = 50, fixed_time = None))]
+    /// `data_locale` (a `Locale` or a BCP 47 tag) is the user's locale for the data tools,
+    /// given only where the application stated one: it settles a column that reads both
+    /// ways; `None`, no locale decides.
+    #[pyo3(signature = (*, locale = None, history_depth = 50, fixed_time = None, data_locale = None))]
     fn session(
         &self,
         locale: Option<&Bound<'_, PyAny>>,
         history_depth: usize,
         fixed_time: Option<i64>,
+        data_locale: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<PyHostSession> {
         let locale = locale.map(locale_of).transpose()?;
+        let data_locale = data_locale.map(locale_of).transpose()?;
         let tag = locale.as_ref().map(ooxml_base::Locale::from).unwrap_or_default();
         let stop = Arc::new(SessionStop::default());
         let config = SessionConfig {
@@ -357,7 +386,10 @@ impl PyHost {
             locale,
             fixed_time: fixed_time.map(|seconds| Timestamp { seconds, nanos: 0 }),
         };
-        let inner = self.inner.session(config, context(Arc::clone(&stop), tag));
+        let inner = self
+            .inner
+            .session(config, context(Arc::clone(&stop), tag))
+            .with_data_locale(data_locale);
         Ok(PyHostSession {
             inner: Arc::new(inner),
             stop,
@@ -971,6 +1003,17 @@ impl PyHostSession {
             .format_settings()
             .set(DocKind::Xlsx, Arc::new(config));
         Ok(())
+    }
+
+    /// Register the file at `path` (a CSV, TSV, JSON or NDJSON export, or a zip of them)
+    /// under `name`, which the data tools name it by; the model never sees the path.
+    ///
+    /// # Errors
+    /// `ValueError`: the host has no data directory (naming `data_dir`), a name that is not
+    /// one, a file that cannot be read.
+    fn register_data(&self, py: Python<'_>, name: &str, path: PathBuf) -> PyResult<()> {
+        py.detach(|| self.inner.register_data(name, path))
+            .map_err(PyValueError::new_err)
     }
 
     /// A new round: the round's image budget starts again.

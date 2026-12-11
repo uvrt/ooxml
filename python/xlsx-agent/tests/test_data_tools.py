@@ -1,0 +1,180 @@
+"""The data tools offered beside the workbook tools (``DATA_TOOLS``, opt-in): exports the
+application registers -- a CSV, a zip of NDJSON -- opened, queried a page at a time and profiled
+by name, listed by ``describe``; the user's locale deciding only where the application gave one;
+no host path in any reply; and the tools refused without ``data_dir``.
+
+Every name and figure here is made up.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import zipfile
+from pathlib import Path
+
+import pytest
+from ooxml_common.locales import Locale
+from ooxml_edit.errors import ArgumentError
+from ooxml_edit.tools import Toolbox
+from xlsx_agent.tools import DATA_TOOLS, FORMAT, GROUPS, NEW_DOCUMENT, TOOLS
+
+#: Made-up staff, one row per person.
+STAFF = "id,name,dept,amount\n" + "".join(f"{i},Person {i},{'sales' if i % 2 else 'ops'},{i * 10}.5\n"
+                                          for i in range(1, 121))
+
+#: Made-up events, one JSON object per line.
+EVENTS = "".join(json.dumps({"at": f"2026-01-{d:02d}", "kind": "login" if d % 3 else "logout", "n": d}) + "\n"
+                 for d in range(1, 21))
+
+#: Made-up departments and their floors.
+DEPTS = "dept,floor\nsales,2\nops,5\n"
+
+#: A made-up column of dates that read both ways (day first, or month first).
+AMBIGUOUS = "day\n03/04/2026\n04/05/2026\n"
+
+NL = Locale(decimal_separator=",", thousands_separator=".", date_order="dmy", language="nl-NL",
+            list_separator=";")
+
+
+def _zip(members: dict[str, str]) -> bytes:
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, text in members.items():
+            archive.writestr(name, text)
+    return out.getvalue()
+
+
+@pytest.fixture()
+def exports(tmp_path: Path) -> Path:
+    folder = tmp_path / "exports-made-up"
+    folder.mkdir()
+    (folder / "staff.csv").write_text(STAFF, encoding="utf-8")
+    (folder / "q3.zip").write_bytes(_zip({"events/jan.ndjson": EVENTS, "depts.csv": DEPTS,
+                                                            "notes.txt": "made up"}))
+    (folder / "days.csv").write_text(AMBIGUOUS, encoding="utf-8")
+    return folder
+
+
+def _box(tmp_path: Path, **given):
+    return Toolbox([*TOOLS, NEW_DOCUMENT, *DATA_TOOLS], formats=[FORMAT], groups=GROUPS, workers=0,
+                   data_dir=tmp_path / "cache", **given)
+
+
+def _call(box, session, name, arguments):
+    result = box.dispatch(session, name, arguments)
+    return result, json.dumps(result.to_json())
+
+
+def test_registered_exports_are_opened_queried_profiled_and_listed(tmp_path, exports):
+    with _box(tmp_path, locale=NL) as box:
+        session = box.session()
+        session.register_data("staff.csv", exports / "staff.csv")
+        session.register_data("q3.zip", exports / "q3.zip")
+        replies = []
+
+        # data_open with the user's locale named
+        result, text = _call(box, session, "data_open", {"export": "staff.csv"})
+        replies.append(text)
+        assert result.ok, text
+        assert result.data["locale"] == "nl-NL"
+        assert result.data["exports"][0]["tables"][0]["rows"] == 120
+
+        # a zip of NDJSON: its data member opened, the other document skipped
+        result, text = _call(box, session, "data_open", {"export": "q3.zip"})
+        replies.append(text)
+        assert result.ok, text
+        assert [e["export"] for e in result.data["exports"]] == ["q3.zip/events/jan.ndjson", "q3.zip/depts.csv"]
+        assert "q3.zip/notes.txt" in json.dumps(result.data["skipped"])
+
+        # data_query a page at a time: every row once, the total before the cut
+        seen, arguments = [], {"export": "staff.csv", "columns": ["id"], "limit": 50}
+        while True:
+            result, text = _call(box, session, "data_query", arguments)
+            replies.append(text)
+            assert result.ok, text
+            assert result.data["from"]["file"] == "staff.csv"
+            seen += [row[0] for row in result.data["rows"]]
+            cursor = result.to_json().get("next_cursor")
+            if cursor is None:
+                break
+            assert result.data["cut"]["by"] == "limit"
+            arguments = {**arguments, "cursor": cursor}
+        assert seen == list(range(1, 121))
+
+        result, text = _call(box, session, "data_query", {"export": "q3.zip/events/jan.ndjson",
+                                                          "where": [{"column": "kind", "op": "eq",
+                                                                     "value": "logout"}]})
+        replies.append(text)
+        assert result.ok, text
+        assert result.data["total"] == 6
+
+        # data_group: a count and a sum by department
+        result, text = _call(box, session, "data_group", {"export": "staff.csv", "group_by": ["dept"],
+                                                          "measures": [{"fn": "count"},
+                                                                       {"fn": "sum", "column": "amount"}],
+                                                          "sort": [{"column": "dept"}]})
+        replies.append(text)
+        assert result.ok, text
+        assert result.data["columns"] == ["dept", "count", "sum(amount)"]
+        assert result.data["rows"] == [["ops", 60, 36630.0], ["sales", 60, 36030.0]]
+
+        # data_join: a CSV with a zip's member, read from the zip on disk, by department
+        result, text = _call(box, session, "data_join", {"left": "staff.csv", "right": "q3.zip/depts.csv",
+                                                         "on": [["dept", "dept"]],
+                                                         "columns": ["id", "floor"], "limit": 2})
+        replies.append(text)
+        assert result.ok, text
+        assert result.data["from"]["right"]["file"] == "q3.zip/depts.csv"
+        assert result.data["rows"] == [[1, 2], [2, 5]]
+
+        # data_profile
+        result, text = _call(box, session, "data_profile", {"export": "staff.csv", "columns": ["dept", "amount"]})
+        replies.append(text)
+        assert result.ok, text
+        assert result.data["rows"][0][:4] == ["dept", "text", 0, 2]
+
+        # describe lists what is registered and what is open, never a path
+        made, text = _call(box, session, "new_document", {"kind": "xlsx", "name": "made-up.xlsx"})
+        assert made.ok, text
+        result, text = _call(box, session, "describe", {"doc": made.doc})
+        replies.append(text)
+        assert result.ok, text
+        listed = {e["export"]: e for e in result.data["exports"]}
+        assert listed["staff.csv"] == {"export": "staff.csv", "kind": "csv",
+                                       "tables": [{"table": "root", "rows": 120}]}
+        assert listed["q3.zip"]["kind"] == "zip"
+        assert listed["q3.zip/events/jan.ndjson"]["tables"] == [{"table": "root", "rows": 20}]
+
+        for text in replies:
+            assert str(exports) not in text and str(tmp_path) not in text, text
+
+
+def test_the_users_locale_decides_only_where_the_application_gave_one(tmp_path, exports):
+    with _box(tmp_path) as box:
+        session = box.session()
+        session.register_data("days.csv", exports / "days.csv")
+        result, text = _call(box, session, "data_open", {"export": "days.csv"})
+        assert result.ok, text
+        assert "locale" not in result.data
+        assert result.data["exports"][0]["tables"][0]["types"] == ["text"]
+        nl = box.session(locale=NL)
+        nl.register_data("days.csv", exports / "days.csv")
+        result, text = _call(box, nl, "data_query", {"export": "days.csv"})
+        assert result.ok, text
+        assert result.data["types"] == ["date"]
+        assert result.data["rows"][0] == ["2026-04-03"]
+
+
+def test_the_data_tools_need_a_data_dir(tmp_path, exports):
+    with pytest.raises(ArgumentError, match="data_dir"):
+        Toolbox([*TOOLS, *DATA_TOOLS], formats=[FORMAT], groups=GROUPS, workers=0)
+    with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0) as box:
+        session = box.session()
+        assert "data_query" not in box.tools
+        with pytest.raises(ArgumentError, match="data_dir"):
+            session.register_data("staff.csv", exports / "staff.csv")
+        result = box.dispatch(session, "data_query", {"export": "staff.csv"})
+        assert not result.ok
+        assert result.error.details["setting"] == "data_dir"
+        assert "data_dir" in result.error.message

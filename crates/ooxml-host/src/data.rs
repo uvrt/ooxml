@@ -1,0 +1,195 @@
+//! Owns: the host's `data` family (data toolset step 5, PR 4): a session's exports
+//! ([`ooxml_tools_data::DataSession`], made on first use from the host's data settings and
+//! the session's user locale), the files the application registers by name
+//! ([`HostSession::register_data`]), a data tool's call run on them with the host's reply
+//! limits and the session's cancel bridged to the import's ([`CancelToken::linked`]),
+//! `describe`'s listing of them (`exports`), and the refusal of a data tool on a host with
+//! no data directory, naming the setting.
+//!
+//! Must not: take a path, a directory or a locale from a tool's arguments; name a host path
+//! in a reply; or hold the stores' lock while an export is read.
+
+use crate::session::HostSession;
+use ooxml_data::CancelToken;
+use ooxml_numfmt::Locale;
+use ooxml_tools::{Outcome, Refusal, ToolError, ToolResult, TryCall, WayOut};
+use ooxml_tools_data::{DataSession, ExportBrief};
+use serde_json::{json, Map, Value};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
+
+/// At most this many exports listed in `describe` (rule 4): `more_exports` counts the rest.
+const LISTED: usize = 50;
+
+/// The host setting the data tools need.
+const SETTING: &str = "data_dir";
+
+/// A session's data exports: its user locale (the application's, given explicitly; never a
+/// default) and its [`DataSession`] once made.
+#[derive(Default)]
+pub(crate) struct SessionData {
+    locale: Option<Locale>,
+    made: Mutex<Option<Arc<DataSession>>>,
+}
+
+impl HostSession {
+    /// The session's user locale for its data exports: it settles a column that reads both
+    /// ways and that nothing in the export settles (`ooxml_data::Import::user_locale`).
+    /// `None` (the default): no locale decides; a default locale never counts. Set before the
+    /// session's first data call.
+    #[must_use]
+    pub fn with_data_locale(mut self, locale: Option<Locale>) -> HostSession {
+        self.data.locale = locale;
+        self
+    }
+
+    /// Register the file at `path` (a CSV, TSV, JSON or NDJSON export, or a zip of them)
+    /// under `name`, which the data tools name it by; the model never sees `path`. A name
+    /// registered again names the new file, and closes its open exports.
+    ///
+    /// # Errors
+    /// The host has no data directory (the message names `data_dir`); the name is not one
+    /// (empty, past 200 characters, or holding `/`); the file cannot be read; the data
+    /// directory cannot be made.
+    pub fn register_data(&self, name: &str, path: impl Into<PathBuf>) -> Result<(), String> {
+        self.data_session()?.register(name, path)
+    }
+
+    /// The session's exports, made on first use.
+    fn data_session(&self) -> Result<Arc<DataSession>, String> {
+        let (Some(settings), Some(chunks)) = (&self.host.settings.data, &self.host.chunks) else {
+            return Err(format!(
+                "the data tools need the host's {SETTING} setting (Toolbox(data_dir=...)): none is set"
+            ));
+        };
+        let mut made = self.data.made.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(found) = made.as_ref() {
+            return Ok(Arc::clone(found));
+        }
+        let mut settings = settings.clone();
+        if settings.user_locale.is_none() {
+            settings.user_locale.clone_from(&self.data.locale);
+        }
+        // (the directory is the application's: its error names no path)
+        let session = DataSession::new(settings, Arc::clone(chunks))
+            .map_err(|_| format!("the host's {SETTING} cannot be used as the data tools' cache"))?;
+        let session = Arc::new(session);
+        *made = Some(Arc::clone(&session));
+        Ok(session)
+    }
+
+    /// A call of the data tool `tool` with `arguments` as the model wrote them: run on the
+    /// session's exports within the host's reply limits, stopped at the import's next check
+    /// once the session is cancelled.
+    pub(crate) fn run_data(&self, tool: &str, arguments: Value) -> ToolResult<Value> {
+        let session = match self.data_session() {
+            Ok(session) => session,
+            Err(message) => {
+                let retry = TryCall {
+                    tool: tool.to_owned(),
+                    arguments: arguments.as_object().cloned().unwrap_or_default(),
+                    fill: Vec::new(),
+                };
+                return ToolResult::failed(refused(message, &retry));
+            }
+        };
+        let cancel = Arc::clone(&self.session.context().cancel);
+        let token = CancelToken::linked(Arc::new(move || cancel.is_cancelled()));
+        session.run(tool, arguments, &self.host.settings.limits, Some(&token))
+    }
+
+    /// `describe`'s `exports`: what the session's exports are (only once one is
+    /// registered), at most [`LISTED`], `more_exports` the rest.
+    pub(crate) fn describe_exports(&self, result: &mut ToolResult<Value>) {
+        let made = self.data.made.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let Some(session) = made else {
+            return;
+        };
+        let exports = session.exports();
+        if exports.is_empty() {
+            return;
+        }
+        if let Outcome::Done(done) = &mut result.outcome {
+            if let Some(Value::Object(data)) = &mut done.data {
+                data.extend(listing(&exports));
+            }
+        }
+    }
+}
+
+/// The exports as `describe` lists them: `exports` (each `{export, kind, tables?: [{table,
+/// rows}]}`) and, past [`LISTED`], `more_exports`.
+fn listing(exports: &[ExportBrief]) -> Map<String, Value> {
+    let listed: Vec<Value> = exports
+        .iter()
+        .take(LISTED)
+        .map(|e| {
+            let mut out = Map::new();
+            out.insert("export".into(), Value::from(e.export.as_str()));
+            out.insert("kind".into(), Value::from(e.kind.as_str()));
+            if let Some(tables) = &e.tables {
+                let tables: Vec<Value> = tables
+                    .iter()
+                    .map(|(t, rows)| json!({"table": t, "rows": rows}))
+                    .collect();
+                out.insert("tables".into(), Value::Array(tables));
+            }
+            Value::Object(out)
+        })
+        .collect();
+    let mut out = Map::new();
+    out.insert("exports".into(), Value::Array(listed));
+    if exports.len() > LISTED {
+        out.insert("more_exports".into(), Value::from(exports.len() - LISTED));
+    }
+    out
+}
+
+/// The refusal of a data tool on a host with no data directory: `refused`, naming the
+/// setting.
+fn refused(message: String, retry: &TryCall) -> ToolError {
+    ToolError::refusal(
+        Refusal::Refused,
+        format!("{message}; the application sets it, the model cannot: tell the user the data tools are off"),
+        WayOut::call(retry.clone()),
+    )
+    .with_detail("setting", Value::from(SETTING))
+}
+
+/// The refusal of a call of `name` that is a data tool where the host offers none (no data
+/// directory); `None` for any other name.
+pub(crate) fn data_unset(name: &str, retry: &TryCall) -> Option<ToolError> {
+    let bare = name.rsplit_once('.').map_or(name, |(_, b)| b);
+    ooxml_tools_data::TOOLS.contains(&bare).then(|| {
+        refused(
+            format!(
+                "{bare} is a data tool, which needs the host's {SETTING} setting (Toolbox(data_dir=...)): none is set"
+            ),
+            retry,
+        )
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_listing_is_cut_at_fifty_and_says_the_rest() {
+        let exports: Vec<ExportBrief> = (0..53)
+            .map(|i| ExportBrief {
+                export: format!("e{i}.csv"),
+                kind: "csv".to_owned(),
+                tables: (i == 0).then(|| vec![("root".to_owned(), 3)]),
+            })
+            .collect();
+        let out = listing(&exports);
+        assert_eq!(out["exports"].as_array().map(Vec::len), Some(50));
+        assert_eq!(out["more_exports"], json!(3));
+        assert_eq!(
+            out["exports"][0],
+            json!({"export": "e0.csv", "kind": "csv", "tables": [{"table": "root", "rows": 3}]})
+        );
+        assert_eq!(out["exports"][1], json!({"export": "e1.csv", "kind": "csv"}));
+    }
+}

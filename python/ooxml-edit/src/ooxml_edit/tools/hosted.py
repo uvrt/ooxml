@@ -93,6 +93,11 @@ def tool_specs(kind: str, *, assets: bool = False) -> list[dict[str, Any]]:
     return json.loads(ooxml_core.tool_specs(kind, assets=assets))
 
 
+def data_tool_names() -> tuple[str, ...]:
+    """The names of the data tools (:mod:`.data`), which the host offers with a data directory."""
+    return tuple(spec["name"] for spec in tool_specs("data"))
+
+
 def check_settings(check: str, settings: Mapping[str, Any], **keywords: Any) -> None:
     """A format's settings (``settings``, JSON-able) checked for their form by the Rust core's
     function ``check`` (a format library's, by name), with ``keywords``; the core's
@@ -108,9 +113,10 @@ def on_host(call: Any, **arguments: Any) -> Result:
     raise ToolError("internal", f"{call.tool.name} runs on the Rust host, never in the tool layer")
 
 
-def tool_of(export: Mapping[str, Any], kind: str, *, place: Any = None) -> Any:
+def tool_of(export: Mapping[str, Any], kind: str | None, *, place: Any = None) -> Any:
     """A :class:`~.registry.Tool` from one of the host's tool specs (:func:`tool_specs`'
-    exports), serving documents of ``kind``: its definition only (its calls run on the Rust
+    exports), serving documents of ``kind`` (``None``: a tool of no document's, as the data
+    tools are): its definition only (its calls run on the Rust
     host).  ``place(tool, kind, alias, where)`` makes a format's alias of a place said in
     another placing tool's words (an export's ``place:<kind>``)."""
     from .registry import Tool
@@ -255,6 +261,8 @@ def own_tools(toolbox: "Toolbox") -> list[str]:
     """The tools of ``toolbox`` the application registered itself: none of its formats'
     host's catalogue."""
     hosted = set(_hosting(toolbox).catalogue())
+    if toolbox.data_dir is not None:
+        hosted.update(data_tool_names())
     return [name for name in toolbox.tools if name not in hosted]
 
 
@@ -334,6 +342,8 @@ def _settings(toolbox: "Toolbox", limits: Limits, own: Sequence[str]) -> str:
              "log_arguments": bool(toolbox.log_arguments),
              "allow_new_problems": bool(toolbox.allow_new_problems),
              "numbers": _rules(toolbox.numbers), "own_tools": list(own)}
+    if toolbox.data_dir is not None:
+        given["data"] = {"dir": str(toolbox.data_dir)}
     return json.dumps(given)
 
 
@@ -369,8 +379,9 @@ class Hosting:
         self.maker = _hosting(toolbox)
         #: The application's own tools, which run here (decision D1).
         self.own = frozenset(own_tools(toolbox))
-        #: The host's tools.
-        self.catalogue = frozenset(self.maker.catalogue())
+        #: The host's tools (the data tools among them with a data directory).
+        self.catalogue = frozenset(self.maker.catalogue()) | (
+            frozenset(data_tool_names()) if toolbox.data_dir is not None else frozenset())
         self._hosts: dict[tuple[str, Any, str], Any] = {}
         self._lock = threading.Lock()
 
@@ -620,11 +631,14 @@ class HostedSession(Session):
 
         limits = given.get("limits") or hosting.toolbox.limits
         font_dirs, locale = font_dirs_of(given.get("font_dirs")), given.get("locale")
+        # (the user's locale for the data tools: only one the application gave decides)
+        data_locale = given.pop("data_locale", None)
         clock = given.get("clock")
         fixed = fixed_moment(clock) if isinstance(clock, _dt.datetime) else None
         #: The Rust host's session: its locale and, where the clock is fixed, its fixed time.
         self.rust = hosting.host(limits, font_dirs, locale_of(locale)).session(
-            locale=locale, fixed_time=None if fixed is None else int(fixed.timestamp()))
+            locale=locale, fixed_time=None if fixed is None else int(fixed.timestamp()),
+            data_locale=data_locale)
         #: The session's datasets, the Rust session's (:mod:`.hosted_data`).
         self.data = HostDatasets(self.rust)
         super().__init__(formats, **given)
@@ -829,6 +843,20 @@ class HostedSession(Session):
         self.rust.release_images(count)
 
     # -- blobs and outputs -----------------------------------------------------------------------
+
+    def register_data(self, name: str, path: Any) -> None:
+        """Register the export at ``path`` (a CSV, TSV, JSON or NDJSON file, or a zip of
+        them) under ``name``, which the data tools (:mod:`.data`) name it by; the model never
+        sees ``path``.  A name registered again names the new file and closes its open
+        exports.  ``ArgumentError`` (a ``ValueError``): the toolbox has no ``data_dir``, a
+        name that is not one (empty, past 200 characters, or holding ``/``), a file that
+        cannot be read."""
+        import os
+
+        try:
+            self.rust.register_data(name, os.fspath(path))
+        except ValueError as exc:
+            raise ArgumentError(str(exc)) from None
 
     def add_blob(self, data: bytes, name: str, mime: str | None = None) -> str:
         data = _require_bytes(data, "add_blob")

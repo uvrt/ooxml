@@ -6,6 +6,19 @@
 # definitions check (python/frozen_streams.py definitions --check). The tools left out stay held
 # by the committed specs (tests/specs, test_tool_specs.py). One line per tool, by library:
 #   <tool> = "<decision id>"
+# [data] lists the data tools (ooxml-tools-data), which 0.1 had none of: added by their
+# decision, offered beside any library's tools (ooxml_edit.tools.data, xlsx-agent's opt-in
+# DATA_TOOLS). crates/ooxml-host/tests/host/data.rs checks it lists every data tool.
+
+[data]
+data_close = "data-tools-2026-12-11"
+data_distinct = "data-tools-2026-12-11"
+data_group = "data-tools-2026-12-11"
+data_join = "data-tools-2026-12-11"
+data_open = "data-tools-2026-12-11"
+data_profile = "data-tools-2026-12-11"
+data_query = "data-tools-2026-12-11"
+data_search = "data-tools-2026-12-11"
 
 [pptx]
 ppt_set_shape = "ppt-deck-metadata-2026-12-10"

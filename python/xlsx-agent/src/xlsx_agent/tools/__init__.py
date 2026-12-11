@@ -112,6 +112,23 @@ def _new_document() -> Any:
 NEW_DOCUMENT = _new_document()
 
 
+def _data_tools() -> list[Any]:
+    from ooxml_edit.tools.data import TOOLS as DATA
+
+    return list(DATA)
+
+
+#: The data tools (:mod:`ooxml_edit.tools.data`): CSV, TSV, JSON and NDJSON exports, alone or
+#: in a zip, queried by name without loading them into a workbook.  Not in :data:`TOOLS` (the
+#: Excel core is at its token budget), so an application that offers them adds them with the
+#: folder their stores are built in, and registers each export on a session::
+#:
+#:     toolbox = Toolbox([*TOOLS, *DATA_TOOLS], formats=[FORMAT], groups=GROUPS, data_dir=folder)
+#:     session = toolbox.session()
+#:     session.register_data("orders.csv", path)
+DATA_TOOLS = _data_tools()
+
+
 class ConfigurationError(ValueError):
     """The application's configuration of workbooks refused by the host: ``code``
     (``bad_declaration``, ``bad_rows``, ``bad_policy``...), ``path`` where in it
@@ -256,5 +273,5 @@ def narrow(session: Any, config: Any) -> None:
     _configure(session, settings)
 
 
-__all__ = ["CORE_TOOLS", "FORMAT", "GROUPS", "KIND", "NEW_DOCUMENT", "PROMPT", "STRICT_FIRST", "TOOLS", "TOOL_HINTS",
+__all__ = ["CORE_TOOLS", "DATA_TOOLS", "FORMAT", "GROUPS", "KIND", "NEW_DOCUMENT", "PROMPT", "STRICT_FIRST", "TOOLS", "TOOL_HINTS",
            "ConfigurationError", "DeclarationError", "PolicyError", "declare", "detect", "format", "narrow", "policy"]

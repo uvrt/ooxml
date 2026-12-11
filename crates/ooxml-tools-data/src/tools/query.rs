@@ -14,10 +14,10 @@ use ooxml_tools::{Done, NumOrStr, ToolError, ToolResult};
 use serde_json::{Map, Value};
 
 /// Rows per page unless the call says.
-const ROWS: i64 = 50;
+pub(super) const ROWS: i64 = 50;
 
 /// Characters per text unless the call says.
-const TEXT_CHARS: i64 = 2_000;
+pub(super) const TEXT_CHARS: i64 = 2_000;
 
 fn op(op: DataOp) -> Op {
     match op {
@@ -37,7 +37,7 @@ fn op(op: DataOp) -> Op {
 
 /// A filter as the engine takes it: one value or a list, whichever the call gave where
 /// the operator takes the other (rule 1, with a note).
-fn condition(w: &DataWhere, notes: &mut Vec<String>) -> Condition {
+pub(super) fn condition(w: &DataWhere, notes: &mut Vec<String>) -> Condition {
     let op = op(w.op);
     let given: Vec<String> = w.value.iter().chain(w.values.iter().flatten()).map(text).collect();
     let values = match op {
@@ -74,13 +74,13 @@ fn text(value: &NumOrStr) -> String {
 }
 
 /// `n` as a count of the call's `i64` argument, within `1..=max`.
-fn count(n: Option<i64>, default: i64, max: i64) -> usize {
+pub(super) fn count(n: Option<i64>, default: i64, max: i64) -> usize {
     usize::try_from(n.unwrap_or(default).clamp(1, max)).unwrap_or(1)
 }
 
 /// What a page left out: the rows after it, and what stopped it (`limit`, or `chars`: the
 /// reply's budget); the texts it cut.
-fn cut(left: u64, by_chars: bool, texts: usize) -> Option<Value> {
+pub(super) fn cut(left: u64, by_chars: bool, texts: usize) -> Option<Value> {
     let mut cut = Map::new();
     if left > 0 {
         cut.insert("rows".into(), Value::from(left));
@@ -90,6 +90,39 @@ fn cut(left: u64, by_chars: bool, texts: usize) -> Option<Value> {
         cut.insert("text".into(), Value::from(texts));
     }
     (!cut.is_empty()).then_some(Value::Object(cut))
+}
+
+/// Where a page of a paged answer stands: its call's cursors, where it starts, how many it
+/// gives of how many, whether the reply's budget stopped it, and the texts it cut.
+pub(super) struct Page<'a> {
+    pub cursor: &'a Cursor,
+    pub start: u64,
+    pub shown: u64,
+    pub total: u64,
+    pub by_chars: bool,
+    pub texts: usize,
+}
+
+/// The first item of a paged call: the offset its cursor names, else 0.
+pub(super) fn start_of(cursor: &Cursor, given: Option<&str>, call: &Call<'_>) -> Result<u64, ToolError> {
+    Ok(cursor.read(given, call.with(&["cursor"], &[]))?.unwrap_or(0))
+}
+
+/// A page's reply: `data` with what it left out (`cut`), the total, and the next page's
+/// cursor while there is one (tool rule 4).
+pub(super) fn paged(mut data: Map<String, Value>, page: &Page<'_>, summary: String) -> Done<Value> {
+    let next = page.start.saturating_add(page.shown);
+    let left = page.total.saturating_sub(next);
+    if let Some(cut) = cut(left, page.by_chars, page.texts) {
+        data.insert("cut".into(), cut);
+    }
+    let mut done_ = Done::new(summary);
+    done_.total = Some(page.total);
+    if left > 0 && page.shown > 0 {
+        done_.next_cursor = Some(page.cursor.at(next));
+    }
+    done_.data = Some(Value::Object(data));
+    done_
 }
 
 /// `data_query`'s handler.
