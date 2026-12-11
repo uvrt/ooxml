@@ -7,7 +7,8 @@
 //! Measured (crates/ooxml-oracle/excel/observations/structure-excel.json): a 3-D run
 //! (`Grid:Tail!B2`), another workbook's reference and text (`INDIRECT("Grid!B3")`) are left
 //! as they are; so is a defined name's reference that is relative along the lines' axis
-//! (`Rel`: `Grid!B3`), where an absolute one follows its cells ([`Refs::name`]).
+//! (`Rel`: `Grid!B3`), where an absolute one follows its cells ([`Refs::name`]); a range
+//! relative at one end only (`$B$2:B3`) has its anchored end moved alone.
 //!
 //! Must not: give a formula's text in a message.
 
@@ -65,7 +66,7 @@ impl<'a> Refs<'a> {
     }
 
     /// A defined name's formula rewritten: as [`Refs::formula`], a reference relative along
-    /// the axis left as it is.
+    /// the axis left as it is, but for a range's anchored end (`$B$2:B3`), moved alone.
     ///
     /// # Errors
     /// [`Unclosed`] for a formula the lexer cannot read.
@@ -79,12 +80,14 @@ impl<'a> Refs<'a> {
         let mut broken = false;
         for token in &found {
             let new = match token.kind {
-                TokenKind::Ref
-                    if !token.book
-                        && self.names_sheet(&token.sheet, on_sheet)
-                        && !(name && self.relative(token.body())) =>
-                {
-                    Some(match self.lines.body(token.body()) {
+                TokenKind::Ref if !token.book && self.names_sheet(&token.sheet, on_sheet) => {
+                    let body = token.body();
+                    let moved = if name && self.relative(body) {
+                        self.ends_apart(body)
+                    } else {
+                        Some(self.lines.body(body))
+                    };
+                    moved.map(|moved| match moved {
                         Some(body) => format!("{}{body}", token.sheet),
                         None => {
                             broken = true;
@@ -124,6 +127,29 @@ impl<'a> Refs<'a> {
                 super::lines::Line::Row => !digits.is_empty() && !digits.starts_with('$'),
                 super::lines::Line::Column => letters > 0 && !column_anchor,
             }
+        })
+    }
+
+    /// A name's range of two cells relative along the axis at one end only (`$B$2:B3`, for
+    /// rows): Excel moves its anchored end as a cell of its own (`#REF!` for the whole range
+    /// where that cell is deleted) and leaves the relative end as written (measured:
+    /// excel/observations/structure-excel.json, extra_insert_row_2, extra_insert_column_B,
+    /// extra_delete_column_B). `None` where the reference stays as written (relative at both
+    /// ends, or not a range of cells); else the new body, `None` inside for `#REF!`.
+    fn ends_apart(&self, body: &str) -> Option<Option<String>> {
+        let (first, last) = body.split_once(':')?;
+        let cell = |part: &str| {
+            let rest = part.trim_start_matches('$');
+            let letters = rest.bytes().take_while(u8::is_ascii_alphabetic).count();
+            letters > 0 && rest.len() > letters
+        };
+        if !cell(first) || !cell(last) || self.relative(first) == self.relative(last) {
+            return None;
+        }
+        Some(if self.relative(first) {
+            self.lines.body(last).map(|moved| format!("{first}:{moved}"))
+        } else {
+            self.lines.body(first).map(|moved| format!("{moved}:{last}"))
         })
     }
 
@@ -190,6 +216,23 @@ mod tests {
         assert_eq!(refs.formula("B2*2", true).unwrap().unwrap().text, "#REF!*2");
         assert_eq!(refs.name("Controls!C3"), Ok(None));
         assert_eq!(refs.name("Controls!$C$3").unwrap().unwrap().text, "Controls!$B$3");
+    }
+
+    #[test]
+    fn a_names_range_relative_at_one_end_moves_its_anchored_end_alone() {
+        // (Excel: extra_insert_row_2, extra_insert_column_B, extra_delete_column_B)
+        let rows = Lines::new(Line::Row, true, vec![(2, 2)]);
+        let refs = Refs::new(&rows, "Data");
+        assert_eq!(refs.name("Data!$B$2:B3").unwrap().unwrap().text, "Data!$B$3:B3");
+        assert_eq!(refs.name("Data!B2:B3"), Ok(None));
+        let columns = Lines::new(Line::Column, true, vec![(2, 2)]);
+        let refs = Refs::new(&columns, "Data");
+        assert_eq!(refs.name("Data!$B$2:B3").unwrap().unwrap().text, "Data!$C$2:B3");
+        let columns = Lines::new(Line::Column, false, vec![(2, 2)]);
+        let refs = Refs::new(&columns, "Data");
+        let got = refs.name("Data!$B$2:B3").unwrap().unwrap();
+        assert_eq!(got.text, "Data!#REF!");
+        assert!(got.broken);
     }
 
     #[test]
