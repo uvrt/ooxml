@@ -1,2 +1,2 @@
 - Deleting a shape (`ppt_arrange delete`) also removes the slide's animations and media timing that target it, as PowerPoint does; a deck left with timing that targets a deleted shape opens in PowerPoint only after a repair. Replacing the image of a video or sound picture (`ppt_add_picture target`) makes it a still picture: its media and timing go, and so do the media parts nothing else uses.
-- `render`'s cap on slides per call is the host's `max_pages_per_render` (default 4). The refusal carries `limit`, `given` and `setting`.
+- `render`'s cap on slides per call is `max_pages_per_render` (default 4). The refusal carries `limit`, `given` and `setting`.
