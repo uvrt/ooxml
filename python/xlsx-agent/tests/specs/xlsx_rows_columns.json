@@ -28,6 +28,13 @@
     "minItems": 1,
     "type": "array"
    },
+   "order": {
+    "description": "move: lines' span in a new order, instead of before (C, A, B for A:C).",
+    "items": {
+     "type": "string"
+    },
+    "type": "array"
+   },
    "sheet": {
     "description": "The sheet: its name or #id.",
     "type": "string"

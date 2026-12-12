@@ -1,0 +1,1 @@
+- The tools README says how an application raises the cells one write holds (`Limits.max_cells_per_write`) and that a refused write, or an `atomic` batch of writes, leaves nothing half written.

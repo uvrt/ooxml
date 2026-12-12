@@ -271,6 +271,7 @@ fn whole(sheet: &SheetEntry) -> Target<'_> {
         },
         span: Span::Sheet,
         text: format!("{}!", label(sheet)),
+        table: None,
     }
 }
 

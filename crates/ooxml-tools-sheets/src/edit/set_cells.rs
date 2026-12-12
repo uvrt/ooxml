@@ -52,8 +52,20 @@ use std::borrow::Cow;
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-/// The most cells one call writes.
-pub(super) const MAX_CELLS: usize = 5_000;
+/// The refusal of a write of `count` cells past the session's `cells_per_write` (5,000 the
+/// model's default, an application's own where it raised it: round 63, R3.9), refused before
+/// anything is read or written; `None` within it.
+pub(super) fn over_cells(call: &BookCall<'_>, count: usize, way: &str) -> Option<ToolError> {
+    let most = call.limits.cells_per_write;
+    (count > most).then(|| {
+        ToolError::failure(
+            Failure::Limit,
+            format!("{} cells; at most {} a call: {way}", thousands(count), thousands(most)),
+        )
+        .with_limit(most, count)
+        .with_detail("setting", Value::from("max_cells_per_write"))
+    })
+}
 /// The value fields of a cell, exactly one of which an item gives.
 const VALUE_FIELDS: [&str; 7] = ["text", "number", "bool", "date", "formula", "blank", "markdown"];
 /// Where this module's internal errors say they came from.
@@ -126,16 +138,8 @@ pub fn xlsx_set_cells(args: &XlsxSetCells, call: &BookCall<'_>) -> ToolResult<Va
 }
 
 fn run(args: &XlsxSetCells, call: &BookCall<'_>) -> Result<ToolResult<Value>, ToolError> {
-    if args.cells.len() > MAX_CELLS {
-        return Err(ToolError::failure(
-            Failure::Limit,
-            format!(
-                "{} cells; at most {} a call: send the rest in another",
-                thousands(args.cells.len()),
-                thousands(MAX_CELLS)
-            ),
-        )
-        .at("cells"));
+    if let Some(error) = over_cells(call, args.cells.len(), "send the rest in another") {
+        return Err(error.at("cells"));
     }
     let (items, notes) = items_and_notes(args, call)?;
     withheld(call, &items, &notes)?;
