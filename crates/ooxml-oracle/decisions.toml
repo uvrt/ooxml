@@ -351,6 +351,10 @@ id = "xlsx-describe-hidden-lines-2026-12-11"
 reason = "describe lists a sheet's hidden rows and columns as runs (`hidden_rows`, `hidden_columns`, at most 20 each with a `_cut` count), which 0.1 did not report: round 61's \"hidden state readable in describe\" (r61-merge)"
 
 [[decision]]
+id = "xlsx-describe-protection-filters-2026-12-12"
+reason = "describe gives a protected sheet's `allow` list in xlsx_manage_sheets protect's words and `password: true` where it has one (never the hash), each sheet's AutoFilter (`autofilter`, `filtered`) and a table's own (`autofilter: false`, `filtered`), which 0.1 did not report: round 63, R2 and R3.4 (r63-xread)"
+
+[[decision]]
 id = "xlsx-filter-autofilter-2026-12-11"
 reason = "xlsx_format takes `autofilter` (on, none) and `filter` (criteria per column) and sets a sheet's or a table's AutoFilter as Excel for Mac 16.106 writes and applies it (excel/observations/filter-excel.json, re-measured in en_US by #788: dates month first, TRUE/FALSE matching booleans; round 61, r61-filter, r61-close3): its definition differs from 0.1's, and the empty-call refusal names autofilter. A date given in a value list or as a lone equality on a date column filters its day (dateGroupItem), where Excel's object model writes the text and matches no date (values_date_text, custom_date_eq): the caller's intent, rule 1"
 
