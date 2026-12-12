@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "xlsx-agent"
-version = "0.2.1"
+version = "0.2.2"
 description = "Excel workbooks for a model, as tool calls on the Rust core: the workbook tools' definitions and format"
 readme = "README.md"
 license = { text = "MIT" }
@@ -25,7 +25,7 @@ classifiers = [
   "Topic :: Text Processing :: Markup :: XML",
 ]
 # ooxml-edit (the tool layer) and ooxml-core (the Rust host), and nothing else at runtime.
-dependencies = ["ooxml-edit>=0.130.2", "ooxml-core>=0.13.2"]
+dependencies = ["ooxml-edit>=0.130.3", "ooxml-core>=0.13.3"]
 
 [project.optional-dependencies]
 # docx-agent for the tests only: a toolbox of workbooks and Word documents (tests/test_mixed.py).

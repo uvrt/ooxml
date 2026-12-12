@@ -1,1 +1,0 @@
-- `describe`'s `doc` is optional: without it, `describe` lists the session's open documents (id and kind), datasets and exports. With a `doc`, the reply is unchanged.

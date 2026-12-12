@@ -1,6 +1,6 @@
 [package]
 name = "ooxml-python"
-version = "0.13.2"
+version = "0.13.3"
 description = "The Python module ooxml_core (PyO3): the Rust session"
 edition.workspace = true
 license.workspace = true

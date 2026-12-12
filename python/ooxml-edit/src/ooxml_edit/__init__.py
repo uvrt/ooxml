@@ -31,4 +31,4 @@ format codes, the measured date names, the locale).  ooxml-common never imports 
 package; this package may import it.
 """
 
-__version__ = "0.130.2"
+__version__ = "0.130.3"

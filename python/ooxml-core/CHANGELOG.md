@@ -3,6 +3,75 @@
 ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python module
 `ooxml_core`. Its version is the `crates/python` crate's.
 
+## 0.13.3 -- v2026.12.12
+
+### Added
+
+- **Exports in other encodings, and imperfect CSVs** (`data_open`, round 62 B2 and B3). The import rules move to
+  version 7, so every export is read again once.
+  - Encoding: a byte-order mark (UTF-8, UTF-16LE, UTF-16BE) wins. Otherwise the `encoding` given (any WHATWG
+    label: `windows-1252`, `utf-16le`, `shift_jis`, ...). Otherwise, for CSV and TSV, UTF-16 found by its NUL
+    bytes, then UTF-8, then Windows-1252 when the export is not UTF-8. A UTF-16 JSON export with a mark is read
+    too. An export that is not UTF-8 says `encoding` and `encoding_by` (`bom`, `given`, `detected`, `fallback`).
+    One that mixes UTF-8 with other bytes is refused at the byte, and the `try_call` gives
+    `encoding: "windows-1252"`. Before, anything not UTF-8 was refused.
+  - Lines above the header (a title, a "generated on" line, blanks) are found by the records' widths and passed
+    over: `skipped_lines` and `skipped` (the lines' text). `skip_lines` says it instead
+    (`skip_lines: 0` reads the first line as the header; a `header_line` sent is read as `skip_lines` one
+    less, with a note). A record that does not read in the first 20 lines is
+    refused with a `try_call` that passes over it.
+  - A record with more fields than the header keeps them as columns `_extra1`, `_extra2`, ..., reported as
+    `extra_rows` and `extra_records`. Before, it was refused.
+  - `blank_values` on `data_open`, and on a `read` entry for one column, reads the values it names as blanks
+    (matched as written, white space around them ignored). Each column's readings count them (`blank_values`).
+    There is no default list.
+  - A column whose values mostly read as one type but is text says why in its readings: `text_because` with
+    the type, how many values are not of it, and the first three with their records.
+  - A `read` with `as` whose values read two ways that nothing settles (a decimal mark, a date order) is refused
+    `ambiguous`, with the two readings and the call that gives one. It was an internal error before.
+  - A `read` with `as` and values that are not of the type is refused naming the values and their records,
+    and the reading only where it mattered. The `try_call` adds them to that entry's `blank_values`. The
+    message says `as`, no longer `as_type`.
+
+- `describe` takes `doc` as optional. Without it, `describe` answers for the session alone: `documents` lists each open document's id and kind, followed by the kept datasets (`datasets`) and the registered exports (`exports`), each in the same form `describe` of a document lists them. A key is sent only when there is something to list, and the summary counts what is there. With a `doc`, the reply is unchanged.
+
+- When a JSON export's root is one row (its records wrapped in one object), the data tools read the records' table by default: the root's child table with the most rows. `data_open` lists it as `default_table`.
+- `data_join`'s `right_table` defaults to `left_table`'s parent within one export, so a grandchild table joins its parent without naming it.
+- A data tool's `table` (and `left_table`/`right_table`) may name a table by the unique last parts of its name (`lines` for `root.value.lines`). When several tables end that way, the tool refuses as `ambiguous` and lists their full names.
+
+- `register_data(name, path, key=None)`: with `key`, the SHA-256 hex digest the application holds for the registered file, an export whose store was built before reopens from `data_dir` without reading the file (about a millisecond on a small export), even when the file is gone. The key is trusted and never checked: a wrong key opens the stores recorded under that key.
+- `data_open` of a zip with more data exports than may be open (32) no longer refuses. It lists the zip's members a page at a time (`members`: export, bytes, kind; `cursor` reads on) and opens none; open one as `zip/member`.
+
+- `data_query`, `data_group`, `data_join` and `data_distinct` take an optional `id`: the whole answer, every matching row and not only the reply's page (the first `limit` rows when `limit` is given), is kept as the dataset `d:<id>`, up to the values one dataset holds. Past that, the call is refused with the `limit` that fits. A kept dataset is listed in the reply's `datasets` and by `describe`, and later calls read it like any other (`xlsx_write_table` and `xlsx_derive` `from`, `d:<id>/#9:#16`). Each value's sources give its record (`orders.csv/root#12`), or, for a group or a distinct value, the filter selecting its records and their count. The dataset's `provenance` gives the recipe: the tool, the call's arguments, the export, its content key, the table and the rows matched. A data tool given a `d:` name instead of an export is refused with the way out (`xlsx_read`, `xlsx_derive`).
+- `HostSession.register_data(name, path, options)`: `RegisterOptions.locale` is the user's locale for that export alone, and the session's locale stays its documents'. From Python, `register_data(name, path, locale=...)` takes a `Locale` or a BCP 47 tag.
+- A BCP 47 tag given as the data tools' locale (`session(data_locale="nl-BE")`, `register_data(..., locale="nl-BE")`) now reads its decimal mark, grouping mark and date order from the Unicode CLDR (release 47; 29 locales, a bare language its default region's). Before, a tag alone read en-US's ways. An unknown tag is refused at registration, naming the known tags and the `Locale(...)` way out. A session's own unknown tag decides nothing for the data tools, and its documents still take it.
+
+### Changed
+
+- A CSV or TSV column whose cells are all JSON objects or arrays is kept as a text column beside the columns and tables its JSON makes, and its reading says `json_parsed: true`. A `read` with `as: "text"` on that column leaves its JSON unread.
+- In a JSON export, a record's child tables are now listed depth first, in the order their arrays first appear (`root.rules`, `root.rules.ports`, `root.tags`). Stores built under the old order are rebuilt once, because the JSON reader's version is part of the import's recipe.
+
+- The data tools' filters take `ne`, `not_in`, `not_contains` and the strict `gt` and `lt` (also written `!=`, `<>`, `>` and `<`). A blank meets none of them, as in SQL: only `blank` finds blanks. A filter's `value` and `values` take JSON `true` and `false` as well as text and numbers.
+- `data_distinct` past 100,000 distinct values no longer refuses. It gives the most frequent values, each with its exact count (every value in more than one in 100,001 of the matching rows is listed), and says `total_at_least: true`, with a warning that the total is a lower bound.
+- `data_profile` gives each column's `top`: its 5 most frequent values with their counts. Past the cap of distinct values, `top` lists only the values in more than 5% of the rows. A 1M x 12 profile and a top-10 sort are several times faster: chunk statistics stand in for reading where they can, and a sort reads only the rows that can make its page.
+- `data_group` without `sort` gives the largest groups first. Past its most groups, the refusal's `try_call` is a call that runs: `data_distinct` of a single `group_by` column, or the grouping by one column fewer.
+- A column named in another case (`Region` for `region`) is read as that column, with a note. A misspelt one is refused with `did_you_mean` and a `try_call` with the closest name.
+- A `limit` past 500 gives 500 a page with a note, instead of a refusal.
+
+- Past the open limit (32 exports), opening another export closes the least recently used one, never one the same call opens, and names it in the reply's warnings. Before, the open was refused.
+
+- The data tools' replies leave out the envelope fields that say nothing: `doc` and `version` (a data tool names no document), and `changed`, `created`, `removed`, `renamed`, `warnings`, `checks` and `next_cursor` when empty. `total` is said once, in the envelope beside `next_cursor`: no longer also in `data`. Read a page's total and its next cursor from the reply itself, not from `data`.
+
+### Fixed
+
+- A JSON export whose records sit inside one object (`{"value": [...]}`, `{"data": [...]}`, `{"d": {"results": [...]}}`) is now read one record at a time, the same as an array of records. Opening one used to take memory several times the export's size, and some of it was not returned. A pretty-printed object over several lines, which used to be refused at line 1, now reads too.
+- Opening an export whose store is already in the data directory now only hashes the export and never parses it again.
+- A data tool's `read` that names a column or table the export does not have is now refused with the names it has, instead of failing as `internal`.
+
+- `data_close` gives the closed export's memory back at once. Before, its decoded column chunks stayed in the chunk cache until newer chunks pushed them out.
+- An open past the limit of a zip with more data exports than may be open said "close  first", and its `try_call` closed `""`. Such a zip now lists its members instead (see Added).
+- A registered file that is gone, with no store of it kept, is refused as `not_found` naming the export, rather than `internal`.
+
 ## 0.13.2 -- v2026.12.11
 
 ### Added

@@ -5,6 +5,25 @@ reaches `main` is tagged `v<version>`, from 0.1.1, the first tagged. [`ROADMAP.m
 has the detail of every milestone. Why each dependency is needed at its version:
 [Dependencies](#dependencies), at the end.
 
+## 0.2.2 -- v2026.12.12
+
+### Changed
+
+- **The eight data tool definitions cost about 3,183 estimated tokens, up from 2,842 at v2026.12.11, and about 4,020 counted with o200k on the team's reference, up from 3,678; the Anthropic count is to follow.** The estimate is characters / 3.5 of each tool's name, description and schema.
+- `data_open` takes `encoding`, `skip_lines` and `blank_values`, and a `read` entry takes `blank_values`: exports in UTF-16, Windows-1252 and other encodings, lines above the header, extra fields and listed blank values are read and reported (the tools' README says how).
+- A data tool's `table` may name a table by the unique last parts of its name, and defaults to the records' table of a JSON export whose root is one row (`default_table`). `data_join`'s `right_table` defaults to `left_table`'s parent.
+- An export registered with its `key` reopens from `data_dir` without reading the file, once it has been opened with that key: `session.register_data(name, path, key=None, *, locale=None)`, where `key` is the SHA-256 hex digest of the file. The key is trusted, not checked.
+- `data_open` of a zip with more data exports than may be open (32) lists its members a page at a time (`cursor`) instead of refusing; open one as `zip/member`. Past 32 open exports, opening another closes the least recently used one and names it in the reply's warnings.
+- Every export's store is built again once, on its first open after this release: the import rules and the JSON reader changed.
+
+- `describe`'s `doc` is optional: without it, `describe` lists the session's open documents, datasets and exports. Tools README: merged cells are `xlsx_format`'s `merge` (since round 61), not host calls.
+
+- The data tools' definitions (`DATA_TOOLS`) take the new filter operators `ne`, `not_in`, `not_contains`, `gt` and `lt`. `data_profile` lists each column's most frequent values, `data_distinct` gives the most frequent past 100,000 values, and `data_group` gives the largest groups first.
+
+- The data tools' replies are shorter: the envelope fields that say nothing are left out (`doc`, `version`, and `changed`, `created`, `removed`, `renamed`, `warnings`, `checks` and `next_cursor` when empty), and `total` is said once, in the reply beside `next_cursor`, no longer in `data` too: 33 to 38 o200k tokens fewer per reply. A page's total and next cursor are on the reply, not in `data` (the tools' README says so).
+- `data_query`, `data_group`, `data_join` and `data_distinct` take `id`: the whole answer is kept as the dataset `d:<id>` for `xlsx_write_table` and `xlsx_derive` (`from`).
+- `session.register_data(name, path, locale="nl-BE")` gives one export its own user locale. A BCP 47 tag is now taken wherever a locale is (`Toolbox(locale="nl-BE")` raised `ArgumentTypeError`). For the data tools, a tag reads its decimal mark and date order from the Unicode CLDR.
+
 ## 0.2.1 -- v2026.12.11
 
 ### Added

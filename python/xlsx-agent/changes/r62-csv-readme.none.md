@@ -1,1 +1,0 @@
-- README only: how the data tools read an export's encoding, lines above its header, extra fields and blanks (round 62). The behaviour ships in ooxml-core.

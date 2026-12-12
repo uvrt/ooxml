@@ -5,6 +5,12 @@ pptx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail.
 
+## 0.2.2 -- v2026.12.12
+
+### Changed
+
+- `describe`'s `doc` is optional: without it, `describe` lists the session's open documents (id and kind), datasets and exports. With a `doc`, the reply is unchanged.
+
 ## 0.2.1 -- v2026.12.11
 
 ### Added
