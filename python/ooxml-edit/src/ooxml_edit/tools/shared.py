@@ -29,7 +29,8 @@ How a call finds its handler:
 * ``describe`` gives the document at a glance, its own way per kind: one schema (``doc``)
   and one description saying what each kind returns; every kind's result also lists the
   session's datasets (``datasets``: id, columns, types, rows, from), whichever document is
-  described;
+  described; without ``doc`` the host answers for the session alone (its open documents,
+  datasets and exports);
 * ``edit_chart`` also reads (``action: "read"``): that call runs as a reading one
   (``Tool.reads``), with no undo step and no checks;
 * ``open_document``, ``close_document``, ``undo`` and ``read_blob``
@@ -373,7 +374,9 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
          "revisions, fields, tables, drawings, pages. Workbooks: sheets, tables and regions "
          "with key columns, column types and fill, sample rows, flags. All: the problems it "
          "opened with.",
-         {"doc": _DOC,
+         # Round 62 (S6): without doc, the session's (the host answers).
+         {"doc": string("Document id. Omit for the session: open documents, datasets and exports.",
+                        optional=True),
           # Round 61 (#13): a workbook's catalogue within this target, 0.1's
           # catalogue(max_tokens=60000) the largest (the Rust handler's MAX_TOKENS).
           "max_tokens": integer("Workbooks: the reply's token target; default 3000, at most 60000 (every "

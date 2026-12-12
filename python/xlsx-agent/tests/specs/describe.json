@@ -4,7 +4,7 @@
   "additionalProperties": false,
   "properties": {
    "doc": {
-    "description": "Document id.",
+    "description": "Document id. Omit for the session: open documents, datasets and exports.",
     "type": "string"
    },
    "max_tokens": {
@@ -12,9 +12,6 @@
     "type": "integer"
    }
   },
-  "required": [
-   "doc"
-  ],
   "type": "object"
  },
  "name": "describe",

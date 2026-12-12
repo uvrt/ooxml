@@ -21,6 +21,7 @@ data_query = "data-tools-2026-12-11"
 data_search = "data-tools-2026-12-11"
 
 [pptx]
+describe = "describe-without-doc-2026-12-11"
 ppt_set_shape = "ppt-deck-metadata-2026-12-10"
 set_properties = "ppt-deck-metadata-2026-12-10"
 

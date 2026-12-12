@@ -1,0 +1,1 @@
+- `describe` can be dispatched without a `doc` (`toolbox.dispatch(session, "describe", {})`), before any document is open: the session's open documents, kept datasets and registered data exports.

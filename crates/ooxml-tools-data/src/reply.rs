@@ -66,33 +66,22 @@ pub(crate) fn key(opened: &Opened) -> String {
     opened.key.chars().take(KEY_CHARS).collect()
 }
 
-/// The user's locale an export was read with: its own registration's, else `session`'s
-/// (the host's), when either was given.
-fn locale_of(opened: &Opened, session: Option<String>) -> Option<String> {
-    opened
-        .import
-        .user_locale
-        .as_ref()
-        .map(|l| l.language.to_string())
-        .or(session)
+/// The user's locale an export was read with, when one was given: its import's, which is
+/// its own registration's, else the host's (`DataSession::import`).
+fn locale_of(opened: &Opened) -> Option<String> {
+    opened.import.user_locale.as_ref().map(|l| l.language.to_string())
 }
 
 /// Where an answer about `table` of `opened` comes from: the file (its registered name, or
 /// its zip's and member's), the table, its rows, the content key, the user's locale it was
 /// read with when one was given, and how its columns were read.
-pub(crate) fn from(
-    opened: &Opened,
-    table: &str,
-    rows: u64,
-    column_readings: &[ColumnReading],
-    locale: Option<String>,
-) -> Value {
+pub(crate) fn from(opened: &Opened, table: &str, rows: u64, column_readings: &[ColumnReading]) -> Value {
     let mut out = Map::new();
     out.insert("file".into(), Value::from(opened.export.as_str()));
     out.insert("table".into(), Value::from(table));
     out.insert("rows".into(), Value::from(rows));
     out.insert("key".into(), Value::from(key(opened)));
-    if let Some(tag) = locale_of(opened, locale) {
+    if let Some(tag) = locale_of(opened) {
         out.insert("locale".into(), Value::from(tag));
     }
     let read = readings(column_readings, Some(table));
@@ -105,11 +94,11 @@ pub(crate) fn from(
 /// Where an answer about all of `opened` comes from (a search's): the file, the content
 /// key, the user's locale when the host gave one, and how the answer's columns were read
 /// (`table/column`).
-pub(crate) fn export_from(opened: &Opened, locale: Option<String>, column_readings: &[ColumnReading]) -> Value {
+pub(crate) fn export_from(opened: &Opened, column_readings: &[ColumnReading]) -> Value {
     let mut out = Map::new();
     out.insert("file".into(), Value::from(opened.export.as_str()));
     out.insert("key".into(), Value::from(key(opened)));
-    if let Some(tag) = locale_of(opened, locale) {
+    if let Some(tag) = locale_of(opened) {
         out.insert("locale".into(), Value::from(tag));
     }
     let read = readings(column_readings, None);

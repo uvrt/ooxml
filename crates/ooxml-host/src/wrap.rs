@@ -6,7 +6,8 @@
 //! name, format, size and the gate's report, never its bytes ([`HostSession::output`]);
 //! `check`'s `validation`, what the save would refuse as new, over the whole document
 //! whatever the check asked, and its summary's note ([`validation_fact`]); `describe`'s
-//! `problems`, those the document opened with, and the session's datasets.
+//! `problems`, those the document opened with, and the session's datasets and exports; and
+//! `describe` naming no document: the session's open documents, datasets and exports.
 //!
 //! Must not: find problems (the format does), or keep a file's bytes in the reply.
 
@@ -14,7 +15,7 @@ use crate::session::HostSession;
 use ooxml_session::outputs::Output;
 use ooxml_session::problems::{Problem, Validation};
 use ooxml_session::{AnyVersion, DocId, FormatDoc};
-use ooxml_tools::{Outcome, Refusal, ToolError, ToolResult, WayOut};
+use ooxml_tools::{Done, Outcome, Refusal, ToolError, ToolResult, WayOut};
 use serde_json::{Map, Value};
 use std::sync::Arc;
 
@@ -85,8 +86,12 @@ impl HostSession {
             "check" => self.check_validation(format, at, result),
             "describe" => {
                 describe_problems(format, result);
-                self.describe_datasets(result);
-                self.describe_exports(result);
+                if let Outcome::Done(done) = &mut result.outcome {
+                    if let Some(Value::Object(data)) = &mut done.data {
+                        data.extend(self.datasets_brief());
+                        data.extend(self.exports_brief().0);
+                    }
+                }
             }
             _ => {}
         }
@@ -161,7 +166,7 @@ impl HostSession {
     /// `describe`'s datasets: the session's, not a document's -- each its id, columns, type
     /// labels, row count and where it came from, never its values (ooxml-edit's
     /// `_with_datasets`); no key without any.
-    fn describe_datasets(&self, result: &mut ToolResult<Value>) {
+    fn datasets_brief(&self) -> Map<String, Value> {
         let heads: Vec<(String, u64)> = self
             .session
             .documents()
@@ -169,12 +174,49 @@ impl HostSession {
             .filter_map(|id| Some((id.to_string(), self.session.snapshot(&id).ok()?.number())))
             .collect();
         let heads = |doc: &str| heads.iter().find(|(d, _)| d == doc).map(|(_, n)| *n);
-        let briefs = self.stores().datasets.briefs(&heads);
-        if let Outcome::Done(done) = &mut result.outcome {
-            if let Some(Value::Object(data)) = &mut done.data {
-                data.extend(briefs);
-            }
+        self.stores().datasets.briefs(&heads)
+    }
+
+    /// `describe` naming no document (decision describe-without-doc-2026-12-11): the
+    /// session at a glance -- its open documents (`documents`: each its id and kind), its
+    /// datasets and its exports, as `describe` of a document lists the last two; a key only
+    /// where there is something to list.
+    pub(crate) fn describe_session(&self) -> ToolResult<Value> {
+        let documents: Vec<Value> = self
+            .session
+            .documents()
+            .into_iter()
+            .filter_map(|id| {
+                let kind = self.session.kind_of(&id).ok()?;
+                Some(serde_json::json!({"doc": id.to_string(), "kind": kind.as_str()}))
+            })
+            .collect();
+        let datasets = self.datasets_brief();
+        let (exports, registered) = self.exports_brief();
+        let mut said = Vec::new();
+        let mut data = Map::new();
+        let counted = |n: usize, one: &str| format!("{n} {one}{}", if n == 1 { "" } else { "s" });
+        if !documents.is_empty() {
+            said.push(counted(documents.len(), "open document"));
+            data.insert("documents".into(), Value::Array(documents));
         }
+        if let Some(Value::Array(listed)) = datasets.get("datasets") {
+            let more = datasets.get("more_datasets").and_then(Value::as_u64).unwrap_or(0);
+            said.push(counted(listed.len() + usize::try_from(more).unwrap_or(0), "dataset"));
+        }
+        data.extend(datasets);
+        if registered > 0 {
+            said.push(counted(registered, "export"));
+        }
+        data.extend(exports);
+        let summary = if said.is_empty() {
+            "The session has no open document, dataset or export".to_owned()
+        } else {
+            format!("The session: {}", said.join(", "))
+        };
+        let mut done = Done::new(summary);
+        done.data = Some(Value::Object(data));
+        ToolResult::done(done)
     }
 
     /// `check`'s whole-document `validation` and its summary's note.

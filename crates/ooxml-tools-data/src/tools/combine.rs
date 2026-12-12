@@ -107,10 +107,9 @@ pub(super) fn data_group(
     let found = group(&opened.store, table, &grouping, call.scan()).map_err(|e| call.query_error(&opened.export, e))?;
 
     let mut data = Map::new();
-    let locale = call.session.locale_tag();
     data.insert(
         "from".into(),
-        from(&opened, table, found.source.rows, &found.source.readings, locale),
+        from(&opened, table, found.source.rows, &found.source.readings),
     );
     let columns: Vec<Value> = found
         .keys
@@ -229,21 +228,16 @@ fn join_spec(args: &DataJoin, call: &Call<'_>, start: u64, notes: &mut Vec<Strin
 
 /// A join's reply before its rows: where each side comes from, the keys, the columns and
 /// their types, the total.
-fn join_head(
-    found: &Joined,
-    left: (&Opened, &str),
-    right: (&Opened, &str),
-    locale: Option<String>,
-) -> Map<String, Value> {
+fn join_head(found: &Joined, left: (&Opened, &str), right: (&Opened, &str)) -> Map<String, Value> {
     let mut data = Map::new();
     let mut sources = Map::new();
     sources.insert(
         "left".into(),
-        from(left.0, left.1, found.left.rows, &found.left.readings, locale.clone()),
+        from(left.0, left.1, found.left.rows, &found.left.readings),
     );
     sources.insert(
         "right".into(),
-        from(right.0, right.1, found.right.rows, &found.right.readings, locale),
+        from(right.0, right.1, found.right.rows, &found.right.readings),
     );
     data.insert("from".into(), Value::Object(sources));
     let on: Vec<Value> = found
@@ -325,7 +319,7 @@ pub(super) fn data_join(
         call.query_error(named, e)
     })?;
 
-    let mut data = join_head(&found, (&left, ltable), (&right, rtable), call.session.locale_tag());
+    let mut data = join_head(&found, (&left, ltable), (&right, rtable));
     let room = budget(call.limits).saturating_sub(size(&Value::Object(data.clone())) + 80);
     let text_chars = usize::try_from(TEXT_CHARS).unwrap_or(usize::MAX);
     let joined = found.rows.iter().zip(&found.cells).map(|((l, r), cells)| {
