@@ -295,6 +295,10 @@ id = "stale-saved-values-refused-2026-12-02"
 reason = "a workbook's saved formula values Excel recalculates on open are refused, never served (docs/architecture/README.md; excel/observations/saved-values-excel.json); main's X1 ruling"
 
 [[decision]]
+id = "stale-saved-values-served-2026-12-12"
+reason = "a workbook's saved formula values Excel would not keep are served, one with no saved value blank, and the reply warns once with the cells by state as xlsx_read marks them; nothing marked in the document (the user's ruling 2026-12-12, round 63 R1; replaces the refusal of stale-saved-values-refused-2026-12-02)"
+
+[[decision]]
 id = "stamp-on-open-2026-11-26"
 reason = "every block is stamped with an id when a document opens (phase3-stamp-on-open-design.md, lane ph3-st1); the user's decision"
 

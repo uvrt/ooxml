@@ -32,7 +32,6 @@ fn error(e: &SourceError) -> Value {
     let (kind, code, what) = match &e.kind {
         SourceErrorKind::NotFound { what } => ("NameNotFound", None, Some(*what)),
         SourceErrorKind::Region(code) => ("RegionError", Some(*code), None),
-        SourceErrorKind::Stale { .. } => ("Stale", None, None),
         SourceErrorKind::NoCells => ("NoCells", None, None),
         SourceErrorKind::Unreadable => ("Unreadable", None, None),
     };
@@ -68,9 +67,9 @@ fn rows(found: &SourceRows) -> Value {
         "types": found.types,
         "formats": found.formats,
         "cache": cache,
-        "stale": found.stale.as_ref().map_or(0, |s| s.count),
-        "stale_reason": found.stale.as_ref().and_then(|s| match s.cache {
-            ooxml_sheets::book::Cache::Stale(reason) => Some(reason.as_str()),
+        "stale": found.unverified.as_ref().map_or(0, |s| s.count),
+        "stale_reason": found.unverified.as_ref().and_then(|s| match s.states.first() {
+            Some((ooxml_sheets::book::Cache::Stale(reason), _)) => Some(reason.as_str()),
             _ => None,
         }),
         "shown": shown,

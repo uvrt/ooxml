@@ -9,8 +9,9 @@
 //!
 //! Saved values only, never evaluated: a formula value Excel would not keep as saved
 //! ([`crate::book::Cache`]: recalculated on open, manual calculation, asked to recalculate,
-//! edited since, or no saved value) refuses the source, naming the first cells and how
-//! many (`stale-saved-values-refused-2026-12-02`; Excel measured in
+//! edited since, or no saved value) is read as saved, a missing one blank, and counted by
+//! its cache with the first cells ([`Unverified`]), as `xlsx_read` serves them marked
+//! (`stale-saved-values-served-2026-12-12`; Excel measured in
 //! crates/ooxml-oracle/excel/observations/saved-values-excel.json).
 //!
 //! The tables are one version's [`Regions`]: its Excel tables, the tables the application
@@ -78,6 +79,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 /// The most cells a refusal names before counting the rest.
 pub const FIRST_CELLS: usize = 3;
+/// The most unverified formula cells [`Unverified`] names before counting the rest.
+pub const UNVERIFIED_LISTED: usize = 10;
 
 /// One value of a source.
 #[derive(Debug, Clone, PartialEq)]
@@ -115,7 +118,7 @@ pub struct SourceRows {
     /// many refer to another workbook (`external`), in the order first met.
     pub cache: Vec<(&'static str, usize)>,
     /// The formula values whose saved value Excel would not keep, if any were read.
-    pub stale: Option<Stale>,
+    pub unverified: Option<Unverified>,
     /// The values a declared column's rules changed (placed cleaned, a list as its items
     /// joined by [`LIST_JOIN`]), if any were read.
     pub cleaned: Option<Counted>,
@@ -151,29 +154,30 @@ impl Counted {
 /// How a list's items are placed in one cell of a deck's or document's table: a line each.
 pub const LIST_JOIN: &str = "\n";
 
-/// Formula values whose saved value Excel would not keep: why (the first such cell's
-/// cache), the first cells and how many.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Stale {
-    /// `Cache::Stale` with its reason, or `Cache::Absent`.
-    pub cache: Cache,
-    /// The first [`FIRST_CELLS`] cells, by address.
-    pub cells: Vec<String>,
+/// Formula values read whose saved value Excel would not keep (recalculated on open, manual
+/// calculation, asked to recalculate, edited since: read as saved), or that have none
+/// (`Cache::Absent`: read blank): how many by cache, in the order first met, and the first
+/// [`UNVERIFIED_LISTED`] cells with theirs.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Unverified {
+    /// How many cells by cache (`Cache::Stale` with its reason, or `Cache::Absent`).
+    pub states: Vec<(Cache, usize)>,
+    /// The first cells by address, with their cache.
+    pub cells: Vec<(String, Cache)>,
     /// How many cells.
     pub count: usize,
 }
 
-impl SourceRows {
-    /// The rows, when every formula value read is one Excel keeps as saved.
-    ///
-    /// # Errors
-    /// [`SourceErrorKind::Stale`]: values are never recalculated here; the way out is to
-    /// open and save the workbook in Excel.
-    pub fn trusted(self) -> Result<SourceRows, SourceError> {
-        match self.stale {
-            Some(Stale { cache, cells, count }) => Err(stale(&self.address, cache, cells, count)),
-            None => Ok(self),
+impl Unverified {
+    fn add(&mut self, address: &str, cache: Cache) {
+        match self.states.iter_mut().find(|(c, _)| *c == cache) {
+            Some((_, n)) => *n += 1,
+            None => self.states.push((cache, 1)),
         }
+        if self.cells.len() < UNVERIFIED_LISTED {
+            self.cells.push((address.to_owned(), cache));
+        }
+        self.count += 1;
     }
 }
 
@@ -398,8 +402,8 @@ impl SourceCache {
 /// The rows `address` names in `workbook`: every data row of the table, a column, a key
 /// set's rows in its order, a row range's, or one row; each value read with `settings`
 /// (its text shown in their locale). `max_cells` refuses more values before reading any.
-/// A source is served only [`SourceRows::trusted`]: the values read are all saved values
-/// Excel keeps. Nothing is kept for another read ([`read_cached`] keeps it).
+/// Saved values Excel would not keep are read as saved, and said in
+/// [`SourceRows::unverified`]. Nothing is kept for another read ([`read_cached`] keeps it).
 ///
 /// # Errors
 /// What [`Regions::find`] and [`Region::resolve`] refuse; one value named as rows
@@ -506,7 +510,7 @@ struct Placing<'a> {
     seen: Vec<Vec<&'static str>>,
     shown: Vec<Vec<Option<String>>>,
     cache: Vec<(&'static str, usize)>,
-    stale: Option<Stale>,
+    unverified: Unverified,
     date1904: bool,
     cleaned: Counted,
     unmatched: Counted,
@@ -525,7 +529,7 @@ impl<'a> Placing<'a> {
             seen: vec![Vec::new(); columns.len()],
             shown: vec![Vec::new(); columns.len()],
             cache: Vec::new(),
-            stale: None,
+            unverified: Unverified::default(),
             date1904: workbook.date1904(),
             cleaned: Counted::default(),
             unmatched: Counted::default(),
@@ -548,15 +552,7 @@ impl<'a> Placing<'a> {
             self.count("external");
         }
         if formula.cache != Cache::Saved {
-            let stale = self.stale.get_or_insert(Stale {
-                cache: formula.cache,
-                cells: Vec::new(),
-                count: 0,
-            });
-            if stale.cells.len() < FIRST_CELLS {
-                stale.cells.push(cell.address.clone());
-            }
-            stale.count += 1;
+            self.unverified.add(&cell.address, formula.cache);
         }
     }
 
@@ -606,7 +602,7 @@ impl<'a> Placing<'a> {
             types,
             formats,
             cache: self.cache,
-            stale: self.stale,
+            unverified: (self.unverified.count > 0).then_some(self.unverified),
             warnings: cleaned_warnings(&self.region.whole_text(), &self.cleaned, &self.unmatched),
             cleaned: self.cleaned.some(),
             unmatched: self.unmatched.some(),
@@ -742,41 +738,4 @@ fn sheet_written(name: &str) -> String {
 fn format_code(code: Option<&str>) -> Option<String> {
     code.filter(|c| !ooxml_base::pystr::casefold(c.trim()).eq("general"))
         .map(str::to_owned)
-}
-
-/// The refusal of formula values Excel would not keep as saved.
-fn stale(address: &str, cache: Cache, cells: Vec<String>, count: usize) -> SourceError {
-    let why = match cache {
-        Cache::Absent => "no saved value",
-        Cache::Stale(reason) => match reason {
-            crate::book::StaleReason::FullCalcOnLoad => {
-                "saved values the workbook asks Excel to recalculate when it opens (fullCalcOnLoad)"
-            }
-            crate::book::StaleReason::ManualCalculation => {
-                "saved values from a workbook set to manual calculation, which may be out of date"
-            }
-            crate::book::StaleReason::EditedSinceCalculation => {
-                "saved values from before the workbook was edited in this session"
-            }
-            crate::book::StaleReason::RecalculatedOnOpen => {
-                "saved values Excel recalculates when it opens the workbook (it was last saved by another application or an older Excel)"
-            }
-        },
-        Cache::Saved => "saved values",
-    };
-    let more = count.saturating_sub(cells.len());
-    let listed = if more > 0 {
-        format!("{} and {more} more", cells.join(", "))
-    } else {
-        cells.join(", ")
-    };
-    let noun = if count == 1 { "formula cell" } else { "formula cells" };
-    SourceError {
-        kind: SourceErrorKind::Stale { cache, cells, count },
-        message: format!(
-            "{address} reads {count} {noun} with {why}: {listed}; values are never recalculated here: open and save the workbook in Excel, then try again"
-        ),
-        valid_options: Vec::new(),
-        reason: None,
-    }
 }
