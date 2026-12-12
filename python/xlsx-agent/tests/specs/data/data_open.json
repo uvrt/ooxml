@@ -30,6 +30,16 @@
     ],
     "type": "string"
    },
+   "delimiter": {
+    "description": "CSV. Default found.",
+    "enum": [
+     ",",
+     ";",
+     "|",
+     "tab"
+    ],
+    "type": "string"
+   },
    "encoding": {
     "description": "Default found.",
     "type": "string"

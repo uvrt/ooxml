@@ -106,7 +106,7 @@ fn a_european_export_reads_for_en_us_hosts_too() {
     let again = csv(&cache, EUROPEAN, &Import::new(Format::Csv)).unwrap();
     assert_eq!(again.origin, Origin::Reused);
     assert_eq!(again.report, imported.report);
-    assert!(Import::new(Format::Csv).recipe().starts_with("import rules 7;"));
+    assert!(Import::new(Format::Csv).recipe().starts_with("import rules 8;"));
 }
 
 /// Every value reads both ways: `1,234` and `03/04/2026`.

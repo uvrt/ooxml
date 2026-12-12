@@ -14,5 +14,8 @@ ooxml-tools.workspace = true
 ooxml-zip.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+ruzstd.workspace = true
+
 [lints]
 workspace = true

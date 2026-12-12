@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 /// A delimited export's delimiter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Delimiter {
-    /// Found in the export: a `sep=` first line (as Excel writes one), else the one of `,`,
-    /// `;` and tab that splits the first records alike.
+    /// Found in the export: a `sep=` first line (as Excel writes one), else the one of tab,
+    /// `;`, `|` and `,` that splits the header and the first records alike, all but a few.
     ///
     /// The data says it, not the host: exports from several locales arrive at one host.
     #[default]
@@ -19,6 +19,8 @@ pub enum Delimiter {
     Semicolon,
     /// Tab.
     Tab,
+    /// `|`.
+    Pipe,
 }
 
 /// How an export's delimiter was chosen.

@@ -3,15 +3,29 @@
 //! - A first line `sep=X` (after a byte-order mark), as Excel writes and reads one, says
 //!   it: the line is not a record.
 //! - Otherwise the first [`SAMPLE`] bytes are read, cut at the last line end outside
-//!   quotes (unless they are the whole export), up to [`RECORDS`] records. For each of `,`,
-//!   `;` and tab, the times it occurs outside quotes in each record are counted.
-//!   - A candidate is consistent when every record has it the same number of times, more
-//!     than none, or every record after the first few ([`PREAMBLE`] at most, with two
-//!     records or more left): a title or a "generated on" line before the header. Of the
-//!     consistent ones the one with the fewest records before is taken, then the first of
-//!     tab, `;`, `,`: a rarer byte on every line alike is the delimiter, where `,` also turns
-//!     up in decimals and text.
-//!   - With none consistent, the one that occurs as often as in the first record (more than
+//!   quotes (unless they are the whole export), up to [`RECORDS`] records. For each of tab,
+//!   `;`, `|` and `,`, the times it occurs outside quotes in each record are counted, and
+//!   the candidate is scored by two numbers ([`Score`]):
+//!   - `start`: the records passed over before it (a title or a "generated on" line before
+//!     the header, [`PREAMBLE`] at most), the first one with it at least once;
+//!   - `misses`: the records after that with it more times than that first one (a record
+//!     with extra fields). A record after it with fewer is not the table's shape under that
+//!     count (it is what a title line gives): the candidate does not hold from there.
+//!
+//!   A candidate is viable when its count holds for at least two records (or the one record
+//!   of a whole export with no misses) and its misses are few: at most one, or one in
+//!   [`FEW`] of the records. Of the viable ones the lowest `start` wins, then the fewest
+//!   misses, then the first of tab, `;`, `|`, `,`: a rarer byte on every line alike is the
+//!   delimiter, where `,` also turns up in decimals and text.
+//!
+//!   `start` decides before `misses` on purpose: the header is a record of the table, and
+//!   a count that holds on the header and every record but a few (a record with an extra
+//!   trailing field, kept in `extra_rows`) is the table's. A count that holds only after the
+//!   header is passed over is what decimal commas give (one `,` in each record of a `;`
+//!   export), and reading that would drop the header as a title and join the columns.
+//!   When another viable candidate is not beaten on both numbers, the call was close: it is
+//!   reported ([`Found::also`]) so the caller can say which.
+//!   - With none viable, the one that occurs as often as in the first record (more than
 //!     none) in the most records, ties again in that order.
 //!   - With none in any record: one column, split on the locale's list separator.
 //!
@@ -34,7 +48,9 @@ pub(crate) const SAMPLE: usize = 64 << 10;
 /// The records counted.
 const RECORDS: usize = 200;
 /// The candidates, in their order of precedence.
-const CANDIDATES: [u8; 3] = *b"\t;,";
+const CANDIDATES: [u8; 4] = *b"\t;|,";
+/// A viable candidate misses at most one record in this many (and one in any case).
+const FEW: usize = 20;
 /// The records before a header that are passed over, at most.
 pub(crate) const PREAMBLE: usize = 20;
 
@@ -46,6 +62,8 @@ pub(crate) struct Found {
     pub(crate) by: DelimiterBy,
     pub(crate) skip: usize,
     pub(crate) lines: u64,
+    /// Another candidate that split the records nearly as well: a close call.
+    pub(crate) also: Option<u8>,
 }
 
 impl Found {
@@ -56,6 +74,7 @@ impl Found {
             by: DelimiterBy::Given,
             skip: 0,
             lines: 0,
+            also: None,
         }
     }
 }
@@ -67,6 +86,7 @@ pub(crate) fn byte(delimiter: Delimiter) -> Option<u8> {
         Delimiter::Comma => Some(b','),
         Delimiter::Semicolon => Some(b';'),
         Delimiter::Tab => Some(b'\t'),
+        Delimiter::Pipe => Some(b'|'),
     }
 }
 
@@ -79,25 +99,29 @@ pub(crate) fn detect(sample: &[u8], whole: bool, list: u8) -> Found {
         return found;
     }
     let counts = counts(body, whole);
-    // The first record from which the candidate `c` is consistent.
-    let consistent_from = |c: usize| {
-        (0..=PREAMBLE.min(counts.len())).find(|&s| {
-            let rest = counts.get(s..).unwrap_or_default();
-            let first = rest.first().and_then(|r| r.get(c)).copied().unwrap_or(0);
-            first > 0 && rest.iter().all(|r| r.get(c) == Some(&first)) && (s == 0 || rest.len() >= 2)
-        })
-    };
     let found = |byte, by| Found {
         byte,
         by,
         skip: 0,
         lines: 0,
+        also: None,
     };
-    let consistent = (0..CANDIDATES.len())
-        .filter_map(|c| Some((consistent_from(c)?, c)))
-        .min();
-    if let Some((_, c)) = consistent {
-        return found(CANDIDATES.get(c).copied().unwrap_or(b','), DelimiterBy::Detected);
+    let mut viable: Vec<(Score, usize)> = (0..CANDIDATES.len())
+        .filter_map(|c| Some((Score::of(&counts, c)?, c)))
+        .collect();
+    viable.sort_unstable();
+    if let Some(&(best, c)) = viable.first() {
+        let also = viable
+            .get(1..)
+            .unwrap_or_default()
+            .iter()
+            .find(|(other, _)| !best.beats(*other))
+            .and_then(|&(_, o)| CANDIDATES.get(o).copied());
+        let byte = CANDIDATES.get(c).copied().unwrap_or(b',');
+        return Found {
+            also,
+            ..found(byte, DelimiterBy::Detected)
+        };
     }
     let alike = |c: usize| {
         let first = counts.first().and_then(|r| r.get(c)).copied().unwrap_or(0);
@@ -116,6 +140,44 @@ pub(crate) fn detect(sample: &[u8], whole: bool, list: u8) -> Found {
     match best.1.and_then(|c| CANDIDATES.get(c)) {
         Some(&byte) => found(byte, DelimiterBy::Detected),
         None => found(list, DelimiterBy::SingleColumn),
+    }
+}
+
+/// How well a candidate splits the sample's records ([`self`]): the records passed over
+/// before its count holds, then the records after them with another count. Ordered as they
+/// rank: fewer records passed over first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Score {
+    start: usize,
+    misses: usize,
+}
+
+impl Score {
+    /// The score of the candidate `c` over `counts`, when it is viable.
+    fn of(counts: &[[u32; 4]], c: usize) -> Option<Self> {
+        (0..=PREAMBLE.min(counts.len())).find_map(|start| {
+            let rest = counts.get(start..).unwrap_or_default();
+            let first = rest.first().and_then(|r| r.get(c)).copied().unwrap_or(0);
+            if first == 0 {
+                return None;
+            }
+            let n = |r: &[u32; 4]| r.get(c).copied().unwrap_or(0);
+            if rest.iter().any(|r| n(r) < first) {
+                return None;
+            }
+            let holds = rest.iter().filter(|r| n(r) == first).count();
+            let misses = rest.len() - holds;
+            let viable = match misses {
+                0 => start == 0 || rest.len() >= 2,
+                _ => holds >= 2 && misses <= (rest.len() / FEW).max(1),
+            };
+            viable.then_some(Self { start, misses })
+        })
+    }
+
+    /// Better on both numbers, or on one and as good on the other.
+    fn beats(self, other: Self) -> bool {
+        self != other && self.start <= other.start && self.misses <= other.misses
     }
 }
 
@@ -264,14 +326,15 @@ fn sep_line(body: &[u8], bom: usize) -> Option<Found> {
         by: DelimiterBy::SepLine,
         skip: bom + 5 + end,
         lines: 1,
+        also: None,
     })
 }
 
 /// Per record of `body`, the times each candidate occurs outside quotes: complete records
 /// only, unless `body` is the whole export; empty lines are skipped.
-fn counts(body: &[u8], whole: bool) -> Vec<[u32; 3]> {
+fn counts(body: &[u8], whole: bool) -> Vec<[u32; 4]> {
     let mut records = Vec::new();
-    let (mut record, mut quoted, mut empty) = ([0u32; 3], false, true);
+    let (mut record, mut quoted, mut empty) = ([0u32; 4], false, true);
     for &b in body {
         if records.len() == RECORDS {
             return records;
@@ -282,7 +345,7 @@ fn counts(body: &[u8], whole: bool) -> Vec<[u32; 3]> {
                 if !empty {
                     records.push(record);
                 }
-                (record, empty) = ([0; 3], true);
+                (record, empty) = ([0; 4], true);
                 continue;
             }
             _ if !quoted => {
@@ -328,6 +391,72 @@ mod tests {
         // A record cut by the sample's end is not counted.
         let f = detect(b"a;b\n1;2\n3;4;5", false, b',');
         assert_eq!((f.byte, f.by), (b';', DelimiterBy::Detected));
+    }
+
+    fn counts_of(text: &str) -> Vec<[u32; 4]> {
+        counts(text.as_bytes(), true)
+    }
+
+    fn detected(text: &str) -> Found {
+        detect(text.as_bytes(), true, b',')
+    }
+
+    #[test]
+    fn a_record_with_an_extra_field_keeps_the_header() {
+        // `;` with decimal commas, one record with an extra trailing field: `;` holds for
+        // the header and every record but one, `,` only once the header is passed over.
+        let text = "id;amount\n1;1,5\n2;2,5\n3;3,5;x\n4;4,5\n5;5,5\n";
+        let f = detected(text);
+        assert_eq!((f.byte, f.also), (b';', Some(b',')));
+        assert_eq!(preamble(text.as_bytes(), b';', true), (0, 0));
+        // A title above it: `;` passes over one record, `,` two.
+        let f = detected("Monthly totals\nid;amount\n1;1,5\n2;2,5;x\n3;3,5\n4;4,5\n");
+        assert_eq!((f.byte, f.also), (b';', Some(b',')));
+        // Without the extra field nothing is close.
+        let f = detected("id;amount\n1;1,5\n2;2,5\n3;3,5\n");
+        assert_eq!((f.byte, f.also), (b';', None));
+    }
+
+    #[test]
+    fn titles_above_a_semicolon_header_are_quiet() {
+        let f = detected("Stock report\nGenerated 2026-12-01\nsku;qty;price\nA1;3;1,25\nB2;4;2,50\nC3;5;3,75\n");
+        assert_eq!((f.byte, f.also), (b';', None));
+        assert_eq!(found("Sales, Q3\nid;amount\n1;1,5\n2;2,5\n3;3,5\n").0, b';');
+    }
+
+    #[test]
+    fn pipes_and_tabs() {
+        let f = detected("id|name|amount\n1|Ann|1.5\n2|Bo|2.5\n");
+        assert_eq!((f.byte, f.by, f.also), (b'|', DelimiterBy::Detected, None));
+        // Commas in the text of a pipe export.
+        let f = detected("id|note\n1|red, blue\n2|green, blue\n3|one, two\n");
+        assert_eq!((f.byte, f.also), (b'|', None));
+        let f = detected("id\tnote\n1\ta;b\n2\tc, d\n3\te\n");
+        assert_eq!((f.byte, f.also), (b'\t', None));
+    }
+
+    #[test]
+    fn clean_comma_exports_stay_comma() {
+        // A `;` in quoted text counts for nothing.
+        let f = detected("id,note,amount\n1,\"a;b\",1.5\n2,\"c;d\",2.5\n3,e,3.5\n");
+        assert_eq!((f.byte, f.also), (b',', None));
+        // Decimal points: `;` is never viable.
+        let f = detected("id,name,amount\n1,Ann,1.5\n2,Bo,22.75\n3,Cy,300\n");
+        assert_eq!((f.byte, f.also), (b',', None));
+        // A header and two records: the floor of misses cannot flip a clean export.
+        let f = detected("a,b\n1,2\n3,4\n");
+        assert_eq!((f.byte, f.also), (b',', None));
+        let f = detected("a;b\n1;2\n3;4;5\n");
+        assert_eq!(f.byte, b';');
+    }
+
+    #[test]
+    fn few_misses_only() {
+        // Two records of six with extra fields: too many misses to hold from the header.
+        let counts = counts(b"a;b\n1;2\n3;4;5\n6;7;8\n9;0\n1;2\n", true);
+        assert_eq!(Score::of(&counts, 1), Some(Score { start: 4, misses: 0 }));
+        let counts = counts_of("a;b\n1;2\n3;4;5\n6;7\n9;0\n1;2\n");
+        assert_eq!(Score::of(&counts, 1), Some(Score { start: 0, misses: 1 }));
     }
 
     #[test]
