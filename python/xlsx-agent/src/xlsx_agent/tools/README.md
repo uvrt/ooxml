@@ -552,7 +552,7 @@ the cell with `from` (where in the text the part starts, in characters from 0) a
 `cut.continues` names the cell and `next_cursor` gives the next part. Join the parts in
 order. `text_chars` still cuts each text first (a single cell read alone is not cut).
 
-**Whole cells for the application.** `session.read_cells(doc, target, **options)` (round 63)
+**Whole cells for the application.** `xlsx_agent.tools.read_cells(session, doc, target, **options)` (round 63)
 does that join in the host: it follows `xlsx_read`'s pages (`options` are the read's other
 arguments) and returns `{"data", "pages", "version", "warnings"}`, `data` the first page's with
 every row, each cell whole. `max_rows=` stops early with a `next_cursor`. Every page reads one
