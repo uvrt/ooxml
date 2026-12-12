@@ -24,7 +24,9 @@
 //! A dataset (`ooxml_tools::datasets`, `d:<id>`) is a small table a call derived and the
 //! session keeps, immutable, its values each with their sources, stale when its source
 //! document changes. An export is a registered file read into a store on disk, found by its
-//! content (`key`): it never goes stale (a name registered again is a new export), and holds
+//! content (`key`: the BLAKE3 hash of its recipe and bytes, never the file's SHA-256, which
+//! a kept dataset's provenance gives as `registered_key` when the application registered the
+//! file with one): it never goes stale (a name registered again is a new export), and holds
 //! up to millions of rows, read a page at a time. The two share the words where the meaning
 //! is the same -- `from` (where it came from), `columns`, `types`, `rows` (a count) -- and
 //! nothing else. Column types are the store's (`int`, `float`, `date`, `timestamp`, `time`,

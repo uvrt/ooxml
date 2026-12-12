@@ -283,13 +283,18 @@ impl Keep<'_> {
         let mut other = Map::new();
         other.insert("file".into(), Value::from(right.export.as_str()));
         other.insert("key".into(), Value::from(right.key.as_str()));
+        if let Some(registered) = &right.registered_key {
+            other.insert("registered_key".into(), Value::from(registered.as_str()));
+        }
         other.insert("table".into(), Value::from(rtable));
         provenance.insert("right".into(), Value::Object(other));
         self.define(done, (names, rows, sources, types, 0), provenance, origin(left, ltable))
     }
 
     /// The recipe: the tool, the call's arguments (its cursor left out), the file, its
-    /// content key, the table and the rows matched.
+    /// content key (the store's: how it was read and its bytes, `Opened::key`), the SHA-256
+    /// the application registered it with when it gave one (`registered_key`: the file the
+    /// application holds), the table and the rows matched.
     fn provenance(&self, opened: &Opened, table: &str, matched: u64) -> Map<String, Value> {
         let mut arguments = self.call.arguments.clone();
         arguments.shift_remove("cursor");
@@ -298,6 +303,9 @@ impl Keep<'_> {
         out.insert("arguments".into(), Value::Object(arguments));
         out.insert("file".into(), Value::from(opened.export.as_str()));
         out.insert("key".into(), Value::from(opened.key.as_str()));
+        if let Some(registered) = &opened.registered_key {
+            out.insert("registered_key".into(), Value::from(registered.as_str()));
+        }
         out.insert("table".into(), Value::from(table));
         out.insert("matched".into(), Value::from(matched));
         out

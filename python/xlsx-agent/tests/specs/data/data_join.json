@@ -15,7 +15,7 @@
     "type": "string"
    },
    "id": {
-    "description": "Keep all matches (first limit if given) as d:<id>.",
+    "description": "Keep all (or the first limit) as d:<id>.",
     "type": "string"
    },
    "kind": {
@@ -27,7 +27,7 @@
     "type": "string"
    },
    "left": {
-    "description": "An export (orders.csv, q3.zip/orders.csv).",
+    "description": "A registered export or zip member.",
     "type": "string"
    },
    "left_table": {
@@ -62,11 +62,9 @@
      "additionalProperties": false,
      "properties": {
       "column": {
-       "description": "Column name.",
        "type": "string"
       },
       "desc": {
-       "description": "Greatest first.",
        "type": "boolean"
       }
      },
@@ -78,12 +76,11 @@
     "type": "array"
    },
    "where": {
-    "description": "Filters, as data_query's.",
+    "description": "As data_query's.",
     "items": {
      "additionalProperties": false,
      "properties": {
       "column": {
-       "description": "Column name.",
        "type": "string"
       },
       "loose": {
@@ -91,7 +88,6 @@
        "type": "boolean"
       },
       "op": {
-       "description": "Operator.",
        "enum": [
         "eq",
         "in",
@@ -113,7 +109,6 @@
        "type": "string"
       },
       "value": {
-       "description": "Value.",
        "type": "string"
       },
       "values": {

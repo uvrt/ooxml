@@ -2,7 +2,8 @@
 //! page; an explicit `limit` keeping the first; refused past the values a dataset holds with
 //! the `limit` that fits (tool rules 2 and 4); each value's sources its record, or the
 //! filter selecting a group's or a distinct value's records with their count; the recipe in
-//! the dataset's provenance; refused where the host keeps no datasets.
+//! the dataset's provenance, with the key the application registered the file with (round 64,
+//! F3); refused where the host keeps no datasets.
 //!
 //! Every name and figure here is made up.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
@@ -11,7 +12,7 @@ use ooxml_data::ChunkCache;
 use ooxml_tools::datasets::{DatasetAccess, DefinedFrom, Definition, NamedDataset};
 use ooxml_tools::sources::Cell;
 use ooxml_tools::{Limits, ToolError};
-use ooxml_tools_data::{DataSession, DataSettings, RegisterOptions};
+use ooxml_tools_data::{DataSession, DataSettings, RegisterOptions, SourceKey};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -217,6 +218,44 @@ fn distinct_values_and_a_join_are_kept_with_their_records() {
         vec![vec!["staff.csv/root#1".to_owned()], vec!["depts.csv/root#1".to_owned()]]
     );
     assert_eq!(made.dataset.provenance().unwrap()["right"]["file"], "depts.csv");
+}
+
+/// A made-up SHA-256 an application holds for a file: any 64 hex digits (trusted, never checked).
+const HELD: &str = "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e";
+
+#[test]
+fn provenance_gives_the_key_the_application_registered_and_the_content_key_apart() {
+    let s = Scratch::new();
+    let held = RegisterOptions {
+        key: Some(SourceKey::parse(HELD).unwrap()),
+        ..RegisterOptions::default()
+    };
+    s.1.register("held.csv", s.0.join("staff.csv"), held).unwrap();
+    let kept = Kept::new(50_000);
+    let reply = keeping(
+        &s,
+        &kept,
+        "data_join",
+        json!({"left": "held.csv", "right": "depts.csv", "on": [["dept", "dept"]], "columns": ["id", "floor"],
+               "id": "floors"}),
+    );
+    assert_eq!(reply["ok"], true, "{reply}");
+    let provenance = kept.only().dataset.provenance().unwrap().clone();
+    assert_eq!(provenance["registered_key"], HELD, "{provenance:?}");
+    let content = provenance["key"].as_str().unwrap();
+    assert_eq!(content.len(), 64);
+    assert_ne!(content, HELD, "the content key is the store's, not the file's");
+    // depts.csv was registered without a key: none is made up for it
+    assert!(provenance["right"].get("registered_key").is_none(), "{provenance:?}");
+    assert_eq!(provenance["right"]["key"].as_str().unwrap().len(), 64);
+
+    // data_open lists it beside the shortened content key; an export without one says nothing
+    let opened = keeping(&s, &kept, "data_open", json!({"export": "held.csv"}));
+    let listed = &opened["data"]["exports"][0];
+    assert_eq!(listed["registered_key"], HELD, "{opened}");
+    assert_eq!(listed["key"].as_str().unwrap(), &content[..16], "{opened}");
+    let plain = keeping(&s, &kept, "data_open", json!({"export": "depts.csv"}));
+    assert!(plain["data"]["exports"][0].get("registered_key").is_none(), "{plain}");
 }
 
 #[test]

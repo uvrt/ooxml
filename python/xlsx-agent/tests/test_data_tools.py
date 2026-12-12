@@ -1,7 +1,9 @@
 """The data tools offered beside the workbook tools (``DATA_TOOLS``, opt-in): exports the
 application registers -- a CSV, a zip of NDJSON -- opened, queried a page at a time and profiled
 by name, listed by ``describe``; the user's locale deciding only where the application gave one;
-no host path in any reply; and the tools refused without ``data_dir``.
+no host path in any reply; and the tools refused without ``data_dir``.  Round 64: the system
+prompt follows the tools offered (F1), the known locales (F2), and the key the application
+registered a file with in what a kept answer records (F3).
 
 Every name and figure here is made up.
 """
@@ -17,7 +19,9 @@ import pytest
 from ooxml_common.locales import Locale
 from ooxml_edit.errors import ArgumentError
 from ooxml_edit.tools import Toolbox
-from xlsx_agent.tools import DATA_TOOLS, FORMAT, GROUPS, NEW_DOCUMENT, TOOLS
+from ooxml_edit.tools import prompts
+from ooxml_edit.tools.data import LANGUAGES, LOCALES, PROMPT
+from xlsx_agent.tools import DATA_TOOLS, FORMAT, GROUPS, NEW_DOCUMENT, PROMPT as WORKBOOK, TOOLS
 
 #: Made-up staff, one row per person.
 STAFF = "id,name,dept,amount\n" + "".join(f"{i},Person {i},{'sales' if i % 2 else 'ops'},{i * 10}.5\n"
@@ -261,6 +265,15 @@ def test_a_file_registered_with_its_key_reopens_from_its_store(tmp_path, exports
         session.register_data("staff.csv", exports / "staff.csv", key=key)
         result, text = _call(box, session, "data_open", {"export": "staff.csv"})
         assert result.ok, text
+        # F3: the key the application holds, beside the store's content key (not the same)
+        listed = result.data["exports"][0]
+        assert listed["registered_key"] == key and listed["key"] != key[:16], text
+        result, text = _call(box, session, "data_query", {"export": "staff.csv", "id": "all_staff",
+                                                          "limit": 3})
+        assert result.ok, text
+        provenance = session.datasets["all_staff"].dataset.provenance
+        assert provenance["registered_key"] == key and len(provenance["key"]) == 64
+        assert provenance["key"].startswith(listed["key"]) and provenance["key"] != key
     (exports / "staff.csv").unlink()
     with _box(tmp_path) as box:
         session = box.session()
@@ -273,3 +286,50 @@ def test_a_file_registered_with_its_key_reopens_from_its_store(tmp_path, exports
         assert result.to_json()["error"]["code"] == "not_found", text
         with pytest.raises(ArgumentError, match="64 hexadecimal digits"):
             session.register_data("staff.csv", exports / "staff.csv", key="not-a-key")
+
+
+def _data_box(tmp_path: Path):
+    """An agent of the data tools alone: the workbook format only hosts them."""
+    return Toolbox(DATA_TOOLS, formats=[FORMAT], workers=0, data_dir=tmp_path / "cache")
+
+
+def test_a_data_agents_prompt_is_the_data_tools_alone(tmp_path):
+    with _data_box(tmp_path) as box:
+        prompt = box.system_prompt()
+    assert prompt.startswith(prompts.GENERAL.strip()) and PROMPT.strip() in prompt, prompt
+    assert WORKBOOK.strip() not in prompt and "Excel" not in prompt
+    # nothing it cannot act on: no documents, saving, checks, renders or addresses
+    lowered = prompt.lower()
+    for word in ("document", "save", "saving", "check", "render", "undo", "batch", "describe",
+                 "open_document"):
+        assert word not in lowered, word
+
+
+def test_the_workbook_prompt_comes_with_the_workbook_tools_only(tmp_path):
+    with Toolbox([*TOOLS, *DATA_TOOLS], formats=[FORMAT], groups=GROUPS, workers=0,
+                 data_dir=tmp_path / "cache") as box:
+        both = box.system_prompt()
+        data_only = box.system_prompt(tools=[tool.name for tool in DATA_TOOLS])
+        with_describe = box.system_prompt(tools=["describe", "data_open", "data_query"])
+        workbook_only = box.system_prompt(tools=["describe", "xlsx_read"])
+    with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as plain:
+        unchanged = plain.system_prompt()
+    assert WORKBOOK.strip() in both and PROMPT.strip() in both
+    assert both.startswith(prompts.SYSTEM.split("\n")[0])
+    # shared tools (describe) are no workbook tool: the data agent's prompt still
+    assert data_only == with_describe and WORKBOOK.strip() not in data_only
+    assert PROMPT.strip() not in workbook_only and WORKBOOK.strip() in workbook_only
+    # a workbook toolbox without the data tools is as before: the shared fragment and Excel's
+    assert unchanged == prompts.system_prompt(WORKBOOK, reads=True)
+    assert PROMPT.strip() not in unchanged
+
+
+def test_the_known_locales_are_the_tables_own():
+    tags = [known.tag for known in LOCALES]
+    assert tags == sorted(tags) and len(tags) == len(set(tags))
+    by_tag = {known.tag: known for known in LOCALES}
+    assert by_tag["nl-BE"] == ("nl-BE", ",", ".", "dmy")
+    assert by_tag["en-US"].decimal == "." and by_tag["en-US"].date_order == "mdy"
+    assert by_tag["fr-FR"].group == "\u202f"
+    assert LANGUAGES["nl"] == "nl-NL" and all(tag in by_tag for tag in LANGUAGES.values())
+

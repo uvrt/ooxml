@@ -116,12 +116,16 @@ fn encoding(args: &DataOpen, call: &Call<'_>) -> Result<Option<TextEncoding>, To
     })
 }
 
-/// An open export as `data_open` lists it: its key, each table's rows, columns and types,
+/// An open export as `data_open` lists it: its key (and the application's, when it registered
+/// the file with one: `registered_key`), each table's rows, columns and types,
 /// how columns were read, and what its import changed of its records.
 fn listed(opened: &Opened) -> Value {
     let mut out = Map::new();
     out.insert("export".into(), Value::from(opened.export.as_str()));
     out.insert("key".into(), Value::from(key(opened)));
+    if let Some(registered) = &opened.registered_key {
+        out.insert("registered_key".into(), Value::from(registered.as_str()));
+    }
     let tables: Vec<Value> = opened
         .store
         .tables()

@@ -197,6 +197,15 @@ fn a_zips_member_opens_by_its_key_with_the_zip_gone() {
     first.register("q4.zip", &path, keyed(KEY_Z)).unwrap();
     let opened = run(&first, "data_open", json!({"export": "q4.zip"}));
     assert_eq!(opened["data"]["exports"].as_array().unwrap().len(), 3, "{opened}");
+    // each member carries the zip's key: the file the application holds (round 64, F3)
+    assert!(
+        opened["data"]["exports"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| e["registered_key"] == KEY_Z),
+        "{opened}"
+    );
 
     std::fs::remove_file(&path).unwrap();
     let again = scratch.session(DataLimits::default());
