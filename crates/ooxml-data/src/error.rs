@@ -50,6 +50,31 @@ impl fmt::Display for Location {
     }
 }
 
+/// A column whose values are not all of the type it is read as ([`DataError::NotOfType`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unfit {
+    /// The table, when not the root.
+    pub table: Option<String>,
+    /// The column.
+    pub column: String,
+    /// The first distinct values that are not of the type (at most 5).
+    pub values: Vec<String>,
+}
+
+/// A column read as a type whose values read two ways that nothing in the export settles
+/// ([`DataError::Unsettled`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unsettled {
+    /// The table, when not the root.
+    pub table: Option<String>,
+    /// The column.
+    pub column: String,
+    /// The reading to give it: `decimal` or `date_order`.
+    pub field: &'static str,
+    /// The values that field allows.
+    pub allows: Vec<String>,
+}
+
 /// Why a store could not be built, opened or read (section 2.5: one typed error per crate).
 #[derive(Debug, thiserror::Error)]
 pub enum DataError {
@@ -71,6 +96,35 @@ pub enum DataError {
     Malformed {
         /// Where.
         at: Box<Location>,
+        /// What is wrong, and what would read.
+        why: String,
+    },
+    /// An export's bytes that are not of its encoding (the one given, marked, or UTF-8 after
+    /// UTF-8 characters): where, and the encoding to give.
+    #[error("{at}: {why}")]
+    Encoding {
+        /// Where.
+        at: Box<Location>,
+        /// What is wrong, and what would read.
+        why: String,
+    },
+    /// A column the import reads as a type has values that are not of it: the column (and
+    /// its table, when not the root), the first distinct values, and why with the ways out.
+    #[error("{at}: {why}")]
+    NotOfType {
+        /// Where the first is.
+        at: Box<Location>,
+        /// The column and its values.
+        unfit: Box<Unfit>,
+        /// What is wrong, and what would read.
+        why: String,
+    },
+    /// A column read as a type whose values read two ways (decimal mark, date order) that
+    /// nothing settles: the column and the reading to give it.
+    #[error("{why}")]
+    Unsettled {
+        /// The column, and the reading that settles it.
+        unsettled: Box<Unsettled>,
         /// What is wrong, and what would read.
         why: String,
     },

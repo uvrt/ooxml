@@ -106,7 +106,7 @@ fn a_european_export_reads_for_en_us_hosts_too() {
     let again = csv(&cache, EUROPEAN, &Import::new(Format::Csv)).unwrap();
     assert_eq!(again.origin, Origin::Reused);
     assert_eq!(again.report, imported.report);
-    assert!(Import::new(Format::Csv).recipe().starts_with("import rules 6;"));
+    assert!(Import::new(Format::Csv).recipe().starts_with("import rules 7;"));
 }
 
 /// Every value reads both ways: `1,234` and `03/04/2026`.
@@ -265,12 +265,13 @@ fn a_sep_line_says_the_delimiter() {
     let scratch = Scratch::new("locale-sep");
     let cache = scratch.cache(Limits::default());
     let text = "sep=;\r\na;b\r\n1,5;x\r\n2;y;z\r\n";
-    let err = csv(&cache, text, &Import::new(Format::Csv)).unwrap_err();
-    // The sep line is not a record: the wide record is on line 4.
-    let DataError::Malformed { at, .. } = err else {
-        panic!("{err:?}")
-    };
-    assert_eq!((at.line, at.record), (Some(4), Some(2)));
+    let wide = csv(&cache, text, &Import::new(Format::Csv)).unwrap();
+    // The sep line is not a record: the wide record is record 2, its extra field a column.
+    assert_eq!(
+        (wide.report.extra_rows, wide.report.extra_records.as_slice()),
+        (1, &[2][..])
+    );
+    assert_eq!(wide.store.root().schema().field(2).name(), "_extra1");
     let imported = csv(&cache, "sep=;\na;b\n1,5;x\n", &Import::new(Format::Csv)).unwrap();
     assert_eq!(imported.report.delimiter_by, Some(DelimiterBy::SepLine));
     assert_eq!(floats(imported.store.root(), 0), [Some(1.5)]);
@@ -327,12 +328,16 @@ fn a_schema_reads_over_detection() {
         ..ColumnRead::new("v")
     };
     let err = csv(&cache, "v\n1.5\n2\nn/a\n", &schema(vec![float.clone()])).unwrap_err();
-    let DataError::Malformed { at, why } = err else {
+    let DataError::NotOfType { at, unfit, why } = err else {
         panic!("{err:?}")
     };
+    let values = unfit.values;
     assert_eq!((at.line, at.record, at.column), (Some(4), Some(3), Some(1)));
+    assert_eq!(values, ["n/a"]);
     assert!(
-        why.contains("\"n/a\"") && why.contains("remove the column's as_type"),
+        why.contains("\"n/a\" (record 3)")
+            && why.contains("blank_values")
+            && why.contains("(read with a decimal point)"),
         "{why}"
     );
     // Under one reading every value fits: that one.
