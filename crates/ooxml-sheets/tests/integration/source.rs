@@ -1,14 +1,14 @@
 //! A workbook source (X1): the rows a `t:` address names in a made-up workbook, with each
-//! value's source, type, format and text as Excel shows it; and saved formula values served
-//! only where Excel keeps them on open (saved-values-excel.json): a workbook last saved by a
-//! current Excel is read, and each reason Excel would not keep them refuses the source,
-//! naming the cells (`stale-saved-values-refused-2026-12-02`).
+//! value's source, type, format and text as Excel shows it; and saved formula values Excel
+//! would not keep on open (saved-values-excel.json) served all the same, each reason counted
+//! with the cells (`stale-saved-values-served-2026-12-12`); a workbook last saved by a
+//! current Excel has none.
 
 use ooxml_opc::Limits;
 use ooxml_sheets::address::{parse_address, Address, TableAddress};
 use ooxml_sheets::book::{Cache, StaleReason};
 use ooxml_sheets::cells::{CellData, ReadSettings};
-use ooxml_sheets::source::{read_source, SourceError, SourceErrorKind, SourceRows};
+use ooxml_sheets::source::{read_source, SourceError, SourceErrorKind, SourceRows, Unverified};
 use ooxml_sheets::Workbook;
 use ooxml_zip::{Method, NewEntry, Writer};
 use std::sync::Arc;
@@ -79,17 +79,22 @@ fn read(book: &Workbook, address: &str) -> Result<SourceRows, SourceError> {
     read_source(book, &table(address), &ReadSettings::default(), None)
 }
 
-fn stale(book: &Workbook) -> (Cache, Vec<String>, usize, String) {
-    let error = read(book, "t:Sales").unwrap().trusted().unwrap_err();
-    match error.kind {
-        SourceErrorKind::Stale { cache, cells, count } => (cache, cells, count, error.message),
-        other => panic!("{other:?}"),
-    }
+/// The rows of `t:Sales`, read, and what they say of saved values Excel would not keep.
+fn unverified(book: &Workbook) -> (SourceRows, Unverified) {
+    let rows = read(book, "t:Sales").unwrap();
+    let unverified = rows.unverified.clone().expect("unverified values");
+    (rows, unverified)
+}
+
+/// `cells` each with `cache`.
+fn with(cells: &[&str], cache: Cache) -> Vec<(String, Cache)> {
+    cells.iter().map(|c| ((*c).to_owned(), cache)).collect()
 }
 
 #[test]
 fn a_current_excel_workbooks_saved_values_are_read() {
-    let rows = read(&current(), "t:Sales").unwrap().trusted().unwrap();
+    let rows = read(&current(), "t:Sales").unwrap();
+    assert_eq!(rows.unverified, None);
     assert_eq!(rows.columns, ["Region", "Units", "Revenue"]);
     assert_eq!(rows.rows.len(), 3);
     let revenue = &rows.rows[2][2];
@@ -132,56 +137,61 @@ fn addresses_select_as_0_1_resolves_them() {
 }
 
 #[test]
-fn full_calculation_on_load_refuses() {
-    let (cache, cells, count, message) = stale(&workbook(
+fn full_calculation_on_load_is_served_and_said() {
+    let (rows, unverified) = unverified(&workbook(
         CURRENT,
         r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#,
         SAVED,
     ));
-    assert_eq!(cache, Cache::Stale(StaleReason::FullCalcOnLoad));
+    let cache = Cache::Stale(StaleReason::FullCalcOnLoad);
     assert_eq!(
-        (cells.as_slice(), count),
-        (&["Data!C2".to_owned(), "Data!C3".into(), "Data!C4".into()][..], 3)
+        unverified,
+        Unverified {
+            states: vec![(cache, 3)],
+            cells: with(&["Data!C2", "Data!C3", "Data!C4"], cache),
+            count: 3,
+        }
     );
-    assert!(
-        message.ends_with("open and save the workbook in Excel, then try again"),
-        "{message}"
-    );
+    // the saved values, as saved
+    assert_eq!(rows.rows[2][2].v, CellData::Float(157.5));
+    assert_eq!(rows.cache, [("invalidated", 3)]);
 }
 
 #[test]
-fn manual_calculation_refuses() {
-    let (cache, ..) = stale(&workbook(
+fn manual_calculation_is_served_and_said() {
+    let (_, unverified) = unverified(&workbook(
         CURRENT,
         r#"<calcPr calcId="191029" calcMode="manual"/>"#,
         SAVED,
     ));
-    assert_eq!(cache, Cache::Stale(StaleReason::ManualCalculation));
+    assert_eq!(unverified.states, [(Cache::Stale(StaleReason::ManualCalculation), 3)]);
 }
 
 #[test]
-fn values_excel_recalculates_on_open_refuse() {
+fn values_excel_recalculates_on_open_are_served_and_said() {
     // saved by another application (no fileVersion), or by an older Excel's engine
     for book in [
         workbook("", r#"<calcPr calcId="191029"/>"#, SAVED),
         workbook(CURRENT, r#"<calcPr calcId="152511"/>"#, SAVED),
     ] {
-        let (cache, _, count, message) = stale(&book);
-        assert_eq!((cache, count), (Cache::Stale(StaleReason::RecalculatedOnOpen), 3));
-        assert!(
-            message.starts_with("t:Sales reads 3 formula cells with saved values Excel recalculates"),
-            "{message}"
-        );
+        let (rows, unverified) = unverified(&book);
+        assert_eq!(unverified.states, [(Cache::Stale(StaleReason::RecalculatedOnOpen), 3)]);
+        assert_eq!(rows.rows[0][2].v, CellData::Integer(1260));
     }
 }
 
 #[test]
-fn a_formula_without_a_saved_value_refuses() {
-    let (cache, cells, count, _) = stale(&workbook(CURRENT, r#"<calcPr calcId="191029"/>"#, ""));
+fn a_formula_without_a_saved_value_is_placed_blank_and_said() {
+    let (rows, unverified) = unverified(&workbook(CURRENT, r#"<calcPr calcId="191029"/>"#, ""));
     assert_eq!(
-        (cache, cells.as_slice(), count),
-        (Cache::Absent, &["Data!C4".to_owned()][..], 1)
+        unverified,
+        Unverified {
+            states: vec![(Cache::Absent, 1)],
+            cells: with(&["Data!C4"], Cache::Absent),
+            count: 1,
+        }
     );
+    assert_eq!(rows.rows[2][2].v, CellData::Blank);
 }
 
 #[test]
@@ -378,10 +388,7 @@ fn a_redacted_workbook_gives_its_texts_sheet_names_and_formats_redacted() {
     // the sheet is shown by its name redacted, and keeps the name the file stores
     let sheet = &book.sheets()[0];
     assert_eq!((sheet.name.as_str(), sheet.stored_name()), ("[x]a", "Data"));
-    let rows = read_source(&book, &table("t:Sales"), &ReadSettings::default(), None)
-        .unwrap()
-        .trusted()
-        .unwrap();
+    let rows = read_source(&book, &table("t:Sales"), &ReadSettings::default(), None).unwrap();
     assert_eq!(rows.columns, ["Region", "[x]", "Revenue"]);
     assert_eq!(rows.rows[0][0].v, CellData::Text("[x]".into()));
     assert_eq!(rows.rows[1][0].v, CellData::Text("South".into()));

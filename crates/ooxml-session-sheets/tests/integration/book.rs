@@ -186,29 +186,28 @@ fn a_source_in_a_workbook_is_served_where_excel_keeps_its_values_and_an_unknown_
         .unwrap();
     let at = s.snapshot(&d).unwrap();
     let doc = s.format_doc(&d).unwrap();
-    // a table it has, in any case, and a row of it: its rows as the reader reads them, or,
-    // where Excel would not keep a saved value it holds, refused with the way out
+    // a table it has, in any case, and a row of it: its rows as the reader reads them, saved
+    // values Excel would not keep served and said once (`stale-saved-values-served-2026-12-12`)
     for address in [format!("t:{table}"), format!("t:{}/#1", table.to_lowercase())] {
         let parsed = match ooxml_sheets::address::parse_address(&address).unwrap() {
             ooxml_sheets::address::Address::Table(t) => t,
             other => panic!("{other:?}"),
         };
         let read = ooxml_sheets::source::read_source(&book, &parsed, &Default::default(), None).unwrap();
-        let served = doc.source(at.any(), &address).unwrap();
-        match (read.trusted(), served) {
-            (Ok(rows), Ok(dataset)) => {
-                assert_eq!(dataset.columns(), rows.columns.as_slice());
-                assert_eq!(dataset.rows().len(), rows.rows.len());
-            }
-            (Err(stale), Err(error)) => {
-                let error = error.to_json();
-                assert_eq!(error["code"], "refused", "{error}");
-                assert_eq!(error["message"], stale.message.as_str());
-                assert_eq!(error["details"]["code"], "stale_saved_values");
-                assert_eq!(error["valid_options"], json!([ooxml_session_sheets::RESAVE]), "{error}");
-            }
-            (read, served) => panic!("{address}: read {read:?}, served {served:?}"),
-        }
+        let dataset = doc.source(at.any(), &address).unwrap().unwrap();
+        assert_eq!(dataset.columns(), read.columns.as_slice());
+        assert_eq!(dataset.rows().len(), read.rows.len());
+        let said = dataset
+            .warnings()
+            .iter()
+            .filter(|w| w.contains("served unverified saved values"))
+            .count();
+        assert_eq!(
+            said,
+            usize::from(read.unverified.is_some()),
+            "{address}: {:?}",
+            dataset.warnings()
+        );
     }
     // a table it does not have: not_found, naming those it has, as 0.1 said it
     let error = doc.source(at.any(), "t:Nope/#1").unwrap().unwrap_err().to_json();

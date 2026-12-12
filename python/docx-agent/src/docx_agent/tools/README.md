@@ -157,6 +157,11 @@ Markdown table's is -- unless `header` gives its texts, or `[]` for none. Number
 as a chart's category labels write them (General, the session locale's decimal separator),
 dates as the source gives them, a blank as an empty cell, a value's line breaks as line
 breaks in the cell's one paragraph; the text goes in literally, never read as Markdown.
+A workbook's formulas give their saved values, never recalculated: where Excel may
+recalculate them (a workbook the tools wrote and saved, among others) they are placed all
+the same, one with no saved value blank, and the reply warns once, counting the cells by
+state as `xlsx_read` marks them (`invalidated`, `cached_unverified`, `absent`) and naming
+the first 10.
 `word_insert_markdown` makes the table the source's size at `at`, in the document's table
 style (`style_map`'s `table` and `table_cell` apply; a Markdown table's centred or right
 column takes `table_cell_center` / `table_cell_right` when named, else direct alignment); `set_cells` writes from row `index`
