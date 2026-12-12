@@ -16,7 +16,7 @@
 //! they are, whatever engine saved them; a formula with no saved value it computes.
 //! [`Calculation`] keeps what those facts are read from, and [`Calculation::cache`] is the
 //! rule: a saved value is trusted only where Excel would keep it on open
-//! (`stale-saved-values-refused-2026-12-02`).
+//! (`stale-saved-values-served-2026-12-12`: a caller serves the others, said as unverified).
 //!
 //! Must not: evaluate a formula, or decide what a caller does with a stale value.
 

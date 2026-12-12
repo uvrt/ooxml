@@ -1,8 +1,8 @@
 //! Owns: a workbook's refusal as a tool error ([`source_error`]): each kind of
 //! `ooxml_sheets::source::SourceError` given the code 0.1's `tool_error` gave it
-//! (`REGION_CODES`, `NameNotFound`, a header's `reason`), a sheet that holds no cells refused
-//! as 0.1's read tools refused it, and the refusal 0.1 did not have: saved values Excel would
-//! not keep (`stale-saved-values-refused-2026-12-02`), whose way out is [`RESAVE`].
+//! (`REGION_CODES`, `NameNotFound`, a header's `reason`), and a sheet that holds no cells
+//! refused as 0.1's read tools refused it; [`RESAVE`], the way out of a workbook Excel must
+//! save first.
 //!
 //! Must not: word a refusal (the library's message is the message).
 
@@ -13,7 +13,7 @@ use serde_json::Value;
 
 /// Where a workbook's internal errors say they came from.
 const WHERE: &str = "tools-sheets source";
-/// The way out of a stale saved value.
+/// The way out of a workbook Excel must open and save first.
 pub const RESAVE: &str = "open and save the workbook in Excel, then try again";
 /// The most options a refusal lists, as 0.1 cut them.
 const OPTIONS: usize = 50;
@@ -60,26 +60,8 @@ pub fn source_error_or(error: SourceError, none: impl Fn() -> WayOut) -> ToolErr
                 None => out,
             }
         }
-        SourceErrorKind::Stale { cache, cells, count } => ToolError::refusal(
-            Refusal::Refused,
-            error.message.clone(),
-            WayOut::one(Value::from(RESAVE)),
-        )
-        .with_detail("code", Value::from("stale_saved_values"))
-        .with_detail("cache", Value::from(cache.as_str()))
-        .with_detail("reason", Value::from(stale_reason(*cache)))
-        .with_detail("cells", Value::from(cells.clone()))
-        .with_detail("count", Value::from(*count)),
         SourceErrorKind::NoCells => ToolError::refusal(Refusal::Refused, error.message.clone(), way_out()),
         SourceErrorKind::Unreadable => ToolError::internal(error.message.clone(), WHERE),
-    }
-}
-
-/// Why a cache is not trusted, as a refusal's `details` names it.
-fn stale_reason(cache: ooxml_sheets::book::Cache) -> &'static str {
-    match cache {
-        ooxml_sheets::book::Cache::Stale(reason) => reason.as_str(),
-        other => other.as_str(),
     }
 }
 

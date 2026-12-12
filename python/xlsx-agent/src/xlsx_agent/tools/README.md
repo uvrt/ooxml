@@ -102,7 +102,8 @@ model -- comes before anything changes, each by code and address in the error's
 `details`; at most 5,000 cells a call, one undo step. Afterwards every formula value the
 workbook gives reads `cache: invalidated` (Excel recalculates when it opens the file;
 nothing here does), and a dataset derived from those values is stale; a deck or document
-table placed from them says `stale` and the counts in its `from`.
+table placed from them takes the saved values, with the counts in its `from` and one warning
+naming the first cells.
 
 **Writing a block or a table** (`xlsx_write_table`, round 44, E4). `at` a first cell
 with its sheet (`Stock!B2`): `headers` in that row and `rows` below, each row's cells as

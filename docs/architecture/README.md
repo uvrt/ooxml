@@ -1121,12 +1121,11 @@ The user's answers to §14's questions (2026-11-16):
     their hashes). Saves compare whole parts, and four differ from 0.1's harmlessly: a stamp's prefix, fixed `pa`
     where 0.1's lxml numbered them (`stamp-prefix-fixed-2026-12-04`), and PNG fallbacks rasterised from SVG,
     pixel-equal to 0.1's with other encoder bytes (`png-encoder-bytes-equal-pixels-2026-12-05`).
-17. **A workbook source serves only saved values Excel keeps (2026-12-02).** Values are never recalculated here.
-    Measured through the Excel oracle (`crates/ooxml-oracle/excel/observations/saved-values-excel.json`), Excel
-    keeps a formula's saved value on open unless the workbook asks for a full calculation, calculates manually, or
-    was not last saved by a current Excel (it then recalculates on open: `StaleReason::RecalculatedOnOpen`). A
-    source reading any formula value that is stale, or that has no saved value, is refused (`refused`, details
-    `code: stale_saved_values` with the reason, the first cells and the count) with the way out "open and save the
-    workbook in Excel, then try again" (`stale-saved-values-refused-2026-12-02`; xlsx-agent 0.1 served them as
-    `cached_unverified`). A defined name, a sheet-scoped name or a detected region is refused as not supported
-    until E2 (`workbook-regions-wait-for-e2-2026-12-02`).
+17. **A workbook source serves saved values, never recalculated (2026-12-12).** Measured through the Excel oracle
+    (`crates/ooxml-oracle/excel/observations/saved-values-excel.json`), Excel keeps a formula's saved value on open
+    unless the workbook asks for a full calculation, calculates manually, or was not last saved by a current Excel
+    (it then recalculates on open: `StaleReason::RecalculatedOnOpen`). A source reading formula values Excel would
+    not keep is served as `xlsx_read` serves them: the saved value placed, one with no saved value blank, and the
+    reply warns once per source with the count by state as `xlsx_read` marks it, the first 10 cells and the
+    `xlsx_read` that shows each cell's (`stale-saved-values-served-2026-12-12`, the user's ruling, round 63 R1;
+    from 2026-12-02 they were refused, `stale-saved-values-refused-2026-12-02`). Nothing is marked in the document.

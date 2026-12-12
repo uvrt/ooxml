@@ -253,8 +253,8 @@ impl FormatDoc for SheetsDoc {
     }
 
     /// The rows a source names in the workbook at `at` ([`crate::source::dataset`]): its
-    /// cells read once per version, saved formula values served only where Excel keeps them
-    /// (`stale-saved-values-refused-2026-12-02`); a table, declared table, defined name,
+    /// cells read once per version, saved formula values Excel would not keep served and said
+    /// (`stale-saved-values-served-2026-12-12`); a table, declared table, defined name,
     /// scoped name or detected region.
     fn source(&self, at: &AnyVersion, address: &str) -> Option<Result<Dataset, ToolError>> {
         Some(match Self::book(at) {
