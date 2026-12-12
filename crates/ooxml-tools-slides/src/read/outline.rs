@@ -839,6 +839,14 @@ fn flat_shapes<'t>(members: Vec<Member<'t>>, out: &mut Vec<Shape<'t>>) {
 
 /// Each grid position a merge does not hide, row by row, with its text where it has any.
 fn table_cells(table: &Element) -> Vec<(usize, usize, String)> {
+    let mut cells = visible_cells(table);
+    cells.retain(|(_, _, text)| !text.is_empty());
+    cells
+}
+
+/// Each grid position a merge does not hide, row by row, with its text (empty where it has
+/// none).
+pub(crate) fn visible_cells(table: &Element) -> Vec<(usize, usize, String)> {
     let rows: Vec<&Element> = children(table, "tr").collect();
     let columns = child(table, "tblGrid").map_or(0, |g| children(g, "gridCol").count());
     let set = |tc: &Element, name| matches!(attr(tc, name), Some("1" | "true"));
@@ -869,10 +877,11 @@ fn table_cells(table: &Element) -> Vec<(usize, usize, String)> {
             if origin != (r, c) {
                 continue;
             }
-            let text = body_text(children(row, "tc").nth(c).and_then(|tc| child(tc, "txBody")));
-            if !text.is_empty() {
-                out.push((r, c, text));
-            }
+            out.push((
+                r,
+                c,
+                body_text(children(row, "tc").nth(c).and_then(|tc| child(tc, "txBody"))),
+            ));
         }
     }
     out

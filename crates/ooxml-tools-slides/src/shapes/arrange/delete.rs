@@ -1,7 +1,8 @@
 //! Owns: `ppt_arrange`'s delete (0.1's `Shape.delete`): a shape taken off its sheet, the text
 //! around it left where it was; refused for a layout's or master's placeholder something
 //! inherits from (0.1's `inherited_by`); every connector glued to a shape gone with it let go
-//! at that end (`_detach`), and the group around it fitted again. Its id stays seen in the
+//! at that end (`_detach`), and the group around it fitted again; the slide's animations and
+//! media nodes that target it go, as PowerPoint drops them (`ooxml_slides::timing`). Its id stays seen in the
 //! sheet's ledger, never drawn again. What only it used -- a
 //! picture's image, a link -- goes as the edit settles (`Working::finish`, 0.1's `_settle`).
 //!
@@ -72,6 +73,10 @@ pub(crate) fn delete(working: &mut Working, shape: &Found, i: usize) -> Result<(
     let present = ids_in(tree.root());
     let gone: BTreeSet<String> = gone.difference(&present).cloned().collect();
     if let Some(root) = let_go(tree.root(), &gone) {
+        working.put(&shape.part, tree.with_root(Arc::new(root)));
+    }
+    let tree = working.tree(&shape.part)?;
+    if let Some(root) = ooxml_slides::timing::without_targets(tree.root(), &gone) {
         working.put(&shape.part, tree.with_root(Arc::new(root)));
     }
     refit_groups(working, &shape.part, &path)

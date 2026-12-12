@@ -1,0 +1,1 @@
+- Decks: picture fills from image blobs, plus media, OLE, table cell and face facts in `ppt_read_slides` geometry. `render` uses `Limits.max_pages_per_render` as its slide cap (round 63).

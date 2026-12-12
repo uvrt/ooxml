@@ -13,6 +13,7 @@
 
 use super::frames::{transform_of, whole};
 use super::moving::followed;
+use super::picture_fill::{picture_filled, Filled};
 use super::set_shape::kind_name;
 use super::{change_shape, emu, shape_at};
 use crate::args::{AddPicture, AddPictureAnchor, AddPictureKeep};
@@ -20,6 +21,7 @@ use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
 use crate::place::{host_at, Host};
 use crate::read::describe::{content_area, slide_content_area};
+use crate::read::geometry::media_of;
 use crate::read::sheet::box_pt;
 use crate::shapes::fit::resolved_frame;
 use crate::text::Found;
@@ -30,7 +32,7 @@ use ooxml_drawingml::svg_picture::{self, looks_like_svg};
 use ooxml_drawingml::transform::{set_extent, set_offset};
 use ooxml_slides::new_shapes::with_shape_added;
 use ooxml_slides::pictures::{
-    crop, filling, has_blip, media_kind, picture, picture_name, reimaged, with_image_relationship, with_media,
+    crop, filling, has_blip, media_kind, picture, picture_name, reimaged, stilled, with_image_relationship, with_media,
     with_svg_media, NewPicture,
 };
 use ooxml_slides::reshape::with_shape;
@@ -88,7 +90,18 @@ pub fn add_picture(args: &AddPicture, call: &DeckCall<'_>) -> ToolResult<Value> 
             .to_owned()
     };
     let address = text("address");
-    let mut done = Done::new(format!("{} picture {address}", text("verb")));
+    let verb = text("verb");
+    let mut done = Done::new(if verb.ends_with("fill of") {
+        format!("{verb} {address}")
+    } else {
+        format!("{verb} picture {address}")
+    });
+    done.warnings = edited
+        .out
+        .get("warnings")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+        .unwrap_or_default();
     if args.target.is_some() {
         done.changed = vec![address.clone()];
     } else {
@@ -177,13 +190,17 @@ pub(crate) struct Placed {
 
 impl DeckEdit for PictureEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
+        let mut warnings = Vec::new();
         let (address, verb, found) = match (self.args.slide.as_deref(), self.args.target.as_deref()) {
             (Some(slide), _) => self.insert(working, slide)?,
-            (None, Some(target)) => self.on_target(working, target)?,
+            (None, Some(target)) => self.on_target(working, target, &mut warnings)?,
             (None, None) => return Err(ToolError::internal("neither slide nor target", WHERE)),
         };
+        if verb.ends_with("fill of") {
+            return Ok(json!({ "address": address, "verb": verb, "warnings": warnings }));
+        }
         let data = reply_data(working, &found, &address)?;
-        Ok(json!({ "address": address, "verb": verb, "data": data }))
+        Ok(json!({ "address": address, "verb": verb, "data": data, "warnings": warnings }))
     }
 }
 
@@ -213,8 +230,14 @@ impl PictureEdit<'_> {
     }
 
     /// The picture `target` names shown the image, or the empty picture placeholder it names
-    /// filled with it.
-    fn on_target(&self, working: &mut Working, target: &str) -> Result<(String, &'static str, Found), ToolError> {
+    /// filled with it; a shape that is neither, and no placeholder, given the image as its
+    /// picture fill (round 63, rule 1: what `ppt_set_shape` `fill` does), noted in `warnings`.
+    fn on_target(
+        &self,
+        working: &mut Working,
+        target: &str,
+        warnings: &mut Vec<String>,
+    ) -> Result<(String, &'static str, Found), ToolError> {
         let found = shape_at(working.deck(), target, "target")?;
         let element = found
             .element(working.deck())
@@ -223,13 +246,28 @@ impl PictureEdit<'_> {
         if kind == "sp" && placeholder_type(&element) == Some("pic") {
             return self.fill(working, &found, &element);
         }
+        let address = format!("{}.{}", found.sheet, found.local);
+        if kind == "sp" && !is_placeholder(&element) {
+            let filled = picture_filled(working, &found, kind, &self.placing.image.data, "image")?;
+            warnings.push(match filled {
+                Filled::New => format!(
+                    "{address} is a shape, not a picture: the image fills it, stretched (ppt_set_shape fill takes \
+                     an image blob too)"
+                ),
+                Filled::Replaced => format!(
+                    "{address} is a shape, not a picture: its picture fill shows the image, stretched or tiled \
+                     as before"
+                ),
+            });
+            return Ok((address, "Gave a picture fill of", found));
+        }
         if kind != "pic" {
             let message = format!("{target} is a {}, not a picture", kind_name(kind));
             return Err(
                 ToolError::refusal(Refusal::InvalidArguments, message, WayOut::one(Value::from("slide"))).at("target"),
             );
         }
-        self.replace(working, &found, &element)?;
+        self.replace(working, &found, &element, warnings)?;
         Ok((
             format!("{}.{}", found.sheet, found.local),
             "Replaced the image of",
@@ -412,7 +450,13 @@ impl PictureEdit<'_> {
 
     /// The picture `found` (`element`) shown the image (0.1's `replace_image`): its frame kept,
     /// or its height or width with the rest following the image from the anchor, or none.
-    fn replace(&self, working: &mut Working, found: &Found, element: &Element) -> Result<(), ToolError> {
+    fn replace(
+        &self,
+        working: &mut Working,
+        found: &Found,
+        element: &Element,
+        warnings: &mut Vec<String>,
+    ) -> Result<(), ToolError> {
         let address = format!("{}.{}", found.sheet, found.local);
         if !has_blip(element) {
             return Err(library(
@@ -468,6 +512,13 @@ impl PictureEdit<'_> {
         if let Some(root) = with_shape(tree.root(), &found.local, |pic| reimaged(pic, &embed, svg.as_deref())) {
             working.put(&found.part, tree.with_root(Arc::new(root)));
         }
+        if let Some(media) = media_of(working.deck(), &found.part, element) {
+            self.stilled(working, found, element)?;
+            warnings.push(format!(
+                "{address} played {}: it is a still picture now, its {media} and its playback gone",
+                if media == "video" { "a video" } else { "a sound" }
+            ));
+        }
         if let Some(frame) = frame {
             let inherited = bounds.unwrap_or_default();
             change_shape(working, &found.part, &found.local, |shape, a| {
@@ -480,6 +531,29 @@ impl PictureEdit<'_> {
                 Some(())
             })?;
             followed(working, found, true)?;
+        }
+        Ok(())
+    }
+}
+
+impl PictureEdit<'_> {
+    /// The media picture `found` (`element` as it was) made a still picture (round 63): the
+    /// media it links and embeds unlinked, the slide's timing nodes that play it gone; the media
+    /// parts nothing else uses go as the edit settles (no orphan part).
+    fn stilled(&self, working: &mut Working, found: &Found, element: &Element) -> Result<(), ToolError> {
+        let tree = working.tree(&found.part)?;
+        if let Some(root) = with_shape(tree.root(), &found.local, stilled) {
+            working.put(&found.part, tree.with_root(Arc::new(root)));
+        }
+        let raw = child(element, "nvPicPr")
+            .and_then(|nv| child(nv, "cNvPr"))
+            .and_then(|c| c.attribute(None, "id"));
+        if let Some(raw) = raw {
+            let tree = working.tree(&found.part)?;
+            let gone = std::collections::BTreeSet::from([raw.to_owned()]);
+            if let Some(root) = ooxml_slides::timing::without_targets(tree.root(), &gone) {
+                working.put(&found.part, tree.with_root(Arc::new(root)));
+            }
         }
         Ok(())
     }
@@ -542,6 +616,14 @@ fn placeholder_type(shape: &Element) -> Option<&str> {
         .and_then(|nv| child(nv, "nvPr"))
         .and_then(|nv| child(nv, "ph"))
         .and_then(|ph| ph.attribute(None, "type"))
+}
+
+/// Whether a shape is a placeholder (`p:nvSpPr/p:nvPr/p:ph`).
+fn is_placeholder(shape: &Element) -> bool {
+    child(shape, "nvSpPr")
+        .and_then(|nv| child(nv, "nvPr"))
+        .and_then(|nv| child(nv, "ph"))
+        .is_some()
 }
 
 /// Whether a shape holds text other than white space (0.1's `(self.text or "").strip()`).

@@ -6,12 +6,14 @@
 //! names each shape changed and its box on the slide.
 //!
 //! An SVG picture's fill and line colour are PowerPoint's Graphics Fill and Outline: the
-//! picture recoloured ([`recolour`]).
+//! picture recoloured ([`recolour`]). A `fill` that names an image blob is a picture fill
+//! (round 63, [`super::picture_fill`]).
 //!
 //! Must not: check the deck after the edit (the format's checks) or commit (its editor does).
 
 use super::frames::{slide_bounds, transform_of};
 use super::moving;
+use super::picture_fill::picture_filled;
 use super::{emu, fill_of, outline_of, says_nothing, shape_at};
 use crate::args::{SetShape, SetShapeGradient, SetShapeItem};
 use crate::call::DeckCall;
@@ -26,12 +28,13 @@ use ooxml_drawingml::shape_props::{
 use ooxml_drawingml::table_grid::Axis;
 use ooxml_drawingml::transform::{ensure_frame, rotation_of, set_flip, set_rotation};
 use ooxml_slides::reshape::shape_at as element_at;
-use ooxml_tools::{Done, Refusal, ToolError, ToolResult, WayOut};
-use ooxml_tools_pictures::PictureInputs;
+use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
+use ooxml_tools_pictures::{image_blob, PictureInputs};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, local};
 use ooxml_xml::{Element, Name};
 use serde_json::{json, Map, Value};
+use std::sync::Arc;
 
 mod recolour;
 
@@ -50,9 +53,14 @@ pub fn set_shape(args: &SetShape, call: &DeckCall<'_>) -> ToolResult<Value> {
         Ok(editor) => editor,
         Err(error) => return ToolResult::failed(error),
     };
+    let images = match fill_images(&args.items, call) {
+        Ok(images) => images,
+        Err(error) => return ToolResult::failed(error),
+    };
     let edit = SetShapeEdit {
         items: &args.items,
         pictures: call.pictures,
+        images: &images,
     };
     let edited = match editor.run(&edit) {
         Ok(edited) => edited,
@@ -74,11 +82,40 @@ pub fn set_shape(args: &SetShape, call: &DeckCall<'_>) -> ToolResult<Value> {
     ToolResult::done(done)
 }
 
+/// Each item's picture fill (round 63): the image of the blob its `fill` names where that is
+/// no colour, `none` or `inherit` and a blob of the session's is so named.
+///
+/// # Errors
+/// A blob that is no image (`image_blob`'s refusal, at the item's `fill`).
+fn fill_images(items: &[SetShapeItem], call: &DeckCall<'_>) -> Result<Vec<Option<Arc<[u8]>>>, ToolError> {
+    let retry = TryCall {
+        tool: call.tool.to_owned(),
+        arguments: call.arguments.clone(),
+        fill: Vec::new(),
+    };
+    let mut out = Vec::new();
+    for (index, item) in items.iter().enumerate() {
+        let handle = item.fill.as_deref().map(str::trim).filter(|f| {
+            !f.eq_ignore_ascii_case("none") && !f.eq_ignore_ascii_case("inherit") && deck_colour(f).is_err()
+        });
+        let image = match (handle, call.blobs) {
+            (Some(handle), Some(blobs)) if blobs.blob(handle).is_some() => {
+                Some(image_blob(blobs, handle, &retry).map_err(|e| e.at(format!("items[{index}].fill")))?)
+            }
+            _ => None,
+        };
+        out.push(image);
+    }
+    Ok(out)
+}
+
 /// The edit: each item's changes, in order.
 struct SetShapeEdit<'a> {
     items: &'a [SetShapeItem],
     /// What an SVG picture's fallback is drawn with when it is recoloured.
     pictures: PictureInputs<'a>,
+    /// Each item's picture fill, where its `fill` names an image blob.
+    images: &'a [Option<Arc<[u8]>>],
 }
 
 impl DeckEdit for SetShapeEdit<'_> {
@@ -104,6 +141,7 @@ impl DeckEdit for SetShapeEdit<'_> {
                 address: format!("{}.{}", found.sheet, found.local),
                 found: &found,
                 pictures: &self.pictures,
+                image: self.images.get(index).and_then(Option::as_ref),
             }
             .apply(working, &mut warnings)?;
             changed.push(format!("{}.{}", found.sheet, found.local));
@@ -126,6 +164,8 @@ struct Item<'a> {
     address: String,
     found: &'a Found,
     pictures: &'a PictureInputs<'a>,
+    /// The image its `fill` names (a picture fill).
+    image: Option<&'a Arc<[u8]>>,
 }
 
 /// What a change did to the shape's geometry, which decides what follows it (a move or a
@@ -211,8 +251,15 @@ impl Item<'_> {
             )
             .at(format!("{}.gradient", self.field)));
         }
+        if let Some(image) = self.image {
+            picture_filled(working, self.found, kind, image, &format!("{}.fill", self.field))?;
+        }
         let graphic = self.graphic(working)?;
-        if let Some(fill) = item.fill.as_ref().filter(|_| graphic.fill.is_none()) {
+        if let Some(fill) = item
+            .fill
+            .as_ref()
+            .filter(|_| graphic.fill.is_none() && self.image.is_none())
+        {
             let fill = if fill == "inherit" {
                 Fill::Inherit
             } else {

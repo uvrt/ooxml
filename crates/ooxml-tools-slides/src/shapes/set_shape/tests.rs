@@ -42,6 +42,7 @@ fn run(arguments: Value) -> Result<(Value, Vec<(String, String)>), ToolError> {
             kept: None,
             fonts: None,
         },
+        images: &[],
     };
     let out = edit.prepare(&mut working)?;
     let parts = working

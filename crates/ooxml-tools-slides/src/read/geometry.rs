@@ -14,6 +14,7 @@
 
 use crate::checks::Measuring;
 use crate::read::compact::Listed;
+use crate::read::faces::{asked, faces_json, Drawing};
 use crate::read::outline::{related, ReadError, REL};
 use crate::read::sheet::{box_pt, pt, Frame, Member, Shape, Sheet};
 use ooxml_base::pyfmt::{general, round2};
@@ -58,6 +59,7 @@ pub(crate) fn entries(
     sheets: &[Placed],
     templates: bool,
     measuring: Measuring<'_>,
+    drawing: Option<&Drawing<'_>>,
 ) -> Result<Vec<Value>, ReadError> {
     let mut out = Vec::new();
     for placed in sheets {
@@ -81,6 +83,7 @@ pub(crate) fn entries(
                 prefix,
                 context: context.as_ref(),
                 ids: &ids,
+                drawing,
             };
             let mut entry = at.entry(
                 shape,
@@ -115,14 +118,30 @@ fn walk<'t>(members: Vec<Member<'t>>, group: Option<String>, out: &mut Vec<Walke
 }
 
 /// What a picture plays (`video` or `audio`): the media file its `p:nvPr` names (PowerPoint
-/// names one beside its embedded `p14:media` too).
-fn media_of(picture: &Element) -> Option<&'static str> {
+/// names one beside its embedded `p14:media` too), else the type of the part its `p14:media`
+/// embeds (round 63).
+pub(crate) fn media_of(deck: &Deck, part: &str, picture: &Element) -> Option<&'static str> {
     let properties = child(picture, "nvPicPr").and_then(|nv| child(nv, "nvPr"))?;
-    elements(properties).find_map(|element| match local(element) {
+    let named = elements(properties).find_map(|element| match local(element) {
         "videoFile" | "quickTimeFile" => Some("video"),
         "audioFile" | "wavAudioFile" | "audioCd" => Some("audio"),
         _ => None,
-    })
+    });
+    if named.is_some() {
+        return named;
+    }
+    let media = child(properties, "extLst")
+        .into_iter()
+        .flat_map(|list| children(list, "ext"))
+        .find_map(|ext| child(ext, "media"))?;
+    let package = deck.package();
+    let target = related(package, part, media.attribute(Some(REL), "embed"))?;
+    let kind = package.content_types().ok()?.of(&target)?.to_owned();
+    match kind.split('/').next() {
+        Some("video") => Some("video"),
+        Some("audio") => Some("audio"),
+        _ => None,
+    }
 }
 
 /// A shape's `p:cNvPr`.
@@ -207,6 +226,8 @@ struct At<'a, 'd> {
     prefix: &'a str,
     context: Option<&'a SheetContext<'d>>,
     ids: &'a HashMap<&'a str, Option<String>>,
+    /// What the deck's text is drawn with (`None`: no raster, no `faces`).
+    drawing: Option<&'a Drawing<'a>>,
 }
 
 impl At<'_, '_> {
@@ -261,7 +282,7 @@ impl At<'_, '_> {
         if kind == "sp" {
             data.insert("preset".into(), shape.preset().map_or(Value::Null, Value::from));
             if let Some(fill) = Self::fill(resolved) {
-                data.insert("fill".into(), fill);
+                data.insert("fill".into(), with_mode(fill, shape));
             }
             if let Some((resolution, body)) = resolved.and_then(|r| body_of(r).map(|b| (r, b))) {
                 self.text(shape, resolution.layer, body, &mut data);
@@ -293,6 +314,11 @@ impl At<'_, '_> {
             }
             "graphicFrame" => self.frame(shape, &mut data),
             _ => {}
+        }
+        if let (Some(drawing), Some(resolved)) = (self.drawing, resolved) {
+            if let Some(faces) = faces_json(&asked(resolved), drawing) {
+                data.insert("faces".into(), faces);
+            }
         }
         data
     }
@@ -486,7 +512,7 @@ impl At<'_, '_> {
     /// sound (round 61).
     fn image(&self, shape: &Shape<'_>) -> Option<Value> {
         let mut out = Map::new();
-        if let Some(media) = media_of(shape.element) {
+        if let Some(media) = media_of(self.deck, self.part, shape.element) {
             out.insert("media".into(), Value::from(media));
         }
         let Some(blip) = child(shape.element, "blipFill").and_then(|f| child(f, "blip")) else {
@@ -546,12 +572,94 @@ impl At<'_, '_> {
             if !texts.is_empty() {
                 data.insert("cell_text_colors".into(), object(texts));
             }
+            cells(table, rows.len(), columns, data);
         } else if graphic.and_then(|d| child(d, "chart")).is_some() {
             data.insert("chart".into(), Value::from(true));
         } else if graphic.and_then(|d| child(d, "relIds")).is_some() {
             data.insert("smartart".into(), Value::from(true));
+        } else if graphic.is_some_and(is_ole) {
+            data.insert("ole".into(), Value::from(true));
         }
     }
+}
+
+/// A picture fill's entry with how the shape's own picture fill is laid out (round 63):
+/// `mode` `tile` or `stretch`.
+fn with_mode(mut fill: Value, shape: &Shape<'_>) -> Value {
+    let own = child(shape.element, "spPr").and_then(|p| child(p, "blipFill"));
+    if let (Some(map), Some(own)) = (fill.as_object_mut(), own) {
+        if map.get("kind").and_then(Value::as_str) == Some("image") {
+            let mode = if child(own, "tile").is_some() {
+                "tile"
+            } else {
+                "stretch"
+            };
+            map.insert("mode".into(), Value::from(mode));
+        }
+    }
+    fill
+}
+
+/// The rows of a table's cell texts geometry gives at most (round 63).
+const CELL_ROWS: usize = 50;
+/// The columns of a table's cell texts geometry gives at most.
+const CELL_COLUMNS: usize = 20;
+/// The characters of one cell's text geometry gives at most.
+const CELL_CHARS: usize = 200;
+/// Where a table's whole text is read when geometry's cells are cut.
+const WHOLE_TABLE: &str = "ppt_read_slides detail=outline";
+
+/// A table's cell texts, row by row (`cells`): a cell a merge hides `null`, its paragraphs
+/// apart by `\n`; within [`CELL_ROWS`], [`CELL_COLUMNS`] and [`CELL_CHARS`], and what did not
+/// fit said in `cells_cut` with where the whole table is read (rule 4).
+fn cells(table: &Element, rows: usize, columns: usize, data: &mut Map<String, Value>) {
+    let (shown_rows, shown_columns) = (rows.min(CELL_ROWS), columns.min(CELL_COLUMNS));
+    let mut grid = vec![vec![Value::Null; shown_columns]; shown_rows];
+    let mut cut_cells = 0usize;
+    for (r, c, text) in crate::read::outline::visible_cells(table) {
+        let Some(slot) = grid.get_mut(r).and_then(|row| row.get_mut(c)) else {
+            continue;
+        };
+        let text = match text.char_indices().nth(CELL_CHARS) {
+            Some((at, _)) => {
+                cut_cells += 1;
+                format!("{}…", &text[..at])
+            }
+            None => text,
+        };
+        *slot = Value::from(text);
+    }
+    if shown_rows == 0 || shown_columns == 0 {
+        return;
+    }
+    data.insert(
+        "cells".into(),
+        Value::Array(grid.into_iter().map(Value::Array).collect()),
+    );
+    if shown_rows < rows || shown_columns < columns || cut_cells > 0 {
+        let mut cut = Map::new();
+        if shown_rows < rows {
+            cut.insert("rows_shown".into(), json!([shown_rows, rows]));
+        }
+        if shown_columns < columns {
+            cut.insert("columns_shown".into(), json!([shown_columns, columns]));
+        }
+        if cut_cells > 0 {
+            cut.insert("texts_cut".into(), json!({"cells": cut_cells, "at_chars": CELL_CHARS}));
+        }
+        cut.insert("read_whole".into(), Value::from(WHOLE_TABLE));
+        data.insert("cells_cut".into(), Value::Object(cut));
+    }
+}
+
+/// Whether a frame's graphic is an OLE object (`p:oleObj`, PowerPoint's within
+/// `mc:AlternateContent` too).
+fn is_ole(graphic: &Element) -> bool {
+    const OLE_URI: &str = "http://schemas.openxmlformats.org/presentationml/2006/ole";
+    fn holds_ole(element: &Element) -> bool {
+        local(element) == "oleObj" || element.child_elements().any(|c| holds_ole(c))
+    }
+    attr(graphic, "uri") == Some(OLE_URI) || holds_ole(graphic)
 }
 
 /// A shape's own outline (`p:spPr/a:ln`, 0.1's `LineFormat`), as stated.
