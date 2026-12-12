@@ -1640,3 +1640,115 @@ tool = "undo"
 at = 5
 fields = ["result.app.changed_parts[1].part", "result.app.changed_parts[2].part", "result.app.changed_parts[3].part", "result.app.changed_parts[4].doc", "result.app.changed_parts[4].part", "result.app.changed_parts[5].doc", "result.app.changed_parts[5].part", "result.app.touched[1].deck[0]", "result.app.touched[1].doc"]
 cause = "r61-deckmeta (decision ppt-deck-metadata-2026-12-10): undoing that delete brings ppt/authors.xml and its relationship back, so they are changed parts of the undo too; 0.1 had not dropped them"
+
+# ppt-geometry-faces-cells-2026-12-12: geometry gives each text shape's faces as this server draws
+# them and a table's cell texts; render warns once per face the server does not have (round 63).
+# limits-in-details-2026-11-25 there too: render's slide cap refusal names its limit, what was
+# given and the host setting that raises it.
+[[difference]]
+decision = "ppt-geometry-faces-cells-2026-12-12"
+stream = "tests/test_font_dirs"
+case = "test_font_dirs::test_the_toolbox_reaches_the_checks_and_the_worker#1"
+tool = "render"
+at = 3
+fields = ["result.warnings", "result.warnings[0]"]
+cause = "r63-pptx (decision ppt-geometry-faces-cells-2026-12-12): render warns once for each face its slides ask for that this server does not have, naming the face drawn instead; 0.1 said nothing"
+
+[[difference]]
+decision = "ppt-geometry-faces-cells-2026-12-12"
+stream = "tests/test_font_dirs"
+case = "test_font_dirs::test_a_subprocess_worker_gets_the_folder_from_its_arguments#1"
+tool = "render"
+at = 3
+fields = ["result.warnings", "result.warnings[0]"]
+cause = "r63-pptx (decision ppt-geometry-faces-cells-2026-12-12): render warns once for each face its slides ask for that this server does not have, naming the face drawn instead; 0.1 said nothing"
+
+[[difference]]
+decision = "ppt-geometry-faces-cells-2026-12-12"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p12]#1"
+tool = "render"
+at = 4
+fields = ["result.warnings", "result.warnings[0]", "result.warnings[1]"]
+cause = "r63-pptx (decision ppt-geometry-faces-cells-2026-12-12): render warns once for each face its slides ask for that this server does not have, naming the face drawn instead; 0.1 said nothing"
+
+[[difference]]
+decision = "ppt-geometry-faces-cells-2026-12-12"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p3]#1"
+tool = "ppt_read_slides"
+at = 6
+fields = ["result.data[0].faces.latin.Aptos Display", "result.data[1].faces.bullet.Arial", "result.data[1].faces.latin.Aptos"]
+cause = "r63-pptx (decision ppt-geometry-faces-cells-2026-12-12): geometry gives each text shape's faces by slot as this server draws them (installed, substituted, missing); 0.1 gave neither"
+
+[[difference]]
+decision = "ppt-geometry-faces-cells-2026-12-12"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p5]#1"
+tool = "ppt_read_slides"
+at = 4
+fields = ["result.data[10].faces.latin.Aptos Display", "result.data[11].cells[0][0]", "result.data[11].cells[0][1]", "result.data[11].cells[0][2]", "result.data[11].cells[1][0]", "result.data[11].cells[1][1]", "result.data[11].cells[1][2]", "result.data[11].cells[2][0]", "result.data[11].cells[2][1]", "result.data[11].cells[2][2]", "result.data[11].cells[3][0]", "result.data[11].cells[3][1]", "result.data[11].cells[3][2]", "result.data[11].faces.latin.Aptos", "result.data[14].faces.latin.Aptos Display", "result.data[15].faces.bullet.Arial", "result.data[15].faces.latin.Aptos", "result.data[17].faces.latin.Aptos", "result.data[2].faces.latin.Aptos Display", "result.data[3].faces.latin.Aptos", "result.data[5].faces.latin.Aptos Display", "result.data[6].faces.bullet.Arial", "result.data[6].faces.latin.Aptos", "result.data[8].faces.latin.Aptos"]
+cause = "r63-pptx (decision ppt-geometry-faces-cells-2026-12-12): geometry gives each text shape's faces by slot as this server draws them (installed, substituted, missing) and a table's cell texts; 0.1 gave neither"
+
+[[difference]]
+decision = "ppt-geometry-faces-cells-2026-12-12"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p5]#1"
+tool = "ppt_read_slides"
+at = 6
+fields = ["result.data[0].faces.latin.Aptos Display", "result.data[1].faces.bullet.Arial", "result.data[1].faces.latin.Aptos", "result.data[3].faces.latin.Aptos"]
+cause = "r63-pptx (decision ppt-geometry-faces-cells-2026-12-12): geometry gives each text shape's faces by slot as this server draws them (installed, substituted, missing); 0.1 gave neither"
+
+[[difference]]
+decision = "ppt-geometry-faces-cells-2026-12-12"
+stream = "tests/test_inherited_color"
+case = "test_inherited_color::test_read_names_the_drawn_colour_and_its_source#1"
+tool = "ppt_read_slides"
+at = 3
+fields = ["result.data[0].faces.latin.Arial", "result.data[1].faces.latin.Arial"]
+cause = "r63-pptx (decision ppt-geometry-faces-cells-2026-12-12): geometry gives each text shape's faces by slot as this server draws them (installed, substituted, missing); 0.1 gave neither"
+
+[[difference]]
+decision = "ppt-geometry-faces-cells-2026-12-12"
+stream = "tests/test_tools"
+case = "test_tools::test_read_slides_outline_and_geometry_page#1"
+tool = "ppt_read_slides"
+at = 4
+fields = ["result.data[0].faces.latin.Aptos Display"]
+cause = "r63-pptx (decision ppt-geometry-faces-cells-2026-12-12): geometry gives each text shape's faces by slot as this server draws them (installed, substituted, missing); 0.1 gave neither"
+
+[[difference]]
+decision = "ppt-geometry-faces-cells-2026-12-12"
+stream = "tests/test_tools"
+case = "test_tools::test_format_text_set_shape_and_arrange#1"
+tool = "ppt_read_slides"
+at = 5
+fields = ["result.data[0].faces.latin.Aptos Display", "result.data[1].faces.latin.Aptos", "result.data[3].faces.latin.Aptos Display"]
+cause = "r63-pptx (decision ppt-geometry-faces-cells-2026-12-12): geometry gives each text shape's faces by slot as this server draws them (installed, substituted, missing); 0.1 gave neither"
+
+[[difference]]
+decision = "limits-in-details-2026-11-25"
+stream = "tests/test_tools"
+case = "test_tools::test_render_takes_slides_and_caches_by_version#1"
+tool = "render"
+at = 7
+fields = ["result.error.details.given", "result.error.details.limit", "result.error.details.setting"]
+cause = "r63-pptx (decision limits-in-details-2026-11-25): the refusal over render's slide cap carries limit, given and the host setting max_pages_per_render that raises it (rule 2); 0.1 named none"
+
+[[difference]]
+decision = "limits-in-details-2026-11-25"
+stream = "tests/test_tools"
+case = "test_tools::test_render_sheet_refusals_name_the_bound_and_what_to_do#1"
+tool = "render"
+at = 2
+fields = ["result.error.details.given", "result.error.details.limit", "result.error.details.setting"]
+cause = "r63-pptx (decision limits-in-details-2026-11-25): the refusal over render's slide cap carries limit, given and the host setting max_pages_per_render that raises it (rule 2); 0.1 named none"
+
+[[difference]]
+decision = "ppt-geometry-faces-cells-2026-12-12"
+stream = "tests/test_tools"
+case = "test_tools::test_read_slides_reads_a_layout_and_a_master_as_slides#1"
+tool = "ppt_read_slides"
+at = 6
+fields = ["result.data[0].faces.latin.Aptos Display", "result.data[1].faces.bullet.Arial", "result.data[1].faces.latin.Aptos", "result.data[2].faces.latin.Aptos", "result.data[4].faces.latin.Aptos", "result.data[5].faces.bullet.Arial", "result.data[5].faces.latin.Aptos", "result.data[6].faces.latin.Aptos Display"]
+cause = "r63-pptx (decision ppt-geometry-faces-cells-2026-12-12): geometry gives each text shape's faces by slot as this server draws them (installed, substituted, missing); 0.1 gave neither"
