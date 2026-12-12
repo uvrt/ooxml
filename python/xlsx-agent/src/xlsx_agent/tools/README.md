@@ -119,10 +119,10 @@ cells are objects in an array in an array, and the strict set stays `xlsx_set_ce
 application that offers new workbooks adds it (`Toolbox([*TOOLS, NEW_DOCUMENT], ...)`); in
 the core it would cost about 225 estimated tokens, past the core's budget.
 
-**Data exports** (`xlsx_agent.tools.DATA_TOOLS`, opt-in like `NEW_DOCUMENT`: about 3,120
+**Data exports** (`xlsx_agent.tools.DATA_TOOLS`, opt-in like `NEW_DOCUMENT`: about 3,160
 estimated tokens for the eight, characters / 3.5, which understates them by about 30%: a team
-counted 3,678 o200k tokens before round 62's `id`, import options, filter operators and top
-values, which add about 285 o200k tokens, about 3,960 in all). `data_open`, `data_query`, `data_profile`, `data_distinct`,
+counted 3,678 o200k tokens before round 62's `id`, import options, default tables, filter
+operators and top values, which add about 315 o200k tokens, about 3,990 in all). `data_open`, `data_query`, `data_profile`, `data_distinct`,
 `data_search`, `data_group`, `data_join` and `data_close` query CSV, TSV, JSON and NDJSON exports
 without loading them into a workbook. The application gives
 the folder their stores are built in, and registers each export by name; the model names it and
