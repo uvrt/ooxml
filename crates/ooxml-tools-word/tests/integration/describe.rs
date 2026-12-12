@@ -109,7 +109,7 @@ impl Cancel for After {
 
 fn args() -> Describe {
     Describe {
-        doc: "d1".into(),
+        doc: Some("d1".into()),
         max_tokens: None,
     }
 }

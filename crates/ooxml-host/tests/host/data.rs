@@ -7,7 +7,7 @@
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
-use crate::toy::{call, session_cancelled_by, session_with};
+use crate::toy::{call, empty_session, session_cancelled_by, session_with};
 use ooxml_base::Cancel;
 use ooxml_host::HostSettings;
 use ooxml_tools_data::{DataSettings, RegisterOptions};
@@ -229,4 +229,79 @@ fn a_registered_locale_settles_its_own_export_only() {
     let plain = call(&s, "data_query", json!({"export": "plain.csv"}));
     assert_eq!(plain["data"]["types"], json!(["text", "text"]), "{plain}");
     assert!(plain["data"]["from"].get("locale").is_none(), "{plain}");
+}
+
+#[test]
+fn describe_without_a_document_lists_the_sessions_exports_datasets_and_documents() {
+    let scratch = Scratch::new();
+    let s = empty_session(scratch.settings());
+    // nothing open or registered: no key at all, the summary says so
+    let described = call(&s, "describe", json!({}));
+    assert_eq!(described["ok"], true, "{described}");
+    assert_eq!(described["data"], json!({}), "{described}");
+    assert!(
+        described["summary"].as_str().unwrap().contains("no open document"),
+        "{described}"
+    );
+    // an export registered, then kept as a dataset: both listed, no documents key
+    s.register_data("staff.csv", scratch.0.join("staff.csv"), RegisterOptions::default())
+        .unwrap();
+    let described = call(&s, "describe", json!({}));
+    assert_eq!(
+        described["data"],
+        json!({"exports": [{"export": "staff.csv", "kind": "csv"}]}),
+        "{described}"
+    );
+    let kept = call(
+        &s,
+        "data_group",
+        json!({"export": "staff.csv", "group_by": "dept", "id": "by_dept"}),
+    );
+    assert_eq!(kept["ok"], true, "{kept}");
+    let described = call(&s, "describe", json!({}));
+    let keys: Vec<&String> = described["data"].as_object().unwrap().keys().collect();
+    assert_eq!(keys, ["datasets", "exports"], "{described}");
+    assert_eq!(described["data"]["datasets"][0]["id"], "d:by_dept", "{described}");
+    assert_eq!(
+        described["data"]["exports"][0]["tables"],
+        json!([{"table": "root", "rows": 3}]),
+        "{described}"
+    );
+    assert_eq!(described["summary"], "The session: 1 dataset, 1 export", "{described}");
+    assert!(described["doc"].is_null(), "{described}");
+    assert!(
+        !described.to_string().contains(&*scratch.0.to_string_lossy()),
+        "a host path in {described}"
+    );
+}
+
+#[test]
+fn describe_without_a_document_names_the_open_ones_and_with_one_is_unchanged() {
+    let scratch = Scratch::new();
+    let s = session_with(scratch.settings());
+    let with = call(&s, "describe", json!({"doc": "d1"}));
+    assert!(with["data"].get("documents").is_none(), "{with}");
+    let described = call(&s, "describe", json!({}));
+    assert_eq!(described["ok"], true, "{described}");
+    assert_eq!(
+        described["data"],
+        json!({"documents": [{"doc": "d1", "kind": "pptx"}]}),
+        "{described}"
+    );
+    assert_eq!(described["summary"], "The session: 1 open document", "{described}");
+    // (only reading: the document's version did not move)
+    assert_eq!(call(&s, "describe", json!({"doc": "d1"}))["data"], with["data"]);
+    // a read_batch op too
+    let batch = call(
+        &s,
+        "read_batch",
+        json!({"ops": [{"tool": "describe", "arguments": {}}]}),
+    );
+    assert_eq!(batch["ok"], true, "{batch}");
+    assert!(
+        batch
+            .to_string()
+            .contains(r#""documents":[{"doc":"d1","kind":"pptx"}]"#),
+        "{batch}"
+    );
 }

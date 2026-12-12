@@ -183,10 +183,9 @@ pub(super) fn data_query(
     let text_chars = count(args.text_chars, TEXT_CHARS, i64::MAX);
 
     let mut data = Map::new();
-    let locale = call.session.locale_tag();
     data.insert(
         "from".into(),
-        from(&opened, table, found.source.rows, &found.source.readings, locale),
+        from(&opened, table, found.source.rows, &found.source.readings),
     );
     data.insert(
         "columns".into(),
@@ -250,10 +249,9 @@ pub(super) fn data_profile(
         profile(&opened.store, table, &asked, cap, call.scan()).map_err(|e| call.query_error(&opened.export, e))?;
 
     let mut data = Map::new();
-    let locale = call.session.locale_tag();
     data.insert(
         "from".into(),
-        from(&opened, table, found.source.rows, &found.source.readings, locale),
+        from(&opened, table, found.source.rows, &found.source.readings),
     );
     data.insert(
         "columns".into(),

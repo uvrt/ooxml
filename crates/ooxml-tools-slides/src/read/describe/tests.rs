@@ -22,7 +22,7 @@ fn a_deck_is_described_as_0_1_describes_it() {
     let call = DeckCall::bare(&deck, "describe", &arguments);
     let done = describe(
         &Describe {
-            doc: "d1".into(),
+            doc: Some("d1".into()),
             max_tokens: None,
         },
         &call,

@@ -13,8 +13,9 @@ built in, and registers each export under a name the tools take::
     session.register_data("orders.csv", "/srv/exports/orders.csv")
 
 The model never sees a path or bytes: it names what is registered (``orders.csv``), or a zip's
-member (``q3.zip/exports/orders.csv``); ``describe`` lists the session's exports.  ``data_dir``
-is the application's, never a tool argument; without it a toolbox refuses these tools.  The
+member (``q3.zip/exports/orders.csv``); ``describe`` lists the session's exports, with or without
+a ``doc``.  ``data_dir`` is the application's, never a tool argument; without it a toolbox
+refuses these tools.  The
 user's locale decides a column that reads both ways only when the application gave one
 (``Toolbox(locale=...)`` or ``session(locale=...)``), never by default.
 

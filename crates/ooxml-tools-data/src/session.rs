@@ -312,11 +312,6 @@ impl DataSession {
         &self.settings.data
     }
 
-    /// The user's locale's tag, when the host gave one.
-    pub(crate) fn locale_tag(&self) -> Option<String> {
-        self.settings.user_locale.as_ref().map(|l| l.language.to_string())
-    }
-
     /// An import of `format` of what `named` names as the session reads it: the user
     /// locale its registration gave, else the host's.
     pub(crate) fn import(&self, named: &Named, format: Format) -> Import {

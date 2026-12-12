@@ -50,10 +50,9 @@ pub(super) fn data_distinct(
     .map_err(|e| call.query_error(&opened.export, e))?;
 
     let mut data = Map::new();
-    let locale = call.session.locale_tag();
     data.insert(
         "from".into(),
-        from(&opened, table, found.source.rows, &found.source.readings, locale),
+        from(&opened, table, found.source.rows, &found.source.readings),
     );
     data.insert("column".into(), Value::from(found.column.name.as_str()));
     data.insert("type".into(), Value::from(found.column.kind.label()));
@@ -200,7 +199,7 @@ pub(super) fn data_search(
         })
         .cloned()
         .collect();
-    data.insert("from".into(), export_from(&opened, call.session.locale_tag(), &seen));
+    data.insert("from".into(), export_from(&opened, &seen));
     data.insert("rows".into(), Value::from(rows));
     let page = Page {
         cursor: &cursor,

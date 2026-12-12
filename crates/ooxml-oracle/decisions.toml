@@ -131,6 +131,10 @@ id = "describe-more-columns-2026-12-10"
 reason = "describe's more_columns is always {count, names}: every name, or the first five when the catalogue is tight (0.1 gave names at some levels, a number at others); user decision 2026-12-10 (round 61, all team requests), lane r61-read's Q2"
 
 [[decision]]
+id = "describe-without-doc-2026-12-11"
+reason = "describe's doc is optional: without it describe answers for the session (its open documents' ids and kinds, kept datasets and registered exports, a key only where there is something), where 0.1 required a document; with a doc the reply is unchanged; production round 62 S6, main's ruling, lane r62-describe"
+
+[[decision]]
 id = "drawing-compare-2026-11-28"
 reason = "a check's reflow lists the pages whose drawing changed, charts and other parts included; defects are fixed when found, main's ruling"
 

@@ -202,8 +202,9 @@ impl HostSession {
         self.run_format(entry, arguments, caller, going, retry)
     }
 
-    /// A call of a format's tool that names no document (a workbook tool reading a dataset):
-    /// the datasets it names checked and handed to it, its format's answer
+    /// A call of a format's tool that names no document: `describe`, the session's
+    /// ([`HostSession::describe_session`]); a workbook tool reading a dataset, the datasets it
+    /// names checked and handed to it, its format's answer
     /// ([`ooxml_session::Format::without_document`]), else an internal error; what it
     /// defined kept when it succeeds.
     fn without_document(
@@ -214,6 +215,9 @@ impl HostSession {
         going: &Going,
         retry: &TryCall,
     ) -> ToolResult<Value> {
+        if entry.name() == "describe" {
+            return self.describe_session();
+        }
         let mut datasets = CallDatasets::new();
         let with = match self.with_values(entry, None, arguments, retry, &mut datasets, None) {
             Ok(with) => with,

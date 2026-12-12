@@ -134,7 +134,8 @@ session = toolbox.session()
 session.register_data("orders.csv", "/srv/exports/orders.csv")    # or a zip of exports
 ```
 
-`describe` lists the session's exports (name, kind, and for an open one its tables and rows). The
+`describe` lists the session's exports (name, kind, and for an open one its tables and rows);
+without `doc` it answers for the session alone: its open documents, datasets and exports. The
 user's locale (`Toolbox(locale=...)` or `session(locale=...)`) decides a column that reads both ways
 only when the application gave one; `session.register_data(name, path, locale="nl-BE")` gives one
 export its own (a `Locale`, or a BCP 47 tag whose decimal mark and date order come from the Unicode
@@ -174,7 +175,8 @@ never hidden). Already so is no error: `changed: false` with a `note`. An `add` 
 a referent on one is counted (`referents_withheld`). The workbook's structure lock, a
 protected sheet (for `clear`) and the host's write policy (a sheet covered whole) refuse
 before anything changes. Sent non-strict (the strict set stays `xlsx_set_cells`). Merged
-cells (`Workbook.merge`, `unmerge`) are host calls only.
+cells are `xlsx_format`'s `merge`: `true` merges each target as Excel's Merge Cells does (the
+values past the first cell listed in `dropped`), `false` splits the merged areas the targets meet.
 
 **Notes** (round 61). An item's `comment: {text, author}` writes the cell's note, with or
 without a value, in the same step: replaced where the cell has one (its author kept unless

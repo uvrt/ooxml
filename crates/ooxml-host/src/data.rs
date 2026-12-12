@@ -14,7 +14,7 @@ use crate::session::HostSession;
 use ooxml_data::CancelToken;
 use ooxml_numfmt::Locale;
 use ooxml_session::datasets::CallDatasets;
-use ooxml_tools::{Outcome, Refusal, ToolError, ToolResult, TryCall, WayOut};
+use ooxml_tools::{Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_tools_data::{DataSession, ExportBrief, RegisterOptions};
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
@@ -123,21 +123,17 @@ impl HostSession {
     }
 
     /// `describe`'s `exports`: what the session's exports are (only once one is
-    /// registered), at most [`LISTED`], `more_exports` the rest.
-    pub(crate) fn describe_exports(&self, result: &mut ToolResult<Value>) {
+    /// registered), at most [`LISTED`], `more_exports` the rest; and how many there are.
+    pub(crate) fn exports_brief(&self) -> (Map<String, Value>, usize) {
         let made = self.data.made.lock().unwrap_or_else(PoisonError::into_inner).clone();
         let Some(session) = made else {
-            return;
+            return (Map::new(), 0);
         };
         let exports = session.exports();
         if exports.is_empty() {
-            return;
+            return (Map::new(), 0);
         }
-        if let Outcome::Done(done) = &mut result.outcome {
-            if let Some(Value::Object(data)) = &mut done.data {
-                data.extend(listing(&exports));
-            }
-        }
+        (listing(&exports), exports.len())
     }
 }
 

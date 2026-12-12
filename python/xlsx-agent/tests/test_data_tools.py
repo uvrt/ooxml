@@ -150,6 +150,31 @@ def test_registered_exports_are_opened_queried_profiled_and_listed(tmp_path, exp
             assert str(exports) not in text and str(tmp_path) not in text, text
 
 
+
+def test_describe_without_a_document_lists_the_session(tmp_path, exports):
+    with _box(tmp_path) as box:
+        session = box.session()
+        # nothing open or registered yet: nothing listed, the summary says so
+        result, text = _call(box, session, "describe", {})
+        assert result.ok, text
+        assert result.data == {}, text
+        session.register_data("staff.csv", exports / "staff.csv")
+        result, text = _call(box, session, "describe", {})
+        assert result.ok, text
+        assert result.data == {"exports": [{"export": "staff.csv", "kind": "csv"}]}, text
+        kept, text = _call(box, session, "data_group", {"export": "staff.csv", "group_by": "dept",
+                                                        "id": "by_dept"})
+        assert kept.ok, text
+        made, text = _call(box, session, "new_document", {"kind": "xlsx", "name": "made-up.xlsx"})
+        assert made.ok, text
+        result, text = _call(box, session, "describe", {})
+        assert result.ok, text
+        assert list(result.data) == ["documents", "datasets", "exports"], text
+        assert result.data["documents"] == [{"doc": made.doc, "kind": "xlsx"}], text
+        assert result.data["datasets"][0]["id"] == "d:by_dept", text
+        assert result.data["exports"][0]["tables"] == [{"table": "root", "rows": 120}], text
+        assert str(exports) not in text and str(tmp_path) not in text, text
+
 def test_the_users_locale_decides_only_where_the_application_gave_one(tmp_path, exports):
     with _box(tmp_path) as box:
         session = box.session()

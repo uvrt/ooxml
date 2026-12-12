@@ -205,8 +205,8 @@ pub struct ToySave {
 #[derive(ToolArgs, Debug, Clone, PartialEq, Eq)]
 #[tool(name = "describe", description = "Describe the deck.")]
 pub struct ToyDescribe {
-    /// Document id.
-    pub doc: String,
+    /// Document id; omit for the session.
+    pub doc: Option<String>,
 }
 
 /// The toy `check`'s arguments.
