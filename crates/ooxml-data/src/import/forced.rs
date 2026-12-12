@@ -1,7 +1,8 @@
 //! A schema's types checked in the first pass: for each column it gives a type
-//! ([`ColumnRead::as_type`]), the first value that is not one, under each reading of the
-//! column, with where; so a refusal comes before anything is written, and names the
-//! value. A schema naming a table or a column the export does not have is refused with
+//! ([`ColumnRead::as_type`]), the values that are not one, under each reading of the
+//! column: how many, and the first few distinct ones with their records; so a refusal comes
+//! before anything is written, and names the values (which `blank_values` can name in
+//! turn). A schema naming a table or a column the export does not have is refused with
 //! the ones it has.
 
 use super::infer::{fits, Cell, Value};
@@ -12,6 +13,18 @@ use crate::{DataError, Location};
 
 /// The names a refusal lists, at most.
 const LISTED: usize = 40;
+/// The distinct values that are not of the type a refusal lists, at most.
+const UNFIT_LISTED: usize = 5;
+
+/// The values of a column that are not of its type, under one reading.
+#[derive(Default)]
+struct Bad {
+    /// The first one's place.
+    first: Option<Box<Location>>,
+    /// The first distinct ones, each with its first record.
+    values: Vec<(u64, String)>,
+    count: u64,
+}
 
 /// One typed column's check.
 struct Check {
@@ -20,8 +33,8 @@ struct Check {
     want: ReadAs,
     /// The first year of the century of its two-digit years.
     from: i32,
-    /// Per reading ([`Reading::of`]): the first value that is not of the type, and where.
-    bad: [Option<Box<(Location, String)>>; 4],
+    /// Per reading ([`Reading::of`]): the values that are not of the type.
+    bad: [Bad; 4],
     /// Per reading: whether its timestamps have offsets (they all have, or none).
     zoned: [Option<bool>; 4],
 }
@@ -29,9 +42,6 @@ struct Check {
 impl Check {
     fn see(&mut self, cell: &Cell<'_>, at: &dyn Fn() -> Location) {
         for (i, (bad, zoned)) in self.bad.iter_mut().zip(&mut self.zoned).enumerate() {
-            if bad.is_some() {
-                continue;
-            }
             let reading = Reading {
                 from: self.from,
                 ..Reading::of(i)
@@ -48,8 +58,13 @@ impl Check {
                     _ => true,
                 };
             if !ok {
+                bad.count += 1;
                 let text: String = cell.text().chars().take(32).collect();
-                *bad = Some(Box::new((at(), text)));
+                if bad.values.len() < UNFIT_LISTED && bad.values.iter().all(|(_, v)| *v != text) {
+                    let place = at();
+                    bad.values.push((place.record.unwrap_or(0), text));
+                    bad.first.get_or_insert_with(|| Box::new(place));
+                }
             }
         }
     }
@@ -130,32 +145,74 @@ impl<'a> Checks<'a> {
     /// Per reading, whether every value of the column fits its type (no type: all do).
     pub(crate) fn fits(&self, table: &str, column: &str) -> [bool; 4] {
         self.find(table, column).map_or([true; 4], |c| {
-            [0, 1, 2, 3].map(|i| c.bad.get(i).is_some_and(Option::is_none))
+            [0, 1, 2, 3].map(|i| c.bad.get(i).is_some_and(|b| b.count == 0))
         })
     }
 
-    /// The refusal of the column whose values do not all fit its type under `reading`.
+    /// The refusal of the column whose values do not all fit its type under `reading`: the
+    /// values, with their records, and the ways out.
     pub(crate) fn refusal(&self, table: &str, column: &str, reading: Reading) -> DataError {
-        let Some((check, Some(bad))) = self
+        let Some((check, bad)) = self
             .find(table, column)
-            .map(|c| (c, c.bad.get(reading.index()).and_then(Option::as_ref)))
+            .and_then(|c| Some((c, c.bad.get(reading.index())?)))
+            .filter(|(_, bad)| bad.count > 0)
         else {
             return DataError::Invalid(format!("column {column:?} does not fit its schema type"));
         };
-        let (at, value) = &**bad;
-        let mark = if reading.comma {
-            "a decimal comma"
-        } else {
-            "a decimal point"
-        };
-        let order = if reading.dmy { "day first" } else { "month first" };
         let want = serde_json::to_value(check.want).ok();
-        let want = want.as_ref().and_then(serde_json::Value::as_str).unwrap_or("its type");
+        let want = want
+            .as_ref()
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("its type")
+            .to_owned();
+        // A way of the reading is named only where it changed what fits.
+        let differs = |flip: fn(Reading) -> Reading| {
+            let other = flip(reading).index();
+            check
+                .bad
+                .get(other)
+                .is_none_or(|b| b.count != bad.count || b.values != bad.values)
+        };
+        let mut ways = Vec::new();
+        if differs(|r| Reading { comma: !r.comma, ..r }) {
+            ways.push(if reading.comma {
+                "with a decimal comma"
+            } else {
+                "with a decimal point"
+            });
+        }
+        if differs(|r| Reading { dmy: !r.dmy, ..r }) {
+            ways.push(if reading.dmy {
+                "dates day first"
+            } else {
+                "dates month first"
+            });
+        }
+        let read = if ways.is_empty() {
+            String::new()
+        } else {
+            format!(" (read {})", ways.join(", "))
+        };
+        let listed: Vec<String> = bad.values.iter().map(|(r, v)| format!("{v:?} (record {r})")).collect();
+        let more = if bad.count > bad.values.len() as u64 {
+            format!(", {} values in all", bad.count)
+        } else {
+            String::new()
+        };
         let why = format!(
-            "the schema reads column {column:?} as {want}, and {value:?} is not one (read with {mark}, dates \
-             {order}): remove the column's as_type to read it as detected, or read it as text"
+            "column {column:?} is read as {want}, and these values are not one{read}: {}{more}. Name them in \
+             blank_values to read them as blanks, or read the column without as (or as text)",
+            listed.join(", ")
         );
-        DataError::malformed(at.clone(), why)
+        DataError::NotOfType {
+            at: bad.first.clone().unwrap_or_default(),
+            unfit: Box::new(crate::Unfit {
+                table: (table != crate::format::ROOT).then(|| table.to_owned()),
+                column: column.to_owned(),
+                values: bad.values.iter().map(|(_, v)| v.clone()).collect(),
+            }),
+            why,
+        }
     }
 }
 

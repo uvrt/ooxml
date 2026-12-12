@@ -1,7 +1,8 @@
 //! The data importer (`ooxml-data`): any bytes, read as CSV, TSV, JSON or headerless CSV
 //! (the first byte's low two bits), plain or zstd, under small limits, with or without a
 //! Dutch user locale (bit 2: what the export leaves open), with or without a schema typing
-//! column `a` (bit 3). An import either
+//! column `a` (bit 3), read as UTF-16LE when no mark says otherwise (bit 4), with `-` a blank
+//! value (bit 5). An import either
 //! builds a store whose every table opens and reads back, each child's `#parent` a row of
 //! its parent, and each expanded column of JSON cells replaced by what it expands to, or is
 //! refused with an error; it never panics.
@@ -40,6 +41,12 @@ fuzz_target!(|data: &[u8]| {
             decimal: Some(','),
             ..ColumnRead::new("a")
         }];
+    }
+    if pick & 16 != 0 {
+        import.encoding = ooxml_data::TextEncoding::for_label("utf-16le");
+    }
+    if pick & 32 != 0 {
+        import.blank_values = vec!["-".to_owned()];
     }
     let limits = Limits {
         max_export_bytes: 1 << 20,

@@ -1,8 +1,15 @@
 {
- "description": "Open a registered export, or each data export of a zip (cached by content): each table's rows, columns and types, and how columns were read. Other data tools open with the defaults; open to read columns otherwise.",
+ "description": "Open a registered export, or each data export of a zip: each table's rows, columns and types, and how columns were read. Other data tools open with the defaults; open here to read otherwise.",
  "input_schema": {
   "additionalProperties": false,
   "properties": {
+   "blank_values": {
+    "description": "As blanks (N/A).",
+    "items": {
+     "type": "string"
+    },
+    "type": "array"
+   },
    "date_order": {
     "description": "Date order of all columns.",
     "enum": [
@@ -17,6 +24,10 @@
      ".",
      ","
     ],
+    "type": "string"
+   },
+   "encoding": {
+    "description": "Default found.",
     "type": "string"
    },
    "export": {
@@ -46,6 +57,13 @@
         "time"
        ],
        "type": "string"
+      },
+      "blank_values": {
+       "description": "As blanks.",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
       },
       "column": {
        "description": "Column name.",
@@ -82,6 +100,10 @@
      "type": "object"
     },
     "type": "array"
+   },
+   "skip_lines": {
+    "description": "Lines above the header.",
+    "type": "integer"
    }
   },
   "required": [
