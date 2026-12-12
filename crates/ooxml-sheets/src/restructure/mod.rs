@@ -5,6 +5,7 @@
 //!   hyperlinks, filter, views and breaks;
 //! - its tables ([`tables`]): their ranges, and their columns where columns change;
 //! - its notes and drawings ([`objects`]);
+//! - a span's lines put in a new order, as Excel's one-line moves in turn ([`reorder`]);
 //! - every other formula of the workbook: defined names (print area and titles too), other
 //!   sheets' cells and rules, table formulas and chart references ([`crate::manage::sites`]).
 //!
@@ -26,10 +27,12 @@ mod geometry;
 pub mod lines;
 mod objects;
 pub mod refs;
+mod reorder;
 mod sheet;
 mod tables;
 
 pub use lines::{Line, Lines, Move};
+pub use reorder::{reorder, Reordered};
 
 use crate::address::{quote_sheet, Area};
 use crate::book::SheetEntry;

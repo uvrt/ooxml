@@ -258,3 +258,21 @@ at = 3
 tool = "describe"
 fields = ["result.data.sheets[2].allow"]
 cause = "round 63 (r63-xread): describe lists the protected sheet's allow list, which 0.1 did not report"
+
+[[difference]]
+decision = "xlsx-write-cap-setting-2026-12-12"
+stream = "tests/test_set_cells"
+case = "test_set_cells::test_xlsx_set_cells_takes_at_most_5000_cells#1"
+at = 3
+tool = "xlsx_set_cells"
+fields = ["result.error.details.given", "result.error.details.limit", "result.error.details.setting"]
+cause = "Round 63 R3.9: xlsx_set_cells's refusal of more than 5,000 cells names the cells given, the limit and the setting that raises it (max_cells_per_write), which 0.1's refusal did not carry"
+
+[[difference]]
+decision = "xlsx-write-cap-setting-2026-12-12"
+stream = "tests/test_write_table"
+case = "test_write_table::test_the_tool_caps_cells#1"
+at = 2
+tool = "xlsx_write_table"
+fields = ["result.error.details.given", "result.error.details.limit", "result.error.details.setting"]
+cause = "Round 63 R3.9: xlsx_write_table's refusal of more than 5,000 cells names the cells given, the limit and the setting that raises it (max_cells_per_write), which 0.1's refusal did not carry"

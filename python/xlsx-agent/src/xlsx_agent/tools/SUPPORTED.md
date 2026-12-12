@@ -234,6 +234,7 @@ Groups: `write`.
 | `table_header_row` | refused | a table's header row deleted alone, which Excel does not do |
 | `off_grid` | refused | the change would push cells past the sheet's last row or column |
 | `not_rewritten` | refused | a reference the change would move is not rewritten here |
+| `bad_order` | refused | order does not list each line of lines' one unbroken span once |
 
 ### `xlsx_format`
 

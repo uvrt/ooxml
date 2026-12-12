@@ -260,6 +260,7 @@ pub const TOOLS: &[ToolCodes] = &[
             c("table_header_row", R, "a table's header row deleted alone, which Excel does not do"),
             c("off_grid", R, "the change would push cells past the sheet's last row or column"),
             c("not_rewritten", R, "a reference the change would move is not rewritten here"),
+            c("bad_order", R, "order does not list each line of lines' one unbroken span once"),
         ],
     },
     ToolCodes {

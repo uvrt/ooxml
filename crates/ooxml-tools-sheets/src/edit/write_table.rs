@@ -1,7 +1,7 @@
 //! Owns: `xlsx_write_table` as xlsx-agent 0.1.43 serves a block at a cell (`tools/edit.py`
 //! and `edit/tables.py`'s `write_table`): headers in the row at `at` and the rows below,
 //! each row's cells read straight from the call's arguments (0.1's `_cell`: one value field,
-//! `{}` and `""` a blank), at most [`MAX_CELLS`] a call; the block refused, every problem
+//! `{}` and `""` a blank), at most the session's `cells_per_write` a call; the block refused, every problem
 //! listed together before anything changes, where it holds a value or a formula (unless
 //! `overwrite`), meets a table or a merged area, runs past the grid or meets a column
 //! withheld from the model; then its cells written as `xlsx_set_cells` writes them, typed
@@ -19,7 +19,7 @@
 //!
 //! Must not: name a value, a text or a formula in a reply or a refusal.
 
-use super::set_cells::{calculation, number_of, thousands, Given, Target, Writes, MAX_CELLS};
+use super::set_cells::{calculation, number_of, over_cells, Given, Target, Writes};
 use super::{edit_error, read_again, write_error, BookEdit, Head, Prepared};
 use crate::args::XlsxWriteTable;
 use crate::call::BookCall;
@@ -32,7 +32,7 @@ use ooxml_sheets::book::SheetEntry;
 use ooxml_sheets::cells::{read_area, ValueType};
 use ooxml_sheets::write::with_shared_strings;
 use ooxml_sheets::{Area, Cell, MAX_COLUMN, MAX_ROW};
-use ooxml_tools::{Done, ErrorCode, Failure, Refusal, ToolError, ToolResult, TryCall, WayOut};
+use ooxml_tools::{Done, ErrorCode, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_xml::view::py_space;
 use serde_json::{Map, Value};
 
@@ -73,16 +73,8 @@ fn run(args: &XlsxWriteTable, call: &BookCall<'_>) -> Result<ToolResult<Value>, 
     };
     let at = args.at.trim_matches(py_space);
     let count = rows.iter().map(Vec::len).sum::<usize>() + headers.len();
-    if count > MAX_CELLS {
-        return Err(ToolError::failure(
-            Failure::Limit,
-            format!(
-                "{} cells; at most {} a call: send the rest in another (at t:<table> appends)",
-                thousands(count),
-                thousands(MAX_CELLS)
-            ),
-        )
-        .at("rows"));
+    if let Some(error) = over_cells(call, count, "send the rest in another (at t:<table> appends)") {
+        return Err(error.at("rows"));
     }
     if at.starts_with("t:") {
         return super::append::append(args, call, at, (rows, &headers), notes);
