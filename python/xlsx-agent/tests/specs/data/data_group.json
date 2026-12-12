@@ -42,7 +42,8 @@
         "sum",
         "min",
         "max",
-        "mean"
+        "mean",
+        "count_distinct"
        ],
        "type": "string"
       }

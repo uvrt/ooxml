@@ -1,6 +1,6 @@
 //! Owns: a data tool's whole answer kept as a session dataset (`id`: `d:<id>`, as
 //! `xlsx_derive` keeps one): `data_query`'s rows, `data_group`'s groups, `data_distinct`'s
-//! values and `data_join`'s joined rows -- every one the call matches, not only its page; an
+//! values and `data_join`'s joined rows or groups -- every one the call matches, not only its page; an
 //! explicit `limit` keeps the first that many -- up to the values a dataset may hold (refused
 //! past it, with the `limit` that fits: tool rules 2 and 4). Each kept value's sources say
 //! where it came from (`orders.csv/orders#12`, a record from 1; a group's or a distinct
@@ -16,8 +16,8 @@
 use super::Call;
 use crate::session::Opened;
 use ooxml_data::query::{
-    group, select, Aggregate, Cell as DataCell, ColumnType, Condition, Distinct, Grouping, Groups, Joined, Query,
-    Selection,
+    group, select, Aggregate, Cell as DataCell, ColumnType, Condition, Distinct, Grouping, Groups, Join, JoinKind,
+    Joined, JoinedGroups, Query, Selection,
 };
 use ooxml_tools::datasets::{Dataset, DatasetAccess, DefinedFrom, Definition};
 use ooxml_tools::sources::{Cell, Clock, Day};
@@ -280,15 +280,71 @@ impl Keep<'_> {
             .collect();
         let types = found.columns.iter().map(|c| label(c.column.kind)).collect();
         let mut provenance = self.provenance(left, ltable, found.total);
-        let mut other = Map::new();
-        other.insert("file".into(), Value::from(right.export.as_str()));
-        other.insert("key".into(), Value::from(right.key.as_str()));
-        if let Some(registered) = &right.registered_key {
-            other.insert("registered_key".into(), Value::from(registered.as_str()));
-        }
-        other.insert("table".into(), Value::from(rtable));
-        provenance.insert("right".into(), Value::Object(other));
+        provenance.insert("right".into(), right_of(right, rtable));
         self.define(done, (names, rows, sources, types, 0), provenance, origin(left, ltable))
+    }
+
+    /// `data_join`'s groups kept (`found`: every group kept, of the join `join`): each value's
+    /// source the joined rows of its group, as the join and the group's keys select them,
+    /// with their count.
+    ///
+    /// # Errors
+    /// The dataset cannot be kept.
+    pub(super) fn joined_groups(
+        &self,
+        done: &mut Done<Value>,
+        (left, ltable): (&Opened, &str),
+        (right, rtable): (&Opened, &str),
+        (found, join): (&JoinedGroups, &Join),
+    ) -> Result<(), ToolError> {
+        let names: Vec<String> = found
+            .keys
+            .iter()
+            .map(|c| c.name.clone())
+            .chain(found.measures.iter().cloned())
+            .collect();
+        let width = names.len();
+        let kind = match join.kind {
+            JoinKind::Inner => "joined with",
+            JoinKind::Left => "left joined with",
+            JoinKind::Anti => "without a match in",
+        };
+        let mut right_side = format!("{}/{rtable}", right.export);
+        let right_filter = filter_text(&join.right_filter);
+        if !right_filter.is_empty() {
+            right_side = format!("{right_side} where {}", right_filter.join(" and "));
+        }
+        let mut rows = Vec::new();
+        let mut sources = Vec::new();
+        for g in &found.groups {
+            rows.push(g.keys.iter().chain(&g.values).map(value).collect());
+            let mut conditions = filter_text(&join.filter);
+            conditions.extend(found.keys.iter().zip(&g.keys).map(|(c, v)| equal(&c.name, v)));
+            let which = if conditions.is_empty() {
+                String::new()
+            } else {
+                format!(" where {}", conditions.join(" and "))
+            };
+            let n = g.rows;
+            let joined = if n == 1 { "joined row" } else { "joined rows" };
+            let source = format!("{}/{ltable} {kind} {right_side}{which} ({n} {joined})", left.export);
+            sources.push(vec![vec![source]; width]);
+        }
+        let types = found
+            .keys
+            .iter()
+            .map(|c| label(c.column.kind))
+            .chain(found.measures.iter().map(|_| Some("number".to_owned())))
+            .collect();
+        let mut provenance = self.provenance(left, ltable, found.rows);
+        provenance.insert("right".into(), right_of(right, rtable));
+        let keys = found.keys.len();
+        self.define(
+            done,
+            (names, rows, sources, types, keys),
+            provenance,
+            origin(left, ltable),
+        )
     }
 
     /// The recipe: the tool, the call's arguments (its cursor left out), the file, its
@@ -352,6 +408,18 @@ impl Keep<'_> {
         done.datasets.push(address);
         Ok(())
     }
+}
+
+/// A join's right side in a kept dataset's provenance: its file, content key and table.
+fn right_of(right: &Opened, rtable: &str) -> Value {
+    let mut other = Map::new();
+    other.insert("file".into(), Value::from(right.export.as_str()));
+    other.insert("key".into(), Value::from(right.key.as_str()));
+    if let Some(registered) = &right.registered_key {
+        other.insert("registered_key".into(), Value::from(registered.as_str()));
+    }
+    other.insert("table".into(), Value::from(rtable));
+    Value::Object(other)
 }
 
 /// Where a kept dataset came from, as `describe` says it: `<export>/<table>`.

@@ -1,5 +1,6 @@
-//! A table's rows grouped by the values of columns, each group with its counts, sums, least
-//! and greatest values and means ([`group`]).
+//! A table's rows grouped by the values of columns, each group with its counts, distinct
+//! counts, sums, least and greatest values and means ([`group`]); and the cell-wise grouping
+//! a join's rows are grouped by (`join_group`).
 
 use super::select::TopK;
 use super::{
@@ -10,7 +11,7 @@ use crate::Store;
 use arrow_array::cast::AsArray;
 use arrow_array::types::{Float64Type, Int32Type, Int64Type};
 use arrow_array::{Array, ArrayRef};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// The most groups a grouping makes unless it says otherwise ([`Grouping::max_groups`]).
 pub const MAX_GROUPS: usize = 100_000;
@@ -30,6 +31,8 @@ pub enum Measure {
     Max,
     /// Their mean, a float: numbers only.
     Mean,
+    /// The distinct values that are not blank.
+    CountDistinct,
 }
 
 impl Measure {
@@ -42,6 +45,7 @@ impl Measure {
             Self::Min => "min",
             Self::Max => "max",
             Self::Mean => "mean",
+            Self::CountDistinct => "count_distinct",
         }
     }
 
@@ -49,8 +53,15 @@ impl Measure {
     #[must_use]
     pub fn valid_for(kind: ColumnType) -> &'static [Measure] {
         match kind {
-            ColumnType::Int | ColumnType::Float => &[Self::Count, Self::Sum, Self::Min, Self::Max, Self::Mean],
-            _ => &[Self::Count, Self::Min, Self::Max],
+            ColumnType::Int | ColumnType::Float => &[
+                Self::Count,
+                Self::CountDistinct,
+                Self::Sum,
+                Self::Min,
+                Self::Max,
+                Self::Mean,
+            ],
+            _ => &[Self::Count, Self::CountDistinct, Self::Min, Self::Max],
         }
     }
 }
@@ -201,7 +212,8 @@ pub fn group(store: &Store, name: &str, grouping: &Grouping, scan: Scan<'_>) -> 
     let n = keys.groups.len();
     let mut groups = keys.groups(&accs);
     let names: Vec<String> = grouping.measures.iter().map(Aggregate::name).collect();
-    let page = page(&mut groups, grouping, &by, &names)?;
+    let by_names: Vec<&str> = by.iter().map(|(_, c)| c.name.as_str()).collect();
+    let page = page(&mut groups, grouping, &by_names, &names)?;
     let mut used: Vec<&str> = by.iter().map(|(_, c)| c.name.as_str()).collect();
     used.extend(grouping.measures.iter().filter_map(|m| match m {
         Aggregate::Of(_, c) => Some(c.as_str()),
@@ -221,10 +233,10 @@ pub fn group(store: &Store, name: &str, grouping: &Grouping, scan: Scan<'_>) -> 
 
 /// `groups` (in the order they came) sorted as `grouping` asks, from its offset, at most
 /// its limit.
-fn page(
+pub(super) fn page(
     groups: &mut Vec<Group>,
     grouping: &Grouping,
-    by: &[(usize, Column)],
+    by: &[&str],
     names: &[String],
 ) -> Result<Vec<Group>, QueryError> {
     // Each sort key: (a `by` column, or an aggregate) and descending.
@@ -232,7 +244,7 @@ fn page(
         .sort
         .iter()
         .map(|k| {
-            let at_by = by.iter().position(|(_, c)| c.name == k.column).map(|i| (true, i));
+            let at_by = by.iter().position(|c| *c == k.column).map(|i| (true, i));
             let at_measure = || names.iter().position(|n| *n == k.column).map(|i| (false, i));
             at_by
                 .or_else(at_measure)
@@ -242,7 +254,7 @@ fn page(
                     column: k.column.clone(),
                     columns: by
                         .iter()
-                        .map(|(_, c)| c.name.clone())
+                        .map(|c| (*c).to_owned())
                         .chain(names.iter().cloned())
                         .collect(),
                 })
@@ -288,7 +300,7 @@ fn page(
 
 /// The groups met so far: each `by` column's distinct values (its parts, numbered as they
 /// come), and each group as its parts, numbered as it comes.
-struct Keys {
+pub(super) struct Keys {
     ids: Vec<HashMap<Cell, u32>>,
     values: Vec<Vec<Cell>>,
     groups: HashMap<Box<[u32]>, u32>,
@@ -298,7 +310,7 @@ struct Keys {
 }
 
 impl Keys {
-    fn new(columns: usize) -> Self {
+    pub(super) fn new(columns: usize) -> Self {
         Self {
             ids: vec![HashMap::new(); columns],
             values: vec![Vec::new(); columns],
@@ -309,7 +321,7 @@ impl Keys {
     }
 
     /// The number of `cell` among `by` column `k`'s parts.
-    fn part(&mut self, k: usize, cell: Cell) -> u32 {
+    pub(super) fn part(&mut self, k: usize, cell: Cell) -> u32 {
         let (Some(ids), Some(values)) = (self.ids.get_mut(k), self.values.get_mut(k)) else {
             return 0;
         };
@@ -353,7 +365,7 @@ impl Keys {
     }
 
     /// Every group, as it came: its keys, and the values of `accs`.
-    fn groups(&self, accs: &[Acc]) -> Vec<Group> {
+    pub(super) fn groups(&self, accs: &[Acc]) -> Vec<Group> {
         let values: Vec<Vec<Cell>> = accs.iter().map(|a| a.finish(self.order.len())).collect();
         let at = |cells: &[Cell], i: usize| cells.get(i).cloned().unwrap_or(Cell::Blank);
         self.order
@@ -372,7 +384,7 @@ impl Keys {
     }
 
     /// The number of the group of `parts`, a row of it counted (`counted`).
-    fn group(&mut self, parts: &[u32], counted: bool) -> u32 {
+    pub(super) fn group(&mut self, parts: &[u32], counted: bool) -> u32 {
         let g = match self.groups.get(parts) {
             Some(&g) => g,
             None => {
@@ -390,15 +402,33 @@ impl Keys {
         }
         g
     }
+
+    /// The groups met so far.
+    pub(super) fn len(&self) -> usize {
+        self.order.len()
+    }
+}
+
+/// `cell` in place of the least (or `greatest`) value so far, `best`, where it is less (or
+/// greater), or where there is none yet.
+fn keep_best(best: &mut Cell, cell: Cell, greatest: bool) {
+    let better = if greatest {
+        cell.order(best).is_gt()
+    } else {
+        cell.order(best).is_lt()
+    };
+    if best.is_blank() || better {
+        *best = cell;
+    }
 }
 
 /// One aggregate's values per group, as they add up.
-struct Acc {
+pub(super) struct Acc {
     /// The column's place (none for the rows).
     column: Option<(usize, ColumnType)>,
     sums: Sums,
     /// Blank values passed over.
-    blanks: u64,
+    pub(super) blanks: u64,
 }
 
 enum Sums {
@@ -410,22 +440,38 @@ enum Sums {
     Floats { sum: Vec<f64>, n: Vec<u64>, mean: bool },
     /// The least (or greatest) value so far.
     Best { best: Vec<Cell>, greatest: bool },
+    /// The distinct values so far.
+    Distinct(Vec<HashSet<Cell>>),
 }
 
 impl Acc {
     fn new(table: &crate::Table, all: &[Column], aggregate: &Aggregate) -> Result<Self, QueryError> {
         let Aggregate::Of(measure, name) = aggregate else {
-            return Ok(Self {
-                column: None,
-                sums: Sums::Count(Vec::new()),
-                blanks: 0,
-            });
+            return Ok(Self::rows());
         };
         let (at, column) = place(table, all, name)?;
+        Self::of(*measure, at, &column)
+    }
+
+    /// The count of a group's rows.
+    pub(super) fn rows() -> Self {
+        Self {
+            column: None,
+            sums: Sums::Count(Vec::new()),
+            blanks: 0,
+        }
+    }
+
+    /// `measure` of `column`, at `at` of its table.
+    ///
+    /// # Errors
+    /// A measure the column's type does not take.
+    pub(super) fn of(measure: Measure, at: usize, column: &Column) -> Result<Self, QueryError> {
+        let measure = &measure;
         let kind = column.kind;
         if !Measure::valid_for(kind).contains(measure) {
             return Err(QueryError::WrongOp {
-                column: column.name,
+                column: column.name.clone(),
                 op: measure.name(),
                 kind: kind.label(),
                 ops: Measure::valid_for(kind).iter().map(|m| m.name()).collect(),
@@ -434,6 +480,7 @@ impl Acc {
         let mean = *measure == Measure::Mean;
         let sums = match (measure, kind) {
             (Measure::Count, _) => Sums::Count(Vec::new()),
+            (Measure::CountDistinct, _) => Sums::Distinct(Vec::new()),
             (Measure::Min | Measure::Max, _) => Sums::Best {
                 best: Vec::new(),
                 greatest: *measure == Measure::Max,
@@ -525,22 +572,87 @@ impl Acc {
                         blanks += 1;
                         continue;
                     }
-                    let cell = Cell::at(&array, kind, i);
                     if let Some(b) = best.get_mut(g) {
-                        let better = if *greatest {
-                            cell.order(b).is_gt()
-                        } else {
-                            cell.order(b).is_lt()
-                        };
-                        if b.is_blank() || better {
-                            *b = cell;
+                        keep_best(b, Cell::at(&array, kind, i), *greatest);
+                    }
+                }
+            }
+            Sums::Distinct(sets) => {
+                sets.resize_with(groups, HashSet::new);
+                for (&i, g) in rows {
+                    match sets.get_mut(g) {
+                        Some(set) if array.is_valid(i) => {
+                            set.insert(Cell::at(&array, kind, i));
                         }
+                        _ => blanks += 1,
                     }
                 }
             }
         }
         self.blanks += blanks;
         Ok(())
+    }
+
+    /// Adds one row's value `cell` (of this aggregate's column; any for the rows) to group
+    /// `g`.
+    pub(super) fn add_cell(&mut self, g: usize, cell: Cell) {
+        let size = g + 1;
+        if self.column.is_some() && cell.is_blank() {
+            self.blanks += 1;
+            return;
+        }
+        match &mut self.sums {
+            Sums::Count(n) => {
+                if n.len() < size {
+                    n.resize(size, 0);
+                }
+                if let Some(n) = n.get_mut(g) {
+                    *n += 1;
+                }
+            }
+            Sums::Ints { sum, n, .. } => {
+                if sum.len() < size {
+                    sum.resize(size, 0);
+                    n.resize(size, 0);
+                }
+                if let (Some(s), Some(n), Cell::Int(v)) = (sum.get_mut(g), n.get_mut(g), cell) {
+                    *s += i128::from(v);
+                    *n += 1;
+                }
+            }
+            Sums::Floats { sum, n, .. } => {
+                if sum.len() < size {
+                    sum.resize(size, 0.0);
+                    n.resize(size, 0);
+                }
+                let v = match cell {
+                    Cell::Float(v) => v,
+                    #[allow(clippy::cast_precision_loss)]
+                    Cell::Int(v) => v as f64,
+                    _ => return,
+                };
+                if let (Some(s), Some(n)) = (sum.get_mut(g), n.get_mut(g)) {
+                    *s += v;
+                    *n += 1;
+                }
+            }
+            Sums::Best { best, greatest } => {
+                if best.len() < size {
+                    best.resize(size, Cell::Blank);
+                }
+                if let Some(b) = best.get_mut(g) {
+                    keep_best(b, cell, *greatest);
+                }
+            }
+            Sums::Distinct(sets) => {
+                if sets.len() < size {
+                    sets.resize_with(size, HashSet::new);
+                }
+                if let Some(set) = sets.get_mut(g) {
+                    set.insert(cell);
+                }
+            }
+        }
     }
 
     /// Each of the `groups` groups' value.
@@ -560,6 +672,9 @@ impl Acc {
                     (Some(&s), _) => Cell::Float(s),
                 },
                 Sums::Best { best, .. } => best.get(g).cloned().unwrap_or(Cell::Blank),
+                Sums::Distinct(sets) => {
+                    Cell::Int(sets.get(g).map_or(0, |s| i64::try_from(s.len()).unwrap_or(i64::MAX)))
+                }
             })
             .collect()
     }

@@ -120,9 +120,9 @@ cells are objects in an array in an array, and the strict set stays `xlsx_set_ce
 application that offers new workbooks adds it (`Toolbox([*TOOLS, NEW_DOCUMENT], ...)`); in
 the core it would cost about 225 estimated tokens, past the core's budget.
 
-**Data exports** (`xlsx_agent.tools.DATA_TOOLS`, opt-in like `NEW_DOCUMENT`: about 2,860
-estimated tokens for the eight, characters / 3.5; 2,406 o200k tokens as compact JSON, 3,984
-indented, after round 64 said each thing once, from 2,646 and 4,293). `data_open`, `data_query`, `data_profile`, `data_distinct`,
+**Data exports** (`xlsx_agent.tools.DATA_TOOLS`, opt-in like `NEW_DOCUMENT`: about 3,220
+estimated tokens for the eight, characters / 3.5; 2,710 o200k tokens as compact JSON, 4,510
+indented, after round 64 said each thing once, from 2,963 and 4,841). `data_open`, `data_query`, `data_profile`, `data_distinct`,
 `data_search`, `data_group`, `data_join` and `data_close` query CSV, TSV, JSON and NDJSON exports
 without loading them into a workbook. The application gives
 the folder their stores are built in, and registers each export by name; the model names it and
@@ -167,7 +167,25 @@ empty). `data_query`, `data_group`, `data_join` and `data_distinct` take `id`: t
 `xlsx_derive` take as `from`; each value's sources name its record, and the dataset's provenance the
 call that made it.
 
+`data_join` answers counting questions over a parent and its children in one call: `right_where`
+filters the right's rows before they join (a left join keeps every left row, matched only with
+the rows that pass), `kind: "anti"` gives the left rows without a match, and `group_by` and
+`measures` (`count_distinct` among them) group the joined rows as `data_group` does. "Enabled
+accounts per department without a fido2 method": `{"left": "users.csv", "right": "methods.csv",
+"on": "user_id", "kind": "anti", "right_where": {"column": "method", "op": "eq", "value":
+"fido2"}, "where": {"column": "enabled", "op": "is_true"}, "group_by": "dept"}`.
+
+A refusal names another tool as its way out only where the session offers it. An application
+that sends some of the toolbox's tools says which (`toolbox.session(tools=sent)`, read as
+`system_prompt(tools=...)` reads them), so that a data-only agent is never pointed at a workbook
+tool.
+
 How an export is read, as `data_open` reports it:
+- **Delimiter.** Tab, `;`, `|` or `,`: the one whose count holds on the header and every record
+  but a few with extra fields. A close call warns, naming both and the `data_open` call with
+  `delimiter` that reads the other way.
+- **Format.** A name's extension says it (a final `.zst` passed over); with none, the first bytes
+  (decompressed) do. Content that starts as the other format is warned of.
 - **Encoding.** A byte-order mark decides it, then `encoding` (a WHATWG label), then UTF-16 found by
   its bytes, then UTF-8, then Windows-1252. Anything but UTF-8 is reported as `encoding` and
   `encoding_by`.

@@ -642,12 +642,14 @@ class HostedSession(Session):
         font_dirs, locale = font_dirs_of(given.get("font_dirs")), given.get("locale")
         # (the user's locale for the data tools: only one the application gave decides)
         data_locale = given.pop("data_locale", None)
+        # (the tools the application sends: a refusal names no other)
+        tools = given.pop("tools", None)
         clock = given.get("clock")
         fixed = fixed_moment(clock) if isinstance(clock, _dt.datetime) else None
         #: The Rust host's session: its locale and, where the clock is fixed, its fixed time.
         self.rust = hosting.host(limits, font_dirs, locale_of(locale)).session(
             locale=locale, fixed_time=None if fixed is None else int(fixed.timestamp()),
-            data_locale=data_locale)
+            data_locale=data_locale, tools=tools)
         #: The session's datasets, the Rust session's (:mod:`.hosted_data`).
         self.data = HostDatasets(self.rust)
         super().__init__(formats, **given)

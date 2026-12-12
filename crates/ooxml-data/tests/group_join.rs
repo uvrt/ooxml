@@ -1,13 +1,15 @@
 //! Groups and joins of made-up exports: measures with blanks passed over and counted, exact
 //! integer sums, the group cap; a child table with its parent, keys across two exports,
-//! inner and left, filters after the join, typed keys and refusals with the way out.
+//! inner and left, filters after the join, typed keys and refusals with the way out; the
+//! right filtered before it joins, anti joins, and a join's rows grouped.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 mod common;
 
 use common::Scratch;
 use ooxml_data::query::{
-    group, join, Aggregate, Cell, Condition, Grouping, Join, JoinKind, Measure, Op, QueryError, Scan, Side, SortKey,
+    group, join, join_group, Aggregate, Cell, Condition, Grouping, Join, JoinKind, Measure, Op, QueryError, Scan, Side,
+    SortKey,
 };
 use ooxml_data::{CacheDir, ChunkCache, Format, Import, Limits, Store};
 
@@ -173,7 +175,7 @@ fn a_grouping_past_its_cap_or_a_measure_its_column_lacks_is_refused_with_the_way
     };
     let err = group(&store, "root", &grouping, Scan::new(&cache)).unwrap_err();
     assert!(
-        matches!(&err, QueryError::WrongOp { op: "sum", ops, .. } if ops == &["count", "min", "max"]),
+        matches!(&err, QueryError::WrongOp { op: "sum", ops, .. } if ops == &["count", "count_distinct", "min", "max"]),
         "{err}"
     );
     let grouping = Grouping {
@@ -408,4 +410,226 @@ fn keys_compare_by_type_and_refusals_name_the_way_out() {
     let j = Join { max_rows: 1, ..j };
     let err = join(s, r, &j, Scan::new(&cache)).unwrap_err();
     assert!(err.to_string().contains("max_rows is 1"), "{err}");
+}
+
+/// Made-up accounts: departments, enabled or not.
+const USERS: &str = "\
+user_id,dept,enabled
+1,sales,true
+2,sales,true
+3,ops,true
+4,ops,false
+5,hr,true
+";
+
+/// Made-up sign-in methods of the accounts (9 is no account's).
+const METHODS: &str = "\
+user_id,method
+1,fido2
+1,password
+2,password
+3,fido2
+3,phone
+4,password
+9,fido2
+";
+
+/// Fewer methods than accounts: the right is hashed.
+const FEW_METHODS: &str = "\
+user_id,method
+1,fido2
+1,password
+3,fido2
+4,password
+";
+
+#[test]
+fn the_right_is_filtered_before_it_joins_and_anti_gives_the_left_rows_without_a_match() {
+    let scratch = Scratch::new("join-anti");
+    let dir = scratch.cache(Limits::default());
+    let users = open(&dir, USERS, Format::Csv);
+    let cache = ChunkCache::new(1 << 20);
+    let u = Side {
+        store: &users,
+        table: "root",
+    };
+    for (text, hashed) in [(METHODS, "left"), (FEW_METHODS, "right")] {
+        let methods = open(&dir, text, Format::Csv);
+        let m = Side {
+            store: &methods,
+            table: "root",
+        };
+        let fido2 = vec![Condition::new("method", Op::Eq, &["fido2"])];
+        let mut j = Join {
+            on: vec![("user_id".into(), "user_id".into())],
+            kind: JoinKind::Left,
+            right_filter: fido2.clone(),
+            ..Join::default()
+        };
+        // Left: every account, matched only with its fido2 method.
+        let found = join(u, m, &j, Scan::new(&cache)).unwrap();
+        let matched: Vec<Option<u64>> = found.rows.iter().map(|(_, r)| *r).collect();
+        assert_eq!(
+            matched.iter().map(Option::is_some).collect::<Vec<_>>(),
+            [true, false, true, false, false],
+            "{hashed} hashed"
+        );
+        // Anti: the enabled accounts without one, the left's columns alone.
+        j.kind = JoinKind::Anti;
+        j.filter = vec![Condition::new("enabled", Op::IsTrue, &[])];
+        let found = join(u, m, &j, Scan::new(&cache)).unwrap();
+        assert_eq!(pairs(&found.rows), [(1, None), (4, None)], "{hashed} hashed");
+        let names: Vec<&str> = found.columns.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["user_id", "dept", "enabled"]);
+        // An anti join has no right columns: one named is no column of it.
+        j.columns = vec!["method".into()];
+        let err = join(u, m, &j, Scan::new(&cache)).unwrap_err();
+        assert!(
+            matches!(&err, QueryError::NoColumn { columns, .. } if columns.len() == 3),
+            "{err}"
+        );
+        j.columns = Vec::new();
+
+        // Grouped: per department, the enabled accounts without fido2.
+        let grouping = Grouping {
+            by: vec!["dept".into()],
+            measures: vec![Aggregate::Rows],
+            sort: sort("dept", false),
+            ..Grouping::default()
+        };
+        let found = join_group(u, m, &j, &grouping, Scan::new(&cache)).unwrap();
+        let rows: Vec<Vec<Cell>> = found
+            .groups
+            .iter()
+            .map(|g| g.keys.iter().chain(&g.values).cloned().collect())
+            .collect();
+        assert_eq!(texts(&rows), [["hr", "1"], ["sales", "1"]], "{hashed} hashed");
+        assert_eq!((found.total, found.rows), (2, 2));
+    }
+}
+
+#[test]
+fn a_joins_rows_are_grouped_with_distinct_counts_and_paged() {
+    let scratch = Scratch::new("join-group");
+    let dir = scratch.cache(Limits::default());
+    let (users, methods) = (open(&dir, USERS, Format::Csv), open(&dir, METHODS, Format::Csv));
+    let cache = ChunkCache::new(1 << 20);
+    let (u, m) = (
+        Side {
+            store: &users,
+            table: "root",
+        },
+        Side {
+            store: &methods,
+            table: "root",
+        },
+    );
+    // The accounts with a method other than a password: three joined rows, two accounts.
+    let j = Join {
+        on: vec![("user_id".into(), "user_id".into())],
+        right_filter: vec![Condition::new("method", Op::Ne, &["password"])],
+        ..Join::default()
+    };
+    let grouping = Grouping {
+        measures: vec![
+            Aggregate::Rows,
+            of(Measure::CountDistinct, "user_id"),
+            of(Measure::CountDistinct, "method"),
+        ],
+        ..Grouping::default()
+    };
+    let found = join_group(u, m, &j, &grouping, Scan::new(&cache)).unwrap();
+    assert_eq!(
+        found.measures,
+        ["count", "count_distinct(user_id)", "count_distinct(method)"]
+    );
+    assert_eq!(texts(&[found.groups[0].values.clone()]), [["3", "2", "2"]]);
+    assert_eq!((found.total, found.rows), (1, 3));
+    assert_eq!(found.right.rows, 7);
+
+    // By a right column, paged; a measure its column lacks is refused by the join's name.
+    let grouping = Grouping {
+        by: vec!["method".into()],
+        measures: vec![of(Measure::CountDistinct, "dept")],
+        limit: 1,
+        offset: 1,
+        sort: sort("method", false),
+        ..Grouping::default()
+    };
+    let found = join_group(u, m, &j, &grouping, Scan::new(&cache)).unwrap();
+    assert_eq!(found.keys[0].name, "method");
+    let rows: Vec<Vec<Cell>> = found
+        .groups
+        .iter()
+        .map(|g| g.keys.iter().chain(&g.values).cloned().collect())
+        .collect();
+    assert_eq!(texts(&rows), [["phone", "1"]]);
+    assert_eq!(found.total, 2);
+    let grouping = Grouping {
+        measures: vec![of(Measure::Sum, "method")],
+        ..Grouping::default()
+    };
+    let err = join_group(u, m, &j, &grouping, Scan::new(&cache)).unwrap_err();
+    assert!(
+        matches!(&err, QueryError::WrongOp { column, .. } if column == "method"),
+        "{err}"
+    );
+    let grouping = Grouping {
+        by: vec!["user_id".into()],
+        max_groups: 1,
+        ..Grouping::default()
+    };
+    let err = join_group(u, m, &j, &grouping, Scan::new(&cache)).unwrap_err();
+    assert!(err.to_string().contains("max_groups is 1"), "{err}");
+}
+
+#[test]
+fn a_child_table_filtered_before_it_joins_its_parent_and_anti_from_either_side() {
+    let scratch = Scratch::new("join-child-anti");
+    let store = open(&scratch.cache(Limits::default()), GROUPS, Format::Json);
+    let cache = ChunkCache::new(1 << 20);
+    let (parent, child) = (
+        Side {
+            store: &store,
+            table: "root",
+        },
+        Side {
+            store: &store,
+            table: "root.rules",
+        },
+    );
+    let allow = vec![Condition::new("access", Op::Eq, &["Allow"])];
+    // The groups without an Allow rule: b (no rules) and d (none at all); a has one.
+    let j = Join {
+        kind: JoinKind::Anti,
+        right_filter: allow.clone(),
+        ..Join::default()
+    };
+    let found = join(parent, child, &j, Scan::new(&cache)).unwrap();
+    assert_eq!(pairs(&found.rows), [(1, None), (3, None)]);
+    // Left: every group, each with its Allow rules alone.
+    let j = Join {
+        kind: JoinKind::Left,
+        right_filter: allow,
+        ..Join::default()
+    };
+    let found = join(parent, child, &j, Scan::new(&cache)).unwrap();
+    assert_eq!(pairs(&found.rows), [(0, Some(0)), (1, None), (2, Some(2)), (3, None)]);
+    // The child on the left, the right filtered to group a: the rules of the other groups
+    // (anti), and every rule with a for a parent (left).
+    let only_a = vec![Condition::new("name", Op::Eq, &["a"])];
+    let j = Join {
+        kind: JoinKind::Anti,
+        right_filter: only_a.clone(),
+        ..Join::default()
+    };
+    let found = join(child, parent, &j, Scan::new(&cache)).unwrap();
+    assert_eq!(pairs(&found.rows), [(2, None)]);
+    let j = Join {
+        kind: JoinKind::Left,
+        right_filter: only_a,
+        ..Join::default()
+    };
+    let found = join(child, parent, &j, Scan::new(&cache)).unwrap();
+    assert_eq!(pairs(&found.rows), [(0, Some(0)), (1, Some(0)), (2, None)]);
 }

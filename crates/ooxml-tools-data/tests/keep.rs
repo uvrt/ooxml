@@ -3,13 +3,16 @@
 //! the `limit` that fits (tool rules 2 and 4); each value's sources its record, or the
 //! filter selecting a group's or a distinct value's records with their count; the recipe in
 //! the dataset's provenance, with the key the application registered the file with (round 64,
-//! F3); refused where the host keeps no datasets.
+//! F3); refused where the host keeps no datasets; a grouped join's groups sourced at their
+//! joined rows; a dataset named where an export goes refused naming only the tools the session
+//! offers.
 //!
 //! Every name and figure here is made up.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use ooxml_data::ChunkCache;
 use ooxml_tools::datasets::{DatasetAccess, DefinedFrom, Definition, NamedDataset};
+use ooxml_tools::offered::Offered;
 use ooxml_tools::sources::Cell;
 use ooxml_tools::{Limits, ToolError};
 use ooxml_tools_data::{DataSession, DataSettings, RegisterOptions, SourceKey};
@@ -85,7 +88,21 @@ impl Kept {
 
 impl DatasetAccess for Kept {
     fn dataset(&self, address: &str, _field: Option<&str>) -> Result<NamedDataset, ToolError> {
-        panic!("no data tool reads a dataset: {address}")
+        let defined = self.defined.lock().unwrap();
+        let found = defined
+            .iter()
+            .find(|d| format!("d:{}", d.id) == address)
+            .unwrap_or_else(|| panic!("no dataset {address}"));
+        Ok(NamedDataset {
+            id: found.id.clone(),
+            dataset: Arc::clone(&found.dataset),
+            doc: None,
+            version: None,
+            origin: found.origin.clone(),
+            defined_at: None,
+            closed: false,
+            stale: false,
+        })
     }
 
     fn define(&self, definition: Definition, _field: &str) -> Result<String, ToolError> {
@@ -101,7 +118,7 @@ impl DatasetAccess for Kept {
 
 fn keeping(s: &Scratch, kept: &Kept, tool: &str, args: Value) -> Value {
     Value::Object(
-        s.1.run_keeping(tool, args, &Limits::DEFAULT, None, Some(kept))
+        s.1.run_keeping(tool, args, &Limits::DEFAULT, None, Some(kept), None)
             .to_json(),
     )
 }
@@ -283,15 +300,96 @@ fn without_datasets_an_id_is_refused_and_a_dataset_is_no_export() {
         .to_json(),
     );
     assert_eq!(reply["ok"], true, "{reply}");
-    // a dataset where an export goes: read it with xlsx_read
+    // a dataset where an export goes, the data tools alone: the registered exports
     let reply = Value::Object(
         s.1.run("data_query", json!({"export": "d:by_dept"}), &Limits::DEFAULT, None)
             .to_json(),
     );
     assert_eq!(reply["error"]["code"], "invalid_arguments", "{reply}");
+    assert_eq!(
+        reply["error"]["valid_options"],
+        json!(["depts.csv", "staff.csv"]),
+        "{reply}"
+    );
+    assert!(!reply.to_string().contains("xlsx_"), "{reply}");
+}
+
+#[test]
+fn a_dataset_named_as_an_export_is_refused_naming_only_offered_tools() {
+    let s = Scratch::new();
+    let kept = Kept::new(50_000);
+    let args = json!({"export": "staff.csv", "group_by": "dept", "id": "by_dept"});
+    assert_eq!(keeping(&s, &kept, "data_group", args)["ok"], true);
+    let named = |offered: &Offered| {
+        Value::Object(
+            s.1.run_keeping(
+                "data_query",
+                json!({"export": "d:by_dept"}),
+                &Limits::DEFAULT,
+                None,
+                Some(&kept),
+                Some(offered),
+            )
+            .to_json(),
+        )
+    };
+    // The workbook tools offered: read it with xlsx_read, or derive from it.
+    let reply = named(&Offered::new(["data_query", "xlsx_read", "xlsx_derive"]));
     assert_eq!(reply["error"]["try_call"]["tool"], "xlsx_read", "{reply}");
     assert!(
         reply["error"]["message"].as_str().unwrap().contains("xlsx_derive"),
         "{reply}"
     );
+    // xlsx_read alone: xlsx_derive is not named.
+    let reply = named(&Offered::new(["data_query", "xlsx_read"]));
+    assert!(!reply.to_string().contains("xlsx_derive"), "{reply}");
+    // The data tools alone: the call that kept it, its id left out, to call again.
+    let reply = named(&Offered::new(["data_query", "data_group"]));
+    assert!(!reply.to_string().contains("xlsx_"), "{reply}");
+    assert_eq!(reply["error"]["try_call"]["tool"], "data_group", "{reply}");
+    assert_eq!(
+        reply["error"]["try_call"]["arguments"],
+        json!({"export": "staff.csv", "group_by": ["dept"]}),
+        "{reply}"
+    );
+    assert!(
+        reply["error"]["message"].as_str().unwrap().contains("staff.csv"),
+        "{reply}"
+    );
+    // The tool that kept it is not offered: the registered exports.
+    let reply = named(&Offered::new(["data_query"]));
+    assert_eq!(
+        reply["error"]["valid_options"],
+        json!(["depts.csv", "staff.csv"]),
+        "{reply}"
+    );
+}
+
+#[test]
+fn a_grouped_join_keeps_every_group_sourced_at_its_joined_rows() {
+    let s = Scratch::new();
+    let kept = Kept::new(50_000);
+    let args = json!({"left": "staff.csv", "right": "depts.csv", "on": "dept", "kind": "anti",
+                      "right_where": {"column": "floor", "op": "gt", "value": 3},
+                      "where": {"column": "amount", "op": "lt", "value": 100},
+                      "group_by": "dept", "measures": [{"fn": "count"}, {"fn": "count_distinct", "column": "id"}],
+                      "limit": 1, "id": "low_not_high"});
+    let reply = keeping(&s, &kept, "data_join", args);
+    assert_eq!(reply["ok"], true, "{reply}");
+    assert_eq!(reply["data"]["rows"], json!([["sales", 5, 5]]), "{reply}");
+    assert_eq!(
+        reply["data"]["kept"],
+        json!({"id": "d:low_not_high", "rows": 1}),
+        "{reply}"
+    );
+    let made = kept.only();
+    assert_eq!(made.dataset.columns(), ["dept", "count", "count_distinct(id)"]);
+    assert_eq!(
+        made.dataset.sources().unwrap()[0][0][0],
+        "staff.csv/root without a match in depts.csv/root where floor gt \"3\" where amount lt \"100\" and dept eq \"sales\" (5 joined rows)"
+    );
+    let provenance = made.dataset.provenance().unwrap();
+    assert_eq!(provenance["right"]["file"], "depts.csv");
+    assert_eq!(provenance["tool"], "data_join");
+    assert_eq!(provenance["matched"], 5);
 }

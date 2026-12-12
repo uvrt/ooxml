@@ -1368,6 +1368,7 @@ dependencies = [
  "ooxml-numfmt",
  "ooxml-tools",
  "ooxml-zip",
+ "ruzstd",
  "serde_json",
 ]
 

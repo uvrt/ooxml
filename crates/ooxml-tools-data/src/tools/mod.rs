@@ -19,6 +19,7 @@ use crate::session::{DataSession, Named, OpenError, Opened};
 use ooxml_data::query::{QueryError, Scan};
 use ooxml_data::{CancelToken, DataError, TableName};
 use ooxml_tools::datasets::DatasetAccess;
+use ooxml_tools::offered::Offered;
 use ooxml_tools::{
     ArgPath, Done, Failure, Limits, Refusal, ToolArgs, ToolError, ToolResult, ToolSpec, TryCall, WayOut,
 };
@@ -53,6 +54,8 @@ pub(crate) struct Call<'a> {
     pub case_fix: RefCell<Option<(String, String)>>,
     /// The session's datasets, where the host keeps them (a call's `id` keeps its answer).
     pub datasets: Option<&'a dyn DatasetAccess>,
+    /// The tools the session offers; `None`: the data tools alone.
+    pub offered: Option<&'a Offered>,
 }
 
 impl Call<'_> {
@@ -145,33 +148,100 @@ impl Call<'_> {
             .first()
             .cloned()
             .ok_or_else(|| ToolError::internal(format!("{export} opened nothing"), self.tool))?;
-        notes.push(format!(
-            "{} opened with the default readings (data_open reads columns otherwise)",
-            opened.export
-        ));
+        if self.session.first_told_defaults(&opened.export) {
+            notes.push(format!(
+                "{} opened with the default readings (data_open reads columns otherwise)",
+                opened.export
+            ));
+        }
+        notes.extend(opening.warnings.iter().cloned());
+        notes.extend(delimiter_warning(&opened.export, &opened.report));
         if let Some(warning) = closed_warning(&opening.closed, self.session.limits().max_open) {
             notes.push(warning);
         }
         Ok(opened)
     }
 
+    /// Whether the session offers `tool` (without a word from the host, the data tools
+    /// alone).
+    fn offers(&self, tool: &str) -> bool {
+        match self.offered {
+            Some(offered) => offered.offers(tool),
+            None => TOOLS.contains(&tool),
+        }
+    }
+
     /// A dataset (`d:<id>`) named where an export goes: the data tools read registered
-    /// exports; `xlsx_read` reads a dataset, and `xlsx_derive` (`from`) filters, groups and
-    /// joins one.
+    /// exports. Where the session offers them, `xlsx_read` reads a dataset and `xlsx_derive`
+    /// (`from`) filters, groups and joins one; else the way out is the data call that kept
+    /// it, to call again with more filters or groups, or the registered exports (rule 2:
+    /// only tools the session offers).
     fn dataset_named(&self, dataset: &str, field: &'static str) -> ToolError {
-        ToolError::refusal(
-            Refusal::InvalidArguments,
-            format!(
-                "{dataset} is a dataset, not an export: read it with xlsx_read (target {dataset}), or filter, group \
-                 or join it with xlsx_derive (from {dataset})"
+        let refuse = |message: String, way_out: WayOut| {
+            ToolError::refusal(Refusal::InvalidArguments, message, way_out).at(field)
+        };
+        let derive = self
+            .offers("xlsx_derive")
+            .then(|| format!("filter, group or join it with xlsx_derive (from {dataset})"));
+        if self.offers("xlsx_read") {
+            let also = derive.map(|d| format!(", or {d}")).unwrap_or_default();
+            return refuse(
+                format!("{dataset} is a dataset, not an export: read it with xlsx_read (target {dataset}){also}"),
+                WayOut::call(TryCall {
+                    tool: "xlsx_read".into(),
+                    arguments: Map::from_iter([("target".to_owned(), Value::from(dataset))]),
+                    fill: Vec::new(),
+                }),
+            );
+        }
+        if let Some(derive) = derive {
+            let mut arguments = Map::from_iter([("from".to_owned(), Value::from(dataset))]);
+            arguments.insert("id".into(), Value::from("id"));
+            return refuse(
+                format!("{dataset} is a dataset, not an export: {derive}"),
+                WayOut::call(TryCall {
+                    tool: "xlsx_derive".into(),
+                    arguments,
+                    fill: vec!["id".to_owned()],
+                }),
+            );
+        }
+        // The data tools alone: the call that kept it, again.
+        let recipe = self
+            .datasets
+            .and_then(|d| d.dataset(dataset, Some(field)).ok())
+            .and_then(|named| named.dataset.provenance().cloned());
+        let kept_by = recipe.as_ref().and_then(|p| {
+            let tool = p.get("tool")?.as_str()?;
+            let mut arguments = p.get("arguments")?.as_object()?.clone();
+            arguments.shift_remove("id");
+            arguments.shift_remove("cursor");
+            let file = p.get("file").and_then(Value::as_str).unwrap_or_default().to_owned();
+            self.offers(tool).then(|| {
+                (
+                    file,
+                    TryCall {
+                        tool: tool.to_owned(),
+                        arguments,
+                        fill: Vec::new(),
+                    },
+                )
+            })
+        });
+        match kept_by {
+            Some((file, call)) => refuse(
+                format!(
+                    "{dataset} is a dataset, not an export: the data tools read exports. It was kept by {} of {file}: \
+                     call that again (as it was, id left out), with the filters or groups to add",
+                    call.tool
+                ),
+                WayOut::call(call),
             ),
-            WayOut::call(TryCall {
-                tool: "xlsx_read".into(),
-                arguments: Map::from_iter([("target".to_owned(), Value::from(dataset))]),
-                fill: Vec::new(),
-            }),
-        )
-        .at(field)
+            None => refuse(
+                format!("{dataset} is a dataset, not an export: the data tools read exports: name a registered one"),
+                self.names_or_retry(self.session.registered()),
+            ),
+        }
     }
 
     /// An open refused, with its way out.
@@ -625,6 +695,30 @@ impl Call<'_> {
     }
 }
 
+/// The name `data_open`'s `delimiter` gives the delimiter `d`.
+fn delimiter_label(d: char) -> String {
+    if d == '\t' {
+        "tab".to_owned()
+    } else {
+        d.to_string()
+    }
+}
+
+/// The warning for an export whose delimiter was detected on a close call: both named, and
+/// the call that reads it with the other.
+pub(crate) fn delimiter_warning(export: &str, report: &ooxml_data::ImportReport) -> Option<String> {
+    let (Some(chosen), Some(also)) = (report.delimiter, report.delimiter_also) else {
+        return None;
+    };
+    let call = serde_json::json!({"export": export, "delimiter": delimiter_label(also)});
+    Some(format!(
+        "{export} read with delimiter {:?}; {:?} split its records nearly as well. If {:?} is right: data_open {call}",
+        delimiter_label(chosen),
+        delimiter_label(also),
+        delimiter_label(also),
+    ))
+}
+
 /// The warning naming the exports closed to make room, if any.
 pub(crate) fn closed_warning(closed: &[String], max_open: usize) -> Option<String> {
     (!closed.is_empty()).then(|| {
@@ -706,7 +800,7 @@ impl DataSession {
         limits: &Limits,
         cancel: Option<&CancelToken>,
     ) -> ToolResult<Value> {
-        self.run_keeping(tool, arguments, limits, cancel, None)
+        self.run_keeping(tool, arguments, limits, cancel, None, None)
     }
 
     /// [`DataSession::run`], a call's `id` keeping its whole answer as a dataset in
@@ -718,6 +812,7 @@ impl DataSession {
         limits: &Limits,
         cancel: Option<&CancelToken>,
         datasets: Option<&dyn DatasetAccess>,
+        offered: Option<&Offered>,
     ) -> ToolResult<Value> {
         let mut call = Call {
             session: self,
@@ -727,6 +822,7 @@ impl DataSession {
             cancel,
             case_fix: RefCell::default(),
             datasets,
+            offered,
         };
         let mut result = match tool {
             "data_open" => match open::header_line_as_skip(&mut call, &mut arguments) {
@@ -807,6 +903,7 @@ mod tests {
             cancel: None,
             case_fix: RefCell::default(),
             datasets: None,
+            offered: None,
         };
         let json = call.query_error("orders.csv", error).to_json();
         let _ = std::fs::remove_dir_all(dir);

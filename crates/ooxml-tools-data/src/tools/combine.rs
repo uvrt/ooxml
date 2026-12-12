@@ -1,8 +1,10 @@
 //! Owns: `data_group` (a table's rows that meet every filter grouped by the values of
 //! columns, each group with its count or measures) and `data_join` (two tables joined, of
-//! one export or two, by key columns or a child table with its parent; then filtered,
-//! sorted and paged), each a page within the reply's budget with what it left out said
-//! (tool rule 4); and `on` taken as meant (rule 1).
+//! one export or two, by key columns or a child table with its parent, the right's rows
+//! filtered before they join, inner, left or anti; then filtered, and sorted and paged or
+//! grouped as `data_group` groups), each a page within the reply's budget with what it left
+//! out said (tool rule 4); and `on`, `right.` names in `right_where` and an anti join's
+//! `where` on the right taken as meant (rule 1).
 //!
 //! Must not: cut silently.
 
@@ -11,7 +13,11 @@ use super::{done, Call};
 use crate::args::{DataFn, DataGroup, DataJoin, DataJoinKind, DataMeasure, DataSort};
 use crate::reply::{budget, cell, fit_rows, fitting, from, size, Cursor};
 use crate::session::Opened;
-use ooxml_data::query::{group, join, Aggregate, Grouping, Join, JoinKind, Joined, Measure, Side, SortKey};
+use ooxml_data::query::{
+    group, join, join_group, Aggregate, Condition, Grouping, Join, JoinKind, Joined, JoinedGroups, Measure, Side,
+    SortKey,
+};
+use ooxml_data::Store;
 use ooxml_tools::{Refusal, ToolError, ToolResult, WayOut};
 use serde_json::{Map, Value};
 use std::sync::Arc;
@@ -36,6 +42,7 @@ fn measure(f: DataFn) -> Measure {
         DataFn::Min => Measure::Min,
         DataFn::Max => Measure::Max,
         DataFn::Mean => Measure::Mean,
+        DataFn::CountDistinct => Measure::CountDistinct,
     }
 }
 
@@ -209,16 +216,68 @@ fn key_pairs(on: Option<&Vec<Vec<String>>>, call: &Call<'_>) -> Result<Vec<(Stri
         .collect()
 }
 
-/// The join a call asks for, from the joined row `start`.
-fn join_spec(args: &DataJoin, call: &Call<'_>, start: u64, notes: &mut Vec<String>) -> Result<Join, ToolError> {
+/// The column names of `store`'s table `table`.
+fn column_names(store: &Store, table: &str) -> Vec<String> {
+    store
+        .table(table)
+        .map(|t| t.schema().fields().iter().map(|f| f.name().clone()).collect())
+        .unwrap_or_default()
+}
+
+/// The join a call asks for, from the joined row `start`, over the tables `sides` (each a
+/// store and a table's name): `right_where`'s `right.x` read as the right's `x`, and an anti
+/// join's `where` on a right column read as `right_where` (rule 1, each with a note).
+fn join_spec(
+    args: &DataJoin,
+    call: &Call<'_>,
+    (start, sides): (u64, [(&Store, &str); 2]),
+    notes: &mut Vec<String>,
+) -> Result<Join, ToolError> {
+    let kind = match args.kind {
+        Some(DataJoinKind::Left) => JoinKind::Left,
+        Some(DataJoinKind::Anti) => JoinKind::Anti,
+        _ => JoinKind::Inner,
+    };
+    let right_named = |c: &mut Condition, notes: &mut Vec<String>| {
+        if let Some(bare) = c.column.strip_prefix("right.") {
+            notes.push(format!("right_where {:?} read as the right's {bare:?}", c.column));
+            c.column = bare.to_owned();
+        }
+    };
+    let mut right_filter: Vec<Condition> = Vec::new();
+    for w in args.right_where.iter().flatten() {
+        let mut c = condition(w, notes);
+        right_named(&mut c, notes);
+        right_filter.push(c);
+    }
+    let mut filter = Vec::new();
+    let (lnames, rnames) = (
+        column_names(sides[0].0, sides[0].1),
+        column_names(sides[1].0, sides[1].1),
+    );
+    for w in args.where_.iter().flatten() {
+        let mut c = condition(w, notes);
+        let on_right = c.column.starts_with("right.")
+            || !lnames.contains(&c.column) && !c.column.starts_with("left.") && rnames.contains(&c.column);
+        if kind == JoinKind::Anti && on_right {
+            notes.push(format!(
+                "where {:?} read as right_where: an anti join's rows have no right columns",
+                c.column
+            ));
+            if let Some(bare) = c.column.strip_prefix("right.") {
+                c.column = bare.to_owned();
+            }
+            right_filter.push(c);
+        } else {
+            filter.push(c);
+        }
+    }
     Ok(Join {
         on: key_pairs(args.on.as_ref(), call)?,
-        kind: match args.kind {
-            Some(DataJoinKind::Left) => JoinKind::Left,
-            _ => JoinKind::Inner,
-        },
+        kind,
+        right_filter,
         columns: args.columns.clone().unwrap_or_default(),
-        filter: args.where_.iter().flatten().map(|w| condition(w, notes)).collect(),
+        filter,
         sort: sort_keys(args.sort.as_ref()),
         offset: start,
         limit: page_limit(args.limit, notes),
@@ -226,26 +285,30 @@ fn join_spec(args: &DataJoin, call: &Call<'_>, start: u64, notes: &mut Vec<Strin
     })
 }
 
-/// A join's reply before its rows: where each side comes from, the keys, the columns and
-/// their types, the total.
-fn join_head(found: &Joined, left: (&Opened, &str), right: (&Opened, &str)) -> Map<String, Value> {
+/// Where each side of a join comes from, and the keys: `from` and `on`.
+fn join_sources(
+    (lsource, rsource): (&ooxml_data::query::Source, &ooxml_data::query::Source),
+    on: &[(String, String)],
+    left: (&Opened, &str),
+    right: (&Opened, &str),
+) -> Map<String, Value> {
     let mut data = Map::new();
     let mut sources = Map::new();
-    sources.insert(
-        "left".into(),
-        from(left.0, left.1, found.left.rows, &found.left.readings),
-    );
-    sources.insert(
-        "right".into(),
-        from(right.0, right.1, found.right.rows, &found.right.readings),
-    );
+    sources.insert("left".into(), from(left.0, left.1, lsource.rows, &lsource.readings));
+    sources.insert("right".into(), from(right.0, right.1, rsource.rows, &rsource.readings));
     data.insert("from".into(), Value::Object(sources));
-    let on: Vec<Value> = found
-        .on
+    let on: Vec<Value> = on
         .iter()
         .map(|(l, r)| Value::from(vec![l.as_str(), r.as_str()]))
         .collect();
     data.insert("on".into(), Value::from(on));
+    data
+}
+
+/// A join's reply before its rows: where each side comes from, the keys, the columns and
+/// their types, the total.
+fn join_head(found: &Joined, left: (&Opened, &str), right: (&Opened, &str)) -> Map<String, Value> {
+    let mut data = join_sources((&found.left, &found.right), &found.on, left, right);
     data.insert(
         "columns".into(),
         found.columns.iter().map(|c| Value::from(c.name.as_str())).collect(),
@@ -299,7 +362,12 @@ pub(super) fn data_join(
     let (ltable, rtable) = (ltable.as_str(), rtable.as_str());
     let cursor = Cursor::of(&call.arguments);
     let start = start_of(&cursor, args.cursor.as_deref(), call)?;
-    let spec = join_spec(args, call, start, notes)?;
+    let spec = join_spec(
+        args,
+        call,
+        (start, [(&left.store, ltable), (&right.store, rtable)]),
+        notes,
+    )?;
     let sides = (
         Side {
             store: &left.store,
@@ -310,42 +378,22 @@ pub(super) fn data_join(
             table: rtable,
         },
     );
-    let found = join(sides.0, sides.1, &spec, call.scan()).map_err(|e| {
-        let named = if matches!(e, ooxml_data::query::QueryError::NoTable { .. }) && left.export != right.export {
-            &right.export
-        } else {
-            &left.export
-        };
-        call.query_error(named, e)
-    })?;
+    let failed = |e| join_error(call, (&left, &right), e);
+    let grouped =
+        args.group_by.as_ref().is_some_and(|g| !g.is_empty()) || args.measures.as_ref().is_some_and(|m| !m.is_empty());
+    if grouped {
+        return join_groups(
+            args,
+            call,
+            (&left, ltable),
+            (&right, rtable),
+            (&spec, &cursor, start),
+            notes,
+        );
+    }
+    let found = join(sides.0, sides.1, &spec, call.scan()).map_err(failed)?;
 
-    let mut data = join_head(&found, (&left, ltable), (&right, rtable));
-    let room = budget(call.limits).saturating_sub(size(&Value::Object(data.clone())) + 80);
-    let text_chars = usize::try_from(TEXT_CHARS).unwrap_or(usize::MAX);
-    let joined = found.rows.iter().zip(&found.cells).map(|((l, r), cells)| {
-        let mut cut_here = 0;
-        let row: Value = cells.iter().map(|c| cell(c, text_chars, &mut cut_here)).collect();
-        let at = Value::from(vec![Value::from(l + 1), r.map_or(Value::Null, |r| Value::from(r + 1))]);
-        (row, at, cut_here)
-    });
-    let (taken, by_chars) = fitting(joined, room, |(v, at, _)| size(v) + size(at) + 4);
-    let texts = taken.iter().map(|(_, _, n)| n).sum();
-    let page = Page {
-        cursor: &cursor,
-        start,
-        shown: taken.len() as u64,
-        total: found.total,
-        by_chars,
-        texts,
-    };
-    let (rows, at): (Vec<Value>, Vec<Value>) = taken.into_iter().map(|(v, a, _)| (v, a)).unzip();
-    data.insert("rows".into(), Value::from(rows));
-    data.insert("at".into(), Value::from(at));
-    let summary = format!(
-        "{} of {} joined rows of {} {ltable} and {} {rtable}",
-        page.shown, found.total, left.export, right.export
-    );
-    let mut done_ = paged(data, &page, summary);
+    let (mut done_, texts) = rows_reply(&found, call, (&left, ltable), (&right, rtable), (&cursor, start));
     if let Some(keep) = super::keep::wanted(call, args.id.as_deref())? {
         let rows = keep.rows(found.columns.len(), found.total, args.limit)?;
         let all = if start == 0 && found.rows.len() >= rows {
@@ -366,4 +414,154 @@ pub(super) fn data_join(
         ));
     }
     done(done_)
+}
+
+/// A join's error, refused naming the export it is about: the right's for a table it lacks.
+fn join_error(call: &Call<'_>, (left, right): (&Opened, &Opened), e: ooxml_data::query::QueryError) -> ToolError {
+    let named = if matches!(e, ooxml_data::query::QueryError::NoTable { .. }) && left.export != right.export {
+        &right.export
+    } else {
+        &left.export
+    };
+    call.query_error(named, e)
+}
+
+/// `data_join`'s handler for a grouped join (`group_by` or `measures`): the joined rows
+/// grouped as `data_group` groups, a page of groups, kept whole with `id`.
+fn join_groups(
+    args: &DataJoin,
+    call: &Call<'_>,
+    (left, ltable): (&Arc<Opened>, &str),
+    (right, rtable): (&Arc<Opened>, &str),
+    (spec, cursor, start): (&Join, &Cursor, u64),
+    notes: &mut Vec<String>,
+) -> Result<ToolResult<Value>, ToolError> {
+    let sides = (
+        Side {
+            store: &left.store,
+            table: ltable,
+        },
+        Side {
+            store: &right.store,
+            table: rtable,
+        },
+    );
+    let failed = |e| join_error(call, (left, right), e);
+    if args.columns.as_ref().is_some_and(|c| !c.is_empty()) {
+        notes.push("columns ignored: grouped, the rows give group_by and measures".to_owned());
+    }
+    let grouping = Grouping {
+        by: args.group_by.clone().unwrap_or_default(),
+        measures: aggregates(args.measures.as_deref(), call)?,
+        sort: spec.sort.clone(),
+        offset: start,
+        limit: spec.limit,
+        ..Grouping::default()
+    };
+    let found = join_group(sides.0, sides.1, spec, &grouping, call.scan()).map_err(failed)?;
+    let mut done_ = groups_reply(&found, call, (left, ltable), (right, rtable), (cursor, start));
+    if let Some(keep) = super::keep::wanted(call, args.id.as_deref())? {
+        let rows = keep.rows(found.keys.len() + found.measures.len(), found.total, args.limit)?;
+        let all = Grouping {
+            offset: 0,
+            limit: rows.max(1),
+            ..grouping
+        };
+        let all = join_group(sides.0, sides.1, spec, &all, call.scan()).map_err(failed)?;
+        keep.joined_groups(&mut done_, (left, ltable), (right, rtable), (&all, spec))?;
+    }
+    done(done_)
+}
+
+/// A join's page of rows: the head, the rows and each row's place in each table (`at`),
+/// within the reply's budget; and the texts it cut.
+fn rows_reply(
+    found: &Joined,
+    call: &Call<'_>,
+    (left, ltable): (&Opened, &str),
+    (right, rtable): (&Opened, &str),
+    (cursor, start): (&Cursor, u64),
+) -> (ooxml_tools::Done<Value>, usize) {
+    let mut data = join_head(found, (left, ltable), (right, rtable));
+    let room = budget(call.limits).saturating_sub(size(&Value::Object(data.clone())) + 80);
+    let text_chars = usize::try_from(TEXT_CHARS).unwrap_or(usize::MAX);
+    let joined = found.rows.iter().zip(&found.cells).map(|((l, r), cells)| {
+        let mut cut_here = 0;
+        let row: Value = cells.iter().map(|c| cell(c, text_chars, &mut cut_here)).collect();
+        let at = Value::from(vec![Value::from(l + 1), r.map_or(Value::Null, |r| Value::from(r + 1))]);
+        (row, at, cut_here)
+    });
+    let (taken, by_chars) = fitting(joined, room, |(v, at, _)| size(v) + size(at) + 4);
+    let texts = taken.iter().map(|(_, _, n)| n).sum();
+    let page = Page {
+        cursor,
+        start,
+        shown: taken.len() as u64,
+        total: found.total,
+        by_chars,
+        texts,
+    };
+    let (rows, at): (Vec<Value>, Vec<Value>) = taken.into_iter().map(|(v, a, _)| (v, a)).unzip();
+    data.insert("rows".into(), Value::from(rows));
+    data.insert("at".into(), Value::from(at));
+    let summary = format!(
+        "{} of {} joined rows of {} {ltable} and {} {rtable}",
+        page.shown, found.total, left.export, right.export
+    );
+    (paged(data, &page, summary), texts)
+}
+
+/// A grouped join's reply: data_group's, `from` both sides and `on` beside.
+fn groups_reply(
+    found: &JoinedGroups,
+    call: &Call<'_>,
+    left: (&Opened, &str),
+    right: (&Opened, &str),
+    (cursor, start): (&Cursor, u64),
+) -> ooxml_tools::Done<Value> {
+    let mut data = join_sources((&found.left, &found.right), &found.on, left, right);
+    let columns: Vec<Value> = found
+        .keys
+        .iter()
+        .map(|c| Value::from(c.name.as_str()))
+        .chain(found.measures.iter().map(|m| Value::from(m.as_str())))
+        .collect();
+    data.insert("columns".into(), Value::from(columns));
+    data.insert("matched".into(), Value::from(found.rows));
+    let blanks: Map<String, Value> = found
+        .measures
+        .iter()
+        .zip(&found.blanks)
+        .filter(|(_, n)| **n > 0)
+        .map(|(m, n)| (m.clone(), Value::from(*n)))
+        .collect();
+    if !blanks.is_empty() {
+        data.insert("blanks".into(), Value::Object(blanks));
+    }
+    let room = budget(call.limits).saturating_sub(size(&Value::Object(data.clone())) + 80);
+    let groups = found.groups.iter().map(|g| {
+        let mut cut_here = 0;
+        let row: Value = g
+            .keys
+            .iter()
+            .chain(&g.values)
+            .map(|c| cell(c, KEY_CHARS, &mut cut_here))
+            .collect();
+        (row, cut_here)
+    });
+    let (rows, by_chars, texts) = fit_rows(groups, room);
+    let page = Page {
+        cursor,
+        start,
+        shown: rows.len() as u64,
+        total: found.total,
+        by_chars,
+        texts,
+    };
+    data.insert("rows".into(), Value::from(rows));
+    let summary = format!(
+        "{} of {} groups of {} joined rows of {} {} and {} {}",
+        page.shown, found.total, found.rows, left.0.export, left.1, right.0.export, right.1
+    );
+    paged(data, &page, summary)
 }

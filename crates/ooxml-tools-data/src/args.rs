@@ -114,6 +114,19 @@ pub enum DataDateOrder {
     Mdy,
 }
 
+/// A delimiter of a CSV export.
+#[allow(missing_docs)]
+#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DataDelimiter {
+    #[arg(rename = ",")]
+    Comma,
+    #[arg(rename = ";")]
+    Semicolon,
+    #[arg(rename = "|")]
+    Pipe,
+    Tab,
+}
+
 /// A type a column is read as.
 #[allow(missing_docs)]
 #[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
@@ -160,6 +173,8 @@ pub struct DataOpen {
     pub export: String,
     /// CSV/TSV: the first row names columns. Default true.
     pub header: Option<bool>,
+    /// CSV. Default found.
+    pub delimiter: Option<DataDelimiter>,
     /// For all columns.
     pub decimal: Option<DataDecimal>,
     /// For all columns.
@@ -307,13 +322,20 @@ pub enum DataFn {
     Min,
     Max,
     Mean,
+    CountDistinct,
 }
 
-/// One measure of `data_group`.
+/// One measure of `data_group` or `data_join`.
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
 pub struct DataMeasure {
     /// sum, mean: numbers only.
-    #[arg(rename = "fn", value_alias("avg", "mean"), value_alias("average", "mean"))]
+    #[arg(
+        rename = "fn",
+        value_alias("avg", "mean"),
+        value_alias("average", "mean"),
+        value_alias("distinct", "count_distinct"),
+        value_alias("nunique", "count_distinct")
+    )]
     pub fn_: DataFn,
     /// None with count: rows.
     pub column: Option<String>,
@@ -359,6 +381,7 @@ pub struct DataGroup {
 pub enum DataJoinKind {
     Inner,
     Left,
+    Anti,
 }
 
 /// `data_join`'s arguments.
@@ -380,15 +403,24 @@ pub struct DataJoin {
     pub right_table: Option<String>,
     /// [left column, right column] pairs. Default: child with parent.
     pub on: Option<Vec<Vec<String>>>,
-    /// Default inner.
+    /// Default inner. anti: left rows without a match.
     pub kind: Option<DataJoinKind>,
+    /// As where, on right's columns, applied before joining.
+    #[arg(single_as_list)]
+    pub right_where: Option<Vec<DataWhere>>,
     /// Default all; left.x/right.x where both have x.
     #[arg(single_as_list)]
     pub columns: Option<Vec<String>>,
     /// As data_query's.
     #[arg(rename = "where", single_as_list)]
     pub where_: Option<Vec<DataWhere>>,
-    /// As data_query's.
+    /// Group the joined rows: one group if only measures.
+    #[arg(single_as_list, alias = "by")]
+    pub group_by: Option<Vec<String>>,
+    /// Per group; default count of rows.
+    #[arg(single_as_list)]
+    pub measures: Option<Vec<DataMeasure>>,
+    /// As data_query's; groups by group_by or a measure.
     #[arg(single_as_list)]
     pub sort: Option<Vec<DataSort>>,
     /// Default 50, at most 500.

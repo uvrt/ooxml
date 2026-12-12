@@ -104,7 +104,8 @@ items#items; table takes a table's last part.
 - readings say how columns were read: decimal and date_order, each with its _by (what \
 decided it). A column that is text though most values read as one type says why in \
 text_because: name its odd values in blank_values, or open the export again with read \
-(column, as, decimal, date_order) to read it otherwise. Never reinterpret values yourself.
+(column, as, decimal, date_order) to read it otherwise. Never reinterpret values yourself. A CSV's delimiter is found; where a warning names two, open it again with delimiter.
+- data_join counts across two exports in one call: right_where filters the right side before joining, kind anti keeps the left rows without a match, group_by and measures (count_distinct) count per group.
 - total counts every match; pass next_cursor back for the next page. id keeps the whole \
 answer as d:<id>, each value with its record: report figures from a reply or a d:, never \
 your own arithmetic.

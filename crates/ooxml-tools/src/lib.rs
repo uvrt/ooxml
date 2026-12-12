@@ -60,6 +60,7 @@ mod intent;
 pub mod keys;
 mod limits;
 mod not_supported;
+pub mod offered;
 pub mod paging;
 mod places;
 pub mod problems;

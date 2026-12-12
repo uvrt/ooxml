@@ -32,6 +32,10 @@
 //! header passed over ([`super::delimit::preamble`]); extra fields kept as columns; values the
 //! caller names read as blanks ([`super::blanks`]); a text column whose values mostly read as
 //! one type says which did not ([`TextBecause`]).
+//! Version 8 (round 64): the delimiter decided on the header and the records together, all
+//! but a few with extra fields ([`super::delimit`]), `|` among the candidates; a text column's
+//! decimal mark and date order reported only as its fitting values or the caller decide them;
+//! skipped lines kept whole up to 200 characters.
 //!
 //! A JSON string is only ever a date, a timestamp or text: the export said string. A
 //! column's type covers every value it has: integers with floats are floats when every
@@ -49,7 +53,7 @@ use serde_json::Number;
 use std::borrow::Cow;
 
 /// The version of these rules: a change to any of them changes every import's key.
-pub(crate) const RULES_VERSION: u32 = 7;
+pub(crate) const RULES_VERSION: u32 = 8;
 
 /// One field as a reader found it.
 #[derive(Debug, Clone)]
@@ -818,6 +822,27 @@ impl Seen {
         self.common | num | date
     }
 
+    /// The kinds of the column's values under the reading `index`, leaving out the values
+    /// that are text under every reading (a placeholder): what the others fit.
+    fn bits_beside_texts(&self, index: usize) -> u16 {
+        if self.mixed_currency() {
+            return TEXT;
+        }
+        let r = Reading::of(index);
+        let num = self.num.get(usize::from(r.comma)).copied().unwrap_or(0);
+        let date = self.date.get(usize::from(r.dmy)).copied().unwrap_or(0);
+        (self.common & !TEXT) | num | date
+    }
+
+    /// When no reading types every value (the column is text): the readings, of those the
+    /// `fixed` ways allow, under which the values that are not text under every reading are
+    /// of one type. An axis is reported only as these settle it.
+    fn fitting(&self, fixed: &[Option<(bool, ReadBy)>; 2]) -> Vec<usize> {
+        (0..4)
+            .filter(|&i| allows(fixed, i) && kind_of(self.bits_beside_texts(i)) != Kind::Text)
+            .collect()
+    }
+
     /// Whether its values used each axis: numbers read differently, dates read differently.
     fn used(&self) -> [bool; 2] {
         [self.num[0] | self.num[1] != 0, self.date[0] | self.date[1] != 0]
@@ -884,12 +909,17 @@ impl Seen {
         let want = rule.and_then(|r| r.as_type);
         let fixed = Self::fixed(rule, fixed);
         let mut left = self.candidates(want, &fixed, fits);
+        let fitting = left.is_empty().then(|| self.fitting(&fixed));
         let mut axes: [Axis; 2] = Default::default();
         let user_ways = user.map(|u| u.ways);
         for (n, (((axis, fixed), says), used)) in axes.iter_mut().zip(&fixed).zip(file).zip(self.used()).enumerate() {
             axis.used = used;
             if let Some((_, by)) = fixed {
                 axis.by = Some(*by);
+                continue;
+            }
+            if let Some(fitting) = fitting.as_ref().filter(|_| used) {
+                axis.fit(fitting, n);
                 continue;
             }
             if left.is_empty() || !used {
@@ -950,9 +980,7 @@ impl Seen {
                 forced(want, self.bits(chosen))
             }
         };
-        for (n, axis) in axes.iter_mut().enumerate() {
-            axis.way = (axis.used && unsettled.is_none()).then(|| way(chosen, n));
-        }
+        Axis::read_ways(&mut axes, fitting.is_some(), unsettled.is_none(), chosen);
         Decided {
             kind,
             reading,
@@ -1078,6 +1106,27 @@ struct Axis {
     open: bool,
     /// The export's columns read it both ways.
     conflict: bool,
+}
+
+impl Axis {
+    /// The way the readings `fitting` take on the axis `n`, if they agree: their values say it.
+    fn fit(&mut self, fitting: &[usize], n: usize) {
+        self.way = one_way(fitting, n);
+        self.by = self.way.and(Some(ReadBy::Data));
+    }
+
+    /// Each used axis's way under the reading `chosen`, once the column is `settled`. A text
+    /// column with no reading of every value (`text`) keeps the way its fitting values
+    /// settled ([`ReadBy::Data`]), else gives the one the caller fixed, else none.
+    fn read_ways(axes: &mut [Self; 2], text: bool, settled: bool, chosen: usize) {
+        for (n, axis) in axes.iter_mut().enumerate() {
+            match text {
+                true if axis.by == Some(ReadBy::Data) => {}
+                true => axis.way = (axis.used && axis.by.is_some()).then(|| way(chosen, n)),
+                false => axis.way = (axis.used && settled).then(|| way(chosen, n)),
+            }
+        }
+    }
 }
 
 /// Whether the reading `index` takes the `fixed` ways.

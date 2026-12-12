@@ -514,13 +514,13 @@ fn the_definitions_say_the_host_runs_them_alone_on_no_document() {
 fn the_definitions_cost_what_the_plan_said() {
     // Each definition's estimated tokens (`cost::cost`), exactly: a change to one is seen.
     let expected = [
-        ("data_open", 464),
+        ("data_open", 491),
         ("data_query", 513),
         ("data_profile", 182),
         ("data_distinct", 365),
         ("data_search", 203),
-        ("data_group", 519),
-        ("data_join", 541),
+        ("data_group", 524),
+        ("data_join", 866),
         ("data_close", 76),
     ];
     let mut found = Vec::new();
@@ -539,8 +539,8 @@ fn the_definitions_cost_what_the_plan_said() {
     println!("all: {total} estimated");
     let expected: Vec<(String, u64)> = expected.iter().map(|(n, e)| ((*n).to_owned(), *e)).collect();
     assert_eq!(found, expected);
-    // round 64 (F6): 3,183 before the wording was trimmed
-    assert_eq!(total, 2_863);
+    // round 64 (F6): 3,562 before the wording was trimmed
+    assert_eq!(total, 3_220);
 }
 
 /// Made-up departments: two of the staff's, and one nobody is in.
@@ -775,7 +775,7 @@ fn groups_give_their_measures_and_take_avg_as_mean() {
     assert_eq!(reply["error"]["field"], "measures", "{reply}");
     assert_eq!(
         reply["error"]["valid_options"],
-        json!(["count", "min", "max"]),
+        json!(["count", "count_distinct", "min", "max"]),
         "{reply}"
     );
     let reply = run(
@@ -1096,4 +1096,135 @@ fn distinct_past_its_cap_gives_the_most_frequent_and_says_the_total_is_a_floor()
     let warnings = reply["warnings"].to_string();
     assert!(warnings.contains("total is at least"), "{warnings}");
     assert!(warnings.contains("exact count"), "{warnings}");
+}
+
+/// Made-up accounts: departments, enabled or not.
+const USERS: &str = "user_id,dept,enabled\n1,sales,true\n2,sales,true\n3,ops,true\n4,ops,false\n5,hr,true\n6,hr,true\n";
+
+/// Made-up sign-in methods of the accounts.
+const METHODS: &str = "user_id,method\n1,fido2\n1,password\n2,password\n3,fido2\n3,phone\n4,password\n6,phone\n";
+
+#[test]
+fn a_join_counts_parents_by_their_children_in_one_call() {
+    let scratch = Scratch::new("join-count");
+    let s = scratch.session(scratch.settings());
+    register(&s, "users.csv", scratch.file("users.csv", USERS.as_bytes()));
+    register(&s, "methods.csv", scratch.file("methods.csv", METHODS.as_bytes()));
+
+    // The enabled accounts without fido2, per department: one call.
+    let reply = run(
+        &s,
+        "data_join",
+        json!({"left": "users.csv", "right": "methods.csv", "on": "user_id", "kind": "anti",
+               "right_where": {"column": "method", "op": "eq", "value": "fido2"},
+               "where": {"column": "enabled", "op": "is_true"},
+               "group_by": "dept", "sort": {"column": "dept"}}),
+    );
+    assert_eq!(reply["ok"], true, "{reply}");
+    no_path(&reply, &scratch.0);
+    let data = &reply["data"];
+    assert_eq!(data["columns"], json!(["dept", "count"]), "{reply}");
+    assert_eq!(data["rows"], json!([["hr", 2], ["sales", 1]]), "{reply}");
+    assert_eq!(data["matched"], 3, "{reply}");
+    assert_eq!(data["from"]["right"]["file"], "methods.csv", "{reply}");
+    assert_eq!(data["on"], json!([["user_id", "user_id"]]), "{reply}");
+    assert_eq!(reply["total"], 2, "{reply}");
+    // Without group_by, one count.
+    let reply = run(
+        &s,
+        "data_join",
+        json!({"left": "users.csv", "right": "methods.csv", "on": "user_id", "kind": "anti",
+               "right_where": {"column": "method", "op": "eq", "value": "fido2"},
+               "where": {"column": "enabled", "op": "is_true"}, "measures": {"fn": "count"}}),
+    );
+    assert_eq!(reply["data"]["rows"], json!([[3]]), "{reply}");
+
+    // The accounts with a method besides a password: distinct accounts over joined rows.
+    let reply = run(
+        &s,
+        "data_join",
+        json!({"left": "users.csv", "right": "methods.csv", "on": "user_id",
+               "right_where": {"column": "method", "op": "ne", "value": "password"},
+               "measures": [{"fn": "count"}, {"fn": "distinct", "column": "user_id"}]}),
+    );
+    assert_eq!(reply["ok"], true, "{reply}");
+    assert_eq!(
+        reply["data"]["columns"],
+        json!(["count", "count_distinct(user_id)"]),
+        "{reply}"
+    );
+    assert_eq!(reply["data"]["rows"], json!([[4, 3]]), "{reply}");
+
+    // A left join filtered on the right before joining keeps every account (rule 1:
+    // `right.method` read as the right's method).
+    let reply = run(
+        &s,
+        "data_join",
+        json!({"left": "users.csv", "right": "methods.csv", "on": "user_id", "kind": "left",
+               "right_where": {"column": "right.method", "op": "eq", "value": "fido2"},
+               "columns": ["user_id", "method"]}),
+    );
+    assert_eq!(
+        reply["data"]["rows"],
+        json!([[1, "fido2"], [2, null], [3, "fido2"], [4, null], [5, null], [6, null]]),
+        "{reply}"
+    );
+    assert!(reply["warnings"].to_string().contains("right_where"), "{reply}");
+}
+
+#[test]
+fn an_anti_joins_where_on_the_right_is_read_as_right_where_and_groups_page() {
+    let scratch = Scratch::new("join-anti-rules");
+    let s = scratch.session(scratch.settings());
+    register(&s, "users.csv", scratch.file("users.csv", USERS.as_bytes()));
+    register(&s, "methods.csv", scratch.file("methods.csv", METHODS.as_bytes()));
+    // Rule 1: an anti join has no right columns, so its where on one filters the right.
+    let args = json!({"left": "users.csv", "right": "methods.csv", "on": "user_id", "kind": "anti",
+                      "where": [{"column": "method", "op": "eq", "value": "fido2"},
+                                {"column": "enabled", "op": "is_true"}],
+                      "group_by": "dept", "columns": ["dept"], "limit": 1});
+    let reply = run(&s, "data_join", args.clone());
+    assert_eq!(reply["ok"], true, "{reply}");
+    let warnings = reply["warnings"].to_string();
+    assert!(warnings.contains("read as right_where"), "{reply}");
+    assert!(warnings.contains("columns ignored"), "{reply}");
+    // Largest first, a page at a time.
+    assert_eq!(reply["data"]["rows"], json!([["hr", 2]]), "{reply}");
+    assert_eq!(reply["data"]["cut"], json!({"rows": 1, "by": "limit"}), "{reply}");
+    let mut next = args;
+    next["cursor"] = reply["next_cursor"].clone();
+    let next = run(&s, "data_join", next);
+    assert_eq!(next["data"]["rows"], json!([["sales", 1]]), "{next}");
+    // A measure the column's type lacks: the measures it takes (rule 2).
+    let reply = run(
+        &s,
+        "data_join",
+        json!({"left": "users.csv", "right": "methods.csv", "on": "user_id",
+               "measures": {"fn": "sum", "column": "method"}}),
+    );
+    assert_eq!(reply["ok"], false, "{reply}");
+    assert!(reply["error"].to_string().contains("count_distinct"), "{reply}");
+    // right_where's items read as where's: an operator alias, a wrong operator refused with
+    // the options.
+    let reply = run(
+        &s,
+        "data_join",
+        json!({"left": "users.csv", "right": "methods.csv", "on": "user_id", "kind": "anti",
+               "right_where": {"column": "method", "op": "=", "value": "fido2"}, "measures": {"fn": "count"}}),
+    );
+    assert_eq!(reply["data"]["rows"], json!([[4]]), "{reply}");
+    let reply = run(
+        &s,
+        "data_join",
+        json!({"left": "users.csv", "right": "methods.csv", "on": "user_id",
+               "right_where": [{"column": "method", "op": "like", "value": "fido2"}]}),
+    );
+    assert_eq!(reply["error"]["field"], "right_where[0].op", "{reply}");
+    // data_group takes count_distinct too.
+    let reply = run(
+        &s,
+        "data_group",
+        json!({"export": "methods.csv", "measures": {"fn": "count_distinct", "column": "user_id"}}),
+    );
+    assert_eq!(reply["data"]["rows"], json!([[5]]), "{reply}");
 }
