@@ -878,13 +878,15 @@ fn group_join_cases<'a>(
 /// The query cases on the imported 1M x 12 export (the team's size, round 62): each one's
 /// name, its time limit (ms) and its peak-memory limit (MB), measured as `QUERY_CASES`'.
 /// The team's targets on their machine: a top-10 sort within 50 ms, a profile within 100 ms
-/// (one thread).
+/// (one thread). Each time limit is 2.5x the slower of two CI runs, and at least 5 ms; each
+/// memory limit 1.5x the larger peak. The runs: 48898445540 on 1b1da737d and 48902039759 on
+/// ce3cfee17 (the comments give the slower median).
 const MILLION_CASES: [(&str, f64, f64); 5] = [
-    ("million_top10_amount", 50.0, 300.0),
-    ("million_top10_id_desc", 50.0, 300.0),
-    ("million_top10_customer", 50.0, 300.0),
-    ("million_profile", 100.0, 300.0),
-    ("million_distinct_note", 1000.0, 400.0),
+    ("million_top10_amount", 6.0, 126.9),    // 2.39 ms
+    ("million_top10_id_desc", 20.3, 135.7),  // 8.09 ms
+    ("million_top10_customer", 28.9, 166.9), // 11.52 ms
+    ("million_profile", 144.4, 183.0),       // 57.76 ms
+    ("million_distinct_note", 653.8, 250.6), // 261.51 ms
 ];
 
 /// The 1M x 12 query benchmark: `million_child` in a fresh process, each case against its
