@@ -34,4 +34,7 @@ pub struct XlsxRowsColumns {
     pub lines: Vec<String>,
     /// move: the column or row the lines go before.
     pub before: Option<String>,
+    /// move: lines' span in a new order, instead of before (C, A, B for A:C).
+    #[arg(single_as_list)]
+    pub order: Option<Vec<String>>,
 }

@@ -85,7 +85,7 @@ pub struct FormatFilter {
 pub struct XlsxFormat {
     /// Document id.
     pub doc: String,
-    /// Stock!A1:H1, Stock!D:D or Stock!1:1.
+    /// Stock!A1:H1, Stock!D:D, Stock!1:1, t:Orders, t:Orders/header or t:Orders[Qty].
     #[arg(min_items = 1)]
     pub target: Vec<String>,
     /// Bold.
@@ -112,7 +112,7 @@ pub struct XlsxFormat {
     pub number_format: Option<String>,
     /// false: editable when protected.
     pub locked: Option<bool>,
-    /// Copy this cell's format (Stock!D2).
+    /// Copy this cell's format (Stock!D2); a whole column's (Stock!D:D) with its width.
     pub like: Option<String>,
     /// A named cell style.
     pub style: Option<String>,
@@ -134,4 +134,6 @@ pub struct XlsxFormat {
     pub autofilter: Option<FormatAutofilter>,
     /// Rows the AutoFilter shows: criteria per column, all met.
     pub filter: Option<Vec<FormatFilter>>,
+    /// false: save filter's criteria, hide no rows (Excel's Reapply hides them).
+    pub hide_rows: Option<bool>,
 }

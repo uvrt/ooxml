@@ -10,7 +10,9 @@
 //! lines already are changes nothing (rule 3). Every refusal carries its way out (rule 2): the forms
 //! `lines` takes, the sheets there are, or `describe`.
 //!
-//! Must not: name a cell's value or a formula's text.
+//! Must not: name a cell's value or a formula's text, but for the value a delete drops from
+//! a merged area's first cell (`merged_values_dropped`, round 63 R3.5: the user's ruling),
+//! withheld where the model may not see the cell.
 
 use super::guards::describe;
 use super::manage_sheets::{allowed, reached, shown, Target};
@@ -19,8 +21,8 @@ use crate::args::{RowsColumnsAction, XlsxRowsColumns};
 use crate::call::BookCall;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_sheets::manage::Refused;
-use ooxml_sheets::restructure::{restructure, Line, Lines, Restructured};
-use ooxml_sheets::{column_index, column_letters, Workbook, MAX_COLUMN, MAX_ROW};
+use ooxml_sheets::restructure::{reorder, restructure, Line, Lines, Reordered, Restructured};
+use ooxml_sheets::{column_index, column_letters, Area, Value as Held, Workbook, WorkbookWriter, MAX_COLUMN, MAX_ROW};
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use serde_json::{Map, Value};
 
@@ -28,6 +30,10 @@ use serde_json::{Map, Value};
 const WHERE: &str = "tools-sheets:rows_columns";
 /// The forms `lines` takes, as a refusal lists them.
 const FORMS: [&str; 4] = ["C", "C:E", "5", "5:7"];
+/// A block of lines as `lines` names it: its axis, first and last line.
+type Block = (Line, u32, u32);
+/// The most lines one `order` puts in a new order (each a move of its own).
+const MAX_ORDER: u32 = 200;
 
 /// `xlsx_rows_columns`'s handler.
 pub fn xlsx_rows_columns(args: &XlsxRowsColumns, call: &BookCall<'_>) -> ToolResult<Value> {
@@ -41,14 +47,79 @@ fn run(args: &XlsxRowsColumns, call: &BookCall<'_>) -> Result<ToolResult<Value>,
     let insert = args.action == RowsColumnsAction::Insert;
     let mut notes = Vec::new();
     let mut sheet = args.sheet.trim().to_owned();
+    let (found, axis) = read_all(args, call, &mut sheet, &mut notes)?;
+    let order = match &args.order {
+        Some(order) => Some(read_order(args, call, order, &found, &sheet)?),
+        None => None,
+    };
+    let before = if order.is_some() {
+        None
+    } else {
+        read_before(args, call, axis, &sheet, &mut notes)?
+    };
+    let joined = joined(&found, &mut notes);
+    if sheet.is_empty() {
+        let options = WayOut::names(shown(call.book, call.regions)).unwrap_or_else(|| describe(call.doc));
+        return Err(
+            ToolError::refusal(Refusal::InvalidArguments, "sheet is needed: its name or #id", options).at("sheet"),
+        );
+    }
+    let target = reached(call, &sheet)?;
+    if let (Some(order), Some(&(a, b))) = (&order, joined.first()) {
+        if order.iter().copied().eq(a..=b) {
+            return Ok(already_there(&target, &Lines::moving(axis, a, b, a), notes));
+        }
+    }
+    let lines = match (before, joined.first()) {
+        (Some(before), Some(&(a, b))) if before == a || before == b + 1 => {
+            return Ok(already_there(&target, &Lines::moving(axis, a, b, before), notes));
+        }
+        (Some(before), Some(&(a, b))) => Lines::moving(axis, a, b, before),
+        _ => Lines::new(axis, insert, joined),
+    };
+    let Some(editor) = call.editor else {
+        return Err(ToolError::internal("no editor for a workbook edit", WHERE));
+    };
+    let edited = editor.run(&Edit {
+        target,
+        lines,
+        order,
+        call,
+    })?;
+    let mut data = edited.out;
+    let summary = data
+        .as_object_mut()
+        .and_then(|d| d.remove("summary"))
+        .and_then(|s| s.as_str().map(str::to_owned))
+        .unwrap_or_default();
+    if let (false, Some(map)) = (notes.is_empty(), data.as_object_mut()) {
+        map.insert("notes".into(), Value::from(notes));
+    }
+    let mut done = Done::new(summary);
+    if edited.changed {
+        done.changed.push(call.doc.to_owned());
+    }
+    done.data = Some(data);
+    Ok(ToolResult::done(done))
+}
+
+/// `lines` read: each block with its axis (one axis for all), the sheet taken from a prefix
+/// where `sheet` is empty.
+fn read_all(
+    args: &XlsxRowsColumns,
+    call: &BookCall<'_>,
+    sheet: &mut String,
+    notes: &mut Vec<String>,
+) -> Result<(Vec<Block>, Line), ToolError> {
+    let insert = args.action == RowsColumnsAction::Insert;
     let mut found = Vec::new();
     for text in &args.lines {
         let (prefix, body) = split_sheet(text);
         if let Some(prefix) = prefix {
             if sheet.is_empty() {
-                sheet = prefix.clone();
+                *sheet = prefix.clone();
                 notes.push("sheet taken from lines".to_owned());
-            } else if !same_sheet(call.book, &prefix, &sheet) {
+            } else if !same_sheet(call.book, &prefix, sheet) {
                 return Err(bad_lines(
                     call,
                     format!("{} names another sheet than sheet", repr_str(text)),
@@ -82,41 +153,7 @@ fn run(args: &XlsxRowsColumns, call: &BookCall<'_>) -> Result<ToolResult<Value>,
             ),
         ));
     }
-    let before = read_before(args, call, axis, &sheet, &mut notes)?;
-    let joined = joined(&found, &mut notes);
-    if sheet.is_empty() {
-        let options = WayOut::names(shown(call.book, call.regions)).unwrap_or_else(|| describe(call.doc));
-        return Err(
-            ToolError::refusal(Refusal::InvalidArguments, "sheet is needed: its name or #id", options).at("sheet"),
-        );
-    }
-    let target = reached(call, &sheet)?;
-    let lines = match (before, joined.first()) {
-        (Some(before), Some(&(a, b))) if before == a || before == b + 1 => {
-            return Ok(already_there(&target, &Lines::moving(axis, a, b, before), notes));
-        }
-        (Some(before), Some(&(a, b))) => Lines::moving(axis, a, b, before),
-        _ => Lines::new(axis, insert, joined),
-    };
-    let Some(editor) = call.editor else {
-        return Err(ToolError::internal("no editor for a workbook edit", WHERE));
-    };
-    let edited = editor.run(&Edit { target, lines, call })?;
-    let mut data = edited.out;
-    let summary = data
-        .as_object_mut()
-        .and_then(|d| d.remove("summary"))
-        .and_then(|s| s.as_str().map(str::to_owned))
-        .unwrap_or_default();
-    if let (false, Some(map)) = (notes.is_empty(), data.as_object_mut()) {
-        map.insert("notes".into(), Value::from(notes));
-    }
-    let mut done = Done::new(summary);
-    if edited.changed {
-        done.changed.push(call.doc.to_owned());
-    }
-    done.data = Some(data);
-    Ok(ToolResult::done(done))
+    Ok((found, axis))
 }
 
 /// The blocks of `found`, in order, overlapping ones joined (and noted).
@@ -333,6 +370,8 @@ fn spelled(lines: &Lines) -> Vec<String> {
 struct Edit<'c> {
     target: Target,
     lines: Lines,
+    /// A new order of `lines`' span (round 63, R3.6): the line that goes at each place.
+    order: Option<Vec<u32>>,
     call: &'c BookCall<'c>,
 }
 
@@ -356,15 +395,238 @@ impl BookEdit for Edit<'_> {
                 )
                 .at("sheet")
             })?;
+        if let Some(order) = &self.order {
+            let reordered = reorder(book, which, self.lines.axis, order, allowed(head, call)?.as_ref())
+                .map_err(|refused| refusal(call, refused))?;
+            let Some(reordered) = reordered else {
+                return Ok(Prepared {
+                    out: Value::Object(Map::new()),
+                    package: None,
+                    reads: head.package.part_names(),
+                    carried: None,
+                });
+            };
+            let mut out = reply(call, head, &self.target, &reordered.done);
+            if let Some(map) = out.as_object_mut() {
+                ordered(map, &self.target, self.lines.axis, order, &reordered);
+            }
+            return Ok(Prepared {
+                out,
+                package: Some(reordered.done.package),
+                reads: head.package.part_names(),
+                carried: None,
+            });
+        }
+        let dropped = dropped_merge_values(head, book.sheets().get(which), &self.lines)?;
         let done = restructure(book, which, self.lines.clone(), allowed(head, call)?.as_ref())
             .map_err(|refused| refusal(call, refused))?;
-        let out = reply(call, head, &self.target, &done);
+        let mut out = reply(call, head, &self.target, &done);
+        if let (false, Some(map)) = (dropped.is_empty(), out.as_object_mut()) {
+            listed_dropped(map, dropped, call.limits.list_items);
+        }
         Ok(Prepared {
             out,
             package: Some(done.package),
             reads: head.package.part_names(),
             carried: None,
         })
+    }
+}
+
+/// `order`, for a move: each entry one line of the same kind as `lines`, together `lines`'
+/// one span each once (rule 2: the refusal shows the span's lines in their order now).
+fn read_order(
+    args: &XlsxRowsColumns,
+    call: &BookCall<'_>,
+    order: &[String],
+    found: &[(Line, u32, u32)],
+    sheet: &str,
+) -> Result<Vec<u32>, ToolError> {
+    let bad = |message: String, span: Option<(Line, u32, u32)>| {
+        let mut arguments = call.arguments.clone();
+        arguments.remove("before");
+        arguments.insert("action".into(), Value::from("move"));
+        if let Some((axis, a, b)) = span {
+            arguments.insert(
+                "order".into(),
+                Value::from((a..=b).map(|n| one(axis, n)).collect::<Vec<_>>()),
+            );
+        }
+        ToolError::refusal(
+            Refusal::InvalidArguments,
+            format!("{message}; order lists every line of lines' one span once, in the new order (C, A, B over A:C)"),
+            WayOut::call(TryCall {
+                tool: call.tool.to_owned(),
+                arguments,
+                fill: vec!["order".to_owned()],
+            }),
+        )
+        .at("order")
+    };
+    let span = match found {
+        [one_span] => *one_span,
+        _ => return Err(bad("order takes lines as one span, as A:C".into(), None)),
+    };
+    if args.action != RowsColumnsAction::Move {
+        return Err(bad(
+            format!("order is for move, not {}", action_name(args.action)),
+            Some(span),
+        ));
+    }
+    if args.before.as_deref().is_some_and(|b| !b.trim().is_empty()) {
+        return Err(bad(
+            "order gives where every line goes: leave before out".into(),
+            Some(span),
+        ));
+    }
+    let (axis, a, b) = span;
+    if b - a + 1 > MAX_ORDER {
+        return Err(bad(format!("at most {MAX_ORDER} lines in one order"), None));
+    }
+    let mut out = Vec::new();
+    for text in order {
+        let (prefix, body) = split_sheet(text);
+        if prefix.is_some_and(|p| !sheet.is_empty() && !same_sheet(call.book, &p, sheet)) {
+            return Err(bad(format!("{} names another sheet", repr_str(text)), Some(span)));
+        }
+        match read_lines(&body) {
+            Some((x, n, m)) if x == axis && n == m => out.push(n),
+            _ => {
+                return Err(bad(
+                    format!("{} is not one line of the kind lines is", repr_str(text)),
+                    Some(span),
+                ))
+            }
+        }
+    }
+    let mut sorted = out.clone();
+    sorted.sort_unstable();
+    if !sorted.iter().copied().eq(a..=b) {
+        return Err(bad("order does not hold each line of lines once".into(), Some(span)));
+    }
+    Ok(out)
+}
+
+/// A new order's own fields put in the reply (`order`, `moves`), and its summary.
+fn ordered(data: &mut Map<String, Value>, target: &Target, axis: Line, order: &[u32], reordered: &Reordered) {
+    let spelled: Vec<String> = order.iter().map(|&n| one(axis, n)).collect();
+    data.remove("before");
+    data.insert("action".into(), Value::from("order"));
+    data.insert("order".into(), Value::from(spelled.clone()));
+    data.insert("moves".into(), Value::from(reordered.moves.len()));
+    let (Some(first), Some(last)) = (order.iter().min(), order.iter().max()) else {
+        return;
+    };
+    let span = format!("{}:{}", one(axis, *first), one(axis, *last));
+    data.insert("lines".into(), Value::from(vec![span.clone()]));
+    data.insert("count".into(), Value::from(order.len()));
+    let mut summary = format!(
+        "Put {span} of {} in the order {} ({} move(s), one step); {} formula rewrite(s)",
+        target.shown,
+        spelled.join(","),
+        reordered.moves.len(),
+        reordered.done.formulas
+    );
+    if !reordered.done.broken.is_empty() {
+        summary.push_str(&format!("; {} now hold #REF!", reordered.done.broken.len()));
+    }
+    data.insert("summary".into(), Value::from(summary));
+}
+
+/// A merged area whose first cell a delete takes while some of it stays: Excel drops the
+/// value that cell held (measured: structure-excel.json `delete_column_B`, filter lane's
+/// r63 runs `delete_row_7`, `delete_rows_6_7`), so the reply names it (round 63, R3.5).
+struct Dropped {
+    /// The merged area before.
+    merge: Area,
+    /// What is left of it (one cell: no longer merged).
+    now: Area,
+    /// The value, `None` where the model may not see the cell.
+    value: Option<Value>,
+}
+
+/// The merged areas of the sheet a delete of `lines` leaves without their first cell's value
+/// (none for an insert or a move, which keep every cell).
+fn dropped_merge_values(
+    head: &Head<'_>,
+    entry: Option<&ooxml_sheets::book::SheetEntry>,
+    lines: &Lines,
+) -> Result<Vec<Dropped>, ToolError> {
+    let Some(entry) = entry.filter(|_| !lines.insert && lines.moved.is_none()) else {
+        return Ok(Vec::new());
+    };
+    let name = entry.stored_name();
+    let mut writer =
+        WorkbookWriter::for_edit(head.package.clone()).map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
+    let withheld = head.regions.withheld(&entry.name);
+    let mut out = Vec::new();
+    for merge in writer
+        .merges(name)
+        .map_err(|e| ToolError::internal(e.to_string(), WHERE))?
+    {
+        let (a, b) = match lines.axis {
+            Line::Row => (merge.first.row, merge.last.row),
+            Line::Column => (merge.first.column, merge.last.column),
+        };
+        let Some((new_a, new_b)) = lines.deleted(a).then(|| lines.span(a, b)).flatten() else {
+            continue;
+        };
+        let Some(held) = writer
+            .value(name, merge.first)
+            .map_err(|e| ToolError::internal(e.to_string(), WHERE))?
+        else {
+            continue;
+        };
+        let mut now = merge;
+        match lines.axis {
+            Line::Row => (now.first.row, now.last.row) = (new_a, new_b),
+            Line::Column => (now.first.column, now.last.column) = (new_a, new_b),
+        }
+        let hidden = withheld.iter().any(|w| w.contains(merge.first));
+        let value = (!hidden).then(|| match held {
+            Held::Text(text) => Value::from(text),
+            Held::Number(n) | Held::Integer(n) => Value::from(n),
+            Held::Bool(b) => Value::from(b),
+        });
+        out.push(Dropped { merge, now, value });
+    }
+    Ok(out)
+}
+
+/// `merged_values_dropped` (up to `limit`, the rest counted) put in the reply's data, with
+/// a note.
+fn listed_dropped(data: &mut Map<String, Value>, dropped: Vec<Dropped>, limit: usize) {
+    let total = dropped.len();
+    let items: Vec<Value> = dropped
+        .into_iter()
+        .take(limit)
+        .map(|d| {
+            let mut item = Map::new();
+            let text = |a: Area| a.reference().unwrap_or_default();
+            item.insert("merge".into(), Value::from(text(d.merge)));
+            item.insert("now".into(), Value::from(text(d.now)));
+            item.insert(
+                "cell".into(),
+                Value::from(d.merge.first.reference().unwrap_or_default()),
+            );
+            match d.value {
+                Some(value) => item.insert("value".into(), value),
+                None => item.insert("value_withheld".into(), Value::from(true)),
+            };
+            Value::Object(item)
+        })
+        .collect();
+    data.insert("merged_values_dropped".into(), Value::from(items));
+    if total > limit {
+        data.insert("merged_values_dropped_cut".into(), Value::from(total - limit));
+    }
+    let note = "a merged area lost its first cell, and with it its value, as Excel drops it (measured): \
+                write the value into what is left (now) if it should stay";
+    match data.get_mut("notes") {
+        Some(Value::Array(notes)) => notes.push(Value::from(note)),
+        _ => {
+            data.insert("notes".into(), Value::from(vec![note]));
+        }
     }
 }
 

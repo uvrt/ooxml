@@ -27,7 +27,7 @@
 //!
 //! Must not: change a cell's value.
 
-use super::{guard, internal, label, targets, Part, Problems, Target};
+use super::{guard, internal, label, targets, Part, Problems, TablePick, Target};
 use crate::args::{FilterOp, FormatAutofilter, FormatFilter, XlsxFormat};
 use crate::call::BookCall;
 use crate::edit::Head;
@@ -40,6 +40,9 @@ use ooxml_sheets::{Area, Cell, Value as CellData, WorkbookWriter, MAX_ROW};
 use ooxml_tools::ToolError;
 use serde_json::{Map, Value};
 
+/// What a reply says of the rows `hide_rows: false` left as they were.
+const LEFT_SHOWN: &str = "the criteria are saved and no row was hidden: Excel shows the rows as they are until \
+                          Data > Reapply, which hides the would_hide rows (measured)";
 /// The most runs of rows, values or cells a reply or refusal lists; the rest are counted.
 const MAX_LISTED: usize = 50;
 /// The most rows one filter reads.
@@ -85,9 +88,19 @@ pub(super) fn autofilter(
     }
     let found = targets(head, given.get(..1).unwrap_or_default(), &[Span::Cells], &mut problems);
     problems.refuse_any(call)?;
-    let Some(target) = found.into_iter().next() else {
+    let Some(mut target) = found.into_iter().next() else {
         return Ok(Part::default());
     };
+    if let Some((TablePick::Whole, area, header_rows)) = target.table.filter(|t| t.2 > 0) {
+        // a whole table's filter is its header row's (round 63, R3.2)
+        target.area = Area {
+            first: area.first,
+            last: Cell {
+                row: area.first.row + header_rows - 1,
+                column: area.last.column,
+            },
+        };
+    }
     let place = locate(head, writer, target, off, &mut problems)?;
     let Some(place) = place else {
         problems.refuse_any(call)?;
@@ -101,32 +114,34 @@ pub(super) fn autofilter(
     };
     problems.refuse_any(call)?;
     let name = place.target.sheet.stored_name().to_owned();
+    let unused = (args.hide_rows == Some(false) && wanted.is_empty())
+        .then(|| "hide_rows is for filter's criteria: no criteria given, so it changed nothing".to_owned());
     if off {
-        return turn_off(writer, &place, &name);
+        let mut part = turn_off(writer, &place, &name)?;
+        part.notes.extend(unused);
+        return Ok(part);
     }
     let reading = read_columns(head, writer, &place, &name, &wanted, &mut problems)?;
     problems.refuse_any(call)?;
-    turn_on(writer, &place, &name, &wanted, &reading)
+    let mut part = turn_on(writer, &place, &name, &wanted, &reading, args.hide_rows != Some(false))?;
+    part.notes.extend(unused);
+    Ok(part)
 }
 
 /// The filter set with `wanted`'s criteria over the cells read, and the rows it excludes
-/// hidden (the others shown).
+/// hidden (the others shown); with `hide` false (`hide_rows: false`) every row's hidden state
+/// left as it is and the rows the criteria exclude listed as `would_hide`: Excel shows every
+/// row of such a file until Data > Reapply hides them (measured, filter-excel.json
+/// `criteria_not_applied_on_open`, `reapply_not_applied`; decision xlsx-filter-hide-rows-2026-12-12).
 fn turn_on(
     writer: &mut WorkbookWriter,
     place: &Place<'_>,
     name: &str,
     wanted: &[Wanted],
     reading: &Reading,
+    hide: bool,
 ) -> Result<Part, ToolError> {
-    let mut columns: Vec<(u32, Criterion)> = Vec::new();
-    let mut unmatched = Map::new();
-    for (want, read) in wanted.iter().zip(&reading.columns) {
-        let (criterion, missing) = written(want, read);
-        if !missing.is_empty() {
-            unmatched.insert(want.header.clone(), Value::from(missing));
-        }
-        columns.push((want.at, criterion));
-    }
+    let (columns, unmatched) = criteria(wanted, reading);
     let mut out = Map::new();
     let mut notes = Vec::new();
     let mut changed = 0u64;
@@ -145,7 +160,8 @@ fn turn_on(
             if let Some(old) = old_area(writer, name)?.filter(|a| *a != place.area) {
                 // a sheet holds one filter: the old one's rows shown again, as turning it off shows them
                 for row in old.first.row + 1..=old.last.row {
-                    if !(first..=place.area.last.row).contains(&row)
+                    if hide
+                        && !(first..=place.area.last.row).contains(&row)
                         && writer.set_row_hidden(name, row, false).map_err(internal)?
                     {
                         shown_rows.push(row);
@@ -172,7 +188,7 @@ fn turn_on(
         if !passes {
             hidden_rows.push(row);
         }
-        if writer.set_row_hidden(name, row, !passes).map_err(internal)? {
+        if hide && writer.set_row_hidden(name, row, !passes).map_err(internal)? {
             rows_changed = true;
             if passes {
                 shown_rows.push(row);
@@ -185,17 +201,42 @@ fn turn_on(
             notes.push("a formula reads which rows are hidden (SUBTOTAL, AGGREGATE or a totals row): Excel recalculates on open".into());
         }
     }
-    out.insert(
-        "autofilter".into(),
-        Value::Object(reply(place, &columns, &hidden_rows, &shown_rows, unmatched)),
+    let mut filter = reply(
+        place,
+        &columns,
+        hide.then_some(&hidden_rows[..]),
+        &shown_rows,
+        unmatched,
     );
-    if !hidden_rows.is_empty() {
+    if !hide {
+        filter.insert("would_hide_rows".into(), Value::from(hidden_rows.len()));
+        listed(&mut filter, "would_hide", &hidden_rows);
+        if !hidden_rows.is_empty() {
+            notes.push(LEFT_SHOWN.into());
+        }
+    } else if !hidden_rows.is_empty() {
         notes.push(NOT_APPLIED.into());
     }
+    out.insert("autofilter".into(), Value::Object(filter));
     if changed == 0 {
         notes.push("the AutoFilter is already so".into());
     }
     Ok(Part { out, changed, notes })
+}
+
+/// Each column's criterion as written, and the values given that no cell of it shows (by
+/// header).
+fn criteria(wanted: &[Wanted], reading: &Reading) -> (Vec<(u32, Criterion)>, Map<String, Value>) {
+    let mut columns = Vec::new();
+    let mut unmatched = Map::new();
+    for (want, read) in wanted.iter().zip(&reading.columns) {
+        let (criterion, missing) = written(want, read);
+        if !missing.is_empty() {
+            unmatched.insert(want.header.clone(), Value::from(missing));
+        }
+        columns.push((want.at, criterion));
+    }
+    (columns, unmatched)
 }
 
 /// The sheet `name`'s filter's area, if it has one.
@@ -884,7 +925,7 @@ fn written(want: &Wanted, read: &Column) -> (Criterion, Vec<Value>) {
 fn reply(
     place: &Place<'_>,
     columns: &[(u32, Criterion)],
-    hidden: &[u32],
+    hidden: Option<&[u32]>,
     shown: &[u32],
     unmatched: Map<String, Value>,
 ) -> Map<String, Value> {
@@ -912,12 +953,14 @@ fn reply(
     }
     let rows = place.area.rows().saturating_sub(1);
     out.insert("rows".into(), Value::from(rows));
-    out.insert("hidden_rows".into(), Value::from(hidden.len()));
-    listed(&mut out, "hidden", hidden);
-    listed(&mut out, "shown", shown);
-    if !hidden.is_empty() {
-        out.insert("hidden_by".into(), Value::from("xlsx_format"));
+    if let Some(hidden) = hidden {
+        out.insert("hidden_rows".into(), Value::from(hidden.len()));
+        listed(&mut out, "hidden", hidden);
+        if !hidden.is_empty() {
+            out.insert("hidden_by".into(), Value::from("xlsx_format"));
+        }
     }
+    listed(&mut out, "shown", shown);
     if !unmatched.is_empty() {
         out.insert("unmatched".into(), Value::Object(unmatched));
     }

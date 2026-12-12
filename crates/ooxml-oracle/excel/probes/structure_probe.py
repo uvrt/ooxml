@@ -759,6 +759,9 @@ CASES = [
     ("delete_row_8", ["delete_rows|8:8"]),
     ("delete_rows_7_8", ["delete_rows|7:8"]),
     ("delete_rows_7_9", ["delete_rows|7:9"]),
+    # a merged area's first row deleted (round 63, R3.5: Excel drops its value)
+    ("delete_row_7", ["delete_rows|7:7"]),
+    ("delete_rows_6_7", ["delete_rows|6:7"]),
     ("delete_row_10", ["delete_rows|10:10"]),
     ("delete_row_12", ["delete_rows|12:12"]),
     ("delete_rows_11_14", ["delete_rows|11:14"]),

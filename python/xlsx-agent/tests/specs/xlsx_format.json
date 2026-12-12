@@ -132,6 +132,10 @@
     "description": "Whole rows or columns: true hides, false shows.",
     "type": "boolean"
    },
+   "hide_rows": {
+    "description": "false: save filter's criteria, hide no rows (Excel's Reapply hides them).",
+    "type": "boolean"
+   },
    "horizontal": {
     "description": "Alignment.",
     "enum": [
@@ -147,7 +151,7 @@
     "type": "boolean"
    },
    "like": {
-    "description": "Copy this cell's format (Stock!D2).",
+    "description": "Copy this cell's format (Stock!D2); a whole column's (Stock!D:D) with its width.",
     "type": "string"
    },
    "locked": {
@@ -171,7 +175,7 @@
     "type": "string"
    },
    "target": {
-    "description": "Stock!A1:H1, Stock!D:D or Stock!1:1.",
+    "description": "Stock!A1:H1, Stock!D:D, Stock!1:1, t:Orders, t:Orders/header or t:Orders[Qty].",
     "items": {
      "type": "string"
     },
