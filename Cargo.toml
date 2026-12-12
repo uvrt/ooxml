@@ -140,6 +140,8 @@ arrow-buffer = { version = "60.2", default-features = false }
 arrow-ipc = { version = "60.2", default-features = false, features = ["lz4"] }
 lz4_flex = { version = "0.14", default-features = false, features = ["std", "frame", "safe-encode", "safe-decode"] }
 ruzstd = { version = "0.9.1", default-features = false, features = ["std", "hash"] }
+# WHATWG encodings of delimited and JSON exports (DEPENDENCIES.md).
+encoding_rs = "0.8"
 # Excel 365's sheet protection hash (ooxml-sheets::protection): SHA-512 over a 16-byte random salt and
 # the password, 100,000 spins (measured, excel/observations/merge-excel.json; main 2026-12-10, DEPENDENCIES.md).
 sha2 = { version = "0.10", default-features = false }

@@ -28,6 +28,10 @@
 //! of one currency, times of day, month names, POSIX's two-digit years, `YYYYMMDD` hinted, a
 //! lower-case `t` and `z`; an ambiguous column settled by the schema, the import, its values,
 //! the export's other columns or the user's locale, else text.
+//! Version 7 (round 62): an export's encoding found ([`super::decode`]); lines before the
+//! header passed over ([`super::delimit::preamble`]); extra fields kept as columns; values the
+//! caller names read as blanks ([`super::blanks`]); a text column whose values mostly read as
+//! one type says which did not ([`TextBecause`]).
 //!
 //! A JSON string is only ever a date, a timestamp or text: the export said string. A
 //! column's type covers every value it has: integers with floats are floats when every
@@ -39,13 +43,13 @@ use super::readings::{
     basic_date, currency, local_date, named_date, number_in, shape, starts_currency, time_alone, year_first, Reading,
     Shape, POSIX_FROM,
 };
-use super::schema::{Ambiguity, ColumnRead, ColumnReading, DateOrder, ReadAs, ReadBy};
+use super::schema::{Ambiguity, ColumnRead, ColumnReading, DateOrder, ReadAs, ReadBy, TextBecause, Unread};
 use arrow_schema::{DataType, TimeUnit};
 use serde_json::Number;
 use std::borrow::Cow;
 
 /// The version of these rules: a change to any of them changes every import's key.
-pub(crate) const RULES_VERSION: u32 = 6;
+pub(crate) const RULES_VERSION: u32 = 7;
 
 /// One field as a reader found it.
 #[derive(Debug, Clone)]
@@ -536,7 +540,8 @@ pub(crate) fn fits(want: ReadAs, value: Value) -> bool {
     }
 }
 
-/// The first value of a column that read both ways with different values.
+/// A value of a column, kept for a report: the first that read both ways with different
+/// values, or one that read as no type.
 #[derive(Debug, Clone, Copy)]
 struct Sample {
     record: u64,
@@ -561,6 +566,11 @@ impl Sample {
         }
     }
 
+    /// Its text, as kept.
+    fn value(&self) -> String {
+        String::from_utf8_lossy(self.text.get(..usize::from(self.len)).unwrap_or_default()).into_owned()
+    }
+
     fn ambiguity(&self, axis: usize, file_conflict: bool) -> Ambiguity {
         let text = self.text.get(..usize::from(self.len)).unwrap_or_default();
         let (name, allows) = match axis {
@@ -579,6 +589,11 @@ impl Sample {
 
 /// The distinct offsets of a column's timestamps: the first [`OFFSETS`].
 const OFFSETS: usize = 8;
+/// The values of a column that read as no other type it keeps for [`TextBecause`].
+const UNREAD: usize = 3;
+/// A column is read no further once this many values, and more than those of a type, are
+/// text: it is text, and not mostly of a type.
+const TEXT_STOP: u64 = 64;
 
 /// What a column's values have been, under each reading, through the first pass: their
 /// kinds (as bits), the first value that read both ways, and what the reading reports.
@@ -610,6 +625,11 @@ pub(crate) struct Seen {
     ints: Option<(i64, i64)>,
     /// Some such integer is not a day written `YYYYMMDD`.
     not_basic: bool,
+    /// Values that are text under every reading, and values of a type (not blank).
+    texts: u64,
+    typed: u64,
+    /// The first of the texts.
+    unread: [Option<Sample>; UNREAD],
 }
 
 impl Default for Seen {
@@ -631,6 +651,9 @@ impl Default for Seen {
             more_offsets: false,
             ints: None,
             not_basic: false,
+            texts: 0,
+            typed: 0,
+            unread: [None; UNREAD],
         }
     }
 }
@@ -697,14 +720,24 @@ fn way(index: usize, axis: usize) -> bool {
 impl Seen {
     /// The field `cell` of the record `record` (from 1).
     pub(crate) fn see(&mut self, cell: &Cell<'_>, record: u64) {
-        // A value that is text under every reading makes the column text, whatever follows,
-        // and nothing more of it is reported: the rest need not be read (unless a schema
-        // reads the column).
-        if self.common & TEXT != 0 && !self.ruled {
+        // A value that is text under every reading makes the column text, whatever follows.
+        // Once texts are many, and more than the values of a type, nothing more of it is
+        // reported: the rest need not be read (unless a schema reads the column).
+        if self.common & TEXT != 0 && !self.ruled && self.texts >= TEXT_STOP && self.texts > self.typed {
             return;
         }
         let read = cell.field(self.from);
         self.short |= read.short;
+        match read.field {
+            Field::Same(Value::Text) => {
+                self.texts += 1;
+                if let Some(slot) = self.unread.iter_mut().find(|s| s.is_none()) {
+                    *slot = Some(Sample::new(&cell.text(), record));
+                }
+            }
+            Field::Same(Value::Blank) => {}
+            _ => self.typed += 1,
+        }
         match read.field {
             Field::Same(value) => {
                 self.common |= bit(value);
@@ -954,12 +987,17 @@ impl Seen {
                 ambiguous.push(sample.ambiguity(n, axis.conflict));
             }
         }
+        let text_because = self.text_because(kind, rule);
         let typed = kind != Kind::Text || rule.is_some();
-        if !typed && ambiguous.is_empty() && !self.mixed_currency() {
+        if !typed && ambiguous.is_empty() && !self.mixed_currency() && text_because.is_none() {
             return None;
         }
-        let reported =
-            decimal_axis.used || order_axis.used || self.n_offsets > 0 || self.short || self.currency.is_some();
+        let reported = decimal_axis.used
+            || order_axis.used
+            || self.n_offsets > 0
+            || self.short
+            || self.currency.is_some()
+            || text_because.is_some();
         if !reported && epoch_hint.is_none() && date_hint.is_none() && rule.is_none() && !self.percent {
             return None;
         }
@@ -987,7 +1025,41 @@ impl Seen {
             more_offsets: self.more_offsets,
             epoch_hint,
             date_hint,
+            text_because,
             ..ColumnReading::default()
+        })
+    }
+
+    /// Why a column read as `kind` is text, when most of its values read as one type and a
+    /// schema does not read it: the type, and the values that are not of it.
+    fn text_because(&self, kind: Kind, rule: Option<&ColumnRead>) -> Option<TextBecause> {
+        if kind != Kind::Text || rule.is_some() || self.texts == 0 || self.typed <= self.texts {
+            return None;
+        }
+        if self.mixed_currency() {
+            return None;
+        }
+        let as_type = (0..4).find_map(|i| match kind_of(self.bits(i) & !TEXT) {
+            Kind::Bool => Some(ReadAs::Bool),
+            Kind::Int => Some(ReadAs::Int),
+            Kind::Float => Some(ReadAs::Float),
+            Kind::Date => Some(ReadAs::Date),
+            Kind::Time => Some(ReadAs::Time),
+            Kind::Stamp { .. } => Some(ReadAs::Timestamp),
+            Kind::Text => None,
+        })?;
+        Some(TextBecause {
+            as_type,
+            values: self.texts,
+            first: self
+                .unread
+                .iter()
+                .flatten()
+                .map(|s| Unread {
+                    record: s.record,
+                    value: s.value(),
+                })
+                .collect(),
         })
     }
 }

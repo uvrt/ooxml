@@ -119,10 +119,10 @@ cells are objects in an array in an array, and the strict set stays `xlsx_set_ce
 application that offers new workbooks adds it (`Toolbox([*TOOLS, NEW_DOCUMENT], ...)`); in
 the core it would cost about 225 estimated tokens, past the core's budget.
 
-**Data exports** (`xlsx_agent.tools.DATA_TOOLS`, opt-in like `NEW_DOCUMENT`: about 3,040
+**Data exports** (`xlsx_agent.tools.DATA_TOOLS`, opt-in like `NEW_DOCUMENT`: about 3,120
 estimated tokens for the eight, characters / 3.5, which understates them by about 30%: a team
-counted 3,678 o200k tokens before round 62, whose `id` adds 96 o200k tokens and whose filter
-operators and top values add about 85, about 3,860 in all). `data_open`, `data_query`, `data_profile`, `data_distinct`,
+counted 3,678 o200k tokens before round 62's `id`, import options, filter operators and top
+values, which add about 285 o200k tokens, about 3,960 in all). `data_open`, `data_query`, `data_profile`, `data_distinct`,
 `data_search`, `data_group`, `data_join` and `data_close` query CSV, TSV, JSON and NDJSON exports
 without loading them into a workbook. The application gives
 the folder their stores are built in, and registers each export by name; the model names it and
@@ -147,6 +147,18 @@ empty). `data_query`, `data_group`, `data_join` and `data_distinct` take `id`: t
 (every matching row, or the first `limit`) is kept as `d:<id>`, which `xlsx_write_table` and
 `xlsx_derive` take as `from`; each value's sources name its record, and the dataset's provenance the
 call that made it.
+
+How an export is read, as `data_open` reports it:
+- **Encoding.** A byte-order mark decides it, then `encoding` (a WHATWG label), then UTF-16 found by
+  its bytes, then UTF-8, then Windows-1252. Anything but UTF-8 is reported as `encoding` and
+  `encoding_by`.
+- **Lines above the header.** A title or a "generated on" line is passed over and listed under
+  `skipped`. `skip_lines` sets the count instead, and `skip_lines: 0` reads the first line as the
+  header.
+- **Extra fields.** A record's fields past the header become columns `_extra1`, ...
+- **Blanks.** `blank_values` names values to read as blanks; none are by default.
+- **Columns read as text.** A column whose values mostly read as one type says why in its readings
+  (`text_because`).
 
 **Sheets** (`xlsx_manage_sheets`, E5; round 44). One `action` a call, each one undoable
 step: `add` (`name`, `position`: 1 the first tab, the end by default; an empty worksheet as

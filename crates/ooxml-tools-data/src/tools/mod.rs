@@ -38,6 +38,9 @@ pub const TOOLS: [&str; 8] = [
     "data_close",
 ];
 
+/// The lines at an export's top a refusal there offers to pass over (`skip_lines`).
+const TOP_LINES: u64 = 20;
+
 /// One call: the session, the tool, its arguments as taken, and the host's limits.
 pub(crate) struct Call<'a> {
     pub session: &'a DataSession,
@@ -239,7 +242,13 @@ impl Call<'_> {
         match error {
             DataError::Limit { .. } => ToolError::failure(Failure::Limit, why),
             DataError::Cancelled { .. } => ToolError::failure(Failure::Timeout, why),
-            DataError::Malformed { .. } => {
+            DataError::Malformed { at, .. } => {
+                // A line near the top that does not read: a title, passed over.
+                let skip = !self.arguments.contains_key("skip_lines");
+                if let Some(line) = at.line.filter(|&l| skip && l <= TOP_LINES) {
+                    let way_out = WayOut::call(self.open_call(export, &[("skip_lines", Value::from(line))]));
+                    return ToolError::refusal(Refusal::Refused, why, way_out).at("export");
+                }
                 // The readings a call gave are the likeliest cause; without them, another export.
                 let given = ["read", "decimal", "date_order", "header"]
                     .iter()
@@ -251,8 +260,107 @@ impl Call<'_> {
                 };
                 ToolError::refusal(Refusal::Refused, why, way_out).at("export")
             }
+            DataError::Encoding { .. } => {
+                let way_out = WayOut::call(self.open_call(export, &[("encoding", Value::from("windows-1252"))]));
+                ToolError::refusal(Refusal::Refused, why, way_out).at("encoding")
+            }
+            DataError::Unsettled { unsettled, .. } => {
+                let first = unsettled.allows.first().cloned().unwrap_or_default();
+                let (call, entry) = self.with_read(unsettled.table.as_deref(), &unsettled.column, |entry| {
+                    entry.insert(unsettled.field.to_owned(), Value::from(first));
+                });
+                let call = TryCall {
+                    fill: vec![format!("{entry}.{}", unsettled.field)],
+                    ..call
+                };
+                let options = unsettled.allows.iter().map(|a| Value::from(a.as_str())).collect();
+                let way_out = match WayOut::options(options) {
+                    Some(options) => options.and_call(call),
+                    None => WayOut::call(call),
+                };
+                ToolError::refusal(Refusal::Ambiguous, why, way_out)
+                    .at("read")
+                    .with_detail("column", Value::from(unsettled.column.as_str()))
+            }
+            DataError::NotOfType { unfit, .. } => ToolError::refusal(
+                Refusal::Refused,
+                why,
+                WayOut::call(self.with_blanks(unfit.table.as_deref(), &unfit.column, &unfit.values)),
+            )
+            .at("read")
+            .with_detail("column", Value::from(unfit.column.as_str())),
             _ => ToolError::internal(why, self.tool),
         }
+    }
+
+    /// `data_open` of `export` with `set` set: this call when it is one, else a new one.
+    fn open_call(&self, export: &str, set: &[(&str, Value)]) -> TryCall {
+        if self.tool == "data_open" {
+            return self.with(&[], set);
+        }
+        let mut arguments = Map::from_iter([("export".to_owned(), Value::from(export))]);
+        arguments.extend(set.iter().map(|(f, v)| ((*f).to_owned(), v.clone())));
+        TryCall {
+            tool: "data_open".into(),
+            arguments,
+            fill: Vec::new(),
+        }
+    }
+
+    /// This `data_open` call with `values` added to the `blank_values` of its `read` entry for
+    /// `column` (of `table`).
+    fn with_blanks(&self, table: Option<&str>, column: &str, values: &[String]) -> TryCall {
+        self.with_read(table, column, |entry| {
+            let blanks = entry.entry("blank_values").or_insert_with(|| Value::Array(Vec::new()));
+            if !blanks.is_array() {
+                *blanks = Value::Array(vec![blanks.take()]);
+            }
+            if let Value::Array(blanks) = blanks {
+                for value in values {
+                    if !blanks.iter().any(|b| b.as_str() == Some(value)) {
+                        blanks.push(Value::from(value.as_str()));
+                    }
+                }
+            }
+        })
+        .0
+    }
+
+    /// This `data_open` call with its `read` entry for `column` (of `table`) changed by
+    /// `change` (added first when it has none): the call, and the entry's path (`read[2]`).
+    fn with_read(
+        &self,
+        table: Option<&str>,
+        column: &str,
+        change: impl FnOnce(&mut Map<String, Value>),
+    ) -> (TryCall, String) {
+        let mut call = self.with(&[], &[]);
+        let reads = call.arguments.entry("read").or_insert_with(|| Value::Array(Vec::new()));
+        if !reads.is_array() {
+            *reads = Value::Array(vec![reads.take()]);
+        }
+        let Value::Array(reads) = reads else {
+            return (call, "read".into());
+        };
+        let same = |r: &Value| {
+            r.get("column").and_then(Value::as_str) == Some(column)
+                && r.get("table").and_then(Value::as_str).filter(|t| *t != "root") == table
+        };
+        let k = match reads.iter().position(same) {
+            Some(k) => k,
+            None => {
+                let mut entry = Map::from_iter([("column".to_owned(), Value::from(column))]);
+                if let Some(table) = table {
+                    entry.insert("table".into(), Value::from(table));
+                }
+                reads.push(Value::Object(entry));
+                reads.len() - 1
+            }
+        };
+        if let Some(Value::Object(entry)) = reads.get_mut(k) {
+            change(entry);
+        }
+        (call, format!("read[{k}]"))
     }
 
     /// A query refused: its field, the valid options, or the call that would work.
@@ -591,7 +699,16 @@ impl DataSession {
             datasets,
         };
         let mut result = match tool {
-            "data_open" => taken::<DataOpen>(&mut call, arguments, open::data_open),
+            "data_open" => match open::header_line_as_skip(&mut call, &mut arguments) {
+                Err(refused) => ToolResult::failed(refused),
+                Ok(note) => {
+                    let mut result = taken::<DataOpen>(&mut call, arguments, open::data_open);
+                    if let Some(note) = note {
+                        result.warnings.insert(0, note);
+                    }
+                    result
+                }
+            },
             "data_close" => taken::<DataClose>(&mut call, arguments, open::data_close),
             "data_query" => taken::<DataQuery>(&mut call, arguments, query::data_query),
             "data_profile" => taken::<DataProfile>(&mut call, arguments, query::data_profile),
