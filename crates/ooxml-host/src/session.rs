@@ -21,10 +21,11 @@ use ooxml_session::outputs::{ImageBudgets, OutputStore};
 use ooxml_session::{
     DocId, DocKind, FeedAnswer, FeedError, Format, RefTable, Registry, Session, SessionConfig, SessionError,
 };
+use ooxml_tools::offered::Offered;
 use ooxml_tools::roles::{HostFacts, RoleSet};
 use ooxml_tools::{Failure, Limits, ToolError, WayOut};
 use serde_json::{Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -196,6 +197,7 @@ impl Host {
                 numbers: None,
             }),
             data: crate::data::SessionData::default(),
+            sent: None,
         }
     }
 }
@@ -303,6 +305,9 @@ pub struct HostSession {
     stores: Mutex<Stores>,
     /// The session's data exports, made on first use.
     pub(crate) data: crate::data::SessionData,
+    /// The tools the application sends the session's model, where it said
+    /// ([`HostSession::with_tools`]); `None`: every tool of the catalogue.
+    sent: Option<BTreeSet<String>>,
 }
 
 impl HostSession {
@@ -330,6 +335,32 @@ impl HostSession {
     #[must_use]
     pub fn session(&self) -> &Session {
         &self.session
+    }
+
+    /// The tools the application sends the session's model (ooxml-edit's
+    /// `Toolbox.session(tools=...)`, as `system_prompt(tools=...)` reads them), so that a
+    /// refusal names no other tool as its way out ([`HostSession::offered`]); names the
+    /// catalogue lacks (the application's own tools) are kept, and say nothing. `None` (the
+    /// default): every tool of the catalogue.
+    #[must_use]
+    pub fn with_tools(mut self, tools: Option<Vec<String>>) -> HostSession {
+        self.sent = tools.map(|t| t.into_iter().collect());
+        self
+    }
+
+    /// The tools a call holding `roles` may call: the catalogue's tools of those roles, of
+    /// the tools the application sends where it said ([`HostSession::with_tools`]).
+    #[must_use]
+    pub fn offered(&self, roles: RoleSet) -> Offered {
+        Offered::new(
+            self.host
+                .catalogue
+                .entries()
+                .iter()
+                .filter(|e| e.roles().and(roles).is_some())
+                .map(Entry::name)
+                .filter(|name| self.sent.as_ref().is_none_or(|sent| sent.contains(*name))),
+        )
     }
 
     /// The roles its calls hold unless narrowed.

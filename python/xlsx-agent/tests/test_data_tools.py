@@ -1,7 +1,8 @@
 """The data tools offered beside the workbook tools (``DATA_TOOLS``, opt-in): exports the
 application registers -- a CSV, a zip of NDJSON -- opened, queried a page at a time and profiled
 by name, listed by ``describe``; the user's locale deciding only where the application gave one;
-no host path in any reply; and the tools refused without ``data_dir``.
+no host path in any reply; the tools refused without ``data_dir``; a refusal naming only the tools
+the application sends; and a join counting parents by their children in one call.
 
 Every name and figure here is made up.
 """
@@ -273,3 +274,38 @@ def test_a_file_registered_with_its_key_reopens_from_its_store(tmp_path, exports
         assert result.to_json()["error"]["code"] == "not_found", text
         with pytest.raises(ArgumentError, match="64 hexadecimal digits"):
             session.register_data("staff.csv", exports / "staff.csv", key="not-a-key")
+
+
+def test_a_refusal_names_only_the_tools_the_application_sends(tmp_path, exports):
+    with _box(tmp_path) as box:
+        data_only = box.definitions("anthropic", groups=None)
+        data_only = [d for d in data_only if d["name"].startswith("data_")]
+        for tools, named in ((None, "xlsx_read"), (data_only, "data_group")):
+            session = box.session(tools=tools)
+            session.register_data("staff.csv", exports / "staff.csv")
+            kept, text = _call(box, session, "data_group", {"export": "staff.csv", "group_by": "dept",
+                                                            "id": "by_dept"})
+            assert kept.ok, text
+            result, text = _call(box, session, "data_query", {"export": "d:by_dept"})
+            assert not result.ok
+            assert result.error.try_call["tool"] == named, text
+            if tools is not None:
+                assert "xlsx_" not in text, text
+
+
+def test_a_join_counts_parents_by_their_children_in_one_call(tmp_path, exports):
+    (exports / "users.csv").write_text("user_id,dept,enabled\n1,sales,true\n2,sales,true\n3,ops,true\n"
+                                       "4,ops,false\n5,hr,true\n", encoding="utf-8")
+    (exports / "methods.csv").write_text("user_id,method\n1,fido2\n2,password\n3,fido2\n4,password\n",
+                                         encoding="utf-8")
+    with _box(tmp_path) as box:
+        session = box.session()
+        for name in ("users.csv", "methods.csv"):
+            session.register_data(name, exports / name)
+        result, text = _call(box, session, "data_join", {
+            "left": "users.csv", "right": "methods.csv", "on": "user_id", "kind": "anti",
+            "right_where": {"column": "method", "op": "eq", "value": "fido2"},
+            "where": {"column": "enabled", "op": "is_true"}, "group_by": "dept", "sort": {"column": "dept"}})
+        assert result.ok, text
+        assert result.data["columns"] == ["dept", "count"], text
+        assert result.data["rows"] == [["hr", 1], ["sales", 1]], text

@@ -366,14 +366,16 @@ impl PyHost {
     /// `data_locale` (a `Locale` or a BCP 47 tag, whose ways the CLDR gives) is the user's
     /// locale for the data tools, given only where the application stated one: it settles a
     /// column that reads both ways; `None`, or a tag whose ways are not known, no locale
-    /// decides.
-    #[pyo3(signature = (*, locale = None, history_depth = 50, fixed_time = None, data_locale = None))]
+    /// decides. `tools`: the names of the tools the application sends the session's model,
+    /// so that a refusal names no other as its way out; `None`: every tool of the host.
+    #[pyo3(signature = (*, locale = None, history_depth = 50, fixed_time = None, data_locale = None, tools = None))]
     fn session(
         &self,
         locale: Option<&Bound<'_, PyAny>>,
         history_depth: usize,
         fixed_time: Option<i64>,
         data_locale: Option<&Bound<'_, PyAny>>,
+        tools: Option<Vec<String>>,
     ) -> PyResult<PyHostSession> {
         let locale = locale.map(locale_of).transpose()?;
         // (a session's tag whose ways the CLDR table lacks decides nothing for the data tools: its
@@ -396,7 +398,8 @@ impl PyHost {
         let inner = self
             .inner
             .session(config, context(Arc::clone(&stop), tag))
-            .with_data_locale(data_locale);
+            .with_data_locale(data_locale)
+            .with_tools(tools);
         Ok(PyHostSession {
             inner: Arc::new(inner),
             stop,

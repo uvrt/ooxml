@@ -1,8 +1,14 @@
 //! The rows of two tables joined, of one store or of two ([`join`]): a child table with its
-//! parent by `#parent`, or any two tables by key columns.
+//! parent by `#parent`, or any two tables by key columns; the right's rows filtered before
+//! they join, and the left's rows without a match (an anti join); and the joined rows grouped
+//! ([`join_group`]).
 
+use super::group::{page as group_page, Acc, Keys};
 use super::select::TopK;
-use super::{columns, matches, source, table, Cell, Column, ColumnType, Condition, QueryError, Scan, SortKey, Source};
+use super::{
+    columns, matches, source, table, Aggregate, Cell, Column, ColumnType, Condition, Group, Grouping, QueryError, Scan,
+    SortKey, Source,
+};
 use crate::format::PARENT;
 use crate::{Store, Table};
 use arrow_array::cast::AsArray;
@@ -23,6 +29,8 @@ pub enum JoinKind {
     Inner,
     /// Every one: those without a match once, blank on the right.
     Left,
+    /// Those without a match, once each, with the left's columns alone.
+    Anti,
 }
 
 /// One side of a join: a table of a store.
@@ -45,13 +53,17 @@ pub struct Join {
     /// equal and none is blank. Numbers compare by value (an int with a float); other types
     /// only with themselves. Empty: a child table joins its parent by `#parent`.
     pub on: Vec<(String, String)>,
-    /// Inner or left.
+    /// Inner, left or anti.
     pub kind: JoinKind,
+    /// The conditions a right row meets to join at all, all of them, named as the right
+    /// table names its columns: a row that fails one matches nothing (so a left join keeps
+    /// every left row, an anti join the left rows without a passing match).
+    pub right_filter: Vec<Condition>,
     /// The columns to give, in this order; every column of the left, then of the right,
     /// when empty.
     pub columns: Vec<String>,
     /// The conditions the joined rows meet, all of them. A left join's row without a match
-    /// is blank in every right column.
+    /// is blank in every right column; an anti join has no right columns.
     pub filter: Vec<Condition>,
     /// The joined rows' order; by the left row, then the right, when empty (and between
     /// rows the keys tie).
@@ -71,6 +83,7 @@ impl Default for Join {
         Self {
             on: Vec::new(),
             kind: JoinKind::Inner,
+            right_filter: Vec::new(),
             columns: Vec::new(),
             filter: Vec::new(),
             sort: Vec::new(),
@@ -124,7 +137,7 @@ const NONE: u64 = u64::MAX;
 /// the store cannot be read; cancelled.
 pub fn join(left: Side<'_>, right: Side<'_>, join: &Join, scan: Scan<'_>) -> Result<Joined, QueryError> {
     let sides = Sides::new(left, right, join)?;
-    let masks = Masks::new(&sides, join.kind, scan)?;
+    let masks = Masks::new(&sides, join, scan)?;
     let pairs = sides.pairs(&masks, join.max_rows, scan)?;
     let page = sides.page(&pairs, join, scan)?;
     let mut readers: Vec<Reader<'_>> = sides.shown.iter().map(|c| sides.reader(c)).collect();
@@ -148,6 +161,13 @@ pub fn join(left: Side<'_>, right: Side<'_>, join: &Join, scan: Scan<'_>) -> Res
             .chain(sides.key_names(is_left))
             .collect()
     };
+    let used = |is_left: bool| -> Vec<&str> {
+        let mut names = used(is_left);
+        if !is_left {
+            names.extend(join.right_filter.iter().map(|c| c.column.as_str()));
+        }
+        names
+    };
     Ok(Joined {
         total: pairs.len() as u64,
         left: source(left.store, sides.ltable, &used(true)),
@@ -159,17 +179,174 @@ pub fn join(left: Side<'_>, right: Side<'_>, join: &Join, scan: Scan<'_>) -> Res
     })
 }
 
+/// A join's rows grouped: a page of groups.
+#[derive(Debug, Clone)]
+pub struct JoinedGroups {
+    /// Where the left side comes from.
+    pub left: Source,
+    /// Where the right side comes from.
+    pub right: Source,
+    /// The key columns joined (`#row` with `#parent` for a child table).
+    pub on: Vec<(String, String)>,
+    /// The `by` columns, as the join names them.
+    pub keys: Vec<JoinColumn>,
+    /// The aggregates' names (`count`, `count_distinct(left.id)`).
+    pub measures: Vec<String>,
+    /// The page of groups.
+    pub groups: Vec<Group>,
+    /// The groups, before the offset and the limit.
+    pub total: u64,
+    /// The joined rows that meet the filter.
+    pub rows: u64,
+    /// Per aggregate, the blank values it passed over (0 for `count`).
+    pub blanks: Vec<u64>,
+}
+
+/// `left` joined with `right` as `join` asks (its columns, sort, offset and limit not read),
+/// the joined rows grouped as `grouping` asks: its `by`, measures and sort name columns as the
+/// join does (`left.id`); its filter is not read (the join's is).
+///
+/// # Errors
+/// As [`join`]; a measure that does not fit its column; more groups than `max_groups`.
+pub fn join_group(
+    left: Side<'_>,
+    right: Side<'_>,
+    join: &Join,
+    grouping: &Grouping,
+    scan: Scan<'_>,
+) -> Result<JoinedGroups, QueryError> {
+    let plain = Join {
+        columns: Vec::new(),
+        sort: Vec::new(),
+        ..join.clone()
+    };
+    let sides = Sides::new(left, right, &plain)?;
+    let by: Vec<JoinColumn> = grouping.by.iter().map(|c| sides.resolve(c)).collect::<Result<_, _>>()?;
+    let mut measured: Vec<(Acc, Option<JoinColumn>)> = Vec::with_capacity(grouping.measures.len());
+    for aggregate in &grouping.measures {
+        measured.push(match aggregate {
+            Aggregate::Rows => (Acc::rows(), None),
+            Aggregate::Of(measure, name) => {
+                let column = sides.resolve(name)?;
+                let named = Column {
+                    name: column.name.clone(),
+                    ..column.column.clone()
+                };
+                (Acc::of(*measure, 0, &named)?, Some(column))
+            }
+        });
+    }
+    let masks = Masks::new(&sides, &plain, scan)?;
+    let pairs = sides.pairs(&masks, plain.max_rows, scan)?;
+    let (keys, accs) = sides.tally(&pairs, (&by, measured), grouping.max_groups, scan)?;
+    let total = keys.len() as u64;
+    let mut groups = keys.groups(&accs);
+    let names: Vec<String> = grouping.measures.iter().map(Aggregate::name).collect();
+    let by_names: Vec<&str> = by.iter().map(|c| c.name.as_str()).collect();
+    let page = group_page(&mut groups, grouping, &by_names, &names)?;
+    let names_of = |is_left: bool| -> Vec<String> {
+        let measure_columns = grouping.measures.iter().filter_map(|m| match m {
+            Aggregate::Of(_, c) => sides.resolve(c).ok(),
+            Aggregate::Rows => None,
+        });
+        let mut names: Vec<String> = by
+            .iter()
+            .cloned()
+            .chain(measure_columns)
+            .filter(|c| c.left == is_left)
+            .map(|c| c.column.name)
+            .chain(sides.filter_names(is_left).map(str::to_owned))
+            .chain(sides.key_names(is_left).into_iter().map(str::to_owned))
+            .collect();
+        if !is_left {
+            names.extend(join.right_filter.iter().map(|c| c.column.clone()));
+        }
+        names
+    };
+    let (lnames, rnames) = (names_of(true), names_of(false));
+    Ok(JoinedGroups {
+        left: source(left.store, sides.ltable, &strs(&lnames)),
+        right: source(right.store, sides.rtable, &strs(&rnames)),
+        on: sides.on_names(),
+        keys: by,
+        measures: names,
+        groups: page,
+        total,
+        rows: pairs.len() as u64,
+        blanks: accs.iter().map(|a| a.blanks).collect(),
+    })
+}
+
+impl Sides<'_> {
+    /// The joined rows `pairs` grouped by the `by` columns, each group's aggregates added up
+    /// (`measured`: each aggregate with its column, none for the rows); past `max_groups`
+    /// groups, refused.
+    fn tally(
+        &self,
+        pairs: &[(u64, u64)],
+        (by, mut measured): (&[JoinColumn], Vec<(Acc, Option<JoinColumn>)>),
+        max_groups: usize,
+        scan: Scan<'_>,
+    ) -> Result<(Keys, Vec<Acc>), QueryError> {
+        let mut by_readers: Vec<Reader<'_>> = by.iter().map(|c| self.reader(c)).collect();
+        let mut readers: Vec<Option<Reader<'_>>> = measured
+            .iter()
+            .map(|(_, c)| c.as_ref().map(|c| self.reader(c)))
+            .collect();
+        let mut keys = Keys::new(by.len());
+        if by.is_empty() {
+            keys.group(&[], false);
+        }
+        let mut parts = vec![0u32; by.len()];
+        for (at, &(l, r)) in pairs.iter().enumerate() {
+            if at % 65_536 == 0 {
+                scan.check(self.ltable)?;
+            }
+            for (k, (slot, reader)) in parts.iter_mut().zip(&mut by_readers).enumerate() {
+                *slot = keys.part(k, reader.cell(l, r, scan)?);
+            }
+            let g = keys.group(&parts, true) as usize;
+            if keys.len() > max_groups {
+                return Err(QueryError::Limit {
+                    limit: "max_groups",
+                    max: max_groups as u64,
+                    found: None,
+                    way_out: "add a where condition, or group by fewer columns",
+                });
+            }
+            for ((acc, _), reader) in measured.iter_mut().zip(&mut readers) {
+                let cell = match reader {
+                    Some(reader) => reader.cell(l, r, scan)?,
+                    None => Cell::Blank,
+                };
+                acc.add_cell(g, cell);
+            }
+        }
+        Ok((keys, measured.into_iter().map(|(acc, _)| acc).collect()))
+    }
+}
+
+/// `names` borrowed.
+fn strs(names: &[String]) -> Vec<&str> {
+    names.iter().map(String::as_str).collect()
+}
+
 /// The rows of each side that meet the join's conditions on its columns (none: every row).
 struct Masks {
     left: Option<Vec<bool>>,
     right: Option<Vec<bool>>,
-    /// A left join's row without a match is given: it is a left join, and each condition
-    /// on a right column passes a blank (`blank`).
-    null_rows: bool,
+    /// The right rows that join at all (the join's `right_filter`).
+    joins: Option<Vec<bool>>,
+    /// A left row without a match is given: an anti join; or a left join, each condition on
+    /// a right column passing a blank (`blank`).
+    unmatched: bool,
+    /// A left row with a match is given (not an anti join).
+    matched: bool,
 }
 
 impl Masks {
-    fn new(sides: &Sides<'_>, kind: JoinKind, scan: Scan<'_>) -> Result<Self, QueryError> {
+    fn new(sides: &Sides<'_>, join: &Join, scan: Scan<'_>) -> Result<Self, QueryError> {
+        let kind = join.kind;
         let mask = |table: &Table, all: &[Column], conditions: &[Condition]| -> Result<Option<Vec<bool>>, QueryError> {
             let tests = super::tests(table, all, conditions)?;
             if tests.is_empty() {
@@ -190,7 +367,10 @@ impl Masks {
         Ok(Self {
             left: mask(sides.ltable, &sides.lcols, &sides.lfilter)?,
             right: mask(sides.rtable, &sides.rcols, &sides.rfilter)?,
-            null_rows: kind == JoinKind::Left && sides.rfilter.iter().all(|c| c.op == super::Op::Blank),
+            joins: mask(sides.rtable, &sides.rcols, &join.right_filter)?,
+            unmatched: kind == JoinKind::Anti
+                || kind == JoinKind::Left && sides.rfilter.iter().all(|c| c.op == super::Op::Blank),
+            matched: kind != JoinKind::Anti,
         })
     }
 
@@ -206,8 +386,14 @@ impl Masks {
         Self::passes(&self.left, row)
     }
 
+    /// The right row `row` joins, and the joined row is given.
     fn right(&self, row: u64) -> bool {
-        Self::passes(&self.right, row)
+        self.matched && Self::passes(&self.right, row) && self.joins(row)
+    }
+
+    /// The right row `row` joins at all.
+    fn joins(&self, row: u64) -> bool {
+        Self::passes(&self.joins, row)
     }
 }
 
@@ -311,6 +497,8 @@ struct Sides<'a> {
     sort: Vec<(JoinColumn, bool)>,
     lfilter: Vec<Condition>,
     rfilter: Vec<Condition>,
+    /// An anti join: the right's columns are not the join's.
+    anti: bool,
 }
 
 impl<'a> Sides<'a> {
@@ -337,13 +525,15 @@ impl<'a> Sides<'a> {
             sort: Vec::new(),
             lfilter: Vec::new(),
             rfilter: Vec::new(),
+            anti: join.kind == JoinKind::Anti,
         };
         sides.shown = if join.columns.is_empty() {
+            let right: &[Column] = if sides.anti { &[] } else { &sides.rcols };
             let all = sides
                 .lcols
                 .iter()
                 .map(|c| (true, c))
-                .chain(sides.rcols.iter().map(|c| (false, c)));
+                .chain(right.iter().map(|c| (false, c)));
             sides
                 .names()
                 .into_iter()
@@ -381,12 +571,13 @@ impl<'a> Sides<'a> {
     /// The column a join names `name`.
     fn resolve(&self, name: &str) -> Result<JoinColumn, QueryError> {
         let find = |cols: &[Column], n: &str| cols.iter().find(|c| c.name == n).cloned();
+        let rcols: &[Column] = if self.anti { &[] } else { &self.rcols };
         let column = |c: Column, left: bool| JoinColumn {
             name: name.to_owned(),
             left,
             column: c,
         };
-        match (find(&self.lcols, name), find(&self.rcols, name)) {
+        match (find(&self.lcols, name), find(rcols, name)) {
             (Some(l), None) => return Ok(column(l, true)),
             (None, Some(r)) => return Ok(column(r, false)),
             (Some(l), Some(_)) => {
@@ -407,7 +598,7 @@ impl<'a> Sides<'a> {
             .and_then(|n| find(&self.lcols, n).map(|c| column(c, true)))
             .or_else(|| {
                 name.strip_prefix("right.")
-                    .and_then(|n| find(&self.rcols, n).map(|c| column(c, false)))
+                    .and_then(|n| find(rcols, n).map(|c| column(c, false)))
             });
         qualified.ok_or_else(|| QueryError::NoColumn {
             table: format!("{} joined with {}", self.ltable.name(), self.rtable.name()),
@@ -419,14 +610,15 @@ impl<'a> Sides<'a> {
     /// Every column's name in the join.
     fn names(&self) -> Vec<String> {
         let both = |n: &str, other: &[Column]| other.iter().any(|c| c.name == n);
+        let rcols: &[Column] = if self.anti { &[] } else { &self.rcols };
         let l = self.lcols.iter().map(|c| {
-            if both(&c.name, &self.rcols) {
+            if both(&c.name, rcols) {
                 format!("left.{}", c.name)
             } else {
                 c.name.clone()
             }
         });
-        let r = self.rcols.iter().map(|c| {
+        let r = rcols.iter().map(|c| {
             if both(&c.name, &self.lcols) {
                 format!("right.{}", c.name)
             } else {
@@ -465,8 +657,11 @@ impl<'a> Sides<'a> {
                 let mut next = 0u64;
                 each_cell(self.rtable, *at, scan, |r, cell| {
                     let Cell::Int(p) = cell else { return Ok(()) };
+                    if !masks.joins(r) {
+                        return Ok(());
+                    }
                     let p = u64::try_from(p).unwrap_or(NONE);
-                    if masks.null_rows {
+                    if masks.unmatched {
                         for q in (next..p.min(lrows)).filter(|&q| masks.left(q)) {
                             pairs.push(q, NONE)?;
                         }
@@ -477,7 +672,7 @@ impl<'a> Sides<'a> {
                     }
                     Ok(())
                 })?;
-                if masks.null_rows {
+                if masks.unmatched {
                     for q in (next..lrows).filter(|&q| masks.left(q)) {
                         pairs.push(q, NONE)?;
                     }
@@ -487,14 +682,21 @@ impl<'a> Sides<'a> {
                 left_is_parent: false,
                 at,
             } => {
-                // Every child row has its parent.
+                // Every child row has its parent; it joins unless the parent fails the
+                // right's filter.
                 each_cell(self.ltable, *at, scan, |l, cell| {
-                    let Cell::Int(p) = cell else { return Ok(()) };
-                    let p = u64::try_from(p).unwrap_or(NONE);
-                    if masks.left(l) && masks.right(p) {
-                        pairs.push(l, p)?;
+                    if !masks.left(l) {
+                        return Ok(());
                     }
-                    Ok(())
+                    let p = match cell {
+                        Cell::Int(p) => u64::try_from(p).ok().filter(|&p| masks.joins(p)),
+                        _ => None,
+                    };
+                    match p {
+                        Some(p) if masks.right(p) => pairs.push(l, p),
+                        None if masks.unmatched => pairs.push(l, NONE),
+                        _ => Ok(()),
+                    }
                 })?;
             }
             On::Keys(keys) => self.key_pairs(keys, masks, &mut pairs, scan)?,
@@ -516,6 +718,9 @@ impl<'a> Sides<'a> {
             let built = Built::new(self.ltable, &lkeys, |l| masks.left(l), scan)?;
             let mut matched = vec![false; usize::try_from(self.ltable.rows()).unwrap_or(0)];
             built.probe(self.rtable, &rkeys, scan, |r, list| {
+                if !masks.joins(r) {
+                    return Ok(());
+                }
                 for &l in list {
                     if let Some(m) = matched.get_mut(usize::try_from(l).unwrap_or(usize::MAX)) {
                         *m = true;
@@ -526,7 +731,7 @@ impl<'a> Sides<'a> {
                 }
                 Ok(())
             })?;
-            if masks.null_rows {
+            if masks.unmatched {
                 for (l, _) in matched.iter().enumerate().filter(|(l, &m)| !m && masks.left(*l as u64)) {
                     pairs.push(l as u64, NONE)?;
                 }
@@ -534,9 +739,10 @@ impl<'a> Sides<'a> {
             pairs.list.sort_unstable();
             return Ok(());
         }
-        // The right is smaller: every right row's key in the table (its conditions decide
-        // after the match, so a left join knows a row that had one), the left's looked up.
-        let built = Built::new(self.rtable, &rkeys, |_| true, scan)?;
+        // The right is smaller: every right row's key that joins in the table (its other
+        // conditions decide after the match, so a left join knows a row that had one), the
+        // left's looked up.
+        let built = Built::new(self.rtable, &rkeys, |r| masks.joins(r), scan)?;
         each_left(self.ltable, &lkeys, &built, scan, |l, list| {
             if !masks.left(l) {
                 return Ok(());
@@ -547,7 +753,7 @@ impl<'a> Sides<'a> {
                         pairs.push(l, r)?;
                     }
                 }
-                _ if masks.null_rows => pairs.push(l, NONE)?,
+                _ if masks.unmatched => pairs.push(l, NONE)?,
                 _ => {}
             }
             Ok(())

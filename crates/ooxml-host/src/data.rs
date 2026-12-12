@@ -83,12 +83,20 @@ impl HostSession {
         Ok(session)
     }
 
-    /// A call of the data tool `tool` with `arguments` as the model wrote them: run on the
-    /// session's exports within the host's reply limits, stopped at the import's next check
-    /// once the session is cancelled. A call that gives an `id` keeps its answer as one of
-    /// the session's datasets (defined at `date`, the session clock's time unless given),
-    /// kept only when it succeeds.
-    pub(crate) fn run_data(&self, tool: &str, arguments: Value, date: Option<&str>) -> ToolResult<Value> {
+    /// A call of the data tool `tool` with `arguments` as the model wrote them, holding
+    /// `roles`: run on the session's exports within the host's reply limits, stopped at the
+    /// import's next check once the session is cancelled, its refusals naming only the tools
+    /// the session offers ([`HostSession::offered`]). A call that gives an `id` keeps its
+    /// answer as one of the session's datasets (defined at `date`, the session clock's time
+    /// unless given), kept only when it succeeds; one that names a dataset (`d:...`, where an
+    /// export goes) reads it, for its refusal's way out.
+    pub(crate) fn run_data(
+        &self,
+        tool: &str,
+        arguments: Value,
+        date: Option<&str>,
+        roles: ooxml_tools::roles::RoleSet,
+    ) -> ToolResult<Value> {
         let retry = TryCall {
             tool: tool.to_owned(),
             arguments: arguments.as_object().cloned().unwrap_or_default(),
@@ -101,17 +109,31 @@ impl HostSession {
         let cancel = Arc::clone(&self.session.context().cancel);
         let token = CancelToken::linked(Arc::new(move || cancel.is_cancelled()));
         let limits = &self.host.settings.limits;
+        let offered = self.offered(roles);
         let keeps = arguments
             .get("id")
             .and_then(Value::as_str)
             .is_some_and(|id| !id.is_empty());
-        if !keeps {
-            return session.run(tool, arguments, limits, Some(&token));
+        let names_dataset = arguments.as_object().is_some_and(|args| {
+            args.values().any(|v| {
+                v.as_str()
+                    .is_some_and(|s| s.starts_with(ooxml_tools::datasets::DATASET_PREFIX))
+            })
+        });
+        if !keeps && !names_dataset {
+            return session.run_keeping(tool, arguments, limits, Some(&token), None, Some(&offered));
         }
         let mut datasets = CallDatasets::new();
         let mut context = self.context(None, date);
         let access = self.hand_datasets(&mut datasets, None, &mut context, &retry);
-        let mut result = session.run_keeping(tool, arguments, limits, Some(&token), Some(access.as_ref()));
+        let mut result = session.run_keeping(
+            tool,
+            arguments,
+            limits,
+            Some(&token),
+            Some(access.as_ref()),
+            Some(&offered),
+        );
         Self::datasets_back(access, &mut context, &mut datasets);
         if !result.is_error() {
             match self.finish_datasets(datasets) {

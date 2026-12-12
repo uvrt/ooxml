@@ -10,9 +10,18 @@ use ooxml_tools::close_matches;
 use serde_json::{Map, Value};
 
 /// The fields of a data tool's call that name columns: directly (`column`), as a list
-/// (`columns`, `group_by`), as items with a `column` (`where`, `sort`, `measures`), or as
+/// (`columns`, `group_by`), as items with a `column` (`where`, `right_where`, `sort`, `measures`), or as
 /// pairs (`on`).
-const NAMING: [&str; 7] = ["column", "columns", "group_by", "where", "sort", "measures", "on"];
+const NAMING: [&str; 8] = [
+    "column",
+    "columns",
+    "group_by",
+    "where",
+    "right_where",
+    "sort",
+    "measures",
+    "on",
+];
 
 /// The one column of `columns` named `asked` ignoring case, if exactly one is.
 pub(super) fn case_match(asked: &str, columns: &[String]) -> Option<String> {

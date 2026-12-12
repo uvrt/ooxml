@@ -1,7 +1,7 @@
 //! The host's `data` family: offered only with a data directory (a call refused naming the
 //! setting otherwise), exports registered by the application and queried by name, listed by
-//! `describe` without a host path, run alone (never in a batch), and the session's cancel
-//! reaching an import.
+//! `describe` without a host path, run alone (never in a batch), the session's cancel
+//! reaching an import, and refusals naming only the tools the session offers.
 //!
 //! Every name and figure here is made up.
 
@@ -304,4 +304,49 @@ fn describe_without_a_document_names_the_open_ones_and_with_one_is_unchanged() {
             .contains(r#""documents":[{"doc":"d1","kind":"pptx"}]"#),
         "{batch}"
     );
+}
+
+#[test]
+fn a_refusal_names_only_the_tools_the_session_offers() {
+    let scratch = Scratch::new();
+    let s = session_with(scratch.settings());
+    s.register_data("staff.csv", scratch.0.join("staff.csv"), RegisterOptions::default())
+        .unwrap();
+    let offered = s.offered(s.roles());
+    assert!(offered.offers("data_query") && offered.offers("describe"));
+    assert!(!offered.offers("xlsx_read"), "the host has no workbook tools");
+    let kept = call(
+        &s,
+        "data_group",
+        json!({"export": "staff.csv", "group_by": "dept", "id": "by_dept"}),
+    );
+    assert_eq!(kept["ok"], true, "{kept}");
+    // A dataset where an export goes: the call that kept it, no workbook tool named.
+    let reply = call(&s, "data_query", json!({"export": "d:by_dept"}));
+    assert!(!reply.to_string().contains("xlsx_"), "{reply}");
+    assert_eq!(reply["error"]["try_call"]["tool"], "data_group", "{reply}");
+    assert_eq!(
+        reply["error"]["try_call"]["arguments"],
+        json!({"export": "staff.csv", "group_by": ["dept"]}),
+        "{reply}"
+    );
+
+    // The application sends data_query alone: data_group is not offered, so the way out is
+    // the registered exports.
+    let scratch = Scratch::new();
+    let s = session_with(scratch.settings()).with_tools(Some(vec!["data_query".to_owned(), "own_tool".to_owned()]));
+    s.register_data("staff.csv", scratch.0.join("staff.csv"), RegisterOptions::default())
+        .unwrap();
+    let offered = s.offered(s.roles());
+    assert_eq!(offered.names().collect::<Vec<_>>(), ["data_query"]);
+    assert_eq!(
+        call(
+            &s,
+            "data_group",
+            json!({"export": "staff.csv", "group_by": "dept", "id": "by_dept"})
+        )["ok"],
+        true
+    );
+    let reply = call(&s, "data_query", json!({"export": "d:by_dept"}));
+    assert_eq!(reply["error"]["valid_options"], json!(["staff.csv"]), "{reply}");
 }
