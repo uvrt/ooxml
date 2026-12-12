@@ -144,6 +144,9 @@ impl Call<'_> {
             "{} opened with the default readings (data_open reads columns otherwise)",
             opened.export
         ));
+        if let Some(warning) = closed_warning(&opening.closed, self.session.limits().max_open) {
+            notes.push(warning);
+        }
         Ok(opened)
     }
 
@@ -188,35 +191,18 @@ impl Call<'_> {
             OpenError::NoMember { why, members } => {
                 ToolError::refusal(Refusal::NotFound, why, self.names_or_retry(members)).at(field)
             }
-            OpenError::TooManyMembers(members) => {
-                let first = members.first().cloned().unwrap_or_default();
-                ToolError::failure(
-                    Failure::Limit,
+            OpenError::Missing(name) => {
+                // The file is the application's to give again: the other exports would work.
+                let others: Vec<String> = self.session.registered().into_iter().filter(|n| *n != name).collect();
+                ToolError::refusal(
+                    Refusal::NotFound,
                     format!(
-                        "the zip has {} data exports; one open reads at most {}: name a member",
-                        members.len(),
-                        self.session.limits().max_members
+                        "{name}: its registered file is gone and no store of it is kept: \
+                         the application registers the file again"
                     ),
+                    self.names_or_retry(others),
                 )
-                .with_way_out(WayOut::call(self.with(&[], &[(field, Value::from(first))])))
                 .at(field)
-            }
-            OpenError::Full(close) => {
-                let oldest = close.first().cloned().unwrap_or_default();
-                ToolError::failure(
-                    Failure::Limit,
-                    format!(
-                        "{} exports are open, at most {}: close {} first",
-                        self.session.open_exports().len(),
-                        self.session.limits().max_open,
-                        close.join(", ")
-                    ),
-                )
-                .with_way_out(WayOut::call(TryCall {
-                    tool: "data_close".into(),
-                    arguments: Map::from_iter([("export".to_owned(), Value::from(oldest))]),
-                    fill: Vec::new(),
-                }))
             }
             OpenError::Archive(e @ crate::archive::ArchiveError::Limit { .. }) => {
                 ToolError::failure(Failure::Limit, e.to_string()).at(field)
@@ -581,6 +567,16 @@ impl Call<'_> {
             self.with(&["cursor"], &[("where", Value::from(kept))])
         }
     }
+}
+
+/// The warning naming the exports closed to make room, if any.
+pub(crate) fn closed_warning(closed: &[String], max_open: usize) -> Option<String> {
+    (!closed.is_empty()).then(|| {
+        format!(
+            "closed {} (least recently used: at most {max_open} exports are open); a later call reopens it from its store",
+            closed.join(", ")
+        )
+    })
 }
 
 /// `T`'s call: its arguments taken as meant, `run` given them and the notes.

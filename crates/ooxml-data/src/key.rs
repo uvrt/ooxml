@@ -19,6 +19,11 @@ impl ContentKey {
         format!("{}-f{FORMAT_VERSION}", self.hash.to_hex())
     }
 
+    /// The key whose [`ContentKey::hex`] is `hex`, if it is one.
+    pub(crate) fn from_hex(hex: &str) -> Option<Self> {
+        blake3::Hash::from_hex(hex).ok().map(|hash| Self { hash })
+    }
+
     /// The hash in hex, as a store's metadata keeps it.
     #[must_use]
     pub fn hex(&self) -> String {

@@ -58,7 +58,7 @@ pub struct Built {
 }
 
 /// Lets the build lock go when dropped (and the system does when the process dies).
-struct BuildLock(File);
+pub(crate) struct BuildLock(File);
 
 impl Drop for BuildLock {
     fn drop(&mut self) {
@@ -155,20 +155,15 @@ impl CacheDir {
                 origin: Origin::Reused,
             });
         }
-        let _lock = self.lock(key, cancel)?;
+        let _lock = self.lock(&format!("{}.lock", key.stem()), cancel)?;
         if let Some(store) = self.open(key)? {
             return Ok(Built {
                 store,
                 origin: Origin::Reused,
             });
         }
-        self.sweep(key)?;
-        let temp = self.root.join(format!(
-            "{}.{}-{}.tmp",
-            key.stem(),
-            std::process::id(),
-            NEXT_TEMP.fetch_add(1, Ordering::Relaxed)
-        ));
+        self.sweep(&format!("{}.", key.stem()))?;
+        let temp = self.temp_path(&key.stem());
         let written =
             StoreWriter::create(&temp, &key.hex(), source, &self.limits, self.codec).and_then(|mut writer| {
                 build(&mut writer)?;
@@ -188,9 +183,19 @@ impl CacheDir {
         })
     }
 
-    /// The build lock of `key`, waited for at most `build_wait`, or until `cancel`.
-    fn lock(&self, key: &ContentKey, cancel: Option<&CancelToken>) -> Result<BuildLock, DataError> {
-        let path = self.root.join(format!("{}.lock", key.stem()));
+    /// A new temporary file's path for the file `name`: `<name>.<pid>-<n>.tmp`.
+    pub(crate) fn temp_path(&self, name: &str) -> PathBuf {
+        self.root.join(format!(
+            "{name}.{}-{}.tmp",
+            std::process::id(),
+            NEXT_TEMP.fetch_add(1, Ordering::Relaxed)
+        ))
+    }
+
+    /// The lock file `name` (a store's `<key stem>.lock`, a source manifest's), waited for
+    /// at most `build_wait`, or until `cancel`.
+    pub(crate) fn lock(&self, name: &str, cancel: Option<&CancelToken>) -> Result<BuildLock, DataError> {
+        let path = self.root.join(name);
         let file = OpenOptions::new()
             .create(true)
             .truncate(false)
@@ -224,16 +229,15 @@ impl CacheDir {
         }
     }
 
-    /// Deletes the temporary files of `key`, left by builds whose process died (the caller holds
-    /// the lock, so no live build has one).
-    fn sweep(&self, key: &ContentKey) -> Result<(), DataError> {
-        let prefix = format!("{}.", key.stem());
+    /// Deletes the temporary files named `<prefix>...tmp`, left by writers whose process died
+    /// (the caller holds their lock, so no live writer has one).
+    pub(crate) fn sweep(&self, prefix: &str) -> Result<(), DataError> {
         let entries = std::fs::read_dir(&self.root).map_err(|e| DataError::io(&self.root, e))?;
         for entry in entries {
             let entry = entry.map_err(|e| DataError::io(&self.root, e))?;
             let name = entry.file_name();
             let name = name.to_string_lossy();
-            if name.starts_with(&prefix) && name.ends_with(".tmp") {
+            if name.starts_with(prefix) && name.ends_with(".tmp") {
                 match std::fs::remove_file(entry.path()) {
                     Err(e) if e.kind() != ErrorKind::NotFound => return Err(DataError::io(&entry.path(), e)),
                     _ => {}

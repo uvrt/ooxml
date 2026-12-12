@@ -252,6 +252,11 @@ impl Table {
         })
     }
 
+    /// The id its chunks are cached under ([`ChunkCache`]).
+    pub(crate) fn id(&self) -> u64 {
+        self.id
+    }
+
     /// The table's name: [`format::ROOT`], or a child's path (`root.rules`).
     #[must_use]
     pub fn name(&self) -> &str {

@@ -844,21 +844,31 @@ class HostedSession(Session):
 
     # -- blobs and outputs -----------------------------------------------------------------------
 
-    def register_data(self, name: str, path: Any, *, locale: Any = None) -> None:
+    def register_data(self, name: str, path: Any, key: str | None = None, *, locale: Any = None) -> None:
         """Register the export at ``path`` (a CSV, TSV, JSON or NDJSON file, or a zip of
         them) under ``name``, which the data tools (:mod:`.data`) name it by; the model never
-        sees ``path``.  ``locale`` -- a BCP 47 tag (``"nl-BE"``, its decimal mark and date
-        order from the CLDR) or an :class:`ooxml_common.locales.Locale` -- is the user's
-        locale for this export alone: it settles its columns that read both ways, where the
-        export itself does not; the session's locale stays its documents'.  ``None``: the
-        session's.  A name registered again names the new file and closes its open
-        exports.  ``ArgumentError`` (a ``ValueError``): the toolbox has no ``data_dir``, a
-        name that is not one (empty, past 200 characters, or holding ``/``), a file that
-        cannot be read, a tag whose ways are not known (the message names the known ones)."""
+        sees ``path``.  A name registered again names the new file and closes its open
+        exports.
+
+        ``key``: the SHA-256 hex digest the application holds for the file's bytes (the file
+        at ``path`` as given: a ``.zst`` or zip is keyed as that file).  It is trusted, never
+        checked: a store built from a file registered with this key opens from ``data_dir``
+        without reading the file, even with the file gone; a wrong key opens that key's
+        stores.  Without a key, each open reads the file to find its store.
+
+        ``locale`` -- a BCP 47 tag (``"nl-BE"``, its decimal mark and date order from the
+        CLDR) or an :class:`ooxml_common.locales.Locale` -- is the user's locale for this
+        export alone: it settles its columns that read both ways, where the export itself
+        does not; the session's locale stays its documents'.  ``None``: the session's.
+
+        ``ArgumentError`` (a ``ValueError``): the toolbox has no ``data_dir``, a name that is
+        not one (empty, past 200 characters, or holding ``/``), a key that is not 64 hex
+        digits, without a key a file that cannot be read, a tag whose ways are not known (the
+        message names the known ones)."""
         import os
 
         try:
-            self.rust.register_data(name, os.fspath(path), locale=locale)
+            self.rust.register_data(name, os.fspath(path), key, locale=locale)
         except ValueError as exc:
             raise ArgumentError(str(exc)) from None
 

@@ -215,7 +215,10 @@ fn a_registered_locale_settles_its_own_export_only() {
         std::fs::write(scratch.0.join(name), ambiguous).unwrap();
     }
     let nl = ooxml_tools_data::locales::for_import("nl-BE").unwrap();
-    let own = RegisterOptions { locale: Some(nl) };
+    let own = RegisterOptions {
+        locale: Some(nl),
+        ..RegisterOptions::default()
+    };
     s.register_data("be.csv", scratch.0.join("be.csv"), own).unwrap();
     s.register_data("plain.csv", scratch.0.join("plain.csv"), RegisterOptions::default())
         .unwrap();
