@@ -341,6 +341,20 @@ fn with_widths(sheet: &Value, widths: &Widths, shown: usize) -> Value {
     Value::Object(item)
 }
 
+/// An Excel table's own AutoFilter, as `out` (its item) says it (round 63): `autofilter:
+/// false` where it has none, `filtered` while it has criteria.
+fn table_filter(found: &Found, out: &mut Map<String, Value>) {
+    match found.filter {
+        Some((false, _)) => {
+            out.insert("autofilter".into(), Value::Bool(false));
+        }
+        Some((true, true)) => {
+            out.insert("filtered".into(), Value::Bool(true));
+        }
+        _ => {}
+    }
+}
+
 /// A region as the catalogue shows it, `shown` of its columns summarised (0.1's `_region`).
 fn region(found: &Found, level: &Level, shown: usize) -> Value {
     let region = &found.region;
@@ -367,6 +381,7 @@ fn region(found: &Found, level: &Level, shown: usize) -> Value {
     if region.totals_rows > 0 {
         out.insert("totals_rows".into(), Value::from(region.totals_rows));
     }
+    table_filter(found, &mut out);
     if let Some((capacity, free)) = capacity(region) {
         out.insert("capacity".into(), Value::from(capacity));
         out.insert("free".into(), Value::from(free));

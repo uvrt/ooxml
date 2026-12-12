@@ -12,6 +12,7 @@ mod host_batch_tracking;
 mod host_goldens;
 mod host_min_text_size;
 mod host_read_batch;
+mod host_read_cells;
 mod metafile_cases;
 mod named_cuts;
 mod number_text;

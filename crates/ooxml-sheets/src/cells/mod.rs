@@ -31,6 +31,7 @@ use crate::address::names::{cell_parts, column_number, number};
 use crate::address::{MAX_COLUMN, MAX_ROW};
 use crate::book::{decode_xstring, format_language, on, Cache, FormatKind, NumberFormat, SheetEntry, Styles};
 use crate::items::{is_main, local};
+use crate::protection::Allowance;
 use crate::redact::Redaction;
 use crate::store::{
     CellRef, FormulaKind, FormulaRef, InlineRun, Item, Kind, RowView, RUN_BOLD, RUN_ITALIC, RUN_STRIKE,
@@ -239,6 +240,15 @@ pub struct SheetFacts {
     pub validations: Vec<Validation>,
     /// Its `sheetProtection` turns protection on (`sheet`).
     pub protected: bool,
+    /// What its protection still allows, in [`Allowance::ALL`]'s order (empty while it is not
+    /// protected). Never the password: [`SheetFacts::password`] says only whether there is one.
+    pub allowed: Vec<Allowance>,
+    /// Its protection has a password (a hash, or the legacy `password`).
+    pub password: bool,
+    /// Its own AutoFilter's area, where it reads as one (round 63).
+    pub auto_filter: Option<Area>,
+    /// Its own AutoFilter has criteria (a `filterColumn` with a filter in it).
+    pub filtering: bool,
     /// A cell names a shared string the table lacks (it reads as no value, until a string
     /// added to the table gives it one).
     pub strings_missing: bool,
@@ -1125,6 +1135,16 @@ fn note_fact(element: &Element, facts: &mut SheetFacts) {
         "dataValidations" | "extLst" => validations_in(element, &mut facts.validations),
         "sheetProtection" if is_main(element, "sheetProtection") => {
             facts.protected = on(element.attribute(None, "sheet"));
+            if facts.protected {
+                facts.allowed = Allowance::ALL.into_iter().filter(|a| a.allowed_by(element)).collect();
+                facts.password = ["hashValue", "password"]
+                    .iter()
+                    .any(|name| element.attribute(None, name).is_some_and(|v| !v.trim().is_empty()));
+            }
+        }
+        "autoFilter" if is_main(element, "autoFilter") => {
+            facts.auto_filter = element.attribute(None, "ref").and_then(|r| Area::parse(r).ok());
+            facts.filtering = has_criteria(element);
         }
         "cols" if is_main(element, "cols") => {
             for col in element.child_elements().filter(|c| is_main(c, "col")) {
@@ -1135,6 +1155,16 @@ fn note_fact(element: &Element, facts: &mut SheetFacts) {
         }
         _ => {}
     }
+}
+
+/// Whether an `autoFilter` (a sheet's or a table's) has criteria: a `filterColumn` holding
+/// a filter, not only a button setting.
+#[must_use]
+pub fn has_criteria(auto_filter: &Element) -> bool {
+    auto_filter
+        .child_elements()
+        .filter(|c| local(c) == "filterColumn")
+        .any(|column| column.child_elements().next().is_some())
 }
 
 /// A `col`'s own width: `customWidth` on, a `width`, not hidden, its columns within the grid.

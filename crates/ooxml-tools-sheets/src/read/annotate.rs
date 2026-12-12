@@ -8,7 +8,7 @@
 use crate::call::BookCall;
 use ooxml_sheets::book::Comment;
 use ooxml_sheets::source::Link;
-use ooxml_sheets::Cell;
+use ooxml_sheets::{Area, Cell};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 
@@ -75,6 +75,35 @@ impl Annotations {
                     && (area.first.column..=area.last.column).contains(&cell.column)
             })
             .map(|(_, link)| link)
+    }
+
+    /// The cells of `sheet` (as an address writes it) inside `within` that hold a comment or
+    /// a link, in reading order: a link over several cells by the first of them inside
+    /// `within`.
+    pub(crate) fn cells(&self, sheet: &str, within: Area) -> Vec<Cell> {
+        let rows = within.first.row..=within.last.row;
+        let columns = within.first.column..=within.last.column;
+        let inside = |cell: &Cell| rows.contains(&cell.row) && columns.contains(&cell.column);
+        let mut out: Vec<Cell> = self
+            .comments
+            .keys()
+            .chain(self.links.keys())
+            .filter(|(written, cell)| written == sheet && inside(cell))
+            .map(|(_, cell)| *cell)
+            .collect();
+        for (written, link) in &self.spans {
+            let area = link.link.area;
+            let first = Cell {
+                row: area.first.row.max(within.first.row),
+                column: area.first.column.max(within.first.column),
+            };
+            if written == sheet && first.row <= area.last.row && first.column <= area.last.column && inside(&first) {
+                out.push(first);
+            }
+        }
+        out.sort_by_key(|c| (c.row, c.column));
+        out.dedup();
+        out
     }
 
     /// `out` (a cell at `place`) with its comment and link, their texts cut at `cap`;

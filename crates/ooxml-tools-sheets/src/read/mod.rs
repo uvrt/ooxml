@@ -33,6 +33,7 @@
 //! Must not: change the workbook; give cell content in a summary or an error.
 
 mod annotate;
+mod beyond;
 pub(crate) mod catalogue;
 mod compare;
 mod dataset;
@@ -66,6 +67,7 @@ use crate::args::XlsxRead;
 use crate::call::{Asked, BookCall};
 use crate::refusals::source_error_or;
 use annotate::Annotations;
+use beyond::Beyond;
 use found::Found;
 use ooxml_base::Cancel;
 use ooxml_sheets::address::{parse_address, Address, InvalidAddress, Row, Selection, Span, TableAddress};
@@ -179,9 +181,14 @@ fn read(
     let at = start(call, args, found, total, width)?;
     let mut notes: Vec<String> = found.notes.clone();
     notes.extend(held.and_then(|held| rows_for_cells(call, held)));
-    let (mut data, names_cut) = head(call, args, found, (chars, at == At::default()), held)?;
+    let first = at == At::default();
+    let (mut data, names_cut) = head(call, args, found, (chars, first), held)?;
+    let annotations = annotations(call, args, found)?;
+    let merges = args.merges == Some(true);
+    let beyond = past_values(call, args, found, &annotations, first)?;
     if found.area.is_none() && found.rows.as_ref().is_none_or(Vec::is_empty) {
         let mut done = Done::new(format!("{}: no cells to read", found.label));
+        beyond.give(&mut data);
         done.data = Some(Value::Object(data));
         done.total = Some(0);
         done.warnings = notes;
@@ -190,16 +197,15 @@ fn read(
     let page = Page::of(found, at.row, rows_limit);
     let arguments = given(call.asked());
     let mut room = data.clone();
-    let merges = args.merges == Some(true);
     room.extend(found.extras(call, &page.areas, merges)?);
     room.insert("cut".into(), cut_room(&arguments));
+    beyond.room(&mut room);
     let budget = big(chars)
         - big(MARGIN)
         - big(size(&Value::Object(room)))
         - big(summary(&found.label, 1, total, total, true).chars().count());
     let cap = wanted(args.text_chars).or(if page.single { None } else { Some(TEXT_SHOWN) });
     let withheld = found.withheld(call);
-    let annotations = annotations(call, args, found)?;
     let giving = Giving {
         withheld: &withheld,
         formulas: args.formulas == Some(true),
@@ -227,6 +233,7 @@ fn read(
     if let Some(cut) = cut {
         data.insert("cut".into(), cut);
     }
+    beyond.give(&mut data);
     let shown = filled.shown.len();
     let mut done = Done::new(summary(
         &found.label,
@@ -240,6 +247,26 @@ fn read(
     done.next_cursor = next_cursor;
     done.warnings = notes;
     Ok(done)
+}
+
+/// What a first page gives past the values of a sheet's range ([`beyond`]); nothing on a
+/// later page.
+fn past_values(
+    call: &BookCall<'_>,
+    args: &XlsxRead,
+    found: &Found<'_>,
+    annotations: &Annotations,
+    first: bool,
+) -> Result<Beyond, ToolError> {
+    if !first {
+        return Ok(Beyond::default());
+    }
+    let cap = args
+        .text_chars
+        .and_then(|n| usize::try_from(n).ok())
+        .filter(|n| *n > 0)
+        .or(Some(TEXT_SHOWN));
+    Beyond::of(call, found, annotations, (args.merges == Some(true), cap))
 }
 
 /// The call's arguments given (none null): what `cut.text.call` repeats.
