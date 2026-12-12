@@ -20,7 +20,7 @@ use ooxml_sheets::address::{
 use ooxml_sheets::book::SheetEntry;
 use ooxml_sheets::cells::{read_cells_hiding, ColumnWidth, Hiding, SheetFacts, TypedCell};
 use ooxml_sheets::config::WritePolicy;
-use ooxml_sheets::source::{read_region, Block, Region, SourceError, SourceErrorKind, TableCells};
+use ooxml_sheets::source::{read_region, Block, Region, RegionKind, SourceError, SourceErrorKind, TableCells};
 use ooxml_sheets::widths::{digit_known, digit_width, shown_width};
 use ooxml_sheets::{Area, Cell};
 use ooxml_tools::ToolError;
@@ -50,6 +50,9 @@ pub(super) struct Found {
     pub(super) stats: Vec<Map<String, Value>>,
     /// Its first rows, each value as a read gives it (`None`: blank).
     pub(super) samples: Vec<Vec<Sampled>>,
+    /// An Excel table's own AutoFilter: whether it has one, and whether it has criteria
+    /// (round 63); `None` for any other region.
+    pub(super) filter: Option<(bool, bool)>,
 }
 
 /// A sample's value: its type and value.
@@ -325,6 +328,9 @@ fn sheet_item(call: &BookCall<'_>, sheet: &SheetEntry) -> Result<(Value, Option<
     };
     if protected {
         out.insert("protected".into(), Value::Bool(true));
+        if let Some(facts) = &facts {
+            protection(&mut out, facts);
+        }
     }
     if sheet.kind.as_deref() != Some("worksheet") {
         out.insert("type".into(), sheet.kind.as_deref().map_or(Value::Null, Value::from));
@@ -335,9 +341,30 @@ fn sheet_item(call: &BookCall<'_>, sheet: &SheetEntry) -> Result<(Value, Option<
             .and_then(|a| a.reference().ok())
             .map_or(Value::Null, Value::from);
         out.insert("used".into(), used);
+        if let Some(reference) = facts.auto_filter.and_then(|a| a.reference().ok()) {
+            out.insert("autofilter".into(), Value::from(reference));
+            if facts.filtering {
+                out.insert("filtered".into(), Value::Bool(true));
+            }
+        }
     }
     hidden_lines(&mut out, &hiding);
     Ok((Value::Object(out), facts, problems))
+}
+
+/// A protected sheet's protection as `xlsx_manage_sheets protect` takes it back (round 63,
+/// R3.4): `allow`, in its words, and `password` where there is one. Never the hash.
+fn protection(out: &mut Map<String, Value>, facts: &SheetFacts) {
+    let allow: Vec<Value> = facts
+        .allowed
+        .iter()
+        .filter_map(|a| crate::edit::manage_sheets::allow_named(a.attribute()))
+        .map(Value::from)
+        .collect();
+    out.insert("allow".into(), Value::Array(allow));
+    if facts.password {
+        out.insert("password".into(), Value::Bool(true));
+    }
 }
 
 /// The sheet's hidden rows and columns, as whole-row and whole-column ranges (`3:3`, `B:D`),
@@ -580,11 +607,21 @@ fn found(call: &BookCall<'_>, region: Region) -> Result<Found, ToolError> {
         };
         (stats, keys, samples(call, &cells, shown))
     };
+    let filter = if region.kind == RegionKind::Table {
+        let tables = call.book.tables().map_err(|e| read_error(call, SourceError::from(e)))?;
+        tables
+            .iter()
+            .find(|t| t.name == region.name)
+            .map(|t| (t.auto_filter.is_some(), t.filtering))
+    } else {
+        None
+    };
     Ok(Found {
         region,
         keys,
         stats,
         samples,
+        filter,
     })
 }
 

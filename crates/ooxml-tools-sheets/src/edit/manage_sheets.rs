@@ -225,7 +225,7 @@ fn allowance(allow: ManageSheetsAllow) -> Allowance {
 
 /// The `allow` value that keeps the protection attribute `attribute` allowed
 /// (`autoFilter`: `autofilter`), for a refusal's way out.
-pub(super) fn allow_named(attribute: &str) -> Option<&'static str> {
+pub(crate) fn allow_named(attribute: &str) -> Option<&'static str> {
     ManageSheetsAllow::VALUES
         .iter()
         .filter_map(|value| ManageSheetsAllow::from_str_value(value))

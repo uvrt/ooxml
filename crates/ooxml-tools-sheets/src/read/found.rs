@@ -224,6 +224,18 @@ impl<'c> Found<'c> {
         matches!(self.source, Source::Sheet(..))
     }
 
+    /// A sheet's range read clipped to its used range: the sheet, as an address writes it,
+    /// the range asked for and the area read (`None`: no values); `None` for any other read.
+    pub(super) fn past_values(&self) -> Option<(&'c SheetEntry, &str, Area, Option<Area>)> {
+        match &self.source {
+            Source::Sheet(sheet, written) => {
+                let whole = self.whole?;
+                (self.area != Some(whole)).then_some((*sheet, written.as_str(), whole, self.area))
+            }
+            Source::Table(_) => None,
+        }
+    }
+
     /// The target's rows, and the cells of a row.
     pub(super) fn extent(&self) -> (usize, usize) {
         let span = |a: u32, b: u32| usize::try_from(b - a + 1).unwrap_or(0);

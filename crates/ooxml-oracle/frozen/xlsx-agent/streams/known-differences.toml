@@ -233,6 +233,33 @@ fields = ["result.data.sheets[0].hidden_rows", "result.data.sheets[0].hidden_row
 cause = "round 61 (r61-merge): describe lists the sheet's hidden rows and columns, which the workbook has and 0.1 did not report"
 
 [[difference]]
+decision = "xlsx-describe-protection-filters-2026-12-12"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_describe_names_xlsx_profile_for_what_it_cut#1"
+at = 3
+tool = "describe"
+fields = ["result.data.sheets[2].allow"]
+cause = "round 63 (r63-xread): describe lists the protected sheet's allow list, which 0.1 did not report"
+
+[[difference]]
+decision = "xlsx-describe-protection-filters-2026-12-12"
+stream = "tests/test_tools"
+case = "test_tools::test_open_describe_close_through_a_toolbox#1"
+at = 3
+tool = "describe"
+fields = ["result.data.sheets[1].allow"]
+cause = "round 63 (r63-xread): describe lists the protected sheet's allow list, which 0.1 did not report"
+
+[[difference]]
+decision = "xlsx-describe-protection-filters-2026-12-12"
+stream = "tests/test_tools"
+case = "test_tools::test_the_largest_fixtures_describe_is_within_its_bounds#1"
+at = 3
+tool = "describe"
+fields = ["result.data.sheets[2].allow"]
+cause = "round 63 (r63-xread): describe lists the protected sheet's allow list, which 0.1 did not report"
+
+[[difference]]
 decision = "xlsx-write-cap-setting-2026-12-12"
 stream = "tests/test_set_cells"
 case = "test_set_cells::test_xlsx_set_cells_takes_at_most_5000_cells#1"

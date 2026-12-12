@@ -42,6 +42,8 @@ pub struct Table {
     pub totals: Vec<Option<String>>,
     /// The AutoFilter's `ref`.
     pub auto_filter: Option<Area>,
+    /// The AutoFilter has criteria (round 63).
+    pub filtering: bool,
     /// The `tableType` (`worksheet` when absent).
     pub kind: String,
     /// What is odd, by code and address, each once, in the order met.
@@ -89,10 +91,13 @@ pub(crate) fn read_table(
     if area.is_none() {
         flag(&mut flags, "bad_ref", written_sheet);
     }
-    let (mut names, mut totals, mut auto_filter) = (Vec::new(), Vec::new(), None);
+    let (mut names, mut totals, mut auto_filter, mut filtering) = (Vec::new(), Vec::new(), None, false);
     for child in root.child_elements() {
         match local(child) {
-            "autoFilter" => auto_filter = child.attribute(None, "ref").and_then(area_of),
+            "autoFilter" => {
+                auto_filter = child.attribute(None, "ref").and_then(area_of);
+                filtering = crate::cells::has_criteria(child);
+            }
             "tableColumns" => {
                 for column in child.child_elements().filter(|c| local(c) == "tableColumn") {
                     let text = decode_xstring(column.attribute(None, "name").unwrap_or_default());
@@ -141,6 +146,7 @@ pub(crate) fn read_table(
         columns,
         totals,
         auto_filter,
+        filtering,
         kind: kind.to_owned(),
         flags,
     })

@@ -846,6 +846,43 @@ impl PyHostSession {
         Ok((text, files, app))
     }
 
+    /// Every cell of `target` in the workbook `doc`, whole, over `xlsx_read`'s pages
+    /// (`HostSession::read_cells`), with `options` (JSON text: the read's other arguments),
+    /// stopping after `max_rows` rows where given, as `roles` for `context` as [`Self::call`]
+    /// takes them: `(the answer's JSON text, None)`, or `(None, the refusal's JSON text)`.
+    /// Made with the interpreter lock released.
+    ///
+    /// # Errors
+    /// `KeyError` for a document not open; `ValueError` for options that are not a JSON
+    /// object, or roles the session does not hold.
+    #[pyo3(signature = (doc, target, options = None, *, max_rows = None, roles = None, context = None))]
+    #[allow(clippy::too_many_arguments)] // the binding's keywords, as call's
+    fn read_cells(
+        &self,
+        py: Python<'_>,
+        doc: &str,
+        target: &str,
+        options: Option<&str>,
+        max_rows: Option<usize>,
+        roles: Option<Vec<String>>,
+        context: Option<&str>,
+    ) -> PyResult<(Option<String>, Option<String>)> {
+        self.doc(doc)?;
+        let options = object_of(options, "options")?;
+        let how = CallAs {
+            roles: roles.map(roles_of).transpose()?,
+            context: Some(object_of(context, "context")?).filter(|c| !c.is_empty()),
+            date: None,
+        };
+        let session = &self.inner;
+        Ok(
+            match py.detach(|| session.read_cells(doc, target, &options, max_rows, &how)) {
+                Ok(answer) => (Some(compact(&answer)), None),
+                Err(error) => (None, Some(compact(&error.to_json()))),
+            },
+        )
+    }
+
     /// The files tools saved since the last take, each `(name, format, doc, bytes,
     /// validate, state)`; with `keep`, kept to be taken later.
     #[pyo3(signature = (*, keep = false))]
