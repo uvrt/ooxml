@@ -214,7 +214,7 @@ const META_EXPANDED: &str = "ooxml-data.expanded";
 const FIELD_HEADER: &str = "ooxml-data.header";
 /// The bytes of fields the chunks of all tables hold before the largest is written,
 /// whatever its rows. A chunk's text takes about three times its bytes while it is built
-/// and written (the builder's growth, Arrow IPC's encoded body): 16 MiB keeps an import's
+/// and written (its arrays' growth, Arrow IPC's encoded body): 16 MiB keeps an import's
 /// peak under the team's 64 MB build budget with a long text column, such as a CSV column of
 /// JSON kept as text (round 62; 64 MiB let a 65,536-row chunk of it reach 59 MB in CI).
 pub(crate) const CHUNK_BYTES: usize = 16 << 20;
