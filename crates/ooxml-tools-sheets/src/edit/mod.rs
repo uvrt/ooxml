@@ -12,7 +12,7 @@ mod dated;
 mod format;
 mod guards;
 mod keys;
-mod manage_sheets;
+pub(crate) mod manage_sheets;
 mod properties;
 mod rows_columns;
 mod set_cells;

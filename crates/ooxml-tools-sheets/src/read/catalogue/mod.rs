@@ -367,6 +367,15 @@ fn region(found: &Found, level: &Level, shown: usize) -> Value {
     if region.totals_rows > 0 {
         out.insert("totals_rows".into(), Value::from(region.totals_rows));
     }
+    match found.filter {
+        Some((false, _)) => {
+            out.insert("autofilter".into(), Value::Bool(false));
+        }
+        Some((true, true)) => {
+            out.insert("filtered".into(), Value::Bool(true));
+        }
+        _ => {}
+    }
     if let Some((capacity, free)) = capacity(region) {
         out.insert("capacity".into(), Value::from(capacity));
         out.insert("free".into(), Value::from(free));
