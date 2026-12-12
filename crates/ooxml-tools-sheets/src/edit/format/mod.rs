@@ -36,6 +36,7 @@ use ooxml_sheets::address::{
 };
 use ooxml_sheets::book::SheetEntry;
 use ooxml_sheets::policy::{Allowed, PolicyError};
+use ooxml_sheets::source::Region;
 use ooxml_sheets::write::{BorderLine, BorderSides, CellFormats, Edges, FontSpec, FormatSpec};
 use ooxml_sheets::{Area, Cell, WorkbookWriter, MAX_COLUMN, MAX_ROW, SML_NS};
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
@@ -656,6 +657,42 @@ fn targets<'h>(head: &Head<'h>, given: &[String], spans: &[Span], problems: &mut
     out
 }
 
+/// The data cells of the column `name` of `region` (header and totals rows aside); `None`,
+/// its problem noted, where it has no such column or no data rows.
+fn table_column(region: &Region, name: &str, shown: &str, problems: &mut Problems) -> Option<Area> {
+    let area = region.area;
+    let folded = casefold(name);
+    let at = region
+        .columns
+        .iter()
+        .position(|c| casefold(c) == folded)
+        .or_else(|| region.headers.iter().position(|h| casefold(h) == folded));
+    let Some(at) = at else {
+        let names: Vec<&str> = region.columns.iter().take(20).map(String::as_str).collect();
+        problems.add(
+            "bad_target",
+            shown,
+            format!("no column {}; columns: {}", repr_str(name), names.join(", ")),
+        );
+        return None;
+    };
+    let first = area.first.row + region.header_rows;
+    let last = area.last.row.saturating_sub(region.totals_rows);
+    if last < first {
+        problems.add(
+            "bad_target",
+            shown,
+            "the table has no data rows: give t:<table>/header or the whole table",
+        );
+        return None;
+    }
+    let column = area.first.column + u32::try_from(at).unwrap_or(0);
+    Some(Area {
+        first: Cell { row: first, column },
+        last: Cell { row: last, column },
+    })
+}
+
 /// The forms a table target takes, as a refusal lists them.
 const TABLE_FORMS: &str =
     "t:Orders (the whole table), t:Orders/header (its header row) or t:Orders[Qty] (a column's data cells)";
@@ -717,39 +754,7 @@ fn table_target<'h>(head: &Head<'h>, table: &TableAddress, shown: &str, problems
                 TablePick::Header,
             )
         }
-        (None, Some(Column::Name(name))) => {
-            let folded = casefold(name);
-            let at = region
-                .columns
-                .iter()
-                .position(|c| casefold(c) == folded)
-                .or_else(|| region.headers.iter().position(|h| casefold(h) == folded));
-            let Some(at) = at else {
-                let names: Vec<&str> = region.columns.iter().take(20).map(String::as_str).collect();
-                problems.add(
-                    "bad_target",
-                    shown,
-                    format!("no column {}; columns: {}", repr_str(name), names.join(", ")),
-                );
-                return None;
-            };
-            let first = area.first.row + region.header_rows;
-            let last = area.last.row.saturating_sub(region.totals_rows);
-            if last < first {
-                problems.add(
-                    "bad_target",
-                    shown,
-                    "the table has no data rows: give t:<table>/header or the whole table",
-                );
-                return None;
-            }
-            let column = area.first.column + u32::try_from(at).unwrap_or(0);
-            let picked = Area {
-                first: Cell { row: first, column },
-                last: Cell { row: last, column },
-            };
-            (picked, TablePick::Column)
-        }
+        (None, Some(Column::Name(name))) => (table_column(&region, name, shown, problems)?, TablePick::Column),
         _ => {
             problems.add("bad_target", shown, format!("xlsx_format takes {TABLE_FORMS}"));
             return None;

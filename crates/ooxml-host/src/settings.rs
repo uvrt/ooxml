@@ -29,7 +29,7 @@ pub const LIMIT_FIELDS: &[&str] = &[
     "max_images_per_call",
     "max_image_edge",
     "max_cells_per_write",
-    "max_slides_per_render",
+    "max_pages_per_render",
     "image_budget",
     "image_budget_per_round",
     "image_cache_bytes",
@@ -110,7 +110,7 @@ impl HostSettings {
             "max_images_per_call" => self.limits.images_per_call = count()?,
             "max_image_edge" => self.limits.image_edge = value.as_i64().ok_or_else(bad)?,
             "max_cells_per_write" => self.limits.cells_per_write = count()?,
-            "max_slides_per_render" => self.limits.slides_per_render = count()?,
+            "max_pages_per_render" => self.limits.pages_per_render = count()?,
             "image_budget" => self.image_budget = optional()?,
             "image_budget_per_round" => self.image_budget_per_round = optional()?,
             "image_cache_bytes" => self.image_cache_bytes = Some(bytes()?),
@@ -143,10 +143,10 @@ mod tests {
         assert_eq!(settings.image_budget, None);
         assert_eq!(settings.batch_timeout, Duration::from_millis(500));
         assert_eq!(settings.documents.max_documents, 2);
-        let raised = json!({"max_cells_per_write": 250_000, "max_slides_per_render": 12});
+        let raised = json!({"max_cells_per_write": 250_000, "max_pages_per_render": 12});
         assert!(settings.take_limits(raised.as_object().unwrap()).unwrap().is_empty());
         assert_eq!(
-            (settings.limits.cells_per_write, settings.limits.slides_per_render),
+            (settings.limits.cells_per_write, settings.limits.pages_per_render),
             (250_000, 12)
         );
         let decks = json!({"version_cache_bytes": 1024});

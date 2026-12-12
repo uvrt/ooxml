@@ -27,21 +27,21 @@ pub struct Limits {
     /// model's default, which an application's session may raise (round 63, R3.9; the
     /// host's `max_cells_per_write`). A call over it is refused whole, nothing written.
     pub cells_per_write: usize,
-    /// The slides one `render` draws at most (the host's `max_slides_per_render`); a sheet
-    /// tiles more into one image.
-    pub slides_per_render: usize,
+    /// The pages one `render` draws at most (a deck's slides; the host's
+    /// `max_pages_per_render`); a sheet tiles more into one image.
+    pub pages_per_render: usize,
 }
 
 impl Limits {
     /// The defaults (24,000 characters, 50 items, 4 images of at most 2,576 pixels), as
-    /// docx-agent's `Limits()`; 5,000 cells a write and 4 slides a render, the model's.
+    /// docx-agent's `Limits()`; 5,000 cells a write and 4 pages a render, the model's.
     pub const DEFAULT: Self = Self {
         result_chars: MAX_RESULT_CHARS,
         list_items: 50,
         images_per_call: 4,
         image_edge: 2576,
         cells_per_write: 5_000,
-        slides_per_render: 4,
+        pages_per_render: 4,
     };
 
     /// `count` images more refused (`limit`) where they pass the call's limit -- a call's

@@ -1550,3 +1550,13 @@ while each round stays bounded. `session.images_remaining()` says what is left, 
 `limit` error names the budget (`details.budget`: `session` or `round`). The default stays
 40 per session and no per-round cap: no measurement says what a better number is, and what
 a round is (a user message, a task) only the application knows.
+
+**Per-call caps the application may raise** (round 63). The model's defaults stay; an
+application that does large work itself raises them for its own session
+(`toolbox.session(limits=Limits(max_cells_per_write=250_000, max_pages_per_render=12))`), and
+a refusal over one names it (`details.setting`, with `limit` and `given`).
+
+| Limit | Default | Per format |
+| --- | --- | --- |
+| `max_cells_per_write` | 5,000 | workbooks: the cells one `xlsx_set_cells` or `xlsx_write_table` call writes; a call over it, or with any cell refused, writes nothing |
+| `max_pages_per_render` | 4 | the pages one `render` draws: a deck's slides (a `sheet` tiles more into one image) |

@@ -1,1 +1,1 @@
-- `Limits.max_cells_per_write` (5,000) and `Limits.max_slides_per_render` (4): the model's defaults, which an application's session may raise. A write over the limit, or with any cell refused, is refused whole: nothing is written.
+- `Limits.max_cells_per_write` (5,000) and `Limits.max_pages_per_render` (4): the model's defaults, which an application's session may raise. A write over the limit, or with any cell refused, is refused whole: nothing is written.
