@@ -41,9 +41,7 @@ from __future__ import annotations
 from types import MappingProxyType
 from typing import Any, Mapping, NamedTuple
 
-import ooxml_core
-
-from .hosted import data_tool_names, tool_of, tool_specs
+from .hosted import data_locales, data_tool_names, tool_of, tool_specs
 from .prompts import DATA as PROMPT
 
 
@@ -74,10 +72,11 @@ class DataLocale(NamedTuple):
 #: The locales whose tag alone gives the data tools a user's locale
 #: (``Toolbox(locale="nl-BE")``, ``register_data(..., locale=...)``), in tag order: the
 #: Rust table's own (``ooxml_data::locales::KNOWN``), never a copy.
-LOCALES: tuple[DataLocale, ...] = tuple(DataLocale(*known) for known in ooxml_core.data_locales())
+_KNOWN, _LANGUAGES = data_locales()
+LOCALES: tuple[DataLocale, ...] = tuple(DataLocale(*known) for known in _KNOWN)
 
 #: A bare language's tag among :data:`LOCALES`' (``"nl"``: ``"nl-NL"``), as CLDR's default
 #: region gives it.
-LANGUAGES: Mapping[str, str] = MappingProxyType(dict(ooxml_core.data_languages()))
+LANGUAGES: Mapping[str, str] = MappingProxyType(dict(_LANGUAGES))
 
 __all__ = ["LANGUAGES", "LOCALES", "NAMES", "PROMPT", "TOOLS", "DataLocale"]

@@ -98,6 +98,15 @@ def data_tool_names() -> tuple[str, ...]:
     return tuple(spec["name"] for spec in tool_specs("data"))
 
 
+def data_locales() -> tuple[list[tuple[str, str, str, str]], list[tuple[str, str]]]:
+    """The locales the data tools know by tag alone, from the Rust table
+    (``ooxml_data::locales``): ``(tag, decimal, group, date_order)`` each, in tag order; and
+    each bare language's tag among them, ``(language, tag)``."""
+    import ooxml_core
+
+    return ooxml_core.data_locales(), ooxml_core.data_languages()
+
+
 def check_settings(check: str, settings: Mapping[str, Any], **keywords: Any) -> None:
     """A format's settings (``settings``, JSON-able) checked for their form by the Rust core's
     function ``check`` (a format library's, by name), with ``keywords``; the core's
