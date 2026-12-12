@@ -203,6 +203,85 @@ fn drop_svg(blip: &mut Owned) {
     }
 }
 
+/// A shape's picture fill of the image `embed`, stretched over its frame, as PowerPoint keeps
+/// one (`crates/ooxml-oracle/powerpoint/observations/media-fill.json`, `Stretched`: saved as
+/// written); `a` names DrawingML's namespace as the shape's properties spell it.
+#[must_use]
+pub fn picture_fill(a: &Name, embed: &str) -> Owned {
+    Owned::like(a, "blipFill")
+        .with_attr("dpi", "0")
+        .with_attr("rotWithShape", "1")
+        .with(Owned::like(a, "blip").with_ns_attr(("r", R), "embed", embed))
+        .with(Owned::like(a, "srcRect"))
+        .with(Owned::like(a, "stretch").with(Owned::like(a, "fillRect")))
+}
+
+/// A picture fill (`a:blipFill`) showing the image `embed` in place of its own: the blip's
+/// `r:embed` that, its `r:link` and SVG extension gone; how it is stretched or tiled and its
+/// crop kept. `false` where it has no blip.
+pub fn refilled(fill: &mut Owned, embed: &str) -> bool {
+    let Some(blip) = fill.child("blip") else {
+        return false;
+    };
+    blip.set_ns_attr(("r", R), "embed", embed);
+    blip.remove_ns_attr(R, "link");
+    drop_svg(blip);
+    true
+}
+
+/// The media a picture's non-visual properties name (`p:nvPr`'s children).
+const MEDIA_FILES: [&str; 5] = ["videoFile", "quickTimeFile", "audioFile", "wavAudioFile", "audioCd"];
+/// The extension of `p:nvPr` that embeds a picture's media (`p14:media`).
+const MEDIA_EXT_URI: &str = "{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}";
+
+/// The picture `pic` as a still picture (round 63: its image replaced): the media its
+/// `p:nvPr` links and embeds and its click action that plays them gone; `None` where it plays
+/// none. The timing nodes that play it are the slide's ([`crate::timing`]); the parts only it
+/// used go as the edit settles.
+#[must_use]
+pub fn stilled(pic: &Element) -> Option<Element> {
+    let mut owned = Owned::open(pic);
+    let nv = owned.child("nvPicPr")?;
+    let mut changed = false;
+    if let Some(info) = nv.child("cNvPr") {
+        if let Some(at) = info.place("hlinkClick") {
+            if info
+                .read(at)
+                .and_then(|h| h.attribute(None, "action").map(str::to_owned))
+                .as_deref()
+                == Some("ppaction://media")
+            {
+                info.remove_with_space(at);
+                changed = true;
+            }
+        }
+    }
+    let properties = nv.child("nvPr")?;
+    for (place, name) in properties.elements().into_iter().rev() {
+        if MEDIA_FILES.contains(&name.as_str()) {
+            properties.remove_with_space(place);
+            changed = true;
+        }
+    }
+    if let Some(at) = properties.place("extLst") {
+        if let Some(list) = properties.at(at) {
+            for (place, _) in list.elements().into_iter().rev() {
+                if list
+                    .read(place)
+                    .is_some_and(|e| e.attribute(None, "uri") == Some(MEDIA_EXT_URI))
+                {
+                    list.remove_with_space(place);
+                    changed = true;
+                }
+            }
+            if list.elements().is_empty() {
+                properties.remove_with_space(at);
+            }
+        }
+    }
+    changed.then(|| owned.close())
+}
+
 /// The picture `pic` showing the image `embed` and, where `svg` names one, that SVG (0.1's
 /// `replace_image`): the blip's `r:embed` that, its `r:link` gone, its SVG extension dropped
 /// and attached again for an SVG, the crop (`a:srcRect`) dropped; `None` where it has no blip.

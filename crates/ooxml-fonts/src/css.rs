@@ -113,10 +113,10 @@ fn escape(name: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// The `font-family` stack for `fonts` (empty names and theme pointers left out), or `None`
-/// when none is left: names with a space quoted, entities escaped, the first name's
-/// generic family last.
-pub fn font_family_value(fonts: &[&str], mapping: &FontMapping) -> Option<String> {
+/// The names of the `font-family` stack for `fonts` (empty names and theme pointers left
+/// out), each once and unquoted, the first name's generic family last; empty when no name is
+/// left.
+pub fn font_family_names(fonts: &[&str], mapping: &FontMapping) -> Vec<String> {
     let mut unique: Vec<String> = Vec::new();
     let add = |name: String, unique: &mut Vec<String>| {
         if !unique.contains(&name) {
@@ -138,9 +138,19 @@ pub fn font_family_value(fonts: &[&str], mapping: &FontMapping) -> Option<String
             add(row.substitute.clone(), &mut unique);
         }
     }
-    let first = unique.first()?;
-    let generic = generic_family(first).name();
-    let mut parts: Vec<String> = unique
+    if let Some(first) = unique.first() {
+        let generic = generic_family(first).name().to_owned();
+        unique.push(generic);
+    }
+    unique
+}
+
+/// The `font-family` stack for `fonts` ([`font_family_names`]), or `None` when no name is
+/// left: names with a space quoted, entities escaped.
+pub fn font_family_value(fonts: &[&str], mapping: &FontMapping) -> Option<String> {
+    let names = font_family_names(fonts, mapping);
+    let (generic, named) = names.split_last()?;
+    let mut parts: Vec<String> = named
         .iter()
         .map(|name| {
             if name.contains(' ') {
@@ -150,7 +160,7 @@ pub fn font_family_value(fonts: &[&str], mapping: &FontMapping) -> Option<String
             }
         })
         .collect();
-    parts.push(generic.to_owned());
+    parts.push(generic.clone());
     Some(parts.join(", "))
 }
 

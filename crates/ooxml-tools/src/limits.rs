@@ -23,16 +23,20 @@ pub struct Limits {
     pub images_per_call: usize,
     /// An image's longest edge, in pixels.
     pub image_edge: i64,
+    /// The slides one `render` draws at most (the host's `max_slides_per_render`); a sheet
+    /// tiles more into one image.
+    pub slides_per_render: usize,
 }
 
 impl Limits {
     /// The defaults (24,000 characters, 50 items, 4 images of at most 2,576 pixels), as
-    /// docx-agent's `Limits()`.
+    /// docx-agent's `Limits()`; 4 slides a render, the model's.
     pub const DEFAULT: Self = Self {
         result_chars: MAX_RESULT_CHARS,
         list_items: 50,
         images_per_call: 4,
         image_edge: 2576,
+        slides_per_render: 4,
     };
 
     /// `count` images more refused (`limit`) where they pass the call's limit -- a call's

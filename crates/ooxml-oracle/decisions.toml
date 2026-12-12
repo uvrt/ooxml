@@ -219,8 +219,20 @@ id = "ppt-deck-metadata-2026-12-10"
 reason = "decks say less about their people (round 61 #6, main's ruling): set_properties clear, alt text and click link in ppt_read_slides and ppt_set_shape, replace_text in SmartArt nodes, comment authors no comment names dropped (0.1 kept them); PowerPoint observation powerpoint/observations/deck-metadata.json"
 
 [[decision]]
+id = "ppt-geometry-faces-cells-2026-12-12"
+reason = "ppt_read_slides geometry gives per shape the faces its text asks for and how this server draws each, a table's cell texts within named caps, OLE frames and picture fill modes; render warns per missing face (round 63 R4/R5, main's ruling on lane r63-pptx's plan)"
+
+[[decision]]
 id = "ppt-legacy-comments-listed-2026-12-09"
 reason = "ppt_comments list also reads the legacy comments PowerPoint 16.106 shows and keeps on a save (observations/comments.json), read only; main's T7a ruling"
+
+[[decision]]
+id = "ppt-media-timing-dropped-2026-12-12"
+reason = "deleting a shape drops the slide's timing nodes that target it and replacing a media picture's image makes it a still picture, media parts released: PowerPoint 16.106 drops a deleted video's media part and timing and repairs a deck whose timing targets a deleted shape (powerpoint/observations/media-fill.json delete-video, dangling-timing); main's ruling on lane r63-pptx's plan"
+
+[[decision]]
+id = "ppt-picture-fill-blob-2026-12-12"
+reason = "ppt_set_shape fill takes an image blob as a stretched picture fill (a picture fill already there keeps its stretch or tile), ppt_add_picture target on a plain shape fills it where 0.1 refused it: PowerPoint keeps the fill as written (powerpoint/observations/media-fill.json Stretched, Tiled; its object model's user picture writes none); main's ruling on lane r63-pptx's plan"
 
 [[decision]]
 id = "protected-way-out-2026-12-06"

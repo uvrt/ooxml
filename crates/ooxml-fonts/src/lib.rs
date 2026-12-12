@@ -52,7 +52,7 @@ pub mod word;
 
 pub use cap::cap_ratio;
 pub use catalogue::{Catalogue, FaceLoc, Folder, FontScan, Location, WORD_PREFER_BUNDLE};
-pub use css::{font_family_value, FontMapping};
+pub use css::{font_family_names, font_family_value, FontMapping};
 pub use drawing::{DrawingFonts, DrawingIndex, DrawingName};
 pub use embedded::{deobfuscate, embedded_face, EmbeddedPart};
 pub use eot::{decode_eot, embedding_refusal, read_eot_header, EotError, EotHeader};
