@@ -116,6 +116,19 @@ pub enum DataDateOrder {
     Mdy,
 }
 
+/// A delimiter of a CSV export.
+#[allow(missing_docs)]
+#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DataDelimiter {
+    #[arg(rename = ",")]
+    Comma,
+    #[arg(rename = ";")]
+    Semicolon,
+    #[arg(rename = "|")]
+    Pipe,
+    Tab,
+}
+
 /// A type a column is read as.
 #[allow(missing_docs)]
 #[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
@@ -165,6 +178,8 @@ pub struct DataOpen {
     pub export: String,
     /// CSV/TSV: the first row names the columns. Default true.
     pub header: Option<bool>,
+    /// CSV. Default found.
+    pub delimiter: Option<DataDelimiter>,
     /// Decimal mark of all columns.
     pub decimal: Option<DataDecimal>,
     /// Date order of all columns.

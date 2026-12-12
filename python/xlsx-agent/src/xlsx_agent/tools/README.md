@@ -151,6 +151,11 @@ empty). `data_query`, `data_group`, `data_join` and `data_distinct` take `id`: t
 call that made it.
 
 How an export is read, as `data_open` reports it:
+- **Delimiter.** Tab, `;`, `|` or `,`: the one whose count holds on the header and every record
+  but a few with extra fields. A close call warns, naming both and the `data_open` call with
+  `delimiter` that reads the other way.
+- **Format.** A name's extension says it (a final `.zst` passed over); with none, the first bytes
+  (decompressed) do. Content that starts as the other format is warned of.
 - **Encoding.** A byte-order mark decides it, then `encoding` (a WHATWG label), then UTF-16 found by
   its bytes, then UTF-8, then Windows-1252. Anything but UTF-8 is reported as `encoding` and
   `encoding_by`.

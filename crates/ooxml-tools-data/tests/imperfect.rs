@@ -193,3 +193,110 @@ fn a_header_line_is_taken_as_skip_lines() {
         json!({"export": "latin.csv", "skip_lines": 1})
     );
 }
+
+/// Made-up parts by weight: `;` with decimal commas, one record with an extra field.
+const WEIGHTS: &str = "item;weight\nbolt;1,5\nnut;0,25\nwasher;0,1;spare\nscrew;2,75\n";
+
+#[test]
+fn a_close_delimiter_call_is_said_with_the_call_that_reads_otherwise() {
+    // Round 64, D1: the header and its two columns kept, the close call named, and the
+    // `delimiter` that reads it the other way.
+    let s = Scratch::new("delimiter");
+    s.register("weights.csv", WEIGHTS.as_bytes());
+    let reply = s.run("data_open", json!({"export": "weights.csv"}));
+    assert_eq!(reply["ok"], true, "{reply}");
+    let export = &reply["data"]["exports"][0];
+    assert_eq!(export["delimiter"], ";", "{export}");
+    assert_eq!(export["tables"][0]["columns"], json!(["item", "weight", "_extra1"]));
+    assert_eq!(export["tables"][0]["types"][1], "float");
+    let warnings = reply["warnings"].to_string();
+    assert!(
+        warnings.contains(r#"data_open {\"export\":\"weights.csv\",\"delimiter\":\",\"}"#),
+        "{warnings}"
+    );
+
+    let reply = s.run("data_open", json!({"export": "weights.csv", "delimiter": ","}));
+    assert_eq!(reply["data"]["exports"][0]["delimiter"], ",", "{reply}");
+    assert!(
+        reply.get("warnings").is_none_or(|w| !w.to_string().contains("nearly")),
+        "{reply}"
+    );
+    let reply = s.run("data_open", json!({"export": "weights.csv", "delimiter": "tab"}));
+    assert_eq!(
+        reply["data"]["exports"][0]["tables"][0]["columns"],
+        json!(["item;weight"]),
+        "{reply}"
+    );
+
+    // Pipe found; a clean `;` export says nothing of a delimiter.
+    s.register("parts.csv", b"id|name\n1|Ann, Lee\n2|Bo\n");
+    let reply = s.run("data_open", json!({"export": "parts.csv"}));
+    assert_eq!(reply["data"]["exports"][0]["delimiter"], "|", "{reply}");
+    s.register("clean.csv", b"item;weight\nbolt;1,5\nnut;0,25\n");
+    let reply = s.run("data_query", json!({"export": "clean.csv"}));
+    assert!(!reply["warnings"].to_string().contains("nearly"), "{reply}");
+    // Opened by another tool, the close call is said too.
+    let s = Scratch::new("delimiter-default");
+    s.register("weights.csv", WEIGHTS.as_bytes());
+    let reply = s.run("data_query", json!({"export": "weights.csv"}));
+    assert!(reply["warnings"].to_string().contains("nearly as well"), "{reply}");
+}
+
+#[test]
+fn the_default_readings_are_said_once_per_export() {
+    // Round 64, F7.
+    let s = Scratch::new("told-once");
+    s.register("weights.csv", WEIGHTS.as_bytes());
+    let told = |reply: &Value| reply["warnings"].to_string().contains("default readings");
+    assert!(told(&s.run("data_query", json!({"export": "weights.csv"}))));
+    assert!(!told(
+        &s.run("data_distinct", json!({"export": "weights.csv", "column": "item"}))
+    ));
+    // Closed and opened again with the defaults: said already.
+    s.run("data_close", json!({"export": "weights.csv"}));
+    assert!(!told(&s.run("data_query", json!({"export": "weights.csv"}))));
+    // Read as data_open asked, then closed: a later open with the defaults is said again.
+    s.run("data_open", json!({"export": "weights.csv", "decimal": ","}));
+    s.run("data_close", json!({"export": "weights.csv"}));
+    assert!(told(&s.run("data_query", json!({"export": "weights.csv"}))));
+}
+
+#[test]
+fn a_zstd_export_is_typed_by_its_content() {
+    // Round 64, F5: JSON in an extensionless `.zst` reads as JSON; a name that says CSV
+    // over JSON content decides, with a warning.
+    let s = Scratch::new("zstd-sniff");
+    let json = br#"[{"id": 1, "city": "Gent"}, {"id": 2, "city": "Luik"}]"#;
+    let packed = ruzstd::encoding::compress_to_vec(&json[..], ruzstd::encoding::CompressionLevel::Fastest);
+    s.register("cities.zst", &packed);
+    let reply = s.run("data_open", json!({"export": "cities.zst"}));
+    assert_eq!(reply["ok"], true, "{reply}");
+    let table = &reply["data"]["exports"][0]["tables"][0];
+    assert_eq!(table["columns"], json!(["id", "city"]), "{reply}");
+    assert!(
+        reply
+            .get("warnings")
+            .is_none_or(|w| !w.to_string().contains("starts as")),
+        "{reply}"
+    );
+
+    s.register("cities.csv.zst", &packed);
+    let reply = s.run("data_profile", json!({"export": "cities.csv.zst"}));
+    let warnings = reply["warnings"].to_string();
+    assert!(
+        warnings.contains("cities.csv.zst starts as JSON but its name says CSV"),
+        "{warnings}"
+    );
+    // A plain CSV under a CSV name says nothing.
+    s.register(
+        "plain.csv.zst",
+        &ruzstd::encoding::compress_to_vec(&b"a,b\n1,2\n"[..], ruzstd::encoding::CompressionLevel::Fastest),
+    );
+    let reply = s.run("data_open", json!({"export": "plain.csv.zst"}));
+    assert!(
+        reply
+            .get("warnings")
+            .is_none_or(|w| !w.to_string().contains("starts as")),
+        "{reply}"
+    );
+}

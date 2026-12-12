@@ -6,12 +6,12 @@
 //! Must not: read a host path from the call.
 
 use super::query::{paged, start_of, Page};
-use super::{closed_warning, done, Call};
-use crate::args::{DataClose, DataDateOrder, DataDecimal, DataOpen, DataRead, DataType};
+use super::{closed_warning, delimiter_warning, done, Call};
+use crate::args::{DataClose, DataDateOrder, DataDecimal, DataDelimiter, DataOpen, DataRead, DataType};
 use crate::reply::{budget, fit_rows, key, readings, size, Cursor};
 use crate::session::{MemberBrief, Opened};
 use ooxml_data::query::ColumnType;
-use ooxml_data::{ColumnRead, DateOrder, ReadAs, TextEncoding};
+use ooxml_data::{ColumnRead, DateOrder, Delimiter, ReadAs, TextEncoding};
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, WayOut};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -23,6 +23,15 @@ fn decimal(d: DataDecimal) -> char {
     match d {
         DataDecimal::Point => '.',
         DataDecimal::Comma => ',',
+    }
+}
+
+fn delimiter(d: DataDelimiter) -> Delimiter {
+    match d {
+        DataDelimiter::Comma => Delimiter::Comma,
+        DataDelimiter::Semicolon => Delimiter::Semicolon,
+        DataDelimiter::Pipe => Delimiter::Pipe,
+        DataDelimiter::Tab => Delimiter::Tab,
     }
 }
 
@@ -205,6 +214,7 @@ pub(super) fn data_open(
     let named = session.named(&args.export).map_err(|e| call.open_error(e))?;
     let mut import = session.import(&named, ooxml_data::Format::Csv);
     import.header = args.header.unwrap_or(true);
+    import.delimiter = args.delimiter.map_or(Delimiter::Auto, delimiter);
     import.decimal = args.decimal.map(decimal);
     import.date_order = args.date_order.map(date_order);
     import.schema = args.read.iter().flatten().map(column_read).collect();
@@ -242,6 +252,11 @@ pub(super) fn data_open(
     let mut warnings: Vec<String> = closed_warning(&opening.closed, session.limits().max_open)
         .into_iter()
         .collect();
+    warnings.extend(opening.warnings.iter().cloned());
+    for opened in &opening.opened {
+        session.reads_as_asked(&opened.export);
+        warnings.extend(delimiter_warning(&opened.export, &opened.report));
+    }
     if !more.is_empty() {
         warnings.push(format!(
             "{} exports did not fit: data_profile gives each one's columns",
