@@ -16,12 +16,12 @@ fields = ["result.error.field"]
 cause = "Phase 3 D1 (ooxml-host, decision D4): a document named in an argument other than doc (xlsx_compare's b) that is not open is refused at that argument, as Rust's acceptance names it"
 
 [[difference]]
-decision = "stale-saved-values-refused-2026-12-02"
+decision = "stale-saved-values-served-2026-12-12"
 stream = "tests/test_sources_deck"
 case = "test_sources_deck::test_a_deck_table_from_edited_formula_cells_is_placed_stale_with_its_caches#1"
 at = 3
 fields = ["result"]
-cause = "Phase 4 E2b-1 (#554): the detected region t:Stock!A9 is read, and its 15 formula cells' saved values are ones Excel recalculates on open (the workbook was last saved by another application: reason recalculated_on_open), so ppt_add_table refuses them (stale_saved_values, main's X1 ruling) where 0.1 placed them marked cached_unverified"
+cause = "Round 63 R1: the detected region t:Stock!A9 is read, and its 15 formula cells' saved values are ones Excel recalculates on open (the workbook was last saved by another application: reason recalculated_on_open); ppt_add_table places them as 0.1 did, its from.cache counting them invalidated where 0.1 said cached_unverified, and its reply warns once naming the first cells, which 0.1 did not"
 
 [[difference]]
 decision = "stale-saved-values-refused-2026-12-02"
