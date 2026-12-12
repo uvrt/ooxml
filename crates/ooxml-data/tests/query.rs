@@ -139,7 +139,7 @@ fn a_refusal_names_what_would_do() {
     assert!(
         wrong
             .to_string()
-            .contains("eq, in, contains, contains_any, regex, blank, not_blank"),
+            .contains("eq, in, ne, not_in, contains, contains_any, not_contains, regex, blank, not_blank"),
         "{wrong}"
     );
     let date = run("root", vec![Condition::new("day", Op::Eq, &["05/01/2026"])]).to_string();
@@ -156,7 +156,7 @@ fn a_refusal_names_what_would_do() {
 }
 
 #[test]
-fn distinct_values_count_and_refuse_past_their_cap() {
+fn distinct_values_count_and_past_their_cap_give_the_most_frequent() {
     let scratch = Scratch::new("query-distinct");
     let store = open(&scratch.cache(Limits::default()), STAFF, Format::Csv);
     let cache = ChunkCache::new(1 << 20);
@@ -167,8 +167,27 @@ fn distinct_values_count_and_refuse_past_their_cap() {
     let active = [Condition::new("active", Op::IsTrue, &[])];
     let found = distinct(&store, "root", "dept", &active, (10, 100), Scan::new(&cache)).unwrap();
     assert_eq!((found.distinct, found.rows, found.blanks), (1, 4, 1));
-    let err = distinct(&store, "root", "name", &[], (10, 3), Scan::new(&cache)).unwrap_err();
-    assert!(err.to_string().contains("max_distinct is 3"), "{err}");
+    // Past the cap: a lower bound, and the frequent values still, counted exactly.
+    let found = distinct(&store, "root", "name", &[], (10, 3), Scan::new(&cache)).unwrap();
+    assert!(found.at_least && found.distinct >= 4, "{found:?}");
+    assert!(found.values.iter().all(|(_, n)| *n == 1), "{found:?}");
+    let mut skewed = String::from("v\n");
+    for i in 0..400 {
+        // "often" in every fourth row, the rest each once.
+        if i % 4 == 0 {
+            skewed.push_str("often\n");
+        } else {
+            skewed.push_str(&format!("once {i}\n"));
+        }
+    }
+    let skewed = open(&scratch.cache(Limits::default()), &skewed, Format::Csv);
+    let found = distinct(&skewed, "root", "v", &[], (3, 20), Scan::new(&cache)).unwrap();
+    assert!(found.at_least, "{found:?}");
+    assert_eq!(
+        found.values.first().map(|(c, n)| (c.text(), *n)),
+        Some(("often".into(), 100))
+    );
+    assert_eq!((found.rows, found.listed_above), (400, 400 / 21));
 }
 
 #[test]
@@ -185,6 +204,13 @@ fn a_profile_gives_types_blanks_distinct_and_readings() {
         (1, "15.25".into(), "300".into())
     );
     assert_eq!(row("dept").distinct, Count::Exact(3));
+    let top: Vec<(String, u64)> = row("dept").top.iter().map(|(c, n)| (c.text(), *n)).collect();
+    assert_eq!(
+        top,
+        [("sales".into(), 3), ("hr".into(), 1), ("ops".into(), 1)],
+        "blanks apart"
+    );
+    assert_eq!(row("dept").top_above, 0);
     assert_eq!(row("name").distinct, Count::Over(4));
     assert_eq!(row("at").max.text(), "2026-03-10T09:15:00Z");
     // Negative numbers keep their order; -0 and 0 are one value.
@@ -415,4 +441,75 @@ fn chunks_ruled_out_by_their_statistics_are_not_read_and_a_cancel_stops() {
         QueryError::Data(DataError::Cancelled { .. }) => {}
         other => panic!("{other}"),
     }
+}
+
+#[test]
+fn a_profile_past_its_cap_gives_the_values_in_over_a_twentieth_of_rows() {
+    let scratch = Scratch::new("query-profile-top");
+    let cache = ChunkCache::new(1 << 20);
+    let mut text = String::from("v,id,n\n");
+    for i in 0..400 {
+        let v = if i % 4 == 0 {
+            "often".to_owned()
+        } else {
+            format!("once {i}")
+        };
+        // n: 7 in every eighth row, else unique.
+        let n = if i % 8 == 0 { 7 } else { 1000 + i };
+        text.push_str(&format!("{v},{i},{n}\n"));
+    }
+    let store = open(&scratch.cache(Limits::default()), &text, Format::Csv);
+    let found = profile(&store, "root", &[], 20, Scan::new(&cache)).unwrap();
+    let row = |name: &str| found.columns.iter().find(|c| c.column.name == name).unwrap();
+    let top = |name: &str| -> Vec<(String, u64)> { row(name).top.iter().map(|(c, n)| (c.text(), *n)).collect() };
+    assert_eq!(row("v").distinct, Count::Over(20));
+    assert_eq!(top("v"), [("often".into(), 100)]);
+    assert_eq!(row("v").top_above, 20);
+    assert_eq!(top("n"), [("7".into(), 50)]);
+    // Every value once: none is frequent (the chunks' counts say so unread).
+    assert_eq!(top("id"), Vec::<(String, u64)>::new());
+    assert_eq!((row("id").min.text(), row("id").max.text()), ("0".into(), "399".into()));
+}
+
+#[test]
+fn a_profile_without_chunk_statistics_reads_its_bounds() {
+    use arrow_array::{ArrayRef, Int64Array, StringArray};
+    use arrow_schema::{DataType, Field, Schema};
+    use std::sync::Arc;
+    let scratch = Scratch::new("query-profile-plain");
+    let cache_dir = scratch.cache(Limits::default());
+    let built = cache_dir
+        .get_or_build(&common::key("plain"), "csv", |w| {
+            w.begin(Schema::new(vec![
+                Field::new("n", DataType::Int64, true),
+                Field::new("t", DataType::Utf8, true),
+            ]))?;
+            let n: ArrayRef = Arc::new(Int64Array::from(vec![Some(3), None, Some(-1), Some(3)]));
+            let t: ArrayRef = Arc::new(StringArray::from(vec![Some("b"), Some("a"), None, Some("b")]));
+            w.push_chunk(vec![n, t])
+        })
+        .unwrap();
+    let store = built.store;
+    let cache = ChunkCache::new(1 << 20);
+    let found = profile(&store, "root", &[], 10, Scan::new(&cache)).unwrap();
+    type Row = (u64, String, String, Vec<(String, u64)>);
+    let got: Vec<Row> = found
+        .columns
+        .iter()
+        .map(|c| {
+            (
+                c.blanks,
+                c.min.text(),
+                c.max.text(),
+                c.top.iter().map(|(v, n)| (v.text(), *n)).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (1, "-1".into(), "3".into(), vec![("3".into(), 2), ("-1".into(), 1)]),
+            (1, "a".into(), "b".into(), vec![("b".into(), 2), ("a".into(), 1)]),
+        ]
+    );
 }

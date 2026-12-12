@@ -26,6 +26,16 @@ pub enum Op {
     Eq,
     /// Equal to one of its values.
     In,
+    /// Not blank and not equal to its value (a blank is neither equal nor unequal, as in
+    /// SQL).
+    Ne,
+    /// Not blank and equal to none of its values.
+    NotIn,
+    /// Greater than its value: numbers, dates, timestamps and times of day (a date given
+    /// for a timestamp column: after that day).
+    Gt,
+    /// Less than its value (a date given for a timestamp column: before that day).
+    Lt,
     /// At least its value: numbers, dates, timestamps and times of day.
     Gte,
     /// At most its value: numbers, dates, timestamps and times of day (a date given for a timestamp
@@ -35,6 +45,8 @@ pub enum Op {
     Contains,
     /// Text holding any of its values, case ignored.
     ContainsAny,
+    /// Text, not blank, holding none of its values, case ignored.
+    NotContains,
     /// Text a regular expression matches (linear time: no lookaround, no backreferences).
     Regex,
     /// Blank.
@@ -54,10 +66,15 @@ impl Op {
         match self {
             Self::Eq => "eq",
             Self::In => "in",
+            Self::Ne => "ne",
+            Self::NotIn => "not_in",
+            Self::Gt => "gt",
+            Self::Lt => "lt",
             Self::Gte => "gte",
             Self::Lte => "lte",
             Self::Contains => "contains",
             Self::ContainsAny => "contains_any",
+            Self::NotContains => "not_contains",
             Self::Regex => "regex",
             Self::Blank => "blank",
             Self::NotBlank => "not_blank",
@@ -71,9 +88,20 @@ impl Op {
     pub fn valid_for(kind: ColumnType) -> &'static [Op] {
         use Op::*;
         match kind {
-            ColumnType::Text => &[Eq, In, Contains, ContainsAny, Regex, Blank, NotBlank],
-            ColumnType::Bool => &[Eq, In, IsTrue, IsFalse, Blank, NotBlank],
-            _ => &[Eq, In, Gte, Lte, Blank, NotBlank],
+            ColumnType::Text => &[
+                Eq,
+                In,
+                Ne,
+                NotIn,
+                Contains,
+                ContainsAny,
+                NotContains,
+                Regex,
+                Blank,
+                NotBlank,
+            ],
+            ColumnType::Bool => &[Eq, In, Ne, NotIn, IsTrue, IsFalse, Blank, NotBlank],
+            _ => &[Eq, In, Ne, NotIn, Gt, Lt, Gte, Lte, Blank, NotBlank],
         }
     }
 }
@@ -85,9 +113,9 @@ pub struct Condition {
     pub column: String,
     /// The operator.
     pub op: Op,
-    /// Its values, as JSON writes them (`12.5`, `true`, `2026-01-05`): one for `eq`,
-    /// `gte`, `lte`, `contains` and `regex`, one or more for `in` and `contains_any`, none
-    /// for the others.
+    /// Its values, as JSON writes them (`12.5`, `true`, `2026-01-05`): one for `eq`, `ne`,
+    /// `gt`, `lt`, `gte`, `lte`, `contains` and `regex`, one or more for `in`, `not_in`,
+    /// `contains_any` and `not_contains`, none for the others.
     pub values: Vec<String>,
     /// Text compared ignoring case and all white space (`eq`, `in`, `contains`,
     /// `contains_any`); `regex` ignoring case.
@@ -213,6 +241,9 @@ pub(crate) struct Test {
     /// The column's type.
     ty: ColumnType,
     kind: Kind,
+    /// The rows that are not blank and fail `kind` pass instead (`ne`, `not_in`,
+    /// `not_contains`).
+    negated: bool,
 }
 
 #[derive(Debug)]
@@ -247,15 +278,16 @@ impl Test {
             why,
         };
         let values = &condition.values;
+        let listed = matches!(op, Op::In | Op::NotIn | Op::ContainsAny | Op::NotContains);
         let wanted = match op {
             Op::Blank | Op::NotBlank | Op::IsTrue | Op::IsFalse => values.is_empty(),
-            Op::In | Op::ContainsAny => !values.is_empty(),
+            _ if listed => !values.is_empty(),
             _ => values.len() == 1,
         };
         if !wanted {
             let needs = match op {
                 Op::Blank | Op::NotBlank | Op::IsTrue | Op::IsFalse => "no value",
-                Op::In | Op::ContainsAny => "one or more values",
+                _ if listed => "one or more values",
                 _ => "one value",
             };
             return Err(bad(format!("{} takes {needs}, given {}", op.name(), values.len())));
@@ -265,7 +297,9 @@ impl Test {
             (Op::NotBlank, _) => Kind::Blank(false),
             (Op::IsTrue, _) => Kind::Bool(true),
             (Op::IsFalse, _) => Kind::Bool(false),
-            (Op::Contains | Op::ContainsAny, _) => Kind::Text(Matcher::contains(values, condition.loose)),
+            (Op::Contains | Op::ContainsAny | Op::NotContains, _) => {
+                Kind::Text(Matcher::contains(values, condition.loose))
+            }
             (Op::Regex, _) => Kind::Text(Matcher::regex(&values[..].concat(), condition.loose)?),
             (_, ColumnType::Text) => Kind::Equal(
                 values
@@ -288,6 +322,8 @@ impl Test {
                         Ok(match op {
                             Op::Gte => (x, f64::INFINITY),
                             Op::Lte => (f64::NEG_INFINITY, x),
+                            Op::Gt => (x.next_up(), f64::INFINITY),
+                            Op::Lt => (f64::NEG_INFINITY, x.next_down()),
                             _ => (x, x),
                         })
                     })
@@ -304,6 +340,7 @@ impl Test {
             column: place,
             ty: column.kind,
             kind,
+            negated: matches!(op, Op::Ne | Op::NotIn | Op::NotContains),
         })
     }
 
@@ -347,6 +384,7 @@ impl Test {
             column: place,
             ty: column.kind,
             kind,
+            negated: false,
         })
     }
 
@@ -355,6 +393,9 @@ impl Test {
         let kind = self.ty;
         let all_blank = stats.blanks == Some(rows);
         let bound = |a: &Option<ArrayRef>| a.as_ref().map(|a| super::Cell::at(a, kind, 0));
+        if self.negated {
+            return all_blank || self.holds_for_all(stats);
+        }
         match &self.kind {
             Kind::Blank(true) => stats.blanks == Some(0),
             Kind::Blank(false) => all_blank,
@@ -387,9 +428,50 @@ impl Test {
         }
     }
 
+    /// Whether `stats` say every value of a chunk passes the test as it stands before any
+    /// negation: one value throughout, which it holds (a negated test then rules the chunk
+    /// out).
+    fn holds_for_all(&self, stats: &ColumnStats) -> bool {
+        let bound = |a: &Option<ArrayRef>| a.as_ref().map(|a| super::Cell::at(a, self.ty, 0));
+        let (Some(min), Some(max)) = (bound(&stats.min), bound(&stats.max)) else {
+            return false;
+        };
+        if min.order(&max) != std::cmp::Ordering::Equal {
+            return false;
+        }
+        match (&self.kind, min) {
+            (Kind::Bool(want), super::Cell::Bool(b)) => *want == b,
+            (Kind::Equal(values, false), super::Cell::Text(t)) => values.contains(&*t),
+            (Kind::Floats(ranges), super::Cell::Float(x)) => ranges.iter().any(|&(lo, hi)| lo <= x && x <= hi),
+            (Kind::Ints(ranges), cell) => {
+                let n = match cell {
+                    super::Cell::Int(n) | super::Cell::Time(n) | super::Cell::Stamp { ticks: n, .. } => n,
+                    super::Cell::Date(d) => i64::from(d),
+                    _ => return false,
+                };
+                ranges.iter().any(|&(lo, hi)| lo <= n && n <= hi)
+            }
+            _ => false,
+        }
+    }
+
     /// Clears `mask[i]` for each row `i` of `array` (this test's column, one chunk) that
     /// fails.
     pub fn apply(&self, array: &ArrayRef, mask: &mut [bool]) {
+        if self.negated {
+            let mut held = vec![true; mask.len()];
+            self.test(array, &mut held);
+            for (i, (m, held)) in mask.iter_mut().zip(held).enumerate() {
+                *m &= array.is_valid(i) && !held;
+            }
+            return;
+        }
+        self.test(array, mask);
+    }
+
+    /// Clears `mask[i]` for each row `i` of `array` that fails the test before any
+    /// negation (a blank fails).
+    fn test(&self, array: &ArrayRef, mask: &mut [bool]) {
         match &self.kind {
             Kind::Blank(blank) => {
                 for (i, m) in mask.iter_mut().enumerate() {
@@ -448,6 +530,9 @@ fn int_range(op: Op, ty: ColumnType, v: &str) -> Result<(i64, i64), String> {
             let (lo, hi) = match op {
                 Op::Gte => (x.ceil(), f64::INFINITY),
                 Op::Lte => (f64::NEG_INFINITY, x.floor()),
+                // gt 12.0 is gte 13, gt 12.5 gte 13; lt likewise.
+                Op::Gt => (x.floor() + 1.0, f64::INFINITY),
+                Op::Lt => (f64::NEG_INFINITY, x.ceil() - 1.0),
                 _ => (x.ceil(), x.floor()),
             };
             Ok((clamp(lo), clamp(hi)))
@@ -552,11 +637,14 @@ fn clamp(x: f64) -> i64 {
     }
 }
 
-/// The range `op` keeps of a value spanning `first..=last`.
+/// The range `op` keeps of a value spanning `first..=last` (`gt`: after its last, `lt`:
+/// before its first).
 fn bounds(op: Op, first: i64, last: i64) -> (i64, i64) {
     match op {
         Op::Gte => (first, i64::MAX),
         Op::Lte => (i64::MIN, last),
+        Op::Gt => (last.saturating_add(1), i64::MAX),
+        Op::Lt => (i64::MIN, first.saturating_sub(1)),
         _ => (first, last),
     }
 }

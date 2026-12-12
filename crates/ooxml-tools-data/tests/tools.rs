@@ -373,10 +373,25 @@ fn a_profile_gives_each_column_and_never_guesses_a_count() {
     assert_eq!(reply["ok"], true, "{reply}");
     assert_eq!(
         reply["data"]["columns"],
-        json!(["column", "type", "blanks", "distinct", "min", "max"])
+        json!(["column", "type", "blanks", "distinct", "min", "max", "top"])
     );
-    assert_eq!(reply["data"]["rows"][0], json!(["id", "int", 0, ">3", 1, 6]));
-    assert_eq!(reply["data"]["rows"][1], json!(["dept", "text", 1, 3, "hr", "sales"]));
+    // Past the cap, top lists the values in over 5% of the rows: of six, every one.
+    assert_eq!(
+        reply["data"]["rows"][0],
+        json!(["id", "int", 0, ">3", 1, 6, [[1, 1], [2, 1], [3, 1], [4, 1], [5, 1]]])
+    );
+    assert_eq!(
+        reply["data"]["rows"][1],
+        json!([
+            "dept",
+            "text",
+            1,
+            3,
+            "hr",
+            "sales",
+            [["sales", 3], ["hr", 1], ["ops", 1]]
+        ])
+    );
 
     // Paged by column.
     let small = Limits {
@@ -500,12 +515,12 @@ fn the_definitions_cost_what_the_plan_said() {
     // Each definition's estimated tokens (`cost::cost`), exactly: a change to one is seen.
     let expected = [
         ("data_open", 524),
-        ("data_query", 576),
-        ("data_profile", 179),
-        ("data_distinct", 388),
+        ("data_query", 595),
+        ("data_profile", 202),
+        ("data_distinct", 408),
         ("data_search", 214),
-        ("data_group", 557),
-        ("data_join", 578),
+        ("data_group", 576),
+        ("data_join", 588),
         ("data_close", 76),
     ];
     let mut found = Vec::new();
@@ -524,7 +539,7 @@ fn the_definitions_cost_what_the_plan_said() {
     println!("all: {total} estimated");
     let expected: Vec<(String, u64)> = expected.iter().map(|(n, e)| ((*n).to_owned(), *e)).collect();
     assert_eq!(found, expected);
-    assert_eq!(total, 3_092);
+    assert_eq!(total, 3_183);
 }
 
 /// Made-up departments: two of the staff's, and one nobody is in.
@@ -898,4 +913,186 @@ fn a_damaged_member_is_skipped_with_why_and_the_others_open() {
         "{skipped:?}"
     );
     no_path(&reply, &scratch.0);
+}
+
+#[test]
+fn filters_negate_and_compare_strictly_and_blanks_meet_none_of_them() {
+    let scratch = Scratch::new("filters");
+    let s = scratch.session(scratch.settings());
+    register(&s, "staff.csv", scratch.file("staff.csv", STAFF.as_bytes()));
+    let ids = |filter: Value| {
+        let reply = run(
+            &s,
+            "data_query",
+            json!({"export": "staff.csv", "columns": "id", "where": filter}),
+        );
+        assert_eq!(reply["ok"], true, "{reply}");
+        reply["data"]["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r[0].as_i64().unwrap())
+            .collect::<Vec<_>>()
+    };
+    // Di Roe's department is blank: neither equal nor unequal to sales, as in SQL.
+    assert_eq!(ids(json!({"column": "dept", "op": "ne", "value": "sales"})), [2, 5]);
+    assert_eq!(ids(json!({"column": "dept", "op": "!=", "value": "sales"})), [2, 5]);
+    assert_eq!(
+        ids(json!({"column": "dept", "op": "not_in", "values": ["sales", "hr"]})),
+        [2]
+    );
+    assert_eq!(ids(json!({"column": "name", "op": "not_contains", "value": "O"})), [1]);
+    assert_eq!(
+        ids(json!({"column": "name", "op": "not_contains", "values": ["o", "a"]})),
+        Vec::<i64>::new()
+    );
+    // Strict: 99 is not greater than 99; Cy Ito's amount is blank.
+    assert_eq!(ids(json!({"column": "amount", "op": "gt", "value": 99})), [1, 4]);
+    assert_eq!(ids(json!({"column": "amount", "op": "<", "value": 80})), [5]);
+    assert_eq!(ids(json!({"column": "amount", "op": "ne", "value": 99})), [1, 2, 4, 5]);
+    assert_eq!(ids(json!({"column": "id", "op": "lt", "value": 2.5})), [1, 2]);
+    assert_eq!(
+        ids(json!({"column": "day", "op": "gt", "value": "2026-01-05"})),
+        [2, 3, 6]
+    );
+    // JSON booleans as values.
+    assert_eq!(
+        ids(json!({"column": "active", "op": "eq", "value": true})),
+        [1, 3, 4, 6]
+    );
+    assert_eq!(ids(json!({"column": "active", "op": "ne", "value": true})), [2, 5]);
+    assert_eq!(ids(json!({"column": "active", "op": "in", "values": [false]})), [2, 5]);
+    // gt does not apply to text: the operators that do.
+    let reply = run(
+        &s,
+        "data_query",
+        json!({"export": "staff.csv", "where": {"column": "dept", "op": "gt", "value": "a"}}),
+    );
+    assert!(
+        reply["error"]["valid_options"].to_string().contains("not_contains"),
+        "{reply}"
+    );
+}
+
+#[test]
+fn a_column_in_another_case_is_read_and_a_misspelt_one_gets_the_closest() {
+    let scratch = Scratch::new("names");
+    let s = scratch.session(scratch.settings());
+    register(&s, "staff.csv", scratch.file("staff.csv", STAFF.as_bytes()));
+    // Rule 1: one column in another case is that column, with a note per name.
+    let reply = run(
+        &s,
+        "data_query",
+        json!({"export": "staff.csv", "columns": ["ID", "Amount"],
+               "where": {"column": "DEPT", "op": "eq", "value": "sales"}, "sort": {"column": "AMOUNT"}}),
+    );
+    assert_eq!(reply["ok"], true, "{reply}");
+    assert_eq!(reply["data"]["columns"], json!(["id", "amount"]), "{reply}");
+    assert_eq!(
+        reply["data"]["rows"],
+        json!([[6, 99.0], [1, 120.5], [3, null]]),
+        "{reply}"
+    );
+    let warnings = reply["warnings"].to_string();
+    for (asked, meant) in [
+        ("ID", "id"),
+        ("Amount", "amount"),
+        ("DEPT", "dept"),
+        ("AMOUNT", "amount"),
+    ] {
+        assert!(
+            warnings.contains(&format!("column \\\"{asked}\\\" read as \\\"{meant}\\\"")),
+            "{asked}: {warnings}"
+        );
+    }
+    let reply = run(&s, "data_group", json!({"export": "staff.csv", "group_by": "Dept"}));
+    assert_eq!(reply["data"]["rows"][0], json!(["sales", 3]), "{reply}");
+
+    // Rule 2: misspelt, the closest name and the call with it, which runs.
+    let reply = run(&s, "data_distinct", json!({"export": "staff.csv", "column": "amout"}));
+    assert_eq!(reply["error"]["code"], "not_found", "{reply}");
+    assert!(
+        reply["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("did you mean \"amount\""),
+        "{reply}"
+    );
+    assert_eq!(reply["error"]["details"]["did_you_mean"], "amount", "{reply}");
+    let call = &reply["error"]["try_call"];
+    assert_eq!(call["arguments"]["column"], "amount", "{reply}");
+    let again = run(&s, call["tool"].as_str().unwrap(), call["arguments"].clone());
+    assert_eq!(again["ok"], true, "{again}");
+}
+
+#[test]
+fn a_limit_past_the_most_gives_the_most_with_a_note() {
+    let scratch = Scratch::new("limit");
+    let s = scratch.session(scratch.settings());
+    register(&s, "staff.csv", scratch.file("staff.csv", STAFF.as_bytes()));
+    for tool in ["data_query", "data_distinct", "data_group", "data_search"] {
+        let args = match tool {
+            "data_distinct" => json!({"export": "staff.csv", "column": "dept", "limit": 800}),
+            "data_group" => json!({"export": "staff.csv", "group_by": "dept", "limit": 800}),
+            "data_search" => json!({"export": "staff.csv", "text": "a", "limit": 800}),
+            _ => json!({"export": "staff.csv", "limit": 800}),
+        };
+        let reply = run(&s, tool, args);
+        assert_eq!(reply["ok"], true, "{tool}: {reply}");
+        assert!(
+            reply["warnings"]
+                .to_string()
+                .contains("limit 800 is past the most, 500"),
+            "{tool}: {reply}"
+        );
+    }
+}
+
+#[test]
+fn groups_come_largest_first_unless_sorted() {
+    let scratch = Scratch::new("largest");
+    let s = scratch.session(scratch.settings());
+    register(&s, "staff.csv", scratch.file("staff.csv", STAFF.as_bytes()));
+    // Cut by the limit: the largest group, not the first by name.
+    let reply = run(
+        &s,
+        "data_group",
+        json!({"export": "staff.csv", "group_by": "dept", "limit": 1}),
+    );
+    assert_eq!(reply["data"]["rows"], json!([["sales", 3]]), "{reply}");
+    let reply = run(
+        &s,
+        "data_group",
+        json!({"export": "staff.csv", "group_by": "dept", "sort": {"column": "dept"}, "limit": 1}),
+    );
+    assert_eq!(reply["data"]["rows"], json!([["hr", 1]]), "{reply}");
+}
+
+#[test]
+fn distinct_past_its_cap_gives_the_most_frequent_and_says_the_total_is_a_floor() {
+    let scratch = Scratch::new("distinct-cap");
+    let s = scratch.session(scratch.settings());
+    // 120,000 made-up codes: "common" in every tenth row, every other code once.
+    let mut text = String::from("code\n");
+    for i in 0..120_000 {
+        if i % 10 == 0 {
+            text.push_str("common\n");
+        } else {
+            let _ = writeln!(text, "c{i}");
+        }
+    }
+    register(&s, "codes.csv", scratch.file("codes.csv", text.as_bytes()));
+    let reply = run(
+        &s,
+        "data_distinct",
+        json!({"export": "codes.csv", "column": "code", "limit": 2}),
+    );
+    assert_eq!(reply["ok"], true, "{reply}");
+    let data = &reply["data"];
+    assert_eq!(data["total_at_least"], true, "{reply}");
+    assert!(reply["total"].as_u64().unwrap() > 100_000, "{reply}");
+    assert_eq!(data["rows"][0], json!(["common", 12_000]), "{reply}");
+    let warnings = reply["warnings"].to_string();
+    assert!(warnings.contains("total is at least"), "{warnings}");
+    assert!(warnings.contains("exact count"), "{warnings}");
 }

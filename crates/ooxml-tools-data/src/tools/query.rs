@@ -7,14 +7,17 @@
 //! Must not: cut silently.
 
 use super::{done, Call};
-use crate::args::{DataOp, DataProfile, DataQuery, DataWhere};
+use crate::args::{DataOp, DataProfile, DataQuery, DataValue, DataWhere};
 use crate::reply::{budget, cell, from, size, Cursor};
 use ooxml_data::query::{profile, select, Condition, Count, Op, Query, SortKey};
-use ooxml_tools::{Done, NumOrStr, ToolError, ToolResult};
+use ooxml_tools::{Done, ToolError, ToolResult};
 use serde_json::{Map, Value};
 
 /// Rows per page unless the call says.
 pub(super) const ROWS: i64 = 50;
+
+/// Characters of a profile's frequent value (`cut.text` counts the values cut).
+const TOP_CHARS: usize = 100;
 
 /// Characters per text unless the call says.
 pub(super) const TEXT_CHARS: i64 = 2_000;
@@ -23,10 +26,15 @@ fn op(op: DataOp) -> Op {
     match op {
         DataOp::Eq => Op::Eq,
         DataOp::In => Op::In,
+        DataOp::Ne => Op::Ne,
+        DataOp::NotIn => Op::NotIn,
+        DataOp::Gt => Op::Gt,
+        DataOp::Lt => Op::Lt,
         DataOp::Gte => Op::Gte,
         DataOp::Lte => Op::Lte,
         DataOp::Contains => Op::Contains,
         DataOp::ContainsAny => Op::ContainsAny,
+        DataOp::NotContains => Op::NotContains,
         DataOp::Regex => Op::Regex,
         DataOp::Blank => Op::Blank,
         DataOp::NotBlank => Op::NotBlank,
@@ -41,7 +49,8 @@ pub(super) fn condition(w: &DataWhere, notes: &mut Vec<String>) -> Condition {
     let op = op(w.op);
     let given: Vec<String> = w.value.iter().chain(w.values.iter().flatten()).map(text).collect();
     let values = match op {
-        Op::In | Op::ContainsAny => {
+        Op::NotContains => given,
+        Op::In | Op::NotIn | Op::ContainsAny => {
             if w.values.is_none() && w.value.is_some() {
                 notes.push(format!("{}: value read as values", w.column));
             }
@@ -63,14 +72,30 @@ pub(super) fn condition(w: &DataWhere, notes: &mut Vec<String>) -> Condition {
     }
 }
 
-/// A value as the engine reads it: a number as JSON writes it (`99`, `12.5`).
-fn text(value: &NumOrStr) -> String {
+/// A value as the engine reads it: a number as JSON writes it (`99`, `12.5`), a boolean
+/// `true` or `false`.
+fn text(value: &DataValue) -> String {
     match value {
-        NumOrStr::Str(s) => s.clone(),
+        DataValue::Str(s) => s.clone(),
         // (a whole number within f64's exact integers is written without a fraction)
-        NumOrStr::Num(x) if x.fract() == 0.0 && x.abs() < 9.0e15 => format!("{}", *x as i64),
-        NumOrStr::Num(x) => x.to_string(),
+        DataValue::Num(x) if x.fract() == 0.0 && x.abs() < 9.0e15 => format!("{}", *x as i64),
+        DataValue::Num(x) => x.to_string(),
+        DataValue::Bool(b) => b.to_string(),
     }
+}
+
+/// The most items a page of a data tool gives.
+pub(super) const MAX_LIMIT: i64 = 500;
+
+/// The call's `limit`, default [`ROWS`]; past [`MAX_LIMIT`], the most, with a note (rule 1:
+/// a larger page is what was meant, and the next page's cursor gives the rest).
+pub(super) fn page_limit(limit: Option<i64>, notes: &mut Vec<String>) -> usize {
+    if let Some(n) = limit.filter(|&n| n > MAX_LIMIT) {
+        notes.push(format!(
+            "limit {n} is past the most, {MAX_LIMIT}: gave {MAX_LIMIT} a page"
+        ));
+    }
+    count(limit, ROWS, MAX_LIMIT)
 }
 
 /// `n` as a count of the call's `i64` argument, within `1..=max`.
@@ -152,7 +177,7 @@ pub(super) fn data_query(
             })
             .collect(),
         offset: start,
-        limit: count(args.limit, ROWS, 500),
+        limit: page_limit(args.limit, notes),
     };
     let found = select(&opened.store, table, &query, call.scan()).map_err(|e| call.query_error(&opened.export, e))?;
     let text_chars = count(args.text_chars, TEXT_CHARS, i64::MAX);
@@ -232,7 +257,7 @@ pub(super) fn data_profile(
     );
     data.insert(
         "columns".into(),
-        ["column", "type", "blanks", "distinct", "min", "max"]
+        ["column", "type", "blanks", "distinct", "min", "max", "top"]
             .into_iter()
             .map(Value::from)
             .collect(),
@@ -253,6 +278,10 @@ pub(super) fn data_profile(
             distinct,
             cell(&c.min, 200, &mut cut_here),
             cell(&c.max, 200, &mut cut_here),
+            c.top
+                .iter()
+                .map(|(value, n)| Value::from(vec![cell(value, TOP_CHARS, &mut cut_here), Value::from(*n)]))
+                .collect(),
         ]);
         let n = size(&row) + 2;
         if !rows.is_empty() && used + n > room {

@@ -149,6 +149,9 @@ getrandom = { version = "0.4", default-features = false }
 arrow-schema = { version = "60.2", default-features = false }
 arrow-select = { version = "60.2", default-features = false }
 blake3 = "1.8"
+# The data queries' value counts (ooxml-data query: distinct, profile; DEPENDENCIES.md): a fast,
+# per-process seeded hash, already in Cargo.lock through hashbrown.
+foldhash = { version = "0.2", default-features = false, features = ["std"] }
 tiny-skia = { version = "=0.12.0", default-features = false, features = ["std", "simd", "png-format"] }
 # The JPEG decoder resvg links (its `raster-images`), for a picture converted to sRGB before it
 # is rasterised (ooxml-raster `srgb`): no other crate, the same features.

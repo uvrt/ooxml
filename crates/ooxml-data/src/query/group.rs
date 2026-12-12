@@ -85,8 +85,9 @@ pub struct Grouping {
     pub measures: Vec<Aggregate>,
     /// The conditions a row meets to count, all of them.
     pub filter: Vec<Condition>,
-    /// The groups' order: by a `by` column or an aggregate's name, blanks last; by the `by`
-    /// columns, ascending, when empty (and between groups the keys tie).
+    /// The groups' order: by a `by` column or an aggregate's name, blanks last; the largest
+    /// groups (by rows) first when empty; between groups the keys tie, by the `by` columns,
+    /// ascending.
     pub sort: Vec<SortKey>,
     /// The groups to pass over first.
     pub offset: u64,
@@ -116,6 +117,8 @@ impl Default for Grouping {
 pub struct Group {
     /// Its values of the `by` columns.
     pub keys: Vec<Cell>,
+    /// Its rows.
+    pub rows: u64,
     /// Its aggregates' values, in the order asked for: blank where a sum, a least or
     /// greatest value or a mean had no value.
     pub values: Vec<Cell>,
@@ -162,7 +165,7 @@ pub fn group(store: &Store, name: &str, grouping: &Grouping, scan: Scan<'_>) -> 
         .collect::<Result<_, _>>()?;
     let mut keys = Keys::new(by.len());
     if by.is_empty() {
-        keys.group(&[]);
+        keys.group(&[], false);
     }
     let (rows, _) = matches(table, &tests, scan, |chunk, _, mask| {
         let passing: Vec<usize> = mask.iter().enumerate().filter(|(_, &m)| m).map(|(i, _)| i).collect();
@@ -180,7 +183,7 @@ pub fn group(store: &Store, name: &str, grouping: &Grouping, scan: Scan<'_>) -> 
             for (slot, part) in buf.iter_mut().zip(&parts) {
                 *slot = part.get(j).copied().unwrap_or_default();
             }
-            ids.push(keys.group(&buf));
+            ids.push(keys.group(&buf, true));
         }
         if keys.groups.len() > grouping.max_groups {
             return Err(QueryError::Limit {
@@ -246,10 +249,18 @@ fn page(
         })
         .collect::<Result<_, _>>()?;
     let cell = |g: &Group, (is_by, i): (bool, usize)| {
+        if (is_by, i) == (false, names.len()) {
+            return Cell::Int(i64::try_from(g.rows).unwrap_or(i64::MAX));
+        }
         let cells = if is_by { &g.keys } else { &g.values };
         cells.get(i).cloned().unwrap_or(Cell::Blank)
     };
+    // No sort: the largest groups first (their rows: an extra key past the aggregates).
+    let rows_key = (false, names.len());
     let mut order: Vec<((bool, usize), bool)> = keys;
+    if order.is_empty() {
+        order.push((rows_key, true));
+    }
     order.extend((0..by.len()).map(|i| ((true, i), false)));
     let wanted = usize::try_from(grouping.offset)
         .unwrap_or(usize::MAX)
@@ -282,6 +293,8 @@ struct Keys {
     values: Vec<Vec<Cell>>,
     groups: HashMap<Box<[u32]>, u32>,
     order: Vec<Box<[u32]>>,
+    /// Each group's rows.
+    rows: Vec<u64>,
 }
 
 impl Keys {
@@ -291,6 +304,7 @@ impl Keys {
             values: vec![Vec::new(); columns],
             groups: HashMap::new(),
             order: Vec::new(),
+            rows: Vec::new(),
         }
     }
 
@@ -352,18 +366,28 @@ impl Keys {
                     .map(|(&p, cells)| at(cells, p as usize))
                     .collect(),
                 values: values.iter().map(|v| at(v, g)).collect(),
+                rows: self.rows.get(g).copied().unwrap_or(0),
             })
             .collect()
     }
 
-    /// The number of the group of `parts`.
-    fn group(&mut self, parts: &[u32]) -> u32 {
-        if let Some(&g) = self.groups.get(parts) {
-            return g;
+    /// The number of the group of `parts`, a row of it counted (`counted`).
+    fn group(&mut self, parts: &[u32], counted: bool) -> u32 {
+        let g = match self.groups.get(parts) {
+            Some(&g) => g,
+            None => {
+                let g = self.order.len() as u32;
+                self.groups.insert(parts.into(), g);
+                self.order.push(parts.into());
+                self.rows.push(0);
+                g
+            }
+        };
+        if counted {
+            if let Some(n) = self.rows.get_mut(g as usize) {
+                *n += 1;
+            }
         }
-        let g = self.order.len() as u32;
-        self.groups.insert(parts.into(), g);
-        self.order.push(parts.into());
         g
     }
 }

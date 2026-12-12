@@ -1,6 +1,6 @@
 //! `data_close` gives memory back: a fresh process opens a made-up export, reads every
-//! column of it (filling the chunk cache), closes it, and reports its resident memory at
-//! each step; the close must return most of what the reads took. Resident memory comes
+//! chunk of every column of it (filling the chunk cache), closes it, and reports its
+//! resident memory at each step; the close must return most of what the reads took. Resident memory comes
 //! from `/proc/self/status` on Linux and from `ps` on macOS; elsewhere the test says it
 //! measured nothing.
 //!
@@ -103,7 +103,7 @@ fn closing_an_export_gives_its_memory_back() {
     );
 }
 
-/// The child: build the store, then open it, read every column, close it, reporting the
+/// The child: build the store, then open it, read every chunk of every column, close it, reporting the
 /// resident memory after each step.
 #[test]
 #[ignore = "run by closing_an_export_gives_its_memory_back in a process of its own"]
@@ -123,9 +123,32 @@ fn close_memory_child() {
     let opened = s.run("data_open", json!({"export": "made-up.csv"}), &limits, None);
     assert!(!opened.is_error());
     let Some(opened_mb) = resident_mb() else { return };
-    // A profile reads every chunk of every column.
-    let read = s.run("data_profile", json!({"export": "made-up.csv"}), &limits, None);
-    assert!(!read.is_error(), "{:?}", read.to_json());
+    // One filter per column that chunk statistics cannot answer, so each query decodes
+    // every chunk of its column into the cache (chunks hold 65,536 rows: ten here). A
+    // profile no longer does: it takes bounds from the statistics and counts in place.
+    // - name: `contains` text no row holds; statistics rule a text test out only when the
+    //   chunk is all blank.
+    // - amount, day: `eq` a value inside every chunk's minimum and maximum that no row
+    //   holds (three decimals; a 30th, where days run 1 to 28).
+    // - id: `in` every multiple of 10,000; ids run on, so each chunk's range holds one
+    //   and only its values tell which row.
+    let ids: Vec<String> = (0..60u32).map(|k| (k * 10_000).to_string()).collect();
+    for (filter, total) in [
+        (json!({"column": "name", "op": "contains", "value": "no such name"}), 0),
+        (json!({"column": "amount", "op": "eq", "value": 45_000.005}), 0),
+        (json!({"column": "day", "op": "eq", "value": "2026-06-30"}), 0),
+        (json!({"column": "id", "op": "in", "values": ids}), 60),
+    ] {
+        let read = s.run(
+            "data_query",
+            json!({"export": "made-up.csv", "where": [filter], "limit": 1}),
+            &limits,
+            None,
+        );
+        let reply = read.to_json();
+        assert!(!read.is_error(), "{reply:?}");
+        assert_eq!(reply["total"], total, "{reply:?}");
+    }
     let read_mb = resident_mb().unwrap();
     let closed = s.run("data_close", json!({"export": "made-up.csv"}), &limits, None);
     assert!(!closed.is_error());

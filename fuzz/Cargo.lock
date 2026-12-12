@@ -793,6 +793,7 @@ dependencies = [
  "arrow-select",
  "blake3",
  "encoding_rs",
+ "foldhash",
  "lz4_flex",
  "ooxml-numfmt",
  "regex",

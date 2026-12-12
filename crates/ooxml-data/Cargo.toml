@@ -15,6 +15,7 @@ arrow-schema.workspace = true
 arrow-select.workspace = true
 blake3.workspace = true
 encoding_rs.workspace = true
+foldhash.workspace = true
 lz4_flex.workspace = true
 ooxml-numfmt.workspace = true
 ruzstd.workspace = true

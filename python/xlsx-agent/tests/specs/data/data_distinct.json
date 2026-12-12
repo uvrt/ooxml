@@ -1,5 +1,5 @@
 {
- "description": "A column's distinct values among the rows meeting every filter, the most frequent first, with their counts. total: all distinct values; blanks counted apart.",
+ "description": "A column's distinct values among the rows meeting every filter, the most frequent first, with their counts. total: all distinct values (total_at_least: past 100000); blanks counted apart.",
  "input_schema": {
   "additionalProperties": false,
   "properties": {
@@ -45,10 +45,15 @@
        "enum": [
         "eq",
         "in",
+        "ne",
+        "not_in",
+        "gt",
+        "lt",
         "gte",
         "lte",
         "contains",
         "contains_any",
+        "not_contains",
         "regex",
         "blank",
         "not_blank",
@@ -62,7 +67,7 @@
        "type": "string"
       },
       "values": {
-       "description": "For in, contains_any.",
+       "description": "For list operators.",
        "items": {
         "type": "string"
        },

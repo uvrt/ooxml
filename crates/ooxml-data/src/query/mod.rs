@@ -25,8 +25,10 @@ mod distinct;
 mod filter;
 mod group;
 mod join;
+mod rank;
 mod search;
 mod select;
+mod tally;
 
 pub use cell::{Cell, ColumnType};
 pub use distinct::{distinct, profile, ColumnProfile, Count, Distinct, Profile};

@@ -1,5 +1,6 @@
 //! The rows of a table that meet a filter, sorted and paged ([`select`]).
 
+use super::rank::Leaders;
 use super::{chosen, columns, matches, place, source, table, tests, Cell, Column, Condition, QueryError, Scan, Source};
 use crate::Store;
 use arrow_array::ArrayRef;
@@ -90,24 +91,7 @@ pub fn select(store: &Store, name: &str, query: &Query, scan: Scan<'_>) -> Resul
         let from = usize::try_from(query.offset).unwrap_or(usize::MAX).min(first.len());
         (total, skipped, first.split_off(from))
     } else {
-        let mut best = TopK::new(wanted, keys.iter().map(|&(_, desc)| desc).collect());
-        let (total, skipped) = matches(table, &tests, scan, |chunk, start, mask| {
-            let arrays: Vec<ArrayRef> = keys
-                .iter()
-                .map(|((column, _), _)| table.column_chunk(*column, chunk, scan.cache))
-                .collect::<Result<_, _>>()?;
-            for (i, _) in mask.iter().enumerate().filter(|(_, &m)| m) {
-                let mut cells = keys.iter().zip(&arrays).map(|(((_, c), _), a)| Cell::at(a, c.kind, i));
-                let Some(first) = cells.next() else { continue };
-                // A row whose first key is already worse than every row kept is out.
-                if best.hopeless(&first) {
-                    continue;
-                }
-                best.push(std::iter::once(first).chain(cells).collect(), start + i as u64);
-            }
-            Ok(())
-        })?;
-        let rows = best.finish();
+        let (total, skipped, rows) = sorted(table, &tests, &keys, wanted, scan)?;
         let from = usize::try_from(query.offset).unwrap_or(usize::MAX).min(rows.len());
         (total, skipped, rows.get(from..).unwrap_or_default().to_vec())
     };
@@ -121,6 +105,55 @@ pub fn select(store: &Store, name: &str, query: &Query, scan: Scan<'_>) -> Resul
         total,
         skipped_chunks: skipped,
     })
+}
+
+/// The best `wanted` rows of `table` meeting `tests` by the sort `keys` (each a column with
+/// its place, and descending), best first; the matches, and the chunks skipped unread.
+fn sorted(
+    table: &crate::Table,
+    tests: &[super::filter::Test],
+    keys: &[((usize, Column), bool)],
+    wanted: usize,
+    scan: Scan<'_>,
+) -> Result<(u64, u64, Vec<u64>), QueryError> {
+    let mut best = TopK::new(wanted, keys.iter().map(|&(_, desc)| desc).collect());
+    let ((first, first_column), desc) = keys
+        .first()
+        .cloned()
+        .ok_or_else(|| QueryError::Data(crate::DataError::Invalid("a sort with no key".to_owned())))?;
+    let leaders = Leaders {
+        kind: first_column.kind,
+        desc,
+        more_keys: keys.len() > 1,
+    };
+    let (total, skipped) = matches(table, tests, scan, |chunk, start, mask| {
+        // A chunk whose first keys are all worse than the worst kept is not read.
+        let rows = u32::try_from(mask.len()).unwrap_or(u32::MAX);
+        if let (Some(bar), Some(stats)) = (best.bar(), table.stats(first, chunk)) {
+            if leaders.rules_out(&stats, rows, bar) {
+                return Ok(());
+            }
+        }
+        let lead = table.column_chunk(first, chunk, scan.cache)?;
+        let kept = leaders.keep(&lead, mask, wanted, best.bar());
+        if kept.is_empty() {
+            return Ok(());
+        }
+        let arrays: Vec<ArrayRef> = std::iter::once(Ok(lead))
+            .chain(
+                keys.iter()
+                    .skip(1)
+                    .map(|((column, _), _)| table.column_chunk(*column, chunk, scan.cache)),
+            )
+            .collect::<Result<_, _>>()?;
+        for i in kept {
+            let cells = keys.iter().zip(&arrays).map(|(((_, c), _), a)| Cell::at(a, c.kind, i));
+            best.push(cells.collect(), start + i as u64);
+        }
+        best.settle();
+        Ok(())
+    })?;
+    Ok((total, skipped, best.finish()))
 }
 
 /// The values of `columns` of each of `rows` of `table`, reading each chunk once.
@@ -180,6 +213,16 @@ impl TopK {
         }
     }
 
+    /// The first key of the worst row kept at the last cut, once `k` rows are kept.
+    pub(super) fn bar(&self) -> Option<&Cell> {
+        self.bar.as_ref()
+    }
+
+    /// Cuts the rows kept back to the best `k` (a chunk's rows pushed).
+    pub(super) fn settle(&mut self) {
+        self.cut();
+    }
+
     /// Whether a row whose keys begin with `first` is worse than every row kept.
     pub(super) fn hopeless(&self, first: &Cell) -> bool {
         match (&self.bar, self.desc.first()) {
@@ -225,6 +268,8 @@ impl TopK {
             self.rows
                 .select_nth_unstable_by(self.k - 1, |a, b| Self::order(desc, a, b));
             self.rows.truncate(self.k);
+        }
+        if self.k > 0 && self.rows.len() == self.k {
             self.bar = self
                 .rows
                 .iter()
