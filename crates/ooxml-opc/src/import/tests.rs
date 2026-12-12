@@ -192,3 +192,40 @@ fn xml_is_parsed_and_sizes_held_under_the_target_s_limits() {
         }))
     ));
 }
+
+/// The nightly fuzz crash's shape, made up: a part copied with its relationships in order,
+/// one to a chart (copied, its picture shared) and then one of a refused kind. The refusal
+/// takes back everything the failed copy recorded, so a later copy of the chart is put in the
+/// package it returns, and the refused part stays refused.
+#[test]
+fn a_refused_copy_leaves_the_import_as_it_was() {
+    let slide_rels = rels(concat!(
+        "<Relationship Id=\"rId1\" Type=\"urn:chart\" Target=\"../charts/chart1.xml\"/>",
+        "<Relationship Id=\"rId2\" Type=\"urn:refused\" Target=\"../media/image7.png\"/>"
+    ));
+    let (source, target) = decks(&slide_rels);
+    let refused = |r: &Relationship| r.rel_type == "urn:refused";
+    let rules = Rules {
+        refused: &refused,
+        shared_by_bytes: &media,
+    };
+    let mut importer = Importer::new(&source, rules).unwrap();
+    let error = importer.part(&target, "ppt/slides/slide1.xml").unwrap_err();
+    assert!(matches!(&error, OpcError::Refused(m) if m.contains("relates to ppt/media/image7.png")));
+    assert!(importer.imported.is_empty() && importer.journal.is_empty());
+    assert_eq!(importer.copied, 0);
+    let (out, chart) = importer.part(&target, "ppt/charts/chart1.xml").unwrap();
+    assert_eq!(chart, "ppt/charts/chart2.xml");
+    assert!(out.has_part(&chart));
+    assert_eq!(
+        targets(&out, &chart),
+        [("rId1".to_owned(), "../media/image1.png".to_owned())]
+    );
+    // what the import kept from the chart's copy stays
+    assert_eq!(importer.part(&out, "ppt/charts/chart1.xml").unwrap().1, chart);
+    assert!(matches!(
+        importer.part(&out, "ppt/slides/slide1.xml"),
+        Err(OpcError::Refused(_))
+    ));
+    assert!(!importer.imported.contains_key("ppt/slides/slide1.xml"));
+}

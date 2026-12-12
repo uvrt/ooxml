@@ -54,6 +54,9 @@ pub struct Importer<'s> {
     types: ContentTypes,
     rules: Rules<'s>,
     imported: HashMap<String, String>,
+    /// The source names in `imported`, in the order they were added: what a failed
+    /// [`Importer::part`] takes back out.
+    journal: Vec<String>,
     copied: u64,
 }
 
@@ -68,6 +71,7 @@ impl<'s> Importer<'s> {
             types: source.content_types()?,
             rules,
             imported: HashMap::new(),
+            journal: Vec::new(),
             copied: 0,
         })
     }
@@ -87,12 +91,26 @@ impl<'s> Importer<'s> {
     /// `target` with the source part `path` copied in (0.1's `_import`), and the copy's
     /// name: the part copied once per import; one the rules let be shared by its bytes not
     /// copied where `target` holds it; else under a free name ([`numbered_template`]), its
-    /// relationships copied with their targets copied in turn.
+    /// relationships copied with their targets copied in turn. A copy that fails leaves the
+    /// import as it was: no part it reached counts as copied, nor do its bytes.
     ///
     /// # Errors
     /// A part the source does not have; a relationship refused or leaving the package; a
     /// part over the target's limits.
     pub fn part(&mut self, target: &Package, path: &str) -> Result<(Package, String), OpcError> {
+        let (journaled, copied) = (self.journal.len(), self.copied);
+        let result = self.copied_in(target, path);
+        if result.is_err() {
+            for path in self.journal.drain(journaled..) {
+                self.imported.remove(&path);
+            }
+            self.copied = copied;
+        }
+        result
+    }
+
+    /// [`Importer::part`], without taking back what a failed copy recorded.
+    fn copied_in(&mut self, target: &Package, path: &str) -> Result<(Package, String), OpcError> {
         let path = normalize(path);
         if let Some(copy) = self.imported.get(&path) {
             return Ok((target.clone(), copy.clone()));
@@ -102,13 +120,13 @@ impl<'s> Importer<'s> {
         if (self.rules.shared_by_bytes)(&path) {
             if let Some(found) = part_with_bytes(target, &bytes, directory(&path))? {
                 if target.content_types()?.of(&found) == content_type.as_deref() {
-                    self.imported.insert(path, found.clone());
+                    self.remember(path, found.clone());
                     return Ok((target.clone(), found));
                 }
             }
         }
         let new = unused_name(target, &numbered_template(&path));
-        self.imported.insert(path.clone(), new.clone());
+        self.remember(path.clone(), new.clone());
         let mut out = self.placed(target, &new, &path, bytes)?;
         let refused = self.rules.refused;
         out = self.relationships(out, &path, &new, &mut |importer, package, relationship| {
@@ -121,6 +139,12 @@ impl<'s> Importer<'s> {
             importer.followed(package, relationship)
         })?;
         Ok((out, new))
+    }
+
+    /// The source part `path` copied as `copy`.
+    fn remember(&mut self, path: String, copy: String) {
+        self.journal.push(path.clone());
+        self.imported.insert(path, copy);
     }
 
     /// `target` with the source part `path`'s bytes at `new`, its content type declared as
