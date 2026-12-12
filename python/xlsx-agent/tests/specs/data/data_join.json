@@ -31,7 +31,7 @@
     "type": "string"
    },
    "left_table": {
-    "description": "Default root.",
+    "description": "As data_query's table.",
     "type": "string"
    },
    "limit": {
@@ -53,7 +53,7 @@
     "type": "string"
    },
    "right_table": {
-    "description": "Default root.",
+    "description": "Default left_table's parent.",
     "type": "string"
    },
    "sort": {

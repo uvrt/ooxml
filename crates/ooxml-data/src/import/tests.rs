@@ -58,7 +58,8 @@ fn a_full_budget_writes_the_largest_tables_chunk_early_and_every_table_reads_bac
     let b = small.import_reader(export.as_bytes(), &json).unwrap();
     assert_eq!(a.key, b.key);
     let names: Vec<&str> = b.store.tables().map(Table::name).collect();
-    assert_eq!(names, ["root", "root.rules", "root.tags", "root.rules.ports"]);
+    // In the order their arrays are first met, depth first.
+    assert_eq!(names, ["root", "root.rules", "root.rules.ports", "root.tags"]);
     // One chunk per table with the whole budget; several, each table's own row boundary
     // across its columns, with the small one.
     assert!(a.store.tables().all(|t| t.chunk_rows().len() == 1));

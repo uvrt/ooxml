@@ -273,10 +273,19 @@ const NESTED_PARENTS: usize = 100_000;
 
 /// The CSV export with a JSON column, 200,000 rows (2.85 s and 1.92 s).
 const CELLS_CPU_S: f64 = 7.1;
-/// Its peak resident memory, in a fresh process: 1.5x of CI's 28.9 MB.
-const CELLS_PEAK_MB: f64 = 43.0;
+/// Its peak resident memory, in a fresh process: 1.5x of CI's 36.9 MB (run 48902108454),
+/// under the team's 64 MB build budget.
+const CELLS_PEAK_MB: f64 = 55.0;
 /// The rows of the CSV export with a JSON column.
 const CELLS_ROWS: usize = 200_000;
+/// The rows of its smaller copy: its peak is within [`CELLS_GROWTH_MB`] of the larger's,
+/// as the JSON column, kept as text (round 62), is written a chunk at a time (holding it
+/// whole would add some 50 MB).
+const CELLS_FEW_ROWS: usize = 50_000;
+/// How much more the 200,000 rows' peak may be than the 50,000 rows'.
+const CELLS_GROWTH_MB: f64 = 10.0;
+/// The environment variable naming the rows `cells_child` imports (`CELLS_ROWS` unless set).
+const CELLS_ROWS_VAR: &str = "OOXML_DATA_BENCH_CELLS_ROWS";
 
 /// The export written for a locale (224,000 rows x 8 columns, `;`, decimal commas, dates
 /// day first: the team's largest export; 0.44 s and 0.33 s).
@@ -303,9 +312,12 @@ fn import(scratch: &Scratch) {
     let mut out = std::io::BufWriter::new(std::fs::File::create(scratch.0.join("nested.ndjson")).unwrap());
     common::write_nested_ndjson(&mut out, NESTED_PARENTS);
     drop(out);
-    let mut out = std::io::BufWriter::new(std::fs::File::create(scratch.0.join("cells.csv")).unwrap());
-    common::write_csv_with_json(&mut out, CELLS_ROWS);
-    drop(out);
+    for rows in [CELLS_ROWS, CELLS_FEW_ROWS] {
+        let file = scratch.0.join(format!("cells-{rows}.csv"));
+        let mut out = std::io::BufWriter::new(std::fs::File::create(file).unwrap());
+        common::write_csv_with_json(&mut out, rows);
+        drop(out);
+    }
     let mut out = std::io::BufWriter::new(std::fs::File::create(scratch.0.join("locale.csv")).unwrap());
     common::write_locale_csv(&mut out, LOCALE_ROWS);
     drop(out);
@@ -341,7 +353,9 @@ fn import(scratch: &Scratch) {
         "NESTED",
         (NESTED_CPU_S, NESTED_PEAK_MB),
     );
-    timed_import(scratch, "cells", "cells.csv", "CELLS", (CELLS_CPU_S, CELLS_PEAK_MB));
+    let cells = format!("cells-{CELLS_ROWS}.csv");
+    timed_import(scratch, "cells", &cells, "CELLS", (CELLS_CPU_S, CELLS_PEAK_MB));
+    cells_growth(scratch);
     timed_import(
         scratch,
         "locale",
@@ -398,6 +412,31 @@ fn child(scratch: &Scratch, name: &str) -> String {
         .unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     String::from_utf8(out.stdout).unwrap()
+}
+
+/// The peak of the CSV export with a JSON column does not grow with its rows: 50,000 rows'
+/// against 200,000's, each in a fresh process (where /proc tells).
+fn cells_growth(scratch: &Scratch) {
+    let peak = |rows: usize| {
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "cells_child", "--ignored", "--nocapture", "--test-threads=1"])
+            .env(IMPORT_CHILD, scratch.0.as_os_str())
+            .env(CELLS_ROWS_VAR, rows.to_string())
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        value_of(&String::from_utf8(out.stdout).unwrap(), "PEAK_MB")
+    };
+    let (Some(few), Some(many)) = (peak(CELLS_FEW_ROWS), peak(CELLS_ROWS)) else {
+        println!("BENCH cells_peak_growth_mb: not measured (no /proc)");
+        return;
+    };
+    bench("cells_peak_growth_mb", many - few, "MB", Some(CELLS_GROWTH_MB));
+    assert!(few > 0.0 && many > 0.0);
+    assert!(
+        many - few <= CELLS_GROWTH_MB,
+        "the cells import's peak grew from {few} MB at {CELLS_FEW_ROWS} rows to {many} MB at {CELLS_ROWS}"
+    );
 }
 
 /// The number a child printed as `name value`.
@@ -494,8 +533,8 @@ fn nested_child() {
         [
             "root",
             "root.properties.rules",
-            "root.tags",
-            "root.properties.rules.ports"
+            "root.properties.rules.ports",
+            "root.tags"
         ]
     );
     println!();
@@ -523,13 +562,19 @@ fn cells_child() {
         return;
     };
     let dir = std::path::PathBuf::from(dir);
-    let cache = ooxml_data::CacheDir::new(dir.join("cells"), Limits::default()).unwrap();
+    let rows = std::env::var(CELLS_ROWS_VAR).map_or(CELLS_ROWS, |r| r.parse().unwrap());
+    // A cache of its own: each run builds, never reuses another run's store.
+    let cache = ooxml_data::CacheDir::new(
+        dir.join(format!("cells-{rows}-{}", std::process::id())),
+        Limits::default(),
+    )
+    .unwrap();
     let csv = ooxml_data::Import::new(ooxml_data::Format::Csv);
     let (start, cpu) = (Instant::now(), cpu_s());
-    let imported = cache.import_path(&dir.join("cells.csv"), &csv).unwrap();
+    let imported = cache.import_path(&dir.join(format!("cells-{rows}.csv")), &csv).unwrap();
     let (seconds, cpu) = (start.elapsed().as_secs_f64(), cpu_s() - cpu);
     let peak = peak_mb();
-    assert_eq!(imported.store.root().rows(), CELLS_ROWS as u64);
+    assert_eq!(imported.store.root().rows(), rows as u64);
     assert_eq!(imported.report.expanded, [(4, "properties".to_owned())]);
     let mut names: Vec<&str> = imported.store.tables().map(ooxml_data::Table::name).collect();
     names.sort_unstable();

@@ -1,27 +1,33 @@
-//! Imports: an export (CSV, TSV, a JSON array or NDJSON; from a path or a stream; plain or
-//! zstd-compressed) read into a store of the cache directory.
+//! Imports: an export (CSV, TSV, a JSON array, object or NDJSON; from a path or a stream;
+//! plain or zstd-compressed) read into a store of the cache directory.
 //!
-//! An import reads the export twice, with memory bounded by one chunk however long the
-//! export is:
+//! An import reads the export up to three times, with memory bounded by one chunk however
+//! long the export is:
 //!
-//! 1. **Scan**, outside any lock: the bytes are hashed into the export's key (the recipe,
-//!    [`Import::recipe`], and the bytes as decompressed), every field is parsed, each
-//!    column's type is chosen from all of its values ([`infer`]'s rules), and every limit
-//!    is checked. Everything an export can be refused for is found here, before anything
-//!    is written. A stream, or a compressed export, is copied as decoded into a spool file
-//!    in the cache directory, so the second pass reads it again without decoding.
-//! 2. If the key's store is there, it is reused (after its own limits are checked against
-//!    the directory's). Otherwise [`CacheDir::get_or_build`] builds it under the key's
-//!    lock: the export is read again, its records converted chunk by chunk, with each
-//!    chunk's statistics, and hashed again: an export that changed between the passes is
-//!    refused. Another process importing the same export waits for the lock and reuses the
-//!    store.
+//! 0. **Key**, outside any lock: the bytes are hashed into the export's key (the recipe,
+//!    [`Import::recipe`], and the bytes as decompressed). If the key's store is there, it
+//!    is reused (after its own limits are checked against the directory's), and nothing of
+//!    the export is parsed. A stream, or a compressed export, is copied as decoded into a
+//!    spool file in the cache directory, so the later passes read it again without
+//!    decoding.
+//! 1. **Scan**, outside any lock: every field is parsed, each column's type is chosen from
+//!    all of its values ([`infer`]'s rules), and every limit is checked. Everything an
+//!    export can be refused for is found here, before anything is written.
+//! 2. **Build**: [`CacheDir::get_or_build`] builds the store under the key's lock: the
+//!    export is read again, its records converted chunk by chunk, with each chunk's
+//!    statistics. Another process importing the same export waits for the lock and reuses
+//!    the store.
+//!
+//! The scan and the build hash the bytes again: an export that changed between the reads is
+//! refused.
 //!
 //! A JSON export's arrays are child tables ([`tables`]), written beside the root in the
 //! one store file. Each table's chunk is written when it has 65,536 rows; when the open
-//! chunks of all tables together hold 64 MiB of fields, the largest is written early. So
-//! an import holds one 64 MiB budget of fields (plus 8 bytes per pending value and the
-//! dictionaries), and one record, however many tables it has.
+//! chunks of all tables together hold 16 MiB of fields, the largest is written early. So
+//! an import holds one 16 MiB budget of fields (plus 8 bytes per pending value and the
+//! dictionaries), and one record, however many tables it has. A chunk is written to the
+//! store as it is encoded, with no copy of its stream held, so its peak memory is the same
+//! for any number of rows once they fill a chunk.
 //!
 //! A delimited export's column whose cells are all JSON objects or arrays is expanded as a
 //! JSON export's would be ([`cells`]): its objects as dotted columns, its arrays as child
@@ -162,6 +168,7 @@ use blanks::Blanks;
 use columns::Column;
 use delimit::Found;
 use infer::{Cell, Decided, FileSays, Kind, Seen, UserWays};
+use json::Members as _;
 use ooxml_numfmt::Locale;
 use readings::Reading;
 use std::collections::HashMap;
@@ -206,8 +213,11 @@ const META_EXPANDED: &str = "ooxml-data.expanded";
 /// differs (an empty or repeated header).
 const FIELD_HEADER: &str = "ooxml-data.header";
 /// The bytes of fields the chunks of all tables hold before the largest is written,
-/// whatever its rows.
-pub(crate) const CHUNK_BYTES: usize = 64 << 20;
+/// whatever its rows. A chunk's text takes about three times its bytes while it is built
+/// and written (its arrays' growth, Arrow IPC's encoded body): 16 MiB keeps an import's
+/// peak under the team's 64 MB build budget with a long text column, such as a CSV column of
+/// JSON kept as text (round 62; 64 MiB let a 65,536-row chunk of it reach 59 MB in CI).
+pub(crate) const CHUNK_BYTES: usize = 16 << 20;
 
 /// The next spool file's number in this process.
 static NEXT_SPOOL: AtomicU64 = AtomicU64::new(0);
@@ -219,8 +229,9 @@ pub enum Format {
     Csv,
     /// Tab-separated (quoted as CSV is).
     Tsv,
-    /// A JSON array of objects, or one JSON object per line (NDJSON): told apart by the
-    /// first byte.
+    /// A JSON array of objects, one JSON object (its arrays' items are the records, as in
+    /// `{"value": [...]}`), or one JSON object per line (NDJSON): told apart by the first
+    /// byte, and for an object by what follows it.
     Json,
 }
 
@@ -291,7 +302,7 @@ impl Import {
                 delimit::byte(self.delimiter).map_or("auto".to_owned(), |b| b.to_string()),
             ),
             Format::Tsv => ("tsv", "tab".to_owned()),
-            Format::Json => ("json", "none".to_owned()),
+            Format::Json => ("json", format!("none; json reader {}", json::READER_VERSION)),
         };
         let header = self.header && self.format != Format::Json;
         let mut schema = self.schema.clone();
@@ -346,7 +357,7 @@ impl Import {
 /// each change to the export's records is counted here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportReport {
-    /// How the export was read: `csv`, `tsv`, `json-array` or `ndjson`.
+    /// How the export was read: `csv`, `tsv`, `json-array`, `json-object` or `ndjson`.
     pub layout: String,
     /// The rows.
     pub rows: u64,
@@ -376,8 +387,9 @@ pub struct ImportReport {
     /// The tables, the root first: each one's name and rows.
     pub tables: Vec<(String, u64)>,
     /// A delimited export's columns whose cells are JSON, expanded: each one's place in the
-    /// export (from 1) and name. Each is replaced by its dotted columns (`<name>.<key>`),
-    /// its arrays' tables (`root.<name>`, ...) and their count columns (`<name>#items`).
+    /// export (from 1) and name. Each is kept as text, followed by its dotted columns
+    /// (`<name>.<key>`) and its arrays' count columns (`<name>#items`); its arrays' tables
+    /// are `root.<name>`, ....
     pub expanded: Vec<(usize, String)>,
     /// A delimited export's delimiter.
     pub delimiter: Option<char>,
@@ -577,26 +589,31 @@ impl CacheDir {
         size: Option<u64>,
     ) -> Result<Imported, DataError> {
         let limits = self.limits();
+        // The key first, from the bytes alone (a stream spooled as it is read): a store already
+        // there is the import, and nothing of the export is parsed.
+        let ticker = Ticker::new(watch, ImportPhase::Key, size);
+        let key = match spool.as_deref_mut() {
+            Some(spool) => {
+                let mut copy = BufWriter::with_capacity(1 << 20, spool.file()?);
+                let key = hashed(import, src, Some(&mut copy), &ticker, limits)?;
+                copy.flush().map_err(|e| DataError::io(&spool.path, e))?;
+                key
+            }
+            None => hashed(import, src, None, &ticker, limits)?,
+        };
+        if let Some(found) = self.open_import(&key)? {
+            return Ok(found);
+        }
+        let spool = spool.as_deref();
         let mut tables = Tables::default();
         let ticker = Ticker::new(watch, ImportPhase::Scan, size);
         let mut scan = Scan::new(limits, Some(&ticker), &import.schema);
         let mut guesses = cells::Guesses::new(limits, &import.schema);
         let mut blanking = Blanks::new(&import.blank_values, &import.schema).sink(&mut scan);
-        let (key, walked) = match spool.as_deref_mut() {
-            Some(spool) => {
-                let mut copy = BufWriter::with_capacity(1 << 20, spool.file()?);
-                let mut walk = Walk::new(&mut tables, &mut blanking, Some(&mut guesses));
-                let done = pass(import, src, Some(&mut copy), &mut walk, &ticker, limits, FIRST)?;
-                copy.flush().map_err(|e| DataError::io(&spool.path, e))?;
-                done
-            }
-            None => {
-                let mut walk = Walk::new(&mut tables, &mut blanking, Some(&mut guesses));
-                pass(import, src, None, &mut walk, &ticker, limits, FIRST)?
-            }
-        };
-        if let Some(found) = self.open_import(&key)? {
-            return Ok(found);
+        let mut walk = Walk::new(&mut tables, &mut blanking, Some(&mut guesses));
+        let (scanned, walked) = pass(import, &mut reread(spool, path)?, &mut walk, &ticker, limits, FIRST)?;
+        if scanned != key {
+            return Err(changed());
         }
         scan.blanked = blanking.counts();
         guesses.finish(&mut tables, &mut scan)?;
@@ -604,11 +621,7 @@ impl CacheDir {
         tables.frozen = true;
         let ticker = Ticker::new(watch, ImportPhase::Build, Some(walked.export_bytes));
         let built = self.get_or_build_cancellable(&key, &walked.layout, watch.cancel.as_ref(), |writer| {
-            let mut again: Box<dyn Read + '_> = match (spool, path) {
-                (Some(spool), _) => Box::new(spool.reread()?),
-                (None, Some(path)) => Box::new(decoded(File::open(path).map_err(|e| DataError::io(path, e))?)?.0),
-                (None, None) => return Err(DataError::Invalid("an import with neither a path nor a spool".into())),
-            };
+            let mut again = reread(spool, path)?;
             writer.begin_tables(specs)?;
             for (name, value) in metadata {
                 writer.set_metadata(name, value);
@@ -629,12 +642,10 @@ impl CacheDir {
             };
             let mut blanking = Blanks::new(&import.blank_values, &import.schema).sink(&mut sink);
             let mut walk = Walk::new(&mut tables, &mut blanking, None);
-            let (again_key, _) = pass(import, &mut again, None, &mut walk, &ticker, limits, walked.fixed())?;
+            let (again_key, _) = pass(import, &mut again, &mut walk, &ticker, limits, walked.fixed())?;
             sink.flush_all()?;
             if again_key != key {
-                return Err(DataError::Invalid(
-                    "the export changed while it was imported: import it again once it is whole".into(),
-                ));
+                return Err(changed());
             }
             Ok(())
         })?;
@@ -679,7 +690,12 @@ type Settled = (Vec<Vec<Decided>>, Vec<TableSpec>, Vec<(&'static str, String)>);
 /// against `tables`; their schemas, and the store's metadata of what the import found.
 fn settled(import: &Import, tables: &Tables, scan: &Scan<'_>, walked: &Walked) -> Result<Settled, DataError> {
     forced::check_schema(&import.schema, tables)?;
-    let decided = scan.decide(tables, import)?;
+    let mut decided = scan.decide(tables, import)?;
+    for k in tables.json_text_columns() {
+        if let Some(d) = decided.first_mut().and_then(|root| root.get_mut(k)) {
+            d.note.get_or_insert_with(ColumnReading::default).json_parsed = true;
+        }
+    }
     let specs = schemas(tables, &decided)?;
     let mut metadata = walked.metadata(scan.longest);
     let expanded = tables.expanded();
@@ -863,13 +879,46 @@ impl<'a, 'l> Walk<'a, 'l> {
     }
 }
 
+/// The export's key, from its bytes alone (copied to `copy` as they are read). The read's
+/// last check reports its end.
+fn hashed<'t>(
+    import: &Import,
+    src: &mut dyn Read,
+    copy: Option<&mut dyn Write>,
+    ticker: &'t Ticker<'t, 't>,
+    limits: &Limits,
+) -> Result<ContentKey, DataError> {
+    let mut tee = Tee {
+        src,
+        hasher: ContentHasher::new(&import.recipe(), limits),
+        copy,
+        ticker,
+    };
+    std::io::copy(&mut tee, &mut std::io::sink()).map_err(read_error)?;
+    ticker.check()?;
+    Ok(tee.hasher.finish())
+}
+
+/// The export from its start again: its spool, else its file.
+fn reread<'s>(spool: Option<&'s Spool>, path: Option<&Path>) -> Result<Box<dyn Read + 's>, DataError> {
+    match (spool, path) {
+        (Some(spool), _) => Ok(Box::new(spool.reread()?)),
+        (None, Some(path)) => Ok(decoded(File::open(path).map_err(|e| DataError::io(path, e))?)?.0),
+        (None, None) => Err(DataError::Invalid("an import with neither a path nor a spool".into())),
+    }
+}
+
+/// The refusal of an export that changed between two of its reads.
+fn changed() -> DataError {
+    DataError::Invalid("the export changed while it was imported: import it again once it is whole".into())
+}
+
 /// One pass over the export: hashed, decoded, parsed and each record handed to `walk`; the
 /// key. The second pass reads with the first's `delimiter` and `encoding`. The pass's last
 /// check reports its end.
 fn pass<'t>(
     import: &Import,
     src: &mut dyn Read,
-    copy: Option<&mut dyn Write>,
     walk: &mut Walk<'_, '_>,
     ticker: &'t Ticker<'t, 't>,
     limits: &Limits,
@@ -879,7 +928,7 @@ fn pass<'t>(
     let mut tee = Tee {
         src,
         hasher: ContentHasher::new(&import.recipe(), limits),
-        copy,
+        copy: None,
         ticker,
     };
     let mut walked = Walked {
@@ -1055,20 +1104,122 @@ fn walk_json(
     limits: &Limits,
     walked: &mut Walked,
 ) -> Result<(), DataError> {
-    let mut on = |record: u64, line: u64, value: serde_json::Value| -> Result<(), DataError> {
+    let start = json::start(src)?;
+    let mut streamed = Streamed {
+        tables,
+        sink,
+        limits,
+        at: Location::default(),
+        number: 0,
+        members: Vec::new(),
+        arrays: Vec::new(),
+    };
+    match start {
+        json::Start::Object => {
+            let one = json::objects(src, limits, &mut streamed)?;
+            walked.layout = if one { "json-object" } else { "ndjson" }.to_owned();
+            Ok(())
+        }
+        json::Start::Array => {
+            walked.layout = "json-array".to_owned();
+            json::array(src, limits, &mut |record, line, value| {
+                streamed.whole(record, line, value)
+            })
+        }
+        json::Start::Other => {
+            walked.layout = "ndjson".to_owned();
+            json::lines(src, limits, &mut |record, line, value| {
+                streamed.whole(record, line, value)
+            })
+        }
+    }
+}
+
+/// A JSON export's records made into rows: whole, or member by member.
+struct Streamed<'a> {
+    tables: &'a mut Tables,
+    sink: &'a mut dyn Sink,
+    limits: &'a Limits,
+    /// Where the record read member by member is.
+    at: Location,
+    /// Its root row.
+    number: u64,
+    /// Its members so far.
+    members: Vec<(String, tables::Member)>,
+    /// Its arrays: each one's member and child table.
+    arrays: Vec<(usize, usize)>,
+}
+
+impl Streamed<'_> {
+    /// The record read member by member is at `here`.
+    fn place(&mut self, here: json::Here) {
+        (self.at.byte, self.at.line) = (Some(here.byte), Some(here.line));
+    }
+}
+
+impl json::Members for Streamed<'_> {
+    fn begin(&mut self, record: u64) {
+        self.at = Location {
+            record: Some(record),
+            ..Location::default()
+        };
+        self.members.clear();
+        self.arrays.clear();
+        // The record's root row is numbered first: its arrays' items link to it.
+        self.number = self.tables.object_begin();
+    }
+
+    fn scalar(&mut self, path: String, value: serde_json::Value) -> Result<(), DataError> {
+        self.members.push((path, tables::Member::Scalar(value)));
+        Ok(())
+    }
+
+    fn array(&mut self, path: String, here: json::Here) -> Result<usize, DataError> {
+        self.place(here);
+        let child = self.tables.object_array(&path, &self.at, self.limits)?;
+        self.members.push((path, tables::Member::Count(0)));
+        self.arrays.push((self.members.len() - 1, child));
+        Ok(self.arrays.len() - 1)
+    }
+
+    fn item(&mut self, array: usize, item: u64, value: serde_json::Value, here: json::Here) -> Result<(), DataError> {
+        let Some(&(_, child)) = self.arrays.get(array) else {
+            return Err(DataError::Invalid(format!("no array {array}")));
+        };
+        self.place(here);
+        self.tables.object_item(
+            child,
+            (self.number, item),
+            &value,
+            &self.at,
+            self.limits,
+            &mut *self.sink,
+        )
+    }
+
+    fn array_end(&mut self, array: usize, items: u64) {
+        if let Some((_, tables::Member::Count(n))) = self
+            .arrays
+            .get(array)
+            .and_then(|&(member, _)| self.members.get_mut(member))
+        {
+            *n = items;
+        }
+    }
+
+    fn end(&mut self, here: json::Here) -> Result<(), DataError> {
+        self.place(here);
+        self.tables
+            .object_end(&self.members, &self.at, self.limits, &mut *self.sink)
+    }
+
+    fn whole(&mut self, record: u64, line: u64, value: serde_json::Value) -> Result<(), DataError> {
         let at = Location {
             line: (line > 0).then_some(line),
             record: Some(record),
             ..Location::default()
         };
-        tables.json_record(&value, &at, limits, sink)
-    };
-    if json::is_array(src)? {
-        walked.layout = "json-array".to_owned();
-        json::array(src, limits, &mut on)
-    } else {
-        walked.layout = "ndjson".to_owned();
-        json::lines(src, limits, &mut on)
+        self.tables.json_record(&value, &at, self.limits, &mut *self.sink)
     }
 }
 

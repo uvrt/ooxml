@@ -1,0 +1,3 @@
+- When a JSON export's root is one row (its records wrapped in one object), the data tools read the records' table by default: the root's child table with the most rows. `data_open` lists it as `default_table`.
+- `data_join`'s `right_table` defaults to `left_table`'s parent within one export, so a grandchild table joins its parent without naming it.
+- A data tool's `table` (and `left_table`/`right_table`) may name a table by the unique last parts of its name (`lines` for `root.value.lines`). When several tables end that way, the tool refuses as `ambiguous` and lists their full names.

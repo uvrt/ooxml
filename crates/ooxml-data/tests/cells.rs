@@ -1,12 +1,12 @@
 //! JSON inside a CSV's cells, expanded as JSON exports are (step 3b): objects as dotted
-//! columns, arrays as linked tables. Made-up exports only.
+//! columns, arrays as linked tables, the column itself kept as text. Made-up exports only.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 mod common;
 
 use arrow_schema::DataType;
 use common::{ints, text_values, Scratch};
-use ooxml_data::{CacheDir, DataError, Format, Import, Imported, Limits, Origin, Table};
+use ooxml_data::{CacheDir, ColumnRead, DataError, Format, Import, Imported, Limits, Origin, ReadAs, Table};
 
 fn csv(cache: &CacheDir, text: &str) -> Result<Imported, DataError> {
     cache.import_reader(text.as_bytes(), &Import::new(Format::Csv))
@@ -37,6 +37,7 @@ fn an_object_column_is_dotted_columns_in_its_place() {
         names(root),
         [
             "id",
+            "properties",
             "properties.region",
             "properties.size",
             "properties.disk.gb",
@@ -45,11 +46,27 @@ fn an_object_column_is_dotted_columns_in_its_place() {
     );
     assert_eq!(imported.report.expanded, [(2, "properties".to_owned())]);
     assert_eq!(imported.report.tables, [("root".to_owned(), 3)]);
-    assert_eq!(text_values(root, 1), texts(&[Some("west"), None, Some("east")]));
-    assert_eq!(root.schema().field(2).data_type(), &DataType::Int64);
-    assert_eq!(ints(root, 2), [Some(3), None, Some(4)]);
-    assert_eq!(ints(root, 3), [Some(128), None, None]);
-    assert_eq!(text_values(root, 4), texts(&[Some("a"), Some("b"), Some("c")]));
+    // The column keeps its text as written, and says its JSON was read.
+    assert_eq!(
+        text_values(root, 1),
+        texts(&[
+            Some(r#"{"region": "west", "size": 3, "disk": {"gb": 128}}"#),
+            None,
+            Some(r#" {"region": "east", "size": 4}"#)
+        ])
+    );
+    let reading = imported
+        .report
+        .readings
+        .iter()
+        .find(|r| r.column == "properties")
+        .unwrap();
+    assert!(reading.json_parsed);
+    assert_eq!(text_values(root, 2), texts(&[Some("west"), None, Some("east")]));
+    assert_eq!(root.schema().field(3).data_type(), &DataType::Int64);
+    assert_eq!(ints(root, 3), [Some(3), None, Some(4)]);
+    assert_eq!(ints(root, 4), [Some(128), None, None]);
+    assert_eq!(text_values(root, 5), texts(&[Some("a"), Some("b"), Some("c")]));
 
     // A reuse reports the expansion too; the rules' version is in the recipe, so a store of
     // an earlier version is rebuilt under its new key.
@@ -87,10 +104,11 @@ fn an_array_column_is_a_linked_table() {
         [(2, "scopes".to_owned()), (3, "rules".to_owned())]
     );
     let root = store.root();
-    assert_eq!(names(root), ["name", "scopes#items", "rules#items"]);
+    assert_eq!(names(root), ["name", "scopes", "scopes#items", "rules", "rules#items"]);
     // An empty array counts 0, a blank cell is blank.
-    assert_eq!(ints(root, 1), [Some(2), Some(0), None]);
-    assert_eq!(ints(root, 2), [Some(2), None, Some(1)]);
+    assert_eq!(ints(root, 2), [Some(2), Some(0), None]);
+    assert_eq!(ints(root, 4), [Some(2), None, Some(1)]);
+    assert_eq!(text_values(root, 1)[1].as_deref(), Some("[]"));
 
     let scopes = store.table("root.scopes").unwrap();
     assert_eq!(names(scopes), ["#parent", "#item", "value"]);
@@ -115,8 +133,8 @@ fn a_column_with_objects_and_arrays_has_both() {
     let text = "id,entities\n1,\"{\"\"kind\"\": \"\"host\"\"}\"\n2,\"[1, 2]\"\n";
     let imported = csv(&cache, text).unwrap();
     let root = imported.store.root();
-    assert_eq!(names(root), ["id", "entities.kind", "entities#items"]);
-    assert_eq!(ints(root, 2), [None, Some(2)]);
+    assert_eq!(names(root), ["id", "entities", "entities.kind", "entities#items"]);
+    assert_eq!(ints(root, 3), [None, Some(2)]);
     assert_eq!(imported.store.table("root.entities").unwrap().rows(), 2);
 }
 
@@ -132,7 +150,7 @@ fn a_column_that_is_not_json_late_in_the_export_stays_text() {
     text.push_str("70000,{not json},[70000]\n");
     let imported = csv(&cache, &text).unwrap();
     let store = &imported.store;
-    assert_eq!(names(store.root()), ["id", "data", "more#items"]);
+    assert_eq!(names(store.root()), ["id", "data", "more", "more#items"]);
     assert_eq!(imported.report.expanded, [(3, "more".to_owned())]);
     let tables: Vec<&str> = store.tables().map(Table::name).collect();
     assert_eq!(tables, ["root", "root.more"]);
@@ -155,7 +173,7 @@ fn a_column_of_blanks_stays_text() {
     let scratch = Scratch::new("cells-blank");
     let cache = scratch.cache(Limits::default());
     let imported = csv(&cache, "a,b,c\n1,,\"[]\"\n2,,\n").unwrap();
-    assert_eq!(names(imported.store.root()), ["a", "b", "c#items"]);
+    assert_eq!(names(imported.store.root()), ["a", "b", "c", "c#items"]);
     assert!(matches!(
         imported.store.root().schema().field(1).data_type(),
         DataType::Dictionary(..)
@@ -243,13 +261,13 @@ fn the_columns_of_two_expansions_together_are_held_to_the_limits() {
         max_columns: 4,
         ..Limits::default()
     };
-    // Each column alone makes three columns; the export, with the plain one, seven.
+    // Each column alone makes three columns, and is kept; the export, with the plain one, nine.
     let cell = "\"{\"\"a\"\": 1, \"\"b\"\": 2, \"\"c\"\": 3}\"";
     let err = csv(&scratch.cache(limits), &format!("id,x,y\n1,{cell},{cell}\n")).unwrap_err();
     let DataError::Limit { limit, found, at, .. } = &err else {
         panic!("{err}")
     };
-    assert_eq!((*limit, *found), ("max_columns", 5));
+    assert_eq!((*limit, *found), ("max_columns", 6));
     assert_eq!(at.as_deref().unwrap().name.as_deref(), Some("x"), "{err}");
 }
 
@@ -303,4 +321,42 @@ fn expansion_reads_a_zstd_export() {
         ints(from_path.store.table("root.rules.ports").unwrap(), 2),
         [Some(80), Some(443), Some(1)]
     );
+}
+
+#[test]
+fn a_schema_type_leaves_a_json_column_unread() {
+    let scratch = Scratch::new("cells-as-text");
+    let cache = scratch.cache(Limits::default());
+    let read = |as_type: ReadAs| Import {
+        schema: vec![ColumnRead {
+            as_type: Some(as_type),
+            ..ColumnRead::new("properties")
+        }],
+        ..Import::new(Format::Csv)
+    };
+    let imported = cache.import_reader(OBJECTS.as_bytes(), &read(ReadAs::Text)).unwrap();
+    assert_eq!(names(imported.store.root()), ["id", "properties", "note"]);
+    assert!(imported.report.expanded.is_empty());
+    let reading = imported
+        .report
+        .readings
+        .iter()
+        .find(|r| r.column == "properties")
+        .unwrap();
+    assert!(!reading.json_parsed);
+    // A schema naming a column the export does not have is refused with where, and the
+    // names it has: never an internal error.
+    let missing = Import {
+        schema: vec![ColumnRead {
+            as_type: Some(ReadAs::Text),
+            ..ColumnRead::new("region")
+        }],
+        ..Import::new(Format::Csv)
+    };
+    let err = cache.import_reader(OBJECTS.as_bytes(), &missing).unwrap_err();
+    let DataError::Malformed { at, why } = &err else {
+        panic!("{err}")
+    };
+    assert_eq!(at.name.as_deref(), Some("region"));
+    assert!(why.contains("\"properties.region\""), "{why}");
 }

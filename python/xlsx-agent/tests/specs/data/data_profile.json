@@ -19,7 +19,7 @@
     "type": "string"
    },
    "table": {
-    "description": "Table. Default root.",
+    "description": "Table or its last part. Default records' table.",
     "type": "string"
    }
   },

@@ -1,0 +1,3 @@
+- A JSON export whose records sit inside one object (`{"value": [...]}`, `{"data": [...]}`, `{"d": {"results": [...]}}`) is now read one record at a time, the same as an array of records. Opening one used to take memory several times the export's size, and some of it was not returned. A pretty-printed object over several lines, which used to be refused at line 1, now reads too.
+- Opening an export whose store is already in the data directory now only hashes the export and never parses it again.
+- A data tool's `read` that names a column or table the export does not have is now refused with the names it has, instead of failing as `internal`.
