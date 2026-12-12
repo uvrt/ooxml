@@ -210,20 +210,57 @@ pub enum ChunkCodec {
 /// # Errors
 /// Arrow cannot encode it.
 pub fn encode_stream(schema: &Schema, batch: Option<&RecordBatch>, codec: ChunkCodec) -> Result<Vec<u8>, DataError> {
+    let mut out = Vec::new();
+    write_stream(&mut out, schema, batch, codec)?;
+    Ok(out)
+}
+
+/// As [`encode_stream`], written to `out` as it is encoded, with no copy of the stream
+/// held: its length.
+///
+/// # Errors
+/// Arrow cannot encode it, or `out` cannot be written.
+pub(crate) fn write_stream(
+    out: &mut dyn std::io::Write,
+    schema: &Schema,
+    batch: Option<&RecordBatch>,
+    codec: ChunkCodec,
+) -> Result<u64, DataError> {
     let compression = match codec {
         ChunkCodec::None => None,
         ChunkCodec::Lz4 => Some(arrow_ipc::CompressionType::LZ4_FRAME),
     };
     let options = arrow_ipc::writer::IpcWriteOptions::default().try_with_compression(compression)?;
-    let mut out = Vec::new();
-    let mut writer = StreamWriter::try_new_with_options(&mut out, schema, options)?;
+    let mut counted = Counted { out, bytes: 0 };
+    let mut writer = StreamWriter::try_new_with_options(&mut counted, schema, options)?;
     if let Some(batch) = batch {
         writer.write(batch)?;
     }
     writer.finish()?;
     drop(writer);
-    out.resize(out.len().next_multiple_of(8), 0);
-    Ok(out)
+    let pad = counted.bytes.next_multiple_of(8) - counted.bytes;
+    let zeros = [0u8; 8];
+    let pad = zeros.get(..usize::try_from(pad).unwrap_or(0)).unwrap_or_default();
+    std::io::Write::write_all(&mut counted, pad).map_err(|e| DataError::io(Path::new("the store"), e))?;
+    Ok(counted.bytes)
+}
+
+/// A writer that counts the bytes written through it.
+struct Counted<'a> {
+    out: &'a mut dyn std::io::Write,
+    bytes: u64,
+}
+
+impl std::io::Write for Counted<'_> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let n = self.out.write(buf)?;
+        self.bytes += n as u64;
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.out.flush()
+    }
 }
 
 /// The schema and the one batch (if any) of an Arrow IPC stream written by

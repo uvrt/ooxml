@@ -16,7 +16,7 @@ use crate::args::{DataClose, DataDistinct, DataGroup, DataJoin, DataOpen, DataPr
 use crate::reply::data_why;
 use crate::session::{DataSession, Named, OpenError, Opened};
 use ooxml_data::query::{QueryError, Scan};
-use ooxml_data::{CancelToken, DataError};
+use ooxml_data::{CancelToken, DataError, TableName};
 use ooxml_tools::datasets::DatasetAccess;
 use ooxml_tools::{
     ArgPath, Done, Failure, Limits, Refusal, ToolArgs, ToolError, ToolResult, ToolSpec, TryCall, WayOut,
@@ -359,6 +359,40 @@ impl Call<'_> {
     }
 
     /// A query refused: its field, the valid options, or the call that would work.
+    /// The full name of the table `given` names in `opened`'s store (its name, or the unique
+    /// last parts of it), else of the store's default table (a JSON export's records' table
+    /// when they are wrapped in one object); refused at `field` with the names that would do.
+    pub(crate) fn table_of(
+        &self,
+        opened: &Opened,
+        given: Option<&str>,
+        field: &'static str,
+    ) -> Result<String, ToolError> {
+        let store = &opened.store;
+        let Some(given) = given else {
+            return Ok(store.default_table().name().to_owned());
+        };
+        match store.find_table(given) {
+            Ok(table) => Ok(table.name().to_owned()),
+            Err(TableName::NotFound { name, tables }) => Err(ToolError::refusal(
+                Refusal::NotFound,
+                format!("{} has no table {name:?}", opened.export),
+                self.names_or_retry(tables),
+            )
+            .at(field)),
+            Err(TableName::Ambiguous { name, tables }) => Err(ToolError::refusal(
+                Refusal::Ambiguous,
+                format!(
+                    "{name:?} ends the names of {} tables of {}: give one's full name",
+                    tables.len(),
+                    opened.export
+                ),
+                self.names_or_retry(tables),
+            )
+            .at(field)),
+        }
+    }
+
     pub(crate) fn query_error(&self, export: &str, error: QueryError) -> ToolError {
         match error {
             QueryError::NoTable { name, tables } => ToolError::refusal(

@@ -58,7 +58,10 @@ impl CancelToken {
 /// Which pass of an import is running.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImportPhase {
-    /// The first pass: hashing, parsing and typing, outside any lock.
+    /// The first read: the bytes hashed into the export's key, outside any lock (a stream
+    /// spooled). A store of the key already there ends the import, nothing parsed.
+    Key,
+    /// The scan: hashing, parsing and typing, outside any lock.
     Scan,
     /// The second pass: writing the store, under the key's lock.
     Build,

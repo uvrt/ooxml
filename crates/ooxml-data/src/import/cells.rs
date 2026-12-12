@@ -13,8 +13,10 @@
 //! refuses, such as a key that names a key column) is kept, with where, and its schema
 //! freed: it is raised only if every later cell is JSON too, so the column ends expanded.
 //!
-//! At the scan's end each column still JSON is expanded ([`Tables::expand`]): its dotted
-//! columns in its place, its tables after the root's, linked to the root's rows. The second
+//! At the scan's end each column still JSON is expanded ([`Tables::expand`]): the column
+//! kept as text in its place, its dotted columns after it, its tables after the root's,
+//! linked to the root's rows; its reading says so (`json_parsed`). A column a schema gives a
+//! type (`as_type: text` among them) is never guessed: it is read as the schema says. The second
 //! pass parses its cells again and writes their rows.
 //!
 //! Bounds: each cell is parsed at most once per pass, and not at all once its column is
@@ -64,6 +66,10 @@ impl<'l> Guesses<'l> {
             self.columns.resize_with(names.len(), || Guess::Open);
         }
         for (k, (guess, field)) in self.columns.iter_mut().zip(fields).enumerate() {
+            if matches!(guess, Guess::Open) && typed(self.schema, names.get(k)) {
+                // A schema's type reads the column as it says: its JSON is not read.
+                *guess = Guess::Text;
+            }
             if matches!(guess, Guess::Text) || field.is_empty() {
                 continue;
             }
@@ -108,6 +114,16 @@ impl<'l> Guesses<'l> {
         scan.absorb(&sources, scans);
         Ok(())
     }
+}
+
+/// Whether `schema` gives the root's column `name` a type.
+fn typed(schema: &[ColumnRead], name: Option<&String>) -> bool {
+    let root = crate::format::ROOT;
+    name.is_some_and(|name| {
+        schema
+            .iter()
+            .any(|r| r.table_name() == root && &r.column == name && r.as_type.is_some())
+    })
 }
 
 /// The cell `field` as a JSON object or array, if it is one.
