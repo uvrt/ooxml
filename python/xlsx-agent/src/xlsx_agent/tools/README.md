@@ -150,6 +150,19 @@ empty). `data_query`, `data_group`, `data_join` and `data_distinct` take `id`: t
 `xlsx_derive` take as `from`; each value's sources name its record, and the dataset's provenance the
 call that made it.
 
+`data_join` answers counting questions over a parent and its children in one call: `right_where`
+filters the right's rows before they join (a left join keeps every left row, matched only with
+the rows that pass), `kind: "anti"` gives the left rows without a match, and `group_by` and
+`measures` (`count_distinct` among them) group the joined rows as `data_group` does. "Enabled
+accounts per department without a fido2 method": `{"left": "users.csv", "right": "methods.csv",
+"on": "user_id", "kind": "anti", "right_where": {"column": "method", "op": "eq", "value":
+"fido2"}, "where": {"column": "enabled", "op": "is_true"}, "group_by": "dept"}`.
+
+A refusal names another tool as its way out only where the session offers it. An application
+that sends some of the toolbox's tools says which (`toolbox.session(tools=sent)`, read as
+`system_prompt(tools=...)` reads them), so that a data-only agent is never pointed at a workbook
+tool.
+
 How an export is read, as `data_open` reports it:
 - **Delimiter.** Tab, `;`, `|` or `,`: the one whose count holds on the header and every record
   but a few with extra fields. A close call warns, naming both and the `data_open` call with

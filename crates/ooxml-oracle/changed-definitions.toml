@@ -13,8 +13,8 @@
 [data]
 data_close = "data-tools-2026-12-11"
 data_distinct = "data-tools-2026-12-11"
-data_group = "data-tools-2026-12-11"
-data_join = "data-tools-2026-12-11"
+data_group = "data-join-groups-2026-12-12"
+data_join = "data-join-groups-2026-12-12"
 data_open = "data-open-delimiter-2026-12-12"
 data_profile = "data-tools-2026-12-11"
 data_query = "data-tools-2026-12-11"

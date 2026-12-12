@@ -1171,15 +1171,20 @@ class Toolbox:
     def session(self, *, clock: Clock | _dt.datetime | None = None, limits: Limits | None = None,
                 on_output: Callable[[Output], None] | None = None,
                 font_dirs: Any = _TOOLBOX_DEFAULT, locale: Any = _TOOLBOX_DEFAULT,
-                roles: Any = _TOOLBOX_DEFAULT, numbers: Any = _TOOLBOX_DEFAULT) -> Session:
+                roles: Any = _TOOLBOX_DEFAULT, numbers: Any = _TOOLBOX_DEFAULT,
+                tools: Iterable[Any] | None = None) -> Session:
         """A new session.  ``font_dirs`` replaces the toolbox's :attr:`font_dirs` for this
         session (``None``: the renderers' default; ``[]``: no folders of the
         application's, ``OOXML_FONT_DIRS`` not read either); ``locale`` the toolbox's
         :attr:`locale` (``None``: en-US) -- one user's or client's own; ``roles`` the
         toolbox's :attr:`roles` (``None``: all), to match the definitions sent for it;
         ``numbers`` the toolbox's :attr:`numbers` (``None``: the defaults).  ``clock``: the
-        time the session's writes are dated by (a ``datetime``: fixed; see :class:`Session`)."""
+        time the session's writes are dated by (a ``datetime``: fixed; see :class:`Session`).
+        ``tools``: what the application sends the session's model, read as
+        :meth:`system_prompt` reads it, so that a refusal on the Rust host names no other
+        tool as its way out; ``None``: every tool of the toolbox."""
         if self._hosting is not None:
+            sent = None if tools is None else [tool.name for tool in self._sent(tools)]
             given = locale is not _TOOLBOX_DEFAULT and locale is not None
             own = self.locale_given if locale is _TOOLBOX_DEFAULT else given
             return self._hosting.session(
@@ -1188,7 +1193,7 @@ class Toolbox:
                 font_dirs=self.font_dirs if font_dirs is _TOOLBOX_DEFAULT else font_dirs,
                 locale=self.locale if locale is _TOOLBOX_DEFAULT else locale,
                 roles=self.roles if roles is _TOOLBOX_DEFAULT else roles,
-                numbers=self.numbers if numbers is _TOOLBOX_DEFAULT else numbers)
+                numbers=self.numbers if numbers is _TOOLBOX_DEFAULT else numbers, tools=sent)
         return Session(self.formats.values(), clock=clock, limits=limits or self.limits,
                        on_output=on_output,
                        font_dirs=self.font_dirs if font_dirs is _TOOLBOX_DEFAULT else font_dirs,
