@@ -50,8 +50,9 @@ from test_tools_word import AGREEMENT, CLOCK_AT
 #: 2,998; round 45, R68 (word_comments' ``target`` names a table or row, +3) 3,001; round 56,
 #: R121 (word_changes' ``preview``, accept's, +2 from 2,999) 3,001; W-facts WF1 (check's
 #: ``contrast`` sent to documents; measured 2,972 / 2,980 / 3,027 / 3,035 for review, +resolve,
-#: +accept, +both) 3,035.
-REVIEW_CORE_GUARD = 3035
+#: +accept, +both) 3,035; round 62, S6 (describe's ``doc`` optional, the session's without it;
+#: measured 2,984 / 2,992 / 3,039 / 3,047, +12) 3,047.
+REVIEW_CORE_GUARD = 3047
 #: Every definition a reviewer is sent, estimated.  Measured 6,820 (6,813 before); round 9,
 #: N1, 6,884; round 12, Q1, 6,919; round 15, T2, 6,955; round 16, F11, 6,997; F8, 7,064; F9
 #: (word_design_facts, a reading tool, deferred: +170) 7,234; round 17, P3
@@ -78,8 +79,9 @@ REVIEW_CORE_GUARD = 3035
 #: R129 (word_styles' ``regions``, a reviewer's for its describe, +372; with resolve and accept 8,796) 8,796;
 #: round 59, R134 (word_inspect's description names cells' fill and drawn text colour, +13) 8,809;
 #: W-facts WF1 (check's ``contrast`` sent to documents; measured 8,780 / 8,788 / 8,835 / 8,843
-#: for review, +resolve, +accept, +both) 8,843.
-REVIEW_ALL_GUARD = 8843
+#: for review, +resolve, +accept, +both) 8,843; round 62, S6 (describe's ``doc`` optional;
+#: measured 8,791 / 8,799 / 8,847 / 8,855, +12) 8,855.
+REVIEW_ALL_GUARD = 8855
 
 REVIEW_CORE = {"save_document", "describe", "find_text", "render", "check", "open_document",
                "batch", "read_batch", "word_read", "word_comments", "word_changes"}
