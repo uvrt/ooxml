@@ -11,7 +11,7 @@ import pytest
 
 from ooxml_edit.tools import (ROLES, Result, Session, SessionView, Toolbox, ToolError, string,
                               tool)
-from ooxml_edit.tools.prompts import REVIEW_ACCEPT, REVIEW_COMMENTS, role_line
+from ooxml_edit.tools.prompts import GENERAL, REVIEW_ACCEPT, REVIEW_COMMENTS, SYSTEM, role_line
 
 import synthetic
 from test_tools_roles import GROUPS, ROLE_TOOLS, t_changes, t_check, t_comments
@@ -529,17 +529,34 @@ def test_the_role_line_follows_the_tools_sent(toolbox):
     assert REVIEW_COMMENTS in whole                             # the toolbox has comments
     reading = toolbox.system_prompt(roles=["review"], tools=["t_read", "t_check"])
     assert "Role: review." in reading and REVIEW_COMMENTS not in reading
-    assert reading == whole.replace(REVIEW_COMMENTS, "")
+    assert reading.endswith(role_line(["review"], comments=False) + "\n")
     with_comments = toolbox.system_prompt(roles=["review"], tools=["t_read", t_comments])
-    assert with_comments == whole
+    assert with_comments.endswith(role_line(["review"]) + "\n") and whole.endswith(
+        role_line(["review"]) + "\n")
     accept = toolbox.system_prompt(roles=["review", "accept"], tools=["t_comments"])
     assert REVIEW_COMMENTS in accept and REVIEW_ACCEPT not in accept
     assert REVIEW_ACCEPT in toolbox.system_prompt(roles=["review", "accept"],
                                                   tools=[t_changes, t_check])
     # An application's own names, and a tool search, say nothing.
-    assert toolbox.system_prompt(roles=["review"], tools=["my_own_tool"]) == reading
+    own = toolbox.system_prompt(roles=["review"], tools=["my_own_tool"])
+    assert own.endswith(role_line(["review"], comments=False) + "\n")
     # With edit there is no line, whatever is sent.
-    assert toolbox.system_prompt(tools=["t_read"]) == toolbox.system_prompt()
+    assert "Role:" not in toolbox.system_prompt(tools=["t_read"])
+    every = [tool.name for tool in TEXT_TOOLS + DECK_TOOLS]
+    assert toolbox.system_prompt(tools=every) == toolbox.system_prompt()
+
+
+def test_the_fragments_follow_the_tools_sent(toolbox):
+    # Round 64 (F1): a format's fragment, and the shared lines about documents, only where one
+    # of the format's own tools is sent; session and shared tools are no format's own.
+    whole = toolbox.system_prompt()
+    assert "Toy deck" in whole and "Toy text" in whole and whole.startswith(SYSTEM.strip())
+    text_only = toolbox.system_prompt(tools=["t_read", "undo", "describe"])
+    assert "Toy text" in text_only and "Toy deck" not in text_only
+    assert text_only.startswith(SYSTEM.strip())
+    none = toolbox.system_prompt(tools=["undo", "describe", "my_own_tool"])
+    assert none == GENERAL
+    assert "Toy" not in none and "document" not in none.lower()
 
 
 @pytest.mark.parametrize("provider,options", [

@@ -1,5 +1,5 @@
 {
- "description": "Each column of an export's table: type, blanks, distinct values, min, max, top (5 most frequent with counts; past the distinct cap, those over 5% of rows), and how it was read. Paged by column.",
+ "description": "Each column of an export's table: type, blanks, distinct count, min, max, top (5 most frequent with counts; past the distinct cap, those over 5% of rows), readings. Paged by column.",
  "input_schema": {
   "additionalProperties": false,
   "properties": {
@@ -11,15 +11,15 @@
     "type": "array"
    },
    "cursor": {
-    "description": "next_cursor of the previous page, with the same call.",
+    "description": "The previous page's next_cursor.",
     "type": "string"
    },
    "export": {
-    "description": "An export (orders.csv, q3.zip/orders.csv).",
+    "description": "A registered export or zip member.",
     "type": "string"
    },
    "table": {
-    "description": "Table or its last part. Default records' table.",
+    "description": "As data_query's.",
     "type": "string"
    }
   },

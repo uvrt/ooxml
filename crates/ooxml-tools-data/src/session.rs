@@ -132,8 +132,13 @@ pub(crate) struct Opened {
     pub export: String,
     /// Its store.
     pub store: Store,
-    /// Its content key, in hex.
+    /// Its content key, in hex: the store's (`ooxml_data::ContentKey`), the BLAKE3 hash of
+    /// how the export was read (its recipe) and of its bytes as read (a zip member's
+    /// inflated, a `.zst`'s decompressed). Not the file's SHA-256: see `registered_key`.
     pub key: String,
+    /// The SHA-256 the application registered the file with ([`RegisterOptions::key`]; a
+    /// zip's, for its member), in hex; `None` when it gave none.
+    pub registered_key: Option<String>,
     /// What its import found.
     pub report: ImportReport,
     /// How it was read.
@@ -466,7 +471,7 @@ impl DataSession {
                         imported
                     }
                 };
-                opening.opened.push(self.keep(name, imported, import));
+                opening.opened.push(self.keep(name, &registered, imported, import));
                 opening.unchanged.push(false);
             }
             Named::Zip(name, member) => {
@@ -524,7 +529,7 @@ impl DataSession {
         let found = self
             .by_key(registered, member, &import)
             .map_err(|e| OpenError::Data(export.clone(), e))?;
-        Ok(found.map(|found| (self.keep(&export, found, import), false)))
+        Ok(found.map(|found| (self.keep(&export, registered, found, import), false)))
     }
 
     /// Opens the data members `chosen` of `zip` into `opening`.
@@ -555,7 +560,7 @@ impl DataSession {
             }
             let recorded = self.by_key(registered, &member.name, &import);
             if let Ok(Some(found)) = recorded {
-                opening.opened.push(self.keep(&export, found, import));
+                opening.opened.push(self.keep(&export, registered, found, import));
                 opening.unchanged.push(false);
                 continue;
             }
@@ -572,7 +577,7 @@ impl DataSession {
             match self.cache.import_reader_watched(reader, &import, watch) {
                 Ok(imported) => {
                     self.record(registered, &member.name, &import, &imported);
-                    opening.opened.push(self.keep(&export, imported, import));
+                    opening.opened.push(self.keep(&export, registered, imported, import));
                     opening.unchanged.push(false);
                 }
                 Err(e @ DataError::Cancelled { .. }) => return Err(OpenError::Data(export, e)),
@@ -638,11 +643,12 @@ impl DataSession {
     }
 
     /// Keeps `imported` open as `export` (replacing an open one of that name), the most
-    /// recently used.
-    fn keep(&self, export: &str, imported: Imported, import: Import) -> Arc<Opened> {
+    /// recently used; `registered` is the file it was read from (a zip's, for a member).
+    fn keep(&self, export: &str, registered: &Registered, imported: Imported, import: Import) -> Arc<Opened> {
         let opened = Arc::new(Opened {
             export: export.to_owned(),
             key: imported.key.hex(),
+            registered_key: registered.key.as_ref().map(|k| k.hex().to_owned()),
             report: imported.report,
             store: imported.store,
             import,

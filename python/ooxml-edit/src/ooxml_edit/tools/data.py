@@ -19,6 +19,18 @@ refuses these tools.  The
 user's locale decides a column that reads both ways only when the application gave one
 (``Toolbox(locale=...)`` or ``session(locale=...)``), never by default.
 
+:data:`PROMPT` is their system-prompt fragment, which ``Toolbox.system_prompt`` adds wherever a
+data tool is offered (without a format's own tools, in place of the document lines).
+:data:`LOCALES` are the locale tags whose ways are known (decimal mark, grouping mark, date
+order), :data:`LANGUAGES` a bare language's tag among them.
+
+An export's ``key`` in replies and provenance is the store's content key: the BLAKE3 hash of
+how the export was read (format, header, delimiter, decimal mark, date order, the user's
+locale, readings, the reading rules' version) and of its bytes as read (a zip member's
+inflated, a ``.zst``'s decompressed); replies give its first 16 hex digits. It is neither the
+registered name nor the file's SHA-256: that is ``registered_key`` in ``data_open``'s export
+entries and a kept dataset's provenance, where ``register_data`` was given a ``key``.
+
 Each tool's definition is the host's spec (``tool_specs("data")``); every call runs on the host.
 
 Must not: run a data tool's work here.
@@ -26,9 +38,11 @@ Must not: run a data tool's work here.
 
 from __future__ import annotations
 
-from typing import Any
+from types import MappingProxyType
+from typing import Any, Mapping, NamedTuple
 
-from .hosted import data_tool_names, tool_of, tool_specs
+from .hosted import data_locales, data_tool_names, tool_of, tool_specs
+from .prompts import DATA as PROMPT
 
 
 def _tools() -> list[Any]:
@@ -43,4 +57,26 @@ TOOLS = _tools()
 #: Their names.
 NAMES = data_tool_names()
 
-__all__ = ["NAMES", "TOOLS"]
+
+class DataLocale(NamedTuple):
+    """A locale the data tools know by its tag alone: its decimal mark, grouping mark and
+    date order (``dmy``, ``mdy`` or ``ymd``; an import reads ``ymd`` month first), from the
+    Unicode CLDR."""
+
+    tag: str
+    decimal: str
+    group: str
+    date_order: str
+
+
+#: The locales whose tag alone gives the data tools a user's locale
+#: (``Toolbox(locale="nl-BE")``, ``register_data(..., locale=...)``), in tag order: the
+#: Rust table's own (``ooxml_data::locales::KNOWN``), never a copy.
+_KNOWN, _LANGUAGES = data_locales()
+LOCALES: tuple[DataLocale, ...] = tuple(DataLocale(*known) for known in _KNOWN)
+
+#: A bare language's tag among :data:`LOCALES`' (``"nl"``: ``"nl-NL"``), as CLDR's default
+#: region gives it.
+LANGUAGES: Mapping[str, str] = MappingProxyType(dict(_LANGUAGES))
+
+__all__ = ["LANGUAGES", "LOCALES", "NAMES", "PROMPT", "TOOLS", "DataLocale"]

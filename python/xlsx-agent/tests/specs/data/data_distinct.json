@@ -1,5 +1,5 @@
 {
- "description": "A column's distinct values among the rows meeting every filter, the most frequent first, with their counts. total: all distinct values (total_at_least: past 100000); blanks counted apart.",
+ "description": "A column's distinct values among rows meeting every filter, most frequent first, with counts. total: all distinct values (total_at_least: past 100000); blanks counted apart.",
  "input_schema": {
   "additionalProperties": false,
   "properties": {
@@ -12,11 +12,11 @@
     "type": "string"
    },
    "export": {
-    "description": "An export (orders.csv, q3.zip/orders.csv).",
+    "description": "A registered export or zip member.",
     "type": "string"
    },
    "id": {
-    "description": "Keep all matches (first limit if given) as d:<id>.",
+    "description": "Keep all (or the first limit) as d:<id>.",
     "type": "string"
    },
    "limit": {
@@ -24,16 +24,15 @@
     "type": "integer"
    },
    "table": {
-    "description": "Table or its last part. Default records' table.",
+    "description": "As data_query's.",
     "type": "string"
    },
    "where": {
-    "description": "Filters, as data_query's.",
+    "description": "As data_query's.",
     "items": {
      "additionalProperties": false,
      "properties": {
       "column": {
-       "description": "Column name.",
        "type": "string"
       },
       "loose": {
@@ -41,7 +40,6 @@
        "type": "boolean"
       },
       "op": {
-       "description": "Operator.",
        "enum": [
         "eq",
         "in",
@@ -63,7 +61,6 @@
        "type": "string"
       },
       "value": {
-       "description": "Value.",
        "type": "string"
       },
       "values": {

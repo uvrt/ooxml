@@ -18,41 +18,66 @@ use std::borrow::Cow;
 /// The CLDR release the table is taken from.
 pub const CLDR_VERSION: &str = "47";
 
-/// `(tag, decimal, group, date order)`, in tag order.
-const TABLE: [(&str, char, char, &str); 29] = [
-    ("cs-CZ", ',', '\u{a0}', "dmy"),
-    ("da-DK", ',', '.', "dmy"),
-    ("de-DE", ',', '.', "dmy"),
-    ("en-AU", '.', ',', "dmy"),
-    ("en-CA", '.', ',', "ymd"),
-    ("en-GB", '.', ',', "dmy"),
-    ("en-IE", '.', ',', "dmy"),
-    ("en-IN", '.', ',', "dmy"),
-    ("en-NZ", '.', ',', "dmy"),
-    ("en-US", '.', ',', "mdy"),
-    ("es-ES", ',', '.', "dmy"),
-    ("es-MX", '.', ',', "dmy"),
-    ("fi-FI", ',', '\u{a0}', "dmy"),
-    ("fr-BE", ',', '\u{202f}', "dmy"),
-    ("fr-CA", ',', '\u{a0}', "ymd"),
-    ("fr-FR", ',', '\u{202f}', "dmy"),
-    ("it-IT", ',', '.', "dmy"),
-    ("ja-JP", '.', ',', "ymd"),
-    ("ko-KR", '.', ',', "ymd"),
-    ("nb-NO", ',', '\u{a0}', "dmy"),
-    ("nl-BE", ',', '.', "dmy"),
-    ("nl-NL", ',', '.', "dmy"),
-    ("pl-PL", ',', '\u{a0}', "dmy"),
-    ("pt-BR", ',', '.', "dmy"),
-    ("pt-PT", ',', '\u{a0}', "dmy"),
-    ("sv-SE", ',', '\u{a0}', "ymd"),
-    ("tr-TR", ',', '.', "dmy"),
-    ("zh-CN", '.', ',', "ymd"),
-    ("zh-TW", '.', ',', "ymd"),
+/// A locale whose ways an import knows by its tag alone: CLDR's decimal and grouping marks
+/// and the order of day, month and year in its short date pattern (`dmy`, `mdy` or `ymd`;
+/// an import reads `ymd` as month first).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KnownLocale {
+    /// Its BCP 47 tag, canonical (`nl-BE`).
+    pub tag: &'static str,
+    /// Its decimal mark.
+    pub decimal: char,
+    /// Its grouping mark.
+    pub group: char,
+    /// Its date order.
+    pub date_order: &'static str,
+}
+
+const fn known(tag: &'static str, decimal: char, group: char, date_order: &'static str) -> KnownLocale {
+    KnownLocale {
+        tag,
+        decimal,
+        group,
+        date_order,
+    }
+}
+
+/// The locales [`for_import`] knows by tag, in tag order: the one table the tag's ways come
+/// from (and the Python facade's `LOCALES`).
+pub const KNOWN: [KnownLocale; 29] = [
+    known("cs-CZ", ',', '\u{a0}', "dmy"),
+    known("da-DK", ',', '.', "dmy"),
+    known("de-DE", ',', '.', "dmy"),
+    known("en-AU", '.', ',', "dmy"),
+    known("en-CA", '.', ',', "ymd"),
+    known("en-GB", '.', ',', "dmy"),
+    known("en-IE", '.', ',', "dmy"),
+    known("en-IN", '.', ',', "dmy"),
+    known("en-NZ", '.', ',', "dmy"),
+    known("en-US", '.', ',', "mdy"),
+    known("es-ES", ',', '.', "dmy"),
+    known("es-MX", '.', ',', "dmy"),
+    known("fi-FI", ',', '\u{a0}', "dmy"),
+    known("fr-BE", ',', '\u{202f}', "dmy"),
+    known("fr-CA", ',', '\u{a0}', "ymd"),
+    known("fr-FR", ',', '\u{202f}', "dmy"),
+    known("it-IT", ',', '.', "dmy"),
+    known("ja-JP", '.', ',', "ymd"),
+    known("ko-KR", '.', ',', "ymd"),
+    known("nb-NO", ',', '\u{a0}', "dmy"),
+    known("nl-BE", ',', '.', "dmy"),
+    known("nl-NL", ',', '.', "dmy"),
+    known("pl-PL", ',', '\u{a0}', "dmy"),
+    known("pt-BR", ',', '.', "dmy"),
+    known("pt-PT", ',', '\u{a0}', "dmy"),
+    known("sv-SE", ',', '\u{a0}', "ymd"),
+    known("tr-TR", ',', '.', "dmy"),
+    known("zh-CN", '.', ',', "ymd"),
+    known("zh-TW", '.', ',', "ymd"),
 ];
 
-/// A bare language's CLDR default region.
-const DEFAULTS: [(&str, &str); 18] = [
+/// A bare language's CLDR default region: `(language, tag)`, the tag one of [`KNOWN`].
+pub const LANGUAGES: [(&str, &str); 18] = [
     ("cs", "cs-CZ"),
     ("da", "da-DK"),
     ("de", "de-DE"),
@@ -95,9 +120,7 @@ pub enum ImportLocaleError {
 /// The tags [`for_import`] knows, in order.
 #[must_use]
 pub fn import_tags() -> Vec<&'static str> {
-    let mut tags: Vec<&str> = TABLE.iter().map(|(t, ..)| *t).collect();
-    tags.sort_unstable();
-    tags
+    KNOWN.iter().map(|k| k.tag).collect()
 }
 
 /// The locale an import reads as the user's when the caller gives `tag` alone: CLDR's
@@ -109,11 +132,17 @@ pub fn import_tags() -> Vec<&'static str> {
 /// Not a tag; a tag the table does not hold (the known tags named).
 pub fn for_import(tag: &str) -> Result<Locale, ImportLocaleError> {
     let tag = canonical_language(tag).map_err(|e| ImportLocaleError::Tag(e.to_string()))?;
-    let looked = DEFAULTS
+    let looked = LANGUAGES
         .iter()
         .find(|(language, _)| *language == tag)
         .map_or(tag.as_str(), |(_, full)| *full);
-    let Some(&(_, decimal, group, order)) = TABLE.iter().find(|(t, ..)| *t == looked) else {
+    let Some(&KnownLocale {
+        decimal,
+        group,
+        date_order: order,
+        ..
+    }) = KNOWN.iter().find(|k| k.tag == looked)
+    else {
         return Err(ImportLocaleError::Unknown {
             tag,
             known: import_tags().join(", "),
@@ -145,10 +174,21 @@ mod tests {
         let us = for_import("en-US").unwrap_or_else(|e| panic!("{e}"));
         assert_eq!((us.decimal_separator, &*us.date_order), ('.', "mdy"));
         // every entry is a locale the checked constructor takes
-        for (tag, decimal, group, order) in TABLE {
-            assert!(Locale::new(decimal, group, order, tag, ';').is_ok(), "{tag}");
-            assert!(DEFAULTS.iter().all(|(_, full)| TABLE.iter().any(|(t, ..)| t == full)));
+        for k in KNOWN {
+            assert!(
+                Locale::new(k.decimal, k.group, k.date_order, k.tag, ';').is_ok(),
+                "{}",
+                k.tag
+            );
+            assert!(
+                for_import(k.tag).is_ok_and(|l| l.decimal_separator == k.decimal),
+                "{}",
+                k.tag
+            );
         }
+        assert!(LANGUAGES.iter().all(|(_, full)| KNOWN.iter().any(|k| k.tag == *full)));
+        // in tag order, each once: import_tags lists them as they stand
+        assert!(KNOWN.windows(2).all(|w| w[0].tag < w[1].tag));
     }
 
     #[test]

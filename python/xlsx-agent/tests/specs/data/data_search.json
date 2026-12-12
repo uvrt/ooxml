@@ -8,7 +8,7 @@
     "type": "string"
    },
    "export": {
-    "description": "An export (orders.csv, q3.zip/orders.csv).",
+    "description": "A registered export or zip member.",
     "type": "string"
    },
    "limit": {
@@ -16,7 +16,7 @@
     "type": "integer"
    },
    "regex": {
-    "description": "text is a regular expression (text columns only). Default false.",
+    "description": "text is a regex (text columns only).",
     "type": "boolean"
    },
    "text": {

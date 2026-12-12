@@ -64,12 +64,12 @@ impl ArgType for DataValue {
     }
 }
 
-/// One filter of `data_query`.
+/// One filter of `data_query`. A field whose name says it has no description (round 64, F6:
+/// said once, by the schema).
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
+#[allow(missing_docs)]
 pub struct DataWhere {
-    /// Column name.
     pub column: String,
-    /// Operator.
     #[arg(
         value_alias("=", "eq"),
         value_alias("==", "eq"),
@@ -81,7 +81,6 @@ pub struct DataWhere {
         value_alias("<", "lt")
     )]
     pub op: DataOp,
-    /// Value.
     pub value: Option<DataValue>,
     /// For list operators.
     pub values: Option<Vec<DataValue>>,
@@ -89,12 +88,11 @@ pub struct DataWhere {
     pub loose: Option<bool>,
 }
 
-/// One sort key of `data_query`.
+/// One sort key of `data_query`: its column, and `desc` for the greatest first.
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
+#[allow(missing_docs)]
 pub struct DataSort {
-    /// Column name.
     pub column: String,
-    /// Greatest first.
     pub desc: Option<bool>,
 }
 
@@ -144,23 +142,20 @@ pub enum DataType {
     Time,
 }
 
-/// One column of `data_open`'s `read`.
+/// One column of `data_open`'s `read`: its table, the type it is read `as`, its decimal mark,
+/// date order and values read as blanks.
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
+#[allow(missing_docs)]
 pub struct DataRead {
-    /// Column name.
     pub column: String,
-    /// Its table. Default root.
+    /// Default root.
     pub table: Option<String>,
-    /// Read as this type.
     #[arg(rename = "as")]
     pub as_: Option<DataType>,
-    /// Its decimal mark.
     pub decimal: Option<DataDecimal>,
-    /// Its date order.
     pub date_order: Option<DataDateOrder>,
     /// First year of two-digit years (1950).
     pub two_digit_years_from: Option<i64>,
-    /// As blanks.
     #[arg(single_as_list)]
     pub blank_values: Option<Vec<String>>,
 }
@@ -176,13 +171,13 @@ pub struct DataRead {
 pub struct DataOpen {
     /// A registered export or zip, or a zip's member (q3.zip/orders.csv).
     pub export: String,
-    /// CSV/TSV: the first row names the columns. Default true.
+    /// CSV/TSV: the first row names columns. Default true.
     pub header: Option<bool>,
     /// CSV. Default found.
     pub delimiter: Option<DataDelimiter>,
-    /// Decimal mark of all columns.
+    /// For all columns.
     pub decimal: Option<DataDecimal>,
-    /// Date order of all columns.
+    /// For all columns.
     pub date_order: Option<DataDateOrder>,
     /// Columns read otherwise than detected.
     #[arg(single_as_list)]
@@ -221,29 +216,29 @@ pub struct DataClose {
     batchable = false
 )]
 pub struct DataQuery {
-    /// An export (orders.csv, q3.zip/orders.csv).
+    /// A registered export or zip member.
     pub export: String,
     /// Table or its last part. Default records' table.
     pub table: Option<String>,
-    /// Columns to give. Default all.
+    /// Default all.
     #[arg(single_as_list)]
     pub columns: Option<Vec<String>>,
-    /// Filters, all met; blanks meet only blank. value as JSON writes it (12.5, 2026-01-05). gt/lt/gte/lte: numbers, dates, times; contains, regex: text, case ignored.
+    /// All met; blanks meet only blank. value as JSON (12.5, 2026-01-05). gt/lt/gte/lte: numbers, dates, times; contains, regex: text, case ignored.
     #[arg(rename = "where", single_as_list)]
     pub where_: Option<Vec<DataWhere>>,
-    /// Sort keys, first decides first. Blanks last.
+    /// First decides first; blanks last.
     #[arg(single_as_list)]
     pub sort: Option<Vec<DataSort>>,
-    /// Matching rows to pass over. Default 0.
+    /// Matches to skip.
     #[arg(minimum = 0)]
     pub offset: Option<i64>,
-    /// Rows per page. Default 50, at most 500.
+    /// Default 50, at most 500.
     #[arg(minimum = 1)]
     pub limit: Option<i64>,
     /// Characters per text. Default 2000.
     #[arg(minimum = 1)]
     pub text_chars: Option<i64>,
-    /// next_cursor of the previous page, with the same call.
+    /// The previous page's next_cursor.
     pub cursor: Option<String>,
     /// Keep all matches (first limit if given) as d:<id>.
     pub id: Option<String>,
@@ -258,14 +253,14 @@ pub struct DataQuery {
     batchable = false
 )]
 pub struct DataProfile {
-    /// An export (orders.csv, q3.zip/orders.csv).
+    /// A registered export or zip member.
     pub export: String,
-    /// Table or its last part. Default records' table.
+    /// As data_query's.
     pub table: Option<String>,
     /// Only these columns. Default all.
     #[arg(single_as_list)]
     pub columns: Option<Vec<String>>,
-    /// next_cursor of the previous page, with the same call.
+    /// The previous page's next_cursor.
     pub cursor: Option<String>,
 }
 
@@ -278,13 +273,13 @@ pub struct DataProfile {
     batchable = false
 )]
 pub struct DataDistinct {
-    /// An export (orders.csv, q3.zip/orders.csv).
+    /// A registered export or zip member.
     pub export: String,
-    /// Table or its last part. Default records' table.
+    /// As data_query's.
     pub table: Option<String>,
     /// Column name.
     pub column: String,
-    /// Filters, as data_query's.
+    /// As data_query's.
     #[arg(rename = "where", single_as_list)]
     pub where_: Option<Vec<DataWhere>>,
     /// Default 50, at most 500.
@@ -292,7 +287,7 @@ pub struct DataDistinct {
     pub limit: Option<i64>,
     /// The previous page's next_cursor.
     pub cursor: Option<String>,
-    /// Keep all matches (first limit if given) as d:<id>.
+    /// Keep all (or the first limit) as d:<id>.
     pub id: Option<String>,
 }
 
@@ -305,11 +300,11 @@ pub struct DataDistinct {
     batchable = false
 )]
 pub struct DataSearch {
-    /// An export (orders.csv, q3.zip/orders.csv).
+    /// A registered export or zip member.
     pub export: String,
     /// Text to find, case ignored. Numbers, dates, times and true/false also find equal values.
     pub text: String,
-    /// text is a regular expression (text columns only). Default false.
+    /// text is a regex (text columns only).
     pub regex: Option<bool>,
     /// Default 50, at most 500.
     #[arg(minimum = 1)]
@@ -355,9 +350,9 @@ pub struct DataMeasure {
     batchable = false
 )]
 pub struct DataGroup {
-    /// An export (orders.csv, q3.zip/orders.csv).
+    /// A registered export or zip member.
     pub export: String,
-    /// Table or its last part. Default records' table.
+    /// As data_query's.
     pub table: Option<String>,
     /// Default none: one group.
     #[arg(single_as_list, alias = "by")]
@@ -365,7 +360,7 @@ pub struct DataGroup {
     /// Default count of rows.
     #[arg(single_as_list)]
     pub measures: Option<Vec<DataMeasure>>,
-    /// Filters, as data_query's.
+    /// As data_query's.
     #[arg(rename = "where", single_as_list)]
     pub where_: Option<Vec<DataWhere>>,
     /// By group_by or a measure (count, sum(amount)).
@@ -376,7 +371,7 @@ pub struct DataGroup {
     pub limit: Option<i64>,
     /// The previous page's next_cursor.
     pub cursor: Option<String>,
-    /// Keep all matches (first limit if given) as d:<id>.
+    /// Keep all (or the first limit) as d:<id>.
     pub id: Option<String>,
 }
 
@@ -398,7 +393,7 @@ pub enum DataJoinKind {
     batchable = false
 )]
 pub struct DataJoin {
-    /// An export (orders.csv, q3.zip/orders.csv).
+    /// A registered export or zip member.
     pub left: String,
     /// As data_query's table.
     pub left_table: Option<String>,
@@ -416,7 +411,7 @@ pub struct DataJoin {
     /// Default all; left.x/right.x where both have x.
     #[arg(single_as_list)]
     pub columns: Option<Vec<String>>,
-    /// Filters, as data_query's.
+    /// As data_query's.
     #[arg(rename = "where", single_as_list)]
     pub where_: Option<Vec<DataWhere>>,
     /// Group the joined rows: one group if only measures.
@@ -433,6 +428,6 @@ pub struct DataJoin {
     pub limit: Option<i64>,
     /// The previous page's next_cursor.
     pub cursor: Option<String>,
-    /// Keep all matches (first limit if given) as d:<id>.
+    /// Keep all (or the first limit) as d:<id>.
     pub id: Option<String>,
 }

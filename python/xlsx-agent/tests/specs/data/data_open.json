@@ -1,5 +1,5 @@
 {
- "description": "Open a registered export, or each data export of a zip: each table's rows, columns and types, and how columns were read. A zip of too many lists its members. Other data tools open with the defaults; open here to read otherwise.",
+ "description": "Open a registered export, or each data export of a zip: per table its rows, columns, types and readings. A zip of too many lists its members. Other data tools open with the defaults; open here to read otherwise.",
  "input_schema": {
   "additionalProperties": false,
   "properties": {
@@ -15,7 +15,7 @@
     "type": "string"
    },
    "date_order": {
-    "description": "Date order of all columns.",
+    "description": "For all columns.",
     "enum": [
      "dmy",
      "mdy"
@@ -23,7 +23,7 @@
     "type": "string"
    },
    "decimal": {
-    "description": "Decimal mark of all columns.",
+    "description": "For all columns.",
     "enum": [
      ".",
      ","
@@ -49,7 +49,7 @@
     "type": "string"
    },
    "header": {
-    "description": "CSV/TSV: the first row names the columns. Default true.",
+    "description": "CSV/TSV: the first row names columns. Default true.",
     "type": "boolean"
    },
    "read": {
@@ -58,7 +58,6 @@
      "additionalProperties": false,
      "properties": {
       "as": {
-       "description": "Read as this type.",
        "enum": [
         "text",
         "bool",
@@ -73,18 +72,15 @@
        "type": "string"
       },
       "blank_values": {
-       "description": "As blanks.",
        "items": {
         "type": "string"
        },
        "type": "array"
       },
       "column": {
-       "description": "Column name.",
        "type": "string"
       },
       "date_order": {
-       "description": "Its date order.",
        "enum": [
         "dmy",
         "mdy"
@@ -92,7 +88,6 @@
        "type": "string"
       },
       "decimal": {
-       "description": "Its decimal mark.",
        "enum": [
         ".",
         ","
@@ -100,7 +95,7 @@
        "type": "string"
       },
       "table": {
-       "description": "Its table. Default root.",
+       "description": "Default root.",
        "type": "string"
       },
       "two_digit_years_from": {

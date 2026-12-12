@@ -120,10 +120,9 @@ cells are objects in an array in an array, and the strict set stays `xlsx_set_ce
 application that offers new workbooks adds it (`Toolbox([*TOOLS, NEW_DOCUMENT], ...)`); in
 the core it would cost about 225 estimated tokens, past the core's budget.
 
-**Data exports** (`xlsx_agent.tools.DATA_TOOLS`, opt-in like `NEW_DOCUMENT`: about 3,180
-estimated tokens for the eight, characters / 3.5, which understates them by about 30%: a team
-counted 3,678 o200k tokens before round 62's `id`, import options, default tables, `cursor`,
-filter operators and top values, which add about 340 o200k tokens, about 4,020 in all). `data_open`, `data_query`, `data_profile`, `data_distinct`,
+**Data exports** (`xlsx_agent.tools.DATA_TOOLS`, opt-in like `NEW_DOCUMENT`: about 3,220
+estimated tokens for the eight, characters / 3.5; 2,710 o200k tokens as compact JSON, 4,510
+indented, after round 64 said each thing once, from 2,963 and 4,841). `data_open`, `data_query`, `data_profile`, `data_distinct`,
 `data_search`, `data_group`, `data_join` and `data_close` query CSV, TSV, JSON and NDJSON exports
 without loading them into a workbook. The application gives
 the folder their stores are built in, and registers each export by name; the model names it and
@@ -140,7 +139,25 @@ without `doc` it answers for the session alone: its open documents, datasets and
 user's locale (`Toolbox(locale=...)` or `session(locale=...)`) decides a column that reads both ways
 only when the application gave one; `session.register_data(name, path, locale="nl-BE")` gives one
 export its own (a `Locale`, or a BCP 47 tag whose decimal mark and date order come from the Unicode
-CLDR), and the session's stays its documents'.
+CLDR), and the session's stays its documents'. The tags known, each with its decimal mark, grouping
+mark and date order, are `ooxml_edit.tools.data.LOCALES` (a bare language's tag:
+`ooxml_edit.tools.data.LANGUAGES`).
+
+`toolbox.system_prompt()` follows the tools offered: the data tools' fragment
+(`ooxml_edit.tools.data.PROMPT`) wherever one of them is offered, and the workbook fragment, with the
+shared lines about documents, checks and saving, only where a workbook tool of this library's own is
+(`describe` and the other shared tools do not count). An agent of the data tools alone is told nothing
+about workbooks.
+
+**Which key is which.** A reply's `key` (`from.key`, and each export's in `data_open`) is the first 16
+hex digits of the store's content key: the BLAKE3 hash of how the export was read (format, header,
+delimiter, decimal mark, date order, the user's locale, readings, the reading rules' version) and of its
+bytes as read (a zip member's inflated, a `.zst`'s decompressed). A kept dataset's provenance gives it
+whole. It is neither the registered name nor the file's SHA-256: one file read two ways has two keys.
+The SHA-256 the application registered the file with (`register_data(name, path, key=...)`; a zip's,
+for its members) is `registered_key`, in `data_open`'s export entries and a kept dataset's provenance
+(`right.registered_key` for a join's other export). It is left out where no key was given, never
+computed.
 
 A page's total and the next page's cursor are on the reply itself (`total`, `next_cursor`), not in
 `data`; send `cursor` with the same call for the next page. A data reply leaves out the envelope

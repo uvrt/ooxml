@@ -71,6 +71,8 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(tools::tool_specs, m)?)?;
     m.add_function(wrap_pyfunction!(tools::new_document, m)?)?;
     m.add_function(wrap_pyfunction!(tools::check_workbook_settings, m)?)?;
+    m.add_function(wrap_pyfunction!(locale::data_locales, m)?)?;
+    m.add_function(wrap_pyfunction!(locale::data_languages, m)?)?;
     m.add_class::<PyWordFonts>()?;
     m.add_class::<PyWordPages>()?;
     m.add_class::<PyPageSetup>()?;

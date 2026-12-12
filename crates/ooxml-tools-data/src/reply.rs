@@ -61,7 +61,14 @@ pub(crate) fn readings(readings: &[ColumnReading], table: Option<&str>) -> Map<S
         .collect()
 }
 
-/// The start of an export's content key.
+/// The start (16 hex digits) of an export's content key, as replies give it: the store's
+/// key, the BLAKE3 hash of how the export was read (its recipe: format, header, delimiter,
+/// decimal mark, date order, the user's locale, readings, and the reading rules' version) and
+/// of its bytes as read (a zip member's inflated, a `.zst`'s decompressed). One file read two
+/// ways, or by another version's rules, has another key; a dataset's provenance gives it
+/// whole. It is neither the name the file is registered under nor its SHA-256: a kept
+/// dataset's provenance and `data_open` give that as `registered_key`, where the application
+/// registered the file with one.
 pub(crate) fn key(opened: &Opened) -> String {
     opened.key.chars().take(KEY_CHARS).collect()
 }

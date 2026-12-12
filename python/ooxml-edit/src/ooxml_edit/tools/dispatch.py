@@ -126,6 +126,7 @@ from .session import (NO_CONTEXT, REF, REF_USE, Clock, Committed, DocumentEntry,
 from .session import _folded_use, _misspelt_ref
 from .sources import Rows, qualify, refusal, resolve as resolve_rows
 from .rendercache import ContentStore
+from .shared import SPECS as SHARED_SPECS
 from .timing import CallClock
 from .savegate import validation
 from .worker import (InProcess, SubprocessPool, ThreadRunner, WorkerPool, default_workers,
@@ -1366,7 +1367,13 @@ class Toolbox:
         the definitions themselves (any provider's; a name the toolbox does not have, an
         application's own tool or a tool search, says nothing) -- or ``groups``, the
         same as :meth:`definitions`' with the same ``roles`` (one or the other).  Neither:
-        over the whole toolbox, as before."""
+        over the whole toolbox, as before.
+
+        So are the fragments (round 64, F1): a format's, and the shared fragment's lines about
+        documents (:data:`.prompts.SYSTEM`), only where a tool of the format's own is sent --
+        one with a handler for its kind that is no shared tool; without any, the shared
+        fragment is :data:`.prompts.GENERAL`.  The data tools' fragment
+        (:data:`.prompts.DATA`) where a data tool is sent."""
         roles = self.roles if roles is _TOOLBOX_DEFAULT else role_set(roles)
         if tools is not None and groups is not None:
             raise ArgumentError("system_prompt takes tools or groups, not both: groups for the "
@@ -1383,9 +1390,15 @@ class Toolbox:
         tracked = any(_needs(tool, ACCEPT) for tool in sent)
         # read_batch is named where it is sent, and a role set has it (round 32, R15).
         reads = any(tool.name == "read_batch" and tool.roles & set(roles) for tool in sent)
-        return prompts.system_prompt(*(fmt.prompt for fmt in self.formats.values()), extra=extra,
-                                     roles=roles, comments=comments, tracked=tracked,
-                                     reads=reads)
+        # Round 64 (F1): a format's fragment, and the shared fragment's document lines, only
+        # where one of the format's own tools is sent; the data tools' where one of them is.
+        fragments = [fmt.prompt for fmt in self.formats.values() if _offers_own(sent, fmt.kind)]
+        named = [tool.name for tool in sent if tool.name.startswith("data_")]
+        if named and set(named) & set(hosted.data_tool_names()):
+            fragments.append(prompts.DATA)
+        documents = any(_offers_own(sent, kind) for kind in self.formats)
+        return prompts.system_prompt(*fragments, extra=extra, roles=roles, comments=comments,
+                                     tracked=tracked, reads=reads, documents=documents)
 
     def _sent(self, tools: Iterable[Any]) -> list[Tool]:
         """The toolbox's tools among ``tools``: names, :class:`Tool` objects (an
@@ -1411,7 +1424,7 @@ class Toolbox:
                 if not isinstance(item, str):
                     continue        # a definition of no tool of its own: a tool search
             if not isinstance(item, str):
-                raise ArgumentTypeError(f"system_prompt's tools are names, Tool objects or "
+                raise ArgumentTypeError(f"the tools sent are names, Tool objects or "
                                         f"definitions, not {type(item).__name__}")
             name = self.tool_named(item, aliases=False)    # the application's own names
             if name in self.tools:
@@ -3764,6 +3777,12 @@ def _runs_in(tool: Tool, within: str) -> bool:
     if tool.composite:
         return False
     return tool.batchable or (within == "read_batch" and tool.read_batchable)
+
+
+def _offers_own(sent: Iterable[Tool], kind: str) -> bool:
+    """Whether ``sent`` holds a tool of the ``kind`` format's own: one with a handler for the
+    kind that is no shared tool (``describe``, ``batch``... any format's)."""
+    return any(kind in tool.handlers and tool.name not in SHARED_SPECS for tool in sent)
 
 
 def _needs(tool: Tool, role: str) -> bool:
