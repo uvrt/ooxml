@@ -4,12 +4,13 @@
 //! column `a` (bit 3), read as UTF-16LE when no mark says otherwise (bit 4), with `-` a blank
 //! value (bit 5). An import either
 //! builds a store whose every table opens and reads back, each child's `#parent` a row of
-//! its parent, and each expanded column of JSON cells replaced by what it expands to, or is
-//! refused with an error; it never panics.
+//! its parent, and each expanded column of JSON cells kept by its name as text with the
+//! columns its JSON makes right after it, or is refused with an error; it never panics.
 #![no_main]
 
 use arrow_array::cast::AsArray;
 use arrow_array::types::Int64Type;
+use arrow_schema::DataType;
 use libfuzzer_sys::fuzz_target;
 use ooxml_data::{CacheDir, ColumnRead, Format, Import, Limits, ReadAs};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -64,10 +65,44 @@ fuzz_target!(|data: &[u8]| {
     let Ok(cache) = CacheDir::new(&dir, limits) else { return };
     if let Ok(imported) = cache.import_reader(export, &import) {
         let store = &imported.store;
-        // An expanded column is no longer a root column: its dotted and count columns are.
-        let root = store.root().schema();
-        for (place, name) in &imported.report.expanded {
-            assert!(*place >= 1 && root.field_with_name(name).is_err(), "an expanded column is replaced");
+        // An expanded column is kept by its name, as text, and the columns its JSON makes
+        // (`name.` dotted, `name#items` counts) come right after it. Only a column whose
+        // objects are all empty makes none, and then it has no table either: any array in it
+        // would make a table `root.<name>...` and its count column at the root. A table is
+        // the column's when the column is the longest expanded name its path starts with.
+        let expanded = &imported.report.expanded;
+        let owner = |table: &str| {
+            let path = table
+                .strip_prefix(store.root().name())
+                .and_then(|p| p.strip_prefix('.'));
+            let names = expanded.iter().map(|(_, n)| n.as_str());
+            let under = |n: &&str| {
+                let rest = path.and_then(|p| p.strip_prefix(*n));
+                rest.is_some_and(|r| r.is_empty() || r.starts_with('.'))
+            };
+            names.filter(under).max_by_key(|n| n.len())
+        };
+        let root = store.root();
+        let (schema, text) = (
+            root.schema(),
+            DataType::Dictionary(Box::new(DataType::Int32), Box::new(DataType::Utf8)),
+        );
+        for (place, name) in expanded {
+            assert!(*place >= 1, "an expanded column has its place");
+            let kept = schema.column_with_name(name);
+            assert!(
+                kept.is_some_and(|(_, f)| f.data_type() == &text),
+                "an expanded column is kept as text"
+            );
+            let next = kept.and_then(|(k, _)| schema.fields().get(k + 1));
+            let made = next.is_some_and(|f| {
+                let rest = f.name().strip_prefix(name.as_str());
+                rest.is_some_and(|r| r.starts_with('.') || r.starts_with('#'))
+            });
+            assert!(
+                made || store.tables().all(|t| owner(t.name()) != Some(name.as_str())),
+                "what an expanded column makes follows it"
+            );
         }
         for table in store.tables() {
             // A child's parent rows are rows of its parent.

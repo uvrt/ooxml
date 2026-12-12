@@ -360,3 +360,43 @@ fn a_schema_type_leaves_a_json_column_unread() {
     assert_eq!(at.name.as_deref(), Some("region"));
     assert!(why.contains("\"properties.region\""), "{why}");
 }
+
+/// Made-up: an object column, an array column with a nested array and a cell with a leading
+/// space, a column of empty objects only, and a column that starts as JSON but ends as text
+/// (never expanded).
+const KEPT: &str = r#"id,props,tags,none,late
+1,"{""a"": 1}","[""x"", [1, 2]]",{},[1]
+2,," [{""k"": 1}]",{},text
+"#;
+
+/// The nightly fuzz target's invariant (round 64): every column the report calls expanded is
+/// still a root column of its own name, as text, with the columns its JSON makes right after
+/// it; only a column of empty objects makes none, and then no table either.
+#[test]
+fn every_expanded_column_is_kept_by_name_as_text() {
+    let scratch = Scratch::new("cells-kept");
+    let cache = scratch.cache(Limits::default());
+    let imported = csv(&cache, KEPT).unwrap();
+    assert_eq!(
+        imported.report.expanded,
+        [(2, "props".to_owned()), (3, "tags".to_owned()), (4, "none".to_owned())]
+    );
+    let root = imported.store.root();
+    assert_eq!(
+        names(root),
+        ["id", "props", "props.a", "tags", "tags#items", "none", "late"]
+    );
+    let text = DataType::Dictionary(Box::new(DataType::Int32), Box::new(DataType::Utf8));
+    for (_, name) in &imported.report.expanded {
+        let (_, field) = root.schema().column_with_name(name).unwrap();
+        assert_eq!(field.data_type(), &text, "{name}");
+    }
+    let tables: Vec<&str> = imported.store.tables().map(|t| t.name()).collect();
+    assert_eq!(tables, ["root", "root.tags", "root.tags.value"]);
+    assert_eq!(
+        text_values(root, 3),
+        texts(&[Some(r#"["x", [1, 2]]"#), Some(r#" [{"k": 1}]"#)])
+    );
+    assert_eq!(text_values(root, 5), texts(&[Some("{}"), Some("{}")]));
+    assert_eq!(text_values(root, 6), texts(&[Some("[1]"), Some("text")]));
+}
