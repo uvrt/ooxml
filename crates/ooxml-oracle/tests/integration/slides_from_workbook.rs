@@ -2,8 +2,8 @@
 //! `ppt_add_table` and `ppt_edit_table`'s `set_cells` with `from` naming the workbook's table
 //! place its saved values as the shared rule writes a value (as a Word table from it does),
 //! the reply saying where they came from (the workbook's cells, its caches); and a workbook
-//! whose saved values Excel would recalculate on open is refused, with X1's way out, and
-//! changes nothing (`stale-saved-values-refused-2026-12-02`).
+//! whose saved values Excel would recalculate on open is placed all the same, the reply
+//! warning once with the cells (`stale-saved-values-served-2026-12-12`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -209,25 +209,27 @@ fn a_decks_from_naming_one_value_is_refused_as_rows() {
 }
 
 #[test]
-fn a_workbook_excel_would_recalculate_is_refused_and_changes_nothing() {
+fn a_workbook_excel_would_recalculate_is_placed_and_said_once() {
     let s = session(r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#);
     let reply = add(&s);
-    assert_eq!(reply["ok"], json!(false), "{reply:#}");
+    assert_eq!(reply["ok"], json!(true), "{reply:#}");
+    assert_eq!(reply["data"]["cells"][2], json!(["West", "15", "157.5"]), "{reply:#}");
+    assert_eq!(reply["data"]["from"]["cache"], json!({"invalidated": 2}), "{reply:#}");
     assert_eq!(
-        reply["error"]["details"]["code"],
-        json!("stale_saved_values"),
+        reply["warnings"],
+        json!([
+            "t:Sales: 2 formula cells served unverified saved values (2 invalidated): Data!C2 invalidated, \
+                Data!C3 invalidated; xlsx_read t:Sales shows each cell's cache"
+        ]),
         "{reply:#}"
     );
-    let message = reply["error"]["message"].as_str().unwrap();
-    assert!(message.contains("open and save the workbook in Excel"), "{message}");
-    assert_eq!(reply["version"], json!(0), "{reply:#}");
 }
 
 /// A deck's chart from the workbook's table (T6c through X1): `add` takes the categories and
 /// a series from its saved values, the reply and a later read saying where they came from;
 /// `set_values` from the same rows matches them to the chart's categories by label; and a
-/// workbook Excel would recalculate is refused, changing nothing (0.1 placed its values,
-/// marked stale: `stale-saved-values-refused-2026-12-02`).
+/// workbook Excel would recalculate gives its saved values, said once, as 0.1 placed them
+/// (`stale-saved-values-served-2026-12-12`).
 #[test]
 fn a_decks_chart_from_a_workbook_places_its_saved_values() {
     let s = session(r#"<calcPr calcId="191029"/>"#);
@@ -292,17 +294,22 @@ fn a_decks_chart_from_a_workbook_places_its_saved_values() {
     );
 
     let stale = session(r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#);
-    let refused = call(
+    let placed = call(
         &stale,
         "edit_chart",
         json!({"doc": "d1", "target": "s:256", "action": "add", "chart_type": "column",
                "box": {"x": 40, "y": 100, "w": 400, "h": 250}, "from": "t:Sales",
                "columns": ["Region", "Revenue"]}),
     );
+    assert_eq!(placed["ok"], json!(true), "{placed:#}");
     assert_eq!(
-        refused["error"]["details"]["code"],
-        json!("stale_saved_values"),
-        "{refused:#}"
+        placed["data"]["series"][0]["values"],
+        json!([1260, 157.5]),
+        "{placed:#}"
     );
-    assert_eq!(refused["version"], json!(0), "{refused:#}");
+    let said = placed["warnings"].to_string();
+    assert!(
+        said.contains("2 formula cells served unverified saved values (2 invalidated)"),
+        "{said}"
+    );
 }

@@ -70,7 +70,7 @@ fn column(letter: char, values: &[Option<&str>]) -> SourceRows {
         types: vec![Some("text")],
         formats: vec![None],
         cache: Vec::new(),
-        stale: None,
+        unverified: None,
         cleaned: None,
         unmatched: None,
         warnings: Vec::new(),

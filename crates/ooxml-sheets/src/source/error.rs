@@ -1,11 +1,8 @@
 //! Owns: why a workbook source is refused ([`SourceError`]), as xlsx-agent 0.1 refused it
-//! (its `NameNotFound` and `RegionError`, with their codes, messages and options), and the
-//! refusal 0.1 did not have: a saved value Excel would not keep
-//! (`stale-saved-values-refused-2026-12-02`).
+//! (its `NameNotFound` and `RegionError`, with their codes, messages and options). A saved
+//! value Excel would not keep is served, never refused (`stale-saved-values-served-2026-12-12`).
 //!
 //! Must not: choose a tool error's shape: the session maps each kind to one.
-
-use crate::book::Cache;
 
 /// What kind of refusal, as the session maps it to a tool error.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,16 +16,6 @@ pub enum SourceErrorKind {
     /// (`ambiguous_name`, `scoped_name`, `position_out_of_range`, `no_key_column`,
     /// `duplicate_key`, `not_rows`, `too_many_cells`).
     Region(&'static str),
-    /// Formula values whose saved value Excel would not keep: the cache they were read
-    /// from (`Stale` with its reason, or `Absent`), the first cells and how many.
-    Stale {
-        /// Why the values are not trusted.
-        cache: Cache,
-        /// The first cells, by address.
-        cells: Vec<String>,
-        /// How many cells.
-        count: usize,
-    },
     /// A sheet that holds no cells (a chart sheet, a dialog sheet), named where cells are
     /// read: refused, as 0.1's read tools refused it.
     NoCells,

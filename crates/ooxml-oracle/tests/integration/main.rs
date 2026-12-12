@@ -31,6 +31,7 @@ mod slides_svg;
 mod slides_text;
 mod synthetic_bold;
 mod text_dates;
+mod word_from_workbook;
 mod word_observed;
 mod xlsx_edits;
 mod xlsx_reads;
