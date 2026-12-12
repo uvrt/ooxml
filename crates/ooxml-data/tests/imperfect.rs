@@ -99,7 +99,10 @@ fn lines_before_the_header_are_passed_over_and_reported() {
     assert_eq!(read.report.skipped_lines, 3);
     assert_eq!(
         read.report.skipped,
-        ["Quarterly units by region", "Generated on 2026-12-01 by the planning"]
+        [
+            "Quarterly units by region",
+            "Generated on 2026-12-01 by the planning tool"
+        ]
     );
     // A title padded with delimiters, as a spreadsheet saves it.
     let padded = "Units by region,,\n,,\nregion,units,price\nNorth,5,1.5\n";
@@ -239,4 +242,83 @@ fn a_typed_column_refuses_its_values_by_name_unless_they_are_blanks() {
         ("decimal", &[".".to_owned(), ",".to_owned()][..])
     );
     assert!(why.contains("is read as float") && !why.contains("schema"), "{why}");
+}
+
+#[test]
+fn a_record_with_an_extra_field_keeps_a_semicolon_export_whole() {
+    // Round 64, D1: decimal commas put one `,` in every record; one record has an extra
+    // trailing field. The header and its two columns are kept, the extra field counted.
+    let scratch = Scratch::new("imperfect-extra-semicolon");
+    let cache = scratch.cache(Limits::default());
+    let export = "item;weight\nbolt;1,5\nnut;0,25\nwasher;0,1;spare\nscrew;2,75\n";
+    let read = import(&cache, export.as_bytes(), &csv()).unwrap();
+    let root = read.store.root();
+    assert_eq!(names(root), ["item", "weight", "_extra1"]);
+    assert_eq!(root.schema().field(1).data_type(), &DataType::Float64);
+    assert_eq!(
+        (read.report.delimiter, read.report.delimiter_also),
+        (Some(';'), Some(','))
+    );
+    assert_eq!((read.report.extra_rows, read.report.skipped_lines), (1, 0));
+    // The caller's delimiter reads it the other way, and nothing is close then.
+    let comma = Import {
+        delimiter: ooxml_data::Delimiter::Comma,
+        ..csv()
+    };
+    let read = import(&cache, export.as_bytes(), &comma).unwrap();
+    assert_eq!((read.report.delimiter, read.report.delimiter_also), (Some(','), None));
+    // A pipe export is found.
+    let read = import(&cache, b"id|name\n1|Ann, Lee\n2|Bo\n", &csv()).unwrap();
+    assert_eq!(
+        (names(read.store.root()), read.report.delimiter),
+        (vec!["id".to_owned(), "name".to_owned()], Some('|'))
+    );
+}
+
+#[test]
+fn a_text_column_reports_only_the_ways_its_dates_settle() {
+    // Round 64, D3: day-first dates with a placeholder are text; the date order is the
+    // one the dates read (a day past 12), with who said it, never a default.
+    let scratch = Scratch::new("imperfect-text-order");
+    let cache = scratch.cache(Limits::default());
+    let export = "id,due\n1,24.03.2026\n2,n/a\n3,15.04.2026\n4,01.05.2026\n";
+    let read = import(&cache, export.as_bytes(), &csv()).unwrap();
+    let reading = &read.report.readings[0];
+    assert!(reading.text_because.is_some(), "{reading:?}");
+    assert_eq!(
+        (reading.date_order, reading.date_order_by),
+        (Some(ooxml_data::DateOrder::Dmy), Some(ooxml_data::ReadBy::Data)),
+        "{reading:?}"
+    );
+    // Days of 12 or less read both ways: no order is said.
+    let export = "id,due\n1,04.03.2026\n2,n/a\n3,05.04.2026\n4,01.05.2026\n";
+    let read = import(&cache, export.as_bytes(), &csv()).unwrap();
+    let reading = &read.report.readings[0];
+    assert!(reading.text_because.is_some(), "{reading:?}");
+    assert_eq!((reading.date_order, reading.date_order_by), (None, None));
+    // The caller's order is said, with who said it.
+    let dmy = Import {
+        date_order: Some(ooxml_data::DateOrder::Dmy),
+        ..csv()
+    };
+    let read = import(&cache, export.as_bytes(), &dmy).unwrap();
+    let reading = &read.report.readings[0];
+    assert_eq!(
+        (reading.date_order, reading.date_order_by),
+        (Some(ooxml_data::DateOrder::Dmy), Some(ooxml_data::ReadBy::Import))
+    );
+}
+
+#[test]
+fn skipped_lines_are_given_whole_up_to_a_cap() {
+    // Round 64, F4.
+    let scratch = Scratch::new("imperfect-skipped-whole");
+    let cache = scratch.cache(Limits::default());
+    let title = "Quarterly stock of the north warehouse as counted by hand on the last Friday of the month";
+    let long = "x".repeat(250);
+    let export = format!("{title}\n{long}\nsku,qty\nA1,3\nB2,4\nC3,5\n");
+    let read = import(&cache, export.as_bytes(), &csv()).unwrap();
+    assert_eq!(read.report.skipped_lines, 2);
+    assert_eq!(read.report.skipped[0], title);
+    assert_eq!(read.report.skipped[1], format!("{}…", "x".repeat(200)));
 }

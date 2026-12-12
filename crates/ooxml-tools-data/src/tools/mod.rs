@@ -148,10 +148,14 @@ impl Call<'_> {
             .first()
             .cloned()
             .ok_or_else(|| ToolError::internal(format!("{export} opened nothing"), self.tool))?;
-        notes.push(format!(
-            "{} opened with the default readings (data_open reads columns otherwise)",
-            opened.export
-        ));
+        if self.session.first_told_defaults(&opened.export) {
+            notes.push(format!(
+                "{} opened with the default readings (data_open reads columns otherwise)",
+                opened.export
+            ));
+        }
+        notes.extend(opening.warnings.iter().cloned());
+        notes.extend(delimiter_warning(&opened.export, &opened.report));
         if let Some(warning) = closed_warning(&opening.closed, self.session.limits().max_open) {
             notes.push(warning);
         }
@@ -689,6 +693,30 @@ impl Call<'_> {
             self.with(&["cursor"], &[("where", Value::from(kept))])
         }
     }
+}
+
+/// The name `data_open`'s `delimiter` gives the delimiter `d`.
+fn delimiter_label(d: char) -> String {
+    if d == '\t' {
+        "tab".to_owned()
+    } else {
+        d.to_string()
+    }
+}
+
+/// The warning for an export whose delimiter was detected on a close call: both named, and
+/// the call that reads it with the other.
+pub(crate) fn delimiter_warning(export: &str, report: &ooxml_data::ImportReport) -> Option<String> {
+    let (Some(chosen), Some(also)) = (report.delimiter, report.delimiter_also) else {
+        return None;
+    };
+    let call = serde_json::json!({"export": export, "delimiter": delimiter_label(also)});
+    Some(format!(
+        "{export} read with delimiter {:?}; {:?} split its records nearly as well. If {:?} is right: data_open {call}",
+        delimiter_label(chosen),
+        delimiter_label(also),
+        delimiter_label(also),
+    ))
 }
 
 /// The warning naming the exports closed to make room, if any.

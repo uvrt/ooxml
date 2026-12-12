@@ -197,14 +197,16 @@ const META_SKIPPED: &str = "ooxml-data.skipped_lines";
 const META_ENCODING: &str = "ooxml-data.encoding";
 /// The extra records, and the skipped lines, listed at most.
 const LISTED: usize = 5;
-/// The characters of a skipped line kept.
-const SKIPPED_CHARS: usize = 40;
+/// The characters of a skipped line kept: a longer one is cut there and ends in `…`.
+const SKIPPED_CHARS: usize = 200;
 /// Metadata key: the empty lines skipped.
 const META_EMPTY_LINES: &str = "ooxml-data.empty_lines";
 /// Metadata key: a delimited export's delimiter.
 const META_DELIMITER: &str = "ooxml-data.delimiter";
 /// Metadata key: how it was chosen ([`DelimiterBy`]).
 const META_DELIMITER_BY: &str = "ooxml-data.delimiter_by";
+/// Metadata key: another delimiter that split the records nearly as well (a close call).
+const META_DELIMITER_ALSO: &str = "ooxml-data.delimiter_also";
 /// A column's metadata key: how it was read ([`ColumnReading`], as JSON).
 const FIELD_READING: &str = "ooxml-data.reading";
 /// Metadata key: a delimited export's expanded columns, as JSON (`[[place, name], ...]`).
@@ -233,6 +235,28 @@ pub enum Format {
     /// `{"value": [...]}`), or one JSON object per line (NDJSON): told apart by the first
     /// byte, and for an object by what follows it.
     Json,
+}
+
+/// The bytes of an export's start [`Format::sniffed`] reads.
+const SNIFF_BYTES: u64 = 256;
+
+impl Format {
+    /// The format an export's first bytes say, decompressed when they are zstd's (as the
+    /// import reads them): JSON when the first byte that is not white space, after a UTF-8
+    /// byte-order mark, is `[` or `{`; else CSV.
+    ///
+    /// # Errors
+    /// The bytes cannot be read, or their zstd compression is damaged.
+    pub fn sniffed(src: impl Read) -> Result<Self, DataError> {
+        let (src, _) = decoded(src)?;
+        let mut head = Vec::with_capacity(SNIFF_BYTES as usize);
+        src.take(SNIFF_BYTES).read_to_end(&mut head).map_err(read_error)?;
+        let head = head.strip_prefix(b"\xEF\xBB\xBF".as_slice()).unwrap_or(&head);
+        Ok(match head.iter().find(|b| !b.is_ascii_whitespace()) {
+            Some(b'[' | b'{') => Self::Json,
+            _ => Self::Csv,
+        })
+    }
 }
 
 /// How an export is read: its recipe. Two imports of the same bytes with different recipes
@@ -377,7 +401,8 @@ pub struct ImportReport {
     /// Lines before the header passed over: found ([`delimit::preamble`]) or as
     /// [`Import::skip_lines`] said.
     pub skipped_lines: u64,
-    /// The first of them that are not blank, at most 5, each its first 40 characters.
+    /// The first of them that are not blank, at most 5, each whole up to 200 characters (a
+    /// longer one cut there, ending in `…`).
     pub skipped: Vec<String>,
     /// The export's encoding where it is not UTF-8 (its WHATWG name), and how it was found.
     pub encoding: Option<(String, EncodingBy)>,
@@ -395,6 +420,9 @@ pub struct ImportReport {
     pub delimiter: Option<char>,
     /// How it was chosen.
     pub delimiter_by: Option<DelimiterBy>,
+    /// Another delimiter that split the header and records nearly as well, when it was
+    /// detected on a close call: the import's `delimiter` reads it that way instead.
+    pub delimiter_also: Option<char>,
     /// How each column a reading applied to was read (its decimal mark, its date order,
     /// whether its values read both ways, ...), table by table.
     pub readings: Vec<ColumnReading>,
@@ -434,6 +462,7 @@ impl ImportReport {
                 .metadata()
                 .get(META_DELIMITER_BY)
                 .and_then(|v| serde_json::from_value(serde_json::Value::String(v.clone())).ok()),
+            delimiter_also: store.metadata().get(META_DELIMITER_ALSO).and_then(|v| v.chars().next()),
             readings: store.tables().flat_map(readings_of).collect(),
         }
     }
@@ -860,6 +889,9 @@ impl Walked {
             let by = serde_json::to_value(found.by).ok();
             let by = by.as_ref().and_then(serde_json::Value::as_str).unwrap_or_default();
             metadata.push((META_DELIMITER_BY, by.to_owned()));
+            if let Some(also) = found.also {
+                metadata.push((META_DELIMITER_ALSO, char::from(also).to_string()));
+            }
         }
         metadata
     }
@@ -1084,8 +1116,8 @@ fn dialect(import: &Import, given: Option<u8>, sample: &[u8], walked: &mut Walke
     }
 }
 
-/// The first [`LISTED`] lines of `bytes` that are not blank, each its first
-/// [`SKIPPED_CHARS`] characters.
+/// The first [`LISTED`] lines of `bytes` that are not blank, each whole up to
+/// [`SKIPPED_CHARS`] characters (a longer one cut there, marked `…`).
 fn skipped_texts(bytes: &[u8]) -> Vec<String> {
     String::from_utf8_lossy(bytes)
         .lines()
@@ -1093,7 +1125,10 @@ fn skipped_texts(bytes: &[u8]) -> Vec<String> {
         .map(str::trim)
         .filter(|l| !l.is_empty())
         .take(LISTED)
-        .map(|l| l.chars().take(SKIPPED_CHARS).collect::<String>().trim_end().to_owned())
+        .map(|l| match l.char_indices().nth(SKIPPED_CHARS) {
+            Some((at, _)) => format!("{}…", l.get(..at).unwrap_or(l).trim_end()),
+            None => l.to_owned(),
+        })
         .collect()
 }
 

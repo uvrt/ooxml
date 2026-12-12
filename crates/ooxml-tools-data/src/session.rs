@@ -19,7 +19,7 @@ use ooxml_data::{
 };
 use ooxml_numfmt::Locale;
 use ooxml_zip::Limits as ZipLimits;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -184,6 +184,8 @@ pub(crate) struct Opening {
     pub unchanged: Vec<bool>,
     /// Members skipped: the export and why.
     pub skipped: Vec<(String, String)>,
+    /// What the model is warned of: a file whose name and content say different formats.
+    pub warnings: Vec<String>,
 }
 
 /// A session's data exports (see the module's notes).
@@ -194,6 +196,8 @@ pub struct DataSession {
     registered: Mutex<BTreeMap<String, Registered>>,
     /// The open exports, the least recently used first.
     open: Mutex<Vec<Arc<Opened>>>,
+    /// The exports a reply said were opened with the default readings.
+    told_defaults: Mutex<BTreeSet<String>>,
 }
 
 fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -213,6 +217,7 @@ impl DataSession {
             settings,
             registered: Mutex::new(BTreeMap::new()),
             open: Mutex::new(Vec::new()),
+            told_defaults: Mutex::new(BTreeSet::new()),
         })
     }
 
@@ -434,7 +439,8 @@ impl DataSession {
                     .as_ref()
                     .and_then(|key| self.cache.source_manifest(key).ok().flatten())
                     .and_then(|manifest| manifest.format(""));
-                let format = format_of(name).or(recorded).unwrap_or_else(|| sniff(&registered.path));
+                let named_format = format_of(name);
+                let format = named_format.or(recorded).unwrap_or_else(|| sniff(&registered.path));
                 let import = Import {
                     format,
                     ..import.clone()
@@ -449,6 +455,9 @@ impl DataSession {
                     Some(found) => found,
                     None if !registered.path.is_file() => return Err(OpenError::Missing(name.clone())),
                     None => {
+                        if let Some(warning) = named_format.and_then(|f| disagreeing(name, f, &registered.path)) {
+                            opening.warnings.push(warning);
+                        }
                         let imported = self
                             .cache
                             .import_path_watched(&registered.path, &import, &watch)
@@ -709,17 +718,43 @@ fn exports(source: &ZipSource, zip: &str) -> Vec<String> {
         .collect()
 }
 
-/// The format of a registered file whose name says none: JSON when its first byte that is
-/// not white space (after a byte order mark) is `[` or `{`, else CSV.
+/// The format of a registered file whose name says none: as its first bytes say, read as
+/// the import reads them (decompressed when they are zstd's: [`Format::sniffed`]); CSV when
+/// they cannot be read (the import then says why).
 fn sniff(path: &std::path::Path) -> Format {
-    let mut head = [0u8; 256];
-    let n = std::fs::File::open(path)
-        .and_then(|mut f| std::io::Read::read(&mut f, &mut head))
-        .unwrap_or(0);
-    let head = head.get(..n).unwrap_or_default();
-    let head = head.strip_prefix(b"\xef\xbb\xbf".as_slice()).unwrap_or(head);
-    match head.iter().find(|b| !b.is_ascii_whitespace()) {
-        Some(b'[' | b'{') => Format::Json,
-        _ => Format::Csv,
+    std::fs::File::open(path)
+        .ok()
+        .and_then(|f| Format::sniffed(f).ok())
+        .unwrap_or(Format::Csv)
+}
+
+/// The warning for the registered file `name` whose content starts as another format than
+/// its name says (`named`, which decides).
+fn disagreeing(name: &str, named: Format, path: &std::path::Path) -> Option<String> {
+    let label = |f| if f == Format::Json { "JSON" } else { "CSV" };
+    let content = sniff(path);
+    ((content == Format::Json) != (named == Format::Json)).then(|| {
+        format!(
+            "{name} starts as {} but its name says {}: read as its name says (registered under a name ending \
+             .{}, it reads as {})",
+            label(content),
+            label(named),
+            if content == Format::Json { "json" } else { "csv" },
+            label(content),
+        )
+    })
+}
+
+impl DataSession {
+    /// Whether a reply tells now that `export` opened with the default readings: only the
+    /// first time in the session, until `data_open` reads it as it asks
+    /// ([`DataSession::reads_as_asked`]).
+    pub(crate) fn first_told_defaults(&self, export: &str) -> bool {
+        locked(&self.told_defaults).insert(export.to_owned())
+    }
+
+    /// `data_open` opened `export` as it asked: a later open with the defaults is told again.
+    pub(crate) fn reads_as_asked(&self, export: &str) {
+        locked(&self.told_defaults).remove(export);
     }
 }
