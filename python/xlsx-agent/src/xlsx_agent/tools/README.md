@@ -552,6 +552,19 @@ the cell with `from` (where in the text the part starts, in characters from 0) a
 `cut.continues` names the cell and `next_cursor` gives the next part. Join the parts in
 order. `text_chars` still cuts each text first (a single cell read alone is not cut).
 
+**Whole cells for the application.** `session.read_cells(doc, target, **options)` (round 63)
+does that join in the host: it follows `xlsx_read`'s pages (`options` are the read's other
+arguments) and returns `{"data", "pages", "version", "warnings"}`, `data` the first page's with
+every row, each cell whole. `max_rows=` stops early with a `next_cursor`. Every page reads one
+version: where a writer commits between pages the read starts again (at most 3 times), then
+raises `refused` (`changed_while_read`). A refusal raises the tool's `ToolError`.
+
+**Past the values.** A range, whole columns or rows are read within the used range (cells
+with a value or a formula). With `comments` or `hyperlinks`, the first page also lists
+`annotated`: the cells past the values inside the range asked for that hold a note or link
+(at most 100; `cut.annotated` counts the rest and names the first not listed). With `merges`,
+it lists the merged areas there too.
+
 **What is never logged.** Every call is recorded on the session and logged to the
 `ooxml_edit.tools` logger at INFO with its tool, documents, outcome, version and duration;
 its arguments appear only as a digest (a hash and their shape: names, types, lengths), so a

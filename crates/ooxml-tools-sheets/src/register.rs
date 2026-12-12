@@ -11,18 +11,14 @@ use crate::args::{
 use crate::call::{BookCall, Sheets};
 use ooxml_base::Cancel;
 use ooxml_tools::{Done, Outcome, Registrar, ToolError, ToolResult};
-use serde_json::Value;
 use ooxml_tools_shared::{Describe, FindText, SaveDocument, SetProperties};
+use serde_json::Value;
 
 /// `$run`, a reading tool's handler, its refusals' `details.code` checked against the tool's
 /// documented list ([`crate::codes`]) in a debug build.
 macro_rules! read {
     ($args:ty, $run:path) => {{
-        fn run(
-            args: &$args,
-            call: &BookCall<'_>,
-            cancel: &dyn Cancel,
-        ) -> Result<Done<Value>, ToolError> {
+        fn run(args: &$args, call: &BookCall<'_>, cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
             let out = $run(args, call, cancel);
             if let Err(error) = &out {
                 crate::codes::check(call.tool, error);

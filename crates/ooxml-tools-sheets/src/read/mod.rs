@@ -185,12 +185,7 @@ fn read(
     let (mut data, names_cut) = head(call, args, found, (chars, first), held)?;
     let annotations = annotations(call, args, found)?;
     let merges = args.merges == Some(true);
-    let cap = wanted(args.text_chars).or(Some(TEXT_SHOWN));
-    let beyond = if first {
-        Beyond::of(call, found, &annotations, (merges, cap))?
-    } else {
-        Beyond::default()
-    };
+    let beyond = past_values(call, args, found, &annotations, first)?;
     if found.area.is_none() && found.rows.as_ref().is_none_or(Vec::is_empty) {
         let mut done = Done::new(format!("{}: no cells to read", found.label));
         beyond.give(&mut data);
@@ -252,6 +247,26 @@ fn read(
     done.next_cursor = next_cursor;
     done.warnings = notes;
     Ok(done)
+}
+
+/// What a first page gives past the values of a sheet's range ([`beyond`]); nothing on a
+/// later page.
+fn past_values(
+    call: &BookCall<'_>,
+    args: &XlsxRead,
+    found: &Found<'_>,
+    annotations: &Annotations,
+    first: bool,
+) -> Result<Beyond, ToolError> {
+    if !first {
+        return Ok(Beyond::default());
+    }
+    let cap = args
+        .text_chars
+        .and_then(|n| usize::try_from(n).ok())
+        .filter(|n| *n > 0)
+        .or(Some(TEXT_SHOWN));
+    Beyond::of(call, found, annotations, (args.merges == Some(true), cap))
 }
 
 /// The call's arguments given (none null): what `cut.text.call` repeats.

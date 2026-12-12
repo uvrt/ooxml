@@ -108,17 +108,13 @@ impl Beyond {
             let mut more = Map::new();
             more.insert("count".into(), Value::from(count));
             more.insert("from".into(), Value::from(from));
-            let cut = data
-                .entry("cut")
-                .or_insert_with(|| Value::Object(Map::new()));
+            let cut = data.entry("cut").or_insert_with(|| Value::Object(Map::new()));
             if let Value::Object(cut) = cut {
                 cut.insert("annotated".into(), Value::Object(more));
             }
         }
         if !self.merges.is_empty() {
-            let list = data
-                .entry("merges")
-                .or_insert_with(|| Value::Array(Vec::new()));
+            let list = data.entry("merges").or_insert_with(|| Value::Array(Vec::new()));
             if let Value::Array(list) = list {
                 for merge in self.merges {
                     if !list.iter().any(|m| m.as_str() == Some(merge.as_str())) {
@@ -131,7 +127,8 @@ impl Beyond {
 }
 
 fn inside(area: Area, cell: ooxml_sheets::Cell) -> bool {
-    (area.first.row..=area.last.row).contains(&cell.row) && (area.first.column..=area.last.column).contains(&cell.column)
+    (area.first.row..=area.last.row).contains(&cell.row)
+        && (area.first.column..=area.last.column).contains(&cell.column)
 }
 
 fn overlaps(one: Area, two: Area) -> bool {

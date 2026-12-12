@@ -977,6 +977,26 @@ class HostedSession(Session):
             text = self.rust.refresh(self._named(doc_id), base, bytes(data), editor=editor)
         return json.loads(text)
 
+    def read_cells(self, doc_id: str, target: str, *, max_rows: int | None = None,
+                   roles: Sequence[str] | None = None, caller: Mapping[str, Any] | None = None,
+                   **options: Any) -> dict[str, Any]:
+        """Every cell of ``target`` in the workbook ``doc_id``, whole: ``xlsx_read``'s pages
+        followed by the host, a row a page split joined again and a text given in parts joined
+        into one value (round 63).  ``options`` are the read's other arguments (``formats``,
+        ``formulas``, ``comments``, ``hyperlinks``, ``merges``, ``columns``...); ``max_rows``
+        stops after that many rows, the answer's ``next_cursor`` going on.  A dict of ``data``
+        (the first page's, with every row), ``pages``, ``version`` (the one version every page
+        read: the read starts again, at most 3 times, where the workbook changes under it) and
+        ``warnings``.  Raises the tool's refusal (a ``ToolError``), or ``refused``
+        (``changed_while_read``) where writers kept changing the workbook."""
+        answer, error = self.rust.read_cells(
+            self._named(doc_id), target, json.dumps(options, default=str), max_rows=max_rows,
+            roles=list(roles) if roles is not None else None,
+            context=json.dumps(dict(caller), default=str) if caller else None)
+        if error is not None:
+            raise tool_error(error)
+        return json.loads(answer)
+
     def memory_now(self, doc_id: str) -> dict[str, float]:
         """What this process holds, in MB (``describe``'s, the application's): ``document``,
         what the host keeps of the document, and the process's own (:func:`.memory.process_memory`)."""
