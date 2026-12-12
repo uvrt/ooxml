@@ -45,7 +45,7 @@ pub struct SetShapeItem {
     pub rotation: Option<f64>,
     pub flip_h: Option<bool>,
     pub flip_v: Option<bool>,
-    /// Colour, none or inherit.
+    /// Colour, none, inherit, or image blob (b2): picture fill.
     pub fill: Option<String>,
     pub gradient: Option<SetShapeGradient>,
     pub line: Option<Line>,

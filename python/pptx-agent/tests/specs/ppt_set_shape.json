@@ -43,7 +43,7 @@
        "type": "string"
       },
       "fill": {
-       "description": "Colour, none or inherit.",
+       "description": "Colour, none, inherit, or image blob (b2): picture fill.",
        "type": "string"
       },
       "flip_h": {

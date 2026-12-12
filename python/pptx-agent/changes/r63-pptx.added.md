@@ -1,0 +1,1 @@
+- Picture fills from an image blob (`ppt_set_shape fill: "b2"`); OLE frames, media, picture fill modes, table cell texts and each shape's faces (installed, substituted, missing) in `ppt_read_slides` geometry; a `render` warning for each missing face (round 63).

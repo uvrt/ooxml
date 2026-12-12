@@ -200,7 +200,12 @@ fn geometry(
             listed,
         })
         .collect();
-    let entries = geometry::entries(deck, &sheets, templates, call.measuring()).map_err(read_error)?;
+    let measuring = call.measuring();
+    let drawing = call
+        .pictures
+        .fonts
+        .map(|fonts| crate::read::faces::Drawing::of(deck, fonts, &measuring));
+    let entries = geometry::entries(deck, &sheets, templates, measuring, drawing.as_ref()).map_err(read_error)?;
     let first = TryCall {
         tool: "ppt_read_slides".into(),
         arguments: match json!({"doc": args.doc, "detail": "geometry"}) {

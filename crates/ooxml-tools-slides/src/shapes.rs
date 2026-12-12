@@ -18,6 +18,7 @@ pub(crate) mod fit;
 pub(crate) mod frames;
 pub(crate) mod glued;
 pub(crate) mod moving;
+pub(crate) mod picture_fill;
 pub mod set_shape;
 
 use crate::args::{Arrowhead, Dash, Line};

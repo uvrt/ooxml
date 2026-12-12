@@ -1,0 +1,9 @@
+- Decks (round 63, R4 and R5):
+  - `ppt_set_shape` `fill` takes an image blob (`"b2"`), which gives the shape a picture fill. A shape that already has a picture fill keeps its stretch or tile and its crop. `ppt_add_picture` with `target` on a plain shape (not a picture, not a placeholder) does the same, with a warning.
+  - `ppt_read_slides` geometry now gives:
+    - `ole: true` on an OLE frame;
+    - `media` on a picture that only its `p14:media` makes play;
+    - `mode` (`stretch` or `tile`) on a picture fill;
+    - a table's `cells` (at most 50 rows × 20 columns and 200 characters a cell, with what was cut in `cells_cut`);
+    - per shape, the `faces` its text asks for (latin, east_asian, complex, bullet), each `installed`, `substituted: <face>` or `missing` as this server draws it.
+  - `render` warns once for each face its slides ask for that the server does not have.

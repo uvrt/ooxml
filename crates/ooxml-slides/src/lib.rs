@@ -68,6 +68,7 @@ pub mod table;
 pub mod table_styles;
 mod templates;
 pub mod theme_change;
+pub mod timing;
 pub mod touched;
 pub mod validate;
 

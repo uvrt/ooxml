@@ -8,6 +8,7 @@
 pub(crate) mod compact;
 pub mod describe;
 pub mod design_facts;
+pub(crate) mod faces;
 pub mod find_text;
 pub(crate) mod geometry;
 pub(crate) mod markdown;

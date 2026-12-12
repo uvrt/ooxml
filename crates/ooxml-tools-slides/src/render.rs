@@ -33,8 +33,6 @@ use ooxml_tools_shared::Render;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
-/// The slides one render draws at most (0.1's `MAX_RENDER`); a sheet tiles more.
-pub const MAX_RENDER: usize = 4;
 use ooxml_tools::tiles::MAX_TILES;
 
 /// What draws a deck's slides for `render`: the session's raster and its store of the deck's
@@ -148,8 +146,8 @@ pub struct DrawnSlide {
 /// `render` of a deck.
 ///
 /// # Errors
-/// 0.1's refusals (`invalid_arguments` for pages or no slides, `limit` past
-/// [`MAX_RENDER`], a sheet's bounds or the image budgets, `not_found` for a slide the deck
+/// 0.1's refusals (`invalid_arguments` for pages or no slides, `limit` past the host's
+/// `pages_per_render` (its `limit`, `given` and `setting` as details), a sheet's bounds or the image budgets, `not_found` for a slide the deck
 /// does not have), each with its way out; `not_supported` for a call the host handed nothing
 /// to draw with; `timeout` when `cancel` asks to stop.
 pub fn render(args: &Render, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
@@ -164,16 +162,19 @@ pub fn render(args: &Render, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result
         .at("pages"));
     }
     let Some(items) = args.slides.as_ref().filter(|s| !s.is_empty()) else {
-        return Err(no_slides(deck));
+        return Err(no_slides(deck, call.limits.pages_per_render));
     };
     if let Some(asked) = args.sheet {
         return sheet::render_sheet(args, asked, call, cancel);
     }
-    if items.len() > MAX_RENDER {
+    let most = call.limits.pages_per_render;
+    if items.len() > most {
         return Err(ToolError::failure(
             Failure::Limit,
-            format!("at most {MAX_RENDER} slides per render; sheet: {{}} tiles up to {MAX_TILES} into one image"),
+            format!("at most {most} slides per render; sheet: {{}} tiles up to {MAX_TILES} into one image"),
         )
+        .with_limit(most, items.len())
+        .with_detail("setting", Value::from("max_pages_per_render"))
         .at("slides"));
     }
     let views = views_of(deck, items)?;
@@ -198,10 +199,38 @@ pub fn render(args: &Render, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result
             bytes: drawn.png.to_vec(),
         });
     }
+    done.warnings.extend(missing_faces(call, &views));
     let mut data = Map::new();
     data.insert("cached".into(), Value::Array(cached));
     with_facts(call, &views, (&mut done, data), cancel);
     Ok(done)
+}
+
+/// One warning per face the drawn views' text asks for that this server has not (round 63,
+/// R5): `face 'X' is not on this server: drawn as <face>`; none without the raster's faces.
+fn missing_faces(call: &DeckCall<'_>, views: &[View<'_>]) -> Vec<String> {
+    let Some(fonts) = call.pictures.fonts else {
+        return Vec::new();
+    };
+    let deck = call.deck;
+    let drawing = crate::read::faces::Drawing::of(deck, fonts, &call.measuring());
+    let mut missing = Vec::new();
+    for view in views {
+        let resolved = match view {
+            View::Slide(_, entry) => resolve_slide(deck, entry).ok().flatten(),
+            View::Template(t) => resolve_template(deck, t).ok().flatten().map(|r| r.view),
+        };
+        if let Some(resolved) = resolved {
+            crate::read::faces::missing_in(&resolved.elements, &drawing, &mut missing);
+        }
+    }
+    missing
+        .into_iter()
+        .map(|(face, drawn)| match drawn {
+            Some(drawn) => format!("face {} is not on this server: drawn as {drawn}", repr_str(&face)),
+            None => format!("face {} is not on this server: its text is not drawn", repr_str(&face)),
+        })
+        .collect()
 }
 
 /// What a render drew, as 0.1's summary says it: `slide(s) 1, 3, L2 (layout), M0 (master)`.
@@ -332,7 +361,7 @@ fn smallest_width(resolved: Option<&ResolvedSlide>, page_pt: f64, explicit: Opti
 }
 
 /// No slides named: the slides there are (else the deck's layouts and masters) as the way out.
-fn no_slides(deck: &Deck) -> ToolError {
+fn no_slides(deck: &Deck, most: usize) -> ToolError {
     let count = deck.slides().len();
     let mut options: Vec<Value> = (1..=count).take(50).map(Value::from).collect();
     if options.is_empty() {
@@ -349,9 +378,7 @@ fn no_slides(deck: &Deck) -> ToolError {
     let way_out = WayOut::options(options).unwrap_or_else(|| WayOut::one(Value::from("describe")));
     ToolError::refusal(
         Refusal::InvalidArguments,
-        format!(
-            "name the slides to render, at most {MAX_RENDER}, e.g. [1], or a layout, L2; with sheet, up to {MAX_TILES}"
-        ),
+        format!("name the slides to render, at most {most}, e.g. [1], or a layout, L2; with sheet, up to {MAX_TILES}"),
         way_out,
     )
     .at("slides")

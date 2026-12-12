@@ -31,6 +31,10 @@ const IMAGES: &str = include_str!("images.json");
 /// (resvg-py 0.5.0 compresses them otherwise: main's ruling for T3e-1, the encoders' bytes
 /// may differ), so the bytes 0.1 matched are never ours. Compared by the reply alone.
 const DEPARTED: [&str; 1] = ["rep_svg_on_png"];
+/// The cases round 63 answers otherwise (R4, rule 1): a shape that is no picture and no
+/// placeholder given the image as its picture fill, where 0.1 refused it
+/// ([`a_shape_target_gets_a_picture_fill`]).
+const FILLED: [&str; 1] = ["rep_not_picture"];
 
 /// Standard base64 decoded (the fixtures hold their images so).
 fn decoded(text: &str) -> Vec<u8> {
@@ -212,6 +216,9 @@ fn pictures_are_placed_as_0_1_places_them() {
     let mut differ = Vec::new();
     for case in &cases {
         let name = case["case"].as_str().unwrap();
+        if FILLED.contains(&name) {
+            continue;
+        }
         let (reply, parts) = run(case, &images);
         match (reply, case.get("error")) {
             (Ok(out), None) => {
@@ -248,7 +255,7 @@ fn pictures_are_placed_as_0_1_places_them() {
         }
     }
     assert!(differ.is_empty(), "{}", differ.join("\n"));
-    assert_eq!((done, refused), (30, 14));
+    assert_eq!((done, refused), (30, 13));
 }
 
 #[test]

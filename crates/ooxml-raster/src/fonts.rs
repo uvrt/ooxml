@@ -110,6 +110,38 @@ impl FontSet {
         &self.default_family
     }
 
+    /// The family a drawing's text with the `font-family` stack `names` is drawn in, as
+    /// resvg's database answers it: the first name it holds a face of (a face of the family at
+    /// the normal weight, stretch and style, or the nearest), a generic family (`serif`,
+    /// `sans-serif`, `cursive`, `fantasy`, `monospace`) as the family the set points it at;
+    /// `None` where it holds none.
+    pub fn drawn_family(&self, names: &[&str]) -> Option<String> {
+        names.iter().find_map(|name| {
+            let family = match *name {
+                "serif" => fontdb::Family::Serif,
+                "sans-serif" => fontdb::Family::SansSerif,
+                "cursive" => fontdb::Family::Cursive,
+                "fantasy" => fontdb::Family::Fantasy,
+                "monospace" => fontdb::Family::Monospace,
+                named => fontdb::Family::Name(named),
+            };
+            let families = [family];
+            let query = fontdb::Query {
+                families: &families,
+                ..fontdb::Query::default()
+            };
+            let id = self.database.query(&query)?;
+            let face = self.database.face(id)?;
+            Some(match families[0] {
+                fontdb::Family::Name(named) => named.to_owned(),
+                _ => face
+                    .families
+                    .first()
+                    .map_or_else(|| (*name).to_owned(), |(f, _)| f.clone()),
+            })
+        })
+    }
+
     pub(crate) fn database(&self) -> Arc<fontdb::Database> {
         Arc::clone(&self.database)
     }
