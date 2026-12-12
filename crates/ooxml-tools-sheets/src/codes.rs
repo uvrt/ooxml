@@ -81,7 +81,6 @@ pub const GROUPS: &[Group] = &[
             c("name_taken", R, "a name that is already a table or defined name"),
             c("header_unclear", R, "a block whose header row is not clear"),
             c("too_many_cells", L, "more cells than one read takes"),
-            c("stale_saved_values", R, "saved values Excel would not keep: open and save the workbook in Excel"),
         ],
     },
     Group {

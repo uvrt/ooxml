@@ -59,7 +59,6 @@ lacks).
 | `name_taken` | refused | a name that is already a table or defined name |
 | `header_unclear` | refused | a block whose header row is not clear |
 | `too_many_cells` | limit | more cells than one read takes |
-| `stale_saved_values` | refused | saved values Excel would not keep: open and save the workbook in Excel |
 
 ### Group `write`: a write the sheet, the workbook or the host's policy does not take
 
