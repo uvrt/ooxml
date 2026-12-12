@@ -98,78 +98,10 @@ pub trait BookEditor {
     fn run(&self, edit: &dyn BookEdit) -> Result<Edited, ToolError>;
 }
 
-/// 0.1's edit refusal codes and what each says (`xlsx_agent.edit.EDIT_CODES`).
+/// What an edit refusal's code says (0.1's `xlsx_agent.edit.EDIT_CODES`, now
+/// [`crate::codes`]'s lines).
 fn message_of(code: &str) -> &'static str {
-    match code {
-        "not_a_worksheet" => "the sheet holds no cells to write",
-        "bad_address" => "not a cell address with its sheet, as Stock!D10",
-        "duplicate_cell" => "a cell is named twice in one call",
-        "bad_value" => "not a value a cell is written with",
-        "bad_number" => "not a number a cell holds exactly",
-        "text_too_long" => "text longer than a cell holds (32,767 characters); it is never cut",
-        "bad_formula" => "not a formula that can be written",
-        "bad_date" => "not a date that can be written",
-        "date_time" => "a duration or a time zone, which a cell does not hold",
-        "date_format" => "the cell's number format does not show the date or time",
-        "formula_cell" => "the cell holds a formula: pass replace_formulas to write over it",
-        "array_formula" => "the cell is part of an array formula or a data table, written as a whole in Excel",
-        "merged_cell" => "the cell is inside a merged area and not its first cell",
-        "table_header" => "the cell is a table's header, whose text is its column's name",
-        "shared_formula" => {
-            "the cell holds a shared formula whose references cannot be moved safely to the group's other cells"
-        }
-        "protected" => {
-            "the sheet is protected: its locked cells, and what its protection does not allow, are not changed"
-        }
-        "not_writable" => "the host's write policy does not let this cell be written",
-        "already_protected" => "the sheet is protected already",
-        "password_needed" => "the sheet's protection has a password: give it as password, or unprotect with force",
-        "wrong_password" => "the password does not open the sheet's protection: give its password, or force",
-        "unchecked_password" => "the sheet's password is hashed in a way not checked here: unprotect it with force",
-        "formulas_not_allowed" => "the host's write policy writes no formula here",
-        "bad_policy" => "the host's write policy names what the workbook does not have",
-        "capacity_row" => "the cell is in a table's free capacity, where a row is started by key",
-        "positional" => "a table's row is written by its key, never by its place",
-        "no_key_column" => "the table has no key column declared to write by key",
-        "missing_key" => "no row has that key",
-        "duplicate_key" => "two rows share that key",
-        "no_capacity" => "the table has no capacity for new rows",
-        "capacity_full" => "the table's capacity for new rows is used up",
-        "formula_key" => "the table's key column holds formulas: keys are values the application supplies",
-        "not_capacity" => "the row allocated is outside the table's capacity",
-        "data_row" => "the row allocated is already one of the table's data rows",
-        "not_free" => "the row allocated is not empty",
-        "allocated_twice" => "a row or a key is allocated twice",
-        "existing_key" => "a row already has the key allocated a new row",
-        "capacity_gap" => "the rows allocated leave a blank row below the table's data rows",
-        "derived_column" => {
-            "the column is read from another column's cells by the table's own rules: write that column"
-        }
-        "not_expected" => "the cell does not hold what the call expected",
-        "not_empty" => "the cell holds a value or a formula, which a block is not written over unless asked",
-        "table_overlap" => "a table or an AutoFilter is there, which a block is never written over",
-        "bad_table_name" => "not a name Excel gives a table",
-        "bad_table_style" => "not a table style the workbook has",
-        "totals_referenced" => {
-            "something refers to the table's totals row by address, and the row would move down from under it"
-        }
-        "strict" => "a strict (purl.oclc.org) workbook is not edited until Excel's behaviour on one is measured",
-        "no_sheet" => "the workbook has no such sheet",
-        "bad_sheet_name" => "not a name Excel gives a sheet",
-        "sheet_exists" => "another sheet has that name, as Excel compares names",
-        "bad_index" => "not a place among the sheets",
-        "bad_state" => "not a sheet's state",
-        "structure_locked" => "the workbook's structure is protected",
-        "referred" => "something refers to what the change would remove",
-        "last_sheet" => "the workbook's last sheet",
-        "last_visible" => "the workbook's last visible sheet",
-        "revision" => "the workbook is not at the version the call expected",
-        "threaded_comment" => "the cell holds a threaded comment, which a note is not written over",
-        "not_measured" => "what the workbook holds there is not read here",
-        "no_pivot" => "the workbook has no such PivotTable",
-        "pivot_part" => "a PivotTable cache is not written as Excel writes one",
-        _ => "the edit was refused",
-    }
+    crate::codes::any_meaning(code).unwrap_or("the edit was refused")
 }
 
 /// The refusals one call met, by code, in the order met (0.1's `_Refusals`).

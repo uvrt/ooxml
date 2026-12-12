@@ -939,22 +939,9 @@ fn field_of(at: &str) -> String {
     }
 }
 
-/// What each of `xlsx_format`'s refusal codes says (0.1's `EDIT_CODES`).
+/// What each of `xlsx_format`'s refusal codes says ([`crate::codes`]'s lines for it).
 fn message_of(code: &str) -> &'static str {
-    match code {
-        "bad_format" => "not a formatting option or value that can be written",
-        "bad_target" => "not cells, columns, rows or a sheet that can be formatted",
-        "no_cell_style" => "the workbook has no cell style of that name",
-        "too_many_cells" => "more cells than one formatting call takes",
-        "unmeasured_font" => "a cell's font has no measured widths to fit a column to",
-        "filter_range" => "not a header row an AutoFilter can be set on",
-        "filter_table" => "the range meets a table, whose filter is its own",
-        "filter_column" => "the AutoFilter has no such column",
-        "bad_filter" => "not criteria an AutoFilter takes",
-        "filter_unmeasured" => "a filtered column holds cells whose shown text is not measured",
-        "filter_formulas" => "a filtered column holds formulas whose saved values may be stale",
-        _ => super::message_of(code),
-    }
+    crate::codes::meaning("xlsx_format", code).unwrap_or_else(|| super::message_of(code))
 }
 
 /// The call again, with `fill` the fields to put right.

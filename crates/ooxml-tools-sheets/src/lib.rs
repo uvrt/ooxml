@@ -16,6 +16,7 @@
 mod alone;
 pub mod args;
 mod call;
+pub mod codes;
 pub mod config;
 mod dataset;
 pub mod edit;
