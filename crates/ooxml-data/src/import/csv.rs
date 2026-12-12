@@ -6,8 +6,8 @@
 //! - A `"` inside a field that did not start with one is part of the text (`5" screen`).
 //! - A quoted field still open at the end of the export is refused, at the line it opened.
 //! - Records end at `\n`, `\r\n` or `\r`. An empty line is skipped (and counted).
-//! - A UTF-8 byte-order mark at the start is skipped; any other bytes that are not UTF-8
-//!   are refused, at their field.
+//! - A UTF-8 byte-order mark at the start is skipped. The bytes are UTF-8 ([`super::decode`]
+//!   decodes any other encoding before); any that are not are refused, at their field.
 //! - A field longer than `max_field_bytes`, or a record of more than `max_columns` fields,
 //!   is refused as it is read, so no record is held past the limits.
 
@@ -96,16 +96,10 @@ impl<R: BufRead> CsvReader<R> {
             Ok(text) => text,
             Err(e) => {
                 let column = self.ends.partition_point(|&end| end <= e.valid_up_to());
-                let utf16 = self.pos.records == 1 && matches!(self.buf.get(..2), Some(b"\xFF\xFE" | b"\xFE\xFF"));
                 let mut at = self.pos.here(column);
                 (at.line, at.byte) = (Some(self.pos.record_line), None);
                 at.record = self.pos.records.checked_sub(self.pos.skip).filter(|&r| r > 0);
-                let why = if utf16 {
-                    "the export is UTF-16, not UTF-8: save it as UTF-8 (\"CSV UTF-8\" in Excel)"
-                } else {
-                    "this field is not UTF-8 text: save the export as UTF-8"
-                };
-                return Err(DataError::malformed(at, why));
+                return Err(DataError::malformed(at, "this field is not UTF-8 text"));
             }
         };
         let mut start = 0;
