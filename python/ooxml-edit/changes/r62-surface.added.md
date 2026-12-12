@@ -1,2 +1,0 @@
-- `HostedSession.register_data(name, path, locale=...)`: the user's locale for that export alone, a `Locale` or a BCP 47 tag (its decimal mark and date order from the Unicode CLDR). It settles the export's columns that read both ways; the session's locale stays its documents'.
-- `Dataset.provenance`: how its producer made it, when said. A data tool's kept answer (`id`) gives `{"tool", "arguments", "file", "key", "table", "matched"}`.

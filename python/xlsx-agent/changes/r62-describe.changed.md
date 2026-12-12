@@ -1,1 +1,0 @@
-- `describe`'s `doc` is optional: without it, `describe` lists the session's open documents, datasets and exports. Tools README: merged cells are `xlsx_format`'s `merge` (since round 61), not host calls.

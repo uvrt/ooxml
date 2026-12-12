@@ -15,7 +15,9 @@
 # ooxml-core (with its font bundle, ooxml-fonts), and checks that every package of this
 # repository it pulled in came from the page (the version the checkout names), with
 # third-party dependencies from PyPI.  xlsx-agent's environment also runs its opt-in data
-# tools (DATA_TOOLS, ooxml_edit.tools.data): data_open and data_query of a made-up CSV.
+# tools (DATA_TOOLS, ooxml_edit.tools.data): describe with no document, data_open and
+# data_query of a made-up CSV registered with its key, then, in a new toolbox with the file
+# gone, the keyed reopen from the stores.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -86,22 +88,35 @@ PY
     mkdir "$work/data"
     printf 'id,name,amount\n1,Made-up A,10.5\n2,Made-up B,20\n3,Made-up C,30.25\n' > "$work/data/made-up.csv"
     "$work/$agent/bin/python" - "$work/data" <<'PY'
-import sys
+import hashlib, sys
 from pathlib import Path
 from ooxml_edit.tools import Toolbox
 from ooxml_edit.tools.data import TOOLS as DATA
 from xlsx_agent.tools import DATA_TOOLS, FORMAT, GROUPS, TOOLS
 folder = Path(sys.argv[1])
+csv = folder / "made-up.csv"
+key = hashlib.sha256(csv.read_bytes()).hexdigest()
 assert [t.name for t in DATA_TOOLS] == [t.name for t in DATA], "DATA_TOOLS are not ooxml_edit's data tools"
 with Toolbox([*TOOLS, *DATA_TOOLS], formats=[FORMAT], groups=GROUPS, workers=0, data_dir=folder / "stores") as box:
     session = box.session()
-    session.register_data("made-up.csv", folder / "made-up.csv")
+    session.register_data("made-up.csv", csv, key=key)
+    described = box.dispatch(session, "describe", {})
+    assert described.ok and described.data["exports"] == [{"export": "made-up.csv", "kind": "csv"}], described.to_json()
     opened = box.dispatch(session, "data_open", {"export": "made-up.csv"})
     assert opened.ok and opened.data["exports"][0]["tables"][0]["rows"] == 3, opened.to_json()
     found = box.dispatch(session, "data_query", {"export": "made-up.csv", "columns": ["id"],
                                                  "where": [{"column": "amount", "op": "gte", "value": 15}]})
-    assert found.ok and found.data["rows"] == [[2], [3]], found.to_json()
-print("  data tools ok:", len(DATA_TOOLS), "tools; data_open and data_query of a made-up CSV")
+    reply = found.to_json()
+    assert found.ok and found.data["rows"] == [[2], [3]] and reply["total"] == 2, reply
+    assert "total" not in reply["data"] and "doc" not in reply, reply
+csv.rename(folder / "moved.csv")
+with Toolbox([*TOOLS, *DATA_TOOLS], formats=[FORMAT], groups=GROUPS, workers=0, data_dir=folder / "stores") as box:
+    session = box.session()
+    session.register_data("made-up.csv", csv, key=key)
+    reopened = box.dispatch(session, "data_open", {"export": "made-up.csv"})
+    assert reopened.ok and reopened.data["exports"][0]["tables"][0]["rows"] == 3, reopened.to_json()
+print("  data tools ok:", len(DATA_TOOLS), "tools; describe with no document, data_open and data_query",
+      "of a made-up CSV, and its keyed reopen with the file gone")
 PY
   fi
 done

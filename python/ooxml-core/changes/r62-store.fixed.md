@@ -1,3 +1,0 @@
-- `data_close` gives the closed export's memory back at once. Before, its decoded column chunks stayed in the chunk cache until newer chunks pushed them out.
-- An open past the limit of a zip with more data exports than may be open said "close  first", and its `try_call` closed `""`. Such a zip now lists its members instead (see Added).
-- A registered file that is gone, with no store of it kept, is refused as `not_found` naming the export, rather than `internal`.

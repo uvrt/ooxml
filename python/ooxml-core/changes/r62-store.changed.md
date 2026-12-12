@@ -1,1 +1,0 @@
-- Past the open limit (32 exports), opening another export closes the least recently used one, never one the same call opens, and names it in the reply's warnings. Before, the open was refused.

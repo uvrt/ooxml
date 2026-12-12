@@ -4,6 +4,25 @@ Versions are those in `pyproject.toml`; none is published to PyPI yet. Each vers
 reaches `main` is tagged `v<version>` on the commit that brought it, from 0.62.0; the
 earlier ones were never tagged.
 
+## 0.130.3 -- v2026.12.12
+
+### Added
+
+- `describe` can be dispatched without a `doc` (`toolbox.dispatch(session, "describe", {})`), before any document is open: the session's open documents, kept datasets and registered data exports.
+
+- `HostedSession.register_data(name, path, key=None)`: `key` is the SHA-256 hex digest the application holds for the file's bytes (the file at `path` as given; a `.zst` file or a zip is keyed as that file). It is trusted: a store built from a file registered with this key opens from `data_dir` without reading the file, even when the file is gone. A key that is not 64 hex digits raises `ArgumentError`.
+
+- `HostedSession.register_data(name, path, locale=...)`: the user's locale for that export alone, a `Locale` or a BCP 47 tag (its decimal mark and date order from the Unicode CLDR). It settles the export's columns that read both ways; the session's locale stays its documents'.
+- `Dataset.provenance`: how its producer made it, when said. A data tool's kept answer (`id`) gives `{"tool", "arguments", "file", "key", "table", "matched"}`.
+
+### Changed
+
+- A tool schema's string may carry `orBool: true` (never sent to a provider): the dispatcher then takes `true` or `false` in the string's place and keeps it a boolean. The data tools' filter values use it.
+
+### Fixed
+
+- `Toolbox(locale="nl-BE")` and `session(locale=...)` take a BCP 47 tag, as the data tools' notes said. Before, a tag raised `ArgumentTypeError`. For documents, a tag alone is `Locale(language=tag)`, with en-US's separators and date order; for the data tools, it gives the tag's ways from the CLDR.
+
 ## 0.130.2 -- v2026.12.11
 
 ### Added
