@@ -246,13 +246,9 @@ impl StoreWriter {
         {
             check_stats(field.name(), &stat_type(field.data_type()), &stats)?;
             let one = Arc::new(Schema::new(vec![field.as_ref().clone()]));
-            let stream = encode_stream(
-                &one,
-                Some(&RecordBatch::try_new(one.clone(), vec![column.clone()])?),
-                self.codec,
-            )?;
-            self.out.write_all(&stream).map_err(|e| DataError::io(&self.path, e))?;
-            let length = stream.len() as u64;
+            // Written as it is encoded: no copy of the chunk's stream is held.
+            let batch = RecordBatch::try_new(one.clone(), vec![column.clone()])?;
+            let length = format::write_stream(&mut self.out, &one, Some(&batch), self.codec)?;
             placed.push(Placed {
                 offset: self.at,
                 length,

@@ -500,12 +500,12 @@ fn the_definitions_cost_what_the_plan_said() {
     // Each definition's estimated tokens (`cost::cost`), exactly: a change to one is seen.
     let expected = [
         ("data_open", 524),
-        ("data_query", 568),
-        ("data_profile", 172),
-        ("data_distinct", 381),
+        ("data_query", 576),
+        ("data_profile", 179),
+        ("data_distinct", 388),
         ("data_search", 214),
-        ("data_group", 549),
-        ("data_join", 571),
+        ("data_group", 557),
+        ("data_join", 578),
         ("data_close", 76),
     ];
     let mut found = Vec::new();
@@ -524,7 +524,7 @@ fn the_definitions_cost_what_the_plan_said() {
     println!("all: {total} estimated");
     let expected: Vec<(String, u64)> = expected.iter().map(|(n, e)| ((*n).to_owned(), *e)).collect();
     assert_eq!(found, expected);
-    assert_eq!(total, 3_055);
+    assert_eq!(total, 3_092);
 }
 
 /// Made-up departments: two of the staff's, and one nobody is in.

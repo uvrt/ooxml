@@ -14,7 +14,8 @@
 //! A delimited export's column whose cells are all JSON objects or arrays ([`super::cells`])
 //! is expanded the same way, with its name as the path: `props` holding `{"a": 1}` is the
 //! column `props.a`, `tags` holding `[1, 2]` is the table `root.tags` and the count column
-//! `tags#items`. Its other columns are kept as they are, in their places.
+//! `tags#items`. The column itself is kept, as text, in its place, the columns its JSON
+//! makes after it; the export's other columns are kept as they are.
 
 use super::infer::Cell;
 use super::{limit_at, Sink};
@@ -135,8 +136,9 @@ pub(crate) struct Table {
 enum CsvColumn {
     /// Kept: the root's column.
     Plain(usize),
-    /// Expanded: its JSON cells are flattened under its name.
-    Json(String),
+    /// Expanded: kept as text in the root's column `text`, and its JSON cells flattened
+    /// under its name.
+    Json { name: String, text: usize },
 }
 
 /// Where a root column of an expanded delimited export comes from: a column of the export
@@ -223,7 +225,17 @@ impl Tables {
     pub(crate) fn expanded(&self) -> Vec<(usize, String)> {
         let json = self.csv.iter().enumerate();
         json.filter_map(|(k, column)| match column {
-            CsvColumn::Json(name) => Some((k + 1, name.clone())),
+            CsvColumn::Json { name, .. } => Some((k + 1, name.clone())),
+            CsvColumn::Plain(_) => None,
+        })
+        .collect()
+    }
+
+    /// The root's columns that keep an expanded column's text.
+    pub(crate) fn json_text_columns(&self) -> Vec<usize> {
+        let json = self.csv.iter();
+        json.filter_map(|column| match column {
+            CsvColumn::Json { text, .. } => Some(*text),
             CsvColumn::Plain(_) => None,
         })
         .collect()
@@ -244,7 +256,7 @@ impl Tables {
         let changed = || DataError::Invalid("the export changed while it was imported".into());
         let mut values = Vec::new();
         for (k, (column, cell)) in self.csv.iter().zip(cells).enumerate() {
-            if let (CsvColumn::Json(_), Cell::Raw(text)) = (column, cell) {
+            if let (CsvColumn::Json { .. }, Cell::Raw(text)) = (column, cell) {
                 if !text.is_empty() {
                     values.push((k, serde_json::from_str::<Value>(text).map_err(|_| changed())?));
                 }
@@ -256,22 +268,22 @@ impl Tables {
             set: vec![false; width],
         };
         for (column, cell) in self.csv.iter().zip(cells) {
-            if let CsvColumn::Plain(k) = column {
-                if let (Some(slot), Some(set)) = (row.cells.get_mut(*k), row.set.get_mut(*k)) {
-                    (*slot, *set) = (cell.clone(), true);
-                }
+            let (CsvColumn::Plain(k) | CsvColumn::Json { text: k, .. }) = column;
+            if let (Some(slot), Some(set)) = (row.cells.get_mut(*k), row.set.get_mut(*k)) {
+                (*slot, *set) = (cell.clone(), true);
             }
         }
+        let number = self.next_row(0);
         let mut record = Record { at, limits, sink };
-        let (mut arrays, mut path) = (Vec::new(), String::new());
+        let mut path = String::new();
         for (k, value) in &values {
             path.clear();
-            if let Some(CsvColumn::Json(name)) = self.csv.get(*k) {
+            if let Some(CsvColumn::Json { name, .. }) = self.csv.get(*k) {
                 path.push_str(name);
             }
-            self.value(0, &mut path, value, &mut row, &mut arrays, &mut record)?;
+            self.value(0, &mut path, value, &mut row, number, &mut record)?;
         }
-        self.finish(0, &row, arrays, &mut record)
+        record.sink.row(0, self, at, &row.cells)
     }
 
     /// A delimited export's JSON cell `value` (an object or an array), as the root's row of
@@ -289,15 +301,17 @@ impl Tables {
             cells: vec![Cell::Blank; width],
             set: vec![false; width],
         };
+        let number = self.next_row(0);
         let mut record = Record { at, limits, sink };
-        let (mut arrays, mut path) = (Vec::new(), name.to_owned());
-        self.value(0, &mut path, value, &mut row, &mut arrays, &mut record)?;
-        self.finish(0, &row, arrays, &mut record)
+        let mut path = name.to_owned();
+        self.value(0, &mut path, value, &mut row, number, &mut record)?;
+        record.sink.row(0, self, at, &row.cells)
     }
 
-    /// The root's columns replaced as `subs` expand the delimited export's columns (each
-    /// one's place from 0, and the tables its JSON cells made alone), and their tables added
-    /// after the root's: where each root column comes from. An expanded name that another
+    /// The root's columns as `subs` expand the delimited export's columns (each one's place
+    /// from 0, and the tables its JSON cells made alone): each kept, the columns its JSON
+    /// makes after it, and their tables added after the root's: where each root column comes
+    /// from. An expanded name that another
     /// column has, or an export past `max_columns` or `max_tables` with them, is refused,
     /// with where.
     pub(crate) fn expand(&mut self, subs: Vec<(usize, Tables)>, limits: &Limits) -> Result<Vec<Source>, DataError> {
@@ -308,7 +322,7 @@ impl Tables {
         let mut columns = Columns::default();
         let mut children = HashMap::new();
         let (mut sources, mut csv, mut from) = (Vec::new(), Vec::new(), Vec::new());
-        // Every column of the export counts one until it is expanded.
+        // Every column of the export counts one, and an expanded one its JSON's too.
         let (mut data_columns, mut tables) = (old.names.len() as u64, 1u64);
         let mut subs = subs.into_iter().enumerate().peekable();
         for (k, name) in old.names.iter().enumerate() {
@@ -325,7 +339,16 @@ impl Tables {
                 name: Some(name.clone()),
                 ..Location::default()
             };
-            csv.push(CsvColumn::Json(name.clone()));
+            // The column itself, as text, then the columns its JSON makes.
+            let text = columns.names.len();
+            csv.push(CsvColumn::Json {
+                name: name.clone(),
+                text,
+            });
+            let header = old.headers.get(k).cloned().flatten();
+            collided(columns.push(name, header, None), name, (k, false), &from, &old.names)?;
+            sources.push(Source::Plain(k));
+            from.push(k);
             let mut list = sub.list.into_iter();
             let Some(sub_root) = list.next() else {
                 return Err(DataError::Invalid("an expansion with no root".into()));
@@ -357,7 +380,7 @@ impl Tables {
                 tables += 1;
             }
             children.extend(sub_root.children.into_iter().map(|(p, c)| (p, place(c))));
-            data_columns = data_columns - 1 + sub.data_columns;
+            data_columns += sub.data_columns;
             if data_columns > limits.max_columns {
                 return Err(super::limit_at("max_columns", limits.max_columns, data_columns, at));
             }
@@ -384,7 +407,7 @@ impl Tables {
         row
     }
 
-    /// The rows of the JSON record `value` (an object): the root's row, then its arrays'.
+    /// The rows of the JSON record `value` (an object): its arrays' rows, then the root's.
     pub(crate) fn json_record(
         &mut self,
         value: &Value,
@@ -409,8 +432,10 @@ impl Tables {
         self.emit(0, None, value, &mut record)
     }
 
-    /// The row of `value` in the table `t` (with its key, for a child), then the rows of
-    /// its arrays in their tables.
+    /// The row of `value` in the table `t` (with its key, for a child), after the rows of
+    /// its arrays in their tables: its row's number is taken first, so its items link to it,
+    /// and its row is handed on last. A table is never its own descendant, so each table's
+    /// rows are handed on in their numbers' order.
     fn emit(
         &mut self,
         t: usize,
@@ -431,59 +456,94 @@ impl Tables {
                 }
             }
         }
-        let mut arrays = Vec::new();
+        let number = self.next_row(t);
         let mut path = String::new();
         if !matches!(value, Value::Object(_)) {
             path.push_str("value");
         }
-        self.value(t, &mut path, value, &mut row, &mut arrays, record)?;
-        self.finish(t, &row, arrays, record)
+        self.value(t, &mut path, value, &mut row, number, record)?;
+        record.sink.row(t, self, record.at, &row.cells)
     }
 
-    /// `value` at `path` into `row` of the table `t`: an object's fields, an array's count
-    /// (its items into `arrays`), or a scalar.
+    /// A JSON record read member by member ([`super::json::objects`]) begins: its root row's
+    /// number.
+    pub(crate) fn object_begin(&mut self) -> u64 {
+        self.next_row(0)
+    }
+
+    /// The record's array at `path` begins: its child table of the root (added if new).
+    pub(crate) fn object_array(&mut self, path: &str, at: &Location, limits: &Limits) -> Result<usize, DataError> {
+        self.table(0, path, at, limits)
+    }
+
+    /// The `item`th item (from 0) of an array of the record (root row `number`): its rows in
+    /// the table `child`.
+    pub(crate) fn object_item(
+        &mut self,
+        child: usize,
+        (number, item): (u64, u64),
+        value: &Value,
+        at: &Location,
+        limits: &Limits,
+        sink: &mut dyn Sink,
+    ) -> Result<(), DataError> {
+        let mut record = Record { at, limits, sink };
+        self.emit(child, Some((number, item)), value, &mut record)
+    }
+
+    /// The record ends: its root row of its `members` (each one's path and scalar value or
+    /// array's count, in the record's order) handed on.
+    pub(crate) fn object_end(
+        &mut self,
+        members: &[(String, Member)],
+        at: &Location,
+        limits: &Limits,
+        sink: &mut dyn Sink,
+    ) -> Result<(), DataError> {
+        let width = self.list.first().map_or(0, |table| table.columns.names.len());
+        let mut row = Row {
+            cells: vec![Cell::Blank; width],
+            set: vec![false; width],
+        };
+        let mut record = Record { at, limits, sink };
+        let mut path = String::new();
+        for (name, member) in members {
+            path.clear();
+            path.push_str(name);
+            match member {
+                Member::Scalar(value) => self.put(0, &path, scalar_cell(value), None, &mut row, &mut record)?,
+                Member::Count(n) => self.count(0, &mut path, *n, &mut row, &mut record)?,
+            }
+        }
+        record.sink.row(0, self, at, &row.cells)
+    }
+
+    /// `value` at `path` into `row` (numbered `number`) of the table `t`: an object's fields,
+    /// an array's count (its items' rows handed on), or a scalar.
     fn value<'v>(
         &mut self,
         t: usize,
         path: &mut String,
         value: &'v Value,
         row: &mut Row<'v>,
-        arrays: &mut Vec<(usize, &'v Vec<Value>)>,
+        number: u64,
         record: &mut Record<'_, '_>,
     ) -> Result<(), DataError> {
         match value {
-            Value::Object(map) => self.flatten(t, map, path, row, arrays, record),
-            Value::Array(items) => self.array(t, path, items, row, arrays, record),
+            Value::Object(map) => self.flatten(t, map, path, row, number, record),
+            Value::Array(items) => self.array(t, path, items, row, number, record),
             scalar => self.put(t, path, scalar_cell(scalar), None, row, record),
         }
     }
 
-    /// `row` given to the sink as the table `t`'s next, then the rows of `arrays`' items.
-    fn finish(
-        &mut self,
-        t: usize,
-        row: &Row<'_>,
-        arrays: Vec<(usize, &Vec<Value>)>,
-        record: &mut Record<'_, '_>,
-    ) -> Result<(), DataError> {
-        let number = self.next_row(t);
-        record.sink.row(t, self, record.at, &row.cells)?;
-        for (child, items) in arrays {
-            for (item, value) in items.iter().enumerate() {
-                self.emit(child, Some((number, item as u64)), value, record)?;
-            }
-        }
-        Ok(())
-    }
-
-    /// The fields of `map` (at `path`) into `row` of the table `t`; its arrays into `arrays`.
+    /// The fields of `map` (at `path`) into `row` (numbered `number`) of the table `t`.
     fn flatten<'v>(
         &mut self,
         t: usize,
         map: &'v Map<String, Value>,
         path: &mut String,
         row: &mut Row<'v>,
-        arrays: &mut Vec<(usize, &'v Vec<Value>)>,
+        number: u64,
         record: &mut Record<'_, '_>,
     ) -> Result<(), DataError> {
         for (key, value) in map {
@@ -492,32 +552,46 @@ impl Tables {
                 path.push('.');
             }
             path.push_str(key);
-            self.value(t, path, value, row, arrays, record)?;
+            self.value(t, path, value, row, number, record)?;
             path.truncate(len);
         }
         Ok(())
     }
 
-    /// The array `items` at `path` in the table `t`: its count into `row`, its child table
-    /// (added if new) and items into `arrays`.
-    fn array<'v>(
+    /// The array `items` at `path` in the table `t`: its count into `row` (numbered
+    /// `number`), its items' rows handed on in its child table (added if new).
+    fn array(
         &mut self,
         t: usize,
         path: &mut String,
-        items: &'v Vec<Value>,
+        items: &[Value],
         row: &mut Row<'_>,
-        arrays: &mut Vec<(usize, &'v Vec<Value>)>,
+        number: u64,
         record: &mut Record<'_, '_>,
     ) -> Result<(), DataError> {
-        let child = self.table(t, path, record)?;
+        let child = self.table(t, path, record.at, record.limits)?;
+        self.count(t, path, items.len() as u64, row, record)?;
+        for (item, value) in items.iter().enumerate() {
+            self.emit(child, Some((number, item as u64)), value, record)?;
+        }
+        Ok(())
+    }
+
+    /// The count `n` of the array at `path` into `row` of the table `t`.
+    fn count(
+        &mut self,
+        t: usize,
+        path: &mut String,
+        n: u64,
+        row: &mut Row<'_>,
+        record: &mut Record<'_, '_>,
+    ) -> Result<(), DataError> {
         let len = path.len();
         path.push_str(ITEMS_SUFFIX);
-        let count = Cell::Int(i64::try_from(items.len()).unwrap_or(i64::MAX));
+        let count = Cell::Int(i64::try_from(n).unwrap_or(i64::MAX));
         let counted = self.put(t, path, count, Some(Role::Count), row, record);
         path.truncate(len);
-        counted?;
-        arrays.push((child, items));
-        Ok(())
+        counted
     }
 
     /// `cell` into `row`, in the column of `path` of the table `t` (added if new), which must
@@ -583,7 +657,7 @@ impl Tables {
     }
 
     /// The child table of the array at `path` in the table `t`, added if new.
-    fn table(&mut self, t: usize, path: &str, record: &Record<'_, '_>) -> Result<usize, DataError> {
+    fn table(&mut self, t: usize, path: &str, at: &Location, limits: &Limits) -> Result<usize, DataError> {
         let parent = self
             .list
             .get(t)
@@ -595,9 +669,8 @@ impl Tables {
         if self.frozen {
             return Err(DataError::Invalid("the export changed while it was imported".into()));
         }
-        let mut at = record.at.clone();
+        let mut at = at.clone();
         at.table = Some(name.clone());
-        let limits = record.limits;
         if depth > limits.max_depth {
             return Err(limit_at("max_depth", limits.max_depth, depth, at));
         }
@@ -621,6 +694,12 @@ impl Tables {
         }
         Ok(child)
     }
+}
+
+/// A member of a JSON record read member by member: a scalar, or an array's count.
+pub(crate) enum Member {
+    Scalar(Value),
+    Count(u64),
 }
 
 /// A JSON scalar's cell (an object or an array is never one).

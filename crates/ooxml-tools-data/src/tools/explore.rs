@@ -31,7 +31,8 @@ pub(super) fn data_distinct(
     notes: &mut Vec<String>,
 ) -> Result<ToolResult<Value>, ToolError> {
     let opened = call.export(&args.export, notes)?;
-    let table = args.table.as_deref().unwrap_or(ooxml_data::format::ROOT);
+    let table = call.table_of(&opened, args.table.as_deref(), "table")?;
+    let table = table.as_str();
     let cursor = Cursor::of(&call.arguments);
     let start = start_of(&cursor, args.cursor.as_deref(), call)?;
     let filter: Vec<_> = args.where_.iter().flatten().map(|w| condition(w, notes)).collect();

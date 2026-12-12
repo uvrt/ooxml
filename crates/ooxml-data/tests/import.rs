@@ -304,12 +304,12 @@ fn every_limit_refuses_naming_itself_and_where() {
     let err = refusal("{\"a\": 1, \"b\": 2}\n", &json, limits(|l| l.max_columns = 1));
     assert_eq!(
         err,
-        "max_columns is 1, and the export has 2 at line 1, record 1, column \"b\""
+        "max_columns is 1, and the export has 2 at line 1, record 1, column \"b\", byte 16"
     );
     let err = refusal("{\"a\": \"xyz\"}\n", &json, limits(|l| l.max_field_bytes = 2));
     assert_eq!(
         err,
-        "max_field_bytes is 2, and the export has 3 at line 1, record 1, column 1 (\"a\")"
+        "max_field_bytes is 2, and the export has 3 at line 1, record 1, column 1 (\"a\"), byte 12"
     );
     let long = format!("[{{\"a\": \"{}\"}}]", "x".repeat(70_000));
     let err = refusal(&long, &json, limits(|l| (l.max_columns, l.max_field_bytes) = (1, 10)));

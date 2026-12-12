@@ -222,6 +222,11 @@ pub struct ColumnReading {
     /// read as integers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub date_hint: Option<ReadAs>,
+    /// A delimited export's column whose cells are all JSON objects or arrays: kept as
+    /// text, and its JSON read into the columns and tables named after it (`<column>.<key>`,
+    /// `<column>#items`, `root.<column>`). A schema's `as_type: text` leaves it unread.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub json_parsed: bool,
     /// Values read as blanks because the import's or the column's `blank_values` name them.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub blank_values: u64,

@@ -1,0 +1,2 @@
+- A CSV or TSV column whose cells are all JSON objects or arrays is kept as a text column beside the columns and tables its JSON makes, and its reading says `json_parsed: true`. A `read` with `as: "text"` on that column leaves its JSON unread.
+- In a JSON export, a record's child tables are now listed depth first, in the order their arrays first appear (`root.rules`, `root.rules.ports`, `root.tags`). Stores built under the old order are rebuilt once, because the JSON reader's version is part of the import's recipe.

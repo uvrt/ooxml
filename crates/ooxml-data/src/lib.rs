@@ -53,6 +53,7 @@ mod io;
 mod key;
 mod limits;
 pub mod locales;
+mod naming;
 pub mod query;
 mod source;
 mod store;
@@ -69,6 +70,7 @@ pub use import::{
 };
 pub use key::{ContentHasher, ContentKey};
 pub use limits::Limits;
+pub use naming::TableName;
 pub use source::{SourceKey, SourceManifest};
 pub use store::{Store, Table};
 pub use watch::{CancelToken, ImportPhase, ImportProgress, ImportWatch};
