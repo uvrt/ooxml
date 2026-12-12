@@ -180,6 +180,8 @@ pub struct DataOpen {
     /// Lines above the header.
     #[arg(minimum = 0)]
     pub skip_lines: Option<i64>,
+    /// Members' next page.
+    pub cursor: Option<String>,
 }
 
 /// `data_close`'s arguments.

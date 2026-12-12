@@ -1,8 +1,11 @@
 //! Owns: a session's data exports ([`DataSession`]): the files and zips its host registered
-//! by name ([`DataSession::register`]), the exports open in it (each an imported store, its
-//! key, report and recipe), opening one -- a file, a zip's member, or every data member of a
-//! zip -- through the cache directory the host's settings name ([`DataSettings`]), and the
-//! limits on them ([`DataLimits`]).
+//! by name ([`DataSession::register`]), with the key the application holds for each when it
+//! gives one ([`RegisterOptions::key`]); the exports open in it (each an imported store, its
+//! key, report and recipe), the least recently used closed past the open limit; opening one
+//! -- a file, a zip's member, or every data member of a zip, listed instead when they are
+//! more than may be open -- through the cache directory the host's settings name
+//! ([`DataSettings`]), from the store recorded under the file's key without reading the file
+//! when there is one; and the limits on them ([`DataLimits`]).
 //!
 //! Its locks are held for a lookup or an insert only, never while an export is read or a
 //! query runs.
@@ -11,7 +14,9 @@
 //! registered names), name a host path in what it reports, or write JSON (the tools do).
 
 use crate::archive::{format_of, ArchiveError, Member, ZipSource};
-use ooxml_data::{CacheDir, CancelToken, ChunkCache, DataError, Format, Import, ImportReport, ImportWatch, Store};
+use ooxml_data::{
+    CacheDir, CancelToken, ChunkCache, DataError, Format, Import, ImportReport, ImportWatch, Imported, SourceKey, Store,
+};
 use ooxml_numfmt::Locale;
 use ooxml_zip::Limits as ZipLimits;
 use std::collections::BTreeMap;
@@ -22,20 +27,19 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 /// reader's ([`ZipLimits`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DataLimits {
-    /// The exports open in a session at once.
+    /// The exports open in a session at once: past it, the least recently used are closed
+    /// (and named in the reply), and a zip with more data members lists them instead of
+    /// opening them all.
     pub max_open: usize,
-    /// The data members one open of a zip imports.
-    pub max_members: usize,
     /// A profile's distinct values counted exactly up to this many per column.
     pub profile_cap: usize,
 }
 
 impl Default for DataLimits {
-    /// 32 open exports, 1,000 data members per zip, distinct values exact up to 10,000.
+    /// 32 open exports, distinct values exact up to 10,000.
     fn default() -> Self {
         Self {
             max_open: 32,
-            max_members: 1_000,
             profile_cap: 10_000,
         }
     }
@@ -85,21 +89,40 @@ pub struct ExportBrief {
     pub tables: Option<Vec<(String, u64)>>,
 }
 
-/// How a file is registered beside its name and path.
+/// How the application registers a file, beside its name and path.
 #[derive(Debug, Clone, Default)]
 pub struct RegisterOptions {
+    /// The SHA-256 digest the application holds for the file's bytes (the file at its path
+    /// as given: a `.zst` or a zip is keyed as that file). Trusted, never checked: a store
+    /// built from a file registered with this key opens without reading the file (or even
+    /// with the file gone), and a wrong key opens that key's stores. Without one, the file
+    /// is read at each open to find its store.
+    pub key: Option<SourceKey>,
     /// The user's locale for this export (each of a zip's): it settles a column that reads
     /// both ways and nothing in the export settles, in place of the session's
     /// ([`DataSettings::user_locale`], which stays the documents'). `None`: the session's.
     pub locale: Option<Locale>,
 }
 
-/// A registered file: its path (never shown), whether it is a zip, and its own locale.
+/// A registered file: its path (never shown), whether it is a zip, its key if given, and
+/// its own locale.
 #[derive(Debug, Clone)]
 struct Registered {
     path: PathBuf,
     zip: bool,
+    key: Option<SourceKey>,
     locale: Option<Locale>,
+}
+
+/// A member of a registered zip, as a listing of the zip gives it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct MemberBrief {
+    /// The export: `<zip>/<member>`.
+    pub export: String,
+    /// Its uncompressed bytes, as the zip's directory states them.
+    pub bytes: u64,
+    /// `csv`, `tsv` or `json` for a data export; else why it is skipped.
+    pub kind: String,
 }
 
 /// An export open in a session.
@@ -138,19 +161,23 @@ pub(crate) enum OpenError {
         /// The zip's data members, as exports.
         members: Vec<String>,
     },
+    /// The registered file is gone, and no store of it was recorded under its key: the
+    /// registered name.
+    Missing(String),
     /// The zip could not be read.
     Archive(ArchiveError),
-    /// More data members than one open imports: they are named.
-    TooManyMembers(Vec<String>),
-    /// No room: the open exports to close first, the oldest first.
-    Full(Vec<String>),
     /// An export's import failed.
     Data(String, DataError),
 }
 
-/// What an open did: the exports open now (each new or reopened), and the members skipped.
+/// What an open did: the exports open now (each new or reopened), the members skipped, the
+/// exports closed to make room, or a zip's members listed instead of opened.
 #[derive(Debug, Default)]
 pub(crate) struct Opening {
+    /// Exports closed to make room, the least recently used first.
+    pub closed: Vec<String>,
+    /// A zip with more data members than may be open: its members, none opened.
+    pub listed: Option<Vec<MemberBrief>>,
     /// The exports, in the zip's order.
     pub opened: Vec<Arc<Opened>>,
     /// Each was already open as asked.
@@ -165,7 +192,7 @@ pub struct DataSession {
     chunks: Arc<ChunkCache>,
     settings: DataSettings,
     registered: Mutex<BTreeMap<String, Registered>>,
-    /// The open exports, the oldest first.
+    /// The open exports, the least recently used first.
     open: Mutex<Vec<Arc<Opened>>>,
 }
 
@@ -191,12 +218,16 @@ impl DataSession {
 
     /// Registers the file at `path` (a CSV, TSV, JSON or NDJSON export, or a zip of them,
     /// told by its first bytes) under `name`, which the tools name it by, read as `options`
-    /// say. A name registered again names the new file, and its exports open now are
-    /// closed.
+    /// say (its key, its locale). A name registered again names the new file, and its
+    /// exports open now are closed.
+    ///
+    /// With a key, a file that cannot be read is registered still: a store recorded under
+    /// the key opens without it (whether it is a zip comes from the record, else from its
+    /// name), and with no such store an open is refused as not found.
     ///
     /// # Errors
     /// A name that is empty, longer than 200 characters, or holds `/` (which separates a
-    /// zip's name from its member's); a file that cannot be read.
+    /// zip's name from its member's); without a key, a file that cannot be read.
     pub fn register(&self, name: &str, path: impl Into<PathBuf>, options: RegisterOptions) -> Result<(), String> {
         if name.is_empty() || name.contains('/') || name.chars().count() > 200 {
             return Err(format!(
@@ -206,10 +237,21 @@ impl DataSession {
         let path = path.into();
         let mut head = [0u8; 4];
         let read = std::fs::File::open(&path).and_then(|mut f| std::io::Read::read(&mut f, &mut head));
-        let n = read.map_err(|e| format!("{name}: the file cannot be read ({})", e.kind()))?;
-        let zip = n == 4 && (head == *b"PK\x03\x04" || head == *b"PK\x05\x06");
-        let locale = options.locale;
-        locked(&self.registered).insert(name.to_owned(), Registered { path, zip, locale });
+        let zip = match (read, &options.key) {
+            (Ok(n), _) => n == 4 && (head == *b"PK\x03\x04" || head == *b"PK\x05\x06"),
+            (Err(_), Some(key)) => match self.cache.source_manifest(key) {
+                Ok(Some(manifest)) => manifest.zip(),
+                _ => name.to_ascii_lowercase().ends_with(".zip"),
+            },
+            (Err(e), None) => return Err(format!("{name}: the file cannot be read ({})", e.kind())),
+        };
+        let registered = Registered {
+            path,
+            zip,
+            key: options.key,
+            locale: options.locale,
+        };
+        locked(&self.registered).insert(name.to_owned(), registered);
         self.close(name);
         Ok(())
     }
@@ -220,7 +262,7 @@ impl DataSession {
         locked(&self.registered).keys().cloned().collect()
     }
 
-    /// The exports open, the oldest first.
+    /// The exports open, the least recently used first.
     #[must_use]
     pub fn open_exports(&self) -> Vec<String> {
         locked(&self.open).iter().map(|o| o.export.clone()).collect()
@@ -288,20 +330,38 @@ impl DataSession {
         }
     }
 
-    /// The open export `export`, if it is open.
+    /// The open export `export`, if it is open: now the most recently used.
     pub(crate) fn opened(&self, export: &str) -> Option<Arc<Opened>> {
-        locked(&self.open).iter().find(|o| o.export == export).cloned()
+        let mut open = locked(&self.open);
+        let at = open.iter().position(|o| o.export == export)?;
+        let found = open.remove(at);
+        open.push(Arc::clone(&found));
+        Some(found)
     }
 
     /// Closes the export `name`, or every member of the zip `name`: the exports closed.
+    /// Their chunks leave the chunk cache now (a query still running on one keeps its own).
     pub(crate) fn close(&self, name: &str) -> Vec<String> {
         let prefix = format!("{name}/");
-        let mut open = locked(&self.open);
-        let (gone, kept): (Vec<_>, Vec<_>) = open
-            .drain(..)
-            .partition(|o| o.export == name || o.export.starts_with(&prefix));
-        *open = kept;
-        gone.into_iter().map(|o| o.export.clone()).collect()
+        let gone: Vec<Arc<Opened>> = {
+            let mut open = locked(&self.open);
+            let (gone, kept): (Vec<_>, Vec<_>) = open
+                .drain(..)
+                .partition(|o| o.export == name || o.export.starts_with(&prefix));
+            *open = kept;
+            gone
+        };
+        self.forget(gone)
+    }
+
+    /// Drops the chunks of the exports `gone` from the chunk cache: their names.
+    fn forget(&self, gone: Vec<Arc<Opened>>) -> Vec<String> {
+        gone.into_iter()
+            .map(|o| {
+                self.chunks.forget(&o.store);
+                o.export.clone()
+            })
+            .collect()
     }
 
     /// What `export` names.
@@ -325,16 +385,38 @@ impl DataSession {
         Err(OpenError::Unknown(registered.keys().cloned().collect()))
     }
 
-    fn path(&self, name: &str) -> Result<PathBuf, OpenError> {
+    fn registration(&self, name: &str) -> Result<Registered, OpenError> {
         locked(&self.registered)
             .get(name)
-            .map(|r| r.path.clone())
+            .cloned()
             .ok_or_else(|| OpenError::Unknown(self.registered()))
     }
 
+    /// The store recorded under `registered`'s key for `member` (`""`: the file itself) read
+    /// as `import`, if it has a key and there is one.
+    fn by_key(&self, registered: &Registered, member: &str, import: &Import) -> Result<Option<Imported>, DataError> {
+        match &registered.key {
+            Some(key) => self.cache.open_by_source(key, member, import),
+            None => Ok(None),
+        }
+    }
+
+    /// Records `imported` under `registered`'s key, if it has one. A record not written
+    /// costs only a read of the file at the next open, so it fails nothing.
+    fn record(&self, registered: &Registered, member: &str, import: &Import, imported: &Imported) {
+        if let Some(key) = &registered.key {
+            let _ = self
+                .cache
+                .remember_source(key, registered.zip, member, import, &imported.key);
+        }
+    }
+
     /// Opens what `named` names, each export read as `import` says (its format set per
-    /// export); an export already open as asked is kept. A zip's member that fails to import
-    /// is skipped with why, unless it was named alone.
+    /// export); an export already open as asked is kept, and one whose store is recorded
+    /// under its file's key opens from it without reading the file. A zip's member that
+    /// fails to import is skipped with why, unless it was named alone. A zip with more data
+    /// members than may be open lists them ([`Opening::listed`]) and opens none. Past the
+    /// open limit, the least recently used exports not opened by this call are closed.
     ///
     /// # Errors
     /// See [`OpenError`].
@@ -351,8 +433,13 @@ impl DataSession {
         let mut opening = Opening::default();
         match named {
             Named::File(name) => {
-                let path = self.path(name)?;
-                let format = format_of(name).unwrap_or_else(|| sniff(&path));
+                let registered = self.registration(name)?;
+                let recorded = registered
+                    .key
+                    .as_ref()
+                    .and_then(|key| self.cache.source_manifest(key).ok().flatten())
+                    .and_then(|manifest| manifest.format(""));
+                let format = format_of(name).or(recorded).unwrap_or_else(|| sniff(&registered.path));
                 let import = Import {
                     format,
                     ..import.clone()
@@ -362,58 +449,134 @@ impl DataSession {
                     opening.unchanged.push(true);
                     return Ok(opening);
                 }
-                self.room(1)?;
-                let imported = self
-                    .cache
-                    .import_path_watched(&path, &import, &watch)
-                    .map_err(|e| OpenError::Data(name.clone(), e))?;
+                let data = |e| OpenError::Data(name.clone(), e);
+                let imported = match self.by_key(&registered, "", &import).map_err(data)? {
+                    Some(found) => found,
+                    None if !registered.path.is_file() => return Err(OpenError::Missing(name.clone())),
+                    None => {
+                        let imported = self
+                            .cache
+                            .import_path_watched(&registered.path, &import, &watch)
+                            .map_err(data)?;
+                        self.record(&registered, "", &import, &imported);
+                        imported
+                    }
+                };
                 opening.opened.push(self.keep(name, imported, import));
                 opening.unchanged.push(false);
             }
             Named::Zip(name, member) => {
-                let path = self.path(name)?;
-                let source = ZipSource::open(&path, &self.settings.zip).map_err(OpenError::Archive)?;
-                let chosen = self.members(&source, name, member.as_deref(), &mut opening)?;
-                let new = chosen
-                    .iter()
-                    .filter(|(m, _)| self.opened(&format!("{name}/{}", m.name)).is_none())
-                    .count();
-                self.room(new)?;
-                let member_alone = member.is_some();
-                for (member, format) in chosen {
-                    let export = format!("{name}/{}", member.name);
-                    let import = Import {
-                        format,
-                        ..import.clone()
-                    };
-                    if let Some(kept) = self.kept(&export, &import) {
-                        opening.opened.push(kept);
-                        opening.unchanged.push(true);
-                        continue;
+                let registered = self.registration(name)?;
+                if let Some(found) = self.member_by_key(&registered, name, member.as_deref(), import)? {
+                    opening.unchanged.push(found.1);
+                    opening.opened.push(found.0);
+                } else {
+                    if !registered.path.is_file() {
+                        return Err(OpenError::Missing(name.clone()));
                     }
-                    let reader = match source.reader(member) {
-                        Ok(reader) => reader,
-                        Err(ArchiveError::Unreadable(why)) if member_alone => {
-                            return Err(OpenError::Archive(ArchiveError::Unreadable(why)))
-                        }
-                        Err(e) => {
-                            opening.skipped.push((export, e.to_string()));
-                            continue;
-                        }
-                    };
-                    match self.cache.import_reader_watched(reader, &import, &watch) {
-                        Ok(imported) => {
-                            opening.opened.push(self.keep(&export, imported, import));
-                            opening.unchanged.push(false);
-                        }
-                        Err(e @ DataError::Cancelled { .. }) => return Err(OpenError::Data(export, e)),
-                        Err(e) if member_alone => return Err(OpenError::Data(export, e)),
-                        Err(e) => opening.skipped.push((export, crate::reply::data_why(&e))),
+                    let source = ZipSource::open(&registered.path, &self.settings.zip).map_err(OpenError::Archive)?;
+                    let chosen = self.members(&source, name, member.as_deref(), &mut opening)?;
+                    if member.is_none() && chosen.len() > self.settings.data.max_open {
+                        opening.skipped.clear();
+                        opening.listed = Some(listing(&source, name));
+                        return Ok(opening);
                     }
+                    let zip = ZipOpen {
+                        registered: &registered,
+                        source: &source,
+                        name,
+                        import,
+                        watch: &watch,
+                    };
+                    self.open_members(&zip, chosen, member.is_some(), &mut opening)?;
                 }
             }
         }
+        let keep: Vec<String> = opening.opened.iter().map(|o| o.export.clone()).collect();
+        opening.closed = self.evict(&keep);
         Ok(opening)
+    }
+
+    /// The zip member `member` named alone, open already as asked (`true`) or opened from
+    /// the store recorded under the zip's key (`false`), without reading the zip.
+    fn member_by_key(
+        &self,
+        registered: &Registered,
+        zip: &str,
+        member: Option<&str>,
+        import: &Import,
+    ) -> Result<Option<(Arc<Opened>, bool)>, OpenError> {
+        let Some((member, format)) = member.and_then(|m| Some((m, format_of(m)?))) else {
+            return Ok(None);
+        };
+        let export = format!("{zip}/{member}");
+        let import = Import {
+            format,
+            ..import.clone()
+        };
+        if let Some(kept) = self.kept(&export, &import) {
+            return Ok(Some((kept, true)));
+        }
+        let found = self
+            .by_key(registered, member, &import)
+            .map_err(|e| OpenError::Data(export.clone(), e))?;
+        Ok(found.map(|found| (self.keep(&export, found, import), false)))
+    }
+
+    /// Opens the data members `chosen` of `zip` into `opening`.
+    fn open_members(
+        &self,
+        zip: &ZipOpen<'_>,
+        chosen: Vec<(&Member, Format)>,
+        member_alone: bool,
+        opening: &mut Opening,
+    ) -> Result<(), OpenError> {
+        let ZipOpen {
+            registered,
+            source,
+            name: zip,
+            import,
+            watch,
+        } = *zip;
+        for (member, format) in chosen {
+            let export = format!("{zip}/{}", member.name);
+            let import = Import {
+                format,
+                ..import.clone()
+            };
+            if let Some(kept) = self.kept(&export, &import) {
+                opening.opened.push(kept);
+                opening.unchanged.push(true);
+                continue;
+            }
+            let recorded = self.by_key(registered, &member.name, &import);
+            if let Ok(Some(found)) = recorded {
+                opening.opened.push(self.keep(&export, found, import));
+                opening.unchanged.push(false);
+                continue;
+            }
+            let reader = match source.reader(member) {
+                Ok(reader) => reader,
+                Err(ArchiveError::Unreadable(why)) if member_alone => {
+                    return Err(OpenError::Archive(ArchiveError::Unreadable(why)))
+                }
+                Err(e) => {
+                    opening.skipped.push((export, e.to_string()));
+                    continue;
+                }
+            };
+            match self.cache.import_reader_watched(reader, &import, watch) {
+                Ok(imported) => {
+                    self.record(registered, &member.name, &import, &imported);
+                    opening.opened.push(self.keep(&export, imported, import));
+                    opening.unchanged.push(false);
+                }
+                Err(e @ DataError::Cancelled { .. }) => return Err(OpenError::Data(export, e)),
+                Err(e) if member_alone => return Err(OpenError::Data(export, e)),
+                Err(e) => opening.skipped.push((export, crate::reply::data_why(&e))),
+            }
+        }
+        Ok(())
     }
 
     /// The data members of the registered zip `zip`, as exports (`<zip>/<member>`), from its
@@ -422,8 +585,11 @@ impl DataSession {
     /// # Errors
     /// The zip is not registered, or cannot be read.
     pub(crate) fn data_members(&self, zip: &str) -> Result<Vec<String>, OpenError> {
-        let path = self.path(zip)?;
-        let source = ZipSource::open(&path, &self.settings.zip).map_err(OpenError::Archive)?;
+        let registered = self.registration(zip)?;
+        if !registered.path.is_file() {
+            return Err(OpenError::Missing(zip.to_owned()));
+        }
+        let source = ZipSource::open(&registered.path, &self.settings.zip).map_err(OpenError::Archive)?;
         Ok(exports(&source, zip))
     }
 
@@ -459,11 +625,7 @@ impl DataSession {
                 opening.skipped.push((format!("{zip}/{}", m.name), why.clone()));
             }
         }
-        let chosen: Vec<_> = source.members().iter().filter_map(data).collect();
-        if chosen.len() > self.settings.data.max_members {
-            return Err(OpenError::TooManyMembers(exports()));
-        }
-        Ok(chosen)
+        Ok(source.members().iter().filter_map(data).collect())
     }
 
     /// The export `export`, open already as `import` reads it.
@@ -471,8 +633,9 @@ impl DataSession {
         self.opened(export).filter(|o| o.import == *import)
     }
 
-    /// Keeps `imported` open as `export` (replacing an open one of that name).
-    fn keep(&self, export: &str, imported: ooxml_data::Imported, import: Import) -> Arc<Opened> {
+    /// Keeps `imported` open as `export` (replacing an open one of that name), the most
+    /// recently used.
+    fn keep(&self, export: &str, imported: Imported, import: Import) -> Arc<Opened> {
         let opened = Arc::new(Opened {
             export: export.to_owned(),
             key: imported.key.hex(),
@@ -480,23 +643,65 @@ impl DataSession {
             store: imported.store,
             import,
         });
-        let mut open = locked(&self.open);
-        open.retain(|o| o.export != export);
-        open.push(Arc::clone(&opened));
+        let replaced: Vec<Arc<Opened>> = {
+            let mut open = locked(&self.open);
+            let (replaced, kept): (Vec<_>, Vec<_>) = open.drain(..).partition(|o| o.export == export);
+            *open = kept;
+            open.push(Arc::clone(&opened));
+            replaced
+        };
+        self.forget(replaced);
         opened
     }
 
-    /// Room for `adding` more open exports, else the ones to close first (the oldest).
-    fn room(&self, adding: usize) -> Result<(), OpenError> {
-        let open = locked(&self.open);
-        let past = (open.len() + adding).saturating_sub(self.settings.data.max_open);
-        if past == 0 {
-            return Ok(());
-        }
-        Err(OpenError::Full(
-            open.iter().take(past).map(|o| o.export.clone()).collect(),
-        ))
+    /// Closes the least recently used open exports, other than `keep`, until no more than
+    /// the limit are open: the exports closed, the least recently used first.
+    fn evict(&self, keep: &[String]) -> Vec<String> {
+        let gone: Vec<Arc<Opened>> = {
+            let mut open = locked(&self.open);
+            let mut past = open.len().saturating_sub(self.settings.data.max_open);
+            let mut gone = Vec::new();
+            open.retain(|o| {
+                if past > 0 && !keep.contains(&o.export) {
+                    past -= 1;
+                    gone.push(Arc::clone(o));
+                    return false;
+                }
+                true
+            });
+            gone
+        };
+        self.forget(gone)
     }
+}
+
+/// A zip being opened: its registration, its directory, its name, and how its members are
+/// read.
+#[derive(Clone, Copy)]
+struct ZipOpen<'a> {
+    registered: &'a Registered,
+    source: &'a ZipSource,
+    name: &'a str,
+    import: &'a Import,
+    watch: &'a ImportWatch<'a>,
+}
+
+/// Every member of `source` (the zip `zip`), as a listing gives it.
+fn listing(source: &ZipSource, zip: &str) -> Vec<MemberBrief> {
+    source
+        .members()
+        .iter()
+        .map(|m| MemberBrief {
+            export: format!("{zip}/{}", m.name),
+            bytes: m.size,
+            kind: match &m.kind {
+                Ok(Format::Csv) => "csv".to_owned(),
+                Ok(Format::Tsv) => "tsv".to_owned(),
+                Ok(Format::Json) => "json".to_owned(),
+                Err(why) => why.clone(),
+            },
+        })
+        .collect()
 }
 
 /// The data members of `source` (the zip `zip`), as exports (`<zip>/<member>`).

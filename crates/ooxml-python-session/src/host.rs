@@ -1013,23 +1013,32 @@ impl PyHostSession {
     }
 
     /// Register the file at `path` (a CSV, TSV, JSON or NDJSON export, or a zip of them)
-    /// under `name`, which the data tools name it by; the model never sees the path.
-    /// `locale` (a `Locale`, or a BCP 47 tag whose ways the CLDR gives) is the user's locale
-    /// for this export alone: it settles its columns that read both ways; the session's
-    /// stays the documents'. `None`: the session's data locale.
+    /// under `name`, which the data tools name it by; the model never sees the path. `key`:
+    /// the SHA-256 hex digest the application holds for the file's bytes, trusted: a store
+    /// built from it before opens without reading the file. `locale` (a `Locale`, or a BCP
+    /// 47 tag whose ways the CLDR gives) is the user's locale for this export alone: it
+    /// settles its columns that read both ways; the session's stays the documents'. `None`:
+    /// the session's data locale.
     ///
     /// # Errors
     /// `ValueError`: the host has no data directory (naming `data_dir`), a name that is not
-    /// one, a file that cannot be read, a locale refused.
-    #[pyo3(signature = (name, path, *, locale = None))]
+    /// one, a key that is not 64 hex digits, without a key a file that cannot be read, a
+    /// locale refused.
+    #[pyo3(signature = (name, path, key = None, *, locale = None))]
     fn register_data(
         &self,
         py: Python<'_>,
         name: &str,
         path: PathBuf,
+        key: Option<&str>,
         locale: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<()> {
+        let key = key
+            .map(ooxml_tools_data::SourceKey::parse)
+            .transpose()
+            .map_err(PyValueError::new_err)?;
         let options = ooxml_tools_data::RegisterOptions {
+            key,
             locale: locale.map(data_locale_of).transpose()?,
         };
         py.detach(|| self.inner.register_data(name, path, options))

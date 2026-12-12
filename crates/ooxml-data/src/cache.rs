@@ -67,6 +67,24 @@ impl ChunkCache {
         self.lock().used
     }
 
+    /// Drops every chunk of `store` it keeps: for a store closed, so its arrays' memory goes
+    /// back at once rather than when newer chunks push them out. A chunk still in use by a
+    /// query is freed when the query lets it go. The bytes dropped.
+    pub fn forget(&self, store: &crate::Store) -> u64 {
+        let ids: std::collections::HashSet<u64> = store.tables().map(crate::Table::id).collect();
+        let mut inner = self.lock();
+        let gone: Vec<ChunkKey> = inner.entries.keys().filter(|k| ids.contains(&k.0)).copied().collect();
+        let mut freed = 0;
+        for key in gone {
+            if let Some(entry) = inner.entries.remove(&key) {
+                inner.by_use.remove(&entry.tick);
+                inner.used -= entry.bytes;
+                freed += entry.bytes;
+            }
+        }
+        freed
+    }
+
     /// The chunk `key`, kept or `load`ed (outside the lock) and kept.
     pub(crate) fn get_or_load(
         &self,
@@ -167,6 +185,36 @@ mod tests {
         get(1);
         assert_eq!(loads.get(), 4);
         assert!(cache.used_bytes() <= 2 * size);
+    }
+
+    #[test]
+    fn a_store_forgotten_leaves_no_chunk_and_others_stay() {
+        let dir = std::env::temp_dir().join(format!("ooxml-data-forget-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let cache_dir = crate::CacheDir::new(dir.join("cache"), Limits::default()).unwrap();
+        let open = |name: &str, text: &str| {
+            let path = dir.join(name);
+            std::fs::write(&path, text).unwrap();
+            cache_dir
+                .import_path(&path, &crate::Import::new(crate::Format::Csv))
+                .unwrap()
+                .store
+        };
+        let (a, b) = (open("a.csv", "n,m\n1,2\n"), open("b.csv", "n\n3\n"));
+        let chunks = ChunkCache::new(1 << 20);
+        for store in [&a, &b] {
+            for column in 0..store.root().schema().fields().len() {
+                store.root().column_chunk(column, 0, &chunks).unwrap();
+            }
+        }
+        let before = chunks.used_bytes();
+        let freed = chunks.forget(&a);
+        assert!(freed > 0);
+        assert_eq!(chunks.used_bytes(), before - freed);
+        assert_eq!(chunks.forget(&a), 0);
+        assert!(chunks.forget(&b) > 0);
+        assert_eq!(chunks.used_bytes(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

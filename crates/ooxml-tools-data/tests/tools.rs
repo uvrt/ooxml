@@ -459,15 +459,12 @@ fn closing_and_the_limits_on_what_is_open() {
     assert!(reply["error"]["message"].as_str().unwrap().contains("entries is 2"));
 
     assert_eq!(run(&s, "data_open", json!({"export": "staff.csv"}))["ok"], true);
+    // Past the open limit, the least recently used export closes, named in the warnings.
     let reply = run(&s, "data_query", json!({"export": "events.ndjson"}));
-    assert_eq!(reply["error"]["code"], "limit", "{reply}");
-    let try_call = &reply["error"]["try_call"];
-    assert_eq!(try_call["tool"], "data_close");
-    assert_eq!(
-        run(&s, "data_close", try_call["arguments"].clone())["removed"],
-        json!(["staff.csv"])
-    );
-    assert_eq!(run(&s, "data_query", json!({"export": "events.ndjson"}))["ok"], true);
+    assert_eq!(reply["ok"], true, "{reply}");
+    let warnings = reply["warnings"].to_string();
+    assert!(warnings.contains("closed staff.csv (least recently used"), "{reply}");
+    assert_eq!(s.open_exports(), ["events.ndjson"]);
 
     // Rule 3: closing what is not open changes nothing, and fails nothing.
     let closed = s.run("data_close", json!({"export": "staff.csv"}), &Limits::DEFAULT, None);
@@ -517,7 +514,7 @@ fn the_definitions_say_the_host_runs_them_alone_on_no_document() {
 fn the_definitions_cost_what_the_plan_said() {
     // Each definition's estimated tokens (`cost::cost`), exactly: a change to one is seen.
     let expected = [
-        ("data_open", 496),
+        ("data_open", 524),
         ("data_query", 595),
         ("data_profile", 202),
         ("data_distinct", 408),
@@ -542,7 +539,7 @@ fn the_definitions_cost_what_the_plan_said() {
     println!("all: {total} estimated");
     let expected: Vec<(String, u64)> = expected.iter().map(|(n, e)| ((*n).to_owned(), *e)).collect();
     assert_eq!(found, expected);
-    assert_eq!(total, 3_155);
+    assert_eq!(total, 3_183);
 }
 
 /// Made-up departments: two of the staff's, and one nobody is in.

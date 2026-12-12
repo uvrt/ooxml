@@ -46,14 +46,16 @@ impl HostSession {
     }
 
     /// Register the file at `path` (a CSV, TSV, JSON or NDJSON export, or a zip of them)
-    /// under `name`, which the data tools name it by, read as `options` say (its own user
-    /// locale: the session's stays the documents'); the model never sees `path`. A name
-    /// registered again names the new file, and closes its open exports.
+    /// under `name`, which the data tools name it by, read as `options` say: its own user
+    /// locale (the session's stays the documents'), and its key (the SHA-256 the application
+    /// holds for the file, trusted: a store built from it before opens without reading the
+    /// file, [`RegisterOptions::key`]). The model never sees `path`. A name registered again
+    /// names the new file, and closes its open exports.
     ///
     /// # Errors
     /// The host has no data directory (the message names `data_dir`); the name is not one
-    /// (empty, past 200 characters, or holding `/`); the file cannot be read; the data
-    /// directory cannot be made.
+    /// (empty, past 200 characters, or holding `/`); without a key, the file cannot be read;
+    /// the data directory cannot be made.
     pub fn register_data(&self, name: &str, path: impl Into<PathBuf>, options: RegisterOptions) -> Result<(), String> {
         self.data_session()?.register(name, path, options)
     }

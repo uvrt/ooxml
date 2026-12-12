@@ -226,3 +226,25 @@ def test_the_data_tools_need_a_data_dir(tmp_path, exports):
         assert not result.ok
         assert result.error.details["setting"] == "data_dir"
         assert "data_dir" in result.error.message
+
+
+def test_a_file_registered_with_its_key_reopens_from_its_store(tmp_path, exports):
+    # The key is the application's SHA-256 of the file: trusted, so made-up digits do.
+    key = "5e" * 32
+    with _box(tmp_path) as box:
+        session = box.session()
+        session.register_data("staff.csv", exports / "staff.csv", key=key)
+        result, text = _call(box, session, "data_open", {"export": "staff.csv"})
+        assert result.ok, text
+    (exports / "staff.csv").unlink()
+    with _box(tmp_path) as box:
+        session = box.session()
+        session.register_data("staff.csv", exports / "staff.csv", key=key.upper())
+        result, text = _call(box, session, "data_open", {"export": "staff.csv"})
+        assert result.ok, text
+        assert result.data["exports"][0]["tables"][0]["rows"] == 120
+        session.register_data("gone.csv", exports / "gone.csv", key="ab" * 32)
+        result, text = _call(box, session, "data_open", {"export": "gone.csv"})
+        assert result.to_json()["error"]["code"] == "not_found", text
+        with pytest.raises(ArgumentError, match="64 hexadecimal digits"):
+            session.register_data("staff.csv", exports / "staff.csv", key="not-a-key")

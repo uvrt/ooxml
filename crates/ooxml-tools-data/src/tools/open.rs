@@ -1,13 +1,15 @@
 //! Owns: `data_open` (an export, a zip's member or every data member of a zip read into the
 //! store as the call says; each table's rows, columns and types and how its columns were
-//! read; the members skipped and why) and `data_close`.
+//! read; the members skipped and why; the exports closed to make room; a zip with more data
+//! members than may be open listed a page at a time instead) and `data_close`.
 //!
 //! Must not: read a host path from the call.
 
-use super::{done, Call};
+use super::query::{paged, start_of, Page};
+use super::{closed_warning, done, Call};
 use crate::args::{DataClose, DataDateOrder, DataDecimal, DataOpen, DataRead, DataType};
-use crate::reply::{budget, key, readings, size};
-use crate::session::Opened;
+use crate::reply::{budget, fit_rows, key, readings, size, Cursor};
+use crate::session::{MemberBrief, Opened};
 use ooxml_data::query::ColumnType;
 use ooxml_data::{ColumnRead, DateOrder, ReadAs, TextEncoding};
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, WayOut};
@@ -197,7 +199,7 @@ fn listed(opened: &Opened) -> Value {
 pub(super) fn data_open(
     args: &DataOpen,
     call: &Call<'_>,
-    _notes: &mut Vec<String>,
+    notes: &mut Vec<String>,
 ) -> Result<ToolResult<Value>, ToolError> {
     let session = call.session;
     let named = session.named(&args.export).map_err(|e| call.open_error(e))?;
@@ -213,11 +215,17 @@ pub(super) fn data_open(
         .open(&named, &import, call.cancel)
         .map_err(|e| call.open_error(e))?;
 
-    let room = budget(call.limits);
     let mut data = Map::new();
     if let Some(tag) = import.user_locale.as_ref().map(|l| l.language.to_string()) {
         data.insert("locale".into(), Value::from(tag));
     }
+    if let Some(members) = &opening.listed {
+        return members_page(args, call, members, data);
+    }
+    if args.cursor.as_deref().is_some_and(|c| !c.is_empty()) {
+        notes.push("cursor pages a zip's members listing only: ignored".to_owned());
+    }
+    let room = budget(call.limits);
     let mut used = size(&Value::Object(data.clone()));
     let (mut shown, mut more) = (Vec::new(), Vec::new());
     for opened in &opening.opened {
@@ -231,7 +239,9 @@ pub(super) fn data_open(
         }
     }
     data.insert("exports".into(), Value::from(shown));
-    let mut warnings = Vec::new();
+    let mut warnings: Vec<String> = closed_warning(&opening.closed, session.limits().max_open)
+        .into_iter()
+        .collect();
     if !more.is_empty() {
         warnings.push(format!(
             "{} exports did not fit: data_profile gives each one's columns",
@@ -240,21 +250,7 @@ pub(super) fn data_open(
         data.insert("more_exports".into(), Value::from(more));
     }
     if !opening.skipped.is_empty() {
-        let mut by_why: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-        for (member, why) in &opening.skipped {
-            by_why.entry(why).or_default().push(member);
-        }
-        let skipped: Map<String, Value> = by_why
-            .into_iter()
-            .map(|(why, members)| {
-                let mut listed: Vec<Value> = members.iter().take(SKIPPED_LISTED).map(|m| Value::from(*m)).collect();
-                if members.len() > SKIPPED_LISTED {
-                    listed.push(Value::from(format!("and {} more", members.len() - SKIPPED_LISTED)));
-                }
-                (why.to_owned(), Value::from(listed))
-            })
-            .collect();
-        data.insert("skipped".into(), Value::Object(skipped));
+        data.insert("skipped".into(), skipped(&opening.skipped));
     }
 
     let count = opening.opened.len();
@@ -281,6 +277,84 @@ pub(super) fn data_open(
             .push(format!("{} was open already as asked: nothing read again", args.export));
     }
     Ok(result)
+}
+
+/// The members skipped, by why: each reason's members, past [`SKIPPED_LISTED`] counted.
+fn skipped(members: &[(String, String)]) -> Value {
+    let mut by_why: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (member, why) in members {
+        by_why.entry(why).or_default().push(member);
+    }
+    let skipped: Map<String, Value> = by_why
+        .into_iter()
+        .map(|(why, members)| {
+            let mut listed: Vec<Value> = members.iter().take(SKIPPED_LISTED).map(|m| Value::from(*m)).collect();
+            if members.len() > SKIPPED_LISTED {
+                listed.push(Value::from(format!("and {} more", members.len() - SKIPPED_LISTED)));
+            }
+            (why.to_owned(), Value::from(listed))
+        })
+        .collect();
+    Value::Object(skipped)
+}
+
+/// A zip with more data members than may be open: a page of its members (each its export,
+/// bytes and kind), none opened, and how to open one.
+fn members_page(
+    args: &DataOpen,
+    call: &Call<'_>,
+    members: &[MemberBrief],
+    mut data: Map<String, Value>,
+) -> Result<ToolResult<Value>, ToolError> {
+    let cursor = Cursor::of(&call.arguments);
+    let start = start_of(&cursor, args.cursor.as_deref(), call)?;
+    let data_members = members
+        .iter()
+        .filter(|m| matches!(m.kind.as_str(), "csv" | "tsv" | "json"))
+        .count();
+    data.insert("zip".into(), Value::from(args.export.as_str()));
+    data.insert("data_members".into(), Value::from(data_members));
+    data.insert("columns".into(), Value::from(vec!["export", "bytes", "kind"]));
+    let room = budget(call.limits).saturating_sub(size(&Value::Object(data.clone())) + 120);
+    let rows = members
+        .iter()
+        .skip(usize::try_from(start).unwrap_or(usize::MAX))
+        .map(|m| {
+            let row = Value::from(vec![
+                Value::from(m.export.as_str()),
+                Value::from(m.bytes),
+                Value::from(m.kind.as_str()),
+            ]);
+            (row, 0)
+        });
+    let (rows, by_chars, _) = fit_rows(rows, room);
+    let page = Page {
+        cursor: &cursor,
+        start,
+        shown: rows.len() as u64,
+        total: members.len() as u64,
+        by_chars,
+        texts: 0,
+    };
+    data.insert("members".into(), Value::from(rows));
+    let summary = format!(
+        "Listed {} of {} members of {}: none opened",
+        page.shown,
+        members.len(),
+        args.export
+    );
+    let mut done_ = paged(data, &page, summary);
+    done_.warnings.push(format!(
+        "{} holds {data_members} data exports, more than the {} that may be open: open one by its export \
+         (data_open {{\"export\": \"{}\"}})",
+        args.export,
+        call.session.limits().max_open,
+        members
+            .iter()
+            .find(|m| matches!(m.kind.as_str(), "csv" | "tsv" | "json"))
+            .map_or(args.export.as_str(), |m| m.export.as_str())
+    ));
+    done(done_)
 }
 
 /// `data_close`'s handler: closing what is not open changes nothing (a note says so).
