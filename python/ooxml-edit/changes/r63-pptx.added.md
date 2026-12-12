@@ -1,1 +1,1 @@
-- Host setting `max_slides_per_render` (the host's settings): the slides one `render` call draws at most (default 4). Decks gain picture fills from image blobs, plus media, OLE, table cell and face facts in `ppt_read_slides` geometry (round 63).
+- Host setting `max_pages_per_render` (the host's settings): the pages (slides) one `render` call draws at most (default 4). Decks gain picture fills from image blobs, plus media, OLE, table cell and face facts in `ppt_read_slides` geometry (round 63).

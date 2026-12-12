@@ -147,7 +147,7 @@ pub struct DrawnSlide {
 ///
 /// # Errors
 /// 0.1's refusals (`invalid_arguments` for pages or no slides, `limit` past the host's
-/// `slides_per_render` (its `limit`, `given` and `setting` as details), a sheet's bounds or the image budgets, `not_found` for a slide the deck
+/// `pages_per_render` (its `limit`, `given` and `setting` as details), a sheet's bounds or the image budgets, `not_found` for a slide the deck
 /// does not have), each with its way out; `not_supported` for a call the host handed nothing
 /// to draw with; `timeout` when `cancel` asks to stop.
 pub fn render(args: &Render, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
@@ -162,19 +162,19 @@ pub fn render(args: &Render, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result
         .at("pages"));
     }
     let Some(items) = args.slides.as_ref().filter(|s| !s.is_empty()) else {
-        return Err(no_slides(deck, call.limits.slides_per_render));
+        return Err(no_slides(deck, call.limits.pages_per_render));
     };
     if let Some(asked) = args.sheet {
         return sheet::render_sheet(args, asked, call, cancel);
     }
-    let most = call.limits.slides_per_render;
+    let most = call.limits.pages_per_render;
     if items.len() > most {
         return Err(ToolError::failure(
             Failure::Limit,
             format!("at most {most} slides per render; sheet: {{}} tiles up to {MAX_TILES} into one image"),
         )
         .with_limit(most, items.len())
-        .with_detail("setting", Value::from("max_slides_per_render"))
+        .with_detail("setting", Value::from("max_pages_per_render"))
         .at("slides"));
     }
     let views = views_of(deck, items)?;
