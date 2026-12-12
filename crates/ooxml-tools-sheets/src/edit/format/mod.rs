@@ -30,7 +30,10 @@ use crate::args::{FormatBorder, FormatHorizontal, FormatVertical, XlsxFormat};
 use crate::call::BookCall;
 use crate::ranges::{by_sheet, capped};
 use ooxml_base::pyfmt::{repr_float, repr_str};
-use ooxml_sheets::address::{format_address, format_sheet, parse_address, Address, Kind, Span};
+use ooxml_base::pystr::casefold;
+use ooxml_sheets::address::{
+    format_address, format_range, format_sheet, parse_address, Address, Column, Kind, Row, Span, TableAddress,
+};
 use ooxml_sheets::book::SheetEntry;
 use ooxml_sheets::policy::{Allowed, PolicyError};
 use ooxml_sheets::write::{BorderLine, BorderSides, CellFormats, Edges, FontSpec, FormatSpec};
@@ -179,12 +182,25 @@ impl Problems {
     }
 }
 
-/// One area of a call: its sheet, the area, whether it is whole columns or rows, its text.
+/// One area of a call: its sheet, the area, whether it is whole columns or rows, its text;
+/// for a table target, what of the table it is, the table's area and header rows.
 struct Target<'h> {
     sheet: &'h SheetEntry,
     area: Area,
     span: Span,
     text: String,
+    table: Option<(TablePick, Area, u32)>,
+}
+
+/// What of a table a `t:` target names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TablePick {
+    /// `t:Orders`.
+    Whole,
+    /// `t:Orders/header`.
+    Header,
+    /// `t:Orders[Qty]`.
+    Column,
 }
 
 /// A sheet's label, as an address writes it.
@@ -292,10 +308,16 @@ impl BookEdit for FormatCall<'_> {
 fn sheets_of<'h>(head: &Head<'h>, targets: &[String]) -> Vec<&'h SheetEntry> {
     let mut out: Vec<&SheetEntry> = Vec::new();
     for text in targets {
-        let Ok(Address::Range(range)) = parse_address(text) else {
-            continue;
+        let sheet = match parse_address(text) {
+            Ok(Address::Range(range)) => head.regions.sheet_of(head.book, range.sheet()).ok(),
+            Ok(Address::Table(table)) => head
+                .regions
+                .find(head.book, &table, head.sources, head.settings)
+                .ok()
+                .and_then(|r| head.book.sheets().iter().find(|s| s.name == r.sheet)),
+            _ => None,
         };
-        let Ok(sheet) = head.regions.sheet_of(head.book, range.sheet()) else {
+        let Some(sheet) = sheet else {
             continue;
         };
         if !out.iter().any(|s| s.name == sheet.name) {
@@ -338,9 +360,11 @@ impl FormatCall<'_> {
             );
         }
         for item in &found {
+            let widths = like.as_ref().is_some_and(|l| l.whole);
             let needs: &[&str] = match item.span {
                 Span::Columns => &["formatCells", "formatColumns"],
                 Span::Rows => &["formatCells", "formatRows"],
+                _ if widths => &["formatCells", "formatColumns"],
                 _ => &["formatCells"],
             };
             guard(head, call, item, Some(needs), false, &mut problems)?;
@@ -491,7 +515,11 @@ fn apply(
                     writer.set_row_style(&name, row, style).map_err(internal)?;
                 }
             }
-            _ => {}
+            _ => {
+                if let Some(like) = like.filter(|l| l.whole && item.span == Span::Cells) {
+                    changed += layout::width_like(writer, item, like, &mut widths)?;
+                }
+            }
         }
         let label = label(item.sheet);
         for cell in positions {
@@ -566,11 +594,23 @@ fn targets<'h>(head: &Head<'h>, given: &[String], spans: &[Span], problems: &mut
                 continue;
             }
             Ok(Address::Range(range)) => range,
+            Ok(Address::Table(table)) => {
+                if !spans.contains(&Span::Cells) {
+                    problems.add(
+                        "bad_target",
+                        &shown,
+                        "this takes whole rows or columns, as Stock!D:F or Stock!2:5",
+                    );
+                } else if let Some(found) = table_target(head, &table, &shown, problems) {
+                    out.push(found);
+                }
+                continue;
+            }
             Ok(_) => {
                 problems.add(
                     "bad_target",
                     &shown,
-                    "a range with its sheet, as Stock!A1:H1, Stock!D:D or Stock!3:3",
+                    "a range with its sheet, as Stock!A1:H1, Stock!D:D or Stock!3:3, or a table's cells: t:Orders, t:Orders/header, t:Orders[Qty]",
                 );
                 continue;
             }
@@ -610,9 +650,119 @@ fn targets<'h>(head: &Head<'h>, given: &[String], spans: &[Span], problems: &mut
             area: range.area(),
             span,
             text: format_address(&Address::Range(range)),
+            table: None,
         });
     }
     out
+}
+
+/// The forms a table target takes, as a refusal lists them.
+const TABLE_FORMS: &str =
+    "t:Orders (the whole table), t:Orders/header (its header row) or t:Orders[Qty] (a column's data cells)";
+
+/// The cells a table address names now (round 63, R3.2): `t:Orders` the whole table,
+/// `t:Orders/header` (or `[#Headers]`, Excel's own) its header row, `t:Orders[Qty]` the
+/// column's data cells (as Excel's `Orders[Qty]`: no header or totals); `None`, its problem
+/// noted, otherwise.
+fn table_target<'h>(head: &Head<'h>, table: &TableAddress, shown: &str, problems: &mut Problems) -> Option<Target<'h>> {
+    let region = match head.regions.find(head.book, table, head.sources, head.settings) {
+        Ok(region) => region,
+        Err(error) => {
+            problems.add(
+                "bad_target",
+                shown,
+                error.to_string().chars().take(300).collect::<String>(),
+            );
+            return None;
+        }
+    };
+    let sheet = head.book.sheets().iter().find(|s| s.name == region.sheet);
+    let Some(sheet) = sheet.filter(|s| region.span.is_none() && s.part.is_some() && s.holds_cells()) else {
+        problems.add(
+            "bad_target",
+            shown,
+            "the table's cells are not one range of one worksheet: give its range, as Stock!A1:H9",
+        );
+        return None;
+    };
+    let area = region.area;
+    let rows = |first: u32, last: u32| Area {
+        first: Cell {
+            row: first,
+            column: area.first.column,
+        },
+        last: Cell {
+            row: last,
+            column: area.last.column,
+        },
+    };
+    let selection = table.selection();
+    let header_named = |text: &str| {
+        let folded = casefold(text);
+        folded == "header" || folded == "#headers"
+    };
+    let (picked, pick) = match (selection.row(), selection.column()) {
+        (None, None) => (area, TablePick::Whole),
+        (Some(Row::Key(key)), None) | (None, Some(Column::Name(key))) if header_named(key) => {
+            if region.header_rows == 0 {
+                problems.add(
+                    "bad_target",
+                    shown,
+                    "the table has no header row: give t:<table> or a column",
+                );
+                return None;
+            }
+            (
+                rows(area.first.row, area.first.row + region.header_rows - 1),
+                TablePick::Header,
+            )
+        }
+        (None, Some(Column::Name(name))) => {
+            let folded = casefold(name);
+            let at = region
+                .columns
+                .iter()
+                .position(|c| casefold(c) == folded)
+                .or_else(|| region.headers.iter().position(|h| casefold(h) == folded));
+            let Some(at) = at else {
+                let names: Vec<&str> = region.columns.iter().take(20).map(String::as_str).collect();
+                problems.add(
+                    "bad_target",
+                    shown,
+                    format!("no column {}; columns: {}", repr_str(name), names.join(", ")),
+                );
+                return None;
+            };
+            let first = area.first.row + region.header_rows;
+            let last = area.last.row.saturating_sub(region.totals_rows);
+            if last < first {
+                problems.add(
+                    "bad_target",
+                    shown,
+                    "the table has no data rows: give t:<table>/header or the whole table",
+                );
+                return None;
+            }
+            let column = area.first.column + u32::try_from(at).unwrap_or(0);
+            let picked = Area {
+                first: Cell { row: first, column },
+                last: Cell { row: last, column },
+            };
+            (picked, TablePick::Column)
+        }
+        _ => {
+            problems.add("bad_target", shown, format!("xlsx_format takes {TABLE_FORMS}"));
+            return None;
+        }
+    };
+    let text = format_range(&label(sheet), Some(picked), Span::Cells);
+    Some(Target {
+        sheet,
+        area: picked,
+        span: Span::Cells,
+        text,
+        table: Some((pick, area, region.header_rows)),
+    })
 }
 
 /// The font's options checked (0.1's `_font_spec`).
@@ -667,10 +817,13 @@ fn number_format_checked(code: &str, problems: &mut Problems) -> Option<String> 
     Some(code.to_owned())
 }
 
-/// The column of the cell `like` names: its sheet as stored, and its number.
+/// The column `like` names (its cell's, or the whole column): its sheet as stored, and its number.
 struct LikeColumn {
     sheet: String,
     column: u32,
+    /// `like` named the whole column (`Stock!D:D`): its width goes onto every target's
+    /// columns, cells too (round 63, R3.3).
+    whole: bool,
 }
 
 /// The cell format of the cell `like` names (0.1's `_like`) and its column; `None`, its
@@ -681,18 +834,26 @@ fn like_of(
     like: &str,
     problems: &mut Problems,
 ) -> Result<Option<(u32, LikeColumn)>, ToolError> {
-    let cell = match parse_address(like) {
-        Ok(Address::Range(range)) if range.kind() == Kind::Cell => range,
+    let range = match parse_address(like) {
+        Ok(Address::Range(range))
+            if range.kind() == Kind::Cell
+                || (range.span() == Span::Columns && range.area().first.column == range.area().last.column) =>
+        {
+            range
+        }
         _ => {
             problems.add(
                 "bad_format",
                 "like",
-                format!("one cell with its sheet, as Stock!D2, not {}", repr_str(like)),
+                format!(
+                    "one cell with its sheet, as Stock!D2, or one whole column, as Stock!D:D (its format and width), not {}",
+                    repr_str(like)
+                ),
             );
             return Ok(None);
         }
     };
-    let Ok(sheet) = head.regions.sheet_of(head.book, cell.sheet()) else {
+    let Ok(sheet) = head.regions.sheet_of(head.book, range.sheet()) else {
         problems.add(
             "bad_format",
             "like",
@@ -704,11 +865,25 @@ fn like_of(
         problems.add("bad_format", "like", format!("{like} is not on a worksheet"));
         return Ok(None);
     }
-    let first = cell.area().first;
-    let style = writer.style(sheet.stored_name(), first, true).map_err(internal)?;
+    let first = range.area().first;
+    let whole = range.span() == Span::Columns;
+    let style = if whole {
+        // a whole column's own format (its `col style`), round 63 R3.3
+        writer
+            .columns(sheet.stored_name())
+            .map_err(internal)?
+            .get(first.column)
+            .into_iter()
+            .find(|(n, _)| n == "style")
+            .and_then(|(_, v)| v.trim().parse::<u32>().ok())
+            .unwrap_or(0)
+    } else {
+        writer.style(sheet.stored_name(), first, true).map_err(internal)?
+    };
     let column = LikeColumn {
         sheet: sheet.stored_name().to_owned(),
         column: first.column,
+        whole,
     };
     Ok(Some((style, column)))
 }

@@ -523,6 +523,15 @@ cursor for the rest. The ones a workbook meets:
 | `max_result_chars` | 24,000 | one result |
 | `max_list_items` | 50 | rows, matches, differences or problems on one page |
 | `max_datasets`, `max_dataset_cells` | 50, 50,000 | datasets in a session; values in one |
+| `max_cells_per_write` | 5,000 | cells one `xlsx_set_cells` or `xlsx_write_table` call writes |
+
+The model's defaults stay as they are; an application that writes large blocks itself raises
+`max_cells_per_write` for its own session (`toolbox.session(limits=Limits(max_cells_per_write=250_000))`),
+and the refusal of a call over it names the setting (`details.setting`, with `limit` and
+`given`). A write is all or nothing: every cell of a call is checked before any is written,
+so a call over the limit, or with one cell refused, leaves the workbook as it was. Writes
+sent in chunks stay all or nothing together in a `batch` with `atomic: true`: the first
+refused chunk refuses the batch, none of it kept.
 
 And the tools' own: `describe` targets about 3,000 tokens, or its `max_tokens` (1,000 to
 60,000: the whole catalogue, every region and column, when it fits), and names what it left
@@ -533,7 +542,8 @@ a tight catalogue leaves out detected regions only, and in the end gives a table
 range and rows alone. Each sheet's `widths` are the widths its columns are given, by run
 (`{"B:B": 42}`), in characters as `xlsx_format`'s `width` takes them (given back, the same
 width); `xlsx_format` with `like` on whole columns gives them the width of the
-cell's column too. `xlsx_read` gives 50 rows by default and at most 500, and `xlsx_read`
+cell's column too, and `like` naming a whole column (`Stock!D:D`) gives its format and width
+to every target's columns, cells too. `xlsx_read` gives 50 rows by default and at most 500, and `xlsx_read`
 and `xlsx_query` cut a cell's text at 2,000 characters unless `text_chars` says otherwise
 (`cut.text` names the cells, the longest one's length and the call that gives them in
 full, paged); `xlsx_derive` keeps

@@ -43,6 +43,14 @@ class Limits:
     max_list_items: int = 50
     max_images_per_call: int = 4
     max_image_edge: int = 2576
+    #: The cells one ``xlsx_set_cells`` or ``xlsx_write_table`` call writes at most.  5,000
+    #: is the model's default; an application writing large blocks itself may raise it (round
+    #: 63, R3.9).  A call over it, or with any cell refused, is refused whole: nothing is
+    #: written, so a write is never left half done.
+    max_cells_per_write: int = 5_000
+    #: The slides one ``render`` draws at most (a ``sheet`` tiles more into one image); 4 is
+    #: the model's default.
+    max_slides_per_render: int = 4
     #: Images a session may return in all, every round together; ``None``: no cap.  At
     #: 1280x720 px an image is about 1,200 tokens, so 40 is about 48,000 of context.
     image_budget: int | None = 40

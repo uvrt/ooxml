@@ -359,6 +359,10 @@ id = "xlsx-fit-shown-numfmt-2026-12-09"
 reason = "xlsx_format's fit takes a number's text from ooxml_numfmt's CellFormat::text inside 0.1's measured domain (the same text on 1400 cases made by the frozen 0.1, ooxml-sheets tests/data/fit-text-0.1.json), not a port of 0.1's shown_text; main's ruling, lane ph4-xf PR2"
 
 [[decision]]
+id = "xlsx-format-frictions-2026-12-12"
+reason = "xlsx_format (round 63, lane r63-xformat; main's approval 2026-12-12): `hide_rows: false` saves filter's criteria (filterMode, the name, a table's autoFilter) and hides or shows no row, the rows the criteria exclude listed as would_hide, as Excel shows such a file until Data > Reapply hides them (excel/observations/filter-excel.json criteria_not_applied_on_open, reapply_not_applied); targets take t:<table>, t:<table>/header (or [#Headers]) and t:<table>[Col] at the table's current range (a column its data cells, as Excel's Orders[Col]); `like` takes a whole column (Stock!D:D), its col style and width copied onto every target's columns, cell targets too: its definition gains hide_rows and the target and like texts change"
+
+[[decision]]
 id = "xlsx-format-merge-hidden-2026-12-11"
 reason = "xlsx_format takes `merge` and `hidden` (round 61, r61-merge): its definition gains them, and the refusal of a call that changes nothing names them among what to give"
 
@@ -405,6 +409,10 @@ reason = "a column inserted inside a table is named Column1 (the next free Colum
 [[decision]]
 id = "xlsx-rows-columns-2026-12-11"
 reason = "xlsx_rows_columns is a tool 0.1 did not have (its insert_rows, delete_rows, insert_columns and delete_columns, now one tool) and the xlsx_edit group's description names it; main's ruling (round 61, r61-rows), held by the committed specs"
+
+[[decision]]
+id = "xlsx-rows-columns-order-2026-12-12"
+reason = "xlsx_rows_columns move takes `order` (round 63, R3.6; main's approval 2026-12-12): lines' one span in a new order, done as Excel's one-line Cut + Insert Cut Cells moves in turn in one step (one undo), every reference following as those moves; and a delete that takes a merged area's first cell lists the value Excel drops there (merged_values_dropped; excel/observations/structure-excel.json delete_row_7, delete_rows_6_7, delete_column_B): its definition gains order"
 
 [[decision]]
 id = "xlsx-save-verify-net-2026-12-06"

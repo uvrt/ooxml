@@ -326,6 +326,14 @@ def main() -> int:
             one["after"] = read(got.saved)
         runs.append(one)
         print(json.dumps(one), flush=True)
+        # the same file, then Excel's Reapply: the rows the criteria exclude hidden (round 63,
+        # R3.1: what a file xlsx_format wrote with hide_rows false shows once reapplied)
+        got = excel.operate(unapplied(), ["reapply|Stock"], name="filter", script=oracle.FILTER_SCRIPT)
+        one = {"run": "reapply_not_applied", "steps": ["reapply|Stock"], "outcome": got.outcome}
+        if got.ok and got.saved is not None:
+            one["after"] = read(got.saved)
+        runs.append(one)
+        print(json.dumps(one), flush=True)
     observed["runs"] = runs
     inner = ",\n  ".join(json.dumps(r, ensure_ascii=False) for r in runs)
     head = ",\n".join(f" {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in observed.items()

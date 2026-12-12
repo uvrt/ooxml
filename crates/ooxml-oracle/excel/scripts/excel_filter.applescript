@@ -15,6 +15,8 @@
 --                                    days as Excel's {2, day, 2, day} list (level 2: a day)
 --   off|Stock                        autofilter mode false: the filter off
 --   showall|Stock                    show all data: the criteria cleared, the buttons kept
+--   reapply|Stock                    apply filter: the sheet's criteria applied again (Data >
+--                                    Reapply), hiding the rows they exclude
 -- A table's filter is set on the table's range.  Prints "done" when every step ran and the
 -- workbook was saved as <out.xlsx>; "error <n>: ..." when Excel refused one (nothing saved).
 -- Opening and saving are as excel_resave.applescript does them.
@@ -79,6 +81,8 @@ on run argv
 						autofilter range r field ((item 4 of p) as integer) operator filter by value criteria2 crit
 					else if k is "off" then
 						set autofilter mode of ws to false
+					else if k is "reapply" then
+						apply filter (autofilter object of ws)
 					else if k is "showall" then
 						show all data ws
 					else
