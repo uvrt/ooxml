@@ -455,6 +455,10 @@ id = "xlsx-workbook-properties-2026-12-11"
 reason = "set_properties serves workbooks (title, author, subject; custom properties typed text, number, bool or date, none removing one; refresh_pivots) through the one core-and-custom writer of ooxml-opc that decks use, and describe gives a workbook's properties as a deck's describe does; language is refused (a workbook has no editing language); 0.1 offered no set_properties for workbooks; round 61 #10"
 
 [[decision]]
+id = "xlsx-write-cap-setting-2026-12-12"
+reason = "a write's cell cap refusal (xlsx_set_cells, xlsx_write_table) names the cells given, the limit and the setting that raises it (max_cells_per_write in the toolbox's limits; round 63, R3.9, the user's ruling 2026-12-12), where 0.1's refusal carried none of them; the model-facing default stays 5,000"
+
+[[decision]]
 id = "xlsx-write-from-stale-warning-2026-12-10"
 reason = "xlsx_write_table from: d:<id> warns when the dataset is stale, the session's dataset warning that 0.1's other `from` tools give; 0.1 missed it because xlsx_write_table did not declare its datasets; main's ruling (E5-4d)"
 
