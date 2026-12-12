@@ -393,33 +393,7 @@ pub(super) fn data_join(
     }
     let found = join(sides.0, sides.1, &spec, call.scan()).map_err(failed)?;
 
-    let mut data = join_head(&found, (&left, ltable), (&right, rtable));
-    let room = budget(call.limits).saturating_sub(size(&Value::Object(data.clone())) + 80);
-    let text_chars = usize::try_from(TEXT_CHARS).unwrap_or(usize::MAX);
-    let joined = found.rows.iter().zip(&found.cells).map(|((l, r), cells)| {
-        let mut cut_here = 0;
-        let row: Value = cells.iter().map(|c| cell(c, text_chars, &mut cut_here)).collect();
-        let at = Value::from(vec![Value::from(l + 1), r.map_or(Value::Null, |r| Value::from(r + 1))]);
-        (row, at, cut_here)
-    });
-    let (taken, by_chars) = fitting(joined, room, |(v, at, _)| size(v) + size(at) + 4);
-    let texts = taken.iter().map(|(_, _, n)| n).sum();
-    let page = Page {
-        cursor: &cursor,
-        start,
-        shown: taken.len() as u64,
-        total: found.total,
-        by_chars,
-        texts,
-    };
-    let (rows, at): (Vec<Value>, Vec<Value>) = taken.into_iter().map(|(v, a, _)| (v, a)).unzip();
-    data.insert("rows".into(), Value::from(rows));
-    data.insert("at".into(), Value::from(at));
-    let summary = format!(
-        "{} of {} joined rows of {} {ltable} and {} {rtable}",
-        page.shown, found.total, left.export, right.export
-    );
-    let mut done_ = paged(data, &page, summary);
+    let (mut done_, texts) = rows_reply(&found, call, (&left, ltable), (&right, rtable), (&cursor, start));
     if let Some(keep) = super::keep::wanted(call, args.id.as_deref())? {
         let rows = keep.rows(found.columns.len(), found.total, args.limit)?;
         let all = if start == 0 && found.rows.len() >= rows {
@@ -497,6 +471,44 @@ fn join_groups(
         keep.joined_groups(&mut done_, (left, ltable), (right, rtable), (&all, spec))?;
     }
     done(done_)
+}
+
+/// A join's page of rows: the head, the rows and each row's place in each table (`at`),
+/// within the reply's budget; and the texts it cut.
+fn rows_reply(
+    found: &Joined,
+    call: &Call<'_>,
+    (left, ltable): (&Opened, &str),
+    (right, rtable): (&Opened, &str),
+    (cursor, start): (&Cursor, u64),
+) -> (ooxml_tools::Done<Value>, usize) {
+    let mut data = join_head(found, (left, ltable), (right, rtable));
+    let room = budget(call.limits).saturating_sub(size(&Value::Object(data.clone())) + 80);
+    let text_chars = usize::try_from(TEXT_CHARS).unwrap_or(usize::MAX);
+    let joined = found.rows.iter().zip(&found.cells).map(|((l, r), cells)| {
+        let mut cut_here = 0;
+        let row: Value = cells.iter().map(|c| cell(c, text_chars, &mut cut_here)).collect();
+        let at = Value::from(vec![Value::from(l + 1), r.map_or(Value::Null, |r| Value::from(r + 1))]);
+        (row, at, cut_here)
+    });
+    let (taken, by_chars) = fitting(joined, room, |(v, at, _)| size(v) + size(at) + 4);
+    let texts = taken.iter().map(|(_, _, n)| n).sum();
+    let page = Page {
+        cursor,
+        start,
+        shown: taken.len() as u64,
+        total: found.total,
+        by_chars,
+        texts,
+    };
+    let (rows, at): (Vec<Value>, Vec<Value>) = taken.into_iter().map(|(v, a, _)| (v, a)).unzip();
+    data.insert("rows".into(), Value::from(rows));
+    data.insert("at".into(), Value::from(at));
+    let summary = format!(
+        "{} of {} joined rows of {} {ltable} and {} {rtable}",
+        page.shown, found.total, left.export, right.export
+    );
+    (paged(data, &page, summary), texts)
 }
 
 /// A grouped join's reply: data_group's, `from` both sides and `on` beside.
