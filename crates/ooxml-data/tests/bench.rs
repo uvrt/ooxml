@@ -432,6 +432,7 @@ fn cells_growth(scratch: &Scratch) {
         return;
     };
     bench("cells_peak_growth_mb", many - few, "MB", Some(CELLS_GROWTH_MB));
+    assert!(few > 0.0 && many > 0.0);
     assert!(
         many - few <= CELLS_GROWTH_MB,
         "the cells import's peak grew from {few} MB at {CELLS_FEW_ROWS} rows to {many} MB at {CELLS_ROWS}"
@@ -562,7 +563,12 @@ fn cells_child() {
     };
     let dir = std::path::PathBuf::from(dir);
     let rows = std::env::var(CELLS_ROWS_VAR).map_or(CELLS_ROWS, |r| r.parse().unwrap());
-    let cache = ooxml_data::CacheDir::new(dir.join(format!("cells-{rows}")), Limits::default()).unwrap();
+    // A cache of its own: each run builds, never reuses another run's store.
+    let cache = ooxml_data::CacheDir::new(
+        dir.join(format!("cells-{rows}-{}", std::process::id())),
+        Limits::default(),
+    )
+    .unwrap();
     let csv = ooxml_data::Import::new(ooxml_data::Format::Csv);
     let (start, cpu) = (Instant::now(), cpu_s());
     let imported = cache.import_path(&dir.join(format!("cells-{rows}.csv")), &csv).unwrap();
