@@ -3,6 +3,97 @@
 ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python module
 `ooxml_core`. Its version is the `crates/python` crate's.
 
+## 0.13.4 -- v2026.12.13
+
+### Added
+
+- Decks: `ppt_set_shape` `fill` takes an image blob (`"b2"`), which gives the shape a picture fill (round 63, R4). A shape that already has a picture fill keeps its stretch or tile and its crop. `ppt_add_picture` with `target` on a plain shape (not a picture, not a placeholder) does the same, with a warning.
+- `ppt_read_slides` geometry gives `ole: true` on an OLE frame, `media` on a picture that only its `p14:media` makes play, `mode` (`stretch` or `tile`) on a picture fill, a table's `cells` (at most 50 rows × 20 columns and 200 characters a cell, with what was cut in `cells_cut`), and per shape the `faces` its text asks for (latin, east_asian, complex, bullet), each `installed`, `substituted: <face>` or `missing` as this server draws it (round 63, R4 and R5).
+- `render` warns once for each face its slides ask for that the server does not have (round 63, R5).
+
+- `xlsx_format`: `hide_rows: false` saves `filter`'s criteria without hiding or showing any row (the rows they exclude listed as `would_hide`; Excel shows them until Data > Reapply, measured); targets take a table's cells at its current range, `t:Orders`, `t:Orders/header` (or `[#Headers]`) and `t:Orders[Qty]` (the column's data cells); `like` takes a whole column (`Stock!D:D`), whose format and width go onto every target's columns, cell targets too.
+- `xlsx_rows_columns`: `order` puts the span `lines` names in a new order in one move (`lines: "A:C", order: ["C", "A", "B"]`), one undo step, every reference following as Excel's single moves; a delete that takes a merged area's first cell lists the value Excel drops there (`merged_values_dropped`).
+- The cells one `xlsx_set_cells` or `xlsx_write_table` call writes are the session's `Limits.max_cells_per_write` (5,000 by default); `Limits.max_pages_per_render` (4) is read by the host too.
+
+- `xlsx_read` of a range, whole columns or rows lists, on its first page, the cells past the
+  values (the used range) inside the range asked for that hold a note or link asked for
+  (`annotated`, at most 100, the rest counted in `cut.annotated`), and with `merges` the
+  merged areas there (round 63, R2).
+- `describe` gives each sheet's AutoFilter (`autofilter`, `filtered` while it has criteria), a
+  table's own (`autofilter: false` for a table without one, `filtered`), and a protected
+  sheet's `allow` list in `xlsx_manage_sheets protect`'s words, with `password: true` where it
+  has one; never the hash (round 63, R2, R3.4).
+- `HostSession::read_cells`: every cell of a workbook target, whole, over `xlsx_read`'s pages,
+  one version's (round 63, R3.7).
+- Every workbook tool's `details.code` refusal reasons are listed in one place
+  (`ooxml_tools_sheets::codes`), checked in debug builds (round 63, R3.10).
+
+- `data_open` takes `delimiter` (`,`, `;`, `|` or `tab`) over the one found, and `|` is found
+  among the delimiters (round 64 D1).
+
+- `data_join` counts parents by their children in one call (round 64, D2): `right_where`
+  filters the right's rows before they join (a left join keeps every left row, matched only
+  with the rows that pass), `kind: "anti"` gives the left rows without a match, and
+  `group_by` and `measures` group the joined rows as `data_group` does, with paging, caps and
+  `id` (each kept group sourced at its joined rows). An anti join's `where` on a right column
+  is read as `right_where`, with a note.
+- `count_distinct` is a measure of `data_group` and `data_join` (`distinct` read as it).
+- `HostSession::with_tools`: the tools the application sends the session's model; a refusal
+  names another tool as its way out only where the session offers it
+  (`HostSession::offered`, `ooxml_tools::offered::Offered`). A data tool's refusal of a
+  dataset named where an export goes names `xlsx_read`/`xlsx_derive` only where they are
+  offered; with the data tools alone, its way out is the data call that kept the dataset.
+
+- The data tools' kept datasets record the SHA-256 the application registered a file with as
+  `registered_key` in their provenance (a zip's key for its members; `right.registered_key` for
+  a join's other export), and `data_open` lists it on each export entry. It is left out where no
+  key was registered (round 64, F3).
+- `ooxml_data::locales::KNOWN` and `LANGUAGES`: the locale tags whose decimal mark, grouping
+  mark and date order the data tools know (CLDR 47), public; `data_locales()` and
+  `data_languages()` give them to the Python facade (round 64, F2).
+
+### Changed
+
+- Deleting a shape (`ppt_arrange delete`) also removes the slide's animations and media timing that target it, as PowerPoint does; a deck left with timing that targets a deleted shape opens in PowerPoint only after a repair. Replacing the image of a video or sound picture (`ppt_add_picture target`) makes it a still picture: its media and timing go, and so do the media parts nothing else uses.
+- `render`'s cap on slides per call is `max_pages_per_render` (default 4). The refusal carries `limit`, `given` and `setting`.
+
+- **A table, chart or reference from a workbook serves saved values Excel may recalculate**
+  (round 63, R1). Word's `word_insert_markdown` and `word_edit_table` `from`, a deck's
+  `ppt_add_table` and `edit_chart` `from`, and a text's references no longer refuse a workbook
+  region with `stale_saved_values` when a formula's saved value is unverified (a workbook the
+  tools wrote, one in manual calculation, one asking for a full calculation, one another
+  application saved). They place the saved values, as `xlsx_read` serves them. A formula with no
+  saved value is placed blank. The reply warns once per source: how many cells by state, as
+  `xlsx_read` marks each (`invalidated`, `cached_unverified`, `absent`), the first 10 cells and
+  how many more, and the `xlsx_read` that shows each cell's state. Nothing is marked in the
+  document. Values are still never recalculated.
+
+- The eight data tool definitions say each thing once: nested fields whose name says it
+  carry no description, the export notation is given in `data_open` only, and the paging, table,
+  filter and keeping wording is shorter. No field or default changed (round 64, F6).
+- An export's `key` is documented: it is the store's content key, the BLAKE3 hash of how the
+  export was read and of its bytes as read. It is neither the registered name nor the file's
+  SHA-256 (round 64, F3).
+
+### Fixed
+
+- **A `;` export with decimal commas keeps its header when one record has an extra field**
+  (data tools, round 64 D1). The delimiter is decided on the header and the records together:
+  a count that holds for the header and every record but a few (the extras kept in `extra_rows`)
+  beats one that holds only once the header is passed over, as decimal commas give `,`. A close
+  call is warned of, naming both delimiters and the `data_open` call with `delimiter` that reads
+  it the other way. The import rules move to version 8, so every export is read again once.
+- A text column's `date_order` and `decimal` are given only as its values that read as a type
+  settle them, or as the caller fixed them, each with its `_by`; a day-first column with a
+  placeholder no longer says `mdy` (round 64 D3).
+- Lines passed over above the header are given whole up to 200 characters; a longer one is cut
+  there and ends in `…` (was 40 characters, unmarked; round 64 F4).
+- A file whose name says no format (none, or only `.zst`) is typed by its content, decompressed
+  first: JSON in an extensionless `.zst` reads as JSON. When the name says one format and the
+  content starts as the other, the name decides and a warning says so (round 64 F5).
+- "opened with the default readings" is said once per export per session, again only after a
+  `data_open` read it otherwise (round 64 F7).
+
 ## 0.13.3 -- v2026.12.12
 
 ### Added

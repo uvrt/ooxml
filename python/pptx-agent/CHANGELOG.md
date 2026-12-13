@@ -5,6 +5,22 @@ pptx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail.
 
+## 0.2.3 -- v2026.12.13
+
+### Added
+
+- Picture fills from an image blob (`ppt_set_shape fill: "b2"`); OLE frames, media, picture fill modes, table cell texts and each shape's faces (installed, substituted, missing) in `ppt_read_slides` geometry; a `render` warning for each missing face (round 63).
+
+### Changed
+
+- A deck's table or chart `from` a workbook region places formula values Excel may recalculate
+  instead of refusing them with `stale_saved_values`, warning once with the cells by state, as
+  xlsx-agent 0.1 placed them (round 63, R1).
+
+- `ppt_add_picture` with `target` on a plain shape (not a picture, not a placeholder) gives it a picture fill, with a warning, instead of refusing. On a video or sound picture it makes a still picture: its media and timing go, and so do the media parts nothing else uses (round 63).
+- Deleting a shape (`ppt_arrange delete`) also removes the slide's animations and media timing that target it, as PowerPoint does (round 63).
+- `render`'s cap on slides per call is the session's `Limits.max_pages_per_render` (4 by default), which an application may raise; the refusal carries `limit`, `given` and `setting` (round 63).
+
 ## 0.2.2 -- v2026.12.12
 
 ### Changed
