@@ -4,6 +4,39 @@ Versions are those in `pyproject.toml`; none is published to PyPI yet. Each vers
 reaches `main` is tagged `v<version>` on the commit that brought it, from 0.62.0; the
 earlier ones were never tagged.
 
+## 0.130.4 -- v2026.12.13
+
+### Added
+
+- Decks: picture fills from image blobs, plus media, OLE, table cell and face facts in `ppt_read_slides` geometry. `render` uses `Limits.max_pages_per_render` as its slide cap (round 63).
+
+- `Limits.max_cells_per_write` (5,000) and `Limits.max_pages_per_render` (4): the model's defaults, which an application's session may raise. A write over the limit, or with any cell refused, is refused whole: nothing is written.
+
+- `data_open` takes `delimiter` (`,`, `;`, `|` or `tab`) over the one found, and `|` is found
+  among the delimiters (round 64 D1).
+
+- `Toolbox.session(tools=...)`: what the application sends the session's model (names,
+  `Tool` objects or definitions, read as `system_prompt(tools=...)` reads them), so that a
+  refusal on the Rust host names no other tool as its way out; a data-only agent is no
+  longer pointed at `xlsx_read` or `xlsx_derive` (round 64, D2).
+
+- `ooxml_edit.tools.data.PROMPT`: the data tools' system-prompt fragment. It covers registered
+  names and zip members, tables and child tables, readings, `text_because` and `blank_values`,
+  opening again with `read` or `delimiter`, `data_join`'s `right_where`, `anti`, `group_by` and
+  measures, paging and keeping with `id`. `Toolbox.system_prompt` adds it
+  wherever a data tool is offered (round 64, F1).
+- `ooxml_edit.tools.data.LOCALES` (`DataLocale(tag, decimal, group, date_order)` each) and
+  `LANGUAGES`: the locale tags the data tools know by their tag alone, taken from the Rust
+  table (round 64, F2).
+
+### Changed
+
+- `Toolbox.system_prompt` follows the tools offered. A format's fragment (the Excel workbook
+  one, say) and the shared fragment's lines about documents, checks, renders and saving now
+  come only where one of the format's own tools is offered (shared tools such as `describe`
+  do not count). An agent of the data tools alone gets `prompts.GENERAL` and the data fragment
+  instead. A toolbox with a format's tools gets the same prompt as before (round 64, F1).
+
 ## 0.130.3 -- v2026.12.12
 
 ### Added

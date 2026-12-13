@@ -5,6 +5,50 @@ reaches `main` is tagged `v<version>`, from 0.1.1, the first tagged. [`ROADMAP.m
 has the detail of every milestone. Why each dependency is needed at its version:
 [Dependencies](#dependencies), at the end.
 
+## 0.2.3 -- v2026.12.13
+
+### Added
+
+- `xlsx_agent.tools.read_cells(session, doc, target, **options)`: the application's whole read
+  of a workbook's cells, `xlsx_read`'s pages followed in the host and long texts joined.
+- SUPPORTED.md lists each workbook tool's stable `details.code` refusal reasons; the README
+  describes `read_cells` and what `xlsx_read` gives past the values (round 63).
+
+- `data_open` (in `DATA_TOOLS`) takes `delimiter` (`,`, `;`, `|` or `tab`) over the one found
+  (round 64 D1).
+
+- The tools' README and SUPPORTED.md describe `data_join`'s counting over a parent and its
+  children (`right_where`, `kind: "anti"`, `group_by` and `measures`, `count_distinct`) and
+  `toolbox.session(tools=sent)`, which keeps a refusal from naming a tool the session does not
+  offer (round 64, D2).
+
+- `xlsx_format` `hide_rows: false` saves a filter's criteria without hiding or showing a row, and lists the rows they exclude as `would_hide` (Excel shows them until Data > Reapply). Its targets take a table's cells at its current range (`t:Orders`, `t:Orders/header` or `[#Headers]`, `t:Orders[Qty]`), and `like` takes a whole column (`Stock!D:D`), whose format and width go onto every target's columns (round 63).
+- `xlsx_rows_columns` `move` takes `order` (`lines: "A:C", order: ["C", "A", "B"]`): a new order in one call and one undo step. A delete that takes a merged area's first cell lists the value Excel drops there as `merged_values_dropped` (round 63).
+- `xlsx_read` of a range, whole columns or rows lists, on its first page, the cells past the values that hold a note or link asked for (`annotated`), and with `merges` the merged areas there. `describe` gives each sheet's and table's AutoFilter (`autofilter`, `filtered`) and a protected sheet's `allow` list, with `password: true` where it has one (round 63).
+- `data_join` counts parents by their children in one call: `right_where` filters the right's rows before they join, `kind: "anti"` gives the left rows without a match, and `group_by` and `measures` group the joined rows as `data_group` does. `count_distinct` is a measure of `data_group` and `data_join` (round 64).
+- `toolbox.session(tools=sent)`, optional: the tools the application sends the model, so that a refusal names no tool the session does not offer (round 64).
+- `ooxml_edit.tools.data.LOCALES` and `LANGUAGES`, the locale tags the data tools know, and `registered_key` (the SHA-256 the application registered a file with) in `data_open`'s export entries and kept datasets' provenance (round 64).
+
+### Changed
+
+- The tools README says how an application raises the cells one write holds (`Limits.max_cells_per_write`) and that a refused write, or an `atomic` batch of writes, leaves nothing half written.
+
+- The tools README's data exports section says which key is which. A reply's `key` is the
+  store's content key (BLAKE3 of how the export was read and of its bytes). `registered_key` is
+  the SHA-256 the application registered the file with. The section also covers the system
+  prompt following the tools offered, the known locale tags, and the data tools' definition
+  cost after round 64's trim.
+
+- **The eight data tool definitions cost about 3,220 estimated tokens, up from 3,183 at v2026.12.12, and 2,710 o200k tokens as compact JSON (4,510 with `json.dumps(indent=2)`), up from 2,646 (4,293).** `data_join`'s counting (+242) and `data_open`'s `delimiter` add to them; the definitions' wording is otherwise shorter, saying each thing once. `xlsx_format` (+58) and `xlsx_rows_columns` (+40) cost 98 o200k tokens more.
+- Every export's store is built again once, on its first open after this release: the import rules moved to version 8.
+- `system_prompt(tools=...)` follows the tools sent: the Excel workbook fragment and the lines about documents, checks, renders and saving come only with a workbook tool, and the data tools get their own fragment (`ooxml_edit.tools.data.PROMPT`). A data-only agent no longer gets the workbook prompt (round 64).
+- The cells one `xlsx_set_cells` or `xlsx_write_table` call writes are the session's `Limits.max_cells_per_write` (5,000 by default), which an application may raise; the refusal carries `limit`, `given` and `setting` (round 63).
+
+### Fixed
+
+- A `;` export with decimal commas keeps its header when one record has an extra field: the delimiter is decided on the header and the records together, a close call is warned of with the `data_open` call (`delimiter`) that reads it the other way, and `|` is found (round 64).
+- A text column gives `date_order` and `decimal` only as its values settle them, each with its `_by`. Skipped lines above the header are given whole up to 200 characters. A `.zst` or extensionless file is typed by its decompressed content. "opened with the default readings" is said once per export (round 64).
+
 ## 0.2.2 -- v2026.12.12
 
 ### Changed

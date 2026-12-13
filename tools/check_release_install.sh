@@ -17,7 +17,9 @@
 # third-party dependencies from PyPI.  xlsx-agent's environment also runs its opt-in data
 # tools (DATA_TOOLS, ooxml_edit.tools.data): describe with no document, data_open and
 # data_query of a made-up CSV registered with its key, then, in a new toolbox with the file
-# gone, the keyed reopen from the stores.
+# gone, the keyed reopen from the stores; a made-up ';' CSV with decimal commas and one record
+# with an extra field (read with ';'), a data_join anti with group_by, and the data-only system
+# prompt (no workbook lines); and xlsx_agent.tools.read_cells of a made-up workbook.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -91,8 +93,8 @@ PY
 import hashlib, sys
 from pathlib import Path
 from ooxml_edit.tools import Toolbox
-from ooxml_edit.tools.data import TOOLS as DATA
-from xlsx_agent.tools import DATA_TOOLS, FORMAT, GROUPS, TOOLS
+from ooxml_edit.tools.data import PROMPT, TOOLS as DATA
+from xlsx_agent.tools import DATA_TOOLS, FORMAT, GROUPS, NEW_DOCUMENT, PROMPT as WORKBOOK, TOOLS, read_cells
 folder = Path(sys.argv[1])
 csv = folder / "made-up.csv"
 key = hashlib.sha256(csv.read_bytes()).hexdigest()
@@ -115,8 +117,46 @@ with Toolbox([*TOOLS, *DATA_TOOLS], formats=[FORMAT], groups=GROUPS, workers=0, 
     session.register_data("made-up.csv", csv, key=key)
     reopened = box.dispatch(session, "data_open", {"export": "made-up.csv"})
     assert reopened.ok and reopened.data["exports"][0]["tables"][0]["rows"] == 3, reopened.to_json()
+# a ';' export with decimal commas and one record with an extra field keeps its header (round 64)
+(folder / "semi.csv").write_text("region;amount;share\nNorth;10,5;0,25\nSouth;20,75;0,5\n"
+                                 "East;3,25;0,125;extra\nWest;4,5;0,75\n", encoding="utf-8")
+users = "user_id,dept,enabled\n1,sales,true\n2,sales,true\n3,ops,true\n4,ops,false\n5,hr,true\n"
+(folder / "users.csv").write_text(users, encoding="utf-8")
+(folder / "methods.csv").write_text("user_id,method\n1,fido2\n2,password\n3,fido2\n4,password\n",
+                                    encoding="utf-8")
+with Toolbox(DATA_TOOLS, formats=[FORMAT], workers=0, data_dir=folder / "stores") as box:
+    prompt = box.system_prompt(tools=[tool.name for tool in DATA_TOOLS])
+    assert PROMPT.strip() in prompt and WORKBOOK.strip() not in prompt and "Excel" not in prompt, prompt
+    session = box.session(tools=[tool.name for tool in DATA_TOOLS])
+    for name in ("semi.csv", "users.csv", "methods.csv"):
+        session.register_data(name, folder / name)
+    semi = box.dispatch(session, "data_open", {"export": "semi.csv"})
+    entry = semi.to_json()["data"]["exports"][0]
+    table = entry["tables"][0]
+    assert semi.ok and entry["delimiter"] == ";" and table["rows"] == 4, semi.to_json()
+    assert table["columns"][:3] == ["region", "amount", "share"], semi.to_json()
+    assert table["types"][1:3] == ["float", "float"] and entry["extra_rows"] == 1, semi.to_json()
+    counted = box.dispatch(session, "data_join", {
+        "left": "users.csv", "right": "methods.csv", "on": "user_id", "kind": "anti",
+        "right_where": {"column": "method", "op": "eq", "value": "fido2"},
+        "where": {"column": "enabled", "op": "is_true"}, "group_by": "dept", "sort": {"column": "dept"}})
+    assert counted.ok and counted.data["rows"] == [["hr", 1], ["sales", 1]], counted.to_json()
 print("  data tools ok:", len(DATA_TOOLS), "tools; describe with no document, data_open and data_query",
-      "of a made-up CSV, and its keyed reopen with the file gone")
+      "of a made-up CSV, its keyed reopen with the file gone, a ';' CSV with decimal commas and an",
+      "extra field, an anti join counted by group, and the data-only prompt")
+# the application's whole read of a made-up workbook's cells (round 63)
+with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0) as box:
+    session = box.session()
+    made = box.dispatch(session, "new_document", {"kind": "xlsx", "name": "made-up.xlsx"})
+    assert made.ok, made.to_json()
+    cells = [{"address": "Sheet1!A1", "text": "Item"}, {"address": "Sheet1!B1", "text": "Qty"},
+             {"address": "Sheet1!A2", "text": "Made-up A"}, {"address": "Sheet1!B2", "number": 3}]
+    wrote = box.dispatch(session, "xlsx_set_cells", {"doc": "d1", "cells": cells})
+    assert wrote.ok, wrote.to_json()
+    whole = read_cells(session, "d1", "Sheet1!A1:B2")
+    values = [[cell["v"] for cell in row] for row in whole["data"]["rows"]]
+    assert values == [["Item", "Qty"], ["Made-up A", 3]], whole
+print("  read_cells ok: the whole cells of a made-up workbook")
 PY
   fi
 done
