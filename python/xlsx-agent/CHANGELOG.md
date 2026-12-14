@@ -5,6 +5,20 @@ reaches `main` is tagged `v<version>`, from 0.1.1, the first tagged. [`ROADMAP.m
 has the detail of every milestone. Why each dependency is needed at its version:
 [Dependencies](#dependencies), at the end.
 
+## 0.2.4 -- v2026.12.14
+
+### Changed
+
+- The tools README lists `max_field_bytes` (2 MiB), the bytes of one field of a data export
+  that an application may raise or lower (round 65 L1).
+- A long field no longer refuses its whole export: a CSV field or JSON value is read whole up to
+  `Limits.max_field_bytes`, now 2 MiB (was 32 KiB). Past it, the export is refused with the
+  field's whole length, and the refusal's details give `limit`, `given`, `setting`, `record` and
+  `column` (round 65 L1).
+- A text cut in a data tool's reply ends with `…`, and `data_query`'s `cut.long` lists up to 5
+  cut texts as `[row, column, whole length in characters]`. A row longer than the reply's budget
+  has its texts cut to fit, where it used to be given whole (round 65 L1).
+
 ## 0.2.3 -- v2026.12.13
 
 ### Added

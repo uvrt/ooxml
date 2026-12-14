@@ -5,6 +5,12 @@ pptx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail.
 
+## 0.2.4 -- v2026.12.14
+
+### Fixed
+
+- A deck's `refresh` names only shapes, slides, layouts and masters in `blocks` and in each handed-back step's `blocks`, by the changes feed's addresses (`<sldId>.<local>`, `s:<sldId>`, `L<n>`, `M<n>`). A slide or layout taken whole is `s:<sldId>` or `L<n>` where it used to be its part name, and a changed package part (`docProps/app.xml`, a theme) is listed in `parts` only. A deck saved again with no edit gives `changed: false` and `blocks: []` (round 65, P1).
+
 ## 0.2.3 -- v2026.12.13
 
 ### Added

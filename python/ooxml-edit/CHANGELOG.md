@@ -4,6 +4,18 @@ Versions are those in `pyproject.toml`; none is published to PyPI yet. Each vers
 reaches `main` is tagged `v<version>` on the commit that brought it, from 0.62.0; the
 earlier ones were never tagged.
 
+## 0.130.5 -- v2026.12.14
+
+### Added
+
+- `Limits.max_field_bytes` (2 MiB): the bytes of one field of a data export, read whole up to
+  it. An export with a longer field is refused with its whole length, record and column, and
+  the refusal names this setting (round 65 L1).
+
+### Fixed
+
+- Decks: `HostedSession.refresh` answers `blocks` with only shapes and slides (by the changes feed's addresses), and package parts in `parts`. A deck saved again with no edit gives `blocks: []` (round 65, P1).
+
 ## 0.130.4 -- v2026.12.13
 
 ### Added

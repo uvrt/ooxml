@@ -19,7 +19,10 @@
 # data_query of a made-up CSV registered with its key, then, in a new toolbox with the file
 # gone, the keyed reopen from the stores; a made-up ';' CSV with decimal commas and one record
 # with an extra field (read with ';'), a data_join anti with group_by, and the data-only system
-# prompt (no workbook lines); and xlsx_agent.tools.read_cells of a made-up workbook.
+# prompt (no workbook lines); a made-up CSV with one ~33 KB field read back whole, and refused
+# with its whole length, record and column under a lowered Limits.max_field_bytes; and
+# xlsx_agent.tools.read_cells of a made-up workbook.  pptx-agent's environment saves a new
+# deck and refreshes it with those bytes unedited: no change, no blocks.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -144,6 +147,27 @@ with Toolbox(DATA_TOOLS, formats=[FORMAT], workers=0, data_dir=folder / "stores"
 print("  data tools ok:", len(DATA_TOOLS), "tools; describe with no document, data_open and data_query",
       "of a made-up CSV, its keyed reopen with the file gone, a ';' CSV with decimal commas and an",
       "extra field, an anti join counted by group, and the data-only prompt")
+# one long field read whole up to Limits.max_field_bytes (2 MiB), refused past it (round 65)
+from ooxml_edit.tools.limits import Limits
+notes = ("made-up note " * 3_000)[:33_000]
+(folder / "long.csv").write_text(f"id,notes\n1,{notes}\n2,short\n", encoding="utf-8")
+assert Limits().max_field_bytes == 2 * 1024 * 1024, Limits()
+with Toolbox(DATA_TOOLS, formats=[FORMAT], workers=0, data_dir=folder / "long-stores",
+             limits=Limits(max_result_chars=60_000)) as box:
+    session = box.session()
+    session.register_data("long.csv", folder / "long.csv")
+    whole = box.dispatch(session, "data_query", {"export": "long.csv", "text_chars": 40_000})
+    assert whole.ok and whole.data["rows"] == [[1, notes], [2, "short"]], str(whole.to_json())[:500]
+with Toolbox(DATA_TOOLS, formats=[FORMAT], workers=0, data_dir=folder / "low-stores",
+             limits=Limits(max_field_bytes=16_384)) as box:
+    session = box.session()
+    session.register_data("long.csv", folder / "long.csv")
+    refused = box.dispatch(session, "data_open", {"export": "long.csv"})
+    details = refused.error.details
+    assert not refused.ok and details["given"] == 33_000 and details["limit"] == 16_384, refused.to_json()
+    assert (details["setting"], details["record"], details["column"]) == ("max_field_bytes", 1, "notes"), details
+print("  long field ok: 33,000 bytes read back whole; refused under max_field_bytes 16,384 with its",
+      "whole length, record and column")
 # the application's whole read of a made-up workbook's cells (round 63)
 with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0) as box:
     session = box.session()
@@ -157,6 +181,24 @@ with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0)
     values = [[cell["v"] for cell in row] for row in whole["data"]["rows"]]
     assert values == [["Item", "Qty"], ["Made-up A", 3]], whole
 print("  read_cells ok: the whole cells of a made-up workbook")
+PY
+  fi
+  # pptx-agent: our own save of a deck refreshed unedited is no change (round 65)
+  if [ "$agent" = pptx-agent ]; then
+    "$work/$agent/bin/python" - <<'PY'
+from ooxml_edit.tools import Toolbox
+from pptx_agent.tools import FORMAT, GROUPS, TOOLS
+with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
+    session = box.session()
+    made = box.dispatch(session, "new_document", {"kind": "pptx", "name": "made-up.pptx"})
+    assert made.ok, made.to_json()
+    doc = made.doc
+    added = box.dispatch(session, "ppt_add_slide", {"doc": doc})
+    assert added.ok, added.to_json()
+    base = session.changes(doc, pages=False)["token"]
+    came = session.refresh(doc, session.save(doc).data, base=base, editor="Made-up Editor")
+    assert came["changed"] is False and came["blocks"] == [] and came["parts"] == [], came
+print("  refresh ok: a deck saved and refreshed unedited gives no change and blocks []")
 PY
   fi
 done
