@@ -92,8 +92,8 @@ fn foreign(session: &Session, doc: &DocId, rng: &mut Rng) -> Option<((u64, u64),
             Err(error) => panic!("refresh on {base}: {error}"),
             Ok(done) => {
                 let back: Vec<u64> = done.handed_back.iter().map(|h| h.step).collect();
-                // (a shape's address names no part: `256.3`)
-                let by_shape = done.blocks.iter().any(|b| !b.contains('/'));
+                // (a shape's address: `256.3`; a slide's, `s:256`)
+                let by_shape = done.blocks.iter().any(|b| b.contains('.'));
                 let made = (done.changed || !back.is_empty()).then_some(((done.version, done.number), ()));
                 return made.map(|(at, ())| {
                     (

@@ -60,7 +60,7 @@ fn a_shape_both_changed_touches_and_another_shape_does_not() {
         &base,
         theirs(|x| x.replace("Authoring integration fixture", "their title")),
     );
-    assert_eq!(arrival.blocks(), vec!["256.1".to_owned()]);
+    assert_eq!(arrival.parts(), vec![SLIDE.to_owned()]);
     let content = DeckKey::Content(SLIDE.to_owned());
     // a writer of the title
     assert!(touches(
@@ -85,7 +85,7 @@ fn a_shape_both_changed_touches_and_another_shape_does_not() {
 fn their_background_touches_a_step_that_changed_the_members_only() {
     let base = DeckDoc::opened(opened());
     let arrival = Arrival::plan(&base, theirs(|x| x.replace("FFF7ED", "FF0000")));
-    assert_eq!(arrival.blocks(), vec![SLIDE.to_owned()]);
+    assert_eq!(arrival.parts(), vec![SLIDE.to_owned()]);
     let sheet = DeckKey::Sheet(SLIDE.to_owned());
     // a shape added here (the members and their order) meets a change outside them
     assert!(touches(&arrival, &step(vec![sheet.clone()], vec![sheet, shape("7")])));
@@ -100,7 +100,7 @@ fn a_shape_both_added_under_one_id_does_not_touch() {
         &base,
         theirs(|x| x.replace("</p:spTree>", &format!("{}</p:spTree>", added(7, "7")))),
     );
-    assert_eq!(arrival.blocks(), vec!["256.7".to_owned()]);
+    assert_eq!(arrival.parts(), vec![SLIDE.to_owned()]);
     let sheet = DeckKey::Sheet(SLIDE.to_owned());
     // ours added under the same id and stamp: two new shapes, both kept
     assert!(!touches(&arrival, &step(vec![sheet.clone()], vec![sheet, shape("7")])));
@@ -117,7 +117,7 @@ fn a_copy_powerpoint_made_comes_in_without_the_stamp() {
         theirs(|x| x.replace("</p:spTree>", &format!("{}{copy}</p:spTree>", added(7, "7")))),
     );
     // by shape: the copy is a shape of its own, by its id
-    assert_eq!(arrival.blocks(), vec!["256.9".to_owned()]);
+    assert_eq!(arrival.parts(), vec![SLIDE.to_owned()]);
 }
 
 /// Their slide's `commentRel` extension (a comment's bookkeeping) is not a change of the slide

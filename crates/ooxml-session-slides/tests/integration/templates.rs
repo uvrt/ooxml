@@ -121,7 +121,8 @@ fn layouts_both_added_to_one_master_are_both_kept_ours_renumbered() {
     assert_eq!(listed[2].0, 2_147_483_651);
     assert_eq!(listed[2].1, "ppt/slideLayouts/slideLayout3.xml");
     ids_unique(&package);
-    assert!(done.blocks.contains(&listed[2].1), "{:?}", done.blocks);
+    // named as the feed names layouts: theirs came (L2), ours renumbered (L3)
+    assert_eq!(done.blocks, ["L2", "L3"], "{:?}", done.blocks);
     // each layout relates to the master, the master to each
     let related = package.relationships(MASTER).unwrap();
     for (_, part, _) in &listed {
