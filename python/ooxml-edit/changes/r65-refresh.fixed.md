@@ -1,0 +1,1 @@
+- Decks: `HostedSession.refresh` answers `blocks` with only shapes and slides (by the changes feed's addresses), and package parts in `parts`. A deck saved again with no edit gives `blocks: []` (round 65, P1).

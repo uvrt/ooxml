@@ -156,8 +156,7 @@ pub(super) fn list_landed(tx: &mut Txn<'_, DeckDoc>, name: &str, on: &Package, f
 
 /// Each master and layout id of ours on `tx`'s head (an entry neither the base `on` nor theirs
 /// `from` lists) that another entry holds too, renumbered (`ooxml_slides::layout_list::clashing`):
-/// the presentation part written, each master's list by a patch of its sheet; the parts
-/// whose ids changed.
+/// the presentation part written, each master's list by a patch of its sheet.
 ///
 /// # Errors
 /// What the store or the package refused.
@@ -166,7 +165,7 @@ pub(super) fn ids_renumbered(
     presentation: &str,
     on: &Package,
     from: &Package,
-) -> Result<Vec<String>, Unlanded> {
+) -> Result<(), Unlanded> {
     let package = tx.doc().package().clone();
     let mut kept = BTreeSet::new();
     for side in [on, from] {
@@ -174,7 +173,7 @@ pub(super) fn ids_renumbered(
     }
     let clashes = clashing(&package, presentation, &kept).map_err(super::model)?;
     if clashes.is_empty() {
-        return Ok(Vec::new());
+        return Ok(());
     }
     // the clashes by the list that holds them
     let mut by_list: BTreeMap<(&str, &str), Vec<&Clash>> = BTreeMap::new();
@@ -218,9 +217,7 @@ pub(super) fn ids_renumbered(
             })?;
         }
     }
-    let mut parts: Vec<String> = clashes.into_iter().map(|c| c.target).collect();
-    parts.dedup();
-    Ok(parts)
+    Ok(())
 }
 
 /// The master and layout entries of `package` as (the part each names, its id).

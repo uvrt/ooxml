@@ -22,7 +22,8 @@
 //! - the review comments and their authors: by comment (phase 4 CF-D3, [`comments`]), each
 //!   slide whose threads changed wired again once; the `commentRel` extension a comment
 //!   writes in its slide is bookkeeping, never a change of the slide that meets ours;
-//! - `app.xml`: theirs, describing their slides ([`DeckChange::AppBase`]);
+//! - `app.xml`: theirs, describing their slides ([`DeckChange::AppBase`]), unless it is the
+//!   one our save of the base writes ([`app_as_saved`]): our own save coming back is no change;
 //! - the ids their parts hold: added to the ledger, so no draw here gives them again.
 //!
 //! A step of this session's since the base touches it ([`Arrival::touches`]) where it read or
@@ -97,10 +98,6 @@ pub(crate) struct Arrival {
     shaped: BTreeMap<String, ByShape>,
     /// Each part taken whole as a tree of its own (theirs, the stamps of copies dropped).
     unstamped: BTreeMap<String, Tree>,
-    /// Each slide part's `sldId`, in the base or theirs (for addresses and the ledger).
-    slide_ids: BTreeMap<String, u32>,
-    /// The addresses of the shapes of ours renumbered where it last landed.
-    renumbered: Vec<String>,
     /// Each comments or authors part theirs changed, added or removed, by kind.
     comments: BTreeMap<String, Kind>,
     /// What theirs changed in each, by comment.
@@ -192,6 +189,9 @@ impl Arrival {
             } else if name == presentation {
                 How::Presentation
             } else if app.as_deref() == Some(name.as_str()) {
+                if app_as_saved(base, &from, &name) {
+                    continue;
+                }
                 How::App
             } else if !on.has_part(&name) {
                 How::Added
@@ -231,8 +231,6 @@ impl Arrival {
             presentation_changed,
             shaped,
             unstamped,
-            slide_ids,
-            renumbered: Vec::new(),
             comments: comment_parts,
             comments_changed,
             templates,
@@ -248,44 +246,6 @@ impl Arrival {
                 }
             }
             self.whole.insert(part.to_owned());
-        }
-    }
-
-    /// What it changed, as blocks: each shape of a slide taken by shape by its address
-    /// (`<sldId>.<local>`; the slide's part where theirs changed it outside its shape tree),
-    /// the shapes of ours renumbered where it landed, and any other part by name.
-    pub(crate) fn blocks(&self) -> Vec<String> {
-        let mut out = Vec::new();
-        for (name, how) in &self.parts {
-            let Some(by) = self.shaped.get(name).filter(|_| *how == How::Shapes) else {
-                out.push(name.clone());
-                continue;
-            };
-            for key in &by.keys {
-                let block = match key {
-                    DeckKey::Shape { local, .. } => self.address(name, local),
-                    // (members added, removed or moved are named by their shapes)
-                    sheet if by.touched.contains(sheet) => name.clone(),
-                    _ => continue,
-                };
-                if !out.contains(&block) {
-                    out.push(block);
-                }
-            }
-        }
-        for block in &self.renumbered {
-            if !out.contains(block) {
-                out.push(block.clone());
-            }
-        }
-        out
-    }
-
-    /// The address of the shape `local` of the slide `part`.
-    fn address(&self, part: &str, local: &str) -> String {
-        match self.slide_ids.get(part) {
-            Some(id) => format!("{id}.{local}"),
-            None => part.to_owned(),
         }
     }
 
@@ -393,7 +353,6 @@ impl Arrival {
     /// What the store or the package refused.
     pub(crate) fn prepare(&mut self, tx: &mut Txn<'_, DeckDoc>, base: &DeckDoc) -> Result<(), Unlanded> {
         let on = base.package();
-        let mut renumbered = Vec::new();
         // ours moved out of the way first, the bookkeeping last, merged over the parts as they land
         for (name, how) in &self.parts {
             if *how == How::Added {
@@ -424,7 +383,7 @@ impl Arrival {
                     }
                     How::Added if here.is_some() => continue,
                     How::Shapes => {
-                        renumbered.extend(self.shapes_landed(tx, on, name, unchanged)?);
+                        self.shapes_landed(tx, on, name, unchanged)?;
                         continue;
                     }
                     How::Comments => continue,
@@ -465,32 +424,26 @@ impl Arrival {
                 tx.write(change)?;
             }
         }
-        self.bookkeeping_landed(tx, on, renumbered)
+        self.bookkeeping_landed(tx, on)
     }
 
     /// What follows once every part landed on `tx`'s head (`on`: the base's package): the
     /// master and layout ids of ours that clash renumbered, where theirs changed a layout, a
     /// master or the presentation; each slide whose comments changed wired again; the ids their
-    /// parts hold seen. `renumbered`: the addresses of the shapes of ours renumbered so far.
-    fn bookkeeping_landed(
-        &mut self,
-        tx: &mut Txn<'_, DeckDoc>,
-        on: &Package,
-        mut renumbered: Vec<String>,
-    ) -> Result<(), Unlanded> {
+    /// parts hold seen.
+    fn bookkeeping_landed(&mut self, tx: &mut Txn<'_, DeckDoc>, on: &Package) -> Result<(), Unlanded> {
         if self
             .parts
             .iter()
             .any(|(name, _)| self.templates.contains(name) || *name == self.presentation)
         {
-            renumbered.extend(templates::ids_renumbered(tx, &self.presentation, on, &self.from)?);
+            templates::ids_renumbered(tx, &self.presentation, on, &self.from)?;
         }
         comments::landed(tx, on, &self.from, &self.comments)?;
         let seen = self.ids();
         if !seen.is_empty() {
             tx.write(DeckChange::Seen(seen))?;
         }
-        self.renumbered = renumbered;
         Ok(())
     }
 
@@ -524,19 +477,19 @@ impl Arrival {
 
     /// The slide `name` taken by shape on `tx`'s head (`unchanged`: the part there is still
     /// the base's): their patches as they are, else moved past what changed here since, and
-    /// the shapes of ours that meet theirs renumbered (their addresses).
+    /// the shapes of ours that meet theirs renumbered.
     fn shapes_landed(
         &self,
         tx: &mut Txn<'_, DeckDoc>,
         on: &Package,
         name: &str,
         unchanged: bool,
-    ) -> Result<Vec<String>, Unlanded> {
+    ) -> Result<(), Unlanded> {
         let Some(by) = self.shaped.get(name) else {
-            return Ok(Vec::new());
+            return Ok(());
         };
         let Some(here) = tree(tx.doc().package(), name) else {
-            return Ok(Vec::new());
+            return Ok(());
         };
         // (a master's layout list, both sides', merges by layout after the rest)
         let listing = !unchanged && by.unlisted.is_some();
@@ -559,11 +512,10 @@ impl Arrival {
         if listing {
             templates::list_landed(tx, name, on, &self.from)?;
         }
-        if unchanged {
-            return Ok(Vec::new());
+        if !unchanged {
+            ours_renumbered(tx, name, by, &here)?;
         }
-        let renumbered = ours_renumbered(tx, name, by, &here)?;
-        Ok(renumbered.iter().map(|local| self.address(name, local)).collect())
+        Ok(())
     }
 
     /// A part of ours made since the base under the name of one theirs added (other bytes),
@@ -640,6 +592,22 @@ fn slide_ids(on: &Package, from: &Package) -> BTreeMap<String, u32> {
                 .collect::<Vec<_>>()
         })
         .collect()
+}
+
+/// Whether `from`'s `app.xml` (the part `app`) is the one our save of `base` writes. Our save
+/// brings `app.xml` up to date with the slides changed since the deck was opened
+/// ([`ooxml_slides::app::saved_with_app`]), while a version keeps the part as it was opened:
+/// the edits never touch it, so undo and redo stay exact. Our own save of a version coming
+/// back unedited so differs from that version in `app.xml`, and there only: no change of
+/// theirs. (A save in PowerPoint rewrites the part its own way, and that is theirs.)
+fn app_as_saved(base: &DeckDoc, from: &Package, app: &str) -> bool {
+    let (Ok(deck), Ok(opened)) = (Deck::read(base.package().clone()), Deck::read(base.app_base().clone())) else {
+        return false;
+    };
+    let Ok(saved) = ooxml_slides::app::saved_with_app(&deck, &opened) else {
+        return false;
+    };
+    matches!((saved.tree(app), from.tree(app)), (Ok(Some(ours)), Ok(Some(theirs))) if ours == theirs)
 }
 
 /// The layouts and masters of the deck `on`.
@@ -748,16 +716,16 @@ fn by_shape(name: &str, base: Option<Tree>, theirs: Option<Tree>) -> Taken {
 /// id -- renumbered on `tx`'s head as PowerPoint renumbers the later of two: the highest id
 /// the slide holds or the ledger has seen plus one, each in turn. Each keeps its own stamp
 /// (its address) unless theirs has that local id too, when it is stamped with its new id;
-/// the connectors of ours glued to it follow. Their local ids as they are now.
-fn ours_renumbered(tx: &mut Txn<'_, DeckDoc>, name: &str, by: &ByShape, here: &Tree) -> Result<Vec<String>, Unlanded> {
+/// the connectors of ours glued to it follow.
+fn ours_renumbered(tx: &mut Txn<'_, DeckDoc>, name: &str, by: &ByShape, here: &Tree) -> Result<(), Unlanded> {
     if by.added.is_empty() {
-        return Ok(Vec::new());
+        return Ok(());
     }
     let Some(merged) = tree(tx.doc().package(), name) else {
-        return Ok(Vec::new());
+        return Ok(());
     };
     let Some((path, members)) = sheet_patch::shape_tree(merged.root()) else {
-        return Ok(Vec::new());
+        return Ok(());
     };
     let ours: Vec<Arc<Element>> = sheet_patch::shape_tree(here.root())
         .map(|(_, members)| members)
@@ -769,10 +737,10 @@ fn ours_renumbered(tx: &mut Txn<'_, DeckDoc>, name: &str, by: &ByShape, here: &T
     let theirs_ids: BTreeSet<&str> = by.added.iter().filter_map(|(_, id)| id.as_deref()).collect();
     let theirs_locals: BTreeSet<&str> = by.added.iter().map(|(local, _)| local.as_str()).collect();
     let Ok(deck) = Deck::read(tx.doc().package().clone()) else {
-        return Ok(Vec::new());
+        return Ok(());
     };
     let Some(slide) = deck.slides().iter().find(|s| normalize(&s.part) == name).map(|s| s.id) else {
-        return Ok(Vec::new());
+        return Ok(());
     };
     let key = LedgerKey::Slide(slide);
     let index = ShapeIndex::of_part(merged.root());
@@ -812,7 +780,7 @@ fn ours_renumbered(tx: &mut Txn<'_, DeckDoc>, name: &str, by: &ByShape, here: &T
         });
     }
     if changed.is_empty() {
-        return Ok(Vec::new());
+        return Ok(());
     }
     glued_follow(&members, &ours, &renames, &mut changed);
     let mut seen = Seen::default();
@@ -821,20 +789,18 @@ fn ours_renumbered(tx: &mut Txn<'_, DeckDoc>, name: &str, by: &ByShape, here: &T
 }
 
 /// The members of ours `changed` written in the slide `name` (whose shape tree is at
-/// `path`), each keyed by its local id before and after, and the ids drawn (`seen`): their
-/// local ids after.
+/// `path`), each keyed by its local id before and after, and the ids drawn (`seen`).
 fn written_out(
     tx: &mut Txn<'_, DeckDoc>,
     name: &str,
     path: &ooxml_xml::NodePath,
     changed: Vec<Renumbered>,
     seen: Seen,
-) -> Result<Vec<String>, Unlanded> {
+) -> Result<(), Unlanded> {
     let shape = |local: &str| DeckKey::Shape {
         part: name.to_owned(),
         local: local.to_owned(),
     };
-    let mut locals = Vec::new();
     for made in changed {
         let patch = Patch::splice(
             path.clone(),
@@ -848,12 +814,9 @@ fn written_out(
             keys: Arc::from([shape(&made.before), shape(&made.after)]),
             restores: None,
         })?;
-        if !locals.contains(&made.after) {
-            locals.push(made.after);
-        }
     }
     tx.write(DeckChange::Seen(seen))?;
-    Ok(locals)
+    Ok(())
 }
 
 /// A member of ours renumbered (or a connector of ours glued to one).

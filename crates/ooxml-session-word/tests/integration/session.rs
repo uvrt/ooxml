@@ -543,3 +543,22 @@ fn a_call_is_handed_the_other_documents_it_names_pinned() {
     assert_eq!(refused["error"]["field"], json!("reference.doc"));
     assert_eq!(refused["error"]["valid_options"], json!(["d1", "d2"]));
 }
+
+/// Round 65 (P1), as a deck now answers: a save that rewrote `app.xml` alone (as Word's own
+/// does) lists the part, names no block; one with nothing changed is no change.
+#[test]
+fn a_part_only_save_names_no_block() {
+    let s = session();
+    let d = s.open(Arc::from(docx()), DocKind::Docx, "a.docx").unwrap();
+    let context = CallContext::default();
+    let same = crate::common::refreshed(&s, &d, Vec::new(), &context).unwrap();
+    assert!(
+        !same.changed && same.blocks.is_empty() && same.parts.is_empty(),
+        "{same:?}"
+    );
+    let app = r#"<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><TotalTime>3</TotalTime></Properties>"#;
+    let done = crate::common::refreshed(&s, &d, vec![put("docProps/app.xml", app)], &context).unwrap();
+    assert!(done.changed);
+    assert_eq!(done.blocks, Vec::<String>::new());
+    assert_eq!(done.parts, ["docProps/app.xml"]);
+}

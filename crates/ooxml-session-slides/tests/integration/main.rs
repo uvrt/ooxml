@@ -16,6 +16,7 @@ mod foreign;
 mod links;
 mod markdown;
 mod new_deck;
+mod resave;
 mod shapes;
 mod steps;
 mod templates;

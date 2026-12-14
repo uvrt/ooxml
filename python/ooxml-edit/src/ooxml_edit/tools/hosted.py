@@ -979,7 +979,9 @@ class HostedSession(Session):
         an ordinary version.  This session's steps since ``base`` that touched what it changed
         are taken back first (each an undo of its own, which can be redone by hand) and named.
         A dict of ``version`` (the store's seq), ``token`` (the next ``base``), ``changed``,
-        ``parts``, ``blocks`` (the ids it changed) and ``handed_back``: each step taken back,
+        ``parts`` (the package parts it changed), ``blocks`` (the blocks it changed, by id: a
+        Word document's block ids; a deck's shapes and slides as :meth:`changes` names them,
+        never a part) and ``handed_back``: each step taken back,
         newest first, as ``step`` and ``undo`` (state numbers), ``caller``, ``tool``,
         ``context`` and ``blocks``, so the host tells those callers.  Raises the host's refusal
         (a ``ToolError``: ``not_found`` for a ``base`` this session does not hold,
