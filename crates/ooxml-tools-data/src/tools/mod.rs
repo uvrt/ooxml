@@ -296,7 +296,7 @@ impl Call<'_> {
     pub(crate) fn data_error(&self, export: &str, error: &DataError) -> ToolError {
         let why = format!("{export}: {}", data_why(error));
         match error {
-            DataError::Limit { .. } => ToolError::failure(Failure::Limit, why),
+            DataError::Limit { limit, max, found, at } => limit_refused(why, limit, *max, *found, at.as_deref()),
             DataError::Cancelled { .. } => ToolError::failure(Failure::Timeout, why),
             DataError::Malformed { at, .. } => {
                 // A line near the top that does not read: a title, passed over.
@@ -865,6 +865,35 @@ impl DataSession {
 /// A finished call's result.
 pub(crate) fn done(done: Done<Value>) -> Result<ToolResult<Value>, ToolError> {
     Ok(ToolResult::done(done))
+}
+
+/// The refusal of an export past the store's limit `limit` (`max`, `found` there, at
+/// `at`): its numbers as details, with where; for a limit the application sets
+/// (`max_field_bytes`), the setting, which only the application changes (no call would work).
+fn limit_refused(why: String, limit: &str, max: u64, found: u64, at: Option<&ooxml_data::Location>) -> ToolError {
+    let settable = limit == "max_field_bytes";
+    let why = if settable {
+        format!("{why}: the application reads longer fields by raising its Limits.max_field_bytes")
+    } else {
+        why
+    };
+    let mut error = ToolError::failure(Failure::Limit, why)
+        .with_detail("limit", Value::from(max))
+        .with_detail("given", Value::from(found));
+    if settable {
+        error = error.with_detail("setting", Value::from(limit));
+    }
+    if let Some(record) = at.and_then(|at| at.record) {
+        error = error.with_detail("record", Value::from(record));
+    }
+    if let Some(at) = at {
+        match (&at.name, at.column) {
+            (Some(name), _) => error = error.with_detail("column", Value::from(name.as_str())),
+            (None, Some(column)) => error = error.with_detail("column", Value::from(column)),
+            (None, None) => {}
+        }
+    }
+    error
 }
 
 #[cfg(test)]

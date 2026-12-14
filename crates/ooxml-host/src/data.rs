@@ -72,6 +72,7 @@ impl HostSession {
             return Ok(Arc::clone(found));
         }
         let mut settings = settings.clone();
+        settings.limits.max_field_bytes = self.host.settings.max_field_bytes;
         if settings.user_locale.is_none() {
             settings.user_locale.clone_from(&self.data.locale);
         }

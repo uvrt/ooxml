@@ -84,6 +84,9 @@ pub struct HostSettings {
     /// locale. `None`: the data tools are not offered, and a call of one is refused naming
     /// the setting (`data_dir`).
     pub data: Option<ooxml_tools_data::DataSettings>,
+    /// The bytes of one field of a data export (`Limits.max_field_bytes`): the data tools'
+    /// sessions read with it, in place of their settings' own (round 65, L1).
+    pub max_field_bytes: u64,
 }
 
 impl Default for HostSettings {
@@ -108,6 +111,7 @@ impl Default for HostSettings {
             own_tools: Vec::new(),
             assets: None,
             data: None,
+            max_field_bytes: ooxml_data::Limits::default().max_field_bytes,
         }
     }
 }

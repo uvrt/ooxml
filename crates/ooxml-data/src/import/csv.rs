@@ -8,8 +8,10 @@
 //! - Records end at `\n`, `\r\n` or `\r`. An empty line is skipped (and counted).
 //! - A UTF-8 byte-order mark at the start is skipped. The bytes are UTF-8 ([`super::decode`]
 //!   decodes any other encoding before); any that are not are refused, at their field.
-//! - A field longer than `max_field_bytes`, or a record of more than `max_columns` fields,
-//!   is refused as it is read, so no record is held past the limits.
+//! - A field longer than `max_field_bytes`, a record longer than its bound
+//!   ([`Limits::record_bytes`]) or of more than `max_columns` fields is refused as it is
+//!   read, so no record is held past the limits. A field or record past its limit is read on
+//!   to its end, keeping nothing, so the refusal gives its whole length.
 
 use crate::{DataError, Limits, Location};
 use std::io::BufRead;
@@ -31,7 +33,7 @@ pub(crate) struct CsvReader<R> {
     delimiter: u8,
     /// The bytes an unquoted field ends at: the delimiter and the line ends.
     ends_field: [bool; 256],
-    max_field: u64,
+    caps: Caps,
     max_columns: u64,
     pos: Pos,
     /// The record: its fields' bytes, and where each ends.
@@ -56,7 +58,10 @@ impl<R: BufRead> CsvReader<R> {
             src,
             delimiter,
             ends_field,
-            max_field: limits.max_field_bytes,
+            caps: Caps {
+                field: limits.max_field_bytes,
+                record: limits.record_bytes(),
+            },
             max_columns: limits.max_columns,
             pos: Pos {
                 byte,
@@ -129,8 +134,7 @@ impl<R: BufRead> CsvReader<R> {
             if chunk.is_empty() {
                 return self.end_of_input(state == State::Quoted, opened, any);
             }
-            let mut used = 0;
-            let mut done = false;
+            let (mut used, mut done, mut over) = (0, false, None);
             while let Some(&b) = chunk.get(used) {
                 let i = used;
                 used = i + 1;
@@ -180,19 +184,21 @@ impl<R: BufRead> CsvReader<R> {
                         self.pos.byte += run.saturating_sub(1) as u64;
                         used = i + run.max(1);
                     }
-                    State::QuoteSeen => {
-                        let why = "a quoted field's closing \" must be followed by the delimiter or the line's end: write a \" inside a quoted field as \"\"";
-                        return Err(DataError::malformed(self.pos.here(self.ends.len()), why));
-                    }
+                    State::QuoteSeen => return Err(DataError::malformed(self.pos.here(self.ends.len()), AFTER_QUOTE)),
                 }
                 any = true;
                 self.pos.byte += 1;
-                let field = (self.buf.len() - field_start) as u64;
-                self.pos
-                    .check(self.ends.len(), field, self.max_field, self.max_columns)?;
+                over = self.caps.over(&self.buf, field_start).map(|field| (state, field));
+                if over.is_some() {
+                    break;
+                }
+                self.pos.check_columns(self.ends.len(), self.max_columns)?;
             }
             self.pos.byte += u64::from(done);
             self.src.consume(used);
+            if let Some((state, field)) = over {
+                return Err(self.past_limit(state, field, opened));
+            }
             if done {
                 return Ok(true);
             }
@@ -201,14 +207,100 @@ impl<R: BufRead> CsvReader<R> {
 }
 
 impl<R: BufRead> CsvReader<R> {
+    /// The refusal of the field being read (`field` bytes so far, in `state`) past
+    /// `max_field_bytes`, or of its record past its bound: the field, or the record, read on
+    /// to its end for its whole length. A quoted field (opened at `opened`) never closed is
+    /// refused as that.
+    fn past_limit(&mut self, state: State, field: u64, opened: (u64, u64)) -> DataError {
+        let column = self.ends.len();
+        let field_over = field > self.caps.field;
+        let rest = match self.pass_rest(state, !field_over) {
+            Ok(Some(rest)) => rest,
+            Ok(None) => return self.unclosed(opened),
+            Err(e) => return e,
+        };
+        if field_over {
+            return self
+                .pos
+                .limit(column, "max_field_bytes", self.caps.field, field + rest.0);
+        }
+        let mut refused = self.pos.limit(
+            column,
+            "max_record_bytes",
+            self.caps.record,
+            self.buf.len() as u64 + rest.1,
+        );
+        if let DataError::Limit { at: Some(at), .. } = &mut refused {
+            (at.column, at.byte) = (None, None);
+        }
+        refused
+    }
+
+    /// A quoted field opened at `opened` that the export never closes.
+    fn unclosed(&self, opened: (u64, u64)) -> DataError {
+        let mut at = self.pos.here(self.ends.len());
+        (at.line, at.byte) = (Some(opened.0), Some(opened.1));
+        DataError::malformed(at, UNCLOSED)
+    }
+
+    /// Reads on, keeping nothing, from inside a field (in `state`) to its end and, when
+    /// `whole_record`, to its record's end: the bytes of the field's text and of the record's
+    /// fields passed (a doubled `"` counts once, as it is kept); `None` when the export ends
+    /// inside a quoted field.
+    fn pass_rest(&mut self, mut state: State, whole_record: bool) -> Result<Option<(u64, u64)>, DataError> {
+        let (mut field, mut record, mut in_field) = (0u64, 0u64, true);
+        loop {
+            let chunk = self.src.fill_buf().map_err(super::read_error)?;
+            if chunk.is_empty() {
+                return Ok((state != State::Quoted).then_some((field, record)));
+            }
+            let (mut used, mut done) = (0, false);
+            for &b in chunk {
+                used += 1;
+                let line_end = b == b'\n' || b == b'\r';
+                let text = match state {
+                    State::QuoteSeen if b == b'"' => {
+                        state = State::Quoted;
+                        true
+                    }
+                    State::Start | State::Unquoted | State::QuoteSeen if line_end || b == self.delimiter => {
+                        (in_field, state) = (false, State::Start);
+                        done = line_end || !whole_record;
+                        false
+                    }
+                    State::Start if b == b'"' => {
+                        state = State::Quoted;
+                        false
+                    }
+                    // (a closing quote followed by text: refused at the field, counted on)
+                    State::Start | State::Unquoted | State::QuoteSeen => {
+                        state = State::Unquoted;
+                        true
+                    }
+                    State::Quoted if b == b'"' => {
+                        state = State::QuoteSeen;
+                        false
+                    }
+                    State::Quoted => true,
+                };
+                record += u64::from(text);
+                field += u64::from(text && in_field);
+                if done {
+                    break;
+                }
+            }
+            self.src.consume(used);
+            if done {
+                return Ok(Some((field, record)));
+            }
+        }
+    }
+
     /// The record at the end of the input: the last one's end, or none; a quoted field
     /// still `open` (since `opened`, line and byte) is refused.
     fn end_of_input(&mut self, open: bool, opened: (u64, u64), any: bool) -> Result<bool, DataError> {
         if open {
-            let mut at = self.pos.here(self.ends.len());
-            (at.line, at.byte) = (Some(opened.0), Some(opened.1));
-            let why = "this quoted field is never closed: a field that starts with \" ends with a \" (a \" inside it is written \"\")";
-            return Err(DataError::malformed(at, why));
+            return Err(self.unclosed(opened));
         }
         if !any {
             return Ok(false);
@@ -217,6 +309,29 @@ impl<R: BufRead> CsvReader<R> {
         Ok(true)
     }
 }
+
+/// The bytes a field and a record may have: `max_field_bytes` and [`Limits::record_bytes`].
+#[derive(Clone, Copy)]
+struct Caps {
+    field: u64,
+    record: u64,
+}
+
+impl Caps {
+    /// The bytes of the field being read (of `buf`, since `field_start`) when it, or its
+    /// record (`buf`), is past its cap.
+    fn over(self, buf: &[u8], field_start: usize) -> Option<u64> {
+        let field = (buf.len() - field_start) as u64;
+        (field > self.field || buf.len() as u64 > self.record).then_some(field)
+    }
+}
+
+/// Why a quoted field's closing quote followed by more text is refused.
+const AFTER_QUOTE: &str = "a quoted field's closing \" must be followed by the delimiter or the line's end: write a \" inside a quoted field as \"\"";
+
+/// Why a quoted field still open at the export's end is refused.
+const UNCLOSED: &str =
+    "this quoted field is never closed: a field that starts with \" ends with a \" (a \" inside it is written \"\")";
 
 /// Appends to `buf` the bytes of `rest` before the first that `stop`s; their count.
 fn take_run(rest: &[u8], stop: impl Fn(u8) -> bool, buf: &mut Vec<u8>) -> usize {
@@ -253,12 +368,8 @@ impl Pos {
         }
     }
 
-    /// The field being read (`ends` fields before it, `field` bytes so far) against the
-    /// limits.
-    fn check(&self, ends: usize, field: u64, max_field: u64, max_columns: u64) -> Result<(), DataError> {
-        if field > max_field {
-            return Err(self.limit(ends, "max_field_bytes", max_field, field));
-        }
+    /// The field being read (`ends` fields before it) against `max_columns`.
+    fn check_columns(&self, ends: usize, max_columns: u64) -> Result<(), DataError> {
         if ends as u64 >= max_columns {
             return Err(self.limit(ends, "max_columns", max_columns, ends as u64 + 1));
         }

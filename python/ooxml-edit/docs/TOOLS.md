@@ -1560,3 +1560,4 @@ a refusal over one names it (`details.setting`, with `limit` and `given`).
 | --- | --- | --- |
 | `max_cells_per_write` | 5,000 | workbooks: the cells one `xlsx_set_cells` or `xlsx_write_table` call writes; a call over it, or with any cell refused, writes nothing |
 | `max_pages_per_render` | 4 | the pages one `render` draws: a deck's slides (a `sheet` tiles more into one image) |
+| `max_field_bytes` | 2 MiB | data exports: the bytes of one field, read whole up to it; an export with a longer field is refused with its whole length, record and column (round 65) |

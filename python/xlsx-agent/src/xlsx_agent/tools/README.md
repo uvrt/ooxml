@@ -560,6 +560,7 @@ cursor for the rest. The ones a workbook meets:
 | `max_list_items` | 50 | rows, matches, differences or problems on one page |
 | `max_datasets`, `max_dataset_cells` | 50, 50,000 | datasets in a session; values in one |
 | `max_cells_per_write` | 5,000 | cells one `xlsx_set_cells` or `xlsx_write_table` call writes |
+| `max_field_bytes` | 2 MiB | bytes of one field of a data export; a longer field is refused with its whole length, record and column, naming the setting |
 
 The model's defaults stay as they are; an application that writes large blocks itself raises
 `max_cells_per_write` for its own session (`toolbox.session(limits=Limits(max_cells_per_write=250_000))`),

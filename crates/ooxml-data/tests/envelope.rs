@@ -146,6 +146,7 @@ fn an_envelope_bounds_each_record_not_the_whole() {
     let limits = Limits {
         max_columns: 2,
         max_field_bytes: 10,
+        max_record_bytes: 1 << 16,
         ..Limits::default()
     };
     // The bound is 64 KiB a record: an envelope of many small records is far past it.
@@ -160,7 +161,7 @@ fn an_envelope_bounds_each_record_not_the_whole() {
     let err = cache.import_reader(long.as_bytes(), &json()).unwrap_err();
     match err {
         DataError::Limit { limit, at, .. } => {
-            assert_eq!(limit, "max_columns x max_field_bytes (one JSON record)");
+            assert_eq!(limit, "max_record_bytes");
             assert_eq!(at.unwrap().line, Some(1));
         }
         other => panic!("not a limit: {other}"),

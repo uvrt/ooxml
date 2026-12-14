@@ -1026,7 +1026,7 @@ fn records(
     let mut reader = csv::CsvReader::new(src, found.byte, import.header, limits)?.after(found.skip, found.lines);
     let mut record = 0;
     let mut header_width = 0;
-    while let Some((line, fields)) = reader.next_record()? {
+    while let Some((line, fields)) = reader.next_record().map_err(|e| named(e, tables.root_names()))? {
         if record == 0 {
             header_width = fields.len();
         }
@@ -1081,6 +1081,20 @@ fn records(
     }
     walked.empty_lines = reader.empty_lines();
     Ok(())
+}
+
+/// `error` with its column's name from `names` (the header's), where it says only its number.
+fn named(mut error: DataError, names: &[String]) -> DataError {
+    if let DataError::Limit { at: Some(at), .. } = &mut error {
+        if at.name.is_none() {
+            at.name = at
+                .column
+                .and_then(|c| names.get(c.checked_sub(1)?))
+                .filter(|n| !n.is_empty())
+                .cloned();
+        }
+    }
+    error
 }
 
 /// A delimited export's delimiter (`given`, or found in `sample`), and the bytes and lines

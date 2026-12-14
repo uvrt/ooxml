@@ -56,6 +56,7 @@ fuzz_target!(|data: &[u8]| {
         max_tables: 16,
         max_depth: 4,
         max_field_bytes: 4096,
+        max_record_bytes: 1 << 18,
         build_wait: Duration::from_secs(5),
         cache_bytes: 1 << 20,
     };

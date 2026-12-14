@@ -296,7 +296,7 @@ fn every_limit_refuses_naming_itself_and_where() {
     let err = refusal("a,b\n1,xyz\n", &csv, limits(|l| l.max_field_bytes = 2));
     assert_eq!(
         err,
-        "max_field_bytes is 2, and the export has 3 at line 2, record 1, column 2"
+        "max_field_bytes is 2, and the export has 3 at line 2, record 1, column 2 (\"b\")"
     );
     let err = refusal("a,b\n1,2\n", &csv, limits(|l| l.max_export_bytes = 5));
     assert_eq!(err, "max_export_bytes is 5, and the export has 8");
@@ -312,10 +312,117 @@ fn every_limit_refuses_naming_itself_and_where() {
         "max_field_bytes is 2, and the export has 3 at line 1, record 1, column 1 (\"a\"), byte 12"
     );
     let long = format!("[{{\"a\": \"{}\"}}]", "x".repeat(70_000));
-    let err = refusal(&long, &json, limits(|l| (l.max_columns, l.max_field_bytes) = (1, 10)));
+    let err = refusal(
+        &long,
+        &json,
+        limits(|l| (l.max_record_bytes, l.max_field_bytes) = (1 << 16, 10)),
+    );
+    assert!(err.starts_with("max_record_bytes is 65536"), "{err}");
+    let err = refusal(
+        "a,b\n1,2\nxyz,uvw\n",
+        &csv,
+        limits(|l| (l.max_record_bytes, l.max_field_bytes) = (4, 3)),
+    );
+    assert_eq!(err, "max_record_bytes is 4, and the export has 6 at line 3, record 2");
+}
+
+/// The text of a field of `n` bytes: `n` letters of a made-up note.
+fn note(n: usize) -> String {
+    "lorem ipsum ".chars().cycle().take(n).collect()
+}
+
+/// The rows of `text` read by `import` under `limits`, each row's cells as text.
+fn rows_of(text: &str, import: &Import, limits: Limits) -> Vec<Vec<String>> {
+    let scratch = Scratch::new("import-long");
+    let cache = scratch.cache(limits);
+    let imported = cache.import_reader(text.as_bytes(), import).unwrap();
+    let store = &imported.store;
+    let chunks = ChunkCache::new(1 << 20);
+    let query = ooxml_data::query::Query {
+        limit: 10,
+        ..ooxml_data::query::Query::default()
+    };
+    let scan = ooxml_data::query::Scan::new(&chunks);
+    let found = ooxml_data::query::select(store, store.root().name(), &query, scan).unwrap();
+    found
+        .cells
+        .iter()
+        .map(|row| row.iter().map(ooxml_data::query::Cell::text).collect())
+        .collect()
+}
+
+#[test]
+fn a_field_past_32_kib_reads_back_whole() {
+    let long = note(33 * 1024);
+    let csv_text = format!("id,notes\n1,\"{long}\"\n2,short\n");
+    let rows = rows_of(&csv_text, &csv(), Limits::default());
+    assert_eq!(rows[0][1], long);
+    assert_eq!(rows[1][1], "short");
+    let json_text = format!("[{{\"id\": 1, \"notes\": \"{long}\"}}]");
+    let rows = rows_of(&json_text, &Import::new(Format::Json), Limits::default());
+    assert_eq!(rows[0][1], long);
+    assert_eq!(Limits::default().max_field_bytes, 2 << 20);
+}
+
+#[test]
+fn a_field_past_the_cap_is_refused_with_its_whole_length_record_and_column() {
+    let cap = 64 * 1024;
+    let limits = Limits {
+        max_field_bytes: cap,
+        ..Limits::default()
+    };
+    let long = note(200_000);
+    // Quoted (with a doubled quote, kept once) and unquoted, each over many reads of a buffer.
+    let quoted = format!("{}\"\"{}", &long[..100_000], &long[100_000..]);
+    let text = format!("id,title,notes\n1,a,b\n2,c,\"{quoted}\"\n3,d,e\n");
+    let err = refusal(&text, &csv(), limits.clone());
+    assert_eq!(
+        err,
+        "max_field_bytes is 65536, and the export has 200001 at line 3, record 2, column 3 (\"notes\")"
+    );
+    let text = format!("id,title,notes\n1,{long},b\n");
+    let err = refusal(&text, &csv(), limits.clone());
+    assert_eq!(
+        err,
+        "max_field_bytes is 65536, and the export has 200000 at line 2, record 1, column 2 (\"title\")"
+    );
+    // One byte past it is refused; at it, read.
+    let text = format!("id,notes\n1,{}\n", note(cap as usize + 1));
+    assert!(refusal(&text, &csv(), limits.clone()).contains("has 65537 at line 2, record 1, column 2 (\"notes\")"));
+    let text = format!("id,notes\n1,{}\n", note(cap as usize));
+    assert_eq!(rows_of(&text, &csv(), limits.clone())[0][1].len(), cap as usize);
+    // A quoted field the export never closes is refused as that, at where it opened.
+    let text = format!("id,notes\n1,\"{long}");
+    let err = refusal(&text, &csv(), limits);
     assert!(
-        err.starts_with("max_columns x max_field_bytes (one JSON record) is 65536"),
+        err.starts_with("line 2, record 1, column 2, byte 11: this quoted field is never closed"),
         "{err}"
+    );
+}
+
+#[test]
+fn raising_the_field_cap_never_refuses_a_record_of_one_field() {
+    // A field within its own (raised) cap is never refused as a record: the record's bound
+    // is never less than the field's.
+    let limits = Limits {
+        max_field_bytes: 300_000,
+        max_record_bytes: 100_000,
+        ..Limits::default()
+    };
+    let long = note(250_000);
+    let csv_text = format!("id,notes\n1,{long}\n");
+    assert_eq!(rows_of(&csv_text, &csv(), limits.clone())[0][1], long);
+    let json_text = format!("[{{\"id\": 1, \"notes\": \"{long}\"}}]");
+    assert_eq!(
+        rows_of(&json_text, &Import::new(Format::Json), limits.clone())[0][1],
+        long
+    );
+    // Two such fields in one record are past the record's bound: its whole length is given.
+    let csv_text = format!("id,a,b\n1,{long},{long}\n");
+    let err = refusal(&csv_text, &csv(), limits);
+    assert_eq!(
+        err,
+        "max_record_bytes is 300000, and the export has 500001 at line 2, record 1"
     );
 }
 

@@ -38,6 +38,7 @@ pub const LIMIT_FIELDS: &[&str] = &[
     "max_read_batch_chars",
     "max_datasets",
     "max_dataset_cells",
+    "max_field_bytes",
     "layout_timeout",
     "batch_timeout",
 ];
@@ -119,6 +120,7 @@ impl HostSettings {
             "max_read_batch_chars" => self.read_batch_chars = count()?,
             "max_datasets" => self.datasets.max_datasets = count()?,
             "max_dataset_cells" => self.datasets.max_cells = count()?,
+            "max_field_bytes" => self.max_field_bytes = value.as_u64().filter(|&n| n > 0).ok_or_else(bad)?,
             "layout_timeout" => self.layout_timeout = Some(seconds()?),
             "batch_timeout" => self.batch_timeout = seconds()?,
             _ => return Ok(false),
@@ -152,6 +154,9 @@ mod tests {
         let decks = json!({"version_cache_bytes": 1024});
         assert!(settings.take_limits(decks.as_object().unwrap()).unwrap().is_empty());
         assert_eq!(settings.version_cache_bytes, Some(1024));
+        let fields = json!({"max_field_bytes": 8 << 20});
+        assert!(settings.take_limits(fields.as_object().unwrap()).unwrap().is_empty());
+        assert_eq!(settings.max_field_bytes, 8 << 20);
         for key in LIMIT_FIELDS {
             let mut settings = HostSettings::default();
             let one = Map::from_iter([((*key).to_owned(), json!(1))]);
@@ -165,6 +170,10 @@ mod tests {
         let given = json!({"max_result_chars": "many"});
         let error = settings.take_limits(given.as_object().unwrap()).unwrap_err();
         assert!(error.contains("max_result_chars"), "{error}");
+        let error = settings
+            .take_limits(json!({"max_field_bytes": 0}).as_object().unwrap())
+            .unwrap_err();
+        assert!(error.contains("max_field_bytes"), "{error}");
         assert!(settings.take_roles(&json!(["review"])).is_ok());
         assert!(settings.take_roles(&json!(["nobody"])).is_err());
     }

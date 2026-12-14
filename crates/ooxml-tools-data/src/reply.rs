@@ -27,17 +27,24 @@ pub(crate) fn size(value: &Value) -> usize {
     ooxml_tools::python_chars(value)
 }
 
+/// The mark a text cut in a reply ends with, after its first characters (the store keeps
+/// it whole).
+pub(crate) const CUT_MARK: char = '…';
+
 /// `cell` as JSON: numbers and bools as they are, dates and times ISO, blanks `null`, text at
-/// most `text_chars` characters (`cut` counts the texts cut).
+/// most `text_chars` characters, a longer one cut there and marked [`CUT_MARK`] (`cut`
+/// counts the texts cut).
 pub(crate) fn cell(cell: &Cell, text_chars: usize, cut: &mut usize) -> Value {
     match cell {
         Cell::Blank => Value::Null,
         Cell::Bool(b) => Value::Bool(*b),
         Cell::Int(n) => Value::from(*n),
         Cell::Float(x) if x.is_finite() => Value::from(*x),
-        Cell::Text(t) if t.chars().count() > text_chars => {
+        Cell::Text(t) if t.chars().nth(text_chars).is_some() => {
             *cut += 1;
-            Value::from(t.chars().take(text_chars).collect::<String>())
+            let mut kept: String = t.chars().take(text_chars).collect();
+            kept.push(CUT_MARK);
+            Value::from(kept)
         }
         other => Value::from(other.text()),
     }
@@ -237,7 +244,8 @@ mod tests {
     #[test]
     fn texts_past_the_limit_are_cut_and_counted() {
         let mut cut = 0;
-        assert_eq!(cell(&Cell::Text("abcdef".into()), 3, &mut cut), json!("abc"));
+        assert_eq!(cell(&Cell::Text("abcdef".into()), 3, &mut cut), json!("abc…"));
+        assert_eq!(cell(&Cell::Text("abc".into()), 3, &mut cut), json!("abc"));
         assert_eq!(cell(&Cell::Blank, 3, &mut cut), Value::Null);
         assert_eq!(cell(&Cell::Date(0), 3, &mut cut), json!("1970-01-01"));
         assert_eq!(cut, 1);

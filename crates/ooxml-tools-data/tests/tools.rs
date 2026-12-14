@@ -349,10 +349,80 @@ fn pages_say_what_they_left_out_and_the_cursor_reads_on() {
     );
     assert_eq!(
         reply["data"]["cut"],
-        json!({"rows": 298, "by": "limit", "text": 2}),
+        json!({"rows": 298, "by": "limit", "text": 2, "long": [[1, "note", 36], [2, "note", 36]]}),
         "{reply}"
     );
-    assert_eq!(reply["data"]["rows"][0], json!([1, "made-"]));
+    assert_eq!(reply["data"]["rows"][0], json!([1, "made-…"]));
+}
+
+/// A made-up note of `n` characters.
+fn note(n: usize) -> String {
+    "lorem ipsum ".chars().cycle().take(n).collect()
+}
+
+#[test]
+fn a_long_field_reads_whole_and_a_reply_cuts_it_within_its_budget() {
+    let scratch = Scratch::new("long-field");
+    let s = scratch.session(scratch.settings());
+    let long = note(100_000);
+    let text = format!("id,notes\n1,\"{long}\"\n2,short\n");
+    register(&s, "long.csv", scratch.file("long.csv", text.as_bytes()));
+    // Asked whole, the one row is cut to fit the reply's budget, marked and listed with
+    // its whole length; the store keeps it whole.
+    let reply = run(&s, "data_query", json!({"export": "long.csv", "text_chars": 1_000_000}));
+    assert_eq!(reply["ok"], true, "{reply}");
+    assert!(
+        reply.to_string().len() < Limits::DEFAULT.result_chars,
+        "{}",
+        reply.to_string().len()
+    );
+    let first = reply["data"]["rows"][0][1].as_str().unwrap();
+    assert!(
+        first.ends_with('…') && long.starts_with(first.trim_end_matches('…')),
+        "{first}"
+    );
+    assert_eq!(reply["data"]["cut"]["long"], json!([[1, "notes", 100_000]]), "{reply}");
+    // Within a raised budget it is given whole.
+    let large = Limits {
+        result_chars: 200_000,
+        ..Limits::DEFAULT
+    };
+    let reply = run_within(
+        &s,
+        "data_query",
+        json!({"export": "long.csv", "text_chars": 1_000_000}),
+        &large,
+    );
+    assert_eq!(reply["data"]["rows"][0][1], json!(long), "whole");
+    assert_eq!(reply["data"]["rows"][1][1], json!("short"));
+}
+
+#[test]
+fn a_field_past_the_cap_is_refused_with_its_length_record_column_and_setting() {
+    let scratch = Scratch::new("field-cap");
+    let mut settings = scratch.settings();
+    settings.limits.max_field_bytes = 40_000;
+    let s = scratch.session(settings);
+    let text = format!("id,title,notes\n1,a,b\n2,c,{}\n", note(50_000));
+    register(&s, "notes.csv", scratch.file("notes.csv", text.as_bytes()));
+    let reply = run(&s, "data_query", json!({"export": "notes.csv"}));
+    let error = &reply["error"];
+    assert_eq!(error["code"], "limit", "{reply}");
+    let message = error["message"].as_str().unwrap();
+    assert!(
+        message
+            .contains("max_field_bytes is 40000, and the export has 50000 at line 3, record 2, column 3 (\"notes\")"),
+        "{message}"
+    );
+    for (key, value) in [
+        ("limit", json!(40_000)),
+        ("given", json!(50_000)),
+        ("setting", json!("max_field_bytes")),
+        ("record", json!(2)),
+        ("column", json!("notes")),
+    ] {
+        assert_eq!(error["details"][key], value, "{key}: {reply}");
+    }
 }
 
 #[test]
