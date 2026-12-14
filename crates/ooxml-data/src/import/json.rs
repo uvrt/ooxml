@@ -3,8 +3,8 @@
 //! told apart by their first byte, and for an object by what follows it.
 //!
 //! A record of an array or of a line is handed on whole, as a JSON value
-//! ([`super::tables`] makes its rows), so its bytes are bounded by `max_columns` x
-//! `max_field_bytes`. An export's first object is read member by member ([`objects`]): each
+//! ([`super::tables`] makes its rows), so its bytes are bounded by `max_record_bytes`
+//! ([`Limits::record_bytes`]). An export's first object is read member by member ([`objects`]): each
 //! array in it, at any depth of its objects, is handed on an item at a time, so an envelope
 //! of records is read with one item's memory, as an array is; its other members are
 //! scalars, kept until it ends. Bytes that are not JSON are refused at their line and column.
@@ -22,7 +22,7 @@ use std::rc::Rc;
 pub(crate) const READER_VERSION: u32 = 2;
 
 /// The limit a record's bytes are refused by.
-pub(crate) const RECORD_LIMIT: &str = "max_columns x max_field_bytes (one JSON record)";
+pub(crate) const RECORD_LIMIT: &str = "max_record_bytes";
 
 /// What a reader hands on: the record's number (from 1), its first line (0 when not known)
 /// and its value.
@@ -396,7 +396,7 @@ impl<'de> Visitor<'de> for Member<'_, '_, '_> {
 
 /// The bytes a record may have.
 fn record_bound(limits: &Limits) -> u64 {
-    limits.max_columns.saturating_mul(limits.max_field_bytes).max(1 << 16)
+    limits.record_bytes()
 }
 
 fn record_limit(max: u64, found: u64, at: Location) -> DataError {

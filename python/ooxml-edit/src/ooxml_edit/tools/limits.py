@@ -70,6 +70,11 @@ class Limits:
     max_datasets: int = 50
     #: Values (rows times columns) in one dataset; its sources are not counted.
     max_dataset_cells: int = 50_000
+    # data exports (the data tools, ``Toolbox(data_dir=...)``)
+    #: The bytes of one field of an export (a CSV field, a JSON value), read whole up to it;
+    #: an export with a longer field is refused naming its whole length, its record and its
+    #: column, and this setting (round 65, L1).  An application raises or lowers it.
+    max_field_bytes: int = 2 * MB
     # deadlines, in seconds
     #: A render of up to :data:`RENDER_ITEMS` views; a task of more gets this per
     #: :data:`RENDER_ITEMS` begun (:meth:`render_timeout_for`).  Starting a worker and

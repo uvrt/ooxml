@@ -21,6 +21,7 @@ from ooxml_common.locales import Locale
 from ooxml_edit.errors import ArgumentError
 from ooxml_edit.tools import Toolbox
 from ooxml_edit.tools import prompts
+from ooxml_edit.tools.limits import Limits
 from ooxml_edit.tools.data import LANGUAGES, LOCALES, PROMPT
 from xlsx_agent.tools import DATA_TOOLS, FORMAT, GROUPS, NEW_DOCUMENT, PROMPT as WORKBOOK, TOOLS
 
@@ -368,3 +369,26 @@ def test_a_join_counts_parents_by_their_children_in_one_call(tmp_path, exports):
         assert result.ok, text
         assert result.data["columns"] == ["dept", "count"], text
         assert result.data["rows"] == [["hr", 1], ["sales", 1]], text
+
+
+def test_a_field_reads_whole_up_to_the_application_setting(tmp_path, exports):
+    """Round 65, L1: a field past 32 KB reads whole under the 2 MiB default; an application
+    lowering ``Limits.max_field_bytes`` has a longer field refused with its whole length, record,
+    column and the setting."""
+    notes = ("lorem ipsum " * 4_000)[:40_000]
+    (exports / "notes.csv").write_text(f"id,notes\n1,{notes}\n2,short\n", encoding="utf-8")
+    assert Limits().max_field_bytes == 2 * 1024 * 1024
+    with _box(tmp_path) as box:
+        session = box.session()
+        session.register_data("notes.csv", exports / "notes.csv")
+        result, text = _call(box, session, "data_query", {"export": "notes.csv", "text_chars": 10})
+        assert not result.is_error, text
+        assert result.to_json()["data"]["cut"]["long"] == [[1, "notes", 40_000]], text
+    with _box(tmp_path / "lower", limits=Limits(max_field_bytes=30_000)) as box:
+        session = box.session()
+        session.register_data("notes.csv", exports / "notes.csv")
+        result, text = _call(box, session, "data_query", {"export": "notes.csv"})
+        assert result.is_error, text
+        details = result.error.details
+        assert (details["setting"], details["limit"], details["given"]) == ("max_field_bytes", 30_000, 40_000), text
+        assert (details["record"], details["column"]) == (1, "notes"), text

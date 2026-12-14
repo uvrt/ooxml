@@ -350,3 +350,33 @@ fn a_refusal_names_only_the_tools_the_session_offers() {
     let reply = call(&s, "data_query", json!({"export": "d:by_dept"}));
     assert_eq!(reply["error"]["valid_options"], json!(["staff.csv"]), "{reply}");
 }
+
+#[test]
+fn the_field_setting_raises_and_lowers_what_an_export_reads() {
+    let scratch = Scratch::new();
+    let notes: String = "lorem ipsum ".chars().cycle().take(40_000).collect();
+    std::fs::write(scratch.0.join("notes.csv"), format!("id,notes\n1,{notes}\n")).unwrap();
+    let query = |max_field_bytes: Option<u64>| {
+        let mut settings = scratch.settings();
+        if let Some(bytes) = max_field_bytes {
+            let given = json!({"max_field_bytes": bytes});
+            assert!(settings.take_limits(given.as_object().unwrap()).unwrap().is_empty());
+        }
+        let s = session_with(settings);
+        s.register_data("notes.csv", scratch.0.join("notes.csv"), RegisterOptions::default())
+            .unwrap();
+        call(&s, "data_query", json!({"export": "notes.csv", "text_chars": 10}))
+    };
+    // Lowered, it is refused with its whole length, record, column and the setting.
+    let reply = query(Some(30_000));
+    assert_eq!(reply["error"]["details"]["setting"], "max_field_bytes", "{reply}");
+    assert_eq!(reply["error"]["details"]["given"], 40_000, "{reply}");
+    assert_eq!(reply["error"]["details"]["record"], 1, "{reply}");
+    assert_eq!(reply["error"]["details"]["column"], "notes", "{reply}");
+    // 2 MiB by default: it reads. Its store, built so, is refused under the lower setting
+    // (by its longest field), never reused past it.
+    assert_eq!(query(None)["ok"], true);
+    let reply = query(Some(30_000));
+    assert_eq!(reply["error"]["details"]["given"], 40_000, "{reply}");
+    assert_eq!(query(Some(50_000))["ok"], true);
+}

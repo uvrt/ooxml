@@ -98,6 +98,54 @@ pub(super) fn page_limit(limit: Option<i64>, notes: &mut Vec<String>) -> usize {
     count(limit, ROWS, MAX_LIMIT)
 }
 
+/// `cells` as a page's row, each text at most `chars` characters; when the page's first,
+/// within `alone` characters, its texts cut further until it fits, so one long text never
+/// takes a reply past its budget: the row, the texts cut, and the characters they were cut
+/// at.
+fn page_row(cells: &[ooxml_data::query::Cell], mut chars: usize, alone: Option<usize>) -> (Value, usize, usize) {
+    let row = |chars: usize| {
+        let mut cut_here = 0;
+        let values: Value = cells.iter().map(|c| cell(c, chars, &mut cut_here)).collect();
+        (values, cut_here)
+    };
+    let (mut values, mut cut_here) = row(chars);
+    while let Some(room) = alone.filter(|&room| size(&values) > room && chars > 1) {
+        chars = (chars.min(room / cells.len().max(1)) / 2).max(1);
+        (values, cut_here) = row(chars);
+    }
+    (values, cut_here, chars)
+}
+
+/// The cut texts `data_query` lists with their whole length: at most this many a page.
+const LONG_LISTED: usize = 5;
+
+/// Lists in `long` the texts of `row` (`cells`, of `columns`) longer than `chars`, each as
+/// `[row from 1, column, its whole length in characters]`, while fewer than
+/// [`LONG_LISTED`] are.
+fn long_texts(
+    long: &mut Vec<Value>,
+    row: u64,
+    cells: &[ooxml_data::query::Cell],
+    columns: &[ooxml_data::query::Column],
+    chars: usize,
+) {
+    for (c, column) in cells.iter().zip(columns) {
+        if long.len() >= LONG_LISTED {
+            return;
+        }
+        if let ooxml_data::query::Cell::Text(t) = c {
+            let whole = t.chars().count();
+            if whole > chars {
+                long.push(Value::from(vec![
+                    Value::from(row + 1),
+                    Value::from(column.name.as_str()),
+                    Value::from(whole),
+                ]));
+            }
+        }
+    }
+}
+
 /// `n` as a count of the call's `i64` argument, within `1..=max`.
 pub(super) fn count(n: Option<i64>, default: i64, max: i64) -> usize {
     usize::try_from(n.unwrap_or(default).clamp(1, max)).unwrap_or(1)
@@ -197,16 +245,20 @@ pub(super) fn data_query(
     );
     // Room for `rows`, `at`, `cut` and their punctuation.
     let room = budget(call.limits).saturating_sub(size(&Value::Object(data.clone())) + 80);
-    let (mut rows, mut at, mut used, mut texts) = (Vec::new(), Vec::new(), 0, 0);
+    let (mut rows, mut at, mut used, mut texts, mut long) = (Vec::new(), Vec::new(), 0, 0, Vec::new());
     for (row, cells) in found.rows.iter().zip(&found.cells) {
-        let mut cut_here = 0;
-        let values: Value = cells.iter().map(|c| cell(c, text_chars, &mut cut_here)).collect();
-        let n = size(&values) + row.to_string().len() + 4;
+        let at_size = row.to_string().len() + 4;
+        let alone = rows.is_empty().then(|| room.saturating_sub(at_size));
+        let (values, cut_here, chars) = page_row(cells, text_chars, alone);
+        let n = size(&values) + at_size;
         if !rows.is_empty() && used + n > room {
             break;
         }
         used += n;
         texts += cut_here;
+        if cut_here > 0 {
+            long_texts(&mut long, *row, cells, &found.columns, chars);
+        }
         rows.push(values);
         at.push(Value::from(row + 1));
     }
@@ -215,7 +267,10 @@ pub(super) fn data_query(
     data.insert("at".into(), Value::from(at));
     let next = start.saturating_add(shown);
     let left = found.total.saturating_sub(next);
-    if let Some(cut) = cut(left, (shown as usize) < found.rows.len(), texts) {
+    if let Some(mut cut) = cut(left, (shown as usize) < found.rows.len(), texts) {
+        if let Some(cut) = cut.as_object_mut().filter(|_| !long.is_empty()) {
+            cut.insert("long".into(), Value::from(long));
+        }
         data.insert("cut".into(), cut);
     }
     let mut done_ = Done::new(format!("{shown} of {} rows of {} {table}", found.total, opened.export));
