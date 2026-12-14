@@ -193,7 +193,7 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
     made = box.dispatch(session, "new_document", {"kind": "pptx", "name": "made-up.pptx"})
     assert made.ok, made.to_json()
     doc = made.doc
-    added = box.dispatch(session, "ppt_add_slide", {"doc": doc})
+    added = box.dispatch(session, "ppt_add_slide", {"doc": doc, "layout": "Title Only"})
     assert added.ok, added.to_json()
     base = session.changes(doc, pages=False)["token"]
     came = session.refresh(doc, session.save(doc).data, base=base, editor="Made-up Editor")
