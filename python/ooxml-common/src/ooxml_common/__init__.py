@@ -7,15 +7,10 @@ still call, and the tables the ``crates/*/data/generate.py`` scripts read.
 * :mod:`ooxml_common.units` -- the EMU and point constants;
 * :mod:`ooxml_common.locales` -- the regional settings a conversion or an edit is in
   (:class:`~ooxml_common.locales.Locale`), en-US unless the caller says otherwise;
-* :mod:`ooxml_common.fonts` -- the font bundle's directory, where Office for Mac finds a
-  face's tables (:mod:`~ooxml_common.fonts.office`), the rasteriser's font files and SFNT writing;
+* :mod:`ooxml_common.fonts` -- the font bundle's directory and SFNT writing;
 * :mod:`ooxml_common.text` -- measured advance widths, kerning classes and the font map,
   the source of ooxml-fonts' generated tables;
 * :mod:`ooxml_common.raster` -- the error raised when no rasteriser is available;
-* :mod:`ooxml_common.outlines` -- an SVG's text drawn as the glyph outlines resvg would
-  draw it with, so that it needs no font to be viewed;
-* :mod:`ooxml_common.metafile` -- EMF and WMF pictures drawn from their GDI records as
-  SVG, and device-independent bitmaps as PNG;
 * :mod:`ooxml_common.drawingml` -- the ECMA-376 preset geometry and pattern tables, the
   source of ooxml-drawingml's and ooxml-render's generated tables.
 

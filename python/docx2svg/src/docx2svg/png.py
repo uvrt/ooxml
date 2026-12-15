@@ -60,31 +60,6 @@ def svg_to_png(
 
 
 @dataclass(frozen=True)
-class DrawingPlan:
-    """How an SVG whose text asks for two faces the rasteriser files under one name is
-    drawn (``ooxml_core.drawing_plan``): in passes, each over the last.  ``stacks`` gives each
-    ``font-family`` value drawn after the first pass its pass; ``withheld`` per pass, the
-    files left out of it."""
-
-    stacks: dict
-    withheld: list
-
-    @property
-    def passes(self) -> int:
-        return len(self.withheld)
-
-
-def drawing_plan(svg: str, font_files: Sequence[str] = (), font_dirs: Sequence[str] = ()) -> DrawingPlan | None:
-    """The passes ``svg`` is drawn in with ``font_files`` and the files under ``font_dirs``
-    (``ooxml_core.drawing_plan``), or ``None``: one pass draws every text in its own face."""
-    found = rust.core().drawing_plan(svg, list(font_files), list(font_dirs))
-    if found is None:
-        return None
-    stacks, withheld = found
-    return DrawingPlan(dict(stacks), [set(files) for files in withheld])
-
-
-@dataclass(frozen=True)
 class KeptText:
     """A text left as text by :func:`outline_svg`: why (``reason``), the face or family it
     names and up to eight of its characters; ``message`` says it as a warning does."""

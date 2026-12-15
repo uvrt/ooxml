@@ -6,17 +6,24 @@ font mapping in, the drawing out -- and every device-independent bitmap
 ``ooxml_common.metafile.dib.dib_to_image`` decodes.  Nothing of ooxml-common changes: the
 two functions are wrapped for the run only.
 
+The Python player is gone from the checkout (phase 5, Python inventory PR 8): it runs from
+the frozen reference, ooxml-common at the commit ``crates/ooxml-oracle/reference.toml``
+names (``sha``), installed as the gates install it (.github/actions/gates-reference,
+local-gates.sh) from ``git archive`` of that commit.  The suites recorded come from the same
+archive.  ``crates/ooxml-oracle/tests/data/metafile-cases.gz`` is the fixed reference the
+Rust player is held to; a run here only reproduces or extends it.
+
     pytest -p metafile_record --metafile-record=OUT_DIR tests
 
-with this folder on ``PYTHONPATH``.  ``OUT_DIR`` gets one ``<sha>.case`` file per distinct
+in the archive's ``python/ooxml-common``, with this folder on ``PYTHONPATH``.  ``OUT_DIR`` gets one ``<sha>.case`` file per distinct
 input (the players' differential case format: ``crates/ooxml-oracle/src/metafile.rs``);
 ``metafile-diff OUT_DIR`` plays each case in Rust and compares.
 
 ``python metafile_record.py bundle OUT.gz DIR [--every N]`` writes a folder's cases (every
 ``N``-th, by name) into one gzip stream, each case prefixed by its length: what
 ``crates/ooxml-oracle/tests/data/metafile-cases.gz`` holds, which ``cargo test`` plays.  Run it over
-ooxml-common's, pptx2svg's and docx2svg's suites: the repository has no metafile files of
-its own -- its tests build them (``ooxml-common/tests/metafile_sweep.py``,
+the frozen ooxml-common's, pptx2svg's and docx2svg's suites: the repository has no metafile
+files of its own -- those tests build them (ooxml-common's ``tests/metafile_sweep.py``,
 ``test_metafile_gdi.py``, ``test_metafile_emfplus.py`` and the renderers' tests).
 
 A case file is a sequence of length-prefixed fields (``u32`` little-endian length, then the
@@ -49,8 +56,7 @@ def pytest_configure(config):
     folder = Path(out)
     folder.mkdir(parents=True, exist_ok=True)
     _OUT.append(folder)
-    from ooxml_common import metafile
-    from ooxml_common.metafile import dib
+    metafile, dib = player()
 
     draw = metafile._draw
     to_image = dib.dib_to_image
@@ -68,6 +74,19 @@ def pytest_configure(config):
 
     metafile._draw = recorded_draw
     dib.dib_to_image = recorded_to_image
+
+
+def player():
+    """The frozen reference's metafile player and DIB decoder (``ooxml_common.metafile`` and
+    its ``dib``), or a refusal saying how to install it."""
+    try:
+        from ooxml_common import metafile
+        from ooxml_common.metafile import dib
+    except ImportError as error:
+        raise SystemExit(f"{error}: the metafile player runs from the frozen reference -- install "
+                         "python/ooxml-common from `git archive` of the commit "
+                         "crates/ooxml-oracle/reference.toml names (sha)") from None
+    return metafile, dib
 
 
 def _fields(*parts: bytes) -> bytes:
