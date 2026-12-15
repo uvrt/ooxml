@@ -7,11 +7,6 @@
 # it.
 
 [[not_supported]]
-form = "xlsx_read of a dataset"
-cause = """read::found's guard on a d: address: xlsx_read reads a dataset before it addresses the \
-workbook (E3-2), and a trace's first values take no refusal, so no call reaches it"""
-
-[[not_supported]]
 form = "another editor's version of a xlsx document"
 cause = """co-authoring refresh of a workbook: ooxml-session-sheets keeps Format::refresh's default \
 (SessionError::NoRefresh); Phase 5"""

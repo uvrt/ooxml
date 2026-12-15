@@ -9,9 +9,7 @@
 //! lower place in the map. A sideways or upward edge fails, as does a crate the map does
 //! not place; the allow-list of exceptions ([`ALLOWED`]) starts empty.
 //!
-//! Must not: change the graph or the map to make an edge pass. The prototype crate
-//! (`crates/python`) is outside the map until it is replaced: it may depend on the new
-//! crates, never the other way round. Test support
+//! Must not: change the graph or the map to make an edge pass. Test support
 //! (`ooxml-oracle`) may depend on any crate and is depended on by tests only.
 
 use serde_json::Value;
@@ -26,9 +24,6 @@ pub enum Place {
     Layer(u8, u8),
     /// Test support: may depend on anything; only tests may depend on it.
     TestSupport,
-    /// A prototype crate awaiting its replacement: may depend on anything; nothing in the
-    /// map may depend on it.
-    Prototype,
 }
 
 /// The layer map: every crate of the workspace.
@@ -106,11 +101,12 @@ pub const MAP: &[(&str, Place)] = &[
     // The Rust host over the formats: its `HostBuilder` puts them together for every embedder
     // (phase 5 G3; a call still reaches each as a `Format`).
     ("ooxml-host", Place::Layer(5, 2)),
-    // ooxml-python in the design; the prototype holds that package name (lane P0d)
+    // The design's ooxml-python (L6): the Python session's API, and the extension module
+    // over it (`crates/python`, the package `ooxml-python`: the module `ooxml_core`).
     ("ooxml-python-session", Place::Layer(6, 0)),
+    ("ooxml-python", Place::Layer(6, 1)),
     ("xtask", Place::Layer(6, 0)),
     ("ooxml-oracle", Place::TestSupport),
-    ("ooxml-python", Place::Prototype),
 ];
 
 /// Edges allowed against the map, `(from, to)`, each with its reason. Empty, and to stay
@@ -171,7 +167,7 @@ pub fn edges(root: &Path) -> Result<(Vec<String>, Vec<Edge>), String> {
 }
 
 /// Every way `crates` and `edges` break the map: crates it does not place, and edges that
-/// go sideways, upward, into a prototype, or (outside tests) into test support.
+/// go sideways, upward, or (outside tests) into test support.
 #[must_use]
 pub fn problems(crates: &[String], edges: &[Edge], map: &[(&str, Place)], allowed: &[(&str, &str)]) -> Vec<String> {
     let places: BTreeMap<&str, Place> = map.iter().copied().collect();
@@ -188,8 +184,7 @@ pub fn problems(crates: &[String], edges: &[Edge], map: &[(&str, Place)], allowe
             continue;
         };
         let wrong = match (*from, *to) {
-            (Place::Prototype | Place::TestSupport, _) => None,
-            (_, Place::Prototype) => Some("into a prototype crate"),
+            (Place::TestSupport, _) => None,
             (_, Place::TestSupport) if !edge.dev => Some("into test support outside tests"),
             (_, Place::TestSupport) => None,
             (Place::Layer(a, i), Place::Layer(b, j)) if (b, j) == (a, i) => Some("sideways"),

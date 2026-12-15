@@ -44,11 +44,11 @@ mod whole_cells;
 mod wrap;
 
 pub use assembly::HostBuilder;
-pub use catalogue::{Catalogue, Entry, Own};
+pub use catalogue::{Catalogue, Entry, Own, Seamed};
 pub use check_values::KeptIndex;
 pub use documents::{DocumentLimits, Held, KeptDataset, OpenRefused, Opening, Saved};
 pub use fonts::{DeckFontCache, DeckFontCounts, DeckFontDirs, DeckFonts, DECK_FONT_CACHE_BYTES};
-pub use own::{Batch, CloseDocument, NewDocument, NewKind, NotYet, OpenDocument, OwnCall, ReadBlob, SessionTools};
+pub use own::{Batch, CloseDocument, NewDocument, NewKind, OpenDocument, OwnCall, ReadBlob, SessionTools};
 pub use pipeline::{caller_key, NotRun};
 pub use records::{digest, shape, CallRecord, RetryKeys};
 pub use session::{CallAs, Host, HostSession, HostSettings, Stores};

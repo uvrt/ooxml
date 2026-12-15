@@ -1,5 +1,5 @@
 //! Owns: a kept dataset as JSON, both ways (design phase 3, decision D3): what the
-//! application's own host (the Python host of pptx and xlsx, until Phase 4) hands the
+//! application's own host (its Python facade, running the application's own tools) hands the
 //! session's store when its producers keep a dataset, and what it reads back -- the entry's
 //! id, origin, time and [`Derivation`] (`{"id", "doc", "kind", "name", "version", "closed",
 //! "for_good", "invalidated", "also"}`), its values as [`Dataset::to_json`] writes them.

@@ -4,9 +4,8 @@
   every provider (the frozen reference's, ``crates/ooxml-oracle/frozen/xlsx-agent/definitions``),
   but for the tools a registered decision changed or added (``changed-definitions.toml``).
 - A workbook opens, saves and closes on the host byte for byte: every part as the file stored it.
-- Every workbook tool is refused as not supported (decision D1's shape) and changes nothing.
-- The application's configuration is checked for its form by the host; a workbook it would
-  apply to is refused as not supported until its port.
+- The application's configuration is checked for its form by the host; a workbook with
+  declared tables, a redaction or a write policy opens.
 - A toolbox of workbooks and documents holds both on the host; a Word call that names a
   workbook's table reads its saved values (X1).
 """
@@ -160,64 +159,6 @@ def test_open_document_summarises_the_workbook_as_0_1_did(toolbox):
     assert result.data["kind"] == "xlsx"
     assert result.data["summary"]["next"] == "call describe"
     assert {"kind", "sheets", "tables", "next"} <= set(result.data["summary"])
-
-
-def _value(schema: dict[str, Any]) -> Any:
-    """The smallest value of ``schema``'s type: an enum's first value, an object of its
-    required properties, an array of one item."""
-    if schema.get("enum"):
-        return schema["enum"][0]
-    kind = schema.get("type")
-    if kind == "object":
-        return {name: _value(schema["properties"][name]) for name in schema.get("required", ())}
-    if kind == "array":
-        return [_value(schema["items"])]
-    if kind in ("integer", "number"):
-        return max(1, schema.get("minimum", 1))
-    if kind == "boolean":
-        return False
-    return "Sheet1!A1"
-
-
-def _call(tool: Any, doc: str) -> dict[str, Any]:
-    arguments = _value(tool.schema)
-    for group in tool.exactly_one:
-        arguments[group[0]] = _value(tool.schema["properties"][group[0]])
-    for field in ("doc", "a", "b"):
-        if field in tool.schema.get("properties", {}):
-            arguments[field] = doc
-    return arguments
-
-
-#: The tools a workbook is served by (xlsx_read since E2b-2, xlsx_profile since E2b-4, describe
-#: since E2b-5, find_text since E2b-6, xlsx_trace since E2b-7, xlsx_query since E3-1, xlsx_derive
-#: since E3-3b, xlsx_record_values since E3-3c, xlsx_validate_data since E4a, xlsx_compare since
-#: E4b-1, xlsx_set_cells since E5-1a, save_document since E5-2a, xlsx_manage_sheets since E5-3a
-#: but for clear and delete, xlsx_write_table since E5-4b but for a table made, rows appended and a
-#: dataset's rows, xlsx_format since ph4-xf PR1 but for widths, fit, heights, panes and gridlines,
-#: set_properties since round 61, xlsx_rows_columns since r61-rows:
-#: the frozen streams and the differentials prove them).
-SERVED = {"open_document", "close_document", "read_blob", "undo", "batch", "read_batch", "xlsx_read",
-          "xlsx_profile", "describe", "find_text", "xlsx_trace", "xlsx_query", "xlsx_derive",
-          "xlsx_record_values", "xlsx_validate_data", "xlsx_compare", "xlsx_set_cells", "save_document",
-          "xlsx_manage_sheets", "xlsx_write_table", "xlsx_format", "set_properties", "xlsx_rows_columns"}
-
-
-@pytest.mark.parametrize("name", sorted(t.name for t in TOOLS if t.name not in SERVED))
-def test_every_workbook_tool_is_refused_not_supported_changing_nothing(toolbox, name):
-    tool = next(t for t in TOOLS if t.name == name)
-    session = toolbox.session()
-    path = _workbook()
-    doc = session.open(path.read_bytes(), path.name)
-    before = session.save(doc).data
-    result = toolbox.dispatch(session, name, _call(tool, doc))
-    assert not result.ok
-    assert result.error.code == "refused", result.error
-    form = result.error.details["not_supported"]
-    assert form.startswith(name) and form.endswith(" on a workbook"), form
-    assert "is not supported yet" in result.error.message
-    assert result.error.valid_options == ["open_document", "close_document", "read_blob", "undo"]
-    assert session.save(doc).data == before
 
 
 def test_a_new_workbook_is_made_where_the_application_offers_new_document():

@@ -12,14 +12,10 @@ use ooxml_sheets::config::WritePolicy;
 use ooxml_sheets::source::{Regions, SourceCache};
 use ooxml_sheets::Workbook;
 use ooxml_tools::datasets::DatasetAccess;
-use ooxml_tools::{FormatTypes, Limits, ToolError, WayOut};
+use ooxml_tools::{FormatTypes, Limits};
 use serde_json::{Map, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-
-/// The tools a workbook is served by today, besides the session's history (`undo`): what a
-/// not-supported refusal names as the way out.
-pub const SERVED: [&str; 4] = ["open_document", "close_document", "read_blob", "undo"];
 
 /// The workbook format's types: a tool reads, and edits through, one [`BookCall`].
 #[derive(Debug, Clone, Copy)]
@@ -168,25 +164,3 @@ impl Noted {
         !self.rows_for_cells.swap(true, Ordering::Relaxed)
     }
 }
-
-/// The refusal of `call` as not supported yet: the tool, with its action where it has one
-/// (`xlsx_manage_sheets rename`), as the form; the tools a workbook is served by as the way
-/// out. Nothing was changed.
-#[must_use]
-pub fn not_supported(call: &BookCall<'_>) -> ToolError {
-    let form = match call.arguments.get("action").and_then(Value::as_str) {
-        Some(action) => format!("{} {action}", call.tool),
-        None => call.tool.to_owned(),
-    };
-    refusal(&format!("{form} on a workbook"))
-}
-
-/// The not-supported refusal of `form`, with the tools a workbook is served by as the way out.
-#[must_use]
-pub fn refusal(form: &str) -> ToolError {
-    let way_out = WayOut::names(SERVED).unwrap_or_else(|| WayOut::one(Value::from(SERVED[0])));
-    ToolError::not_supported(form, way_out)
-}
-
-#[cfg(test)]
-mod tests;

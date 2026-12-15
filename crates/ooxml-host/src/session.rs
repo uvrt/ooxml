@@ -10,7 +10,7 @@
 //! Must not: hold the stores' lock while a handler runs or a package is parsed or written;
 //! run a call (the pipeline does: [`crate::pipeline`]).
 
-use crate::catalogue::{Catalogue, Entry, Own};
+use crate::catalogue::{Catalogue, Entry, Own, Seamed};
 use crate::own::{specs, SessionTools};
 use crate::records::{CallRecord, RetryKeys};
 use ooxml_base::Context;
@@ -224,7 +224,7 @@ fn catalogue_of(formats: &[Arc<dyn Format>], assets: bool, data: bool) -> Catalo
             entries.push(Entry::new(spec, fact(&name), Some(which)));
         }
     };
-    push_own(Own::NewDocument, &mut entries);
+    push_own(Own::Seam(Seamed::NewDocument), &mut entries);
     for name in registry.names() {
         if matches!(name.as_str(), "undo" | "read_batch") {
             continue;
@@ -239,13 +239,17 @@ fn catalogue_of(formats: &[Arc<dyn Format>], assets: bool, data: bool) -> Catalo
         entries.push(entry);
     }
     for search in formats.iter().filter(|_| assets).filter_map(|f| f.asset_search()) {
-        entries.push(Entry::new(search.spec(), fact(search.name), Some(Own::FindAsset)));
+        entries.push(Entry::new(
+            search.spec(),
+            fact(search.name),
+            Some(Own::Seam(Seamed::FindAsset)),
+        ));
     }
-    for which in [Own::OpenDocument, Own::CloseDocument] {
+    for which in [Own::Seam(Seamed::OpenDocument), Own::Seam(Seamed::CloseDocument)] {
         push_own(which, &mut entries);
     }
     entries.push(Entry::new(registry.undo_spec().clone(), fact("undo"), Some(Own::Undo)));
-    for which in [Own::Batch, Own::ReadBlob] {
+    for which in [Own::Batch, Own::Seam(Seamed::ReadBlob)] {
         push_own(which, &mut entries);
     }
     if data {
@@ -439,7 +443,7 @@ impl HostSession {
     /// A failure naming the document where none `doc` is open; `not_found` for a `base` this
     /// session does not hold (another session's, past the head, or no longer kept), with the
     /// way out reopening from the server's file; `not_supported` naming the format where it
-    /// takes no other editor's versions (pptx and xlsx until Phase 4); a file that is not one.
+    /// takes no other editor's versions (xlsx); a file that is not one.
     pub fn refresh(&self, doc: &str, base: &str, file: Arc<[u8]>, editor: &str) -> Result<Value, ToolError> {
         let id = DocId::parse(doc)
             .ok_or_else(|| ToolError::failure(Failure::Internal, format!("no open document {doc}")).at("doc"))?;

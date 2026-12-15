@@ -99,7 +99,6 @@ SMARTART = ("`ppt_set_text` and `ppt_format_text` on a SmartArt node's text "
 
 #: What is refused, by deck form (tools/not-supported/pptx.toml); ``None``: not listed.
 DECK: dict[str, str | None] = {
-    "ppt_manage_slides * on a deck": None,  # every action is served
     "ppt_set_text on SmartArt nodes on a deck": SMARTART,
     "ppt_format_text on SmartArt nodes on a deck": SMARTART,
     "ppt_format_text on a table's cells and SmartArt nodes on a deck": SMARTART,
@@ -118,7 +117,6 @@ DECK: dict[str, str | None] = {
 
 #: What is refused, by workbook form (tools/not-supported/xlsx.toml); ``None``: not listed.
 BOOK: dict[str, str | None] = {
-    "xlsx_read of a dataset": None,  # xlsx_read reads a d: before addressing the workbook
     "another editor's version of a xlsx document":
         "The session's `refresh` of a workbook (taking in another co-author's version)",
     "the changes feed of a xlsx document":

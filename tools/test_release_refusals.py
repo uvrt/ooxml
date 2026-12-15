@@ -49,23 +49,17 @@ NOT_REACHED = {
                                                     "(ooxml-session-slides refresh.rs)",
         "the changes feed of a * document": "decks have a changes feed",
         "* (withdrawn)": "only Word withdraws tools",
-        "* (Rust host)": "the host's own tools: undo, batch and read_batch are answered before; "
-                         "a catalogue search is offered only with a catalogue",
         "placing at a heading's range by reference": "h: ids are Word's headings",
     },
     "xlsx-agent": {
         "* (withdrawn)": "only Word withdraws tools",
-        "* (Rust host)": "the host's own tools: undo, batch and read_batch are answered before; "
-                         "a catalogue search is offered only with a catalogue",
         "placing at a heading's range by reference": "h: ids are Word's headings",
         "edit_chart*": "no workbook tool edits a chart (ooxml-tools-sheets serves no edit_chart)",
     },
 }
 #: The refusals whose form the source makes from the call (``not_supported(call)``: the tool,
 #: with its action where it has one), by file: the forms of its such calls, in order.
-DYNAMIC = {
-    "crates/ooxml-tools-slides/src/slides.rs": ["ppt_manage_slides * on a deck"],  # managed()
-}
+DYNAMIC: dict[str, list[str]] = {}
 #: A helper's parameter that passes on a form made where it was called.
 PASSED_ON = {"form", "what", "why"}
 
@@ -93,8 +87,6 @@ _DETAIL = re.compile(rf'with_detail\(\s*(?:"not_supported"|(?:ooxml_tools::)?NOT
                      rf'(?:serde_json::)?Value::from\(\s*{_ARG}\s*\)\s*\)')
 #: A file's own wrapper of waiting_form: ``fn waiting(form: &str) -> ToolError { waiting_form("tool", form) }``.
 _WRAPPER = re.compile(rf'fn (\w+)\(form: &str\) -> ToolError \{{\s*waiting_form\({_STR}, form\)\s*\}}')
-#: ooxml-tools-sheets' ``refusal(form)`` (call.rs), where a file takes it from there.
-_SHEETS_REFUSAL = re.compile(r'use (?:crate::call|ooxml_tools_sheets)::\{[^}]*\brefusal\b')
 #: ooxml-tools-chart's ``keeper::not_supported(what)`` (``edit_chart: <what>``), where a file
 #: takes it from there, under its own name or another.
 _KEEPER = re.compile(r'use crate::keeper::\{[^}]*\bnot_supported\b(?:\s+as\s+(\w+))?')
@@ -143,8 +135,6 @@ def source_forms(path: Path, rel: str) -> list[str]:
     helpers = {name: how for crate, named in HELPERS.items() if rel.startswith(crate) for name, how in named.items()}
     for name, tool in _WRAPPER.findall(code):
         helpers[name] = (1, tool + " {0} on a deck")
-    if _SHEETS_REFUSAL.search(code) or rel.endswith("ooxml-tools-sheets/src/call.rs"):
-        helpers["refusal"] = (1, "{0}")
     keeper = _KEEPER.search(code)
     if keeper or rel.endswith("ooxml-tools-chart/src/keeper.rs"):
         helpers[keeper.group(1) or "not_supported" if keeper else "not_supported"] = (1, "edit_chart: {0}")
@@ -205,7 +195,7 @@ class DeclaredBothWays(unittest.TestCase):
             with self.subTest(package):
                 declared = release_refusals.forms(ROOT / path)
                 own, shared = forms_of(package)
-                self.assertTrue(own and shared)
+                self.assertTrue(shared)  # a workbook's own crates refuse no form
                 skipped = NOT_REACHED[package]
                 undeclared = [f for f in own if not any(_matches(f, g) for g in declared)]
                 undeclared += [f for f in shared if not any(_matches(f, g) for g in [*declared, *skipped])]
@@ -219,7 +209,7 @@ class DeclaredBothWays(unittest.TestCase):
                 self.assertEqual(sorted(reader), sorted(declared))
 
     def test_the_scan_reads_each_way_a_form_is_made(self) -> None:
-        source = '''use crate::call::{refusal, BookCall};
+        source = '''use crate::call::BookCall;
 const TOOL: &str = "replace_text";
 fn waiting(form: &str) -> ToolError {
     waiting_form("ppt_format_text", form)
@@ -238,7 +228,6 @@ fn a(kind: &str) {
     waiting_form(tool, &format!("on a {kind}"));
     let what = "ppt_add_picture without blobs";
     ToolError::not_supported(what, WayOut::call(retry.clone()));
-    refusal(&format!("{tool} on a dataset"));
     error.not_supported_form();
     e.with_detail("not_supported", Value::from(format!("{bare} (withdrawn)")));
     ToolError::not_supported(&why.said("read"), way_out);
@@ -254,7 +243,7 @@ mod tests {
             self.assertEqual(sorted(source_forms(path, "crates/ooxml-tools-slides/src/x.rs")), sorted([
                 "ppt_format_text on nodes on a deck", "replace_text in a node on a deck",
                 "ppt_edit_table fit_rows on a master on a deck", "* on a * on a deck",
-                "ppt_add_picture without blobs", "* on a dataset", "* (withdrawn)"]))
+                "ppt_add_picture without blobs", "* (withdrawn)"]))
             path.write_text('use crate::keeper::{\n    not_supported as gone, refused,\n};\n'
                             'fn k() { gone("a cell off the sheet"); Unreadable("edit_chart read: x"); }\n',
                             encoding="utf-8")

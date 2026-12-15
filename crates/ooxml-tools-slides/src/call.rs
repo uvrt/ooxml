@@ -19,13 +19,13 @@ use ooxml_slides_layout::fields::Clock;
 use ooxml_tools::problems::Problem;
 use ooxml_tools::sources::{SourceMerge, SourceRefused, SourceRows, Sources, Unmerged};
 use ooxml_tools::written::Written;
-use ooxml_tools::{FormatTypes, ToolError, WayOut};
+use ooxml_tools::{FormatTypes, ToolError};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
-/// The tools a deck is served by today, besides the session's history (`undo`): what a
+/// The tools a deck is served by, besides the session's history (`undo`): what a
 /// not-supported refusal names as the way out.
 pub const SERVED: [&str; 33] = [
     "open_document",
@@ -352,19 +352,6 @@ fn clock_of(date: &str) -> Option<Clock> {
         && clock.minute < 60
         && clock.second < 60;
     valid.then_some(clock)
-}
-
-/// The refusal of `call` as not supported yet: the tool, with its action where it has one
-/// (`ppt_manage_slides move`), as the form; the tools a deck is served by as the way out.
-/// Nothing was changed.
-#[must_use]
-pub fn not_supported(call: &DeckCall<'_>) -> ToolError {
-    let form = match call.arguments.get("action").and_then(Value::as_str) {
-        Some(action) => format!("{} {action}", call.tool),
-        None => call.tool.to_owned(),
-    };
-    let way_out = WayOut::names(SERVED).unwrap_or_else(|| WayOut::one(Value::from(SERVED[0])));
-    ToolError::not_supported(&format!("{form} on a deck"), way_out)
 }
 
 #[cfg(test)]

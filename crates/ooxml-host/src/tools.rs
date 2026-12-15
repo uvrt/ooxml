@@ -5,15 +5,16 @@
 //! refused with where it belongs), `new_document` (the kind's format makes the bytes, the
 //! session opens them), `close_document` (the datasets derived from it said) and `read_blob`
 //! (a text blob a page at a time, its lines and characters counted) and a format's search of
-//! the application's asset catalogue (`word_find_asset`). `batch` waits for its
-//! port (lane D2): refused as [`NotYet`] refuses it.
+//! the application's asset catalogue (`word_find_asset`; refused naming the host's `assets`
+//! setting where the application configured no catalogue). `undo`, `batch`, `read_batch`
+//! and the data tools are the host pipeline's, never the seam's ([`Seamed`]).
 //!
 //! Must not: know a format (each answers through [`ooxml_session::Format`] and
 //! [`ooxml_session::FormatDoc`]), or hold the stores' lock while a document opens.
 
-use crate::catalogue::Own;
+use crate::catalogue::Seamed;
 use crate::documents::{OpenRefused, Opening};
-use crate::own::{NotYet, OwnCall, SessionTools};
+use crate::own::{OwnCall, SessionTools};
 use ooxml_session::blobs::Blob;
 use ooxml_session::{DocId, DocKind, NewDocument, PackageFormat};
 use ooxml_tools::paging::page_text;
@@ -23,34 +24,42 @@ use serde_json::{Map, Value};
 /// Text a blob may hold, by type; anything else that decodes as UTF-8 is read too.
 const TEXT_TYPES: [&str; 4] = ["text/", "application/json", "application/csv", "application/xml"];
 
-/// The session tools the host runs itself: `open_document`, `new_document`,
-/// `close_document` and `read_blob`; `batch` not yet (lane D2).
+/// The session tools the host runs through its seam: `open_document`, `new_document`,
+/// `close_document`, `read_blob` and a format's search of the asset catalogue.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct HostTools;
 
 impl SessionTools for HostTools {
     fn run(&self, call: &OwnCall<'_>) -> ToolResult<Value> {
         let answered = match call.own {
-            Own::OpenDocument => open_document(call),
-            Own::NewDocument => new_document(call),
-            Own::CloseDocument => close_document(call),
-            Own::ReadBlob => read_blob(call),
-            Own::FindAsset => find_asset(call),
-            _ => return NotYet.run(call),
+            Seamed::OpenDocument => open_document(call),
+            Seamed::NewDocument => new_document(call),
+            Seamed::CloseDocument => close_document(call),
+            Seamed::ReadBlob => read_blob(call),
+            Seamed::FindAsset => find_asset(call),
         };
         answered.unwrap_or_else(ToolResult::failed)
     }
 }
 
 /// A format's search of the application's asset catalogue (`word_find_asset`): its
-/// matches, best first.
+/// matches, best first; refused where the application configured no catalogue.
 fn find_asset(call: &OwnCall<'_>) -> Result<ToolResult<Value>, ToolError> {
-    let Some(assets) = call.session.assets() else {
-        return Ok(NotYet.run(call));
-    };
+    let assets = call.session.assets().ok_or_else(|| no_catalogue(&call.retry.tool))?;
     let query = text(call, "query").unwrap_or_default();
     let limit = call.arguments.get("limit").and_then(Value::as_i64);
     ooxml_tools::assets::found(assets.as_ref(), query, limit).map(ToolResult::done)
+}
+
+/// The refusal of `tool`, a search of the application's asset catalogue, on a host
+/// configured with none: the way out names the host's `assets` setting.
+fn no_catalogue(tool: &str) -> ToolError {
+    let message = format!(
+        "{tool} searches the application's asset catalogue, which needs the host's assets setting \
+         (Host(assets=(folder, index)); asset_kinds picks the formats that offer it): none is set"
+    );
+    ToolError::refusal(Refusal::Refused, message, WayOut::one(Value::from("assets")))
+        .with_detail("setting", Value::from("assets"))
 }
 
 /// The text argument `name` of the call, where it gives one.
@@ -359,4 +368,28 @@ fn thousands(n: usize) -> String {
         out.push(c);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::no_catalogue;
+    use ooxml_tools::{ErrorCode, Refusal};
+    use serde_json::Value;
+
+    #[test]
+    fn a_search_with_no_catalogue_is_refused_naming_the_assets_setting() {
+        let refused = no_catalogue("word_find_asset");
+        assert_eq!(refused.code(), ErrorCode::Refusal(Refusal::Refused));
+        assert!(refused
+            .message()
+            .starts_with("word_find_asset searches the application's asset catalogue"));
+        assert!(
+            refused.message().contains("Host(assets=(folder, index))"),
+            "{}",
+            refused.message()
+        );
+        assert!(!refused.message().contains("not supported"), "{}", refused.message());
+        assert_eq!(refused.details().get("setting"), Some(&Value::from("assets")));
+        assert!(refused.way_out().is_some());
+    }
 }
