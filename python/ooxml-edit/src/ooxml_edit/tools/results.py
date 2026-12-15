@@ -144,11 +144,11 @@ class Result:
     budget: int | None = None
     #: Set by the dispatcher, for the application (round 45, lane B) -- never in
     #: :meth:`to_json`: how a changing call ran on a draft of its document
-    #: (:mod:`.blocks`): ``tries`` (drafts prepared), ``cpu`` (their preparation's CPU, s), ``conflicts`` (why each draft that
+    #: (the Rust host's drafts): ``tries`` (drafts prepared), ``cpu`` (their preparation's CPU, s), ``conflicts`` (why each draft that
     #: did not apply did not: another call's change came first) and, when it ran on the
     #: document under its lock after all, ``lock`` (why); and, for a call that takes the
     #: document's lock, ``waited`` (s) when it first waited for a long draft in flight to
-    #: be applied (:meth:`~.session.DocumentEntry.wait_for_long_drafts`); ``held`` (s, 0.120.0)
+    #: be applied (the host waits for it); ``held`` (s, 0.120.0)
     #: how long the call held the document's lock to check and apply its change.  ``None``:
     #: neither.
     #: A result with ``data.timing`` also says ``redo`` there, from one up.

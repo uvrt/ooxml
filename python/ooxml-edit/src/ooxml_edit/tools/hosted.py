@@ -122,12 +122,11 @@ def on_host(call: Any, **arguments: Any) -> Result:
     raise ToolError("internal", f"{call.tool.name} runs on the Rust host, never in the tool layer")
 
 
-def tool_of(export: Mapping[str, Any], kind: str | None, *, place: Any = None) -> Any:
+def tool_of(export: Mapping[str, Any], kind: str | None) -> Any:
     """A :class:`~.registry.Tool` from one of the host's tool specs (:func:`tool_specs`'
     exports), serving documents of ``kind`` (``None``: a tool of no document's, as the data
-    tools are): its definition only (its calls run on the Rust
-    host).  ``place(tool, kind, alias, where)`` makes a format's alias of a place said in
-    another placing tool's words (an export's ``place:<kind>``)."""
+    tools are): its definition only.  Its calls run on the Rust host, which reads the names
+    it takes for its parameters (the export's ``aliases``) itself; the tool layer holds none."""
     from .registry import Tool
 
     return Tool(name=export["name"], description=export["description"], schema=export["schema"],
@@ -139,54 +138,12 @@ def tool_of(export: Mapping[str, Any], kind: str | None, *, place: Any = None) -
                 exactly_one=tuple(tuple(group) for group in export["exactly_one"]),
                 refs=tuple(export["refs"]), datasets=tuple(export["datasets"]),
                 sources=tuple(export["sources"]), facts=tuple(export["facts"]),
-                aliases=aliases_of(export["name"], export["aliases"],
-                                   list(export["schema"].get("properties", {})), place=place),
                 defaults=export["defaults"],
                 kind_fields={k: tuple(v) for k, v in export["kind_fields"].items()},
                 kind_neutral={k: tuple(v) for k, v in export["kind_neutral"].items()},
                 kind_values={k: {v: tuple(kinds) for v, kinds in values.items()}
                              for k, values in export["kind_values"].items()},
                 kind_descriptions=export["kind_descriptions"])
-
-
-def aliases_of(tool: str, exported: Mapping[str, Any], parameters: Sequence[str] = (), *,
-               place: Any = None) -> dict[str, Any]:
-    """A Rust tool's exported ``aliases`` as :attr:`~.registry.Tool.aliases` takes them: a name
-    stays a name; ``{"name", "when": {argument: value}}`` -- read only while an argument has a
-    value -- is an :class:`~.registry.AliasWhen`; ``names:<param>`` (a list of names given for a
-    parameter that takes none can only mean ``param``) is :func:`~.registry.names_as`;
-    ``place:<kind>`` (a place said in another placing tool's words) is ``place``'s; and
-    ``refused:<param>`` a name refused as unknown, naming ``param`` (:func:`refused_as`; the
-    options are the tool's ``parameters``)."""
-    from .registry import AliasWhen, names_as
-
-    out: dict[str, Any] = {}
-    for key, target in exported.items():
-        where, _, name = key.rpartition(".")
-        if isinstance(target, Mapping):
-            out[key] = AliasWhen.of_export(target)
-        elif target.startswith("names:"):
-            out[key] = names_as(name, target.removeprefix("names:"))
-        elif target.startswith("place:"):
-            if place is None:
-                raise ValueError(f"{tool}: the alias {key!r} is a place, and its format gave no place reader")
-            out[key] = place(tool, target.removeprefix("place:"), name, f"{where}." if where else "")
-        elif target.startswith("refused:"):
-            out[key] = refused_as(key, target.removeprefix("refused:"), parameters)
-        else:
-            out[key] = target
-    return out
-
-
-def refused_as(key: str, meant: str, parameters: Sequence[str]) -> Any:
-    """The alias of a name that is not read as ``meant`` (Rust's ``refused_alias``): refused as
-    an unknown argument, the refusal naming ``meant``."""
-
-    def refuse(node: Mapping[str, Any]) -> None:
-        raise ToolError("invalid_arguments", f"unknown argument {key!r}; did you mean {meant!r}?", field=key,
-                        valid_options=sorted(parameters))
-
-    return refuse
 
 
 def host_tools() -> tuple[str, ...]:

@@ -205,7 +205,7 @@ def test_alias_definitions_are_checked():
 def test_a_conditional_alias_definition_names_parameters():
     """An alias read only while an argument has a value (:class:`AliasWhen`) names a
     parameter to read as and an argument to watch, both the tool's own; the Rust export
-    writes the same entry, and reading it back gives it again."""
+    writes the same entry."""
     params = {"doc": string("Doc."), "target": string("Target."),
               "action": string("Action.", enum=["add", "read"])}
     defined = tool("t_x", "X.", params, aliases={"slide": AliasWhen("target", "action", "add")})(
@@ -213,9 +213,6 @@ def test_a_conditional_alias_definition_names_parameters():
     when = defined.aliases["slide"]
     assert when({"action": "add"}) == "target" and when({"action": "read"}) is None
     assert when.exported() == {"name": "target", "when": {"action": "add"}}
-    assert AliasWhen.of_export(when.exported()) == when
-    with pytest.raises(ValueError):
-        AliasWhen.of_export({"name": "target", "when": {"action": "add", "kind": "x"}})
     with pytest.raises(SubsetError, match="'slide' as 'chart', which is not a parameter"):
         tool("t_x", "X.", params, aliases={"slide": AliasWhen("chart", "action", "add")})(
             lambda call, doc, target, action: None)

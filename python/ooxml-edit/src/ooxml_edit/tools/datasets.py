@@ -29,7 +29,7 @@ dates is not read as dates on its own.  A labelled column's ISO text is placed a
 date it names is (:meth:`.sources.Rows.label`).
 
 **Its source.**  A dataset records the document it was derived from and that document's
-version (:attr:`DocumentEntry.version`) after the call that defined it.  It outlives
+version (as the host reports it) after the call that defined it.  It outlives
 ``close_document``.  It is never refreshed: when its source changes, it is marked
 :attr:`~DatasetEntry.stale`, and a call that names it gets a warning saying so.
 
@@ -545,7 +545,7 @@ class DatasetEntry:
         self.name = name
         self.version = version
         self.defined_at = defined_at
-        #: The source's :class:`~.session.DocumentEntry` while it is open, else ``None``.
+        #: The source document's entry while it is open, else ``None``.
         self._source = source
         #: Whether it is stale for good: closed while stale, or born stale.
         self._stale = stale
