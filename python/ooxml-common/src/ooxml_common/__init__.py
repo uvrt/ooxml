@@ -7,10 +7,6 @@ still call, and the tables the ``crates/*/data/generate.py`` scripts read.
 * :mod:`ooxml_common.units` -- the EMU and point constants;
 * :mod:`ooxml_common.locales` -- the regional settings a conversion or an edit is in
   (:class:`~ooxml_common.locales.Locale`), en-US unless the caller says otherwise;
-* :mod:`ooxml_common.numfmt` -- a number format code read once: its sections, its
-  tokens, and whether it shows a date, a time, a percent, a text (measured in Excel);
-* :mod:`ooxml_common.dates` -- a date's serial printed in its number format code, with
-  the month and day names measured per locale;
 * :mod:`ooxml_common.fonts` -- the font bundle's directory, where Office for Mac finds a
   face (:mod:`~ooxml_common.fonts.office`), the rasteriser's font files and SFNT writing;
 * :mod:`ooxml_common.text` -- measured advance widths, kerning classes and the font map,

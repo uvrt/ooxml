@@ -61,10 +61,12 @@ from __future__ import annotations
 
 from typing import Any, Callable, Mapping
 
-from . import numbers, scales
 from .hosted import on_host
 from .registry import (ANY_ROLE, CORE, EDIT, RESOLVE, REVIEW, AliasWhen, Param, Tool, ToolGroup, array,
                        boolean, build_schema, free_object, integer, number, obj, string)
+
+#: What a scale's ``show`` takes: the value as written, or its step's label (round 38).
+SCALE_SHOW = ("value", "label")
 
 #: ``edit_chart``'s chart types for ``add``.
 CHART_TYPES = ("column", "stacked_column", "bar", "stacked_bar", "line", "pie", "scatter",
@@ -139,7 +141,6 @@ class Spec:
                  kind_values: Mapping[str, Mapping[str, tuple[str, ...]]] | None = None,
                  kind_descriptions: Mapping[str, Mapping[str, str]] | None = None,
                  kind_neutral: Mapping[str, tuple[Any, ...]] | None = None,
-                 value_reads: Callable[[Mapping[str, Any]], bool] | None = None,
                  defaults: Mapping[str, Any] | None = None) -> None:
         self.name = name
         self.description = description
@@ -183,8 +184,6 @@ class Spec:
         if unknown:
             raise ValueError(f"{name}: kind_fields, kind_values or kind_descriptions name "
                              f"{sorted(unknown)}; kinds are {KINDS}")
-        #: :attr:`~.registry.Tool.value_reads`.
-        self.value_reads = value_reads
         #: :attr:`~.registry.Tool.defaults` (round 50).
         self.defaults = dict(defaults or {})
 
@@ -200,7 +199,7 @@ class Spec:
                     aliases=self.aliases, role=self.role, action_roles=self.action_roles,
                     kind_fields=self.kind_fields, kind_values=self.kind_values,
                     kind_descriptions=self.kind_descriptions, kind_neutral=self.kind_neutral,
-                    value_reads=self.value_reads, defaults=self.defaults)
+                    defaults=self.defaults)
 
     @property
     def schema(self) -> dict[str, Any]:
@@ -230,7 +229,7 @@ _COPIES = array(obj({"blocks": string("The copy's block or span."),
 
 
 def _scale(description: str, *, optional: bool, described: bool) -> Param:
-    """A scale (round 36, R31; :mod:`.scales`): ``style_by_value``'s, its steps' fields
+    """A scale (round 36, R31; the Rust host applies it): ``style_by_value``'s, its steps' fields
     described; ``check``'s the same object, described once (a core tool: its words are paid
     for in every request)."""
 
@@ -257,7 +256,7 @@ def _scale(description: str, *, optional: bool, described: bool) -> Param:
                 # Round 38: the text shows its step's label, its value kept (scales notes).
                 "show": string(say("label: the text becomes its step's label, the value kept; "
                                    "check flags labels not their value's."),
-                               enum=list(scales.SHOW), optional=True)},
+                               enum=list(SCALE_SHOW), optional=True)},
                description, optional=optional)
 
 
@@ -474,9 +473,6 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
           # Round 36, R31: values styled by a scale's steps or not.
           "scale": _CHECK_SCALE},
          refs=("slides[]",), documents=("doc", "copies[].reference.doc"),
-         # Round 36, R28: numbers in text no value holds, against every open workbook.
-         value_reads=lambda arguments: (numbers.INCLUDE in (arguments.get("include") or ())
-                                        or scales.reads_values(arguments)),
          # Round 23, V3: each library's toolbox is sent only its kind's parameters; a call
          # that passes another's still gets that handler's refusal (kept, as before).
          # contrast is both's since W-facts WF1 (the Rust core measures a document's).
@@ -625,15 +621,14 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
                       "pivots": ("xlsx",)}),
     # Round 36, R31: values styled by a scale given once (on the host;
     # every kind); preview reads.  Strict where the limits leave room (a library lists it last).
-    Spec(scales.TOOL,
+    Spec("style_by_value",
          "Style values by a scale given once: each target's value picks its step, whose fill "
          "and text colour it gets (documents: a character style per step, cell shading; decks: "
          "direct). check with scale finds values styled wrong.",
          {"doc": _DOC,
           "scale": _SCALE,
           "preview": boolean("Report each value's step, change nothing.", optional=True)},
-         group=MISC, mutates=True, reads=lambda arguments: bool(arguments.get("preview")),
-         value_reads=scales.reads_values),
+         group=MISC, mutates=True, reads=lambda arguments: bool(arguments.get("preview"))),
     # S15
     Spec("read_blob",
          "Read a text input blob (CSV, Markdown, plain text, JSON) a page at a time. Open "

@@ -57,7 +57,7 @@ def _modules() -> list[Path]:
 
 
 def test_the_package_has_its_modules():
-    assert {path.stem for path in _modules()} >= {"__init__", "dates", "errors", "provenance"}
+    assert {path.stem for path in _modules()} >= {"__init__", "chunks", "errors"}
 
 
 @pytest.mark.parametrize("module", _modules(), ids=lambda path: path.stem)
@@ -158,7 +158,7 @@ def test_importing_the_tools_loads_no_format():
 def test_importing_the_core_never_imports_the_tools_subpackage():
     code = (
         "import sys\n"
-        "import ooxml_edit, ooxml_edit.dates, ooxml_edit.errors, ooxml_edit.provenance\n"
+        "import ooxml_edit, ooxml_edit.chunks, ooxml_edit.errors\n"
         "loaded = sorted(m for m in sys.modules if m.startswith('ooxml_edit.tools'))\n"
         "assert not loaded, loaded\n"
     )

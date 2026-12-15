@@ -1,9 +1,9 @@
 //! Owns: a date serial as a calendar date (the 1900 system with its phantom 29 February, and
 //! the 1904 system) and written through a date code -- the code's day, month and year
 //! tokens, its literals, and the month and day names of the language it states, else the
-//! locale's -- equal to ooxml-common's `dates.py`. Office's own names per language are a
-//! table here; a code with a time, an elapsed time or a token no name table covers writes
-//! nothing (`None`), and the caller falls back to a number.
+//! locale's -- as Office wrote every case in `tests/data/date-cases.json`. Office's own
+//! names per language are a table here; a code with a time, an elapsed time or a token no
+//! name table covers writes nothing (`None`), and the caller falls back to a number.
 //!
 //! Must not: write a time of day, or guess a language the tables do not hold.
 
@@ -287,7 +287,7 @@ fn hexadecimal(text: &str) -> Option<i64> {
     Some(if negative { -value } else { value })
 }
 
-/// A date code's own token kinds (ooxml-common's `dates._tokens`).
+/// A date code's own token kinds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Part {
     Literal(String),
@@ -379,8 +379,8 @@ fn date_names(code: &str, locale: &Locale) -> &'static Names {
     names(shown).unwrap_or(&ENGLISH)
 }
 
-/// The month and day names a date pattern writes in a language (ooxml-common's
-/// `dates.NAMES`, measured): January first, Monday first.
+/// The month and day names a date pattern writes in a language (measured): January first,
+/// Monday first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DateNames {
     /// The months' names.
@@ -414,7 +414,7 @@ pub fn lcid_for(language: &str) -> Option<i64> {
     id(language).or_else(|| id(names_tag(language)?))
 }
 
-/// The measured names `language` (a canonical tag) shows (ooxml-common's `names_for`): its
+/// The measured names `language` (a canonical tag) shows: its
 /// own tag's where the tables hold it, else its language's in any region (fr-BE shows
 /// fr-FR's); `None` for a language with none measured.
 #[must_use]

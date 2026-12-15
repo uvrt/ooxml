@@ -30,15 +30,11 @@ OOXML packages, and they do different jobs:
 
 **ooxml-common never imports ooxml-edit; ooxml-edit may import ooxml-common.** A renderer
 never needs this package (ooxml-common's `tests/test_independence.py` holds that), and an
-editor installs both. What a reader and an editor must answer the same way is written once,
-in ooxml-common, and read from there: whether a number format code shows a date
-(`ooxml_common.numfmt`, measured in Excel), the month and day names measured per locale
-(`ooxml_common.dates`), the locale itself (`ooxml_common.locales.Locale`; a session given
-none has `EN_US`), units. ooxml-edit re-exports those under the names it always had
-(`ooxml_edit.dates.NAMES`, `is_date_code`, `tools.DEFAULT_LOCALE`), so nothing that imports
-them changes. Until 0.64.0 neither depended on the other, and ooxml-edit kept copies, held
-to ooxml-common's by tests there; the copies had drifted (21 number format codes read
-otherwise than Excel), which is why there is now one.
+editor installs both. What a reader and an editor must answer the same way is written once:
+the locale (`ooxml_common.locales.Locale`; a session given none has `EN_US`) and units in
+ooxml-common; number format codes, dates written through them and the month and day names
+measured per locale in the Rust core (`crates/ooxml-numfmt`, held to Excel's and
+PowerPoint's answers in its `tests/data`).
 
 ooxml-common being standard library only, the dependency costs an install nothing more.
 

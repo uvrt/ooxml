@@ -17,9 +17,8 @@ See [Installing](../../README.md#installing) in the repository README. From a ch
 
 ## What it covers
 
-- **Core** (`ooxml_edit.provenance`, `.dates`, `.errors`, `.contrast`, `.chunks`): the
-  record of where placed values came from, date patterns in measured month names, the
-  libraries' refusals, contrast, and a saved file's chunks for a co-authoring host.
+- **Core** (`ooxml_edit.errors`, `.chunks`): the libraries' refusals, and a saved file's
+  chunks for a co-authoring host.
   See [docs/CORE.md](docs/CORE.md).
 - **`ooxml_edit.tools`**: the plumbing of an agent tool layer -- the
   `Toolbox` and its sessions, tool definitions for the Anthropic and OpenAI APIs, refs and
