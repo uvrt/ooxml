@@ -207,8 +207,8 @@ def test_no_problems_in_the_shared_definitions_for_every_kind(kind):
         assert any(d.get("name") == "batch" and d["strict"] is False for d in mixed)
 
 
-def test_no_problems_in_the_toy_formats_definitions():
-    with Toolbox(tools_toys.TOOLS, formats=tools_toys.FORMATS, groups=tools_toys.GROUPS) as box:
+def test_no_problems_in_the_toy_tools_definitions():
+    with Toolbox(tools_toys.TOOLS, groups=tools_toys.GROUPS) as box:
         assert strict_problems(box.tools.values()) == []
         assert strict_problems(box.definitions("openai-responses", defer=True)) == []
         assert strict_problems(box.definitions("openai-chat")) == []

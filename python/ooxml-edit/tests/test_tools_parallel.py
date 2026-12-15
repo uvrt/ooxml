@@ -1,6 +1,5 @@
 """Round 10, O1 and O3: how many workers, warmed before their first task, several tasks of
-one call at once (``run_all``), images kept by content (``ContentStore``), the bytes of a
-version made once, and the image budget asked before rendering."""
+one call at once (``run_all``), and the image budget asked before rendering."""
 
 from __future__ import annotations
 
@@ -8,11 +7,10 @@ import threading
 
 import pytest
 
-from ooxml_edit.tools import (ContentStore, InProcess, Limits, SubprocessPool, ToolError,
-                              WorkerPool, available_cpus, content_key, default_workers,
+from ooxml_edit.tools import (InProcess, Limits, SubprocessPool, ToolError,
+                              WorkerPool, available_cpus, default_workers,
                               run_all)
 from ooxml_edit.tools import worker as worker_module
-from ooxml_edit.tools.rendercache import ENTRY_OVERHEAD, code_stamp
 
 import gates
 import tools_toys
@@ -80,22 +78,6 @@ def test_a_new_worker_warms_up_first_and_the_warm_up_is_no_tasks_time(make):
         # The warm-up takes 2 s; the task's deadline is 1 s, and it is met.
         assert pool.run(tools_toys.warmed, timeout=1.0) == "1"
         assert pool.killed == []
-
-
-def test_warm_starts_the_workers_ahead_of_use(gate, monkeypatch):
-    monkeypatch.setenv(tools_toys.WARM_GATE, gate.path)
-    with WorkerPool(2, warm_up=[tools_toys.gated_warm_up]) as pool:
-        try:
-            pool.warm()                                # in the background: the warm-ups held
-            assert "warm out" not in gate.order() and pool.starting == 2
-        finally:
-            gate.open()
-        pool.warm(wait=True)
-        assert len(pool.pids()) == 2 and pool.starting == 0
-        pids = sorted(pool.pids())
-        assert pool.run(tools_toys.warmed, timeout=1.0) == "1"
-        # Warm already: no worker started, nor warmed up, for the task.
-        assert sorted(pool.pids()) == pids and gate.order().count("warm in") == 2
 
 
 def test_warm_waits_for_a_worker_that_is_started_but_not_idle(monkeypatch):
@@ -166,49 +148,6 @@ def test_the_deadline_of_a_task_grows_with_its_views():
     assert limits.render_timeout_for(4) == 20.0
     assert limits.render_timeout_for(5) == 40.0
     assert limits.render_timeout_for(30) == 160.0
-
-
-# -- the store ----------------------------------------------------------------------------
-
-
-def test_a_content_key_tells_parts_apart():
-    assert content_key("ab", "c") != content_key("a", "bc")
-    assert content_key(b"x", 1, [2]) == content_key(b"x", 1, [2])
-    assert len(content_key()) == 64
-
-
-def test_the_store_is_bounded_in_bytes_least_recently_used_first():
-    store = ContentStore(3 * (100 + ENTRY_OVERHEAD))
-    for name in "abc":
-        store.put(name, b"x" * 100, {"name": name})
-    assert store.get("a") == (b"x" * 100, {"name": "a"})   # a is used: b goes next
-    store.put("d", b"y" * 100)
-    assert "b" not in store and {"a", "c", "d"} <= set(store.entries())
-    assert store.size <= store.max_bytes
-    store.put("huge", b"z" * 10_000)                       # larger than the budget: not kept
-    assert "huge" not in store and len(store) == 3
-
-
-def test_the_store_is_safe_to_share_between_threads():
-    store = ContentStore(50 * (10 + ENTRY_OVERHEAD))
-
-    def work(offset: int) -> None:
-        for number in range(500):
-            store.put(f"{offset}-{number}", b"0123456789")
-            store.get(f"{offset}-{number - 1}")
-
-    threads = [threading.Thread(target=work, args=(offset,)) for offset in range(8)]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
-    assert len(store) == 50 and store.size == 50 * (10 + ENTRY_OVERHEAD)
-
-
-def test_a_code_stamp_names_a_module_that_does_not_import():
-    stamp = code_stamp("ooxml_edit", "no_such_module_here")
-    assert stamp[-1] == ["no_such_module_here", None]
-    assert stamp is code_stamp("ooxml_edit", "no_such_module_here")   # read once
 
 
 # -- asked before rendering -----------------------------------------------------------------

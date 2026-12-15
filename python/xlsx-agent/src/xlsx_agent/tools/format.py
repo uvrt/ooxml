@@ -14,7 +14,7 @@ from __future__ import annotations
 import io
 import zipfile
 
-from ooxml_edit.tools import DocumentFormat, ToolError
+from ooxml_edit.tools import DocumentFormat
 
 from .hosting import HOSTING
 
@@ -111,12 +111,6 @@ def detect(data: bytes, name: str) -> bool:
     return "xl/workbook.xml" in names or "xl/workbook.bin" in names
 
 
-def _opened_on_the_host(data: bytes, state: object = None) -> object:
-    """The format's ``open``: never reached -- the Rust host opens a workbook's bytes itself,
-    and the tool layer holds no document of its own."""
-    raise ToolError("internal", "a workbook is opened by the Rust host, never by the tool layer")
-
-
 FORMAT = DocumentFormat(
-    kind=KIND, open=_opened_on_the_host, detect=detect, prompt=PROMPT, strict_first=STRICT_FIRST,
+    kind=KIND, detect=detect, prompt=PROMPT, strict_first=STRICT_FIRST,
     tool_hints=TOOL_HINTS, host=HOSTING)

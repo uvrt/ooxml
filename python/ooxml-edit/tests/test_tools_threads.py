@@ -19,7 +19,6 @@ from ooxml_edit.tools import Limits, ThreadRunner, ToolError, Toolbox, WorkerPoo
 from ooxml_edit.tools import worker
 from ooxml_edit.tools.dispatch import RUNNERS
 
-import synthetic
 import tools_toys
 
 
@@ -42,7 +41,7 @@ def test_a_task_runs_in_a_thread_of_this_process():
 def test_an_exception_comes_back_as_itself():
     with ThreadRunner(1) as runner:
         with pytest.raises(IndexError, match="no page 9"):
-            runner.run(tools_toys.render_page, synthetic.outer_package(), 9, 32, timeout=10)
+            runner.run(tools_toys.render_page, tools_toys.DATA, 9, 32, timeout=10)
         with pytest.raises(ToolError) as caught:
             runner.run(tools_toys.raise_tool_error, timeout=10)
         assert caught.value.code == "refused"
@@ -125,7 +124,7 @@ def test_a_failed_warm_up_is_logged_and_the_work_still_runs(monkeypatch, caplog)
 
 
 def test_each_task_gets_its_own_copy_of_what_could_change():
-    data = synthetic.outer_package()
+    data = tools_toys.DATA
     shared = {"pages": [1, 2]}
     seen = []
 
@@ -143,9 +142,9 @@ def test_each_task_gets_its_own_copy_of_what_could_change():
 
 
 def test_results_are_those_of_the_worker_processes():
-    data = synthetic.outer_package()
+    data = tools_toys.DATA
     with ThreadRunner(2) as threads, WorkerPool(1) as processes:
-        for task in [(tools_toys.render_page, data, 1, 48), (tools_toys.read_title, data, 2)]:
+        for task in [(tools_toys.render_page, data, 1, 48), (tools_toys.render_page, data, 2, 32)]:
             fn, *args = task
             by_thread = threads.run(fn, *args, timeout=60)
             by_process = processes.run(fn, *args, timeout=60)
@@ -153,21 +152,18 @@ def test_results_are_those_of_the_worker_processes():
 
 
 def _box(**options):
-    return Toolbox([tools_toys.toy_draw], formats=tools_toys.FORMATS,
-                   groups=tools_toys.GROUPS, prewarm=False, **options)
+    return Toolbox([tools_toys.toy_draw], groups=tools_toys.GROUPS, prewarm=False, **options)
 
 
 def test_a_toolbox_runs_threads_when_asked_and_the_gil_is_off(monkeypatch):
     monkeypatch.setattr("ooxml_edit.tools.dispatch.gil_enabled", lambda: False)
     with _box(runner="threads", workers=3) as box:
         assert isinstance(box.pool, ThreadRunner) and box.pool.size == 3
-        assert box.parallelism == 3 and box.snapshot_slots._value == 2
+        assert box.parallelism == 3
         session = box.session()
-        doc = session.open(synthetic.outer_package(), "deck.pptx")
-        for shape in ("alone", "whole"):
-            result = box.dispatch(session, "toy_draw", {"doc": doc, "pages": [1, 2],
-                                                        "shape": shape})
-            assert result.ok and result.data["drawn"] == [1, 2], result.to_json()
+        for page in (1, 2):
+            result = box.dispatch(session, "toy_draw", {"page": page, "width": 32})
+            assert result.ok and len(result.images) == 1, result.to_json()
 
 
 def test_limits_set_the_cap_of_a_toolboxs_thread_runner(monkeypatch):
@@ -200,7 +196,7 @@ def test_a_runner_by_name_is_one_of_these():
 def test_with_the_gil_off_work_that_would_hold_it_runs_side_by_side():
     """A claim of time alone (two CPU-bound tasks take as long as one), measured on an idle
     machine only (``--run-slow``)."""
-    data = synthetic.outer_package()
+    data = tools_toys.DATA
     count = 20_000_000
 
     def timed(tasks: int) -> float:

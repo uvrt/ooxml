@@ -1,63 +1,21 @@
-"""A session: the documents, inputs and outputs of one conversation, all in memory.
+"""A session: the inputs, outputs and datasets of one conversation, all in memory.
 
-The application opens documents from bytes (:meth:`Session.open` → ``"d1"``) and registers
-every other input as a blob (:meth:`Session.add_blob` → ``"b1"``).  Tools refer to both by
-those handles only; nothing in a session is a path.  Ids count up in open order and are never
-handed out twice; an application resuming a run reopens a document under the id its saved
-conversation names (``Session.open(data, name, doc_id="d1")``), refused while that id is open.  What a tool saves goes to
-:attr:`Session.outputs` (or the ``on_output`` callback) as bytes for the application; the
-model sees its name and size, never the bytes.
-
-Concurrency.  A document is an lxml tree mutated in place, so every call on it holds its
-entry's re-entrant lock.  Calls on different documents run concurrently.  A call on several
-documents takes their locks in :func:`doc_order`, so two such calls cannot deadlock.  The
-session's own maps have a lock of their own, never held while a document lock is awaited.
-A slow read lets its locks go and works on a snapshot (:meth:`DocumentEntry.snapshot`, the
-bytes of one version, made once and shared by every reader of it), in a worker process
-(:meth:`~.dispatch.Call.on_snapshot`): reads of one document run side by side, and an edit
-does not wait for them.
-
-Committed versions (round 45).  Where a format copies its documents
-(:attr:`DocumentFormat.read_copy`), a changing call keeps the version it leaves as the
-document's committed one before it lets the lock go (:meth:`DocumentEntry.commit`: the
-version's bytes, refs and what the format's copy needs), and a reading call works on a copy
-of the committed version under the copy's own lock (:meth:`Session.read_lock`,
-:meth:`DocumentEntry.reader`): a read never waits for an edit in flight -- which changes
-the document, never the copy -- nor an edit for a read.  A caller's own change is committed
-before its call returns, so its next read sees it.  The copy shares the document's caches
-(keyed by version: equal versions are equal content) and call log, and is never changed.
-A changing call's checks run on the copy of the version it made, after it let the lock go
-(:class:`~.dispatch.After`), so the next edit does not wait for them either.
-
-The application's own edits (round 48).  An application that changes a document through
-the library itself holds its lock while it does (:meth:`Session.lock`); letting the lock go
-counts what it did as a change (every part may have changed: :meth:`DocumentEntry.
-count_outside`) and keeps the version it left as committed, as a changing call does --
-:meth:`Session.commit` does the same without letting go.  The change shows as the
-history's own versions (one per step it recorded: a step per library edit, or one for a
-``batch()``); a lock held with nothing changed keeps the version.  The next read sees it,
-and the next edit on a draft drafts on it at once.  A change made without the lock is not
-supported: it is counted at the next lock let go, commit or read that commits, and a call
-running meanwhile may see it half made.
-
-Edits of different blocks (round 45, lane B).  Where a format says how
-(:attr:`DocumentFormat.blocks`, :mod:`.blocks`), a changing call it admits runs on a draft of
-the committed version without the document's lock, and its change is applied under the lock
-when what it read is as it was (else it is prepared again): edits of other blocks run beside
-it.  The dispatcher counts every change it makes by its parts (:meth:`DocumentEntry.
-note_change`), and the calls in flight on each document (:meth:`DocumentEntry.enter`).
-Other edits of one document run one at a time, under its lock.
+Every format's documents are the Rust host's (:attr:`DocumentFormat.host`): a toolbox with a
+format makes a :class:`~.hosted.HostedSession`, which opens, holds, undoes and saves them
+(``session.open(data, name)`` -> ``"d1"``).  :class:`Session` is what both share: the blobs
+the application registers (:meth:`Session.add_blob` -> ``"b1"``), the outputs a tool saves
+(:attr:`Session.outputs`, or the ``on_output`` callback: bytes for the application; the model
+sees their name and size), the datasets, the image budgets, the call log, the clock and the
+application's settings.  A toolbox of an application's own tools alone makes a plain
+:class:`Session`, which holds no document.  Nothing in a session is a path.
 
 Fonts.  :attr:`Session.font_dirs` is the application's own font folders, for every render
 and every measurement of text the session's documents make: application configuration,
 never a tool argument.  ``None`` (the default) leaves it to the renderers, which read
-``OOXML_FONT_DIRS`` and the operating system's folders.  A format applies it to each
-document that joins the session (:attr:`DocumentFormat.configure`), and passes it on to
-the work it runs in a worker process.
+``OOXML_FONT_DIRS`` and the operating system's folders.
 
 Datasets.  :attr:`Session.datasets` holds the tables of values calls derived, by id
-(``d:by_region``): session state, not any document's, so they outlive the document they
-came from and are marked stale, never refreshed, when it changes (:mod:`.datasets`).
+(``d:by_region``): session state, not any document's (:mod:`.datasets`).
 
 Locale.  :attr:`Session.locale` is the regional settings the session's documents are drawn
 and edited in -- decimal and thousands separators, date order, language, list separator --
@@ -68,73 +26,39 @@ operating system.  The session keeps the object it was given -- an
 it has a locale's attributes (:func:`locale_of`).  Not given, it is
 :data:`DEFAULT_LOCALE`, which is :data:`ooxml_common.locales.EN_US`.
 
-Views.  Several agents may work in one session at once -- the same documents, undo
-history, refs, datasets and outputs -- each with roles of its own: :meth:`Session.view`
-gives one a :class:`SessionView`, the session with narrower roles and the application's
-``context`` for its calls (``{"agent": "reviewer-1"}``), which a handler reads as
-:attr:`~.dispatch.Call.caller`.  A view holds no state of its own beyond those two: every
-other attribute and method is the session's, so its locks and maps are shared, and a view
-goes wherever a session goes (``Toolbox.dispatch``, ``dispatch_many``).  A view narrows,
-never widens: its roles are some of its session's.
-
-Undo by caller (round 9).  Each document entry keeps who made each step of its history
-(:attr:`DocumentEntry.owners`: the call's context and tool, by the version it made).  An
-undo whose call has a context -- through a view, or ``dispatch(..., context=...)`` --
-takes back that caller's own latest change to the document, never another's: plainly when
-it is the document's latest change; else, in a format with undo scopes (pages whose parts
-are their own), taken out from under the later changes as a scoped undo is, when none
-of them touched a part it touched; otherwise it is refused as ``entangled``, naming the
-later change that depends on it and who made it.  Two callers are the same when their
-contexts are equal.  An undo with no context (the session itself, or a view made without
-one) is as before: the latest change, whoever made it.  See :meth:`Session.undo`.
+Views.  Several agents may work in one session at once, each with roles of its own:
+:meth:`Session.view` gives one a :class:`SessionView`, the session with narrower roles and
+the application's ``context`` for its calls (``{"agent": "reviewer-1"}``), which a handler
+reads as :attr:`~.dispatch.Call.caller`.  A view holds no state of its own beyond those two:
+every other attribute and method is the session's, and a view goes wherever a session goes
+(``Toolbox.dispatch``, ``dispatch_many``).  A view narrows, never widens: its roles are some
+of its session's.
 
 Refs (round 23, V5).  A creating call may name what it made (``ref``); later calls write
-``$name`` for it.  The application reads a document's refs outside a call with
-:meth:`Session.refs` -- a copy, ``{name: address}`` -- and resolves one with
-:meth:`Session.resolve_ref`, as a call's handler does with
-:meth:`~.dispatch.Call.resolve_ref`.  Both take the document's lock, so they wait for an edit
-in flight; :meth:`Session.read_refs` and :meth:`Session.read_resolve_ref` read them at the
-committed version instead, as :meth:`Session.read_lock` reads the document (round 47): the
-refs a call defined are committed with the version it leaves, and with the version it
-found when it changed nothing else.
-
-Refs by caller (round 47).  A ref is its definer's: the context of the call that defined it
-(:attr:`~.dispatch.Call.caller`, :attr:`DocumentEntry.ref_owners`).  A call with a context
-that would point another caller's ref somewhere else is refused, naming the ref, its owner
-and the way out (another name); using it, or naming the same address again, is fine.  A ref
-defined by a call with no context is shared, as before: any caller may point it elsewhere
-(and then owns it), and a call with no context may point any ref elsewhere.
+``$name`` for it.  The application reads a document's refs on the host
+(:meth:`~.hosted.HostedSession.refs`, :meth:`~.hosted.HostedSession.resolve_ref`).
 """
 
 from __future__ import annotations
 
-import codecs
-import dataclasses
 import datetime as _dt
 import itertools
 import re
 import threading
-import time
 import uuid
-from collections import OrderedDict, deque
-from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from os import PathLike, fspath
 from types import MappingProxyType
-from typing import Any, Callable, Hashable, Iterable, Iterator, Mapping, Sequence
+from typing import Any, Callable, Iterable, Mapping, Sequence
 
 from ooxml_common.locales import EN_US, Locale
 
 from .datasets import DATASET_PREFIX, DatasetEntry, dataset_id
 from .limits import LimitError, Limits, check_declared_type, check_image, check_package
-from .savegate import keep_problems
 from .logs import CallRecord
-from .memory import reclaim
 from .numbers import NumberRules, rules_of
 from .registry import role_set
 from .results import ToolError
-from .timing import TimedLock
-from .ownundo import OwnUndo, OwnUndoing
 from ..errors import ArgumentError, ArgumentTypeError
 
 Clock = Callable[[], _dt.datetime]
@@ -204,148 +128,23 @@ def fixed_moment(moment: _dt.datetime) -> _dt.datetime:
 
 @dataclass(frozen=True)
 class DocumentFormat:
-    """What a format library tells the tool layer about its documents.
-
-    The tool layer knows no format; a library describes its own with this, and the toolbox
-    opens, checks and validates documents of that kind through it.  The hooks that take a
-    document -- ``summary``, ``problems``, ``state``, ``closed`` and ``restored`` -- are given
-    :attr:`DocumentEntry.subject` (a hook taking the call reads :attr:`~.dispatch.Call.subject`).
-    """
+    """What a format library tells the tool layer about its documents: how to recognise
+    them, the Rust host that holds them and runs their tools, and what its tools are sent
+    with.  The tool layer holds no document of its own: a format without a ``host`` is
+    refused (``ArgumentError``)."""
 
     #: The kind tools are written for (``Tool.kinds``) and results report.
     kind: str
-    #: Opens bytes as a document.  Must accept bytes; the tool layer never passes a path.
-    open: Callable[[bytes], Any]
     #: Whether bytes (with their name) are a document of this kind.
     detect: Callable[[bytes, str], bool]
-    #: The document's validation problems, compared to the baseline taken at open.
-    problems: Callable[[Any], Sequence[Any]] | None = None
-    #: How a problem is compared with the baseline; ``str`` by default.
-    problem_key: Callable[[Any], Hashable] = str
-    #: The save gate's comparison (:func:`.savegate.validation`: ``{"new", "fixed",
-    #: "baseline"}``) of an entry's version, where the format compares problems itself;
-    #: ``None`` (the hook or its answer): the problems are
-    #: found here (``problems``) and compared with the baseline.  Not asked inside a batch,
-    #: whose ops change the document before its version moves.
-    validation: Callable[[Any], dict[str, Any] | None] | None = None
     #: Warning categories the library raises; collected into results, never printed.
     warnings: tuple[type[Warning], ...] = ()
     #: The format's system-prompt fragment, appended after the shared one.
     prompt: str = ""
-    #: Exceptions the library raises, mapped to error codes: ``{type: code}`` or
-    #: ``{type: (code, options)}`` where ``options(exception)`` lists the valid options.
-    #: The libraries' typed refusals need no entry (:mod:`ooxml_edit.errors`: an
-    #: ``ArgumentError`` is ``invalid_arguments``, a ``UnitError`` ``unit``); a subclass
-    #: listed here gets the code given instead.
-    errors: dict[type[BaseException], Any] = field(default_factory=dict)
-    #: A short summary of an open document (its page count and title), returned by the
-    #: shared ``open_document`` tool.
-    summary: Callable[[Any], Any] | None = None
-    #: The facts every changing call returns: ``checks(entry, touched)`` -> the result's
-    #: ``checks``, where ``touched`` lists what the call's handlers named with
-    #: :meth:`~.dispatch.Call.touch` (pages, blocks), in order.  Run once per call, and once
-    #: per document at the end of a ``batch``.
-    checks: Callable[[Any, Sequence[Any]], dict[str, Any]] | None = None
     #: The format's tools in the order they should get ``strict: true`` on Claude, whose
     #: per-request limits (20 tools, 24 optional parameters) allow only some: its most-used
     #: writing tools first.  Tools not named follow, writing tools first.
     strict_first: tuple[str, ...] = ()
-    #: Undo scopes, for ``undo``'s ``scope``: ``undo_scope(document, scope)`` -> the part
-    #: names the scope owns (a page: its part and what it alone relates to).
-    #: Raise :class:`~.results.ToolError` ``not_found`` for an unknown scope.  ``None``: the
-    #: format undoes document-wide only (as a format whose one body part every edit
-    #: shares should).  The document's history must have ``undo_in`` and ``redo_in``.
-    undo_scope: Callable[[Any, str], Iterable[str]] | None = None
-    #: Parts every undo scope depends on at once -- templates every page is drawn from:
-    #: ``undo_shared(document)`` -> part names.  A scoped undo whose latest step changed one
-    #: is refused as ``entangled`` (it is no one scope's to take back).  ``None``: none.
-    #: A scope that should find such a step lists the parts in ``undo_scope`` too.
-    undo_shared: Callable[[Any], Iterable[str]] | None = None
-    #: Called after a scoped undo or redo restored parts behind the document's back, so it
-    #: drops what it caches (what its own ``undo`` does after the history's) -- and after a
-    #: ``batch`` rolled one failed op back inside its open undo step
-    #: (:meth:`DocumentEntry.savepoint`).
-    restored: Callable[[Any], None] | None = None
-    #: Called with ``(document, session)`` when a document joins a session -- opened,
-    #: created or adopted -- before anything is measured: the format applies the
-    #: session's settings to it (:attr:`Session.font_dirs`, :attr:`Session.locale`).
-    configure: Callable[[Any, "Session"], None] | None = None
-    #: The addresses of this format's documents that other documents' tools may take rows
-    #: from (a chart's data from a table, :mod:`.sources`): ``{prefix: resolve}``, where
-    #: ``resolve(document, address)`` returns a :class:`~.datasets.Dataset` -- columns,
-    #: rows, and each value's sources as the format's own address strings -- or raises
-    #: :class:`~.results.ToolError` (``not_found`` with the names there are).  Never ``d:``.
-    datasets: dict[str, Callable[[Any, str], Any]] = field(default_factory=dict)
-    #: Writes a run of this format's source addresses compactly for a result -- neighbours
-    #: as one range -- in the order given: ``merge_sources(addresses) -> addresses``.
-    #: ``None``: they are listed as they are, each once.
-    merge_sources: Callable[[Sequence[str]], Sequence[str]] | None = None
-    #: A word on a source value that names nothing -- a ``d:`` that is no dataset, a
-    #: ``t:`` no open document takes -- when this format's document is the call's
-    #: (its first document argument): ``source_hint(document, value) -> str | None``,
-    #: appended to the ``not_found`` message (say, that ``d:3`` is one of the format's
-    #: own drawings, not a dataset).  It only adds wording: what resolves never changes,
-    #: and a hint that raises is ignored.  ``None``: the message is left as it is.
-    #: ``document`` is the entry's :attr:`DocumentEntry.subject` (lane H7d), as for the
-    #: provenance hooks and :attr:`own_source`.
-    source_hint: Callable[[Any, str], str | None] | None = None
-    #: Round 56 (R120): what a source value names in a document of this format that gives
-    #: no rows -- the call's own (``t:60D6847F``, a Word document's table, given as the
-    #: ``from`` of an edit of that document), or another of this kind named with its
-    #: handle (``d1/t:60D6847F``): ``own_source(document, address) -> "a table"`` (a noun
-    #: phrase), ``None`` when it names nothing there.  Asked only when the value resolves
-    #: to no rows: the refusal then says what it is, and lists the sources there are (the
-    #: datasets, and the tables of :attr:`value_sources`) with the call shape.  A hook that
-    #: raises is ignored.  ``None``: the refusal is the resolver's.  ``document``: the
-    #: entry's :attr:`DocumentEntry.subject` (lane H7d).
-    own_source: Callable[[Any, str], str | None] | None = None
-    #: References a text argument may hold to things of this format's own document -- the
-    #: call's (:mod:`.textfacts`): ``{prefix: resolve}``, ``resolve(document, name) ->
-    #: (text, fields)`` for ``{{<prefix><name>}}``, ``name`` with a ``$ref`` already
-    #: replaced by its address, ``fields`` what the kept fact adds.  Raise
-    #: :class:`~.results.ToolError` for a name that is not there.  Keeping the text current
-    #: is the format's.  Another format's document refuses the prefix.  Never ``d:``.  A
-    #: text instead of a function refuses the prefix in this format's documents in those
-    #: words -- a prefix another format resolves, which this one wants to say no to even
-    #: when no such format is loaded.
-    own_facts: dict[str, Callable[[Any, str], tuple[str, Mapping[str, Any]]] | str] = \
-        field(default_factory=dict)
-    #: Round 36: the addresses of this format's documents whose values text may quote --
-    #: its tables, ``["t:Scores", "t:Costs"]`` -- read with the resolver of
-    #: :attr:`datasets` when a check of numbers compares text with values (:mod:`.numbers`):
-    #: ``value_sources(document) -> addresses``.  Each dataset's
-    #: :attr:`~.datasets.Dataset.formats` say how its values are shown.  ``None``: none.
-    value_sources: Callable[[Any], Iterable[str]] | None = None
-    #: Round 36: the texts of the call's document a check of numbers reads (``check``'s
-    #: ``include: ["numbers"]``, :mod:`.numbers`): ``number_texts(call, scope) ->``
-    #: :class:`~.numbers.NumberText` items, ``scope`` the check's arguments given that
-    #: narrow it (pages, blocks; refs resolved as the check's).  Each is a paragraph's, a
-    #: shape's or a cell's own text, with the spans written by reference marked, and
-    #: without tables and charts placed from a source.  ``None``: the kind's documents give none (refused).
-    number_texts: Callable[[Any, Mapping[str, Any]], Iterable[Any]] | None = None
-    #: Round 36 (R31): the values a scale's targets name in the call's document
-    #: (``style_by_value`` and ``check``'s ``scale``, :mod:`.scales`):
-    #: ``scale_values(call, scale, scope) ->`` :class:`~.scales.ScaleValue` items, each the
-    #: value's text, the step it is styled with now and where it is; ``scope`` the check's
-    #: arguments that narrow it (empty when applying).  ``None``: the kind styles no values
-    #: by a scale (refused).
-    scale_values: Callable[[Any, Any, Mapping[str, Any]], Iterable[Any]] | None = None
-    #: Keeps where values placed from a source came from, in the saved document:
-    #: ``store_provenance(document, address, record)``, with ``address`` the table or chart
-    #: the values went into and ``record`` an :mod:`ooxml_edit.provenance` record (a dict:
-    #: write it with :func:`ooxml_edit.provenance.dumps`), or ``None``: drop the address'
-    #: record.  It replaces the record the address had.  Called inside the call's undo step, after the placement succeeded:
-    #: by the shared ``edit_chart`` for a chart from ``from``, and by a tool's handler
-    #: through :meth:`~.dispatch.Call.keep_provenance`.  ``None``: the format keeps none
-    #: (a chart still keeps its own copy in its part).  ``document``: the document the
-    #: call's handler edits (:meth:`~.dispatch.Call.store_provenance`), never an owner's
-    #: handle (lane H7d).
-    store_provenance: Callable[[Any, str, Any], None] | None = None
-    #: The records the document keeps: ``read_provenance(document) -> {address: record}``,
-    #: each as :func:`ooxml_edit.provenance.loads` reads it, under the addresses the
-    #: format's tools take now.  :meth:`Session.provenance` asks it, with the entry's
-    #: :attr:`DocumentEntry.subject` (lane H7d).  ``None``: none.
-    read_provenance: Callable[[Any], Any] | None = None
     #: Tools the format offers only by the application's configuration -- an asset
     #: catalogue's search (:mod:`.assets`) -- so a toolbox without it sends no definition
     #: for them.  The toolbox adds each after its own tools; one named like a toolbox tool
@@ -364,119 +163,16 @@ class DocumentFormat:
     #: as an unknown tool nor read as another tool's name.  A name the toolbox has as a
     #: tool (another format's) is served as usual.
     withdrawn: dict[str, str] = field(default_factory=dict)
-    #: What a changing call changed, for the application (``Result.touched``; the model
-    #: never sees it): ``touched(document, change)`` -> entries (dicts), where ``change``
-    #: is a :class:`~ooxml_edit.history.Change` -- its ``parts`` the part names whose bytes
-    #: differ, ``before(path)``/``after(path)`` their bytes -- and each entry names what
-    #: changed in the format's own addresses (a page and the objects on it).  The
-    #: dispatcher adds ``"doc"`` to each.  Called once per call that changed parts, and per
-    #: op and document in a ``batch``.  ``None``: :func:`part_entries`, one ``{"part"}``
-    #: per changed part.
-    touched: Callable[[Any, Any], list[dict[str, Any]]] | None = None
-    #: What a new worker process runs before its first task, so the first render is not
-    #: the one to pay for the format's imports and font index: a module-level function of
-    #: no arguments, registered (:func:`~.worker.worker_task`).  Its time is no call's
-    #: (:mod:`.worker`).  ``None``: nothing.
-    warm_up: Callable[[], Any] | None = None
-    #: What a document keeps beside its bytes for being opened again -- what the file
-    #: cannot hold without changing what Office reads (a Word document's retired ids):
-    #: ``state(document) -> str``, opaque to the tool layer, describing the document as it
-    #: is now.  :meth:`Session.save` and a save tool's output (:attr:`Output.state`) carry
-    #: it; :meth:`Session.open`'s ``state`` hands it back.  ``None``: the format keeps none.
-    state: Callable[[Any], Any] | None = None
-    #: Round 58: what the format lets go of when a document is closed (:meth:`Session.close`)
-    #: -- the work it kept for the document in this process (layouts, an owner in native
-    #: code): ``closed(document)``, after the document has left the session.  ``None``:
-    #: nothing beyond what the garbage collector takes.
-    closed: Callable[[Any], None] | None = None
-    #: Opens bytes with the state saved beside them: ``open_with_state(data, state) ->
-    #: document``.  It refuses a state that is not these bytes' (an
-    #: :class:`~ooxml_edit.errors.ArgumentError` saying what to pass instead).
-    open_with_state: Callable[[bytes, Any], Any] | None = None
-    #: Round 45: reads of a committed version.  ``read_copy(document) -> make``, called
-    #: under the document's lock at a version no edit is changing (when a changing call
-    #: has ended, or a read finds none taken yet): what a copy of the document at this
-    #: version needs, taken now; ``make(data)``, called later with no lock held and the
-    #: version's bytes, opens that copy -- one that answers every reading call exactly as
-    #: the document did at that version (its ids, its version, its settings) and shares the
-    #: document's caches that are keyed by content.  Reading calls work on the copy
-    #: (:meth:`Session.read_lock`) and never wait for an edit in flight; the copy is never
-    #: changed.  ``None``: reads take the document's lock, as before.
-    read_copy: Callable[[Any], Callable[[bytes], Any]] | None = None
-    #: Round 45 (lane B): edits of different blocks of one document at the same time -- a
-    #: :class:`~.blocks.BlockEdits`: which calls may be prepared on a draft (an editable
-    #: copy of the committed version, :attr:`read_copy`'s), what such a call changed (a
-    #: patch), whether the patch still applies to the document as it is now, and applying
-    #: it, under the document's lock, as the change the call would have made there
-    #: (:mod:`.blocks` says how, and what is checked).  ``None``: every changing call takes
-    #: the document's lock for its whole run, as before.
-    blocks: Any = None
-    #: Version 0.116.0: a read that waits for the format's own work on its document first --
-    #: a Word document's layout, laid out once for every check that waits for it -- and
-    #: reads the version that work is of: ``read_version(toolbox, session, entry, tool,
-    #: arguments) -> (committed, at_call) | None``, called before the read's locks are
-    #: taken, with none held, for a call that only reads (not a ``read_batch``), for the
-    #: first document it names (``entry``, the document itself).  ``committed`` is a
-    #: :class:`Committed` of that document -- the call reads its copy
-    #: (:meth:`Session.read_lock`'s ``pinned``) -- and ``at_call`` the document's committed
-    #: version when the call came (0.116.1: that :class:`Committed`, compared by commit
-    #: order, :attr:`Committed.seq` -- an undo brings an earlier version number back; a
-    #: version number, as 0.116.0 took, is still read so); a ``committed`` committed after
-    #: it is said in a warning, with how many commits later.  The hook never hands a version
-    #: committed before ``at_call``.  ``None`` (or a hook that raises): the read reads the
-    #: committed version as before.  ``None`` here: no hook.
-    read_version: Callable[..., Any] | None = None
-    #: Phase 3 E1: the Rust host that holds the format's documents and runs its tools
-    #: (:mod:`.hosted`: ``make``, ``pages``, ``catalogue``).  ``None``: the format's
-    #: documents are the Python host's.
+    #: The Rust host that holds the format's documents and runs its tools (:mod:`.hosted`:
+    #: ``settings``, ``pages``, ``catalogue``, ``opened``).  Required.
     host: Any = None
 
-
-#: :attr:`DocumentEntry.render_keys` and :attr:`DocumentEntry.font_keys`, in entries.
-RENDER_KEYS = 4096
-FONT_KEYS = 256
-
-
-class LRU:
-    """A small least-recently-used cache, safe to share between threads (round 45: a
-    document's caches are shared by the calls reading its committed version, which do not
-    hold its lock)."""
-
-    def __init__(self, size: int) -> None:
-        self.size = size
-        self._items: OrderedDict[Hashable, Any] = OrderedDict()
-        self._lock = threading.Lock()
-
-    def get(self, key: Hashable, default: Any = None) -> Any:
-        with self._lock:
-            if key not in self._items:
-                return default
-            self._items.move_to_end(key)
-            return self._items[key]
-
-    def put(self, key: Hashable, value: Any) -> None:
-        with self._lock:
-            self._items[key] = value
-            self._items.move_to_end(key)
-            while len(self._items) > self.size:
-                self._items.popitem(last=False)
-
-    def __contains__(self, key: Hashable) -> bool:
-        with self._lock:
-            return key in self._items
-
-    def keys(self) -> list[Hashable]:
-        """The keys, least recently used first."""
-        with self._lock:
-            return list(self._items)
-
-    def __len__(self) -> int:
-        with self._lock:
-            return len(self._items)
-
-    def clear(self) -> None:
-        with self._lock:
-            self._items.clear()
+    def __post_init__(self) -> None:
+        if self.host is None:
+            raise ArgumentError(
+                f"the {self.kind} format gives no host: every document is held by the Rust host "
+                "(ooxml_edit.tools.hosted), so a format says which with host=; an application's "
+                "own tools need no format (Toolbox(tools) without formats=)")
 
 
 @dataclass
@@ -531,715 +227,12 @@ class SavedDocument:
     state: Any = field(default=None, repr=False)
 
 
-@dataclass(frozen=True)
-class StepOwner:
-    """Who made a step of a document's history: the call's context (:attr:`Call.caller`,
-    empty for the session itself) and its tool."""
-
-    caller: Mapping[str, Any]
-    tool: str
-
-    def describe(self) -> str:
-        """The caller in words: ``t_add by agent=writer-2``."""
-        if not self.caller:
-            return f"{self.tool} (a call with no caller context)"
-        return f"{self.tool} by " + ", ".join(f"{key}={value}"
-                                             for key, value in self.caller.items())
-
-    def to_json(self) -> dict[str, Any]:
-        return {"tool": self.tool, "context": dict(self.caller)}
-
-
-@dataclass
-class DocumentEntry:
-    """One open document and what the session keeps beside it."""
-
-    doc_id: str
-    kind: str
-    name: str
-    source: str
-    #: The document as the session holds it; calls read it as :attr:`document`.
-    held: Any
-    size: int = 0
-    #: The session's :attr:`~Session.font_dirs` (``None``: the renderers' own default),
-    #: for a format's ``checks``, which get the entry alone.
-    font_dirs: tuple[str, ...] | None = None
-    #: The session's :attr:`~Session.locale`, for a format's ``checks``, which get the
-    #: entry alone.  ``None`` only for an entry made outside a session.
-    locale: Any = None
-    baseline_problems: list[Any] = field(default_factory=list)
-    #: Round 58: a :class:`~.timing.TimedLock` (an ``RLock`` that counts each thread's wait
-    #: and hold, for :attr:`~.results.Result.timing`).
-    lock: TimedLock = field(default_factory=TimedLock, repr=False)
-    render_cache: LRU = field(default_factory=lambda: LRU(16), repr=False)
-    check_cache: LRU = field(default_factory=lambda: LRU(16), repr=False)
-    #: What each view was drawn as, by version: ``(version, view, options...)`` -> the
-    #: content key its image is under in the toolbox's :class:`~.rendercache.ContentStore`.
-    #: Keys are small, so many are kept: a repeat render of a long document finds them all.
-    render_keys: LRU = field(default_factory=lambda: LRU(RENDER_KEYS), repr=False)
-    #: The digests of the fonts a worker decoded from this document's embedded ones (kept
-    #: in the toolbox's ``decoded_fonts``): what the next task is handed.
-    font_keys: LRU = field(default_factory=lambda: LRU(FONT_KEYS), repr=False)
-    log: list[CallRecord] = field(default_factory=list, repr=False)
-    #: Idempotence keys of creating calls: ``(tool, key) -> result data``.
-    keys: dict[tuple[str, str], Any] = field(default_factory=dict, repr=False)
-    #: Refs: names a creating call gave its objects, ``{name: address}``.  ``$name`` in a
-    #: target argument of a later call is replaced by the address.
-    refs: dict[str, str] = field(default_factory=dict, repr=False)
-    #: The refs as they were at each version: undo and redo bring them back with the
-    #: content, so a ref never outlives what it names (ids are reused once freed).
-    ref_states: dict[int, dict[str, str]] = field(default_factory=dict, repr=False)
-    #: Round 47: who defined each ref -- ``(name, address) -> the defining call's context``
-    #: (:attr:`~.dispatch.Call.caller`); a ref with no entry, or an empty context, is
-    #: shared.  Keyed by the address too, so undo and redo, which bring back a version's
-    #: refs (:attr:`ref_states`), bring back their owners with them.
-    ref_owners: dict[tuple[str, str], Mapping[str, Any]] = field(default_factory=dict, repr=False)
-    #: Who made each step: the version a call's change made -> its :class:`StepOwner`.
-    #: A step made outside a call (the library's API directly) has none.
-    owners: dict[int, StepOwner] = field(default_factory=dict, repr=False)
-    #: Callers' undos of their own changes, latest last, for their redo.
-    own_undos: list[OwnUndo] = field(default_factory=list, repr=False)
-    _own_version: int = field(default=0, repr=False)
-    #: ``(version, bytes)`` of the last :meth:`snapshot` (0.117.0: or a committed version's
-    #: :class:`Committed`, whose bytes are made when first asked).
-    _snapshot: "tuple[int, Any] | None" = field(default=None, repr=False)
-    #: Round 45: the last committed version, for reads (:meth:`commit`, :meth:`reader`).
-    committed: "Committed | None" = field(default=None, repr=False)
-    #: A reader's (:meth:`reader`): the version it is of, and the entry it reads for.
-    pinned: int | None = field(default=None, repr=False)
-    live: "DocumentEntry | None" = field(default=None, repr=False)
-    #: Round 45 (lane B): the calls naming this document that are running now, this one
-    #: included (``Toolbox`` counts them, :meth:`enter`).
-    in_flight: int = field(default=0, repr=False)
-    #: Round 45 (lane B): the changing calls editing this document now -- preparing or
-    #: applying their change, not yet at their checks (:meth:`begin_edit`): with
-    #: ``block_edits="auto"``, a call is prepared on a draft only beside another one.
-    editing: int = field(default=0, repr=False)
-    #: Round 45 (lane B): the calls preparing a draft of this document now, each since when
-    #: (``time.monotonic``), until their change is applied or they take the lock instead
-    #: (:meth:`draft_began`): a call that takes the document's lock first waits for those
-    #: in flight longer than ``Limits.block_redo_cpu`` (:meth:`wait_for_long_drafts`).
-    drafts_in_flight: dict[int, float] = field(default_factory=dict, repr=False)
-    _drafts_ended: threading.Condition = field(
-        default_factory=lambda: threading.Condition(threading.Lock()), repr=False)
-    _draft_tokens: Any = field(default_factory=lambda: itertools.count(1), repr=False)
-    _flight_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
-    #: 0.117.0: told each time a version is committed (:meth:`commit`), for the reads that
-    #: wait for a commit rather than for the document's lock (:meth:`committed_reader`).
-    _commits: threading.Condition = field(default_factory=threading.Condition, repr=False)
-    #: Round 45 (lane B): the changes the dispatcher made to the document, counted
-    #: (:meth:`note_change`): the count, the version the last one left, and each part's
-    #: count when it last changed -- what a patch prepared on an earlier version checks
-    #: (:meth:`parts_changed_since`).  ``_all_changed``: the count at which a change the
-    #: dispatcher did not see (the application's own, through the library) was found:
-    #: every part may have changed then.
-    change_seq: int = field(default=0, repr=False)
-    change_version: int | None = field(default=None, repr=False)
-    part_stamps: dict[str, int] = field(default_factory=dict, repr=False)
-    _all_changed: int = field(default=0, repr=False)
-    #: Round 47 (lane B): the latest changes counted (:meth:`note_change`), each ``(version
-    #: before, version after, Change)`` -- ``None`` for one not known (the application's own,
-    #: through the library) -- for what a read learns changed since its version
-    #: (:meth:`changes_between`).  The history keeps the states they read.
-    changes_kept: deque = field(default_factory=lambda: deque(maxlen=CHANGES_KEPT), repr=False)
-
-    @property
-    def document(self) -> Any:
-        """The document calls work on."""
-        return self.held
-
-    @document.setter
-    def document(self, value: Any) -> None:
-        self.held = value
-
-    @property
-    def subject(self) -> Any:
-        """What the format's hooks are given for this document: the document itself."""
-        return self.document
-
-    def subject_at(self, version: int) -> Any:
-        """:attr:`subject` at the committed version ``version``, for a read copy of this
-        document."""
-        return self.document
-
-    @property
-    def history(self) -> Any:
-        return getattr(self.document, "history", None)
-
-    @property
-    def version(self) -> int:
-        """The document's state number: its history's version (LE1), else a local count."""
-        if self.pinned is not None:
-            return self.pinned
-        history = self.history
-        if history is not None and hasattr(history, "version"):
-            return history.version
-        return self._own_version
-
-    def step_target(self, direction: str) -> Any:
-        """What makes one plain undo or redo (``direction``): the document's own, else its
-        history's; ``None`` when it has neither."""
-        target = getattr(self.document, direction, None)
-        if target is None and self.history is not None:
-            target = getattr(self.history, direction, None)
-        return target
-
-    def touched_of(self, change: Any, fmt: Any) -> list[dict[str, Any]]:
-        """The format's ``touched`` of ``change``."""
-        return list(fmt.touched(self.document, change))
-
-    def bump(self) -> None:
-        """Count a change in a document without a history (the dispatcher calls this)."""
-        if self.pinned is not None:
-            return
-        if self.history is None or not hasattr(self.history, "version"):
-            self._own_version += 1
-
-    # -- reads of the committed version (round 45) ------------------------------------------
-
-    def commit(self, fmt: "DocumentFormat | None") -> None:
-        """Keep this version as the committed one, for reads that do not wait for the edit
-        after it (:meth:`reader`): its bytes (:meth:`snapshot`), its refs and what the
-        format's copy needs (:attr:`DocumentFormat.read_copy`).  Under the document's lock,
-        at a version no edit is changing; once per version.  A format without
-        ``read_copy``, or one that cannot copy this document, keeps nothing.  A change the
-        dispatcher did not count (the application's own) is counted first
-        (:meth:`count_outside`)."""
-        if self.pinned is not None:
-            return
-        self.count_outside()
-        read_copy = getattr(fmt, "read_copy", None)
-        if read_copy is None:
-            return
-        version = self.version
-        committed = self.committed
-        if committed is not None and committed.version == version:
-            if committed.refs != self.refs:
-                # Round 47: a call that only defined refs (the version as it was): the
-                # same version with its refs now, so refs read at the committed version
-                # are never behind.
-                self.committed = committed.with_refs(
-                    dict(self.refs), dict(self.ref_states.get(version, self.refs)),
-                    dict(self.ref_owners))
-                self._told()
-            return
-        try:
-            make = read_copy(self.document)
-            # 0.117.0: a format that keeps what a version's bytes are made from (``make.
-            # data_later``) has them made when first asked, not at every commit.
-            later = getattr(make, "data_later", None)
-            data = later if later is not None else self.snapshot()
-        except Exception:  # noqa: BLE001 -- reads take the lock, as before
-            self.committed = None
-            return
-        self.committed = Committed(version, data, make, dict(self.refs),
-                                   dict(self.ref_states.get(version, self.refs)),
-                                   owners=dict(self.owners),
-                                   seq=self.change_seq, ref_owners=dict(self.ref_owners))
-        self._told()
-
-    def _told(self) -> None:
-        with self._commits:
-            self._commits.notify_all()
-
-    def committed_reader(self, fmt: "DocumentFormat | None") -> "DocumentEntry | None":
-        """0.117.0: the reader of the committed version a read that came now reads, without
-        waiting for the document's lock while an edit holds it: the copy of the version now
-        when it is committed (:meth:`reader`); else -- an edit's change made, its commit to
-        come when it lets the lock go -- the first version committed after this one came,
-        waited for as it is committed (the version that read would have found under the lock,
-        or a later one: what a read that waited for the lock and found other edits ahead of
-        it read).  The lock is taken only when it is free, or for a document never committed
-        (as before).  ``None``: read under the lock."""
-        reader = self.reader()
-        if reader is not None:
-            return reader
-        committed = self.committed
-        if committed is None or self.pinned is not None:
-            with self.lock:
-                self.commit(fmt)
-                return self.reader()
-        seq = committed.seq
-        while True:
-            if self.lock.acquire(blocking=False):
-                try:
-                    self.commit(fmt)
-                    return self.reader()
-                finally:
-                    self.lock.release()
-            with self._commits:
-                now = self.committed
-                if now is not None and now.seq > seq:
-                    return now.entry(self)
-                reader = self.reader()
-                if reader is not None:
-                    return reader
-                self._commits.wait(0.05)
-            now = self.committed
-            if now is not None and now.seq > seq:
-                return now.entry(self)
-            reader = self.reader()
-            if reader is not None:
-                return reader
-
-    # -- calls in flight, and the changes made (round 45, lane B) ---------------------------
-
-    def enter(self) -> int:
-        """Count a call naming this document as running; how many run now, it included."""
-        with self._flight_lock:
-            self.in_flight += 1
-            return self.in_flight
-
-    def leave(self) -> None:
-        """The call :meth:`enter` counted has ended."""
-        with self._flight_lock:
-            self.in_flight -= 1
-
-    def begin_edit(self) -> int:
-        """Count a changing call as editing this document (until :meth:`end_edit`: its
-        change made, before its checks); how many edit now, it included."""
-        with self._flight_lock:
-            self.editing += 1
-            return self.editing
-
-    def end_edit(self) -> None:
-        """The edit :meth:`begin_edit` counted is done."""
-        with self._flight_lock:
-            self.editing -= 1
-
-    def draft_began(self) -> int:
-        """Count a call as preparing a draft of this document from now; its token, for
-        :meth:`draft_ended`."""
-        with self._drafts_ended:
-            token = next(self._draft_tokens)
-            self.drafts_in_flight[token] = time.monotonic()
-            return token
-
-    def draft_ended(self, token: int) -> None:
-        """The draft :meth:`draft_began` counted is done: applied, or the call takes the
-        lock instead, or it failed."""
-        with self._drafts_ended:
-            if self.drafts_in_flight.pop(token, None) is not None:
-                self._drafts_ended.notify_all()
-
-    def wait_for_long_drafts(self, longer_than: float) -> float:
-        """Before a call takes this document's lock for its whole run: wait until every
-        draft in flight now for longer than ``longer_than`` seconds has ended (a long
-        preparation that a whole-document change would only make run again), never for
-        one begun or turned long meanwhile, so the wait is bounded by those drafts alone.
-        Not when this thread holds the lock already (their changes wait for it).  The
-        seconds waited."""
-        owned = getattr(self.lock, "_is_owned", None)     # threading.RLock's own test
-        if owned is not None and owned():
-            return 0.0
-        with self._drafts_ended:
-            now = time.monotonic()
-            waiting = {token for token, since in self.drafts_in_flight.items() if now - since >= longer_than}
-            if not waiting:
-                return 0.0              # (none to wait for: no time said to be waited)
-            while waiting & self.drafts_in_flight.keys():
-                self._drafts_ended.wait()
-            return time.monotonic() - now
-
-    def keep_change(self, before: int | None, change: Any) -> None:
-        """Round 47: keep a change the dispatcher made (a :class:`~ooxml_edit.history.Change`,
-        ``None`` when not known), just before :meth:`note_change` counts it -- for what a read
-        learns changed since its version (:meth:`changes_between`).  A version when the call
-        began that is not the one the last counted change left: a change not known came
-        between."""
-        with self._flight_lock:
-            if before is not None and self.change_version is not None and before != self.change_version:
-                self.changes_kept.append((self.change_version, before, None))
-            self.changes_kept.append((before, self.version, change))
-
-    def note_change(self, parts: Iterable[str] | None, before: int | None) -> None:
-        """Count a change the dispatcher made, under the document's lock: ``parts`` the
-        parts whose bytes it changed (``None``: not known -- every part), ``before`` the
-        version the document had when the call began.  A version then that is not the one
-        the last counted change left means a change the dispatcher did not make came
-        between (the application's, through the library): every part may have changed."""
-        self.change_seq += 1
-        if parts is None or before != self.change_version:
-            self._all_changed = self.change_seq
-        for part in parts or ():
-            self.part_stamps[part] = self.change_seq
-        self.change_version = self.version
-
-    def count_outside(self, change: Any = None) -> bool:
-        """Round 48: count a change the dispatcher did not make -- the application's own,
-        through the library, under the document's lock -- when the version is not the one
-        the last counted change left: one change from that version to this one, of the
-        parts ``change`` says (a :meth:`watch`'s over exactly that change), else of every
-        part; the refs as they are kept as this version's (so an undo back to it keeps
-        them).  Whether there was one.  Cheap: the history's version is the change counter,
-        and nothing is serialized (a watch compares the parts' snapshots when asked)."""
-        if self.pinned is not None or self.change_version is None or self.version == self.change_version:
-            return False
-        before = self.change_version
-        self.keep_change(before, change)
-        self.note_change(change.parts if change is not None else None, before)
-        self.ref_states.setdefault(self.version, dict(self.refs))
-        return True
-
-    def changes_between(self, used: int, now: int) -> list[Any] | None:
-        """The changes that took this document from version ``used`` to ``now`` (the
-        latest way there: equal versions are equal content), each a
-        :class:`~ooxml_edit.history.Change`, ``None`` for one not known; ``None`` when they
-        are not all kept (:attr:`changes_kept`), or ``now`` is not this document's version
-        then reached."""
-        if used == now:
-            return []
-        with self._flight_lock:
-            kept = list(self.changes_kept)
-        found: list[Any] = []
-        current = now
-        for before, after, change in reversed(kept):
-            if after != current:
-                continue
-            found.append(change)
-            if before is None:
-                return None
-            current = before
-            if current == used:
-                found.reverse()
-                return found
-        return None
-
-    def parts_changed_since(self, seq: int) -> frozenset[str] | None:
-        """The parts the counted changes after count ``seq`` changed, under the document's
-        lock; ``None`` when that cannot be said -- a change the dispatcher did not make came
-        after it, or since the last counted one (the version is not the one it left)."""
-        if self._all_changed > seq or self.version != self.change_version:
-            return None
-        return frozenset(part for part, stamp in self.part_stamps.items() if stamp > seq)
-
-    def drafted(self, committed: "Committed", document: Any) -> "DocumentEntry":
-        """An entry for a draft of this document (:mod:`.blocks`): ``document`` an editable
-        copy of the committed version, with the version's refs, owners and tracking, this
-        entry's retry keys, caches of its own (its versions are not the document's) and
-        its own lock.  Calls run on it as on the document; nothing in it is the session's
-        until the dispatcher applies its change to the document."""
-        entry = DocumentEntry(
-            doc_id=self.doc_id, kind=self.kind, name=self.name, source=self.source,
-            held=document, size=self.size, font_dirs=self.font_dirs, locale=self.locale,
-            baseline_problems=self.baseline_problems,
-            render_cache=LRU(1), check_cache=LRU(1), render_keys=LRU(16), font_keys=LRU(16),
-            keys=dict(self.keys), refs=dict(committed.refs), owners=dict(committed.owners),
-            ref_owners=dict(committed.ref_owners))
-        entry.ref_states[committed.version] = dict(committed.ref_state)
-        entry._snapshot = (committed.version, committed)
-        return entry
-
-    def reader(self) -> "DocumentEntry | None":
-        """The entry reads work on: a copy of the document at its committed version, when
-        that is the version now (:meth:`commit`) -- taken without the document's lock, so
-        a read never waits for an edit in flight, which changes the document, not the copy.
-        ``None``: no committed version is the one now (read under the lock)."""
-        committed = self.committed
-        if committed is None or self.pinned is not None or committed.version != self.version:
-            return None
-        return committed.entry(self)
-
-    @contextmanager
-    def batch(self, owner: StepOwner | None = None) -> Iterator[None]:
-        """One undo step around a call: the document's ``batch()``, or its history's.
-        ``owner``: who makes the step, kept in :attr:`owners` when the call made one."""
-        batch = getattr(self.document, "batch", None)
-        if batch is None and self.history is not None:
-            batch = getattr(self.history, "batch", None)
-        before = self.version
-        if batch is None:
-            yield
-        else:
-            with batch():
-                yield
-        if owner is not None and self.version != before:
-            self.owners[self.version] = owner
-            # A new step drops the history's redo stack: no plain undo is redone now.
-            self.own_undos = [undo for undo in self.own_undos if undo.kind != "plain"]
-
-    def renumber_owners(self, step: Any, *, undone: bool) -> None:
-        """Owners after a scoped undo or redo (:class:`~ooxml_edit.history.ScopedStep`):
-        each later step keeps its owner under its new version; a step brought back is its
-        maker's again."""
-        if undone:
-            for old, new in step.renumbered.items():
-                if old != step.after and old in self.owners:
-                    self.owners[new] = self.owners[old]
-        elif step.after in self.owners:
-            self.owners[step.version] = self.owners[step.after]
-
-    @contextmanager
-    def savepoint(self, start: Any = None) -> Iterator[bool]:
-        """Inside :meth:`batch`: roll back what the code inside changed if it raises, the
-        batch staying open (the document's ``savepoint()``, or its history's:
-        :meth:`~ooxml_edit.history.History.savepoint`).  Yields whether a rollback is
-        possible; a document with neither keeps what a failing edit did.  ``start``: the
-        state now when the caller just took it (:meth:`mark`), for the history's own."""
-        savepoint = getattr(self.document, "savepoint", None)
-        if savepoint is not None:
-            with savepoint():
-                yield True
-            return
-        if self.history is not None and hasattr(self.history, "savepoint"):
-            with (self.history.savepoint(start) if start is not None
-                  else self.history.savepoint()):
-                yield True
-            return
-        yield False
-
-    @contextmanager
-    def watch(self) -> Iterator[Any]:
-        """What the document's content did while the block ran: its history's
-        :meth:`~ooxml_edit.history.History.watch`, a
-        :class:`~ooxml_edit.history.Change`; ``None`` for a document whose history
-        cannot say."""
-        history = self.history
-        if history is None or not hasattr(history, "watch"):
-            yield None
-            return
-        with history.watch() as change:
-            yield change
-
-    def mark(self) -> Any:
-        """The document's state now (:meth:`~ooxml_edit.history.History.mark`), for
-        comparing the ops of a batch; ``None`` for a document whose history cannot."""
-        history = self.history
-        if history is None or not getattr(history, "compares", False):
-            return None
-        return history.mark()
-
-    def keep_refs(self, defined: dict[str, str], owner: Mapping[str, Any] | None = None) -> None:
-        """Add refs a call defined, and remember the set as this version's.  ``owner``: the
-        defining call's context (round 47, :attr:`ref_owners`); none or empty, shared.  A ref
-        named again at the address it has keeps its owner."""
-        for name, address in defined.items():
-            if self.refs.get(name) == address:
-                continue
-            if owner:
-                self.ref_owners[(name, address)] = dict(owner)
-            else:
-                self.ref_owners.pop((name, address), None)
-        self.refs.update(defined)
-        self.ref_states[self.version] = dict(self.refs)
-
-    def ref_owner(self, name: str) -> Mapping[str, Any] | None:
-        """The context of the call that defined ref ``name`` as it is now (round 47);
-        ``None`` for a shared ref, or a name the document has not."""
-        address = self.refs.get(name)
-        if address is None:
-            return None
-        return self.ref_owners.get((name, address)) or None
-
-    def scoped_refs(self, step: Any, *, undone: bool) -> None:
-        """Refs after a scoped undo or redo (:class:`~ooxml_edit.history.ScopedStep`): the
-        names the step defined go (undo) or come back (redo); other refs are kept."""
-        before = self.ref_states.get(step.before, {})
-        made = {name: address for name, address in self.ref_states.get(step.after, {}).items()
-                if before.get(name) != address}
-        if undone:
-            for old, new in step.renumbered.items():
-                if new not in self.ref_states:
-                    self.ref_states[new] = {name: address for name, address in
-                                            self.ref_states.get(old, {}).items()
-                                            if made.get(name) != address}
-        else:
-            self.ref_states[step.version] = {**self.refs, **made}
-        self.refs = dict(self.ref_states.get(step.version, {}))
-
-    def restore_refs(self) -> None:
-        """The refs of the version the document is at now (after an undo or redo)."""
-        self.refs = dict(self.ref_states.get(self.version, {}))
-
-    def release(self) -> None:
-        """Let go of what this entry keeps beside its document (round 58, Q3; when it is
-        closed): the document's undo history (redo and scoped steps too), the committed
-        version's read copy and bytes, the last snapshot, the changes counted and the call
-        caches.  Its log, refs and owners stay (small, and a transcript reads them).  Under
-        the document's lock."""
-        history = self.history
-        clear = getattr(history, "clear", None)
-        if clear is not None:
-            clear()
-        self.committed = None
-        self._snapshot = None
-        self.changes_kept.clear()
-        self.own_undos.clear()
-        for cache in (self.render_cache, self.check_cache, self.render_keys, self.font_keys):
-            cache.clear()
-
-    def snapshot(self) -> bytes:
-        """The document's bytes (``document.to_bytes()``) at this version, made once per
-        version: what work in a worker process gets.  Take it under the document's lock.
-        Equal versions are equal content (:mod:`ooxml_edit.history`), so a render after a
-        render, a check after a render, reuse the bytes the first made."""
-        version = self.version
-        kept = self._snapshot
-        if kept is not None and kept[0] == version:
-            if isinstance(kept[1], Committed):
-                data = kept[1].data
-                self._snapshot = (version, data)
-                return data
-            return kept[1]
-        committed = self.committed
-        if committed is not None and committed.version == version and self.pinned is None \
-                and committed.seq == self.change_seq:
-            # 0.117.0: the committed version's bytes, made once for every reader of it.
-            data = committed.data
-        else:
-            data = self.document.to_bytes()
-        self._snapshot = (version, data)
-        return data
-
-    def cached(self, cache: LRU, key: Hashable, compute: Callable[[], Any]) -> Any:
-        """``compute()`` cached under ``(version, key)``: a later edit makes a new entry."""
-        full = (self.version, key)
-        found = cache.get(full, _MISSING)
-        if found is not _MISSING:
-            return found
-        value = compute()
-        cache.put(full, value)
-        return value
-
-    def describe(self) -> dict[str, Any]:
-        return {"doc": self.doc_id, "kind": self.kind, "name": self.name, "source": self.source,
-                "version": self.version}
-
-
-_MISSING = object()
-
-
-class Committed:
-    """A committed version of a document, for its reads (:meth:`DocumentEntry.commit`):
-    the version, its bytes, the format's ``make`` for a copy, the refs then; the reader
-    entry made from them once, when a read first asks (:meth:`entry`)."""
-
-    def __init__(self, version: int, data: "bytes | Callable[[], bytes]", make: Callable[[Any], Any],
-                 refs: dict[str, str], ref_state: dict[str, str], *,
-                 owners: dict[int, StepOwner] | None = None, seq: int = 0,
-                 ref_owners: dict[tuple[str, str], Mapping[str, Any]] | None = None) -> None:
-        self.version = version
-        self.owners = owners or {}
-        #: The document's change count (:attr:`DocumentEntry.change_seq`) when this version
-        #: was committed: a patch prepared on it checks the parts changed since
-        #: (:meth:`DocumentEntry.parts_changed_since`).
-        self.seq = seq
-        #: The version's bytes, or (0.117.0) what makes them when first asked (:attr:`data`).
-        self._data = data
-        self._data_lock = threading.Lock()
-        self.make = make
-        self.refs = refs
-        self.ref_state = ref_state
-        #: Who defined each ref (:attr:`DocumentEntry.ref_owners`), as committed.
-        self.ref_owners = ref_owners or {}
-        self._entry: DocumentEntry | None = None
-        self._failed = False
-        self._lock = threading.Lock()
-
-    @property
-    def data(self) -> bytes:
-        """The version's bytes (``document.to_bytes()`` as it was committed), made once when
-        the format keeps what they are made from (0.117.0, ``make.data_later``)."""
-        data = self._data
-        if callable(data):
-            with self._data_lock:
-                data = self._data
-                if callable(data):
-                    data = self._data = data()
-        return data
-
-    def entry(self, live: DocumentEntry) -> DocumentEntry | None:
-        """The reader entry: the copy, pinned to :attr:`version`, with a lock of its own,
-        sharing ``live``'s caches (keyed by version: equal versions are equal content) and
-        call log.  ``None`` when the copy cannot be made (reads take the lock)."""
-        with self._lock:
-            if self._entry is None and not self._failed:
-                try:
-                    # 0.117.0: a format whose copy opens from what the bytes are made of
-                    # (``make.lazy``) gets this version instead of its bytes.
-                    document = self.make(self if getattr(self.make, "lazy", False) else self.data)
-                except Exception:  # noqa: BLE001 -- reads take the lock, as before
-                    self._failed = True
-                    return None
-                entry = DocumentEntry(
-                    doc_id=live.doc_id, kind=live.kind, name=live.name, source=live.source,
-                    held=document, size=live.size, font_dirs=live.font_dirs,
-                    locale=live.locale, baseline_problems=live.baseline_problems,
-                    render_cache=live.render_cache,
-                    check_cache=live.check_cache, render_keys=live.render_keys,
-                    font_keys=live.font_keys, log=live.log, refs=dict(self.refs),
-                    owners=dict(self.owners), ref_owners=dict(self.ref_owners),
-                    pinned=self.version, live=live)
-                entry.ref_states[self.version] = dict(self.ref_state)
-                entry._snapshot = (self.version, self)
-                self._entry = entry
-            return self._entry
-
-    def with_refs(self, refs: dict[str, str], ref_state: dict[str, str],
-                  ref_owners: dict[tuple[str, str], Mapping[str, Any]]) -> "Committed":
-        """This version with other refs (round 47: a call that only defined refs): its bytes
-        and copy shared -- a reader made already is kept, its document and lock shared,
-        with the refs now -- for the calls that read it next; the readers holding this one
-        keep the refs they began with."""
-        data = self._data
-        again = Committed(self.version, (lambda: self.data) if callable(data) else data, self.make, refs, ref_state,
-                          owners=self.owners, seq=self.seq,
-                          ref_owners=ref_owners)
-        with self._lock:
-            again._failed = self._failed
-            if self._entry is not None:
-                again._entry = dataclasses.replace(
-                    self._entry, refs=dict(refs), ref_states={self.version: dict(ref_state)},
-                    ref_owners=dict(ref_owners))
-        return again
-
-
-#: Changes kept per document for what a read learns changed since its version
-#: (:meth:`DocumentEntry.changes_between`, round 47).
-CHANGES_KEPT = 32
-
 _DOC_ID = re.compile(r"^d(\d+)$")
-#: The ids an application may give a document itself: ``d`` and a whole number from 1,
-#: no leading zero -- the form the session's own ids have, which addresses read
-#: (``d2/p:A``).
-_GIVEN_DOC_ID = re.compile(r"d[1-9][0-9]*")
 
 
 class StateRefused(ArgumentError):
     """:meth:`Session.open` refused the ``state`` it was given: not the state of these bytes,
     or one their format does not keep.  The message says what to pass instead."""
-
-
-class _DocIdTaken(ArgumentError):
-    """An id given to :meth:`Session.open` is open already (a race :meth:`Session.open_blob`
-    must not mistake for a bad blob)."""
-
-
-def _given_doc_id(doc_id: Any) -> str:
-    """``doc_id`` as an application gives it to :meth:`Session.open`, checked: ``d1``,
-    ``d2``, ...; anything else an :class:`ArgumentError` saying the accepted form."""
-    if not isinstance(doc_id, str):
-        raise ArgumentTypeError(f"doc_id takes a string such as 'd1', not {type(doc_id).__name__}")
-    if _GIVEN_DOC_ID.fullmatch(doc_id) is None:
-        raise ArgumentError(f"doc_id {doc_id!r} is not a document id: 'd' and a whole number "
-                            "from 1 with no leading zero ('d1', 'd2', 'd17'), the form the "
-                            "session gives and addresses such as 'd2/p:A' read")
-    return doc_id
-
-
-def part_entries(change: Any) -> list[dict[str, Any]]:
-    """What a format without its own ``touched`` reports: ``{"part": name}`` for every part
-    whose bytes changed, in name order."""
-    return [{"part": part} for part in sorted(change.parts)]
-
-
-def changed_parts(entry: Any, change: Any) -> list[dict[str, str]]:
-    """``Result.changed_parts`` for what ``change`` did to ``entry``'s document: each zip part
-    whose bytes changed, ``{"doc", "part"}``, in name order (the parts the store's change
-    names -- an owner's, between the heads it went from and to)."""
-    if change is None:
-        return []
-    return [{"doc": entry.doc_id, "part": part} for part in sorted(change.parts)]
 
 
 def doc_order(doc_id: str) -> tuple[int, str]:
@@ -1360,7 +353,8 @@ class Session:
         self.limits = limits or Limits()
         self.on_output = on_output
         self.formats: dict[str, DocumentFormat] = {fmt.kind: fmt for fmt in formats}
-        self.documents: dict[str, DocumentEntry] = {}
+        #: No document is held here: the Rust host holds them (:class:`~.hosted.HostedSession`).
+        self.documents: Mapping[str, Any] = {}
         self.blobs: dict[str, Blob] = {}
         self.outputs: list[Output] = []
         #: Datasets by id (without ``d:``), in the order defined: :mod:`.datasets`.
@@ -1371,10 +365,6 @@ class Session:
         self.images_this_round = 0
         self.rounds = 1
         self._lock = threading.RLock()
-        self._doc_numbers = itertools.count(1)
-        #: Ids the application gave (:meth:`open`'s ``doc_id``): never handed out by the
-        #: counter, open or closed.
-        self._given_ids: set[str] = set()
         self._blob_numbers = itertools.count(1)
 
     def view(self, *, roles: Any = None, context: Mapping[str, Any] | None = None,
@@ -1390,380 +380,17 @@ class Session:
 
     # -- documents ---------------------------------------------------------------------------
 
-    def open(self, data: bytes, name: str, *, kind: str | None = None,
-             source: str = "app", doc_id: str | None = None, state: Any = None) -> str:
-        """Open a document from bytes and return its id (``d1``).
-
-        ``doc_id`` reopens it under an id of the application's choosing -- the one a resumed
-        run's saved conversation names -- instead of the next one counted: ``d`` and a whole
-        number from 1 (``d3``).  An id that is open is refused (an :class:`ArgumentError`
-        naming the document that has it); a closed one is free again.  The counter never
-        hands out an id given here: after ``open(..., doc_id="d3")`` the counted ids skip
-        ``d3``.
-
-        ``state`` is what was saved beside these bytes (:meth:`save`'s
-        :attr:`SavedDocument.state`, a save tool's :attr:`Output.state`): the document goes
-        on from where it was (a Word document's retired ids stay retired).  The format
-        refuses a state that is not these bytes' (:attr:`DocumentFormat.open_with_state`);
-        ``None`` (or an empty value) opens the bytes alone, as before."""
-        data = _require_bytes(data, "open")
-        if doc_id is not None:
-            self._free_id(_given_doc_id(doc_id))
-        fmt = self._format_for(data, name, kind)
-        if isinstance(state, (str, bytes, dict, list, tuple)) and not state:
-            state = None                        # "" or {}: no state given
-        open_with_state = fmt.open_with_state
-        if state is not None and open_with_state is None:
-            raise StateRefused(f"{name} is a {fmt.kind} document, and that format keeps no state "
-                                "beside its bytes: open it without state")
-        check_package(data, self.limits, name)
-        self._room_for_document(len(data))
-        try:
-            if state is None or open_with_state is None:
-                document = fmt.open(data)
-            else:
-                document = open_with_state(data, state)
-        except ArgumentError as exc:
-            if state is None:
-                raise
-            raise StateRefused(str(exc)) from exc
-        return self.adopt(document, fmt.kind, name, source=source, size=len(data),
-                          doc_id=doc_id)
-
-    def adopt(self, document: Any, kind: str, name: str, *, source: str = "new",
-              size: int = 0, doc_id: str | None = None) -> str:
-        """Add a document made in memory (a new one, or one opened from a blob); ``doc_id``
-        as :meth:`open` takes it."""
-        if doc_id is not None:
-            doc_id = _given_doc_id(doc_id)
-        if kind not in self.formats:
-            raise ArgumentError(f"no format {kind!r} is registered; one of {sorted(self.formats)}")
-        fmt = self.formats[kind]
-        if fmt.configure is not None:
-            fmt.configure(document, self)
-        return self._enter(document, fmt, name, source=source, size=size, doc_id=doc_id)
-
-    def _enter(self, document: Any, fmt: "DocumentFormat", name: str, *,
-               source: str, size: int, doc_id: str | None) -> str:
-        """The entry of a document: ``document`` held, its id, the problems it opened with as
-        its baseline."""
-        baseline = list(fmt.problems(document)) if fmt.problems else []
-        kind = fmt.kind
-        with self._lock:
-            self._room_for_document(size)
-            if doc_id is None:
-                doc_id = self._counted_id()
-            else:
-                self._free_id(doc_id)
-                self._given_ids.add(doc_id)
-            self._entries()[doc_id] = DocumentEntry(
-                doc_id=doc_id, kind=kind, name=name, source=source, held=document,
-                size=size, baseline_problems=baseline, font_dirs=self.font_dirs,
-                locale=self.locale,
-                render_cache=LRU(self.limits.render_cache_size),
-                check_cache=LRU(self.limits.check_cache_size))
-            entry = self._entries()[doc_id]
-            entry.ref_states[entry.version] = {}
-            entry.change_version = entry.version
-            if fmt.problems:
-                # Round 53: the baseline is the version's problems -- a check before any
-                # edit finds them kept (savegate.problems_now).
-                keep_problems(entry, baseline)
-        return doc_id
-
-    def _counted_id(self) -> str:
-        """The next id the counter gives: one never given before, by it or by the
-        application.  Called with :attr:`_lock` held."""
-        while True:
-            doc_id = f"d{next(self._doc_numbers)}"
-            if doc_id not in self._given_ids and doc_id not in self.documents:
-                return doc_id
-
-    def _free_id(self, doc_id: str) -> None:
-        """Refuse ``doc_id`` when a document has it, saying which and how to free it."""
-        with self._lock:
-            held = self.documents.get(doc_id)
-            if held is None:
-                return
-            others = sorted((d for d in self.documents if d != doc_id), key=doc_order)
-            raise _DocIdTaken(
-                f"doc_id {doc_id!r} is in use: {held.name} ({held.kind}) is open as {doc_id}; "
-                f"close it first (session.close({doc_id!r}), after saving it if it changed), or "
-                "open this one without doc_id for the next free id"
-                + (f" (open now: {', '.join([doc_id, *others])})" if others else ""))
-
-    def _entries(self) -> dict[str, DocumentEntry]:
-        """The entries of the documents held here, by id: every open one (a session on the
-        Rust host holds only some: :mod:`.hosted`)."""
-        return self.documents
-
     def held_in_python(self, tool: Any, doc_ids: Iterable[str]) -> None:
-        """Refuse a call of ``tool`` (a :class:`~.registry.Tool`) the Python dispatcher runs on
-        ``doc_ids`` when this session holds any of them elsewhere (a session on the Rust
-        host: :mod:`.hosted`); here every document is held in Python."""
-
-    def held_here(self, doc_ids: Iterable[str]) -> list[str]:
-        """Of ``doc_ids``, those held here, in order (a batch's: the others' ops run where
-        their documents are held); here every one."""
-        return list(doc_ids)
-
-    def entry(self, doc_id: str) -> DocumentEntry:
-        """The open document ``doc_id``; ``not_found`` names the open ones."""
-        with self._lock:
-            entry = self.documents.get(doc_id)
-            if entry is None:
-                raise ToolError("not_found", f"no open document {doc_id!r}", field="doc",
-                                valid_options=sorted(self.documents, key=doc_order))
-            return entry
-
-    def provenance(self, doc_id: str) -> dict[str, dict[str, Any]]:
-        """Where the values placed in ``doc_id`` from sources came from, as the saved
-        document keeps it (:attr:`DocumentFormat.read_provenance`): ``{address: record}``,
-        empty when the format keeps none."""
-        entry = self.entry(doc_id)
-        hook = getattr(self.formats.get(entry.kind), "read_provenance", None)
-        if hook is None:
-            return {}
-        with entry.lock:
-            return {str(address): dict(found)
-                    for address, found in (hook(entry.subject) or {}).items()}
-
-    def save(self, doc_id: str) -> SavedDocument:
-        """The open document ``doc_id``'s bytes (``document.to_bytes()``) and the state to
-        open them again with (:attr:`DocumentFormat.state`; ``None`` for a format that keeps
-        none), both of one version, under the document's lock: store the two together, and
-        reopen with ``open(saved.data, saved.name, doc_id=saved.doc, state=saved.state)``.
-        Writes nothing anywhere: the application keeps them where it keeps its run."""
-        entry = self.entry(doc_id)
-        fmt = self.formats.get(entry.kind)
-        with entry.lock:
-            data = entry.snapshot()
-            state = fmt.state(entry.subject) if fmt is not None and fmt.state is not None else None
-            return SavedDocument(doc=doc_id, name=entry.name, kind=entry.kind,
-                                 version=entry.version, data=data, state=state)
-
-    def close(self, doc_id: str) -> list[str]:
-        """Close a document; the addresses of the datasets derived from it, which stay,
-        each as stale or current as it is now, for good.
-
-        Round 58 (Q3): what was kept for it goes -- the format's own (``DocumentFormat.
-        closed``), then the entry's (:meth:`DocumentEntry.release`: its undo history, read
-        copy, bytes and caches) -- and once the entry is let go here, the memory is given
-        back (:func:`~.memory.reclaim`: a collection, and the allocator's free pages
-        released), so the process's resident memory falls back now.  What the application
-        still holds (the entry, the document) stays, its history and copies emptied."""
-        kept = self._close(doc_id)
-        reclaim()
-        return kept
-
-    def _close(self, doc_id: str) -> list[str]:
-        entry = self.entry(doc_id)
-        with entry.lock:
-            with self._lock:
-                self._entries().pop(doc_id, None)
-                kept = []
-                for dataset in self.datasets.values():
-                    if dataset.doc == doc_id and not dataset.closed:
-                        kept.append(dataset.address)
-                    dataset.document_closed(doc_id)     # its own source, and any it also read
-            fmt = self.formats.get(entry.kind)
-            if fmt is not None and fmt.closed is not None:
-                fmt.closed(entry.subject)           # round 58: what the format kept for it
-            entry.release()
-            return kept
-
-    @contextmanager
-    def lock(self, doc_ids: Iterable[str]) -> Iterator[list[DocumentEntry]]:
-        """Hold the locks of several documents, taken in :func:`doc_order`.
-
-        Round 48: what the application changed through the library meanwhile is counted
-        -- by the parts it changed (a watch of the document's history while the locks are
-        held, compared only when there was a change) -- and committed before the locks go
-        (:meth:`commit`), even when the block raised; a lock held with nothing changed costs
-        a comparison of two numbers per document."""
-        ordered = sorted(set(doc_ids), key=doc_order)
-        entries = [self.entry(doc_id) for doc_id in ordered]
-        with ExitStack() as stack:
-            held = []
-            for entry in entries:
-                stack.enter_context(entry.lock)
-                held.append((entry, entry.version, stack.enter_context(entry.watch())))
-            try:
-                yield entries
-            finally:
-                for entry, start, change in held:
-                    # The watch covers the change exactly when every change before the
-                    # lock was taken had been counted; else every part may have changed.
-                    exact = change if start == entry.change_version else None
-                    if entry.count_outside(exact):
-                        entry.commit(self.formats.get(entry.kind))
-
-    def commit(self, doc_id: str) -> int:
-        """Round 48: count and commit what the application changed in ``doc_id`` through
-        the library, as letting :meth:`lock` go does, without letting it go (under the
-        document's lock, taken here when not held): the next read sees it, the next edit on
-        a draft drafts on it.  Changed nothing: the version stays, kept as committed if it
-        was not yet (once per version, as a read keeps it).  The version now."""
-        entry = self.entry(doc_id)
-        with entry.lock:
-            entry.commit(self.formats.get(entry.kind))
-            return entry.version
-
-    @contextmanager
-    def read_lock(self, doc_ids: Iterable[str], pinned: Mapping[str, "Committed"] | None = None
-                  ) -> Iterator[list[DocumentEntry]]:
-        """:meth:`lock` for a call that only reads (round 45): each document's committed
-        version (:meth:`DocumentEntry.reader`), its copy's lock held instead of the
-        document's -- so the read never waits for an edit in flight, nor an edit for it --
-        where its format copies documents (:attr:`DocumentFormat.read_copy`).  A document
-        with no committed version yet takes its lock as before, keeps the version now as
-        committed (:meth:`DocumentEntry.commit`) and lets the lock go for the copy.  Taken
-        in :func:`doc_order`, as :meth:`lock`'s; the entries are readers or documents.
-        ``pinned`` (0.116.0, :attr:`DocumentFormat.read_version`): the committed version
-        to read of some documents, by id, instead of the newest."""
-        ordered = sorted(set(doc_ids), key=doc_order)
-        entries = [self.entry(doc_id) for doc_id in ordered]
-        with ExitStack() as stack:
-            taken: list[DocumentEntry] = []
-            for entry in entries:
-                fmt = self.formats.get(entry.kind)
-                copies = getattr(fmt, "read_copy", None) is not None
-                held = (pinned or {}).get(entry.doc_id) if copies else None
-                reader = held.entry(entry) if held is not None else None
-                if reader is None and copies:
-                    # 0.117.0: never waits for the lock an edit holds (committed_reader).
-                    reader = entry.committed_reader(fmt)
-                if reader is None:
-                    # A format that does not copy, or could not copy it: under its lock.
-                    stack.enter_context(entry.lock)
-                    taken.append(entry)
-                    continue
-                stack.enter_context(reader.lock)
-                taken.append(reader)
-            yield taken
-
-    def undo(self, doc_id: str, steps: int = 1, *, scope: str | None = None,
-             caller: Mapping[str, Any] | None = None) -> int:
-        """Undo up to ``steps`` calls; the number undone.
-
-        With ``scope`` (a page, as the format's ``undo_scope`` reads it) only the
-        calls that changed the scope are undone, each the latest such call, the others left
-        in place.  A call whose changes share a part with a later call outside the scope is
-        refused with ``entangled`` -- when it is the first step; a later one stops the run.
-
-        With ``caller`` -- a call's non-empty context (:attr:`~.dispatch.Call.caller`) --
-        only that caller's own changes are undone, each its latest (in ``scope``, when
-        given): plainly when it is the document's latest change; else taken out from under
-        the later changes in a format with undo scopes, when none of them touched a part it
-        touched (as a scoped undo); otherwise ``entangled``, naming the later change and
-        who made it.  An empty or no ``caller`` is the session's own undo, as above."""
-        return self._history(doc_id, steps, scope, "undo", caller)
-
-    def redo(self, doc_id: str, steps: int = 1, *, scope: str | None = None,
-             caller: Mapping[str, Any] | None = None) -> int:
-        """Redo up to ``steps`` undone calls; with ``scope``, the scoped undos of it; with
-        ``caller``, that caller's own undos (its latest first)."""
-        return self._history(doc_id, steps, scope, "redo", caller)
-
-    def _history(self, doc_id: str, steps: int, scope: str | None, direction: str,
-                 caller: Mapping[str, Any] | None) -> int:
-        """Undo or redo (:meth:`undo`): a caller's own, a scope's, or the session's."""
-        if caller:
-            return self._own(doc_id, steps, scope, direction, caller)
-        if scope is not None:
-            return self._scoped(doc_id, steps, scope, direction)
-        return self._step(doc_id, steps, direction)
-
-    def _own(self, doc_id: str, steps: int, scope: str | None, direction: str,
-             caller: Mapping[str, Any]) -> int:
-        """Undo or redo ``caller``'s own changes (:meth:`undo`)."""
-        entry = self.entry(doc_id)
-        fmt = self.formats.get(entry.kind)
-        if scope is not None and (fmt is None or fmt.undo_scope is None):
-            raise ToolError("invalid_arguments", f"{doc_id} ({entry.kind}) undoes document-wide "
-                            "only: leave scope out", field="scope")
-        caller = dict(caller)
-        with entry.lock:
-            history = entry.history
-            if history is None or not hasattr(history, "steps"):
-                raise ToolError("refused", f"{doc_id} keeps no history to {direction} "
-                                "one caller's changes")
-            # (fmt and its undo_scope are there whenever scope is: checked above.)
-            scope_parts = (frozenset(fmt.undo_scope(entry.document, scope))
-                           if scope is not None and fmt is not None
-                           and fmt.undo_scope is not None else None)
-            own = OwnUndoing(self, entry, fmt, history, caller, scope_parts, doc_id)
-            done = 0
-            try:
-                while done < steps:
-                    try:
-                        if not (own.undo() if direction == "undo" else own.redo()):
-                            break
-                    except ToolError:
-                        if not done:
-                            raise
-                        break
-                    done += 1
-            finally:
-                if own.restored and fmt is not None and fmt.restored is not None:
-                    fmt.restored(entry.subject)
-            return done
-
-    def _scoped(self, doc_id: str, steps: int, scope: str, direction: str) -> int:
-        from ..history import Entangled
-
-        entry = self.entry(doc_id)
-        fmt = self.formats.get(entry.kind)
-        if fmt is None or fmt.undo_scope is None:
-            raise ToolError("invalid_arguments", f"{doc_id} ({entry.kind}) undoes document-wide "
-                            "only: leave scope out", field="scope")
-        with entry.lock:
-            history = entry.history
-            if history is None or not hasattr(history, f"{direction}_in"):
-                raise ToolError("refused", f"{doc_id} keeps no history to {direction} by scope")
-            parts = list(fmt.undo_scope(entry.document, scope))
-            common = list(fmt.undo_shared(entry.document)) if fmt.undo_shared else []
-            done = 0
-            try:
-                while done < steps:
-                    step = (history.undo_in(parts, shared=common) if direction == "undo"
-                            and common else getattr(history, f"{direction}_in")(parts))
-                    if step is None:
-                        break
-                    done += 1
-                    entry.scoped_refs(step, undone=direction == "undo")
-                    entry.renumber_owners(step, undone=direction == "undo")
-            except Entangled as exc:
-                if not done:
-                    shared_by_all = sorted(set(exc.shared) & set(common))
-                    if shared_by_all:
-                        raise ToolError(
-                            "entangled", f"the latest change to {scope} also changed "
-                            f"{', '.join(shared_by_all)}, which other pages show too: undo "
-                            "without scope (it reverts the latest changes, whoever made them), "
-                            "or change it back", field="scope",
-                            details={"parts": exc.parts, "shared": exc.shared}) from None
-                    raise ToolError(
-                        "entangled", f"the latest {'' if direction == 'undo' else 'undone '}"
-                        f"change to {scope} shares parts with later changes outside it: "
-                        "undo without scope (it reverts the latest changes, whoever made "
-                        "them), or leave it", field="scope",
-                        details={"parts": exc.parts, "shared": exc.shared}) from None
-            finally:
-                if done and fmt.restored is not None:
-                    fmt.restored(entry.subject)
-            return done
-
-    def _step(self, doc_id: str, steps: int, direction: str) -> int:
-        entry = self.entry(doc_id)
-        with entry.lock:
-            target = entry.step_target(direction)
-            if target is None:
-                raise ToolError("refused", f"{doc_id} keeps no history to {direction}")
-            done = 0
-            while done < steps and target():
-                done += 1
-            return done
+        """Refuse a call of ``tool`` (a :class:`~.registry.Tool`) the Python dispatcher runs
+        that names a document: this session holds none (a toolbox with a format holds its
+        documents on the Rust host, :class:`~.hosted.HostedSession`)."""
+        named = list(doc_ids)
+        if named:
+            raise ToolError("not_found", f"no open document {named[0]!r}: this session holds no "
+                            f"documents, and {tool.name} is the application's own tool, which reads "
+                            "none; give the toolbox a document format to open documents on the Rust host",
+                            field=tool.documents[0] if not callable(tool.documents) and tool.documents
+                            else None, valid_options=[])
 
     # -- blobs -------------------------------------------------------------------------------
 
@@ -1804,81 +431,7 @@ class Session:
                                                for b in self.blobs.values()])
             return blob
 
-    def open_blob(self, handle: str, *, kind: str | None = None,
-                  doc_id: str | None = None, state: Any = None) -> str:
-        """Open a blob (:meth:`add_blob`) as a document (what an ``open_document`` tool does);
-        ``doc_id`` and ``state`` as :meth:`open` takes them, an application's alone (the tool
-        has neither)."""
-        blob = self.blob(handle)
-        if doc_id is not None:
-            self._free_id(_given_doc_id(doc_id))
-        try:
-            return self.open(blob.data, blob.name, kind=kind, source=handle, doc_id=doc_id,
-                             state=state)
-        except (_DocIdTaken, StateRefused):
-            raise                               # the application's argument, not the blob's fault
-        except LimitError as exc:
-            raise ToolError("limit", str(exc)) from None
-        except ValueError as exc:
-            if _is_text(blob):
-                raise ToolError("invalid_arguments", f"{blob.name} is text ({blob.mime}), not "
-                                f"a document: read it with read_blob", field="blob",
-                                valid_options=["read_blob"]) from None
-            if blob.mime.startswith("image/"):
-                raise ToolError("invalid_arguments", f"{blob.name} is an image ({blob.mime}), "
-                                "not a document: place it with a picture tool",
-                                field="blob") from None
-            raise ToolError("invalid_arguments", str(exc), field="blob",
-                            valid_options=sorted(self.formats)) from None
-
     # -- refs --------------------------------------------------------------------------------
-
-    def refs(self, doc_id: str) -> dict[str, str]:
-        """The refs of the open document ``doc_id``: ``{name: address}``, each ``$name`` its
-        calls defined and the address it stands for (``{"intro": "item:3"}``), as they
-        are now -- an undo takes back the refs of what it undoes.  A copy, read under the
-        document's lock: changing it changes nothing.  For the application outside a call
-        (a handler reads :meth:`~.dispatch.Call.refs`, which has the call's own too);
-        ``not_found`` names the open documents."""
-        entry = self.entry(doc_id)
-        with entry.lock:
-            return dict(entry.refs)
-
-    def resolve_ref(self, doc_id: str, value: str) -> str:
-        """``value`` as an address in ``doc_id``: a leading ``$name`` replaced by the address
-        it names, ``$name/rest`` by that address and ``/rest``; any other value as given.
-        Read as a call reads it (:meth:`~.dispatch.Call.resolve_ref`): a camelCase or
-        hyphenated ``$recNow`` that folds to a ref (:func:`fold_ref`) is that ref -- outside a
-        call no warning can be given, so it is read silently -- and a ``$Name`` that is no
-        ref name but stands for one (``$catChart`` for ``catchart``) is ``not_found`` asking
-        whether that one was meant. ``not_found`` for a name the document has not, with its
-        refs as the valid options."""
-        if not isinstance(value, str):
-            return value
-        return _resolve_in(doc_id, value, self.refs(doc_id))
-
-    def read_refs(self, doc_id: str) -> dict[str, str]:
-        """:meth:`refs` at the document's committed version (round 47), as
-        :meth:`read_lock` reads the document: without the document's lock, so it never
-        waits for an edit in flight, whose refs are the document's once its call has
-        ended.  A document with no committed version that is the one now -- a format that
-        does not copy its documents (:attr:`DocumentFormat.read_copy`), or a change made
-        outside a call -- takes its lock as :meth:`read_lock` does, keeps the version now
-        as committed, and reads its refs.  A copy: changing it changes nothing."""
-        entry = self.entry(doc_id)
-        committed = entry.committed
-        if committed is not None and entry.pinned is None and committed.version == entry.version:
-            return dict(committed.refs)
-        with entry.lock:
-            entry.commit(self.formats.get(entry.kind))
-            return dict(entry.refs)
-
-    def read_resolve_ref(self, doc_id: str, value: str) -> str:
-        """:meth:`resolve_ref` with the refs at the document's committed version
-        (:meth:`read_refs`): never waits for an edit in flight."""
-        if not isinstance(value, str):
-            return value
-        return _resolve_in(doc_id, value, self.read_refs(doc_id))
 
     # -- datasets ----------------------------------------------------------------------------
 
@@ -2009,36 +562,12 @@ class Session:
 
     def describe(self) -> dict[str, Any]:
         with self._lock:
-            data = {"documents": [e.describe() for e in sorted(
-                        self.documents.values(), key=lambda e: doc_order(e.doc_id))],
-                    "blobs": [blob.describe() for blob in self.blobs.values()]}
+            data: dict[str, Any] = {"blobs": [blob.describe() for blob in self.blobs.values()]}
             if self.datasets:
                 data["datasets"] = [entry.describe() for entry in self.datasets.values()]
             return data
 
     # -- internals ---------------------------------------------------------------------------
-
-    def _format_for(self, data: bytes, name: str, kind: str | None) -> DocumentFormat:
-        if kind is not None:
-            if kind not in self.formats:
-                raise ArgumentError(f"no format {kind!r}; one of {sorted(self.formats)}")
-            return self.formats[kind]
-        for fmt in self.formats.values():
-            if fmt.detect(data, name):
-                return fmt
-        raise ArgumentError(f"{name} is not a document of any registered format "
-                            f"({', '.join(sorted(self.formats)) or 'none registered'})")
-
-    def _room_for_document(self, size: int) -> None:
-        with self._lock:
-            if len(self.documents) >= self.limits.max_documents:
-                raise LimitError(f"{len(self.documents)} documents are open; at most "
-                                 f"{self.limits.max_documents}: close_document one you are "
-                                 "done with (save it first if it changed)")
-            used = sum(entry.size for entry in self.documents.values())
-            if used + size > self.limits.max_total_document_bytes:
-                raise LimitError(f"open documents would total {used + size} bytes; at most "
-                                 f"{self.limits.max_total_document_bytes}")
 
 
 class SessionView:
@@ -2079,12 +608,13 @@ class SessionView:
         return SessionView(self, roles=roles, context=context)
 
     def undo(self, doc_id: str, steps: int = 1, *, scope: str | None = None) -> int:
-        """:meth:`Session.undo` as this view's caller: its own changes when it has a
-        context, the latest whoever made them when it has none."""
+        """The session's ``undo`` (:meth:`~.hosted.HostedSession.undo`) as this view's
+        caller: its own changes when it has a context, the latest whoever made them when it
+        has none."""
         return self.session.undo(doc_id, steps, scope=scope, caller=self.context)
 
     def redo(self, doc_id: str, steps: int = 1, *, scope: str | None = None) -> int:
-        """:meth:`Session.redo` as this view's caller (see :meth:`undo`)."""
+        """The session's ``redo`` as this view's caller (see :meth:`undo`)."""
         return self.session.redo(doc_id, steps, scope=scope, caller=self.context)
 
     def __getattr__(self, name: str) -> Any:
@@ -2147,18 +677,6 @@ def _resolve_in(doc_id: str, value: str, known: Mapping[str, str]) -> str:
         raise ToolError("not_found", f"no ref ${name} in {doc_id}",
                         valid_options=[f"${key}" for key in sorted(known)])
     return known[name] + rest
-
-
-def _is_text(blob: Blob) -> bool:
-    """Whether a blob holds text (CSV, Markdown, plain text, JSON): what ``read_blob`` reads."""
-    if blob.data.startswith(b"PK") or blob.mime.startswith("image/"):
-        return False
-    try:
-        # Not final: a cut through a multi-byte character at the end is still text.
-        text = codecs.getincrementaldecoder("utf-8-sig")().decode(blob.data[:65536])
-    except UnicodeDecodeError:
-        return False
-    return "\x00" not in text
 
 
 def _require_bytes(data: Any, what: str) -> bytes:

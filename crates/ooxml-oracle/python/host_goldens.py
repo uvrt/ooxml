@@ -27,8 +27,9 @@ repository file with those bytes (``$ROOT/...``) or a file of ``host/inputs`` (`
 ``toolbox``/``session``: what the replay makes them with -- docx-agent's ``TOOLS``, ``FORMAT``
 and ``GROUPS`` always (a case whose toolbox has other tools or formats is not recorded: the
 application's own tools stay in Python, decision D1), plus the settings that differ from the
-defaults (``limits``, ``roles``, ``locale``, ``numbers``, ``block_edits``,
-``allow_new_problems``, ``batch_defers``...) and the session's clock.  A ``kit`` other than
+defaults (``limits``, ``roles``, ``locale``, ``numbers``, ``allow_new_problems``...) and the
+session's clock (``block_edits`` and ``batch_defers``, settings of the Python host's drafts,
+which phase 5 removed, are in older streams: a replay reads them as the default).  A ``kit`` other than
 ``docx`` names the libraries: ``docx+xlsx`` adds xlsx-agent's tools and format (a workbook beside
 a Word document, both on the Rust host since Phase 4 S3; those streams are under ``mixed/`` and
 xlsx-agent's suite replays them through the facade).  ``offers`` names the tools a library offers
@@ -633,7 +634,10 @@ def given_dataset(held: dict) -> Any:
 
 #: Toolbox settings the streams hold (the others are where the work runs: the pool).
 TOOLBOX_SETTINGS = ("limits", "allow_new_problems", "log_arguments", "font_dirs", "locale", "roles", "numbers",
-                    "block_edits", "batch_defers", "strict_first")
+                    "strict_first")
+#: Settings older streams hold that the toolbox no longer has (the Python host's drafts, removed in
+#: phase 5): a replay leaves them out, as the Rust replay does (host_replay.rs).
+RETIRED_SETTINGS = ("block_edits", "batch_defers")
 SESSION_SETTINGS = ("limits", "font_dirs", "locale", "roles", "numbers")
 
 
@@ -729,11 +733,8 @@ def make_toolbox(config: dict) -> Any:
     made = config.get("formats") or {}
     formats = [made_format(fmt.kind, made[fmt.kind]) if fmt.kind in made else fmt for fmt in formats]
     settings = {name: _built(name, value) for name, value in config.items()
-                if name not in ("batch_defers", "kit", "formats", "offers")}
-    box = Toolbox(tools, formats=formats, groups=groups, workers=0, **settings)
-    if "batch_defers" in config:
-        box.batch_defers = config["batch_defers"]
-    return box
+                if name not in ("kit", "formats", "offers", *RETIRED_SETTINGS)}
+    return Toolbox(tools, formats=formats, groups=groups, workers=0, **settings)
 
 
 def make_session(box: Any, config: dict, clock: str) -> Any:

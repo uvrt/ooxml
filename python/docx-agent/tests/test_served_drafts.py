@@ -1,12 +1,9 @@
 """Lane H2: no call of a document the Rust session owns is prepared on a draft -- edits side
-by side under ``block_edits`` "always" are each served by the session.  Made-up documents
-only."""
+by side are each served by the session.  Made-up documents only."""
 
 from __future__ import annotations
 
 import threading
-
-import pytest
 
 from docx_agent.tools import FORMAT, GROUPS, TOOLS
 from ooxml_edit.tools import Toolbox
@@ -39,9 +36,8 @@ def _report(title: str) -> bytes:
     return _made("\n\n".join([f"# {title}"] + [f"Lantern meadow {k} by the harbour." for k in range(WRITERS)]))
 
 
-@pytest.mark.parametrize("mode", ["always", "auto"])
-def test_writers_side_by_side_are_never_on_drafts(mode):
-    with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0, block_edits=mode) as box:
+def test_writers_side_by_side_are_never_on_drafts():
+    with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
         session = box.session()
         doc = session.open(_report("A made-up report"), "report.docx")
         targets = [block for block, text in word_docs.paragraphs(session, doc) if text.startswith("Lantern")]

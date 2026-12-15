@@ -32,6 +32,7 @@ from ooxml_edit.xml import (
 )
 
 import synthetic
+from package_fixtures import *  # noqa: F403 -- the synthetic package's fixtures (data, package)
 
 NS = synthetic.NS
 REL = synthetic.REL

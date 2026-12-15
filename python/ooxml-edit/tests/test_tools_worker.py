@@ -9,7 +9,6 @@ import pytest
 
 from ooxml_edit.tools import Limits, ToolError, Toolbox, WorkerPool
 
-import synthetic
 import tools_toys
 
 
@@ -47,7 +46,7 @@ def test_a_task_runs_in_another_process(pool):
 
 def test_an_exception_comes_back_as_itself(pool):
     with pytest.raises(IndexError, match="no page 9"):
-        pool.run(tools_toys.render_page, synthetic.outer_package(), 9, 32, timeout=60)
+        pool.run(tools_toys.render_page, tools_toys.DATA, 9, 32, timeout=60)
     with pytest.raises(ToolError) as caught:
         pool.run(tools_toys.raise_tool_error, timeout=60)
     assert caught.value.code == "refused" and caught.value.valid_options == ["a", "b"]
@@ -57,7 +56,7 @@ def test_a_task_past_its_deadline_is_killed_and_reports_timeout(pool, gate):
     pool.run(tools_toys.worker_pid, timeout=60)        # a warm worker
     victim = pool.pids()[0]
     with pytest.raises(ToolError) as caught:           # held at a gate never opened
-        pool.run(tools_toys.render_page, synthetic.outer_package(), 1, 32, 0, gate.path, timeout=1.5)
+        pool.run(tools_toys.render_page, tools_toys.DATA, 1, 32, 0, gate.path, timeout=1.5)
     assert caught.value.code == "timeout"
     assert gate.order() == ["render in"]               # stopped at its deadline, never let go
     assert pool.killed[-1] == victim
@@ -70,17 +69,16 @@ def test_a_task_past_its_deadline_is_killed_and_reports_timeout(pool, gate):
 
 def test_a_killed_render_returns_a_timeout_result():
     limits = Limits(render_timeout=1.5)
-    with Toolbox(tools_toys.TOOLS, formats=tools_toys.FORMATS, limits=limits, workers=1) as box:
+    with Toolbox(tools_toys.TOOLS, limits=limits, workers=1) as box:
         session = box.session(limits=limits)
-        session.open(synthetic.outer_package(), "deck.pptx")
-        warm = box.dispatch(session, "toy_ppt_render", {"doc": "d1", "page": 1, "width": 32})
+        warm = box.dispatch(session, "toy_draw", {"page": 1, "width": 32})
         assert warm.ok, warm.to_json()
-        result = box.dispatch(session, "toy_ppt_render",
-                              {"doc": "d1", "page": 2, "width": 32, "stall": 30})
+        result = box.dispatch(session, "toy_draw",
+                              {"page": 2, "width": 32, "stall": 30})
         assert not result.ok and result.error.code == "timeout"
         assert result.images == [] and session.images_used == 1
         assert box.pool.killed
-        after = box.dispatch(session, "toy_ppt_render", {"doc": "d1", "page": 2, "width": 32})
+        after = box.dispatch(session, "toy_draw", {"page": 2, "width": 32})
         assert after.ok
 
 
@@ -89,7 +87,7 @@ def test_waiting_for_a_busy_pool_counts_against_the_deadline(gate):
     with WorkerPool(1) as pool:
         pool.run(tools_toys.worker_pid, timeout=60)
         blocker = threading.Thread(target=pool.run, args=(
-            tools_toys.render_page, synthetic.outer_package(), 1, 32, 0, gate.path), kwargs={"timeout": 90})
+            tools_toys.render_page, tools_toys.DATA, 1, 32, 0, gate.path), kwargs={"timeout": 90})
         blocker.start()
         gate.wait_entered("render")                    # the one worker busy until the gate opens
         try:
@@ -151,9 +149,9 @@ def test_workers_zero_runs_in_this_process_with_its_deadline(gate):
         assert pool.in_process
         assert pool.run(tools_toys.worker_pid, timeout=60) == os.getpid()
         with pytest.raises(IndexError, match="no page 9"):
-            pool.run(tools_toys.render_page, synthetic.outer_package(), 9, 32, timeout=60)
+            pool.run(tools_toys.render_page, tools_toys.DATA, 9, 32, timeout=60)
         with pytest.raises(ToolError) as caught:
-            pool.run(tools_toys.render_page, synthetic.outer_package(), 1, 32, 0, gate.path, timeout=0.3)
+            pool.run(tools_toys.render_page, tools_toys.DATA, 1, 32, 0, gate.path, timeout=0.3)
         assert caught.value.code == "timeout" and caught.value.details["in_process"]
         assert gate.order() == ["render in"] and pool.abandoned == 1     # abandoned, still held
         # The abandoned task holds the only slot until it ends: the next one waits for it.
@@ -175,9 +173,8 @@ def test_a_toolbox_with_workers_zero_or_a_runner_renders_in_process():
     from ooxml_edit.tools import InProcess
 
     for options in ({"workers": 0}, {"runner": InProcess(2)}):
-        with Toolbox(tools_toys.TOOLS, formats=tools_toys.FORMATS, **options) as box:
+        with Toolbox(tools_toys.TOOLS, **options) as box:
             session = box.session()
-            session.open(synthetic.outer_package(), "deck.pptx")
-            result = box.dispatch(session, "toy_ppt_render", {"doc": "d1", "page": 1, "width": 32})
+            result = box.dispatch(session, "toy_draw", {"page": 1, "width": 32})
             assert result.ok and result.images, options
             assert box.pool.pids() == []
