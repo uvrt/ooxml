@@ -230,15 +230,6 @@ pub(crate) fn without(source: &str, name: &str) -> String {
     out
 }
 
-/// `value` escaped for a double-quoted attribute.
-pub(crate) fn escape(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('"', "&quot;")
-        .replace('>', "&gt;")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

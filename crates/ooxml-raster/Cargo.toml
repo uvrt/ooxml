@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 ooxml-base.workspace = true
+ooxml-xml.workspace = true
 resvg.workspace = true
 usvg.workspace = true
 fontdb.workspace = true

@@ -916,6 +916,7 @@ dependencies = [
  "ooxml-drawingml",
  "ooxml-fonts",
  "ooxml-scene",
+ "ooxml-xml",
  "png",
  "resvg",
  "skrifa",
