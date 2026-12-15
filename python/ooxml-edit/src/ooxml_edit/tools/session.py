@@ -130,7 +130,6 @@ from .limits import LimitError, Limits, check_declared_type, check_image, check_
 from .savegate import keep_problems
 from .logs import CallRecord
 from .memory import reclaim
-from ..opc import forget_joined
 from .numbers import NumberRules, rules_of
 from .registry import role_set
 from .results import ToolError
@@ -1571,9 +1570,6 @@ class Session:
             if fmt is not None and fmt.closed is not None:
                 fmt.closed(entry.subject)           # round 58: what the format kept for it
             entry.release()
-            # Q3: the joined bytes of its parts' states (kept by their pieces, for every
-            # document) go too.
-            forget_joined()
             return kept
 
     @contextmanager

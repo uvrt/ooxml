@@ -22,7 +22,8 @@ name: Rust
 # only):
 # - `loom`: ooxml-store's commit path model-checked (--cfg loom, its own target dir);
 # - `oracles`: tools/rust_oracles.py -- the XML writer and the package save against
-#   ooxml-edit's on every document of the repository;
+#   ooxml-edit 0.1's Python (frozen at tools/rust_oracles.py's REFERENCE) on every document
+#   of the repository;
 # - `presets`: ooxml-drawingml's preset table against ooxml-common's PRESETS (the DrawingML
 #   and chart differentials against ooxml-common were retired in Phase 4: Rust is the truth,
 #   the frozen gates hold the 0.1 comparison);
@@ -367,14 +368,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      # ooxml-edit is the reference (tools/rust_oracles.py's docstring): its XML and package
-      # code only, so without its Rust-core dependency (the Rust host, which these oracles do
-      # not reach), which would be built here otherwise.
+      # ooxml-edit 0.1's Python is the reference (tools/rust_oracles.py's docstring), frozen:
+      # ooxml-common and ooxml-edit from `git archive` of the commit tools/rust_oracles.py names
+      # (REFERENCE), not from the checkout.  Its XML and package code only, so without its
+      # Rust-core dependency (the Rust host, which these oracles do not reach), which would be
+      # built here otherwise.
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          python -m pip install ./python/ooxml-common "lxml>=4.9"
-          python -m pip install --no-deps ./python/ooxml-edit
+          sha=$(python tools/rust_oracles.py reference)
+          git cat-file -e "$sha^{commit}" 2>/dev/null || git fetch --no-tags --depth 1 origin "$sha"
+          source="$RUNNER_TEMP/reference-source"
+          rm -rf "$source" && mkdir -p "$source"
+          git archive "$sha" python/ooxml-common python/ooxml-edit | tar -x -C "$source"
+          python -m pip install "$source/python/ooxml-common" "lxml>=4.9"
+          python -m pip install --no-deps "$source/python/ooxml-edit"
           cargo build --locked --release -p ooxml-xml -p ooxml-opc --example xml_contract --example save_contract
       # Every distinct XML part of the repository's documents: the Rust writer's bytes are
       # ooxml-edit's, and it refuses what lxml refuses.
