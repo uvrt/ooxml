@@ -136,16 +136,116 @@ type Outer<'a> = Option<(&'a ObjectNode, ArgPath<'a>)>;
 /// # Errors
 /// The first problem found, as [`CallError`].
 pub fn validate(root: &ObjectNode, arguments: &Value, notes: &mut Vec<String>) -> Result<Value, Box<CallError>> {
+    let checked = checked_root(root, arguments, notes)?;
+    Ok(checked.apply(arguments.clone()))
+}
+
+/// [`validate`] of arguments the caller gives up: what passes as given is moved into the
+/// result, never copied (phase 5, A3: a call's rows are one tree, not two). On a problem,
+/// the arguments come back untouched with it, for the refusal's way out.
+///
+/// # Errors
+/// The first problem found, as [`CallError`], and the arguments as given.
+#[allow(clippy::result_large_err)] // the arguments go back to the caller, as given
+pub fn validate_owned(
+    root: &ObjectNode,
+    arguments: Value,
+    notes: &mut Vec<String>,
+) -> Result<Map<String, Value>, (Box<CallError>, Value)> {
+    let checked = match checked_root(root, &arguments, notes) {
+        Ok(checked) => checked,
+        Err(error) => return Err((error, arguments)),
+    };
+    match checked.apply(arguments) {
+        Value::Object(map) => Ok(map),
+        // (the root is an object: checked_root refuses anything else)
+        other => Err((not_object(), other)),
+    }
+}
+
+fn not_object() -> Box<CallError> {
+    CallError::new(
+        Problem::NotObject,
+        "the arguments must be a JSON object".into(),
+        "",
+        Retry::Example,
+    )
+}
+
+fn checked_root<'s>(
+    root: &'s ObjectNode,
+    arguments: &Value,
+    notes: &mut Vec<String>,
+) -> Result<Checked<'s>, Box<CallError>> {
     if !arguments.is_object() {
-        return Err(CallError::new(
-            Problem::NotObject,
-            "the arguments must be a JSON object".into(),
-            "",
-            Retry::Example,
-        ));
+        return Err(not_object());
     }
     object(root, arguments, ArgPath::ROOT, notes, None)
 }
+
+/// A value as the walk reads it, against the value given: the same, a new value, or (an
+/// object, an array) the given one with some of its members read as others. The walk only
+/// borrows the arguments; [`Checked::apply`] then makes the result from them, moving what
+/// is the same -- byte for byte what a rebuild of every value would make.
+#[derive(Debug)]
+enum Checked<'s> {
+    /// Exactly as given.
+    Same,
+    /// Another value.
+    New(Value),
+    /// An object made of the given one's properties, in the schema's order: each kept
+    /// property's name and how it reads (properties not named here are left out).
+    Fields(Vec<(&'s str, Checked<'s>)>),
+    /// The given array with the items at these indexes read as others.
+    Items(Vec<(usize, Checked<'s>)>),
+}
+
+impl Checked<'_> {
+    fn is_same(&self) -> bool {
+        matches!(self, Checked::Same)
+    }
+
+    /// The value it reads as, made from `given` (the value it was checked against).
+    fn apply(self, given: Value) -> Value {
+        match (self, given) {
+            (Checked::Same, given) => given,
+            (Checked::New(value), _) => value,
+            (Checked::Fields(fields), Value::Object(mut map)) => {
+                let mut out = Map::new();
+                for (name, checked) in fields {
+                    if let Some(value) = map.remove(name) {
+                        out.insert(name.to_owned(), checked.apply(value));
+                    }
+                }
+                Value::Object(out)
+            }
+            (Checked::Items(changed), Value::Array(mut items)) => {
+                for (index, checked) in changed {
+                    if let Some(item) = items.get_mut(index) {
+                        let given = std::mem::take(item);
+                        *item = checked.apply(given);
+                    }
+                }
+                Value::Array(items)
+            }
+            // (a walk of another value: never made)
+            (_, given) => given,
+        }
+    }
+}
+
+/// The member `name` of a JSON object: a small object's by comparing names (a cell's one
+/// key), a larger one's by its hash.
+fn member<'v>(map: &'v Map<String, Value>, name: &str) -> Option<&'v Value> {
+    if map.len() <= SMALL_OBJECT {
+        map.iter().find(|(key, _)| *key == name).map(|(_, value)| value)
+    } else {
+        map.get(name)
+    }
+}
+
+/// The members an object may have to be looked up by name rather than by hash.
+const SMALL_OBJECT: usize = 8;
 
 fn label(at: ArgPath<'_>) -> String {
     if at.is_empty() {
@@ -163,26 +263,26 @@ pub(crate) fn join(where_: &str, name: &str) -> String {
     }
 }
 
-fn check(
-    schema: &Schema,
+fn check<'s>(
+    schema: &'s Schema,
     value: &Value,
     at: ArgPath<'_>,
     notes: &mut Vec<String>,
-    outer: Outer,
-) -> Result<Value, Box<CallError>> {
+    outer: Outer<'_>,
+) -> Result<Checked<'s>, Box<CallError>> {
     if value.is_null() && schema.or_null {
-        return Ok(Value::Null);
+        return Ok(Checked::Same);
     }
     match &schema.kind {
         Kind::Object(node) => object(node, value, at, notes, outer),
         Kind::Free => match value {
-            Value::Object(_) => Ok(value.clone()),
+            Value::Object(_) => Ok(Checked::Same),
             _ => Err(type_error(Problem::NotObject, "must be an object", schema, at)),
         },
         Kind::Array(node) => array(node, schema, value, at, notes, outer),
         Kind::String(node) => string(node, schema, value, at, notes),
         Kind::Boolean => match value {
-            Value::Bool(_) => Ok(value.clone()),
+            Value::Bool(_) => Ok(Checked::Same),
             _ => Err(type_error(Problem::NotBoolean, "must be true or false", schema, at)),
         },
         Kind::Integer(node) => numeric(node, true, schema, value, at),
@@ -204,13 +304,13 @@ fn type_error(problem: Problem, what: &str, schema: &Schema, at: ArgPath<'_>) ->
     CallError::new(problem, format!("{} {what}", label(at)), &where_, retry)
 }
 
-fn object(
-    node: &ObjectNode,
+fn object<'s>(
+    node: &'s ObjectNode,
     value: &Value,
     at: ArgPath<'_>,
     notes: &mut Vec<String>,
-    outer: Outer,
-) -> Result<Value, Box<CallError>> {
+    outer: Outer<'_>,
+) -> Result<Checked<'s>, Box<CallError>> {
     let Value::Object(given) = value else {
         let schema = Schema::new(Kind::Object(node.clone()));
         return Err(type_error(Problem::NotObject, "must be an object", &schema, at));
@@ -236,10 +336,14 @@ fn object(
             Retry::Options(options),
         ));
     }
-    let mut result = Map::new();
+    // The same as given while each property kept is the given one's next, as given: the
+    // fields are written out only from the first that is not.
+    let mut fields: Option<Vec<(&'s str, Checked<'s>)>> = None;
+    let mut in_order = given.keys();
+    let mut kept = 0usize;
     for property in node.properties() {
         let path = at.name(&property.name);
-        let found = given.get(&property.name).filter(|v| !v.is_null());
+        let found = member(given, &property.name).filter(|v| !v.is_null());
         let found = match found {
             Some(v) if property.intent.empty_is_absent && !property.required && is_empty(v) => {
                 notes.push(format!("{path} ignored: it is empty"));
@@ -264,9 +368,30 @@ fn object(
             continue;
         };
         let checked = check(&property.schema, found, path, notes, Some((node, at)))?;
-        result.insert(property.name.clone(), checked);
+        if fields.is_none() && checked.is_same() && in_order.next().is_some_and(|key| *key == property.name) {
+            kept += 1;
+            continue;
+        }
+        fields
+            .get_or_insert_with(|| same_fields(node, given, kept))
+            .push((property.name.as_str(), checked));
     }
-    Ok(Value::Object(result))
+    Ok(match fields {
+        None if kept == given.len() => Checked::Same,
+        None => Checked::Fields(same_fields(node, given, kept)),
+        Some(fields) => Checked::Fields(fields),
+    })
+}
+
+/// The first `count` properties of `given`, each kept as given (the walk found them the
+/// same and in the schema's order).
+fn same_fields<'s>(node: &'s ObjectNode, given: &Map<String, Value>, count: usize) -> Vec<(&'s str, Checked<'s>)> {
+    given
+        .keys()
+        .take(count)
+        .filter_map(|key| node.property(key))
+        .map(|property| (property.name.as_str(), Checked::Same))
+        .collect()
 }
 
 /// A value that asks for nothing: `false`, `""`, an empty array or object (not `0`, which
@@ -360,15 +485,16 @@ fn pair_names(items: &Schema) -> Option<(&str, &str)> {
     }
 }
 
-fn array(
-    node: &ArrayNode,
+fn array<'s>(
+    node: &'s ArrayNode,
     schema: &Schema,
     value: &Value,
     at: ArgPath<'_>,
     notes: &mut Vec<String>,
-    outer: Outer,
-) -> Result<Value, Box<CallError>> {
-    // Borrowed unless an intent rule reads it as another value: the items are copied once, as checked.
+    outer: Outer<'_>,
+) -> Result<Checked<'s>, Box<CallError>> {
+    // Borrowed unless an intent rule reads it as another value: then a new value, made of
+    // that one.
     let mut value = Cow::Borrowed(value);
     if node.map_as_pairs {
         if let (Value::Object(map), Some((first, second))) = (&*value, pair_names(&node.items)) {
@@ -424,20 +550,31 @@ fn array(
             return Err(refused(Problem::TooManyItems, message, at, retry));
         }
     }
-    let mut out = Vec::with_capacity(items.len());
+    let mut changed = Vec::new();
     for (index, item) in items.iter().enumerate() {
-        out.push(check(&node.items, item, at.index(index), notes, outer)?);
+        let checked = check(&node.items, item, at.index(index), notes, outer)?;
+        if !checked.is_same() {
+            changed.push((index, checked));
+        }
     }
-    Ok(Value::Array(out))
+    let checked = if changed.is_empty() {
+        Checked::Same
+    } else {
+        Checked::Items(changed)
+    };
+    Ok(match value {
+        Cow::Borrowed(_) => checked,
+        Cow::Owned(made) => Checked::New(checked.apply(made)),
+    })
 }
 
-fn string(
+fn string<'s>(
     node: &StringNode,
     schema: &Schema,
     value: &Value,
     at: ArgPath<'_>,
     notes: &mut Vec<String>,
-) -> Result<Value, Box<CallError>> {
+) -> Result<Checked<'s>, Box<CallError>> {
     if let Value::Number(_) = value {
         if let Some(least) = node.or_integer {
             let whole = NumberNode {
@@ -452,7 +589,7 @@ fn string(
         }
     }
     if node.or_bool && value.is_boolean() {
-        return Ok(value.clone());
+        return Ok(Checked::Same);
     }
     let Value::String(text) = value else {
         let what = if node.or_number && node.or_bool {
@@ -466,8 +603,8 @@ fn string(
         };
         return Err(type_error(Problem::NotString, what, schema, at));
     };
-    let mut text = text.clone();
-    if !node.value_aliases.is_empty() && !node.values.contains(&text) {
+    let mut text = Cow::Borrowed(text);
+    if !node.value_aliases.is_empty() && !node.values.contains(&*text) {
         let lower = text.to_lowercase();
         // Python's dict of lower-cased aliases: the last of a folded alias wins.
         if let Some((_, meant)) = node
@@ -477,10 +614,10 @@ fn string(
             .find(|(alias, _)| alias.to_lowercase() == lower)
         {
             notes.push(format!("{} {} read as {}", label(at), repr_str(&text), repr_str(meant)));
-            text.clone_from(meant);
+            text = Cow::Owned(meant.clone());
         }
     }
-    if !node.values.is_empty() && !node.values.contains(&text) {
+    if !node.values.is_empty() && !node.values.contains(&*text) {
         let options: Vec<&str> = node.values.iter().map(String::as_str).collect();
         let message = format!(
             "{} is {}; not one of the allowed values{}",
@@ -492,7 +629,10 @@ fn string(
         return Err(refused(Problem::NotInEnum, message, at, retry));
     }
     lengths_and_format(node, schema, &text, at)?;
-    Ok(Value::String(text))
+    Ok(match text {
+        Cow::Borrowed(_) => Checked::Same,
+        Cow::Owned(text) => Checked::New(Value::String(text)),
+    })
 }
 
 /// A string's `minLength`, `maxLength` and `format`.
@@ -530,17 +670,17 @@ fn lengths_and_format(node: &StringNode, schema: &Schema, text: &str, at: ArgPat
     Ok(())
 }
 
-fn numeric(
+fn numeric<'s>(
     node: &NumberNode,
     whole: bool,
     schema: &Schema,
     value: &Value,
     at: ArgPath<'_>,
-) -> Result<Value, Box<CallError>> {
+) -> Result<Checked<'s>, Box<CallError>> {
     let Value::Number(n) = value else {
         return Err(type_error(Problem::NotNumber, "must be a number", schema, at));
     };
-    let mut n = n.clone();
+    let mut n = Cow::Borrowed(n);
     if whole && n.is_f64() {
         let float = n.as_f64().unwrap_or(f64::NAN);
         if float.fract() != 0.0 || !float.is_finite() {
@@ -553,7 +693,7 @@ fn numeric(
         }
         #[allow(clippy::cast_possible_truncation)] // whole and finite
         let int = float as i64;
-        n = int.into();
+        n = Cow::Owned(int.into());
     }
     let float = n.as_f64().unwrap_or(0.0);
     if let Some(least) = node.minimum.filter(|least| float < least.as_f64()) {
@@ -572,7 +712,10 @@ fn numeric(
         };
         return Err(refused(Problem::AboveMaximum, message, at, retry));
     }
-    Ok(Value::Number(n))
+    Ok(match n {
+        Cow::Borrowed(_) => Checked::Same,
+        Cow::Owned(n) => Checked::New(Value::Number(n)),
+    })
 }
 
 fn bound(value: Bound) -> String {

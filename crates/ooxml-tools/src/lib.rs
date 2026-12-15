@@ -100,7 +100,7 @@ pub use result::{
 };
 pub use spec::{Alias, Flags, Holding, ToolSpec};
 pub use types::{ArgEnum, ArgError, ArgType, IntOrStr, NumOrStr, ReadsWhen, ToolArgs};
-pub use validate::{validate, CallError, Problem, Retry};
+pub use validate::{validate, validate_owned, CallError, Problem, Retry};
 
 #[doc(hidden)]
 pub use serde_json;
