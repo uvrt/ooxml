@@ -3,24 +3,28 @@
 //! tab stops and at a change to a face that may not draw the run, italic runs in a face
 //! with no italic sheared out of the flow, hyperlinks, and the line's advance kept on
 //! whichever span comes first; a justified line's text after its last tab spread by SVG's
-//! `word-spacing` and `letter-spacing` as the layout says ([`Spread`]); a line's highlights.
+//! `word-spacing` and `letter-spacing` as the layout says ([`Spread`]); a span in a face the
+//! drawing lacks drawn with each glyph at the layout's advance where the rules ask
+//! ([`GlyphPositions`]); a line's highlights.
 //!
 //! Must not: decide where a line breaks, where it stands or how tall it is (the layout,
 //! `ooxml_drawingml::layout`, does).
 
 use crate::context::Painter;
-use crate::rules::SyntheticBold;
+use crate::rules::{GlyphPositions, SyntheticBold};
 use crate::units::emu_to_px;
 use ooxml_drawingml::drawable::{Colour, RunProperties};
+use ooxml_drawingml::layout::justify::is_space;
 use ooxml_drawingml::layout::metrics::{faces, size_or};
 use ooxml_drawingml::layout::{Dy, Spread};
 use ooxml_drawingml::text::TabStop;
 use ooxml_drawingml::units::PX_PER_PT;
+use ooxml_fonts::substitutes::{family_key, substitution_for};
 use ooxml_fonts::symbols::{symbol_face, translate, FALLBACK_FAMILIES};
-use ooxml_fonts::{font_family_value, office_metrics_for};
+use ooxml_fonts::{font_family_value, office_cut, office_metrics_for, office_own_face};
 use ooxml_scene::factor;
 use ooxml_scene::markup::{Attr, Element, Op, Sep, Tag, Value};
-use ooxml_text::script::is_cjk;
+use ooxml_text::script::{clusters, is_cjk};
 
 /// The shear PowerPoint gives an italic it has to fake, `dx/dy`.
 const SYNTHETIC_OBLIQUE_SHEAR: f64 = 0.33984;
@@ -92,14 +96,16 @@ fn chunk_key(family: Option<&String>, text: &str) -> Key {
     }
 }
 
-/// One span of a run: its face stack, styles, text, whether it is sheared, and what a
-/// justified line's spread adds to its advance.
+/// One span of a run: its face stack, styles, text, whether it is sheared, what a justified
+/// line's spread adds to its advance, and, where it is drawn at the layout's advances, each
+/// character's offset from its start.
 struct Span {
     family: Option<String>,
     styles: Vec<Attr>,
     text: String,
     oblique: bool,
     extra: f64,
+    offsets: Option<Vec<f64>>,
 }
 
 /// `spans` widened by `spread`: its `word-spacing` and `letter-spacing`, and the advance they
@@ -363,9 +369,110 @@ fn spans(segment: &Segment<'_>, scale: f64, painter: &Painter<'_>, default: f64)
                 text,
                 oblique,
                 extra: 0.0,
+                offsets: None,
             }
         })
         .collect()
+}
+
+/// Whether `family`'s text, where the drawing holds no copy of the face, is drawn in a face
+/// other than the one its advances were measured in: a face measured with a table of its own
+/// (a cut's, its substitution row's, or the very face's), whose substitute is not measured to
+/// the same advances (Calibri, Arial, Lato) and is not the face the table is (an East Asian
+/// face's Latin text measured and drawn in Noto Sans JP). A family measured by a stand-in's
+/// table (Open Sans, in Calibri's) is not: its widths are not its own.
+#[must_use]
+pub fn measured_apart(family: &str) -> bool {
+    if let Some(row) = substitution_for(family) {
+        if row.same_metrics || family_key(&row.metrics) == family_key(&row.substitute) {
+            return false;
+        }
+    }
+    office_cut(family)
+        .or_else(|| office_metrics_for(family))
+        .or_else(|| office_own_face(family))
+        .is_some()
+}
+
+/// Whether `family`'s text is drawn at the layout's advances: [`measured_apart`], in a face
+/// the drawing holds no copy of.
+fn drawn_elsewhere(family: &str, painter: &Painter<'_>) -> bool {
+    !painter.held_faces.contains(&family_key(family)) && measured_apart(family)
+}
+
+/// Whether `span` of `segment` is drawn at the layout's advances ([`GlyphPositions`]).
+fn positioned(segment: &Segment<'_>, span: &Span, painter: &Painter<'_>) -> bool {
+    let p = segment.properties;
+    painter.rules.glyph_positions == GlyphPositions::AbsentFaces
+        && !p.underline
+        && !p.strikethrough
+        && !span.text.is_empty()
+        && span.text.chars().all(plain_latin)
+        && clusters(&span.text).all(|c| c.chars().nth(1).is_none())
+        && mapped_symbol_face(p.font_family.as_deref(), painter).is_none()
+        && p.font_family.as_deref().is_some_and(|f| drawn_elsewhere(f, painter))
+}
+
+/// Each character's offset from the start of `text`, px, as the layout measured the run: the
+/// advances before it, the kerning up to it (summed in the measure's order), and what
+/// `spread` adds after each character before it.
+fn offsets(
+    text: &str,
+    p: &RunProperties,
+    line: &LineContext<'_>,
+    spread: Option<Spread>,
+    painter: &Painter<'_>,
+) -> Vec<f64> {
+    let size = size_or(p, line.default_size) * line.scale;
+    let faces = faces(p);
+    let (mut total, mut added) = (0.0, 0.0);
+    let mut previous: Option<&str> = None;
+    let mut out = Vec::new();
+    for cluster in clusters(text) {
+        if let Some(previous) = previous {
+            total += painter.measurer.kern_between(previous, cluster, size, p.bold, faces);
+        }
+        out.push(total + added);
+        total += painter.measurer.width(cluster, size, p.bold, faces);
+        if let Some(spread) = spread {
+            added += spread.letter
+                + if cluster.chars().all(is_space) {
+                    spread.space
+                } else {
+                    0.0
+                };
+        }
+        previous = Some(cluster);
+    }
+    out
+}
+
+/// `span` drawn at the layout's advances where the rules ask: its offsets, its spread's
+/// `word-spacing` and `letter-spacing` dropped (the offsets carry them).
+fn position(
+    segment: &Segment<'_>,
+    span: &mut Span,
+    line: &LineContext<'_>,
+    spread: Option<Spread>,
+    painter: &Painter<'_>,
+) {
+    if positioned(segment, span, painter) {
+        span.styles
+            .retain(|a| a.name != "word-spacing" && a.name != "letter-spacing");
+        span.offsets = Some(offsets(&span.text, segment.properties, line, spread, painter));
+    }
+}
+
+/// A positioned span's attributes: an `x` for each character from `left`, the advance where
+/// it is owed, `text-anchor` `start`.
+fn placed(left: f64, offsets: &[f64], dy: Option<Dy>) -> Vec<Attr> {
+    let mut out = vec![Attr {
+        name: "x",
+        value: Value::Nums(offsets.iter().map(|o| left + o).collect()),
+    }];
+    out.extend(dy.map(dy_attr));
+    out.push(word("text-anchor", "start"));
+    out
 }
 
 fn link(content: Vec<Element>, p: &RunProperties, painter: &Painter<'_>, even_empty: bool) -> Vec<Element> {
@@ -426,6 +533,8 @@ fn chunk_end(start: f64, width: f64, anchor: &str) -> f64 {
 #[derive(Debug, Clone)]
 pub struct Oblique {
     x: f64,
+    /// Each character's x where it is drawn at the layout's advances.
+    positions: Option<Vec<f64>>,
     baseline: f64,
     styles: Vec<Attr>,
     text: String,
@@ -436,8 +545,12 @@ impl Oblique {
     pub fn element(&self, y_start: f64) -> Element {
         let y = y_start + self.baseline;
         let shear = -SYNTHETIC_OBLIQUE_SHEAR.atan().to_degrees();
+        let x = match &self.positions {
+            Some(positions) => Value::Nums(positions.clone()),
+            None => Value::Num(self.x),
+        };
         let mut text = Element::open(Tag::Text)
-            .num("x", self.x)
+            .with("x", x)
             .num("y", y)
             .with(
                 "transform",
@@ -511,8 +624,12 @@ pub fn render_line(
         .map(|(k, p)| {
             p.map(|s| {
                 let mut sp = spans(&s, line.scale, painter, line.default_size);
-                if let (Some(spread), true) = (line.spread, last_tab.is_none_or(|t| k > t)) {
+                let spread = line.spread.filter(|_| last_tab.is_none_or(|t| k > t));
+                if let Some(spread) = spread {
                     spread_spans(&mut sp, spread);
+                }
+                for span in &mut sp {
+                    position(&s, span, line, spread, painter);
                 }
                 (s, sp)
             })
@@ -532,23 +649,14 @@ pub fn render_line(
         }
     }
     let any_oblique = all().any(|(_, s)| s.oblique);
-    if keys.len() <= 1 && !honour_tabs && !any_oblique {
+    let any_positioned = all().any(|(_, s)| s.offsets.is_some());
+    if keys.len() <= 1 && !honour_tabs && !any_oblique && !any_positioned {
         return flowing(&planned, dy, line, painter);
     }
     let left = if honour_tabs {
         line.x
     } else {
-        let total: f64 = all()
-            .map(|(s, span)| {
-                text_width(
-                    measured(s, &span.text, painter),
-                    s.properties,
-                    line.default_size,
-                    line.scale,
-                    painter,
-                ) + span.extra
-            })
-            .sum();
+        let total: f64 = all().map(|(s, span)| span_width(s, span, line, painter)).sum();
         match line.anchor {
             "middle" => line.x - total / 2.0,
             "end" => line.x - total,
@@ -556,6 +664,34 @@ pub fn render_line(
         }
     };
     chunked(&planned, dy, left, line, painter, obliques)
+}
+
+/// A span's advance as the layout measured it, its spread's included.
+fn span_width(segment: &Segment<'_>, span: &Span, line: &LineContext<'_>, painter: &Painter<'_>) -> f64 {
+    text_width(
+        measured(segment, &span.text, painter),
+        segment.properties,
+        line.default_size,
+        line.scale,
+        painter,
+    ) + span.extra
+}
+
+/// The advance of the chunk that starts at `planned[from]`: up to the next tab.
+fn chunk_advance(
+    planned: &[Option<(Segment<'_>, Vec<Span>)>],
+    from: usize,
+    line: &LineContext<'_>,
+    painter: &Painter<'_>,
+) -> f64 {
+    planned
+        .get(from..)
+        .unwrap_or_default()
+        .iter()
+        .map_while(Option::as_ref)
+        .flat_map(|(s, spans)| spans.iter().map(move |span| (s, span)))
+        .map(|(s, span)| span_width(s, span, line, painter))
+        .sum()
 }
 
 fn flowing(
@@ -600,10 +736,21 @@ fn chunked(
     let mut previous = Key::Nothing;
     let mut pending: Option<(f64, &str)> = Some((left, "start"));
     let mut advance = dy;
-    for entry in planned {
+    // a line with a span drawn at the layout's advances starts every chunk at its left edge,
+    // from the layout's widths: a centred or right tab's chunk too
+    let positioned = planned
+        .iter()
+        .flatten()
+        .any(|(_, spans)| spans.iter().any(|s| s.offsets.is_some()));
+    for (k, entry) in planned.iter().enumerate() {
         let Some((segment, spans)) = entry else {
             cursor = chunk_end(chunk_start, chunk_width, chunk_anchor);
-            let (stop, anchor) = next_tab(cursor, line, line.tab_hang);
+            let (mut stop, mut anchor) = next_tab(cursor, line, line.tab_hang);
+            if positioned && anchor != "start" {
+                let width = chunk_advance(planned, k + 1, line, painter);
+                stop -= if anchor == "end" { width } else { width / 2.0 };
+                anchor = "start";
+            }
             chunk_anchor = anchor;
             pending = Some((stop, anchor));
             cursor = stop;
@@ -614,11 +761,11 @@ fn chunked(
         };
         let mut content = Vec::new();
         for span in spans {
-            let text = measured(segment, &span.text, painter);
-            let width = text_width(text, segment.properties, line.default_size, line.scale, painter) + span.extra;
+            let width = span_width(segment, span, line, painter);
             if span.oblique && chunk_anchor == "start" {
                 obliques.push(Oblique {
                     x: cursor,
+                    positions: span.offsets.as_ref().map(|o| o.iter().map(|o| cursor + o).collect()),
                     baseline: line.baseline,
                     styles: span.styles.clone(),
                     text: span.text.clone(),
@@ -630,7 +777,12 @@ fn chunked(
                 continue;
             }
             let key = chunk_key(span.family.as_ref(), &span.text);
-            let prefix = if let Some((x, anchor)) = pending.take() {
+            let prefix = if let (Some(offsets), "start") = (&span.offsets, chunk_anchor) {
+                // its own x for each glyph, and for the span after it
+                pending = None;
+                previous = Key::Nothing;
+                placed(cursor, offsets, advance.take())
+            } else if let Some((x, anchor)) = pending.take() {
                 previous = key;
                 leading(x, advance.take(), anchor)
             } else if key != previous {

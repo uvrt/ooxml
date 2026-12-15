@@ -167,6 +167,10 @@ id = "follow-restack-reported-2026-12-09"
 reason = "ppt_follow_sample: a restack that writes a copy is reported, the fewest shapes it moves each with what \"order\" (0.1 wrote it unreported); main's ruling on T5e-3b"
 
 [[decision]]
+id = "glyph-positions-absent-faces-2026-12-15"
+reason = "PowerPoint text in a face the render holds no copy of, measured with that face's own table (Trebuchet MS, Gill Sans MT, Tahoma, Aptos), is drawn with each glyph at the layout's advance, not at its stand-in face's; plain Latin only, not underlined or struck through, not a face measured by a stand-in's table; no measurement of its own (the advances are PowerPoint's measured widths); Word unchanged; lane p5-f5a, main's ruling"
+
+[[decision]]
 id = "image-cache-bytes-per-document-2026-12-08"
 reason = "Limits.image_cache_bytes bounds each document's image store, not one store for the whole host as 0.1's toolbox did, since sessions can live in separate worker processes; main's ruling"
 

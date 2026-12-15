@@ -1,4 +1,8 @@
 [
+ {"decision": "glyph-positions-absent-faces-2026-12-15",
+  "observation": "crates/ooxml-fonts/data/faces-office.txt",
+  "erase": "glyph-positions",
+  "cause": "plain Latin text in a face the render holds no copy of, measured with that face's own table (Aptos, Trebuchet MS, Gill Sans MT, Tahoma): each glyph drawn at the advance the layout measured (PowerPoint's widths, the tables' provenance), an x a glyph; 0.3.10 let the span flow in the face that stands in for it (Carlito, a generic sans), at that face's advances. The spans, their text, faces, sizes and colours are the same."},
  {"decision": "fallback-follows-windows-2026-12-03",
   "observation": "crates/ooxml-oracle/powerpoint/observations/windows/emoji-probe.json",
   "erase": "east-asian-fallback",
