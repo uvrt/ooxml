@@ -26,6 +26,7 @@ use crate::px::Px;
 use crate::rebreak::ParaSource;
 use crate::table::FloatingTable;
 use crate::table::{TableContext, Unsupported};
+use crate::vertical::autospaced;
 use ooxml_base::Q;
 use ooxml_word_model::ids::Sub;
 use ooxml_word_model::model::{Block, Paragraph, Table};
@@ -418,6 +419,7 @@ impl Laying<'_, '_, '_, '_> {
                         paragraph: p,
                         offset: *offset,
                         cell_box: &cell_box,
+                        edges: (k == 0, k + 1 == items.len()),
                     };
                     let (entry, source) =
                         self.paragraph_entry(&job, (neighbours.0.as_deref(), neighbours.1.as_deref()))?;
@@ -607,8 +609,8 @@ impl Laying<'_, '_, '_, '_> {
             block: job.offset,
             pitches: measured.heights.iter().map(|h| h.pitch().into()).collect(),
             content: Content::Paragraph(Arc::new(measured)),
-            before: number(&pp, "spacing.before"),
-            after: number(&pp, "spacing.after"),
+            before: cell_space(document, &pp, "before", job.edges.0),
+            after: cell_space(document, &pp, "after", job.edges.1),
             top_border,
             border,
             contextual: flag(&pp, "contextualSpacing"),
@@ -672,6 +674,19 @@ struct CellParagraph<'a> {
     paragraph: &'a Paragraph,
     offset: usize,
     cell_box: &'a CellBox,
+    /// Nothing before it in its cell, nothing after it: the cell's first block, its last.
+    edges: (bool, bool),
+}
+
+/// A cell paragraph's space on `side`, twips: its resolved space, but none where the side is
+/// autospaced at the cell's edge (`edge`: the cell's first block before, its last after) --
+/// Word keeps HTML-style autospacing everywhere else, beside nested tables too
+/// (`cell_autospacing_probe.py`, `word/observations/cell-autospacing-word.json`, `cell_space`).
+fn cell_space(document: &WordDocument, pp: &Props, side: &str, edge: bool) -> i64 {
+    if edge && autospaced(document, pp, side) {
+        return 0;
+    }
+    number(pp, &format!("spacing.{side}"))
 }
 
 /// A drawing in a cell this layout cannot read (a VML shape it cannot read, an embedded

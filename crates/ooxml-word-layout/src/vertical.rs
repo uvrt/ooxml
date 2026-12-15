@@ -12,6 +12,8 @@ use crate::px::Px;
 use ooxml_base::Q;
 use ooxml_fonts::FaceMetrics;
 use ooxml_text::FaceKey;
+use ooxml_word_model::value::{Props, Value};
+use ooxml_word_model::WordDocument;
 
 /// `w:spacing/@w:lineRule`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -304,6 +306,15 @@ pub fn page_top_gap(before: i64, keeps: bool, previous_after: i64) -> (Px, Px) {
     }
     let (kept, in_box) = paragraph_gap(0, before);
     (if keeps { kept } else { Px::ZERO }, in_box)
+}
+
+/// Whether a side (`"before"` or `"after"`) of a resolved paragraph is autospaced: HTML-style
+/// autospacing on that side, and the document does not turn it off
+/// (`w:doNotUseHTMLParagraphAutoSpacing`) (`autospaced`).
+pub(crate) fn autospaced(document: &WordDocument, pp: &Props, side: &str) -> bool {
+    pp.get(format!("spacing.{side}Autospacing").as_str())
+        .is_some_and(Value::truthy)
+        && !document.context.settings.option("doNotUseHTMLParagraphAutoSpacing")
 }
 
 /// Whether an autospaced space is there at all, given the paragraph on that side (`None`:
