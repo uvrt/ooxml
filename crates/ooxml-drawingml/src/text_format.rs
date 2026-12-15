@@ -1,7 +1,7 @@
 //! Owns: a DrawingML text body's formatting written, as pptx-agent 0.1's `edit/text.py`
 //! writes it (one home for a slide shape's text and, later, a chart's and a cell's):
 //! - a run's (`a:r`, `a:fld`) character properties: bold, italic, underline, strike, size,
-//!   Latin face, a solid colour (`ooxml_colour::spec`) and a click hyperlink (its relationship
+//!   Latin face, symbol face (`a:sym`), a solid colour (`ooxml_colour::spec`) and a click hyperlink (its relationship
 //!   id the caller's), each an `a:rPr` attribute or child put where the schema wants it
 //!   ([`format_run`]); the sizes a paragraph or a body sets taken out ([`clear_paragraph_sizes`],
 //!   [`clear_body_sizes`]);
@@ -51,11 +51,23 @@ pub struct RunFormat {
     pub size: Option<f64>,
     /// The Latin face (`a:latin@typeface`).
     pub font: Option<String>,
+    /// The symbol face (`a:sym`) in place of the run's: the face its private-use characters
+    /// are drawn in.
+    pub symbol: Option<SymbolFace>,
     /// A solid text colour (`a:solidFill`), in place of any fill the run had.
     pub colour: Option<ColourSpec>,
     /// A click hyperlink (`a:hlinkClick@r:id`, the relationship's id) in place of the run's,
     /// or (`Some(None)`) the run's taken out.
     pub hyperlink: Option<Option<String>>,
+}
+
+/// A run's symbol face (`a:sym`), as Insert Symbol writes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SymbolFace {
+    /// The face (`typeface`).
+    pub typeface: String,
+    /// `charset="2"` (a symbol character set), as PowerPoint writes it for a symbol face.
+    pub symbol_charset: bool,
 }
 
 impl RunFormat {
@@ -216,6 +228,14 @@ pub fn format_run(run: &mut Owned, format: &RunFormat) {
         properties
             .sub(&like, "latin", Some(schema::RUN_PROPERTIES))
             .set_attr("typeface", font);
+    }
+    if let Some(symbol) = &format.symbol {
+        let like = properties.name().clone();
+        let mut node = Owned::like(&like, "sym").with_attr("typeface", &symbol.typeface);
+        if symbol.symbol_charset {
+            node.set_attr("charset", "2");
+        }
+        replace_choice(properties, &["sym"], Some(node), schema::RUN_PROPERTIES);
     }
     if let Some(colour) = &format.colour {
         let like = properties.name().clone();

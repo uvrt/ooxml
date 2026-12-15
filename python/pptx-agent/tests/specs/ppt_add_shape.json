@@ -229,6 +229,25 @@
             "size": {
              "type": "number"
             },
+            "symbol": {
+             "additionalProperties": false,
+             "description": "Symbol-font character; text \"\".",
+             "properties": {
+              "char": {
+               "description": "Hex, e.g. F098.",
+               "type": "string"
+              },
+              "font": {
+               "description": "E.g. Wingdings 2.",
+               "type": "string"
+              }
+             },
+             "required": [
+              "font",
+              "char"
+             ],
+             "type": "object"
+            },
             "text": {
              "description": "\\v breaks the line.",
              "type": "string"

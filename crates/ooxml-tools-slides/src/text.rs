@@ -27,7 +27,8 @@ use holder::Place;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_drawingml::read::text::paragraph_text;
 use ooxml_drawingml::text_edit::replace_body_text;
-use ooxml_drawingml::text_format::cell_body;
+use ooxml_drawingml::text_edit::resegment;
+use ooxml_drawingml::text_format::{cell_body, format_run, paragraph_places, run_places, RunFormat, SymbolFace};
 use ooxml_slides::new_parts::{default_language, notes};
 use ooxml_slides::reshape::with_shape;
 use ooxml_slides::{Deck, PartKind, ShapeId, Sheet};
@@ -48,6 +49,7 @@ pub(crate) mod links;
 pub mod replace_text;
 pub(crate) mod spec;
 pub(crate) mod steps;
+pub(crate) mod symbol;
 
 /// Up to this many items, a call returns each target's own fit; beyond it (and in a batch)
 /// the checks' overflows say what does not fit.
@@ -314,6 +316,9 @@ pub(crate) fn one_text(
 ) -> Result<(Option<String>, Option<Vec<Paragraph>>), ToolError> {
     let mut text = text.map(str::to_owned);
     let mut paragraphs = paragraphs.map(<[Paragraph]>::to_vec);
+    if let Some(given) = paragraphs.as_mut() {
+        symbol::symbol_runs(given, field, warnings)?;
+    }
     // an empty one beside the other says nothing (0.1's `given_text`)
     if text.is_some() && paragraphs.is_some() {
         if paragraphs.as_ref().is_some_and(Vec::is_empty) {
@@ -787,6 +792,63 @@ pub(crate) fn write_cell_text(
     let tree = working.tree(&found.part)?;
     let root = with_shape(tree.root(), &found.local, |shape| {
         cells::with_cells(shape, &[cell], |tc, _| cell_written(tc, text))
+    });
+    if let Some(root) = root {
+        working.put(&found.part, tree.with_root(Arc::new(root)));
+    }
+    Ok(())
+}
+
+/// The cell `cell`'s first paragraph cut so that its first character, `ch`, is a run of its
+/// own in symbol face `face` (`ppt_edit_table`'s `symbol`, written before the cell's text),
+/// the cell's formatting kept.
+///
+/// # Errors
+/// As [`Working::tree`].
+pub(crate) fn write_cell_symbol(
+    working: &mut Working,
+    found: &Found,
+    cell: (usize, usize),
+    ch: char,
+    face: &SymbolFace,
+) -> Result<(), ToolError> {
+    let tree = working.tree(&found.part)?;
+    let format = RunFormat {
+        symbol: Some(face.clone()),
+        ..RunFormat::default()
+    };
+    let root = with_shape(tree.root(), &found.local, |shape| {
+        cells::with_cells(shape, &[cell], |tc, _| {
+            let Some(body) = cell_body(tc, false) else {
+                return false;
+            };
+            let Some(paragraph) = paragraph_places(body).first().and_then(|at| body.at(*at)) else {
+                return false;
+            };
+            let text = paragraph_text(&paragraph.clone().close());
+            let Some(rest) = text.strip_prefix(ch) else {
+                return false;
+            };
+            let mut pieces = vec![ch.to_string()];
+            for (k, part) in rest.split('\u{b}').enumerate() {
+                if k > 0 {
+                    pieces.push('\u{b}'.to_string());
+                }
+                if !part.is_empty() {
+                    pieces.push(part.to_owned());
+                }
+            }
+            if let Some(cut) = resegment(&paragraph.clone().close(), &pieces) {
+                *paragraph = Owned::open(&cut);
+            }
+            match run_places(paragraph).first().and_then(|at| paragraph.at(*at)) {
+                Some(run) => {
+                    format_run(run, &format);
+                    true
+                }
+                None => false,
+            }
+        })
     });
     if let Some(root) = root {
         working.put(&found.part, tree.with_root(Arc::new(root)));

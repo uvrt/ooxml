@@ -339,6 +339,10 @@ id = "symbol-font-sym-2026-12-15"
 reason = "a run's private-use characters are drawn in its a:sym face and only there (its own missing glyph where it lacks one; an absent a:sym face a missing box; without a:sym the latin face, no fallback); other characters ignore a:sym (powerpoint/observations/symbol-font.json, probes/symbol_font_probe.py, Mac PowerPoint 16.106; Windows unmeasured); check missing_glyphs and render warnings list a private-use character its face lacks; production round 66 T2, main's r66-sym ruling"
 
 [[decision]]
+id = "symbol-write-2026-12-15"
+reason = "ppt_set_text and ppt_add_shape runs and ppt_edit_table set_cells take symbol {font, char}, written as Insert Symbol writes it (the code's U+F0xx alias under a:sym, charset 2 for Symbol, Wingdings 1-3 and Webdings; another face as given, with a note); a symbol with other text in one run is refused with the two runs; ppt_read_slides geometry lists each shape's symbols as {font, char, as}; 0.1 had neither; production round 66 T2, main's r66-symb design"
+
+[[decision]]
 id = "table-style-def-2026-12-04"
 reason = "a new table takes the deck's tableStyles def, as PowerPoint gives one (observations/table-insert.json); 0.1 always took Medium Style 2 - Accent 1; used by ooxml-tools-slides add_table since its measurement, registered with its first known difference (T5e-1)"
 
