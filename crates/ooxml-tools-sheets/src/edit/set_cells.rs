@@ -44,7 +44,7 @@ use ooxml_sheets::cells::{day_serial, is_real_day};
 use ooxml_sheets::config::WritePolicy;
 use ooxml_sheets::formula::{shift, tokens, TokenKind};
 use ooxml_sheets::write::RichRun;
-use ooxml_sheets::write::{CellContent, CellWrite, NumberFormatRef, MAX_TEXT};
+use ooxml_sheets::write::{CellContent, CellWrite, NumberFormatRef, RowCell, MAX_TEXT};
 use ooxml_sheets::{Area, Cell, SheetsError, Value as Held, WorkbookWriter};
 use ooxml_tools::{Done, Failure, Refusal, ToolError, ToolResult, WayOut};
 use serde_json::{Map, Value};
@@ -535,7 +535,14 @@ impl Writes<'_> {
             ],
             calculation,
         );
-        let mut reads: BTreeSet<String> = planned.iter().map(|w| w.part.to_string()).collect();
+        // each sheet's part once (a block's cells share theirs), not a copy a cell
+        let mut parts: Vec<&Arc<str>> = Vec::new();
+        for write in &planned {
+            if !parts.last().is_some_and(|p| Arc::ptr_eq(p, &write.part)) {
+                parts.push(&write.part);
+            }
+        }
+        let mut reads: BTreeSet<String> = parts.into_iter().map(|p| p.to_string()).collect();
         reads.insert(head.book.part().to_owned());
         Ok(Prepared {
             out,
@@ -559,11 +566,25 @@ pub(super) fn calculation(head: &Head<'_>, changed: usize) -> &'static str {
 
 /// The planned writes made (shared formula groups whose master is written handed on first, a
 /// date's format and a line break's wrapping given); how many changed a cell, the masters
-/// released, and the cells of lines in a row of a fixed height.
+/// released, and the cells of lines in a row of a fixed height. The cells of one row, in
+/// the order planned, go to the writer as a row ([`WorkbookWriter::write_row`], made whole
+/// where the sheet has no such row); a write that releases a shared formula ends the row
+/// before it and goes by itself.
 fn write_all(
     writer: &mut WorkbookWriter,
     planned: &[Planned],
     date1904: bool,
+) -> Result<(usize, Vec<String>, Vec<String>), ToolError> {
+    write_planned(writer, planned, date1904, true)
+}
+
+/// [`write_all`], the rows given to the writer whole where `by_rows`, else every cell by
+/// itself (what the tests compare them with).
+fn write_planned(
+    writer: &mut WorkbookWriter,
+    planned: &[Planned],
+    date1904: bool,
+    by_rows: bool,
 ) -> Result<(usize, Vec<String>, Vec<String>), ToolError> {
     let mut changed = 0usize;
     let mut released = Vec::new();
@@ -572,8 +593,10 @@ fn write_all(
     for write in planned {
         written_by_sheet.entry(&*write.sheet).or_default().push(write.cell);
     }
+    let mut row = RowRun::default();
     for write in planned {
         if write.release {
+            changed += row.flush(writer)?;
             let cells = written_by_sheet.get(&*write.sheet).cloned().unwrap_or_default();
             let moved = writer
                 .release_shared(&write.sheet, write.cell, &translate, &cells)
@@ -583,13 +606,25 @@ fn write_all(
             }
         }
         let style = formatted(writer, write)?;
+        let value = stored(&write.value, date1904);
+        if by_rows && !write.release {
+            if !row.takes(write) {
+                changed += row.flush(writer)?;
+                row.sheet = Some(Arc::clone(&write.sheet));
+                row.row = write.cell.row;
+            }
+            row.cells.push((write.cell.column, value, style));
+            continue;
+        }
+        changed += row.flush(writer)?;
         if writer
-            .write(&write.sheet, write.cell, &stored(&write.value, date1904), style)
+            .write(&write.sheet, write.cell, &value, style)
             .map_err(sheets_error)?
         {
             changed += 1;
         }
     }
+    changed += row.flush(writer)?;
     for write in planned.iter().filter(|w| w.wrap) {
         if writer
             .custom_height(&write.sheet, write.cell.row)
@@ -605,6 +640,33 @@ fn write_all(
         writer.invalidate_calculation();
     }
     Ok((changed, released, fixed))
+}
+
+/// The cells of one row of one sheet planned one after the other, not yet written: a
+/// cell's format is worked out before the cells planned ahead of it in its row are written,
+/// which gives the same format (a cell's own, its row's or its column's, none of which a
+/// write of another cell changes).
+#[derive(Default)]
+struct RowRun {
+    sheet: Option<Arc<str>>,
+    row: u32,
+    cells: Vec<RowCell>,
+}
+
+impl RowRun {
+    /// Whether `write` goes on this run: the same sheet and row.
+    fn takes(&self, write: &Planned) -> bool {
+        self.sheet.as_ref().is_some_and(|s| Arc::ptr_eq(s, &write.sheet)) && self.row == write.cell.row
+    }
+
+    /// The run written as a row, emptied; how many cells changed.
+    fn flush(&mut self, writer: &mut WorkbookWriter) -> Result<usize, ToolError> {
+        let Some(sheet) = self.sheet.take() else {
+            return Ok(0);
+        };
+        let cells = std::mem::take(&mut self.cells);
+        writer.write_row(&sheet, self.row, &cells).map_err(sheets_error)
+    }
 }
 
 /// The format `write` gives its cell: a date's number format, then the wrapping a line break

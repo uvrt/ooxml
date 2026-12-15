@@ -50,7 +50,8 @@ pub use new_table::{
 };
 pub use rich::RichRun;
 pub use sheet::{
-    Cached, CellContent, CellWrite, ColumnRun, ColumnRuns, Locked, SharedGroup, SheetLayout, SheetWrites, MAX_TEXT,
+    Cached, CellContent, CellWrite, ColumnRun, ColumnRuns, Locked, RowCell, SharedGroup, SheetLayout, SheetWrites,
+    MAX_TEXT,
 };
 
 /// A workbook's shared-string index as a writer left it, carried to the package it made
@@ -385,6 +386,27 @@ impl WorkbookWriter {
                 styles.as_ref().and_then(Option::as_ref),
             )
         });
+        self.strings = strings;
+        self.styles = styles;
+        written
+    }
+
+    /// Write `cells` into row `row` of the sheet `name`, in the order given: what
+    /// [`WorkbookWriter::write`] of each cell in turn does, byte for byte, the row made whole
+    /// where the sheet holds none (phase 5 A3). How many changed a cell.
+    ///
+    /// # Errors
+    /// As [`WorkbookWriter::write`], for the first cell refused; the writer is then left
+    /// part written, to be dropped.
+    pub fn write_row(&mut self, name: &str, row: u32, cells: &[RowCell]) -> Result<usize, SheetsError> {
+        if cells.iter().any(|(_, value, _)| matches!(value, CellWrite::Rich(_))) {
+            self.style_sheet()?;
+        }
+        let mut strings = self.strings.take();
+        let styles = self.styles.take();
+        let written = self
+            .opened(name)
+            .and_then(|sheet| sheet.write_row(row, cells, &mut strings, styles.as_ref().and_then(Option::as_ref)));
         self.strings = strings;
         self.styles = styles;
         written
