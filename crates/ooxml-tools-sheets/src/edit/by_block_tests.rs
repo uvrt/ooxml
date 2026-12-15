@@ -231,10 +231,10 @@ fn row(n: u64) -> Value {
     let mut cells = vec![
         json!({"text": format!("Item {n}")}),
         json!({"date": format!("2026-01-{:02}", n % 28 + 1)}),
-        json!({"number": if n % 4 == 0 { 50 } else { n % 10 + 1 }}),
+        json!({"number": if n.is_multiple_of(4) { 50 } else { n % 10 + 1 }}),
         note,
         json!({"date": format!("2026-02-{:02}T10:30", n % 28 + 1)}),
-        json!({"bool": n % 2 == 0}),
+        json!({"bool": n.is_multiple_of(2)}),
     ];
     if n % 7 == 3 {
         cells.truncate(4);

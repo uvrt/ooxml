@@ -802,8 +802,7 @@ impl Writes<'_> {
             }
             let Some(fact) = facts.get(index) else { continue };
             let (part, name) = (&seen_sheet.part, &seen_sheet.name);
-            let asked = !(by_block && fact.open);
-            if asked
+            if !(by_block && fact.open)
                 && !guarded.allows(
                     writer,
                     (sheet, part, fact.protected),
@@ -824,14 +823,8 @@ impl Writes<'_> {
             else {
                 continue;
             };
-            if let Some(expect) = entry.expect {
-                if !meets(&content, expect, head.book.date1904()) {
-                    let held = content.held();
-                    let label = place.label();
-                    refusals.add("not_expected", &label, Some(format!("it holds {}", article(held))));
-                    refusals.hold(&label, held);
-                    continue;
-                }
+            if !expected(&content, entry.expect, (&place, head.book.date1904()), refusals) {
+                continue;
             }
             let formula = matches!(value, Given::Formula(_) | Given::ColumnFormula(_));
             if !guarded.formulas(formula, content.formula.is_some(), &|| place.label(), refusals) {
@@ -1672,6 +1665,24 @@ fn guards(facts: &Facts, content: &CellContent, write: &mut Planned, refusals: &
         }
     }
     true
+}
+
+/// Whether `content` holds what was expected, where anything was; refused, the refusal and
+/// what the cell holds noted, otherwise.
+fn expected(
+    content: &CellContent,
+    expect: Option<&Expect>,
+    (place, date1904): (&Place<'_>, bool),
+    refusals: &mut Refusals,
+) -> bool {
+    if expect.is_none_or(|e| meets(content, e, date1904)) {
+        return true;
+    }
+    let held = content.held();
+    let label = place.label();
+    refusals.add("not_expected", &label, Some(format!("it holds {}", article(held))));
+    refusals.hold(&label, held);
+    false
 }
 
 /// Whether `content` holds what was expected (0.1's `_meets` with `_Shown`).
