@@ -100,7 +100,7 @@ fn for_cell_lines(layout: &DocumentLayout, each: &mut dyn FnMut(usize, usize)) {
             let last_row = if index == end.item { end.line } else { rows };
             for r in first_row..(last_row + 1).min(rows) {
                 for (c, stack) in t.flow.stacks(r).iter().enumerate() {
-                    let at = |p: &[u32]| p.get(c).map_or(0, |v| usize::try_from(*v).unwrap_or(0));
+                    let at = |p: &[crate::table::CellAt]| p.get(c).map_or(0, crate::table::CellAt::index);
                     let lo = if index == start.item && r == start.line && !start.part.is_empty() {
                         at(&start.part)
                     } else {

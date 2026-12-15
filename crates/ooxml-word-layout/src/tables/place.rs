@@ -3,17 +3,18 @@
 //! at the page's foot, each cell keeping the lines that fit (two lines each side of a
 //! split paragraph in mode 15); a `w:cantSplit` row, a header row and a row that keeps
 //! with the next moved whole; header rows repeated on a page the table continues on;
-//! merges down going across pages (their lines carried from the page's top) -- each as
-//! `make_table_pages_probe.py`, `make_table_foot_probe.py` and
-//! `make_table_keep_probe.py` measured it.
+//! merges down going across pages (their lines carried from the page's top); a table nested
+//! in a cell split as a page's part of a table is, its header rows not repeated -- each as
+//! `make_table_pages_probe.py`, `make_table_foot_probe.py`, `make_table_keep_probe.py`,
+//! `row_split_probe.py` and `nested_split_probe.py` measured it.
 //!
 //! Must not: measure, or decide where the page ends around the table (the paginator's
 //! keeps do).
 
-use super::cells::{row_height, CellFlow, RowFlow};
+use super::cells::{row_height, CellFlow, Content, RowFlow};
 use super::measured::MeasuredTable;
 use crate::px::Px;
-use crate::table::{Carried, PlacedRow, TablePage, TableRequest};
+use crate::table::{Carried, CellAt, NestedAt, PlacedRow, RowPart, TablePage, TableRequest};
 
 /// A cell merged down over more than one row: its first row and cell, its last row and
 /// its grid column.
@@ -59,17 +60,6 @@ struct OnPage {
     end: Option<usize>,
 }
 
-fn u32s(values: &[usize]) -> Vec<u32> {
-    values.iter().map(|v| u32::try_from(*v).unwrap_or(u32::MAX)).collect()
-}
-
-fn usizes(values: &[u32]) -> Vec<usize> {
-    values
-        .iter()
-        .map(|v| usize::try_from(*v).unwrap_or(usize::MAX))
-        .collect()
-}
-
 /// One page's placing of a table.
 struct Placer<'t> {
     table: &'t MeasuredTable,
@@ -82,8 +72,8 @@ struct Placer<'t> {
 /// What of a row goes on the page: its part from `start` to `end`, `height` tall.
 struct Piece {
     row: usize,
-    start: Vec<usize>,
-    end: Vec<usize>,
+    start: RowPart,
+    end: RowPart,
     height: Px,
     continued: bool,
     split: bool,
@@ -99,8 +89,8 @@ impl<'t> Placer<'t> {
             top: self.y,
             top_border,
             height: piece.height,
-            start: u32s(&piece.start),
-            end: u32s(&piece.end),
+            start: piece.start,
+            end: piece.end,
             continued: piece.continued,
             split: piece.split,
             carry: Vec::new(),
@@ -123,7 +113,7 @@ impl<'t> Placer<'t> {
 
     /// The page as placed: each merge on it given the lines that end above the last piece
     /// where its end is not known yet, and its carry where it goes across the page.
-    fn finish(mut self, end: Px, next: Option<(usize, Vec<u32>)>) -> TablePage {
+    fn finish(mut self, end: Px, next: Option<(usize, RowPart)>) -> TablePage {
         for k in 0..self.table.merges.len() {
             let Some((_, merged, found)) = self.merge(k) else {
                 continue;
@@ -140,7 +130,7 @@ impl<'t> Placer<'t> {
     }
 
     /// Nothing more of the table on this page: it goes on at `next`.
-    fn leave(self, next: (usize, Vec<u32>)) -> TablePage {
+    fn leave(self, next: (usize, RowPart)) -> TablePage {
         let headers = self.table.header_rows;
         if self.request.mode15
             && headers > 0
@@ -179,16 +169,16 @@ impl<'t> Placer<'t> {
             let whole = piece.row == m.row && !piece.continued && found.start == 0 && end == merged.stack.len();
             if whole {
                 if let Some(slot) = piece.end.get_mut(m.cell) {
-                    *slot = end32;
+                    *slot = CellAt::at(end);
                 }
                 continue;
             }
             if piece.row == m.row {
                 if let Some(slot) = piece.start.get_mut(m.cell) {
-                    *slot = start32;
+                    *slot = CellAt::at(found.start);
                 }
                 if let Some(slot) = piece.end.get_mut(m.cell) {
-                    *slot = start32;
+                    *slot = CellAt::at(found.start);
                 }
             }
             piece.carry.push(Carried {
@@ -216,7 +206,7 @@ impl<'t> Placer<'t> {
     }
 
     /// The merges active in row `row`, each started on this page where it was not yet.
-    fn activate(&mut self, row: usize, starts: &[usize], continued: bool, content_top: Px) -> Vec<usize> {
+    fn activate(&mut self, row: usize, starts: &[CellAt], continued: bool, content_top: Px) -> Vec<usize> {
         let mut active = Vec::new();
         for (k, m) in self.table.merges.iter().enumerate() {
             if !(m.row <= row && row <= m.last) {
@@ -229,7 +219,7 @@ impl<'t> Placer<'t> {
             let Some(merged) = m.flow(self.table) else { continue };
             let index = m.index_in(self.table, row);
             let start = match index {
-                Some(i) if continued => starts.get(i).copied().unwrap_or(0),
+                Some(i) if continued => starts.get(i).map_or(0, CellAt::index),
                 _ if row == m.row => 0,
                 _ => self.placed_before(m, merged, row),
             };
@@ -247,63 +237,130 @@ impl<'t> Placer<'t> {
     }
 }
 
-/// Per cell, how many of its lines from `starts` fit in `room`, its margins included;
-/// with `mode15` a paragraph split there keeps two lines on each side, or moves whole
-/// (`_split_counts`), and one that keeps its lines together (`w:keepLines`) moves whole
-/// unless it would leave the page empty (`nothing_yet`; Word, measured:
-/// `row-split-word.json`, `keep_lines`; below mode 15 it is split).
-fn split_counts(row: &RowFlow, starts: &[usize], room: Px, mode15: bool, nothing_yet: bool) -> Vec<usize> {
-    let widow_control = mode15;
+/// Per cell, where its part on the page ends from `starts` ([`split_count`]), and where
+/// the first line that does not fit is a nested table, inside it ([`nested_end`]).
+fn split_ends(row: &RowFlow, starts: &[CellAt], room: Px, mode15: bool, nothing_yet: bool) -> Vec<CellAt> {
     row.cells
         .iter()
         .zip(starts)
-        .map(|(cell, &start)| {
+        .map(|(cell, start)| {
             if cell.merging() {
-                return 0;
+                return start.clone();
             }
-            let mut count = 0;
-            while start + count < cell.stack.len()
-                && cell.margins() + cell.slice_height(start, start + count + 1) <= room
-            {
-                count += 1;
+            let count = split_count(cell, start, room, mode15, nothing_yet);
+            let at = start.index() + count;
+            match nested_end(cell, start, at, room, mode15) {
+                Some(end) => end,
+                None if count == 0 => start.clone(),
+                None => CellAt::at(at),
             }
-            let mut count = i64::try_from(count).unwrap_or(0);
-            let at = start + usize::try_from(count).unwrap_or(0);
-            if widow_control && count > 0 && at < cell.stack.len() {
-                let line = cell.stack.get(at);
-                let entry = line.and_then(|l| cell.entries.get(l.entry));
-                if let (Some(line), Some(entry)) = (line, entry) {
-                    let number = i64::try_from(line.number).unwrap_or(0);
-                    let (start, at) = (i64::try_from(start).unwrap_or(0), i64::try_from(at).unwrap_or(0));
-                    let first = at - number;
-                    if entry.keep_lines && !nothing_yet && first >= start {
-                        // Back to the paragraph's first line: it goes on whole.
-                        count -= number;
-                    } else if entry.widow.unwrap_or(true) {
-                        let lines = i64::try_from(entry.pitches.len()).unwrap_or(0);
-                        let mut on_page = at - first.max(start);
-                        let left = lines - number;
-                        if left < 2 && lines >= 2 {
-                            count -= 2 - left;
-                            on_page -= 2 - left;
-                        }
-                        if 0 < on_page && on_page < 2 && first >= start {
-                            count -= on_page;
-                        }
-                    }
-                }
-            }
-            usize::try_from(count.max(0)).unwrap_or(0)
         })
         .collect()
+}
+
+/// Where a cell's part from `start` ends inside the nested table at its stacked line `at`,
+/// the first that does not fit whole: the nested table placed in the room left as a
+/// page's part of a table is -- between its rows, inside a row each of its cells keeping
+/// the lines that fit, its own rows' `w:cantSplit` and heights kept -- its header rows not
+/// repeated (Word, measured: `nested-split-word.json`, in every mode). `None` where no row
+/// of it fits, or the line is not a nested table.
+fn nested_end(cell: &CellFlow, start: &CellAt, at: usize, room: Px, mode15: bool) -> Option<CellAt> {
+    let line = cell.stack.get(at)?;
+    let Content::Table(nested) = &cell.entries.get(line.entry)?.content else {
+        return None;
+    };
+    let from = if at == start.index() {
+        start.inner.as_deref()
+    } else {
+        None
+    };
+    let above = if from.is_some() {
+        Px::ZERO
+    } else {
+        cell.line_above(at, start.index())
+    };
+    let used = cell.part_height(start, &CellAt::at(at));
+    let laid = place_table(
+        nested,
+        &TableRequest {
+            y: Px::ZERO,
+            bottom: room - cell.margins() - used - above,
+            row: from.map_or(0, |f| f.row),
+            part: from.map_or_else(Vec::new, |f| f.part.clone()),
+            first_on_page: false,
+            mode15,
+            split_kept: false,
+            stop: None,
+        },
+    );
+    let (row, part) = laid.next.clone().filter(|_| laid.any_body())?;
+    Some(CellAt {
+        line: u32::try_from(at).ok()?,
+        inner: Some(Box::new(NestedAt { row, part })),
+    })
+}
+
+/// How many of a cell's stacked lines from `start` fit whole in `room`, its margins
+/// included; with `mode15` a paragraph split there keeps two lines on each side, or moves
+/// whole (`_split_counts`), and one that keeps its lines together (`w:keepLines`) moves
+/// whole unless it would leave the page empty (`nothing_yet`; Word, measured:
+/// `row-split-word.json`, `keep_lines`; below mode 15 it is split).
+fn split_count(cell: &CellFlow, from: &CellAt, room: Px, mode15: bool, nothing_yet: bool) -> usize {
+    let widow_control = mode15;
+    let start = from.index();
+    let mut count = 0;
+    while start + count < cell.stack.len()
+        && cell.margins() + cell.part_height(from, &CellAt::at(start + count + 1)) <= room
+    {
+        count += 1;
+    }
+    let mut count = i64::try_from(count).unwrap_or(0);
+    let at = start + usize::try_from(count).unwrap_or(0);
+    if widow_control && count > 0 && at < cell.stack.len() {
+        let line = cell.stack.get(at);
+        let entry = line.and_then(|l| cell.entries.get(l.entry));
+        if let (Some(line), Some(entry)) = (line, entry) {
+            let number = i64::try_from(line.number).unwrap_or(0);
+            let (start, at) = (i64::try_from(start).unwrap_or(0), i64::try_from(at).unwrap_or(0));
+            let first = at - number;
+            if entry.keep_lines && !nothing_yet && first >= start {
+                // Back to the paragraph's first line: it goes on whole.
+                count -= number;
+            } else if entry.widow.unwrap_or(true) {
+                let lines = i64::try_from(entry.pitches.len()).unwrap_or(0);
+                let mut on_page = at - first.max(start);
+                let left = lines - number;
+                if left < 2 && lines >= 2 {
+                    count -= 2 - left;
+                    on_page -= 2 - left;
+                }
+                if 0 < on_page && on_page < 2 && first >= start {
+                    count -= on_page;
+                }
+            }
+        }
+    }
+    usize::try_from(count.max(0)).unwrap_or(0)
+}
+
+/// The height of a row's part from `starts` to `ends`: its tallest cell's, with its
+/// margins (cells merged down left out).
+fn part_height(row: &RowFlow, starts: &[CellAt], ends: &[CellAt]) -> Px {
+    row.cells
+        .iter()
+        .zip(starts.iter().zip(ends))
+        .filter(|(c, _)| !c.merging())
+        .map(|(c, (s, e))| c.margins() + c.part_height(s, e))
+        .max()
+        .unwrap_or(Px::ZERO)
 }
 
 /// One row as the page meets it.
 struct RowAt<'t> {
     row: usize,
     current: &'t RowFlow,
-    starts: Vec<usize>,
-    ends: Vec<usize>,
+    starts: RowPart,
+    ends: RowPart,
     continued: bool,
     content_top: Px,
     active: Vec<usize>,
@@ -343,10 +400,10 @@ impl<'t> Placer<'t> {
             return;
         }
         for (h, repeated) in table.rows.iter().enumerate().take(headers) {
-            let ends: Vec<usize> = repeated.cells.iter().map(|c| c.stack.len()).collect();
+            let ends: RowPart = repeated.cells.iter().map(|c| CellAt::at(c.stack.len())).collect();
             let piece = Piece {
                 row: h,
-                start: vec![0; ends.len()],
+                start: vec![CellAt::default(); ends.len()],
                 end: ends,
                 height: repeated.height,
                 continued: false,
@@ -359,19 +416,23 @@ impl<'t> Placer<'t> {
 
     /// Row `row` as the page meets it, from each cell's line `part` where it began on an
     /// earlier page: its merges started here and its height.
-    fn meet(&mut self, row: usize, current: &'t RowFlow, part: Vec<usize>) -> RowAt<'t> {
-        let ends: Vec<usize> = current.cells.iter().map(|c| c.stack.len()).collect();
+    fn meet(&mut self, row: usize, current: &'t RowFlow, part: RowPart) -> RowAt<'t> {
+        let ends: RowPart = current.cells.iter().map(|c| CellAt::at(c.stack.len())).collect();
         let continued = !part.is_empty();
-        let starts = if continued { part } else { vec![0; ends.len()] };
+        let starts = if continued {
+            part
+        } else {
+            vec![CellAt::default(); ends.len()]
+        };
         let content_top = self.y + current.top_border;
         let active = self.activate(row, &starts, continued, content_top);
         let mut height = if continued {
             current
                 .cells
                 .iter()
-                .zip(&starts)
+                .zip(starts.iter().zip(&ends))
                 .filter(|(c, _)| !c.merging())
-                .map(|(c, s)| c.margins() + c.slice_height(*s, c.stack.len()).max(current.floor()))
+                .map(|(c, (s, e))| c.margins() + c.part_height(s, e).max(current.floor()))
                 .max()
                 .unwrap_or(Px::ZERO)
         } else if !active.is_empty() {
@@ -410,7 +471,7 @@ impl<'t> Placer<'t> {
             return None;
         }
         let nothing_yet = request.first_on_page && !self.pieces.iter().any(|piece| !piece.header);
-        let part = if at.continued { u32s(&at.starts) } else { Vec::new() };
+        let part = if at.continued { at.starts.clone() } else { Vec::new() };
         let header = at.row < table.header_rows && !at.continued;
         let cant_split = at.current.unsplittable();
         if !(cant_split || header || nothing_yet || request.split_kept) && table.row_keeps(at.row) {
@@ -423,46 +484,60 @@ impl<'t> Placer<'t> {
             }
             return Some(self.leave_here((at.row, part)));
         }
+        if !nothing_yet && self.floor_misses(at) {
+            return Some(self.leave_here((at.row, part)));
+        }
         Some(self.split(at, nothing_yet, part))
+    }
+
+    /// Whether row `at`'s at-least height (`w:trHeight`), with its margins, does not fit in
+    /// the room left: Word moves such a row whole rather than split it (measured:
+    /// `nested-split-word.json`, `text_at_least`, `outer_at_least`; a height that fits,
+    /// `outer_at_least_low` and `row-split-word.json`'s `at_least_tall`, is split).
+    fn floor_misses(&self, at: &RowAt<'_>) -> bool {
+        let floor = at.current.floor();
+        if floor == Px::ZERO {
+            return false;
+        }
+        let margins = at
+            .current
+            .cells
+            .iter()
+            .filter(|c| !c.merging())
+            .map(CellFlow::margins)
+            .max()
+            .unwrap_or(Px::ZERO);
+        self.y + at.current.top_border + floor + margins + at.edge > self.request.bottom
     }
 
     /// Row `at` split at the page's foot: each cell keeping the lines that fit, the
     /// merges' lines that end above the break kept; or the row moved, or placed past the
     /// foot of an empty page.
-    fn split(&mut self, at: &RowAt<'_>, nothing_yet: bool, part: Vec<u32>) -> TablePage {
+    fn split(&mut self, at: &RowAt<'_>, nothing_yet: bool, part: RowPart) -> TablePage {
         let (table, request) = (self.table, self.request);
         let room = request.bottom - at.edge - self.y - at.current.top_border;
-        let mut counts = split_counts(at.current, &at.starts, room, request.mode15, nothing_yet);
+        let mut split_ends = split_ends(at.current, &at.starts, room, request.mode15, nothing_yet);
         let holds_back = at
             .current
             .cells
             .iter()
-            .zip(counts.iter().zip(&at.starts))
-            .any(|(cell, (count, start))| !cell.merging() && *count == 0 && *start < cell.stack.len());
+            .zip(split_ends.iter().zip(&at.starts))
+            .any(|(cell, (end, start))| !cell.merging() && end == start && !cell.ends(start));
         if holds_back {
-            counts = vec![0; counts.len()];
+            split_ends.clone_from(&at.starts);
         }
         let all_fit = at
             .current
             .cells
             .iter()
-            .zip(counts.iter().zip(&at.starts))
-            .all(|(cell, (count, start))| cell.merging() || start + count >= cell.stack.len());
+            .zip(&split_ends)
+            .all(|(cell, end)| cell.merging() || cell.ends(end));
         if all_fit && at.active.is_empty() && !nothing_yet {
             // Every line fits, only its stated height does not: Word moves the row whole
             // (measured: `row-split-word.json`, `at_least_height`).
             return self.leave_here((at.row, part));
         }
-        let split_ends: Vec<usize> = at.starts.iter().zip(&counts).map(|(s, c)| s + c).collect();
-        let mut split_height = at
-            .current
-            .cells
-            .iter()
-            .zip(at.starts.iter().zip(&split_ends))
-            .filter(|(c, _)| !c.merging())
-            .map(|(c, (s, e))| c.margins() + c.slice_height(*s, *e))
-            .max()
-            .unwrap_or(Px::ZERO);
+        let mut split_height = part_height(at.current, &at.starts, &split_ends);
         let kept = self.merges_kept(at, &mut split_height);
         let grows = at.active.iter().any(|&k| {
             self.merge(k).is_some_and(|(m, merged, found)| {
@@ -471,7 +546,7 @@ impl<'t> Placer<'t> {
                         > merged.fitting(found.start, found.top, self.y - merged.margin_bottom)
             })
         });
-        if counts.iter().all(|c| *c == 0) && !grows {
+        if split_ends == at.starts && !grows {
             if !nothing_yet {
                 return self.leave_here((at.row, part));
             }
@@ -502,11 +577,27 @@ impl<'t> Placer<'t> {
             let end = self.state.get(k).copied().flatten().and_then(|f| f.end);
             if let (Some(index), Some(end)) = (m.index_in(table, at.row), end) {
                 if let Some(slot) = next.get_mut(index) {
-                    *slot = end;
+                    *slot = CellAt::at(end);
                 }
             }
         }
-        self.finish_here(self.y + at.edge, Some((at.row, u32s(&next))))
+        self.finish_here(self.y + at.edge, Some((at.row, next)))
+    }
+
+    /// Row `at` from its starts up to `ends`, a part a page placed before (the request's
+    /// stop): the rest of the row next.
+    fn part_up_to(&mut self, at: &RowAt<'_>, ends: RowPart) -> TablePage {
+        let piece = Piece {
+            row: at.row,
+            start: at.starts.clone(),
+            end: ends.clone(),
+            height: part_height(at.current, &at.starts, &ends),
+            continued: at.continued,
+            split: true,
+            overflowed: false,
+        };
+        self.push(piece, false);
+        self.finish_here(self.y + at.edge, Some((at.row, ends)))
     }
 
     /// Per merge active in the row, its lines that end above the page's break: within the
@@ -548,12 +639,12 @@ impl<'t> Placer<'t> {
         }
     }
 
-    fn leave_here(&mut self, next: (usize, Vec<u32>)) -> TablePage {
+    fn leave_here(&mut self, next: (usize, RowPart)) -> TablePage {
         let placer = self.take();
         placer.leave(next)
     }
 
-    fn finish_here(&mut self, end: Px, next: Option<(usize, Vec<u32>)>) -> TablePage {
+    fn finish_here(&mut self, end: Px, next: Option<(usize, RowPart)>) -> TablePage {
         let placer = self.take();
         placer.finish(end, next)
     }
@@ -569,8 +660,9 @@ impl<'t> Placer<'t> {
         }
     }
 
-    fn step(&mut self, row: usize, part: Vec<usize>) -> Step {
-        if self.request.stop.is_some_and(|stop| row >= stop) {
+    fn step(&mut self, row: usize, part: RowPart) -> Step {
+        let stop = self.request.stop.as_ref();
+        if stop.is_some_and(|(stop, up_to)| row > *stop || (row == *stop && up_to.is_empty())) {
             let y = self.y;
             return Step::Done(self.finish_here(y, Some((row, Vec::new()))));
         }
@@ -579,6 +671,9 @@ impl<'t> Placer<'t> {
             return Step::Done(self.finish_here(end, None));
         };
         let at = self.meet(row, current, part);
+        if let Some((_, up_to)) = stop.filter(|(stop, _)| *stop == row) {
+            return Step::Done(self.part_up_to(&at, up_to.clone()));
+        }
         match self.place_row(&at) {
             Some(page) => Step::Done(page),
             None => Step::Next,
@@ -599,7 +694,7 @@ pub fn place_table(table: &MeasuredTable, request: &TableRequest) -> TablePage {
     };
     p.repeat_headers();
     let mut row = request.row;
-    let mut part = usizes(&request.part);
+    let mut part = request.part.clone();
     loop {
         match p.step(row, std::mem::take(&mut part)) {
             Step::Next => row += 1,

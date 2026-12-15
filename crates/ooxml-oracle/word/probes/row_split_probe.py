@@ -276,7 +276,11 @@ def body(case: Case) -> str:
 
 
 def document(name: str, mode: str) -> bytes:
-    case = CASES[name]
+    return package(CASES[name], mode)
+
+
+def package(case: Case, mode: str) -> bytes:
+    """``case``'s document in compatibility mode ``mode`` (``none``: no mode stated)."""
     compat = ("" if mode == "none" else
               '<w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" '
               f'w:val="{mode}"/>')
@@ -341,12 +345,12 @@ def read_pdf(pdf: Path) -> tuple[list, list]:
     return marks, sorted(rules)
 
 
-def write(observed: dict) -> None:
+def write(observed: dict, path: Path = OBSERVATIONS) -> None:
     """The observations, one case to a line: short to review for their size."""
     head = {k: v for k, v in observed.items() if k != "cases"}
     lines = [f"  {json.dumps(k)}: {json.dumps(v, sort_keys=True)}" for k, v in sorted(head.items())]
     cases = [f"    {json.dumps(k)}: {json.dumps(v, sort_keys=True)}" for k, v in sorted(observed["cases"].items())]
-    OBSERVATIONS.write_text("{\n" + ",\n".join(lines) + ',\n  "cases": {\n' + ",\n".join(cases) + "\n  }\n}\n")
+    path.write_text("{\n" + ",\n".join(lines) + ',\n  "cases": {\n' + ",\n".join(cases) + "\n  }\n}\n")
 
 
 def frozen_modes(observed: dict, name: str) -> list[str]:
