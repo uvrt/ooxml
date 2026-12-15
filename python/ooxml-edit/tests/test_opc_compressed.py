@@ -16,6 +16,7 @@ from ooxml_edit.opc import OpcPackage, pieces_compress_alike
 from ooxml_edit.history import History
 
 import synthetic
+from package_fixtures import *  # noqa: F403 -- the synthetic package's fixtures (data, package)
 from synthetic import IMAGE, MAIN, ORPHAN, PAGE1
 
 

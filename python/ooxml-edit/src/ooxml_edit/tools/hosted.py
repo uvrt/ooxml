@@ -62,7 +62,7 @@ from .limits import LimitError, Limits
 from .logs import CallRecord, log_call, log_internal, logger
 from .results import Image, Result, ToolError
 from .session import (Blob, Output, SavedDocument, Session, SessionView, StateRefused,
-                      _require_bytes, fixed_moment, utc_now)
+                      _require_bytes, _resolve_in, fixed_moment, utc_now)
 
 if TYPE_CHECKING:
     from .dispatch import Toolbox
@@ -243,27 +243,12 @@ def _viewing() -> Iterator[None]:
 
 
 def runs_on_host(toolbox: "Toolbox") -> bool:
-    """Whether ``toolbox``'s sessions run on the Rust host: a format of it is one the Rust
-    host holds (:attr:`~.session.DocumentFormat.host`).  The application's own tools run beside
-    it, in the facade (decision D1), their datasets, outputs and images the Rust session's.
-
-    A toolbox with no format the Rust host holds (formats held in Python alone) keeps the
-    plain :class:`~.session.Session` and its stores.  One holding a format the Rust host holds
-    beside a format held in Python is refused (``ArgumentError``, a ``ValueError``): the Rust
-    host's documents have no other host to run on, and the Rust session names no document it
-    does not hold (Phase 4 S3).
-    """
-    formats = list(toolbox.formats.values())
-    hosted = [fmt.kind for fmt in formats if fmt.host is not None]
-    if not hosted:
-        return False
-    python = [fmt.kind for fmt in formats if fmt.host is None]
-    if python:
-        raise ArgumentError(
-            f"{', '.join(hosted)} documents run on the Rust host, which holds every document of its "
-            f"session: a {python[0]!r} format held in Python cannot join it; give the {python[0]!r} "
-            "format a toolbox of its own")
-    return True
+    """Whether ``toolbox``'s sessions run on the Rust host: it has a format, and every
+    format's documents are the Rust host's (:attr:`~.session.DocumentFormat.host`).  The
+    application's own tools run beside it, in the facade (decision D1), their datasets,
+    outputs and images the Rust session's.  A toolbox of an application's own tools alone
+    keeps the plain :class:`~.session.Session`, which holds no document."""
+    return bool(toolbox.formats)
 
 
 def own_tools(toolbox: "Toolbox") -> list[str]:
@@ -380,6 +365,24 @@ def _date(moment: _dt.datetime) -> str:
     return f"{moment.year:04d}-{moment.month:02d}-{moment.day:02d}T{moment.hour:02d}:{moment.minute:02d}:{moment.second:02d}Z"
 
 
+def _side_by_side(box: "Toolbox", name: str, arguments: Any) -> bool:
+    """Whether a call of a turn only reads its documents, so it may run beside the turn's
+    other reads of them (:meth:`Hosting.dispatch_many`): a reading call of a tool of no role of
+    its own (not a session tool: undo, close_document, save_document) that takes no datasets,
+    sources or text facts, whose values an earlier call of the turn may make.  Anything that
+    cannot be told is ``False``: in order, as before."""
+    try:
+        tool = box.tools[box.tool_named(name)]
+        parsed = json.loads(arguments) if isinstance(arguments, str) else arguments
+        if not isinstance(parsed, Mapping) or tool.composite or tool.role is not None:
+            return False
+        if tool.datasets or tool.sources or tool.facts:
+            return False
+        return not tool.changes(parsed)
+    except Exception:  # noqa: BLE001 -- the call will fail on its own, in order
+        return False
+
+
 class Hosting:
     """A toolbox's Rust host and how its calls are routed."""
 
@@ -473,7 +476,7 @@ class Hosting:
             return []
         box = self.toolbox
         documents = [_documents_named(arguments) for _name, arguments in calls]
-        reads = [bool(documents[i]) and box._side_by_side(name, arguments)
+        reads = [bool(documents[i]) and _side_by_side(box, name, arguments)
                  for i, (name, arguments) in enumerate(calls)]
         futures: list[Future[Result]] = []
         with ThreadPoolExecutor(max_workers=max(1, min(max_workers, len(calls)))) as executor:
@@ -667,9 +670,6 @@ class HostedSession(Session):
         if value:                           # (Session.__init__ starts it empty)
             raise AttributeError("a session on the Rust host opens its documents with open()")
 
-    def _entries(self) -> dict[str, Any]:
-        return {}
-
     # The roles are the Rust session's (it holds every call to them).
     @property                               # type: ignore[override]
     def roles(self) -> tuple[str, ...]:
@@ -687,7 +687,14 @@ class HostedSession(Session):
 
     def open(self, data: bytes, name: str, *, kind: str | None = None, source: str = "app",
              doc_id: str | None = None, state: Any = None) -> str:
-        """:meth:`Session.open`: a document held by the Rust host."""
+        """Open a document from bytes, held by the Rust host, and return its id (``d1``).
+
+        ``doc_id`` reopens it under an id of the application's choosing -- the one a resumed
+        run's saved conversation names -- instead of the next one counted (``d3``); an id
+        that is open is refused.  ``state`` is what was saved beside these bytes
+        (:meth:`save`'s :attr:`~.session.SavedDocument.state`, a save tool's
+        :attr:`~.session.Output.state`): the document goes on from where it was; a state that
+        is not these bytes' is refused (:class:`~.session.StateRefused`)."""
         data = _require_bytes(data, "open")
         if isinstance(state, (str, bytes, dict, list, tuple)) and not state:
             state = None
@@ -697,11 +704,6 @@ class HostedSession(Session):
             raise self._refused(exc) from None
         self.hosting.maker.opened(self.rust, doc)
         return doc
-
-    def adopt(self, document: Any, kind: str, name: str, *, source: str = "new", size: int = 0,
-              doc_id: str | None = None) -> str:
-        """:meth:`Session.adopt`: refused -- the Rust host holds every document from its bytes."""
-        raise ArgumentError(f"a {kind} document is held by the Rust host from its bytes: open its bytes")
 
     def _refused(self, exc: Exception) -> Exception:
         refused = self.hosting.maker.refused(exc)
@@ -714,23 +716,13 @@ class HostedSession(Session):
             return LimitError.from_details(message, limit_details(exc))
         return _REFUSALS.get(why, ArgumentError)(message)
 
-    def _free_id(self, doc_id: str) -> None:
-        """(The Rust session gave the id, the one counter.)"""
-
-    def _room_for_document(self, size: int) -> None:
-        """(The Rust session counts the room.)"""
-
     def _named(self, doc_id: str) -> str:
         """``doc_id``, an open document's; else ``not_found`` naming the open ones (as
-        :meth:`Session.entry` refuses)."""
+        a missing id is refused)."""
         open_now = self.rust.documents()
         if doc_id not in open_now:
             raise ToolError("not_found", f"no open document {doc_id!r}", field="doc", valid_options=open_now)
         return doc_id
-
-    def held_here(self, doc_ids: Iterable[str]) -> list[str]:
-        """The Python dispatcher holds none of the documents: the Rust host holds them all."""
-        return []
 
     def held_in_python(self, tool: Any, doc_ids: Iterable[str]) -> None:
         """Refuse a call the Python dispatcher runs that names a document the Rust host holds:
@@ -764,7 +756,7 @@ class HostedSession(Session):
                             "takes its kind, name and version")
 
     def provenance(self, doc_id: str) -> dict[str, dict[str, Any]]:
-        """:meth:`Session.provenance`: where the values placed in ``doc_id`` from sources came
+        """Where the values placed in ``doc_id`` from sources came
         from, as the host reads the records its head keeps: ``{address: record}``, each
         address as the document's format names the place (a shape's, a table's key); empty
         for a document whose format keeps none."""
@@ -772,26 +764,52 @@ class HostedSession(Session):
         return {str(address): dict(record) for address, record in found}
 
     def refs(self, doc_id: str) -> dict[str, str]:
-        """:meth:`Session.refs`: the document's refs as they are now, a copy."""
+        """The refs of the open document ``doc_id``: ``{name: address}``, each ``$name`` its
+        calls defined and the address it stands for, as they are now (the version
+        committed) -- an undo takes back the refs of what it undoes.  A copy: changing it
+        changes nothing.  ``not_found`` names the open documents."""
         return json.loads(self.rust.refs(self._named(doc_id)))
 
     def read_refs(self, doc_id: str) -> dict[str, str]:
-        """:meth:`Session.read_refs`: the host's refs are those of the version committed."""
+        """:meth:`refs`: the host's refs are those of the version committed."""
         return self.refs(doc_id)
 
+    def resolve_ref(self, doc_id: str, value: str) -> str:
+        """``value`` as an address in ``doc_id``: a leading ``$name`` replaced by the address
+        it names, ``$name/rest`` by that address and ``/rest``; any other value as given.  A
+        camelCase or hyphenated ``$recNow`` that folds to a ref (:func:`~.session.fold_ref`)
+        is that ref, and a ``$Name`` that is no ref name but stands for one (``$catChart``
+        for ``catchart``) is ``not_found`` asking whether that one was meant; ``not_found``
+        for a name the document has not, with its refs as the valid options."""
+        if not isinstance(value, str):
+            return value
+        return _resolve_in(doc_id, value, self.refs(doc_id))
+
+    def read_resolve_ref(self, doc_id: str, value: str) -> str:
+        """:meth:`resolve_ref` (the host's refs are those of the version committed)."""
+        return self.resolve_ref(doc_id, value)
+
     def save(self, doc_id: str) -> SavedDocument:
+        """The open document ``doc_id``'s bytes and the state to open them again with, both
+        of one version: store the two together, and reopen with ``open(saved.data,
+        saved.name, doc_id=saved.doc, state=saved.state)``."""
         doc, name, kind, version, data, state = self.rust.save(self._named(doc_id))
         return SavedDocument(doc=doc, name=name, kind=kind, version=version, data=bytes(data), state=state)
 
     def close(self, doc_id: str) -> list[str]:
+        """Close a document; the addresses of the datasets derived from it, which stay."""
         return list(self.rust.close(self._named(doc_id)))
 
     def undo(self, doc_id: str, steps: int = 1, *, scope: str | None = None,
              caller: Mapping[str, Any] | None = None) -> int:
+        """Undo up to ``steps`` calls; the number undone.  ``scope``: only the calls that
+        changed it (a page); ``caller`` (a call's non-empty context): only that caller's
+        own changes (a :class:`~.session.SessionView` passes its own)."""
         return self._rust_history(doc_id, steps, scope, False, caller)
 
     def redo(self, doc_id: str, steps: int = 1, *, scope: str | None = None,
              caller: Mapping[str, Any] | None = None) -> int:
+        """Redo up to ``steps`` undone calls, as :meth:`undo` takes them."""
         return self._rust_history(doc_id, steps, scope, True, caller)
 
     def _rust_history(self, doc_id: str, steps: int, scope: str | None, redo: bool,

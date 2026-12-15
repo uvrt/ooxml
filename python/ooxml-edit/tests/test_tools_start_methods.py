@@ -18,7 +18,6 @@ import pytest
 
 from ooxml_edit.tools import Toolbox, WorkerPool
 
-import synthetic
 import tools_toys
 
 METHODS = [method for method in multiprocessing.get_all_start_methods()
@@ -40,21 +39,20 @@ def test_a_render_its_font_folders_and_an_error_cross_under(method, tmp_path):
         with WorkerPool(1, start_method=method, fallback=False) as pool:
             pid, seen = pool.run(tools_toys.fonts_seen, (str(tmp_path),), timeout=60)
             assert pid != os.getpid() and seen == (str(tmp_path),)
-            image, width, height = pool.run(tools_toys.render_page, synthetic.outer_package(),
+            image, width, height = pool.run(tools_toys.render_page, tools_toys.DATA,
                                             1, 32, timeout=60)
             assert image and (width, height) == (32, 18)
             with pytest.raises(IndexError, match="no page 9"):
-                pool.run(tools_toys.render_page, synthetic.outer_package(), 9, 32, timeout=60)
+                pool.run(tools_toys.render_page, tools_toys.DATA, 9, 32, timeout=60)
 
 
 @pytest.mark.parametrize("method", METHODS)
 def test_a_toolbox_renders_in_a_worker_under(method):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", DeprecationWarning)
-        with Toolbox(tools_toys.TOOLS, formats=tools_toys.FORMATS, workers=1,
+        with Toolbox(tools_toys.TOOLS, workers=1,
                      start_method=method) as box:
             session = box.session()
-            session.open(synthetic.outer_package(), "deck.pptx")
-            result = box.dispatch(session, "toy_ppt_render", {"doc": "d1", "page": 1, "width": 32})
+            result = box.dispatch(session, "toy_draw", {"page": 1, "width": 32})
             assert result.ok, result.to_json()
             assert not box.pool.in_process

@@ -74,13 +74,14 @@ def test_a_toolbox_with_tools_of_its_own_runs_on_the_host():
         assert isinstance(toolbox.session(), HostedSession)
 
 
-def test_a_toolbox_with_a_format_held_in_python_beside_the_host_is_refused():
+def test_a_format_held_in_python_is_refused_when_made():
+    """Every document is the Rust host's (phase 5): a format without a host is refused,
+    naming ``host=``, before any toolbox could take it beside the host's."""
     import dataclasses
 
     for kind in ("xlsx", "grid"):
-        held = dataclasses.replace(FORMAT, kind=kind, host=None)
-        with pytest.raises(ValueError, match=f"a '{kind}' format held in Python cannot join it"):
-            Toolbox(TOOLS, formats=[FORMAT, held], groups=GROUPS, workers=0)
+        with pytest.raises(ValueError, match=f"the {kind} format gives no host"):
+            dataclasses.replace(FORMAT, kind=kind, host=None)
 
 
 # -- the clock, the result, the log ---------------------------------------------------------------

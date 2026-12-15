@@ -1,7 +1,7 @@
 """Round 53, R109: ``check`` lists what ``save_document`` would refuse.
 
-The save gate compares the document's validation problems with those it had when opened
-(ooxml-edit's :mod:`~ooxml_edit.tools.savegate`); every ``check`` result carries the same
+The save gate compares the document's validation problems with those it had when opened (the
+Rust host's); every ``check`` result carries the same
 comparison as ``validation`` -- whatever its ``include`` or ``range`` -- and ``validate``'s
 own delta is read through it, so the three never disagree.  A made-up "Shelf" document is
 edited into three new problems: its outcome lines copied in from a patch whose paragraph styles
@@ -14,12 +14,10 @@ import datetime as dt
 
 import pytest
 
-pytest.importorskip("ooxml_edit.tools.savegate", reason="needs ooxml-edit 0.111.0")
+from ooxml_edit.tools import Toolbox
 
-from ooxml_edit.tools import Toolbox  # noqa: E402
-
-from docx_agent.tools import FORMAT, GROUPS, TOOLS  # noqa: E402
-import word_docs  # noqa: E402
+from docx_agent.tools import FORMAT, GROUPS, TOOLS
+import word_docs
 
 pytestmark = pytest.mark.any_faces
 

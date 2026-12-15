@@ -244,7 +244,7 @@ def test_an_application_runner_is_handed_a_key_only_when_it_says_it_takes_one():
 
     for runner, handed in ((Plain(), {}), (Keyed(), {"affinity": "a", "affinity_wait": 2})):
         assert takes_affinity(runner) is (handed != {})
-        with Toolbox(tools_toys.TOOLS, formats=tools_toys.FORMATS, runner=runner) as box:
+        with Toolbox(tools_toys.TOOLS, runner=runner) as box:
             call = Call.__new__(Call)            # only what run reads (a timeout given): the toolbox
             call.toolbox = box
             assert call.run(tools_toys.worker_pid, timeout=5, affinity="a",

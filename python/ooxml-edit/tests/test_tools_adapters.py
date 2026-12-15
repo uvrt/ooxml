@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import base64
-import dataclasses
 import json
 
 import pytest
@@ -19,7 +18,7 @@ import tools_toys
 
 @pytest.fixture
 def toolbox():
-    with Toolbox(tools_toys.TOOLS, formats=tools_toys.FORMATS, groups=tools_toys.GROUPS) as box:
+    with Toolbox(tools_toys.TOOLS, groups=tools_toys.GROUPS) as box:
         yield box
 
 
@@ -90,14 +89,13 @@ def test_anthropic_problems_name_a_required_property_after_an_optional_one():
     assert anthropic_problems(sent) == []
 
 
-
 def test_anthropic_definitions_meet_the_documented_rules(toolbox):
     definitions = toolbox.definitions("anthropic", defer=False)
     assert anthropic_problems(definitions) == []
     by_name = {d["name"]: d for d in definitions}
-    title = by_name["toy_ppt_set_title"]
+    title = by_name["toy_note"]
     assert title["strict"] is True
-    assert title["input_schema"]["required"] == ["doc", "page", "text"]
+    assert title["input_schema"]["required"] == ["page", "text"]
     assert "minimum" not in title["input_schema"]["properties"]["page"]
     assert definitions[-1]["cache_control"] == {"type": "ephemeral"}
     assert sum("cache_control" in d for d in definitions) == 1
@@ -151,16 +149,11 @@ def test_anthropic_strict_follows_the_formats_first_list():
     assert {d["name"] for d in definitions if d["strict"]} == {"r1", "w2"}
 
 
-def test_the_toolbox_takes_the_strict_order_from_its_formats():
-    first = tools_toys.FORMATS[0]
-    with Toolbox(tools_toys.TOOLS, formats=[dataclasses.replace(first, strict_first=(
-            "toy_word_insert",)), *tools_toys.FORMATS[1:]], groups=tools_toys.GROUPS) as box:
-        assert box.strict_first == ["toy_word_insert"]
+def test_the_toolbox_takes_the_strict_order_it_is_given():
+    with Toolbox(tools_toys.TOOLS, strict_first=["toy_note"]) as box:
+        assert box.strict_first == ["toy_note"]
         plan = adapters.anthropic_strict_plan(box.tools.values(), first=box.strict_first)
-        assert plan["toy_word_insert"] and not plan["toy_ppt_render"]   # readers: never
-    with Toolbox(tools_toys.TOOLS, formats=tools_toys.FORMATS,
-                 strict_first=["toy_docx_read"]) as box:
-        assert box.strict_first == ["toy_docx_read"]
+        assert plan["toy_note"] and not plan["toy_draw"]   # readers: never
 
 
 def test_by_default_every_tool_is_sent_with_tool_search_and_picked_groups_are_loaded(toolbox):
@@ -247,10 +240,10 @@ def test_anthropic_error_result_sets_is_error_and_parallel_results_share_one_mes
 def test_responses_definitions_meet_the_strict_rules(toolbox):
     definitions = toolbox.definitions("openai-responses", defer=False)
     assert openai_problems(definitions) == []
-    render = next(d for d in definitions if d.get("name") == "toy_ppt_render")
+    render = next(d for d in definitions if d.get("name") == "toy_draw")
     assert render["strict"] is True and render["type"] == "function"
     params = render["parameters"]
-    assert params["required"] == ["doc", "page", "width", "stall", "gate"]
+    assert params["required"] == ["page", "width", "stall", "gate"]
     assert params["properties"]["width"]["type"] == ["integer", "null"]
     assert params["properties"]["page"]["type"] == "integer"
 
