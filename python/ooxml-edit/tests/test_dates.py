@@ -1,28 +1,18 @@
 """Date patterns (round 6, R9): ``d mmmm yyyy`` and the other tokens as text in each locale's
-measured names, as a number format code a chart keeps, and dates as a new chart's
-categories.  The names are those measured in Excel for Mac, 2026-10-16; every date and
-figure here is made up.
+measured names, and as a number format code a chart keeps.  The names are those measured in
+Excel for Mac, 2026-10-16; every date and figure here is made up.
 """
 
 from __future__ import annotations
 
 import datetime as dt
-import io
 import pickle
-import zipfile
 
 import pytest
-from lxml import etree
 
-import charts_synthetic as cs
 from ooxml_edit import dates
-from ooxml_edit.charts import ChartDataError
-from ooxml_edit.charts.create import add_chart, chart_space, chart_workbook
 from ooxml_edit.dates import DateCategory, PatternError
-from test_chart import chart_order_violations
-from xlsx import check_chart_against_workbook
 
-C = "{%s}" % cs.C
 MONDAY = dt.date(2026, 3, 2)
 CHRISTMAS = dt.date(2026, 12, 25)          # a Friday
 
@@ -215,116 +205,7 @@ def test_a_date_category_is_a_date_that_pickles():
         DateCategory(MONDAY, "")
 
 
-# -- dates as a new chart's categories -----------------------------------------------------------
-
-CODE = dates.format_code("d mmm yyyy", "nl-BE")
-DAYS = [DateCategory(dt.date(2026, 3, day), CODE) for day in (2, 9, 16)]
-UNITS = [{"name": "Units", "values": [3, 5, 4]}]
-
-
-def test_date_categories_are_serials_in_the_code_on_a_text_axis():
-    root = chart_space("column", DAYS, UNITS, seed="s")
-    cat = root.find(f".//{C}ser/{C}cat/{C}numRef")
-    assert cat.find(f"{C}numCache/{C}formatCode").text == r"[$-813]d\ mmm\ yyyy"
-    assert [pt.find(f"{C}v").text for pt in cat.iter(f"{C}pt")] == ["46083", "46090",
-                                                                     "46097"]
-    axis = root.find(f".//{C}catAx")
-    assert axis.find(f"{C}numFmt").attrib == {"formatCode": r"[$-813]d\ mmm\ yyyy",
-                                              "sourceLinked": "1"}
-    assert axis.find(f"{C}auto").get("val") == "0"
-    plain = chart_space("column", ["a", "b", "c"], UNITS, seed="s")
-    assert plain.find(f".//{C}catAx/{C}auto").get("val") == "1"
-    assert plain.find(f".//{C}catAx/{C}numFmt").get("formatCode") == "General"
-
-
-def test_the_workbooks_category_cells_hold_the_serials_in_the_code():
-    from xlsx import Book
-
-    book = chart_workbook("column", DAYS, UNITS, number_format="0.0")
-    assert Book(book).sheet("Sheet1").range("A2", "A4") == [46083, 46090, 46097]
-    archive = zipfile.ZipFile(io.BytesIO(book))
-    styles = etree.fromstring(archive.read("xl/styles.xml"))
-    codes = {n.get("numFmtId"): n.get("formatCode") for n in styles.iter("{%s}numFmt" % cs.X)}
-    assert codes == {"164": "0.0", "165": r"[$-813]d\ mmm\ yyyy"}
-    xfs = [xf.get("numFmtId") for xf in styles.find("{%s}cellXfs" % cs.X)]
-    assert xfs == ["0", "164", "165"]
-    cells = etree.fromstring(archive.read("xl/worksheets/sheet1.xml"))
-    styled = {c.get("r"): c.get("s") for c in cells.iter("{%s}c" % cs.X)}
-    assert (styled["A2"], styled["B2"]) == ("2", "1")
-    alone = zipfile.ZipFile(io.BytesIO(chart_workbook("column", DAYS, UNITS)))
-    cells = etree.fromstring(alone.read("xl/worksheets/sheet1.xml"))
-    assert {c.get("r"): c.get("s") for c in cells.iter("{%s}c" % cs.X)}["A2"] == "1"
-
-
-def test_a_chart_of_dates_reads_back_and_its_workbook_matches():
-    document = cs.Opened(cs.package())
-    with document.history.batch():
-        made = add_chart(document.package, cs.MAIN, "line", DAYS, UNITS)
-        root = document.package.tree(cs.MAIN)
-        frame = etree.SubElement(root, "{%s}frame" % cs.NS, name="new")
-        frame.append(made.graphic())
-        document.package.mark_dirty(cs.MAIN)
-    chart = document.chart("new")
-    assert chart.categories == [46083, 46090, 46097]
-    # Read back as dates, for a model to read: ISO, whatever the code shows.
-    assert chart.category_format == r"[$-813]d\ mmm\ yyyy"
-    assert chart.category_dates == ["2026-03-02", "2026-03-09", "2026-03-16"]
-    model = chart.data
-    assert model["categories"] == [46083, 46090, 46097]
-    assert (model["category_dates"], model["category_format"]) == (chart.category_dates, CODE)
-    assert chart.workbook_values()["categories"]["values"] == [46083, 46090, 46097]
-    data = document.to_bytes()
-    cs.assert_valid(data)
-    reopened = cs.Opened(data)
-    part, workbook = reopened.chart("new").part, reopened.chart("new").workbook_part
-    assert check_chart_against_workbook(reopened.package.read(part),
-                                        reopened.package.read(workbook)) > 0
-    assert not chart_order_violations(reopened.package.read(part))
-
-
-#: The shape Office re-saves a code with a language tag in (measured, Office for Mac,
-#: 2026-10-17): a Choice's ``c16r2:formatcode2`` and a Fallback ``c:formatCode`` of ``[$]``.
-C16R2 = "http://schemas.microsoft.com/office/drawing/2015/06/chart"
-MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
-
-
-@pytest.mark.parametrize("choice, read", [(True, r"[$-en-BE]d\ mmm\ yyyy"),
-                                          (False, r"[$]d\ mmm\ yyyy")])
-def test_a_code_office_wrote_as_alternate_content_reads_back(choice, read):
-    document = cs.Opened(cs.package())
-    with document.history.batch():
-        made = add_chart(document.package, cs.MAIN, "line", DAYS, UNITS)
-        root = document.package.tree(cs.MAIN)
-        frame = etree.SubElement(root, "{%s}frame" % cs.NS, name="new")
-        frame.append(made.graphic())
-        document.package.mark_dirty(cs.MAIN)
-    chart = document.chart("new")
-    space = document.package.tree(chart.part)
-    code = space.find(".//{%s}cat//{%s}formatCode" % (cs.C, cs.C))
-    cache = code.getparent()
-    alternate = etree.Element("{%s}AlternateContent" % MC, nsmap={"mc": MC})
-    if choice:
-        branch = etree.SubElement(alternate, "{%s}Choice" % MC, Requires="c16r2",
-                                  nsmap={"c16r2": C16R2})
-        etree.SubElement(branch, "{%s}formatcode2" % C16R2).text = r"[$-en-BE]d\ mmm\ yyyy"
-    fallback = etree.SubElement(etree.SubElement(alternate, "{%s}Fallback" % MC),
-                                "{%s}formatCode" % cs.C)
-    fallback.text = r"[$]d\ mmm\ yyyy"
-    code.addprevious(alternate)
-    cache.remove(code)
-    assert chart.category_format == read
-    assert chart.category_dates == ["2026-03-02", "2026-03-09", "2026-03-16"]
-
-
-@pytest.mark.parametrize("kind, categories, message", [
-    ("column", [DAYS[0], "Q2"], "all dates or none"),
-    ("scatter", DAYS, "x values"),
-    ("column", [DAYS[0], DateCategory(dt.date(2026, 3, 9), "dd/mm/yyyy")], "one format code"),
-    ("column", [DateCategory(dt.date(1900, 1, 1), CODE)], "before 1 March 1900"),
-])
-def test_date_categories_that_cannot_be_charted_are_refused(kind, categories, message):
-    with pytest.raises(ChartDataError, match=message):
-        chart_space(kind, categories, [{"name": "a", "values": [1] * len(categories)}])
+# -- a kept code ---------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("code, is_date", [
@@ -351,19 +232,3 @@ def test_a_kept_code_reads_as_excel_showed_it():
     for code, kind, shown in numfmt.MEASURED:
         assert dates.is_date_code(code) is (kind in numfmt.DATE_KINDS), (code, shown)
     assert not dates.is_date_code("0;[Red]d") and dates.is_date_code("0;[Red]d", 1)
-
-
-def test_text_and_number_categories_are_no_dates():
-    document = cs.Opened(cs.package())
-    with document.history.batch():
-        for name, categories in (("text", ["a", "b", "c"]), ("numbers", [1, 2, 3])):
-            made = add_chart(document.package, cs.MAIN, "column", categories, UNITS)
-            root = document.package.tree(cs.MAIN)
-            frame = etree.SubElement(root, "{%s}frame" % cs.NS, name=name)
-            frame.append(made.graphic())
-        document.package.mark_dirty(cs.MAIN)
-    assert document.chart("text").category_format is None
-    assert document.chart("text").category_dates is None
-    assert document.chart("numbers").category_format == "General"
-    assert document.chart("numbers").category_dates is None
-    assert "category_dates" not in document.chart("text").data

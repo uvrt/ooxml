@@ -1,10 +1,8 @@
 """An independent look at a chart's embedded workbook, for checking what the library wrote.
 
-Ported from ooxml-edit's ``tests/xlsx.py`` (as pptx-agent's is), unchanged but for this
-paragraph: test modules are not part of an installed package, so each project keeps its
-copy.  Deliberately not :mod:`ooxml_edit.charts.workbook`: a check that reads the workbook
-with the code that wrote it proves only that the code agrees with itself.  This is the
-zipfile, lxml and the format, nothing else.
+Deliberately independent of the code that writes the workbook: a check that reads it with
+that code proves only that the code agrees with itself.  This is the zipfile, lxml and the
+format, nothing else.
 """
 
 from __future__ import annotations

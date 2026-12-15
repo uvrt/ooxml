@@ -19,6 +19,7 @@
 #![allow(clippy::panic, clippy::indexing_slicing)]
 
 mod alignment;
+mod autospacing;
 mod decimal;
 mod glyphs;
 mod lines;

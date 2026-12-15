@@ -1,6 +1,5 @@
 """A chart's look in a document: axis scales, gridlines, colours and markers, combination
-charts, chart text, point labels, filled radar and bubble charts (ooxml-edit's ``Chart``
-formatting, tested there) -- through ``edit_chart``.
+charts, chart text, point labels, filled radar and bubble charts -- through ``edit_chart``.
 
 Here: the document stays valid, the workbook agrees with the cache, every call is one undo
 step, and the tool's arguments reach the library with Word's sizes.
@@ -21,6 +20,28 @@ C = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
 CATEGORIES = ["Governance", "People", "Data", "Technology", "Procure"]
 CURRENT = [2.13, 2.10, 2.17, 2.33, 2.08]
 TARGET = [4, 3, 4, 3, 4]
+
+#: Which key of ``format_series``' style colours a series, by chart type (default ``fill``).
+SERIES_COLOUR = {"line": "line", "radar": "line", "scatter": "marker_fill", "dot": "marker_fill"}
+
+
+def add_style_actions(chart_type, data, *, data_labels=False, colors=(), style=None):
+    """Test fixture: the separate calls to the Rust ``edit_chart`` tool that ``add``'s look
+    (``data_labels``, ``colors``, ``style``) stands for, as ``[(action, arguments)]`` in the
+    order that gives that look -- the data labels, each series' colour (a pie's per slice; a
+    line series in a column chart is a line), then the text.  Valid input only: the tool
+    itself refuses the rest."""
+    calls = [("show_data_labels", {})] if data_labels else []
+    for index, colour in enumerate(colors):
+        if chart_type == "pie":
+            calls.append(("format_point", {"series": "0", "category": str(index),
+                                           "style": {"fill": colour}}))
+            continue
+        key = "line" if data[index].get("type") == "line" else SERIES_COLOUR.get(chart_type, "fill")
+        calls.append(("format_series", {"series": str(index), "style": {key: colour}}))
+    if style is not None:
+        calls.append(("set_text_style", {"style": dict(style)}))
+    return calls
 
 
 @pytest.fixture(scope="module")
@@ -135,8 +156,6 @@ def test_the_tool_formats_a_chart_and_labels_a_matrix(box):
     ("dot", [{"name": "Now", "values": [3, 2, 4]}, {"name": "Goal", "values": [4, 4, 4]}], {}),
 ])
 def test_add_with_its_look_writes_the_chart_the_separate_calls_write(box, kind, data, extra):
-    from ooxml_edit.charts.actions import add_style_actions
-
     # A colour per series, a pie's per slice; the scatter chart's one series takes one.
     look = {"data_labels": True, "colors": ["accent2", "1F4E79"][:1 if kind == "scatter" else 2],
             "style": {"size": 8, "bold": True}}

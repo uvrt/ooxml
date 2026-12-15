@@ -22,7 +22,7 @@ use crate::px::Px;
 use crate::sections::Sections;
 use crate::stop::Stop;
 use crate::table::{TableContext, TableFlow, TableJob, TableLayout, Unsupported};
-use crate::vertical::autospace_kept;
+use crate::vertical::{autospace_kept, autospaced};
 use ooxml_base::Locale;
 use ooxml_text::Measurer;
 use ooxml_word_model::model::{Block, Paragraph, Table};
@@ -342,12 +342,6 @@ use cache::{Kept, KeptTable};
 pub use drop::DropCap;
 use notes::ParaNotes;
 pub use notes::{CellNotes, NoteForms};
-
-/// Whether a side of a resolved paragraph is autospaced (`autospaced`).
-fn autospaced(document: &WordDocument, pp: &Props, side: &str) -> bool {
-    flag(pp, &format!("spacing.{side}Autospacing"))
-        && !document.context.settings.option("doNotUseHTMLParagraphAutoSpacing")
-}
 
 impl FlowState {
     /// A state measuring under `measurer`.

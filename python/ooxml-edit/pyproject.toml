@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "Evert Koks" }]
-keywords = ["ooxml", "opc", "lxml", "editing", "undo", "pptx", "docx", "xlsx", "charts", "smartart", "agent", "tools", "llm"]
+keywords = ["ooxml", "opc", "lxml", "editing", "undo", "pptx", "docx", "xlsx", "agent", "tools", "llm"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",

@@ -10,9 +10,7 @@ versions, namespace declarations, print settings, merges -- stays as it was.  An
 writes what a cell already holds changes nothing, and a workbook with nothing changed is
 written back as the bytes it was read from.
 
-This is the writer behind both a chart's embedded workbook (:mod:`ooxml_edit.charts`, which
-re-exports it from ``charts.workbook``) and a whole workbook edited for its own sake.  What
-it keeps in step, because Excel reports a repair otherwise:
+This is the writer for a whole workbook edited for its own sake.  What it keeps in step, because Excel reports a repair otherwise:
 
 * cells in row and column order, rows with their ``spans`` hint and the sheet's
   ``dimension`` (computed once, then grown with each cell written);
@@ -669,9 +667,6 @@ class Workbook:
             if root.get("uniqueCount") is not None and root.get("uniqueCount") != unique:
                 root.set("uniqueCount", unique)
                 self.package.mark_dirty(part)
-
-    #: The name charts have always called; the same.
-    _finish = finish
 
     def _uses(self, part: str) -> int:
         """How many cells of a sheet use a shared string, counted again only when the sheet

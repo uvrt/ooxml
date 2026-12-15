@@ -1,6 +1,5 @@
 """Pictures as DrawingML stores them, the same in every format: an SVG picture and its
-recolouring (:mod:`.svg`).  Optional, as :mod:`ooxml_edit.charts` is: the core never
-imports it."""
+recolouring (:mod:`.svg`).  Optional: the core never imports it."""
 
 from __future__ import annotations
 
