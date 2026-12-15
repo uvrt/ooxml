@@ -666,6 +666,7 @@ impl<'a, 'm> FlowMaker<'a, 'm> {
             geometry: &text_geometry,
             columns: geometry.multi_column(),
             label: label.as_deref(),
+            place: crate::input::Place::Story,
         };
         let measured = measure_paragraph(&mcx, &mut self.state.measurer, &job).map(Arc::new);
         self.state.cache.insert(Kept {

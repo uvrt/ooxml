@@ -2,7 +2,8 @@
 //! every character's format by its slot, its marks, its list label, its hyphenation
 //! ([`text_paragraph`]) -- and the geometry its lines are broken at ([`geometry`]):
 //! docx2svg's former `linebreak.pieces`' and `label_pieces`' inputs and
-//! `linebreak.geometry`.
+//! `linebreak.geometry`. In a table cell a page or column break is no mark at all
+//! ([`Place::Cell`], `row-split-word.json`).
 //!
 //! Must not: measure or break lines (`ooxml-text` does), resolve styles (the model has),
 //! or know where the paragraph is placed.
@@ -110,9 +111,32 @@ fn flag(props: &Props, key: &str) -> bool {
     props.get(key).is_some_and(Value::truthy)
 }
 
-/// One run as the text engine reads it.
-pub fn text_run(document: &WordDocument, run: &Run, resolved: &Props) -> TextRun {
-    let marks = run.breaks.iter().map(|(at, kind)| (*at, mark(kind))).collect();
+/// Where a paragraph stands, as far as its text is concerned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    /// In the body, a note, a header or footer, a text box.
+    Story,
+    /// In a table cell: a page or column break there takes no room and breaks no line --
+    /// the text before and after it is one line, a paragraph of nothing but the break an
+    /// empty one (Word, measured: `row-split-word.json`, `page_break_*`, `column_break_lead`).
+    Cell,
+}
+
+impl Place {
+    /// Whether a run mark of `kind` (`Run::breaks`) is one the text engine is given here.
+    fn keeps(self, kind: &str) -> bool {
+        !(self == Place::Cell && matches!(kind, "page" | "column"))
+    }
+}
+
+/// One run as the text engine reads it, standing at `place`.
+pub fn text_run(document: &WordDocument, run: &Run, resolved: &Props, place: Place) -> TextRun {
+    let marks = run
+        .breaks
+        .iter()
+        .filter(|(_, kind)| place.keeps(kind))
+        .map(|(at, kind)| (*at, mark(kind)))
+        .collect();
     let blank = CharFormat {
         face: None,
         half_points: 0,
@@ -218,18 +242,19 @@ pub fn rules(document: &WordDocument) -> WordRules {
     }
 }
 
-/// The paragraph as the text engine measures it: `label` its list label's text.
+/// The paragraph as the text engine measures it at `place`: `label` its list label's text.
 pub fn text_paragraph(
     document: &WordDocument,
     paragraph: &Paragraph,
     resolved: &ResolvedParagraph,
     label: Option<&str>,
+    place: Place,
 ) -> TextParagraph {
     let runs = paragraph
         .runs
         .iter()
         .zip(resolved.runs.iter())
-        .map(|(run, props)| text_run(document, run, props))
+        .map(|(run, props)| text_run(document, run, props, place))
         .collect();
     let hyphenation = document
         .context

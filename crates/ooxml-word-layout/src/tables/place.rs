@@ -248,9 +248,12 @@ impl<'t> Placer<'t> {
 }
 
 /// Per cell, how many of its lines from `starts` fit in `room`, its margins included;
-/// with `widow_control` (mode 15) a paragraph split there keeps two lines on each side,
-/// or moves whole (`_split_counts`).
-fn split_counts(row: &RowFlow, starts: &[usize], room: Px, widow_control: bool) -> Vec<usize> {
+/// with `mode15` a paragraph split there keeps two lines on each side, or moves whole
+/// (`_split_counts`), and one that keeps its lines together (`w:keepLines`) moves whole
+/// unless it would leave the page empty (`nothing_yet`; Word, measured:
+/// `row-split-word.json`, `keep_lines`; below mode 15 it is split).
+fn split_counts(row: &RowFlow, starts: &[usize], room: Px, mode15: bool, nothing_yet: bool) -> Vec<usize> {
+    let widow_control = mode15;
     row.cells
         .iter()
         .zip(starts)
@@ -270,11 +273,14 @@ fn split_counts(row: &RowFlow, starts: &[usize], room: Px, widow_control: bool) 
                 let line = cell.stack.get(at);
                 let entry = line.and_then(|l| cell.entries.get(l.entry));
                 if let (Some(line), Some(entry)) = (line, entry) {
-                    if entry.widow.unwrap_or(true) {
+                    let number = i64::try_from(line.number).unwrap_or(0);
+                    let (start, at) = (i64::try_from(start).unwrap_or(0), i64::try_from(at).unwrap_or(0));
+                    let first = at - number;
+                    if entry.keep_lines && !nothing_yet && first >= start {
+                        // Back to the paragraph's first line: it goes on whole.
+                        count -= number;
+                    } else if entry.widow.unwrap_or(true) {
                         let lines = i64::try_from(entry.pitches.len()).unwrap_or(0);
-                        let number = i64::try_from(line.number).unwrap_or(0);
-                        let (start, at) = (i64::try_from(start).unwrap_or(0), i64::try_from(at).unwrap_or(0));
-                        let first = at - number;
                         let mut on_page = at - first.max(start);
                         let left = lines - number;
                         if left < 2 && lines >= 2 {
@@ -365,7 +371,7 @@ impl<'t> Placer<'t> {
                 .iter()
                 .zip(&starts)
                 .filter(|(c, _)| !c.merging())
-                .map(|(c, s)| c.margins() + c.slice_height(*s, c.stack.len()))
+                .map(|(c, s)| c.margins() + c.slice_height(*s, c.stack.len()).max(current.floor()))
                 .max()
                 .unwrap_or(Px::ZERO)
         } else if !active.is_empty() {
@@ -406,7 +412,7 @@ impl<'t> Placer<'t> {
         let nothing_yet = request.first_on_page && !self.pieces.iter().any(|piece| !piece.header);
         let part = if at.continued { u32s(&at.starts) } else { Vec::new() };
         let header = at.row < table.header_rows && !at.continued;
-        let cant_split = at.current.cant_split;
+        let cant_split = at.current.unsplittable();
         if !(cant_split || header || nothing_yet || request.split_kept) && table.row_keeps(at.row) {
             return Some(self.leave_here((at.row, part)));
         }
@@ -426,7 +432,7 @@ impl<'t> Placer<'t> {
     fn split(&mut self, at: &RowAt<'_>, nothing_yet: bool, part: Vec<u32>) -> TablePage {
         let (table, request) = (self.table, self.request);
         let room = request.bottom - at.edge - self.y - at.current.top_border;
-        let mut counts = split_counts(at.current, &at.starts, room, request.mode15);
+        let mut counts = split_counts(at.current, &at.starts, room, request.mode15, nothing_yet);
         let holds_back = at
             .current
             .cells
@@ -435,6 +441,17 @@ impl<'t> Placer<'t> {
             .any(|(cell, (count, start))| !cell.merging() && *count == 0 && *start < cell.stack.len());
         if holds_back {
             counts = vec![0; counts.len()];
+        }
+        let all_fit = at
+            .current
+            .cells
+            .iter()
+            .zip(counts.iter().zip(&at.starts))
+            .all(|(cell, (count, start))| cell.merging() || start + count >= cell.stack.len());
+        if all_fit && at.active.is_empty() && !nothing_yet {
+            // Every line fits, only its stated height does not: Word moves the row whole
+            // (measured: `row-split-word.json`, `at_least_height`).
+            return self.leave_here((at.row, part));
         }
         let split_ends: Vec<usize> = at.starts.iter().zip(&counts).map(|(s, c)| s + c).collect();
         let mut split_height = at

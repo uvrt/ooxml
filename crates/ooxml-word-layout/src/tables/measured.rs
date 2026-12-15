@@ -164,12 +164,13 @@ impl MeasuredTable {
                 offset = cell.align_offset(space);
             }
             let mut line_y = content_top + cell.margin_top + offset;
-            let range = usize::try_from(start).unwrap_or(0)..usize::try_from(end).unwrap_or(0);
-            for placed in cell.stack.get(range).unwrap_or_default() {
+            let first = usize::try_from(start).unwrap_or(0);
+            let range = first..usize::try_from(end).unwrap_or(0);
+            for (k, placed) in range.clone().zip(cell.stack.get(range).unwrap_or_default()) {
                 let Some(entry) = cell.entries.get(placed.entry) else {
                     continue;
                 };
-                let top = line_y + placed.above();
+                let top = line_y + cell.line_above(k, first);
                 line_y = top + placed.pitch() + placed.below();
                 match &entry.content {
                     Content::Table(nested) => nested.draw_whole(top, base + entry.block, out),

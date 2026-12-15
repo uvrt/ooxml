@@ -130,13 +130,14 @@ impl<'t> CellWalk<'t> {
         let mut line_y = self.content_top + cell.margin_top + self.offset;
         let mut paragraph_top = line_y;
         let edges = CellEdges::of(&cell.resolved, self.table.page_left, &self.table.grid);
+        let first = range.start;
         for k in range {
             let Some(placed) = cell.stack.get(k) else { continue };
             let Some(entry) = cell.entries.get(placed.entry) else {
                 continue;
             };
-            let top = line_y + placed.above();
-            if placed.number == 0 && k > 0 {
+            let top = line_y + cell.line_above(k, first);
+            if placed.number == 0 && k > first {
                 let before = cell.stack.get(k - 1).and_then(|p| cell.entries.get(p.entry));
                 if let Some(before) = before {
                     let same = entry.style == before.style;
