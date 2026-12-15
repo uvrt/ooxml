@@ -7,11 +7,8 @@ a diagram among them.  Now a refusal of a value is ``invalid_arguments``, in eve
 
 from __future__ import annotations
 
-import datetime as dt
-
 import pytest
 
-from ooxml_edit import dates
 from ooxml_edit.errors import ArgumentError, ArgumentTypeError, UnitError
 from ooxml_edit.tools import LimitError, Tool, Toolbox, string, tool
 from ooxml_edit.tools.dispatch import BASE_ERRORS
@@ -76,15 +73,3 @@ def test_a_handler_s_refusal_reaches_the_model_with_its_code(error, code):
         result = box.dispatch(box.session(), "toy_refuse", {"note": "x"})
     assert not result.ok and result.error.code == code
     assert result.error.message == str(error)
-
-
-# -- what the libraries raise -------------------------------------------------------------
-
-
-def test_a_chart_date_before_its_range_is_a_unit_and_a_bad_category_an_argument():
-    with pytest.raises(UnitError, match="before 1 March 1900"):
-        dates.serial(dt.date(1900, 1, 1))
-    with pytest.raises(ArgumentTypeError):
-        dates.DateCategory("2026-01-01", "d mmm")  # type: ignore[arg-type]
-    with pytest.raises(ArgumentError, match="format_code"):
-        dates.DateCategory(dt.date(2026, 1, 1), " ")

@@ -25,8 +25,6 @@ from pathlib import Path
 
 import pytest
 
-pytest.importorskip("ooxml_edit.tools.sources", reason="needs ooxml-edit 0.22 (sources)")
-
 from ooxml_common.locales import Locale  # noqa: E402
 from ooxml_edit.tools import (Dataset, DatasetEntry, Result, Toolbox,  # noqa: E402
                               string, strict_problems, tool)

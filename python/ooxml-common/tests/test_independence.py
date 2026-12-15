@@ -36,7 +36,6 @@ def _imports(path: Path) -> list[tuple[str, int]]:
 def test_the_package_has_the_modules_it_claims():
     names = {module.name for module in pkgutil.walk_packages([str(PACKAGE_DIR)], "ooxml_common.")}
     assert {
-        "ooxml_common.dates",
         "ooxml_common.drawingml",
         "ooxml_common.drawingml.pattern",
         "ooxml_common.drawingml.preset_specs",
@@ -54,7 +53,6 @@ def test_the_package_has_the_modules_it_claims():
         "ooxml_common.metafile.emfplus",
         "ooxml_common.metafile.gdi",
         "ooxml_common.metafile.wmf",
-        "ooxml_common.numfmt",
         "ooxml_common.outlines",
         "ooxml_common.outlines.face",
         "ooxml_common.outlines.fontdb",
