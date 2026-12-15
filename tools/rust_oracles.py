@@ -1,4 +1,4 @@
-"""Oracles from today's Python path for the Rust core's phase 0 contracts
+"""Oracles from ooxml-edit 0.1's Python (the frozen reference) for the Rust core's phase 0 contracts
 (docs/architecture/README.md, section 15).
 
     python tools/rust_oracles.py xml-pairs OUT [PATH ...]
@@ -20,7 +20,9 @@ and that ``N.rs`` has ``N.py``'s part entries: names, order, metadata and uncomp
 Directory entries (``word/``) are not parts: the Rust package copies them raw, as every
 untouched entry, where ``OpcPackage`` leaves them out; they are counted, not compared.
 
-Needs ooxml-edit and ooxml-common importable (this checkout's ``python/*/src``).
+Needs ooxml-edit 0.1's Python importable: rust.yml's oracles job installs ooxml-common and
+ooxml-edit from ``git archive`` of the commit crates/ooxml-oracle/reference.toml freezes the
+gates' reference at (phase 5 deletes their XML and package code from main).
 """
 
 from __future__ import annotations

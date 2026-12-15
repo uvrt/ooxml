@@ -7,7 +7,6 @@ from __future__ import annotations
 import dataclasses
 
 import synthetic
-from ooxml_edit import opc
 import tools_toys
 from ooxml_edit.tools import Toolbox
 from ooxml_edit.tools.memory import process_memory
@@ -84,9 +83,8 @@ def test_closing_a_document_empties_its_entry_and_gives_the_memory_back(monkeypa
         entry.snapshot()
         entry.check_cache.put("key", "found")
         assert entry.history.can_undo() and entry._snapshot is not None
-        opc._JOINED.append((opc.Pieces((b"<a>", b"</a>")), b"<a></a>"))   # kept by bytes, any document's
         session.close(doc)
-        assert reclaimed == [True] and not opc._JOINED
+        assert reclaimed == [True]
         assert not entry.history.can_undo() and entry.committed is None and entry._snapshot is None
         assert not len(entry.check_cache) and not entry.changes_kept
         assert entry.log                                  # the transcript's records stay

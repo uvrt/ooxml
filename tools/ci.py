@@ -384,7 +384,8 @@ def crate_folders(manifest: str) -> tuple[str, ...]:
 #: - fuzz: fuzz/'s targets, 4 minutes each; nightly and manual runs only.  On a pull request
 #:   that changes its paths the `rust` job checks that the targets still build (fuzz_check).
 #: - loom: ooxml-store's commit path, model-checked.
-#: - oracles: tools/rust_oracles.py -- the XML writer and the package save against ooxml-edit.
+#: - oracles: tools/rust_oracles.py -- the XML writer and the package save against ooxml-edit 0.1's
+#:   Python, installed from the frozen reference (crates/ooxml-oracle/reference.toml).
 #: - presets: ooxml-drawingml's preset table against ooxml-common's PRESETS
 #:   (crates/ooxml-drawingml/data/generate.py --check).
 #: - deny: cargo-deny (deny.toml) when a Cargo file or the dependency policy changes.
@@ -397,7 +398,7 @@ PR_EVENTS = ("pull_request", *FULL_EVENTS)
 RUST_JOBS: dict[str, dict] = {
     "fuzz": {"paths": (), "manifest": "fuzz/Cargo.toml", "events": ("schedule", "workflow_dispatch")},
     "loom": {"paths": (), "manifest": "crates/ooxml-store/Cargo.toml", "events": PR_EVENTS},
-    "oracles": {"paths": ("python/ooxml-edit/", "python/ooxml-common/", "tools/rust_oracles.py"),
+    "oracles": {"paths": ("tools/rust_oracles.py", "crates/ooxml-oracle/reference.toml"),
                 "manifest": "crates/ooxml-opc/Cargo.toml", "events": PR_EVENTS},
     "presets": {"paths": ("python/ooxml-common/", "crates/ooxml-drawingml/data/"), "events": PR_EVENTS},
     "deny": {"paths": ("deny.toml", "DEPENDENCIES.md"), "suffixes": ("Cargo.toml", "Cargo.lock"),
