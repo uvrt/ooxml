@@ -182,6 +182,11 @@ OBSERVATIONS: dict[str, dict] = {
         "readers": ["crates/ooxml-word-model/src/xmlread.rs",
                     "crates/ooxml-oracle/tests/integration/word_observed/decimal.rs"],
     },
+    "cell-autospacing-word.json": {
+        "probe": "crates/ooxml-oracle/word/probes/cell_autospacing_probe.py",
+        "readers": ["crates/ooxml-word-layout/src/tables/build.rs",
+                    "crates/ooxml-oracle/tests/integration/word_observed/autospacing.rs"],
+    },
     "strict-sizes-word.json": {
         "probe": "crates/ooxml-oracle/word/probes/strict_sizes_probe.py",
         "readers": ["crates/ooxml-word-model/src/xmlread.rs"],
