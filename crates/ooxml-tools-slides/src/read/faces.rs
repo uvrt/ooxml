@@ -1,7 +1,8 @@
 //! Owns: the faces a shape's text asks for (round 63, R5) -- its runs' Latin face where they
 //! hold text outside the East Asian ranges, their East Asian face where they hold East Asian
 //! text (the ranges the drawing splits a run by, `ooxml_text::script::is_cjk`), their complex
-//! script face where they hold Arabic, Hebrew, Thai or Devanagari, a drawn bullet's face --
+//! script face where they hold Arabic, Hebrew, Thai or Devanagari, their symbol face (`a:sym`)
+//! where they hold private-use characters, a drawn bullet's face --
 //! and how this server draws each ([`Drawing`]): `installed` where the session's raster (or the
 //! deck's embedded faces) holds the face, `substituted: <face>` where the face's `font-family`
 //! stack (`ooxml_fonts::font_family_names`, the mapping the slide drawing writes it with)
@@ -29,6 +30,7 @@ pub(crate) enum Slot {
     Latin,
     EastAsian,
     Complex,
+    Symbol,
     Bullet,
 }
 
@@ -38,6 +40,7 @@ impl Slot {
             Slot::Latin => "latin",
             Slot::EastAsian => "east_asian",
             Slot::Complex => "complex",
+            Slot::Symbol => "symbol",
             Slot::Bullet => "bullet",
         }
     }
@@ -154,9 +157,12 @@ fn body(body: Option<&ResolvedBody>, out: &mut Vec<(Slot, String)>) {
 }
 
 fn run_faces(p: &RunProperties, text: &str, out: &mut Vec<(Slot, String)>) {
-    let (mut latin, mut east_asian, mut complex) = (false, false, false);
+    let (mut latin, mut east_asian, mut complex, mut symbol) = (false, false, false, false);
+    let sym = p.font_family_sym.as_deref().filter(|f| !f.is_empty());
     for ch in text.chars().filter(|c| !c.is_whitespace()) {
-        if ooxml_text::script::is_cjk(ch) {
+        if sym.is_some() && ooxml_text::script::is_private_use(ch) {
+            symbol = true;
+        } else if ooxml_text::script::is_cjk(ch) {
             east_asian = true;
         } else if matches!(
             fallback_script(ch),
@@ -183,6 +189,9 @@ fn run_faces(p: &RunProperties, text: &str, out: &mut Vec<(Slot, String)>) {
             Slot::Complex,
             p.font_family_cs.as_deref().or(p.font_family.as_deref()),
         );
+    }
+    if symbol {
+        add(out, Slot::Symbol, sym);
     }
 }
 

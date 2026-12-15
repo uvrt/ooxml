@@ -22,6 +22,7 @@ pub fn faces(p: &RunProperties) -> Faces<'_> {
         latin: p.font_family.as_deref(),
         east_asian: p.font_family_ea.as_deref(),
         complex: p.font_family_cs.as_deref(),
+        symbol: p.font_family_sym.as_deref(),
     }
 }
 

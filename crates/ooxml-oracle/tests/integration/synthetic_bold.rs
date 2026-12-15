@@ -32,6 +32,7 @@ fn powerpoint_widens_bold_without_a_bold_cut_as_measured() {
             latin: Some(face),
             east_asian: Some(face),
             complex: None,
+            symbol: None,
         };
         for (size, at) in seen["sizes"].as_object().expect("sizes") {
             let size: f64 = size.parse().expect("size");

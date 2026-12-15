@@ -206,7 +206,7 @@ fn drawn_size(stated: Option<f64>, scale: f64) -> f64 {
 
 /// The slide's own elements, groups looked into (0.1's `_flatten`), a group before its
 /// members.
-fn flattened(slide: &ResolvedSlide) -> Vec<&Element> {
+pub(super) fn flattened(slide: &ResolvedSlide) -> Vec<&Element> {
     let mut out = drawn_elements(slide);
     out.retain(|e| e.layer == ooxml_slides_layout::resolve::Layer::Slide);
     out
@@ -273,7 +273,7 @@ fn bodies<'s>(
 
 /// A table's cells' text, a position a merge covers left out: each cell's address
 /// (`<table>/cell1,2`) and its body.
-fn cells<'s>(id: &str, look: &'s TableLook) -> Vec<(String, &'s ResolvedBody)> {
+pub(super) fn cells<'s>(id: &str, look: &'s TableLook) -> Vec<(String, &'s ResolvedBody)> {
     let mut out = Vec::new();
     for (r, row) in look.rows.iter().enumerate() {
         for (c, cell) in row.cells.iter().enumerate() {

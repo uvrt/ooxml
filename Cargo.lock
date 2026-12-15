@@ -1312,6 +1312,7 @@ dependencies = [
  "ooxml-scene",
  "ooxml-slides",
  "ooxml-slides-layout",
+ "ooxml-text",
  "ooxml-xml",
 ]
 

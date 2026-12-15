@@ -106,7 +106,7 @@ fn render_with(deck: &Deck, arguments: Value, drawing: Option<&dyn DeckDrawing>)
     match render(&args, &call, &Never) {
         Ok(done) => {
             let labels: Vec<&str> = done.files.iter().map(|f| f.name.as_str()).collect();
-            json!({"summary": done.summary, "data": done.data, "labels": labels})
+            json!({"summary": done.summary, "data": done.data, "labels": labels, "warnings": done.warnings})
         }
         Err(error) => error.to_json(),
     }
@@ -374,4 +374,50 @@ fn layouts_and_masters_are_drawn_as_their_template_views() {
     assert_eq!(sheet["data"]["template_note"], TEMPLATE_NOTE);
     let (tiles, _) = drawing.sheets.lock().unwrap().pop().unwrap();
     assert_eq!(tiles[1].0, format!("L2 {}", layout.name));
+}
+
+/// A private-use character its run's face has no glyph for -- U+F098 in Calibri, no `a:sym`;
+/// in Symbol, the run's `a:sym` -- is a warning and a `missing_glyphs` fact: PowerPoint draws
+/// an empty box. Under `a:sym` Wingdings 2, which has it, and in plain text, nothing is said
+/// (powerpoint/observations/symbol-font.json, symbol-font-sym-2026-12-15).
+#[test]
+fn a_private_use_character_its_face_lacks_is_said() {
+    let pua = '\u{f098}';
+    let sym = |face: &str| {
+        format!(
+            r#"<a:r><a:rPr lang="en-US" sz="1800"><a:latin typeface="+mn-lt"/><a:sym typeface="{face}"/></a:rPr><a:t>{pua}</a:t></a:r>"#
+        )
+    };
+    let runs = [
+        run_of(1800, "", "Plain \u{f098}\u{f098}"),
+        sym("Wingdings 2"),
+        sym("Symbol"),
+        run_of(1800, "", "and text"),
+    ]
+    .concat();
+    let deck = with_runs(&runs);
+    let drawing = Asked::default();
+    let reply = render_with(&deck, json!({"doc": "d1", "slides": [1]}), Some(&drawing));
+    let warnings: Vec<&str> = reply["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    let glyphs: Vec<&&str> = warnings.iter().filter(|w| w.contains("no glyph")).collect();
+    assert_eq!(glyphs.len(), 2, "{warnings:?}");
+    assert!(
+        glyphs[0].starts_with("U+F098 at 256.2, 2x has no glyph in 'Calibri' (its latin font)"),
+        "{}",
+        glyphs[0]
+    );
+    assert!(glyphs[1].contains("in 'Symbol' (its symbol font)"), "{}", glyphs[1]);
+    let facts = &reply["data"]["check"]["missing_glyphs"];
+    assert_eq!(
+        facts,
+        &json!([
+            {"at": "256.2", "char": "U+F098", "face": "Calibri", "slot": "latin", "count": 2},
+            {"at": "256.2", "char": "U+F098", "face": "Symbol", "slot": "symbol"}
+        ])
+    );
 }

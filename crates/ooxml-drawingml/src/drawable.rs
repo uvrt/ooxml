@@ -280,6 +280,9 @@ pub struct RunProperties {
     pub font_family_ea: Option<String>,
     /// The complex-script face.
     pub font_family_cs: Option<String>,
+    /// The symbol face (`a:sym`): the face its private-use characters are drawn in
+    /// ([`ooxml_text::script::is_private_use`]), and only there.
+    pub font_family_sym: Option<String>,
     /// Bold.
     pub bold: bool,
     /// Italic.

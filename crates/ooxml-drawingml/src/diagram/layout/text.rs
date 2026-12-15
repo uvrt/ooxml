@@ -230,6 +230,7 @@ pub fn needed(
             latin: latin.as_deref().or(faces.latin),
             east_asian: east_asian.as_deref().or(faces.east_asian),
             complex: complex.as_deref().or(faces.complex),
+            symbol: faces.symbol,
         };
         let indent = if style.bulleted(p.level) {
             size * BULLET_INDENT + BULLET_INDENT_PT

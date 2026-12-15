@@ -224,6 +224,7 @@ struct Measured {
     slack: Vec<RowSlack>,
     overrides: Vec<SizeOverride>,
     layout: Vec<LayoutFact>,
+    glyphs: Vec<glyphs::MissingGlyph>,
     /// The text in typed faces of the shapes the call touched.
     typed: Vec<Typed>,
 }
@@ -293,6 +294,7 @@ fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measure
         .filter_map(|(_, address, chart)| charts::title_font_fix(address, chart))
         .collect();
     let overrides = size_overrides(&slide, &ids);
+    let glyphs = glyphs::missing_glyphs(&slide, &ids);
     // the shapes touched on this slide (a paragraph's or a run's address names its shape)
     let on_slide: Vec<String> = asked
         .touched
@@ -323,6 +325,7 @@ fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measure
         slack,
         overrides,
         layout,
+        glyphs,
         typed,
     })
 }
@@ -608,6 +611,7 @@ struct Facts {
     titles: Vec<Value>,
     slack: Vec<Value>,
     overrides: Vec<SizeOverride>,
+    glyphs: Vec<glyphs::MissingGlyph>,
     typed: Vec<Typed>,
     /// The slide numbers written by reference whose slide is gone (`missing_slides`).
     gone: Vec<Value>,
@@ -619,6 +623,7 @@ impl Facts {
         self.small.extend(measured.small.iter().cloned());
         self.titles.extend(measured.titles.iter().cloned());
         self.overrides.extend(measured.overrides.iter().cloned());
+        self.glyphs.extend(measured.glyphs.iter().cloned());
         self.typed.extend(measured.typed.iter().cloned());
         let id = |path: &Vec<usize>| {
             measured
@@ -746,6 +751,18 @@ impl Facts {
             out.insert("overrides".into(), Value::from(size_overrides_json(&self.overrides)));
             out.insert("overrides_note".into(), Value::from(OVERRIDES_NOTE));
         }
+        if !self.glyphs.is_empty() {
+            let listed = self
+                .glyphs
+                .iter()
+                .take(glyphs::MISSING_GLYPHS_LISTED)
+                .map(glyphs::MissingGlyph::json);
+            out.insert("missing_glyphs".into(), Value::from(listed.collect::<Vec<_>>()));
+            if self.glyphs.len() > glyphs::MISSING_GLYPHS_LISTED {
+                out.insert("missing_glyphs_total".into(), Value::from(self.glyphs.len()));
+            }
+            out.insert("missing_glyphs_note".into(), Value::from(glyphs::MISSING_GLYPHS_NOTE));
+        }
         if !self.typed.is_empty() {
             let (listed, left_out) = typefaces_json(&self.typed, typefaces::PER_SLIDE);
             out.insert("non_theme_fonts".into(), Value::from(listed));
@@ -791,6 +808,7 @@ fn row_slack_json(shape: Value, table: &RowSlack) -> Value {
 }
 
 mod charts;
+pub(crate) mod glyphs;
 mod layout;
 mod text_facts;
 pub(crate) mod typefaces;

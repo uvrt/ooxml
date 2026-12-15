@@ -128,6 +128,7 @@ fn run_faces(p: &RunProperties) -> Faces<'_> {
         latin: p.font_family.as_deref(),
         east_asian: p.font_family_ea.as_deref(),
         complex: None,
+        symbol: None,
     }
 }
 

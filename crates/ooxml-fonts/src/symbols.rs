@@ -3,7 +3,8 @@
 //! their codes stands for in Unicode ([`to_unicode`], from `data/symbol-maps.tsv`, which
 //! `data/generate.py` writes from ooxml-common's tables: Unicode's own identification of
 //! every glyph, under the measured drawing preferences), a text translated
-//! ([`translate`]), and the families that draw the result ([`FALLBACK_FAMILIES`]).
+//! ([`translate`]), the families that draw the result ([`FALLBACK_FAMILIES`]), and whether
+//! Office's copy of a face has a code's glyph ([`has_symbol_code`]).
 //!
 //! Office writes a symbol either as the code itself (0x20-0xFF, PowerPoint's bullets and
 //! runs) or as its private-use alias U+F020-U+F0FF (Word's `w:sym` and bullets); both mean
@@ -134,6 +135,33 @@ pub fn translate(face: &str, text: &str) -> (String, String) {
     (out, unmapped)
 }
 
+/// Whether the face `family` names has a glyph for `ch`, a symbol code's private-use alias
+/// (U+F020-U+F0FF): a symbol face ([`symbol_face`]) where its map identifies the code or
+/// Office's table of it measures it, any other face where
+/// Office's table of it (its own, its cut's, else its substitute's) measures the alias --
+/// Office's text faces have none. `None` where `ch` is no such alias or nothing answers for
+/// the face.
+#[must_use]
+pub fn has_symbol_code(family: &str, ch: char) -> Option<bool> {
+    let point = code_of(ch)?;
+    let code = char::from_u32(point)?;
+    if code == ch {
+        return None;
+    }
+    if let Some(face) = symbol_face(family) {
+        let tables = tables();
+        let mapped = |m: &HashMap<String, HashMap<u32, u32>>| m.get(face).is_some_and(|m| m.contains_key(&point));
+        let preferred = tables.preferred.get(face).is_some_and(|m| m.contains_key(&point));
+        if mapped(&tables.maps) || preferred {
+            return Some(true);
+        }
+    }
+    let table = crate::office::office_own_face(family)
+        .or_else(|| crate::office::office_cut(family))
+        .or_else(|| crate::office::office_metrics_for(family))?;
+    Some(table.advance(ch, false).is_some() || table.advance(code, false).is_some())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -152,5 +180,17 @@ mod tests {
         assert_eq!(to_unicode("symbol", 'a').as_deref(), Some("\u{3b1}"));
         let (text, unmapped) = translate("wingdings", "\u{fc}\t");
         assert_eq!((text.as_str(), unmapped.as_str()), ("\u{2713}\t", ""));
+    }
+
+    /// `powerpoint/observations/symbol-font.json`: Wingdings 2 draws U+F098, Symbol and
+    /// Calibri do not; a character that is no code's alias is not answered.
+    #[test]
+    fn a_face_has_a_symbol_code_where_its_office_table_lists_it() {
+        assert_eq!(has_symbol_code("Wingdings 2", '\u{f098}'), Some(true));
+        assert_eq!(has_symbol_code("Wingdings", '\u{f0fc}'), Some(true));
+        assert_eq!(has_symbol_code("Symbol", '\u{f098}'), Some(false));
+        assert_eq!(has_symbol_code("Calibri", '\u{f098}'), Some(false));
+        assert_eq!(has_symbol_code("Nosuch Probe Symbols", '\u{f098}'), None);
+        assert_eq!(has_symbol_code("Calibri", 'A'), None);
     }
 }

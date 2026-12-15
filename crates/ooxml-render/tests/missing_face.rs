@@ -16,6 +16,7 @@ fn width(measure: &TableMeasurer, family: &str) -> f64 {
         latin: Some(family),
         east_asian: None,
         complex: None,
+        symbol: None,
     };
     measure.width("Pitch line 1", 28.0, false, faces)
 }
@@ -35,6 +36,7 @@ fn powerpoint_measures_a_missing_family_as_calibri() {
         latin: Some("Inter"),
         east_asian: None,
         complex: None,
+        symbol: None,
     };
     assert_eq!(measure.line_height_ratio(faces), 1.2);
 }
@@ -49,6 +51,7 @@ fn powerpoint_measures_an_open_cloud_face_with_its_own_table() {
             latin: Some(cloud),
             east_asian: None,
             complex: None,
+            symbol: None,
         };
         assert_eq!(measure.line_height_ratio(faces), 1.2, "{cloud}");
     }

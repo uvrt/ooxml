@@ -37,6 +37,9 @@ pub struct Faces<'a> {
     pub east_asian: Option<&'a str>,
     /// The complex-script face.
     pub complex: Option<&'a str>,
+    /// The symbol face (`a:sym`): its private-use characters' face
+    /// ([`crate::script::is_private_use`]).
+    pub symbol: Option<&'a str>,
 }
 
 /// What DrawingML's layout asks of a text measure, pixels.

@@ -409,7 +409,7 @@ fn element_families(element: &Element, out: &mut BTreeSet<String>) {
 }
 
 fn run_families(p: &RunProperties, out: &mut BTreeSet<String>) {
-    let faces = [&p.font_family, &p.font_family_ea, &p.font_family_cs];
+    let faces = [&p.font_family, &p.font_family_ea, &p.font_family_cs, &p.font_family_sym];
     out.extend(faces.into_iter().flatten().filter(|f| !f.is_empty()).cloned());
 }
 

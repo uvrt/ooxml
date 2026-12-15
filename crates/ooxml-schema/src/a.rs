@@ -3796,6 +3796,11 @@ impl<'a> RunProperties<'a> {
         xmlread::child(self.0, "cs").map(TextFont::new)
     }
 
+    /// The first `sym` child.
+    pub fn symbol(self) -> Option<TextFont<'a>> {
+        xmlread::child(self.0, "sym").map(TextFont::new)
+    }
+
     /// The first `hlinkClick` child.
     pub fn hyperlink(self) -> Option<Hyperlink<'a>> {
         xmlread::child(self.0, "hlinkClick").map(Hyperlink::new)

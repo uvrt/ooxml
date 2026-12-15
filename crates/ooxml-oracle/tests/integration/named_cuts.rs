@@ -34,6 +34,7 @@ fn powerpoint_measures_a_named_cut_with_its_own_table() {
             latin: Some(name),
             east_asian: None,
             complex: None,
+            symbol: None,
         };
         // the measure answers CSS pixels
         let ours = measure.width(text, size, false, faces) * 0.75;
@@ -51,6 +52,7 @@ fn powerpoint_measures_a_named_cut_with_its_own_table() {
             latin: Some(family),
             east_asian: None,
             complex: None,
+            symbol: None,
         };
         measure.width(text, size, false, faces)
     };

@@ -263,6 +263,8 @@ fn run_properties(v: &J) -> RunProperties {
         font_family: os(v, "font_family"),
         font_family_ea: os(v, "font_family_ea"),
         font_family_cs: os(v, "font_family_cs"),
+        // the frozen scenes (pptx2svg 0.3.10) read no a:sym
+        font_family_sym: None,
         bold: b(v, "bold"),
         italic: b(v, "italic"),
         underline: b(v, "underline"),

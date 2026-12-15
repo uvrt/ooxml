@@ -232,6 +232,7 @@ pub fn run_properties(r: Option<a::RunProperties<'_>>) -> Option<RunProperties> 
         latin: face(r.latin()),
         east_asian: face(r.east_asian()),
         complex_script: face(r.complex_script()),
+        symbol: face(r.symbol()),
         colour: colour(r.fill().map(a::SolidFill::element)).or_else(|| linked.then(|| SourceColour::scheme("hlink"))),
         other_fill: other_fill(r.element()),
         highlight: colour(r.highlight().map(a::Any::element)),

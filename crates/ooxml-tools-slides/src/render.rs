@@ -200,6 +200,15 @@ pub fn render(args: &Render, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result
         });
     }
     done.warnings.extend(missing_faces(call, &views));
+    let glyphs: Vec<_> = views
+        .iter()
+        .filter_map(|v| match v {
+            View::Slide(_, entry) => Some(crate::checks::glyphs::slide_missing_glyphs(call.deck, entry)),
+            View::Template(_) => None,
+        })
+        .flatten()
+        .collect();
+    done.warnings.extend(crate::checks::glyphs::warnings(&glyphs));
     let mut data = Map::new();
     data.insert("cached".into(), Value::Array(cached));
     with_facts(call, &views, (&mut done, data), cancel);
