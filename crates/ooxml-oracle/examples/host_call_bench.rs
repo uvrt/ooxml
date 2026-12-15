@@ -184,21 +184,20 @@ fn table_calls(doc: &str, rows: &[Value], per_call: usize) -> Vec<String> {
     calls
 }
 
-/// The made-up orders book: `Orders!A1:D5`, a table of Item, Qty, Price and Total (Total a
-/// calculated column), three data rows, a totals row summing Total, and a formula beside it.
-fn orders_book() -> Arc<[u8]> {
-    const CALC: &str = "Orders[[#This Row],[Qty]]*Orders[[#This Row],[Price]]";
+/// The orders sheet's part: the headers, three rows and the totals row of `Orders`, Total
+/// calculated by `calc`, and a formula beside the table.
+fn orders_sheet(calc: &str) -> String {
     let rows = [("Lamp", 3, 2.5), ("Fan", 4, 10.0), ("Desk", 1, 99.0)];
     let mut data = String::new();
     for (k, (item, qty, price)) in rows.iter().enumerate() {
         let r = k + 2;
         data.push_str(&format!(
             "<row r=\"{r}\"><c r=\"A{r}\" t=\"inlineStr\"><is><t>{item}</t></is></c><c r=\"B{r}\"><v>{qty}</v></c>\
-             <c r=\"C{r}\"><v>{price}</v></c><c r=\"D{r}\"><f>{CALC}</f><v>{}</v></c></row>",
+             <c r=\"C{r}\"><v>{price}</v></c><c r=\"D{r}\"><f>{calc}</f><v>{}</v></c></row>",
             f64::from(*qty) * price
         ));
     }
-    let sheet = format!(
+    format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
          <worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" \
          xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheetData>\
@@ -207,17 +206,40 @@ fn orders_book() -> Arc<[u8]> {
          <c r=\"F1\"><f>SUM(Orders[Total])</f><v>146.5</v></c></row>{data}\
          <row r=\"5\"><c r=\"A5\" t=\"inlineStr\"><is><t>Total</t></is></c><c r=\"D5\"><f>SUBTOTAL(109,Orders[Total])</f><v>146.5</v></c></row>\
          </sheetData><tableParts count=\"1\"><tablePart r:id=\"rId1\"/></tableParts></worksheet>"
-    );
-    let table = format!(
+    )
+}
+
+/// The orders table's part: `A1:D5` with a totals row, Total calculated by `calc`.
+fn orders_table(calc: &str) -> String {
+    format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
          <table xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" id=\"1\" name=\"Orders\" \
          displayName=\"Orders\" ref=\"A1:D5\" totalsRowCount=\"1\"><autoFilter ref=\"A1:D4\"/><tableColumns count=\"4\">\
          <tableColumn id=\"1\" name=\"Item\" totalsRowLabel=\"Total\"/><tableColumn id=\"2\" name=\"Qty\"/>\
          <tableColumn id=\"3\" name=\"Price\"/><tableColumn id=\"4\" name=\"Total\" totalsRowFunction=\"sum\">\
-         <calculatedColumnFormula>{CALC}</calculatedColumnFormula></tableColumn></tableColumns>\
+         <calculatedColumnFormula>{calc}</calculatedColumnFormula></tableColumn></tableColumns>\
          <tableStyleInfo name=\"TableStyleMedium2\" showFirstColumn=\"0\" showLastColumn=\"0\" showRowStripes=\"1\" \
          showColumnStripes=\"0\"/></table>"
-    );
+    )
+}
+
+/// A styles part with one cell format.
+fn styles_part(main: &str) -> String {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
+         <styleSheet xmlns=\"{main}\"><fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts>\
+         <fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills>\
+         <borders count=\"1\"><border/></borders><cellStyleXfs count=\"1\"><xf/></cellStyleXfs>\
+         <cellXfs count=\"1\"><xf xfId=\"0\"/></cellXfs></styleSheet>"
+    )
+}
+
+/// The made-up orders book: `Orders!A1:D5`, a table of Item, Qty, Price and Total (Total a
+/// calculated column), three data rows, a totals row summing Total, and a formula beside it.
+fn orders_book() -> Arc<[u8]> {
+    const CALC: &str = "Orders[[#This Row],[Qty]]*Orders[[#This Row],[Price]]";
+    let sheet = orders_sheet(CALC);
+    let table = orders_table(CALC);
     let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     let rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     let parts: [(&str, String); 7] = [
@@ -269,13 +291,7 @@ fn orders_book() -> Arc<[u8]> {
         ),
         ("xl/tables/table1.xml", table),
     ];
-    let styles = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
-         <styleSheet xmlns=\"{main}\"><fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts>\
-         <fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills>\
-         <borders count=\"1\"><border/></borders><cellStyleXfs count=\"1\"><xf/></cellStyleXfs>\
-         <cellXfs count=\"1\"><xf xfId=\"0\"/></cellXfs></styleSheet>"
-    );
+    let styles = styles_part(main);
     let mut writer = ooxml_zip::Writer::new();
     for (name, text) in parts
         .iter()
