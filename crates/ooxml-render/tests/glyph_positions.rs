@@ -194,7 +194,10 @@ fn expected(text: &TextBody, frame: &Transform) -> Vec<(f64, char)> {
                 for (k, ch) in t.char_indices() {
                     // the text up to and with it, less its own advance: the kerning before it
                     let through = &t[..k + ch.len_utf8()];
-                    out.push((left + width(through, p) - width(&t[k..k + ch.len_utf8()], p) + added, ch));
+                    out.push((
+                        left + width(through, p) - width(&t[k..k + ch.len_utf8()], p) + added,
+                        ch,
+                    ));
                     if spread_it {
                         added += spread.extra(ch.encode_utf8(&mut [0; 4]));
                     }
@@ -298,7 +301,11 @@ fn exact_held_and_word_faces_flow_as_before() {
     let frame = frame(300.0);
     for face in ["Calibri", "Arial", "Lato"] {
         let text = body("just", &[], vec![run(face, PROSE)]);
-        assert_eq!(svg(&text, &frame, POWERPOINT, &[]), svg(&text, &frame, never, &[]), "{face}");
+        assert_eq!(
+            svg(&text, &frame, POWERPOINT, &[]),
+            svg(&text, &frame, never, &[]),
+            "{face}"
+        );
     }
     let text = body("ctr", &[], vec![run("Trebuchet MS", PROSE)]);
     assert_eq!(
@@ -344,4 +351,3 @@ fn a_sheared_italic_carries_its_positions() {
     let miss = worst(&text, 400.0, |_| true);
     assert!(miss < 0.01, "{miss}");
 }
-

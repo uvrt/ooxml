@@ -90,7 +90,11 @@ fn the_agent_view_does_not_position_glyphs() {
             .collect()
     };
     // "One": an x for each glyph
-    assert!(xs(&drawn.svg).iter().any(|x| x.split(' ').count() == 3), "{}", drawn.svg);
+    assert!(
+        xs(&drawn.svg).iter().any(|x| x.split(' ').count() == 3),
+        "{}",
+        drawn.svg
+    );
     assert!(views().iter().all(|v| xs(v).iter().all(|x| !x.contains(' '))));
 }
 
