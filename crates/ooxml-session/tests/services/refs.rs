@@ -631,3 +631,47 @@ fn a_refusal_of_a_resolved_target_names_its_address() {
         .error();
     assert_eq!(error["message"], "item:1 is not for this");
 }
+
+/// The declared paths are resolved in place (phase 5, A1): a `$name` at the top, in every
+/// item of a list, a span's ends; a value that is no string, a path the call does not give
+/// and the other arguments kept as they were, in their order; a refusal names the field.
+#[test]
+fn declared_refs_are_resolved_in_place() {
+    let mut table = RefTable::new();
+    table.keep(&refs(&[("a", "p:A"), ("b", "p:B"), ("intro", "p:I")]), None, 1);
+    let call = CallRefs::new(None);
+    let paths: Vec<String> = ["target", "items[].target", "rows[]", "missing.target"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    let mut arguments = json!({
+        "doc": "d1",
+        "target": "$intro",
+        "items": [{"target": "$a..$b", "text": "x"}, {"target": 3}, {"target": "p:Z"}],
+        "rows": ["$a", "plain", 4],
+        "data": {"target": "$a"},
+    });
+    let notes = call
+        .resolve_declared(&mut arguments, &paths, "d1", Some(&table), &retry())
+        .unwrap();
+    assert!(notes.is_empty());
+    assert_eq!(
+        arguments,
+        json!({
+            "doc": "d1",
+            "target": "p:I",
+            "items": [{"target": "p:A..p:B", "text": "x"}, {"target": 3}, {"target": "p:Z"}],
+            "rows": ["p:A", "plain", 4],
+            "data": {"target": "$a"},
+        })
+    );
+    let keys: Vec<&String> = arguments.as_object().unwrap().keys().collect();
+    assert_eq!(keys, ["doc", "target", "items", "rows", "data"]);
+    let mut wrong = json!({"items": [{"target": "$a"}, {"target": "$nope"}]});
+    let error = call
+        .resolve_declared(&mut wrong, &paths, "d1", Some(&table), &retry())
+        .unwrap_err()
+        .to_json();
+    assert_eq!(error["message"], "no ref $nope in d1");
+    assert_eq!(error["field"], "items[1].target");
+}

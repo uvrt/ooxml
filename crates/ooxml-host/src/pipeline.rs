@@ -15,7 +15,7 @@
 
 use crate::catalogue::{Catalogue, Entry, Own};
 use crate::own::OwnCall;
-use crate::records::{digest, shape, CallRecord};
+use crate::records::{CallRecord, RecordedArguments};
 use crate::session::{CallAs, HostSession};
 use crate::values::{OwnRefs, WithValues};
 use ooxml_session::datasets::CallDatasets;
@@ -53,8 +53,13 @@ pub(crate) struct Going {
     pub(crate) notes: Vec<String>,
     /// The documents it named.
     pub(crate) docs: Vec<String>,
-    /// Its arguments as taken (as given, where it failed before they were).
-    arguments: Value,
+    /// Its arguments as its record keeps them, once taken as meant.
+    taken: Option<RecordedArguments>,
+    /// Its arguments as given: the way out of its refusals, and its record's where it failed
+    /// before they were taken.
+    given: Option<Arc<TryCall>>,
+    /// Its arguments as given where they were no JSON object: their text, for its record.
+    raw: Option<String>,
     /// The versions it reads, where a batch pins them (each document at the version the
     /// batch's first op on it read); `None`: each document's head.
     pub(crate) pinned: Option<Vec<ooxml_session::Opened>>,
@@ -67,13 +72,15 @@ pub(crate) struct Going {
 }
 
 impl Going {
-    /// A call of `tool` not yet read, with `arguments` as given.
-    pub(crate) fn new(tool: &str, arguments: Value) -> Going {
+    /// A call of `tool` not yet read.
+    pub(crate) fn new(tool: &str) -> Going {
         Going {
             tool: tool.to_owned(),
             notes: Vec::new(),
             docs: Vec::new(),
-            arguments,
+            taken: None,
+            given: None,
+            raw: None,
             pinned: None,
             lock: ooxml_session::LockSpent::default(),
             date: None,
@@ -107,7 +114,7 @@ impl HostSession {
         let clock = &self.session.context().clock;
         let started = clock.monotonic();
         let cpu = clock.thread_cpu();
-        let mut going = Going::new(name, arguments.clone());
+        let mut going = Going::new(name);
         // one moment for the whole call (a batch's ops, the edits a field update makes): the
         // application's, else the session's (its fixed time, or its clock's)
         going.date = Some(how.date.clone().unwrap_or_else(|| self.session.date()));
@@ -132,30 +139,42 @@ impl HostSession {
         let duration = clock.monotonic().saturating_sub(started);
         let cpu = cpu.zip(clock.thread_cpu()).map(|(then, now)| now.saturating_sub(then));
         result.app.timing = Some(timing(duration, cpu, going.lock));
-        let record = self.record(&going, &result, roles, how, duration);
+        let record = self.record(&mut going, &result, roles, how, duration);
         Ok((result, record))
     }
 
     /// The pipeline, its notes and what it named gathered in `going`.
     fn go(&self, name: &str, arguments: Value, roles: RoleSet, how: &CallAs, going: &mut Going) -> ToolResult<Value> {
         let catalogue = &self.host.catalogue;
+        // (the one copy of the arguments as given: its refusals' way out, and the record's
+        // where the call fails before they are taken)
         let retry = TryCall {
             tool: name.to_owned(),
             arguments: arguments.as_object().cloned().unwrap_or_default(),
             fill: Vec::new(),
         };
+        if !arguments.is_object() {
+            going.raw = Some(arguments.to_string());
+        }
         // 1. the tool's name
         going.tool = catalogue.tool_named(name, &mut going.notes, true);
         let Some(entry) = catalogue.get(&going.tool) else {
+            let logged = self.host.settings.log_arguments;
+            going.taken = Some(RecordedArguments::given(
+                Some(&retry.arguments),
+                going.raw.as_deref(),
+                logged,
+            ));
             if let Some(unset) = crate::data::data_unset(name, &retry) {
                 return ToolResult::failed(unset);
             }
             return ToolResult::failed(catalogue.no_tool(name, roles, false, "batch", &retry));
         };
-        let given = TryCall {
+        let given = Arc::new(TryCall {
             tool: going.tool.clone(),
             ..retry
-        };
+        });
+        going.given = Some(Arc::clone(&given));
         let retry = &given;
         // 2. the role, then 3. the one acceptance, then the call's own role
         if let Err(error) = Catalogue::check_role(entry, None, roles, None, retry) {
@@ -177,7 +196,7 @@ impl HostSession {
         };
         going.notes.extend(accepted.notes);
         let arguments = accepted.arguments;
-        going.arguments = Value::Object(arguments.clone());
+        going.taken = Some(RecordedArguments::of(&arguments, self.host.settings.log_arguments));
         if let Err(error) = Catalogue::check_role(entry, Some(&arguments), roles, None, retry) {
             return ToolResult::failed(error);
         }
@@ -213,7 +232,7 @@ impl HostSession {
         arguments: Map<String, Value>,
         caller: Option<&Map<String, Value>>,
         going: &Going,
-        retry: &TryCall,
+        retry: &Arc<TryCall>,
     ) -> ToolResult<Value> {
         if entry.name() == "describe" {
             return self.describe_session();
@@ -255,7 +274,7 @@ impl HostSession {
         mut arguments: Map<String, Value>,
         caller: Option<&Map<String, Value>>,
         going: &mut Going,
-        retry: &TryCall,
+        retry: &Arc<TryCall>,
     ) -> ToolResult<Value> {
         // 4. the document, and the rules of its kind
         going.docs = ooxml_tools::documents::named(&entry.spec.documents, &arguments);
@@ -277,11 +296,7 @@ impl HostSession {
         let named_by_format = kind
             .and_then(|kind| self.host.formats.iter().find(|f| f.kind() == kind))
             .is_some_and(|format| format.refusal_names_document());
-        let served = changing
-            && going.docs.len() == 1
-            && !keyed
-            && !named_by_format
-            && !Value::Object(arguments.clone()).to_string().contains("{{");
+        let served = changing && going.docs.len() == 1 && !keyed && !named_by_format && !holds_text(&arguments, "{{");
         let WithRefs {
             arguments,
             mut notes,
@@ -360,7 +375,7 @@ impl HostSession {
         arguments: Map<String, Value>,
         context: &mut CallContext,
         datasets: &mut CallDatasets,
-        retry: &TryCall,
+        retry: &Arc<TryCall>,
     ) -> (ToolResult<Value>, Option<ooxml_session::CallMade>) {
         if let Err(error) = self.style_values((entry.name(), doc), &arguments, context, retry) {
             return (self.refused_at_read(error, doc, context), None);
@@ -552,15 +567,15 @@ impl HostSession {
         let paths = entry.spec.paths(Holding::Refs);
         let stores = self.stores();
         let table = stores.refs.get(doc);
-        let (resolved, notes) = if paths.is_empty() {
-            (Value::Object(arguments), Vec::new())
+        let mut resolved = Value::Object(arguments);
+        let mut notes = if paths.is_empty() {
+            Vec::new()
         } else {
-            refs.resolve_declared(&Value::Object(arguments), &paths, doc, table, retry)?
+            refs.resolve_declared(&mut resolved, &paths, doc, table, retry)?
         };
         let Value::Object(mut arguments) = resolved else {
             return Err(ToolError::internal("refs resolved to no object", "host:refs"));
         };
-        let mut notes = notes;
         if let Some(places) = &entry.spec.places {
             let fields: &[&str] = if places.kind == PlaceKind::Sides {
                 &["after", "before"]
@@ -584,7 +599,7 @@ impl HostSession {
         }
         let mut folded = Vec::new();
         if changing {
-            refs.own_first(&Value::Object(arguments.clone()), doc, table, retry)?;
+            refs.own_first(&arguments, doc, table, retry)?;
             // A name that folds to one naming another address is refused before the handler
             // runs, so the refusal changes nothing (docx-agent's `_kept_refs`); one that folds
             // to none is the tool's to refuse (it may be a place written as a ref).
@@ -760,20 +775,16 @@ impl HostSession {
     /// The call's record, kept in the log.
     fn record(
         &self,
-        going: &Going,
+        going: &mut Going,
         result: &ToolResult<Value>,
         roles: RoleSet,
         how: &CallAs,
         duration: std::time::Duration,
     ) -> CallRecord {
-        let arguments = match &going.arguments {
-            Value::Object(map) => Value::Object(map.clone()),
-            other => {
-                let mut raw = Map::new();
-                raw.insert("raw".into(), Value::from(other.to_string()));
-                Value::Object(raw)
-            }
-        };
+        let taken = going.taken.take().unwrap_or_else(|| {
+            let given = going.given.as_ref().map(|given| &given.arguments);
+            RecordedArguments::given(given, going.raw.as_deref(), self.host.settings.log_arguments)
+        });
         let (code, summary) = match &result.outcome {
             Outcome::Failed(error) => (Some(error.code().as_str().to_owned()), error.message().to_owned()),
             Outcome::Done(done) => (None, done.summary.clone()),
@@ -781,19 +792,14 @@ impl HostSession {
         let record = CallRecord {
             tool: going.tool.clone(),
             docs: going.docs.clone(),
-            digest: digest(&arguments),
-            shape: shape(&arguments),
+            digest: taken.digest,
+            shape: taken.shape,
             ok: !result.is_error(),
             code,
             summary,
             duration,
             version: result.version,
-            arguments: self
-                .host
-                .settings
-                .log_arguments
-                .then(|| arguments.as_object().cloned())
-                .flatten(),
+            arguments: taken.arguments,
             roles: (roles != self.roles()).then(|| roles.roles().iter().map(|r| r.as_str().to_owned()).collect()),
             context: how.context.clone().filter(|c| !c.is_empty()),
             panic: result.app.panic.clone(),
@@ -844,6 +850,21 @@ fn ops_read(mut arguments: Value) -> Value {
         }
     }
     arguments
+}
+
+/// Whether a key or a string anywhere in `map` holds `text`: as whether the map's JSON text
+/// holds it, where `text` has no character JSON escapes and does not start or end with a
+/// quote (outside strings, JSON text has no two braces in a row), without writing the text.
+fn holds_text(map: &Map<String, Value>, text: &str) -> bool {
+    fn holds(value: &Value, text: &str) -> bool {
+        match value {
+            Value::String(s) => s.contains(text),
+            Value::Array(items) => items.iter().any(|item| holds(item, text)),
+            Value::Object(map) => holds_text(map, text),
+            Value::Number(_) | Value::Bool(_) | Value::Null => false,
+        }
+    }
+    map.iter().any(|(key, value)| key.contains(text) || holds(value, text))
 }
 
 /// A caller's context as the session's caller key: its JSON, keys sorted.
@@ -932,4 +953,28 @@ fn kept_names(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// The `{{` test walks the arguments and answers as their JSON text did (phase 5, A1).
+    #[test]
+    fn text_in_the_arguments_is_found_as_in_their_json() {
+        let cases = [
+            json!({}),
+            json!({"text": "Hello {{name}}"}),
+            json!({"{{key": 1}),
+            json!({"rows": [[{"text": "a"}, {"text": "{"}], [{"text": "{{"}]]}),
+            json!({"nested": {"a": {"b": [{}, {"c": "x{"}, "{y"]}}}),
+            json!({"quote": "{\"{", "n": 1.5, "b": true, "z": null}),
+            json!({"obj": {}, "arr": [{}], "deep": [[{}]]}),
+        ];
+        for value in &cases {
+            let map = value.as_object().unwrap();
+            assert_eq!(holds_text(map, "{{"), value.to_string().contains("{{"), "{value}");
+        }
+    }
 }

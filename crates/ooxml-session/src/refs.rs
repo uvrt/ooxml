@@ -238,10 +238,6 @@ pub struct CallRefs {
     caller: Option<RefOwner>,
 }
 
-/// A ref resolved by [`CallRefs`]: the value, and the note of a camelCase use read as its
-/// ref, to be the call's warning.
-pub type Resolved = (Value, Vec<String>);
-
 impl CallRefs {
     /// A call made by `caller` (`None`: no caller context).
     #[must_use]
@@ -380,25 +376,24 @@ impl CallRefs {
         }
     }
 
-    /// `arguments` with every `$name` on the paths a tool declares as refs (`paths`,
-    /// `items[].target`) of `doc` replaced by its address, and the notes of the camelCase
-    /// uses read as refs (`_with_refs`).
+    /// Every `$name` on the paths a tool declares as refs (`paths`, `items[].target`) of
+    /// `doc` in `arguments` replaced by its address, in place; the notes of the camelCase
+    /// uses read as refs (`_with_refs`). A refusal may leave `arguments` part resolved.
     ///
     /// # Errors
     /// The first value's refusal ([`CallRefs::resolve_value`]).
     pub fn resolve_declared(
         &self,
-        arguments: &Value,
+        arguments: &mut Value,
         paths: &[String],
         doc: &str,
         table: Option<&RefTable>,
         retry: &TryCall,
-    ) -> Result<Resolved, ToolError> {
+    ) -> Result<Vec<String>, ToolError> {
         let mut notes = Vec::new();
-        let mut out = arguments.clone();
-        let mut resolve = |value: &Value, field: &str| -> Result<Value, ToolError> {
+        let mut resolve = |value: &mut Value, field: &str| -> Result<(), ToolError> {
             let Value::String(text) = value else {
-                return Ok(value.clone());
+                return Ok(());
             };
             // a span's ends, each resolved as a handler resolves a ref (docx-agent's `refs`)
             if let (Some((first, last)), true) = (text.split_once(".."), text.contains('$')) {
@@ -412,17 +407,19 @@ impl CallRefs {
                     Ok(address)
                 };
                 let (first, last) = (end(first)?, end(last)?);
-                return Ok(Value::String(format!("{first}..{last}")));
+                *text = format!("{first}..{last}");
+                return Ok(());
             }
             let (resolved, note) = self.resolve_value(text, doc, table, field, retry)?;
             notes.extend(note);
-            Ok(Value::String(resolved))
+            *text = resolved;
+            Ok(())
         };
         for path in paths {
             let parts: Vec<&str> = path.split('.').collect();
-            out = walk(&out, &parts, "", &mut resolve)?;
+            walk(arguments, &parts, "", &mut resolve)?;
         }
-        Ok((out, notes))
+        Ok(notes)
     }
 
     /// `value` with a leading `$name` replaced by its address, as a handler resolves one
@@ -568,7 +565,7 @@ impl CallRefs {
     /// The ownership refusal.
     pub fn own_first(
         &mut self,
-        arguments: &Value,
+        map: &Map<String, Value>,
         doc: &str,
         table: Option<&RefTable>,
         retry: &TryCall,
@@ -576,9 +573,6 @@ impl CallRefs {
         if self.caller.is_none() {
             return Ok(());
         }
-        let Some(map) = arguments.as_object() else {
-            return Ok(());
-        };
         let mut names: Vec<&Value> = map.get("ref").into_iter().collect();
         for value in map.values() {
             if let Value::Array(items) = value {
@@ -655,52 +649,46 @@ fn way_out(options: Vec<String>, retry: &TryCall) -> WayOut {
     WayOut::names(options).unwrap_or_else(|| WayOut::call(retry.clone()))
 }
 
-/// `node` with `resolve(value, field)` applied at the argument path `parts`
+/// `resolve(value, field)` applied in place at the argument path `parts` of `node`
 /// (`items[].target` split at the dots), each value named by where it is (`_walk`).
 fn walk(
-    node: &Value,
+    node: &mut Value,
     parts: &[&str],
     field: &str,
-    resolve: &mut dyn FnMut(&Value, &str) -> Result<Value, ToolError>,
-) -> Result<Value, ToolError> {
+    resolve: &mut dyn FnMut(&mut Value, &str) -> Result<(), ToolError>,
+) -> Result<(), ToolError> {
     let Some((part, rest)) = parts.split_first() else {
         return match node {
-            Value::Array(items) => items
-                .iter()
-                .enumerate()
-                .map(|(i, item)| resolve(item, &format!("{field}[{i}]")))
-                .collect::<Result<Vec<_>, _>>()
-                .map(Value::Array),
+            Value::Array(items) => {
+                for (i, item) in items.iter_mut().enumerate() {
+                    resolve(item, &format!("{field}[{i}]"))?;
+                }
+                Ok(())
+            }
             other => resolve(other, field),
         };
     };
     let (name, many) = part.strip_suffix("[]").map_or((*part, false), |n| (n, true));
-    let Some(value) = node.as_object().and_then(|map| map.get(name)) else {
-        return Ok(node.clone());
+    let Some(value) = node.as_object_mut().and_then(|map| map.get_mut(name)) else {
+        return Ok(());
     };
     let path = if field.is_empty() {
         name.to_owned()
     } else {
         format!("{field}.{name}")
     };
-    let walked = match value {
-        Value::Array(items) if many => Value::Array(
-            items
-                .iter()
-                .enumerate()
-                .map(|(i, item)| {
-                    let at = format!("{path}[{i}]");
-                    if rest.is_empty() {
-                        resolve(item, &at)
-                    } else {
-                        walk(item, rest, &at, resolve)
-                    }
-                })
-                .collect::<Result<_, _>>()?,
-        ),
-        _ => walk(value, rest, &path, resolve)?,
-    };
-    let mut map = node.as_object().cloned().unwrap_or_default();
-    map.insert(name.to_owned(), walked);
-    Ok(Value::Object(map))
+    match value {
+        Value::Array(items) if many => {
+            for (i, item) in items.iter_mut().enumerate() {
+                let at = format!("{path}[{i}]");
+                if rest.is_empty() {
+                    resolve(item, &at)?;
+                } else {
+                    walk(item, rest, &at, resolve)?;
+                }
+            }
+            Ok(())
+        }
+        _ => walk(value, rest, &path, resolve),
+    }
 }

@@ -682,12 +682,12 @@ impl HostSession {
             let Some(entry) = self.host.catalogue.get(&planned.tool) else {
                 continue;
             };
-            let retry = TryCall {
+            let retry = Arc::new(TryCall {
                 tool: planned.tool.clone(),
                 arguments: planned.arguments.clone(),
                 fill: Vec::new(),
-            };
-            let mut going = Going::new(&planned.tool, Value::Object(planned.arguments.clone()));
+            });
+            let mut going = Going::new(&planned.tool);
             going.date.clone_from(&run.date);
             let result = self.run_format(entry, planned.arguments.clone(), run.caller, &mut going, &retry);
             attempt.warnings.extend(
@@ -828,11 +828,11 @@ impl Run<'_> {
         let Some(entry) = host.host.catalogue.get(&planned.tool) else {
             return OpRan::Failed;
         };
-        let retry = TryCall {
+        let retry = Arc::new(TryCall {
             tool: planned.tool.clone(),
             arguments: planned.arguments.clone(),
             fill: Vec::new(),
-        };
+        });
         let doc = planned.docs.first().cloned().unwrap_or_default();
         let id = DocId::parse(&doc);
         // a document not open, or opened after the batch began
@@ -918,7 +918,7 @@ impl Run<'_> {
         refs: &mut CallRefs,
         datasets: &mut CallDatasets,
         txn: Option<&dyn OpTxn>,
-        retry: &TryCall,
+        retry: &Arc<TryCall>,
     ) -> Result<OpRun, Failed> {
         let host = self.host;
         let mut arguments = planned.arguments.clone();

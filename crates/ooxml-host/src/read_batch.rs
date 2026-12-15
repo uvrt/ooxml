@@ -17,6 +17,7 @@ use ooxml_session::{DocId, READ_BATCH};
 use ooxml_tools::roles::RoleSet;
 use ooxml_tools::{compact, Done, Failure, Outcome, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use serde_json::{json, Map, Value};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// What the reply needs besides its ops' answers, in characters.
@@ -151,12 +152,12 @@ impl HostSession {
         let catalogue = &self.host.catalogue;
         let given = op.get("tool").and_then(Value::as_str).unwrap_or("");
         let arguments = op.get("arguments").cloned().unwrap_or_else(|| json!({}));
-        let retry = TryCall {
+        let retry = Arc::new(TryCall {
             tool: given.to_owned(),
             arguments: arguments.as_object().cloned().unwrap_or_default(),
             fill: Vec::new(),
-        };
-        let mut going = Going::new(given, arguments.clone());
+        });
+        let mut going = Going::new(given);
         let name = catalogue.tool_named(given, &mut going.notes, true);
         let failed = |error: ToolError, notes: Vec<String>| {
             let mut result = ToolResult::failed(error);
@@ -173,7 +174,7 @@ impl HostSession {
         };
         let paged = entry.spec.arguments.property("cursor").is_some();
         let refused = |message: String, options: Vec<String>| {
-            let way_out = WayOut::names(options).unwrap_or_else(|| WayOut::call(retry.clone()));
+            let way_out = WayOut::names(options).unwrap_or_else(|| WayOut::call(TryCall::clone(&retry)));
             ToolError::refusal(Refusal::InvalidArguments, message, way_out).at("tool")
         };
         if !entry.runs_in(READ_BATCH) {
@@ -208,7 +209,8 @@ impl HostSession {
             let error = ToolError::refusal(
                 Refusal::Refused,
                 message,
-                WayOut::names(["batch".to_owned(), name.clone()]).unwrap_or_else(|| WayOut::call(retry.clone())),
+                WayOut::names(["batch".to_owned(), name.clone()])
+                    .unwrap_or_else(|| WayOut::call(TryCall::clone(&retry))),
             )
             .at("tool");
             return (failed(error, going.notes), name, paged, Vec::new());

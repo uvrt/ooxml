@@ -18,13 +18,15 @@ use ooxml_store::OpTxn;
 use ooxml_tools::{Accepted, Refusal, ToolError, ToolResult, ToolSpec, WayOut};
 use serde_json::{Map, Value};
 use std::any::Any;
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
 
-/// A call's tool and its arguments as meant.
-type Found = (Arc<dyn ooxml_tools::Tool>, Map<String, Value>);
+/// A call's tool and its arguments as meant: those the host took as meant, borrowed as
+/// given, unless a field is ignored for the document's kind.
+type Found<'a> = (Arc<dyn ooxml_tools::Tool>, Cow<'a, Map<String, Value>>);
 
 /// The versions a batch reads, by document.
 pub(crate) type Pinned = BTreeMap<DocId, Opened>;
@@ -216,11 +218,11 @@ impl Session {
         let date = context.date.clone().unwrap_or_else(|| self.date());
         let mut state = CallState::new(pinned, date, accepted, txn);
         // a panic in the handler is the call's internal failure (crate::panics), never the host's
-        let retry = arguments.clone();
-        let run = AssertUnwindSafe(|| self.dispatch(name, arguments, context, &cancel, &mut state));
+        // (the arguments borrowed by the run, so a panic's reply gives them as they came)
+        let run = AssertUnwindSafe(|| self.dispatch(name, &arguments, context, &cancel, &mut state));
         let mut result = catch_unwind(run).unwrap_or_else(|panic| {
             let changed = state.made.get_mut().unwrap_or_else(PoisonError::into_inner).is_some();
-            self.panicked(name, retry, &*panic, changed)
+            self.panicked(name, arguments, &*panic, changed)
         });
         if let ooxml_tools::Outcome::Failed(error) = &result.outcome {
             self.counts.failed(name, error);
@@ -310,7 +312,7 @@ impl Session {
     fn dispatch(
         &self,
         name: &str,
-        arguments: Value,
+        arguments: &Value,
         context: &CallContext,
         cancel: &CallCancel<'_>,
         state: &mut CallState<'_>,
@@ -333,23 +335,23 @@ impl Session {
 
     /// The tool a call names, its arguments as meant, and the document it reads (kept in
     /// `state`).
-    fn found(
+    fn found<'a>(
         &self,
         name: &str,
-        arguments: Value,
+        arguments: &'a Value,
         cancel: &dyn Cancel,
         state: &mut CallState<'_>,
-    ) -> Result<Found, ToolError> {
+    ) -> Result<Found<'a>, ToolError> {
         cancel.check().map_err(|e| SessionError::from(e).to_tool_error())?;
         let spec = self.spec_named(name)?;
-        let Accepted { mut arguments, notes } = match arguments {
-            Value::Object(arguments) if state.accepted => Accepted {
-                arguments,
-                notes: Vec::new(),
-            },
-            arguments => spec.accept(arguments)?,
+        let mut arguments = match arguments {
+            Value::Object(arguments) if state.accepted => Cow::Borrowed(arguments),
+            arguments => {
+                let Accepted { arguments, notes } = spec.accept(arguments.clone())?;
+                state.warnings.extend(notes);
+                Cow::Owned(arguments)
+            }
         };
-        state.warnings.extend(notes);
         let (named, doc) = self.document_of(spec, &arguments, state.pinned.as_deref_mut())?;
         state.others = self.others_of(spec, &arguments, &doc.id, state.pinned.as_deref_mut())?;
         state.named = named;
@@ -357,9 +359,10 @@ impl Session {
             .registry
             .get(name, doc.kind)
             .ok_or_else(|| self.not_served(name, doc.kind))?;
-        state
-            .warnings
-            .extend(spec.ignored_for(Some(doc.kind.as_str()), &mut arguments));
+        let kind = Some(doc.kind.as_str());
+        if spec.ignores(kind, &arguments) {
+            state.warnings.extend(spec.ignored_for(kind, arguments.to_mut()));
+        }
         state.opened = Some(doc);
         Ok((Arc::clone(tool), arguments))
     }
