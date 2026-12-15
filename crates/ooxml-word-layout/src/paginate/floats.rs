@@ -271,17 +271,15 @@ impl PageContext<'_> {
         out
     }
 
-    /// A floating table as text wraps beside it on its page (`table_wrap`), positioned
-    /// against the top of the paragraph after it (`top.paragraph_top`): its box -- its
-    /// outer grid lines and its edges past them, from its top to below its bottom border --
-    /// widened by `topFromText` and `bottomFromText` and, across, by `leftFromText` and
+    /// A floating table as text wraps beside it on its page (`table_wrap`): its part there
+    /// as the scan placed it (`top.top`, `top.pitch` its height) -- its outer grid lines and
+    /// its edges past them, from its top to below its bottom border -- widened by
+    /// `topFromText` and `bottomFromText` and, across, by `leftFromText` and
     /// `rightFromText`, each at least 10 twips; text goes beside it on both sides.
     fn table_wrap(&self, t: &crate::flow::TableItem, top: &Top) -> Option<Wrap> {
         let floating = t.flow.floating()?;
-        let section = self.sections.get(t.section)?;
-        let height = table_height(t, self.mode15);
+        let (y, height) = (top.top, top.pitch);
         let f = &floating.position;
-        let y = f.top(&section.props, top.paragraph_top, height);
         let least = crate::table::MIN_FROM_TEXT;
         let zero = Q::from_integer(0);
         Some(Wrap {

@@ -344,6 +344,13 @@ impl Laying<'_, '_, '_, '_> {
             }
             rows.push(row_flow(row, cells));
         }
+        if self.floating.is_some() && self.spec.mode15 {
+            // In mode 15 a floating table's row is split at the page's foot whatever
+            // `w:cantSplit` says (measured: `float-split-word.json`, `text_cant_split`).
+            for row in &mut rows {
+                row.cant_split = false;
+            }
+        }
         let merges = settle_rows(&mut rows);
         let bottom_border = rows.last().map_or(Px::ZERO, |r| edge_width(&r.cells_borders(), &[]));
         let keeps = rows.iter().map(MeasuredTable::leads_kept).collect();
