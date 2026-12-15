@@ -5,9 +5,9 @@
 //!
 //! Must not: lay out (a paragraph's page break before is its formatting, not its page).
 
-use super::py_space;
 use crate::names::{M, W};
 use crate::{EditError, Result, WordDoc};
+use ooxml_base::pystr::py_space;
 use ooxml_word_model::docx::block_facts::BlockFact;
 use ooxml_word_model::docx::cells::PartCells;
 use ooxml_word_model::docx::formatting::Formatting;

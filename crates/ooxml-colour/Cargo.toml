@@ -9,7 +9,6 @@ publish.workspace = true
 
 [dependencies]
 ooxml-base.workspace = true
-ooxml-xml.workspace = true
 thiserror.workspace = true
 
 [lints]

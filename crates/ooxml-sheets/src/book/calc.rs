@@ -20,7 +20,7 @@
 //!
 //! Must not: evaluate a formula, or decide what a caller does with a stale value.
 
-use ooxml_xml::view::py_space;
+use ooxml_base::pystr::py_space;
 use ooxml_xml::Element;
 
 /// The calculation engine of the Excel measured (16.106 Mac writes `calcId="191029"`): a

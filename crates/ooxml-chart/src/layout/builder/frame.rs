@@ -12,15 +12,17 @@ use crate::layout::consts::{
     WORD_AXIS_TITLE_INSET_PT, WORD_SHORT_PLOT_EM, WORD_SHORT_PLOT_FLOOR_PT, WORD_TITLE_BASELINE_EM,
     WORD_TITLE_BASELINE_PT, WORD_TITLE_PAD_PT,
 };
-use crate::layout::scale::{bottom_axis_intervals, py_max, radial_axis_intervals, side_axis_intervals, Scale};
+use crate::layout::scale::{bottom_axis_intervals, radial_axis_intervals, side_axis_intervals, Scale};
 use crate::layout::sources::{
     labels_shown, powerpoint_auto_title, states_colour, title_size, title_states, title_states_defaults,
     title_states_no_font, TitleProperty,
 };
-use crate::layout::text::{font_box, py_split, rotated_label_anchor, truncate_label, wrap_label, ChartFont, FontBox};
+use crate::layout::text::{font_box, rotated_label_anchor, truncate_label, wrap_label, ChartFont, FontBox};
 use crate::layout::three_d::{camera, scene, Rect, Scene, SceneSpec};
 use crate::model::{Axis, ManualLayout, View3D};
 use crate::rules::{AutoTitleRule, SideLegendRule, TitleRule, TopRightLegendRule};
+use ooxml_base::pynum::py_max;
+use ooxml_base::pystr::py_split;
 use ooxml_drawingml::drawable::{Element, Fill, Geometry, Outline, Shape, Transform};
 
 /// The texts of `(value, text)` pairs.

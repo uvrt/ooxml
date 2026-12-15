@@ -13,8 +13,8 @@
 //! Must not: change the document, or keep anything between calls (what the file had is the
 //! opened version's, read on demand).
 
-use crate::facts::py_space;
 use crate::WordDoc;
+use ooxml_base::pystr::py_space;
 use ooxml_word_model::docx::revisions::records;
 use ooxml_word_model::docx::text::paragraph_text;
 use ooxml_word_model::docx::Docx;

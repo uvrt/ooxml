@@ -15,6 +15,7 @@ use super::{transform_of, ClipChoice, Player, Run};
 use crate::dc::{self, Brush, Pen, BLACK, WHITE};
 use crate::error::Halt;
 use crate::pymath::fsum;
+use ooxml_base::pynum::py_max;
 use ooxml_scene::svg::write_node;
 use ooxml_scene::{
     Def, Figure, Fill, Image, ImageData, LineCap, LineJoin, Matrix, Node, Paint, Path, PathData, ResourceId,
@@ -90,15 +91,6 @@ pub(crate) fn dashes_for_caps(dashes: Vec<f64>, width: f64, inside: bool) -> Vec
         out = [out.clone(), out].concat();
     }
     out
-}
-
-/// `max(a, b)` as the reference picks: `a` unless `b` is greater.
-pub(crate) fn py_max(a: f64, b: f64) -> f64 {
-    if b > a {
-        b
-    } else {
-        a
-    }
 }
 
 impl Player<'_> {

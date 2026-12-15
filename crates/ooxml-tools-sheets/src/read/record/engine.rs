@@ -32,6 +32,7 @@
 //! Must not: change the workbook; name a value in a message.
 
 use ooxml_base::pyfmt::{repr_float, repr_str};
+use ooxml_base::pystr::py_space;
 use ooxml_base::pystr::{casefold, decimal_value, is_decimal};
 use ooxml_sheets::address::{Column, Row};
 use ooxml_sheets::cells::CellData;
@@ -39,7 +40,6 @@ use ooxml_sheets::source::{Region, SourceRows};
 use ooxml_tools::datasets::{Cache, Dataset, DatasetError};
 use ooxml_tools::keys::{loose_key, Run};
 use ooxml_tools::sources::Cell;
-use ooxml_tools::written::py_space;
 use serde_json::{json, Map, Value};
 use std::cell::OnceCell;
 use std::collections::HashMap;

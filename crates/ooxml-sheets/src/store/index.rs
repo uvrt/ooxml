@@ -16,7 +16,7 @@ use crate::items::is_tag;
 use crate::read::sheet::{Place, Walk};
 use crate::SheetsError;
 use crate::SML_NS;
-use ooxml_xml::view::py_int;
+use ooxml_base::pystr::py_int;
 use ooxml_xml::{resume, scan_text, Element, Limits, Mark, PartText, Scan, Token, XmlError};
 use std::sync::Arc;
 

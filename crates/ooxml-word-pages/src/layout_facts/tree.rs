@@ -8,6 +8,7 @@
 //! Must not: read the layout.
 
 use crate::line_text::TableRow;
+use ooxml_base::pystr::py_strip;
 use ooxml_word_model::docx::{Docx, StoryPart, VersionNames};
 use ooxml_word_model::ids::{Anchor, BlockKey, BlockKind as KeyKind, Entry, PartIds, StoryIx, Sub};
 use ooxml_xml::{Element, Node};
@@ -366,14 +367,4 @@ pub(crate) fn stripped_text(element: &Arc<Element>) -> String {
         .map(|e| e.text_content())
         .collect();
     py_strip(&joined).to_owned()
-}
-
-/// White space as Python's `str.isspace` says it.
-pub(crate) fn py_space(c: char) -> bool {
-    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
-}
-
-/// `text` stripped of Python's white space at both ends.
-pub(crate) fn py_strip(text: &str) -> &str {
-    text.trim_matches(py_space)
 }

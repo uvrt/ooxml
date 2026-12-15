@@ -19,10 +19,10 @@ use crate::policy::Allowed;
 use crate::write::after_cells_removed;
 use crate::{SheetsError, Workbook};
 use ooxml_base::pystr::casefold;
+use ooxml_base::pystr::py_int;
 use ooxml_opc::release::release;
 use ooxml_opc::Package;
 use ooxml_xml::owned::Owned;
-use ooxml_xml::view::py_int;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 

@@ -17,7 +17,9 @@ pub mod drawing;
 pub mod layout;
 
 use crate::read::text::paragraph_text;
-use ooxml_xml::view::{attr, child, children, py_flat as flat, py_int};
+use ooxml_base::pystr::py_flat as flat;
+use ooxml_base::pystr::py_int;
+use ooxml_xml::view::{attr, child, children};
 use ooxml_xml::Element;
 use std::collections::{HashMap, HashSet};
 

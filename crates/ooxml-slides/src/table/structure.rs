@@ -13,8 +13,9 @@
 //! layout's), or find the frame that holds the table.
 
 use super::{regions, Region};
+use ooxml_base::pystr::{py_int, py_space};
 use ooxml_xml::owned::Owned;
-use ooxml_xml::view::{attr, local, py_int, py_space};
+use ooxml_xml::view::{attr, local};
 use ooxml_xml::{Element, Node, QName};
 use std::sync::Arc;
 

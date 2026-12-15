@@ -9,8 +9,8 @@ use super::{is_true, or, or_str};
 use crate::guides::{arc_segments, evaluate_guides, py_words, resolve_value, Variables};
 use crate::pyfmt::coordinate;
 use crate::source::{CustomPath, Geometry, GeometrySpec, SpecCommand, SpecPath, Xfrm};
+use ooxml_base::pystr::py_float;
 use ooxml_schema::a;
-use ooxml_xml::view::py_float;
 
 /// `a:xfrm` (and kin) as a transform; `None` unless its offset and extent are both stated.
 pub fn xfrm(xfrm: Option<a::Xfrm<'_>>) -> Option<Xfrm> {

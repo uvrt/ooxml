@@ -7,6 +7,7 @@
 
 use crate::ids::{MC, W};
 use crate::view::View;
+use ooxml_base::pystr::py_space;
 use ooxml_xml::{Element, Node};
 
 /// Math (`m:oMath`, an inline object).
@@ -304,10 +305,4 @@ fn symbol(node: &Element) -> char {
 #[must_use]
 pub fn leading_text(element: &Element) -> String {
     element.children().iter().map_while(Node::as_text).collect()
-}
-
-/// White space as Python's `str.isspace` says it (Rust's `White_Space` and the four
-/// information separators).
-fn py_space(c: char) -> bool {
-    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
 }

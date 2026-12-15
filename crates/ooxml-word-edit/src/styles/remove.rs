@@ -127,11 +127,11 @@ fn repoint(sink: &mut EditSink<'_, '_>, id: &str, target: &str) -> Result<()> {
 
 /// Whether `name` is one of the sheet's latent (built-in, undefined) styles (`latent`).
 fn latent(root: &Element, name: &str) -> bool {
-    let wanted = ooxml_word_model::docx::casefold(name);
+    let wanted = ooxml_base::pystr::casefold(name);
     root.find(Some(W), "latentStyles").is_some_and(|l| {
         l.child_elements().any(|e| {
             e.name().is(Some(W), "lsdException")
-                && ooxml_word_model::docx::casefold(e.attribute(Some(W), "name").unwrap_or("")) == wanted
+                && ooxml_base::pystr::casefold(e.attribute(Some(W), "name").unwrap_or("")) == wanted
         })
     })
 }

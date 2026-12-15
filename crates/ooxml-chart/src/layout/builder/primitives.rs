@@ -8,11 +8,12 @@
 use super::Builder;
 use crate::layout::consts::{DEFAULT_AXIS_COLOR, DEFAULT_AXIS_LINE_EMU, EMU_PER_POINT, OFFICE_2007_AXIS_COLOR};
 use crate::layout::paths::{path_commands, ring_path, translate_path, Point};
-use crate::layout::scale::{py_max, py_min, Scale};
+use crate::layout::scale::Scale;
 use crate::layout::text::{ChartFont, FontBox};
 use crate::layout::three_d::Rect;
 use crate::pyfmt::fixed;
 use crate::rules::FirstBaseline;
+use ooxml_base::pynum::{py_max, py_min};
 use ooxml_drawingml::drawable::{
     BodyProperties, Colour, Connector, CustomPath, Element, Fill, Geometry, Outline, Paragraph, ParagraphProperties,
     RunProperties, Shape, TextBody, TextRun, Transform,

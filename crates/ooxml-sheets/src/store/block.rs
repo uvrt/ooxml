@@ -14,7 +14,7 @@ use crate::items::is_tag;
 use crate::read::stream::lead;
 use crate::store::RowEntry;
 use crate::SML_NS;
-use ooxml_xml::view::py_int;
+use ooxml_base::pystr::py_int;
 use ooxml_xml::{Scan, Tag, Token, XmlError};
 
 /// A cell's kind, from its `t` (no `t`, an empty one or one 0.1 does not name: a number).

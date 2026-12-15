@@ -541,7 +541,7 @@ impl WorkbookWriter {
                 ));
             }
         }
-        let wanted = ooxml_base::pystr::casefold(name.trim_matches(ooxml_xml::view::py_space));
+        let wanted = ooxml_base::pystr::casefold(name.trim_matches(ooxml_base::pystr::py_space));
         if !wanted.is_empty() {
             if let Some((_, xf, _)) = found.iter().find(|(s, _, _)| ooxml_base::pystr::casefold(s) == wanted) {
                 return Ok(Ok(*xf));
@@ -596,7 +596,7 @@ fn canonical(node: &Element) -> String {
     format!(
         "({:?},{attributes:?},{:?},[{}])",
         node.name().local(),
-        text.trim_matches(ooxml_xml::view::py_space),
+        text.trim_matches(ooxml_base::pystr::py_space),
         children.join(",")
     )
 }
@@ -880,7 +880,7 @@ fn with_alignment(root: &Element, xf: &Element, spec: &FormatSpec) -> Element {
 fn on(value: Option<&str>, default: bool) -> bool {
     value.map_or(default, |v| {
         matches!(
-            v.trim_matches(ooxml_xml::view::py_space).to_lowercase().as_str(),
+            v.trim_matches(ooxml_base::pystr::py_space).to_lowercase().as_str(),
             "1" | "true"
         )
     })
@@ -942,7 +942,7 @@ fn apply_style(sheet: &StyleSheet, xf: &Element, style: u32) -> Option<Element> 
             .attribute(None, &format!("apply{}", aspect.name()))
             .unwrap_or("1");
         if matches!(
-            flag.trim_matches(ooxml_xml::view::py_space).to_lowercase().as_str(),
+            flag.trim_matches(ooxml_base::pystr::py_space).to_lowercase().as_str(),
             "0" | "false"
         ) {
             continue; // the style leaves it out

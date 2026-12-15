@@ -10,9 +10,9 @@
 //! Must not: read a deck.
 
 use ooxml_base::pyfmt::repr_str;
+use ooxml_base::pystr::py_space;
 use ooxml_base::pystr::{is_decimal, is_word};
 use ooxml_markdown::{parse_inline, Dialect, Kind, Token, Value};
-use ooxml_xml::view::py_space;
 
 /// The marks text may carry, in 0.1's order (`MARKS`): strike, strong, em, code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

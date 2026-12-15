@@ -8,6 +8,7 @@
 
 use super::int_of;
 use crate::model::MAX_CACHE_POINTS;
+use ooxml_base::pystr::py_strip;
 use ooxml_xml::view::{attr_num, child, children, text};
 use ooxml_xml::Element;
 
@@ -16,11 +17,6 @@ type Numbers = Vec<Option<f64>>;
 
 /// Each point's own format code.
 type Codes = Vec<Option<String>>;
-
-/// Python's `str.strip()`: Unicode white space and the four information separators.
-pub(crate) fn py_strip(value: &str) -> &str {
-    value.trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
-}
 
 /// `int_attr(node, name)`.
 fn int_attr(node: &Element, name: &str) -> Option<i64> {
@@ -78,7 +74,7 @@ pub(super) fn numeric_points(reference: Option<&Element>) -> (Vec<Option<f64>>, 
     for point in children(cache, "pt") {
         let Some(index) = slot(point, count) else { continue };
         let raw = child(point, "v").map(text).unwrap_or_default();
-        let value = ooxml_xml::view::py_float(py_strip(&raw)).filter(|v| v.is_finite());
+        let value = ooxml_base::pystr::py_float(py_strip(&raw)).filter(|v| v.is_finite());
         if let (Some(value), Some(cell)) = (value, values.get_mut(index)) {
             *cell = Some(value);
         }

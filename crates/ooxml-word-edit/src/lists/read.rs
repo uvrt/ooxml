@@ -7,9 +7,10 @@
 //! Must not: write.
 
 use crate::names::W;
+use ooxml_base::pystr::py_int;
 use ooxml_word_model::docx::numbering::{membership, Lists, Membership};
 use ooxml_word_model::docx::{find_path, Docx, StoryPart};
-use ooxml_word_model::xmlread::{py_int, twips};
+use ooxml_word_model::xmlread::twips;
 use ooxml_xml::Element;
 use std::sync::Arc;
 

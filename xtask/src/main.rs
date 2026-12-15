@@ -5,10 +5,13 @@
 //!   when a checked-in file differs.
 //! - `check-layers`: fail on a dependency that goes sideways or upward against the layer
 //!   map, or a crate the map does not place ([`layers`]).
+//! - `check-helpers`: fail on a private copy of a Python-behaviour helper ooxml-base keeps
+//!   ([`helpers`]).
 //!
 //! Must not: depend on a crate it generates code for (it builds before them).
 
 mod codegen;
+mod helpers;
 mod layers;
 mod orders;
 
@@ -44,7 +47,14 @@ fn main() -> ExitCode {
                 Err(format!("the layers do not hold:\n  {}", problems.join("\n  ")))
             }
         }),
-        _ => Err("usage: cargo xtask codegen [--check] | cargo xtask check-layers".into()),
+        Some("check-helpers") => helpers::run(&root()).and_then(|copies| {
+            if copies.is_empty() {
+                Ok(())
+            } else {
+                Err(format!("helpers copied outside ooxml-base:\n  {}", copies.join("\n  ")))
+            }
+        }),
+        _ => Err("usage: cargo xtask codegen [--check] | cargo xtask check-layers | cargo xtask check-helpers".into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -71,6 +81,29 @@ mod tests {
     fn the_layers_hold() {
         let problems = super::layers::run(&super::root()).unwrap();
         assert!(problems.is_empty(), "{problems:#?}");
+    }
+
+    /// No crate keeps its own copy of a helper ooxml-base keeps (`cargo test` runs this in
+    /// CI, as `cargo xtask check-helpers` would).
+    #[test]
+    fn copied_helpers_live_in_ooxml_base() {
+        let copies = super::helpers::run(&super::root()).unwrap();
+        assert!(copies.is_empty(), "{copies:#?}");
+    }
+
+    #[test]
+    fn a_planted_copy_is_found() {
+        use super::helpers::copies;
+        let planted = "use x::y;\n\n/// Python's casefold.\nfn casefold(t: &str) -> String {\n    t.to_lowercase()\n}\n\
+            pub(crate) fn py_space(c: char) -> bool {\n    c.is_whitespace()\n}\n    pub fn py_max(a: f64, b: f64) -> f64 { a }\n";
+        let found: Vec<_> = copies(planted)
+            .into_iter()
+            .map(|(line, name, _)| (line, name))
+            .collect();
+        assert_eq!(found, [(4, "casefold"), (7, "py_space"), (10, "py_max")]);
+        // a call, a longer name, a name in a comment or string: no copy
+        let fine = "let a = casefold(x);\nfn casefold_all() {}\n// fn py_space(c)\nlet s = \"fn py_min\";\nfn py_strip_end() {}\n";
+        assert!(copies(fine).is_empty());
     }
 
     #[test]

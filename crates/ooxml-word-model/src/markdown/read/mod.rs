@@ -120,7 +120,7 @@ impl<'a> Reader<'a> {
             }
             let Some(node) = self.docx.style(&id) else { break };
             if let Some(stated) = find_path(node, &["pPr", "outlineLvl"]) {
-                level = stated.attribute(Some(W), "val").and_then(crate::xmlread::py_int);
+                level = stated.attribute(Some(W), "val").and_then(ooxml_base::pystr::py_int);
                 break;
             }
             current = child_val(node, "basedOn").map(str::to_owned);
@@ -136,7 +136,7 @@ impl<'a> Reader<'a> {
         if let Some(direct) = find_path(paragraph, &["pPr", "outlineLvl"]) {
             let value = direct
                 .attribute(Some(W), "val")
-                .and_then(crate::xmlread::py_int)
+                .and_then(ooxml_base::pystr::py_int)
                 .unwrap_or(9);
             return (0..=8).contains(&value).then_some(value + 1);
         }

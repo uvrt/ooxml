@@ -10,7 +10,7 @@ use super::{shared, SheetEdit};
 use crate::items::{child, is, leading_text};
 use crate::sheet::read_cell;
 use crate::{Cell, SheetsError, Value};
-use ooxml_xml::view::py_int;
+use ooxml_base::pystr::py_int;
 
 /// What a cell holds: its type, its value (a formula's cached one), its formula.
 #[derive(Debug, Clone, PartialEq, Default)]

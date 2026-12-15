@@ -19,7 +19,7 @@ use super::super::query::Count;
 use super::pass::{counted, Read};
 use super::plan::{DeriveError, Stop};
 use super::rows::{item_text, RowsTable, MAX_HELD};
-use ooxml_xml::view::py_space;
+use ooxml_base::pystr::py_space;
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
 

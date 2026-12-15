@@ -52,7 +52,7 @@ pub(super) type Grid = Vec<Vec<Option<Cell>>>;
 
 /// White space runs as one space, none at the ends (`_norm`).
 pub(super) fn norm(text: &str) -> String {
-    text.split(crate::written::py_space)
+    text.split(ooxml_base::pystr::py_space)
         .filter(|w| !w.is_empty())
         .collect::<Vec<_>>()
         .join(" ")

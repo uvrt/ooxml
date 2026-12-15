@@ -17,7 +17,7 @@ mod package;
 mod summary;
 pub use summary::summary;
 
-pub(crate) use document::{py_space, short};
+pub(crate) use document::short;
 
 use crate::version::Version;
 use ooxml_base::{BaseError, Cancel};

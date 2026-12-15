@@ -5,8 +5,9 @@
 //!
 //! Must not: parse a scale's argument or choose a value's step (the host does).
 
-use crate::written::py_space;
-use ooxml_word_model::docx::casefold;
+use ooxml_base::pystr::casefold;
+use ooxml_base::pystr::py_space;
+use ooxml_base::pystr::py_strip;
 
 /// One step of a scale, as a read of values needs it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,11 +42,6 @@ fn folded(text: &str) -> String {
             .collect::<Vec<_>>()
             .join(" "),
     )
-}
-
-/// Python's `str.strip()`.
-pub(crate) fn py_strip(text: &str) -> &str {
-    text.trim_matches(py_space)
 }
 
 impl ReadScale {

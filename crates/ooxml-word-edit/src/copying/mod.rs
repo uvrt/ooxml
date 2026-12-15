@@ -264,7 +264,7 @@ impl CopyBlocks {
             names: self
                 .style_map
                 .iter()
-                .map(|(from, to)| (ooxml_word_model::docx::casefold(from), to.clone()))
+                .map(|(from, to)| (ooxml_base::pystr::casefold(from), to.clone()))
                 .collect(),
             unmapped: self.unmapped,
             lists: self.lists,

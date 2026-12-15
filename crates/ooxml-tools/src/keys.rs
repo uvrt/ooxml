@@ -27,7 +27,7 @@ pub enum Run {
 }
 
 fn gap(c: char) -> bool {
-    crate::written::py_space(c) || INVISIBLE.contains(&c)
+    ooxml_base::pystr::py_space(c) || INVISIBLE.contains(&c)
 }
 
 /// `text`'s canonical form for loose key matching (`loose_key`): equal for two keys that

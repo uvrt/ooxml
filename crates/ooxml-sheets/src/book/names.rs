@@ -18,7 +18,7 @@ use super::strings::decode_xstring;
 use crate::address::{parse_address, quote_sheet, Address, RangeAddress};
 use crate::items::{leading_text, local};
 use ooxml_base::pystr::{casefold, is_alnum};
-use ooxml_xml::view::{py_int, py_space};
+use ooxml_base::pystr::{py_int, py_space};
 use ooxml_xml::Element;
 use std::collections::HashMap;
 

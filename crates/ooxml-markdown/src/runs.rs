@@ -24,6 +24,7 @@
 
 use crate::env::Env;
 use crate::{Dialect, Kind};
+use ooxml_base::pystr::py_space;
 
 /// Text with its marks; `code`: from a code span.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -291,11 +292,6 @@ pub fn parse_lines(text: &str) -> Vec<Line> {
         lines.pop();
     }
     lines
-}
-
-/// Whether `ch` is whitespace to Python's `str.isspace`.
-fn py_space(ch: char) -> bool {
-    ch.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&ch)
 }
 
 /// Whether `text` is empty or whitespace only, as Python's `str.strip` sees it.

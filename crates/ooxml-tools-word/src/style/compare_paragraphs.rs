@@ -82,7 +82,7 @@ pub(crate) fn described(side: &Side<'_>, paragraph: &Para) -> Map<String, Value>
     let chars: Vec<char> = text.chars().collect();
     let text = if chars.len() > TEXT_START {
         let start: String = chars.iter().take(TEXT_START).collect();
-        format!("{}\u{2026}", start.trim_end_matches(crate::describe::py_space))
+        format!("{}\u{2026}", start.trim_end_matches(ooxml_base::pystr::py_space))
     } else {
         text
     };

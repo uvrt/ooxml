@@ -9,9 +9,10 @@
 
 use super::make::Make;
 use super::ChartTree;
+use ooxml_base::pystr::py_int;
 use ooxml_schema::orders::local as schema;
 use ooxml_xml::owned::Owned;
-use ooxml_xml::view::{attr, child, children, local, py_int};
+use ooxml_xml::view::{attr, child, children, local};
 use ooxml_xml::Element;
 
 /// The gap a bar plot without `c:gapWidth` draws (`gap_width`).

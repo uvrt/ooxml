@@ -8,9 +8,9 @@
 //! Must not: read text as a number or date unasked (a reader flags it; a caller coerces).
 
 use super::serial::is_real_day;
+use ooxml_base::pystr::py_space;
 use ooxml_base::pystr::{decimal_value, is_decimal};
 use ooxml_numfmt::Locale;
-use ooxml_xml::view::py_space;
 
 /// How a reader reads text as numbers and dates (0.1's locale and reader settings).
 #[derive(Debug, Clone)]

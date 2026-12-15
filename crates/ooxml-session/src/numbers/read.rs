@@ -90,7 +90,7 @@ fn months() -> Vec<String> {
             continue;
         };
         for name in names.months.iter().chain(names.short_months.iter()) {
-            let folded = super::casefold(name).trim_end_matches('.').to_owned();
+            let folded = ooxml_base::pystr::casefold(name).trim_end_matches('.').to_owned();
             if name.chars().count() >= 3 && !found.contains(&folded) {
                 found.push(folded);
             }
@@ -370,7 +370,7 @@ fn match_at<'t>(pattern: &Regex, text: &'t str, at: usize) -> Option<fancy_regex
 /// The spans of the ignore list's phrases in `text`: each phrase found in the folded text,
 /// at the same character offsets in `text` (as Python indexes the folded text).
 fn ignored_spans(text: &str, phrases: &[String]) -> Vec<(usize, usize)> {
-    let folded = super::casefold(text);
+    let folded = ooxml_base::pystr::casefold(text);
     let mut out = Vec::new();
     for phrase in phrases {
         let mut from = 0;
@@ -520,7 +520,9 @@ fn read_after(
     let mut scale = None;
     if percent.is_none() {
         if let Some(found) = match_at(&patterns.scale, text, digits.1) {
-            let word = found.get(1).map_or(String::new(), |w| super::casefold(w.as_str()));
+            let word = found
+                .get(1)
+                .map_or(String::new(), |w| ooxml_base::pystr::casefold(w.as_str()));
             scale = SCALES.iter().find(|(w, _)| *w == word).map(|(_, factor)| *factor);
             stop = digits.1 + found.get(0).map_or(0, |m| m.end());
         }
@@ -576,7 +578,7 @@ pub fn shown(code: Option<&str>) -> Option<(usize, bool, u64)> {
     let code = code.filter(|c| !c.is_empty())?;
     let section = code.split(';').next().unwrap_or_default();
     let plain = plain_code(section);
-    let bare = super::casefold(crate::facts::py_strip(&plain));
+    let bare = ooxml_base::pystr::casefold(ooxml_base::pystr::py_strip(&plain));
     if matches!(bare.as_str(), "general" | "@" | "") || !plain.contains(['0', '#', '?']) {
         return None;
     }

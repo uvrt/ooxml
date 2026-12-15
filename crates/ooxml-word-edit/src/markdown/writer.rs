@@ -129,7 +129,7 @@ impl<'m> Writer<'m> {
         }
         if found.is_none()
             && matches!(construct, "paragraph" | "table_cell")
-            && ooxml_word_model::docx::casefold(&name) == "normal"
+            && ooxml_base::pystr::casefold(&name) == "normal"
         {
             return Ok(None);
         }
@@ -584,9 +584,7 @@ fn stated_outline_level(docx: &ooxml_word_model::docx::Docx, style: &str) -> Opt
         }
         let node = docx.style(&id)?;
         if let Some(stated) = ooxml_word_model::docx::find_path(node, &["pPr", "outlineLvl"]) {
-            return stated
-                .attribute(Some(W), "val")
-                .and_then(ooxml_word_model::xmlread::py_int);
+            return stated.attribute(Some(W), "val").and_then(ooxml_base::pystr::py_int);
         }
         current = ooxml_word_model::docx::child_val(node, "basedOn").map(str::to_owned);
     }

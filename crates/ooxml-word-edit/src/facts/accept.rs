@@ -4,9 +4,9 @@
 //!
 //! Must not: accept or reject anything (the cells are read from the table as it is).
 
-use super::py_space;
 use crate::names::W;
 use crate::{EditError, Result, WordDoc};
+use ooxml_base::pystr::py_space;
 use ooxml_word_model::docx::at_path;
 use ooxml_word_model::docx::block_facts::BlockFact;
 use ooxml_word_model::docx::formatting::Formatting;

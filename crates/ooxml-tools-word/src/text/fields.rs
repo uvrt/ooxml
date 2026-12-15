@@ -9,7 +9,8 @@
 //! Must not: read a value's source (the host's), or keep anything (the tool keeps what this
 //! finds through [`crate::written`]).
 
-use crate::written::{py_space, Written};
+use crate::written::Written;
+use ooxml_base::pystr::py_space;
 use ooxml_word_edit::{markdown_shape, Made};
 use serde_json::Value;
 use std::collections::BTreeMap;

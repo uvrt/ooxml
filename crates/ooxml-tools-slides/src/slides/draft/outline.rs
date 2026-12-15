@@ -8,9 +8,9 @@
 //! Must not: read a deck.
 
 use crate::read::markdown::{normalise, read_inline, Inline, NOTES_MARKER};
+use ooxml_base::pystr::py_space;
 use ooxml_base::pystr::{casefold, decimal_value, is_decimal};
 use ooxml_markdown::{parse_outline, Kind, Token, Value};
-use ooxml_xml::view::py_space;
 
 /// A block of the outline (0.1's normalised AST).
 #[derive(Debug, Clone, PartialEq)]

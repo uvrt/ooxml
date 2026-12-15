@@ -258,7 +258,7 @@ impl Strings {
 
     /// The `count` the table states (the cells using a shared string), where it does.
     pub(crate) fn stated_count(&self) -> Option<i64> {
-        self.root.attribute(None, "count").and_then(ooxml_xml::view::py_int)
+        self.root.attribute(None, "count").and_then(ooxml_base::pystr::py_int)
     }
 
     /// `count` (the cells using a shared string, `uses`) and `uniqueCount` (the items) where

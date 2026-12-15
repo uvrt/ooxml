@@ -12,10 +12,11 @@ use super::table_sync::{norm, Cell, Grid, Plan, Taken};
 use super::table_view::{read_look, AcceptedView, TableView};
 use crate::sources::SourceRows;
 use ooxml_base::pyfmt::repr_str;
+use ooxml_base::pystr::casefold;
 use ooxml_base::pystr::str_is_digit;
 use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};
 use ooxml_word_model::docx::tables::TableGrid;
-use ooxml_word_model::docx::{at_path, casefold, find_path, Docx};
+use ooxml_word_model::docx::{at_path, find_path, Docx};
 use ooxml_word_model::ids::W;
 use ooxml_xml::Element;
 use serde_json::json;
@@ -368,7 +369,7 @@ fn formula_row(element: &Element) -> bool {
         } else {
             None
         };
-        said.is_some_and(|s| s.trim_start_matches(crate::written::py_space).starts_with('=')) || formula_row(child)
+        said.is_some_and(|s| s.trim_start_matches(ooxml_base::pystr::py_space).starts_with('=')) || formula_row(child)
     })
 }
 

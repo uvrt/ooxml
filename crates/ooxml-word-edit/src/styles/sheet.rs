@@ -15,7 +15,7 @@ use crate::sink::EditSink;
 use crate::validate::Orders;
 use crate::work::{Id, Work};
 use crate::{EditError, Result};
-use ooxml_word_model::docx::casefold;
+use ooxml_base::pystr::casefold;
 use std::sync::Arc;
 
 /// The relationship type of the styles part.

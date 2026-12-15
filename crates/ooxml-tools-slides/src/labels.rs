@@ -6,9 +6,9 @@
 
 use crate::text::waiting_form;
 use ooxml_base::pyfmt::repr_str;
+use ooxml_base::pystr::py_flat;
 use ooxml_tools::fold::loose;
 use ooxml_tools::{Failure, ToolError, WayOut};
-use ooxml_xml::view::py_flat;
 
 /// The one of `texts` (by position) that reads `label` (0.1's `find_label`; a hit shown as
 /// `shown` gives it, the refusal of a text 0.1 could read otherwise `tool`'s): matched with its

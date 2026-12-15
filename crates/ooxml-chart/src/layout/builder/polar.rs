@@ -13,9 +13,9 @@ use crate::layout::consts::{
 };
 use crate::layout::data::ChartData;
 use crate::layout::paths::{percent_shares, tangent_point, Point};
-use crate::layout::scale::{py_max, py_min};
 use crate::layout::three_d::Rect;
 use crate::pymath;
+use ooxml_base::pynum::{py_max, py_min};
 use ooxml_drawingml::drawable::Fill;
 use ooxml_numfmt::format_number;
 use std::collections::BTreeSet;
@@ -256,7 +256,7 @@ impl<'a> Builder<'a> {
         if count == 0 {
             return BTreeSet::new();
         }
-        let kind = crate::layout::text::py_strip(self.plot.split_type.as_deref().unwrap_or(DEFAULT_OF_PIE_SPLIT));
+        let kind = ooxml_base::pystr::py_strip(self.plot.split_type.as_deref().unwrap_or(DEFAULT_OF_PIE_SPLIT));
         let position = self.plot.split_position;
         match kind {
             "cust" => self
@@ -303,7 +303,7 @@ impl<'a> Builder<'a> {
     }
 
     fn of_pie_geometry(&self, region: Rect) -> (f64, f64, f64, f64, bool) {
-        let is_bar = crate::layout::text::py_strip(self.plot.of_pie_type.as_deref().unwrap_or("pie")) == "bar";
+        let is_bar = ooxml_base::pystr::py_strip(self.plot.of_pie_type.as_deref().unwrap_or("pie")) == "bar";
         let fraction = py_max(self.plot.second_pie_size.unwrap_or(DEFAULT_SECOND_PIE_SIZE), 0.0) / 100.0;
         let gap = py_max(self.plot.gap_width.unwrap_or(DEFAULT_OF_PIE_GAP_WIDTH), 0.0) / 100.0;
         let divisor = if is_bar {

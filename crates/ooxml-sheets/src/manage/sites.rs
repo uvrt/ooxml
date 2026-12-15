@@ -13,10 +13,10 @@
 use crate::address::quote_sheet;
 use crate::items::{is, local};
 use crate::{SheetsError, Workbook, SML_NS};
+use ooxml_base::pystr::py_int;
 use ooxml_opc::release::relationship_sources;
 use ooxml_opc::Package;
 use ooxml_xml::owned::Owned;
-use ooxml_xml::view::py_int;
 use ooxml_xml::{Element, Node};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -371,7 +371,7 @@ fn sheet_sites(root: &Element, part: &str, label: &str, out: &mut Vec<Site>) {
 /// The first range of a `sqref`, `?` for none.
 fn first_of(sqref: Option<&str>) -> &str {
     sqref
-        .and_then(|s| s.split(ooxml_xml::view::py_space).find(|p| !p.is_empty()))
+        .and_then(|s| s.split(ooxml_base::pystr::py_space).find(|p| !p.is_empty()))
         .unwrap_or("?")
 }
 
@@ -389,7 +389,7 @@ fn ext_kind(ancestors: &[&Element]) -> (SiteKind, String) {
         for child in parent.child_elements() {
             if local(child) == "sqref" {
                 let text = text_of(child);
-                if let Some(first) = text.split(ooxml_xml::view::py_space).find(|p| !p.is_empty()) {
+                if let Some(first) = text.split(ooxml_base::pystr::py_space).find(|p| !p.is_empty()) {
                     place = first.to_owned();
                 }
             }

@@ -37,7 +37,7 @@ pub(crate) fn synced(
     let table = clean.as_ref().unwrap_or(root);
     let headers = match table.attribute(None, "headerRowCount") {
         None => 1,
-        Some(raw) => ooxml_xml::view::py_int(raw)
+        Some(raw) => ooxml_base::pystr::py_int(raw)
             .ok_or_else(|| SheetsError::Unsupported(format!("a table's header row count {raw:?}")))?,
     };
     let Some((at, container)) = table.children().iter().enumerate().find_map(|(i, n)| {
@@ -75,7 +75,7 @@ pub(crate) fn synced(
         };
         let own = column.attribute(None, "name").map(str::to_owned);
         let mut name = match header {
-            Some(text) if !text.trim_matches(ooxml_xml::view::py_space).is_empty() => Some(text),
+            Some(text) if !text.trim_matches(ooxml_base::pystr::py_space).is_empty() => Some(text),
             _ => own.clone().filter(|n| !n.is_empty()),
         };
         if name.as_ref().is_none_or(|n| taken.contains(&n.to_lowercase())) {

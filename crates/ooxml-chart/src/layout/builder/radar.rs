@@ -12,11 +12,12 @@ use crate::layout::consts::{
 };
 use crate::layout::data::ChartData;
 use crate::layout::paths::{rotate_past_blank, split_runs, Point};
-use crate::layout::scale::{py_max, py_min, Scale};
+use crate::layout::scale::Scale;
 use crate::layout::sources::{labels_shown, tick_marks, tick_span};
 use crate::layout::text::{wrap_to_width, ChartFont};
 use crate::layout::three_d::Rect;
 use crate::model::Axis;
+use ooxml_base::pynum::{py_max, py_min};
 use ooxml_drawingml::drawable::Fill;
 use ooxml_numfmt::format_number;
 

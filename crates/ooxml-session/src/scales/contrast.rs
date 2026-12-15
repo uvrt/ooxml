@@ -18,7 +18,7 @@ pub const TEXT_MINIMUM: f64 = 4.5;
 /// allowed; spaces around it aside).
 #[must_use]
 pub fn hex_colour(value: &str) -> Option<String> {
-    let text = crate::facts::py_strip(value);
+    let text = ooxml_base::pystr::py_strip(value);
     let digits = text.strip_prefix('#').unwrap_or(text);
     (digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_hexdigit())).then(|| digits.to_ascii_uppercase())
 }
