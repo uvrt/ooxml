@@ -119,23 +119,8 @@
              "type": "number"
             },
             "symbol": {
-             "additionalProperties": false,
-             "description": "Symbol-font character; text \"\".",
-             "properties": {
-              "char": {
-               "description": "Hex, e.g. F098.",
-               "type": "string"
-              },
-              "font": {
-               "description": "E.g. Wingdings 2.",
-               "type": "string"
-              }
-             },
-             "required": [
-              "font",
-              "char"
-             ],
-             "type": "object"
+             "description": "Symbol-font character as font and hex code, e.g. Wingdings 2 F098; text \"\".",
+             "type": "string"
             },
             "text": {
              "description": "\\v breaks the line.",

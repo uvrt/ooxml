@@ -75,23 +75,8 @@
        "type": "string"
       },
       "symbol": {
-       "additionalProperties": false,
-       "description": "Symbol-font character, before text.",
-       "properties": {
-        "char": {
-         "description": "Hex, e.g. F098.",
-         "type": "string"
-        },
-        "font": {
-         "description": "E.g. Wingdings 2.",
-         "type": "string"
-        }
-       },
-       "required": [
-        "font",
-        "char"
-       ],
-       "type": "object"
+       "description": "Symbol-font character before text, e.g. Wingdings 2 F098.",
+       "type": "string"
       },
       "text": {
        "description": "Keeps the cell's formatting.",

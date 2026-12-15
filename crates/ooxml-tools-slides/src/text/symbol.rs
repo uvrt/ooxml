@@ -1,100 +1,119 @@
-//! Owns: a symbol font's character as the deck's writing tools take it (`symbol: {font, char}`,
-//! round 66 T2; symbol-write-2026-12-15): its code read from what an agent sends
-//! ([`symbol_char`]: `F098`, `98`, `U+F098`, or the character itself), stored as Insert Symbol
-//! stores it -- the code's private-use alias U+F020-U+F0FF in a run whose `a:sym` names the face
-//! (`powerpoint/observations/symbol-font.json`: PowerPoint draws such a character in the run's
-//! symbol face and only there) -- with `charset="2"` for the symbol faces Office ships
-//! ([`symbol_face`]); a text spec's symbol runs made ready to write ([`symbol_runs`]).
+//! Owns: a symbol font's character as the deck's writing tools take it (`symbol: "Wingdings 2
+//! F098"`, round 66 T2; symbol-write-2026-12-15) -- one string, its font and its code, since a
+//! run's object would nest past the six levels a tool schema may have: read from what an agent
+//! sends ([`Symbol::parse`]: the code as `F098`, `98`, `U+F098` or its private-use character,
+//! before or after the font, a `:` or `,` between them taken as a space), stored as Insert
+//! Symbol stores it -- the code's private-use alias U+F020-U+F0FF in a run whose `a:sym` names
+//! the face (`powerpoint/observations/symbol-font.json`: PowerPoint draws such a character in
+//! the run's symbol face and only there) -- with `charset="2"` for the symbol faces Office ships
+//! ([`Symbol::face`]); a text spec's symbol runs made ready to write ([`symbol_runs`]).
 //!
 //! Must not: write DrawingML (`ooxml_drawingml::text_format::format_run` does), or decide a
 //! symbol face's glyphs (`ooxml_fonts::symbols` does).
 
-use crate::args::{Paragraph, Symbol};
+use crate::args::Paragraph;
+use ooxml_base::pyfmt::repr_str;
 use ooxml_drawingml::text_format::SymbolFace;
 use ooxml_fonts::symbols::{code_of, has_symbol_code, symbol_face as known_face, to_unicode};
 use ooxml_tools::{Refusal, ToolError, WayOut};
 use serde_json::{json, Value};
 
-/// The symbol faces Office ships, as a refusal offers them.
+/// The symbol faces Office ships, as a note names them.
 const FACES: [&str; 5] = ["Wingdings", "Wingdings 2", "Wingdings 3", "Webdings", "Symbol"];
 
-/// Whether `given` is a placeholder strict mode fills in (`{font: "", char: ""}`): no symbol.
-pub(crate) fn is_placeholder(given: &Symbol) -> bool {
-    given.font.trim().is_empty() && given.code.trim().is_empty()
+/// A symbol as given: its font and its character (a code's private-use alias).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Symbol {
+    /// The font it is drawn in.
+    pub font: String,
+    /// Its character, U+F020-U+F0FF.
+    pub ch: char,
 }
 
-/// The character `given` stands for: its code's private-use alias (U+F020-U+F0FF), from a
-/// hex code (`F098`, `98`, with or without `U+` or `0x`) or the character itself (`l`, or its
-/// alias).
-///
-/// # Errors
-/// `invalid_arguments` at `field` for an empty font, or a char that is no symbol code: the
-/// forms a char takes as the way out.
-pub(crate) fn symbol_char(given: &Symbol, field: &str) -> Result<char, ToolError> {
-    if given.font.trim().is_empty() {
-        return Err(ToolError::refusal(
-            Refusal::InvalidArguments,
-            "a symbol needs its font: the symbol font the character is drawn in",
-            WayOut::names(FACES).unwrap_or_else(|| WayOut::one(Value::from(FACES[0]))),
-        )
-        .at(format!("{field}.font")));
+impl Symbol {
+    /// The symbol `given` names (`Wingdings 2 F098`), `None` for an empty one (a placeholder
+    /// strict mode fills in).
+    ///
+    /// # Errors
+    /// `invalid_arguments` at `field` for a symbol without a font or a code: its form as the
+    /// way out.
+    pub(crate) fn parse(given: &str, field: &str) -> Result<Option<Symbol>, ToolError> {
+        let spaced = given.replace([':', ','], " ");
+        let words: Vec<&str> = spaced.split_whitespace().collect();
+        let Some((&first, rest)) = words.split_first() else {
+            return Ok(None);
+        };
+        let found = match rest.split_last() {
+            None => None,
+            Some((&last, middle)) => match alias(last) {
+                Some(ch) => Some(([first].iter().chain(middle).copied().collect::<Vec<_>>().join(" "), ch)),
+                None => alias(first).map(|ch| (rest.join(" "), ch)),
+            },
+        };
+        match found {
+            Some((font, ch)) => Ok(Some(Symbol { font, ch })),
+            None => Err(ToolError::refusal(
+                Refusal::InvalidArguments,
+                format!(
+                    "{} is no symbol: give its font and the hex code Insert Symbol shows (20 to FF, or F020 \
+                     to F0FF), e.g. \"Wingdings 2 F098\"",
+                    repr_str(given)
+                ),
+                WayOut::one(Value::from("Wingdings 2 F098")),
+            )
+            .at(field.to_owned())),
+        }
     }
-    let code = given.code.trim();
-    let mut chars = code.chars();
+
+    /// The `a:sym` it writes: its font, `charset="2"` where Office ships it as a symbol face.
+    pub(crate) fn face(&self) -> SymbolFace {
+        SymbolFace {
+            symbol_charset: known_face(&self.font).is_some(),
+            typeface: self.font.clone(),
+        }
+    }
+
+    /// What a reply says about it, at `field`: a font with no symbol map here (written all the
+    /// same), or a symbol font without that glyph (PowerPoint's empty box).
+    pub(crate) fn note(&self, field: &str) -> Option<String> {
+        let code = u32::from(self.ch);
+        match known_face(&self.font) {
+            None => Some(format!(
+                "{field}: {} is no symbol font known here ({}): written as asked; renders and \
+                 ppt_read_slides cannot say which glyph U+{code:04X} is",
+                repr_str(&self.font),
+                FACES.join(", ")
+            )),
+            Some(_) if has_symbol_code(&self.font, self.ch) == Some(false) => Some(format!(
+                "{field}: {} has no glyph at U+{code:04X}: PowerPoint draws an empty box; check the code \
+                 Insert Symbol shows",
+                self.font
+            )),
+            Some(_) => None,
+        }
+    }
+}
+
+/// The private-use alias `word` names: a hex code of 2 to 4 digits (with or without `U+` or
+/// `0x`), or the alias itself.
+fn alias(word: &str) -> Option<char> {
+    let mut chars = word.chars();
     let point = match (chars.next(), chars.next()) {
-        (Some(only), None) => code_of(only),
+        (Some(only), None) if ('\u{f020}'..='\u{f0ff}').contains(&only) => code_of(only),
         _ => {
             let hex = ["U+", "u+", "0x", "0X"]
                 .iter()
-                .find_map(|p| code.strip_prefix(p))
-                .unwrap_or(code);
-            u32::from_str_radix(hex, 16)
-                .ok()
+                .find_map(|p| word.strip_prefix(p))
+                .unwrap_or(word);
+            (2..=4)
+                .contains(&hex.len())
+                .then(|| u32::from_str_radix(hex, 16).ok())
+                .flatten()
                 .and_then(char::from_u32)
-                .filter(|_| (2..=4).contains(&hex.len()))
                 .and_then(code_of)
         }
     };
-    point.and_then(|p| char::from_u32(0xF000 + p)).ok_or_else(|| {
-        ToolError::refusal(
-            Refusal::InvalidArguments,
-            format!(
-                "{} is no symbol code: give the hex code Insert Symbol shows (20 to FF, or F020 to F0FF)",
-                ooxml_base::pyfmt::repr_str(code)
-            ),
-            WayOut::names(["F098", "98"]).unwrap_or_else(|| WayOut::one(Value::from("F098"))),
-        )
-        .at(format!("{field}.char"))
-    })
-}
-
-/// The `a:sym` `given` writes: its font, `charset="2"` where Office ships it as a symbol face.
-pub(crate) fn symbol_face(given: &Symbol) -> SymbolFace {
-    let typeface = given.font.trim().to_owned();
-    SymbolFace {
-        symbol_charset: known_face(&typeface).is_some(),
-        typeface,
-    }
-}
-
-/// What a reply says about `ch` in `given`'s font, at `field`: a font with no symbol map here
-/// (written all the same), or a symbol font without that glyph (PowerPoint's empty box).
-pub(crate) fn symbol_note(given: &Symbol, ch: char, field: &str) -> Option<String> {
-    let font = given.font.trim();
-    let code = u32::from(ch);
-    match known_face(font) {
-        None => Some(format!(
-            "{field}: {} is no symbol font known here ({}): written as asked; renders and \
-             ppt_read_slides cannot say which glyph U+{code:04X} is",
-            ooxml_base::pyfmt::repr_str(font),
-            FACES.join(", ")
-        )),
-        Some(_) if has_symbol_code(font, ch) == Some(false) => Some(format!(
-            "{field}: {font} has no glyph at U+{code:04X}: PowerPoint draws an empty box; check the code \
-             Insert Symbol shows"
-        )),
-        Some(_) => None,
-    }
+    point.and_then(|p| char::from_u32(0xF000 + p))
 }
 
 /// What `ch` in `font` is in Unicode, where it has an equivalent.
@@ -102,12 +121,12 @@ pub(crate) fn as_unicode(font: &str, ch: char) -> Option<String> {
     to_unicode(known_face(font)?, ch)
 }
 
-/// `paragraphs`' symbol runs (at `field`) made ready to write: each one's text its
-/// character, a placeholder symbol dropped; a note where its font is unknown or lacks the glyph.
+/// `paragraphs`' symbol runs (at `field`) made ready to write: each one's text its character,
+/// an empty symbol dropped; a note where its font is unknown or lacks the glyph.
 ///
 /// # Errors
-/// [`symbol_char`]'s; `invalid_arguments` for a run holding a symbol and other text, its way out
-/// the two runs that say it.
+/// [`Symbol::parse`]'s; `invalid_arguments` for a run holding a symbol and other text, its way
+/// out the two runs that say it.
 pub(crate) fn symbol_runs(
     paragraphs: &mut [Paragraph],
     field: &str,
@@ -118,23 +137,21 @@ pub(crate) fn symbol_runs(
             let Some(given) = run.symbol.clone() else {
                 continue;
             };
-            if is_placeholder(&given) {
+            let at = format!("{field}.paragraphs[{j}].runs[{k}]");
+            let Some(symbol) = Symbol::parse(&given, &format!("{at}.symbol"))? else {
                 run.symbol = None;
                 continue;
-            }
-            let at = format!("{field}.paragraphs[{j}].runs[{k}]");
-            let ch = symbol_char(&given, &format!("{at}.symbol"))?;
-            if !run.text.is_empty() && run.text != ch.to_string() {
-                let symbol = json!({"font": given.font, "char": given.code});
+            };
+            if !run.text.is_empty() && run.text != symbol.ch.to_string() {
                 return Err(ToolError::refusal(
                     Refusal::InvalidArguments,
                     "a run holds a symbol or text, not both: give the symbol its own run with text \"\"",
-                    WayOut::one(json!([{"text": "", "symbol": symbol}, {"text": run.text}])),
+                    WayOut::one(json!([{"text": "", "symbol": given}, {"text": run.text}])),
                 )
                 .at(format!("{at}.text")));
             }
-            warnings.extend(symbol_note(&given, ch, &format!("{at}.symbol")));
-            run.text = ch.to_string();
+            warnings.extend(symbol.note(&format!("{at}.symbol")));
+            run.text = symbol.ch.to_string();
         }
     }
     Ok(())
@@ -144,39 +161,56 @@ pub(crate) fn symbol_runs(
 mod tests {
     use super::*;
 
-    fn symbol(font: &str, code: &str) -> Symbol {
-        Symbol {
-            font: font.into(),
-            code: code.into(),
-        }
+    fn parsed(given: &str) -> Option<(String, char)> {
+        Symbol::parse(given, "s").ok().flatten().map(|s| (s.font, s.ch))
     }
 
     #[test]
-    fn a_char_is_read_in_every_form_an_agent_sends() {
-        for code in ["F098", "98", "f098", "U+F098", "0x98", "\u{f098}"] {
-            assert_eq!(
-                symbol_char(&symbol("Wingdings 2", code), "s").ok(),
-                Some('\u{f098}'),
-                "{code}"
-            );
+    fn a_symbol_is_read_in_every_form_an_agent_sends() {
+        let low = Some(("Wingdings 2".to_owned(), '\u{f098}'));
+        for given in [
+            "Wingdings 2 F098",
+            "Wingdings 2 98",
+            "wingdings 2: f098",
+            "Wingdings 2, U+F098",
+            "Wingdings 2 0x98",
+            "Wingdings 2 \u{f098}",
+            "F098 Wingdings 2",
+            " 98  Wingdings 2 ",
+        ] {
+            let got = parsed(given).map(|(f, c)| (f.replace('w', "W"), c));
+            assert_eq!(got, low, "{given}");
         }
-        assert_eq!(symbol_char(&symbol("Wingdings", "l"), "s").ok(), Some('\u{f06c}'));
-        for code in ["", "1F600", "F120", "zz", "E001"] {
-            let error = symbol_char(&symbol("Wingdings", code), "s").err();
-            assert!(error.is_some_and(|e| e.message().contains("F020 to F0FF")), "{code}");
+        assert_eq!(parsed("Symbol 61"), Some(("Symbol".into(), '\u{f061}')));
+        assert_eq!(Symbol::parse("  ", "s").ok(), Some(None));
+        for given in [
+            "Wingdings 2",
+            "F098",
+            "Wingdings 1F600",
+            "Wingdings F120",
+            "Wingdings E001",
+            "Wingdings l",
+        ] {
+            let error = Symbol::parse(given, "s").err();
+            assert!(error.is_some_and(|e| e.message().contains("F020 to F0FF")), "{given}");
         }
-        assert!(symbol_char(&symbol("", "98"), "s").is_err());
     }
 
     #[test]
     fn a_known_symbol_face_gets_its_charset_another_a_note() {
-        assert!(symbol_face(&symbol("Wingdings 2", "98")).symbol_charset);
-        assert!(!symbol_face(&symbol("Segoe Fluent Icons", "98")).symbol_charset);
-        assert_eq!(symbol_note(&symbol("Wingdings 2", "98"), '\u{f098}', "s"), None);
-        let unknown = symbol_note(&symbol("Segoe Fluent Icons", "98"), '\u{f098}', "s");
-        assert!(unknown.is_some_and(|n| n.contains("no symbol font known")));
-        let missing = symbol_note(&symbol("Symbol", "98"), '\u{f098}', "s");
-        assert!(missing.is_some_and(|n| n.contains("empty box")));
+        let symbol = |given: &str| {
+            Symbol::parse(given, "s")
+                .ok()
+                .flatten()
+                .unwrap_or_else(|| unreachable!())
+        };
+        assert!(symbol("Wingdings 2 98").face().symbol_charset);
+        assert!(!symbol("Segoe Fluent Icons 98").face().symbol_charset);
+        assert_eq!(symbol("Wingdings 2 98").note("s"), None);
+        assert!(symbol("Segoe Fluent Icons 98")
+            .note("s")
+            .is_some_and(|n| n.contains("no symbol font known")));
+        assert!(symbol("Symbol 98").note("s").is_some_and(|n| n.contains("empty box")));
         assert_eq!(as_unicode("Wingdings", '\u{f06c}').as_deref(), Some("\u{25cf}"));
     }
 }

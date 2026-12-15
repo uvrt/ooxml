@@ -33,7 +33,7 @@ use crate::read::sheet::pt;
 use crate::shapes::{change_shape, emu, fill_of, shape_at};
 use crate::text::facts::{placed, Spot};
 use crate::text::spec::{colour_refusal, deck_colour};
-use crate::text::symbol::{is_placeholder, symbol_char, symbol_face, symbol_note};
+use crate::text::symbol::Symbol;
 use crate::text::{shape_options, waiting_form, write_cell_symbol, write_cell_text, Found};
 use ooxml_base::pyfmt::fixed6_trimmed;
 use ooxml_drawingml::shape_props::{Outline, OutlineColour};
@@ -799,14 +799,17 @@ impl EditTableEdit<'_> {
             let (row, column) = cell_of(table, &address, cell, i)?;
             let spot = Spot::of(found, Some((row, column)));
             let before = spot.text(working)?;
-            let symbol = cell.symbol.as_ref().filter(|s| !is_placeholder(s));
             let field = format!("cells[{i}]");
-            match symbol {
-                Some(given) => {
-                    let ch = symbol_char(given, &format!("{field}.symbol"))?;
-                    notes.extend(symbol_note(given, ch, &format!("{field}.symbol")));
-                    write_cell_text(working, found, (row, column), &format!("{ch}{}", cell.text))?;
-                    write_cell_symbol(working, found, (row, column), ch, &symbol_face(given))?;
+            let symbol = match &cell.symbol {
+                Some(given) => Symbol::parse(given, &format!("{field}.symbol"))?,
+                None => None,
+            };
+            match &symbol {
+                Some(symbol) => {
+                    notes.extend(symbol.note(&format!("{field}.symbol")));
+                    let text = format!("{}{}", symbol.ch, cell.text);
+                    write_cell_text(working, found, (row, column), &text)?;
+                    write_cell_symbol(working, found, (row, column), symbol.ch, &symbol.face())?;
                 }
                 None => write_cell_text(working, found, (row, column), &cell.text)?,
             }

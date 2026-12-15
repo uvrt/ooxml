@@ -340,7 +340,7 @@ reason = "a run's private-use characters are drawn in its a:sym face and only th
 
 [[decision]]
 id = "symbol-write-2026-12-15"
-reason = "ppt_set_text and ppt_add_shape runs and ppt_edit_table set_cells take symbol {font, char}, written as Insert Symbol writes it (the code's U+F0xx alias under a:sym, charset 2 for Symbol, Wingdings 1-3 and Webdings; another face as given, with a note); a symbol with other text in one run is refused with the two runs; ppt_read_slides geometry lists each shape's symbols as {font, char, as}; 0.1 had neither; production round 66 T2, main's r66-symb design"
+reason = "ppt_set_text and ppt_add_shape runs and ppt_edit_table set_cells take symbol \"<font> <hex code>\" (one string: a run's object would nest past the schema's six levels), written as Insert Symbol writes it (the code's U+F0xx alias under a:sym, charset 2 for Symbol, Wingdings 1-3 and Webdings; another face as given, with a note); a symbol with other text in one run is refused with the two runs; ppt_read_slides geometry lists each shape's symbols as {font, char, as}; 0.1 had neither; production round 66 T2, main's r66-symb design"
 
 [[decision]]
 id = "table-style-def-2026-12-04"

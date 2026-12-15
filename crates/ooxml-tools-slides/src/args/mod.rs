@@ -32,7 +32,7 @@ pub use arrange::{Arrange, ArrangeAction, ArrangeAxis, ArrangeEdge, ArrangeTo, A
 pub use comments::{Comments, CommentsAction, CommentsItem};
 pub use common::{
     Adjustment, Align, Anchor, Arrowhead, Autofit, Bounds, Bullet, Dash, End, Insets, Line, Paragraph, Run, Side,
-    Symbol, TextFrame,
+    TextFrame,
 };
 pub use compare_slides::{CompareSlides, CompareSlidesReference};
 pub use design_facts::{DesignFacts, DesignFactsInclude};

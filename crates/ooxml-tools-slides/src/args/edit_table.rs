@@ -3,7 +3,6 @@
 //!
 //! Must not: hold a handler.
 
-use super::common::Symbol;
 use ooxml_tools::{ArgEnum, ToolArgs};
 
 #[allow(missing_docs)]
@@ -40,8 +39,8 @@ pub struct EditTableCells {
     pub row_label: Option<String>,
     /// Or the column's label (header row).
     pub col_label: Option<String>,
-    /// Symbol-font character, before text.
-    pub symbol: Option<Symbol>,
+    /// Symbol-font character before text, e.g. Wingdings 2 F098.
+    pub symbol: Option<String>,
 }
 
 /// merge: the cells to join; split: a merged cell.

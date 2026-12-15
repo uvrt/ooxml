@@ -150,7 +150,11 @@ fn run_format(run: &Run) -> Result<RunFormat, SpecError> {
         strike: None,
         size: run.size,
         font: run.font.clone(),
-        symbol: run.symbol.as_ref().map(super::symbol::symbol_face),
+        symbol: run
+            .symbol
+            .as_deref()
+            .and_then(|s| super::symbol::Symbol::parse(s, "").ok().flatten())
+            .map(|s| s.face()),
         colour: run.color.as_deref().map(deck_colour).transpose()?,
         hyperlink: None,
     })
