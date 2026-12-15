@@ -1,12 +1,14 @@
 //! Owns: a laid version's pages drawn for `ooxml_core.LaidPages` (lane svg-thin, docx2svg's
 //! thin layer) -- a page's SVG at a size (`svg`), pages as PNG with the faces they draw
 //! (`pngs`, as the `render` tool draws them), the files a rasteriser is handed for them
-//! (`raster_files`: docx2svg's text as outlines), and the version's coverage as a dict
+//! (`raster_files`), pages with their text as the outlines it draws (`outlined`: docx2svg's
+//! text as outlines), and the version's coverage as a dict
 //! (`coverage_summary`).
 //!
 //! Must not: lay out, hold the engine's lock while rasterising, or touch a Python object
 //! without the interpreter lock (the work is done with it released, then converted).
 
+use ooxml_raster::outlines::{GlyphSet, KeptText};
 use ooxml_word_pages::coverage::Coverage;
 use ooxml_word_pages::png::faces::{RasterFaces, RasterFile};
 use ooxml_word_pages::png::sized::resized;
@@ -103,6 +105,41 @@ pub(crate) fn pngs(
         .map(|((png, (_, missing)), page)| {
             png.map(|png| (png, missing))
                 .map_err(|e| format!("page {page} could not be drawn: {e}"))
+        })
+        .collect()
+}
+
+/// A page outlined: its SVG, what it does not draw as Word draws it, the texts left as text
+/// and the glyph definitions it uses.
+pub(crate) type OutlinedPage = (String, Vec<String>, Vec<KeptText>, Vec<String>);
+
+/// `version`'s pages `pages` (0-based) as SVG (at `size`, as [`svg`] sizes them) with their
+/// text as the outlines a raster made from `base` draws them with -- the raster [`pngs`]
+/// draws with, the system's fonts only where a face is missing -- each text also kept,
+/// transparent, where `selectable`; the definitions into `glyphs` where given.
+///
+/// # Errors
+/// A page is not one of the version's, or cannot be sized or read.
+pub(crate) fn outlined(
+    engine: &Mutex<PageEngine>,
+    version: &LaidVersion,
+    (pages, base): (&[usize], &PageRaster),
+    size: Size,
+    (selectable, mut glyphs): (bool, Option<&mut GlyphSet>),
+) -> Result<Vec<OutlinedPage>, String> {
+    let mut svgs = Vec::with_capacity(pages.len());
+    for &page in pages {
+        svgs.push(svg(engine, version, page, size)?);
+    }
+    let faces = raster_faces(engine, version, pages);
+    let raster = base.for_faces(&DiskFonts, &faces);
+    svgs.into_iter()
+        .zip(pages)
+        .map(|((svg, missing), page)| {
+            let out = raster
+                .outlined(&svg, selectable, glyphs.as_deref_mut())
+                .map_err(|e| format!("page {page} could not be outlined: {e}"))?;
+            Ok((out.svg, missing, out.kept, out.glyphs))
         })
         .collect()
 }

@@ -24,10 +24,8 @@ document was laid out by measured rules.
 from __future__ import annotations
 
 import os
-import tempfile
-from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Iterator, Sequence
+from typing import TYPE_CHECKING, Any, Sequence
 
 from ooxml_common.locales import EN_US, Locale
 
@@ -149,10 +147,12 @@ class ConvertOptions:
     #: system, so a document draws the same on every server.
     locale: Locale = EN_US
     #: How text is written: ``"text"`` (the default) as ``<text>``, drawn by the viewer with
-    #: its own fonts; ``"outlines"`` as the paths of the glyphs the PNG is drawn with
-    #: (:func:`ooxml_common.outlines.outline_text`), so the SVG needs no font to be viewed.
-    #: A text that cannot be drawn so (right-to-left or complex-script text, a colour face)
-    #: stays text, with a ``text-not-outlined`` warning.  PNG output is the same either way.
+    #: its own fonts; ``"outlines"`` as the paths of the glyphs the PNG is drawn with (taken
+    #: from the rasteriser's own layout, :func:`docx2svg.png.outline_svg`), so the SVG needs
+    #: no font to be viewed.  A text that cannot be drawn so (a colour or bitmap face, a
+    #: pattern fill) stays text, with a ``text-not-outlined`` warning; a text holding a link
+    #: is also kept, transparent, over its outlines, so the link stays clickable.  PNG output
+    #: is the same either way.
     text: str = "text"
     #: With ``text="outlines"``: each text also kept, transparent, over its outlines, so a
     #: viewer can select, search and copy it.
@@ -192,18 +192,14 @@ def user_font_dirs(options: ConvertOptions | None = None) -> list[str]:
 def glyph_sheet(glyphs: dict) -> str:
     """The glyph set of pages outlined with ``ConvertOptions(glyphs={})`` as one ``<svg>``
     element that draws nothing and takes no room, to put once in the HTML page that shows
-    them inline (:func:`ooxml_common.outlines.glyph_sheet`)."""
-    from ooxml_common.outlines import glyph_sheet as _glyph_sheet
-
-    return _glyph_sheet(glyphs)
+    them inline (``ooxml_core.glyph_sheet``), ordered by id."""
+    return rust.core().glyph_sheet(glyphs)
 
 
 def embed_glyphs(svg: str, glyphs: dict) -> str:
     """A page outlined with ``ConvertOptions(glyphs={})`` with the glyph definitions it uses
-    put back into it: standalone again (:func:`ooxml_common.outlines.embed_glyphs`)."""
-    from ooxml_common.outlines import embed_glyphs as _embed_glyphs
-
-    return _embed_glyphs(svg, glyphs)
+    put back into it: standalone again (``ooxml_core.embed_glyphs``)."""
+    return rust.core().embed_glyphs(svg, glyphs)
 
 
 def _laid(source, options: ConvertOptions):
@@ -242,57 +238,32 @@ def _not_as_word(options: ConvertOptions, index: int, missing: Sequence[str]) ->
 
 def _svgs(laid, options: ConvertOptions, indexes: list[int]) -> list[str]:
     """The pages ``indexes`` (0-based) of ``laid`` as SVG, as ``options`` asks."""
+    if options.text == "outlines":
+        return _outlined(laid, indexes, options)
     documents = []
     for index in indexes:
         svg, missing = laid.svg(index, options.width, options.height)
         _not_as_word(options, index, missing)
         documents.append(svg)
-    if options.text == "outlines":
-        documents = _outlined(laid, documents, indexes, options)
     return documents
 
 
-@contextmanager
-def _raster_files(laid, indexes: list[int]) -> Iterator[tuple[list[str], str | None, bool]]:
-    """``(files, sans-serif family, skip system fonts)`` the rasteriser is handed for pages
-    ``indexes`` of ``laid``, for as long as the block runs: a face the document embeds is
-    written, de-obfuscated, to a temporary folder meanwhile."""
-    found, sans, skip, _ = laid.raster_files(indexes)
-    embedded = [face for face in found if isinstance(face, bytes)]
-    if not embedded:
-        yield list(found), sans, skip
-        return
-    with tempfile.TemporaryDirectory(prefix="docx2svg-embedded-") as directory:
-        files = []
-        for number, face in enumerate(found):
-            if isinstance(face, bytes):
-                path = os.path.join(directory, f"embedded-{number}.ttf")
-                with open(path, "wb") as handle:
-                    handle.write(face)
-                files.append(path)
-            else:
-                files.append(face)
-        yield files, sans, skip
-
-
-def _outlined(laid, documents: list[str], indexes: list[int], options: ConvertOptions) -> list[str]:
-    """The pages with their text as outlines, drawn with the files :func:`convert_docx_to_png`
-    hands the rasteriser; every kind of text kept as text reported once, as
-    ``text-not-outlined``."""
-    from .png import outline_svg
-
+def _outlined(laid, indexes: list[int], options: ConvertOptions) -> list[str]:
+    """The pages with their text as the outlines :func:`convert_docx_to_png` draws them with
+    (``LaidPages.outlined``: the same raster); every kind of text kept as text reported
+    once, as ``text-not-outlined``."""
+    raster = rust.page_raster([], user_font_dirs(options), skip_system_fonts=False)
+    drawn = laid.outlined(indexes, raster, width=options.width, height=options.height,
+                          selectable=options.selectable_text, glyphs=options.glyphs)
     out = []
     reported: set = set()
-    with _raster_files(laid, indexes) as (files, sans, skip):
-        dirs = user_font_dirs(options)
-        for document, index in zip(documents, indexes):
-            outlined = outline_svg(document, font_dirs=dirs, font_files=files, skip_system_fonts=skip,
-                                   sans_serif_family=sans, selectable=options.selectable_text, glyphs=options.glyphs)
-            out.append(outlined.svg)
-            for kept in outlined.kept:
-                if (kept.reason, kept.family) not in reported:
-                    reported.add((kept.reason, kept.family))
-                    options.warnings.append(Warning("text-not-outlined", kept.message(), index + 1))
+    for index, (svg, missing, kept, _) in zip(indexes, drawn):
+        _not_as_word(options, index, missing)
+        out.append(svg)
+        for reason, family, _sample, message in kept:
+            if (reason, family) not in reported:
+                reported.add((reason, family))
+                options.warnings.append(Warning("text-not-outlined", message, index + 1))
     return out
 
 

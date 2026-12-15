@@ -1,18 +1,20 @@
 //! Owns: a page's PNG for Python (`ooxml_core.PageRaster`): the faces handed over read once
 //! (`ooxml_word_pages::png::PageRaster`), each page's SVG drawn with the interpreter lock
-//! let go -- what docx2svg's `svg_to_png` draws, in process; and the passes a text is drawn
+//! let go -- what docx2svg's `svg_to_png` draws, in process -- or its text as the outlines it
+//! draws (`outline`); and the passes a text is drawn
 //! in where two faces answer to one name (`ooxml_core.drawing_plan`, docx2svg's text as
 //! outlines).
 //!
 //! Must not: lay out, read the machine's font folders beyond what it is handed (the system's
 //! fonts when asked), or hold a Python object.
 
+use crate::outlined::{glyph_set, kept_rows, write_back, KeptRow};
 use ooxml_raster::{Fit, FontLoader, FontSet, Rgba};
 use ooxml_word_pages::png::{drawing_plan as plan_of, PageRaster};
 use ooxml_word_pages::DiskFonts;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use pyo3::types::PyBytes;
+use pyo3::types::{PyBytes, PyDict};
 use std::sync::Arc;
 
 /// The faces a document's pages are drawn with, read once: `font_files`, then the files
@@ -83,6 +85,33 @@ impl PyPageRaster {
             )
         });
         Self { inner: Arc::new(inner) }
+    }
+
+    /// `svg` with its text as the glyph outlines this raster draws it with (its faces, its
+    /// drawing plan's passes, metafiles inline), each text also kept, transparent, over its
+    /// outlines where `selectable`; the glyph definitions into `glyphs` (a dict shared by a
+    /// document's pages) where given. `(svg, kept, glyph ids)`: each text left as text as
+    /// `(reason, family, sample, message)`, the definitions used in the order of first use.
+    ///
+    /// # Errors
+    /// `ValueError` for an SVG that cannot be read.
+    #[pyo3(signature = (svg, *, selectable = false, glyphs = None))]
+    fn outline(
+        &self,
+        py: Python<'_>,
+        svg: &str,
+        selectable: bool,
+        glyphs: Option<&Bound<'_, PyDict>>,
+    ) -> PyResult<(String, Vec<KeptRow>, Vec<String>)> {
+        let mut set = glyphs.map(glyph_set);
+        let svg = svg.to_owned();
+        let out = py
+            .detach(|| self.inner.outlined(&svg, selectable, set.as_mut()))
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        if let (Some(glyphs), Some(set)) = (glyphs, &set) {
+            write_back(glyphs, set)?;
+        }
+        Ok((out.svg, kept_rows(&out.kept), out.glyphs))
     }
 
     /// `svg` as PNG bytes: at `width` or `height` pixels (the other in proportion), or

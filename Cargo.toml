@@ -171,6 +171,9 @@ imagesize = "=0.15.0"
 jpeg-decoder = { version = "=0.3.2", default-features = false }
 # a WebP over its decode budget decoded whole to be halved (budget.rs): resvg's own, pinned as it links it
 image-webp = "=0.2.4"
+# The outline reader usvg links, for a text's glyphs written as paths (ooxml-raster `outlines`):
+# no other crate, the same version and features, so each outline is the one resvg draws.
+skrifa = { version = "=0.44.0", default-features = false, features = ["std"] }
 
 # The architecture's standards (docs/architecture/README.md, section 2), for every crate that
 # says `[lints] workspace = true` (every crate).  Tests may unwrap (clippy.toml).

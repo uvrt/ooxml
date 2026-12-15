@@ -150,6 +150,46 @@ def test_text_as_outlines_needs_no_font_to_be_viewed(data):
     assert "<text" not in svg or kept
 
 
+def test_outlined_pages_share_one_glyph_set_and_embed_back(data):
+    alone = docx2svg.convert_docx_to_svg(data, ConvertOptions(pages=[1, 2], text="outlines"))
+    glyphs: dict = {}
+    shared = docx2svg.convert_docx_to_svg(data, ConvertOptions(pages=[1, 2], text="outlines", glyphs=glyphs))
+    assert glyphs and all(key.startswith("g") and value.startswith(f'<path id="{key}"') for key, value in glyphs.items())
+    for one, other in zip(alone, shared):
+        assert "<path id=" not in other
+        assert docx2svg.embed_glyphs(other, glyphs) == one
+    sheet = docx2svg.glyph_sheet(glyphs)
+    assert sheet.startswith('<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0"')
+    assert sheet.count("<path id=") == len(glyphs)
+
+
+def test_outline_svg_draws_the_text_from_the_rasterisers_faces():
+    from docx2svg.png import outline_svg
+    from ooxml_common.fonts import bundle_dir
+
+    bundle = bundle_dir()
+    if bundle is None:
+        pytest.skip("ooxml-fonts is not installed")
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="60">'
+           '<text x="10" y="40" font-family="Carlito" font-size="30">Made up</text></svg>')
+    out = outline_svg(svg, font_dirs=[str(bundle)], skip_system_fonts=True, selectable=True)
+    assert out.kept == [] and out.glyphs and "data-text-layer" in out.svg and 'aria-hidden="true"' in out.svg
+
+
+def test_an_outlined_page_draws_the_pixels_its_text_draws(laid):
+    from docx2svg.png import outline_svg, svg_to_png
+
+    files, sans, skip, _ = laid.raster_files([0])
+    paths = [face for face in files if isinstance(face, str)]
+    if len(paths) != len(files):
+        pytest.skip("the made-up document embeds a face")
+    svg, _ = laid.svg(0, 1240, None)
+    args = dict(font_dirs=[], font_files=paths, skip_system_fonts=skip, sans_serif_family=sans)
+    out = outline_svg(svg, **args)
+    assert "<text" not in out.svg or out.kept
+    assert svg_to_png(out.svg, **args) == svg_to_png(svg, **args)
+
+
 def test_the_command_line_writes_one_file_per_page(tmp_path, data, laid):
     source = tmp_path / "sweep.docx"
     source.write_bytes(data)

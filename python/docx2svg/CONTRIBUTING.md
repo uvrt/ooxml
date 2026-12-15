@@ -44,15 +44,14 @@ version is CHANGELOG.md's top version section's, or newer with a fragment
 
 Two dependencies, both in this repository: **ooxml-core**, the Rust core that lays a
 document out and draws it (docx2svg is a thin layer over it since lane svg-thin), and
-**ooxml-common**, which reads the font folders and writes text as glyph outlines.
+**ooxml-common**, which holds the shared helpers docx2svg still imports.
 `pyproject.toml` names versions, never URLs.
 
-- `ooxml-core>=0.10.0`: `WordPages`, `LaidPages` (its `svg`, `pngs`, `raster_files` and
-  `coverage_summary`), `PageRaster`, `drawing_plan` and `element_path` (lane svg-thin).
-- `ooxml-common>=0.38.0`: the shared glyph set (`outline_text(glyphs=)`, `glyph_sheet`,
-  `embed_glyphs`) for `ConvertOptions(glyphs={})` (round 32, R10). 0.37.0 brought
-  `outlines`, the text drawn as glyph outlines for `ConvertOptions(text="outlines")` (round
-  31, R2). 0.33.0 brought `raster`, the rasterisers and the passes `png.py` draws with
+- `ooxml-core>=0.10.0`: `WordPages`, `LaidPages` (its `svg`, `pngs`, `outlined`, `raster_files` and
+  `coverage_summary`), `PageRaster` (its `png` and `outline`), `drawing_plan`, `glyph_sheet`,
+  `embed_glyphs` and `element_path` (lane svg-thin; text as outlines in Rust, phase 5 Python
+  inventory PR 8).
+- `ooxml-common`: 0.33.0 brought `raster`, the rasterisers and the passes `png.py` draws with
   (review, S7). 0.32.0 brought `xmlutil.element_children` and `xmlutil.element_child`,
   which step over comments and processing instructions, now that docx2svg reads packages
   and XML through ooxml-common's `opc` and `xmlutil` (review, S6). 0.28.0 brought

@@ -10,7 +10,6 @@ not here.
 
 from __future__ import annotations
 
-import html
 from dataclasses import dataclass
 from typing import Sequence
 
@@ -85,47 +84,40 @@ def drawing_plan(svg: str, font_files: Sequence[str] = (), font_dirs: Sequence[s
     return DrawingPlan(dict(stacks), [set(files) for files in withheld])
 
 
-def _pass_fonts(plan: DrawingPlan, number: int, font_files, font_dirs) -> tuple:
-    """``(font_files, font_dirs)`` handed over for pass ``number`` of ``plan``: the files and
-    folders as given, or, where the pass leaves files out, the files of both in the order
-    resvg loads them, without those."""
-    from ooxml_common.fonts.rasterdb import load_order
+@dataclass(frozen=True)
+class KeptText:
+    """A text left as text by :func:`outline_svg`: why (``reason``), the face or family it
+    names and up to eight of its characters; ``message`` says it as a warning does."""
 
-    withheld = plan.withheld[number]
-    if not withheld:
-        return font_files, font_dirs
-    files = [path for path in load_order([str(path) for path in font_files or ()],
-                                         [str(path) for path in font_dirs or ()]) if path not in withheld]
-    return files, []
+    reason: str
+    family: str
+    sample: str
+    message: str
+
+
+@dataclass(frozen=True)
+class Outlined:
+    """An SVG with its text as outlines (:func:`outline_svg`): the document, the texts left
+    as text, and the ids of the glyph definitions it uses in the order of their first use."""
+
+    svg: str
+    kept: list
+    glyphs: list
 
 
 def outline_svg(svg: str, *, font_dirs: Sequence[str] | None = None, font_files: Sequence[str] | None = None,
                 skip_system_fonts: bool = False, sans_serif_family: str | None = None, selectable: bool = False,
-                glyphs: dict | None = None):
+                glyphs: dict | None = None) -> Outlined:
     """``svg`` with its text drawn as glyph outlines: the faces, fallbacks, shaping and
-    positions resvg draws it with when :func:`svg_to_png` is given the same arguments,
-    passes included (:func:`ooxml_common.outlines.outline_text`), so the SVG needs no font
-    to be viewed.  ``selectable`` keeps each text, transparent, over its outlines;
-    ``glyphs``, a dict shared by a document's pages, takes the glyph definitions in place of
-    the SVG's own ``<defs>``.  Returns an :class:`ooxml_common.outlines.Outlined`: the SVG
-    and the texts kept as text, with why.  ``font_dirs`` left out reads
-    ``OOXML_FONT_DIRS``."""
-    from ooxml_common.metafile import inline_metafile_images
-    from ooxml_common.outlines import FontSetup, outline_text
-
-    # A metafile drawn as SVG goes inline, as svg_to_png draws it: its text is outlined too.
-    svg = inline_metafile_images(svg)
+    positions resvg draws it with when :func:`svg_to_png` is given the same arguments (the
+    Rust core's ``PageRaster.outline``, from resvg's own layout), so the SVG needs no font to
+    be viewed.  ``selectable`` keeps each text, transparent, over its outlines (a text
+    holding a link always is, so the link stays clickable); ``glyphs``, a dict shared by a
+    document's pages, takes the glyph definitions in place of the SVG's own ``<defs>``.
+    ``font_dirs`` left out reads ``OOXML_FONT_DIRS``."""
     dirs = rust.core().user_font_dirs(font_dirs)
     files = [str(path) for path in font_files or ()]
-    families = {"sans_serif_family": sans_serif_family} if sans_serif_family else None
-    plan = drawing_plan(svg, files, dirs)
-    if plan is None:
-        return outline_text(svg, FontSetup.of(files, dirs, not skip_system_fonts, families), selectable=selectable,
-                            glyphs=glyphs)
-    setups = []
-    for number in range(plan.passes):
-        pass_files, pass_dirs = _pass_fonts(plan, number, files, dirs)
-        setups.append(FontSetup.of(pass_files, pass_dirs, not skip_system_fonts, families))
-    stacks = {html.unescape(value): number for value, number in plan.stacks.items()}
-    return outline_text(svg, lambda value: setups[stacks.get(value or "", 0)], selectable=selectable,
-                        glyphs=glyphs)
+    raster = rust.page_raster(files, dirs, skip_system_fonts=skip_system_fonts,
+                              sans_serif_family=sans_serif_family)
+    out, kept, used = raster.outline(svg, selectable=selectable, glyphs=glyphs)
+    return Outlined(out, [KeptText(*row) for row in kept], list(used))
