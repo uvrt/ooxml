@@ -13,7 +13,7 @@
 //! Must not: keep anything of an attempt that did not publish, hold the session's stores while
 //! an op runs, or run a session tool, `read_batch` or `undo` as an op.
 
-use crate::catalogue::Catalogue;
+use crate::admit::Admit;
 use crate::pipeline::{caller_key, Going};
 use crate::read_batch::{passed, seconds};
 use crate::session::HostSession;
@@ -25,7 +25,7 @@ use ooxml_session::{
 };
 use ooxml_store::{AttemptState, OpTxn, TxnOwner};
 use ooxml_tools::roles::RoleSet;
-use ooxml_tools::{Done, ErrorCode, Failure, OpEffects, Outcome, Refusal, ToolError, ToolResult, TryCall, WayOut};
+use ooxml_tools::{Done, ErrorCode, Failure, OpEffects, Outcome, ToolError, ToolResult, TryCall, WayOut};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -91,8 +91,12 @@ struct Attempt {
     renamed: Vec<(String, String)>,
     datasets: Vec<String>,
     warnings: Vec<String>,
-    /// The images the applied ops show.
+    /// The images the applied ops show, counted once the batch is published (the reads after
+    /// its last change counted as they run).
     images: usize,
+    /// Each applied op's images as the reply shows them, and their files, in op order.
+    shown: Vec<Value>,
+    files: Vec<ooxml_tools::File>,
     /// Each applied op's format effects, in op order.
     deferred: Vec<(usize, Vec<Deferred>)>,
     /// Where each applied op's warnings end among [`Attempt::warnings`]: what its effects
@@ -252,7 +256,7 @@ impl HostSession {
         warnings.append(&mut attempt.warnings);
         result.warnings = warnings;
         match answer(run, attempt, run.planned, result) {
-            Ok(result) => result,
+            Ok(result) => shows(result, attempt),
             Err(error) => ToolResult::failed(error),
         }
     }
@@ -306,88 +310,36 @@ impl HostSession {
         result
     }
 
-    /// One op planned: its name read, its roles, its arguments taken as meant.
+    /// One op planned: admitted ([`HostSession::admit`]), with the documents it names (a
+    /// refused op's read from its arguments as given).
     fn plan(&self, op: &Value, roles: RoleSet) -> Planned {
-        let catalogue = &self.host.catalogue;
         let given = op.get("tool").and_then(Value::as_str).unwrap_or("").to_owned();
         let raw = op.get("arguments").cloned().unwrap_or_else(|| json!({}));
-        let retry = TryCall {
-            tool: given.clone(),
-            arguments: raw.as_object().cloned().unwrap_or_default(),
-            fill: Vec::new(),
-        };
-        let mut notes = Vec::new();
-        let tool = catalogue.tool_named(&given, &mut notes, true);
-        let mut planned = Planned {
-            given: given.clone(),
-            tool: tool.clone(),
-            arguments: retry.arguments.clone(),
-            raw: raw.clone(),
-            notes,
-            refused: None,
-            changes: false,
-            docs: Vec::new(),
-        };
-        let Some(entry) = catalogue.get(&tool) else {
-            planned.refused = Some(
-                self.host
-                    .settings
-                    .own_tool_refused(&given, BATCH, &retry)
-                    .unwrap_or_else(|| catalogue.no_tool(&given, roles, true, BATCH, &retry)),
-            );
-            return planned;
-        };
-        // (the documents it names, read from its arguments as given: a refused op's too)
-        planned.docs = ooxml_tools::documents::named(&entry.spec.documents, &retry.arguments);
-        if !entry.runs_in(BATCH) {
-            let error = if entry.runs_in("read_batch") {
-                ToolError::refusal(
-                    Refusal::InvalidArguments,
-                    format!(
-                        "{tool} cannot run inside a batch; call it in read_batch (with other reads), or on its own"
-                    ),
-                    WayOut::names(["read_batch".to_owned(), tool.clone()])
-                        .unwrap_or_else(|| WayOut::call(retry.clone())),
-                )
-            } else {
-                ToolError::refusal(
-                    Refusal::InvalidArguments,
-                    format!("{tool} cannot run inside a batch; call it on its own"),
-                    WayOut::call(retry.clone()),
-                )
-            };
-            planned.refused = Some(error.at("tool"));
-            return planned;
+        match self.admit(&given, raw.clone(), roles, Admit::Batch) {
+            Ok(admitted) => Planned {
+                docs: ooxml_tools::documents::named(&admitted.entry.spec.documents, &admitted.arguments),
+                given,
+                tool: admitted.entry.name().to_owned(),
+                arguments: admitted.arguments,
+                raw,
+                notes: admitted.notes,
+                refused: None,
+                changes: admitted.changes,
+            },
+            Err(refused) => Planned {
+                docs: refused
+                    .entry
+                    .map(|entry| ooxml_tools::documents::named(&entry.spec.documents, &refused.given.arguments))
+                    .unwrap_or_default(),
+                given,
+                tool: refused.tool,
+                arguments: refused.given.arguments.clone(),
+                raw,
+                notes: refused.notes,
+                refused: Some(refused.error),
+                changes: false,
+            },
         }
-        let checked = Catalogue::check_role(entry, None, roles, Some("tool"), &retry)
-            .and_then(|()| {
-                entry.spec.accept(raw).map_err(|error| {
-                    let field = error
-                        .field()
-                        .map_or_else(|| "arguments".to_owned(), |f| format!("arguments.{f}"));
-                    error.at(field)
-                })
-            })
-            .and_then(|accepted| {
-                Catalogue::check_role(entry, Some(&accepted.arguments), roles, None, &retry)
-                    .map_err(|error| {
-                        let field = error
-                            .field()
-                            .map_or_else(|| "arguments".to_owned(), |f| format!("arguments.{f}"));
-                        error.at(field)
-                    })
-                    .map(|()| accepted)
-            });
-        match checked {
-            Ok(accepted) => {
-                planned.notes.extend(accepted.notes);
-                planned.changes = entry.changes(&accepted.arguments);
-                planned.docs = ooxml_tools::documents::named(&entry.spec.documents, &accepted.arguments);
-                planned.arguments = accepted.arguments;
-            }
-            Err(error) => planned.refused = Some(error),
-        }
-        planned
     }
 
     /// A batch of one document run in its store, optimistically: the version it published.
@@ -553,10 +505,9 @@ impl HostSession {
                 }
             }
         }
-        if attempt.images > 0 {
-            // (the format refused an op past the budgets before it drew anything)
-            let _ = stores.images.reserve(attempt.images);
-        }
+        // (the images its ops show, counted once: each op's tool checked the budgets, less
+        // what the ops before it showed, before it drew)
+        stores.images.spend(attempt.images);
         Ok(())
     }
 
@@ -689,7 +640,9 @@ impl HostSession {
             });
             let mut going = Going::new(&planned.tool);
             going.date.clone_from(&run.date);
-            let result = self.run_format(entry, planned.arguments.clone(), run.caller, &mut going, &retry);
+            let mut result = self.run_format(entry, planned.arguments.clone(), run.caller, &mut going, &retry);
+            // (its images counted as it ran, as the call alone's; the reply shows them)
+            attempt.files.append(&mut result.app.files);
             attempt.warnings.extend(
                 going
                     .notes
@@ -711,6 +664,7 @@ impl HostSession {
                     );
                 }
                 Outcome::Done(done) => {
+                    attempt.shown.extend(done.images.iter().cloned());
                     for dataset in &done.datasets {
                         if !attempt.datasets.contains(dataset) {
                             attempt.datasets.push(dataset.clone());
@@ -881,6 +835,17 @@ impl Run<'_> {
         ran
     }
 
+    /// The context an op runs with: the call's, the images the ops before it show counted
+    /// against the budgets its tool checks before it draws.
+    fn op_context(&self) -> CallContext {
+        let mut context = self.host.context(self.caller, self.date.as_deref());
+        let spent = self.lock().images;
+        for budget in &mut context.image_budgets {
+            budget.used = budget.used.saturating_add(spent);
+        }
+        context
+    }
+
     /// Op `index` not run where the batch is past its deadline (an atomic batch refused).
     fn past_deadline(&self, attempt: &mut Attempt, index: usize, planned: &Planned) -> Option<OpRan> {
         let clock = &self.host.session.context().clock;
@@ -939,7 +904,7 @@ impl Run<'_> {
                 error: refused.error,
                 own: false,
             })?;
-        let mut context = host.context(self.caller, self.date.as_deref());
+        let mut context = self.op_context();
         let arguments = valued.hand(&mut context);
         let access = host.hand_datasets(datasets, Some(doc).filter(|d| !d.is_empty()), &mut context, retry);
         let txn = txn.filter(|_| self.batched.iter().any(|d| d == doc));
@@ -1066,7 +1031,12 @@ impl Run<'_> {
                 attempt.datasets.push(dataset.clone());
             }
         }
-        attempt.images += effects.images;
+        let shown = crate::images::shown(&effects);
+        attempt.images += shown.count;
+        attempt
+            .shown
+            .extend(done.images.iter().cloned().chain(shown.descriptors));
+        attempt.files.append(&mut effects.files);
         attempt
             .warnings
             .extend(warnings.iter().map(|w| format!("ops[{index}]: {w}")));
@@ -1082,6 +1052,20 @@ impl Run<'_> {
         }
         Ok(())
     }
+}
+
+/// A batch's reply with its ops' images, in op order, its summary saying they follow, and
+/// their files for the application.
+fn shows(mut result: ToolResult<Value>, attempt: &mut Attempt) -> ToolResult<Value> {
+    if let Outcome::Done(done) = &mut result.outcome {
+        done.images.append(&mut attempt.shown);
+        if !done.images.is_empty() {
+            done.summary
+                .push_str(&format!(". {} image(s) follow, in op order", done.images.len()));
+        }
+    }
+    result.app.files.append(&mut attempt.files);
+    result
 }
 
 /// What `formats` hold for a batch whose ops before its reads are `ops`

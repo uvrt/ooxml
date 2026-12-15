@@ -13,7 +13,8 @@
 //! Must not: hold the session's stores while the handler runs, or reach a document's head
 //! for a handler: the format runs the handler on the version the call reads.
 
-use crate::catalogue::{Catalogue, Entry, Own};
+use crate::admit::{Admit, Admitted, Refused};
+use crate::catalogue::{Entry, Own};
 use crate::own::OwnCall;
 use crate::records::{CallRecord, RecordedArguments};
 use crate::session::{CallAs, HostSession};
@@ -145,61 +146,37 @@ impl HostSession {
 
     /// The pipeline, its notes and what it named gathered in `going`.
     fn go(&self, name: &str, arguments: Value, roles: RoleSet, how: &CallAs, going: &mut Going) -> ToolResult<Value> {
-        let catalogue = &self.host.catalogue;
         // (the one copy of the arguments as given: its refusals' way out, and the record's
         // where the call fails before they are taken)
-        let retry = TryCall {
-            tool: name.to_owned(),
-            arguments: arguments.as_object().cloned().unwrap_or_default(),
-            fill: Vec::new(),
-        };
         if !arguments.is_object() {
             going.raw = Some(arguments.to_string());
         }
-        // 1. the tool's name
-        going.tool = catalogue.tool_named(name, &mut going.notes, true);
-        let Some(entry) = catalogue.get(&going.tool) else {
-            let logged = self.host.settings.log_arguments;
-            going.taken = Some(RecordedArguments::given(
-                Some(&retry.arguments),
-                going.raw.as_deref(),
-                logged,
-            ));
-            if let Some(unset) = crate::data::data_unset(name, &retry) {
-                return ToolResult::failed(unset);
-            }
-            return ToolResult::failed(catalogue.no_tool(name, roles, false, "batch", &retry));
+        // 1.-3. the tool's name, its role (crate::admit)
+        let named = match self.admit_tool(crate::admit::given(name, &arguments), roles, Admit::Call) {
+            Ok(named) => named,
+            Err(refused) => return self.not_admitted(refused, going),
         };
-        let given = Arc::new(TryCall {
-            tool: going.tool.clone(),
-            ..retry
-        });
-        going.given = Some(Arc::clone(&given));
-        let retry = &given;
-        // 2. the role, then 3. the one acceptance, then the call's own role
-        if let Err(error) = Catalogue::check_role(entry, None, roles, None, retry) {
-            return ToolResult::failed(error);
-        }
+        going.tool = named.entry.name().to_owned();
+        going.given = Some(Arc::clone(&named.given));
         // a data tool takes its arguments as meant itself (its one acceptance)
-        if entry.own == Some(Own::Data) {
-            return self.run_data(entry.name(), arguments, going.date.as_deref(), roles);
+        if named.entry.own == Some(Own::Data) {
+            going.notes.extend(named.notes);
+            return self.run_data(named.entry.name(), arguments, going.date.as_deref(), roles);
         }
-        // a batch's op is its tool and its arguments: what else it gives is not read (today's
-        // host reads those two alone)
-        let arguments = match entry.own {
-            Some(Own::Batch | Own::ReadBatch) => ops_read(arguments),
-            _ => arguments,
+        // 4.-5. the one acceptance, the call's own role
+        let Admitted {
+            entry,
+            given,
+            arguments,
+            notes,
+            ..
+        } = match self.admit_arguments(named, arguments, roles, Admit::Call) {
+            Ok(admitted) => admitted,
+            Err(refused) => return self.not_admitted(refused, going),
         };
-        let accepted = match entry.spec.accept(arguments) {
-            Ok(accepted) => accepted,
-            Err(error) => return ToolResult::failed(self.reworded(entry, retry, error, roles)),
-        };
-        going.notes.extend(accepted.notes);
-        let arguments = accepted.arguments;
+        going.notes.extend(notes);
         going.taken = Some(RecordedArguments::of(&arguments, self.host.settings.log_arguments));
-        if let Err(error) = Catalogue::check_role(entry, Some(&arguments), roles, None, retry) {
-            return ToolResult::failed(error);
-        }
+        let retry = &given;
         let caller = how.context.as_ref().filter(|c| !c.is_empty());
         match entry.own {
             Some(Own::Undo) => return self.undo(arguments, caller, going),
@@ -219,6 +196,31 @@ impl HostSession {
             None => {}
         }
         self.run_format(entry, arguments, caller, going, retry)
+    }
+
+    /// A call not admitted: its refusal as its reply, its notes the reply's first warnings,
+    /// its arguments as given its record's.
+    fn not_admitted(&self, refused: Refused<'_>, going: &mut Going) -> ToolResult<Value> {
+        let Refused {
+            error,
+            tool,
+            entry,
+            given,
+            mut notes,
+        } = refused;
+        going.notes.append(&mut notes);
+        going.tool = tool;
+        if entry.is_some() {
+            going.given = Some(given);
+        } else {
+            let logged = self.host.settings.log_arguments;
+            going.taken = Some(RecordedArguments::given(
+                Some(&given.arguments),
+                going.raw.as_deref(),
+                logged,
+            ));
+        }
+        ToolResult::failed(error)
     }
 
     /// A call of a format's tool that names no document: `describe`, the session's
@@ -489,6 +491,8 @@ impl HostSession {
         let mut effects = OpEffects::default();
         effects.take_from(result);
         let version = result.version.unwrap_or(0);
+        // a PNG the tool gives back is an image the model is shown
+        let shown = crate::images::shown(&effects);
         let mut defined = Vec::new();
         {
             let mut stores = self.stores();
@@ -508,48 +512,17 @@ impl HostSession {
                         None => {}
                     }
                 }
-                if effects.images > 0 {
-                    // (the format refused a call past the budgets before it drew anything)
-                    let _ = stores.images.reserve(effects.images);
-                }
+                // (the images it shows, counted once: the tool checked the budgets before it drew)
+                stores.images.spend(shown.count);
             }
-        }
-        // a PNG the tool gives back is an image the model is shown
-        let mut images = Vec::new();
-        for file in &effects.files {
-            if let (true, Some((width, height))) = (file.format == "png", crate::images::png_size(&file.bytes)) {
-                images.push(crate::images::descriptor(&file.name, width, height));
-            }
-        }
-        if !images.is_empty() && !result.is_error() {
-            // (the tool refused a call past the budgets before it drew anything)
-            let _ = self.stores().images.reserve(images.len());
         }
         result.app.files = std::mem::take(&mut effects.files);
         if let Outcome::Done(done) = &mut result.outcome {
             done.refs = defined;
             done.datasets = std::mem::take(&mut effects.datasets);
-            done.images.extend(images);
+            done.images.extend(shown.descriptors);
         }
         Ok(())
-    }
-
-    /// The acceptance's refusal in the host's words where it knows more: the action a name
-    /// meant, or why a tool takes no key.
-    fn reworded(&self, entry: &Entry, retry: &TryCall, error: ToolError, roles: RoleSet) -> ToolError {
-        match error.field() {
-            Some("action") => {
-                let given = retry.arguments.get("action").and_then(Value::as_str).unwrap_or("");
-                let message = self.host.catalogue.action_message(entry, given, error.message(), roles);
-                error.with_message(message)
-            }
-            Some("key") if entry.spec.flags.mutates => error.with_message(format!(
-                "{} takes no key: a retry key is for the tools that create something, so a repeat makes \
-                 nothing twice; this one is safe to repeat as it is -- resend without key",
-                entry.name()
-            )),
-            _ => error,
-        }
     }
 
     /// `arguments` with their refs resolved on the tool's declared paths (and the notes of
@@ -839,17 +812,6 @@ pub(crate) fn follow_refs(table: &mut ooxml_session::RefTable, version: u64, sco
     for step in scoped {
         table.scoped(step, undone);
     }
-}
-
-fn ops_read(mut arguments: Value) -> Value {
-    if let Some(Value::Array(ops)) = arguments.get_mut("ops") {
-        for op in ops.iter_mut() {
-            if let Value::Object(op) = op {
-                op.retain(|key, _| key == "tool" || key == "arguments");
-            }
-        }
-    }
-    arguments
 }
 
 /// Whether a key or a string anywhere in `map` holds `text`: as whether the map's JSON text

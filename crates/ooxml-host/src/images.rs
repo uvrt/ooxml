@@ -6,6 +6,7 @@
 //!
 //! Must not: draw or decode an image, or send one (the adapters do).
 
+use ooxml_tools::OpEffects;
 use serde_json::{json, Value};
 
 pub use ooxml_tools::tiles::png_size;
@@ -59,6 +60,28 @@ pub fn openai_tokens(width: u32, height: u32) -> u64 {
 pub fn descriptor(label: &str, width: u32, height: u32) -> Value {
     json!({"label": label, "width": width, "height": height, "media_type": "image/png",
            "tokens": {"anthropic": anthropic_tokens(width, height), "openai": openai_tokens(width, height)}})
+}
+
+/// The images a call's effects show the model, counted once for the session's and the
+/// round's budgets: the descriptors of its PNG files, made images of its reply, and how many
+/// it shows in all (those, and the images its reply carries already).
+pub(crate) struct Shown {
+    /// A descriptor for each PNG file, in the files' order.
+    pub(crate) descriptors: Vec<Value>,
+    /// The images the call shows.
+    pub(crate) count: usize,
+}
+
+/// What `effects` show the model ([`Shown`]).
+pub(crate) fn shown(effects: &OpEffects) -> Shown {
+    let descriptors: Vec<Value> = effects
+        .files
+        .iter()
+        .filter(|file| file.format == "png")
+        .filter_map(|file| png_size(&file.bytes).map(|(width, height)| descriptor(&file.name, width, height)))
+        .collect();
+    let count = effects.images + descriptors.len();
+    Shown { descriptors, count }
 }
 
 #[cfg(test)]
