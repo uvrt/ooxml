@@ -283,6 +283,10 @@ id = "set-cells-format-way-out-2026-12-06"
 reason = "xlsx_set_cells' format given without a date is refused with the call that gives one (rule 2); main's E5-1b ruling"
 
 [[decision]]
+id = "slide-background-tool-2026-12-15"
+reason = "ppt_set_shape sets a slide's, layout's or master's background as PowerPoint's Format Background writes it (powerpoint/observations/slide-background-powerpoint.json, probes/slide_background_probe.py: bgPr fill + effectLst, follow removes p:bg, a master's no fill is solid bg1); describe gives each one's own background; 0.1 had neither; user item slide-background-tool-2026-12-09, main's p5-c1 ruling"
+
+[[decision]]
 id = "slide-base-white-2026-12-09"
 reason = "a slide is drawn over opaque white beneath a background that is not opaque, whatever the theme or colour map (powerpoint/observations/slide-base-powerpoint.json, probes/slide_base_probe.py); 0.3.10's PNG kept the transparency; main's ph4-wf 033 ruling"
 

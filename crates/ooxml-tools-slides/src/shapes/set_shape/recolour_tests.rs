@@ -42,6 +42,8 @@ fn run(arguments: Value) -> Result<(Value, Vec<(String, Content)>), ToolError> {
             fonts: None,
         },
         images: &[],
+        tool: "ppt_set_shape",
+        arguments: &serde_json::Map::new(),
     };
     let out = edit.prepare(&mut working)?;
     Ok((out, working.finish().unwrap().parts))

@@ -634,12 +634,15 @@ jobs:
           path: ${{ runner.temp }}/frozen/
           retention-days: 14
 
-  # A failed nightly run opens an issue, or comments on the one still open (nightly-issue.yml).
+  # Every nightly run ends here (nightly-issue.yml): a failure opens or comments on the issue of
+  # its signature, a pass notes "passed" on the workflow's open nightly issues.
   nightly-issue:
     name: nightly failure issue
     needs: [plan, oracles, differential, summary, reference-cache, seeds, bench]
-    if: always() && github.event_name == 'schedule' && contains(needs.*.result, 'failure')
+    if: always() && github.event_name == 'schedule'
     permissions:
+      actions: read
+      contents: read
       issues: write
     uses: ./.github/workflows/nightly-issue.yml
     with:
