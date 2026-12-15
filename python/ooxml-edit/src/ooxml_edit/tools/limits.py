@@ -95,7 +95,7 @@ class Limits:
     #: a fill of hundreds of rows or a long Markdown passes it.
     #: The same seconds make a draft in flight *long* for a call that takes the document's
     #: lock: it waits for such a draft to be applied first, so a whole-document change does
-    #: not make it run again (``DocumentEntry.wait_for_long_drafts``).
+    #: not make it run again (the Rust host's drafts).
     block_redo_cpu: float = 2.0
     #: Starting one worker process and warming it (its imports, the renderers' font
     #: index), apart from any call's deadline.

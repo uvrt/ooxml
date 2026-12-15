@@ -37,4 +37,3 @@ Each line is a module, then which siblings import what from it.
 - `ooxml_common.text.recorded_symbol_faces` -- ooxml-fonts: `ADVANCES`, `DECORATIONS`, `METRICS`
 - `ooxml_common.text.symbol_fonts` -- ooxml-fonts: `PREFERRED`, `SYMBOL_FACES`
 - `ooxml_common.text.symbol_maps` -- ooxml-fonts: `MAPS`
-- `ooxml_common.units` -- ooxml-edit: `EMU_PER_POINT`

@@ -815,7 +815,7 @@ class AliasWhen:
 
     A definition check (:func:`definition_problems`) holds ``name`` and ``argument`` to
     parameters of that object; the Rust export writes it as ``{"name": name, "when":
-    {argument: value}}`` (:meth:`exported`, :meth:`of_export`)."""
+    {argument: value}}`` (:meth:`exported`)."""
 
     name: str
     argument: str
@@ -827,19 +827,6 @@ class AliasWhen:
     def exported(self) -> dict[str, Any]:
         """The entry as the Rust export writes it."""
         return {"name": self.name, "when": {self.argument: self.value}}
-
-    @classmethod
-    def of_export(cls, entry: Mapping[str, Any]) -> "AliasWhen":
-        """The entry the Rust export wrote (:meth:`exported`); ``ValueError`` for any other
-        shape."""
-        when = entry.get("when")
-        if (set(entry) != {"name", "when"} or not isinstance(entry.get("name"), str)
-                or not isinstance(when, Mapping) or len(when) != 1):
-            raise ValueError(f"an alias entry {dict(entry)!r} is not {{name, when: {{argument: value}}}}")
-        ((argument, value),) = when.items()
-        if not isinstance(argument, str) or not isinstance(value, str):
-            raise ValueError(f"an alias entry {dict(entry)!r} names its argument and value as text")
-        return cls(entry["name"], argument, value)
 
 
 def names_as(alias: str, name: str) -> Callable[[Mapping[str, Any]], str | None]:

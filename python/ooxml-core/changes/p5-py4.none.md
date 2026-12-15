@@ -1,0 +1,1 @@
+Doc comments in ooxml-xml, ooxml-tools and ooxml-tools-word now name ooxml-edit 0.1's and docx-agent 0.1's Python as the frozen reference, since those modules are removed from the repository. No code changes (phase 5, Python inventory PR 4).

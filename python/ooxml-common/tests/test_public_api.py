@@ -112,9 +112,6 @@ USED_BY: dict[str, dict[str, str]] = {
     "ooxml_common.text.symbol_maps": {
         "MAPS": "ooxml-fonts",
     },
-    "ooxml_common.units": {
-        "EMU_PER_POINT": "ooxml-edit",
-    },
 }
 
 #: (module, old underscore name) -> the public name; aliases kept for one release.

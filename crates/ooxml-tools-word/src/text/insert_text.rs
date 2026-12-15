@@ -260,7 +260,7 @@ fn unported(args: &WordInsertText, work: &[InsertItem]) -> Option<Unported> {
         .then_some(Unported::Reference)
 }
 
-/// docx-agent's `positions.is_place`: whether a value reads as an address, not a ref name.
+/// docx-agent 0.1's Python `positions.is_place` (frozen reference): whether a value reads as an address, not a ref name.
 fn is_place(value: &str) -> bool {
     value.contains([':', '@', '$']) || value.contains("..")
 }

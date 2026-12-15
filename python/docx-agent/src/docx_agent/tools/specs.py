@@ -18,8 +18,6 @@ __all__ = ["KIND", "on_host", "tool_of"]
 
 def tool_of(export: Mapping[str, Any], kind: str = KIND) -> Tool:
     """A :class:`Tool` from one of the host's tool specs (``tool_specs(kind)``' exports): its
-    definition only (its calls run on the Rust host), a place said in another placing tool's
-    words read as :func:`.positions.alias` reads it."""
-    from .positions import alias
-
-    return _tool_of(export, kind, place=alias)
+    definition only.  Its calls run on the Rust host, which also reads a place said in another
+    placing tool's words (``ooxml_tools::places``)."""
+    return _tool_of(export, kind)
