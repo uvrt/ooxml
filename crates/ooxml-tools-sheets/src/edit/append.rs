@@ -49,6 +49,7 @@ pub(super) fn append(
     at: &str,
     (rows, headers): (Vec<Vec<Option<Given>>>, &[String]),
     mut notes: Vec<String>,
+    by_block: bool,
 ) -> Result<ToolResult<Value>, ToolError> {
     if !headers.is_empty() {
         notes.push("headers ignored: the table's columns name its cells".to_owned());
@@ -70,6 +71,7 @@ pub(super) fn append(
             doc: call.doc,
             limit: call.limits.list_items,
             policies: call.policies,
+            by_block,
         },
     };
     let edited = editor.run(&edit)?;

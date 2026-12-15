@@ -56,13 +56,18 @@ const WHERE: &str = "tools-sheets:write_table";
 
 /// `xlsx_write_table`'s handler.
 pub fn xlsx_write_table(args: &XlsxWriteTable, call: &BookCall<'_>) -> ToolResult<Value> {
-    match run(args, call) {
+    write_table(args, call, true)
+}
+
+/// [`xlsx_write_table`], its cells planned by block or each by itself ([`Writes::by_block`]).
+pub(super) fn write_table(args: &XlsxWriteTable, call: &BookCall<'_>, by_block: bool) -> ToolResult<Value> {
+    match run(args, call, by_block) {
         Ok(result) => result,
         Err(error) => ToolResult::failed(error),
     }
 }
 
-fn run(args: &XlsxWriteTable, call: &BookCall<'_>) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &XlsxWriteTable, call: &BookCall<'_>, by_block: bool) -> Result<ToolResult<Value>, ToolError> {
     let mut notes = Vec::new();
     let (rows, headers) = match args.from_.as_deref().filter(|f| !f.is_empty()) {
         Some(source) => from::dataset_rows(call, source, args.headers.as_deref(), &mut notes)?,
@@ -77,7 +82,7 @@ fn run(args: &XlsxWriteTable, call: &BookCall<'_>) -> Result<ToolResult<Value>, 
         return Err(error.at("rows"));
     }
     if at.starts_with("t:") {
-        return super::append::append(args, call, at, (rows, &headers), notes);
+        return super::append::append(args, call, at, (rows, &headers), notes, by_block);
     }
     let width = if headers.is_empty() {
         rows.iter().map(Vec::len).max().unwrap_or(0)
@@ -106,6 +111,7 @@ fn run(args: &XlsxWriteTable, call: &BookCall<'_>) -> Result<ToolResult<Value>, 
             doc: call.doc,
             limit: call.limits.list_items,
             policies: call.policies,
+            by_block,
         },
     };
     let edited = editor.run(&edit)?;

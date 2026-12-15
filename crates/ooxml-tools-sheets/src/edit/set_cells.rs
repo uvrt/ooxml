@@ -114,7 +114,10 @@ struct Item {
 /// One cell's write, planned.
 #[derive(Debug, Clone)]
 struct Planned {
-    label: String,
+    /// The sheet's name as an address gives it (quoted where it must be), shared by the
+    /// call's cells of the sheet: the cell's label ([`Planned::label`]) is made only where a
+    /// reply or a refusal names it.
+    shown: Arc<str>,
     /// The sheet's name as stored and its part, shared by the call's cells of the sheet.
     sheet: Arc<str>,
     part: Arc<str>,
@@ -131,15 +134,45 @@ struct Planned {
     new_row: bool,
 }
 
+impl Planned {
+    /// The cell's address as a reply names it: `Stock!D10`.
+    fn label(&self) -> String {
+        Place::new(&self.shown, self.cell).label()
+    }
+}
+
+/// A cell being planned, as a refusal names it: its label made only when one does.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Place<'a> {
+    shown: &'a str,
+    cell: Cell,
+}
+
+impl<'a> Place<'a> {
+    fn new(shown: &'a str, cell: Cell) -> Place<'a> {
+        Place { shown, cell }
+    }
+
+    /// `Stock!D10`.
+    pub(super) fn label(&self) -> String {
+        format_cell(self.shown, self.cell.row, self.cell.column)
+    }
+}
+
 /// `xlsx_set_cells`'s handler.
 pub fn xlsx_set_cells(args: &XlsxSetCells, call: &BookCall<'_>) -> ToolResult<Value> {
-    match run(args, call) {
+    set_cells(args, call, true)
+}
+
+/// [`xlsx_set_cells`], its cells planned by block or each by itself ([`Writes::by_block`]).
+pub(super) fn set_cells(args: &XlsxSetCells, call: &BookCall<'_>, by_block: bool) -> ToolResult<Value> {
+    match run(args, call, by_block) {
         Ok(result) => result,
         Err(error) => ToolResult::failed(error),
     }
 }
 
-fn run(args: &XlsxSetCells, call: &BookCall<'_>) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &XlsxSetCells, call: &BookCall<'_>, by_block: bool) -> Result<ToolResult<Value>, ToolError> {
     if let Some(error) = over_cells(call, args.cells.len(), "send the rest in another") {
         return Err(error.at("cells"));
     }
@@ -160,6 +193,7 @@ fn run(args: &XlsxSetCells, call: &BookCall<'_>) -> Result<ToolResult<Value>, To
             doc: call.doc,
             limit: call.limits.list_items,
             policies: call.policies,
+            by_block,
         },
     };
     let edited = editor.run(&edit)?;
@@ -430,6 +464,11 @@ pub(super) struct Writes<'a> {
     pub(super) limit: usize,
     /// The host's write policies, each narrowing the ones before.
     pub(super) policies: &'a [WritePolicy],
+    /// Whether the cells are planned by the facts a block's cells share (a block names each
+    /// cell once; a row the sheet lacks holds nothing; a sheet that guards nothing is asked
+    /// once), as every tool does; else every cell is asked everything, as a cell named by
+    /// itself is: what the planning by block is tested against.
+    pub(super) by_block: bool,
 }
 
 impl BookEdit for SetCells<'_> {
@@ -509,8 +548,10 @@ impl Writes<'_> {
         };
         let (invalid, unchecked) = validated(head, &planned);
         let calculation = calculation(head, changed);
-        let listed = |wanted: &dyn Fn(&Planned) -> bool| -> Vec<String> {
-            planned.iter().filter(|w| wanted(w)).map(|w| w.label.clone()).collect()
+        let listed = |wanted: &dyn Fn(&Planned) -> bool| -> Vec<usize> {
+            (0..planned.len())
+                .filter(|&n| planned.get(n).is_some_and(wanted))
+                .collect()
         };
         let escaped = listed(&|w| match &w.value {
             Given::Text(t) | Given::Formula(t) | Given::ColumnFormula(t) => needs_xstring(t),
@@ -566,7 +607,8 @@ pub(super) fn calculation(head: &Head<'_>, changed: usize) -> &'static str {
 
 /// The planned writes made (shared formula groups whose master is written handed on first, a
 /// date's format and a line break's wrapping given); how many changed a cell, the masters
-/// released, and the cells of lines in a row of a fixed height. The cells of one row, in
+/// released, and the cells of lines in a row of a fixed height (each by its place in
+/// `planned`). The cells of one row, in
 /// the order planned, go to the writer as a row ([`WorkbookWriter::write_row`], made whole
 /// where the sheet has no such row); a write that releases a shared formula ends the row
 /// before it and goes by itself.
@@ -574,7 +616,7 @@ fn write_all(
     writer: &mut WorkbookWriter,
     planned: &[Planned],
     date1904: bool,
-) -> Result<(usize, Vec<String>, Vec<String>), ToolError> {
+) -> Result<(usize, Vec<usize>, Vec<usize>), ToolError> {
     write_planned(writer, planned, date1904, true)
 }
 
@@ -585,7 +627,7 @@ fn write_planned(
     planned: &[Planned],
     date1904: bool,
     by_rows: bool,
-) -> Result<(usize, Vec<String>, Vec<String>), ToolError> {
+) -> Result<(usize, Vec<usize>, Vec<usize>), ToolError> {
     let mut changed = 0usize;
     let mut released = Vec::new();
     let mut fixed = Vec::new();
@@ -594,7 +636,7 @@ fn write_planned(
         written_by_sheet.entry(&*write.sheet).or_default().push(write.cell);
     }
     let mut row = RowRun::default();
-    for write in planned {
+    for (n, write) in planned.iter().enumerate() {
         if write.release {
             changed += row.flush(writer)?;
             let cells = written_by_sheet.get(&*write.sheet).cloned().unwrap_or_default();
@@ -602,7 +644,7 @@ fn write_planned(
                 .release_shared(&write.sheet, write.cell, &translate, &cells)
                 .map_err(sheets_error)?;
             if !moved.is_empty() {
-                released.push(write.label.clone());
+                released.push(n);
             }
         }
         let style = formatted(writer, write)?;
@@ -625,12 +667,12 @@ fn write_planned(
         }
     }
     changed += row.flush(writer)?;
-    for write in planned.iter().filter(|w| w.wrap) {
+    for (n, write) in planned.iter().enumerate().filter(|(_, w)| w.wrap) {
         if writer
             .custom_height(&write.sheet, write.cell.row)
             .map_err(sheets_error)?
         {
-            fixed.push(write.label.clone());
+            fixed.push(n);
         }
     }
     if changed > 0 {
@@ -726,65 +768,77 @@ impl Writes<'_> {
         targets: impl FnOnce(&mut WorkbookWriter, &mut Refusals) -> Result<Vec<Target<'t>>, ToolError>,
         refusals: &mut Refusals,
     ) -> Result<Vec<Planned>, ToolError> {
+        let by_block = self.by_block;
         let mut out = Vec::new();
         let mut seen = Seen::default();
-        let mut facts: HashMap<usize, Facts> = HashMap::new();
+        let mut facts: Vec<Facts> = Vec::new();
         let mut masters: Vec<(usize, ooxml_sheets::write::SharedGroup)> = Vec::new();
         let mut guarded = Guards::new(head, self.policies, self.doc)?;
-        let mut labels = Labels::default();
         let mut formats = DateFormats::default();
+        let mut reads = Reads::new(by_block);
         // every address read first, as 0.1's plan reads them before it checks a cell
         let targets = targets(writer, refusals)?;
-        seen.cells.reserve(targets.len());
+        let named = targets.iter().filter(|t| !(by_block && t.block)).count();
+        seen.cells.0.reserve(named);
         for entry in targets {
             let Target {
                 sheet, cell, new_row, ..
             } = entry;
-            let label = labels.of(sheet, cell);
-            let Some(index) = seen.placed((sheet, cell, new_row), &label, refusals) else {
+            let Some(index) = seen.sheet(sheet, cell, refusals) else {
                 continue;
             };
-            let Some((part, name)) = seen.sheets.get(index).cloned() else {
+            let Some(seen_sheet) = seen.sheets.get(index) else {
                 continue;
             };
-            if let Entry::Vacant(vacant) = facts.entry(index) {
-                vacant.insert(Facts::of(head, sheet)?);
-            }
-            let Some(fact) = facts.get(&index) else { continue };
-            if !guarded.allows(
-                writer,
-                (sheet, &part, fact.protected),
-                (cell, new_row != NewRowCell::No),
-                &label,
-                refusals,
-            )? {
+            let place = Place::new(&seen_sheet.shown, cell);
+            // a block names each of its cells once
+            if !(by_block && entry.block) && !seen.cells.first((index, cell, new_row), &place, refusals) {
                 continue;
             }
-            let content = writer.content(&name, cell).map_err(sheets_error)?;
-            let Some((value, wrap)) = value_of(&entry.given, &label, refusals) else {
+            if facts.len() == index {
+                facts.push(Facts::of(head, sheet, &guarded, &seen_sheet.part)?);
+            }
+            let Some(fact) = facts.get(index) else { continue };
+            let (part, name) = (&seen_sheet.part, &seen_sheet.name);
+            let asked = !(by_block && fact.open);
+            if asked
+                && !guarded.allows(
+                    writer,
+                    (sheet, part, fact.protected),
+                    (cell, new_row != NewRowCell::No),
+                    &|| place.label(),
+                    refusals,
+                )?
+            {
+                continue;
+            }
+            let at = (&**name, index, cell);
+            let content = reads.content(writer, at)?;
+            let Some((value, wrap)) = value_of(&entry.given, &place, refusals) else {
                 continue;
             };
             let Some((value, style, format)) =
-                self.dated(head, writer, &name, cell, value, &label, &mut formats, refusals)?
+                self.dated(head, (writer, &mut reads), at, value, &place, &mut formats, refusals)?
             else {
                 continue;
             };
             if let Some(expect) = entry.expect {
                 if !meets(&content, expect, head.book.date1904()) {
                     let held = content.held();
+                    let label = place.label();
                     refusals.add("not_expected", &label, Some(format!("it holds {}", article(held))));
                     refusals.hold(&label, held);
                     continue;
                 }
             }
             let formula = matches!(value, Given::Formula(_) | Given::ColumnFormula(_));
-            if !guarded.formulas(formula, content.formula.is_some(), &label, refusals) {
+            if !guarded.formulas(formula, content.formula.is_some(), &|| place.label(), refusals) {
                 continue;
             }
             let mut write = Planned {
-                label,
-                sheet: name,
-                part: part.clone(),
+                shown: Arc::clone(&seen_sheet.shown),
+                sheet: Arc::clone(name),
+                part: Arc::clone(part),
                 cell,
                 value,
                 old: content.held(),
@@ -794,7 +848,7 @@ impl Writes<'_> {
                 release: false,
                 new_row: new_row == NewRowCell::Key,
             };
-            inherit(writer, &mut write)?;
+            inherit((writer, &mut reads), index, &mut write)?;
             if !guards(fact, &content, &mut write, refusals, self.replace_formulas) {
                 continue;
             }
@@ -803,6 +857,75 @@ impl Writes<'_> {
         }
         shifted_masters(&out, masters, refusals);
         Ok(out)
+    }
+}
+
+/// What the plan reads of the cells it writes, through the writer: a cell's content and its
+/// format. Planned by block ([`Writes::by_block`]), whether the sheet holds a cell's row is
+/// asked once a row: a row it lacks holds nothing, its cells no format of their own, and a value typed
+/// there takes its column's, read once a sheet and column. The writer writes nothing while
+/// the plan reads.
+struct Reads {
+    by_block: bool,
+    /// The last row asked of: its sheet's place in the plan, its number, and whether the
+    /// sheet lacks it.
+    row: Option<(usize, u32, bool)>,
+    /// The format of each column of each sheet asked of, as a value typed in a row the
+    /// sheet lacks takes it.
+    columns: HashMap<(usize, u32), u32>,
+}
+
+/// A cell the plan reads: its sheet's name as stored, the sheet's place in the plan, the cell.
+type At<'a> = (&'a str, usize, Cell);
+
+impl Reads {
+    fn new(by_block: bool) -> Reads {
+        Reads {
+            by_block,
+            row: None,
+            columns: HashMap::new(),
+        }
+    }
+
+    /// Whether the sheet lacks the cell's row (by a block's planning; else never said).
+    fn lacks(&mut self, writer: &mut WorkbookWriter, (name, index, cell): At<'_>) -> Result<bool, ToolError> {
+        if !self.by_block {
+            return Ok(false);
+        }
+        if let Some((at, row, lacked)) = self.row {
+            if at == index && row == cell.row {
+                return Ok(lacked);
+            }
+        }
+        let lacked = !writer.has_row(name, cell.row).map_err(sheets_error)?;
+        self.row = Some((index, cell.row, lacked));
+        Ok(lacked)
+    }
+
+    /// What the cell holds now ([`WorkbookWriter::content`]).
+    fn content(&mut self, writer: &mut WorkbookWriter, at: At<'_>) -> Result<CellContent, ToolError> {
+        if self.lacks(writer, at)? {
+            return Ok(CellContent {
+                kind: "blank",
+                ..CellContent::default()
+            });
+        }
+        writer.content(at.0, at.2).map_err(sheets_error)
+    }
+
+    /// The cell's format ([`WorkbookWriter::style`]).
+    fn style(&mut self, writer: &mut WorkbookWriter, at: At<'_>, inherited: bool) -> Result<u32, ToolError> {
+        if !self.lacks(writer, at)? {
+            return writer.style(at.0, at.2, inherited).map_err(sheets_error);
+        }
+        if !inherited {
+            return Ok(0);
+        }
+        let (name, index, cell) = at;
+        match self.columns.entry((index, cell.column)) {
+            Entry::Occupied(found) => Ok(*found.get()),
+            Entry::Vacant(slot) => Ok(*slot.insert(writer.style(name, cell, true).map_err(sheets_error)?)),
+        }
     }
 }
 
@@ -880,6 +1003,8 @@ pub(super) struct Target<'h> {
     given: Cow<'h, Given>,
     expect: Option<&'h Expect>,
     new_row: NewRowCell,
+    /// A block's cell (`xlsx_write_table`'s, an append's): no other cell of the call is it.
+    block: bool,
 }
 
 /// Whether a cell is a new row's: its key cell, another of its cells, or neither.
@@ -900,6 +1025,7 @@ impl<'h> Target<'h> {
             given: Cow::Borrowed(&item.given),
             expect: item.expect.as_ref(),
             new_row: NewRowCell::No,
+            block: false,
         }
     }
 
@@ -913,6 +1039,7 @@ impl<'h> Target<'h> {
             given: Cow::Borrowed(given),
             expect: None,
             new_row: NewRowCell::No,
+            block: true,
         }
     }
 
@@ -929,50 +1056,82 @@ impl<'h> Target<'h> {
             given: Cow::Owned(row.number.map_or_else(|| Given::Text(key.to_owned()), Given::Number)),
             expect: None,
             new_row: NewRowCell::Key,
+            block: false,
         }
     }
 }
 
-/// The cells a call named so far, by their sheet's place in [`Seen::sheets`], and whether
-/// each was a new row's key cell.
+/// The sheets a call named so far, each by its place in the plan, and its cells named.
 #[derive(Default)]
-struct Seen {
-    cells: HashMap<(usize, u32, u32), bool>,
-    /// Each sheet named: its part and its name as stored.
-    sheets: Vec<(Arc<str>, Arc<str>)>,
+struct Seen<'h> {
+    cells: Named,
+    sheets: Vec<SheetSeen>,
+    /// The last sheet named and its place: a block's cells name one sheet.
+    last: Option<(&'h SheetEntry, usize)>,
 }
 
-impl Seen {
-    /// The place in [`Seen::sheets`] of `sheet`'s part, where `cell` is a worksheet's cell
-    /// not named before in the call; `None`, refused, otherwise.
-    fn placed(
-        &mut self,
-        (sheet, cell, new_row): (&SheetEntry, Cell, NewRowCell),
-        label: &str,
-        refusals: &mut Refusals,
-    ) -> Option<usize> {
+/// A sheet a call named: its part, its name as stored and as an address gives it.
+struct SheetSeen {
+    part: Arc<str>,
+    name: Arc<str>,
+    shown: Arc<str>,
+}
+
+/// The cells a call named so far, by their sheet's place, and whether each was a new
+/// row's key cell.
+#[derive(Default)]
+struct Named(HashMap<(usize, u32, u32), bool>);
+
+impl<'h> Seen<'h> {
+    /// The place of `sheet` in the plan, where it is a worksheet; `None`, refused (`cell`
+    /// named), otherwise.
+    fn sheet(&mut self, sheet: &'h SheetEntry, cell: Cell, refusals: &mut Refusals) -> Option<usize> {
+        if let Some((last, index)) = self.last {
+            if std::ptr::eq(last, sheet) {
+                return Some(index);
+            }
+        }
         let (Some(part), true) = (
             sheet.part.as_deref(),
             sheet.kind.as_deref().unwrap_or("worksheet") == "worksheet",
         ) else {
-            refusals.add("not_a_worksheet", label, None);
+            refusals.add("not_a_worksheet", &Labels::default().of(sheet, cell), None);
             return None;
         };
-        let index = match self.sheets.iter().position(|(p, _)| &**p == part) {
+        let index = match self.sheets.iter().position(|s| &*s.part == part) {
             Some(index) => index,
             None => {
-                self.sheets.push((Arc::from(part), Arc::from(sheet.stored_name())));
+                let shown = quote_sheet(&sheet.name).unwrap_or_else(|_| sheet.name.clone());
+                self.sheets.push(SheetSeen {
+                    part: Arc::from(part),
+                    name: Arc::from(sheet.stored_name()),
+                    shown: Arc::from(shown),
+                });
                 self.sheets.len() - 1
             }
         };
-        let at = (index, cell.row, cell.column);
-        if let Some(&key_cell) = self.cells.get(&at) {
-            let detail = key_cell.then(|| "a new row's key cell is written from its address".to_owned());
-            refusals.add("duplicate_cell", label, detail);
-            return None;
-        }
-        self.cells.insert(at, new_row == NewRowCell::Key);
+        self.last = Some((sheet, index));
         Some(index)
+    }
+}
+
+impl Named {
+    /// Whether `cell` of the sheet at `index` is not named before in the call; refused
+    /// otherwise.
+    fn first(
+        &mut self,
+        (index, cell, new_row): (usize, Cell, NewRowCell),
+        place: &Place<'_>,
+        refusals: &mut Refusals,
+    ) -> bool {
+        let at = (index, cell.row, cell.column);
+        if let Some(&key_cell) = self.0.get(&at) {
+            let detail = key_cell.then(|| "a new row's key cell is written from its address".to_owned());
+            refusals.add("duplicate_cell", &place.label(), detail);
+            return false;
+        }
+        self.0.insert(at, new_row == NewRowCell::Key);
+        true
     }
 }
 
@@ -999,11 +1158,16 @@ impl Labels {
 }
 
 /// A new cell given its row's or column's format, as one typed there takes it, where the
-/// write gives it none.
-fn inherit(writer: &mut WorkbookWriter, write: &mut Planned) -> Result<(), ToolError> {
+/// write gives it none (its sheet at `index` in the plan).
+fn inherit(
+    (writer, reads): (&mut WorkbookWriter, &mut Reads),
+    index: usize,
+    write: &mut Planned,
+) -> Result<(), ToolError> {
     if write.style.is_none() && write.format.is_none() && !matches!(write.value, Given::Blank) {
-        let inherited = writer.style(&write.sheet, write.cell, true).map_err(sheets_error)?;
-        if inherited != writer.style(&write.sheet, write.cell, false).map_err(sheets_error)? {
+        let at = (&*write.sheet, index, write.cell);
+        let inherited = reads.style(writer, at, true)?;
+        if inherited != reads.style(writer, at, false)? {
             write.style = Some(inherited);
         }
     }
@@ -1052,7 +1216,7 @@ fn shifted_masters(out: &[Planned], masters: Vec<(usize, ooxml_sheets::write::Sh
                 .map(drop)
             });
         if moved.is_err() {
-            refusals.add("shared_formula", &write.label, Some(SHIFT_REFUSED.into()));
+            refusals.add("shared_formula", &write.label(), Some(SHIFT_REFUSED.into()));
         }
     }
 }
@@ -1082,13 +1246,14 @@ impl SetCells<'_> {
 
 impl Writes<'_> {
     /// The reply (0.1's `Written.as_dict`).
+    /// `released`, `fixed` and each of `lists` name the cells by their place in `planned`.
     fn reply(
         &self,
         planned: &[Planned],
         changed: usize,
-        released: &[String],
-        fixed: &[String],
-        lists: &[(&str, &[String])],
+        released: &[usize],
+        fixed: &[usize],
+        lists: &[(&str, &[usize])],
         calculation: &str,
     ) -> Value {
         let limit = self.limit.max(1);
@@ -1100,7 +1265,7 @@ impl Writes<'_> {
             .take(limit)
             .map(|w| {
                 let mut one = Map::new();
-                one.insert("a".into(), Value::from(w.label.as_str()));
+                one.insert("a".into(), Value::from(w.label()));
                 one.insert("old".into(), Value::from(w.old));
                 Value::Object(one)
             })
@@ -1110,15 +1275,16 @@ impl Writes<'_> {
             out.insert("cells_cut".into(), Value::from(planned.len() - limit));
         }
         if !released.is_empty() {
-            out.insert("released".into(), listed(released, limit));
+            out.insert("released".into(), labels(planned, released, limit));
         }
         if !fixed.is_empty() {
-            out.insert("fixed_height".into(), listed(fixed, limit));
+            out.insert("fixed_height".into(), labels(planned, fixed, limit));
         }
         let mut new_rows: Vec<String> = Vec::new();
         for write in planned.iter().filter(|w| w.new_row) {
-            if !new_rows.contains(&write.label) {
-                new_rows.push(write.label.clone());
+            let label = write.label();
+            if !new_rows.contains(&label) {
+                new_rows.push(label);
             }
         }
         if !new_rows.is_empty() {
@@ -1126,7 +1292,7 @@ impl Writes<'_> {
         }
         for &(name, found) in lists {
             if !found.is_empty() {
-                out.insert(name.into(), listed(found, limit));
+                out.insert(name.into(), labels(planned, found, limit));
                 if found.len() > limit {
                     out.insert(format!("{name}_cut"), Value::from(found.len() - limit));
                 }
@@ -1147,16 +1313,30 @@ fn listed(items: &[String], limit: usize) -> Value {
     Value::from(items.iter().take(limit).cloned().collect::<Vec<_>>())
 }
 
+/// The labels of the cells at `found` in `planned`, at most `limit` (the only ones made).
+fn labels(planned: &[Planned], found: &[usize], limit: usize) -> Value {
+    Value::from(
+        found
+            .iter()
+            .take(limit)
+            .filter_map(|&n| planned.get(n).map(Planned::label))
+            .collect::<Vec<_>>(),
+    )
+}
+
 /// What the guards ask of one sheet, read once per call (0.1's `_SheetFacts`).
 struct Facts {
     merges: Vec<Area>,
     arrays: Vec<Area>,
     headers: Vec<(u32, u32, u32, u32)>,
     protected: bool,
+    /// Whether the call's [`Guards`] let every cell of the sheet be written: it is not
+    /// protected, and holds no free capacity row and no policy narrows the call.
+    open: bool,
 }
 
 impl Facts {
-    fn of(head: &Head<'_>, sheet: &SheetEntry) -> Result<Facts, ToolError> {
+    fn of(head: &Head<'_>, sheet: &SheetEntry, guarded: &Guards, part: &str) -> Result<Facts, ToolError> {
         let found = head
             .sources
             .facts(head.book, sheet, head.settings)
@@ -1181,6 +1361,7 @@ impl Facts {
             arrays: found.arrays.clone(),
             headers,
             protected: found.protected,
+            open: !found.protected && guarded.guards_nothing(part),
         })
     }
 }
@@ -1201,27 +1382,31 @@ pub(super) fn number_of(given: &Value) -> Given {
 
 /// The value to write, checked (0.1's `_value`), and whether its text needs wrapping; `None`,
 /// the refusal noted, when refused. A date is read in the plan, against its cell.
-fn value_of(given: &Given, label: &str, refusals: &mut Refusals) -> Option<(Given, bool)> {
+fn value_of(given: &Given, place: &Place<'_>, refusals: &mut Refusals) -> Option<(Given, bool)> {
     if let Given::Markdown(text) = given {
-        return markdown(text, label, refusals);
+        return markdown(text, place, refusals);
     }
     let checked = match given {
         Given::Inexact => {
             refusals.add(
                 "bad_number",
-                label,
+                &place.label(),
                 Some("a whole number past 2^53 is not held exactly: write it as text".into()),
             );
             None
         }
         Given::Unheld(kind) => {
-            refusals.add("bad_value", label, Some(format!("not a value a cell holds: {kind}")));
+            refusals.add(
+                "bad_value",
+                &place.label(),
+                Some(format!("not a value a cell holds: {kind}")),
+            );
             None
         }
         Given::ColumnFormula(text) => Some(Given::Formula(text.clone())),
         Given::Formula(text) => match formula_problem(text) {
             Some(problem) => {
-                refusals.add("bad_formula", label, Some(problem));
+                refusals.add("bad_formula", &place.label(), Some(problem));
                 None
             }
             None => Some(given.clone()),
@@ -1231,7 +1416,7 @@ fn value_of(given: &Given, label: &str, refusals: &mut Refusals) -> Option<(Give
             if length > MAX_TEXT {
                 refusals.add(
                     "text_too_long",
-                    label,
+                    &place.label(),
                     Some(format!("{} characters", thousands(length))),
                 );
                 return None;
@@ -1241,7 +1426,7 @@ fn value_of(given: &Given, label: &str, refusals: &mut Refusals) -> Option<(Give
                 if stored > MAX_TEXT {
                     refusals.add(
                         "text_too_long",
-                        label,
+                        &place.label(),
                         Some(format!(
                             "{} characters as stored, its characters XML cannot carry written _xHHHH_ as Excel \
                              writes them",
@@ -1254,7 +1439,7 @@ fn value_of(given: &Given, label: &str, refusals: &mut Refusals) -> Option<(Give
             if text.is_empty() {
                 refusals.add(
                     "bad_value",
-                    label,
+                    &place.label(),
                     Some("empty text is no value: write None for a blank".into()),
                 );
                 return None;
@@ -1268,12 +1453,12 @@ fn value_of(given: &Given, label: &str, refusals: &mut Refusals) -> Option<(Give
 
 /// `{"markdown": text}` as the value written (0.1's `_markdown`): rich text, or plain text when
 /// nothing in it is bold, italic or struck through; wrapped where it has a line break.
-fn markdown(text: &str, label: &str, refusals: &mut Refusals) -> Option<(Given, bool)> {
+fn markdown(text: &str, place: &Place<'_>, refusals: &mut Refusals) -> Option<(Given, bool)> {
     let length = text.chars().count();
     if length > MAX_TEXT * 4 {
         refusals.add(
             "text_too_long",
-            label,
+            &place.label(),
             Some(format!("{} characters of Markdown", thousands(length))),
         );
         return None;
@@ -1283,7 +1468,7 @@ fn markdown(text: &str, label: &str, refusals: &mut Refusals) -> Option<(Given, 
     if shown.is_empty() {
         refusals.add(
             "bad_value",
-            label,
+            &place.label(),
             Some("the Markdown holds no text: write None for a blank".into()),
         );
         return None;
@@ -1292,7 +1477,7 @@ fn markdown(text: &str, label: &str, refusals: &mut Refusals) -> Option<(Given, 
     if length > MAX_TEXT {
         refusals.add(
             "text_too_long",
-            label,
+            &place.label(),
             Some(format!("{} characters", thousands(length))),
         );
         return None;
@@ -1317,11 +1502,10 @@ impl Writes<'_> {
     fn dated(
         &self,
         head: &Head<'_>,
-        writer: &mut WorkbookWriter,
-        sheet: &str,
-        cell: Cell,
+        (writer, reads): (&mut WorkbookWriter, &mut Reads),
+        at: At<'_>,
         value: Given,
-        label: &str,
+        place: &Place<'_>,
         formats: &mut DateFormats,
         refusals: &mut Refusals,
     ) -> Result<Option<DatedValue>, ToolError> {
@@ -1332,12 +1516,12 @@ impl Writes<'_> {
         let moment = match dated::moment(&text, &head.settings.locale.date_order) {
             Ok(moment) => moment,
             Err(detail) => {
-                refusals.add("bad_date", label, Some(detail));
+                refusals.add("bad_date", &place.label(), Some(detail));
                 return Ok(None);
             }
         };
         if let Some(detail) = dated::before_first(moment, date1904) {
-            refusals.add("bad_date", label, Some(detail));
+            refusals.add("bad_date", &place.label(), Some(detail));
             return Ok(None);
         }
         let count = writer.style_count().map_err(sheets_error)?;
@@ -1348,13 +1532,13 @@ impl Writes<'_> {
                     .then(|| "the workbook has no cell formats to give it one: write the date as text".into())
             });
             if let Some(problem) = problem {
-                refusals.add("date_format", label, Some(problem));
+                refusals.add("date_format", &place.label(), Some(problem));
                 return Ok(None);
             }
             return Ok(Some((Given::Moment(moment), None, Some(NumberFormatRef::Code(code)))));
         }
-        let style = writer.style(sheet, cell, true).map_err(sheets_error)?;
-        let own = writer.style(sheet, cell, false).map_err(sheets_error)?;
+        let style = reads.style(writer, at, true)?;
+        let own = reads.style(writer, at, false)?;
         let found = formats.of(head, style)?;
         Ok(match dated::shows(moment, style, count, found) {
             Ok(Dated::Format(format)) => Some((Given::Moment(moment), None, Some(format))),
@@ -1363,7 +1547,7 @@ impl Writes<'_> {
                 Some((Given::Moment(moment), None, Some(NumberFormatRef::Id(moment.builtin()))))
             }
             Err(detail) => {
-                refusals.add("date_format", label, Some(detail));
+                refusals.add("date_format", &place.label(), Some(detail));
                 None
             }
         })
@@ -1447,20 +1631,20 @@ fn count(text: &str, c: char) -> i64 {
 
 /// Whether the write passes the guards (0.1's `_guards`); the refusal noted otherwise.
 fn guards(facts: &Facts, content: &CellContent, write: &mut Planned, refusals: &mut Refusals, replace: bool) -> bool {
-    let (cell, label) = (write.cell, write.label.clone());
+    let cell = write.cell;
     if matches!(content.formula_type.as_deref(), Some("array" | "dataTable"))
         || facts.arrays.iter().any(|a| a.contains(cell))
     {
-        refusals.add("array_formula", &label, None);
+        refusals.add("array_formula", &write.label(), None);
         return false;
     }
     if let Some(area) = facts.merges.iter().find(|a| a.contains(cell) && cell != a.first) {
         let first = area.first.reference().unwrap_or_default();
         let whole = area.reference().unwrap_or_default();
-        let sheet = label.rsplit_once('!').map_or("", |(s, _)| s);
+        let sheet = &write.shown;
         refusals.add(
             "merged_cell",
-            &label,
+            &write.label(),
             Some(format!(
                 "write {first}, the first cell of the merged area {whole}; or split the area first: xlsx_format \
                  target {sheet}!{whole} merge false"
@@ -1471,12 +1655,12 @@ fn guards(facts: &Facts, content: &CellContent, write: &mut Planned, refusals: &
     if facts.headers.iter().any(|(top, bottom, left, right)| {
         (*top..=*bottom).contains(&cell.row) && (*left..=*right).contains(&cell.column)
     }) {
-        refusals.add("table_header", &label, None);
+        refusals.add("table_header", &write.label(), None);
         return false;
     }
     if content.formula.is_some() {
         if !replace {
-            refusals.add("formula_cell", &label, None);
+            refusals.add("formula_cell", &write.label(), None);
             return false;
         }
         if content.formula_type.as_deref() == Some("shared")
@@ -1568,31 +1752,43 @@ fn translate(text: &str, rows: i64, columns: i64) -> Result<String, SheetsError>
 }
 
 /// The cells written whose data validation does not allow the value, and those whose rule
-/// cannot be checked without evaluating it (0.1's `_checked`; advisory: a rule that cannot
-/// be read leaves every cell unchecked).
-fn validated(head: &Head<'_>, planned: &[Planned]) -> (Vec<String>, Vec<String>) {
-    let mut rules = HashMap::new();
+/// cannot be checked without evaluating it, each by its place in `planned` (0.1's
+/// `_checked`; advisory: a rule that cannot be read leaves every cell unchecked). Each
+/// sheet's rules are read once; the cells of a sheet with none are passed over.
+fn validated(head: &Head<'_>, planned: &[Planned]) -> (Vec<usize>, Vec<usize>) {
+    let mut rules: Vec<(&Arc<str>, Vec<_>)> = Vec::new();
+    // the sheet of the cell before, and its place in `rules`: a block's cells share theirs
+    let mut last: Option<(&Arc<str>, usize)> = None;
     let (mut invalid, mut unchecked) = (Vec::new(), Vec::new());
     let mut memo = Bounds::new();
-    for write in planned {
-        if !rules.contains_key(&*write.part) {
-            let sheet = head
-                .book
-                .sheets()
-                .iter()
-                .find(|s| s.part.as_deref() == Some(&*write.part));
-            let found = match sheet {
-                Some(sheet) => head.regions.validations(head.book, head.sources, head.settings, sheet),
-                None => Ok(Vec::new()),
-            };
-            match found {
-                Ok(found) => {
-                    rules.insert(write.part.to_string(), found);
-                }
-                Err(_) => return (Vec::new(), planned.iter().map(|w| w.label.clone()).collect()),
+    for (n, write) in planned.iter().enumerate() {
+        let at = match last {
+            Some((part, at)) if Arc::ptr_eq(part, &write.part) => at,
+            _ => {
+                let at = match rules.iter().position(|(part, _)| part.as_ref() == write.part.as_ref()) {
+                    Some(at) => at,
+                    None => {
+                        let sheet = head
+                            .book
+                            .sheets()
+                            .iter()
+                            .find(|s| s.part.as_deref() == Some(&*write.part));
+                        let found = match sheet {
+                            Some(sheet) => head.regions.validations(head.book, head.sources, head.settings, sheet),
+                            None => Ok(Vec::new()),
+                        };
+                        match found {
+                            Ok(found) => rules.push((&write.part, found)),
+                            Err(_) => return (Vec::new(), (0..planned.len()).collect()),
+                        }
+                        rules.len() - 1
+                    }
+                };
+                last = Some((&write.part, at));
+                at
             }
-        }
-        let Some(rules) = rules.get(&*write.part).filter(|r| !r.is_empty()) else {
+        };
+        let Some(rules) = rules.get(at).map(|(_, r)| r).filter(|r| !r.is_empty()) else {
             continue;
         };
         let rich;
@@ -1624,8 +1820,8 @@ fn validated(head: &Head<'_>, planned: &[Planned]) -> (Vec<String>, Vec<String>)
             &value,
             &mut memo,
         ) {
-            Some(Found::Invalid) => invalid.push(write.label.clone()),
-            Some(Found::Unchecked) => unchecked.push(write.label.clone()),
+            Some(Found::Invalid) => invalid.push(n),
+            Some(Found::Unchecked) => unchecked.push(n),
             None => {}
         }
     }
