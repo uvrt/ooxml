@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from ooxml_edit.tools import (ERROR_CODES, LimitError, Limits, Result, SYSTEM, ToolError,
-                              Toolbox, integer, page_list, page_text, string, tool)
+                              Toolbox, integer, page_list, page_text, shared, string, tool)
 
 import tools_toys
 from ooxml_edit.tools.prompts import GENERAL
@@ -279,3 +279,15 @@ def test_the_system_prompt_is_mechanics_and_the_app_appends(toolbox):
 def test_the_clock_is_the_sessions(toolbox):
     session = toolbox.session(clock=CLOCK)
     assert session.now() == CLOCK() and session.created_at == CLOCK()
+
+
+@pytest.mark.parametrize("name", ["batch", "read_batch"])
+def test_a_batch_without_a_format_is_refused_with_the_way_out(name):
+    """``batch`` and ``read_batch`` run on the Rust host: a toolbox of the application's own
+    tools alone refuses them, saying to call each tool on its own."""
+    batches = [t for t in shared.SESSION_TOOLS if t.name == "batch"] + [shared.READ_BATCH]
+    with Toolbox([*TOOLS, *batches]) as box:
+        result = box.dispatch(box.session(), name, {"ops": [{"tool": "toy_pages", "arguments": {}}]})
+    assert result.error.code == "refused"
+    assert result.error.message.endswith("call each tool on its own")
+    assert result.error.details == {"not_supported": f"{name} without a document format"}
