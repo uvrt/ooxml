@@ -131,8 +131,9 @@ PACKAGES: dict[str, dict] = {
         "mypy": True,
         # One leg (ubuntu, the newest Python) runs the suite under coverage instead, with
         # this floor: the suite is meant to hold the package by itself, not through the
-        # renderers' suites.
-        "coverage": "87",
+        # renderers' suites.  86 since phase 5 PR 3b removed the well-covered zipparts/opc
+        # (86.4% of what is left).
+        "coverage": "86",
         # Windows's font folders (fonts/office.py, rasterdb.py): a Windows leg on every
         # event (LEGS, "smoke").
         "windows_smoke": True,
