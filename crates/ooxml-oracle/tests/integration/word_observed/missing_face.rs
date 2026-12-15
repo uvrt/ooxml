@@ -72,6 +72,9 @@ fn a_symbol_bullet_is_drawn_without_the_symbol_face() {
             .page_svg(&version, 0)
             .unwrap_or_else(|| panic!("{name}: no page"));
         assert_eq!(svg.matches('\u{2022}').count(), 2, "{name}: two bullets drawn");
-        assert!(!svg.contains('\u{f0b7}'), "{name}: a private-use code left in the drawing");
+        assert!(
+            !svg.contains('\u{f0b7}'),
+            "{name}: a private-use code left in the drawing"
+        );
     }
 }

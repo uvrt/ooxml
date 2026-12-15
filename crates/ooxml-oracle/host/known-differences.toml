@@ -942,3 +942,44 @@ tool = "check"
 at = 4
 fields = ["result"]
 cause = "Lane ph4-wf WF1 (ooxml-word-pages layout_facts::contrast): check on a document measures contrast (text below the ratio with the topmost fill behind it, under layout) where 0.1 refused it as a deck's argument; contrast asks for the layout's facts, so the reply is a full check (validate, reflow, fields, layout)"
+
+# word-missing-face-2026-12-15: an absent face is laid out as Word lays it out (Calibri, or Cambria where the font table calls it roman or does not list it).
+[[difference]]
+decision = "word-missing-face-2026-12-15"
+stream = "docx/tests/test_rust_save"
+tool = "save_document"
+fields = ["result.data.coverage.substituted_fonts"]
+cause = "Lane p5-w4 (ooxml-fonts word_substitutes): an absent face with no substitute named is laid out in Calibri or Cambria (their open twins Carlito, Caladea) as measured in Word, where 0.1 took the first installed face of its class: MS Gothic and Georgia, absent from the replay's faces, are now Caladea, and the font-substituted warning says so"
+
+[[difference]]
+decision = "word-missing-face-2026-12-15"
+stream = "docx/tests/test_saved_zip_layout"
+tool = "save_document"
+fields = ["result.data.coverage.substituted_fonts"]
+cause = "Lane p5-w4 (ooxml-fonts word_substitutes): an absent face with no substitute named is laid out in Calibri or Cambria (their open twins Carlito, Caladea) as measured in Word, where 0.1 took the first installed face of its class: MS Gothic and Georgia, absent from the replay's faces, are now Caladea, and the font-substituted warning says so"
+
+[[difference]]
+decision = "word-missing-face-2026-12-15"
+stream = "docx/tests/test_tools_goldens"
+fields = ["result.data.coverage.substituted_fonts", "result.data.reflow.coverage.substituted_fonts", "result.data.reflow.layout_warnings"]
+cause = "Lane p5-w4 (ooxml-fonts word_substitutes): an absent face with no substitute named is laid out in Calibri or Cambria (their open twins Carlito, Caladea) as measured in Word, where 0.1 took the first installed face of its class: MS Gothic and Georgia, absent from the replay's faces, are now Caladea, and the font-substituted warning says so"
+
+[[difference]]
+decision = "word-missing-face-2026-12-15"
+stream = "docx/transcripts/w1-template-report"
+fields = ["result.data.coverage.substituted_fonts", "result.data.reflow.coverage.substituted_fonts", "result.data.reflow.layout_warnings"]
+cause = "Lane p5-w4 (ooxml-fonts word_substitutes): an absent face with no substitute named is laid out in Calibri or Cambria (their open twins Carlito, Caladea) as measured in Word, where 0.1 took the first installed face of its class: MS Gothic and Georgia, absent from the replay's faces, are now Caladea, and the font-substituted warning says so"
+
+[[difference]]
+decision = "word-missing-face-2026-12-15"
+stream = "docx/transcripts/w11-contract-form"
+tool = "save_document"
+fields = ["result.data.coverage.substituted_fonts"]
+cause = "Lane p5-w4 (ooxml-fonts word_substitutes): an absent face with no substitute named is laid out in Calibri or Cambria (their open twins Carlito, Caladea) as measured in Word, where 0.1 took the first installed face of its class: MS Gothic and Georgia, absent from the replay's faces, are now Caladea, and the font-substituted warning says so"
+
+[[difference]]
+decision = "word-missing-face-2026-12-15"
+stream = "docx/transcripts/w6-merge-section"
+fields = ["result.data.coverage.substituted_fonts", "result.data.reflow.coverage.substituted_fonts", "result.data.reflow.layout_warnings"]
+cause = "Lane p5-w4 (ooxml-fonts word_substitutes): an absent face with no substitute named is laid out in Calibri or Cambria (their open twins Carlito, Caladea) as measured in Word, where 0.1 took the first installed face of its class: MS Gothic and Georgia, absent from the replay's faces, are now Caladea, and the font-substituted warning says so"
+
