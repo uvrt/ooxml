@@ -2,6 +2,7 @@
 //! here with them (phase 5, p5-py6): `tests/data/measured-codes.json` (Excel for Mac 16.106,
 //! 2026-10-25) and `tests/data/date-cases.json` (Excel, PowerPoint and Word for Mac,
 //! 2026-10-16 and 2026-10-17). Each file's `_about` says what was measured and how.
+#![allow(clippy::panic, clippy::indexing_slicing)]
 
 use std::borrow::Cow;
 
