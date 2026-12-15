@@ -59,7 +59,7 @@ requires. That is the whole reason for lxml.
   packaging namespaces every format shares.
 - **DrawingML and charts, in the core.** A deck and a Word document carry the same chart
   parts and the same DrawingML, but editing them is a vocabulary, not a package operation.
-  They live in the optional `ooxml_edit.charts` subpackage, which the core never imports.
+  Charts are edited by the Rust core's `edit_chart` tool.
 - **Rendering.** That is the renderers', on ooxml-common.
 - **Any one format's tools.** `ooxml_edit.tools` is plumbing only; pptx-agent and
   docx-agent define their tools on it, in their own packages.

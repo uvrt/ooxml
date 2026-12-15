@@ -661,7 +661,7 @@ result's warnings says it was read.
 canonical schema leaves out -- the descriptions say `null` -- and the OpenAI strict form
 makes those items nullable). `blanks` (`gap`, `zero`, `span`) on `add`, `set_values`,
 `set_value`, `add_series` or `add_category` sets how the chart draws them
-(`c:dispBlanksAs`, `Chart.set_blanks`), after the kind's handler has run and in the same
+(`c:dispBlanksAs`), after the kind's handler has run and in the same
 undo step; another action refuses it. Every result of a chart with a blank point says
 `blanks` and its `blank_points` per series, by category position from 0 (`"2 blank points
 (categories 1-2)"`); `read` always says `blanks`. Measured in PowerPoint and Word 16 (Mac):
@@ -729,9 +729,6 @@ Reading it back:
 
 - `edit_chart` with `action: "read"` returns the chart part's record as `from`, when there
   is one -- no tool and no parameter added, so the definitions cost no more tokens.
-- `ooxml_edit.charts.provenance(chart)` -> the record or `None`;
-  `provenance(package, part)` the same for a chart part; `provenance(package)` (or a
-  document with a `package`) -> `{chart part: record}` for every chart part that has one.
 - `session.provenance(doc)` -> `{address: record}`, from the format's
   `DocumentFormat.read_provenance(document)`, under the addresses its tools take now; `{}`
   for a format without the hook.
@@ -751,10 +748,10 @@ data["from"] = placed                           # as today
 call.keep_provenance(frame.id, rows, placed)
 ```
 
-How the shared `edit_chart` finds the chart part without knowing the format: every
-`ooxml_edit.charts.Chart` notes its part, and `add_chart` the part it makes, as a
-`provenance.Holder` while a placement watches (`provenance.watch()`); the wrapper writes
-the record into the one chart the handler used, and reads it from there for `read`.
+How the shared `edit_chart` finds the chart part without knowing the format: the format's
+chart notes its part, and a new chart the part it makes, as a `provenance.Holder` while a
+placement watches (`provenance.watch()`); the wrapper writes the record into the one chart
+the handler used, and reads it from there for `read`.
 
 **Text facts.** A figure in a sentence comes from a source too. A text argument a tool
 declares (`Tool.facts`: `ppt_set_text`'s texts and runs, a table's cells, `replace_text`'s
@@ -956,7 +953,7 @@ locale.
   `02/03/2026` fr-FR, `2/3/26` es-ES, `02/03/26` it-IT, `3/2/26` en-US), so no pattern
   stands for "the locale's short date" and none is offered. A chart read back
   (`action: "read"`) lists such categories as ISO dates (`2026-03-02`) with the code in
-  `category_format` (0.39.0, round 6; `Chart.category_dates`, `dates.is_date_code`, which
+  `category_format` (0.39.0, round 6; `dates.is_date_code`, which
   is `ooxml_common.numfmt.is_date_code` from 0.64.0: the code's first section decides): a
   model reads the date without decoding a serial or a viewer's separator, and names a
   category by it (`category: "2026-03-02"`). pptx2svg and docx2svg draw them as Office

@@ -1,12 +1,10 @@
 //! Owns: a colour specification as a tool or caller gives it -- `accent1 lumMod=75%`,
-//! `Text 2`, `#1F4E79` -- read into the colour it names, unresolved (0.1's
-//! `pptx_agent.edit.color.Color.parse` and `ooxml_edit.charts.format.color_element`, one
-//! contract): a theme colour stays a theme colour, its modifiers in the order given.
+//! `Text 2`, `#1F4E79` -- read into the colour it names, unresolved (one contract for shapes
+//! and charts): a theme colour stays a theme colour, its modifiers in the order given.
 //!
 //! The theme colours a caller accepts are its own ([`DECK_SCHEMES`] with `phClr`,
-//! [`CHART_SCHEMES`] without), as 0.1's `scheme_color(name, names)` takes them. Office's
-//! names for the theme colours (`text1`, `Background 2`, `dark1`, `followedHyperlink`) are
-//! read as the scheme names they mean.
+//! [`CHART_SCHEMES`] without). Office's names for the theme colours (`text1`, `Background 2`,
+//! `dark1`, `followedHyperlink`) are read as the scheme names they mean.
 //!
 //! Must not: write XML (the caller builds `a:schemeClr` / `a:srgbClr` from [`ColourSpec`])
 //! or resolve a colour against a theme ([`crate::ColourContext`] does).
