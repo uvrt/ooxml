@@ -82,10 +82,14 @@ fn refuses_a_package_without_a_presentation() {
 
 #[test]
 fn reads_whole_numbers_as_python_int_does() {
-    assert_eq!(py_int(" 256 "), Some(256));
-    assert_eq!(py_int("+2_56"), Some(256));
-    assert_eq!(py_int("2.5"), None);
-    assert_eq!(py_int(""), None);
+    assert_eq!(int_u32(" 256 "), Some(256));
+    assert_eq!(int_u32("+2_56"), Some(256));
+    assert_eq!(int_u32("2.5"), None);
+    assert_eq!(int_u32(""), None);
+    // past a slide id's range, or a misplaced underscore, as Python's int() refuses it
+    assert_eq!(int_u32("-1"), None);
+    assert_eq!(int_u32("4294967296"), None);
+    assert_eq!(int_u32("2__56"), None);
 }
 
 #[test]

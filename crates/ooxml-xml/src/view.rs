@@ -8,6 +8,7 @@
 //! means beyond its lexical form.
 
 use crate::{Children, Element, Node};
+use ooxml_base::pystr::py_float;
 use std::sync::Arc;
 
 /// An element's local name.
@@ -65,80 +66,6 @@ pub fn text(element: &Element) -> String {
     out
 }
 
-/// Whether `c` is whitespace to Python's `str.strip()` and `str.split()`: Unicode's
-/// White_Space, plus the four information separators (U+001C to U+001F) Python counts as well.
-pub fn py_space(c: char) -> bool {
-    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
-}
-
-/// Whether `digits` is one or more ASCII digits with single underscores between them.
-fn digit_part(digits: &str) -> bool {
-    !digits.is_empty()
-        && !digits.starts_with('_')
-        && !digits.ends_with('_')
-        && !digits.contains("__")
-        && digits.chars().all(|c| c.is_ascii_digit() || c == '_')
-}
-
-/// A number's body (after its sign) is `digits [. digits] [e [sign] digits]`, either side of
-/// the point possibly empty but not both.
-fn numeric_body(body: &str) -> bool {
-    let (mantissa, exponent) = match body.find(['e', 'E']) {
-        Some(i) => (body.get(..i).unwrap_or(""), Some(body.get(i + 1..).unwrap_or(""))),
-        None => (body, None),
-    };
-    let mantissa_ok = match mantissa.split_once('.') {
-        Some((whole, fraction)) => {
-            (!whole.is_empty() || !fraction.is_empty())
-                && (whole.is_empty() || digit_part(whole))
-                && (fraction.is_empty() || digit_part(fraction))
-        }
-        None => digit_part(mantissa),
-    };
-    let exponent_ok = exponent.is_none_or(|e| digit_part(e.strip_prefix(['+', '-']).unwrap_or(e)));
-    mantissa_ok && exponent_ok
-}
-
-/// `text` as Python's `float(text)` reads it: surrounding whitespace, an optional sign, a
-/// decimal number with optional exponent and single underscores between digits, or
-/// `inf`, `infinity` or `nan` in any case. Correctly rounded, as both languages round.
-pub fn py_float(text: &str) -> Option<f64> {
-    let s = text.trim_matches(py_space);
-    let (negative, body) = match s.as_bytes().first() {
-        Some(b'-') => (true, s.get(1..)?),
-        Some(b'+') => (false, s.get(1..)?),
-        _ => (false, s),
-    };
-    let lower = body.to_ascii_lowercase();
-    let magnitude = match lower.as_str() {
-        "inf" | "infinity" => f64::INFINITY,
-        "nan" => f64::NAN,
-        _ if numeric_body(body) => body.replace('_', "").parse::<f64>().ok()?,
-        _ => return None,
-    };
-    Some(if negative { -magnitude } else { magnitude })
-}
-
-/// `text`'s words joined by single spaces, as Python's `" ".join(text.split())` writes them.
-pub fn py_flat(text: &str) -> String {
-    text.split(py_space)
-        .filter(|w| !w.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// `text` as Python's `int(text)` reads it: surrounding whitespace, an optional sign and
-/// ASCII digits with single underscores between them; `None` for anything else, or a value
-/// outside `i64`.
-pub fn py_int(text: &str) -> Option<i64> {
-    let s = text.trim_matches(py_space);
-    let body = s.strip_prefix(['+', '-']).unwrap_or(s);
-    if !digit_part(body) {
-        return None;
-    }
-    s.replace('_', "").parse::<i64>().ok()
-}
-
 /// The rank of the child named `name` in `order` (a schema sequence, each entry the local
 /// names of one step: a choice lists several).
 fn rank(order: &[&[&str]], name: &str) -> Option<usize> {
@@ -168,33 +95,4 @@ pub fn insert_ordered(parent: &Element, order: &[&[&str]], inserted: Element) ->
         Children::from_vec(all)
     });
     parent.with_children(spliced)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn numbers_read_as_python_reads_them() {
-        assert_eq!(py_float(" 12 "), Some(12.0));
-        assert_eq!(py_float("1_000.5"), Some(1000.5));
-        assert_eq!(py_float("-.5e1"), Some(-5.0));
-        assert_eq!(py_float("1."), Some(1.0));
-        assert_eq!(py_float("+1E+2"), Some(100.0));
-        assert_eq!(py_float("Infinity"), Some(f64::INFINITY));
-        assert!(py_float("nan").is_some_and(f64::is_nan));
-        for bad in ["", ".", "1_", "_1", "1__0", "1._5", "e5", "1e", "0x10", "1 2", "--1"] {
-            assert_eq!(py_float(bad), None, "{bad:?}");
-        }
-    }
-
-    #[test]
-    fn integers_read_as_python_reads_them() {
-        assert_eq!(py_int(" 12 "), Some(12));
-        assert_eq!(py_int("+1_000"), Some(1000));
-        assert_eq!(py_int("-3"), Some(-3));
-        for bad in ["", "3.0", "1e3", "x", "1__0", "_1", "99999999999999999999"] {
-            assert_eq!(py_int(bad), None, "{bad:?}");
-        }
-    }
 }

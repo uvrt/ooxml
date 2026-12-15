@@ -7,8 +7,9 @@
 //!
 //! Must not: resolve a value (the caller's resolver does).
 
-use super::address::{is_handle, is_py_space, py_strip, qualified, segments, strip_format, Segment};
+use super::address::{is_handle, qualified, segments, strip_format, Segment};
 use super::{fact, options_or, Fact, FactEnv, FactSources, DATASET_PREFIX, MAX_FACTS};
+use ooxml_base::pystr::{py_space, py_strip};
 use ooxml_tools::{Failure, Refusal, ToolError, TryCall};
 use serde_json::{Map, Value};
 
@@ -115,8 +116,8 @@ fn prefixed(body: &str) -> Option<(Option<&str>, &str, &str, bool)> {
         return None;
     }
     let (word, rest) = after.split_at(word_len);
-    let rest = rest.trim_start_matches(is_py_space).strip_prefix(':')?;
-    let value = rest.trim_start_matches(is_py_space);
+    let rest = rest.trim_start_matches(py_space).strip_prefix(':')?;
+    let value = rest.trim_start_matches(py_space);
     Some((handle, word, value, value.len() != rest.len()))
 }
 
@@ -134,7 +135,7 @@ fn row_segment(segment: &Segment) -> bool {
 fn path(text: &str) -> Option<Vec<Segment>> {
     let parts = segments(py_strip(text));
     let (first, quoted) = parts.first()?;
-    if parts.len() < 2 || first.is_empty() || (!quoted && first.chars().any(is_py_space)) {
+    if parts.len() < 2 || first.is_empty() || (!quoted && first.chars().any(py_space)) {
         return None;
     }
     Some(parts)
@@ -166,7 +167,7 @@ pub fn misread(inside: &str, known: &[String], datasets: &[String]) -> Vec<Strin
         let rowish = found.as_ref().is_some_and(|p| {
             p.first().is_some_and(|(first, _)| is_dataset(first)) || p.iter().skip(1).any(row_segment)
         });
-        let single = meant.is_some() && !rest.is_empty() && !rest.chars().any(is_py_space);
+        let single = meant.is_some() && !rest.is_empty() && !rest.chars().any(py_space);
         if !(single || rowish) {
             return Vec::new();
         }

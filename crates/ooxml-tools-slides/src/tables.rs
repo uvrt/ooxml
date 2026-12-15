@@ -22,12 +22,12 @@ use crate::checks::Measuring;
 use crate::edit::Working;
 use crate::read::sheet::pt;
 use crate::shapes::change_shape;
+use ooxml_base::pystr::py_int;
 use ooxml_slides::table::{self as model, table_of};
 use ooxml_slides::table_styles::{TableStyleMissing, BUILTIN_NAMES};
 use ooxml_slides::Deck;
 use ooxml_tools::{Refusal, ToolError, WayOut};
 use ooxml_xml::owned::Owned;
-use ooxml_xml::view::py_int;
 use ooxml_xml::Element;
 use serde_json::{json, Value};
 

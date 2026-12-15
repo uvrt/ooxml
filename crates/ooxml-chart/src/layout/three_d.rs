@@ -9,9 +9,9 @@ use super::consts::{
     DEFAULT_GAP_DEPTH, DEFAULT_GAP_WIDTH, MIN_BAR_SLOTS, VIEW_3D_AMBIENT, VIEW_3D_DIFFUSE, VIEW_3D_LIGHT,
     VIEW_3D_SCENE_MARGIN,
 };
-use super::scale::{py_max, py_min};
 use crate::model::View3D;
 use crate::pymath;
+use ooxml_base::pynum::{py_max, py_min};
 
 /// A rectangle by its edges, points.
 #[derive(Debug, Clone, Copy, PartialEq)]

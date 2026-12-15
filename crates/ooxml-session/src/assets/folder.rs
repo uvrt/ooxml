@@ -17,25 +17,11 @@ use super::csv::dict_rows;
 use super::{AssetCatalogue, CatalogueError};
 use crate::blobs::sniff;
 use ooxml_base::pyfmt::repr_str;
+use ooxml_base::pystr::casefold;
 use ooxml_tools::assets::Asset;
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-
-/// `text` case folded as Python's `str.casefold` folds the letters where it differs from
-/// lower case (`ß` and `ẞ` to `ss`, a final sigma to `σ`).
-#[must_use]
-pub fn casefold(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        match c {
-            'ß' | 'ẞ' => out.push_str("ss"),
-            'ς' => out.push('σ'),
-            c => out.extend(c.to_lowercase()),
-        }
-    }
-    out
-}
 
 /// `text`'s words, case folded: runs of letters and digits, any script (Python's
 /// `[^\W_]+`); what queries and keywords are compared as.

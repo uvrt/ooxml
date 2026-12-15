@@ -151,7 +151,7 @@ pub(crate) fn ranges_of(value: Option<&serde_json::Value>) -> Vec<String> {
     };
     let mut out: Vec<String> = Vec::new();
     for item in items {
-        let Some(text) = item.as_str().map(ooxml_session::facts::py_strip) else {
+        let Some(text) = item.as_str().map(ooxml_base::pystr::py_strip) else {
             continue;
         };
         if !text.is_empty() && !out.iter().any(|o| o == text) {
@@ -190,7 +190,7 @@ pub(crate) fn pages_of(
     for (index, item) in slides.iter().enumerate() {
         let page = match item {
             serde_json::Value::String(text) => {
-                let digits = ooxml_session::facts::py_strip(text);
+                let digits = ooxml_base::pystr::py_strip(text);
                 (ooxml_base::pystr::str_is_digit(digits))
                     .then(|| digits.parse::<usize>().ok())
                     .flatten()

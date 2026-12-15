@@ -441,7 +441,7 @@ impl<'a> Builder<'a> {
 
     pub fn radar_style(&self) -> &'static str {
         let style = self.plot.radar_style.as_deref().unwrap_or("standard");
-        if super::text::py_strip(style) == "filled" {
+        if ooxml_base::pystr::py_strip(style) == "filled" {
             "filled"
         } else {
             "marker"

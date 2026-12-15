@@ -8,8 +8,9 @@
 //!
 //! Must not: write a value's own text into a message (it may be private).
 
-use super::address::{is_date_pattern, number_format, py_strip};
+use super::address::{is_date_pattern, number_format};
 use ooxml_base::pyfmt::{general, repr_float};
+use ooxml_base::pystr::py_strip;
 use ooxml_numfmt::Locale;
 use ooxml_tools::sources::{date_pattern, label, what, Cell, Day, TOKENS_TEXT};
 use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};

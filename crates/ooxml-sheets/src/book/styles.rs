@@ -12,8 +12,8 @@
 //! Must not: write a value through a format (no display text before the reads need it).
 
 use crate::items::local;
+use ooxml_base::pystr::py_int;
 use ooxml_numfmt::Kind as CodeKind;
-use ooxml_xml::view::py_int;
 use ooxml_xml::Element;
 use std::collections::HashMap;
 

@@ -7,7 +7,7 @@
 //!
 //! Must not: write styles (ooxml-word-edit applies the write half).
 
-use crate::docx::casefold;
+use ooxml_base::pystr::casefold;
 
 /// A construct a style stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

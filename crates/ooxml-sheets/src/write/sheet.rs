@@ -19,7 +19,7 @@ use super::Write;
 use crate::items::{child, is};
 use crate::sheet::read_cell;
 use crate::{Area, Cell, SheetsError, Value};
-use ooxml_xml::view::py_int;
+use ooxml_base::pystr::py_int;
 use ooxml_xml::{Atom, Element, Node};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;

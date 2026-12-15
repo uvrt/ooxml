@@ -4,9 +4,9 @@
 //! Must not: read HTML beyond the starts and ends.
 
 use super::State;
-use crate::chars::is_py_space;
 use crate::html::{close_tag, open_tag, BLOCK_NAMES};
 use crate::token::Kind;
+use ooxml_base::pystr::py_space;
 
 /// How an HTML block ends.
 #[derive(Clone, Copy)]
@@ -28,7 +28,7 @@ fn starts_with_ci(line: &[char], word: &str) -> bool {
 fn name_ends(line: &[char], k: usize, slash: bool) -> bool {
     match line.get(k) {
         None => true,
-        Some(c) if is_py_space(*c) || *c == '>' => true,
+        Some(c) if py_space(*c) || *c == '>' => true,
         Some('/') => slash && line.get(k + 1) == Some(&'>'),
         _ => false,
     }
@@ -67,7 +67,7 @@ fn start(line: &[char]) -> Option<(End, bool)> {
     let tag_end = open_tag(line, 0).or_else(|| close_tag(line, 0))?;
     line.get(tag_end..)?
         .iter()
-        .all(|c| is_py_space(*c))
+        .all(|c| py_space(*c))
         .then_some((End::Blank, false))
 }
 

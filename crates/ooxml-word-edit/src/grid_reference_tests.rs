@@ -17,8 +17,8 @@
 use crate::names::W;
 use crate::review::xml::{ancestor, find_path};
 use crate::work::{Id, Work};
+use ooxml_base::pystr::py_int;
 use ooxml_word_model::docx::tables::{grid_count, grid_span, grid_value, CellSpec, GridPlaces, VMerge};
-use ooxml_word_model::xmlread::py_int;
 use ooxml_xml::{Element, Node};
 use std::collections::HashMap;
 use std::path::Path;

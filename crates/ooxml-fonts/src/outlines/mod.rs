@@ -11,6 +11,7 @@
 //! Must not: draw or rasterise an outline, or hint it.
 
 use crate::be::{i16_at, u16_at, u32_at};
+use ooxml_base::pynum::{py_max, py_min};
 
 mod cff;
 
@@ -134,24 +135,6 @@ impl Bounds {
 
 fn at(p: &[f64; 2], axis: usize) -> f64 {
     p.get(axis).copied().unwrap_or(0.0)
-}
-
-/// Python's `min`: the first of equals (`-0.0` and `0.0` kept as met).
-fn py_min(a: f64, b: f64) -> f64 {
-    if b < a {
-        b
-    } else {
-        a
-    }
-}
-
-/// Python's `max`: the first of equals.
-fn py_max(a: f64, b: f64) -> f64 {
-    if b > a {
-        b
-    } else {
-        a
-    }
 }
 
 // -- TrueType ------------------------------------------------------------------------------

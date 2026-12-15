@@ -26,12 +26,8 @@ pub use qualify::{doc_order, is_handle, qualified, qualify, Prefixes};
 
 use crate::{ErrorCode, Refusal, ToolError, TryCall, WayOut};
 use ooxml_base::pyfmt::repr_str;
+use ooxml_base::pystr::casefold;
 use serde_json::{Map, Value};
-
-/// Python's `str.casefold` for what column names hold (lower case, `ß` as `ss`).
-fn casefold(text: &str) -> String {
-    text.to_lowercase().replace('ß', "ss")
-}
 
 /// 1970-01-01's serial in the 1900 date system (its day 0 is 1899-12-30).
 const EPOCH_1900: i64 = 25_569;

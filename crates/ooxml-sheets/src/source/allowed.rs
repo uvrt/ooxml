@@ -15,7 +15,7 @@ use crate::book::{range_of, DefinedName, NotARange, SheetEntry};
 use crate::cells::{CellData, ReadSettings, Validation};
 use crate::{Area, Cell, Workbook};
 use ooxml_base::pystr::casefold;
-use ooxml_xml::view::py_space;
+use ooxml_base::pystr::py_space;
 
 /// A data-validation list over some of a column's cells.
 #[derive(Debug, Clone, PartialEq)]

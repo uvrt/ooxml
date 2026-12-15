@@ -27,13 +27,13 @@ use crate::args::XlsxWriteTable;
 use crate::call::BookCall;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::pystr::casefold;
+use ooxml_base::pystr::py_space;
 use ooxml_sheets::address::{format_cell, format_range, format_sheet, Span};
 use ooxml_sheets::book::{SheetEntry, Table};
 use ooxml_sheets::source::{by_address, referring};
 use ooxml_sheets::write::{with_shared_strings, CellWrite};
 use ooxml_sheets::{Area, Cell, WorkbookWriter, MAX_ROW};
 use ooxml_tools::{Done, ErrorCode, Refusal, ToolError, ToolResult, TryCall, WayOut};
-use ooxml_xml::view::py_space;
 use serde_json::{Map, Value};
 
 /// The written reply's keys an append's reply carries (0.1's `Appended.as_dict`).

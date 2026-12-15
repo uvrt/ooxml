@@ -13,6 +13,7 @@ use crate::read::markdown::{
     comment, destination, escape, inline_markdown, text_block, Inline, ListKind, Mark, Marks, Paragraph, NOTES_MARKER,
 };
 use crate::read::sheet::{Member, Shape, Sheet};
+use ooxml_base::pystr::{py_flat, py_int};
 use ooxml_chart::data::{chart_data, is_dot};
 use ooxml_drawingml::diagram::diagram_nodes;
 use ooxml_drawingml::drawable::Bullet;
@@ -21,7 +22,7 @@ use ooxml_opc::Package;
 use ooxml_slides::{Deck, SlideEntry, SlidesError};
 use ooxml_slides_layout::resolve::Kind;
 use ooxml_slides_layout::SheetContext;
-use ooxml_xml::view::{attr, child, children, elements, local, py_flat, py_int, text};
+use ooxml_xml::view::{attr, child, children, elements, local, text};
 use ooxml_xml::Element;
 
 const TITLE_TYPES: [&str; 2] = ["title", "ctrTitle"];
@@ -131,7 +132,7 @@ fn slide(deck: &Deck, entry: &SlideEntry, layout: Option<&str>) -> Result<Vec<St
             text.push_str("\\#");
         }
         heading = format!("# {text}")
-            .trim_end_matches(ooxml_xml::view::py_space)
+            .trim_end_matches(ooxml_base::pystr::py_space)
             .to_owned();
         heading.push(' ');
         heading.push_str(&comment(&id(&on, title)));
@@ -895,7 +896,7 @@ fn fields_only(shape: &Element) -> bool {
         "fld" => fields = true,
         "r" => {
             every(node, &mut |t| {
-                if local(t) == "t" && !text(t).chars().all(ooxml_xml::view::py_space) {
+                if local(t) == "t" && !text(t).chars().all(ooxml_base::pystr::py_space) {
                     own = true;
                 }
             });

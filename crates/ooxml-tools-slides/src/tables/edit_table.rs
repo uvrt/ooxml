@@ -896,7 +896,7 @@ fn frame_height(frame: &ooxml_xml::Element) -> i64 {
     ooxml_xml::view::child(frame, "xfrm")
         .and_then(|x| ooxml_xml::view::child(x, "ext"))
         .and_then(|e| ooxml_xml::view::attr(e, "cy"))
-        .and_then(ooxml_xml::view::py_int)
+        .and_then(ooxml_base::pystr::py_int)
         .unwrap_or(0)
 }
 

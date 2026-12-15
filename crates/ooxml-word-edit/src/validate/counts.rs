@@ -282,7 +282,7 @@ impl Counts {
                 key,
                 now > 0 && !super::kept::bookmark_name_ok(name),
             );
-            let folded = text(&ooxml_word_model::docx::casefold(name));
+            let folded = text(&ooxml_base::pystr::casefold(name));
             let (_, now) = bump(&mut self.bookmark_folded, folded.clone(), sign);
             mark(&mut self.bookmark_folded_repeated, folded, now > 1);
         }

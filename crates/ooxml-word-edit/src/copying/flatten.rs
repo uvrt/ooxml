@@ -24,7 +24,7 @@ use crate::review::xml::make;
 use crate::sink::EditSink;
 use crate::work::{Id, Work};
 use crate::{EditError, Result};
-use ooxml_word_model::docx::casefold;
+use ooxml_base::pystr::casefold;
 use ooxml_xml::{Element, QName};
 use std::sync::Arc;
 

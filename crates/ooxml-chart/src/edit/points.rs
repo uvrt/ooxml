@@ -10,9 +10,9 @@
 //! with `ooxml-sheets`).
 
 use super::{encode, DataError, PointValue, Which};
+use ooxml_base::pystr::py_int;
 use ooxml_schema::orders::local as schema;
 use ooxml_xml::owned::{Order, Owned};
-use ooxml_xml::view::py_int;
 
 /// The namespace of a series' Value From Cells labels (`_LabelRange.C15`).
 pub(crate) const C15: &str = "http://schemas.microsoft.com/office/drawing/2012/chart";

@@ -26,7 +26,7 @@ use super::names::{
     NOT_IN_NAME, REF_PATTERN,
 };
 use ooxml_base::pystr::casefold;
-use ooxml_xml::view::py_space;
+use ooxml_base::pystr::py_space;
 use std::collections::HashMap;
 use thiserror::Error;
 

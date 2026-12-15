@@ -9,11 +9,12 @@ use crate::layout::consts::{
     CATEGORY_LABEL_GAP_ASCENT, DATA_LABEL_GAP_PT, DATA_LABEL_INNER_GAP_PT, DATA_LABEL_LINE_GAP_EM, DEFAULT_GAP_WIDTH,
     EMU_PER_POINT, LABEL_ELLIPSIS, MIN_BAR_SLOTS, ROTATED_LABEL_DEGREES, ROTATED_LABEL_OFFSET_X_PT, VALUE_LABEL_GAP_EM,
 };
-use crate::layout::scale::{py_max, py_min, Scale};
+use crate::layout::scale::Scale;
 use crate::layout::sources::{labels_shown, merged_run};
 use crate::layout::text::{font_box, rotated_label_anchor, text_width, truncate_label, wrap_label, ChartFont, FontBox};
 use crate::layout::three_d::Rect;
 use crate::model::Axis;
+use ooxml_base::pynum::{py_max, py_min};
 use ooxml_drawingml::drawable::{
     Element, Fill, Geometry, Paragraph, ParagraphProperties, RunProperties, Shape, TextBody, TextRun, Transform,
 };

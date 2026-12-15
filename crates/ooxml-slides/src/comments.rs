@@ -544,7 +544,7 @@ fn creation_id(element: &Element, uri: &str, tag: &str, attribute: &str) -> Opti
 fn initials_of(name: &str) -> String {
     let spaced = name.replace('-', " ");
     let letters: String = spaced
-        .split(ooxml_xml::view::py_space)
+        .split(ooxml_base::pystr::py_space)
         .filter_map(|w| w.chars().next())
         .filter(|c| c.is_alphabetic())
         .take(3)

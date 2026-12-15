@@ -9,11 +9,11 @@ use super::make::Make;
 use super::DataError;
 use crate::pyfmt::round_half_even;
 use ooxml_base::pyfmt::PyNumber;
+use ooxml_base::pystr::py_flat;
 use ooxml_colour::spec::{self, ColourSpec, CHART_SCHEMES};
 use ooxml_drawingml::text_format::colour_element;
 use ooxml_schema::orders::local as schema;
 use ooxml_xml::owned::{Order, Owned};
-use ooxml_xml::view::py_flat;
 
 /// The fills (`_FILL_TAGS`).
 pub(crate) const FILLS: &[&str] = &["noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"];

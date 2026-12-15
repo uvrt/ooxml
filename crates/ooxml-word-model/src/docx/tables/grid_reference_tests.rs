@@ -9,7 +9,7 @@ use super::{cells_at, own_rows, Grid, RowSpec, VMerge};
 use crate::docx::find_path;
 use crate::ids::W;
 use crate::view::View;
-use crate::xmlread::py_int;
+use ooxml_base::pystr::py_int;
 use ooxml_xml::Element;
 use std::collections::HashMap;
 use std::path::Path;

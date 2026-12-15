@@ -230,7 +230,7 @@ pub(crate) fn element(parent: &Element, local: &str, attributes: &[(&str, &str)]
 /// `strip()` would change the text or it holds a line break (ooxml-edit's `_set_text`).
 pub(crate) fn text_element(parent: &Element, text: &str) -> Element {
     let node = element(parent, "t", &[], text_nodes(text));
-    let kept = text != text.trim_matches(ooxml_xml::view::py_space) || text.contains('\n');
+    let kept = text != text.trim_matches(ooxml_base::pystr::py_space) || text.contains('\n');
     if kept {
         with_attr_ns(&node, Some((XML_NS, "xml")), "space", "preserve")
     } else {

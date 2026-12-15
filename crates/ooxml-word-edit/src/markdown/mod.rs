@@ -30,7 +30,6 @@ pub(crate) use insertion::{insert_content, track, track_table};
 pub use like::{LevelLook, ListKind};
 mod lists;
 mod parse;
-pub(crate) use parse::py_space;
 mod shape;
 pub use shape::{markdown_shape, Made};
 mod table;
@@ -168,7 +167,7 @@ impl InsertMarkdown {
             let mut all = Vec::new();
             writer::walk_blocks(&blocks, &mut all);
             if let Some(Block::Html(text)) = all.iter().find(|b| matches!(b, Block::Html(_))) {
-                return Err(html_refused(parse::py_strip(text)));
+                return Err(html_refused(ooxml_base::pystr::py_strip(text)));
             }
             let mut inline = Vec::new();
             writer::walk_inline(&blocks, &mut inline);

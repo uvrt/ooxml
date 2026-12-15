@@ -15,9 +15,10 @@ use super::paint::Layer;
 use super::{Plus, U_WORLD};
 use crate::error::Halt;
 use crate::geom;
-use crate::player::paint::{dashes_for_caps, py_max};
+use crate::player::paint::dashes_for_caps;
 use crate::player::transform_of;
 use crate::pymath::{fsum, hypot};
+use ooxml_base::pynum::py_max;
 use ooxml_scene::{
     Bounds, Def, Figure, Fill, Group, GroupTransform, LineCap, LineJoin, Matrix, Node, Paint, Path, PathData,
     ResourceKind, Segment, StrokeAttr,

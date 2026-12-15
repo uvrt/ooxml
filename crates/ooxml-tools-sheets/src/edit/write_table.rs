@@ -25,6 +25,7 @@ use crate::args::XlsxWriteTable;
 use crate::call::BookCall;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::pystr::casefold;
+use ooxml_base::pystr::py_space;
 use ooxml_sheets::address::{
     column_letters, format_cell, format_range, format_sheet, parse_address, Address, Kind, Span,
 };
@@ -33,7 +34,6 @@ use ooxml_sheets::cells::{read_area, ValueType};
 use ooxml_sheets::write::with_shared_strings;
 use ooxml_sheets::{Area, Cell, MAX_COLUMN, MAX_ROW};
 use ooxml_tools::{Done, ErrorCode, Refusal, ToolError, ToolResult, TryCall, WayOut};
-use ooxml_xml::view::py_space;
 use serde_json::{Map, Value};
 
 /// The value fields of a cell, one of which a row's cell gives (or none: a blank).

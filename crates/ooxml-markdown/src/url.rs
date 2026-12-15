@@ -6,7 +6,7 @@
 //!
 //! Must not: fetch, resolve or otherwise touch what a URL names.
 
-use crate::chars::is_py_space;
+use ooxml_base::pystr::py_space;
 
 /// A URL in its parts (`mdurl`'s `URL`).
 #[derive(Debug, Clone, Default)]
@@ -43,7 +43,7 @@ fn host_part_char(c: char) -> bool {
 /// `mdurl.parse(url, slashes_denote_host=True)`.
 fn parse(url: &str) -> Url {
     let mut out = Url::default();
-    let mut rest: String = url.trim_matches(is_py_space).to_owned();
+    let mut rest: String = url.trim_matches(py_space).to_owned();
     let proto_len = rest
         .char_indices()
         .find(|(_, c)| !(c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '-')))
@@ -372,7 +372,7 @@ pub(crate) fn normalize_link_text(url: &str) -> String {
 /// Whether a normalised destination may be linked (`validateLink`): not `javascript:`,
 /// `vbscript:`, `file:` or `data:` other than an image's.
 pub(crate) fn validate_link(url: &str) -> bool {
-    let url = url.trim_matches(is_py_space).to_lowercase();
+    let url = url.trim_matches(py_space).to_lowercase();
     let bad = ["vbscript:", "javascript:", "file:", "data:"]
         .iter()
         .any(|p| url.starts_with(p));

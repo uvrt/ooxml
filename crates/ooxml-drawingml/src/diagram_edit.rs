@@ -24,10 +24,11 @@
 use crate::diagram::{diagram_nodes, DiagramNode, MAX_DEPTH};
 use crate::read::text::paragraph_text;
 use crate::text_edit::{replace_body_text, A};
+use ooxml_base::pystr::py_int;
 use ooxml_base::uuid::{braced_upper, uuid5};
 use ooxml_schema::orders::local as schema;
 use ooxml_xml::owned::Owned;
-use ooxml_xml::view::{attr, child, children, local, py_int};
+use ooxml_xml::view::{attr, child, children, local};
 use ooxml_xml::{Element, Node};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;

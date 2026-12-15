@@ -25,7 +25,8 @@ use super::constraints::{Constraint, Rule};
 use super::definition::{Algorithm, Atom, ForEach, LayoutDef, LayoutNode, ShapeDef};
 use super::points::{DataModel, PointKind};
 use crate::diagram::MAX_DEPTH;
-use ooxml_xml::view::{attr, child, children, elements, local, py_int};
+use ooxml_base::pystr::py_int;
+use ooxml_xml::view::{attr, child, children, elements, local};
 use ooxml_xml::Element;
 use std::collections::{HashMap, HashSet};
 

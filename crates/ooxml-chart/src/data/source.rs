@@ -7,7 +7,8 @@
 //! Must not: read a formula or the workbook, or default a blank.
 
 use crate::model::MAX_CACHE_POINTS;
-use ooxml_xml::view::{attr, child, children, elements, local, py_float, py_int, text};
+use ooxml_base::pystr::{py_float, py_int};
+use ooxml_xml::view::{attr, child, children, elements, local, text};
 use ooxml_xml::Element;
 
 /// The reference kinds a data source may hold, in ooxml-edit's order.

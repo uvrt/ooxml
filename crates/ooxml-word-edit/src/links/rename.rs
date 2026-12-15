@@ -13,10 +13,11 @@ use crate::sink::EditSink;
 use crate::stamping::with_attribute;
 use crate::{EditError, Result, WordDoc};
 use ooxml_base::pyfmt::repr_str;
+use ooxml_base::pystr::casefold;
 use ooxml_store::{Command, Txn};
 use ooxml_word_model::address::bookmark;
 use ooxml_word_model::address::marks::bookmark_markers;
-use ooxml_word_model::docx::{casefold, Docx};
+use ooxml_word_model::docx::Docx;
 use ooxml_xml::{Children, Element, HeadPatch, Node, NodePath};
 use std::sync::Arc;
 

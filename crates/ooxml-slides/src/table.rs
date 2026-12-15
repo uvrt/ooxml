@@ -13,9 +13,10 @@
 pub mod format;
 pub mod structure;
 
+use ooxml_base::pystr::py_int;
 use ooxml_drawingml::read::text::paragraph_text;
 use ooxml_xml::owned::Owned;
-use ooxml_xml::view::{attr, child, children, local, py_int};
+use ooxml_xml::view::{attr, child, children, local};
 use ooxml_xml::Element;
 
 /// The Table Design flags, in 0.1's order: each name and its `a:tblPr` attribute.

@@ -15,6 +15,7 @@ use super::write::{a, fill_body, master_kind, notes_chain, slide_chain, tree_sha
 use crate::edit::Working;
 use crate::slides::empty_placeholders::layout_placeholder;
 use crate::text::notes_made;
+use ooxml_base::pystr::py_int;
 use ooxml_drawingml::shape_props::Transform;
 use ooxml_slides::new_parts::{notes, p};
 use ooxml_slides::new_shapes::{
@@ -24,7 +25,7 @@ use ooxml_slides::LedgerKey;
 use ooxml_tools::ToolError;
 use ooxml_tools_pictures::PictureInputs;
 use ooxml_xml::owned::Owned;
-use ooxml_xml::view::{attr, child, local, py_int};
+use ooxml_xml::view::{attr, child, local};
 use ooxml_xml::{Element, Tree};
 use std::sync::Arc;
 
@@ -235,7 +236,9 @@ impl Build<'_> {
                     .is_some_and(|s| title_type(s.placeholder.as_ref().and_then(|p| p.0.as_deref())))
             })
             .map(|at| available.remove(at));
-        let heading_text = !plain(&draft.heading).trim_matches(ooxml_xml::view::py_space).is_empty();
+        let heading_text = !plain(&draft.heading)
+            .trim_matches(ooxml_base::pystr::py_space)
+            .is_empty();
         if let Some(title) = title {
             if heading_text || draft.title_named {
                 let blocks = if draft.heading.is_empty() {

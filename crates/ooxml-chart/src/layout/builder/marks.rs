@@ -12,11 +12,12 @@ use crate::layout::consts::{
     TICK_MAJOR_ASCENT, TICK_MINOR_ASCENT,
 };
 use crate::layout::paths::{split_runs, Point};
-use crate::layout::scale::{py_max, py_min, Scale};
+use crate::layout::scale::Scale;
 use crate::layout::sources::{tick_marks, tick_span};
 use crate::layout::text::ChartFont;
 use crate::layout::three_d::Rect;
 use crate::model::Axis;
+use ooxml_base::pynum::{py_max, py_min};
 use ooxml_drawingml::drawable::{Colour, Fill, Outline};
 
 /// Tick marks along one axis line: which way it runs, where it stands, which side is out,

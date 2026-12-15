@@ -201,7 +201,7 @@ fn bookmarks(out: &mut Vec<Problem>, inputs: &Inputs<'_>) {
     let mut folded: HashMap<String, usize> = HashMap::new();
     for name in order {
         let count = names.get(name).copied().unwrap_or(0);
-        *folded.entry(ooxml_word_model::docx::casefold(name)).or_insert(0) += count;
+        *folded.entry(ooxml_base::pystr::casefold(name)).or_insert(0) += count;
         if !bookmark_name_ok(name) {
             out.push(problem("bookmark-name-invalid", main, name));
         }

@@ -306,27 +306,20 @@ fn width(node: &Element) -> Value {
     let kind = attr(node, "type").filter(|k| !k.is_empty()).unwrap_or("dxa");
     let raw = attr(node, "w").filter(|w| !w.is_empty()).unwrap_or("0");
     if let Some(number) = raw.strip_suffix('%') {
-        return match py_float(number) {
+        return match finite(number) {
             Some(f) => Value::Width(round_half_even(f * 50.0), text("pct")),
             None => Value::Width(0, text(kind)),
         };
     }
     // (a universal measure, `150pt`, where a strict document writes one)
-    let value = py_float(raw).map(truncate).or_else(|| twips(raw)).unwrap_or(0);
+    let value = finite(raw).map(truncate).or_else(|| twips(raw)).unwrap_or(0);
     Value::Width(value, text(kind))
 }
 
-/// A decimal number as Python's `float()` reads the forms a document holds (sign, digits,
-/// a point, an exponent; surrounding whitespace).
-fn py_float(s: &str) -> Option<f64> {
-    let s = s.trim();
-    let plain = s
-        .bytes()
-        .all(|b| b.is_ascii_digit() || matches!(b, b'+' | b'-' | b'.' | b'e' | b'E' | b'_'));
-    if !plain || s.is_empty() {
-        return None;
-    }
-    s.replace('_', "").parse::<f64>().ok().filter(|f| f.is_finite())
+/// A width's number as Python's `float()` reads it, where it is finite (`inf` and `nan` fall
+/// back as a text Python could not read).
+fn finite(text: &str) -> Option<f64> {
+    ooxml_base::pystr::py_float(text).filter(|f| f.is_finite())
 }
 
 #[allow(clippy::cast_possible_truncation)]

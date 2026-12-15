@@ -23,14 +23,15 @@ mod expand;
 mod value;
 
 pub use address::{
-    bad_format, date_suffix, format_error, is_date_pattern, is_py_space, py_strip, qualified, quote, segments, split,
-    strip_format, Segment, FORMS,
+    bad_format, date_suffix, format_error, is_date_pattern, qualified, quote, segments, split, strip_format, Segment,
+    FORMS,
 };
 pub use expand::{expand, expand_arguments, misread, misread_error, qualify_text, references, walk_texts, Reference};
 pub use value::{date_of, is_number, number_text, value_text};
 
 use address::unqualified;
 use ooxml_base::pyfmt::repr_str;
+use ooxml_base::pystr::{casefold, py_strip};
 use ooxml_numfmt::Locale;
 use ooxml_tools::sources::{label, SourceMerge, SourceRows};
 use ooxml_tools::{ErrorCode, Refusal, ToolError, TryCall, WayOut};
@@ -424,11 +425,6 @@ fn row_of(rows: &SourceRows, part: &str, quoted: bool, field: &str, env: &FactEn
             Err(ToolError::refusal(Refusal::Ambiguous, message, options_or(options, env.retry)).at(field))
         }
     }
-}
-
-/// Python's `str.casefold` for what keys hold (lower case, `ß` as `ss`).
-fn casefold(text: &str) -> String {
-    text.to_lowercase().replace('ß', "ss")
 }
 
 /// Python's `str(value)` of a source's value; `None` for a blank, or a value whose text

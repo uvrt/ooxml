@@ -24,12 +24,6 @@ pub(crate) fn is_punctuation(ch: char) -> bool {
     RANGES.get(at).is_some_and(|&(start, _)| start <= code)
 }
 
-/// Python's `str.isspace()` (what `\s` and `str.strip` read as white space): Unicode
-/// white space and the information separators U+001C..U+001F.
-pub(crate) fn is_py_space(ch: char) -> bool {
-    ch.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&ch)
-}
-
 /// markdown-it's `MD_TRIM_CHARS`: what JavaScript's `trim` takes, U+FEFF aside.
 pub(crate) fn is_trim(ch: char) -> bool {
     is_white_space(ch) || matches!(ch, '\u{2028}' | '\u{2029}')

@@ -53,11 +53,6 @@ use ooxml_word_model::docx::Docx;
 use ooxml_xml::Element;
 use std::collections::HashMap;
 
-/// Whether `c` is white space as Python's `str.strip` and `str.split` take it.
-pub(crate) fn py_space(c: char) -> bool {
-    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
-}
-
 /// Each style's name by its id (its id where it has no name).
 fn style_names(docx: &Docx) -> HashMap<String, String> {
     let mut out = HashMap::new();

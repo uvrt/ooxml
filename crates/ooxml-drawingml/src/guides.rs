@@ -6,7 +6,8 @@
 //!
 //! Must not: draw (painting is phase P3c's), or round where the Python does not.
 
-use ooxml_xml::view::py_float;
+use ooxml_base::pynum::{py_max, py_min};
+use ooxml_base::pystr::py_float;
 use std::collections::HashMap;
 use std::f64::consts::{PI, TAU};
 
@@ -27,24 +28,6 @@ const DIVISORS: [u8; 12] = [2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32];
 
 /// Guide values by name.
 pub type Variables = HashMap<String, f64>;
-
-/// Python's `min(a, b)`: `b` only where it is smaller.
-fn py_min(a: f64, b: f64) -> f64 {
-    if b < a {
-        b
-    } else {
-        a
-    }
-}
-
-/// Python's `max(a, b)`: `b` only where it is larger.
-fn py_max(a: f64, b: f64) -> f64 {
-    if b > a {
-        b
-    } else {
-        a
-    }
-}
 
 /// Python's `x ** 2`: the platform's `pow`, which is not always `x * x` rounded once (on
 /// macOS `28.148751785860103 ** 2` is a unit in the last place below the product). The

@@ -19,6 +19,7 @@ use crate::place::slide_at;
 use crate::read::read_slides::slide_numbers;
 use crate::shapes::shape_at;
 use ooxml_base::pyfmt::repr_str;
+use ooxml_base::pystr::{py_flat, py_space};
 use ooxml_base::Cancel;
 use ooxml_opc::name::rels_for;
 use ooxml_slides::comments::{
@@ -29,7 +30,6 @@ use ooxml_slides::new_parts::default_language;
 use ooxml_slides::{Deck, ShapeIndex, SlideEntry, SlidesError};
 use ooxml_tools::paging::page_list;
 use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
-use ooxml_xml::view::{py_flat, py_space};
 use serde_json::{json, Map, Value};
 use std::sync::{Mutex, PoisonError};
 

@@ -10,14 +10,15 @@
 use super::differences::{compare_settings, Compared, Run};
 use super::fixes::Fixing;
 use super::settings::{paragraphs_in, region, Paragraph, Reader, REPLACED};
-use crate::describe::py_space;
 use crate::style::compare::{compare, Block, Side};
 use crate::style::compare_paragraphs::paragraph_style;
 use crate::style::compare_tables::paragraph_pairs;
+use ooxml_base::pystr::casefold;
+use ooxml_base::pystr::py_space;
 use ooxml_tools::ToolError;
 use ooxml_word_edit::pairing::{by_text, collapse};
+use ooxml_word_model::docx::find_path;
 use ooxml_word_model::docx::text::paragraph_text;
-use ooxml_word_model::docx::{casefold, find_path};
 use ooxml_word_model::ids::W;
 use ooxml_word_model::view::View;
 use ooxml_xml::Element;

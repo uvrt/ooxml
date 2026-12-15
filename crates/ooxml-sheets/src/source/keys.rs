@@ -13,8 +13,8 @@ use crate::address::Row;
 use crate::cells::{CellData, TypedCell, ValueType};
 use ooxml_base::difflib::close::close_matches;
 use ooxml_base::pyfmt::repr_str;
+use ooxml_base::pystr::py_space;
 use ooxml_base::pystr::{casefold, is_decimal};
-use ooxml_xml::view::py_space;
 use std::collections::{HashMap, HashSet};
 
 /// The most keys [`KeyIndex::near`] compares a missing key with, beyond case and spaces.

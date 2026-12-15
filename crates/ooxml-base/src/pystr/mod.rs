@@ -7,7 +7,17 @@
 //! fractions and Roman numerals but not the CJK number ideographs), `str.isalnum`, and the
 //! word character of `re`'s `\w` in a `str` pattern (`isalnum` or `_`), and whether
 //! `unicodedata.category` names a combining mark (Mn, Mc or Me); and `str.casefold`
-//! ([`casefold`]: Rust's lower case, which folds neither `ß` nor a final sigma).
+//! ([`casefold`]: Rust's lower case folds neither `ß` nor a final sigma, and lowers letters
+//! newer than Python's Unicode data).
+//!
+//! And what reads a `str` as Python does: its white space ([`py_space`], `str.isspace`:
+//! Unicode's White_Space and the four information separators, which Rust's
+//! `char::is_whitespace` leaves out), `str.strip`, `str.split()` and `" ".join(text.split())`
+//! ([`py_strip`], [`py_split`], [`py_flat`]), and the numbers `float(text)` and `int(text)`
+//! read ([`py_float`], [`py_int`]).
+//!
+//! These are the one home of these rules: a crate does not keep its own copy (xtask's
+//! `copied_helpers_live_in_ooxml_base` test refuses one).
 //!
 //! The tables ([`tables`]) are generated from CPython 3.12 (Unicode 15.0.0, the version the
 //! gates run) by tools/pystr_tables.py.
@@ -16,7 +26,7 @@
 
 mod tables;
 
-use tables::{ALPHA, DECIMAL, DIGITS, FOLDS, MARKS, NUMERIC};
+use tables::{ALPHA, DECIMAL, DIGITS, FOLDS, MARKS, NUMERIC, UNASSIGNED};
 
 /// Whether `c` is in `table` (sorted inclusive ranges).
 fn within(table: &[(char, char)], c: char) -> bool {
@@ -101,17 +111,113 @@ pub fn is_mark(c: char) -> bool {
 }
 
 /// Python's `str.casefold`: each character's full case folding (`ß` and `ẞ` to `ss`, `ς`
-/// to `σ`), else its lower case, a character at a time (no final-sigma rule).
+/// to `σ`), else its lower case, a character at a time (no final-sigma rule); a character
+/// Unicode 15.0 had not assigned is kept, as CPython 3.12 keeps it (the standard library's
+/// newer data lowers some).
 #[must_use]
 pub fn casefold(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
+        if c.is_ascii() {
+            out.push(c.to_ascii_lowercase());
+            continue;
+        }
         match FOLDS.binary_search_by_key(&c, |&(from, _)| from) {
             Ok(at) => out.push_str(FOLDS.get(at).map_or("", |&(_, to)| to)),
+            Err(_) if within(UNASSIGNED, c) => out.push(c),
             Err(_) => out.extend(c.to_lowercase()),
         }
     }
     out
+}
+
+/// Whether `c` is white space to Python (`str.isspace`, what `str.strip()`, `str.split()`
+/// and `\s` take): Unicode's White_Space, plus the four information separators (U+001C to
+/// U+001F).
+#[must_use]
+pub fn py_space(c: char) -> bool {
+    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
+}
+
+/// Python's `str.strip()`.
+#[must_use]
+pub fn py_strip(text: &str) -> &str {
+    text.trim_matches(py_space)
+}
+
+/// Python's `str.split()`: the words between runs of white space.
+#[must_use]
+pub fn py_split(text: &str) -> Vec<&str> {
+    text.split(py_space).filter(|w| !w.is_empty()).collect()
+}
+
+/// `text`'s words joined by single spaces, as Python's `" ".join(text.split())` writes them.
+#[must_use]
+pub fn py_flat(text: &str) -> String {
+    py_split(text).join(" ")
+}
+
+/// Whether `digits` is one or more ASCII digits with single underscores between them.
+fn digit_part(digits: &str) -> bool {
+    !digits.is_empty()
+        && !digits.starts_with('_')
+        && !digits.ends_with('_')
+        && !digits.contains("__")
+        && digits.chars().all(|c| c.is_ascii_digit() || c == '_')
+}
+
+/// A number's body (after its sign) is `digits [. digits] [e [sign] digits]`, either side of
+/// the point possibly empty but not both.
+fn numeric_body(body: &str) -> bool {
+    let (mantissa, exponent) = match body.find(['e', 'E']) {
+        Some(i) => (body.get(..i).unwrap_or(""), Some(body.get(i + 1..).unwrap_or(""))),
+        None => (body, None),
+    };
+    let mantissa_ok = match mantissa.split_once('.') {
+        Some((whole, fraction)) => {
+            (!whole.is_empty() || !fraction.is_empty())
+                && (whole.is_empty() || digit_part(whole))
+                && (fraction.is_empty() || digit_part(fraction))
+        }
+        None => digit_part(mantissa),
+    };
+    let exponent_ok = exponent.is_none_or(|e| digit_part(e.strip_prefix(['+', '-']).unwrap_or(e)));
+    mantissa_ok && exponent_ok
+}
+
+/// `text` as Python's `float(text)` reads it: surrounding white space, an optional sign, a
+/// decimal number with optional exponent and single underscores between digits, or `inf`,
+/// `infinity` or `nan` in any case. Correctly rounded, as both languages round. (Python's
+/// non-ASCII decimal digits are not read: no caller is given them.)
+#[must_use]
+pub fn py_float(text: &str) -> Option<f64> {
+    let s = py_strip(text);
+    let (negative, body) = match s.as_bytes().first() {
+        Some(b'-') => (true, s.get(1..)?),
+        Some(b'+') => (false, s.get(1..)?),
+        _ => (false, s),
+    };
+    let lower = body.to_ascii_lowercase();
+    let magnitude = match lower.as_str() {
+        "inf" | "infinity" => f64::INFINITY,
+        "nan" => f64::NAN,
+        _ if numeric_body(body) => body.replace('_', "").parse::<f64>().ok()?,
+        _ => return None,
+    };
+    Some(if negative { -magnitude } else { magnitude })
+}
+
+/// `text` as Python's `int(text)` reads it: surrounding white space, an optional sign and
+/// ASCII digits with single underscores between them; `None` for anything else, or a value
+/// outside `i64`.
+#[must_use]
+pub fn py_int(text: &str) -> Option<i64> {
+    let s = py_strip(text);
+    let body = s.strip_prefix(['+', '-']).unwrap_or(s);
+    if !digit_part(body) {
+        return None;
+    }
+    s.replace('_', "").parse::<i64>().ok()
 }
 
 /// Python's `str.isdigit` for a string: not empty, and every character a digit.
@@ -130,6 +236,68 @@ mod tests {
         assert_eq!(casefold("ẞ"), "ss");
         assert_eq!(casefold("ÜBERBLICK"), "überblick");
         assert_eq!(casefold("ﬁ"), "fi");
+    }
+
+    /// Every code point folded alone, against CPython 3.12.5's own `str.casefold`: the SHA-256
+    /// of each fold's UTF-8 followed by a 0xFF byte, code points in order, surrogates left out.
+    #[test]
+    fn every_character_casefolds_as_python_s() {
+        let mut digest = crate::sha256::Sha256::new();
+        let mut count = 0;
+        for c in (0..=0x10_FFFF).filter_map(char::from_u32) {
+            digest.update(casefold(&c.to_string()).as_bytes());
+            digest.update(&[0xFF]);
+            count += 1;
+        }
+        let hex: String = digest.finish().iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(count, 1_112_064);
+        assert_eq!(hex, "8bf349389b1358c51880d63fa4dd97473229c4c6155a02fdba874dacdcd91b85");
+    }
+
+    #[test]
+    fn white_space_is_python_s() {
+        for c in [
+            ' ', '\t', '\n', '\x0b', '\x0c', '\r', '\x1c', '\x1f', '\u{85}', '\u{a0}', '\u{2028}', '\u{3000}',
+        ] {
+            assert!(py_space(c), "{c:?}");
+        }
+        for c in ['a', '\u{200b}', '\u{180e}', '\u{feff}', '\x1b'] {
+            assert!(!py_space(c), "{c:?}");
+        }
+        assert_eq!(py_strip("\x1c a b \u{3000}"), "a b");
+        assert_eq!(py_split(" a\x1fb  c "), ["a", "b", "c"]);
+        assert_eq!(py_flat("\n a \t b\u{a0}c "), "a b c");
+        assert!(py_split(" \x1d ").is_empty());
+    }
+
+    #[test]
+    fn numbers_read_as_python_reads_them() {
+        assert_eq!(py_float(" 12 "), Some(12.0));
+        assert_eq!(py_float("\x1c12\x1f"), Some(12.0));
+        assert_eq!(py_float("1_000.5"), Some(1000.5));
+        assert_eq!(py_float("-.5e1"), Some(-5.0));
+        assert_eq!(py_float("1."), Some(1.0));
+        assert_eq!(py_float("+1E+2"), Some(100.0));
+        assert_eq!(py_float("Infinity"), Some(f64::INFINITY));
+        assert_eq!(py_float("-inf"), Some(f64::NEG_INFINITY));
+        assert!(py_float("nan").is_some_and(f64::is_nan));
+        for bad in [
+            "", ".", "1_", "_1", "1__0", "1._5", "1_.5", "e5", "1e", "0x10", "1 2", "--1",
+        ] {
+            assert_eq!(py_float(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn integers_read_as_python_reads_them() {
+        assert_eq!(py_int(" 12 "), Some(12));
+        assert_eq!(py_int("+1_000"), Some(1000));
+        assert_eq!(py_int("-3"), Some(-3));
+        assert_eq!(py_int("-0"), Some(0));
+        assert_eq!(py_int("\x1e7"), Some(7));
+        for bad in ["", "3.0", "1e3", "x", "1__0", "_1", "1_", "+", "99999999999999999999"] {
+            assert_eq!(py_int(bad), None, "{bad:?}");
+        }
     }
 
     #[test]
@@ -221,7 +389,7 @@ mod tests {
 
     #[test]
     fn tables_are_sorted_and_disjoint() {
-        for table in [ALPHA, DECIMAL, DIGITS, NUMERIC] {
+        for table in [ALPHA, DECIMAL, DIGITS, NUMERIC, MARKS, UNASSIGNED] {
             for pair in table.windows(2) {
                 assert!(pair[0].0 <= pair[0].1 && pair[0].1 < pair[1].0);
             }
