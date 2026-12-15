@@ -9,7 +9,7 @@
 use crate::names::W;
 use ooxml_word_model::docx::numbering::{membership, Lists, Membership};
 use ooxml_word_model::docx::{find_path, Docx, StoryPart};
-use ooxml_word_model::xmlread::py_int;
+use ooxml_word_model::xmlread::{py_int, twips};
 use ooxml_xml::Element;
 use std::sync::Arc;
 
@@ -170,13 +170,13 @@ pub(crate) fn style_indent(docx: &Docx, style_id: Option<&str>) -> Option<Arc<El
 
 /// An indent's `(left, hanging - firstLine)` in twips.
 fn form(node: &Element) -> (i64, i64) {
-    let twips = |names: &[&str]| {
+    let read = |names: &[&str]| {
         names
             .iter()
-            .find_map(|n| node.attribute(Some(W), n).and_then(py_int))
+            .find_map(|n| node.attribute(Some(W), n).and_then(twips))
             .unwrap_or(0)
     };
-    (twips(&["left", "start"]), twips(&["hanging"]) - twips(&["firstLine"]))
+    (read(&["left", "start"]), read(&["hanging"]) - read(&["firstLine"]))
 }
 
 /// Twips in points as Python's `:g` writes `twips / 20` (at most two decimals, none

@@ -177,6 +177,11 @@ OBSERVATIONS: dict[str, dict] = {
         "readers": ["crates/ooxml-word-model/src/numbering.rs",
                     "crates/ooxml-oracle/tests/integration/word_observed/strict.rs"],
     },
+    "decimal-measures-word.json": {
+        "probe": "crates/ooxml-oracle/word/probes/decimal_measures_probe.py",
+        "readers": ["crates/ooxml-word-model/src/xmlread.rs",
+                    "crates/ooxml-oracle/tests/integration/word_observed/decimal.rs"],
+    },
     "strict-sizes-word.json": {
         "probe": "crates/ooxml-oracle/word/probes/strict_sizes_probe.py",
         "readers": ["crates/ooxml-word-model/src/xmlread.rs"],

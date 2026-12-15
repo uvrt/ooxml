@@ -145,23 +145,46 @@ pub fn attr_twips_in(element: &Element, ns: Option<Ns>, name: &str) -> Option<i6
 }
 
 /// A measure in twips as Word reads one (`ST_TwipsMeasure`, `ST_SignedTwipsMeasure`): an
-/// integer ([`py_int`]), or a universal measure ([`universal`]) in twips (a twentieth of a
-/// point), as Word 16.106 reads one (measured: `10.05mm` is 569 twips, `12.33pt` 246,
+/// integer ([`py_int`]), a decimal number without a unit ([`decimal`]), or a universal
+/// measure ([`universal`]) in twips (a twentieth of a point), as Word 16.106 reads one
+/// (measured: `10.05mm` is 569 twips, `12.33pt` 246,
 /// `crates/ooxml-oracle/word/observations/strict-word.json`; `-1.5pt` is -10,
 /// `strict-sizes-word.json`). `None` for anything else.
 #[must_use]
 pub fn twips(text: &str) -> Option<i64> {
-    py_int(text).or_else(|| universal(text, 20.0))
+    py_int(text).or_else(|| decimal(text)).or_else(|| universal(text, 20.0))
+}
+
+/// A decimal number without a unit where a measure's integer belongs (`4514.5`, `100.0`,
+/// `-855.0`, as some exporters write a grid column, a margin or a size): its number cut
+/// toward zero, as Word reads one (measured in every kind of measure the layout reads --
+/// grid columns, table indents and margins, row heights, indents, spacing, line pitches,
+/// run sizes: `1000.6` is 1000, `1000.5` 1000, `-720.6` -720 (its fraction negative too,
+/// unlike a universal measure's), `21.0` 21;
+/// `crates/ooxml-oracle/word/observations/decimal-measures-word.json`). Digits on both
+/// sides of the point, an optional sign, surrounding white space; `None` for anything else
+/// (`1.`, `.5`, `1e2`, `1,5`).
+#[must_use]
+pub fn decimal(text: &str) -> Option<i64> {
+    let s = text.trim_matches(|c: char| c.is_whitespace());
+    let digits = s.strip_prefix(['-', '+']).unwrap_or(s);
+    let (whole, fraction) = digits.split_once('.')?;
+    let all_digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    if !all_digits(whole) || !all_digits(fraction) {
+        return None;
+    }
+    whole_units(s.parse::<f64>().ok()?)
 }
 
 /// A measure in half-points as Word reads one (`ST_HpsMeasure`, `ST_SignedHpsMeasure`: a
-/// run's `w:sz`, `w:szCs`, `w:kern`, `w:position`): an integer ([`py_int`]), or a universal
-/// measure ([`universal`]) in half-points, as Word 16.106 reads one (measured: `10.3pt` is
+/// run's `w:sz`, `w:szCs`, `w:kern`, `w:position`): an integer ([`py_int`]), a decimal number
+/// without a unit ([`decimal`]: `21.6` is 21, measured), or a universal measure
+/// ([`universal`]) in half-points, as Word 16.106 reads one (measured: `10.3pt` is
 /// 20, `7.2mm` 40, `-3.25mm` -15;
 /// `crates/ooxml-oracle/word/observations/strict-sizes-word.json`). `None` for anything else.
 #[must_use]
 pub fn half_points(text: &str) -> Option<i64> {
-    py_int(text).or_else(|| universal(text, 2.0))
+    py_int(text).or_else(|| decimal(text)).or_else(|| universal(text, 2.0))
 }
 
 /// A measure in EMU as Word reads a DrawingML coordinate (`ST_Coordinate`,
@@ -410,7 +433,7 @@ pub fn text_opt(element: &Element) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{emu, half_points, text_scale, twips, Ns};
+    use super::{decimal, emu, half_points, text_scale, twips, Ns};
 
     #[test]
     fn a_universal_measure_is_read_in_twips_as_word_reads_it() {
@@ -566,9 +589,38 @@ mod tests {
         assert_eq!(twips(" -12 "), Some(-12));
         // Word reads the fraction as positive: -12 + 0.5 points (strict-sizes-word.json)
         assert_eq!(twips("-12.5pt"), Some(-230));
-        for not in ["", "pt", "1.pt", ".5pt", "1px", "1 pt", "1e2pt", "1,5pt", "12%"] {
+        for not in [
+            "", "pt", "1.pt", ".5pt", "1px", "1 pt", "1e2pt", "1,5pt", "12%", "1.", ".5", "1e2", "1,5",
+        ] {
             assert_eq!(twips(not), None, "{not:?}");
         }
+    }
+
+    #[test]
+    fn a_decimal_number_without_a_unit_is_cut_toward_zero_as_word_reads_it() {
+        // Word for Mac drew each decimal document as its twin with the integer toward zero,
+        // and apart from the twin one away from zero and the one without the attribute
+        // (crates/ooxml-oracle/word/observations/decimal-measures-word.json)
+        let measured = [
+            ("1000.6", 1000),
+            ("1000.5", 1000),
+            ("100.6", 100),
+            ("500.6", 500),
+            ("720.6", 720),
+            ("300.6", 300),
+            ("276.6", 276),
+            ("-360.6", -360),
+            // not -720 + 0.6, as a universal measure's negative number is read
+            ("-720.6", -720),
+            ("0.9999999999999964", 0),
+            (" 4514.5 ", 4514),
+        ];
+        for (written, word) in measured {
+            assert_eq!(twips(written), Some(word), "{written}");
+        }
+        assert_eq!(half_points("21.6"), Some(21));
+        assert_eq!(half_points("21.0"), Some(21));
+        assert_eq!(decimal("708"), None, "an integer is py_int's");
     }
 
     #[test]

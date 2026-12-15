@@ -236,7 +236,7 @@ fn room_for(doc: &WordDoc, docx: &Docx, found: &Found) -> i64 {
         let width = find_path(cell, &["tcPr", "tcW"]);
         let twips = width
             .filter(|w| w.attribute(Some(W), "type").is_none_or(|t| t == "dxa"))
-            .and_then(|w| w.attribute(Some(W), "w")?.trim().parse::<i64>().ok())
+            .and_then(|w| ooxml_word_model::xmlread::twips(w.attribute(Some(W), "w")?))
             .filter(|w| *w != 0);
         return twips.map_or(4000, |w| (w - 216).max(360));
     }
@@ -248,7 +248,7 @@ fn room_for(doc: &WordDoc, docx: &Docx, found: &Found) -> i64 {
     };
     let properties = &section.section.properties;
     let int = |node: Option<&Element>, local: &str| {
-        node.and_then(|n| n.attribute(Some(W), local)?.trim().parse::<i64>().ok())
+        node.and_then(|n| ooxml_word_model::xmlread::twips(n.attribute(Some(W), local)?))
             .unwrap_or(0)
     };
     match properties.find(Some(W), "pgSz") {

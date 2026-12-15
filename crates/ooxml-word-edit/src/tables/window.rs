@@ -133,7 +133,7 @@ fn section_column(doc: &WordDoc, docx: &Docx, id: &str) -> Option<i64> {
     let section = crate::sections::find_section(doc, docx, &ooxml_word_model::address::Address::parse(id)).ok()?;
     let properties = &section.section.properties;
     let int = |node: Option<&Element>, local: &str| {
-        node.and_then(|n| n.attribute(Some(W), local)?.trim().parse::<i64>().ok())
+        node.and_then(|n| ooxml_word_model::xmlread::twips(n.attribute(Some(W), local)?))
     };
     let size = properties.find(Some(W), "pgSz")?;
     let margins = properties.find(Some(W), "pgMar").map(|m| &**m);

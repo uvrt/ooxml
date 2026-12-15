@@ -73,7 +73,7 @@ pub(crate) fn points(twips: i64) -> String {
 fn text_width(properties: &ooxml_xml::Element) -> Option<i64> {
     let int = |node: Option<&ooxml_xml::Element>, local: &str| {
         node.and_then(|n| n.attribute(Some(W), local))
-            .and_then(|v| v.trim().parse::<i64>().ok())
+            .and_then(ooxml_word_model::xmlread::twips)
             .unwrap_or(0)
     };
     let size = properties.find(Some(W), "pgSz")?;
@@ -240,10 +240,7 @@ pub(crate) fn inherited(work: &Work, root: Id, id: &str) -> Vec<i64> {
             if !work.is(tab, W, "tab") {
                 continue;
             }
-            let Some(position) = work
-                .get(tab, Some(W), "pos")
-                .and_then(ooxml_word_model::xmlread::py_int)
-            else {
+            let Some(position) = work.get(tab, Some(W), "pos").and_then(ooxml_word_model::xmlread::twips) else {
                 continue;
             };
             out.retain(|p| *p != position);
