@@ -267,7 +267,7 @@ impl HostSession {
         datasets: &mut CallDatasets,
         doc: Option<&str>,
         context: &mut CallContext,
-        retry: &TryCall,
+        retry: &Arc<TryCall>,
     ) -> Arc<CallDatasetAccess> {
         let open: Vec<OpenSource> = self
             .session
@@ -291,7 +291,7 @@ impl HostSession {
             open,
             doc,
             &defined_at,
-            retry,
+            Arc::clone(retry),
         ));
         context.datasets = Some(Arc::clone(&access) as Arc<dyn ooxml_tools::datasets::DatasetAccess>);
         access

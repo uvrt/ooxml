@@ -13,7 +13,10 @@ use serde_json::{json, Value};
 fn outcome(spec: &ToolSpec, arguments: Value, kind: Option<&str>) -> Value {
     match spec.accept(arguments) {
         Ok(mut accepted) => {
+            // (`ignores` says beforehand whether `ignored_for` takes anything out)
+            let ignores = spec.ignores(kind, &accepted.arguments);
             let ignored = spec.ignored_for(kind, &mut accepted.arguments);
+            assert_eq!(ignores, !ignored.is_empty(), "{}: ignores", spec.name);
             accepted.notes.extend(ignored);
             json!({"arguments": accepted.arguments, "notes": accepted.notes})
         }

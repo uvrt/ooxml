@@ -49,7 +49,7 @@ fn access(call: CallDatasets, store: &DatasetStore, head: u64) -> Arc<CallDatase
         vec![book(head)],
         Some("d1"),
         NOW,
-        &retry(),
+        Arc::new(retry()),
     ))
 }
 

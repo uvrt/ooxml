@@ -76,7 +76,7 @@ pub use model::{ModelError, PackageDoc, PartChange, PartContent};
 pub use ooxml_store::Caller;
 pub use owners::{Owners, StepOwner};
 pub use refresh::{FormatRefreshed, HandedBackStep, RefreshAsk, Refreshed, TakenBack, REFRESH};
-pub use refs::{CallRefs, RefMap, RefOwner, RefTable, RefsMark, Resolved, ScopedStep};
+pub use refs::{CallRefs, RefMap, RefOwner, RefTable, RefsMark, ScopedStep};
 pub use registry::{KindRegistrar, Registry};
 pub use session::{Opened, Session, SessionConfig, SessionStats};
 pub use stored::{Holds, Moved, StepBy, Stored, StoredDoc, UndoScopes};

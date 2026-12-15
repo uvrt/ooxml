@@ -98,11 +98,11 @@ impl HostSession {
         date: Option<&str>,
         roles: ooxml_tools::roles::RoleSet,
     ) -> ToolResult<Value> {
-        let retry = TryCall {
+        let retry = Arc::new(TryCall {
             tool: tool.to_owned(),
             arguments: arguments.as_object().cloned().unwrap_or_default(),
             fill: Vec::new(),
-        };
+        });
         let session = match self.data_session() {
             Ok(session) => session,
             Err(message) => return ToolResult::failed(refused(message, &retry)),

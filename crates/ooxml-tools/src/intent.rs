@@ -82,13 +82,7 @@ impl ToolSpec {
         let mut notes = Vec::new();
         for property in self.arguments.properties() {
             let intent = &property.intent;
-            if intent.kinds.is_empty() || intent.kinds.iter().any(|k| k == kind) {
-                continue;
-            }
-            let Some(value) = arguments.get(&property.name) else {
-                continue;
-            };
-            if !(is_empty(value) || intent.kind_neutral.iter().any(|n| same(n, value))) {
+            if !ignored(property, kind, arguments.get(&property.name)) {
                 continue;
             }
             arguments.shift_remove(&property.name);
@@ -99,6 +93,18 @@ impl ToolSpec {
             ));
         }
         notes
+    }
+
+    /// Whether [`ToolSpec::ignored_for`] would take any argument out of `arguments` for a
+    /// `kind` document (so a caller holding them borrowed copies them only then).
+    #[must_use]
+    pub fn ignores(&self, kind: Option<&str>, arguments: &Map<String, Value>) -> bool {
+        kind.is_some_and(|kind| {
+            self.arguments
+                .properties()
+                .iter()
+                .any(|property| ignored(property, kind, arguments.get(&property.name)))
+        })
     }
 
     /// The refusal of a problem, with its way out: the options, or the call with a value
@@ -275,6 +281,16 @@ impl ToolSpec {
         }
         Ok(())
     }
+}
+
+/// Whether `value`, given for `property`, asks nothing of a `kind` document the property
+/// does not apply to: an empty value, or one of its kind-neutral values.
+fn ignored(property: &crate::schema::Property, kind: &str, value: Option<&Value>) -> bool {
+    let intent = &property.intent;
+    if intent.kinds.is_empty() || intent.kinds.iter().any(|k| k == kind) {
+        return false;
+    }
+    value.is_some_and(|value| is_empty(value) || intent.kind_neutral.iter().any(|n| same(n, value)))
 }
 
 /// Equal and of one type (`0` is not `false`; `1` is not `1.0`).

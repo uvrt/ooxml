@@ -31,7 +31,7 @@ pub struct CallDatasetAccess {
     open: Vec<OpenSource>,
     primary: Option<String>,
     defined_at: String,
-    retry: TryCall,
+    retry: Arc<TryCall>,
 }
 
 impl CallDatasetAccess {
@@ -46,7 +46,7 @@ impl CallDatasetAccess {
         open: Vec<OpenSource>,
         primary: Option<&str>,
         defined_at: &str,
-        retry: &TryCall,
+        retry: Arc<TryCall>,
     ) -> CallDatasetAccess {
         CallDatasetAccess {
             call: Mutex::new(call),
@@ -54,7 +54,7 @@ impl CallDatasetAccess {
             open,
             primary: primary.map(str::to_owned),
             defined_at: defined_at.to_owned(),
-            retry: retry.clone(),
+            retry,
         }
     }
 
@@ -83,7 +83,7 @@ impl CallDatasetAccess {
             .map(|o| &o.meta)
             .ok_or_else(|| {
                 let open: Vec<String> = self.open.iter().map(|o| o.meta.doc.clone()).collect();
-                let way_out = WayOut::names(open).unwrap_or_else(|| WayOut::call(self.retry.clone()));
+                let way_out = WayOut::names(open).unwrap_or_else(|| WayOut::call(TryCall::clone(&self.retry)));
                 ToolError::refusal(Refusal::InvalidArguments, format!("no document {doc} is open"), way_out).at(field)
             })
     }

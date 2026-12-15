@@ -270,10 +270,13 @@ impl TestFormat {
         let retry = retry_of(tool.name, arguments);
         let table = self.refs.get(&doc);
         if tool.mutates {
-            refs.own_first(arguments, &doc, table, &retry)?;
+            if let Some(map) = arguments.as_object() {
+                refs.own_first(map, &doc, table, &retry)?;
+            }
         }
         let paths: Vec<String> = tool.refs.iter().map(|p| (*p).to_owned()).collect();
-        let (arguments, notes) = refs.resolve_declared(arguments, &paths, &doc, table, &retry)?;
+        let mut arguments = arguments.clone();
+        let notes = refs.resolve_declared(&mut arguments, &paths, &doc, table, &retry)?;
         warnings.extend(notes);
         let mark = refs.mark();
         let mut content = self.docs[&doc].content().clone();
