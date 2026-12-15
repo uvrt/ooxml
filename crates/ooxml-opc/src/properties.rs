@@ -1,5 +1,5 @@
 //! Owns: a package's document properties as every format reads and writes them (round 61:
-//! one home for decks and workbooks; ooxml-edit 0.96's `properties.py`):
+//! one home for decks and workbooks; ooxml-edit 0.96's Python properties):
 //!
 //! * **Core properties** (ECMA-376 Part 2, §11: `docProps/core.xml`, related from the
 //!   package): read by name ([`core_properties`], [`core_text`]) and set in turn

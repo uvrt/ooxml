@@ -2,8 +2,7 @@
 
 The format-neutral half of an Office Open XML *editor*: the OPC package read and written
 back losslessly, parts added, copied, removed and reaped, schema-ordered insertion, undo and
-redo with batches, and durable ids stamped into an extension list. What a `.pptx`, a
-`.docx` and an `.xlsx` editor all need, and nothing any one of them needs alone.
+redo with batches. What a `.pptx`, a `.docx` and an `.xlsx` editor all need, and nothing any one of them needs alone.
 
 Depends on **lxml** and **[ooxml-common](../ooxml-common)** (standard library only: the
 reading of number format codes, the measured date names and the locale that every library
@@ -40,23 +39,11 @@ package.save("out.zip")
 
 ## What it covers
 
-- **Core** (`ooxml_edit.opc`, `.xml`, `.history`, `.stamp`, `.provenance`, `.dates`,
-  `.markdown`, `.errors`): lossless OPC
-  packages, parts and relationships, safe removal (`release`/`reap`), embedded packages,
-  schema-ordered insertion, undo/redo with batches and versions, durable ids, the
-  record of where placed values came from, date patterns in measured month names, and a
-  small Markdown subset (emphasis, strikethrough, code spans, escapes, lines and lists)
-  read into marked runs and written back.
+- **Core** (`ooxml_edit.opc`, `.xml`, `.history`, `.provenance`, `.dates`, `.errors`):
+  lossless OPC packages, parts and relationships, safe removal (`release`/`reap`), embedded
+  packages, schema-ordered insertion, undo/redo with batches and versions, the record of
+  where placed values came from, and date patterns in measured month names.
   See [docs/CORE.md](docs/CORE.md).
-- **`ooxml_edit.pictures`** (optional): an SVG picture as Office stores one (the blip's SVG
-  extension) and the SVG recoloured as PowerPoint's Graphics Fill and Outline rewrite one,
-  a theme colour kept by its class -- the same in a deck and a Word document, which draws
-  it alike.
-- **`ooxml_edit.sheets`** (optional): a workbook's cells written losslessly -- text, rich
-  text (runs with the cell's font, bold, italic, struck through), numbers, booleans, dates in the workbook's date system, formulas, blanks -- with shared strings,
-  cell formats, rows with or without `r`, tables, the calculation chain and `calcPr` kept
-  in step, a shared formula group's master released with its members' formulas kept, and
-  the edit's footprint (`outside_footprint`) written down and checked.
 - **`ooxml_edit.tools`** (optional): the plumbing of an agent tool layer -- the
   `Toolbox` and its sessions, tool definitions for the Anthropic and OpenAI APIs, refs and
   batches. A format whose documents the Rust core holds (Word) is served through it, so
@@ -80,8 +67,7 @@ python -m pytest -m provider     # online checks; need ANTHROPIC_API_KEY (and
                                  # ANTHROPIC_WORKSPACE_ID for a key without a workspace)
 ```
 
-The tests build the small packages they need (`tests/synthetic.py`, and
-`tests/sheets_synthetic.py`, a made-up shop's stock-list template, for `sheets`); no
+The tests build the small packages they need (`tests/synthetic.py`); no
 Office document is committed here. `tests/test_public_api.py` holds the names the
 agents import from here ([docs/USED-BY.md](docs/USED-BY.md)), so a rename fails here
 first. See [CONTRIBUTING.md](CONTRIBUTING.md).

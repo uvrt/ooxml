@@ -206,7 +206,7 @@ def test_the_registries_are_the_same_imported_in_threads_or_in_order():
         "import faulthandler, json, sys, threading\n"
         # A child that hangs prints its threads and exits rather than hold up the suite.
         "faulthandler.dump_traceback_later(90, exit=True)\n"
-        "mods = ['ooxml_edit.tools', 'ooxml_edit.opc', 'ooxml_edit.stamp']\n"
+        "mods = ['ooxml_edit.tools', 'ooxml_edit.opc', 'ooxml_edit.history']\n"
         "if sys.argv[1] == 'threads':\n"
         "    import importlib\n"
         "    ts = [threading.Thread(target=importlib.import_module, args=(m,)) for m in mods]\n"

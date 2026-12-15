@@ -1,4 +1,4 @@
-//! Owns: an SVG picture as Office 2016 and later stores one (ooxml-edit's `pictures/svg.py`
+//! Owns: an SVG picture as Office 2016 and later stores one (ooxml-edit 0.1's Python SVG picture
 //! and ooxml-common's `svgimage.with_pixel_size`, ported for R136): the bitmap every reader
 //! draws in `a:blip@r:embed`, the SVG behind the blip's extension
 //! ([`SVG_BLIP_EXT_URI`], `asvg:svgBlip`, [`ASVG_NS`]) as a part of its own
