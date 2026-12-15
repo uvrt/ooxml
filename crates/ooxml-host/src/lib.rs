@@ -23,8 +23,8 @@
 #![forbid(unsafe_code)]
 
 mod admit;
-mod batch;
 mod assembly;
+mod batch;
 mod catalogue;
 mod check_values;
 mod data;
