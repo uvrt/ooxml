@@ -97,3 +97,95 @@ fn an_escape_spanning_two_runs_has_its_underscore_escaped() {
     assert_eq!(stored[1].text, "41_");
     assert_eq!(rich_stored(&[run("plain", true)])[0].text, "plain");
 }
+
+/// A made-up block's planned writes (as a block's cells come: row by row, columns in order),
+/// on `Sheet1` of a new workbook with a shared-string table: texts (one with a line break,
+/// wrapped), numbers, booleans, blanks, formats given, a date's format, now and then a cell in
+/// a row written before or a row's cells out of order.
+fn block(seed: u64) -> Vec<Planned> {
+    let mut state = seed;
+    let mut next = move |n: u64| {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (state >> 33) % n
+    };
+    let sheet: Arc<str> = Arc::from("Sheet1");
+    let part: Arc<str> = Arc::from("xl/worksheets/sheet1.xml");
+    let mut out = Vec::new();
+    for row in 1..=8u32 {
+        let mut columns: Vec<u32> = (1..=6).filter(|_| next(3) != 0).collect();
+        if next(6) == 0 {
+            columns.reverse();
+        }
+        for column in columns {
+            let (value, wrap) = match next(7) {
+                0 => (Given::Blank, false),
+                1 => (Given::Text("two\nlines".into()), true),
+                2 | 3 => (Given::Text(format!("text {}", next(4))), false),
+                4 => (Given::Bool(next(2) == 0), false),
+                _ => (
+                    Given::Number(f64::from(u32::try_from(next(1000)).unwrap()) / 8.0),
+                    false,
+                ),
+            };
+            let format = (next(5) == 0).then_some(NumberFormatRef::Id(SHORT_DATE));
+            out.push(Planned {
+                label: format!("Sheet1!{column}:{row}"),
+                sheet: Arc::clone(&sheet),
+                part: Arc::clone(&part),
+                cell: Cell { row, column },
+                value,
+                old: "blank",
+                style: (next(4) == 0).then(|| u32::try_from(next(2)).unwrap()),
+                format,
+                wrap,
+                release: false,
+                new_row: false,
+            });
+        }
+    }
+    out
+}
+
+/// The parts a writer finishes with, after `before` (cells written first, one at a time),
+/// with `planned` written by rows or one cell at a time.
+/// How many cells changed, the cells given a fixed height, and every part's bytes.
+type Finished = (usize, Vec<String>, Vec<(String, Vec<u8>)>);
+
+fn written_by(before: &[(u32, u32)], planned: &[Planned], by_rows: bool) -> Finished {
+    let bytes = ooxml_sheets::write::blank::blank(None, None, "2026-01-05T09:00:00Z").unwrap();
+    let package = ooxml_opc::Package::open(Arc::from(bytes), &ooxml_opc::Limits::default()).unwrap();
+    let package = ooxml_sheets::write::with_shared_strings(&package)
+        .unwrap()
+        .unwrap_or(package);
+    let mut writer = WorkbookWriter::for_edit(package).unwrap();
+    for &(row, column) in before {
+        writer
+            .write("Sheet1", Cell { row, column }, &CellWrite::Number(1.0), None)
+            .unwrap();
+    }
+    let (changed, _, fixed) = write_planned(&mut writer, planned, false, by_rows).unwrap();
+    let (package, _) = writer.finish_written().unwrap().unwrap();
+    let mut names = package.part_names();
+    names.sort();
+    let parts = names
+        .into_iter()
+        .map(|n| {
+            let bytes = package.read(&n).unwrap().unwrap().to_vec();
+            (n, bytes)
+        })
+        .collect();
+    (changed, fixed, parts)
+}
+
+#[test]
+fn a_block_written_by_rows_equals_it_written_one_cell_at_a_time() {
+    for seed in 0..40 {
+        let planned = block(seed);
+        let before: &[(u32, u32)] = if seed % 2 == 0 { &[(3, 2), (6, 5)] } else { &[] };
+        let rows = written_by(before, &planned, true);
+        let cells = written_by(before, &planned, false);
+        assert!(rows == cells, "seed {seed}: by rows and one at a time differ");
+    }
+}
