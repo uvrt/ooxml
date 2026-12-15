@@ -25,6 +25,10 @@ pub struct Painter<'m> {
     /// copy of: their text is drawn as the Unicode it stands for, in faces that have it,
     /// at the face's own advances.
     pub mapped_symbol_faces: BTreeSet<String>,
+    /// The families the drawing holds a copy of, by family key
+    /// (`ooxml_fonts::substitutes::family_key`): their text is drawn in its own face, at its
+    /// own advances ([`crate::GlyphPositions`]).
+    pub held_faces: BTreeSet<String>,
     /// The drawing rules.
     pub rules: DrawingRules,
     /// Pixels an inch of the user space fills, outlines and effects are drawn in: 96
@@ -52,6 +56,7 @@ impl<'m> Painter<'m> {
             font_mapping: FontMapping::office_default(),
             jpan_fallback_font: None,
             mapped_symbol_faces: BTreeSet::new(),
+            held_faces: BTreeSet::new(),
             rules,
             dpi: crate::units::DPI,
             hyperlinks: true,

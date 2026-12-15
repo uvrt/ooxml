@@ -296,6 +296,7 @@ pub(crate) fn draw(
     painter.hyperlinks = options.hyperlinks;
     painter.edit_marks = options.edit_marks;
     painter.mapped_symbol_faces = fonts.absent_symbol_faces(&lowered.elements);
+    painter.held_faces.clone_from(&fonts.families);
     let marks = options.edit_marks;
     let mut parts = SlideParts::default();
     // marked for an editor, each member mints its resources' ids under a scope of its own,

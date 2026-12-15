@@ -21,7 +21,8 @@
 //! (`slides_model`'s and `slides_text`'s comparisons), or where the drawing differs as a
 //! painting decision admits ([`SvgKnown`], `frozen/pptx2svg/svg-known.json`): its two forms
 //! equal once an eraser writes both without the decision's effect, or Rust's form of the deck
-//! restated as 0.3.10 took what it leaves unstated equal to 0.3.10's ([`restate`]), or, in a
+//! restated as 0.3.10 took what it leaves unstated equal to 0.3.10's ([`restate`]; or equal once
+//! an eraser writes both), or, in a
 //! template view, a unit the entry names for that view ([`view_differences`]); below,
 //! where its member's model or text layout already differs from 0.3.10's with
 //! no decision admitting it (R1's or R2's difference, not the painter's); or different.
@@ -191,7 +192,7 @@ pub enum Admission {
 }
 
 /// The erasers [`SvgKnown`] may name.
-pub const ERASERS: &[&str] = &["east-asian-fallback", "alternate-choice"];
+pub const ERASERS: &[&str] = &["east-asian-fallback", "alternate-choice", "glyph-positions"];
 
 /// The restaters [`SvgKnown`] may name.
 pub const RESTATERS: &[&str] = &["unstated-chart-line-width"];
@@ -323,7 +324,8 @@ fn draws(element: &str, scripts: impl Fn(FallbackScript) -> bool) -> bool {
 /// The erasers' patterns: a text element; the Japanese face of a font stack (the face the
 /// stack names just before the bundle's Japanese face, which the font mapping puts behind
 /// every Japanese face); a stack's generic; a span's position; where a slanted span turns
-/// about; emboldening.
+/// about; emboldening; a picture's label and payload; a stack's first face; a span's anchor
+/// and spread.
 struct Patterns {
     text: regex::Regex,
     japanese: regex::Regex,
@@ -333,6 +335,8 @@ struct Patterns {
     bold: regex::Regex,
     label: regex::Regex,
     href: regex::Regex,
+    family: regex::Regex,
+    flow: regex::Regex,
 }
 
 fn patterns() -> &'static Patterns {
@@ -348,6 +352,8 @@ fn patterns() -> &'static Patterns {
             bold: re(r#" (font-weight="bold"|stroke="[^"]*"|stroke-width="[^"]*")"#),
             label: re(r#"( aria-label=| data-pptx-id=)"[^"]*""#),
             href: re(r#"(<image href=)"[^"]*""#),
+            family: re(r#"font-family="'?([^"',]+)"#),
+            flow: re(r#" (text-anchor|word-spacing|letter-spacing)="[^"]*""#),
         }
     })
 }
@@ -373,12 +379,33 @@ fn unplaced(element: &str) -> String {
     p.slant.replace_all(&element, "translate(${1}x,").into_owned()
 }
 
+/// Whether a span of `element` is in a face whose text the painter positions glyph by glyph
+/// where the drawing lacks it (`ooxml_render::text::line::measured_apart`): what the
+/// `glyph-positions` eraser rewrites, in either drawing.
+fn names_a_face_measured_apart(element: &str) -> bool {
+    patterns()
+        .family
+        .captures_iter(element)
+        .any(|c| ooxml_render::text::line::measured_apart(&c[1]))
+}
+
+/// `element`, its positions erased ([`unplaced`]), without its spans' anchors and spreads (the
+/// `glyph-positions` eraser).
+fn flowed(element: &str) -> String {
+    patterns().flow.replace_all(element, "").into_owned()
+}
+
 /// `unit` without the effect of the eraser `name`:
 /// - `east-asian-fallback`: in each `text` element that draws Han, kana or Hangul, the face its
 ///   font stacks name for them written as one name, the stack's generic as one, and the span
 ///   positions and emboldening (a bold cut's `font-weight`, a synthetic `stroke`) left out:
 ///   the face, its advances and its bold are what the decision changes; the text, sizes,
 ///   colours and lines stay compared.
+/// - `glyph-positions`: in each `text` element with a span in a face the painter positions
+///   glyph by glyph where the drawing lacks it (Aptos, Trebuchet MS), every span's position,
+///   anchor and spread (`word-spacing`, `letter-spacing`) left out: where each glyph stands is
+///   what the decision changes (a span that flowed on from the one before it now starts at its
+///   own `x`); the spans, their text, faces, sizes, colours and line advances stay compared.
 /// - `alternate-choice`: a unit that is one picture (a `g` holding one `image` and no text)
 ///   written without its label, its `data-pptx-id` and its picture's payload: which
 ///   `mc:AlternateContent` member is drawn is what the decision changes; the frame, size,
@@ -398,6 +425,7 @@ pub fn erase(name: &str, unit: &str) -> String {
                 p.bold.replace_all(&unplaced(&e), "").into_owned()
             },
         ),
+        "glyph-positions" => each_text(unit, names_a_face_measured_apart, |e| flowed(&unplaced(e))),
         "alternate-choice" => one_picture(unit),
         _ => unit.to_owned(),
     }
@@ -683,8 +711,9 @@ fn erased_equal<'k>(painting: &'k [SvgKnown], python: &str, rust: &str) -> Optio
 
 /// A template view `view` (`<set>/<deck>/<part>`) as 0.3.10 painted it (`python`) and as Rust
 /// paints it (`rust`), both fingerprinted: the keys of the units that differ with no
-/// [`Admission::View`] entry of `painting` for `view` naming them, and the entries that admit
-/// a unit that differs (an entry for `view` not among them is stale).
+/// [`Admission::View`] entry of `painting` for `view` naming them and no eraser admitting them,
+/// and the entries that admit a unit that differs (an entry for `view` not among them is
+/// stale).
 ///
 /// # Errors
 /// A document that does not parse.
@@ -702,7 +731,12 @@ pub fn view_differences<'k>(
         let admitting = painting
             .iter()
             .find(|k| matches!(&k.admission, Admission::View { view: v, units } if v == view && units.contains(key)));
-        match admitting {
+        // else a unit an eraser admits, as on a slide
+        let erased = || match (python.get(key), rust.get(key)) {
+            (Some(p), Some(r)) => erased_equal(painting, p, r),
+            _ => None,
+        };
+        match admitting.or_else(erased) {
             Some(known) => {
                 if !used.iter().any(|u| std::ptr::eq(*u, known)) {
                     used.push(known);
@@ -817,9 +851,14 @@ pub fn compare_slides(
             } else if let Some(k) = p.zip(r).and_then(|(p, r)| erased_equal(painting, p, r)) {
                 *out.known.entry(k.decision.clone()).or_default() += 1;
             } else if let Some(k) = p.and_then(|p| {
-                restated
-                    .iter()
-                    .find(|d| d.slides.get(index).and_then(|u| u.get(key)) == Some(p))
+                // the restated drawing equal, or equal once an eraser writes both (a unit a
+                // second painting decision also moves)
+                restated.iter().find(|d| {
+                    d.slides
+                        .get(index)
+                        .and_then(|u| u.get(key))
+                        .is_some_and(|u| u == p || erased_equal(painting, p, u).is_some())
+                })
             }) {
                 *out.known.entry(k.known.decision.clone()).or_default() += 1;
             } else if p.zip(r).is_some_and(|(p, r)| only_glyph_advances(p, r)) {

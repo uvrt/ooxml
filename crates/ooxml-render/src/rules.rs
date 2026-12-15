@@ -125,6 +125,22 @@ pub struct DrawingRules {
     pub justify: Justify,
     /// How a shape's 3-D is drawn from the front (`None`: drawn flat).
     pub bevels: Option<&'static Bevels>,
+    /// Which spans are drawn with each glyph at the layout's advance.
+    pub glyph_positions: GlyphPositions,
+}
+
+/// Which text spans are drawn with each glyph at the advance the layout measured (an `x` for
+/// every character), not at the drawn face's own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GlyphPositions {
+    /// None: each span flows in the face it is drawn in.
+    Never,
+    /// Plain Latin text in a face the drawing holds no copy of, laid out with that face's own
+    /// measured table and drawn in another face with other advances: not underlined or struck
+    /// through (a decoration is drawn per positioned glyph), not a symbol face drawn as
+    /// Unicode, not a face whose substitute is measured to its very advances (Calibri,
+    /// Arial), and not a face measured by a stand-in's table.
+    AbsentFaces,
 }
 
 /// How text in a family no source has a table for (not embedded, not on the host, not in
@@ -278,6 +294,10 @@ pub const POWERPOINT: DrawingRules = DrawingRules {
     // Measured (bevel-front-2026-12-08; powerpoint/observations/bevel-front.json): see
     // `crate::bevel::POWERPOINT`.
     bevels: Some(&crate::bevel::POWERPOINT),
+    // Decision glyph-positions-absent-faces-2026-12-15 (no measurement of its own: the
+    // advances are PowerPoint's measured widths, the tables the layout used): a face the
+    // drawing lacks is drawn where PowerPoint draws it, not at its substitute's advances.
+    glyph_positions: GlyphPositions::AbsentFaces,
 };
 
 /// Word, as docx2svg measured it.
@@ -325,4 +345,6 @@ pub const WORD: DrawingRules = DrawingRules {
     justify: Justify::Ragged,
     // Unmeasured in Word: its reader skips `a:scene3d` and `a:sp3d`; drawn flat, as today.
     bevels: None,
+    // Word's DrawingML text flows as today (byte-equality); the defect is not shown there.
+    glyph_positions: GlyphPositions::Never,
 };

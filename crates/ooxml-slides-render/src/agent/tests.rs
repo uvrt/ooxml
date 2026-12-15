@@ -72,6 +72,28 @@ fn each_slide_is_written_as_pptx2svg_wrote_it() {
 }
 
 /// Numbers to a tenth, ties to even on the exact value, no `-0`.
+/// The deck's titles are Aptos Display, a face the render holds no copy of: its slides draw
+/// each title glyph at the layout's advance (decision glyph-positions-absent-faces-2026-12-15),
+/// and the agent view stays as 0.3.10 wrote it, one `x` a span (above).
+#[test]
+fn the_agent_view_does_not_position_glyphs() {
+    let deck = Deck::read(Package::open(Arc::from(DECK), &Limits::default()).unwrap()).unwrap();
+    let fonts = SlideFonts::of_deck(&deck);
+    let options = crate::RenderOptions::at(Clock::from_unix(1_769_850_000));
+    let drawn = crate::render_slide(&deck, &deck.slides()[0], &fonts, &options)
+        .unwrap()
+        .unwrap();
+    let xs = |svg: &str| -> Vec<String> {
+        svg.split(r#" x=""#)
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next().map(str::to_owned))
+            .collect()
+    };
+    // "One": an x for each glyph
+    assert!(xs(&drawn.svg).iter().any(|x| x.split(' ').count() == 3), "{}", drawn.svg);
+    assert!(views().iter().all(|v| xs(v).iter().all(|x| !x.contains(' '))));
+}
+
 #[test]
 fn numbers_are_written_to_a_tenth() {
     assert_eq!(n(66.0), "66");

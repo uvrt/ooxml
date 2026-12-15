@@ -282,6 +282,63 @@ fn the_alternate_choice_eraser_erases_only_which_member() {
     assert!(!same(&text("A"), &text("B")), "a unit with text is not a picture");
 }
 
+/// The `glyph-positions` eraser (glyph-positions-absent-faces-2026-12-15) erases where the
+/// glyphs of a text in a face the painter positions stand -- an `x` list or one `x`, the anchor,
+/// the spread -- and nothing else: not its text, size, colour or line advance, and not a text
+/// in a face it does not position (Calibri).
+#[test]
+fn the_glyph_positions_eraser_erases_only_where_glyphs_stand() {
+    use ooxml_oracle::slides_svg::erase;
+    let text = |face: &str, prefix: &str, size: &str, fill: &str, body: &str| {
+        format!(
+            "<g><text x=\"0\" y=\"20\" xml:space=\"preserve\"><tspan {prefix} font-size=\"{size}\" \
+             font-family=\"{face}, Carlito, sans-serif\" fill=\"{fill}\">{body}</tspan></text></g>"
+        )
+    };
+    let same = |a: &str, b: &str| erase("glyph-positions", a) == erase("glyph-positions", b);
+    let flowing = r#"x="480" dy="0" text-anchor="middle" word-spacing="1.5""#;
+    let placed = r#"x="460 471.2 480.6" dy="0" text-anchor="start""#;
+    let aptos = |prefix, size, fill, body| text("Aptos", prefix, size, fill, body);
+    assert!(same(
+        &aptos(flowing, "24", "#000000", "One"),
+        &aptos(placed, "24", "#000000", "One")
+    ));
+    let moved = r#"x="460 471.2 480.6" dy="28.80" text-anchor="start""#;
+    assert!(
+        !same(
+            &aptos(flowing, "24", "#000000", "One"),
+            &aptos(moved, "24", "#000000", "One")
+        ),
+        "another line"
+    );
+    assert!(
+        !same(
+            &aptos(flowing, "24", "#000000", "One"),
+            &aptos(placed, "24", "#000000", "Two")
+        ),
+        "other text"
+    );
+    assert!(
+        !same(
+            &aptos(flowing, "24", "#000000", "One"),
+            &aptos(placed, "28", "#000000", "One")
+        ),
+        "another size"
+    );
+    assert!(
+        !same(
+            &aptos(flowing, "24", "#000000", "One"),
+            &aptos(placed, "24", "#FF0000", "One")
+        ),
+        "another colour"
+    );
+    let calibri = |prefix| text("Calibri", prefix, "24", "#000000", "One");
+    assert!(
+        !same(&calibri(flowing), &calibri(placed)),
+        "a face it does not position"
+    );
+}
+
 /// The `unstated-chart-line-width` restater admits a chart line that states no width (0.3.10's
 /// 1 pt, `1.333`, where PowerPoint draws 0.75 pt, `1`) and nothing else in the same unit: in
 /// authoring-integration's chart, where the bars' line states no width, a gridline that states
@@ -335,7 +392,10 @@ fn the_unstated_chart_line_restater_admits_only_unstated_lines() {
     assert!(python.matches(gridline).count() > 6, "six gridlines, then the axis");
     let python = python.replacen(gridline, &gridline.replace("0.667", "1.333"), 6);
     let (c, rust) = compare(&python, &gridlines);
-    let one_point = |unit: &str| unit.replace("stroke-width=\"1.333\"", "stroke-width=\"1\"");
+    // its axis labels' glyphs positioned as glyph-positions-absent-faces-2026-12-15 says
+    let one_point = |unit: &str| {
+        ooxml_oracle::slides_svg::erase("glyph-positions", unit).replace("stroke-width=\"1.333\"", "stroke-width=\"1\"")
+    };
     assert_eq!(
         one_point(&units(&python).unwrap()[&chart_key]),
         one_point(&rust),
