@@ -201,6 +201,7 @@ fn continuation_line(cx: &mut NoteContext<'_, '_>, section: &SectionGeometry) ->
         geometry: &geometry,
         columns: section.multi_column(),
         label: None,
+        place: crate::input::Place::Story,
     };
     let measured = measure_paragraph(&mcx, cx.measurer, &job)?;
     measured.heights.first().cloned().ok_or(Unmeasured::NoFaceMetrics)

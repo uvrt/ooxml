@@ -119,6 +119,7 @@ pub fn note_lines(
             geometry: &lines_at,
             columns,
             label: None,
+            place: crate::input::Place::Story,
         };
         let measured = measure_paragraph(&mcx, cx.measurer, &job)?;
         let before = int(&pp, "spacing.before");
