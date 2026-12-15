@@ -357,7 +357,6 @@ class RustPlanTest(unittest.TestCase):
             "python/docx2svg/src/docx2svg/rust.py": set(),
             "python/ooxml-edit/src/ooxml_edit/opc.py": set(),
             "python/ooxml-common/src/ooxml_common/x.py": {"presets"},
-            "crates/ooxml-oracle/reference.toml": {"oracles"},
             "DEPENDENCIES.md": {"deny"},
             "Cargo.lock": set(ci.RUST_JOBS) - {"fuzz"},
             "tools/rust_oracles.py": {"oracles"},

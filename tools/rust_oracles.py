@@ -1,9 +1,10 @@
-"""Oracles from ooxml-edit 0.1's Python (the frozen reference) for the Rust core's phase 0 contracts
+"""Oracles from ooxml-edit 0.1's Python (frozen at REFERENCE) for the Rust core's phase 0 contracts
 (docs/architecture/README.md, section 15).
 
     python tools/rust_oracles.py xml-pairs OUT [PATH ...]
     python tools/rust_oracles.py touched-save OUT [PATH ...]
     python tools/rust_oracles.py compare-saves OUT
+    python tools/rust_oracles.py reference
 
 ``xml-pairs``: every XML part (``.xml``, ``.rels``, ``.vml``) of every package found under the
 PATHs (files or directories; default: ``python/``, all seven packages' tests and fixtures),
@@ -20,9 +21,13 @@ and that ``N.rs`` has ``N.py``'s part entries: names, order, metadata and uncomp
 Directory entries (``word/``) are not parts: the Rust package copies them raw, as every
 untouched entry, where ``OpcPackage`` leaves them out; they are counted, not compared.
 
+``reference``: prints :data:`REFERENCE`.
+
 Needs ooxml-edit 0.1's Python importable: rust.yml's oracles job installs ooxml-common and
-ooxml-edit from ``git archive`` of the commit crates/ooxml-oracle/reference.toml freezes the
-gates' reference at (phase 5 deletes their XML and package code from main).
+ooxml-edit from ``git archive`` of :data:`REFERENCE`, since phase 5 deletes their XML and
+package code from main.  It is the last main commit with that code as it stood, not the gates'
+reference (crates/ooxml-oracle/reference.toml): that one is older than the saves' copied
+entries (raw entries and central records copied as read), which the Rust save has too.
 """
 
 from __future__ import annotations
@@ -34,6 +39,9 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+#: The main commit whose python/ooxml-common and python/ooxml-edit the oracles run (phase 5,
+#: Python inventory PR 3a): the last before their XML and package code was deleted.
+REFERENCE = "7f6b23f301337a84001635a96fbd6ae13a40787c"
 PACKAGE_SUFFIXES = (".docx", ".docm", ".dotx", ".dotm", ".pptx", ".pptm", ".potx",
                     ".xlsx", ".xlsm", ".xltx")
 XML_SUFFIXES = (".xml", ".rels", ".vml")
@@ -152,6 +160,9 @@ def compare_saves(out: Path) -> dict:
 
 
 def main(argv: list[str]) -> int:
+    if argv == ["reference"]:
+        print(REFERENCE)
+        return 0
     if len(argv) < 2 or argv[0] not in ("xml-pairs", "touched-save", "compare-saves"):
         print(__doc__, file=sys.stderr)
         return 2
