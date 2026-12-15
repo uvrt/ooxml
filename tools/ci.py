@@ -134,10 +134,10 @@ PACKAGES: dict[str, dict] = {
         # renderers' suites.  86 since phase 5 PR 3b removed the well-covered zipparts/opc
         # (86.4% of what is left).
         "coverage": "86",
-        # Windows's font folders (fonts/office.py, rasterdb.py): a Windows leg on every
-        # event (LEGS, "smoke").
+        # A Windows leg on every event (LEGS, "smoke"), the one package with one.  Its
+        # Windows-specific code (the font folders) is gone, so the leg is a smoke test only.
         "windows_smoke": True,
-        "gil_imports": ["fontTools.ttLib", "resvg_py"],
+        "gil_imports": ["fontTools.ttLib"],
     },
     "ooxml-edit": {
         # ooxml-core (built here by maturin): the Rust host behind the Toolbox, a dependency

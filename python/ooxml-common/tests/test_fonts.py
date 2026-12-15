@@ -27,9 +27,7 @@ from ooxml_common.text.fontmap import (
     substitution_for,
     typographic_family,
 )
-from ooxml_common.text.measure import DefaultTextMeasurer
 from ooxml_common.text.metrics import METRICS
-from ooxml_common.units import PX_PER_PT
 
 
 def _bundle() -> Path:
@@ -86,61 +84,6 @@ LIBERATION_ALIASES = {
     "Liberation Mono": "Cousine",
 }
 
-#: The generic fallback width for this string at this size: 21 characters of
-#: NORMAL_RATIO/NARROW_RATIO guess at 18 pt, which is what *every* unrecognised face
-#: measures.  Hard-coded rather than computed so that a change to the heuristic does not
-#: quietly make the assertions below vacuous.
-PROBE = "Hamburgefonstiv 12345"
-PROBE_SIZE_PT = 18.0
-PROBE_GENERIC_WIDTH = 280.800
-
-
-def test_the_generic_fallback_width_is_what_we_think_it_is():
-    """The control for the three tests after it -- an assertion about nothing real."""
-    measurer = DefaultTextMeasurer()
-    width = measurer.measure_text_width(PROBE, PROBE_SIZE_PT, False, "Nonexistent Face")
-    assert width == pytest.approx(PROBE_GENERIC_WIDTH, abs=0.001)
-
-
-def test_a_bundled_family_named_by_a_deck_is_measured_not_guessed():
-    """The bug: Carlito measured identically to a face that does not exist.
-
-    Decks really do name these.  Carlito and Caladea exist because LibreOffice ships them
-    as its Calibri and Cambria substitutes, so anything round-tripped through LibreOffice
-    names them directly, and Arimo/Tinos/Cousine are the Chrome OS core fonts that Debian
-    packages as ``fonts-croscore``.  All five, plus the three Liberation aliases, came
-    back at exactly 280.800 px -- the generic guess -- while their own tables were sitting
-    in ``METRICS`` all along.
-    """
-    measurer = DefaultTextMeasurer()
-    for family in sorted(BUNDLED_FAMILIES) + sorted(LIBERATION_ALIASES):
-        width = measurer.measure_text_width(PROBE, PROBE_SIZE_PT, False, family)
-        assert width != pytest.approx(PROBE_GENERIC_WIDTH, abs=0.001), family
-
-
-def test_a_substitute_measures_the_same_by_its_own_name_as_by_the_office_name():
-    """Two routes to one table.  If they disagree, one of them is not using the table."""
-    measurer = DefaultTextMeasurer()
-    pairs = (
-        ("Calibri", "Carlito"), ("Arial", "Arimo"), ("Times New Roman", "Tinos"),
-        ("Courier New", "Cousine"),
-        # ...and the aliases of the substitutes, which are the same designs again.
-        ("Arial", "Liberation Sans"), ("Times New Roman", "Liberation Serif"),
-        ("Courier New", "Liberation Mono"),
-    )
-    for office, own in pairs:
-        for bold in (False, True):
-            by_office = measurer.measure_text_width(PROBE, PROBE_SIZE_PT, bold, office)
-            by_own = measurer.measure_text_width(PROBE, PROBE_SIZE_PT, bold, own)
-            assert by_office == pytest.approx(by_own, abs=0.001), (office, own, bold)
-
-    # Cambria is deliberately *not* in that list: Caladea runs 4.5% narrow, so the deck
-    # asking for Cambria is measured from Cambria's own table and the deck asking for
-    # Caladea is measured from Caladea's.  Both are right; they are different faces.
-    cambria = measurer.measure_text_width(PROBE, PROBE_SIZE_PT, False, "Cambria")
-    caladea = measurer.measure_text_width(PROBE, PROBE_SIZE_PT, False, "Caladea")
-    assert cambria != pytest.approx(caladea, abs=0.001)
-
 
 def test_a_bundled_family_is_named_first_in_its_own_font_stack():
     """A correct width behind a wrong ``font-family`` still renders wrong.
@@ -186,12 +129,9 @@ def test_a_family_name_resolves_however_the_deck_spells_it():
     lookup is deliberately forgiving.  Inner whitespace is deliberately *not* normalised;
     see ``_key``.
     """
-    measurer = DefaultTextMeasurer()
-    expected = measurer.measure_text_width(PROBE, PROBE_SIZE_PT, False, "Carlito")
     for spelling in ("carlito", "CARLITO", "Carlito ", " carlito"):
-        width = measurer.measure_text_width(PROBE, PROBE_SIZE_PT, False, spelling)
-        assert width == pytest.approx(expected, abs=0.001), spelling
-        # ...and the stack still names the canonical spelling, so the chunk resolves.
+        assert metrics_for(spelling) is metrics_for("Carlito"), spelling
+        # ...and the stack names the canonical spelling, so the chunk resolves.
         assert "Carlito" in font_family_value([spelling]).split(", ")
 
 
@@ -348,42 +288,6 @@ def test_a_fixed_pitch_table_is_two_constants(key):
     assert odd == ({"€": 1235} if key == "Lucida Console" else {})
 
 
-def test_a_fixed_pitch_cjk_face_measures_half_width_latin_and_full_width_ideographs():
-    """The half-width trap, asserted through the public measurer rather than the table.
-
-    A Japanese or Chinese fixed-pitch face puts its *Latin* at half an em and its
-    ideographs at a full one, and a substitute can get one right while getting the other
-    wrong: Noto Sans JP is exactly right on the ideographs and proportional on the Latin.
-    Measuring through the same entry point the renderer uses is what makes this a statement
-    about layout rather than about a dict.
-    """
-    measurer = DefaultTextMeasurer()
-    for family in ("SimSun", "MingLiU", "BatangChe", "MS Gothic"):
-        latin = measurer.measure_text_width("Handgloves", 20.0, font_family=family)
-        assert latin == pytest.approx(10 * 0.5 * 20.0 * PX_PER_PT), family
-        kanji = measurer.measure_text_width(
-            "編編編", 20.0, font_family=family, font_family_ea=family
-        )
-        assert kanji == pytest.approx(3 * 20.0 * PX_PER_PT), family
-
-    # And the guess it replaces.  "Handgloves" is nine normal characters at 0.6 em and one
-    # narrow (`l`) at 0.3, so the per-category fallback calls it 5.7 ems where the face
-    # says 5.0 -- 14% wide, which is a line break in the wrong place on any full line.
-    guessed = measurer.measure_text_width("Handgloves", 20.0, font_family="Nonexistent")
-    measured = measurer.measure_text_width("Handgloves", 20.0, font_family="SimSun")
-    assert guessed / measured == pytest.approx(5.7 / 5.0, abs=1e-6)
-
-
-def test_the_lucidas_are_measured_at_their_own_pitch_and_drawn_at_cousines():
-    """0.602539 em measured, 0.600098 em drawn: the 0.41% the caveat names."""
-    measurer = DefaultTextMeasurer()
-    for family in ("Lucida Console", "Lucida Sans Typewriter"):
-        measured = measurer.measure_text_width("MMMMM", 100.0, font_family=family)
-        drawn = measurer.measure_text_width("MMMMM", 100.0, font_family="Cousine")
-        assert measured / (5 * 100.0 * PX_PER_PT) == pytest.approx(0.602539, abs=1e-5)
-        assert measured / drawn == pytest.approx(1.0041, abs=1e-4), family
-
-
 def test_the_localised_spellings_reach_the_same_tables():
     """A Chinese or Korean deck spells these in its own script, and a deck is what we index."""
     for latin, native in (
@@ -424,41 +328,6 @@ def test_every_font_ships_its_licence():
         assert "SIL OPEN FONT LICENSE Version 1.1" in path.read_text(encoding="utf-8")
 
 
-
-
-
-
-# --------------------------------------------------------------------------------------
-# Generated metrics stay in step with the files
-# --------------------------------------------------------------------------------------
-
-
-def test_bold_is_measured_from_the_bold_cut_not_a_multiplier():
-    """A flat 1.05 was wrong in both directions; monospace bold is the clearest case."""
-    measurer = DefaultTextMeasurer()
-    text = "Handgloves"
-    for family, expected in (("Courier New", 1.0), ("Calibri", 1.023)):
-        regular = measurer.measure_text_width(text, 18, False, family)
-        bold = measurer.measure_text_width(text, 18, True, family)
-        assert bold / regular == pytest.approx(expected, abs=0.01), family
-
-
-# --------------------------------------------------------------------------------------
-# The diagnostic
-# --------------------------------------------------------------------------------------
-
-
-
-
-
-
-
-
-
-
-
-
-
 # --------------------------------------------------------------------------------------
 # What the SVG asks for
 # --------------------------------------------------------------------------------------
@@ -490,58 +359,6 @@ def test_typographic_family_strips_one_style_word_only():
     assert typographic_family("Hoefler Text Ornaments") is None
 
 
-def test_synthetic_bold_widens_a_cjk_face_with_no_bold_cut():
-    """PowerPoint emboldens such a face itself, and the advance grows with it.
-
-    Not by a ratio -- by a constant.  Read off the pen origins in PowerPoint's PDF export
-    of ``sample.pptx``, which sets the same Japanese text bold at three sizes: 24 pt goes
-    24.000 -> 24.1248, 28 pt goes 28.000 -> 28.1260, 32 pt goes 32.000 -> 32.1248.  A
-    1/256 em model would have predicted +0.094 at 24 pt.
-    """
-    from ooxml_common.text.measure import DefaultTextMeasurer
-    from ooxml_common.units import PX_PER_PT
-
-    measurer = DefaultTextMeasurer()
-    text = "テンプレート"
-    for size in (24, 28, 32):
-        upright = measurer.measure_text_width(text, size, False, None, "ＭＳ Ｐゴシック")
-        bold = measurer.measure_text_width(text, size, True, None, "ＭＳ Ｐゴシック")
-        per_glyph = (bold - upright) / PX_PER_PT / len(text)
-        assert per_glyph == pytest.approx(0.125, abs=0.002), size
-
-    # A face that does ship a bold cut is measured from it, not nudged.
-    upright = measurer.measure_text_width(text, 32, False, None, "Noto Sans JP")
-    bold = measurer.measure_text_width(text, 32, True, None, "Noto Sans JP")
-    assert bold == pytest.approx(upright, abs=0.01)
-
-
-# -- The East Asian cascade --------------------------------------------------------------
-#
-# Read out of PowerPoint's own PDF export of `real-financial-report.pptx`, which is the
-# one place in the corpus where every competing explanation is ruled out: its charts name
-# `<a:latin typeface="Arial"/>` and no `<a:ea>` at all, its theme writes
-# `<a:ea typeface=""/>` in both font collections, and its `<a:font script="Jpan"/>` says
-# 游ゴシック.  The export embeds YuGothic-Regular for the Japanese and ArialMT for the
-# Latin, inside the same labels.
-
-
-def test_a_mixed_run_is_measured_face_by_face():
-    """`DX投資額` is two faces in one label, and PowerPoint drew it that way.
-
-    Its export puts `DX` in ArialMT and `投資額` in YuGothic-Regular: D advances 8.665 pt
-    and X 8.004 pt at 12 pt, then three ideographs at a full em each.  52.669 pt in total,
-    which is what the measurer has to return for a *single* string carrying both faces.
-    """
-    from ooxml_common.units import PX_PER_PT
-
-    measurer = DefaultTextMeasurer()
-    width = measurer.measure_text_width("DX投資額", 12, False, "Arial", "游ゴシック")
-    assert width / PX_PER_PT == pytest.approx(52.669, abs=0.01)
-    # CO2削減 on the same axis: 8.666 + 9.334 + 6.674 of Arial, then two ideographs.
-    width = measurer.measure_text_width("CO2削減", 12, False, "Arial", "游ゴシック")
-    assert width / PX_PER_PT == pytest.approx(48.674, abs=0.01)
-
-
 # --------------------------------------------------------------------------------------
 # Kerning
 # --------------------------------------------------------------------------------------
@@ -564,36 +381,6 @@ def test_the_kern_pairs_are_the_ones_the_font_file_carries():
     assert table.adjustment("東", "京") == 0
 
 
-def test_a_string_of_nothing_but_kern_pairs_loses_one_and_a_half_percent():
-    """The number ROADMAP.md named as outside any constant tolerance's reach.
-
-    キスキスキス is six full-width glyphs, so six ems, and three of
-    its five joins kern by -30/1000 em.  That is 1.5% -- three times the widest slack
-    ``WRAP_TOLERANCE_RATIO`` ever usefully carried, which is why the feature had to be
-    modelled rather than budgeted for.
-    """
-    measurer = DefaultTextMeasurer()
-    text = "キス" * 3
-    width = measurer.measure_text_width(text, 32.0, font_family_ea="Noto Sans JP")
-    unkerned = 6 * 32.0 * PX_PER_PT
-    assert width / unkerned == pytest.approx(1 - 0.015, abs=1e-6)
-
-
-def test_a_pair_that_straddles_the_script_split_is_not_kerned():
-    """Kerning is one face's property, and a shaper breaks the run at the font boundary.
-
-    The Latin and East Asian halves of a mixed run are measured from *different* tables --
-    that is what ``font_family_ea`` is for -- so a join between them has no pair to look
-    up, however adjacent the two characters are on the line.
-    """
-    measurer = DefaultTextMeasurer()
-    assert measurer.kern_between("A", "ス", 32.0, False, "Arial", "Noto Sans JP") == 0.0
-    assert measurer.kern_between("キ", "A", 32.0, False, "Arial", "Noto Sans JP") == 0.0
-    # ...while the same two faces kern happily within themselves.
-    assert measurer.kern_between("キ", "ス", 32.0, False, "Arial", "Noto Sans JP") < 0.0
-    assert measurer.kern_between("A", "V", 32.0, False, "Arial", "Noto Sans JP") < 0.0
-
-
 def test_a_face_that_does_not_kern_carries_no_table_at_all():
     """Monospace and full-width designs do not kern, and that is a fact about them.
 
@@ -611,20 +398,9 @@ def test_the_bold_cut_has_its_own_kern_pairs():
     """Bold kerning follows bold widths: a different cut is a different design.
 
     Not a scaled copy of the upright table -- Caladea's bold carries 11,883 pairs against
-    the upright's 9,606 -- so the measurer picks the bold matrix on exactly the condition
-    it picks the bold widths.
+    the upright's 9,606.
     """
-    measurer = DefaultTextMeasurer()
     for family in ("Calibri", "Cambria", "Noto Sans JP"):
         table = metrics_for(family).kerning
         assert table.bold_left, family
         assert table.bold_matrix != table.matrix, family
-    upright = measurer.measure_text_width("AV Today", 32.0, False, "Calibri")
-    bold = measurer.measure_text_width("AV Today", 32.0, True, "Calibri")
-    assert bold > upright
-
-
-
-
-
-

@@ -9,27 +9,16 @@ Back to the [README](../README.md).
 | `ooxml_common.units` | EMU, point and pixel constants |
 | `ooxml_common.locales` | `Locale`, the regional settings a conversion or an edit is in -- decimal, thousands and list separators, date order, language -- with the fixed default `EN_US` (see the README, "Locale") |
 | `ooxml_common.fonts` | The `ooxml-fonts` bundle's folder (`bundle_dir`) and the families it supplies (`BUNDLED_FAMILIES`) |
-| `ooxml_common.fonts.office` | The font tables a reader of installed faces needs (names, `cmap`, legacy `kern`) and CSS font matching as resvg applies it (`css_match`), for the text-as-outlines code |
-| `ooxml_common.fonts.rasterdb` | The font files resvg loads, in its order (`load_order`), and their stamps (`file_stamps`) |
 | `ooxml_common.fonts.sfnt` | An SFNT's tables read and written, and a face renamed (`relabel`) |
 | `ooxml_common.text.metrics` | Generated advance-width tables for the faces measured (ooxml-fonts' `faces-common.bin` is written from them) |
 | `ooxml_common.text.kerning` | Kerning class matrices: each face's OpenType feature (`KERNING`, from GPOS) and the legacy `kern` table of the face it stands for (`LEGACY_KERNING`) |
 | `ooxml_common.text.fontmap` | Clone substitution with its grading (`SUBSTITUTIONS`; ooxml-fonts' `substitutions.tsv` is written from it) |
-| `ooxml_common.text.measure` | The default text measurer the metafile players size their text with, and `is_cjk` |
 | `ooxml_common.text.symbol_maps`, `symbol_fonts`, `recorded_symbol_faces` | What each code of a Microsoft symbol face stands for, and the advances Word lays Symbol and Wingdings out with (ooxml-fonts' tables are written from them) |
-| `ooxml_common.outlines` | Text as outlines: `outline_text(svg, fonts)` draws every `<text>` as the glyph paths resvg would draw it with from the font files a rasterisation is handed (`FontSetup`) -- resvg's font database and fallback (`fontdb`), harfrust's shaping (`shaper`), usvg's text layout (`svgtext`), TrueType, CFF and variable outlines (`face`) -- so an SVG needs no font to be viewed; what it cannot draw so stays text, with why (`KeptText`). One glyph set for many pages: `outline_text(glyphs={})`, `glyph_sheet`, `embed_glyphs`; ids made of the outline (`glyph_id`). See [fonts.md](fonts.md#text-as-outlines) |
 | `ooxml_common.raster` | `RasterizerNotAvailable`, which docx2svg raises and re-exports |
-| `ooxml_common.metafile` | An EMF or WMF picture drawn from its GDI records as one SVG (`metafile_to_svg`), an EMF+ file from its EMF+ records, as Windows draws them; what it leaves out named (`MetafileDrawing.warning`); `inline_metafile_images` writes such pictures inline for a rasteriser that draws no text in an SVG picture; `metafile.dib`, device-independent bitmaps as PNG |
 | `ooxml_common.drawingml` | The ECMA-376 preset geometry (`preset_specs`, `presets.PRESETS`), each preset's text rectangle (`preset_text_rects`) and the 54 `a:pattFill` presets (`pattern`): the sources of ooxml-drawingml's and ooxml-render's generated tables |
 
 `stylenames.json`, Word's built-in style names in each measured language, ships with the
 package: ooxml-style-names' table is written from it (`tools/word_style_names.py` measures it).
-
-## Threads
-
-The module caches (pictures, metafiles, font folders, outlined faces and shaped runs) are
-safe to use from several threads, with the GIL off too (Python 3.15t;
-`tests/test_threads.py`).
 
 ## What is deliberately not in it
 

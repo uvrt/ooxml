@@ -2,8 +2,7 @@
 
 The siblings are the Python packages (``python/*``: their ``src``, ``tests`` and ``tools``)
 and the crates' generators and harness scripts (``crates/*``, named by crate).
-``USED_BY`` is that surface, each name with the siblings that import it -- all but
-``ooxml_common.metafile._draw``, which the oracle's metafile recorder wraps for a run;
+``USED_BY`` is that surface, each name with the siblings that import it;
 docs/used-by.md documents it, and ``test_the_documented_names_are_these`` holds the two to
 the same names.
 
@@ -37,29 +36,12 @@ USED_BY: dict[str, dict[str, str]] = {
     "ooxml_common.fonts": {
         "bundle_dir": "docx-agent, ooxml-fonts",
     },
-    "ooxml_common.fonts.rasterdb": {
-        "file_stamps": "ooxml-edit",
-        "load_order": "docx2svg",
-        "resvg_system_dirs": "ooxml-edit",
-    },
     "ooxml_common.fonts.sfnt": {
         "relabel": "docx-agent",
     },
     "ooxml_common.locales": {
         "EN_US": "docx-agent, docx2svg, ooxml-edit, ooxml-oracle",
         "Locale": "docx-agent, docx2svg, ooxml-edit, ooxml-oracle",
-    },
-    "ooxml_common.metafile": {
-        "inline_metafile_images": "docx2svg",
-    },
-    "ooxml_common.metafile.dib": {
-        "dib_to_image": "ooxml-oracle",
-    },
-    "ooxml_common.outlines": {
-        "FontSetup": "docx2svg",
-        "embed_glyphs": "docx2svg",
-        "glyph_sheet": "docx2svg",
-        "outline_text": "docx2svg",
     },
     "ooxml_common.raster": {
         "RasterizerNotAvailable": "docx2svg",
@@ -70,9 +52,6 @@ USED_BY: dict[str, dict[str, str]] = {
     },
     "ooxml_common.text.kerning": {
         "KernTable": "ooxml-fonts",
-    },
-    "ooxml_common.text.measure": {
-        "is_cjk": "ooxml-fonts",
     },
     "ooxml_common.text.metrics": {
         "FontMetrics": "ooxml-fonts",

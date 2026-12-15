@@ -21,20 +21,6 @@ never on CI.
 
 ## The goldens
 
-`tests/test_goldens.py` holds what the metafile players produce from made-up inputs
-(`tests/metafile_sweep.py`) byte for byte, in `tests/golden/metafiles/` (`tests/goldens.py`
-says how). A golden is a photograph of
-this package's own output, not a statement that it is right. After a change that is meant
-to change the output:
-
-```sh
-python -m pytest tests/test_goldens.py --update-goldens
-```
-
-rewrites the files and skips rather than passes; read the diff before committing it, and
-say in the commit which change the new bytes are. A failed comparison writes the new output
-to `tests/golden-diffs/` (ignored).
-
 The chart, scene and preset goldens under `tests/fixtures/` and `tests/golden/` are the
 Rust goldens' data (`crates/ooxml-oracle/tests/integration/chart_goldens.rs` and
 `scene_goldens.rs` read them in place): the frozen 0.3.10 output, never rewritten. A scene

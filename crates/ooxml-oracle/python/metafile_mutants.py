@@ -9,7 +9,8 @@ exception is ``None``), and writes them as cases of the same format into ``OUT``
 
     python crates/ooxml-oracle/python/metafile_mutants.py CASES OUT [--per 20] [--seed 1]
 
-Needs ooxml-common importable (this checkout's ``python/ooxml-common/src``).
+Runs on the frozen reference's ooxml-common (the player is gone from the checkout:
+``metafile_record.py`` says which and how to install it).
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from metafile_record import _fields, meta_json  # noqa: E402
+from metafile_record import _fields, meta_json, player  # noqa: E402
 
 
 def read_fields(blob: bytes) -> list[bytes]:
@@ -84,7 +85,7 @@ def main() -> int:
     parser.add_argument("--per", type=int, default=20)
     parser.add_argument("--seed", type=int, default=1)
     args = parser.parse_args()
-    from ooxml_common.metafile import _draw
+    _draw = player()[0]._draw
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)

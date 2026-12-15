@@ -8,19 +8,27 @@ import struct
 import pytest
 
 from ooxml_common.fonts import bundle_dir
-from ooxml_common.fonts.office import decode_name
 from ooxml_common.fonts.sfnt import SfntError, read_tables, relabel, write_sfnt
 
 BUNDLE = bundle_dir()
 needs_bundle = pytest.mark.skipif(BUNDLE is None, reason="the ooxml-fonts bundle is not installed")
 
 
+def _decode_name(platform: int, raw: bytes) -> str | None:
+    """A ``name`` record's text: UTF-16BE on the Unicode and Windows platforms, Mac Roman on
+    the Macintosh one."""
+    try:
+        return raw.decode("utf-16-be" if platform in (0, 3) else "mac_roman")
+    except UnicodeDecodeError:
+        return None
+
+
 def _names(table: bytes) -> dict[int, str]:
     count, start = struct.unpack_from(">HH", table, 2)
     out = {}
     for i in range(count):
-        platform, encoding, _, name_id, length, offset = struct.unpack_from(">HHHHHH", table, 6 + 12 * i)
-        text = decode_name(platform, encoding, table[start + offset:start + offset + length])
+        platform, _, _, name_id, length, offset = struct.unpack_from(">HHHHHH", table, 6 + 12 * i)
+        text = _decode_name(platform, table[start + offset:start + offset + length])
         if text is not None:
             out.setdefault(name_id, text)
     return out
