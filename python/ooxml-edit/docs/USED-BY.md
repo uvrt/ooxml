@@ -15,17 +15,6 @@ adds it here and to the test.
 
 Each line is a module, then which siblings import what from it.
 
-- `ooxml_edit.charts` -- docx-agent, pptx-agent: `add_chart`; docx-agent: `ChartDataError`, `ChartDataWarning`, `WORD_LOOK`; pptx-agent: `POWERPOINT_LOOK`, `provenance`
-- `ooxml_edit.charts.actions` -- docx-agent, pptx-agent: `STYLE_ACTIONS`, `add_plan`, `add_style_actions`, `apply_data_action`, `apply_smartart_action`, `apply_style_action`, `chart_json`, `chart_read_json`, `chart_style_json`, `finish_add`, `resolve_category`, `resolve_series`, `smartart_json`; pptx-agent: `DATA_ACTIONS`
-- `ooxml_edit.charts.cases` -- docx-agent, pptx-agent: `CHART`, `CHART_CASES`, `SMARTART_CASES`, `problems`
-- `ooxml_edit.charts.chart` -- docx-agent, pptx-agent: `Chart`, `ChartDataError`, `ChartDataWarning`, `chart_model`; pptx-agent: `AXIS_TAGS`, `C_NS`, `PLOT_TAGS`, `PLOT_TYPES`, `REL_PACKAGE`, `Series`, `decode_number`, `series_of`, `workbook_part`
-- `ooxml_edit.charts.create` -- docx-agent: `WORD_LOOK`, `chart_data`, `check_options`; pptx-agent: `POWERPOINT_LOOK`
-- `ooxml_edit.charts.diagram` -- docx-agent, pptx-agent: `Diagram`, `diagram_model`; docx-agent: `DiagramDrawingError`, `DiagramModel`; pptx-agent: `DATA_MODEL_EXT_URI`, `DGM_NS`, `DSP_NS`, `DiagramNode`, `REL_DIAGRAM_DRAWING`, `TEXT_TYPES`, `new_model_id`
-- `ooxml_edit.charts.dmltext` -- docx-agent, pptx-agent: `replace_body_text`; pptx-agent: `LINE_BREAK`, `RUN_TAGS`, `inline_items`, `make_break`, `make_run`, `paragraph_like`, `paragraph_text`, `rebuild_paragraph`, `resegment`, `runs`
-- `ooxml_edit.charts.format` -- pptx-agent: `scheme_color`, `split_color`
-- `ooxml_edit.charts.host` -- docx-agent, pptx-agent: `GraphicHost`, `chart_part`; docx-agent: `diagram_parts`
-- `ooxml_edit.charts.model` -- docx-agent, pptx-agent: `ChartModelError`, `apply_chart_model`, `apply_diagram_model`, `canonical_chart`, `canonical_diagram`; pptx-agent: `CHART_KEYS`, `CHART_READ_ONLY`, `chart_model`, `diagram_model`
-- `ooxml_edit.charts.workbook` -- pptx-agent: `Area`, `Cell`, `MAX_COLUMN`, `MAX_ROW`, `SML_NS`, `SheetRange`, `Table`, `Workbook`, `Worksheet`, `column_index`, `column_letters`, `number_text`, `parse_formula`
 - `ooxml_edit.dates` -- ooxml-common: `LANGUAGES`, `LCIDS`, `NAMES`, `format_code`, `format_date`, `is_date_code`, `serial`
 - `ooxml_edit.errors` -- docx-agent, pptx-agent, xlsx-agent: `ArgumentError`, `UnitError`; pptx-agent: `ArgumentTypeError`
 - `ooxml_edit.history` -- docx-agent, pptx-agent, xlsx-agent: `History`; docx-agent, pptx-agent: `Snapshottable`

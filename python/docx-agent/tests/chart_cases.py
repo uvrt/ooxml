@@ -1,22 +1,19 @@
-"""What the shared ``edit_chart`` and ``edit_smartart`` tools do, as one table every format
-replays (review, S10).
+"""What ``edit_chart`` does, as a table of calls and the results they must give (review, S10).
 
-The handlers of both agents are this package's actions (:mod:`.actions`); what each format
-adds is how it finds a chart or diagram and what it calls it in a result (``address`` or
-``id``).  This table is the calls a model makes and what they must give, the same in every
-format, so a format's tests run it through its own tools and hold it to :func:`problems`::
+This is a test fixture for docx-agent's ``tests/test_chart_cases.py``, which replays it
+through the Word tools.  It moved here from ooxml-edit's ``charts.cases`` when that Python chart
+editor was deleted (phase 5, p5-py1); the tool itself is Rust's.  Each case starts from a new
+chart made from :data:`CHART`::
 
     for case in CHART_CASES:
         made = dispatch("edit_chart", {"target": anchor, "action": "add", **CHART, "ref": "c"})
         for arguments in case["before"]:
             dispatch("edit_chart", {"target": "$c", **arguments})
         result = dispatch("edit_chart", {"target": "$c", **case["call"]})
-        assert problems(case, result, key="address") == []
+        assert problems(case, result, key="id") == []
 
-Every chart case starts from a new chart made from :data:`CHART`; every SmartArt case from
-the format's own diagram, whose first node it changes.  An expectation is either
-``{"error": code, "field": name, "says": words}`` or ``{"data": {path: value}, "keys":
-[...], "no_keys": [...]}``, a path as :func:`pick` reads it.
+An expectation is either ``{"error": code, "field": name, "says": words}`` or ``{"data": {path:
+value}, "keys": [...], "no_keys": [...]}``, a path as :func:`pick` reads it.
 """
 
 from __future__ import annotations
@@ -124,28 +121,6 @@ CHART_CASES: list[dict[str, Any]] = [
      "expect": {"data": {"series_format.North.fill": "accent2"}, "keys": ["scales"]}},
 ]
 
-#: ``{"name", "call": arguments, "expect"}``; ``node`` 0 is the diagram's first node.
-SMARTART_CASES: list[dict[str, Any]] = [
-    {"name": "set_text takes empty text",
-     "call": {"action": "set_text", "node": 0, "text": ""},
-     "expect": {"data": {"nodes[0].n": 0, "nodes[0].text": ""}}},
-    {"name": "set_text without text is empty text",
-     "call": {"action": "set_text", "node": 0},
-     "expect": {"data": {"nodes[0].text": ""}}},
-    {"name": "set_text: the nodes as {n, text, level}",
-     "call": {"action": "set_text", "node": 0, "text": "First"},
-     "expect": {"data": {"nodes[0].n": 0, "nodes[0].text": "First", "nodes[0].level": 0}}},
-    {"name": "add_node: last, at the top level",
-     "call": {"action": "add_node", "text": "New"},
-     "expect": {"data": {"nodes[-1].text": "New", "nodes[-1].level": 0}}},
-    {"name": "set_text needs node",
-     "call": {"action": "set_text", "text": "x"},
-     "expect": {"error": "invalid_arguments", "field": "node", "says": "set_text needs node"}},
-    {"name": "a node past the end",
-     "call": {"action": "remove_node", "node": 99},
-     "expect": {"error": "not_found", "field": "node", "says": "no node 99"}},
-]
-
 
 def pick(data: Any, path: str) -> Any:
     """The value at ``path`` in ``data``: keys by dots, list positions in brackets (``-1``
@@ -208,4 +183,3 @@ def problems(case: dict[str, Any], result: Any, key: str | None = None) -> list[
     return found
 
 
-__all__ = ["CHART", "CHART_CASES", "CHART_KEYS", "SMARTART_CASES", "pick", "problems"]

@@ -477,12 +477,7 @@ def test_protection_is_reported():
     assert book.sheet("Stock").protected is True
 
 
-def test_the_charts_path_is_the_same_writer():
-    import ooxml_edit.charts.workbook as old
-    import ooxml_edit.sheets as sheets
-
-    assert old.Workbook is sheets.Workbook and old.Worksheet is sheets.Worksheet
-    assert old.Cell is sheets.Cell and old.number_text is sheets.number_text
+def test_a_boolean_is_refused_as_a_value():
     assert re.search(r"booleans are not chart values", _set_value_error())
 
 

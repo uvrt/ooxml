@@ -249,8 +249,8 @@ class Holder:
     key: Hashable
     store: Callable[[Mapping[str, Any] | None], object]  # what it returns is not used
     read: Callable[[], "dict[str, Any] | None"]
-    #: The object itself, when the one that noted it has it (a chart part's
-    #: :class:`~ooxml_edit.charts.Chart`), for a caller that changes more than the record;
+    #: The object itself, when the one that noted it has it (the chart a format's handler
+    #: edited), for a caller that changes more than the record;
     #: not part of what tells holders apart.
     target: Any = field(default=None, compare=False)
 

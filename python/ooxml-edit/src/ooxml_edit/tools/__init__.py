@@ -67,8 +67,8 @@ What is here:
   one each; libraries add a handler for their kind.
 
 Nothing here reads or writes a file: documents and inputs come in as bytes, saved files go
-out as bytes to the application, and no tool may take a path.  Like :mod:`ooxml_edit.charts`
-this subpackage is optional, and the core never imports it.
+out as bytes to the application, and no tool may take a path.  This subpackage is optional,
+and the core never imports it.
 """
 
 from . import assets, hints, numbers, render, rendercache, scales, shared, textfacts, tiles

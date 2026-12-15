@@ -48,9 +48,6 @@ package.save("out.zip")
   small Markdown subset (emphasis, strikethrough, code spans, escapes, lines and lists)
   read into marked runs and written back.
   See [docs/CORE.md](docs/CORE.md).
-- **`ooxml_edit.charts`** (optional): charts with their embedded workbooks, new charts from
-  data, and SmartArt diagrams, edited the same way in a deck or a Word document.
-  See [docs/CHARTS.md](docs/CHARTS.md).
 - **`ooxml_edit.pictures`** (optional): an SVG picture as Office stores one (the blip's SVG
   extension) and the SVG recoloured as PowerPoint's Graphics Fill and Outline rewrite one,
   a theme colour kept by its class -- the same in a deck and a Word document, which draws
@@ -59,8 +56,7 @@ package.save("out.zip")
   text (runs with the cell's font, bold, italic, struck through), numbers, booleans, dates in the workbook's date system, formulas, blanks -- with shared strings,
   cell formats, rows with or without `r`, tables, the calculation chain and `calcPr` kept
   in step, a shared formula group's master released with its members' formulas kept, and
-  the edit's footprint (`outside_footprint`) written down and checked. What
-  `charts` writes a chart's embedded workbook with, and xlsx-agent's edits.
+  the edit's footprint (`outside_footprint`) written down and checked.
 - **`ooxml_edit.tools`** (optional): the plumbing of an agent tool layer -- the
   `Toolbox` and its sessions, tool definitions for the Anthropic and OpenAI APIs, refs and
   batches. A format whose documents the Rust core holds (Word) is served through it, so
@@ -85,10 +81,8 @@ python -m pytest -m provider     # online checks; need ANTHROPIC_API_KEY (and
 ```
 
 The tests build the small packages they need (`tests/synthetic.py`, and
-`tests/charts_synthetic.py` for charts of every kind, their workbooks and SmartArt, and
 `tests/sheets_synthetic.py`, a made-up shop's stock-list template, for `sheets`); no
-Office document is committed here. Chart edits are checked against the embedded workbook
-by an independent reader, `tests/xlsx.py`. `tests/test_public_api.py` holds the names the
+Office document is committed here. `tests/test_public_api.py` holds the names the
 agents import from here ([docs/USED-BY.md](docs/USED-BY.md)), so a rename fails here
 first. See [CONTRIBUTING.md](CONTRIBUTING.md).
 

@@ -1,7 +1,7 @@
 """ooxml_edit.pictures speaks DrawingML (and SVG), and no one document format: a picture is
-the same markup in a deck and in a Word document.  Held as ``test_charts_neutrality.py``
-holds the charts subpackage: no format vocabulary, imports only of the standard library,
-lxml, ooxml-common and ooxml-edit, and no namespace added to the table on import."""
+the same markup in a deck and in a Word document: no format vocabulary, imports only of the
+standard library, lxml, ooxml-common and ooxml-edit, and no namespace added to the table on
+import."""
 
 from __future__ import annotations
 

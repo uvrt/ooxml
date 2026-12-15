@@ -334,8 +334,8 @@ def date_of(value: Any) -> "_dt.date | None":
 class DateCategory(_dt.date):
     """A chart category that is a date, shown in ``format_code`` -- a number format code
     (:func:`format_code`).  A ``date`` in every other way: equal to the plain date,
-    picklable.  ``ooxml_edit.charts``' ``add_chart`` keeps such categories as serial
-    numbers (:func:`serial`) in that code."""
+    picklable.  A chart keeps such categories as serial numbers (:func:`serial`) in that
+    code."""
 
     format_code: str
 

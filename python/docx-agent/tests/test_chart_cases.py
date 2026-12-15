@@ -1,17 +1,17 @@
 """S10 (review): ``edit_chart`` behaves the same in a Word document and a deck (SmartArt's
-``edit_smartart`` is out of the Word tools until its port).  ooxml-edit's table (``ooxml_edit.charts.cases``) is run here through this
-package's tools, and through pptx-agent's in its ``tests/test_chart_cases.py``: the same
-calls, the same results, but for the chart's name in a result (here ``id``)."""
+``edit_smartart`` is out of the Word tools until its port).  The table (``chart_cases``) is run
+here through this package's tools: the same calls, the same results, but for the chart's name
+in a result (here ``id``)."""
 
 from __future__ import annotations
 
 import pytest
 
-from ooxml_edit.charts.cases import CHART, CHART_CASES, problems
 from ooxml_edit.tools import Toolbox
 
 from docx_agent.tools import FORMAT, GROUPS, TOOLS
 
+from chart_cases import CHART, CHART_CASES, problems
 import word_docs
 
 

@@ -73,13 +73,11 @@ from .registry import (ANY_ROLE, CORE, EDIT, RESOLVE, REVIEW, AliasWhen, Param, 
                        boolean, build_schema, free_object, integer, number, obj, string)
 from .results import Result, ToolError, page_text
 
-#: ``edit_chart``'s chart types for ``add`` (``ooxml_edit.charts.create``'s kinds).
+#: ``edit_chart``'s chart types for ``add``.
 CHART_TYPES = ("column", "stacked_column", "bar", "stacked_bar", "line", "pie", "scatter",
                "radar", "radar_filled", "bubble", "dot")
 
-#: ``edit_chart``'s ``blanks``: how a chart draws its blank points
-#: (:data:`ooxml_edit.charts.chart.BLANKS`, kept equal by a test; not imported here, as
-#: the tool layer loads the chart library only when a chart is edited).
+#: ``edit_chart``'s ``blanks``: how a chart draws its blank points (``c:dispBlanksAs``).
 BLANKS = ("gap", "zero", "span")
 
 #: The ``edit_chart`` actions that take ``blanks``: those that give a chart values.
@@ -837,12 +835,12 @@ def _chart_rows(handler: Callable[..., Any]) -> Callable[..., Any]:
     ``blanks`` (``gap``, ``zero``, ``span``: :data:`BLANKS`) on an action that gives values
     (:data:`BLANKS_ACTIONS`), with ``from`` or without, sets how the chart draws its blank
     points (``c:dispBlanksAs``) once the kind's handler has run, in the same undo step: the
-    chart is the one the handler used (``ooxml_edit.charts`` notes it), and the result's
-    ``blanks`` says it.  The handler never sees ``blanks``.
+    chart is the one the handler used (it notes it in :mod:`ooxml_edit.provenance`), and the
+    result's ``blanks`` says it.  The handler never sees ``blanks``.
 
     The placement is also kept in the saved document, in the call's undo step: its
-    :mod:`ooxml_edit.provenance` record goes into the chart part (``ooxml_edit.charts``
-    notes the chart the handler used) and to the format's
+    :mod:`ooxml_edit.provenance` record goes into the chart part (the handler notes the chart
+    it used) and to the format's
     :attr:`~.session.DocumentFormat.store_provenance`, with the chart's address -- for
     ``add`` the last of the result's ``created``, else the first of its ``changed`` (else
     ``target``).  ``add`` replaces the chart's record; ``set_values`` replaces its
