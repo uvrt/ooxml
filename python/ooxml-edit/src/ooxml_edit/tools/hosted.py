@@ -2,7 +2,7 @@
 
 The Rust core's Python module (``ooxml_core``) is internal (decision D6): the facade reaches it
 here, and a format library through this module's :func:`rust_host`, :func:`tool_specs`,
-:func:`host_tools`, :func:`check_settings` and :func:`open_refusal` (a format's tool
+:func:`host_tools`, :func:`check_settings`, :func:`open_refusal` and :func:`user_font_dirs` (a format's tool
 definitions from the host's specs: :func:`tool_of`); an application through the
 :class:`~.dispatch.Toolbox`, its sessions (the live view: :meth:`HostedSession.live_view` and
 :meth:`HostedSession.page_svg`; the changes feed: :meth:`HostedSession.changes`) and
@@ -81,6 +81,16 @@ def rust_host(settings: str | None = None, *, pages: Any = None, **format_settin
     if settings is None:
         return ooxml_core.Host()
     return ooxml_core.Host(settings, pages=pages, **format_settings)
+
+
+def user_font_dirs(font_dirs: Any = None) -> list[str]:
+    """An application's own font folders, as strings (the core's ``user_font_dirs``):
+    ``font_dirs`` when given (a path or a sequence of them; an empty one is "none", the
+    environment not read), else ``OOXML_FONT_DIRS``; ``~`` expanded. A folder on a slow file
+    system is warned about once, on the ``ooxml_core.fonts`` logger."""
+    import ooxml_core
+
+    return list(ooxml_core.user_font_dirs(font_dirs))
 
 
 def tool_specs(kind: str, *, assets: bool = False) -> list[dict[str, Any]]:

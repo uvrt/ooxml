@@ -13,12 +13,9 @@ yet it refuses (with why).
 
 from __future__ import annotations
 
-import sys
 import threading
-from pathlib import Path
 from typing import Any, Sequence
 
-from ooxml_common.fonts import office
 from ooxml_common.locales import EN_US
 
 
@@ -41,13 +38,13 @@ def core() -> Any:
 # -- fonts ---------------------------------------------------------------------------------
 
 
-def font_dirs(options) -> tuple[Path, ...]:
-    """The folders a layout with ``options`` finds faces in, in Word's order: Word's own
-    (macOS: the system's, Word's bundle, Office's cloud fonts; elsewhere the system's), then
-    the application's (``options.font_dirs``, else ``OOXML_FONT_DIRS``) with the folders under
-    them."""
-    word = office.font_dirs(office.WORD) if sys.platform == "darwin" else office.system_font_dirs()
-    return tuple(word) + office.with_subfolders(office.user_font_dirs(options.font_dirs))
+def font_dirs(options) -> tuple[tuple[str, str], ...]:
+    """The folders a layout with ``options`` finds faces in, in Word's order, as ``(location,
+    path)`` pairs (``"bundle"`` for Word's own bundle, else ``"folder"``): Word's own (macOS:
+    the system's, Word's bundle, Office's cloud fonts; elsewhere the system's), then the
+    application's (``options.font_dirs``, else ``OOXML_FONT_DIRS``) with the folders under
+    them -- ``ooxml_core.word_font_folders``, ooxml-fonts' policy."""
+    return tuple(core().word_font_folders(options.font_dirs))
 
 
 _FONTS: dict = {}
@@ -55,10 +52,11 @@ _FONTS_LOCK = threading.Lock()
 
 
 def _fonts_key(options) -> tuple:
-    """``(folders, substitutes, substitute)``: the folders as ``(location, path)`` pairs, the
-    substitutions (Word's face lowercased -> the face used; Word's measured ones only where
-    ``options.substitute_fonts``), and whether absent faces are substituted at all."""
-    folders = tuple(("bundle" if Path(d) == office.WORD_FONTS else "folder", str(d)) for d in font_dirs(options))
+    """``(folders, substitutes, substitute)``: the folders as ``(location, path)`` pairs
+    (:func:`font_dirs`), the substitutions (Word's face lowercased -> the face used; Word's
+    measured ones only where ``options.substitute_fonts``), and whether absent faces are
+    substituted at all."""
+    folders = font_dirs(options)
     substitute = bool(options.substitute_fonts)
     substitutes = dict(core().WordFonts.default_substitutes()) if substitute else {}
     substitutes.update({name.lower(): value for name, value in (options.font_substitutes or {}).items()})

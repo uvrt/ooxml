@@ -54,7 +54,8 @@ pub use version::PyVersion;
 
 /// Add the session API to the module `m`: `Host`, `HostSession`, `OpenRefused`, `Version`,
 /// `tool_specs`, `new_document`; the Word layout's handles: `WordFonts`, `WordPages`,
-/// `PageSetup`, `LaidPages`, `LayoutSummary`, `MemoryBudget` and `BudgetAccount`; `PageRaster`,
+/// `PageSetup`, `LaidPages`, `LayoutSummary`, `MemoryBudget` and `BudgetAccount`; the machine's font
+/// folders (`user_font_dirs`, `word_font_folders`, `refresh_font_dirs`, `FONT_DIRS_ENV`); `PageRaster`,
 /// `drawing_plan` and `element_path` (docx2svg's drawing and paths); `chunk_file` with
 /// `FileChunks`, `FileChunk` and `ChunkDelta`; the live view's `UnknownToken` and
 /// `ViewRefused`; the refusals of an open, `StateRefused` and `NotWordPackage`; and
@@ -74,6 +75,10 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(locale::data_locales, m)?)?;
     m.add_function(wrap_pyfunction!(locale::data_languages, m)?)?;
     m.add_class::<PyWordFonts>()?;
+    m.add_function(wrap_pyfunction!(fonts::user_font_dirs, m)?)?;
+    m.add_function(wrap_pyfunction!(fonts::word_font_folders, m)?)?;
+    m.add_function(wrap_pyfunction!(fonts::refresh_font_dirs, m)?)?;
+    m.add("FONT_DIRS_ENV", ooxml_fonts::FONT_DIRS_ENV)?;
     m.add_class::<PyWordPages>()?;
     m.add_class::<PyPageSetup>()?;
     m.add_class::<PyLaidPages>()?;

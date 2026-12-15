@@ -1,14 +1,21 @@
 //! Owns: `ooxml_core.WordFonts` (lane L4): a machine's fonts for one set of folders, scanned
 //! once and shared by every engine made with them; which installed face a family is laid out
-//! with (`face`), and Word's measured substitutes (`default_substitutes`).
+//! with (`face`), and Word's measured substitutes (`default_substitutes`). And the machine's
+//! font folders for Python (`user_font_dirs`, `word_font_folders`, `refresh_font_dirs`,
+//! `FONT_DIRS_ENV`): ooxml-fonts' policy ([`ooxml_fonts::machine`]) handed this process's
+//! environment, its folder walks kept once per process, and the slow-file-system warnings
+//! ([`ooxml_fonts::slowfs`]) said on the `ooxml_core.fonts` logger.
 //!
-//! Must not: lay out, or read a font file beyond the scan (ooxml-fonts does).
+//! Must not: lay out, read a font file beyond the scan, or decide which folders Word searches
+//! (ooxml-fonts does).
 
+use ooxml_fonts::slowfs::{mounts, Mount, SlowChecks};
 use ooxml_fonts::substitutes::WORD_SUBSTITUTES;
-use ooxml_fonts::{Folder, Location, WordFontOptions};
+use ooxml_fonts::{Folder, FolderWalks, Location, Machine, Platform, WordFontOptions};
 use ooxml_word_pages::{DiskFonts, FontSetup};
 use pyo3::prelude::*;
-use std::sync::Arc;
+use std::path::PathBuf;
+use std::sync::{Arc, LazyLock, OnceLock};
 
 /// A machine's fonts for one set of folders (Word's order) and options, scanned once and
 /// shared by every document laid out with them.
@@ -71,4 +78,142 @@ impl PyWordFonts {
     fn default_substitutes() -> Vec<(&'static str, &'static str)> {
         WORD_SUBSTITUTES.to_vec()
     }
+}
+
+/// The process's folder walks: every lookup of the machine's folders reuses them while no
+/// folder changed (`refresh_font_dirs` forgets them).
+static WALKS: LazyLock<FolderWalks> = LazyLock::new(FolderWalks::new);
+
+/// The paths checked for a slow file system already, each warned about once per process.
+static SLOW: LazyLock<SlowChecks> = LazyLock::new(SlowChecks::new);
+
+/// This process's mount table (Linux's `/proc/self/mountinfo`; none elsewhere or unreadable).
+fn mount_table() -> &'static [Mount] {
+    static TABLE: OnceLock<Vec<Mount>> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        if cfg!(target_os = "linux") {
+            std::fs::read_to_string("/proc/self/mountinfo")
+                .map(|text| mounts(&text))
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        }
+    })
+}
+
+/// What the folder policy reads of this machine: its platform and this process's environment.
+fn machine() -> Machine {
+    let platform = if cfg!(target_os = "macos") {
+        Platform::MacOs
+    } else if cfg!(windows) {
+        Platform::Windows
+    } else {
+        Platform::Other
+    };
+    let home = if platform == Platform::Windows {
+        "USERPROFILE"
+    } else {
+        "HOME"
+    };
+    Machine {
+        platform,
+        home: std::env::var(home).unwrap_or_default(),
+        windir: std::env::var("WINDIR").ok(),
+        font_dirs: std::env::var(ooxml_fonts::FONT_DIRS_ENV).ok(),
+    }
+}
+
+/// The warnings for `paths` as `what` not said before, said on the `ooxml_core.fonts` logger.
+fn warn_if_slow(py: Python<'_>, what: &str, paths: &[String]) -> PyResult<()> {
+    let resolve = |path: &str| {
+        Some(std::fs::canonicalize(path).map_or_else(|_| path.to_owned(), |p| p.to_string_lossy().into_owned()))
+    };
+    let warned = SLOW.check(what, paths, mount_table(), resolve);
+    if warned.is_empty() {
+        return Ok(());
+    }
+    let logger = py.import("logging")?.call_method1("getLogger", ("ooxml_core.fonts",))?;
+    for message in warned {
+        logger.call_method1("warning", ("%s", message))?;
+    }
+    Ok(())
+}
+
+/// Where this module and the font bundle are installed, checked once per process.
+fn check_package(py: Python<'_>) -> PyResult<()> {
+    let module = py.import("ooxml_core")?;
+    let file: Option<PathBuf> = module.getattr("__file__").ok().and_then(|f| f.extract().ok());
+    if let Some(folder) = file.as_deref().and_then(std::path::Path::parent) {
+        warn_if_slow(py, "package", &[folder.to_string_lossy().into_owned()])?;
+    }
+    let bundle: Option<String> = module.getattr("FONT_BUNDLE").ok().and_then(|b| b.extract().ok());
+    if let Some(bundle) = bundle {
+        warn_if_slow(py, "font bundle", &[bundle])?;
+    }
+    Ok(())
+}
+
+/// `font_dirs` as given: `None` (not given), one path, or a sequence of them.
+fn given_dirs(font_dirs: Option<&Bound<'_, PyAny>>) -> PyResult<Option<Vec<String>>> {
+    let Some(given) = font_dirs.filter(|given| !given.is_none()) else {
+        return Ok(None);
+    };
+    let text = |path: PathBuf| path.to_string_lossy().into_owned();
+    if let Ok(one) = given.extract::<PathBuf>() {
+        return Ok(Some(vec![text(one)]));
+    }
+    let many: Vec<PathBuf> = given.extract()?;
+    Ok(Some(many.into_iter().map(text).collect()))
+}
+
+/// The application's own folders for `font_dirs` (`machine.user_font_dirs`), checked for a
+/// slow file system.
+fn own_dirs(py: Python<'_>, font_dirs: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<String>> {
+    let found = machine().user_font_dirs(given_dirs(font_dirs)?.as_deref());
+    check_package(py)?;
+    warn_if_slow(py, "font folder", &found)?;
+    Ok(found)
+}
+
+/// An application's own font folders, as strings: `font_dirs` when it is given (a path, or a
+/// sequence of them; an empty one is "none" and the environment is not read), else
+/// `OOXML_FONT_DIRS` (`os.pathsep` separated); `~` expanded. The first time a folder, this
+/// module or the font bundle is on a slow file system (WSL's Windows drives, a network file
+/// system), a warning on the `ooxml_core.fonts` logger says so and what to do.
+#[pyfunction]
+#[pyo3(signature = (font_dirs = None))]
+pub fn user_font_dirs(py: Python<'_>, font_dirs: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<String>> {
+    own_dirs(py, font_dirs)
+}
+
+/// Every folder Word's layout finds faces in on this machine, in Word's order, as
+/// `(location, path)` pairs -- what `WordFonts` takes: the operating system's folders (macOS:
+/// its four, then Word's bundle as `"bundle"`, then Office's cloud-font families; elsewhere
+/// the usual folders with the folders under them), then the application's own
+/// (`user_font_dirs(font_dirs)`) with the folders under them. The walks are kept while no
+/// folder changed.
+#[pyfunction]
+#[pyo3(signature = (font_dirs = None))]
+pub fn word_font_folders(py: Python<'_>, font_dirs: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<(String, String)>> {
+    let own = own_dirs(py, font_dirs)?;
+    let places = machine().word_places();
+    let folders = py.detach(|| WALKS.word_folders(&DiskFonts, &places, &own));
+    Ok(folders
+        .into_iter()
+        .map(|folder| {
+            let location = if folder.location == Location::WordBundle {
+                "bundle"
+            } else {
+                "folder"
+            };
+            (location.to_owned(), folder.path)
+        })
+        .collect())
+}
+
+/// Forget every kept folder walk, so the next lookup reads the folders afresh: for what a
+/// folder's time does not show (a font file rewritten in place, a coarse clock).
+#[pyfunction]
+pub fn refresh_font_dirs() {
+    WALKS.forget();
 }

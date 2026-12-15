@@ -9,7 +9,8 @@
 //! ([`WordFonts`], [`Grade`]), embedded faces -- Word's obfuscated ones and PowerPoint's EOT
 //! containers ([`eot`], [`mtx`]) -- the measure table built at run time from a face or from
 //! recorded advances ([`measured`]), the tables a set of font folders gives, built per
-//! family as asked ([`FolderTables`]), and the fonts epoch a cached measure is keyed by
+//! family as asked ([`FolderTables`]), which font folders Word's layout searches on a machine
+//! ([`machine`]) and whether one is on a slow file system ([`slowfs`]), and the fonts epoch a cached measure is keyed by
 //! ([`WordFonts::epoch`]).
 //!
 //! Must not: know about paragraphs, runs or styles; do I/O itself (files are read through
@@ -34,6 +35,7 @@ mod gpos;
 pub mod ink;
 mod kern;
 pub mod lookup;
+pub mod machine;
 pub mod measured;
 pub mod mtx;
 pub mod names;
@@ -45,6 +47,7 @@ pub mod recorded;
 pub mod relabel;
 pub mod scan;
 pub mod sfnt;
+pub mod slowfs;
 pub mod store;
 pub mod substitutes;
 pub mod symbols;
@@ -63,6 +66,7 @@ pub use fallback::{
 };
 pub use folders::{has_own_table, with_subfolders, FolderTables, BUNDLED_FAMILIES};
 pub use lookup::{layered_tables, EmbeddedWhen, FaceSource, SourceTables, POWERPOINT_LOOKUP, WORD_LOOKUP};
+pub use machine::{FolderWalks, Machine, Platform, WordPlaces, FONT_DIRS_ENV, WORD_FONTS};
 pub use measured::{face_fs_type, metrics_from_faces, metrics_from_faces_at, recorded_symbol_metrics};
 pub use mtx::{decode_mtx, MtxError};
 pub use office::{

@@ -22,13 +22,14 @@ from pathlib import Path
 import pytest
 
 from ooxml_common.fonts import bundle_dir
-from ooxml_common.fonts.office import FONT_DIRS_ENV
 from ooxml_common.fonts.sfnt import relabel
 from ooxml_edit.tools import Toolbox
 
 from docx2svg import ConvertOptions, rust
 from docx_agent.tools import FORMAT, GROUPS, TOOLS
 from pixels import pixels
+
+FONT_DIRS_ENV = rust.core().FONT_DIRS_ENV
 
 FAMILY = "Fontdirs Probe Mono"
 _W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
