@@ -13,6 +13,10 @@ use crate::items::child;
 use crate::sheet::read_cell;
 use crate::{Cell, SheetsError};
 use ooxml_xml::Element;
+use std::sync::Arc;
+
+/// A cell found in its row: the row's place, the cell's place in it, the cell, and the row.
+type InRow = (usize, usize, Arc<Element>, Arc<Element>);
 
 impl SheetEdit {
     /// Whether `cell` holds no value (`is_empty`: a cell with only a style counts as empty).
@@ -55,18 +59,35 @@ impl SheetEdit {
     /// # Errors
     /// A reference that cannot be read.
     pub(crate) fn move_cell(&mut self, from: Cell, to: Cell) -> Result<(), SheetsError> {
-        self.not_plain();
-        if let Some((place, at, _)) = self.find(to)? {
-            self.take_out(place, at)?;
+        let old = self.found_in_row(to)?;
+        if let Some((place, at, _, _)) = &old {
+            self.take_out(*place, *at)?;
         }
         self.changed = true;
-        let Some((place, at, node)) = self.find(from)? else {
+        let old = old.map(|(_, _, node, row)| (node, row));
+        let old = old.as_ref().map(|(node, row)| (&**node, &**row));
+        let Some((place, at, node, left)) = self.found_in_row(from)? else {
+            self.note_moved((from, to), None, old, None);
             return Ok(());
         };
         self.take_out(place, at)?;
         let moved = with_attr(&node, "r", &to.reference()?);
-        self.place(to, moved)?;
+        let (landed, _, _) = self.place(to, moved)?;
+        let landed = self.row(landed).cloned();
+        self.note_moved((from, to), Some((&node, &left)), old, landed.as_deref());
         Ok(())
+    }
+
+    /// The cell at `cell` as [`SheetEdit::find`] finds it, with its row as it is.
+    fn found_in_row(&self, cell: Cell) -> Result<Option<InRow>, SheetsError> {
+        let Some((place, at, node)) = self.find(cell)? else {
+            return Ok(None);
+        };
+        let row = self
+            .row(place)
+            .cloned()
+            .ok_or_else(|| SheetsError::NoSheetData(self.part.clone()))?;
+        Ok(Some((place, at, node, row)))
     }
 
     /// Take out the cell at `at` of the row at `place` (`_remove_cell`): a row left with

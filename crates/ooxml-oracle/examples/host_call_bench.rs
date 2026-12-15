@@ -10,6 +10,9 @@
 //!   document of the kind;
 //! - `read-large`: 10,000 rows written, then `xlsx_read` of them all in pages of the largest reply (500 rows, 24,000 characters)
 //!   (`repeat` times);
+//! - `appends`: 100 calls of 500 rows each appended (`at` `t:Orders`) to a made-up table of 4
+//!   columns with a totals row and a calculated column the rows leave blank (phase 5, A2; as
+//!   E5-4c timed it);
 //! - `setup`: the documents and the rows only, for the cost of the rest to be told apart.
 //!
 //! Prints one JSON line: the case, its calls, wall seconds. CPU time is the caller's to take
@@ -29,7 +32,7 @@
 use ooxml_base::context::{FaceData, FaceRequest, Timestamp};
 use ooxml_base::{BaseError, CacheBudget, Cancel, Clock, Context, FontSource, Limits, Locale, PartStore};
 use ooxml_host::{CallAs, Host, HostSession, HostSettings, HostTools};
-use ooxml_session::{Format, SessionConfig};
+use ooxml_session::{DocKind, Format, SessionConfig};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -181,6 +184,131 @@ fn table_calls(doc: &str, rows: &[Value], per_call: usize) -> Vec<String> {
     calls
 }
 
+/// The made-up orders book: `Orders!A1:D5`, a table of Item, Qty, Price and Total (Total a
+/// calculated column), three data rows, a totals row summing Total, and a formula beside it.
+fn orders_book() -> Arc<[u8]> {
+    const CALC: &str = "Orders[[#This Row],[Qty]]*Orders[[#This Row],[Price]]";
+    let rows = [("Lamp", 3, 2.5), ("Fan", 4, 10.0), ("Desk", 1, 99.0)];
+    let mut data = String::new();
+    for (k, (item, qty, price)) in rows.iter().enumerate() {
+        let r = k + 2;
+        data.push_str(&format!(
+            "<row r=\"{r}\"><c r=\"A{r}\" t=\"inlineStr\"><is><t>{item}</t></is></c><c r=\"B{r}\"><v>{qty}</v></c>\
+             <c r=\"C{r}\"><v>{price}</v></c><c r=\"D{r}\"><f>{CALC}</f><v>{}</v></c></row>",
+            f64::from(*qty) * price
+        ));
+    }
+    let sheet = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
+         <worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" \
+         xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheetData>\
+         <row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Item</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t>Qty</t></is></c>\
+         <c r=\"C1\" t=\"inlineStr\"><is><t>Price</t></is></c><c r=\"D1\" t=\"inlineStr\"><is><t>Total</t></is></c>\
+         <c r=\"F1\"><f>SUM(Orders[Total])</f><v>146.5</v></c></row>{data}\
+         <row r=\"5\"><c r=\"A5\" t=\"inlineStr\"><is><t>Total</t></is></c><c r=\"D5\"><f>SUBTOTAL(109,Orders[Total])</f><v>146.5</v></c></row>\
+         </sheetData><tableParts count=\"1\"><tablePart r:id=\"rId1\"/></tableParts></worksheet>"
+    );
+    let table = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
+         <table xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" id=\"1\" name=\"Orders\" \
+         displayName=\"Orders\" ref=\"A1:D5\" totalsRowCount=\"1\"><autoFilter ref=\"A1:D4\"/><tableColumns count=\"4\">\
+         <tableColumn id=\"1\" name=\"Item\" totalsRowLabel=\"Total\"/><tableColumn id=\"2\" name=\"Qty\"/>\
+         <tableColumn id=\"3\" name=\"Price\"/><tableColumn id=\"4\" name=\"Total\" totalsRowFunction=\"sum\">\
+         <calculatedColumnFormula>{CALC}</calculatedColumnFormula></tableColumn></tableColumns>\
+         <tableStyleInfo name=\"TableStyleMedium2\" showFirstColumn=\"0\" showLastColumn=\"0\" showRowStripes=\"1\" \
+         showColumnStripes=\"0\"/></table>"
+    );
+    let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    let rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    let parts: [(&str, String); 7] = [
+        (
+            "[Content_Types].xml",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
+             <Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\
+             <Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>\
+             <Default Extension=\"xml\" ContentType=\"application/xml\"/>\
+             <Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>\
+             <Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>\
+             <Override PartName=\"/xl/tables/table1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml\"/>\
+             <Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>\
+             </Types>"
+                .to_owned(),
+        ),
+        (
+            "_rels/.rels",
+            format!(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
+                 <Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\
+                 <Relationship Id=\"rId1\" Type=\"{rel}/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>"
+            ),
+        ),
+        (
+            "xl/workbook.xml",
+            format!(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
+                 <workbook xmlns=\"{main}\" xmlns:r=\"{rel}\"><sheets><sheet name=\"Orders\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>"
+            ),
+        ),
+        (
+            "xl/_rels/workbook.xml.rels",
+            format!(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
+                 <Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\
+                 <Relationship Id=\"rId1\" Type=\"{rel}/worksheet\" Target=\"worksheets/sheet1.xml\"/>\
+                 <Relationship Id=\"rId2\" Type=\"{rel}/styles\" Target=\"styles.xml\"/></Relationships>"
+            ),
+        ),
+        ("xl/worksheets/sheet1.xml", sheet),
+        (
+            "xl/worksheets/_rels/sheet1.xml.rels",
+            format!(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
+                 <Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\
+                 <Relationship Id=\"rId1\" Type=\"{rel}/table\" Target=\"../tables/table1.xml\"/></Relationships>"
+            ),
+        ),
+        ("xl/tables/table1.xml", table),
+    ];
+    let styles = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
+         <styleSheet xmlns=\"{main}\"><fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts>\
+         <fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills>\
+         <borders count=\"1\"><border/></borders><cellStyleXfs count=\"1\"><xf/></cellStyleXfs>\
+         <cellXfs count=\"1\"><xf xfId=\"0\"/></cellXfs></styleSheet>"
+    );
+    let mut writer = ooxml_zip::Writer::new();
+    for (name, text) in parts
+        .iter()
+        .map(|(n, t)| (*n, t.as_str()))
+        .chain([("xl/styles.xml", styles.as_str())])
+    {
+        let entry = ooxml_zip::NewEntry {
+            name: name.into(),
+            method: ooxml_zip::Method::Deflated,
+            dos_time: 0,
+            dos_date: 33,
+            external_attr: 0,
+            create_system: 3,
+        };
+        writer.add(&entry, text.as_bytes()).unwrap();
+    }
+    Arc::from(writer.finish(b"").unwrap())
+}
+
+/// `count` made-up order lines for the `appends` case's call `k`: an item, a quantity and a
+/// price, the Total left for the calculated column.
+fn order_lines(k: usize, count: usize) -> Vec<Value> {
+    (0..count)
+        .map(|i| {
+            json!([
+                {"text": format!("Item {k}-{i}")},
+                {"number": i % 97 + 1},
+                {"number": f64::from(u32::try_from(i * 37 % 5000).unwrap()) / 100.0}
+            ])
+        })
+        .collect()
+}
+
 fn small(s: &HostSession, kind: &str) -> usize {
     let doc = new_document(s, kind);
     let mut calls = 0;
@@ -255,6 +383,22 @@ fn main() {
                 calls += 1;
             }
             eprintln!("writes: {:.3} s", begun.elapsed().as_secs_f64());
+        }
+        "appends" => {
+            let doc = s.open(orders_book(), DocKind::Xlsx, "orders.xlsx").unwrap().to_string();
+            let texts: Vec<String> = (0..100)
+                .map(|k| json!({"doc": doc, "at": "t:Orders", "rows": order_lines(k, 500)}).to_string())
+                .collect();
+            let begun = Instant::now();
+            for (k, text) in texts.iter().enumerate() {
+                let one = Instant::now();
+                call(&s, "xlsx_write_table", text);
+                calls += 1;
+                if k == 0 || k == 49 || k == 99 {
+                    eprintln!("append {k}: {:.3} s", one.elapsed().as_secs_f64());
+                }
+            }
+            eprintln!("appends: {:.3} s", begun.elapsed().as_secs_f64());
         }
         "read-large" => {
             let doc = new_document(&s, "xlsx");

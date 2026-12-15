@@ -4,6 +4,7 @@
 //! read.
 
 use crate::cells::{read_cells, ReadSettings, SheetFacts};
+use crate::source::AddressFormulas;
 use crate::source::SourceCache;
 use crate::write::{Cached, CellWrite, RichRun, SharedStrings, SheetLayout};
 use crate::{Cell, Workbook, WorkbookWriter};
@@ -20,6 +21,11 @@ const PART: &str = "xl/worksheets/sheet1.xml";
 /// A one-sheet workbook (`T`) whose sheet's root holds `sheet`, with a shared-string table of
 /// `strings` items where given.
 fn book(sheet: &str, strings: Option<usize>) -> Package {
+    book_with(sheet, strings, None)
+}
+
+/// [`book`], with a second sheet (`U`) holding `other` where given.
+fn book_with(sheet: &str, strings: Option<usize>, other: Option<&str>) -> Package {
     let rel = |id: &str, kind: &str, target: &str| {
         format!(r#"<Relationship Id="{id}" Type="{REL}/{kind}" Target="{target}"/>"#)
     };
@@ -30,6 +36,16 @@ fn book(sheet: &str, strings: Option<usize>) -> Package {
         ("xl/workbook.xml".into(), format!(r#"<workbook {NS}><sheets><sheet name="T" sheetId="1" r:id="rId1"/></sheets></workbook>"#)),
         (PART.into(), format!("<worksheet {NS}>{sheet}</worksheet>")),
     ];
+    if let Some(other) = other {
+        book_rels += &rel("rId3", "worksheet", "worksheets/sheet2.xml");
+        parts.push((
+            "xl/worksheets/sheet2.xml".into(),
+            format!("<worksheet {NS}>{other}</worksheet>"),
+        ));
+        parts[2].1 = parts[2]
+            .1
+            .replace("</sheets>", r#"<sheet name="U" sheetId="2" r:id="rId3"/></sheets>"#);
+    }
     if let Some(n) = strings {
         book_rels += &rel("rId2", "sharedStrings", "sharedStrings.xml");
         let items: String = (0..n).map(|i| format!("<si><t>s{i}</t></si>")).collect();
@@ -102,37 +118,54 @@ fn value(state: &mut u64) -> CellWrite {
     }
 }
 
+/// What a step does to a cell: a format alone (carries nothing), a move (as a totals row moves
+/// down), or a write.
+enum Op {
+    Style,
+    Move(Cell),
+    Write(CellWrite),
+}
+
 fn fresh(workbook: &Workbook) -> SheetFacts {
     read_cells(workbook, &workbook.sheets()[0], &ReadSettings::default(), &mut |_| true).unwrap()
 }
 
 /// `steps` versions of `start`, each written by a few random writes (and, now and then, a
 /// format alone, which carries nothing); after each, the facts carried, where any, equal a
-/// fresh read, and the shared-string index carried, where any, equals a fresh index. How many
-/// versions carried their facts, layouts and index.
-fn run(start: Package, seed: u64, steps: usize, rows: u64) -> (usize, usize, usize) {
+/// fresh read, the shared-string index carried, where any, equals a fresh index, and the
+/// formulas that refer by address carried, where any, equal a fresh scan. How many versions
+/// carried their facts, layouts, index and formulas.
+fn run(start: Package, seed: u64, steps: usize, rows: u64) -> (usize, usize, usize, usize) {
     let mut state = seed;
     let mut workbook = Workbook::from_package(start).unwrap();
     let mut cache = SourceCache::default();
-    let (mut carried_versions, mut layouts, mut strings) = (0, 0, 0);
+    let (mut carried_versions, mut layouts, mut strings, mut formulas) = (0, 0, 0, 0);
     for step in 0..steps {
         let settings = ReadSettings::default();
         cache.facts(&workbook, &workbook.sheets()[0], &settings).unwrap();
-        let ops: Vec<(Cell, Option<CellWrite>)> = (0..=next(&mut state, 6))
+        cache.address_formulas(PART, &root_of(&workbook));
+        let cell_at = |state: &mut u64| Cell {
+            row: u32::try_from(next(state, rows) + 1).unwrap_or(1),
+            column: u32::try_from(next(state, 7) + 1).unwrap_or(1),
+        };
+        let ops: Vec<(Cell, Op)> = (0..=next(&mut state, 6))
             .map(|_| {
-                let cell = Cell {
-                    row: u32::try_from(next(&mut state, rows) + 1).unwrap_or(1),
-                    column: u32::try_from(next(&mut state, 7) + 1).unwrap_or(1),
+                let cell = cell_at(&mut state);
+                let op = match next(&mut state, 25) {
+                    0 => Op::Style,
+                    1..=3 => Op::Move(cell_at(&mut state)),
+                    _ => Op::Write(value(&mut state)),
                 };
-                (cell, (next(&mut state, 25) != 0).then(|| value(&mut state)))
+                (cell, op)
             })
             .collect();
         let apply = |mut writer: WorkbookWriter| {
             for (cell, op) in &ops {
                 match op {
-                    None => drop(writer.set_style("T", *cell, 0)),
+                    Op::Style => drop(writer.set_style("T", *cell, 0)),
+                    Op::Move(to) => writer.move_cell("T", *cell, *to).unwrap(),
                     // a shared formula's master other cells use is refused, nothing written
-                    Some(value) => drop(writer.write("T", *cell, value, None)),
+                    Op::Write(value) => drop(writer.write("T", *cell, value, None)),
                 }
             }
             writer.finish_written().unwrap()
@@ -149,7 +182,10 @@ fn run(start: Package, seed: u64, steps: usize, rows: u64) -> (usize, usize, usi
             finished.as_ref().map(|(p, _)| read(p)),
             "a writer on a carried layout and index writes what one opened afresh does (seed {seed}, step {step})"
         );
-        let Some((package, writes)) = finished else { continue };
+        // a move of nothing onto nothing changes no part: the tools commit nothing then
+        let Some((package, writes)) = finished.filter(|(p, _)| !p.same_parts(workbook.package())) else {
+            continue;
+        };
         let carried = cache.carried(writes, &package);
         let next_book = Workbook::from_package(package).unwrap();
         let next_cache = SourceCache::default();
@@ -172,21 +208,46 @@ fn run(start: Package, seed: u64, steps: usize, rows: u64) -> (usize, usize, usi
             assert!(layout.agrees(&again), "seed {seed}, step {step}: {layout:?} {again:?}");
             layouts += usize::from(layout.knows_area());
         }
+        formulas += usize::from(formulas_agree(&next_cache, &next_book, (seed, step)));
         (workbook, cache) = (next_book, next_cache);
     }
-    (carried_versions, layouts, strings)
+    (carried_versions, layouts, strings, formulas)
+}
+
+/// Whether `cache` holds the formulas that refer by address of `workbook`'s sheet, carried;
+/// where it does, they equal a fresh scan.
+fn formulas_agree(cache: &SourceCache, workbook: &Workbook, (seed, step): (u64, usize)) -> bool {
+    let Some((_, held)) = cache.formulas_held().into_iter().find(|(p, _)| p == PART) else {
+        return false;
+    };
+    let root = root_of(workbook);
+    assert!(held.is_for(&root), "seed {seed}, step {step}");
+    let fresh = AddressFormulas::scan(&root);
+    assert_eq!(
+        held.iter().collect::<Vec<_>>(),
+        fresh.iter().collect::<Vec<_>>(),
+        "seed {seed}, step {step}"
+    );
+    true
+}
+
+/// The sheet's root in `workbook`.
+fn root_of(workbook: &Workbook) -> Arc<ooxml_xml::Element> {
+    Arc::clone(workbook.package().tree(PART).unwrap().unwrap().root())
 }
 
 #[test]
 fn facts_carried_by_plain_writes_equal_a_fresh_read_after_every_step() {
-    let (mut carried, mut layouts, mut indexed, mut steps) = (0, 0, 0, 0);
+    let (mut carried, mut layouts, mut indexed, mut formulas, mut steps) = (0, 0, 0, 0, 0);
     for seed in 0..20 {
         for (sheet, strings, rows) in [(EXCEL, Some(1), 12), (EMPTY, Some(0), 30), (EMPTY, None, 6)] {
-            let (facts, known, index) = run(book(sheet, strings), seed, 25, rows);
+            let (facts, known, index, found) = run(book(sheet, strings), seed, 25, rows);
             (carried, layouts, indexed) = (carried + facts, layouts + known, indexed + index);
+            formulas += found;
             steps += 25;
         }
     }
+    assert!(formulas * 2 > steps, "{formulas} of {steps}");
     // the index carries whenever the workbook has a table: two books in three
     assert!(indexed * 3 > steps, "{indexed} of {steps}");
     // most versions carry: an emptied cell on the used range's edge, a write in the array
@@ -230,4 +291,149 @@ fn nothing_is_carried_where_a_write_could_move_or_retype_a_cell_it_did_not_write
         .unwrap();
     let (_, writes) = writer.finish_written().unwrap().unwrap();
     assert!(writes.sheets[0].cells.is_none() && writes.sheets[0].layout.is_none());
+}
+
+/// A table's rows and its totals row (a label as a shared string, an inline label, a formula)
+/// with a formula beside it, as an append finds them.
+const TOTALS: &str = r#"<dimension ref="A1:F4"/><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1"><v>1</v></c><c r="F1"><f>SUM(B:B)</f><v>3</v></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>x</t></is></c><c r="B2"><v>2</v></c></row><row r="3"><c r="A3" t="s"><v>0</v></c><c r="B3"><f>SUBTOTAL(109,B1:B2)</f><v>3</v></c><c r="C3" t="str"><v>t</v></c></row></sheetData>"#;
+
+#[test]
+fn a_totals_row_moved_down_and_its_row_written_again_carries() {
+    let mut workbook = Workbook::from_package(book(TOTALS, Some(1))).unwrap();
+    let mut cache = SourceCache::default();
+    for call in 0..6u32 {
+        cache
+            .facts(&workbook, &workbook.sheets()[0], &ReadSettings::default())
+            .unwrap();
+        let totals = 3 + 2 * call;
+        let mut writer = WorkbookWriter::for_edit_carrying(workbook.package().clone(), cache.take_strings())
+            .unwrap()
+            .with_layouts(cache.layouts());
+        for column in (1..=3).rev() {
+            writer
+                .move_cell(
+                    "T",
+                    Cell { row: totals, column },
+                    Cell {
+                        row: totals + 2,
+                        column,
+                    },
+                )
+                .unwrap();
+        }
+        for row in totals..totals + 2 {
+            for column in 1..=3 {
+                let value = CellWrite::Number(f64::from(row * column));
+                writer.write("T", Cell { row, column }, &value, None).unwrap();
+            }
+        }
+        let (package, writes) = writer.finish_written().unwrap().unwrap();
+        let carried = cache.carried(writes, &package);
+        assert_eq!(carried.parts().collect::<Vec<_>>(), [PART], "call {call}");
+        assert_eq!(carried.layout_parts().collect::<Vec<_>>(), [PART], "call {call}");
+        let next_book = Workbook::from_package(package).unwrap();
+        let next_cache = SourceCache::default();
+        assert!(next_cache.take_carried(next_book.package(), carried));
+        assert_eq!(*next_cache.facts_held(PART).unwrap(), fresh(&next_book), "call {call}");
+        let layout = next_cache.layout(PART).unwrap();
+        let again = SheetLayout::read(next_book.package(), PART).unwrap().unwrap();
+        assert!(layout.knows_area() && layout.agrees(&again), "call {call}");
+        (workbook, cache) = (next_book, next_cache);
+    }
+}
+
+#[test]
+fn a_cell_moved_off_the_edge_or_of_a_kind_its_text_decides_carries_nothing() {
+    // the totals row moved down and its old row left empty: the used range may shrink
+    let package = book(TOTALS, Some(1));
+    let workbook = Workbook::from_package(package.clone()).unwrap();
+    let cache = SourceCache::default();
+    cache
+        .facts(&workbook, &workbook.sheets()[0], &ReadSettings::default())
+        .unwrap();
+    let mut writer = WorkbookWriter::for_edit(package.clone()).unwrap();
+    writer
+        .move_cell("T", Cell { row: 1, column: 6 }, Cell { row: 1, column: 5 })
+        .unwrap();
+    let (written, writes) = writer.finish_written().unwrap().unwrap();
+    assert!(cache.carried(writes, &written).parts().next().is_none());
+    // a number moved: only its text tells whether it holds a value
+    let mut writer = WorkbookWriter::for_edit(package).unwrap();
+    writer
+        .move_cell("T", Cell { row: 2, column: 2 }, Cell { row: 2, column: 3 })
+        .unwrap();
+    let (_, writes) = writer.finish_written().unwrap().unwrap();
+    assert!(writes.sheets[0].cells.is_none() && writes.sheets[0].layout.is_none());
+}
+
+#[test]
+fn what_refers_to_a_totals_row_is_read_alike_from_formulas_carried() {
+    // the totals row (row 3 on), moved down two rows at a time: a formula on the other sheet
+    // refers to where it starts, and the rows written refer by address to the rows around them
+    let other = r#"<sheetData><row r="1"><c r="A1"><f>T!B3+1</f><v>4</v></c><c r="B1"><f>SUM(T!B:B)</f><v>4</v></c></row></sheetData>"#;
+    let mut workbook = Workbook::from_package(book_with(TOTALS, Some(1), Some(other))).unwrap();
+    let mut cache = SourceCache::default();
+    let mut carried_steps = 0;
+    for call in 0..6u32 {
+        let totals = 3 + 2 * call;
+        let area = crate::Area {
+            first: Cell { row: totals, column: 1 },
+            last: Cell { row: totals, column: 3 },
+        };
+        let sheet = &workbook.sheets()[0];
+        let fresh = crate::source::referring(&workbook, &SourceCache::default(), sheet, area, 50).unwrap();
+        assert_eq!(
+            crate::source::referring(&workbook, &cache, sheet, area, 50).unwrap(),
+            fresh,
+            "call {call}"
+        );
+        // the other sheet's formula refers to the first totals row; each later one, the row
+        // written above it
+        let expected = if call == 0 {
+            "U!A1".to_owned()
+        } else {
+            format!("T!C{}", totals - 1)
+        };
+        assert!(fresh.contains(&expected), "call {call}: {fresh:?}");
+        cache.facts(&workbook, sheet, &ReadSettings::default()).unwrap();
+        let mut writer = WorkbookWriter::for_edit_carrying(workbook.package().clone(), cache.take_strings())
+            .unwrap()
+            .with_layouts(cache.layouts());
+        for column in (1..=3).rev() {
+            writer
+                .move_cell(
+                    "T",
+                    Cell { row: totals, column },
+                    Cell {
+                        row: totals + 2,
+                        column,
+                    },
+                )
+                .unwrap();
+        }
+        for row in totals..totals + 2 {
+            writer
+                .write("T", Cell { row, column: 1 }, &CellWrite::Number(1.0), None)
+                .unwrap();
+            let above = CellWrite::Formula {
+                text: format!("A{row}+B{}", row - 1),
+                cached: None,
+            };
+            writer.write("T", Cell { row, column: 2 }, &above, None).unwrap();
+            let below = CellWrite::Formula {
+                text: format!("B{}*2", row + 1),
+                cached: None,
+            };
+            writer.write("T", Cell { row, column: 3 }, &below, None).unwrap();
+        }
+        let (package, writes) = writer.finish_written().unwrap().unwrap();
+        let carried = cache.carried(writes, &package);
+        let parts: Vec<&str> = carried.formula_parts().collect();
+        carried_steps += usize::from(parts.len() == 2);
+        let next_book = Workbook::from_package(package).unwrap();
+        let next_cache = SourceCache::default();
+        assert!(next_cache.take_carried(next_book.package(), carried));
+        (workbook, cache) = (next_book, next_cache);
+    }
+    assert_eq!(carried_steps, 6, "each version read carries both sheets on");
 }

@@ -51,6 +51,7 @@ use serde_json::{Map, Value};
 use std::borrow::Cow;
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
 
 /// The refusal of a write of `count` cells past the session's `cells_per_write` (5,000 the
 /// model's default, an application's own where it raised it: round 63, R3.9), refused before
@@ -114,8 +115,9 @@ struct Item {
 #[derive(Debug, Clone)]
 struct Planned {
     label: String,
-    sheet: String,
-    part: String,
+    /// The sheet's name as stored and its part, shared by the call's cells of the sheet.
+    sheet: Arc<str>,
+    part: Arc<str>,
     cell: Cell,
     value: Given,
     old: &'static str,
@@ -533,7 +535,7 @@ impl Writes<'_> {
             ],
             calculation,
         );
-        let mut reads: BTreeSet<String> = planned.iter().map(|w| w.part.clone()).collect();
+        let mut reads: BTreeSet<String> = planned.iter().map(|w| w.part.to_string()).collect();
         reads.insert(head.book.part().to_owned());
         Ok(Prepared {
             out,
@@ -568,11 +570,11 @@ fn write_all(
     let mut fixed = Vec::new();
     let mut written_by_sheet: BTreeMap<&str, Vec<Cell>> = BTreeMap::new();
     for write in planned {
-        written_by_sheet.entry(&write.sheet).or_default().push(write.cell);
+        written_by_sheet.entry(&*write.sheet).or_default().push(write.cell);
     }
     for write in planned {
         if write.release {
-            let cells = written_by_sheet.get(write.sheet.as_str()).cloned().unwrap_or_default();
+            let cells = written_by_sheet.get(&*write.sheet).cloned().unwrap_or_default();
             let moved = writer
                 .release_shared(&write.sheet, write.cell, &translate, &cells)
                 .map_err(sheets_error)?;
@@ -663,26 +665,30 @@ impl Writes<'_> {
         refusals: &mut Refusals,
     ) -> Result<Vec<Planned>, ToolError> {
         let mut out = Vec::new();
-        let mut seen: HashMap<(String, u32, u32), bool> = HashMap::new();
-        let mut facts: HashMap<String, Facts> = HashMap::new();
+        let mut seen = Seen::default();
+        let mut facts: HashMap<usize, Facts> = HashMap::new();
         let mut masters: Vec<(usize, ooxml_sheets::write::SharedGroup)> = Vec::new();
         let mut guarded = Guards::new(head, self.policies, self.doc)?;
         let mut labels = Labels::default();
         let mut formats = DateFormats::default();
         // every address read first, as 0.1's plan reads them before it checks a cell
-        for entry in targets(writer, refusals)? {
+        let targets = targets(writer, refusals)?;
+        seen.cells.reserve(targets.len());
+        for entry in targets {
             let Target {
                 sheet, cell, new_row, ..
             } = entry;
             let label = labels.of(sheet, cell);
-            let Some(part) = placed((sheet, cell, new_row), &label, &mut seen, refusals) else {
+            let Some(index) = seen.placed((sheet, cell, new_row), &label, refusals) else {
                 continue;
             };
-            let name = sheet.stored_name().to_owned();
-            if !facts.contains_key(&part) {
-                facts.insert(part.clone(), Facts::of(head, sheet)?);
+            let Some((part, name)) = seen.sheets.get(index).cloned() else {
+                continue;
+            };
+            if let Entry::Vacant(vacant) = facts.entry(index) {
+                vacant.insert(Facts::of(head, sheet)?);
             }
-            let Some(fact) = facts.get(&part) else { continue };
+            let Some(fact) = facts.get(&index) else { continue };
             if !guarded.allows(
                 writer,
                 (sheet, &part, fact.protected),
@@ -865,29 +871,47 @@ impl<'h> Target<'h> {
     }
 }
 
-/// The part of `sheet`, where `cell` is a worksheet's cell not named before in the call
-/// (`seen`: each cell named, whether as a new row's key cell); `None`, refused, otherwise.
-fn placed(
-    (sheet, cell, new_row): (&SheetEntry, Cell, NewRowCell),
-    label: &str,
-    seen: &mut HashMap<(String, u32, u32), bool>,
-    refusals: &mut Refusals,
-) -> Option<String> {
-    let (Some(part), true) = (
-        sheet.part.clone(),
-        sheet.kind.as_deref().unwrap_or("worksheet") == "worksheet",
-    ) else {
-        refusals.add("not_a_worksheet", label, None);
-        return None;
-    };
-    let at = (part.clone(), cell.row, cell.column);
-    if let Some(&key_cell) = seen.get(&at) {
-        let detail = key_cell.then(|| "a new row's key cell is written from its address".to_owned());
-        refusals.add("duplicate_cell", label, detail);
-        return None;
+/// The cells a call named so far, by their sheet's place in [`Seen::sheets`], and whether
+/// each was a new row's key cell.
+#[derive(Default)]
+struct Seen {
+    cells: HashMap<(usize, u32, u32), bool>,
+    /// Each sheet named: its part and its name as stored.
+    sheets: Vec<(Arc<str>, Arc<str>)>,
+}
+
+impl Seen {
+    /// The place in [`Seen::sheets`] of `sheet`'s part, where `cell` is a worksheet's cell
+    /// not named before in the call; `None`, refused, otherwise.
+    fn placed(
+        &mut self,
+        (sheet, cell, new_row): (&SheetEntry, Cell, NewRowCell),
+        label: &str,
+        refusals: &mut Refusals,
+    ) -> Option<usize> {
+        let (Some(part), true) = (
+            sheet.part.as_deref(),
+            sheet.kind.as_deref().unwrap_or("worksheet") == "worksheet",
+        ) else {
+            refusals.add("not_a_worksheet", label, None);
+            return None;
+        };
+        let index = match self.sheets.iter().position(|(p, _)| &**p == part) {
+            Some(index) => index,
+            None => {
+                self.sheets.push((Arc::from(part), Arc::from(sheet.stored_name())));
+                self.sheets.len() - 1
+            }
+        };
+        let at = (index, cell.row, cell.column);
+        if let Some(&key_cell) = self.cells.get(&at) {
+            let detail = key_cell.then(|| "a new row's key cell is written from its address".to_owned());
+            refusals.add("duplicate_cell", label, detail);
+            return None;
+        }
+        self.cells.insert(at, new_row == NewRowCell::Key);
+        Some(index)
     }
-    seen.insert(at, new_row == NewRowCell::Key);
-    Some(part)
 }
 
 /// A cell's address as a reply names it: `Stock!D10`, its sheet's name quoted once a sheet
@@ -1489,24 +1513,24 @@ fn validated(head: &Head<'_>, planned: &[Planned]) -> (Vec<String>, Vec<String>)
     let (mut invalid, mut unchecked) = (Vec::new(), Vec::new());
     let mut memo = Bounds::new();
     for write in planned {
-        if !rules.contains_key(&write.part) {
+        if !rules.contains_key(&*write.part) {
             let sheet = head
                 .book
                 .sheets()
                 .iter()
-                .find(|s| s.part.as_deref() == Some(&write.part));
+                .find(|s| s.part.as_deref() == Some(&*write.part));
             let found = match sheet {
                 Some(sheet) => head.regions.validations(head.book, head.sources, head.settings, sheet),
                 None => Ok(Vec::new()),
             };
             match found {
                 Ok(found) => {
-                    rules.insert(write.part.clone(), found);
+                    rules.insert(write.part.to_string(), found);
                 }
                 Err(_) => return (Vec::new(), planned.iter().map(|w| w.label.clone()).collect()),
             }
         }
-        let Some(rules) = rules.get(&write.part).filter(|r| !r.is_empty()) else {
+        let Some(rules) = rules.get(&*write.part).filter(|r| !r.is_empty()) else {
             continue;
         };
         let rich;

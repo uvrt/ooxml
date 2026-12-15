@@ -6,8 +6,9 @@
 //! root: they are few, and a write may change the dimension. The rest comes from the cells:
 //! the array blocks stay as they were (no write touched one: [`SheetWrites`] holds no write
 //! of an array formula, and a write inside a block carries nothing), and the used range grows
-//! by each cell filled. A cell emptied on the edge of the used range could shrink it, which
-//! only a whole pass can tell: nothing is carried then, nor where a cell named a shared string
+//! by each cell filled. A cell emptied on the edge of the used range, and not filled again by a
+//! later write of the same edit, could shrink it, which only a whole pass can tell: nothing is
+//! carried then, nor where a cell named a shared string
 //! the table lacked (a string added may give it a value).
 //!
 //! Must not: read a row.
@@ -17,6 +18,7 @@ use crate::items::is_main;
 use crate::write::SheetWrites;
 use crate::{Area, Cell};
 use ooxml_xml::Element;
+use std::collections::HashSet;
 
 impl SheetFacts {
     /// The facts of the sheet these were found of, after `writes`, its root now `root`;
@@ -28,17 +30,21 @@ impl SheetFacts {
             return None;
         }
         let mut used = self.used;
+        // cells emptied on the edge of the used range and not filled again since
+        let mut pending: HashSet<Cell> = HashSet::new();
         for &(cell, filled) in cells {
             if self.arrays.iter().any(|a| a.contains(cell)) {
                 return None;
             }
-            used = if filled {
-                Some(grown(used, cell))
+            if filled {
+                pending.remove(&cell);
+                used = Some(grown(used, cell));
             } else if used.is_some_and(|area| on_edge(area, cell)) {
-                return None;
-            } else {
-                used
-            };
+                pending.insert(cell);
+            }
+        }
+        if !pending.is_empty() {
+            return None;
         }
         let mut facts = SheetFacts {
             used,

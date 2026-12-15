@@ -54,6 +54,7 @@ pub use error::{SourceError, SourceErrorKind};
 pub use keys::{is_dotted_key, key_text, KeyIndex};
 pub use links::Link;
 pub use merge::{cut_sources, join_units, merge_sources, source_units, SourceUnit};
+pub(crate) use referring::AddressFormulas;
 pub use referring::{by_address, referring};
 pub use region::{shape, Capacity, NamesRows, Region, RegionKind, Selected, Shape};
 pub use regions::Regions;
@@ -250,6 +251,9 @@ pub struct SourceCache {
     /// The shared-string index the edit that made this version left, carried to it, until a
     /// writer takes it ([`SourceCache::take_strings`]).
     strings: Mutex<Option<crate::write::SharedStrings>>,
+    /// The formulas of each sheet that refer to cells by address ([`referring`]), for its
+    /// root by identity: found by a scan, or carried ([`CarriedFacts`]).
+    formulas: Mutex<HashMap<String, Arc<referring::AddressFormulas>>>,
 }
 
 /// A region's cells by its sheet, data rows and filled merged areas.

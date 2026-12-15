@@ -361,10 +361,15 @@ impl SheetEdit {
             return Ok(None);
         };
         let Some(row) = self.row(place) else { return Ok(None) };
-        Ok(cells(row)?
-            .into_iter()
-            .find(|(column, _, _)| *column == cell.column)
-            .map(|(_, at, node)| (place, at, node)))
+        // every cell's reference read, as a row with one that is none is refused
+        let mut found = None;
+        for each in columns(row) {
+            let (column, at, node) = each?;
+            if found.is_none() && column == cell.column {
+                found = Some((place, at, Arc::clone(node)));
+            }
+        }
+        Ok(found)
     }
 
     /// The cell `cell`'s value, its shared strings looked up in `strings`.
@@ -466,16 +471,24 @@ impl SheetEdit {
     /// Make the cell `cell` with `attributes`, its row made where there is none: the row's
     /// place, the cell's place in it, and the cell.
     fn create(&mut self, cell: Cell, attributes: &[(&str, &str)]) -> Result<(usize, usize, Arc<Element>), SheetsError> {
+        let node = self.bare_cell(cell, attributes)?;
+        self.place(cell, node)
+    }
+
+    /// A new cell for `cell` with `attributes` and nothing in it, named as its row names its
+    /// cells (the row made where there is none), not yet put in.
+    ///
+    /// # Errors
+    /// A row number that is not one.
+    fn bare_cell(&mut self, cell: Cell, attributes: &[(&str, &str)]) -> Result<Element, SheetsError> {
         let place = match self.row_place(i64::from(cell.row)) {
             Some(place) => place,
             None => self.new_row(i64::from(cell.row))?,
         };
         let row = self
             .row(place)
-            .cloned()
             .ok_or_else(|| SheetsError::NoSheetData(self.part.clone()))?;
-        let node = element(&row, "c", attributes, Vec::new());
-        self.place(cell, node)
+        Ok(element(row, "c", attributes, Vec::new()))
     }
 
     /// Put the cell `node` at `cell` (`_place`): in its row, made where there is none, before
@@ -491,10 +504,14 @@ impl SheetEdit {
             .cloned()
             .ok_or_else(|| SheetsError::NoSheetData(self.part.clone()))?;
         let node = Arc::new(node);
-        let at = cells(&row)?
-            .into_iter()
-            .find(|(column, _, _)| *column > cell.column)
-            .map(|(_, at, _)| at)
+        let mut after = None;
+        for each in columns(&row) {
+            let (column, at, _) = each?;
+            if after.is_none() && column > cell.column {
+                after = Some(at);
+            }
+        }
+        let at = after
             .or_else(|| places(&row, "extLst").next().map(|(i, _)| i))
             .unwrap_or(row.children().len());
         let row = insert_child(&row, at, Node::Element(Arc::clone(&node)));
@@ -595,13 +612,11 @@ impl SheetEdit {
             return Ok(());
         };
         let dimension = Arc::clone(dimension);
-        let bounds = match self.plain.bounds {
+        let bounds = match self.plain.bounds() {
             Some(bounds) => bounds,
             None => {
                 let bounds = self.scan_bounds()?;
-                if self.plain.cells.is_some() {
-                    self.plain.bounds = Some(bounds);
-                }
+                self.plain.measured(bounds);
                 bounds
             }
         };
@@ -653,16 +668,21 @@ pub(super) fn shared(strings: Option<&Strings>, index: i64) -> Result<String, Sh
 /// A row's cells: each one's column, place in the row, and the cell (a cell without `r` is
 /// the one after the cell before it).
 fn cells(row: &Element) -> Result<Vec<(u32, usize, Arc<Element>)>, SheetsError> {
-    let mut out = Vec::new();
+    columns(row)
+        .map(|c| c.map(|(column, at, node)| (column, at, Arc::clone(node))))
+        .collect()
+}
+
+/// A row's cells as [`cells`] gives them, one at a time, none copied.
+fn columns(row: &Element) -> impl Iterator<Item = Result<(u32, usize, &Arc<Element>), SheetsError>> {
     let mut column = 0u32;
-    for (at, node) in places(row, "c") {
+    places(row, "c").map(move |(at, node)| {
         column = match node.attribute(None, "r").filter(|r| !r.is_empty()) {
             None => column.saturating_add(1),
             Some(given) => Cell::parse(given)?.column,
         };
-        out.push((column, at, Arc::clone(node)));
-    }
-    Ok(out)
+        Ok((column, at, node))
+    })
 }
 
 /// `node` without its value (`v`) and inline string (`is`).
@@ -681,7 +701,7 @@ fn spans(row: &Element) -> Result<Element, SheetsError> {
     if row.attribute(None, "spans").is_none() {
         return Ok(row.clone());
     }
-    let columns: Vec<u32> = cells(row)?.into_iter().map(|c| c.0).collect();
+    let columns: Vec<u32> = columns(row).map(|c| c.map(|c| c.0)).collect::<Result<_, _>>()?;
     let (Some(low), Some(high)) = (columns.iter().min(), columns.iter().max()) else {
         return Ok(row.clone());
     };
