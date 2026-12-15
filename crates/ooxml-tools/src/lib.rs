@@ -55,6 +55,7 @@ use ooxml_base::difflib::close as difflib;
 pub mod documents;
 mod error;
 pub mod fold;
+mod given;
 mod handlers;
 mod intent;
 pub mod keys;
@@ -84,6 +85,7 @@ pub use arg_path::ArgPath;
 pub use changed_meanwhile::Meanwhile;
 pub use difflib::close_matches;
 pub use error::{ErrorCode, Failure, Refusal, ToolError, TryCall, WayOut};
+pub use given::{Given, GivenCall};
 pub use handlers::{
     CallEnv, EditFn, EditHandler, EditRun, FormatCall, FormatTypes, OpEffects, ReadFn, ReadHandler, ReadRun,
     ReadingEditHandler, Registrar, Run, Tool, TrackingFn, TrackingRun,

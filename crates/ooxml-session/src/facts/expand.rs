@@ -10,7 +10,7 @@
 use super::address::{is_handle, qualified, segments, strip_format, Segment};
 use super::{fact, options_or, Fact, FactEnv, FactSources, DATASET_PREFIX, MAX_FACTS};
 use ooxml_base::pystr::{py_space, py_strip};
-use ooxml_tools::{Failure, Refusal, ToolError, TryCall};
+use ooxml_tools::{Failure, GivenCall, Refusal, ToolError};
 use serde_json::{Map, Value};
 
 /// The longest inside of a reference, in characters.
@@ -228,7 +228,7 @@ pub fn misread_error(
     known: &[String],
     field: &str,
     datasets: &[String],
-    retry: &TryCall,
+    retry: &dyn GivenCall,
 ) -> ToolError {
     let mut by_length: Vec<&String> = known.iter().collect();
     by_length.sort_by_key(|p| p.chars().count());
@@ -307,7 +307,7 @@ pub fn expand(
     field: &str,
     known: &[String],
     datasets: Option<&[String]>,
-    retry: &TryCall,
+    retry: &dyn GivenCall,
     mut resolve: impl FnMut(&str, &str) -> Result<(String, Map<String, Value>), ToolError>,
 ) -> Result<(String, Vec<Fact>), ToolError> {
     let chars: Vec<char> = text.chars().collect();

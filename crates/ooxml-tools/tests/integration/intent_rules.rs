@@ -366,7 +366,9 @@ fn rows_or_one_marks_a_source_that_may_name_one_value() {
 /// [`ooxml_tools::validate`], which reads them borrowed.
 fn accepted_text(arguments: &Value) -> (String, Vec<String>) {
     let spec = Rules::spec();
-    let accepted = spec.accept(arguments.clone()).unwrap_or_else(|e| panic!("{}", e.to_json()));
+    let accepted = spec
+        .accept(arguments.clone())
+        .unwrap_or_else(|e| panic!("{}", e.to_json()));
     let mut notes = Vec::new();
     let borrowed = ooxml_tools::validate(&spec.arguments, arguments, &mut notes).unwrap();
     let text = serde_json::to_string(&accepted.arguments).unwrap();

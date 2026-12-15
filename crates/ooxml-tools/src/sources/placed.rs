@@ -11,7 +11,7 @@
 //! big for them (the format's `fits`).
 
 use super::{date_pattern, label, what, DatePattern, SourceMerge, SourceRows};
-use crate::{Refusal, ToolError, TryCall, WayOut};
+use crate::{GivenCall, Refusal, ToolError};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_numfmt::Locale;
 use serde_json::{json, Map, Value};
@@ -42,7 +42,7 @@ impl Placed<'_> {
     ///
     /// # Errors
     /// A value no cell takes.
-    pub fn texts(&self, retry: &TryCall) -> Result<Vec<Vec<String>>, ToolError> {
+    pub fn texts(&self, retry: &dyn GivenCall) -> Result<Vec<Vec<String>>, ToolError> {
         let mut out = Vec::with_capacity(self.size().0);
         if !self.header.is_empty() {
             out.push(self.header.clone());
@@ -62,7 +62,7 @@ impl Placed<'_> {
     ///
     /// # Errors
     /// A value no cell takes.
-    pub fn text(&self, row: usize, column: usize, retry: &TryCall) -> Result<String, ToolError> {
+    pub fn text(&self, row: usize, column: usize, retry: &dyn GivenCall) -> Result<String, ToolError> {
         let value = self.rows.value(row, column);
         if value.is_blank() {
             return Ok(String::new());
@@ -75,7 +75,7 @@ impl Placed<'_> {
                     self.rows.where_is(row, column),
                     what(value)
                 ),
-                WayOut::call(retry.clone()),
+                retry.way_out(),
             )
             .at("from")
         })
@@ -130,10 +130,10 @@ pub fn placed<'r>(
     header: Option<&[String]>,
     date_format: Option<&str>,
     locale: &Locale,
-    retry: &TryCall,
+    retry: &dyn GivenCall,
 ) -> Result<Placed<'r>, ToolError> {
     let invalid = |message: String, field: &str| {
-        ToolError::refusal(Refusal::InvalidArguments, message, WayOut::call(retry.clone())).at(field)
+        ToolError::refusal(Refusal::InvalidArguments, message, retry.way_out()).at(field)
     };
     let names: Vec<String> = from_columns.map_or_else(|| rows.columns.clone(), <[String]>::to_vec);
     if names.is_empty() {
@@ -191,7 +191,7 @@ pub fn placed<'r>(
 }
 
 /// The refusal of a `date_format` for columns that hold no date (`no_dates`).
-fn no_dates(rows: &SourceRows, columns: &[usize], retry: &TryCall) -> ToolError {
+fn no_dates(rows: &SourceRows, columns: &[usize], retry: &dyn GivenCall) -> ToolError {
     let names = columns
         .iter()
         .take(5)
@@ -206,7 +206,7 @@ fn no_dates(rows: &SourceRows, columns: &[usize], retry: &TryCall) -> ToolError 
             rows.address,
             if columns.len() > 1 { "s" } else { "" }
         ),
-        WayOut::call(retry.clone()),
+        retry.way_out(),
     )
     .at("date_format")
 }
