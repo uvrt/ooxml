@@ -161,7 +161,7 @@ impl PageContext<'_> {
         let mut rows = Vec::new();
         if request.row < beside.row {
             let head = t.flow.place(&TableRequest {
-                stop: Some(beside.row),
+                stop: Some((beside.row, Vec::new())),
                 ..request.clone()
             })?;
             if head.next != Some((beside.row, Vec::new())) {

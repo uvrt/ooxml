@@ -206,6 +206,13 @@ OBSERVATIONS: dict[str, dict] = {
                     "crates/ooxml-word-layout/src/tables/build.rs",
                     "crates/ooxml-oracle/tests/integration/word_observed/float_split.rs"],
     },
+    "nested-split-word.json": {
+        "probe": "crates/ooxml-oracle/word/probes/nested_split_probe.py",
+        "readers": ["crates/ooxml-word-layout/src/tables/place.rs",
+                    "crates/ooxml-word-layout/src/tables/cells.rs",
+                    "crates/ooxml-word-layout/src/tables/measured.rs",
+                    "crates/ooxml-oracle/tests/integration/word_observed/nested_split.rs"],
+    },
     "missing-face-word.json": {
         "probe": "crates/ooxml-oracle/word/probes/missing_face_probe.py",
         "readers": ["crates/ooxml-fonts/src/substitutes.rs",

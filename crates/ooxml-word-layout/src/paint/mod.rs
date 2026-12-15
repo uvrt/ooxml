@@ -530,8 +530,7 @@ fn table_rules(set: &LineSet<'_>, out: &mut spans::PageOut) {
 /// A table's rows on a page, in order, each after its nested tables' (`_table_drawn`).
 fn rows_rules(table: &crate::tables::MeasuredTable, rows: &[&PlacedRow], out: &mut tables::TableRules) {
     for (k, piece) in rows.iter().enumerate() {
-        for (nested, top) in tables::nested_tables(table, piece) {
-            let placed = tables::whole_rows(nested, top);
+        for (nested, placed) in tables::nested_tables(table, piece) {
             let refs: Vec<&PlacedRow> = placed.iter().collect();
             rows_rules(nested, &refs, out);
         }
