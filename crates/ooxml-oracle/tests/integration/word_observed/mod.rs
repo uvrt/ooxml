@@ -21,9 +21,11 @@
 mod alignment;
 mod autospacing;
 mod decimal;
+mod float_split;
 mod glyphs;
 mod hidden;
 mod lines;
+mod marks;
 mod missing_face;
 mod notes;
 mod pagination;

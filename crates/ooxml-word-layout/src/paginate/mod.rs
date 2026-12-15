@@ -631,55 +631,10 @@ impl PageContext<'_> {
         carry: &NoteRest,
         page: usize,
     ) -> Result<LaidPage, (LaidPage, Stopped)> {
-        let laid = if self.sections.any_multi_column() {
+        if self.sections.any_multi_column() {
             self.lay_columns_page(start, story, carry, page)
         } else {
             self.lay_one_column_page(start, story, carry, page)
-        };
-        match laid {
-            Ok(mut page) => {
-                self.place_floating_tables(&mut page);
-                Ok(page)
-            }
-            Err((mut page, stopped)) => {
-                self.place_floating_tables(&mut page);
-                Err((page, stopped))
-            }
-        }
-    }
-
-    /// The rows of the page's floating tables, each placed whole where it is positioned
-    /// (its wrap's top), among the page's rows in flow order.
-    fn place_floating_tables(&self, page: &mut LaidPage) {
-        for wrap in &page.wraps {
-            let Some(index) = wrap.table else { continue };
-            let at = Position::at(index, 0);
-            let Some(FlowItem::Table(t)) = self.items.get(index) else {
-                continue;
-            };
-            if at < page.start || at >= page.end {
-                continue;
-            }
-            let y = Px::from(wrap.y);
-            let request = crate::table::TableRequest {
-                y,
-                bottom: y + Px::int(10_000_000),
-                row: 0,
-                part: Vec::new(),
-                first_on_page: false,
-                mode15: self.mode15,
-                split_kept: false,
-                stop: None,
-            };
-            let Ok(laid) = t.flow.place(&request) else { continue };
-            let k = page.rows.partition_point(|r| r.item < index);
-            let rows = laid.rows.into_iter().map(|row| PlacedTableRow {
-                item: index,
-                column: None,
-                row,
-                room: None,
-            });
-            page.rows.splice(k..k, rows);
         }
     }
 

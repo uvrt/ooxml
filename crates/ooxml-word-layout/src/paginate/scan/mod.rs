@@ -186,7 +186,26 @@ impl PageContext<'_> {
         // Laid out once without the bands of its drawings, which are positioned from that
         // layout, and again with them.
         let mut tops = Tops::default();
-        let first = laid(Floats::default(), &mut tops);
+        let mut first = laid(Floats::default(), &mut tops);
+        if self.wraps && self.continues_floating(start) {
+            // A floating table's part going on from the page before stands at the page's
+            // top whatever the page holds: what follows is positioned with text around it.
+            let lead: Vec<_> = self
+                .page_wraps(&tops, page_index)
+                .into_iter()
+                .filter(|w| w.table == Some(start.item))
+                .collect();
+            if !lead.is_empty() {
+                tops = Tops::default();
+                first = laid(
+                    Floats {
+                        bands: &[],
+                        wraps: &lead,
+                    },
+                    &mut tops,
+                );
+            }
+        }
         let mut bands = self.page_bands(&tops, page_index);
         let mut stacked_reach = start.clone();
         if bands.len() > 1 && first.is_ok() {
@@ -222,6 +241,13 @@ impl PageContext<'_> {
         // The page reaches as far as its layout without its drawings read.
         page.reach = page.reach.clone().max(first_reach).max(stacked_reach);
         Ok(page)
+    }
+
+    /// Whether a page from `start` starts inside a floating table: its part the page
+    /// before could not hold.
+    fn continues_floating(&self, start: &Position) -> bool {
+        (start.line > 0 || !start.part.is_empty())
+            && matches!(self.items.get(start.item), Some(FlowItem::Table(t)) if t.flow.floating().is_some())
     }
 
     /// The page's bands, each drawing positioned from the page laid out with the bands of
@@ -355,7 +381,7 @@ impl PageContext<'_> {
                     reason: s.reason.clone(),
                 })
             }
-            FlowItem::Table(t) if t.flow.floating().is_some() => self.scan_floating(t, at, stack),
+            FlowItem::Table(t) if t.flow.floating().is_some() => self.scan_floating(t, at, stack)?,
             FlowItem::Table(t) => self.scan_table(t, at, stack)?,
             FlowItem::Para(p) => self.scan_para(p, at, stack),
         })
@@ -372,31 +398,6 @@ impl PageContext<'_> {
             }
         }
         end
-    }
-
-    /// A floating table takes no room in the stack: it is positioned against the
-    /// paragraph after it (the top of that paragraph: where the one before ends after its
-    /// space after), and the lines beside it go around it (`page_wraps`).
-    fn scan_floating(&self, t: &TableItem, at: &At<'_>, stack: &mut Stack<'_>) -> Step {
-        let index = at.index;
-        let previous = stack.previous.and_then(|k| self.items.get(k));
-        if !stack.first_on_page
-            && previous.is_some_and(|p| p.section() != t.section)
-            && self.sections.new_page(t.section)
-        {
-            let at = Position::at(index, 0);
-            return done(at.clone(), true, Why::Page, at);
-        }
-        let mut paragraph_top = stack.y;
-        if let (false, Some(FlowItem::Para(p))) = (stack.first_on_page, previous) {
-            paragraph_top += Px::twips(p.after);
-        }
-        stack.foot.mark(Position::at(index, 0));
-        stack
-            .tops
-            .record(top_of(at.frame, index, 0, (paragraph_top, Px::ZERO, paragraph_top)));
-        stack.floated = true;
-        Step::Next
     }
 
     /// In a column, an item of another section: a section that starts a page ends the

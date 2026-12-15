@@ -199,6 +199,13 @@ OBSERVATIONS: dict[str, dict] = {
                     "crates/ooxml-word-layout/src/input.rs",
                     "crates/ooxml-oracle/tests/integration/word_observed/row_split.rs"],
     },
+    "float-split-word.json": {
+        "probe": "crates/ooxml-oracle/word/probes/float_split_probe.py",
+        "readers": ["crates/ooxml-word-layout/src/paginate/scan/tables.rs",
+                    "crates/ooxml-word-layout/src/table.rs",
+                    "crates/ooxml-word-layout/src/tables/build.rs",
+                    "crates/ooxml-oracle/tests/integration/word_observed/float_split.rs"],
+    },
     "missing-face-word.json": {
         "probe": "crates/ooxml-oracle/word/probes/missing_face_probe.py",
         "readers": ["crates/ooxml-fonts/src/substitutes.rs",
