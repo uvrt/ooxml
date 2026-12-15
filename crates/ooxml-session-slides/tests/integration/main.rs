@@ -20,4 +20,5 @@ mod resave;
 mod shapes;
 mod steps;
 mod templates;
+mod typefaces;
 mod writers;

@@ -2,7 +2,7 @@
 //! ooxml-edit's refusals of a document's arguments): the slides asked for (all by default),
 //! measured for what `include` asks -- fit and collisions ([`crate::checks::facts`], `boxes`
 //! adding text boxes whose boxes overlap), each slide's problem and design facts (`facts`,
-//! `design`: [`slide_facts`]), its empty paragraphs between text (`layout`:
+//! `design`: [`slide_facts`], its text in faces typed off the theme among them), its empty paragraphs between text (`layout`:
 //! [`empty_paragraphs`]) and the validation delta with the problems now (`validate`), and on
 //! request its tightest spacings (`spacing`: [`spacing`]) and its text in low contrast
 //! (`contrast`: [`contrast`]) -- the facts kept per version by what was asked
@@ -202,6 +202,12 @@ fn measure(
     if has(CheckInclude::Facts) || has(CheckInclude::Design) {
         let found = slide_facts(deck, ids, call.measuring(), has(CheckInclude::Facts))
             .map_err(|e| ToolError::internal(e.to_string(), "check"))?;
+        if fonts_found(&found) > 0 {
+            data.insert(
+                "non_theme_fonts_note".into(),
+                Value::from(crate::checks::typefaces::NOTE),
+            );
+        }
         data.insert("facts".into(), Value::from(found));
     }
     if let Some(below) = asked.below {
@@ -286,6 +292,12 @@ fn summary(data: &Map<String, Value>, asked: &Asked<'_>) -> String {
         let n = found("contrast", "contrast_left_out");
         said.push_str(&format!(", {n} text(s) below {}:1 contrast", fixed6_trimmed(minimum)));
     }
+    if data.contains_key("non_theme_fonts_note") {
+        if let Some(Value::Array(slides)) = data.get("facts") {
+            let n = fonts_found(slides);
+            said.push_str(&format!(", {n} text(s) in faces off the theme"));
+        }
+    }
     if let Some(empty) = data
         .get("layout")
         .and_then(|l| l.get("empty_paragraphs"))
@@ -294,6 +306,19 @@ fn summary(data: &Map<String, Value>, asked: &Asked<'_>) -> String {
         said.push_str(&format!(", {} text(s) with empty paragraphs", empty.len()));
     }
     said
+}
+
+/// How many texts in faces off the theme the slides' facts list or leave out.
+fn fonts_found(slides: &[Value]) -> usize {
+    slides
+        .iter()
+        .map(|f| {
+            f.get("non_theme_fonts").and_then(Value::as_array).map_or(0, Vec::len)
+                + f.get("non_theme_fonts_left_out")
+                    .and_then(Value::as_u64)
+                    .map_or(0, |n| usize::try_from(n).unwrap_or(usize::MAX))
+        })
+        .sum()
 }
 
 /// ooxml-edit's refusals of a document's arguments on a deck, in its wrappers' order:

@@ -5,7 +5,8 @@
 //! placeholders and its collisions, in points and by shape id ([`deck_checks`]); its text
 //! below the application's minimum and its placeholders' size overrides (`text_facts`); the
 //! layout facts about the shapes the call touched (`layout`, judged by
-//! `ooxml_slides_layout::layout_facts`); the validation delta beside them; and a shape's fit
+//! `ooxml_slides_layout::layout_facts`) and their text in faces typed off the theme
+//! (`non_theme_fonts`, [`typefaces`]); the validation delta beside them; and a shape's fit
 //! as a reply states it ([`fit_json`], [`shape_fit`]).
 //!
 //! Must not: measure (`ooxml_slides_layout::checks` does) or change the deck.
@@ -36,6 +37,7 @@ pub use text_facts::smallest_drawn;
 use text_facts::{
     size_overrides, size_overrides_json, small_text_json, text_below, Holder, Names, SizeOverride, SmallText,
 };
+use typefaces::{typefaces, typefaces_json, Typed};
 
 const ALLOWANCE_NOTE: &str =
     "fits while needed > available: up to 'allowance' pt is the empty bottom of the last line, which draws no ink";
@@ -222,6 +224,8 @@ struct Measured {
     slack: Vec<RowSlack>,
     overrides: Vec<SizeOverride>,
     layout: Vec<LayoutFact>,
+    /// The text in typed faces of the shapes the call touched.
+    typed: Vec<Typed>,
 }
 
 /// What the checks ask of each slide: how the call measures, the application's minimum text
@@ -296,6 +300,13 @@ fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measure
         .filter(|a| slide_id_of(a) == Some(entry.id))
         .map(|a| a.split('/').next().unwrap_or_default().to_owned())
         .collect();
+    let typed = if on_slide.is_empty() {
+        Vec::new()
+    } else {
+        let mut found = typefaces(&slide, context.fonts(), &ids);
+        found.retain(|t| on_slide.contains(&t.shape));
+        found
+    };
     let layout = if on_slide.is_empty() || asked.layout_limit == 0 {
         Vec::new()
     } else {
@@ -312,6 +323,7 @@ fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measure
         slack,
         overrides,
         layout,
+        typed,
     })
 }
 
@@ -596,6 +608,7 @@ struct Facts {
     titles: Vec<Value>,
     slack: Vec<Value>,
     overrides: Vec<SizeOverride>,
+    typed: Vec<Typed>,
     /// The slide numbers written by reference whose slide is gone (`missing_slides`).
     gone: Vec<Value>,
     minimums: TextMinimums,
@@ -606,6 +619,7 @@ impl Facts {
         self.small.extend(measured.small.iter().cloned());
         self.titles.extend(measured.titles.iter().cloned());
         self.overrides.extend(measured.overrides.iter().cloned());
+        self.typed.extend(measured.typed.iter().cloned());
         let id = |path: &Vec<usize>| {
             measured
                 .ids
@@ -732,6 +746,14 @@ impl Facts {
             out.insert("overrides".into(), Value::from(size_overrides_json(&self.overrides)));
             out.insert("overrides_note".into(), Value::from(OVERRIDES_NOTE));
         }
+        if !self.typed.is_empty() {
+            let (listed, left_out) = typefaces_json(&self.typed, typefaces::PER_SLIDE);
+            out.insert("non_theme_fonts".into(), Value::from(listed));
+            if left_out > 0 {
+                out.insert("non_theme_fonts_left_out".into(), Value::from(left_out));
+            }
+            out.insert("non_theme_fonts_note".into(), Value::from(typefaces::NOTE));
+        }
         if !self.gone.is_empty() {
             out.insert("missing_slides".into(), Value::Array(self.gone));
             out.insert("missing_slides_note".into(), Value::from(MISSING_SLIDES_NOTE));
@@ -771,6 +793,7 @@ fn row_slack_json(shape: Value, table: &RowSlack) -> Value {
 mod charts;
 mod layout;
 mod text_facts;
+pub(crate) mod typefaces;
 
 #[cfg(test)]
 mod tests;

@@ -1,6 +1,8 @@
 //! Owns: `check`'s `facts` (pptx-agent 0.1's `slide_facts_json`): per slide, with
 //! `include: ["facts"]` its problem facts (0.1's `design.slide_facts`) -- the colours its
-//! shapes state that are not theme colours, with their shapes (`non_theme_colors`), and
+//! shapes state that are not theme colours, with their shapes (`non_theme_colors`), its
+//! text in faces the slide types off the theme (`non_theme_fonts`:
+//! [`crate::checks::typefaces`]), and
 //! the wrap margin of every title and of every text close to wrapping (`wrap_margins`) --
 //! and always its design facts in brief (0.1's `_compact_design`: the headline of each
 //! kind; `ppt_design_facts` has the detail).
@@ -9,6 +11,7 @@
 //! `ppt_design_facts` and the checks measure them).
 
 use crate::checks::slide_fits;
+use crate::checks::typefaces::{slide_typefaces, typefaces_json, PER_SLIDE};
 use crate::checks::Measuring;
 use crate::read::design_facts::whole_slide;
 use ooxml_base::pyfmt::round2;
@@ -34,6 +37,11 @@ pub fn slide_facts(
         facts.insert("slide".into(), Value::from(format!("s:{}", entry.id)));
         if problems {
             facts.insert("non_theme_colors".into(), non_theme_colours(&leaves));
+            let (fonts, left_out) = typefaces_json(&slide_typefaces(deck, entry), PER_SLIDE);
+            facts.insert("non_theme_fonts".into(), Value::from(fonts));
+            if left_out > 0 {
+                facts.insert("non_theme_fonts_left_out".into(), Value::from(left_out));
+            }
             let fits = slide_fits(deck, entry, measuring);
             let wrap: Vec<Value> = leaves
                 .iter()
