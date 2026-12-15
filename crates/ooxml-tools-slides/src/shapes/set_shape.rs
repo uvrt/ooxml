@@ -7,7 +7,8 @@
 //!
 //! An SVG picture's fill and line colour are PowerPoint's Graphics Fill and Outline: the
 //! picture recoloured ([`recolour`]). A `fill` that names an image blob is a picture fill
-//! (round 63, [`super::picture_fill`]).
+//! (round 63, [`super::picture_fill`]). A target that is a slide, layout or master sets its
+//! background ([`background`]).
 //!
 //! Must not: check the deck after the edit (the format's checks) or commit (its editor does).
 
@@ -36,6 +37,7 @@ use ooxml_xml::{Element, Name};
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
+mod background;
 mod recolour;
 
 /// The relationships namespace (`r:id`).
@@ -61,6 +63,8 @@ pub fn set_shape(args: &SetShape, call: &DeckCall<'_>) -> ToolResult<Value> {
         items: &args.items,
         pictures: call.pictures,
         images: &images,
+        tool: call.tool,
+        arguments: call.arguments,
     };
     let edited = match editor.run(&edit) {
         Ok(edited) => edited,
@@ -75,7 +79,16 @@ pub fn set_shape(args: &SetShape, call: &DeckCall<'_>) -> ToolResult<Value> {
             .unwrap_or_default()
     };
     let changed = strings("changed");
-    let mut done = Done::new(format!("Changed {} shape(s)", changed.len()));
+    let backgrounds = changed.iter().filter(|c| c.ends_with(" background")).count();
+    let summary = if backgrounds == 0 {
+        format!("Changed {} shape(s)", changed.len())
+    } else {
+        format!(
+            "Changed {} shape(s) and {backgrounds} background(s)",
+            changed.len() - backgrounds
+        )
+    };
+    let mut done = Done::new(summary);
     done.changed = changed;
     done.warnings = strings("warnings");
     done.data = Some(json!({ "boxes": edited.out.get("boxes").cloned().unwrap_or(Value::Null) }));
@@ -116,6 +129,9 @@ struct SetShapeEdit<'a> {
     pictures: PictureInputs<'a>,
     /// Each item's picture fill, where its `fill` names an image blob.
     images: &'a [Option<Arc<[u8]>>],
+    /// The call, for the way out of a background item's refusal.
+    tool: &'a str,
+    arguments: &'a Map<String, Value>,
 }
 
 impl DeckEdit for SetShapeEdit<'_> {
@@ -130,8 +146,25 @@ impl DeckEdit for SetShapeEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let mut changed = Vec::new();
         let mut warnings = Vec::new();
+        let mut shapes = Vec::new();
         for (index, item) in self.items.iter().enumerate() {
             let field = format!("items[{index}]");
+            if let Some(sheet) = background::sheet_target(working.deck(), &item.target, &format!("{field}.target"))? {
+                let label = format!("{} background", sheet.label);
+                let picture = self.images.get(index).is_some_and(Option::is_some);
+                let background = background::BackgroundItem {
+                    item,
+                    index,
+                    sheet,
+                    picture,
+                    tool: self.tool,
+                    arguments: self.arguments,
+                };
+                if background.apply(working, &mut warnings)? {
+                    changed.push(label);
+                }
+                continue;
+            }
             let found = shape_at(working.deck(), &item.target, &format!("{field}.target"))?;
             working.reads_shape(&found.part, &found.local);
             working.reads_design(&found.part);
@@ -145,10 +178,11 @@ impl DeckEdit for SetShapeEdit<'_> {
             }
             .apply(working, &mut warnings)?;
             changed.push(format!("{}.{}", found.sheet, found.local));
+            shapes.push(format!("{}.{}", found.sheet, found.local));
         }
         let deck = working.deck_now()?;
         let mut boxes = Map::new();
-        for address in changed.iter().take(BOXES) {
+        for address in shapes.iter().take(BOXES) {
             let found = shape_at(&deck, address, "items")?;
             let bounds = moving::placement(&deck, &found).as_ref().and_then(slide_bounds);
             boxes.insert(address.clone(), box_pt(bounds));

@@ -505,7 +505,7 @@ fn slide_options(deck: &Deck) -> Vec<String> {
 }
 
 /// The masters, then the layouts: key and name.
-fn templates(deck: &Deck) -> Vec<(String, String)> {
+pub(crate) fn templates(deck: &Deck) -> Vec<(String, String)> {
     let masters = deck.masters().unwrap_or_default();
     let layouts = deck.layouts().unwrap_or_default();
     masters

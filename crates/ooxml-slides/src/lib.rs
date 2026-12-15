@@ -39,6 +39,7 @@
 
 pub mod app;
 pub mod arrived_ids;
+pub mod background_change;
 pub mod comments;
 pub mod compare;
 pub mod copies;
