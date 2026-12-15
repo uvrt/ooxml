@@ -16,12 +16,9 @@ adds the OFL font files (below), and `[dev]` adds pytest.
 ## Example
 
 ```python
-from ooxml_common.dates import format_serial
 from ooxml_common.locales import EN_US
-from ooxml_common.numfmt import classify
 
-print(format_serial(46027, r"[$-413]d\ mmmm\ yyyy", EN_US))   # "5 januari 2026"
-print(classify("0.0%").kind)                                  # "percent"
+print(EN_US.decimal_separator, EN_US.date_order)   # ". mdy"
 ```
 
 ## What is in it, and what is not
@@ -49,19 +46,9 @@ dutch = Locale(decimal_separator=",", thousands_separator=".", date_order="dmy",
 
 The default is `EN_US`, fixed: never the machine's own locale, so the same file renders
 the same on any server, and the application passes each user's; what Office does in
-another locale is measured, and the caller builds it. Dates print in their format code
-(`ooxml_common.dates`): `[$-413]d\ mmmm\ yyyy` is `5 januari 2026` in any locale, a code
-without a language prefix takes the locale's language for its month names -- the
-locale standing for the viewer's interface language, whose own names an unprefixed code
-shows (`d mmm` is `5 janv` in French, without the prefixed `janv.`) -- and a `/` is
-printed as `/` -- Office shows the viewer's own date separator there, which `Locale` does
-not hold. Likewise a chart's `m/d/yy` (the built-in short date) is printed as written,
-where Office shows the viewer's short date (a known limit; see `ooxml_common.dates`).
-
-Whether a code shows a date at all is `ooxml_common.numfmt`'s answer, the one reading of a
-format code the libraries share: `classify("[$-th-TH]ว/ด/ปปปป").kind` is `"date"`,
-`classify("0;[Red]d").kind` is `"number"` (the first section decides; `section=1` asks the
-negative one's), each held to what Excel showed (`numfmt.MEASURED`).
+another locale is measured, and the caller builds it. Number format codes and dates
+written through them are the Rust core's (`crates/ooxml-numfmt`, held to what Excel and
+PowerPoint showed: its `tests/data`).
 
 ## Font files
 

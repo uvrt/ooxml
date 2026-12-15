@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 
 from ooxml_edit.tools import Tool
+from ooxml_edit.tools.hosted import tool_specs
 from ooxml_edit.tools.adapters import (anthropic_problems, openai_problems, openai_strict_schema,
                                        to_anthropic, to_openai_chat, to_openai_responses)
 from ooxml_edit.tools.schema import subset_problems
@@ -80,7 +81,14 @@ def from_golden(data: dict) -> Tool:
 @pytest.mark.parametrize("name", PORTED)
 def test_the_rust_export_equals_todays_definition_byte_for_byte(name):
     tool = {t.name: t for t in TOOLS}[name]
-    assert (GOLDEN / f"{name}.json").read_text(encoding="utf-8") == text(export(tool))
+    golden = json.loads((GOLDEN / f"{name}.json").read_text(encoding="utf-8"))
+    today = export(tool)
+    # The aliases are the host's to read (a hosted tool's definition holds none): the golden's
+    # are the host's export's.
+    host = next(spec for spec in tool_specs("docx") if spec["name"] == name)
+    assert golden.pop("aliases") == host["aliases"]
+    today.pop("aliases")
+    assert text(golden) == text(today)
 
 
 @pytest.mark.parametrize("name", PORTED)
@@ -139,7 +147,8 @@ def outcome(tool: Tool, arguments, kind: str | None) -> dict:
 
 
 def test_the_calls_golden_is_todays_dispatcher():
-    tools = {t.name: t for t in TOOLS}
+    tools = {name: from_golden(json.loads((GOLDEN / f"{name}.json").read_text(encoding="utf-8")))
+             for name in PORTED}
     cases = json.loads((GOLDEN / "calls.json").read_text(encoding="utf-8"))
     assert len(cases) >= 30
     for case in cases:

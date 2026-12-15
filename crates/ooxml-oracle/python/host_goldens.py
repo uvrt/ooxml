@@ -701,9 +701,7 @@ def _built(kind: str, given: dict) -> Any:
 
         return dataclasses.replace(EN_US, **given)
     if kind == "numbers":
-        from ooxml_edit.tools.numbers import NumberRules
-
-        return NumberRules(**{k: tuple(v) if isinstance(v, list) else v for k, v in given.items()})
+        return given                    # (a mapping of the host's fields, as the toolbox takes it)
     if kind == "font_dirs" and given and isinstance(given[0], dict):
         return [made_folder(folder) for folder in given]
     if kind in ("roles", "strict_first", "font_dirs"):

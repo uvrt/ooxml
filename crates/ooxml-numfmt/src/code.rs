@@ -1,7 +1,7 @@
 //! Owns: a format code read as Excel reads it -- its `;` sections, each section's tokens
 //! (dates, times, digits, quoted and escaped text, brackets, locales), whether an `m` is a
-//! month or minutes, and what a section shows ([`classify`]) -- equal to ooxml-common's
-//! `numfmt.py`.
+//! month or minutes, and what a section shows ([`classify`]) -- as Excel read every code in
+//! `tests/data/measured-codes.json`.
 //!
 //! Must not: write a number (a chart's rules are `ooxml-chart`'s; Excel's are the sheets
 //! phase's).

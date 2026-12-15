@@ -192,6 +192,12 @@ OBSERVATIONS: dict[str, dict] = {
         "readers": ["crates/ooxml-word-layout/src/hidden.rs",
                     "crates/ooxml-oracle/tests/integration/word_observed/hidden.rs"],
     },
+    "missing-face-word.json": {
+        "probe": "crates/ooxml-oracle/word/probes/missing_face_probe.py",
+        "readers": ["crates/ooxml-fonts/src/substitutes.rs",
+                    "crates/ooxml-word-layout/src/paint/symbol_text.rs",
+                    "crates/ooxml-oracle/tests/integration/word_observed/missing_face.rs"],
+    },
     "strict-sizes-word.json": {
         "probe": "crates/ooxml-oracle/word/probes/strict_sizes_probe.py",
         "readers": ["crates/ooxml-word-model/src/xmlread.rs"],

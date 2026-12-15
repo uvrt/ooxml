@@ -22,14 +22,14 @@ value itself.
 **Made in Python.**  :meth:`Dataset.from_records` makes one of a list of mappings (or of
 tuples, with ``columns``) and labels its columns: ``types={"when": "date"}``.  A Python
 ``date``, ``datetime`` or ``time`` is a value as it is: a tool that places it writes it in
-the session's locale (:func:`.sources.label`), and a format library reads it as a date
+the session's locale (the Rust host writes it), and a format library reads it as a date
 without a label.  ISO 8601 text (``"2026-03-01"``) stays text until its column is
 labelled ``date`` (or ``datetime``, ``time``): a column of codes that happen to look like
 dates is not read as dates on its own.  A labelled column's ISO text is placed as the
-date it names is (:meth:`.sources.Rows.label`).
+date it names is.
 
 **Its source.**  A dataset records the document it was derived from and that document's
-version (:attr:`DocumentEntry.version`) after the call that defined it.  It outlives
+version (as the host reports it) after the call that defined it.  It outlives
 ``close_document``.  It is never refreshed: when its source changes, it is marked
 :attr:`~DatasetEntry.stale`, and a call that names it gets a warning saying so.
 
@@ -64,18 +64,11 @@ changed them, never checked to be current), ``invalidated`` (an input changed si
 the file asks for a full recalculation) or ``absent`` (no cached value), and how many
 refer to another file (``external``: they can be stale without any local change).  The
 tool layer carries the counts where it says where values came from
-(:meth:`Rows.describe <.sources.Rows.describe>`) and reads only ``invalidated``.
+and reads only ``invalidated``.
 
 Datasets are session state, not document content: undo never removes one, defining one is
 not an undo step, and a reading call may define one.  A call that fails defines none; a
 batch defines its ops' datasets only if every op succeeds.
-
-**A run of its rows.**  ``d:by_region/#9:#16`` names rows 9 to 16 (from 1, the last
-included), ``d:by_region/#9:`` row 9 to the last, ``d:by_region/#9`` one row: what a tool
-that takes a source places (:meth:`Call.source <.dispatch.Call.source>`), each value with
-its own sources, as the format libraries' ``t:`` addresses write a row by position.  A
-range given the other way round (``#16:#9``) is the same rows; a row past the last is
-refused, never cut (:func:`row_range`, :meth:`Dataset.row_slice`).
 
 **Limits.**  ``Limits.max_datasets`` per session (defining an id that exists replaces it,
 which needs no room) and ``Limits.max_dataset_cells`` (rows times columns) per dataset;
@@ -90,7 +83,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Callable, Iterable, Mapping, Sequence
+from typing import Any, Iterable, Mapping, Sequence
 
 from .results import ToolError
 from ..errors import ArgumentError
@@ -102,10 +95,6 @@ DATASET_PREFIX = "d:"
 #: A dataset's id: a letter or ``_`` first, then letters, digits, ``_``, ``.`` and ``-``;
 #: at most 64 characters.  Case counts.
 DATASET_ID = re.compile(r"^[A-Za-z_][A-Za-z0-9_.\-]{0,63}$")
-
-#: What may follow a dataset's id to name a run of its rows: ``/#9:#16``, ``/#9:``, ``/#9``.
-_ROW_RANGE = re.compile(r"^/#([1-9][0-9]{0,6})(?:(:)(?:#([1-9][0-9]{0,6}))?)?$")
-
 
 #: The column type labels a dataset may carry -- what the format libraries read: ``number``, ``percent`` (a fraction, 0.25 for 25%),
 #: ``date``, ``time`` and ``datetime`` (a Python ``date``/``time``/``datetime``, or ISO
@@ -136,34 +125,6 @@ def dataset_id(address: str) -> str | None:
     return body[:min(ends)] if ends else body
 
 
-def row_range(address: str) -> tuple[str, int, int | None] | None:
-    """The id and the rows a run of a dataset's rows names: ``("by_region", 9, 16)`` of
-    ``d:by_region/#9:#16`` (from 1, the last included; given the other way round, the same),
-    ``("by_region", 9, None)`` of ``d:by_region/#9:`` (to the last row), ``("by_region",
-    9, 9)`` of ``d:by_region/#9``.  ``None`` for anything else -- a whole dataset, a
-    column, a row by key."""
-    id = dataset_id(address)
-    if id is None:
-        return None
-    match = _ROW_RANGE.match(address[len(DATASET_PREFIX) + len(id):])
-    if match is None:
-        return None
-    first = int(match.group(1))
-    if match.group(2) is None:
-        return id, first, first
-    if match.group(3) is None:
-        return id, first, None
-    last = int(match.group(3))
-    return id, min(first, last), max(first, last)
-
-
-def rows_text(first: int, last: int | None) -> str:
-    """A run of rows as an address writes it after an id: ``/#9:#16``, ``/#9:``, ``/#9``."""
-    if last is None:
-        return f"/#{first}:"
-    return f"/#{first}" if first == last else f"/#{first}:#{last}"
-
-
 def check_dataset_id(id: str, *, field: str | None = "id") -> str:
     """``id`` without a ``d:`` (given or not), or ``invalid_arguments``."""
     if isinstance(id, str) and id.startswith(DATASET_PREFIX):
@@ -181,7 +142,7 @@ class Dataset:
     ``rows`` are tuples in column order (a mapping per row is taken too, read by column
     name); a value is ``None``, a bool, a number, a string or a Python ``date``,
     ``datetime`` or ``time`` -- the producer's own types, which the tool layer reads only
-    to write them as text (:func:`.sources.label`).  ``sources``, when given, has a tuple per row with a
+    to write them as text.  ``sources``, when given, has a tuple per row with a
     tuple per column of opaque strings: where the value came from.  ``keys``: how many
     leading columns name a row.  ``types``: a label per column (``None`` for unlabelled;
     :data:`TYPE_LABELS` are the ones the format libraries read).  ``detail``: anything else
@@ -494,28 +455,6 @@ def _strings(cell: Any) -> Sequence[str]:
     return values
 
 
-#: The most columns ``describe`` names per dataset (:meth:`DatasetEntry.brief`), and the
-#: most datasets it lists, the latest defined (:func:`briefs`).
-BRIEF_COLUMNS = 20
-BRIEF_DATASETS = 20
-
-
-def briefs(entries: Iterable["DatasetEntry"],
-           stale: Callable[["DatasetEntry"], bool] | None = None) -> dict[str, Any]:
-    """``describe``'s ``datasets`` (and ``more_datasets``, the earlier ones not listed) of
-    ``entries`` in the order defined: the latest :data:`BRIEF_DATASETS`, each
-    :meth:`DatasetEntry.brief` (``stale(entry)`` its staleness when given).  Empty when
-    there are none."""
-    entries = list(entries)
-    if not entries:
-        return {}
-    data: dict[str, Any] = {"datasets": [
-        e.brief(stale=None if stale is None else stale(e)) for e in entries[-BRIEF_DATASETS:]]}
-    if len(entries) > BRIEF_DATASETS:
-        data["more_datasets"] = len(entries) - BRIEF_DATASETS
-    return data
-
-
 class DatasetEntry:
     """A dataset in a session: the :class:`Dataset`, its id, and where it came from.
 
@@ -545,7 +484,7 @@ class DatasetEntry:
         self.name = name
         self.version = version
         self.defined_at = defined_at
-        #: The source's :class:`~.session.DocumentEntry` while it is open, else ``None``.
+        #: The source document's entry while it is open, else ``None``.
         self._source = source
         #: Whether it is stale for good: closed while stale, or born stale.
         self._stale = stale
@@ -615,38 +554,6 @@ class DatasetEntry:
         return DatasetEntry(id, dataset, doc=self.doc, kind=self.kind, name=self.name,
                             version=self.version, source=self._source, stale=self._stale,
                             defined_at=defined_at, origin=self.address, also=self.also)
-
-    def brief(self, *, stale: bool | None = None) -> dict[str, Any]:
-        """What ``describe`` lists of it: id, columns (the first :data:`BRIEF_COLUMNS`, the
-        rest counted in ``more_columns``), the type labels it has (``types``, by column),
-        row count, and ``from``: ``d3/t:sales`` (a document's address), ``d:by_region``
-        (a dataset), ``d3`` (a document, no address said) or ``application`` (kept by the
-        application, not by a call).  ``stale`` and ``closed`` only when true.  Never its
-        values.  ``stale``: as known to the caller (a dataset a running call defined has no
-        version yet), else :attr:`stale`."""
-        columns = list(self.dataset.columns)
-        data: dict[str, Any] = {"id": self.address, "columns": columns[:BRIEF_COLUMNS]}
-        if len(columns) > BRIEF_COLUMNS:
-            data["more_columns"] = len(columns) - BRIEF_COLUMNS
-        types = {name: label for name, label in zip(data["columns"], self.dataset.types or ())
-                 if label is not None}
-        if types:
-            data["types"] = types
-        data["rows"] = len(self.dataset.rows)
-        origin = self.origin
-        if origin is not None and self.doc is not None and not origin.startswith(
-                DATASET_PREFIX):
-            origin = f"{self.doc}/{origin}"
-        if origin is None:
-            origin = self.doc if self.doc is not None else (
-                "application" if self.defined_at is None else None)
-        if origin is not None:
-            data["from"] = origin
-        if self.stale if stale is None else stale:
-            data["stale"] = True
-        if self.closed:
-            data["closed"] = True
-        return data
 
     def describe(self) -> dict[str, Any]:
         """What a result says about it: never its values."""

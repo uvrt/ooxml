@@ -1,26 +1,27 @@
-"""The shared tools: one definition each, a handler per document kind.
+"""The shared tools: one definition each, for every document kind.
 
-Tools S1-S13 of the tool layer do the same job for a deck and a document -- open, save,
-undo, describe, find, replace, render, check, charts, SmartArt, properties -- so each has
-**one** canonical definition here, and each format library adds its handler for its own kind::
+Tools S1-S13 of the tool layer do the same job for a deck, a document and a workbook -- open,
+save, undo, describe, find, replace, render, check, charts, SmartArt, properties -- so each has
+**one** canonical definition here (:data:`SPECS`).  Every call of one runs on the Rust host
+(:mod:`.hosted`), which holds the documents; a format library offers the tool for its kind
+with the host's handler::
 
     from ooxml_edit.tools import shared
+    from ooxml_edit.tools.hosted import on_host
 
-    @shared.handler("render", kind="pptx")
-    def render(call, doc, slides=None, pages=None, width=None):
-        ...
-
-    TOOLS = [render, ..., *shared.SESSION_TOOLS]
+    TOOLS = [shared.handler("render", kind="pptx")(on_host), ..., *shared.SESSION_TOOLS]
 
 The toolbox merges same-named tools whose definitions are identical into one tool with a
 handler per kind (and refuses two different definitions under one name), so a deck library
-and a document library loaded together give the model one ``render``.
+and a document library loaded together give the model one ``render``.  The definitions are
+the host's specs of these tools byte for byte (docx-agent's ``test_shared_tool_specs`` holds
+them so).
 
-``batch`` runs other calls as one (see :mod:`.dispatch`); it is never sent strict, because
-its ops' arguments are free-form objects, and the dispatcher validates each op against its
-own tool instead.  ``read_batch`` (:data:`READ_BATCH`, round 32) runs reading calls the same
-way, each answered as if alone; it is a reader's (``review``), changes nothing, and a library
-lists it in its tools itself.
+``batch`` runs other calls as one; it is never sent strict, because its ops' arguments are
+free-form objects, and the host validates each op against its own tool instead.
+``read_batch`` (:data:`READ_BATCH`, round 32) runs reading calls the same way, each answered
+as if alone; it is a reader's (``review``), changes nothing, and a library lists it in its
+tools itself.
 
 How a call finds its handler:
 
@@ -33,10 +34,9 @@ How a call finds its handler:
   datasets and exports);
 * ``edit_chart`` also reads (``action: "read"``): that call runs as a reading one
   (``Tool.reads``), with no undo step and no checks;
-* ``open_document``, ``close_document``, ``undo`` and ``read_blob``
-  (an input's text, a page at a time) work the same for every kind, and their handlers
-  are here, in :data:`SESSION_TOOLS`.  Both libraries list the same objects; the toolbox
-  keeps one.
+* ``open_document``, ``close_document``, ``undo``, ``batch`` and ``read_blob``
+  (an input's text, a page at a time) work the same for every kind: one tool each, in
+  :data:`SESSION_TOOLS`.  Every library lists the same objects; the toolbox keeps one.
 
 A parameter that applies to one format says so in its description (``slides`` for decks,
 ``pages`` and ``range`` for documents, ``find_text``'s ``range`` for workbooks too: a sheet,
@@ -59,17 +59,14 @@ library answers a call for it ``invalid_arguments`` with the kinds it has.
 
 from __future__ import annotations
 
-import datetime as dt
-import functools
-import inspect
 from typing import Any, Callable, Mapping
 
-from .. import dates, provenance
-from . import numbers, scales, sources
-from .datasets import briefs
+from .hosted import on_host
 from .registry import (ANY_ROLE, CORE, EDIT, RESOLVE, REVIEW, AliasWhen, Param, Tool, ToolGroup, array,
                        boolean, build_schema, free_object, integer, number, obj, string)
-from .results import Result, ToolError, page_text
+
+#: What a scale's ``show`` takes: the value as written, or its step's label (round 38).
+SCALE_SHOW = ("value", "label")
 
 #: ``edit_chart``'s chart types for ``add``.
 CHART_TYPES = ("column", "stacked_column", "bar", "stacked_bar", "line", "pie", "scatter",
@@ -138,14 +135,12 @@ class Spec:
                  datasets: tuple[str, ...] = (),
                  sources: tuple[str, ...] = (), facts: tuple[str, ...] = (),
                  reads: Callable[[Mapping[str, Any]], bool] | None = None,
-                 wrap: Callable[[Callable[..., Any]], Callable[..., Any]] | None = None,
                  aliases: Mapping[str, Any] | None = None, role: str | None = None,
                  action_roles: Mapping[str, str] | None = None,
                  kind_fields: Mapping[str, tuple[str, ...]] | None = None,
                  kind_values: Mapping[str, Mapping[str, tuple[str, ...]]] | None = None,
                  kind_descriptions: Mapping[str, Mapping[str, str]] | None = None,
                  kind_neutral: Mapping[str, tuple[Any, ...]] | None = None,
-                 value_reads: Callable[[Mapping[str, Any]], bool] | None = None,
                  defaults: Mapping[str, Any] | None = None) -> None:
         self.name = name
         self.description = description
@@ -189,17 +184,10 @@ class Spec:
         if unknown:
             raise ValueError(f"{name}: kind_fields, kind_values or kind_descriptions name "
                              f"{sorted(unknown)}; kinds are {KINDS}")
-        #: What every kind's handler runs inside: the shared part of a tool's work (taking
-        #: ``edit_chart``'s rows from a source), done once here for every library.
-        self.wrap = wrap
-        #: :attr:`~.registry.Tool.value_reads`.
-        self.value_reads = value_reads
         #: :attr:`~.registry.Tool.defaults` (round 50).
         self.defaults = dict(defaults or {})
 
     def make(self, handlers: Mapping[str | None, Callable[..., Any]]) -> Tool:
-        if self.wrap is not None:
-            handlers = {kind: self.wrap(fn) for kind, fn in handlers.items()}
         return Tool(name=self.name, description=self.description,
                     schema=build_schema(self.params), handlers=dict(handlers),
                     group=self.group, mutates=self.mutates, documents=self.documents,
@@ -211,7 +199,7 @@ class Spec:
                     aliases=self.aliases, role=self.role, action_roles=self.action_roles,
                     kind_fields=self.kind_fields, kind_values=self.kind_values,
                     kind_descriptions=self.kind_descriptions, kind_neutral=self.kind_neutral,
-                    value_reads=self.value_reads, defaults=self.defaults)
+                    defaults=self.defaults)
 
     @property
     def schema(self) -> dict[str, Any]:
@@ -241,7 +229,7 @@ _COPIES = array(obj({"blocks": string("The copy's block or span."),
 
 
 def _scale(description: str, *, optional: bool, described: bool) -> Param:
-    """A scale (round 36, R31; :mod:`.scales`): ``style_by_value``'s, its steps' fields
+    """A scale (round 36, R31; the Rust host applies it): ``style_by_value``'s, its steps' fields
     described; ``check``'s the same object, described once (a core tool: its words are paid
     for in every request)."""
 
@@ -268,7 +256,7 @@ def _scale(description: str, *, optional: bool, described: bool) -> Param:
                 # Round 38: the text shows its step's label, its value kept (scales notes).
                 "show": string(say("label: the text becomes its step's label, the value kept; "
                                    "check flags labels not their value's."),
-                               enum=list(scales.SHOW), optional=True)},
+                               enum=list(SCALE_SHOW), optional=True)},
                description, optional=optional)
 
 
@@ -335,10 +323,10 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
                            "(documents): a text copy.",
                            enum=["pptx", "potx", "docx", "dotx", "xlsx", "xlsm", "xltx",
                                  "markdown", "outline"]),
-          # Round 16, F11: a kind whose handler takes no clean refuses it (_with_clean).
+          # Round 16, F11: a document's alone (kind_fields).
           "clean": boolean("Documents: strip what Word never draws (orphaned parts, "
                            "rsids, web divs, template link). Default false.", optional=True)},
-         batchable=False, role=ANY_ROLE, wrap=lambda fn: _with_clean(fn),
+         batchable=False, role=ANY_ROLE,
          # Round 23: a document's alone (another kind's handler refuses clean: true).
          kind_fields={"clean": ("docx",)}),
     # S4 (list_documents went post-T4: the application names the documents and inputs)
@@ -378,7 +366,6 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
           "max_tokens": integer("Workbooks: the reply's token target; default 3000, at most 60000 (every "
                                 "region and column, if it fits).", minimum=1000, maximum=60000,
                                 optional=True)},
-         wrap=lambda fn: _with_datasets(fn),
          kind_fields={"max_tokens": ("xlsx",)}),
     # S6
     Spec("find_text",
@@ -449,7 +436,6 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
                           "the result says so. Default false.", optional=True)},
          # Round 35, R20: in read_batch too, its images in the reply within its budget.
          batchable=False, read_batchable=True, refs=("slides[]",),
-         wrap=lambda fn: _with_taken(fn, "render", ("range",), dropped=("fast",)),
          # Round 39: fast where a renderer has cheaper pixels (documents' pages); a deck's
          # slides cost a fifth of a page each already.
          kind_fields={"slides": _SLIDES, "pages": _PAGES, "range": ("docx",), "fast": ("docx",)}),
@@ -476,8 +462,7 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
           "contrast": number("Also text below this contrast ratio with what is behind it; "
                              "4.5 is WCAG's.", minimum=1, maximum=21, optional=True),
           # F8 (round 16): a document's layout facts (include layout) measure text against
-          # these two; either asks for them.  A kind whose handler takes neither refuses them
-          # (_with_layout_options).
+          # these two; either asks for them.
           "min_size": number("Documents: also text below this, pt.", minimum=1,
                              maximum=400, optional=True),
           "styles": array(string(), "Documents: the allowed paragraph and table styles; "
@@ -485,18 +470,9 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
           # Round 35, R18 and R19: some blocks' facts; copies against their reference.
           "range": _BLOCK_RANGES,
           "copies": _COPIES,
-          # Round 36, R31: values styled by a scale's steps or not (scales.with_scale).
+          # Round 36, R31: values styled by a scale's steps or not.
           "scale": _CHECK_SCALE},
          refs=("slides[]",), documents=("doc", "copies[].reference.doc"),
-         wrap=lambda fn: scales.with_scale(numbers.with_numbers(
-             _with_layout_options(_with_taken(fn, "check", ("range", "copies"))),
-             scope=("slides", "pages", "range"),
-             asks=("boxes", "spacing", "contrast", "min_size", "styles", "copies")),
-             scope=("slides", "pages", "range"),
-             asks=("boxes", "spacing", "contrast", "min_size", "styles", "copies")),
-         # Round 36, R28: numbers in text no value holds, against every open workbook.
-         value_reads=lambda arguments: (numbers.INCLUDE in (arguments.get("include") or ())
-                                        or scales.reads_values(arguments)),
          # Round 23, V3: each library's toolbox is sent only its kind's parameters; a call
          # that passes another's still gets that handler's refusal (kept, as before).
          # contrast is both's since W-facts WF1 (the Rust core measures a document's).
@@ -607,7 +583,7 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
                            "gap.",
                            enum=list(BLANKS), optional=True)},
          group=MISC, mutates=True, refs=("target",), sources=("from",),
-         reads=_reading_action, wrap=lambda fn: _chart_rows(fn),
+         reads=_reading_action,
          action_roles={"read": REVIEW},
          aliases={"slide": AliasWhen("target", "action", "add"), "from_columns": "columns", "colours": "colors"}),
     # S12
@@ -643,17 +619,16 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
          group=MISC, mutates=True,
          kind_fields={"clear": ("pptx",), "custom": ("xlsx",), "refresh_pivots": ("xlsx",),
                       "pivots": ("xlsx",)}),
-    # Round 36, R31: values styled by a scale given once (scales.apply in each kind's
-    # handler); preview reads.  Strict where the limits leave room (a library lists it last).
-    Spec(scales.TOOL,
+    # Round 36, R31: values styled by a scale given once (on the host;
+    # every kind); preview reads.  Strict where the limits leave room (a library lists it last).
+    Spec("style_by_value",
          "Style values by a scale given once: each target's value picks its step, whose fill "
          "and text colour it gets (documents: a character style per step, cell shading; decks: "
          "direct). check with scale finds values styled wrong.",
          {"doc": _DOC,
           "scale": _SCALE,
           "preview": boolean("Report each value's step, change nothing.", optional=True)},
-         group=MISC, mutates=True, reads=lambda arguments: bool(arguments.get("preview")),
-         value_reads=scales.reads_values),
+         group=MISC, mutates=True, reads=lambda arguments: bool(arguments.get("preview"))),
     # S15
     Spec("read_blob",
          "Read a text input blob (CSV, Markdown, plain text, JSON) a page at a time. Open "
@@ -684,579 +659,6 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
          documents=_no_documents, strict=False, batchable=False, composite=True),
 ]}
 
-# -- edit_chart's rows from a source ------------------------------------------------------------
-
-#: The ``edit_chart`` actions that take ``from``.
-FROM_ACTIONS = ("add", "set_values", "add_series")
-
-
-def _with_clean(handler: Callable[..., Any]) -> Callable[..., Any]:
-    """``save_document``'s handler for a kind, ``clean`` handed on only to a handler that
-    takes it (docx-agent's, round 16, F11).  Another kind's refuses ``clean: true`` --
-    ``invalid_arguments`` naming the field -- and never sees ``clean: false``, so a library
-    that predates the argument keeps working unchanged."""
-    takes = "clean" in inspect.signature(handler).parameters
-
-    @functools.wraps(handler)
-    def run(call: Any, **arguments: Any) -> Any:
-        if not takes and arguments.pop("clean", None):
-            raise ToolError("invalid_arguments", "clean is for documents (docx, dotx); this "
-                            "file is saved as it is: leave clean out", field="clean")
-        return handler(call, **arguments)
-
-    return run
-
-
-def _with_layout_options(handler: Callable[..., Any]) -> Callable[..., Any]:
-    """``check``'s handler for a kind, ``min_size`` and ``styles`` -- a document's layout
-    facts' measures (round 16, F8) -- handed on only to a handler that takes them
-    (docx-agent's).  Another kind's refuses either when given (``invalid_arguments`` naming
-    the field) and never sees them left out, so a library that predates them keeps
-    working unchanged."""
-    takes = set(inspect.signature(handler).parameters)
-
-    @functools.wraps(handler)
-    def run(call: Any, **arguments: Any) -> Any:
-        for name in ("min_size", "styles"):
-            if name not in takes and arguments.pop(name, None) is not None:
-                raise ToolError("invalid_arguments", f"{name} measures a document's layout "
-                                "(docx, include layout); leave it out here", field=name)
-        return handler(call, **arguments)
-
-    return run
-
-
-def _with_taken(handler: Callable[..., Any], name: str,
-                fields: tuple[str, ...], dropped: tuple[str, ...] = ()) -> Callable[..., Any]:
-    """A kind's handler, ``fields`` handed on only when it takes them (round 35: ``range``
-    and ``copies``, docx-agent's).  Another kind's refuses one given -- ``invalid_arguments``
-    naming it, the way out said -- and never sees it left out, so a library that predates
-    them keeps working unchanged.  ``dropped``: fields a handler that does not take them
-    does without, unrefused -- a wish it may grant (round 39: ``fast``; the exact image
-    answers it)."""
-    takes = set(inspect.signature(handler).parameters)
-
-    @functools.wraps(handler)
-    def run(call: Any, **arguments: Any) -> Any:
-        for field in dropped:
-            if field not in takes:
-                arguments.pop(field, None)
-        for field in fields:
-            if field not in takes and arguments.pop(field, None) is not None:
-                raise ToolError("invalid_arguments", f"{name} {field} names a document's "
-                                "blocks (docx); leave it out here"
-                                + (": pages or slides say what to draw"
-                                   if name == "render" else ""), field=field)
-        return handler(call, **arguments)
-
-    return run
-
-
-def _with_datasets(handler: Callable[..., Any]) -> Callable[..., Any]:
-    """``describe``'s handler for a kind, its result listing the session's datasets.
-
-    Datasets are the session's, not a document's: ``describe`` of any document lists them
-    all (:func:`.datasets.briefs`), those an earlier op of a ``batch`` defined too -- so a
-    figure placed from ``d:<id>`` is seen to have a source.  Each is its id, columns, type
-    labels, row count and where it came from; never its values.  No key without any."""
-
-    @functools.wraps(handler)
-    def run(call: Any, **arguments: Any) -> Any:
-        returned = handler(call, **arguments)
-        data = returned.data if isinstance(returned, Result) else returned
-        if isinstance(data, dict):
-            context = call.context
-            entries = {entry.id: entry for entry in call.session.dataset_entries()}
-            for id, entry in context.datasets.items():
-                entries.pop(id, None)
-                entries[id] = entry
-            data.update(briefs(entries.values(), stale=lambda entry: context.pending_stale(
-                entry) if context.datasets.get(entry.id) is entry else entry.stale))
-        return returned
-
-    return run
-
-
-def _chart_rows(handler: Callable[..., Any]) -> Callable[..., Any]:
-    """``edit_chart``'s handler for a kind, taking ``from`` and ``columns`` for it.
-
-    With ``from`` (a dataset ``d:<id>``, or a table of an open document, ``t:<name>``;
-    :mod:`.sources`) the categories and series come from the source's columns by name:
-    ``columns`` is the category column (a scatter chart's x values), then a column per
-    series (``add``), or one, the values (``set_values``, ``add_series``, matched to the
-    chart's categories by label).  Without ``columns``, ``add`` takes every column, the first
-    as the categories, and the others take a source of just two columns.  The kind's handler
-    gets literal ``categories``, ``data`` and ``values``, as if the model had written them,
-    and never sees ``from``.
-    Its result gets ``from``: the source, its document and version, and per category and
-    series column the rows placed (from 1, as runs) and their sources, merged.  A series
-    value that is not a number is refused, naming its cell: text is never converted.
-    A blank cell (nothing, or only spaces) is a blank point (``None``), and the result's
-    ``blank_points`` say per series how many and in which rows of the source, never a
-    value; a blank category or scatter x value is still refused.
-
-    ``blanks`` (``gap``, ``zero``, ``span``: :data:`BLANKS`) on an action that gives values
-    (:data:`BLANKS_ACTIONS`), with ``from`` or without, sets how the chart draws its blank
-    points (``c:dispBlanksAs``) once the kind's handler has run, in the same undo step: the
-    chart is the one the handler used (it notes it in :mod:`ooxml_edit.provenance`), and the
-    result's ``blanks`` says it.  The handler never sees ``blanks``.
-
-    The placement is also kept in the saved document, in the call's undo step: its
-    :mod:`ooxml_edit.provenance` record goes into the chart part (the handler notes the chart
-    it used) and to the format's
-    :attr:`~.session.DocumentFormat.store_provenance`, with the chart's address -- for
-    ``add`` the last of the result's ``created``, else the first of its ``changed`` (else
-    ``target``).  ``add`` replaces the chart's record; ``set_values`` replaces its
-    categories and that series' entry, and ``add_series`` that series' entry, keeping the
-    others (an entry from another source names its own).  An edit without ``from`` keeps
-    the record true or drops what it no longer says (:data:`RECORD_ACTIONS`).
-    ``action: "read"`` returns the chart part's record as ``from``, when it has one."""
-
-    @functools.wraps(handler)
-    def run(call: Any, **arguments: Any) -> Any:
-        blanks = arguments.pop("blanks", None)
-        if blanks is None:
-            return placed(call, **arguments)
-        if arguments.get("action") not in BLANKS_ACTIONS:
-            raise ToolError("invalid_arguments", f"blanks is for {', '.join(BLANKS_ACTIONS)}: "
-                            f"how the values' blank points draw; {arguments.get('action')} "
-                            "gives no values", field="blanks", valid_options=list(BLANKS_ACTIONS))
-        with provenance.watch() as used:
-            returned = placed(call, **arguments)
-        return _set_blanks(returned, used, blanks)
-
-    def placed(call: Any, **arguments: Any) -> Any:
-        # Round 31 (R5e): an empty columns or date_format, as a strict decoder writes every
-        # optional field, asks for nothing: left out, with a warning, not refused.  (An
-        # empty from is the dispatcher's to refuse, as every source is: not a source.)
-        for name in ("columns", "date_format"):
-            if name in arguments and arguments[name] in ("", []):
-                del arguments[name]
-                call.warn(f"{name} ignored: it is empty")
-        source = arguments.pop("from", None)
-        columns = arguments.pop("columns", None)
-        date_format = arguments.pop("date_format", None)
-        if source is None:
-            if columns is not None:
-                raise ToolError("invalid_arguments", "columns name the columns of from; "
-                                "give from too, or the values in data", field="columns")
-            if date_format is not None:
-                raise ToolError("invalid_arguments", "date_format is for the dates of add "
-                                "from; give the categories as text in categories instead",
-                                field="date_format")
-            if arguments.get("action") == "read":
-                return _read_record(handler, call, arguments)
-            if arguments.get("action") in RECORD_ACTIONS:
-                return _edit_record(handler, call, arguments)
-            return handler(call, **arguments)
-        return _from_rows(handler, call, source, columns, arguments, date_format)
-
-    return run
-
-
-def _set_blanks(returned: Any, used: list[Any], blanks: str) -> Any:
-    """``blanks`` set on the one chart the call used, after the format's handler made or
-    changed it (in the call's undo step, as its record is kept), and in the result."""
-    result = returned if isinstance(returned, Result) else Result(data=returned)
-    if not result.ok:
-        return returned
-    charts = {holder.key: holder.target for holder in used if holder.target is not None}
-    if len(charts) != 1:
-        raise ToolError("internal", f"blanks: the call used {len(charts)} charts, not one")
-    chart = next(iter(charts.values()))
-    chart.set_blanks(blanks)
-    if isinstance(result.data, dict):
-        result.data["blanks"] = chart.blanks
-    return result
-
-
-def _read_record(handler: Callable[..., Any], call: Any, arguments: dict[str, Any]) -> Any:
-    """``action: "read"`` with the record kept in the chart's part, as ``from``."""
-    with provenance.watch() as used:
-        returned = handler(call, **arguments)
-    data = returned.data if isinstance(returned, Result) else returned
-    if len(used) == 1 and isinstance(data, dict) and "from" not in data:
-        found = used[0].read()
-        if found is not None:
-            data["from"] = found
-    return returned
-
-
-def _from_rows(handler: Callable[..., Any], call: Any, source: str, columns: Any,
-               arguments: dict[str, Any], date_format: str | None = None) -> Result:
-    action = arguments.get("action")
-    if action not in FROM_ACTIONS:
-        raise ToolError("invalid_arguments", f"{action} takes no from; from is for "
-                        f"{', '.join(FROM_ACTIONS)}", field="from",
-                        valid_options=list(FROM_ACTIONS))
-    if date_format is not None:
-        if action != "add":
-            raise ToolError("invalid_arguments", "date_format is for add: it sets how a new "
-                            "chart's category dates are shown; set_values and add_series "
-                            "match the chart's categories as they are", field="date_format")
-        if arguments.get("chart_type") in ("scatter", "bubble"):
-            raise ToolError("invalid_arguments", "date_format is for category dates; a "
-                            f"{arguments['chart_type']} chart's x values are numbers",
-                            field="date_format")
-        sources.date_pattern(date_format, call.locale)
-    for name in ("categories", "data", "values"):
-        if arguments.get(name) is not None:
-            raise ToolError("invalid_arguments", f"from replaces {name}: name the columns "
-                            "in columns instead", field=name)
-    rows = call.source(source, field="from")
-    names = rows.dataset.columns
-    if columns:
-        at = [rows.column(name, field=f"columns[{i}]") for i, name in enumerate(columns)]
-        if len(set(at)) != len(at):
-            raise ToolError("invalid_arguments", "a column is named twice", field="columns")
-        fields = [f"columns[{i}]" for i in range(len(at))]
-    else:
-        # Every column, the first the categories, as the table tools place every column when
-        # from_columns is left out; set_values and add_series only when there are just two.
-        if action != "add" and len(names) != 2:
-            raise ToolError("invalid_arguments", f"{rows.address} has {len(names)} columns: "
-                            "name the category column and the values' in columns",
-                            field="columns")
-        at = list(range(len(names)))
-        fields = ["from"] * len(at)
-    chart_type = arguments.get("chart_type")
-    if action == "add":
-        if len(at) < 2:
-            raise ToolError("invalid_arguments", "add from rows needs the category column "
-                            "and at least one series column, in columns; "
-                            f"{rows.address} has " + ", ".join(map(str, names[:12]))
-                            + (f" and {len(names) - 12} more" if len(names) > 12 else ""),
-                            field="columns", valid_options=[str(n) for n in names[:50]])
-        if chart_type == "bubble":
-            raise ToolError("invalid_arguments", "a bubble chart's sizes are not taken from "
-                            "a source: give categories and data", field="from")
-        if not rows.dataset.rows:
-            raise ToolError("refused", f"{rows.address} has no rows", field="from")
-        order = list(range(len(rows.dataset.rows)))
-        if chart_type == "scatter":
-            arguments["values"] = _numbers(rows, at[0], order, fields[0], blanks=False)
-        else:
-            arguments["categories"] = (
-                _dates(call, rows, at[0], order, fields[0], date_format) if date_format
-                else _labels(call, rows, at[0], order, fields[0]))
-        arguments["data"] = [{"name": names[column],
-                              "values": _numbers(rows, column, order, field)}
-                             for column, field in zip(at[1:], fields[1:])]
-        series = [names[column] for column in at[1:]]
-    else:
-        if len(at) != 2:
-            raise ToolError("invalid_arguments", f"{action} from rows takes two columns: "
-                            "the category column, then the values'", field="columns")
-        read = handler(call, doc=arguments["doc"], target=arguments["target"], action="read")
-        data = read.data if isinstance(read, Result) else read
-        order = _matched(call, rows, at[0], list((data or {}).get("categories") or []),
-                         fields[0])
-        arguments["values"] = _numbers(rows, at[1], order, fields[1])
-        if action == "add_series" and arguments.get("text") is None:
-            arguments["text"] = names[at[1]]
-        series = [arguments.get("text") if action == "add_series"
-                  else arguments.get("series")]
-    with provenance.watch() as used:
-        returned = handler(call, **arguments)
-    result = returned if isinstance(returned, Result) else Result(data=returned)
-    placed = rows.describe()
-    placed["categories"] = rows.provenance(at[0], order)
-    placed["series"] = [{"name": name, **rows.provenance(column, order)}
-                        for name, column in zip(series, at[1:])]
-    if result.ok:
-        _keep(call, rows, placed, used, _chart_address(action, result, arguments), action)
-    if isinstance(result.data, dict):
-        result.data["from"] = placed
-    else:
-        result.data = {"chart": result.data, "from": placed}
-    _blank_rows(result.data, rows, order, list(zip(series, at[1:])))
-    return result
-
-
-def _blank_rows(data: dict[str, Any], rows: Any, order: list[int],
-                series: list[tuple[Any, int]]) -> None:
-    """The result's ``blank_points`` for the series placed from rows: by the source's rows
-    (from 1), in place of the chart's category positions; the chart's other series keep
-    theirs."""
-    names = _series_names(data) or []
-    found = {}
-    for name, column in series:
-        gaps = sorted(row for row in order if _blank(rows.dataset.rows[row][column]))
-        if not gaps:
-            continue
-        key = str(name)
-        if key not in names and key.isdigit() and int(key) < len(names):
-            key = names[int(key)]           # set_values' series given by position
-        found[key] = sources.blank_text(gaps, "row", "rows", start=1)
-    if not found:
-        return
-    points = data.get("blank_points")
-    data["blank_points"] = {**(points if isinstance(points, dict) else {}), **found}
-
-
-#: The ``edit_chart`` actions without ``from`` that change what a chart's record says:
-#: ``rename_series`` renames the series' entry, ``remove_series`` drops it, ``set_values``
-#: and ``set_value`` drop it (its values no longer come from the source),
-#: ``rename_category`` drops the categories' entry, and ``add_category`` and
-#: ``remove_category`` drop the record (every series' rows have changed).  A stale address
-#: is worse than none.
-RECORD_ACTIONS = ("set_values", "set_value", "add_category", "remove_category",
-                  "rename_category", "remove_series", "rename_series")
-
-#: Where a record's values came from: the record's own, or a series entry's when it differs.
-_ORIGIN = ("source", "document", "version", "stale")
-
-
-def _edit_record(handler: Callable[..., Any], call: Any, arguments: dict[str, Any]) -> Any:
-    """An edit without ``from`` that changes the chart's data, with its record kept true."""
-    with provenance.watch() as used:
-        returned = handler(call, **arguments)
-    result = returned if isinstance(returned, Result) else Result(data=returned)
-    if not result.ok or len(used) != 1:
-        return returned
-    before = used[0].read()
-    if before is None:
-        return returned
-    after = _updated(before, arguments, _series_names(result.data))
-    if after != before:
-        used[0].store(after)
-        address = result.changed[0] if result.changed else arguments.get("target")
-        if address is not None:
-            call.store_provenance(address, after)
-    return returned
-
-
-def _series_names(data: Any) -> list[str] | None:
-    """The chart's series names after an edit, from its result's ``series`` (``None``
-    when the result does not say)."""
-    series = data.get("series") if isinstance(data, dict) else None
-    if not isinstance(series, list) or not all(isinstance(s, dict) for s in series):
-        return None
-    return [str(s.get("name")) for s in series]
-
-
-def _updated(before: dict[str, Any], arguments: Mapping[str, Any],
-             names: list[str] | None) -> dict[str, Any] | None:
-    """``before`` after an edit without ``from``; ``None`` when nothing of it stays true."""
-    action = arguments.get("action")
-    if action in ("add_category", "remove_category") or names is None:
-        return None
-    after = dict(before)
-    entries = [dict(entry) for entry in before.get("series") or []]
-    if action == "rename_category":
-        after.pop("categories", None)
-    elif action in ("set_values", "set_value"):
-        which = str(arguments.get("series"))
-        if which not in names and which.isdigit() and int(which) < len(names):
-            which = names[int(which)]
-        entries = [entry for entry in entries if str(entry.get("name")) != which]
-    elif action == "rename_series":
-        gone = [entry for entry in entries if str(entry.get("name")) not in names]
-        text = arguments.get("text")
-        if len(gone) == 1 and text is not None and str(text) in names:
-            gone[0]["name"] = text
-    # Whatever the edit, an entry names a series the chart has.
-    entries = [entry for entry in entries if str(entry.get("name")) in names]
-    if entries:
-        after["series"] = entries
-    else:
-        after.pop("series", None)
-    if "series" not in after and "categories" not in after:
-        return None
-    return after
-
-
-def _merged(before: dict[str, Any] | None, found: dict[str, Any],
-            action: str) -> dict[str, Any]:
-    """The chart's record after a placement from a source: ``add`` replaces it;
-    ``set_values`` takes the new categories and the series' new entry, ``add_series`` the
-    series' new entry, keeping the other series' entries.  An entry whose origin is not
-    the record's names its own (``source``, ``document``, ``version``, ``stale``)."""
-    if action == "add" or before is None:
-        return found
-    new = found.get("series") or []
-    name = str(new[0].get("name")) if new else None
-    if action == "set_values":
-        top, out = _origin(found), {k: v for k, v in found.items() if k != "series"}
-    else:
-        top = _origin(before)
-        out = {k: v for k, v in before.items() if k != "series"}
-    fresh = [_with_origin(entry, _origin(found), top) for entry in new]
-    entries: list[dict[str, Any]] = []
-    for entry in before.get("series") or []:
-        if str(entry.get("name")) == name:      # replaced where it stands
-            entries += fresh
-            fresh = []
-            continue
-        entries.append(_with_origin(entry, _origin(entry) or _origin(before), top))
-    entries += fresh
-    out["series"] = entries
-    return out
-
-
-def _origin(found: Mapping[str, Any]) -> dict[str, Any]:
-    return {key: found[key] for key in _ORIGIN if key in found}
-
-
-def _with_origin(entry: Mapping[str, Any], origin: dict[str, Any],
-                 top: dict[str, Any]) -> dict[str, Any]:
-    """``entry`` naming ``origin`` itself when it is not the record's (``top``)."""
-    out = {key: value for key, value in entry.items() if key not in _ORIGIN}
-    if origin != top:
-        out = {"name": out.pop("name"), **origin, **out} if "name" in out else {**origin, **out}
-    return out
-
-
-def _chart_address(action: str, result: Result, arguments: Mapping[str, Any]) -> str | None:
-    """The chart a placement went into: a new one last in ``created``, else the first
-    ``changed``, else the call's ``target``."""
-    if action == "add":
-        return result.created[-1] if result.created else None
-    return result.changed[0] if result.changed else arguments.get("target")
-
-
-def _keep(call: Any, rows: Any, placed: Mapping[str, Any], used: list[Any],
-          address: str | None, action: str) -> None:
-    """Keep a chart placement's record, merged with the chart's (:func:`_merged`): in the
-    chart's part, when the handler used one chart, and with the format, when the chart has
-    an address."""
-    found = provenance.record(placed, document=rows.name)
-    if len(used) == 1:
-        found = _merged(used[0].read(), found, action)
-        used[0].store(found)
-    if address is not None:
-        call.store_provenance(address, found)
-
-
-def _blank(value: Any) -> bool:
-    """Whether a source cell is blank: nothing, or text of only spaces."""
-    return value is None or (isinstance(value, str) and not value.strip())
-
-
-def _numbers(rows: Any, column: int, order: list[int], field: str, *,
-             blanks: bool = True) -> list[Any]:
-    """A series' values from a column, in ``order``: numbers, ``None`` for a blank cell
-    (with ``blanks``; a scatter's x values have none), or a refusal naming the cell."""
-    out: list[Any] = []
-    for row in order:
-        value = rows.dataset.rows[row][column]
-        if blanks and _blank(value):
-            out.append(None)
-            continue
-        if not sources.number(value):
-            choose = ("name the category and series columns in columns, as without columns "
-                      "every column after the first is a series" if field == "from"
-                      else "choose another column")
-            raise ToolError("invalid_arguments", f"{rows.where(row, column)} is "
-                            f"{sources.what(value)}, not a number: a series takes numbers and "
-                            f"text is never converted; fix the source or {choose}",
-                            field=field)
-        out.append(value)
-    return out
-
-
-def _labels(call: Any, rows: Any, column: int, order: list[int], field: str) -> list[str]:
-    """Category labels from a column, in ``order``: text as it is, numbers and dates written
-    in the session's locale -- a ``date``, ``datetime`` or ``time`` column's ISO text too
-    (:meth:`.sources.Rows.label`); a blank is refused, naming its cell."""
-    out = []
-    for row in order:
-        text = rows.label(row, column, call.locale)
-        if text is None:
-            raise ToolError("invalid_arguments", f"{rows.where(row, column)} is blank: "
-                            "a category needs a label", field=field)
-        out.append(text)
-    return out
-
-
-def _dates(call: Any, rows: Any, column: int, order: list[int], field: str,
-           pattern: str) -> list[Any]:
-    """A date column's values as a new chart's date categories, in ``order``: each a
-    :class:`~ooxml_edit.dates.DateCategory` in the code ``pattern`` is in the
-    session's locale (:func:`ooxml_edit.dates.format_code`); a value that is no date is
-    refused, naming its cell."""
-    code = dates.format_code(pattern, call.locale)
-    out = []
-    for row in order:
-        day = rows.date(row, column)
-        if day is None:
-            value = rows.dataset.rows[row][column]
-            raise ToolError("invalid_arguments", f"{rows.where(row, column)} is "
-                            f"{sources.what(value) if value not in (None, '') else 'blank'}, "
-                            "not a date: date_format shows the category column's dates; "
-                            "choose a date column, or leave date_format out", field=field)
-        out.append(dates.DateCategory(day, code))
-    return out
-
-
-def _key(value: Any, locale: Any, moments: bool = False) -> tuple[str, Any]:
-    """What a category is matched by: its number when it is or reads as one, else its text
-    (a date's as its label writes it).  With ``moments`` (the rows are a date column's), a
-    date or time first: ISO 8601 text or text as the locale writes one
-    (:func:`.sources.moment_of`) is matched by its label, so a chart whose categories were
-    written ISO (an older file) or in the locale finds the same rows."""
-    if moments:
-        found = sources.moment_of(value, locale, written=True)
-        if found is None and sources.number(value):
-            found = dates.from_serial(value)     # a date category kept as its serial
-        if found is not None:
-            return ("t", sources.moment_text(found, locale))
-    if sources.number(value):
-        return ("n", float(value))
-    if isinstance(value, (dt.date, dt.time)):
-        return ("t", sources.label(value, locale))
-    text = str(value).strip()
-    separator = getattr(locale, "decimal_separator", ".")
-    for candidate in (text, text.replace(separator, ".") if separator != "." else None):
-        if candidate:
-            try:
-                number = float(candidate)
-            except ValueError:
-                continue
-            if sources.number(number):
-                return ("n", number)
-    return ("t", str(value))
-
-
-def _matched(call: Any, rows: Any, column: int, categories: list[Any],
-             field: str) -> list[int]:
-    """The row for each of the chart's categories, matched by label (a number by value; a
-    date column's by the date, written ISO or in the locale -- :func:`_key`): every
-    category needs exactly one row, and every row a category."""
-    locale = call.locale
-    moments = rows.type(column) in sources.MOMENT_TYPES or any(
-        isinstance(record[column], (dt.date, dt.time)) for record in rows.dataset.rows)
-    wanted = [_key(category, locale, moments) for category in categories]
-    if len(set(wanted)) != len(wanted):
-        raise ToolError("ambiguous", "the chart has two categories alike, so rows cannot be "
-                        "matched to them by label; set values by position instead",
-                        field="from")
-    found: dict[tuple[str, Any], int] = {}
-    for row, record in enumerate(rows.dataset.rows):
-        value = record[column]
-        if sources.label(value, locale) is None:
-            raise ToolError("invalid_arguments", f"{rows.where(row, column)} is blank: "
-                            "a row is matched to a category by its label", field=field)
-        key = _key(value, locale, moments)
-        if key in found:
-            raise ToolError("ambiguous", f"rows {found[key] + 1} and {row + 1} of "
-                            f"{rows.address} have the same category", field=field)
-        found[key] = row
-    missing = [str(category) for category, key in zip(categories, wanted) if key not in found]
-    if missing:
-        raise ToolError("not_found", f"no row of {rows.address} for the chart's "
-                        f"categor{'y' if len(missing) == 1 else 'ies'} "
-                        f"{', '.join(missing[:5])}" + (" and more" if len(missing) > 5 else ""),
-                        field=field, valid_options=[str(c) for c in categories][:50])
-    extra = sorted(set(found.values()) - {found[key] for key in wanted})
-    if extra:
-        raise ToolError("refused", f"row{'s' if len(extra) > 1 else ''} "
-                        f"{sources.runs(extra)} of {rows.address} match no category of the "
-                        "chart: add_category first, or leave them out of the source",
-                        field="from")
-    return [found[key] for key in wanted]
-
-
 #: The shared tools in the core group (never deferred).
 CORE_NAMES = [name for name, spec in SPECS.items() if spec.group == CORE]
 
@@ -1284,112 +686,18 @@ def definition(name: str) -> Tool:
     return SPECS[name].make({})
 
 
-# -- the handlers every kind shares ------------------------------------------------------------
-
-
-def _composite(call: Any, **arguments: Any) -> None:
-    raise ToolError("internal", "batch and read_batch are run by the toolbox itself")
-
-
-def _open_document(call: Any, blob: str) -> Result:
-    session = call.session
-    doc_id = session.open_blob(blob)
-    entry = session.entry(doc_id)
-    fmt = session.formats.get(entry.kind)
-    data: dict[str, Any] = entry.describe()
-    data["baseline_problems"] = len(entry.baseline_problems)
-    if fmt is not None and fmt.summary is not None:
-        data["summary"] = fmt.summary(entry.subject)
-    return Result(summary=f"Opened {entry.name} as {doc_id} ({entry.kind})", created=[doc_id],
-                  data=data)
-
-
-def _close_document(call: Any, doc: str) -> Result:
-    kept = call.session.close(doc)
-    if not kept:
-        return Result(summary=f"Closed {doc}", removed=[doc])
-    return Result(summary=f"Closed {doc}; the datasets derived from it stay: "
-                  f"{', '.join(kept)}", removed=[doc], data={"datasets": kept})
-
-
-def _undo(call: Any, doc: str, steps: int = 1, redo: bool = False,
-          scope: str | None = None) -> Result:
-    session = call.session
-    caller = call.caller
-    done = (session.redo(doc, steps, scope=scope, caller=caller) if redo
-            else session.undo(doc, steps, scope=scope, caller=caller))
-    verb = "Redid" if redo else "Undid"
-    where = f" of {scope}" if scope is not None else ""
-    yours = " of yours" if caller else ""
-    if done == 0:
-        raise ToolError("refused", f"nothing{yours}{where} to {'redo' if redo else 'undo'} in "
-                        f"{doc}" + (": undo here takes back your own changes only"
-                                    if caller else ""))
-    entry = session.entry(doc)
-    entry.check_cache.clear()
-    if scope is None and not caller:
-        entry.restore_refs()
-    data = {"steps": done, "version": entry.version}
-    if scope is not None:
-        data["scope"] = scope
-    if caller:
-        data["own"] = True
-    own = " of your own" if caller else ""
-    result = Result(summary=f"{verb} {done}{own} step(s){where} of {doc}", changed=[doc],
-                    data=data)
-    if (scope is not None or caller) and done < steps:
-        result.warnings.append(f"{done} of {steps} step(s): no more{yours}{where}, or the next "
-                               + ("depends on a later change by another caller" if caller
-                                  else "is entangled with changes outside it"))
-    return result
-
-
-#: Text a blob may hold, by type; anything else that decodes as UTF-8 is read too.
-_TEXT_TYPES = ("text/", "application/json", "application/csv", "application/xml")
-
-
-def _read_blob(call: Any, blob: str, cursor: str | None = None) -> Result:
-    found = call.blob(blob)
-    mime = found.mime or "application/octet-stream"
-    if mime.startswith("image/"):
-        raise ToolError("invalid_arguments", f"{blob} is an image ({mime}); read_blob reads "
-                        "text. Use a picture tool to place it.", field="blob")
-    if found.data.startswith(b"PK"):
-        raise ToolError("invalid_arguments", f"{blob} is a package ({found.name}); open it "
-                        "with open_document.", field="blob")
-    try:
-        text = found.data.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        raise ToolError("invalid_arguments", f"{blob} ({mime}) is not UTF-8 text",
-                        field="blob") from None
-    if not mime.startswith(_TEXT_TYPES) and "\x00" in text:
-        raise ToolError("invalid_arguments", f"{blob} ({mime}) is binary, not text",
-                        field="blob")
-    text = text.replace("\r\n", "\n").replace("\r", "\n")
-    page, next_cursor = page_text(text, cursor=cursor,
-                                  limit=max(1000, call.limits.max_result_chars - 2000))
-    start = int(cursor[1:]) if cursor else 0
-    data = {"blob": blob, "name": found.name, "mime": mime, "chars": len(text),
-            "lines": text.count("\n") + (0 if text.endswith("\n") or not text else 1),
-            "from": start, "text": page}
-    return Result(summary=f"Read {len(page):,} of {len(text):,} characters of {found.name}",
-                  data=data, next_cursor=next_cursor)
-
-
-#: The shared tools whose handlers serve every kind.  Each format library lists these same
-#: objects in its tools; the toolbox keeps one of each.
+#: The session's own shared tools, one tool for every kind (the Rust host runs their calls:
+#: :func:`.hosted.on_host`).  Each format library lists these same objects in its tools; the
+#: toolbox keeps one of each.
 SESSION_TOOLS: list[Tool] = [
-    SPECS["open_document"].make({None: _open_document}),
-    SPECS["close_document"].make({None: _close_document}),
-    SPECS["undo"].make({None: _undo}),
-    SPECS["batch"].make({None: _composite}),
-    SPECS["read_blob"].make({None: _read_blob}),
+    SPECS[name].make({None: on_host})
+    for name in ("open_document", "close_document", "undo", "batch", "read_blob")
 ]
 
 #: ``read_batch`` (round 32, R15): many reading calls in one, each with its own budget, in
 #: the ``review`` role -- so a reader has it.  Not in :data:`SESSION_TOOLS`: a library lists
 #: it in its tools when it offers it, as the agents do.
-READ_BATCH: Tool = SPECS["read_batch"].make({None: _composite})
+READ_BATCH: Tool = SPECS["read_batch"].make({None: on_host})
 
-__all__ = ["COMMENT_ACTION_ROLES", "CORE_NAMES", "FROM_ACTIONS", "GROUPS", "KINDS", "MISC", "READ_BATCH",
+__all__ = ["COMMENT_ACTION_ROLES", "CORE_NAMES", "GROUPS", "KINDS", "MISC", "READ_BATCH",
            "SESSION_TOOLS", "SPECS", "Spec", "comment_role", "definition", "handler"]

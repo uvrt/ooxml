@@ -159,7 +159,7 @@ pub(crate) fn call(tool: &str, arguments: &[(&str, Value)]) -> TryCall {
     }
 }
 
-/// Whether a ref reads as an address or a place (docx-agent's `positions.is_place`).
+/// Whether a ref reads as an address or a place (docx-agent 0.1's Python `positions.is_place`, frozen reference).
 pub(crate) fn is_place(value: &str) -> bool {
     value.contains([':', '@', '$']) || value.contains("..")
 }

@@ -15,10 +15,7 @@ import zipfile
 
 import pytest
 
-pytest.importorskip("ooxml_edit.provenance", reason="needs ooxml-edit 0.25 (provenance)")
-
 from lxml import etree  # noqa: E402
-from ooxml_edit import provenance as records  # noqa: E402
 from ooxml_edit.tools import Toolbox, strict_problems  # noqa: E402
 
 from docx_agent.tools import FORMAT, GROUPS, TOOLS  # noqa: E402
@@ -130,7 +127,7 @@ def test_a_table_from_a_source_is_kept_in_one_custom_xml_item(toolbox, session):
     assert root.tag == f"{{{NS}}}sources"
     [entry] = list(root)
     assert (entry.get("kind"), entry.get("key")) == ("table", table)
-    assert records.loads(entry.text) == {"v": 1, "source": "d:scores", "header_row": 0, "first_row": 1,
+    assert json.loads(entry.text) == {"v": 1, "source": "d:scores", "header_row": 0, "first_row": 1,
                                          "columns": result.data["from"]["columns"]}
     props = etree.fromstring(found["customXml/itemProps1.xml"])
     assert props.find(".//{*}schemaRef").get(
@@ -141,7 +138,7 @@ def test_a_table_from_a_source_is_kept_in_one_custom_xml_item(toolbox, session):
     assert b'PartName="/customXml/itemProps1.xml"' in found["[Content_Types].xml"]
     # Read back after a save and a reopen, in another session.
     other, d = reopened(toolbox, raw)
-    assert other.provenance(d) == {table: records.loads(entry.text)}
+    assert other.provenance(d) == {table: json.loads(entry.text)}
     assert kept(other, d).get("ignored", 0) == 0
     assert word_docs.validation(toolbox, other, d)["baseline"] == 0
     assert session.provenance("d1") == other.provenance(d)

@@ -227,17 +227,15 @@ class Tool:
     #: the session, ``d:<id>`` (and what the format reads after it): the dispatcher checks
     #: the id exists before the handler runs, which reads it with ``call.dataset(value)``.
     datasets: Sequence[str] = ()
-    #: Argument paths whose string values may name rows to take: a dataset (``d:<id>``,
-    #: checked as for ``datasets``) or an address in another open document that its format
-    #: resolves (``t:sales``, ``d2/t:sales``; :mod:`.sources`).  The dispatcher qualifies
-    #: such an address with its document and holds that document's lock for the call; the
-    #: handler reads either with ``call.source(value)``.
+    #: Argument paths whose string values may name rows to take: a dataset (``d:<id>``) or
+    #: an address in an open document (``t:sales``).  A format tool's: the Rust host reads
+    #: them.  An application's own tool declares none (the toolbox refuses it): it takes a
+    #: dataset in :attr:`datasets` and reads it with ``call.dataset(value)``.
     sources: Sequence[str] = ()
     #: Argument paths whose text may hold references to one value of a source,
-    #: ``{{d:by_topic/door/mean}}`` (:mod:`.textfacts`): the dispatcher qualifies a ``t:``
-    #: one with its document and holds that document's lock, and before the handler runs
-    #: writes each value in their place (``call.facts`` says where).  A path may end in an
-    #: array of arrays of strings (``data[]``: rows of cells).
+    #: ``{{d:by_topic/door/mean}}``, which the Rust host writes as the value.  A format
+    #: tool's alone, as :attr:`sources`.  A path may end in an array of arrays of strings
+    #: (``data[]``: rows of cells).
     facts: Sequence[str] = ()
     #: For a changing tool with a reading mode (``edit_chart`` with ``action: "read"``, a
     #: measure-only call): a function of the arguments, true when the call changes nothing.
@@ -313,12 +311,6 @@ class Tool:
     #: :attr:`kind_fields` apply to it too.  ``None``: every kind.
     #: Not part of the definition (:meth:`same_definition`).
     kinds_served: tuple[str, ...] | None = None
-    #: Round 36: whether a call reads the values of every open document whose format lists
-    #: them (:attr:`~.session.DocumentFormat.value_sources`) -- ``check`` with
-    #: ``include: ["numbers"]`` -- a function of its arguments; the dispatcher holds those
-    #: documents' locks for it, for reading.  ``None``: never.  Not part of the
-    #: definition (:meth:`same_definition`).
-    value_reads: Callable[[Mapping[str, Any]], bool] | None = None
     #: Round 33 (R16c): work a changing call does *ahead* of its change, per document kind
     #: as :attr:`handlers`: ``ahead(call, **arguments)``, run before the call's undo step
     #: with :attr:`~.dispatch.Call.may_unlock` true outside a batch, so that slow reading
@@ -775,9 +767,9 @@ def tool(name: str, description: str, params: Mapping[str, Param] | None = None,
     """Make a :class:`Tool` of a handler.  ``kind`` restricts it to one document kind;
     ``reads`` marks the calls of a changing tool that only read (:attr:`Tool.reads`);
     ``aliases`` the argument names read as its own (:attr:`Tool.aliases`);
-    ``refs``, ``datasets`` and ``sources`` declare the arguments that may hold a ref, a
-    dataset, or a source (a dataset or another document's rows); ``facts`` the text that
-    may hold references to one value (:attr:`Tool.facts`); ``role``, ``action_roles`` and
+    ``refs`` and ``datasets`` declare the arguments that may hold a ref or a dataset;
+    ``sources`` and ``facts`` are the Rust host's tools' (:attr:`Tool.sources`): a toolbox
+    refuses an application's own tool that declares them; ``role``, ``action_roles`` and
     ``call_role`` the roles its calls need (:attr:`Tool.role`; by default ``edit`` for a
     changing tool, ``review`` for a reading one); ``review_core`` puts it in a reviewer's
     core (:attr:`Tool.review_core`); ``action_fields`` the parameters only some actions
@@ -815,7 +807,7 @@ class AliasWhen:
 
     A definition check (:func:`definition_problems`) holds ``name`` and ``argument`` to
     parameters of that object; the Rust export writes it as ``{"name": name, "when":
-    {argument: value}}`` (:meth:`exported`, :meth:`of_export`)."""
+    {argument: value}}`` (:meth:`exported`)."""
 
     name: str
     argument: str
@@ -827,19 +819,6 @@ class AliasWhen:
     def exported(self) -> dict[str, Any]:
         """The entry as the Rust export writes it."""
         return {"name": self.name, "when": {self.argument: self.value}}
-
-    @classmethod
-    def of_export(cls, entry: Mapping[str, Any]) -> "AliasWhen":
-        """The entry the Rust export wrote (:meth:`exported`); ``ValueError`` for any other
-        shape."""
-        when = entry.get("when")
-        if (set(entry) != {"name", "when"} or not isinstance(entry.get("name"), str)
-                or not isinstance(when, Mapping) or len(when) != 1):
-            raise ValueError(f"an alias entry {dict(entry)!r} is not {{name, when: {{argument: value}}}}")
-        ((argument, value),) = when.items()
-        if not isinstance(argument, str) or not isinstance(value, str):
-            raise ValueError(f"an alias entry {dict(entry)!r} names its argument and value as text")
-        return cls(entry["name"], argument, value)
 
 
 def names_as(alias: str, name: str) -> Callable[[Mapping[str, Any]], str | None]:

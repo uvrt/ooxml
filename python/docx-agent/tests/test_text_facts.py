@@ -11,8 +11,6 @@ from __future__ import annotations
 
 import pytest
 
-pytest.importorskip("ooxml_edit.tools.textfacts", reason="needs ooxml-edit 0.33 (text facts)")
-
 from ooxml_common.locales import Locale  # noqa: E402
 from ooxml_edit.tools import Toolbox  # noqa: E402
 

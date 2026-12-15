@@ -8,8 +8,6 @@ from __future__ import annotations
 
 import pytest
 
-pytest.importorskip("ooxml_edit.tools.scales", reason="needs ooxml-edit 0.85 (scales)")
-
 from ooxml_edit.tools import DatasetEntry, Toolbox  # noqa: E402
 
 from docx_agent.tools import FORMAT, GROUPS, TOOLS  # noqa: E402

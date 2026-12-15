@@ -19,8 +19,6 @@ import zipfile
 
 import pytest
 
-pytest.importorskip("ooxml_edit.tools.sources", reason="needs ooxml-edit 0.114 (own_source)")
-
 from ooxml_edit.tools import Dataset, DocumentFormat, Result, string, tool  # noqa: E402
 
 from docx_agent.tools import TOOLS  # noqa: E402

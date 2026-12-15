@@ -52,12 +52,23 @@ class OtherValue:
         return self.kind
 
 
+def what(value: Any) -> str:
+    """A value's kind for a message -- never the value itself, which may be private."""
+    if value is None:
+        return "blank"
+    if isinstance(value, bool):
+        return "a logical value"
+    if isinstance(value, str):
+        return "text" if value.strip() else "empty text"
+    if isinstance(value, float) and not math.isfinite(value):
+        return "not a finite number"
+    return f"a {type(value).__name__}"
+
+
 def cell_json(value: Any) -> Any:
     """A dataset's value as the store reads it: JSON's own where it has one, a date, a
     datetime and a time as their parts, a whole number past 64 bits as its digits,
-    anything else by its kind (:func:`.sources.what`)."""
-    from .sources import what
-
+    anything else by its kind (:func:`what`)."""
     if value is None or isinstance(value, (bool, str)):
         return value
     if isinstance(value, int):

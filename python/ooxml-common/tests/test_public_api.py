@@ -25,14 +25,6 @@ SECTION = None
 
 #: module -> {name: the siblings that import it}.
 USED_BY: dict[str, dict[str, str]] = {
-    "ooxml_common.dates": {
-        "DateNames": "ooxml-edit",
-        "LANGUAGES": "ooxml-edit",
-        "LCIDS": "ooxml-edit",
-        "NAMES": "ooxml-edit",
-        "format_serial": "ooxml-edit",
-        "names_tag": "ooxml-edit",
-    },
     "ooxml_common.drawingml.pattern": {
         "PRESET_CELLS": "ooxml-render",
     },
@@ -72,11 +64,6 @@ USED_BY: dict[str, dict[str, str]] = {
     "ooxml_common.metafile.dib": {
         "dib_to_image": "ooxml-oracle",
     },
-    "ooxml_common.numfmt": {
-        "DATE_KINDS": "ooxml-edit",
-        "MEASURED": "ooxml-edit",
-        "is_date_code": "ooxml-edit",
-    },
     "ooxml_common.outlines": {
         "FontSetup": "docx2svg",
         "embed_glyphs": "docx2svg",
@@ -111,9 +98,6 @@ USED_BY: dict[str, dict[str, str]] = {
     },
     "ooxml_common.text.symbol_maps": {
         "MAPS": "ooxml-fonts",
-    },
-    "ooxml_common.units": {
-        "EMU_PER_POINT": "ooxml-edit",
     },
 }
 

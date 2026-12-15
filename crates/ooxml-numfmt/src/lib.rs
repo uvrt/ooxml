@@ -1,6 +1,7 @@
 //! Number formats, dates and locales (docs/architecture/README.md, section 3
-//! `ooxml-numfmt`; layer 1), equal to ooxml-common's `numfmt.py`, `dates.py` and
-//! `locales.py` as far as charts use them (phase P3, lane P3b2).
+//! `ooxml-numfmt`; layer 1), ported from ooxml-common's Python `numfmt.py`, `dates.py` and
+//! `locales.py` (phase P3, lane P3b2). The first two are gone (phase 5): their measured
+//! cases are `tests/data`, which `tests/measured.rs` holds this crate to.
 //!
 //! Owns: a format code's sections and tokens and what a section shows ([`code`]); the
 //! locale a number is written for ([`locale`]); a date serial written through a date code,

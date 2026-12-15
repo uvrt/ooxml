@@ -1,0 +1,1 @@
+Docs only: SUPPORTED.md and the tools README no longer name `NumberRules` or `ooxml_edit.provenance`. The tests that skipped without ooxml-edit's removed Python modules now run, and none of them used those modules.

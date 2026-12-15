@@ -291,3 +291,41 @@ def test_a_batch_without_a_format_is_refused_with_the_way_out(name):
     assert result.error.code == "refused"
     assert result.error.message.endswith("call each tool on its own")
     assert result.error.details == {"not_supported": f"{name} without a document format"}
+
+
+# -- phase 5, p5-py6: sources, text facts and numbers are the Rust host's -----------------------
+
+
+def test_an_own_tool_declaring_sources_or_facts_is_refused_with_the_way_out():
+    @tool("own_from", "Test only: place a made-up source.", {"from": string("Rows.")},
+          sources=("from",))
+    def own_from(call, **arguments):
+        return Result(summary="never")
+
+    @tool("own_text", "Test only: write a made-up text.", {"text": string("Text.")}, facts=("text",))
+    def own_text(call, **arguments):
+        return Result(summary="never")
+
+    for made, field in ((own_from, "sources"), (own_text, "facts")):
+        with pytest.raises(ValueError) as refused:
+            Toolbox([*tools_toys.TOOLS, made], groups=tools_toys.GROUPS, workers=0)
+        message = str(refused.value)
+        assert f"{made.name} declares {field}=" in message
+        assert "datasets=" in message and "call.dataset(value)" in message
+
+
+def test_numbers_are_a_mapping_for_the_host_and_need_a_format():
+    from ooxml_edit.tools.session import number_rules
+
+    assert number_rules(None) is None
+    assert number_rules({"ignore": ("ISO 9001",), "whole_numbers": True}) == {
+        "ignore": ["ISO 9001"], "whole_numbers": True}
+    with pytest.raises(ValueError, match="numbers is a mapping of ignore, whole_numbers"):
+        number_rules(["ISO 9001"])
+    # check runs on the Rust host: a toolbox of own tools alone takes no numbers, in either place
+    with pytest.raises(ValueError, match="give the toolbox a document format"):
+        Toolbox(tools_toys.TOOLS, groups=tools_toys.GROUPS, workers=0, numbers={"whole_numbers": True})
+    with Toolbox(tools_toys.TOOLS, groups=tools_toys.GROUPS, workers=0) as box:
+        assert box.numbers is None and box.session().numbers is None
+        with pytest.raises(ValueError, match="give the toolbox a document format"):
+            box.session(numbers={"whole_numbers": True})

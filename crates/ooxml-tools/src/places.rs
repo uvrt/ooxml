@@ -1,4 +1,4 @@
-//! A placing tool's names for a place (docx-agent's `tools/positions.py`, round 40): the
+//! A placing tool's names for a place (docx-agent 0.1's Python `tools/positions.py`, round 40, frozen reference): the
 //! names other placing tools give a place -- `where`, `target`, `after`, `before`,
 //! `position`, `location`, `at`, `find` -- that this tool lacks, each read as the tool's
 //! own field when, renamed, it says the same thing, and refused with the arguments that

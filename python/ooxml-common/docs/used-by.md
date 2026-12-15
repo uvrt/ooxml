@@ -16,7 +16,6 @@ adds it here and to the test.
 
 Each line is a module, then which siblings import what from it.
 
-- `ooxml_common.dates` -- ooxml-edit: `DateNames`, `LANGUAGES`, `LCIDS`, `NAMES`, `format_serial`, `names_tag`
 - `ooxml_common.drawingml.pattern` -- ooxml-render: `PRESET_CELLS`
 - `ooxml_common.drawingml.preset_text_rects` -- ooxml-drawingml: `PRESET_TEXT_RECTS`
 - `ooxml_common.drawingml.presets` -- ooxml-drawingml: `PRESETS`
@@ -27,7 +26,6 @@ Each line is a module, then which siblings import what from it.
 - `ooxml_common.locales` -- docx-agent, docx2svg, ooxml-edit, ooxml-oracle: `EN_US`, `Locale`
 - `ooxml_common.metafile` -- docx2svg: `inline_metafile_images`
 - `ooxml_common.metafile.dib` -- ooxml-oracle: `dib_to_image`
-- `ooxml_common.numfmt` -- ooxml-edit: `DATE_KINDS`, `MEASURED`, `is_date_code`
 - `ooxml_common.outlines` -- docx2svg: `FontSetup`, `embed_glyphs`, `glyph_sheet`, `outline_text`
 - `ooxml_common.raster` -- docx2svg: `RasterizerNotAvailable`
 - `ooxml_common.text.fontmap` -- ooxml-fonts: `SUBSTITUTIONS`, `substitution_for`
@@ -37,4 +35,3 @@ Each line is a module, then which siblings import what from it.
 - `ooxml_common.text.recorded_symbol_faces` -- ooxml-fonts: `ADVANCES`, `DECORATIONS`, `METRICS`
 - `ooxml_common.text.symbol_fonts` -- ooxml-fonts: `PREFERRED`, `SYMBOL_FACES`
 - `ooxml_common.text.symbol_maps` -- ooxml-fonts: `MAPS`
-- `ooxml_common.units` -- ooxml-edit: `EMU_PER_POINT`

@@ -1,4 +1,4 @@
-"""One way to name a place across the placing tools (round 40, :mod:`docx_agent.tools.positions`).
+"""One way to name a place across the placing tools (round 40; the Rust host's ``ooxml_tools::places``).
 
 ``at`` is the form: ``end``, ``after:<id>``, ``before:<id>``, ``replace:<id>``, a position
 ``p:A@5``, or a bare id (after it).  Another tool's name for a place is read as the tool's
@@ -13,9 +13,9 @@ import datetime as dt
 import pytest
 
 from ooxml_edit.tools import Toolbox
+from ooxml_edit.tools.hosted import tool_specs
 
 from docx_agent.tools import FORMAT, GROUPS, TOOLS
-from docx_agent.tools import positions
 
 import word_docs
 
@@ -61,6 +61,9 @@ def redo(toolbox, session, error):
 # -- every placing tool reads the names it lacks -------------------------------------------------
 
 
+#: The names the placing tools give a place, which another placing tool may lack.
+NAMES = ("where", "target", "after", "before", "position", "location", "at", "find")
+
 PLACING = {"word_insert_text": "at", "word_insert_markdown": "at", "word_copy_from": "at",
            "word_drawings": "at", "word_controls": "at", "word_notes": "at", "word_fields": "at",
            "word_move": "after", "word_sections": "after"}
@@ -71,8 +74,10 @@ def test_each_placing_tool_takes_its_own_form_and_reads_the_others(name):
     tool = next(t for t in TOOLS if t.name == name)
     params = set(tool.schema["properties"])
     assert PLACING[name] in params
-    read = {alias for alias in tool.aliases if "." not in alias}
-    lacking = {n for n in positions.NAMES if n not in params}
+    # the names the host reads as the tool's own (its export's aliases)
+    aliases = next(spec["aliases"] for spec in tool_specs("docx") if spec["name"] == name)
+    read = {alias for alias in aliases if "." not in alias}
+    lacking = {n for n in NAMES if n not in params}
     if name in ("word_move", "word_sections"):
         lacking -= {"target", "where"}              # their target is what moves, or a section
     if "find" in params:

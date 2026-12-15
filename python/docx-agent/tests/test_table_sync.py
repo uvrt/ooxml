@@ -13,8 +13,6 @@ import zipfile
 
 import pytest
 
-pytest.importorskip("ooxml_edit.tools.sources", reason="needs ooxml-edit 0.22 (sources)")
-
 from lxml import etree  # noqa: E402
 from ooxml_edit.tools import Dataset, Result, Toolbox, string, tool  # noqa: E402
 

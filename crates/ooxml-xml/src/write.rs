@@ -1,6 +1,6 @@
 //! Owns: the write contract for a touched part (ADR-004) -- the bytes libxml2's xmlsave
 //! writes for `etree.tostring(tree, xml_declaration=True, encoding="UTF-8",
-//! standalone=True)`, which is what `ooxml_edit.xml.serialize` writes. The algorithm, so
+//! standalone=True)`, which ooxml-edit 0.1's Python `xml.serialize` wrote (frozen reference). The algorithm, so
 //! that no library defines it:
 //!
 //! 1. The declaration `<?xml version='1.0' encoding='UTF-8' standalone='yes'?>` and a line
