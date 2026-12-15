@@ -143,7 +143,7 @@ impl Planned {
 
 /// A cell being planned, as a refusal names it: its label made only when one does.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Place<'a> {
+struct Place<'a> {
     shown: &'a str,
     cell: Cell,
 }
@@ -154,7 +154,7 @@ impl<'a> Place<'a> {
     }
 
     /// `Stock!D10`.
-    pub(super) fn label(&self) -> String {
+    fn label(&self) -> String {
         format_cell(self.shown, self.cell.row, self.cell.column)
     }
 }
@@ -549,8 +549,11 @@ impl Writes<'_> {
         let (invalid, unchecked) = validated(head, &planned);
         let calculation = calculation(head, changed);
         let listed = |wanted: &dyn Fn(&Planned) -> bool| -> Vec<usize> {
-            (0..planned.len())
-                .filter(|&n| planned.get(n).is_some_and(wanted))
+            planned
+                .iter()
+                .enumerate()
+                .filter(|(_, w)| wanted(w))
+                .map(|(n, _)| n)
                 .collect()
         };
         let escaped = listed(&|w| match &w.value {
@@ -608,10 +611,9 @@ pub(super) fn calculation(head: &Head<'_>, changed: usize) -> &'static str {
 /// The planned writes made (shared formula groups whose master is written handed on first, a
 /// date's format and a line break's wrapping given); how many changed a cell, the masters
 /// released, and the cells of lines in a row of a fixed height (each by its place in
-/// `planned`). The cells of one row, in
-/// the order planned, go to the writer as a row ([`WorkbookWriter::write_row`], made whole
-/// where the sheet has no such row); a write that releases a shared formula ends the row
-/// before it and goes by itself.
+/// `planned`). The cells of one row, in the order planned, go to the writer as a row
+/// ([`WorkbookWriter::write_row`], made whole where the sheet has no such row); a write that
+/// releases a shared formula ends the row before it and goes by itself.
 fn write_all(
     writer: &mut WorkbookWriter,
     planned: &[Planned],
@@ -862,9 +864,9 @@ impl Writes<'_> {
 
 /// What the plan reads of the cells it writes, through the writer: a cell's content and its
 /// format. Planned by block ([`Writes::by_block`]), whether the sheet holds a cell's row is
-/// asked once a row: a row it lacks holds nothing, its cells no format of their own, and a value typed
-/// there takes its column's, read once a sheet and column. The writer writes nothing while
-/// the plan reads.
+/// asked once a row: a row it lacks holds nothing, its cells no format of their own, and a
+/// value typed there takes its column's, read once a sheet and column. The writer writes
+/// nothing while the plan reads.
 struct Reads {
     by_block: bool,
     /// The last row asked of: its sheet's place in the plan, its number, and whether the
