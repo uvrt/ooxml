@@ -11,7 +11,7 @@
 
 use ooxml_base::context::{FaceData, FaceRequest, Timestamp};
 use ooxml_base::{BaseError, CacheBudget, Cancel, Clock, Context, FontSource, PartStore};
-use ooxml_host::{CallAs, Host, HostSession, HostSettings, HostTools};
+use ooxml_host::{CallAs, Host, HostBuilder, HostSession, HostSettings};
 use ooxml_opc::Package;
 use ooxml_session::numbers::NumberText;
 use ooxml_session::problems::{Problem, Severity, Validation};
@@ -1004,17 +1004,23 @@ pub fn session_of_toys(toy: ToyFormat) -> HostSession {
     session
 }
 
+/// A host of `toy` and of workbooks held as packages, with `settings`.
+fn toy_host(toy: Arc<dyn Format>, settings: HostSettings) -> Host {
+    HostBuilder::new(settings)
+        .format(toy)
+        .format(Arc::new(PackageFormat(DocKind::Xlsx)))
+        .build()
+}
+
 fn toy_session_of(toy: ToyFormat, settings: HostSettings, config: SessionConfig) -> HostSession {
-    let formats: Vec<Arc<dyn Format>> = vec![Arc::new(toy), Arc::new(PackageFormat(DocKind::Xlsx))];
-    let host = Arc::new(Host::new(formats, settings, Arc::new(HostTools)));
+    let host = Arc::new(toy_host(Arc::new(toy), settings));
     host.session(config, context())
 }
 
 /// A host of the toy format with `settings`, and a session of it cancelled by `cancel`,
 /// one toy document open (`d1`).
 pub fn session_cancelled_by(settings: HostSettings, cancel: Arc<dyn Cancel>) -> HostSession {
-    let formats: Vec<Arc<dyn Format>> = vec![Arc::new(ToyFormat::default()), Arc::new(PackageFormat(DocKind::Xlsx))];
-    let host = Arc::new(Host::new(formats, settings, Arc::new(HostTools)));
+    let host = Arc::new(toy_host(Arc::new(ToyFormat::default()), settings));
     let config = SessionConfig {
         store: StoreConfig::default(),
         locale: None,
@@ -1111,8 +1117,12 @@ impl FormatDoc for WaitingBook {
 /// A host of the toy format and of [`WaitingBooks`], and a session of it with the toy
 /// document `d1` and the workbook `d2` open.
 pub fn session_with_a_waiting_workbook() -> HostSession {
-    let formats: Vec<Arc<dyn Format>> = vec![Arc::new(ToyFormat::default()), Arc::new(WaitingBooks)];
-    let host = Arc::new(Host::new(formats, HostSettings::default(), Arc::new(HostTools)));
+    let host = Arc::new(
+        HostBuilder::new(HostSettings::default())
+            .format(Arc::new(ToyFormat::default()))
+            .format(Arc::new(WaitingBooks))
+            .build(),
+    );
     let session = host.session(
         SessionConfig {
             store: StoreConfig::default(),

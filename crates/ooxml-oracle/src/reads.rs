@@ -13,7 +13,7 @@
 
 use ooxml_base::context::{FaceData, FaceRequest, Timestamp};
 use ooxml_base::{BaseError, CacheBudget, Cancel, Clock, Context, FontSource, Limits, Locale, PartStore};
-use ooxml_host::{CallAs, Host, HostSettings, HostTools};
+use ooxml_host::{CallAs, HostBuilder, HostSettings};
 use ooxml_opc::Package;
 use ooxml_session::{CallContext, DocKind, Session, SessionConfig};
 use ooxml_tools::{ArgType, Done, ToolError};
@@ -119,11 +119,12 @@ fn through_host(tool: &str, arguments: &Value, (file, name): (&str, &str)) -> Va
     let Ok(bytes) = std::fs::read(file) else {
         return json!({"error": {"code": "internal", "message": "unreadable"}});
     };
-    let host = Arc::new(Host::new(
-        ooxml_session_word::formats(None),
-        HostSettings::default(),
-        Arc::new(HostTools),
-    ));
+    let host = Arc::new(
+        ooxml_session_word::formats(None)
+            .into_iter()
+            .fold(HostBuilder::new(HostSettings::default()), HostBuilder::format)
+            .build(),
+    );
     let session = host.session(SessionConfig::default(), session_context());
     if let Err(e) = session.open(Arc::from(bytes), DocKind::Docx, name) {
         return json!({"error": {"code": "internal", "message": format!("{e:?}")}});

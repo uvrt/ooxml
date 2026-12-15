@@ -14,7 +14,7 @@
 use ooxml_base::context::{FaceData, FaceRequest, Timestamp};
 use ooxml_base::{BaseError, CacheBudget, Cancel, Clock, Context, FontSource, PartStore};
 use ooxml_fonts::{Folder, Location, WordFontOptions};
-use ooxml_host::{CallAs, Host, HostSession, HostSettings, HostTools, Opening};
+use ooxml_host::{CallAs, HostBuilder, HostSession, HostSettings, Opening};
 use ooxml_session::{DocId, DocKind, MemoryBudget, SessionConfig};
 use ooxml_session_word::{SessionPages, WordFormat};
 use ooxml_store::StoreConfig;
@@ -840,9 +840,12 @@ impl Replayer {
             min_text_size,
             ..WordFormat::default()
         };
-        let mut all: Vec<Arc<dyn ooxml_session::Format>> = vec![Arc::new(format)];
-        all.extend(formats);
-        let host = Arc::new(Host::new(all, settings, Arc::new(HostTools)));
+        let host = Arc::new(
+            formats
+                .into_iter()
+                .fold(HostBuilder::new(settings).word(format), HostBuilder::format)
+                .build(),
+        );
         let context = Context {
             fonts: Arc::new(NoFonts),
             parts: Arc::new(NoParts),
