@@ -246,7 +246,7 @@ fn label(heading: Option<&(String, Arc<Element>)>) -> String {
     let work = Work::of(element, Vec::new());
     let text = paragraph_text(&work, work.root());
     let words = text
-        .split(crate::text::diff::python_space)
+        .split(ooxml_base::pystr::py_space)
         .filter(|w| !w.is_empty())
         .collect::<Vec<_>>()
         .join(" ");

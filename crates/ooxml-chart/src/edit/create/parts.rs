@@ -7,8 +7,8 @@
 //! Must not: put an element anywhere.
 
 use super::super::make::Make;
-use super::super::number_text;
 use super::super::series::series_colour;
+use ooxml_base::pyfmt::number_text;
 use ooxml_drawingml::text_edit::replace_body_text;
 use ooxml_xml::owned::Owned;
 

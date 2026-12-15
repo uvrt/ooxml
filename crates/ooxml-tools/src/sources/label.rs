@@ -123,7 +123,7 @@ fn written_moment(text: &str, locale: &Locale) -> Option<Moment> {
     if !matches!(order, "dmy" | "mdy") {
         return None;
     }
-    let text = python_strip(text);
+    let text = ooxml_base::pystr::py_strip(text);
     let (date, time) = match text.split_once(' ') {
         Some((date, time)) => (date, Some(time)),
         None => (text, None),
@@ -202,7 +202,7 @@ fn moment_text(moment: Moment, locale: &Locale) -> String {
 /// `2026-03-01T14:05:00` or with a space, `14:05`, seconds and their fraction optional;
 /// `None` for anything else, or a day or time that does not exist.
 fn moment_of(text: &str) -> Option<Moment> {
-    let text = python_strip(text);
+    let text = ooxml_base::pystr::py_strip(text);
     let b = text.as_bytes();
     let digits = |range: std::ops::Range<usize>| -> Option<u32> {
         let part = text.get(range)?;
@@ -260,9 +260,4 @@ fn clock(text: &str) -> Option<Clock> {
         second.map_or(Some(0), |s| s.parse().ok())?,
         micro,
     )
-}
-
-/// Python's `str.strip()`: white space as Python reads it off both ends.
-fn python_strip(text: &str) -> &str {
-    text.trim_matches(|c: char| c.is_whitespace() || matches!(c, '\u{1c}'..='\u{1f}' | '\u{85}'))
 }

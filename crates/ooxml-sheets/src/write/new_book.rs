@@ -12,6 +12,7 @@
 use crate::{column_letters, SheetsError};
 use ooxml_base::pystr::py_space;
 use ooxml_opc::OpcError;
+use ooxml_xml::escape::quoteattr;
 use ooxml_zip::{Method, NewEntry, Writer};
 
 /// SpreadsheetML's main namespace.
@@ -83,26 +84,6 @@ impl Shared {
     }
 }
 
-/// `text` with `&`, `<` and `>` escaped (`xml.sax.saxutils.escape`).
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
-}
-
-/// `text` as a quoted attribute value (`xml.sax.saxutils.quoteattr`).
-fn quoteattr(text: &str) -> String {
-    let escaped = escape(text)
-        .replace('\n', "&#10;")
-        .replace('\r', "&#13;")
-        .replace('\t', "&#9;");
-    if !escaped.contains('"') {
-        format!("\"{escaped}\"")
-    } else if !escaped.contains('\'') {
-        format!("'{escaped}'")
-    } else {
-        format!("\"{}\"", escaped.replace('"', "&quot;"))
-    }
-}
-
 impl NewBook {
     /// The sheet's XML, its texts put in `shared` as they come.
     fn sheet_xml(&self, shared: &mut Shared) -> Result<String, SheetsError> {
@@ -122,7 +103,7 @@ impl NewBook {
                         rows.push_str(&format!("<c r=\"{at}\"{style} t=\"s\"><v>{index}</v></c>"));
                     }
                     NewValue::Number(number) => {
-                        let value = super::sheet::number_text(*number);
+                        let value = ooxml_base::pyfmt::number_text(*number);
                         rows.push_str(&format!("<c r=\"{at}\"{style}><v>{value}</v></c>"));
                     }
                 }
@@ -191,7 +172,7 @@ impl NewBook {
             .map(|s| {
                 let kept = s.trim_matches(py_space).len() != s.len();
                 let preserve = if kept { " xml:space=\"preserve\"" } else { "" };
-                format!("<si><t{preserve}>{}</t></si>", escape(s))
+                format!("<si><t{preserve}>{}</t></si>", ooxml_xml::escape::text(s))
             })
             .collect();
         let shared_strings = format!(

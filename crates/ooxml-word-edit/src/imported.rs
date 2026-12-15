@@ -12,6 +12,7 @@ use crate::names::{W, WP};
 use crate::sink::EditSink;
 use crate::work::{Id, Work};
 use crate::Result;
+use ooxml_base::pystr::py_int;
 use ooxml_word_model::docx::child_val;
 use ooxml_word_model::ids::sequence_value;
 use ooxml_xml::QName;
@@ -47,7 +48,7 @@ pub(crate) fn keep_or_renumber_drawings(sink: &mut EditSink<'_, '_>, work: &mut 
     let nodes: Vec<Id> = elements.iter().flat_map(|e| work.iter(*e, WP, &["docPr"])).collect();
     let values: Vec<Option<i64>> = nodes
         .iter()
-        .map(|n| work.get(*n, None, "id").and_then(python_int))
+        .map(|n| work.get(*n, None, "id").and_then(py_int))
         .collect();
     let numbers = sink.keep_or_draw_drawings(&values)?;
     for ((node, value), number) in nodes.into_iter().zip(values).zip(numbers) {
@@ -104,7 +105,7 @@ impl Controls {
         }
         let taken = self.taken.get_or_insert_with(HashSet::new);
         for node in nodes {
-            let Some(mut value) = work.get(node, Some(W), "val").and_then(python_int) else {
+            let Some(mut value) = work.get(node, Some(W), "val").and_then(py_int) else {
                 continue;
             };
             if taken.contains(&value.abs()) {
@@ -141,17 +142,11 @@ fn taken_ids(sink: &mut EditSink<'_, '_>) -> Result<HashSet<i64>> {
                 .element
                 .find(Some(W), "sdtPr")
                 .and_then(|p| child_val(p, "id"))
-                .and_then(python_int);
+                .and_then(py_int);
             if let Some(value) = value {
                 taken.insert(value.abs());
             }
         }
     }
     Ok(taken)
-}
-
-/// A whole number as Python's `int` reads a string Word writes: surrounding white space
-/// allowed, a sign, ASCII digits.
-pub(crate) fn python_int(text: &str) -> Option<i64> {
-    text.trim().parse().ok()
 }

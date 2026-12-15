@@ -9,10 +9,11 @@
 //! `Pictures` port.
 
 use ooxml_base::Q;
-use ooxml_scene::exact::{quote, write, Element, Value};
+use ooxml_scene::exact::{write, Element, Value};
 use ooxml_scene::markup::{Attr, Element as Markup, Tag};
 use ooxml_word_layout::paint::svg::{number, PageDefs, Pictures};
 use ooxml_word_layout::px::Px;
+use ooxml_xml::escape::quoteattr;
 
 /// A box in device px, exact.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -244,7 +245,7 @@ pub fn lines(
     let with = |t: &Option<String>| t.as_ref().map(|t| format!(" transform=\"{t}\"")).unwrap_or_default();
     let path_of = |path: &str| {
         if paths {
-            format!(" data-docx-path={}", quote(path))
+            format!(" data-docx-path={}", quoteattr(path))
         } else {
             String::new()
         }
@@ -256,7 +257,7 @@ pub fn lines(
                 d,
                 attrs,
                 transform,
-            } => format!("<path{} d={} {attrs}{}/>", path_of(path), quote(d), with(transform)),
+            } => format!("<path{} d={} {attrs}{}/>", path_of(path), quoteattr(d), with(transform)),
             Primitive::Markup {
                 path,
                 markup,
@@ -310,11 +311,7 @@ pub fn text_faces(markup: &str) -> Vec<(String, bool, bool)> {
         let Some(family) = value("font-family").and_then(|v| v.split(',').next()) else {
             continue;
         };
-        let family = family
-            .trim()
-            .trim_matches(|c| c == '\'' || c == '"')
-            .replace("&apos;", "'")
-            .replace("&amp;", "&");
+        let family = ooxml_xml::escape::unescape(family.trim().trim_matches(|c| c == '\'' || c == '"'));
         if family.is_empty() {
             continue;
         }

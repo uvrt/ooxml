@@ -9,10 +9,11 @@
 use super::counts::Notes;
 use super::rules::{
     bookmark_name_ok as name_ok, comment_parts_with, ignorable_problems, move_problems, num_ids, num_ref_problems,
-    numbering_tables, package_problems, problem, py_str, style_part_problems, style_table,
+    numbering_tables, package_problems, problem, style_part_problems, style_table,
 };
 use super::tally::{Holder, Tally};
 use super::Problem;
+use ooxml_base::pyfmt::optional;
 use ooxml_opc::Package;
 use ooxml_word_model::parts::related;
 use std::collections::{HashMap, HashSet};
@@ -109,7 +110,7 @@ fn ranges(out: &mut Vec<Problem>, tally: &Tally) {
         out.push(problem("bookmark-name-repeated", main, &**name));
     }
     for (mark, ()) in counts.comment_ranges_unpaired.iter() {
-        out.push(problem("comment-range-unpaired", main, py_str(mark.as_deref())));
+        out.push(problem("comment-range-unpaired", main, optional(mark.as_deref())));
     }
     for ((kind, mark), ()) in counts.references_missing.iter() {
         let code = match kind {
@@ -117,7 +118,7 @@ fn ranges(out: &mut Vec<Problem>, tally: &Tally) {
             Notes::Footnotes => "footnote-reference-without-note",
             Notes::Endnotes => "endnote-reference-without-note",
         };
-        out.push(problem(code, main, py_str(mark.as_deref())));
+        out.push(problem(code, main, optional(mark.as_deref())));
     }
 }
 
@@ -174,7 +175,7 @@ fn styles(out: &mut Vec<Problem>, tally: &Tally, package: &Package) {
             out.push(problem(
                 "style-missing",
                 name,
-                format!("{tag} {}", py_str(value.as_deref())),
+                format!("{tag} {}", optional(value.as_deref())),
             ));
         }
     }

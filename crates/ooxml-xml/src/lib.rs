@@ -9,7 +9,8 @@
 //! changes checked by value ([`HeadPatch`]); and the structural diff
 //! that short-circuits on shared subtrees ([`diff`]); what generated typed views call to
 //! read and build elements by local name ([`view`]); and child sequences as ranks, from the
-//! tables a caller hands in ([`orders`]).
+//! tables a caller hands in ([`orders`]); and the escape rules hand-written markup uses
+//! ([`escape`]).
 //!
 //! Must not: know any OOXML name or namespace, do I/O, or mutate a node once built.
 #![forbid(unsafe_code)]
@@ -18,6 +19,7 @@ mod cursor;
 mod diff;
 mod encoding;
 mod error;
+pub mod escape;
 mod head;
 mod name;
 mod node;

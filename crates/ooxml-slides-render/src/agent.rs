@@ -31,6 +31,7 @@ use ooxml_slides::{Deck, Sheet, SlideEntry, SlidesError};
 use ooxml_slides_layout::resolve::{Element, Kind, Layer, Paint, ResolvedSlide, ShapeLook, TableLook};
 use ooxml_slides_layout::text::ResolvedBody;
 use ooxml_slides_layout::{Fitting, SheetParts};
+use ooxml_xml::escape::quoteattr;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
@@ -186,28 +187,6 @@ fn attrs(attrs: &[(String, Option<Val>)]) -> String {
         let _ = write!(out, " {name}={}", quoteattr(&text));
     }
     out
-}
-
-/// Text escaped as Python's `xml.sax.saxutils.escape` escapes it.
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;").replace('>', "&gt;").replace('<', "&lt;")
-}
-
-/// A value quoted as Python's `xml.sax.saxutils.quoteattr` quotes it.
-fn quoteattr(text: &str) -> String {
-    let data = escape(text)
-        .replace('\n', "&#10;")
-        .replace('\r', "&#13;")
-        .replace('\t', "&#9;");
-    if data.contains('"') {
-        if data.contains('\'') {
-            format!("\"{}\"", data.replace('"', "&quot;"))
-        } else {
-            format!("'{data}'")
-        }
-    } else {
-        format!("\"{data}\"")
-    }
 }
 
 /// Whether `text` is blank as Python's `str.strip` sees it.
@@ -774,7 +753,7 @@ impl Writer<'_> {
         if let Some(c) = &p.colour {
             pairs.extend(colour("fill", "data-fill", Some(drawn(c)), name));
         }
-        let text = escape(&run.text.replace('\u{b}', "\n"));
+        let text = ooxml_xml::escape::text(&run.text.replace('\u{b}', "\n"));
         if pairs.is_empty() && !wrapped {
             return text;
         }

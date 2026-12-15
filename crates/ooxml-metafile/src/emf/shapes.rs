@@ -12,6 +12,7 @@ use crate::error::{Played, ReadError, RecordError};
 use crate::geom;
 use crate::player::Player;
 use crate::pymath::radians;
+use ooxml_base::pynum::py_mod;
 use ooxml_scene::{Figure, Segment};
 use std::f64::consts::PI;
 
@@ -302,14 +303,4 @@ pub(crate) fn draw_arc(p: &mut Player<'_>, kind: ArcKind, rect: [f64; 4], ends: 
         p.paint(vec![fig], kind != ArcKind::Arc, true, None, None)?;
     }
     Ok(())
-}
-
-/// The reference's float modulo: the result has the divisor's sign.
-fn py_mod(a: f64, b: f64) -> f64 {
-    let m = a % b;
-    if m != 0.0 && (m < 0.0) != (b < 0.0) {
-        m + b
-    } else {
-        m
-    }
 }

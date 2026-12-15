@@ -151,7 +151,7 @@ impl Condition {
     pub fn written(&self) -> (Option<&'static str>, String) {
         let escaped = || escape_wildcards(&self.value);
         let value = match self.operand() {
-            Operand::Number(n) => crate::write::number_text(n),
+            Operand::Number(n) => ooxml_base::pyfmt::number_text(n),
             // Excel writes "not blank" (`<>`) as notEqual a space (measured)
             Operand::Text(t) if self.op == Op::Ne && t.trim().is_empty() => " ".to_owned(),
             Operand::Text(t) => t,

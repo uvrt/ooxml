@@ -304,7 +304,7 @@ fn laying_out_stopped(limit: Option<std::time::Duration>) -> ToolError {
     let seconds = limit.as_secs_f64();
     let message = format!(
         "laying the document out did not finish within {} s",
-        crate::table_read::python_g(seconds)
+        ooxml_base::pyfmt::fixed6_trimmed(seconds)
     );
     ToolError::failure(Failure::Timeout, message).with_detail("timeout", serde_json::Value::from(seconds))
 }

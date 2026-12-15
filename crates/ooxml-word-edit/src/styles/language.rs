@@ -15,6 +15,7 @@ use crate::review::space::Space;
 use crate::sink::EditSink;
 use crate::work::{Id, Work};
 use crate::{EditError, Result};
+use ooxml_base::difflib::close::close_matches;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_word_model::docx::Docx;
 use ooxml_xml::Element;
@@ -69,37 +70,6 @@ fn lookup(key: &str) -> Option<(&'static str, &'static str)> {
 
 fn language_error(message: String, options: Vec<String>) -> EditError {
     invalid(message, Some("language"), options)
-}
-
-/// `difflib.get_close_matches(word, possibilities, n, cutoff)`'s ratio for two strings
-/// (Ratcliff/Obershelp, as `SequenceMatcher.ratio`; no junk heuristic below 200 items).
-fn ratio(a: &str, b: &str) -> f64 {
-    fn matches(a: &[char], b: &[char]) -> usize {
-        // the longest common block, then the same on each side of it
-        let (mut best, mut at_a, mut at_b) = (0, 0, 0);
-        for i in 0..a.len() {
-            for j in 0..b.len() {
-                let mut k = 0;
-                while a.get(i + k).is_some_and(|c| b.get(j + k) == Some(c)) {
-                    k += 1;
-                }
-                if k > best {
-                    (best, at_a, at_b) = (k, i, j);
-                }
-            }
-        }
-        if best == 0 {
-            return 0;
-        }
-        best + matches(a.get(..at_a).unwrap_or(&[]), b.get(..at_b).unwrap_or(&[]))
-            + matches(a.get(at_a + best..).unwrap_or(&[]), b.get(at_b + best..).unwrap_or(&[]))
-    }
-    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
-    let total = a.len() + b.len();
-    if total == 0 {
-        return 1.0;
-    }
-    2.0 * matches(&a, &b) as f64 / total as f64
 }
 
 /// `(tag, attribute, note)`: the tag Word writes for `language` and the `w:lang` attribute
@@ -158,22 +128,10 @@ pub fn word_tag(language: &str) -> Result<(&'static str, &'static str, Option<St
         ));
     }
     let word = given.to_lowercase();
-    let mut close: Vec<(f64, usize)> = by_key()
+    let keys: Vec<&str> = by_key().iter().map(|(key, _, _)| key.as_str()).collect();
+    let mut options: Vec<String> = close_matches(&word, &keys, 6, 0.5)
         .iter()
-        .enumerate()
-        .map(|(k, (key, _, _))| (ratio(&word, key), k))
-        .filter(|(r, _)| *r >= 0.5)
-        .collect();
-    // difflib: best first, ties by the possibility (the later wins in its heap: by key)
-    close.sort_by(|a, b| {
-        b.0.partial_cmp(&a.0)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| by_key().get(b.1).map(|x| &x.0).cmp(&by_key().get(a.1).map(|x| &x.0)))
-    });
-    let mut options: Vec<String> = close
-        .iter()
-        .take(6)
-        .filter_map(|(_, k)| by_key().get(*k).map(|(_, t, _)| (*t).to_owned()))
+        .filter_map(|key| lookup(key).map(|(tag, _)| tag.to_owned()))
         .collect();
     for tag in COMMON {
         if !options.iter().any(|o| o == tag) {

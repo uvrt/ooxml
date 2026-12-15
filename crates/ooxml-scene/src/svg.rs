@@ -235,14 +235,14 @@ fn write_text<S: Sink>(out: &mut S, text: &Text, prefix: &str) {
         None => {}
     }
     out.put(" xml:space=\"preserve\">");
-    out.put(&escape(&text.content, false));
+    out.put(&ooxml_xml::escape::text(&text.content));
     out.put("</text>");
 }
 
 fn font_attrs<S: Sink>(out: &mut S, font: &Font) {
     attr(out, "font-size", &num(font.size));
     if let Some(family) = &font.family {
-        attr(out, "font-family", &escape(family, true));
+        attr(out, "font-family", &ooxml_xml::escape::attribute(family));
     }
     if font.bold {
         out.put(" font-weight=\"bold\"");
@@ -435,19 +435,4 @@ fn list(values: &[f64]) -> String {
 /// A colour as `#RRGGBB`, upper case.
 pub fn rgb(c: Rgb) -> String {
     format!("#{:02X}{:02X}{:02X}", c.0, c.1, c.2)
-}
-
-/// `&`, `<` and `>` as entities, and `"` too in an attribute value.
-pub fn escape(text: &str, quote: bool) -> String {
-    let mut out = String::with_capacity(text.len());
-    for ch in text.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' if quote => out.push_str("&quot;"),
-            _ => out.push(ch),
-        }
-    }
-    out
 }

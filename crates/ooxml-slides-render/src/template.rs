@@ -19,11 +19,11 @@ use ooxml_drawingml::drawable::{
     BodyProperties, Colour, Element, Fill, Meta, Outline, Paragraph, ParagraphProperties, RunProperties, Shape,
     TextBody, TextRun, Transform,
 };
-use ooxml_scene::svg::escape;
 use ooxml_slides::{Deck, SlidesError, Template};
 use ooxml_slides_layout::faces::slide_families;
 use ooxml_slides_layout::resolve::{Element as Resolved, Kind};
 use ooxml_slides_layout::{resolve_template, Fitting, ResolvedTemplate, SheetParts, TemplateKind};
+use ooxml_xml::escape::attribute;
 
 /// One point, EMU.
 const PT: f64 = 12_700.0;
@@ -82,8 +82,8 @@ fn root_attrs(deck: &Deck, resolved: &ResolvedTemplate) -> Result<String, Slides
     };
     Ok(format!(
         "data-template=\"{kind}\" data-template-part=\"{}\" data-template-name=\"{}\" ",
-        escape(part, true),
-        escape(name.as_deref().unwrap_or_default(), true)
+        attribute(part),
+        attribute(name.as_deref().unwrap_or_default())
     ))
 }
 

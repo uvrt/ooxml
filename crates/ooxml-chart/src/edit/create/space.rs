@@ -255,7 +255,7 @@ impl NewChart {
                 ser.push(make.c("yVal").with(values));
             }
             Labels::Numbers(xs) => {
-                let texts: Vec<String> = xs.iter().map(|x| super::super::number_text(*x)).collect();
+                let texts: Vec<String> = xs.iter().map(|x| ooxml_base::pyfmt::number_text(*x)).collect();
                 ser.push(make.c("cat").with(str_ref(make, &formula(1, 2, last), &texts)));
                 ser.push(make.c("val").with(values));
             }

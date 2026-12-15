@@ -124,13 +124,7 @@ const STRETCH: [&str; 9] = [
 pub fn family_names(value: &str) -> Vec<String> {
     value
         .split(',')
-        .map(|n| {
-            n.trim()
-                .trim_matches(|c| c == '\'' || c == '"')
-                .replace("\\'", "'")
-                .replace("&apos;", "'")
-                .replace("&amp;", "&")
-        })
+        .map(|n| ooxml_xml::escape::unescape(&n.trim().trim_matches(|c| c == '\'' || c == '"').replace("\\'", "'")))
         .filter(|n| !n.is_empty() && !GENERIC.contains(&n.to_lowercase().as_str()))
         .collect()
 }

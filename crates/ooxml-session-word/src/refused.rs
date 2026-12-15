@@ -97,7 +97,7 @@ fn who(tool: &str, caller: Option<&str>) -> String {
         .and_then(|c| serde_json::from_str::<Map<String, Value>>(c).ok())
         .map(|map| {
             map.iter()
-                .map(|(key, value)| format!("{key}={}", py_str(value)))
+                .map(|(key, value)| format!("{key}={}", ooxml_tools::pyfmt::str_of(value)))
                 .collect()
         })
         .unwrap_or_default();
@@ -105,17 +105,6 @@ fn who(tool: &str, caller: Option<&str>) -> String {
         tool.to_owned()
     } else {
         format!("{tool} ({})", context.join(", "))
-    }
-}
-
-/// A JSON value as Python's `str` writes what `json.loads` read of it.
-fn py_str(value: &Value) -> String {
-    match value {
-        Value::String(text) => text.clone(),
-        Value::Bool(true) => "True".to_owned(),
-        Value::Bool(false) => "False".to_owned(),
-        Value::Null => "None".to_owned(),
-        other => other.to_string(),
     }
 }
 

@@ -32,7 +32,7 @@ impl Point {
         match self {
             Point::Text(t) => t.clone(),
             Point::Int(i) => i.to_string(),
-            Point::Float(f) => crate::pyfmt::repr(*f),
+            Point::Float(f) => ooxml_base::pyfmt::repr_float(*f),
         }
     }
 

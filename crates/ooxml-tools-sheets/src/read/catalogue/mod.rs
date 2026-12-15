@@ -21,9 +21,10 @@ pub(super) use self::gather::name_text;
 use self::gather::{gather, problem, Found, Gathered, Sampled, Widths, SAMPLE_ROWS};
 use super::size::size;
 use crate::call::BookCall;
-use ooxml_base::pyfmt::{general, repr_float, round2};
+use ooxml_base::pyfmt::{general, round2};
 use ooxml_base::Cancel;
 use ooxml_sheets::clean::UNMATCHED;
+use ooxml_tools::pyfmt::str_of;
 use ooxml_tools::{Done, ToolError};
 use ooxml_tools_shared::Describe;
 use serde_json::{Map, Value};
@@ -474,7 +475,7 @@ fn key_value(found: &Found, mut out: Map<String, Value>, shown: usize) -> Value 
                 continue;
             };
             if field.t != "blank" {
-                fields.insert(py_str(&shown_value(&field.v)), sample(value));
+                fields.insert(str_of(&shown_value(&field.v)), sample(value));
             }
         }
         out.insert("fields".into(), Value::Object(fields));
@@ -496,21 +497,6 @@ fn key_value(found: &Found, mut out: Map<String, Value>, shown: usize) -> Value 
         out.insert("about_columns".into(), Value::Object(notes));
     }
     Value::Object(out)
-}
-
-/// A value as Python's `str` writes it, for a field's name.
-fn py_str(v: &Value) -> String {
-    match v {
-        Value::String(text) => text.clone(),
-        Value::Bool(true) => "True".into(),
-        Value::Bool(false) => "False".into(),
-        Value::Null => "None".into(),
-        Value::Number(n) => match n.as_f64().filter(|_| n.is_f64()) {
-            Some(f) => repr_float(f),
-            None => n.to_string(),
-        },
-        other => other.to_string(),
-    }
 }
 
 /// A column's profile, summarised (0.1's `_column`).
@@ -675,7 +661,7 @@ mod tests {
                 .map(|s| s.chars().count()),
             Some(41)
         );
-        assert_eq!(py_str(&Value::from(2.0)), "2.0");
-        assert_eq!(py_str(&Value::from(true)), "True");
+        assert_eq!(str_of(&Value::from(2.0)), "2.0");
+        assert_eq!(str_of(&Value::from(true)), "True");
     }
 }

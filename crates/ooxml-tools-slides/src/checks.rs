@@ -13,7 +13,7 @@
 use crate::minimum::{TextMinimums, TEXT_KINDS};
 use crate::read::sheet::Sheet;
 use crate::slide_refs::{missing_slides, LISTED_NUMBERS, MISSING_SLIDES_NOTE};
-use ooxml_base::pyfmt::g;
+use ooxml_base::pyfmt::fixed6_trimmed;
 use ooxml_base::pyfmt::round2;
 use ooxml_fonts::FolderTables;
 use ooxml_render::TableMeasurer;
@@ -61,11 +61,11 @@ fn small_text_note(minimums: &TextMinimums, found: &[SmallText]) -> String {
     let first = minimums.values().next().copied();
     let one = first.filter(|f| minimums.values().all(|v| v == f) && minimums.len() == TEXT_KINDS.len());
     let (minimum, at_least) = match one {
-        Some(one) => (format!("of {} pt", g(one)), g(one)),
+        Some(one) => (format!("of {} pt", fixed6_trimmed(one)), fixed6_trimmed(one)),
         _ => {
             let kinds: Vec<String> = TEXT_KINDS
                 .iter()
-                .filter_map(|k| minimums.get(*k).map(|p| format!("{k} {} pt", g(*p))))
+                .filter_map(|k| minimums.get(*k).map(|p| format!("{k} {} pt", fixed6_trimmed(*p))))
                 .collect();
             (format!("({})", kinds.join(", ")), "its kind's minimum".to_owned())
         }

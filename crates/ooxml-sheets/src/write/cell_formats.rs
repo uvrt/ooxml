@@ -11,10 +11,10 @@
 //! Must not: decide which cells take a format, or check what a caller asks (the tool does).
 
 use super::nodes::{element, insert_child, places, remove_child, replace_child};
-use super::sheet::number_text;
 use super::styles::StyleSheet;
 use super::{no_formats, WorkbookWriter};
 use crate::SheetsError;
+use ooxml_base::pyfmt::number_text;
 use ooxml_xml::{Attribute, Element, Node, QName};
 use std::collections::HashMap;
 use std::sync::Arc;

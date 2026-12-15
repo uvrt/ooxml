@@ -9,9 +9,10 @@
 //! Must not: read a cell (the passes hand each row's value in), or name a value in an error.
 
 use super::super::query::filter::{operand, Key};
-use super::bins::{edge_text, number_text, Bins};
+use super::bins::{edge_text, Bins};
 use super::pass::{number_bits, value_part, Part, Used};
 use super::plan::{fold, Columns, DeriveError, Measure, Stop};
+use ooxml_base::pyfmt::number_text;
 use serde_json::Value;
 use std::collections::HashSet;
 

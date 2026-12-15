@@ -5,4 +5,5 @@
 mod chunk_edges;
 mod chunk_fixtures;
 mod chunk_vectors;
+mod crc32;
 mod file_archive;

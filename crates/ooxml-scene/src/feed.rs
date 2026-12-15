@@ -7,7 +7,7 @@
 //!
 //! Must not: paint, gather a format's groups (its painter does), or read a picture part.
 
-use crate::exact::quote;
+use ooxml_xml::escape::quoteattr;
 use std::sync::Arc;
 
 /// A page's frame as the feed writes it: its size in points and device px.
@@ -56,7 +56,7 @@ pub fn feed_svg<'g>(frame: &FeedFrame, groups: impl IntoIterator<Item = &'g Feed
     );
     for g in groups {
         out.push_str("\n<g data-feed-group=");
-        out.push_str(&quote(&g.id));
+        out.push_str(&quoteattr(&g.id));
         out.push_str(&format!(" transform=\"translate(0,{})\">", g.dy));
         if !g.defs.is_empty() {
             out.push_str("\n<defs>");

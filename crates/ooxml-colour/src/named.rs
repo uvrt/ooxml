@@ -158,7 +158,7 @@ pub const CSS_COLOURS: [(&str, &str); 147] = [
     ("yellowgreen", "9ACD32"),
 ];
 
-use crate::transform::py_mod;
+use ooxml_base::pynum::py_mod;
 
 fn css(key: &str) -> Option<&'static str> {
     CSS_COLOURS.iter().find(|(k, _)| *k == key).map(|(_, v)| *v)

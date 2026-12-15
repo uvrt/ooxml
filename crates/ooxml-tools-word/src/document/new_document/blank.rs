@@ -13,6 +13,7 @@
 
 use super::word_new;
 use ooxml_word_model::ids::IdPool;
+use ooxml_xml::escape::{attribute, lxml_text};
 use ooxml_zip::{Method, NewEntry, Writer};
 
 /// What a new document's page takes from Word's Normal template (lengths in twips).
@@ -79,24 +80,6 @@ pub struct Blank {
     pub author: Option<String>,
     /// When it was made, W3CDTF to the second (`2026-11-21T09:00:00Z`).
     pub created: String,
-}
-
-/// Text escaped as lxml escapes it in content.
-fn text(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('\r', "&#13;")
-}
-
-/// An attribute value escaped as `edit/blank.py` escapes it.
-fn attribute(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
 }
 
 const DECL: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n";
@@ -171,7 +154,7 @@ impl Blank {
     fn core(&self) -> String {
         let element = |tag: &str, value: &str| {
             // lxml writes text set to "" as <x></x>
-            format!("<{tag}>{}</{tag}>", text(value))
+            format!("<{tag}>{}</{tag}>", lxml_text(value))
         };
         let mut out = format!(
             "{DECL}<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" \
@@ -192,7 +175,7 @@ impl Blank {
         for tag in ["dcterms:created", "dcterms:modified"] {
             out.push_str(&format!(
                 "<{tag} xsi:type=\"dcterms:W3CDTF\">{}</{tag}>",
-                text(&self.created)
+                lxml_text(&self.created)
             ));
         }
         out.push_str("</cp:coreProperties>");

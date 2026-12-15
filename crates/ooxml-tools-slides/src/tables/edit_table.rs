@@ -33,7 +33,7 @@ use crate::shapes::{change_shape, emu, fill_of, shape_at};
 use crate::text::facts::{placed, Spot};
 use crate::text::spec::{colour_refusal, deck_colour};
 use crate::text::{shape_options, waiting_form, write_cell_text, Found};
-use ooxml_base::pyfmt::g;
+use ooxml_base::pyfmt::fixed6_trimmed;
 use ooxml_drawingml::shape_props::{Outline, OutlineColour};
 use ooxml_slides::provenance::tags::{FACTS_TAG, PROVENANCE_TAG};
 use ooxml_slides::provenance::{after_cells, after_column_delete, after_column_insert, after_rows, cells_moved, Moved};
@@ -655,7 +655,7 @@ impl EditTableEdit<'_> {
             extra.insert("rows_left_out".into(), Value::from(moved.len() - FIT_LISTED));
         }
         extra.insert("frame_h".into(), json!({"from": height.0, "to": height.1}));
-        let points = |v: &Value| g(v.as_f64().unwrap_or(0.0));
+        let points = |v: &Value| fixed6_trimmed(v.as_f64().unwrap_or(0.0));
         let summary = if moved.is_empty() && height.0 == height.1 {
             extra.insert("unchanged".into(), Value::Bool(true));
             format!(

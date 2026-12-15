@@ -355,7 +355,7 @@ impl FormatTable<'_> {
                     field: "width_of".to_owned(),
                     message: format!(
                         "the body's lines beside {table} are {} pt wide",
-                        ooxml_base::pyfmt::g(lines.width)
+                        ooxml_base::pyfmt::fixed6_trimmed(lines.width)
                     ),
                     options: Vec::new(),
                 });

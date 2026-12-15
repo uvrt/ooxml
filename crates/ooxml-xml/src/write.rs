@@ -22,6 +22,7 @@
 //!
 //! Must not: write any other form, pretty-print, or depend on how the part was read.
 
+use crate::escape::{lxml_attribute_table, lxml_text_table, write_with};
 use crate::node::{Doctype, Element, ExternalId, Node, Tree};
 use crate::rope::Iter;
 
@@ -96,48 +97,11 @@ fn write_quoted(s: &str, out: &mut Vec<u8>) {
     }
 }
 
-/// Write `s` with the bytes `escape` maps replaced.
-fn write_escaped(s: &str, out: &mut Vec<u8>, escape: fn(u8) -> Option<&'static [u8]>) {
-    let bytes = s.as_bytes();
-    let mut last = 0;
-    for (i, &b) in bytes.iter().enumerate() {
-        if let Some(r) = escape(b) {
-            out.extend_from_slice(bytes.get(last..i).unwrap_or_default());
-            out.extend_from_slice(r);
-            last = i + 1;
-        }
-    }
-    out.extend_from_slice(bytes.get(last..).unwrap_or_default());
-}
-
-fn text_escape(b: u8) -> Option<&'static [u8]> {
-    match b {
-        b'&' => Some(b"&amp;"),
-        b'<' => Some(b"&lt;"),
-        b'>' => Some(b"&gt;"),
-        b'\r' => Some(b"&#13;"),
-        _ => None,
-    }
-}
-
-fn attribute_escape(b: u8) -> Option<&'static [u8]> {
-    match b {
-        b'&' => Some(b"&amp;"),
-        b'<' => Some(b"&lt;"),
-        b'>' => Some(b"&gt;"),
-        b'"' => Some(b"&quot;"),
-        b'\n' => Some(b"&#10;"),
-        b'\r' => Some(b"&#13;"),
-        b'\t' => Some(b"&#9;"),
-        _ => None,
-    }
-}
-
 fn write_attribute(name: &[u8], value: &str, out: &mut Vec<u8>) {
     out.push(b' ');
     out.extend_from_slice(name);
     out.extend_from_slice(b"=\"");
-    write_escaped(value, out, attribute_escape);
+    write_with(value, out, lxml_attribute_table);
     out.push(b'"');
 }
 
@@ -145,7 +109,7 @@ fn write_attribute(name: &[u8], value: &str, out: &mut Vec<u8>) {
 fn write_leaf(node: &Node, out: &mut Vec<u8>) {
     match node {
         Node::Element(e) => write_element(e, out),
-        Node::Text(t) => write_escaped(t, out, text_escape),
+        Node::Text(t) => write_with(t, out, lxml_text_table),
         Node::Comment(c) => {
             out.extend_from_slice(b"<!--");
             out.extend_from_slice(c.as_bytes());
@@ -181,7 +145,7 @@ fn write_start(e: &Element, out: &mut Vec<u8>) -> bool {
             None => out.extend_from_slice(b" xmlns"),
         }
         out.extend_from_slice(b"=\"");
-        write_escaped(&ns.uri, out, attribute_escape);
+        write_with(&ns.uri, out, lxml_attribute_table);
         out.push(b'"');
     }
     for a in e.attributes() {

@@ -14,7 +14,6 @@
 //! Must not: change the chart's data, or keep a record where the chart part has none.
 
 use crate::data::DataAction;
-use ooxml_base::pyfmt::repr_float;
 use ooxml_chart::data::{chart_data, Point};
 use ooxml_chart::edit::RecordChange;
 use ooxml_chart::edit::{record_text, with_record};
@@ -115,14 +114,9 @@ fn updated(before: &Map<String, Value>, action: &DataAction, names: Option<&[Str
 
 /// An entry's series name as Python's `str` gives it.
 pub(crate) fn entry_name(entry: &Map<String, Value>) -> String {
-    match entry.get("name") {
-        None | Some(Value::Null) => "None".to_owned(),
-        Some(Value::String(text)) => text.clone(),
-        Some(Value::Bool(true)) => "True".to_owned(),
-        Some(Value::Bool(false)) => "False".to_owned(),
-        Some(Value::Number(n)) if n.is_f64() => repr_float(n.as_f64().unwrap_or(0.0)),
-        Some(other) => other.to_string(),
-    }
+    entry
+        .get("name")
+        .map_or_else(|| "None".to_owned(), ooxml_tools::pyfmt::str_of)
 }
 
 #[cfg(test)]

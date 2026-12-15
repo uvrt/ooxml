@@ -29,7 +29,6 @@ pub use settings::{DrawingValues, ZOrder};
 pub use shape::InsertShape;
 
 use crate::controls::{at_place, rewrite, InParagraph, Rewrite};
-pub(crate) use crate::imported::python_int;
 use crate::names::WP;
 use crate::sink::{EditSink, TextWrite};
 use crate::work::{Id, Work};
@@ -116,7 +115,11 @@ pub(crate) fn all_heights(sink: &mut EditSink<'_, '_>) -> Result<Vec<i64>> {
     Ok(all_drawings(&docx)
         .iter()
         .filter(|d| d.element.name().is(Some(WP), "anchor"))
-        .filter_map(|d| d.element.attribute(None, "relativeHeight").and_then(python_int))
+        .filter_map(|d| {
+            d.element
+                .attribute(None, "relativeHeight")
+                .and_then(ooxml_base::pystr::py_int)
+        })
         .collect())
 }
 

@@ -142,13 +142,10 @@ pub(crate) fn width(node: Option<&Element>) -> Value {
             } else {
                 text.parse::<i64>().ok().map(|v| v as f64 / 50.0)
             };
-            value.map_or(Value::Null, |v| Value::from(format!("{}%", python_g(v))))
+            value.map_or(Value::Null, |v| {
+                Value::from(format!("{}%", ooxml_base::pyfmt::fixed6_trimmed(v)))
+            })
         }
         _ => points(Some(raw)),
     }
-}
-
-/// Python's `{:g}` for the values a width in percent takes ([`ooxml_base::pyfmt::g`]).
-pub(crate) fn python_g(value: f64) -> String {
-    ooxml_base::pyfmt::g(value)
 }

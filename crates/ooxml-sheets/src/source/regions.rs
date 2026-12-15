@@ -28,7 +28,7 @@ use crate::address::{
 use crate::book::{pick_sheet, DefinedName, SheetEntry};
 use crate::cells::{read_area, ReadSettings, ValueType};
 use crate::{Area, Cell, SheetsError, Workbook, MAX_COLUMN, MAX_ROW};
-use ooxml_base::pyfmt::repr_str;
+use ooxml_base::pyfmt::{list, repr_str};
 use ooxml_base::pystr::casefold;
 use std::borrow::Cow;
 use std::collections::BTreeSet;
@@ -559,7 +559,10 @@ impl Regions {
                 let ids: Vec<String> = shown.iter().filter_map(|s| s.id).map(|i| format!("#{i}")).collect();
                 Err(SourceError::not_found(
                     "sheet id",
-                    format!("no sheet with id {id}; the ids are {}", py_list(&ids)),
+                    format!(
+                        "no sheet with id {id}; the ids are {}",
+                        list(ids.iter().map(|i| repr_str(i)))
+                    ),
                     ids.iter().take(50).cloned().collect(),
                 ))
             }
@@ -596,7 +599,11 @@ impl Regions {
                 let candidates: Vec<&str> = written.iter().map(String::as_str).collect();
                 Err(SourceError::not_found(
                     "sheet",
-                    format!("no sheet {}; the sheets are {}", repr_str(name), py_list(&every)),
+                    format!(
+                        "no sheet {}; the sheets are {}",
+                        repr_str(name),
+                        list(every.iter().map(|i| repr_str(i)))
+                    ),
                     nearest(&quoted(name), &candidates),
                 ))
             }
@@ -654,11 +661,6 @@ struct Reading<'a> {
 /// A sheet's name as an address writes it (quoted when it must be).
 fn quoted(name: &str) -> String {
     quote_sheet(name).unwrap_or_else(|_| name.to_owned())
-}
-
-/// Texts as Python writes a list of them: `['a', 'b']`.
-fn py_list(items: &[String]) -> String {
-    format!("[{}]", items.iter().map(|i| repr_str(i)).collect::<Vec<_>>().join(", "))
 }
 
 /// The cells of the sheets a declared table covers, each with its sheet.

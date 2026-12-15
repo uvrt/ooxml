@@ -6,7 +6,7 @@
 //! Must not: evaluate a preset (the preset table's consumers do) or draw a path.
 
 use super::{is_true, or, or_str};
-use crate::guides::{arc_segments, evaluate_guides, py_words, resolve_value, Variables};
+use crate::guides::{arc_segments, evaluate_guides, resolve_value, Variables};
 use crate::pyfmt::coordinate;
 use crate::source::{CustomPath, Geometry, GeometrySpec, SpecCommand, SpecPath, Xfrm};
 use ooxml_base::pystr::py_float;
@@ -62,7 +62,7 @@ fn guide_list(list: Option<a::GuideList<'_>>) -> Vec<(String, String)> {
 
 /// An adjustment's value: only `val N` is read.
 fn adjust_value(formula: &str) -> Option<f64> {
-    let mut tokens = py_words(formula);
+    let mut tokens = ooxml_base::pystr::py_split(formula).into_iter();
     match (tokens.next(), tokens.next(), tokens.next()) {
         (Some("val"), Some(value), None) => py_float(value),
         _ => None,

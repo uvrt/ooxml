@@ -106,13 +106,6 @@ pub fn typographic_family(family: &str) -> Option<&str> {
     Some(head)
 }
 
-fn escape(name: &str) -> String {
-    name.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-}
-
 /// The names of the `font-family` stack for `fonts` (empty names and theme pointers left
 /// out), each once and unquoted, the first name's generic family last; empty when no name is
 /// left.
@@ -154,9 +147,9 @@ pub fn font_family_value(fonts: &[&str], mapping: &FontMapping) -> Option<String
         .iter()
         .map(|name| {
             if name.contains(' ') {
-                format!("'{}'", escape(name))
+                format!("'{}'", ooxml_xml::escape::attribute(name))
             } else {
-                escape(name)
+                ooxml_xml::escape::attribute(name)
             }
         })
         .collect();

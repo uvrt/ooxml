@@ -1,7 +1,10 @@
 //! Owns: a string as Python's `repr` writes it (`'one'`, `"it's"`), for messages that must
 //! read the same from the Rust core as from the Python code it replaces (the differentials
 //! compare them); and a float as Python's `repr` writes it (`0.06`, `1e-05`, `2.0`), which
-//! is also how Python's `json.dumps` writes one; and Python's `round(value, 2)`.
+//! is also how Python's `json.dumps` writes one; `%g` ([`general`]); a list's and an optional
+//! value's `str` ([`list`], [`optional`]); ooxml-edit's `number_text`; and Python's
+//! `round(value, 2)`. These are the one home of these rules: xtask's `check-helpers`
+//! refuses a private copy.
 //!
 //! Must not: be used for anything but messages and JSON written as Python writes it.
 //! `str.isprintable` is approximated without Unicode tables: control characters, line and
@@ -111,17 +114,55 @@ fn shortest(text: &str) -> (String, i32) {
     (digits.into(), exponent + whole_len - 1 - leading)
 }
 
-/// Python's `{:g}` for the values a width or a length in points takes: a whole number as
-/// itself, else six decimals with the trailing zeros dropped.
+/// A width or a length in points as the Python reference wrote it with `{:g}` *for the values
+/// it met*: a whole number as itself, else six decimals with the trailing zeros dropped. Not
+/// Python's `%g` ([`general`] is): it keeps every digit up to the sixth decimal
+/// (`1234.5678`, where `%g` writes `1234.57`) and never writes an exponent, which reads
+/// better for a width.
 #[must_use]
 #[allow(clippy::cast_possible_truncation)]
-pub fn g(value: f64) -> String {
+pub fn fixed6_trimmed(value: f64) -> String {
     if value.fract() == 0.0 && value.abs() < 1e16 {
         format!("{}", value as i64)
     } else {
         let text = format!("{value:.6}");
         text.trim_end_matches('0').trim_end_matches('.').to_owned()
     }
+}
+
+/// A number as ooxml-edit's `number_text` writes it into a part: a whole number below 10^15
+/// as an integer (`3`, never `-0`), anything else as Python's `repr` of the float.
+#[must_use]
+pub fn number_text(number: f64) -> String {
+    if number.fract() == 0.0 && number.abs() < 1e15 {
+        // whole and below 10^15: exact as an integer; `+ 0.0` turns -0 into 0
+        return format!("{:.0}", number + 0.0);
+    }
+    repr_float(number)
+}
+
+/// Python's `repr` of a list, its items already written (`[1, 2]`, `['a', 'b']`).
+#[must_use]
+pub fn list<I>(items: I) -> String
+where
+    I: IntoIterator,
+    I::Item: std::fmt::Display,
+{
+    let mut out = String::from("[");
+    for (k, item) in items.into_iter().enumerate() {
+        if k > 0 {
+            out.push_str(", ");
+        }
+        let _ = write!(out, "{item}");
+    }
+    out.push(']');
+    out
+}
+
+/// Python's `str` (or f-string) of an optional value: `None`, or the value as it displays.
+#[must_use]
+pub fn optional<T: std::fmt::Display>(value: Option<T>) -> String {
+    value.map_or_else(|| "None".to_owned(), |v| v.to_string())
 }
 
 /// Python's `round(value, 2)`: the nearest of two decimals, ties to even on the exact value.

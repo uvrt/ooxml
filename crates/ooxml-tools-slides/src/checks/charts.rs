@@ -8,7 +8,7 @@
 //! Must not: change the deck, or decide how a chart is drawn (`ooxml_chart::layout`).
 
 use crate::read::sheet::Sheet;
-use ooxml_base::pyfmt::{g, round2};
+use ooxml_base::pyfmt::{fixed6_trimmed, round2};
 use ooxml_chart::edit::create::POWERPOINT_LOOK;
 use ooxml_chart::layout::consts::DEFAULT_CHART_FONT_PT;
 use ooxml_chart::layout::sources::{powerpoint_auto_title_size, title_states_no_font};
@@ -165,7 +165,7 @@ fn label_size(bodies: &[(Option<&TextBody>, &str)], wide: Option<f64>) -> (f64, 
         Some(points) => (points, "the chart's text properties".to_owned()),
         None => (
             DEFAULT_CHART_FONT_PT,
-            format!("the chart default of {} pt", g(DEFAULT_CHART_FONT_PT)),
+            format!("the chart default of {} pt", fixed6_trimmed(DEFAULT_CHART_FONT_PT)),
         ),
     }
 }
@@ -260,11 +260,17 @@ fn auto_title_size(chart: &Chart, wide: Option<f64>) -> (f64, String) {
     match wide {
         Some(wide) => (
             size,
-            format!("1.2 times the chart's text properties ({} pt), rounded", g(wide)),
+            format!(
+                "1.2 times the chart's text properties ({} pt), rounded",
+                fixed6_trimmed(wide)
+            ),
         ),
         None => (
             size,
-            format!("PowerPoint's default {} pt for an automatic title", g(size)),
+            format!(
+                "PowerPoint's default {} pt for an automatic title",
+                fixed6_trimmed(size)
+            ),
         ),
     }
 }
@@ -333,7 +339,12 @@ fn title_sizes(
         let (points, source) = candidates
             .into_iter()
             .find_map(|(points, source)| points.map(|p| (p, source)))
-            .unwrap_or_else(|| (TITLE_DEFAULT, format!("PowerPoint's default {} pt", g(TITLE_DEFAULT))));
+            .unwrap_or_else(|| {
+                (
+                    TITLE_DEFAULT,
+                    format!("PowerPoint's default {} pt", fixed6_trimmed(TITLE_DEFAULT)),
+                )
+            });
         let entry = (round2(points), source);
         if !found.contains(&entry) {
             found.push(entry);

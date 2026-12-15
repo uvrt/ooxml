@@ -15,6 +15,7 @@
 use crate::engine::PageEngine;
 use crate::version::LaidVersion;
 use crate::warnings::{Approximation, DrawnPlaceholder, LayoutWarning};
+use ooxml_base::pyfmt::repr_str;
 use ooxml_fonts::{Grade, SubstitutionKind};
 
 use ooxml_word_model::model::Block;
@@ -82,8 +83,8 @@ impl Substituted {
     /// docx2svg's `Substitution.message`.
     #[must_use]
     pub fn message(&self) -> String {
-        let family = repr(&self.family);
-        let substitute = repr(&self.substitute);
+        let family = repr_str(&self.family);
+        let substitute = repr_str(&self.substitute);
         if self.substitute == RECORDED {
             return format!(
                 "{family} is not installed: laid out with the metrics recorded from Word's copy \
@@ -142,16 +143,12 @@ pub struct Coverage {
     pub placeholders: Vec<DrawnPlaceholder>,
 }
 
-fn repr(text: &str) -> String {
-    ooxml_base::pyfmt::repr_str(text)
-}
-
 /// What a glyph measured with `used` was measured with, as docx2svg says it.
 fn measured_with(used: &str, missing: &'static str) -> String {
     if used == ".notdef" {
         missing.to_owned()
     } else {
-        repr(used)
+        repr_str(used)
     }
 }
 
@@ -200,8 +197,8 @@ pub fn glyph_approximation(family: &str, character: char, used: &str) -> Approxi
         code: GLYPH.to_owned(),
         message: format!(
             "{} has no glyph for {}: measured with {}",
-            repr(family),
-            repr(&character.to_string()),
+            repr_str(family),
+            repr_str(&character.to_string()),
             measured_with(used, "its missing glyph"),
         ),
         page: None,
@@ -258,8 +255,8 @@ fn fallback_warnings(fallbacks: &[(String, char, String)]) -> Vec<LayoutWarning>
                 message: format!(
                     "{} has no glyph for {} (U+{:04X}){more}: measured with {}, as an approximation (Word's \
                      own font fallback is not measured)",
-                    repr(family),
-                    repr(&first.to_string()),
+                    repr_str(family),
+                    repr_str(&first.to_string()),
                     u32::from(first),
                     measured_with(used, "its missing glyph (.notdef)"),
                 ),

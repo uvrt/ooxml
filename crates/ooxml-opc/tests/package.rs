@@ -316,20 +316,10 @@ fn a_touched_part_with_the_bytes_read_is_its_entry_as_read() {
 /// A package whose every entry is stored with a data descriptor (flag bit 3, zero sizes in
 /// the local header, the descriptor after the data), as writers that cannot seek make one.
 fn with_descriptors(parts: &[(&str, &[u8])]) -> Vec<u8> {
-    let crc = |data: &[u8]| {
-        let mut c = !0u32;
-        for b in data {
-            c ^= u32::from(*b);
-            for _ in 0..8 {
-                c = if c & 1 != 0 { c >> 1 ^ 0xEDB8_8320 } else { c >> 1 };
-            }
-        }
-        !c
-    };
     let (mut out, mut central) = (Vec::new(), Vec::new());
     for (name, data) in parts {
         let offset = out.len() as u32;
-        let (crc, size, name_len) = (crc(data), data.len() as u32, name.len() as u16);
+        let (crc, size, name_len) = (ooxml_zip::crc32(data), data.len() as u32, name.len() as u16);
         let fields = |v: &mut Vec<u8>, sizes: bool| {
             for x in [20u16, 0x8, 0, 0x6000, 0x5a21] {
                 v.extend_from_slice(&x.to_le_bytes());

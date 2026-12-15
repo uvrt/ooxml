@@ -828,6 +828,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "ooxml-base",
+ "ooxml-xml",
  "read-fonts 0.47.0",
  "thiserror",
 ]
@@ -939,6 +940,7 @@ name = "ooxml-scene"
 version = "0.1.0"
 dependencies = [
  "ooxml-base",
+ "ooxml-xml",
 ]
 
 [[package]]

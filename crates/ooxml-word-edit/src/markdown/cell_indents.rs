@@ -8,7 +8,7 @@
 //! Must not: write anything; read anything but the tables given and the styles they use.
 
 use crate::names::W;
-use ooxml_base::pyfmt::repr_str;
+use ooxml_base::pyfmt::{general, repr_str};
 use ooxml_word_model::docx::cells::TableFacts;
 use ooxml_word_model::docx::formatting::Formatting;
 use ooxml_word_model::docx::{at_path, Docx, StoryPart};
@@ -82,8 +82,8 @@ fn table_warnings(
                             side,
                             format!(
                                 "{side} {} pt{source} runs its text {} pt past the cell's edge",
-                                py_g(value),
-                                py_g(-value - margin)
+                                general(value, 6),
+                                general(-value - margin, 6)
                             ),
                         ));
                     }
@@ -95,9 +95,9 @@ fn table_warnings(
                             "width",
                             format!(
                                 "indent_left {} pt and indent_right {} pt leave its text no width in a {} pt cell",
-                                py_g(look.indent_left),
-                                py_g(look.indent_right),
-                                py_g(width)
+                                general(look.indent_left, 6),
+                                general(look.indent_right, 6),
+                                general(width, 6)
                             ),
                         ));
                     }
@@ -174,40 +174,18 @@ fn style_name(sheet: Option<&StyleSheet>, id: Option<&str>) -> String {
     }
 }
 
-/// `value` as Python's `f"{value:g}"` writes it: six significant digits, no trailing zeros
-/// (points here are far from the exponent form's bounds).
-fn py_g(value: f64) -> String {
-    if value == 0.0 {
-        return "0".to_owned();
-    }
-    #[allow(clippy::cast_possible_truncation)]
-    let exponent = value.abs().log10().floor() as i32;
-    let decimals = usize::try_from(5 - exponent).unwrap_or(0);
-    let fixed = format!("{value:.decimals$}");
-    let text = if fixed.contains('.') {
-        fixed.trim_end_matches('0').trim_end_matches('.')
-    } else {
-        &fixed
-    };
-    if text == "-0" {
-        "0".to_owned()
-    } else {
-        text.to_owned()
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{py_g, repr_str};
+    use super::{general, repr_str};
 
     #[test]
     fn numbers_as_python_formats_them() {
-        assert_eq!(py_g(-170.0), "-170");
-        assert_eq!(py_g(170.0 - 5.4), "164.6");
-        assert_eq!(py_g(5.4), "5.4");
-        assert_eq!(py_g(225.65), "225.65");
-        assert_eq!(py_g(0.05), "0.05");
-        assert_eq!(py_g(0.0), "0");
+        assert_eq!(general(-170.0, 6), "-170");
+        assert_eq!(general(170.0 - 5.4, 6), "164.6");
+        assert_eq!(general(5.4, 6), "5.4");
+        assert_eq!(general(225.65, 6), "225.65");
+        assert_eq!(general(0.05, 6), "0.05");
+        assert_eq!(general(0.0, 6), "0");
     }
 
     #[test]

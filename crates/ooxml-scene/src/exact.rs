@@ -10,6 +10,7 @@
 //!
 //! Must not: know any OOXML, round a length (its producer has), or parse SVG.
 
+use ooxml_xml::escape::quoteattr;
 use std::fmt;
 
 /// A length to four decimals: ten-thousandths of a unit, already rounded.
@@ -139,42 +140,6 @@ impl Element {
     }
 }
 
-/// `text` escaped as element content (`&`, `<`, `>`).
-pub fn escape(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for ch in text.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            _ => out.push(ch),
-        }
-    }
-    out
-}
-
-/// `text` quoted as an attribute's value (Python's `quoteattr`): escaped as content, line
-/// ends and tabs as character references, between double quotes -- single ones where it
-/// holds a double quote and no single one, else its double quotes escaped too.
-pub fn quote(text: &str) -> String {
-    let mut escaped = String::with_capacity(text.len() + 2);
-    for ch in escape(text).chars() {
-        match ch {
-            '\n' => escaped.push_str("&#10;"),
-            '\r' => escaped.push_str("&#13;"),
-            '\t' => escaped.push_str("&#9;"),
-            _ => escaped.push(ch),
-        }
-    }
-    if escaped.contains('"') {
-        if escaped.contains('\'') {
-            return format!("\"{}\"", escaped.replace('"', "&quot;"));
-        }
-        return format!("'{escaped}'");
-    }
-    format!("\"{escaped}\"")
-}
-
 fn write_value(out: &mut String, value: &Value) {
     match value {
         Value::Int(n) => {
@@ -199,7 +164,7 @@ fn write_value(out: &mut String, value: &Value) {
             }
             out.push('"');
         }
-        Value::Text(t) => out.push_str(&quote(t)),
+        Value::Text(t) => out.push_str(&quoteattr(t)),
         Value::Plain(t) | Value::Attributes(t) => {
             out.push('"');
             out.push_str(t);
@@ -242,7 +207,7 @@ fn write_element(out: &mut String, e: &Element, flow: Flow) {
     }
     out.push('>');
     if let Some(text) = &e.text {
-        out.push_str(&escape(text));
+        out.push_str(&ooxml_xml::escape::text(text));
     }
     let inner = if flow == Flow::Inline { Flow::Inline } else { e.flow };
     for child in &e.children {
@@ -293,10 +258,10 @@ mod tests {
 
     #[test]
     fn attributes_are_quoted_as_python_quotes_them() {
-        assert_eq!(quote("w:body/w:p[1]"), "\"w:body/w:p[1]\"");
-        assert_eq!(quote("a \"b\""), "'a \"b\"'");
-        assert_eq!(quote("a \"b\" 'c'"), "\"a &quot;b&quot; 'c'\"");
-        assert_eq!(quote("x<y&z"), "\"x&lt;y&amp;z\"");
+        assert_eq!(quoteattr("w:body/w:p[1]"), "\"w:body/w:p[1]\"");
+        assert_eq!(quoteattr("a \"b\""), "'a \"b\"'");
+        assert_eq!(quoteattr("a \"b\" 'c'"), "\"a &quot;b&quot; 'c'\"");
+        assert_eq!(quoteattr("x<y&z"), "\"x&lt;y&amp;z\"");
     }
 
     #[test]

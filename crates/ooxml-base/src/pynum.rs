@@ -1,10 +1,11 @@
 //! Owns: Python's `min` and `max` of two floats, as the ported geometry reads them: the
 //! first argument unless the second is strictly less (greater). Rust's `f64::min` and
 //! `f64::max` differ where Python's choice shows: of `0.0` and `-0.0` Python keeps the first,
-//! and a NaN first argument is kept (Rust's drops a NaN).
+//! and a NaN first argument is kept (Rust's drops a NaN). And Python's float `%`
+//! ([`py_mod`]), whose result takes the divisor's sign (Rust's takes the dividend's).
 //!
 //! These are the one home of these rules: a crate does not keep its own copy (xtask's
-//! `copied_helpers_live_in_ooxml_base` test refuses one).
+//! `copied_helpers_live_in_their_homes` test refuses one).
 //!
 //! Must not: be used where the Python it replaces compares more than two values another way.
 
@@ -25,6 +26,20 @@ pub fn py_min(a: f64, b: f64) -> f64 {
         b
     } else {
         a
+    }
+}
+
+/// Python's `x % y` of floats: the result has the divisor's sign, a zero one too
+/// (`-4.0 % 2.0` is `0.0`, `4.0 % -2.0` is `-0.0`); NaN where Python raises (`y` zero).
+#[must_use]
+pub fn py_mod(x: f64, y: f64) -> f64 {
+    let m = x % y;
+    if m == 0.0 {
+        0.0_f64.copysign(y)
+    } else if (m < 0.0) != (y < 0.0) {
+        m + y
+    } else {
+        m
     }
 }
 

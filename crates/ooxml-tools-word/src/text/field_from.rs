@@ -12,7 +12,6 @@
 use super::insert_markdown::WordInsertMarkdown;
 use crate::review::Editing;
 use crate::Written;
-use ooxml_base::pyfmt::repr_str;
 use ooxml_tools::sources::Cell;
 use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};
 
@@ -115,7 +114,7 @@ fn not_text(
     let message = format!(
         "{shown} is a {what} value ({}), not text: Markdown comes from a text field{listed}; a figure goes into the \
          markdown as {{{{{shown}}}}}",
-        repr(cell)
+        ooxml_tools::pyfmt::cell_repr(cell)
     );
     let mut options: Vec<String> = texts
         .iter()
@@ -151,44 +150,6 @@ fn kind_of(cell: &Cell) -> String {
         Cell::Date(_) | Cell::DateTime(..) | Cell::Time(_) => "date".to_owned(),
         Cell::Text(_) => "str".to_owned(),
         Cell::Blank => "NoneType".to_owned(),
-        Cell::Other(what) => what.clone(),
-    }
-}
-
-/// A value as Python's `repr` writes it.
-fn repr(cell: &Cell) -> String {
-    match cell {
-        Cell::Blank => "None".to_owned(),
-        Cell::Text(text) => repr_str(text),
-        Cell::Bool(b) => if *b { "True" } else { "False" }.to_owned(),
-        Cell::Int(digits) => digits.clone(),
-        Cell::Float(f) => ooxml_base::pyfmt::repr_float(*f),
-        Cell::Date(d) => format!("datetime.date({}, {}, {})", d.year, d.month, d.day),
-        Cell::DateTime(d, c) => {
-            let mut out = format!(
-                "datetime.datetime({}, {}, {}, {}, {}",
-                d.year, d.month, d.day, c.hour, c.minute
-            );
-            if c.second != 0 || c.micro != 0 {
-                out.push_str(&format!(", {}", c.second));
-            }
-            if c.micro != 0 {
-                out.push_str(&format!(", {}", c.micro));
-            }
-            out.push(')');
-            out
-        }
-        Cell::Time(c) => {
-            let mut out = format!("datetime.time({}, {}", c.hour, c.minute);
-            if c.second != 0 || c.micro != 0 {
-                out.push_str(&format!(", {}", c.second));
-            }
-            if c.micro != 0 {
-                out.push_str(&format!(", {}", c.micro));
-            }
-            out.push(')');
-            out
-        }
         Cell::Other(what) => what.clone(),
     }
 }

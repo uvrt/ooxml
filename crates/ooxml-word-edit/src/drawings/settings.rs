@@ -7,12 +7,13 @@
 //! Must not: read the document (the heights it orders against are given), or write
 //! outside the frame and its fallback.
 
-use super::{points_text, python_int, A, FIRST_HEIGHT, HEIGHT_STEP, POLYGON, V, W10, WPS};
+use super::{points_text, A, FIRST_HEIGHT, HEIGHT_STEP, POLYGON, V, W10, WPS};
 use crate::marks::insert_in_order;
 use crate::names::{MC, W, WP, WP14};
 use crate::units::Emu;
 use crate::validate::Orders;
 use crate::work::{Id, Work};
+use ooxml_base::pystr::py_int;
 use ooxml_xml::QName;
 use std::sync::Arc;
 
@@ -252,7 +253,7 @@ fn set_position(
 
 /// The z-order: against every other drawing's height (`heights`, the document's).
 fn set_order(work: &mut Work, frame: Id, order: ZOrder, heights: &[i64]) {
-    let own = work.get(frame, None, "relativeHeight").and_then(python_int);
+    let own = work.get(frame, None, "relativeHeight").and_then(py_int);
     let mut others: Vec<i64> = heights.iter().copied().filter(|h| *h != own.unwrap_or(0)).collect();
     others.sort_unstable();
     let mine = own.unwrap_or(FIRST_HEIGHT);
@@ -270,7 +271,7 @@ fn resize(work: &mut Work, frame: Id, values: &DrawingValues, orders: &Orders) {
     let Some(extent) = work.find(frame, WP, "extent") else {
         return;
     };
-    let read = |k: &str| work.get(extent, None, k).and_then(python_int).unwrap_or(0);
+    let read = |k: &str| work.get(extent, None, k).and_then(py_int).unwrap_or(0);
     let (cx, cy) = (read("cx"), read("cy"));
     let mut width = values.width.map(|w| w.0);
     let mut height = values.height.map(|h| h.0);
@@ -377,7 +378,7 @@ fn sync_fallback_style(work: &mut Work, frame: Id) {
     };
     let mut style = style_of(work, shape);
     let points = |text: Option<&str>| {
-        text.and_then(python_int).map_or(0.0, |v| {
+        text.and_then(py_int).map_or(0.0, |v| {
             #[allow(clippy::cast_precision_loss)]
             let v = v as f64;
             v / super::EMU

@@ -12,13 +12,14 @@
 use super::{fit, guard, internal, label, targets, LikeColumn, Made, Part, Problems, Target};
 use crate::call::BookCall;
 use crate::edit::Head;
+use ooxml_base::pyfmt::number_text;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_sheets::address::{column_letters, Span};
 use ooxml_sheets::book::SheetEntry;
 use ooxml_sheets::widths::{
     digit_known, digit_width, sheet_default_width, stored_width, Face, MAX_WIDTH, MEASURED_FONTS,
 };
-use ooxml_sheets::write::{number_text, ColumnRuns, Edges};
+use ooxml_sheets::write::{ColumnRuns, Edges};
 use ooxml_sheets::{Area, Cell, WorkbookWriter, MAX_COLUMN, MAX_ROW};
 use ooxml_tools::ToolError;
 use serde_json::{Map, Value};
@@ -45,7 +46,7 @@ pub(super) fn widths(
             "width",
             format!(
                 "characters, 0 to 255, \"fit\", or None (the sheet's default), not {}",
-                repr(width)
+                number_text(width)
             ),
         );
     }
@@ -148,7 +149,7 @@ pub(super) fn heights(
             "height",
             format!(
                 "points, 0 to 409, or None (the row fits its text), not {}",
-                repr(height)
+                number_text(height)
             ),
         );
     }
@@ -398,13 +399,4 @@ fn default_width(writer: &mut WorkbookWriter, name: &str) -> Result<String, Tool
         present,
         digit_width(&face),
     )))
-}
-
-/// A number as Python's `repr` writes the value given (`12`, `12.5`).
-fn repr(value: f64) -> String {
-    if value.is_finite() && value.fract() == 0.0 && value.abs() < 1e15 {
-        format!("{value:.0}")
-    } else {
-        ooxml_base::pyfmt::repr_float(value)
-    }
 }

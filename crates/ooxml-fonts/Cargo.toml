@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 flate2.workspace = true
 ooxml-base.workspace = true
+ooxml-xml.workspace = true
 read-fonts.workspace = true
 thiserror.workspace = true
 

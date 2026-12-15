@@ -184,7 +184,7 @@ impl<'d> Design<'d> {
             let value = if paragraph.line_rule == "auto" {
                 pt(line)
             } else {
-                Value::from(format!("{}pt {}", py_number(line), paragraph.line_rule))
+                Value::from(format!("{}pt {}", pt_text(line), paragraph.line_rule))
             };
             out.insert("line_spacing".into(), value);
         }
@@ -265,8 +265,8 @@ pub(crate) fn pt_or_null(value: Option<f64>) -> Value {
     value.map_or(Value::Null, pt)
 }
 
-/// [`pt`] as Python's `str` writes it.
-pub(crate) fn py_number(value: f64) -> String {
+/// [`pt`] as Python's `str` writes it (a whole number without `.0`).
+pub(crate) fn pt_text(value: f64) -> String {
     match pt(value) {
         Value::Number(n) if n.is_i64() => n.to_string(),
         _ => repr_float(round2(value)),
@@ -285,7 +285,7 @@ pub(crate) fn border_text(border: Option<&Border>, themed: Option<&(String, Stri
         return "none".into();
     };
     let style = border.style.as_deref().unwrap_or("");
-    let size = py_number(border.size as f64 / 8.0);
+    let size = pt_text(border.size as f64 / 8.0);
     match themed {
         Some((rgb, label)) => format!("{style} {size}pt {rgb} ({label})"),
         None => format!(

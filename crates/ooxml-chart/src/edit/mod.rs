@@ -342,22 +342,9 @@ fn encode(value: &PointValue, numeric: bool) -> Result<String, DataError> {
             repr_str(text)
         ))),
         PointValue::Text(text) => Ok(text.clone()),
-        PointValue::Number(number) => Ok(number_text(*number)),
+        PointValue::Number(number) => Ok(ooxml_base::pyfmt::number_text(*number)),
         PointValue::Blank => Ok(String::new()),
     }
-}
-
-/// A number as ooxml-edit's `number_text` writes it: whole numbers below 10^15 as integers,
-/// others as Python's `repr` of the float.
-#[must_use]
-pub fn number_text(number: f64) -> String {
-    if number.fract() == 0.0 && number.abs() < 1e15 {
-        // whole and below 10^15: exact as an integer
-        #[allow(clippy::cast_possible_truncation)]
-        let whole = number as i64;
-        return whole.to_string();
-    }
-    ooxml_base::pyfmt::repr_float(number)
 }
 
 /// `element` with its text (lxml's `.text`: the text before its first child) set to `value`.

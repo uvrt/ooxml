@@ -130,17 +130,6 @@ pub fn describe(_args: &Describe, version: &Version<'_>, cancel: &dyn Cancel) ->
     Ok(done)
 }
 
-/// A whole number as Python's `int(text)` reads the forms Word writes (spaces around, a
-/// sign); `None` where it raises.
-pub(super) fn python_int(text: &str) -> Option<i64> {
-    let text = text.trim();
-    let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
-    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    text.parse().ok()
-}
-
 pub(super) fn opc(error: OpcError) -> ToolError {
     ToolError::internal(error.to_string(), "describe:package")
 }
@@ -162,15 +151,15 @@ pub(crate) fn register(r: &mut impl ooxml_tools::Registrar<crate::Word>) {
 
 #[cfg(test)]
 mod tests {
-    use super::python_int;
+    use ooxml_base::pystr::py_int;
 
     #[test]
     fn whole_numbers_read_as_python_reads_them() {
-        assert_eq!(python_int(" 15 "), Some(15));
-        assert_eq!(python_int("+14"), Some(14));
-        assert_eq!(python_int("-1"), Some(-1));
-        assert_eq!(python_int(""), None);
-        assert_eq!(python_int("15.0"), None);
-        assert_eq!(python_int("x"), None);
+        assert_eq!(py_int(" 15 "), Some(15));
+        assert_eq!(py_int("+14"), Some(14));
+        assert_eq!(py_int("-1"), Some(-1));
+        assert_eq!(py_int(""), None);
+        assert_eq!(py_int("15.0"), None);
+        assert_eq!(py_int("x"), None);
     }
 }

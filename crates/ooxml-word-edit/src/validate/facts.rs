@@ -10,6 +10,7 @@
 
 use crate::names::{R, W, W14, WP, WP14};
 use crate::validate::order::Orders;
+use ooxml_base::pystr::py_int;
 use ooxml_word_model::ids::valid_long_hex;
 use ooxml_xml::{Element, Node};
 
@@ -221,7 +222,7 @@ fn word_marks(element: &Element, local: &str, ancestors: &[&Element], hidden: bo
         }
     }
     if ANNOTATIONS.contains(&local) {
-        if let Some(value) = element.attribute(Some(W), "id").and_then(python_int) {
+        if let Some(value) = element.attribute(Some(W), "id").and_then(py_int) {
             facts.annotation_max = Some(facts.annotation_max.map_or(value, |m| m.max(value)));
         }
     }
@@ -388,14 +389,4 @@ fn visit<'e>(
         }
     }
     ancestors.pop();
-}
-
-/// Python's `int()` of an attribute value: optional sign, digits, surrounding white space.
-pub(crate) fn python_int(text: &str) -> Option<i64> {
-    let text = text.trim();
-    let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
-    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit() || b == b'_') || digits.starts_with('_') {
-        return None;
-    }
-    text.replace('_', "").parse().ok()
 }

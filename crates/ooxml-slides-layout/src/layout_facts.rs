@@ -21,7 +21,7 @@
 //! Must not: read a part or resolve a size or a fill (the caller hands them in), or say a
 //! fact in a reply's words beyond the fact's own text ([`LayoutFact::fix_text`]).
 
-use ooxml_base::pyfmt::{g, repr_float, round2};
+use ooxml_base::pyfmt::{fixed6_trimmed, repr_float, round2};
 use std::collections::HashSet;
 
 /// EMU per point.
@@ -185,7 +185,11 @@ impl LayoutFact {
         } else {
             "ppt_set_shape"
         };
-        let args: Vec<String> = self.fix.iter().map(|(k, v)| format!("{k}={}", g(*v))).collect();
+        let args: Vec<String> = self
+            .fix
+            .iter()
+            .map(|(k, v)| format!("{k}={}", fixed6_trimmed(*v)))
+            .collect();
         format!("{tool} {} {}", self.shape, args.join(" "))
     }
 }
@@ -562,9 +566,9 @@ fn text_sizes(touched: &HashSet<&str>, boxes: &[LayoutBox]) -> Vec<LayoutFact> {
                 kind: FactKind::TextSize,
                 text: format!(
                     "{target}: text {} pt where its {} like shapes have {} pt",
-                    g(*size),
+                    fixed6_trimmed(*size),
                     others.len(),
-                    g(*common)
+                    fixed6_trimmed(*common)
                 ),
                 shape: target,
                 amount: (size - common).abs(),

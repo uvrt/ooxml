@@ -12,9 +12,10 @@
 //! form than docx-agent's (`[code] part: detail`, sorted).
 
 use crate::names::{W, W15};
-use crate::validate::facts::{python_int, ElementFacts, Local};
+use crate::validate::facts::{ElementFacts, Local};
 use crate::validate::Problem;
-use ooxml_base::pystr::{is_decimal, is_word};
+use ooxml_base::pyfmt::optional;
+use ooxml_base::pystr::{is_decimal, is_word, py_int};
 use ooxml_opc::{Package, CONTENT_TYPES_PART};
 use ooxml_word_model::parts::{related, REL_COMMENTS, REL_COMMENTS_EXTENDED, REL_COMMENTS_IDS};
 use ooxml_xml::Element;
@@ -228,7 +229,7 @@ fn marks(out: &mut Vec<Problem>, inputs: &Inputs<'_>) {
         }
     }
     for mark in c_starts.symmetric_difference(&c_ends) {
-        out.push(problem("comment-range-unpaired", main, py_str(mark.as_deref())));
+        out.push(problem("comment-range-unpaired", main, optional(mark.as_deref())));
     }
     let notes_in = |local: &str, pick: fn(&ElementFacts) -> &Vec<Option<String>>| {
         let mut found = BTreeSet::new();
@@ -260,18 +261,13 @@ fn marks(out: &mut Vec<Problem>, inputs: &Inputs<'_>) {
     ];
     for (code, references, targets) in checks {
         for mark in references.difference(&targets) {
-            out.push(problem(code, main, py_str(mark.as_deref())));
+            out.push(problem(code, main, optional(mark.as_deref())));
         }
     }
 }
 
 /// Ids of marks (`None`: a mark without one).
 type Ids = BTreeSet<Option<String>>;
-
-/// Python's `str()` of an optional string.
-pub(super) fn py_str(value: Option<&str>) -> String {
-    value.unwrap_or("None").to_owned()
-}
 
 /// `[^\W\d][\w]{0,39}`, whole, as Python's `re` reads it in a `str` pattern: a word
 /// character not a decimal digit, then up to 39 word characters.
@@ -355,7 +351,7 @@ pub(super) fn numbering_tables(
     let numbering_part = part.unwrap_or("None");
     for (num, abstract_id) in &nums {
         if !abstracts.contains(abstract_id) {
-            let detail = format!("{} -> {}", py_str(num.as_deref()), py_str(abstract_id.as_deref()));
+            let detail = format!("{} -> {}", optional(num.as_deref()), optional(abstract_id.as_deref()));
             out.push(problem("numbering-abstract-missing", numbering_part, detail));
         }
     }
@@ -403,16 +399,17 @@ pub(super) fn num_ref_problems(
         if let Some(value) = num {
             let missing = value.as_deref().is_some_and(|v| v != "0" && !nums.contains(v));
             if missing {
-                out.push(problem("numbering-num-missing", name, py_str(value.as_deref())));
+                out.push(problem("numbering-num-missing", name, optional(value.as_deref())));
             }
         }
         if let Some(level) = level {
-            let ok = level
-                .as_deref()
-                .and_then(python_int)
-                .is_some_and(|v| (0..=8).contains(&v));
+            let ok = level.as_deref().and_then(py_int).is_some_and(|v| (0..=8).contains(&v));
             if !ok {
-                out.push(problem("numbering-level-out-of-range", name, py_str(level.as_deref())));
+                out.push(problem(
+                    "numbering-level-out-of-range",
+                    name,
+                    optional(level.as_deref()),
+                ));
             }
         }
     }
@@ -433,7 +430,7 @@ fn styles(out: &mut Vec<Problem>, inputs: &Inputs<'_>) {
                     out.push(problem(
                         "style-missing",
                         name,
-                        format!("{tag} {}", py_str(value.as_deref())),
+                        format!("{tag} {}", optional(value.as_deref())),
                     ));
                 }
             }
@@ -470,7 +467,7 @@ pub(super) fn style_part_problems(out: &mut Vec<Problem>, part: &str, by_id: &[(
             if let Some(reference) = node.find(Some(W), tag) {
                 let value = reference.attribute(Some(W), "val");
                 if !known(value) {
-                    let detail = format!("{} {tag} {}", py_str(style_id.as_deref()), py_str(value));
+                    let detail = format!("{} {tag} {}", optional(style_id.as_deref()), optional(value));
                     out.push(problem("style-missing", part, detail));
                 }
             }
@@ -485,7 +482,7 @@ pub(super) fn style_part_problems(out: &mut Vec<Problem>, part: &str, by_id: &[(
                 .map(str::to_owned);
         }
         if seen.contains(&current) {
-            out.push(problem("style-based-on-cycle", part, py_str(style_id.as_deref())));
+            out.push(problem("style-based-on-cycle", part, optional(style_id.as_deref())));
         }
     }
 }

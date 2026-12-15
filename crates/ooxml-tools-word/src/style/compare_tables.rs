@@ -368,7 +368,7 @@ fn side(node: Option<&Element>) -> String {
     let size = read.get("size").and_then(Value::as_f64).unwrap_or(0.0);
     let mut words = vec![
         style.unwrap_or("None").to_owned(),
-        format!("{}pt", crate::table_read::python_g(size)),
+        format!("{}pt", ooxml_base::pyfmt::fixed6_trimmed(size)),
         text("color").unwrap_or("auto").to_owned(),
     ];
     if let Some(space) = read.get("space").and_then(Value::as_i64).filter(|s| *s != 0) {
