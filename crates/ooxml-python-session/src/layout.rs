@@ -12,6 +12,7 @@
 use crate::budget::{PyMemoryBudget, OWN_BUDGET};
 use crate::fonts::PyWordFonts;
 use crate::layout_rows::{exact, grade_row, page_row, view_dict, CoverageRows, Exact, PageRow};
+use crate::outlined::{glyph_set, kept_rows, write_back, OutlinedRow};
 use crate::pages::engine_options;
 use crate::raster::PyPageRaster;
 use ooxml_session::MemoryBudget;
@@ -534,6 +535,47 @@ impl PyLaidPages {
         Ok(drawn
             .into_iter()
             .map(|(png, missing)| (PyBytes::new(py, &png), missing))
+            .collect())
+    }
+
+    /// Pages `pages` (0-based) as SVG (sized as [`Self::svg`] sizes them) with their text as
+    /// the glyph outlines `pngs` draws them with (a raster made from `raster`, the system's
+    /// fonts only where a face is missing): a viewer needs none of their fonts. Each text
+    /// also kept, transparent, over its outlines where `selectable`; the glyph definitions
+    /// into `glyphs` (a dict shared by the document's pages) where given. Per page `(svg,
+    /// what is not drawn as Word draws it, kept, glyph ids)`, each text left as text as
+    /// `(reason, family, sample, message)`.
+    #[pyo3(signature = (pages, raster, *, width = None, height = None, selectable = false, glyphs = None))]
+    #[allow(clippy::too_many_arguments)]
+    fn outlined(
+        &self,
+        py: Python<'_>,
+        pages: Vec<usize>,
+        raster: PyRef<'_, PyPageRaster>,
+        width: Option<i64>,
+        height: Option<i64>,
+        selectable: bool,
+        glyphs: Option<&Bound<'_, PyDict>>,
+    ) -> PyResult<Vec<OutlinedRow>> {
+        let (version, engine, base) = (&self.version, &self.engine, &raster.inner);
+        let mut set = glyphs.map(glyph_set);
+        let drawn = py
+            .detach(|| {
+                crate::drawn::outlined(
+                    engine,
+                    version,
+                    (&pages, base),
+                    (width, height),
+                    (selectable, set.as_mut()),
+                )
+            })
+            .map_err(PyRuntimeError::new_err)?;
+        if let (Some(glyphs), Some(set)) = (glyphs, &set) {
+            write_back(glyphs, set)?;
+        }
+        Ok(drawn
+            .into_iter()
+            .map(|(svg, missing, kept, ids)| (svg, missing, kept_rows(&kept), ids))
             .collect())
     }
 

@@ -33,6 +33,7 @@ mod host;
 mod layout;
 mod layout_rows;
 mod locale;
+mod outlined;
 mod pages;
 mod paths;
 mod raster;
@@ -56,7 +57,8 @@ pub use version::PyVersion;
 /// `tool_specs`, `new_document`; the Word layout's handles: `WordFonts`, `WordPages`,
 /// `PageSetup`, `LaidPages`, `LayoutSummary`, `MemoryBudget` and `BudgetAccount`; the machine's font
 /// folders (`user_font_dirs`, `word_font_folders`, `refresh_font_dirs`, `FONT_DIRS_ENV`); `PageRaster`,
-/// `drawing_plan` and `element_path` (docx2svg's drawing and paths); `chunk_file` with
+/// `drawing_plan`, `glyph_sheet`, `embed_glyphs` and `element_path` (docx2svg's drawing, text as
+/// outlines and paths); `chunk_file` with
 /// `FileChunks`, `FileChunk` and `ChunkDelta`; the live view's `UnknownToken` and
 /// `ViewRefused`; the refusals of an open, `StateRefused` and `NotWordPackage`; and
 /// `FONT_BUNDLE`, the ooxml-fonts distribution's files folder the hosts draw decks with (`str`,
@@ -87,6 +89,8 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<summary::PyLayoutSummary>()?;
     m.add_class::<PyPageRaster>()?;
     m.add_function(wrap_pyfunction!(raster::drawing_plan, m)?)?;
+    m.add_function(wrap_pyfunction!(outlined::glyph_sheet, m)?)?;
+    m.add_function(wrap_pyfunction!(outlined::embed_glyphs, m)?)?;
     m.add_function(wrap_pyfunction!(paths::element_path, m)?)?;
     m.add_function(wrap_pyfunction!(chunks::chunk_file, m)?)?;
     m.add_class::<chunks::PyFileChunks>()?;

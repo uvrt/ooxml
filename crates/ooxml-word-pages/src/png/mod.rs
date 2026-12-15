@@ -5,7 +5,8 @@
 //! found again without the rival's files (docx2svg's drawing plan, its passes drawn as one:
 //! `ooxml_fonts::plan`), and the drawing itself (`ooxml-raster`); a document's raster made
 //! from one with the system's fonts and folders, handed the faces its pages draw
-//! ([`faces`], [`PageRaster::for_faces`]).
+//! ([`faces`], [`PageRaster::for_faces`]); and a page's text as the outlines it draws
+//! ([`PageRaster::outlined`]).
 //!
 //! Must not: lay out or paint (the page's SVG is given), or change the SVG handed out.
 
@@ -17,6 +18,7 @@ use ooxml_fonts::FontStore;
 pub use ooxml_raster::{Fit, Rgba};
 
 use faces::{RasterFaces, RasterFile};
+use ooxml_raster::outlines::{outline_text, GlyphSet, Outlined};
 use ooxml_raster::{
     rasterise, Families, FontLoader, FontSet, PictureNote, PictureScaling, RasterError, RasterOptions, Withheld,
 };
@@ -205,6 +207,24 @@ impl PageRaster {
             png: raster.png()?,
             notes: raster.notes().to_vec(),
         })
+    }
+
+    /// `svg` with its text as the outlines this raster draws it with ([`PageRaster::drawn`]'s
+    /// faces, passes and inline metafiles), each text also kept, transparent, over its
+    /// outlines where `selectable`; the glyph definitions into `glyphs` where given
+    /// (`ooxml_raster::outlines`). docx2svg's text as outlines.
+    ///
+    /// # Errors
+    /// The SVG cannot be read.
+    pub fn outlined(
+        &self,
+        svg: &str,
+        selectable: bool,
+        glyphs: Option<&mut GlyphSet>,
+    ) -> Result<Outlined, RasterError> {
+        let svg = ooxml_raster::inline::inline_metafile_images(svg);
+        let withheld = self.withheld(&svg);
+        outline_text(&svg, &self.fonts, withheld.as_ref(), selectable, glyphs)
     }
 
     /// The files each text's face is chosen without (`drawing_plan`), where any.

@@ -15,6 +15,7 @@ fontdb.workspace = true
 tiny-skia.workspace = true
 png.workspace = true
 svgtypes.workspace = true
+skrifa.workspace = true
 thiserror.workspace = true
 ooxml-fonts.workspace = true
 ooxml-drawingml.workspace = true
