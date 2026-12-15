@@ -136,6 +136,26 @@ fn a_run_takes_only_run_formatting() {
 }
 
 #[test]
+fn font_theme_takes_the_typed_faces_out_of_its_scope() {
+    let typed = |target: &str| FormatTextItem {
+        font: Some("Verdana".into()),
+        ..given(target)
+    };
+    let theme = |target: &str| FormatTextItem {
+        font: Some("theme".into()),
+        ..given(target)
+    };
+    let all = formatted(&[typed("256.3"), theme("256.3")]);
+    assert!(!all.contains("Verdana"), "{all}");
+    let one = formatted(&[typed("256.2"), typed("256.3"), theme("256.3/p0/r0")]);
+    assert!(one.contains(r#"<a:r><a:rPr/><a:t>VS Code"#), "{one}");
+    assert!(
+        one.contains(r#"<a:latin typeface="Verdana"/></a:rPr><a:t>md-pptx"#),
+        "the other shape keeps its face: {one}"
+    );
+}
+
+#[test]
 fn refusals_say_what_0_1_said_with_the_call_made_again() {
     let error = refused({
         let mut g = given("256.2");

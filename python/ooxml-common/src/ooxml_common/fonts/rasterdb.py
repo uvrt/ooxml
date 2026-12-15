@@ -140,8 +140,7 @@ def _walk_folder(root: str) -> "tuple[tuple[str, int, int], ...]":
 
 
 def forget() -> None:
-    """Forget every folder walk (:func:`ooxml_common.fonts.office.refresh_font_dirs` calls
-    this)."""
+    """Forget every folder walk, so the next one reads the folders afresh."""
     with _LOCK:
         _WALKS.clear()
 

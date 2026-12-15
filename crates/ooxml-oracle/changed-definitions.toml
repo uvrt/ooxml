@@ -22,6 +22,7 @@ data_search = "data-tools-2026-12-11"
 
 [pptx]
 describe = "describe-without-doc-2026-12-11"
+ppt_format_text = "typed-face-fact-2026-12-15"
 ppt_set_shape = "slide-background-tool-2026-12-15"
 set_properties = "ppt-deck-metadata-2026-12-10"
 

@@ -1,6 +1,6 @@
 """Word itself on chart edits made through ``edit_chart``, opt-in (``pytest -m oracle``;
-ROADMAP.md, "Charts and SmartArt"; SmartArt's ``edit_smartart`` is out of the Word tools
-until its port).
+ROADMAP.md, "Charts and SmartArt"; SmartArt's ``edit_smartart`` is withdrawn from the Word
+tools).
 
 * Every chart fixture with the edit set applied -- every chart's first value far above its
   axis, a category and a series renamed, a category and a series added, a title --

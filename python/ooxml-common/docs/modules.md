@@ -9,10 +9,9 @@ Back to the [README](../README.md).
 | `ooxml_common.units` | EMU, point and pixel constants |
 | `ooxml_common.locales` | `Locale`, the regional settings a conversion or an edit is in -- decimal, thousands and list separators, date order, language -- with the fixed default `EN_US` (see the README, "Locale") |
 | `ooxml_common.fonts` | The `ooxml-fonts` bundle's folder (`bundle_dir`) and the families it supplies (`BUNDLED_FAMILIES`) |
-| `ooxml_common.fonts.office` | Where Office for Mac finds a face, read in place: Word's bundle, macOS's folders and Office's cloud-font cache (`cloud_font_dirs`), in Word's measured order (`WORD`), an application's own folders (`user_font_dirs`, `OOXML_FONT_DIRS`), and the font tables a lookup reads |
+| `ooxml_common.fonts.office` | The font tables a reader of installed faces needs (names, `cmap`, legacy `kern`) and CSS font matching as resvg applies it (`css_match`), for the text-as-outlines code |
 | `ooxml_common.fonts.rasterdb` | The font files resvg loads, in its order (`load_order`), and their stamps (`file_stamps`) |
 | `ooxml_common.fonts.sfnt` | An SFNT's tables read and written, and a face renamed (`relabel`) |
-| `ooxml_common.fonts.slowfs` | A warning, once per folder, for font folders on a slow mount |
 | `ooxml_common.text.metrics` | Generated advance-width tables for the faces measured (ooxml-fonts' `faces-common.bin` is written from them) |
 | `ooxml_common.text.kerning` | Kerning class matrices: each face's OpenType feature (`KERNING`, from GPOS) and the legacy `kern` table of the face it stands for (`LEGACY_KERNING`) |
 | `ooxml_common.text.fontmap` | Clone substitution with its grading (`SUBSTITUTIONS`; ooxml-fonts' `substitutions.tsv` is written from it) |

@@ -192,6 +192,13 @@ OBSERVATIONS: dict[str, dict] = {
         "readers": ["crates/ooxml-word-layout/src/hidden.rs",
                     "crates/ooxml-oracle/tests/integration/word_observed/hidden.rs"],
     },
+    "row-split-word.json": {
+        "probe": "crates/ooxml-oracle/word/probes/row_split_probe.py",
+        "readers": ["crates/ooxml-word-layout/src/tables/place.rs",
+                    "crates/ooxml-word-layout/src/tables/cells.rs",
+                    "crates/ooxml-word-layout/src/input.rs",
+                    "crates/ooxml-oracle/tests/integration/word_observed/row_split.rs"],
+    },
     "missing-face-word.json": {
         "probe": "crates/ooxml-oracle/word/probes/missing_face_probe.py",
         "readers": ["crates/ooxml-fonts/src/substitutes.rs",

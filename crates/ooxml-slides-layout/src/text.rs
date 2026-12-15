@@ -199,6 +199,51 @@ pub struct ResolvedRun {
     pub stated_colour: Option<SourceColour>,
     /// Where each of its stated properties comes from.
     pub sources: RunSources,
+    /// The faces its template states for it, as stated (`+mn-lt`, a name): what it would
+    /// take with the slide's own faces taken out ([`template_faces`]).
+    pub template_faces: TemplateFaces,
+}
+
+/// The faces a run's template states for it, unexpanded: the first a layout's or master's
+/// placeholder, the master's text style, the presentation's `defaultTextStyle` or a shape's
+/// `fontRef` states per slot (not the run, its paragraph, its body's own list style or a
+/// table style); `None` where none does.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TemplateFaces {
+    /// The Latin face.
+    pub latin: Option<String>,
+    /// The East Asian face.
+    pub east_asian: Option<String>,
+    /// The complex-script face.
+    pub complex_script: Option<String>,
+}
+
+/// Whether `source` is the template's: a layout's or master's placeholder, the master's text
+/// style, `defaultTextStyle` or a `fontRef`.
+#[must_use]
+pub fn is_template(source: Source) -> bool {
+    matches!(
+        source,
+        Source::Layer(
+            Layer::Layout | Layer::Master | Layer::MasterText(_) | Layer::DefaultTextStyle | Layer::FontRef,
+            _
+        )
+    )
+}
+
+/// The faces `defaults` (a run's, nearest first) give from the template's layers.
+fn template_faces(defaults: &[Default<'_>]) -> TemplateFaces {
+    let mut out = TemplateFaces::default();
+    for (props, _, source) in defaults {
+        let Some(p) = props.filter(|_| is_template(*source)) else {
+            continue;
+        };
+        let stated = |v: &Option<String>| v.as_ref().filter(|f| !f.is_empty()).cloned();
+        out.latin = out.latin.or_else(|| stated(&p.latin));
+        out.east_asian = out.east_asian.or_else(|| stated(&p.east_asian));
+        out.complex_script = out.complex_script.or_else(|| stated(&p.complex_script));
+    }
+    out
 }
 
 /// Where a run's properties come from, each tied to the value it gave; `None` where nothing
@@ -385,6 +430,7 @@ fn paragraph(p: &ooxml_drawingml::text::Paragraph, chain: &StyleChain<'_>, at: &
                         .or_else(|| defaults.iter().find_map(|(p, ..)| p.and_then(|p| p.colour.clone()))),
                     properties,
                     sources,
+                    template_faces: template_faces(&defaults),
                 }
             })
             .collect(),

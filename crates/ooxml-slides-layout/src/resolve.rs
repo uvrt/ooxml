@@ -31,7 +31,7 @@ use crate::text_chain::Holder;
 use ooxml_colour::{effective_colour_map, ColourContext, SourceColour, UnroundedColour, POWERPOINT};
 use ooxml_drawingml::diagram::drawing::{CachedDrawing, DrawingGap};
 use ooxml_drawingml::drawable::Transform;
-use ooxml_drawingml::read::theme::Theme;
+use ooxml_drawingml::read::theme::{FontScheme, Theme};
 use ooxml_drawingml::read::tree::Compatibility;
 use ooxml_drawingml::resolve::{self, Resolved, ResolvedBlipEffects, ResolvedEffects, ResolvedOutline, ResolvedThreeD};
 use ooxml_drawingml::source::{EffectList, Fill, Geometry, Outline, ShapeStyle, StyleRef, ThreeD, Xfrm};
@@ -307,6 +307,12 @@ pub struct SheetContext<'d> {
 }
 
 impl<'d> SheetContext<'d> {
+    /// The font scheme of the sheet's theme (`None`: no theme).
+    #[must_use]
+    pub fn fonts(&self) -> Option<&FontScheme> {
+        self.theme.as_ref().map(|(t, _)| &t.fonts)
+    }
+
     /// The context of `part` of `deck`, a slide, layout, master or notes page; `None` where
     /// it is none of those or reads as nothing.
     ///

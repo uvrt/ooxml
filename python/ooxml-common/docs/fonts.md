@@ -33,34 +33,11 @@ list means none: the variable is not read. Whichever applies is **added** to the
 operating system's folders and searched **before** them; nothing is taken away. Folders
 under a named folder are read too, as a rasteriser reads them.
 
-`ooxml_common.fonts.office` resolves it: `user_font_dirs()` (the precedence) and
-`with_subfolders()`. As with every installed face, the files are read where they are;
-none is copied.
-
-**Cached per process.** A folder and the folders under it are walked once; each later
-lookup checks the modification time of every folder the walk found -- one stat per
-folder, none per file, no listing -- and walks again only when one changed. Adding or
-removing a font at any depth changes that folder's time (not its parent's, which is why
-every folder is checked, not only the one named); a new subfolder changes its parent's.
-What a folder's time cannot show -- a font
-file rewritten in place under the same name, a change within one tick of a file system
-with coarse times (FAT's two seconds) -- `refresh_font_dirs()` picks up: it forgets every
-walk and listing. The cache is keyed by each folder as given, so callers with
-different folders -- two agent sessions -- never see each other's faces. Office's
-cloud-font cache is listed once and kept while its folder's time stands; the operating
-system's folders elsewhere than macOS are walked and checked as an application's are.
-
-**Keep them on the local disk.** Rasterising opens a face's file again for every run of
-text it shapes. On WSL's mount of a Windows drive (`/mnt/c`: 9p, or WSL 1's drvfs) or a
-network file system (NFS, SMB/CIFS, a FUSE network mount such as an Azure Files or S3
-volume) each open crosses to the Windows host or another machine, and a slide that
-rasterises in a fraction of a second on the local disk takes seconds. So the first time a folder in use is on one (and once for where
-the library itself is installed, and the font bundle), a warning on the
-`ooxml_common.fonts` logger names the folder, the file system and what to do: copy the
-fonts into the machine's, container's or WSL's own file system -- bake them into the image,
-or copy them to a local folder at start -- and point `OOXML_FONT_DIRS` / `font_dirs` there
-(`ooxml_common.fonts.slowfs`; Linux only, from `/proc/self/mountinfo`; once per process
-per folder).
+The Rust core resolves it, with which folders Word searches on a machine, the folder walks
+kept per process and the warning for a folder on a slow file system (logger
+`ooxml_core.fonts`): ooxml-fonts' `machine` and `slowfs` modules, reached from Python as
+`ooxml_core.user_font_dirs` and `ooxml_core.word_font_folders`. As with every installed
+face, the files are read where they are; none is copied.
 
 ## What the rasteriser is handed
 

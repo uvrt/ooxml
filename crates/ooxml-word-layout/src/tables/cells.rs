@@ -111,6 +111,8 @@ pub struct CellBlock {
     pub vanished: bool,
     /// `w:keepNext`.
     pub keep_next: bool,
+    /// `w:keepLines`.
+    pub keep_lines: bool,
     /// `w:widowControl`, where stated.
     pub widow: Option<bool>,
     /// Its floating drawings, as the cell is laid out around them.
@@ -370,15 +372,38 @@ impl CellFlow {
         self.margin_top + self.margin_bottom
     }
 
+    /// The room above its stacked line `k` in a slice from `start`: where a split row's
+    /// part on a later page opens with it (`k == start > 0`), without the space after of
+    /// the paragraph above -- only what of its own space before goes past that, its top
+    /// border and its drawings' drop stay (Word, measured: `row-split-word.json`,
+    /// `first_row_after`, `continued_before`, `continued_both`).
+    pub fn line_above(&self, k: usize, start: usize) -> Px {
+        let Some(line) = self.stack.get(k) else {
+            return Px::ZERO;
+        };
+        if k != start || start == 0 || line.number != 0 {
+            return line.above();
+        }
+        let drop = self
+            .entries
+            .get(line.entry)
+            .map_or(Px::ZERO, |e| e.drawings.drop(line.number));
+        // `above` is the space after above, what of the space before goes past it and
+        // the top border (`box_before`), and the drop.
+        line.box_before() + drop
+    }
+
     /// The height of its stacked lines `start` to `end`, and the space after the last
-    /// block where the slice ends the cell (`slice_height`).
+    /// block where the slice ends the cell (`slice_height`); a slice from `start > 0`
+    /// opens a page's part of the cell ([`CellFlow::line_above`]).
     pub fn slice_height(&self, start: usize, end: usize) -> Px {
         let lines: Px = self
             .stack
             .get(start..end.min(self.stack.len()))
             .unwrap_or_default()
             .iter()
-            .map(StackedLine::height)
+            .enumerate()
+            .map(|(k, line)| self.line_above(start + k, start) + line.pitch() + line.below())
             .sum();
         if end == self.stack.len() {
             lines + self.after
@@ -446,6 +471,24 @@ pub struct RowFlow {
 }
 
 impl RowFlow {
+    /// Whether it is never split across pages: `w:cantSplit`, or a height stated exact --
+    /// Word moves such a row whole, its content clipped or not (measured:
+    /// `row-split-word.json`, `exact_height`, `exact_height_full`).
+    pub fn unsplittable(&self) -> bool {
+        self.cant_split || (self.stated.exact && self.stated.value != 0)
+    }
+
+    /// The least height a part of it on a page has between its margins: an at-least
+    /// `w:trHeight`, for a split row's part on a later page as for the row (Word, measured:
+    /// `row-split-word.json`, `at_least_tall`).
+    pub fn floor(&self) -> Px {
+        if self.stated.exact || self.stated.value == 0 {
+            Px::ZERO
+        } else {
+            Px::twips(self.stated.value)
+        }
+    }
+
     /// Each cell's own top and bottom borders' widths, twips.
     pub fn cells_borders(&self) -> Vec<(i64, i64)> {
         self.cells.iter().map(|c| (c.border_top, c.border_bottom)).collect()
@@ -460,7 +503,7 @@ pub fn row_height(row: &RowFlow) -> Px {
     if exact && value != 0 {
         return Px::twips(value) - row.top_border;
     }
-    let floor = if value != 0 { Px::twips(value) } else { Px::ZERO };
+    let floor = row.floor();
     row.cells
         .iter()
         .map(|c| {
@@ -497,5 +540,30 @@ mod tests {
         );
         assert_eq!(line.height(), room.above + room.pitch + room.below);
         assert_eq!(std::mem::size_of::<StackedLine>(), 96);
+    }
+
+    fn row(value: i64, exact: bool, cant_split: bool) -> RowFlow {
+        RowFlow {
+            cells: Vec::new(),
+            top_border: Px::ZERO,
+            height: Px::ZERO,
+            stated: RowHeight { value, exact },
+            cant_split,
+            header: false,
+        }
+    }
+
+    #[test]
+    fn an_exact_row_is_never_split_and_an_at_least_row_keeps_its_floor_on_each_page() {
+        assert!(row(0, false, true).unsplittable());
+        assert!(row(6000, true, false).unsplittable());
+        assert!(
+            !row(0, true, false).unsplittable(),
+            "exact with no height states nothing"
+        );
+        assert!(!row(6000, false, false).unsplittable());
+        assert_eq!(row(1200, false, false).floor(), Px::twips(1200));
+        assert_eq!(row(1200, true, false).floor(), Px::ZERO);
+        assert_eq!(row(0, false, false).floor(), Px::ZERO);
     }
 }

@@ -3,7 +3,7 @@
 //! `narrow(session, ...)`): its tables declared ([`declarations`]), its write policy
 //! ([`policy`]) and its reader's settings ([`Reader`]), each checked for its form as 0.1
 //! checks it -- the same codes, paths, messages and valid options -- and held as typed values
-//! for the ports that apply them to a workbook (`ooxml_sheets::declare`, `ooxml_sheets::redact`,
+//! the tools apply to a workbook (`ooxml_sheets::declare`, `ooxml_sheets::redact`,
 //! `ooxml_sheets::policy`).
 //!
 //! Owns: the forms and their refusals ([`ConfigError`]).

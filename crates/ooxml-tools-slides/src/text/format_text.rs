@@ -22,8 +22,9 @@ use crate::edit::{DeckEdit, Working};
 use ooxml_base::pyfmt::{fixed6_trimmed, repr_str};
 use ooxml_colour::spec::ColourSpec;
 use ooxml_drawingml::text_format::{
-    clear_list_style_sizes, clear_paragraph_sizes, format_cell_frame, format_frame, format_paragraph, format_run,
-    paragraph_places, run_places, shape_body, AutofitMode, BulletFormat, FrameFormat, ParagraphFormat, RunFormat,
+    clear_list_style_faces, clear_list_style_sizes, clear_paragraph_faces, clear_paragraph_sizes, clear_run_faces,
+    format_cell_frame, format_frame, format_paragraph, format_run, paragraph_places, run_places, shape_body,
+    AutofitMode, BulletFormat, FrameFormat, ParagraphFormat, RunFormat,
 };
 use ooxml_slides::new_parts::notes::notes_part;
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
@@ -481,7 +482,7 @@ fn run_format(given: &FormatTextItem, colour: Option<&ColourSpec>) -> RunFormat 
         underline: given.underline,
         strike: given.strike,
         size: given.size.filter(|s| *s != 0.0),
-        font: given.font.clone(),
+        font: given.font.clone().filter(|f| !is_theme(f)),
     }
 }
 
@@ -547,7 +548,10 @@ fn format_item(working: &mut Working, place: Place<'_>, item: &Item<'_>) -> Resu
         }
         None => {}
     }
-    let clear = given.size == Some(0.0);
+    let clear = Clear {
+        sizes: given.size == Some(0.0),
+        faces: given.font.as_deref().is_some_and(is_theme),
+    };
     let mut paragraphs = paragraph_format(given);
     let char_bullet = matches!(paragraphs.bullet, Some(BulletFormat::Char { .. }));
     if char_bullet {
@@ -555,7 +559,7 @@ fn format_item(working: &mut Working, place: Place<'_>, item: &Item<'_>) -> Resu
     }
     let paragraph_keys = paragraphs != ParagraphFormat::default();
     let scope = item.scope;
-    if !runs.is_empty() || clear || paragraph_keys {
+    if !runs.is_empty() || clear.any() || paragraph_keys {
         change_bodies(working, place, false, |body, _| {
             text_pass(body, scope, &runs, clear, &paragraphs);
         })?;
@@ -615,8 +619,28 @@ pub(crate) fn frame_pass(working: &mut Working, place: Place<'_>, frame: &FrameF
     })
 }
 
-/// The runs, the sizes removed and the paragraphs (all but a character bullet) of `scope`.
-fn text_pass(body: &mut Owned, scope: Scope, runs: &RunFormat, clear: bool, paragraphs: &ParagraphFormat) {
+/// `font: "theme"`: the typed faces taken out, so the theme's apply.
+fn is_theme(font: &str) -> bool {
+    font.trim().eq_ignore_ascii_case("theme")
+}
+
+/// What a format takes out of its text: the sizes (`size: 0`), the typed faces (`font:
+/// "theme"`).
+#[derive(Debug, Clone, Copy)]
+struct Clear {
+    sizes: bool,
+    faces: bool,
+}
+
+impl Clear {
+    fn any(self) -> bool {
+        self.sizes || self.faces
+    }
+}
+
+/// The runs, the sizes and faces removed and the paragraphs (all but a character bullet) of
+/// `scope`.
+fn text_pass(body: &mut Owned, scope: Scope, runs: &RunFormat, clear: Clear, paragraphs: &ParagraphFormat) {
     let places = paragraph_places(body);
     let chosen: Vec<usize> = match scope {
         Scope::Body => places,
@@ -635,25 +659,41 @@ fn text_pass(body: &mut Owned, scope: Scope, runs: &RunFormat, clear: bool, para
                 format_run(run, runs);
             }
         }
-        if clear {
-            match scope {
-                Scope::Run { .. } => {
-                    for r in &run_places {
-                        if let Some(properties) = paragraph.at(*r).and_then(|run| run.child("rPr")) {
+        match scope {
+            Scope::Run { .. } => {
+                for r in &run_places {
+                    if let Some(properties) = paragraph.at(*r).and_then(|run| run.child("rPr")) {
+                        if clear.sizes {
                             properties.remove_attr("sz");
+                        }
+                        if clear.faces {
+                            clear_run_faces(properties);
                         }
                     }
                 }
-                _ => clear_paragraph_sizes(paragraph),
+            }
+            _ => {
+                if clear.sizes {
+                    clear_paragraph_sizes(paragraph);
+                }
+                if clear.faces {
+                    clear_paragraph_faces(paragraph);
+                }
             }
         }
         if !matches!(scope, Scope::Run { .. }) {
             format_paragraph(paragraph, paragraphs);
         }
     }
-    if clear && scope == Scope::Body {
-        // the shape's own list style's sizes go too (0.1's `TextFrame.clear_size`)
-        clear_list_style_sizes(body);
+    if scope == Scope::Body {
+        // the shape's own list style's sizes go too (0.1's `TextFrame.clear_size`), and so
+        // do its faces
+        if clear.sizes {
+            clear_list_style_sizes(body);
+        }
+        if clear.faces {
+            clear_list_style_faces(body);
+        }
     }
 }
 

@@ -90,7 +90,7 @@ def test_the_strict_set_has_room_for_insert_markdowns_ref_and_no_more():
         strict = [d for d in box.definitions("anthropic") if d.get("strict")]
     optional = sum(len(set(d["input_schema"]["properties"]) - set(d["input_schema"].get("required", ())))
                    for d in strict)
-    # Five: edit_smartart, the sixth, is out of the Word tools until its port (P4e).
+    # Five: edit_smartart, the sixth, is withdrawn from the Word tools.
     assert len(strict) == 5 and optional <= 24
     assert "word_insert_markdown" in {d["name"] for d in strict}
 

@@ -3,7 +3,7 @@
 //! the vocabulary otherwise, the strict one, so `Ns::W` holds transitional and strict
 //! WordprocessingML alike); children and attributes in exactly their namespace (the
 //! generated views, `crate::w`, read so), or by **local name** whatever the namespace (the
-//! readers not yet ported onto the views); integers as docx2svg reads them, and
+//! hand-written readers); integers as docx2svg reads them, and
 //! WordprocessingML's on/off values.
 //!
 //! Must not: know an element's meaning, or allocate where a borrow does.

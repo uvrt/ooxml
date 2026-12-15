@@ -230,31 +230,40 @@ pub fn has_own_table(family: &str) -> bool {
 }
 
 /// Every folder of `roots` that is one, each followed by the folders under it, sorted
-/// (ooxml-common's `with_subfolders`: what a rasteriser handed a folder reads); a link to a
-/// folder listed, not descended; each folder once.
+/// (what a rasteriser handed a folder reads); a link to a folder listed, not descended; each
+/// folder once. Walked afresh each call: [`crate::machine::FolderWalks`] keeps the walks.
 pub fn with_subfolders(store: &dyn FontStore, roots: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
     for root in roots {
-        if store.entries(root).is_none() {
-            continue;
-        }
-        let mut found: Vec<String> = Vec::new();
-        let mut pending = vec![root.clone()];
-        while let Some(folder) = pending.pop() {
-            for (path, descend) in store.subfolders(&folder) {
-                if descend {
-                    pending.push(path.clone());
-                }
-                found.push(path);
-            }
-        }
-        found.sort_by(|a, b| a.split('/').cmp(b.split('/')));
-        for path in std::iter::once(root.clone()).chain(found) {
+        for path in walk(store, root).unwrap_or_default() {
             if seen.insert(path.clone()) {
                 out.push(path);
             }
         }
     }
     out
+}
+
+/// `root` and every folder under it, sorted after the root by path component; a link to a
+/// folder listed, not descended. `None` where `root` is not a folder.
+pub(crate) fn walk(store: &dyn FontStore, root: &str) -> Option<Vec<String>> {
+    store.entries(root)?;
+    let mut found: Vec<String> = Vec::new();
+    let mut pending = vec![root.to_owned()];
+    while let Some(folder) = pending.pop() {
+        for (path, descend) in store.subfolders(&folder) {
+            if descend {
+                pending.push(path.clone());
+            }
+            found.push(path);
+        }
+    }
+    sort_paths(&mut found);
+    Some(std::iter::once(root.to_owned()).chain(found).collect())
+}
+
+/// `paths` sorted by path component, as Python sorts paths.
+pub(crate) fn sort_paths(paths: &mut [String]) {
+    paths.sort_by(|a, b| a.split('/').cmp(b.split('/')));
 }

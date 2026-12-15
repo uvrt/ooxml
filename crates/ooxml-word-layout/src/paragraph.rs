@@ -8,7 +8,7 @@
 
 use crate::faces::Faces;
 use crate::heights::{shares, HeightRules, LineHeight};
-use crate::input::{label_props, list_level, text_paragraph, RunFormatter};
+use crate::input::{label_props, list_level, text_paragraph, Place, RunFormatter};
 use crate::px::Px;
 use crate::vertical::{HeightItem, LineRule};
 use ooxml_base::{Locale, Q};
@@ -133,6 +133,8 @@ pub struct ParagraphJob<'a> {
     pub columns: bool,
     /// Its list label's text.
     pub label: Option<&'a str>,
+    /// Where it stands: in a table cell or not.
+    pub place: Place,
 }
 
 /// Measure a paragraph: its pieces and lines from the text engine (memoised by content in
@@ -142,7 +144,7 @@ pub fn measure_paragraph(
     measurer: &mut Measurer,
     job: &ParagraphJob<'_>,
 ) -> Result<MeasuredParagraph, Unmeasured> {
-    let input = text_paragraph(cx.document, job.paragraph, job.resolved, job.label);
+    let input = text_paragraph(cx.document, job.paragraph, job.resolved, job.label, job.place);
     let measured = measurer
         .measure(cx.faces, &input, job.geometry, job.columns, cx.locale)
         .map_err(|e| Unmeasured::Text(e.to_string()))?;

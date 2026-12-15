@@ -1,6 +1,6 @@
 //! Owns: [`FolderCatalogue`], a catalogue over a folder and an index of its files (ooxml-edit's
-//! `FolderCatalogue`, ported exactly: the Python one reads the same folders for pptx-agent
-//! until Phase 4, and a differential test holds the two to the same answers) -- its index
+//! `FolderCatalogue`, ported exactly: docx-agent still takes the Python one as the value of
+//! its assets setting, and a differential test holds the two to the same answers) -- its index
 //! read once (JSON: a list of entries or `{"assets": [...]}`; CSV: a header naming `file`
 //! and optionally `id`, `name`, `keywords`), its search by words, and an asset's bytes read
 //! from the folder when it is fetched, never from outside it.

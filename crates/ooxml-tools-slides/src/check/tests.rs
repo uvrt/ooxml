@@ -262,7 +262,10 @@ fn facts_carry_the_problem_facts_and_design_the_design_facts_in_brief() {
     let entry = &facts["data"]["facts"][0];
     let mut keys: Vec<&str> = entry.as_object().unwrap().keys().map(String::as_str).collect();
     keys.sort_unstable();
-    assert_eq!(keys, ["design", "non_theme_colors", "slide", "wrap_margins"]);
+    assert_eq!(
+        keys,
+        ["design", "non_theme_colors", "non_theme_fonts", "slide", "wrap_margins"]
+    );
     let title = &entry["wrap_margins"][0];
     assert_eq!(title["title"], true, "{entry}");
     let mut design: Vec<&str> = entry["design"]

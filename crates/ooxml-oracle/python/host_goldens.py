@@ -337,8 +337,8 @@ def pin_faces() -> None:
     if getattr(rust.font_dirs, "_host_goldens", False):
         return
 
-    def pinned(options: Any) -> tuple[Path, ...]:   # noqa: ARG001 -- every layout the same
-        return (FACES,)
+    def pinned(options: Any) -> tuple[tuple[str, str], ...]:   # noqa: ARG001 -- every layout the same
+        return (("folder", str(FACES)),)
 
     pinned._host_goldens = True  # type: ignore[attr-defined]
     rust.font_dirs = pinned

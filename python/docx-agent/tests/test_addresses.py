@@ -343,7 +343,7 @@ def test_a_newline_costs_no_parameter_and_the_strict_set_stays_within_24(box):
     assert list(set_text["input_schema"]["properties"]) == ["doc", "target", "text", "paragraph_style", "items"]
     tools = {t.name: t for t in TOOLS}
     assert len(tools["word_set_text"].optional_parameters()) == 5
-    # edit_smartart, strict too, is out of the Word tools until its port (P4e): 22 of 24.
+    # edit_smartart, strict too, is withdrawn from the Word tools: 22 of 24.
     assert sum(len(tools[d["name"]].optional_parameters()) for d in definitions if d.get("strict")) == 22
     assert {d["name"] for d in definitions if d.get("strict")} == {
         "replace_text", "word_changes", "word_set_tracking", "word_insert_markdown", "word_template"}

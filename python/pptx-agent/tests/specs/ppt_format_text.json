@@ -52,6 +52,7 @@
        "type": "string"
       },
       "font": {
+       "description": "theme removes typed faces: the theme's apply.",
        "type": "string"
       },
       "font_scale": {

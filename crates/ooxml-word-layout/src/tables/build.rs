@@ -553,6 +553,7 @@ impl Laying<'_, '_, '_, '_> {
             hidden: false,
             vanished: false,
             keep_next: false,
+            keep_lines: false,
             widow: None,
             drawings: CellDrawings::default(),
         })
@@ -601,6 +602,7 @@ impl Laying<'_, '_, '_, '_> {
                 geometry: &text_geometry,
                 columns: false,
                 label: label.as_deref(),
+                place: crate::input::Place::Cell,
             },
         )
         .map_err(|why| match why {
@@ -636,6 +638,7 @@ impl Laying<'_, '_, '_, '_> {
             hidden: false,
             vanished: false,
             keep_next: flag(&pp, "keepNext"),
+            keep_lines: flag(&pp, "keepLines"),
             widow: pp.get("widowControl").map(Value::truthy),
             drawings,
         };

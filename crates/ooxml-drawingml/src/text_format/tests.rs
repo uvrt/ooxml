@@ -190,3 +190,18 @@ fn a_frame_takes_insets_anchor_wrap_and_autofit_keeping_a_stored_scale() {
     );
     assert_eq!(written(made), r#"<a:bodyPr><a:spAutoFit/></a:bodyPr><a:p/>"#);
 }
+
+#[test]
+fn typed_faces_are_taken_out_but_a_symbols_face_and_a_bullets_stay() {
+    let mut b = body(
+        r#"<a:bodyPr/><a:lstStyle><a:lvl1pPr><a:buFont typeface="Arial"/><a:defRPr b="1"><a:latin typeface="Georgia"/><a:ea typeface="MS Mincho"/></a:defRPr></a:lvl1pPr></a:lstStyle><a:p><a:pPr><a:defRPr><a:cs typeface="Arial"/></a:defRPr></a:pPr><a:r><a:rPr i="1"><a:latin typeface="Verdana"/><a:sym typeface="Wingdings"/></a:rPr><a:t>x</a:t></a:r><a:endParaRPr><a:latin typeface="Verdana"/></a:endParaRPr></a:p>"#,
+    );
+    for p in paragraph_places(&b) {
+        clear_paragraph_faces(b.at(p).unwrap());
+    }
+    clear_list_style_faces(&mut b);
+    assert_eq!(
+        written(b),
+        r#"<a:bodyPr/><a:lstStyle><a:lvl1pPr><a:buFont typeface="Arial"/><a:defRPr b="1"/></a:lvl1pPr></a:lstStyle><a:p><a:pPr><a:defRPr/></a:pPr><a:r><a:rPr i="1"><a:sym typeface="Wingdings"/></a:rPr><a:t>x</a:t></a:r><a:endParaRPr/></a:p>"#
+    );
+}

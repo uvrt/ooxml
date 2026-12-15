@@ -289,6 +289,63 @@ pub fn clear_list_style_sizes(body: &mut Owned) {
     }
 }
 
+/// The faces a run's properties type for its text, taken out: `a:latin`, `a:ea` and `a:cs`
+/// (not `a:sym`, a symbol's face), so the text takes them from below again.
+pub fn clear_run_faces(properties: &mut Owned) {
+    let mut places: Vec<usize> = properties
+        .elements()
+        .into_iter()
+        .filter(|(_, name)| matches!(name.as_str(), "latin" | "ea" | "cs"))
+        .map(|(at, _)| at)
+        .collect();
+    places.reverse();
+    for at in places {
+        properties.remove_with_space(at);
+    }
+}
+
+/// The faces `paragraph` types taken out: its `a:defRPr`'s, its runs' and its end mark's
+/// ([`clear_run_faces`]).
+pub fn clear_paragraph_faces(paragraph: &mut Owned) {
+    for (at, name) in paragraph.elements() {
+        let Some(child) = paragraph.at(at) else {
+            continue;
+        };
+        match name.as_str() {
+            "pPr" => {
+                if let Some(defaults) = child.child("defRPr") {
+                    clear_run_faces(defaults);
+                }
+            }
+            "r" | "fld" => {
+                if let Some(properties) = child.child("rPr") {
+                    clear_run_faces(properties);
+                }
+            }
+            "endParaRPr" => clear_run_faces(child),
+            _ => {}
+        }
+    }
+}
+
+/// The faces `body`'s own list style's levels type taken out.
+pub fn clear_list_style_faces(body: &mut Owned) {
+    fn walk(element: &mut Owned) {
+        for (at, name) in element.elements() {
+            if let Some(child) = element.at(at) {
+                if name == "defRPr" {
+                    clear_run_faces(child);
+                } else {
+                    walk(child);
+                }
+            }
+        }
+    }
+    if let Some(styles) = body.child("lstStyle") {
+        walk(styles);
+    }
+}
+
 /// Every `a:defRPr@sz` below `element` taken out.
 fn clear_default_sizes(element: &mut Owned) {
     for (at, name) in element.elements() {

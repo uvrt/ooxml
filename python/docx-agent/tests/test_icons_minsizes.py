@@ -221,8 +221,8 @@ def test_an_icon_from_the_catalogue_in_a_cell_and_floating(icons):
 
 
 def test_the_rust_host_reads_a_folder_as_ooxml_edit_reads_it(tmp_path):
-    """The Rust host and ooxml-edit read one catalogue format (Python's stays for pptx-agent
-    until Phase 4): the same folder -- names, keywords from JSON lists and from strings, a CSV
+    """The Rust host and ooxml-edit read one catalogue format (docx-agent takes ooxml-edit's as
+    its assets setting): the same folder -- names, keywords from JSON lists and from strings, a CSV
     index, a missing file, a file that is no image -- gives the same searches and the same
     bytes and types."""
     from test_tools_word import png as make_png

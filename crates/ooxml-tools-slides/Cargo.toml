@@ -1,7 +1,7 @@
 [package]
 name = "ooxml-tools-slides"
 version = "0.1.0"
-description = "PowerPoint's tools: pptx-agent's definitions in Rust, each handler refusing until its port"
+description = "PowerPoint's tools: pptx-agent's definitions and their handlers in Rust"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true

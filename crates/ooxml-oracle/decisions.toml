@@ -347,6 +347,10 @@ id = "touched-per-op-version-2026-12-05"
 reason = "touched is judged against each op's own version; 0.1 judged earlier ops against the batch's final package; main's T6d ruling"
 
 [[decision]]
+id = "typed-face-fact-2026-12-15"
+reason = "check facts and changing calls list text in faces the slide types off the theme (non_theme_fonts), fixed by ppt_format_text font theme; an empty font is ignored; main's ruling on production round 66 T1"
+
+[[decision]]
 id = "upload-limits-raised-2026-12-09"
 reason = "one blob at most 200 MB, blobs and open documents each 400 MB in total: user ruling 2026-12-09, following package-limit-200mb-2026-12-08"
 

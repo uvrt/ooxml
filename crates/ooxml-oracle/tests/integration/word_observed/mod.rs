@@ -27,6 +27,7 @@ mod lines;
 mod missing_face;
 mod notes;
 mod pagination;
+mod row_split;
 mod strict;
 mod tables;
 mod wrap_side;

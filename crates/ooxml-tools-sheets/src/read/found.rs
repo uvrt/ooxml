@@ -10,7 +10,7 @@ use super::page::{ReadValue, Shown};
 use super::withheld::judged;
 use super::{describe, read_error};
 use crate::args::XlsxRead;
-use crate::call::{refusal, BookCall};
+use crate::call::BookCall;
 use crate::markdown::cell_markdown;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_sheets::address::{
@@ -95,7 +95,14 @@ impl<'c> Found<'c> {
                 }
                 Found::range(call, range)
             }
-            Address::Dataset(_) => Err(refusal("xlsx_read of a dataset")),
+            Address::Dataset(_) => {
+                // xlsx_read reads a dataset before it addresses the workbook (read::dataset)
+                debug_assert!(false, "a dataset reached xlsx_read's workbook addressing");
+                Err(ToolError::internal(
+                    "xlsx_read of a dataset reached the workbook's addressing; a d: target is read as a table",
+                    "xlsx_read",
+                ))
+            }
         }
     }
 

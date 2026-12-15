@@ -4,8 +4,8 @@
 //! rows, each cell's one-value `from` and its refusals), and over pptx-agent 0.1's
 //! (`frozen/pptx-agent/values/values.jsonl`: `ppt_add_table`'s and `ppt_edit_table`'s `from`)
 //! -- each answered by the Rust host as the Python host answered it, but where a known
-//! difference admits it. The cases the freezer could not freeze, and a deck's calls whose
-//! form waits for its port (refused as not supported), are counted, with why.
+//! difference admits it. The cases the freezer could not freeze are counted, with why, and a
+//! call refused as not supported fails the count (every form is served).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
