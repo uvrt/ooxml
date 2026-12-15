@@ -24,7 +24,9 @@
 //! than as `data:` URIs, held across drawings and handed to usvg as bytes ([`HeldPictures`]), those drawn much
 //! smaller than their pixels halved first where a caller asks ([`PictureScaling`], [`scaling`]).
 //!
-//! Must not: write SVG, or rewrite it beyond those passes' pictures and the held pictures' ids, choose a face itself (resvg's database does, as in
+//! And a drawing's text as the outlines resvg draws it ([`outlines`]), from the same parse.
+//!
+//! Must not: write SVG beyond the outlined texts, or rewrite it beyond those passes' pictures and the held pictures' ids, choose a face itself (resvg's database does, as in
 //! Python; a text docx2svg's drawing plan draws without some files is chosen for in the set
 //! less those, [`Withheld`]), hold state between drawings beyond the [`FontSet`] its caller keeps, or depend
 //! on an interpreter lock: every value here is `Send + Sync`.
@@ -37,6 +39,7 @@ mod error;
 pub mod fonts;
 pub mod icc;
 pub mod inline;
+pub mod outlines;
 pub mod pictures;
 pub mod pixel;
 pub mod raster;
