@@ -2,8 +2,8 @@
 
 Back to the [README](../README.md).
 
-The agents (pptx-agent, docx-agent, xlsx-agent) and ooxml-common's tests import these
-names from ooxml-edit, in their `src`, `tests` and `tools`. They are its surface across
+The agents (pptx-agent, docx-agent, xlsx-agent) import these names from ooxml-edit, in
+their `src`, `tests` and `tools` (docx2svg and ooxml-common import none). They are its surface across
 repositories: their CI installs ooxml-edit from `main`, so renaming or removing one breaks
 a sibling at its next run, not on the pull request that made the change.
 `tests/test_public_api.py` lists the same names, each with the siblings that use it, and
@@ -15,16 +15,17 @@ adds it here and to the test.
 
 Each line is a module, then which siblings import what from it.
 
-- `ooxml_edit.dates` -- ooxml-common: `LANGUAGES`, `LCIDS`, `NAMES`, `format_code`, `format_date`, `is_date_code`, `serial`
-- `ooxml_edit.errors` -- docx-agent, pptx-agent, xlsx-agent: `ArgumentError`, `UnitError`; pptx-agent: `ArgumentTypeError`
-- `ooxml_edit.provenance` -- docx-agent, pptx-agent: `RecordError`, `dumps`, `labels_after_edit`, `labels_found`, `loads`; pptx-agent: `VERSION`, `facts_after_edit`, `facts_found`, `offset`, `place`, `record`
-- `ooxml_edit.tools` -- docx-agent, pptx-agent, xlsx-agent: `CORE`, `Dataset`, `DatasetEntry`, `DocumentFormat`, `ROLES`, `Result`, `ToolError`, `ToolGroup`, `Toolbox`, `array`, `boolean`, `integer`, `number`, `obj`, `strict_problems`, `string`, `tool`; docx-agent, pptx-agent: `FolderCatalogue`, `InProcess`, `REVIEW`, `SubprocessPool`, `names_as`, `page_list`, `page_text`, `worker`, `worker_task`; docx-agent: `ACCEPT`, `loose_key`; pptx-agent: `NumberRules`, `NumberText`, `Param`, `collect_warnings`; xlsx-agent: `CACHE_EXTERNAL`, `CACHE_STATUSES`, `DATASET_ID`, `DATASET_PREFIX`, `REF`
-- `ooxml_edit.tools.adapters` -- docx-agent, pptx-agent, xlsx-agent: `anthropic_problems`, `openai_problems`; docx-agent, pptx-agent: `definitions_for`; xlsx-agent: `free_strings`
-- `ooxml_edit.tools.assets` -- docx-agent, pptx-agent: `MAX_RESULTS`, `fetch`, `find`
-- `ooxml_edit.tools.hints` -- docx-agent, pptx-agent, xlsx-agent: `tool_hints`
-- `ooxml_edit.tools.limits` -- xlsx-agent: `LimitError`, `Limits`, `check_package`
-- `ooxml_edit.tools.results` -- pptx-agent: `page_list`
-- `ooxml_edit.tools.schema` -- docx-agent, pptx-agent, xlsx-agent: `example_arguments`, `is_path_name`, `walk_properties`; docx-agent, xlsx-agent: `subset_problems`; xlsx-agent: `close_match`
-- `ooxml_edit.tools.shared` -- docx-agent, pptx-agent, xlsx-agent: `GROUPS`, `SESSION_TOOLS`, `handler`; docx-agent, pptx-agent: `CHART_TYPES`, `COMMENT_ACTION_ROLES`, `comment_role`; pptx-agent, xlsx-agent: `definition`; pptx-agent: `SPECS`
-- `ooxml_edit.tools.sources` -- docx-agent, pptx-agent: `date_pattern`, `first_rows`, `no_dates`, `what`; pptx-agent: `runs`
-- `ooxml_edit.tools.worker` -- docx-agent, pptx-agent: `task_reference`
+- `ooxml_edit.chunks` -- docx-agent: `chunk_file`, `file_changes`
+- `ooxml_edit.errors` -- docx-agent, xlsx-agent: `ArgumentError`; docx-agent: `UnitError`
+- `ooxml_edit.tools` -- docx-agent, pptx-agent, xlsx-agent: `DocumentFormat`, `ToolError`, `ToolGroup`, `Toolbox`, `shared`; docx-agent, pptx-agent: `REVIEW`; docx-agent, xlsx-agent: `CORE`, `Dataset`, `DatasetEntry`; pptx-agent, xlsx-agent: `offered_by`; docx-agent: `ACCEPT`, `FolderCatalogue`, `LimitError`, `Limits`, `ROLES`, `Result`, `StateRefused`, `SubprocessPool`, `Tool`, `adapters`, `hosted`, `strict_problems`, `string`, `tool`; xlsx-agent: `prompts`
+- `ooxml_edit.tools.adapters` -- docx-agent: `anthropic_problems`, `anthropic_strict_plan`, `anthropic_tool_result`, `openai_function_call_output`, `openai_problems`, `openai_strict_schema`, `results_for`, `to_anthropic`, `to_openai_chat`, `to_openai_responses`
+- `ooxml_edit.tools.assets` -- docx-agent, pptx-agent: `FolderCatalogue`
+- `ooxml_edit.tools.data` -- xlsx-agent: `LANGUAGES`, `LOCALES`, `PROMPT`, `TOOLS`
+- `ooxml_edit.tools.datasets` -- xlsx-agent: `Dataset`, `DatasetEntry`
+- `ooxml_edit.tools.hints` -- docx-agent: `tool_hints`
+- `ooxml_edit.tools.hosted` -- docx-agent, pptx-agent, xlsx-agent: `host_tools`, `on_host`, `tool_of`, `tool_specs`; docx-agent: `HostResult`, `HostedSession`; xlsx-agent: `check_settings`, `tool_error`
+- `ooxml_edit.tools.hosted_data` -- docx-agent: `HostDatasets`, `OtherValue`
+- `ooxml_edit.tools.limits` -- xlsx-agent: `Limits`
+- `ooxml_edit.tools.results` -- docx-agent, xlsx-agent: `ToolError`
+- `ooxml_edit.tools.schema` -- docx-agent: `CallError`, `example_arguments`, `is_path_name`, `subset_problems`, `validate_call`, `walk_properties`
+- `ooxml_edit.tools.session` -- docx-agent: `Output`

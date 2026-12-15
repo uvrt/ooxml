@@ -20,7 +20,6 @@ what the host does.
 | `tools.session` | `Session`, the session of a toolbox of the application's own tools: inputs registered as blobs (`b1`), outputs handed to the application as bytes, datasets, an injected clock; it holds no document. `DocumentFormat`, which names the Rust host that holds a kind's documents (`host=`) |
 | `tools.hosted` | the Rust host's session (`HostedSession`) and the routing of a toolbox with a format: every format tool runs on the host, the application's own tools here (decision D1); documents opened from bytes (`d1`), versions, undo, `batch` and `read_batch` |
 | `tools.datasets` | `Dataset` (columns, rows, opaque sources per value) and `DatasetEntry` (its id, source document and version, `stale`): what a call keeps for the session under `d:<id>` (below) |
-| `tools.sources` | `Rows` (a source's `Dataset`, where it came from, `stale`) and the helpers that qualify, resolve and report sources: rows a tool takes from a dataset or another open document's table (below) |
 | `tools.limits` | size limits, magic-byte checks, image sizes read from headers, and a zip-bomb guard |
 | `tools.worker` | worker processes for rendering and layout whose deadlines are kept: a worker past its deadline is killed and the call reports `timeout`; multiprocessing workers by default, subprocess workers where multiprocessing may not start children, in-process on request (below) |
 | `tools.logs`, `tools.prompts` | call records with argument digests, not content; the shared system-prompt fragment (mechanics only, no house style) and a reviewer's role line |
@@ -75,17 +74,14 @@ different documents run concurrently. A mutating call is one undo step, and a fa
 changes nothing.
 
 **Reads of the committed version (round 45, R64, 0.97.0).** Where a format copies its
-documents (`DocumentFormat.read_copy`; docx-agent's Word documents), a changing call keeps
-the version it leaves as committed before it lets the document's lock go
-(`DocumentEntry.commit`), and a reading call -- `check`, `render`, a read tool, a
-`read_batch` -- works on a copy of the last committed version under the copy's own lock
-(`Session.read_lock`): it never waits for an edit in flight, and an edit never waits for
-it. Several agents on one document each see their own changes (committed before their call
-returns) and the others' committed ones. A changing call's checks run on the copy of the
-version it made once its lock is let go (`dispatch.After`), so the next edit does not wait
-for them. Results, ids, versions and cache keys are those the same calls give one after
-another; edits of one document still run one at a time. A format without `read_copy` reads
-under the lock, as before. Saving refuses new validation problems unless the application (never the
+documents (docx-agent's Word documents), the Rust host keeps the version a changing call
+leaves as committed before it lets the document go, and a reading call -- `check`,
+`render`, a read tool, a `read_batch` -- works on the last committed version: it never
+waits for an edit in flight, and an edit never waits for it. Several agents on one document
+each see their own changes (committed before their call returns) and the others' committed
+ones. A changing call's checks run on the version it made once the document is let go, so
+the next edit does not wait for them. Results, ids, versions and cache keys are those the
+same calls give one after another; edits of one document still run one at a time. Saving refuses new validation problems unless the application (never the
 model) passes `allow_new_problems=True`.
 
 **A read served by its format's own work (0.116.0).** A format may have a reading call wait
@@ -483,8 +479,7 @@ on the 24-hour clock, `14:05`) -- the library's own writing, not Office's short-
 format, which is not measured. ISO 8601 text (`"2026-04-15"`) stays text until its column
 is labelled `date` (`datetime`, `time`): a column of codes that look like dates is never
 read as dates on its own. A labelled column's ISO text -- what a workbook's date cells
-(`t:`) and a derive's dates are -- is placed as the Python value it names is
-(`sources.label(value, locale, type=...)`, `Rows.label(row, column, locale)`), so one deck
+(`t:`) and a derive's dates are -- is placed as the value it names is, so one deck
 or document never mixes `1/3/2026` and `2026-01-20`; unlabelled ISO text, and text in a
 date column that is not ISO 8601, is written as it is. A chart's categories are matched to
 a date column's rows by the date, whether they were written ISO (an older file) or in the
@@ -515,8 +510,8 @@ only -- so:
 workbook's cached results -- counts the caches it read in `Dataset.cache`, by status
 (`CACHE_STATUSES`: `cached_unverified`, as last saved and never checked to be current;
 `invalidated`, an input changed since or the file asks for a recalculation; `absent`, no
-cached value) and how many refer to another file (`external`). `Rows.describe()` -- the
-`from` of every placed value -- carries the counts, and a `t:` source read from an
+cached value) and how many refer to another file (`external`). The `from` of every placed
+value carries the counts, and a `t:` source read from an
 invalidated cache is `stale` too, so the deck and document tools pass both on unchanged.
 
 A dataset derived from another (`define_dataset(..., source=entry)`) inherits that one's
@@ -541,42 +536,21 @@ without datasets describes as before.
 **Sources: charts from rows.** A tool that places values may take them from a *source*
 instead of literal arrays (`Tool.sources`, paths as for `Tool.refs`): a dataset, or an
 address in another open document that the document's format turns into rows -- a table
-`t:sales`, or `d2/t:sales` naming the document when several could. The dispatcher qualifies
-such an address with its document (`t:sales` -> `d2/t:sales`; with several candidates it is
-`ambiguous`, the qualified forms its `valid_options`) and holds that document's lock for the
-call, for reading only: no undo step, no version, no checks, even inside a `batch`. The
-handler reads either with `call.source(value)`, a `sources.Rows`: the `Dataset`, the source
-as resolved, its document and version, and `stale` for a dataset (and for an address whose
-values came from invalidated formula caches). A dataset's source may be
-a run of its rows, written as the format libraries write a row by position:
-`d:by_region/#9:#16` (rows 9 to 16, from 1, the last included), `d:by_region/#9:` (to the
-last row), `d:by_region/#9` (one row); each value keeps its own sources, and a row past the
-last is refused with the run there is, never cut (`row_range(address)`,
-`Dataset.row_slice(first, last)`). A format's own addresses take such runs as its grammar
-does (xlsx-agent: `t:sales/#9:#16`).
+`t:sales`, or `d2/t:sales` naming the document when several could. The Rust host reads it:
+an address is qualified with its document (`t:sales` -> `d2/t:sales`; with several
+candidates it is `ambiguous`, the qualified forms its `valid_options`), read without an
+undo step, a version or checks, even inside a `batch`, and a dataset is `stale` (as is an
+address whose values came from invalidated formula caches). A dataset's source may be a run
+of its rows, written as the format libraries write a row by position: `d:by_region/#9:#16`
+(rows 9 to 16, from 1, the last included), `d:by_region/#9:` (to the last row),
+`d:by_region/#9` (one row); each value keeps its own sources, and a row past the last is
+refused with the run there is, never cut. A format's own addresses take such runs as its
+grammar does (xlsx-agent: `t:sales/#9:#16`). A resolved address is held to
+`Limits.max_dataset_cells`.
 
-A format makes its addresses sources with two fields of its `DocumentFormat` (the resolver
-hook; nothing else is needed):
-
-```python
-def table_rows(document, address):              # "t:sales"
-    table = document.table(address[2:])         # the library's own lookup; ToolError not_found
-    return Dataset(table.columns, table.rows,    # each value's sources, the format's addresses
-                   sources=[[(cell.address,) for cell in row] for row in table.cells])
-
-FORMAT = DocumentFormat(..., datasets={"t:": table_rows},
-                        merge_sources=merge_into_ranges)  # ["A2", "A3"] -> ["A2:A3"]; optional
-```
-
-`merge_sources` writes a run of the format's addresses compactly for a result (a dataset's
-sources are merged by its source document's format); without it they are listed as they
-are, each once. A resolved address is held to `Limits.max_dataset_cells`. A format may
-also give `source_hint(document, value) -> str | None`: when a source names nothing -- a
-`d:3` that is no dataset, a `t:` no open document takes -- the dispatcher asks the format of
-the call's document (its first document argument) and appends what it says to the
-`not_found` message, in a `batch` too (a library whose drawings are `d:<digits>` can say
-`d:3` is one, not a dataset); it only adds wording, never changes what resolves, and a hint
-that raises is ignored.
+Sources are the format tools': an application's own tool declares none (`Tool.sources`, and
+`Tool.facts` below) -- the toolbox refuses one that does, saying to declare the argument in
+`datasets=` and read the dataset in the handler with `call.dataset(value)`.
 
 The shared `edit_chart` takes a source for `add`, `set_values` and `add_series`:
 `from` names it and `columns` its columns by name -- the category column (a scatter chart's
@@ -594,8 +568,6 @@ defaulted column that is not all numbers is refused, naming the cell and suggest
  "from": "d:by_region", "columns": ["region", "total", "count"]}
 ```
 
-The kind's handler is wrapped once for every library (`Spec(wrap=...)`): it gets literal
-`categories`, `data` and `values` as if the model had written them and never sees `from`.
 Series values must be numbers: text or a logical value is refused with the cell's
 sources in the message (never its text), and nothing is converted. A blank cell (nothing,
 or only spaces) is a blank point (`None`), and the result's `blank_points` says per series
@@ -658,7 +630,7 @@ blank out whatever the setting, and an area chart draws `span` as zero.
 
 **Source addresses in the saved file.** What a result's `from` says is also written into the
 document, so it can be read back after a save, in another session, or after the file has
-been through PowerPoint or Word. What is kept is a *record* (`ooxml_edit.provenance`): the
+been through PowerPoint or Word. What is kept is a *record* (`crates/ooxml-provenance`): the
 result's `from` without what only the session means -- the source document's handle (`d2`)
 -- with the source written without it (`t:sales`, not `d2/t:sales`; a dataset as `d:<id>`)
 and the source document's name added. It is compact JSON, versioned with `"v": 1`; a key
@@ -671,14 +643,13 @@ whose value is `null` is left out:
 ```
 
 A table tool's record has its result's `from` the same way: `first_row`, `header_row` and
-`columns` (`col`, `column`, `rows`, `sources`). `provenance.record(placed, document=name)`
-builds one, `provenance.dumps(record)` writes it, and `provenance.loads(text)` reads it,
-refusing what is not a record (`RecordError`: not a JSON object, or no whole-number `v` of
-1 or more); a record of a later version is returned as it is.
+`columns` (`col`, `column`, `rows`, `sources`). A reader refuses what is not a record (not
+a JSON object, or no whole-number `v` of 1 or more); a record of a later version is read as
+it is.
 
 Where it is kept:
 
-- **In the chart part**, by this package, for every chart placed with `edit_chart` and
+- **In the chart part**, for every chart placed with `edit_chart` and
   `from`: an own extension at the end of the chart space's extension list,
   `c:chartSpace/c:extLst/c:ext uri="urn:uvrt:ooxml-edit:provenance:v1"`, holding
   `<uvp:record json="..."/>` in the namespace `urn:uvrt:ooxml-edit:provenance:v1`. It goes
@@ -698,52 +669,25 @@ Where it is kept:
     nor series is dropped. A stale address is worse than none.
 
   The format's copy gets the same merged record, or `None` when the record is dropped.
-- **By the format**, for a table or a chart: `DocumentFormat.store_provenance(document,
-  address, record)` -- `record` `None` drops the address' record -- called inside the
-  call's undo step after the placement (or the edit) succeeded.
-  The shared `edit_chart` calls it with the chart's address -- for `add`, the last of the
-  result's `created`; otherwise the first of its `changed`, else `target`. A format's own
-  table tool calls it through `call.keep_provenance(address, rows, placed)` (`rows` what
-  `call.source` returned, `placed` the result's `from`), which builds the record, hands it
-  to the hook and returns it; `call.store_provenance(address, record_or_None)` hands a
-  record (or a drop) to the hook as it is. Measured (2026-10-14), PowerPoint keeps a shape's tags part
-  (`p:nvPr/p:custDataLst/p:tags r:id`, a `ppt/tags/tagN.xml` part) and Word a customXml item
-  related from the document part, keyed by a table's first-row `w14:paraId` or a chart's
-  `wp:docPr/@id`; alt text, and a PowerPoint `p:custData` item the presentation part does
-  not relate (PowerPoint asks to repair the file), are to be avoided.
+- **Beside the table or chart**, in the format's own place, inside the call's undo step
+  after the placement (or the edit) succeeded. Measured (2026-10-14), PowerPoint keeps a
+  shape's tags part (`p:nvPr/p:custDataLst/p:tags r:id`, a `ppt/tags/tagN.xml` part) and
+  Word a customXml item related from the document part, keyed by a table's first-row
+  `w14:paraId` or a chart's `wp:docPr/@id`; alt text, and a PowerPoint `p:custData` item
+  the presentation part does not relate (PowerPoint asks to repair the file), are to be
+  avoided.
 
 Reading it back:
 
 - `edit_chart` with `action: "read"` returns the chart part's record as `from`, when there
   is one -- no tool and no parameter added, so the definitions cost no more tokens.
-- `session.provenance(doc)` -> `{address: record}`, from the format's
-  `DocumentFormat.read_provenance(document)`, under the addresses its tools take now; `{}`
-  for a format without the hook.
-
-```python
-def store(document, address, record):          # inside the call's undo step
-    text = provenance.dumps(record)             # the format's own place, e.g. a tag's value
-    ...
-
-def read(document):
-    return {address: provenance.loads(text) for address, text in ...}
-
-FORMAT = DocumentFormat(..., store_provenance=store, read_provenance=read)
-
-# in a table tool, after the cells are written:
-data["from"] = placed                           # as today
-call.keep_provenance(frame.id, rows, placed)
-```
-
-How the shared `edit_chart` finds the chart part without knowing the format: the format's
-chart notes its part, and a new chart the part it makes, as a `provenance.Holder` while a
-placement watches (`provenance.watch()`); the wrapper writes the record into the one chart
-the handler used, and reads it from there for `read`.
+- `session.provenance(doc)` -> `{address: record}`, under the addresses its tools take
+  now; `{}` for a document with none.
 
 **Text facts.** A figure in a sentence comes from a source too. A text argument a tool
 declares (`Tool.facts`: `ppt_set_text`'s texts and runs, a table's cells, `replace_text`'s
 `replace`, Word's text and Markdown) may hold *references*, `{{` an address of one value
-`}}`, which the dispatcher writes as the value before the handler runs:
+`}}`, which the Rust host writes as the value before the tool runs:
 
 ```text
 "Average {{d:by_topic/door/mean:0.0}} across {{d:by_topic/door/count}} items"
@@ -755,7 +699,7 @@ declares (`Tool.facts`: `ppt_set_text`'s texts and runs, a table's cells, `repla
   dataset, `d:total` for one value; `t:checks/N-1/rating` in another open document, the row
   read by its format's resolver (`t:checks/N-1`), `d2/t:...` naming the document. A key or
   column holding `/` is quoted, `'A/7'`.
-- The text: as a table cell gets the value (`sources.label`: the locale's decimal
+- The text: as a table cell gets the value (the locale's decimal
   separator, at most 15 significant digits, a date in the locale's day order), a `percent`
   column's value as a percent; or through a number format after the address -- `:0`,
   `:0.0` (up to nine decimals), `:#,##0.0` (the locale's thousands separator), `:0.0%` --
@@ -778,7 +722,7 @@ declares (`Tool.facts`: `ppt_set_text`'s texts and runs, a table's cells, `repla
   order.
 - Only `{{d:` and a loaded format's prefix (`{{t:`) start a reference; `{{name}}` stays as
   it is, and `\{{d:x}}` writes `{{d:x}}`. On by default, no flag. Round 50 (0.107.0):
-  braces shaped like a reference that names no source (`textfacts.misread`) refuse the
+  braces shaped like a reference that names no source refuse the
   call, naming the reference meant and the escape: a path with a row by position
   (`{{x/#1/name}}`: "did you mean {{d:x/#1/name}}?"), a document's handle without a prefix
   (`{{d2/#1/name}}`: `{{d2/t:<table>/#1/name}}` or `{{d:<dataset>/#1/name}}`), a path whose
@@ -788,49 +732,40 @@ declares (`Tool.facts`: `ppt_set_text`'s texts and runs, a table's cells, `repla
   stays text, as before. A reference that names
   no dataset, table, row or column, a blank, or more than one value refuses the call with
   the argument as `field` and what there is as `valid_options`: nothing is written half.
-- The result: `data.facts`, each `{"from", "text", "sources"}` (and `stale`). The handler
-  has `call.facts` (each a `textfacts.Fact`: argument, place in its text, record) and keeps
-  them where its format keeps provenance: a fact is a record's fields without `v`, plus its
-  place `p` (paragraph) and `at` (character). `provenance.facts_after_edit(facts, old, new)`
-  keeps the facts an edit leaves true (moved with the text; a touched or bordering one is
-  dropped) and `provenance.facts_found(facts, text)` the ones still where they say -- what a
-  reader checks, since another application may have edited the text since.
-- A document's own references (0.37.0): a format may resolve a prefix in the call's own
-  document (`DocumentFormat.own_facts`, `{prefix: resolve}`) -- a deck's
-  `{{slide:s:262}}`, that slide's number. `resolve(document, name)` gives the text and the
-  fields the fact adds; `name` comes with a `$ref` replaced (`{{slide:$intro}}`), and the
+- The result: `data.facts`, each `{"from", "text", "sources"}` (and `stale`). The format
+  keeps them where it keeps provenance: a fact is a record's fields without `v`, plus its
+  place `p` (paragraph) and `at` (character), kept through later edits while still where it
+  says (an edit that touches or borders one drops it).
+- A document's own references (0.37.0): a prefix resolved in the call's own document -- a
+  deck's `{{slide:s:262}}`, that slide's number (`{{slide:$intro}}` with a `$ref`); the
   fact's `source` is the prefix and that address. No document handle (`{{d1/slide:...}}`)
-  and no number format. Keeping the text current is the format's (a deck renumbers its
-  slide facts as slides move). Every loaded format's prefixes are known, so a document
-  whose format does not take one refuses it: "slide: references are for pptx documents; a
-  docx takes none" -- or in its own words when its `own_facts` names the prefix with a
-  text instead of a function (Word's "slide references are for decks"), which works with
-  no deck format loaded too.
+  and no number format. A deck renumbers its slide facts as slides move. A document whose
+  format does not take a prefix refuses it: "slide: references are for pptx documents; a
+  docx takes none".
+- An application's own tool takes no references: the toolbox refuses one that declares
+  `facts=`; it declares the argument in `datasets=` and reads the dataset in its handler with
+  `call.dataset(value)`.
 
-**Values styled by a scale** (0.85.0, production round 36, R31; `ooxml_edit.tools.scales`).
+**Values styled by a scale** (0.85.0, production round 36, R31; on the Rust host).
 A scale is given once by the caller -- `{"name": "Score", "steps": [{"min": 1, "fill":
 "C62828", "label": "Low"}, {"min": 2.5, "fill": "F9A825"}, ...], "targets": [...]}` -- and
 `style_by_value(doc, scale)` gives each target's value its step: a document's library makes
 a character style per step (`Score 1 Low`) and shades cells, a deck's fills the shape or
 cell and colours its text. `text` `auto` is white or black, whichever has the higher WCAG 2
-contrast ratio with the fill (`ooxml_edit.contrast.readable_text`). `check(scale=...)` lists
-the values styled with the wrong step, or none, and the one call that fixes them; nothing is
-stored in the document. A library gives `DocumentFormat.scale_values(call, scale, scope)`
-and calls `scales.apply(call, scale, preview, write)` in its handler; the module's notes say
-what a value, a step and a target are.
+contrast ratio with the fill. `check(scale=...)` lists the values styled with the wrong
+step, or none, and the one call that fixes them; nothing is stored in the document.
 
 **A step's label in place of its value** (0.87.0, production round 38). With `"show":
 "label"` the scale writes each step's `label` where its value was (every step needs one, no
 two the same), and the library keeps the value it stands for -- with its reference, when the
-value was written from one -- where the label is (`scales.label_record`; read back as
-`ScaleValue.kept`, followed through edits by `ooxml_edit.provenance.labels_after_edit`: an
-edit of the label itself keeps the record). A label's value is the text where it reads as a
+value was written from one -- where the label is (followed through edits: an edit of the
+label itself keeps the record). A label's value is the text where it reads as a
 value, else its record's `source` read again (a dataset, a held document's table) or else the
 value recorded. `check(scale=...)` then lists `labels` that are not their value's (`why`: it
 shows the value, the value changed, the label was edited, the steps changed) and
 `unrecorded` labels (no value kept: said, never guessed), with the one `fix`.
 
-**Numbers no value holds** (0.83.0, production round 36, R28; `ooxml_edit.tools.numbers`).
+**Numbers no value holds** (0.83.0, production round 36, R28; on the Rust host).
 `check` with `include: ["numbers"]` -- opt in, never a default -- reads each paragraph's,
 shape's or table cell's own text and compares its numbers with every value the session
 holds: its datasets, and the tables of its open documents whose format lists them. A
@@ -866,25 +801,22 @@ application derives it into one), it matches.
   number), whole numbers without a percent sign (`whole`; with them on, `scales`: the
   `5` of `2,7/5`), and the application's ignore list (`ignored`). Text written by
   reference and tables and charts placed with `from` are not read: they carry provenance.
-- **The application's rules**, never a tool argument: `Toolbox(numbers=NumberRules(...))`
-  or `toolbox.session(numbers=...)` (a mapping of the fields too): `ignore` (numbers, and
+- **The application's rules**, never a tool argument: `Toolbox(numbers={...})` or
+  `toolbox.session(numbers={...})`, a mapping of the host's fields: `ignore` (numbers, and
   phrases whose numbers are no figures: `"ISO 9001"`), `whole_numbers` (off), `texts` (20)
   and `per_text` (5), the caps: `texts_left_out` and each text's `more` count the rest,
-  `left_out_hint` says how to see them.
-- **The format hooks**: `DocumentFormat.number_texts(call, scope)` gives the texts
-  (`NumberText`: `at`, `text`, `written` spans, the `replace_text` `scope` that names
-  where it is, `where` for the reader), `scope` the check's arguments that narrow it; a kind
-  without it refuses `numbers` with the way out. `DocumentFormat.value_sources(document)`
-  lists the addresses of a document's tables (`t:Scores`), read with the format's resolver;
-  `Dataset.formats` gives each column's number format (an Office code; `None`: General).
-  `Tool.value_reads` makes the dispatcher hold those documents for reading (a lone call,
-  `batch`, `read_batch`). The index of values is kept per session while no dataset or
-  source document changes.
+  `left_out_hint` says how to see them. The host reads them, and refuses a field it does
+  not take when the toolbox is made (the toolbox then makes its host at once); a toolbox
+  without a format is refused any, since `check` runs on the host.
+- **What is read**: each kind's texts (a kind that has none refuses `numbers` with the way
+  out) and the tables of its open documents (`t:Scores`); `Dataset.formats` gives each
+  column's number format (an Office code; `None`: General). The index of values is kept per
+  session while no dataset or source document changes.
 - Sent to decks and documents (`kind_values`; documents from 0.84.0, when docx-agent gives
   its texts: each body paragraph's and table cell's, and the text written by reference kept
   per paragraph).
 
-**Date patterns** (0.38.0, round 6, R9; `ooxml_edit.dates`). A text fact, a table placed
+**Date patterns** (0.38.0, round 6, R9; on the Rust host, `crates/ooxml-numfmt`). A text fact, a table placed
 with `from` (the format libraries' `date_format`) and a chart added with `from`
 (`edit_chart`'s `date_format`) take a pattern in Excel's date letters:
 
@@ -898,14 +830,14 @@ Letters in either case; every other character is written as given, text in doubl
 (`d "de" mmmm "de" yyyy`) or one character after `\`; any other letter, or a run that is
 no token (`ddddd`, `yyy`), is refused with the tokens. Month and day names are measured
 in Excel for Mac, 2026-10-16, with an explicit locale code in the format (`[$-413]mmmm`),
-for en-US, en-GB, nl-NL, nl-BE, de-DE, fr-FR, es-ES and it-IT (`dates.NAMES`, which is
-`ooxml_common.dates.NAMES` from 0.64.0, as `LANGUAGES` and `LCIDS` are): en-US and
+for en-US, en-GB, nl-NL, nl-BE, de-DE, fr-FR, es-ES and it-IT (held in
+`crates/ooxml-numfmt/tests/data/date-cases.json`): en-US and
 en-GB alike (`Mar`, `Mon`), nl `mrt`/`ma`, de `Mär`/`Mo`, fr `mars`/`janv.`/`lun.`, es
 `mar.`/`lu.`, it `mar`/`lun`; `mmmmm` is the full name's first letter (lower case in nl,
 fr, es and it). **A region shows its language's names** (0.44.0, round 7, L5; measured in
 Excel for Mac, 2026-10-17: en-BE and en-IE named a date as en-US, fr-BE and fr-CH as
 fr-FR, de-BE and de-CH as de-DE): a session whose tag is not listed takes its language's
-names (`dates.LANGUAGES`: en, nl, de, fr, it -> en-US, nl-NL, de-DE, fr-FR, it-IT; it-CH
+names (en, nl, de, fr, it -> en-US, nl-NL, de-DE, fr-FR, it-IT; it-CH
 measured too), any region; the locale's separators and day order stay its own. Spanish is
 not one set (measured on Office for Mac's charts, 2026-10-17): es-MX abbreviates days
 `lun. mar. mié.`, `es` months `ene ... set` and days `lun mar mié`, es-ES `lu. ma. mi.`, so
@@ -915,12 +847,12 @@ another language refuses a name token ("no month or day names are measured for p
 es); write the date with numbers"), never guessing; the numeric tokens work in every
 locale.
 
-- **Text** (`dates.format_date`): fixed text, its separators exactly the pattern's in every
+- **Text**: fixed text, its separators exactly the pattern's in every
   locale -- `dd/mm/yyyy` is `02/03/2026` in de-DE too.
-- **A chart** (`dates.format_code`, `dates.DateCategory`): the categories are kept as dates
+- **A chart**: the categories are kept as dates
   -- serials of the 1900 date system in a `c:numRef` -- in a number format code as Excel
   stores it, the locale's id first and spaces and commas escaped:
-  `[$-413]d\ mmmm\ yyyy` (`dates.LCIDS`, each measured accepted and honoured: 409, 809,
+  `[$-413]d\ mmmm\ yyyy` (each id measured accepted and honoured: 409, 809,
   413, 813, 407, 40C, C0A, 410; and what Excel stored for `[$-fr-BE]` 80C, `[$-en-IE]`
   1809, `[$-fr-CH]` 100C, `[$-en]` 9, `[$-nl]` 13, `[$-de]` 7, `[$-fr]` C; on re-saving a
   chart `[$-es-MX]` 80A, `[$-it-CH]` 810; `[$-A]` and `[$-10]` honoured). A region with
@@ -940,11 +872,11 @@ locale.
   `02/03/2026` fr-FR, `2/3/26` es-ES, `02/03/26` it-IT, `3/2/26` en-US), so no pattern
   stands for "the locale's short date" and none is offered. A chart read back
   (`action: "read"`) lists such categories as ISO dates (`2026-03-02`) with the code in
-  `category_format` (0.39.0, round 6; `dates.is_date_code`, which
-  is `ooxml_common.numfmt.is_date_code` from 0.64.0: the code's first section decides): a
+  `category_format` (0.39.0, round 6; the code's first section decides, as
+  `crates/ooxml-numfmt/tests/data/measured-codes.json` holds it): a
   model reads the date without decoding a serial or a viewer's separator, and names a
   category by it (`category: "2026-03-02"`). pptx2svg and docx2svg draw them as Office
-  does (ooxml-common 0.17.0: `5 januari 2026` for `[$-413]d\ mmmm\ yyyy`).
+  does (`5 januari 2026` for `[$-413]d\ mmmm\ yyyy`).
 - Without a pattern nothing changes: dates are written as text in the locale's day order.
 
 **Loading tools and the prompt.** Every tool is in one group; the `core` group is always

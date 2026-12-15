@@ -98,12 +98,14 @@ pub const MAP: &[(&str, Place)] = &[
     ("ooxml-tools-slides", Place::Layer(4, 3)),
     ("ooxml-tools-sheets", Place::Layer(4, 3)),
     ("ooxml-session", Place::Layer(5, 0)),
-    // Over the format-generic session, side by side: each format's session part and the
-    // Rust host, neither depending on the other (phase 3, lanes ph3-format A2 and ph3-host).
+    // Over the format-generic session, side by side: each format's session part (phase 3,
+    // lane ph3-format A2).
     ("ooxml-session-word", Place::Layer(5, 1)),
     ("ooxml-session-slides", Place::Layer(5, 1)),
     ("ooxml-session-sheets", Place::Layer(5, 1)),
-    ("ooxml-host", Place::Layer(5, 1)),
+    // The Rust host over the formats: its `HostBuilder` puts them together for every embedder
+    // (phase 5 G3; a call still reaches each as a `Format`).
+    ("ooxml-host", Place::Layer(5, 2)),
     // ooxml-python in the design; the prototype holds that package name (lane P0d)
     ("ooxml-python-session", Place::Layer(6, 0)),
     ("xtask", Place::Layer(6, 0)),

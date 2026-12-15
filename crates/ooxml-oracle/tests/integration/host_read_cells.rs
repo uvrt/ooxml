@@ -7,8 +7,8 @@
 
 use ooxml_base::context::{FaceData, FaceRequest, Timestamp};
 use ooxml_base::{BaseError, CacheBudget, Cancel, Clock, Context, FontSource, Limits, Locale, PartStore};
-use ooxml_host::{CallAs, Host, HostSession, HostSettings, HostTools};
-use ooxml_session::{DocKind, Format, SessionConfig};
+use ooxml_host::{CallAs, HostBuilder, HostSession, HostSettings};
+use ooxml_session::{DocKind, SessionConfig};
 use ooxml_session_sheets::SheetsFormat;
 use ooxml_sheets::{NewBook, NewCell, NewValue};
 use serde_json::{json, Map, Value};
@@ -57,8 +57,11 @@ impl Cancel for Never {
 }
 
 fn session() -> HostSession {
-    let formats: Vec<Arc<dyn Format>> = vec![Arc::new(SheetsFormat::default())];
-    let host = Arc::new(Host::new(formats, HostSettings::default(), Arc::new(HostTools)));
+    let host = Arc::new(
+        HostBuilder::new(HostSettings::default())
+            .workbook(SheetsFormat::default())
+            .build(),
+    );
     let context = Context {
         fonts: Arc::new(NoFonts),
         parts: Arc::new(NoParts),

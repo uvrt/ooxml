@@ -292,16 +292,10 @@ def _settings(toolbox: "Toolbox", limits: Limits, own: Sequence[str]) -> str:
     given = {"limits": dataclasses.asdict(limits), "roles": list(toolbox.roles),
              "log_arguments": bool(toolbox.log_arguments),
              "allow_new_problems": bool(toolbox.allow_new_problems),
-             "numbers": _rules(toolbox.numbers), "own_tools": list(own)}
+             "numbers": toolbox.numbers, "own_tools": list(own)}
     if toolbox.data_dir is not None:
         given["data"] = {"dir": str(toolbox.data_dir)}
     return json.dumps(given)
-
-
-def _rules(rules: Any) -> dict[str, Any]:
-    """:class:`~.numbers.NumberRules` as the host reads them."""
-    return {"ignore": list(rules.ignore), "whole_numbers": rules.whole_numbers, "texts": rules.texts,
-            "per_text": rules.per_text}
 
 
 def _call_date(session: "HostedSession") -> str | None:
@@ -614,7 +608,7 @@ class HostedSession(Session):
         self.data = HostDatasets(self.rust)
         super().__init__(formats, **given)
         if self.numbers != hosting.toolbox.numbers:
-            self.rust.set_number_rules(json.dumps(_rules(self.numbers)))
+            self.rust.set_number_rules(json.dumps(self.numbers))
 
     # The open documents: the Rust session holds them all.
     @property                               # type: ignore[override]

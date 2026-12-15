@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 import doctest
 
 import pytest
@@ -195,6 +197,9 @@ def _handler(call, **arguments):
 def test_no_problems_in_the_shared_definitions_for_every_kind(kind):
     tools = [spec.make({kind: _handler}) for spec in shared.SPECS.values()]
     assert strict_problems(tools) == []
+    # A toolbox without a format serves own tools alone, which declare no sources or text facts
+    # (the host's; refused here): neither is part of a definition.
+    tools = [dataclasses.replace(made, sources=(), facts=()) for made in tools]
     with Toolbox(tools, groups=shared.GROUPS, workers=0) as box:
         for options in ({"defer": False}, {"defer": True}, {"namespaces": True, "defer": True}):
             assert strict_problems(box.definitions("openai-responses", **options)) == []

@@ -9,8 +9,8 @@
 
 use ooxml_base::context::{FaceData, FaceRequest, Timestamp};
 use ooxml_base::{BaseError, CacheBudget, Cancel, Clock, Context, FontSource, Limits, Locale, PartStore};
-use ooxml_host::{CallAs, Host, HostSession, HostSettings, HostTools};
-use ooxml_session::{DocKind, Format, SessionConfig};
+use ooxml_host::{CallAs, HostBuilder, HostSession, HostSettings};
+use ooxml_session::{DocKind, SessionConfig};
 use ooxml_session_sheets::SheetsFormat;
 use ooxml_session_slides::SlidesFormat;
 use ooxml_zip::{Method, NewEntry, Writer};
@@ -114,8 +114,12 @@ fn workbook(calc: &str) -> Vec<u8> {
 /// A host of decks and workbooks, the deck `d1` and the workbook `sales.xlsx` (`d2`, its
 /// calculation properties `calc`) open in it.
 fn session(calc: &str) -> HostSession {
-    let formats: Vec<Arc<dyn Format>> = vec![Arc::new(SlidesFormat::default()), Arc::new(SheetsFormat::default())];
-    let host = Arc::new(Host::new(formats, HostSettings::default(), Arc::new(HostTools)));
+    let host = Arc::new(
+        HostBuilder::new(HostSettings::default())
+            .deck(SlidesFormat::default())
+            .workbook(SheetsFormat::default())
+            .build(),
+    );
     let context = Context {
         fonts: Arc::new(NoFonts),
         parts: Arc::new(NoParts),

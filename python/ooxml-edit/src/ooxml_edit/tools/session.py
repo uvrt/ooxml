@@ -56,7 +56,6 @@ from ooxml_common.locales import EN_US, Locale
 from .datasets import DATASET_PREFIX, DatasetEntry, dataset_id
 from .limits import LimitError, Limits, check_declared_type, check_image, check_package
 from .logs import CallRecord
-from .numbers import NumberRules, rules_of
 from .registry import role_set
 from .results import ToolError
 from ..errors import ArgumentError, ArgumentTypeError
@@ -299,6 +298,26 @@ def locale_of(locale: Any) -> Any:
     return locale
 
 
+
+#: The fields of ``numbers`` (the rules of ``check``'s numbers) the Rust host takes.
+NUMBER_FIELDS = ("ignore", "whole_numbers", "texts", "per_text")
+
+
+def number_rules(given: Any) -> dict[str, Any] | None:
+    """The rules of ``check``'s numbers as the application gave them (``Toolbox(numbers=)``,
+    ``session(numbers=)``), for the Rust host, which alone reads their fields and refuses
+    any it does not take: ``None`` (the host's defaults) or a mapping, copied.  Anything
+    else is refused with the form."""
+    if given is None:
+        return None
+    if isinstance(given, Mapping):
+        return {str(key): list(value) if isinstance(value, (list, tuple)) else value
+                for key, value in given.items()}
+    raise ArgumentError(f"numbers is a mapping of {', '.join(NUMBER_FIELDS)} "
+                        '(e.g. {"ignore": ["2026"], "whole_numbers": true}), or None for the '
+                        f"defaults; not {type(given).__name__}")
+
+
 class Session:
     """The documents, blobs and outputs of one conversation.
 
@@ -309,9 +328,8 @@ class Session:
     :class:`ooxml_common.locales.Locale`); ``None``, the default, is en-US.  ``roles`` is
     what the session's calls may do (:data:`~.registry.ROLES`, any of ``review``,
     ``resolve``, ``accept`` and ``edit``); ``None``, the default, is all four: every tool.
-    ``numbers`` is the application's rules for ``check``'s numbers -- its ignore list,
-    whole numbers -- a :class:`~.numbers.NumberRules` (or a mapping of its fields);
-    ``None``, the default, is :data:`~.numbers.DEFAULT_RULES`.
+    ``numbers`` is the application's rules for ``check``'s numbers, a mapping of the Rust
+    host's fields (:func:`number_rules`); ``None``, the default, is the host's defaults.
     :meth:`view` gives an agent the same session with fewer roles.
 
     ``clock`` is the time every document the session makes or edits is dated by -- a new
@@ -338,10 +356,9 @@ class Session:
         self.font_dirs: tuple[str, ...] | None = font_dirs_of(font_dirs)
         #: The regional settings of the session's documents; en-US unless given.
         self.locale: Any = locale_of(locale)
-        #: The application's rules for ``check``'s numbers (:class:`~.numbers.NumberRules`).
-        self.numbers: NumberRules = rules_of(numbers)
-        #: The index of values a check of numbers built last, and what it was built of.
-        self._number_index: Any = None
+        #: The application's rules for ``check``'s numbers, as the Rust host reads them
+        #: (:func:`number_rules`).
+        self.numbers: dict[str, Any] | None = number_rules(numbers)
         #: The moment every write of the session is dated by, where its clock is fixed (UTC,
         #: to the second); ``None``: its clock is read at each call.
         self.fixed_time: _dt.datetime | None = None

@@ -7,8 +7,6 @@ from __future__ import annotations
 
 import pytest
 
-pytest.importorskip("ooxml_edit.tools.numbers", reason="needs ooxml-edit (numbers)")
-
 from ooxml_edit.tools import Toolbox  # noqa: E402
 
 from docx_agent.tools import FORMAT, GROUPS, TOOLS as WORD_TOOLS  # noqa: E402

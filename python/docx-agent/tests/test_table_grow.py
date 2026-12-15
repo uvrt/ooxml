@@ -10,8 +10,6 @@ import json
 
 import pytest
 
-pytest.importorskip("ooxml_edit.tools.sources", reason="needs ooxml-edit 0.22 (sources)")
-
 from ooxml_edit.tools import Toolbox  # noqa: E402
 from test_tables_from_data import _session, _table, call, ds_put, failed, ok, texts  # noqa: E402
 

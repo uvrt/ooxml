@@ -11,8 +11,7 @@ an application's own tool (decision D1), which names no document.  Such a call g
    written as a JSON string is parsed too -- are validated against the tool's schema,
    bounds and either/or rules included, whatever the provider's strict mode did
    (``invalid_arguments`` names the field and the allowed values);
-3. the call's roles are checked, its datasets and sources found, and the references in its
-   declared texts written as the values they name;
+3. the call's roles are checked and the datasets it names found;
 4. the handler runs;
 5. warnings the libraries raise are collected into the result, never printed; exceptions
    become error results with a code and, where there is a closed set, ``valid_options``.
@@ -26,14 +25,10 @@ dispatcher checks the id exists before the handler runs -- an unknown one is ``n
 with the known ids -- and warns when a dataset a call names is stale (its source changed
 since).  The handler reads it with ``call.dataset(value)``.
 
-**Sources.**  A tool that takes rows (``Tool.sources``) names a dataset, or a run of its
-rows (:mod:`.sources`).  The handler reads it with ``call.source(value)``.
-
-**Text facts.**  A tool may declare text arguments that hold references to one value of a
-dataset (``Tool.facts``; ``{{d:by_topic/door/mean}}``, :mod:`.textfacts`).  The dispatcher
-writes each value in its reference's place before the handler runs (``call.facts`` says
-what went where) and lists them in the result's ``data.facts``; a reference that names no
-single value refuses the call.
+**Sources and text facts** (``Tool.sources``, ``Tool.facts``) are the Rust host's: it reads a
+format tool's rows and writes the values its text references name.  An application's own
+tool declares neither -- the toolbox refuses one that does (:func:`_own_tool_problems`) --
+but takes a dataset (``datasets=``) and reads it with ``call.dataset(value)``.
 """
 
 from __future__ import annotations
@@ -52,11 +47,9 @@ from contextlib import contextmanager
 from typing import Any, Callable, Iterable, Iterator, Mapping, Sequence
 
 from ..errors import ArgumentError, ArgumentTypeError, UnitError
-from . import adapters, hosted, prompts, textfacts
+from . import adapters, hosted, prompts
 from .hints import action_hints, tool_alias, tool_hints
-from .datasets import (DATASET_PREFIX, Dataset, DatasetEntry, check_dataset_id,
-                       dataset_id, row_range, rows_text)
-from .numbers import NumberRules, rules_of
+from .datasets import DATASET_PREFIX, Dataset, DatasetEntry, check_dataset_id, dataset_id
 from .limits import LimitError, Limits
 from .logs import CallRecord, digest, log_call, log_internal, logger, shape
 from .registry import (ACCEPT, ANY_ROLE, CORE, EDIT, RESOLVE, ROLES, Tool, ToolGroup,
@@ -64,8 +57,7 @@ from .registry import (ACCEPT, ANY_ROLE, CORE, EDIT, RESOLVE, ROLES, Tool, ToolG
 from .results import Image, Result, ToolError
 from .schema import CallError, validate_call
 from .session import (NO_CONTEXT, Clock, DocumentFormat, Output, Session,
-                      SessionView, font_dirs_of, locale_of, narrowed)
-from .sources import Rows, qualify, refusal
+                      SessionView, font_dirs_of, locale_of, narrowed, number_rules)
 from .shared import SPECS as SHARED_SPECS
 from .timing import CallClock
 from .worker import (InProcess, SubprocessPool, ThreadRunner, WorkerPool, default_workers,
@@ -103,10 +95,6 @@ class Call:
         self.arguments = arguments
         self.result = Result()
         self.context = context or CallContext()
-        #: The values the dispatcher wrote for references in the text arguments
-        #: (``Tool.facts``), in order: each a :class:`~.textfacts.Fact` -- the argument,
-        #: the value's place in its text as the handler gets it, and its record.
-        self.facts: list[textfacts.Fact] = []
 
     @property
     def caller(self) -> Mapping[str, Any]:
@@ -195,72 +183,6 @@ class Call:
             error.valid_options = list(dict.fromkeys(
                 error.valid_options + [DATASET_PREFIX + key for key in self.context.datasets]))
             raise
-
-    def source(self, value: str, *, field: str | None = None, fact: bool = False) -> Rows:
-        """The rows a source names (:mod:`.sources`): a whole dataset (``d:by_region``) or a
-        run of its rows (``d:by_region/#9:#16``, ``/#9:`` to the last, ``/#9``;
-        :func:`~.datasets.row_range`).  A row past a dataset's last is refused, never cut.
-        Anything else is refused with the datasets there are: the Rust host holds every
-        document, and an application's tool reads none.  ``fact``: the source of a reference
-        in a text (:meth:`fact`), for a refusal's words."""
-        if not (isinstance(value, str) and value.startswith(DATASET_PREFIX)):
-            try:
-                qualify(value, {}, {}, field=field)
-            except ToolError as error:
-                raise Toolbox._source_refiner(self.session, self.tool, self.arguments,
-                                              self.context.datasets)(
-                    error, value, error.field or field, fact=fact) from None
-        entry = self.dataset(value, field=field)
-        address, dataset = entry.address, entry.dataset
-        if value != entry.address:
-            found = row_range(value)
-            if found is None:
-                raise ToolError("invalid_arguments", f"a source is a whole dataset "
-                                f"({entry.address}) or a run of its rows "
-                                f"({entry.address}/#1:#9, /#10: to the last), not "
-                                "another part of one", field=field,
-                                valid_options=[entry.address, f"{entry.address}/#1:"])
-            _, first, last = found
-            count = len(dataset.rows)
-            if max(first, last or first) > count:
-                raise ToolError("invalid_arguments", f"{entry.address} has {count} rows; "
-                                f"there is no row #{max(first, last or first)} (nothing "
-                                "is cut)", field=field,
-                                valid_options=[entry.address + rows_text(min(first, count),
-                                                                        count)]
-                                if count else [])
-            dataset = dataset.row_slice(first, last)
-            address = entry.address + rows_text(first, last)
-        self.context.datasets_used.setdefault(entry.id, entry)
-        return Rows(address, dataset, doc=entry.doc, kind=entry.kind,
-                    name=entry.name, version=entry.version, stale=entry.stale)
-
-    def facts_at(self, field: str) -> list[textfacts.Fact]:
-        """The values written into the argument ``field`` (``items[0].text``), in order."""
-        return [fact for fact in self.facts if fact.field == field]
-
-    def fact(self, address: str, *, field: str | None = None) -> tuple[str, dict[str, Any]]:
-        """The text a reference's ``address`` writes (:mod:`.textfacts`) and the record of
-        it: one value of a dataset (``d:by_topic/door/mean``), in the session's locale,
-        through the number format after it (``:0.0``) when there is one."""
-        try:
-            return self._fact(address, field)
-        except ToolError as error:
-            suffix = textfacts.bad_format(address)
-            if suffix is not None and error.code in ("not_found", "invalid_arguments"):
-                raise textfacts.format_error(address, suffix, field) from error
-            if error.field is None:
-                error.field = field
-            raise
-
-    def _fact(self, address: str, field: str | None) -> tuple[str, dict[str, Any]]:
-        source, segments, fmt = textfacts.split(address)
-        rows = self.source(source, field=field, fact=True)
-        row, column = textfacts.pick(rows, segments, address, field=field, locale=self.locale)
-        text = textfacts.value_text(rows.dataset.rows[row][column], self.locale,
-                                    type=rows.type(column), format=fmt,
-                                    where=rows.where(row, column), field=field)
-        return text, textfacts.record(rows, row, column, address, text, fmt)
 
     @property
     def limits(self) -> Limits:
@@ -495,10 +417,13 @@ class Toolbox:
         default, is all four: every tool, the definitions and prompt as without roles.  A
         call outside the session's roles is refused, inside ``batch`` too.
 
-        ``numbers`` -- the rules of ``check``'s numbers (round 36): the application's ignore
-        list and whether whole numbers are compared, a :class:`~.numbers.NumberRules` (or a
-        mapping of its fields) -- is the default of the sessions this toolbox makes.  Not a
-        tool argument.
+        ``numbers`` -- the rules of ``check``'s numbers (round 36), a mapping of the Rust host's
+        fields: ``ignore`` (the numbers and phrases never listed), ``whole_numbers`` (whether
+        whole numbers are compared), ``texts`` and ``per_text`` (how many are listed) -- is
+        the default of the sessions this toolbox makes; ``None``, the host's defaults.  The
+        host reads them (:func:`~.session.number_rules`): a field it does not take is refused
+        when the toolbox is made, which then makes its default host at once.  ``check`` runs
+        on the host, so a toolbox without a format is refused any.  Not a tool argument.
 
         ``data_dir`` -- the folder the data tools (:mod:`.data`) build their exports' stores
         in, on a local disk -- turns those tools on: a toolbox given them without it is
@@ -537,7 +462,7 @@ class Toolbox:
         #: The data tools' folder (:mod:`.data`); ``None``: no data tools.
         self.data_dir: Any = None if data_dir is None else os.fspath(data_dir)
         #: The default :attr:`Session.numbers` of the sessions this toolbox makes.
-        self.numbers: NumberRules = rules_of(numbers)
+        self.numbers: dict[str, Any] | None = number_rules(numbers)
         #: The default roles of the sessions, definitions and prompt (:data:`~.registry.ROLES`).
         self.roles: tuple[str, ...] = role_set(roles)
         self._workers = default_workers() if workers is None else workers
@@ -560,6 +485,8 @@ class Toolbox:
         # (hosted.runs_on_host).
         self._hosting = hosted.Hosting(self) if hosted.runs_on_host(self) else None
         self._check_data_tools()
+        self._check_own_tools()
+        self._check_numbers()
         for category in self._warning_categories:
             # Every occurrence reaches the collector, not only the first per location.  A
             # filter the application adds later for these categories takes precedence.
@@ -577,6 +504,26 @@ class Toolbox:
         if given and (self.data_dir is None or self._hosting is None):
             raise ArgumentError(f"{given[0]} is a data tool, which needs Toolbox(data_dir=...), the folder its "
                                 "exports' stores are built in, and a format the Rust host holds")
+
+    def _check_own_tools(self) -> None:
+        """Refuse an application's own tool that declares sources or text facts: the Rust host
+        reads those for the format tools only (:func:`_own_tool_problems`)."""
+        own = self.tools if self._hosting is None else {name: self.tools[name] for name in self._hosting.own}
+        problems = _own_tool_problems(own.values())
+        if problems:
+            raise ArgumentError("; ".join(problems))
+
+    def _check_numbers(self) -> None:
+        """The ``numbers`` rules given, read by the Rust host now -- its default host made at
+        once, so that a field it does not take is refused here -- and refused without a
+        format: ``check`` runs on the host."""
+        if self.numbers is None:
+            return
+        if self._hosting is None:
+            raise ArgumentError("numbers are the rules of check's numbers, which runs on the Rust "
+                                "host: give the toolbox a document format (the agents' FORMAT), "
+                                "or leave numbers out")
+        self._hosting.host(self.limits, self.font_dirs, self.locale)
 
     # -- sessions and definitions ------------------------------------------------------------
 
@@ -606,6 +553,10 @@ class Toolbox:
                 locale=self.locale if locale is _TOOLBOX_DEFAULT else locale,
                 roles=self.roles if roles is _TOOLBOX_DEFAULT else roles,
                 numbers=self.numbers if numbers is _TOOLBOX_DEFAULT else numbers, tools=sent)
+        if numbers is not _TOOLBOX_DEFAULT and numbers is not None:
+            raise ArgumentError("numbers are the rules of check's numbers, which runs on the Rust "
+                                "host: give the toolbox a document format (the agents' FORMAT), "
+                                "or leave numbers out")
         return Session(clock=clock, limits=limits or self.limits,
                        on_output=on_output,
                        font_dirs=self.font_dirs if font_dirs is _TOOLBOX_DEFAULT else font_dirs,
@@ -952,7 +903,6 @@ class Toolbox:
                     "on its own", details={"not_supported": f"{tool.name} without a document format"})
             doc_ids = tool.doc_ids(clean)
             session.held_in_python(tool, doc_ids)
-            clean = self._sources(session, tool, clean)
             result = self._run(session, tool, clean, roles=roles, caller=caller)
         except ToolError as error:
             result = Result.failure(error)
@@ -1048,10 +998,8 @@ class Toolbox:
         with collect_warnings() as caught:
             call = Call(self, session, tool, dict(arguments), context)
             self._with_datasets(tool, call.arguments, call)
-            arguments = self._with_facts(tool, dict(call.arguments), call)
             returned = handler(call, **arguments)
             result = _as_result(returned, call.result)
-            _report_facts(call, result)
             if not result.ok:
                 result.datasets = []
             else:
@@ -1061,9 +1009,9 @@ class Toolbox:
 
     @staticmethod
     def _with_datasets(tool: Tool, arguments: Mapping[str, Any], call: Call) -> None:
-        """Check every ``d:<id>`` in a declared dataset or source argument names a dataset:
-        one this call defined, or the session's.  The value is left as it is."""
-        if not tool.datasets and not tool.sources:
+        """Check every ``d:<id>`` in a declared dataset argument names a dataset: one this
+        call defined, or the session's.  The value is left as it is."""
+        if not tool.datasets:
             return
         used = call.context.datasets_used
 
@@ -1073,84 +1021,8 @@ class Toolbox:
                 used.setdefault(entry.id, entry)
             return value
 
-        for path in (*tool.datasets, *tool.sources):
+        for path in tool.datasets:
             _walk(arguments, path.split("."), "", resolve)
-
-    @staticmethod
-    def _with_facts(tool: Tool, arguments: dict[str, Any], call: Call) -> dict[str, Any]:
-        """``arguments`` with every reference in a declared text (``Tool.facts``) replaced
-        by the value it names, escaped ones unescaped; ``call.facts`` says what was written
-        where.  Refused whole when one names no single value."""
-        if not tool.facts:
-            return arguments
-        known = [DATASET_PREFIX]
-        ids: dict[str, list[str]] = {}
-
-        def expand(text: str, where: str) -> str:
-            if "{{" not in text:
-                return text
-            if "datasets" not in ids:
-                # Round 50: braces shaped like a reference that names no source are refused
-                # with the nearest one (textfacts.misread), which reads the dataset ids.
-                ids["datasets"] = list(dict.fromkeys(
-                    [*call.context.datasets, *(entry.id for entry in call.session.dataset_entries())]))
-            written, found = textfacts.expand(
-                text, where, known, lambda address, at: call.fact(address, field=at),
-                datasets=ids["datasets"])
-            call.facts.extend(found)
-            return written
-
-        for path in tool.facts:
-            arguments = textfacts.walk_texts(arguments, path.split("."), "", expand)
-        call.arguments = arguments
-        return arguments
-
-    @staticmethod
-    def _sources(session: Session, tool: Tool, arguments: dict[str, Any]) -> dict[str, Any]:
-        """``arguments`` with every declared source checked to be a dataset (``d:``), or
-        refused with the datasets there are (:meth:`_source_refiner`): the Rust host holds
-        every document, and an application's tool reads none.  ``""`` -- a strict decoder's
-        placeholder for a source not given -- is left for the handler."""
-        if not tool.sources:
-            return arguments
-        refine = Toolbox._source_refiner(session, tool, arguments)
-
-        def resolve(value: Any, where: str) -> Any:
-            if not isinstance(value, str) or not value or value.startswith(DATASET_PREFIX):
-                return value
-            try:
-                qualify(value, {}, {}, field=where)
-            except ToolError as error:
-                raise refine(error, value, where) from None
-            return value
-
-        for path in tool.sources:
-            arguments = _walk(arguments, path.split("."), "", resolve)
-        return arguments
-
-    @staticmethod
-    def _source_refiner(session: Session, tool: Tool, arguments: Mapping[str, Any],
-                        datasets: Iterable[str] = ()) -> Callable[..., ToolError]:
-        """Round 56 (R120): ``refine(error, value, where, fact=False)``, the refusal of a
-        source value that names no dataset (:func:`.sources.refusal`): the datasets there
-        are offered (``datasets``: the ids this call defined too), and the call with the one
-        there is, when there is one and ``where`` is a top-level argument.  ``fact``:
-        ``value`` is a reference's address in a text (``{{t:stock/#1/count}}``)."""
-        batch = list(datasets)
-
-        def refine(error: ToolError, value: str, where: str | None,
-                   fact: bool = False) -> ToolError:
-            def call(address: str) -> dict[str, Any] | None:
-                if not where or where not in arguments:
-                    return None
-                meant = {key: value for key, value in arguments.items()
-                         if value is not None and value != ""}
-                return {"tool": tool.name, "arguments": {**meant, where: address}}
-
-            return refusal(error, value, session, field=where, datasets=batch,
-                           call=None if fact else call, fact=fact)
-
-        return refine
 
     @staticmethod
     def _keep_datasets(session: Session, context: CallContext, result: Result) -> None:
@@ -1484,16 +1356,20 @@ def _message(exc: BaseException) -> str:
     return str(exc) or type(exc).__name__
 
 
-def _report_facts(call: Call, result: Result) -> None:
-    """The values a call wrote for references, in its result's ``data.facts``: each
-    reference, the text written and its sources."""
-    if not call.facts or not result.ok:
-        return
-    said = textfacts.briefs(call.facts)
-    if result.data is None:
-        result.data = {"facts": said}
-    elif isinstance(result.data, dict) and "facts" not in result.data:
-        result.data["facts"] = said
+def _own_tool_problems(tools: Iterable[Tool]) -> list[str]:
+    """What an application's own ``tools`` declare that only the Rust host reads: sources
+    and text facts (``Tool.sources``, ``Tool.facts``), each with the way out."""
+    problems = []
+    for tool in tools:
+        for field, given in (("sources", tool.sources), ("facts", tool.facts)):
+            if given:
+                problems.append(
+                    f"{tool.name} declares {field}={tuple(given)!r}: an application's own tool "
+                    f"reads no {'sources' if field == 'sources' else 'text references'} (the Rust "
+                    "host reads them for the format tools only); declare the argument in "
+                    "datasets= instead and read the dataset in the handler with "
+                    "call.dataset(value)")
+    return problems
 
 
 def _as_result(returned: Any, built: Result) -> Result:

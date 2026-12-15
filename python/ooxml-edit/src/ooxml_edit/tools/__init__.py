@@ -37,11 +37,6 @@ What is here:
   the application's own tools run in the Python dispatcher beside it;
 * :mod:`.datasets` -- :class:`Dataset`, a table of values with the sources of each, kept in
   the session under ``d:<id>`` and named by later calls on any document;
-* :mod:`.sources` -- :class:`Rows`: what a tool takes rows from, a dataset or another open
-  document's address its format resolves (``t:sales``), with where each value came from;
-* :mod:`.textfacts` -- references to one value in text (``{{d:by_topic/door/mean}}``),
-  written as the value in the session's locale by the dispatcher, each a fact kept as
-  provenance;
 * :mod:`.limits` -- size limits, magic-byte checks and the zip-bomb guard;
 * :mod:`.worker` -- worker processes whose deadlines are kept by killing the worker
   (subprocess workers in a process that may not start multiprocessing children), as many
@@ -49,8 +44,6 @@ What is here:
   task, several tasks at once (:func:`run_all`);
 * :mod:`.logs` -- call records with argument digests, not content;
 * :mod:`.hints` -- what a name that is no tool means: a tool, and an action of it;
-* :mod:`.numbers` -- ``check``'s numbers no value holds: reading numbers in a locale, the
-  index of a session's values, the fact, and the application's :class:`NumberRules`;
 * :mod:`.prompts` -- the shared system-prompt fragment: mechanics, no house style;
 * :mod:`.assets` -- an application's asset catalogue (brand icons...) that a format's
   configured tools search and place by id: the :class:`AssetCatalogue` protocol and
@@ -65,17 +58,15 @@ out as bytes to the application, and no tool may take a path.  This subpackage i
 and the core never imports it.
 """
 
-from . import assets, hints, numbers, scales, shared, textfacts
+from . import assets, hints, shared
 from .assets import Asset, AssetCatalogue, FolderCatalogue
 from .adapters import StrictProblem, strict_problems
 from .datasets import (CACHE_EXTERNAL, CACHE_STATUSES, DATASET_ID, DATASET_PREFIX,
-                       TYPE_LABELS, Dataset, DatasetEntry, dataset_id, row_range)
+                       TYPE_LABELS, Dataset, DatasetEntry, dataset_id)
 from .dispatch import Call, CallContext, Toolbox, collect_warnings
 from .keys import loose_key
 from .limits import LimitError, Limits
 from .logs import CallRecord
-from .numbers import NumberRules, NumberText
-from .scales import Scale, ScaleValue, Step
 from .prompts import SYSTEM, system_prompt
 from .registry import (ACCEPT, ANY_ROLE, CORE, EDIT, RESOLVE, REVIEW, ROLES, AliasWhen, Param, Tool,
                        ToolGroup, array, boolean, build_schema, free_object, integer, names_as,
@@ -83,7 +74,6 @@ from .registry import (ACCEPT, ANY_ROLE, CORE, EDIT, RESOLVE, REVIEW, ROLES, Ali
 from .results import (ERROR_CODES, Image, Result, ToolError, anthropic_image_tokens,
                       openai_image_tokens, page_list, page_text, truncate)
 from .schema import CallError, SubsetError, canonical, check_subset, validate_call
-from .sources import Rows
 from .session import (DEFAULT_LOCALE, LOCALE_FIELDS, REF, Blob, DefaultLocale, DocumentFormat,
                       Output, SavedDocument, Session, SessionView, StateRefused, doc_order,
                       fold_ref, locale_of)
@@ -94,15 +84,14 @@ __all__ = [
     "ACCEPT", "ANY_ROLE", "AliasWhen", "EDIT", "RESOLVE", "REVIEW", "ROLES", "role_set",
     "Asset", "AssetCatalogue", "Blob", "CACHE_EXTERNAL", "CACHE_STATUSES", "FolderCatalogue", "assets", "CORE", "Call", "CallContext", "CallError", "CallRecord", "DATASET_ID",
     "DATASET_PREFIX", "DEFAULT_LOCALE", "Dataset", "DatasetEntry", "DefaultLocale", "DocumentFormat",
-    "ERROR_CODES", "LOCALE_FIELDS", "NumberRules", "NumberText", "REF", "Image", "LimitError", "Limits", "Output", "Param",
-    "Result", "Rows", "SYSTEM", "SavedDocument", "Scale", "StateRefused", "ScaleValue", "Step", "TYPE_LABELS",
+    "ERROR_CODES", "LOCALE_FIELDS", "REF", "Image", "LimitError", "Limits", "Output", "Param",
+    "Result", "SYSTEM", "SavedDocument", "StateRefused", "TYPE_LABELS",
     "InProcess", "Session", "SessionView", "StrictProblem", "SubprocessPool", "SubsetError", "ThreadRunner", "Tool", "ToolError", "ToolGroup", "Toolbox",
     "WorkerPool", "available_cpus", "default_workers", "run_all",
     "anthropic_image_tokens", "array", "boolean", "build_schema", "canonical", "check_subset",
     "collect_warnings", "dataset_id", "doc_order", "fold_ref", "free_object", "gil_enabled", "integer", "locale_of",
     "loose_key",
-    "row_range",
     "names_as", "number", "obj", "openai_image_tokens",
-    "page_list", "page_text", "hints", "numbers", "scales", "shared", "textfacts", "strict_problems", "string", "system_prompt", "tool", "offered_by", "truncate", "validate_call",
+    "page_list", "page_text", "hints", "shared", "strict_problems", "string", "system_prompt", "tool", "offered_by", "truncate", "validate_call",
     "worker_task",
 ]

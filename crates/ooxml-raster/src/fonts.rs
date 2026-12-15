@@ -142,6 +142,27 @@ impl FontSet {
         })
     }
 
+    /// The bytes of font files the set holds in memory, each file's once however many of
+    /// its faces (or sets sharing it) name it; a face fontdb reads from its path when drawn
+    /// (the system's) holds none.
+    pub fn held_bytes(&self) -> usize {
+        let mut seen: std::collections::HashSet<usize> = std::collections::HashSet::new();
+        let mut bytes = 0;
+        for face in self.database.faces() {
+            let (at, len) = match &face.source {
+                fontdb::Source::Binary(data) => (Arc::as_ptr(data).cast::<u8>() as usize, (**data).as_ref().len()),
+                fontdb::Source::SharedFile(_, data) => {
+                    (Arc::as_ptr(data).cast::<u8>() as usize, (**data).as_ref().len())
+                }
+                fontdb::Source::File(_) => continue,
+            };
+            if seen.insert(at) {
+                bytes += len;
+            }
+        }
+        bytes
+    }
+
     pub(crate) fn database(&self) -> Arc<fontdb::Database> {
         Arc::clone(&self.database)
     }
@@ -315,5 +336,34 @@ impl FontLoader {
             default_family: default,
             extended,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Families, FontLoader};
+    use std::path::PathBuf;
+
+    fn bundled(name: &str) -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../python/ooxml-fonts/src/ooxml_fonts/files")
+            .join(name)
+    }
+
+    #[test]
+    fn a_set_counts_each_file_it_holds_once() {
+        let file = bundled("Caladea-Regular.ttf");
+        let size = usize::try_from(std::fs::metadata(&file).unwrap().len()).unwrap();
+        let mut loader = FontLoader::new(Families::platform_default());
+        loader.file(&file).unwrap();
+        let set = loader.build();
+        assert_eq!(set.held_bytes(), size);
+        // a set made over it shares its bytes, and counts them once with a face of its own
+        let mut over = FontLoader::new(Families::platform_default());
+        over.bytes(std::fs::read(bundled("Caladea-Bold.ttf")).unwrap().into());
+        over.set(&set);
+        let bold = usize::try_from(std::fs::metadata(bundled("Caladea-Bold.ttf")).unwrap().len()).unwrap();
+        assert_eq!(over.build().held_bytes(), size + bold);
+        assert_eq!(FontLoader::new(Families::platform_default()).build().held_bytes(), 0);
     }
 }

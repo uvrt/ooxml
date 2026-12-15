@@ -8,8 +8,6 @@ Back to the [README](../README.md).
 | --- | --- |
 | `ooxml_common.units` | EMU, point and pixel constants |
 | `ooxml_common.locales` | `Locale`, the regional settings a conversion or an edit is in -- decimal, thousands and list separators, date order, language -- with the fixed default `EN_US` (see the README, "Locale") |
-| `ooxml_common.numfmt` | A number format code read once: its sections, its tokens, and whether it shows a date, a time, a percent, a text (`classify`, measured in Excel: `MEASURED`) |
-| `ooxml_common.dates` | A date's serial printed in its number format code as Office shows it (`format_serial`: `[$-413]d\ mmmm\ yyyy` is `5 januari 2026`), with the month and day names measured per locale (`NAMES`, `LCIDS`; an unprefixed code's per interface language, `INTERFACE_NAMES`) and the 1900 and 1904 date systems |
 | `ooxml_common.fonts` | The `ooxml-fonts` bundle's folder (`bundle_dir`) and the families it supplies (`BUNDLED_FAMILIES`) |
 | `ooxml_common.fonts.office` | Where Office for Mac finds a face, read in place: Word's bundle, macOS's folders and Office's cloud-font cache (`cloud_font_dirs`), in Word's measured order (`WORD`), an application's own folders (`user_font_dirs`, `OOXML_FONT_DIRS`), and the font tables a lookup reads |
 | `ooxml_common.fonts.rasterdb` | The font files resvg loads, in its order (`load_order`), and their stamps (`file_stamps`) |

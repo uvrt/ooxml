@@ -5,8 +5,8 @@
 
 use ooxml_base::context::{FaceData, FaceRequest, Timestamp};
 use ooxml_base::{BaseError, CacheBudget, Cancel, Clock, Context, FontSource, Limits, Locale, PartStore};
-use ooxml_host::{CallAs, Host, HostSession, HostSettings, HostTools};
-use ooxml_session::{DocKind, Format, SessionConfig};
+use ooxml_host::{CallAs, HostBuilder, HostSession, HostSettings};
+use ooxml_session::{DocKind, SessionConfig};
 use ooxml_session_slides::SlidesFormat;
 use serde_json::Value;
 use std::sync::Arc;
@@ -55,8 +55,11 @@ impl Cancel for Never {
 
 /// A host of decks with `deck` open as `d1` (slides_batch_refs, slides_checked).
 pub fn session(deck: &[u8]) -> HostSession {
-    let formats: Vec<Arc<dyn Format>> = vec![Arc::new(SlidesFormat::default())];
-    let host = Arc::new(Host::new(formats, HostSettings::default(), Arc::new(HostTools)));
+    let host = Arc::new(
+        HostBuilder::new(HostSettings::default())
+            .deck(SlidesFormat::default())
+            .build(),
+    );
     let context = Context {
         fonts: Arc::new(NoFonts),
         parts: Arc::new(NoParts),

@@ -271,7 +271,7 @@ and per column its table column, source column, source rows as runs and their so
 ```
 
 Its record -- `from` without the session's document handle, with the source document's
-name (ooxml-edit 0.25.0's `ooxml_edit.provenance`) -- is also kept in the document: see
+name -- is also kept in the document: see
 "Source addresses in the saved file" below. A Word document names its drawings with the same
 `d:` prefix as datasets (`d:3`; a dataset's id starts with a letter), so a `from` only
 ever names a dataset, and given a drawing's id it says so: `no dataset d:3; d:3 is a

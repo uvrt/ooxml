@@ -15,8 +15,6 @@ from __future__ import annotations
 
 import pytest
 
-pytest.importorskip("ooxml_edit.tools.numbers", reason="needs ooxml-edit 0.83 (numbers)")
-
 from ooxml_edit.tools import DatasetEntry, Toolbox  # noqa: E402
 
 from docx_agent.tools import FORMAT, GROUPS, TOOLS  # noqa: E402
@@ -166,3 +164,16 @@ def test_deleted_text_a_header_and_a_table_of_contents_are_not_read(toolbox):
     found = numbers(toolbox, session)
     assert [n["text"] for t in found["texts"] for n in t.get("unverified", ())] == ["6.6"]
     assert "1" in word_docs.paragraphs(session, "d1")[0][1]                       # the TOC's page
+
+
+def test_the_rules_are_the_hosts_and_a_field_it_does_not_take_is_refused_when_made():
+    # p5-py6: the Rust host alone reads the rules; the toolbox makes its host at once to ask it.
+    with pytest.raises(ValueError, match="whole_number"):
+        Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0, numbers={"whole_number": True})
+    with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0,
+                 numbers={"ignore": ["7.7"]}) as box:
+        assert box.numbers == {"ignore": ["7.7"]}
+        session = _session(box, "Intro 7.7 and 6.6.")
+        found = numbers(box, session)
+        assert [n["text"] for t in found["texts"] for n in t.get("unverified", ())] == ["6.6"]
+
