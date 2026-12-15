@@ -1,5 +1,5 @@
 //! A made-up chart workbook written as ooxml-edit's `Worksheet.set_value`, `sync_tables` and
-//! `Workbook.finish` write it (worked out with `ooxml_edit.sheets.workbook` on the same
+//! `Workbook.finish` write it (worked out with ooxml-edit 0.1's Python writer on the same
 //! parts, 2026-11-21): a number over a number, a text as a new shared string and as one
 //! there already, a blank that empties a cell and its row, a new row and cell in order, the
 //! table's column named after its header, the counts and the dimension; and the shared

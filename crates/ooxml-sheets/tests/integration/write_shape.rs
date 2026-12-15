@@ -1,7 +1,7 @@
 //! The made-up chart workbook (`write::package_with`) changed in shape as ooxml-edit's
 //! `Worksheet` changes it when a chart's data grows or shrinks -- `move`, `clear`,
 //! `set_value` with `style_from`, `shift_tables` and `sync_tables`, then `Workbook.finish`
-//! (worked out with `ooxml_edit.sheets.workbook` on the same parts, 2026-11-21) -- and a
+//! (worked out with ooxml-edit 0.1's Python writer on the same parts, 2026-11-21) -- and a
 //! chart formula given a new area, spelled as ooxml-edit's `SheetRange.with_area` spells it;
 //! the shared strings no cell uses any more dropped on save, as Excel drops them (lane
 //! fix-sst), where ooxml-edit keeps them.

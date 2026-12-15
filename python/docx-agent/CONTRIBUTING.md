@@ -121,8 +121,7 @@ a distribution whose dependencies name one. Each floor is the first version with
 this package uses; what each earlier version added is in that package's CHANGELOG.
 
 - `ooxml-edit>=0.68.0`: the format-neutral editing core (the OPC package, ordered
-  insertion, undo, the tool layer), extracted from pptx-agent. 0.68.0 adds an SVG picture
-  and its recolouring, as a deck's (`ooxml_edit.pictures`; round 17, P6).
+  insertion, undo, the tool layer), extracted from pptx-agent.
 - `ooxml-common>=0.31.0`: standard library only and docx2svg's own dependency, named for
   what docx-agent imports from it directly (the package kinds, the font folders, the
   locale). 0.28.0 has the public `imagemeta.pixels_and_density` (review, N2); 0.31.0

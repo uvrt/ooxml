@@ -1,5 +1,5 @@
 //! Owns: a text's formatted runs as xlsx-agent 0.1 reads them, for its Markdown: a string
-//! item's rich runs (`ooxml_edit.sheets.rich_runs`: each `r` of the item, any namespace, its
+//! item's rich runs (0.1's `rich_runs`: each `r` of the item, any namespace, its
 //! `t`s' text and its `rPr`'s `b`, `i` and `strike`), the shared-string table's read once
 //! (`SharedStrings._read_rich`: an item with a SpreadsheetML `r`), escapes decoded and the
 //! workbook's redaction applied (`_redacted`).

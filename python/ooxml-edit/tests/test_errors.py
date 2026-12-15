@@ -13,7 +13,6 @@ import pytest
 
 from ooxml_edit import dates
 from ooxml_edit.errors import ArgumentError, ArgumentTypeError, UnitError
-from ooxml_edit.sheets.workbook import Cell, column_letters, date_serial, number_text
 from ooxml_edit.tools import DocumentFormat, LimitError, Tool, Toolbox, string, tool
 from ooxml_edit.tools.dispatch import BASE_ERRORS
 
@@ -94,20 +93,6 @@ def test_a_format_maps_its_own_subclass():
 
 
 # -- what the libraries raise -------------------------------------------------------------
-
-
-def test_a_cell_reference_is_an_argument_and_a_cell_outside_the_sheet_a_unit():
-    with pytest.raises(ArgumentError, match="is not a cell reference") as refused:
-        Cell.parse("A0B")
-    assert not isinstance(refused.value, UnitError)
-    with pytest.raises(UnitError, match="outside the sheet"):
-        column_letters(0)
-    with pytest.raises(UnitError, match="not a finite number"):
-        number_text(float("nan"))
-    with pytest.raises(UnitError, match="before 1 January 1900"):
-        date_serial(dt.date(1899, 12, 1))
-    with pytest.raises(ArgumentTypeError, match="is not a date"):
-        date_serial("2026-01-01")  # type: ignore[arg-type]
 
 
 def test_a_chart_date_before_its_range_is_a_unit_and_a_bad_category_an_argument():

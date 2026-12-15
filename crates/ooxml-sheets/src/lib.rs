@@ -1,5 +1,5 @@
 //! Workbooks, read (docs/architecture/README.md, section 3 `ooxml-sheets`; layer 3): what
-//! ooxml-edit's `sheets/workbook.py` reads of a SpreadsheetML package, ported for the chart
+//! ooxml-edit 0.1's Python workbook reader read of a SpreadsheetML package, ported for the chart
 //! tools first (a chart's embedded workbook, read cell by cell through its series' formulas)
 //! and kept general for the sheets phase to build on.
 //!

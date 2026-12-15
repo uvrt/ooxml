@@ -1,5 +1,5 @@
 //! Owns: an SVG recoloured as PowerPoint's Graphics Fill and Graphics Outline rewrite one
-//! (ooxml-edit 0.130's `pictures/svg.recolor`, measured with PowerPoint for Mac 16,
+//! (ooxml-edit 0.130's Python recolouring, measured with PowerPoint for Mac 16,
 //! 2026-10-15, oracle2/results.md): [`recolour`] -- every painted element (a path, basic
 //! shape, text or `use`, in `defs` and `symbol` too, not in a clip path or mask) filled and
 //! stroked, PowerPoint's theme classes ([`theme_class`]) in one `<style>` first in the root,
