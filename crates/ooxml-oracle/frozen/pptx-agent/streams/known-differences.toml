@@ -1752,3 +1752,230 @@ tool = "ppt_read_slides"
 at = 6
 fields = ["result.data[0].faces.latin.Aptos Display", "result.data[1].faces.bullet.Arial", "result.data[1].faces.latin.Aptos", "result.data[2].faces.latin.Aptos", "result.data[4].faces.latin.Aptos", "result.data[5].faces.bullet.Arial", "result.data[5].faces.latin.Aptos", "result.data[6].faces.latin.Aptos Display"]
 cause = "r63-pptx (decision ppt-geometry-faces-cells-2026-12-12): geometry gives each text shape's faces by slot as this server draws them (installed, substituted, missing); 0.1 gave neither"
+
+# slide-background-tool-2026-12-15: describe gives the backgrounds the master, layouts and slides state
+# (the slide background tool's read side, lane p5-c1); 0.1 gave none.
+[[difference]]
+decision = "slide-background-tool-2026-12-15"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[m1]#1"
+tool = "describe"
+at = 2
+fields = ["result.data.masters[0].background"]
+cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"
+
+[[difference]]
+decision = "slide-background-tool-2026-12-15"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[o1]#1"
+tool = "describe"
+at = 2
+fields = ["result.data.masters[0].background"]
+cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"
+
+[[difference]]
+decision = "slide-background-tool-2026-12-15"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p1]#1"
+tool = "describe"
+at = 3
+fields = ["result.data.layouts[0].background", "result.data.layouts[1].background", "result.data.layouts[6].background", "result.data.layouts[9].background", "result.data.masters[0].background"]
+cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"
+
+[[difference]]
+decision = "slide-background-tool-2026-12-15"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p10]#1"
+tool = "describe"
+at = 2
+fields = ["result.data.layouts[0].background", "result.data.slides[0].background", "result.data.slides[1].background", "result.data.slides[2].background"]
+cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"
+
+[[difference]]
+decision = "slide-background-tool-2026-12-15"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p11]#1"
+tool = "describe"
+at = 2
+fields = ["result.data.masters[0].background"]
+cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"
+
+[[difference]]
+decision = "slide-background-tool-2026-12-15"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p12]#1"
+tool = "describe"
+at = 2
+fields = ["result.data.masters[0].background"]
+cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"
+
+[[difference]]
+decision = "slide-background-tool-2026-12-15"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p13]#1"
+tool = "describe"
+at = 3
+fields = ["result.data.masters[0].background"]
+cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"
+
+[[difference]]
+decision = "slide-background-tool-2026-12-15"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p14]#1"
+tool = "describe"
+at = 3
+fields = ["result.data.masters[0].background"]
+cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"
+
+[[difference]]
+decision = "slide-background-tool-2026-12-15"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p16]#1"
+tool = "describe"
+at = 6
+fields = ["result.data.masters[0].background"]
+cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"
+
+[[difference]]
+decision = "slide-background-tool-2026-12-15"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p17]#1"
+tool = "describe"
+at = 2
+fields = ["result.data.masters[0].background"]
+cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"
+
+[[difference]]
+decision = "slide-background-tool-2026-12-15"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p3]#1"
+tool = "describe"
+at = 2
+fields = ["result.data.masters[0].background"]
+cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"
+
+[[difference]]
+decision = "slide-background-tool-2026-12-15"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p4]#1"
+tool = "describe"
+at = 2
+fields = ["result.data.masters[0].background"]
+cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"
+
+[[difference]]
+decision = "slide-background-tool-2026-12-15"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p5]#1"
+tool = "describe"
+at = 3
+fields = ["result.data.masters[0].background"]
+cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"
+
+[[difference]]
+decision = "slide-background-tool-2026-12-15"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p6]#1"
+tool = "describe"
+at = 2
+fields = ["result.data.masters[0].background"]
+cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"
+
+[[difference]]
+decision = "slide-background-tool-2026-12-15"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p7]#1"
+tool = "describe"
+at = 2
+fields = ["result.data.masters[0].background"]
+cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"
+
+[[difference]]
+decision = "slide-background-tool-2026-12-15"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p8]#1"
+tool = "describe"
+at = 2
+fields = ["result.data.masters[0].background"]
+cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"
+
+[[difference]]
+decision = "slide-background-tool-2026-12-15"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p9]#1"
+tool = "describe"
+at = 3
+fields = ["result.data.masters[0].background"]
+cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"
+
+[[difference]]
+decision = "slide-background-tool-2026-12-15"
+stream = "tests/test_masters"
+case = "test_masters::test_describe_lists_masters_layout_ids_prompts_and_their_text#1"
+tool = "describe"
+at = 3
+fields = ["result.data.masters[0].background"]
+cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"
+
+[[difference]]
+decision = "slide-background-tool-2026-12-15"
+stream = "tests/test_table_styles"
+case = "test_table_styles::test_the_tools_take_a_style_and_flags_and_describe_lists_the_styles#1"
+tool = "describe"
+at = 2
+fields = ["result.data.masters[0].background"]
+cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"
+
+[[difference]]
+decision = "slide-background-tool-2026-12-15"
+stream = "tests/test_tools"
+case = "test_tools::test_describe_lists_slides_theme_and_layouts#1"
+tool = "describe"
+at = 2
+fields = ["result.data.masters[0].background"]
+cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"
+
+[[difference]]
+decision = "slide-background-tool-2026-12-15"
+stream = "tests/test_tools"
+case = "test_tools::test_describe_lists_the_sessions_datasets_without_their_values#1"
+tool = "describe"
+at = 2
+fields = ["result.data.masters[0].background"]
+cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"
+
+[[difference]]
+decision = "slide-background-tool-2026-12-15"
+stream = "tests/test_tools"
+case = "test_tools::test_describe_lists_the_sessions_datasets_without_their_values#1"
+tool = "describe"
+at = 4
+fields = ["result.data.masters[0].background"]
+cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"
+
+[[difference]]
+decision = "slide-background-tool-2026-12-15"
+stream = "tests/test_tools"
+case = "test_tools::test_ppt_comments_add_reply_resolve_list_and_delete#1"
+tool = "describe"
+at = 6
+fields = ["result.data.masters[0].background"]
+cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"
+
+[[difference]]
+decision = "slide-background-tool-2026-12-15"
+stream = "tests/test_tools_roles"
+case = "test_tools_roles::test_a_reviewer_reads_comments_and_saves_but_does_not_edit#1"
+tool = "describe"
+at = 2
+fields = ["result.data.masters[0].background"]
+cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"
+
+[[difference]]
+decision = "slide-background-tool-2026-12-15"
+stream = "tests/test_tools_roles"
+case = "test_tools_roles::test_a_reviewer_reads_many_slides_in_one_read_batch#1"
+tool = "read_batch"
+at = 3
+fields = ["result.data.ops[0].data.masters[0].background"]
+cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"

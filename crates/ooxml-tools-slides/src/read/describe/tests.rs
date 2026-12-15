@@ -14,7 +14,8 @@ impl Cancel for Never {
     }
 }
 
-/// The fixture as pptx-agent 0.1.27's `describe` gives it (its reply, abridged).
+/// The fixture as pptx-agent 0.1.27's `describe` gives it (its reply, abridged), with the
+/// backgrounds its slide and master state (decision slide-background-tool-2026-12-15).
 #[test]
 fn a_deck_is_described_as_0_1_describes_it() {
     let deck = Deck::read(Package::open(Arc::from(DECK), &Limits::default()).unwrap()).unwrap();
@@ -34,11 +35,13 @@ fn a_deck_is_described_as_0_1_describes_it() {
     assert_eq!(
         data["slides"],
         json!([{"id": "s:256", "n": 1, "title": null, "layout": "Authoring Contract Layout", "shapes": 6,
-            "content_area": {"x": 28.8, "y": 97.2, "w": 662.4, "h": 279.0}, "notes": false}])
+            "content_area": {"x": 28.8, "y": 97.2, "w": 662.4, "h": 279.0}, "notes": false,
+            "background": "#FFF7ED"}])
     );
     assert_eq!(
         data["masters"],
-        json!([{"id": "M0", "name": "Authoring Contract Master", "text": [{"id": "M0.1", "text": "MASTER CONTRACT"}]}])
+        json!([{"id": "M0", "name": "Authoring Contract Master", "text": [{"id": "M0.1", "text": "MASTER CONTRACT"}],
+            "background": "#F1F5F9"}])
     );
     assert_eq!(
         data["layouts"],

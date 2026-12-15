@@ -1,4 +1,6 @@
-//! Owns: `ppt_set_shape`'s definition (pptx-agent 0.1.27's, byte-equal).
+//! Owns: `ppt_set_shape`'s definition (pptx-agent 0.1.27's; a picture fill, decision
+//! ppt-picture-fill-blob-2026-12-12; a sheet's background, decision
+//! slide-background-tool-2026-12-15).
 //!
 //! Must not: hold a handler.
 
@@ -29,7 +31,7 @@ pub struct SetShapeGradient {
 #[allow(missing_docs)]
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
 pub struct SetShapeItem {
-    /// Shape, e.g. 256.5 or $ref.
+    /// Shape, e.g. 256.5 or $ref. A slide (256), layout (L2) or master (M0) sets its background: fill or gradient only.
     #[arg(refs)]
     pub target: String,
     #[arg(minimum = -10000, maximum = 10000)]
@@ -45,7 +47,7 @@ pub struct SetShapeItem {
     pub rotation: Option<f64>,
     pub flip_h: Option<bool>,
     pub flip_v: Option<bool>,
-    /// Colour, none, inherit, or image blob (b2): picture fill.
+    /// Colour, none, inherit, or image blob (b2): picture fill. A background: inherit follows the layout or master.
     pub fill: Option<String>,
     pub gradient: Option<SetShapeGradient>,
     pub line: Option<Line>,

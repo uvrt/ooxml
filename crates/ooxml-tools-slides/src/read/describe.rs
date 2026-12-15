@@ -2,7 +2,10 @@
 //! pptx-agent 0.1.27's: its size; each slide's id, title, layout, shape count, content area
 //! and notes; its theme (colours, faces, roles, tints, table styles); its masters and layouts
 //! with their placeholders and own text; its properties; the problems it opened with; and its
-//! comment threads. A slide's content area is 0.1's `content_area` ([`content_area`]).
+//! comment threads. A master, layout or slide that states its own background gives it as
+//! written ([`stated_background`]; decision slide-background-tool-2026-12-15); a slide whose
+//! layout's name more than one layout has gives the background it shows, which its layout's
+//! name cannot lead to. A slide's content area is 0.1's `content_area` ([`content_area`]).
 //!
 //! Must not: change the deck, or work out its design (`ooxml_slides::Design`'s).
 
@@ -76,6 +79,8 @@ fn described(call: &DeckCall<'_>) -> Result<Done<Value>, SlidesError> {
 struct LayoutFacts {
     part: String,
     name: String,
+    /// Its background as stated, else its master's.
+    background: Option<String>,
     placeholders: Vec<Placeholder>,
     frames: Vec<Frame>,
 }
@@ -115,10 +120,22 @@ fn layouts(
         if !text.is_empty() {
             item.insert("text".into(), Value::Array(text));
         }
+        let own = sheet.root().and_then(stated_background);
+        if let Some(background) = &own {
+            item.insert("background".into(), Value::from(background.clone()));
+        }
+        let background = own.or_else(|| {
+            masters
+                .iter()
+                .zip(master_sheets)
+                .find(|(m, _)| Some(&m.part) == layout.master.as_ref())
+                .and_then(|(_, s)| s.root().and_then(stated_background))
+        });
         items.push(Value::Object(item));
         facts.push(LayoutFacts {
             part: layout.part,
             name: layout.name,
+            background,
             placeholders: found,
             frames,
         });
@@ -199,6 +216,15 @@ fn slides(deck: &Deck, layouts: &[LayoutFacts]) -> Result<Vec<Value>, SlidesErro
         item.insert("shapes".into(), Value::from(shapes.iter().filter(|s| s.top).count()));
         item.insert("content_area".into(), box_pt(Some(area)));
         item.insert("notes".into(), Value::from(entry.notes.is_some()));
+        let shared_name = layout.is_some_and(|l| layouts.iter().filter(|o| o.name == l.name).count() > 1);
+        let background = match sheet.root().and_then(stated_background) {
+            Some(own) => Some(own),
+            None if shared_name => layout.and_then(|l| l.background.clone()),
+            None => None,
+        };
+        if let Some(background) = background {
+            item.insert("background".into(), Value::from(background));
+        }
         out.push(Value::Object(item));
     }
     Ok(out)
@@ -232,7 +258,32 @@ fn master(key: &str, name: &str, sheet: &Sheet) -> Value {
     if !footer.is_empty() {
         item.insert("footer".into(), Value::Object(footer));
     }
+    if let Some(background) = sheet.root().and_then(stated_background) {
+        item.insert("background".into(), Value::from(background));
+    }
     Value::Object(item)
+}
+
+/// The background `root` (a slide's, layout's or master's) states, as written: a solid
+/// fill's colour or a background reference's (`accent1`, `#FF0000`, `bg1`), else `none`,
+/// `gradient`, `picture` or `pattern`; `None` where it states none (it follows the layout or
+/// master above it).
+pub(crate) fn stated_background(root: &ooxml_xml::Element) -> Option<String> {
+    use ooxml_xml::view::{child, elements, local};
+    let background = ooxml_slides::background_change::background_of(root)?;
+    let colour_of = |holder: &ooxml_xml::Element| elements(holder).next().map(crate::read::geometry::colour_text);
+    if let Some(reference) = child(background, "bgRef") {
+        return colour_of(reference);
+    }
+    let fill = elements(child(background, "bgPr")?).next()?;
+    Some(match local(fill) {
+        "solidFill" => colour_of(fill)?,
+        "noFill" => "none".to_owned(),
+        "gradFill" => "gradient".to_owned(),
+        "blipFill" => "picture".to_owned(),
+        "pattFill" => "pattern".to_owned(),
+        other => other.to_owned(),
+    })
 }
 
 /// `describe`'s `theme`.

@@ -43,6 +43,8 @@ fn run(arguments: Value) -> Result<(Value, Vec<(String, String)>), ToolError> {
             fonts: None,
         },
         images: &[],
+        tool: "ppt_set_shape",
+        arguments: &Map::new(),
     };
     let out = edit.prepare(&mut working)?;
     let parts = working
