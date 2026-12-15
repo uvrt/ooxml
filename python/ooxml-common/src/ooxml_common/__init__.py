@@ -4,10 +4,6 @@ ooxml-edit share, and the measured tables the Rust crates' data is generated fro
 Rendering is the Rust core's (ooxml-core); what stays here is what the Python packages
 still call, and the tables the ``crates/*/data/generate.py`` scripts read.
 
-* :mod:`ooxml_common.opc` -- the OPC container: ZIP parts, content types, relationships;
-* :mod:`ooxml_common.zipparts` -- a package's parts kept as their compressed ZIP entries,
-  read whole or streamed, checked as they are inflated;
-* :mod:`ooxml_common.xmlutil` -- namespace-agnostic helpers over ``xml.etree``;
 * :mod:`ooxml_common.units` -- the EMU and point constants;
 * :mod:`ooxml_common.locales` -- the regional settings a conversion or an edit is in
   (:class:`~ooxml_common.locales.Locale`), en-US unless the caller says otherwise;

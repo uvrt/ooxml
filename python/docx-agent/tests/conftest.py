@@ -6,10 +6,6 @@ from pathlib import Path
 
 import pytest
 
-# 0.117.0 (lane G): every kept serialization of an edited part is compared with the tree
-# written out again, at every use (ooxml_edit.opc.OpcPackage.keep_serialized).
-os.environ.setdefault("OOXML_EDIT_VERIFY_SERIALIZED", "1")
-
 #: The repository's Word fixtures: the gates' documents too, so they live with the oracle
 #: (crates/ooxml-oracle/fixtures), apart from docx-agent's tests.
 ORACLE = Path(__file__).resolve().parents[3] / "crates" / "ooxml-oracle"

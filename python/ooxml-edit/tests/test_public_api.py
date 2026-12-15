@@ -38,23 +38,6 @@ USED_BY: dict[str, dict[str, str]] = {
         "ArgumentTypeError": "pptx-agent",
         "UnitError": "docx-agent, pptx-agent, xlsx-agent",
     },
-    "ooxml_edit.history": {
-        "History": "docx-agent, pptx-agent, xlsx-agent",
-        "Snapshottable": "docx-agent, pptx-agent",
-    },
-    "ooxml_edit.opc": {
-        "CONTENT_TYPES_PART": "docx-agent, pptx-agent",
-        "OpcPackage": "docx-agent, pptx-agent, xlsx-agent",
-        "RELS_NS": "pptx-agent",
-        "REL_IMAGE": "pptx-agent",
-        "REL_OFFICE_DOCUMENT": "docx-agent, pptx-agent, xlsx-agent",
-        "Relationship": "docx-agent, pptx-agent",
-        "normalize_part_path": "docx-agent, pptx-agent",
-        "numbered_template": "pptx-agent",
-        "part_for_rels": "pptx-agent",
-        "rels_path_for": "docx-agent, pptx-agent, xlsx-agent",
-        "resolve_target": "pptx-agent",
-    },
     "ooxml_edit.provenance": {
         "RecordError": "docx-agent, pptx-agent",
         "VERSION": "pptx-agent",
@@ -156,42 +139,10 @@ USED_BY: dict[str, dict[str, str]] = {
     "ooxml_edit.tools.worker": {
         "task_reference": "docx-agent, pptx-agent",
     },
-    "ooxml_edit.xml": {
-        "CHILD_ORDER": "docx-agent, pptx-agent",
-        "Element": "docx-agent, pptx-agent, xlsx-agent",
-        "NAMESPACES": "docx-agent, pptx-agent",
-        "append_in_order": "docx-agent, pptx-agent",
-        "child_elements": "docx-agent, pptx-agent",
-        "child_ranks": "pptx-agent",
-        "declared_prefixes": "pptx-agent",
-        "find": "docx-agent, pptx-agent",
-        "findall": "docx-agent, pptx-agent",
-        "get_bool": "pptx-agent",
-        "get_int": "docx-agent, pptx-agent",
-        "insert_in_order": "docx-agent, pptx-agent",
-        "iter_descendants": "pptx-agent",
-        "local_name": "docx-agent, pptx-agent",
-        "make": "docx-agent, pptx-agent",
-        "parse_xml": "docx-agent, pptx-agent, xlsx-agent",
-        "prefixed_name": "docx-agent, pptx-agent",
-        "qn": "docx-agent, pptx-agent",
-        "register_child_order": "docx-agent, pptx-agent",
-        "register_namespaces": "docx-agent, pptx-agent",
-        "remove": "docx-agent, pptx-agent",
-        "replace_choice": "pptx-agent",
-        "serialize": "docx-agent, pptx-agent",
-        "set_attr": "docx-agent, pptx-agent",
-        "set_int": "pptx-agent",
-        "subelement": "docx-agent, pptx-agent",
-    },
 }
 
 #: (module, old underscore name) -> the public name; aliases kept for one release.
-OLD_NAMES: dict[tuple[str, str], str] = {
-    ("ooxml_edit.opc", "_part_for_rels"): "part_for_rels",
-    ("ooxml_edit.xml", "_prefixed_name"): "prefixed_name",
-    ("ooxml_edit.xml", "_ranks"): "child_ranks",
-}
+OLD_NAMES: dict[tuple[str, str], str] = {}
 
 
 def _used() -> list[tuple[str, str]]:

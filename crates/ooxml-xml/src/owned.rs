@@ -2,8 +2,8 @@
 //! in, taken out and moved, attributes and text set -- over the immutable tree: a child is
 //! opened only when it is changed (every other subtree stays shared), and the element is
 //! closed into an [`Element`] again when the change is done. A child is put among its
-//! siblings where a schema sequence wants it ([`Owned::insert_ordered`], ooxml-edit's
-//! `insert_in_order`), and a child taken out leaves the text around it (`remove` keeps a
+//! siblings where a schema sequence wants it ([`Owned::insert_ordered`], ooxml-edit
+//! 0.1's Python `insert_in_order`, frozen reference), and a child taken out leaves the text around it (`remove` keeps a
 //! tail). A child found or made is handed back opened ([`Owned::child_or_insert`],
 //! [`Owned::put`]): what is put in is what is changed, with nothing to look up again.
 //!
@@ -347,7 +347,7 @@ impl Owned {
     }
 
     /// The first child named `name`, made in schema order (`order`) where there is none,
-    /// in the namespace of `like` (ooxml-edit's `subelement`).
+    /// in the namespace of `like` (ooxml-edit 0.1's Python `subelement`, frozen reference).
     pub fn sub(&mut self, like: &crate::Name, name: &str, order: Option<Order>) -> &mut Owned {
         self.child_or_insert(name, order, || Owned::like(like, name))
     }

@@ -55,7 +55,6 @@ def test_the_package_has_the_modules_it_claims():
         "ooxml_common.metafile.gdi",
         "ooxml_common.metafile.wmf",
         "ooxml_common.numfmt",
-        "ooxml_common.opc",
         "ooxml_common.outlines",
         "ooxml_common.outlines.face",
         "ooxml_common.outlines.fontdb",
@@ -71,8 +70,6 @@ def test_the_package_has_the_modules_it_claims():
         "ooxml_common.text.symbol_fonts",
         "ooxml_common.text.symbol_maps",
         "ooxml_common.units",
-        "ooxml_common.xmlutil",
-        "ooxml_common.zipparts",
     } == names
 
 

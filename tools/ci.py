@@ -125,8 +125,6 @@ PACKAGES: dict[str, dict] = {
         # it to this package's tables.)
         "uses": ["ooxml-common", FONTS],
         "siblings": [FONTS],
-        # lxml for the tests that read with it (test_zipparts.py).
-        "pip_extra": ["lxml>=4.9"],
         "extras": "dev",
         "min_python": "3.10",
         "pytest": [],
@@ -138,9 +136,7 @@ PACKAGES: dict[str, dict] = {
         # Windows's font folders (fonts/office.py, rasterdb.py): a Windows leg on every
         # event (LEGS, "smoke").
         "windows_smoke": True,
-        # lxml 7 on the free-threaded leg.
-        "lxml7": True,
-        "gil_imports": ["fontTools.ttLib", "lxml.etree", "lxml.html", "resvg_py"],
+        "gil_imports": ["fontTools.ttLib", "resvg_py"],
     },
     "ooxml-edit": {
         # ooxml-core (built here by maturin): the Rust host behind the Toolbox, a dependency
@@ -155,10 +151,9 @@ PACKAGES: dict[str, dict] = {
         "ft_pytest": ["-v", "-o", "faulthandler_timeout=300"],
         "mypy": True,
         "mypy_siblings": ["ooxml-common"],
-        "lxml7": True,
         # No Windows leg: ooxml-core's wheels are Linux only, and production runs Linux.
         "windows": False,
-        "gil_imports": ["lxml.etree", "lxml.html", "ooxml_core"],
+        "gil_imports": ["ooxml_core"],
     },
     "docx2svg": {
         # A thin layer over the Rust core's layout and drawing (ooxml-core, built here by maturin).
@@ -221,10 +216,9 @@ PACKAGES: dict[str, dict] = {
         "pytest": [],
         "ft_pytest": [],
         "mypy": False,
-        "lxml7": True,
         # No Windows leg: ooxml-core's wheels are Linux only, and production runs Linux.
         "windows": False,
-        "gil_imports": ["lxml.etree", "lxml.html", "ooxml_core"],
+        "gil_imports": ["ooxml_core"],
     },
     "xlsx-agent": {
         # HOST_GOLDENS: its suite replays the host goldens' mixed streams (a workbook beside a
@@ -247,10 +241,9 @@ PACKAGES: dict[str, dict] = {
         "compile": ["src", "tests"],
         "mypy": True,
         "mypy_siblings": ["ooxml-edit"],
-        "lxml7": True,
         # No Windows leg: ooxml-core's wheels are Linux only, and production runs Linux.
         "windows": False,
-        "gil_imports": ["lxml.etree", "lxml.html", "ooxml_core"],
+        "gil_imports": ["ooxml_core"],
     },
 }
 

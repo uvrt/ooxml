@@ -10,13 +10,11 @@ Made-up documents only (``tests/tracked_report.py``)."""
 
 from __future__ import annotations
 
-import threading
 from collections import Counter
 
 import pytest
 
 from ooxml_edit.tools import Toolbox
-from ooxml_edit.tools import timing as timing_module
 
 from docx_agent.tools import FORMAT, GROUPS, TOOLS
 
@@ -95,46 +93,6 @@ def test_every_result_says_where_its_time_went(report):
         assert "timing" not in result.to_json()          # the application's, not the model's
         failed = box.dispatch(session, "word_format", {"doc": doc, "targets": ["p:NOPE"], "bold": True})
         assert not failed.ok and failed.timing is not None
-
-
-def test_a_timed_lock_counts_the_wait_and_the_outermost_hold(monkeypatch):
-    now = [0.0]
-    monkeypatch.setattr(timing_module.time, "perf_counter", lambda: now[0])
-    lock = timing_module.TimedLock()
-    waited, held = timing_module.clock()
-    with lock:
-        now[0] += 2.0
-        with lock:                      # taken again: no wait, the hold goes on
-            now[0] += 1.0
-        assert lock._is_owned()
-    after = timing_module.clock()
-    assert after[0] - waited == 0.0 and after[1] - held == 3.0
-    # Another thread holding it: this one's wait is the time until it lets go -- the holder
-    # lets go once this thread has read the clock to start waiting.
-    taken, letting_go = threading.Event(), threading.Event()
-    main = threading.get_ident()
-
-    def ticking() -> float:
-        value = now[0]
-        if threading.get_ident() == main and taken.is_set():
-            letting_go.set()
-        return value
-
-    monkeypatch.setattr(timing_module.time, "perf_counter", ticking)
-
-    def holder():
-        with lock:
-            taken.set()
-            letting_go.wait()
-            now[0] += 5.0
-
-    thread = threading.Thread(target=holder)
-    thread.start()
-    taken.wait()
-    with lock:
-        pass
-    thread.join()
-    assert timing_module.clock()[0] - after[0] == 5.0
 
 
 # -- letting go ---------------------------------------------------------------------------------

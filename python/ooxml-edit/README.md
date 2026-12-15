@@ -1,52 +1,29 @@
 # ooxml-edit
 
-The format-neutral half of an Office Open XML *editor*: the OPC package read and written
-back losslessly, parts added, copied, removed and reaped, schema-ordered insertion, undo and
-redo with batches. What a `.pptx`, a `.docx` and an `.xlsx` editor all need, and nothing any one of them needs alone.
+The format-neutral half of the OOXML agents: the plumbing of their tool layer (the
+`Toolbox`, sessions, tool definitions for the Anthropic and OpenAI APIs, refs, batches and
+the facade to the Rust host that holds every document), and what every format reads the
+same way. What a `.pptx`, a `.docx` and an `.xlsx` agent all need, and nothing any one of
+them needs alone.
 
-Depends on **lxml** and **[ooxml-common](../ooxml-common)** (standard library only: the
-reading of number format codes, the measured date names and the locale that every library
-shares).
-
-> A part that was never parsed is written back as the exact bytes that were read.
+Depends on **ooxml-core** (the Rust host: the package, its XML, undo and save) and
+**[ooxml-common](../ooxml-common)** (standard library only: the reading of number format
+codes, the measured date names and the locale that every library shares).
 
 ## Install
 
 See [Installing](../../README.md#installing) in the repository README. From a checkout,
 `pip install -e '.[dev]'` adds pytest.
 
-## Example
-
-```python
-from ooxml_edit.history import History
-from ooxml_edit.opc import OpcPackage
-from ooxml_edit.xml import make, append_in_order, register_child_order, register_namespaces
-
-register_namespaces({"my": "urn:example:my-format"})
-register_child_order({"my:props": ("my:name", ("my:item", "my:note"), "my:extLst")})
-
-package = OpcPackage.open("in.zip")
-history = History(package)
-
-part = package.main_document_part()
-history.checkpoint()                      # before every mutation
-append_in_order(package.tree(part), make("my:item", val="1"))
-package.mark_dirty(part)
-
-history.undo()                            # the original bytes again
-package.save("out.zip")
-```
-
 ## What it covers
 
-- **Core** (`ooxml_edit.opc`, `.xml`, `.history`, `.provenance`, `.dates`, `.errors`):
-  lossless OPC packages, parts and relationships, safe removal (`release`/`reap`), embedded
-  packages, schema-ordered insertion, undo/redo with batches and versions, the record of
-  where placed values came from, and date patterns in measured month names.
+- **Core** (`ooxml_edit.provenance`, `.dates`, `.errors`, `.contrast`, `.chunks`): the
+  record of where placed values came from, date patterns in measured month names, the
+  libraries' refusals, contrast, and a saved file's chunks for a co-authoring host.
   See [docs/CORE.md](docs/CORE.md).
-- **`ooxml_edit.tools`** (optional): the plumbing of an agent tool layer -- the
+- **`ooxml_edit.tools`**: the plumbing of an agent tool layer -- the
   `Toolbox` and its sessions, tool definitions for the Anthropic and OpenAI APIs, refs and
-  batches. A format whose documents the Rust core holds (Word) is served through it, so
+  batches. Every format's documents are held by the Rust core and served through it, so
   applications reach the core only through this facade.
   See [docs/TOOLS.md](docs/TOOLS.md) and [docs/TOOLS-ROADMAP.md](docs/TOOLS-ROADMAP.md).
 
@@ -67,8 +44,7 @@ python -m pytest -m provider     # online checks; need ANTHROPIC_API_KEY (and
                                  # ANTHROPIC_WORKSPACE_ID for a key without a workspace)
 ```
 
-The tests build the small packages they need (`tests/synthetic.py`); no
-Office document is committed here. `tests/test_public_api.py` holds the names the
+No Office document is committed here. `tests/test_public_api.py` holds the names the
 agents import from here ([docs/USED-BY.md](docs/USED-BY.md)), so a rename fails here
 first. See [CONTRIBUTING.md](CONTRIBUTING.md).
 

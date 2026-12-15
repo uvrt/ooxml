@@ -1,9 +1,8 @@
 # ooxml-common
 
-What Word's Python packages (docx2svg, docx-agent) and ooxml-edit share: the OPC names and
-a package's parts kept compressed, the regional settings and date and number formats,
-where Office for Mac finds a face, text as glyph outlines, the EMF and WMF players -- and
-the measured tables the Rust crates' data is generated from (text metrics, kerning,
+What Word's Python packages (docx2svg, docx-agent) and ooxml-edit share: the regional
+settings and date and number formats, where Office for Mac finds a face, text as glyph
+outlines, the EMF and WMF players -- and the measured tables the Rust crates' data is generated from (text metrics, kerning,
 symbol faces, preset geometry, fill patterns, Word's style names). Rendering is the Rust
 core's (ooxml-core).
 

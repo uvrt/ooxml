@@ -77,13 +77,6 @@ USED_BY: dict[str, dict[str, str]] = {
         "MEASURED": "ooxml-edit",
         "is_date_code": "ooxml-edit",
     },
-    "ooxml_common.opc": {
-        "CONTENT_TYPES_PART": "ooxml-edit",
-        "REL_CHART": "ooxml-edit",
-        "REL_IMAGE": "ooxml-edit",
-        "REL_OFFICE_DOCUMENT": "ooxml-edit",
-        "normalize_part_path": "ooxml-edit",
-    },
     "ooxml_common.outlines": {
         "FontSetup": "docx2svg",
         "embed_glyphs": "docx2svg",
@@ -121,16 +114,6 @@ USED_BY: dict[str, dict[str, str]] = {
     },
     "ooxml_common.units": {
         "EMU_PER_POINT": "ooxml-edit",
-    },
-    "ooxml_common.xmlutil": {
-        "NS_R": "ooxml-edit",
-    },
-    "ooxml_common.zipparts": {
-        "PartStore": "ooxml-edit",
-        "RawEntry": "ooxml-edit",
-        "ZipPart": "ooxml-edit",
-        "read_parts": "ooxml-edit",
-        "with_central_records": "ooxml-edit",
     },
 }
 

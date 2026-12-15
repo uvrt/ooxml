@@ -45,7 +45,7 @@ impl Orders {
     }
 
     /// An element's name as the tables name it: the listed prefix of its namespace, else its
-    /// local name (ooxml-edit's `prefixed_name`).
+    /// local name (ooxml-edit 0.1's Python `prefixed_name`, frozen reference).
     #[must_use]
     pub fn prefixed(&self, element: &Element) -> String {
         let name = element.name();
