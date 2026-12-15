@@ -8,7 +8,7 @@ still call, and the tables the ``crates/*/data/generate.py`` scripts read.
 * :mod:`ooxml_common.locales` -- the regional settings a conversion or an edit is in
   (:class:`~ooxml_common.locales.Locale`), en-US unless the caller says otherwise;
 * :mod:`ooxml_common.fonts` -- the font bundle's directory, where Office for Mac finds a
-  face (:mod:`~ooxml_common.fonts.office`), the rasteriser's font files and SFNT writing;
+  face's tables (:mod:`~ooxml_common.fonts.office`), the rasteriser's font files and SFNT writing;
 * :mod:`ooxml_common.text` -- measured advance widths, kerning classes and the font map,
   the source of ooxml-fonts' generated tables;
 * :mod:`ooxml_common.raster` -- the error raised when no rasteriser is available;

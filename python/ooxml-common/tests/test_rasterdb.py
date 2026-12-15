@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from ooxml_common.fonts import office, rasterdb
+from ooxml_common.fonts import rasterdb
 from ooxml_common.fonts.sfnt import write_sfnt
 
 
@@ -38,9 +38,9 @@ def _font(path: Path, family: str, chars: str = "abcdefghijklmnopqrstuvwxyz ") -
 
 @pytest.fixture(autouse=True)
 def fresh():
-    office.refresh_font_dirs()
+    rasterdb.forget()
     yield
-    office.refresh_font_dirs()
+    rasterdb.forget()
 
 
 def test_the_load_order_is_resvgs(tmp_path):

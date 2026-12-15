@@ -45,7 +45,6 @@ def test_the_package_has_the_modules_it_claims():
         "ooxml_common.fonts.office",
         "ooxml_common.fonts.rasterdb",
         "ooxml_common.fonts.sfnt",
-        "ooxml_common.fonts.slowfs",
         "ooxml_common.locales",
         "ooxml_common.metafile",
         "ooxml_common.metafile.dib",

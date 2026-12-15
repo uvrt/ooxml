@@ -60,9 +60,8 @@ class WordHosting:
         ``OOXML_FONT_DIRS``) and ``locale`` (``None``: en-US): docx2svg's page setup."""
         import docx2svg
         from docx2svg import rust
-        from ooxml_common.fonts.office import user_font_dirs
 
-        dirs = [str(path) for path in user_font_dirs(list(font_dirs) if font_dirs else None)]
+        dirs = list(rust.core().user_font_dirs(list(font_dirs) if font_dirs else None))
         if locale is None:
             from ooxml_common.locales import EN_US
 
