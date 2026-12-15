@@ -1,0 +1,36 @@
+﻿2026-12-14T17:21:21.6882429Z Current runner version: '2.338.2'
+2026-12-14T17:21:21.6909321Z ##[group]Runner Image Provisioner
+2026-12-14T17:27:22.1604604Z ...........s...s.ss.s.s....s............................................ [ 99%]
+2026-12-14T17:27:22.4135576Z .....                                                                    [100%]
+2026-12-14T17:27:22.4136296Z ==================================== ERRORS ====================================
+2026-12-14T17:27:22.4137023Z _______________ ERROR collecting tests/test_release_refusals.py ________________
+2026-12-14T17:27:22.4138395Z ImportError while importing test module '/home/runner/work/ooxml/ooxml/python/docx-agent/tests/test_release_refusals.py'.
+2026-12-14T17:27:22.4139425Z Hint: make sure your test modules/packages have valid Python names.
+2026-12-14T17:27:22.4139994Z Traceback:
+2026-12-14T17:27:22.4141352Z /opt/hostedtoolcache/Python/3.10.22/x64/lib/python3.10/importlib/__init__.py:126: in import_module
+2026-12-14T17:27:22.4142300Z     return _bootstrap._gcd_import(name[level:], package, level)
+2026-12-14T17:27:22.4142963Z tests/test_release_refusals.py:30: in <module>
+2026-12-14T17:27:22.4143503Z     import release_refusals  # noqa: E402
+2026-12-14T17:27:22.4144046Z ../../tools/release_refusals.py:28: in <module>
+2026-12-14T17:27:22.4144548Z     import tomllib
+2026-12-14T17:27:22.4145003Z E   ModuleNotFoundError: No module named 'tomllib'
+2026-12-14T17:27:22.4145636Z ============================= slowest 30 durations =============================
+2026-12-14T17:27:22.4178251Z =========================== short test summary info ============================
+2026-12-14T17:27:22.4179439Z ERROR tests/test_release_refusals.py - ImportError while importing test module '/home/runner/work/ooxml/ooxml/python/docx-agent/tests/test_release_refusals.py'.
+2026-12-14T17:27:22.4180666Z Hint: make sure your test modules/packages have valid Python names.
+2026-12-14T17:27:22.4181290Z Traceback:
+2026-12-14T17:27:22.4181964Z /opt/hostedtoolcache/Python/3.10.22/x64/lib/python3.10/importlib/__init__.py:126: in import_module
+2026-12-14T17:27:22.4182928Z     return _bootstrap._gcd_import(name[level:], package, level)
+2026-12-14T17:27:22.4183608Z tests/test_release_refusals.py:30: in <module>
+2026-12-14T17:27:22.4184163Z     import release_refusals  # noqa: E402
+2026-12-14T17:27:22.4184681Z ../../tools/release_refusals.py:28: in <module>
+2026-12-14T17:27:22.4185233Z     import tomllib
+2026-12-14T17:27:22.4185679Z E   ModuleNotFoundError: No module named 'tomllib'
+2026-12-14T17:27:22.4186304Z 576 passed, 75 skipped, 2 xfailed, 1 error in 17.69s
+2026-12-14T17:27:22.4571511Z ##[error]Process completed with exit code 1.
+2026-12-14T17:27:22.4642155Z ##[group]Run actions/upload-artifact@v4
+2026-12-14T17:27:22.4642483Z with:
+2026-12-14T17:27:22.4642733Z   name: junit-docx-agent-3.10-4
+2026-12-14T17:27:22.4643026Z   path: junit.xml
+2026-12-14T17:27:22.4643284Z   retention-days: 7
+2026-12-14T17:27:22.4643555Z   if-no-files-found: ignore

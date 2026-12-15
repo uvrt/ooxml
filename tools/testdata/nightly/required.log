@@ -1,0 +1,41 @@
+﻿2026-12-14T17:33:03.6554405Z Current runner version: '2.338.2'
+2026-12-14T17:33:03.6582124Z ##[group]Runner Image Provisioner
+2026-12-14T17:33:03.6583072Z Hosted Compute Agent
+2026-12-14T17:33:03.6583693Z Version: 20261111.635
+2026-12-14T17:33:03.6584334Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-14T17:33:03.6585123Z Build Date: 2026-11-11T01:49:01Z
+2026-12-14T17:33:03.6585861Z Worker ID: {c9ae3ec8-4e11-490b-b54a-933bb424008e}
+2026-12-14T17:33:03.6586555Z Region: centralus
+2026-12-14T17:33:03.6587170Z Cloud: Azure
+2026-12-14T17:33:03.6587716Z ##[endgroup]
+2026-12-14T17:33:03.6589622Z ##[group]Operating System
+2026-12-14T17:33:03.6590673Z Ubuntu
+2026-12-14T17:33:03.6591240Z 26.04.1
+2026-12-14T17:33:03.6591839Z LTS
+2026-12-14T17:33:03.6592363Z ##[endgroup]
+2026-12-14T17:33:03.6592965Z ##[group]Runner Image
+2026-12-14T17:33:03.6593626Z Image: ubuntu-26.04
+2026-12-14T17:33:03.6594190Z Version: 20261129.15.1
+2026-12-14T17:33:03.6595520Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-14T17:33:03.6597168Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15
+2026-12-14T17:33:03.6598225Z ##[endgroup]
+2026-12-14T17:33:03.6599488Z ##[group]GITHUB_TOKEN Permissions
+2026-12-14T17:33:03.6602035Z Contents: read
+2026-12-14T17:33:03.6602711Z Metadata: read
+2026-12-14T17:33:03.6603430Z Packages: read
+2026-12-14T17:33:03.6604006Z ##[endgroup]
+2026-12-14T17:33:03.6606278Z Secret source: Actions
+2026-12-14T17:33:03.6607407Z Cache mode: write
+2026-12-14T17:33:03.6608400Z Prepare workflow directory
+2026-12-14T17:33:03.6963204Z Prepare all required actions
+2026-12-14T17:33:03.7066939Z Complete job name: required (ubuntu, build)
+2026-12-14T17:33:03.8220314Z ##[group]Run echo "plan, test (ubuntu), build: $RESULTS"
+2026-12-14T17:33:03.8221309Z [36;1mecho "plan, test (ubuntu), build: $RESULTS"[0m
+2026-12-14T17:33:03.8222413Z [36;1mfor r in $RESULTS; do case "$r" in success|skipped) ;; *) exit 1 ;; esac; done[0m
+2026-12-14T17:33:03.8960848Z shell: /usr/bin/bash -e {0}
+2026-12-14T17:33:03.8961965Z env:
+2026-12-14T17:33:03.8962542Z   RESULTS: success failure success
+2026-12-14T17:33:03.8963251Z ##[endgroup]
+2026-12-14T17:33:03.9146181Z plan, test (ubuntu), build: success failure success
+2026-12-14T17:33:03.9172928Z ##[error]Process completed with exit code 1.
+2026-12-14T17:33:03.9344298Z Cleaning up orphan processes
