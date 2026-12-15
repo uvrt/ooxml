@@ -187,6 +187,11 @@ OBSERVATIONS: dict[str, dict] = {
         "readers": ["crates/ooxml-word-layout/src/tables/build.rs",
                     "crates/ooxml-oracle/tests/integration/word_observed/autospacing.rs"],
     },
+    "hidden-paragraphs-word.json": {
+        "probe": "crates/ooxml-oracle/word/probes/hidden_paragraphs_probe.py",
+        "readers": ["crates/ooxml-word-layout/src/hidden.rs",
+                    "crates/ooxml-oracle/tests/integration/word_observed/hidden.rs"],
+    },
     "strict-sizes-word.json": {
         "probe": "crates/ooxml-oracle/word/probes/strict_sizes_probe.py",
         "readers": ["crates/ooxml-word-model/src/xmlread.rs"],

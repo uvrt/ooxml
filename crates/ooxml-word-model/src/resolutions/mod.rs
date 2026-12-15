@@ -13,7 +13,7 @@ use crate::docx::Docx;
 use crate::error::WordError;
 use crate::ids::VersionDelta;
 use crate::labels::BlockItems;
-use crate::model::{Block, Paragraph, Table};
+use crate::model::{Block, Paragraph, Run, Table};
 use crate::projection::Projection;
 use crate::resolve::{ResolvedTable, Resolver};
 use crate::value::Props;
@@ -130,6 +130,16 @@ impl Model {
     /// A paragraph's resolved formats in `document` (a version this model projected).
     pub fn resolve_paragraph(&mut self, document: &WordDocument, paragraph: &Paragraph) -> ResolvedParagraph {
         self.resolver.paragraph(&document.context, paragraph)
+    }
+
+    /// A paragraph mark's resolved run properties.
+    pub fn resolve_mark(&mut self, document: &WordDocument, paragraph: &Paragraph) -> Arc<Props> {
+        self.resolver.mark(&document.context, paragraph)
+    }
+
+    /// A run's resolved properties in its paragraph.
+    pub fn resolve_run(&mut self, document: &WordDocument, paragraph: &Paragraph, run: &Run) -> Arc<Props> {
+        self.resolver.run(&document.context, paragraph, run)
     }
 
     /// A paragraph's own resolved properties.

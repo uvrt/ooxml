@@ -37,6 +37,8 @@ pub fn same_item(old: &FlowItem, new: &FlowItem) -> bool {
                 && a.after == b.after
                 && a.contextual == b.contextual
                 && a.style == b.style
+                && a.style_above == b.style_above
+                && a.style_below == b.style_below
                 && a.border == b.border
                 && a.top_border == b.top_border
                 && a.keep_next == b.keep_next

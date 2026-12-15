@@ -105,6 +105,10 @@ pub struct CellBlock {
     /// A cell's last paragraph that takes no room (`w:hideMark` over an empty one, or an
     /// empty one after a nested table).
     pub hidden: bool,
+    /// A paragraph that vanishes, hidden text not printed ([`crate::hidden`]; never the
+    /// cell's last): it takes no room ([`CellBlock::hidden`] too), and the paragraphs beside
+    /// it read it for their contextual spacing.
+    pub vanished: bool,
     /// `w:keepNext`.
     pub keep_next: bool,
     /// `w:widowControl`, where stated.
@@ -218,26 +222,40 @@ pub fn cell_stack(
     for (index, (entry, paragraph)) in shown.iter().enumerate() {
         let (gap, boxed) = match previous {
             None => {
-                let kept = paragraph.contextual
-                    && previous_style.is_some()
-                    && paragraph.effective_style.as_ref() == previous_style;
+                let kept = match vanished_at(entries, entry.checked_sub(1)) {
+                    // A vanished paragraph above it in the cell is the neighbour it reads.
+                    Some(above) => paragraph.contextual && paragraph.effective_style == above.effective_style,
+                    None => {
+                        paragraph.contextual
+                            && previous_style.is_some()
+                            && paragraph.effective_style.as_ref() == previous_style
+                    }
+                };
                 let gap = Px::twips(if kept { 0 } else { paragraph.before });
                 (gap, gap)
             }
             Some(before) => {
-                let same = paragraph.style == before.style;
-                let own_before = if paragraph.contextual && same {
+                // A vanished paragraph between them is the neighbour each reads.
+                let above = vanished_at(entries, entry.checked_sub(1)).unwrap_or(before);
+                let behind = index.checked_sub(1).and_then(|j| shown.get(j)).map(|(k, _)| k + 1);
+                let below = vanished_at(entries, behind).unwrap_or(paragraph);
+                let own_before = if paragraph.contextual && paragraph.style == above.style {
                     0
                 } else {
                     paragraph.before
                 };
-                let previous_after = if before.contextual && same { 0 } else { before.after };
+                let previous_after = if before.contextual && before.style == below.style {
+                    0
+                } else {
+                    before.after
+                };
                 paragraph_gap(previous_after, own_before)
             }
         };
-        let own_after = match shown.get(index + 1) {
+        let following = vanished_at(entries, Some(entry + 1)).or_else(|| shown.get(index + 1).map(|(_, f)| *f));
+        let own_after = match following {
             None if paragraph.contextual && paragraph.effective_style.as_ref() == default_style => 0,
-            Some((_, following)) if paragraph.contextual && following.style == paragraph.style => 0,
+            Some(following) if paragraph.contextual && following.style == paragraph.style => 0,
             _ => paragraph.after,
         };
         let last = paragraph.pitches.len().saturating_sub(1);
@@ -264,6 +282,11 @@ pub fn cell_stack(
         _ => Px::ZERO,
     };
     (out, after)
+}
+
+/// Entry `k` where it is a vanished paragraph.
+fn vanished_at(entries: &[CellBlock], k: Option<usize>) -> Option<&CellBlock> {
+    k.and_then(|k| entries.get(k)).filter(|e| e.vanished)
 }
 
 /// Where a cell is merged: not, the first of a merge down, or one below it.

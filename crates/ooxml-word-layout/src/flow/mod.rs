@@ -50,6 +50,11 @@ pub struct ParaItem {
     pub contextual: bool,
     /// Its `w:pStyle`.
     pub style: Option<Text>,
+    /// Where the paragraph right before it vanishes ([`crate::hidden`]), that paragraph's
+    /// `w:pStyle`: its contextual spacing reads it in place of the item before.
+    pub style_above: Option<Option<Text>>,
+    /// Where the paragraph right after it vanishes, that paragraph's `w:pStyle`.
+    pub style_below: Option<Option<Text>>,
     /// What its borders take below its last line and above its first.
     pub border: Px,
     /// Above its first line.
@@ -433,6 +438,26 @@ impl<'a, 'm> FlowMaker<'a, 'm> {
         Some(found)
     }
 
+    /// Whether top-level block `body` is a paragraph that vanishes ([`crate::hidden`]).
+    pub(crate) fn vanishes(&mut self, body: usize) -> bool {
+        match self.cx.blocks.get(body) {
+            Some(Block::Paragraph(p)) => crate::hidden::vanishes(self.model, self.cx.document, p),
+            _ => false,
+        }
+    }
+
+    /// The `w:pStyle` of top-level block `body` where it is a paragraph that vanishes.
+    fn vanished_style(&mut self, body: Option<usize>) -> Option<Option<Text>> {
+        let body = body?;
+        if !self.vanishes(body) {
+            return None;
+        }
+        match self.cx.blocks.get(body) {
+            Some(Block::Paragraph(p)) => Some(p.properties.as_ref().and_then(|x| x.style_id.clone())),
+            _ => None,
+        }
+    }
+
     fn numbered(&mut self, block: usize) -> Option<bool> {
         let pp = self.props_of_block(block)?;
         Some(int(&pp, "numPr.numId") != 0)
@@ -482,6 +507,12 @@ impl<'a, 'm> FlowMaker<'a, 'm> {
         for (index, block) in body.iter().enumerate().take(range.end).skip(range.start) {
             if self.stop.is_some_and(Stop::now) {
                 break;
+            }
+            if matches!(block, Block::Paragraph(_)) && !drops.contains(&index) && self.vanishes(index) {
+                // Hidden and not printed: no room and no item, its section started by the
+                // item after it (its list still counts it).
+                top_level += 1;
+                continue;
             }
             let first = self.firsts.get(index).copied().unwrap_or(0);
             let section = self.cx.sections.section_of(top_level);
@@ -720,6 +751,8 @@ impl<'a, 'm> FlowMaker<'a, 'm> {
             self.cx.sections.ends_section(top_level) && is_empty(paragraph) && measured.heights.len() == 1;
         let anchors = anchors_of(paragraph, &measured);
         let source = self.para_source(paragraph, &measured, section);
+        let style_above = self.vanished_style(body.checked_sub(1));
+        let style_below = self.vanished_style(Some(body + 1));
         FlowItem::Para(Arc::new(ParaItem {
             block,
             body,
@@ -728,6 +761,8 @@ impl<'a, 'm> FlowMaker<'a, 'm> {
             after,
             contextual: flag(&pp, "contextualSpacing"),
             style: paragraph.properties.as_ref().and_then(|p| p.style_id.clone()),
+            style_above,
+            style_below,
             border,
             top_border,
             keep_next: flag(&pp, "keepNext"),

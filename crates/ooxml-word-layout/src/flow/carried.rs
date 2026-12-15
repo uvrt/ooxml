@@ -35,6 +35,8 @@ impl FlowMaker<'_, '_> {
             after: int(&pp, "spacing.after"),
             contextual: false,
             style: None,
+            style_above: None,
+            style_below: None,
             border: Px::ZERO,
             top_border: Px::ZERO,
             keep_next: false,

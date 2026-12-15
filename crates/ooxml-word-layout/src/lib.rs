@@ -40,6 +40,7 @@ pub mod floating;
 pub mod flow;
 pub mod geometry;
 pub mod heights;
+pub mod hidden;
 pub mod incremental;
 pub mod input;
 pub mod naming;

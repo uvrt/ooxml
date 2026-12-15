@@ -10,7 +10,7 @@ use crate::names::{M, W};
 use crate::{EditError, Result, WordDoc};
 use ooxml_word_model::docx::block_facts::BlockFact;
 use ooxml_word_model::docx::cells::PartCells;
-use ooxml_word_model::docx::formatting::Formatting;
+use ooxml_word_model::docx::formatting::{Cell, Formatting};
 use ooxml_word_model::docx::tables::cells_at;
 use ooxml_word_model::docx::text::leading_text;
 use ooxml_word_model::docx::{at_path, find_path, StoryPart};
@@ -94,6 +94,7 @@ pub fn empty_paragraphs(doc: &WordDoc) -> Result<Vec<EmptyRun>> {
         part: body,
         formatting: &formatting,
         cells: PartCells::of(&docx, body),
+        styles_hide: styles_hide(&formatting),
     };
     let mut found = Vec::new();
     let root = body.root();
@@ -254,11 +255,36 @@ fn shows(node: &Element) -> bool {
     here || node.child_elements().any(|c| shows(c))
 }
 
+/// Whether any style (or the run defaults) hides text: where none does, only a `w:vanish`
+/// written on a run or mark can.
+fn styles_hide(formatting: &Formatting) -> bool {
+    let hides = |props: &ooxml_word_model::value::Props| props.contains_key("vanish");
+    formatting.sources().styles.is_some_and(|sheet| {
+        hides(&sheet.run_defaults)
+            || sheet
+                .styles
+                .values()
+                .any(|s| hides(&s.run) || s.conditional.values().any(|r| hides(&r.run)))
+    })
+}
+
+/// Whether `properties` (a `w:rPr`) writes `w:vanish`.
+fn writes_vanish(properties: Option<&Element>) -> bool {
+    properties.is_some_and(|p| p.find(Some(W), "vanish").is_some())
+}
+
+/// Whether `node` is a run: `w:r`.
+fn is_run(node: &Element) -> bool {
+    node.name().is(Some(W), "r")
+}
+
 /// One part's reading for the facts: its paragraphs' ids and cells, its formatting.
 struct Reading<'a> {
     part: &'a StoryPart,
     formatting: &'a Formatting,
     cells: PartCells<'a>,
+    /// Whether a style can hide text ([`styles_hide`]).
+    styles_hide: bool,
 }
 
 impl Reading<'_> {
@@ -273,22 +299,50 @@ impl Reading<'_> {
         }) {
             return None;
         }
-        let own = paragraph
+        let cell = self.cells.cell(place);
+        let own: Vec<&Arc<Element>> = paragraph
             .child_elements()
-            .filter(|c| !properties.is_some_and(|p| Arc::ptr_eq(p, c)));
-        for child in own {
-            if shows(child) {
-                return Some(State::Text);
-            }
+            .filter(|c| !properties.is_some_and(|p| Arc::ptr_eq(p, c)))
+            .collect();
+        if own.iter().any(|c| self.shows_visibly(paragraph, c, cell.as_ref())) {
+            return Some(State::Text);
         }
         if properties.is_some_and(|p| p.find(Some(W), "sectPr").is_some() || p.find(Some(W), "framePr").is_some()) {
             return Some(State::Kept);
         }
-        let cell = self.cells.cell(place);
+        let mark = mark.map(|m| &**m);
+        let hidden_mark = (self.styles_hide || writes_vanish(mark))
+            && self
+                .formatting
+                .run_properties(paragraph, mark, ' ', cell.as_ref())
+                .hidden;
+        if hidden_mark {
+            // Hidden text is not printed: a paragraph with nothing shown and its mark hidden
+            // draws nothing and takes no room (the layout's `hidden::vanishes`): passed over.
+            return None;
+        }
+        // What shows is hidden runs at most: the page draws an empty line.
         if self.formatting.paragraph(paragraph, cell.as_ref()).page_break_before {
             return Some(State::Kept);
         }
         Some(State::Empty)
+    }
+
+    /// Whether `node` (in `paragraph`) shows something that is not hidden text: [`shows`],
+    /// a run counted only where it is not `w:vanish`; inside a container (a hyperlink, an
+    /// insertion, a field...) its runs are read one by one.
+    fn shows_visibly(&self, paragraph: &Element, node: &Element, cell: Option<&Cell>) -> bool {
+        if is_run(node) {
+            let hidden = || {
+                (self.styles_hide || writes_vanish(node.find(Some(W), "rPr").map(|p| &**p)))
+                    && self.formatting.run(paragraph, Some(node), ' ', cell).hidden
+            };
+            return shows(node) && !hidden();
+        }
+        if !node.child_elements().any(|c| is_run(c)) {
+            return shows(node);
+        }
+        node.child_elements().any(|c| self.shows_visibly(paragraph, c, cell))
     }
 
     /// The cells of `table` (its own rows; a vertical merge's first cell) with runs of empty

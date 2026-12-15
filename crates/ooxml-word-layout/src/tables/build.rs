@@ -429,7 +429,7 @@ impl Laying<'_, '_, '_, '_> {
             placed.push(entry);
             sources.push(source);
         }
-        hide_marks(cell, items, &mut placed);
+        self.hide_blocks(cell, items, &mut placed);
         let mut loose = Vec::new();
         let reach = self.around_drawings(cell, (lines, &cell_box), (&mut placed, &sources), &mut loose, align)?;
         let previous_style = self.input.previous_style.as_ref();
@@ -494,6 +494,22 @@ impl Laying<'_, '_, '_, '_> {
         wrap_cell(&job, placed, (align != Align::Top).then_some(loose))
     }
 
+    /// A cell's blocks `placed` (of `items`) that take no room: paragraphs that vanish
+    /// ([`crate::hidden`]; a cell's last paragraph holds its end mark and never does), and
+    /// the marks [`hide_marks`] hides.
+    fn hide_blocks(&mut self, cell: &ResolvedCell, items: &[(usize, Block)], placed: &mut [CellBlock]) {
+        let last = items.len().saturating_sub(1);
+        for ((_, block), entry) in items.iter().zip(placed.iter_mut()).take(last) {
+            if let Block::Paragraph(p) = block {
+                if crate::hidden::vanishes(self.cx.model, self.cx.document, p) {
+                    entry.hidden = true;
+                    entry.vanished = true;
+                }
+            }
+        }
+        hide_marks(cell, items, placed);
+    }
+
     /// A table nested in `cell`: one line as tall as the table, laid out in the cell's
     /// text area as a mode-15 table is in its column (`nested_entry`).
     fn nested_entry(
@@ -535,6 +551,7 @@ impl Laying<'_, '_, '_, '_> {
             style: None,
             effective_style: None,
             hidden: false,
+            vanished: false,
             keep_next: false,
             widow: None,
             drawings: CellDrawings::default(),
@@ -617,6 +634,7 @@ impl Laying<'_, '_, '_, '_> {
             style: paragraph.properties.as_ref().and_then(|p| p.style_id.clone()),
             effective_style: effective_style(document, paragraph),
             hidden: false,
+            vanished: false,
             keep_next: flag(&pp, "keepNext"),
             widow: pp.get("widowControl").map(Value::truthy),
             drawings,

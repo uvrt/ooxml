@@ -22,6 +22,7 @@ mod alignment;
 mod autospacing;
 mod decimal;
 mod glyphs;
+mod hidden;
 mod lines;
 mod notes;
 mod pagination;

@@ -206,3 +206,38 @@ fn a_tracked_grid_widening_that_leaves_the_rows_short_is_still_named() {
         }]
     );
 }
+
+/// `empty_paragraphs` reports what the page shows (lane p5-w3): a paragraph whose mark is
+/// hidden and that shows nothing else is not printed and takes no room, so it is passed over;
+/// a paragraph of hidden runs before a shown mark draws an empty line, so it is empty.
+#[test]
+fn hidden_paragraphs_are_read_as_the_page_shows_them() {
+    let vanished =
+        r#"<w:p><w:pPr><w:rPr><w:vanish/></w:rPr></w:pPr><w:r><w:rPr><w:vanish/></w:rPr><w:t>gone</w:t></w:r></w:p>"#;
+    let hidden_runs = r#"<w:p><w:r><w:rPr><w:vanish/></w:rPr><w:t>not printed</w:t></w:r></w:p>"#;
+    let text = |t: &str| format!("<w:p><w:r><w:t>{t}</w:t></w:r></w:p>");
+    let body = [
+        text("Text A"),
+        "<w:p/>".to_owned(),
+        vanished.to_owned(),
+        "<w:p/>".to_owned(),
+        text("Text B"),
+        hidden_runs.to_owned(),
+        text("Text C"),
+        vanished.to_owned(),
+        text("Text D"),
+    ]
+    .concat();
+    let package = Package::open(fixture("generated/ids-and-markup.docx"), &Limits::default()).unwrap();
+    let document = String::from_utf8(package.read("word/document.xml").unwrap().unwrap().to_vec()).unwrap();
+    let start = document.find("<w:body>").unwrap() + "<w:body>".len();
+    let end = document.find("<w:sectPr>").unwrap();
+    let xml = format!("{}{body}{}", &document[..start], &document[end..]);
+    let package = package.with_bytes("word/document.xml", Arc::from(xml.into_bytes()));
+    let doc = WordDoc::open(package, Arc::new(Limit::new(64 << 20))).unwrap();
+    let found = empty_paragraphs(&doc).unwrap();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].at, "body");
+    // the two blank lines around the vanished paragraph, one run; the hidden runs' line
+    assert_eq!(found[0].paragraphs, vec![1, 3, 5], "{found:?}");
+}
