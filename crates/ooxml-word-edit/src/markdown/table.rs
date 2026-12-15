@@ -138,7 +138,7 @@ impl Writer<'_> {
 fn section_width(section: &Element) -> Option<i64> {
     let size = section.child_elements().find(|c| c.name().is(Some(W), "pgSz"))?;
     let margins = section.child_elements().find(|c| c.name().is(Some(W), "pgMar"))?;
-    let int = |value: Option<&str>| -> Option<i64> { ooxml_word_model::xmlread::py_int(value?) };
+    let int = |value: Option<&str>| -> Option<i64> { ooxml_word_model::xmlread::twips(value?) };
     let or_zero = |local: &str| match margins.attribute(Some(W), local).filter(|v| !v.is_empty()) {
         Some(v) => int(Some(v)),
         None => Some(0),

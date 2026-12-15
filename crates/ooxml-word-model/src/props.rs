@@ -388,7 +388,8 @@ fn read_table_child(node: &Element, colours: &ThemeColours, out: &mut Props) {
             let rule = attr(node, "hRule").filter(|r| !r.is_empty()).unwrap_or("atLeast");
             out.insert(
                 known(name),
-                Value::Height(attr_int(node, "val").unwrap_or(0), text(rule)),
+                // (a decimal or universal measure as Word reads one: `xmlread::twips`)
+                Value::Height(attr(node, "val").and_then(twips).unwrap_or(0), text(rule)),
             );
         }
         "vMerge" => {

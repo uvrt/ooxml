@@ -11,7 +11,7 @@ use crate::names::W;
 use crate::units::Twips;
 use crate::validate::Orders;
 use crate::work::{Id, Work};
-use ooxml_word_model::xmlread::py_int;
+use ooxml_word_model::xmlread::twips;
 
 /// The child `w:{local}` of `parent`, made where the schema wants it when missing
 /// (ooxml-edit's `append_in_order(parent, make(...))`).
@@ -138,7 +138,7 @@ fn positions(work: &mut Work, lvl: Id, format: &LevelFormat, orders: &Orders) {
         let read = |work: &Work, names: &[&str]| {
             names
                 .iter()
-                .find_map(|n| work.get(indent, Some(W), n).and_then(py_int))
+                .find_map(|n| work.get(indent, Some(W), n).and_then(twips))
                 .unwrap_or(0)
         };
         let left = read(work, &["left", "start"]);
@@ -193,7 +193,7 @@ fn tab_stop(work: &mut Work, properties: Id, position: i64, orders: &Orders) {
         .children(tabs)
         .iter()
         .copied()
-        .find(|t| work.is(*t, W, "tab") && work.get(*t, Some(W), "pos").and_then(py_int).unwrap_or(0) > position);
+        .find(|t| work.is(*t, W, "tab") && work.get(*t, Some(W), "pos").and_then(twips).unwrap_or(0) > position);
     match after {
         Some(after) => work.add_previous(after, tab),
         None => work.append(tabs, tab),

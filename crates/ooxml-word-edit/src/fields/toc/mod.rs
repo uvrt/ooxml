@@ -188,10 +188,7 @@ fn style_has_tabs(docx: &Docx, id: &str) -> bool {
             continue;
         };
         for tab in tabs.child_elements().filter(|t| t.name().is(Some(W), "tab")) {
-            let Some(position) = tab
-                .attribute(Some(W), "pos")
-                .and_then(ooxml_word_model::xmlread::py_int)
-            else {
+            let Some(position) = tab.attribute(Some(W), "pos").and_then(ooxml_word_model::xmlread::twips) else {
                 continue;
             };
             stops.retain(|p| *p != position);
@@ -210,7 +207,7 @@ fn text_width(docx: &Docx, path: &[u32]) -> i64 {
     let section = sections.iter().find(|s| path <= &*s.path);
     let int = |node: Option<&Element>, local: &str| {
         node.and_then(|n| n.attribute(Some(W), local))
-            .and_then(ooxml_word_model::xmlread::py_int)
+            .and_then(ooxml_word_model::xmlread::twips)
     };
     let Some(properties) = section.map(|s| &s.properties) else {
         return DEFAULT_WIDTH;

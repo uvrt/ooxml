@@ -149,7 +149,7 @@ view TblLook tblLook w | `w:tblLook`: which of a table style's regions apply.
 view TblGrid tblGrid w | `w:tblGrid`.
   children columns GridCol gridCol
 view GridCol gridCol w | `w:gridCol`.
-  attr w int w
+  attr w twips w
 view Tr tr w | `w:tr`.
   child properties TrPr trPr
 view TrPr trPr w | `w:trPr`.

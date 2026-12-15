@@ -17,7 +17,7 @@ use ooxml_word_model::docx::{find_path, style_id, style_name, Docx};
 use ooxml_word_model::ids::W;
 use ooxml_word_model::model::Table;
 use ooxml_word_model::value::key;
-use ooxml_word_model::xmlread::py_int;
+use ooxml_word_model::xmlread::twips;
 use ooxml_xml::Element;
 use serde_json::{Map, Value};
 
@@ -127,7 +127,7 @@ fn empty_rows(table: &Element) -> Vec<Value> {
         found.insert("row".into(), Value::from(number));
         found.insert("height".into(), Value::Null);
         let height = find_path(&row.element, &["trPr", "trHeight"]);
-        if let Some(value) = height.and_then(|h| h.attribute(Some(W), "val")).and_then(py_int) {
+        if let Some(value) = height.and_then(|h| h.attribute(Some(W), "val")).and_then(twips) {
             found.insert("height".into(), pt(value as f64 / 20.0));
             let exact = height.and_then(|h| h.attribute(Some(W), "hRule")) == Some("exact");
             found.insert("rule".into(), Value::from(if exact { "exact" } else { "at_least" }));
@@ -170,7 +170,7 @@ pub(crate) fn table_frames(design: &Design<'_>) -> Vec<Value> {
         let indent = find_path(element, &["tblPr", "tblInd"])
             .filter(|n| n.attribute(Some(W), "type").filter(|t| !t.is_empty()).unwrap_or("dxa") == "dxa")
             .map_or(0.0, |n| {
-                n.attribute(Some(W), "w").and_then(py_int).unwrap_or(0) as f64 / 20.0
+                n.attribute(Some(W), "w").and_then(twips).unwrap_or(0) as f64 / 20.0
             });
         let style = match find_path(element, &["tblPr", "tblStyle"]) {
             Some(node) => node.attribute(Some(W), "val").map(str::to_owned),

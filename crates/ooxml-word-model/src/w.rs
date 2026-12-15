@@ -1153,9 +1153,9 @@ impl<'a> GridCol<'a> {
         self.0
     }
 
-    /// `@w:w` (int).
+    /// `@w:w` (twips).
     pub fn w(self) -> Option<i64> {
-        xmlread::attr_int_in(self.0, Some(NS_W), "w")
+        xmlread::attr_twips_in(self.0, Some(NS_W), "w")
     }
 }
 

@@ -1,0 +1,227 @@
+{
+ "_about": "How Word reads a measure written as a decimal number without a unit: per case, the decimal written, the twins (trunc: the integer toward zero; up: the next away from zero; fraction_positive, for a negative number: its fraction read as positive; absent: the attribute left out), which twins Word's PDF of the decimal document draws alike (every character's box to 0.01 pt), and each document's pages and last character's box [char, left, bottom, right, top] in pt. Regenerate with crates/ooxml-oracle/word/probes/decimal_measures_probe.py.",
+ "cases": {
+  "cols": {
+   "drawn": {
+    "absent": {"last": ["n", 119.991, 759.338, 124.164, 764.593], "pages": 1},
+    "decimal": {"last": ["n", 426.008, 759.338, 430.181, 764.593], "pages": 1},
+    "trunc": {"last": ["n", 426.008, 759.338, 430.181, 764.593], "pages": 1},
+    "up": {"last": ["n", 426.008, 759.338, 430.181, 764.593], "pages": 1}
+   },
+   "read_as": ["trunc", "up"],
+   "twins_apart_from_trunc": ["absent"],
+   "value": "3000.6"
+  },
+  "gridCol": {
+   "drawn": {
+    "absent": {"last": ["6", 168.334, 718.472, 172.916, 725.637], "pages": 1},
+    "decimal": {"last": ["6", 345.584, 758.792, 350.166, 765.957], "pages": 1},
+    "trunc": {"last": ["6", 345.584, 758.792, 350.166, 765.957], "pages": 1},
+    "up": {"last": ["6", 345.824, 758.792, 350.406, 765.957], "pages": 1}
+   },
+   "read_as": ["trunc"],
+   "twins_apart_from_trunc": ["up", "absent"],
+   "value": "1000.6"
+  },
+  "gridCol_half": {
+   "drawn": {
+    "absent": {"last": ["6", 168.334, 718.472, 172.916, 725.637], "pages": 1},
+    "decimal": {"last": ["6", 345.584, 758.792, 350.166, 765.957], "pages": 1},
+    "trunc": {"last": ["6", 345.584, 758.792, 350.166, 765.957], "pages": 1},
+    "up": {"last": ["6", 345.824, 758.792, 350.406, 765.957], "pages": 1}
+   },
+   "read_as": ["trunc"],
+   "twins_apart_from_trunc": ["up", "absent"],
+   "value": "1000.5"
+  },
+  "ind_firstLine": {
+   "drawn": {
+    "absent": {"last": ["t", 504.021, 745.843, 507.19, 752.367], "pages": 1},
+    "decimal": {"last": ["t", 87.9, 732.403, 91.068, 738.927], "pages": 1},
+    "trunc": {"last": ["t", 87.9, 732.403, 91.068, 738.927], "pages": 1},
+    "up": {"last": ["t", 87.9, 732.403, 91.068, 738.927], "pages": 1}
+   },
+   "read_as": ["trunc"],
+   "twins_apart_from_trunc": ["up", "absent"],
+   "value": "360.6"
+  },
+  "ind_hanging": {
+   "drawn": {
+    "absent": {"last": ["g", 292.874, 703.646, 297.467, 710.822], "pages": 1},
+    "decimal": {"last": ["g", 253.81, 703.646, 258.403, 710.822], "pages": 1},
+    "trunc": {"last": ["g", 253.81, 703.646, 258.403, 710.822], "pages": 1},
+    "up": {"last": ["g", 253.81, 703.646, 258.403, 710.822], "pages": 1}
+   },
+   "read_as": ["trunc"],
+   "twins_apart_from_trunc": ["up", "absent"],
+   "value": "360.6"
+  },
+  "ind_hanging_tiny": {
+   "drawn": {
+    "absent": {"last": ["g", 292.874, 703.646, 297.467, 710.822], "pages": 1},
+    "decimal": {"last": ["g", 292.874, 703.646, 297.467, 710.822], "pages": 1},
+    "trunc": {"last": ["g", 292.874, 703.646, 297.467, 710.822], "pages": 1},
+    "up": {"last": ["g", 292.874, 703.646, 297.467, 710.822], "pages": 1}
+   },
+   "read_as": ["trunc", "absent"],
+   "twins_apart_from_trunc": ["up"],
+   "value": "0.9999999999999964"
+  },
+  "ind_left": {
+   "drawn": {
+    "absent": {"last": ["e", 150.298, 732.392, 154.769, 737.713], "pages": 1},
+    "decimal": {"last": ["e", 186.298, 732.392, 190.769, 737.713], "pages": 1},
+    "trunc": {"last": ["e", 186.298, 732.392, 190.769, 737.713], "pages": 1},
+    "up": {"last": ["e", 186.348, 732.392, 190.819, 737.713], "pages": 1}
+   },
+   "read_as": ["trunc"],
+   "twins_apart_from_trunc": ["up", "absent"],
+   "value": "720.6"
+  },
+  "ind_left_negative": {
+   "drawn": {
+    "absent": {"last": ["e", 150.298, 732.392, 154.769, 737.713], "pages": 1},
+    "decimal": {"last": ["e", 114.298, 732.392, 118.769, 737.713], "pages": 1},
+    "fraction_positive": {"last": ["e", 114.348, 732.392, 118.819, 737.713], "pages": 1},
+    "trunc": {"last": ["e", 114.298, 732.392, 118.769, 737.713], "pages": 1},
+    "up": {"last": ["e", 114.248, 732.392, 118.719, 737.713], "pages": 1}
+   },
+   "read_as": ["trunc"],
+   "twins_apart_from_trunc": ["up", "absent", "fraction_positive"],
+   "value": "-720.6"
+  },
+  "spacing_after": {
+   "drawn": {
+    "absent": {"last": ["e", 150.298, 137.912, 154.769, 143.233], "pages": 1},
+    "decimal": {"last": ["e", 150.298, 224.792, 154.769, 230.113], "pages": 1},
+    "trunc": {"last": ["e", 150.298, 224.792, 154.769, 230.113], "pages": 1},
+    "up": {"last": ["e", 150.298, 223.352, 154.769, 228.673], "pages": 1}
+   },
+   "read_as": ["trunc"],
+   "twins_apart_from_trunc": ["up", "absent"],
+   "value": "100.6"
+  },
+  "spacing_before": {
+   "drawn": {
+    "absent": {"last": ["e", 150.298, 369.992, 154.769, 375.313], "pages": 1},
+    "decimal": {"last": ["e", 150.298, 219.992, 154.769, 225.313], "pages": 1},
+    "trunc": {"last": ["e", 150.298, 219.992, 154.769, 225.313], "pages": 1},
+    "up": {"last": ["e", 150.298, 218.312, 154.769, 223.633], "pages": 1}
+   },
+   "read_as": ["trunc"],
+   "twins_apart_from_trunc": ["up", "absent"],
+   "value": "100.6"
+  },
+  "spacing_line_auto": {
+   "drawn": {
+    "absent": {"last": ["e", 150.298, 339.032, 154.769, 344.353], "pages": 1},
+    "decimal": {"last": ["e", 150.298, 311.432, 154.769, 316.753], "pages": 1},
+    "trunc": {"last": ["e", 150.298, 311.432, 154.769, 316.753], "pages": 1},
+    "up": {"last": ["e", 150.298, 309.752, 154.769, 315.073], "pages": 1}
+   },
+   "read_as": ["trunc"],
+   "twins_apart_from_trunc": ["up", "absent"],
+   "value": "276.6"
+  },
+  "spacing_line_exact": {
+   "drawn": {
+    "absent": {"last": ["e", 150.298, 339.032, 154.769, 344.353], "pages": 1},
+    "decimal": {"last": ["e", 150.298, 322.952, 154.769, 328.273], "pages": 1},
+    "trunc": {"last": ["e", 150.298, 322.952, 154.769, 328.273], "pages": 1},
+    "up": {"last": ["e", 150.298, 321.512, 154.769, 326.833], "pages": 1}
+   },
+   "read_as": ["trunc"],
+   "twins_apart_from_trunc": ["up", "absent"],
+   "value": "300.6"
+  },
+  "sz": {
+   "drawn": {
+    "absent": {"last": ["e", 223.683, 745.832, 228.154, 751.153], "pages": 1},
+    "decimal": {"last": ["e", 197.745, 747.276, 202.022, 752.365], "pages": 1},
+    "trunc": {"last": ["e", 197.745, 747.276, 202.022, 752.365], "pages": 1},
+    "up": {"last": ["e", 223.683, 745.832, 228.154, 751.153], "pages": 1}
+   },
+   "read_as": ["trunc"],
+   "twins_apart_from_trunc": ["up", "absent"],
+   "value": "21.6"
+  },
+  "sz_whole": {
+   "drawn": {
+    "absent": {"last": ["e", 223.683, 745.832, 228.154, 751.153], "pages": 1},
+    "decimal": {"last": ["e", 197.745, 747.276, 202.022, 752.365], "pages": 1},
+    "trunc": {"last": ["e", 197.745, 747.276, 202.022, 752.365], "pages": 1}
+   },
+   "read_as": ["trunc"],
+   "twins_apart_from_trunc": ["absent"],
+   "value": "21.0"
+  },
+  "tblCellMar_left": {
+   "drawn": {
+    "absent": {"last": ["3", 295.642, 730.952, 300.014, 738.117], "pages": 1},
+    "decimal": {"last": ["3", 295.162, 730.952, 299.534, 738.117], "pages": 1},
+    "trunc": {"last": ["3", 295.162, 730.952, 299.534, 738.117], "pages": 1},
+    "up": {"last": ["3", 295.162, 730.952, 299.534, 738.117], "pages": 1}
+   },
+   "read_as": ["trunc", "up"],
+   "twins_apart_from_trunc": ["absent"],
+   "value": "100.6"
+  },
+  "tblCellMar_top": {
+   "drawn": {
+    "absent": {"last": ["3", 301.217, 494.072, 305.589, 501.237], "pages": 1},
+    "decimal": {"last": ["3", 301.217, 394.232, 305.589, 401.397], "pages": 1},
+    "trunc": {"last": ["3", 301.217, 394.232, 305.589, 401.397], "pages": 1},
+    "up": {"last": ["3", 301.217, 393.272, 305.589, 400.437], "pages": 1}
+   },
+   "read_as": ["trunc"],
+   "twins_apart_from_trunc": ["up", "absent"],
+   "value": "100.6"
+  },
+  "tblInd": {
+   "drawn": {
+    "absent": {"last": ["3", 295.642, 758.792, 300.014, 765.957], "pages": 1},
+    "decimal": {"last": ["3", 313.642, 758.792, 318.014, 765.957], "pages": 1},
+    "trunc": {"last": ["3", 313.642, 758.792, 318.014, 765.957], "pages": 1},
+    "up": {"last": ["3", 313.642, 758.792, 318.014, 765.957], "pages": 1}
+   },
+   "read_as": ["trunc", "up"],
+   "twins_apart_from_trunc": ["absent"],
+   "value": "360.6"
+  },
+  "tblInd_negative": {
+   "drawn": {
+    "absent": {"last": ["3", 295.642, 758.792, 300.014, 765.957], "pages": 1},
+    "decimal": {"last": ["3", 277.642, 758.792, 282.014, 765.957], "pages": 1},
+    "fraction_positive": {"last": ["3", 277.642, 758.792, 282.014, 765.957], "pages": 1},
+    "trunc": {"last": ["3", 277.642, 758.792, 282.014, 765.957], "pages": 1},
+    "up": {"last": ["3", 277.642, 758.792, 282.014, 765.957], "pages": 1}
+   },
+   "read_as": ["trunc", "fraction_positive"],
+   "twins_apart_from_trunc": ["up", "absent"],
+   "value": "-360.6"
+  },
+  "tblW_right": {
+   "drawn": {
+    "absent": {"last": ["2", 512.668, 758.88, 517.029, 765.957], "pages": 1},
+    "decimal": {"last": ["2", 421.468, 758.88, 425.829, 765.957], "pages": 1},
+    "trunc": {"last": ["2", 421.468, 758.88, 425.829, 765.957], "pages": 1},
+    "up": {"last": ["2", 421.468, 758.88, 425.829, 765.957], "pages": 1}
+   },
+   "read_as": ["trunc", "up"],
+   "twins_apart_from_trunc": ["absent"],
+   "value": "5000.6"
+  },
+  "trHeight": {
+   "drawn": {
+    "absent": {"last": ["3", 301.217, 494.072, 305.589, 501.237], "pages": 1},
+    "decimal": {"last": ["3", 301.217, 274.232, 305.589, 281.397], "pages": 1},
+    "trunc": {"last": ["3", 301.217, 274.232, 305.589, 281.397], "pages": 1},
+    "up": {"last": ["3", 301.217, 273.272, 305.589, 280.437], "pages": 1}
+   },
+   "read_as": ["trunc"],
+   "twins_apart_from_trunc": ["up", "absent"],
+   "value": "500.6"
+  }
+ },
+ "word": "Word for Mac, en_US"
+}

@@ -8,7 +8,7 @@
 
 use ooxml_word_model::docx::tables::placed_row_cells;
 use ooxml_word_model::ids::W;
-use ooxml_word_model::xmlread::py_int;
+use ooxml_word_model::xmlread::twips;
 use ooxml_xml::{Element, Node};
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
@@ -76,7 +76,7 @@ pub(crate) fn grid_widths(table: &Element) -> Vec<i64> {
         .map(|grid| {
             grid.child_elements()
                 .filter(|c| is_w(c, "gridCol"))
-                .map(|c| c.attribute(Some(W), "w").and_then(py_int).unwrap_or(0))
+                .map(|c| c.attribute(Some(W), "w").and_then(twips).unwrap_or(0))
                 .collect()
         })
         .unwrap_or_default()
@@ -92,10 +92,10 @@ fn attribute_value(element: &Element, local: &str) -> Value {
     element.attribute(Some(W), local).map_or(Value::Null, Value::from)
 }
 
-/// Twips as points (`None` where not an integer).
+/// Twips as points (`None` where not a measure Word reads: `xmlread::twips`).
 pub(crate) fn points(value: Option<&str>) -> Value {
     value
-        .and_then(|v| v.trim().parse::<i64>().ok())
+        .and_then(twips)
         .and_then(|v| serde_json::Number::from_f64(v as f64 / 20.0))
         .map_or(Value::Null, Value::Number)
 }

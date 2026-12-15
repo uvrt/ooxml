@@ -82,7 +82,7 @@ fn drop_all(work: &mut Work, sect: Id, local: &str) {
 
 fn int_attr(work: &Work, node: Id, local: &str, default: i64) -> i64 {
     work.get(node, Some(W), local)
-        .and_then(|v| v.trim().parse::<i64>().ok())
+        .and_then(ooxml_word_model::xmlread::twips)
         .unwrap_or(default)
 }
 
