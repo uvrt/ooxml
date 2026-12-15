@@ -42,6 +42,9 @@ pub struct ToyVersion<'a> {
     pub package: &'a Package,
     pub values: &'a ooxml_tools::written::CallValues,
     pub datasets: Option<&'a dyn ooxml_tools::datasets::DatasetAccess>,
+    /// The host's limits, and its budgets of images as they stand when the call starts.
+    pub limits: ooxml_tools::Limits,
+    pub budgets: &'a [ooxml_tools::ImageBudget],
 }
 
 /// What a toy editing tool edits through: a part written as one step.
@@ -105,6 +108,41 @@ pub struct ToyNotes {
     pub action: NotesAction,
     /// A note's text.
     pub text: Option<String>,
+}
+
+/// `toy_snapshot`'s arguments.
+#[derive(ToolArgs, Debug, Clone, PartialEq, Eq)]
+#[tool(name = "toy_snapshot", description = "Draw pictures of the deck.")]
+pub struct ToySnapshot {
+    /// Document id.
+    pub doc: String,
+    /// How many pictures.
+    pub count: Option<i64>,
+}
+
+/// A PNG's first bytes, as far as its pixel size (`width` x `height`).
+pub fn png_of(width: u32, height: u32) -> Vec<u8> {
+    let mut png = vec![0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n', 0, 0, 0, 13];
+    png.extend_from_slice(b"IHDR");
+    png.extend_from_slice(&width.to_be_bytes());
+    png.extend_from_slice(&height.to_be_bytes());
+    png
+}
+
+/// `toy_snapshot`: `count` pictures, as a render gives them (PNG files the host makes images
+/// of), the budgets checked before it draws.
+fn toy_snapshot(args: &ToySnapshot, version: &ToyVersion<'_>, _cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+    let count = usize::try_from(args.count.unwrap_or(1)).unwrap_or(0);
+    version.limits.check_images(count, version.budgets)?;
+    let mut done = Done::new(format!("Drew {count}"));
+    for k in 0..count {
+        done.files.push(ooxml_tools::File {
+            name: format!("picture-{k}"),
+            format: "png".to_owned(),
+            bytes: png_of(56, 28),
+        });
+    }
+    Ok(done)
 }
 
 /// `toy_fill`'s arguments: a source and a text with references.
@@ -363,6 +401,7 @@ impl Format for ToyFormat {
         Registrar::<Toy>::read::<ToyData>(&mut r, toy_data);
         Registrar::<Toy>::read::<ToyDescribe>(&mut r, toy_describe);
         Registrar::<Toy>::read::<ToyCheck>(&mut r, toy_check);
+        Registrar::<Toy>::read::<ToySnapshot>(&mut r, toy_snapshot);
     }
 
     fn host_facts(&self) -> Vec<(String, HostFacts)> {
@@ -561,6 +600,8 @@ impl FormatCall for ToyCall<'_> {
                     package: self.run.doc.package(),
                     values: &self.run.context.values,
                     datasets: self.run.context.datasets.as_deref(),
+                    limits: self.run.context.limits,
+                    budgets: &self.run.context.image_budgets,
                 };
                 match read(&version, self.run.cancel) {
                     Ok(done) => ToolResult::done(done),

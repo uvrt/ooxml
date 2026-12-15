@@ -10,14 +10,14 @@
 //!
 //! Must not: run a changing call, or hold a document between the batch's ops.
 
-use crate::catalogue::Catalogue;
+use crate::admit::Admit;
+use crate::catalogue::Entry;
 use crate::pipeline::Going;
 use crate::session::HostSession;
 use ooxml_session::{DocId, READ_BATCH};
 use ooxml_tools::roles::RoleSet;
-use ooxml_tools::{compact, Done, Failure, Outcome, Refusal, ToolError, ToolResult, TryCall, WayOut};
+use ooxml_tools::{compact, Done, Failure, Outcome, ToolError, ToolResult};
 use serde_json::{json, Map, Value};
-use std::sync::Arc;
 use std::time::Duration;
 
 /// What the reply needs besides its ops' answers, in characters.
@@ -149,74 +149,30 @@ impl HostSession {
         caller: Option<&Map<String, Value>>,
         pinned: &mut Vec<ooxml_session::Opened>,
     ) -> (ToolResult<Value>, String, bool, Vec<String>) {
-        let catalogue = &self.host.catalogue;
         let given = op.get("tool").and_then(Value::as_str).unwrap_or("");
         let arguments = op.get("arguments").cloned().unwrap_or_else(|| json!({}));
-        let retry = Arc::new(TryCall {
-            tool: given.to_owned(),
-            arguments: arguments.as_object().cloned().unwrap_or_default(),
-            fill: Vec::new(),
-        });
-        let mut going = Going::new(given);
-        let name = catalogue.tool_named(given, &mut going.notes, true);
-        let failed = |error: ToolError, notes: Vec<String>| {
-            let mut result = ToolResult::failed(error);
-            result.warnings = notes;
-            result
+        let admitted = match self.admit(given, arguments, roles, Admit::ReadBatch) {
+            Ok(admitted) => admitted,
+            Err(refused) => {
+                let paged = refused.entry.is_some_and(takes_cursor);
+                // (an op that is no tool answers under its name as given)
+                let tool = if refused.entry.is_some() {
+                    refused.tool
+                } else {
+                    given.to_owned()
+                };
+                let mut result = ToolResult::failed(refused.error);
+                result.warnings = refused.notes;
+                return (result, tool, paged, Vec::new());
+            }
         };
-        let Some(entry) = catalogue.get(&name) else {
-            let error = self
-                .host
-                .settings
-                .own_tool_refused(given, READ_BATCH, &retry)
-                .unwrap_or_else(|| catalogue.no_tool(given, roles, true, READ_BATCH, &retry));
-            return (failed(error, going.notes), given.to_owned(), false, Vec::new());
-        };
-        let paged = entry.spec.arguments.property("cursor").is_some();
-        let refused = |message: String, options: Vec<String>| {
-            let way_out = WayOut::names(options).unwrap_or_else(|| WayOut::call(TryCall::clone(&retry)));
-            ToolError::refusal(Refusal::InvalidArguments, message, way_out).at("tool")
-        };
-        if !entry.runs_in(READ_BATCH) {
-            let error = refused(
-                format!("{name} cannot run inside a read_batch; call it on its own"),
-                Vec::new(),
-            );
-            return (failed(error, going.notes), name, paged, Vec::new());
-        }
-        let checked = Catalogue::check_role(entry, None, roles, Some("tool"), &retry)
-            .and_then(|()| {
-                entry.spec.accept(arguments).map_err(|error| {
-                    let field = error
-                        .field()
-                        .map_or_else(|| "arguments".to_owned(), |f| format!("arguments.{f}"));
-                    error.at(field)
-                })
-            })
-            .and_then(|accepted| {
-                Catalogue::check_role(entry, Some(&accepted.arguments), roles, None, &retry).map(|()| accepted)
-            });
-        let accepted = match checked {
-            Ok(accepted) => accepted,
-            Err(error) => return (failed(error, going.notes), name, paged, Vec::new()),
-        };
-        going.notes.extend(accepted.notes);
-        if entry.changes(&accepted.arguments) {
-            let message = format!(
-                "{name} changes the document, and read_batch only reads: send this op in batch (with the other \
-                 changes), or call it on its own"
-            );
-            let error = ToolError::refusal(
-                Refusal::Refused,
-                message,
-                WayOut::names(["batch".to_owned(), name.clone()])
-                    .unwrap_or_else(|| WayOut::call(TryCall::clone(&retry))),
-            )
-            .at("tool");
-            return (failed(error, going.notes), name, paged, Vec::new());
-        }
+        let (entry, retry) = (admitted.entry, admitted.given);
+        let name = entry.name().to_owned();
+        let paged = takes_cursor(entry);
+        let mut going = Going::new(&name);
+        going.notes = admitted.notes;
         going.pinned = Some(std::mem::take(pinned));
-        let mut result = self.run_format(entry, accepted.arguments, caller, &mut going, &retry);
+        let mut result = self.run_format(entry, admitted.arguments, caller, &mut going, &retry);
         *pinned = going.pinned.take().unwrap_or_default();
         if result.is_error() {
             // (an op that failed read no version of its document)
@@ -229,6 +185,11 @@ impl HostSession {
         result.app.tool.clone_from(&name);
         (result, name, paged, going.docs)
     }
+}
+
+/// Whether `entry`'s tool takes a cursor: an answer of it may name its next page.
+fn takes_cursor(entry: &Entry) -> bool {
+    entry.spec.arguments.property("cursor").is_some()
 }
 
 /// Characters an image counts for in a `read_batch`'s reply, per token it costs (the rate

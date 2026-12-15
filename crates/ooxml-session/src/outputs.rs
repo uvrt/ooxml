@@ -198,6 +198,14 @@ impl ImageBudgets {
         Ok(())
     }
 
+    /// Count `count` images shown against both budgets, unchecked: the tool that drew them
+    /// checked the budgets before it drew ([`ooxml_tools::Limits::check_images`]), the one
+    /// check.
+    pub fn spend(&mut self, count: usize) {
+        self.used = self.used.saturating_add(count);
+        self.this_round = self.this_round.saturating_add(count);
+    }
+
     /// Give back `count` images reserved that the model is never sent (a `read_batch` op's
     /// that did not fit its reply): the budgets count what is shown.
     pub fn release(&mut self, count: usize) {
