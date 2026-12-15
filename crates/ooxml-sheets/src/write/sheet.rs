@@ -24,6 +24,7 @@ use ooxml_xml::{Atom, Element, Node};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
+mod block;
 mod cells;
 mod content;
 mod filter;
@@ -34,6 +35,7 @@ mod moves;
 mod plain;
 mod rows;
 
+pub use block::RowCell;
 pub use cells::{Cached, CellWrite, SharedGroup, MAX_TEXT};
 pub use content::CellContent;
 pub use layout::{ColumnRun, ColumnRuns};

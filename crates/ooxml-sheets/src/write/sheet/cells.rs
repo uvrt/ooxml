@@ -95,7 +95,7 @@ fn style_of(node: &Element) -> u32 {
         .unwrap_or(0)
 }
 
-fn checked(cell: Cell, value: &CellWrite) -> Result<(), SheetsError> {
+pub(super) fn checked(cell: Cell, value: &CellWrite) -> Result<(), SheetsError> {
     if !(1..=MAX_ROW).contains(&cell.row) || !(1..=MAX_COLUMN).contains(&cell.column) {
         return Err(SheetsError::InvalidWrite(format!(
             "row {}, column {} is outside the sheet",
