@@ -73,7 +73,7 @@ impl Guards {
     /// Whether `cell` of `sheet` (stored as `name`, its part `part`) may be written, by
     /// the sheet's protection (`protected`: whether it is on), the free capacity rows (but
     /// for a cell of a new row the call starts, `new_row`) and the policies (0.1's order);
-    /// refused, the refusal noted, when not.
+    /// refused, the refusal noted (the cell named by `label`), when not.
     ///
     /// # Errors
     /// The writer's, for a sheet or cell that cannot be read.
@@ -82,12 +82,12 @@ impl Guards {
         writer: &mut WorkbookWriter,
         (sheet, part, protected): (&SheetEntry, &str, bool),
         (cell, new_row): (Cell, bool),
-        label: &str,
+        label: &dyn Fn() -> String,
         refusals: &mut Refusals,
     ) -> Result<bool, ToolError> {
         if protected && self.locked(writer, sheet, cell)? {
             let hint = self.hints.get(part).cloned();
-            refusals.add("protected", label, hint);
+            refusals.add("protected", &label(), hint);
             return Ok(false);
         }
         if !new_row
@@ -99,16 +99,22 @@ impl Guards {
             // The item's `row`, not 0.1's Python `allocate` (`keyed-way-out-row-2026-12-06`).
             refusals.add(
                 "capacity_row",
-                label,
+                &label(),
                 Some("start the row by its key: a value as t:<table>/<key>/<column> with this row as its row".into()),
             );
             return Ok(false);
         }
         if self.allowed.as_ref().is_some_and(|a| !a.allows(part, cell)) {
-            refusals.add("not_writable", label, None);
+            refusals.add("not_writable", &label(), None);
             return Ok(false);
         }
         Ok(true)
+    }
+
+    /// Whether these guards let every cell of the sheet part `part` be written, its
+    /// protection aside: no free capacity row there and no policy.
+    pub(crate) fn guards_nothing(&self, part: &str) -> bool {
+        self.allowed.is_none() && self.free.get(part).is_none_or(Vec::is_empty)
     }
 
     /// Whether the policies let `cell` of the sheet part `part` be written (0.1's
@@ -119,16 +125,22 @@ impl Guards {
 
     /// Whether the policies let a value be written where `formula` (a formula written) and
     /// `over` (the cell holds one) say; refused, noted, when not.
-    pub(crate) fn formulas(&self, formula: bool, over: bool, label: &str, refusals: &mut Refusals) -> bool {
+    pub(crate) fn formulas(
+        &self,
+        formula: bool,
+        over: bool,
+        label: &dyn Fn() -> String,
+        refusals: &mut Refusals,
+    ) -> bool {
         let Some(allowed) = &self.allowed else { return true };
         if !allowed.formulas && formula {
-            refusals.add("formulas_not_allowed", label, None);
+            refusals.add("formulas_not_allowed", &label(), None);
             return false;
         }
         if !allowed.replace_formulas && over {
             refusals.add(
                 "formulas_not_allowed",
-                label,
+                &label(),
                 Some("the cell holds one, and the policy writes over none".into()),
             );
             return false;

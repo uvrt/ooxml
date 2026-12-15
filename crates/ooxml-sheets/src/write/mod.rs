@@ -515,6 +515,16 @@ impl WorkbookWriter {
         self.opened(name)?.style(cell, inherited)
     }
 
+    /// Whether the sheet `name` holds row `row` (written or not): where it does not, each of
+    /// its cells holds nothing and has no format of its own, and one typed there takes its
+    /// column's ([`WorkbookWriter::style`]).
+    ///
+    /// # Errors
+    /// [`SheetsError::NoSheet`].
+    pub fn has_row(&mut self, name: &str, row: u32) -> Result<bool, SheetsError> {
+        Ok(self.opened(name)?.row_place(i64::from(row)).is_some())
+    }
+
     /// Whether row `row` of the sheet `name` has a height of its own (`customHeight`).
     ///
     /// # Errors
