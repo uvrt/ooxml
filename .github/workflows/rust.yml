@@ -480,12 +480,15 @@ jobs:
           echo "plan, lint, test, replay, differential, rust-check, wheels, loom, data-bench, sheets-bench, oracles, presets, cargo-deny: $RESULTS"
           for r in $RESULTS; do case "$r" in success|skipped) ;; *) exit 1 ;; esac; done
 
-  # A failed nightly run opens an issue, or comments on the one still open (nightly-issue.yml).
+  # Every nightly run ends here (nightly-issue.yml): a failure opens or comments on the issue of
+  # its signature, a pass notes "passed" on the workflow's open nightly issues.
   nightly-issue:
     name: nightly failure issue
     needs: [plan, lint, test, replay, differential, rust-check, wheels, loom, data-bench, sheets-bench, oracles, presets, cargo-deny, fuzz, required-rust]
-    if: always() && github.event_name == 'schedule' && contains(needs.*.result, 'failure')
+    if: always() && github.event_name == 'schedule'
     permissions:
+      actions: read
+      contents: read
       issues: write
     uses: ./.github/workflows/nightly-issue.yml
     with:

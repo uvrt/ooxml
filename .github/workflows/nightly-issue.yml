@@ -1,22 +1,27 @@
 name: Nightly failure issue
 
-# The owner of a failed nightly run (R4 #8): every scheduled workflow (ci.yml,
-# freethreading.yml, rust.yml, gates.yml) ends with a job that calls this one when a job of
-# the scheduled run failed:
+# The owner of a nightly run's result (R4 #8): every scheduled workflow (ci.yml,
+# freethreading.yml, rust.yml, gates.yml) ends with a job that calls this one, pass or fail:
 #
 #   nightly-issue:
 #     name: nightly failure issue
 #     needs: [<every job>]
-#     if: always() && github.event_name == 'schedule' && contains(needs.*.result, 'failure')
+#     if: always() && github.event_name == 'schedule'
 #     permissions:
+#       actions: read
+#       contents: read
 #       issues: write
 #     uses: ./.github/workflows/nightly-issue.yml
 #     with:
 #       needs: ${{ toJSON(needs) }}
 #
-# It opens the issue "Nightly <workflow> failed", or comments on the one still open, so
-# each workflow's failures have one issue until it is closed.  GITHUB_TOKEN only, no other
-# secret.
+# tools/nightly_issue.py does the work (its docstring has the rules): a failed run reads each
+# failed job's log for its first useful failure lines (fuzz target and panic line, failing
+# tests, else the last error line) and their signature; an open issue carrying the signature
+# gets a comment, a new signature opens "Nightly <workflow>: <job> <target or test>".  A passed
+# run comments "Nightly <workflow> passed on <sha>" on the workflow's open nightly issues, once
+# per green spell.  Nothing is closed or edited: a person closes the issue.  Locally,
+# `--dry-run` only reads and prints what it would post.  GITHUB_TOKEN only, no other secret.
 
 on:
   workflow_call:
@@ -30,24 +35,21 @@ jobs:
   issue:
     name: open or update
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
+      actions: read
+      contents: read
       issues: write
     steps:
-      - name: Open or update the nightly failure issue
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/nightly_issue.py
+          sparse-checkout-cone-mode: false
+      - name: Open, comment on, or note "passed" on the nightly issues
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
           WORKFLOW: ${{ github.workflow }}
-          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           NEEDS: ${{ inputs.needs }}
-        run: |
-          results=$(jq -r 'to_entries | map("\(.key) \(.value.result)") | join(", ")' <<<"$NEEDS")
-          title="Nightly $WORKFLOW failed"
-          body="The nightly $WORKFLOW run of ${GITHUB_SHA::8} failed: $RUN"$'\n\n'"$results"$'\n\n'"Triage within a day: fix it, or name the owner here."
-          open=$(gh issue list --state open --search "in:title \"$title\"" --json number,title \
-                 --jq "map(select(.title == \"$title\"))[0].number // empty")
-          if [ -n "$open" ]; then
-            gh issue comment "$open" --body "$body"
-          else
-            gh issue create --title "$title" --body "$body"
-          fi
+        run: >-
+          python3 tools/nightly_issue.py --repo "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID"
+          --workflow "$WORKFLOW" --sha "$GITHUB_SHA" --server "$GITHUB_SERVER_URL" --needs "$NEEDS"

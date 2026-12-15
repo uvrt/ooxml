@@ -1,0 +1,61 @@
+﻿2026-12-12T17:08:36.3109497Z Current runner version: '2.338.2'
+2026-12-12T17:08:36.3136493Z ##[group]Runner Image Provisioner
+2026-12-12T17:08:36.3137422Z Hosted Compute Agent
+2026-12-12T17:29:01.2423800Z WARNING: Failed to find function "__sanitizer_set_death_callback".
+2026-12-12T17:29:01.2424241Z INFO: Running with entropic power schedule (0xFF, 100).
+2026-12-12T17:29:01.2424608Z INFO: Seed: 1741822383
+2026-12-12T17:29:01.2529752Z INFO: Loaded 1 modules   (14442 inline 8-bit counters): 14442 [0x56b750833f80, 0x56b7508377ea), 
+2026-12-12T17:29:01.2530842Z INFO: Loaded 1 PC tables (14442 PCs): 14442 [0x56b7508377f0,0x56b75086fe90), 
+2026-12-12T17:29:01.2531608Z INFO:        0 files found in /home/runner/work/_temp/corpus/opc_import
+2026-12-12T17:29:01.2532518Z INFO:       42 files found in /home/runner/work/_temp/seeds/package
+2026-12-12T17:29:01.2533354Z INFO: seed corpus: files: 42 min: 2645b max: 448109b total: 2253018b rss: 28Mb
+2026-12-12T17:29:01.3406265Z 
+2026-12-12T17:29:01.3407072Z thread '<unnamed>' (6547) panicked at fuzz_targets/opc_import.rs:23:9:
+2026-12-12T17:29:01.3407923Z ppt/theme/theme2.xml
+2026-12-12T17:29:01.3408796Z note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+2026-12-12T17:29:01.3409810Z ==6547== ERROR: libFuzzer: deadly signal
+2026-12-12T17:29:01.3410565Z NOTE: libFuzzer has rudimentary signal handlers.
+2026-12-12T17:29:01.3411985Z       Combine libFuzzer with AddressSanitizer or similar for better crash reports.
+2026-12-12T17:29:01.3413016Z SUMMARY: libFuzzer: deadly signal
+2026-12-12T17:29:01.3413566Z MS: 0 ; base unit: 0000000000000000000000000000000000000000
+2026-12-12T17:29:01.3414988Z artifact_prefix='/home/runner/work/_temp/crashes/opc_import/'; Test unit written to /home/runner/work/_temp/crashes/opc_import/crash-0002c7a4431574fd141c9397fb94c06ac3cfda9f
+2026-12-12T17:29:01.3416434Z stat::number_of_executed_units: 4
+2026-12-12T17:29:01.3416928Z stat::average_exec_per_sec:     0
+2026-12-12T17:29:01.3417411Z stat::new_units_added:          0
+2026-12-12T17:29:01.3417895Z stat::slowest_unit_time_sec:    0
+2026-12-12T17:29:01.3418378Z stat::peak_rss_mb:              31
+2026-12-12T17:29:01.3468146Z ##[error]opc_import failed
+2026-12-12T17:29:08.3534523Z #21578	REDUCE cov: 6689 ft: 16640 corp: 778/646Kb lim: 3955 exec/s: 3596 rss: 38Mb L: 574/3955 MS: 2 ChangeBinInt-EraseBytes-
+2026-12-12T17:29:08.3682957Z #21632	REDUCE cov: 6689 ft: 16640 corp: 778/646Kb lim: 3955 exec/s: 3090 rss: 38Mb L: 127/3955 MS: 4 PersAutoDict-EraseBytes-ShuffleBytes-EraseBytes- DE: "\"\000\000\000\000\000\000\000"-
+2026-12-12T17:29:08.3877525Z #21716	NEW    cov: 6689 ft: 16642 corp: 779/648Kb lim: 3955 exec/s: 3102 rss: 38Mb L: 1892/3955 MS: 4 ChangeByte-CopyPart-CMP-ChangeBit- DE: ")\000\000\000\000\000\000\000"-
+2026-12-12T17:29:08.3890253Z #21722	NEW    cov: 6690 ft: 16643 corp: 780/648Kb lim: 3955 exec/s: 3103 rss: 38Mb L: 328/3955 MS: 1 ChangeBit-
+2026-12-12T17:29:19.3801640Z Slowest unit: 10 s:
+2026-12-12T17:29:19.3803122Z artifact_prefix='/home/runner/work/_temp/crashes/metafile_draw/'; Test unit written to /home/runner/work/_temp/crashes/metafile_draw/slow-unit-88c39a17bbd0c64bee622ae0c67b794db826ca56
+2026-12-12T17:29:19.3806182Z #21771	NEW    cov: 6696 ft: 16691 corp: 781/651Kb lim: 3955 exec/s: 1209 rss: 365Mb L: 3069/3955 MS: 4 ChangeBinInt-InsertRepeatedBytes-EraseBytes-ChangeBinInt-
+2026-12-12T18:01:56.1600821Z INFO: Loaded 1 modules   (128279 inline 8-bit counters): 128279 [0x55f8deaab510, 0x55f8deacaa27), 
+2026-12-12T18:01:56.1601856Z INFO: Loaded 1 PC tables (128279 PCs): 128279 [0x55f8deacaa28,0x55f8decbfb98), 
+2026-12-12T18:01:56.1603226Z INFO:        0 files found in /home/runner/work/_temp/corpus/data_import
+2026-12-12T18:01:56.1604008Z INFO:       13 files found in /home/runner/work/_temp/seeds/data
+2026-12-12T18:01:56.1604780Z INFO: seed corpus: files: 13 min: 20b max: 203b total: 958b rss: 33Mb
+2026-12-12T18:01:56.2044715Z 
+2026-12-12T18:01:56.2045817Z thread '<unnamed>' (6904) panicked at fuzz_targets/data_import.rs:70:13:
+2026-12-12T18:01:56.2046619Z an expanded column is replaced
+2026-12-12T18:01:56.2047361Z note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+2026-12-12T18:01:56.2047998Z ==6904== ERROR: libFuzzer: deadly signal
+2026-12-12T18:01:56.2048605Z NOTE: libFuzzer has rudimentary signal handlers.
+2026-12-12T18:01:56.2049462Z       Combine libFuzzer with AddressSanitizer or similar for better crash reports.
+2026-12-12T18:01:56.2050316Z SUMMARY: libFuzzer: deadly signal
+2026-12-12T18:01:56.2050887Z MS: 0 ; base unit: 0000000000000000000000000000000000000000
+2026-12-12T18:01:56.2060261Z 0x0,0x69,0x64,0x2c,0x70,0x72,0x6f,0x70,0x73,0x2c,0x74,0x61,0x67,0x73,0x2c,0x6c,0x61,0x74,0x65,0x2c,0x62,0x6c,0x61,0x6e,0x6b,0xa,0x31,0x2c,0x22,0x7b,0x22,0x22,0x72,0x65,0x67,0x69,0x6f,0x6e,0x22,0x22,0x3a,0x20,0x22,0x22,0x77,0x65,0x73,0x74,0x22,0x22,0x2c,0x20,0x22,0x22,0x64,0x69,0x73,0x6b,0x22,0x22,0x3a,0x20,0x7b,0x22,0x22,0x67,0x62,0x22,0x22,0x3a,0x20,0x38,0x7d,0x7d,0x22,0x2c,0x22,0x5b,0x22,0x22,0x61,0x22,0x22,0x2c,0x20,0x5b,0x31,0x2c,0x20,0x32,0x5d,0x5d,0x22,0x2c,0x22,0x5b,0x31,0x5d,0x22,0x2c,0xa,0x32,0x2c,0x2c,0x22,0x20,0x5b,0x7b,0x22,0x22,0x6b,0x22,0x22,0x3a,0x20,0x31,0x2c,0x20,0x22,0x22,0x76,0x22,0x22,0x3a,0x20,0x5b,0x74,0x72,0x75,0x65,0x5d,0x7d,0x5d,0x22,0x2c,0x22,0x7b,0x22,0x22,0x78,0x22,0x22,0x3a,0x20,0x31,0x7d,0x22,0x2c,0xa,0x33,0x2c,0x22,0x7b,0x22,0x22,0x72,0x65,0x67,0x69,0x6f,0x6e,0x22,0x22,0x3a,0x20,0x6e,0x75,0x6c,0x6c,0x7d,0x22,0x2c,0x5b,0x5d,0x2c,0x74,0x65,0x78,0x74,0x2c,0xa,
+2026-12-12T18:01:56.2068652Z \000id,props,tags,late,blank\0121,\"{\"\"region\"\": \"\"west\"\", \"\"disk\"\": {\"\"gb\"\": 8}}\",\"[\"\"a\"\", [1, 2]]\",\"[1]\",\0122,,\" [{\"\"k\"\": 1, \"\"v\"\": [true]}]\",\"{\"\"x\"\": 1}\",\0123,\"{\"\"region\"\": null}\",[],text,\012
+2026-12-12T18:01:56.2070633Z artifact_prefix='/home/runner/work/_temp/crashes/data_import/'; Test unit written to /home/runner/work/_temp/crashes/data_import/crash-b6d091da7973b100f95a5c493351e9e9ba2d2741
+2026-12-12T18:01:56.2074265Z Base64: AGlkLHByb3BzLHRhZ3MsbGF0ZSxibGFuawoxLCJ7IiJyZWdpb24iIjogIiJ3ZXN0IiIsICIiZGlzayIiOiB7IiJnYiIiOiA4fX0iLCJbIiJhIiIsIFsxLCAyXV0iLCJbMV0iLAoyLCwiIFt7IiJrIiI6IDEsICIidiIiOiBbdHJ1ZV19XSIsInsiIngiIjogMX0iLAozLCJ7IiJyZWdpb24iIjogbnVsbH0iLFtdLHRleHQsCg==
+2026-12-12T18:01:56.2076957Z stat::number_of_executed_units: 13
+2026-12-12T18:01:56.2077421Z stat::average_exec_per_sec:     0
+2026-12-12T18:01:56.2077862Z stat::new_units_added:          0
+2026-12-12T18:01:56.2078312Z stat::slowest_unit_time_sec:    0
+2026-12-12T18:01:56.2078747Z stat::peak_rss_mb:              40
+2026-12-12T18:01:56.2091870Z ##[error]data_import failed
+2026-12-12T18:01:56.2097270Z ##[error]Process completed with exit code 1.
+2026-12-12T18:01:57.4410780Z Cleaning up orphan processes
+2026-12-12T18:01:57.4815927Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
