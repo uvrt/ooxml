@@ -15,15 +15,11 @@ fn data(name: &str) -> Value {
 }
 
 fn rows<'a>(doc: &'a Value, key: &str) -> &'a Vec<Value> {
-    doc[key]
-        .as_array()
-        .unwrap_or_else(|| panic!("no {key} list"))
+    doc[key].as_array().unwrap_or_else(|| panic!("no {key} list"))
 }
 
 fn text<'a>(row: &'a Value, key: &str) -> &'a str {
-    row[key]
-        .as_str()
-        .unwrap_or_else(|| panic!("{row}: no {key}"))
+    row[key].as_str().unwrap_or_else(|| panic!("{row}: no {key}"))
 }
 
 fn kind_name(kind: Kind) -> &'static str {
@@ -47,7 +43,10 @@ fn every_measured_code_is_classified_as_excel_showed_it() {
         let found = classify(code, None).map(|c| kind_name(c.kind));
         let date = matches!(kind, "date" | "time" | "datetime");
         if found != Some(kind) || is_date_code(Some(code), None) != date {
-            wrong.push(format!("{code:?}: Excel {kind} ({}), read {found:?}", text(row, "shown")));
+            wrong.push(format!(
+                "{code:?}: Excel {kind} ({}), read {found:?}",
+                text(row, "shown")
+            ));
         }
     }
     for row in rows(&doc, "sections") {
@@ -65,12 +64,7 @@ fn locale_of(given: &Value) -> Locale {
     if given.is_null() {
         return EN_US;
     }
-    let separator = |key: &str, default: char| {
-        given[key]
-            .as_str()
-            .and_then(|s| s.chars().next())
-            .unwrap_or(default)
-    };
+    let separator = |key: &str, default: char| given[key].as_str().and_then(|s| s.chars().next()).unwrap_or(default);
     Locale {
         decimal_separator: separator("decimal_separator", EN_US.decimal_separator),
         thousands_separator: separator("thousands_separator", EN_US.thousands_separator),
@@ -92,7 +86,10 @@ fn every_date_case_is_written_as_office_showed_it() {
         let locale = locale_of(&row["locale"]);
         let found = format_serial(serial, Some(code), &locale, false);
         if found.as_deref() != row["shown"].as_str() {
-            wrong.push(format!("{serial} {code:?} {}: Office {}, written {found:?}", locale.language, row["shown"]));
+            wrong.push(format!(
+                "{serial} {code:?} {}: Office {}, written {found:?}",
+                locale.language, row["shown"]
+            ));
         }
     }
     assert!(wrong.is_empty(), "{} cases differ:\n{}", wrong.len(), wrong.join("\n"));
