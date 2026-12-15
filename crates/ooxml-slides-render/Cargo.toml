@@ -22,6 +22,7 @@ ooxml-metafile.workspace = true
 ooxml-scene.workspace = true
 ooxml-slides.workspace = true
 ooxml-slides-layout.workspace = true
+ooxml-text.workspace = true
 
 [lints]
 workspace = true

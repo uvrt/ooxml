@@ -38,12 +38,13 @@ pub use slide_facts::slide_facts;
 const DECK_FACTS: [CheckInclude; 3] = [CheckInclude::Fit, CheckInclude::Collisions, CheckInclude::Validate];
 
 /// The facts the summary counts (0.1's count).
-const COUNTED: [&str; 6] = [
+const COUNTED: [&str; 7] = [
     "overflows",
     "collisions",
     "off_slide",
     "small_text",
     "chart_title_font",
+    "missing_glyphs",
     "missing_slides",
 ];
 

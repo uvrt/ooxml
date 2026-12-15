@@ -213,6 +213,8 @@ pub struct RunSources {
     pub east_asian: Option<Source>,
     /// The complex-script face.
     pub complex_script: Option<Source>,
+    /// The symbol face (`a:sym`).
+    pub symbol: Option<Source>,
     /// The colour.
     pub colour: Option<Source>,
     /// Bold.
@@ -509,6 +511,7 @@ fn run(
             latin,
             east_asian,
             complex_script,
+            symbol,
             colour,
             bold,
             italic,
@@ -541,6 +544,7 @@ fn run(
             m.alt_lang.as_deref(),
         ),
         font_family_cs: complex_script_name(at.fonts, m.complex_script.as_deref(), m.lang.as_deref()),
+        font_family_sym: typeface(at.fonts, m.symbol.as_deref()),
         bold: m.bold.unwrap_or(false),
         italic: m.italic.unwrap_or(false),
         underline,

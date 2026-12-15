@@ -67,6 +67,8 @@ pub struct RunProperties {
     pub east_asian: Option<String>,
     /// `a:cs@typeface`.
     pub complex_script: Option<String>,
+    /// `a:sym@typeface`: the face the run's private-use characters are drawn in.
+    pub symbol: Option<String>,
     /// The fill's colour (`hlink` for a hyperlink that states none).
     pub colour: Option<SourceColour>,
     /// A fill stated that is not one colour (`a:noFill`, `a:gradFill`, `a:blipFill`,

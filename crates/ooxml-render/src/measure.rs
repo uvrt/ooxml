@@ -9,11 +9,12 @@
 //! Must not: read a font file, or break lines (the text layout does).
 
 use ooxml_fonts::substitutes::family_key;
+use ooxml_fonts::symbols::{code_of, symbol_face};
 use ooxml_fonts::{
     covers, fallback_cluster, office_cut, office_metrics_for, office_own_face, script_advance, Fallback, FallbackOrder,
     FallbackScript, KerningSource, OfficeFace, ScriptAdvance, Slot,
 };
-use ooxml_text::script::{clusters, is_cjk};
+use ooxml_text::script::{clusters, is_cjk, is_private_use};
 use ooxml_text::{DrawingMeasure, Faces};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -113,11 +114,13 @@ impl TableMeasurer {
     }
 }
 
-/// A run's measured faces: its Latin and East Asian tables.
+/// A run's measured faces: its Latin, East Asian and symbol tables, and whether it names a
+/// symbol face.
 #[derive(Clone, Copy)]
 struct RunTables<'m> {
     latin: Option<&'m OfficeFace>,
     east_asian: Option<&'m OfficeFace>,
+    symbol: Option<Option<&'m OfficeFace>>,
 }
 
 impl TableMeasurer {
@@ -125,13 +128,18 @@ impl TableMeasurer {
         RunTables {
             latin: self.metrics(faces.latin),
             east_asian: self.metrics(faces.east_asian),
+            symbol: faces.symbol.map(|f| self.metrics(Some(f))),
         }
     }
 
-    /// The table `ch` is measured from where the fallback does not take it: the East Asian
-    /// face's for an East Asian character where the run has one, else the Latin face's.
+    /// The table `ch` is measured from where the fallback does not take it: the symbol
+    /// face's for a private-use character where the run names one (none where it has no
+    /// table: PowerPoint draws it in that face alone, symbol-font-sym-2026-12-15), the East
+    /// Asian face's for an East Asian character where the run has one, else the Latin face's.
     fn table_for<'m>(ch: char, run: RunTables<'m>) -> Option<&'m OfficeFace> {
-        if is_cjk(ch) && run.east_asian.is_some() {
+        if let Some(symbol) = run.symbol.filter(|_| is_private_use(ch)) {
+            symbol
+        } else if is_cjk(ch) && run.east_asian.is_some() {
             run.east_asian
         } else {
             run.latin
@@ -155,6 +163,10 @@ impl TableMeasurer {
         let order = self.glyph_fallback?;
         let script = fallback_cluster(cluster)?;
         let ch = cluster.chars().next()?;
+        if faces.symbol.is_some() && is_private_use(ch) {
+            // the run's symbol face draws it, or its missing glyph: no fallback
+            return None;
+        }
         let named = match script {
             FallbackScript::Emoji | FallbackScript::EmojiSequence | FallbackScript::EmojiFlag => {
                 // Windows draws emoji in Segoe UI Emoji in every face (emoji-probe.json)
@@ -213,8 +225,19 @@ impl TableMeasurer {
     }
 }
 
+/// `ch`'s advance in `face`'s table: a symbol face's private-use alias (U+F020-U+F0FF) at
+/// its code's, the code the table is measured under.
+fn table_advance(ch: char, face: &OfficeFace, bold: bool) -> Option<u32> {
+    face.advance(ch, bold).or_else(|| {
+        let code = char::from_u32(code_of(ch)?)?;
+        (code != ch && symbol_face(&face.name).is_some())
+            .then(|| face.advance(code, bold))
+            .flatten()
+    })
+}
+
 fn advance(ch: char, base: f64, face: &OfficeFace, bold: bool) -> f64 {
-    let width = face.advance(ch, bold).unwrap_or(match (is_cjk(ch), bold) {
+    let width = table_advance(ch, face, bold).unwrap_or(match (is_cjk(ch), bold) {
         (true, true) => face.bold_cjk_width,
         (true, false) => face.cjk_width,
         (false, true) => face.bold_default_width,
@@ -422,5 +445,26 @@ mod tests {
         assert_eq!(em(&powerpoint, "🇳🇱", face("Calibri")), 0.975);
         assert!((em(&powerpoint, "☀", face("Calibri")) - 0.84375).abs() < 0.002);
         assert!((em(&powerpoint, "ж", face("Bauhaus 93")) - 0.725).abs() < 0.002);
+    }
+
+    /// `powerpoint/observations/symbol-font.json`: a private-use character is measured in the
+    /// run's symbol face (`a:sym`) -- as the face would measure it as the run's Latin face --
+    /// and the run's other characters in its Latin face.
+    #[test]
+    fn a_private_use_character_is_measured_in_the_symbol_face() {
+        let powerpoint = TableMeasurer::for_rules(&POWERPOINT);
+        let face = |latin, symbol| Faces {
+            latin: Some(latin),
+            symbol,
+            ..Faces::default()
+        };
+        let sym = face("Calibri", Some("Wingdings 2"));
+        let width = |text: &str, faces| powerpoint.width(text, 18.0, false, faces);
+        let alone = width("\u{f098}", face("Wingdings 2", None));
+        // Wingdings 2's circle7 (code 0x98), 1825 of 2048 units in Office's copy
+        assert!((alone - 18.0 * PX_PER_PT * 1825.0 / 2048.0).abs() < 1e-9, "{alone}");
+        assert!((width("\u{f098}", sym) - alone).abs() < 1e-9);
+        assert!((width("\u{f098}", face("Calibri", None)) - alone).abs() > 0.5);
+        assert!((width("Ab", sym) - width("Ab", face("Calibri", None))).abs() < 1e-9);
     }
 }

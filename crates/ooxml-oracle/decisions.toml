@@ -335,6 +335,10 @@ id = "structured-problems-2026-11-25"
 reason = "one problems shape across the tools; the user's decision"
 
 [[decision]]
+id = "symbol-font-sym-2026-12-15"
+reason = "a run's private-use characters are drawn in its a:sym face and only there (its own missing glyph where it lacks one; an absent a:sym face a missing box; without a:sym the latin face, no fallback); other characters ignore a:sym (powerpoint/observations/symbol-font.json, probes/symbol_font_probe.py, Mac PowerPoint 16.106; Windows unmeasured); check missing_glyphs and render warnings list a private-use character its face lacks; production round 66 T2, main's r66-sym ruling"
+
+[[decision]]
 id = "table-style-def-2026-12-04"
 reason = "a new table takes the deck's tableStyles def, as PowerPoint gives one (observations/table-insert.json); 0.1 always took Medium Style 2 - Accent 1; used by ooxml-tools-slides add_table since its measurement, registered with its first known difference (T5e-1)"
 

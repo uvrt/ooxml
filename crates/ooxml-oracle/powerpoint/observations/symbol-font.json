@@ -1,0 +1,251 @@
+{
+ "_about": "symbol-font: one slide of 32 pt runs (Calibri theme), each case's run as CASES in crates/ooxml-oracle/powerpoint/probes/symbol_font_probe.py states it (latin face, a:sym face, text). 'cases': per case, each character PowerPoint's PDF export draws, with the face pdfium names for it. 'screen_png': the window captured at 100 % zoom (kept in the oracle folder), checked by eye against 'cases'. Regenerate with the probe.",
+ "decision": "symbol-font-sym-2026-12-15",
+ "powerpoint": "16.106",
+ "date": "2026-12-15",
+ "inputs": {
+  "w2-pua": {
+   "latin": "+mn-lt",
+   "sym": "Wingdings 2",
+   "text": "U+F098"
+  },
+  "w1-pua": {
+   "latin": "+mn-lt",
+   "sym": "Wingdings",
+   "text": "U+F0FC"
+  },
+  "symbol-pua": {
+   "latin": "+mn-lt",
+   "sym": "Symbol",
+   "text": "U+F061"
+  },
+  "webdings-pua": {
+   "latin": "+mn-lt",
+   "sym": "Webdings",
+   "text": "U+F06E"
+  },
+  "w2-ascii": {
+   "latin": "+mn-lt",
+   "sym": "Wingdings 2",
+   "text": "U+0041 U+0062"
+  },
+  "symbol-ascii": {
+   "latin": "+mn-lt",
+   "sym": "Symbol",
+   "text": "U+0061 U+0062"
+  },
+  "w2-mixed": {
+   "latin": "+mn-lt",
+   "sym": "Wingdings 2",
+   "text": "U+0041 U+F098 U+0062 U+2605"
+  },
+  "w2-latin1": {
+   "latin": "+mn-lt",
+   "sym": "Wingdings 2",
+   "text": "U+00E9 U+00FC"
+  },
+  "w2-pua-outside": {
+   "latin": "+mn-lt",
+   "sym": "Wingdings 2",
+   "text": "U+E001 U+F120"
+  },
+  "absent-sym": {
+   "latin": "+mn-lt",
+   "sym": "Nosuch Probe Symbols",
+   "text": "U+F098"
+  },
+  "no-sym": {
+   "latin": "+mn-lt",
+   "sym": null,
+   "text": "U+F098"
+  },
+  "latin-w1-sym-w2": {
+   "latin": "Wingdings",
+   "sym": "Wingdings 2",
+   "text": "U+F098"
+  },
+  "latin-w1-no-sym": {
+   "latin": "Wingdings",
+   "sym": null,
+   "text": "U+F098"
+  },
+  "w2-bare": {
+   "latin": "+mn-lt",
+   "sym": "Wingdings 2",
+   "text": "U+F098"
+  },
+  "sym-arial": {
+   "latin": "+mn-lt",
+   "sym": "Arial",
+   "text": "U+F098 U+0041"
+  },
+  "symbol-greek": {
+   "latin": "+mn-lt",
+   "sym": "Symbol",
+   "text": "U+03B1 U+2192"
+  },
+  "symbol-lacks": {
+   "latin": "+mn-lt",
+   "sym": "Symbol",
+   "text": "U+F098"
+  },
+  "absent-sym-latin-w1": {
+   "latin": "Wingdings",
+   "sym": "Nosuch Probe Symbols",
+   "text": "U+F098"
+  },
+  "latin-w1-sym-w2-ascii": {
+   "latin": "Wingdings",
+   "sym": "Wingdings 2",
+   "text": "U+004A"
+  },
+  "inherited-sym": {
+   "latin": "+mn-lt",
+   "sym": null,
+   "text": "U+F098"
+  },
+  "w2-symbol-cmap-codes": {
+   "latin": "+mn-lt",
+   "sym": "Wingdings 2",
+   "text": "U+0098 U+00A1"
+  }
+ },
+ "cases": {
+  "w2-pua": [
+   {
+    "char": "U+0098",
+    "face": "Wingdings2"
+   }
+  ],
+  "w1-pua": [
+   {
+    "char": "U+00FC",
+    "face": "Wingdings-Regular"
+   }
+  ],
+  "symbol-pua": [
+   {
+    "char": "U+0061",
+    "face": "SymbolMT"
+   }
+  ],
+  "webdings-pua": [
+   {
+    "char": "U+006E",
+    "face": "Webdings"
+   }
+  ],
+  "w2-ascii": [
+   {
+    "char": "U+0041",
+    "face": "Calibri"
+   },
+   {
+    "char": "U+0062",
+    "face": "Calibri"
+   }
+  ],
+  "symbol-ascii": [
+   {
+    "char": "U+0061",
+    "face": "Calibri"
+   },
+   {
+    "char": "U+0062",
+    "face": "Calibri"
+   }
+  ],
+  "w2-mixed": [
+   {
+    "char": "U+0041",
+    "face": "Calibri"
+   },
+   {
+    "char": "U+0098",
+    "face": "Wingdings2"
+   },
+   {
+    "char": "U+0062",
+    "face": "Calibri"
+   },
+   {
+    "char": "U+2605",
+    "face": "SegoeUISymbol"
+   }
+  ],
+  "w2-latin1": [
+   {
+    "char": "U+00E9",
+    "face": "Calibri"
+   },
+   {
+    "char": "U+00FC",
+    "face": "Calibri"
+   }
+  ],
+  "w2-pua-outside": [],
+  "absent-sym": [],
+  "no-sym": [],
+  "latin-w1-sym-w2": [
+   {
+    "char": "U+0098",
+    "face": "Wingdings2"
+   }
+  ],
+  "latin-w1-no-sym": [
+   {
+    "char": "U+0098",
+    "face": "Wingdings-Regular"
+   }
+  ],
+  "w2-bare": [
+   {
+    "char": "U+0098",
+    "face": "Wingdings2"
+   }
+  ],
+  "sym-arial": [
+   {
+    "char": "U+0041",
+    "face": "Calibri"
+   }
+  ],
+  "symbol-greek": [
+   {
+    "char": "U+03B1",
+    "face": "Calibri"
+   },
+   {
+    "char": "U+2192",
+    "face": "Calibri"
+   }
+  ],
+  "symbol-lacks": [],
+  "absent-sym-latin-w1": [],
+  "latin-w1-sym-w2-ascii": [
+   {
+    "char": "U+004A",
+    "face": "Wingdings-Regular"
+   }
+  ],
+  "inherited-sym": [
+   {
+    "char": "U+0098",
+    "face": "Wingdings2"
+   }
+  ],
+  "w2-symbol-cmap-codes": [
+   {
+    "char": "U+00A1",
+    "face": "Calibri"
+   }
+  ],
+  "table-cell": [
+   {
+    "char": "U+0098",
+    "face": "Wingdings2"
+   }
+  ]
+ },
+ "screen_png": "symbol-font-7e046ac7ccdbd2e3-window.png"
+}

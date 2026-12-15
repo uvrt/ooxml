@@ -685,4 +685,46 @@ pub(crate) mod tests {
         assert_eq!(output_size((960.0, 540.0), None, Some(1080.0)), (1920.0, 1080.0));
         assert_eq!(output_size((960.0, 540.0), Some(100.0), Some(100.0)), (100.0, 100.0));
     }
+
+    /// The sample's slide 1 as one text box whose run, Calibri with `a:sym` Wingdings 2, holds
+    /// `A`, U+F098 and `b`, drawn holding a copy of Wingdings 2 or not.
+    fn symbol_slide(held: bool) -> String {
+        let pua = '\u{f098}';
+        let xml = format!(
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:sp><p:nvSpPr><p:cNvPr id="2" name="Severity"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="914400" y="914400"/><a:ext cx="3657600" cy="914400"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="1800"><a:latin typeface="Calibri"/><a:sym typeface="Wingdings 2" charset="2"/></a:rPr><a:t>A{pua}b</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>"#
+        );
+        let package = Package::open(Arc::from(SAMPLE), &Limits::default())
+            .unwrap()
+            .with_bytes("ppt/slides/slide1.xml", Arc::from(xml.into_bytes()));
+        let deck = Deck::read(package).unwrap();
+        let mut fonts = SlideFonts::of_deck(&deck);
+        if held {
+            fonts
+                .families
+                .insert(ooxml_fonts::substitutes::family_key("Wingdings 2"));
+        }
+        let options = RenderOptions::at(Clock::from_unix(1_769_850_000));
+        render_slide(&deck, &deck.slides()[0], &fonts, &options)
+            .unwrap()
+            .unwrap()
+            .svg
+    }
+
+    /// `powerpoint/observations/symbol-font.json` (symbol-font-sym-2026-12-15): the run's
+    /// private-use character is drawn in its `a:sym` face alone -- where the drawing holds no
+    /// copy of it, as the Unicode it stands for (Wingdings 2's U+F098 is U+25CF) in the faces
+    /// that draw such symbols -- and its other characters in its Latin face.
+    #[test]
+    fn a_runs_private_use_character_is_drawn_in_its_symbol_face() {
+        let held = symbol_slide(true);
+        let at = held.find('\u{f098}').unwrap();
+        let span = &held[held[..at].rfind('<').unwrap()..at];
+        assert!(span.contains("Wingdings 2") && !span.contains("Calibri"), "{span}");
+        assert!(held.contains(">A<") && held.contains(">b<"), "{held}");
+        let absent = symbol_slide(false);
+        assert!(!absent.contains('\u{f098}'), "{absent}");
+        let at = absent.find('\u{25cf}').unwrap();
+        let span = &absent[absent[..at].rfind('<').unwrap()..at];
+        assert!(span.contains("Segoe UI Symbol") && !span.contains("Calibri"), "{span}");
+    }
 }

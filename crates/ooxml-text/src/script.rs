@@ -73,6 +73,14 @@ pub fn is_cjk(ch: char) -> bool {
         || (0x20000..=0x2A6DF).contains(&c)
 }
 
+/// Whether `ch` is in the Basic Multilingual Plane's private-use area (U+E000-U+F8FF): the
+/// characters PowerPoint draws in a run's symbol face (`a:sym`) and only there, its own
+/// missing glyph where the face lacks one (`powerpoint/observations/symbol-font.json`,
+/// symbol-font-sym-2026-12-15).
+pub fn is_private_use(ch: char) -> bool {
+    ('\u{E000}'..='\u{F8FF}').contains(&ch)
+}
+
 /// Whether kinsoku lets a line end between text ending in `last` and text starting with
 /// `first`.
 pub fn kinsoku_allows(last: Option<char>, first: Option<char>) -> bool {

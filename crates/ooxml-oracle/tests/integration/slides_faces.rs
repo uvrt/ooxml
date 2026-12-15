@@ -73,6 +73,7 @@ fn a_family_listed_without_its_data_measures_as_powerpoint_draws_it() {
                 latin: Some(face),
                 east_asian: None,
                 complex: None,
+                symbol: None,
             };
             // the measure answers CSS pixels
             let ours = measure.width(text, size, false, faces) * 0.75;

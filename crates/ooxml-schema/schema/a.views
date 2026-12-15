@@ -413,6 +413,7 @@ view RunProperties * | `a:rPr`, `a:defRPr`, `a:endParaRPr`: character formatting
   child latin TextFont latin
   child east_asian TextFont ea
   child complex_script TextFont cs
+  child symbol TextFont sym
   child hyperlink Hyperlink hlinkClick
   order = RUN_PROPERTIES
 view Hyperlink * | `a:hlinkClick`: a relationship and a tooltip.

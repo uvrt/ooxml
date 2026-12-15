@@ -1,0 +1,1 @@
+- `check` and `ppt_render` say when PowerPoint would draw an empty box for a private-use character (U+F0xx, a symbol font's code): `missing_glyphs` lists each shape or table cell, the character and the font that lacks it (the run's symbol font, else its latin font), and `ppt_render` warns about the same characters, so a wrong symbol no longer goes unnoticed (round 66, T2).

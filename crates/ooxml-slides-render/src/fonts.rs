@@ -13,6 +13,7 @@ use ooxml_fonts::{layered_tables, SourceTables, POWERPOINT_LOOKUP};
 use ooxml_render::{TableMeasurer, POWERPOINT};
 use ooxml_slides::Deck;
 use ooxml_slides_layout::faces::{deck_faces, FaceTables};
+use ooxml_text::script::is_private_use;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -66,7 +67,8 @@ impl SlideFonts {
     }
 }
 
-/// The families of `element`'s text and character bullets that name a symbol face.
+/// The families of `element`'s text (a run's symbol face where it holds private-use
+/// characters) and character bullets that name a symbol face.
 fn symbol_families(element: &Element, out: &mut Vec<String>) {
     match element {
         Element::Shape(s) => body_families(s.text.as_ref(), out),
@@ -102,6 +104,10 @@ fn body_families(body: Option<&TextBody>, out: &mut Vec<String>) {
         }
         for run in &paragraph.runs {
             note(run.properties.font_family.as_deref(), &run.text);
+            // its private-use characters are drawn in its symbol face (`a:sym`)
+            if run.text.chars().any(is_private_use) {
+                note(run.properties.font_family_sym.as_deref(), &run.text);
+            }
         }
     }
 }

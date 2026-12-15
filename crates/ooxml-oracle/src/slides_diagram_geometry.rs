@@ -215,6 +215,7 @@ fn compare(package: &Package, parts: DiagramParts) -> GeometryCompared {
             latin: latin.as_deref(),
             east_asian: east_asian.as_deref(),
             complex: complex.as_deref(),
+            symbol: None,
         },
     };
     let laid = geometry(&made, &data, parts.size, measuring);

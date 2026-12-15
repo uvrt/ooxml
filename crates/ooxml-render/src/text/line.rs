@@ -5,7 +5,8 @@
 //! whichever span comes first; a justified line's text after its last tab spread by SVG's
 //! `word-spacing` and `letter-spacing` as the layout says ([`Spread`]); a span in a face the
 //! drawing lacks drawn with each glyph at the layout's advance where the rules ask
-//! ([`GlyphPositions`]); a line's highlights.
+//! ([`GlyphPositions`]); a line's highlights; a run's private-use characters drawn in its
+//! symbol face ([`symbol_pieces`]).
 //!
 //! Must not: decide where a line breaks, where it stands or how tall it is (the layout,
 //! `ooxml_drawingml::layout`, does).
@@ -24,7 +25,7 @@ use ooxml_fonts::symbols::{symbol_face, translate, FALLBACK_FAMILIES};
 use ooxml_fonts::{font_family_value, office_cut, office_metrics_for, office_own_face};
 use ooxml_scene::factor;
 use ooxml_scene::markup::{Attr, Element, Op, Sep, Tag, Value};
-use ooxml_text::script::{clusters, is_cjk};
+use ooxml_text::script::{clusters, is_cjk, is_private_use};
 
 /// The shear PowerPoint gives an italic it has to fake, `dx/dy`.
 const SYNTHETIC_OBLIQUE_SHEAR: f64 = 0.33984;
@@ -590,6 +591,59 @@ pub struct LineContext<'a> {
     pub spread: Option<Spread>,
 }
 
+/// A run's properties for its private-use characters where it names a symbol face (`a:sym`):
+/// that face alone, as Latin face (so a symbol face the drawing has no copy of is drawn as the
+/// Unicode it stands for, [`mapped_symbol_face`]); `None` where it names none.
+fn symbol_properties(p: &RunProperties) -> Option<RunProperties> {
+    let face = p.font_family_sym.as_ref().filter(|f| !f.is_empty())?;
+    Some(RunProperties {
+        font_family: Some(face.clone()),
+        font_family_ea: None,
+        font_family_cs: None,
+        font_family_sym: None,
+        ..p.clone()
+    })
+}
+
+/// `text` (a run's, between tabs) as segments: where the run has `symbol` properties
+/// ([`symbol_properties`]), its private-use characters apart, in them -- PowerPoint draws them
+/// in the symbol face and nowhere else (symbol-font-sym-2026-12-15) -- and the rest in the
+/// run's own; else one segment.
+fn symbol_pieces<'a>(
+    text: &str,
+    own: &'a RunProperties,
+    symbol: Option<&'a RunProperties>,
+    out: &mut Vec<Option<Segment<'a>>>,
+) {
+    if text.is_empty() {
+        return;
+    }
+    let Some(symbol) = symbol.filter(|_| text.chars().any(is_private_use)) else {
+        out.push(Some(Segment {
+            text: text.to_owned(),
+            properties: own,
+        }));
+        return;
+    };
+    let mut start = 0;
+    let mut private = None;
+    for (at, ch) in text.char_indices() {
+        let this = is_private_use(ch);
+        if private.is_some_and(|p| p != this) {
+            out.push(Some(Segment {
+                text: text[start..at].to_owned(),
+                properties: if private == Some(true) { symbol } else { own },
+            }));
+            start = at;
+        }
+        private = Some(this);
+    }
+    out.push(Some(Segment {
+        text: text[start..].to_owned(),
+        properties: if private == Some(true) { symbol } else { own },
+    }));
+}
+
 /// One line's spans, starting a chunk at every tab and at a change of face.
 pub fn render_line(
     segments: &[Segment<'_>],
@@ -598,9 +652,10 @@ pub fn render_line(
     painter: &Painter<'_>,
     obliques: &mut Vec<Oblique>,
 ) -> Vec<Element> {
+    let symbols: Vec<Option<RunProperties>> = segments.iter().map(|s| symbol_properties(s.properties)).collect();
     let mut pieces: Vec<Option<Segment<'_>>> = Vec::new();
-    for s in segments {
-        if !s.text.contains('\t') {
+    for (s, symbol) in segments.iter().zip(&symbols) {
+        if s.text.is_empty() {
             pieces.push(Some(s.clone()));
             continue;
         }
@@ -608,12 +663,7 @@ pub fn render_line(
             if i > 0 {
                 pieces.push(None);
             }
-            if !part.is_empty() {
-                pieces.push(Some(Segment {
-                    text: part.to_owned(),
-                    ..s.clone()
-                }));
-            }
+            symbol_pieces(part, s.properties, symbol.as_ref(), &mut pieces);
         }
     }
     let honour_tabs = line.anchor == "start" && pieces.iter().any(Option::is_none);

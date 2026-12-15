@@ -148,6 +148,24 @@ def _sample_characters() -> list[str]:
 
 SAMPLE = _sample_characters()
 
+#: The symbol faces whose codes 0x80-0x9F are glyphs (Wingdings 2's 0x98 a filled circle, the
+#: code Insert Symbol writes as U+F098): sampled beside :data:`SAMPLE`, which leaves those
+#: control codes out of every other face (round 66, symbol-font-sym-2026-12-15).
+SYMBOL_FACES = frozenset({"Symbol", "Wingdings", "Wingdings 2", "Wingdings 3", "Webdings"})
+SYMBOL_CODES = [chr(c) for c in range(0x80, 0xA0)]
+
+
+def _family(font) -> str | None:
+    """The face's family name (``name`` ID 1, Windows' record first)."""
+    names = font["name"]
+    record = names.getName(1, 3, 1) or names.getName(1, 3, 0) or names.getName(1, 1, 0)
+    return record.toUnicode() if record is not None else None
+
+
+def _sample_for(font) -> list[str]:
+    """:data:`SAMPLE`, with :data:`SYMBOL_CODES` for a :data:`SYMBOL_FACES` face."""
+    return SAMPLE + SYMBOL_CODES if _family(font) in SYMBOL_FACES else SAMPLE
+
 #: The advance ``cjk_width`` stands for: every CJK character with no row of its own.
 #:
 #: A kanji, deliberately, not the hiragana this used to probe with.  Kana are enumerated
@@ -234,7 +252,7 @@ def _widths(font) -> tuple[int, dict[str, int], int]:
     hmtx = font["hmtx"]
 
     widths: dict[str, int] = {}
-    for char in SAMPLE:
+    for char in _sample_for(font):
         glyph = cmap.get(ord(char))
         if glyph is not None:
             widths[char] = hmtx[glyph][0]
