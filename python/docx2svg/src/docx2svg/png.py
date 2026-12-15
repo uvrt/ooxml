@@ -50,12 +50,10 @@ def svg_to_png(
     placeholders' labels use it).  ``font_dirs`` left out reads ``OOXML_FONT_DIRS``
     (``os.pathsep``-separated); an empty list means none.  ``backend``: ``"auto"`` or
     ``"resvg"``; another is refused."""
-    from ooxml_common.fonts.office import user_font_dirs
-
     if backend not in BACKENDS:
         raise ValueError(f"backend {backend!r}: SVG is drawn by the Rust core's resvg; give backend='auto' "
                          "(or 'resvg')")
-    dirs = [str(path) for path in user_font_dirs(font_dirs)]
+    dirs = rust.core().user_font_dirs(font_dirs)
     files = [str(path) for path in font_files or ()]
     raster = rust.page_raster(files, dirs, skip_system_fonts=skip_system_fonts,
                               sans_serif_family=sans_serif_family)
@@ -112,13 +110,12 @@ def outline_svg(svg: str, *, font_dirs: Sequence[str] | None = None, font_files:
     the SVG's own ``<defs>``.  Returns an :class:`ooxml_common.outlines.Outlined`: the SVG
     and the texts kept as text, with why.  ``font_dirs`` left out reads
     ``OOXML_FONT_DIRS``."""
-    from ooxml_common.fonts.office import user_font_dirs
     from ooxml_common.metafile import inline_metafile_images
     from ooxml_common.outlines import FontSetup, outline_text
 
     # A metafile drawn as SVG goes inline, as svg_to_png draws it: its text is outlined too.
     svg = inline_metafile_images(svg)
-    dirs = [str(path) for path in user_font_dirs(font_dirs)]
+    dirs = rust.core().user_font_dirs(font_dirs)
     files = [str(path) for path in font_files or ()]
     families = {"sans_serif_family": sans_serif_family} if sans_serif_family else None
     plan = drawing_plan(svg, files, dirs)

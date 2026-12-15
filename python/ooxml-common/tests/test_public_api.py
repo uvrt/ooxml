@@ -37,15 +37,6 @@ USED_BY: dict[str, dict[str, str]] = {
     "ooxml_common.fonts": {
         "bundle_dir": "docx-agent, ooxml-fonts",
     },
-    "ooxml_common.fonts.office": {
-        "FONT_DIRS_ENV": "docx-agent",
-        "WORD": "docx2svg",
-        "WORD_FONTS": "docx2svg",
-        "font_dirs": "docx2svg",
-        "system_font_dirs": "docx2svg",
-        "user_font_dirs": "docx-agent, docx2svg, ooxml-oracle, pptx-agent",
-        "with_subfolders": "docx2svg",
-    },
     "ooxml_common.fonts.rasterdb": {
         "file_stamps": "ooxml-edit",
         "load_order": "docx2svg",

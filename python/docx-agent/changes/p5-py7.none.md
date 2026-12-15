@@ -1,0 +1,1 @@
+The application's font folders now come from the Rust core (`ooxml_core.user_font_dirs`), not from ooxml-common. The folders and their order are the same. The only visible change: the warning for a folder on a slow file system is logged on `ooxml_core.fonts` (phase 5, Python inventory PR 7).

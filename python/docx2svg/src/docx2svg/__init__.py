@@ -184,12 +184,9 @@ def _read(source) -> bytes:
 
 def user_font_dirs(options: ConvertOptions | None = None) -> list[str]:
     """The application's font folders a conversion with ``options`` uses, as strings:
-    ``options.font_dirs``, else ``OOXML_FONT_DIRS``
-    (:func:`ooxml_common.fonts.office.user_font_dirs`) -- what :func:`convert_docx_to_png`
-    hands the rasteriser after the faces it names."""
-    from ooxml_common.fonts.office import user_font_dirs as _user
-
-    return [str(path) for path in _user((options or ConvertOptions()).font_dirs)]
+    ``options.font_dirs``, else ``OOXML_FONT_DIRS`` (``ooxml_core.user_font_dirs``) -- what
+    :func:`convert_docx_to_png` hands the rasteriser after the faces it names."""
+    return list(rust.core().user_font_dirs((options or ConvertOptions()).font_dirs))
 
 
 def glyph_sheet(glyphs: dict) -> str:

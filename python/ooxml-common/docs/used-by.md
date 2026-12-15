@@ -20,7 +20,6 @@ Each line is a module, then which siblings import what from it.
 - `ooxml_common.drawingml.preset_text_rects` -- ooxml-drawingml: `PRESET_TEXT_RECTS`
 - `ooxml_common.drawingml.presets` -- ooxml-drawingml: `PRESETS`
 - `ooxml_common.fonts` -- docx-agent, ooxml-fonts: `bundle_dir`
-- `ooxml_common.fonts.office` -- docx2svg: `WORD`, `WORD_FONTS`, `font_dirs`, `system_font_dirs`, `with_subfolders`; docx-agent: `FONT_DIRS_ENV`; docx-agent, docx2svg, ooxml-oracle, pptx-agent: `user_font_dirs`
 - `ooxml_common.fonts.rasterdb` -- ooxml-edit: `file_stamps`, `resvg_system_dirs`; docx2svg: `load_order`
 - `ooxml_common.fonts.sfnt` -- docx-agent: `relabel`
 - `ooxml_common.locales` -- docx-agent, docx2svg, ooxml-edit, ooxml-oracle: `EN_US`, `Locale`

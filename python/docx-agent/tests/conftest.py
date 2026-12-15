@@ -226,11 +226,10 @@ def _skip_if_the_host_laid_a_face_absent(session, doc) -> None:
     # of the session's font folders, the faces its coverage grades missing or substituted.
     import docx2svg
     from docx2svg import rust
-    from ooxml_common.fonts.office import user_font_dirs
 
     base = getattr(session, "session", session)
     given = getattr(base, "font_dirs", None)
-    dirs = [str(path) for path in user_font_dirs(list(given) if given else None)]
+    dirs = list(rust.core().user_font_dirs(list(given) if given else None))
     engine = rust.word_pages(docx2svg.ConvertOptions(font_dirs=dirs))
     _skip_if_laid_with_a_face_absent(engine.lay_out(base.save(doc).data))
 

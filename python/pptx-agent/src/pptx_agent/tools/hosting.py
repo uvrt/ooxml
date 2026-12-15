@@ -66,9 +66,9 @@ def deck_fonts(font_dirs: Any) -> list[str]:
     with (0.1's ``user_metrics``). An SVG picture's PNG fallback is drawn with them and then the
     font bundle (ooxml-core's own, ooxml-fonts), the system's fonts after them only without a
     bundle (pptx2svg's ``svg_to_png``)."""
-    from ooxml_common.fonts.office import user_font_dirs
+    from ooxml_edit.tools.hosted import user_font_dirs
 
-    return [str(path) for path in user_font_dirs(None if font_dirs is None else list(font_dirs))]
+    return user_font_dirs(None if font_dirs is None else list(font_dirs))
 
 
 #: The format's host with the default settings.

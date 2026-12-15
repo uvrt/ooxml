@@ -20,7 +20,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// The families (lowercased) Word lays out from its bundle's copy although an earlier
-/// folder has one (ooxml-common's `office.WORD.prefer_bundle`): the bullet line of a
+/// folder has one (measured against Word for Mac, [`crate::machine`]): the bullet line of a
 /// measured résumé is SymbolMT's 1.2251 em, not the system Symbol's 1.0.
 pub const WORD_PREFER_BUNDLE: [&str; 1] = ["symbol"];
 
