@@ -1,0 +1,1 @@
+Doc comments in ooxml-xml, ooxml-zip and ooxml-markdown now name ooxml-edit 0.1's Python as the frozen reference, since its modules are removed from the repository. No code changes (phase 5, Python inventory PR 3b).
