@@ -182,7 +182,7 @@ impl HostSession {
             Some(Own::Undo) => return self.undo(arguments, caller, going),
             Some(Own::ReadBatch) => return self.read_batch(&arguments, roles, caller),
             Some(Own::Batch) => return self.batch(&arguments, roles, caller, going),
-            Some(own) => {
+            Some(Own::Seam(own)) => {
                 let call = OwnCall {
                     own,
                     arguments: &arguments,
@@ -192,6 +192,14 @@ impl HostSession {
                     date: going.date.as_deref(),
                 };
                 return self.host.own.run(&call);
+            }
+            Some(Own::Data) => {
+                // run before the acceptance, above: a data tool takes its arguments itself
+                debug_assert!(false, "a data tool reached the host's acceptance");
+                return ToolResult::failed(ToolError::internal(
+                    format!("{} is a data tool, run before the host's acceptance", entry.name()),
+                    "call",
+                ));
             }
             None => {}
         }

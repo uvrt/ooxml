@@ -11,7 +11,7 @@
 //! (`ooxml_slides::slide_list`), or change the deck but through the call's editor.
 
 use crate::args::{AddSlide, ManageSlides, ManageSlidesAction};
-use crate::call::{not_supported, DeckCall};
+use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
 use crate::place::layout_again;
 use crate::read::describe::slide_content_area;
@@ -428,17 +428,6 @@ fn managed(args: &ManageSlides, call: &DeckCall<'_>) -> Result<Done<Value>, Tool
     let action = args.action;
     if action == ManageSlidesAction::FindByTitle {
         return find_by_title(args, deck);
-    }
-    if !matches!(
-        action,
-        ManageSlidesAction::Duplicate
-            | ManageSlidesAction::Move
-            | ManageSlidesAction::Delete
-            | ManageSlidesAction::DeleteEmptyPlaceholders
-            | ManageSlidesAction::SetLayout
-            | ManageSlidesAction::Import
-    ) {
-        return Err(not_supported(call));
     }
     let Some(slide) = args.slide.as_deref() else {
         let name = ooxml_tools::ArgEnum::as_str(action);

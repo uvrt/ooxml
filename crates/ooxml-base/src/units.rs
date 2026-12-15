@@ -4,8 +4,8 @@
 //! Must not: round silently. A conversion that is not exact returns
 //! [`BaseError::Inexact`]; no floating point enters a value here.
 //!
-//! Refactored from the prototype's `crates/core/src/units.rs` (which stays as it is until
-//! P1/P2 replace it): the same arithmetic, with checked results instead of panics.
+//! The prototype's arithmetic (its `units.rs`, since retired), with checked results instead
+//! of panics.
 
 use crate::BaseError;
 use num_integer::Integer;

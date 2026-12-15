@@ -1,5 +1,5 @@
 """S10 (review): ``edit_chart`` behaves the same in a Word document and a deck (SmartArt's
-``edit_smartart`` is out of the Word tools until its port).  The table (``chart_cases``) is run
+``edit_smartart`` is withdrawn from the Word tools).  The table (``chart_cases``) is run
 here through this package's tools: the same calls, the same results, but for the chart's name
 in a result (here ``id``)."""
 

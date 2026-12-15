@@ -1,7 +1,7 @@
 [package]
 name = "ooxml-tools-sheets"
 version = "0.1.0"
-description = "Excel's tools: xlsx-agent's definitions in Rust, each handler refusing until its port"
+description = "Excel's tools: xlsx-agent's definitions and their handlers in Rust"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true

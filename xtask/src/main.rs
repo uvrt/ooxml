@@ -160,35 +160,31 @@ mod tests {
             ("zip", Place::Layer(0, 1)),
             ("opc", Place::Layer(1, 0)),
             ("oracle", Place::TestSupport),
-            ("proto", Place::Prototype),
         ];
         let edge = |from: &str, to: &str, dev| Edge {
             from: from.into(),
             to: to.into(),
             dev,
         };
-        let crates: Vec<String> = ["base", "xml", "zip", "opc", "oracle", "proto", "new"]
+        let crates: Vec<String> = ["base", "xml", "zip", "opc", "oracle", "new"]
             .map(String::from)
             .to_vec();
         let edges = [
             edge("xml", "base", false),   // down: fine
             edge("opc", "xml", false),    // down: fine
-            edge("proto", "opc", false),  // a prototype may use the new crates
             edge("oracle", "opc", false), // test support may use anything
             edge("opc", "oracle", true),  // tests may use test support
             edge("xml", "zip", false),    // sideways
             edge("base", "opc", false),   // upward
-            edge("opc", "proto", false),  // into a prototype
             edge("opc", "oracle", false), // test support outside tests
         ];
         let found = problems(&crates, &edges, &map, &[]);
-        assert_eq!(found.len(), 5, "{found:#?}");
+        assert_eq!(found.len(), 4, "{found:#?}");
         assert!(found[0].starts_with("new is not in the layer map"));
         assert!(found[1].starts_with("xml -> zip: sideways"));
         assert!(found[2].starts_with("base -> opc: upward"));
-        assert!(found[3].starts_with("opc -> proto: into a prototype"));
-        assert!(found[4].starts_with("opc -> oracle: into test support"));
-        assert!(problems(&crates, &edges[5..6], &map, &[("xml", "zip")]).len() == 1);
+        assert!(found[3].starts_with("opc -> oracle: into test support"));
+        assert!(problems(&crates, &edges[4..5], &map, &[("xml", "zip")]).len() == 1);
         // only "new"
     }
 }

@@ -24,6 +24,23 @@ use std::collections::BTreeMap;
 /// `new_document` and `read_batch`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Own {
+    /// A session tool run through the host's seam ([`crate::SessionTools`]).
+    Seam(Seamed),
+    /// Undo or redo a document's latest steps (the session's).
+    Undo,
+    /// Changing calls as one step.
+    Batch,
+    /// Reading calls, each answered as alone.
+    ReadBatch,
+    /// A data tool (`ooxml-tools-data`: `data_open`, `data_query`...), run on the session's
+    /// exports, offered only when the host has a data directory.
+    Data,
+}
+
+/// A session tool the host runs through its seam ([`crate::SessionTools`]); the other own
+/// tools ([`Own`]) the host's pipeline runs itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Seamed {
     /// Open an input blob as a document.
     OpenDocument,
     /// Make a new document (by its format).
@@ -32,17 +49,8 @@ pub enum Own {
     CloseDocument,
     /// Read a text blob a page at a time.
     ReadBlob,
-    /// Undo or redo a document's latest steps (the session's).
-    Undo,
-    /// Changing calls as one step (design section 4: lane D2).
-    Batch,
-    /// Reading calls, each answered as alone.
-    ReadBatch,
     /// Search the application's asset catalogue (a format's: `word_find_asset`).
     FindAsset,
-    /// A data tool (`ooxml-tools-data`: `data_open`, `data_query`...), run on the session's
-    /// exports, offered only when the host has a data directory.
-    Data,
 }
 
 /// One tool of the catalogue.

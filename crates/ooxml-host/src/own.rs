@@ -2,15 +2,15 @@
 //! their schemas as today's, so one acceptance takes their calls), and the seam the host
 //! runs the session tools through ([`SessionTools`]): `open_document`, `new_document`,
 //! `close_document` and `read_blob` are run by an implementation the host is made with
-//! ([`crate::HostTools`]); `batch` the host runs itself (`crate::batch`). [`NotYet`] refuses
-//! a tool with the way out until its port.
+//! ([`crate::HostTools`]); `undo`, `batch`, `read_batch` and the data tools the host's
+//! pipeline runs itself, never through the seam.
 //!
 //! Must not: run a format's tool, or change the session's stores but through the
 //! [`HostSession`] the seam is handed.
 
-use crate::catalogue::Own;
+use crate::catalogue::{Own, Seamed};
 use crate::session::HostSession;
-use ooxml_tools::{ArgEnum, Refusal, ToolArgs, ToolError, ToolResult, TryCall, WayOut};
+use ooxml_tools::{ArgEnum, ToolArgs, ToolResult, TryCall};
 use serde_json::{Map, Value};
 
 /// The kinds a new document may be.
@@ -126,7 +126,7 @@ pub struct Batch {
 /// meant, the session, and the call that would be made again.
 pub struct OwnCall<'a> {
     /// The tool.
-    pub own: Own,
+    pub own: Seamed,
     /// Its arguments, taken as meant.
     pub arguments: &'a Map<String, Value>,
     /// The session the call runs in.
@@ -146,33 +146,14 @@ pub trait SessionTools: Send + Sync {
     fn run(&self, call: &OwnCall<'_>) -> ToolResult<Value>;
 }
 
-/// A session tool before its port: refused as not supported yet, with
-/// the call that would work in the Python host.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct NotYet;
-
-impl SessionTools for NotYet {
-    fn run(&self, call: &OwnCall<'_>) -> ToolResult<Value> {
-        let name = &call.retry.tool;
-        ToolResult::failed(
-            ToolError::refusal(
-                Refusal::Refused,
-                format!("{name} is not supported in the Rust host yet; the application runs it"),
-                WayOut::call(call.retry.clone()),
-            )
-            .with_detail("not_supported", Value::from(format!("{name} (Rust host)"))),
-        )
-    }
-}
-
 /// The specs of the host's own tools the seam runs, each with its kind.
 #[must_use]
 pub fn specs() -> Vec<(Own, ooxml_tools::ToolSpec)> {
     vec![
-        (Own::NewDocument, NewDocument::spec()),
-        (Own::OpenDocument, OpenDocument::spec()),
-        (Own::CloseDocument, CloseDocument::spec()),
+        (Own::Seam(Seamed::NewDocument), NewDocument::spec()),
+        (Own::Seam(Seamed::OpenDocument), OpenDocument::spec()),
+        (Own::Seam(Seamed::CloseDocument), CloseDocument::spec()),
         (Own::Batch, Batch::spec()),
-        (Own::ReadBlob, ReadBlob::spec()),
+        (Own::Seam(Seamed::ReadBlob), ReadBlob::spec()),
     ]
 }

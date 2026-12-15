@@ -1,2 +1,2 @@
-# The prototype's code was written with long lines; 120 keeps most of it as it was.
+# Lines of up to 120 characters.
 max_width = 120

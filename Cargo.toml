@@ -173,8 +173,7 @@ jpeg-decoder = { version = "=0.3.2", default-features = false }
 image-webp = "=0.2.4"
 
 # The architecture's standards (docs/architecture/README.md, section 2), for every crate that
-# says `[lints] workspace = true` -- the new crates; the prototype crates (core, word, python)
-# keep their own until they are replaced.  Tests may unwrap (clippy.toml).
+# says `[lints] workspace = true` (every crate).  Tests may unwrap (clippy.toml).
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"
