@@ -19,8 +19,18 @@ const SLIDE2: &str = "ppt/slides/slide2.xml";
 const SLIDE3: &str = "ppt/slides/slide3.xml";
 const MASTER: &str = "ppt/slideMasters/slideMaster1.xml";
 
+/// The made-up deck with a second master (a copy of the first, with copies of its first two
+/// layouts), slide 3 on it with Hide Background Graphics on, and layout 1 green: made by
+/// `two_masters` of `crates/ooxml-oracle/powerpoint/probes/apply_to_all_probe.py` from
+/// `background.pptx`.
+const TWO_MASTERS: &[u8] = include_bytes!("../background-two-masters.pptx");
+
 fn deck() -> (Deck, Package) {
-    let package = Package::open(Arc::from(DECK), &Limits::default()).unwrap();
+    deck_of(DECK)
+}
+
+fn deck_of(data: &[u8]) -> (Deck, Package) {
+    let package = Package::open(Arc::from(data), &Limits::default()).unwrap();
     (Deck::read(package.clone()).unwrap(), package)
 }
 
@@ -38,7 +48,11 @@ fn first_layout() -> (String, String) {
 
 /// `items` run: the reply and the parts written, or the refusal.
 fn run_with(items: Value, image: bool) -> Result<(Value, Vec<(String, Content)>), ooxml_tools::ToolError> {
-    let (deck, package) = deck();
+    run_on(DECK, items, image)
+}
+
+fn run_on(data: &[u8], items: Value, image: bool) -> Result<(Value, Vec<(String, Content)>), ooxml_tools::ToolError> {
+    let (deck, package) = deck_of(data);
     let arguments = json!({"doc": "d1", "items": items});
     let (args, _) = SetShape::accept(arguments.clone(), Some("pptx")).unwrap();
     let images: Vec<Option<Arc<[u8]>>> = args
@@ -292,4 +306,117 @@ fn the_view_draws_each_background_as_set() {
     // following the master again
     let after = drawn(json!([{"target": master, "fill": "00FF00"}, {"target": "258", "fill": "inherit"}]));
     assert_eq!(after, vec!["00FF00", "other", "00FF00"]);
+}
+
+/// Apply to All, as measured (observation slide-background-apply-all-powerpoint-2026-12-15).
+mod all {
+    use super::*;
+
+    const MASTER2: &str = "ppt/slideMasters/slideMaster2.xml";
+    const LAYOUT1: &str = "ppt/slideLayouts/slideLayout1.xml";
+
+    fn masters(data: &[u8]) -> Vec<String> {
+        let (deck, _) = deck_of(data);
+        crate::text::templates(&deck)
+            .into_iter()
+            .filter(|(k, _)| k.starts_with('M'))
+            .map(|(k, _)| k)
+            .collect()
+    }
+
+    fn xml(parts: &[(String, Content)], part: &str) -> String {
+        let Some((_, Content::Tree(tree))) = parts.iter().find(|(p, _)| p == part) else {
+            panic!("{part} not written");
+        };
+        String::from_utf8(tree.write()).unwrap()
+    }
+
+    #[test]
+    fn every_master_takes_the_fill_and_every_layout_and_slide_follows() {
+        let master = masters(DECK).remove(0);
+        let (out, parts) = run(json!([{"target": "all", "fill": "accent2"}])).unwrap();
+        assert_eq!(
+            bg(&parts, MASTER),
+            r#"<p:bg><p:bgPr><a:solidFill><a:schemeClr val="accent2"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>"#
+        );
+        assert_eq!(bg(&parts, SLIDE2), "");
+        assert_eq!(bg(&parts, SLIDE3), "");
+        assert_eq!(
+            out["changed"],
+            json!([format!("{master} background"), "257 background", "258 background"])
+        );
+        assert_eq!(out["warnings"], json!([]));
+        // the picture the second slide's background was goes with it
+        assert!(parts
+            .iter()
+            .any(|(p, c)| p == "ppt/media/image1.png" && matches!(c, Content::Removed)));
+        let after = drawn(json!([{"target": "all", "fill": "FF0000"}]));
+        assert_eq!(after, vec!["FF0000", "FF0000", "FF0000"]);
+    }
+
+    #[test]
+    fn none_is_a_no_fill_on_the_master_without_a_note() {
+        let (out, parts) = run(json!([{"target": "all", "fill": "none"}])).unwrap();
+        assert_eq!(
+            bg(&parts, MASTER),
+            "<p:bg><p:bgPr><a:noFill/><a:effectLst/></p:bgPr></p:bg>"
+        );
+        assert_eq!(bg(&parts, SLIDE3), "");
+        assert_eq!(out["warnings"], json!([]));
+    }
+
+    #[test]
+    fn inherit_leaves_the_master_and_takes_every_own_background_away() {
+        let (out, parts) = run(json!([{"target": "all", "fill": "inherit"}])).unwrap();
+        assert_eq!(out["changed"], json!(["257 background", "258 background"]));
+        assert!(parts.iter().all(|(p, _)| p != MASTER));
+        assert_eq!(bg(&parts, SLIDE2), "");
+        assert_eq!(bg(&parts, SLIDE3), "");
+    }
+
+    #[test]
+    fn a_gradient_is_the_masters_as_stated() {
+        let (_, parts) = run(json!([{"target": "ALL", "gradient": {"stops": [
+            {"position": 0, "color": "accent1"}, {"position": 100, "color": "bg1"}]}}]))
+        .unwrap();
+        assert!(bg(&parts, MASTER).starts_with("<p:bg><p:bgPr><a:gradFill"));
+        assert_eq!(bg(&parts, SLIDE3), "");
+    }
+
+    #[test]
+    fn every_master_of_two_and_hide_background_graphics_kept() {
+        let keys = masters(TWO_MASTERS);
+        assert_eq!(keys.len(), 2);
+        let (out, parts) = run_on(TWO_MASTERS, json!([{"target": "all", "fill": "FF0000"}]), false).unwrap();
+        let red = r#"<p:bg><p:bgPr><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>"#;
+        assert_eq!(bg(&parts, MASTER), red);
+        assert_eq!(bg(&parts, MASTER2), red);
+        assert_eq!(bg(&parts, LAYOUT1), "");
+        assert_eq!(bg(&parts, SLIDE3), "");
+        // slide 3 hides its master's graphics still (main's p5-c1all ruling)
+        assert!(xml(&parts, SLIDE3).contains(r#"showMasterSp="0""#));
+        let changed = out["changed"].as_array().unwrap();
+        for key in &keys {
+            assert!(changed.contains(&json!(format!("{key} background"))), "{changed:?}");
+        }
+    }
+
+    #[test]
+    fn the_same_again_is_one_note() {
+        let (out, _) = run(json!([
+            {"target": "all", "fill": "FF0000"},
+            {"target": "all", "fill": "FF0000"}
+        ]))
+        .unwrap();
+        assert_eq!(
+            out["warnings"],
+            json!(["every background is that already (all): nothing changed"])
+        );
+    }
+
+    #[test]
+    fn other_fields_are_refused_as_for_one_sheet() {
+        let refused = run(json!([{"target": "all", "fill": "FF0000", "x": 10}])).unwrap_err();
+        assert_eq!(refused.field(), Some("items[0].x"));
+    }
 }

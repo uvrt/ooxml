@@ -31,7 +31,7 @@ pub struct SetShapeGradient {
 #[allow(missing_docs)]
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
 pub struct SetShapeItem {
-    /// Shape, e.g. 256.5 or $ref. A slide (256), layout (L2) or master (M0) sets its background: fill or gradient only.
+    /// Shape, e.g. 256.5 or $ref. A slide (256), layout (L2), master (M0) or all (Apply to All; graphics kept) sets its background: fill or gradient only.
     #[arg(refs)]
     pub target: String,
     #[arg(minimum = -10000, maximum = 10000)]
