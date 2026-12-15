@@ -51,6 +51,8 @@ pub(crate) fn grade_row(family: &str, grade: &ooxml_fonts::Grade) -> GradeRow {
                 SubstitutionKind::Named => "named",
                 SubstitutionKind::Default => "default",
                 SubstitutionKind::Generic => "generic",
+                SubstitutionKind::AltName => "alt_name",
+                SubstitutionKind::WordDefault => "word_default",
             }),
             s.class.map(ooxml_fonts::FaceClass::name),
         ),

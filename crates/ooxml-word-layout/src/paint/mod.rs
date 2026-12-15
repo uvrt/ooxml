@@ -28,6 +28,7 @@ mod positions;
 mod separators;
 mod spans;
 pub mod svg;
+pub mod symbol_text;
 mod tables;
 pub mod text_box;
 
@@ -272,6 +273,14 @@ pub trait FaceNames: Send + Sync {
     /// How the SVG names `family` in `bold` and `italic`; `None` where the document's name
     /// and style already reach the face.
     fn drawing_name(&self, family: &str, bold: bool, italic: bool) -> Option<DrawingName>;
+
+    /// Whether the face the drawing has for `family` in `bold` and `italic` draws `ch`:
+    /// `false` where the drawing has no copy of the face (a symbol face laid out from its
+    /// recorded advances) or its copy lacks the character. By default every face draws
+    /// every character (the document's names reach the viewer's faces).
+    fn draws(&self, _family: &str, _bold: bool, _italic: bool, _ch: char) -> bool {
+        true
+    }
 }
 
 /// Every face named as the document names it.

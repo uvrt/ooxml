@@ -1,0 +1,593 @@
+{
+ "probe": "missing_face_probe.py",
+ "absent": [
+  "Zorvane Quill",
+  "Brennol Sans",
+  "Tessaly Grotesk"
+ ],
+ "cases": {
+  "family_script": {
+   "faces": {
+    "Calibri": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "family_script_bare": {
+   "faces": {
+    "Calibri": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "family_roman": {
+   "faces": {
+    "Cambria": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Cambria",
+    "same": true
+   },
+   "baselines": [
+    756.72,
+    727.92
+   ]
+  },
+  "family_roman_bare": {
+   "faces": {
+    "Cambria": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Cambria",
+    "same": true
+   },
+   "baselines": [
+    756.72,
+    727.92
+   ]
+  },
+  "family_swiss": {
+   "faces": {
+    "Calibri": 62
+   },
+   "note": "",
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "family_swiss_bare": {
+   "faces": {
+    "Calibri": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "family_modern": {
+   "faces": {
+    "Calibri": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "family_modern_bare": {
+   "faces": {
+    "Calibri": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "family_decorative": {
+   "faces": {
+    "Calibri": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "family_decorative_bare": {
+   "faces": {
+    "Calibri": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "family_auto": {
+   "faces": {
+    "Calibri": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "family_auto_bare": {
+   "faces": {
+    "Calibri": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "swiss_fixed": {
+   "faces": {
+    "Calibri": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "modern_fixed": {
+   "faces": {
+    "Calibri": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "no_entry": {
+   "faces": {
+    "Cambria": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Cambria",
+    "same": true
+   },
+   "baselines": [
+    756.72,
+    727.92
+   ]
+  },
+  "no_entry_sans_name": {
+   "faces": {
+    "Cambria": 62
+   },
+   "note": "",
+   "baselines": [
+    756.72,
+    727.92
+   ]
+  },
+  "no_entry_mono_name": {
+   "faces": {
+    "Cambria": 62
+   },
+   "note": "",
+   "baselines": [
+    756.72,
+    727.92
+   ]
+  },
+  "roman_fixed": {
+   "faces": {
+    "Cambria": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Cambria",
+    "same": true
+   },
+   "baselines": [
+    756.72,
+    727.92
+   ]
+  },
+  "roman_defaults_georgia": {
+   "faces": {
+    "Cambria": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Cambria",
+    "same": true
+   },
+   "baselines": [
+    756.72,
+    727.92
+   ]
+  },
+  "symbol_charset": {
+   "faces": {},
+   "note": "",
+   "baselines": []
+  },
+  "alt_installed": {
+   "faces": {
+    "Georgia": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Georgia",
+    "same": true
+   },
+   "baselines": [
+    757.2,
+    728.88
+   ]
+  },
+  "alt_absent": {
+   "faces": {
+    "Calibri": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "cell": {
+   "faces": {
+    "Calibri": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    756.24,
+    739.2
+   ]
+  },
+  "cell_bullet": {
+   "faces": {
+    "SymbolMT": 2,
+    "Calibri": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    755.52,
+    737.76
+   ]
+  },
+  "body_bullet": {
+   "faces": {
+    "SymbolMT": 2,
+    "Calibri": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    755.76,
+    735.36
+   ]
+  },
+  "bold": {
+   "faces": {
+    "Calibri-Bold": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "italic": {
+   "faces": {
+    "Calibri-Italic": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "defaults_georgia": {
+   "faces": {
+    "Calibri": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "defaults_courier": {
+   "faces": {
+    "Calibri": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "theme_cambria": {
+   "faces": {
+    "Calibri": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "theme_cambria_roman": {
+   "faces": {
+    "Cambria": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Cambria",
+    "same": true
+   },
+   "baselines": [
+    756.72,
+    727.92
+   ]
+  },
+  "normal_verdana": {
+   "faces": {
+    "Calibri": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "pstyle_arial": {
+   "faces": {
+    "Calibri": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "cstyle_absent": {
+   "faces": {
+    "Calibri": 62
+   },
+   "note": "",
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "defaults_absent": {
+   "faces": {
+    "Calibri": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "defaults_absent_only": {
+   "faces": {
+    "Calibri": 62
+   },
+   "note": "",
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "defaults_absent_roman": {
+   "faces": {
+    "Cambria": 62
+   },
+   "note": "",
+   "baselines": [
+    756.72,
+    727.92
+   ]
+  },
+  "theme_absent": {
+   "faces": {
+    "Calibri": 62
+   },
+   "note": "",
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "theme_absent_run_absent": {
+   "faces": {
+    "Calibri": 62
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "east_asian": {
+   "faces": {
+    "MS-Mincho": 16
+   },
+   "note": "",
+   "baselines": [
+    755.76,
+    724.8
+   ]
+  },
+  "east_asian_defaults_gothic": {
+   "faces": {
+    "MS-Mincho": 16
+   },
+   "note": "",
+   "baselines": [
+    755.76,
+    724.8
+   ]
+  },
+  "east_asian_latin_text": {
+   "faces": {
+    "MS-Mincho": 16
+   },
+   "note": "",
+   "baselines": [
+    755.76,
+    724.8
+   ]
+  },
+  "complex": {
+   "faces": {
+    "Calibri": 24
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "complex_theme_cs": {
+   "faces": {
+    "Calibri": 24
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  },
+  "complex_defaults_tahoma": {
+   "faces": {
+    "Calibri": 24
+   },
+   "note": "",
+   "twin": {
+    "family": "Calibri",
+    "same": true
+   },
+   "baselines": [
+    756.48,
+    726.72
+   ]
+  }
+ }
+}

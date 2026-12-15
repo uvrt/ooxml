@@ -71,9 +71,12 @@ fidelity is measured against Word's own faces. `ConvertOptions(substitute_fonts=
 open faces for the other three were measured and don't match. Gelasio is said to match
 Georgia, but it hasn't been measured here, so it isn't used. Such a face is laid out with
 the face PowerPoint rendering uses for it (pptx2svg's rule, shared: Carlito for Calibri
-Light and Aptos, Caladea for Cambria), or that face's Office original (Calibri for Carlito),
-else with the first installed face of its class (sans-serif, serif or monospace, from the
-document's font table or the face's name) -- reported as *approximate*, naming both faces.
+Light and Aptos, Caladea for Cambria), or that face's Office original (Calibri for Carlito).
+A face Office does not know is laid out as Word lays it out: in the installed face its font
+table entry names as `w:altName`, else in Calibri, or Cambria where the font table calls it
+roman or does not list it (measured in Word for Mac), each through its own substitute
+(Carlito, Caladea); else with the first installed face of its class (sans-serif, serif or
+monospace) -- reported, naming both faces.
 A character a face lacks is measured in another face (`font-glyph-fallback`). You can name
 a substitute yourself, e.g.
 `ConvertOptions(font_substitutes={"Cambria": "Caladea"})`. It is used and reported as

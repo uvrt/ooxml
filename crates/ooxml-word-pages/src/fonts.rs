@@ -130,6 +130,12 @@ impl FaceNames for Names {
     fn drawing_name(&self, family: &str, bold: bool, italic: bool) -> Option<DrawingName> {
         self.0.drawing_name(family, bold, italic)
     }
+
+    fn draws(&self, family: &str, bold: bool, italic: bool, ch: char) -> bool {
+        self.0
+            .drawing_face(family, bold, italic)
+            .is_some_and(|face| face.advance(ch).is_some())
+    }
 }
 
 impl Inks for Names {
@@ -144,7 +150,7 @@ impl Inks for Names {
 /// (`font_table_classes`, `embedded_faces`).
 const FONT_TABLE: &str = "word/fontTable.xml";
 
-/// `word/fontTable.xml`'s `w:family` and `w:pitch` per face, by its name lowercased
+/// `word/fontTable.xml`'s `w:family`, `w:pitch` and `w:altName` per face, by its name lowercased
 /// (docx2svg's `font_table_classes`); empty where the part is missing or unreadable.
 pub fn font_table(package: &Package) -> FontTable {
     let mut out = FontTable::new();
@@ -159,6 +165,7 @@ pub fn font_table(package: &Package) -> FontTable {
             FontTableEntry {
                 family: value("family"),
                 pitch: value("pitch"),
+                alt_name: value("altName"),
             },
         );
     }

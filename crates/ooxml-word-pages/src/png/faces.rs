@@ -1,7 +1,8 @@
 //! Owns: the faces a rasteriser is handed to draw some pages of a version as Word draws
 //! them (docx2svg's `drawn_faces` and `rasteriser_files`, as `convert_docx_to_png` hands
 //! them over): every `(face, bold, italic)` the pages draw text in -- their lines' and
-//! their drawings' (a text path's, a chart's or a diagram's text) -- each as the file Word
+//! their drawings' (a text path's, a chart's or a diagram's text), and a symbol span's stand-in
+//! face where it is drawn as Unicode -- each as the file Word
 //! draws it with, read in place, or the face the document embeds, as its bytes (never a
 //! Microsoft face: then it counts as missing); the face the generic `sans-serif` names (a
 //! placeholder's label: Arial, Helvetica or Calibri, the first installed); and whether
@@ -14,6 +15,7 @@ use crate::{LaidVersion, PageEngine};
 use ooxml_base::{Digest, DigestKey, Digester};
 use ooxml_fonts::Face;
 use ooxml_word_layout::paint::names::PageNames;
+use ooxml_word_layout::paint::symbol_text;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -107,6 +109,7 @@ impl PageEngine {
     /// of `version` draw text in, sorted.
     pub fn drawn_faces(&mut self, version: &LaidVersion, pages: &[usize]) -> Vec<(String, bool, bool)> {
         let mut faces: BTreeSet<(String, bool, bool)> = BTreeSet::new();
+        let drawing = Arc::clone(&version.drawing);
         for &page in pages {
             let Some(paint) = self.paint(version, page) else {
                 continue;
@@ -114,6 +117,15 @@ impl PageEngine {
             for line in &paint.lines {
                 for span in line.spans.iter().filter(|s| !s.chars.is_empty()) {
                     faces.insert((span.face.to_string(), span.bold, span.italic));
+                    // a symbol span drawn as Unicode: its stand-in face is drawn too
+                    let draws = |ch| {
+                        drawing
+                            .drawing_face(&span.face, span.bold, span.italic)
+                            .is_some_and(|face| face.advance(ch).is_some())
+                    };
+                    if symbol_text::as_unicode(span, draws).is_some() {
+                        faces.insert((symbol_text::STAND_IN.to_owned(), span.bold, span.italic));
+                    }
                 }
             }
             if let Some(drawings) = &version.drawings {

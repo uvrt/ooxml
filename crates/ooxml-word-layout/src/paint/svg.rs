@@ -14,6 +14,7 @@
 
 use super::drawings::{DrawingSlot, Layer, SlotPaths};
 use super::names::PageNames;
+use super::symbol_text;
 use super::text_box::TextBoxPaint;
 use super::ItemName;
 use super::{DrawingName, Drawn, FaceNames, GlyphSize, PagePaint, PaintedLine, Rule, Span, SpanKind, TextEffects};
@@ -258,9 +259,42 @@ fn font(span: &Span, name: Option<DrawingName>) -> Vec<(&'static str, Value)> {
     out
 }
 
+/// A symbol span the drawing cannot draw in its face, as the Unicode it stands for: its
+/// text and `font-family` list (the symbol faces, then [`symbol_text::STAND_IN`] as the
+/// drawing names it).
+fn as_unicode(span: &Span, names: &dyn FaceNames) -> Option<(String, String)> {
+    let mapped = symbol_text::as_unicode(span, |ch| names.draws(&span.face, span.bold, span.italic, ch))?;
+    let stand_in = names
+        .drawing_name(symbol_text::STAND_IN, span.bold, span.italic)
+        .map_or_else(|| symbol_text::STAND_IN.to_owned(), |name| name.family);
+    let families: Vec<String> = mapped
+        .families
+        .iter()
+        .map(|f| css_family(f))
+        .chain(std::iter::once(css_family(&stand_in)))
+        .collect();
+    Some((mapped.text, families.join(", ")))
+}
+
 fn text(span: &Span, cx: &SvgContext<'_>, defs: &mut PageDefs, ink: Ink<'_>) -> Element {
-    let chars: String = span.chars.iter().collect();
-    let attrs = font(span, cx.names.drawing_name(&span.face, span.bold, span.italic));
+    let mapped = as_unicode(span, cx.names);
+    let chars: String = match &mapped {
+        Some((text, _)) => text.clone(),
+        None => span.chars.iter().collect(),
+    };
+    let attrs = match &mapped {
+        Some((_, families)) => {
+            let mut out = vec![("font-family", Value::Text(families.clone()))];
+            if span.bold {
+                out.push(("font-weight", Value::Plain("bold".into())));
+            }
+            if span.italic {
+                out.push(("font-style", Value::Plain("italic".into())));
+            }
+            out
+        }
+        None => font(span, cx.names.drawing_name(&span.face, span.bold, span.italic)),
+    };
     let mut e = ink
         .path(Element::new("text"), || ink.names.written(&span.name))
         .attr("x", Value::Numbers(span.pens().map(|x| number(x.value())).collect()))
