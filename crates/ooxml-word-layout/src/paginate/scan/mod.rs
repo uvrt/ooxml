@@ -435,9 +435,15 @@ impl PageContext<'_> {
         }
         match stack.previous.and_then(|k| self.items.get(k)) {
             Some(FlowItem::Para(previous)) => {
-                let same = p.style == previous.style;
-                let own_before = if p.contextual && same { 0 } else { p.before };
-                let prev_after = if previous.contextual && same { 0 } else { previous.after };
+                // A vanished paragraph between them is the neighbour each reads (`crate::hidden`).
+                let above = p.style_above.as_ref().unwrap_or(&previous.style);
+                let below = previous.style_below.as_ref().unwrap_or(&p.style);
+                let own_before = if p.contextual && p.style == *above { 0 } else { p.before };
+                let prev_after = if previous.contextual && previous.style == *below {
+                    0
+                } else {
+                    previous.after
+                };
                 let (collapsed, boxed) = paragraph_gap(prev_after, own_before);
                 let gap = if stack.floated {
                     // A floating table between them: the two do not collapse.

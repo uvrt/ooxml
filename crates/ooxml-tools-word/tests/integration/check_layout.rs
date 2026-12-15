@@ -296,3 +296,30 @@ fn a_check_after_a_local_edit_reads_only_what_changed_and_reports_as_a_cold_chec
         "painted {painted}, taken {taken} of {pages}"
     );
 }
+
+/// A document with hidden paragraphs (lane p5-w3): each whose mark and runs are hidden takes
+/// no room, so the pages are the document's without them; the layout's facts and `check`
+/// read them without an error, and `empty_paragraphs` passes them over.
+#[test]
+fn hidden_paragraphs_take_no_room_in_the_checked_layout() {
+    let (plain, _) = versions();
+    let xml = String::from_utf8(plain.read("word/document.xml").unwrap().unwrap().to_vec()).unwrap();
+    let vanished = concat!(
+        r#"<w:p><w:pPr><w:spacing w:before="400" w:after="400"/><w:rPr><w:vanish/></w:rPr></w:pPr>"#,
+        r#"<w:r><w:rPr><w:vanish/></w:rPr><w:t>hidden words</w:t></w:r></w:p>"#,
+    );
+    let at = xml.find("<w:body>").unwrap() + "<w:body>".len();
+    let first_end = at + xml[at..].find("</w:p>").unwrap() + "</w:p>".len();
+    let hidden = format!("{}{}{}", &xml[..first_end], vanished.repeat(120), &xml[first_end..]);
+    let with_hidden = plain.with_bytes("word/document.xml", std::sync::Arc::from(hidden.into_bytes()));
+    let layout = EnginePages::of(engine());
+    let arguments = json!({"doc": "d1", "include": ["reflow", "layout"]});
+    let pages = |package| {
+        let reply = checked(package, 1, arguments.clone(), &LastCheck::default(), Some(&layout));
+        assert!(reply["data"]["layout"].is_object(), "{reply}");
+        let empty = reply["data"]["layout"]["empty_paragraphs"].to_string();
+        assert!(!empty.contains("hidden"), "{empty}");
+        reply["data"]["reflow"]["pages"].as_u64().unwrap()
+    };
+    assert_eq!(pages(&with_hidden), pages(&plain));
+}

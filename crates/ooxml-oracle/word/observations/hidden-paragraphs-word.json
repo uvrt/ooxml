@@ -1,0 +1,198 @@
+{
+ "_about": "How Word lays out hidden paragraphs (w:vanish on the mark, the runs or both) in its PDF: per case, the candidate rules (each a twin with nothing hidden, every hidden paragraph written out as the rule lays it out) whose PDF Word draws like the hidden document's (every character's box to 0.01 pt), and each visible paragraph's mark [mark, page, left, bottom] in pt. Regenerate with crates/ooxml-oracle/word/probes/hidden_paragraphs_probe.py.",
+ "cases": {
+  "before_table": {
+   "empty_marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 78.687, 689.978], ["P03", 0, 303.567, 689.978], ["P04", 0, 72.927, 664.058]],
+   "marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 78.687, 727.418], ["P03", 0, 303.567, 727.418], ["P04", 0, 72.927, 701.498]],
+   "pages": 1,
+   "read_as": ["gone", "gone_own", "gone_breaks", "gone_counted", "gone_rows", "gone_cell_last", "gone_beside", "word"]
+  },
+  "between": {
+   "empty_marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 733.898], ["P03", 0, 72.927, 677.018], ["P04", 0, 72.927, 657.578]],
+   "marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 733.898], ["P03", 0, 72.927, 714.458], ["P04", 0, 72.927, 695.018]],
+   "pages": 1,
+   "read_as": ["gone", "gone_own", "gone_breaks", "gone_counted", "gone_rows", "gone_cell_last", "gone_beside", "word"]
+  },
+  "break_before": {
+   "empty_marks": [["P01", 0, 72.927, 753.338], ["P02", 1, 72.927, 727.898], ["P03", 1, 72.927, 708.458]],
+   "marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 733.898], ["P03", 0, 72.927, 714.458]],
+   "pages": 1,
+   "read_as": ["gone", "gone_own", "gone_counted", "gone_rows", "gone_cell_last", "gone_beside", "word"]
+  },
+  "break_run": {
+   "empty_marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 696.458]],
+   "marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 733.898]],
+   "pages": 1,
+   "read_as": ["gone", "gone_own", "gone_counted", "gone_rows", "gone_cell_last", "gone_beside", "word"]
+  },
+  "cell_first": {
+   "empty_marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 78.687, 689.978], ["P03", 0, 303.567, 727.418], ["P04", 0, 72.927, 664.058]],
+   "marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 78.687, 727.418], ["P03", 0, 303.567, 727.418], ["P04", 0, 72.927, 701.498]],
+   "pages": 1,
+   "read_as": ["gone", "gone_own", "gone_breaks", "gone_counted", "gone_rows", "gone_cell_last", "gone_beside", "word"]
+  },
+  "cell_last": {
+   "empty_marks": [
+    ["P01", 0, 72.927, 753.338],
+    ["P02", 0, 78.687, 727.418],
+    ["P03", 0, 303.567, 727.418],
+    ["P04", 0, 78.687, 664.058],
+    ["P05", 0, 303.567, 664.058],
+    ["P06", 0, 72.927, 638.138]
+   ],
+   "marks": [
+    ["P01", 0, 72.927, 753.338],
+    ["P02", 0, 78.687, 727.418],
+    ["P03", 0, 303.567, 727.418],
+    ["P04", 0, 78.687, 664.058],
+    ["P05", 0, 303.567, 664.058],
+    ["P06", 0, 72.927, 638.138]
+   ],
+   "pages": 1,
+   "read_as": ["empty", "gone_cell_last", "word"]
+  },
+  "cell_middle": {
+   "empty_marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 78.687, 727.418], ["P03", 0, 78.687, 670.538], ["P04", 0, 303.567, 727.418], ["P05", 0, 72.927, 644.618]],
+   "marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 78.687, 727.418], ["P03", 0, 78.687, 707.978], ["P04", 0, 303.567, 727.418], ["P05", 0, 72.927, 682.058]],
+   "pages": 1,
+   "read_as": ["gone", "gone_own", "gone_breaks", "gone_counted", "gone_rows", "gone_cell_last", "gone_beside", "word"]
+  },
+  "cell_one_hidden": {
+   "empty_marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 303.567, 727.418], ["P03", 0, 78.687, 683.498], ["P04", 0, 303.567, 683.498], ["P05", 0, 72.927, 657.578]],
+   "marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 303.567, 727.418], ["P03", 0, 78.687, 683.498], ["P04", 0, 303.567, 683.498], ["P05", 0, 72.927, 657.578]],
+   "pages": 1,
+   "read_as": ["empty", "gone_cell_last", "word"]
+  },
+  "cell_only": {
+   "empty_marks": [
+    ["P01", 0, 72.927, 753.338],
+    ["P02", 0, 78.687, 727.418],
+    ["P03", 0, 303.567, 727.418],
+    ["P04", 0, 78.687, 657.578],
+    ["P05", 0, 303.567, 657.578],
+    ["P06", 0, 72.927, 631.658]
+   ],
+   "marks": [
+    ["P01", 0, 72.927, 753.338],
+    ["P02", 0, 78.687, 727.418],
+    ["P03", 0, 303.567, 727.418],
+    ["P04", 0, 78.687, 657.578],
+    ["P05", 0, 303.567, 657.578],
+    ["P06", 0, 72.927, 631.658]
+   ],
+   "pages": 1,
+   "read_as": ["empty", "gone_cell_last", "word"]
+  },
+  "contextual": {
+   "empty_marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 726.458], ["P03", 0, 72.927, 669.578]],
+   "marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 739.898], ["P03", 0, 72.927, 720.458]],
+   "pages": 1,
+   "read_as": ["gone_beside", "word"]
+  },
+  "contextual_plain": {
+   "empty_marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 696.458], ["P03", 0, 72.927, 683.018]],
+   "marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 733.898], ["P03", 0, 72.927, 720.458]],
+   "pages": 1,
+   "read_as": ["gone_beside", "word"]
+  },
+  "contextual_same": {
+   "empty_marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 714.458], ["P03", 0, 72.927, 701.018]],
+   "marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 733.898], ["P03", 0, 72.927, 720.458]],
+   "pages": 1,
+   "read_as": ["gone", "gone_own", "gone_breaks", "gone_counted", "gone_rows", "gone_cell_last", "gone_beside", "word"]
+  },
+  "doc_end_page": {
+   "empty_marks": [],
+   "marks": [],
+   "pages": 1,
+   "read_as": ["gone", "gone_own", "gone_spacing", "gone_breaks", "gone_counted", "gone_rows", "gone_cell_last", "gone_beside", "word"]
+  },
+  "doc_start": {
+   "empty_marks": [["P01", 0, 72.927, 715.898], ["P02", 0, 72.927, 696.458]],
+   "marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 733.898]],
+   "pages": 1,
+   "read_as": ["gone", "gone_own", "gone_breaks", "gone_counted", "gone_rows", "gone_cell_last", "gone_beside", "word"]
+  },
+  "field_run": {
+   "empty_marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 696.458]],
+   "marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 733.898]],
+   "pages": 1,
+   "read_as": ["gone", "gone_own", "gone_breaks", "gone_counted", "gone_rows", "gone_cell_last", "gone_beside", "word"]
+  },
+  "mark_empty": {
+   "empty_marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 696.458], ["P03", 0, 72.927, 608.138]],
+   "marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 733.898], ["P03", 0, 72.927, 714.458]],
+   "pages": 1,
+   "read_as": ["gone", "gone_own", "gone_breaks", "gone_counted", "gone_rows", "gone_cell_last", "gone_beside", "word"]
+  },
+  "mark_only": {
+   "empty_marks": [["P02", 0, 72.927, 753.338], ["P01", 0, 108.927, 727.898], ["P03", 0, 409.753, 696.458], ["P04", 0, 72.927, 677.018]],
+   "marks": [["P02", 0, 72.927, 753.338], ["P01", 0, 108.927, 727.898], ["P03", 0, 315.822, 727.898], ["P04", 0, 72.927, 708.458]],
+   "pages": 1,
+   "read_as": []
+  },
+  "numbered": {
+   "empty_marks": [["P01", 0, 108.927, 753.338], ["P02", 0, 108.927, 733.898], ["P03", 0, 108.927, 677.018], ["P04", 0, 108.927, 657.578]],
+   "marks": [["P01", 0, 108.927, 753.338], ["P02", 0, 108.927, 733.898], ["P03", 0, 108.927, 714.458], ["P04", 0, 108.927, 695.018]],
+   "pages": 1,
+   "read_as": ["gone_counted", "word"]
+  },
+  "numbered_runs": {
+   "empty_marks": [["P01", 0, 108.927, 753.338], ["P02", 0, 108.927, 696.458]],
+   "marks": [["P01", 0, 108.927, 753.338], ["P02", 0, 108.927, 696.458]],
+   "pages": 1,
+   "read_as": ["empty", "gone", "gone_own", "gone_spacing", "gone_breaks", "gone_counted", "gone_rows", "gone_cell_last", "gone_beside", "word"]
+  },
+  "page_top": {
+   "empty_marks": [["P01", 1, 72.927, 727.898], ["P02", 1, 72.927, 708.458]],
+   "marks": [["P01", 1, 72.927, 759.338], ["P02", 1, 72.927, 739.898]],
+   "pages": 2,
+   "read_as": ["gone", "gone_own", "gone_spacing", "gone_breaks", "gone_counted", "gone_rows", "gone_cell_last", "gone_beside", "word"]
+  },
+  "runs_only": {
+   "empty_marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 696.458]],
+   "marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 696.458]],
+   "pages": 1,
+   "read_as": ["empty", "gone", "gone_own", "gone_spacing", "gone_breaks", "gone_counted", "gone_rows", "gone_cell_last", "gone_beside", "word"]
+  },
+  "section_break": {
+   "empty_marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 733.898], ["P03", 1, 72.927, 759.338]],
+   "marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 733.898], ["P03", 0, 72.927, 714.458]],
+   "pages": 1,
+   "read_as": ["gone", "gone_own", "gone_counted", "gone_rows", "gone_cell_last", "gone_beside", "word"]
+  },
+  "section_landscape": {
+   "empty_marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 733.898], ["P03", 1, 72.927, 512.618]],
+   "marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 733.898], ["P03", 0, 72.927, 714.458]],
+   "pages": 1,
+   "read_as": []
+  },
+  "several": {
+   "empty_marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 633.578]],
+   "marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 733.898]],
+   "pages": 1,
+   "read_as": ["gone", "gone_own", "gone_breaks", "gone_counted", "gone_rows", "gone_cell_last", "gone_beside", "word"]
+  },
+  "spec_vanish": {
+   "empty_marks": [["P02", 0, 72.927, 753.338], ["P01", 0, 108.927, 727.898], ["P03", 0, 409.753, 696.458], ["P04", 0, 72.927, 677.018]],
+   "marks": [["P02", 0, 72.927, 753.338], ["P01", 0, 108.927, 727.898], ["P03", 0, 234.906, 727.898], ["P04", 0, 72.927, 708.458]],
+   "pages": 1,
+   "read_as": []
+  },
+  "via_charstyle": {
+   "empty_marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 696.458]],
+   "marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 733.898]],
+   "pages": 1,
+   "read_as": ["gone", "gone_own", "gone_breaks", "gone_counted", "gone_rows", "gone_cell_last", "gone_beside", "word"]
+  },
+  "via_style": {
+   "empty_marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 696.458]],
+   "marks": [["P01", 0, 72.927, 753.338], ["P02", 0, 72.927, 733.898]],
+   "pages": 1,
+   "read_as": ["gone", "gone_own", "gone_breaks", "gone_counted", "gone_rows", "gone_cell_last", "gone_beside", "word"]
+  }
+ },
+ "rules": ["printed", "empty", "gone", "gone_own", "gone_spacing", "gone_breaks", "gone_counted", "gone_rows", "gone_cell_last", "gone_beside", "word"],
+ "settings": "print_hidden_text=false show_hidden_text=true show_all=false",
+ "word": "Word for Mac, en_US"
+}

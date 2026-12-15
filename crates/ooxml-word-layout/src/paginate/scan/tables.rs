@@ -24,7 +24,12 @@ pub(crate) fn table_gap(previous: Option<&FlowItem>, t: &TableItem) -> Px {
             }
         }
         Some(FlowItem::Para(before)) => {
-            if before.contextual && t.flow.opens_with_style(before.style.as_deref()) {
+            let opens = match &before.style_below {
+                // A vanished paragraph between them is the neighbour it reads (`crate::hidden`).
+                Some(below) => *below == before.style,
+                None => t.flow.opens_with_style(before.style.as_deref()),
+            };
+            if before.contextual && opens {
                 Px::ZERO
             } else {
                 Px::twips(before.after)
