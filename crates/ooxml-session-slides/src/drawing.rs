@@ -128,7 +128,7 @@ impl Drop for DeckRaster {
 }
 
 /// What one call measures a deck's slides with, read at its first slide.
-pub(crate) struct DeckFonts {
+pub(crate) struct CallFonts {
     /// The measure.
     fonts: SlideFonts,
     /// Its embedded faces.
@@ -148,14 +148,14 @@ pub(crate) struct SlideDrawing<'a> {
     /// The deck's raster, kept across its versions.
     pub drawn: &'a DeckRaster,
     /// The deck's measure and faces, read once per call at its first slide.
-    pub fonts: OnceLock<DeckFonts>,
+    pub fonts: OnceLock<CallFonts>,
 }
 
 impl SlideDrawing<'_> {
-    fn deck_fonts(&self, deck: &Deck) -> &DeckFonts {
+    fn call_fonts(&self, deck: &Deck) -> &CallFonts {
         self.fonts.get_or_init(|| {
             let faces = self.faces.kept(deck);
-            DeckFonts {
+            CallFonts {
                 fonts: SlideFonts::of_tables(faces.tables.clone()),
                 faces,
             }
@@ -169,13 +169,13 @@ impl DeckDrawing for SlideDrawing<'_> {
     }
 
     fn slide(&self, deck: &Deck, entry: &SlideEntry, ask: &SlideAsk<'_>) -> Result<DrawnSlide, String> {
-        let fonts = self.deck_fonts(deck);
+        let fonts = self.call_fonts(deck);
         let svg = render_slide(deck, entry, &fonts.fonts, &options(ask)).map_err(|e| e.to_string())?;
         self.kept(deck, fonts, svg.ok_or("its part reads as nothing")?, ask)
     }
 
     fn template(&self, deck: &Deck, template: &Template, ask: &SlideAsk<'_>) -> Result<DrawnSlide, String> {
-        let fonts = self.deck_fonts(deck);
+        let fonts = self.call_fonts(deck);
         let svg = render_template(deck, template, &fonts.fonts, &options(ask)).map_err(|e| e.to_string())?;
         self.kept(deck, fonts, svg.ok_or("its part reads as nothing")?, ask)
     }
@@ -206,7 +206,7 @@ impl SlideDrawing<'_> {
     /// The PNG of `svg`, a view of `deck` drawn as `ask` says: the store's where it holds the
     /// same drawing (its SVG content, width, pictures and the deck's embedded faces), else
     /// drawn by the deck's raster and kept.
-    fn kept(&self, deck: &Deck, fonts: &DeckFonts, svg: SlideSvg, ask: &SlideAsk<'_>) -> Result<DrawnSlide, String> {
+    fn kept(&self, deck: &Deck, fonts: &CallFonts, svg: SlideSvg, ask: &SlideAsk<'_>) -> Result<DrawnSlide, String> {
         let wanted = fonts.faces.wanted(&svg.families);
         let mut pictures = Digester::new(PICTURES);
         for (mime, bytes) in &svg.pictures.pictures {

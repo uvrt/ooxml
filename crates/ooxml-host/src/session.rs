@@ -135,9 +135,9 @@ const OWNERS_FROM: u64 = 1 << 63;
 
 impl Host {
     /// A host of `formats`' documents and tools, with `settings`, its session tools run by
-    /// `own`.
+    /// `own`: [`crate::HostBuilder::build`]'s last step.
     #[must_use]
-    pub fn new(formats: Vec<Arc<dyn Format>>, settings: HostSettings, own: Arc<dyn SessionTools>) -> Host {
+    pub(crate) fn new(formats: Vec<Arc<dyn Format>>, settings: HostSettings, own: Arc<dyn SessionTools>) -> Host {
         let catalogue = catalogue_of(&formats, settings.assets.is_some(), settings.data.is_some());
         let chunks = settings
             .data

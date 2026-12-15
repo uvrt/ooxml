@@ -199,6 +199,13 @@ impl SlideRaster {
         &self.fonts
     }
 
+    /// The bytes of the font files it holds in memory (its folders' files, each read once;
+    /// the system's faces are read from where they are installed and hold none).
+    #[must_use]
+    pub fn font_bytes(&self) -> usize {
+        self.fonts.held_bytes()
+    }
+
     /// A slide's SVG drawn as PNG at `fit`, written with fast compression (0.3.10's pixels, not
     /// its bytes: [`PngEncoding::Fast`]), its pictures halved as PowerPoint draws them
     /// ([`PICTURES`]): [`SlideRaster::png_slide`], each picture written as a `data:` URI held

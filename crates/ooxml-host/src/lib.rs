@@ -1,8 +1,10 @@
-//! The Rust host (design phase 3, sections 2, 5 and 6; layer 5.1): one [`Host`] per toolbox
+//! The Rust host (design phase 3, sections 2, 5 and 6; layer 5.2): one [`Host`] per toolbox
 //! and one [`HostSession`] per application session, running each call from the name a model
 //! wrote to the reply it reads.
 //!
-//! Owns: the host's tools ([`Catalogue`]: the formats' and its own, what it holds of each
+//! Owns: how a host is put together ([`HostBuilder`]: every embedder's one way, the formats'
+//! settings typed) and what its decks draw with ([`DeckFonts`], read through an embedder's
+//! bounded [`DeckFontCache`]); the host's tools ([`Catalogue`]: the formats' and its own, what it holds of each
 //! beside its spec, the formats' hints and withdrawn tools) and how a name is read
 //! ([`hints`]); the roles a call needs and the refusal of one outside them; the call's
 //! pipeline ([`HostSession::call`]: one acceptance, the document and its refs, a retry key's
@@ -15,17 +17,19 @@
 //! host adds to a format tool's reply (`save_document`'s output behind the save gate,
 //! `check`'s validation, `describe`'s problems) and does around one (`check`'s numbers).
 //!
-//! Must not: know a format (each comes as an [`ooxml_session::Format`]), hand a handler a
-//! document's head (the format runs it on the version the call reads), hold the stores'
-//! lock while a handler runs, or depend on `ooxml-session-word` (a sibling at 5.1).
+//! Must not: know a format past putting it together (a call reaches each as an
+//! [`ooxml_session::Format`]), hand a handler a document's head (the format runs it on the
+//! version the call reads), or hold the stores' lock while a handler runs.
 #![forbid(unsafe_code)]
 
 mod admit;
 mod batch;
+mod assembly;
 mod catalogue;
 mod check_values;
 mod data;
 mod documents;
+mod fonts;
 pub mod hints;
 pub mod images;
 mod own;
@@ -39,9 +43,11 @@ mod values;
 mod whole_cells;
 mod wrap;
 
+pub use assembly::HostBuilder;
 pub use catalogue::{Catalogue, Entry, Own};
 pub use check_values::KeptIndex;
 pub use documents::{DocumentLimits, Held, KeptDataset, OpenRefused, Opening, Saved};
+pub use fonts::{DeckFontCache, DeckFontCounts, DeckFontDirs, DeckFonts, DECK_FONT_CACHE_BYTES};
 pub use own::{Batch, CloseDocument, NewDocument, NewKind, NotYet, OpenDocument, OwnCall, ReadBlob, SessionTools};
 pub use pipeline::{caller_key, NotRun};
 pub use records::{digest, shape, CallRecord, RetryKeys};
