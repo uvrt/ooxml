@@ -14,7 +14,8 @@
 use super::source::{decode_number, Point};
 use super::Ser;
 use crate::model::{AXIS_ELEMENTS, CHART_GROUP_ELEMENTS};
-use ooxml_xml::view::{attr, child, children, elements, local, py_int};
+use ooxml_base::pystr::py_int;
+use ooxml_xml::view::{attr, child, children, elements, local};
 use ooxml_xml::Element;
 
 /// DrawingML's main namespace: a fill's kind is told by it.

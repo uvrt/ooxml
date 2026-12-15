@@ -12,6 +12,7 @@
 //! Must not: read a document.
 
 use super::super::py_letter;
+use ooxml_base::pystr::casefold;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
@@ -246,27 +247,6 @@ pub fn words_of(text: &str) -> Vec<String> {
             k += 1;
         }
         out.push(folded.get(start..k).unwrap_or_default().iter().collect());
-    }
-    out
-}
-
-/// Python's `str.casefold` for the scripts these languages are written in: lower case, with
-/// the sharp s, long s, final sigma and the Latin ligatures folded.
-fn casefold(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        match c {
-            'ß' | 'ẞ' => out.push_str("ss"),
-            'ſ' => out.push('s'),
-            'ς' => out.push('σ'),
-            'ﬀ' => out.push_str("ff"),
-            'ﬁ' => out.push_str("fi"),
-            'ﬂ' => out.push_str("fl"),
-            'ﬃ' => out.push_str("ffi"),
-            'ﬄ' => out.push_str("ffl"),
-            'ﬅ' | 'ﬆ' => out.push_str("st"),
-            other => out.extend(other.to_lowercase()),
-        }
     }
     out
 }

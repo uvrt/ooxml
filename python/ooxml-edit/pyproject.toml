@@ -37,11 +37,9 @@ classifiers = [
 dependencies = ["lxml>=4.9", "ooxml-common>=0.46.0", "ooxml-core>=0.13.5"]
 
 [project.optional-dependencies]
-# markdown-it-py: tests only, to check ooxml_edit.markdown against the parser the format
-# libraries use for whole documents (tests/test_markdown.py skips without it).  ruff and
-# mypy: pinned, as the CI build job installs them, so a new release's rules never turn a
+# ruff and mypy: pinned, as the CI build job installs them, so a new release's rules never turn a
 # pull request red by themselves.
-dev = ["pytest>=7", "markdown-it-py>=3", "ruff==0.17.2", "mypy==2.4.0"]
+dev = ["pytest>=7", "ruff==0.17.2", "mypy==2.4.0"]
 
 [project.urls]
 Repository = "https://github.com/uvrt/ooxml-edit"

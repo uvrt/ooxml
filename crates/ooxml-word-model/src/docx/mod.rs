@@ -52,6 +52,7 @@ use crate::ids::{story_name, PartIds, StoryIx, StoryTable, W};
 use crate::parts::{main_part, story_parts};
 use crate::{WordError, WordPackage};
 use facts::PartFacts;
+use ooxml_base::pystr::casefold;
 use ooxml_opc::Package;
 use ooxml_xml::{Element, Tree};
 use std::collections::HashMap;
@@ -400,12 +401,6 @@ pub fn style_id(style: &Element) -> &str {
 #[must_use]
 pub fn style_name(style: &Element) -> Option<&str> {
     child_val(style, "name")
-}
-
-/// Python's `str.casefold` for what style names hold (lower case, `ß` as `ss`).
-#[must_use]
-pub fn casefold(text: &str) -> String {
-    text.to_lowercase().replace('ß', "ss")
 }
 
 /// An `ST_OnOff` value docx-agent reads as on.

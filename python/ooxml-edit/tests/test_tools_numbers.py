@@ -9,18 +9,15 @@ numbers (``number_texts``), each with the spans written by reference; a grid (ki
 from __future__ import annotations
 
 import dataclasses
-import datetime as dt
 from decimal import Decimal
 
 import pytest
 from ooxml_common.locales import Locale
 
-from ooxml_edit.tools import (Dataset, DocumentFormat, Result, ToolError, Toolbox, shared,
-                              string, tool)
+from ooxml_edit.tools import (Dataset, Result, shared)
 from ooxml_edit.tools import numbers
-from ooxml_edit.tools.numbers import NumberRules, NumberText, find_numbers, shown
+from ooxml_edit.tools.numbers import NumberRules, find_numbers, shown
 
-CLOCK = lambda: dt.datetime(2026, 11, 6, 12, 0, tzinfo=dt.timezone.utc)  # noqa: E731
 NL_BE = dataclasses.replace(Locale(), decimal_separator=",", thousands_separator=".",
                             date_order="dmy", language="nl-BE", list_separator=";")
 EN = Locale()
@@ -28,65 +25,6 @@ EN = Locale()
 
 # -- the toys ------------------------------------------------------------------------------------
 
-
-class Board:
-    """Slides of texts: ``{slide: [(at, text, written spans)]}``."""
-
-    def __init__(self, slides: dict) -> None:
-        self.slides = slides
-
-
-def board_texts(call, scope):
-    board = call.document
-    wanted = scope.get("slides")
-    if scope.get("pages") is not None:
-        raise ToolError("invalid_arguments", "a board has slides", field="pages")
-    out = []
-    for slide, texts in board.slides.items():
-        if wanted is not None and slide not in wanted:
-            continue
-        for at, text, written in texts:
-            out.append(NumberText(at, text, tuple(written), {"slides": [slide]},
-                                  {"slide": slide}))
-    return out
-
-
-BOARD = DocumentFormat(kind="pptx", open=lambda data: Board({}),
-                       detect=lambda data, name: False, number_texts=board_texts)
-BARE = DocumentFormat(kind="docx", open=lambda data: Board({}),
-                      detect=lambda data, name: False)
-
-
-class Grid:
-    def __init__(self, tables: dict) -> None:
-        self.tables = tables
-
-
-def grid_table(grid: Grid, address: str) -> Dataset:
-    name, _, key = address[len("t:"):].partition("/")
-    if name not in grid.tables:
-        raise ToolError("not_found", f"no table {name!r}", valid_options=sorted(grid.tables))
-    header, rows, formats, *keyed = grid.tables[name]
-    numbered = list(enumerate(rows))
-    if key:
-        key = key[1:-1].replace("''", "'") if key.startswith("'") else key
-        numbered = [(i, row) for i, row in numbered
-                    if (f"#{i + 1}" == key if key.startswith("#") else row[0] == key)]
-        if len(numbered) != 1:
-            raise ToolError("not_found", f"no row {key!r} in {name}")
-    sources = [[(f"{name}!{chr(65 + c)}{i + 2}",) for c in range(len(header))]
-               for i, _ in numbered]
-    return Dataset(header, [row for _, row in numbered], sources=sources,
-                   keys=keyed[0] if keyed else 1, formats=formats)
-
-
-GRID = DocumentFormat(kind="xlsx", open=lambda data: Grid({}), detect=lambda data, name: False,
-                      datasets={"t:": grid_table},
-                      value_sources=lambda grid: [f"t:{name}" for name in grid.tables])
-
-SCORES = (("topic", "mean", "share", "count"),
-          [("door", 2.66, 0.853, 41), ("window", 2.549, 0.12, 17), ("roof", -1.25, 0.5, 9)],
-          (None, "0.00", "0.0%", "0"))
 
 CHECKED: list[dict] = []
 
@@ -99,49 +37,6 @@ def board_check(call, doc, slides=None, pages=None, include=None, boxes=False, s
         # A kind's result that says where its time went (docx-agent's check, round 47).
         return Result(summary="0 fit fact(s)", data={"slides": slides or "all", "timing": {"facts": 0.5}})
     return Result(summary="0 fit fact(s)", data={"slides": slides or "all", "overflows": []})
-
-
-@tool("ds_keep", "Keep a made-up dataset.", {"id": string("Its id.")}, documents=())
-def ds_keep(call, id):
-    call.define_dataset(id, Dataset(("region", "avg", "rate"),
-                                    [("North", 3.14159, 0.25), ("South", 1.5, 0.0372)],
-                                    sources=[[("t:x/North/region",), ("t:x/North/avg",),
-                                              ("t:x/North/rate",)],
-                                             [("t:x/South/region",), ("t:x/South/avg",),
-                                              ("t:x/South/rate",)]],
-                                    keys=1, types=(None, "number", "percent")))
-    return Result(summary=f"Kept d:{id}")
-
-
-TOOLS = [board_check, ds_keep, *shared.SESSION_TOOLS]
-
-
-@pytest.fixture(autouse=True)
-def _clear():
-    CHECKED.clear()
-
-
-@pytest.fixture
-def toolbox():
-    with Toolbox(TOOLS, formats=[BOARD, GRID], groups=shared.GROUPS, workers=0) as box:
-        yield box
-
-
-def _session(toolbox, slides, **options):
-    session = toolbox.session(clock=CLOCK, **options)
-    session.adopt(Board(slides), "pptx", "board.pptx")                     # d1
-    session.adopt(Grid({"Scores": SCORES}), "xlsx", "scores-made-up.xlsx")  # d2
-    return session
-
-
-def check(toolbox, session, **arguments):
-    result = toolbox.dispatch(session, "check", {"doc": "d1", **arguments})
-    assert result.ok, result.to_json()
-    return result
-
-
-def numbers_of(result):
-    return result.data["numbers"]
 
 
 # -- reading numbers -----------------------------------------------------------------------------
@@ -232,14 +127,6 @@ def test_an_identifiers_digits_are_text_with_a_decimal_comma_too():
     found, aside = _read("Le point K7-12.3 obtient 2,7 sur 5 ; x-1.5 baisse de -2,5 %", NL_BE)
     assert [f[0] for f in found] == ["2,7", "-2,5 %"]
     assert aside == {"ids": 2, "whole": 1}
-
-
-def test_an_identifiers_digits_match_no_value(toolbox):
-    # 2.66 (t:Scores/door/mean) would match "2.7" -- here an identifier's part.
-    session = _session(toolbox, {"s:256": [("256.2", "Doors under DX-2.7 rated 2.7", [])]})
-    data = numbers_of(check(toolbox, session, include=["numbers"]))
-    assert [entry["text"] for entry in data["texts"][0]["typed"]] == ["2.7"]
-    assert data["left_aside"] == {"ids": 1}
 
 
 def test_a_scores_scale_is_left_aside_with_whole_numbers_on():
@@ -353,177 +240,6 @@ def test_a_scaled_number_matches_the_value_as_it_is_and_scaled():
 # -- the check -----------------------------------------------------------------------------------
 
 
-SLIDES = {"s:256": [("256.2", "Doors rated 2,7/5, windows 2,6 and roofs 2,3.", []),
-                    ("256.3", "Shares: 85,3% and 12,0%", [])],
-          "s:257": [("257.2", "Mean {{written}} 2,66 noted", [(5, 16)])]}
-
-
-def test_numbers_are_listed_unverified_with_the_nearest_values(toolbox):
-    session = _session(toolbox, SLIDES, locale=NL_BE)
-    data = numbers_of(check(toolbox, session, include=["numbers"]))
-    assert CHECKED == []                                # nothing else asked: no kind run
-    first = data["texts"][0]
-    assert first["at"] == "256.2" and first["slide"] == "s:256"
-    assert first["unverified"] == [{"text": "2,3", "near": [
-        {"value": "2,55", "from": "t:Scores/window/mean", "sources": ["Scores!B3"]},
-        {"value": "2,66", "from": "t:Scores/door/mean", "sources": ["Scores!B2"]}]}]
-    assert [entry["text"] for entry in first["typed"]] == ["2,7", "2,6"]
-    assert data["left_aside"] == {"whole": 1}
-    assert data["values"] == 9
-    assert data["note"] == numbers.NOTE
-    assert data["fix_hint"].startswith("4 fixes: send them as one batch")
-
-
-def test_a_typed_value_comes_with_the_call_that_writes_it_by_reference(toolbox):
-    session = _session(toolbox, SLIDES, locale=NL_BE)
-    data = numbers_of(check(toolbox, session, include=["numbers"], slides=["s:256"]))
-    rated = data["texts"][0]["typed"][0]
-    assert rated["from"] == "t:Scores/door/mean"
-    assert rated["fix"] == {"tool": "replace_text", "arguments": {
-        "doc": "d1", "find": "Doors rated 2,7/5, windows 2,6", "replace":
-            "Doors rated {{t:Scores/door/mean:0.0}}/5, windows 2,6", "expect": "one",
-        "slides": ["s:256"]}}
-    shares = data["texts"][1]["typed"]
-    assert shares[0]["fix"]["arguments"]["replace"] == \
-        "Shares: {{t:Scores/door/share:0.0%}} and 12,0%"
-    assert "fix" in shares[1]
-
-
-def test_a_value_rounded_twice_gets_no_fix(toolbox):
-    session = _session(toolbox, {"s:256": [("256.2", "window 2,6 here", [])]}, locale=NL_BE)
-    typed = numbers_of(check(toolbox, session, include=["numbers"]))["texts"][0]["typed"]
-    assert typed == [{"text": "2,6", "from": "t:Scores/window/mean", "sources": ["Scores!B3"]}]
-
-
-def test_text_written_by_reference_is_left_out(toolbox):
-    session = _session(toolbox, {"s:257": SLIDES["s:257"]}, locale=NL_BE)
-    data = numbers_of(check(toolbox, session, include=["numbers"]))
-    assert [t["at"] for t in data["texts"]] == ["257.2"]
-    session = _session(toolbox, {"s:257": [("257.2", "Mean 2,66 noted", [(5, 9)])]},
-                       locale=NL_BE)
-    assert numbers_of(check(toolbox, session, include=["numbers"]))["texts"] == []
-
-
-def test_datasets_are_values_too_and_a_derived_value_is_listed_once(toolbox):
-    session = _session(toolbox, {"s:256": [("256.2", "North 3.14 and 25%; 1.5", [])]})
-    assert toolbox.dispatch(session, "ds_keep", {"id": "by_region"}).ok
-    typed = numbers_of(check(toolbox, session, include=["numbers"]))["texts"][0]["typed"]
-    assert [(t["text"], t["from"]) for t in typed] == [
-        ("3.14", "d:by_region/North/avg"), ("25%", "d:by_region/North/rate"),
-        ("1.5", "d:by_region/South/avg")]
-
-
-def test_several_values_match_without_a_fix(toolbox):
-    tables = {"Scores": SCORES, "Again": SCORES}
-    session = toolbox.session(clock=CLOCK)
-    session.adopt(Board({"s:256": [("256.2", "rated 2.66", [])]}), "pptx", "board.pptx")
-    session.adopt(Grid(tables), "xlsx", "scores-made-up.xlsx")
-    typed = numbers_of(check(toolbox, session, include=["numbers"]))["texts"][0]["typed"]
-    assert typed == [{"text": "2.66", "from": ["t:Scores/door/mean", "t:Again/door/mean"],
-                      "matches": 2}]
-
-
-def test_two_workbooks_name_their_documents(toolbox):
-    session = _session(toolbox, {"s:256": [("256.2", "rated 2.66", [])]})
-    session.adopt(Grid({"Other": SCORES}), "xlsx", "other-made-up.xlsx")    # d3
-    typed = numbers_of(check(toolbox, session, include=["numbers"]))["texts"][0]["typed"]
-    assert typed[0]["from"] == ["d2/t:Scores/door/mean", "d3/t:Other/door/mean"]
-
-
-def test_other_facts_are_the_kinds_and_numbers_are_added(toolbox):
-    session = _session(toolbox, SLIDES, locale=NL_BE)
-    result = check(toolbox, session, include=["numbers", "fit"], slides=["s:257"])
-    assert CHECKED == [{"include": ["fit"], "slides": ["s:257"]}]
-    assert result.data["overflows"] == [] and "numbers" in result.data
-    assert result.summary.startswith("0 fit fact(s); ")
-    check(toolbox, session, include=["fit"])
-    assert CHECKED[-1]["include"] == ["fit"]
-    assert "numbers" not in check(toolbox, session).data          # never by default
-
-
-def test_a_result_with_timing_counts_the_seconds_of_numbers(toolbox):
-    """Round 57 (R124): numbers run outside the kind's handler; a result that says where its
-    time went says them too (``numbers``), the timing still the data's last key."""
-    session = _session(toolbox, SLIDES, locale=NL_BE)
-    timed = check(toolbox, session, include=["numbers", "design"]).data
-    assert list(timed)[-1] == "timing" and set(timed["timing"]) == {"facts", "numbers"}
-    assert timed["timing"]["facts"] == 0.5 and timed["timing"]["numbers"] >= 0
-    assert "timing" not in check(toolbox, session, include=["numbers", "fit"]).data
-
-
-def test_the_lists_are_capped_and_what_did_not_fit_is_counted(toolbox):
-    many = {"s:256": [(f"256.{n}", "7.1 7.2 7.3 7.4 7.5 7.6 7.7", []) for n in range(2, 6)]}
-    session = _session(toolbox, many, numbers=NumberRules(texts=2, per_text=3))
-    data = numbers_of(check(toolbox, session, include=["numbers"]))
-    assert len(data["texts"]) == 2 and data["texts_left_out"] == 2
-    assert len(data["texts"][0]["unverified"]) == 3 and data["texts"][0]["more"] == 4
-    assert data["unverified"] == 28
-    assert "left_out_hint" in data
-
-
-def test_the_rules_are_the_applications(toolbox):
-    slides = {"s:256": [("256.2", "WCAG 2.1 asks 4.5 and 41 items", [])]}
-    session = _session(toolbox, slides, numbers={"ignore": ["WCAG 2.1"], "whole_numbers": True})
-    data = numbers_of(check(toolbox, session, include=["numbers"]))
-    assert data["left_aside"] == {"ignored": 1}
-    assert [e["text"] for e in data["texts"][0]["unverified"]] == ["4.5"]
-    assert [e["text"] for e in data["texts"][0]["typed"]] == ["41"]
-    with Toolbox(TOOLS, formats=[BOARD, GRID], workers=0,
-                 numbers=NumberRules(ignore=(4.5, "wcag 2.1"))) as box:
-        session = _session(box, slides)
-        assert numbers_of(check(box, session, include=["numbers"]))["texts"] == []
-    with pytest.raises(ValueError):
-        NumberRules(ignore=([1],))
-    with pytest.raises(ValueError):
-        NumberRules(texts=0)
-    with pytest.raises(ValueError):
-        numbers.rules_of({"whole": True})
-
-
-def test_a_session_without_values_says_how_to_get_some(toolbox):
-    session = toolbox.session(clock=CLOCK)
-    session.adopt(Board({"s:256": [("256.2", "rated 2.66", [])]}), "pptx", "board.pptx")
-    data = numbers_of(check(toolbox, session, include=["numbers"]))
-    assert data["values"] == 0 and data["texts"] == []
-    assert "define a dataset" in data["notes"][0]
-
-
-def test_a_kind_that_gives_no_texts_refuses_with_the_way_out():
-    @shared.handler("check", kind="docx")
-    def bare_check(call, doc, include=None, **rest):
-        return Result(summary="checked")
-
-    with Toolbox([bare_check, *shared.SESSION_TOOLS], formats=[BARE], workers=0) as box:
-        session = box.session(clock=CLOCK)
-        session.adopt(Board({}), "docx", "notes.docx")
-        result = box.dispatch(session, "check", {"doc": "d1", "include": ["numbers"]})
-        assert not result.ok and result.error.code == "invalid_arguments"
-        assert "leave numbers out" in result.error.message
-        assert box.dispatch(session, "check", {"doc": "d1", "include": ["validate"]}).ok
-
-
-def test_the_index_is_kept_while_nothing_changes(toolbox):
-    session = _session(toolbox, {"s:256": [("256.2", "rated 2.66", [])]})
-    check(toolbox, session, include=["numbers"])
-    kept = session._number_index[1]
-    check(toolbox, session, include=["numbers"])
-    assert session._number_index[1] is kept
-    assert toolbox.dispatch(session, "ds_keep", {"id": "by_region"}).ok
-    check(toolbox, session, include=["numbers"])
-    assert session._number_index[1] is not kept
-    session.close("d2")                                 # the workbook's values go with it
-    assert numbers_of(check(toolbox, session, include=["numbers"]))["values"] == 4
-
-
-def test_the_workbooks_are_held_for_reading_in_a_batch_and_read_batch_too(toolbox):
-    session = _session(toolbox, {"s:256": [("256.2", "rated 2.66", [])]})
-    result = toolbox.dispatch(session, "batch", {"ops": [
-        {"tool": "check", "arguments": {"doc": "d1", "include": ["numbers"]}}]})
-    assert result.ok, result.to_json()
-    assert "not held" not in str(result.to_json())
-    assert "t:Scores/door/mean" in str(result.to_json())
-
-
 def test_decks_and_documents_are_offered_numbers():
     sent = shared.SPECS["check"].make({"pptx": board_check.handlers["pptx"]}).canonical
     assert "numbers" in sent["properties"]["include"]["items"]["enum"]
@@ -538,10 +254,3 @@ def test_a_datasets_formats_are_checked_and_kept_by_a_slice():
         Dataset(("a", "b"), [("x", 1.5)], formats=("0.0",))
 
 
-def test_a_table_not_keyed_by_its_first_column_is_quoted_by_row_position(toolbox):
-    session = toolbox.session(clock=CLOCK)
-    session.adopt(Board({"s:256": [("256.2", "door rated 2.66 overall", [])]}), "pptx", "board.pptx")
-    session.adopt(Grid({"Plain": (*SCORES, 0)}), "xlsx", "plain-made-up.xlsx")
-    typed = numbers_of(check(toolbox, session, include=["numbers"]))["texts"][0]["typed"][0]
-    assert typed["from"] == "t:Plain/#1/mean"           # its resolver reads no key "door"
-    assert typed["fix"]["arguments"]["replace"] == "door rated {{t:Plain/#1/mean:0.00}} overall"

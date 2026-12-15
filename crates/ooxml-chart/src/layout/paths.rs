@@ -7,9 +7,9 @@
 //! Must not: know about series, axes or scenes.
 
 use super::consts::{MAX_ARC_DEGREES, VARY_COLOR_CYCLE_SHADE, VARY_COLOR_CYCLE_TINT};
-use super::scale::{py_max, py_min};
 use crate::pyfmt::fixed;
 use crate::pymath;
+use ooxml_base::pynum::{py_max, py_min};
 
 /// A point.
 pub type Point = (f64, f64);

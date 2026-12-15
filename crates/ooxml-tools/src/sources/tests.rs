@@ -92,6 +92,14 @@ fn rows_are_read_from_the_hosts_json() {
     };
     assert_eq!(rows.column("REGION", "from_columns[0]", &retry).unwrap(), 0);
     assert!(rows.column("nothing", "from_columns[0]", &retry).is_err());
+    // case aside as Python's `str.casefold` sets it aside: a ligature, a word-final sigma
+    let folds = json!([{
+        "given": "d:costs", "address": "d:costs", "columns": ["ﬁnance", "ΚΌΣΤΟΣ"],
+        "rows": [], "sources": [], "doc": "d3", "name": "costs.xlsx", "version": 1, "stale": false, "cache": null
+    }]);
+    let costs = Sources::from_json(&folds).unwrap().rows.remove(0);
+    assert_eq!(costs.column("FINANCE", "from_columns[0]", &retry).unwrap(), 0);
+    assert_eq!(costs.column("κόστοσ", "from_columns[0]", &retry).unwrap(), 1);
     let record = rows.provenance(2, &[0, 1], &Unmerged);
     assert_eq!(
         Value::Object(record),

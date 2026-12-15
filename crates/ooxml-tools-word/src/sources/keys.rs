@@ -34,7 +34,7 @@ pub(crate) fn natural(key: &str) -> Vec<Part> {
                     .fold(0u128, |n, d| n.saturating_mul(10).saturating_add(u128::from(d))),
             )
         } else {
-            Part::Text(ooxml_word_model::docx::casefold(&text))
+            Part::Text(ooxml_base::pystr::casefold(&text))
         });
     };
     for c in key.chars() {

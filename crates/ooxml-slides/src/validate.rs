@@ -235,7 +235,7 @@ fn table_problems(name: &str, root: &Element, out: &mut Vec<PackageProblem>) {
 fn span(value: Option<&str>) -> i64 {
     match value {
         None | Some("") => 1,
-        Some(text) => ooxml_xml::view::py_int(text).unwrap_or(1),
+        Some(text) => ooxml_base::pystr::py_int(text).unwrap_or(1),
     }
 }
 
@@ -254,7 +254,7 @@ fn slide_list_problems(deck: &Deck) -> Vec<PackageProblem> {
     let mut parts: Vec<String> = Vec::new();
     for entry in child(root, "sldIdLst").into_iter().flat_map(|l| children(l, "sldId")) {
         let id_text = attr(entry, "id");
-        let Some(slide_id) = id_text.and_then(ooxml_xml::view::py_int) else {
+        let Some(slide_id) = id_text.and_then(ooxml_base::pystr::py_int) else {
             let shown = id_text.map_or_else(|| "None".to_owned(), repr_str);
             out.push(problem("slide-list", presentation, format!("sldId {shown}")));
             continue;
@@ -328,7 +328,7 @@ fn section_members(root: &Element) -> Vec<i64> {
             }
             for member in child(section, "sldIdLst").into_iter().flat_map(elements) {
                 if let Some(id) = attr(member, "id").filter(|t| !t.is_empty()) {
-                    out.extend(ooxml_xml::view::py_int(id));
+                    out.extend(ooxml_base::pystr::py_int(id));
                 }
             }
         });

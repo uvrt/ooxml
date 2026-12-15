@@ -285,7 +285,7 @@ pub(super) fn freeze(
     at: &str,
 ) -> Result<Part, ToolError> {
     let mut problems = Problems::default();
-    let stripped = at.trim_matches(ooxml_xml::view::py_space);
+    let stripped = at.trim_matches(ooxml_base::pystr::py_space);
     let (mut rows, mut columns) = (0, 0);
     if !matches!(stripped.to_lowercase().as_str(), "none" | "" | "a1") {
         match Cell::parse(&stripped.replace('$', "").to_uppercase()) {

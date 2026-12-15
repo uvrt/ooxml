@@ -17,11 +17,12 @@ use crate::layout::consts::{
 };
 use crate::layout::data::ChartData;
 use crate::layout::paths::{split_runs, Point};
-use crate::layout::scale::{apply_axis_limits, nice_axis_scale, py_max, py_min, NiceOptions, Scale};
+use crate::layout::scale::{apply_axis_limits, nice_axis_scale, NiceOptions, Scale};
 use crate::layout::sources::labels_shown;
 use crate::layout::text::ChartFont;
 use crate::layout::three_d::Rect;
 use crate::model::Axis;
+use ooxml_base::pynum::{py_max, py_min};
 use ooxml_drawingml::drawable::{Colour, Fill, Outline};
 use ooxml_numfmt::format_number;
 

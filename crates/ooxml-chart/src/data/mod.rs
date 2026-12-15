@@ -47,9 +47,10 @@ pub use source::{decode_number, Point, Unreadable};
 
 use crate::model::{AXIS_ELEMENTS, CHART_GROUP_ELEMENTS};
 use crate::read::cache::alternate_format_codes;
+use ooxml_base::pystr::py_flat as flat;
 use ooxml_drawingml::read::text::paragraph_text;
 use ooxml_numfmt::is_date_code;
-use ooxml_xml::view::{attr, child, children, elements, local, py_flat as flat, text};
+use ooxml_xml::view::{attr, child, children, elements, local, text};
 use ooxml_xml::Element;
 pub(crate) use source::Source;
 

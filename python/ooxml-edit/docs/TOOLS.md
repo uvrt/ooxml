@@ -6,19 +6,23 @@ file system. Format-neutral and held to the core's rules by `tests/test_neutrali
 standard library only, and no provider SDK. The plan it implements is
 [TOOLS-ROADMAP.md](TOOLS-ROADMAP.md) (phase T0).
 
+Every document is the Rust host's (`tools.hosted`): a format names its host (`host=`), and a
+toolbox without a format serves the application's own tools alone, which name no document. Where
+the sections below describe a document's locks, drafts, versions, renders or `batch`, they say
+what the host does.
+
 | Module | What it is |
 | --- | --- |
 | `tools.registry` | `Tool`, `ToolGroup`, the `@tool` decorator, and the parameter helpers (`string`, `integer`, `number`, `boolean`, `array`, `obj`) that build each tool's schema; a definition outside the common strict subset fails when the tool is made; the roles (`ROLES`: `review`, `resolve`, `edit`) a tool and each of its calls belong to |
 | `tools.schema` | the common strict subset both providers accept, its checker, and the call validator, which also enforces what the subset cannot say (numeric bounds, lengths, "exactly one of") |
 | `tools.adapters` | definitions for the Anthropic Messages API (strict on as many tools as the per-request limits allow, writing tools first; optional deferred loading and caching), the OpenAI Responses API (all required, optional ones nullable; optional namespaces and tool search) and Chat Completions; results as `tool_result` blocks, `function_call_output` items (images inside them, or in a user message after them), or tool messages plus a user message with the images; checkers for each provider's documented rules. Plain dicts |
 | `tools.results` | the result envelope, error codes with `valid_options`, image token estimates, truncation and paging |
-| `tools.session` | `Session`: documents opened from bytes (`d1`), inputs registered as blobs (`b1`), outputs handed to the application as bytes; a re-entrant lock per document, taken in a fixed order across documents; versions (`History.version`) and version-keyed caches; an injected clock |
+| `tools.session` | `Session`, the session of a toolbox of the application's own tools: inputs registered as blobs (`b1`), outputs handed to the application as bytes, datasets, an injected clock; it holds no document. `DocumentFormat`, which names the Rust host that holds a kind's documents (`host=`) |
+| `tools.hosted` | the Rust host's session (`HostedSession`) and the routing of a toolbox with a format: every format tool runs on the host, the application's own tools here (decision D1); documents opened from bytes (`d1`), versions, undo, `batch` and `read_batch` |
 | `tools.datasets` | `Dataset` (columns, rows, opaque sources per value) and `DatasetEntry` (its id, source document and version, `stale`): what a call keeps for the session under `d:<id>` (below) |
 | `tools.sources` | `Rows` (a source's `Dataset`, where it came from, `stale`) and the helpers that qualify, resolve and report sources: rows a tool takes from a dataset or another open document's table (below) |
 | `tools.limits` | size limits, magic-byte checks, image sizes read from headers, and a zip-bomb guard |
 | `tools.worker` | worker processes for rendering and layout whose deadlines are kept: a worker past its deadline is killed and the call reports `timeout`; multiprocessing workers by default, subprocess workers where multiprocessing may not start children, in-process on request (below) |
-| `tools.render` | one render pipeline for every format (review, S5, 0.65.0): a format brings a `Renderer` adapter -- how its bytes become each view's SVG (`lay_out`), what the pixels depend on besides the SVG (`fingerprint`), how an SVG becomes a PNG (`rasterise`, `rasterise_tiles`), what a new worker warms (`warm_up`) -- and the rest is shared: `draw` (the images a version already has, the snapshot, the chunks over the workers with the locks let go, what came back kept by content key and by version), the worker tasks (`worker_task`), the keys (`fingerprint`, `raster_key`), and every PNG checked (`png_size`, `checked_png`). Imports no renderer: the format passes its adapter |
-| `tools.tiles` | contact sheets, format-neutral: `render`'s `sheet` options checked and narrowed to fit (`tiling_of`, `fit`, `check_size`) and the SVG that tiles rendered PNGs with their labels (`tiled_svg`), which a format rasterises |
 | `tools.logs`, `tools.prompts` | call records with argument digests, not content; the shared system-prompt fragment (mechanics only, no house style) and a reviewer's role line |
 | `tools.shared` | the one definition of each tool every format shares (open, new, save, close, undo, find, replace, render, check, charts, SmartArt, properties, reading an input's text) and the generic `batch`; a library adds its handler with `@shared.handler("render", kind=...)`, and lists `shared.SESSION_TOOLS`, whose handlers serve every kind. A parameter that only some kinds take is named in the spec's `kind_fields`, an enum value in its `kind_values`, and a parameter whose description names every kind's case has one per kind in `kind_descriptions` (`Tool.kind_fields`, `kind_values`, `kind_descriptions`, 0.70.0): a toolbox is sent the tool without the parameters and values of kinds its handlers do not serve, a one-kind toolbox each parameter described for its kind -- a Word toolbox's `check` has no `slides`, `boxes`, `spacing` or `contrast` and offers `include` `validate`, `reflow`, `fields`, `layout`, `app`; its `find_text`, `replace_text` and `render` no `slides`, and `stories` only `body` and `all`; a deck toolbox's no `pages`, `min_size`, `styles` or `range`; a workbook's `find_text` no `slides` or `stories`; `save_document`'s `clean` a document's alone; `undo`'s `scope` a deck's and a workbook's (a tool whose handler serves every kind, as `undo`'s does, serves the kinds its toolbox's libraries serve: `Tool.kinds_served`); a toolbox of several kinds all of them -- while a call is still validated against them all, so one that passes another kind's reaches the handler and its answer, as before -- unless the value asks nothing of that kind (0.77.0, `Tool.ignored_for`): `false`, `""`, `[]`, `{}` or one of the spec's `kind_neutral` (`find_text`'s `stories` `body` and `all` for a workbook) is left out with a warning (`stories ignored: it applies to pptx and docx, not to this xlsx document`), since a strict decoder writes every optional field. The one module that names formats, in its descriptions only |
 
@@ -99,7 +103,7 @@ version gives; a version newer than the one at the call is said in a warning (`o
 (`baseline`) and those of them fixed since (`fixed`, when any) -- over the whole document,
 whatever the check's `include`, `pages`, `slides` or `range` -- and its summary says
 "saving would refuse N new validation problem(s)". It is the gate's own comparison, one
-code path (`ooxml_edit.tools.savegate`: `compare_problems`, `problems_now`, `validation`):
+code path (the Rust host's since phase 5):
 the format's problems now against the baseline by its `problem_key`. The problems are kept
 per document version in the entry's `check_cache` (versions are never reused; the baseline
 found at open is the first version's), so a check,
@@ -127,7 +131,7 @@ next lock let go, `session.commit`, or read that commits, and a call running mea
 see it half made.
 
 **Edits of different blocks at the same time (round 45, R64, 0.100.0).** Where a format says
-how (`DocumentFormat.blocks`, `ooxml_edit.tools.blocks`; docx-agent's Word documents), a
+how (the Rust host's, since phase 5; docx-agent's Word documents), a
 changing call it admits, made while another call edits the same document (or one the format
 says may run long), runs on a draft --
 an editable copy of the last committed version -- without the document's lock, and its
@@ -136,7 +140,7 @@ else it is prepared again (at most `Limits.block_tries` times) and then runs und
 Each committed call's result and change are those of the same call run alone when it
 committed, so the commit order is a serial order. Whole-document calls, session tools and
 calls a format does not admit hold the lock for their whole run, as before; so does every
-other call made with no other edit of the document in flight (`Toolbox(block_edits="auto")`:
+other call made with no other edit of the document in flight (the host's `auto`:
 reads and checks never wait for an edit, so a draft beside them alone would spare nothing).
 A call that takes the lock first waits for any draft in flight for longer than
 `Limits.block_redo_cpu` seconds to be applied, so it does not make a long fill run again.
@@ -395,40 +399,23 @@ no tool, with no hint, names the nearest real names in the message, not only in
 spelling is not.
 
 *A contact sheet* (N1, 0.49.0): `render` with `sheet` (`{"columns": 4, "width": 480}`, or
-`{}` for the defaults) returns one image of up to 30 slides or pages (`tiles.MAX_TILES`),
+`{}` for the defaults) returns one image of up to 30 slides or pages (the host's limit),
 tiled in order, row by row, each labelled under it with what the other tools call it (a
 format chooses the label: `3 · s:258`, `page 3`). `sheet.width` is each tile's width, 160-1280
 px, default 360 (the call's `width` stands in when the sheet gives none); `columns` is 1-8,
 default 4, and never more than the tiles. With the defaults the image is 1,480 px wide,
 within the standard tier's 1,568 px, so no provider scales it down. Each tile's PNG is
 placed at its own pixel size, so the format renders at the tile width (its cache serving
-repeats) and rasterises `tiles.tiled_svg`'s document once. Refused, naming the bound and
+repeats) and rasterises the tiled document once. Refused, naming the bound and
 what to do: more than 30 ("render the first 30, and the rest in another call"). Round 10,
 O4 (0.55.0): tiles that would make the image over `Limits.max_image_edge` wide or tall are
-drawn narrower instead -- the widest that fit those columns (`tiling_of`) and, for the
-tiles' shapes, that height (`tiles.fit`) -- and the result's `sheet.shrunk` (`{"from",
+drawn narrower instead -- the widest that fit those columns and, for the
+tiles' shapes, that height -- and the result's `sheet.shrunk` (`{"from",
 "why"}`) and summary say from what width and why; only tiles that would not fit even at
 160 px are refused (how many columns or tiles would). A call's `width` over 1,280 px
 standing in for the tile's is taken as 1,280, said the same way. A sheet is one image in the per-call and session image counts. The
-definition grows by 64 estimated tokens (`sheet`: two optional integers); the module
-`tools.tiles` is format-neutral and stdlib only.
-
-*One render pipeline* (review, S5, 0.65.0). pptx-agent and docx-agent each had their own
-copy of the plumbing around their renderer -- the worker tasks, the cache keys, the code
-stamp, the warm-up, the contact image's rasterising, the PNG size -- and the copies had
-drifted (one checked the PNG signature, the other did not). `tools.render` is the one copy;
-a format says only what is its own, in a `Renderer`: `name` (the keys' namespace),
-`whole_document`, `lay_out(data, items, width, font_dirs, locale, state)` returning a
-`Layout` (the views' SVGs, the raster fingerprint, the raster arguments, the format's
-facts), `key_text` (the part of an SVG the pixels depend on), `rasterise(views, raster)`,
-`facts(layout)`, `rasterise_tiles(svg, font_dirs)`, `warm_up()`; `RendererBase` has the
-defaults. The adapter is a module-level object handed to the worker tasks as an
-argument, so subprocess workers run it too. Two shapes of work: views that stand alone
-(a slide) are laid out and drawn per chunk, one chunk per worker (`render_views`); a
-document laid out whole (flowing text) is laid out once (`lay_out_views`) and its views
-rasterised over the workers at once (`rasterise_views`). What a format keeps between calls
-goes to the workers as `state` and comes back as each task's facts (`draw`'s `on_facts`):
-the decoded embedded fonts of a deck, the layout of a document. Another format's renderer plugs in the same way.
+definition grows by 64 estimated tokens (`sheet`: two optional integers); the tiling is the
+Rust host's.
 
 **The libraries' refusals and their codes** (0.66.0, review S9; `ooxml_edit.errors`). A
 value a library refuses -- the last node of a diagram to remove, a cell reference that is

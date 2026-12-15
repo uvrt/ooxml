@@ -8,18 +8,9 @@
 //! Must not: write a document.
 
 use crate::{EditError, Result};
+use ooxml_base::pystr::{py_space, py_strip};
 use ooxml_markdown::{Kind, Token, Value};
 use ooxml_word_model::markdown::model::{Block, Inline, ListBlock, Mark, Marks, Table};
-
-/// Python's `\s` (`str.isspace`, which also takes the information separators).
-pub(crate) fn py_space(c: char) -> bool {
-    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
-}
-
-/// Python's `str.strip()`.
-pub(crate) fn py_strip(text: &str) -> &str {
-    text.trim_matches(py_space)
-}
 
 /// `text` as model blocks.
 ///

@@ -8,9 +8,9 @@
 //! Must not: read a document: callers hand it counts, header flags and each paragraph's
 //! [`Signature`].
 
-use crate::markdown::py_space;
 use crate::text::diff::ratio;
-use ooxml_word_model::docx::casefold;
+use ooxml_base::pystr::casefold;
+use ooxml_base::pystr::py_space;
 
 /// Two paragraphs' normalised texts at least this alike (`difflib`'s ratio) match by text.
 const TEXT_SIMILARITY: f64 = 0.8;

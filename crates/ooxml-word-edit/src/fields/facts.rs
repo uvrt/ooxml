@@ -8,7 +8,8 @@
 use super::scan::all_fields;
 use super::update::empty_tocs;
 use crate::{Result, WordDoc};
-use ooxml_word_model::docx::{casefold, Docx};
+use ooxml_base::pystr::casefold;
+use ooxml_word_model::docx::Docx;
 use ooxml_word_model::ids::W;
 use ooxml_xml::Element;
 use std::collections::HashSet;

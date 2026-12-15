@@ -11,11 +11,12 @@ use crate::layout::consts::{
     DEFAULT_MARKER_OUTLINE_EMU, MAX_MAJOR_TICKS, MAX_MINOR_TICKS, MINOR_TICKS_PER_MAJOR, RADAR_MARKER_SIZE_PT,
 };
 use crate::layout::paths::cycle_shift;
-use crate::layout::scale::{apply_axis_limits, nice_axis_scale, py_max, py_min, NiceOptions, Scale};
+use crate::layout::scale::{apply_axis_limits, nice_axis_scale, NiceOptions, Scale};
 use crate::layout::sources::{default_run, text_size, text_typeface, text_typeface_ea};
 use crate::layout::text::{east_asian_family, font_box, ChartFont};
 use crate::model::{flat_chart_kind, Axis, DataLabels, Plot};
 use crate::pymath;
+use ooxml_base::pynum::{py_max, py_min};
 use ooxml_drawingml::drawable::{Colour, Fill, Outline};
 use ooxml_drawingml::source;
 use ooxml_drawingml::text::TextBody;

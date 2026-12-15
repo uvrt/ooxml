@@ -1,4 +1,4 @@
-"""The OpenAI Responses round trip, offline: a stub client, real dispatch on the toy formats.
+"""The OpenAI Responses round trip, offline: a stub client, real dispatch of the toy tools.
 
 THE FIXTURES HERE ARE SYNTHETIC.  They are written by hand, modelled on a live run that a
 production user reported in October 2026 -- both agent libraries on Azure OpenAI's Responses
@@ -29,7 +29,6 @@ import pytest
 from ooxml_edit.tools import Toolbox
 from ooxml_edit.tools import adapters
 
-import synthetic
 import tools_toys
 
 TITLE = "Quarterly review"
@@ -71,15 +70,14 @@ def _turns(definitions: list[dict]) -> list[list[Item]]:
     read_space = _namespace(definitions, "toy_read")
     return [
         [_reasoning(1),
-         _call(1, "toy_ppt_set_title", {"doc": "d1", "page": 1, "text": TITLE, "key": None})],
+         _call(1, "toy_note", {"page": 1, "text": TITLE})],
         [_reasoning(2),
          Item(type="tool_search_call", id="tsc_0001", execution="server", call_id=None,
               status="completed", arguments={"paths": ["toy_render", "toy_read"]}),
          Item(type="tool_search_output", id="tso_0001", execution="server", call_id=None,
               status="completed", tools=[render_space, read_space]),
-         _call(2, "toy_ppt_render", {"doc": "d1", "page": 1, "width": 64, "stall": None},
-               namespace="toy_render"),
-         _call(3, "toy_ppt_find_label", {"doc": "d1", "label": TITLE}, namespace="toy_read")],
+         _call(2, "toy_draw", {"page": 1, "width": 64, "stall": None}, namespace="toy_render"),
+         _call(3, "toy_pages", {}, namespace="toy_read")],
         [_reasoning(3),
          Item(type="message", id="msg_0001", role="assistant", status="completed",
               content=[{"type": "output_text", "text": "Done.", "annotations": []}])],
@@ -101,15 +99,12 @@ class StubResponses:
 
 @pytest.fixture
 def toolbox():
-    with Toolbox(tools_toys.TOOLS, formats=tools_toys.FORMATS, groups=tools_toys.GROUPS,
-                 workers=0) as box:
+    with Toolbox(tools_toys.TOOLS, groups=tools_toys.GROUPS, workers=0) as box:
         yield box
 
 
 def _session(toolbox):
-    session = toolbox.session()
-    session.open(synthetic.outer_package(), "deck.pptx")
-    return session
+    return toolbox.session()
 
 
 def _run(toolbox, session, client, *, images=None, detail=None):
@@ -138,10 +133,9 @@ def _run(toolbox, session, client, *, images=None, detail=None):
 def test_a_deferred_call_arrives_by_bare_name_and_dispatches(toolbox):
     definitions = toolbox.definitions("openai-responses")
     space = _namespace(definitions, "toy_render")
-    assert [t["name"] for t in space["tools"]] == ["toy_ppt_render"]   # bare, as sent
+    assert [t["name"] for t in space["tools"]] == ["toy_draw", "toy_spin"]   # bare, as sent
     session = _session(toolbox)
-    call = _call(7, "toy_ppt_render", {"doc": "d1", "page": 1, "width": 32, "stall": None},
-                 namespace="toy_render")
+    call = _call(7, "toy_draw", {"page": 1, "width": 32, "stall": None}, namespace="toy_render")
     result = toolbox.dispatch(session, call.name, call.arguments)
     assert result.ok and result.images, result.error
     item = toolbox.render_result("openai-responses", result, call.call_id)
@@ -152,16 +146,14 @@ def test_a_deferred_call_arrives_by_bare_name_and_dispatches(toolbox):
 
 def test_a_qualified_name_is_not_needed_and_is_answered_with_the_bare_one(toolbox):
     session = _session(toolbox)
-    result = toolbox.dispatch(session, "toy_render__toy_ppt_render",
-                              {"doc": "d1", "page": 1, "width": 32})
+    result = toolbox.dispatch(session, "toy_render__toy_draw", {"page": 1, "width": 32})
     assert not result.ok and result.error.code == "invalid_arguments"
-    assert result.error.valid_options[0] == "toy_ppt_render"
+    assert result.error.valid_options[0] == "toy_draw"
     # A dotted namespace (a model writing its harness's ``functions.``) is read as the
     # bare name, as inside a batch (Toolbox.tool_named).
-    result = toolbox.dispatch(session, "toy_render.toy_ppt_render",
-                              {"doc": "d1", "page": 1, "width": 32})
-    assert result.ok and result.tool == "toy_ppt_render"
-    assert result.warnings[0] == "tool 'toy_render.toy_ppt_render' read as 'toy_ppt_render'"
+    result = toolbox.dispatch(session, "toy_render.toy_draw", {"page": 1, "width": 32})
+    assert result.ok and result.tool == "toy_draw"
+    assert result.warnings[0] == "tool 'toy_render.toy_draw' read as 'toy_draw'"
 
 
 # -- 2. server-side tool search ---------------------------------------------------------------
@@ -175,7 +167,7 @@ def test_server_tool_search_items_pass_back_unchanged_and_are_never_dispatched(t
     client = SimpleNamespace(responses=StubResponses(turns))
     items, dispatched = _run(toolbox, session, client)
 
-    assert dispatched == ["toy_ppt_set_title", "toy_ppt_render", "toy_ppt_find_label"]
+    assert dispatched == ["toy_note", "toy_draw", "toy_pages"]
     search = [item for item in items if item.get("type", "").startswith("tool_search")]
     assert search == [sent[1][1], sent[1][2]]
     assert [item["type"] for item in search] == ["tool_search_call", "tool_search_output"]
@@ -273,9 +265,9 @@ def test_a_three_turn_loop_runs_real_dispatch_against_the_stub(toolbox):
     for before, after, output in zip(requests, requests[1:], sent):
         assert after["input"][:len(before["input"])] == before["input"]
         assert after["input"][len(before["input"]):][:len(output)] == output
-    # The edits happened: the title is set, and the deferred lookup found it.
+    # The calls ran: the note is kept, and the deferred read answered.
     answers = {i["call_id"]: i for i in items if i.get("type") == "function_call_output"}
     assert json.loads(answers["call_0001"]["output"])["ok"] is True
     found = json.loads(answers["call_0003"]["output"])
-    assert found["ok"] is True and found["data"] == {"page": 1}, found
-    assert items[-1] == sent[2][1] and dispatched[-1] == "toy_ppt_find_label"
+    assert found["ok"] is True and found["data"] == {"pages": tools_toys.PAGES}, found
+    assert items[-1] == sent[2][1] and dispatched[-1] == "toy_pages"

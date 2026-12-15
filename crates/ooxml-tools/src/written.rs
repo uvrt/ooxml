@@ -8,6 +8,7 @@
 //! (the format does).
 
 use crate::sources::{SourceRows, Sources};
+use ooxml_base::pystr::py_space;
 use serde_json::{Map, Value};
 
 /// One value a host wrote for a reference.
@@ -69,13 +70,6 @@ impl Written {
         let blank = |part: Option<&[char]>| part.is_some_and(|p| p.iter().all(|c| py_space(*c)));
         blank(chars.get(..self.start)) && blank(chars.get(self.end..))
     }
-}
-
-/// Python's `str.isspace` for one character: Unicode white space and the four information
-/// separators.
-#[must_use]
-pub fn py_space(c: char) -> bool {
-    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
 }
 
 /// What a host hands a call of the values it resolved for it before the call ran.

@@ -76,7 +76,8 @@ pub fn bookmark_named<'d>(docx: &'d Docx, name: &str) -> Result<Bookmark<'d>, Ad
     let name = name.strip_prefix("bm:").unwrap_or(name);
     let folded = std::cell::OnceCell::new();
     let exact = |n: &str| n == name;
-    let any_case = |n: &str| crate::docx::casefold(n) == *folded.get_or_init(|| crate::docx::casefold(name));
+    let any_case =
+        |n: &str| ooxml_base::pystr::casefold(n) == *folded.get_or_init(|| ooxml_base::pystr::casefold(name));
     for matches in [&exact as &dyn Fn(&str) -> bool, &any_case] {
         for part in &docx.parts {
             let facts = part.facts();
@@ -111,7 +112,7 @@ impl<'d> Bookmarks<'d> {
         let mut folded = HashMap::new();
         for (k, marker) in markers.iter().enumerate() {
             exact.entry(marker.name.clone()).or_insert(k);
-            folded.entry(crate::docx::casefold(&marker.name)).or_insert(k);
+            folded.entry(ooxml_base::pystr::casefold(&marker.name)).or_insert(k);
         }
         Bookmarks { markers, exact, folded }
     }
@@ -125,7 +126,7 @@ impl<'d> Bookmarks<'d> {
         let name = name.strip_prefix("bm:").unwrap_or(name);
         self.exact
             .get(name)
-            .or_else(|| self.folded.get(&crate::docx::casefold(name)))
+            .or_else(|| self.folded.get(&ooxml_base::pystr::casefold(name)))
             .and_then(|&k| self.markers.get(k))
             .ok_or_else(|| no_bookmark(name))
     }

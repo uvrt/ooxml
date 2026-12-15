@@ -14,9 +14,9 @@
 //!
 //! Must not: know which styles a document has (the caller checks the names).
 
-use crate::chars::is_py_space;
 use crate::inline::Dialect;
 use crate::token::Kind;
+use ooxml_base::pystr::py_space;
 
 /// Private-use stand-ins while the text is parsed: a span's start and end, an underscore.
 const OPEN: char = '\u{e000}';
@@ -229,7 +229,7 @@ fn span_name(chars: &[char], from: usize) -> Option<(String, usize)> {
         return None;
     }
     let name = named(body)?;
-    let name: String = name.trim_matches(is_py_space).to_owned();
+    let name: String = name.trim_matches(py_space).to_owned();
     (!name.is_empty()).then_some((name, close))
 }
 
@@ -246,7 +246,7 @@ fn named(body: &[char]) -> Option<String> {
 }
 
 fn skip_space(chars: &[char]) -> &[char] {
-    let at = chars.iter().position(|c| !is_py_space(*c)).unwrap_or(chars.len());
+    let at = chars.iter().position(|c| !py_space(*c)).unwrap_or(chars.len());
     chars.get(at..).unwrap_or_default()
 }
 
@@ -256,7 +256,7 @@ fn value(chars: &[char]) -> Option<String> {
         if let Some(inner) = chars.strip_prefix(&[quote][..]) {
             if let Some(end) = inner.iter().position(|c| *c == quote) {
                 let rest = inner.get(end + 1..).unwrap_or_default();
-                if end > 0 && rest.iter().all(|c| is_py_space(*c)) {
+                if end > 0 && rest.iter().all(|c| py_space(*c)) {
                     return Some(inner.get(..end).unwrap_or_default().iter().collect());
                 }
             }

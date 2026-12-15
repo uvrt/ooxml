@@ -9,7 +9,8 @@
 
 use crate::docx::{find_path, Docx};
 use crate::ids::W;
-use crate::xmlread::{attr_in, attr_int_in, child_in, children_in, py_int, Ns};
+use crate::xmlread::{attr_in, attr_int_in, child_in, children_in, Ns};
+use ooxml_base::pystr::py_int;
 use ooxml_xml::Element;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;

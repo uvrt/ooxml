@@ -22,6 +22,7 @@ pub use read::{find_numbers, parse, shown, Decimal, Found, Numbers};
 
 use crate::facts::quote;
 use ooxml_base::pyfmt::repr_float;
+use ooxml_base::pystr::casefold;
 use ooxml_numfmt::Locale;
 use ooxml_tools::sources::{label, Cell};
 use serde_json::{Map, Value};
@@ -35,11 +36,6 @@ pub const NOTE: &str = "numbers: a number is unverified when no value of the ses
 documents' tables rounds to it at the decimals it is written with (2.66 shown as 2,7 matches); typed: a \
 value matches, but it was typed -- the fix writes it as a reference. Written by reference and placed with \
 from: left out";
-
-/// Python's `str.casefold` as the ported tools read it (lower case, `ß` as `ss`).
-pub(crate) fn casefold(text: &str) -> String {
-    text.to_lowercase().replace('ß', "ss")
-}
 
 /// The application's settings for `check`'s numbers (`NumberRules`; never a tool argument):
 /// numbers and phrases that are no figures, whether whole numbers are compared, the texts
@@ -112,7 +108,7 @@ impl NumberRules {
                     .as_u64()
                     .filter(|n| *n >= 1)
                     .and_then(|n| usize::try_from(n).ok())
-                    .ok_or_else(|| format!("{name} is a whole number of at least 1, not {}", py_repr(value)))?;
+                    .ok_or_else(|| format!("{name} is a whole number of at least 1, not {}", repr_value(value)))?;
             }
         }
         Ok(rules)
@@ -129,14 +125,14 @@ impl NumberRules {
                         .map_or_else(|| n.to_string(), repr_float);
                     self.numbers.push(decimal_key(&text).unwrap_or((text, 0)));
                 }
-                Value::String(text) if !crate::facts::py_strip(text).is_empty() => {
-                    let stripped = crate::facts::py_strip(text);
+                Value::String(text) if !ooxml_base::pystr::py_strip(text).is_empty() => {
+                    let stripped = ooxml_base::pystr::py_strip(text);
                     match decimal_key(stripped) {
                         Some(key) => self.numbers.push(key),
                         None => self.phrases.push(casefold(stripped)),
                     }
                 }
-                other => return Err(format!("ignore lists numbers and phrases, not {}", py_repr(other))),
+                other => return Err(format!("ignore lists numbers and phrases, not {}", repr_value(other))),
             }
         }
         Ok(())
@@ -144,7 +140,7 @@ impl NumberRules {
 }
 
 /// A value as Python's `repr` writes it, for an application's mistake.
-fn py_repr(value: &Value) -> String {
+fn repr_value(value: &Value) -> String {
     match value {
         Value::String(s) => ooxml_base::pyfmt::repr_str(s),
         Value::Bool(true) => "True".to_owned(),
@@ -408,7 +404,7 @@ fn fix(
 /// The bytes of the words around `at` -- `width` characters each side, out to whole words,
 /// within its line.
 fn snippet_around(text: &str, at: (usize, usize), line: (usize, usize), width: usize) -> (usize, usize) {
-    let space = crate::facts::is_py_space;
+    let space = ooxml_base::pystr::py_space;
     let mut left = at.0;
     for (i, _) in text
         .get(line.0..at.0)

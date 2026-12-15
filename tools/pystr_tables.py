@@ -1,6 +1,7 @@
 """The range tables of ``ooxml_base::pystr`` (crates/ooxml-base/src/pystr/tables.rs): every
-code point each of Python's ``str`` predicates reads as true, as sorted inclusive ranges, and
-the characters ``str.casefold`` folds other than ``str.lower`` lowers them.
+code point each of Python's ``str`` predicates reads as true and the code points Unicode 15.0
+left unassigned, as sorted inclusive ranges, and the characters ``str.casefold`` folds other
+than ``str.lower`` lowers them.
 
     python3.12 tools/pystr_tables.py
         Writes the tables from this CPython's Unicode database. Run it with CPython 3.12
@@ -23,6 +24,8 @@ TABLES = [
     ("NUMERIC", str.isnumeric, "`str.isnumeric` (Numeric_Type Decimal, Digit or Numeric)"),
     ("MARKS", lambda ch: unicodedata.category(ch) in ("Mn", "Mc", "Me"),
      "a combining mark (`unicodedata.category` Mn, Mc or Me)"),
+    ("UNASSIGNED", lambda ch: unicodedata.category(ch) == "Cn",
+     "unassigned (`unicodedata.category` Cn): `str.casefold` keeps them, whatever newer Unicode data the standard library lowers them by"),
 ]
 
 #: Ranges per line (the file stays short; rustfmt leaves it as written).

@@ -10,12 +10,12 @@
 
 use super::tree::{is_top, is_w, page_break_at, paragraphs_below, BlockKind, W};
 use super::{points, Block, Facts, In, Range};
+use ooxml_base::pystr::py_int;
 use ooxml_word_layout::facts::PageFacts;
 use ooxml_word_layout::px::Px;
 use ooxml_word_model::docx::at_path;
 use ooxml_word_model::docx::sections::sections;
 use ooxml_word_model::ids::{Anchor, BlockKey, Entry, StoryIx};
-use ooxml_word_model::xmlread::py_int;
 use ooxml_xml::Element;
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;

@@ -44,7 +44,8 @@ use crate::data::{Point, Source, Unreadable};
 use ooxml_schema::orders::local as schema;
 
 use ooxml_base::pyfmt::repr_str;
-use ooxml_xml::view::{attr, children, local, py_int, text};
+use ooxml_base::pystr::py_int;
+use ooxml_xml::view::{attr, children, local, text};
 use ooxml_xml::{Atom, Element, Node, QName};
 use path::{indexed, update};
 use std::sync::Arc;

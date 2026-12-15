@@ -10,8 +10,8 @@
 //! properties), or know what the cells mean.
 
 use crate::{column_letters, SheetsError};
+use ooxml_base::pystr::py_space;
 use ooxml_opc::OpcError;
-use ooxml_xml::view::py_space;
 use ooxml_zip::{Method, NewEntry, Writer};
 
 /// SpreadsheetML's main namespace.

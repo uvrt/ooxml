@@ -198,7 +198,7 @@ fn split_item(item: &[Block]) -> (&[ooxml_word_model::markdown::model::Inline], 
 
 /// Python's `int` of an attribute.
 fn int_of(value: Option<&str>) -> Option<i64> {
-    ooxml_word_model::xmlread::py_int(value?)
+    ooxml_base::pystr::py_int(value?)
 }
 
 /// `set_numbering`: the paragraph's own `w:numPr` (after its style).

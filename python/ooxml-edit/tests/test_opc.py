@@ -22,6 +22,7 @@ from ooxml_edit.opc import (
 from ooxml_edit.xml import qn
 
 import synthetic
+from package_fixtures import *  # noqa: F403 -- the synthetic package's fixtures (data, package)
 from synthetic import EMBEDDED, IMAGE, MAIN, NOTE1, ORPHAN, PAGE1, PAGE2, PNG, entries, infos
 
 

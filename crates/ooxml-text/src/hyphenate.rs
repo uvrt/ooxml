@@ -9,6 +9,7 @@
 //! in.
 
 use flate2::read::GzDecoder;
+use ooxml_base::pystr::casefold;
 use std::collections::HashMap;
 use std::io::Read;
 use std::sync::OnceLock;
@@ -167,28 +168,6 @@ fn patterns(name: &str) -> Option<&'static Patterns> {
             .collect()
     });
     sets.get(name)
-}
-
-/// Python's `str.casefold` for the characters the word lists hold: lower case, with the
-/// sharp s, long s, final sigma and Latin ligatures folded.
-fn casefold(word: &str) -> String {
-    word.chars()
-        .flat_map(char::to_lowercase)
-        .flat_map(|c| -> Vec<char> {
-            match c {
-                'ß' | 'ẞ' => vec!['s', 's'],
-                'ſ' => vec!['s'],
-                'ς' => vec!['σ'],
-                'ﬀ' => vec!['f', 'f'],
-                'ﬁ' => vec!['f', 'i'],
-                'ﬂ' => vec!['f', 'l'],
-                'ﬃ' => vec!['f', 'f', 'i'],
-                'ﬄ' => vec!['f', 'f', 'l'],
-                'ﬅ' | 'ﬆ' => vec!['s', 't'],
-                other => vec![other],
-            }
-        })
-        .collect()
 }
 
 /// Words with their break points, by their case-folded spelling.

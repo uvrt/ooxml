@@ -1,5 +1,5 @@
 //! Owns: what a cell edit may change in a workbook, checked ([`outside_footprint`]), as
-//! ooxml-edit's `sheets/footprint.py` checks it: two packages of the same workbook --
+//! ooxml-edit 0.1's Python footprint check checked it: two packages of the same workbook --
 //! before and after -- compared, and every difference outside the writer's footprint named:
 //!
 //! * the cells written: each cell's element; a row made for a cell (`r` and `spans` only), and

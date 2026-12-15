@@ -12,8 +12,8 @@
 //! category, and NFKC.
 
 use super::grid::{MAX_COLUMN, MAX_ROW};
+use ooxml_base::pystr::py_space;
 use ooxml_base::pystr::{is_alpha, is_decimal, is_digit, is_mark};
-use ooxml_xml::view::py_space;
 use unicode_normalization::UnicodeNormalization;
 
 /// The most characters of a name this library makes: the length ECMA-376 encourages an

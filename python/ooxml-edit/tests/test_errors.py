@@ -13,11 +13,9 @@ import pytest
 
 from ooxml_edit import dates
 from ooxml_edit.errors import ArgumentError, ArgumentTypeError, UnitError
-from ooxml_edit.sheets.workbook import Cell, column_letters, date_serial, number_text
-from ooxml_edit.tools import DocumentFormat, LimitError, Tool, Toolbox, string, tool
+from ooxml_edit.tools import LimitError, Tool, Toolbox, string, tool
 from ooxml_edit.tools.dispatch import BASE_ERRORS
 
-import synthetic
 import tools_toys
 
 
@@ -30,7 +28,7 @@ def test_the_family():
 
 
 class _FormatOwn(ArgumentError):
-    """A format library's own argument error, mapped by its format to ``refused``."""
+    """A library's own argument error, mapped by the toolbox's ``error_map`` to ``refused``."""
 
 
 class _Derived(ArgumentError):
@@ -39,7 +37,7 @@ class _Derived(ArgumentError):
 
 @pytest.fixture
 def toolbox():
-    with Toolbox(tools_toys.TOOLS, formats=tools_toys.FORMATS, groups=tools_toys.GROUPS,
+    with Toolbox(tools_toys.TOOLS, groups=tools_toys.GROUPS,
                  error_map={_FormatOwn: "refused"}) as box:
         yield box
 
@@ -63,8 +61,8 @@ def test_the_codes(toolbox, error, code):
 
 def _raises(error: BaseException) -> Tool:
     @tool("toy_refuse", "Test only: raise an error.",
-          {"doc": string("The document.")}, mutates=True)
-    def toy_refuse(call, doc):
+          {"note": string("A note.")}, documents=(), mutates=True)
+    def toy_refuse(call, note):
         raise error
     return toy_refuse
 
@@ -74,40 +72,13 @@ def _raises(error: BaseException) -> Tool:
     (UnitError("text is longer than a cell holds"), "unit"),
 ])
 def test_a_handler_s_refusal_reaches_the_model_with_its_code(error, code):
-    with Toolbox([*tools_toys.TOOLS, _raises(error)], formats=tools_toys.FORMATS,
-                 groups=tools_toys.GROUPS) as box:
-        session = box.session()
-        session.open(synthetic.outer_package(), "deck.pptx")
-        result = box.dispatch(session, "toy_refuse", {"doc": "d1"})
+    with Toolbox([*tools_toys.TOOLS, _raises(error)], groups=tools_toys.GROUPS) as box:
+        result = box.dispatch(box.session(), "toy_refuse", {"note": "x"})
     assert not result.ok and result.error.code == code
     assert result.error.message == str(error)
-    assert session.entry("d1").version == 0
-
-
-def test_a_format_maps_its_own_subclass():
-    fmt = DocumentFormat(kind="pptx", open=tools_toys.FORMATS[0].open,
-                         detect=tools_toys.FORMATS[0].detect, errors={_FormatOwn: "refused"})
-    with Toolbox(tools_toys.TOOLS, formats=[fmt, *tools_toys.FORMATS[1:]],
-                 groups=tools_toys.GROUPS) as box:
-        assert box.map_exception(_FormatOwn("x")).code == "refused"
-        assert box.map_exception(_Derived("x")).code == "invalid_arguments"
 
 
 # -- what the libraries raise -------------------------------------------------------------
-
-
-def test_a_cell_reference_is_an_argument_and_a_cell_outside_the_sheet_a_unit():
-    with pytest.raises(ArgumentError, match="is not a cell reference") as refused:
-        Cell.parse("A0B")
-    assert not isinstance(refused.value, UnitError)
-    with pytest.raises(UnitError, match="outside the sheet"):
-        column_letters(0)
-    with pytest.raises(UnitError, match="not a finite number"):
-        number_text(float("nan"))
-    with pytest.raises(UnitError, match="before 1 January 1900"):
-        date_serial(dt.date(1899, 12, 1))
-    with pytest.raises(ArgumentTypeError, match="is not a date"):
-        date_serial("2026-01-01")  # type: ignore[arg-type]
 
 
 def test_a_chart_date_before_its_range_is_a_unit_and_a_bad_category_an_argument():

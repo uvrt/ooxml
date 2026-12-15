@@ -37,8 +37,8 @@ use crate::store::{
     CellRef, FormulaKind, FormulaRef, InlineRun, Item, Kind, RowView, RUN_BOLD, RUN_ITALIC, RUN_STRIKE,
 };
 use crate::{Area, Cell, SheetsError, Workbook};
+use ooxml_base::pystr::{py_float, py_int, py_space};
 use ooxml_markdown::runs::{merge, Run};
-use ooxml_xml::view::{py_float, py_int, py_space};
 use ooxml_xml::Element;
 use std::collections::HashMap;
 use std::fmt::Write as _;

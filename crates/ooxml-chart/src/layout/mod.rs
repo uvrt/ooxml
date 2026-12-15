@@ -46,7 +46,7 @@ pub fn accent_colours(resolve: impl Fn(&str) -> Option<Colour>) -> Vec<Colour> {
 pub fn written_by_office_2007(app_version: Option<&str>) -> bool {
     app_version
         .filter(|v| !v.is_empty())
-        .is_some_and(|v| text::py_strip(v).split('.').next() == Some("12"))
+        .is_some_and(|v| ooxml_base::pystr::py_strip(v).split('.').next() == Some("12"))
 }
 
 /// One chart laid out.

@@ -34,6 +34,7 @@ use crate::args::{SetCellsCells, SetCellsExpect, XlsxSetCells};
 use crate::call::BookCall;
 use crate::markdown::cell_runs;
 use notes::NoteItem;
+use ooxml_base::pystr::py_space;
 use ooxml_markdown::runs::{plain, Run};
 use ooxml_sheets::address::{format_cell, parse_address, quote_sheet, Address, Kind};
 use ooxml_sheets::book::{
@@ -46,7 +47,6 @@ use ooxml_sheets::write::RichRun;
 use ooxml_sheets::write::{CellContent, CellWrite, NumberFormatRef, MAX_TEXT};
 use ooxml_sheets::{Area, Cell, SheetsError, Value as Held, WorkbookWriter};
 use ooxml_tools::{Done, Failure, Refusal, ToolError, ToolResult, WayOut};
-use ooxml_xml::view::py_space;
 use serde_json::{Map, Value};
 use std::borrow::Cow;
 use std::collections::hash_map::Entry;

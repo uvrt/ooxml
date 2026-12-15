@@ -13,7 +13,7 @@ use crate::items::{is, leading_text, local};
 use crate::redact::Redaction;
 use crate::Area;
 use ooxml_base::pystr::casefold;
-use ooxml_xml::view::{py_int, py_space};
+use ooxml_base::pystr::{py_int, py_space};
 use ooxml_xml::Element;
 use std::collections::HashMap;
 

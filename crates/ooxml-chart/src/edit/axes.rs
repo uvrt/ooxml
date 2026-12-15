@@ -194,7 +194,7 @@ impl ChartTree {
             }
         }
         if let Some(Some(format)) = &change.number_format {
-            if ooxml_xml::view::py_flat(format).is_empty() || format.chars().count() > 255 {
+            if ooxml_base::pystr::py_flat(format).is_empty() || format.chars().count() > 255 {
                 return Err(DataError(format!(
                     "{address}: a number format is an Excel format code, such as 0.0"
                 )));

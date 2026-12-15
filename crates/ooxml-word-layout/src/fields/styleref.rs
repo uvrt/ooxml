@@ -193,11 +193,11 @@ pub fn find_style(name: &str, styles: Option<&StyleSheet>, language: Option<&str
     let Some(found) = ooxml_style_names::find_style(&name, &names, language, false) else {
         return numbered.then(|| (true, BTreeSet::new()));
     };
-    let wanted = ooxml_style_names::fold(found);
+    let wanted = ooxml_base::pystr::casefold(found);
     let matching = |kind: StyleKind| -> BTreeSet<Text> {
         entries
             .iter()
-            .filter(|(k, _, n)| *k == kind && ooxml_style_names::fold(n) == wanted)
+            .filter(|(k, _, n)| *k == kind && ooxml_base::pystr::casefold(n) == wanted)
             .map(|(_, id, _)| id.clone())
             .collect()
     };

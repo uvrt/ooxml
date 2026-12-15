@@ -19,6 +19,8 @@
 //! Must not: know a shape, a slide or a group (the caller places the ends on the slide and
 //! maps the route into its container), or write XML.
 
+use ooxml_base::pynum::{py_max, py_min};
+
 /// How far a route steps out of a site before it turns: a quarter inch (measured, at any
 /// size).
 pub const STUB: f64 = 228_600.0;
@@ -315,24 +317,6 @@ fn between(a: Bounds, b: Bounds, y: f64) -> f64 {
         py_max(a.3, b.3) + STUB
     } else {
         py_min(a.1, b.1) - STUB
-    }
-}
-
-/// Python's `max(a, b)`: `b` only where it is larger.
-fn py_max(a: f64, b: f64) -> f64 {
-    if b > a {
-        b
-    } else {
-        a
-    }
-}
-
-/// Python's `min(a, b)`: `b` only where it is smaller.
-fn py_min(a: f64, b: f64) -> f64 {
-    if b < a {
-        b
-    } else {
-        a
     }
 }
 

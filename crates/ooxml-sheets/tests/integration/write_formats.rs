@@ -1,5 +1,5 @@
 //! Cell formats and rich text as the writer gives them (lane ph4-e2, E5-1b), against what
-//! ooxml-edit 0.1 writes on the same made-up parts (worked out with `ooxml_edit.sheets`,
+//! ooxml-edit 0.1 writes on the same made-up parts (worked out with its Python writer,
 //! 2026-12-06): a built-in number format and a code given, an identical format reused,
 //! wrapping added, and runs written with the cell's whole font, the font's own `b val="0"`
 //! no mark; and a cell that is there keeping its own format where a new one takes its row's.

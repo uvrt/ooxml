@@ -135,7 +135,7 @@ Targets at production size for the other formats:
    - The port stays only as an oracle until equality is proven (Q6).
 3. Parallel Python and Rust paths chosen by a growing set of switches:
    - `DOCX_AGENT_RUST`, `_RUST_FIELDS`, `_INCREMENTAL`, `_FULL_VALIDATE`, `_DRAFTS`, `_LAYOUT_MEMORY`, `_RUST_STATS`;
-   - `OOXML_EDIT_VERIFY_SERIALIZED`, the `block_edits` modes, `batch_defers`;
+   - `OOXML_EDIT_VERIFY_SERIALIZED`, the `block_edits` modes, `batch_defers` (the last two removed in Phase 5);
    - `PPTX2SVG_OFFICE_FONTS`, `paginate.CARRY_ON`/`FIT`, xlsx's `SKIM`.
 4. The Python mirror that feeds the owner:
    - the mirror itself, the JSON exporter, `model.rs`'s tuples;
@@ -677,6 +677,7 @@ All are under 0.1 % of the edit budgets.
 - Every docx call runs on the Rust host (`ooxml-host`, `ooxml_edit.tools.hosted`: one `Host` per toolbox, one `HostSession` per session, decision D7). The Python host's own serving of Word documents, which the as-built entries of lanes P1c to P5a above describe, is deleted: `docx_agent/rust` (the owner, the mirror and its numbering, the edits, reads and hooks, the `served` adapters), ooxml-edit's `owned`, `served` and `gate` modules with `DocumentFormat.owner` and `serve`, and the docx format's Python hooks (`summary`, `problems`, `validation`, `state`, `own_source`, `number_texts`, `scale_values`...). docx-agent's `FORMAT` is its definitions, its prompt and its host (`WordHosting`).
 - **`ooxml_core` is internal** (decision D6, Phase 3 E2-2): `ooxml_core.Session` and its call options (`CallOptions`, `CallDocuments`, `CallLayout`, `CallWriting`, `CallContext`, `CancelToken`, `Limits`), the Python callbacks (`PyBlobs`, `PyPlacer`, `PyHostTables`), `DocNames`, and the thread-owned step groups (`this_thread`, `Session::open_group`, `StepGroup`, `GroupMark`, `CallEditor::with_owner`, `Editor::run_held`) are deleted: a host's batch runs in the transaction it is handed (`CallEditor::in_txn`, D2's explicit owner). Only ooxml-edit's facade (`ooxml_edit.tools.hosted`, `ooxml_edit.chunks`) and docx2svg import the module (`tools/test_core_boundary.py`); the live view is `HostSession.view`/`page_svg` on the document's own engine.
 - A toolbox holding docx-agent's format beside a Python-held format of a kind the Rust session cannot name is refused when it is made (`runs_on_host`), with the kinds it can name: the Rust host's documents have no other host.
+  Phase 5 (Python inventory PR 5) removed the Python-held formats: `DocumentFormat` needs `host=`, a toolbox runs on the host whenever it has a format, and one without serves the application's own tools alone (`batch`/`read_batch` refused there, naming the way out).
 - **pptx and xlsx keep the Python host until Phase 4**: their documents stay in ooxml-edit's dispatcher, named and counted by the Rust session (`HeldElsewhere`), their rows reaching Word calls through the values channel (`hosted_values`). Phase 4 ports each format and deletes the Python host, the facade's routing and the values channel (decks: Phase 4 S1, below).
 
 **As built (Phase 4 S1: decks on the Rust host, every deck tool refusing until its port).**

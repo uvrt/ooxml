@@ -5,28 +5,17 @@
 //! outside quotes ([`segments`]) and a key quoted as a reference writes it ([`quote`]).
 //!
 //! Python's patterns are written out by hand: `\s` is Python's white space
-//! ([`is_py_space`]), `$` also matches before one final newline.
+//! ([`py_space`]), `$` also matches before one final newline.
 //!
 //! Must not: resolve an address or read a value.
 
 use ooxml_base::pyfmt::repr_str;
+use ooxml_base::pystr::{py_space, py_strip};
 use ooxml_tools::sources::{pattern_problem, TOKENS, TOKENS_TEXT};
 use ooxml_tools::{Refusal, ToolError, WayOut};
 
 /// The number formats a reference takes, as an error lists them.
 pub const FORMS: [&str; 7] = ["0", "0.0", "0.00", "#,##0", "#,##0.0", "0%", "0.0%"];
-
-/// Python's `str.isspace` for one character (`\s` on `str`).
-#[must_use]
-pub fn is_py_space(c: char) -> bool {
-    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
-}
-
-/// Python's `str.strip()`.
-#[must_use]
-pub fn py_strip(text: &str) -> &str {
-    text.trim_matches(is_py_space)
-}
 
 pub use ooxml_tools::sources::{is_handle, qualified};
 
@@ -64,7 +53,7 @@ fn format_from(text: &str) -> Option<(String, usize, bool)> {
         _ => (0, rest),
     };
     let (percent, rest) = rest.strip_prefix('%').map_or((false, rest), |r| (true, r));
-    if !rest.chars().all(is_py_space) {
+    if !rest.chars().all(py_space) {
         return None;
     }
     let mut format = String::from(if grouped { "#,##0" } else { "0" });
@@ -231,7 +220,7 @@ pub fn quote(part: &str) -> String {
 /// Whether a suffix looks like a number format (`ATTEMPTED_FORMAT`): digits, `#`, `.`,
 /// `,`, `%` and spaces with a digit or `#`, or a Python-style `.2f`.
 fn attempted_format(suffix: &str) -> bool {
-    let numberish = |c: char| c.is_ascii_digit() || matches!(c, '#' | '.' | ',' | '%') || is_py_space(c);
+    let numberish = |c: char| c.is_ascii_digit() || matches!(c, '#' | '.' | ',' | '%') || py_space(c);
     if suffix.chars().all(numberish) && suffix.chars().any(|c| c.is_ascii_digit() || c == '#') {
         return true;
     }
@@ -254,7 +243,7 @@ fn attempted_date(suffix: &str) -> bool {
                 c,
                 'h' | 'H' | 's' | 'S' | 'T' | 't' | '%' | '/' | '-' | '.' | ',' | ':' | '\'' | '’' | '"' | '\\'
             )
-            || is_py_space(c)
+            || py_space(c)
     };
     suffix.chars().any(dmy) && suffix.chars().all(allowed)
 }

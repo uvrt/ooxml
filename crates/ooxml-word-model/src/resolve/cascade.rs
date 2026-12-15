@@ -126,7 +126,7 @@ pub fn banded(chain: &[Arc<Style>], conditions: &[crate::value::Text]) -> Vec<cr
         if size <= 0 {
             continue;
         }
-        let Some(index) = condition.get(6..).and_then(crate::xmlread::py_int) else {
+        let Some(index) = condition.get(6..).and_then(ooxml_base::pystr::py_int) else {
             continue;
         };
         let odd = index >= 0 && (index.div_euclid(size)) % 2 == 0;

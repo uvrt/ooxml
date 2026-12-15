@@ -14,13 +14,11 @@ import zipfile
 
 import pytest
 
-pytest.importorskip("ooxml_edit.pictures", reason="needs ooxml-edit 0.68 (ooxml_edit.pictures)")
+from ooxml_edit.tools import FolderCatalogue, Toolbox
+from layout_reads import ids_of, table_ids
 
-from ooxml_edit.tools import FolderCatalogue, Toolbox  # noqa: E402
-from layout_reads import ids_of, table_ids  # noqa: E402
-
-from docx_agent.tools import FORMAT, GROUPS, TOOLS, docx_format  # noqa: E402
-import word_docs  # noqa: E402
+from docx_agent.tools import FORMAT, GROUPS, TOOLS, docx_format
+import word_docs
 
 ICON = (b'<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">'
         b'<circle cx="12" cy="12" r="10" fill="#000000"/><path fill="#FFFFFF" d="M11 6h2v8h-2zM11 16h2v2h-2z"/>'

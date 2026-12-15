@@ -6,7 +6,8 @@
 //! Must not: change the part or read the workbook.
 
 use super::source::{Source, Unreadable};
-use ooxml_xml::view::{attr, child, children, local, py_int, text};
+use ooxml_base::pystr::py_int;
+use ooxml_xml::view::{attr, child, children, local, text};
 use ooxml_xml::{Element, Node};
 
 /// The `c:ext` a series' Value From Cells range is in.

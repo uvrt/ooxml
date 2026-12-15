@@ -14,9 +14,10 @@ use super::make::Make;
 use super::path::indexed;
 use super::series::Hash;
 use super::{ChartTree, DataError, PLOTS};
+use ooxml_base::pystr::py_int;
 use ooxml_schema::orders::local as schema;
 use ooxml_xml::owned::Owned;
-use ooxml_xml::view::{attr, child, children, local, py_int};
+use ooxml_xml::view::{attr, child, children, local};
 use ooxml_xml::Element;
 use std::collections::BTreeSet;
 

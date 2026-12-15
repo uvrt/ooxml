@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import pytest
 
+from package_fixtures import *  # noqa: F403 -- the synthetic package's fixtures (data, package)
+
 from ooxml_edit.history import History
 
 from synthetic import MAIN, PAGE2

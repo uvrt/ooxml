@@ -1,4 +1,4 @@
-//! A1 references and chart formulas, read as ooxml-edit's `sheets/workbook.py` reads them
+//! A1 references and chart formulas, read as ooxml-edit 0.1's Python reader read them
 //! (each expected value is what its `Cell.parse`, `Area.parse` and `parse_formula` give).
 
 use ooxml_sheets::{column_index, column_letters, parse_formula, AddressError, Area, Cell, MAX_COLUMN};

@@ -256,7 +256,7 @@ impl SheetEdit {
             let item = match node.attribute(None, "t") {
                 Some("s") => child(node, "v")
                     .and_then(leading_text)
-                    .and_then(|t| ooxml_xml::view::py_int(&t))
+                    .and_then(|t| ooxml_base::pystr::py_int(&t))
                     .and_then(|i| strings.and_then(|s| s.item(i)))
                     .map(|e| (**e).clone()),
                 Some("inlineStr") => child(node, "is").cloned(),
@@ -304,7 +304,7 @@ impl SheetEdit {
                 let rich = match kind {
                     Some("s") => child(node, "v")
                         .and_then(leading_text)
-                        .and_then(|t| ooxml_xml::view::py_int(&t))
+                        .and_then(|t| ooxml_base::pystr::py_int(&t))
                         .is_some_and(|i| strings.is_some_and(|s| s.is_rich(i))),
                     Some("inlineStr") => child(node, "is").is_some_and(|item| child(item, "r").is_some()),
                     _ => false,
@@ -603,7 +603,7 @@ fn normalised(value: &CellWrite) -> Result<std::borrow::Cow<'_, CellWrite>, Shee
         return Ok(std::borrow::Cow::Borrowed(value));
     };
     let text = text.strip_prefix('=').unwrap_or(text);
-    if text.trim_matches(ooxml_xml::view::py_space).is_empty() {
+    if text.trim_matches(ooxml_base::pystr::py_space).is_empty() {
         return Err(SheetsError::InvalidWrite(
             "a formula needs text; write a blank for a blank cell".to_owned(),
         ));

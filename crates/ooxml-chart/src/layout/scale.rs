@@ -11,6 +11,7 @@ use super::consts::{
     RADIAL_AXIS_SLACK_EM,
 };
 use crate::model::Axis;
+use ooxml_base::pynum::{py_max, py_min};
 
 /// A value axis' scale: its extent and major unit, and whether it runs reversed
 /// (`orientation="maxMin"`).
@@ -108,24 +109,6 @@ pub fn bottom_axis_intervals(available_pt: f64, font_size_pt: f64, widest_label_
         return AXIS_MAX_INTERVALS;
     };
     rungs.clamp(1, AXIS_MAX_INTERVALS)
-}
-
-/// Python's `max(a, b)` of floats: `a` unless `b` is greater.
-pub fn py_max(a: f64, b: f64) -> f64 {
-    if b > a {
-        b
-    } else {
-        a
-    }
-}
-
-/// Python's `min(a, b)`: `a` unless `b` is less.
-pub fn py_min(a: f64, b: f64) -> f64 {
-    if b < a {
-        b
-    } else {
-        a
-    }
 }
 
 /// The smallest extent containing `low..high` with `clearance` of it free beyond the data.

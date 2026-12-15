@@ -22,7 +22,6 @@ import pytest
 from ooxml_edit.tools import SubprocessPool, ToolError, WorkerPool, worker_task
 from ooxml_edit.tools import worker as worker_module
 
-import synthetic
 import tools_toys
 from test_tools_worker import _alive
 
@@ -49,7 +48,7 @@ def test_a_registered_task_runs_in_a_kept_subprocess(pool):
     pid = pool.run(tools_toys.worker_pid, timeout=60)
     assert pid != os.getpid()
     assert pool.run(tools_toys.worker_pid, timeout=60) == pid
-    image, width, height = pool.run(tools_toys.render_page, synthetic.outer_package(), 1, 32,
+    image, width, height = pool.run(tools_toys.render_page, tools_toys.DATA, 1, 32,
                                     timeout=60)
     assert image.startswith(b"\x89PNG") and (width, height) == (32, 18)
 
@@ -62,7 +61,7 @@ def test_arguments_cross_explicitly(pool, tmp_path):
 
 def test_exceptions_come_back_to_the_caller(pool):
     with pytest.raises(IndexError, match="no page 9"):
-        pool.run(tools_toys.render_page, synthetic.outer_package(), 9, 32, timeout=60)
+        pool.run(tools_toys.render_page, tools_toys.DATA, 9, 32, timeout=60)
     with pytest.raises(ToolError) as caught:
         pool.run(tools_toys.raise_tool_error, timeout=60)
     assert caught.value.code == "refused" and caught.value.valid_options == ["a", "b"]
@@ -82,7 +81,7 @@ def test_what_a_task_prints_does_not_reach_the_protocol(capfd):
 def test_a_task_past_its_deadline_is_killed_and_the_next_call_works(pool, gate):
     victim = pool.run(tools_toys.worker_pid, timeout=60)
     with pytest.raises(ToolError) as caught:           # held at a gate never opened
-        pool.run(tools_toys.render_page, synthetic.outer_package(), 1, 32, 0, gate.path, timeout=1.5)
+        pool.run(tools_toys.render_page, tools_toys.DATA, 1, 32, 0, gate.path, timeout=1.5)
     assert caught.value.code == "timeout" and "stopped" in caught.value.message
     assert gate.order() == ["render in"]               # stopped at its deadline, never let go
     assert pool.killed[-1] == victim and _gone(victim)
@@ -113,7 +112,7 @@ def test_the_size_bounds_the_workers():
     with SubprocessPool(2) as pool:
         pids: list[int] = []
         threads = [threading.Thread(target=lambda: pids.append(
-            pool.run(tools_toys.render_page, synthetic.outer_package(), 1, 16, 0.5, timeout=60)
+            pool.run(tools_toys.render_page, tools_toys.DATA, 1, 16, 0.5, timeout=60)
             and pool.run(tools_toys.worker_pid, timeout=60))) for _ in range(5)]
         for thread in threads:
             thread.start()
@@ -191,7 +190,7 @@ def _script(body: str) -> subprocess.Popen:
     code = textwrap.dedent(f"""
         import os, sys, threading, time
         sys.path[:0] = [{str(HERE)!r}]
-        import synthetic, tools_toys
+        import tools_toys
         from ooxml_edit.tools import SubprocessPool
         pool = SubprocessPool(2)
     """) + textwrap.dedent(body)
@@ -213,7 +212,7 @@ def test_no_worker_outlives_a_parent_killed_outright(busy):
         print(pool.run(tools_toys.worker_pid, timeout=60), flush=True)
         if %r:
             threading.Thread(target=pool.run, args=(tools_toys.render_page,
-                             synthetic.outer_package(), 1, 16, 120), kwargs={"timeout": 300},
+                             tools_toys.DATA, 1, 16, 120), kwargs={"timeout": 300},
                              daemon=True).start()
             time.sleep(1)
         print("ready", flush=True)

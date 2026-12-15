@@ -6,12 +6,7 @@
 //!
 //! Must not: resolve a target in a document.
 
-use crate::written::py_space;
-
-/// Python's `str.strip()`.
-fn py_strip(text: &str) -> &str {
-    text.trim_matches(py_space)
-}
+use ooxml_base::pystr::py_strip;
 
 /// `(table, column)` for a table column target (`<table>/col2`), else `None`.
 #[must_use]

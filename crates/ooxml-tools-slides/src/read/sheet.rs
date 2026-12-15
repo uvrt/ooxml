@@ -16,10 +16,11 @@
 //! Must not: change a part, or resolve a shape's look (the resolver's).
 
 use ooxml_base::pyfmt::round2;
+use ooxml_base::pystr::py_int;
 use ooxml_drawingml::read::tree::Compatibility;
 use ooxml_slides::{tree_members, Deck, ShapeIndex, SlidesError, EMU_PER_POINT};
 use ooxml_slides_layout::placeholder::master_type_matches;
-use ooxml_xml::view::{attr, child, elements, local, py_int};
+use ooxml_xml::view::{attr, child, elements, local};
 use ooxml_xml::{Element, Tree};
 use serde_json::{Map, Value};
 use std::sync::Arc;
