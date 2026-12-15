@@ -2,8 +2,12 @@
 //! master (`M0`): that sheet's background set from the item's `fill` or `gradient`, as
 //! PowerPoint's Format Background writes it (`ooxml_slides::background_change`; decision
 //! slide-background-tool-2026-12-15). `inherit` follows the layout or master again (Reset
-//! Background); `none` is no fill. Every other field of such an item is refused, the call
-//! without them the way out; so is a picture fill.
+//! Background); `none` is no fill. The target `all` is Format Background's Apply to All, as
+//! measured (observation slide-background-apply-all-powerpoint-2026-12-15): every master takes
+//! the background (`none` as `a:noFill`; `inherit` leaves the masters as they are), and every
+//! layout and slide follows its master again; Hide Background Graphics is left as it is (main's
+//! p5-c1all ruling). Every other field of such an item is refused, the call without them the way
+//! out; so is a picture fill.
 //!
 //! Must not: write the background element (`ooxml-slides` does) or parse a colour twice.
 
@@ -24,6 +28,68 @@ pub(super) struct SheetTarget {
     pub part: String,
     pub label: String,
     pub master: bool,
+    /// Whether it is one of the sheets of `all`, and which.
+    pub scope: Scope,
+}
+
+/// The part a sheet plays in its item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Scope {
+    /// The one sheet the target names.
+    One,
+    /// A master of `all`: it takes the background as Apply to All writes it.
+    AllMaster,
+    /// A layout or slide of `all`: it follows its master, whatever the item asks.
+    AllFollower,
+}
+
+impl Scope {
+    /// Whether the sheet is one of `all`'s (whose no-ops the call notes once, not per sheet).
+    pub(super) fn of_all(self) -> bool {
+        self != Scope::One
+    }
+}
+
+/// The sheets `target` names: `all` every master, then every layout and slide (following
+/// their masters); else the one [`sheet_target`] names. `Ok(None)` where it names a shape.
+///
+/// # Errors
+/// As [`sheet_target`].
+pub(super) fn sheet_targets(deck: &Deck, target: &str, field: &str) -> Result<Option<Vec<SheetTarget>>, ToolError> {
+    if !target.trim().eq_ignore_ascii_case("all") {
+        return Ok(sheet_target(deck, target, field)?.map(|one| vec![one]));
+    }
+    let mut out = Vec::new();
+    let templates = crate::text::templates(deck);
+    for want_master in [true, false] {
+        for (key, _) in &templates {
+            let Some(sheet) = Sheet::parse(key) else { continue };
+            if matches!(sheet, Sheet::Master(_)) != want_master {
+                continue;
+            }
+            if let Some(found) = deck.template(&sheet).ok().flatten() {
+                out.push(SheetTarget {
+                    part: found.part,
+                    label: key.clone(),
+                    master: want_master,
+                    scope: if want_master {
+                        Scope::AllMaster
+                    } else {
+                        Scope::AllFollower
+                    },
+                });
+            }
+        }
+    }
+    for slide in deck.slides() {
+        out.push(SheetTarget {
+            part: slide.part.clone(),
+            label: slide.id.to_string(),
+            master: false,
+            scope: Scope::AllFollower,
+        });
+    }
+    Ok(Some(out))
 }
 
 /// The sheet `target` names (`256`, `s:256`, `L2`, `M0`), where it is one and the deck has
@@ -56,6 +122,7 @@ pub(super) fn sheet_target(deck: &Deck, target: &str, field: &str) -> Result<Opt
         part,
         label: sheet.to_string(),
         master,
+        scope: Scope::One,
     }))
 }
 
@@ -166,12 +233,21 @@ impl BackgroundItem<'_> {
                 .at(field))
             }
         };
+        let new = match (self.sheet.scope, new) {
+            (Scope::AllFollower, _) => NewBackground::Follow,
+            // Apply to All from a slide that follows leaves the masters as they are
+            (Scope::AllMaster, NewBackground::Follow) => return Ok(false),
+            (Scope::AllMaster, NewBackground::Fill(Fill::None)) => NewBackground::NoFillAsStated,
+            (_, new) => new,
+        };
         let part = &self.sheet.part;
         // the background is no shape: the commit depends on the whole part
         working.depends_on(part);
         let tree = working.tree(part)?;
         let Some((root, written)) = with_background(tree.root(), &new, self.sheet.master) else {
-            warnings.push(format!("{label}'s background is that already: nothing changed"));
+            if !self.sheet.scope.of_all() {
+                warnings.push(format!("{label}'s background is that already: nothing changed"));
+            }
             return Ok(false);
         };
         match written {

@@ -101,3 +101,12 @@ fn a_masters_none_is_solid_bg1_and_its_follow_the_themes_background_fill() {
     assert_eq!(bg_of(&root), reference);
     assert!(with_background(&root, &NewBackground::Follow, true).is_none());
 }
+
+#[test]
+fn apply_to_all_no_fill_is_a_no_fill_on_a_master_too() {
+    let reference = r#"<p:bg><p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef></p:bg>"#;
+    let (root, written) = with_background(&part("sldMaster", reference), &NewBackground::NoFillAsStated, true).unwrap();
+    assert_eq!(written, Written::AsAsked);
+    assert_eq!(bg_of(&root), "<p:bg><p:bgPr><a:noFill/><a:effectLst/></p:bgPr></p:bg>");
+    assert!(with_background(&root, &NewBackground::NoFillAsStated, true).is_none());
+}
