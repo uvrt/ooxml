@@ -24,6 +24,7 @@ mod decimal;
 mod glyphs;
 mod hidden;
 mod lines;
+mod missing_face;
 mod notes;
 mod pagination;
 mod strict;

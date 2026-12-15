@@ -258,13 +258,15 @@ pub fn generic_family(family: &str) -> FaceClass {
     FaceClass::SansSerif
 }
 
-/// A face's entry in the document's font table: `w:family` and `w:pitch`.
+/// A face's entry in the document's font table: `w:family`, `w:pitch` and `w:altName`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FontTableEntry {
     /// `w:family/@w:val` (`roman`, `swiss`, `modern`, ...).
     pub family: Option<String>,
     /// `w:pitch/@w:val` (`fixed`, `variable`, ...).
     pub pitch: Option<String>,
+    /// `w:altName/@w:val`: the face Word draws in its place where it is installed.
+    pub alt_name: Option<String>,
 }
 
 /// The document's font table classes, by face name lowercased.
@@ -296,6 +298,55 @@ pub enum SubstitutionKind {
     Default,
     /// The first installed face of its class.
     Generic,
+    /// The font table's `w:altName` for it.
+    AltName,
+    /// The face Word lays an absent face out with ([`word_default_face`]).
+    WordDefault,
+}
+
+/// The face Word lays out and draws an absent face in where nothing names a substitute
+/// (measured, `crates/ooxml-oracle/word/observations/missing-face-word.json`, decision
+/// word-missing-face-2026-12-15; Mac Word, Windows Word not yet probed): Cambria where the
+/// font table calls the face `roman` or has no entry for it, else Calibri -- whatever its
+/// pitch, PANOSE or name, and whatever the document's default face, theme or styles say.
+pub fn word_default_face(family: &str, font_table: &FontTable) -> &'static str {
+    match font_table.get(&family.to_lowercase()) {
+        Some(entry) if entry.family.as_deref() != Some("roman") => "Calibri",
+        _ => "Cambria",
+    }
+}
+
+/// The faces Word lays an absent `family` out with when no substitute is named for it,
+/// best first, each with its kind: the Office substitution table's row (as
+/// [`default_substitutes`]), the font table's `w:altName`, Word's default face
+/// ([`word_default_face`]), then the faces of its class as a last resort.
+pub fn word_substitutes(family: &str, font_table: &FontTable) -> Vec<(String, SubstitutionKind)> {
+    let mut out: Vec<(String, SubstitutionKind)> = default_substitutes(family, font_table)
+        .into_iter()
+        .filter(|(_, kind)| *kind == SubstitutionKind::Default)
+        .collect();
+    if let Some(alt) = font_table
+        .get(&family.to_lowercase())
+        .and_then(|entry| entry.alt_name.as_deref())
+        .filter(|alt| !alt.trim().is_empty())
+    {
+        out.push((alt.to_owned(), SubstitutionKind::AltName));
+    }
+    out.push((
+        word_default_face(family, font_table).to_owned(),
+        SubstitutionKind::WordDefault,
+    ));
+    for name in generic_fallbacks(face_class(family, font_table)) {
+        out.push(((*name).to_owned(), SubstitutionKind::Generic));
+    }
+    let mut seen = vec![family.to_lowercase()];
+    out.retain(|(name, _)| {
+        let key = name.to_lowercase();
+        let fresh = !seen.contains(&key);
+        seen.push(key);
+        fresh
+    });
+    out
 }
 
 /// The faces an absent `family` is laid out with when no substitute is named for it, best
@@ -360,8 +411,38 @@ mod tests {
             FontTableEntry {
                 family: Some("swiss".into()),
                 pitch: Some("fixed".into()),
+                alt_name: None,
             },
         );
         assert_eq!(face_class("Odd", &fixed), FaceClass::Monospace);
+    }
+
+    fn entry(family: Option<&str>, alt: Option<&str>) -> FontTableEntry {
+        FontTableEntry {
+            family: family.map(str::to_owned),
+            pitch: Some("variable".into()),
+            alt_name: alt.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn word_lays_an_absent_face_out_in_calibri_or_cambria() {
+        let mut table = FontTable::new();
+        for family in ["script", "swiss", "modern", "decorative", "auto"] {
+            table.insert("zorvane quill".into(), entry(Some(family), None));
+            assert_eq!(word_default_face("Zorvane Quill", &table), "Calibri", "{family}");
+        }
+        table.insert("zorvane quill".into(), entry(Some("roman"), None));
+        assert_eq!(word_default_face("Zorvane Quill", &table), "Cambria");
+        // no entry: Cambria, whatever the name says
+        assert_eq!(word_default_face("Brennol Sans", &table), "Cambria");
+        table.insert("zorvane quill".into(), entry(Some("script"), Some("Georgia")));
+        let names: Vec<(String, SubstitutionKind)> = word_substitutes("Zorvane Quill", &table);
+        assert_eq!(names[0], ("Georgia".to_owned(), SubstitutionKind::AltName));
+        assert_eq!(names[1], ("Calibri".to_owned(), SubstitutionKind::WordDefault));
+        assert_eq!(names[2].1, SubstitutionKind::Generic);
+        // an Office face keeps its row first
+        let aptos = word_substitutes("Aptos", &FontTable::new());
+        assert_eq!(aptos[0], ("Carlito".to_owned(), SubstitutionKind::Default));
     }
 }

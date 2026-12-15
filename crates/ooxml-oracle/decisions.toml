@@ -359,6 +359,10 @@ id = "word-check-contrast-2026-12-06"
 reason = "a document's check takes contrast (W-facts WF1); 0.1 refused it as a deck's"
 
 [[decision]]
+id = "word-missing-face-2026-12-15"
+reason = "Word lays an absent face out in Calibri, or Cambria where the font table calls it roman or does not list it, or in its installed w:altName (observations/missing-face-word.json); measured in Word for Mac, kept until Windows Word is probed (fallback-follows-windows-2026-12-03); lane p5-w4, main's ruling"
+
+[[decision]]
 id = "wordartvert-stacked-2026-12-02"
 reason = "a wordArtVert body's characters stand upright, stacked (observations/text-wordartvert.json); lane ph4-r1, main's ruling"
 

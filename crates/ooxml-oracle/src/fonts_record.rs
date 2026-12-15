@@ -60,6 +60,7 @@ fn font_inputs(record: &Value, package: Option<&[u8]>) -> Result<FontInputs, Str
             FontTableEntry {
                 family: text(0),
                 pitch: text(1),
+                alt_name: text(2),
             },
         );
     }

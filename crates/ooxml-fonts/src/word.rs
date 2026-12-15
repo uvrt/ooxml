@@ -17,8 +17,8 @@ use crate::recorded::{recorded_face, RecordedFace};
 use crate::sfnt::{Decorations, Face, FaceMetrics};
 use crate::store::FontStore;
 use crate::substitutes::{
-    default_substitutes, face_class, generic_fallbacks, FaceClass, FontTable, SubstitutionKind, GENERIC_FALLBACKS,
-    WORD_SUBSTITUTES,
+    default_substitutes, face_class, generic_fallbacks, substitution_for, word_substitutes, FaceClass, FontTable,
+    SubstitutionKind, GENERIC_FALLBACKS, WORD_SUBSTITUTES,
 };
 use ooxml_base::{Digest, Digester};
 use std::collections::HashMap;
@@ -225,7 +225,7 @@ impl WordFonts {
         table.sort_by(|a, b| a.0.cmp(b.0));
         for (name, entry) in table {
             digest.update(name.as_bytes());
-            digest.update(format!("{:?}{:?}", entry.family, entry.pitch).as_bytes());
+            digest.update(format!("{:?}{:?}{:?}", entry.family, entry.pitch, entry.alt_name).as_bytes());
         }
         WordFonts {
             store,
@@ -354,18 +354,44 @@ impl WordFonts {
         None
     }
 
-    /// The first installed default or generic substitute of `family` (docx2svg's `_default`).
+    /// The first installed substitute of `family` Word lays it out with where none is named
+    /// ([`word_substitutes`]: its Office row, its `w:altName`, Word's default face, then
+    /// its class's faces).
     fn default(&self, family: &str, bold: bool, italic: bool) -> Option<(FaceLoc, Substitution)> {
         let key = (family.to_lowercase(), bold, italic);
         if let Some(found) = self.caches().defaults.get(&key) {
             return found.clone();
         }
+        let result = self.default_of(family, bold, italic, false);
+        self.caches().defaults.insert(key, result.clone());
+        result
+    }
+
+    /// [`WordFonts::default`] uncached; `alternative`: `family` is another face's
+    /// `w:altName`, whose own alternative is not followed.
+    fn default_of(&self, family: &str, bold: bool, italic: bool, alternative: bool) -> Option<(FaceLoc, Substitution)> {
+        // An alternative neither installed, named nor an Office face is passed over: Word
+        // lays the face out by its own rule (measured: an absent altName's face is Calibri).
+        if alternative && substitution_for(family).is_none() {
+            return None;
+        }
         let mut result = None;
-        for (name, kind) in default_substitutes(family, &self.font_table) {
+        for (name, kind) in word_substitutes(family, &self.font_table) {
             let found = match self.catalogue.lookup(&name, bold, italic) {
                 Some(at) => Some((at, name.clone())),
                 None => self.named(&name, bold, italic).map(|(at, s)| (at, s.substitute)),
             };
+            // A face Word draws in its place (its altName, Calibri, Cambria) is itself found
+            // as Word finds it: absent here too, through its own Office row (Caladea).
+            let found = found.or_else(|| match kind {
+                SubstitutionKind::WordDefault => self.office_row(&name, bold, italic),
+                // laid out as the alternative itself is, where it is absent too (once: an
+                // alternative's own alternative is not followed)
+                SubstitutionKind::AltName if !alternative => self
+                    .default_of(&name, bold, italic, true)
+                    .map(|(at, s)| (at, s.substitute)),
+                _ => None,
+            });
             if let Some((at, used)) = found {
                 let class = (kind == SubstitutionKind::Generic).then(|| face_class(family, &self.font_table));
                 result = Some((
@@ -381,8 +407,19 @@ impl WordFonts {
                 break;
             }
         }
-        self.caches().defaults.insert(key, result.clone());
         result
+    }
+
+    /// The first installed face of `family`'s Office substitution row (or that face's named
+    /// substitute), and the name it is installed under.
+    fn office_row(&self, family: &str, bold: bool, italic: bool) -> Option<(FaceLoc, String)> {
+        default_substitutes(family, &self.font_table)
+            .into_iter()
+            .filter(|(_, kind)| *kind == SubstitutionKind::Default)
+            .find_map(|(name, _)| match self.catalogue.lookup(&name, bold, italic) {
+                Some(at) => Some((at, name)),
+                None => self.named(&name, bold, italic).map(|(at, s)| (at, s.substitute)),
+            })
     }
 
     /// The advance of `ch` in the face Word lays `family` out with, and that face's units
@@ -424,11 +461,7 @@ impl WordFonts {
         let measured = WORD_FALLBACK.face(ch, Slot::Empty).map(str::to_owned);
         let mut names: Vec<String> = measured.into_iter().collect();
         names.push("Times New Roman".to_owned());
-        names.extend(
-            default_substitutes(family, &self.font_table)
-                .into_iter()
-                .map(|(n, _)| n),
-        );
+        names.extend(word_substitutes(family, &self.font_table).into_iter().map(|(n, _)| n));
         for (_, faces) in GENERIC_FALLBACKS {
             names.extend(faces.iter().map(|n| (*n).to_owned()));
         }

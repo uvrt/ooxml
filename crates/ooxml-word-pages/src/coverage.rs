@@ -99,6 +99,19 @@ impl Substituted {
                  and kerning may differ)"
             );
         }
+        if self.kind == "word_default" {
+            return format!(
+                "{family} is not installed and no substitute was named: laid out and drawn with \
+                 {substitute}, as Word lays an absent face out (Calibri, or Cambria for a face the font \
+                 table calls roman or does not list; measured in Word for Mac)"
+            );
+        }
+        if self.kind == "alt_name" {
+            return format!(
+                "{family} is not installed: laid out and drawn with {substitute}, the alternative name \
+                 the document's font table gives it, as Word does"
+            );
+        }
         if self.kind == "default" || self.kind == "generic" {
             let why = if self.kind == "default" {
                 "the face PowerPoint rendering uses for it".to_owned()
@@ -167,6 +180,8 @@ fn graded(found: &ooxml_word_layout::faces::Coverage) -> (Vec<Substituted>, Vec<
                     SubstitutionKind::Named => "named",
                     SubstitutionKind::Default => "default",
                     SubstitutionKind::Generic => "generic",
+                    SubstitutionKind::AltName => "alt_name",
+                    SubstitutionKind::WordDefault => "word_default",
                 },
                 class: s.class.map(ooxml_fonts::FaceClass::name),
             }),
