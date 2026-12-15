@@ -14,6 +14,7 @@
 
 use ooxml_word_model::docx::{Docx, StoryPart};
 use ooxml_word_model::ids::W;
+use ooxml_xml::escape::{attribute, unescape};
 use std::collections::HashMap;
 
 /// What opens a paragraph's group.
@@ -65,7 +66,7 @@ pub(super) fn tagged(svg: &str, docx: &Docx, named: &Ids) -> String {
             });
             if let Some(id) = found {
                 out.push_str(" data-docx-agent-id=\"");
-                out.push_str(&escape(id));
+                out.push_str(&attribute(id));
                 out.push('"');
             }
         }
@@ -153,24 +154,6 @@ fn notes<'d>(docx: &'d Docx, note: &str) -> Option<&'d StoryPart> {
         .iter()
         .map(|p| &**p)
         .find(|p| p.tree.root().name().is(Some(W), &root))
-}
-
-/// An attribute's value as written, its five entities read.
-fn unescape(value: &str) -> String {
-    if !value.contains('&') {
-        return value.to_owned();
-    }
-    value
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&")
-}
-
-/// A value written in an attribute (docx-agent's `_escape`).
-fn escape(value: &str) -> String {
-    value.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;")
 }
 
 #[cfg(test)]

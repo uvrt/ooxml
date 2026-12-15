@@ -17,7 +17,7 @@
 //! read ([`py_float`], [`py_int`]).
 //!
 //! These are the one home of these rules: a crate does not keep its own copy (xtask's
-//! `copied_helpers_live_in_ooxml_base` test refuses one).
+//! `copied_helpers_live_in_their_homes` test refuses one).
 //!
 //! The tables ([`tables`]) are generated from CPython 3.12 (Unicode 15.0.0, the version the
 //! gates run) by tools/pystr_tables.py.
@@ -185,13 +185,29 @@ fn numeric_body(body: &str) -> bool {
     mantissa_ok && exponent_ok
 }
 
+/// `text` as Python's `int()` and `float()` read it first
+/// (`_PyUnicode_TransformDecimalAndSpaceToASCII`): without the white space around it --
+/// Unicode's White_Space, *not* the information separators U+001C to U+001F that
+/// `str.isspace` (and so [`py_strip`]) also takes (CPython 3.12 refuses `int("\x1c9")`) --
+/// and with any script's decimal digits written as ASCII ones.
+fn number_chars(text: &str) -> String {
+    let text = text.trim_matches(char::is_whitespace);
+    text.chars()
+        .map(|c| match decimal_value(c) {
+            Some(d) if !c.is_ascii() => char::from_digit(d, 10).unwrap_or(c),
+            _ => c,
+        })
+        .collect()
+}
+
 /// `text` as Python's `float(text)` reads it: surrounding white space, an optional sign, a
 /// decimal number with optional exponent and single underscores between digits, or `inf`,
-/// `infinity` or `nan` in any case. Correctly rounded, as both languages round. (Python's
-/// non-ASCII decimal digits are not read: no caller is given them.)
+/// `infinity` or `nan` in any case; any script's decimal digits. Correctly rounded, as both
+/// languages round.
 #[must_use]
 pub fn py_float(text: &str) -> Option<f64> {
-    let s = py_strip(text);
+    let s = number_chars(text);
+    let s = s.as_str();
     let (negative, body) = match s.as_bytes().first() {
         Some(b'-') => (true, s.get(1..)?),
         Some(b'+') => (false, s.get(1..)?),
@@ -208,11 +224,12 @@ pub fn py_float(text: &str) -> Option<f64> {
 }
 
 /// `text` as Python's `int(text)` reads it: surrounding white space, an optional sign and
-/// ASCII digits with single underscores between them; `None` for anything else, or a value
-/// outside `i64`.
+/// digits (any script's decimal digits) with single underscores between them; `None` for
+/// anything else, or a value outside `i64`.
 #[must_use]
 pub fn py_int(text: &str) -> Option<i64> {
-    let s = py_strip(text);
+    let s = number_chars(text);
+    let s = s.as_str();
     let body = s.strip_prefix(['+', '-']).unwrap_or(s);
     if !digit_part(body) {
         return None;
@@ -273,7 +290,9 @@ mod tests {
     #[test]
     fn numbers_read_as_python_reads_them() {
         assert_eq!(py_float(" 12 "), Some(12.0));
-        assert_eq!(py_float("\x1c12\x1f"), Some(12.0));
+        assert_eq!(py_float("\u{3000}12\u{85}"), Some(12.0));
+        // CPython 3.12's float() does not strip the separators str.isspace takes
+        assert_eq!(py_float("\x1c12\x1f"), None);
         assert_eq!(py_float("1_000.5"), Some(1000.5));
         assert_eq!(py_float("-.5e1"), Some(-5.0));
         assert_eq!(py_float("1."), Some(1.0));
@@ -294,7 +313,8 @@ mod tests {
         assert_eq!(py_int("+1_000"), Some(1000));
         assert_eq!(py_int("-3"), Some(-3));
         assert_eq!(py_int("-0"), Some(0));
-        assert_eq!(py_int("\x1e7"), Some(7));
+        assert_eq!(py_int("\u{a0}7\u{2028}"), Some(7));
+        assert_eq!(py_int("\x1e7"), None);
         for bad in ["", "3.0", "1e3", "x", "1__0", "_1", "1_", "+", "99999999999999999999"] {
             assert_eq!(py_int(bad), None, "{bad:?}");
         }

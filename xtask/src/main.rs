@@ -5,8 +5,8 @@
 //!   when a checked-in file differs.
 //! - `check-layers`: fail on a dependency that goes sideways or upward against the layer
 //!   map, or a crate the map does not place ([`layers`]).
-//! - `check-helpers`: fail on a private copy of a Python-behaviour helper ooxml-base keeps
-//!   ([`helpers`]).
+//! - `check-helpers`: fail on a private copy of a Python-behaviour helper, the CRC-32 or an
+//!   XML escape table, each kept in one home ([`helpers`]).
 //!
 //! Must not: depend on a crate it generates code for (it builds before them).
 
@@ -51,7 +51,10 @@ fn main() -> ExitCode {
             if copies.is_empty() {
                 Ok(())
             } else {
-                Err(format!("helpers copied outside ooxml-base:\n  {}", copies.join("\n  ")))
+                Err(format!(
+                    "helpers copied outside their homes:\n  {}",
+                    copies.join("\n  ")
+                ))
             }
         }),
         _ => Err("usage: cargo xtask codegen [--check] | cargo xtask check-layers | cargo xtask check-helpers".into()),
@@ -83,10 +86,10 @@ mod tests {
         assert!(problems.is_empty(), "{problems:#?}");
     }
 
-    /// No crate keeps its own copy of a helper ooxml-base keeps (`cargo test` runs this in
-    /// CI, as `cargo xtask check-helpers` would).
+    /// No crate keeps its own copy of a helper with a home (`cargo test` runs this in CI, as
+    /// `cargo xtask check-helpers` would).
     #[test]
-    fn copied_helpers_live_in_ooxml_base() {
+    fn copied_helpers_live_in_their_homes() {
         let copies = super::helpers::run(&super::root()).unwrap();
         assert!(copies.is_empty(), "{copies:#?}");
     }
@@ -104,6 +107,48 @@ mod tests {
         // a call, a longer name, a name in a comment or string: no copy
         let fine = "let a = casefold(x);\nfn casefold_all() {}\n// fn py_space(c)\nlet s = \"fn py_min\";\nfn py_strip_end() {}\n";
         assert!(copies(fine).is_empty());
+        // part 2's names: the prefixed forms, %g, lists, the CRC-32, quoteattr, difflib
+        let planted =
+            "fn python_int(t: &str) {}\nfn py_g(v: f64) {}\npub(crate) fn py_list() {}\nfn crc32(d: &[u8]) {}\n\
+            fn quoteattr(t: &str) {}\nfn get_close_matches() {}\nfn py_mod(x: f64, y: f64) {}\n";
+        let names: Vec<_> = copies(planted).into_iter().map(|(_, name, _)| name).collect();
+        assert_eq!(
+            names,
+            [
+                "python_int",
+                "py_g",
+                "py_list",
+                "crc32",
+                "quoteattr",
+                "get_close_matches",
+                "py_mod"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_planted_table_is_found() {
+        use super::helpers::tables;
+        let planted = "fn escape(t: &str) -> String {\n    t.replace('&', \"&amp;\").replace('<', \"&lt;\")\n}\n\
+            match c { '&' => out.push_str(\"&amp;\"), _ => {} }\nlet back = v.replace(\"&amp;\", \"&\");\n\
+            let crc = (crc >> 1) ^ 0xEDB8_8320;\n";
+        let found: Vec<_> = tables(planted)
+            .into_iter()
+            .map(|(line, what, _, _)| (line, what))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (2, "an XML escape table"),
+                (4, "an XML escape table"),
+                (5, "an XML escape table"),
+                (6, "the CRC-32 polynomial")
+            ]
+        );
+        // markup a test expects, a comment: no table
+        let fine =
+            "assert_eq!(out, \"<t>a&amp;b</t>\");\n// '&' => \"&amp;\"\nlet f = r#\"<f>\"a\"&amp;\"b\"</f>\"#;\n";
+        assert!(tables(fine).is_empty(), "{:?}", tables(fine));
     }
 
     #[test]

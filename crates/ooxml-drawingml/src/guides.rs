@@ -93,15 +93,9 @@ pub fn evaluate_guides(lists: &[&[(String, String)]], width: f64, height: f64, p
     variables
 }
 
-/// `text.split()` as Python splits on whitespace.
-pub(crate) fn py_words(text: &str) -> impl Iterator<Item = &str> {
-    text.split(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
-        .filter(|t| !t.is_empty())
-}
-
 /// One formula's value; an unknown operator is 0.
 pub fn evaluate_formula(formula: &str, variables: &Variables, precise: bool) -> f64 {
-    let tokens: Vec<&str> = py_words(formula).collect();
+    let tokens: Vec<&str> = ooxml_base::pystr::py_split(formula);
     let operand = |i: usize| tokens.get(i).map_or(0.0, |t| resolve_value(t, variables));
     let q = |v: f64| if precise { v } else { v.round_ties_even() };
     let nonzero = |v: f64| if v == 0.0 { 1.0 } else { v };

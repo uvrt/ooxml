@@ -319,7 +319,7 @@ impl SheetEdit {
     /// Row `row` given a height in points (`ht`, `customHeight="1"`), or with `None` its
     /// height taken away; whether anything changed.
     pub(crate) fn set_row_height(&mut self, row: u32, height: Option<f64>) -> Result<bool, SheetsError> {
-        let wanted = height.map(super::number_text);
+        let wanted = height.map(ooxml_base::pyfmt::number_text);
         let node = self
             .row_place(i64::from(row))
             .and_then(|place| self.row(place))

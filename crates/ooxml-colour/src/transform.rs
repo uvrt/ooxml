@@ -9,20 +9,7 @@
 use crate::rules::ColourRules;
 use crate::source::{Transform, TransformKind};
 use crate::{ColourError, ResolvedColour, UnroundedColour};
-
-/// Python's float `%`: the result takes the sign of the divisor.
-pub(crate) fn py_mod(x: f64, y: f64) -> f64 {
-    let m = x % y;
-    if m != 0.0 {
-        if (y < 0.0) != (m < 0.0) {
-            m + y
-        } else {
-            m
-        }
-    } else {
-        0.0_f64.copysign(y)
-    }
-}
+use ooxml_base::pynum::py_mod;
 
 fn clamp01(v: f64) -> f64 {
     v.clamp(0.0, 1.0)

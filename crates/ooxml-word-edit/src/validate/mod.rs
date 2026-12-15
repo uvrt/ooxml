@@ -25,7 +25,7 @@ mod scoped;
 mod tally;
 
 pub use extension::{extension_problems, WordKind, WORD_KINDS};
-pub(crate) use facts::{python_int, ElementFacts};
+pub(crate) use facts::ElementFacts;
 pub(crate) use order::Orders;
 pub use scoped::{problems_in, Scoped};
 pub(crate) use tally::Tally;

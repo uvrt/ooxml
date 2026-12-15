@@ -10,8 +10,8 @@
 //! Must not: change anything, or answer a pattern differently from Python's `re`.
 
 use crate::doc::{Key, WordDoc};
-use crate::text::diff::python_space;
 use crate::{EditError, Result};
+use ooxml_base::pystr::py_space;
 use ooxml_store::ReadPredicate;
 use ooxml_word_model::address::scope_paragraphs;
 use ooxml_word_model::address::Address;
@@ -93,7 +93,7 @@ impl Literal {
         let mut at = k;
         for (n, word) in self.words.iter().enumerate() {
             if n > 0 {
-                let spaces = text.get(at..)?.iter().take_while(|c| python_space(**c)).count();
+                let spaces = text.get(at..)?.iter().take_while(|c| py_space(**c)).count();
                 if spaces == 0 {
                     return None;
                 }
@@ -111,7 +111,7 @@ impl Literal {
 
 /// Python's `str.split()`: the words between runs of white space.
 fn split_python(text: &str) -> Vec<String> {
-    text.split(python_space)
+    text.split(py_space)
         .filter(|w| !w.is_empty())
         .map(str::to_owned)
         .collect()

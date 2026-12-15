@@ -15,7 +15,7 @@
 
 use crate::presets::{self, preset};
 use crate::text_format::replace_choice;
-use ooxml_base::pyfmt::repr_str;
+use ooxml_base::pyfmt::{list, repr_str};
 use ooxml_colour::spec::ColourSpec;
 use ooxml_schema::orders::local as schema;
 use ooxml_xml::owned::Owned;
@@ -113,8 +113,8 @@ pub fn adjustment_values(name: &str, given: &[(String, i64)]) -> Result<Vec<(Str
     if !unknown.is_empty() {
         return Err(UnknownAdjustment(format!(
             "{name} has no adjustment {}; it has {}",
-            py_list(unknown.iter().copied()),
-            py_list(defaults.iter().map(|(n, _)| n.as_str()))
+            list(unknown.iter().map(|n| repr_str(n))),
+            list(defaults.iter().map(|(n, _)| repr_str(n)))
         )));
     }
     if given.is_empty() {
@@ -326,11 +326,10 @@ pub fn set_adjustments(
 ) -> Result<bool, UnknownAdjustment> {
     let defaults: &[(String, f64)] = crate::presets::preset(preset).map_or(&[], |p| p.adjustments.as_slice());
     if let Some((name, _)) = given.iter().find(|(n, _)| !defaults.iter().any(|(d, _)| d == n)) {
-        let names: Vec<&str> = defaults.iter().map(|(n, _)| n.as_str()).collect();
         return Err(UnknownAdjustment(format!(
             "{preset} has no adjustment {}; it has {}",
             repr_str(name),
-            py_list(names.into_iter())
+            list(defaults.iter().map(|(n, _)| repr_str(n)))
         )));
     }
     let geometry = properties.read_child("prstGeom");
@@ -392,11 +391,6 @@ fn literal(formula: &str) -> Option<i64> {
 /// `a:solidFill` of `colour`.
 fn solid_fill(a: &Name, colour: &ColourSpec) -> Owned {
     Owned::like(a, "solidFill").with(crate::text_format::colour_element(a, colour))
-}
-
-/// Python's repr of a list of names.
-fn py_list<'a>(names: impl Iterator<Item = &'a str>) -> String {
-    format!("[{}]", names.map(repr_str).collect::<Vec<_>>().join(", "))
 }
 
 #[cfg(test)]

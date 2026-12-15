@@ -14,8 +14,8 @@
 //! Must not: find the layout facts (`ooxml_word_pages::layout_facts` does), or change the
 //! document (a trial is a package of its own).
 
+use ooxml_base::pyfmt::{general, repr_str};
 use ooxml_base::Cancel;
-use ooxml_scene::python_g;
 use ooxml_word_edit::{keep_writes, kept_blocks, kept_package, WordDoc};
 use ooxml_word_layout::facts::PageFacts;
 use ooxml_word_model::docx::Docx;
@@ -197,8 +197,8 @@ fn keep_effect(
             "not laid out: a check tries at most {} keeps (within {} s); check this range alone (range: \
              [{}]) for what {doing} it does",
             trials.trials,
-            python_g(trials.seconds),
-            python_repr(&range.address)
+            general(trials.seconds, 6),
+            repr_str(&range.address)
         );
         entry.insert("effect_left_out".into(), Value::from(said));
         return;
@@ -338,7 +338,7 @@ fn said(effect: &KeepEffect, on: bool) -> String {
             blank.page,
             if on { "left" } else { "then" },
             percent(blank.share),
-            python_g(blank.pt),
+            general(blank.pt, 6),
             percent(blank.now_share)
         ));
     }
@@ -372,15 +372,6 @@ fn percent(share: f64) -> i64 {
 /// Python's `round(value, places)`.
 fn round(value: f64, places: usize) -> f64 {
     ooxml_word_pages::layout_facts::round(value, places)
-}
-
-/// Python's `repr` of a string, as an f-string's `!r` writes it.
-fn python_repr(text: &str) -> String {
-    if text.contains('\'') && !text.contains('"') {
-        format!("\"{text}\"")
-    } else {
-        format!("'{}'", text.replace('\\', "\\\\").replace('\'', "\\'"))
-    }
 }
 
 #[cfg(test)]
@@ -424,8 +415,8 @@ mod tests {
 
     #[test]
     fn an_address_is_quoted_as_python_quotes_it() {
-        assert_eq!(python_repr("p:1A..t:2B"), "'p:1A..t:2B'");
-        assert_eq!(python_repr("it's"), "\"it's\"");
-        assert_eq!(python_repr("a'b\"c"), "'a\\'b\"c'");
+        assert_eq!(repr_str("p:1A..t:2B"), "'p:1A..t:2B'");
+        assert_eq!(repr_str("it's"), "\"it's\"");
+        assert_eq!(repr_str("a'b\"c"), "'a\\'b\"c'");
     }
 }

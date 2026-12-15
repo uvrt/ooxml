@@ -314,20 +314,14 @@ fn range_pages(call: &Drawer<'_>, ranges: &[String], pages: Option<&[i64]>) -> R
             Refusal::InvalidArguments,
             format!(
                 "pages {} hold none of the range's blocks: they are on pages {}; leave pages out to draw them",
-                python_list(pages),
-                python_list(&on)
+                ooxml_base::pyfmt::list(pages),
+                ooxml_base::pyfmt::list(&on)
             ),
             WayOut::options(options).unwrap_or_else(|| WayOut::one(json!({"doc": doc}))),
         )
         .at("pages"));
     }
     Ok((wanted, Value::from(reported)))
-}
-
-/// Numbers as Python writes a list of them (`[1, 2]`).
-fn python_list(numbers: &[i64]) -> String {
-    let inner: Vec<String> = numbers.iter().map(i64::to_string).collect();
-    format!("[{}]", inner.join(", "))
 }
 
 /// A range refused: what the resolver says, the call that draws the first page.

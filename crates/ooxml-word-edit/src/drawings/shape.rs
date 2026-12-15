@@ -26,6 +26,7 @@ use crate::{EditError, Result, WordDoc};
 use ooxml_base::Limits;
 use ooxml_store::{Command, Txn};
 use ooxml_word_model::docx::Docx;
+use ooxml_xml::escape::attribute;
 
 /// VML's Office extensions.
 const O: &str = "urn:schemas-microsoft-com:office:office";
@@ -298,16 +299,6 @@ struct Frame<'a> {
     content: bool,
 }
 
-/// `text` as an XML attribute's value, double-quoted.
-fn quoted(text: &str) -> String {
-    let escaped = text
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;");
-    format!("\"{escaped}\"")
-}
-
 impl InsertShape {
     /// The `mc:AlternateContent` Word writes (docx-agent's `_shape_xml`), its text boxes
     /// empty.
@@ -359,7 +350,7 @@ impl InsertShape {
              spcCol=\"0\" rtlCol=\"0\" fromWordArt=\"0\" anchor=\"{anchor}\" anchorCtr=\"0\" forceAA=\"0\" \
              compatLnSpc=\"1\"><a:prstTxWarp prst=\"textNoShape\"><a:avLst/></a:prstTxWarp><a:noAutofit/></wps:bodyPr>"
         );
-        let (number, label, height) = (frame.number, quoted(frame.label), frame.height);
+        let (number, label, height) = (frame.number, format!("\"{}\"", attribute(frame.label)), frame.height);
         let text_box = if self.text_box { " txBox=\"1\"" } else { "" };
         let choice = format!(
             "<mc:Choice Requires=\"wps\"><w:drawing><wp:anchor distT=\"0\" distB=\"0\" distL=\"{SIDE_DISTANCE}\" \
@@ -425,7 +416,7 @@ impl InsertShape {
             "wrapTopAndBottom" => "<w10:wrap type=\"topAndBottom\"/>",
             _ => "",
         };
-        let (label, spid) = (quoted(frame.label), 1024 + frame.number);
+        let (label, spid) = (format!("\"{}\"", attribute(frame.label)), 1024 + frame.number);
         let shape = if self.text_box {
             format!(
                 "<v:shapetype w14:anchorId=\"{a}\" id=\"_x0000_t202\" coordsize=\"21600,21600\" o:spt=\"202\" \

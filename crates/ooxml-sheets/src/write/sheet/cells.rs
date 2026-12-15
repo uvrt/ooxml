@@ -401,7 +401,7 @@ impl SheetEdit {
                     return before_extensions(&written, inline);
                 }
             },
-            CellWrite::Number(n) => super::number_text(*n),
+            CellWrite::Number(n) => ooxml_base::pyfmt::number_text(*n),
         };
         let raw = element(&written, "v", &[], vec![Node::Text(Atom::from(text.as_str()))]);
         before_extensions(&written, raw)

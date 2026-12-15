@@ -453,10 +453,6 @@ fn only_glyph_advances(python: &str, rust: &str) -> bool {
     each_text(python, per_glyph, unplaced) == each_text(rust, per_glyph, unplaced)
 }
 
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;")
-}
-
 /// The resource a value references: `url(#id)`'s id, or an `href`'s `#id`.
 fn references(name: &str, value: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -514,13 +510,13 @@ impl Canon<'_> {
                 continue;
             }
             let value = self.value(name, &attribute.value);
-            out.push_str(&format!(" {name}=\"{}\"", escape(&value)));
+            out.push_str(&format!(" {name}=\"{}\"", ooxml_xml::escape::attribute(&value)));
         }
         out.push('>');
         for child in element.children().iter() {
             match child {
                 Node::Element(e) => self.write(e, out, false),
-                Node::Text(t) => out.push_str(&escape(t)),
+                Node::Text(t) => out.push_str(&ooxml_xml::escape::attribute(t)),
                 _ => {}
             }
         }
@@ -593,7 +589,11 @@ pub fn units(svg: &str) -> Result<Units, String> {
     let mut out = Units::new();
     let mut head = String::new();
     for a in root.attributes() {
-        head.push_str(&format!(" {}=\"{}\"", a.name.qualified(), escape(&a.value)));
+        head.push_str(&format!(
+            " {}=\"{}\"",
+            a.name.qualified(),
+            ooxml_xml::escape::attribute(&a.value)
+        ));
     }
     out.insert("document".into(), head);
     let members = root.child_elements().filter(|e| e.name().local() != "defs");

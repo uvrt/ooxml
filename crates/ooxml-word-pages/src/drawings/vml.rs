@@ -13,15 +13,15 @@
 
 use super::shapes::{to_f64, Paint};
 use super::write::PxBox;
+use ooxml_base::pyfmt::general;
 use ooxml_base::Q;
 use ooxml_colour::{SourceColour, Transform, TransformKind};
 use ooxml_drawingml::source::{Fill, GeometrySpec, Outline};
 use ooxml_fonts::ink::TextInk;
 use ooxml_fonts::outlines::InkBox;
 use ooxml_scene::drawing_num as num;
-use ooxml_scene::exact::{escape, quote};
-use ooxml_scene::python_g;
 use ooxml_word_model::projection::vml::{length_emu, preset_of, style_of, vml_shape};
+use ooxml_xml::escape::{quoteattr, text as escape};
 use ooxml_xml::view::{attr, child, elements, local};
 use ooxml_xml::Element;
 use std::collections::BTreeMap;
@@ -258,7 +258,7 @@ impl TextPath {
         if self.fill.is_some() && self.opacity < 1.0 {
             paint.push_str(&format!(" fill-opacity=\"{}\"", num(self.opacity)));
         }
-        let family = quote(&format!("{}, sans-serif", self.face));
+        let family = quoteattr(&format!("{}, sans-serif", self.face));
         let weight = if self.bold { " font-weight=\"bold\"" } else { "" };
         let (x, y, width, height) = (at.x.value(), at.y.value(), at.width.value(), at.height.value());
         let Some(ink) = outlines else {
@@ -308,9 +308,9 @@ impl TextPath {
         format!(
             "<text x=\"{pens}\" y=\"0\" transform=\"matrix({} 0 {} {} {} {})\" font-family={family} font-size=\"{}\" \
              style=\"font-kerning:none;font-variant-ligatures:none\"{weight}{style} {paint}>{}</text>",
-            python_g(sx.float()),
-            python_g(skew),
-            python_g(sy.float()),
+            general(sx.float(), 6),
+            general(skew, 6),
+            general(sy.float(), 6),
             num(tx.float()),
             num(ty.float()),
             ink.units_per_em,
@@ -408,6 +408,6 @@ mod tests {
 
     #[test]
     fn minus_zero_is_written_as_python_writes_it() {
-        assert_eq!(python_g(-0.0), "-0");
+        assert_eq!(general(-0.0, 6), "-0");
     }
 }

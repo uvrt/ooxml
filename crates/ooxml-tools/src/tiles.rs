@@ -398,7 +398,7 @@ pub fn tiled_svg(tiles: &[Tile<'_>], tiling: &Tiling, base64: fn(&[u8], &mut Str
                 "\"/><text x=\"{}\" y=\"{}\" font-family=\"sans-serif\" font-size=\"{LABEL_SIZE}\" fill=\"{INK}\">{}</text>",
                 left + 2,
                 top + tallest + LABEL_SIZE + 3,
-                escape(&fit_label(tile.label, tiling.width))
+                ooxml_xml::escape::text(&fit_label(tile.label, tiling.width))
             );
         }
         top += tallest + LABEL_HEIGHT + GAP;
@@ -417,11 +417,6 @@ fn fit_label(label: &str, width: i64) -> String {
     }
     let kept: String = label.chars().take(room - 1).collect();
     format!("{}…", kept.trim_end())
-}
-
-/// `<`, `>` and `&` escaped, as `xml.sax.saxutils.escape` escapes them.
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
 #[cfg(test)]

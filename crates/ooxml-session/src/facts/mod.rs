@@ -386,7 +386,7 @@ fn row_of(rows: &SourceRows, part: &str, quoted: bool, field: &str, env: &FactEn
     let mut found: Vec<usize> = (0..count)
         .filter(|i| {
             keys.get(*i).is_some_and(|k| k.as_deref() == Some(part))
-                || python_str(rows.value(*i, 0)).as_deref() == Some(part)
+                || ooxml_tools::pyfmt::cell_str(rows.value(*i, 0)).as_deref() == Some(part)
         })
         .collect();
     if found.is_empty() {
@@ -424,31 +424,6 @@ fn row_of(rows: &SourceRows, part: &str, quoted: bool, field: &str, env: &FactEn
             let options = many.iter().take(10).map(|i| format!("{base}/#{}", i + 1)).collect();
             Err(ToolError::refusal(Refusal::Ambiguous, message, options_or(options, env.retry)).at(field))
         }
-    }
-}
-
-/// Python's `str(value)` of a source's value; `None` for a blank, or a value whose text
-/// Python's would not be known here.
-fn python_str(value: &ooxml_tools::sources::Cell) -> Option<String> {
-    use ooxml_tools::sources::Cell;
-    let clock = |c: &ooxml_tools::sources::Clock| {
-        let base = format!("{:02}:{:02}:{:02}", c.hour, c.minute, c.second);
-        if c.micro == 0 {
-            base
-        } else {
-            format!("{base}.{:06}", c.micro)
-        }
-    };
-    let day = |d: &ooxml_tools::sources::Day| format!("{:04}-{:02}-{:02}", d.year, d.month, d.day);
-    match value {
-        Cell::Blank | Cell::Other(_) => None,
-        Cell::Text(t) => Some(t.clone()),
-        Cell::Bool(b) => Some(if *b { "True" } else { "False" }.to_owned()),
-        Cell::Int(digits) => Some(digits.clone()),
-        Cell::Float(f) => Some(ooxml_base::pyfmt::repr_float(*f)),
-        Cell::Date(d) => Some(day(d)),
-        Cell::DateTime(d, c) => Some(format!("{} {}", day(d), clock(c))),
-        Cell::Time(c) => Some(clock(c)),
     }
 }
 

@@ -154,7 +154,7 @@ pub fn compatibility_mode(doc: &WordDoc) -> Result<i64> {
         .filter(|e| e.name().is(Some(W), "compatSetting"))
         .find(|e| e.attribute(Some(W), "name") == Some("compatibilityMode"));
     Ok(setting
-        .and_then(|e| crate::validate::python_int(e.attribute(Some(W), "val").unwrap_or("")))
+        .and_then(|e| ooxml_base::pystr::py_int(e.attribute(Some(W), "val").unwrap_or("")))
         .unwrap_or(DEFAULT_COMPATIBILITY_MODE))
 }
 

@@ -196,7 +196,7 @@ fn default_number_text(value: Option<f64>) -> String {
         let whole = format!("{value:.0}");
         return if whole == "-0" { "0".into() } else { whole };
     }
-    crate::pyfmt::repr(crate::pyfmt::round(value, 10))
+    ooxml_base::pyfmt::repr_float(crate::pyfmt::round(value, 10))
 }
 
 /// `c15:datalabelsRange`'s `c15:dlblRangeCache`: one string per point index.

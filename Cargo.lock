@@ -941,6 +941,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "ooxml-base",
+ "ooxml-xml",
  "read-fonts 0.47.0",
  "thiserror",
 ]
@@ -1131,6 +1132,7 @@ name = "ooxml-scene"
 version = "0.1.0"
 dependencies = [
  "ooxml-base",
+ "ooxml-xml",
 ]
 
 [[package]]
@@ -1343,6 +1345,7 @@ dependencies = [
  "ooxml-base",
  "ooxml-numfmt",
  "ooxml-tools-derive",
+ "ooxml-xml",
  "serde_json",
  "thiserror",
  "unicode-normalization",
@@ -1415,6 +1418,7 @@ dependencies = [
  "ooxml-tools",
  "ooxml-tools-shared",
  "ooxml-xml",
+ "ooxml-zip",
  "serde_json",
 ]
 

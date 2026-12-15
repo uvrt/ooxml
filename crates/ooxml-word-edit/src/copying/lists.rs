@@ -63,11 +63,6 @@ fn number(value: Option<&str>) -> Result<i64> {
     }
 }
 
-/// `value` as Python's f-string writes an optional number.
-fn py_number(value: Option<i64>) -> String {
-    value.map_or_else(|| "None".to_owned(), |v| v.to_string())
-}
-
 /// A level's `w:numFmt` value.
 fn number_format(level: Option<&Arc<Element>>) -> Option<String> {
     level
@@ -220,7 +215,10 @@ impl Styles<'_> {
                 work.insert(node, 0, made);
                 made
             });
-            let value = numbering::nsid(&format!("import\0{}\0{new_id}", py_number(abstract_id)), &used);
+            let value = numbering::nsid(
+                &format!("import\0{}\0{new_id}", ooxml_base::pyfmt::optional(abstract_id)),
+                &used,
+            );
             let val = work.qname(W, "val", "w");
             work.set(nsid, val, &value);
         }

@@ -503,21 +503,7 @@ fn png(rgb: [u8; 3]) -> Arc<[u8]> {
         let mut body = kind.to_vec();
         body.extend_from_slice(data);
         out.extend_from_slice(&body);
-        out.extend_from_slice(&crc32(&body).to_be_bytes());
-    }
-    fn crc32(data: &[u8]) -> u32 {
-        let mut crc = 0xFFFF_FFFFu32;
-        for byte in data {
-            crc ^= u32::from(*byte);
-            for _ in 0..8 {
-                crc = if crc & 1 == 1 {
-                    (crc >> 1) ^ 0xEDB8_8320
-                } else {
-                    crc >> 1
-                };
-            }
-        }
-        !crc
+        out.extend_from_slice(&ooxml_zip::crc32(&body).to_be_bytes());
     }
     fn adler(data: &[u8]) -> u32 {
         let (mut a, mut b) = (1u32, 0u32);

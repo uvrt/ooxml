@@ -6,20 +6,12 @@
 
 use crate::markdown::model::{Block, Inline, Mark};
 use crate::markdown::read::{build, Reader, TableRecord};
+use ooxml_xml::escape::html;
 
-/// `html.escape` with quotes.
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&#x27;")
-}
-
+/// Text content: escaped as XML, a line feed as a character reference and a vertical tab
+/// (a line break) as `<br>`.
 fn text(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
+    ooxml_xml::escape::text(text)
         .replace('\n', "&#10;")
         .replace('\u{b}', "<br>")
 }
@@ -27,7 +19,7 @@ fn text(text: &str) -> String {
 /// The table as an HTML block.
 pub fn table_html(reader: &mut Reader<'_>, table: &TableRecord) -> String {
     let mut lines = vec![if reader.ids {
-        format!("<table data-id=\"{}\">", escape(&table.id))
+        format!("<table data-id=\"{}\">", html(&table.id))
     } else {
         "<table>".to_owned()
     }];
@@ -36,7 +28,7 @@ pub fn table_html(reader: &mut Reader<'_>, table: &TableRecord) -> String {
         let mut cells = String::new();
         for cell in line {
             let mut attributes = if reader.ids {
-                format!(" data-id=\"{}\"", escape(&cell.id))
+                format!(" data-id=\"{}\"", html(&cell.id))
             } else {
                 String::new()
             };
@@ -117,7 +109,7 @@ fn inline_html(inline: &[Inline]) -> String {
                     }
                 }
                 if let Some(href) = href {
-                    s = format!("<a href=\"{}\">{s}</a>", escape(href));
+                    s = format!("<a href=\"{}\">{s}</a>", html(href));
                 }
                 out.push_str(&s);
             }
@@ -128,15 +120,15 @@ fn inline_html(inline: &[Inline]) -> String {
                 let title = title
                     .as_deref()
                     .filter(|t| !t.is_empty())
-                    .map(|t| format!(" title=\"{}\"", escape(t)))
+                    .map(|t| format!(" title=\"{}\"", html(t)))
                     .unwrap_or_default();
-                let image = format!("<img src=\"{}\" alt=\"{}\"{title}>", escape(src), escape(alt));
+                let image = format!("<img src=\"{}\" alt=\"{}\"{title}>", html(src), html(alt));
                 match href.as_deref().filter(|h| !h.is_empty()) {
-                    Some(h) => out.push_str(&format!("<a href=\"{}\">{image}</a>", escape(h))),
+                    Some(h) => out.push_str(&format!("<a href=\"{}\">{image}</a>", html(h))),
                     None => out.push_str(&image),
                 }
             }
-            Inline::NoteRef(l) => out.push_str(&format!("<sup>[^{}]</sup>", escape(l))),
+            Inline::NoteRef(l) => out.push_str(&format!("<sup>[^{}]</sup>", html(l))),
         }
     }
     out

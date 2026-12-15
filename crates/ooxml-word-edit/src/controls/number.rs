@@ -5,9 +5,10 @@
 //! Must not: write anything.
 
 use crate::doc::Key;
-use crate::imported::{python_int, CONTROL_RANGE};
+use crate::imported::CONTROL_RANGE;
 use crate::names::W;
 use crate::WordDoc;
+use ooxml_base::pystr::py_int;
 use ooxml_store::ReadPredicate;
 use ooxml_word_model::docx::{at_path, child_val, Docx, StoryPart};
 use ooxml_word_model::ids::{sequence_value, Entry};
@@ -39,7 +40,7 @@ pub(super) fn next_number(docx: &Docx) -> i64 {
 fn number_of(sdt: &Element) -> Option<i64> {
     sdt.find(Some(W), "sdtPr")
         .and_then(|p| child_val(p, "id"))
-        .and_then(python_int)
+        .and_then(py_int)
 }
 
 /// A new control's number read by condition (design section 5): it depends on no control

@@ -362,7 +362,10 @@ pub(crate) fn notes_slide(deck: &Deck, head: &str, named: &str, field: &str) -> 
 /// that position where `id` looks like one.
 pub(crate) fn missing_slide(deck: &Deck, id: &str, named: &str, target: &str) -> ToolError {
     let ids: Vec<u32> = deck.slides().iter().map(|s| s.id).collect();
-    let mut message = format!("no slide with id {id} (the slide ids are {})", py_list(&ids));
+    let mut message = format!(
+        "no slide with id {id} (the slide ids are {})",
+        ooxml_base::pyfmt::list(&ids)
+    );
     if let Some(at) = id.parse::<usize>().ok().and_then(|n| ids.get(n)) {
         message.push_str(&format!(
             "; {id} looks like a position: deck.slides[{id}] is slide s:{at}"
@@ -492,11 +495,6 @@ fn shapes_near(deck: &Deck, address: &str) -> Vec<String> {
         Some(entry) => shape_options(deck, &entry.part, &entry.id.to_string()),
         None => slide_options(deck),
     }
-}
-
-/// Python's repr of a list of numbers.
-fn py_list(ids: &[u32]) -> String {
-    format!("[{}]", ids.iter().map(u32::to_string).collect::<Vec<_>>().join(", "))
 }
 
 /// The slides, as a refusal lists them.

@@ -10,9 +10,10 @@
 //! Must not: move a table, or name a column of a table without a header row.
 
 use super::nodes::{places, replace_child, with_attr};
-use super::sheet::{number_text, SheetEdit};
+use super::sheet::SheetEdit;
 use super::strings::Strings;
 use crate::{Area, Cell, SheetsError, Value};
+use ooxml_base::pyfmt::number_text;
 use ooxml_xml::{Element, Node};
 use std::collections::HashSet;
 use std::sync::Arc;

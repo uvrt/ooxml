@@ -16,7 +16,7 @@
 
 use crate::drawnum::{drawing_num, factor, fixed2};
 use crate::feed::FeedPicture;
-use crate::svg::escape;
+use ooxml_xml::escape::{attribute, text as escape_text};
 
 /// An element's name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -434,7 +434,7 @@ fn write(out: &mut String, element: &Element, pictures: &mut Pictures<'_>) {
             for child in children {
                 match child {
                     Child::Element(e) => write(out, e, pictures),
-                    Child::Text(t) => out.push_str(&escape(t, false)),
+                    Child::Text(t) => out.push_str(&escape_text(t)),
                 }
             }
             out.push_str("</");
@@ -467,14 +467,14 @@ fn write_value(out: &mut String, value: &Value) {
         Value::Path(commands) => out.push_str(&path_text(commands)),
         Value::Url(id) => {
             out.push_str("url(#");
-            out.push_str(&escape(id, true));
+            out.push_str(&attribute(id));
             out.push(')');
         }
         Value::Word(word) => out.push_str(word),
-        Value::Text(text) => out.push_str(&escape(text, true)),
+        Value::Text(text) => out.push_str(&attribute(text)),
         Value::Data { mime, bytes } => {
             out.push_str("data:");
-            out.push_str(&escape(mime, true));
+            out.push_str(&attribute(mime));
             out.push_str(";base64,");
             ooxml_base::base64::encode_into(bytes, out);
         }

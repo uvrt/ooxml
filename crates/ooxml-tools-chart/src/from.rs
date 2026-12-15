@@ -29,6 +29,7 @@ use ooxml_chart::edit::{PartWrite, RecordChange};
 use ooxml_numfmt::Locale;
 use ooxml_opc::Package;
 use ooxml_provenance::{dumps, placement_record, record};
+use ooxml_tools::pyfmt::str_of;
 use ooxml_tools::sources::{date_pattern, date_value, label, moment_key, runs, what, Cell, SourceRows};
 use ooxml_tools::{ArgEnum, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_xml::{Element, Tree};
@@ -479,7 +480,7 @@ fn blank_rows(data: &mut Map<String, Value>, source: &Source<'_>, order: &[usize
             continue;
         }
         gaps.sort_unstable();
-        let mut key = python_str(name);
+        let mut key = str_of(name);
         if !names.contains(&key) && !key.is_empty() && key.bytes().all(|c| c.is_ascii_digit()) {
             if let Some(named) = key.parse::<usize>().ok().and_then(|k| names.get(k)) {
                 key = named.clone();
@@ -496,13 +497,6 @@ fn blank_rows(data: &mut Map<String, Value>, source: &Source<'_>, order: &[usize
     };
     points.extend(found);
     data.insert("blank_points".into(), Value::Object(points));
-}
-
-/// A value as Python's `str` writes it.
-fn python_str(value: &Value) -> String {
-    let mut entry = Map::new();
-    entry.insert("name".into(), value.clone());
-    entry_name(&entry)
 }
 
 /// Whether a source value is blank: nothing, or text of only spaces (`_blank`).
@@ -712,7 +706,7 @@ fn matched(source: &Source<'_>, column: usize, wanted: &[Value], field: &str) ->
         }
         found.insert(k, row);
     }
-    let shown = |c: &Value| c.as_str().map_or_else(|| python_str(c), str::to_owned);
+    let shown = str_of;
     let missing: Vec<String> = wanted
         .iter()
         .zip(&keys)

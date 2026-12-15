@@ -4,7 +4,8 @@
 //!
 //! Must not: resolve styles or name blocks (the Word model's reading does).
 
-use super::{cancelled, opc, python_int, DEFAULT_COMPATIBILITY_MODE, PROPERTIES};
+use super::{cancelled, opc, DEFAULT_COMPATIBILITY_MODE, PROPERTIES};
+use ooxml_base::pystr::py_int;
 use ooxml_base::Cancel;
 use ooxml_opc::Package;
 use ooxml_tools::ToolError;
@@ -43,7 +44,7 @@ impl Reader<'_> {
             .filter(|e| e.name().is(Some(W), "compatSetting"))
             .find(|e| e.attribute(Some(W), "name") == Some("compatibilityMode"));
         Ok(setting
-            .and_then(|e| python_int(e.attribute(Some(W), "val").unwrap_or("")))
+            .and_then(|e| py_int(e.attribute(Some(W), "val").unwrap_or("")))
             .unwrap_or(DEFAULT_COMPATIBILITY_MODE))
     }
 

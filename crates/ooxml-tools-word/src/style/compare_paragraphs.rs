@@ -8,7 +8,6 @@
 //! Must not: change a document, or read tables (`super::compare_tables` does).
 
 use super::compare::{difference, fix, Block, Difference, Groups, Para, Side};
-use crate::table_read::python_g;
 use ooxml_base::pyfmt::round2;
 use ooxml_word_edit::pairing::{self, Signature};
 use ooxml_word_model::docx::at_path;
@@ -180,7 +179,11 @@ fn paragraph_value(effective: &EffectiveParagraph, name: &str) -> Value {
         "line_spacing" => match effective.line_spacing {
             None => Value::Null,
             Some(spacing) if effective.line_rule == "auto" => json!(round2(spacing)),
-            Some(spacing) => json!(format!("{} {}pt", effective.line_rule, python_g(round2(spacing)))),
+            Some(spacing) => json!(format!(
+                "{} {}pt",
+                effective.line_rule,
+                ooxml_base::pyfmt::fixed6_trimmed(round2(spacing))
+            )),
         },
         "alignment" => json!(effective.alignment),
         "space_before" => json!(round2(effective.space_before)),

@@ -449,7 +449,12 @@ impl SheetEdit {
                 }
             },
             Write::Number(number) => {
-                let raw = element(&written, "v", &[], vec![Node::Text(Atom::from(number_text(*number)))]);
+                let raw = element(
+                    &written,
+                    "v",
+                    &[],
+                    vec![Node::Text(Atom::from(ooxml_base::pyfmt::number_text(*number)))],
+                );
                 append_child(&without_attr(&written, "t"), raw)
             }
         };
@@ -706,18 +711,6 @@ fn spans(row: &Element) -> Result<Element, SheetsError> {
         return Ok(row.clone());
     };
     Ok(with_attr(row, "spans", &format!("{low}:{high}")))
-}
-
-/// A number as Excel writes it (ooxml-edit's `number_text`): whole numbers below 10^15 as
-/// integers, others as Python's `repr` of the float.
-pub fn number_text(number: f64) -> String {
-    if number.fract() == 0.0 && number.abs() < 1e15 {
-        // whole and below 10^15: exact as an integer
-        #[allow(clippy::cast_possible_truncation)]
-        let whole = number as i64;
-        return whole.to_string();
-    }
-    ooxml_base::pyfmt::repr_float(number)
 }
 
 #[cfg(test)]

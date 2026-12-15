@@ -54,11 +54,6 @@ fn itertext(element: &Element) -> String {
     element.text_content()
 }
 
-/// Python's `repr` of a string, as the detail quotes the table's first cell.
-fn repr(text: &str) -> String {
-    ooxml_base::pyfmt::repr_str(text)
-}
-
 /// The table's grid problems: `(code, detail)`.
 pub(crate) fn grid_problems(table: &Element) -> Vec<(&'static str, String)> {
     let mut all = Vec::new();
@@ -83,7 +78,7 @@ pub(crate) fn grid_problems(table: &Element) -> Vec<(&'static str, String)> {
     let label = find_path(table, &["tr", "tc"])
         .map(|c| itertext(c).chars().take(30).collect::<String>())
         .unwrap_or_default();
-    let label = repr(&label);
+    let label = ooxml_base::pyfmt::repr_str(&label);
     let mut out = Vec::new();
     let specs: Vec<RowSpec> = rows.iter().map(|row| RowSpec::of(row)).collect();
     let grid = Grid::build(&specs, usize::try_from(count).unwrap_or(0));

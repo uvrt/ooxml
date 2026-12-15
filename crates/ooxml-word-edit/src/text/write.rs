@@ -9,10 +9,11 @@
 //! Must not: write revisions (the tracked rules do), or read outside the paragraph.
 
 use crate::names::{W, XML};
-use crate::text::diff::{coarse, python_space, Tag};
+use crate::text::diff::{coarse, Tag};
 use crate::text::{atoms, Atom, AtomKind, LINE_BREAK, NON_BREAKING_HYPHEN, OBJECT, PAGE_BREAK, SOFT_HYPHEN};
 use crate::work::{Id, Work};
 use crate::EditError;
+use ooxml_base::pystr::py_space;
 use ooxml_xml::QName;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -268,7 +269,7 @@ fn text_element(work: &mut Work, text: &str, template: Option<Id>) -> Id {
 /// either end or two spaces in a row (one it has already stays).
 pub(crate) fn set_spaced_text(work: &mut Work, node: Id, text: &str) {
     work.set_text(node, text);
-    let stripped = text.trim_matches(python_space);
+    let stripped = text.trim_matches(py_space);
     if stripped.len() != text.len() || text.contains("  ") {
         work.set(node, Arc::new(QName::new(Some("xml"), "space", Some(XML))), "preserve");
     }

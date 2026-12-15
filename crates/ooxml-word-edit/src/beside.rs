@@ -198,7 +198,7 @@ fn collapsed_space(paragraph: &Found, start: usize, end: usize) -> (usize, usize
         return (start, end);
     };
     let inside: String = inside.iter().collect();
-    if inside.trim_matches(crate::text::diff::python_space) != inside {
+    if inside.trim_matches(ooxml_base::pystr::py_space) != inside {
         return (start, end);
     }
     let before = start.checked_sub(1).and_then(|k| text.get(k)).copied();

@@ -1,14 +1,16 @@
 //! Values written as today's Python tool layer writes them in its messages: `repr` of a
-//! string (`'one'`), of a JSON value (`True`, `None`, `['a', 2]`) and of a float (`0.06`,
-//! `1e-05`, `2.0`).
+//! string (`'one'`), of a JSON value (`True`, `None`, `['a', 2]`), of a source's value
+//! ([`cell_repr`], [`cell_str`]) and of a float (`0.06`, `1e-05`, `2.0`).
 //!
 //! Owns: those formats (a string's and a float's `repr` are `ooxml-base`'s, re-exported), so that a message reads the same from the Rust core as from the
-//! Python path it replaces (the differential compares them).
+//! Python path it replaces (the differential compares them). The one home of the JSON value's
+//! and the source value's `str` and `repr`: xtask's `check-helpers` refuses a private copy.
 //!
 //! Must not: be used for anything but messages. `str.isprintable` is approximated without
 //! Unicode tables: control characters, line and paragraph separators, the Unicode spaces
 //! other than U+0020 and the common format characters are escaped.
 
+use crate::sources::Cell;
 pub use ooxml_base::pyfmt::{repr_float, repr_str};
 use serde_json::Value;
 
@@ -52,23 +54,76 @@ pub fn str_of(value: &Value) -> String {
     }
 }
 
+/// Python's `str(value)` of a source's value; `None` for a blank, or a value whose text
+/// Python's would not be known here.
+#[must_use]
+pub fn cell_str(value: &Cell) -> Option<String> {
+    let clock = |c: &crate::sources::Clock| {
+        let base = format!("{:02}:{:02}:{:02}", c.hour, c.minute, c.second);
+        if c.micro == 0 {
+            base
+        } else {
+            format!("{base}.{:06}", c.micro)
+        }
+    };
+    let day = |d: &crate::sources::Day| format!("{:04}-{:02}-{:02}", d.year, d.month, d.day);
+    match value {
+        Cell::Blank | Cell::Other(_) => None,
+        Cell::Text(t) => Some(t.clone()),
+        Cell::Bool(b) => Some(if *b { "True" } else { "False" }.to_owned()),
+        Cell::Int(digits) => Some(digits.clone()),
+        Cell::Float(f) => Some(repr_float(*f)),
+        Cell::Date(d) => Some(day(d)),
+        Cell::DateTime(d, c) => Some(format!("{} {}", day(d), clock(c))),
+        Cell::Time(c) => Some(clock(c)),
+    }
+}
+
+/// Python's `repr` of a source's value (`None`, `'text'`, `datetime.date(2026, 1, 31)`).
+#[must_use]
+pub fn cell_repr(cell: &Cell) -> String {
+    match cell {
+        Cell::Blank => "None".to_owned(),
+        Cell::Text(text) => repr_str(text),
+        Cell::Bool(b) => if *b { "True" } else { "False" }.to_owned(),
+        Cell::Int(digits) => digits.clone(),
+        Cell::Float(f) => repr_float(*f),
+        Cell::Date(d) => format!("datetime.date({}, {}, {})", d.year, d.month, d.day),
+        Cell::DateTime(d, c) => {
+            let mut out = format!(
+                "datetime.datetime({}, {}, {}, {}, {}",
+                d.year, d.month, d.day, c.hour, c.minute
+            );
+            if c.second != 0 || c.micro != 0 {
+                out.push_str(&format!(", {}", c.second));
+            }
+            if c.micro != 0 {
+                out.push_str(&format!(", {}", c.micro));
+            }
+            out.push(')');
+            out
+        }
+        Cell::Time(c) => {
+            let mut out = format!("datetime.time({}, {}", c.hour, c.minute);
+            if c.second != 0 || c.micro != 0 {
+                out.push_str(&format!(", {}", c.second));
+            }
+            if c.micro != 0 {
+                out.push_str(&format!(", {}", c.micro));
+            }
+            out.push(')');
+            out
+        }
+        Cell::Other(what) => what.clone(),
+    }
+}
+
 /// Whether Python's `float(text)` reads `text` as a number: surrounding white space,
 /// a sign, `inf`, `infinity` and `nan` in any case, and single underscores between
 /// digits (PEP 515) allowed.
 #[must_use]
 pub fn is_float(text: &str) -> bool {
-    let text = text.trim();
-    let chars: Vec<char> = text.chars().collect();
-    let between_digits = |k: usize| {
-        k > 0
-            && chars.get(k - 1).is_some_and(char::is_ascii_digit)
-            && chars.get(k + 1).is_some_and(char::is_ascii_digit)
-    };
-    if chars.iter().enumerate().any(|(k, c)| *c == '_' && !between_digits(k)) {
-        return false;
-    }
-    let plain: String = chars.into_iter().filter(|c| *c != '_').collect();
-    !plain.is_empty() && plain.parse::<f64>().is_ok()
+    ooxml_base::pystr::py_float(text).is_some()
 }
 
 #[cfg(test)]

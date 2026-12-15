@@ -279,7 +279,7 @@ impl Ledger {
 pub fn load_state(state: &str, roots: &[&Element]) -> Result<LoadedState, IdStateError> {
     if !state.starts_with("docx-ids.") {
         let shown: String = state.chars().take(24).collect();
-        return Err(IdStateError::NotAState(python_repr(&shown)));
+        return Err(IdStateError::NotAState(ooxml_base::pyfmt::repr_str(&shown)));
     }
     let Some(body) = state.strip_prefix(STATE_PREFIX) else {
         let form = state.split('.').nth(1).unwrap_or("");
@@ -473,32 +473,6 @@ pub fn python_json(value: &Value) -> String {
             }
         }
     }
-    out
-}
-
-/// Python's `repr` of a short string, as a refusal shows it.
-fn python_repr(text: &str) -> String {
-    let quote = if text.contains('\'') && !text.contains('"') {
-        '"'
-    } else {
-        '\''
-    };
-    let mut out = String::new();
-    out.push(quote);
-    for c in text.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if c == quote => {
-                out.push('\\');
-                out.push(c);
-            }
-            c => out.push(c),
-        }
-    }
-    out.push(quote);
     out
 }
 

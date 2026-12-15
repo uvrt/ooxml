@@ -26,6 +26,7 @@ use ooxml_base::Limits;
 use ooxml_drawingml::picture_header::{image_format, natural_size, PictureRefused};
 use ooxml_drawingml::svg_picture::{ASVG_NS, SVG_BLIP_EXT_URI};
 use ooxml_store::{Command, Txn};
+use ooxml_xml::escape::lxml_attribute;
 use std::sync::Arc;
 
 /// DrawingML's pictures.
@@ -82,27 +83,6 @@ pub fn fitted(natural: (f64, f64), width: Option<f64>) -> (f64, f64) {
         Some(w) => (w, natural.1 * w / natural.0),
         None => natural,
     }
-}
-
-/// `text` as an XML attribute's value, double-quoted (`xml.sax.saxutils.quoteattr`'s
-/// escapes: a line break or tab kept as a character reference).
-fn quoted(text: &str) -> String {
-    let mut out = String::with_capacity(text.len() + 2);
-    out.push('"');
-    for c in text.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\n' => out.push_str("&#10;"),
-            '\r' => out.push_str("&#13;"),
-            '\t' => out.push_str("&#9;"),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
 }
 
 /// What the drawing's XML takes.
@@ -218,7 +198,7 @@ fn no_cell(doc: &WordDoc, docx: &ooxml_word_model::docx::Docx, at: &str) -> Opti
 /// The `w:drawing` Word writes for an inline picture (docx-agent's `_drawing`).
 fn xml(frame: &Frame<'_>) -> String {
     let (cx, cy) = (emu(frame.size.0), emu(frame.size.1));
-    let name = quoted(&frame.name);
+    let name = format!("\"{}\"", lxml_attribute(&frame.name));
     let blip = match frame.svg_rid {
         Some(svg) => {
             let (uri, asvg) = (SVG_BLIP_EXT_URI, ASVG_NS);
@@ -231,7 +211,7 @@ fn xml(frame: &Frame<'_>) -> String {
         None => format!("<a:blip xmlns:r=\"{R}\" r:embed=\"{}\"/>", frame.rid),
     };
     let descr = match frame.alt {
-        Some(alt) if !alt.is_empty() => format!(" descr={}", quoted(alt)),
+        Some(alt) if !alt.is_empty() => format!(" descr={}", format!("\"{}\"", lxml_attribute(alt))),
         _ => String::new(),
     };
     let (number, a, e) = (frame.number, frame.anchor_id, frame.edit_id);
@@ -350,7 +330,13 @@ mod tests {
 
     #[test]
     fn attribute_values_keep_breaks() {
-        assert_eq!(quoted("a\"b\n<c>"), "\"a&quot;b&#10;&lt;c&gt;\"");
+        assert_eq!(
+            lxml_attribute(
+                "a\"b
+<c>"
+            ),
+            "a&quot;b&#10;&lt;c&gt;"
+        );
     }
 
     #[test]

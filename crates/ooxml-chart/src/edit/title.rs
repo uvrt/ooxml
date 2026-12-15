@@ -63,7 +63,7 @@ fn title_text(title: Option<&Element>) -> Option<String> {
     let points = Source::of(Some(tx)).points().ok()?;
     match points.into_iter().next()? {
         Some(Point::Text(text)) => Some(text),
-        Some(other) => other.number().map(crate::edit::number_text),
+        Some(other) => other.number().map(ooxml_base::pyfmt::number_text),
         None => None,
     }
 }

@@ -11,7 +11,7 @@
 
 use super::charts::{chart_text_below, PieceSize};
 use crate::minimum::TextMinimums;
-use ooxml_base::pyfmt::{g, repr_str, round2};
+use ooxml_base::pyfmt::{fixed6_trimmed, repr_str, round2};
 use ooxml_slides::{Deck, SlideEntry};
 use ooxml_slides_layout::placeholder;
 use ooxml_slides_layout::resolve::{Element, Kind, ResolvedSlide, TableLook};
@@ -362,10 +362,13 @@ fn flush(texts: &mut Vec<Text<'_>>, out: &mut Vec<SmallText>, names: &Names<'_>)
                 }
                 let mut source = match run.sources.size {
                     Some(source) => names.describe(source, chain),
-                    None => format!("PowerPoint's default {} pt", g(DEFAULT_SIZE)),
+                    None => format!("PowerPoint's default {} pt", fixed6_trimmed(DEFAULT_SIZE)),
                 };
                 if scale != 1.0 {
-                    source = format!("{source} at {}% autofit", g((scale * 100.0).round_ties_even()));
+                    source = format!(
+                        "{source} at {}% autofit",
+                        fixed6_trimmed((scale * 100.0).round_ties_even())
+                    );
                 }
                 if !found.iter().any(|f| f.size == size && f.source == source) {
                     found.push(SmallText {

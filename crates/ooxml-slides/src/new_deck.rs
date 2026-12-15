@@ -106,11 +106,7 @@ pub fn size_format(size: (i64, i64)) -> &'static str {
 /// The package's, writing it.
 pub fn blank(new: &NewDeck<'_>, language: &str, limits: &Limits) -> Result<Vec<u8>, SlidesError> {
     let size = new.size.unwrap_or(BLANK_SIZE);
-    let language = language
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;");
+    let language = ooxml_xml::escape::attribute(language);
     let date = date_text(new.created);
     let core = new_core(new.title, new.author, new.created).write();
     let app = new_app(size_format(size), &FONTS_USED, &[THEME_NAME]).write();

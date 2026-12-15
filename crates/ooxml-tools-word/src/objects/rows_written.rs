@@ -359,21 +359,15 @@ fn said(look: &Said) -> String {
         parts.push(font.as_str().map_or_else(|| "None".to_owned(), str::to_owned));
     }
     if let Some(size) = get(LookField::Size) {
-        parts.push(format!("{} pt", py_g(size.as_f64().unwrap_or(0.0))));
+        parts.push(format!(
+            "{} pt",
+            ooxml_base::pyfmt::general(size.as_f64().unwrap_or(0.0), 6)
+        ));
     }
     if let Some(color) = get(LookField::Color) {
         parts.push(format!("colour {}", color.as_str().unwrap_or_default()));
     }
     parts.join(" ")
-}
-
-/// Python's `f"{size:g}"` of a size in half points: no decimals where whole.
-fn py_g(size: f64) -> String {
-    if size.fract() == 0.0 && size.abs() < 1e15 {
-        format!("{size:.0}")
-    } else {
-        format!("{size}")
-    }
 }
 
 /// A fix call as docx-agent writes it: `{"targets": [...], <argument>: <value>, ...}`.
@@ -425,7 +419,7 @@ mod tests {
 
     #[test]
     fn sizes_are_said_as_python_g_says_them() {
-        assert_eq!(py_g(8.0), "8");
-        assert_eq!(py_g(10.5), "10.5");
+        assert_eq!(ooxml_base::pyfmt::general(8.0, 6), "8");
+        assert_eq!(ooxml_base::pyfmt::general(10.5, 6), "10.5");
     }
 }

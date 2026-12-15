@@ -375,7 +375,7 @@ fn signature(work: &Work, run: Id) -> (Vec<(String, String, String)>, Option<u32
 
 fn twins(work: &Work, left: Id, right: Id) -> bool {
     work.next(left) == Some(right)
-        && work.tail(left).trim_matches(crate::text::diff::python_space).is_empty()
+        && work.tail(left).trim_matches(ooxml_base::pystr::py_space).is_empty()
         && mergeable(work, left)
         && mergeable(work, right)
         && signature(work, left) == signature(work, right)

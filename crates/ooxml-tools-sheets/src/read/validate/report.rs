@@ -7,7 +7,6 @@
 //!
 //! Must not: hold a cell's content: problems carry addresses, names, codes, types and counts.
 
-use ooxml_base::pyfmt::repr_float;
 use ooxml_sheets::column_letters;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -80,7 +79,7 @@ impl Problem {
     fn text(&self, key: &str) -> String {
         match self.detail(key) {
             Some(Value::String(text)) => text.clone(),
-            Some(Value::Number(n)) => number_text(n),
+            Some(Value::Number(n)) => ooxml_tools::pyfmt::number(n),
             Some(other) => other.to_string(),
             None => String::new(),
         }
@@ -171,14 +170,6 @@ impl Problem {
             }
             _ => String::new(),
         }
-    }
-}
-
-/// A number as Python's `str` writes the int or float 0.1's report holds.
-fn number_text(n: &serde_json::Number) -> String {
-    match n.as_f64() {
-        Some(f) if !(n.is_i64() || n.is_u64()) => repr_float(f),
-        _ => n.to_string(),
     }
 }
 

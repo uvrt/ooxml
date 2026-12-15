@@ -12,6 +12,7 @@
 //! Must not: change anything; it reads elements only.
 
 use crate::names::XML;
+use ooxml_xml::escape::{c14n_attribute, c14n_text};
 use ooxml_xml::{Element, NamespaceDecl, Node};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -100,9 +101,9 @@ fn write_element(out: &mut String, element: &Element, parent: &Scope, apex: bool
         };
         if render {
             if prefix.is_empty() {
-                let _ = write!(out, " xmlns=\"{}\"", escape_attribute(uri));
+                let _ = write!(out, " xmlns=\"{}\"", c14n_attribute(uri));
             } else {
-                let _ = write!(out, " xmlns:{prefix}=\"{}\"", escape_attribute(uri));
+                let _ = write!(out, " xmlns:{prefix}=\"{}\"", c14n_attribute(uri));
             }
         }
     }
@@ -115,14 +116,14 @@ fn write_element(out: &mut String, element: &Element, parent: &Scope, apex: bool
             out,
             " {}=\"{}\"",
             attribute.name.qualified(),
-            escape_attribute(&attribute.value)
+            c14n_attribute(&attribute.value)
         );
     }
     out.push('>');
     for child in element.children().iter() {
         match child {
             Node::Element(e) => write_element(out, e, &scope, false),
-            Node::Text(t) => out.push_str(&escape_text(t)),
+            Node::Text(t) => out.push_str(&c14n_text(t)),
             Node::Comment(c) => {
                 let _ = write!(out, "<!--{c}-->");
             }
@@ -138,36 +139,6 @@ fn write_element(out: &mut String, element: &Element, parent: &Scope, apex: bool
         }
     }
     let _ = write!(out, "</{name}>");
-}
-
-fn escape_text(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '\r' => out.push_str("&#xD;"),
-            c => out.push(c),
-        }
-    }
-    out
-}
-
-fn escape_attribute(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '"' => out.push_str("&quot;"),
-            '\t' => out.push_str("&#x9;"),
-            '\n' => out.push_str("&#xA;"),
-            '\r' => out.push_str("&#xD;"),
-            c => out.push(c),
-        }
-    }
-    out
 }
 
 #[cfg(test)]

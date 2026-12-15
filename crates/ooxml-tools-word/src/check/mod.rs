@@ -61,7 +61,6 @@ use crate::describe::cancelled;
 use crate::pages::NotLaid;
 use crate::version::{Owned, Version};
 use ooxml_base::Cancel;
-use ooxml_scene::python_g;
 use ooxml_tools::{ArgEnum, Done, ToolError};
 use ooxml_word_edit::validate::{problems, problems_in, Delta};
 use ooxml_word_model::address::Address;
@@ -544,7 +543,9 @@ fn reflow_facts(
 /// `reflow` where laying the version out passed the call's limit on it, as docx-agent says
 /// it (`f"timeout: laying the document out did not finish within {timeout:g} s"`).
 fn timed_out(timeout: Option<std::time::Duration>) -> Value {
-    let within = timeout.map_or_else(String::new, |t| format!(" within {} s", python_g(t.as_secs_f64())));
+    let within = timeout.map_or_else(String::new, |t| {
+        format!(" within {} s", ooxml_base::pyfmt::general(t.as_secs_f64(), 6))
+    });
     let mut out = Map::new();
     out.insert(
         "error".into(),

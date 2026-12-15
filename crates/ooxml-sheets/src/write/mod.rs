@@ -50,8 +50,7 @@ pub use new_table::{
 };
 pub use rich::RichRun;
 pub use sheet::{
-    number_text, Cached, CellContent, CellWrite, ColumnRun, ColumnRuns, Locked, SharedGroup, SheetLayout, SheetWrites,
-    MAX_TEXT,
+    Cached, CellContent, CellWrite, ColumnRun, ColumnRuns, Locked, SharedGroup, SheetLayout, SheetWrites, MAX_TEXT,
 };
 
 /// A workbook's shared-string index as a writer left it, carried to the package it made

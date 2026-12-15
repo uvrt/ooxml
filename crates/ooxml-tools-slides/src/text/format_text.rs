@@ -19,7 +19,7 @@ use super::{notes_made, resolve, resolve_shape_of, steps, waiting_form, Found};
 use crate::args::{Align, Anchor, Autofit, Bullet, FormatText, FormatTextItem};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
-use ooxml_base::pyfmt::{g, repr_str};
+use ooxml_base::pyfmt::{fixed6_trimmed, repr_str};
 use ooxml_colour::spec::ColourSpec;
 use ooxml_drawingml::text_format::{
     clear_list_style_sizes, clear_paragraph_sizes, format_cell_frame, format_frame, format_paragraph, format_run,
@@ -211,7 +211,7 @@ fn checked<'a>(
     if let Some(size) = given.size.filter(|s| *s != 0.0 && *s < 1.0) {
         let message = format!(
             "size {} is below 1 pt; give points from 1 to 400, or 0 to remove the size set here so the layout's applies",
-            g(size)
+            fixed6_trimmed(size)
         );
         return Err(invalid(
             message,
@@ -271,7 +271,7 @@ fn notes_item<'a>(
     if let Some(size) = given.size.filter(|s| *s != 0.0 && *s < 1.0) {
         let message = format!(
             "size {} is below 1 pt; give points from 1 to 400, or 0 to remove the size set here so the layout's applies",
-            g(size)
+            fixed6_trimmed(size)
         );
         return Err(ToolError::refusal(
             Refusal::InvalidArguments,

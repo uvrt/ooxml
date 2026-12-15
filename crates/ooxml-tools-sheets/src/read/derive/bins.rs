@@ -40,16 +40,6 @@ pub(super) struct Bins {
     pub(super) labels: Vec<String>,
 }
 
-/// A number as Excel writes it (0.1's `number_text`): `3`, not `3.0`; else the shortest
-/// decimal that reads back as it.
-pub(super) fn number_text(x: f64) -> String {
-    if x.fract() == 0.0 && x.abs() < 1e15 {
-        format!("{:.0}", x + 0.0)
-    } else {
-        ooxml_base::pyfmt::repr_float(x)
-    }
-}
-
 /// Two used values in order: moments by their keys, else as doubles.
 fn order(a: &Used, b: &Used) -> Ordering {
     match (a, b) {
@@ -169,7 +159,7 @@ impl Bins {
 /// An edge as its bin's interval writes it (0.1's `_edge_text`).
 pub(super) fn edge_text(edge: &Used, t: &str, date1904: bool) -> String {
     let serial = match edge {
-        Used::Number(x) => return number_text(*x),
+        Used::Number(x) => return ooxml_base::pyfmt::number_text(*x),
         #[allow(clippy::cast_precision_loss)] // a day's serial is well under 2^53
         Used::Moment(m) if t == "date" => *m as f64,
         Used::Moment(m) => Ratio::of(*m, MS_PER_DAY).map_or(f64::NAN, |r| r.to_f64()),

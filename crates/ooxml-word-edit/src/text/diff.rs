@@ -9,17 +9,12 @@
 
 use ooxml_base::difflib::folded;
 pub(crate) use ooxml_base::difflib::{coarse, opcodes, ratio, Opcode, Tag};
+use ooxml_base::pystr::py_space;
 
 /// Python's `\w` (`str.isalnum()` or `_`), as near as the standard library tells: letters
 /// and numbers.
 fn word_char(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
-}
-
-/// Python's `str.isspace()` for one character: Unicode white space, and the information
-/// separators U+001C..U+001F.
-pub(crate) fn python_space(c: char) -> bool {
-    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
 }
 
 /// The tokens a tracked replacement is diffed by: a word, a stretch of white space, or one
@@ -31,7 +26,7 @@ fn tokens(text: &[char]) -> Vec<&[char]> {
         let class = |x: char| {
             if word_char(x) {
                 0
-            } else if python_space(x) {
+            } else if py_space(x) {
                 1
             } else {
                 2
@@ -66,7 +61,7 @@ pub(crate) fn by_words(old: &[char], new: &[char]) -> Vec<Opcode> {
     let raw = opcodes(&a, &b);
     let all_space = |op: &Opcode| {
         a.get(op.i1..op.i2)
-            .is_some_and(|t| t.iter().all(|token| token.iter().all(|c| python_space(*c))))
+            .is_some_and(|t| t.iter().all(|token| token.iter().all(|c| py_space(*c))))
     };
     folded(
         &raw,

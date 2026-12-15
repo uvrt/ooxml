@@ -175,6 +175,10 @@ id = "glyph-positions-absent-faces-2026-12-15"
 reason = "PowerPoint text in a face the render holds no copy of, measured with that face's own table (Trebuchet MS, Gill Sans MT, Tahoma, Aptos), is drawn with each glyph at the layout's advance, not at its stand-in face's; plain Latin only, not underlined or struck through, not a face measured by a stand-in's table; no measurement of its own (the advances are PowerPoint's measured widths); Word unchanged; lane p5-f5a, main's ruling"
 
 [[decision]]
+id = "helpers-one-home-2-2026-12-15"
+reason = "the remaining Python-behaviour helpers, the CRC-32 and the XML escape rules have one home each (ooxml_base pyfmt/pynum/pystr/difflib, ooxml_tools::pyfmt, ooxml_zip::crc32, ooxml_xml::escape), CPython 3.12-exact where they mirror Python: str of a JSON list/object/large float, %g at rounding edges, int()/float() of separators and non-ASCII digits, repr of control characters, float % zero sign, repr ties, language-tag suggestion ties, font names with entities; arch review item 1 part 2, main's approval of lane p5-g1b"
+
+[[decision]]
 id = "image-cache-bytes-per-document-2026-12-08"
 reason = "Limits.image_cache_bytes bounds each document's image store, not one store for the whole host as 0.1's toolbox did, since sessions can live in separate worker processes; main's ruling"
 

@@ -23,7 +23,7 @@ use crate::call::DeckCall;
 use crate::checks::{facts, Wanted};
 use crate::problems::validation;
 use crate::read::read_slides::slide_numbers;
-use ooxml_base::pyfmt::g;
+use ooxml_base::pyfmt::fixed6_trimmed;
 use ooxml_base::Cancel;
 use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, TryCall, WayOut};
 use ooxml_tools_shared::{Check, CheckInclude};
@@ -280,11 +280,11 @@ fn summary(data: &Map<String, Value>, asked: &Asked<'_>) -> String {
     }
     if let Some(below) = asked.below {
         let n = found("spacing", "spacing_left_out");
-        said.push_str(&format!(", {n} spacing(s) below {} pt", g(below)));
+        said.push_str(&format!(", {n} spacing(s) below {} pt", fixed6_trimmed(below)));
     }
     if let Some(minimum) = asked.minimum {
         let n = found("contrast", "contrast_left_out");
-        said.push_str(&format!(", {n} text(s) below {}:1 contrast", g(minimum)));
+        said.push_str(&format!(", {n} text(s) below {}:1 contrast", fixed6_trimmed(minimum)));
     }
     if let Some(empty) = data
         .get("layout")

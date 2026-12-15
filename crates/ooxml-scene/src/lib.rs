@@ -23,7 +23,7 @@ pub mod model;
 mod number;
 pub mod svg;
 
-pub use drawnum::{drawing_num, factor, fixed2, python_g, written};
+pub use drawnum::{drawing_num, factor, fixed2, written};
 pub use geometry::{Figure, Matrix, PathData, Segment};
 pub use model::{
     Anchor, Bounds, Cells, Content, Decoration, Def, Fill, Font, Group, GroupTransform, Image, ImageData, LineCap,

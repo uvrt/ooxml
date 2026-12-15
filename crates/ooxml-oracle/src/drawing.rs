@@ -6,9 +6,9 @@
 //! Must not: be used by any library; it is a test instrument.
 
 use crate::pixels::stable;
+use ooxml_base::pyfmt::general;
 use ooxml_drawingml::drawable::Element;
 use ooxml_render::{render_element, table_measurer, Painter, POWERPOINT, WORD};
-use ooxml_scene::python_g;
 
 /// `elements` painted into one document of `width_emu` by `height_emu`.
 pub fn document(elements: &[Element], width_emu: f64, height_emu: f64, rules: &str, notes: &[String]) -> String {
@@ -20,7 +20,7 @@ pub fn document(elements: &[Element], width_emu: f64, height_emu: f64, rules: &s
         .map(|e| render_element(e, &mut painter).to_svg())
         .collect();
     let (width, height) = (width_emu / 914_400.0 * 96.0, height_emu / 914_400.0 * 96.0);
-    let (w, h) = (python_g(width), python_g(height));
+    let (w, h) = (general(width, 6), general(height, 6));
     let mut lines = vec![format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 {w} {h}\" width=\"{w}\" height=\"{h}\">"
     )];

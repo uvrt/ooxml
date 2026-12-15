@@ -10,6 +10,7 @@
 use crate::{SheetsError, Workbook};
 use ooxml_opc::write::with_retyped;
 use ooxml_opc::{Limits, OpcError};
+use ooxml_xml::escape::text;
 use ooxml_zip::{Method, NewEntry, Writer};
 use std::sync::Arc;
 
@@ -86,24 +87,19 @@ pub fn blank(title: Option<&str>, author: Option<&str>, created: &str) -> Result
 fn core_xml(title: Option<&str>, author: Option<&str>, created: &str) -> String {
     let mut out = String::from(CORE_OPEN);
     if let Some(title) = title {
-        out.push_str(&format!("<dc:title>{}</dc:title>", escape(title)));
+        out.push_str(&format!("<dc:title>{}</dc:title>", text(title)));
     }
     if let Some(author) = author {
-        let author = escape(author);
+        let author = text(author);
         out.push_str(&format!(
             "<dc:creator>{author}</dc:creator><cp:lastModifiedBy>{author}</cp:lastModifiedBy>"
         ));
     }
-    let created = escape(created);
+    let created = text(created);
     out.push_str(&format!(
         r#"<dcterms:created xsi:type="dcterms:W3CDTF">{created}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">{created}</dcterms:modified></cp:coreProperties>"#
     ));
     out
-}
-
-/// Python's `xml.sax.saxutils.escape`: `&`, `<` and `>`.
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
 /// A new workbook from `template`'s bytes, as 0.1's `new_document` makes one: a template

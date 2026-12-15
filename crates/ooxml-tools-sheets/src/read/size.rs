@@ -43,22 +43,6 @@ pub(crate) fn char_size(c: char) -> usize {
     }
 }
 
-/// zlib's CRC-32 of `data`.
-fn crc32(data: &[u8]) -> u32 {
-    let mut crc = !0u32;
-    for byte in data {
-        crc ^= u32::from(*byte);
-        for _ in 0..8 {
-            crc = if crc & 1 == 1 {
-                (crc >> 1) ^ 0xEDB8_8320
-            } else {
-                crc >> 1
-            };
-        }
-    }
-    !crc
-}
-
 /// JSON as `json.dumps(value, ensure_ascii=False, sort_keys=True)` writes it.
 pub(crate) fn dumps(value: &Value, out: &mut String) {
     match value {
@@ -92,7 +76,7 @@ pub(crate) fn dumps(value: &Value, out: &mut String) {
 
 /// A page's start, opaque to the model: a position and the target it belongs to.
 pub(crate) fn cursor(token: &str, row: usize, column: usize) -> String {
-    format!("{row}.{column}.{:08x}", crc32(token.as_bytes()))
+    format!("{row}.{column}.{:08x}", ooxml_zip::crc32(token.as_bytes()))
 }
 
 /// Where a read's page starts or stops: a row, a cell of it, and a character of that cell's
@@ -124,7 +108,13 @@ pub(crate) fn cursor_at(token: &str, at: At) -> String {
     if at.chars == 0 {
         return cursor(token, at.row, at.column);
     }
-    format!("{}.{}.{}.{:08x}", at.row, at.column, at.chars, crc32(token.as_bytes()))
+    format!(
+        "{}.{}.{}.{:08x}",
+        at.row,
+        at.column,
+        at.chars,
+        ooxml_zip::crc32(token.as_bytes())
+    )
 }
 
 /// Why a cursor is refused: it is not one this tool gave, or it belongs to another target.
@@ -162,7 +152,7 @@ pub(crate) fn parse_cursor_at(cursor: &str, token: &str) -> Result<At, BadCursor
         Some(&[row, column, chars]) if chars > 0 => At { row, column, chars },
         _ => return Err(BadCursor::Form),
     };
-    if *tag != format!("{:08x}", crc32(token.as_bytes())) {
+    if *tag != format!("{:08x}", ooxml_zip::crc32(token.as_bytes())) {
         return Err(BadCursor::Other);
     }
     Ok(at)

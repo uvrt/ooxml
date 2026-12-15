@@ -99,7 +99,7 @@ fn shown(column: u32, cell: &Value) -> Shown {
                 }
                 _ => Shown::Number {
                     value,
-                    text: ooxml_sheets::write::number_text(value),
+                    text: ooxml_base::pyfmt::number_text(value),
                     day: None,
                 },
             }

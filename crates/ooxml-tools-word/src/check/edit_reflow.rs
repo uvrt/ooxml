@@ -140,7 +140,7 @@ impl Stop<'_> {
             Ok(Ok(laid)) => Ok(laid),
             Err(PagesError::Stopped) => {
                 let within = self.limit.map_or_else(String::new, |l| {
-                    format!(" within {} s", ooxml_scene::python_g(l.timeout.as_secs_f64()))
+                    format!(" within {} s", ooxml_base::pyfmt::general(l.timeout.as_secs_f64(), 6))
                 });
                 Err(Some(Value::from(format!(
                     "timeout: laying the document out did not finish{within}"
