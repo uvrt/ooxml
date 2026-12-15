@@ -1,5 +1,6 @@
 //! Owns: reading a part into a [`Tree`] as libxml2 reads it with lxml's settings in
-//! `ooxml_edit.xml.parse_xml` (`resolve_entities=False`, no `huge_tree`): end-of-line and
+//! ooxml-edit 0.1's Python `xml.parse_xml` (frozen reference: `resolve_entities=False`, no
+//! `huge_tree`): end-of-line and
 //! attribute-value normalisation, character and predefined references decoded, CDATA as
 //! text, whitespace outside the root dropped, entities never expanded, and libxml2's
 //! well-formedness and namespace errors (an undeclared prefix, a duplicate attribute, `--`

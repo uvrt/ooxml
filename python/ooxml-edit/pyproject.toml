@@ -5,12 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ooxml-edit"
 version = "0.130.5"
-description = "Lossless, undoable editing of OOXML packages (docx, pptx, xlsx) over lxml"
+description = "The format-neutral tool layer of the OOXML agents (docx, pptx, xlsx) over the Rust host"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "Evert Koks" }]
-keywords = ["ooxml", "opc", "lxml", "editing", "undo", "pptx", "docx", "xlsx", "agent", "tools", "llm"]
+keywords = ["ooxml", "editing", "undo", "pptx", "docx", "xlsx", "agent", "tools", "llm"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
@@ -26,15 +26,13 @@ classifiers = [
   "Topic :: Office/Business :: Office Suites",
   "Topic :: Text Processing :: Markup :: XML",
 ]
-# lxml: the standard library's xml.etree renames namespace prefixes and drops declarations
-# it thinks unused, which breaks mc:Ignorable; an editor that must write back what it read
-# cannot use it.  See docs/DESIGN.md, "Why lxml".  ooxml-common: the format-neutral reading
+# ooxml-common: the format-neutral reading
 # every library shares (number format codes, the measured date names, the locale), standard
 # library only and never importing this package.  Neither is on PyPI: install ooxml-common
 # from its repository first (README, "Install").
 # ooxml-core: the Rust host behind the Toolbox (ooxml_edit.tools.hosted), reached only through this
 # package. Linux has wheels; macOS installs build it from its sdist.
-dependencies = ["lxml>=4.9", "ooxml-common>=0.46.0", "ooxml-core>=0.13.5"]
+dependencies = ["ooxml-common>=0.46.0", "ooxml-core>=0.13.5"]
 
 [project.optional-dependencies]
 # ruff and mypy: pinned, as the CI build job installs them, so a new release's rules never turn a
@@ -63,15 +61,14 @@ src = ["src"]
 select = ["F", "E9", "B006", "B008", "B012", "B015", "PLE"]
 
 # Non-strict: the annotations as written are checked, unannotated functions are not.
-# lxml ships no annotations (its elements are Any here; no stub package is used), and the
-# siblings are typed only from their py.typed releases on, so both are ignored as missing.
+# The siblings are typed only from their py.typed releases on, so they are ignored as missing.
 [tool.mypy]
 python_version = "3.10"
 files = ["src/ooxml_edit"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["lxml", "lxml.*", "ooxml_common", "ooxml_common.*", "ooxml_core"]
+module = ["ooxml_common", "ooxml_common.*", "ooxml_core"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

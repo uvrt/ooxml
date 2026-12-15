@@ -1,6 +1,6 @@
 //! Owns: a small Markdown subset as runs of text with their marks, line by line, read and
-//! written (ooxml-edit's `markdown.py`, which xlsx-agent writes and reads a cell's rich text
-//! with): `**bold**`, `*italic*` and `_italic_`, `~~strike~~`, escapes and code spans in a
+//! written (ooxml-edit 0.1's Python `markdown.py`, frozen reference, which xlsx-agent wrote and
+//! read a cell's rich text with): `**bold**`, `*italic*` and `_italic_`, `~~strike~~`, escapes and code spans in a
 //! line ([`parse_runs`], markdown-it's rules in [`Dialect::Runs`]); each line its own, list
 //! items recognised and numbered ([`parse_lines`]); and lines of runs written as Markdown
 //! that reads back as them ([`inline_markdown`], [`to_markdown`]).
@@ -149,7 +149,7 @@ pub fn merge(runs: impl IntoIterator<Item = Run>) -> Vec<Run> {
 pub fn parse_runs(text: &str) -> Vec<Run> {
     let (mut bold, mut italic, mut strike) = (0usize, 0usize, 0usize);
     let mut out = Vec::new();
-    // the line as given: ooxml-edit reads it with no line endings or NUL normalised
+    // the line as given: ooxml-edit 0.1's Python read it with no line endings or NUL normalised (frozen reference)
     let source: Vec<char> = text.chars().collect();
     let tokens = crate::core::text_join(crate::inline::parse(&source, Dialect::Runs, &mut Env::default()));
     for token in tokens {

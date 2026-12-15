@@ -135,7 +135,7 @@ Targets at production size for the other formats:
    - The port stays only as an oracle until equality is proven (Q6).
 3. Parallel Python and Rust paths chosen by a growing set of switches:
    - `DOCX_AGENT_RUST`, `_RUST_FIELDS`, `_INCREMENTAL`, `_FULL_VALIDATE`, `_DRAFTS`, `_LAYOUT_MEMORY`, `_RUST_STATS`;
-   - `OOXML_EDIT_VERIFY_SERIALIZED`, the `block_edits` modes, `batch_defers` (the last two removed in Phase 5);
+   - `OOXML_EDIT_VERIFY_SERIALIZED`, the `block_edits` modes, `batch_defers` (all three removed in Phase 5);
    - `PPTX2SVG_OFFICE_FONTS`, `paginate.CARRY_ON`/`FIT`, xlsx's `SKIM`.
 4. The Python mirror that feeds the owner:
    - the mirror itself, the JSON exporter, `model.rs`'s tuples;
@@ -302,11 +302,11 @@ That is about 5k lines, down from about 19k, because the reply wording moves to 
 - A `PackageVersion` is a persistent map from part name to a `PartVersion`.
 - A `PartVersion` is either `Raw(stored entry)` or `Tree(green root)`. A raw part is untouched: it is never parsed unless read, and it is written by raw copy, compressed bytes included.
 - Relationships and content types are typed and persistent.
-- Directory entries (names ending in `/`) are not parts: they are kept and copied raw, where `ooxml_edit` leaves them out of a save. Two entries that name one part are refused. A raw copy keeps an entry's local record byte for byte, so an unchanged package saves as it was read when its entries lie end to end (bytes between entries, which no Office writer leaves, are not kept).
+- Directory entries (names ending in `/`) are not parts: they are kept and copied raw, where ooxml-edit 0.1's Python left them out of a save. Two entries that name one part are refused. A raw copy keeps an entry's local record byte for byte, so an unchanged package saves as it was read when its entries lie end to end (bytes between entries, which no Office writer leaves, are not kept).
 - **The save guarantee:** a save keeps every part that no edit changed byte for byte (its stored bytes and its entry's metadata) and in the order read, and two saves with no edit between them are byte-identical; so after an edit only the changed parts differ from the file the application has (ooxml-session-word's `save_contract` test holds every Word fixture to it).
 
 **The write contract (ADR-004).**
-- A touched part is written exactly as `ooxml_edit.xml.serialize` writes it today, i.e. libxml2's xmlsave:
+- A touched part is written exactly as ooxml-edit 0.1's Python `xml.serialize` wrote it (frozen reference), i.e. libxml2's xmlsave:
   - the declaration `<?xml version='1.0' encoding='UTF-8' standalone='yes'?>`;
   - namespace declarations before attributes;
   - `& < > \r` escaped in text, and `& < > " \n \r \t` in attributes;

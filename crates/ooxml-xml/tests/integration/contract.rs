@@ -1,5 +1,6 @@
 //! The write contract on the corners of XML: each case's expected bytes are what
-//! `ooxml_edit.xml.serialize(parse_xml(raw))` wrote (lxml 6.1.3, libxml2 2.14.6), and each
+//! ooxml-edit 0.1's Python `xml.serialize(parse_xml(raw))` wrote (frozen reference; lxml
+//! 6.1.3, libxml2 2.14.6), and each
 //! refused case is one lxml refuses too (apart from the internal DTD subset, which this
 //! crate refuses where lxml would write it in libxml2's own form).
 //! `tools/rust_oracles.py xml-pairs` and `examples/xml_contract.rs` run the same check over

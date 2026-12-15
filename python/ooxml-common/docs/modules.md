@@ -6,9 +6,6 @@ Back to the [README](../README.md).
 
 | Module | What it is |
 | --- | --- |
-| `ooxml_common.opc` | The OPC names ooxml-edit shares: the content-types part, relationship types, `normalize_part_path` |
-| `ooxml_common.zipparts` | A package's parts kept as their compressed ZIP entries until they are needed (`read_parts`, `PartStore`): a part read whole or streamed from any offset (`ZipPart.read`, `ZipPart.open`), checked as it is inflated -- bounded by its declared size, its CRC-32 at the end (`PartError`) |
-| `ooxml_common.xmlutil` | The XML namespaces the packages share |
 | `ooxml_common.units` | EMU, point and pixel constants |
 | `ooxml_common.locales` | `Locale`, the regional settings a conversion or an edit is in -- decimal, thousands and list separators, date order, language -- with the fixed default `EN_US` (see the README, "Locale") |
 | `ooxml_common.numfmt` | A number format code read once: its sections, its tokens, and whether it shows a date, a time, a percent, a text (`classify`, measured in Excel: `MEASURED`) |

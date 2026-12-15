@@ -120,7 +120,7 @@ class Result:
     #: reads none of it: what the call changed, one entry per thing, each with its
     #: ``"doc"`` and the rest in the format's own addresses (``DocumentFormat.touched``;
     #: a format without its own mapping, ``{"doc": "d1", "part": <part name>}``).  Derived from the parts
-    #: whose bytes changed (:class:`~ooxml_edit.history.Change`), so every tool is
+    #: whose bytes changed (the Rust host's record of the step), so every tool is
     #: covered, undo and redo included; empty when nothing changed.  A batch's is the union
     #: over its ops.
     touched: list[dict[str, Any]] = field(default_factory=list)
@@ -158,7 +158,8 @@ class Result:
     #: for its documents (an edit in flight; a read, the copy of the version it reads);
     #: ``work``, the rest; ``cpu``, the thread's own (``work - cpu``: waiting for a worker
     #: process or for the interpreter while other threads held it); ``held``, how long it
-    #: held its documents' locks.  ``None`` for a result the dispatcher did not make.
+    #: held its documents' locks (an own tool takes none: 0 for both).  ``None`` for a result
+    #: the dispatcher did not make.
     timing: dict[str, float] | None = None
     #: Set by a handler that measures it, for the application (round 58) -- never in
     #: :meth:`to_json`: what the process holds, in MB (``describe``: the document's own share

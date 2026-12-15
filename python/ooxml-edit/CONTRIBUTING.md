@@ -31,8 +31,7 @@ A `# noqa` or `# type: ignore[code]` says why on its line.
 
 - No Microsoft fonts, and no output of Microsoft Office (PDFs, rendered images, saved
   documents used as references).
-- No third-party documents. Tests build the packages they need in code
-  (`tests/synthetic.py`).
+- No third-party documents. Tests make up what they need in code.
 - No format vocabulary in the core: `tests/test_neutrality.py` must keep passing.
 - No copy of ooxml-common's logic. ooxml-edit may import ooxml-common; ooxml-common never
   imports ooxml-edit (its `tests/test_independence.py`). What both need read the same way

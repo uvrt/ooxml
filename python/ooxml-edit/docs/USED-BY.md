@@ -17,8 +17,6 @@ Each line is a module, then which siblings import what from it.
 
 - `ooxml_edit.dates` -- ooxml-common: `LANGUAGES`, `LCIDS`, `NAMES`, `format_code`, `format_date`, `is_date_code`, `serial`
 - `ooxml_edit.errors` -- docx-agent, pptx-agent, xlsx-agent: `ArgumentError`, `UnitError`; pptx-agent: `ArgumentTypeError`
-- `ooxml_edit.history` -- docx-agent, pptx-agent, xlsx-agent: `History`; docx-agent, pptx-agent: `Snapshottable`
-- `ooxml_edit.opc` -- docx-agent, pptx-agent, xlsx-agent: `OpcPackage`, `REL_OFFICE_DOCUMENT`, `rels_path_for`; docx-agent, pptx-agent: `CONTENT_TYPES_PART`, `Relationship`, `normalize_part_path`; pptx-agent: `RELS_NS`, `REL_IMAGE`, `numbered_template`, `part_for_rels`, `resolve_target`
 - `ooxml_edit.provenance` -- docx-agent, pptx-agent: `RecordError`, `dumps`, `labels_after_edit`, `labels_found`, `loads`; pptx-agent: `VERSION`, `facts_after_edit`, `facts_found`, `offset`, `place`, `record`
 - `ooxml_edit.tools` -- docx-agent, pptx-agent, xlsx-agent: `CORE`, `Dataset`, `DatasetEntry`, `DocumentFormat`, `ROLES`, `Result`, `ToolError`, `ToolGroup`, `Toolbox`, `array`, `boolean`, `integer`, `number`, `obj`, `strict_problems`, `string`, `tool`; docx-agent, pptx-agent: `FolderCatalogue`, `InProcess`, `REVIEW`, `SubprocessPool`, `names_as`, `page_list`, `page_text`, `worker`, `worker_task`; docx-agent: `ACCEPT`, `loose_key`; pptx-agent: `NumberRules`, `NumberText`, `Param`, `collect_warnings`; xlsx-agent: `CACHE_EXTERNAL`, `CACHE_STATUSES`, `DATASET_ID`, `DATASET_PREFIX`, `REF`
 - `ooxml_edit.tools.adapters` -- docx-agent, pptx-agent, xlsx-agent: `anthropic_problems`, `openai_problems`; docx-agent, pptx-agent: `definitions_for`; xlsx-agent: `free_strings`
@@ -30,4 +28,3 @@ Each line is a module, then which siblings import what from it.
 - `ooxml_edit.tools.shared` -- docx-agent, pptx-agent, xlsx-agent: `GROUPS`, `SESSION_TOOLS`, `handler`; docx-agent, pptx-agent: `CHART_TYPES`, `COMMENT_ACTION_ROLES`, `comment_role`; pptx-agent, xlsx-agent: `definition`; pptx-agent: `SPECS`
 - `ooxml_edit.tools.sources` -- docx-agent, pptx-agent: `date_pattern`, `first_rows`, `no_dates`, `what`; pptx-agent: `runs`
 - `ooxml_edit.tools.worker` -- docx-agent, pptx-agent: `task_reference`
-- `ooxml_edit.xml` -- docx-agent, pptx-agent, xlsx-agent: `Element`, `parse_xml`; docx-agent, pptx-agent: `CHILD_ORDER`, `NAMESPACES`, `append_in_order`, `child_elements`, `find`, `findall`, `get_int`, `insert_in_order`, `local_name`, `make`, `prefixed_name`, `qn`, `register_child_order`, `register_namespaces`, `remove`, `serialize`, `set_attr`, `subelement`; pptx-agent: `child_ranks`, `declared_prefixes`, `get_bool`, `iter_descendants`, `replace_choice`, `set_int`

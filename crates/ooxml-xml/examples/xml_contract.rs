@@ -1,7 +1,7 @@
 //! The writer's contract against lxml (acceptance test 1 of phase 0): for every pair
 //! `N.raw` / `N.ref` in a directory made by `tools/rust_oracles.py xml-pairs`,
-//! `parse(raw).write()` must equal `ref` (what `ooxml_edit.xml.serialize(parse_xml(raw))`
-//! wrote); for every `N.raw` / `N.err` (a part lxml refused), the parser must refuse too.
+//! `parse(raw).write()` must equal `ref` (what ooxml-edit 0.1's Python
+//! `xml.serialize(parse_xml(raw))` wrote, frozen reference); for every `N.raw` / `N.err` (a part lxml refused), the parser must refuse too.
 //!
 //!     cargo run --release -p ooxml-xml --example xml_contract -- DIR
 //!

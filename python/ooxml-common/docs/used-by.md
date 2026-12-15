@@ -28,7 +28,6 @@ Each line is a module, then which siblings import what from it.
 - `ooxml_common.metafile` -- docx2svg: `inline_metafile_images`
 - `ooxml_common.metafile.dib` -- ooxml-oracle: `dib_to_image`
 - `ooxml_common.numfmt` -- ooxml-edit: `DATE_KINDS`, `MEASURED`, `is_date_code`
-- `ooxml_common.opc` -- ooxml-edit: `CONTENT_TYPES_PART`, `REL_CHART`, `REL_IMAGE`, `REL_OFFICE_DOCUMENT`, `normalize_part_path`
 - `ooxml_common.outlines` -- docx2svg: `FontSetup`, `embed_glyphs`, `glyph_sheet`, `outline_text`
 - `ooxml_common.raster` -- docx2svg: `RasterizerNotAvailable`
 - `ooxml_common.text.fontmap` -- ooxml-fonts: `SUBSTITUTIONS`, `substitution_for`
@@ -39,5 +38,3 @@ Each line is a module, then which siblings import what from it.
 - `ooxml_common.text.symbol_fonts` -- ooxml-fonts: `PREFERRED`, `SYMBOL_FACES`
 - `ooxml_common.text.symbol_maps` -- ooxml-fonts: `MAPS`
 - `ooxml_common.units` -- ooxml-edit: `EMU_PER_POINT`
-- `ooxml_common.xmlutil` -- ooxml-edit: `NS_R`
-- `ooxml_common.zipparts` -- ooxml-edit: `PartStore`, `RawEntry`, `ZipPart`, `read_parts`, `with_central_records`

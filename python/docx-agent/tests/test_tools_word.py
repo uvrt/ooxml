@@ -165,22 +165,6 @@ def _table_geometry(table) -> dict:
             "columns": [_twips(col) for col in table.iter(f"{W}gridCol")]}
 
 
-def _empty_batches_record_nothing() -> bool:
-    from ooxml_edit.history import History
-
-    class Value:
-        def snapshot(self):
-            return 0
-
-        def restore(self, snapshot):
-            pass
-
-    history = History(Value())
-    with history.batch():
-        pass
-    return history.version == 0
-
-
 # -- the format and the definitions --------------------------------------------------------------
 
 
@@ -447,7 +431,6 @@ def test_comments_add_reply_resolve_in_items_with_refs(box, session):
     fails(box, session, "word_comments", "not_found", doc=d, action="resolve", items=[{"comment": "$nope"}])
 
 
-@pytest.mark.skipif(not _empty_batches_record_nothing(), reason="needs ooxml-edit's empty-batch fix (PR #7)")
 def test_a_list_action_records_no_undo_step(box, session):
     d = open_doc(session)
     version = session.save(d).version
@@ -1182,7 +1165,6 @@ def test_a_creating_call_retried_with_its_key_makes_nothing_new(box, session):
     assert len(tables(box, session)) == 1
 
 
-@pytest.mark.skipif(not _empty_batches_record_nothing(), reason="needs ooxml-edit's empty-batch fix (PR #7)")
 def test_setting_the_same_text_again_changes_nothing_and_records_no_step(box, session):
     d = open_doc(session)
     same = text(box, session, "p:16425160")
