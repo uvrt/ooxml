@@ -15,11 +15,14 @@
 //! only for that root ([`crate::WorkbookWriter::with_layouts`]). The shared-string index
 //! the writer left ([`SharedStrings`]) is carried alike, for the table's root by identity,
 //! and taken by one writer only ([`SourceCache::take_strings`]: the writer adds to it), any
-//! other writer of the version indexing the table afresh. Nothing else carries anything: a version made any other way (a sheet moved or deleted, a merge, an undo, a
+//! other writer of the version indexing the table afresh. The formulas that refer to cells by
+//! address are carried alike ([`AddressFormulas`]): a sheet's as they were where its root is
+//! the same, a written sheet's taking on its plain writes. Nothing else carries anything: a version made any other way (a sheet moved or deleted, a merge, an undo, a
 //! format) starts with an empty cache and reads what it is asked for.
 //!
 //! Must not: read a row, or keep facts for a package other than the one they were made for.
 
+use super::AddressFormulas;
 use super::SourceCache;
 use crate::cells::SheetFacts;
 use crate::write::{BookWrites, SharedStrings, SheetLayout};
@@ -33,6 +36,7 @@ pub struct CarriedFacts {
     sheets: Vec<(String, Arc<SheetFacts>)>,
     layouts: Vec<Arc<SheetLayout>>,
     strings: Option<SharedStrings>,
+    formulas: Vec<(String, Arc<AddressFormulas>)>,
 }
 
 impl CarriedFacts {
@@ -44,6 +48,11 @@ impl CarriedFacts {
     /// The parts whose layouts are carried.
     pub fn layout_parts(&self) -> impl Iterator<Item = &str> {
         self.layouts.iter().map(|l| l.part())
+    }
+
+    /// The parts whose formulas that refer to cells by address are carried.
+    pub fn formula_parts(&self) -> impl Iterator<Item = &str> {
+        self.formulas.iter().map(|(part, _)| part.as_str())
     }
 
     /// Whether the shared-string index is carried.
@@ -77,11 +86,30 @@ impl SourceCache {
                 layout.is_for(&written.part, tree.root()).then(|| Arc::clone(layout))
             })
             .collect();
+        let formulas = self
+            .formulas_held()
+            .into_iter()
+            .filter_map(|(part, held)| match writes.sheets.iter().find(|w| w.part == part) {
+                Some(written) => {
+                    let layout = written.layout.as_ref()?;
+                    let tree = package.tree(&part).ok()??;
+                    if !layout.is_for(&part, tree.root()) {
+                        return None;
+                    }
+                    Some((part, Arc::new(held.after(written, layout)?)))
+                }
+                None => {
+                    let tree = package.tree(&part).ok()??;
+                    held.is_for(tree.root()).then_some((part, held))
+                }
+            })
+            .collect();
         CarriedFacts {
             package: package.clone(),
             sheets,
             layouts,
             strings: writes.strings.filter(|s| s.is_for(package)),
+            formulas,
         }
     }
 
@@ -100,6 +128,11 @@ impl SourceCache {
             layouts.entry(layout.part().to_owned()).or_insert(layout);
         }
         drop(layouts);
+        let mut formulas = self.formulas.lock().unwrap_or_else(PoisonError::into_inner);
+        for (part, held) in carried.formulas {
+            formulas.entry(part).or_insert(held);
+        }
+        drop(formulas);
         let mut strings = self.strings.lock().unwrap_or_else(PoisonError::into_inner);
         if strings.is_none() {
             *strings = carried.strings;

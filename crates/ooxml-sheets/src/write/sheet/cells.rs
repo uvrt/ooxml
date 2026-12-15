@@ -180,11 +180,12 @@ impl SheetEdit {
             .as_ref()
             .is_some_and(|(_, _, n)| n.attribute(None, "t") == Some("s"));
         let created = found.is_none();
-        let (place, at, node) = match found {
-            Some(found) => found,
+        // a new cell is made whole, then put in its row once
+        let (at, node) = match found {
+            Some((place, at, node)) => (Some((place, at)), node),
             None => {
                 let reference = cell.reference()?;
-                self.create(cell, &[("r", reference.as_str())])?
+                (None, Arc::new(self.bare_cell(cell, &[("r", reference.as_str())])?))
             }
         };
         let mut written = (*node).clone();
@@ -200,21 +201,34 @@ impl SheetEdit {
         if !self.is(&written, value, strings.as_ref(), built)? {
             written = self.put(&written, value, strings, built);
         }
-        let row = self
-            .row(place)
-            .cloned()
-            .ok_or_else(|| SheetsError::NoSheetData(self.part.clone()))?;
         let emptied = matches!(value, CellWrite::Blank)
             && written.attribute(None, "s").is_none()
             && written.child_elements().next().is_none();
         let filled = !matches!(value, CellWrite::Blank);
-        self.note_plain(cell, (filled, created, emptied), &written, &row, &node);
         let is_string = !emptied && written.attribute(None, "t") == Some("s");
         self.string_cells += i64::from(is_string) - i64::from(was_string);
-        if emptied {
-            self.take_out(place, at)?;
-        } else {
-            self.put_row(place, replace_child(&row, at, Node::Element(Arc::new(written))));
+        match at {
+            // a cell made is never emptied: a blank without a format makes none
+            None => {
+                let (place, _, placed) = self.place(cell, written)?;
+                let row = self
+                    .row(place)
+                    .cloned()
+                    .ok_or_else(|| SheetsError::NoSheetData(self.part.clone()))?;
+                self.note_plain(cell, (filled, created, emptied), &placed, &row, &node);
+            }
+            Some((place, at)) => {
+                let row = self
+                    .row(place)
+                    .cloned()
+                    .ok_or_else(|| SheetsError::NoSheetData(self.part.clone()))?;
+                self.note_plain(cell, (filled, created, emptied), &written, &row, &node);
+                if emptied {
+                    self.take_out(place, at)?;
+                } else {
+                    self.put_row(place, replace_child(&row, at, Node::Element(Arc::new(written))));
+                }
+            }
         }
         self.changed = true;
         Ok(true)

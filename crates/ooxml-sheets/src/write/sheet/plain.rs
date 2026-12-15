@@ -10,13 +10,17 @@
 //! every row of `sheetData` (transitional or strict) states its number in `r`, on the grid,
 //! and every cell of each row written states its `r`, so a cell or row put in places nothing
 //! else differently; a cell written held no array or data-table formula; a blank written left
-//! no formula, value or inline string. Anything else that changes the sheet (a format alone,
-//! a cell moved or cleared, a shared formula released, a chart tool's `set_value`) drops the
-//! log for good, and the layout with it. The area is known while every cell put in grows it
-//! and no cell taken out lay on its edge; else the next measure passes over every row.
+//! no formula, value or inline string. A cell moved ([`SheetEdit::move_cell`]) is two plain
+//! writes on the same terms: the cell it lands on, and the one it left, emptied. Anything else
+//! that changes the sheet (a format alone, a cell cleared, a shared formula released, a chart
+//! tool's `set_value`) drops the log for good, and the layout with it. The area is known while
+//! every cell put in grows it and no cell taken out on its edge is still out (a cell taken out
+//! and put back, as a totals row moved down and its old row written, leaves the area as it
+//! was); else the next measure passes over every row.
 //!
 //! Must not: read a value, or decide what a reader's facts are.
 
+use super::super::nodes::element_at;
 use super::rows::Rows;
 use super::{Bounds, SheetEdit};
 use crate::address::names::cell_parts;
@@ -83,6 +87,22 @@ impl SheetLayout {
         &self.index
     }
 
+    /// The root's `sheetData`.
+    pub(crate) fn sheet_data(&self) -> Option<&Arc<Element>> {
+        element_at(&self.root, self.index.data)
+    }
+
+    /// The row numbered `number`, as this version holds it.
+    pub(crate) fn row(&self, number: u32) -> Option<&Arc<Element>> {
+        let place = self.index.rows.place_of(i64::from(number))?;
+        element_at(self.sheet_data()?, place)
+    }
+
+    /// Whether the rows are numbered in ascending order (new rows are put in by number).
+    pub(crate) fn ascending(&self) -> bool {
+        self.index.stageable
+    }
+
     /// The layout a writer finds of the sheet `part` of `package` opening it afresh, its area
     /// measured over every row; `None` where there is no such part.
     ///
@@ -132,8 +152,12 @@ pub(crate) struct PlainLog {
     /// Whether every row states its number on the grid (when the sheet was opened; rows
     /// written since always do).
     pub(crate) numbered: bool,
-    /// The area the cells take, while the log is kept and it is known.
-    pub(crate) bounds: Option<Bounds>,
+    /// The area the cells take, while the log is kept and it is known (and nothing is
+    /// [`PlainLog::pending`]).
+    bounds: Option<Bounds>,
+    /// The cells taken out on the edge of the area since it was last known, not put back:
+    /// while there are any, the area is not known (it may have shrunk).
+    pending: HashSet<Cell>,
 }
 
 impl PlainLog {
@@ -150,6 +174,7 @@ impl PlainLog {
             checked: HashSet::new(),
             numbered,
             bounds: None,
+            pending: HashSet::new(),
         }
     }
 
@@ -160,12 +185,47 @@ impl PlainLog {
             checked: HashSet::new(),
             numbered: true,
             bounds,
+            pending: HashSet::new(),
         }
     }
 
     fn drop_log(&mut self) {
         self.cells = None;
         self.bounds = None;
+        self.pending.clear();
+    }
+
+    /// The area the cells take, where known.
+    pub(crate) fn bounds(&self) -> Option<Bounds> {
+        self.bounds.filter(|_| self.pending.is_empty())
+    }
+
+    /// The area measured now, `bounds`, while the log is kept.
+    pub(crate) fn measured(&mut self, bounds: Bounds) {
+        if self.cells.is_some() {
+            self.bounds = Some(bounds);
+            self.pending.clear();
+        }
+    }
+
+    /// `cell` logged, `filled` (a value or a formula) or not, put in (`created`) or taken
+    /// out (`emptied`); the area kept as far as it is known.
+    fn log(&mut self, cell: Cell, filled: bool, created: bool, emptied: bool) {
+        if let Some(cells) = self.cells.as_mut() {
+            cells.push((cell, filled));
+        }
+        if created {
+            self.pending.remove(&cell);
+        }
+        self.bounds = match self.bounds {
+            Some(bounds) if created => Some(Some(grown(bounds, cell))),
+            Some(Some(area)) if emptied && on_edge(area, cell) => {
+                self.pending.insert(cell);
+                Some(Some(area))
+            }
+            Some(None) if emptied => None,
+            other => other,
+        };
     }
 }
 
@@ -177,6 +237,25 @@ fn referenced(row: &Element) -> bool {
             .and_then(cell_parts)
             .is_some()
     })
+}
+
+/// Whether a pass reads the cell `node` as holding a value or a formula, where its kind
+/// alone tells (a moved cell is not read again): a formula does; a cell of text (`s`, `str`,
+/// `inlineStr`) with its value element does (a shared string the table lacks is a sheet
+/// whose facts carry nothing); a cell with no formula, value or inline string does not.
+/// `None` for anything else (a number, a boolean, an error or a date, whose text decides).
+fn holds_by_kind(node: &Element) -> Option<bool> {
+    let has = |name: &str| node.child_elements().any(|e| is_main(e, name));
+    let (f, v, is) = (has("f"), has("v"), has("is"));
+    if f {
+        return Some(true);
+    }
+    match node.attribute(None, "t") {
+        _ if !v && !is => Some(false),
+        Some("s" | "str") if v => Some(true),
+        Some("inlineStr") => Some(true),
+        _ => None,
+    }
 }
 
 /// Whether `node` holds an array or data-table formula.
@@ -213,15 +292,43 @@ impl SheetEdit {
             return;
         }
         log.checked.insert(cell.row);
-        if let Some(cells) = log.cells.as_mut() {
-            cells.push((cell, filled));
+        log.log(cell, filled, created, emptied);
+    }
+
+    /// Note a cell moved `from` one place `to` another: the cell `moved` and the row it was
+    /// in (`None`: nothing there), what `to` held before and its row (`old`), and the row it
+    /// landed in, as written; the log dropped where the move breaks a plain write's terms (a
+    /// row whose cells do not all state their `r`, an array formula moved or moved over, a
+    /// moved cell whose kind does not tell whether it holds a value).
+    pub(super) fn note_moved(
+        &mut self,
+        (from, to): (Cell, Cell),
+        moved: Option<(&Element, &Element)>,
+        old: Option<(&Element, &Element)>,
+        landed: Option<&Element>,
+    ) {
+        let log = &mut self.plain;
+        if log.cells.is_none() {
+            return;
         }
-        log.bounds = match log.bounds {
-            Some(bounds) if created => Some(Some(grown(bounds, cell))),
-            Some(Some(area)) if emptied && on_edge(area, cell) => None,
-            Some(None) if emptied => None,
-            other => other,
-        };
+        let rows_referenced = [moved.map(|(_, row)| row), old.map(|(_, row)| row), landed]
+            .into_iter()
+            .flatten()
+            .all(referenced);
+        let arrays =
+            moved.is_some_and(|(node, _)| array_formula(node)) || old.is_some_and(|(node, _)| array_formula(node));
+        let holds = moved.map(|(node, _)| holds_by_kind(node));
+        if !rows_referenced || arrays || holds == Some(None) {
+            log.drop_log();
+            return;
+        }
+        if old.is_some() {
+            log.log(to, false, false, true);
+        }
+        if let Some(filled) = holds.flatten() {
+            log.log(from, false, false, true);
+            log.log(to, filled, true, false);
+        }
     }
 
     /// Drop the log: something other than a plain write changed the sheet.
@@ -238,7 +345,7 @@ impl SheetEdit {
                 data: self.data,
                 rows: self.rows.clone(),
                 stageable: self.staged.is_some() || self.stageable(),
-                bounds: self.plain.bounds,
+                bounds: self.plain.bounds(),
             },
         }
     }

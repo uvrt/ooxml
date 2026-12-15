@@ -7,12 +7,15 @@
 //!
 //! Must not: give a formula's text anywhere.
 
+mod held;
+
 use super::reach::{references, Bound, Reference};
+use super::SourceCache;
 use crate::address::format_sheet;
 use crate::book::SheetEntry;
 use crate::cells::area_of;
-use crate::items::{is, leading_text};
-use crate::{Area, Cell, SheetsError, Workbook, MAX_COLUMN, MAX_ROW};
+use crate::{Area, SheetsError, Workbook, MAX_COLUMN, MAX_ROW};
+pub(crate) use held::AddressFormulas;
 use ooxml_base::pystr::casefold;
 use ooxml_xml::Element;
 
@@ -25,11 +28,18 @@ pub fn by_address(text: &str) -> bool {
 
 /// The cells of every worksheet (`Log!B3`, in the workbook's order, at most `limit`) whose
 /// formula refers by address to a cell of `area` of `sheet`, then the defined names
-/// (`name Rates`) whose formula does; a formula of `area`'s own cells is left out.
+/// (`name Rates`) whose formula does; a formula of `area`'s own cells is left out. Each
+/// sheet's formulas that refer by address are those `sources` holds of it ([`held`]).
 ///
 /// # Errors
 /// A sheet part's XML error.
-pub fn referring(book: &Workbook, sheet: &SheetEntry, area: Area, limit: usize) -> Result<Vec<String>, SheetsError> {
+pub fn referring(
+    book: &Workbook,
+    sources: &SourceCache,
+    sheet: &SheetEntry,
+    area: Area,
+    limit: usize,
+) -> Result<Vec<String>, SheetsError> {
     let mut out = Vec::new();
     let package = book.package();
     for each in book.sheets() {
@@ -40,19 +50,16 @@ pub fn referring(book: &Workbook, sheet: &SheetEntry, area: Area, limit: usize) 
         let own = sheet.part.as_deref() == Some(part);
         let id = each.id.and_then(|id| u32::try_from(id).ok());
         let label = format_sheet(Some(&each.name), id).unwrap_or_else(|_| each.name.clone());
-        let mut found = Vec::new();
-        formulas(tree.root(), &mut found);
-        for (formula, cell) in found {
-            let Some(text) = leading_text(formula) else { continue };
-            let at = cell.attribute(None, "r").unwrap_or_default();
-            if own && !at.is_empty() && Cell::parse(at).is_ok_and(|c| area.contains(c)) {
+        let held = sources.address_formulas(part, tree.root());
+        for found in held.iter() {
+            if own && found.cell.is_some_and(|c| area.contains(c)) {
                 continue; // a cell of the area's own: read on its own
             }
-            if reaches(&text, own, &sheet.name, area, spread(formula)) {
-                out.push(if at.is_empty() {
+            if reaches(&found.text, own, &sheet.name, area, found.spread) {
+                out.push(if found.at.is_empty() {
                     label.clone()
                 } else {
-                    format!("{label}!{at}")
+                    format!("{label}!{}", found.at)
                 });
                 if out.len() >= limit {
                     return Ok(out);
@@ -66,17 +73,6 @@ pub fn referring(book: &Workbook, sheet: &SheetEntry, area: Area, limit: usize) 
         }
     }
     Ok(out)
-}
-
-/// Every `f` element below `element` (lxml's `iter`), in document order, with the element
-/// holding it (a cell).
-fn formulas<'a>(element: &'a Element, out: &mut Vec<(&'a Element, &'a Element)>) {
-    for child in element.child_elements() {
-        if is(child, "f") {
-            out.push((child, element));
-        }
-        formulas(child, out);
-    }
 }
 
 /// How many rows and columns beyond its first cell a formula is filled: a shared formula's

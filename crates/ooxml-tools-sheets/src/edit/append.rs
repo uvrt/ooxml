@@ -423,7 +423,7 @@ impl Append<'_> {
                 problems.push(("not_writable", at, Some("the totals row moves down".into())));
             }
         }
-        for address in referring(head.book, sheet, totals, MAX_LISTED).map_err(sheets_error)? {
+        for address in referring(head.book, head.sources, sheet, totals, MAX_LISTED).map_err(sheets_error)? {
             problems.push((
                 "totals_referenced",
                 address,

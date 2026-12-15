@@ -18,7 +18,7 @@ use std::sync::Arc;
 const FIRST_CUSTOM_ID: i64 = 164;
 
 /// A number format to give a cell format: a built-in id, or a format code.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum NumberFormatRef {
     /// A built-in `numFmtId` (ECMA-376 Part 1, 18.8.30).
     Id(u32),
@@ -34,6 +34,20 @@ pub(crate) struct StyleSheet {
     pub(crate) changed: bool,
     /// Each distinct `xf`'s first index, built at the first lookup.
     index: Option<HashMap<Vec<u8>, u32>>,
+    /// Each format derived so far from a cell format ([`StyleSheet::with_number_format`],
+    /// [`StyleSheet::with_wrap_text`]): valid while the root is [`StyleSheet::derived_on`],
+    /// as this sheet's own derivations only append (a write of the same date into every row
+    /// of a block derives its format once).
+    derivations: HashMap<(u32, Derivation), u32>,
+    /// The root as the last derivation left it.
+    derived_on: Option<Arc<Element>>,
+}
+
+/// What a cell format is derived with.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum Derivation {
+    NumberFormat(NumberFormatRef),
+    Wrap,
 }
 
 impl StyleSheet {
@@ -43,6 +57,8 @@ impl StyleSheet {
             root,
             changed: false,
             index: None,
+            derivations: HashMap::new(),
+            derived_on: None,
         }
     }
 
@@ -93,6 +109,10 @@ impl StyleSheet {
     /// `applyAlignment="1"`): `index` itself when it wraps already, an identical one, or one
     /// appended. Measured: a line break shows only in a cell whose format wraps its text.
     pub(crate) fn with_wrap_text(&mut self, index: u32) -> Result<u32, SheetsError> {
+        self.derive(index, Derivation::Wrap, Self::wrapped)
+    }
+
+    fn wrapped(&mut self, index: u32) -> Result<u32, SheetsError> {
         let base = self.base(index)?;
         if self.wraps_text(index) {
             return Ok(index);
@@ -116,6 +136,31 @@ impl StyleSheet {
     /// The cell format that is `index` with the number format `format` and everything else
     /// the same: `index` itself when it has it, an identical one, or one appended.
     pub(crate) fn with_number_format(&mut self, index: u32, format: &NumberFormatRef) -> Result<u32, SheetsError> {
+        let derivation = Derivation::NumberFormat(format.clone());
+        self.derive(index, derivation, |sheet, index| sheet.numbered(index, format))
+    }
+
+    /// The format `index` derived with `derivation` by `make`, made once while the root is
+    /// the one it was made on (or one this sheet's own derivations grew from it).
+    fn derive(
+        &mut self,
+        index: u32,
+        derivation: Derivation,
+        make: impl FnOnce(&mut Self, u32) -> Result<u32, SheetsError>,
+    ) -> Result<u32, SheetsError> {
+        if !self.derived_on.as_ref().is_some_and(|r| Arc::ptr_eq(r, &self.root)) {
+            self.derivations.clear();
+        }
+        if let Some(&found) = self.derivations.get(&(index, derivation.clone())) {
+            return Ok(found);
+        }
+        let found = make(self, index)?;
+        self.derived_on = Some(Arc::clone(&self.root));
+        self.derivations.insert((index, derivation), found);
+        Ok(found)
+    }
+
+    fn numbered(&mut self, index: u32, format: &NumberFormatRef) -> Result<u32, SheetsError> {
         let base = self.base(index)?;
         let number = match format {
             NumberFormatRef::Id(id) => i64::from(*id),
