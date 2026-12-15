@@ -12,11 +12,11 @@ use crate::layout::consts::{
     LEGEND_WRAP_BAND_TRIM_PT, LINE_LEGEND_ENTRY_KEY_PT, LINE_LEGEND_KEY_GAP_PT, LINE_LEGEND_KEY_PT,
     WORD_LEGEND_LEAD_PT, WORD_LEGEND_LEFT_PT, WORD_LEGEND_TRAIL_PT,
 };
-use crate::layout::scale::{py_max, py_min};
 use crate::layout::text::{legend_wrap, ChartFont, FontBox};
 use crate::layout::three_d::Rect;
 use crate::pymath;
 use crate::rules::{LegendOrderRule, SideLegendRule, TopRightLegendRule};
+use ooxml_base::pynum::{py_max, py_min};
 
 /// A legend row's pitch for entries of `lines` lines.
 pub(crate) fn legend_row_pitch(box_: &FontBox, lines: usize) -> f64 {

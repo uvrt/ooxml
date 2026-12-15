@@ -15,8 +15,9 @@
 //! Must not: add the part, or write anything when nothing it describes changed.
 
 use crate::deck::Deck;
+use ooxml_base::pystr::{py_int, py_space};
 use ooxml_opc::Package;
-use ooxml_xml::view::{local, py_int, py_space, text};
+use ooxml_xml::view::{local, text};
 use ooxml_xml::{Attribute, Children, Element, Node, QName};
 use std::sync::Arc;
 

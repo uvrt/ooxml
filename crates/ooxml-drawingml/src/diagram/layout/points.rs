@@ -10,7 +10,8 @@
 
 use super::definition::{Axis, Iteration, PointFilter, Step};
 use crate::diagram::MAX_DEPTH;
-use ooxml_xml::view::{attr, child, children, py_int};
+use ooxml_base::pystr::py_int;
+use ooxml_xml::view::{attr, child, children};
 use ooxml_xml::Element;
 use std::collections::{HashMap, HashSet};
 

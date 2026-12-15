@@ -4,6 +4,7 @@
 //!
 //! Must not: read parts beyond what [`Docx`] holds, or lay out.
 
+use ooxml_base::pystr::py_space;
 use ooxml_word_model::docx::controls::{controls, Control};
 use ooxml_word_model::docx::drawings::{drawing_kind, member_kind};
 use ooxml_word_model::docx::drawings::{graphics, pictures, Drawing};
@@ -24,11 +25,6 @@ pub(super) struct Reading<'a> {
     controls: Vec<Control>,
     sections: Vec<Section>,
     lists: Lists,
-}
-
-/// Python's `str.isspace` for one character.
-pub(crate) fn py_space(c: char) -> bool {
-    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
 }
 
 /// docx-agent's `short`: whitespace runs as one space, at most `limit` characters (the

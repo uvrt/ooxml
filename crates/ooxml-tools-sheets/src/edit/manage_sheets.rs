@@ -266,7 +266,7 @@ fn shown_sheets<'b>(book: &'b Workbook, regions: &'b Regions) -> impl Iterator<I
 /// The sheet `text` names among those the model may see (0.1's `_reached`).
 pub(super) fn reached(call: &BookCall<'_>, text: &str) -> Result<Target, ToolError> {
     let shown: Vec<&SheetEntry> = shown_sheets(call.book, call.regions).collect();
-    let stripped = text.trim_matches(ooxml_xml::view::py_space);
+    let stripped = text.trim_matches(ooxml_base::pystr::py_space);
     let found: Vec<&SheetEntry> = match stripped
         .strip_prefix('#')
         .filter(|d| !d.is_empty() && d.chars().all(|c| c.is_ascii_digit()))

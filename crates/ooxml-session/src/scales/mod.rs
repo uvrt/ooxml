@@ -108,9 +108,9 @@ pub struct Scale {
 
 /// Python's `" ".join(str(text).split()).casefold()` (`_folded`).
 pub(crate) fn folded(text: &str) -> String {
-    crate::numbers::casefold(
+    ooxml_base::pystr::casefold(
         &text
-            .split(crate::facts::is_py_space)
+            .split(ooxml_base::pystr::py_space)
             .filter(|w| !w.is_empty())
             .collect::<Vec<_>>()
             .join(" "),
@@ -148,7 +148,7 @@ pub fn num(value: f64) -> String {
 /// `text` shortened for a message, Python's `repr` (`_quote`).
 fn quoted(text: &str) -> String {
     let joined = text
-        .split(crate::facts::is_py_space)
+        .split(ooxml_base::pystr::py_space)
         .filter(|w| !w.is_empty())
         .collect::<Vec<_>>()
         .join(" ");
@@ -191,7 +191,7 @@ pub fn read_value(text: &str, locale: &Locale) -> Option<f64> {
     let (out_of, percent) = PATTERNS.as_ref().ok()?;
     let spaced = text.replace(['\u{a0}', '\u{202f}'], " ");
     let mut body = spaced
-        .split(crate::facts::is_py_space)
+        .split(ooxml_base::pystr::py_space)
         .filter(|w| !w.is_empty())
         .collect::<Vec<_>>()
         .join(" ");
@@ -199,9 +199,9 @@ pub fn read_value(text: &str, locale: &Locale) -> Option<f64> {
     let mut sign = 1.0;
     if let Some(rest) = body.strip_prefix(['-', '\u{2212}', '\u{2012}', '\u{2013}']) {
         sign = -1.0;
-        body = rest.trim_start_matches(crate::facts::is_py_space).to_owned();
+        body = rest.trim_start_matches(ooxml_base::pystr::py_space).to_owned();
     } else if let Some(rest) = body.strip_prefix('+') {
-        body = rest.trim_start_matches(crate::facts::is_py_space).to_owned();
+        body = rest.trim_start_matches(ooxml_base::pystr::py_space).to_owned();
     }
     if !body.chars().next().is_some_and(ooxml_base::pystr::is_digit) {
         let rest = body.get(1..).unwrap_or_default();

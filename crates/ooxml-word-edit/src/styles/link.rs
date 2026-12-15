@@ -11,7 +11,7 @@ use crate::names::W;
 use crate::review::space::Space;
 use crate::work::{Id, Work};
 use crate::{EditError, Result};
-use ooxml_word_model::xmlread::py_int;
+use ooxml_base::pystr::py_int;
 
 /// The levels a list has.
 pub(crate) const LEVELS: i64 = 9;

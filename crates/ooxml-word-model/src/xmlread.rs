@@ -8,6 +8,7 @@
 //!
 //! Must not: know an element's meaning, or allocate where a borrow does.
 
+use ooxml_base::pystr::py_int;
 use ooxml_xml::{Element, Node};
 use std::sync::Arc;
 
@@ -363,30 +364,6 @@ pub fn attr<'a>(element: &'a Element, name: &str) -> Option<&'a str> {
 /// An attribute in exactly namespace `namespace`.
 pub fn attr_ns<'a>(element: &'a Element, namespace: &str, name: &str) -> Option<&'a str> {
     element.attribute(Some(namespace), name)
-}
-
-/// An integer as Python's `int()` reads a string: surrounding whitespace, an optional
-/// sign, ASCII digits with single underscores between them. `None` for anything else or
-/// a value outside `i64`.
-pub fn py_int(text: &str) -> Option<i64> {
-    let s = text.trim_matches(|c: char| c.is_whitespace());
-    let (negative, digits) = match s.as_bytes().first() {
-        Some(b'-') => (true, s.get(1..)?),
-        Some(b'+') => (false, s.get(1..)?),
-        _ => (false, s),
-    };
-    if digits.is_empty() || digits.starts_with('_') || digits.ends_with('_') || digits.contains("__") {
-        return None;
-    }
-    let mut value: i64 = 0;
-    for c in digits.chars() {
-        if c == '_' {
-            continue;
-        }
-        let d = i64::from(c.to_digit(10)?);
-        value = value.checked_mul(10)?.checked_add(d)?;
-    }
-    Some(if negative { -value } else { value })
 }
 
 /// An integer attribute (docx2svg's `attr_int`): `None` where absent or not an integer.

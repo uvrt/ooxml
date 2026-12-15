@@ -22,6 +22,7 @@
 //!
 //! Must not: read a workbook (the runs come read).
 
+use ooxml_base::pystr::py_space;
 use ooxml_markdown::runs::{inline_markdown, merge, parse_lines, plain, to_markdown, Line, LineKind, Run};
 use std::collections::BTreeMap;
 
@@ -61,11 +62,6 @@ pub(crate) fn cell_runs(markdown: &str) -> Vec<Run> {
 
 /// The spaces a nested item's line is indented by, per level.
 pub(crate) const INDENT: usize = 4;
-
-/// Whether `ch` is whitespace to Python's `str.isspace`.
-fn py_space(ch: char) -> bool {
-    ch.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&ch)
-}
 
 /// A list item a line of a cell shows (0.1's `_SHOWN_ITEM`): its depth, where its text
 /// starts (in characters), and its number and delimiter for a numbered one.

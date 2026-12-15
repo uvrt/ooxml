@@ -8,6 +8,7 @@
 //! Must not: write anything; read anything but the tables given and the styles they use.
 
 use crate::names::W;
+use ooxml_base::pyfmt::repr_str;
 use ooxml_word_model::docx::cells::TableFacts;
 use ooxml_word_model::docx::formatting::Formatting;
 use ooxml_word_model::docx::{at_path, Docx, StoryPart};
@@ -107,7 +108,7 @@ fn table_warnings(
                         out.push(format!(
                             "table cells in style {}: the style's {text}; give the style indents that fit a cell, \
                              or map table_cell to another style",
-                            py_repr(&style_name(sheet, style.as_deref()))
+                            repr_str(&style_name(sheet, style.as_deref()))
                         ));
                     }
                 }
@@ -173,33 +174,6 @@ fn style_name(sheet: Option<&StyleSheet>, id: Option<&str>) -> String {
     }
 }
 
-/// `text` as Python's `repr` of a string writes it (single quotes unless it holds one and
-/// no double quote).
-fn py_repr(text: &str) -> String {
-    let quote = if text.contains('\'') && !text.contains('"') {
-        '"'
-    } else {
-        '\''
-    };
-    let mut out = String::with_capacity(text.len() + 2);
-    out.push(quote);
-    for c in text.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if c == quote => {
-                out.push('\\');
-                out.push(c);
-            }
-            c => out.push(c),
-        }
-    }
-    out.push(quote);
-    out
-}
-
 /// `value` as Python's `f"{value:g}"` writes it: six significant digits, no trailing zeros
 /// (points here are far from the exponent form's bounds).
 fn py_g(value: f64) -> String {
@@ -224,7 +198,7 @@ fn py_g(value: f64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{py_g, py_repr};
+    use super::{py_g, repr_str};
 
     #[test]
     fn numbers_as_python_formats_them() {
@@ -238,7 +212,9 @@ mod tests {
 
     #[test]
     fn names_as_python_quotes_them() {
-        assert_eq!(py_repr("Cell text"), "'Cell text'");
-        assert_eq!(py_repr("Bob's"), "\"Bob's\"");
+        assert_eq!(repr_str("Cell text"), "'Cell text'");
+        assert_eq!(repr_str("Bob's"), "\"Bob's\"");
+        // as Python's repr escapes what it does not print (a no-break space)
+        assert_eq!(repr_str("Cell\u{a0}text"), "'Cell\\xa0text'");
     }
 }

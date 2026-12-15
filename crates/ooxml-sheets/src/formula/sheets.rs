@@ -272,7 +272,7 @@ pub fn drop_tables(text: &str, tables: &BTreeSet<String>) -> Option<String> {
 /// (`[@Price]`, inside its own table).
 fn table_of(token: &Token) -> Option<String> {
     let head = token.text.split('[').next().unwrap_or_default();
-    let head = head.trim_matches(ooxml_xml::view::py_space);
+    let head = head.trim_matches(ooxml_base::pystr::py_space);
     (!head.is_empty()).then(|| casefold(head))
 }
 

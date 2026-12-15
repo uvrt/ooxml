@@ -122,13 +122,15 @@ const WHERE: &str = "tools-sheets:set_cells keys";
 
 /// Whether `address` names a table's cell (`t:...`) rather than a sheet's.
 pub(crate) fn is_keyed(address: &str) -> bool {
-    address.trim_start_matches(ooxml_xml::view::py_space).starts_with("t:")
+    address
+        .trim_start_matches(ooxml_base::pystr::py_space)
+        .starts_with("t:")
 }
 
 /// `text` (a `t:` address) as a value by key: the address and its key; `Err` with the
 /// refusal's code and detail otherwise.
 pub(crate) fn value_by_key(text: &str) -> Result<(TableAddress, String, String), (&'static str, &'static str)> {
-    let parsed = ooxml_sheets::address::parse_address(text.trim_matches(ooxml_xml::view::py_space));
+    let parsed = ooxml_sheets::address::parse_address(text.trim_matches(ooxml_base::pystr::py_space));
     let Ok(ooxml_sheets::address::Address::Table(address)) = parsed else {
         return Err(("bad_address", "a value by key: t:stock/<key>/<column>"));
     };

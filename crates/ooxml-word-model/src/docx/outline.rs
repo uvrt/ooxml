@@ -8,7 +8,7 @@
 use crate::docx::controls::Control;
 use crate::docx::{child_val, find_path, style_name, Docx, StoryPart};
 use crate::ids::{Entry, W};
-use crate::xmlread::py_int;
+use ooxml_base::pystr::py_int;
 use ooxml_xml::{Element, Node};
 use std::collections::HashMap;
 use std::sync::Arc;

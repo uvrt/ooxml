@@ -555,9 +555,9 @@ pub fn border_words(border: &Element) -> String {
         return "none".to_owned();
     }
     // `_int(node, "sz", 0) / 8`, 0.5 where it states none
-    let size = border.attribute(Some(W), "sz").map_or(0.5, |s| {
-        ooxml_word_model::xmlread::py_int(s).map_or(0.0, |s| s as f64 / 8.0)
-    });
+    let size = border
+        .attribute(Some(W), "sz")
+        .map_or(0.5, |s| ooxml_base::pystr::py_int(s).map_or(0.0, |s| s as f64 / 8.0));
     let size = format!("{size:.3}");
     let size = size.trim_end_matches('0').trim_end_matches('.');
     let mut out = format!("{} {size} pt", style.unwrap_or(""));

@@ -9,7 +9,7 @@
 use super::{area_of, validations_in, Validation};
 use crate::items::{is_main, leading_text, local};
 use crate::Area;
-use ooxml_xml::view::{py_int, py_space};
+use ooxml_base::pystr::{py_int, py_space};
 use ooxml_xml::Element;
 
 /// The `x14` namespace of [MS-XLSX].

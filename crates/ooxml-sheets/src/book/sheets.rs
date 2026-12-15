@@ -7,8 +7,8 @@ use crate::address::quote_sheet;
 use crate::items::local;
 use crate::redact::Redaction;
 use ooxml_base::pystr::casefold;
+use ooxml_base::pystr::py_int;
 use ooxml_opc::Package;
-use ooxml_xml::view::py_int;
 use ooxml_xml::Element;
 
 /// The relationships namespace of `r:id`, transitional and strict.

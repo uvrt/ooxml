@@ -13,7 +13,7 @@ use super::structure::SheetStructure;
 use crate::book::{decode_xstring, SharedStrings, SheetEntry};
 use crate::store::{CellRef, FormulaKind, FormulaRef, Item, Kind};
 use crate::{Area, SheetsError, Workbook};
-use ooxml_xml::view::{py_float, py_int, py_space};
+use ooxml_base::pystr::{py_float, py_int, py_space};
 use std::collections::{BTreeMap, HashMap};
 
 /// A cell's formula as the file stores it.

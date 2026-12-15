@@ -7,12 +7,12 @@
 //! Must not: lay out, cap a paragraph's marks or word an entry (the tool layer does).
 
 use super::proofing::{any_text, paragraphs_where, Placed, Proofing};
-use super::py_space;
 use crate::names::W;
 use crate::styles::own_languages;
 use crate::text::atoms;
 use crate::work::{Id, Work};
 use crate::{Result, WordDoc};
+use ooxml_base::pystr::py_space;
 use ooxml_word_model::typography::{find, has_marks, Action, RunLanguage, Spot, SpotKind, NBSP};
 use std::collections::HashMap;
 

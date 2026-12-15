@@ -23,6 +23,10 @@ id = "bevel-front-2026-12-08"
 reason = "a shape's top bevel seen from the front is lit by its rig and material, fitted to PowerPoint's screen captures (observations/bevel-front.json, probes/bevel_probe.py); 0.3.10 drew it flat; main's R3 brief"
 
 [[decision]]
+id = "casefold-everywhere-2026-12-15"
+reason = "case-insensitive matches fold as Python's str.casefold everywhere (Word style names, keys, column names, numbers phrases, hyphenation, language detection): one ooxml_base::pystr::casefold, CPython 3.12's full folding over every code point, replaces ten private copies with three behaviours (lower case + ss; partial tables); 0.1 used str.casefold; arch review item 1, main's approval of lane p5-g1"
+
+[[decision]]
 id = "chart-auto-title-2026-12-09"
 reason = "a chart's automatic title as PowerPoint shows it: none unless autoTitleDeleted=0 (a sole series' name) or an empty c:title ('Chart Title'), 10 pt bold without c14:style (powerpoint/observations/chart-rules-powerpoint.json), 18 pt bold with it, 1.2 times a stated text size (observations/chart-layout-powerpoint.json, title-c14-*); lane ph4-r3, measured"
 

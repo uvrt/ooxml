@@ -155,7 +155,7 @@ impl Deck {
         for entry in child(root, "sldIdLst").into_iter().flat_map(|l| children(l, "sldId")) {
             let rid = attr_ns(entry, RELATIONSHIPS, "id").or_else(|| attr_ns(entry, STRICT_RELATIONSHIPS, "id"));
             let part = rid.and_then(|rid| rels.get(rid)).and_then(|r| r.target_part.clone());
-            let (Some(id), Some(part)) = (attr(entry, "id").and_then(py_int), part) else {
+            let (Some(id), Some(part)) = (attr(entry, "id").and_then(int_u32), part) else {
                 continue;
             };
             let own = models.relationships(&package, &part)?;
@@ -182,7 +182,7 @@ impl Deck {
         let masters = of_kind(&parts, PartKind::Master);
         let links = links((&package, &models), &mut parts, &masters)?;
         let size = child(root, "sldSz").map_or(DEFAULT_SIZE, |node| {
-            let read = |name: &str, default: i64| attr(node, name).and_then(py_int).map_or(default, i64::from);
+            let read = |name: &str, default: i64| attr(node, name).and_then(int_u32).map_or(default, i64::from);
             (read("cx", DEFAULT_SIZE.0), read("cy", DEFAULT_SIZE.1))
         });
         let title = core_title(&package)?;
@@ -531,13 +531,8 @@ fn core_title(package: &Package) -> Result<Option<String>, SlidesError> {
 
 /// A whole number as Python's `int()` reads an attribute (surrounding space allowed), within
 /// a slide id's range.
-fn py_int(text: &str) -> Option<u32> {
-    let t = text.trim();
-    let t = t.strip_prefix('+').unwrap_or(t);
-    if t.is_empty() || !t.bytes().all(|b| b.is_ascii_digit() || b == b'_') {
-        return None;
-    }
-    t.replace('_', "").parse().ok()
+fn int_u32(text: &str) -> Option<u32> {
+    ooxml_base::pystr::py_int(text).and_then(|v| u32::try_from(v).ok())
 }
 
 #[cfg(test)]

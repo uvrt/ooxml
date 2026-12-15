@@ -8,13 +8,13 @@
 //! Must not: decide which properties follow (the callers do), or write but on the copy's
 //! editable tree and, for a style added, through the sink.
 
-use crate::markdown::py_space;
 use crate::names::W;
 use crate::review::xml::{insert_in_order, make, set_attr};
 use crate::sink::EditSink;
 use crate::validate::Orders;
 use crate::work::{Id, Work};
 use crate::{EditError, Result};
+use ooxml_base::pystr::py_space;
 use ooxml_word_model::docx::{style_name, Docx};
 use std::collections::BTreeMap;
 

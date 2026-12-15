@@ -482,7 +482,7 @@ impl Edit<'_> {
         look: &LabelLook<'_>,
     ) -> Result<(), GraphicError> {
         if let Some(format) = look.number_format {
-            if format.trim_matches(ooxml_xml::view::py_space).is_empty() || format.chars().count() > 255 {
+            if format.trim_matches(ooxml_base::pystr::py_space).is_empty() || format.chars().count() > 255 {
                 return Err(refused(&format!(
                     "{address}: a number format is a format code, such as #,##0.0"
                 )));

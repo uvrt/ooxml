@@ -18,6 +18,7 @@
 //! value, `Send + Sync`, and nothing here depends on an interpreter lock.
 #![forbid(unsafe_code)]
 
+use ooxml_base::pystr::casefold;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
@@ -58,24 +59,10 @@ fn parse(text: &str) -> Vec<Language> {
             ["name", stored, display] => {
                 if let Some(language) = out.last_mut() {
                     language.names.push(((*stored).to_owned(), (*display).to_owned()));
-                    language.reverse.insert(fold(display.trim()), fold(stored));
+                    language.reverse.insert(casefold(display.trim()), casefold(stored));
                 }
             }
             _ => {}
-        }
-    }
-    out
-}
-
-/// A name without regard to case, as Python's `str.casefold` folds the names measured:
-/// lower case, with `ß` as `ss` and a final sigma as a sigma.
-pub fn fold(name: &str) -> String {
-    let mut out = String::with_capacity(name.len());
-    for c in name.chars() {
-        match c {
-            'ß' | 'ẞ' => out.push_str("ss"),
-            'ς' => out.push('σ'),
-            other => out.extend(other.to_lowercase()),
         }
     }
     out
@@ -113,13 +100,13 @@ pub fn list_separator<'d>(tag: Option<&str>, default: &'d str) -> &'d str {
 /// without the spaces round it -- is the field's to say (`TOC \t` trims, `STYLEREF` does
 /// not). `None` when nothing matches.
 pub fn find_style<V: Clone>(name: &str, styles: &[(&str, V)], language: Option<&str>, trim: bool) -> Option<V> {
-    let wanted = fold(if trim { name.trim() } else { name });
+    let wanted = casefold(if trim { name.trim() } else { name });
     if wanted.trim().is_empty() {
         return None;
     }
     let mut stored: HashMap<String, V> = HashMap::new();
     for (key, value) in styles.iter().rev() {
-        stored.insert(fold(key.trim()), value.clone());
+        stored.insert(casefold(key.trim()), value.clone());
     }
     if let Some(found) = stored.get(&wanted) {
         return Some(found.clone());
@@ -172,6 +159,6 @@ mod tests {
         assert_eq!(list_separator(Some("en-US"), ";"), ",");
         assert_eq!(list_separator(None, ","), ",");
         assert!(builtin_names(Some("de")).iter().any(|(s, _)| s == "heading 1"));
-        assert_eq!(fold("Grußformel"), "grussformel");
+        assert_eq!(casefold("Grußformel"), "grussformel");
     }
 }

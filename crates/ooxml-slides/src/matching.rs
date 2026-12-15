@@ -25,7 +25,8 @@
 //!
 //! Must not: resolve inheritance, compare properties or change a part.
 
-use ooxml_xml::view::{attr, child, elements, local, py_int};
+use ooxml_base::pystr::py_int;
+use ooxml_xml::view::{attr, child, elements, local};
 use ooxml_xml::Element;
 use std::collections::{HashMap, HashSet};
 

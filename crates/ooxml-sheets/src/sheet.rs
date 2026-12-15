@@ -13,7 +13,7 @@
 use crate::items::{child, item_text, leading_text};
 use crate::store::{CellRef, Decoded, Kind, SheetStore};
 use crate::{Cell, SheetsError, Workbook};
-use ooxml_xml::view::{py_float, py_int, py_space};
+use ooxml_base::pystr::{py_float, py_int, py_space};
 use ooxml_xml::Element;
 use std::sync::Arc;
 

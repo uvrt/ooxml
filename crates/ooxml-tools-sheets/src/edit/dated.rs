@@ -242,7 +242,7 @@ fn rounded(day: Option<Day>, clock: Clock) -> Result<Moment, String> {
 /// locale's date `order` (`dmy`, `mdy`, `ymd`; anything else reads ISO 8601 only); the
 /// refusal's code (`bad_date`) detail otherwise.
 pub(crate) fn moment(given: &str, order: &str) -> Result<Moment, String> {
-    let text = given.trim_matches(ooxml_xml::view::py_space);
+    let text = given.trim_matches(ooxml_base::pystr::py_space);
     if let Some(found) = iso(text) {
         return found;
     }
@@ -342,7 +342,7 @@ fn give(kind: &str) -> &'static str {
 
 /// Why `code` cannot be a format for a value of `kind` (0.1's `_format_problem`).
 pub(crate) fn format_problem(code: &str, kind: &str) -> Option<String> {
-    if code.trim_matches(ooxml_xml::view::py_space).is_empty() {
+    if code.trim_matches(ooxml_base::pystr::py_space).is_empty() {
         let example = give(kind).rsplit(": ").next().unwrap_or_default();
         return Some(format!(
             "a format is a number format code, as {}",

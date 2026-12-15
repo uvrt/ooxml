@@ -12,9 +12,10 @@
 use super::make::Make;
 use super::points::{insert_point, reference, shift_point_formats, to_literal};
 use super::{encode, ChartTree, DataError, PointValue, Which};
+use ooxml_base::pystr::py_int;
 use ooxml_schema::orders::local as schema;
 use ooxml_xml::owned::Owned;
-use ooxml_xml::view::{attr, child, local, py_int};
+use ooxml_xml::view::{attr, child, local};
 use std::sync::Arc;
 
 /// The sources with one point per category (`point_sources`), in their order.

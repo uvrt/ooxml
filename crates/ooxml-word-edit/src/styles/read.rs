@@ -10,8 +10,8 @@ use super::regions::{border_words, BORDER_SIDES, KINDS};
 use super::sheet::STYLE_REFERENCES;
 use super::tabs::TAB_LEADERS;
 use crate::names::W;
+use ooxml_base::pystr::py_int;
 use ooxml_word_model::docx::{style_id, Docx};
-use ooxml_word_model::xmlread::py_int;
 use ooxml_xml::Element;
 use std::sync::Arc;
 

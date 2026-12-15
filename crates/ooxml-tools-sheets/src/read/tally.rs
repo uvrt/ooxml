@@ -11,10 +11,10 @@
 //! Must not: read a workbook (the values come read), or cut what it gives.
 
 use super::page::ReadValue;
+use ooxml_base::pystr::py_space;
 use ooxml_sheets::book::FormatKind;
 use ooxml_sheets::cells::{serial_text, text_date, ReadSettings};
 use ooxml_sheets::exact::Partials;
-use ooxml_xml::view::py_space;
 use serde_json::{Map, Value};
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};

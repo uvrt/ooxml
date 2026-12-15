@@ -5,7 +5,7 @@
 //!
 //! Must not: parse HTML beyond recognising these.
 
-use crate::chars::is_py_space;
+use ooxml_base::pystr::py_space;
 
 /// CommonMark's block-level tag names.
 pub(crate) const BLOCK_NAMES: &[&str] = &[
@@ -78,7 +78,7 @@ fn at(s: &[char], k: usize) -> Option<char> {
 }
 
 fn skip_space(s: &[char], mut k: usize) -> usize {
-    while at(s, k).is_some_and(is_py_space) {
+    while at(s, k).is_some_and(py_space) {
         k += 1;
     }
     k

@@ -10,7 +10,7 @@
 use super::Problem;
 use crate::names::{R, W, W14, WP};
 use crate::WordDoc;
-use ooxml_word_model::docx::casefold;
+use ooxml_base::pystr::casefold;
 use ooxml_xml::Element;
 use std::collections::HashSet;
 use std::sync::Arc;

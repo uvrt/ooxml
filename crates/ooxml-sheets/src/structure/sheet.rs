@@ -10,7 +10,7 @@ use crate::book::{decode_xstring, SharedStrings};
 use crate::items::is_tag;
 use crate::read::stream::{item, lead};
 use crate::{Area, Cell, MAX_COLUMN, MAX_ROW};
-use ooxml_xml::view::py_space;
+use ooxml_base::pystr::py_space;
 use ooxml_xml::{scan, Scan, Token, XmlError};
 use std::collections::{HashMap, HashSet};
 

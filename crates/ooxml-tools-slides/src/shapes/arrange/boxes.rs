@@ -206,7 +206,8 @@ impl Mover<'_> {
 
 /// A shape's own turn, degrees (`a:xfrm@rot`; 0 where it states none).
 fn own_rotation(shape: &ooxml_xml::Element) -> f64 {
-    use ooxml_xml::view::{attr, child, local, py_int};
+    use ooxml_base::pystr::py_int;
+    use ooxml_xml::view::{attr, child, local};
     let transform = match local(shape) {
         "graphicFrame" => child(shape, "xfrm"),
         "grpSp" => child(shape, "grpSpPr").and_then(|p| child(p, "xfrm")),

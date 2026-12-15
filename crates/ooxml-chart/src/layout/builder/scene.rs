@@ -10,10 +10,11 @@ use crate::layout::consts::{
     SURFACE_SEAM_WIDTH_EMU, SURFACE_WIREFRAME_WIDTH_EMU, VIEW_3D_FLOOR_COLOR, VIEW_3D_RIBBON_THICKNESS,
 };
 use crate::layout::paths::{split_runs, Point};
-use crate::layout::scale::{nice_axis_scale, py_max, NiceOptions, Scale};
+use crate::layout::scale::{nice_axis_scale, NiceOptions, Scale};
 use crate::layout::three_d::{clip_to_band, lambert, lambert_default, surface_normal, Point3, Rect};
 use crate::model::Axis;
 use crate::pymath;
+use ooxml_base::pynum::py_max;
 use ooxml_drawingml::drawable::{Colour, Fill, Outline};
 
 /// A face of a slab: its sort key, polygon and normal.

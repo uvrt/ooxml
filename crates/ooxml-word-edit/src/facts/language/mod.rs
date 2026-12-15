@@ -15,12 +15,12 @@ use detections::Detecting;
 pub use detections::Detections;
 
 use super::proofing::{all_text, paragraphs, primary, Placed, Proofing, Who};
-use super::py_space;
 use crate::names::W;
 use crate::text::walk;
 use crate::work::Work;
 use crate::{EditError, Result, WordDoc};
 use detect::two_places;
+use ooxml_base::pystr::py_space;
 use ooxml_word_model::docx::text::leading_text;
 use ooxml_word_model::docx::{Docx, StoryPart};
 use ooxml_word_model::ids::Entry;

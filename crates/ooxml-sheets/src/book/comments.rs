@@ -154,7 +154,7 @@ pub(crate) fn item_text(item: &Element) -> String {
 
 /// `authorId` as 0.1 reads it: Python's `int`, never below 0.
 fn index(text: &str) -> Option<usize> {
-    ooxml_xml::view::py_int(text).and_then(|n| usize::try_from(n).ok())
+    ooxml_base::pystr::py_int(text).and_then(|n| usize::try_from(n).ok())
 }
 
 #[cfg(test)]

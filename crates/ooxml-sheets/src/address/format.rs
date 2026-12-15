@@ -114,7 +114,7 @@ pub fn format_address(address: &Address) -> String {
 /// A key (`row`) or a column after a `/`, quoted when it must be.
 fn segment(value: &str, row: bool) -> String {
     if value.contains(['/', '\''])
-        || value != value.trim_matches(ooxml_xml::view::py_space)
+        || value != value.trim_matches(ooxml_base::pystr::py_space)
         || value == ANY
         || (row && value.starts_with(['#', '{']))
     {
@@ -126,7 +126,7 @@ fn segment(value: &str, row: bool) -> String {
 /// A key in a key set, quoted when it must be.
 fn set_item(value: &str) -> String {
     if value.contains(['/', '\'', ',', '{', '}'])
-        || value != value.trim_matches(ooxml_xml::view::py_space)
+        || value != value.trim_matches(ooxml_base::pystr::py_space)
         || value == ANY
         || value.starts_with('#')
     {

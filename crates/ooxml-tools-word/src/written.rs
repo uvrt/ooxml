@@ -434,4 +434,4 @@ fn common(a: &[char], b: &[char]) -> usize {
     a.iter().zip(b).take_while(|(x, y)| x == y).count()
 }
 
-pub(crate) use ooxml_tools::written::py_space;
+use ooxml_base::pystr::py_space;

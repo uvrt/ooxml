@@ -141,7 +141,7 @@ fn has_text(docx: &Docx, id: &str) -> bool {
     match ooxml_word_model::address::resolve(docx, id) {
         Ok((story, Entry::Paragraph(k))) => story.ids.paragraphs().get(k).is_some_and(|p| {
             !paragraph_text(&p.element, View::Final)
-                .trim_matches(crate::describe::py_space)
+                .trim_matches(ooxml_base::pystr::py_space)
                 .is_empty()
         }),
         _ => false,

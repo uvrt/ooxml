@@ -43,10 +43,10 @@ use crate::formula::sheets::{read_prefix, rename};
 use crate::items::is;
 use crate::policy::Allowed;
 use crate::{SheetsError, Workbook};
+use ooxml_base::pystr::py_int;
 use ooxml_opc::write::{unused_name, with_override, with_relationship};
 use ooxml_opc::Package;
 use ooxml_xml::owned::Owned;
-use ooxml_xml::view::py_int;
 use ooxml_xml::{Element, Node};
 use sites::{rewritten, sites, Site, SiteKind};
 use std::sync::Arc;
@@ -235,7 +235,7 @@ pub fn name_problems(book: &Workbook, name: &str, keep: Option<usize>) -> Vec<St
         if let Some((_, sheet)) = clash {
             problems.push(format!(
                 "the workbook has a sheet {} already, which Excel takes for the same name",
-                py_repr(sheet.stored_name())
+                ooxml_base::pyfmt::repr_str(sheet.stored_name())
             ));
         }
     }
@@ -248,11 +248,6 @@ fn escape_like(name: &str) -> bool {
     chars
         .windows(7)
         .any(|w| matches!(w, ['_', 'x', a, b, c, d, '_'] if [a, b, c, d].iter().all(|h| h.is_ascii_hexdigit())))
-}
-
-/// Python's `repr` of a string, as 0.1's messages quote a name.
-fn py_repr(text: &str) -> String {
-    ooxml_base::pyfmt::repr_str(text)
 }
 
 fn check_name(book: &Workbook, name: &str, keep: Option<usize>) -> Result<(), Refused> {
@@ -285,7 +280,7 @@ fn guard(
         .child_elements()
         .find(|e| is(e, "workbookProtection"))
         .and_then(|p| p.attribute(None, "lockStructure"))
-        .is_some_and(|v| matches!(v.trim_matches(ooxml_xml::view::py_space), "1" | "true"));
+        .is_some_and(|v| matches!(v.trim_matches(ooxml_base::pystr::py_space), "1" | "true"));
     if structure && locked {
         return Err(refused(
             "structure_locked",
@@ -301,7 +296,7 @@ fn guard(
                 code: "not_writable",
                 detail: Some(format!(
                     "the host's write policy does not cover the sheet {} whole",
-                    py_repr(sheet.stored_name())
+                    ooxml_base::pyfmt::repr_str(sheet.stored_name())
                 )),
                 addresses: vec![address],
                 referents: Vec::new(),
@@ -645,7 +640,7 @@ pub fn set_sheet_state(
         // strict workbook's is not found
         return Err(refused(
             "no_sheet",
-            format!("no sheet {}", py_repr(sheet.stored_name())),
+            format!("no sheet {}", ooxml_base::pyfmt::repr_str(sheet.stored_name())),
         ));
     }
     if sheet.state == state {

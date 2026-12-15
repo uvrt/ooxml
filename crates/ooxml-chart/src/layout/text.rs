@@ -10,6 +10,7 @@ use super::consts::{
     CATEGORY_LABEL_GAP_EM, DEFAULT_LINE_HEIGHT_RATIO, FALLBACK_ASCENT, FALLBACK_DESCENT, LABEL_ELLIPSIS,
     LABEL_INK_CENTRE_EM, WRAPPED_LABEL_MAX_LINES,
 };
+use ooxml_base::pystr::{py_space, py_split, py_strip};
 use ooxml_drawingml::drawable::Colour;
 use ooxml_fonts::office::{office_metrics_for, OfficeFace};
 use ooxml_fonts::substitutes::substitution_for;
@@ -18,21 +19,6 @@ use ooxml_text::script::is_cjk;
 /// The measured table a family is measured with (`fontmap.metrics_for`).
 fn metrics_for(family: Option<&str>) -> Option<&'static OfficeFace> {
     family.and_then(office_metrics_for)
-}
-
-/// Whether `c` is white space to Python's `str.split()` and `str.strip()`.
-pub fn py_space(c: char) -> bool {
-    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
-}
-
-/// Python's `str.split()`.
-pub fn py_split(text: &str) -> Vec<&str> {
-    text.split(py_space).filter(|t| !t.is_empty()).collect()
-}
-
-/// Python's `str.strip()`.
-pub fn py_strip(text: &str) -> &str {
-    text.trim_matches(py_space)
 }
 
 /// The vertical metrics of one face at one size, points.

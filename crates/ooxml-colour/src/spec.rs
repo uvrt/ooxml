@@ -11,7 +11,7 @@
 
 use ooxml_base::pyfmt::{repr_str, round};
 use ooxml_base::pystr::str_is_digit;
-use ooxml_xml::view::{py_flat, py_float, py_int};
+use ooxml_base::pystr::{py_flat, py_float, py_int};
 
 /// The theme colours a deck may name (pptx-agent's `SCHEME_COLORS`), sorted as Python sorts
 /// them.

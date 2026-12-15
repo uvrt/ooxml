@@ -293,7 +293,7 @@ fn unlabelled<'s>(scale: &'s Scale, text: &str) -> Reading<'s> {
     }
     let lines: Vec<&str> = text
         .split('\n')
-        .filter(|l| !crate::facts::py_strip(l).is_empty())
+        .filter(|l| !ooxml_base::pystr::py_strip(l).is_empty())
         .collect();
     let steps: Vec<Option<&Step>> = lines.iter().map(|l| scale.step_of_label(l)).collect();
     if lines.len() > 1 && steps.iter().all(Option::is_some) {
@@ -332,7 +332,7 @@ fn source_value(env: &dyn ScaleEnv, scale: &Scale, source: &str) -> Result<Held,
 /// Whether a text reads as a label: the same, spaces around and between aside (`_same_text`).
 fn same_text(a: &str, b: &str) -> bool {
     fn words(t: &str) -> Vec<&str> {
-        t.split(crate::facts::is_py_space).filter(|w| !w.is_empty()).collect()
+        t.split(ooxml_base::pystr::py_space).filter(|w| !w.is_empty()).collect()
     }
     words(a) == words(b)
 }

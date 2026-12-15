@@ -8,7 +8,7 @@
 //! Must not: lay the document out (pages and lines are the layout's) or write anything.
 
 use super::Docx;
-use ooxml_xml::view::py_space;
+use ooxml_base::pystr::py_space;
 
 /// The body's text statistics.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

@@ -4,12 +4,12 @@
 //!
 //! Must not: refuse a write (the reply warns), or evaluate a formula.
 
+use ooxml_base::pystr::{casefold, py_float, py_space, py_strip};
 use ooxml_sheets::book::SheetEntry;
 use ooxml_sheets::cells::{read_area, CellData, ReadSettings, ValueType};
 use ooxml_sheets::formula::{tokens, TokenKind};
 use ooxml_sheets::source::{Regions, ValidationRule};
 use ooxml_sheets::{Area, Cell, Workbook};
-use ooxml_xml::view::py_space;
 use std::collections::HashMap;
 
 /// A value as the check reads it (the writer's plan).
@@ -114,7 +114,7 @@ pub(crate) fn check(
 /// Whether a list's `allowed` values hold `value` (0.1's `_listed`).
 fn listed(value: &Checked<'_>, allowed: &[CellData]) -> bool {
     allowed.iter().any(|item| match (value, item) {
-        (Checked::Text(text), CellData::Text(item)) => casefold(item) == casefold(text),
+        (Checked::Text(text), CellData::Text(item)) => stripped_fold(item) == stripped_fold(text),
         (Checked::Bool(b), CellData::Bool(item)) => item == b,
         (Checked::Bool(b), CellData::Text(item)) => {
             item.trim_matches(py_space).to_uppercase() == if *b { "TRUE" } else { "FALSE" }
@@ -127,17 +127,9 @@ fn listed(value: &Checked<'_>, allowed: &[CellData]) -> bool {
     })
 }
 
-fn casefold(text: &str) -> String {
-    ooxml_base::pystr::casefold(text.trim_matches(py_space))
-}
-
-/// Python's `float(text)` of a number's text; `None` where it raises.
-fn py_float(text: &str) -> Option<f64> {
-    let text = text.trim_matches(py_space);
-    if text.is_empty() || text.starts_with('_') || text.ends_with('_') || text.contains("__") {
-        return None;
-    }
-    text.replace('_', "").parse::<f64>().ok()
+/// `text` stripped and case folded, as 0.1 compared a listed value (`str(v).strip().casefold()`).
+fn stripped_fold(text: &str) -> String {
+    casefold(py_strip(text))
 }
 
 /// A rule's bound as a number: a number written, or one cell holding a number and no
@@ -171,7 +163,10 @@ fn bound(
     } else {
         unquoted(token.sheet.trim_end_matches('!'))
     };
-    let entry: &SheetEntry = book.sheets().iter().find(|s| casefold(&s.name) == casefold(&sheet))?;
+    let entry: &SheetEntry = book
+        .sheets()
+        .iter()
+        .find(|s| stripped_fold(&s.name) == stripped_fold(&sheet))?;
     if regions.sheet_withheld(&entry.name) {
         return None;
     }

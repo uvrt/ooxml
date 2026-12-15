@@ -135,7 +135,7 @@ impl Options {
             fill: args
                 .fill
                 .as_ref()
-                .map(|f| (f.trim_matches(ooxml_xml::view::py_space).to_lowercase() != "none").then(|| f.clone())),
+                .map(|f| (f.trim_matches(ooxml_base::pystr::py_space).to_lowercase() != "none").then(|| f.clone())),
             border: args.border,
             horizontal: args.horizontal,
             vertical: args.vertical,
@@ -786,7 +786,7 @@ fn font_checked(o: &Options, font: &mut FontSpec, problems: &mut Problems) {
         }
     }
     if let Some(name) = &o.font {
-        let stripped = name.trim_matches(ooxml_xml::view::py_space);
+        let stripped = name.trim_matches(ooxml_base::pystr::py_space);
         if stripped.is_empty() || name.chars().count() > 31 {
             problems.add(
                 "bad_format",
@@ -802,7 +802,7 @@ fn font_checked(o: &Options, font: &mut FontSpec, problems: &mut Problems) {
 /// A number format code checked (0.1's `_number_format_spec`, and what Excel opens);
 /// `None`, its problem noted, where refused.
 fn number_format_checked(code: &str, problems: &mut Problems) -> Option<String> {
-    if code.trim_matches(ooxml_xml::view::py_space).is_empty() || code.chars().count() > 255 {
+    if code.trim_matches(ooxml_base::pystr::py_space).is_empty() || code.chars().count() > 255 {
         problems.add(
             "bad_format",
             "number_format",
@@ -904,7 +904,7 @@ fn sheet_names(head: &Head<'_>) -> String {
 
 /// `#RRGGBB` (or `RRGGBB`) as the colour a file writes; `None`, its problem noted, otherwise.
 fn colour(text: &str, at: &str, problems: &mut Problems) -> Option<String> {
-    let stripped = text.trim_matches(ooxml_xml::view::py_space);
+    let stripped = text.trim_matches(ooxml_base::pystr::py_space);
     let hex = stripped.strip_prefix('#').unwrap_or(stripped);
     if hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Some(format!("FF{}", hex.to_ascii_uppercase()));
@@ -1024,7 +1024,7 @@ fn protection_allows(head: &Head<'_>, part: &str, actions: Option<&[&str]>) -> R
     };
     let protected = matches!(
         node.attribute(None, "sheet")
-            .map(|v| v.trim_matches(ooxml_xml::view::py_space).to_lowercase())
+            .map(|v| v.trim_matches(ooxml_base::pystr::py_space).to_lowercase())
             .as_deref(),
         Some("1" | "true")
     );
@@ -1039,7 +1039,7 @@ fn protection_allows(head: &Head<'_>, part: &str, actions: Option<&[&str]>) -> R
             let v = node
                 .attribute(None, action)
                 .unwrap_or("1")
-                .trim_matches(ooxml_xml::view::py_space)
+                .trim_matches(ooxml_base::pystr::py_space)
                 .to_lowercase();
             matches!(v.as_str(), "0" | "false")
         }

@@ -474,7 +474,7 @@ impl CallRefs {
         if let (Some((first, last)), true) = (value.split_once(".."), value.contains('$')) {
             let mut ends = Vec::with_capacity(2);
             for end in [first, last] {
-                let stripped = crate::facts::py_strip(end);
+                let stripped = ooxml_base::pystr::py_strip(end);
                 if stripped.starts_with('$') {
                     let (resolved, warning) = self.resolve_ref(stripped, doc, table, None, retry)?;
                     warnings.extend(warning);

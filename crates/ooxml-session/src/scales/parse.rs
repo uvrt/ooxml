@@ -47,7 +47,7 @@ fn refused(message: impl Into<String>, example_given: bool, retry: &WayOut) -> T
 #[must_use]
 pub fn shows_labels(given: &Value) -> bool {
     let shown = given.get("show").and_then(Value::as_str);
-    shown.is_some_and(|s| show_said(&crate::facts::py_strip(s).to_lowercase()) == Some(true))
+    shown.is_some_and(|s| show_said(&ooxml_base::pystr::py_strip(s).to_lowercase()) == Some(true))
 }
 
 /// The scale `given` describes, or `invalid_arguments` saying what is wrong and the way out
@@ -151,7 +151,7 @@ fn steps_of(raw: &[&Map<String, Value>], notes: &mut Vec<String>, refuse: &Refus
 fn show_of(shown: Option<&Value>, refuse: &Refuse<'_>) -> Result<bool, ToolError> {
     let said = match shown {
         None | Some(Value::Null) => String::new(),
-        Some(value) => crate::facts::py_strip(&str_of(value)).to_lowercase(),
+        Some(value) => ooxml_base::pystr::py_strip(&str_of(value)).to_lowercase(),
     };
     show_said(&said).ok_or_else(|| {
         refuse(
@@ -169,7 +169,7 @@ fn name_of(given: Option<&Value>, refuse: &Refuse<'_>) -> Result<String, ToolErr
     let name = match given {
         None | Some(Value::Null) => DEFAULT_NAME.to_owned(),
         Some(Value::String(s)) if s.is_empty() => DEFAULT_NAME.to_owned(),
-        Some(value) => crate::facts::py_strip(&str_of(value)).to_owned(),
+        Some(value) => ooxml_base::pystr::py_strip(&str_of(value)).to_owned(),
     };
     let last_digit = name.chars().next_back().is_some_and(ooxml_base::pystr::is_decimal);
     if name.is_empty() || name.chars().count() > 40 || last_digit {
@@ -196,7 +196,7 @@ fn targets_of(given: Option<&Value>, refuse: &Refuse<'_>) -> Result<Vec<String>,
             .iter()
             .map(|t| {
                 t.as_str()
-                    .filter(|s| !crate::facts::py_strip(s).is_empty())
+                    .filter(|s| !ooxml_base::pystr::py_strip(s).is_empty())
                     .map(str::to_owned)
             })
             .collect()
@@ -219,7 +219,10 @@ fn targets_of(given: Option<&Value>, refuse: &Refuse<'_>) -> Result<Vec<String>,
             false,
         ));
     }
-    Ok(targets.iter().map(|t| crate::facts::py_strip(t).to_owned()).collect())
+    Ok(targets
+        .iter()
+        .map(|t| ooxml_base::pystr::py_strip(t).to_owned())
+        .collect())
 }
 
 /// The steps as objects, each with the keys a step takes and a min or a value, all of one
@@ -296,7 +299,7 @@ fn step_of(k: usize, step: &Map<String, Value>, refuse: &Refuse<'_>) -> Result<S
             )
         })?;
     let rule = match step.get("text") {
-        Some(value) if truthy(value) => crate::facts::py_strip(&str_of(value)).to_lowercase(),
+        Some(value) if truthy(value) => ooxml_base::pystr::py_strip(&str_of(value)).to_lowercase(),
         _ => "auto".to_owned(),
     };
     let (text, rule, contrast) = match rule.as_str() {
@@ -362,7 +365,7 @@ fn step_of(k: usize, step: &Map<String, Value>, refuse: &Refuse<'_>) -> Result<S
 
 /// Python's `" ".join(text.split())`.
 fn words(text: &str) -> String {
-    text.split(crate::facts::is_py_space)
+    text.split(ooxml_base::pystr::py_space)
         .filter(|w| !w.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
@@ -392,7 +395,7 @@ fn number(value: Option<&Value>, at: &str, refuse: &Refuse<'_>) -> Result<Option
 
 /// A text read as Python's `float` reads it, `−` as `-` (`_as_number`).
 pub(crate) fn as_number(text: &str) -> Option<f64> {
-    let text = crate::facts::py_strip(text).replace('\u{2212}', "-");
+    let text = ooxml_base::pystr::py_strip(text).replace('\u{2212}', "-");
     let lower = text.to_ascii_lowercase();
     let body = lower.strip_prefix(['-', '+']).unwrap_or(&lower);
     if matches!(body, "inf" | "infinity" | "nan") {
@@ -477,7 +480,7 @@ fn valued(out: &mut [Step], refuse: &Refuse<'_>) -> Result<By, ToolError> {
     let Some(values) = numbers else {
         let mut seen: Vec<String> = Vec::new();
         for step in out.iter() {
-            let key = crate::numbers::casefold(step.value.as_deref().unwrap_or_default());
+            let key = ooxml_base::pystr::casefold(step.value.as_deref().unwrap_or_default());
             if seen.contains(&key) {
                 return Err(refuse(
                     format!(

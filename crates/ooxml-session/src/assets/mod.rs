@@ -15,7 +15,7 @@ mod csv;
 mod folder;
 mod kept;
 
-pub use folder::{casefold, words, FolderCatalogue};
+pub use folder::{words, FolderCatalogue};
 pub use kept::KeptStore;
 
 use crate::blobs::{check_image, BlobLimits, LimitError};

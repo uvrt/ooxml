@@ -11,7 +11,7 @@
 //! application writes in a reference.
 
 use ooxml_base::pyfmt::repr_str as repr;
-use ooxml_xml::view::py_space;
+use ooxml_base::pystr::py_space;
 use thiserror::Error;
 
 /// The sheet's last row (Excel's grid).
