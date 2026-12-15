@@ -2,6 +2,8 @@
 //! wrote `tests/data/pyfmt`): `%g`, float `%`, `int()`, `SequenceMatcher.ratio` and
 //! `get_close_matches`, `float()`; and the forms written without a CPython counterpart.
 
+#![allow(clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+
 use ooxml_base::difflib::close::{close_matches, ratio};
 use ooxml_base::pyfmt::{fixed6_trimmed, general, list, number_text, optional};
 use ooxml_base::pynum::py_mod;
@@ -70,7 +72,10 @@ fn py_float_is_cpython_s_float() {
         } else {
             let want = float(fields[1]);
             let got = got.unwrap_or_else(|| panic!("float({given:?}) is {want:?}"));
-            assert!(got.to_bits() == want.to_bits() || (got.is_nan() && want.is_nan()), "float({given:?})");
+            assert!(
+                got.to_bits() == want.to_bits() || (got.is_nan() && want.is_nan()),
+                "float({given:?})"
+            );
         }
     }
 }

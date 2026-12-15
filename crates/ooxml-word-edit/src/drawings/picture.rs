@@ -211,7 +211,7 @@ fn xml(frame: &Frame<'_>) -> String {
         None => format!("<a:blip xmlns:r=\"{R}\" r:embed=\"{}\"/>", frame.rid),
     };
     let descr = match frame.alt {
-        Some(alt) if !alt.is_empty() => format!(" descr={}", format!("\"{}\"", lxml_attribute(alt))),
+        Some(alt) if !alt.is_empty() => format!(" descr=\"{}\"", lxml_attribute(alt)),
         _ => String::new(),
     };
     let (number, a, e) = (frame.number, frame.anchor_id, frame.edit_id);
