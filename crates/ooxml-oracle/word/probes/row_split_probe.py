@@ -47,7 +47,7 @@ FROZEN = probe_paths.ORACLE / "tests" / "data" / "word-probes" / "row_split_prob
 #: The compatibility modes each case is written in (``none``: no ``w:compat`` mode stated).
 MODES = ("15", "14", "none")
 #: A mark: a filler ``F01``, a cell line ``R1A01``, a word ``W01``, a nested line ``N1A01``.
-MARK = re.compile(r"(?:F\d\d|[RN]\d[A-D]\d\d|W\d\d)")
+MARK = re.compile(r"(?:F\d\d|[RN]\d\d?[A-D]\d\d|W\d\d)(?!\d)")
 #: Within this, in points, two marks' tops agree (the layout's test's tolerance).
 SAME_TOP = 0.6
 LINE = '<w:spacing w:before="0" w:after="0" w:line="400" w:lineRule="exact"/>'

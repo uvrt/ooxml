@@ -5,7 +5,7 @@
 //!
 //! Must not: stack paragraphs (the scan does) or decide keeps between paragraphs.
 
-use super::{done, At, Frame, Stack, Step};
+use super::{done, top_of, At, Frame, Stack, Step};
 use crate::flow::{FlowItem, TableItem};
 use crate::paginate::{PageContext, PlacedTableRow, Position, Stopped, Why};
 use crate::px::Px;
@@ -96,6 +96,97 @@ impl PageContext<'_> {
         stack.y = laid.end;
         stack.first_on_page = false;
         stack.previous = Some(index);
+        Ok(Step::Next)
+    }
+
+    /// A floating table's part of the page (measured: `float-split-word.json`). It takes no
+    /// room in the stack: it is positioned against the paragraph after it (the top of that
+    /// paragraph: where the one before ends after its space after), and the lines beside it
+    /// go around it (`page_wraps`, from the part's top and height recorded in the stack's
+    /// tops). The rows that fit above the page's foot stay where it is positioned, split as
+    /// a table in the flow is; the rest go on to the next page, at its text's top, and the
+    /// text after the table with them. Below mode 15 a table against the margin or the page
+    /// keeps as many rows as fit in the flow's room below the paragraph's top, drawn where
+    /// it is positioned (whole, even past the foot, where all do).
+    pub(super) fn scan_floating(&self, t: &TableItem, at: &At<'_>, stack: &mut Stack<'_>) -> Result<Step, Stopped> {
+        let index = at.index;
+        let continued = index == at.start.item && (at.start.line > 0 || !at.start.part.is_empty());
+        let previous = stack.previous.and_then(|k| self.items.get(k));
+        if !continued
+            && !stack.first_on_page
+            && previous.is_some_and(|p| p.section() != t.section)
+            && self.sections.new_page(t.section)
+        {
+            let at = Position::at(index, 0);
+            return Ok(done(at.clone(), true, Why::Page, at));
+        }
+        let mut paragraph_top = stack.y;
+        if let (false, Some(FlowItem::Para(p))) = (stack.first_on_page, previous) {
+            paragraph_top += Px::twips(p.after);
+        }
+        let (Some(floating), Some(section)) = (t.flow.floating(), self.sections.get(t.section)) else {
+            return Ok(Step::Next);
+        };
+        let position = &floating.position;
+        let (y, fit_top) = if continued {
+            (stack.y, stack.y)
+        } else {
+            // Where this page's layout without it positioned it, as text goes around it.
+            let own = stack
+                .wraps
+                .iter()
+                .find(|w| w.table == Some(index))
+                .map(|w| Px::from(w.y));
+            let y = own.unwrap_or_else(|| {
+                position.top(
+                    &section.props,
+                    paragraph_top,
+                    crate::paginate::floats::table_height(t, self.mode15),
+                )
+            });
+            let in_flow_room = !self.mode15 && position.vertical != "text";
+            (y, if in_flow_room { paragraph_top } else { y })
+        };
+        let request = TableRequest {
+            y,
+            // Above the notes already at the page's foot, as far below `y` as the foot is
+            // below where its room starts.
+            bottom: at.bottom - stack.foot.taken() + (y - fit_top),
+            row: if continued { at.start.line } else { 0 },
+            part: if continued { at.start.part.clone() } else { Vec::new() },
+            first_on_page: stack.first_on_page,
+            mode15: self.mode15,
+            split_kept: false,
+            stop: None,
+        };
+        let laid = t.flow.place(&request).map_err(|why| Stopped {
+            item: index,
+            line: at.line,
+            reason: why.0,
+        })?;
+        stack.foot.mark(Position::at(index, at.line));
+        for row in &laid.rows {
+            if !row.header {
+                stack.foot.mark(Position {
+                    item: index,
+                    line: row.row,
+                    part: row.part(),
+                });
+            }
+            stack.out.rows.push(PlacedTableRow {
+                item: index,
+                column: None,
+                row: row.clone(),
+                room: None,
+            });
+        }
+        stack
+            .tops
+            .record(top_of(at.frame, index, 0, (y, laid.end - y, paragraph_top)));
+        if let Some((next_row, next_part)) = laid.next.clone() {
+            return Ok(self.table_page_end(&laid, at, next_row, next_part));
+        }
+        stack.floated = true;
         Ok(Step::Next)
     }
 

@@ -207,7 +207,8 @@ pub struct Floating {
 
 impl Floating {
     /// Its top, exact px from the page's (`floating_top`): `paragraph_top` is the top of
-    /// the paragraph after it, `height` the table's, borders included.
+    /// the paragraph after it, `height` the table's, borders included. Against the margin
+    /// or the page it ends no lower than the page's bottom edge.
     pub fn top(&self, section: &SectionProps, paragraph_top: Px, height: Px) -> Px {
         if self.vertical == "text" {
             return paragraph_top + Px::twips(self.y);
@@ -220,11 +221,14 @@ impl Floating {
         } else {
             (Px::ZERO, page_height)
         };
-        match self.y_spec.as_deref() {
+        let y = match self.y_spec.as_deref() {
             Some("center") => start + Px::from((extent - height).value() / Q::from_integer(2)),
             Some("bottom") => start + extent - height,
             _ => start + Px::twips(self.y),
-        }
+        };
+        // Never past the page's bottom edge (measured: `float-split-word.json`,
+        // `margin_tall`, `page_y_past_foot`; every mode).
+        y.min(page_height - height)
     }
 }
 
