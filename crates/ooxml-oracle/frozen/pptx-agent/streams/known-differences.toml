@@ -1421,6 +1421,16 @@ fields = ["result.summary"]
 masked = "; check: [^\\n]*$"
 cause = "Phase 4 CS3c: the summary ends with the check's clause (render-with-check-facts-2026-12-06); the rest compared"
 
+# typed-face-fact-2026-12-15: a check's facts list each slide's text in faces typed off the theme
+# (non_theme_fonts, beside non_theme_colors); 0.1's had no such key. A check in a batch too (its op
+# path read as its own call's).
+
+[[difference]]
+decision = "typed-face-fact-2026-12-15"
+stream = "*"
+fields = ["result.data.facts[0].non_theme_fonts", "result.data.facts[1].non_theme_fonts", "result.data.facts[2].non_theme_fonts", "result.data.facts[3].non_theme_fonts", "result.data.facts[4].non_theme_fonts", "result.data.facts[5].non_theme_fonts"]
+cause = "production round 66 T1 (#836): check's facts carry non_theme_fonts per slide (typed-face-fact-2026-12-15); 0.1 carried none"
+
 # limits-in-details-2026-11-25 on a sheet: a sheet's limit refusal carries its numbers in details
 # (ooxml_tools::tiles, as Word's sheet), compared since Phase 4 CS3c served the deck's sheet.
 

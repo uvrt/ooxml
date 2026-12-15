@@ -201,3 +201,42 @@ fn a_chart_s_text_is_listed_per_part_as_0_1_lists_it() {
     );
     assert_eq!(Value::Object(found), Value::Object(expected));
 }
+
+#[test]
+fn a_changing_call_lists_the_typed_faces_of_the_shapes_it_touched() {
+    let shape = |id: u32| {
+        format!(
+            r#"<p:sp><p:nvSpPr><p:cNvPr id="{id}" name="Text {id}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="914400" y="{y}"/><a:ext cx="3657600" cy="914400"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"><a:latin typeface="Verdana"/></a:rPr><a:t>Typed</a:t></a:r></a:p></p:txBody></p:sp>"#,
+            y = 914_400 * id
+        )
+    };
+    let xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{}{}</p:spTree></p:cSld></p:sld>"#,
+        shape(2),
+        shape(3)
+    );
+    let package = Package::open(Arc::from(SAMPLE), &Limits::default())
+        .unwrap()
+        .with_bytes("ppt/slides/slide1.xml", Arc::from(xml.into_bytes()));
+    let deck = Deck::read(package).unwrap();
+    let checks_of = |touched: &[String]| {
+        deck_checks(
+            &deck,
+            touched,
+            Measuring::at(Clock::from_unix(0)),
+            &crate::TextMinimums::new(),
+            (&Validation::default(), &[]),
+        )
+    };
+    // a paragraph's address names its shape; the other typed shape is not repeated
+    let checks = checks_of(&["256.3/p0".into()]);
+    assert_eq!(
+        checks["non_theme_fonts"],
+        json!([{"at": "256.3", "face": "Verdana", "source": "run", "replaces": "+mn-lt Calibri",
+                "fix": {"target": "256.3", "font": "theme"}}])
+    );
+    assert!(checks["non_theme_fonts_note"].is_string());
+    // a slide touched as a whole, no shape: no typed faces said
+    let slide = checks_of(&["s:256".into()]);
+    assert!(!slide.contains_key("non_theme_fonts"), "{slide:?}");
+}
