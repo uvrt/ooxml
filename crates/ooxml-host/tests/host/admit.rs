@@ -53,7 +53,10 @@ fn an_ops_bad_action_is_worded_as_the_call_alones_at_its_field_in_the_op() {
     let alone = call(&s, "toy_notes", arguments.clone());
     assert_eq!(alone["error"]["field"], "action", "{alone}");
     assert!(
-        alone["error"]["message"].as_str().unwrap().ends_with("did you mean 'delete'?"),
+        alone["error"]["message"]
+            .as_str()
+            .unwrap()
+            .ends_with("did you mean 'delete'?"),
         "{alone}"
     );
     let error = op_error(&s, "batch", json!({"tool": "toy_notes", "arguments": arguments}));
@@ -79,10 +82,16 @@ fn a_read_batch_ops_action_outside_the_roles_is_at_its_arguments_as_a_batchs() {
 fn an_op_its_batch_cannot_run_is_refused_in_the_words_it_always_had() {
     let s = session();
     let error = op_error(&s, "batch", json!({"tool": "read_batch", "arguments": {"ops": []}}));
-    assert_eq!(error["message"], "read_batch cannot run inside a batch; call it on its own");
+    assert_eq!(
+        error["message"],
+        "read_batch cannot run inside a batch; call it on its own"
+    );
     assert_eq!(error["field"], "tool");
     let error = op_error(&s, "read_batch", json!({"tool": "batch", "arguments": {"ops": []}}));
-    assert_eq!(error["message"], "batch cannot run inside a read_batch; call it on its own");
+    assert_eq!(
+        error["message"],
+        "batch cannot run inside a read_batch; call it on its own"
+    );
     let error = op_error(
         &s,
         "read_batch",
@@ -111,9 +120,17 @@ fn a_batchs_pictures_are_in_its_reply_and_counted_once() {
         ]}),
     );
     assert_eq!(reply["ok"], true, "{reply}");
-    let labels: Vec<&Value> = reply["images"].as_array().unwrap().iter().map(|i| &i["label"]).collect();
+    let labels: Vec<&Value> = reply["images"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| &i["label"])
+        .collect();
     assert_eq!(labels, ["picture-0", "picture-0", "picture-1"], "in op order: {reply}");
-    assert!(reply["summary"].as_str().unwrap().ends_with(". 3 image(s) follow, in op order"));
+    assert!(reply["summary"]
+        .as_str()
+        .unwrap()
+        .ends_with(". 3 image(s) follow, in op order"));
     assert_eq!(s.images_remaining(), Some(before - 3), "each counted once");
 }
 
