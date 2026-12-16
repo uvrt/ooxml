@@ -163,7 +163,6 @@ pub(crate) fn character_px(
         alignment,
         first_line: number == 0,
         last_line: number + 1 == measured.measured.lines.len(),
-        decimal: '.',
     };
     let pieces = &measured.measured.pieces;
     let geometry = &measured.geometry;
@@ -270,7 +269,6 @@ pub(super) fn line_floats(job: &FloatJob<'_>, count: &mut usize) -> (Vec<Drawing
         alignment: job.resolved.paragraph.get("jc").and_then(Value::str),
         first_line: number == 0,
         last_line: number + 1 == job.measured.measured.lines.len(),
-        decimal: '.',
     };
     let geometry = &job.measured.geometry;
     let positions = line_positions(&job.measured.measured.pieces, broken, geometry, &setting).at;

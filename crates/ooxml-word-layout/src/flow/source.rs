@@ -44,13 +44,15 @@ impl FlowMaker<'_, '_> {
             return None;
         }
         let resolved = self.model.resolve_paragraph(self.cx.document, paragraph);
-        let lines_at = crate::input::section_geometry(self.cx.document, &resolved.paragraph, &geometry);
+        let lines_at =
+            crate::input::section_geometry(self.cx.document, &resolved.paragraph, &geometry, self.cx.decimal);
         let mut notes = Vec::new();
         for (at, note) in references(paragraph) {
             let mut cx = crate::notes::lines::NoteContext {
                 document: self.cx.document,
                 faces: self.cx.faces,
                 locale: self.cx.locale,
+                decimal: self.cx.decimal,
                 measurer: &mut self.state.measurer,
                 model: &mut *self.model,
             };

@@ -12,7 +12,7 @@
 
 use crate::rebreak::LineExtra;
 use crate::wrap::{segment_geometry, units};
-use ooxml_text::{next_tab, Geometry, Line, Piece, PieceKind, TabAlign, Units};
+use ooxml_text::{next_tab, pulled_start, Geometry, Line, Piece, PieceKind, TabAlign, Units};
 use std::collections::BTreeMap;
 
 /// A tab on a line: the pen at it and after it, and whether its stop is a default one.
@@ -48,53 +48,14 @@ pub struct Setting<'a> {
     pub first_line: bool,
     /// The paragraph's last line.
     pub last_line: bool,
-    /// The decimal separator a decimal stop lines up.
-    pub decimal: char,
 }
 
 fn advance(piece: &Piece) -> Units {
     piece.width() + piece.kern_next()
 }
 
-/// The width of the pieces `start..end`, tabs, breaks and soft hyphens left out.
-fn segment_width(items: &[Piece], start: usize, end: usize) -> Units {
-    let mut total = Units::ZERO;
-    for piece in items.get(start..end).unwrap_or_default() {
-        if !matches!(piece.kind, PieceKind::Tab | PieceKind::Break | PieceKind::SoftHyphen) {
-            total += advance(piece);
-        }
-    }
-    total
-}
-
 fn is(items: &[Piece], k: usize, kind: PieceKind) -> bool {
     items.get(k).is_some_and(|p| p.kind == kind)
-}
-
-/// Where the text after a pulling tab at piece `j` starts: before its stop by as much of
-/// it as the stop pulls back, never left of the pen.
-fn pulled(items: &[Piece], j: usize, end: usize, stop: Units, align: TabAlign, decimal: char) -> Units {
-    let next = (j + 1..end).find(|&k| is(items, k, PieceKind::Tab)).unwrap_or(end);
-    let mut content_end = next;
-    while content_end > j + 1
-        && (is(items, content_end - 1, PieceKind::Space) || is(items, content_end - 1, PieceKind::Break))
-    {
-        content_end -= 1;
-    }
-    match align {
-        TabAlign::Decimal => {
-            let point = (j + 1..content_end)
-                .find(|&k| items.get(k).is_some_and(|p| p.ch == decimal))
-                .unwrap_or(content_end);
-            stop - segment_width(items, j + 1, point)
-        }
-        TabAlign::Right => stop - segment_width(items, j + 1, content_end),
-        _ => {
-            stop - segment_width(items, j + 1, content_end)
-                .scale(1, 2)
-                .unwrap_or(Units::ZERO)
-        }
-    }
 }
 
 /// The pieces of `line` placed from the line's start, before it is aligned.
@@ -111,20 +72,20 @@ fn placed(items: &[Piece], line: &Line, geometry: &Geometry, setting: &Setting<'
         if piece.kind == PieceKind::Tab {
             out.at.insert(j, x);
             let from = x;
-            let (stop, align, default) = next_tab(x, geometry, setting.first_line);
-            if matches!(align, TabAlign::Right | TabAlign::Center | TabAlign::Decimal) {
-                x = x.max(pulled(items, j, line.end, stop, align, setting.decimal));
+            let stop = next_tab(x, geometry, setting.first_line);
+            x = if stop.align.pulls_back() {
+                pulled_start(items, j, line.end, x, &stop, geometry.decimal)
             } else {
-                x = stop;
-            }
+                stop.at
+            };
             out.tabs.insert(
                 j,
                 TabSpan {
                     from,
                     to: x,
-                    stop,
-                    align,
-                    default,
+                    stop: stop.at,
+                    align: stop.align,
+                    default: stop.default,
                 },
             );
             j += 1;

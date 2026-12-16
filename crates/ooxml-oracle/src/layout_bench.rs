@@ -26,7 +26,7 @@ fn engine(fonts: &Value, bytes: &[u8]) -> Result<WordLayout, String> {
     Ok(WordLayout::new(
         Arc::new(WordGlyphs::new(fonts_of(fonts, Some(bytes))?)),
         Arc::new(WordTables),
-        Locale::default(),
+        (Locale::default(), '.'),
         &budget,
         KEY,
     ))

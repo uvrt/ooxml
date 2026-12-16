@@ -188,7 +188,7 @@ pub fn engine() -> WordLayout {
     WordLayout::new(
         Arc::new(Mono),
         Arc::new(WordTables),
-        Locale::default(),
+        (Locale::default(), '.'),
         &budget,
         DigestKey::new(3, 4),
     )

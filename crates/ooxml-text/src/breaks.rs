@@ -2,13 +2,15 @@
 //! fit, exact, inclusive (`x <= right`), spaces at a line's end not counted -- Word's rules
 //! as data: where a line may end
 //! ([`may_break`]), the justified squeeze of mode 15 ([`squeezes`]), tab stops past the
-//! edge, and automatic hyphens ([`auto_hyphen_allowed`]); docx2svg's `linebreak.break_line`,
-//! `break_pieces` and `break_rest`.
+//! edge, the pen after a right, centre or decimal stop's text (where the text ends, as
+//! drawn: [`crate::geometry::pulled_start`]; measured: `tab-stops-word.json`), and automatic hyphens
+//! ([`auto_hyphen_allowed`]); docx2svg's `linebreak.break_line`, `break_pieces` and
+//! `break_rest`.
 //!
 //! Must not: measure (pieces come measured), or know a paragraph's properties.
 
 use crate::fill::{fill_line, LineRules, Placement};
-use crate::geometry::{next_tab, Geometry};
+use crate::geometry::{next_tab, pulled_start, Geometry, TabAlign, TabStop};
 use crate::pieces::{Piece, PieceKind};
 use crate::units::Units;
 
@@ -115,6 +117,10 @@ pub struct State {
     spaces: i64,
     before_x: Units,
     before_spaces: i64,
+    /// The last pulling tab on the line: its piece, the pen at it and its stop.
+    pulling: Option<(usize, Units, TabStop)>,
+    /// A held left stop's tab: the line may end only after it.
+    ends_after: Option<usize>,
 }
 
 /// A place a Word line may end: after piece `.0`, its word starting at `.1` and the text
@@ -160,6 +166,8 @@ impl LineRules for WordLines<'_> {
             spaces: 0,
             before_x: x,
             before_spaces: 0,
+            pulling: None,
+            ends_after: None,
         }
     }
 
@@ -167,7 +175,10 @@ impl LineRules for WordLines<'_> {
         self.items.get(j).is_some_and(|p| p.kind == PieceKind::Break)
     }
 
-    fn may_break(&self, _state: &State, _start: usize, before: usize) -> bool {
+    fn may_break(&self, state: &State, _start: usize, before: usize) -> bool {
+        if state.ends_after == Some(before) {
+            return true;
+        }
         match (self.items.get(before), self.items.get(before + 1)) {
             (Some(b), Some(a)) => may_break(b, a),
             _ => false,
@@ -202,8 +213,12 @@ impl LineRules for WordLines<'_> {
             return Placement::Fits;
         };
         let x_new = advance(s, geometry, piece, j, start, items);
-        let over =
-            piece.kind != PieceKind::Space && piece.kind != PieceKind::SoftHyphen && past(x_new, s.limit) && j > start;
+        // A tab to a held left stop stays on its line, which ends after it.
+        let over = piece.kind != PieceKind::Space
+            && piece.kind != PieceKind::SoftHyphen
+            && s.ends_after != Some(j)
+            && past(x_new, s.limit)
+            && j > start;
         if over {
             let limit = s.limit.unwrap_or(geometry.right);
             if !(geometry.squeeze
@@ -251,16 +266,29 @@ pub fn break_line(items: &[Piece], i: usize, geometry: &Geometry, first: bool, h
 /// squeeze.
 fn advance(s: &mut State, geometry: &Geometry, piece: &Piece, j: usize, start: usize, items: &[Piece]) -> Units {
     if piece.kind == PieceKind::Tab {
-        let (stop, align, default) = next_tab(s.x, geometry, s.first);
+        if let Some((tab, from, pulled)) = s.pulling.take() {
+            // The pen is where the pulled text ends, as drawn (this tab ending it).
+            let shift = pulled_start(items, tab, j + 1, from, &pulled, geometry.decimal) - from;
+            s.x += shift;
+            s.text_end += shift;
+        }
+        let next = next_tab(s.x, geometry, s.first);
+        let (stop, align, default) = (next.at, next.align, next.default);
         let x_new = if align.pulls_back() {
             s.limit = Some(if stop <= geometry.right {
                 geometry.right
-            } else if align != crate::geometry::TabAlign::Center {
+            } else if align != TabAlign::Center {
                 stop
             } else {
                 stop * 2 - s.x
             });
+            s.pulling = Some((j, s.x, next));
             s.x
+        } else if next.ends_line() {
+            // The text after it starts the next line.
+            s.limit = Some(geometry.right);
+            s.ends_after = Some(j);
+            stop
         } else if stop > geometry.right && !default {
             s.limit = None;
             stop

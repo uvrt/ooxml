@@ -490,6 +490,7 @@ impl Laying<'_, '_, '_, '_> {
             document: self.cx.document,
             faces: self.cx.faces,
             locale: self.cx.locale,
+            decimal: self.cx.decimal,
             cell,
             cell_box,
             edges: CellEdges::of(cell, self.frame.page_left, lines),
@@ -593,7 +594,7 @@ impl Laying<'_, '_, '_, '_> {
         let resolved = self.cx.model.resolve_paragraph(document, paragraph);
         let pp = Arc::clone(&resolved.paragraph);
         let width = job.cell_box.budget.max(1);
-        let text_geometry = geometry(document, &pp, width);
+        let text_geometry = geometry(document, &pp, width, self.cx.decimal);
         let label = self.input.labels.get(job.offset).cloned().flatten();
         let mcx = MeasureContext {
             document,

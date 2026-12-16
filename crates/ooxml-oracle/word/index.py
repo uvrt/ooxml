@@ -197,6 +197,12 @@ OBSERVATIONS: dict[str, dict] = {
         "readers": ["crates/ooxml-word-model/src/docx/fields/layout.rs",
                     "crates/ooxml-oracle/tests/integration/word_observed/field_results.rs"],
     },
+    "tab-stops-word.json": {
+        "probe": "crates/ooxml-oracle/word/probes/tab_stops_probe.py",
+        "readers": ["crates/ooxml-text/src/geometry.rs",
+                    "crates/ooxml-text/src/breaks.rs",
+                    "crates/ooxml-oracle/tests/integration/word_observed/tab_stops.rs"],
+    },
     "wrap-band-word.json": {
         "probe": "crates/ooxml-oracle/word/probes/wrap_band_probe.py",
         "readers": ["crates/ooxml-word-layout/src/paginate/scan/mod.rs",

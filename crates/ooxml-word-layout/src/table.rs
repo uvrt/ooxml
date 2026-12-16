@@ -370,6 +370,8 @@ pub struct TableContext<'a, 'm> {
     pub faces: &'a dyn Faces,
     /// The locale measures are keyed under.
     pub locale: &'a Locale,
+    /// The decimal separator decimal stops line up.
+    pub decimal: char,
 }
 
 /// One top-level table to lay out.

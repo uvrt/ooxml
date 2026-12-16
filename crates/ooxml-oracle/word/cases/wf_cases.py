@@ -32,14 +32,14 @@ EMU = 12700
 COLUMN = 451.3
 
 
-def package(body: str, *, background: str | None = None, display_background: bool = False) -> bytes:
+def package(body: str, *, background: str | None = None, display_background: bool = False, mode: int = 15) -> bytes:
     """The document of ``body``; ``background`` (RRGGBB) the page colour (``w:background``),
     ``display_background`` writing ``w:displayBackgroundShape`` in the settings as Word does
-    when a page colour is set through its menu."""
+    when a page colour is set through its menu; ``mode`` the compatibility mode."""
     shown = "<w:displayBackgroundShape/>" if display_background else ""
     settings = (f'{DECL}<w:settings xmlns:w="{W}">{shown}<w:defaultTabStop w:val="708"/><w:compat>'
                 '<w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" '
-                'w:val="15"/></w:compat></w:settings>')
+                f'w:val="{mode}"/></w:compat></w:settings>')
     page = f'<w:background w:color="{background}"/>' if background else ""
     parts = {
         "[Content_Types].xml": content_types({"word/document.xml": WML + ".document.main+xml",

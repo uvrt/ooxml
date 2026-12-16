@@ -303,8 +303,8 @@ pub enum GlyphSize {
     Exact,
 }
 
-/// What painting reads beyond the layout: the faces and how they are named, the glyph
-/// size, and the decimal separator a decimal tab lines up.
+/// What painting reads beyond the layout: the faces and how they are named, and the glyph
+/// size (a decimal tab's separator is its paragraph's geometry's).
 pub struct PaintContext<'a> {
     /// The faces (metrics and decorations).
     pub faces: &'a dyn Faces,
@@ -312,8 +312,6 @@ pub struct PaintContext<'a> {
     pub names: &'a dyn FaceNames,
     /// The glyph size.
     pub glyph_size: GlyphSize,
-    /// The decimal separator.
-    pub decimal: char,
 }
 
 /// Lines to paint and what they are drawn from: the body's flow on a laid page, or a

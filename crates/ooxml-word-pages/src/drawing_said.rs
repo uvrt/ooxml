@@ -22,7 +22,6 @@ pub(crate) struct DrawingWarnings<'a> {
     pub(crate) fonts: &'a DocumentFonts,
     pub(crate) drawings: Option<&'a WordDrawings>,
     pub(crate) glyph_size: GlyphSize,
-    pub(crate) decimal: char,
     /// The text paths said to be approximated, by part and path: once each, on the first
     /// page that draws them.
     pub(crate) text_paths: Vec<(Option<String>, String)>,
@@ -38,7 +37,6 @@ impl crate::warnings::PageDrawings for DrawingWarnings<'_> {
             faces: self.fonts.glyphs.as_ref(),
             names: self.fonts.names.as_ref(),
             glyph_size: self.glyph_size,
-            decimal: self.decimal,
         };
         let Some(paint) = paint_page(laid, model, page, &parts, &cx) else {
             return Vec::new();

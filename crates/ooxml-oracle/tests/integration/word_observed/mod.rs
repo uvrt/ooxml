@@ -33,6 +33,7 @@ mod notes;
 mod pagination;
 mod row_split;
 mod strict;
+mod tab_stops;
 mod tables;
 mod wrap_band;
 mod wrap_side;

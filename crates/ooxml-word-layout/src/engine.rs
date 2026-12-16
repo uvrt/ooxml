@@ -42,6 +42,8 @@ pub struct DocumentLayout {
     pub mode15: bool,
     /// What Word does with a page ending in an automatic hyphen.
     pub hyphen_at_page_end: HyphenMove,
+    /// The decimal separator its decimal stops line up.
+    pub decimal: char,
     /// The version as laid out: its page-number fields holding [`DocumentLayout::fields`].
     pub document: WordDocument,
     /// The page-number fields' values: the texts its fields draw.
@@ -283,6 +285,7 @@ impl DocumentLayout {
                 document: &self.document,
                 faces,
                 locale,
+                decimal: self.decimal,
             },
             rooms: None,
             lines: std::cell::RefCell::default(),
@@ -315,6 +318,7 @@ pub struct WordLayout {
     faces: Arc<dyn Faces>,
     tables: Arc<dyn TableLayout>,
     locale: Locale,
+    decimal: char,
     body: FlowState,
     stories: FlowState,
     substitutions: Substitutions,
@@ -325,12 +329,13 @@ pub struct WordLayout {
 }
 
 impl WordLayout {
-    /// An engine measuring with `faces`, laying tables out with `tables`, keeping its
-    /// measures within `budget`, digesting content under `key`.
+    /// An engine measuring with `faces`, laying tables out with `tables`, under `locale`
+    /// with decimal stops lining up `decimal`, keeping its measures within `budget`,
+    /// digesting content under `key`.
     pub fn new(
         faces: Arc<dyn Faces>,
         tables: Arc<dyn TableLayout>,
-        locale: Locale,
+        (locale, decimal): (Locale, char),
         budget: &Arc<dyn CacheBudget>,
         key: DigestKey,
     ) -> WordLayout {
@@ -338,6 +343,7 @@ impl WordLayout {
             faces,
             tables,
             locale,
+            decimal,
             body: FlowState::new(Measurer::new(Arc::clone(budget), key)),
             stories: FlowState::new(Measurer::new(Arc::clone(budget), key)),
             substitutions: Substitutions::default(),
@@ -358,6 +364,7 @@ impl WordLayout {
             document,
             faces: self.faces.as_ref(),
             locale: &self.locale,
+            decimal: self.decimal,
             tables: self.tables.as_ref(),
         };
         StoryTable::compute(&cx, model, &mut self.stories)
@@ -376,6 +383,7 @@ impl WordLayout {
             document: &layout.document,
             faces: self.faces.as_ref(),
             locale: &self.locale,
+            decimal: self.decimal,
             tables: self.tables.as_ref(),
         };
         let job = PageStoryJob { cx: &cx, roles };
@@ -396,6 +404,7 @@ impl WordLayout {
             document: &layout.document,
             faces: self.faces.as_ref(),
             locale: &self.locale,
+            decimal: self.decimal,
             tables: self.tables.as_ref(),
         };
         let mut job = crate::geometry::stories::StoryJob {
@@ -428,6 +437,7 @@ impl WordLayout {
             document: &layout.document,
             faces: self.faces.as_ref(),
             locale: &self.locale,
+            decimal: self.decimal,
             tables: self.tables.as_ref(),
         };
         let mut job = crate::geometry::stories::StoryJob {
@@ -470,6 +480,7 @@ impl WordLayout {
             labels: Labels::Given(labels),
             faces: self.faces.as_ref(),
             locale: &self.locale,
+            decimal: self.decimal,
             tables: self.tables.as_ref(),
             roles,
         };
@@ -495,6 +506,7 @@ impl WordLayout {
             labels: Labels::Given(frame.labels),
             faces: self.faces.as_ref(),
             locale: &self.locale,
+            decimal: self.decimal,
             tables: self.tables.as_ref(),
             roles: frame.roles,
         };
@@ -537,6 +549,7 @@ impl WordLayout {
             pagination: Pagination::default(),
             mode15: crate::input::rules(&version).mode15(),
             hyphen_at_page_end: hyphen_at_page_end(&version),
+            decimal: self.decimal,
             document: version,
             fields: FieldValues::new(),
             roles: Arc::from(frame.roles),
@@ -565,6 +578,7 @@ impl WordLayout {
             tables: self.tables.as_ref(),
             faces: self.faces.as_ref(),
             locale: &self.locale,
+            decimal: self.decimal,
         };
         let rooms = Rooms::new(source, model, &mut self.body.measurer);
         let mut cx = layout.page_context(self.faces.as_ref(), &self.locale);

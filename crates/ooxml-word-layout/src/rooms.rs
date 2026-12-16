@@ -38,6 +38,8 @@ pub struct RoomSource<'a> {
     pub faces: &'a dyn Faces,
     /// The locale measures are keyed under.
     pub locale: &'a Locale,
+    /// The decimal separator decimal stops line up.
+    pub decimal: char,
 }
 
 /// A flow's tables laid out in other rooms, through the engine's model and measures.
@@ -92,6 +94,7 @@ impl<'a> Rooms<'a> {
             measurer,
             faces: src.faces,
             locale: src.locale,
+            decimal: src.decimal,
         };
         let job = TableJob {
             table,

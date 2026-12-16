@@ -563,7 +563,6 @@ fn page_svg_of(engine: &mut WordLayout, model: &mut Model, laid: &DocumentLayout
         faces: &faces,
         names: &names,
         glyph_size: GlyphSize::Device,
-        decimal: '.',
     };
     let svg = SvgContext {
         drawings: &NoDrawings,

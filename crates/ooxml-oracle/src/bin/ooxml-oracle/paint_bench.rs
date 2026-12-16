@@ -41,7 +41,7 @@ fn run(args: &[String]) -> Result<Value, String> {
     let mut engine = WordLayout::new(
         Arc::clone(&glyphs) as Arc<dyn ooxml_word_layout::Faces>,
         Arc::new(WordTables),
-        Locale::default(),
+        (Locale::default(), '.'),
         &budget,
         KEY,
     );
@@ -53,7 +53,6 @@ fn run(args: &[String]) -> Result<Value, String> {
         faces: &*glyphs,
         names: &names,
         glyph_size: GlyphSize::Device,
-        decimal: '.',
     };
     let svg_cx = SvgContext {
         drawings: &NoDrawings,

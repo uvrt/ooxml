@@ -469,13 +469,12 @@ pub(super) fn picture_size(cx: i64, cy: i64) -> (Px, Px) {
 
 /// Where each piece of `line` is drawn, as its paragraph sets it and as the paginator broke
 /// it.
-fn positions_of(cx: &PaintContext<'_>, job: &LineJob<'_>, line: &ooxml_text::Line) -> Positions {
+fn positions_of(job: &LineJob<'_>, line: &ooxml_text::Line) -> Positions {
     let measured = &job.measured.measured;
     let setting = Setting {
         alignment: job.resolved.paragraph.get("jc").and_then(Value::str),
         first_line: job.line.number == 0,
         last_line: job.line.number + 1 == measured.lines.len(),
-        decimal: cx.decimal,
     };
     wrapped_positions(&measured.pieces, line, &job.measured.geometry, job.extra, &setting)
 }
@@ -487,7 +486,7 @@ pub(super) fn paint_line(cx: &PaintContext<'_>, job: &LineJob<'_>, out: &mut Pag
     let pieces = &measured.measured.pieces;
     let broken = measured.measured.lines.get(job.line.number)?;
     let pp = &job.resolved.paragraph;
-    let positions = positions_of(cx, job, broken);
+    let positions = positions_of(job, broken);
     let mut painter = LinePainter {
         cx,
         job,

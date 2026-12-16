@@ -425,6 +425,7 @@ fn box_flow(
         labels: Labels::Given(&labels),
         faces: story.cx.faces,
         locale: story.cx.locale,
+        decimal: story.cx.decimal,
         tables: story.cx.tables,
         roles: &[],
     };

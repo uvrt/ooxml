@@ -24,7 +24,7 @@ impl FlowMaker<'_, '_> {
         let Some(geometry) = self.cx.sections.get(section).cloned() else {
             return stop(block, body, section, "no section");
         };
-        let measured = placeholder_measured(self.cx.document, self.model, paragraph, &geometry);
+        let measured = placeholder_measured(self.cx.document, self.model, paragraph, &geometry, self.cx.decimal);
         let pp = self.props_of_block(block).unwrap_or_default();
         FlowItem::Para(Arc::new(ParaItem {
             block,

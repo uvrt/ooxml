@@ -85,6 +85,8 @@ fn geometry(chars: i64) -> Geometry {
         hyphen_next: false,
         hyphen_gap: None,
         hyphen_limit: 0,
+        decimal: '.',
+        stops_held_at_edge: true,
     }
 }
 
@@ -162,6 +164,36 @@ fn tabs_jump_to_stops_and_right_stops_pull_back() {
     g.tabs = vec![(Units::int(19_000), TabAlign::Right)];
     let m = measure(&Mono, &paragraph(vec![r]), &g, false).unwrap();
     assert_eq!(spans(&m.lines), [(0, 3)]);
+}
+
+#[test]
+fn the_pen_after_a_right_stop_s_text_is_where_that_text_ends() {
+    // TAB "bb" TAB "c c c c c c": the right stop at 6000 puts "bb" at 2000..6000, so the
+    // second tab goes from 6000 to the hanging stop at 7000 (not from 4000, where "bb"
+    // would end unmoved), and the line holds three "c"s: 7000..17000 (Word, measured).
+    let mut r = run("bbc c c c c c");
+    r.marks = vec![(0, ooxml_text::Mark::Tab), (2, ooxml_text::Mark::Tab)];
+    let mut g = geometry(10);
+    g.start = Units::int(7000);
+    g.hanging_stop = Some(Units::int(7000));
+    g.tabs = vec![(Units::int(6000), TabAlign::Right)];
+    let m = measure(&Mono, &paragraph(vec![r]), &g, false).unwrap();
+    assert_eq!(m.pieces[3].kind, PieceKind::Tab);
+    assert_eq!(m.lines[0].end, 10, "{:?}", spans(&m.lines));
+}
+
+#[test]
+fn a_left_stop_past_the_edge_ends_its_line_in_mode_15() {
+    let mut r = run("abb");
+    r.marks = vec![(1, ooxml_text::Mark::Tab)];
+    let mut g = geometry(10);
+    g.tabs = vec![(Units::int(30_000), TabAlign::Left)];
+    let m = measure(&Mono, &paragraph(vec![r.clone()]), &g, false).unwrap();
+    assert_eq!(spans(&m.lines), [(0, 2), (2, 4)]);
+    // Below mode 15 the stop is honoured past the edge and nothing after it wraps.
+    g.stops_held_at_edge = false;
+    let m = measure(&Mono, &paragraph(vec![r]), &g, false).unwrap();
+    assert_eq!(spans(&m.lines), [(0, 4)]);
 }
 
 #[test]
