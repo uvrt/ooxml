@@ -3,7 +3,10 @@
 //! notes page, as 0.1 does) -- all of it, one paragraph (`/pN`) or one run (`/pN/rM`): its runs' character
 //! formatting, the sizes it sets removed (`size: 0`), its paragraphs' alignment, level,
 //! spacing and bullet (a character bullet hung by the amount PowerPoint gives its size), and
-//! its frame (insets, anchor, wrap, autofit, stored font scale), in 0.1's order; written by
+//! its frame (insets, anchor, wrap, autofit, stored font scale), in 0.1's order, and its runs
+//! made symbols (`symbol_font`, latin-symbols-2026-12-16: the face their `a:sym`, each
+//! character with a symbol code written as its private-use alias, as Insert Symbol writes a
+//! symbol; their Latin face kept, so PowerPoint draws them as before); written by
 //! `ooxml_drawingml::text_format`; the notes' paragraphs and runs too (`256/notes/p0/r1`,
 //! read by `steps`). The forms not ported yet are refused as waiting: a cell step on a shape
 //! that is not a table, and SmartArt nodes.
@@ -15,6 +18,7 @@ use super::cells::{cell_step, columns, grid, missing, table_of};
 use super::holder::{cell_text_body, change_bodies, change_holders, hangings, Place, Scope};
 use super::links::{part_of, related, unused_dropped};
 use super::spec::{colour_refusal, deck_colour};
+use super::symbol::{alias_of, face_of, unknown_face_note};
 use super::{notes_made, resolve, resolve_shape_of, steps, waiting_form, Found};
 use crate::args::{Align, Anchor, Autofit, Bullet, FormatText, FormatTextItem};
 use crate::call::DeckCall;
@@ -22,9 +26,9 @@ use crate::edit::{DeckEdit, Working};
 use ooxml_base::pyfmt::{fixed6_trimmed, repr_str};
 use ooxml_colour::spec::ColourSpec;
 use ooxml_drawingml::text_format::{
-    clear_list_style_faces, clear_list_style_sizes, clear_paragraph_faces, clear_paragraph_sizes, clear_run_faces,
-    format_cell_frame, format_frame, format_paragraph, format_run, paragraph_places, run_places, shape_body,
-    AutofitMode, BulletFormat, FrameFormat, ParagraphFormat, RunFormat,
+    cell_body, clear_list_style_faces, clear_list_style_sizes, clear_paragraph_faces, clear_paragraph_sizes,
+    clear_run_faces, format_cell_frame, format_frame, format_paragraph, format_run, map_run_text, paragraph_places,
+    run_places, shape_body, AutofitMode, BulletFormat, FrameFormat, ParagraphFormat, RunFormat, SymbolFace,
 };
 use ooxml_slides::new_parts::notes::notes_part;
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
@@ -71,14 +75,16 @@ pub fn format_text(args: &FormatText, call: &DeckCall<'_>) -> ToolResult<Value> 
         Ok(editor) => editor,
         Err(error) => return ToolResult::failed(error),
     };
-    if let Err(error) = editor.run(&FormatTextEdit {
+    let edited = match editor.run(&FormatTextEdit {
         items: &items,
         language: call.language,
     }) {
-        return ToolResult::failed(error);
-    }
+        Ok(edited) => edited,
+        Err(error) => return ToolResult::failed(error),
+    };
     let mut done = Done::new(format!("Formatted {} target(s)", items.len()));
     done.changed = args.items.iter().map(|i| i.target.clone()).collect();
+    done.warnings = serde_json::from_value(edited.out).unwrap_or_default();
     ToolResult::done(done)
 }
 
@@ -423,6 +429,7 @@ impl DeckEdit for FormatTextEdit<'_> {
     }
 
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
+        let mut notes = Vec::new();
         for item in self.items {
             if let Some(slide) = item.notes {
                 // notes are made only by what writes the frame (0.1's `_text_body(True)`)
@@ -431,7 +438,7 @@ impl DeckEdit for FormatTextEdit<'_> {
                     None if !frame_format(item.given).is_empty() => notes_made(working, slide, self.language)?,
                     None => continue,
                 };
-                format_item(working, Place::Notes(&part), item)?;
+                format_item(working, Place::Notes(&part), item, &mut notes)?;
                 continue;
             }
             let found = resolve(working.deck(), &item.shape, &item.field)?;
@@ -441,9 +448,9 @@ impl DeckEdit for FormatTextEdit<'_> {
                 found: &found,
                 cells: &cells,
             };
-            format_item(working, place, item)?;
+            format_item(working, place, item, &mut notes)?;
         }
-        Ok(Value::Null)
+        Ok(Value::from(notes))
     }
 }
 
@@ -535,7 +542,12 @@ pub(crate) fn frame_format(given: &FormatTextItem) -> FrameFormat {
 /// One item's formatting on its shape, cells or notes, in 0.1's order (`_format`): the runs,
 /// the sizes removed, the paragraphs (a character bullet last, hung by the size and indent
 /// its paragraph then has), the frame.
-fn format_item(working: &mut Working, place: Place<'_>, item: &Item<'_>) -> Result<(), ToolError> {
+fn format_item(
+    working: &mut Working,
+    place: Place<'_>,
+    item: &Item<'_>,
+    notes: &mut Vec<String>,
+) -> Result<(), ToolError> {
     let given = item.given;
     let mut runs = run_format(given, item.colour.as_ref());
     // a link: its relationship from the text's part first (empty: the runs' taken off)
@@ -571,7 +583,109 @@ fn format_item(working: &mut Working, place: Place<'_>, item: &Item<'_>) -> Resu
     if char_bullet && !matches!(scope, Scope::Run { .. }) {
         char_bullets(working, place, scope)?;
     }
+    if let Some(font) = given.symbol_font.as_deref() {
+        let field = format!("{}.symbol_font", item.field);
+        notes.extend(unknown_face_note(&field, font));
+        let mut symbols = Symbols::default();
+        let face = face_of(font);
+        change_holders(working, place, |holder, cell| {
+            let body = match cell {
+                None => shape_body(holder, false),
+                Some(_) => cell_body(holder, false),
+            };
+            body.is_some_and(|body| symbols.pass(body, scope, &face))
+        })?;
+        notes.extend(symbols.notes(&field, font));
+    }
     frame_pass(working, place, &frame_format(given))
+}
+
+/// What `symbol_font` found in its scope: the runs it saw and changed, and the characters it
+/// left as text (no symbol code).
+#[derive(Debug, Default)]
+struct Symbols {
+    runs: usize,
+    changed: usize,
+    left: usize,
+}
+
+impl Symbols {
+    /// `body`'s runs (`a:r`; a field stays text) of `scope` made symbols of `face`: whether
+    /// any changed.
+    fn pass(&mut self, body: &mut Owned, scope: Scope, face: &SymbolFace) -> bool {
+        let format = RunFormat {
+            symbol: Some(face.clone()),
+            ..RunFormat::default()
+        };
+        let before = self.changed;
+        for at in chosen_paragraphs(body, scope) {
+            let Some(paragraph) = body.at(at) else {
+                continue;
+            };
+            for r in chosen_runs(paragraph, scope) {
+                let Some(run) = paragraph.at(r).filter(|run| run.local() == "r") else {
+                    continue;
+                };
+                self.runs += 1;
+                let faced = run
+                    .child("rPr")
+                    .and_then(|p| p.child("sym"))
+                    .is_some_and(|sym| sym.attr("typeface") == Some(face.typeface.as_str()));
+                let left = &mut self.left;
+                let mapped = map_run_text(run, |ch| {
+                    if ch.is_whitespace() {
+                        return None;
+                    }
+                    let alias = alias_of(ch);
+                    if alias.is_none() {
+                        *left += 1;
+                    }
+                    alias
+                });
+                if !faced {
+                    format_run(run, &format);
+                }
+                if mapped || !faced {
+                    self.changed += 1;
+                }
+            }
+        }
+        self.changed > before
+    }
+
+    /// What the reply says, at `field`: characters left as text, or nothing changed.
+    fn notes(&self, field: &str, font: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        if self.left > 0 {
+            out.push(format!(
+                "{field}: {} character(s) have no symbol code (20 to FF): left as text in the run's latin font",
+                self.left
+            ));
+        }
+        if self.runs == 0 {
+            out.push(format!("{field}: the target has no text runs: nothing changed"));
+        } else if self.changed == 0 {
+            out.push(format!("{field}: the text is already {font} symbols: nothing changed"));
+        }
+        out
+    }
+}
+
+/// The places of `body`'s paragraphs `scope` names.
+fn chosen_paragraphs(body: &Owned, scope: Scope) -> Vec<usize> {
+    let places = paragraph_places(body);
+    match scope {
+        Scope::Body => places,
+        Scope::Paragraph(p) | Scope::Run { paragraph: p, .. } => places.get(p).copied().into_iter().collect(),
+    }
+}
+
+/// The places of `paragraph`'s runs `scope` names.
+fn chosen_runs(paragraph: &Owned, scope: Scope) -> Vec<usize> {
+    match scope {
+        Scope::Run { run, .. } => run_places(paragraph).get(run).copied().into_iter().collect(),
+        _ => run_places(paragraph),
+    }
 }
 
 /// A character bullet on each paragraph of `scope` in `place`, hung as PowerPoint hangs it
@@ -642,19 +756,11 @@ impl Clear {
 /// The runs, the sizes and faces removed and the paragraphs (all but a character bullet) of
 /// `scope`.
 fn text_pass(body: &mut Owned, scope: Scope, runs: &RunFormat, clear: Clear, paragraphs: &ParagraphFormat) {
-    let places = paragraph_places(body);
-    let chosen: Vec<usize> = match scope {
-        Scope::Body => places,
-        Scope::Paragraph(p) | Scope::Run { paragraph: p, .. } => places.get(p).copied().into_iter().collect(),
-    };
-    for at in chosen {
+    for at in chosen_paragraphs(body, scope) {
         let Some(paragraph) = body.at(at) else {
             continue;
         };
-        let run_places: Vec<usize> = match scope {
-            Scope::Run { run, .. } => run_places(paragraph).get(run).copied().into_iter().collect(),
-            _ => run_places(paragraph),
-        };
+        let run_places = chosen_runs(paragraph, scope);
         for r in &run_places {
             if let Some(run) = paragraph.at(*r) {
                 format_run(run, runs);

@@ -111,6 +111,10 @@
       "strike": {
        "type": "boolean"
       },
+      "symbol_font": {
+       "description": "Symbol font: the text becomes its symbols (a:sym), as Insert Symbol writes them.",
+       "type": "string"
+      },
       "target": {
        "description": "Shape, table (all cells; /row0, /col1), cell, notes, paragraph (/p1), run (/p1/r0) or $ref.",
        "type": "string"

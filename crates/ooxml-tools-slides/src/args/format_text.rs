@@ -1,5 +1,5 @@
 //! Owns: `ppt_format_text`'s definition (pptx-agent 0.1.27's, with `font: "theme"`: decision
-//! typed-face-fact-2026-12-15).
+//! typed-face-fact-2026-12-15; `symbol_font`: latin-symbols-2026-12-16).
 //!
 //! Must not: hold a handler.
 
@@ -23,6 +23,9 @@ pub struct FormatTextItem {
     /// theme removes typed faces: the theme's apply.
     #[arg(empty_is_absent)]
     pub font: Option<String>,
+    /// Symbol font: the text becomes its symbols (a:sym), as Insert Symbol writes them.
+    #[arg(empty_is_absent)]
+    pub symbol_font: Option<String>,
     pub color: Option<String>,
     /// URL; empty removes it.
     pub hyperlink: Option<String>,

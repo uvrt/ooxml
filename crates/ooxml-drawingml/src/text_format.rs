@@ -4,7 +4,8 @@
 //!   Latin face, symbol face (`a:sym`), a solid colour (`ooxml_colour::spec`) and a click hyperlink (its relationship
 //!   id the caller's), each an `a:rPr` attribute or child put where the schema wants it
 //!   ([`format_run`]); the sizes a paragraph or a body sets taken out ([`clear_paragraph_sizes`],
-//!   [`clear_body_sizes`]);
+//!   [`clear_body_sizes`]); its characters replaced one for one ([`map_run_text`]: a symbol
+//!   font's codes written as their private-use aliases, the mapping the caller's);
 //! - a paragraph's (`a:pPr`): alignment, level, spacing before and after, line spacing, and a
 //!   bullet -- none, a character (hung as PowerPoint hangs one, the amount the caller's), or
 //!   a number ([`format_paragraph`]);
@@ -307,6 +308,25 @@ pub fn clear_list_style_sizes(body: &mut Owned) {
     if let Some(styles) = body.child("lstStyle") {
         clear_default_sizes(styles);
     }
+}
+
+/// `run`'s text (`a:t`) with each character `map` gives another for replaced by it (a
+/// symbol's code by its private-use alias, the caller's rule); whether any was.
+pub fn map_run_text(run: &mut Owned, mut map: impl FnMut(char) -> Option<char>) -> bool {
+    let Some(place) = run.place("t") else {
+        return false;
+    };
+    let Some(before) = run.read(place).map(|t| ooxml_xml::view::text(&t)) else {
+        return false;
+    };
+    let after: String = before.chars().map(|ch| map(ch).unwrap_or(ch)).collect();
+    if after == before {
+        return false;
+    }
+    let like = run.name().clone();
+    run.remove(place);
+    run.insert(place, Owned::like(&like, "t").with_text(&after));
+    true
 }
 
 /// The faces a run's properties type for its text, taken out: `a:latin`, `a:ea` and `a:cs`
