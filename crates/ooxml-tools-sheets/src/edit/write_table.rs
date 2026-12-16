@@ -168,7 +168,7 @@ fn cell_of(cell: &CellIn) -> Result<Option<Given>, ToolError> {
         (Field::Formula, Member::Str(t)) => Some(Given::Formula(t.to_string())),
         (Field::Markdown, Member::Str(t)) => Some(Given::Markdown(t.to_string())),
         (_, Member::Str(t)) => Some(Given::Text(t.to_string())),
-        (_, Member::Number(n)) => Some(number_of(&Value::Number(n.clone()))),
+        (_, Member::Number(n)) => Some(number_of(n)),
         (_, Member::Bool(b)) => Some(Given::Bool(*b)),
     })
 }

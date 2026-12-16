@@ -6,8 +6,8 @@
 //!
 //! Beside the fixture, the calls the host bench and the Python binding make
 //! ([`calls_as_the_bench_makes_them_are_written`]): a host built as theirs, large tables in
-//! chunks, the headers given after the rows, appends to a table by `t:`, each through
-//! `call_text` (the binding's path) and `call` alike.
+//! chunks, the headers given after the rows, appends to a table by `t:`, cells set 600 a
+//! call, each through `call_text` (the binding's path) and `call` alike.
 //!
 //! `TYPED_FIELDS_BLESS=1` writes the fixture again (only ever on a host whose answers are the
 //! reference).
@@ -276,6 +276,80 @@ const CASES: &[(&str, &str)] = &[
         "xlsx_set_cells",
         r#"{"doc":"d1","cells":[{"address":"t:none/1/x","comment":{"text":"a"}}]}"#,
     ),
+    // set_cells (A3f): members, numbers, rows, notes and expectations as the walk takes them
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"n","comment":{"author":null,"text":"seen"}},{"comment":{"text":""},"address":"Sheet1!B1"}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"a","comment":{"text":"a","colour":"red"}}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"a","comment":{"text":null}}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"a","expect":"empty"},{"address":"Sheet1!A2","number":1,"expect":"blank"},{"address":"Sheet1!A3","bool":true,"expect":"text"},{"address":"Sheet1!A4","date":"2026-03-01","expect":"number","expect_value":"4"},{"address":"Sheet1!A5","formula":"=1","expect":"bool"},{"address":"Sheet1!A6","blank":true,"expect":"error"},{"address":"Sheet1!A7","markdown":"x","expect":"formula"}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"a","expect":"TEXT"}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"t:none/k/x","text":"a","row":3},{"address":"t:none/k/y","text":"b","row":3.0}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"t:none/k/x","text":"a","row":-0.0},{"address":"t:none/j/x","text":"b","row":1e20}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"t:none/k/x","text":"a","row":"3"}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"t:none/k/x","text":"a","row":9223372036854775808}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","number":9007199254740992},{"address":"Sheet1!A2","number":-9007199254740993},{"address":"Sheet1!A3","number":-0.0},{"address":"Sheet1!A4","number":1e300},{"address":"Sheet1!A5","number":18446744073709551615}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"first","text":null,"number":2},{"address":"Sheet1!A2","number":"x","number":5}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"a","number":null,"format":null}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":null,"text":"a"}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"a"},"Sheet1!A2"]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"{{d:x/1/a}}"}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        "{\"doc\":\"d1\",\"cells\":\"[{\\\"address\\\":\\\"Sheet1!A1\\\",\\\"text\\\":\\\"a\u{b}b\\\"}]\"}",
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"a"},{"address":"Sheet1!A2","bool":"yes"}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"a","comment":"note"}]}"#,
+    ),
+    ("xlsx_set_cells", r#"{"doc":"d1","cells":null}"#),
 ];
 
 /// The arguments as the binding reads them: JSON, else the text itself.
@@ -437,6 +511,7 @@ fn calls_as_the_bench_makes_them_are_written() {
             serde_json::to_string(&Value::Object(from_value.to_json())).unwrap()
         );
     }
+    set_cells_as_the_binding_makes_them(&by_text, &by_value);
     for (target, last, after) in [
         ("A999:C1001", "Item 999", "Item 1000"),
         ("A153:C155", "Item 1149", "Item 1150"),
@@ -452,5 +527,48 @@ fn calls_as_the_bench_makes_them_are_written() {
             .0;
         let text = serde_json::to_string(&Value::Object(read.to_json())).unwrap();
         assert!(text.contains(last) && !text.contains(after), "{text:.800}");
+    }
+}
+
+/// `xlsx_set_cells` as the binding makes it, through `call_text` and `call` alike: 600 cells,
+/// a few with a note, then a number past 2^53 refused alike.
+fn set_cells_as_the_binding_makes_them(by_text: &HostSession, by_value: &HostSession) {
+    for k in 0..2 {
+        let cells: Vec<Value> = (0..600)
+            .map(|n| {
+                let address = format!("Sheet1!{}{}", ["E", "F", "G", "H"][n % 4], 4 * k + n / 4 + 1);
+                match n % 3 {
+                    0 => json!({"address": address, "number": n}),
+                    1 if n % 50 == 1 => {
+                        json!({"address": address, "text": format!("Note {n}"), "comment": {"text": "seen"}})
+                    }
+                    1 => json!({"address": address, "text": format!("Item {n}")}),
+                    _ => json!({"address": address, "date": "2026-03-14", "format": "yyyy-mm-dd"}),
+                }
+            })
+            .collect();
+        let mut call = json!({"doc": "d1", "cells": cells});
+        if k == 1 {
+            call["cells"][599]["number"] = json!(9_007_199_254_740_993_u64);
+            call["cells"][599]["date"] = Value::Null;
+            call["cells"][599]["format"] = Value::Null;
+        }
+        let text = call.to_string();
+        let (from_text, _) = by_text
+            .call_text("xlsx_set_cells", text.clone(), &CallAs::default())
+            .unwrap();
+        let from_value = by_value
+            .call(
+                "xlsx_set_cells",
+                serde_json::from_str(&text).unwrap(),
+                &CallAs::default(),
+            )
+            .unwrap();
+        let reply = serde_json::to_string(&Value::Object(from_text.to_json())).unwrap();
+        assert_eq!(from_text.is_error(), k == 1, "{reply:.600}");
+        assert_eq!(
+            reply,
+            serde_json::to_string(&Value::Object(from_value.to_json())).unwrap()
+        );
     }
 }

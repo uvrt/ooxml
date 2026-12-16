@@ -6,16 +6,15 @@
 //!
 //! Must not: read a cell's meaning (blank, text "" as blank, one value only): the handler's.
 
+use super::seed::{array_of, drain_map, NameSeed, Names, Part, Seed};
 use super::write_table::WriteTableRows;
 use ooxml_tools::canonical::{array_shape, shape_at, Canonical};
 use ooxml_tools::schema::Schema;
 use ooxml_tools::serde_json::{self, Number, Value};
 use ooxml_tools::typed::{FieldReader, FieldType, TypedValue};
 use ooxml_tools::ArgType;
-use serde::de::{DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
+use serde::de::{DeserializeSeed, MapAccess, SeqAccess};
 use std::any::Any;
-use std::fmt;
-use std::marker::PhantomData;
 use std::sync::Arc;
 
 /// A cell's member: one of the definition's names.
@@ -61,11 +60,6 @@ impl Field {
             Field::Markdown => "markdown",
             Field::Blank => "blank",
         }
-    }
-
-    /// The member `name` names.
-    fn named(name: &str) -> Option<Field> {
-        Field::ALL.into_iter().find(|field| field.name() == name)
     }
 
     /// Whether `scalar` is of its kind.
@@ -200,6 +194,12 @@ impl CellIn {
     }
 }
 
+impl Names for Field {
+    fn named(name: &str) -> Option<Field> {
+        Field::ALL.into_iter().find(|field| field.name() == name)
+    }
+}
+
 /// `xlsx_write_table`'s `rows`, taken: each row's cells.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct TableRows {
@@ -305,25 +305,6 @@ impl FieldReader for Reader {
     }
 }
 
-/// A part of the rows: what it takes of an array and of an object (`None` where the walk
-/// would refuse, the rest only read past); any other JSON it does not take.
-trait Part {
-    /// What it takes.
-    type Out;
-
-    /// Of an array.
-    fn of_seq<'de, A: SeqAccess<'de>>(seq: A) -> Result<Option<Self::Out>, A::Error> {
-        drain_seq(seq)?;
-        Ok(None)
-    }
-
-    /// Of an object.
-    fn of_map<'de, A: MapAccess<'de>>(map: A) -> Result<Option<Self::Out>, A::Error> {
-        drain_map(map)?;
-        Ok(None)
-    }
-}
-
 /// The rows: an array of rows.
 struct Rows;
 /// One row: an array of cells.
@@ -352,7 +333,7 @@ impl Part for Cell {
 
     fn of_map<'de, A: MapAccess<'de>>(mut map: A) -> Result<Option<CellIn>, A::Error> {
         let mut given: [Option<Member>; 7] = Default::default();
-        while let Some(field) = map.next_key_seed(KeySeed)? {
+        while let Some(field) = map.next_key_seed(NameSeed::<Field>::new())? {
             let value: Value = map.next_value()?;
             // a member taken only of its kind; `null`, as not given (a repeated name: its last)
             let slot = field.and_then(|f| Some((f, given.get_mut(f as usize)?)));
@@ -370,111 +351,6 @@ impl Part for Cell {
         Ok(Some(CellIn::of(given)))
     }
 }
-/// Reads a [`Part`] (from text or a `Value`, one visitor for both).
-struct Seed<P>(PhantomData<P>);
-
-impl<P> Seed<P> {
-    fn new() -> Self {
-        Seed(PhantomData)
-    }
-}
-
-impl<'de, P: Part> DeserializeSeed<'de> for Seed<P> {
-    type Value = Option<P::Out>;
-
-    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
-        deserializer.deserialize_any(self)
-    }
-}
-
-impl<'de, P: Part> Visitor<'de> for Seed<P> {
-    type Value = Option<P::Out>;
-
-    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("rows")
-    }
-
-    fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<Self::Value, A::Error> {
-        P::of_seq(seq)
-    }
-
-    fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
-        P::of_map(map)
-    }
-
-    fn visit_unit<E>(self) -> Result<Self::Value, E> {
-        Ok(None)
-    }
-
-    fn visit_bool<E>(self, _: bool) -> Result<Self::Value, E> {
-        Ok(None)
-    }
-
-    fn visit_u64<E>(self, _: u64) -> Result<Self::Value, E> {
-        Ok(None)
-    }
-
-    fn visit_i64<E>(self, _: i64) -> Result<Self::Value, E> {
-        Ok(None)
-    }
-
-    fn visit_f64<E>(self, _: f64) -> Result<Self::Value, E> {
-        Ok(None)
-    }
-
-    fn visit_str<E>(self, _: &str) -> Result<Self::Value, E> {
-        Ok(None)
-    }
-}
-
-/// An array of `P`s: each taken, or none where one is not.
-fn array_of<'de, P: Part, A: SeqAccess<'de>>(mut seq: A) -> Result<Option<Vec<P::Out>>, A::Error> {
-    let mut items = Vec::with_capacity(seq.size_hint().unwrap_or(0));
-    while let Some(item) = seq.next_element_seed(Seed::<P>::new())? {
-        let Some(item) = item else {
-            drain_seq(seq)?;
-            return Ok(None);
-        };
-        items.push(item);
-    }
-    Ok(Some(items))
-}
-
-/// A cell's member name: the member, `None` for another name.
-struct KeySeed;
-
-impl<'de> DeserializeSeed<'de> for KeySeed {
-    type Value = Option<Field>;
-
-    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
-        deserializer.deserialize_str(self)
-    }
-}
-
-impl Visitor<'_> for KeySeed {
-    type Value = Option<Field>;
-
-    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("a name")
-    }
-
-    fn visit_str<E: serde::de::Error>(self, name: &str) -> Result<Self::Value, E> {
-        Ok(Field::named(name))
-    }
-}
-
-/// The rest of a sequence read past (still read: a fault later in the text is no JSON).
-fn drain_seq<'de, A: SeqAccess<'de>>(mut seq: A) -> Result<(), A::Error> {
-    while seq.next_element::<IgnoredAny>()?.is_some() {}
-    Ok(())
-}
-
-/// The rest of a map read past.
-fn drain_map<'de, A: MapAccess<'de>>(mut map: A) -> Result<(), A::Error> {
-    while map.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
-    Ok(())
-}
-
 #[cfg(test)]
 #[path = "table_rows_tests.rs"]
 mod tests;
