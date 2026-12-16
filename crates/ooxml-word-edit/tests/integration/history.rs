@@ -257,22 +257,61 @@ fn a_text_edit_committed_past_an_undo_of_the_first_write_keeps_the_serial_text_i
     let targets = targets(&probe);
     let first = set(&targets[20], "First");
     let second = set(&targets[10], "Second");
-    past_an_undo(&first, second.clone());
-    past_an_undo(
-        &first,
-        ooxml_store::Batch::new(vec![second, set(&targets[12], "Third"), set(&targets[10], "Again")]),
-    );
+    let rebased = "committed by rebase past the undo, not prepared again";
+    assert_eq!(past_an_undo(&first, None, second.clone()), 1, "{rebased}");
+    let batch = ooxml_store::Batch::new(vec![second, set(&targets[12], "Third"), set(&targets[10], "Again")]);
+    assert_eq!(past_an_undo(&first, None, batch), 1, "{rebased}");
 }
 
-/// `first` committed, `last` prepared on its version, `first` undone meanwhile, then `last`
-/// committed (by rebase, its one attempt): the version it made equals a serial run's.
-fn past_an_undo<C>(first: &Edit, last: C)
+/// An edit that read which block follows its anchor, prepared while the block after the
+/// anchor was deleted, committed after an undo put that block back: prepared again, so it
+/// reads the block put back, as a serial run in commit order does. Committed by rebase on
+/// its old reads instead, its step recorded reads no serial run makes, and a later undo was
+/// taken back concurrently where the serial replay refused it as entangled (lane p5-flake:
+/// the eight-writer history test's `Entangled`). The undo exact (the head the deletion's
+/// version) and moved past a later edit; the edit untracked and tracked.
+#[test]
+fn an_edit_prepared_before_an_undo_put_a_block_back_reads_it_as_a_serial_run() {
+    let probe = editor("samplelib/sample-long.docx");
+    let targets = targets(&probe);
+    let delete = Edit::Block(DeleteBlock {
+        target: ooxml_word_model::address::Address::from(targets[11].clone()),
+        policy: RevisionPolicy::Untracked,
+    });
+    let later = set(&targets[20], "Later");
+    for between in [None, Some(&later)] {
+        for policy in [
+            RevisionPolicy::Untracked,
+            RevisionPolicy::Tracked(Tracking {
+                author: "Writer 2".to_owned(),
+                date: "2026-11-18T10:00:00Z".to_owned(),
+            }),
+        ] {
+            let insert = Edit::Paragraph(InsertParagraph {
+                anchor: targets[10].clone(),
+                after: true,
+                text: "late".to_owned(),
+                style: None,
+                policy,
+            });
+            assert_eq!(past_an_undo(&delete, between, insert), 2, "prepared again");
+        }
+    }
+}
+
+/// `first` committed (and `between`, where given), `last` prepared on that version, `first`
+/// undone meanwhile, then `last` committed: the version it made, and the steps the history
+/// holds, equal a serial run's in commit order. Returns how many times `last` was prepared.
+fn past_an_undo<C>(first: &Edit, between: Option<&Edit>, last: C) -> u32
 where
     C: Command<WordDoc, Error = EditError> + Send + Sync,
     C::Out: Send,
 {
     let concurrent = editor("samplelib/sample-long.docx");
     let one = concurrent.store().run(&Caller::named("one"), first).unwrap().version;
+    if let Some(edit) = between {
+        concurrent.store().run(&Caller::named("one"), edit).unwrap();
+    }
     let (prepared, wait) = channel();
     let (release, go) = channel();
     let paused = Paused {
@@ -289,22 +328,23 @@ where
         release.send(()).unwrap();
         (undone, handle.join().unwrap())
     });
-    assert_eq!(
-        done.attempts, 1,
-        "committed by rebase past the undo, not prepared again"
-    );
     assert!(Arc::ptr_eq(done.previous.as_ref().unwrap(), &undone));
     let serial = editor("samplelib/sample-long.docx");
-    let one = serial.store().run(&Caller::anonymous(), first).unwrap().version;
+    let one = serial.store().run(&Caller::named("one"), first).unwrap().version;
+    if let Some(edit) = between {
+        serial.store().run(&Caller::named("one"), edit).unwrap();
+    }
     serial.store().undo_step(one.seq(), &KeySet::new()).unwrap();
     let made = serial
         .store()
-        .run(&Caller::anonymous(), &paused.command)
+        .run(&Caller::named("two"), &paused.command)
         .unwrap()
         .version;
     assert_eq!(made.seq(), done.version.seq());
     assert_eq!(text_ids(&made), text_ids(&done.version));
     assert_eq!(written(made.doc()), written(done.version.doc()));
+    assert_eq!(serial.store().steps(), concurrent.store().steps());
+    done.attempts
 }
 
 /// Each story part's textIds, in document order, by part; a textId repeated in a part fails.
@@ -336,10 +376,14 @@ enum Op {
     Redo(Seq),
 }
 
+/// One commit of a writers run: the version it made, the writer, what it did, and the value
+/// that replays it (an edit's rng state, an undo's or redo's step).
+type Record = (Seq, usize, Op, u64, Snapshot<WordDoc>);
+
 fn writers_run(seed: u64, writers: usize, per_writer: usize) -> usize {
     let shared = editor("samplelib/sample-long.docx");
     let targets = targets(&shared);
-    let mut records: Vec<(Seq, Op, Snapshot<WordDoc>)> = Vec::new();
+    let mut records: Vec<Record> = Vec::new();
     std::thread::scope(|scope| {
         let handles: Vec<_> = (0..writers)
             .map(|w| {
@@ -356,19 +400,20 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize) -> usize {
                         let record = match (roll, latest, undone.last()) {
                             (4, Some(step), _) => shared.store().undo_step(step, &KeySet::new()).ok().map(|o| {
                                 undone.push(step);
-                                (o.version.seq(), Op::Undo(step), o.version)
+                                (o.version.seq(), w, Op::Undo(step), step.0, o.version)
                             }),
                             (5, _, Some(&step)) => shared.store().redo_step(step).ok().map(|o| {
                                 undone.pop();
-                                (o.version.seq(), Op::Redo(step), o.version)
+                                (o.version.seq(), w, Op::Redo(step), step.0, o.version)
                             }),
                             _ => {
+                                let state = rng.0;
                                 let command = edit(&mut rng, targets, w);
                                 shared
                                     .run(&caller, &command)
                                     .ok()
                                     .filter(|d| d.changed)
-                                    .map(|d| (d.version.seq(), Op::Edit(command), d.version))
+                                    .map(|d| (d.version.seq(), w, Op::Edit(command), state, d.version))
                             }
                         };
                         out.extend(record);
@@ -382,10 +427,43 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize) -> usize {
         }
     });
     records.sort_by_key(|r| r.0);
+    // a failure names the seed and the committed order, replayable as SEED_226 is
+    let replayed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        serial_equals(seed, &records);
+    }));
+    if let Err(panic) = replayed {
+        let order: Vec<String> = records
+            .iter()
+            .map(|(at, w, op, value, _)| {
+                let kind = match op {
+                    Op::Edit(_) => 'E',
+                    Op::Undo(_) => 'U',
+                    Op::Redo(_) => 'R',
+                };
+                format!("    ({}, {w}, b'{kind}', {value}),", at.0)
+            })
+            .collect();
+        eprintln!(
+            "seed {seed}: the committed order (version, writer, kind, value):\n{}",
+            order.join("\n")
+        );
+        std::panic::resume_unwind(panic);
+    }
+    records.iter().filter(|r| !matches!(r.2, Op::Edit(_))).count()
+}
+
+/// The records replayed serially in commit order, each writer's edits as that writer: every
+/// version the run published equals the serial run's.
+fn serial_equals(seed: u64, records: &[Record]) {
     let serial = editor("samplelib/sample-long.docx");
-    for (at, op, version) in &records {
+    for (at, w, op, _, version) in records {
         let made = match op {
-            Op::Edit(command) => serial.run(&Caller::anonymous(), command).unwrap().version,
+            Op::Edit(command) => {
+                serial
+                    .run(&Caller::named(&format!("writer {w}")), command)
+                    .unwrap()
+                    .version
+            }
             Op::Undo(step) => serial.store().undo_step(*step, &KeySet::new()).unwrap().version,
             Op::Redo(step) => serial.store().redo_step(*step).unwrap().version,
         };
@@ -406,7 +484,6 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize) -> usize {
             "seed {seed}: version {at} ({op:?})"
         );
     }
-    records.iter().filter(|r| !matches!(r.1, Op::Edit(_))).count()
 }
 
 #[test]
@@ -493,13 +570,22 @@ const SEED_226: &[(u64, usize, u8, u64)] = &[
 /// textIds unique in each part, as the eight-writer test checks.
 #[test]
 fn a_take_out_restoring_a_rewritten_state_repeats_no_text_id() {
+    replayed_serially(SEED_226);
+}
+
+/// `order` (version, writer, kind, value, as a writers run reports a failure) replayed
+/// serially, each edit as its writer: every version's textIds unique in each part.
+fn replayed_serially(order: &[(u64, usize, u8, u64)]) {
     let serial = editor("samplelib/sample-long.docx");
     let targets = targets(&serial);
-    for &(at, writer, kind, value) in SEED_226 {
+    for &(at, writer, kind, value) in order {
         let made = match kind {
             b'E' => {
                 let command = edit(&mut Rng(value), &targets, writer);
-                serial.run(&Caller::anonymous(), &command).unwrap().version
+                serial
+                    .run(&Caller::named(&format!("writer {writer}")), &command)
+                    .unwrap()
+                    .version
             }
             b'U' => serial.store().undo_step(Seq(value), &KeySet::new()).unwrap().version,
             _ => serial.store().redo_step(Seq(value)).unwrap().version,

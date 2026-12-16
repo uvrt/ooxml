@@ -3,7 +3,8 @@
 //! (stand-ins drawn, spaces written) begun afresh.
 //!
 //! Must not: decide a change, keep anything but the version it makes, or read a part's
-//! content (beyond the targets of a relationships part a change writes: [`Key::Referenced`]).
+//! content (beyond the targets of a relationships part a change writes: [`Key::Referenced`];
+//! and the story index beside what a splice removes, keying its inverse: `beside`).
 
 use super::{Change, Key, ModelError, Setup, WordDoc};
 use crate::pool::IdsChange;
@@ -133,6 +134,8 @@ impl DocModel for WordDoc {
                 };
                 let mut all: Vec<Key> = keys.to_vec();
                 all.extend(created.iter().map(|key| self.resolved(key)));
+                // what it removed, put back, is an insertion: keyed with its neighbours as one
+                all.extend(super::beside::beside(self, part, &patch));
                 Change::Splice {
                     part: Arc::clone(part),
                     patch: patch.inverse(),
