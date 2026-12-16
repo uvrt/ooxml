@@ -8,7 +8,7 @@
 
 use crate::session::HostSettings;
 use ooxml_tools::roles::RoleSet;
-use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};
+use ooxml_tools::{GivenCall, Refusal, ToolError};
 use serde_json::{Map, Value};
 use std::time::Duration;
 
@@ -74,13 +74,13 @@ impl HostSettings {
     /// application's own tools ([`HostSettings::own_tools`], decision D1), with the op alone
     /// as the way out; `None` for any other tool.
     #[must_use]
-    pub fn own_tool_refused(&self, tool: &str, within: &str, retry: &TryCall) -> Option<ToolError> {
+    pub fn own_tool_refused(&self, tool: &str, within: &str, retry: &dyn GivenCall) -> Option<ToolError> {
         if !self.own_tools.iter().any(|t| t == tool) {
             return None;
         }
         let message =
             format!("{tool} is the application's own tool, which cannot run inside a {within}: call it alone");
-        Some(ToolError::refusal(Refusal::InvalidArguments, message, WayOut::call(retry.clone())).at("tool"))
+        Some(ToolError::refusal(Refusal::InvalidArguments, message, retry.way_out()).at("tool"))
     }
 
     /// One `Limits` field: whether the host reads it.

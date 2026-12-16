@@ -30,7 +30,7 @@ pub fn new_deck(made: &NewDocument<'_>, env: &OpenEnv<'_>) -> Result<Vec<u8>, To
         Some(name) => Some(SIZES.iter().find(|(n, _)| *n == name).map(|(_, s)| *s).ok_or_else(|| {
             let names: Vec<&str> = SIZES.iter().map(|(n, _)| *n).collect();
             let message = format!("a deck's size is 16:9 or 4:3, not {}", repr_str(name));
-            let way_out = WayOut::names(names).unwrap_or_else(|| WayOut::call(made.retry.clone()));
+            let way_out = WayOut::names(names).unwrap_or_else(|| made.retry.way_out());
             ToolError::refusal(Refusal::InvalidArguments, message, way_out).at("size")
         })?),
     };
@@ -49,7 +49,7 @@ pub fn new_deck(made: &NewDocument<'_>, env: &OpenEnv<'_>) -> Result<Vec<u8>, To
         return blank(&new, &language, limits).map_err(|e| internal(&e));
     };
     let refused = |message: String| {
-        ToolError::refusal(Refusal::InvalidArguments, message, WayOut::call(made.retry.clone())).at("template_blob")
+        ToolError::refusal(Refusal::InvalidArguments, message, made.retry.way_out()).at("template_blob")
     };
     let deck = Package::open(Arc::from(template), limits)
         .map_err(|e| e.to_string())
@@ -60,7 +60,7 @@ pub fn new_deck(made: &NewDocument<'_>, env: &OpenEnv<'_>) -> Result<Vec<u8>, To
         return Err(ToolError::refusal(
             Refusal::InvalidArguments,
             message,
-            WayOut::call(made.retry.clone()),
+            made.retry.way_out(),
         ));
     }
     from_template(&deck, &new).map_err(|e| internal(&e))

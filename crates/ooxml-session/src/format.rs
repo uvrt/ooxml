@@ -23,7 +23,7 @@ use ooxml_opc::Package;
 use ooxml_store::{DocModel, OpTxn, Snapshot, StoreConfig};
 use ooxml_tools::datasets::Dataset;
 use ooxml_tools::roles::HostFacts;
-use ooxml_tools::{Refusal, Tool, ToolError, ToolResult, TryCall, WayOut};
+use ooxml_tools::{GivenCall, Refusal, Tool, ToolError, ToolResult};
 use serde_json::{Map, Value};
 use std::any::Any;
 use std::sync::{Arc, Mutex};
@@ -195,7 +195,7 @@ pub struct NewDocument<'a> {
     /// default.
     pub locale: Option<&'a Locale>,
     /// The call as given, for a refusal's way out.
-    pub retry: &'a TryCall,
+    pub retry: &'a dyn GivenCall,
 }
 
 /// What a document opens with: its store's configuration, the session's ports and what the
@@ -633,7 +633,7 @@ pub struct ReadValues {
 
 /// The refusal of an address a document's format takes no rows from (`sources.resolve`).
 #[must_use]
-pub fn no_source(kind: DocKind, address: &str, retry: &TryCall) -> ToolError {
+pub fn no_source(kind: DocKind, address: &str, retry: &dyn GivenCall) -> ToolError {
     ToolError::refusal(
         Refusal::InvalidArguments,
         format!(
@@ -641,7 +641,7 @@ pub fn no_source(kind: DocKind, address: &str, retry: &TryCall) -> ToolError {
             kind.as_str(),
             repr_str(address)
         ),
-        WayOut::call(retry.clone()),
+        retry.way_out(),
     )
 }
 

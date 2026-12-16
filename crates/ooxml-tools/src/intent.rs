@@ -16,7 +16,7 @@ use crate::error::{Refusal, ToolError, TryCall, WayOut};
 use crate::places::Places;
 use crate::schema::Kind;
 use crate::spec::ToolSpec;
-use crate::validate::{example, is_empty, validate, CallError, Problem, Retry};
+use crate::validate::{example, is_empty, validate_owned, CallError, Problem, Retry};
 use serde_json::{Map, Value};
 
 /// A call's arguments as meant, with the notes on what was read as what.
@@ -51,27 +51,17 @@ impl ToolSpec {
         let arguments = self.aliased(arguments, &mut notes)?;
         let arguments = self.defaulted(arguments, &mut notes);
         let arguments = self.json_strings(arguments);
-        // the arguments as given, for a refusal's way out (borrowed: copied only to refuse)
-        let none = Map::new();
-        let given = arguments.as_object().unwrap_or(&none);
-        let checked = validate(&self.arguments, &arguments, &mut notes).map_err(|e| self.refuse(&e, given))?;
-        let Value::Object(checked) = checked else {
-            return Err(self.refuse(&self.not_object(), given));
-        };
+        // what passes as given is moved into the result, not copied; a refusal's way out
+        // names the arguments as given (copied only to refuse)
+        let checked = validate_owned(&self.arguments, arguments, &mut notes).map_err(|(e, given)| {
+            let none = Map::new();
+            self.refuse(&e, given.as_object().unwrap_or(&none))
+        })?;
         self.exactly_one(&checked)?;
         Ok(Accepted {
             arguments: checked,
             notes,
         })
-    }
-
-    fn not_object(&self) -> Box<CallError> {
-        CallError::new(
-            Problem::NotObject,
-            "the arguments must be a JSON object".into(),
-            "",
-            Retry::Example,
-        )
     }
 
     /// Takes out of `arguments` the arguments that do not apply to a `kind` document and ask

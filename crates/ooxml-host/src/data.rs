@@ -14,7 +14,7 @@ use crate::session::HostSession;
 use ooxml_data::CancelToken;
 use ooxml_numfmt::Locale;
 use ooxml_session::datasets::CallDatasets;
-use ooxml_tools::{Refusal, ToolError, ToolResult, TryCall, WayOut};
+use ooxml_tools::{Given, GivenCall, Refusal, ToolError, ToolResult};
 use ooxml_tools_data::{DataSession, ExportBrief, RegisterOptions};
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
@@ -98,11 +98,7 @@ impl HostSession {
         date: Option<&str>,
         roles: ooxml_tools::roles::RoleSet,
     ) -> ToolResult<Value> {
-        let retry = Arc::new(TryCall {
-            tool: tool.to_owned(),
-            arguments: arguments.as_object().cloned().unwrap_or_default(),
-            fill: Vec::new(),
-        });
+        let retry = Arc::new(Given::new(tool, &arguments));
         let session = match self.data_session() {
             Ok(session) => session,
             Err(message) => return ToolResult::failed(refused(message, &retry)),
@@ -190,18 +186,18 @@ fn listing(exports: &[ExportBrief]) -> Map<String, Value> {
 
 /// The refusal of a data tool on a host with no data directory: `refused`, naming the
 /// setting.
-fn refused(message: String, retry: &TryCall) -> ToolError {
+fn refused(message: String, retry: &dyn GivenCall) -> ToolError {
     ToolError::refusal(
         Refusal::Refused,
         format!("{message}; the application sets it, the model cannot: tell the user the data tools are off"),
-        WayOut::call(retry.clone()),
+        retry.way_out(),
     )
     .with_detail("setting", Value::from(SETTING))
 }
 
 /// The refusal of a call of `name` that is a data tool where the host offers none (no data
 /// directory); `None` for any other name.
-pub(crate) fn data_unset(name: &str, retry: &TryCall) -> Option<ToolError> {
+pub(crate) fn data_unset(name: &str, retry: &dyn GivenCall) -> Option<ToolError> {
     let bare = name.rsplit_once('.').map_or(name, |(_, b)| b);
     ooxml_tools_data::TOOLS.contains(&bare).then(|| {
         refused(

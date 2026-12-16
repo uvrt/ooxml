@@ -55,6 +55,7 @@ use ooxml_base::difflib::close as difflib;
 pub mod documents;
 mod error;
 pub mod fold;
+mod given;
 mod handlers;
 mod intent;
 pub mod keys;
@@ -84,6 +85,7 @@ pub use arg_path::ArgPath;
 pub use changed_meanwhile::Meanwhile;
 pub use difflib::close_matches;
 pub use error::{ErrorCode, Failure, Refusal, ToolError, TryCall, WayOut};
+pub use given::{Given, GivenCall};
 pub use handlers::{
     CallEnv, EditFn, EditHandler, EditRun, FormatCall, FormatTypes, OpEffects, ReadFn, ReadHandler, ReadRun,
     ReadingEditHandler, Registrar, Run, Tool, TrackingFn, TrackingRun,
@@ -100,7 +102,7 @@ pub use result::{
 };
 pub use spec::{Alias, Flags, Holding, ToolSpec};
 pub use types::{ArgEnum, ArgError, ArgType, IntOrStr, NumOrStr, ReadsWhen, ToolArgs};
-pub use validate::{validate, CallError, Problem, Retry};
+pub use validate::{validate, validate_owned, CallError, Problem, Retry};
 
 #[doc(hidden)]
 pub use serde_json;

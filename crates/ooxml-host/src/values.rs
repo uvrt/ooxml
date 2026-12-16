@@ -28,7 +28,7 @@ use ooxml_tools::datasets::{dataset_id, row_range, DATASET_PREFIX};
 use ooxml_tools::sources::qualify;
 use ooxml_tools::sources::{SourceRefused, SourceRows};
 use ooxml_tools::written::{CallValues, HeldTable, OneValue, Written};
-use ooxml_tools::{ErrorCode, Holding, Refusal, ToolError, TryCall, WayOut};
+use ooxml_tools::{ErrorCode, Given, GivenCall, Holding, Refusal, ToolError, WayOut};
 use serde_json::{Map, Value};
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -113,7 +113,7 @@ impl HostSession {
         entry: &Entry,
         doc: Option<&str>,
         arguments: Map<String, Value>,
-        retry: &TryCall,
+        retry: &dyn GivenCall,
         datasets: &mut CallDatasets,
         own: Option<OwnRefs<'_>>,
     ) -> Result<WithValues, Refused> {
@@ -205,7 +205,7 @@ impl HostSession {
     /// every open document held for reading; the refusal's message where it is refused.
     pub(crate) fn with_facts<R>(
         &self,
-        retry: &TryCall,
+        retry: &dyn GivenCall,
         read: impl FnOnce(&dyn Fn(&str) -> Result<String, String>) -> R,
     ) -> R {
         let opens = self.opens();
@@ -225,7 +225,7 @@ impl HostSession {
             store: &store,
             datasets: RefCell::new(&mut datasets),
             heads: &heads,
-            tool: retry.tool.as_str(),
+            tool: retry.tool(),
             arguments: &arguments,
             primary: None,
             held: &held,
@@ -267,7 +267,7 @@ impl HostSession {
         datasets: &mut CallDatasets,
         doc: Option<&str>,
         context: &mut CallContext,
-        retry: &Arc<TryCall>,
+        retry: &Arc<Given>,
     ) -> Arc<CallDatasetAccess> {
         let open: Vec<OpenSource> = self
             .session
@@ -291,7 +291,7 @@ impl HostSession {
             open,
             doc,
             &defined_at,
-            Arc::clone(retry),
+            Arc::clone(retry) as Arc<dyn GivenCall>,
         ));
         context.datasets = Some(Arc::clone(&access) as Arc<dyn ooxml_tools::datasets::DatasetAccess>);
         access
@@ -491,7 +491,7 @@ fn read_values(
 
 /// The tables of the open documents, each as a `from` names it (docx-agent's
 /// `_host_tables`: `sources.offered`'s, each qualified with its document).
-fn held_tables(host: &FormatSources<'_>, store: &DatasetStore, retry: &TryCall) -> Vec<HeldTable> {
+fn held_tables(host: &FormatSources<'_>, store: &DatasetStore, retry: &dyn GivenCall) -> Vec<HeldTable> {
     let documents = host.documents();
     let kinds: Vec<(String, String)> = documents
         .iter()
@@ -509,7 +509,7 @@ fn held_tables(host: &FormatSources<'_>, store: &DatasetStore, retry: &TryCall) 
 }
 
 /// The sources of the open documents `opens`, as `formats` read them.
-fn sources_of<'a>(formats: &'a [Arc<dyn Format>], opens: &'a [Open], retry: &TryCall) -> FormatSources<'a> {
+fn sources_of<'a>(formats: &'a [Arc<dyn Format>], opens: &'a [Open], retry: &'a dyn GivenCall) -> FormatSources<'a> {
     let formats: Vec<&dyn Format> = formats.iter().map(|f| &**f).collect();
     let docs = opens
         .iter()
@@ -551,7 +551,7 @@ fn own_value(
     opens: &[Open],
     (doc, own, table): (Option<&str>, Option<OwnRefs<'_>>, Option<&RefTable>),
     (prefix, name, field): (&str, &str, &str),
-    retry: &TryCall,
+    retry: &dyn GivenCall,
 ) -> Result<OwnValue, ToolError> {
     let open = doc.and_then(|d| opens.iter().find(|o| o.handle == d));
     let refused = || {

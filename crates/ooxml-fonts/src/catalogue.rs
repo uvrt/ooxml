@@ -1,8 +1,10 @@
 //! Owns: the index of every installed face by the family name a document gives it and the
 //! style it asks for, built from a [`FontStore`]'s folders in the order Word searches them
-//! (docx2svg's `installed_index`): the files of each folder sorted, first found winning --
-//! except the families Word lays out from its own bundle although macOS has them
-//! ([`WORD_PREFER_BUNDLE`]), whose bundle copy wins. And the catalogue's part of the fonts
+//! (docx2svg's `installed_index`): the files of each folder sorted, the first folder's face
+//! winning, and of one folder's faces in a style the one whose weight is nearest the style's
+//! (a bold cut that names itself regular, its weight 700, is the family's bold where no face
+//! says it is bold) -- except the families Word lays out from its own bundle although macOS
+//! has them ([`WORD_PREFER_BUNDLE`]), whose bundle copy wins. And the catalogue's part of the fonts
 //! epoch: a digest of the folders, the files and their stamps. And the installed faces
 //! read so far ([`Catalogue::load`]): read once per catalogue and shared by every clone of
 //! it, so the documents laid out with one machine's fonts hold one copy of each face
@@ -152,7 +154,8 @@ impl Catalogue {
         };
         let mut file_ids: HashMap<String, usize> = HashMap::new();
         let mut digest = Digester::new(EPOCH_KEY);
-        for folder in folders {
+        let mut found: Vec<Found> = Vec::new();
+        for (rank, folder) in folders.iter().enumerate() {
             digest.update(folder.path.as_bytes());
             digest.update(&[0, u8::from(folder.location == Location::WordBundle)]);
             let Some(Some(paths)) = scan.listings.get(&folder.path) else {
@@ -172,33 +175,33 @@ impl Catalogue {
                         out.files.len() - 1
                     }
                 };
-                if let Some(scanned) = scanned {
-                    out.add(folder.location, file, &scanned.faces);
+                for face in scanned.map_or(&[][..], |f| &f.faces[..]) {
+                    let Some(named) = &face.named else {
+                        continue;
+                    };
+                    let at = FaceLoc {
+                        file,
+                        number: face.number,
+                    };
+                    for family in &named.families {
+                        found.push(Found {
+                            key: (family.to_lowercase(), named.bold, named.italic),
+                            weight: named.weight,
+                            at,
+                            rank,
+                            bundle: folder.location == Location::WordBundle,
+                        });
+                    }
                 }
             }
+        }
+        heavy_regular_is_bold(&mut found);
+        let mut chosen: HashMap<Key, (usize, u16)> = HashMap::new();
+        for face in found {
+            index_face(&mut out.index, &mut chosen, face);
         }
         out.epoch = digest.finish();
         out
-    }
-
-    fn add(&mut self, location: Location, file: usize, faces: &[ScannedFace]) {
-        for face in faces {
-            let Some((bold, italic, families)) = &face.named else {
-                continue;
-            };
-            let at = FaceLoc {
-                file,
-                number: face.number,
-            };
-            for family in families {
-                let key = (family.to_lowercase(), *bold, *italic);
-                if location == Location::WordBundle && WORD_PREFER_BUNDLE.contains(&key.0.as_str()) {
-                    self.index.insert(key, at);
-                } else {
-                    self.index.entry(key).or_insert(at);
-                }
-            }
-        }
     }
 
     /// The face for `family` in a style: the style asked for, else bold without italic,
@@ -252,6 +255,74 @@ impl Catalogue {
     /// A digest of the folders, their files and the files' stamps.
     pub fn epoch(&self) -> Digest {
         self.epoch
+    }
+}
+
+/// A face found under a family name, as the catalogue indexes it.
+#[derive(Debug)]
+struct Found {
+    /// `(family lowercased, bold, italic)`.
+    key: Key,
+    /// Its `OS/2` usWeightClass.
+    weight: u16,
+    at: FaceLoc,
+    /// Its folder's place in the search order.
+    rank: usize,
+    /// Whether its folder is Word's bundle.
+    bundle: bool,
+}
+
+/// The weight from which a face is bold: CSS's and the platforms' `600`, semibold.
+const BOLD_WEIGHT: u16 = 600;
+
+/// A face whose style bits say regular but whose weight is bold's ([`BOLD_WEIGHT`] or more)
+/// is its family's bold face where no face of the family (in that slant) says it is bold
+/// and a lighter face is there for regular: the bold instance of a variable font left with
+/// the regular instance's names and bits, only its `usWeightClass` 700 (a benchmark's
+/// fonts folder, lane p5-w8). A family whose only face is heavy (an Arial Black) keeps it
+/// as its regular face.
+fn heavy_regular_is_bold(found: &mut [Found]) {
+    let slant = |f: &Found| (f.key.0.clone(), f.key.2);
+    let mut has_bold: HashMap<(String, bool), bool> = HashMap::new();
+    let mut has_light: HashMap<(String, bool), bool> = HashMap::new();
+    for face in found.iter() {
+        *has_bold.entry(slant(face)).or_default() |= face.key.1;
+        *has_light.entry(slant(face)).or_default() |= !face.key.1 && face.weight < BOLD_WEIGHT;
+    }
+    for face in found.iter_mut() {
+        let at = slant(face);
+        if !face.key.1
+            && face.weight >= BOLD_WEIGHT
+            && !has_bold.get(&at).copied().unwrap_or(false)
+            && has_light.get(&at).copied().unwrap_or(false)
+        {
+            face.key.1 = true;
+        }
+    }
+}
+
+/// Index `face` under its key (`chosen`: each key's face so far, its folder's place in the
+/// search order and its weight): the first folder's face wins, and among one folder's faces
+/// the one whose weight is nearest the style's (400, or 700 for bold), the first found of
+/// equals -- except a family Word prefers from its bundle, whose last bundle face wins.
+fn index_face(index: &mut HashMap<Key, FaceLoc>, chosen: &mut HashMap<Key, (usize, u16)>, face: Found) {
+    let preferred = face.bundle && WORD_PREFER_BUNDLE.contains(&face.key.0.as_str());
+    match index.get_mut(&face.key) {
+        None => {
+            index.insert(face.key.clone(), face.at);
+            chosen.insert(face.key, (face.rank, face.weight));
+        }
+        Some(at) => {
+            let Some(chosen) = chosen.get_mut(&face.key) else {
+                return;
+            };
+            let nominal = if face.key.1 { 700 } else { 400 };
+            let nearer = face.rank == chosen.0 && face.weight.abs_diff(nominal) < chosen.1.abs_diff(nominal);
+            if preferred || nearer {
+                *at = face.at;
+                *chosen = (face.rank, face.weight);
+            }
+        }
     }
 }
 

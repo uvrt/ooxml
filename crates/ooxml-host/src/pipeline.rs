@@ -24,7 +24,7 @@ use ooxml_session::{CallContext, CallRefs, DocId, RefOwner};
 use ooxml_store::Caller;
 use ooxml_tools::blobs::BlobList;
 use ooxml_tools::roles::RoleSet;
-use ooxml_tools::{Holding, OpEffects, Outcome, PlaceKind, ScopedStep, ToolError, ToolResult, TryCall};
+use ooxml_tools::{Given, GivenCall, Holding, OpEffects, Outcome, PlaceKind, ScopedStep, ToolError, ToolResult};
 use serde_json::{Map, Value};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
@@ -58,7 +58,7 @@ pub(crate) struct Going {
     taken: Option<RecordedArguments>,
     /// Its arguments as given: the way out of its refusals, and its record's where it failed
     /// before they were taken.
-    given: Option<Arc<TryCall>>,
+    given: Option<Arc<Given>>,
     /// Its arguments as given where they were no JSON object: their text, for its record.
     raw: Option<String>,
     /// The versions it reads, where a batch pins them (each document at the version the
@@ -146,13 +146,13 @@ impl HostSession {
 
     /// The pipeline, its notes and what it named gathered in `going`.
     fn go(&self, name: &str, arguments: Value, roles: RoleSet, how: &CallAs, going: &mut Going) -> ToolResult<Value> {
-        // (the one copy of the arguments as given: its refusals' way out, and the record's
+        // (the arguments as given, kept as their text: its refusals' way out, and the record's
         // where the call fails before they are taken)
         if !arguments.is_object() {
             going.raw = Some(arguments.to_string());
         }
         // 1.-3. the tool's name, its role (crate::admit)
-        let named = match self.admit_tool(crate::admit::given(name, &arguments), roles, Admit::Call) {
+        let named = match self.admit_tool(Given::new(name, &arguments), roles, Admit::Call) {
             Ok(named) => named,
             Err(refused) => return self.not_admitted(refused, going),
         };
@@ -223,7 +223,7 @@ impl HostSession {
         } else {
             let logged = self.host.settings.log_arguments;
             going.taken = Some(RecordedArguments::given(
-                Some(&given.arguments),
+                Some(given.arguments()),
                 going.raw.as_deref(),
                 logged,
             ));
@@ -242,7 +242,7 @@ impl HostSession {
         arguments: Map<String, Value>,
         caller: Option<&Map<String, Value>>,
         going: &Going,
-        retry: &Arc<TryCall>,
+        retry: &Arc<Given>,
     ) -> ToolResult<Value> {
         if entry.name() == "describe" {
             return self.describe_session();
@@ -284,7 +284,7 @@ impl HostSession {
         mut arguments: Map<String, Value>,
         caller: Option<&Map<String, Value>>,
         going: &mut Going,
-        retry: &Arc<TryCall>,
+        retry: &Arc<Given>,
     ) -> ToolResult<Value> {
         // 4. the document, and the rules of its kind
         going.docs = ooxml_tools::documents::named(&entry.spec.documents, &arguments);
@@ -385,7 +385,7 @@ impl HostSession {
         arguments: Map<String, Value>,
         context: &mut CallContext,
         datasets: &mut CallDatasets,
-        retry: &Arc<TryCall>,
+        retry: &Arc<Given>,
     ) -> (ToolResult<Value>, Option<ooxml_session::CallMade>) {
         if let Err(error) = self.style_values((entry.name(), doc), &arguments, context, retry) {
             return (self.refused_at_read(error, doc, context), None);
@@ -402,7 +402,7 @@ impl HostSession {
         doc: &str,
         arguments: Map<String, Value>,
         context: &CallContext,
-        retry: &TryCall,
+        retry: &dyn GivenCall,
     ) -> (ToolResult<Value>, Option<ooxml_session::CallMade>) {
         self.check_values(
             (entry.name(), doc),
@@ -428,7 +428,7 @@ impl HostSession {
         entry: &Entry,
         doc: &str,
         (arguments, refs): (Map<String, Value>, &CallRefs),
-        retry: &TryCall,
+        retry: &dyn GivenCall,
         datasets: &mut CallDatasets,
         (served, named_by_format): (bool, bool),
     ) -> Result<(WithValues, bool), Box<ToolResult<Value>>> {
@@ -494,7 +494,7 @@ impl HostSession {
         doc: &str,
         owner: Option<&RefOwner>,
         changing: bool,
-        retry: &TryCall,
+        retry: &dyn GivenCall,
     ) -> Result<(), ToolError> {
         let mut effects = OpEffects::default();
         effects.take_from(result);
@@ -543,7 +543,7 @@ impl HostSession {
         doc: &str,
         arguments: Map<String, Value>,
         changing: bool,
-        retry: &TryCall,
+        retry: &dyn GivenCall,
     ) -> Result<WithRefs, ToolError> {
         let paths = entry.spec.paths(Holding::Refs);
         let stores = self.stores();
@@ -763,7 +763,7 @@ impl HostSession {
         duration: std::time::Duration,
     ) -> CallRecord {
         let taken = going.taken.take().unwrap_or_else(|| {
-            let given = going.given.as_ref().map(|given| &given.arguments);
+            let given = going.given.as_ref().map(|given| given.arguments());
             RecordedArguments::given(given, going.raw.as_deref(), self.host.settings.log_arguments)
         });
         let (code, summary) = match &result.outcome {
@@ -852,7 +852,7 @@ pub fn caller_key(context: &Map<String, Value>) -> String {
 fn place_refs(
     place: &str,
     blocks: bool,
-    retry: &TryCall,
+    retry: &dyn GivenCall,
     mut resolve: impl FnMut(&str) -> Result<String, ToolError>,
 ) -> Result<String, ToolError> {
     let (side, rest) = match place.split_once(':') {
@@ -875,7 +875,7 @@ fn place_refs(
         return Err(ToolError::refusal(
             ooxml_tools::Refusal::Refused,
             format!("{form} is not supported yet; give the heading's first or last block's id"),
-            ooxml_tools::WayOut::call(retry.clone()),
+            retry.way_out(),
         )
         .with_detail("not_supported", Value::from(form))
         .at("at"));

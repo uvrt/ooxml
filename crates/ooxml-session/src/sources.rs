@@ -19,7 +19,7 @@ use crate::facts::FactSources;
 use crate::{no_source, AnyVersion, DocKind, Format, FormatDoc};
 use ooxml_tools::datasets::{dataset_id, Dataset, DATASET_PREFIX};
 use ooxml_tools::sources::{doc_order, qualified, qualify, Prefixes, SourceMerge, SourceRows};
-use ooxml_tools::{ErrorCode, Failure, Refusal, ToolError, TryCall, WayOut};
+use ooxml_tools::{ErrorCode, Failure, GivenCall, Refusal, ToolError, WayOut};
 use serde_json::{Map, Value};
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -117,20 +117,20 @@ pub struct FormatSources<'a> {
     docs: Vec<FormatOpen<'a>>,
     formats: Vec<&'a dyn Format>,
     prefixes: Prefixes,
-    retry: TryCall,
+    retry: &'a dyn GivenCall,
 }
 
 impl<'a> FormatSources<'a> {
     /// The sources of `docs`, the formats loaded being `formats`; `retry`: the call as
     /// given, the way out of [`no_source`].
     #[must_use]
-    pub fn new(formats: Vec<&'a dyn Format>, docs: Vec<FormatOpen<'a>>, retry: &TryCall) -> Self {
+    pub fn new(formats: Vec<&'a dyn Format>, docs: Vec<FormatOpen<'a>>, retry: &'a dyn GivenCall) -> Self {
         let prefixes = Prefixes::new(formats.iter().map(|f| (f.kind().as_str(), f.source_prefixes())));
         Self {
             docs,
             formats,
             prefixes,
-            retry: retry.clone(),
+            retry,
         }
     }
 
@@ -160,7 +160,7 @@ impl SourceHost for FormatSources<'_> {
             return Err(ToolError::refusal(
                 Refusal::NotFound,
                 format!("no open document {}", ooxml_base::pyfmt::repr_str(doc)),
-                WayOut::call(self.retry.clone()),
+                self.retry.way_out(),
             ));
         };
         let kind = open.format.kind();
@@ -304,7 +304,7 @@ pub fn resolving(
     session: &[String],
     pending: &[String],
     doc: Option<&str>,
-    retry: &TryCall,
+    retry: &dyn GivenCall,
 ) -> Option<String> {
     if option.is_empty() {
         return None;
@@ -473,9 +473,9 @@ fn refused(
     field: Option<&str>,
     options: Vec<Value>,
     details: Map<String, Value>,
-    retry: &TryCall,
+    retry: &dyn GivenCall,
 ) -> ToolError {
-    let way_out = WayOut::options(options).unwrap_or_else(|| WayOut::call(retry.clone()));
+    let way_out = WayOut::options(options).unwrap_or_else(|| retry.way_out());
     let mut error = ToolError::refusal(code, message, way_out);
     if let Some(field) = field {
         error = error.at(field);
@@ -493,7 +493,7 @@ fn own_refusal(
     at: &Refusing<'_>,
     place: Option<&str>,
     (names, tables): (&[String], &[String]),
-    retry: &TryCall,
+    retry: &dyn GivenCall,
 ) -> ToolError {
     let taken = host.prefixes();
     let every: Vec<String> = names.iter().chain(tables).cloned().collect();
@@ -605,7 +605,7 @@ pub fn refusal(
     host: &dyn SourceHost,
     session: &[String],
     at: &Refusing<'_>,
-    retry: &TryCall,
+    retry: &dyn GivenCall,
 ) -> ToolError {
     let ErrorCode::Refusal(code @ (Refusal::NotFound | Refusal::InvalidArguments | Refusal::Ambiguous)) = error.code()
     else {
@@ -708,7 +708,7 @@ pub struct CallSources<'a> {
     /// The documents the call holds for reading.
     pub held: &'a [String],
     /// The call as given, the way out of a refusal that names no option.
-    pub retry: &'a TryCall,
+    pub retry: &'a dyn GivenCall,
     /// The call's document's own references (`{{n:7}}`): its text and fields
     /// ([`FactSources::own`]); `None`: it takes none.
     #[allow(clippy::type_complexity)]
@@ -827,7 +827,7 @@ impl CallSources<'_> {
             return Err(ToolError::refusal(
                 Refusal::Refused,
                 format!("{doc} is not held by this call: name it in an argument the tool declares as a source"),
-                WayOut::call(self.retry.clone()),
+                self.retry.way_out(),
             )
             .at(place));
         };

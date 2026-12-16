@@ -25,7 +25,7 @@ use ooxml_base::pyfmt::repr_str;
 use ooxml_tools::refs::{
     fold_ref, folded_use, folded_warning, is_ref_name, misspelt_ref, ref_names, ref_rule, ref_use,
 };
-use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};
+use ooxml_tools::{GivenCall, Refusal, ToolError, WayOut};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -303,12 +303,12 @@ impl CallRefs {
     }
 
     /// The refusal of `$name`, which a failed op of the batch would have made.
-    fn missing(&self, name: &str, field: Option<&str>, retry: &TryCall) -> Option<ToolError> {
+    fn missing(&self, name: &str, field: Option<&str>, retry: &dyn GivenCall) -> Option<ToolError> {
         let op = *self.failed.get(name)?;
         let error = ToolError::refusal(
             Refusal::NotFound,
             format!("${name} was to be made by ops[{op}], which failed: fix that op and resend both"),
-            WayOut::call(retry.clone()),
+            retry.way_out(),
         )
         .with_detail("op", Value::from(op));
         Some(match field {
@@ -318,7 +318,7 @@ impl CallRefs {
     }
 
     /// `no ref $name in doc`, the refs there are its options.
-    fn unknown(&self, name: &str, doc: &str, known: &RefMap, field: Option<&str>, retry: &TryCall) -> ToolError {
+    fn unknown(&self, name: &str, doc: &str, known: &RefMap, field: Option<&str>, retry: &dyn GivenCall) -> ToolError {
         self.missing(name, field, retry).unwrap_or_else(|| {
             let error = ToolError::refusal(
                 Refusal::NotFound,
@@ -345,7 +345,7 @@ impl CallRefs {
         doc: &str,
         table: Option<&RefTable>,
         field: &str,
-        retry: &TryCall,
+        retry: &dyn GivenCall,
     ) -> Result<(String, Option<String>), ToolError> {
         let known = self.known(doc, table);
         let mut note = None;
@@ -388,7 +388,7 @@ impl CallRefs {
         paths: &[String],
         doc: &str,
         table: Option<&RefTable>,
-        retry: &TryCall,
+        retry: &dyn GivenCall,
     ) -> Result<Vec<String>, ToolError> {
         let mut notes = Vec::new();
         let mut resolve = |value: &mut Value, field: &str| -> Result<(), ToolError> {
@@ -434,7 +434,7 @@ impl CallRefs {
         doc: &str,
         table: Option<&RefTable>,
         field: Option<&str>,
-        retry: &TryCall,
+        retry: &dyn GivenCall,
     ) -> Result<(String, Option<String>), ToolError> {
         let known = self.known(doc, table);
         let mut warning = None;
@@ -468,7 +468,7 @@ impl CallRefs {
         value: &str,
         doc: &str,
         table: Option<&RefTable>,
-        retry: &TryCall,
+        retry: &dyn GivenCall,
     ) -> Result<(String, Vec<String>), ToolError> {
         let mut warnings = Vec::new();
         if let (Some((first, last)), true) = (value.split_once(".."), value.contains('$')) {
@@ -506,15 +506,13 @@ impl CallRefs {
         address: Option<&str>,
         doc: &str,
         table: Option<&RefTable>,
-        retry: &TryCall,
+        retry: &dyn GivenCall,
     ) -> Result<String, ToolError> {
         if is_ref_name(name) {
             return Ok(name.to_owned());
         }
         let Some(folded) = fold_ref(name) else {
-            return Err(
-                ToolError::refusal(Refusal::InvalidArguments, ref_rule(name), WayOut::call(retry.clone())).at("ref"),
-            );
+            return Err(ToolError::refusal(Refusal::InvalidArguments, ref_rule(name), retry.way_out()).at("ref"));
         };
         let known = self.known(doc, table);
         match known.get(&folded) {
@@ -527,7 +525,7 @@ impl CallRefs {
                     repr_str(&folded),
                     repr_str(&folded)
                 ),
-                WayOut::call(retry.clone()),
+                retry.way_out(),
             )
             .at("ref")
             .with_detail("ref", Value::from(folded.as_str()))
@@ -547,7 +545,7 @@ impl CallRefs {
         address: &str,
         doc: &str,
         table: Option<&RefTable>,
-        retry: &TryCall,
+        retry: &dyn GivenCall,
     ) -> Result<(String, Option<String>), ToolError> {
         let kept = self.ref_name(name, Some(address), doc, table, retry)?;
         let warning = (kept != name).then(|| folded_warning(name, &kept));
@@ -568,7 +566,7 @@ impl CallRefs {
         map: &Map<String, Value>,
         doc: &str,
         table: Option<&RefTable>,
-        retry: &TryCall,
+        retry: &dyn GivenCall,
     ) -> Result<(), ToolError> {
         if self.caller.is_none() {
             return Ok(());
@@ -601,7 +599,7 @@ impl CallRefs {
         name: &str,
         address: Option<&str>,
         table: Option<&RefTable>,
-        retry: &TryCall,
+        retry: &dyn GivenCall,
     ) -> Result<(), ToolError> {
         let Some(caller) = self.caller.as_ref() else {
             return Ok(());
@@ -636,7 +634,7 @@ impl CallRefs {
                 repr_str(name),
                 repr_str(&other)
             ),
-            WayOut::names([other]).unwrap_or_else(|| WayOut::call(retry.clone())),
+            WayOut::names([other]).unwrap_or_else(|| retry.way_out()),
         )
         .at("ref")
         .with_detail("ref", Value::from(name))
@@ -645,8 +643,8 @@ impl CallRefs {
 }
 
 /// A way out naming `options`, else the call itself.
-fn way_out(options: Vec<String>, retry: &TryCall) -> WayOut {
-    WayOut::names(options).unwrap_or_else(|| WayOut::call(retry.clone()))
+fn way_out(options: Vec<String>, retry: &dyn GivenCall) -> WayOut {
+    WayOut::names(options).unwrap_or_else(|| retry.way_out())
 }
 
 /// `resolve(value, field)` applied in place at the argument path `parts` of `node`

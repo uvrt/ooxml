@@ -24,13 +24,29 @@ use std::collections::BTreeSet;
 pub struct ScannedFace {
     /// Its number in the file (0 for a single font).
     pub number: usize,
-    /// `(bold, italic, family names)`, or `None` where its style or names cannot be read.
-    pub named: Option<(bool, bool, BTreeSet<String>)>,
+    /// Its style and the family names Word finds it by, or `None` where its style or names
+    /// cannot be read.
+    pub named: Option<Named>,
     /// What a rasteriser files it under, or `None` where [`Face`](crate::Face) refuses it.
     pub summary: Option<FaceSummary>,
     /// What PowerPoint finds it by, or `None` where it has no `name` table or no family name
     /// (ooxml-common's `faces_in`).
     pub found_by: Option<FoundBy>,
+}
+
+/// A face's style and the family names Word finds it by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Named {
+    /// Bold (`OS/2` fsSelection bit 5, or `head` macStyle bit 0).
+    pub bold: bool,
+    /// Italic (`OS/2` fsSelection bit 0, or `head` macStyle bit 1).
+    pub italic: bool,
+    /// `OS/2` usWeightClass (400 where `OS/2` is short): what tells a bold cut that names
+    /// itself the regular one (an instance of a variable font left with the default
+    /// instance's names) from the regular cut ([`crate::catalogue`]).
+    pub weight: u16,
+    /// Its family names.
+    pub families: BTreeSet<String>,
 }
 
 /// What PowerPoint finds a face by and chooses among a family's faces with (ooxml-common's
@@ -215,15 +231,17 @@ fn found_by(
     })
 }
 
-fn named(head: Option<&[u8]>, os2: Option<&[u8]>, names: &[NameRecord]) -> Option<(bool, bool, BTreeSet<String>)> {
+fn named(head: Option<&[u8]>, os2: Option<&[u8]>, names: &[NameRecord]) -> Option<Named> {
     let head = head?;
-    let selection = os2.filter(|t| t.len() >= 64).and_then(|t| u16_at(t, 62)).unwrap_or(0);
+    let os2 = os2.filter(|t| t.len() >= 64);
+    let selection = os2.and_then(|t| u16_at(t, 62)).unwrap_or(0);
     let mac_style = u16_at(head, 44)?;
-    Some((
-        selection & 0x20 != 0 || mac_style & 1 != 0,
-        selection & 0x01 != 0 || mac_style & 2 != 0,
-        families_of(names),
-    ))
+    Some(Named {
+        bold: selection & 0x20 != 0 || mac_style & 1 != 0,
+        italic: selection & 0x01 != 0 || mac_style & 2 != 0,
+        weight: os2.and_then(|t| u16_at(t, 4)).unwrap_or(400),
+        families: families_of(names),
+    })
 }
 
 #[cfg(test)]

@@ -67,6 +67,8 @@ pub fn digest_map(map: &Map<String, Value>) -> String {
 struct Canonical {
     hash: Sha256,
     buffer: Vec<u8>,
+    /// A float's text, written in place for each.
+    float: String,
 }
 
 /// The bytes the buffer holds before they are hashed.
@@ -95,6 +97,17 @@ impl Canonical {
     }
 
     fn object(&mut self, map: &Map<String, Value>) {
+        // (an object of one member, as a cell is, needs no sorting)
+        if map.len() <= 1 {
+            self.push(b"{");
+            if let Some((key, item)) = map.iter().next() {
+                self.string(key);
+                self.push(b":");
+                self.value(item);
+            }
+            self.push(b"}");
+            return;
+        }
         let mut keys: Vec<&String> = map.keys().collect();
         keys.sort();
         self.push(b"{");
@@ -124,9 +137,22 @@ impl Canonical {
                 }
                 self.push(b"]");
             }
-            Value::Number(n) => self.push(ooxml_tools::pyfmt::number(n).as_bytes()),
+            Value::Number(n) => self.number(n),
             other => self.scalar(other),
         }
+    }
+
+    /// A number as Python prints it ([`ooxml_tools::pyfmt::number`]), written in place.
+    fn number(&mut self, n: &serde_json::Number) {
+        if n.is_f64() {
+            self.float.clear();
+            ooxml_base::pyfmt::write_repr_float(&mut self.float, n.as_f64().unwrap_or(0.0));
+            self.buffer.extend_from_slice(self.float.as_bytes());
+        } else {
+            // (writing to a Vec cannot fail)
+            let _ = std::io::Write::write_fmt(&mut self.buffer, format_args!("{n}"));
+        }
+        self.push(&[]);
     }
 
     fn digest(mut self) -> String {

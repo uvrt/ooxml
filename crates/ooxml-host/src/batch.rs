@@ -25,7 +25,7 @@ use ooxml_session::{
 };
 use ooxml_store::{AttemptState, OpTxn, TxnOwner};
 use ooxml_tools::roles::RoleSet;
-use ooxml_tools::{Done, ErrorCode, Failure, OpEffects, Outcome, ToolError, ToolResult, TryCall, WayOut};
+use ooxml_tools::{Done, ErrorCode, Failure, Given, GivenCall, OpEffects, Outcome, ToolError, ToolResult, WayOut};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -329,11 +329,11 @@ impl HostSession {
             Err(refused) => Planned {
                 docs: refused
                     .entry
-                    .map(|entry| ooxml_tools::documents::named(&entry.spec.documents, &refused.given.arguments))
+                    .map(|entry| ooxml_tools::documents::named(&entry.spec.documents, refused.given.arguments()))
                     .unwrap_or_default(),
                 given,
                 tool: refused.tool,
-                arguments: refused.given.arguments.clone(),
+                arguments: refused.given.arguments().clone(),
                 raw,
                 notes: refused.notes,
                 refused: Some(refused.error),
@@ -633,11 +633,7 @@ impl HostSession {
             let Some(entry) = self.host.catalogue.get(&planned.tool) else {
                 continue;
             };
-            let retry = Arc::new(TryCall {
-                tool: planned.tool.clone(),
-                arguments: planned.arguments.clone(),
-                fill: Vec::new(),
-            });
+            let retry = Arc::new(Given::of_map(&planned.tool, &planned.arguments));
             let mut going = Going::new(&planned.tool);
             going.date.clone_from(&run.date);
             let mut result = self.run_format(entry, planned.arguments.clone(), run.caller, &mut going, &retry);
@@ -782,11 +778,7 @@ impl Run<'_> {
         let Some(entry) = host.host.catalogue.get(&planned.tool) else {
             return OpRan::Failed;
         };
-        let retry = Arc::new(TryCall {
-            tool: planned.tool.clone(),
-            arguments: planned.arguments.clone(),
-            fill: Vec::new(),
-        });
+        let retry = Arc::new(Given::of_map(&planned.tool, &planned.arguments));
         let doc = planned.docs.first().cloned().unwrap_or_default();
         let id = DocId::parse(&doc);
         // a document not open, or opened after the batch began
@@ -883,7 +875,7 @@ impl Run<'_> {
         refs: &mut CallRefs,
         datasets: &mut CallDatasets,
         txn: Option<&dyn OpTxn>,
-        retry: &Arc<TryCall>,
+        retry: &Arc<Given>,
     ) -> Result<OpRun, Failed> {
         let host = self.host;
         let mut arguments = planned.arguments.clone();
@@ -985,7 +977,7 @@ impl Run<'_> {
             inner,
             folded,
         }: OpRun,
-        retry: &TryCall,
+        retry: &dyn GivenCall,
     ) -> Result<(), Failed> {
         let mut effects = OpEffects::default();
         effects.take_from(&mut result);
