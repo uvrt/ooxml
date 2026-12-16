@@ -153,6 +153,7 @@ pub(super) fn story_flow(job: &mut StoryJob<'_, '_>, blocks: &Arc<[Block]>, prop
         labels: Labels::Given(&labels),
         faces: job.cx.faces,
         locale: job.cx.locale,
+        decimal: job.cx.decimal,
         tables: job.cx.tables,
         roles: &[],
     };

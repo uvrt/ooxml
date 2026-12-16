@@ -91,7 +91,7 @@ impl PageEngine {
     fn painter_of(&mut self, version: &LaidVersion) -> Option<Painter<'_>> {
         self.generation
             .as_mut()?
-            .painter(version, &self.locale, &self.budgets.held)
+            .painter(version, (&self.locale, self.decimal), &self.budgets.held)
     }
 
     /// The bottom of the lowest line the page draws in a text box of the body's.
@@ -106,7 +106,7 @@ impl PageEngine {
             return None;
         }
         let version = laid.version();
-        let with = (self.glyph_size, self.decimal);
+        let with = self.glyph_size;
         let paint = match laid {
             Laid::Version(v) => self.painted_page(v, page, false)?,
             Laid::Trial(t) => {

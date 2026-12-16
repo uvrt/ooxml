@@ -189,7 +189,7 @@ fn continuation_line(cx: &mut NoteContext<'_, '_>, section: &SectionGeometry) ->
         return Err(Unmeasured::Text("no continuation separator".into()));
     };
     let resolved = cx.model.resolve_paragraph(cx.document, paragraph);
-    let geometry = crate::input::section_geometry(cx.document, &resolved.paragraph, section);
+    let geometry = crate::input::section_geometry(cx.document, &resolved.paragraph, section, cx.decimal);
     let mcx = MeasureContext {
         document: cx.document,
         faces: cx.faces,

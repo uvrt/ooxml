@@ -152,12 +152,14 @@ pub fn estimated_heights(
 }
 
 /// `paragraph` (in section `section`) measured as a placeholder: its estimated lines at the
-/// section's first column's width, none of them holding text.
+/// section's first column's width, none of them holding text (decimal stops lining up
+/// `decimal`).
 pub fn placeholder_measured(
     document: &WordDocument,
     model: &mut Model,
     paragraph: &Paragraph,
     section: &SectionGeometry,
+    decimal: char,
 ) -> MeasuredParagraph {
     let heights = estimated_heights(document, model, paragraph, section.column_width(0));
     let resolved = model.resolve_paragraph(document, paragraph);
@@ -173,7 +175,7 @@ pub fn placeholder_measured(
             pieces: Vec::new(),
             lines: vec![empty; heights.len()],
         }),
-        geometry: Arc::new(section_geometry(document, &resolved.paragraph, section)),
+        geometry: Arc::new(section_geometry(document, &resolved.paragraph, section, decimal)),
         heights,
         page_breaks: Vec::new(),
         column_breaks: Vec::new(),

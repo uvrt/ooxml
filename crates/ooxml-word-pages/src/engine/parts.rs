@@ -39,7 +39,6 @@ pub(super) fn pictures_of(
 pub(super) struct SayWith<'a> {
     pub(super) locale: &'a Locale,
     pub(super) glyph_size: GlyphSize,
-    pub(super) decimal: char,
     /// A part beside the main one changed since the version before.
     pub(super) others_changed: bool,
     /// A notes', header's or footer's part is not the one the model opened before (read
@@ -69,7 +68,6 @@ pub(super) fn say(
         fonts: &generation.fonts,
         drawings,
         glyph_size: with.glyph_size,
-        decimal: with.decimal,
         text_paths: Vec::new(),
     };
     crate::warnings::said(
@@ -93,8 +91,13 @@ pub(super) fn facts_source(previous: Option<&Arc<LaidVersion>>) -> Option<Arc<La
     }
 }
 
-/// A layout engine with no memos, measuring with `fonts`.
-pub(super) fn new_layout(fonts: &DocumentFonts, locale: &Locale, budget: &Arc<dyn CacheBudget>) -> WordLayout {
+/// A layout engine with no memos, measuring with `fonts`, under `locale` with decimal stops
+/// lining up `decimal`.
+pub(super) fn new_layout(
+    fonts: &DocumentFonts,
+    (locale, decimal): (&Locale, char),
+    budget: &Arc<dyn CacheBudget>,
+) -> WordLayout {
     let faces: Arc<dyn ooxml_word_layout::Faces> = Arc::clone(&fonts.glyphs) as Arc<dyn ooxml_word_layout::Faces>;
-    WordLayout::new(faces, Arc::new(WordTables), locale.clone(), budget, KEY)
+    WordLayout::new(faces, Arc::new(WordTables), (locale.clone(), decimal), budget, KEY)
 }

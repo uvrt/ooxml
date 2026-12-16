@@ -42,7 +42,7 @@ pub use drawing::{
 };
 pub use error::TextError;
 pub use fill::{fill_line, LineRules, Placement};
-pub use geometry::{next_tab, Geometry, TabAlign, WordRules};
+pub use geometry::{drawn_width, next_tab, pulled_start, Geometry, TabAlign, TabStop, WordRules};
 pub use glyphs::{Advance, Glyphs, ScriptMetrics};
 pub use input::{
     BreakKind, CharFormat, FaceKey, Hyphenation, Label, LabelAlign, LabelBody, LabelSuffix, Mark, Paragraph, Run,

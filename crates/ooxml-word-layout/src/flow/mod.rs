@@ -276,6 +276,8 @@ pub struct FlowContext<'a> {
     pub faces: &'a dyn Faces,
     /// The locale measures are keyed under.
     pub locale: &'a Locale,
+    /// The decimal separator decimal stops line up.
+    pub decimal: char,
     /// The table layout.
     pub tables: &'a dyn TableLayout,
     /// Per top-level block, what of the notes placed in the flow it is (empty: none is).
@@ -617,6 +619,7 @@ impl<'a, 'm> FlowMaker<'a, 'm> {
             measurer: &mut self.state.measurer,
             faces: self.cx.faces,
             locale: self.cx.locale,
+            decimal: self.cx.decimal,
         };
         let job = TableJob {
             table,
@@ -654,7 +657,7 @@ impl<'a, 'm> FlowMaker<'a, 'm> {
             return found;
         }
         let resolved = self.model.resolve_paragraph(document, paragraph);
-        let text_geometry = section_geometry(document, &resolved.paragraph, &geometry);
+        let text_geometry = section_geometry(document, &resolved.paragraph, &geometry, self.cx.decimal);
         let mcx = MeasureContext {
             document,
             faces: self.cx.faces,

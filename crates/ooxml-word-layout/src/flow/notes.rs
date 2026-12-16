@@ -87,6 +87,7 @@ impl FlowMaker<'_, '_> {
             document: self.cx.document,
             faces: self.cx.faces,
             locale: self.cx.locale,
+            decimal: self.cx.decimal,
             measurer: &mut self.state.measurer,
             model: self.model,
         };
@@ -123,6 +124,7 @@ impl FlowMaker<'_, '_> {
             document: self.cx.document,
             faces: self.cx.faces,
             locale: self.cx.locale,
+            decimal: self.cx.decimal,
             measurer: &mut self.state.measurer,
             model: self.model,
         };
@@ -157,6 +159,7 @@ impl FlowMaker<'_, '_> {
                         document: self.cx.document,
                         faces: self.cx.faces,
                         locale: self.cx.locale,
+                        decimal: self.cx.decimal,
                         measurer: &mut self.state.measurer,
                         model: &mut *self.model,
                     };
@@ -195,6 +198,7 @@ impl FlowMaker<'_, '_> {
             labels: Labels::None,
             faces: self.cx.faces,
             locale: self.cx.locale,
+            decimal: self.cx.decimal,
             tables: self.cx.tables,
             roles: &[],
         };

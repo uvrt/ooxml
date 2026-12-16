@@ -104,7 +104,7 @@ impl Generation {
     /// measured under the old context is not the next version's (the measures are keyed by
     /// content), so it is laid out whole, with fresh memos. Whether there was a version to
     /// lay it out from.
-    fn new_context(&mut self, locale: &Locale, budget: &Arc<dyn CacheBudget>) -> bool {
+    fn new_context(&mut self, locale: (&Locale, char), budget: &Arc<dyn CacheBudget>) -> bool {
         self.context += 1;
         self.contexts.leave();
         if self.last.is_none() {
@@ -592,7 +592,9 @@ impl PageEngine {
         let document = generation.model.project(version, delta)?;
         let opened = generation.opened.replace(package.clone());
         self.stats.open_time += started.elapsed();
-        if generation.model.stats().context_changed && generation.new_context(&self.locale, &self.budgets.held) {
+        if generation.model.stats().context_changed
+            && generation.new_context((&self.locale, self.decimal), &self.budgets.held)
+        {
             cause = Some(context_cause(&self.changed));
         }
         if let Some(why) = support::unsupported(&document) {
@@ -624,7 +626,6 @@ impl PageEngine {
         let with = SayWith {
             locale: &self.locale,
             glyph_size: self.glyph_size,
-            decimal: self.decimal,
             others_changed,
             drawn_changed: notes_or_stories_changed(opened.as_ref(), package),
         };
@@ -698,7 +699,7 @@ impl PageEngine {
         Generation {
             number: self.generations,
             model: Model::new(Arc::clone(&self.budgets.held), KEY),
-            layout: new_layout(&fonts, &self.locale, &self.budgets.held),
+            layout: new_layout(&fonts, (&self.locale, self.decimal), &self.budgets.held),
             fonts,
             last: None,
             laid_from: None,
@@ -754,8 +755,8 @@ impl PageEngine {
         let painter = self
             .generation
             .as_mut()?
-            .painter(version, &self.locale, &self.budgets.held)?;
-        let with = (self.glyph_size, self.decimal);
+            .painter(version, (&self.locale, self.decimal), &self.budgets.held)?;
+        let with = self.glyph_size;
         let paint = Arc::new(paint_laid(painter, &version.layout, version, page, with)?);
         self.stats.pages_painted += 1;
         if keep {
@@ -778,7 +779,7 @@ impl PageEngine {
         let painter = self
             .generation
             .as_mut()?
-            .painter(version, &self.locale, &self.budgets.held)?;
+            .painter(version, (&self.locale, self.decimal), &self.budgets.held)?;
         let parts = painter.layout.page_parts(painter.model, &version.layout, page);
         Some(ooxml_word_layout::facts::story_line_facts(&parts))
     }
@@ -925,13 +926,13 @@ impl PageEngine {
 
 /// Page `page` of `layout` (`version`'s, or a trial's laid out from it) painted, its text
 /// boxes laid out and painted: with `version`'s faces, pictures and drawings, by
-/// `version`'s `painter`, its glyph size and decimal sign `with`.
+/// `version`'s `painter`, at glyph size `glyph_size`.
 fn paint_laid(
     painter: Painter<'_>,
     layout: &DocumentLayout,
     version: &LaidVersion,
     page: usize,
-    (glyph_size, decimal): (GlyphSize, char),
+    glyph_size: GlyphSize,
 ) -> Option<PagePaint> {
     let Painter { model, layout: stories } = painter;
     let parts = stories.page_parts(model, layout, page);
@@ -939,7 +940,6 @@ fn paint_laid(
         faces: version.glyphs.as_ref(),
         names: version.names.as_ref(),
         glyph_size,
-        decimal,
     };
     let mut paint = paint_page(layout, model, page, &parts, &cx)?;
     if let Some(drawings) = &version.drawings {

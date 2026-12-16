@@ -185,6 +185,8 @@ pub struct Breaker<'a> {
     pub faces: &'a dyn Faces,
     /// The locale.
     pub locale: &'a Locale,
+    /// The decimal separator decimal stops line up.
+    pub decimal: char,
 }
 
 impl Breaker<'_> {
@@ -201,7 +203,12 @@ impl Breaker<'_> {
     ) -> Vec<(Line, LineExtra)> {
         match (width, source.first_column) {
             (Some(width), Some(_)) => {
-                let geometry = Arc::new(crate::input::geometry(self.document, &source.resolved.paragraph, width));
+                let geometry = Arc::new(crate::input::geometry(
+                    self.document,
+                    &source.resolved.paragraph,
+                    width,
+                    self.decimal,
+                ));
                 break_from(pieces, start, &geometry, first, source.columns, None)
                     .into_iter()
                     .map(|line| {

@@ -78,7 +78,7 @@ impl Contexts {
     fn past(
         &mut self,
         version: &LaidVersion,
-        (fonts, locale, budget): (&DocumentFonts, &Locale, &Arc<dyn CacheBudget>),
+        (fonts, locale, budget): (&DocumentFonts, (&Locale, char), &Arc<dyn CacheBudget>),
     ) -> Option<Painter<'_>> {
         self.sweep();
         if !self.past.iter().any(|past| past.context == version.context) {
@@ -104,7 +104,7 @@ impl Generation {
     pub(super) fn painter(
         &mut self,
         version: &LaidVersion,
-        locale: &Locale,
+        locale: (&Locale, char),
         budget: &Arc<dyn CacheBudget>,
     ) -> Option<Painter<'_>> {
         if version.generation != self.number {

@@ -114,6 +114,8 @@ pub struct CellJob<'a> {
     pub faces: &'a dyn Faces,
     /// The locale.
     pub locale: &'a Locale,
+    /// The decimal separator decimal stops line up.
+    pub decimal: char,
     /// The cell.
     pub cell: &'a ResolvedCell,
     /// Where its text goes across.
@@ -407,6 +409,7 @@ fn lay_around(job: &CellJob<'_>, entries: &mut [CellBlock], k: usize, around: &A
         document: job.document,
         faces: job.faces,
         locale: job.locale,
+        decimal: job.decimal,
     };
     let column = column_of(job);
     let mut number = 0;

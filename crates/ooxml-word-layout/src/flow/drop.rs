@@ -110,7 +110,7 @@ impl FlowMaker<'_, '_> {
         let block = self.firsts.get(body).copied().unwrap_or(0);
         let pp = self.props_of_block(block)?;
         let geometry = self.cx.sections.get(section)?;
-        let at = crate::input::section_geometry(self.cx.document, &pp, geometry);
+        let at = crate::input::section_geometry(self.cx.document, &pp, geometry, self.cx.decimal);
         let q = |u: ooxml_text::Units| {
             let (n, d) = u.parts();
             Q::new(n, d)

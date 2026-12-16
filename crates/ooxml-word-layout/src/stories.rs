@@ -69,6 +69,8 @@ pub struct StoryContext<'a> {
     pub faces: &'a dyn Faces,
     /// The locale.
     pub locale: &'a Locale,
+    /// The decimal separator decimal stops line up.
+    pub decimal: char,
     /// The table layout.
     pub tables: &'a dyn TableLayout,
 }
@@ -250,6 +252,7 @@ pub fn story_flow(
         labels: Labels::Given(&labels),
         faces: cx.faces,
         locale: cx.locale,
+        decimal: cx.decimal,
         tables: cx.tables,
         roles: &[],
     };

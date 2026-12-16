@@ -279,8 +279,8 @@ fn units(value: i64) -> Units {
 }
 
 /// Where the paragraph's lines start and end in a column `width` twips wide
-/// (`linebreak.geometry`).
-pub fn geometry(document: &WordDocument, pp: &Props, width: i64) -> Geometry {
+/// (`linebreak.geometry`), its decimal stops lining up `decimal`.
+pub fn geometry(document: &WordDocument, pp: &Props, width: i64, decimal: char) -> Geometry {
     let left = int(pp, "ind.left").unwrap_or(0);
     let right = int(pp, "ind.right").unwrap_or(0);
     let first = int(pp, "ind.firstLine").unwrap_or(0);
@@ -326,10 +326,12 @@ pub fn geometry(document: &WordDocument, pp: &Props, width: i64) -> Geometry {
         hyphen_next: hyphen.next,
         hyphen_gap: hyphen.gap,
         hyphen_limit: hyphen.limit,
+        decimal,
+        stops_held_at_edge: rules.mode15(),
     }
 }
 
 /// [`geometry`] in its section's first column.
-pub fn section_geometry(document: &WordDocument, pp: &Props, section: &SectionGeometry) -> Geometry {
-    geometry(document, pp, section.column_width(0))
+pub fn section_geometry(document: &WordDocument, pp: &Props, section: &SectionGeometry, decimal: char) -> Geometry {
+    geometry(document, pp, section.column_width(0), decimal)
 }

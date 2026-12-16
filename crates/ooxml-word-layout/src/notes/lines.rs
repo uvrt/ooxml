@@ -62,6 +62,8 @@ pub struct NoteContext<'a, 'm> {
     pub faces: &'a dyn Faces,
     /// The locale measures are keyed under.
     pub locale: &'a Locale,
+    /// The decimal separator decimal stops line up.
+    pub decimal: char,
     /// The text engine's measures.
     pub measurer: &'m mut Measurer,
     /// The model.
@@ -107,7 +109,7 @@ pub fn note_lines(
             Some(w) => (w, false),
             None => (width.section.column_width(0), width.section.multi_column()),
         };
-        let lines_at = geometry(cx.document, &pp, column_width);
+        let lines_at = geometry(cx.document, &pp, column_width, cx.decimal);
         let mcx = MeasureContext {
             document: cx.document,
             faces: cx.faces,

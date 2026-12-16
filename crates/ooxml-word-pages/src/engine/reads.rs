@@ -98,17 +98,16 @@ impl PageEngine {
     /// Page `page` of `version`'s stories (its header, footer and footnotes) painted on
     /// their own, their text boxes too, as a check reads them.
     fn stories_read(&mut self, version: &LaidVersion, page: usize) -> Option<PageRead> {
-        let (glyph_size, decimal) = (self.glyph_size, self.decimal);
+        let glyph_size = self.glyph_size;
         let Painter { model, layout: stories } =
             self.generation
                 .as_mut()?
-                .painter(version, &self.locale, &self.budgets.held)?;
+                .painter(version, (&self.locale, self.decimal), &self.budgets.held)?;
         let parts = stories.page_parts(model, &version.layout, page);
         let cx = PaintContext {
             faces: version.glyphs.as_ref(),
             names: version.names.as_ref(),
             glyph_size,
-            decimal,
         };
         let mut paint = paint_stories(&version.layout, model, page, &parts, &cx)?;
         if let Some(drawings) = &version.drawings {
@@ -132,7 +131,7 @@ impl PageEngine {
         let painter = self
             .generation
             .as_mut()?
-            .painter(version, &self.locale, &self.budgets.held)?;
+            .painter(version, (&self.locale, self.decimal), &self.budgets.held)?;
         Some(painter.model.resolve_table(&version.layout.document, table))
     }
 
@@ -155,7 +154,7 @@ impl PageEngine {
         let painter = self
             .generation
             .as_mut()?
-            .painter(version, &self.locale, &self.budgets.held)?;
+            .painter(version, (&self.locale, self.decimal), &self.budgets.held)?;
         let made: Arc<[PageContext]> =
             crate::page_context::page_contexts(&version.layout, painter.model, &self.locale, KEY).into();
         Some(Arc::clone(version.unpainted.contexts.get_or_init(|| made)))

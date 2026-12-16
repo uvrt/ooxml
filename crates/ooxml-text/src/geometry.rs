@@ -1,11 +1,21 @@
 //! Owns: where a paragraph's lines start and end and where its tabs go ([`Geometry`],
-//! [`next_tab`]), and Word's compatibility rules for them as data ([`WordRules`]): the
-//! justified squeeze of mode 15, the hyphenation zone and mode 15's own threshold, the
-//! application's default tab stop and zone (docx2svg's `linebreak.Geometry`, `next_tab`,
-//! `hyphen_rules`).
+//! [`next_tab`], [`pulled_start`]), and Word's compatibility rules for them as data
+//! ([`WordRules`]): the justified squeeze of mode 15, the hyphenation zone and mode 15's own
+//! threshold, the application's default tab stop and zone (docx2svg's `linebreak.Geometry`,
+//! `next_tab`, `hyphen_rules`).
+//!
+//! Tabs as Word places them (measured, lane p5-w11: `tab_stops_probe.py`): a tab goes to the
+//! first stop past the pen -- a custom stop at the hanging indent's position before the
+//! hanging stop. The text after a right, centre or decimal stop ends at, centres on or puts
+//! its decimal separator at the stop, never starting left of the tab, and the pen stays
+//! where that text ends: the next tab is looked up from there. In mode 15 a stop past the
+//! right edge is held at it: a right, centre or decimal one is a right stop at the edge
+//! (another tab after it on the line takes its text, it adding nothing), a left one ends
+//! the line after the tab. Below mode 15 such stops are honoured past the edge.
 //!
 //! Must not: read paragraph properties (a caller resolves indents, stops and settings).
 
+use crate::pieces::{Piece, PieceKind};
 use crate::units::{twips, Units};
 
 /// A tab stop's alignment, ordered as their names compare (docx2svg takes the first stop
@@ -77,36 +87,128 @@ pub struct Geometry {
     pub hyphen_gap: Option<Units>,
     /// `w:consecutiveHyphenLimit` (0: none).
     pub hyphen_limit: u32,
+    /// The decimal separator a decimal stop lines up.
+    pub decimal: char,
+    /// Mode 15: a stop past the right edge is held at it ([`TabStop::held`]).
+    pub stops_held_at_edge: bool,
 }
 
-/// The stop a tab at `x` jumps to, its alignment, and whether it is a default stop.
-pub fn next_tab(x: Units, geometry: &Geometry, first_line: bool) -> (Units, TabAlign, bool) {
+/// Where a tab goes ([`next_tab`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TabStop {
+    /// The stop's position.
+    pub at: Units,
+    /// Its alignment.
+    pub align: TabAlign,
+    /// A default stop.
+    pub default: bool,
+    /// A custom stop past the right edge held at it (mode 15): a right, centre or decimal
+    /// one is a right stop at the edge; a left one ends the line after the tab.
+    pub held: bool,
+}
+
+impl TabStop {
+    /// A left stop past the right edge held there: the line ends after the tab.
+    pub fn ends_line(&self) -> bool {
+        self.held && !self.align.pulls_back()
+    }
+}
+
+/// The stop a tab at `x` goes to: the first custom stop past it, the hanging indent's own
+/// stop on the first line where that comes first (a custom stop at the same position wins),
+/// else the next default stop past both.
+pub fn next_tab(x: Units, geometry: &Geometry, first_line: bool) -> TabStop {
     let origin = geometry.tab_origin;
     let mut best: Option<(Units, TabAlign)> = None;
-    let mut consider = |candidate: (Units, TabAlign)| {
-        if best.is_none_or(|b| candidate < b) {
-            best = Some(candidate);
-        }
-    };
     for &(position, align) in &geometry.tabs {
-        if position + origin > x {
-            consider((position + origin, align));
+        let candidate = (position + origin, align);
+        if candidate.0 > x && best.is_none_or(|b| candidate < b) {
+            best = Some(candidate);
         }
     }
     if first_line {
         if let Some(stop) = geometry.hanging_stop.filter(|s| *s > x) {
-            consider((stop, TabAlign::Left));
+            if best.is_none_or(|b| stop < b.0) {
+                best = Some((stop, TabAlign::Left));
+            }
         }
     }
-    if let Some((stop, align)) = best {
-        return (stop, align, false);
+    if let Some((at, align)) = best {
+        if geometry.stops_held_at_edge && at > geometry.right {
+            let align = if align.pulls_back() { TabAlign::Right } else { align };
+            return TabStop {
+                at: if align.pulls_back() { geometry.right } else { at },
+                align,
+                default: false,
+                held: true,
+            };
+        }
+        return TabStop {
+            at,
+            align,
+            default: false,
+            held: false,
+        };
     }
     let last = geometry.tabs.iter().map(|t| t.0).max().unwrap_or(Units::ZERO) + origin;
     let base = if x > last { x } else { last };
     let step = geometry.default_tab;
     let steps = (base - origin).checked_div(step).map_or(0, Units::floor) + 1;
-    let stop = step.scale(steps, 1).unwrap_or(step) + origin;
-    (stop, TabAlign::Left, true)
+    TabStop {
+        at: step.scale(steps, 1).unwrap_or(step) + origin,
+        align: TabAlign::Left,
+        default: true,
+        held: false,
+    }
+}
+
+fn is(items: &[Piece], k: usize, kind: PieceKind) -> bool {
+    items.get(k).is_some_and(|p| p.kind == kind)
+}
+
+/// The width of the pieces `start..end` as drawn: each one's advance and kern pair, tabs,
+/// breaks and soft hyphens left out.
+pub fn drawn_width(items: &[Piece], start: usize, end: usize) -> Units {
+    let mut total = Units::ZERO;
+    for piece in items.get(start..end).unwrap_or_default() {
+        if !matches!(piece.kind, PieceKind::Tab | PieceKind::Break | PieceKind::SoftHyphen) {
+            total += piece.width() + piece.kern_next();
+        }
+    }
+    total
+}
+
+/// Where the text after the pulling tab at piece `tab` (at pen `x`, going to `stop`) starts
+/// on a line ending at piece `end`: its text up to the next tab (spaces and breaks at its
+/// end left out) ending at, centred on or with its decimal separator at the stop, never left
+/// of the pen; a held stop followed by another tab on the line adds nothing.
+pub fn pulled_start(items: &[Piece], tab: usize, end: usize, x: Units, stop: &TabStop, decimal: char) -> Units {
+    let next = (tab + 1..end).find(|&k| is(items, k, PieceKind::Tab));
+    if stop.held && next.is_some() {
+        return x;
+    }
+    let mut content_end = next.unwrap_or(end);
+    while content_end > tab + 1
+        && (is(items, content_end - 1, PieceKind::Space) || is(items, content_end - 1, PieceKind::Break))
+    {
+        content_end -= 1;
+    }
+    let start = match stop.align {
+        TabAlign::Decimal => {
+            let point = (tab + 1..content_end)
+                .find(|&k| items.get(k).is_some_and(|p| p.ch == decimal))
+                .unwrap_or(content_end);
+            stop.at - drawn_width(items, tab + 1, point)
+        }
+        TabAlign::Right => stop.at - drawn_width(items, tab + 1, content_end),
+        _ => {
+            stop.at
+                - drawn_width(items, tab + 1, content_end)
+                    .scale(1, 2)
+                    .unwrap_or(Units::ZERO)
+        }
+    };
+    x.max(start)
 }
 
 /// Word's compatibility rules for lines, as data (docx2svg's measured constants).
@@ -193,6 +295,17 @@ mod tests {
             hyphen_next: false,
             hyphen_gap: None,
             hyphen_limit: 0,
+            decimal: '.',
+            stops_held_at_edge: true,
+        }
+    }
+
+    fn stop(at: i64, align: TabAlign, default: bool, held: bool) -> TabStop {
+        TabStop {
+            at: Units::int(at),
+            align,
+            default,
+            held,
         }
     }
 
@@ -204,25 +317,52 @@ mod tests {
         ]);
         assert_eq!(
             next_tab(Units::int(100), &g, true),
-            (Units::int(500), TabAlign::Left, false)
+            stop(500, TabAlign::Left, false, false)
         );
         assert_eq!(
             next_tab(Units::int(600), &g, true),
-            (Units::int(700), TabAlign::Center, false)
+            stop(700, TabAlign::Center, false, false)
         );
         assert_eq!(
             next_tab(Units::int(700), &g, false),
-            (Units::int(1000), TabAlign::Left, true)
+            stop(1000, TabAlign::Left, true, false)
         );
         assert_eq!(
             next_tab(Units::int(2500), &g, false),
-            (Units::int(3000), TabAlign::Left, true)
+            stop(3000, TabAlign::Left, true, false)
+        );
+        // A custom stop at the hanging indent's position wins over the hanging stop.
+        let at = geometry(vec![(Units::int(500), TabAlign::Right)]);
+        assert_eq!(
+            next_tab(Units::int(100), &at, true),
+            stop(500, TabAlign::Right, false, false)
         );
         let rules = WordRules { compatibility_mode: 15 };
         assert_eq!(rules.hyphenation(None, 0, false).gap, Units::ratio(3515 * 4096, 200));
         assert_eq!(
             WordRules { compatibility_mode: 14 }.hyphenation(None, 2, false).zone,
             Some(twips(425))
+        );
+    }
+
+    #[test]
+    fn stops_past_the_edge() {
+        let mut g = geometry(vec![(Units::int(200_000), TabAlign::Center)]);
+        // Mode 15: held at the edge, a right stop there.
+        assert_eq!(
+            next_tab(Units::int(600), &g, false),
+            stop(100_000, TabAlign::Right, false, true)
+        );
+        g.tabs = vec![(Units::int(200_000), TabAlign::Left)];
+        let left = next_tab(Units::int(600), &g, false);
+        assert_eq!(left, stop(200_000, TabAlign::Left, false, true));
+        assert!(left.ends_line());
+        // Below mode 15: honoured past the edge.
+        g.stops_held_at_edge = false;
+        g.tabs = vec![(Units::int(200_000), TabAlign::Right)];
+        assert_eq!(
+            next_tab(Units::int(600), &g, false),
+            stop(200_000, TabAlign::Right, false, false)
         );
     }
 }
