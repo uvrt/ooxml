@@ -222,11 +222,20 @@ pub fn fixed6_trimmed(value: f64) -> String {
 /// as an integer (`3`, never `-0`), anything else as Python's `repr` of the float.
 #[must_use]
 pub fn number_text(number: f64) -> String {
+    let mut out = String::with_capacity(24);
+    write_number_text(&mut out, number);
+    out
+}
+
+/// [`number_text`] written at the end of `out` (a sheet's writer writes every cell's).
+#[allow(clippy::cast_possible_truncation)] // whole and below 10^15: exact as an i64
+pub fn write_number_text(out: &mut String, number: f64) {
     if number.fract() == 0.0 && number.abs() < 1e15 {
-        // whole and below 10^15: exact as an integer; `+ 0.0` turns -0 into 0
-        return format!("{:.0}", number + 0.0);
+        // whole and below 10^15: exact as an integer (-0 is 0 as an integer)
+        let _ = write!(out, "{}", number as i64);
+        return;
     }
-    repr_float(number)
+    write_repr_float(out, number);
 }
 
 /// Python's `repr` of a list, its items already written (`[1, 2]`, `['a', 'b']`).
@@ -363,6 +372,46 @@ pub fn fixed(value: f64, digits: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn number_text_writes_whole_numbers_as_the_exact_format_does() {
+        let mut seed: u64 = 7;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let mut checked = vec![
+            0.0,
+            -0.0,
+            1.0,
+            -1.0,
+            999_999_999_999_999.0,
+            -999_999_999_999_999.0,
+            1e15,
+            1e15 - 1.0,
+        ];
+        for _ in 0..200_000 {
+            let bits = next();
+            let magnitude =
+                f64::from(u32::try_from(bits >> 40).unwrap_or(0)) * 10f64.powi(i32::try_from(bits % 12).unwrap_or(0));
+            checked.push(if bits & 1 == 1 {
+                -magnitude.trunc()
+            } else {
+                magnitude.trunc()
+            });
+            checked.push(f64::from_bits(bits));
+        }
+        for number in checked {
+            let before = if number.fract() == 0.0 && number.abs() < 1e15 {
+                format!("{:.0}", number + 0.0)
+            } else {
+                super::repr_float(number)
+            };
+            assert_eq!(super::number_text(number), before, "{number:e}");
+        }
+    }
+
     use super::{repr_float, repr_str, round2, PyNumber};
 
     /// repr_float as it was written before phase 5 A3 made it write in place: the reference.

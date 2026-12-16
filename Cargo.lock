@@ -1243,6 +1243,7 @@ dependencies = [
 name = "ooxml-sheets"
 version = "0.1.0"
 dependencies = [
+ "foldhash",
  "getrandom",
  "num-bigint 0.4.8",
  "num-integer",

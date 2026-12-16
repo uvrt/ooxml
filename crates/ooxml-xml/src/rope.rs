@@ -104,6 +104,10 @@ fn balanced<T>(items: Vec<T>, max: usize, make: impl Fn(Vec<T>) -> Chunk) -> Vec
         return Vec::new();
     }
     let groups = items.len().div_ceil(max);
+    if groups == 1 {
+        // (one group: the items as they are, not collected again)
+        return vec![make(items)];
+    }
     let (base, extra) = (items.len() / groups, items.len() % groups);
     let mut out = Vec::with_capacity(groups);
     let mut rest = items.into_iter();
@@ -212,7 +216,16 @@ fn splice_branch(b: &Branch, range: Range<usize>, with: &mut Option<Vec<Node>>) 
 impl Children {
     /// Children from a list of nodes.
     pub fn from_vec(nodes: Vec<Node>) -> Children {
+        if nodes.len() <= LEAF_MAX {
+            // one leaf, what the levels below make of so few
+            return Children(Chunk::leaf(nodes));
+        }
         Children(root_of(leaves(nodes)))
+    }
+
+    /// One child (held inline: no allocation).
+    pub fn one(node: Node) -> Children {
+        Children(Chunk::One(node))
     }
 
     /// Children taken from `kids[start..]` (one allocation for a narrow element).
@@ -452,6 +465,24 @@ mod tests {
         assert_eq!(a.changed_span(&d), Some((150, 153, 150)));
         let e = b.splice(100..101, vec![el(1003)]).unwrap();
         assert_eq!(a.changed_span(&e), Some((5, 101, 101)));
+    }
+
+    #[test]
+    fn a_narrow_list_is_one_leaf_as_the_levels_make_it() {
+        for n in [0, 1, 2, 63, 64, 65, 200, 2100] {
+            let nodes: Vec<Node> = (0..n).map(text).collect();
+            let fast = Children::from_vec(nodes.clone());
+            let levels = Children(root_of(leaves(nodes)));
+            assert_eq!(values(&fast), values(&levels), "{n}");
+            assert_eq!(fast.height(), levels.height(), "{n}");
+            assert_eq!(
+                fast.as_slice().map(<[Node]>::len),
+                levels.as_slice().map(<[Node]>::len),
+                "{n}"
+            );
+        }
+        assert_eq!(values(&Children::one(text(7))), ["7"]);
+        assert!(matches!(Children::one(text(7)).0, Chunk::One(_)));
     }
 
     fn values(c: &Children) -> Vec<String> {

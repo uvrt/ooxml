@@ -44,6 +44,7 @@ pub use forms::{
     Address, Column, DatasetAddress, InvalidForm, Kind, RangeAddress, RefAddress, Row, Selection, SheetRef, Span,
     TableAddress, TableBase, WHOLE_GRID,
 };
+pub(crate) use grid::push_column_letters;
 pub use grid::{
     column_index, column_letters, parse_formula, AddressError, Area, Cell, SheetRange, MAX_COLUMN, MAX_ROW,
 };

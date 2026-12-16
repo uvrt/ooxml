@@ -38,6 +38,8 @@ const SHARED_STYLES: usize = 1024;
 
 /// What the writer shares between the elements it makes: immutable once made (a
 /// [`LazyLock`], read without a lock by every thread; only the reference counts change).
+/// The parser shares small identical subtrees the same way, so no reader takes an element's
+/// identity for its place.
 struct Shared {
     /// Each of [`ELEMENTS`]: its name in SpreadsheetML's namespace, and its head without
     /// attributes.
@@ -46,10 +48,13 @@ struct Shared {
     attributes: Vec<Name>,
     /// Each of [`VALUES`], then `0`..[`SHARED_STYLES`].
     values: Vec<Atom>,
+    /// `<v>n</v>` without a prefix for each `n` in `0`..[`SHARED_STYLES`]: a cell's value of
+    /// a boolean, a small number or a shared string's small index.
+    small_values: Vec<Arc<Element>>,
 }
 
-static SHARED: LazyLock<Shared> = LazyLock::new(|| Shared {
-    elements: ELEMENTS
+static SHARED: LazyLock<Shared> = LazyLock::new(|| {
+    let elements: Vec<(Name, Arc<Head>)> = ELEMENTS
         .iter()
         .map(|local| {
             let name = Arc::new(QName::new(None, local, Some(SML_NS)));
@@ -60,16 +65,38 @@ static SHARED: LazyLock<Shared> = LazyLock::new(|| Shared {
             });
             (name, head)
         })
-        .collect(),
-    attributes: ATTRIBUTES
-        .iter()
-        .map(|local| Arc::new(QName::new(None, local, None)))
-        .collect(),
-    values: VALUES
+        .collect();
+    let values: Vec<Atom> = VALUES
         .iter()
         .map(|v| Atom::from(*v))
         .chain((0..SHARED_STYLES).map(|n| Atom::from(n.to_string())))
-        .collect(),
+        .collect();
+    let v_head = ELEMENTS
+        .iter()
+        .position(|known| *known == "v")
+        .and_then(|at| elements.get(at))
+        .map(|(_, head)| Arc::clone(head));
+    let small_values = v_head
+        .map(|head| {
+            values
+                .iter()
+                .skip(VALUES.len())
+                .map(|text| {
+                    let text = Node::Text(Arc::clone(text));
+                    Arc::new(Element::from_head(Arc::clone(&head), Children::one(text)))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Shared {
+        elements,
+        attributes: ATTRIBUTES
+            .iter()
+            .map(|local| Arc::new(QName::new(None, local, None)))
+            .collect(),
+        values,
+        small_values,
+    }
 });
 
 /// SpreadsheetML's element `local` named with `prefix`, and its shared head without
@@ -99,15 +126,7 @@ fn attribute_name(local: &str) -> Name {
 /// `value` as an atom, shared where it is one of [`VALUES`] or a small index.
 fn value_atom(value: &str) -> Atom {
     // an index as written (no sign, no leading zero), so the shared atom is its text
-    let index = || {
-        let digits = !value.is_empty() && value.len() <= 4 && value.bytes().all(|b| b.is_ascii_digit());
-        let canonical = value == "0" || !value.starts_with('0');
-        (digits && canonical)
-            .then(|| value.parse::<usize>().ok())
-            .flatten()
-            .filter(|n| *n < SHARED_STYLES)
-            .map(|n| VALUES.len() + n)
-    };
+    let index = || small_index(value).map(|n| VALUES.len() + n);
     let known = VALUES.iter().position(|known| *known == value).or_else(index);
     known
         .and_then(|at| SHARED.values.get(at))
@@ -208,11 +227,7 @@ pub(crate) fn append_child(parent: &Element, child: Element) -> Element {
 /// A new SpreadsheetML element `local`, named with the prefix `parent` uses for the
 /// namespace (an element lxml makes and then places takes the declaration in scope).
 pub(crate) fn element(parent: &Element, local: &str, attributes: &[(&str, &str)], children: Vec<Node>) -> Element {
-    let prefix = parent
-        .name()
-        .prefix()
-        .filter(|_| parent.name().namespace() == Some(SML_NS));
-    let (name, bare) = element_name(prefix, local);
+    let (name, bare) = element_name(sml_prefix(parent), local);
     if let (Some(head), true) = (bare, attributes.is_empty()) {
         return Element::from_head(head, Children::from_vec(children));
     }
@@ -224,6 +239,115 @@ pub(crate) fn element(parent: &Element, local: &str, attributes: &[(&str, &str)]
         })
         .collect();
     Element::new(name, Vec::new(), attributes, children)
+}
+
+/// The prefix `parent` uses for SpreadsheetML's namespace, which a new child takes.
+fn sml_prefix(parent: &Element) -> Option<&str> {
+    parent
+        .name()
+        .prefix()
+        .filter(|_| parent.name().namespace() == Some(SML_NS))
+}
+
+/// A cell's `t`.
+pub(crate) enum CellType {
+    /// None: a number, or a format alone.
+    Number,
+    /// `b`.
+    Bool,
+    /// `s`.
+    Shared,
+    /// `inlineStr`.
+    Inline,
+}
+
+/// A new cell `c` under `row`, as [`element`] makes it with the attributes `r` (`reference`),
+/// then `s` where `style` is not 0, then `t` where `kind` has one, and `content` its
+/// children: built at once, the names and the short values shared (phase 5 A3, a cell of a
+/// row written whole).
+pub(crate) fn new_cell_element(
+    row: &Element,
+    reference: &str,
+    style: u32,
+    kind: &CellType,
+    content: Children,
+) -> Element {
+    let (name, _) = element_name(sml_prefix(row), "c");
+    let shared = &*SHARED;
+    let named = |local: &str| {
+        ATTRIBUTES
+            .iter()
+            .position(|known| *known == local)
+            .and_then(|at| shared.attributes.get(at))
+            .map_or_else(|| Arc::new(QName::new(None, local, None)), Arc::clone)
+    };
+    let t = match kind {
+        CellType::Number => None,
+        CellType::Bool => Some("b"),
+        CellType::Shared => Some("s"),
+        CellType::Inline => Some("inlineStr"),
+    };
+    // sized exactly, so the list becomes the head's without being copied
+    let mut attributes = Vec::with_capacity(1 + usize::from(style != 0) + usize::from(t.is_some()));
+    attributes.push(Attribute {
+        name: named("r"),
+        value: Atom::from(reference),
+    });
+    if style != 0 {
+        attributes.push(Attribute {
+            name: named("s"),
+            value: index_atom(style),
+        });
+    }
+    if let Some(t) = t {
+        attributes.push(Attribute {
+            name: named("t"),
+            value: value_atom(t),
+        });
+    }
+    let head = Head {
+        name,
+        namespaces: Box::default(),
+        attributes: attributes.into(),
+    };
+    Element::from_head(Arc::new(head), content)
+}
+
+/// The number `n` as an attribute value: shared where it is a small index.
+fn index_atom(n: u32) -> Atom {
+    usize::try_from(n)
+        .ok()
+        .filter(|n| *n < SHARED_STYLES)
+        .and_then(|n| SHARED.values.get(VALUES.len() + n))
+        .map_or_else(|| Atom::from(n.to_string()), Arc::clone)
+}
+
+/// A new value `v` under `row` holding `text`, as [`element`] makes it: shared where it is
+/// unprefixed and `text` a small index as written (`0`..`1023`).
+pub(crate) fn value_element(row: &Element, text: &str) -> Arc<Element> {
+    let prefix = sml_prefix(row);
+    if prefix.is_none() {
+        if let Some(found) = small_index(text).and_then(|n| SHARED.small_values.get(n)) {
+            return Arc::clone(found);
+        }
+    }
+    let (name, bare) = element_name(prefix, "v");
+    let text = Node::Text(Atom::from(text));
+    Arc::new(match bare {
+        Some(head) => Element::from_head(head, Children::one(text)),
+        None => Element::new(name, Vec::new(), Vec::new(), vec![text]),
+    })
+}
+
+/// `value` as a small index (`0`..[`SHARED_STYLES`]) where it is one as written: digits, no
+/// sign, no leading zero.
+fn small_index(value: &str) -> Option<usize> {
+    let digits = !value.is_empty() && value.len() <= 4 && value.bytes().all(|b| b.is_ascii_digit());
+    let canonical = value == "0" || !value.starts_with('0');
+    (digits && canonical)
+        .then(|| value.parse::<usize>().ok())
+        .flatten()
+        .filter(|n| *n < SHARED_STYLES)
 }
 
 /// A text `t` under `parent`, holding `text`: `xml:space="preserve"` where Python's
