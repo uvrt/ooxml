@@ -281,7 +281,14 @@ pub(crate) fn new_cell_element(
             .and_then(|at| shared.attributes.get(at))
             .map_or_else(|| Arc::new(QName::new(None, local, None)), Arc::clone)
     };
-    let mut attributes = Vec::with_capacity(3);
+    let t = match kind {
+        CellType::Number => None,
+        CellType::Bool => Some("b"),
+        CellType::Shared => Some("s"),
+        CellType::Inline => Some("inlineStr"),
+    };
+    // sized exactly, so the list becomes the head's without being copied
+    let mut attributes = Vec::with_capacity(1 + usize::from(style != 0) + usize::from(t.is_some()));
     attributes.push(Attribute {
         name: named("r"),
         value: Atom::from(reference),
@@ -292,12 +299,6 @@ pub(crate) fn new_cell_element(
             value: index_atom(style),
         });
     }
-    let t = match kind {
-        CellType::Number => None,
-        CellType::Bool => Some("b"),
-        CellType::Shared => Some("s"),
-        CellType::Inline => Some("inlineStr"),
-    };
     if let Some(t) = t {
         attributes.push(Attribute {
             name: named("t"),
