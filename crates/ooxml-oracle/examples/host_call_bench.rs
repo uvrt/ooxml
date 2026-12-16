@@ -13,6 +13,7 @@
 //! - `appends`: 100 calls of 500 rows each appended (`at` `t:Orders`) to a made-up table of 4
 //!   columns with a totals row and a calculated column the rows leave blank (phase 5, A2; as
 //!   E5-4c timed it);
+//! - `set-cells`: 20 `xlsx_set_cells` calls of 5,000 cells each (phase 5, A3f);
 //! - `setup`: the documents and the rows only, for the cost of the rest to be told apart.
 //!
 //! Prints one JSON line: the case, its calls, wall seconds. CPU time is the caller's to take
@@ -325,6 +326,25 @@ fn order_lines(k: usize, count: usize) -> Vec<Value> {
         .collect()
 }
 
+/// The `set-cells` case's call `k`: 5,000 made-up cells, 625 rows of 8 from row
+/// `625 * k + 1`, a number, a text and a date among them.
+fn set_cells_call(doc: &str, k: usize) -> String {
+    let cells: Vec<Value> = (0..5_000)
+        .map(|n| {
+            let row = 625 * k + n / 8 + 1;
+            let column = char::from(b'A' + u8::try_from(n % 8).unwrap());
+            let address = format!("Sheet1!{column}{row}");
+            match n % 4 {
+                0 => json!({"address": address, "number": n}),
+                1 => json!({"address": address, "text": format!("Item {k}-{n}")}),
+                2 => json!({"address": address, "number": f64::from(u32::try_from(n % 977).unwrap()) / 8.0}),
+                _ => json!({"address": address, "date": "2026-03-14"}),
+            }
+        })
+        .collect();
+    json!({"doc": doc, "cells": cells}).to_string()
+}
+
 fn small(s: &HostSession, kind: &str) -> usize {
     let doc = new_document(s, kind);
     let mut calls = 0;
@@ -415,6 +435,16 @@ fn main() {
                 }
             }
             eprintln!("appends: {:.3} s", begun.elapsed().as_secs_f64());
+        }
+        "set-cells" => {
+            let doc = new_document(&s, "xlsx");
+            let texts: Vec<String> = (0..20).map(|k| set_cells_call(&doc, k)).collect();
+            let begun = Instant::now();
+            for text in &texts {
+                call(&s, "xlsx_set_cells", text);
+                calls += 1;
+            }
+            eprintln!("set_cells: {:.3} s", begun.elapsed().as_secs_f64());
         }
         "read-large" => {
             let doc = new_document(&s, "xlsx");

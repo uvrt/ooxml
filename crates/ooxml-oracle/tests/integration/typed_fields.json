@@ -5650,5 +5650,2307 @@
         }
       }
     }
+  },
+  {
+    "tool": "xlsx_set_cells",
+    "text": "{\"doc\":\"d1\",\"cells\":[{\"address\":\"Sheet1!A1\",\"text\":\"n\",\"comment\":{\"author\":null,\"text\":\"seen\"}},{\"comment\":{\"text\":\"\"},\"address\":\"Sheet1!B1\"}]}",
+    "alone": {
+      "reply": "{\"ok\":true,\"doc\":\"d1\",\"version\":1,\"summary\":\"Wrote 1 cell(s) (1 changed); formula caches invalidated; notes: 1 added, 0 replaced, 0 removed\",\"changed\":[\"d1\"],\"created\":[],\"removed\":[],\"renamed\":{},\"warnings\":[],\"checks\":{},\"data\":{\"written\":1,\"changed\":1,\"cells\":[{\"a\":\"Sheet1!A1\",\"old\":\"blank\"}],\"calculation\":\"invalidated\",\"notes\":{\"added\":[\"Sheet1!A1\"],\"absent\":[\"Sheet1!B1\"]}},\"next_cursor\":null}",
+      "record": {
+        "tool": "xlsx_set_cells",
+        "docs": [
+          "d1"
+        ],
+        "digest": "f139aa28e9f5eaea",
+        "shape": {
+          "doc": "str[2]",
+          "cells": [
+            {
+              "address": "str[9]",
+              "text": "str[1]",
+              "comment": "object[1]"
+            },
+            "x2"
+          ]
+        },
+        "ok": true,
+        "code": null,
+        "summary": "Wrote 1 cell(s) (1 changed); formula caches invalidated; notes: 1 added, 0 replaced, 0 removed",
+        "version": 1,
+        "arguments": {
+          "doc": "d1",
+          "cells": [
+            {
+              "address": "Sheet1!A1",
+              "text": "n",
+              "comment": {
+                "text": "seen"
+              }
+            },
+            {
+              "address": "Sheet1!B1",
+              "comment": {
+                "text": ""
+              }
+            }
+          ]
+        }
+      }
+    },
+    "batch": {
+      "reply": "{\"ok\":true,\"doc\":\"d1\",\"version\":1,\"summary\":\"Ran 1 op(s) as one step: Wrote 1 cell(s) (1 changed); formula caches invalidated; notes: 1 added, 0 replaced, 0 removed\",\"changed\":[\"d1\"],\"created\":[],\"removed\":[],\"renamed\":{},\"warnings\":[],\"checks\":{},\"data\":{\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"summary\":\"Wrote 1 cell(s) (1 changed); formula caches invalidated; notes: 1 added, 0 replaced, 0 removed\",\"data\":{\"written\":1,\"changed\":1,\"cells\":[{\"a\":\"Sheet1!A1\",\"old\":\"blank\"}],\"calculation\":\"invalidated\",\"notes\":{\"added\":[\"Sheet1!A1\"],\"absent\":[\"Sheet1!B1\"]}}}]},\"next_cursor\":null}",
+      "record": {
+        "tool": "batch",
+        "docs": [
+          "d1"
+        ],
+        "digest": "aefe3697192ba5f0",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": true,
+        "code": null,
+        "summary": "Ran 1 op(s) as one step: Wrote 1 cell(s) (1 changed); formula caches invalidated; notes: 1 added, 0 replaced, 0 removed",
+        "version": 1,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "Sheet1!A1",
+                    "text": "n",
+                    "comment": {
+                      "author": null,
+                      "text": "seen"
+                    }
+                  },
+                  {
+                    "comment": {
+                      "text": ""
+                    },
+                    "address": "Sheet1!B1"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "read_batch": {
+      "reply": "{\"ok\":true,\"doc\":\"d1\",\"version\":0,\"summary\":\"Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own\",\"changed\":[],\"created\":[],\"removed\":[],\"renamed\":{},\"warnings\":[],\"checks\":{},\"data\":{\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"refused\",\"message\":\"xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own\",\"field\":\"tool\",\"valid_options\":[\"batch\",\"xlsx_set_cells\"]}}]},\"next_cursor\":null}",
+      "record": {
+        "tool": "read_batch",
+        "docs": [],
+        "digest": "aefe3697192ba5f0",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": true,
+        "code": null,
+        "summary": "Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "Sheet1!A1",
+                    "text": "n",
+                    "comment": {
+                      "author": null,
+                      "text": "seen"
+                    }
+                  },
+                  {
+                    "comment": {
+                      "text": ""
+                    },
+                    "address": "Sheet1!B1"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "tool": "xlsx_set_cells",
+    "text": "{\"doc\":\"d1\",\"cells\":[{\"address\":\"Sheet1!A1\",\"text\":\"a\",\"comment\":{\"text\":\"a\",\"colour\":\"red\"}}]}",
+    "alone": {
+      "reply": "{\"ok\":false,\"doc\":null,\"version\":null,\"error\":{\"code\":\"invalid_arguments\",\"message\":\"unknown argument 'cells[0].comment.colour'\",\"field\":\"cells[0].comment.colour\",\"valid_options\":[\"author\",\"text\"]}}",
+      "record": {
+        "tool": "xlsx_set_cells",
+        "docs": [],
+        "digest": "6b03f25744a09919",
+        "shape": {
+          "doc": "str[2]",
+          "cells": [
+            {
+              "address": "str[9]",
+              "text": "str[1]",
+              "comment": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": false,
+        "code": "invalid_arguments",
+        "summary": "unknown argument 'cells[0].comment.colour'",
+        "version": null,
+        "arguments": {
+          "doc": "d1",
+          "cells": [
+            {
+              "address": "Sheet1!A1",
+              "text": "a",
+              "comment": {
+                "text": "a",
+                "colour": "red"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "batch": {
+      "reply": "{\"ok\":false,\"doc\":\"d1\",\"version\":0,\"error\":{\"code\":\"invalid_arguments\",\"message\":\"ops[0] (xlsx_set_cells) failed, so nothing was applied: unknown argument 'cells[0].comment.colour'\",\"field\":\"ops[0].arguments.cells[0].comment.colour\",\"valid_options\":[\"author\",\"text\"],\"details\":{\"applied\":0,\"failed\":[0],\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"invalid_arguments\",\"message\":\"unknown argument 'cells[0].comment.colour'\",\"field\":\"arguments.cells[0].comment.colour\",\"valid_options\":[\"author\",\"text\"]}}]}}}",
+      "record": {
+        "tool": "batch",
+        "docs": [
+          "d1"
+        ],
+        "digest": "a45e32ce62a8cfdd",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": false,
+        "code": "invalid_arguments",
+        "summary": "ops[0] (xlsx_set_cells) failed, so nothing was applied: unknown argument 'cells[0].comment.colour'",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "Sheet1!A1",
+                    "text": "a",
+                    "comment": {
+                      "text": "a",
+                      "colour": "red"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "read_batch": {
+      "reply": "{\"ok\":true,\"doc\":\"d1\",\"version\":0,\"summary\":\"Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): unknown argument 'cells[0].comment.colour'\",\"changed\":[],\"created\":[],\"removed\":[],\"renamed\":{},\"warnings\":[],\"checks\":{},\"data\":{\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"invalid_arguments\",\"message\":\"unknown argument 'cells[0].comment.colour'\",\"field\":\"arguments.cells[0].comment.colour\",\"valid_options\":[\"author\",\"text\"]}}]},\"next_cursor\":null}",
+      "record": {
+        "tool": "read_batch",
+        "docs": [],
+        "digest": "a45e32ce62a8cfdd",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": true,
+        "code": null,
+        "summary": "Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): unknown argument 'cells[0].comment.colour'",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "Sheet1!A1",
+                    "text": "a",
+                    "comment": {
+                      "text": "a",
+                      "colour": "red"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "tool": "xlsx_set_cells",
+    "text": "{\"doc\":\"d1\",\"cells\":[{\"address\":\"Sheet1!A1\",\"text\":\"a\",\"comment\":{\"text\":null}}]}",
+    "alone": {
+      "reply": "{\"ok\":false,\"doc\":null,\"version\":null,\"error\":{\"code\":\"invalid_arguments\",\"message\":\"'cells[0].comment.text' is required\",\"field\":\"cells[0].comment.text\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_set_cells\",\"arguments\":{\"doc\":\"d1\",\"cells\":[{\"address\":\"Sheet1!A1\",\"text\":\"a\",\"comment\":{\"text\":\"<cells[0].comment.text>\"}}]},\"fill\":[\"cells[0].comment.text\"]}}}",
+      "record": {
+        "tool": "xlsx_set_cells",
+        "docs": [],
+        "digest": "c2825d0c8b25ea47",
+        "shape": {
+          "doc": "str[2]",
+          "cells": [
+            {
+              "address": "str[9]",
+              "text": "str[1]",
+              "comment": "object[1]"
+            },
+            "x1"
+          ]
+        },
+        "ok": false,
+        "code": "invalid_arguments",
+        "summary": "'cells[0].comment.text' is required",
+        "version": null,
+        "arguments": {
+          "doc": "d1",
+          "cells": [
+            {
+              "address": "Sheet1!A1",
+              "text": "a",
+              "comment": {
+                "text": null
+              }
+            }
+          ]
+        }
+      }
+    },
+    "batch": {
+      "reply": "{\"ok\":false,\"doc\":\"d1\",\"version\":0,\"error\":{\"code\":\"invalid_arguments\",\"message\":\"ops[0] (xlsx_set_cells) failed, so nothing was applied: 'cells[0].comment.text' is required\",\"field\":\"ops[0].arguments.cells[0].comment.text\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_set_cells\",\"arguments\":{\"doc\":\"d1\",\"cells\":[{\"address\":\"Sheet1!A1\",\"text\":\"a\",\"comment\":{\"text\":\"<cells[0].comment.text>\"}}]},\"fill\":[\"cells[0].comment.text\"]},\"details\":{\"applied\":0,\"failed\":[0],\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"invalid_arguments\",\"message\":\"'cells[0].comment.text' is required\",\"field\":\"arguments.cells[0].comment.text\"}}]}}}",
+      "record": {
+        "tool": "batch",
+        "docs": [
+          "d1"
+        ],
+        "digest": "f60a90731604ce0e",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": false,
+        "code": "invalid_arguments",
+        "summary": "ops[0] (xlsx_set_cells) failed, so nothing was applied: 'cells[0].comment.text' is required",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "Sheet1!A1",
+                    "text": "a",
+                    "comment": {
+                      "text": null
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "read_batch": {
+      "reply": "{\"ok\":true,\"doc\":\"d1\",\"version\":0,\"summary\":\"Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): 'cells[0].comment.text' is required\",\"changed\":[],\"created\":[],\"removed\":[],\"renamed\":{},\"warnings\":[],\"checks\":{},\"data\":{\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"invalid_arguments\",\"message\":\"'cells[0].comment.text' is required\",\"field\":\"arguments.cells[0].comment.text\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_set_cells\",\"arguments\":{\"doc\":\"d1\",\"cells\":[{\"address\":\"Sheet1!A1\",\"text\":\"a\",\"comment\":{\"text\":\"<cells[0].comment.text>\"}}]},\"fill\":[\"cells[0].comment.text\"]}}}]},\"next_cursor\":null}",
+      "record": {
+        "tool": "read_batch",
+        "docs": [],
+        "digest": "f60a90731604ce0e",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": true,
+        "code": null,
+        "summary": "Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): 'cells[0].comment.text' is required",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "Sheet1!A1",
+                    "text": "a",
+                    "comment": {
+                      "text": null
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "tool": "xlsx_set_cells",
+    "text": "{\"doc\":\"d1\",\"cells\":[{\"address\":\"Sheet1!A1\",\"text\":\"a\",\"expect\":\"empty\"},{\"address\":\"Sheet1!A2\",\"number\":1,\"expect\":\"blank\"},{\"address\":\"Sheet1!A3\",\"bool\":true,\"expect\":\"text\"},{\"address\":\"Sheet1!A4\",\"date\":\"2026-03-01\",\"expect\":\"number\",\"expect_value\":\"4\"},{\"address\":\"Sheet1!A5\",\"formula\":\"=1\",\"expect\":\"bool\"},{\"address\":\"Sheet1!A6\",\"blank\":true,\"expect\":\"error\"},{\"address\":\"Sheet1!A7\",\"markdown\":\"x\",\"expect\":\"formula\"}]}",
+    "alone": {
+      "reply": "{\"ok\":false,\"doc\":\"d1\",\"version\":0,\"error\":{\"code\":\"refused\",\"message\":\"the cell does not hold what the call expected: it holds nothing (Sheet1!A3, Sheet1!A4, Sheet1!A5, Sheet1!A6, Sheet1!A7)\",\"field\":\"cells\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_read\",\"arguments\":{\"doc\":\"d1\",\"target\":\"Sheet1!A3\"}},\"details\":{\"code\":\"not_expected\",\"addresses\":[\"Sheet1!A3\",\"Sheet1!A4\",\"Sheet1!A5\",\"Sheet1!A6\",\"Sheet1!A7\"],\"problems\":[{\"code\":\"not_expected\",\"a\":\"Sheet1!A3\"},{\"code\":\"not_expected\",\"a\":\"Sheet1!A4\"},{\"code\":\"not_expected\",\"a\":\"Sheet1!A5\"},{\"code\":\"not_expected\",\"a\":\"Sheet1!A6\"},{\"code\":\"not_expected\",\"a\":\"Sheet1!A7\"}],\"held\":{\"Sheet1!A3\":\"blank\",\"Sheet1!A4\":\"blank\",\"Sheet1!A5\":\"blank\",\"Sheet1!A6\":\"blank\",\"Sheet1!A7\":\"blank\"}}}}",
+      "record": {
+        "tool": "xlsx_set_cells",
+        "docs": [
+          "d1"
+        ],
+        "digest": "c00acedc74ca6901",
+        "shape": {
+          "doc": "str[2]",
+          "cells": [
+            {
+              "address": "str[9]",
+              "text": "str[1]",
+              "expect": "str[5]"
+            },
+            "x7"
+          ]
+        },
+        "ok": false,
+        "code": "refused",
+        "summary": "the cell does not hold what the call expected: it holds nothing (Sheet1!A3, Sheet1!A4, Sheet1!A5, Sheet1!A6, Sheet1!A7)",
+        "version": 0,
+        "arguments": {
+          "doc": "d1",
+          "cells": [
+            {
+              "address": "Sheet1!A1",
+              "text": "a",
+              "expect": "empty"
+            },
+            {
+              "address": "Sheet1!A2",
+              "number": 1,
+              "expect": "blank"
+            },
+            {
+              "address": "Sheet1!A3",
+              "bool": true,
+              "expect": "text"
+            },
+            {
+              "address": "Sheet1!A4",
+              "date": "2026-03-01",
+              "expect": "number",
+              "expect_value": "4"
+            },
+            {
+              "address": "Sheet1!A5",
+              "formula": "=1",
+              "expect": "bool"
+            },
+            {
+              "address": "Sheet1!A6",
+              "blank": true,
+              "expect": "error"
+            },
+            {
+              "address": "Sheet1!A7",
+              "markdown": "x",
+              "expect": "formula"
+            }
+          ]
+        }
+      }
+    },
+    "batch": {
+      "reply": "{\"ok\":false,\"doc\":\"d1\",\"version\":0,\"error\":{\"code\":\"refused\",\"message\":\"ops[0] (xlsx_set_cells) failed, so nothing was applied: the cell does not hold what the call expected: it holds nothing (Sheet1!A3, Sheet1!A4, Sheet1!A5, Sheet1!A6, Sheet1!A7)\",\"field\":\"ops[0].arguments.cells\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_read\",\"arguments\":{\"doc\":\"d1\",\"target\":\"Sheet1!A3\"}},\"details\":{\"code\":\"not_expected\",\"addresses\":[\"Sheet1!A3\",\"Sheet1!A4\",\"Sheet1!A5\",\"Sheet1!A6\",\"Sheet1!A7\"],\"problems\":[{\"code\":\"not_expected\",\"a\":\"Sheet1!A3\"},{\"code\":\"not_expected\",\"a\":\"Sheet1!A4\"},{\"code\":\"not_expected\",\"a\":\"Sheet1!A5\"},{\"code\":\"not_expected\",\"a\":\"Sheet1!A6\"},{\"code\":\"not_expected\",\"a\":\"Sheet1!A7\"}],\"held\":{\"Sheet1!A3\":\"blank\",\"Sheet1!A4\":\"blank\",\"Sheet1!A5\":\"blank\",\"Sheet1!A6\":\"blank\",\"Sheet1!A7\":\"blank\"},\"applied\":0,\"failed\":[0],\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"refused\",\"message\":\"the cell does not hold what the call expected: it holds nothing (Sheet1!A3, Sheet1!A4, Sheet1!A5, Sheet1!A6, Sheet1!A7)\",\"field\":\"arguments.cells\",\"details\":{\"code\":\"not_expected\",\"addresses\":[\"Sheet1!A3\",\"Sheet1!A4\",\"Sheet1!A5\",\"Sheet1!A6\",\"Sheet1!A7\"],\"problems\":[{\"code\":\"not_expected\",\"a\":\"Sheet1!A3\"},{\"code\":\"not_expected\",\"a\":\"Sheet1!A4\"},{\"code\":\"not_expected\",\"a\":\"Sheet1!A5\"},{\"code\":\"not_expected\",\"a\":\"Sheet1!A6\"},{\"code\":\"not_expected\",\"a\":\"Sheet1!A7\"}],\"held\":{\"Sheet1!A3\":\"blank\",\"Sheet1!A4\":\"blank\",\"Sheet1!A5\":\"blank\",\"Sheet1!A6\":\"blank\",\"Sheet1!A7\":\"blank\"}}}}]}}}",
+      "record": {
+        "tool": "batch",
+        "docs": [
+          "d1"
+        ],
+        "digest": "3d3d961a94c66358",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": false,
+        "code": "refused",
+        "summary": "ops[0] (xlsx_set_cells) failed, so nothing was applied: the cell does not hold what the call expected: it holds nothing (Sheet1!A3, Sheet1!A4, Sheet1!A5, Sheet1!A6, Sheet1!A7)",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "Sheet1!A1",
+                    "text": "a",
+                    "expect": "empty"
+                  },
+                  {
+                    "address": "Sheet1!A2",
+                    "number": 1,
+                    "expect": "blank"
+                  },
+                  {
+                    "address": "Sheet1!A3",
+                    "bool": true,
+                    "expect": "text"
+                  },
+                  {
+                    "address": "Sheet1!A4",
+                    "date": "2026-03-01",
+                    "expect": "number",
+                    "expect_value": "4"
+                  },
+                  {
+                    "address": "Sheet1!A5",
+                    "formula": "=1",
+                    "expect": "bool"
+                  },
+                  {
+                    "address": "Sheet1!A6",
+                    "blank": true,
+                    "expect": "error"
+                  },
+                  {
+                    "address": "Sheet1!A7",
+                    "markdown": "x",
+                    "expect": "formula"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "read_batch": {
+      "reply": "{\"ok\":true,\"doc\":\"d1\",\"version\":0,\"summary\":\"Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own\",\"changed\":[],\"created\":[],\"removed\":[],\"renamed\":{},\"warnings\":[],\"checks\":{},\"data\":{\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"refused\",\"message\":\"xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own\",\"field\":\"tool\",\"valid_options\":[\"batch\",\"xlsx_set_cells\"]}}]},\"next_cursor\":null}",
+      "record": {
+        "tool": "read_batch",
+        "docs": [],
+        "digest": "3d3d961a94c66358",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": true,
+        "code": null,
+        "summary": "Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "Sheet1!A1",
+                    "text": "a",
+                    "expect": "empty"
+                  },
+                  {
+                    "address": "Sheet1!A2",
+                    "number": 1,
+                    "expect": "blank"
+                  },
+                  {
+                    "address": "Sheet1!A3",
+                    "bool": true,
+                    "expect": "text"
+                  },
+                  {
+                    "address": "Sheet1!A4",
+                    "date": "2026-03-01",
+                    "expect": "number",
+                    "expect_value": "4"
+                  },
+                  {
+                    "address": "Sheet1!A5",
+                    "formula": "=1",
+                    "expect": "bool"
+                  },
+                  {
+                    "address": "Sheet1!A6",
+                    "blank": true,
+                    "expect": "error"
+                  },
+                  {
+                    "address": "Sheet1!A7",
+                    "markdown": "x",
+                    "expect": "formula"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "tool": "xlsx_set_cells",
+    "text": "{\"doc\":\"d1\",\"cells\":[{\"address\":\"Sheet1!A1\",\"text\":\"a\",\"expect\":\"TEXT\"}]}",
+    "alone": {
+      "reply": "{\"ok\":false,\"doc\":null,\"version\":null,\"error\":{\"code\":\"invalid_arguments\",\"message\":\"cells[0].expect is 'TEXT'; not one of the allowed values; did you mean 'text'?\",\"field\":\"cells[0].expect\",\"valid_options\":[\"empty\",\"blank\",\"text\",\"number\",\"bool\",\"error\",\"formula\"]}}",
+      "record": {
+        "tool": "xlsx_set_cells",
+        "docs": [],
+        "digest": "caf15747332dfbcd",
+        "shape": {
+          "doc": "str[2]",
+          "cells": [
+            {
+              "address": "str[9]",
+              "text": "str[1]",
+              "expect": "str[4]"
+            },
+            "x1"
+          ]
+        },
+        "ok": false,
+        "code": "invalid_arguments",
+        "summary": "cells[0].expect is 'TEXT'; not one of the allowed values; did you mean 'text'?",
+        "version": null,
+        "arguments": {
+          "doc": "d1",
+          "cells": [
+            {
+              "address": "Sheet1!A1",
+              "text": "a",
+              "expect": "TEXT"
+            }
+          ]
+        }
+      }
+    },
+    "batch": {
+      "reply": "{\"ok\":false,\"doc\":\"d1\",\"version\":0,\"error\":{\"code\":\"invalid_arguments\",\"message\":\"ops[0] (xlsx_set_cells) failed, so nothing was applied: cells[0].expect is 'TEXT'; not one of the allowed values; did you mean 'text'?\",\"field\":\"ops[0].arguments.cells[0].expect\",\"valid_options\":[\"empty\",\"blank\",\"text\",\"number\",\"bool\",\"error\",\"formula\"],\"details\":{\"applied\":0,\"failed\":[0],\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"invalid_arguments\",\"message\":\"cells[0].expect is 'TEXT'; not one of the allowed values; did you mean 'text'?\",\"field\":\"arguments.cells[0].expect\",\"valid_options\":[\"empty\",\"blank\",\"text\",\"number\",\"bool\",\"error\",\"formula\"]}}]}}}",
+      "record": {
+        "tool": "batch",
+        "docs": [
+          "d1"
+        ],
+        "digest": "f0572b0cfbfa1fa4",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": false,
+        "code": "invalid_arguments",
+        "summary": "ops[0] (xlsx_set_cells) failed, so nothing was applied: cells[0].expect is 'TEXT'; not one of the allowed values; did you mean 'text'?",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "Sheet1!A1",
+                    "text": "a",
+                    "expect": "TEXT"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "read_batch": {
+      "reply": "{\"ok\":true,\"doc\":\"d1\",\"version\":0,\"summary\":\"Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): cells[0].expect is 'TEXT'; not one of the allowed values; did you mean 'text'?\",\"changed\":[],\"created\":[],\"removed\":[],\"renamed\":{},\"warnings\":[],\"checks\":{},\"data\":{\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"invalid_arguments\",\"message\":\"cells[0].expect is 'TEXT'; not one of the allowed values; did you mean 'text'?\",\"field\":\"arguments.cells[0].expect\",\"valid_options\":[\"empty\",\"blank\",\"text\",\"number\",\"bool\",\"error\",\"formula\"]}}]},\"next_cursor\":null}",
+      "record": {
+        "tool": "read_batch",
+        "docs": [],
+        "digest": "f0572b0cfbfa1fa4",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": true,
+        "code": null,
+        "summary": "Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): cells[0].expect is 'TEXT'; not one of the allowed values; did you mean 'text'?",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "Sheet1!A1",
+                    "text": "a",
+                    "expect": "TEXT"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "tool": "xlsx_set_cells",
+    "text": "{\"doc\":\"d1\",\"cells\":[{\"address\":\"t:none/k/x\",\"text\":\"a\",\"row\":3},{\"address\":\"t:none/k/y\",\"text\":\"b\",\"row\":3.0}]}",
+    "alone": {
+      "reply": "{\"ok\":false,\"doc\":\"d1\",\"version\":0,\"error\":{\"code\":\"refused\",\"message\":\"not a cell address with its sheet, as Stock!D10: no such table (allocate[0], cells[0], cells[1])\",\"field\":\"cells\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_read\",\"arguments\":{\"doc\":\"d1\",\"target\":\"describe\"}},\"details\":{\"code\":\"bad_address\",\"addresses\":[\"allocate[0]\",\"cells[0]\",\"cells[1]\"],\"problems\":[{\"code\":\"bad_address\",\"a\":\"allocate[0]\"},{\"code\":\"bad_address\",\"a\":\"cells[0]\"},{\"code\":\"bad_address\",\"a\":\"cells[1]\"}]}}}",
+      "record": {
+        "tool": "xlsx_set_cells",
+        "docs": [
+          "d1"
+        ],
+        "digest": "9652b6f010cba13e",
+        "shape": {
+          "doc": "str[2]",
+          "cells": [
+            {
+              "address": "str[10]",
+              "text": "str[1]",
+              "row": "int"
+            },
+            "x2"
+          ]
+        },
+        "ok": false,
+        "code": "refused",
+        "summary": "not a cell address with its sheet, as Stock!D10: no such table (allocate[0], cells[0], cells[1])",
+        "version": 0,
+        "arguments": {
+          "doc": "d1",
+          "cells": [
+            {
+              "address": "t:none/k/x",
+              "text": "a",
+              "row": 3
+            },
+            {
+              "address": "t:none/k/y",
+              "text": "b",
+              "row": 3
+            }
+          ]
+        }
+      }
+    },
+    "batch": {
+      "reply": "{\"ok\":false,\"doc\":\"d1\",\"version\":0,\"error\":{\"code\":\"refused\",\"message\":\"ops[0] (xlsx_set_cells) failed, so nothing was applied: not a cell address with its sheet, as Stock!D10: no such table (allocate[0], cells[0], cells[1])\",\"field\":\"ops[0].arguments.cells\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_read\",\"arguments\":{\"doc\":\"d1\",\"target\":\"describe\"}},\"details\":{\"code\":\"bad_address\",\"addresses\":[\"allocate[0]\",\"cells[0]\",\"cells[1]\"],\"problems\":[{\"code\":\"bad_address\",\"a\":\"allocate[0]\"},{\"code\":\"bad_address\",\"a\":\"cells[0]\"},{\"code\":\"bad_address\",\"a\":\"cells[1]\"}],\"applied\":0,\"failed\":[0],\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"refused\",\"message\":\"not a cell address with its sheet, as Stock!D10: no such table (allocate[0], cells[0], cells[1])\",\"field\":\"arguments.cells\",\"details\":{\"code\":\"bad_address\",\"addresses\":[\"allocate[0]\",\"cells[0]\",\"cells[1]\"],\"problems\":[{\"code\":\"bad_address\",\"a\":\"allocate[0]\"},{\"code\":\"bad_address\",\"a\":\"cells[0]\"},{\"code\":\"bad_address\",\"a\":\"cells[1]\"}]}}}]}}}",
+      "record": {
+        "tool": "batch",
+        "docs": [
+          "d1"
+        ],
+        "digest": "e7136c1325467986",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": false,
+        "code": "refused",
+        "summary": "ops[0] (xlsx_set_cells) failed, so nothing was applied: not a cell address with its sheet, as Stock!D10: no such table (allocate[0], cells[0], cells[1])",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "t:none/k/x",
+                    "text": "a",
+                    "row": 3
+                  },
+                  {
+                    "address": "t:none/k/y",
+                    "text": "b",
+                    "row": 3.0
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "read_batch": {
+      "reply": "{\"ok\":true,\"doc\":\"d1\",\"version\":0,\"summary\":\"Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own\",\"changed\":[],\"created\":[],\"removed\":[],\"renamed\":{},\"warnings\":[],\"checks\":{},\"data\":{\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"refused\",\"message\":\"xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own\",\"field\":\"tool\",\"valid_options\":[\"batch\",\"xlsx_set_cells\"]}}]},\"next_cursor\":null}",
+      "record": {
+        "tool": "read_batch",
+        "docs": [],
+        "digest": "e7136c1325467986",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": true,
+        "code": null,
+        "summary": "Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "t:none/k/x",
+                    "text": "a",
+                    "row": 3
+                  },
+                  {
+                    "address": "t:none/k/y",
+                    "text": "b",
+                    "row": 3.0
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "tool": "xlsx_set_cells",
+    "text": "{\"doc\":\"d1\",\"cells\":[{\"address\":\"t:none/k/x\",\"text\":\"a\",\"row\":-0.0},{\"address\":\"t:none/j/x\",\"text\":\"b\",\"row\":1e20}]}",
+    "alone": {
+      "reply": "{\"ok\":false,\"doc\":\"d1\",\"version\":0,\"error\":{\"code\":\"refused\",\"message\":\"not a value a cell is written with: a row is the sheet's row number, a whole number; 2 other refusal(s) (allocate[0], allocate[1])\",\"field\":\"cells\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_read\",\"arguments\":{\"doc\":\"d1\",\"target\":\"describe\"}},\"details\":{\"code\":\"bad_value\",\"addresses\":[\"allocate[0]\",\"allocate[1]\"],\"problems\":[{\"code\":\"bad_value\",\"a\":\"allocate[0]\"},{\"code\":\"bad_value\",\"a\":\"allocate[1]\"},{\"code\":\"bad_address\",\"a\":\"cells[0]\"},{\"code\":\"bad_address\",\"a\":\"cells[1]\"}]}}}",
+      "record": {
+        "tool": "xlsx_set_cells",
+        "docs": [
+          "d1"
+        ],
+        "digest": "973a98fb44b692f7",
+        "shape": {
+          "doc": "str[2]",
+          "cells": [
+            {
+              "address": "str[10]",
+              "text": "str[1]",
+              "row": "int"
+            },
+            "x2"
+          ]
+        },
+        "ok": false,
+        "code": "refused",
+        "summary": "not a value a cell is written with: a row is the sheet's row number, a whole number; 2 other refusal(s) (allocate[0], allocate[1])",
+        "version": 0,
+        "arguments": {
+          "doc": "d1",
+          "cells": [
+            {
+              "address": "t:none/k/x",
+              "text": "a",
+              "row": 0
+            },
+            {
+              "address": "t:none/j/x",
+              "text": "b",
+              "row": 9223372036854775807
+            }
+          ]
+        }
+      }
+    },
+    "batch": {
+      "reply": "{\"ok\":false,\"doc\":\"d1\",\"version\":0,\"error\":{\"code\":\"refused\",\"message\":\"ops[0] (xlsx_set_cells) failed, so nothing was applied: not a value a cell is written with: a row is the sheet's row number, a whole number; 2 other refusal(s) (allocate[0], allocate[1])\",\"field\":\"ops[0].arguments.cells\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_read\",\"arguments\":{\"doc\":\"d1\",\"target\":\"describe\"}},\"details\":{\"code\":\"bad_value\",\"addresses\":[\"allocate[0]\",\"allocate[1]\"],\"problems\":[{\"code\":\"bad_value\",\"a\":\"allocate[0]\"},{\"code\":\"bad_value\",\"a\":\"allocate[1]\"},{\"code\":\"bad_address\",\"a\":\"cells[0]\"},{\"code\":\"bad_address\",\"a\":\"cells[1]\"}],\"applied\":0,\"failed\":[0],\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"refused\",\"message\":\"not a value a cell is written with: a row is the sheet's row number, a whole number; 2 other refusal(s) (allocate[0], allocate[1])\",\"field\":\"arguments.cells\",\"details\":{\"code\":\"bad_value\",\"addresses\":[\"allocate[0]\",\"allocate[1]\"],\"problems\":[{\"code\":\"bad_value\",\"a\":\"allocate[0]\"},{\"code\":\"bad_value\",\"a\":\"allocate[1]\"},{\"code\":\"bad_address\",\"a\":\"cells[0]\"},{\"code\":\"bad_address\",\"a\":\"cells[1]\"}]}}}]}}}",
+      "record": {
+        "tool": "batch",
+        "docs": [
+          "d1"
+        ],
+        "digest": "d30c81ddc1796d96",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": false,
+        "code": "refused",
+        "summary": "ops[0] (xlsx_set_cells) failed, so nothing was applied: not a value a cell is written with: a row is the sheet's row number, a whole number; 2 other refusal(s) (allocate[0], allocate[1])",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "t:none/k/x",
+                    "text": "a",
+                    "row": -0.0
+                  },
+                  {
+                    "address": "t:none/j/x",
+                    "text": "b",
+                    "row": 1e+20
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "read_batch": {
+      "reply": "{\"ok\":true,\"doc\":\"d1\",\"version\":0,\"summary\":\"Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own\",\"changed\":[],\"created\":[],\"removed\":[],\"renamed\":{},\"warnings\":[],\"checks\":{},\"data\":{\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"refused\",\"message\":\"xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own\",\"field\":\"tool\",\"valid_options\":[\"batch\",\"xlsx_set_cells\"]}}]},\"next_cursor\":null}",
+      "record": {
+        "tool": "read_batch",
+        "docs": [],
+        "digest": "d30c81ddc1796d96",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": true,
+        "code": null,
+        "summary": "Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "t:none/k/x",
+                    "text": "a",
+                    "row": -0.0
+                  },
+                  {
+                    "address": "t:none/j/x",
+                    "text": "b",
+                    "row": 1e+20
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "tool": "xlsx_set_cells",
+    "text": "{\"doc\":\"d1\",\"cells\":[{\"address\":\"t:none/k/x\",\"text\":\"a\",\"row\":\"3\"}]}",
+    "alone": {
+      "reply": "{\"ok\":false,\"doc\":null,\"version\":null,\"error\":{\"code\":\"invalid_arguments\",\"message\":\"cells[0].row must be a number\",\"field\":\"cells[0].row\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_set_cells\",\"arguments\":{\"doc\":\"d1\",\"cells\":[{\"address\":\"t:none/k/x\",\"text\":\"a\",\"row\":0}]},\"fill\":[\"cells[0].row\"]}}}",
+      "record": {
+        "tool": "xlsx_set_cells",
+        "docs": [],
+        "digest": "4320a46fde828212",
+        "shape": {
+          "doc": "str[2]",
+          "cells": [
+            {
+              "address": "str[10]",
+              "text": "str[1]",
+              "row": "str[1]"
+            },
+            "x1"
+          ]
+        },
+        "ok": false,
+        "code": "invalid_arguments",
+        "summary": "cells[0].row must be a number",
+        "version": null,
+        "arguments": {
+          "doc": "d1",
+          "cells": [
+            {
+              "address": "t:none/k/x",
+              "text": "a",
+              "row": "3"
+            }
+          ]
+        }
+      }
+    },
+    "batch": {
+      "reply": "{\"ok\":false,\"doc\":\"d1\",\"version\":0,\"error\":{\"code\":\"invalid_arguments\",\"message\":\"ops[0] (xlsx_set_cells) failed, so nothing was applied: cells[0].row must be a number\",\"field\":\"ops[0].arguments.cells[0].row\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_set_cells\",\"arguments\":{\"doc\":\"d1\",\"cells\":[{\"address\":\"t:none/k/x\",\"text\":\"a\",\"row\":0}]},\"fill\":[\"cells[0].row\"]},\"details\":{\"applied\":0,\"failed\":[0],\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"invalid_arguments\",\"message\":\"cells[0].row must be a number\",\"field\":\"arguments.cells[0].row\"}}]}}}",
+      "record": {
+        "tool": "batch",
+        "docs": [
+          "d1"
+        ],
+        "digest": "e3e703320911804e",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": false,
+        "code": "invalid_arguments",
+        "summary": "ops[0] (xlsx_set_cells) failed, so nothing was applied: cells[0].row must be a number",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "t:none/k/x",
+                    "text": "a",
+                    "row": "3"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "read_batch": {
+      "reply": "{\"ok\":true,\"doc\":\"d1\",\"version\":0,\"summary\":\"Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): cells[0].row must be a number\",\"changed\":[],\"created\":[],\"removed\":[],\"renamed\":{},\"warnings\":[],\"checks\":{},\"data\":{\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"invalid_arguments\",\"message\":\"cells[0].row must be a number\",\"field\":\"arguments.cells[0].row\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_set_cells\",\"arguments\":{\"doc\":\"d1\",\"cells\":[{\"address\":\"t:none/k/x\",\"text\":\"a\",\"row\":0}]},\"fill\":[\"cells[0].row\"]}}}]},\"next_cursor\":null}",
+      "record": {
+        "tool": "read_batch",
+        "docs": [],
+        "digest": "e3e703320911804e",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": true,
+        "code": null,
+        "summary": "Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): cells[0].row must be a number",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "t:none/k/x",
+                    "text": "a",
+                    "row": "3"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "tool": "xlsx_set_cells",
+    "text": "{\"doc\":\"d1\",\"cells\":[{\"address\":\"t:none/k/x\",\"text\":\"a\",\"row\":9223372036854775808}]}",
+    "alone": {
+      "reply": "{\"ok\":false,\"doc\":\"d1\",\"version\":0,\"error\":{\"code\":\"internal\",\"message\":\"the validated argument cells[0].row is not a whole number\",\"valid_options\":[],\"details\":{\"trace\":\"xlsx_set_cells:arguments\"}}}",
+      "record": {
+        "tool": "xlsx_set_cells",
+        "docs": [
+          "d1"
+        ],
+        "digest": "ee535ba25434916b",
+        "shape": {
+          "doc": "str[2]",
+          "cells": [
+            {
+              "address": "str[10]",
+              "text": "str[1]",
+              "row": "int"
+            },
+            "x1"
+          ]
+        },
+        "ok": false,
+        "code": "internal",
+        "summary": "the validated argument cells[0].row is not a whole number",
+        "version": 0,
+        "arguments": {
+          "doc": "d1",
+          "cells": [
+            {
+              "address": "t:none/k/x",
+              "text": "a",
+              "row": 9223372036854775808
+            }
+          ]
+        }
+      }
+    },
+    "batch": {
+      "reply": "{\"ok\":false,\"doc\":\"d1\",\"version\":0,\"error\":{\"code\":\"internal\",\"message\":\"ops[0] (xlsx_set_cells) failed, so nothing was applied: the validated argument cells[0].row is not a whole number\",\"field\":\"ops[0]\",\"valid_options\":[],\"details\":{\"trace\":\"xlsx_set_cells:arguments\",\"applied\":0,\"failed\":[0],\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"internal\",\"message\":\"the validated argument cells[0].row is not a whole number\",\"details\":{\"trace\":\"xlsx_set_cells:arguments\"}}}]}}}",
+      "record": {
+        "tool": "batch",
+        "docs": [
+          "d1"
+        ],
+        "digest": "fdf2596974c19262",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": false,
+        "code": "internal",
+        "summary": "ops[0] (xlsx_set_cells) failed, so nothing was applied: the validated argument cells[0].row is not a whole number",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "t:none/k/x",
+                    "text": "a",
+                    "row": 9223372036854775808
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "read_batch": {
+      "reply": "{\"ok\":true,\"doc\":\"d1\",\"version\":0,\"summary\":\"Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own\",\"changed\":[],\"created\":[],\"removed\":[],\"renamed\":{},\"warnings\":[],\"checks\":{},\"data\":{\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"refused\",\"message\":\"xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own\",\"field\":\"tool\",\"valid_options\":[\"batch\",\"xlsx_set_cells\"]}}]},\"next_cursor\":null}",
+      "record": {
+        "tool": "read_batch",
+        "docs": [],
+        "digest": "fdf2596974c19262",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": true,
+        "code": null,
+        "summary": "Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "t:none/k/x",
+                    "text": "a",
+                    "row": 9223372036854775808
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "tool": "xlsx_set_cells",
+    "text": "{\"doc\":\"d1\",\"cells\":[{\"address\":\"Sheet1!A1\",\"number\":9007199254740992},{\"address\":\"Sheet1!A2\",\"number\":-9007199254740993},{\"address\":\"Sheet1!A3\",\"number\":-0.0},{\"address\":\"Sheet1!A4\",\"number\":1e300},{\"address\":\"Sheet1!A5\",\"number\":18446744073709551615}]}",
+    "alone": {
+      "reply": "{\"ok\":false,\"doc\":\"d1\",\"version\":0,\"error\":{\"code\":\"refused\",\"message\":\"not a number a cell holds exactly: a whole number past 2^53 is not held exactly: write it as text (Sheet1!A2, Sheet1!A5)\",\"field\":\"cells\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_read\",\"arguments\":{\"doc\":\"d1\",\"target\":\"Sheet1!A2\"}},\"details\":{\"code\":\"bad_number\",\"addresses\":[\"Sheet1!A2\",\"Sheet1!A5\"],\"problems\":[{\"code\":\"bad_number\",\"a\":\"Sheet1!A2\"},{\"code\":\"bad_number\",\"a\":\"Sheet1!A5\"}]}}}",
+      "record": {
+        "tool": "xlsx_set_cells",
+        "docs": [
+          "d1"
+        ],
+        "digest": "444212d8535acd22",
+        "shape": {
+          "doc": "str[2]",
+          "cells": [
+            {
+              "address": "str[9]",
+              "number": "int"
+            },
+            "x5"
+          ]
+        },
+        "ok": false,
+        "code": "refused",
+        "summary": "not a number a cell holds exactly: a whole number past 2^53 is not held exactly: write it as text (Sheet1!A2, Sheet1!A5)",
+        "version": 0,
+        "arguments": {
+          "doc": "d1",
+          "cells": [
+            {
+              "address": "Sheet1!A1",
+              "number": 9007199254740992
+            },
+            {
+              "address": "Sheet1!A2",
+              "number": -9007199254740993
+            },
+            {
+              "address": "Sheet1!A3",
+              "number": -0.0
+            },
+            {
+              "address": "Sheet1!A4",
+              "number": 1e+300
+            },
+            {
+              "address": "Sheet1!A5",
+              "number": 18446744073709551615
+            }
+          ]
+        }
+      }
+    },
+    "batch": {
+      "reply": "{\"ok\":false,\"doc\":\"d1\",\"version\":0,\"error\":{\"code\":\"refused\",\"message\":\"ops[0] (xlsx_set_cells) failed, so nothing was applied: not a number a cell holds exactly: a whole number past 2^53 is not held exactly: write it as text (Sheet1!A2, Sheet1!A5)\",\"field\":\"ops[0].arguments.cells\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_read\",\"arguments\":{\"doc\":\"d1\",\"target\":\"Sheet1!A2\"}},\"details\":{\"code\":\"bad_number\",\"addresses\":[\"Sheet1!A2\",\"Sheet1!A5\"],\"problems\":[{\"code\":\"bad_number\",\"a\":\"Sheet1!A2\"},{\"code\":\"bad_number\",\"a\":\"Sheet1!A5\"}],\"applied\":0,\"failed\":[0],\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"refused\",\"message\":\"not a number a cell holds exactly: a whole number past 2^53 is not held exactly: write it as text (Sheet1!A2, Sheet1!A5)\",\"field\":\"arguments.cells\",\"details\":{\"code\":\"bad_number\",\"addresses\":[\"Sheet1!A2\",\"Sheet1!A5\"],\"problems\":[{\"code\":\"bad_number\",\"a\":\"Sheet1!A2\"},{\"code\":\"bad_number\",\"a\":\"Sheet1!A5\"}]}}}]}}}",
+      "record": {
+        "tool": "batch",
+        "docs": [
+          "d1"
+        ],
+        "digest": "92e3d444b5627ba2",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": false,
+        "code": "refused",
+        "summary": "ops[0] (xlsx_set_cells) failed, so nothing was applied: not a number a cell holds exactly: a whole number past 2^53 is not held exactly: write it as text (Sheet1!A2, Sheet1!A5)",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "Sheet1!A1",
+                    "number": 9007199254740992
+                  },
+                  {
+                    "address": "Sheet1!A2",
+                    "number": -9007199254740993
+                  },
+                  {
+                    "address": "Sheet1!A3",
+                    "number": -0.0
+                  },
+                  {
+                    "address": "Sheet1!A4",
+                    "number": 1e+300
+                  },
+                  {
+                    "address": "Sheet1!A5",
+                    "number": 18446744073709551615
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "read_batch": {
+      "reply": "{\"ok\":true,\"doc\":\"d1\",\"version\":0,\"summary\":\"Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own\",\"changed\":[],\"created\":[],\"removed\":[],\"renamed\":{},\"warnings\":[],\"checks\":{},\"data\":{\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"refused\",\"message\":\"xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own\",\"field\":\"tool\",\"valid_options\":[\"batch\",\"xlsx_set_cells\"]}}]},\"next_cursor\":null}",
+      "record": {
+        "tool": "read_batch",
+        "docs": [],
+        "digest": "92e3d444b5627ba2",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": true,
+        "code": null,
+        "summary": "Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "Sheet1!A1",
+                    "number": 9007199254740992
+                  },
+                  {
+                    "address": "Sheet1!A2",
+                    "number": -9007199254740993
+                  },
+                  {
+                    "address": "Sheet1!A3",
+                    "number": -0.0
+                  },
+                  {
+                    "address": "Sheet1!A4",
+                    "number": 1e+300
+                  },
+                  {
+                    "address": "Sheet1!A5",
+                    "number": 18446744073709551615
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "tool": "xlsx_set_cells",
+    "text": "{\"doc\":\"d1\",\"cells\":[{\"address\":\"Sheet1!A1\",\"text\":\"first\",\"text\":null,\"number\":2},{\"address\":\"Sheet1!A2\",\"number\":\"x\",\"number\":5}]}",
+    "alone": {
+      "reply": "{\"ok\":true,\"doc\":\"d1\",\"version\":1,\"summary\":\"Wrote 2 cell(s) (2 changed); formula caches invalidated\",\"changed\":[\"d1\"],\"created\":[],\"removed\":[],\"renamed\":{},\"warnings\":[],\"checks\":{},\"data\":{\"written\":2,\"changed\":2,\"cells\":[{\"a\":\"Sheet1!A1\",\"old\":\"blank\"},{\"a\":\"Sheet1!A2\",\"old\":\"blank\"}],\"calculation\":\"invalidated\"},\"next_cursor\":null}",
+      "record": {
+        "tool": "xlsx_set_cells",
+        "docs": [
+          "d1"
+        ],
+        "digest": "9989bf744710e8eb",
+        "shape": {
+          "doc": "str[2]",
+          "cells": [
+            {
+              "address": "str[9]",
+              "number": "int"
+            },
+            "x2"
+          ]
+        },
+        "ok": true,
+        "code": null,
+        "summary": "Wrote 2 cell(s) (2 changed); formula caches invalidated",
+        "version": 1,
+        "arguments": {
+          "doc": "d1",
+          "cells": [
+            {
+              "address": "Sheet1!A1",
+              "number": 2
+            },
+            {
+              "address": "Sheet1!A2",
+              "number": 5
+            }
+          ]
+        }
+      }
+    },
+    "batch": {
+      "reply": "{\"ok\":true,\"doc\":\"d1\",\"version\":1,\"summary\":\"Ran 1 op(s) as one step: Wrote 2 cell(s) (2 changed); formula caches invalidated\",\"changed\":[\"d1\"],\"created\":[],\"removed\":[],\"renamed\":{},\"warnings\":[],\"checks\":{},\"data\":{\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"summary\":\"Wrote 2 cell(s) (2 changed); formula caches invalidated\",\"data\":{\"written\":2,\"changed\":2,\"cells\":[{\"a\":\"Sheet1!A1\",\"old\":\"blank\"},{\"a\":\"Sheet1!A2\",\"old\":\"blank\"}],\"calculation\":\"invalidated\"}}]},\"next_cursor\":null}",
+      "record": {
+        "tool": "batch",
+        "docs": [
+          "d1"
+        ],
+        "digest": "a484d217f4d9f05f",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": true,
+        "code": null,
+        "summary": "Ran 1 op(s) as one step: Wrote 2 cell(s) (2 changed); formula caches invalidated",
+        "version": 1,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "Sheet1!A1",
+                    "text": null,
+                    "number": 2
+                  },
+                  {
+                    "address": "Sheet1!A2",
+                    "number": 5
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "read_batch": {
+      "reply": "{\"ok\":true,\"doc\":\"d1\",\"version\":0,\"summary\":\"Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own\",\"changed\":[],\"created\":[],\"removed\":[],\"renamed\":{},\"warnings\":[],\"checks\":{},\"data\":{\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"refused\",\"message\":\"xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own\",\"field\":\"tool\",\"valid_options\":[\"batch\",\"xlsx_set_cells\"]}}]},\"next_cursor\":null}",
+      "record": {
+        "tool": "read_batch",
+        "docs": [],
+        "digest": "a484d217f4d9f05f",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": true,
+        "code": null,
+        "summary": "Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "Sheet1!A1",
+                    "text": null,
+                    "number": 2
+                  },
+                  {
+                    "address": "Sheet1!A2",
+                    "number": 5
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "tool": "xlsx_set_cells",
+    "text": "{\"doc\":\"d1\",\"cells\":[{\"address\":\"Sheet1!A1\",\"text\":\"a\",\"number\":null,\"format\":null}]}",
+    "alone": {
+      "reply": "{\"ok\":true,\"doc\":\"d1\",\"version\":1,\"summary\":\"Wrote 1 cell(s) (1 changed); formula caches invalidated\",\"changed\":[\"d1\"],\"created\":[],\"removed\":[],\"renamed\":{},\"warnings\":[],\"checks\":{},\"data\":{\"written\":1,\"changed\":1,\"cells\":[{\"a\":\"Sheet1!A1\",\"old\":\"blank\"}],\"calculation\":\"invalidated\"},\"next_cursor\":null}",
+      "record": {
+        "tool": "xlsx_set_cells",
+        "docs": [
+          "d1"
+        ],
+        "digest": "9c0de77f294b2fc4",
+        "shape": {
+          "doc": "str[2]",
+          "cells": [
+            {
+              "address": "str[9]",
+              "text": "str[1]"
+            },
+            "x1"
+          ]
+        },
+        "ok": true,
+        "code": null,
+        "summary": "Wrote 1 cell(s) (1 changed); formula caches invalidated",
+        "version": 1,
+        "arguments": {
+          "doc": "d1",
+          "cells": [
+            {
+              "address": "Sheet1!A1",
+              "text": "a"
+            }
+          ]
+        }
+      }
+    },
+    "batch": {
+      "reply": "{\"ok\":true,\"doc\":\"d1\",\"version\":1,\"summary\":\"Ran 1 op(s) as one step: Wrote 1 cell(s) (1 changed); formula caches invalidated\",\"changed\":[\"d1\"],\"created\":[],\"removed\":[],\"renamed\":{},\"warnings\":[],\"checks\":{},\"data\":{\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"summary\":\"Wrote 1 cell(s) (1 changed); formula caches invalidated\",\"data\":{\"written\":1,\"changed\":1,\"cells\":[{\"a\":\"Sheet1!A1\",\"old\":\"blank\"}],\"calculation\":\"invalidated\"}}]},\"next_cursor\":null}",
+      "record": {
+        "tool": "batch",
+        "docs": [
+          "d1"
+        ],
+        "digest": "922280672b5a5c7e",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": true,
+        "code": null,
+        "summary": "Ran 1 op(s) as one step: Wrote 1 cell(s) (1 changed); formula caches invalidated",
+        "version": 1,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "Sheet1!A1",
+                    "text": "a",
+                    "number": null,
+                    "format": null
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "read_batch": {
+      "reply": "{\"ok\":true,\"doc\":\"d1\",\"version\":0,\"summary\":\"Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own\",\"changed\":[],\"created\":[],\"removed\":[],\"renamed\":{},\"warnings\":[],\"checks\":{},\"data\":{\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"refused\",\"message\":\"xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own\",\"field\":\"tool\",\"valid_options\":[\"batch\",\"xlsx_set_cells\"]}}]},\"next_cursor\":null}",
+      "record": {
+        "tool": "read_batch",
+        "docs": [],
+        "digest": "922280672b5a5c7e",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": true,
+        "code": null,
+        "summary": "Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "Sheet1!A1",
+                    "text": "a",
+                    "number": null,
+                    "format": null
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "tool": "xlsx_set_cells",
+    "text": "{\"doc\":\"d1\",\"cells\":[{\"address\":null,\"text\":\"a\"}]}",
+    "alone": {
+      "reply": "{\"ok\":false,\"doc\":null,\"version\":null,\"error\":{\"code\":\"invalid_arguments\",\"message\":\"'cells[0].address' is required\",\"field\":\"cells[0].address\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_set_cells\",\"arguments\":{\"doc\":\"d1\",\"cells\":[{\"address\":\"<cells[0].address>\",\"text\":\"a\"}]},\"fill\":[\"cells[0].address\"]}}}",
+      "record": {
+        "tool": "xlsx_set_cells",
+        "docs": [],
+        "digest": "e251f021a52ee481",
+        "shape": {
+          "doc": "str[2]",
+          "cells": [
+            {
+              "address": "null",
+              "text": "str[1]"
+            },
+            "x1"
+          ]
+        },
+        "ok": false,
+        "code": "invalid_arguments",
+        "summary": "'cells[0].address' is required",
+        "version": null,
+        "arguments": {
+          "doc": "d1",
+          "cells": [
+            {
+              "address": null,
+              "text": "a"
+            }
+          ]
+        }
+      }
+    },
+    "batch": {
+      "reply": "{\"ok\":false,\"doc\":\"d1\",\"version\":0,\"error\":{\"code\":\"invalid_arguments\",\"message\":\"ops[0] (xlsx_set_cells) failed, so nothing was applied: 'cells[0].address' is required\",\"field\":\"ops[0].arguments.cells[0].address\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_set_cells\",\"arguments\":{\"doc\":\"d1\",\"cells\":[{\"address\":\"<cells[0].address>\",\"text\":\"a\"}]},\"fill\":[\"cells[0].address\"]},\"details\":{\"applied\":0,\"failed\":[0],\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"invalid_arguments\",\"message\":\"'cells[0].address' is required\",\"field\":\"arguments.cells[0].address\"}}]}}}",
+      "record": {
+        "tool": "batch",
+        "docs": [
+          "d1"
+        ],
+        "digest": "c2d664b01231792a",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": false,
+        "code": "invalid_arguments",
+        "summary": "ops[0] (xlsx_set_cells) failed, so nothing was applied: 'cells[0].address' is required",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": null,
+                    "text": "a"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "read_batch": {
+      "reply": "{\"ok\":true,\"doc\":\"d1\",\"version\":0,\"summary\":\"Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): 'cells[0].address' is required\",\"changed\":[],\"created\":[],\"removed\":[],\"renamed\":{},\"warnings\":[],\"checks\":{},\"data\":{\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"invalid_arguments\",\"message\":\"'cells[0].address' is required\",\"field\":\"arguments.cells[0].address\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_set_cells\",\"arguments\":{\"doc\":\"d1\",\"cells\":[{\"address\":\"<cells[0].address>\",\"text\":\"a\"}]},\"fill\":[\"cells[0].address\"]}}}]},\"next_cursor\":null}",
+      "record": {
+        "tool": "read_batch",
+        "docs": [],
+        "digest": "c2d664b01231792a",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": true,
+        "code": null,
+        "summary": "Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): 'cells[0].address' is required",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": null,
+                    "text": "a"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "tool": "xlsx_set_cells",
+    "text": "{\"doc\":\"d1\",\"cells\":[{\"address\":\"Sheet1!A1\",\"text\":\"a\"},\"Sheet1!A2\"]}",
+    "alone": {
+      "reply": "{\"ok\":false,\"doc\":null,\"version\":null,\"error\":{\"code\":\"invalid_arguments\",\"message\":\"cells[1] must be an object\",\"field\":\"cells[1]\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_set_cells\",\"arguments\":{\"doc\":\"d1\",\"cells\":[{\"address\":\"Sheet1!A1\",\"text\":\"a\"},{\"address\":\"<cells[1].address>\"}]},\"fill\":[\"cells[1]\"]}}}",
+      "record": {
+        "tool": "xlsx_set_cells",
+        "docs": [],
+        "digest": "ea0515bf7dd074b6",
+        "shape": {
+          "doc": "str[2]",
+          "cells": [
+            {
+              "address": "str[9]",
+              "text": "str[1]"
+            },
+            "x2"
+          ]
+        },
+        "ok": false,
+        "code": "invalid_arguments",
+        "summary": "cells[1] must be an object",
+        "version": null,
+        "arguments": {
+          "doc": "d1",
+          "cells": [
+            {
+              "address": "Sheet1!A1",
+              "text": "a"
+            },
+            "Sheet1!A2"
+          ]
+        }
+      }
+    },
+    "batch": {
+      "reply": "{\"ok\":false,\"doc\":\"d1\",\"version\":0,\"error\":{\"code\":\"invalid_arguments\",\"message\":\"ops[0] (xlsx_set_cells) failed, so nothing was applied: cells[1] must be an object\",\"field\":\"ops[0].arguments.cells[1]\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_set_cells\",\"arguments\":{\"doc\":\"d1\",\"cells\":[{\"address\":\"Sheet1!A1\",\"text\":\"a\"},{\"address\":\"<cells[1].address>\"}]},\"fill\":[\"cells[1]\"]},\"details\":{\"applied\":0,\"failed\":[0],\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"invalid_arguments\",\"message\":\"cells[1] must be an object\",\"field\":\"arguments.cells[1]\"}}]}}}",
+      "record": {
+        "tool": "batch",
+        "docs": [
+          "d1"
+        ],
+        "digest": "dba097a5d0f6fd71",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": false,
+        "code": "invalid_arguments",
+        "summary": "ops[0] (xlsx_set_cells) failed, so nothing was applied: cells[1] must be an object",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "Sheet1!A1",
+                    "text": "a"
+                  },
+                  "Sheet1!A2"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "read_batch": {
+      "reply": "{\"ok\":true,\"doc\":\"d1\",\"version\":0,\"summary\":\"Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): cells[1] must be an object\",\"changed\":[],\"created\":[],\"removed\":[],\"renamed\":{},\"warnings\":[],\"checks\":{},\"data\":{\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"invalid_arguments\",\"message\":\"cells[1] must be an object\",\"field\":\"arguments.cells[1]\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_set_cells\",\"arguments\":{\"doc\":\"d1\",\"cells\":[{\"address\":\"Sheet1!A1\",\"text\":\"a\"},{\"address\":\"<cells[1].address>\"}]},\"fill\":[\"cells[1]\"]}}}]},\"next_cursor\":null}",
+      "record": {
+        "tool": "read_batch",
+        "docs": [],
+        "digest": "dba097a5d0f6fd71",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": true,
+        "code": null,
+        "summary": "Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): cells[1] must be an object",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "Sheet1!A1",
+                    "text": "a"
+                  },
+                  "Sheet1!A2"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "tool": "xlsx_set_cells",
+    "text": "{\"doc\":\"d1\",\"cells\":[{\"address\":\"Sheet1!A1\",\"text\":\"{{d:x/1/a}}\"}]}",
+    "alone": {
+      "reply": "{\"ok\":true,\"doc\":\"d1\",\"version\":1,\"summary\":\"Wrote 1 cell(s) (1 changed); formula caches invalidated\",\"changed\":[\"d1\"],\"created\":[],\"removed\":[],\"renamed\":{},\"warnings\":[],\"checks\":{},\"data\":{\"written\":1,\"changed\":1,\"cells\":[{\"a\":\"Sheet1!A1\",\"old\":\"blank\"}],\"calculation\":\"invalidated\"},\"next_cursor\":null}",
+      "record": {
+        "tool": "xlsx_set_cells",
+        "docs": [
+          "d1"
+        ],
+        "digest": "a84db2fe7108caf4",
+        "shape": {
+          "doc": "str[2]",
+          "cells": [
+            {
+              "address": "str[9]",
+              "text": "str[11]"
+            },
+            "x1"
+          ]
+        },
+        "ok": true,
+        "code": null,
+        "summary": "Wrote 1 cell(s) (1 changed); formula caches invalidated",
+        "version": 1,
+        "arguments": {
+          "doc": "d1",
+          "cells": [
+            {
+              "address": "Sheet1!A1",
+              "text": "{{d:x/1/a}}"
+            }
+          ]
+        }
+      }
+    },
+    "batch": {
+      "reply": "{\"ok\":true,\"doc\":\"d1\",\"version\":1,\"summary\":\"Ran 1 op(s) as one step: Wrote 1 cell(s) (1 changed); formula caches invalidated\",\"changed\":[\"d1\"],\"created\":[],\"removed\":[],\"renamed\":{},\"warnings\":[],\"checks\":{},\"data\":{\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"summary\":\"Wrote 1 cell(s) (1 changed); formula caches invalidated\",\"data\":{\"written\":1,\"changed\":1,\"cells\":[{\"a\":\"Sheet1!A1\",\"old\":\"blank\"}],\"calculation\":\"invalidated\"}}]},\"next_cursor\":null}",
+      "record": {
+        "tool": "batch",
+        "docs": [
+          "d1"
+        ],
+        "digest": "a0a392aca685a2c5",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": true,
+        "code": null,
+        "summary": "Ran 1 op(s) as one step: Wrote 1 cell(s) (1 changed); formula caches invalidated",
+        "version": 1,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "Sheet1!A1",
+                    "text": "{{d:x/1/a}}"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "read_batch": {
+      "reply": "{\"ok\":true,\"doc\":\"d1\",\"version\":0,\"summary\":\"Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own\",\"changed\":[],\"created\":[],\"removed\":[],\"renamed\":{},\"warnings\":[],\"checks\":{},\"data\":{\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"refused\",\"message\":\"xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own\",\"field\":\"tool\",\"valid_options\":[\"batch\",\"xlsx_set_cells\"]}}]},\"next_cursor\":null}",
+      "record": {
+        "tool": "read_batch",
+        "docs": [],
+        "digest": "a0a392aca685a2c5",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": true,
+        "code": null,
+        "summary": "Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): xlsx_set_cells changes the document, and read_batch only reads: send this op in batch (with the other changes), or call it on its own",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "Sheet1!A1",
+                    "text": "{{d:x/1/a}}"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "tool": "xlsx_set_cells",
+    "text": "{\"doc\":\"d1\",\"cells\":\"[{\\\"address\\\":\\\"Sheet1!A1\\\",\\\"text\\\":\\\"a\u000bb\\\"}]\"}",
+    "alone": {
+      "reply": "{\"ok\":false,\"doc\":null,\"version\":null,\"error\":{\"code\":\"invalid_arguments\",\"message\":\"the arguments are not JSON: control character (\\\\u0000-\\\\u001F) found while parsing a string at line 1 column 62\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_set_cells\",\"arguments\":{\"doc\":\"<doc>\",\"cells\":[{\"address\":\"<cells[0].address>\"}]},\"fill\":[\"doc\",\"cells\"]}}}",
+      "record": {
+        "tool": "xlsx_set_cells",
+        "docs": [],
+        "digest": "81a49a0cde1a914f",
+        "shape": {
+          "raw": "str[100]"
+        },
+        "ok": false,
+        "code": "invalid_arguments",
+        "summary": "the arguments are not JSON: control character (\\u0000-\\u001F) found while parsing a string at line 1 column 62",
+        "version": null,
+        "arguments": {
+          "raw": "\"{\\\"doc\\\":\\\"d1\\\",\\\"cells\\\":\\\"[{\\\\\\\"address\\\\\\\":\\\\\\\"Sheet1!A1\\\\\\\",\\\\\\\"text\\\\\\\":\\\\\\\"a\\u000bb\\\\\\\"}]\\\"}\""
+        }
+      }
+    }
+  },
+  {
+    "tool": "xlsx_set_cells",
+    "text": "{\"doc\":\"d1\",\"cells\":[{\"address\":\"Sheet1!A1\",\"text\":\"a\"},{\"address\":\"Sheet1!A2\",\"bool\":\"yes\"}]}",
+    "alone": {
+      "reply": "{\"ok\":false,\"doc\":null,\"version\":null,\"error\":{\"code\":\"invalid_arguments\",\"message\":\"cells[1].bool must be true or false\",\"field\":\"cells[1].bool\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_set_cells\",\"arguments\":{\"doc\":\"d1\",\"cells\":[{\"address\":\"Sheet1!A1\",\"text\":\"a\"},{\"address\":\"Sheet1!A2\",\"bool\":false}]},\"fill\":[\"cells[1].bool\"]}}}",
+      "record": {
+        "tool": "xlsx_set_cells",
+        "docs": [],
+        "digest": "e33d617fcb3257bb",
+        "shape": {
+          "doc": "str[2]",
+          "cells": [
+            {
+              "address": "str[9]",
+              "text": "str[1]"
+            },
+            "x2"
+          ]
+        },
+        "ok": false,
+        "code": "invalid_arguments",
+        "summary": "cells[1].bool must be true or false",
+        "version": null,
+        "arguments": {
+          "doc": "d1",
+          "cells": [
+            {
+              "address": "Sheet1!A1",
+              "text": "a"
+            },
+            {
+              "address": "Sheet1!A2",
+              "bool": "yes"
+            }
+          ]
+        }
+      }
+    },
+    "batch": {
+      "reply": "{\"ok\":false,\"doc\":\"d1\",\"version\":0,\"error\":{\"code\":\"invalid_arguments\",\"message\":\"ops[0] (xlsx_set_cells) failed, so nothing was applied: cells[1].bool must be true or false\",\"field\":\"ops[0].arguments.cells[1].bool\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_set_cells\",\"arguments\":{\"doc\":\"d1\",\"cells\":[{\"address\":\"Sheet1!A1\",\"text\":\"a\"},{\"address\":\"Sheet1!A2\",\"bool\":false}]},\"fill\":[\"cells[1].bool\"]},\"details\":{\"applied\":0,\"failed\":[0],\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"invalid_arguments\",\"message\":\"cells[1].bool must be true or false\",\"field\":\"arguments.cells[1].bool\"}}]}}}",
+      "record": {
+        "tool": "batch",
+        "docs": [
+          "d1"
+        ],
+        "digest": "e79578d30ba5a813",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": false,
+        "code": "invalid_arguments",
+        "summary": "ops[0] (xlsx_set_cells) failed, so nothing was applied: cells[1].bool must be true or false",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "Sheet1!A1",
+                    "text": "a"
+                  },
+                  {
+                    "address": "Sheet1!A2",
+                    "bool": "yes"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "read_batch": {
+      "reply": "{\"ok\":true,\"doc\":\"d1\",\"version\":0,\"summary\":\"Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): cells[1].bool must be true or false\",\"changed\":[],\"created\":[],\"removed\":[],\"renamed\":{},\"warnings\":[],\"checks\":{},\"data\":{\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"invalid_arguments\",\"message\":\"cells[1].bool must be true or false\",\"field\":\"arguments.cells[1].bool\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_set_cells\",\"arguments\":{\"doc\":\"d1\",\"cells\":[{\"address\":\"Sheet1!A1\",\"text\":\"a\"},{\"address\":\"Sheet1!A2\",\"bool\":false}]},\"fill\":[\"cells[1].bool\"]}}}]},\"next_cursor\":null}",
+      "record": {
+        "tool": "read_batch",
+        "docs": [],
+        "digest": "e79578d30ba5a813",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": true,
+        "code": null,
+        "summary": "Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): cells[1].bool must be true or false",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "Sheet1!A1",
+                    "text": "a"
+                  },
+                  {
+                    "address": "Sheet1!A2",
+                    "bool": "yes"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "tool": "xlsx_set_cells",
+    "text": "{\"doc\":\"d1\",\"cells\":[{\"address\":\"Sheet1!A1\",\"text\":\"a\",\"comment\":\"note\"}]}",
+    "alone": {
+      "reply": "{\"ok\":false,\"doc\":null,\"version\":null,\"error\":{\"code\":\"invalid_arguments\",\"message\":\"cells[0].comment must be an object\",\"field\":\"cells[0].comment\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_set_cells\",\"arguments\":{\"doc\":\"d1\",\"cells\":[{\"address\":\"Sheet1!A1\",\"text\":\"a\",\"comment\":{\"text\":\"<cells[0].comment.text>\"}}]},\"fill\":[\"cells[0].comment\"]}}}",
+      "record": {
+        "tool": "xlsx_set_cells",
+        "docs": [],
+        "digest": "2142c3be546bed4c",
+        "shape": {
+          "doc": "str[2]",
+          "cells": [
+            {
+              "address": "str[9]",
+              "text": "str[1]",
+              "comment": "str[4]"
+            },
+            "x1"
+          ]
+        },
+        "ok": false,
+        "code": "invalid_arguments",
+        "summary": "cells[0].comment must be an object",
+        "version": null,
+        "arguments": {
+          "doc": "d1",
+          "cells": [
+            {
+              "address": "Sheet1!A1",
+              "text": "a",
+              "comment": "note"
+            }
+          ]
+        }
+      }
+    },
+    "batch": {
+      "reply": "{\"ok\":false,\"doc\":\"d1\",\"version\":0,\"error\":{\"code\":\"invalid_arguments\",\"message\":\"ops[0] (xlsx_set_cells) failed, so nothing was applied: cells[0].comment must be an object\",\"field\":\"ops[0].arguments.cells[0].comment\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_set_cells\",\"arguments\":{\"doc\":\"d1\",\"cells\":[{\"address\":\"Sheet1!A1\",\"text\":\"a\",\"comment\":{\"text\":\"<cells[0].comment.text>\"}}]},\"fill\":[\"cells[0].comment\"]},\"details\":{\"applied\":0,\"failed\":[0],\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"invalid_arguments\",\"message\":\"cells[0].comment must be an object\",\"field\":\"arguments.cells[0].comment\"}}]}}}",
+      "record": {
+        "tool": "batch",
+        "docs": [
+          "d1"
+        ],
+        "digest": "a163725abe56d746",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": false,
+        "code": "invalid_arguments",
+        "summary": "ops[0] (xlsx_set_cells) failed, so nothing was applied: cells[0].comment must be an object",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "Sheet1!A1",
+                    "text": "a",
+                    "comment": "note"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "read_batch": {
+      "reply": "{\"ok\":true,\"doc\":\"d1\",\"version\":0,\"summary\":\"Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): cells[0].comment must be an object\",\"changed\":[],\"created\":[],\"removed\":[],\"renamed\":{},\"warnings\":[],\"checks\":{},\"data\":{\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"invalid_arguments\",\"message\":\"cells[0].comment must be an object\",\"field\":\"arguments.cells[0].comment\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_set_cells\",\"arguments\":{\"doc\":\"d1\",\"cells\":[{\"address\":\"Sheet1!A1\",\"text\":\"a\",\"comment\":{\"text\":\"<cells[0].comment.text>\"}}]},\"fill\":[\"cells[0].comment\"]}}}]},\"next_cursor\":null}",
+      "record": {
+        "tool": "read_batch",
+        "docs": [],
+        "digest": "a163725abe56d746",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": true,
+        "code": null,
+        "summary": "Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): cells[0].comment must be an object",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": [
+                  {
+                    "address": "Sheet1!A1",
+                    "text": "a",
+                    "comment": "note"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "tool": "xlsx_set_cells",
+    "text": "{\"doc\":\"d1\",\"cells\":null}",
+    "alone": {
+      "reply": "{\"ok\":false,\"doc\":null,\"version\":null,\"error\":{\"code\":\"invalid_arguments\",\"message\":\"'cells' is required\",\"field\":\"cells\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_set_cells\",\"arguments\":{\"doc\":\"d1\",\"cells\":[{\"address\":\"<cells[0].address>\"}]},\"fill\":[\"cells\"]}}}",
+      "record": {
+        "tool": "xlsx_set_cells",
+        "docs": [],
+        "digest": "a686ccd3f2ae7792",
+        "shape": {
+          "doc": "str[2]",
+          "cells": "null"
+        },
+        "ok": false,
+        "code": "invalid_arguments",
+        "summary": "'cells' is required",
+        "version": null,
+        "arguments": {
+          "doc": "d1",
+          "cells": null
+        }
+      }
+    },
+    "batch": {
+      "reply": "{\"ok\":false,\"doc\":\"d1\",\"version\":0,\"error\":{\"code\":\"invalid_arguments\",\"message\":\"ops[0] (xlsx_set_cells) failed, so nothing was applied: 'cells' is required\",\"field\":\"ops[0].arguments.cells\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_set_cells\",\"arguments\":{\"doc\":\"d1\",\"cells\":[{\"address\":\"<cells[0].address>\"}]},\"fill\":[\"cells\"]},\"details\":{\"applied\":0,\"failed\":[0],\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"invalid_arguments\",\"message\":\"'cells' is required\",\"field\":\"arguments.cells\"}}]}}}",
+      "record": {
+        "tool": "batch",
+        "docs": [
+          "d1"
+        ],
+        "digest": "ecd67ea40f75f7c3",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": false,
+        "code": "invalid_arguments",
+        "summary": "ops[0] (xlsx_set_cells) failed, so nothing was applied: 'cells' is required",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": null
+              }
+            }
+          ]
+        }
+      }
+    },
+    "read_batch": {
+      "reply": "{\"ok\":true,\"doc\":\"d1\",\"version\":0,\"summary\":\"Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): 'cells' is required\",\"changed\":[],\"created\":[],\"removed\":[],\"renamed\":{},\"warnings\":[],\"checks\":{},\"data\":{\"ops\":[{\"op\":0,\"tool\":\"xlsx_set_cells\",\"error\":{\"code\":\"invalid_arguments\",\"message\":\"'cells' is required\",\"field\":\"arguments.cells\",\"valid_options\":[],\"try_call\":{\"tool\":\"xlsx_set_cells\",\"arguments\":{\"doc\":\"d1\",\"cells\":[{\"address\":\"<cells[0].address>\"}]},\"fill\":[\"cells\"]}}}]},\"next_cursor\":null}",
+      "record": {
+        "tool": "read_batch",
+        "docs": [],
+        "digest": "ecd67ea40f75f7c3",
+        "shape": {
+          "ops": [
+            {
+              "tool": "str[14]",
+              "arguments": "object[2]"
+            },
+            "x1"
+          ]
+        },
+        "ok": true,
+        "code": null,
+        "summary": "Read 0 of 1 op(s). 1 failed: ops[0] (xlsx_set_cells): 'cells' is required",
+        "version": 0,
+        "arguments": {
+          "ops": [
+            {
+              "tool": "xlsx_set_cells",
+              "arguments": {
+                "doc": "d1",
+                "cells": null
+              }
+            }
+          ]
+        }
+      }
+    }
   }
 ]

@@ -276,6 +276,83 @@ const CASES: &[(&str, &str)] = &[
         "xlsx_set_cells",
         r#"{"doc":"d1","cells":[{"address":"t:none/1/x","comment":{"text":"a"}}]}"#,
     ),
+    // set_cells (A3f): members, numbers, rows, notes and expectations as the walk takes them
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"n","comment":{"author":null,"text":"seen"}},{"comment":{"text":""},"address":"Sheet1!B1"}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"a","comment":{"text":"a","colour":"red"}}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"a","comment":{"text":null}}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"a","expect":"empty"},{"address":"Sheet1!A2","number":1,"expect":"blank"},{"address":"Sheet1!A3","bool":true,"expect":"text"},{"address":"Sheet1!A4","date":"2026-03-01","expect":"number","expect_value":"4"},{"address":"Sheet1!A5","formula":"=1","expect":"bool"},{"address":"Sheet1!A6","blank":true,"expect":"error"},{"address":"Sheet1!A7","markdown":"x","expect":"formula"}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"a","expect":"TEXT"}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"t:none/k/x","text":"a","row":3},{"address":"t:none/k/y","text":"b","row":3.0}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"t:none/k/x","text":"a","row":-0.0},{"address":"t:none/j/x","text":"b","row":1e20}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"t:none/k/x","text":"a","row":"3"}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"t:none/k/x","text":"a","row":9223372036854775808}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","number":9007199254740992},{"address":"Sheet1!A2","number":-9007199254740993},{"address":"Sheet1!A3","number":-0.0},{"address":"Sheet1!A4","number":1e300},{"address":"Sheet1!A5","number":18446744073709551615}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"first","text":null,"number":2},{"address":"Sheet1!A2","number":"x","number":5}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"a","number":null,"format":null}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":null,"text":"a"}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"a"},"Sheet1!A2"]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"{{d:x/1/a}}"}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        "{\"doc\":\"d1\",\"cells\":\"[{\\\"address\\\":\\\"Sheet1!A1\\\",\\\"text\\\":\\\"a\u{b}b\\\"}]\"}",
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"a"},{"address":"Sheet1!A2","bool":"yes"}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"a","comment":"note"}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":null}"#,
+    ),
 ];
 
 /// The arguments as the binding reads them: JSON, else the text itself.
