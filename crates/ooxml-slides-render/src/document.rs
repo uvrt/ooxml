@@ -223,11 +223,16 @@ fn opaque(fill: &Fill) -> bool {
 }
 
 /// The background as stated: the slide's fill over its whole size, else white; a picture
-/// stretched over it as an `<image>`, its tiling not read (0.3.10's `_render_background`),
-/// drawn with its blip's effects as a picture's are.
+/// stretched over it as an `<image>`, drawn with its blip's effects as a picture's are. A
+/// tiled picture (`a:tile`) is the slide's rect filled as a shape's tiled picture fill is
+/// (`ooxml_render::fill::tile_pattern`: the picture at its own size and dpi, scaled, offset,
+/// aligned on the slide and mirrored), where 0.3.10's `_render_background` stretched it.
 fn stated_background(lowered: &Lowered, width: f64, height: f64, painter: &mut Painter<'_>) -> Element {
     if let Some(Fill::Image {
-        data, mime, effects, ..
+        data,
+        mime,
+        effects,
+        tile: None,
     }) = &lowered.background
     {
         let mut image = Element::empty(Tag::Image)
@@ -484,9 +489,17 @@ pub(crate) mod tests {
         13, 36, 0, 0, 0, 17, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 240, 31, 132, 25, 96, 12, 0, 71, 202, 7, 249,
         103, 89, 110, 183, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
     ];
+    /// A 6 x 6 PNG of no stated density (144 dpi, so 3 pt, 4 px square), its left half red
+    /// and its right half blue: the master's `rIdStripes` (`ppt/media/stripes.png`).
+    const STRIPES: &[u8] = &[
+        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 6, 0, 0, 0, 6, 8, 6, 0, 0, 0, 224, 204,
+        239, 72, 0, 0, 0, 21, 73, 68, 65, 84, 120, 218, 99, 248, 207, 192, 240, 31, 134, 145, 152, 255, 25, 6, 82, 2,
+        0, 224, 206, 71, 185, 72, 97, 248, 211, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+    ];
 
     /// The sample deck's slide 1 drawn, its master's background `background` (none where
-    /// empty) and its colour map `map`, the master holding [`RED`] as `rIdRed`.
+    /// empty) and its colour map `map`, the master holding [`RED`] as `rIdRed` and [`STRIPES`]
+    /// as `rIdStripes`.
     pub(crate) fn sample_slide(background: &str, map: &str) -> SlideSvg {
         let package = Package::open(Arc::from(SAMPLE), &Limits::default()).unwrap();
         let read = |name: &str| String::from_utf8(package.read(name).unwrap().unwrap().to_vec()).unwrap();
@@ -495,12 +508,13 @@ pub(crate) mod tests {
         let master = master.replace(STATED, background).replace(LIGHT_MAP, map);
         let rels = read(MASTER_RELS).replace(
             "</Relationships>",
-            r#"<Relationship Id="rIdRed" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/red.png"/></Relationships>"#,
+            r#"<Relationship Id="rIdRed" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/red.png"/><Relationship Id="rIdStripes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/stripes.png"/></Relationships>"#,
         );
         let package = package
             .with_bytes(MASTER, Arc::from(master.into_bytes()))
             .with_bytes(MASTER_RELS, Arc::from(rels.into_bytes()))
-            .with_bytes("ppt/media/red.png", Arc::from(RED));
+            .with_bytes("ppt/media/red.png", Arc::from(RED))
+            .with_bytes("ppt/media/stripes.png", Arc::from(STRIPES));
         let deck = Deck::read(package).unwrap();
         let fonts = SlideFonts::of_deck(&deck);
         let options = RenderOptions::at(Clock::from_unix(1_769_850_000));
@@ -635,6 +649,61 @@ pub(crate) mod tests {
             "{}",
             plain.background.markup
         );
+    }
+
+    /// The master's background: [`STRIPES`] tiled, `a:tile` holding `tile` (its attributes).
+    pub(crate) fn striped_background(tile: &str) -> String {
+        format!(
+            r#"<p:bg><p:bgPr><a:blipFill dpi="0" rotWithShape="1"><a:blip r:embed="rIdStripes"/><a:srcRect/><a:tile {tile}/></a:blipFill><a:effectLst/></p:bgPr></p:bg>"#
+        )
+    }
+
+    /// A tiled picture background is the slide's rect filled with the tile pattern a shape's
+    /// tiled picture fill has: the picture at its own size (6 px at 144 dpi, 4 px here) from
+    /// the slide's top left, over the white base (a PNG may hold transparent pixels); 0.3.10
+    /// stretched it over the slide as one `<image>`.
+    #[test]
+    fn a_tiled_picture_background_repeats_the_picture() {
+        let tiled = slide_ground(
+            &striped_background(r#"tx="0" ty="0" sx="100000" sy="100000" flip="none" algn="tl""#),
+            LIGHT_MAP,
+        );
+        let markup = &tiled.background.markup;
+        assert!(
+            markup.starts_with(
+                r##"<g><rect width="1280" height="720" fill="#FFFFFF"/><rect width="1280" height="720" fill="url(#"##
+            ),
+            "{markup}"
+        );
+        assert!(!markup.contains("<image"), "{markup}");
+        let defs = tiled.background.defs.concat();
+        assert!(
+            defs.contains(r#"patternUnits="userSpaceOnUse" x="0" y="0" width="4" height="4"><image "#),
+            "{defs}"
+        );
+        assert_eq!(defs.matches("<image ").count(), 1, "{defs}");
+        // scaled to half, aligned bottom right and mirrored across: the doubled cell's copies
+        // end at the slide's right and bottom edges
+        let mirrored = slide_ground(
+            &striped_background(r#"tx="0" ty="0" sx="50000" sy="50000" flip="x" algn="br""#),
+            LIGHT_MAP,
+        );
+        let defs = mirrored.background.defs.concat();
+        assert!(
+            defs.contains(r#"patternUnits="userSpaceOnUse" x="1278" y="718" width="4" height="2">"#),
+            "{defs}"
+        );
+        assert_eq!(defs.matches("<image ").count(), 2, "{defs}");
+        // the same picture stretched: one `<image>` over the slide, as before
+        let stretched = slide_ground(&red_background(""), LIGHT_MAP).background;
+        assert!(
+            stretched
+                .markup
+                .contains(r#"width="1280" height="720" preserveAspectRatio="none""#),
+            "{}",
+            stretched.markup
+        );
+        assert!(!stretched.defs.concat().contains("<pattern"));
     }
 
     /// An opaque background is one rect, drawn on nothing else.
