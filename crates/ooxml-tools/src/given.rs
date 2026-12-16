@@ -93,6 +93,23 @@ impl Given {
         }
     }
 
+    /// A call of `tool` with its arguments' JSON `text` as the client gave it, kept as it
+    /// is: it reads back as the value a reader of the text reads (phase 5, A3e).
+    #[must_use]
+    pub fn of_text(tool: &str, text: String) -> Given {
+        Given {
+            tool: tool.to_owned(),
+            text: Some(text),
+            call: OnceLock::new(),
+        }
+    }
+
+    /// The arguments' JSON text, where kept.
+    #[must_use]
+    pub fn text(&self) -> Option<&str> {
+        self.text.as_deref()
+    }
+
     /// The same call, its tool's name as the host read it.
     #[must_use]
     pub fn named(self, tool: String) -> Given {

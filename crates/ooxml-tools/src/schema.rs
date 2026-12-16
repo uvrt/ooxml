@@ -174,6 +174,8 @@ pub struct Intent {
     pub kind_descriptions: Vec<(String, String)>,
     /// What the property's strings may name, for the dispatcher.
     pub holds: Holds,
+    /// A top-level array read apart by its reader, never as a `Value` ([`crate::typed`]).
+    pub typed: Option<crate::typed::TypedReader>,
 }
 
 /// What a string property (or an array of strings) may name.

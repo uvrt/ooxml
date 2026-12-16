@@ -17,6 +17,7 @@ ooxml-markdown.workspace = true
 ooxml-opc.workspace = true
 ooxml-xml.workspace = true
 ooxml-zip.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 
 [lints]

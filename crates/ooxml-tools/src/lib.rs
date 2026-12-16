@@ -46,6 +46,7 @@
 mod arg_path;
 pub mod assets;
 pub mod blobs;
+pub mod canonical;
 mod changed_meanwhile;
 mod check;
 pub mod cost;
@@ -77,6 +78,7 @@ mod spec;
 #[doc(hidden)]
 pub mod support;
 pub mod tiles;
+pub mod typed;
 mod types;
 mod validate;
 pub mod written;
@@ -102,7 +104,7 @@ pub use result::{
 };
 pub use spec::{Alias, Flags, Holding, ToolSpec};
 pub use types::{ArgEnum, ArgError, ArgType, IntOrStr, NumOrStr, ReadsWhen, ToolArgs};
-pub use validate::{validate, validate_owned, CallError, Problem, Retry};
+pub use validate::{validate, validate_apart, validate_owned, CallError, Problem, Retry};
 
 #[doc(hidden)]
 pub use serde_json;

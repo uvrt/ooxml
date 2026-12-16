@@ -59,6 +59,7 @@ fn registered(tool: &str, arguments: &Value, editing: &Editing<'_>) -> Option<To
     let Accepted {
         mut arguments,
         mut notes,
+        typed,
     } = match spec.accept(arguments.clone()) {
         Ok(accepted) => accepted,
         Err(error) => return Some(ToolResult::failed(error)),
@@ -73,6 +74,7 @@ fn registered(tool: &str, arguments: &Value, editing: &Editing<'_>) -> Option<To
         cancel: editing.cancel,
         format: &outside,
         effects: &mut effects,
+        typed: typed.as_ref(),
     };
     let mut reply = tool.run(&arguments, &mut env);
     effects.give_to(&mut reply);

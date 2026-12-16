@@ -7,11 +7,11 @@
 //!
 //! Must not: keep a document's content, or a reply's data in a record.
 
-use ooxml_base::sha256::Sha256;
+use ooxml_tools::canonical::{shape_at, Canonical};
+use ooxml_tools::typed::Typed;
 use ooxml_tools::{Done, ToolResult};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 use std::time::Duration;
 
 /// One call, as a transcript keeps it.
@@ -53,116 +53,18 @@ pub fn digest(arguments: &Value) -> String {
     text.digest()
 }
 
-/// [`digest`] of the arguments `map` (a JSON object), without making it a [`Value`].
+/// [`digest`] of the arguments `map` (a JSON object) and their typed field, without making
+/// them a [`Value`].
 #[must_use]
-pub fn digest_map(map: &Map<String, Value>) -> String {
+pub fn digest_map(map: &Map<String, Value>, typed: Option<&Typed>) -> String {
     let mut text = Canonical::default();
-    text.object(map);
+    let write = |out: &mut Canonical| {
+        if let Some(typed) = typed {
+            typed.canonical(out);
+        }
+    };
+    text.object_with(map, typed.map(|t| (t.name(), &write as &dyn Fn(&mut Canonical))));
     text.digest()
-}
-
-/// The canonical JSON text of a value, hashed as it is written: written to a small buffer,
-/// the buffer added to the hash whenever it fills, so no text of the whole is kept.
-#[derive(Default)]
-struct Canonical {
-    hash: Sha256,
-    buffer: Vec<u8>,
-    /// A float's text, written in place for each.
-    float: String,
-}
-
-/// The bytes the buffer holds before they are hashed.
-const CANONICAL_BUFFER: usize = 8 << 10;
-
-impl Canonical {
-    fn push(&mut self, bytes: &[u8]) {
-        self.buffer.extend_from_slice(bytes);
-        if self.buffer.len() >= CANONICAL_BUFFER {
-            self.hash.update(&self.buffer);
-            self.buffer.clear();
-        }
-    }
-
-    /// `text` as a JSON string, escaped.
-    fn string(&mut self, text: &str) {
-        // (writing to a Vec cannot fail)
-        let _ = serde_json::to_writer(&mut self.buffer, text);
-        self.push(&[]);
-    }
-
-    /// A string, boolean or null as JSON text.
-    fn scalar(&mut self, value: &Value) {
-        let _ = serde_json::to_writer(&mut self.buffer, value);
-        self.push(&[]);
-    }
-
-    fn object(&mut self, map: &Map<String, Value>) {
-        // (an object of one member, as a cell is, needs no sorting)
-        if map.len() <= 1 {
-            self.push(b"{");
-            if let Some((key, item)) = map.iter().next() {
-                self.string(key);
-                self.push(b":");
-                self.value(item);
-            }
-            self.push(b"}");
-            return;
-        }
-        let mut keys: Vec<&String> = map.keys().collect();
-        keys.sort();
-        self.push(b"{");
-        for (index, key) in keys.into_iter().enumerate() {
-            if index > 0 {
-                self.push(b",");
-            }
-            self.string(key);
-            self.push(b":");
-            if let Some(item) = map.get(key) {
-                self.value(item);
-            }
-        }
-        self.push(b"}");
-    }
-
-    fn value(&mut self, value: &Value) {
-        match value {
-            Value::Object(map) => self.object(map),
-            Value::Array(items) => {
-                self.push(b"[");
-                for (index, item) in items.iter().enumerate() {
-                    if index > 0 {
-                        self.push(b",");
-                    }
-                    self.value(item);
-                }
-                self.push(b"]");
-            }
-            Value::Number(n) => self.number(n),
-            other => self.scalar(other),
-        }
-    }
-
-    /// A number as Python prints it ([`ooxml_tools::pyfmt::number`]), written in place.
-    fn number(&mut self, n: &serde_json::Number) {
-        if n.is_f64() {
-            self.float.clear();
-            ooxml_base::pyfmt::write_repr_float(&mut self.float, n.as_f64().unwrap_or(0.0));
-            self.buffer.extend_from_slice(self.float.as_bytes());
-        } else {
-            // (writing to a Vec cannot fail)
-            let _ = std::io::Write::write_fmt(&mut self.buffer, format_args!("{n}"));
-        }
-        self.push(&[]);
-    }
-
-    fn digest(mut self) -> String {
-        self.hash.update(&self.buffer);
-        let mut out = String::with_capacity(16);
-        for byte in &self.hash.finish()[..8] {
-            let _ = write!(out, "{byte:02x}");
-        }
-        out
-    }
 }
 
 /// `value`'s shape with the content left out: `{"text": "str[42]", "n": "int"}`.
@@ -171,29 +73,15 @@ pub fn shape(value: &Value) -> Value {
     shape_at(value, 0)
 }
 
-/// [`shape`] of the arguments `map` (a JSON object), without making it a [`Value`].
+/// [`shape`] of the arguments `map` (a JSON object) and their typed field, in the order
+/// taken, without making them a [`Value`].
 #[must_use]
-pub fn shape_map(map: &Map<String, Value>) -> Value {
-    Value::Object(map.iter().map(|(k, v)| (k.clone(), shape_at(v, 1))).collect())
-}
-
-fn shape_at(value: &Value, depth: usize) -> Value {
-    match value {
-        Value::Object(map) if depth >= 3 => Value::from(format!("object[{}]", map.len())),
-        Value::Object(map) => Value::Object(map.iter().map(|(k, v)| (k.clone(), shape_at(v, depth + 1))).collect()),
-        Value::Array(items) => match items.first() {
-            Some(first) if depth < 3 => Value::Array(vec![
-                shape_at(first, depth + 1),
-                Value::from(format!("x{}", items.len())),
-            ]),
-            _ => Value::from(format!("array[{}]", items.len())),
-        },
-        Value::String(text) => Value::from(format!("str[{}]", text.chars().count())),
-        Value::Bool(_) => Value::from("bool"),
-        Value::Null => Value::from("null"),
-        Value::Number(n) if n.is_f64() => Value::from("float"),
-        Value::Number(_) => Value::from("int"),
+pub fn shape_map(map: &Map<String, Value>, typed: Option<&Typed>) -> Value {
+    let mut out: Map<String, Value> = map.iter().map(|(k, v)| (k.clone(), shape_at(v, 1))).collect();
+    if let Some(typed) = typed {
+        out.shift_insert(typed.at().min(out.len()), typed.name().to_owned(), typed.shape(1));
     }
+    Value::Object(out)
 }
 
 /// A call's arguments as its record keeps them: their digest and shape, and the arguments
@@ -210,12 +98,13 @@ pub(crate) struct RecordedArguments {
 }
 
 impl RecordedArguments {
-    /// The record of the arguments `map`; `logged`: with the arguments.
-    pub(crate) fn of(map: &Map<String, Value>, logged: bool) -> RecordedArguments {
+    /// The record of the arguments `map` and their typed field; `logged`: with the
+    /// arguments (the typed field written into them where it was taken).
+    pub(crate) fn of(map: &Map<String, Value>, typed: Option<&Typed>, logged: bool) -> RecordedArguments {
         RecordedArguments {
-            digest: digest_map(map),
-            shape: shape_map(map),
-            arguments: logged.then(|| map.clone()),
+            digest: digest_map(map, typed),
+            shape: shape_map(map, typed),
+            arguments: logged.then(|| ooxml_tools::typed::whole(map, typed)),
         }
     }
 
@@ -226,10 +115,10 @@ impl RecordedArguments {
             (Some(raw), _) => {
                 let mut map = Map::new();
                 map.insert("raw".into(), Value::from(raw));
-                RecordedArguments::of(&map, logged)
+                RecordedArguments::of(&map, None, logged)
             }
-            (None, Some(map)) => RecordedArguments::of(map, logged),
-            (None, None) => RecordedArguments::of(&Map::new(), logged),
+            (None, Some(map)) => RecordedArguments::of(map, None, logged),
+            (None, None) => RecordedArguments::of(&Map::new(), None, logged),
         }
     }
 }
@@ -346,8 +235,8 @@ mod tests {
         for value in &cases {
             assert_eq!(digest(value), digest_of_text(value), "{value:.80}");
             if let Value::Object(map) = value {
-                assert_eq!(digest_map(map), digest(value));
-                assert_eq!(shape_map(map), shape(value));
+                assert_eq!(digest_map(map, None), digest(value));
+                assert_eq!(shape_map(map, None), shape(value));
             }
         }
     }

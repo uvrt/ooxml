@@ -793,10 +793,9 @@ impl PyHostSession {
         let session = &self.inner;
         let (text, files, app) = py
             .detach(|| {
-                // (the arguments read here, so every step reads them as given; text that is no
-                // JSON goes on as text, which the host refuses in its words)
-                let given = serde_json::from_str(&arguments).unwrap_or(Value::String(arguments));
-                let (mut result, record) = session.call_recorded(name, given, &how)?;
+                // (the text read by the host, a tool's typed field straight into its values;
+                // text that is no JSON goes on as text, which the host refuses in its words)
+                let (mut result, record) = session.call_text(name, arguments, &how)?;
                 let files = std::mem::take(&mut result.app.files);
                 let app = app_part(&result, record);
                 Ok((compact(&Value::Object(result.to_json())), files, app))

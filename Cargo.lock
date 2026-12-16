@@ -1356,6 +1356,7 @@ dependencies = [
  "ooxml-numfmt",
  "ooxml-tools-derive",
  "ooxml-xml",
+ "serde",
  "serde_json",
  "thiserror",
  "unicode-normalization",
@@ -1429,6 +1430,7 @@ dependencies = [
  "ooxml-tools-shared",
  "ooxml-xml",
  "ooxml-zip",
+ "serde",
  "serde_json",
 ]
 

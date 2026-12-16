@@ -61,7 +61,55 @@ impl ToolSpec {
             problems.push(format!("{enums} enum values in total; at most {MAX_ENUM_TOTAL}"));
         }
         self.declaration_problems(&mut problems);
+        self.typed_problems(&mut problems);
         problems
+    }
+
+    /// A typed field ([`crate::typed`]) is read apart by its name before any intent rule:
+    /// one at most, a top-level array that no rule renames, defaults, narrows to a kind,
+    /// groups or resolves.
+    fn typed_problems(&self, out: &mut Vec<String>) {
+        let typed: Vec<&crate::schema::Property> = self
+            .arguments
+            .properties()
+            .iter()
+            .filter(|p| p.intent.typed.is_some())
+            .collect();
+        if typed.len() > 1 {
+            out.push("more than one typed field".into());
+        }
+        for property in typed {
+            let name = &property.name;
+            let intent = &property.intent;
+            let holds = intent.holds;
+            let ruled = !intent.aliases.is_empty()
+                || !intent.aliases_when.is_empty()
+                || intent.names_as.is_some()
+                || intent.default.is_some()
+                || intent.empty_is_absent
+                || !intent.kinds.is_empty()
+                || holds.refs
+                || holds.datasets
+                || holds.sources
+                || holds.facts;
+            if ruled || !matches!(property.schema.kind, crate::schema::Kind::Array(_)) {
+                out.push(format!("${name}: a typed field is an array no intent rule reads"));
+            }
+            let named = self
+                .arguments
+                .properties()
+                .iter()
+                .any(|p| p.intent.names_as.as_deref() == Some(name))
+                || self.exactly_one.iter().flatten().any(|n| n == name)
+                || self
+                    .places
+                    .as_ref()
+                    .is_some_and(|p| p.names.iter().any(|n| n == name) || p.items.as_deref() == Some(name))
+                || self.aliases().iter().any(|a| &a.name == name || &a.alias == name);
+            if named {
+                out.push(format!("${name}: a typed field another rule names"));
+            }
+        }
     }
 
     fn object_problems(&self, object: &ObjectNode, at: &str, depth: usize, enums: &mut usize, out: &mut Vec<String>) {

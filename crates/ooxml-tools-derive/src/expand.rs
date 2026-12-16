@@ -39,11 +39,11 @@ pub fn tool_args(input: &DeriveInput) -> syn::Result<TokenStream> {
             chain = modify(chain, modifier)?;
         }
         made.push(quote! { #chain.build() });
-        readers.push(quote! { #name: ::ooxml_tools::support::field::<#ty>(map, #written, at)? });
+        readers.push(quote! { #name: ::ooxml_tools::support::field_taken::<#ty>(map, typed, #written, at)? });
         nested.push(quote! { <#ty as ::ooxml_tools::ArgType>::definition_problems() });
     }
     let tool = match tool_attrs(&input.attrs)? {
-        Some(attrs) => tool_impl(ident, &attrs)?,
+        Some(attrs) => tool_impl(ident, &attrs, &readers)?,
         None => TokenStream::new(),
     };
     Ok(quote! {
@@ -74,6 +74,8 @@ pub fn tool_args(input: &DeriveInput) -> syn::Result<TokenStream> {
                 map: &::ooxml_tools::serde_json::Map<::std::string::String, ::ooxml_tools::serde_json::Value>,
                 at: ::ooxml_tools::ArgPath<'_>,
             ) -> ::std::result::Result<Self, ::ooxml_tools::ArgError> {
+                // (an object read as a value holds no typed field: only a tool's arguments do)
+                let typed: ::std::option::Option<&::ooxml_tools::typed::Typed> = ::std::option::Option::None;
                 ::std::result::Result::Ok(Self { #(#readers),* })
             }
         }
@@ -157,7 +159,7 @@ fn ordering(attrs: &ToolAttrs) -> Vec<TokenStream> {
     settings
 }
 
-fn tool_impl(ident: &syn::Ident, attrs: &ToolAttrs) -> syn::Result<TokenStream> {
+fn tool_impl(ident: &syn::Ident, attrs: &ToolAttrs, readers: &[TokenStream]) -> syn::Result<TokenStream> {
     let Some(name) = &attrs.name else {
         return Err(syn::Error::new_spanned(ident, "#[tool] needs name = \"...\""));
     };
@@ -216,6 +218,14 @@ fn tool_impl(ident: &syn::Ident, attrs: &ToolAttrs) -> syn::Result<TokenStream> 
                 );
                 #(#settings)*
                 spec
+            }
+
+            fn from_taken(
+                map: &::ooxml_tools::serde_json::Map<::std::string::String, ::ooxml_tools::serde_json::Value>,
+                typed: ::std::option::Option<&::ooxml_tools::typed::Typed>,
+                at: ::ooxml_tools::ArgPath<'_>,
+            ) -> ::std::result::Result<Self, ::ooxml_tools::ArgError> {
+                ::std::result::Result::Ok(Self { #(#readers),* })
             }
         }
     })

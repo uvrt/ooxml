@@ -53,6 +53,9 @@ pub(crate) struct CallState<'p> {
     txn: Option<&'p dyn OpTxn>,
     /// What the call keeps once its batch is published.
     deferred: Mutex<Vec<Deferred>>,
+    /// The typed field the session's own acceptance took apart (a call not taken by the
+    /// host; the host's is in the call's context).
+    typed: Option<ooxml_tools::typed::Typed>,
 }
 
 impl<'p> CallState<'p> {
@@ -71,6 +74,7 @@ impl<'p> CallState<'p> {
             accepted,
             txn,
             deferred: Mutex::new(Vec::new()),
+            typed: None,
         }
     }
 }
@@ -222,6 +226,11 @@ impl Session {
         let run = AssertUnwindSafe(|| self.dispatch(name, &arguments, context, &cancel, &mut state));
         let mut result = catch_unwind(run).unwrap_or_else(|panic| {
             let changed = state.made.get_mut().unwrap_or_else(PoisonError::into_inner).is_some();
+            // (a typed field written back in, so the way out is the call whole)
+            let arguments = match (arguments, state.typed.as_ref().or(context.typed.as_ref())) {
+                (Value::Object(map), Some(typed)) => Value::Object(ooxml_tools::typed::whole(&map, Some(typed))),
+                (arguments, _) => arguments,
+            };
             self.panicked(name, arguments, &*panic, changed)
         });
         if let ooxml_tools::Outcome::Failed(error) = &result.outcome {
@@ -296,6 +305,7 @@ impl Session {
         FormatRun {
             tool: name,
             arguments,
+            typed: state.typed.as_ref().or(context.typed.as_ref()),
             doc: opened,
             named: &state.named,
             others: &state.others,
@@ -347,8 +357,13 @@ impl Session {
         let mut arguments = match arguments {
             Value::Object(arguments) if state.accepted => Cow::Borrowed(arguments),
             arguments => {
-                let Accepted { arguments, notes } = spec.accept(arguments.clone())?;
+                let Accepted {
+                    arguments,
+                    notes,
+                    typed,
+                } = spec.accept(arguments.clone())?;
                 state.warnings.extend(notes);
+                state.typed = typed;
                 Cow::Owned(arguments)
             }
         };

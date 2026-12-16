@@ -25,6 +25,7 @@ use ooxml_session::{
 };
 use ooxml_store::{AttemptState, OpTxn, TxnOwner};
 use ooxml_tools::roles::RoleSet;
+use ooxml_tools::typed::Typed;
 use ooxml_tools::{Done, ErrorCode, Failure, Given, GivenCall, OpEffects, Outcome, ToolError, ToolResult, WayOut};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -45,6 +46,8 @@ struct Planned {
     tool: String,
     /// Its arguments taken as meant (as given, where they were refused).
     arguments: Map<String, Value>,
+    /// Its typed field, taken apart from them ([`ooxml_tools::typed`]).
+    typed: Option<Typed>,
     /// Its arguments as the op gives them.
     raw: Value,
     /// What was read as what.
@@ -55,6 +58,16 @@ struct Planned {
     changes: bool,
     /// The documents it names.
     docs: Vec<String>,
+}
+
+impl Planned {
+    /// The op as taken, its refusals' way out.
+    fn given_call(&self) -> Given {
+        Given::of_text(
+            &self.tool,
+            ooxml_tools::typed::whole_text(&self.arguments, self.typed.as_ref()),
+        )
+    }
 }
 
 /// An op's failure: its error, and whether its field is the op's own already (a planning
@@ -321,6 +334,7 @@ impl HostSession {
                 given,
                 tool: admitted.entry.name().to_owned(),
                 arguments: admitted.arguments,
+                typed: admitted.typed,
                 raw,
                 notes: admitted.notes,
                 refused: None,
@@ -334,6 +348,7 @@ impl HostSession {
                 given,
                 tool: refused.tool,
                 arguments: refused.given.arguments().clone(),
+                typed: None,
                 raw,
                 notes: refused.notes,
                 refused: Some(refused.error),
@@ -633,9 +648,10 @@ impl HostSession {
             let Some(entry) = self.host.catalogue.get(&planned.tool) else {
                 continue;
             };
-            let retry = Arc::new(Given::of_map(&planned.tool, &planned.arguments));
+            let retry = Arc::new(planned.given_call());
             let mut going = Going::new(&planned.tool);
             going.date.clone_from(&run.date);
+            going.typed.clone_from(&planned.typed);
             let mut result = self.run_format(entry, planned.arguments.clone(), run.caller, &mut going, &retry);
             // (its images counted as it ran, as the call alone's; the reply shows them)
             attempt.files.append(&mut result.app.files);
@@ -778,7 +794,7 @@ impl Run<'_> {
         let Some(entry) = host.host.catalogue.get(&planned.tool) else {
             return OpRan::Failed;
         };
-        let retry = Arc::new(Given::of_map(&planned.tool, &planned.arguments));
+        let retry = Arc::new(planned.given_call());
         let doc = planned.docs.first().cloned().unwrap_or_default();
         let id = DocId::parse(&doc);
         // a document not open, or opened after the batch began
@@ -828,9 +844,10 @@ impl Run<'_> {
     }
 
     /// The context an op runs with: the call's, the images the ops before it show counted
-    /// against the budgets its tool checks before it draws.
-    fn op_context(&self) -> CallContext {
+    /// against the budgets its tool checks before it draws, and the op's typed field.
+    fn op_context(&self, planned: &Planned) -> CallContext {
         let mut context = self.host.context(self.caller, self.date.as_deref());
+        context.typed.clone_from(&planned.typed);
         let spent = self.lock().images;
         for budget in &mut context.image_budgets {
             budget.used = budget.used.saturating_add(spent);
@@ -896,7 +913,7 @@ impl Run<'_> {
                 error: refused.error,
                 own: false,
             })?;
-        let mut context = self.op_context();
+        let mut context = self.op_context(planned);
         let arguments = valued.hand(&mut context);
         let access = host.hand_datasets(datasets, Some(doc).filter(|d| !d.is_empty()), &mut context, retry);
         let txn = txn.filter(|_| self.batched.iter().any(|d| d == doc));

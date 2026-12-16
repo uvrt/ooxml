@@ -171,6 +171,7 @@ impl HostSession {
         let paged = takes_cursor(entry);
         let mut going = Going::new(&name);
         going.notes = admitted.notes;
+        going.typed = admitted.typed;
         going.pinned = Some(std::mem::take(pinned));
         let mut result = self.run_format(entry, admitted.arguments, caller, &mut going, &retry);
         *pinned = going.pinned.take().unwrap_or_default();

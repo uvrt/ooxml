@@ -16,7 +16,8 @@ use crate::error::{Refusal, ToolError, TryCall, WayOut};
 use crate::places::Places;
 use crate::schema::Kind;
 use crate::spec::ToolSpec;
-use crate::validate::{example, is_empty, validate_owned, CallError, Problem, Retry};
+use crate::typed::{Read, Typed};
+use crate::validate::{example, is_empty, validate_apart, validate_owned, CallError, Problem, Retry};
 use serde_json::{Map, Value};
 
 /// A call's arguments as meant, with the notes on what was read as what.
@@ -27,14 +28,71 @@ pub struct Accepted {
     /// What was read as what, in today's order (aliases, defaults, then the walk's): the
     /// result's warnings start with these.
     pub notes: Vec<String>,
+    /// The typed field, read apart ([`crate::typed`]): never in `arguments`.
+    pub typed: Option<Typed>,
 }
 
 impl ToolSpec {
-    /// `arguments` taken as meant and validated.
+    /// `arguments` taken as meant and validated, a typed field read apart by its reader
+    /// ([`ToolSpec::read_value`], [`ToolSpec::accept_read`]).
     ///
     /// # Errors
     /// `invalid_arguments`, with the options to choose from or the call that would work.
     pub fn accept(&self, arguments: Value) -> Result<Accepted, ToolError> {
+        let given = self.typed_field().is_some().then(|| arguments.clone());
+        let read = self.read_value(arguments);
+        self.accept_read(read, &|| given.clone().unwrap_or_default())
+    }
+
+    /// The arguments `read` ([`Read`]) taken as meant and validated. A typed field read apart
+    /// is taken as its reader read it, the rest by the walk; any refusal is the walk's over
+    /// the call as given (`as_given`: the arguments as given, read again), so its words are
+    /// the walk's alone. A typed field the walk takes is read by its reader, which must take
+    /// it too.
+    ///
+    /// # Errors
+    /// `invalid_arguments`, with the options to choose from or the call that would work;
+    /// `internal` where the reader and the walk disagree.
+    pub fn accept_read(&self, read: Read, as_given: &dyn Fn() -> Value) -> Result<Accepted, ToolError> {
+        let (rest, name, value) = match read {
+            Read::Whole(arguments) => return self.accept_whole(arguments),
+            Read::Apart { rest, name, value } => (rest, name, value),
+        };
+        let mut notes = Vec::new();
+        let taken = self
+            .taken_apart(Value::Object(rest), &name, &mut notes)
+            .filter(|checked| self.exactly_one(checked).is_ok());
+        let Some(arguments) = taken else {
+            return match self.accept_whole(as_given()) {
+                Err(error) => Err(error),
+                Ok(_) => Err(disagree(&self.name, &name)),
+            };
+        };
+        let at = self
+            .arguments
+            .properties()
+            .iter()
+            .take_while(|p| p.name != name)
+            .filter(|p| arguments.contains_key(&p.name))
+            .count();
+        Ok(Accepted {
+            arguments,
+            notes,
+            typed: Some(Typed::new(&name, at, value)),
+        })
+    }
+
+    /// The arguments but the typed field `apart` taken as meant; `None` where the walk refuses.
+    fn taken_apart(&self, arguments: Value, apart: &str, notes: &mut Vec<String>) -> Option<Map<String, Value>> {
+        let arguments = self.aliased(arguments, notes).ok()?;
+        let arguments = self.defaulted(arguments, notes);
+        let arguments = self.json_strings(arguments);
+        validate_apart(&self.arguments, arguments, Some(apart), notes).ok()
+    }
+
+    /// `arguments` taken as meant and validated by the walk alone; a typed field it takes,
+    /// read by its reader.
+    fn accept_whole(&self, arguments: Value) -> Result<Accepted, ToolError> {
         let mut notes = Vec::new();
         let arguments = match arguments {
             Value::Null => Value::Object(Map::new()),
@@ -53,14 +111,23 @@ impl ToolSpec {
         let arguments = self.json_strings(arguments);
         // what passes as given is moved into the result, not copied; a refusal's way out
         // names the arguments as given (copied only to refuse)
-        let checked = validate_owned(&self.arguments, arguments, &mut notes).map_err(|(e, given)| {
+        let mut checked = validate_owned(&self.arguments, arguments, &mut notes).map_err(|(e, given)| {
             let none = Map::new();
             self.refuse(&e, given.as_object().unwrap_or(&none))
         })?;
         self.exactly_one(&checked)?;
+        let mut typed = None;
+        if let Some((name, reader)) = self.typed_field() {
+            if let Some(index) = checked.keys().position(|key| key == name) {
+                let field = checked.shift_remove(name).unwrap_or_default();
+                let value = reader.take_value(&field).ok_or_else(|| disagree(&self.name, name))?;
+                typed = Some(Typed::new(name, index, value));
+            }
+        }
         Ok(Accepted {
             arguments: checked,
             notes,
+            typed,
         })
     }
 
@@ -273,6 +340,16 @@ impl ToolSpec {
     }
 }
 
+/// The reader of `tool`'s typed field `name` and the walk disagree on a call: a fault in the
+/// reader (a differential test keeps them one).
+fn disagree(tool: &str, name: &str) -> ToolError {
+    debug_assert!(false, "{tool}.{name}: the typed reader and the walk disagree");
+    ToolError::internal(
+        format!("{tool}: {name} was read one way by its reader and another by the schema"),
+        &format!("{tool}:{name}"),
+    )
+}
+
 /// Whether `value`, given for `property`, asks nothing of a `kind` document the property
 /// does not apply to: an empty value, or one of its kind-neutral values.
 fn ignored(property: &crate::schema::Property, kind: &str, value: Option<&Value>) -> bool {
@@ -377,7 +454,7 @@ fn renamed(
 }
 
 /// `text` with every unescaped `\v` (an odd run of backslashes before `v`) as `\u000b`.
-fn vertical_tabs(text: &str) -> String {
+pub(crate) fn vertical_tabs(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut run = 0usize;
     for c in text.chars() {
