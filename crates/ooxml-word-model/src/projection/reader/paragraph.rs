@@ -25,6 +25,9 @@ impl Reader<'_> {
         let mut runs = Vec::new();
         let outer = fields.bookmarks.replace(Vec::new());
         self.inline(element, &mut Steps::new(""), fields, &mut runs);
+        // A mark inside a field result Word does not draw goes with the result: the paragraph
+        // joins the next as one whose mark is deleted does (`Fields::in_undrawn_result`).
+        let mark_undrawn = fields.in_undrawn_result();
         if let At::Keyed(keys, place) = at {
             key_text_boxes(&mut runs, element, place, *keys);
         }
@@ -43,7 +46,7 @@ impl Reader<'_> {
             unkeyed,
             para_id: w::P::new(element).para_id().map(text),
             joins: Arc::from(Vec::new()),
-            mark_deleted: self.view().removes_mark(element),
+            mark_deleted: mark_undrawn || self.view().removes_mark(element),
             section,
             bookmarks: Arc::from(bookmarks),
         }
