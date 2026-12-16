@@ -1,2 +1,0 @@
-- The module `docx_agent.tools.positions` is removed. Its place aliases had no effect any more: every Word tool runs on the Rust host, which reads a place said in another placing tool's words itself (`ooxml_tools::places`). Tool definitions are unchanged (phase 5, Python inventory PR 4).
-  Instead: send the call to the toolbox; the host reads `after`, `target`, `position` and the other names for a place, or refuses them with the call that works.

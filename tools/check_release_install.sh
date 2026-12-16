@@ -21,8 +21,12 @@
 # with an extra field (read with ';'), a data_join anti with group_by, and the data-only system
 # prompt (no workbook lines); a made-up CSV with one ~33 KB field read back whole, and refused
 # with its whole length, record and column under a lowered Limits.max_field_bytes; and
-# xlsx_agent.tools.read_cells of a made-up workbook.  pptx-agent's environment saves a new
-# deck and refreshes it with those bytes unedited: no change, no blocks.
+# xlsx_agent.tools.read_cells of a made-up workbook; then 50,000 made-up rows written in one
+# xlsx_write_table call (timed).  pptx-agent's environment saves a new deck and refreshes it
+# with those bytes unedited: no change, no blocks; then writes a symbol run (Wingdings 2 F098):
+# check names no missing_glyphs, ppt_read_slides lists the symbol, and ppt_set_shape target
+# "all" sets every background.  docx-agent's environment draws a made-up document with
+# docx2svg's text as outlines, and outline_svg gives an Outlined with no text kept.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -181,6 +185,48 @@ with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0)
     values = [[cell["v"] for cell in row] for row in whole["data"]["rows"]]
     assert values == [["Item", "Qty"], ["Made-up A", 3]], whole
 print("  read_cells ok: the whole cells of a made-up workbook")
+# 50,000 made-up rows written in one call, the write cap raised for it (round 66 release, phase 5 A1-A3)
+import time
+rows = [[{"number": i}, {"text": f"Made-up item {i}"}, {"number": i * 1.5}, {"date": "2026-12-16"},
+         {"bool": i % 2 == 0}] for i in range(1, 50_001)]
+with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0,
+             limits=Limits(max_cells_per_write=300_000)) as box:
+    session = box.session()
+    made = box.dispatch(session, "new_document", {"kind": "xlsx", "name": "rows.xlsx"})
+    assert made.ok, made.to_json()
+    start = time.perf_counter()
+    wrote = box.dispatch(session, "xlsx_write_table", {"doc": made.doc, "at": "Sheet1!A1", "table": True,
+                                                       "headers": ["Id", "Item", "Amount", "Day", "Even"],
+                                                       "rows": rows})
+    took = time.perf_counter() - start
+    assert wrote.ok, str(wrote.to_json())[:500]
+    last = read_cells(session, made.doc, "Sheet1!A50001:B50001")
+    assert [cell["v"] for cell in last["data"]["rows"][0][:2]] == [50_000, "Made-up item 50000"], last  # a table row reads whole
+print(f"  write_table ok: 50,000 rows of 5 columns in one call, {took:.1f} s")
+PY
+  fi
+  # docx-agent: a made-up document's text drawn as outlines by docx2svg (phase 5, Python inventory PR 8)
+  if [ "$agent" = docx-agent ]; then
+    "$work/$agent/bin/python" - <<'PY'
+import docx2svg
+from docx2svg.png import Outlined, outline_svg
+from docx_agent.tools import FORMAT, GROUPS, TOOLS
+from ooxml_edit.tools import Toolbox
+with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
+    session = box.session()
+    made = box.dispatch(session, "new_document", {"kind": "docx", "name": "made-up.docx"})
+    assert made.ok, made.to_json()
+    added = box.dispatch(session, "word_insert_markdown",
+                         {"doc": made.doc, "at": "end", "markdown": "# Made-up report\n\nA made-up paragraph of text."})
+    assert added.ok, added.to_json()
+    docx = session.save(made.doc).data
+svgs = docx2svg.convert_docx_to_svg(docx, docx2svg.ConvertOptions(text="outlines"))
+assert svgs and "<text" not in svgs[0] and "<path" in svgs[0], svgs[0][:500]
+plain = docx2svg.convert_docx_to_svg(docx)
+done = outline_svg(plain[0])
+assert isinstance(done, Outlined) and "<text" not in done.svg and not done.kept, done.kept
+print(f"  outlines ok: a made-up document's {len(svgs)} page(s) drawn with text as outlines;",
+      f"outline_svg gives Outlined with {len(done.glyphs)} glyph(s)")
 PY
   fi
   # pptx-agent: our own save of a deck refreshed unedited is no change (round 65)
@@ -199,6 +245,28 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
     came = session.refresh(doc, session.save(doc).data, base=base, editor="Made-up Editor")
     assert came["changed"] is False and came["blocks"] == [] and came["parts"] == [], came
 print("  refresh ok: a deck saved and refreshed unedited gives no change and blocks []")
+# a symbol run written as Insert Symbol writes it, read back, and not missing (round 66);
+# a background applied to all (phase 5, C1)
+with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
+    session = box.session()
+    doc = box.dispatch(session, "new_document", {"kind": "pptx", "name": "symbols.pptx"}).doc
+    added = box.dispatch(session, "ppt_add_slide", {"doc": doc, "layout": "Title Only"})
+    assert added.ok, added.to_json()
+    slide = added.created[0]
+    shaped = box.dispatch(session, "ppt_add_shape", {"doc": doc, "slide": slide, "items": [
+        {"preset": "rect", "box": {"x": 40, "y": 300, "w": 240, "h": 60},
+         "paragraphs": [{"runs": [{"text": "", "symbol": "Wingdings 2 F098"}, {"text": " Made-up risk"}]}]}]})
+    assert shaped.ok, shaped.to_json()
+    shape = shaped.created[0]
+    checked = box.dispatch(session, "check", {"doc": doc})
+    assert checked.ok and "missing_glyphs" not in str(checked.to_json()), checked.to_json()
+    read = box.dispatch(session, "ppt_read_slides", {"doc": doc, "detail": "geometry"})
+    entry = next(e for e in read.data if e["id"] == shape)
+    assert entry["symbols"] == [{"char": "F098", "as": "●", "font": "Wingdings 2"}], entry
+    filled = box.dispatch(session, "ppt_set_shape", {"doc": doc, "items": [{"target": "all", "fill": "accent2"}]})
+    assert filled.ok and filled.changed, filled.to_json()
+print("  symbols ok: Wingdings 2 F098 written, read back as a symbol, no missing_glyphs;",
+      "a background applied to all")
 PY
   fi
 done

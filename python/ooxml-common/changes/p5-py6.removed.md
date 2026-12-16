@@ -1,2 +1,0 @@
-- `ooxml_common.numfmt` and `ooxml_common.dates` are removed (phase 5, Python inventory PR 6). Only `ooxml_edit.dates` imported them, and it is gone too. The Rust core reads format codes and writes dates through them (`crates/ooxml-numfmt`). Excel's measured codes (`numfmt.MEASURED`) and the measured date and name cases of their tests are now that crate's `tests/data`, and it is held to every one of them.
-  Instead: none in Python. The Rust core reads number formats and dates (`ooxml-numfmt`), and the tools on the host use it.

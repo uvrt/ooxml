@@ -4,6 +4,42 @@ Versions are those in `pyproject.toml`; none is published to PyPI yet. Each vers
 reaches `main` is tagged `v<version>` on the commit that brought it, from 0.62.0; the
 earlier ones were never tagged.
 
+## 0.131.0 -- v2026.12.16
+
+### Removed
+
+- The Python chart editor `ooxml_edit.charts` (`Chart`, `add_chart`, `Diagram`, `GraphicHost`, the chart workbook, `charts.actions` and `charts.cases`) is removed. Every format's `edit_chart` (and SmartArt editing) has run in the Rust core since the formats were moved to it, so nothing shipped imported it (phase 5, Python inventory PR 1).
+  Instead: `edit_chart` through the host `Toolbox` (Rust).
+
+- The Python modules `ooxml_edit.sheets` (the lossless cell writer, `Workbook`, `Cell`, `Area`, `Formula`, `RichText`, `outside_footprint`), `ooxml_edit.markdown`, `ooxml_edit.properties`, `ooxml_edit.stamp` (`ExtensionStamp`) and `ooxml_edit.pictures` (SVG pictures and their recolouring) are removed. Workbook writing, Markdown in cells, document properties, durable ids and SVG pictures have run in the Rust core since the formats moved to it, so nothing shipped imported them (phase 5, Python inventory PR 2).
+  Instead: the format tools through the host `Toolbox` (Rust): the workbook writing tools, `set_properties`, and the picture tools.
+
+- The Python package model is removed: the modules `ooxml_edit.opc` (`OpcPackage` and the OPC names), `ooxml_edit.xml` (the namespace registry, `parse_xml`, `serialize`, schema-ordered insertion) and `ooxml_edit.history` (`History`, `Snapshottable`, `Entangled`). No shipped format used them since every document runs on the Rust host (phase 5, Python inventory PR 3).
+- `ooxml_edit.tools.timing.TimedLock` and `clock` are removed (they timed the Python per-document lock, which PR 5 removed), and so are `ooxml_edit.tools.memory.reclaim` and `release_free_memory` (their caller, `Session.close`, went in PR 5). `Result.timing` keeps its five keys for every call, so a hosted and an own tool's result read alike. An own tool's call names no document and takes no lock, so its `lock_wait` and `held` are 0 and its `work` is its `total`. A call on a document still reports the Rust host's own measures.
+- lxml is no longer a dependency of ooxml-edit.
+  Instead: open, edit, undo and save documents through a format with `host=` (the agents' `FORMAT`, served by `HostedSession`); the Rust host holds the package, its XML and its undo history. Code that read or wrote XML with `ooxml_edit.xml` installs lxml itself.
+
+- The Python handlers of the shared tools are removed from `ooxml_edit.tools.shared`: the `Spec(wrap=...)` parameter and every wrapper (`save_document`'s `clean`, `check`'s and `render`'s kind-only fields, `describe`'s datasets, `edit_chart`'s rows from `from`, its `blanks` and its provenance record), the handlers of `open_document`, `close_document`, `undo`, `batch`, `read_batch` and `read_blob`, and `FROM_ACTIONS`. No format ran them: every shared tool's call runs on the Rust host. `shared.SESSION_TOOLS` and `shared.READ_BATCH` are the same tools, with `hosted.on_host` as their handler. The definitions (`shared.SPECS`) are unchanged, byte for byte (phase 5, Python inventory PR 4).
+- `ooxml_edit.tools.hosted.tool_of` no longer takes `place=`, and a hosted tool carries no Python `aliases`: the Rust host reads the names it takes for its parameters itself. `hosted.aliases_of`, `hosted.refused_as` and `AliasWhen.of_export` are removed. The definitions sent to a model are unchanged.
+  Instead: run shared tools through a format with `host=` (the agents' `FORMAT`); the host validates, reads aliases and runs them. An application's own tool keeps `Tool.aliases`, `AliasWhen` and `names_as`.
+
+- Python-held document formats are removed. `DocumentFormat` needs `host=`, which names the Rust host that holds its documents, and it no longer takes `open`. The Python `Session` holds no document: `Session.open`, `adopt`, `open_blob`, `entry`, `lock`, `read_lock`, `commit`, `save`, `close`, `undo`, `redo` and `refs` are gone from it, along with `DocumentEntry`, `StepOwner`, `part_entries`, `ContentStore` and `content_key`. `Toolbox` no longer takes `block_edits` and has no `batch_defers`. The modules `ooxml_edit.tools.render`, `rendercache`, `tiles`, `blocks`, `ownundo` and `savegate` are removed (`problems_now`, `compare_problems` and `validation` with them). All three formats have run on the Rust host since phase 4, so no shipped format reached any of these (phase 5, Python inventory PR 5).
+  Instead: give the `Toolbox` a format with `host=` (docx-agent's, pptx-agent's or xlsx-agent's `FORMAT`). Its `HostedSession` opens, saves, closes and undoes documents, and the host renders, tiles, drafts and gates saves. A toolbox of the application's own tools alone needs no format. `batch` and `read_batch` are refused there: call each tool on its own.
+
+- The Python copies of the facts the Rust host computes are removed (phase 5, Python inventory PR 6). Each one's work runs on the host, and the definitions sent to a model are unchanged, byte for byte. The removed modules:
+  - `ooxml_edit.tools.numbers`, with `NumberRules`, `NumberText`, `rules_of` and `DEFAULT_RULES`;
+  - `ooxml_edit.tools.scales`, with `Scale`, `ScaleValue` and `Step`;
+  - `ooxml_edit.tools.textfacts`;
+  - `ooxml_edit.tools.sources`, with `Rows`;
+  - `ooxml_edit.dates`;
+  - `ooxml_edit.contrast`;
+  - `ooxml_edit.provenance`.
+
+  Also removed: `ooxml_edit.tools.row_range`, `datasets.rows_text`, `datasets.briefs`, `DatasetEntry.brief`, `Tool.value_reads` and `Spec(value_reads=)`.
+- `Toolbox(numbers=)` and `session(numbers=)` take `None` or a mapping of the host's fields: `ignore`, `whole_numbers`, `texts` and `per_text`. The Rust host alone reads them. A toolbox given them makes its default host when it is made, so a field the host does not take is still refused there. A toolbox without a format is refused `numbers`, since `check` runs on the host.
+- An application's own tool that declares `sources=` or `facts=` is refused when the toolbox is made (`ArgumentError`). The Rust host reads sources and text references for the format tools only, and the Python dispatcher no longer resolves them. `Call.source`, `Call.fact`, `Call.facts_at` and `Call.facts` are removed, and a result no longer carries `data.facts` from an own tool.
+  Instead: pass `numbers` as a mapping (`{"ignore": ["ISO 9001"], "whole_numbers": true}`). In an own tool, declare the argument in `datasets=` and read the dataset in the handler with `call.dataset(value)`. Text references (`{{d:...}}`) are written by the format tools on the host. The records of placed values are the host's (`session.provenance(doc)`).
+
 ## 0.130.5 -- v2026.12.14
 
 ### Added

@@ -5,6 +5,32 @@ docx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail of every phase.
 
+## 0.4.0 -- v2026.12.16
+
+### Changed
+
+- Case-insensitive matching (style, bookmark and field names, built-in style names by language, hyphenation and language detection) folds as Python's `str.casefold` everywhere. Messages quote names and values as Python writes them (`repr`, `%g`), and numbers in attributes and table widths are read as Python's `int()` and `float()` read them.
+- A `batch` or `read_batch` op is admitted as the same call on its own: its refusal is the call's own refusal, at its field in the op.
+
+### Fixed
+
+- Word pages lay out more of Word's documents as Word does (measured in Word; `render`, the live view, `check`'s layout facts and page counts follow):
+  - a measure written as a decimal number without a unit (`w:gridCol w:w="4514.5"`) is read cut toward zero instead of as absent;
+  - HTML-style autospacing in table cells gives the cell's first block no space before and its last none after;
+  - a hidden paragraph (mark and text hidden) takes no room; `check`'s `empty_paragraphs` passes over it, and counts a paragraph with only hidden text before a shown mark;
+  - a face the machine lacks is laid out in Calibri (Carlito), or Cambria (Caladea) for a roman face, or the font table's installed `w:altName`; a symbol bullet in a missing symbol face is drawn as the Unicode character it stands for;
+  - table rows at the page's foot break where Word breaks them (page breaks in cells, exact and at-least heights, `w:keepLines` in mode 15);
+  - floating tables (`w:tblpPr`) taller than the room left are split at the page's foot; `render` no longer reports the `pagination` approximation for a floating table reaching below the bottom margin;
+  - tables nested in a cell are split at the page's foot instead of moving the outer row whole;
+  - a fonts folder's bold cut that names itself regular no longer stands in for the regular face;
+  - text around drawings wrapped top and bottom moves with its space before, and drawings in multi-column sections are placed after the drawings above them.
+- A `batch` op that shows images (a render, or a read after a change) has its images in the batch's reply, in op order; before, a batch dropped them.
+
+### Removed
+
+- The module `docx_agent.tools.positions` is removed. Its place aliases had no effect any more: every Word tool runs on the Rust host, which reads a place said in another placing tool's words itself (`ooxml_tools::places`). Tool definitions are unchanged (phase 5, Python inventory PR 4).
+  Instead: send the call to the toolbox; the host reads `after`, `target`, `position` and the other names for a place, or refuses them with the call that works.
+
 ## 0.3.3 -- v2026.12.13
 
 ### Changed
