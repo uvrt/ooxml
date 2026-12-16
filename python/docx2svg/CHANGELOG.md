@@ -5,6 +5,12 @@ docx2svg has not been released to PyPI. Each version that reaches `main` is tagg
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) records every measurement in detail.
 
+## 0.16.1 -- v2026.12.16.1
+
+### Fixed
+
+- Pages follow Word in more documents, from ooxml-core's layout: field results Word does not draw (an instruction that is empty or begins with a digit or punctuation), the text after right, centre and decimal tabs, a custom stop at the hanging indent, and stops past the right margin in compatibility mode 15. Page counts can change in documents with such fields or tabs.
+
 ## 0.16.0 -- v2026.12.16
 
 ### Changed

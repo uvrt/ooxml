@@ -5,6 +5,12 @@ reaches `main` is tagged `v<version>`, from 0.1.1, the first tagged. [`ROADMAP.m
 has the detail of every milestone. Why each dependency is needed at its version:
 [Dependencies](#dependencies), at the end.
 
+## 0.2.6 -- v2026.12.16.1
+
+### Changed
+
+- Writing rows costs less: `xlsx_write_table` and `xlsx_set_cells` read a call's rows and cells straight from its JSON text. With 50,000 rows of 10 columns in one call, the CPU fell from about 4.5 s to about 3.5 s and peak memory from about 772 MB to about 515 MB; `xlsx_set_cells` takes about a tenth less CPU. ooxml-core's entries give the detail. Replies, refusals and saved files are unchanged (phase 5, A3).
+
 ## 0.2.5 -- v2026.12.16
 
 ### Changed

@@ -1,1 +1,0 @@
-- `xlsx_set_cells`'s cells are read from the call's text straight into items, as `xlsx_write_table`'s rows are: no JSON tree of them is built, copied or validated item by item, and the record's digest and shape are written from the items. Replies, refusals, records and saved files are unchanged (phase 5, A3).
