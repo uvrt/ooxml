@@ -273,9 +273,12 @@ impl Sess {
                 }
             })
             .collect();
-        FormatSources::new(formats, docs, &retry_of("host"))
+        FormatSources::new(formats, docs, &*HOST_CALL)
     }
 }
+
+/// The call the session's sources name in their refusals.
+static HOST_CALL: std::sync::LazyLock<TryCall> = std::sync::LazyLock::new(|| retry_of("host"));
 
 fn retry_of(tool: &str) -> TryCall {
     TryCall {

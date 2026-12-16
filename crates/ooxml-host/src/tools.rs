@@ -45,7 +45,7 @@ impl SessionTools for HostTools {
 /// A format's search of the application's asset catalogue (`word_find_asset`): its
 /// matches, best first; refused where the application configured no catalogue.
 fn find_asset(call: &OwnCall<'_>) -> Result<ToolResult<Value>, ToolError> {
-    let assets = call.session.assets().ok_or_else(|| no_catalogue(&call.retry.tool))?;
+    let assets = call.session.assets().ok_or_else(|| no_catalogue(call.retry.tool()))?;
     let query = text(call, "query").unwrap_or_default();
     let limit = call.arguments.get("limit").and_then(Value::as_i64);
     ooxml_tools::assets::found(assets.as_ref(), query, limit).map(ToolResult::done)
@@ -134,7 +134,7 @@ fn not_opened(blob: &Blob, refused: OpenRefused, call: &OwnCall<'_>) -> ToolErro
                         "{} is an image ({}), not a document: place it with a picture tool",
                         blob.name, blob.mime
                     ),
-                    WayOut::call(call.retry.clone()),
+                    call.retry.way_out(),
                 )
                 .at("blob");
             }
@@ -151,7 +151,7 @@ fn not_opened(blob: &Blob, refused: OpenRefused, call: &OwnCall<'_>) -> ToolErro
             ToolError::refusal(
                 Refusal::InvalidArguments,
                 message,
-                WayOut::names(kinds).unwrap_or_else(|| WayOut::call(call.retry.clone())),
+                WayOut::names(kinds).unwrap_or_else(|| call.retry.way_out()),
             )
             .at("blob")
         }
@@ -188,7 +188,7 @@ fn new_document(call: &OwnCall<'_>) -> Result<ToolResult<Value>, ToolError> {
             ToolError::refusal(
                 Refusal::InvalidArguments,
                 format!("new_document cannot make a {kind_named} document here: no library for it is loaded"),
-                WayOut::names(kinds).unwrap_or_else(|| WayOut::call(call.retry.clone())),
+                WayOut::names(kinds).unwrap_or_else(|| call.retry.way_out()),
             )
             .at("kind")
         })?;
@@ -295,9 +295,8 @@ fn read_blob(call: &OwnCall<'_>) -> Result<ToolResult<Value>, ToolError> {
     } else {
         found.mime.as_str()
     };
-    let refused = |message: String| {
-        ToolError::refusal(Refusal::InvalidArguments, message, WayOut::call(call.retry.clone())).at("blob")
-    };
+    let refused =
+        |message: String| ToolError::refusal(Refusal::InvalidArguments, message, call.retry.way_out()).at("blob");
     if mime.starts_with("image/") {
         return Err(refused(format!(
             "{handle} is an image ({mime}); read_blob reads text. Use a picture tool to place it."
@@ -329,7 +328,7 @@ fn read_blob(call: &OwnCall<'_>) -> Result<ToolResult<Value>, ToolError> {
         .result_chars
         .saturating_sub(2000)
         .max(1000);
-    let mut first = call.retry.clone();
+    let mut first = call.retry.call();
     first.arguments.shift_remove("cursor");
     let (page, next_cursor) = page_text(&text, cursor, limit, first)?;
     let start = cursor

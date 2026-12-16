@@ -15,7 +15,7 @@ use ooxml_base::pyfmt::repr_str;
 use ooxml_base::ZipLimits;
 pub use ooxml_tools::blobs::Blob;
 use ooxml_tools::blobs::Blobs;
-use ooxml_tools::{Failure, Refusal, ToolError, TryCall, WayOut};
+use ooxml_tools::{Failure, GivenCall, Refusal, ToolError, WayOut};
 use serde_json::{Map, Value};
 use std::sync::Arc;
 
@@ -490,13 +490,13 @@ impl BlobStore {
     ///
     /// # Errors
     /// No such blob.
-    pub fn blob(&self, handle: &str, retry: &TryCall) -> Result<&Blob, ToolError> {
+    pub fn blob(&self, handle: &str, retry: &dyn GivenCall) -> Result<&Blob, ToolError> {
         self.blobs.iter().find(|b| b.handle == handle).ok_or_else(|| {
             let listed = self.blobs.iter().map(|b| format!("{} ({})", b.handle, b.name));
             ToolError::refusal(
                 Refusal::NotFound,
                 format!("no blob {}", repr_str(handle)),
-                WayOut::names(listed).unwrap_or_else(|| WayOut::call(retry.clone())),
+                WayOut::names(listed).unwrap_or_else(|| retry.way_out()),
             )
         })
     }

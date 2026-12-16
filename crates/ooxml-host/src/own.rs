@@ -10,7 +10,7 @@
 
 use crate::catalogue::{Own, Seamed};
 use crate::session::HostSession;
-use ooxml_tools::{ArgEnum, ToolArgs, ToolResult, TryCall};
+use ooxml_tools::{ArgEnum, GivenCall, ToolArgs, ToolResult};
 use serde_json::{Map, Value};
 
 /// The kinds a new document may be.
@@ -134,7 +134,7 @@ pub struct OwnCall<'a> {
     /// The caller's context, where the call has one.
     pub caller: Option<&'a Map<String, Value>>,
     /// The call as given, for a refusal's way out.
-    pub retry: &'a TryCall,
+    pub retry: &'a dyn GivenCall,
     /// The moment the application dates the call's writes by ([`crate::CallAs::date`]);
     /// `None`: the session's clock.
     pub date: Option<&'a str>,

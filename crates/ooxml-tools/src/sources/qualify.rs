@@ -4,7 +4,7 @@
 //! are the host's.
 
 use crate::datasets::DATASET_PREFIX;
-use crate::{Refusal, ToolError, TryCall, WayOut};
+use crate::{GivenCall, Refusal, ToolError, WayOut};
 use ooxml_base::pyfmt::repr_str;
 use std::collections::BTreeMap;
 
@@ -98,8 +98,8 @@ impl Prefixes {
 }
 
 /// A way out naming `options`, else the call as given.
-fn options_or(options: Vec<String>, retry: &TryCall) -> WayOut {
-    WayOut::names(options).unwrap_or_else(|| WayOut::call(retry.clone()))
+fn options_or(options: Vec<String>, retry: &dyn GivenCall) -> WayOut {
+    WayOut::names(options).unwrap_or_else(|| retry.way_out())
 }
 
 /// `(doc, address)` of a source that is not a dataset: the document `value` names
@@ -115,7 +115,7 @@ pub fn qualify(
     documents: &[(String, String)],
     taken: &Prefixes,
     field: Option<&str>,
-    retry: &TryCall,
+    retry: &dyn GivenCall,
 ) -> Result<(String, String), ToolError> {
     let at = |error: ToolError| match field {
         Some(field) => error.at(field),
@@ -168,7 +168,7 @@ pub fn qualify(
         [] => Err(at(ToolError::refusal(
             Refusal::NotFound,
             format!("no open document takes {prefix} addresses: open one first"),
-            WayOut::call(retry.clone()),
+            retry.way_out(),
         ))),
         [one] => Ok(((*one).to_owned(), address.to_owned())),
         many => Err(at(ToolError::refusal(

@@ -36,7 +36,7 @@ pub fn new_document(made: &NewDocument<'_>, env: &OpenEnv<'_>) -> Result<Vec<u8>
             ToolError::refusal(
                 Refusal::InvalidArguments,
                 format!("a document's size is a page size, not {}", repr_str(size)),
-                WayOut::names(names).unwrap_or_else(|| WayOut::call(made.retry.clone())),
+                WayOut::names(names).unwrap_or_else(|| made.retry.way_out()),
             )
             .at("size")
         })?),
@@ -54,7 +54,7 @@ pub fn new_document(made: &NewDocument<'_>, env: &OpenEnv<'_>) -> Result<Vec<u8>
             ToolError::refusal(
                 Refusal::InvalidArguments,
                 format!("the blob is not a Word document or template: {error}"),
-                WayOut::call(made.retry.clone()),
+                made.retry.way_out(),
             )
             .at("template_blob")
         });

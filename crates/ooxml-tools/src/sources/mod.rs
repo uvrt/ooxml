@@ -24,7 +24,7 @@ pub use pattern::{date_pattern, pattern_problem, DatePattern, TOKENS, TOKENS_TEX
 pub use placed::{first_rows, placed, thousands, Placed};
 pub use qualify::{doc_order, is_handle, qualified, qualify, Prefixes};
 
-use crate::{ErrorCode, Refusal, ToolError, TryCall, WayOut};
+use crate::{ErrorCode, GivenCall, Refusal, ToolError, WayOut};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::pystr::casefold;
 use serde_json::{Map, Value};
@@ -359,7 +359,7 @@ impl SourceRows {
     ///
     /// # Errors
     /// No such column.
-    pub fn column(&self, name: &str, field: &str, retry: &TryCall) -> Result<usize, ToolError> {
+    pub fn column(&self, name: &str, field: &str, retry: &dyn GivenCall) -> Result<usize, ToolError> {
         if let Some(k) = self.columns.iter().position(|c| c == name) {
             return Ok(k);
         }
@@ -377,7 +377,7 @@ impl SourceRows {
         Err(ToolError::refusal(
             Refusal::NotFound,
             format!("{} has no column {}", self.address, repr_str(name)),
-            WayOut::names(self.columns.iter().cloned()).unwrap_or_else(|| WayOut::call(retry.clone())),
+            WayOut::names(self.columns.iter().cloned()).unwrap_or_else(|| retry.way_out()),
         )
         .at(field))
     }
@@ -486,13 +486,13 @@ impl SourceRefused {
     /// The host's refusal as the call's: in its words, code and details, at its argument
     /// (the value's, else `from`), its options the way out (else the call made again).
     #[must_use]
-    pub fn refusal(&self, retry: &TryCall) -> ToolError {
+    pub fn refusal(&self, retry: &dyn GivenCall) -> ToolError {
         let field = self.field.clone().unwrap_or_else(|| "from".to_owned());
         let error = match self.code {
             ErrorCode::Refusal(code) => ToolError::refusal(
                 code,
                 self.message.clone(),
-                WayOut::names(self.options.iter().cloned()).unwrap_or_else(|| WayOut::call(retry.clone())),
+                WayOut::names(self.options.iter().cloned()).unwrap_or_else(|| retry.way_out()),
             ),
             ErrorCode::Failure(code) => ToolError::failure(code, self.message.clone()),
         };
@@ -506,7 +506,7 @@ impl SourceRefused {
 /// The refusal of a source the host handed no rows for (at `field`): a dataset as
 /// ooxml-edit's session refuses an unknown one, anything else as a source naming nothing.
 #[must_use]
-pub fn no_rows(given: &str, field: &str, retry: &TryCall) -> ToolError {
+pub fn no_rows(given: &str, field: &str, retry: &dyn GivenCall) -> ToolError {
     let message = if given.starts_with("d:") {
         let id = given.trim_start_matches("d:");
         let id = id.split(['/', '[']).next().unwrap_or(id);
@@ -514,7 +514,7 @@ pub fn no_rows(given: &str, field: &str, retry: &TryCall) -> ToolError {
     } else {
         format!("no rows for {}", repr_str(given))
     };
-    ToolError::refusal(Refusal::NotFound, message, WayOut::call(retry.clone())).at(field)
+    ToolError::refusal(Refusal::NotFound, message, retry.way_out()).at(field)
 }
 
 /// The sources a call names, as the host resolved them: their rows, or its refusals.

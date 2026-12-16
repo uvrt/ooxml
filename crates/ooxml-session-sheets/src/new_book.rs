@@ -23,7 +23,7 @@ const WHERE: &str = "session-sheets:new_document";
 /// where the workbook cannot be written.
 pub fn new_book(made: &NewDocument<'_>, env: &OpenEnv<'_>) -> Result<Vec<u8>, ToolError> {
     if made.size.is_some_and(|size| !size.is_empty()) {
-        let mut retry: TryCall = made.retry.clone();
+        let mut retry: TryCall = made.retry.call();
         retry.arguments.remove("size");
         return Err(ToolError::refusal(
             Refusal::InvalidArguments,
@@ -39,7 +39,7 @@ pub fn new_book(made: &NewDocument<'_>, env: &OpenEnv<'_>) -> Result<Vec<u8>, To
         ToolError::refusal(
             Refusal::InvalidArguments,
             format!("the template is not a workbook: {error}"),
-            WayOut::call(made.retry.clone()),
+            made.retry.way_out(),
         )
         .at("template_blob")
     })

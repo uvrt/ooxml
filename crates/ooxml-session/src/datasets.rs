@@ -23,7 +23,7 @@ use ooxml_tools::datasets::{
     check_dataset_id, dataset_id, row_range, rows_text, Dataset, BRIEF_COLUMNS, BRIEF_DATASETS, DATASET_PREFIX,
 };
 use ooxml_tools::sources::SourceRows;
-use ooxml_tools::{Failure, Refusal, ToolError, TryCall, WayOut};
+use ooxml_tools::{Failure, GivenCall, Refusal, ToolError, WayOut};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -381,8 +381,8 @@ pub fn stale_warning(entry: &DatasetEntry, heads: &dyn Heads) -> String {
 }
 
 /// A way out naming `options`, else the call as given.
-fn options_or(options: Vec<String>, retry: &TryCall) -> WayOut {
-    WayOut::names(options).unwrap_or_else(|| WayOut::call(retry.clone()))
+fn options_or(options: Vec<String>, retry: &dyn GivenCall) -> WayOut {
+    WayOut::names(options).unwrap_or_else(|| retry.way_out())
 }
 
 /// The `limit` of a session keeping `count` datasets already.
@@ -466,7 +466,7 @@ impl DatasetStore {
     ///
     /// # Errors
     /// No such dataset.
-    pub fn get(&self, address: &str, field: Option<&str>, retry: &TryCall) -> Result<&DatasetEntry, ToolError> {
+    pub fn get(&self, address: &str, field: Option<&str>, retry: &dyn GivenCall) -> Result<&DatasetEntry, ToolError> {
         let id = if address.starts_with(DATASET_PREFIX) {
             dataset_id(address).unwrap_or(address)
         } else {
@@ -546,7 +546,7 @@ impl DatasetStore {
     ///
     /// # Errors
     /// No such dataset.
-    pub fn drop_dataset(&mut self, address: &str, retry: &TryCall) -> Result<(), ToolError> {
+    pub fn drop_dataset(&mut self, address: &str, retry: &dyn GivenCall) -> Result<(), ToolError> {
         let id = self.get(address, None, retry)?.id.clone();
         self.forget(&id);
         Ok(())
@@ -700,7 +700,7 @@ impl CallDatasets {
         store: &DatasetStore,
         defined_at: &str,
         field: &str,
-        retry: &TryCall,
+        retry: &dyn GivenCall,
     ) -> Result<String, ToolError> {
         let id = check_dataset_id(id, field, retry)?.to_owned();
         let limits = &store.limits;
@@ -764,7 +764,7 @@ impl CallDatasets {
         address: &str,
         field: Option<&str>,
         store: &DatasetStore,
-        retry: &TryCall,
+        retry: &dyn GivenCall,
     ) -> Result<DatasetEntry, ToolError> {
         let id = if address.starts_with(DATASET_PREFIX) {
             dataset_id(address).unwrap_or(address)
@@ -800,7 +800,7 @@ impl CallDatasets {
         address: &str,
         field: &str,
         store: &DatasetStore,
-        retry: &TryCall,
+        retry: &dyn GivenCall,
     ) -> Result<DatasetEntry, ToolError> {
         let entry = self.dataset(address, Some(field), store, retry)?;
         self.note_used(&entry);
@@ -854,7 +854,7 @@ impl CallDatasets {
         field: &str,
         store: &DatasetStore,
         heads: &dyn Heads,
-        retry: &TryCall,
+        retry: &dyn GivenCall,
     ) -> Result<SourceRows, ToolError> {
         let entry = self.dataset(value, Some(field), store, retry)?;
         let whole = entry.address();
@@ -887,9 +887,12 @@ impl CallDatasets {
                 )
                 .at(field));
             }
-            part = Some(entry.dataset.row_slice(first, last).map_err(|e| {
-                ToolError::refusal(Refusal::InvalidArguments, e.0, WayOut::call(retry.clone())).at(field)
-            })?);
+            part = Some(
+                entry
+                    .dataset
+                    .row_slice(first, last)
+                    .map_err(|e| ToolError::refusal(Refusal::InvalidArguments, e.0, retry.way_out()).at(field))?,
+            );
             address = format!("{whole}{}", rows_text(first, last));
         }
         self.note_used(&entry);

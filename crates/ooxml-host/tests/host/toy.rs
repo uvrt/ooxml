@@ -1060,7 +1060,7 @@ impl Format for WaitingBooks {
     fn new_document(&self, made: &NewDocument<'_>, _env: &OpenEnv<'_>) -> Result<Vec<u8>, ToolError> {
         Err(ToolError::not_supported(
             "new_document of a workbook",
-            WayOut::call(made.retry.clone()),
+            made.retry.way_out(),
         ))
     }
 

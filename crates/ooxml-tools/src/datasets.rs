@@ -20,7 +20,7 @@
 //! resolve a source.
 
 use crate::sources::{Cell, SourceRows};
-use crate::{Refusal, ToolError, TryCall, WayOut};
+use crate::{GivenCall, Refusal, ToolError, WayOut};
 use ooxml_base::pyfmt::repr_str;
 use serde_json::{Map, Value};
 use std::any::Any;
@@ -124,7 +124,7 @@ pub fn rows_text(first: usize, last: Option<usize>) -> String {
 ///
 /// # Errors
 /// An id that does not match [`DATASET_ID`].
-pub fn check_dataset_id<'a>(id: &'a str, field: &str, retry: &TryCall) -> Result<&'a str, ToolError> {
+pub fn check_dataset_id<'a>(id: &'a str, field: &str, retry: &dyn GivenCall) -> Result<&'a str, ToolError> {
     let id = id.strip_prefix(DATASET_PREFIX).unwrap_or(id);
     if is_dataset_id(id) {
         return Ok(id);
@@ -132,7 +132,7 @@ pub fn check_dataset_id<'a>(id: &'a str, field: &str, retry: &TryCall) -> Result
     Err(ToolError::refusal(
         Refusal::InvalidArguments,
         format!("a dataset id must match {DATASET_ID}"),
-        WayOut::call(retry.clone()),
+        retry.way_out(),
     )
     .at(field))
 }

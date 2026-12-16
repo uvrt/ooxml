@@ -14,7 +14,7 @@ use crate::catalogue::{Catalogue, Entry, Own};
 use crate::session::HostSession;
 use ooxml_session::READ_BATCH;
 use ooxml_tools::roles::RoleSet;
-use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};
+use ooxml_tools::{Given, GivenCall, Refusal, ToolError, WayOut};
 use serde_json::{Map, Value};
 use std::sync::Arc;
 
@@ -65,7 +65,7 @@ pub(crate) struct Named<'c> {
     /// Its tool.
     pub(crate) entry: &'c Entry,
     /// The call as given, with its tool's name as read: its refusals' way out.
-    pub(crate) given: Arc<TryCall>,
+    pub(crate) given: Arc<Given>,
     /// What was read as what.
     pub(crate) notes: Vec<String>,
 }
@@ -75,7 +75,7 @@ pub(crate) struct Admitted<'c> {
     /// Its tool.
     pub(crate) entry: &'c Entry,
     /// The call as given, with its tool's name as read: its refusals' way out.
-    pub(crate) given: Arc<TryCall>,
+    pub(crate) given: Arc<Given>,
     /// Its arguments taken as meant.
     pub(crate) arguments: Map<String, Value>,
     /// What was read as what: the reply's first warnings.
@@ -94,7 +94,7 @@ pub(crate) struct Refused<'c> {
     /// The tool, where the name is one.
     pub(crate) entry: Option<&'c Entry>,
     /// The call as given (with its tool's name as read, where it is a tool).
-    pub(crate) given: Arc<TryCall>,
+    pub(crate) given: Arc<Given>,
     /// What was read as what.
     pub(crate) notes: Vec<String>,
 }
@@ -109,17 +109,17 @@ impl HostSession {
         roles: RoleSet,
         how: Admit,
     ) -> Result<Admitted<'_>, Refused<'_>> {
-        let given = given(name, &arguments);
+        let given = Given::new(name, &arguments);
         let named = self.admit_tool(given, roles, how)?;
         self.admit_arguments(named, arguments, roles, how)
     }
 
     /// Steps 1 to 3: the tool `given` names read, refused where it is none, where the batch
     /// `how` names cannot run it, or where `roles` reach none of its toolsets.
-    pub(crate) fn admit_tool(&self, given: TryCall, roles: RoleSet, how: Admit) -> Result<Named<'_>, Refused<'_>> {
+    pub(crate) fn admit_tool(&self, given: Given, roles: RoleSet, how: Admit) -> Result<Named<'_>, Refused<'_>> {
         let catalogue = &self.host.catalogue;
         let mut notes = Vec::new();
-        let tool = catalogue.tool_named(&given.tool, &mut notes, true);
+        let tool = catalogue.tool_named(given.tool(), &mut notes, true);
         let Some(entry) = catalogue.get(&tool) else {
             let error = self.no_tool(&given, roles, how);
             return Err(Refused {
@@ -130,7 +130,7 @@ impl HostSession {
                 notes,
             });
         };
-        let given = Arc::new(TryCall { tool, ..given });
+        let given = Arc::new(given.named(tool));
         let refused = |error: ToolError, notes: Vec<String>| Refused {
             error,
             tool: entry.name().to_owned(),
@@ -200,8 +200,8 @@ impl HostSession {
     }
 
     /// The refusal of a call of `given.tool`, which is no tool.
-    fn no_tool(&self, given: &TryCall, roles: RoleSet, how: Admit) -> ToolError {
-        let name = given.tool.as_str();
+    fn no_tool(&self, given: &Given, roles: RoleSet, how: Admit) -> ToolError {
+        let name = given.tool();
         let first = if how.in_batch() {
             self.host.settings.own_tool_refused(name, how.within(), given)
         } else {
@@ -216,10 +216,10 @@ impl HostSession {
 
     /// The acceptance's refusal in the host's words where it knows more: the action a name
     /// meant, or why a tool takes no key.
-    fn reworded(&self, entry: &Entry, given: &TryCall, error: ToolError, roles: RoleSet) -> ToolError {
+    fn reworded(&self, entry: &Entry, given: &Given, error: ToolError, roles: RoleSet) -> ToolError {
         match error.field() {
             Some("action") => {
-                let action = given.arguments.get("action").and_then(Value::as_str).unwrap_or("");
+                let action = given.arguments().get("action").and_then(Value::as_str).unwrap_or("");
                 let message = self
                     .host
                     .catalogue
@@ -236,37 +236,28 @@ impl HostSession {
     }
 }
 
-/// A call of `name` with `arguments` as given: the one copy its refusals name.
-pub(crate) fn given(name: &str, arguments: &Value) -> TryCall {
-    TryCall {
-        tool: name.to_owned(),
-        arguments: arguments.as_object().cloned().unwrap_or_default(),
-        fill: Vec::new(),
-    }
-}
-
 /// The refusal of an op whose tool its batch cannot run: the other batch that can, else on
 /// its own.
-fn not_runnable(entry: &Entry, how: Admit, given: &TryCall) -> ToolError {
+fn not_runnable(entry: &Entry, how: Admit, given: &Given) -> ToolError {
     let (tool, within) = (entry.name(), how.within());
     let other = (how == Admit::Batch && entry.runs_in(READ_BATCH)).then_some(READ_BATCH);
     let error = match other {
         Some(other) => ToolError::refusal(
             Refusal::InvalidArguments,
             format!("{tool} cannot run inside a {within}; call it in {other} (with other reads), or on its own"),
-            WayOut::names([other.to_owned(), tool.to_owned()]).unwrap_or_else(|| WayOut::call(given.clone())),
+            WayOut::names([other.to_owned(), tool.to_owned()]).unwrap_or_else(|| given.way_out()),
         ),
         None => ToolError::refusal(
             Refusal::InvalidArguments,
             format!("{tool} cannot run inside a {within}; call it on its own"),
-            WayOut::call(given.clone()),
+            given.way_out(),
         ),
     };
     error.at("tool")
 }
 
 /// The refusal of a `read_batch`'s op that changes its document.
-fn reads_only(entry: &Entry, given: &TryCall) -> ToolError {
+fn reads_only(entry: &Entry, given: &Given) -> ToolError {
     let tool = entry.name();
     let message = format!(
         "{tool} changes the document, and read_batch only reads: send this op in batch (with the other \
@@ -275,7 +266,7 @@ fn reads_only(entry: &Entry, given: &TryCall) -> ToolError {
     ToolError::refusal(
         Refusal::Refused,
         message,
-        WayOut::names([BATCH.to_owned(), tool.to_owned()]).unwrap_or_else(|| WayOut::call(given.clone())),
+        WayOut::names([BATCH.to_owned(), tool.to_owned()]).unwrap_or_else(|| given.way_out()),
     )
     .at("tool")
 }

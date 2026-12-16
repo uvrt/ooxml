@@ -154,3 +154,17 @@ fn a_batchs_later_op_sees_the_images_its_earlier_ops_showed() {
     assert_eq!(reply["images"].as_array().map(Vec::len), Some(1));
     assert_eq!(s.images_remaining(), Some(0));
 }
+
+/// The call a refusal names is the call as given, though the host keeps it only as text until
+/// a refusal reads it (phase 5, A3): its arguments in the order given, not the schema's, and
+/// read once for every refusal that names it.
+#[test]
+fn a_refusals_call_is_the_call_as_given_member_for_member() {
+    let s = reviewer();
+    let given = json!({"text": "Kunde \"1\" — ü\n", "target": "a", "doc": "d1"});
+    for _ in 0..2 {
+        let reply = call(&s, "deck.toy_set", given.clone());
+        let named = &reply["error"]["try_call"]["arguments"];
+        assert_eq!(named.to_string(), given.to_string(), "{reply}");
+    }
+}

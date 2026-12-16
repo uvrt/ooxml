@@ -361,3 +361,64 @@ fn rows_or_one_marks_a_source_that_may_name_one_value() {
     assert_eq!(export["sources"], json!(["from", "field"]));
     assert!(!export.to_string().contains("rows_or_one"));
 }
+
+/// The arguments as accepted, written out (order kept), with the notes; and the same from
+/// [`ooxml_tools::validate`], which reads them borrowed.
+fn accepted_text(arguments: &Value) -> (String, Vec<String>) {
+    let spec = Rules::spec();
+    let accepted = spec
+        .accept(arguments.clone())
+        .unwrap_or_else(|e| panic!("{}", e.to_json()));
+    let mut notes = Vec::new();
+    let borrowed = ooxml_tools::validate(&spec.arguments, arguments, &mut notes).unwrap();
+    let text = serde_json::to_string(&accepted.arguments).unwrap();
+    assert_eq!(serde_json::to_string(&borrowed).unwrap(), text);
+    (text, accepted.notes)
+}
+
+/// What passes as given is moved into the accepted arguments, never copied (phase 5, A3);
+/// what an intent rule reads as another value is rebuilt there and only there: the result
+/// is byte for byte what a rebuild of every value gave, in the schema's order.
+#[test]
+fn accepted_as_given_or_rebuilt_where_read_as_another() {
+    let cases = [
+        // as given, in the schema's order: the same
+        (
+            json!({"doc": "d1", "slides": [1, "2-3"], "values": [1.5, null, 2.0], "options": {"z": 1, "a": [2]}}),
+            r#"{"doc":"d1","values":[1.5,null,2.0],"slides":[1,"2-3"],"options":{"z":1,"a":[2]}}"#,
+        ),
+        // another order: the schema's; a null optional left out
+        (
+            json!({"options": {"b": null}, "lists": null, "grade": 2, "doc": "d1"}),
+            r#"{"doc":"d1","grade":2,"options":{"b":null}}"#,
+        ),
+        // 3.0 read as 3 deep in an array; the items before and after as given
+        (
+            json!({"doc": "d1", "slides": [1, 3.0, "4", 5]}),
+            r#"{"doc":"d1","slides":[1,3,"4",5]}"#,
+        ),
+        // an alias of a value, an empty value left out, pairs from an object
+        (
+            json!({"doc": "d1", "lists": "continue", "columns": [], "pairs": {"A": "a"}}),
+            r#"{"doc":"d1","pairs":[{"table":"A","data":"a"}],"lists":"run_on"}"#,
+        ),
+        // pair items in the schema's order
+        (
+            json!({"doc": "d1", "pairs": [{"data": "a", "table": "A"}, {"table": "B", "data": "b"}]}),
+            r#"{"doc":"d1","pairs":[{"table":"A","data":"a"},{"table":"B","data":"b"}]}"#,
+        ),
+    ];
+    for (arguments, want) in cases {
+        let (text, _) = accepted_text(&arguments);
+        assert_eq!(text, want, "{arguments}");
+    }
+    let (_, notes) = accepted_text(&json!({"doc": "d1", "lists": "continue", "columns": [], "pairs": {"A": "a"}}));
+    assert_eq!(
+        notes,
+        [
+            "columns ignored: it is empty",
+            "pairs given as an object: read as 1 pair(s) {table, data}",
+            "lists 'continue' read as 'run_on'"
+        ]
+    );
+}

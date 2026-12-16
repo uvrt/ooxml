@@ -34,7 +34,7 @@ use ooxml_base::pyfmt::repr_str;
 use ooxml_base::pystr::{casefold, py_strip};
 use ooxml_numfmt::Locale;
 use ooxml_tools::sources::{label, SourceMerge, SourceRows};
-use ooxml_tools::{ErrorCode, Refusal, ToolError, TryCall, WayOut};
+use ooxml_tools::{ErrorCode, GivenCall, Refusal, ToolError, WayOut};
 use serde_json::{Map, Value};
 
 /// How many values one argument may reference.
@@ -131,7 +131,7 @@ pub struct FactEnv<'a> {
     /// The call's locale.
     pub locale: &'a Locale,
     /// The call as given, the way out of a refusal that names no option.
-    pub retry: &'a TryCall,
+    pub retry: &'a dyn GivenCall,
 }
 
 /// `d:`, the prefixes the formats loaded resolve to rows (`row`) and their own references'
@@ -166,8 +166,8 @@ pub fn own_prefix<'a>(address: &str, own: &'a [String]) -> Option<&'a str> {
 }
 
 /// A way out naming `options`, else the call itself.
-pub(crate) fn options_or(options: Vec<String>, retry: &TryCall) -> WayOut {
-    WayOut::names(options).unwrap_or_else(|| WayOut::call(retry.clone()))
+pub(crate) fn options_or(options: Vec<String>, retry: &dyn GivenCall) -> WayOut {
+    WayOut::names(options).unwrap_or_else(|| retry.way_out())
 }
 
 /// The text a reference's `address` writes and its record (the dispatcher's `Call.fact`):
@@ -337,7 +337,7 @@ fn not_one(
     rows: &SourceRows,
     field: &str,
     example: Option<String>,
-    retry: &TryCall,
+    retry: &dyn GivenCall,
 ) -> ToolError {
     let base = &rows.address;
     let shown = example.map_or_else(|| format!("{{{{{base}/<key>/<column>}}}}"), |e| format!("{{{{{e}}}}}"));
@@ -372,13 +372,13 @@ fn row_of(rows: &SourceRows, part: &str, quoted: bool, field: &str, env: &FactEn
     if let Some(index) = position.and_then(|n| n.parse::<usize>().ok()) {
         if index > count {
             let message = format!("{base} has {count} rows; there is no row #{index}");
-            return Err(ToolError::refusal(Refusal::NotFound, message, WayOut::call(env.retry.clone())).at(field));
+            return Err(ToolError::refusal(Refusal::NotFound, message, env.retry.way_out()).at(field));
         }
         return Ok(index - 1);
     }
     let Some(first_column) = rows.columns.first() else {
         let message = format!("{base} has no columns");
-        return Err(ToolError::refusal(Refusal::NotFound, message, WayOut::call(env.retry.clone())).at(field));
+        return Err(ToolError::refusal(Refusal::NotFound, message, env.retry.way_out()).at(field));
     };
     let keys: Vec<Option<String>> = (0..count)
         .map(|i| label(rows.value(i, 0), env.locale, rows.type_of(0), None))
@@ -479,10 +479,9 @@ pub fn record(
 ///
 /// # Errors
 /// `invalid_arguments` at `field`, as above.
-pub fn own_name(address: &str, prefix: &str, field: &str, retry: &TryCall) -> Result<String, ToolError> {
+pub fn own_name(address: &str, prefix: &str, field: &str, retry: &dyn GivenCall) -> Result<String, ToolError> {
     let body = py_strip(address);
-    let refuse =
-        |message: String| ToolError::refusal(Refusal::InvalidArguments, message, WayOut::call(retry.clone())).at(field);
+    let refuse = |message: String| ToolError::refusal(Refusal::InvalidArguments, message, retry.way_out()).at(field);
     if let Some((_, rest)) = qualified(body) {
         return Err(refuse(format!(
             "{{{{{body}}}}}: a {prefix} reference names a thing of the document it is written into; leave the \
@@ -521,7 +520,7 @@ pub fn not_own(
     takers: &[&str],
     field: &str,
     said: Option<&str>,
-    retry: &TryCall,
+    retry: &dyn GivenCall,
 ) -> ToolError {
     let why = said.map_or_else(
         || {
@@ -543,7 +542,7 @@ pub fn not_own(
             "{{{{{}}}}}: {why}. Write the text itself, or \\{{{{ for the braces",
             py_strip(address)
         ),
-        WayOut::call(retry.clone()),
+        retry.way_out(),
     )
     .at(field)
 }

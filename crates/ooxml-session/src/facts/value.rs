@@ -13,7 +13,7 @@ use ooxml_base::pyfmt::{general, repr_float};
 use ooxml_base::pystr::py_strip;
 use ooxml_numfmt::Locale;
 use ooxml_tools::sources::{date_pattern, label, what, Cell, Day, TOKENS_TEXT};
-use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};
+use ooxml_tools::{GivenCall, Refusal, ToolError};
 
 /// A decimal number exactly as Python's `Decimal(repr(value))` holds it: its sign, its
 /// coefficient's digits and its exponent.
@@ -282,11 +282,10 @@ pub fn value_text(
     how: (Option<&str>, Option<&str>),
     place: &str,
     field: &str,
-    retry: &TryCall,
+    retry: &dyn GivenCall,
 ) -> Result<String, ToolError> {
     let (kind, format) = how;
-    let refuse =
-        |message: String| ToolError::refusal(Refusal::InvalidArguments, message, WayOut::call(retry.clone())).at(field);
+    let refuse = |message: String| ToolError::refusal(Refusal::InvalidArguments, message, retry.way_out()).at(field);
     if value.is_blank() {
         return Err(refuse(format!("{place} is blank: a reference writes a value")));
     }
@@ -362,7 +361,7 @@ mod tests {
 
     #[test]
     fn a_percent_column_writes_its_value_as_a_percent() {
-        let retry = TryCall {
+        let retry = ooxml_tools::TryCall {
             tool: "t".into(),
             arguments: serde_json::Map::new(),
             fill: vec!["f".into()],

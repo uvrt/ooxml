@@ -10,7 +10,7 @@
 
 use super::{Also, CallDatasets, DatasetEntry, DatasetStore, DocMeta, Of};
 use ooxml_tools::datasets::{DatasetAccess, DefinedFrom, Definition, NamedDataset};
-use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};
+use ooxml_tools::{GivenCall, Refusal, ToolError, WayOut};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// An open document as a call's datasets see it: what names it, its version when the call
@@ -31,7 +31,7 @@ pub struct CallDatasetAccess {
     open: Vec<OpenSource>,
     primary: Option<String>,
     defined_at: String,
-    retry: Arc<TryCall>,
+    retry: Arc<dyn GivenCall>,
 }
 
 impl CallDatasetAccess {
@@ -46,7 +46,7 @@ impl CallDatasetAccess {
         open: Vec<OpenSource>,
         primary: Option<&str>,
         defined_at: &str,
-        retry: Arc<TryCall>,
+        retry: Arc<dyn GivenCall>,
     ) -> CallDatasetAccess {
         CallDatasetAccess {
             call: Mutex::new(call),
@@ -83,7 +83,7 @@ impl CallDatasetAccess {
             .map(|o| &o.meta)
             .ok_or_else(|| {
                 let open: Vec<String> = self.open.iter().map(|o| o.meta.doc.clone()).collect();
-                let way_out = WayOut::names(open).unwrap_or_else(|| WayOut::call(TryCall::clone(&self.retry)));
+                let way_out = WayOut::names(open).unwrap_or_else(|| self.retry.way_out());
                 ToolError::refusal(Refusal::InvalidArguments, format!("no document {doc} is open"), way_out).at(field)
             })
     }

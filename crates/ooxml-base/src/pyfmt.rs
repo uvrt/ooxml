@@ -71,47 +71,135 @@ fn printable(c: char) -> bool {
 /// Rust's `{:e}` breaks such ties upward).
 #[must_use]
 pub fn repr_float(value: f64) -> String {
+    let mut out = String::with_capacity(24);
+    write_repr_float(&mut out, value);
+    out
+}
+
+/// [`repr_float`] written at the end of `out`, with no text of its own made on the way (a
+/// call's digest writes every number of its arguments, a sheet's writer every cell's).
+pub fn write_repr_float(out: &mut String, value: f64) {
     if value.is_nan() {
-        return "nan".into();
+        out.push_str("nan");
+        return;
     }
     if value.is_infinite() {
-        return if value > 0.0 { "inf" } else { "-inf" }.into();
+        out.push_str(if value > 0.0 { "inf" } else { "-inf" });
+        return;
     }
     let mut buffer = zmij::Buffer::new();
-    let (digits, exponent) = shortest(buffer.format_finite(value));
-    let sign = if value.is_sign_negative() { "-" } else { "" };
+    let digits = Digits::of(buffer.format_finite(value));
+    let exponent = digits.exponent;
+    let digits = digits.as_str();
+    if value.is_sign_negative() {
+        out.push('-');
+    }
     if (-4..16).contains(&exponent) {
-        let point = exponent + 1;
-        let fixed = fixed_digits(&digits, point);
-        return format!("{sign}{fixed}");
+        write_fixed(out, digits, exponent + 1);
+        return;
     }
     let (head, tail) = digits.split_at(1.min(digits.len()));
-    let fraction = if tail.is_empty() {
-        String::new()
-    } else {
-        format!(".{tail}")
-    };
-    let exp_sign = if exponent < 0 { '-' } else { '+' };
-    format!("{sign}{head}{fraction}e{exp_sign}{:02}", exponent.abs())
+    out.push_str(head);
+    if !tail.is_empty() {
+        out.push('.');
+        out.push_str(tail);
+    }
+    out.push('e');
+    out.push(if exponent < 0 { '-' } else { '+' });
+    let magnitude = exponent.unsigned_abs();
+    if magnitude < 10 {
+        out.push('0');
+    }
+    let _ = write!(out, "{magnitude}");
 }
 
 /// A formatted float's significant digits (no leading or trailing zeros; `0` for zero) and
-/// the exponent of the first: `-0.00125` is (`125`, -3), `1.5e16` (`15`, 16).
-fn shortest(text: &str) -> (String, i32) {
-    let text = text.trim_start_matches('-');
-    let (mantissa, exponent) = text.split_once(['e', 'E']).unwrap_or((text, "0"));
-    let exponent: i32 = exponent.parse().unwrap_or(0);
-    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
-    let all = format!("{whole}{fraction}");
-    let significant = all.trim_start_matches('0');
-    let leading = all.len() - significant.len();
-    let digits = significant.trim_end_matches('0');
-    if digits.is_empty() {
-        return ("0".into(), 0);
+/// the exponent of the first: `-0.00125` is (`125`, -3), `1.5e16` (`15`, 16). Held in place:
+/// the shortest form of a float has at most 17 significant digits.
+struct Digits {
+    bytes: [u8; Digits::ROOM],
+    len: usize,
+    exponent: i32,
+}
+
+impl Digits {
+    /// More than the 17 significant digits of the shortest form of any float.
+    const ROOM: usize = 24;
+
+    fn of(text: &str) -> Digits {
+        let text = text.trim_start_matches('-');
+        let (mantissa, exponent) = text.split_once(['e', 'E']).unwrap_or((text, "0"));
+        let exponent: i32 = exponent.parse().unwrap_or(0);
+        let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+        let mut digits = Digits {
+            bytes: [b'0'; Digits::ROOM],
+            len: 0,
+            exponent: 0,
+        };
+        // the zeros before the first significant digit, and those since the last one (kept
+        // only where another significant digit follows)
+        let (mut leading, mut zeros) = (0usize, 0usize);
+        for byte in whole.bytes().chain(fraction.bytes()) {
+            match byte {
+                b'0' if digits.len == 0 => leading += 1,
+                b'0' => zeros += 1,
+                _ => {
+                    for _ in 0..zeros {
+                        digits.push(b'0');
+                    }
+                    zeros = 0;
+                    digits.push(byte);
+                }
+            }
+        }
+        if digits.len == 0 {
+            digits.push(b'0');
+            return digits;
+        }
+        let whole_len = i32::try_from(whole.len()).unwrap_or(0);
+        let leading = i32::try_from(leading).unwrap_or(0);
+        digits.exponent = exponent + whole_len - 1 - leading;
+        digits
     }
-    let whole_len = i32::try_from(whole.len()).unwrap_or(0);
-    let leading = i32::try_from(leading).unwrap_or(0);
-    (digits.into(), exponent + whole_len - 1 - leading)
+
+    fn push(&mut self, byte: u8) {
+        if let Some(slot) = self.bytes.get_mut(self.len) {
+            *slot = byte;
+            self.len += 1;
+        }
+    }
+
+    fn as_str(&self) -> &str {
+        // (ASCII digits only)
+        std::str::from_utf8(self.bytes.get(..self.len).unwrap_or_default()).unwrap_or("0")
+    }
+}
+
+/// `digits` with the decimal point after `point` of them (it may fall before the first or
+/// after the last), always with a fraction (`2.0`).
+fn write_fixed(out: &mut String, digits: &str, point: i32) {
+    let count = i32::try_from(digits.len()).unwrap_or(i32::MAX);
+    if point <= 0 {
+        out.push_str("0.");
+        for _ in 0..-point {
+            out.push('0');
+        }
+        out.push_str(digits);
+        return;
+    }
+    if point >= count {
+        out.push_str(digits);
+        for _ in 0..point - count {
+            out.push('0');
+        }
+        out.push_str(".0");
+        return;
+    }
+    let at = usize::try_from(point).unwrap_or(0);
+    let (whole, fraction) = digits.split_at(at.min(digits.len()));
+    out.push_str(whole);
+    out.push('.');
+    out.push_str(fraction);
 }
 
 /// A width or a length in points as the Python reference wrote it with `{:g}` *for the values
@@ -169,23 +257,6 @@ pub fn optional<T: std::fmt::Display>(value: Option<T>) -> String {
 #[must_use]
 pub fn round2(value: f64) -> f64 {
     format!("{value:.2}").parse().unwrap_or(value)
-}
-
-/// `digits` with the decimal point after `point` of them (it may fall before the first or
-/// after the last), always with a fraction (`2.0`).
-fn fixed_digits(digits: &str, point: i32) -> String {
-    let count = i32::try_from(digits.len()).unwrap_or(i32::MAX);
-    if point <= 0 {
-        let zeros = "0".repeat(usize::try_from(-point).unwrap_or(0));
-        return format!("0.{zeros}{digits}");
-    }
-    if point >= count {
-        let zeros = "0".repeat(usize::try_from(point - count).unwrap_or(0));
-        return format!("{digits}{zeros}.0");
-    }
-    let at = usize::try_from(point).unwrap_or(0);
-    let (whole, fraction) = digits.split_at(at.min(digits.len()));
-    format!("{whole}.{fraction}")
 }
 
 /// A number as Python's `json` module reads it: a JSON integer is an `int`, anything with a
@@ -294,6 +365,70 @@ pub fn fixed(value: f64, digits: usize) -> String {
 mod tests {
     use super::{repr_float, repr_str, round2, PyNumber};
 
+    /// repr_float as it was written before phase 5 A3 made it write in place: the reference.
+    mod before {
+        pub(super) fn repr_float(value: f64) -> String {
+            if value.is_nan() {
+                return "nan".into();
+            }
+            if value.is_infinite() {
+                return if value > 0.0 { "inf" } else { "-inf" }.into();
+            }
+            let mut buffer = zmij::Buffer::new();
+            let (digits, exponent) = shortest(buffer.format_finite(value));
+            let sign = if value.is_sign_negative() { "-" } else { "" };
+            if (-4..16).contains(&exponent) {
+                let point = exponent + 1;
+                let fixed = fixed_digits(&digits, point);
+                return format!("{sign}{fixed}");
+            }
+            let (head, tail) = digits.split_at(1.min(digits.len()));
+            let fraction = if tail.is_empty() {
+                String::new()
+            } else {
+                format!(".{tail}")
+            };
+            let exp_sign = if exponent < 0 { '-' } else { '+' };
+            format!("{sign}{head}{fraction}e{exp_sign}{:02}", exponent.abs())
+        }
+
+        /// A formatted float's significant digits (no leading or trailing zeros; `0` for zero) and
+        /// the exponent of the first: `-0.00125` is (`125`, -3), `1.5e16` (`15`, 16).
+        fn shortest(text: &str) -> (String, i32) {
+            let text = text.trim_start_matches('-');
+            let (mantissa, exponent) = text.split_once(['e', 'E']).unwrap_or((text, "0"));
+            let exponent: i32 = exponent.parse().unwrap_or(0);
+            let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+            let all = format!("{whole}{fraction}");
+            let significant = all.trim_start_matches('0');
+            let leading = all.len() - significant.len();
+            let digits = significant.trim_end_matches('0');
+            if digits.is_empty() {
+                return ("0".into(), 0);
+            }
+            let whole_len = i32::try_from(whole.len()).unwrap_or(0);
+            let leading = i32::try_from(leading).unwrap_or(0);
+            (digits.into(), exponent + whole_len - 1 - leading)
+        }
+
+        /// `digits` with the decimal point after `point` of them (it may fall before the first or
+        /// after the last), always with a fraction (`2.0`).
+        fn fixed_digits(digits: &str, point: i32) -> String {
+            let count = i32::try_from(digits.len()).unwrap_or(i32::MAX);
+            if point <= 0 {
+                let zeros = "0".repeat(usize::try_from(-point).unwrap_or(0));
+                return format!("0.{zeros}{digits}");
+            }
+            if point >= count {
+                let zeros = "0".repeat(usize::try_from(point - count).unwrap_or(0));
+                return format!("{digits}{zeros}.0");
+            }
+            let at = usize::try_from(point).unwrap_or(0);
+            let (whole, fraction) = digits.split_at(at.min(digits.len()));
+            format!("{whole}.{fraction}")
+        }
+    }
+
     #[test]
     fn numbers_keep_int_and_float_apart() {
         assert_eq!(PyNumber::from(5).to_string(), "5");
@@ -308,6 +443,44 @@ mod tests {
         assert_eq!(repr_str("it's"), "\"it's\"");
         assert_eq!(repr_str("a'b\"c"), "'a\\'b\"c'");
         assert_eq!(repr_str("a\nb\u{b}"), "'a\\nb\\x0b'");
+    }
+
+    /// Written in place, a float reads as it did through its temporary texts: on every kind
+    /// of float (powers of ten around the fixed range's edges, ties, subnormals, the
+    /// largest) and on 200,000 made-up bit patterns.
+    #[test]
+    fn floats_written_in_place_read_as_before() {
+        let mut values = vec![
+            0.0,
+            -0.0,
+            5e-324,
+            -5e-324,
+            f64::MAX,
+            f64::MIN,
+            f64::MIN_POSITIVE,
+            860_439_047_531_113.2,
+        ];
+        for exponent in -330..=310 {
+            let power = 10f64.powi(exponent);
+            values.extend([
+                power,
+                -power,
+                1.5 * power,
+                0.999_999_999_999_999_9 * power,
+                123_456_789.123 * power,
+            ]);
+        }
+        let mut seed: u64 = 7;
+        for _ in 0..100_000 {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            values.push(f64::from_bits(seed));
+            values.push(f64::from(u32::try_from(seed >> 40).unwrap_or(0)) / 100.0);
+        }
+        for value in values {
+            assert_eq!(repr_float(value), before::repr_float(value), "{value:e}");
+        }
     }
 
     #[test]

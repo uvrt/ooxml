@@ -21,7 +21,7 @@ use ooxml_numfmt::Locale;
 use ooxml_session::numbers::{self, Index, NumberRules, NumbersEnv, Source, INCLUDE};
 use ooxml_session::scales::{self, ScaleEnv};
 use ooxml_session::{AnyVersion, CallCancel, CallContext, DocId, FormatDoc, ReadTexts, ValueRead};
-use ooxml_tools::{Done, Outcome, Refusal, ToolError, ToolResult, TryCall, WayOut};
+use ooxml_tools::{Done, GivenCall, Outcome, Refusal, ToolError, ToolResult, WayOut};
 use serde_json::{Map, Value};
 use std::sync::{Arc, Weak};
 
@@ -99,7 +99,7 @@ impl HostSession {
         (tool, doc): (&str, &str),
         mut arguments: Map<String, Value>,
         context: &CallContext,
-        retry: &TryCall,
+        retry: &dyn GivenCall,
         calls: (
             impl FnOnce(Map<String, Value>) -> T,
             impl FnOnce(ToolResult<Value>) -> T,
@@ -137,7 +137,7 @@ impl HostSession {
         doc: &str,
         mut arguments: Map<String, Value>,
         context: &CallContext,
-        retry: &TryCall,
+        retry: &dyn GivenCall,
         calls: (
             impl FnOnce(Map<String, Value>) -> T,
             impl FnOnce(ToolResult<Value>) -> T,
@@ -186,12 +186,12 @@ impl HostSession {
         given: &Value,
         arguments: &Map<String, Value>,
         context: &CallContext,
-        retry: &TryCall,
+        retry: &dyn GivenCall,
     ) -> Result<Fact, ToolError> {
         let read = self
             .read_of(doc, context)
             .ok_or_else(|| ToolError::internal(format!("{doc} is not open"), "host:scale"))?;
-        let scale = scales::parse(given, &WayOut::call(retry.clone()))?;
+        let scale = scales::parse(given, &retry.way_out())?;
         let scope = self.scope_of(doc, arguments, retry)?;
         let cancel = CallCancel::new(context, &*self.session.context().cancel, &*self.session.context().clock);
         let value_read = ValueRead {
@@ -232,7 +232,7 @@ impl HostSession {
         (tool, doc): (&str, &str),
         arguments: &Map<String, Value>,
         context: &mut CallContext,
-        retry: &TryCall,
+        retry: &dyn GivenCall,
     ) -> Result<(), ToolError> {
         if tool != scales::TOOL {
             return Ok(());
@@ -241,7 +241,7 @@ impl HostSession {
             .read_of(doc, context)
             .ok_or_else(|| ToolError::internal(format!("{doc} is not open"), "host:style_values"))?;
         let given = arguments.get(scales::PARAM).unwrap_or(&Value::Null);
-        let scale = scales::parse(given, &WayOut::call(retry.clone()))?;
+        let scale = scales::parse(given, &retry.way_out())?;
         let scope = Map::new();
         let cancel = CallCancel::new(context, &*self.session.context().cancel, &*self.session.context().clock);
         let value_read = ValueRead {
@@ -272,7 +272,7 @@ impl HostSession {
     }
 
     /// A scale refused for a document whose format reads none, naming the kinds that do.
-    fn no_reading(&self, doc: &str, retry: &TryCall) -> ToolError {
+    fn no_reading(&self, doc: &str, retry: &dyn GivenCall) -> ToolError {
         let mut kinds: Vec<&str> = self
             .host
             .formats
@@ -284,7 +284,7 @@ impl HostSession {
         let kind = DocId::parse(doc)
             .and_then(|id| self.session.kind_of(&id).ok())
             .map_or("call without a document", |k| k.as_str());
-        scales::no_reading(&kinds, kind, WayOut::call(retry.clone()))
+        scales::no_reading(&kinds, kind, retry.way_out())
     }
 
     /// A refusal of a check's fact as the call's reply, naming `doc` at the version it read.
@@ -313,7 +313,7 @@ impl HostSession {
         doc: &str,
         arguments: &Map<String, Value>,
         context: &CallContext,
-        retry: &TryCall,
+        retry: &dyn GivenCall,
     ) -> Result<Fact, ToolError> {
         let read = self
             .read_of(doc, context)
@@ -346,7 +346,7 @@ impl HostSession {
         &self,
         doc: &str,
         arguments: &Map<String, Value>,
-        retry: &TryCall,
+        retry: &dyn GivenCall,
     ) -> Result<Map<String, Value>, ToolError> {
         let mut scope: Map<String, Value> = SCOPE
             .iter()
@@ -445,7 +445,7 @@ impl HostSession {
     /// A document's refusal of its tables as not supported yet (a workbook's defined names
     /// and regions, until E2):
     /// the check is refused rather than answered without them.
-    fn index_of(&self, context: &CallContext, retry: &TryCall) -> Result<(Arc<Index>, Vec<String>), ToolError> {
+    fn index_of(&self, context: &CallContext, retry: &dyn GivenCall) -> Result<(Arc<Index>, Vec<String>), ToolError> {
         let entries: Vec<(String, Arc<ooxml_tools::datasets::Dataset>)> = self
             .stores()
             .datasets
@@ -514,7 +514,7 @@ impl HostSession {
         entries: Vec<(String, Arc<ooxml_tools::datasets::Dataset>)>,
         listed: &[(String, Read, Vec<String>)],
         unread: &mut Vec<String>,
-        retry: &TryCall,
+        retry: &dyn GivenCall,
     ) -> Result<Vec<Source>, ToolError> {
         let mut out: Vec<Source> = entries
             .into_iter()

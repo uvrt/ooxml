@@ -16,7 +16,7 @@ use ooxml_session::DocKind;
 use ooxml_tools::pyfmt::repr_str;
 use ooxml_tools::roles::{HostFacts, Needs, Role, RoleSet};
 use ooxml_tools::schema::Kind;
-use ooxml_tools::{close_matches, Refusal, ToolError, ToolSpec, TryCall, WayOut};
+use ooxml_tools::{close_matches, GivenCall, Refusal, ToolError, ToolSpec, WayOut};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
@@ -272,13 +272,13 @@ impl Catalogue {
     /// batch (`within`: `batch` or `read_batch`) the refusal is at `tool`, and a hint the
     /// batch cannot run is to be called alone.
     #[must_use]
-    pub fn no_tool(&self, name: &str, roles: RoleSet, batch: bool, within: &str, retry: &TryCall) -> ToolError {
+    pub fn no_tool(&self, name: &str, roles: RoleSet, batch: bool, within: &str, retry: &dyn GivenCall) -> ToolError {
         let bare = name.rsplit_once('.').map_or(name, |(_, b)| b);
         if let Some(instead) = self.withdrawn(bare) {
             let error = ToolError::refusal(
                 Refusal::Refused,
                 format!("{bare} is withdrawn until the Rust session has it; {instead}"),
-                WayOut::call(retry.clone()),
+                retry.way_out(),
             )
             .with_detail("not_supported", Value::from(format!("{bare} (withdrawn)")));
             return if batch { error.at("tool") } else { error };
@@ -333,7 +333,7 @@ impl Catalogue {
                 .collect();
             options.sort();
         }
-        let way_out = WayOut::names(options).unwrap_or_else(|| WayOut::call(retry.clone()));
+        let way_out = WayOut::names(options).unwrap_or_else(|| retry.way_out());
         let error = ToolError::refusal(Refusal::InvalidArguments, message, way_out);
         if batch {
             error.at("tool")
@@ -377,7 +377,7 @@ impl Catalogue {
         arguments: Option<&Map<String, Value>>,
         roles: RoleSet,
         field: Option<&str>,
-        retry: &TryCall,
+        retry: &dyn GivenCall,
     ) -> Result<(), ToolError> {
         let (needed, action) = match arguments {
             None => {
@@ -411,7 +411,7 @@ impl Catalogue {
         } else {
             Vec::new()
         };
-        let way_out = WayOut::names(allowed).unwrap_or_else(|| WayOut::call(retry.clone()));
+        let way_out = WayOut::names(allowed).unwrap_or_else(|| retry.way_out());
         let at = field.map(str::to_owned).or_else(|| action.map(|_| "action".to_owned()));
         let error = ToolError::refusal(Refusal::Refused, message, way_out)
             .with_detail("role", Value::from(needed.as_str()))
