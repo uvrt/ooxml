@@ -70,7 +70,12 @@ impl DocModel for Cells {
 
 fn put(store: &Store<Cells>, key: u32, value: i64) -> ooxml_store::Seq {
     let mut tx = store.begin(&());
-    tx.write(Put { key, value, beside: None }).unwrap();
+    tx.write(Put {
+        key,
+        value,
+        beside: None,
+    })
+    .unwrap();
     store.commit(&Caller::named("one"), tx).unwrap().version.seq()
 }
 
@@ -92,7 +97,11 @@ fn prepared_across_an_undo(newer: usize) {
     })
     .unwrap();
     let undone = store.undo_step(step, &KeySet::new()).unwrap();
-    assert!(undone.writes.keys().unwrap().contains(&beside(1)), "{:?}", undone.writes);
+    assert!(
+        undone.writes.keys().unwrap().contains(&beside(1)),
+        "{:?}",
+        undone.writes
+    );
     assert!(
         store.commit(&Caller::named("two"), tx).is_none(),
         "{newer} newer steps: a read of what the undo wrote is a conflict"

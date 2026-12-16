@@ -443,7 +443,10 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize) -> usize {
                 format!("    ({}, {w}, b'{kind}', {value}),", at.0)
             })
             .collect();
-        eprintln!("seed {seed}: the committed order (version, writer, kind, value):\n{}", order.join("\n"));
+        eprintln!(
+            "seed {seed}: the committed order (version, writer, kind, value):\n{}",
+            order.join("\n")
+        );
         std::panic::resume_unwind(panic);
     }
     records.iter().filter(|r| !matches!(r.2, Op::Edit(_))).count()
@@ -485,7 +488,11 @@ fn serial_equals(seed: u64, records: &[Record], shared: &Editor) {
     // what each step read decides what a later undo may take back (lane p5-flake: an edit
     // committed by rebase past an undo kept reads a serial run would not make)
     assert_eq!(serial.store().steps(), shared.store().steps(), "seed {seed}: the steps");
-    assert_eq!(serial.store().taken_out(), shared.store().taken_out(), "seed {seed}: taken out");
+    assert_eq!(
+        serial.store().taken_out(),
+        shared.store().taken_out(),
+        "seed {seed}: taken out"
+    );
 }
 
 #[test]
@@ -587,4 +594,3 @@ fn a_take_out_restoring_a_rewritten_state_repeats_no_text_id() {
         text_ids(&made);
     }
 }
-

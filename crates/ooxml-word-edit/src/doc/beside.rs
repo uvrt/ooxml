@@ -26,12 +26,12 @@ pub(super) fn beside(doc: &WordDoc, part: &str, patch: &Patch) -> Vec<Key> {
         return Vec::new();
     };
     // the patch's parent counts the root element first; the index's paths start below it
-    let Some(parent) = patch
-        .parent()
-        .0
-        .split_first()
-        .and_then(|(_, below)| below.iter().map(|&k| u32::try_from(k).ok()).collect::<Option<Vec<u32>>>())
-    else {
+    let Some(parent) = patch.parent().0.split_first().and_then(|(_, below)| {
+        below
+            .iter()
+            .map(|&k| u32::try_from(k).ok())
+            .collect::<Option<Vec<u32>>>()
+    }) else {
         return Vec::new();
     };
     let Some(count) = children(&docx, part, &parent) else {
