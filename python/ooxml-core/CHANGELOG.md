@@ -3,6 +3,26 @@
 ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python module
 `ooxml_core`. Its version is the `crates/python` crate's.
 
+## 0.13.7 -- v2026.12.16.1
+
+### Changed
+
+- `xlsx_write_table`'s rows are read from the call's JSON text straight into cells, with no JSON tree of them built, copied or checked cell by cell; the record's digest and shape are written from the cells. With 50,000 rows of 10 columns in one call, the CPU fell from about 4.5 s to about 3.5 s and peak memory from about 772 MB to about 515 MB; for the same rows in calls of 500 rows the CPU fell by about a tenth. Replies, refusals, records and saved files are unchanged (phase 5, A3).
+
+- `xlsx_set_cells`'s cells are read from the call's JSON text straight into items, as `xlsx_write_table`'s rows are, with no JSON tree of them built, copied or checked item by item. On 20 calls of 5,000 cells each, the CPU fell by about a tenth. Replies, refusals, records and saved files are unchanged (phase 5, A3).
+
+### Fixed
+
+- Word co-editing: an edit prepared while another writer's undo put a deleted paragraph back, and placed beside that paragraph, is now prepared again on the document as the undo left it. Before, it could be committed on a stale view, and its step then differed from the same edits run one after the other: a later undo could be taken back where the serial run refuses it as entangled, or a tracked deletion joined differently. Every undo path (`undo_step`, a co-authoring take-back) now marks what its changes touch, so an edit that read it is prepared again.
+
+- A step taken back from under later ones (`undo_step`) leaves the later steps' states with the ids those steps first
+  drew: a Word paragraph is no longer renamed, nor its textId repeated, by a later undo or redo that publishes one of
+  those states.
+
+- Word layout: a field whose instruction is empty or absent, or begins with a digit or punctuation other than `_`, `"` and `=` (`0`, `12`, `-`, `#`), draws nothing of its cached result, as Word draws it; a paragraph mark inside that result goes with it, so the text before the field joins the text after it, laid out under the last paragraph's properties (Word uses the first paragraph's properties with the last's space after; measured: `crates/ooxml-oracle/word/observations/field-results-word.json`). A field whose instruction begins with a letter (a field name, known to Word or not), `_`, `"` or `=` is drawn as before. Rendering, page counts and layout facts change; the text that reading, outlines and search return does not (it is read from the document, not the layout). Phase 5 F1, p5-w10.
+
+- Word layout: the text after a right, centre or decimal tab now leaves the pen where that text ends, as Word does, so a later tab goes to the next stop past it (the hanging indent's stop, for example) and the line wraps where Word wraps it; a paragraph with a right tab before its hanging indent (legal-style numbered lists) no longer runs its first line past the right margin. A custom stop at the hanging indent's position now wins over the hanging stop. In compatibility mode 15 a stop past the right margin is held at it, as Word holds it: a right, centre or decimal one aligns its text to the margin (another tab after it on the line taking the text), and a left one ends its line, the text after it starting the next line; documents in earlier modes keep stops past the margin. Measured: `crates/ooxml-oracle/word/observations/tab-stops-word.json`. Rendering, page counts and layout facts change; the text that reading, outlines and search return does not (it is read from the document, not the layout). Phase 5 F1, p5-w11.
+
 ## 0.13.6 -- v2026.12.16
 
 ### Added

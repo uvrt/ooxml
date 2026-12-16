@@ -5,6 +5,20 @@ docx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail of every phase.
 
+## 0.4.1 -- v2026.12.16.1
+
+### Fixed
+
+- Word co-editing: when one writer undoes the deletion of a paragraph while another writer inserts a paragraph next to it, the second writer's edit is now prepared again on the document as the undo left it. Before, it could be based on a stale view: the result differed from running the same edits one after the other, which could change whether a later undo was refused or how a tracked deletion was joined. Present before v2026.12.14; a known issue of v2026.12.16.
+
+- Word co-editing: taking back an older step (`undo_step`) under later steps no longer gives the paragraphs those later steps inserted new ids. Before, a later undo or redo could bring such a paragraph back under a new id, or, after an undo and a redo, put the same paragraph in the document twice with one id (a check then failed with "a textId repeated"). Each step now keeps the ids it first drew, so a paragraph keeps its identity across any undo. Present before v2026.12.14; a known issue of v2026.12.16.
+
+- Word pages lay out more of Word's documents as Word does (measured in Word; `render`, the live view, `check`'s layout facts and page counts follow; the text that reading, outlines and search return does not change):
+  - a field whose instruction is empty or absent, or begins with a digit or with punctuation other than `_`, `"` and `=`, draws nothing of its cached result, and a paragraph mark inside that result goes with it: the text before the field joins the text after it;
+  - the text after a right, centre or decimal tab leaves the pen where it ends, so a later tab goes to the next stop past it and the line wraps where Word wraps it (a legal-style numbered paragraph with a right tab before its hanging indent no longer runs past the right margin);
+  - a custom tab stop at the hanging indent's position wins over the hanging stop;
+  - in compatibility mode 15, a tab stop past the right margin is held at the margin: a right, centre or decimal one aligns its text to the margin, and a left one ends its line. Documents in earlier modes keep stops past the margin, as Word does.
+
 ## 0.4.0 -- v2026.12.16
 
 ### Changed

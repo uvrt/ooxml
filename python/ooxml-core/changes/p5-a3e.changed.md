@@ -1,1 +1,0 @@
-- `xlsx_write_table`'s rows are read from the call's text straight into cells: the host reads the call's JSON once, its rows by the tool's own reader, with no JSON tree of them built, copied or validated cell by cell, and the record's digest and shape written from the cells. Replies, refusals, records and saved files are unchanged (phase 5, A3).
