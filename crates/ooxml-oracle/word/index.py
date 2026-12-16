@@ -192,6 +192,11 @@ OBSERVATIONS: dict[str, dict] = {
         "readers": ["crates/ooxml-word-layout/src/hidden.rs",
                     "crates/ooxml-oracle/tests/integration/word_observed/hidden.rs"],
     },
+    "wrap-band-word.json": {
+        "probe": "crates/ooxml-oracle/word/probes/wrap_band_probe.py",
+        "readers": ["crates/ooxml-word-layout/src/paginate/scan/mod.rs",
+                    "crates/ooxml-oracle/tests/integration/word_observed/wrap_band.rs"],
+    },
     "row-split-word.json": {
         "probe": "crates/ooxml-oracle/word/probes/row_split_probe.py",
         "readers": ["crates/ooxml-word-layout/src/tables/place.rs",
