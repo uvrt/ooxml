@@ -71,6 +71,22 @@ fn a_symbol_face_replaces_the_runs_after_its_other_faces() {
 }
 
 #[test]
+fn a_runs_characters_are_replaced_one_for_one_and_an_unchanged_run_is_left() {
+    let mut b = body(r#"<a:bodyPr/><a:p><a:r><a:rPr lang="en-US"/><a:t>J &amp; x</a:t></a:r></a:p>"#);
+    let p = paragraph_places(&b)[0];
+    let paragraph = b.at(p).unwrap();
+    let r = run_places(paragraph)[0];
+    let run = paragraph.at(r).unwrap();
+    let alias = |ch: char| (ch == 'J').then_some('\u{f04a}');
+    assert!(map_run_text(run, alias));
+    assert!(!map_run_text(run, alias));
+    assert_eq!(
+        written(b),
+        "<a:bodyPr/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>\u{f04a} &amp; x</a:t></a:r></a:p>"
+    );
+}
+
+#[test]
 fn a_colour_replaces_the_runs_fill_before_its_face() {
     let mut b = body(
         r#"<a:bodyPr/><a:p><a:r><a:rPr lang="en-US"><a:gradFill/><a:latin typeface="Arial"/></a:rPr><a:t>One</a:t></a:r></a:p>"#,

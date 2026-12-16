@@ -67,10 +67,7 @@ impl Symbol {
 
     /// The `a:sym` it writes: its font, `charset="2"` where Office ships it as a symbol face.
     pub(crate) fn face(&self) -> SymbolFace {
-        SymbolFace {
-            symbol_charset: known_face(&self.font).is_some(),
-            typeface: self.font.clone(),
-        }
+        face_of(&self.font)
     }
 
     /// What a reply says about it, at `field`: a font with no symbol map here (written all the
@@ -78,12 +75,7 @@ impl Symbol {
     pub(crate) fn note(&self, field: &str) -> Option<String> {
         let code = u32::from(self.ch);
         match known_face(&self.font) {
-            None => Some(format!(
-                "{field}: {} is no symbol font known here ({}): written as asked; renders and \
-                 ppt_read_slides cannot say which glyph U+{code:04X} is",
-                repr_str(&self.font),
-                FACES.join(", ")
-            )),
+            None => unknown_face_note(field, &self.font),
             Some(_) if has_symbol_code(&self.font, self.ch) == Some(false) => Some(format!(
                 "{field}: {} has no glyph at U+{code:04X}: PowerPoint draws an empty box; check the code \
                  Insert Symbol shows",
@@ -92,6 +84,33 @@ impl Symbol {
             Some(_) => None,
         }
     }
+}
+
+/// The `a:sym` `font` writes: `charset="2"` where Office ships it as a symbol face.
+pub(crate) fn face_of(font: &str) -> SymbolFace {
+    SymbolFace {
+        symbol_charset: known_face(font).is_some(),
+        typeface: font.to_owned(),
+    }
+}
+
+/// What a reply says, at `field`, of `font` where it is no symbol face known here (written
+/// all the same); `None` for a known one.
+pub(crate) fn unknown_face_note(field: &str, font: &str) -> Option<String> {
+    known_face(font).is_none().then(|| {
+        format!(
+            "{field}: {} is no symbol font known here ({}): written as asked; renders and \
+             ppt_read_slides cannot say which glyphs its codes are",
+            repr_str(font),
+            FACES.join(", ")
+        )
+    })
+}
+
+/// The private-use alias (U+F020-U+F0FF) of a symbol code `ch` stands for: the code itself
+/// (0x20-0xFF) or its alias; `None` for any other character.
+pub(crate) fn alias_of(ch: char) -> Option<char> {
+    code_of(ch).and_then(|code| char::from_u32(0xF000 + code))
 }
 
 /// The private-use alias `word` names: a hex code of 2 to 4 digits (with or without `U+` or

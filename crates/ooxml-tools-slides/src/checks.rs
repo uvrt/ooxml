@@ -6,7 +6,8 @@
 //! below the application's minimum and its placeholders' size overrides (`text_facts`); the
 //! layout facts about the shapes the call touched (`layout`, judged by
 //! `ooxml_slides_layout::layout_facts`) and their text in faces typed off the theme
-//! (`non_theme_fonts`, [`typefaces`]); the validation delta beside them; and a shape's fit
+//! (`non_theme_fonts`, [`typefaces`]) and symbols typed as their text (`latin_symbols`,
+//! [`glyphs`]: every shape's on a check); the validation delta beside them; and a shape's fit
 //! as a reply states it ([`fit_json`], [`shape_fit`]).
 //!
 //! Must not: measure (`ooxml_slides_layout::checks` does) or change the deck.
@@ -225,6 +226,9 @@ struct Measured {
     overrides: Vec<SizeOverride>,
     layout: Vec<LayoutFact>,
     glyphs: Vec<glyphs::MissingGlyph>,
+    /// The symbols typed as text: of every shape on a check, of the shapes the call touched
+    /// after a change.
+    latin: Vec<glyphs::LatinSymbols>,
     /// The text in typed faces of the shapes the call touched.
     typed: Vec<Typed>,
 }
@@ -302,6 +306,10 @@ fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measure
         .filter(|a| slide_id_of(a) == Some(entry.id))
         .map(|a| a.split('/').next().unwrap_or_default().to_owned())
         .collect();
+    let mut latin = glyphs::latin_symbols(&slide, &ids);
+    if !asked.touched.is_empty() {
+        latin.retain(|l| on_slide.iter().any(|s| l.at.split('/').next() == Some(s.as_str())));
+    }
     let typed = if on_slide.is_empty() {
         Vec::new()
     } else {
@@ -326,6 +334,7 @@ fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measure
         overrides,
         layout,
         glyphs,
+        latin,
         typed,
     })
 }
@@ -612,6 +621,7 @@ struct Facts {
     slack: Vec<Value>,
     overrides: Vec<SizeOverride>,
     glyphs: Vec<glyphs::MissingGlyph>,
+    latin: Vec<glyphs::LatinSymbols>,
     typed: Vec<Typed>,
     /// The slide numbers written by reference whose slide is gone (`missing_slides`).
     gone: Vec<Value>,
@@ -624,6 +634,7 @@ impl Facts {
         self.titles.extend(measured.titles.iter().cloned());
         self.overrides.extend(measured.overrides.iter().cloned());
         self.glyphs.extend(measured.glyphs.iter().cloned());
+        self.latin.extend(measured.latin.iter().cloned());
         self.typed.extend(measured.typed.iter().cloned());
         let id = |path: &Vec<usize>| {
             measured
@@ -762,6 +773,18 @@ impl Facts {
                 out.insert("missing_glyphs_total".into(), Value::from(self.glyphs.len()));
             }
             out.insert("missing_glyphs_note".into(), Value::from(glyphs::MISSING_GLYPHS_NOTE));
+        }
+        if !self.latin.is_empty() {
+            let listed = self
+                .latin
+                .iter()
+                .take(glyphs::LATIN_SYMBOLS_LISTED)
+                .map(glyphs::LatinSymbols::json);
+            out.insert("latin_symbols".into(), Value::from(listed.collect::<Vec<_>>()));
+            if self.latin.len() > glyphs::LATIN_SYMBOLS_LISTED {
+                out.insert("latin_symbols_total".into(), Value::from(self.latin.len()));
+            }
+            out.insert("latin_symbols_note".into(), Value::from(glyphs::LATIN_SYMBOLS_NOTE));
         }
         if !self.typed.is_empty() {
             let (listed, left_out) = typefaces_json(&self.typed, typefaces::PER_SLIDE);

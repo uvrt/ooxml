@@ -38,6 +38,7 @@ fn given(target: &str) -> FormatTextItem {
         strike: None,
         size: None,
         font: None,
+        symbol_font: None,
         color: None,
         hyperlink: None,
         align: None,
@@ -470,4 +471,78 @@ fn a_whole_table_is_found_again_on_the_version_the_edit_runs_on() {
     let (_, tree) = parts.iter().find(|(p, _)| p == SLIDE).unwrap();
     let written = String::from_utf8(tree.write()).unwrap();
     assert_eq!(written.matches("<a:rPr b=\"1\"").count(), 6, "{written}");
+}
+
+/// The slide as `items` leave it, and what the edit says.
+fn formatted_with_notes(items: &[FormatTextItem]) -> (String, Value) {
+    let deck = deck();
+    let arguments = Map::new();
+    let call = call(&deck, &arguments);
+    let checked: Vec<Item<'_>> = items
+        .iter()
+        .enumerate()
+        .map(|(i, g)| item(&call, g, i).unwrap())
+        .collect();
+    let mut working = Working::new(deck.clone(), SeenIds::opened(package()));
+    let notes = FormatTextEdit {
+        items: &checked,
+        language: "en-US",
+    }
+    .prepare(&mut working)
+    .unwrap();
+    let parts = working.finish().unwrap().trees();
+    let (_, tree) = parts.iter().find(|(p, _)| p == SLIDE).unwrap();
+    (String::from_utf8(tree.write()).unwrap(), notes)
+}
+
+#[test]
+fn symbol_font_writes_a_runs_codes_as_insert_symbol_does_keeping_its_latin_face() {
+    let symbols = |target: &str, font: &str| FormatTextItem {
+        symbol_font: Some(font.into()),
+        ..given(target)
+    };
+    let typed = FormatTextItem {
+        font: Some("Wingdings".into()),
+        ..given("256.2/p0/r0")
+    };
+    let (written, notes) = formatted_with_notes(&[typed.clone(), symbols("256.2/p0/r0", "Wingdings")]);
+    let aliases: String = "md-pptx"
+        .chars()
+        .map(|c| char::from_u32(0xF000 + u32::from(c)).unwrap())
+        .collect();
+    assert!(
+        written.contains(&format!(
+            r#"<a:latin typeface="Wingdings"/><a:sym typeface="Wingdings" charset="2"/></a:rPr><a:t>{aliases}"#
+        )),
+        "{written}"
+    );
+    // its space stays a space, its four Japanese characters text
+    assert!(written.contains(&format!("{aliases} \u{30b5}")), "{written}");
+    assert_eq!(
+        notes,
+        json!([
+            "items[1].symbol_font: 4 character(s) have no symbol code (20 to FF): left as text in the run's latin font"
+        ])
+    );
+    // a second pass changes nothing, and says so
+    let (_, notes) = formatted_with_notes(&[
+        typed,
+        symbols("256.2/p0/r0", "Wingdings"),
+        symbols("256.2/p0/r0", "Wingdings"),
+    ]);
+    assert_eq!(
+        notes[2],
+        json!("items[2].symbol_font: the text is already Wingdings symbols: nothing changed")
+    );
+    // a face with no symbol map: written, with a note; characters past FF stay text
+    let (written, notes) = formatted_with_notes(&[symbols("256.3/p0/r0", "Segoe Fluent Icons")]);
+    assert!(
+        written.contains(r#"<a:sym typeface="Segoe Fluent Icons"/>"#),
+        "{written}"
+    );
+    let notes = notes.to_string();
+    assert!(
+        notes.contains("'Segoe Fluent Icons' is no symbol font known here"),
+        "{notes}"
+    );
 }

@@ -240,3 +240,68 @@ fn a_changing_call_lists_the_typed_faces_of_the_shapes_it_touched() {
     let slide = checks_of(&["s:256".into()]);
     assert!(!slide.contains_key("non_theme_fonts"), "{slide:?}");
 }
+
+#[test]
+fn symbols_typed_as_latin_text_are_listed_with_their_symbol_font_fix() {
+    // 256.2: all its text Wingdings as its latin face; 256.3: a word, then a Wingdings run;
+    // 256.4: Wingdings with a:sym (Insert Symbol's form), not listed
+    let shape = |id: u32, runs: &str| {
+        format!(
+            r#"<p:sp><p:nvSpPr><p:cNvPr id="{id}" name="Text {id}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="914400" y="{y}"/><a:ext cx="3657600" cy="914400"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p>{runs}</a:p></p:txBody></p:sp>"#,
+            y = 914_400 * id
+        )
+    };
+    let wingdings = |text: &str| {
+        format!(r#"<a:r><a:rPr lang="en-US"><a:latin typeface="Wingdings"/></a:rPr><a:t>{text}</a:t></a:r>"#)
+    };
+    let xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{}{}{}</p:spTree></p:cSld></p:sld>"#,
+        shape(2, &wingdings("J \u{f0fc}J")),
+        shape(
+            3,
+            &format!(
+                r#"<a:r><a:rPr lang="en-US"/><a:t>Status </a:t></a:r><a:br/>{}"#,
+                wingdings("\u{fc}")
+            )
+        ),
+        shape(
+            4,
+            r#"<a:r><a:rPr lang="en-US"><a:latin typeface="Wingdings"/><a:sym typeface="Wingdings" charset="2"/></a:rPr><a:t>&#xF0FC;</a:t></a:r>"#
+        ),
+    );
+    let package = Package::open(Arc::from(SAMPLE), &Limits::default())
+        .unwrap()
+        .with_bytes("ppt/slides/slide1.xml", Arc::from(xml.into_bytes()));
+    let deck = Deck::read(package).unwrap();
+    let whole = json!({"at": "256.2", "face": "Wingdings", "text": "J\u{f0fc}", "as": "\u{263a}\u{2713}",
+                       "fix": [{"target": "256.2", "symbol_font": "Wingdings"}]});
+    let run = json!({"at": "256.3", "face": "Wingdings", "text": "\u{fc}", "as": "\u{2713}",
+                     "fix": [{"target": "256.3/p0/r1", "symbol_font": "Wingdings"}]});
+    // check: every shape of the slide
+    let checked = facts(
+        &deck,
+        &[256],
+        Measuring::at(Clock::from_unix(0)),
+        &crate::TextMinimums::new(),
+        Wanted::CHECKS,
+    );
+    assert_eq!(checked["latin_symbols"], json!([whole, run]));
+    assert!(checked["latin_symbols_note"].is_string());
+    // a changing call: the shapes it touched only
+    let changed = deck_checks(
+        &deck,
+        &["256.3/p0".into()],
+        Measuring::at(Clock::from_unix(0)),
+        &crate::TextMinimums::new(),
+        (&Validation::default(), &[]),
+    );
+    assert_eq!(changed["latin_symbols"], json!([run]));
+    let slide = deck_checks(
+        &deck,
+        &["s:256".into()],
+        Measuring::at(Clock::from_unix(0)),
+        &crate::TextMinimums::new(),
+        (&Validation::default(), &[]),
+    );
+    assert!(!slide.contains_key("latin_symbols"), "{slide:?}");
+}

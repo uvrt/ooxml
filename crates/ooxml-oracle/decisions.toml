@@ -199,6 +199,10 @@ id = "keyed-way-out-row-2026-12-06"
 reason = "a keyed write's way out names the item's row, not 0.1's Python allocate call; main's ruling"
 
 [[decision]]
+id = "latin-symbols-2026-12-16"
+reason = "check (every shape) and changing calls (the shapes touched) list latin_symbols: runs whose latin face is a symbol face (Symbol, Wingdings 1-3, Webdings) with no a:sym, holding symbol codes; PowerPoint draws them in that face (powerpoint/observations/symbol-font.json latin-w1-* cases), so they are listed, not counted; each fix is ppt_format_text symbol_font (new), which gives the runs a:sym and writes each code as its U+F0xx alias as Insert Symbol does, the latin face kept; main's r66-latin design"
+
+[[decision]]
 id = "limits-in-details-2026-11-25"
 reason = "a limit refusal's numbers are in its details (round 60, R142); the user's decision"
 
