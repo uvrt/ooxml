@@ -90,8 +90,8 @@ impl PageContext<'_> {
     /// One page of a document with a section of several columns, as its regions; in mode
     /// 15 its columns end above the room its note area takes, laid out again until that
     /// room holds (`_lay_columns_page`, `_lay_noted`): should it not settle, the larger.
-    /// Laid out once without its drawings' bands, which are positioned from that layout,
-    /// and again with them.
+    /// Laid out once without its drawings' bands, which are positioned from that layout
+    /// (each from the page laid out with the bands of those before it), and again with them.
     #[allow(clippy::result_large_err)]
     pub(super) fn lay_columns_page(
         &self,
@@ -102,7 +102,22 @@ impl PageContext<'_> {
     ) -> Result<LaidPage, (LaidPage, Stopped)> {
         let page = PageStart { start, story, carry };
         let (first, room) = self.lay_noted(&page);
-        let bands = self.page_bands(&first.tops, page_index);
+        let mut bands = self.page_bands(&first.tops, page_index);
+        let mut stacked_reach = start.clone();
+        if bands.len() > 1 && first.stopped.is_none() {
+            // Each drawing positioned from the page laid out with the bands of those
+            // before it, as on a page of one column.
+            let (stacked, reach) = self.stacked_bands(page_index, bands, |fixed| {
+                let floats = Floats {
+                    bands: fixed,
+                    wraps: &[],
+                };
+                let laid = self.lay_regions(&page, room, floats);
+                laid.stopped.is_none().then_some((laid.tops, laid.page.reach))
+            });
+            bands = stacked;
+            stacked_reach = reach;
+        }
         let mut wraps = if self.wraps {
             self.page_wraps(&first.tops, page_index)
         } else {
@@ -149,7 +164,12 @@ impl PageContext<'_> {
             }
             again.page.bands = bands;
             again.page.wraps = wraps;
-            again.page.reach = again.page.reach.clone().max(first.page.reach.clone());
+            again.page.reach = again
+                .page
+                .reach
+                .clone()
+                .max(first.page.reach.clone())
+                .max(stacked_reach);
             again.stopped = first.stopped.or(again.stopped);
             again
         };

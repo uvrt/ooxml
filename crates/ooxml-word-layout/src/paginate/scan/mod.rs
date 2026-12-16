@@ -209,9 +209,18 @@ impl PageContext<'_> {
         let mut bands = self.page_bands(&tops, page_index);
         let mut stacked_reach = start.clone();
         if bands.len() > 1 && first.is_ok() {
-            let (stacked, reach) = self.stacked_bands(start, story, carry, page_index, bands);
+            let (stacked, reach) = self.stacked_bands(page_index, bands, |fixed| {
+                let mut found = Tops::default();
+                let mut scratch = LaidPage::empty(start, std::sync::Arc::clone(carry));
+                let floats = Floats {
+                    bands: fixed,
+                    wraps: &[],
+                };
+                let end = self.scan(start, story, None, &mut scratch, floats, &mut found).ok()?;
+                Some((found, end.reach))
+            });
             bands = stacked;
-            stacked_reach = reach;
+            stacked_reach = stacked_reach.max(reach);
         }
         let wraps = if self.wraps {
             self.page_wraps(&tops, page_index)
@@ -253,28 +262,22 @@ impl PageContext<'_> {
     /// The page's bands, each drawing positioned from the page laid out with the bands of
     /// the drawings before it (`_stacked_bands`): one whose anchor the bands before it
     /// push off the page goes with its paragraph, and so do those after it; and how far
-    /// those layouts read.
-    fn stacked_bands(
+    /// those layouts read. `lay` lays the page out keeping off the bands given, with the
+    /// lines it placed and how far it read (`None`: the layout stopped); a page of one
+    /// column and a page of regions each lay out their own way.
+    pub(super) fn stacked_bands(
         &self,
-        start: &Position,
-        story: PageStory,
-        carry: &NoteRest,
         page_index: usize,
         bands: Vec<Band>,
+        mut lay: impl FnMut(&[Band]) -> Option<(Tops, Position)>,
     ) -> (Vec<Band>, Position) {
-        let mut reach = start.clone();
+        let mut reach = Position::default();
         let mut fixed: Vec<Band> = bands.iter().take(1).copied().collect();
         for band in bands.iter().skip(1) {
-            let mut found = Tops::default();
-            let mut scratch = LaidPage::empty(start, std::sync::Arc::clone(carry));
-            let floats = Floats {
-                bands: &fixed,
-                wraps: &[],
+            let Some((found, read)) = lay(&fixed) else {
+                break;
             };
-            match self.scan(start, story, None, &mut scratch, floats, &mut found) {
-                Ok(end) => reach = reach.max(end.reach),
-                Err(_) => break,
-            }
+            reach = reach.max(read);
             let again = self.page_bands(&found, page_index);
             match again.into_iter().find(|b| b.key == band.key) {
                 Some(placed) => fixed.push(placed),
@@ -526,6 +529,29 @@ impl PageContext<'_> {
         Step::Next
     }
 
+    /// Where line `number` of `p` (`last`: its paragraph's last), `pitch` tall, starts clear
+    /// of the stack's bands: below every band it would reach into. Below mode 15 a
+    /// paragraph's last line reaches down to the end of its space after; in mode 15 to the
+    /// end of its pitch. A paragraph's first line reaches up through the paragraph's own
+    /// space before (`before`; not the space after of the paragraph above), and moved below
+    /// a band it takes that space with it (Word: `wrap_band_probe.py`,
+    /// `word/observations/wrap-band-word.json`).
+    fn below_bands(&self, p: &ParaItem, stack: &Stack<'_>, (number, last): (usize, bool), pitch: Px, before: Px) -> Px {
+        let after = if last && !self.mode15 {
+            Px::twips(p.after)
+        } else {
+            Px::ZERO
+        };
+        let before = if number == 0 { before } else { Px::ZERO };
+        let top = stack.y - before;
+        let cleared = clear_of_bands(top, pitch + after + before, &stack.bands);
+        if cleared == top {
+            stack.y
+        } else {
+            cleared + before
+        }
+    }
+
     /// Line `number` of a paragraph placed at the stack's foot, its footnotes at the
     /// page's; where it does not fit, or ends the page or column, how the scan ends.
     fn place_line(
@@ -549,14 +575,7 @@ impl PageContext<'_> {
         let count = lines.count();
         let last = number + 1 == count;
         if !stack.bands.is_empty() {
-            // Below mode 15 a paragraph's last line reaches down to the end of its space
-            // after; in mode 15 to the end of its pitch.
-            let after = if last && !self.mode15 {
-                Px::twips(p.after)
-            } else {
-                Px::ZERO
-            };
-            stack.y = clear_of_bands(stack.y, height.pitch() + after, &stack.bands);
+            stack.y = self.below_bands(p, stack, (number, last), height.pitch(), boxed.1);
         }
         if let (false, Some(source)) = (stack.wraps.is_empty(), &p.source) {
             stack.y = self.beside(p, at, stack, source, number);
