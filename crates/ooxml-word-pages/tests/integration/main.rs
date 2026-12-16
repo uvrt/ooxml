@@ -6,5 +6,6 @@ mod contexts;
 mod drawn_as;
 mod engine;
 mod laid_digest;
+mod misnamed_faces;
 mod since;
 mod text_boxes;
