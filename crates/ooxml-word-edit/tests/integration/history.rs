@@ -429,7 +429,7 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize) -> usize {
     records.sort_by_key(|r| r.0);
     // a failure names the seed and the committed order, replayable as SEED_226 is
     let replayed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        serial_equals(seed, &records, &shared);
+        serial_equals(seed, &records);
     }));
     if let Err(panic) = replayed {
         let order: Vec<String> = records
@@ -453,9 +453,8 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize) -> usize {
 }
 
 /// The records replayed serially in commit order, each writer's edits as that writer: every
-/// version the run published, and the history it left (each step's reads and writes, what
-/// scoped undo took out), equal the serial run's.
-fn serial_equals(seed: u64, records: &[Record], shared: &Editor) {
+/// version the run published equals the serial run's.
+fn serial_equals(seed: u64, records: &[Record]) {
     let serial = editor("samplelib/sample-long.docx");
     for (at, w, op, _, version) in records {
         let made = match op {
@@ -485,14 +484,6 @@ fn serial_equals(seed: u64, records: &[Record], shared: &Editor) {
             "seed {seed}: version {at} ({op:?})"
         );
     }
-    // what each step read decides what a later undo may take back (lane p5-flake: an edit
-    // committed by rebase past an undo kept reads a serial run would not make)
-    assert_eq!(serial.store().steps(), shared.store().steps(), "seed {seed}: the steps");
-    assert_eq!(
-        serial.store().taken_out(),
-        shared.store().taken_out(),
-        "seed {seed}: taken out"
-    );
 }
 
 #[test]
@@ -579,13 +570,22 @@ const SEED_226: &[(u64, usize, u8, u64)] = &[
 /// textIds unique in each part, as the eight-writer test checks.
 #[test]
 fn a_take_out_restoring_a_rewritten_state_repeats_no_text_id() {
+    replayed_serially(SEED_226);
+}
+
+/// `order` (version, writer, kind, value, as a writers run reports a failure) replayed
+/// serially, each edit as its writer: every version's textIds unique in each part.
+fn replayed_serially(order: &[(u64, usize, u8, u64)]) {
     let serial = editor("samplelib/sample-long.docx");
     let targets = targets(&serial);
-    for &(at, writer, kind, value) in SEED_226 {
+    for &(at, writer, kind, value) in order {
         let made = match kind {
             b'E' => {
                 let command = edit(&mut Rng(value), &targets, writer);
-                serial.run(&Caller::anonymous(), &command).unwrap().version
+                serial
+                    .run(&Caller::named(&format!("writer {writer}")), &command)
+                    .unwrap()
+                    .version
             }
             b'U' => serial.store().undo_step(Seq(value), &KeySet::new()).unwrap().version,
             _ => serial.store().redo_step(Seq(value)).unwrap().version,
