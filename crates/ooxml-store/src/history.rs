@@ -530,6 +530,8 @@ impl<D: DocModel> History<D> {
                 overlap: step.writes.clone(),
             });
         }
+        let changes = ChangeSet::inverse_of(step.before.doc().clone(), step.changes.clone());
+        let writes = written_by(step, &changes.changes().unwrap_or_default());
         Ok(Planned {
             target: Target::Undo {
                 index,
@@ -541,8 +543,8 @@ impl<D: DocModel> History<D> {
             step: at,
             number: None,
             doc: step.before.doc().clone(),
-            changes: ChangeSet::inverse_of(step.before.doc().clone(), step.changes.clone()),
-            writes: step.writes.clone(),
+            changes,
+            writes,
             rewrite: Vec::new(),
             from: None,
         })
@@ -798,22 +800,32 @@ fn moved<D: DocModel>(
     Ok((doc, changes))
 }
 
+/// The keys an undo of `step` by `inverses` writes: the step's and what the inverses write,
+/// on every undo path. An inverse can write keys the step did not (a block put back is keyed
+/// with its neighbours, as an insertion is): a transaction prepared before the undo that read
+/// one is prepared again, never committed by rebase on what it read.
+fn written_by<D: DocModel>(step: &Step<D>, inverses: &[D::Change]) -> KeySet<D::Key> {
+    let mut writes = step.writes.clone();
+    for inverse in inverses {
+        D::written(inverse, &mut writes);
+    }
+    writes
+}
+
 /// The head without `step`: the step's own "before" when the head is still its "after"
 /// (its change set the step's inverses, worked out when asked), otherwise its changes'
 /// inverses moved past the versions since and applied to the head.
 fn revert<D: DocModel>(step: &Step<D>, head: &Snapshot<D>, journal: &Journal<D>) -> Result<Made<D>, Error<D>> {
-    let mut writes = step.writes.clone();
     if same(head, &step.after) {
         let changes = ChangeSet::inverse_of(step.before.doc().clone(), step.changes.clone());
+        let writes = written_by(step, &changes.changes().unwrap_or_default());
         return Ok((step.before.doc().clone(), changes, writes));
     }
     let inverses = step.inverses.changes().ok_or(StoreError::Entangled {
         step: step.made.seq(),
         overlap: KeySet::Everything,
     })?;
-    for inverse in inverses.iter() {
-        D::written(inverse, &mut writes);
-    }
+    let writes = written_by(step, &inverses);
     let seq = step.made.seq();
     let (doc, changes) = moved(seq, seq, inverses.to_vec(), head, journal, &writes)?;
     Ok((doc, ChangeSet::made(changes.into()), writes))

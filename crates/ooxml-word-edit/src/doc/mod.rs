@@ -7,6 +7,7 @@
 //! Must not: decide an edit (commands do, through the sink), read the clock, or hold global
 //! state: caches belong to the document ([`Shared`]).
 
+mod beside;
 mod change;
 mod model;
 mod redrawn;
