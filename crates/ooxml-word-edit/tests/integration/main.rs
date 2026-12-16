@@ -41,6 +41,7 @@ mod styled;
 mod textbox_sync;
 mod touched_sections;
 mod truncated_work;
+mod undo_cost;
 mod validation;
 mod window_order;
 mod writers;

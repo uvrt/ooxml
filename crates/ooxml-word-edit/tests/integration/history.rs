@@ -429,7 +429,7 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize) -> usize {
     records.sort_by_key(|r| r.0);
     // a failure names the seed and the committed order, replayable as SEED_226 is
     let replayed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        serial_equals(seed, &records);
+        serial_equals(seed, &records, &shared);
     }));
     if let Err(panic) = replayed {
         let order: Vec<String> = records
@@ -453,8 +453,9 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize) -> usize {
 }
 
 /// The records replayed serially in commit order, each writer's edits as that writer: every
-/// version the run published equals the serial run's.
-fn serial_equals(seed: u64, records: &[Record]) {
+/// version the run published, and the history it left (each step's reads and writes, what
+/// scoped undo took out), equal the serial run's.
+fn serial_equals(seed: u64, records: &[Record], shared: &Editor) {
     let serial = editor("samplelib/sample-long.docx");
     for (at, w, op, _, version) in records {
         let made = match op {
@@ -484,6 +485,18 @@ fn serial_equals(seed: u64, records: &[Record]) {
             "seed {seed}: version {at} ({op:?})"
         );
     }
+    // what each step read decides what a later undo may take back, and a take-out's
+    // rewrite keeps the ids each later step first drew: the history is the serial run's
+    let (mine, theirs) = (serial.store().steps(), shared.store().steps());
+    for (made, run) in mine.iter().zip(&theirs) {
+        assert_eq!(made, run, "seed {seed}: step {}", run.step.0);
+    }
+    assert_eq!(mine.len(), theirs.len(), "seed {seed}: the steps");
+    let (mine, theirs) = (serial.store().taken_out(), shared.store().taken_out());
+    for (made, run) in mine.iter().zip(&theirs) {
+        assert_eq!(made, run, "seed {seed}: taken out {}", run.step.0);
+    }
+    assert_eq!(mine.len(), theirs.len(), "seed {seed}: taken out");
 }
 
 #[test]
@@ -573,11 +586,29 @@ fn a_take_out_restoring_a_rewritten_state_repeats_no_text_id() {
     replayed_serially(SEED_226);
 }
 
+/// Seed 231 replayed serially (lane p5-rewrite): a take-out rebuilt the later steps' states
+/// with their paragraphs' ids drawn anew, and an undo then a redo published one paragraph's
+/// textId twice. A step's changes are kept pinned to the ids they first drew.
+#[test]
+fn an_undo_and_redo_past_a_rewritten_step_repeats_no_text_id() {
+    replayed_serially(SEED_231);
+}
+
+/// Seed 243 replayed serially (lane p5-rewrite): an exact take-out published a state a
+/// take-out had rebuilt, with a paragraph renamed (an id no version had held).
+#[test]
+fn a_take_out_restoring_a_rewritten_state_renames_no_paragraph() {
+    replayed_serially(SEED_243);
+}
+
 /// `order` (version, writer, kind, value, as a writers run reports a failure) replayed
-/// serially, each edit as its writer: every version's textIds unique in each part.
+/// serially, each edit as its writer: every version's textIds unique in each part, and an
+/// undo or redo gives no paragraph an id no version had held (it draws none: a block keeps
+/// its identity across undo).
 fn replayed_serially(order: &[(u64, usize, u8, u64)]) {
     let serial = editor("samplelib/sample-long.docx");
     let targets = targets(&serial);
+    let mut held = block_ids(&serial.store().snapshot());
     for &(at, writer, kind, value) in order {
         let made = match kind {
             b'E' => {
@@ -592,5 +623,129 @@ fn replayed_serially(order: &[(u64, usize, u8, u64)]) {
         };
         assert_eq!(made.seq(), Seq(at), "commit order");
         text_ids(&made);
+        let ids = block_ids(&made);
+        if kind != b'E' {
+            let new: Vec<&String> = ids.difference(&held).collect();
+            assert!(
+                new.is_empty(),
+                "version {at} ({}): ids no version held: {new:?}",
+                kind as char
+            );
+        }
+        held.extend(ids);
     }
 }
+
+/// Every paraId and textId in the version's story parts.
+fn block_ids(version: &Snapshot<WordDoc>) -> BTreeSet<String> {
+    let doc = version.doc();
+    let docx = doc.docx().unwrap();
+    let mut ids = BTreeSet::new();
+    for part in &docx.parts {
+        let bytes = doc.package().read(&part.part).unwrap().unwrap();
+        let xml = std::str::from_utf8(&bytes).unwrap();
+        for attribute in [":paraId=\"", ":textId=\""] {
+            ids.extend(
+                xml.split(attribute)
+                    .skip(1)
+                    .filter_map(|rest| rest.split('"').next().map(str::to_owned)),
+            );
+        }
+    }
+    ids
+}
+
+const SEED_231: &[(u64, usize, u8, u64)] = &[
+    (1, 4, b'E', 14143716242130211898),
+    (2, 4, b'E', 16892142030114841517),
+    (3, 0, b'E', 2865388999150043180),
+    (4, 5, b'E', 17045705447577669444),
+    (5, 2, b'E', 8522852563377181207),
+    (6, 1, b'E', 5730778243959384882),
+    (7, 3, b'E', 11461556239650766095),
+    (8, 5, b'E', 16596122011199084822),
+    (9, 6, b'E', 1639567786242565697),
+    (10, 2, b'E', 12614910571455488169),
+    (11, 3, b'E', 15077781743911960934),
+    (12, 4, b'E', 7401158561925413355),
+    (13, 2, b'E', 8842323858900646253),
+    (14, 1, b'E', 3554418494735969051),
+    (15, 6, b'E', 16192760725590291299),
+    (16, 7, b'E', 4476368107944022389),
+    (17, 3, b'E', 3229683857764670571),
+    (18, 2, b'E', 10788722273384425893),
+    (19, 1, b'U', 14),
+    (23, 3, b'U', 17),
+    (24, 0, b'E', 3991910663032574307),
+    (25, 5, b'E', 18392048365948359295),
+    (26, 3, b'E', 1151346719140073145),
+    (27, 2, b'E', 10208173190312141684),
+    (28, 0, b'U', 24),
+    (31, 0, b'R', 24),
+    (32, 7, b'E', 6839781482378297221),
+    (33, 1, b'E', 8429379516249528098),
+    (34, 7, b'U', 32),
+    (35, 7, b'U', 16),
+    (41, 1, b'U', 33),
+    (42, 1, b'R', 33),
+    (43, 6, b'E', 11877398971527760791),
+    (44, 7, b'E', 4637043841915337326),
+    (45, 5, b'E', 5362050898827479839),
+    (46, 6, b'U', 43),
+    (48, 7, b'U', 44),
+    (49, 5, b'U', 45),
+    (50, 4, b'E', 13564387369121338496),
+    (51, 0, b'E', 1920985963420586635),
+    (52, 4, b'U', 50),
+    (53, 3, b'E', 18044762768835047766),
+    (54, 4, b'E', 12013614085340106243),
+    (55, 5, b'E', 10013073994549174515),
+    (56, 6, b'E', 6733062856369622943),
+    (57, 0, b'E', 2155188114294733055),
+    (58, 6, b'E', 17799598280111504378),
+];
+
+const SEED_243: &[(u64, usize, u8, u64)] = &[
+    (1, 4, b'E', 14143716229414818094),
+    (2, 1, b'E', 5730778256741166630),
+    (3, 0, b'E', 2865388986162742584),
+    (4, 1, b'E', 16412696531139640087),
+    (5, 2, b'E', 8522852584752764675),
+    (6, 6, b'E', 1639567773254542165),
+    (7, 4, b'E', 14577950492310091453),
+    (8, 7, b'E', 4476368120726852705),
+    (9, 6, b'E', 13878835143266526835),
+    (10, 5, b'E', 17045705469221685840),
+    (11, 2, b'E', 2003011300543314962),
+    (12, 4, b'E', 4099717256409938317),
+    (13, 6, b'E', 8332737374192218310),
+    (14, 3, b'E', 11461556226666608667),
+    (15, 2, b'E', 5396500785685253774),
+    (16, 3, b'E', 17373958883236729974),
+    (17, 1, b'E', 11274988826744292973),
+    (18, 5, b'U', 10),
+    (25, 4, b'E', 9167256478209538855),
+    (26, 3, b'U', 16),
+    (28, 4, b'U', 25),
+    (29, 7, b'E', 9135675080311614101),
+    (30, 0, b'E', 13896469395222907905),
+    (31, 5, b'E', 8759228713340507000),
+    (32, 2, b'E', 8902177646846128021),
+    (33, 0, b'E', 816630340663494842),
+    (34, 6, b'E', 4305590756112437808),
+    (35, 1, b'E', 8338440975318974970),
+    (36, 7, b'E', 18256386388664025885),
+    (37, 3, b'E', 8631212095583576695),
+    (38, 5, b'E', 9045724736684087616),
+    (39, 0, b'E', 15747009523153212007),
+    (40, 2, b'E', 344740824195253722),
+    (41, 6, b'E', 3520396992546619261),
+    (42, 1, b'E', 5368222756189395848),
+    (43, 5, b'E', 3524335770961021539),
+    (44, 1, b'E', 10397705562152937302),
+    (45, 0, b'E', 1724215884634394546),
+    (46, 7, b'E', 8783112615218889164),
+    (47, 5, b'E', 13521388586610721471),
+    (48, 7, b'E', 10802184303004283307),
+    (49, 7, b'E', 1232377353746506620),
+];

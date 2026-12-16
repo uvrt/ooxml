@@ -186,6 +186,44 @@ impl DocModel for WordDoc {
         })
     }
 
+    fn pin(&self, change: &Change) -> Result<Change, ModelError> {
+        Ok(match change {
+            // the splice as applied here: what the transaction's earlier splices inserted
+            // named as applied, the draws written with the values drawn here, the blocks
+            // made under stand-ins keyed as drawn here (as its inverse is made)
+            Change::Splice {
+                part,
+                patch,
+                keys,
+                draws,
+                created,
+            } if !draws.is_empty() || !self.redrawn.is_empty() => {
+                let named = self.redrawn_patch(part, patch, draws);
+                let patch = named.as_ref().unwrap_or(patch);
+                let patch = if draws.is_empty() {
+                    patch.clone()
+                } else {
+                    self.drawn_patch(patch, draws)?.0
+                };
+                let mut all: Vec<Key> = keys.to_vec();
+                all.extend(created.iter().map(|key| self.resolved(key)));
+                Change::Splice {
+                    part: Arc::clone(part),
+                    patch,
+                    keys: all.into(),
+                    draws: Arc::from([]),
+                    created: Arc::from([]),
+                }
+            }
+            // the values drawn here, as ledger additions: the splices after it are pinned
+            // with them already, so no stand-in is drawn again
+            Change::Draw { seed, stand_ins } => {
+                Change::Ids(self.ids.draw(seed, stand_ins.len(), &self.shared.sequences).1)
+            }
+            _ => change.clone(),
+        })
+    }
+
     fn agrees(&self, other: &Self, keys: &KeySet<Key>) -> bool {
         let same_part = |name: &str| match (self.package.part(name), other.package.part(name)) {
             (None, None) => true,

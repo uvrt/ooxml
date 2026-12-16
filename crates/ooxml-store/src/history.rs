@@ -24,13 +24,18 @@ pub(crate) struct Step<D: DocModel> {
     /// before it taken out rewrites both ([`History::record`]).
     pub(crate) before: Snapshot<D>,
     pub(crate) after: Snapshot<D>,
-    /// What makes `after` from `before`.
+    /// What makes `after` from `before`, pinned to what they drew where the step was
+    /// committed ([`DocModel::pin`]): applied again, they draw nothing anew.
     pub(crate) changes: ChangeSet<D>,
     /// The version it made as published, whose number names the step, and its changes'
     /// inverses as made on that version: what an undo moves past the versions published
     /// since ([`Journal::rebase`]), which a take-out of an earlier step leaves as they were.
     pub(crate) made: Snapshot<D>,
     pub(crate) inverses: ChangeSet<D>,
+    /// Whether `before` is still the version `inverses` were made on (no take-out of an
+    /// earlier step rewrote it): its exact undo's change set is then `inverses` themselves,
+    /// what the pinned `changes`' inverses there would be, with no replay to pin them.
+    pub(crate) original: bool,
     pub(crate) reads: KeySet<D::Key>,
     pub(crate) writes: KeySet<D::Key>,
     /// The keys it wrote only as merges, made where the change is applied
@@ -453,11 +458,11 @@ impl<D: DocModel> History<D> {
     /// ([`Rewrite`]): each one's changes moved past the step's inverses (and those past
     /// them, as a take-out moves them past what was published since, [`exchange`]), each
     /// state's content the state's without the step. The changes are applied again from the
-    /// step's "before" with the head's ledger ([`DocModel::carry`]): what a model draws where
-    /// a change is applied (a Word textId) is drawn anew there, and from the document's ledger
-    /// every id drawn stays drawn, so none repeats an id the head holds (a later take-out
-    /// restoring such a state -- the newest step's "before", its "after" the head -- publishes
-    /// it as it is).
+    /// step's "before" with the head's ledger ([`DocModel::carry`]), as each step keeps them:
+    /// pinned to the ids it first drew ([`DocModel::pin`]), so a block keeps its identity
+    /// across the take-out -- the ids the head holds -- and a later take-out restoring such
+    /// a state (the newest step's "before", its "after" the head) publishes no block renamed
+    /// and no id twice.
     ///
     /// # Errors
     /// [`StoreError::Entangled`] where a later step's changes cannot be moved past the
@@ -662,6 +667,7 @@ impl<D: DocModel> History<D> {
                             was: later.after.number(),
                             now: after.number(),
                         });
+                        later.original = false;
                         garbage._versions.extend([
                             std::mem::replace(&mut later.before, before),
                             std::mem::replace(&mut later.after, after),
@@ -698,6 +704,7 @@ impl<D: DocModel> History<D> {
                     let redone = Step {
                         inverses: ChangeSet::inverse_of(head.doc().clone(), changes.clone()),
                         made: Arc::clone(&version),
+                        original: true,
                         before: head,
                         after: version,
                         changes,
@@ -813,11 +820,23 @@ fn written_by<D: DocModel>(step: &Step<D>, inverses: &[D::Change]) -> KeySet<D::
 }
 
 /// The head without `step`: the step's own "before" when the head is still its "after"
-/// (its change set the step's inverses, worked out when asked), otherwise its changes'
-/// inverses moved past the versions since and applied to the head.
+/// (its change set the step's inverses: as made at its commit while that "before" is the
+/// version they were made on, else worked out when asked from its pinned changes), otherwise
+/// its changes' inverses moved past the versions since and applied to the head.
 fn revert<D: DocModel>(step: &Step<D>, head: &Snapshot<D>, journal: &Journal<D>) -> Result<Made<D>, Error<D>> {
     if same(head, &step.after) {
-        let changes = ChangeSet::inverse_of(step.before.doc().clone(), step.changes.clone());
+        let changes = if step.original {
+            // the pinned changes' inverses on the version they were committed on are the
+            // committed changes' inverses there: no replay to pin them first
+            debug_assert!(
+                same_inverses(step),
+                "step {:?}: its inverses are not its pinned changes'",
+                step.made.seq()
+            );
+            step.inverses.clone()
+        } else {
+            ChangeSet::inverse_of(step.before.doc().clone(), step.changes.clone())
+        };
         let writes = written_by(step, &changes.changes().unwrap_or_default());
         return Ok((step.before.doc().clone(), changes, writes));
     }
@@ -829,6 +848,34 @@ fn revert<D: DocModel>(step: &Step<D>, head: &Snapshot<D>, journal: &Journal<D>)
     let seq = step.made.seq();
     let (doc, changes) = moved(seq, seq, inverses.to_vec(), head, journal, &writes)?;
     Ok((doc, ChangeSet::made(changes.into()), writes))
+}
+
+/// Whether `step`'s inverses, as made at its commit, are what its pinned changes' inverses on
+/// its "before" are: the same keys written, and (where the model compares exactly) the same
+/// content made from its "after". A check of debug builds ([`revert`]).
+fn same_inverses<D: DocModel>(step: &Step<D>) -> bool {
+    let worked = ChangeSet::inverse_of(step.before.doc().clone(), step.changes.clone());
+    let (Some(kept), Some(worked)) = (step.inverses.changes(), worked.changes()) else {
+        return step.inverses.changes().is_none() && worked.changes().is_none();
+    };
+    let keys = |changes: &[D::Change]| {
+        let mut keys = KeySet::new();
+        for change in changes {
+            D::written(change, &mut keys);
+        }
+        keys
+    };
+    if keys(&kept) != keys(&worked) {
+        return false;
+    }
+    if !D::AGREES_EXACTLY {
+        return true;
+    }
+    let after = step.after.doc();
+    match (crate::store::replay(after, &kept), crate::store::replay(after, &worked)) {
+        (Ok(a), Ok(b)) => a.agrees(&b, &KeySet::Everything),
+        _ => false,
+    }
 }
 
 /// The head with `undone`'s step again: the step's own "after" and changes when the head is
