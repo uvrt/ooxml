@@ -5,6 +5,14 @@ reaches `main` is tagged `v<version>`, from 0.1.1, the first tagged. [`ROADMAP.m
 has the detail of every milestone. Why each dependency is needed at its version:
 [Dependencies](#dependencies), at the end.
 
+## 0.2.5 -- v2026.12.16
+
+### Changed
+
+- Writing many rows costs less: `xlsx_write_table` and `xlsx_set_cells` build each new row once, check a block once per sheet and row, and take a call's arguments without copying them; rows appended to a table (`t:<table>`) cost the same on every call however large the table has grown. ooxml-core's entries give each step's measured saving. Replies, refusals and saved files are unchanged (phase 5, A1–A3).
+- A `batch` or `read_batch` op is admitted as the same call on its own: its refusal is the call's own refusal, at its field in the op.
+- Case-insensitive key and column lookups fold as Python's `str.casefold`; messages quote values as Python writes them.
+
 ## 0.2.4 -- v2026.12.14
 
 ### Changed

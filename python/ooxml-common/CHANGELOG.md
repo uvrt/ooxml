@@ -4,6 +4,22 @@ Versions are set in `pyproject.toml`; none is on PyPI yet. Each version that rea
 is tagged `v<version>` on the commit that brought it, from 0.28.0; the earlier ones were
 never tagged.
 
+## 0.47.0 -- v2026.12.16
+
+### Removed
+
+- The modules `ooxml_common.opc` (the content-types part, relationship types, `normalize_part_path`), `ooxml_common.zipparts` (parts kept as their compressed ZIP entries: `read_parts`, `PartStore`, `ZipPart`, `RawEntry`, `with_central_records`) and `ooxml_common.xmlutil` (`NS_R`) are removed. Their one user was ooxml-edit's Python package model, which is removed too (phase 5, Python inventory PR 3).
+  Instead: the Rust host (ooxml-core) reads and writes packages; read a ZIP's entries with the standard library's `zipfile`.
+
+- `ooxml_common.numfmt` and `ooxml_common.dates` are removed (phase 5, Python inventory PR 6). Only `ooxml_edit.dates` imported them, and it is gone too. The Rust core reads format codes and writes dates through them (`crates/ooxml-numfmt`). Excel's measured codes (`numfmt.MEASURED`) and the measured date and name cases of their tests are now that crate's `tests/data`, and it is held to every one of them.
+  Instead: none in Python. The Rust core reads number formats and dates (`ooxml-numfmt`), and the tools on the host use it.
+
+- The machine's font-folder policy is removed from `ooxml_common.fonts` (phase 5, Python inventory PR 7). From `office`: `FONT_DIRS_ENV`, `MACOS_FONT_DIRS`, `OFFICE_CLOUD_FONTS`, `WORD`, `WORD_FONTS`, `Application`, `cloud_font_dirs`, `env_font_dirs`, `font_dirs`, `refresh_font_dirs`, `system_font_dirs`, `user_font_dirs` and `with_subfolders`. The whole `slowfs` module is gone too. The Rust core now holds the same rules, once. Its slow-file-system warning is logged on `ooxml_core.fonts`, no longer on `ooxml_common.fonts`. `office` keeps the font-table readers and `css_match`, which the text-as-outlines code uses.
+  Instead: `ooxml_core.user_font_dirs`, `ooxml_core.word_font_folders`, `ooxml_core.refresh_font_dirs` and `ooxml_core.FONT_DIRS_ENV` (format libraries: `ooxml_edit.tools.hosted.user_font_dirs`).
+
+- Text as outlines, the metafile player and their font helpers are removed (phase 5, Python inventory PR 8). The Rust core does all of this now, and docx2svg calls it. Removed: the `ooxml_common.outlines` package (`outline_text`, `FontSetup`, `glyph_sheet`, `embed_glyphs`, `glyph_id`, `KeptText`); the `ooxml_common.metafile` package (`metafile_to_svg`, `inline_metafile_images`, `MetafileDrawing`, `metafile.dib`); `ooxml_common.fonts.office` (the font-table readers and `css_match`); `ooxml_common.fonts.rasterdb` (`load_order`, `file_stamps`, `resvg_system_dirs`); and `ooxml_common.text.measure` (`DefaultTextMeasurer`, `is_cjk`). The dev extra no longer installs resvg-py.
+  Instead: docx2svg's `ConvertOptions(text="outlines")`, `docx2svg.png.outline_svg`, `docx2svg.glyph_sheet` and `docx2svg.embed_glyphs` for text as outlines. docx2svg and the hosts draw EMF and WMF pictures themselves, through the Rust core. There is no Python replacement for the font-table readers or the measurer.
+
 ## 0.46.0 -- v2026.12.10
 
 ### Changed

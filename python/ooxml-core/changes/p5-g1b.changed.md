@@ -1,7 +1,0 @@
-- **The remaining Python-behaviour helpers have one home each** (decision helpers-one-home-2-2026-12-15). Each now gives CPython 3.12's answer. This changes only messages and values built from unusual input:
-  - In a message, a list or object value is written as Python writes it (`['a', 1]`, not `["a",1]`). This covers a refused Word block's identifiers, a workbook catalogue's field names and a chart series named by a list. A large float is written as Python writes it (`1e+20`).
-  - A number read from text is read exactly as Python's `int()` and `float()` read it. This applies to a Word attribute, a table width or a slide id. `1_000` is 1000. Decimal digits of other scripts (`١٢`) are read. A number padded with the separators U+001C to U+001F is no number: CPython refuses it, although `str.isspace` counts them as white space. Part 1 (p5-g1) had stripped them.
-  - Word refusals and `check` messages quote text holding a line break or control character as Python's `repr` quotes it (`'a\nb'`).
-  - Point sizes in `check` and table messages are written with Python's `%g` at every value.
-  - The tags suggested for an unknown Word language rank ties as Python's `difflib.get_close_matches` ranks them.
-  - A font name holding `&lt;`, `&gt;` or `&quot;` in a rendered SVG's font list is read back whole.

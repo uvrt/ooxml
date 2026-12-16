@@ -3,6 +3,170 @@
 ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python module
 `ooxml_core`. Its version is the `crates/python` crate's.
 
+## 0.13.6 -- v2026.12.16
+
+### Added
+
+- Slide backgrounds: `ppt_set_shape` with a slide (`256`), layout (`L2`) or master (`M0`) as the target sets its background from `fill` (a colour, a theme colour, `none`, `inherit`) or `gradient`, as PowerPoint's Format Background writes it: a picture or gradient there is replaced and the picture released; `inherit` follows the layout or master again; a master's `none` is solid `bg1` and its `inherit` the theme's background fill, as PowerPoint writes them (measured). `describe` gives each master's, layout's and slide's own background as written (decision slide-background-tool-2026-12-15).
+
+- `ppt_set_shape` target `all`: Format Background's Apply to All, as PowerPoint writes it (measured): every master takes the `fill` or `gradient` (`none` as no fill; `inherit` leaves the masters), and every layout and slide gives up its own background; Hide Background Graphics is left as it is (decision slide-background-all-2026-12-15).
+
+- Which font folders Word's layout searches on a machine is now the Rust core's (ooxml-fonts' `machine` and `slowfs` modules), reached as `ooxml_core.user_font_dirs(font_dirs=None)`, `ooxml_core.word_font_folders(font_dirs=None)`, `ooxml_core.refresh_font_dirs()` and `ooxml_core.FONT_DIRS_ENV`. The rules are the ones ooxml-common held, unchanged. On macOS: macOS's four folders, Word's bundle, then Office's cloud-font families. Elsewhere: the usual system folders with the folders under them. Then the application's own folders (`font_dirs`, else `OOXML_FONT_DIRS`) with the folders under them. Each walk is kept per process while no folder in it has changed. The first time a folder, the module or the font bundle is on a slow file system (WSL's Windows drives, a network file system), a warning goes to the `ooxml_core.fonts` logger (phase 5, Python inventory PR 7).
+
+- **Text as outlines in Rust** (phase 5, Python inventory PR 8): `LaidPages.outlined(pages, raster, *, width, height, selectable, glyphs)` and `PageRaster.outline(svg, *, selectable, glyphs)` write an SVG's text as the outlines of the glyphs resvg draws it with. The faces, passes, shaping and positions are those of the PNG. `ooxml_core.glyph_sheet(glyphs)` and `ooxml_core.embed_glyphs(svg, glyphs)` handle a glyph set shared by a document's pages (crate `ooxml-raster`, module `outlines`).
+
+- `check` (include `facts`) lists text in faces the slide types off the theme per slide (`non_theme_fonts`: where, the face, its source, the face it replaces, and the fix), and a changing call lists those of the shapes it touched; `ppt_format_text` `font: "theme"` takes typed faces out so the text inherits again, and an empty `font` is ignored with a note instead of writing an empty face (decision typed-face-fact-2026-12-15).
+
+- `check` lists runs set in a symbol font (Symbol, Wingdings 1-3, Webdings) as their latin font without a symbol font (`latin_symbols`: where, the face, the characters and the Unicode they stand for, and the fix); a changing call lists those of the shapes it touched. PowerPoint draws them as symbols, so they are listed but not counted as problems. The fix is `ppt_format_text` `symbol_font`, new, which writes them as PowerPoint's Insert Symbol does (their codes under the symbol font), so they read as symbols and survive a font change (decision latin-symbols-2026-12-16).
+
+- `check` and `ppt_render` say when PowerPoint would draw an empty box for a private-use character (U+F0xx, a symbol font's code): `missing_glyphs` lists each shape or table cell, the character and the font that lacks it (the run's symbol font, else its latin font), and `ppt_render` warns about the same characters, so a wrong symbol no longer goes unnoticed (round 66, T2).
+
+- `ppt_set_text` and `ppt_add_shape` runs take `symbol: "Wingdings 2 F098"` (a symbol font and its hex code; its run's text `""`), and `ppt_edit_table` `set_cells` takes a cell `symbol` written before its text: the character is stored as PowerPoint's Insert Symbol stores it, so it shows as that symbol in PowerPoint and as its Unicode equivalent where the viewer lacks the font. `ppt_read_slides` geometry lists each shape's symbols as `{font, char, as}`, `as` the Unicode it stands for (round 66, T2).
+
+### Changed
+
+- Every tool call costs less CPU around its handler. The host no longer makes deep copies of a call's arguments for its log record, its checks, its refs, its datasets access or a panic's reply. It keeps one copy, the way out of a refusal. The record's digest is hashed as it is written. On 50,000 rows written through `xlsx_write_table` in 101 calls, the host's share of the call fell from about 39% to about 19%, and the calls took about 25% less CPU. Replies, refusals and log records are unchanged (phase 5, A1).
+
+- Rows appended to an Excel table (`xlsx_write_table` at `t:<table>`) cost the same on every call, however large the table has grown. Before, moving a totals row made each append read the whole sheet again and parse every formula of the workbook. On 100 appends of 500 rows to a table with a totals row and a calculated column, the CPU fell from about 52 s to about 4 s, and peak memory from about 720 MB to about 230 MB. Writing a block of cells also costs less, because each new cell is made once and a date's cell format is derived once per call. Replies, refusals and saved files are unchanged (phase 5, A2).
+
+- Writing a block of cells to rows a sheet does not have yet (`xlsx_write_table`, `xlsx_set_cells`) builds each new row once with all its cells in it, instead of rebuilding the row cell by cell. With 50,000 rows of 10 columns, the CPU for one call fell by about a fifth, and for the same rows in 101 calls by about a seventh. Replies, refusals and saved files are unchanged (phase 5, A3).
+
+- A block of cells (`xlsx_write_table`, rows appended to a table) is now checked once per sheet and row, not once per cell. A cell's address is written only where a reply or a refusal names it. A row the sheet does not have yet is read once, and a sheet with no protection, no free capacity rows and no write policy is checked once. With 50,000 rows of 10 columns, the CPU for one call fell by about a sixth, and for the same rows in 101 calls by about a fifth. Replies, refusals and saved files are unchanged (phase 5, A3).
+
+- A call's arguments are taken without being copied: what passes as given moves into the accepted arguments, and the call as given is kept as its JSON text, read back only when a refusal names it. Numbers in a call's digest and in cells are written in place. With 50,000 rows of 10 columns, the CPU for one call fell by about a fifth and its peak memory by about 330 MB; for the same rows in 101 calls the CPU fell by about a fifth. Replies, refusals, records and saved files are unchanged (phase 5, A3).
+
+- Writing many rows costs less per cell: each new cell is built at once, with its names and short values shared, and its reference and value written in one buffer. Rows' plain-write notes are kept once per row, and a sheet that had no rows is not measured again over every row it was given. With 50,000 rows of 10 columns in one call, the CPU fell by about a fifth; for the same rows in 101 calls it fell by about a sixth. Replies, refusals, records and saved files are unchanged (phase 5, A3).
+
+- **Case-insensitive matching folds as Python's `str.casefold` everywhere** (decision casefold-everywhere-2026-12-15). Word style names, bookmark and field names, built-in style names by language, key and column lookups, `check`'s number phrases and scales, the assets catalogue's words, hyphenation word lists and language detection used to fold case in one of three ways. They now share one rule: Python's full case folding, over every character, as CPython 3.12 folds it. Text that holds a word-final capital sigma (`Σ`), a ligature (`ﬁ`), the micro sign (`µ`), a long s (`ſ`), Greek letters with iota subscript, Cherokee, or a letter newer than Unicode 15.0 now matches as 0.1 matched it. Before, some of these did not match the same name typed in another case. Other text is unchanged.
+- A Word style name holding a character Python does not print (such as a no-break space) is quoted in messages as Python's `repr` writes it (`'Cell\xa0text'`). A malformed number in a Word table width, or in a slide id, is read only where Python's `float()` or `int()` would read it (`1__0` is no number).
+
+- **The remaining Python-behaviour helpers have one home each** (decision helpers-one-home-2-2026-12-15). Each now gives CPython 3.12's answer. This changes only messages and values built from unusual input:
+  - In a message, a list or object value is written as Python writes it (`['a', 1]`, not `["a",1]`). This covers a refused Word block's identifiers, a workbook catalogue's field names and a chart series named by a list. A large float is written as Python writes it (`1e+20`).
+  - A number read from text is read exactly as Python's `int()` and `float()` read it. This applies to a Word attribute, a table width or a slide id. `1_000` is 1000. Decimal digits of other scripts (`١٢`) are read. A number padded with the separators U+001C to U+001F is no number: CPython refuses it, although `str.isspace` counts them as white space. Part 1 (p5-g1) had stripped them.
+  - Word refusals and `check` messages quote text holding a line break or control character as Python's `repr` quotes it (`'a\nb'`).
+  - Point sizes in `check` and table messages are written with Python's `%g` at every value.
+  - The tags suggested for an unknown Word language rank ties as Python's `difflib.get_close_matches` ranks them.
+  - A font name holding `&lt;`, `&gt;` or `&quot;` in a rendered SVG's font list is read back whole.
+
+- **A call on its own, a `batch` op and a `read_batch` op are admitted in one step** (phase 5, G2). The step reads the tool's name, checks the roles, takes the arguments and refuses a changing op in `read_batch`. So an op's refusal is now the same call's refusal on its own, at its field in the op:
+  - A refused op whose tool name was read as another name (`deck.toy_set` read as `toy_set`) has a way-out call that names the tool as read, as a call on its own always did.
+  - A `batch` or `read_batch` op with an unknown `action`, or a `key` its tool does not take, is refused in the host's words, as the call on its own is (`…; did you mean 'delete'?`).
+  - A `read_batch` op whose action needs a role the session lacks is refused at `arguments.action`, as a `batch` op is. It was at `action`.
+
+- **The fonts decks draw and measure with are kept within 128 MiB per process** (phase 5, G3). Each set of deck font folders a `Host` is given (`deck_font_dirs` with the font bundle) is still read once and shared by every host with the same folders. Before, every set was kept for the life of the process, and each one held all of its font files' bytes, the bundle's 21 MB included. Now the least recently used set is dropped once the sets kept pass 128 MiB. A host still using a dropped set keeps it. A later host with those folders reads them again. A process with one set of folders, the usual toolbox, reads them once as before.
+
+- **A search of the asset catalogue on a host with none says how to offer one** (phase 5, G4). `word_find_asset` or `ppt_find_asset` on a host without a catalogue is now refused with the `assets` setting named: `Host(assets=(folder, index))`, and `asset_kinds` to choose which formats offer it. The reply carries `details.setting = "assets"`. Before, it said the tool was "not supported in the Rust host yet". A toolbox never shows this, because it lists the search only when a catalogue is set.
+
+### Fixed
+
+- **Slide text in a face the render lacks** (decision glyph-positions-absent-faces-2026-12-15): text in a face that is
+  neither embedded nor metric-compatible with a bundled face, but whose PowerPoint widths are measured (Aptos,
+  Trebuchet MS, Gill Sans MT, Tahoma, Verdana, ...), is drawn with each glyph where PowerPoint puts it, instead of at
+  the stand-in face's own advances. Lines no longer end short or, when justified, run past their box. The SVG gives
+  such a span one `x` for each character, about 8 bytes a character. Underlined or struck-through text, a face that
+  only a stand-in's table measures (such as Open Sans), Word's pages and the agent view are unchanged.
+
+- A `batch` op that shows images (a render before the batch's last change, or a read after it) has its images in the batch's reply, in op order, with their files for the application. The summary says how many follow. Before, a batch dropped them. Each image is counted once against the session's and the round's image budgets when the batch is published, and a later op in the batch sees the images that earlier ops showed when it checks the budgets.
+
+- Word: a measure written as a decimal number without a unit (`w:gridCol w:w="4514.5"`, `w:sz w:val="21.0"`, `w:ind w:hanging="0.9999999999999964"`, as some exporters write them) is read as Word reads it, cut toward zero, in the layout, the drawing and the tools' reads alike. Before, it was read as absent: a table's columns came out at no width (text one character to a line), a two-column section's columns likewise, and sizes, indents, spacing and row heights fell back to defaults, so such documents laid out pages longer than Word's.
+
+- **HTML-style autospacing in table cells**: a cell paragraph with automatic space before or after
+  (`w:beforeAutospacing`, `w:afterAutospacing`, as documents saved from web pages and some exporters write it) no
+  longer keeps 14 pt at the cell's top and bottom. As measured in Word, the cell's first block gets no autospaced
+  space before and its last block none after; every other autospaced side keeps 14 pt, beside nested tables and
+  top-level tables too. Rows are as tall as Word's, so such documents no longer lay out pages longer than Word does;
+  drawings, page breaks and layout facts follow. The paragraph's stated spacing (`word_format`, `describe`) is
+  unchanged.
+
+- **Hidden paragraphs take no room**: a paragraph whose mark and text are all hidden (`w:vanish`, written or through
+  a paragraph or character style) no longer keeps an empty line and its spacing on the page. As measured in Word, it
+  takes no room at all when hidden text is not printed: no line, no space before or after, no page break before,
+  no break of its own. A list still counts it, the paragraphs beside it still read it for their contextual spacing,
+  and a table cell's last paragraph stays an empty line. Documents with many hidden paragraphs no longer lay out
+  pages longer than Word does; drawings, page breaks and layout facts follow. Hidden text before a shown paragraph
+  mark still draws an empty line, as in Word.
+- **`check`'s `empty_paragraphs` reports what the page shows**: a paragraph that is hidden and shows nothing is
+  passed over (it is no blank line and does not split one run of blank lines); a paragraph holding only hidden text
+  before a shown mark is now an empty paragraph, since the page draws a blank line there.
+- Not yet as Word: shown text before a hidden paragraph mark (Word joins it to the next paragraph's first line), and
+  a hidden paragraph holding a section break (Word starts no page there); both lay out as before.
+
+- **A face the machine lacks is laid out as Word lays it out**: a run in a face that is neither installed nor
+  embedded, and has no substitute named, is now laid out and drawn in Calibri (its open twin Carlito where Calibri is
+  absent), or Cambria (Caladea) where the document's font table calls the face roman or does not list it, as measured
+  in Word -- whatever the document's default face, theme or styles say. A face the font table gives an installed
+  `w:altName` is drawn in that face. Before, such a face was laid out in Liberation Sans or Liberation Serif, so
+  documents in an absent script or display face broke lines and pages differently from Word. The coverage report names
+  these substitutions `word_default` and `alt_name`. Measured in Word for Mac; Windows Word is not yet probed.
+- **Symbol bullets are drawn without the Symbol face**: a list bullet (or any text) in Symbol, Wingdings or another
+  symbol face the machine has no copy of is now drawn as the Unicode character it stands for (the U+F0B7 bullet as
+  •), in the body and in table cells alike. Before, nothing was drawn where the face was missing, and a wrong glyph
+  where an installed copy lacked the code.
+
+- **Table rows at the page's foot break where Word breaks them** (measured in Word, 44 made-up cases in compatibility
+  modes 15, 14 and none):
+  - A page or column break inside a table cell takes no room and breaks no line, as in Word: the text before and
+    after it stays on one line. A repeated header row holding page breaks no longer draws empty lines on every page.
+  - The first line of a split row's part on the next page no longer keeps the space after of the paragraph above
+    it; only what of its own space before goes past that space stays.
+  - A row of exact height is never split; it moves to the next page whole. A row whose lines all fit but whose
+    at-least height does not moves to the next page whole, and a split at-least row's part on the next page is at
+    least that height.
+  - In compatibility mode 15, a cell paragraph that keeps its lines together (`w:keepLines`) is not split by the
+    page's foot; it moves with its row's part to the next page.
+- Not yet as Word: a table nested in a cell is not split between its rows at the page's foot (the outer row moves
+  to the next page whole).
+
+- **Floating tables (`w:tblpPr`) at the page's foot break where Word breaks them** (measured in Word, 26 made-up
+  cases in compatibility modes 15, 14 and none):
+  - A floating table taller than the room left is split at the page's foot as a table in the flow is: the rows (and
+    lines of a tall row) that fit stay where it is positioned, the rest go on at the next page's top, and the text
+    after the table goes with them, below or beside that part. It is no longer moved whole to the next page, drawn
+    past the page's foot, or followed by a blank page.
+  - Positioned against the margin or the page, a floating table never reaches past the page's bottom edge: it is
+    moved up until it ends there.
+  - Below compatibility mode 15, a floating table against the margin or the page keeps on its page as many rows as
+    fit in the room below the paragraph after it, drawn where it is positioned; when all fit it is drawn whole,
+    even past the bottom margin.
+  - In compatibility mode 15, a floating table's row is split at the page's foot even when it may not split
+    (`w:cantSplit`), as Word splits it.
+- `render` no longer reports the `pagination` approximation "a floating table ... that reaches below the bottom
+  margin ... is drawn whole where it is positioned": such a table is now laid out as Word lays it out.
+
+- **Tables nested in a cell break at the page's foot where Word breaks them** (measured in Word, 29 made-up cases in
+  compatibility modes 15, 14 and none, all drawn alike):
+  - A nested table taller than the room left is split as a table in the flow is: the rows that fit stay on the
+    page, a tall row keeps the lines of each of its cells that fit, and the rest goes on in the outer row's part on
+    the next page (over as many pages as it takes), with two levels of nesting and with text before or after it in
+    its cell. The whole outer row is no longer moved to the next page.
+  - The nested table's own rows keep their rules: a row that may not split (`w:cantSplit`) or has an exact height
+    moves whole to the next page, and so does one whose lines fit but whose at-least height does not. Its header
+    rows are not repeated on the next page (the outer table's still are). Where nothing of the cell fits, the outer
+    row moves whole, as before.
+- **A table row whose at-least height (`w:trHeight`) does not fit in the room left on the page moves to the next page
+  whole** instead of being split, as Word moves it; a row whose at-least height fits is still split.
+- Not measured, unchanged: a nested table in a cell merged down across rows is still moved whole with its row.
+
+- **A Word document's text is measured with its family's regular face where the fonts folder's bold cut calls itself
+  regular.** Some fonts folders hold bold cuts that name themselves the regular face and set the regular style
+  bits; only their weight (`OS/2` usWeightClass 700) marks them bold. Such files are typically the bold instance of a
+  variable font left with the regular instance's names. The catalogue no longer lets such a file stand in for
+  the regular face:
+  - Where a family's faces in one folder claim the same style, the one whose weight is nearest the style's (400
+    regular, 700 bold) is used.
+  - A face of weight 600 or more that calls itself regular is the family's bold face when no face of the family
+    says it is bold and a lighter face is there for regular. A family whose only face is heavy (an Arial Black)
+    keeps it as its regular face.
+  - Lines no longer wrap a word early with every character measured bold, and a bold run uses the bold cut.
+  - The rest is unchanged: the first folder's face still wins over a later folder's, and Word's bundle copy of a
+    family Word prefers from its bundle still wins.
+  - No Word recording was made: Word sees only faces installed on the machine. Word's own PDF of a document set in
+    such a family shows the regular face's advances.
+
+- Word pages place text around drawings wrapped top and bottom as Word does. When a paragraph's first line moves below such a drawing, the paragraph's own space before moves below the drawing too, and a drawing lying only in that space before also moves the paragraph. In a document with a section of several columns, each drawing on a page is now positioned from where its paragraph lands once the drawings above it have pushed the text down, as on every other page. A document separated by thin rules now has Word's page count (Phase 5 F1).
+
+- Slides draw a run's symbol font (`a:sym`) as PowerPoint does. A private-use character such as U+F098, which Insert Symbol writes, is laid out and drawn in the run's symbol font and nowhere else: a circle from Wingdings 2, not the theme font's fallback. Where the server has no copy of the symbol font (Linux), the character is drawn as the Unicode symbol it stands for, at the font's measured widths. Every other character in the run keeps its latin font, as in PowerPoint. `ppt_read_slides` geometry lists the font under `faces.symbol` (round 66, T2).
+
 ## 0.13.5 -- v2026.12.14
 
 ### Changed

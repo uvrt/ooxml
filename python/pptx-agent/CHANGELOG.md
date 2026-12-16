@@ -5,6 +5,33 @@ pptx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail.
 
+## 0.2.5 -- v2026.12.16
+
+### Added
+
+- A slide's, layout's or master's background set through `ppt_set_shape` (target `256`, `L2` or `M0`; `fill` or `gradient`), and shown in `describe` (decision slide-background-tool-2026-12-15).
+
+- `ppt_set_shape` target `all`: Format Background's Apply to All, as PowerPoint writes it (measured): every master takes the `fill` or `gradient` (`none` as no fill; `inherit` leaves the masters), and every layout and slide gives up its own background; Hide Background Graphics is left as it is (decision slide-background-all-2026-12-15).
+
+- `check` (include `facts`) lists text in faces the slide types off the theme per slide (`non_theme_fonts`: where, the face, its source, the face it replaces, and the fix), and a changing call lists those of the shapes it touched; `ppt_format_text` `font: "theme"` takes typed faces out so the text inherits again, and an empty `font` is ignored with a note instead of writing an empty face (decision typed-face-fact-2026-12-15).
+
+- `check` lists runs set in a symbol font (Symbol, Wingdings 1-3, Webdings) as their latin font without a symbol font (`latin_symbols`: where, the face, the characters and the Unicode they stand for, and the fix); a changing call lists those of the shapes it touched. PowerPoint draws them as symbols, so they are listed but not counted as problems. The fix is `ppt_format_text` `symbol_font`, new, which writes them as PowerPoint's Insert Symbol does (their codes under the symbol font), so they read as symbols and survive a font change (decision latin-symbols-2026-12-16).
+
+- `check` and `ppt_render` say when PowerPoint would draw an empty box for a private-use character (U+F0xx, a symbol font's code): `missing_glyphs` lists each shape or table cell, the character and the font that lacks it (the run's symbol font, else its latin font), the summary counts them, and `ppt_render` warns about the same characters (round 66, T2).
+- Symbol runs: `ppt_set_text` and `ppt_add_shape` runs take `symbol: "Wingdings 2 F098"` (a symbol font and its hex code, the run's text `""`), and `ppt_edit_table` `set_cells` takes a cell `symbol`. The character is stored as PowerPoint's Insert Symbol stores it. `ppt_read_slides` geometry lists each shape's symbols as `{font, char, as}`, `as` the Unicode it stands for (round 66, T2).
+
+### Changed
+
+- A `batch` or `read_batch` op is admitted as the same call on its own: its refusal is the call's own refusal, at its field in the op (an unknown `action` or `key` is refused in the same words; a `read_batch` op lacking a role is refused at `arguments.action`).
+- Case-insensitive matching folds as Python's `str.casefold` everywhere, and a slide id is read as a number only where Python's `int()` reads it; messages quote values as Python writes them.
+- The fonts decks draw and measure with are kept within 128 MiB per process: the least recently used set of deck font folders is dropped past it and read again when a later host needs it.
+
+### Fixed
+
+- Slides draw a run's symbol font (`a:sym`) as PowerPoint does: a private-use character such as U+F098 is drawn in the run's symbol font (a circle from Wingdings 2), and where the server has no copy of the font, as the Unicode symbol it stands for at the font's measured widths. `ppt_read_slides` geometry lists the font under `faces.symbol` (round 66, T2).
+- Slide text in a face the render lacks but whose PowerPoint widths are measured (Aptos, Trebuchet MS, Tahoma, Verdana, ...) is drawn with each glyph where PowerPoint puts it, so lines no longer end short or run past their box when justified.
+- A `batch` op that shows images (a render, or a read after a change) has its images in the batch's reply, in op order; before, a batch dropped them.
+
 ## 0.2.4 -- v2026.12.14
 
 ### Fixed

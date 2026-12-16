@@ -1,1 +1,0 @@
-`ooxml_edit.tools.hosted.user_font_dirs` is new: the format libraries reach the Rust core's font-folder policy through it (decision D6). Nothing an application sees changes (phase 5, Python inventory PR 7).

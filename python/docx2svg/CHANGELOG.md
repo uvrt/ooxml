@@ -5,6 +5,26 @@ docx2svg has not been released to PyPI. Each version that reaches `main` is tagg
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) records every measurement in detail.
 
+## 0.16.0 -- v2026.12.16
+
+### Changed
+
+- The application's font folders and Word's folders now come from the Rust core (`ooxml_core.user_font_dirs`, `ooxml_core.word_font_folders`), not from ooxml-common; the folders and their order are unchanged. `docx2svg.rust.font_dirs(options)` now returns `(location, path)` pairs (`"bundle"` for Word's own bundle), the form `WordFonts` takes. The warning for a folder on a slow file system is logged on `ooxml_core.fonts` (phase 5, Python inventory PR 7).
+
+- **Text as outlines is drawn from the rasteriser's own layout** (`ConvertOptions(text="outlines")`, `--text outlines`, `docx2svg.png.outline_svg`; phase 5, Python inventory PR 8). The glyphs are now taken from resvg's own text layout in the Rust core (`ooxml_core`), with the same faces, fallbacks, shaping and positions as the PNG. A Python re-implementation of that layout no longer does it. Right-to-left and complex-script text, `rotate`, vertical text, `textPath` and `<style>` sheets are now outlined, where before they were kept as text. A text with a colour or bitmap face, or a pattern fill, is still kept as text with a `text-not-outlined` warning.
+- **Glyph ids change.** A glyph's id is still `g` plus base-62 digits of its outline's SHA-1, but the outline is now written as resvg reads it. The same glyph therefore gets a new id: a glyph set (`ConvertOptions(glyphs={})`) kept from an earlier version does not match the pages drawn now. Draw it again.
+- **A text holding a link** (`<a>`) is now also kept, transparent, over its outlines (the selectable layer, for that text alone), so the link stays clickable. Before, the link wrapped the outlines themselves.
+- `docx2svg.png.outline_svg` now returns `docx2svg.png.Outlined` (`svg`, `kept`, `glyphs`), with `kept` as `docx2svg.png.KeptText` (`reason`, `family`, `sample`, `message`), in place of `ooxml_common.outlines.Outlined`. Its `missing` and `outlined` fields are gone.
+
+### Fixed
+
+- Pages follow Word in more documents, from ooxml-core's layout: decimal measures without a unit, autospacing in table cells, hidden paragraphs, a face the machine lacks (Calibri or Cambria, or the font table's `w:altName`), symbol bullets in a missing symbol face, rows, floating tables and nested tables at the page's foot, bold cuts that name themselves regular, and text around drawings wrapped top and bottom.
+
+### Removed
+
+- `docx2svg.png.drawing_plan` and `docx2svg.png.DrawingPlan` are removed (phase 5, Python inventory PR 8). Nothing in docx2svg called them since text as outlines moved into the Rust core: `svg_to_png` and `outline_svg` plan the passes themselves.
+  Instead: none needed. `svg_to_png` and `outline_svg` draw a text whose face shares its name with another one in the right pass on their own.
+
 ## 0.15.1 -- v2026.12.01
 
 ### Changed

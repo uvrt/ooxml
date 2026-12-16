@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "docx2svg"
-version = "0.15.1"
+version = "0.16.0"
 description = "Render Word (.docx) documents to SVG and PNG, laid out and drawn by the Rust core (ooxml-core)"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -28,10 +28,10 @@ classifiers = [
   "Topic :: Office/Business :: Office Suites",
   "Typing :: Typed",
 ]
-# The Rust core lays documents out and draws them (ooxml-core); ooxml-common reads the font
-# folders and writes text as outlines.  Why each, and at its version: CONTRIBUTING.md,
+# The Rust core lays documents out, draws them and writes text as outlines (ooxml-core);
+# ooxml-common gives the locale and the raster error type.  Why each, and at its version: CONTRIBUTING.md,
 # "Dependencies".
-dependencies = ["ooxml-common>=0.45.2", "ooxml-core>=0.13.0"]
+dependencies = ["ooxml-common>=0.47.0", "ooxml-core>=0.13.6"]
 
 [project.optional-dependencies]
 # PNG is drawn by ooxml-core now: the extra needs nothing.  Kept for one release, so that

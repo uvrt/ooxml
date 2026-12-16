@@ -1,1 +1,0 @@
-Closing a document in the `Toolbox` no longer empties `ooxml_edit.opc`'s cache of joined part bytes. Only the Python package model (`OpcPackage`) fills that cache, and no shipped format uses it: all three formats run in the Rust host. For those formats closing frees the same as before, and the tool layer no longer imports `ooxml_edit.opc` (phase 5, Python inventory PR 3).

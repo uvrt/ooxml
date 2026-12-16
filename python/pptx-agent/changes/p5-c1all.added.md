@@ -1,1 +1,0 @@
-- `ppt_set_shape` target `all`: Format Background's Apply to All, as PowerPoint writes it (measured): every master takes the `fill` or `gradient` (`none` as no fill; `inherit` leaves the masters), and every layout and slide gives up its own background; Hide Background Graphics is left as it is (decision slide-background-all-2026-12-15).

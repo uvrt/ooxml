@@ -1,1 +1,0 @@
-The format no longer passes ooxml-edit an `open` that only refused. ooxml-edit's `DocumentFormat` has no `open` now: every document is opened on the Rust host. Nothing an application sees changes (phase 5, Python inventory PR 5).

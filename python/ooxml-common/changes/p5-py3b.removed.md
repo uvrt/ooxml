@@ -1,2 +1,0 @@
-- The modules `ooxml_common.opc` (the content-types part, relationship types, `normalize_part_path`), `ooxml_common.zipparts` (parts kept as their compressed ZIP entries: `read_parts`, `PartStore`, `ZipPart`, `RawEntry`, `with_central_records`) and `ooxml_common.xmlutil` (`NS_R`) are removed. Their one user was ooxml-edit's Python package model, which is removed too (phase 5, Python inventory PR 3).
-  Instead: the Rust host (ooxml-core) reads and writes packages; read a ZIP's entries with the standard library's `zipfile`.
