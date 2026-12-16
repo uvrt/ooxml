@@ -592,9 +592,8 @@ impl PageEngine {
         let document = generation.model.project(version, delta)?;
         let opened = generation.opened.replace(package.clone());
         self.stats.open_time += started.elapsed();
-        if generation.model.stats().context_changed
-            && generation.new_context((&self.locale, self.decimal), &self.budgets.held)
-        {
+        let text = (&self.locale, self.decimal);
+        if generation.model.stats().context_changed && generation.new_context(text, &self.budgets.held) {
             cause = Some(context_cause(&self.changed));
         }
         if let Some(why) = support::unsupported(&document) {

@@ -3,7 +3,7 @@
 //! as data: where a line may end
 //! ([`may_break`]), the justified squeeze of mode 15 ([`squeezes`]), tab stops past the
 //! edge, the pen after a right, centre or decimal stop's text (where the text ends, as
-//! drawn: [`crate::geometry::pulled_start`]), and automatic hyphens
+//! drawn: [`crate::geometry::pulled_start`]; measured: `tab-stops-word.json`), and automatic hyphens
 //! ([`auto_hyphen_allowed`]); docx2svg's `linebreak.break_line`, `break_pieces` and
 //! `break_rest`.
 //!

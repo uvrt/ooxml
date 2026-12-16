@@ -4,9 +4,9 @@
 //! threshold, the application's default tab stop and zone (docx2svg's `linebreak.Geometry`,
 //! `next_tab`, `hyphen_rules`).
 //!
-//! Tabs as Word places them (measured, lane p5-w11: `tab_stops_probe.py`): a tab goes to the
-//! first stop past the pen -- a custom stop at the hanging indent's position before the
-//! hanging stop. The text after a right, centre or decimal stop ends at, centres on or puts
+//! Tabs as Word places them (measured, lane p5-w11: `tab_stops_probe.py`,
+//! `tab-stops-word.json`): a tab goes to the first stop past the pen -- a custom stop at the
+//! hanging indent's position before the hanging stop. The text after a right, centre or decimal stop ends at, centres on or puts
 //! its decimal separator at the stop, never starting left of the tab, and the pen stays
 //! where that text ends: the next tab is looked up from there. In mode 15 a stop past the
 //! right edge is held at it: a right, centre or decimal one is a right stop at the edge
