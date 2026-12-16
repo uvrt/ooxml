@@ -15,6 +15,7 @@ use ooxml_tools::ArgType;
 use serde::de::{DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use std::any::Any;
 use std::fmt;
+use std::marker::PhantomData;
 use std::sync::Arc;
 
 /// A cell's member: one of the definition's names.
@@ -68,11 +69,11 @@ impl Field {
     }
 
     /// Whether `scalar` is of its kind.
-    fn takes(self, scalar: Scalar) -> Option<Member> {
-        match (self, scalar) {
-            (Field::Number, Scalar::Number(n)) => Some(Member::Number(n)),
-            (Field::Bool | Field::Blank, Scalar::Bool(b)) => Some(Member::Bool(b)),
-            (Field::Text | Field::Date | Field::Formula | Field::Markdown, Scalar::Str(text)) => {
+    fn takes(self, value: Value) -> Option<Member> {
+        match (self, value) {
+            (Field::Number, Value::Number(n)) => Some(Member::Number(n)),
+            (Field::Bool | Field::Blank, Value::Bool(b)) => Some(Member::Bool(b)),
+            (Field::Text | Field::Date | Field::Formula | Field::Markdown, Value::String(text)) => {
                 Some(Member::Str(text.into_boxed_str()))
             }
             _ => None,
@@ -215,7 +216,8 @@ impl TableRows {
     /// `value` read as rows; `None` where the walk would refuse it.
     #[must_use]
     pub fn of_value(value: &Value) -> Option<TableRows> {
-        RowsSeed.deserialize(value).ok().flatten()
+        let rows = Seed::<Rows>::new().deserialize(value).ok().flatten()?;
+        Some(TableRows { rows })
     }
 }
 
@@ -293,9 +295,9 @@ struct Reader;
 impl FieldReader for Reader {
     fn take_text(&self, text: &str) -> Result<Option<Arc<dyn TypedValue>>, serde_json::Error> {
         let mut de = serde_json::Deserializer::from_str(text);
-        let rows = RowsSeed.deserialize(&mut de)?;
+        let rows = Seed::<Rows>::new().deserialize(&mut de)?;
         de.end()?;
-        Ok(rows.map(|rows| Arc::new(rows) as Arc<dyn TypedValue>))
+        Ok(rows.map(|rows| Arc::new(TableRows { rows }) as Arc<dyn TypedValue>))
     }
 
     fn take_value(&self, value: &Value) -> Option<Arc<dyn TypedValue>> {
@@ -303,172 +305,139 @@ impl FieldReader for Reader {
     }
 }
 
-/// What is read where the walk would refuse: `None`, the rest only read past.
-type Taken<T> = Option<T>;
+/// A part of the rows: what it takes of an array and of an object (`None` where the walk
+/// would refuse, the rest only read past); any other JSON it does not take.
+trait Part {
+    /// What it takes.
+    type Out;
 
-/// A visitor's answer to a scalar where it takes a container: not taken.
-macro_rules! not_scalars {
-    () => {
-        fn visit_unit<E>(self) -> Result<Self::Value, E> {
-            Ok(None)
-        }
+    /// Of an array.
+    fn of_seq<'de, A: SeqAccess<'de>>(seq: A) -> Result<Option<Self::Out>, A::Error> {
+        drain_seq(seq)?;
+        Ok(None)
+    }
 
-        fn visit_bool<E>(self, _: bool) -> Result<Self::Value, E> {
-            Ok(None)
-        }
-
-        fn visit_u64<E>(self, _: u64) -> Result<Self::Value, E> {
-            Ok(None)
-        }
-
-        fn visit_i64<E>(self, _: i64) -> Result<Self::Value, E> {
-            Ok(None)
-        }
-
-        fn visit_f64<E>(self, _: f64) -> Result<Self::Value, E> {
-            Ok(None)
-        }
-
-        fn visit_str<E>(self, _: &str) -> Result<Self::Value, E> {
-            Ok(None)
-        }
-    };
+    /// Of an object.
+    fn of_map<'de, A: MapAccess<'de>>(map: A) -> Result<Option<Self::Out>, A::Error> {
+        drain_map(map)?;
+        Ok(None)
+    }
 }
 
-/// A visitor's answer to an array where it takes an object: not taken, read past.
-macro_rules! not_seq {
-    () => {
-        fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<Self::Value, A::Error> {
-            drain_seq(seq)?;
-            Ok(None)
-        }
-    };
+/// The rows: an array of rows.
+struct Rows;
+/// One row: an array of cells.
+struct Row;
+/// One cell: an object of [`Field`]s.
+struct Cell;
+
+impl Part for Rows {
+    type Out = Vec<Vec<CellIn>>;
+
+    fn of_seq<'de, A: SeqAccess<'de>>(seq: A) -> Result<Option<Self::Out>, A::Error> {
+        array_of::<Row, A>(seq)
+    }
 }
 
-/// A visitor's answer to an object where it takes an array: not taken, read past.
-macro_rules! not_map {
-    () => {
-        fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
-            drain_map(map)?;
-            Ok(None)
-        }
-    };
+impl Part for Row {
+    type Out = Vec<CellIn>;
+
+    fn of_seq<'de, A: SeqAccess<'de>>(seq: A) -> Result<Option<Self::Out>, A::Error> {
+        array_of::<Cell, A>(seq)
+    }
 }
 
-/// The rows: an array of arrays of cells.
-struct RowsSeed;
+impl Part for Cell {
+    type Out = CellIn;
 
-impl<'de> DeserializeSeed<'de> for RowsSeed {
-    type Value = Taken<TableRows>;
+    fn of_map<'de, A: MapAccess<'de>>(mut map: A) -> Result<Option<CellIn>, A::Error> {
+        let mut given: [Option<Member>; 7] = Default::default();
+        while let Some(field) = map.next_key_seed(KeySeed)? {
+            let value: Value = map.next_value()?;
+            // a member taken only of its kind; `null`, as not given (a repeated name: its last)
+            let slot = field.and_then(|f| Some((f, given.get_mut(f as usize)?)));
+            let taken = match slot {
+                Some((_, slot)) if value.is_null() => Some((slot, None)),
+                Some((field, slot)) => field.takes(value).map(|member| (slot, Some(member))),
+                None => None,
+            };
+            let Some((slot, member)) = taken else {
+                drain_map(map)?;
+                return Ok(None);
+            };
+            *slot = member;
+        }
+        Ok(Some(CellIn::of(given)))
+    }
+}
+/// Reads a [`Part`] (from text or a `Value`, one visitor for both).
+struct Seed<P>(PhantomData<P>);
+
+impl<P> Seed<P> {
+    fn new() -> Self {
+        Seed(PhantomData)
+    }
+}
+
+impl<'de, P: Part> DeserializeSeed<'de> for Seed<P> {
+    type Value = Option<P::Out>;
 
     fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
         deserializer.deserialize_any(self)
     }
 }
 
-impl<'de> Visitor<'de> for RowsSeed {
-    type Value = Taken<TableRows>;
+impl<'de, P: Part> Visitor<'de> for Seed<P> {
+    type Value = Option<P::Out>;
 
     fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("rows")
     }
 
-    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-        let mut rows = Vec::with_capacity(seq.size_hint().unwrap_or(0));
-        while let Some(row) = seq.next_element_seed(RowSeed)? {
-            let Some(row) = row else {
-                drain_seq(seq)?;
-                return Ok(None);
-            };
-            rows.push(row);
-        }
-        Ok(Some(TableRows { rows }))
+    fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<Self::Value, A::Error> {
+        P::of_seq(seq)
     }
 
-    not_scalars!();
-    not_map!();
-}
-
-/// One row: an array of cells.
-struct RowSeed;
-
-impl<'de> DeserializeSeed<'de> for RowSeed {
-    type Value = Taken<Vec<CellIn>>;
-
-    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
-        deserializer.deserialize_any(self)
-    }
-}
-
-impl<'de> Visitor<'de> for RowSeed {
-    type Value = Taken<Vec<CellIn>>;
-
-    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("a row")
+    fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+        P::of_map(map)
     }
 
-    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-        let mut cells = Vec::with_capacity(seq.size_hint().unwrap_or(0));
-        while let Some(cell) = seq.next_element_seed(CellSeed)? {
-            let Some(cell) = cell else {
-                drain_seq(seq)?;
-                return Ok(None);
-            };
-            cells.push(cell);
-        }
-        Ok(Some(cells))
+    fn visit_unit<E>(self) -> Result<Self::Value, E> {
+        Ok(None)
     }
 
-    not_scalars!();
-    not_map!();
-}
+    fn visit_bool<E>(self, _: bool) -> Result<Self::Value, E> {
+        Ok(None)
+    }
 
-/// One cell: an object of [`Field`]s.
-struct CellSeed;
+    fn visit_u64<E>(self, _: u64) -> Result<Self::Value, E> {
+        Ok(None)
+    }
 
-impl<'de> DeserializeSeed<'de> for CellSeed {
-    type Value = Taken<CellIn>;
+    fn visit_i64<E>(self, _: i64) -> Result<Self::Value, E> {
+        Ok(None)
+    }
 
-    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
-        deserializer.deserialize_any(self)
+    fn visit_f64<E>(self, _: f64) -> Result<Self::Value, E> {
+        Ok(None)
+    }
+
+    fn visit_str<E>(self, _: &str) -> Result<Self::Value, E> {
+        Ok(None)
     }
 }
 
-impl<'de> Visitor<'de> for CellSeed {
-    type Value = Taken<CellIn>;
-
-    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("a cell")
+/// An array of `P`s: each taken, or none where one is not.
+fn array_of<'de, P: Part, A: SeqAccess<'de>>(mut seq: A) -> Result<Option<Vec<P::Out>>, A::Error> {
+    let mut items = Vec::with_capacity(seq.size_hint().unwrap_or(0));
+    while let Some(item) = seq.next_element_seed(Seed::<P>::new())? {
+        let Some(item) = item else {
+            drain_seq(seq)?;
+            return Ok(None);
+        };
+        items.push(item);
     }
-
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
-        let mut given: [Option<Member>; 7] = Default::default();
-        while let Some(field) = map.next_key_seed(KeySeed)? {
-            let scalar = map.next_value_seed(ScalarSeed)?;
-            // a member taken only of its kind; `null`, as not given (a repeated name: its last)
-            let member = match (field, scalar) {
-                (Some(_), Scalar::Null) => None,
-                (Some(field), scalar) => match field.takes(scalar) {
-                    Some(member) => Some(member),
-                    None => {
-                        drain_map(map)?;
-                        return Ok(None);
-                    }
-                },
-                (None, _) => {
-                    drain_map(map)?;
-                    return Ok(None);
-                }
-            };
-            if let Some(slot) = field.and_then(|f| given.get_mut(f as usize)) {
-                *slot = member;
-            }
-        }
-        Ok(Some(CellIn::of(given)))
-    }
-
-    not_scalars!();
-    not_seq!();
+    Ok(Some(items))
 }
 
 /// A cell's member name: the member, `None` for another name.
@@ -491,75 +460,6 @@ impl Visitor<'_> for KeySeed {
 
     fn visit_str<E: serde::de::Error>(self, name: &str) -> Result<Self::Value, E> {
         Ok(Field::named(name))
-    }
-}
-
-/// A member's value as given: a scalar, or anything else (read past).
-enum Scalar {
-    Null,
-    Bool(bool),
-    Number(Number),
-    Str(String),
-    Other,
-}
-
-struct ScalarSeed;
-
-impl<'de> DeserializeSeed<'de> for ScalarSeed {
-    type Value = Scalar;
-
-    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
-        deserializer.deserialize_any(self)
-    }
-}
-
-impl<'de> Visitor<'de> for ScalarSeed {
-    type Value = Scalar;
-
-    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("a value")
-    }
-
-    fn visit_unit<E>(self) -> Result<Scalar, E> {
-        Ok(Scalar::Null)
-    }
-
-    fn visit_none<E>(self) -> Result<Scalar, E> {
-        Ok(Scalar::Null)
-    }
-
-    fn visit_bool<E>(self, b: bool) -> Result<Scalar, E> {
-        Ok(Scalar::Bool(b))
-    }
-
-    fn visit_u64<E>(self, n: u64) -> Result<Scalar, E> {
-        Ok(Scalar::Number(n.into()))
-    }
-
-    fn visit_i64<E>(self, n: i64) -> Result<Scalar, E> {
-        Ok(Scalar::Number(n.into()))
-    }
-
-    fn visit_f64<E>(self, n: f64) -> Result<Scalar, E> {
-        Ok(Number::from_f64(n).map_or(Scalar::Null, Scalar::Number))
-    }
-
-    fn visit_str<E>(self, text: &str) -> Result<Scalar, E> {
-        Ok(Scalar::Str(text.to_owned()))
-    }
-
-    fn visit_string<E>(self, text: String) -> Result<Scalar, E> {
-        Ok(Scalar::Str(text))
-    }
-
-    fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<Scalar, A::Error> {
-        drain_seq(seq)?;
-        Ok(Scalar::Other)
-    }
-
-    fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Scalar, A::Error> {
-        drain_map(map)?;
-        Ok(Scalar::Other)
     }
 }
 
