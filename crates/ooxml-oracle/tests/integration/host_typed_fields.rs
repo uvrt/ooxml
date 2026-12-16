@@ -4,6 +4,11 @@
 //! shape, the logged arguments) byte for byte, for each call given as JSON text the way the
 //! binding gives it, and as an op of a `batch` and a `read_batch`. All data made up.
 //!
+//! Beside the fixture, the calls the host bench and the Python binding make
+//! ([`calls_as_the_bench_makes_them_are_written`]): a host built as theirs, large tables in
+//! chunks, the headers given after the rows, appends to a table by `t:`, each through
+//! `call_text` (the binding's path) and `call` alike.
+//!
 //! `TYPED_FIELDS_BLESS=1` writes the fixture again (only ever on a host whose answers are the
 //! reference).
 
@@ -350,5 +355,102 @@ fn typed_fields_answer_as_the_frozen_host() {
     assert_eq!(got.len(), frozen.len());
     for (got, frozen) in got.iter().zip(frozen) {
         assert_eq!(got, frozen, "{}", frozen["text"]);
+    }
+}
+
+/// A host as the bench and the binding build one: default settings (no arguments logged), every
+/// format.
+fn bench_host() -> HostSession {
+    let host = Arc::new(
+        HostBuilder::new(HostSettings::default())
+            .word(ooxml_session_word::WordFormat::default())
+            .deck(ooxml_session_slides::SlidesFormat::default())
+            .workbook(ooxml_session_sheets::SheetsFormat::default())
+            .build(),
+    );
+    let context = Context {
+        fonts: Arc::new(NoFonts),
+        parts: Arc::new(NoParts),
+        clock: Arc::new(Still),
+        budget: Arc::new(Unlimited),
+        cancel: Arc::new(Never),
+        limits: Limits::default(),
+        locale: Locale::default(),
+    };
+    host.session(SessionConfig::default(), context)
+}
+
+/// `count` made-up rows of three cells from row `first`.
+fn made_up_rows(first: usize, count: usize) -> Vec<Value> {
+    (first..first + count)
+        .map(|i| json!([{"number": i}, {"text": format!("Item {i}")}, {"number": f64::from(u32::try_from(i % 400).unwrap()) / 4.0}]))
+        .collect()
+}
+
+/// The bench's calls (`table_calls`, `appends`): a table's rows written to `d1` in chunks of
+/// 500, the headers set on the first after its rows; an Excel table made in `d2`, then rows
+/// appended to it by `t:`.
+fn bench_calls() -> Vec<String> {
+    let mut first = json!({"doc": "d1", "at": "Sheet1!A1", "rows": made_up_rows(1, 499)});
+    first["headers"] = json!(["id", "item", "price"]);
+    let mut calls = vec![
+        first.to_string(),
+        json!({"doc": "d1", "at": "Sheet1!A501", "rows": made_up_rows(500, 500)}).to_string(),
+        json!({"doc": "d2", "at": "Sheet1!A1", "headers": ["id", "item", "price"], "rows": made_up_rows(1, 3),
+               "table": true, "name": "Orders"})
+        .to_string(),
+    ];
+    for k in 0..3 {
+        calls.push(json!({"doc": "d2", "at": "t:Orders", "rows": made_up_rows(1000 + 50 * k, 50)}).to_string());
+    }
+    calls
+}
+
+/// Each bench call is written, through the binding's path (its text, read by the host) and as
+/// a value alike: the same replies, every one done.
+#[test]
+fn calls_as_the_bench_makes_them_are_written() {
+    let (by_text, by_value) = (bench_host(), bench_host());
+    for s in [&by_text, &by_value] {
+        for doc in ["d1", "d2"] {
+            let made = s
+                .call("new_document", json!({"kind": "xlsx"}), &CallAs::default())
+                .unwrap();
+            assert_eq!(made.doc.as_deref(), Some(doc));
+        }
+    }
+    for text in bench_calls() {
+        let (from_text, _) = by_text
+            .call_text("xlsx_write_table", text.clone(), &CallAs::default())
+            .unwrap();
+        let from_value = by_value
+            .call(
+                "xlsx_write_table",
+                serde_json::from_str(&text).unwrap(),
+                &CallAs::default(),
+            )
+            .unwrap();
+        let reply = serde_json::to_string(&Value::Object(from_text.to_json())).unwrap();
+        assert!(!from_text.is_error(), "refused: {reply:.600}");
+        assert_eq!(
+            reply,
+            serde_json::to_string(&Value::Object(from_value.to_json())).unwrap()
+        );
+    }
+    for (target, last, after) in [
+        ("A999:C1001", "Item 999", "Item 1000"),
+        ("A153:C155", "Item 1149", "Item 1150"),
+    ] {
+        let doc = if last == "Item 999" { "d1" } else { "d2" };
+        let read = by_text
+            .call_text(
+                "xlsx_read",
+                json!({"doc": doc, "target": format!("Sheet1!{target}")}).to_string(),
+                &CallAs::default(),
+            )
+            .unwrap()
+            .0;
+        let text = serde_json::to_string(&Value::Object(read.to_json())).unwrap();
+        assert!(text.contains(last) && !text.contains(after), "{text:.800}");
     }
 }

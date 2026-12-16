@@ -77,23 +77,6 @@ pub trait ArgType: Sized {
         Self::from_arg_at(&Value::Object(map.clone()), at)
     }
 
-    /// A call's arguments taken (`map`, and the typed field read apart, if any) read as this
-    /// type: a derived struct reads a typed field of its own from `typed`
-    /// ([`crate::support::field_taken`]); any other type, `map` alone.
-    ///
-    /// # Errors
-    /// [`ArgError`] when the arguments do not have the type's shape.
-    fn from_taken(
-        map: &Map<String, Value>,
-        typed: Option<&crate::typed::Typed>,
-        at: ArgPath<'_>,
-    ) -> Result<Self, ArgError> {
-        match typed {
-            Some(typed) => Err(ArgError::new(at.name(typed.name()), "no typed field")),
-            None => Self::from_object(map, at),
-        }
-    }
-
     /// The reader of a typed field of this type ([`crate::typed::TypedField`]); `None`:
     /// read from the arguments' `Value`.
     #[must_use]
@@ -137,6 +120,19 @@ pub trait ReadsWhen {
 pub trait ToolArgs: ArgType {
     /// The tool's definition.
     fn spec() -> ToolSpec;
+
+    /// A call's arguments taken (`map`, and the typed field read apart, if any) read as the
+    /// struct, its typed field from `typed` ([`crate::support::field_taken`]). Required, with
+    /// no default: a struct whose derive does not read a typed field does not build, rather
+    /// than refuse every call that gives one.
+    ///
+    /// # Errors
+    /// [`ArgError`] when the arguments do not have the struct's shape.
+    fn from_taken(
+        map: &Map<String, Value>,
+        typed: Option<&crate::typed::Typed>,
+        at: ArgPath<'_>,
+    ) -> Result<Self, ArgError>;
 
     /// Every way the definition is wrong: the spec's own checks and the attributes that do
     /// not fit their fields. A test asserts it is empty for every tool.
