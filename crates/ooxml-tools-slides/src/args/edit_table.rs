@@ -1,4 +1,5 @@
-//! Owns: `ppt_edit_table`'s definition (pptx-agent 0.1.27's, byte-equal).
+//! Owns: `ppt_edit_table`'s definition (pptx-agent 0.1.27's, with a cell's `symbol`: decision
+//! symbol-write-2026-12-15).
 //!
 //! Must not: hold a handler.
 
@@ -38,6 +39,8 @@ pub struct EditTableCells {
     pub row_label: Option<String>,
     /// Or the column's label (header row).
     pub col_label: Option<String>,
+    /// Symbol-font character before text, e.g. Wingdings 2 F098.
+    pub symbol: Option<String>,
 }
 
 /// merge: the cells to join; split: a merged cell.

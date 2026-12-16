@@ -1,7 +1,8 @@
 //! Owns: `ppt_edit_table` (pptx-agent 0.1's): the table found ([`found_table`]), the call's
 //! forms checked in 0.1's order, and its structure actions -- `set_cells` (each cell by
 //! position or by label, [`find_label`]; its text written as `ppt_set_text` writes a cell,
-//! the values written by reference kept), `insert_row`, `delete_row`, `insert_column`,
+//! the values written by reference kept, a cell's symbol a run before its text,
+//! `crate::text::symbol`), `insert_row`, `delete_row`, `insert_column`,
 //! `delete_column`, `merge` and `split` (`ooxml_slides::table::structure`) -- with the table's
 //! source record and its cells' facts following the change (`ooxml_slides::provenance`), the
 //! frame kept in step with the grid (a row's height as drawn, through the layout; a column's
@@ -32,7 +33,8 @@ use crate::read::sheet::pt;
 use crate::shapes::{change_shape, emu, fill_of, shape_at};
 use crate::text::facts::{placed, Spot};
 use crate::text::spec::{colour_refusal, deck_colour};
-use crate::text::{shape_options, waiting_form, write_cell_text, Found};
+use crate::text::symbol::Symbol;
+use crate::text::{shape_options, waiting_form, write_cell_symbol, write_cell_text, Found};
 use ooxml_base::pyfmt::fixed6_trimmed;
 use ooxml_drawingml::shape_props::{Outline, OutlineColour};
 use ooxml_slides::provenance::tags::{FACTS_TAG, PROVENANCE_TAG};
@@ -327,8 +329,11 @@ impl EditTableEdit<'_> {
             EditTableAction::SetCells if self.from.is_some() => self.set_from(working, &address, changed)?,
             EditTableAction::SetCells => {
                 let cells = need(self.args.action, "cells", self.args.cells.as_ref())?;
-                let written = self.set_cells(working, cells, changed)?;
-                Acted::new(after_cells(record, &written), None, Vec::new())
+                let mut notes = Vec::new();
+                let written = self.set_cells(working, cells, changed, &mut notes)?;
+                let mut acted = Acted::new(after_cells(record, &written), None, Vec::new());
+                acted.warnings = notes;
+                acted
             }
             EditTableAction::InsertRow => {
                 let at = self.structure(working, |table| {
@@ -777,12 +782,13 @@ impl EditTableEdit<'_> {
 
     /// `set_cells`: each cell found (by position or label, against the table as the cells
     /// before it left it) and its text written, keeping its formatting and the values written
-    /// by reference; the cells written, in order.
+    /// by reference, a cell's symbol a run before its text; the cells written, in order.
     fn set_cells(
         &self,
         working: &mut Working,
         cells: &[EditTableCells],
         changed: &mut Vec<Value>,
+        notes: &mut Vec<String>,
     ) -> Result<Vec<(usize, usize)>, ToolError> {
         let found = self.found;
         let address = address(found);
@@ -793,9 +799,26 @@ impl EditTableEdit<'_> {
             let (row, column) = cell_of(table, &address, cell, i)?;
             let spot = Spot::of(found, Some((row, column)));
             let before = spot.text(working)?;
-            write_cell_text(working, found, (row, column), &cell.text)?;
             let field = format!("cells[{i}]");
-            let placed = placed(self.written, &field, None);
+            let symbol = match &cell.symbol {
+                Some(given) => Symbol::parse(given, &format!("{field}.symbol"))?,
+                None => None,
+            };
+            match &symbol {
+                Some(symbol) => {
+                    notes.extend(symbol.note(&format!("{field}.symbol")));
+                    let text = format!("{}{}", symbol.ch, cell.text);
+                    write_cell_text(working, found, (row, column), &text)?;
+                    write_cell_symbol(working, found, (row, column), symbol.ch, &symbol.face())?;
+                }
+                None => write_cell_text(working, found, (row, column), &cell.text)?,
+            }
+            // a value written by reference starts after the symbol
+            let shift = usize::from(symbol.is_some());
+            let placed: Vec<_> = placed(self.written, &field, None)
+                .into_iter()
+                .map(|(at, w)| (at + shift, w))
+                .collect();
             spot.written(working, before.as_deref(), &placed)?;
             changed.push(Value::from(format!("{address}/cell{row},{column}")));
             written.push((row, column));

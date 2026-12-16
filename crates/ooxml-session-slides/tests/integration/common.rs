@@ -3,8 +3,9 @@
 
 use ooxml_base::context::{FaceData, FaceRequest, Timestamp};
 use ooxml_base::{BaseError, CacheBudget, Cancel, Clock, Context, FontSource, Limits, Locale, PartStore};
-use ooxml_session::{CallContext, Format, Session, SessionConfig};
+use ooxml_session::{CallContext, DocId, DocKind, Format, NewDocument, Session, SessionConfig};
 use ooxml_session_slides::SlidesFormat;
+use ooxml_tools::TryCall;
 use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::Duration;
@@ -126,4 +127,24 @@ fn value_of(schema: &Value) -> Value {
         Some("boolean") => json!(false),
         _ => json!("s:256"),
     }
+}
+
+/// A new deck (`new_document`'s) opened in `s`.
+pub fn new_deck(s: &Session) -> DocId {
+    let retry = TryCall {
+        tool: "new_document".to_owned(),
+        arguments: serde_json::Map::new(),
+        fill: Vec::new(),
+    };
+    let made = NewDocument {
+        size: None,
+        title: None,
+        author: None,
+        template: None,
+        created: "2026-01-05T09:00:00Z",
+        locale: None,
+        retry: &retry,
+    };
+    let bytes = SlidesFormat::default().new_document(&made, &s.open_env()).unwrap();
+    s.open(Arc::from(bytes), DocKind::Pptx, "new.pptx").unwrap()
 }

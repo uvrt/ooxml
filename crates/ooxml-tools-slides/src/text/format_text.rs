@@ -483,6 +483,7 @@ fn run_format(given: &FormatTextItem, colour: Option<&ColourSpec>) -> RunFormat 
         strike: given.strike,
         size: given.size.filter(|s| *s != 0.0),
         font: given.font.clone().filter(|f| !is_theme(f)),
+        symbol: None,
     }
 }
 

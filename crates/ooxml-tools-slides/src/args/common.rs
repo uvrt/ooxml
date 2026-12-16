@@ -1,5 +1,6 @@
 //! Owns: the argument types several deck tools share (a text run, a paragraph, a frame, a
-//! line, a box...), each as pptx-agent 0.1.27 defines it for every tool that takes it.
+//! line, a box...), each as pptx-agent 0.1.27 defines it for every tool that takes it; a run's
+//! symbol font character (`symbol`) is new (decision symbol-write-2026-12-15).
 //!
 //! Must not: hold a handler.
 
@@ -103,6 +104,8 @@ pub struct Run {
     pub color: Option<String>,
     /// URL.
     pub hyperlink: Option<String>,
+    /// Symbol-font character as font and hex code, e.g. Wingdings 2 F098; text "".
+    pub symbol: Option<String>,
 }
 
 #[allow(missing_docs)]

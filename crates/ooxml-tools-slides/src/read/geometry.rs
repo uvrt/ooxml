@@ -3,7 +3,8 @@
 //! place in the stacking order, its frame and what it draws on the slide
 //! (`ooxml_slides_layout::resolve::geometry`; a table's height its rows' as fitted,
 //! `fit_tables`), its fill and outline (the colour as written with the colour it resolves to),
-//! its text's sizes and colours, its connections, its picture's pixels and its table's cells.
+//! its text's sizes and colours and its symbols (`symbols`), its connections, its picture's pixels
+//! and its table's cells.
 //!
 //! What a shape looks like is the resolver's (`SheetContext`): the kind of fill drawn, the
 //! colour drawn and the colour as stated where the resolver chose it (`FillSource`), the
@@ -316,8 +317,9 @@ impl At<'_, '_> {
             "graphicFrame" => self.frame(shape, &mut data),
             _ => {}
         }
-        if let (Some(drawing), Some(resolved)) = (self.drawing, resolved) {
-            if let Some(faces) = faces_json(&asked(resolved), drawing) {
+        if let Some(resolved) = resolved {
+            crate::read::symbols::add_symbols(resolved, &mut data);
+            if let Some(faces) = self.drawing.and_then(|d| faces_json(&asked(resolved), d)) {
                 data.insert("faces".into(), faces);
             }
         }

@@ -3,31 +3,9 @@
 //! "Typed", Verdana typed on "Typed" -- `check` with every include lists it with its fix,
 //! and the fix (`font: "theme"`) takes it out so check is silent again.
 
-use crate::common::{call, session};
-use ooxml_session::{DocId, DocKind, Format, NewDocument, Session};
-use ooxml_session_slides::SlidesFormat;
-use ooxml_tools::TryCall;
+use crate::common::{call, new_deck, session};
+use ooxml_session::Session;
 use serde_json::{json, Value};
-use std::sync::Arc;
-
-fn new_deck(s: &Session) -> DocId {
-    let retry = TryCall {
-        tool: "new_document".to_owned(),
-        arguments: serde_json::Map::new(),
-        fill: Vec::new(),
-    };
-    let made = NewDocument {
-        size: None,
-        title: None,
-        author: None,
-        template: None,
-        created: "2026-01-05T09:00:00Z",
-        locale: None,
-        retry: &retry,
-    };
-    let bytes = SlidesFormat::default().new_document(&made, &s.open_env()).unwrap();
-    s.open(Arc::from(bytes), DocKind::Pptx, "new.pptx").unwrap()
-}
 
 fn ok(reply: Value) -> Value {
     assert_eq!(reply["ok"], json!(true), "{reply}");

@@ -1,4 +1,5 @@
-//! Owns: `ppt_read_slides`'s definition (pptx-agent 0.1.27's, byte-equal).
+//! Owns: `ppt_read_slides`'s definition (pptx-agent 0.1.27's, with geometry's `symbols`: decision
+//! symbol-write-2026-12-15).
 //!
 //! Must not: hold a handler.
 

@@ -74,6 +74,10 @@
        "description": "Or the row's label (first column).",
        "type": "string"
       },
+      "symbol": {
+       "description": "Symbol-font character before text, e.g. Wingdings 2 F098.",
+       "type": "string"
+      },
       "text": {
        "description": "Keeps the cell's formatting.",
        "type": "string"

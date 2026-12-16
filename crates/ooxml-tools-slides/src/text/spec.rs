@@ -2,7 +2,8 @@
 //! `frame` -- read from an item ([`Spec::of`]) and written as pptx-agent 0.1's `apply_spec`
 //! writes it ([`write_spec`]): the plain text first (as `text` writes it, each surviving
 //! character keeping its formatting), each paragraph then cut into its runs
-//! (`ooxml_drawingml::text_edit::resegment`), each run's stated formatting, each paragraph's
+//! (`ooxml_drawingml::text_edit::resegment`), each run's stated formatting (a symbol run's
+//! symbol face, its character made ready by `one_text`, `super::symbol`), each paragraph's
 //! (a character bullet last, hung as PowerPoint hangs it), then the frame.
 //!
 //! Must not: resolve a target or write the plain text (the tool does), or write DrawingML
@@ -149,6 +150,11 @@ fn run_format(run: &Run) -> Result<RunFormat, SpecError> {
         strike: None,
         size: run.size,
         font: run.font.clone(),
+        symbol: run
+            .symbol
+            .as_deref()
+            .and_then(|s| super::symbol::Symbol::parse(s, "").ok().flatten())
+            .map(|s| s.face()),
         colour: run.color.as_deref().map(deck_colour).transpose()?,
         hyperlink: None,
     })

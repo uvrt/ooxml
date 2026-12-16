@@ -37,6 +37,7 @@ fn a_run_is_formatted_in_its_keys_order_its_rpr_before_its_text() {
         strike: Some(true),
         size: Some(20.5),
         font: Some("Arial".into()),
+        symbol: None,
         colour: None,
         hyperlink: None,
     };
@@ -45,6 +46,28 @@ fn a_run_is_formatted_in_its_keys_order_its_rpr_before_its_text() {
         written(b),
         r#"<a:bodyPr/><a:p><a:r><a:rPr b="1" i="0" u="sng" strike="sngStrike" sz="2050"><a:latin typeface="Arial"/></a:rPr><a:t>One</a:t></a:r><a:br/><a:fld id="x" type="slidenum"><a:rPr b="1" i="0" u="sng" strike="sngStrike" sz="2050"><a:latin typeface="Arial"/></a:rPr><a:t>2</a:t></a:fld></a:p>"#
     );
+}
+
+#[test]
+fn a_symbol_face_replaces_the_runs_after_its_other_faces() {
+    let mut b = body(
+        r#"<a:bodyPr/><a:p><a:r><a:rPr lang="en-US"><a:latin typeface="Arial"/><a:sym typeface="Symbol" pitchFamily="18"/><a:hlinkClick r:id="rId2" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/></a:rPr><a:t>x</a:t></a:r></a:p>"#,
+    );
+    let symbol = |typeface: &str, symbol_charset| RunFormat {
+        symbol: Some(SymbolFace {
+            typeface: typeface.into(),
+            symbol_charset,
+        }),
+        ..RunFormat::default()
+    };
+    each_run(&mut b, &symbol("Wingdings 2", true));
+    let out = written(b.clone());
+    assert!(
+        out.contains(r#"<a:latin typeface="Arial"/><a:sym typeface="Wingdings 2" charset="2"/><a:hlinkClick"#),
+        "{out}"
+    );
+    each_run(&mut b, &symbol("Segoe Fluent Icons", false));
+    assert!(written(b).contains(r#"<a:sym typeface="Segoe Fluent Icons"/>"#));
 }
 
 #[test]

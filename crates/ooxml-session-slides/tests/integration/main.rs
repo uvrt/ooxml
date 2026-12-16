@@ -19,6 +19,7 @@ mod new_deck;
 mod resave;
 mod shapes;
 mod steps;
+mod symbols;
 mod templates;
 mod typefaces;
 mod writers;

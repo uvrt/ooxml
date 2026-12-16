@@ -1,4 +1,5 @@
-//! Owns: `ppt_add_shape`'s definition (pptx-agent 0.1.27's, byte-equal).
+//! Owns: `ppt_add_shape`'s definition (pptx-agent 0.1.27's, with a run's `symbol`: decision
+//! symbol-write-2026-12-15).
 //!
 //! Must not: hold a handler.
 

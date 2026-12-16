@@ -118,6 +118,10 @@
             "size": {
              "type": "number"
             },
+            "symbol": {
+             "description": "Symbol-font character as font and hex code, e.g. Wingdings 2 F098; text \"\".",
+             "type": "string"
+            },
             "text": {
              "description": "\\v breaks the line.",
              "type": "string"
