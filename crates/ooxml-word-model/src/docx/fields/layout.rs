@@ -2,9 +2,10 @@
 //! and `end` may lie in different runs and paragraphs, and its result (a table of contents)
 //! may span paragraphs. Which fields layout computes (`PAGE`, `NUMPAGES`, `SECTIONPAGES`;
 //! `PAGEREF`, `REF`, `SEQ` in the body's own text; `STYLEREF` in the body, headers and
-//! footers) and which are drawn as Word cached them -- docx2svg's `_Fields`; and what a
-//! block's reading reads of the fields open at it ([`OpenState`], what the block tier keys
-//! on). Its marks are read by the one field grammar ([`super::field_mark`]).
+//! footers), which are drawn as Word cached them -- docx2svg's `_Fields` -- and which Word
+//! draws nothing of ([`result_drawn`]); and what a block's reading reads of the fields open at
+//! it ([`OpenState`], what the block tier keys on; a field's keyword decides whether its result
+//! is drawn). Its marks are read by the one field grammar ([`super::field_mark`]).
 //!
 //! Must not: compute a field's value (layout settles them: L3).
 
@@ -18,6 +19,21 @@ pub const COMPUTED: &[&str] = &["PAGE", "NUMPAGES", "SECTIONPAGES", "PAGEREF", "
 pub const CROSS_REFERENCES: &[&str] = &["PAGEREF", "REF", "SEQ"];
 
 pub use super::keyword;
+
+/// Whether Word draws a field's cached result (lane p5-w10, measured by
+/// `crates/ooxml-oracle/word/probes/field_results_probe.py`,
+/// `word/observations/field-results-word.json`): its instruction begins, past white space,
+/// with a letter (a field's name, known to Word or not), `_`, `"` or `=` (a formula). An
+/// instruction that is empty or absent, or begins with a digit or other punctuation (`0`,
+/// `12`, `-`, `\*`, `#`, `(`), draws nothing of its result -- and a paragraph mark inside that
+/// result goes with it, the text before the field joining the text after it.
+pub fn result_drawn(instruction: &str) -> bool {
+    instruction
+        .trim_start()
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_alphabetic() || matches!(c, '_' | '"' | '='))
+}
 
 /// Whether the instruction carries `\* MERGEFORMAT`.
 pub fn merge_format(instruction: &str) -> bool {
@@ -54,6 +70,8 @@ pub struct Open {
     pub result: String,
     /// The cached result, piece by piece.
     pub cached: Vec<(Text, Option<Arc<RunProps>>)>,
+    /// Whether Word draws its cached result at all ([`result_drawn`]).
+    pub shown: bool,
 }
 
 /// What a block's reading reads of one open field: what the memo of a block keys on.
@@ -95,7 +113,15 @@ impl Fields {
 
     /// Whether what is read now is drawn: inside no instruction and no computed result.
     pub fn visible(&self) -> bool {
-        self.stack.iter().all(|f| f.part == Part::Result && !f.computed)
+        self.stack
+            .iter()
+            .all(|f| f.part == Part::Result && !f.computed && f.shown)
+    }
+
+    /// Whether this point is inside a result Word does not draw ([`result_drawn`]): a
+    /// paragraph mark here goes with it.
+    pub fn in_undrawn_result(&self) -> bool {
+        self.stack.iter().any(|f| f.part == Part::Result && !f.shown)
     }
 
     /// Whether this point is inside a `TOC` field's result.

@@ -87,6 +87,64 @@ fn a_deleted_mark_joins_the_paragraph_after_it() {
     assert_eq!(jc, Some(&Value::Str("center".into())));
 }
 
+/// A complex field of `instruction` whose cached result is `result`.
+fn field(instruction: &str, result: &str) -> String {
+    format!(
+        r#"<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">{instruction}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>{result}<w:r><w:fldChar w:fldCharType="end"/></w:r>"#
+    )
+}
+
+#[test]
+fn a_result_word_does_not_draw_is_not_read_and_its_marks_go_with_it() {
+    let t = |s: &str| format!(r#"<w:r><w:t xml:space="preserve">{s}</w:t></w:r>"#);
+    // Inline: an instruction of nothing, a digit or most punctuation draws nothing of its
+    // result; a field's name (known to Word or not), `_`, `"` or a formula draws it
+    // (field-results-word.json).
+    for (instruction, shown) in [
+        ("0", false),
+        (" 12 ", false),
+        ("-", false),
+        ("#x", false),
+        (" ", false),
+        (" FOO ", true),
+        ("_x", true),
+        ("\"x\"", true),
+        ("= 1+1", true),
+    ] {
+        let body = format!("<w:p>{}{}{}</w:p>", t("a "), field(instruction, &t("R")), t(" b"));
+        let (_, d) = open(&Parts {
+            body,
+            ..Parts::default()
+        });
+        let expected = if shown { "a R b" } else { "a  b" };
+        assert_eq!(first_paragraph(&d, 0).text(), expected, "{instruction:?}");
+        assert!(d.cached_fields.is_empty() != shown, "{instruction:?}");
+    }
+    // Over paragraphs: the marks inside the result go too, the text before the field joining
+    // the text after it under the last paragraph's properties.
+    let begin = r#"<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>0</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>"#;
+    let end = r#"<w:r><w:fldChar w:fldCharType="end"/></w:r>"#;
+    let body = format!(
+        "<w:p>{}{begin}{}</w:p><w:p>{}</w:p><w:p><w:pPr><w:jc w:val=\"right\"/></w:pPr>{}{end}{}</w:p>{}",
+        t("before "),
+        t("E1"),
+        t("E2"),
+        t("E3"),
+        t(" after"),
+        p("", "", "next")
+    );
+    let (_, d) = open(&Parts {
+        body,
+        ..Parts::default()
+    });
+    assert_eq!(d.body.len(), 2);
+    let joined = first_paragraph(&d, 0);
+    assert_eq!(joined.text(), "before  after");
+    let jc = joined.properties.as_ref().unwrap().declared.get("jc");
+    assert_eq!(jc, Some(&Value::Str("right".into())));
+    assert_eq!(first_paragraph(&d, 1).text(), "next");
+}
+
 const NUMBERING: &str = r#"<w:abstractNum w:abstractNumId="1">
 <w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl>
 <w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="lowerLetter"/><w:lvlText w:val="%1.%2"/></w:lvl>

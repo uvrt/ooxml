@@ -9,7 +9,7 @@
 
 use super::name_of;
 use super::{Reader, Steps};
-use crate::docx::fields::layout::{keyword, merge_format, Fields, Open, Part};
+use crate::docx::fields::layout::{keyword, merge_format, result_drawn, Fields, Open, Part};
 use crate::docx::fields::{field_mark, instruction_text, FieldMark};
 use crate::model::{Anchor, Bookmark, Field, InlineObject, Run, RunProps};
 use crate::value::{text, Text};
@@ -107,6 +107,7 @@ impl Reader<'_> {
                     result_properties: None,
                     result: String::new(),
                     cached: Vec::new(),
+                    shown: true,
                 });
             }
             FieldMark::Separate => {
@@ -114,6 +115,7 @@ impl Reader<'_> {
                 if let Some(top) = fields.stack.last_mut() {
                     top.part = Part::Result;
                     top.computed = computed;
+                    top.shown = computed || result_drawn(&top.instruction);
                 }
             }
             FieldMark::End => {
@@ -124,7 +126,7 @@ impl Reader<'_> {
                 } else {
                     fields.computes(&instruction)
                 };
-                let drawn = top.visible && fields.visible();
+                let drawn = top.visible && top.shown && fields.visible();
                 if drawn && !computed {
                     fields.note_cached(&instruction);
                 }
@@ -149,7 +151,7 @@ impl Reader<'_> {
         let outer_visible = fields
             .stack
             .split_last()
-            .is_some_and(|(_, rest)| rest.iter().all(|f| f.part == Part::Result && !f.computed));
+            .is_some_and(|(_, rest)| rest.iter().all(|f| f.part == Part::Result && !f.computed && f.shown));
         let props = self.run_props(cx.rpr);
         let Some(top) = fields.stack.last_mut() else { return };
         if top.computed && top.part == Part::Result && outer_visible && matches!(name, "t" | "delText") {
@@ -291,6 +293,10 @@ impl Reader<'_> {
         let here = steps.step(node);
         let mut inner_steps = Steps::new(&here);
         let inner: Vec<&Element> = children_in(node, Ns::W, "r").collect();
+        // A result Word does not draw (`result_drawn`): nothing of it is read.
+        if !fields.computes(instruction) && !result_drawn(instruction) {
+            return Vec::new();
+        }
         if fields.computes(instruction) {
             if !fields.visible() {
                 return Vec::new();
@@ -305,6 +311,7 @@ impl Reader<'_> {
                 result_properties: None,
                 result: String::new(),
                 cached: Vec::new(),
+                shown: true,
             };
             for run in &inner {
                 let props = self.run_props(w::R::new(run).properties().map(w::RPr::element));
