@@ -163,8 +163,12 @@ pub(crate) struct PlainLog {
 impl PlainLog {
     /// The log of a sheet whose `sheetData` is `data`: kept only where every row states its
     /// number on the grid.
+    /// A sheet without rows holds no cells: its area is known (none) from the start, so a new
+    /// sheet written is not measured again over every row it was given.
     pub(crate) fn of(data: &Element) -> PlainLog {
-        let numbered = data.child_elements().filter(|e| is_main(e, "row")).all(|row| {
+        let mut rows = data.child_elements().filter(|e| is_main(e, "row")).peekable();
+        let empty = rows.peek().is_none();
+        let numbered = rows.all(|row| {
             row.attribute(None, "r")
                 .and_then(py_int)
                 .is_some_and(|n| (1..=i64::from(MAX_ROW)).contains(&n))
@@ -173,7 +177,7 @@ impl PlainLog {
             cells: numbered.then(Vec::new),
             checked: HashSet::new(),
             numbered,
-            bounds: None,
+            bounds: empty.then_some(None),
             pending: HashSet::new(),
         }
     }
@@ -214,7 +218,7 @@ impl PlainLog {
         if let Some(cells) = self.cells.as_mut() {
             cells.push((cell, filled));
         }
-        if created {
+        if created && !self.pending.is_empty() {
             self.pending.remove(&cell);
         }
         self.bounds = match self.bounds {
@@ -293,6 +297,35 @@ impl SheetEdit {
         }
         log.checked.insert(cell.row);
         log.log(cell, filled, created, emptied);
+    }
+
+    /// Note the plain writes of a row made whole: each cell `made` (whether it is filled now,
+    /// and the cell as written, holding no formula) put in the row `row` as written. What
+    /// [`SheetEdit::note_plain`] of each cell in turn notes, the row's references read once.
+    pub(super) fn note_plain_row(&mut self, made: &[(Cell, bool, Arc<Element>)], row: &Element) {
+        let log = &mut self.plain;
+        let Some(&(first, _, _)) = made.first() else {
+            return;
+        };
+        if log.cells.is_none() {
+            return;
+        }
+        // (a cell made holds no formula: none is an array's)
+        let blanks_agree = made.iter().all(|(_, filled, written)| {
+            *filled
+                || !written
+                    .child_elements()
+                    .any(|e| is_main(e, "f") || is_main(e, "v") || is_main(e, "is"))
+        });
+        let row_referenced = log.checked.contains(&first.row) || referenced(row);
+        if !blanks_agree || !row_referenced {
+            log.drop_log();
+            return;
+        }
+        log.checked.insert(first.row);
+        for (cell, filled, _) in made {
+            log.log(*cell, *filled, true, false);
+        }
     }
 
     /// Note a cell moved `from` one place `to` another: the cell `moved` and the row it was

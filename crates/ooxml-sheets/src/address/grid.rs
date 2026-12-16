@@ -45,17 +45,36 @@ pub enum AddressError {
 /// # Errors
 /// [`AddressError::ColumnOutside`] for a number off the grid.
 pub fn column_letters(index: u32) -> Result<String, AddressError> {
+    let mut letters = String::with_capacity(3);
+    push_column_letters(&mut letters, index)?;
+    Ok(letters)
+}
+
+/// [`column_letters`] written at the end of `out` (a writer's cell reference, made in one
+/// buffer).
+///
+/// # Errors
+/// As [`column_letters`].
+pub(crate) fn push_column_letters(out: &mut String, index: u32) -> Result<(), AddressError> {
     if !(1..=MAX_COLUMN).contains(&index) {
         return Err(AddressError::ColumnOutside(index));
     }
-    let mut letters = Vec::new();
+    // at most three letters (XFD), last first
+    let mut letters = [0u8; 3];
+    let mut count = 0;
     let mut rest = index;
-    while rest > 0 {
+    while rest > 0 && count < letters.len() {
         let remainder = (rest - 1) % 26;
         rest = (rest - 1) / 26;
-        letters.push(char::from(b'A' + remainder as u8));
+        if let Some(slot) = letters.get_mut(count) {
+            *slot = b'A' + u8::try_from(remainder).unwrap_or(0);
+        }
+        count += 1;
     }
-    Ok(letters.into_iter().rev().collect())
+    for letter in letters.iter().take(count).rev() {
+        out.push(char::from(*letter));
+    }
+    Ok(())
 }
 
 /// `A` -> 1, `AA` -> 27, `XFD` -> 16384, case aside: one to three ASCII letters on the grid.

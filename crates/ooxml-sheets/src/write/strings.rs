@@ -13,6 +13,7 @@
 
 use super::nodes::{element, places, text_element, with_attr};
 use crate::items::{child, item_text};
+use foldhash::fast::RandomState;
 use ooxml_xml::{Element, Node};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -31,8 +32,9 @@ pub(crate) struct Strings {
     texts: Vec<String>,
     /// Whether each item is rich text (has runs).
     rich: Vec<bool>,
-    /// The first index of each plain text.
-    plain: HashMap<String, usize>,
+    /// The first index of each plain text (looked up for every text cell written: a fast
+    /// hash, seeded per process; never iterated in an order that shows).
+    plain: HashMap<String, usize, RandomState>,
     /// Each rich item's first index by its runs, built at the first rich text added.
     rich_index: Option<HashMap<Vec<u8>, usize>>,
     /// Whether an item was added.
@@ -49,7 +51,7 @@ impl Strings {
     pub(crate) fn new(part: String, root: Arc<Element>) -> Strings {
         let mut texts = Vec::new();
         let mut rich = Vec::new();
-        let mut plain = HashMap::new();
+        let mut plain = HashMap::default();
         for (_, item) in places(&root, "si") {
             let text = item_text(item);
             let runs = child(item, "r").is_some();
@@ -244,7 +246,7 @@ impl Strings {
             .unzip();
         self.texts = texts;
         self.rich = rich;
-        self.plain = HashMap::new();
+        self.plain = HashMap::default();
         self.rich_index = None;
         for (i, (text, rich)) in self.texts.iter().zip(&self.rich).enumerate() {
             if !rich {

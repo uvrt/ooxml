@@ -708,8 +708,10 @@ impl RowRun {
         let Some(sheet) = self.sheet.take() else {
             return Ok(0);
         };
-        let cells = std::mem::take(&mut self.cells);
-        writer.write_row(&sheet, self.row, &cells).map_err(sheets_error)
+        // (the run's cells cleared, not taken: the next row reuses their room)
+        let written = writer.write_row(&sheet, self.row, &self.cells).map_err(sheets_error);
+        self.cells.clear();
+        written
     }
 }
 
