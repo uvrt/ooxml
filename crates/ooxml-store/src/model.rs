@@ -32,6 +32,25 @@ pub trait DocModel: Clone + Send + Sync + 'static {
     /// `change` applies to.
     fn inverse(&self, change: &Self::Change) -> Result<Self::Change, Self::Error>;
 
+    /// `change` with what it draws where it is applied (an id taken from the document's
+    /// ledger) fixed to the values it draws on `self`, so that it draws nothing anew when
+    /// applied again. `self` is the version `change` applies to, as for
+    /// [`DocModel::inverse`].
+    ///
+    /// A step keeps its changes pinned, from the version its commit was made on: a scoped
+    /// undo that takes out an earlier step applies a later step's changes again to rebuild
+    /// its states, and the blocks the step made keep the ids it first drew.
+    ///
+    /// A pinned change never adds to the ledger again. Where it is applied again (a
+    /// rewritten state), the ledger is carried from the head ([`DocModel::carry`]), and the
+    /// head already holds every value drawn.
+    ///
+    /// The default returns `change` as it is: right for a model that draws nothing where a
+    /// change is applied.
+    fn pin(&self, change: &Self::Change) -> Result<Self::Change, Self::Error> {
+        Ok(change.clone())
+    }
+
     /// Whether `self` and `other` hold the same content under every key of `keys` (the
     /// whole document for [`KeySet::Everything`]). Versions share structure, so pointer
     /// equality answers most of it.

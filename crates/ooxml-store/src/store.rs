@@ -946,6 +946,10 @@ impl<D: DocModel> Store<D> {
         doc.settle();
         let version = Arc::new(before.succeed(seq, number, doc, &body.writes));
         self.head.store(Arc::clone(&version));
+        // the step keeps its changes pinned to what they drew here: a take-out of an earlier
+        // step applies them again and its blocks keep their ids ([`DocModel::pin`]); the
+        // journal keeps them as committed
+        let pinned = ChangeSet::pinned(before.doc().clone(), Arc::clone(&body.changes));
         let changes = ChangeSet::made(body.changes);
         let writes = body.writes.clone();
         let foreign = body.caller.foreign_name();
@@ -953,9 +957,10 @@ impl<D: DocModel> Store<D> {
         let step = Step {
             inverses: ChangeSet::inverse_of(before.doc().clone(), changes.clone()),
             made: Arc::clone(&version),
+            original: true,
             before,
             after: Arc::clone(&version),
-            changes: changes.clone(),
+            changes: pinned,
             reads: body.reads,
             writes: body.writes,
             merges: body.merges,
@@ -1246,7 +1251,7 @@ fn resolved_writes<D: DocModel>(doc: &D, mut writes: KeySet<D::Key>, created: &K
 }
 
 /// `changes` applied in order to `doc`, as a transaction of its own ([`DocModel::begin`]).
-fn replay<D: DocModel>(doc: &D, changes: &[D::Change]) -> Result<D, D::Error> {
+pub(crate) fn replay<D: DocModel>(doc: &D, changes: &[D::Change]) -> Result<D, D::Error> {
     let mut doc = doc.clone();
     doc.begin();
     for change in changes {

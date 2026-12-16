@@ -16,6 +16,7 @@ mod kept;
 mod merges;
 mod numbers;
 mod op_txn;
+mod pinned;
 mod predicate;
 mod rebase;
 mod refusals;
