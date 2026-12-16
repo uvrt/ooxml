@@ -14,6 +14,7 @@ use crate::catalogue::{Catalogue, Entry, Own};
 use crate::session::HostSession;
 use ooxml_session::READ_BATCH;
 use ooxml_tools::roles::RoleSet;
+use ooxml_tools::typed::{Read, Typed};
 use ooxml_tools::{Given, GivenCall, Refusal, ToolError, WayOut};
 use serde_json::{Map, Value};
 use std::sync::Arc;
@@ -78,6 +79,8 @@ pub(crate) struct Admitted<'c> {
     pub(crate) given: Arc<Given>,
     /// Its arguments taken as meant.
     pub(crate) arguments: Map<String, Value>,
+    /// Its typed field, taken apart from them ([`ooxml_tools::typed`]).
+    pub(crate) typed: Option<Typed>,
     /// What was read as what: the reply's first warnings.
     pub(crate) notes: Vec<String>,
     /// Whether it changes its document.
@@ -148,12 +151,31 @@ impl HostSession {
         Ok(Named { entry, given, notes })
     }
 
-    /// Steps 4 to 6: `named`'s `arguments` taken as meant, its own role, and in a
-    /// `read_batch`, that it only reads.
+    /// Steps 4 to 6 of `named`'s `arguments` as given: [`HostSession::admit_read`] of them read
+    /// for its tool (a typed field read apart: [`ooxml_tools::ToolSpec::read_value`]).
     pub(crate) fn admit_arguments<'c>(
         &'c self,
         named: Named<'c>,
         arguments: Value,
+        roles: RoleSet,
+        how: Admit,
+    ) -> Result<Admitted<'c>, Refused<'c>> {
+        // a batch's op is its tool and its arguments: what else it gives is not read
+        let arguments = match named.entry.own {
+            Some(Own::Batch | Own::ReadBatch) => ops_read(arguments),
+            _ => arguments,
+        };
+        let read = named.entry.spec.read_value(arguments);
+        self.admit_read(named, read, roles, how)
+    }
+
+    /// Steps 4 to 6: `named`'s arguments, as `read` for its tool, taken as meant (a refusal
+    /// worded by the walk over the call as given: `named.given`), its own role, and in a
+    /// `read_batch`, that it only reads.
+    pub(crate) fn admit_read<'c>(
+        &'c self,
+        named: Named<'c>,
+        read: Read,
         roles: RoleSet,
         how: Admit,
     ) -> Result<Admitted<'c>, Refused<'c>> {
@@ -169,12 +191,8 @@ impl HostSession {
             given: Arc::clone(&given),
             notes,
         };
-        // a batch's op is its tool and its arguments: what else it gives is not read
-        let arguments = match entry.own {
-            Some(Own::Batch | Own::ReadBatch) => ops_read(arguments),
-            _ => arguments,
-        };
-        let accepted = match entry.spec.accept(arguments) {
+        let as_given = || Value::Object(given.arguments().clone());
+        let accepted = match entry.spec.accept_read(read, &as_given) {
             Ok(accepted) => accepted,
             Err(error) => {
                 let error = how.at_arguments(self.reworded(entry, &given, error, roles));
@@ -182,7 +200,7 @@ impl HostSession {
             }
         };
         notes.extend(accepted.notes);
-        let arguments = accepted.arguments;
+        let (arguments, typed) = (accepted.arguments, accepted.typed);
         if let Err(error) = Catalogue::check_role(entry, Some(&arguments), roles, None, &given) {
             return Err(refused(how.at_arguments(error), notes));
         }
@@ -194,6 +212,7 @@ impl HostSession {
             entry,
             given,
             arguments,
+            typed,
             notes,
             changes,
         })

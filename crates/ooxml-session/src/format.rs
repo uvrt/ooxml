@@ -260,6 +260,9 @@ pub struct FormatRun<'a> {
     pub tool: &'a str,
     /// Its arguments, taken as meant and validated.
     pub arguments: &'a Map<String, Value>,
+    /// Its typed field, taken apart from them ([`ooxml_tools::typed`]): the host's
+    /// ([`CallContext::typed`]), or the session's own acceptance's.
+    pub typed: Option<&'a ooxml_tools::typed::Typed>,
     /// The document at the version the call reads.
     pub doc: &'a Opened,
     /// The name the call gives its document, which its reply names it by.

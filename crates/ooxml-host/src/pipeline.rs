@@ -24,10 +24,19 @@ use ooxml_session::{CallContext, CallRefs, DocId, RefOwner};
 use ooxml_store::Caller;
 use ooxml_tools::blobs::BlobList;
 use ooxml_tools::roles::RoleSet;
+use ooxml_tools::typed::{Read, Typed};
 use ooxml_tools::{Given, GivenCall, Holding, OpEffects, Outcome, PlaceKind, ScopedStep, ToolError, ToolResult};
 use serde_json::{Map, Value};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
+
+/// A call's arguments as the application gives them.
+enum Arguments {
+    /// A value.
+    Value(Value),
+    /// Their JSON text.
+    Text(String),
+}
 
 /// Why a call was not run at all: the application's mistake, never the model's.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,6 +70,9 @@ pub(crate) struct Going {
     given: Option<Arc<Given>>,
     /// Its arguments as given where they were no JSON object: their text, for its record.
     raw: Option<String>,
+    /// Its typed field, taken apart from its arguments ([`ooxml_tools::typed`]): handed to
+    /// its handler in its context.
+    pub(crate) typed: Option<Typed>,
     /// The versions it reads, where a batch pins them (each document at the version the
     /// batch's first op on it read); `None`: each document's head.
     pub(crate) pinned: Option<Vec<ooxml_session::Opened>>,
@@ -82,6 +94,7 @@ impl Going {
             taken: None,
             given: None,
             raw: None,
+            typed: None,
             pinned: None,
             lock: ooxml_session::LockSpent::default(),
             date: None,
@@ -109,6 +122,32 @@ impl HostSession {
         &self,
         name: &str,
         arguments: Value,
+        how: &CallAs,
+    ) -> Result<(ToolResult<Value>, CallRecord), NotRun> {
+        self.called(name, Arguments::Value(arguments), how)
+    }
+
+    /// [`HostSession::call_recorded`] of arguments given as JSON `text`, as a client sends
+    /// them (phase 5, A3e): a tool's typed field is read from the text straight into its
+    /// values ([`ooxml_tools::ToolSpec::read_text`]), the text kept as the call as given.
+    /// Text that is no JSON, or no JSON object, is the call [`HostSession::call`] makes of
+    /// it: its value, else the text as a string.
+    ///
+    /// # Errors
+    /// As [`HostSession::call`].
+    pub fn call_text(&self, name: &str, text: String, how: &CallAs) -> Result<(ToolResult<Value>, CallRecord), NotRun> {
+        if !text.trim_start().starts_with('{') {
+            let arguments = serde_json::from_str(&text).unwrap_or(Value::String(text));
+            return self.call_recorded(name, arguments, how);
+        }
+        self.called(name, Arguments::Text(text), how)
+    }
+
+    /// One call, its arguments as given.
+    fn called(
+        &self,
+        name: &str,
+        arguments: Arguments,
         how: &CallAs,
     ) -> Result<(ToolResult<Value>, CallRecord), NotRun> {
         let roles = self.narrowed(how.roles).map_err(NotRun::Roles)?;
@@ -145,37 +184,75 @@ impl HostSession {
     }
 
     /// The pipeline, its notes and what it named gathered in `going`.
-    fn go(&self, name: &str, arguments: Value, roles: RoleSet, how: &CallAs, going: &mut Going) -> ToolResult<Value> {
+    fn go(
+        &self,
+        name: &str,
+        arguments: Arguments,
+        roles: RoleSet,
+        how: &CallAs,
+        going: &mut Going,
+    ) -> ToolResult<Value> {
         // (the arguments as given, kept as their text: its refusals' way out, and the record's
         // where the call fails before they are taken)
-        if !arguments.is_object() {
-            going.raw = Some(arguments.to_string());
-        }
+        let (given, value) = match arguments {
+            Arguments::Value(value) => {
+                if !value.is_object() {
+                    going.raw = Some(value.to_string());
+                }
+                (Given::new(name, &value), Some(value))
+            }
+            Arguments::Text(text) => (Given::of_text(name, text), None),
+        };
         // 1.-3. the tool's name, its role (crate::admit)
-        let named = match self.admit_tool(Given::new(name, &arguments), roles, Admit::Call) {
+        let named = match self.admit_tool(given, roles, Admit::Call) {
             Ok(named) => named,
-            Err(refused) => return self.not_admitted(refused, going),
+            Err(refused) => {
+                // (a text that is no JSON object recorded as its value's text, as given)
+                if let (None, Some(text)) = (&value, refused.given.text()) {
+                    read_as_value(text, going);
+                }
+                return self.not_admitted(refused, going);
+            }
         };
         going.tool = named.entry.name().to_owned();
         going.given = Some(Arc::clone(&named.given));
+        // the arguments read for the tool: a text that is no JSON as the binding reads it,
+        // the text itself
+        let read = match value {
+            Some(value) => Read::Whole(value),
+            None => {
+                let text = named.given.text().unwrap_or_default();
+                match named.entry.spec.read_text(text) {
+                    Ok(read) => read,
+                    Err(_) => Read::Whole(read_as_value(text, going)),
+                }
+            }
+        };
         // a data tool takes its arguments as meant itself (its one acceptance)
         if named.entry.own == Some(Own::Data) {
             going.notes.extend(named.notes);
-            return self.run_data(named.entry.name(), arguments, going.date.as_deref(), roles);
+            return self.run_data(named.entry.name(), read.into_value(), going.date.as_deref(), roles);
         }
         // 4.-5. the one acceptance, the call's own role
+        let admitted = match read {
+            Read::Whole(value) => self.admit_arguments(named, value, roles, Admit::Call),
+            apart @ Read::Apart { .. } => self.admit_read(named, apart, roles, Admit::Call),
+        };
         let Admitted {
             entry,
             given,
             arguments,
+            typed,
             notes,
             ..
-        } = match self.admit_arguments(named, arguments, roles, Admit::Call) {
+        } = match admitted {
             Ok(admitted) => admitted,
             Err(refused) => return self.not_admitted(refused, going),
         };
         going.notes.extend(notes);
-        going.taken = Some(RecordedArguments::of(&arguments, self.host.settings.log_arguments));
+        let logged = self.host.settings.log_arguments;
+        going.taken = Some(RecordedArguments::of(&arguments, typed.as_ref(), logged));
+        going.typed = typed;
         let retry = &given;
         let caller = how.context.as_ref().filter(|c| !c.is_empty());
         match entry.own {
@@ -253,6 +330,7 @@ impl HostSession {
             Err(refused) => return ToolResult::failed(refused.error),
         };
         let mut context = self.context(caller, going.date.as_deref());
+        context.typed.clone_from(&going.typed);
         let arguments = with.hand(&mut context);
         let access = self.hand_datasets(&mut datasets, None, &mut context, retry);
         let answered = self
@@ -306,7 +384,12 @@ impl HostSession {
         let named_by_format = kind
             .and_then(|kind| self.host.formats.iter().find(|f| f.kind() == kind))
             .is_some_and(|format| format.refusal_names_document());
-        let served = changing && going.docs.len() == 1 && !keyed && !named_by_format && !holds_text(&arguments, "{{");
+        let served = changing
+            && going.docs.len() == 1
+            && !keyed
+            && !named_by_format
+            && !holds_text(&arguments, "{{")
+            && !going.typed.as_ref().is_some_and(|typed| typed.holds_text("{{"));
         let WithRefs {
             arguments,
             mut notes,
@@ -331,8 +414,7 @@ impl HostSession {
             return repeat;
         }
         // 9. the handler, by the document's format, on the version the call reads
-        let mut context = self.context(caller, going.date.as_deref());
-        self.pin(going, &mut context);
+        let mut context = self.run_context(caller, going);
         let arguments = with.hand(&mut context);
         let (mut result, made) = self.handler(entry, &doc, arguments, &mut context, &mut datasets, retry);
         crate::values::report_facts(&mut result, &context.values.written);
@@ -467,6 +549,15 @@ impl HostSession {
             result.doc = Some(doc.to_owned());
         }
         result
+    }
+
+    /// The context a format's tool runs with: the call's, its typed field handed over, the
+    /// documents it reads pinned.
+    fn run_context(&self, caller: Option<&Map<String, Value>>, going: &mut Going) -> CallContext {
+        let mut context = self.context(caller, going.date.as_deref());
+        context.typed = going.typed.take();
+        self.pin(going, &mut context);
+        context
     }
 
     /// In a batch that pins versions, each document the call names read at the version the
@@ -923,6 +1014,16 @@ fn kept_names(
         }
     }
     Ok(())
+}
+
+/// A call's text read as the binding read it before the host read text: its JSON value, or
+/// a text that is no JSON as a string; one that is no object recorded as its value's text.
+fn read_as_value(text: &str, going: &mut Going) -> Value {
+    let value = serde_json::from_str(text).unwrap_or_else(|_| Value::String(text.to_owned()));
+    if !value.is_object() {
+        going.raw = Some(value.to_string());
+    }
+    value
 }
 
 #[cfg(test)]

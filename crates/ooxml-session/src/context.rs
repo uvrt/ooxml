@@ -101,6 +101,10 @@ pub struct CallContext {
     /// the format of the document it is in (`merge_sources`), for a reply or a record saying
     /// where values came from; `None`: as they are.
     pub sources_merge: Option<Arc<dyn ooxml_tools::sources::SourceMerge + Send + Sync>>,
+    /// The call's typed field, taken by the host apart from its arguments
+    /// ([`ooxml_tools::typed`]): the one carrier of it from the acceptance to the tool, which
+    /// reads it through its arguments' `from_taken`; `None`: the call has none.
+    pub typed: Option<ooxml_tools::typed::Typed>,
 }
 
 /// What a host hands a call for its document's format beside the rest of its context

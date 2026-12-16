@@ -577,6 +577,7 @@ impl FormatDoc for Word {
             cancel: run.cancel,
             format: &call,
             effects: &mut effects,
+            typed: run.typed,
         };
         // what its edits made is the call's even where the handler panics after them
         let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tool.run(run.arguments, &mut env)));

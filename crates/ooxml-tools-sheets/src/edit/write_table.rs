@@ -21,7 +21,7 @@
 
 use super::set_cells::{calculation, number_of, over_cells, Given, Target, Writes};
 use super::{edit_error, read_again, write_error, BookEdit, Head, Prepared};
-use crate::args::XlsxWriteTable;
+use crate::args::{CellIn, Field, Member, TableRows, XlsxWriteTable};
 use crate::call::BookCall;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::pystr::casefold;
@@ -70,11 +70,8 @@ pub(super) fn write_table(args: &XlsxWriteTable, call: &BookCall<'_>, by_block: 
 fn run(args: &XlsxWriteTable, call: &BookCall<'_>, by_block: bool) -> Result<ToolResult<Value>, ToolError> {
     let mut notes = Vec::new();
     let (rows, headers) = match args.from_.as_deref().filter(|f| !f.is_empty()) {
-        Some(source) => from::dataset_rows(call, source, args.headers.as_deref(), &mut notes)?,
-        None => (
-            rows_of(call.arguments.get("rows"))?,
-            args.headers.clone().unwrap_or_default(),
-        ),
+        Some(source) => from::dataset_rows(call, source, args, &mut notes)?,
+        None => (rows_of(args.rows.as_deref())?, args.headers.clone().unwrap_or_default()),
     };
     let at = args.at.trim_matches(py_space);
     let count = rows.iter().map(Vec::len).sum::<usize>() + headers.len();
@@ -129,18 +126,17 @@ fn run(args: &XlsxWriteTable, call: &BookCall<'_>, by_block: bool) -> Result<Too
     Ok(ToolResult::done(done))
 }
 
-/// The rows' cells as given (0.1's `_cell` and `_row`'s `""`): each one value, `None` a
-/// blank; read from the arguments as they are, one pass, no item made per cell.
-pub(super) fn rows_of(given: Option<&Value>) -> Result<Vec<Vec<Option<Given>>>, ToolError> {
-    let Some(rows) = given.and_then(Value::as_array) else {
+/// The rows' cells as taken (0.1's `_cell` and `_row`'s `""`): each one value, `None` a
+/// blank.
+pub(super) fn rows_of(given: Option<&TableRows>) -> Result<Vec<Vec<Option<Given>>>, ToolError> {
+    let Some(rows) = given else {
         return Ok(Vec::new());
     };
-    let mut out = Vec::with_capacity(rows.len());
-    for (r, row) in rows.iter().enumerate() {
-        let cells = row.as_array().map_or(&[][..], Vec::as_slice);
-        let mut values = Vec::with_capacity(cells.len());
-        for (c, item) in cells.iter().enumerate() {
-            values.push(cell_of(item).map_err(|error| error.at(format!("rows[{r}][{c}]")))?);
+    let mut out = Vec::with_capacity(rows.rows().len());
+    for (r, row) in rows.rows().iter().enumerate() {
+        let mut values = Vec::with_capacity(row.len());
+        for (c, cell) in row.iter().enumerate() {
+            values.push(cell_of(cell).map_err(|error| error.at(format!("rows[{r}][{c}]")))?);
         }
         out.push(values);
     }
@@ -148,20 +144,13 @@ pub(super) fn rows_of(given: Option<&Value>) -> Result<Vec<Vec<Option<Given>>>, 
 }
 
 /// One cell's value (0.1's `_cell`): none given, or `blank`, is a blank.
-fn cell_of(item: &Value) -> Result<Option<Given>, ToolError> {
-    let fields = || WayOut::names(VALUE_FIELDS).unwrap_or_else(|| WayOut::one(Value::from("text")));
-    let Some(map) = item.as_object() else {
-        return Err(ToolError::refusal(
-            Refusal::InvalidArguments,
-            format!("a cell is an object with one of {}", VALUE_FIELDS.join(", ")),
-            fields(),
-        ));
-    };
+fn cell_of(cell: &CellIn) -> Result<Option<Given>, ToolError> {
+    // the members that count, in 0.1's order of names (`blank: false` is none)
     let mut given = VALUE_FIELDS.iter().filter_map(|name| {
-        let value = map.get(*name).filter(|v| !v.is_null())?;
-        (!(*name == "blank" && *value == Value::Bool(false))).then_some((*name, value))
+        let (field, member) = cell.members().iter().find(|(field, _)| field.name() == *name)?;
+        (!(*field == Field::Blank && *member == Member::Bool(false))).then_some((*field, member))
     });
-    let Some((name, value)) = given.next() else {
+    let Some((field, member)) = given.next() else {
         return Ok(None);
     };
     let others = given.count();
@@ -169,19 +158,18 @@ fn cell_of(item: &Value) -> Result<Option<Given>, ToolError> {
         return Err(ToolError::refusal(
             Refusal::InvalidArguments,
             format!("give one of {} ({} given)", VALUE_FIELDS.join(", "), others + 1),
-            fields(),
+            WayOut::names(VALUE_FIELDS).unwrap_or_else(|| WayOut::one(Value::from("text"))),
         ));
     }
-    let text = || value.as_str().unwrap_or_default().to_owned();
-    Ok(match name {
-        "blank" => None,
-        "text" if value.as_str() == Some("") => None,
-        "text" => Some(Given::Text(text())),
-        "number" => Some(number_of(value)),
-        "bool" => Some(Given::Bool(value.as_bool().unwrap_or(false))),
-        "date" => Some(Given::Date(text(), None)),
-        "formula" => Some(Given::Formula(text())),
-        _ => Some(Given::Markdown(text())),
+    Ok(match (field, member) {
+        (Field::Blank, _) => None,
+        (Field::Text, Member::Str(t)) if t.is_empty() => None,
+        (Field::Date, Member::Str(t)) => Some(Given::Date(t.to_string(), None)),
+        (Field::Formula, Member::Str(t)) => Some(Given::Formula(t.to_string())),
+        (Field::Markdown, Member::Str(t)) => Some(Given::Markdown(t.to_string())),
+        (_, Member::Str(t)) => Some(Given::Text(t.to_string())),
+        (_, Member::Number(n)) => Some(number_of(&Value::Number(n.clone()))),
+        (_, Member::Bool(b)) => Some(Given::Bool(*b)),
     })
 }
 

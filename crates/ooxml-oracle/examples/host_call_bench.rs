@@ -103,11 +103,10 @@ fn session(cells_per_write: usize) -> HostSession {
     host.session(SessionConfig::default(), context)
 }
 
-/// One call as the binding makes it: the arguments read from their text, the reply and the
-/// record written as text; the reply's envelope back, refused calls stopping the bench.
+/// One call as the binding makes it: the arguments given as their text (read by the host), the
+/// reply and the record written as text; the reply's envelope back, refused calls stopping the bench.
 fn call(s: &HostSession, tool: &str, arguments: &str) -> Value {
-    let given = serde_json::from_str(arguments).unwrap_or(Value::String(arguments.to_owned()));
-    let (result, record) = s.call_recorded(tool, given, &CallAs::default()).unwrap();
+    let (result, record) = s.call_text(tool, arguments.to_owned(), &CallAs::default()).unwrap();
     let text = serde_json::to_string(&Value::Object(result.to_json())).unwrap();
     let _ = serde_json::to_string(&record.shape).unwrap();
     let _ = serde_json::to_string(&Value::from(result.app.touched.clone())).unwrap();

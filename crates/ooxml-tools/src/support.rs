@@ -27,7 +27,10 @@ impl Field {
             name: name.to_owned(),
             schema: T::schema(),
             required: !T::OPTIONAL,
-            intent: crate::schema::Intent::default(),
+            intent: crate::schema::Intent {
+                typed: T::typed_reader(),
+                ..crate::schema::Intent::default()
+            },
         };
         Self {
             property,
@@ -329,6 +332,23 @@ fn innermost(schema: &mut Schema) -> &mut Schema {
 /// [`ArgError`] when it is not an object.
 pub fn object<'a>(value: &'a Value, at: ArgPath<'_>) -> Result<&'a Map<String, Value>, ArgError> {
     value.as_object().ok_or_else(|| ArgError::new(at, "an object"))
+}
+
+/// The field `name` of a call's arguments taken, read as `T`: from the typed field read apart
+/// where it is that one ([`crate::typed::Typed`]), else as [`field`] reads it.
+///
+/// # Errors
+/// [`ArgError`] when it does not read as `T`.
+pub fn field_taken<T: ArgType>(
+    map: &Map<String, Value>,
+    typed: Option<&crate::typed::Typed>,
+    name: &str,
+    at: ArgPath<'_>,
+) -> Result<T, ArgError> {
+    match typed {
+        Some(typed) if typed.name() == name => T::from_typed(typed, at.name(name)),
+        _ => field(map, name, at),
+    }
 }
 
 /// The field `name` of a validated object, read as `T` (absent: `T`'s absent value).

@@ -77,6 +77,38 @@ pub trait ArgType: Sized {
         Self::from_arg_at(&Value::Object(map.clone()), at)
     }
 
+    /// A call's arguments taken (`map`, and the typed field read apart, if any) read as this
+    /// type: a derived struct reads a typed field of its own from `typed`
+    /// ([`crate::support::field_taken`]); any other type, `map` alone.
+    ///
+    /// # Errors
+    /// [`ArgError`] when the arguments do not have the type's shape.
+    fn from_taken(
+        map: &Map<String, Value>,
+        typed: Option<&crate::typed::Typed>,
+        at: ArgPath<'_>,
+    ) -> Result<Self, ArgError> {
+        match typed {
+            Some(typed) => Err(ArgError::new(at.name(typed.name()), "no typed field")),
+            None => Self::from_object(map, at),
+        }
+    }
+
+    /// The reader of a typed field of this type ([`crate::typed::TypedField`]); `None`:
+    /// read from the arguments' `Value`.
+    #[must_use]
+    fn typed_reader() -> Option<crate::typed::TypedReader> {
+        None
+    }
+
+    /// The value read from a call's typed field ([`crate::typed::TypedField`] only).
+    ///
+    /// # Errors
+    /// [`ArgError`] for any other type.
+    fn from_typed(_typed: &crate::typed::Typed, at: ArgPath<'_>) -> Result<Self, ArgError> {
+        Err(ArgError::new(at, "a value of the arguments, not a typed field"))
+    }
+
     /// The problems of attributes that do not fit their fields, in this type and the
     /// types it holds (a derived struct's; none for the others).
     #[must_use]
@@ -127,9 +159,10 @@ pub trait ToolArgs: ArgType {
         let Accepted {
             mut arguments,
             mut notes,
+            typed,
         } = spec.accept(arguments)?;
         notes.extend(spec.ignored_for(kind, &mut arguments));
-        let read = Self::from_object(&arguments, ArgPath::ROOT)
+        let read = Self::from_taken(&arguments, typed.as_ref(), ArgPath::ROOT)
             .map_err(|e| ToolError::internal(e.to_string(), &format!("{}:arguments", spec.name)))?;
         Ok((read, notes))
     }
@@ -246,6 +279,14 @@ impl<T: ArgType> ArgType for Option<T> {
             return Ok(None);
         }
         T::from_arg_at(value, at).map(Some)
+    }
+
+    fn typed_reader() -> Option<crate::typed::TypedReader> {
+        T::typed_reader()
+    }
+
+    fn from_typed(typed: &crate::typed::Typed, at: ArgPath<'_>) -> Result<Self, ArgError> {
+        T::from_typed(typed, at).map(Some)
     }
 
     fn absent(_at: ArgPath<'_>) -> Result<Self, ArgError> {

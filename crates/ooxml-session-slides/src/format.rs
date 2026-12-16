@@ -483,6 +483,7 @@ impl FormatDoc for SlidesDoc {
             cancel: run.cancel,
             format: &call,
             effects: &mut effects,
+            typed: run.typed,
         };
         let mut result = tool.run(run.arguments, &mut env);
         effects.give_to(&mut result);

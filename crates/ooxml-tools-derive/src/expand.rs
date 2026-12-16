@@ -39,7 +39,7 @@ pub fn tool_args(input: &DeriveInput) -> syn::Result<TokenStream> {
             chain = modify(chain, modifier)?;
         }
         made.push(quote! { #chain.build() });
-        readers.push(quote! { #name: ::ooxml_tools::support::field::<#ty>(map, #written, at)? });
+        readers.push(quote! { #name: ::ooxml_tools::support::field_taken::<#ty>(map, typed, #written, at)? });
         nested.push(quote! { <#ty as ::ooxml_tools::ArgType>::definition_problems() });
     }
     let tool = match tool_attrs(&input.attrs)? {
@@ -72,6 +72,14 @@ pub fn tool_args(input: &DeriveInput) -> syn::Result<TokenStream> {
 
             fn from_object(
                 map: &::ooxml_tools::serde_json::Map<::std::string::String, ::ooxml_tools::serde_json::Value>,
+                at: ::ooxml_tools::ArgPath<'_>,
+            ) -> ::std::result::Result<Self, ::ooxml_tools::ArgError> {
+                <Self as ::ooxml_tools::ArgType>::from_taken(map, ::std::option::Option::None, at)
+            }
+
+            fn from_taken(
+                map: &::ooxml_tools::serde_json::Map<::std::string::String, ::ooxml_tools::serde_json::Value>,
+                typed: ::std::option::Option<&::ooxml_tools::typed::Typed>,
                 at: ::ooxml_tools::ArgPath<'_>,
             ) -> ::std::result::Result<Self, ::ooxml_tools::ArgError> {
                 ::std::result::Result::Ok(Self { #(#readers),* })

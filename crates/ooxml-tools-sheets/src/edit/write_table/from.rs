@@ -6,11 +6,11 @@
 //!
 //! Must not: name a value in a refusal or a note.
 
+use crate::args::XlsxWriteTable;
 use crate::edit::set_cells::Given;
 use crate::BookCall;
 use ooxml_tools::sources::{Cell, Clock, Day};
 use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};
-use serde_json::Value;
 
 /// Rows of values as given, `None` a blank.
 type Rows = Vec<Vec<Option<Given>>>;
@@ -29,17 +29,27 @@ const EXACT: u64 = 1 << 53;
 pub(super) fn dataset_rows(
     call: &BookCall<'_>,
     source: &str,
-    headers: Option<&[String]>,
+    args: &XlsxWriteTable,
     notes: &mut Vec<String>,
 ) -> Result<(Rows, Vec<String>), ToolError> {
-    let rows_given = call
-        .arguments
-        .get("rows")
-        .and_then(Value::as_array)
-        .is_some_and(|rows| !rows.is_empty());
+    let headers = args.headers.as_deref();
+    let rows_given = args.rows.as_ref().is_some_and(|rows| !rows.rows().is_empty());
     if rows_given {
+        // the call without rows (its arguments: the rows are read apart from them), its last
+        // argument in the place rows held, as the way out has always given it
         let mut arguments = call.arguments.clone();
-        arguments.remove("rows");
+        let place = arguments
+            .keys()
+            .take_while(|k| ["doc", "at", "headers"].contains(&k.as_str()))
+            .count();
+        let last = arguments
+            .keys()
+            .next_back()
+            .filter(|_| place + 1 < arguments.len())
+            .cloned();
+        if let Some((key, value)) = last.and_then(|key| arguments.shift_remove_entry(&key)) {
+            arguments.shift_insert(place, key, value);
+        }
         return Err(ToolError::refusal(
             Refusal::InvalidArguments,
             "give rows or from, not both",

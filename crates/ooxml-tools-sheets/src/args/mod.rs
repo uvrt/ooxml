@@ -11,6 +11,7 @@ mod read;
 mod record_values;
 mod rows_columns;
 mod set_cells;
+mod table_rows;
 mod trace;
 mod validate_data;
 mod write_table;
@@ -30,8 +31,9 @@ pub use read::XlsxRead;
 pub use record_values::{RecordValuesType, RecordValuesValues, XlsxRecordValues};
 pub use rows_columns::{RowsColumnsAction, XlsxRowsColumns};
 pub use set_cells::{SetCellsCells, SetCellsComment, SetCellsExpect, XlsxSetCells};
+pub use table_rows::{CellIn, Field, Member, TableRows};
 pub use trace::XlsxTrace;
 pub use validate_data::{
     ValidateDataCase, ValidateDataColumns, ValidateDataSchema, ValidateDataTables, ValidateDataType, XlsxValidateData,
 };
-pub use write_table::{Rows, WriteTableRows, XlsxWriteTable};
+pub use write_table::{WriteTableRows, XlsxWriteTable};

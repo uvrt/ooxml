@@ -141,6 +141,9 @@ pub struct CallEnv<'a> {
     pub format: &'a dyn FormatCall,
     /// What the call leaves for the host to apply once its change is published.
     pub effects: &'a mut OpEffects,
+    /// The call's typed field, read apart from its arguments ([`crate::typed`]): its tool's
+    /// arguments read it through `from_taken`.
+    pub typed: Option<&'a crate::typed::Typed>,
 }
 
 /// A tool as a host dispatches it, its format's types erased.
@@ -153,9 +156,14 @@ pub trait Tool: Send + Sync {
     fn run(&self, arguments: &Map<String, Value>, env: &mut CallEnv<'_>) -> ToolResult<Value>;
 }
 
-/// `arguments` read as `T` (already taken as meant: a failure is a fault in the contract).
-fn typed<T: ToolArgs>(spec: &ToolSpec, arguments: &Map<String, Value>) -> Result<T, ToolError> {
-    T::from_object(arguments, crate::ArgPath::ROOT)
+/// `arguments` and the typed field read as `T` (already taken as meant: a failure is a
+/// fault in the contract).
+fn typed<T: ToolArgs>(
+    spec: &ToolSpec,
+    arguments: &Map<String, Value>,
+    typed: Option<&crate::typed::Typed>,
+) -> Result<T, ToolError> {
+    T::from_taken(arguments, typed, crate::ArgPath::ROOT)
         .map_err(|e| ToolError::internal(e.to_string(), &format!("{}:arguments", spec.name)))
 }
 
@@ -194,7 +202,7 @@ impl<F: FormatTypes, T: ToolArgs + Send + Sync + 'static> Tool for ReadHandler<F
     }
 
     fn run(&self, arguments: &Map<String, Value>, env: &mut CallEnv<'_>) -> ToolResult<Value> {
-        let args: T = match typed(&self.spec, arguments) {
+        let args: T = match typed(&self.spec, arguments, env.typed) {
             Ok(args) => args,
             Err(error) => return ToolResult::failed(error),
         };
@@ -251,7 +259,7 @@ impl<F: FormatTypes, T: ToolArgs + Send + Sync + 'static> Tool for EditHandler<F
     }
 
     fn run(&self, arguments: &Map<String, Value>, env: &mut CallEnv<'_>) -> ToolResult<Value> {
-        let args: T = match typed(&self.spec, arguments) {
+        let args: T = match typed(&self.spec, arguments, env.typed) {
             Ok(args) => args,
             Err(error) => return ToolResult::failed(error),
         };
@@ -291,7 +299,7 @@ impl<F: FormatTypes, T: ToolArgs + ReadsWhen + Send + Sync + 'static> Tool for R
     }
 
     fn run(&self, arguments: &Map<String, Value>, env: &mut CallEnv<'_>) -> ToolResult<Value> {
-        let args: T = match typed(&self.spec, arguments) {
+        let args: T = match typed(&self.spec, arguments, env.typed) {
             Ok(args) => args,
             Err(error) => return ToolResult::failed(error),
         };

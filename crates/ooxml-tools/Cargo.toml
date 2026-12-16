@@ -13,6 +13,7 @@ ooxml-xml.workspace = true
 ooxml-numfmt.workspace = true
 ooxml-tools-derive.workspace = true
 fancy-regex.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 unicode-normalization.workspace = true

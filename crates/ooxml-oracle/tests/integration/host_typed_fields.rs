@@ -61,8 +61,10 @@ impl Cancel for Never {
 
 /// A host of workbooks that logs each call's arguments, with one new workbook `d1`.
 fn session() -> HostSession {
-    let mut settings = HostSettings::default();
-    settings.log_arguments = true;
+    let settings = HostSettings {
+        log_arguments: true,
+        ..HostSettings::default()
+    };
     let host = Arc::new(
         HostBuilder::new(settings)
             .workbook(ooxml_session_sheets::SheetsFormat::default())
@@ -78,7 +80,9 @@ fn session() -> HostSession {
         locale: Locale::default(),
     };
     let s = host.session(SessionConfig::default(), context);
-    let made = s.call("new_document", json!({"kind": "xlsx"}), &CallAs::default()).unwrap();
+    let made = s
+        .call("new_document", json!({"kind": "xlsx"}), &CallAs::default())
+        .unwrap();
     assert!(!made.is_error());
     assert_eq!(made.doc.as_deref(), Some("d1"));
     s
@@ -87,60 +91,186 @@ fn session() -> HostSession {
 /// The made-up calls: `(tool, arguments as text)`; `D` is the workbook.
 const CASES: &[(&str, &str)] = &[
     // write_table: written
-    ("xlsx_write_table", r#"{"doc": "d1", "at": "Sheet1!A1", "headers": ["id", "name", "when"], "rows": [[{"number": 1}, {"text": "Lamp"}, {"date": "2026-01-05"}], [{"number": 2.5}, {"text": "Fan"}, {"bool": true}], [{}, {"blank": true}, {"formula": "=A2+1"}]]}"#),
-    ("xlsx_write_table", r#"{"rows":[[{"text":"b"},{"number":-0.0},{"number":1e300}],[{"number":9007199254740993}]],"at":"Sheet1!C3","doc":"d1"}"#),
-    ("xlsx_write_table", r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"text":null,"number":3},{"blank":false,"text":"x"},{"markdown":"**b**"}],[{"text":""},{"number":0.1},{"number":-17}]]}"#),
-    ("xlsx_write_table", r#"{"doc":"d1","at":"Sheet1!A1","rows":"[[{\"text\":\"from a string\"},{\"number\":4}]]"}"#),
-    ("xlsx_write_table", r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"text":"first"}]],"rows":[[{"text":"second"}]]}"#),
-    ("xlsx_write_table", r#"{"doc":"d1","at":"Sheet1!A1","table":true,"name":"Orders","headers":["a","b"],"rows":[]}"#),
-    ("xlsx_write_table", r#"{"doc":"d1","at":"Sheet1!A1","headers":["a"],"rows":null}"#),
-    ("xlsx_write_table", r#"{"doc":"d1","at":"Sheet1!A1","headers":["a"],"rows":[[{"text":"xé\n\"q\""}],[{"number":1.0E2}]],"overwrite":true}"#),
+    (
+        "xlsx_write_table",
+        r#"{"doc": "d1", "at": "Sheet1!A1", "headers": ["id", "name", "when"], "rows": [[{"number": 1}, {"text": "Lamp"}, {"date": "2026-01-05"}], [{"number": 2.5}, {"text": "Fan"}, {"bool": true}], [{}, {"blank": true}, {"formula": "=A2+1"}]]}"#,
+    ),
+    (
+        "xlsx_write_table",
+        r#"{"rows":[[{"text":"b"},{"number":-0.0},{"number":1e300}],[{"number":9007199254740993}]],"at":"Sheet1!C3","doc":"d1"}"#,
+    ),
+    (
+        "xlsx_write_table",
+        r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"text":null,"number":3},{"blank":false,"text":"x"},{"markdown":"**b**"}],[{"text":""},{"number":0.1},{"number":-17}]]}"#,
+    ),
+    (
+        "xlsx_write_table",
+        r#"{"doc":"d1","at":"Sheet1!A1","rows":"[[{\"text\":\"from a string\"},{\"number\":4}]]"}"#,
+    ),
+    (
+        "xlsx_write_table",
+        r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"text":"first"}]],"rows":[[{"text":"second"}]]}"#,
+    ),
+    (
+        "xlsx_write_table",
+        r#"{"doc":"d1","at":"Sheet1!A1","table":true,"name":"Orders","headers":["a","b"],"rows":[]}"#,
+    ),
+    (
+        "xlsx_write_table",
+        r#"{"doc":"d1","at":"Sheet1!A1","headers":["a"],"rows":null}"#,
+    ),
+    (
+        "xlsx_write_table",
+        r#"{"doc":"d1","at":"Sheet1!A1","headers":["a"],"rows":[[{"text":"xé\n\"q\""}],[{"number":1.0E2}]],"overwrite":true}"#,
+    ),
     // write_table: refused at or inside rows
     ("xlsx_write_table", r#"{"doc":"d1","at":"Sheet1!A1","rows":{"a":1}}"#),
-    ("xlsx_write_table", r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"text":"a"}],"row"]}"#),
-    ("xlsx_write_table", r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"text":"a"},5]]}"#),
-    ("xlsx_write_table", r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"text":"a"}],[{"txt":"b"}]]}"#),
-    ("xlsx_write_table", r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"text":"a","overwrite":true}]]}"#),
-    ("xlsx_write_table", r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"text":5}]]}"#),
-    ("xlsx_write_table", r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"number":"5"}]]}"#),
-    ("xlsx_write_table", r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"bool":"yes"}]]}"#),
-    ("xlsx_write_table", r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"text":["a"]}]]}"#),
-    ("xlsx_write_table", r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"text":"a","number":1}]]}"#),
-    ("xlsx_write_table", r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"blank":true,"text":"a"}]]}"#),
-    ("xlsx_write_table", r#"{"doc":"d1","at":"Sheet1!A1","rows":"[[{\"text\":\"a\"}"}"#),
-    ("xlsx_write_table", "{\"doc\":\"d1\",\"at\":\"Sheet1!A1\",\"rows\":\"[[{\\\"text\\\":\\\"a\u{b}b\\\"}]]\"}"),
+    (
+        "xlsx_write_table",
+        r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"text":"a"}],"row"]}"#,
+    ),
+    (
+        "xlsx_write_table",
+        r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"text":"a"},5]]}"#,
+    ),
+    (
+        "xlsx_write_table",
+        r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"text":"a"}],[{"txt":"b"}]]}"#,
+    ),
+    (
+        "xlsx_write_table",
+        r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"text":"a","overwrite":true}]]}"#,
+    ),
+    (
+        "xlsx_write_table",
+        r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"text":5}]]}"#,
+    ),
+    (
+        "xlsx_write_table",
+        r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"number":"5"}]]}"#,
+    ),
+    (
+        "xlsx_write_table",
+        r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"bool":"yes"}]]}"#,
+    ),
+    (
+        "xlsx_write_table",
+        r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"text":["a"]}]]}"#,
+    ),
+    (
+        "xlsx_write_table",
+        r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"text":"a","number":1}]]}"#,
+    ),
+    (
+        "xlsx_write_table",
+        r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"blank":true,"text":"a"}]]}"#,
+    ),
+    (
+        "xlsx_write_table",
+        r#"{"doc":"d1","at":"Sheet1!A1","rows":"[[{\"text\":\"a\"}"}"#,
+    ),
+    (
+        "xlsx_write_table",
+        "{\"doc\":\"d1\",\"at\":\"Sheet1!A1\",\"rows\":\"[[{\\\"text\\\":\\\"a\u{b}b\\\"}]]\"}",
+    ),
     ("xlsx_write_table", r#"{"doc":"d1","at":"Sheet1!A1","rows":"not rows"}"#),
     ("xlsx_write_table", r#"{"doc":"d1","rows":[[{"text":"a"}]]}"#),
-    ("xlsx_write_table", r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"text":"a"}]],"colour":"red"}"#),
-    ("xlsx_write_table", r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"text":"a"}]],"from":"d:nothing"}"#),
-    ("xlsx_write_table", r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"number":9007199254740993}]]}"#),
-    ("xlsx_write_table", r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"date":"5 May"}]]}"#),
-    ("xlsx_write_table", r#"{"doc":"d9","at":"Sheet1!A1","rows":[[{"text":"{{d:x/1/a}}"}]]}"#),
-    ("xlsx_write_table", r#"{"doc":"d1","at":"Nowhere!A1","rows":[[{"text":"{{d:x/1/a}}"}]]}"#),
-    ("xlsx_write_table", r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"text":"a"}]],}"#),
-    ("xlsx_write_table", r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"text":"a"}]]} trailing"#),
+    (
+        "xlsx_write_table",
+        r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"text":"a"}]],"colour":"red"}"#,
+    ),
+    (
+        "xlsx_write_table",
+        r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"text":"a"}]],"from":"d:nothing"}"#,
+    ),
+    (
+        "xlsx_write_table",
+        r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"number":9007199254740993}]]}"#,
+    ),
+    (
+        "xlsx_write_table",
+        r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"date":"5 May"}]]}"#,
+    ),
+    (
+        "xlsx_write_table",
+        r#"{"doc":"d9","at":"Sheet1!A1","rows":[[{"text":"{{d:x/1/a}}"}]]}"#,
+    ),
+    (
+        "xlsx_write_table",
+        r#"{"doc":"d1","at":"Nowhere!A1","rows":[[{"text":"{{d:x/1/a}}"}]]}"#,
+    ),
+    (
+        "xlsx_write_table",
+        r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"text":"a"}]],}"#,
+    ),
+    (
+        "xlsx_write_table",
+        r#"{"doc":"d1","at":"Sheet1!A1","rows":[[{"text":"a"}]]} trailing"#,
+    ),
     ("xlsx_write_table", "not json at all"),
-    ("xlsx_write_table", r#""{\"doc\":\"d1\",\"at\":\"Sheet1!A1\",\"rows\":[[{\"text\":\"inner\"}]]}""#),
+    (
+        "xlsx_write_table",
+        r#""{\"doc\":\"d1\",\"at\":\"Sheet1!A1\",\"rows\":[[{\"text\":\"inner\"}]]}""#,
+    ),
     ("xlsx_write_table", r#"[1, 2]"#),
     ("xlsx_write_table", ""),
     // set_cells: written
-    ("xlsx_set_cells", r#"{"doc": "d1", "cells": [{"address": "Sheet1!A1", "text": "Lamp"}, {"address": "Sheet1!B1", "number": 3}, {"address": "Sheet1!C1", "date": "2026-02-01", "format": "yyyy-mm-dd"}, {"address": "Sheet1!D1", "formula": "=B1*2"}, {"address": "Sheet1!E1", "bool": false}]}"#),
-    ("xlsx_set_cells", r#"{"cells":[{"text":"x","address":"Sheet1!A2","comment":{"text":"checked","author":"Ann"}},{"address":"Sheet1!B2","number":2.5,"expect":"empty"},{"address":"Sheet1!C2","markdown":"*i*","text":null}],"doc":"d1","replace_formulas":true}"#),
-    ("xlsx_set_cells", r#"{"doc":"d1","cells":[{"address":"Sheet1!A3","number":9007199254740993},{"address":"Sheet1!B3","blank":true}]}"#),
+    (
+        "xlsx_set_cells",
+        r#"{"doc": "d1", "cells": [{"address": "Sheet1!A1", "text": "Lamp"}, {"address": "Sheet1!B1", "number": 3}, {"address": "Sheet1!C1", "date": "2026-02-01", "format": "yyyy-mm-dd"}, {"address": "Sheet1!D1", "formula": "=B1*2"}, {"address": "Sheet1!E1", "bool": false}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"cells":[{"text":"x","address":"Sheet1!A2","comment":{"text":"checked","author":"Ann"}},{"address":"Sheet1!B2","number":2.5,"expect":"empty"},{"address":"Sheet1!C2","markdown":"*i*","text":null}],"doc":"d1","replace_formulas":true}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A3","number":9007199254740993},{"address":"Sheet1!B3","blank":true}]}"#,
+    ),
     // set_cells: refused
     ("xlsx_set_cells", r#"{"doc":"d1","cells":[]}"#),
     ("xlsx_set_cells", r#"{"doc":"d1"}"#),
     ("xlsx_set_cells", r#"{"doc":"d1","cells":[{"text":"a"}]}"#),
-    ("xlsx_set_cells", r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","value":"a"}]}"#),
-    ("xlsx_set_cells", r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"a","revision":3}]}"#),
-    ("xlsx_set_cells", r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","expect":"Texts"}]}"#),
-    ("xlsx_set_cells", r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","row":2.5}]}"#),
-    ("xlsx_set_cells", r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","row":2.0,"text":"t"}]}"#),
-    ("xlsx_set_cells", r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","comment":{"txt":"a"}}]}"#),
-    ("xlsx_set_cells", r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"a","number":2}]}"#),
-    ("xlsx_set_cells", r#"{"doc":"d1","cells":{"address":"Sheet1!A1","text":"a"}}"#),
-    ("xlsx_set_cells", r#"{"doc":"d1","cells":"[{\"address\":\"Sheet1!A1\",\"text\":\"s\"}]"}"#),
-    ("xlsx_set_cells", r#"{"doc":"d1","cells":[{"address":"t:none/1/x","comment":{"text":"a"}}]}"#),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","value":"a"}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"a","revision":3}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","expect":"Texts"}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","row":2.5}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","row":2.0,"text":"t"}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","comment":{"txt":"a"}}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"a","number":2}]}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":{"address":"Sheet1!A1","text":"a"}}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":"[{\"address\":\"Sheet1!A1\",\"text\":\"s\"}]"}"#,
+    ),
+    (
+        "xlsx_set_cells",
+        r#"{"doc":"d1","cells":[{"address":"t:none/1/x","comment":{"text":"a"}}]}"#,
+    ),
 ];
 
 /// The arguments as the binding reads them: JSON, else the text itself.
@@ -165,7 +295,10 @@ fn kept(record: &CallRecord) -> Value {
 
 /// The call's answer as the fixture keeps it: the reply's JSON text and the record.
 fn answer(s: &HostSession, tool: &str, arguments: Value) -> Value {
-    let (result, record) = s.call_recorded(tool, arguments, &CallAs::default()).unwrap();
+    kept_answer(s.call_recorded(tool, arguments, &CallAs::default()).unwrap())
+}
+
+fn kept_answer((result, record): (ooxml_tools::ToolResult<Value>, CallRecord)) -> Value {
     json!({
         "reply": serde_json::to_string(&Value::Object(result.to_json())).unwrap(),
         "record": kept(&record),
@@ -179,7 +312,15 @@ fn answers() -> Value {
         let mut case = Map::new();
         case.insert("tool".into(), Value::from(*tool));
         case.insert("text".into(), Value::from(*text));
-        case.insert("alone".into(), answer(&session(), tool, given(text)));
+        let alone = answer(&session(), tool, given(text));
+        // the binding's way: the text itself, read by the host
+        let from_text = kept_answer(
+            session()
+                .call_text(tool, (*text).to_owned(), &CallAs::default())
+                .unwrap(),
+        );
+        assert_eq!(from_text, alone, "{text}");
+        case.insert("alone".into(), alone);
         if let Ok(arguments) = serde_json::from_str::<Value>(text) {
             for within in ["batch", "read_batch"] {
                 let ops = json!({"ops": [{"tool": tool, "arguments": arguments.clone()}]});

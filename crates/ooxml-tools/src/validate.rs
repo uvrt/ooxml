@@ -136,7 +136,7 @@ type Outer<'a> = Option<(&'a ObjectNode, ArgPath<'a>)>;
 /// # Errors
 /// The first problem found, as [`CallError`].
 pub fn validate(root: &ObjectNode, arguments: &Value, notes: &mut Vec<String>) -> Result<Value, Box<CallError>> {
-    let checked = checked_root(root, arguments, notes)?;
+    let checked = checked_root(root, arguments, notes, None)?;
     Ok(checked.apply(arguments.clone()))
 }
 
@@ -152,7 +152,22 @@ pub fn validate_owned(
     arguments: Value,
     notes: &mut Vec<String>,
 ) -> Result<Map<String, Value>, (Box<CallError>, Value)> {
-    let checked = match checked_root(root, &arguments, notes) {
+    validate_apart(root, arguments, None, notes)
+}
+
+/// [`validate_owned`] of arguments whose property `apart` (a typed field, [`crate::typed`])
+/// was read apart and taken: it counts as given and as taken, and is not in `arguments`.
+///
+/// # Errors
+/// As [`validate_owned`].
+#[allow(clippy::result_large_err)] // the arguments go back to the caller, as given
+pub fn validate_apart(
+    root: &ObjectNode,
+    arguments: Value,
+    apart: Option<&str>,
+    notes: &mut Vec<String>,
+) -> Result<Map<String, Value>, (Box<CallError>, Value)> {
+    let checked = match checked_root(root, &arguments, notes, apart) {
         Ok(checked) => checked,
         Err(error) => return Err((error, arguments)),
     };
@@ -176,11 +191,12 @@ fn checked_root<'s>(
     root: &'s ObjectNode,
     arguments: &Value,
     notes: &mut Vec<String>,
+    apart: Option<&str>,
 ) -> Result<Checked<'s>, Box<CallError>> {
     if !arguments.is_object() {
         return Err(not_object());
     }
-    object(root, arguments, ArgPath::ROOT, notes, None)
+    object(root, arguments, ArgPath::ROOT, notes, (None, apart))
 }
 
 /// A value as the walk reads it, against the value given: the same, a new value, or (an
@@ -274,7 +290,7 @@ fn check<'s>(
         return Ok(Checked::Same);
     }
     match &schema.kind {
-        Kind::Object(node) => object(node, value, at, notes, outer),
+        Kind::Object(node) => object(node, value, at, notes, (outer, None)),
         Kind::Free => match value {
             Value::Object(_) => Ok(Checked::Same),
             _ => Err(type_error(Problem::NotObject, "must be an object", schema, at)),
@@ -304,12 +320,13 @@ fn type_error(problem: Problem, what: &str, schema: &Schema, at: ArgPath<'_>) ->
     CallError::new(problem, format!("{} {what}", label(at)), &where_, retry)
 }
 
+/// An object checked; `apart`: the property read apart and taken (the arguments' only).
 fn object<'s>(
     node: &'s ObjectNode,
     value: &Value,
     at: ArgPath<'_>,
     notes: &mut Vec<String>,
-    outer: Outer<'_>,
+    (outer, apart): (Outer<'_>, Option<&str>),
 ) -> Result<Checked<'s>, Box<CallError>> {
     let Value::Object(given) = value else {
         let schema = Schema::new(Kind::Object(node.clone()));
@@ -342,6 +359,9 @@ fn object<'s>(
     let mut in_order = given.keys();
     let mut kept = 0usize;
     for property in node.properties() {
+        if apart == Some(property.name.as_str()) {
+            continue;
+        }
         let path = at.name(&property.name);
         let found = member(given, &property.name).filter(|v| !v.is_null());
         let found = match found {
