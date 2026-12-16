@@ -419,4 +419,41 @@ mod tests {
             assert!(got.abs_diff(want) <= 1, "{pixel:?}");
         }
     }
+    /// A tiled picture background repeats across the slide: the 4 px picture, left half red
+    /// and right half blue, gives red, blue, red, blue every 2 px along the top row, where stretched over
+    /// the slide its left half was red. Drawn again with the same raster, the slide's kept
+    /// backdrop (its background, the pattern it names among the defs) gives the same pixels.
+    #[test]
+    fn a_tiled_picture_background_repeats_across_the_slide() {
+        let background = crate::document::tests::striped_background(
+            r#"tx="0" ty="0" sx="100000" sy="100000" flip="none" algn="tl""#,
+        );
+        let slide =
+            crate::document::tests::sample_slide(&background, r#"<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2""#);
+        let raster = SlideRaster::folders(&[], false);
+        let draw = || {
+            let held = raster.pictures.hold(&slide.svg, &slide.pictures, prepared);
+            raster
+                .raster_held(held, Fit::Original)
+                .unwrap()
+                .premultiplied()
+                .to_vec()
+        };
+        let pixels = draw();
+        let (red, blue) = ([255u8, 0, 0, 255], [0u8, 0, 255, 255]);
+        for (x, want) in [
+            (0, red),
+            (1, red),
+            (2, blue),
+            (3, blue),
+            (4, red),
+            (6, blue),
+            (640, red),
+            (642, blue),
+        ] {
+            let got = &pixels[4 * x..4 * x + 4];
+            assert!(got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 1), "x {x}: {got:?}");
+        }
+        assert_eq!(draw(), pixels);
+    }
 }
