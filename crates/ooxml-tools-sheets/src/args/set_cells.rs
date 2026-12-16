@@ -1,8 +1,12 @@
 //! Owns: `xlsx_set_cells`'s definition (xlsx-agent 0.1.43's, with round 61's `comment`:
 //! decision xlsx-cell-notes-2026-12-11).
 //!
+//! `cells` is a typed field ([`CellsIn`], phase 5, A3f).
+//!
 //! Must not: hold a handler.
 
+use super::cells_in::CellsIn;
+use ooxml_tools::typed::TypedField;
 use ooxml_tools::{ArgEnum, ToolArgs};
 
 #[allow(missing_docs)]
@@ -26,7 +30,8 @@ pub struct SetCellsComment {
     pub author: Option<String>,
 }
 
-/// One item of `xlsx_set_cells`'s `SetCellsCells`.
+/// One item of `xlsx_set_cells`'s `SetCellsCells`: the definition's (the items are read as
+/// [`CellsIn`]).
 #[allow(missing_docs)]
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
 pub struct SetCellsCells {
@@ -66,7 +71,7 @@ pub struct XlsxSetCells {
     pub doc: String,
     /// At most 5,000.
     #[arg(min_items = 1)]
-    pub cells: Vec<SetCellsCells>,
+    pub cells: TypedField<CellsIn>,
     /// Write over cells holding a formula. Default false.
     pub replace_formulas: Option<bool>,
     /// The doc's version you read; refused if it changed.

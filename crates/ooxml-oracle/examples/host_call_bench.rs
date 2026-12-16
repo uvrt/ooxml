@@ -345,6 +345,18 @@ fn set_cells_call(doc: &str, k: usize) -> String {
     json!({"doc": doc, "cells": cells}).to_string()
 }
 
+/// The `set-cells` case: its calls made, their time told; the calls made.
+fn set_cells(s: &HostSession) -> usize {
+    let doc = new_document(s, "xlsx");
+    let texts: Vec<String> = (0..20).map(|k| set_cells_call(&doc, k)).collect();
+    let begun = Instant::now();
+    for text in &texts {
+        call(s, "xlsx_set_cells", text);
+    }
+    eprintln!("set_cells: {:.3} s", begun.elapsed().as_secs_f64());
+    texts.len()
+}
+
 fn small(s: &HostSession, kind: &str) -> usize {
     let doc = new_document(s, kind);
     let mut calls = 0;
@@ -436,16 +448,7 @@ fn main() {
             }
             eprintln!("appends: {:.3} s", begun.elapsed().as_secs_f64());
         }
-        "set-cells" => {
-            let doc = new_document(&s, "xlsx");
-            let texts: Vec<String> = (0..20).map(|k| set_cells_call(&doc, k)).collect();
-            let begun = Instant::now();
-            for text in &texts {
-                call(&s, "xlsx_set_cells", text);
-                calls += 1;
-            }
-            eprintln!("set_cells: {:.3} s", begun.elapsed().as_secs_f64());
-        }
+        "set-cells" => calls += set_cells(&s),
         "read-large" => {
             let doc = new_document(&s, "xlsx");
             for text in &table_calls(&doc, &rows(10_000), 500) {

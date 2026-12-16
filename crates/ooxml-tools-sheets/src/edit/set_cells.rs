@@ -30,7 +30,7 @@ use super::keys::{
     is_keyed, row_address, value_by_key, Allocate, Allocation, Keys, NewCell, NewRow, Resolved, TableKey,
 };
 use super::{edit_error, read_again, write_error, BookEdit, Head, Prepared, Refusals};
-use crate::args::{SetCellsCells, SetCellsExpect, XlsxSetCells};
+use crate::args::{CellItem, SetCellsExpect, XlsxSetCells};
 use crate::call::BookCall;
 use crate::markdown::cell_runs;
 use notes::NoteItem;
@@ -47,7 +47,7 @@ use ooxml_sheets::write::RichRun;
 use ooxml_sheets::write::{CellContent, CellWrite, NumberFormatRef, RowCell, MAX_TEXT};
 use ooxml_sheets::{Area, Cell, SheetsError, Value as Held, WorkbookWriter};
 use ooxml_tools::{Done, Failure, Refusal, ToolError, ToolResult, WayOut};
-use serde_json::{Map, Value};
+use serde_json::{Map, Number, Value};
 use std::borrow::Cow;
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -173,10 +173,11 @@ pub(super) fn set_cells(args: &XlsxSetCells, call: &BookCall<'_>, by_block: bool
 }
 
 fn run(args: &XlsxSetCells, call: &BookCall<'_>, by_block: bool) -> Result<ToolResult<Value>, ToolError> {
+    rows_in_range(args)?;
     if let Some(error) = over_cells(call, args.cells.len(), "send the rest in another") {
         return Err(error.at("cells"));
     }
-    let (items, notes) = items_and_notes(args, call)?;
+    let (items, notes) = items_and_notes(args)?;
     withheld(call, &items, &notes)?;
     let allocate = allocated(args)?;
     let Some(editor) = call.editor else {
@@ -234,8 +235,7 @@ fn run(args: &XlsxSetCells, call: &BookCall<'_>, by_block: bool) -> Result<ToolR
 }
 
 /// The call's items with a value, and its notes (a note by a cell's address only).
-fn items_and_notes(args: &XlsxSetCells, call: &BookCall<'_>) -> Result<(Vec<Item>, Vec<NoteItem>), ToolError> {
-    let raw = call.arguments.get("cells").and_then(Value::as_array);
+fn items_and_notes(args: &XlsxSetCells) -> Result<(Vec<Item>, Vec<NoteItem>), ToolError> {
     let mut items = Vec::with_capacity(args.cells.len());
     let mut notes = Vec::new();
     for (index, item) in args.cells.iter().enumerate() {
@@ -250,7 +250,7 @@ fn items_and_notes(args: &XlsxSetCells, call: &BookCall<'_>) -> Result<(Vec<Item
             }
             notes.push(NoteItem::of(&item.address, comment));
         }
-        if let Some(found) = item_of(item, index, raw.and_then(|r| r.get(index)))? {
+        if let Some(found) = item_of(item, index)? {
             items.push(found);
         }
     }
@@ -288,7 +288,7 @@ pub(super) fn thousands(n: usize) -> String {
 }
 
 /// One item checked for its form (0.1's `_address`, `_value`, `_expected`).
-fn item_of(item: &SetCellsCells, index: usize, raw: Option<&Value>) -> Result<Option<Item>, ToolError> {
+fn item_of(item: &CellItem, index: usize) -> Result<Option<Item>, ToolError> {
     if item.address.trim_matches(py_space).is_empty() {
         return Err(ToolError::refusal(
             Refusal::InvalidArguments,
@@ -345,10 +345,7 @@ fn item_of(item: &SetCellsCells, index: usize, raw: Option<&Value>) -> Result<Op
         "text" => Given::Text(item.text.clone().unwrap_or_default()),
         "bool" => Given::Bool(item.bool.unwrap_or(false)),
         "formula" => Given::Formula(item.formula.clone().unwrap_or_default()),
-        "number" => match raw.and_then(|r| r.get("number")) {
-            Some(given) => number_of(given),
-            None => Given::Number(item.number.unwrap_or(0.0)),
-        },
+        "number" => item.number.as_ref().map_or(Given::Number(0.0), number_of),
         "date" => Given::Date(item.date.clone().unwrap_or_default(), item.format.clone()),
         _ => Given::Markdown(item.markdown.clone().unwrap_or_default()),
     };
@@ -370,12 +367,31 @@ fn item_of(item: &SetCellsCells, index: usize, raw: Option<&Value>) -> Result<Op
     }))
 }
 
+/// Every item's `row` within `i64`: the walk takes a whole number past it, which no item
+/// reads (an internal error, as the arguments' read gave it before `cells` was typed: a
+/// refusal is a follow-up).
+fn rows_in_range(args: &XlsxSetCells) -> Result<(), ToolError> {
+    let past = args
+        .cells
+        .iter()
+        .position(|item| item.row.as_ref().is_some_and(|row| row.as_i64().is_none()));
+    match past {
+        None => Ok(()),
+        Some(index) => Err(ToolError::internal(
+            format!("the validated argument cells[{index}].row is not a whole number"),
+            "xlsx_set_cells:arguments",
+        )),
+    }
+}
+
 /// The rows the items allocate (`row`, 0.1's `_allocated`): each a value by a new key's
 /// row address with its sheet row, once.
 fn allocated(args: &XlsxSetCells) -> Result<Vec<Allocate>, ToolError> {
     let mut out: Vec<Allocate> = Vec::new();
     for (index, item) in args.cells.iter().enumerate() {
-        let Some(row) = item.row else { continue };
+        let Some(row) = item.row.as_ref().and_then(Number::as_i64) else {
+            continue;
+        };
         let found = value_by_key(&item.address)
             .ok()
             .and_then(|(address, key, _)| row_address(&address, &key).map(|a| (a, key)));
@@ -1365,7 +1381,7 @@ impl Facts {
 
 /// A number as JSON gave it: a whole number past 2^53, which a double does not hold exactly,
 /// apart (0.1 compares the whole number itself, before it is a double).
-pub(super) fn number_of(given: &Value) -> Given {
+pub(super) fn number_of(given: &Number) -> Given {
     const EXACT: u64 = 1 << 53;
     let whole = given
         .as_u64()

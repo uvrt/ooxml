@@ -1,6 +1,7 @@
 //! The Excel tools' arguments, one module each, their descriptions as Markdown beside them:
 //! xlsx-agent 0.1.43's definitions, byte-equal (`tests/golden`).
 
+mod cells_in;
 mod compare;
 mod derive;
 mod format;
@@ -10,12 +11,14 @@ mod query;
 mod read;
 mod record_values;
 mod rows_columns;
+mod seed;
 mod set_cells;
 mod table_rows;
 mod trace;
 mod validate_data;
 mod write_table;
 
+pub use cells_in::{CellItem, CellsIn};
 pub use compare::XlsxCompare;
 pub use derive::{
     DeriveBins, DeriveCoerce, DeriveFill, DeriveFillCoerce, DeriveFn, DeriveJoin, DeriveMeasures, DeriveOp, DeriveSort,

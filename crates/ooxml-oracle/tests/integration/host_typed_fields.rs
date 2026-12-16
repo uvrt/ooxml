@@ -6,8 +6,8 @@
 //!
 //! Beside the fixture, the calls the host bench and the Python binding make
 //! ([`calls_as_the_bench_makes_them_are_written`]): a host built as theirs, large tables in
-//! chunks, the headers given after the rows, appends to a table by `t:`, each through
-//! `call_text` (the binding's path) and `call` alike.
+//! chunks, the headers given after the rows, appends to a table by `t:`, cells set 600 a
+//! call, each through `call_text` (the binding's path) and `call` alike.
 //!
 //! `TYPED_FIELDS_BLESS=1` writes the fixture again (only ever on a host whose answers are the
 //! reference).
@@ -349,10 +349,7 @@ const CASES: &[(&str, &str)] = &[
         "xlsx_set_cells",
         r#"{"doc":"d1","cells":[{"address":"Sheet1!A1","text":"a","comment":"note"}]}"#,
     ),
-    (
-        "xlsx_set_cells",
-        r#"{"doc":"d1","cells":null}"#,
-    ),
+    ("xlsx_set_cells", r#"{"doc":"d1","cells":null}"#),
 ];
 
 /// The arguments as the binding reads them: JSON, else the text itself.
@@ -514,6 +511,7 @@ fn calls_as_the_bench_makes_them_are_written() {
             serde_json::to_string(&Value::Object(from_value.to_json())).unwrap()
         );
     }
+    set_cells_as_the_binding_makes_them(&by_text, &by_value);
     for (target, last, after) in [
         ("A999:C1001", "Item 999", "Item 1000"),
         ("A153:C155", "Item 1149", "Item 1150"),
@@ -529,5 +527,48 @@ fn calls_as_the_bench_makes_them_are_written() {
             .0;
         let text = serde_json::to_string(&Value::Object(read.to_json())).unwrap();
         assert!(text.contains(last) && !text.contains(after), "{text:.800}");
+    }
+}
+
+/// `xlsx_set_cells` as the binding makes it, through `call_text` and `call` alike: 600 cells,
+/// a few with a note, then a number past 2^53 refused alike.
+fn set_cells_as_the_binding_makes_them(by_text: &HostSession, by_value: &HostSession) {
+    for k in 0..2 {
+        let cells: Vec<Value> = (0..600)
+            .map(|n| {
+                let address = format!("Sheet1!{}{}", ["E", "F", "G", "H"][n % 4], 4 * k + n / 4 + 1);
+                match n % 3 {
+                    0 => json!({"address": address, "number": n}),
+                    1 if n % 50 == 1 => {
+                        json!({"address": address, "text": format!("Note {n}"), "comment": {"text": "seen"}})
+                    }
+                    1 => json!({"address": address, "text": format!("Item {n}")}),
+                    _ => json!({"address": address, "date": "2026-03-14", "format": "yyyy-mm-dd"}),
+                }
+            })
+            .collect();
+        let mut call = json!({"doc": "d1", "cells": cells});
+        if k == 1 {
+            call["cells"][599]["number"] = json!(9_007_199_254_740_993_u64);
+            call["cells"][599]["date"] = Value::Null;
+            call["cells"][599]["format"] = Value::Null;
+        }
+        let text = call.to_string();
+        let (from_text, _) = by_text
+            .call_text("xlsx_set_cells", text.clone(), &CallAs::default())
+            .unwrap();
+        let from_value = by_value
+            .call(
+                "xlsx_set_cells",
+                serde_json::from_str(&text).unwrap(),
+                &CallAs::default(),
+            )
+            .unwrap();
+        let reply = serde_json::to_string(&Value::Object(from_text.to_json())).unwrap();
+        assert_eq!(from_text.is_error(), k == 1, "{reply:.600}");
+        assert_eq!(
+            reply,
+            serde_json::to_string(&Value::Object(from_value.to_json())).unwrap()
+        );
     }
 }
