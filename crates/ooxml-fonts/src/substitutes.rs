@@ -202,13 +202,14 @@ pub(crate) fn peeled<T>(family: &str, find: impl Fn(&str) -> Option<T>) -> Optio
     }
 }
 
-const BUNDLED_GENERICS: [(&str, FaceClass); 8] = [
+const BUNDLED_GENERICS: [(&str, FaceClass); 9] = [
     ("arimo", FaceClass::SansSerif),
     ("caladea", FaceClass::Serif),
     ("carlito", FaceClass::SansSerif),
     ("cousine", FaceClass::Monospace),
     ("lato", FaceClass::SansSerif),
     ("noto sans jp", FaceClass::SansSerif),
+    ("open sans", FaceClass::SansSerif),
     ("raleway", FaceClass::SansSerif),
     ("tinos", FaceClass::Serif),
 ];

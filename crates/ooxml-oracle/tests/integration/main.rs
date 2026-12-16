@@ -17,6 +17,7 @@ mod host_typed_fields;
 mod metafile_cases;
 mod named_cuts;
 mod number_text;
+mod open_sans;
 mod pull_parts;
 mod scene_goldens;
 mod slides_agent;

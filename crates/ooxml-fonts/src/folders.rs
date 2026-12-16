@@ -24,13 +24,14 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 /// The families the `ooxml-fonts` distribution supplies (ooxml-common's
 /// `BUNDLED_FAMILIES`): measured from a folder's copy even where the Office tables measure
 /// the family as itself, the folder's release being the one drawn.
-pub const BUNDLED_FAMILIES: [&str; 8] = [
+pub const BUNDLED_FAMILIES: [&str; 9] = [
     "Arimo",
     "Caladea",
     "Carlito",
     "Cousine",
     "Lato",
     "Noto Sans JP",
+    "Open Sans",
     "Raleway",
     "Tinos",
 ];

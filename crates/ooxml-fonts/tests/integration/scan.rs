@@ -129,9 +129,9 @@ fn the_fonts_epoch_of_a_fixed_folder_is_pinned() {
     assert_eq!(
         (hex(catalogue.epoch()), hex(drawing.epoch()), hex(fonts.epoch())),
         (
-            "ec2303970f5ed6d805c84f412fd61e4b".to_owned(),
-            "5693317d144aa71db8d949a0d7b2baac".to_owned(),
-            "03014e00638d1f6925ca5cac6b31971c".to_owned()
+            "d517c3f454f356a93ee22410c65c58cd".to_owned(),
+            "ddd31fe31f6eb2203ace4cf459a82739".to_owned(),
+            "b6db63c6d2c116f22cd608009c14a95a".to_owned()
         )
     );
 }

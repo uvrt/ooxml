@@ -1,0 +1,158 @@
+//! Open Sans, shipped in the font bundle and laid out with its own advances (decision
+//! open-sans-bundled-2026-12-16), against PowerPoint (`powerpoint/probes/open_sans_probe.py`,
+//! `powerpoint/observations/open-sans.json`: made-up paragraphs in boxes of two widths, four
+//! styles and three sizes, laid out by PowerPoint with Open Sans 3.003 installed).
+
+#![allow(clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+
+use ooxml_drawingml::drawable::{BodyProperties, Paragraph, RunProperties, TextBody, TextRun, Transform};
+use ooxml_drawingml::layout::{lay_out, LineContent};
+use ooxml_fonts::metrics_from_faces;
+use ooxml_render::measure::TableMeasurer;
+use ooxml_render::{POWERPOINT, WORD};
+use ooxml_text::{DrawingMeasure, Faces};
+use std::path::PathBuf;
+
+const PT: f64 = 12700.0;
+
+fn bundled(name: &str) -> Vec<u8> {
+    let files = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../python/ooxml-fonts/src/ooxml_fonts/files");
+    std::fs::read(files.join(name)).expect("a bundled Open Sans face")
+}
+
+fn open_sans() -> Faces<'static> {
+    Faces {
+        latin: Some("Open Sans"),
+        east_asian: None,
+        complex: None,
+        symbol: None,
+    }
+}
+
+fn body(text: &str, size: f64, bold: bool, italic: bool) -> TextBody {
+    TextBody {
+        paragraphs: vec![Paragraph {
+            runs: vec![TextRun {
+                text: text.into(),
+                properties: RunProperties {
+                    font_size: Some(size),
+                    font_family: Some("Open Sans".into()),
+                    bold,
+                    italic,
+                    ..RunProperties::default()
+                },
+            }],
+            ..Paragraph::default()
+        }],
+        properties: BodyProperties {
+            margin_left: 0.0,
+            margin_right: 0.0,
+            margin_top: 0.0,
+            margin_bottom: 0.0,
+            auto_fit: "noAutofit".into(),
+            ..BodyProperties::default()
+        },
+    }
+}
+
+/// Each line's text as laid out, its trailing blanks left out.
+fn lines(text: &TextBody, width_pt: f64) -> Vec<String> {
+    let measure = TableMeasurer::for_rules(&POWERPOINT);
+    let frame = Transform {
+        extent_width: width_pt * PT,
+        extent_height: 400.0 * PT,
+        ..Transform::default()
+    };
+    let layout = lay_out(text, &frame, POWERPOINT.layout(), &measure);
+    layout.columns[0]
+        .lines
+        .iter()
+        .filter_map(|line| match &line.content {
+            LineContent::Text { segments, .. } => Some(
+                segments
+                    .iter()
+                    .map(|s| s.text.as_str())
+                    .collect::<String>()
+                    .trim_end()
+                    .to_owned(),
+            ),
+            LineContent::Blank => None,
+        })
+        .collect()
+}
+
+/// Every observed box breaks into PowerPoint's lines, at each size, width and style (italic
+/// laid out with the upright advances: PowerPoint slants an Open Sans with no italic cut).
+#[test]
+fn open_sans_breaks_where_powerpoint_breaks_it() {
+    let observed: serde_json::Value =
+        serde_json::from_str(include_str!("../../powerpoint/observations/open-sans.json")).expect("open-sans.json");
+    assert_eq!(
+        observed["open_sans"].as_str(),
+        Some("Version 3.003"),
+        "the bundle's release"
+    );
+    let mut checked = 0;
+    for (case, seen) in observed["cases"].as_object().expect("cases") {
+        let text = observed["texts"][seen["text"].as_str().expect("text")]
+            .as_str()
+            .expect("a text");
+        let style = seen["style"].as_str().expect("style");
+        let size = seen["size"].as_f64().expect("size");
+        let width = seen["width"].as_f64().expect("width");
+        let powerpoint: Vec<String> = seen["lines"]
+            .as_array()
+            .expect("lines")
+            .iter()
+            .map(|l| l["text"].as_str().expect("line text").trim_end().to_owned())
+            .collect();
+        let body = body(text, size, style.starts_with("bold"), style.ends_with("italic"));
+        assert_eq!(lines(&body, width), powerpoint, "{case}");
+        checked += 1;
+    }
+    assert_eq!(checked, 48, "every observed box");
+}
+
+/// The table is the bundled faces' own: a string's width is the sum of the Regular file's
+/// advances (Bold's for bold), with no kerning (a static face with no legacy `kern` table), and
+/// the line box is PowerPoint's 1.2 em.
+#[test]
+fn open_sans_is_measured_with_the_bundled_faces_advances() {
+    let regular = bundled("OpenSans-Regular.ttf");
+    let bold = bundled("OpenSans-Bold.ttf");
+    let own = metrics_from_faces(
+        "Open Sans",
+        &[((false, false), &regular[..]), ((true, false), &bold[..])],
+    )
+    .expect("the bundled faces read");
+    let text = "Wavy kites, jolly owls & 2,816 fizzy yaks.";
+    let em = |advances: &std::collections::HashMap<char, u32>| -> f64 {
+        text.chars().map(|c| f64::from(advances[&c])).sum::<f64>() / f64::from(own.units_per_em)
+    };
+    let measure = TableMeasurer::for_rules(&POWERPOINT);
+    let size = 20.0;
+    // the measure answers CSS pixels: em x size (pt) x 4/3
+    let px = |em: f64| em * size * 4.0 / 3.0;
+    assert!((measure.width(text, size, false, open_sans()) - px(em(own.widths(false)))).abs() < 1e-6);
+    assert!((measure.width(text, size, true, open_sans()) - px(em(own.widths(true)))).abs() < 1e-6);
+    assert!(own.legacy_pairs().is_none(), "no legacy kern table");
+    assert_eq!(measure.line_height_ratio(open_sans()), 1.2);
+    // Word measures Open Sans with the same table
+    let word = TableMeasurer::for_rules(&WORD);
+    assert_eq!(
+        word.width(text, size, false, open_sans()),
+        measure.width(text, size, false, open_sans())
+    );
+}
+
+/// Open Sans is drawn as itself: its substitution row draws the face it is measured with, so
+/// its glyphs are not positioned (decision glyph-positions-absent-faces-2026-12-15), and its
+/// italic is slanted from the upright cuts (the bundle ships no italic).
+#[test]
+fn open_sans_draws_itself_and_slants_its_italic() {
+    let row = ooxml_fonts::substitutes::substitution_for("Open Sans").expect("a row");
+    assert_eq!(row.substitute, "Open Sans");
+    assert!(row.same_metrics && !row.has_italic_cut);
+    assert!(!ooxml_render::text::line::measured_apart("Open Sans"));
+    assert!(ooxml_fonts::BUNDLED_FAMILIES.contains(&"Open Sans"));
+}

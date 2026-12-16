@@ -21,6 +21,7 @@ no system font, so the same deck gives the same pixels on every machine.
 | Noto Sans JP | Japanese and Chinese text: MS Gothic, Meiryo, Yu Gothic, MS Mincho, SimSun... (no Hangul) | SIL OFL 1.1 |
 | Lato | itself | SIL OFL 1.1 |
 | Raleway | itself | SIL OFL 1.1 |
+| Open Sans | itself (static Regular and Bold; italic drawn slanted) | SIL OFL 1.1 |
 | Noto Sans Symbols 2 | Wingdings, Webdings, Symbol when absent: their pictures drawn as the Unicode characters they stand for | SIL OFL 1.1 |
 
 An application's own font folders (`font_dirs`, `OOXML_FONT_DIRS`) are read before these.
@@ -40,12 +41,28 @@ SIL Open Font License 1.1 and its full licence text ships alongside it in
 * **Raleway** — Copyright 2010 The Raleway Project Authors (<impallari@gmail.com>), with
   Reserved Font Name "Raleway".
 * **Arimo, Tinos, Cousine** (The Arimo, Tinos and Cousine Project Authors),
-  **Caladea** (The Caladea Project Authors) and **Noto Sans Symbols 2** (The Noto Project
+  **Caladea** (The Caladea Project Authors), **Open Sans** (Copyright 2020 The Open Sans
+  Project Authors, no Reserved Font Name) and **Noto Sans Symbols 2** (The Noto Project
   Authors).
 
 The files are redistributed byte-for-byte as published on
 [Google Fonts](https://github.com/google/fonts); none has been subsetted, renamed or
-otherwise modified, so the Reserved Font Name clauses are satisfied.
+otherwise modified, so the Reserved Font Name clauses are satisfied. Open Sans is the
+exception to the source, not to the rule: Google Fonts publishes it only as variable files,
+so its two static faces come byte-for-byte from its upstream,
+[googlefonts/opensans](https://github.com/googlefonts/opensans) `fonts/ttf/` at commit
+`bd7e37632246` (Version 3.003, the commit Google Fonts pins), SHA-256:
+
+| File | SHA-256 |
+| --- | --- |
+| `OpenSans-Regular.ttf` | `c53aceea2dcf5b4098099c0c4d0a061d17e178a049317b42a422b1a9f7f8eb59` |
+| `OpenSans-Bold.ttf` | `27da758f4dcac9a65abe914c13b463b42982b9909bc65713424099f4810bd1e6` |
+
+Static, not variable, because a deck is laid out with the bold face's own advances. Its
+italics are not shipped: a deck is laid out with upright and bold advances only, and the real
+italics are about 5% narrower, so they would be drawn short of their lines; slanted upright
+faces are drawn where the layout put them (as PowerPoint draws them where the italics are not
+installed).
 
 ### The licensing boundary
 
@@ -60,7 +77,7 @@ it only if it can be redistributed inside a wheel.
 ## Debian
 
 The same faces are packaged as `fonts-crosextra-carlito`, `fonts-crosextra-caladea`,
-`fonts-croscore`, `fonts-noto-cjk`, `fonts-lato` and `fonts-raleway`. Those work when named
+`fonts-croscore`, `fonts-noto-cjk`, `fonts-lato`, `fonts-raleway` and `fonts-open-sans`. Those work when named
 in `font_dirs`, but they are whatever version the distribution shipped; only this
 distribution pins the exact files, and only pinned files give byte-identical PNGs across
 machines.

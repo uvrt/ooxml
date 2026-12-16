@@ -588,6 +588,7 @@ def source_faces() -> dict[str, tuple[Path, Path, int | None]]:
         ),
         "Lato": (bundle / "Lato-Regular.ttf", bundle / "Lato-Bold.ttf", None),
         "Raleway": (bundle / "Raleway[wght].ttf", bundle / "Raleway[wght].ttf", 700),
+        "Open Sans": (bundle / "OpenSans-Regular.ttf", bundle / "OpenSans-Bold.ttf", None),
     }
 
 
@@ -1126,7 +1127,7 @@ def office_face_files() -> dict[str, tuple[Path, Path, int | None, int]]:
 
 def source_faces_names() -> tuple[str, ...]:
     """The bundled faces' names (:func:`source_faces`' keys), without needing the bundle."""
-    return ("Carlito", "Arimo", "Tinos", "Cousine", "Caladea", "Noto Sans JP", "Lato", "Raleway")
+    return ("Carlito", "Arimo", "Tinos", "Cousine", "Caladea", "Noto Sans JP", "Lato", "Raleway", "Open Sans")
 
 
 OFFICE_FACES = _office_faces()
@@ -1312,6 +1313,7 @@ NOTES = {
     "Noto Sans JP": "stands in for Japanese faces; shipped in ooxml-fonts",
     "Lato": "itself; shipped in ooxml-fonts",
     "Raleway": "itself; shipped in ooxml-fonts",
+    "Open Sans": "itself; shipped in ooxml-fonts (static 3.003, the advances PowerPoint lays out with)",
     "Cambria": "MEASURED ONLY -- proprietary; Caladea is 4.5% narrower, so it is not it",
     "Aptos": "MEASURED ONLY -- proprietary, no clone exists, drawn with a substitute",
     "Aptos Display": "MEASURED ONLY -- Office cloud font, no clone exists",

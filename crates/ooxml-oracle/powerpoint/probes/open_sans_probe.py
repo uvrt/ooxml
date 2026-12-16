@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Where PowerPoint breaks lines of Open Sans text (Phase 5 F5 1b, decision
+open-sans-bundled-2026-12-16: the bundle ships Open Sans 3.003's static faces and decks are laid
+out with their advances).
+
+One slide from the frozen ``sample.pptx``: per case a text box (no insets, no autofit, wrapped)
+of a given width holding one made-up paragraph in Open Sans at a size, upright or bold, italic
+or not.  PowerPoint (en_US, ``oracle.py``, the deck staged in ~) answers each box's lines
+(``text_probe.DUMP``): their text and bounds width.  PowerPoint lays Open Sans out with the copy
+installed on the machine; the probe records its version, which must be the bundle's (3.003,
+whose advances are the same for every code point).  Writes ``observations/open-sans.json``.
+
+    python crates/ooxml-oracle/powerpoint/probes/open_sans_probe.py
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from datetime import date
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE))
+import oracle  # noqa: E402
+import text_probe as tp  # noqa: E402
+
+#: Made-up paragraphs: plain prose, then one with digits, capitals and punctuation.
+TEXTS = {
+    "prose": "Every morning the small harbour town wakes slowly, while fishing boats return with "
+             "their catch and the bakery on the corner fills the narrow streets with warm bread.",
+    "mixed": "Quarterly figures (Q3 2031): revenue rose 14.7% to 2,816 units; WAVY Kites, Jolly "
+             "Owls & Fizzy Yaks each beat their targets by AVG 9-12 points.",
+}
+#: (bold, italic) by style name.
+STYLES = {"regular": (False, False), "bold": (True, False), "italic": (False, True), "bold-italic": (True, True)}
+SIZES = (14, 18, 24)
+WIDTHS = (190, 310)
+EMU = 12700
+
+
+def box(k: int, case: str, text: str, size: int, bold: bool, italic: bool, width: int) -> str:
+    x, y = 5 + (k % 3) * 315, 5 + (k // 3) * 6
+    attrs = (' b="1"' if bold else "") + (' i="1"' if italic else "")
+    return (f'<p:sp><p:nvSpPr><p:cNvPr id="{k + 2}" name="{case}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>'
+            f'<p:spPr><a:xfrm><a:off x="{x * EMU}" y="{y * EMU}"/><a:ext cx="{width * EMU}" cy="{200 * EMU}"/></a:xfrm>'
+            '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>'
+            '<p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0"><a:noAutofit/></a:bodyPr>'
+            f'<a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="{size * 100}"{attrs} dirty="0">'
+            '<a:latin typeface="Open Sans"/></a:rPr>'
+            f'<a:t>{escape(text)}</a:t></a:r></a:p></p:txBody></p:sp>')
+
+
+def cases() -> dict[str, tuple[str, int, str, int]]:
+    return {f"{text}-{style}-{size}@{width}": (text, size, style, width)
+            for text in TEXTS for style in STYLES for size in SIZES for width in WIDTHS}
+
+
+def installed_version() -> str | None:
+    """The version of the Open Sans PowerPoint finds on this machine, from its name table."""
+    try:
+        from fontTools.ttLib import TTFont
+    except ImportError:
+        return None
+    for folder in (Path.home() / "Library/Fonts", Path("/Library/Fonts")):
+        path = folder / "OpenSans-Regular.ttf"
+        if path.exists():
+            return TTFont(path)["name"].getDebugName(5)
+    return None
+
+
+def dump(record: dict) -> str:
+    """``record`` as JSON, one case a line."""
+    head = {k: v for k, v in record.items() if k != "cases"}
+    text = json.dumps(head, indent=1, ensure_ascii=False)[:-2]
+    cases = ",\n".join(f"  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in record["cases"].items())
+    return f"{text},\n \"cases\": {{\n{cases}\n }}\n}}\n"
+
+
+def main() -> int:
+    found = cases()
+    shapes = "".join(box(k, name, TEXTS[t], size, *STYLES[style], width)
+                     for k, (name, (t, size, style, width)) in enumerate(found.items()))
+    with oracle.session() as ppt:
+        ppt.launch()
+        done = ppt.run_script(tp.DUMP, tp.deck(tp.slide(shapes)), name="open-sans", tag="model", suffix=".txt")
+    if not done:
+        print(done.outcome, done.detail)
+        return 1
+    lines: dict[str, list[dict]] = {}
+    current = None
+    for row in done.path.read_text().splitlines():
+        f = row.split("\t")
+        if f[0] == "shape":
+            current = f[1]
+            lines[current] = []
+        elif f[0] == "line" and current and len(f) > 7:
+            lines[current].append({"text": f[7].rstrip("\r\v\n"), "width": round(float(f[4].replace(",", ".")), 2)})
+    result = {}
+    for name, (text, size, style, width) in found.items():
+        result[name] = {"text": text, "style": style, "size": size, "width": width, "lines": lines.get(name, [])}
+    version = __import__("plistlib").loads(tp.APP.read_bytes()).get("CFBundleShortVersionString")
+    record = {"_about": __doc__.split("\n\n")[0] + " Generated by probes/open_sans_probe.py.",
+              "powerpoint": version, "open_sans": installed_version(), "date": date.today().isoformat(),
+              "texts": TEXTS, "cases": result}
+    (tp.OBSERVATIONS / "open-sans.json").write_text(dump(record))
+    for name, row in result.items():
+        print(f"{name:32} {len(row['lines'])} lines {[l['text'][-12:] for l in row['lines']]}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

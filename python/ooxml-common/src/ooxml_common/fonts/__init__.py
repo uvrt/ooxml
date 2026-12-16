@@ -22,8 +22,8 @@ Courier New         Cousine       ``fonts-croscore``           SIL OFL 1.1
 Japanese Gothic     Noto Sans JP  ``fonts-noto-cjk``           SIL OFL 1.1
 ==================  ============  ===========================  ==============
 
-plus Lato and Raleway, which are not substitutes for anything -- a deck that names Lato
-wants Lato.  Arimo, Tinos and Cousine are the Chrome OS core fonts; Liberation
+plus Lato, Raleway and Open Sans, which are not substitutes for anything -- a deck that
+names Lato wants Lato.  Arimo, Tinos and Cousine are the Chrome OS core fonts; Liberation
 Sans/Serif/Mono are derived from them and measure identically (checked character by
 character: 0 of 191 differ), so a host with ``fonts-liberation2`` is equally correct.
 
@@ -50,7 +50,7 @@ __all__ = ["BUNDLED_FAMILIES", "bundle_dir"]
 #: Families the ``ooxml-fonts`` distribution supplies, spelled exactly as the font
 #: files name themselves -- that is what a rasteriser matches ``font-family`` against.
 BUNDLED_FAMILIES = frozenset(
-    {"Arimo", "Caladea", "Carlito", "Cousine", "Lato", "Noto Sans JP", "Raleway", "Tinos"}
+    {"Arimo", "Caladea", "Carlito", "Cousine", "Lato", "Noto Sans JP", "Open Sans", "Raleway", "Tinos"}
 )
 
 
