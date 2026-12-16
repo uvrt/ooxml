@@ -305,7 +305,7 @@ def test_the_localised_spellings_reach_the_same_tables():
 
 
 def test_every_declared_family_resolves_to_a_readable_file():
-    """A wheel that declares eight families and ships none is the failure mode."""
+    """A wheel that declares nine families and ships none is the failure mode."""
     directory = _bundle()
     files = list(directory.glob("*.ttf"))
     assert files, f"no font files in {directory}"

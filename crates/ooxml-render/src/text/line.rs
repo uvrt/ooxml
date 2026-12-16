@@ -381,7 +381,7 @@ fn spans(segment: &Segment<'_>, scale: f64, painter: &Painter<'_>, default: f64)
 /// (a cut's, its substitution row's, or the very face's), whose substitute is not measured to
 /// the same advances (Calibri, Arial, Lato) and is not the face the table is (an East Asian
 /// face's Latin text measured and drawn in Noto Sans JP). A family measured by a stand-in's
-/// table (Open Sans, in Calibri's) is not: its widths are not its own.
+/// table (Google Sans, in Calibri's) is not: its widths are not its own.
 #[must_use]
 pub fn measured_apart(family: &str) -> bool {
     if let Some(row) = substitution_for(family) {

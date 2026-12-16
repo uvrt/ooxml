@@ -17,13 +17,16 @@ Cousine          Courier New                                   SIL OFL 1.1
 Noto Sans JP     MS Gothic, Meiryo, Yu Gothic, MS Mincho, ...  SIL OFL 1.1
 Lato             itself                                        SIL OFL 1.1
 Raleway          itself                                        SIL OFL 1.1
+Open Sans        itself (static Regular and Bold:              SIL OFL 1.1
+                 googlefonts/opensans 3.003; italic slanted)
 Noto Sans        Wingdings, Webdings, Symbol: their pictures,  SIL OFL 1.1
 Symbols 2        drawn as the Unicode characters they stand
                  for, when the face itself is absent
 ===============  ============================================  ==============
 
-Every file is redistributed byte-for-byte as published on Google Fonts -- none has been
-subsetted, renamed or otherwise modified -- so the Reserved Font Name clauses that
+Every file is redistributed byte-for-byte as published on Google Fonts (Open Sans's static
+faces as published by its upstream, googlefonts/opensans, which Google Fonts builds from) --
+none has been subsetted, renamed or otherwise modified -- so the Reserved Font Name clauses that
 Carlito, Lato, Raleway and Noto Sans JP carry are satisfied.  Noto Sans Symbols 2 (Google
 Fonts' ``ofl/notosanssymbols2``) is there because a symbol face is never on a server: a
 slide draws a Wingdings bullet it cannot draw as itself as the character it stands for
@@ -31,7 +34,8 @@ slide draws a Wingdings bullet it cannot draw as itself as the character it stan
 each family is in ``licenses/`` next to the fonts, as the OFL requires.
 
 On Debian the same faces are ``fonts-crosextra-carlito``, ``fonts-crosextra-caladea``,
-``fonts-croscore``, ``fonts-noto-cjk``, ``fonts-lato`` and ``fonts-raleway``.  Those work
+``fonts-croscore``, ``fonts-noto-cjk``, ``fonts-lato``, ``fonts-raleway`` and
+``fonts-open-sans``.  Those work
 when pointed at with ``--font-dir``, but they are whatever version the distribution
 shipped; only this distribution pins the exact files, and only pinned files give
 byte-identical PNGs across machines.
@@ -54,7 +58,7 @@ LICENSE_DIR = Path(__file__).resolve().parent / "licenses"
 #: Families supplied here, spelled as the fonts name themselves.  Kept in step with
 #: :data:`ooxml_common.fonts.BUNDLED_FAMILIES` by ooxml-common's tests/test_fonts.py.
 FAMILIES = frozenset(
-    {"Arimo", "Caladea", "Carlito", "Cousine", "Lato", "Noto Sans JP", "Raleway", "Tinos"}
+    {"Arimo", "Caladea", "Carlito", "Cousine", "Lato", "Noto Sans JP", "Open Sans", "Raleway", "Tinos"}
 )
 
 #: Faces shipped only to draw characters no deck names them for: the Unicode equivalents

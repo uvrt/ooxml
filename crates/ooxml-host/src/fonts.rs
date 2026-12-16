@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// The font bytes a [`DeckFontCache`] keeps by default: 128 MiB, room for about six sets of
-/// folders with the font bundle (its files 21 MB, which each set holds whole). Measured
+/// folders with the font bundle (its files 22 MB, which each set holds whole). Measured
 /// (lane p5-g3, release, a Mac with the files in the page cache): a set of the bundle costs
 /// 21 MB of resident memory and 13-16 ms to read again, so a set dropped and asked again costs
 /// little. A process with one set of folders (a toolbox's usual) reads them once at any bound.

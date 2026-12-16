@@ -1,0 +1,1 @@
+- "Open Sans" is a bundled family (`ooxml_common.fonts.BUNDLED_FAMILIES`), with a substitution row to itself, measured to its own advances, with no italic cut, and a measured table of the bundled faces' advances (`ooxml_common.text.metrics.METRICS`).

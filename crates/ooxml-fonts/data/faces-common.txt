@@ -21,6 +21,7 @@ MingLiU	135	564
 MingLiU_HKSCS	151	618	
 NSimSun	133	459	
 Noto Sans JP	12733	41484	
+Open Sans	2099	5719	
 Raleway	21726	62056	
 SimHei	128	442	
 SimSun	130	456	

@@ -215,6 +215,10 @@ id = "missing-face-calibri-2026-12-02"
 reason = "PowerPoint draws a family it does not have in Calibri, under an Aptos theme too (observations/missing-face.json); lane ph4-r1, main's ruling"
 
 [[decision]]
+id = "open-sans-bundled-2026-12-16"
+reason = "the font bundle ships Open Sans 3.003's static Regular and Bold (googlefonts/opensans bd7e3763, OFL 1.1), and PowerPoint text in Open Sans is laid out with their advances (a faces-common table, a same-metrics row) and drawn in them, its italic slanted from the upright cuts, instead of measured with Calibri's table and drawn in Arimo; measured: PowerPoint's line breaks of 48 made-up boxes (powerpoint/observations/open-sans.json), whose installed Open Sans has the bundle's advances for all 1010 code points; lane p5-f5b, user decision 2026-12-15"
+
+[[decision]]
 id = "optimistic-batches-2026-11-25"
 reason = "batches are optimistic; the user's decision"
 

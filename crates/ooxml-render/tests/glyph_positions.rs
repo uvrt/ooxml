@@ -27,7 +27,12 @@ const PROSE: &str = "The quick brown fox jumps over the lazy dog while seven bol
 fn faces() -> usvg::fontdb::Database {
     let files = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../python/ooxml-fonts/src/ooxml_fonts/files");
     let mut db = usvg::fontdb::Database::new();
-    for name in ["Arimo[wght].ttf", "Carlito-Regular.ttf", "NotoSansJP[wght].ttf"] {
+    for name in [
+        "Arimo[wght].ttf",
+        "Carlito-Regular.ttf",
+        "NotoSansJP[wght].ttf",
+        "OpenSans-Regular.ttf",
+    ] {
         db.load_font_file(files.join(name)).expect("a bundled face");
     }
     db.set_sans_serif_family("Arimo");
@@ -321,7 +326,7 @@ fn exact_held_and_word_faces_flow_as_before() {
     assert_eq!(svg(&text, &frame, WORD, &[]), svg(&text, &frame, word, &[]));
 }
 
-/// An underlined or struck-through run, and a face measured by a stand-in's table (Open Sans,
+/// An underlined or struck-through run, and a face measured by a stand-in's table (Google Sans,
 /// in Calibri's), flow as before (decisions Q1, Q2 of the design).
 #[test]
 fn decorated_runs_and_stand_in_faces_flow_as_before() {
@@ -334,9 +339,29 @@ fn decorated_runs_and_stand_in_faces_flow_as_before() {
     underlined.properties.underline = true;
     let mut struck = run("Tahoma", PROSE);
     struck.properties.strikethrough = true;
-    for r in [underlined, struck, run("Open Sans", PROSE)] {
+    for r in [underlined, struck, run("Google Sans", PROSE)] {
         let text = body("l", &[], vec![r]);
         assert_eq!(svg(&text, &frame, POWERPOINT, &[]), svg(&text, &frame, never, &[]));
+    }
+}
+
+/// Open Sans, which the bundle ships (decision open-sans-bundled-2026-12-16), is drawn as
+/// itself, unpositioned, its glyphs landing where the layout put them: its table is the bundled
+/// face's advances.
+#[test]
+fn a_bundled_face_flows_where_laid_out() {
+    for alignment in ["l", "ctr", "r", "just"] {
+        let text = body(alignment, &[], vec![run("Open Sans", PROSE)]);
+        let never = DrawingRules {
+            glyph_positions: GlyphPositions::Never,
+            ..POWERPOINT
+        };
+        assert_eq!(
+            svg(&text, &frame(300.0), POWERPOINT, &[]),
+            svg(&text, &frame(300.0), never, &[])
+        );
+        let miss = worst(&text, 300.0, |_| true);
+        assert!(miss < 0.01, "Open Sans {alignment}: {miss}");
     }
 }
 

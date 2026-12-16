@@ -126,6 +126,12 @@ def _entries() -> list[Substitution]:
     #    supplies them so a host without them still renders the deck as authored.
     rows.append(Substitution("Lato", "Lato", "Lato"))
     rows.append(Substitution("Raleway", "Raleway", "Raleway"))
+    # Open Sans: the static 3.003 Regular and Bold, whose advances are those of the copy
+    # PowerPoint lays the deck out with (decision open-sans-bundled-2026-12-16).  Its
+    # italics are not shipped: a table has no italic advances, and the real italics run
+    # about 5% narrow, so italic text is slanted from the upright cuts, as PowerPoint does
+    # where the italics are not installed.
+    rows.append(Substitution("Open Sans", "Open Sans", "Open Sans", has_italic_cut=False))
 
     # -- Cambria.  Caladea is everywhere described as metric-compatible with Cambria, and
     #    for the line box it is, but its advance widths are not Cambria's: measured
@@ -574,6 +580,7 @@ _BUNDLED_GENERICS = {
     "cousine": "monospace",
     "lato": "sans-serif",
     "noto sans jp": "sans-serif",
+    "open sans": "sans-serif",
     "raleway": "sans-serif",
     "tinos": "serif",
 }
