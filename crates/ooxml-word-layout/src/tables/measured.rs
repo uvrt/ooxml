@@ -13,7 +13,8 @@ use crate::naming::ItemName;
 use crate::paragraph::MeasuredParagraph;
 use crate::px::Px;
 use crate::table::{
-    CellLine, FloatingTable, PlacedRow, StackedBlock, StackedEnd, TableFlow, TablePage, TableRequest, Unsupported,
+    CellAt, CellLine, FloatingTable, NestedAt, PlacedRow, StackedBlock, StackedEnd, TableFlow, TablePage, TableRequest,
+    Unsupported,
 };
 use ooxml_base::Q;
 use ooxml_word_model::ids::{Anchor, BlockKey, Sub};
@@ -145,16 +146,7 @@ impl MeasuredTable {
         let Some(row) = self.rows.get(piece.row) else { return };
         let content_top = piece.top + piece.top_border;
         let whole = !piece.continued && !piece.split;
-        let own = row.cells.iter().enumerate().map(|(c, cell)| {
-            let start = piece.start.get(c).copied().unwrap_or(0);
-            let end = piece.end.get(c).copied().unwrap_or(0);
-            (cell, start, end, false)
-        });
-        let carried = piece
-            .carry
-            .iter()
-            .filter_map(|m| Some((self.cell(m.row, m.cell)?, m.start, m.end, true)));
-        for (cell, start, end, is_carried) in own.chain(carried) {
+        for (cell, start, end, is_carried) in self.piece_cells(piece) {
             if cell.merged() {
                 continue;
             }
@@ -163,69 +155,79 @@ impl MeasuredTable {
                 let space = cell.span_height.unwrap_or(row.height) - cell.margin_top - cell.margin_bottom;
                 offset = cell.align_offset(space);
             }
-            let mut line_y = content_top + cell.margin_top + offset;
-            let first = usize::try_from(start).unwrap_or(0);
-            let range = first..usize::try_from(end).unwrap_or(0);
-            for (k, placed) in range.clone().zip(cell.stack.get(range).unwrap_or_default()) {
-                let Some(entry) = cell.entries.get(placed.entry) else {
-                    continue;
-                };
-                let top = line_y + cell.line_above(k, first);
-                line_y = top + placed.pitch() + placed.below();
-                match &entry.content {
-                    Content::Table(nested) => nested.draw_whole(top, base + entry.block, out),
-                    Content::Paragraph(_) => out.push(CellLine {
-                        block: base + entry.block,
-                        line: placed.number,
-                        top,
-                        pitch: placed.pitch(),
-                        drawn: !entry.undrawn(placed.number),
-                        space_before: placed.box_before(),
-                        space_after: placed.box_after(),
-                        left: cell.cell_box.text_left,
-                        white_text: white_text(&cell.resolved.properties),
-                    }),
+            let line_y = content_top + cell.margin_top + offset;
+            cell.walk(&start, &end, line_y, |w| match &w.entry.content {
+                Content::Table(nested) => {
+                    for piece in &nested.part_rows(w.top, w.from, w.to).rows {
+                        nested.draw(piece, base + w.entry.block, out);
+                    }
                 }
-            }
+                Content::Paragraph(_) => out.push(CellLine {
+                    block: base + w.entry.block,
+                    line: w.line.number,
+                    top: w.top,
+                    pitch: w.pitch,
+                    drawn: !w.entry.undrawn(w.line.number),
+                    space_before: w.line.box_before(),
+                    space_after: w.line.box_after(),
+                    left: cell.cell_box.text_left,
+                    white_text: white_text(&cell.resolved.properties),
+                }),
+            });
         }
     }
 
-    /// A nested table's lines, placed whole from `top`.
-    fn draw_whole(&self, top: Px, base: usize, out: &mut Vec<CellLine>) {
-        let laid = place_table(
+    /// Each cell of placed row `piece` with the part of it the piece holds, where its
+    /// lines are drawn from: its own cells, then the merges carried on it (`true`).
+    pub(crate) fn piece_cells(&self, piece: &PlacedRow) -> Vec<(&CellFlow, CellAt, CellAt, bool)> {
+        let Some(row) = self.rows.get(piece.row) else {
+            return Vec::new();
+        };
+        let own = row.cells.iter().enumerate().map(|(c, cell)| {
+            let start = piece.start.get(c).cloned().unwrap_or_default();
+            let end = piece.end.get(c).cloned().unwrap_or_default();
+            (cell, start, end, false)
+        });
+        let carried = piece.carry.iter().filter_map(|m| {
+            let cell = self.cell(m.row, m.cell)?;
+            let at = |line| CellAt { line, inner: None };
+            Some((cell, at(m.start), at(m.end), true))
+        });
+        own.chain(carried).collect()
+    }
+
+    /// Its part from `from` to `to` (`None`: its first row, its end) placed from `top` on a
+    /// page that never ends: a nested table's part on a page, which ends with the edge
+    /// below its last row where it goes on at a row's start (as a page's part of a table
+    /// does: Word, measured, `nested-split-word.json`).
+    pub fn part_rows(&self, top: Px, from: Option<&NestedAt>, to: Option<&NestedAt>) -> TablePage {
+        let mut laid = place_table(
             self,
             &TableRequest {
                 y: top,
                 bottom: top + Px::int(FAR),
-                row: 0,
-                part: Vec::new(),
+                row: from.map_or(0, |f| f.row),
+                part: from.map_or_else(Vec::new, |f| f.part.clone()),
                 first_on_page: false,
                 mode15: self.mode15,
                 split_kept: false,
-                stop: None,
+                stop: to.map(|t| (t.row, t.part.clone())),
             },
         );
-        for piece in &laid.rows {
-            self.draw(piece, base, out);
+        if let Some(to) = to.filter(|t| t.part.is_empty() && t.row > 0) {
+            laid.end += self.edge_below(to.row - 1);
         }
+        laid
+    }
+
+    /// The height of its part from `from` to `to` ([`MeasuredTable::part_rows`]).
+    pub fn part_height(&self, from: Option<&NestedAt>, to: Option<&NestedAt>) -> Px {
+        self.part_rows(Px::ZERO, from, to).end
     }
 
     /// Its height placed whole on a page that never ends, from 0 (a nested table's line).
     pub fn whole_height(&self) -> Px {
-        place_table(
-            self,
-            &TableRequest {
-                y: Px::ZERO,
-                bottom: Px::int(FAR),
-                row: 0,
-                part: Vec::new(),
-                first_on_page: false,
-                mode15: self.mode15,
-                split_kept: false,
-                stop: None,
-            },
-        )
-        .end
+        self.part_height(None, None)
     }
 }
 
@@ -306,20 +308,24 @@ impl TableFlow for MeasuredTable {
         let mut out = Vec::new();
         for (c, cell) in row.cells.iter().enumerate() {
             let top = placed.top + placed.top_border + cell.margin_top;
-            let at = |p: &[u32]| p.get(c).map_or(0, |v| usize::try_from(*v).unwrap_or(0));
-            let start = at(&placed.start);
-            for k in start..at(&placed.end) {
-                let paragraph = cell.stack.get(k).and_then(|line| {
-                    let entry = cell.entries.get(line.entry)?;
-                    matches!(entry.content, Content::Paragraph(_)).then_some((entry.block, line.number))
-                });
+            let (Some(start), Some(end)) = (placed.start.get(c), placed.end.get(c)) else {
+                continue;
+            };
+            cell.walk(start, end, top, |w| {
+                let paragraph =
+                    matches!(w.entry.content, Content::Paragraph(_)).then_some((w.entry.block, w.line.number));
+                let after = if w.k + 1 == cell.stack.len() && w.to.is_none() {
+                    cell.after
+                } else {
+                    Px::ZERO
+                };
                 out.push(StackedEnd {
-                    end: top + cell.slice_height(start, k + 1) + cell.margin_bottom + edge,
+                    end: w.bottom() + after + cell.margin_bottom + edge,
                     cell: c,
-                    line: k,
+                    line: w.k,
                     paragraph,
                 });
-            }
+            });
         }
         out
     }

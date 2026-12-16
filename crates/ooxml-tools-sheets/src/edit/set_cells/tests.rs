@@ -5,7 +5,7 @@ use super::*;
 
 fn refused(given: &Given) -> Option<String> {
     let mut refusals = Refusals::default();
-    if value_of(given, "Stock!A1", &mut refusals).is_some() {
+    if value_of(given, &Place::new("Stock", Cell { row: 1, column: 1 }), &mut refusals).is_some() {
         return None;
     }
     let error = refusals.error(|_, _| WayOut::one(Value::from("x"))).unwrap();
@@ -74,13 +74,23 @@ fn a_held_type_is_worded_with_its_article() {
 #[test]
 fn markdown_is_rich_text_where_marked_and_plain_text_otherwise() {
     let mut refusals = Refusals::default();
-    let (rich, wrap) = value_of(&Given::Markdown("**Total** due\n- *now*".into()), "S!A1", &mut refusals).unwrap();
+    let (rich, wrap) = value_of(
+        &Given::Markdown("**Total** due\n- *now*".into()),
+        &Place::new("S", Cell { row: 1, column: 1 }),
+        &mut refusals,
+    )
+    .unwrap();
     assert!(wrap);
     let Given::Rich(runs) = rich else {
         panic!("rich text expected")
     };
     assert_eq!(plain(&runs), "Total due\n\u{2022} now");
-    let (text, wrap) = value_of(&Given::Markdown("1. one\n2. two".into()), "S!A1", &mut refusals).unwrap();
+    let (text, wrap) = value_of(
+        &Given::Markdown("1. one\n2. two".into()),
+        &Place::new("S", Cell { row: 1, column: 1 }),
+        &mut refusals,
+    )
+    .unwrap();
     assert_eq!((text, wrap), (Given::Text("1. one\n2. two".into()), true));
     assert_eq!(refused(&Given::Markdown("   ".into())).as_deref(), Some("bad_value"));
 }
@@ -131,7 +141,7 @@ fn block(seed: u64) -> Vec<Planned> {
             };
             let format = (next(5) == 0).then_some(NumberFormatRef::Id(SHORT_DATE));
             out.push(Planned {
-                label: format!("Sheet1!{column}:{row}"),
+                shown: Arc::from("Sheet1"),
                 sheet: Arc::clone(&sheet),
                 part: Arc::clone(&part),
                 cell: Cell { row, column },
@@ -151,7 +161,7 @@ fn block(seed: u64) -> Vec<Planned> {
 /// The parts a writer finishes with, after `before` (cells written first, one at a time),
 /// with `planned` written by rows or one cell at a time.
 /// How many cells changed, the cells given a fixed height, and every part's bytes.
-type Finished = (usize, Vec<String>, Vec<(String, Vec<u8>)>);
+type Finished = (usize, Vec<usize>, Vec<(String, Vec<u8>)>);
 
 fn written_by(before: &[(u32, u32)], planned: &[Planned], by_rows: bool) -> Finished {
     let bytes = ooxml_sheets::write::blank::blank(None, None, "2026-01-05T09:00:00Z").unwrap();

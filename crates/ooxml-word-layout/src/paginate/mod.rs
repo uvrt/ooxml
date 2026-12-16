@@ -71,7 +71,7 @@ pub struct Position {
     /// Its line (a table's row).
     pub line: usize,
     /// A split row's part.
-    pub part: Vec<u32>,
+    pub part: crate::table::RowPart,
 }
 
 impl Position {

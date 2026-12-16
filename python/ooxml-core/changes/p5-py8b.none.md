@@ -1,0 +1,1 @@
+The ooxml-fonts table generator (`crates/ooxml-fonts/tools/extract_font_metrics.py`) holds its CJK ranges itself, and the oracle's metafile recorder runs on the frozen reference (phase 5, Python inventory PR 8). The module does not change.

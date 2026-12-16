@@ -7,7 +7,10 @@
 //! - "follow" (Reset Background, follow master) takes a slide's or layout's `p:bg` away;
 //! - a master always has a background: "no fill" on a master is written as a solid `bg1`
 //!   (PowerPoint does not write `a:noFill` there), and "follow" as the theme's first
-//!   background fill in `bg1` (`p:bgRef idx="1001"`), what a new deck's master has.
+//!   background fill in `bg1` (`p:bgRef idx="1001"`), what a new deck's master has;
+//! - Apply to All's "no fill" is the one `a:noFill` a master takes: it is written on every master
+//!   as stated ([`NewBackground::NoFillAsStated`]; observation
+//!   slide-background-apply-all-powerpoint-2026-12-15).
 //!
 //! Must not: parse a colour (the tool does) or release the relationships a picture fill that
 //! went referred to (the edit settles them).
@@ -28,6 +31,9 @@ pub enum NewBackground {
     /// None of its own: the slide follows its layout, the layout its master (a master: its
     /// theme's first background fill).
     Follow,
+    /// `a:noFill` as stated, a master's too: what Format Background's Apply to All writes on
+    /// every master from a slide with no fill.
+    NoFillAsStated,
 }
 
 /// What [`with_background`] wrote, where it differs from what was asked (a master's).
@@ -56,6 +62,7 @@ pub fn with_background(root: &Element, new: &NewBackground, master: bool) -> Opt
         }
         (NewBackground::Fill(Fill::Inherit) | NewBackground::Follow, false) => (None, Written::AsAsked),
         (NewBackground::Fill(fill), _) => (Some(stated(fill)), Written::AsAsked),
+        (NewBackground::NoFillAsStated, _) => (Some(stated(&Fill::None)), Written::AsAsked),
     };
     let mut owned = Owned::open(root);
     let common = owned.child("cSld")?;

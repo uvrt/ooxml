@@ -253,7 +253,7 @@ impl PageContext<'_> {
         laid: &crate::table::TablePage,
         at: &At<'_>,
         next_row: usize,
-        next_part: Vec<u32>,
+        next_part: crate::table::RowPart,
     ) -> Step {
         let reach = Position {
             item: at.index,

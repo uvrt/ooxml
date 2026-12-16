@@ -18,6 +18,9 @@ mod rows_columns;
 mod set_cells;
 mod write_table;
 
+#[cfg(test)]
+mod by_block_tests;
+
 pub use format::xlsx_format;
 pub use manage_sheets::xlsx_manage_sheets;
 pub use properties::set_properties;

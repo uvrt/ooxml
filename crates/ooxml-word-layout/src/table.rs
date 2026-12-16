@@ -20,6 +20,46 @@ use ooxml_word_model::{Model, WordDocument};
 use std::fmt::Debug;
 use std::sync::Arc;
 
+/// Where a cell's part of a split row starts or ends: a stacked line of the cell, and, where
+/// that line is a table nested in the cell split across the page, where in the nested table.
+/// As a start: from line `line` (from `inner` in it); as an end: the lines before `line`
+/// (and line `line` up to `inner`). Ordered as the cell goes on: line `k` whole, then
+/// inside it, then line `k + 1`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub struct CellAt {
+    /// The stacked line.
+    pub line: u32,
+    /// Where in the nested table that line is, where it is split there.
+    pub inner: Option<Box<NestedAt>>,
+}
+
+impl CellAt {
+    /// Stacked line `line`, whole.
+    pub fn at(line: usize) -> CellAt {
+        CellAt {
+            line: u32::try_from(line).unwrap_or(u32::MAX),
+            inner: None,
+        }
+    }
+
+    /// Its stacked line, as an index.
+    pub fn index(&self) -> usize {
+        usize::try_from(self.line).unwrap_or(usize::MAX)
+    }
+}
+
+/// Where a nested table split across a page goes on: its row, and that row's part.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub struct NestedAt {
+    /// The nested table's row.
+    pub row: usize,
+    /// The row's part, where it is split.
+    pub part: RowPart,
+}
+
+/// A split row's part: each cell's place ([`CellAt`]); empty for a row not split.
+pub type RowPart = Vec<CellAt>;
+
 /// Where one page's part of a table is placed from, and against what.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TableRequest {
@@ -29,8 +69,8 @@ pub struct TableRequest {
     pub bottom: Px,
     /// The first row to place.
     pub row: usize,
-    /// A row split across the page before: each cell's first stacked line on this page.
-    pub part: Vec<u32>,
+    /// A row split across the page before: each cell's place on this page.
+    pub part: RowPart,
     /// Nothing is on the page above it.
     pub first_on_page: bool,
     /// The document is in compatibility mode 15 or later.
@@ -38,8 +78,9 @@ pub struct TableRequest {
     /// A row that keeps with the next is split where it does not fit (below mode 15, when
     /// keeping it whole would leave the page empty).
     pub split_kept: bool,
-    /// Only the rows before this one: the page's part of them, and this row next.
-    pub stop: Option<usize>,
+    /// Only up to this row: the page's part of the rows before it, and of the row up to
+    /// the part given (none of it where the part is empty); the rest next.
+    pub stop: Option<(usize, RowPart)>,
 }
 
 /// A cell merged down whose merge goes across a page: its lines on this page, drawn from
@@ -69,10 +110,10 @@ pub struct PlacedRow {
     pub top_border: Px,
     /// Its height below its top border, down to the edge below it.
     pub height: Px,
-    /// Each cell's first stacked line on this page.
-    pub start: Vec<u32>,
-    /// Each cell's line after its last stacked line on this page.
-    pub end: Vec<u32>,
+    /// Each cell's place it starts at on this page.
+    pub start: RowPart,
+    /// Each cell's place after its last on this page.
+    pub end: RowPart,
     /// The row began on an earlier page.
     pub continued: bool,
     /// The row goes on to the next page.
@@ -86,7 +127,7 @@ pub struct PlacedRow {
 impl PlacedRow {
     /// Where on the page it starts, as a [`crate::paginate::Position`]'s part: each cell's
     /// first stacked line where the row began on an earlier page, else none.
-    pub fn part(&self) -> Vec<u32> {
+    pub fn part(&self) -> RowPart {
         if self.continued {
             self.start.clone()
         } else {
@@ -107,7 +148,7 @@ pub struct TablePage {
     pub end: Px,
     /// The row (and a split row's part) the next page starts with; `None`: the table
     /// ended on this page.
-    pub next: Option<(usize, Vec<u32>)>,
+    pub next: Option<(usize, RowPart)>,
     /// The rows placed, in order.
     pub rows: Vec<PlacedRow>,
 }
@@ -361,5 +402,21 @@ impl TableLayout for NoTables {
         _job: &TableJob<'_>,
     ) -> Result<Arc<dyn TableFlow>, Unsupported> {
         Err(Unsupported("no table layout is configured".into()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cell_place_orders_as_the_cell_goes_on() {
+        let inside = |row| CellAt {
+            line: 2,
+            inner: Some(Box::new(NestedAt { row, part: Vec::new() })),
+        };
+        let places = [CellAt::at(1), CellAt::at(2), inside(0), inside(3), CellAt::at(3)];
+        assert!(places.windows(2).all(|w| w[0] < w[1]), "{places:?}");
+        assert_eq!(inside(3).index(), 2);
     }
 }

@@ -149,19 +149,27 @@ impl DeckEdit for SetShapeEdit<'_> {
         let mut shapes = Vec::new();
         for (index, item) in self.items.iter().enumerate() {
             let field = format!("items[{index}]");
-            if let Some(sheet) = background::sheet_target(working.deck(), &item.target, &format!("{field}.target"))? {
-                let label = format!("{} background", sheet.label);
-                let picture = self.images.get(index).is_some_and(Option::is_some);
-                let background = background::BackgroundItem {
-                    item,
-                    index,
-                    sheet,
-                    picture,
-                    tool: self.tool,
-                    arguments: self.arguments,
-                };
-                if background.apply(working, &mut warnings)? {
-                    changed.push(label);
+            if let Some(sheets) = background::sheet_targets(working.deck(), &item.target, &format!("{field}.target"))? {
+                let all = sheets.first().is_some_and(|sheet| sheet.scope.of_all());
+                let mut any = false;
+                for sheet in sheets {
+                    let label = format!("{} background", sheet.label);
+                    let picture = self.images.get(index).is_some_and(Option::is_some);
+                    let background = background::BackgroundItem {
+                        item,
+                        index,
+                        sheet,
+                        picture,
+                        tool: self.tool,
+                        arguments: self.arguments,
+                    };
+                    if background.apply(working, &mut warnings)? {
+                        changed.push(label);
+                        any = true;
+                    }
+                }
+                if all && !any {
+                    warnings.push("every background is that already (all): nothing changed".to_owned());
                 }
                 continue;
             }

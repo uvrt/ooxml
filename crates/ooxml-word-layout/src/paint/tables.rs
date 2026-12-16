@@ -11,7 +11,7 @@ use super::spans::{colour, shading};
 use super::Rule;
 use crate::naming::ItemName;
 use crate::px::Px;
-use crate::table::{PlacedRow, TableRequest};
+use crate::table::PlacedRow;
 use crate::tables::{CellFlow, Content, MeasuredTable};
 use ooxml_base::Q;
 use ooxml_word_model::resolve::{edge_winner, ResolvedCell};
@@ -382,25 +382,19 @@ fn cell_shading(
     }
 }
 
-/// A placed row's tables nested in its cells, placed whole where its lines put them: each
-/// with the top it is placed from.
-pub(super) fn nested_tables<'t>(table: &'t MeasuredTable, piece: &PlacedRow) -> Vec<(&'t MeasuredTable, Px)> {
+/// A placed row's tables nested in its cells, each with its rows placed where the row's
+/// lines put them: its part on the page, where the row's part opens or closes inside it.
+pub(super) fn nested_tables<'t>(
+    table: &'t MeasuredTable,
+    piece: &PlacedRow,
+) -> Vec<(&'t MeasuredTable, Vec<PlacedRow>)> {
     let Some(row) = table.rows.get(piece.row) else {
         return Vec::new();
     };
     let content_top = piece.top + piece.top_border;
     let whole = !piece.continued && !piece.split;
-    let own = row.cells.iter().enumerate().map(|(c, cell)| {
-        let start = piece.start.get(c).copied().unwrap_or(0);
-        let end = piece.end.get(c).copied().unwrap_or(0);
-        (cell, start, end, false)
-    });
-    let carried = piece
-        .carry
-        .iter()
-        .filter_map(|m| Some((table.cell(m.row, m.cell)?, m.start, m.end, true)));
     let mut out = Vec::new();
-    for (cell, start, end, is_carried) in own.chain(carried) {
+    for (cell, start, end, is_carried) in table.piece_cells(piece) {
         if cell.merged() {
             continue;
         }
@@ -409,33 +403,11 @@ pub(super) fn nested_tables<'t>(table: &'t MeasuredTable, piece: &PlacedRow) -> 
             let space = cell.span_height.unwrap_or(row.height) - cell.margin_top - cell.margin_bottom;
             offset = cell.align_offset(space);
         }
-        let mut line_y = content_top + cell.margin_top + offset;
-        let range = usize::try_from(start).unwrap_or(0)..usize::try_from(end).unwrap_or(0);
-        for placed in cell.stack.get(range).unwrap_or_default() {
-            let top = line_y + placed.above();
-            line_y = top + placed.pitch() + placed.below();
-            if let Some(Content::Table(nested)) = cell.entries.get(placed.entry).map(|e| &e.content) {
-                out.push((&**nested, top));
+        cell.walk(&start, &end, content_top + cell.margin_top + offset, |w| {
+            if let Content::Table(nested) = &w.entry.content {
+                out.push((&**nested, nested.part_rows(w.top, w.from, w.to).rows));
             }
-        }
+        });
     }
     out
-}
-
-/// A nested table placed whole from `top`.
-pub(super) fn whole_rows(table: &MeasuredTable, top: Px) -> Vec<PlacedRow> {
-    crate::tables::place_table(
-        table,
-        &TableRequest {
-            y: top,
-            bottom: top + Px::int(10_000_000),
-            row: 0,
-            part: Vec::new(),
-            first_on_page: false,
-            mode15: table.mode15,
-            split_kept: false,
-            stop: None,
-        },
-    )
-    .rows
 }

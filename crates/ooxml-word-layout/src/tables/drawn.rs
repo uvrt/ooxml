@@ -12,7 +12,7 @@ use super::measured::MeasuredTable;
 use crate::paragraph::MeasuredParagraph;
 use crate::px::Px;
 use crate::rebreak::LineExtra;
-use crate::table::PlacedRow;
+use crate::table::{CellAt, PlacedRow};
 use std::sync::Arc;
 
 /// A cell line holding floating drawings, as a placed row draws it.
@@ -53,16 +53,7 @@ impl MeasuredTable {
         };
         let content_top = piece.top + piece.top_border;
         let whole = !piece.continued && !piece.split;
-        let own = row.cells.iter().enumerate().map(|(c, cell)| {
-            let start = piece.start.get(c).copied().unwrap_or(0);
-            let end = piece.end.get(c).copied().unwrap_or(0);
-            (cell, start, end, false)
-        });
-        let carried = piece
-            .carry
-            .iter()
-            .filter_map(|m| Some((self.cell(m.row, m.cell)?, m.start, m.end, true)));
-        for (cell, start, end, is_carried) in own.chain(carried) {
+        for (cell, start, end, is_carried) in self.piece_cells(piece) {
             if cell.merged() {
                 continue;
             }
@@ -71,7 +62,6 @@ impl MeasuredTable {
                 let space = cell.span_height.unwrap_or(row.height) - cell.margin_top - cell.margin_bottom;
                 offset = cell.align_offset(space);
             }
-            let range = usize::try_from(start).unwrap_or(0)..usize::try_from(end).unwrap_or(0);
             let walk = CellWalk {
                 table: self,
                 cell,
@@ -80,7 +70,7 @@ impl MeasuredTable {
                 row_top: piece.top,
                 base,
             };
-            walk.lines(range, &mut out);
+            walk.lines(&start, &end, &mut out);
         }
         out
     }
@@ -124,37 +114,33 @@ struct CellWalk<'t> {
 }
 
 impl<'t> CellWalk<'t> {
-    /// The cell's stacked lines `range` holding drawings, each with where it is.
-    fn lines(&self, range: std::ops::Range<usize>, out: &mut Vec<AnchoredLine<'t>>) {
+    /// The cell's stacked lines from `from` to `to` holding drawings, each with where it
+    /// is.
+    fn lines(&self, from: &CellAt, to: &CellAt, out: &mut Vec<AnchoredLine<'t>>) {
         let cell = self.cell;
-        let mut line_y = self.content_top + cell.margin_top + self.offset;
-        let mut paragraph_top = line_y;
+        let top = self.content_top + cell.margin_top + self.offset;
+        let mut paragraph_top = top;
         let edges = CellEdges::of(&cell.resolved, self.table.page_left, &self.table.grid);
-        let first = range.start;
-        for k in range {
-            let Some(placed) = cell.stack.get(k) else { continue };
-            let Some(entry) = cell.entries.get(placed.entry) else {
-                continue;
-            };
-            let top = line_y + cell.line_above(k, first);
+        let first = from.index();
+        cell.walk(from, to, top, |w| {
+            let (k, placed, entry) = (w.k, w.line, w.entry);
             if placed.number == 0 && k > first {
                 let before = cell.stack.get(k - 1).and_then(|p| cell.entries.get(p.entry));
                 if let Some(before) = before {
                     let same = entry.style == before.style;
-                    paragraph_top = line_y + Px::twips(if before.contextual && same { 0 } else { before.after });
+                    paragraph_top = w.before + Px::twips(if before.contextual && same { 0 } else { before.after });
                 }
             }
-            line_y = top + placed.pitch() + placed.below();
             let Content::Paragraph(measured) = &entry.content else {
-                continue;
+                return;
             };
             if !entry.drawings.anchors.iter().any(|a| a.line == placed.number) {
-                continue;
+                return;
             }
             out.push(AnchoredLine {
                 block: self.base + entry.block,
                 line: placed.number,
-                top,
+                top: w.top,
                 pitch: placed.pitch(),
                 paragraph_top,
                 cell_top: self.content_top,
@@ -164,6 +150,6 @@ impl<'t> CellWalk<'t> {
                 entry,
                 measured,
             });
-        }
+        });
     }
 }

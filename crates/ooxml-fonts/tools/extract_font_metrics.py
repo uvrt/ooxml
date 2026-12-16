@@ -327,7 +327,7 @@ def prune_fixed_pitch(face: dict) -> dict:
     them, which for these faces is the typographic punctuation an East Asian design draws
     full-width (``—``, ``“``, ``…``, ``■``) although Unicode files it under Latin.
 
-    Behaviour is unchanged by construction: :mod:`ooxml_common.text.measure` reaches the same
+    Behaviour is unchanged by construction: the measurer (ooxml-text's ``table``) reaches the same
     number for a pruned row through the fallback it was equal to.
     """
     pruned = dict(face)
@@ -345,15 +345,15 @@ def prune_fixed_pitch(face: dict) -> dict:
 
 
 def _is_cjk(char: str) -> bool:
-    """The ranges :func:`ooxml_common.text.measure.is_cjk` answers for, imported from it.
+    """The ranges ooxml-text's ``script::is_cjk`` answers for.
 
     Pruning has to agree with the measurer character for character: a row dropped because
     it equalled ``cjk_width`` is only harmless if the measurer will ask ``cjk_width`` for
     that character too.
     """
-    from ooxml_common.text.measure import is_cjk
-
-    return is_cjk(ord(char))
+    code = ord(char)
+    return (0x3000 <= code <= 0x9FFF or 0xF900 <= code <= 0xFAFF or 0xFF01 <= code <= 0xFF60
+            or 0x20000 <= code <= 0x2A6DF)
 
 
 # --------------------------------------------------------------------------------------
@@ -482,7 +482,7 @@ def legacy_kern(font, characters: list[str]) -> dict[tuple[str, str], int]:
     for subtable in subtables:
         # Horizontal kerning only (a vertical or cross-stream subtable moves nothing
         # along the line); the first subtable to state a pair wins, as the applications
-        # read it (ooxml_common.fonts.office.read_legacy_kern).
+        # read it (ooxml-fonts' ``kern::read_legacy_kern``).
         coverage = getattr(subtable, "coverage", 1)
         if getattr(subtable, "version", 0) == 0 and coverage & 0x1 == 0:
             continue

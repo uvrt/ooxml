@@ -295,6 +295,10 @@ id = "set-cells-format-way-out-2026-12-06"
 reason = "xlsx_set_cells' format given without a date is refused with the call that gives one (rule 2); main's E5-1b ruling"
 
 [[decision]]
+id = "slide-background-all-2026-12-15"
+reason = "ppt_set_shape's target all is Format Background's Apply to All as measured (powerpoint/observations/slide-background-apply-all-powerpoint.json, probes/apply_to_all_probe.py): every master takes the fill (none as a:noFill, inherit leaves the masters), every layout's and slide's own background goes; Hide Background Graphics is left as it is; main's p5-c1all ruling"
+
+[[decision]]
 id = "slide-background-tool-2026-12-15"
 reason = "ppt_set_shape sets a slide's, layout's or master's background as PowerPoint's Format Background writes it (powerpoint/observations/slide-background-powerpoint.json, probes/slide_background_probe.py: bgPr fill + effectLst, follow removes p:bg, a master's no fill is solid bg1); describe gives each one's own background; 0.1 had neither; user item slide-background-tool-2026-12-09, main's p5-c1 ruling"
 

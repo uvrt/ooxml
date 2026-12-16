@@ -1,8 +1,9 @@
 //! Owns: a table's cells and rows as measured -- each cell's blocks (a paragraph's lines
 //! at the cell's width, a nested table as one line as tall as it: [`CellBlock`]), its
 //! lines stacked as the body stacks paragraphs ([`cell_stack`], docx2svg's
-//! `table.cell_stack`), how tall a slice of them is ([`CellFlow::slice_height`]), and a
-//! row's height ([`row_height`]).
+//! `table.cell_stack`), a part of them walked from its top -- a nested table opened or
+//! closed inside it measured as its own part ([`CellFlow::walk`]) -- and how tall it is
+//! ([`CellFlow::part_height`]), and a row's height ([`row_height`]).
 //!
 //! Must not: measure paragraphs or size columns (`super::build` does), or place rows on
 //! pages (`super::place`).
@@ -12,6 +13,7 @@ use super::measured::MeasuredTable;
 use crate::floating::AnchorRef;
 use crate::paragraph::MeasuredParagraph;
 use crate::px::{CompactPx, Px};
+use crate::table::{CellAt, NestedAt};
 use crate::vertical::paragraph_gap;
 use ooxml_word_model::resolve::ResolvedCell;
 use ooxml_word_model::value::Text;
@@ -291,6 +293,34 @@ fn vanished_at(entries: &[CellBlock], k: Option<usize>) -> Option<&CellBlock> {
     k.and_then(|k| entries.get(k)).filter(|e| e.vanished)
 }
 
+/// One stacked line of a cell's part, as [`CellFlow::walk`] meets it.
+#[derive(Debug, Clone, Copy)]
+pub struct Walked<'c, 'p> {
+    /// Its place in the cell's stack.
+    pub k: usize,
+    /// The line.
+    pub line: &'c StackedLine,
+    /// Its block.
+    pub entry: &'c CellBlock,
+    /// Where the line before it ends (the part's top for its first).
+    pub before: Px,
+    /// The top of its pitch.
+    pub top: Px,
+    /// Its pitch: a nested table's part's height where the part opens or closes inside it.
+    pub pitch: Px,
+    /// Where in its nested table the part opens, where it opens inside it.
+    pub from: Option<&'p NestedAt>,
+    /// Where in its nested table the part closes, where it closes inside it.
+    pub to: Option<&'p NestedAt>,
+}
+
+impl Walked<'_, '_> {
+    /// Where it ends, its bottom border's room included.
+    pub fn bottom(&self) -> Px {
+        self.top + self.pitch + self.line.below()
+    }
+}
+
 /// Where a cell is merged: not, the first of a merge down, or one below it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Merge {
@@ -397,15 +427,71 @@ impl CellFlow {
     /// block where the slice ends the cell (`slice_height`); a slice from `start > 0`
     /// opens a page's part of the cell ([`CellFlow::line_above`]).
     pub fn slice_height(&self, start: usize, end: usize) -> Px {
-        let lines: Px = self
-            .stack
-            .get(start..end.min(self.stack.len()))
-            .unwrap_or_default()
-            .iter()
-            .enumerate()
-            .map(|(k, line)| self.line_above(start + k, start) + line.pitch() + line.below())
-            .sum();
-        if end == self.stack.len() {
+        self.part_height(&CellAt::at(start), &CellAt::at(end))
+    }
+
+    /// Whether `at` is past its last stacked line.
+    pub fn ends(&self, at: &CellAt) -> bool {
+        at.inner.is_none() && at.index() >= self.stack.len()
+    }
+
+    /// Its part from `from` to `to` (each a stacked line, or a place inside a nested
+    /// table's), each line handed to `visit` with where it is, the part's top at `y`;
+    /// where the part's last line ends. A nested table the part opens inside goes on at
+    /// the part's top, with no room above it; one it opens or closes inside is as tall
+    /// as its part (Word, measured: `nested-split-word.json`).
+    pub fn walk<'c, 'p>(
+        &'c self,
+        from: &'p CellAt,
+        to: &'p CellAt,
+        y: Px,
+        mut visit: impl FnMut(Walked<'c, 'p>),
+    ) -> Px {
+        let first = from.index();
+        let end = to
+            .index()
+            .saturating_add(usize::from(to.inner.is_some()))
+            .min(self.stack.len());
+        let mut line_y = y;
+        for k in first..end {
+            let (Some(line), Some(entry)) = (
+                self.stack.get(k),
+                self.stack.get(k).and_then(|l| self.entries.get(l.entry)),
+            ) else {
+                continue;
+            };
+            let opened = if k == first { from.inner.as_deref() } else { None };
+            let closed = if k == to.index() { to.inner.as_deref() } else { None };
+            let above = if opened.is_some() {
+                Px::ZERO
+            } else {
+                self.line_above(k, first)
+            };
+            let pitch = match &entry.content {
+                Content::Table(nested) if opened.is_some() || closed.is_some() => nested.part_height(opened, closed),
+                _ => line.pitch(),
+            };
+            let walked = Walked {
+                k,
+                line,
+                entry,
+                before: line_y,
+                top: line_y + above,
+                pitch,
+                from: opened,
+                to: closed,
+            };
+            line_y = walked.bottom();
+            visit(walked);
+        }
+        line_y
+    }
+
+    /// The height of its part from `from` to `to` ([`CellFlow::walk`]), and the space after
+    /// the last block where the part ends the cell.
+    pub fn part_height(&self, from: &CellAt, to: &CellAt) -> Px {
+        let lines = self.walk(from, to, Px::ZERO, |_| {});
+        if self.ends(to) {
             lines + self.after
         } else {
             lines

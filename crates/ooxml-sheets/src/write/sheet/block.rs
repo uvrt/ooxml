@@ -13,6 +13,7 @@ use super::super::strings::Strings;
 use super::super::styles::StyleSheet;
 use super::cells::{checked, CellWrite};
 use super::SheetEdit;
+use crate::address::column_letters;
 use crate::{Cell, SheetsError};
 use ooxml_xml::{Atom, Children, Element, Node};
 use std::sync::Arc;
@@ -63,9 +64,11 @@ impl SheetEdit {
             .ok_or_else(|| SheetsError::NoSheetData(self.part.clone()))?;
         let mut nodes = Vec::with_capacity(made.len());
         let mut filled = Vec::with_capacity(made.len());
+        // the row's number written once for its cells' references
+        let digits = row.to_string();
         for (column, value, style) in made {
             let cell = Cell { row, column: *column };
-            let node = new_cell(&bare, cell, value, style.unwrap_or(0), strings)?;
+            let node = new_cell(&bare, (cell, &digits), value, style.unwrap_or(0), strings)?;
             self.string_cells += i64::from(node.attribute(None, "t") == Some("s"));
             filled.push((cell, !matches!(value, CellWrite::Blank), Arc::clone(&node)));
             nodes.push(Node::Element(node));
@@ -95,16 +98,19 @@ impl SheetEdit {
     }
 }
 
-/// A new cell `cell` of the row `row` holding `value`, with the format `style` (0: none):
-/// as [`SheetEdit::write`] makes it, `r`, then `s`, then `t`, then its value.
+/// A new cell `cell` of the row `row` (its number written `digits`) holding `value`, with
+/// the format `style` (0: none): as [`SheetEdit::write`] makes it, `r`, then `s`, then `t`,
+/// then its value.
 fn new_cell(
     row: &Element,
-    cell: Cell,
+    (cell, digits): (Cell, &str),
     value: &CellWrite,
     style: u32,
     strings: &mut Option<Strings>,
 ) -> Result<Arc<Element>, SheetsError> {
-    let reference = cell.reference()?;
+    // what `cell.reference()` gives, the row's digits made once
+    let mut reference = column_letters(cell.column)?;
+    reference.push_str(digits);
     let style = (style != 0).then(|| style.to_string());
     let mut attributes = vec![("r", reference.as_str())];
     if let Some(style) = style.as_deref() {

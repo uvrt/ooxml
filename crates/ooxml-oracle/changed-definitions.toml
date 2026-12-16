@@ -26,7 +26,7 @@ ppt_add_shape = "symbol-write-2026-12-15"
 ppt_edit_table = "symbol-write-2026-12-15"
 ppt_format_text = "typed-face-fact-2026-12-15"
 ppt_read_slides = "symbol-write-2026-12-15"
-ppt_set_shape = "slide-background-tool-2026-12-15"
+ppt_set_shape = "slide-background-all-2026-12-15"
 ppt_set_text = "symbol-write-2026-12-15"
 set_properties = "ppt-deck-metadata-2026-12-10"
 

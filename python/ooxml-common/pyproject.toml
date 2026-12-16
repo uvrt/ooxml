@@ -40,8 +40,6 @@ fonts = ["ooxml-fonts>=0.1.0"]
 dev = [
   "pytest>=7",
   "fonttools>=4.40",
-  # tests/test_outlines.py rasterises an outlined SVG against its text (skipped without it).
-  "resvg-py>=0.5",
   # Pinned, and CI's build job installs the same versions: a new release's new findings
   # then arrive as a pull request that bumps these, not as a red main.
   "ruff==0.17.2",

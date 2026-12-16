@@ -10,7 +10,7 @@ use crate::support;
 use ooxml_word_layout::flow::FlowItem;
 use ooxml_word_layout::paginate::Position;
 use ooxml_word_layout::px::Px;
-use ooxml_word_layout::table::TableFlow;
+use ooxml_word_layout::table::{CellAt, TableFlow};
 use ooxml_word_layout::tables::MeasuredTable;
 use ooxml_word_layout::DocumentLayout;
 use support::{engine, model, open, para, run, sect};
@@ -116,7 +116,7 @@ fn a_row_splits_under_its_repeated_header() {
         Position {
             item: 0,
             line: 1,
-            part: vec![1, 6]
+            part: vec![CellAt::at(1), CellAt::at(6)]
         }
     );
     let second = &pages[1].rows;
