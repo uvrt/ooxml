@@ -4,7 +4,8 @@
 //! overlap) and the zip-bomb limits it does not.
 //!
 //! The structure is read through [`Source`]: the archive's bytes in memory ([`Archive`]) or
-//! a file read where needed (`file::FileArchive`), with the same checks for both.
+//! a `ReadAt` read where needed (`source_archive::SourceArchive`), with the same checks for
+//! both.
 //!
 //! Must not: inflate (see `inflate`), or write.
 
