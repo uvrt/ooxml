@@ -907,10 +907,17 @@ fn is_stamp(element: &Element) -> bool {
     local(element) == "ext" && attr(element, "uri") == Some(STAMP_URI)
 }
 
+/// `element` as [`canon`] writes it: two elements alike by this are alike as drawn.
+pub(crate) fn canonical(element: &Element) -> String {
+    let mut out = String::new();
+    canon(element, &mut out);
+    out
+}
+
 /// `element` as compared: its name, attributes and content, without namespace declarations
 /// (which say where a prefix was declared, not what is drawn) and without the tools' id
 /// stamps (and an `a:extLst` they leave empty).
-fn canon(element: &Element, out: &mut String) {
+pub(crate) fn canon(element: &Element, out: &mut String) {
     if is_stamp(element) {
         return;
     }

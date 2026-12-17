@@ -1,6 +1,6 @@
 //! marked_body, struck_body and inserted_body on made-up bodies.
 
-use super::{inserted_body, marked_body, struck_body};
+use super::{inserted_body, marked_body, same_text, struck_body};
 use ooxml_xml::Limits;
 use std::sync::Arc;
 
@@ -181,4 +181,19 @@ fn whole_bodies_struck_or_inserted() {
             r#"<a:p><a:pPr lvl="1"/><a:r><a:rPr b="1">{INS}<a:hlinkClick r:id="rId2"/></a:rPr><a:t>Gone</a:t></a:r><a:endParaRPr/></a:p>"#
         )
     );
+}
+
+#[test]
+fn same_text_compares_as_the_marking_does() {
+    let a = r#"<a:p><a:r><a:rPr lang="en-US"/><a:t>Plan</a:t></a:r></a:p>"#;
+    let bold = r#"<a:p><a:r><a:rPr lang="en-US" b="1"/><a:t>Plan</a:t></a:r></a:p>"#;
+    let other = r#"<a:p><a:r><a:rPr lang="en-US"/><a:t>Plans</a:t></a:r></a:p>"#;
+    let field = |n: &str| {
+        format!(
+            r#"<a:p><a:fld id="{{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}}" type="slidenum"><a:t>{n}</a:t></a:fld></a:p>"#
+        )
+    };
+    assert!(same_text(&body(a), &body(bold)));
+    assert!(!same_text(&body(a), &body(other)));
+    assert!(same_text(&body(&field("3")), &body(&field("7"))));
 }
