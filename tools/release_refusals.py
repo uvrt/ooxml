@@ -121,6 +121,7 @@ BOOK: dict[str, str | None] = {
         "The session's `refresh` of a workbook (taking in another co-author's version)",
     "the changes feed of a xlsx document":
         "The session's `changes` of a workbook (the live changes feed)",
+    "a redline of a xlsx document": None,  # a redline is for decks, by design (round 68)
 }
 
 #: Each package's declared forms (a ``[[not_supported]]`` TOML file) and what the team is told of

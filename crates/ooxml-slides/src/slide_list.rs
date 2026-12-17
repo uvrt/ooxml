@@ -159,9 +159,22 @@ pub fn with_copied(
     slide_id: u32,
     index: Option<usize>,
 ) -> Result<Copied, SlidesError> {
+    let copied = with_copied_keeping_id(package, presentation, slide_part, slide_id, index)?;
+    let package = with_creation_id_renewed(&copied.package, &copied.part, slide_id)?;
+    Ok(Copied { package, ..copied })
+}
+
+/// [`with_copied`] with the copy's `p14:creationId` the original's still: for a caller that
+/// gives it one of its own next ([`with_creation_id_among`]).
+pub(crate) fn with_copied_keeping_id(
+    package: &Package,
+    presentation: &str,
+    slide_part: &str,
+    slide_id: u32,
+    index: Option<usize>,
+) -> Result<Copied, SlidesError> {
     let Copied { package, part, read } = with_copy_sharing(package, slide_part, &shared_on_duplicate)?;
     let package = with_listed(&package, presentation, &part, slide_id, index)?;
-    let package = with_creation_id_renewed(&package, &part, slide_id)?;
     let package = without_comments(&package, &part)?;
     Ok(Copied { package, part, read })
 }
@@ -436,17 +449,40 @@ pub(crate) fn with_creation_id_from(
     seed: &[u8],
     add: bool,
 ) -> Result<Package, SlidesError> {
-    let tree = xml(package, part)?;
-    let path = creation_id_path(tree.root());
+    let path = creation_id_path(xml(package, part)?.root());
     if path.is_none() && !add {
         return Ok(package.clone());
     }
+    with_creation_id_among(package, part, seed, add, &mut creation_ids(package)?)
+}
+
+/// The `p14:creationId` values the deck's slides use: what [`with_creation_id_among`] steps
+/// past, read once for a run of slides given ids.
+pub(crate) fn creation_ids(package: &Package) -> Result<BTreeSet<String>, SlidesError> {
     let mut used = BTreeSet::new();
     for other in slide_parts(package)? {
         if let Some(other) = package.tree(&other)? {
             collect_creation_ids(other.root(), &mut used);
         }
     }
+    Ok(used)
+}
+
+/// [`with_creation_id_from`] stepping past `used` (the deck's values, [`creation_ids`], with
+/// those given since) and the slide `part`'s own, the value given added to `used`.
+pub(crate) fn with_creation_id_among(
+    package: &Package,
+    part: &str,
+    seed: &[u8],
+    add: bool,
+    used: &mut BTreeSet<String>,
+) -> Result<Package, SlidesError> {
+    let tree = xml(package, part)?;
+    let path = creation_id_path(tree.root());
+    if path.is_none() && !add {
+        return Ok(package.clone());
+    }
+    collect_creation_ids(tree.root(), used);
     let mut value = u64::from(ooxml_zip::crc32(seed));
     if value == 0 {
         value = 1;
@@ -480,6 +516,7 @@ pub(crate) fn with_creation_id_from(
             list.push(ext);
         }
     }
+    used.insert(value.to_string());
     Ok(package.with_tree(part, tree.with_root(Arc::new(root.close())))?)
 }
 

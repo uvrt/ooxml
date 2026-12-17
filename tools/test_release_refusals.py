@@ -48,6 +48,7 @@ NOT_REACHED = {
         "another editor's version of a * document": "decks take another editor's version "
                                                     "(ooxml-session-slides refresh.rs)",
         "the changes feed of a * document": "decks have a changes feed",
+        "a redline of a * document": "decks keep a redline (ooxml-session-slides redline.rs)",
         "* (withdrawn)": "only Word withdraws tools",
         "placing at a heading's range by reference": "h: ids are Word's headings",
     },
