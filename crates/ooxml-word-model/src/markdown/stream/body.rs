@@ -5,9 +5,9 @@
 //! the state their lines need; the places of picture and embedded-object markers in the
 //! text.
 //!
-//! Must not: hold more of the body than the block being read (a run of code-block
-//! paragraphs, and paragraphs whose deleted marks join them, are held until they end), or
-//! read another story.
+//! Must not: hold more of the body than the block being read (paragraphs whose deleted
+//! marks join them are held until they end; a run of code-block paragraphs up to
+//! [`CODE_HOLD`]), or read another story.
 
 use super::source::StreamSource;
 use super::Counters;
@@ -16,10 +16,15 @@ use crate::markdown::model::Block;
 use crate::markdown::read::{
     build, code_text, paragraph_blocks, Kind, ListPlan, ListStep, ParagraphRecord, Placed, Reading, Record,
 };
-use crate::markdown::render::{BlockWriter, ListLines, QuoteLines};
+use crate::markdown::render::{closes_fence, code_fence, BlockWriter, ListLines, QuoteLines};
 use crate::view::View;
 use ooxml_xml::{Scan, Token, XmlError};
 use std::sync::Arc;
+
+/// The most text of a run of code-block paragraphs held before its fence is written, in
+/// bytes: a run up to this size is written as a whole reading writes it; past it, its fence
+/// is the one the text held needs, and its lines are written as they come.
+pub(crate) const CODE_HOLD: usize = 1 << 20;
 
 /// What a container of the body's descent is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,8 +57,13 @@ enum Group {
         lines: QuoteLines,
         written: usize,
     },
-    /// A code block's lines (its fence needs them all).
+    /// A code block's text, held (its fence needs it all) up to [`CODE_HOLD`].
     Code(String),
+    /// A code block past [`CODE_HOLD`]: its fence written, its lines written as they come.
+    CodeLines {
+        fence: String,
+        written: usize,
+    },
 }
 
 /// The body read from `scan`, a block at a time.
@@ -277,14 +287,9 @@ impl<'r> Body<'r> {
                 self.lines(lines, out);
             }
             Kind::Code => {
-                if !matches!(self.group, Group::Code(_)) {
-                    self.break_group(out);
-                    self.group = Group::Code(String::new());
-                }
-                if let Group::Code(text) = &mut self.group {
-                    text.push_str(&code_text(&record));
-                    text.push('\n');
-                }
+                let mut text = code_text(&record);
+                text.push('\n');
+                self.code(text, out);
             }
             _ => {
                 self.break_group(out);
@@ -296,6 +301,50 @@ impl<'r> Body<'r> {
         }
         self.reading.source_mut().set_current(Vec::new());
         self.place_markers(out.get(start..).unwrap_or_default());
+    }
+
+    /// A code-block paragraph's `text` (its lines, each ended): held while the run's text is
+    /// at most [`CODE_HOLD`]; past it, the fence the text held needs is written with it, and
+    /// later lines are written as they come. A later line that would close that fence closes
+    /// the block, and a block with a longer fence goes on from it.
+    fn code(&mut self, text: String, out: &mut String) {
+        if !matches!(self.group, Group::Code(_) | Group::CodeLines { .. }) {
+            self.break_group(out);
+            self.group = Group::Code(String::new());
+        }
+        let (mut fence, mut written, text) = match &mut self.group {
+            Group::Code(held) => {
+                held.push_str(&text);
+                self.counters.code_held = self.counters.code_held.max(held.len());
+                if held.len() <= CODE_HOLD {
+                    return;
+                }
+                let held = std::mem::take(held);
+                let fence = code_fence(&held);
+                self.writer.begin_block();
+                self.lines(vec![fence.clone()], out);
+                (fence, 1, held)
+            }
+            Group::CodeLines { fence, written } => (std::mem::take(fence), *written, text),
+            _ => return,
+        };
+        let mut lines = Vec::new();
+        for line in text.strip_suffix('\n').unwrap_or(&text).split('\n') {
+            if closes_fence(line, &fence) {
+                lines.push(fence);
+                written += lines.len();
+                self.lines(std::mem::take(&mut lines), out);
+                self.writer.end_block(written);
+                fence = code_fence(line);
+                self.writer.begin_block();
+                lines.push(fence.clone());
+                written = 0;
+            }
+            lines.push(line.to_owned());
+        }
+        written += lines.len();
+        self.lines(lines, out);
+        self.group = Group::CodeLines { fence, written };
     }
 
     /// A list paragraph: the steps that place it, its item's lines written.
@@ -388,6 +437,10 @@ impl<'r> Body<'r> {
             Group::Code(text) => {
                 self.block(&Block::Code(text), out);
                 return;
+            }
+            Group::CodeLines { fence, written } => {
+                self.lines(vec![fence], out);
+                self.writer.end_block(written + 1);
             }
         }
         self.last_list = None;

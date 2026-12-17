@@ -160,7 +160,7 @@ fn render_block(block: &Block) -> Vec<String> {
             vec![format!("{marker} {text}").trim_end().to_owned()]
         }
         Block::Code(text) => {
-            let fence = "`".repeat(3.max(longest_run(text, '`') + 1));
+            let fence = code_fence(text);
             let body = if text.ends_with('\n') || text.is_empty() {
                 text.clone()
             } else {
@@ -415,6 +415,23 @@ fn render_table(table: &Table) -> Vec<String> {
         lines.push(row(&settled));
     }
     lines
+}
+
+/// The fence of a code block holding `text`: three backticks, or one more than its longest
+/// run of them.
+pub(crate) fn code_fence(text: &str) -> String {
+    "`".repeat(3.max(longest_run(text, '`') + 1))
+}
+
+/// Whether `line`, inside a code block opened by `fence`, would close it (CommonMark: up to
+/// three spaces, a run of backticks at least as long as the fence, then only spaces or tabs).
+pub(crate) fn closes_fence(line: &str, fence: &str) -> bool {
+    let rest = line.trim_start_matches(' ');
+    if line.len() - rest.len() > 3 {
+        return false;
+    }
+    let after = rest.trim_start_matches('`');
+    rest.len() - after.len() >= fence.len() && after.trim_matches([' ', '\t']).is_empty()
 }
 
 fn longest_run(text: &str, c: char) -> usize {

@@ -269,6 +269,60 @@ fn generated_runs_of_lists_quotes_and_code_read_alike() {
     }
 }
 
+/// A body of code-block paragraphs holding more than 1 MiB of text (each line with a run of
+/// one backtick), then `later` lines, then a plain paragraph; and the code lines before
+/// `later`, joined.
+fn long_code(later: &[&str]) -> (Doc, String) {
+    let code = |text: &str| p(r#"<w:pStyle w:val="Code"/>"#, text);
+    let (mut body, mut lines) = (String::new(), String::new());
+    let mut k = 0;
+    while lines.len() <= (1 << 20) + 4096 {
+        let line = format!("let `line_{k}` = made_up({k});");
+        body.push_str(&code(&line));
+        lines.push_str(&line);
+        lines.push('\n');
+        k += 1;
+    }
+    for line in later {
+        body.push_str(&code(line));
+    }
+    body.push_str(&p("", "after"));
+    (Doc::body(body), lines)
+}
+
+#[test]
+fn a_code_block_past_its_hold_reads_alike_while_its_fence_holds() {
+    // Past 1 MiB the fence comes from the text held; later lines without a longer run of
+    // backticks leave the Markdown as the whole reading writes it.
+    let (doc, lines) = long_code(&["tail `x` line", "", "  ``  "]);
+    let (text, pass) = agrees(&doc);
+    assert_eq!(text, format!("```\n{lines}tail `x` line\n\n  ``  \n```\n\nafter\n"));
+    assert!(pass.counters.code_held <= (1 << 20) + 4096, "{:?}", pass.counters);
+}
+
+#[test]
+fn a_longer_run_of_backticks_past_the_hold_is_the_known_difference() {
+    // In the middle of a line: the fence held stays valid, shorter than the whole reading's.
+    let (doc, lines) = long_code(&["x ```` y"]);
+    let bytes = doc.bytes();
+    let (text, _) = streamed(&bytes);
+    assert_eq!(text, format!("```\n{lines}x ```` y\n```\n\nafter\n"));
+    assert_eq!(whole(&bytes), format!("`````\n{lines}x ```` y\n`````\n\nafter\n"));
+    // A line that would close the fence: the block ends before it, and a block with a
+    // longer fence goes on from it; the code's text is the same.
+    let (doc, lines) = long_code(&["   ```  ", "tail line"]);
+    let bytes = doc.bytes();
+    let (text, _) = streamed(&bytes);
+    assert_eq!(
+        text,
+        format!("```\n{lines}```\n\n````\n   ```  \ntail line\n````\n\nafter\n")
+    );
+    assert_eq!(
+        whole(&bytes),
+        format!("````\n{lines}   ```  \ntail line\n````\n\nafter\n")
+    );
+}
+
 #[test]
 fn tracked_changes_read_as_accept_all() {
     let author = r#"w:author="Ann Example" w:date="2026-01-02T00:00:00Z""#;
@@ -420,16 +474,24 @@ fn another_kind_of_package_is_refused() {
     assert_eq!(streamed(&empty.bytes()).0, "\n");
 }
 
-/// A made-up body of about `bytes` bytes of XML: paragraphs, or (`list`) one list.
-fn big(bytes: usize, list: bool) -> Doc {
+/// What a made-up big body is made of.
+#[derive(Debug, Clone, Copy)]
+enum Big {
+    Paragraphs,
+    List,
+    Code,
+}
+
+/// A made-up body of about `bytes` bytes of XML: paragraphs, one list or one code block.
+fn big(bytes: usize, kind: Big) -> Doc {
     let mut body = String::with_capacity(bytes + 1024);
     let mut k = 0;
     while body.len() < bytes {
         let text = format!("Paragraph {k} of a made-up report, with words enough to fill a line or two of text.");
-        body.push_str(&if list {
-            item(1 + (k / 500 % 2) as u32, (k % 3) as u32, &text)
-        } else {
-            p("", &text)
+        body.push_str(&match kind {
+            Big::Paragraphs => p("", &text),
+            Big::List => item(1 + (k / 500 % 2) as u32, (k % 3) as u32, &text),
+            Big::Code => p(r#"<w:pStyle w:val="Code"/>"#, &format!("let line_{k} = `{text}`;")),
         });
         k += 1;
     }
@@ -460,7 +522,8 @@ fn held(doc: &Doc) -> (Pass, usize) {
 #[test]
 fn memory_does_not_grow_with_the_main_part_by_its_counters() {
     const MB: usize = 1 << 20;
-    // Debug builds read 2 MB; release builds 2 and 20 MB, and a 20 MB list.
+    // Debug builds read 2 MB; release builds 2 and 20 MB: paragraphs, one list, one code
+    // block.
     let sizes: &[usize] = if cfg!(debug_assertions) {
         &[2 * MB]
     } else {
@@ -468,17 +531,23 @@ fn memory_does_not_grow_with_the_main_part_by_its_counters() {
     };
     let mut peaks = Vec::new();
     for &size in sizes {
-        for list in [false, true] {
-            let (pass, length) = held(&big(size, list));
+        for kind in [Big::Paragraphs, Big::List, Big::Code] {
+            let (pass, length) = held(&big(size, kind));
+            eprintln!("{size} {kind:?}: {length} chars, {:?}", pass.counters);
             assert!(length > size / 4, "{length}");
             assert!(
                 pass.counters.window_peak <= 4 * MB,
-                "{size} {list}: {:?}",
+                "{size} {kind:?}: {:?}",
                 pass.counters
             );
             assert!(
                 pass.counters.largest_block <= 4096,
-                "{size} {list}: {:?}",
+                "{size} {kind:?}: {:?}",
+                pass.counters
+            );
+            assert!(
+                pass.counters.code_held <= MB + 4096,
+                "{size} {kind:?}: {:?}",
                 pass.counters
             );
             peaks.push(pass.counters.window_peak);
@@ -523,6 +592,7 @@ fn fixtures(limit: usize) {
         assert_eq!(ours, images_named_alike(&whole(&bytes)), "{}", path.display());
         compared += 1;
     }
+    eprintln!("compared {compared} oracle inputs");
     assert!(compared > 0);
 }
 

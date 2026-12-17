@@ -25,12 +25,18 @@
 //!   the stream does not write; internal links are written with their `#name` target;
 //! - charts and diagrams are not read (they show only in id comments);
 //! - a block's id, a control's, a revision record's and a drawing's are not looked up (they
-//!   show only in id comments).
+//!   show only in id comments);
+//! - a run of code-block paragraphs longer than 1 MiB of text has the fence its first MiB
+//!   needs (a whole reading's fence is one backtick longer than the longest run of backticks
+//!   in all of it): where a later line would close that fence (up to three spaces, at least
+//!   as many backticks, nothing else), the block ends before the line and a code block with
+//!   a longer fence goes on from it. The text is the same; it is in two blocks.
 //!
 //! Memory: the side parts, the archive's directory, the scanner's window (about 1 MiB of
 //! the main part's text), the paragraph being read (with the paragraphs whose deleted marks
 //! join it) and the lines of the item being written. A run of code-block paragraphs is held
-//! until it ends (its fence is as long as its longest run of backticks needs).
+//! up to 1 MiB of its text (its fence is as long as its longest run of backticks needs);
+//! past that its lines are written as they come.
 //!
 //! Must not: write the package, read a part it does not need, or hold the main part.
 
@@ -133,6 +139,9 @@ pub struct Counters {
     /// The largest block built, in bytes of its XML (paragraphs joined by deleted marks
     /// together).
     pub largest_block: usize,
+    /// The most text of a run of code-block paragraphs held at once, in bytes (at most
+    /// 1 MiB and a paragraph).
+    pub code_held: usize,
     /// The body's paragraphs read.
     pub paragraphs: usize,
     /// The pictures met.
