@@ -78,7 +78,7 @@ pub fn project(
 }
 
 /// Whether a story holds anything a reader sees.
-fn has_story_content(root: &ooxml_xml::Element) -> bool {
+pub(crate) fn has_story_content(root: &ooxml_xml::Element) -> bool {
     if root.name().is(Some(W), "footnotes") || root.name().is(Some(W), "endnotes") {
         return root
             .child_elements()
@@ -131,17 +131,23 @@ fn note_definitions(reader: &mut Reader<'_>, labels: Vec<String>) -> Vec<Block> 
         if !seen.insert(label.clone()) {
             continue;
         }
-        let mut records = reader.container(part, element);
-        for record in &mut records {
-            if let Record::Paragraph(p) = record {
-                drop_note_mark(p);
-            }
-        }
-        let blocks = build(reader, &records, true);
+        let (blocks, records) = note_blocks(reader, part, element);
         out.push(Block::Footnote(label, blocks));
         queue.extend(referenced(&records));
     }
     out
+}
+
+/// A note's blocks (its reference mark's space dropped from its first paragraph), with its
+/// records.
+pub(crate) fn note_blocks<S: Source>(reader: &mut Reading<S>, part: &str, note: &super::Placed) -> (Vec<Block>, Vec<Record>) {
+    let mut records = reader.container(part, note);
+    for record in &mut records {
+        if let Record::Paragraph(p) = record {
+            drop_note_mark(p);
+        }
+    }
+    (build(reader, &records, true), records)
 }
 
 fn drop_note_mark(record: &mut ParagraphRecord) {
@@ -621,14 +627,33 @@ fn table<S: Source>(reader: &mut Reading<S>, t: &TableRecord) -> Vec<Block> {
     } else {
         Vec::new()
     };
-    match gfm(reader, t) {
-        Some(table) => out.push(Block::Table(table)),
-        None => out.push(Block::Html(crate::markdown::html::table_html(reader, t))),
-    }
+    out.push(match table_piece(reader, t, false) {
+        TablePiece::Gfm(table) => Block::Table(table),
+        TablePiece::Html(html) => Block::Html(html),
+    });
     out
 }
 
-fn gfm<S: Source>(reader: &Reading<S>, t: &TableRecord) -> Option<Table> {
+/// A table written: as a GFM table, or as an HTML block where GFM cannot say it.
+#[derive(Debug, Clone)]
+pub(crate) enum TablePiece {
+    /// A GFM table.
+    Gfm(Table),
+    /// An HTML table.
+    Html(String),
+}
+
+/// How `t` is written. `continued`: its rows go on a table written before them (a streamed
+/// table's later rows), so none of them is a header and each column's alignment is read
+/// from all of them.
+pub(crate) fn table_piece<S: Source>(reader: &mut Reading<S>, t: &TableRecord, continued: bool) -> TablePiece {
+    match gfm(reader, t, continued) {
+        Some(table) => TablePiece::Gfm(table),
+        None => TablePiece::Html(crate::markdown::html::table_html(reader, t)),
+    }
+}
+
+fn gfm<S: Source>(reader: &Reading<S>, t: &TableRecord, continued: bool) -> Option<Table> {
     let mut rows = Vec::new();
     for line in &t.rows {
         if line.len() != t.columns || line.iter().any(|c| c.row_span != 1 || c.view_span != 1) {
@@ -660,7 +685,7 @@ fn gfm<S: Source>(reader: &Reading<S>, t: &TableRecord) -> Option<Table> {
         }
         rows.push(cells);
     }
-    let body = if t.rows.len() > 1 {
+    let body = if t.rows.len() > 1 && !continued {
         t.rows.get(1..).unwrap_or(&[])
     } else {
         &t.rows[..]
@@ -688,7 +713,7 @@ fn gfm<S: Source>(reader: &Reading<S>, t: &TableRecord) -> Option<Table> {
         })
         .collect();
     let look = crate::docx::find_path(&t.element, &["tblPr", "tblLook"]);
-    if t.header_rows == 0 && !first_row_look(look) {
+    if continued || (t.header_rows == 0 && !first_row_look(look)) {
         return Some(Table {
             header: Vec::new(),
             rows,

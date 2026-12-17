@@ -22,7 +22,7 @@ mod table;
 mod window;
 
 pub use build::{build, project};
-pub(crate) use build::{code_text, paragraph_blocks, ListPlan, ListStep};
+pub(crate) use build::{code_text, has_story_content, note_blocks, paragraph_blocks, table_piece, ListPlan, ListStep, TablePiece};
 pub use lookups::{note_elements, Shared};
 pub use records::{
     CellRecord, Detail, DrawingRecord, Kind, Marker, MemberRecord, ParagraphRecord, Placed, Record, RunRecord,
@@ -161,6 +161,15 @@ impl<S: Source> Reading<S> {
     /// block).
     pub(crate) fn source_mut(&mut self) -> &mut S {
         &mut self.source
+    }
+
+    /// The paragraphs whose marks the view removes just before the table at `table` of
+    /// `part`, joined into its first cell when it is read (a streamed reading's, which meets
+    /// them before the table).
+    pub(crate) fn join_into(&mut self, part: &str, table: Box<[u32]>, joins: Vec<Placed>) {
+        if !joins.is_empty() {
+            self.into.insert((part.to_owned(), table), joins);
+        }
     }
 
     /// The name of the paragraph style `style_id`, or of the default where it is none or

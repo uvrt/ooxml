@@ -389,7 +389,7 @@ impl QuoteLines {
     }
 }
 
-fn render_table(table: &Table) -> Vec<String> {
+pub(crate) fn render_table(table: &Table) -> Vec<String> {
     let header: Vec<Vec<Inline>> = if table.headed {
         table.header.iter().map(|c| settle(c, false, true)).collect()
     } else {

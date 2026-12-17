@@ -5,21 +5,41 @@
 //! the state their lines need; the places of picture and embedded-object markers in the
 //! text.
 //!
+//! A table is read whole where its XML is at most [`table::TABLE_HOLD`], else in row windows
+//! ([`table`]). After the body: the headers and footers, each under its label line, the note
+//! definitions, and -- asked for -- the comments ([`super::stories`]).
+//!
 //! Must not: hold more of the body than the block being read (paragraphs whose deleted
 //! marks join them are held until they end; a run of code-block paragraphs up to
-//! [`CODE_HOLD`]), or read another story.
+//! [`CODE_HOLD`]; a table up to [`table::TABLE_HOLD`], or a window of its rows).
+
+mod table;
 
 use super::source::StreamSource;
+use super::stories::{Anchors, Sections};
 use super::Counters;
 use crate::ids::W;
-use crate::markdown::model::Block;
+use crate::markdown::model::{Block, Inline};
 use crate::markdown::read::{
-    build, code_text, paragraph_blocks, Kind, ListPlan, ListStep, ParagraphRecord, Placed, Reading, Record,
+    build, code_text, note_blocks, paragraph_blocks, Kind, ListPlan, ListStep, ParagraphRecord, Placed, Reading,
+    Record,
 };
 use crate::markdown::render::{closes_fence, code_fence, BlockWriter, ListLines, QuoteLines};
 use crate::view::View;
-use ooxml_xml::{Scan, Token, XmlError};
+use ooxml_xml::{Atom, Head, NamespaceDecl, QName, Scan, Tag, Token, XmlError};
 use std::sync::Arc;
+
+/// What is read next once the body has ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    Body,
+    /// The header or footer at this place among the stories' next.
+    Headers(usize),
+    /// The note definition at this place in the notes' numbers next.
+    Notes(usize),
+    Comments,
+    Done,
+}
 
 /// The most text of a run of code-block paragraphs held before its fence is written, in
 /// bytes: a run up to this size is written as a whole reading writes it; past it, its fence
@@ -85,11 +105,17 @@ pub(crate) struct Body<'r> {
     /// Pictures and embedded objects whose markers are not yet placed.
     placed: (usize, usize),
     pub(crate) counters: Counters,
-    done: bool,
+    phase: Phase,
+    /// The sections met, for the headers' and footers' label lines.
+    sections: Sections,
+    /// The comments' anchors, where the comments are asked for.
+    anchors: Option<Anchors>,
+    /// The notes in the order of their numbers, once the body and its headers are read.
+    notes: Vec<(String, String)>,
 }
 
 impl<'r> Body<'r> {
-    pub(crate) fn new(scan: Scan<'r>, reading: Reading<StreamSource>, part: String) -> Body<'r> {
+    pub(crate) fn new(scan: Scan<'r>, reading: Reading<StreamSource>, part: String, comments: bool) -> Body<'r> {
         Body {
             scan,
             open: Vec::new(),
@@ -103,7 +129,10 @@ impl<'r> Body<'r> {
             written: 0,
             placed: (0, 0),
             counters: Counters::default(),
-            done: false,
+            phase: Phase::Body,
+            sections: Sections::default(),
+            anchors: comments.then(Anchors::default),
+            notes: Vec::new(),
         }
     }
 
@@ -119,13 +148,20 @@ impl<'r> Body<'r> {
 
     /// The next piece of Markdown (possibly empty); `None` once the body is read.
     pub(crate) fn next_text(&mut self) -> Result<Option<String>, XmlError> {
-        if self.done {
-            return Ok(None);
+        match self.phase {
+            Phase::Body => {}
+            Phase::Done => return Ok(None),
+            _ => return Ok(Some(self.next_story())),
         }
         let mut out = String::new();
         let token = match self.scan.next()? {
             None => None,
-            Some(Token::Start(tag)) => Some((tag.name().namespace() == Some(W), tag.name().local().to_owned())),
+            Some(Token::Start(tag)) => {
+                let in_w = tag.name().namespace() == Some(W);
+                let local = tag.name().local().to_owned();
+                let head = (in_w && local == "tbl").then(|| head_of(&tag));
+                Some((in_w, local, head))
+            }
             Some(Token::End) => {
                 if let Some(closed) = self.open.pop() {
                     match closed.frame {
@@ -146,7 +182,7 @@ impl<'r> Body<'r> {
                 return Ok(Some(out));
             }
         };
-        let Some((in_w, local)) = token else {
+        let Some((in_w, local, head)) = token else {
             self.end_body(&mut out);
             return Ok(Some(out));
         };
@@ -167,14 +203,21 @@ impl<'r> Body<'r> {
             }
         };
         let name = if in_w { local.as_str() } else { "" };
-        self.start(frame, name, path, &mut out)?;
+        self.start(frame, name, path, head, &mut out)?;
         self.counters.window_peak = self.scan.window_peak().unwrap_or(0);
         Ok(Some(out))
     }
 
     /// The start of the element `name` (a WordprocessingML name; `""` for another) at
     /// `path`, in a container of kind `frame`: entered, read, or passed.
-    fn start(&mut self, frame: Frame, name: &str, path: Vec<u32>, out: &mut String) -> Result<(), XmlError> {
+    fn start(
+        &mut self,
+        frame: Frame,
+        name: &str,
+        path: Vec<u32>,
+        head: Option<Head>,
+        out: &mut String,
+    ) -> Result<(), XmlError> {
         match (frame, name) {
             (Frame::Document, "body") | (Frame::Blocks, "customXml") => self.enter(Frame::Blocks, path),
             (Frame::Control { content_seen: false }, "sdtContent") => {
@@ -201,8 +244,16 @@ impl<'r> Body<'r> {
                 );
             }
             (Frame::Blocks, "tbl") => {
-                self.scan.skip()?;
-                self.table(out);
+                let head = head.unwrap_or_else(|| Head {
+                    name: Arc::new(QName::new(Some("w"), "tbl", Some(W))),
+                    namespaces: Box::default(),
+                    attributes: Box::default(),
+                });
+                self.table(head, path, out)?;
+            }
+            (Frame::Blocks, "sectPr") => {
+                let properties = self.scan.element()?;
+                self.sections.section(&properties);
             }
             (Frame::Blocks, "sdt") => {
                 self.break_group(out);
@@ -224,6 +275,12 @@ impl<'r> Body<'r> {
     /// A paragraph of the body: joined to the next where the view removes its mark.
     fn paragraph(&mut self, placed: Placed, size: usize, out: &mut String) {
         self.counters.paragraphs += 1;
+        if let Some(properties) = crate::docx::find_path(&placed.element, &["pPr", "sectPr"]) {
+            self.sections.section(properties);
+        }
+        if let Some(anchors) = self.anchors.as_mut() {
+            anchors.block(&placed.element);
+        }
         let removed = View::Final.removes_mark(&placed.element);
         self.pending.push(placed);
         self.pending_bytes += size;
@@ -235,18 +292,6 @@ impl<'r> Body<'r> {
         }
     }
 
-    /// A table: tables are read from the next step on (P5b); a placeholder stands for it.
-    /// Paragraphs joining it are written before it.
-    fn table(&mut self, out: &mut String) {
-        if !self.pending.is_empty() {
-            self.pending_bytes = 0;
-            let elements = std::mem::take(&mut self.pending);
-            self.record(elements, out);
-        }
-        self.break_group(out);
-        self.block(&Block::Html("<!-- table: not read yet -->".to_owned()), out);
-    }
-
     /// The body ends: the paragraphs still joining are one.
     fn end_body(&mut self, out: &mut String) {
         if !self.pending.is_empty() {
@@ -255,9 +300,93 @@ impl<'r> Body<'r> {
             self.record(elements, out);
         }
         self.break_group(out);
-        let end = self.writer.finish();
-        self.emit(end, out);
-        self.done = true;
+        self.phase = Phase::Headers(0);
+    }
+
+    /// The next piece of the stories after the body: a header or footer under its label
+    /// line, a note's definition, the comments; the end.
+    fn next_story(&mut self) -> String {
+        let mut out = String::new();
+        let stories = Arc::clone(self.reading.source().stories());
+        match self.phase {
+            Phase::Headers(k) => match stories.headers.get(k) {
+                Some(story) => {
+                    let label = self.sections.label(story, &self.reading.source().side().rels);
+                    self.block(&Block::Paragraph(vec![Inline::text(label)]), &mut out);
+                    let placed = Placed {
+                        element: Arc::clone(&story.root),
+                        path: Box::default(),
+                    };
+                    if let Some(anchors) = self.anchors.as_mut() {
+                        anchors.read(&story.root);
+                    }
+                    let start = out.len();
+                    self.reading.source_mut().set_block(&story.part, vec![placed.clone()], None);
+                    let records = self.reading.container(&story.part, &placed);
+                    let blocks = build(&mut self.reading, &records, false);
+                    for block in &blocks {
+                        self.block(block, &mut out);
+                    }
+                    self.place_markers(out.get(start..).unwrap_or_default());
+                    self.phase = Phase::Headers(k + 1);
+                }
+                None => {
+                    // every note is defined: those not referenced numbered after the others
+                    for note in &stories.notes {
+                        self.reading.source().number(note.prefix, &note.id);
+                    }
+                    self.notes = self.reading.source().numbered();
+                    self.phase = Phase::Notes(0);
+                }
+            },
+            Phase::Notes(k) => {
+                let key = self.notes.get(k).cloned();
+                let note = key.and_then(|(prefix, id)| stories.notes.iter().find(|n| n.prefix == prefix && n.id == id));
+                match note {
+                    Some(note) => {
+                        if let Some(anchors) = self.anchors.as_mut() {
+                            anchors.read(&note.element.element);
+                        }
+                        let start = out.len();
+                        self.reading
+                            .source_mut()
+                            .set_block(&note.part, vec![note.element.clone()], None);
+                        let (blocks, _) = note_blocks(&mut self.reading, &note.part, &note.element);
+                        let label = self.reading.source().number(note.prefix, &note.id).to_string();
+                        self.block(&Block::Footnote(label, blocks), &mut out);
+                        self.place_markers(out.get(start..).unwrap_or_default());
+                        self.phase = Phase::Notes(k + 1);
+                    }
+                    None => self.phase = Phase::Comments,
+                }
+            }
+            Phase::Comments => {
+                if let Some(anchors) = &self.anchors {
+                    let mut blocks = Vec::new();
+                    for comment in &stories.comments {
+                        let who = comment
+                            .author
+                            .as_deref()
+                            .map_or_else(|| "Comment".to_owned(), |a| format!("Comment ({a})"));
+                        let mut inline = vec![Inline::text(format!("{who}: {}", comment.text))];
+                        if let Some(anchor) = anchors.of(&comment.id).filter(|a| !a.is_empty()) {
+                            inline.push(Inline::Break);
+                            inline.push(Inline::text(format!("On: \"{anchor}\"")));
+                        }
+                        blocks.push(Block::Quote(vec![Block::Paragraph(inline)]));
+                    }
+                    for block in &blocks {
+                        self.block(block, &mut out);
+                    }
+                }
+                let end = self.writer.finish();
+                self.emit(end, &mut out);
+                self.reading.source_mut().set_current(Vec::new());
+                self.phase = Phase::Done;
+            }
+            Phase::Body | Phase::Done => {}
+        }
+        out
     }
 
     /// The record of `elements` (one paragraph in the view), written.
@@ -502,4 +631,27 @@ fn marker(text: &str, from: usize, needle: &str, opening: &str) -> Option<(usize
     let at = rest.find(needle)? + from;
     let start = text.get(from..at)?.rfind(opening)? + from;
     Some((start, at + needle.len()))
+}
+
+/// A start tag as a head, built by value.
+fn head_of(tag: &Tag<'_>) -> Head {
+    let name = |prefix: Option<&str>, local: &str, namespace: Option<&str>| Arc::new(QName::new(prefix, local, namespace));
+    let tag_name = tag.name();
+    Head {
+        name: name(tag_name.prefix(), tag_name.local(), tag_name.namespace()),
+        namespaces: tag
+            .namespaces()
+            .map(|(prefix, uri)| NamespaceDecl {
+                prefix: prefix.map(Atom::from),
+                uri: Atom::from(uri),
+            })
+            .collect(),
+        attributes: tag
+            .attributes()
+            .map(|(n, value)| ooxml_xml::Attribute {
+                name: name(n.prefix(), n.local(), n.namespace()),
+                value: Atom::from(value),
+            })
+            .collect(),
+    }
 }
