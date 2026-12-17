@@ -941,7 +941,6 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "ooxml-base",
- "ooxml-fonts",
  "ooxml-xml",
  "read-fonts 0.47.0",
  "sha2",
