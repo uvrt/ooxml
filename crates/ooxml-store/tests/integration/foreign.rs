@@ -733,6 +733,12 @@ fn an_anchor_no_longer_kept_is_refused() {
     assert_eq!(kept.first(), Some(&store.snapshot().seq()));
     assert_eq!(kept.last(), Some(&store.oldest_kept()));
     assert!(kept.windows(2).all(|w| w[0] > w[1]));
-    receive_against(&store, store.oldest_kept(), &[(1, 1)], &[(1, 9)]).unwrap();
+    assert_eq!(store.receive_anchor(), store.oldest_kept(), "no foreign commit yet");
+    let received = receive_against(&store, store.receive_anchor(), &[(1, 1)], &[(1, 9)]).unwrap();
     assert_eq!(store.snapshot().doc().get(1), 9);
+    // once another editor's commit came in, the anchor is the version it made: what came
+    // before was weighed against theirs then
+    let theirs = received.committed.version.seq();
+    put(&store, "agent", &[(2, 2)]);
+    assert_eq!(store.receive_anchor(), theirs);
 }

@@ -132,7 +132,7 @@ fn based_on(stored: &Stored<DeckDoc>, asked: &AskedBase) -> Result<(Seq, DeckDoc
             (base, on.doc().clone(), None)
         }
         AskedBase::Foreign(package) => {
-            let anchor = store.oldest_kept();
+            let anchor = store.receive_anchor();
             (anchor, DeckDoc::opened(package.clone()), Some(anchor.0))
         }
     })

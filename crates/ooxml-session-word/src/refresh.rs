@@ -5,7 +5,8 @@
 //!
 //! Their save's base may be a version this document never had (its bytes,
 //! [`AskedBase::Foreign`]): opened, and their change from it taken in by
-//! [`ooxml_word_edit::Editor::receive_against`], the steps since the oldest version kept weighed.
+//! [`ooxml_word_edit::Editor::receive_against`], the steps since its anchor weighed
+//! ([`ooxml_store::Store::receive_anchor`]).
 //!
 //! Must not: word a reply (the host does), or decide what is handed back (the store does).
 
@@ -34,7 +35,7 @@ pub(crate) fn refreshed(word: &Word, asked: &RefreshAsk<'_>) -> Result<FormatRef
         AskedBase::Foreign(package) => {
             let budget = std::sync::Arc::new(Budget(std::sync::Arc::clone(&asked.budget)));
             let base = WordDoc::open(package.clone(), budget).map_err(failed)?;
-            let anchor = editor.store().oldest_kept();
+            let anchor = editor.store().receive_anchor();
             let arrived = editor
                 .receive_against(asked.editor, anchor, &base, from)
                 .map_err(failed)?;

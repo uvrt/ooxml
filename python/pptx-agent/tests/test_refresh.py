@@ -128,7 +128,8 @@ def test_their_base_named_by_its_bytes_is_found_or_merged_three_ways(opened):
     # a version this session never had: their change from it merged onto ours
     other = box.session()
     server = other.open(DECK, "server.pptx")
-    _call(box, other, "ppt_add_slide", doc=server, layout="Authoring Contract Layout")
+    _call(box, other, "ppt_add_shape", doc=server, slide="256",
+          items=[{"preset": "rect", "box": {"x": 10, "y": 10, "w": 50, "h": 40}, "text": "Server box."}])
     server_bytes = other.save(server).data
     _call(box, other, "ppt_set_text", doc=server, items=[{"target": "256.2", "text": "Server words."}])
     came = session.refresh(doc, other.save(server).data, base_data=server_bytes, editor="Ada")

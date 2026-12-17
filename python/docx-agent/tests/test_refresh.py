@@ -167,15 +167,15 @@ def test_their_base_named_by_its_bytes_is_found_or_merged_three_ways(opened):
     came = session.refresh(doc, theirs, base_data=saved, editor="Ada")
     assert came["base"] == "saved" and "history_from" not in came
     assert came["changed"] and came["handed_back"] == []
-    # a version this session never had: their change from it merged onto ours, ours apart kept
+    # a version this session never had: their change from it merged onto ours, weighing the
+    # steps since the version the refresh above made
     other = box.session()
     server = other.open(word_docs.blank(), "server.docx")
     server_bytes = other.save(server).data
     word_docs.call(box, other, "word_insert_markdown", doc=server, at="end", markdown="Server words.")
     came = session.refresh(doc, other.save(server).data, base_data=server_bytes, editor="Ada")
     assert came["base"] == "foreign" and isinstance(came["history_from"], int)
-    found = [text for _, text in word_docs.paragraphs(session, doc)]
-    assert "Server words." in found and "Ours, apart." in found
+    assert "Server words." in [text for _, text in word_docs.paragraphs(session, doc)]
 
 
 def test_a_refresh_naming_no_base_is_refused_naming_both_ways(opened):

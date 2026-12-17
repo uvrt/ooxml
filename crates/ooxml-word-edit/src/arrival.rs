@@ -481,8 +481,8 @@ impl Editor {
     /// Take in another editor's version of the document, `from`, made from `base` -- a
     /// version this document may never have had (opened from the bytes their save was made
     /// from) -- as [`Editor::receive`] does, weighing the steps since `anchor`, a version
-    /// kept with every step after it ([`ooxml_store::Store::receive_against`]; the oldest
-    /// kept, [`ooxml_store::Store::oldest_kept`], where `base` is none of this one's): their
+    /// kept with every step after it ([`ooxml_store::Store::receive_against`];
+    /// [`ooxml_store::Store::receive_anchor`] where `base` is none of this one's): their
     /// change from `base` lands on the head, and no step older than `anchor` is handed back.
     ///
     /// # Errors

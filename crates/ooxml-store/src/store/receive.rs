@@ -18,7 +18,7 @@
 //!
 //! Their save's base may be a version this store never published (its bytes are all the other
 //! editor has, [`Store::receive_against`]): the steps weighed are then those since an anchor
-//! the store keeps (its oldest kept version), and none older is ever taken back.
+//! the store keeps ([`Store::receive_anchor`]), and none older is ever taken back.
 //!
 //! Must not: decide what the other editor changed (the format does, in `touches` and
 //! `prepare`), or refuse a commit that conflicts with this store's steps: those are handed
@@ -91,12 +91,22 @@ impl<D: DocModel> Store<D> {
             .collect()
     }
 
-    /// The oldest version [`Store::kept`] finds: the anchor of another editor's commit made on
-    /// a version this store never published ([`Store::receive_against`]); the head where the
-    /// history keeps no step.
+    /// The oldest version [`Store::kept`] finds; the head where the history keeps no step.
     pub fn oldest_kept(&self) -> Seq {
         let state = self.lock_state();
         state.history.oldest_kept().unwrap_or_else(|| self.snapshot().seq())
+    }
+
+    /// The anchor of another editor's commit made on a version this store never published
+    /// ([`Store::receive_against`]): the version the newest foreign commit undo can reach made
+    /// (what came before it was weighed against the server's version then, and undo cannot
+    /// take a step back past it), else the oldest kept ([`Store::oldest_kept`]).
+    pub fn receive_anchor(&self) -> Seq {
+        let foreign = {
+            let state = self.lock_state();
+            state.history.steps().iter().filter(|s| s.foreign).map(|s| s.step).max()
+        };
+        foreign.unwrap_or_else(|| self.oldest_kept())
     }
 
     /// Commit another editor's change, made on version `base`, as `editor` (a foreign
@@ -129,8 +139,8 @@ impl<D: DocModel> Store<D> {
 
     /// Commit another editor's change, made on `base` -- a version this store may never have
     /// published (their file's base as bytes) -- as `editor` (a foreign caller), weighing
-    /// this store's steps since `anchor`, a version it keeps with every step after it (the
-    /// oldest kept, [`Store::oldest_kept`], where `base` is none of its own): steps older
+    /// this store's steps since `anchor`, a version it keeps with every step after it
+    /// ([`Store::receive_anchor`] where `base` is none of its own): steps older
     /// than `anchor` are never taken back. `touches` and `prepare` as [`Store::receive`]'s,
     /// `prepare` given `base`.
     ///

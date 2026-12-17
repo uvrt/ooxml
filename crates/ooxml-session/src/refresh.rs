@@ -11,8 +11,9 @@
 //! else bytes that are a file this session saved (by hash, [`SavedFiles`]) of a version it
 //! keeps; else bytes holding what a kept version holds, part by part (the `docProps` stamps
 //! a save rewrites set aside), newest first; else bytes of a version this session never had:
-//! their change from it merged three ways onto ours, weighing the steps since the oldest kept
-//! version (none older can be handed back: `history_from`).
+//! their change from it merged three ways onto ours, weighing the steps since the newest
+//! version another editor's version made, else the oldest kept (none older can be handed
+//! back: `history_from`).
 //!
 //! Must not: refuse a version because of this session's steps (the server's accepted version
 //! is the truth; main's ruling for CF2), or read the file itself.

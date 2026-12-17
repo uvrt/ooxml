@@ -192,3 +192,30 @@ fn a_refresh_naming_no_base_is_refused_naming_both_ways() {
         assert!(text.contains("base_data") && text.contains("token"), "{wire}");
     }
 }
+
+#[test]
+fn after_a_refresh_a_foreign_base_weighs_only_the_steps_since_it() {
+    let s = session();
+    let d = open(&s, &three());
+    set_text(&s, &d, "22222222", "our two");
+    let base = token(&s, &d);
+    let file = theirs(&s.save(&d).unwrap(), |o, d| set_text(o, d, "11111111", "their one"));
+    let came = refresh(&s, &d, &RefreshFrom::token(&base), &file).unwrap();
+    set_text(&s, &d, "33333333", "our three");
+    // a server's version this session never had: their whole document anew
+    let unrelated = docx(&paragraphs(&[("44444444", "elsewhere")]));
+    let next = theirs(&unrelated, |o, d| set_text(o, d, "44444444", "server words"));
+    let done = refresh(&s, &d, &data(&unrelated), &next).unwrap();
+    assert_eq!(done.base, RefreshedFrom::Foreign);
+    assert_eq!(
+        done.history_from,
+        Some(came.version),
+        "from the version their refresh made"
+    );
+    assert!(
+        done.handed_back.iter().all(|h| h.step > came.number),
+        "no step before theirs is weighed: {:?}",
+        done.handed_back
+    );
+    assert!(body(&s, &d).contains("server words"));
+}
