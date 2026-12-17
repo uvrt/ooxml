@@ -1,0 +1,74 @@
+# Converting a document to Markdown (`docx_agent.convert`)
+
+`docx_agent.convert` reads a Word document's body as Markdown where the package lies: the
+main part is inflated and read a block at a time, so memory stays about the same for a
+2 MB and a 200 MB document. It is for ingesting documents (search, retrieval, a model's
+context), not for editing them: the agent tools (`docx_agent.tools`) do that.
+
+```python
+from docx_agent.convert import open_docx
+
+with open_docx("annual-report.docx") as doc:
+    with open("annual-report.md", "w", encoding="utf-8") as out:
+        doc.write_markdown(out)
+    for picture in doc.pictures():
+        print(picture.ordinal, picture.target, picture.alt, picture.size_px)
+```
+
+## Sources
+
+`open_docx(source, *, comments=False, limits=None)` takes:
+
+- a path (`str` or `os.PathLike`): the file is read by position as needed;
+- `bytes` or `bytearray`: read where they are, not copied (a `memoryview` is copied once);
+- a binary file object with a descriptor (`fileno()`, an `open(..., "rb")` file) on Unix:
+  read through a descriptor of its own, by position, the whole file from its start; the
+  caller's position is left as it is;
+- any other binary file object (`io.BytesIO`, a stream, a file elsewhere than Unix): read
+  once, from its current position, then as `bytes`.
+
+A text file object is refused (`TypeError`): open the file with mode `"rb"`.
+
+## Reading
+
+- `markdown(chunk_chars=65536)`: the body as an iterator of strings of at most
+  `chunk_chars` characters, read as they are asked for. Joined, the chunks are the same
+  text whatever their size.
+- `write_markdown(sink, chunk_chars=65536)`: the same, written to `sink` (text to a text
+  sink, UTF-8 to a binary one); returns the characters written.
+- `pictures()`, `embedded()`: the pictures and embedded objects met in the body, in the
+  order of their markers, each with `offset`, where its marker starts in the Markdown (in
+  characters). Those of the last `markdown()` read to its end; asked before, the body is
+  read once for them, its Markdown discarded.
+- `media()`: the package's pictures (parts declared `image/...`): part, content type,
+  compressed and uncompressed size, format and pixel size read from the file's header,
+  nothing decoded; then the main part's external pictures (by URI, never fetched).
+- `open_part(name)`: a binary file object reading a part as it is inflated (its checksum
+  checked at its end); `part_names()` lists the parts.
+
+The Markdown is the final view (all tracked changes accepted), with standard Markdown
+escaping. A picture is a Markdown image to its media part,
+`![alt](word/media/image3.png "title")` (an external picture links to its URI); an
+embedded object is a link to its part, `[Embedded object: Excel.Sheet.12](word/embeddings/x.xlsx)`.
+
+What the stream does not read yet: tables (a table stands as a placeholder comment),
+notes, headers, footers and comments (`comments=True` is refused for now). Internal
+links show their text, without a bookmark pass.
+
+## Limits and refusals
+
+No bound on the file's size applies here beyond `limits`: a mapping of the settings to
+change, by name (`docx_agent.convert.LIMIT_SETTINGS`; an unknown name is refused listing
+them). The archive's: `max_entries`, `max_entry_size`, `max_total_size`, `max_ratio` (checked
+on parts larger than `ratio_floor`); each XML part's: `max_depth`, `max_text_len`,
+`max_attribute_len`, `max_name_len`, `max_attributes`, `max_nodes`.
+
+- `EncryptedDocumentError`: a password-protected file; remove the password and save it again.
+- `NotAWordPackageError`: no ZIP archive, no OPC package, a legacy binary `.doc`, or a
+  package with no Word main part (a workbook, a presentation).
+- `PackageLimitError`: a limit was exceeded; `limit` names the setting to raise, `value` its
+  value, `what` what went over it.
+- A damaged package is a `ValueError`, a source that cannot be read an `OSError`.
+
+All three are `ValueError`s. Every call releases the interpreter while it reads, and a
+document may be read from several threads at once.
