@@ -113,8 +113,19 @@ impl OfficeTables {
             .get_or_init(|| read_faces(&self.bundle, self.store.as_ref(), &FROM_FILE))
     }
 
+    /// The bundle's face of `family`. Asked for on every measure of a run, so an ASCII name
+    /// (nearly every one) is matched against the bundle's few family keys in place: its
+    /// [`family_key`] is its trimmed ASCII lower case, and is not built.
     fn bundle_face(&self, family: &str) -> Option<&OfficeFace> {
-        self.bundle_faces().get(&family_key(family)).map(AsRef::as_ref)
+        let faces = self.bundle_faces();
+        if family.is_ascii() {
+            let trimmed = family.trim();
+            return faces
+                .iter()
+                .find(|(key, _)| key.eq_ignore_ascii_case(trimmed))
+                .map(|(_, face)| face.as_ref());
+        }
+        faces.get(&family_key(family)).map(AsRef::as_ref)
     }
 
     /// The table `family` is measured with: the bundle's face of that family, else its
@@ -224,6 +235,17 @@ mod tests {
         let names: Vec<String> = FROM_FILE.iter().map(|(family, _)| format!("\"{family}\"")).collect();
         let line = format!("FROM_FILE = ({})", names.join(", "));
         assert!(include_str!("../data/generate.py").contains(&line), "{line}");
+    }
+
+    /// A family is found by its key however it is spelled, ASCII or not.
+    #[test]
+    fn a_bundle_family_is_found_by_any_spelling() {
+        let tables = crate::testing::repo_office_tables();
+        let lato = bundled("Lato");
+        for spelling in ["Lato", " LATO ", "lato\t", "Ｌａｔｏ", "\u{3000}Lato"] {
+            assert!(std::ptr::eq(tables.bundle_face(spelling).unwrap(), lato.as_ref()), "{spelling:?}");
+        }
+        assert!(tables.bundle_face("Lato Light").is_none() && tables.bundle_face("").is_none());
     }
 
     /// Lato's `GPOS` `kern` feature is kept per glyph, each cut its own (Open Sans 3.003 has
