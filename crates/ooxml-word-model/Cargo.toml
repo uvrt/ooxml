@@ -12,6 +12,7 @@ ooxml-base.workspace = true
 ooxml-provenance.workspace = true
 ooxml-xml.workspace = true
 ooxml-opc.workspace = true
+ooxml-zip.workspace = true
 ooxml-derive.workspace = true
 ooxml-colour.workspace = true
 ooxml-chart.workspace = true
@@ -23,6 +24,3 @@ flate2.workspace = true
 
 [lints]
 workspace = true
-
-[dev-dependencies]
-ooxml-zip.workspace = true

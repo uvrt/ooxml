@@ -102,7 +102,7 @@ pub trait Source: sealed::Sealed {
 }
 
 /// Only this crate makes sources (sealed): what a reading looks up is its own to change.
-mod sealed {
+pub(crate) mod sealed {
     /// What a [`super::Source`] is besides its methods.
     pub trait Sealed {}
 }

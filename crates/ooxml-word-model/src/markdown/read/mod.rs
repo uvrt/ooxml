@@ -22,11 +22,13 @@ mod table;
 mod window;
 
 pub use build::{build, project};
+pub(crate) use build::{code_text, paragraph_blocks, ListPlan, ListStep};
 pub use lookups::{note_elements, Shared};
 pub use records::{
     CellRecord, Detail, DrawingRecord, Kind, Marker, MemberRecord, ParagraphRecord, Placed, Record, RunRecord,
     TableRecord,
 };
+pub(crate) use source::sealed;
 pub use source::DocxSource;
 pub use source::Source;
 pub use table::table_style;
@@ -153,6 +155,12 @@ impl<S: Source> Reading<S> {
     /// What the reading looks up beyond its blocks.
     pub(crate) fn source(&self) -> &S {
         &self.source
+    }
+
+    /// What the reading looks up beyond its blocks, to change (a streamed source's current
+    /// block).
+    pub(crate) fn source_mut(&mut self) -> &mut S {
+        &mut self.source
     }
 
     /// The name of the paragraph style `style_id`, or of the default where it is none or
@@ -365,7 +373,12 @@ impl<S: Source> Reading<S> {
     }
 
     /// A paragraph's record: `elements` are one in the view, named by the last.
-    fn paragraph(&mut self, part: &str, elements: Vec<Placed>, table_style: Option<&str>) -> ParagraphRecord {
+    pub(crate) fn paragraph(
+        &mut self,
+        part: &str,
+        elements: Vec<Placed>,
+        table_style: Option<&str>,
+    ) -> ParagraphRecord {
         if self.counting {
             self.count(part, &elements);
             return ParagraphRecord::counted(part);
