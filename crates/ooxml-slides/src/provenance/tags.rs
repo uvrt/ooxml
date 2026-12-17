@@ -7,6 +7,9 @@
 //! relationship that leaves unused is the edit's to release (its settle), as 0.1's slide
 //! settles after a change.
 //!
+//! A slide keeps tags of its own the same way, under `p:cSld/p:custDataLst/p:tags`
+//! ([`slide_value`], [`slide_stored`]): the redline copies' marker.
+//!
 //! Must not: decide what a record says (`super`), or stamp the shape (the edit does first).
 
 use crate::ids::ShapeIndex;
@@ -17,7 +20,7 @@ use ooxml_opc::name::{normalize, rels_for};
 use ooxml_opc::release::relationship_sources;
 use ooxml_opc::write::{unused_name, with_copy_sharing, with_override, with_relationship, Copied};
 use ooxml_opc::Package;
-use ooxml_schema::orders::local::NON_VISUAL_PROPERTIES;
+use ooxml_schema::orders::local::{COMMON_SLIDE_DATA, NON_VISUAL_PROPERTIES};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, local};
 use ooxml_xml::{Element, Tree};
@@ -34,9 +37,39 @@ pub const REL_TAGS: &str = "http://schemas.openxmlformats.org/officeDocument/200
 /// A tags part's content type.
 pub const CT_TAGS: &str = "application/vnd.openxmlformats-officedocument.presentationml.tags+xml";
 
-/// The shape `local` of `root`.
-fn shape<'a>(root: &'a Element, local: &str) -> Option<&'a Element> {
-    shape_at(root, &ShapeIndex::of_part(root).find(local)?.path)
+/// What holds a `p:custDataLst` with its `p:tags`.
+#[derive(Debug, Clone, Copy)]
+enum Holder<'a> {
+    /// The `p:nvPr` of the shape of this local id.
+    Shape(&'a str),
+    /// The slide's own `p:cSld`.
+    Slide,
+}
+
+impl Holder<'_> {
+    /// The holding element in `root`, the part's root.
+    fn in_root(self, root: &Element) -> Option<&Element> {
+        match self {
+            Self::Shape(local) => non_visual(shape_at(root, &ShapeIndex::of_part(root).find(local)?.path)?),
+            Self::Slide => child(root, "cSld"),
+        }
+    }
+
+    /// Where a new `p:custDataLst` goes among the holder's children.
+    fn order(self) -> ooxml_schema::orders::Steps {
+        match self {
+            Self::Shape(_) => NON_VISUAL_PROPERTIES,
+            Self::Slide => COMMON_SLIDE_DATA,
+        }
+    }
+
+    /// The refusal where the holder is missing.
+    fn missing(self) -> String {
+        match self {
+            Self::Shape(local) => format!("{local}: the shape has no p:nvPr"),
+            Self::Slide => "the slide has no p:cSld".to_owned(),
+        }
+    }
 }
 
 /// The shape's `p:nvPr` (in `p:nvSpPr`, `p:nvGraphicFramePr`, ...).
@@ -44,9 +77,9 @@ fn non_visual(shape: &Element) -> Option<&Element> {
     shape.child_elements().find_map(|c| child(c, "nvPr"))
 }
 
-/// The shape's `p:custDataLst/p:tags`.
-fn tags_element(shape: &Element) -> Option<&Element> {
-    child(child(non_visual(shape)?, "custDataLst")?, "tags")
+/// The holder's `p:custDataLst/p:tags`.
+fn tags_element(holder: &Element) -> Option<&Element> {
+    child(child(holder, "custDataLst")?, "tags")
 }
 
 /// An element's `r:id`.
@@ -71,8 +104,13 @@ fn tree_of(package: &Package, part: &str) -> Result<Tree, SlidesError> {
 /// # Errors
 /// Where a part is not XML.
 pub fn tags_part(package: &Package, part: &str, local: &str) -> Result<Option<String>, SlidesError> {
+    held_part(package, part, Holder::Shape(local))
+}
+
+/// The tags part `holder` of `part` relates to; `None` where it has none, or its id dangles.
+fn held_part(package: &Package, part: &str, holder: Holder<'_>) -> Result<Option<String>, SlidesError> {
     let tree = tree_of(package, part)?;
-    let Some(id) = shape(tree.root(), local).and_then(tags_element).and_then(r_id) else {
+    let Some(id) = holder.in_root(tree.root()).and_then(tags_element).and_then(r_id) else {
         return Ok(None);
     };
     let related = package.relationships(part)?;
@@ -96,7 +134,21 @@ fn tag_place(list: &Owned, name: &str) -> Option<usize> {
 /// # Errors
 /// Where a part is not XML.
 pub fn value(package: &Package, part: &str, local: &str, name: &str) -> Result<Option<String>, SlidesError> {
-    let Some(tags) = tags_part(package, part, local)? else {
+    held_value(package, part, Holder::Shape(local), name)
+}
+
+/// The value of the slide `part`'s own tag `name` (`p:cSld/p:custDataLst/p:tags`); `None`
+/// where it has none.
+///
+/// # Errors
+/// Where a part is not XML.
+pub fn slide_value(package: &Package, part: &str, name: &str) -> Result<Option<String>, SlidesError> {
+    held_value(package, part, Holder::Slide, name)
+}
+
+/// The value of `holder`'s tag `name`.
+fn held_value(package: &Package, part: &str, holder: Holder<'_>, name: &str) -> Result<Option<String>, SlidesError> {
+    let Some(tags) = held_part(package, part, holder)? else {
         return Ok(None);
     };
     let list = Owned::open(tree_of(package, &tags)?.root());
@@ -134,7 +186,27 @@ pub fn stored(
     name: &str,
     value: Option<&str>,
 ) -> Result<Stored, SlidesError> {
-    let held = tags_part(package, part, local)?;
+    held_stored(package, part, Holder::Shape(local), name, value)
+}
+
+/// `package` with the slide `part`'s own tag `name` holding `value`, as [`stored`] keeps a
+/// shape's: under `p:cSld/p:custDataLst/p:tags`, in a tags part of the slide's own.
+///
+/// # Errors
+/// Where a part is not XML, or the slide has no `p:cSld`.
+pub fn slide_stored(package: &Package, part: &str, name: &str, value: Option<&str>) -> Result<Stored, SlidesError> {
+    held_stored(package, part, Holder::Slide, name, value)
+}
+
+/// [`stored`] for `holder`.
+fn held_stored(
+    package: &Package,
+    part: &str,
+    holder: Holder<'_>,
+    name: &str,
+    value: Option<&str>,
+) -> Result<Stored, SlidesError> {
+    let held = held_part(package, part, holder)?;
     let mut out = Stored {
         package: None,
         read: BTreeSet::from([rels_for(part)]),
@@ -146,7 +218,7 @@ pub fn stored(
         if tag_place(&Owned::open(tree_of(package, &tags)?.root()), name).is_none() {
             return Ok(out);
         }
-        let (package, tags) = own_part(package, part, local, &tags, &mut out)?;
+        let (package, tags) = own_part(package, part, holder, &tags, &mut out)?;
         let tree = tree_of(&package, &tags)?;
         let mut list = Owned::open(tree.root());
         if let Some(at) = tag_place(&list, name) {
@@ -155,7 +227,7 @@ pub fn stored(
         let empty = list.place("tag").is_none();
         let mut package = package.with_tree(&tags, tree.with_root(Arc::new(list.close())))?;
         if empty {
-            package = with_non_visual(&package, part, local, |nv| {
+            package = with_holder(&package, part, holder, |nv| {
                 let Some(at) = nv.place("custDataLst") else {
                     return false;
                 };
@@ -178,13 +250,13 @@ pub fn stored(
         let same = tag_place(&list, name)
             .and_then(|at| list.read(at))
             .is_some_and(|tag| attr(&tag, "val") == Some(value));
-        if same && own_part(package, part, local, tags, &mut out)?.1 == *tags {
+        if same && own_part(package, part, holder, tags, &mut out)?.1 == *tags {
             return Ok(out);
         }
     }
     let (package, tags) = match &held {
-        Some(tags) => own_part(package, part, local, tags, &mut out)?,
-        None => new_part(package, part, local)?,
+        Some(tags) => own_part(package, part, holder, tags, &mut out)?,
+        None => new_part(package, part, holder)?,
     };
     let tree = tree_of(&package, &tags)?;
     let mut list = Owned::open(tree.root());
@@ -199,6 +271,69 @@ pub fn stored(
     Ok(out)
 }
 
+/// `package` without the tags named with `prefix` (upper case) on the slide `part` itself and
+/// on each of its shapes (other tags stay), and without the tags relationships that leaves
+/// unused (their parts released where nothing else relates to them).
+///
+/// # Errors
+/// Where a part is not XML; the package's.
+pub fn without_prefixed(package: &Package, part: &str, prefix: &str) -> Result<Package, SlidesError> {
+    let tree = tree_of(package, part)?;
+    let locals: Vec<String> = ShapeIndex::of_part(tree.root())
+        .shapes()
+        .iter()
+        .map(|s| s.local.clone())
+        .collect();
+    let holders = locals
+        .iter()
+        .map(|l| Holder::Shape(l))
+        .chain(std::iter::once(Holder::Slide));
+    let mut out = package.clone();
+    for holder in holders {
+        let Some(tags) = held_part(&out, part, holder)? else {
+            continue;
+        };
+        let list = Owned::open(tree_of(&out, &tags)?.root());
+        let names: Vec<String> = list
+            .places("tag")
+            .into_iter()
+            .filter_map(|at| list.read(at))
+            .filter_map(|tag| attr(&tag, "name").map(str::to_uppercase))
+            .filter(|name| name.starts_with(prefix))
+            .collect();
+        for name in names {
+            if let Some(changed) = held_stored(&out, part, holder, &name, None)?.package {
+                out = changed;
+            }
+        }
+    }
+    let root = tree_of(&out, part)?;
+    let mut named = BTreeSet::new();
+    relationship_ids(root.root(), &mut named);
+    let unused: Vec<String> = out
+        .relationships(part)?
+        .iter()
+        .filter(|r| r.rel_type == REL_TAGS && !named.contains(&r.id))
+        .map(|r| r.id.clone())
+        .collect();
+    if unused.is_empty() {
+        return Ok(out);
+    }
+    Ok(ooxml_opc::release::release(&out, part, &unused)?.package)
+}
+
+/// Every `r:` attribute's value below `element`.
+fn relationship_ids(element: &Element, out: &mut BTreeSet<String>) {
+    for attribute in element.attributes() {
+        if attribute.name.namespace() == Some(R) {
+            out.insert(attribute.value.to_string());
+        }
+    }
+    for inner in element.child_elements() {
+        relationship_ids(inner, out);
+    }
+}
+
 /// The shape's tags part, copied first where anything else relates to it too -- another
 /// part, or another shape of this one -- so a write reaches this shape alone (0.1's
 /// `_own_part`); what that decided on added to `out` (every relationship to the tags part;
@@ -206,19 +341,18 @@ pub fn stored(
 fn own_part(
     package: &Package,
     part: &str,
-    local: &str,
+    holder: Holder<'_>,
     tags: &str,
     out: &mut Stored,
 ) -> Result<(Package, String), SlidesError> {
     let tree = tree_of(package, part)?;
-    let id = shape(tree.root(), local)
+    let id = holder
+        .in_root(tree.root())
         .and_then(tags_element)
         .and_then(r_id)
         .unwrap_or_default()
         .to_owned();
-    let users = child(tree.root(), "cSld")
-        .and_then(|c| child(c, "spTree"))
-        .map_or(0, |t| count_tags(t, &id));
+    let users = child(tree.root(), "cSld").map_or(0, |c| count_tags(c, &id));
     out.unreferenced.insert(normalize(tags));
     if relationship_sources(package, tags).len() <= 1 && users <= 1 {
         return Ok((package.clone(), tags.to_owned()));
@@ -230,11 +364,11 @@ fn own_part(
     } = with_copy_sharing(package, tags, &|_| true)?;
     out.read.extend(read);
     let (package, new_id) = with_relationship(&package, part, REL_TAGS, &copied)?;
-    let package = with_non_visual(&package, part, local, |nv| {
-        let Some(holder) = nv.child("custDataLst").and_then(|c| c.child("tags")) else {
+    let package = with_holder(&package, part, holder, |nv| {
+        let Some(tags) = nv.child("custDataLst").and_then(|c| c.child("tags")) else {
             return false;
         };
-        holder.set_ns_attr(("r", R), "id", &new_id);
+        tags.set_ns_attr(("r", R), "id", &new_id);
         true
     })?;
     Ok((package, copied))
@@ -246,38 +380,49 @@ fn count_tags(element: &Element, id: &str) -> usize {
     own + element.child_elements().map(|c| count_tags(c, id)).sum::<usize>()
 }
 
-/// A new, empty tags part, related from `part` and named in the shape (0.1's `_new_part`).
-fn new_part(package: &Package, part: &str, local: &str) -> Result<(Package, String), SlidesError> {
+/// A new, empty tags part, related from `part` and named in `holder` (0.1's `_new_part`).
+fn new_part(package: &Package, part: &str, holder: Holder<'_>) -> Result<(Package, String), SlidesError> {
     let tags = unused_name(package, "ppt/tags/tag{n}.xml");
     let package = package.with_new_tree(&tags, Tree::from_root(Arc::new(root("tagLst").close())));
     let package = with_override(&package, &tags, CT_TAGS)?;
     let (package, id) = with_relationship(&package, part, REL_TAGS, &tags)?;
     let mut found = false;
-    let package = with_non_visual(&package, part, local, |nv| {
+    let package = with_holder(&package, part, holder, |nv| {
         found = true;
-        let custom = nv.child_or_insert("custDataLst", Some(NON_VISUAL_PROPERTIES), || p("custDataLst"));
+        let custom = nv.child_or_insert("custDataLst", Some(holder.order()), || p("custDataLst"));
         // CT_CustomerDataList: custData*, then tags
         match custom.child("tags") {
-            Some(holder) => holder.set_ns_attr(("r", R), "id", &id),
+            Some(tags) => tags.set_ns_attr(("r", R), "id", &id),
             None => custom.push(p("tags").with_ns_attr(("r", R), "id", &id)),
         }
         true
     })?;
     if !found {
-        return Err(SlidesError::Unwritable(format!("{local}: the shape has no p:nvPr")));
+        return Err(SlidesError::Unwritable(holder.missing()));
     }
     Ok((package, tags))
 }
 
-/// `package` with the `p:nvPr` of the shape `local` of `part` changed by `change` (which
-/// says whether it changed it).
-fn with_non_visual(
+/// `package` with `holder` in `part` (a shape's `p:nvPr`, the slide's `p:cSld`) changed by
+/// `change` (which says whether it changed it).
+fn with_holder(
     package: &Package,
     part: &str,
-    local: &str,
+    holder: Holder<'_>,
     change: impl FnOnce(&mut Owned) -> bool,
 ) -> Result<Package, SlidesError> {
     let tree = tree_of(package, part)?;
+    let local = match holder {
+        Holder::Shape(local) => local,
+        Holder::Slide => {
+            let mut root = Owned::open(tree.root());
+            let changed = root.child("cSld").is_some_and(change);
+            if !changed {
+                return Ok(package.clone());
+            }
+            return Ok(package.with_tree(part, tree.with_root(Arc::new(root.close())))?);
+        }
+    };
     let root = with_shape(tree.root(), local, |shape| {
         let at = shape.child_elements().position(|c| child(c, "nvPr").is_some())?;
         let mut owned = Owned::open(shape);

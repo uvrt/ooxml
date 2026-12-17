@@ -186,9 +186,10 @@ local SHAPE = p:sp
 local DIAGRAM_POINT = dgm:pt
 local DATA_MODEL = dgm:dataModel
 
-# PresentationML (ooxml-slides' new parts: notes, tags).
+# PresentationML (ooxml-slides' new parts: notes, tags, a slide's tags).
 local PRESENTATION = p:presentation
 local NON_VISUAL_PROPERTIES = p:nvPr
+local COMMON_SLIDE_DATA = p:cSld
 
 cause frozen Python, unmeasured: mc:AlternateContent (markup compatibility, ECMA-376 Part 3) is not in wml.xsd
 overlay w:r = w:rPr | w:br w:t w:contentPart w:delText w:instrText w:delInstrText w:noBreakHyphen w:softHyphen w:dayShort w:monthShort w:yearShort w:dayLong w:monthLong w:yearLong w:annotationRef w:footnoteRef w:endnoteRef w:separator w:continuationSeparator w:sym w:pgNum w:cr w:tab w:object w:pict w:fldChar w:ruby w:footnoteReference w:endnoteReference w:commentReference w:drawing w:ptab w:lastRenderedPageBreak mc:AlternateContent
