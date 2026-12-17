@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used)]
 
 use ooxml_drawingml::drawable::{BlipEffects, Fill, ImageTile};
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_render::fill::fill_attrs;
 use ooxml_render::measure::TableMeasurer;
 use ooxml_render::{Painter, POWERPOINT};
@@ -27,8 +28,8 @@ fn picture(tile: Option<ImageTile>, effects: Option<BlipEffects>) -> Fill {
 
 /// The definitions `fill` declares over a 200 x 100 box, written out.
 fn drawn(fill: &Fill) -> String {
-    let measure = TableMeasurer::for_rules(&POWERPOINT);
-    let mut painter = Painter::new(POWERPOINT, &measure);
+    let measure = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
+    let mut painter = Painter::new(POWERPOINT, &measure, repo_office_tables());
     let attrs = fill_attrs(Some(fill), &mut painter, Some((0.0, 0.0, 200.0, 100.0)), None);
     assert_eq!(attrs.len(), 1);
     painter.defs.iter().map(|d| format!("{d:?}")).collect()

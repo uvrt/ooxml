@@ -14,9 +14,11 @@
 use crate::args::Paragraph;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_drawingml::text_format::SymbolFace;
-use ooxml_fonts::symbols::{code_of, has_symbol_code, symbol_face as known_face, to_unicode};
+use ooxml_fonts::symbols::{code_of, symbol_face as known_face, to_unicode};
+use ooxml_fonts::OfficeTables;
 use ooxml_tools::{Refusal, ToolError, WayOut};
 use serde_json::{json, Value};
+use std::sync::Arc;
 
 /// The symbol faces Office ships, as a note names them.
 const FACES: [&str; 5] = ["Wingdings", "Wingdings 2", "Wingdings 3", "Webdings", "Symbol"];
@@ -72,11 +74,11 @@ impl Symbol {
 
     /// What a reply says about it, at `field`: a font with no symbol map here (written all the
     /// same), or a symbol font without that glyph (PowerPoint's empty box).
-    pub(crate) fn note(&self, field: &str) -> Option<String> {
+    pub(crate) fn note(&self, office: &Arc<OfficeTables>, field: &str) -> Option<String> {
         let code = u32::from(self.ch);
         match known_face(&self.font) {
             None => unknown_face_note(field, &self.font),
-            Some(_) if has_symbol_code(&self.font, self.ch) == Some(false) => Some(format!(
+            Some(_) if office.has_symbol_code(&self.font, self.ch) == Some(false) => Some(format!(
                 "{field}: {} has no glyph at U+{code:04X}: PowerPoint draws an empty box; check the code \
                  Insert Symbol shows",
                 self.font
@@ -148,6 +150,7 @@ pub(crate) fn as_unicode(font: &str, ch: char) -> Option<String> {
 /// out the two runs that say it.
 pub(crate) fn symbol_runs(
     paragraphs: &mut [Paragraph],
+    office: &Arc<OfficeTables>,
     field: &str,
     warnings: &mut Vec<String>,
 ) -> Result<(), ToolError> {
@@ -169,7 +172,7 @@ pub(crate) fn symbol_runs(
                 )
                 .at(format!("{at}.text")));
             }
-            warnings.extend(symbol.note(&format!("{at}.symbol")));
+            warnings.extend(symbol.note(office, &format!("{at}.symbol")));
             run.text = symbol.ch.to_string();
         }
     }
@@ -225,11 +228,16 @@ mod tests {
         };
         assert!(symbol("Wingdings 2 98").face().symbol_charset);
         assert!(!symbol("Segoe Fluent Icons 98").face().symbol_charset);
-        assert_eq!(symbol("Wingdings 2 98").note("s"), None);
+        assert_eq!(
+            symbol("Wingdings 2 98").note(ooxml_fonts::testing::repo_office(), "s"),
+            None
+        );
         assert!(symbol("Segoe Fluent Icons 98")
-            .note("s")
+            .note(ooxml_fonts::testing::repo_office(), "s")
             .is_some_and(|n| n.contains("no symbol font known")));
-        assert!(symbol("Symbol 98").note("s").is_some_and(|n| n.contains("empty box")));
+        assert!(symbol("Symbol 98")
+            .note(ooxml_fonts::testing::repo_office(), "s")
+            .is_some_and(|n| n.contains("empty box")));
         assert_eq!(as_unicode("Wingdings", '\u{f06c}').as_deref(), Some("\u{25cf}"));
     }
 }

@@ -24,6 +24,7 @@ use ooxml_slides_layout::fields::Clock;
 use ooxml_slides_layout::{resolve_slide, Fitting, SheetParts};
 use std::borrow::Cow;
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 /// What a render is asked for.
 #[derive(Debug, Clone, PartialEq)]
@@ -240,7 +241,7 @@ fn stated_background(lowered: &Lowered, width: f64, height: f64, painter: &mut P
                 "href",
                 Value::Data {
                     mime: mime.clone(),
-                    bytes: std::sync::Arc::clone(data),
+                    bytes: Arc::clone(data),
                 },
             )
             .num("width", width)
@@ -272,10 +273,11 @@ pub fn render_slide(
     fonts: &SlideFonts,
     options: &RenderOptions,
 ) -> Result<Option<SlideSvg>, SlidesError> {
-    let Some(slide) = resolve_slide(deck, entry)? else {
+    let office = &fonts.measure.office;
+    let Some(slide) = resolve_slide(deck, office, entry)? else {
         return Ok(None);
     };
-    let mut fitting = Fitting::new(deck, entry, options.now, &fonts.measure);
+    let mut fitting = Fitting::new(deck, entry, options.now, &fonts.measure, office);
     fitting.language = options.language.as_deref();
     let parts = SheetParts::of_slide(entry);
     let lowered = lower_sheet(deck, parts, Sheet::Slide(entry.id), &slide, &fitting)?;
@@ -297,7 +299,7 @@ pub(crate) fn draw(
     let (view_width, view_height) = page_px((cx, cy));
     let (out_width, out_height) = output_size((view_width, view_height), options.width, options.height);
 
-    let mut painter = Painter::new(POWERPOINT, &fonts.measure);
+    let mut painter = Painter::new(POWERPOINT, &fonts.measure, Arc::clone(&fonts.measure.office));
     painter.hyperlinks = options.hyperlinks;
     painter.edit_marks = options.edit_marks;
     painter.mapped_symbol_faces = fonts.absent_symbol_faces(&lowered.elements);
@@ -516,7 +518,7 @@ pub(crate) mod tests {
             .with_bytes("ppt/media/red.png", Arc::from(RED))
             .with_bytes("ppt/media/stripes.png", Arc::from(STRIPES));
         let deck = Deck::read(package).unwrap();
-        let fonts = SlideFonts::of_deck(&deck);
+        let fonts = SlideFonts::of_deck(&deck, ooxml_fonts::testing::repo_office());
         let options = RenderOptions::at(Clock::from_unix(1_769_850_000));
         let entry = &deck.slides()[0];
         render_slide(&deck, entry, &fonts, &options).unwrap().unwrap()
@@ -536,7 +538,7 @@ pub(crate) mod tests {
             &presentation[end..]
         );
         let deck = Deck::read(package.with_bytes(name, Arc::from(presentation.into_bytes()))).unwrap();
-        let fonts = SlideFonts::of_deck(&deck);
+        let fonts = SlideFonts::of_deck(&deck, ooxml_fonts::testing::repo_office());
         let options = RenderOptions {
             width,
             ..RenderOptions::at(Clock::from_unix(1_769_850_000))
@@ -766,7 +768,7 @@ pub(crate) mod tests {
             .unwrap()
             .with_bytes("ppt/slides/slide1.xml", Arc::from(xml.into_bytes()));
         let deck = Deck::read(package).unwrap();
-        let mut fonts = SlideFonts::of_deck(&deck);
+        let mut fonts = SlideFonts::of_deck(&deck, ooxml_fonts::testing::repo_office());
         if held {
             fonts
                 .families

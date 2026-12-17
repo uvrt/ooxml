@@ -137,7 +137,9 @@ mod tests {
     #[test]
     fn a_chart_s_colour_map_override_stands_over_the_master_s_map_not_the_slide_s() {
         let deck = remapped();
-        let slide = SlideContext::new(&deck, &deck.slides()[0]).unwrap().unwrap();
+        let slide = SlideContext::new(&deck, ooxml_fonts::testing::repo_office(), &deck.slides()[0])
+            .unwrap()
+            .unwrap();
         // no override: the slide's own colours
         assert_eq!(
             hex(&slide.sheet.chart(None, CHART), "tx1"),
@@ -153,7 +155,9 @@ mod tests {
     #[test]
     fn a_title_that_states_nothing_is_a_plain_text_box_s_arial() {
         let deck = remapped();
-        let slide = SlideContext::new(&deck, &deck.slides()[0]).unwrap().unwrap();
+        let slide = SlideContext::new(&deck, ooxml_fonts::testing::repo_office(), &deck.slides()[0])
+            .unwrap()
+            .unwrap();
         let tree = deck.package().tree(CHART).unwrap().unwrap();
         let root: &ooxml_xml::Element = tree.root();
         let rich = ["chart", "title", "tx", "rich"]

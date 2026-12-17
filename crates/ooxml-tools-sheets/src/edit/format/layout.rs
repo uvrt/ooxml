@@ -14,6 +14,7 @@ use crate::call::BookCall;
 use crate::edit::Head;
 use ooxml_base::pyfmt::number_text;
 use ooxml_base::pyfmt::repr_str;
+use ooxml_fonts::OfficeTables;
 use ooxml_sheets::address::{column_letters, Span};
 use ooxml_sheets::book::SheetEntry;
 use ooxml_sheets::widths::{
@@ -61,7 +62,7 @@ pub(super) fn widths(
             "width",
             "the workbook has no stylesheet: its default font, which widths are measured in, is not known",
         ),
-        Some(face) if digit_known(face) => digit = digit_width(face),
+        Some(face) if digit_known(head.office, face) => digit = digit_width(head.office, face),
         Some(face) => problems.add(
             "unmeasured_font",
             "width",
@@ -328,9 +329,10 @@ pub(super) fn column_styles(
     writer: &mut WorkbookWriter,
     item: &Target<'_>,
     made: &mut Made<'_>,
+    office: &OfficeTables,
 ) -> Result<(), ToolError> {
     let name = item.sheet.stored_name();
-    let default = default_width(writer, name)?;
+    let default = default_width(writer, name, office)?;
     let mut columns = writer.columns(name).map_err(internal)?;
     for number in item.area.first.column..=item.area.last.column {
         let base = columns
@@ -355,6 +357,7 @@ pub(super) fn width_like(
     item: &Target<'_>,
     like: &LikeColumn,
     widths: &mut Map<String, Value>,
+    office: &OfficeTables,
 ) -> Result<u64, ToolError> {
     let source = writer.columns(&like.sheet).map_err(internal)?.get(like.column);
     let attribute = |name: &str| source.iter().find(|(n, _)| n == name).map(|(_, v)| v.clone());
@@ -363,7 +366,7 @@ pub(super) fn width_like(
     let name = item.sheet.stored_name();
     let width = match &own {
         Some(width) => width.trim().to_owned(),
-        None => default_width(writer, name)?,
+        None => default_width(writer, name, office)?,
     };
     let fitted = own.is_some() && on("bestFit");
     let set = [
@@ -387,7 +390,7 @@ pub(super) fn width_like(
 
 /// The sheet's default column width as Excel stores it, written as a `col width`
 /// ([`sheet_default_width`], in the default font's widest digit).
-fn default_width(writer: &mut WorkbookWriter, name: &str) -> Result<String, ToolError> {
+fn default_width(writer: &mut WorkbookWriter, name: &str, office: &OfficeTables) -> Result<String, ToolError> {
     let (given, base, present) = writer.sheet_format(name).map_err(internal)?;
     let face = writer
         .default_face()
@@ -397,6 +400,6 @@ fn default_width(writer: &mut WorkbookWriter, name: &str) -> Result<String, Tool
         given.as_deref(),
         base.as_deref(),
         present,
-        digit_width(&face),
+        digit_width(office, &face),
     )))
 }

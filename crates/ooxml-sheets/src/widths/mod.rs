@@ -2,7 +2,7 @@
 //! Excel for Mac 16.106): a width given in characters as Excel stores it ([`stored_width`]),
 //! a fitted one as AutoFit makes it ([`text_pixels`], [`fit_padding`], [`fitted_width`]), in
 //! the widest digit of the workbook's default font ([`digit_width`], [`default_face`]), the
-//! faces whose own advance widths are known ([`measurable`]: `ooxml-fonts`' [`own_metrics`])
+//! faces whose own advance widths are known ([`measurable`]: `ooxml-fonts`' `OfficeTables::own_metrics`)
 //! and a number's text as AutoFit measures it ([`fit_text`]).
 //!
 //! **Widths** are characters of the default font's widest digit, as Excel's Column Width
@@ -31,7 +31,7 @@ pub use shown::fit_text;
 
 use crate::items::local;
 use ooxml_base::Style;
-use ooxml_fonts::{office_metrics_for, own_metrics, OfficeFace};
+use ooxml_fonts::{OfficeFace, OfficeTables};
 use ooxml_xml::Element;
 
 /// The pixels Excel adds to a width set by hand.
@@ -102,23 +102,24 @@ impl Face {
     }
 }
 
-/// Whether `name`'s own advance widths are known.
+/// Whether `name`'s own advance widths are known (in `office`).
 #[must_use]
-pub fn measurable(name: &str) -> bool {
-    own_metrics(name).is_some()
+pub fn measurable(office: &OfficeTables, name: &str) -> bool {
+    office.own_metrics(name).is_some()
 }
 
 /// Whether [`digit_width`] can answer for `face` (its own widths, or a near face's).
 #[must_use]
-pub fn digit_known(face: &Face) -> bool {
-    office_metrics_for(&face.name).is_some()
+pub fn digit_known(office: &OfficeTables, face: &Face) -> bool {
+    office.metrics_for(&face.name).is_some()
 }
 
 /// Each character's advance in pixels at [`PIXELS_PER_INCH`]: the face's own widths, or
 /// with `near` the ones it is measured with when it has none of its own.
-fn advances(face: &Face, text: &str, near: bool) -> Vec<f64> {
-    let table: Option<&OfficeFace> =
-        own_metrics(&face.name).or_else(|| near.then(|| office_metrics_for(&face.name)).flatten());
+fn advances(office: &OfficeTables, face: &Face, text: &str, near: bool) -> Vec<f64> {
+    let table: Option<&OfficeFace> = office
+        .own_metrics(&face.name)
+        .or_else(|| near.then(|| office.metrics_for(&face.name)).flatten());
     let Some(table) = table else {
         return Vec::new();
     };
@@ -142,8 +143,8 @@ fn round(value: f64) -> i64 {
 
 /// The widest digit's width in whole pixels (at least 1).
 #[must_use]
-pub fn digit_width(face: &Face) -> u32 {
-    let widest = advances(face, "0123456789", true)
+pub fn digit_width(office: &OfficeTables, face: &Face) -> u32 {
+    let widest = advances(office, face, "0123456789", true)
         .into_iter()
         .map(round)
         .max()
@@ -153,17 +154,17 @@ pub fn digit_width(face: &Face) -> u32 {
 
 /// A text's width in pixels as AutoFit measures it, `digit` the default widest digit.
 #[must_use]
-pub fn text_pixels(face: &Face, text: &str, digit: u32) -> u32 {
-    let total: i64 = advances(face, text, false).into_iter().map(round).sum();
+pub fn text_pixels(office: &OfficeTables, face: &Face, text: &str, digit: u32) -> u32 {
+    let total: i64 = advances(office, face, text, false).into_iter().map(round).sum();
     let total = u32::try_from(total.max(0)).unwrap_or(u32::MAX);
     widened(total, digit)
 }
 
 /// A number's width in pixels: each character of its shown text the cell font's widest digit.
 #[must_use]
-pub fn number_pixels(face: &Face, shown: &str, digit: u32) -> u32 {
+pub fn number_pixels(office: &OfficeTables, face: &Face, shown: &str, digit: u32) -> u32 {
     let count = u32::try_from(shown.chars().count()).unwrap_or(u32::MAX);
-    widened(count.saturating_mul(digit_width(face)), digit)
+    widened(count.saturating_mul(digit_width(office, face)), digit)
 }
 
 fn widened(total: u32, digit: u32) -> u32 {
@@ -173,8 +174,8 @@ fn widened(total: u32, digit: u32) -> u32 {
 /// The pixels AutoFit adds to a text in `face`: 5, and 2 more for every 4 pixels of its own
 /// upright widest digit past the first.
 #[must_use]
-pub fn fit_padding(face: &Face) -> u32 {
-    let own = digit_width(&face.upright());
+pub fn fit_padding(office: &OfficeTables, face: &Face) -> u32 {
+    let own = digit_width(office, &face.upright());
     5 + 2 * ((own - 1) / 4)
 }
 

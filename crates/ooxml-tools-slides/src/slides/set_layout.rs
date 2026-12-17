@@ -189,8 +189,8 @@ impl DeckEdit for Relayout<'_> {
         let plan = Plan::new(slide.root(), layout.root())
             .ok_or_else(|| internal(&format!("{part} or {} has no shape tree", self.layout)))?;
         let new_ids = working.new_shape_ids(&LedgerKey::Slide(self.slide), part, plan.new_ids())?;
-        let here = SheetContext::new(&deck, part).map_err(|e| internal(&e))?;
-        let there = SheetContext::new(&deck, self.layout).map_err(|e| internal(&e))?;
+        let here = SheetContext::new(&deck, working.office(), part).map_err(|e| internal(&e))?;
+        let there = SheetContext::new(&deck, working.office(), self.layout).map_err(|e| internal(&e))?;
         let (slide_index, layout_index) = (ShapeIndex::of_part(slide.root()), ShapeIndex::of_part(layout.root()));
         let drawn = |id: &str| {
             let placement = here.as_ref()?.placement(&slide_index.find(id)?.path)?;

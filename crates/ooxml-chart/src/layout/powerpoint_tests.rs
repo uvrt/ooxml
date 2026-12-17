@@ -84,6 +84,7 @@ fn laid(xml: &str, rules: &ChartRules) -> Laid {
         rules,
         locale: &ooxml_numfmt::Locale::default(),
         default_title: Some("Chart Title".into()),
+        office: ooxml_fonts::testing::repo_office_tables(),
     };
     lay_out(&input)
 }

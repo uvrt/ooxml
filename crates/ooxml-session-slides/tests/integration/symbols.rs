@@ -6,6 +6,7 @@
 //! stands for where the viewer has no copy of the face.
 
 use crate::common::{call, new_deck, session};
+use ooxml_fonts::testing::repo_office;
 use ooxml_slides::Deck;
 use ooxml_slides_layout::fields::Clock;
 use ooxml_slides_render::{render_slide, RenderOptions, SlideFonts};
@@ -79,7 +80,7 @@ fn a_symbol_is_written_read_back_and_drawn() {
 
     // drawn as the Unicode it stands for, the viewer holding no copy of either face
     let deck = Deck::read(head.package().clone()).unwrap();
-    let fonts = SlideFonts::of_deck(&deck);
+    let fonts = SlideFonts::of_deck(&deck, repo_office());
     let options = RenderOptions::at(Clock::from_unix(1_769_850_000));
     let svg = render_slide(&deck, &deck.slides()[0], &fonts, &options)
         .unwrap()

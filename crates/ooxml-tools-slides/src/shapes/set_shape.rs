@@ -192,7 +192,9 @@ impl DeckEdit for SetShapeEdit<'_> {
         let mut boxes = Map::new();
         for address in shapes.iter().take(BOXES) {
             let found = shape_at(&deck, address, "items")?;
-            let bounds = moving::placement(&deck, &found).as_ref().and_then(slide_bounds);
+            let bounds = moving::placement(&deck, working.office(), &found)
+                .as_ref()
+                .and_then(slide_bounds);
             boxes.insert(address.clone(), box_pt(bounds));
         }
         Ok(json!({ "changed": changed, "warnings": warnings, "boxes": boxes }))
@@ -234,7 +236,7 @@ impl Item<'_> {
     fn geometry(&self, working: &mut Working, kind: &str, warnings: &mut Vec<String>) -> Result<Followed, ToolError> {
         let item = self.item;
         let mut followed = Followed::default();
-        let inherited = inherited_frame(working.deck(), &self.found.part, &self.found.local);
+        let inherited = inherited_frame(working.deck(), working.office(), &self.found.part, &self.found.local);
         if item.x.is_some() || item.y.is_some() {
             self.moved(working, &inherited)?;
         }
@@ -400,7 +402,7 @@ impl Item<'_> {
     /// A shape with no frame known (`refused`, at `x`).
     fn moved(&self, working: &mut Working, inherited: &Transform) -> Result<bool, ToolError> {
         let deck = working.deck_now()?;
-        let placement = moving::placement(&deck, self.found);
+        let placement = moving::placement(&deck, working.office(), self.found);
         let Some(((left, top, _, _), placement)) = placement.as_ref().and_then(|p| Some((slide_bounds(p)?, p))) else {
             return Err(ToolError::refusal(
                 Refusal::Refused,

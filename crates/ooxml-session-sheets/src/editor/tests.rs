@@ -80,6 +80,7 @@ fn an_edit_keeps_the_text_it_replaced_until_the_save_compacts_the_strings() {
             made: &made,
         },
         settings: &settings,
+        office: ooxml_fonts::testing::repo_office(),
     };
     editor.run(&Text("zq-first-text")).unwrap();
     let before = store.snapshot();
@@ -136,6 +137,7 @@ fn run(store: &Store<Book>, edit: &Edit) -> (Result<Edited, ToolError>, Option<M
             made: &made,
         },
         settings: &settings,
+        office: ooxml_fonts::testing::repo_office(),
     };
     let edited = editor.run(edit);
     (edited, Made::taken(made))
@@ -240,6 +242,7 @@ fn the_facts_a_version_holds_are_a_fresh_read_of_it_whatever_made_it() {
             made: &made,
         },
         settings: &settings,
+        office: ooxml_fonts::testing::repo_office(),
     };
     let (mut state, mut carried, mut fresh, mut layouts) = (7u64, 0, 0, 0);
     for step in 0..120 {

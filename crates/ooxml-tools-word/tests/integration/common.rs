@@ -12,6 +12,7 @@
 
 use ooxml_base::Cancel;
 use ooxml_derive::CacheBudget;
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_fonts::{Folder, Location, WordFontOptions};
 use ooxml_store::Clock;
 use ooxml_word_pages::{DiskFonts, EngineBudgets, EngineOptions, FontSetup, PageEngine};
@@ -73,7 +74,12 @@ pub fn engine_with(paint: Arc<dyn CacheBudget>) -> PageEngine {
         recorded_faces: true,
         fallbacks: true,
     };
-    let setup = Arc::new(FontSetup::new(Arc::new(DiskFonts), &[folder], options));
+    let setup = Arc::new(FontSetup::new(
+        Arc::new(DiskFonts),
+        &[folder],
+        options,
+        repo_office_tables(),
+    ));
     let budgets = EngineBudgets {
         held: Arc::new(Unlimited),
         paint,

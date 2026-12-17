@@ -3,7 +3,7 @@
 //! and `data/faces-office.bin` (the faces PowerPoint has, measured from their files), each face
 //! decoded when first asked for -- each face's
 //! units per em, ascender, descender and line gap, advance widths upright and bold, and kern
-//! class matrix -- and which table a family is measured with ([`office_metrics_for`],
+//! class matrix -- and which table a family is measured with (`office_metrics_for`,
 //! ooxml-common's `fontmap.metrics_for`).
 //!
 //! Must not: sum advances into a width (the text engine does, through its port), or read a
@@ -356,7 +356,7 @@ fn read_kern(face: &mut OfficeFace, kind: &str, fields: &[&str]) {
 }
 
 /// A measured table by its name.
-pub fn office_face(name: &str) -> Option<&'static OfficeFace> {
+pub(crate) fn office_face(name: &str) -> Option<&'static OfficeFace> {
     let packed = packed().get(name)?;
     packed
         .face
@@ -366,9 +366,9 @@ pub fn office_face(name: &str) -> Option<&'static OfficeFace> {
 
 /// The measured table of the very face `family` names, by its key and then with weight
 /// qualifiers peeled off ("Poppins Light" -> Poppins's), or `None`. Unlike
-/// [`office_metrics_for`] this reaches the tables no substitution row points at: the open
+/// `office_metrics_for` this reaches the tables no substitution row points at: the open
 /// faces Office downloads from its cloud catalog (decision missing-face-calibri-2026-12-02).
-pub fn office_own_face(family: &str) -> Option<&'static OfficeFace> {
+pub(crate) fn office_own_face(family: &str) -> Option<&'static OfficeFace> {
     let own = |family: &str| peeled(family, face_by_key);
     own(family).or_else(|| own(english_family(family)?))
 }
@@ -385,7 +385,7 @@ fn face_by_key(key: &str) -> Option<&'static OfficeFace> {
 /// in English or as the face names itself in another language (`data/face-names.tsv`), or
 /// any other face the Office tables hold under that name. `None` where none is held: a full
 /// name such as "DM Sans Bold" is no cut's family (decision named-weights-2026-12-03).
-pub fn office_cut(family: &str) -> Option<&'static OfficeFace> {
+pub(crate) fn office_cut(family: &str) -> Option<&'static OfficeFace> {
     face_by_key(&family_key(family)).or_else(|| face_by_key(&family_key(english_family(family)?)))
 }
 
@@ -412,8 +412,7 @@ pub fn english_family(name: &str) -> Option<&'static str> {
 /// (Aptos Narrow, Carlito), or a Latin clone's measured to the same widths with no caveat
 /// (Calibri -> Carlito, Arial -> Arimo). `None` for Calibri Light, Aptos Light, an East Asian
 /// face reached by another name, and the faces only PowerPoint's own tables hold.
-#[must_use]
-pub fn own_metrics(family: &str) -> Option<&'static OfficeFace> {
+pub(crate) fn own_metrics(family: &str) -> Option<&'static OfficeFace> {
     if family.is_empty() {
         return None;
     }
@@ -437,7 +436,7 @@ pub fn own_metrics(family: &str) -> Option<&'static OfficeFace> {
 
 /// The table a family is measured with (its substitution row's), or `None` when nothing
 /// is known of it.
-pub fn office_metrics_for(family: &str) -> Option<&'static OfficeFace> {
+pub(crate) fn office_metrics_for(family: &str) -> Option<&'static OfficeFace> {
     substitution_for(family).and_then(|row| office_face(&row.metrics))
 }
 

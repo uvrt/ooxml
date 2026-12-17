@@ -11,6 +11,7 @@ use crate::args::{AddPicture, Arrange, ReadSlides, SetShape};
 use crate::call::DeckCall;
 use crate::read::faces::{Drawing, Drawn};
 use crate::recorder::{Parts, Recorder};
+use ooxml_fonts::testing::repo_office;
 use ooxml_opc::{Limits, Package};
 use ooxml_slides::Deck;
 use ooxml_slides_render::SlideRaster;
@@ -319,13 +320,13 @@ fn geometry_says_how_each_face_asked_for_is_drawn() {
 fn a_face_is_installed_substituted_or_missing() {
     let deck = Deck::read(package()).unwrap();
     let raster = raster();
-    let measuring = crate::checks::Measuring::at(ooxml_slides_layout::fields::Clock::from_unix(0));
+    let measuring = crate::checks::Measuring::at(ooxml_slides_layout::fields::Clock::from_unix(0), repo_office());
     let drawing = Drawing::of(&deck, raster.fonts(), &measuring);
     assert_eq!(drawing.drawn("Lato"), Drawn::Installed);
     assert_eq!(drawing.drawn("Calibri"), Drawn::Substituted("Carlito".into()));
     assert_eq!(drawing.drawn("Nosuchface Probe"), Drawn::Missing(Some("Arimo".into())));
     let mut missing = Vec::new();
-    let slide = ooxml_slides_layout::resolve_slide(&deck, &deck.slides()[0])
+    let slide = ooxml_slides_layout::resolve_slide(&deck, repo_office(), &deck.slides()[0])
         .unwrap()
         .unwrap();
     crate::read::faces::missing_in(&slide.elements, &drawing, &mut missing);

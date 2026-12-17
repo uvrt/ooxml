@@ -68,7 +68,7 @@ pub(crate) fn entries(
         let part = placed.listed.part.as_str();
         let prefix = placed.listed.prefix.as_str();
         let sheet = Sheet::of(deck, part)?;
-        let context = SheetContext::new(deck, part)?;
+        let context = SheetContext::new(deck, measuring.office, part)?;
         let mut shapes = Vec::new();
         walk(sheet.members(), None, &mut shapes);
         let ids: HashMap<&str, Option<String>> = shapes
@@ -194,7 +194,7 @@ fn grids(
     }
     let mut fitted: HashMap<Vec<usize>, f64> = HashMap::new();
     if let Some(entry) = deck.slides().iter().find(|e| e.part == part) {
-        if let Some(slide) = resolve_slide(deck, entry)? {
+        if let Some(slide) = resolve_slide(deck, measuring.office, entry)? {
             let measure = measuring.measure(deck, &slide);
             let fitting = measuring.fitting(deck, entry, &measure);
             for table in fit_tables(&fitting, &slide) {

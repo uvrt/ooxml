@@ -122,6 +122,7 @@ fn with_call<T>(
         others: &others,
         editor: None,
         opened: None,
+        office: ooxml_fonts::testing::repo_office(),
     };
     then(&call)
 }

@@ -3,6 +3,7 @@
 use super::{with_notes, NoteOutcome, NoteWrite, NotesError};
 use crate::{Cell, Workbook};
 use ooxml_base::Limits;
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_opc::Package;
 use ooxml_zip::{Method, NewEntry, Writer};
 use std::sync::Arc;
@@ -56,7 +57,7 @@ fn note(row: u32, column: u32, text: Option<&str>, author: Option<&str>) -> Note
 
 fn written(book: &Workbook, package: &Package, writes: &[NoteWrite]) -> (Package, Vec<NoteOutcome>) {
     let sheet = &book.sheets()[0];
-    let done = with_notes(book, package, sheet, writes).unwrap();
+    let done = with_notes(book, package, sheet, writes, &repo_office_tables()).unwrap();
     let outcomes = done.outcomes.iter().map(|(_, o)| *o).collect();
     (done.package.expect("changed"), outcomes)
 }
@@ -145,6 +146,7 @@ fn already_so_changes_nothing_and_removing_the_last_note_takes_the_parts_away() 
         again.package(),
         sheet,
         &[note(2, 2, Some("x"), None), note(9, 9, None, None)],
+        &repo_office_tables(),
     )
     .unwrap();
     assert!(same.package.is_none());
@@ -182,6 +184,7 @@ fn a_sheet_protected_with_its_objects_refuses_and_objects_left_open_allows() {
         book1.package(),
         &book1.sheets()[0],
         &[note(1, 1, Some("x"), None)],
+        &repo_office_tables(),
     );
     assert_eq!(refused.unwrap_err(), NotesError::Protected);
     let book2 = book(r#"<sheetProtection sheet="1" objects="0"/>"#);
@@ -189,7 +192,8 @@ fn a_sheet_protected_with_its_objects_refuses_and_objects_left_open_allows() {
         &book2,
         book2.package(),
         &book2.sheets()[0],
-        &[note(1, 1, Some("x"), None)]
+        &[note(1, 1, Some("x"), None)],
+        &repo_office_tables()
     )
     .is_ok());
 }

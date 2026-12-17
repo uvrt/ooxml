@@ -107,7 +107,7 @@ pub(crate) fn emptied(working: &mut Working, id: u32) -> Result<Kept, ToolError>
     let slide = crate::place::slide_again(&deck, id, "slide")?.clone();
     let part = &slide.part;
     let mut kept = Kept::default();
-    let Some(context) = SheetContext::new(&deck, part).map_err(|e| internal(&e))? else {
+    let Some(context) = SheetContext::new(&deck, working.office(), part).map_err(|e| internal(&e))? else {
         return Ok(kept);
     };
     let shapes = Shapes::of(&deck, part).map_err(|e| internal(&e))?;

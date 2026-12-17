@@ -230,7 +230,7 @@ fn measured(deck: &Deck, entry: &SlideEntry, measuring: Measuring<'_>) -> Result
             .get_or_init(|| slide_table_text_heights(deck, entry, measuring))
             .clone()
     };
-    each_top_shape(deck, &entry.part, |shape, read, context| {
+    each_top_shape(deck, measuring.office, &entry.part, |shape, read, context| {
         let values = measure::measure(entry.id, shape, &read, context, &text_heights);
         (read, values)
     })

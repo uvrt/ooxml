@@ -66,8 +66,8 @@ pub(super) fn duplicate(working: &mut Working, shape: &Found, (dx, dy): (i64, i6
     };
     if dx != 0 || dy != 0 {
         let deck = working.deck_now()?;
-        if let Some(placed) = placement(&deck, &copied).filter(|p| p.frame.is_some()) {
-            let inherited = inherited_frame(working.deck(), &shape.part, &shape.local);
+        if let Some(placed) = placement(&deck, working.office(), &copied).filter(|p| p.frame.is_some()) {
+            let inherited = inherited_frame(working.deck(), working.office(), &shape.part, &shape.local);
             offset_by(working, &copied, &placed, (dx, dy), &inherited)?;
         }
     }

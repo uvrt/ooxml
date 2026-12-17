@@ -13,6 +13,7 @@ use crate::edit::Working;
 use crate::text::Found;
 use ooxml_drawingml::shape_props::Transform;
 use ooxml_drawingml::transform::{of_properties, set_extent};
+use ooxml_fonts::OfficeTables;
 use ooxml_slides::reshape::shape_at;
 use ooxml_slides::{Deck, ShapeIndex, Sheet};
 use ooxml_slides_layout::checks::lines::LaidLines;
@@ -22,6 +23,7 @@ use ooxml_tools::ToolError;
 use ooxml_tools::{Refusal, WayOut};
 use ooxml_xml::view::{attr, child};
 use serde_json::Value;
+use std::sync::Arc;
 
 /// How many times a height is taken from the last fit before the interval is halved.
 const ROUNDS: usize = 4;
@@ -95,22 +97,22 @@ pub(crate) fn stored_height(working: &mut Working, found: &Found) -> Result<Opti
 /// The frame the shape `local` of `part` is drawn with, EMU, as resolved (a placeholder's
 /// along its chain where it states none); all zero where it cannot be resolved.
 #[must_use]
-pub(crate) fn inherited_frame(deck: &Deck, part: &str, local: &str) -> Transform {
-    resolved_frame(deck, part, local).unwrap_or_default()
+pub(crate) fn inherited_frame(deck: &Deck, office: &Arc<OfficeTables>, part: &str, local: &str) -> Transform {
+    resolved_frame(deck, office, part, local).unwrap_or_default()
 }
 
 /// The frame the shape `local` of `part` is drawn with in its parent's space, EMU, as
 /// resolved (a placeholder's along its chain where it states none: 0.1's `bounds`); `None`
 /// where it cannot be resolved.
 #[must_use]
-pub(crate) fn resolved_frame(deck: &Deck, part: &str, local: &str) -> Option<Transform> {
+pub(crate) fn resolved_frame(deck: &Deck, office: &Arc<OfficeTables>, part: &str, local: &str) -> Option<Transform> {
     let whole = |value: f64| -> i64 {
         #[allow(clippy::cast_possible_truncation, reason = "a frame's EMU fit an i64")]
         let rounded = value.round_ties_even() as i64;
         rounded
     };
     let path = deck.shape_index(part).ok()?.find(local)?.path.clone();
-    let context = SheetContext::new(deck, part).ok()??;
+    let context = SheetContext::new(deck, office, part).ok()??;
     let t = context.shape(&path)?.transform;
     Some(Transform {
         x: whole(t.offset_x),

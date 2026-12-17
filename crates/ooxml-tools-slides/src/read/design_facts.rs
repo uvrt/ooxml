@@ -116,7 +116,10 @@ fn kinds(include: Option<&[DesignFactsInclude]>) -> Kinds {
 
 /// The slide's measured shapes, back to front, as leaves.
 pub(crate) fn leaves(deck: &Deck, entry: &SlideEntry, measuring: Measuring<'_>) -> Result<Vec<Leaf>, SlidesError> {
-    let (Some(slide), Some(context)) = (resolve_slide(deck, entry)?, SheetContext::new(deck, &entry.part)?) else {
+    let (Some(slide), Some(context)) = (
+        resolve_slide(deck, measuring.office, entry)?,
+        SheetContext::new(deck, measuring.office, &entry.part)?,
+    ) else {
         return Ok(Vec::new());
     };
     let measure = measuring.measure(deck, &slide);

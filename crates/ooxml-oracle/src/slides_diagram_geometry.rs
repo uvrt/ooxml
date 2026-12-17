@@ -6,7 +6,7 @@
 //! decks' test and by `diagram-geometry` over any folder of decks.
 
 use crate::slides_diagrams::{diagrams, DiagramParts};
-use crate::slides_text::MEASURE;
+use crate::slides_text::measure;
 use ooxml_drawingml::diagram::drawing::drawing_part;
 use ooxml_drawingml::diagram::layout::{geometry, presentation, DataModel, LayoutDef, Measuring, Placed, Rect};
 use ooxml_drawingml::read::theme::theme as read_theme;
@@ -209,8 +209,9 @@ fn compare(package: &Package, parts: DiagramParts) -> GeometryCompared {
         return out;
     };
     let [latin, east_asian, complex] = faces_of(package, &parts.owner, model.root());
+    let measure = measure();
     let measuring = Measuring {
-        measure: &MEASURE,
+        measure: &measure,
         faces: Faces {
             latin: latin.as_deref(),
             east_asian: east_asian.as_deref(),

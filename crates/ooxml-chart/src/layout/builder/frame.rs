@@ -683,7 +683,7 @@ impl<'a> Builder<'a> {
                 run.properties.colour = Some(colour.clone());
             }
         }
-        (body, font_box(family.as_deref(), size))
+        (body, font_box(&self.office, family.as_deref(), size))
     }
 
     /// The title's box, where there is a title.

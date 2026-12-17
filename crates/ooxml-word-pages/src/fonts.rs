@@ -12,7 +12,7 @@ use ooxml_base::Digest;
 use ooxml_fonts::ink::TextInk;
 use ooxml_fonts::{
     Catalogue, DrawingFonts, DrawingIndex, DrawingName, EmbeddedPart, Folder, FolderTables, FontStore, FontTable,
-    FontTableEntry, WordFontOptions, WordFonts,
+    FontTableEntry, OfficeTables, WordFontOptions, WordFonts,
 };
 use ooxml_opc::Package;
 use ooxml_word_layout::paint::FaceNames;
@@ -28,6 +28,7 @@ pub struct FontSetup {
     catalogue: Catalogue,
     index: Arc<DrawingIndex>,
     options: WordFontOptions,
+    office: Arc<OfficeTables>,
 }
 
 impl std::fmt::Debug for FontSetup {
@@ -39,8 +40,14 @@ impl std::fmt::Debug for FontSetup {
 }
 
 impl FontSetup {
-    /// The faces of `folders` (Word's order) read through `store`, laid out with `options`.
-    pub fn new(store: Arc<dyn FontStore>, folders: &[Folder], options: WordFontOptions) -> FontSetup {
+    /// The faces of `folders` (Word's order) read through `store`, laid out with `options`; a
+    /// drawing's text (DrawingML, a chart, a metafile) measured with the Office tables `office`.
+    pub fn new(
+        store: Arc<dyn FontStore>,
+        folders: &[Folder],
+        options: WordFontOptions,
+        office: Arc<OfficeTables>,
+    ) -> FontSetup {
         let tables = Arc::new(FolderTables::new(Arc::clone(&store), folders));
         let catalogue = Catalogue::of(tables.scan(), folders);
         let index = Arc::new(DrawingIndex::with_scan(Arc::clone(&store), tables.scan(), folders));
@@ -50,6 +57,7 @@ impl FontSetup {
             catalogue,
             index,
             options,
+            office,
         }
     }
 
@@ -94,6 +102,7 @@ impl FontSetup {
             inks: Arc::new(Names(Arc::clone(&drawing))),
             drawing,
             epoch,
+            office: Arc::clone(&self.office),
         }
     }
 }
@@ -112,6 +121,8 @@ pub struct DocumentFonts {
     pub drawing: Arc<DrawingFonts>,
     /// What measures under these fonts are keyed by: a change means a new engine.
     pub epoch: Digest,
+    /// The Office tables a drawing's text is measured with (the font bundle's).
+    pub office: Arc<OfficeTables>,
 }
 
 impl std::fmt::Debug for DocumentFonts {

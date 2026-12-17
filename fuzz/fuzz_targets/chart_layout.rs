@@ -76,6 +76,7 @@ fuzz_target!(|data: &[u8]| {
             rules,
             locale: &ooxml_numfmt::EN_US,
             default_title: None,
+            office: ooxml_fonts::testing::repo_office_tables(),
         };
         let _ = lay_out(&input);
     }

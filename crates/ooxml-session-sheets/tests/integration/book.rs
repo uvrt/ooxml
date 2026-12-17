@@ -1,6 +1,7 @@
 use crate::common::{call, minimal, session, session_of};
 use crate::frozen::opened;
 use ooxml_base::Limits;
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_opc::Package;
 use ooxml_session::{DocKind, Format};
 use ooxml_session_sheets::{exports, SheetsFormat};
@@ -28,7 +29,7 @@ fn every_frozen_workbook_opens_summarised_as_0_1_did_saves_byte_for_byte_and_clo
     let mut refused = 0;
     for frozen in opened() {
         if declarations(&frozen.config["tables"]).unwrap().is_empty() && frozen.result["ok"] == json!(true) {
-            let format = SheetsFormat::default();
+            let format = SheetsFormat::new(repo_office_tables());
             assert!(format.detect(&frozen.bytes, &frozen.name), "{}", frozen.case);
             let s = session();
             let d = s
@@ -46,7 +47,7 @@ fn every_frozen_workbook_opens_summarised_as_0_1_did_saves_byte_for_byte_and_clo
             s.close(&d).unwrap();
             opened_here += 1;
         } else if frozen.result["error"]["code"] == json!("invalid_arguments") && frozen.name.contains(".xls") {
-            let format = SheetsFormat::default();
+            let format = SheetsFormat::new(repo_office_tables());
             let words = match format.refused(&frozen.bytes, &frozen.name) {
                 Some(words) => words,
                 None => {
@@ -80,6 +81,7 @@ fn every_frozen_configuration_opens_or_is_refused_as_0_1_did() {
                 tables: declared,
                 ..FormatConfig::default()
             },
+            office: repo_office_tables(),
         });
         let error = match s.open(Arc::from(frozen.bytes.as_slice()), DocKind::Xlsx, &frozen.name) {
             Ok(_) => {
@@ -218,7 +220,7 @@ fn a_source_in_a_workbook_is_served_where_excel_keeps_its_values_and_an_unknown_
         "{message}"
     );
     assert_eq!(error["details"]["what"], "table");
-    let format = SheetsFormat::default();
+    let format = SheetsFormat::new(repo_office_tables());
     assert_eq!(format.source_prefixes(), vec!["t:".to_owned()]);
 }
 
@@ -319,6 +321,7 @@ fn a_redacted_workbook_gives_every_text_redacted_and_lists_no_table_named_by_a_t
             tables: declarations(&frozen.config["tables"]).unwrap(),
             ..FormatConfig::default()
         },
+        office: repo_office_tables(),
     });
     let d = s
         .open(Arc::from(frozen.bytes.as_slice()), DocKind::Xlsx, &frozen.name)

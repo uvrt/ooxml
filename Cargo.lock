@@ -1175,6 +1175,7 @@ name = "ooxml-session-sheets"
 version = "0.1.0"
 dependencies = [
  "ooxml-base",
+ "ooxml-fonts",
  "ooxml-opc",
  "ooxml-session",
  "ooxml-sheets",
@@ -1423,6 +1424,7 @@ name = "ooxml-tools-sheets"
 version = "0.1.0"
 dependencies = [
  "ooxml-base",
+ "ooxml-fonts",
  "ooxml-markdown",
  "ooxml-numfmt",
  "ooxml-opc",

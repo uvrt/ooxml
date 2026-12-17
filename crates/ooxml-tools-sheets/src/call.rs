@@ -7,6 +7,7 @@
 //!
 //! Must not: change the workbook.
 
+use ooxml_fonts::OfficeTables;
 use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::config::WritePolicy;
 use ooxml_sheets::source::{Regions, SourceCache};
@@ -67,6 +68,8 @@ pub struct BookCall<'a> {
     /// The workbook as it was opened (what a save reads back the session's changes
     /// against); `None`: not known (another document a call names).
     pub opened: Option<&'a Arc<Workbook>>,
+    /// The Office tables its column widths are measured with (the font bundle's).
+    pub office: &'a OfficeTables,
 }
 
 /// Another document a call names besides its own, at the version the call reads.

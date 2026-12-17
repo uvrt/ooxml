@@ -9,6 +9,7 @@
 
 use crate::common::{call, session, session_configured, DECK};
 use ooxml_base::Limits;
+use ooxml_fonts::testing::{repo_office, repo_office_tables};
 use ooxml_numfmt::Locale;
 use ooxml_opc::Package;
 use ooxml_scene::feed::{feed_svg, FeedFrame, FeedGroup};
@@ -380,7 +381,7 @@ fn the_feed_frame_is_the_page_render_draws_on() {
     let drawn = render_slide(
         &deck,
         &deck.slides()[0],
-        &SlideFonts::of_deck(&deck),
+        &SlideFonts::of_deck(&deck, repo_office()),
         &RenderOptions::at(ooxml_tools_slides::clock_at("2026-03-04T09:00:00Z")),
     )
     .unwrap()
@@ -457,7 +458,7 @@ fn the_feed_writes_a_date_field_as_render_draws_it_in_the_call_or_session_langua
     let mut seen = Vec::new();
     for (session_locale, call_locale, language) in cases {
         let s = session_configured(
-            SlidesFormat::default(),
+            SlidesFormat::new(repo_office_tables()),
             SessionConfig {
                 locale: session_locale,
                 ..SessionConfig::default()
@@ -480,9 +481,14 @@ fn the_feed_writes_a_date_field_as_render_draws_it_in_the_call_or_session_langua
             language: Some(language.to_owned()),
             ..RenderOptions::at(ooxml_tools_slides::clock_at(date))
         };
-        let drawn = render_slide(&deck, &deck.slides()[0], &SlideFonts::of_deck(&deck), &options)
-            .unwrap()
-            .unwrap();
+        let drawn = render_slide(
+            &deck,
+            &deck.slides()[0],
+            &SlideFonts::of_deck(&deck, repo_office()),
+            &options,
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!(fed, texts(&drawn.svg), "{language}");
         seen.push(fed);
     }
@@ -517,9 +523,14 @@ fn rendered(s: &Session, d: &DocId, date: &str, locale: &Locale) -> Vec<String> 
         language: Some(locale.language.to_string()),
         ..RenderOptions::at(ooxml_tools_slides::clock_at(date))
     };
-    let drawn = render_slide(&deck, &deck.slides()[0], &SlideFonts::of_deck(&deck), &options)
-        .unwrap()
-        .unwrap();
+    let drawn = render_slide(
+        &deck,
+        &deck.slides()[0],
+        &SlideFonts::of_deck(&deck, repo_office()),
+        &options,
+    )
+    .unwrap()
+    .unwrap();
     texts(&drawn.svg)
 }
 

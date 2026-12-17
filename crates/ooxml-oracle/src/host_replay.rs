@@ -13,6 +13,7 @@
 
 use ooxml_base::context::{FaceData, FaceRequest, Timestamp};
 use ooxml_base::{BaseError, CacheBudget, Cancel, Clock, Context, FontSource, PartStore};
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_fonts::{Folder, Location, WordFontOptions};
 use ooxml_host::{CallAs, HostBuilder, HostSession, HostSettings, Opening};
 use ooxml_session::{DocId, DocKind, MemoryBudget, SessionConfig};
@@ -722,6 +723,7 @@ impl Replayer {
             Arc::new(DiskFonts),
             std::slice::from_ref(&folder),
             WordFontOptions::default(),
+            repo_office_tables(),
         ));
         let raster = Arc::new(PageRaster::new(&DiskFonts, None, (&[], &[folder.path]), None));
         let text = std::fs::read_to_string(host.join("known-differences.toml")).map_err(|e| e.to_string())?;

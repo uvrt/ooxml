@@ -4,6 +4,7 @@ use super::super::spec::Spec;
 use super::super::{Item, SetTextEdit};
 use super::replaced_at;
 use crate::edit::{Content, DeckEdit, Working};
+use ooxml_fonts::testing::{repo_office, repo_office_tables};
 use ooxml_opc::{Limits, Package};
 use ooxml_slides::provenance::tags::{stored, PROVENANCE_TAG};
 use ooxml_slides::{Deck, SeenIds};
@@ -57,10 +58,14 @@ fn set(
     let edit = SetTextEdit {
         items: std::slice::from_ref(&item),
         fits: false,
-        measuring: crate::checks::Measuring::at(ooxml_slides_layout::fields::Clock::from_unix(0)),
+        measuring: crate::checks::Measuring::at(ooxml_slides_layout::fields::Clock::from_unix(0), repo_office()),
         language: "en-US",
     };
-    let mut working = Working::new(Deck::read(package.clone()).unwrap(), SeenIds::opened(package.clone()));
+    let mut working = Working::new(
+        Deck::read(package.clone()).unwrap(),
+        SeenIds::opened(package.clone()),
+        repo_office_tables(),
+    );
     edit.prepare(&mut working).unwrap();
     let writes = working.finish().unwrap();
     let mut out = package.clone();

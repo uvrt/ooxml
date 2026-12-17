@@ -14,6 +14,7 @@ use crate::text::Found;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_drawingml::connectors::{axis, Bounds, End, Point};
 use ooxml_drawingml::presets::{connection_sites, custom_sites};
+use ooxml_fonts::OfficeTables;
 use ooxml_slides::reshape::shape_at;
 use ooxml_slides::Deck;
 use ooxml_slides_layout::resolve::geometry::Placement;
@@ -22,6 +23,7 @@ use ooxml_tools::{Refusal, ToolError, WayOut};
 use ooxml_xml::view::{attr, child, children, local};
 use ooxml_xml::Element;
 use serde_json::Value;
+use std::sync::Arc;
 
 /// A side of a shape a connector's end is put on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,17 +52,17 @@ pub(crate) struct Sited {
 
 impl Sited {
     /// The shape `found` of `deck`; `None` where the deck has it not.
-    pub(crate) fn of(deck: &Deck, found: &Found) -> Option<Sited> {
+    pub(crate) fn of(deck: &Deck, office: &Arc<OfficeTables>, found: &Found) -> Option<Sited> {
         let path = deck.shape_index(&found.part).ok()?.find(&found.local)?.path.clone();
-        Sited::at(deck, found, &path)
+        Sited::at(deck, office, found, &path)
     }
 
     /// The shape at index `path` of `found`'s part (whose address `found` gives); `None` where
     /// the deck has it not.
-    pub(crate) fn at(deck: &Deck, found: &Found, path: &[usize]) -> Option<Sited> {
+    pub(crate) fn at(deck: &Deck, office: &Arc<OfficeTables>, found: &Found, path: &[usize]) -> Option<Sited> {
         let tree = deck.package().tree(&found.part).ok()??;
         let element = shape_at(tree.root(), path)?;
-        let context = SheetContext::new(deck, &found.part).ok()??;
+        let context = SheetContext::new(deck, office, &found.part).ok()??;
         let placement = context.placement(path)?;
         let raw = child(element, nv_tag(element))
             .and_then(|nv| child(nv, "cNvPr"))

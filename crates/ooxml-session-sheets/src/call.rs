@@ -6,6 +6,7 @@
 
 use crate::book::{Book, Read};
 use ooxml_base::Cancel;
+use ooxml_fonts::OfficeTables;
 use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::config::WritePolicy;
 use ooxml_sheets::Workbook;
@@ -44,6 +45,8 @@ pub struct SheetsCall<'a> {
     pub others: &'a [OtherDoc<'a>],
     /// The workbook as it was opened.
     pub opened: &'a Arc<Workbook>,
+    /// The Office tables its column widths are measured with.
+    pub office: &'a OfficeTables,
 }
 
 impl FormatCall for SheetsCall<'_> {
@@ -71,6 +74,7 @@ impl FormatCall for SheetsCall<'_> {
             others: self.others,
             editor: self.editor,
             opened: Some(self.opened),
+            office: self.office,
         };
         match run {
             Run::Read(read) => match read(&call, self.cancel) {

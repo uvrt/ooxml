@@ -12,6 +12,7 @@
 
 use ooxml_base::context::{FaceData, FaceRequest};
 use ooxml_base::{BaseError, CacheBudget, Cancel, FontSource, PartStore};
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_fonts::{Folder, Location, WordFontOptions};
 use ooxml_tools_word::EnginePages;
 use ooxml_word_pages::{DiskFonts, EngineBudgets, EngineOptions, FontSetup, PageEngine};
@@ -84,7 +85,12 @@ pub fn test_fonts() -> Arc<FontSetup> {
         recorded_faces: true,
         fallbacks: true,
     };
-    Arc::new(FontSetup::new(Arc::new(DiskFonts), &[folder], options))
+    Arc::new(FontSetup::new(
+        Arc::new(DiskFonts),
+        &[folder],
+        options,
+        repo_office_tables(),
+    ))
 }
 
 /// The page engine a host lays its documents out with (the repository's test fonts), its

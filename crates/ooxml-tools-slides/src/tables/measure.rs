@@ -25,6 +25,7 @@ use ooxml_slides::{SeenIds, Sheet};
 use ooxml_tools::{Done, Refusal, ToolError, WayOut};
 use serde_json::{json, Map, Value};
 use std::ops::Range;
+use std::sync::Arc;
 
 /// How far past a page a table may run and still fit it, EMU (0.1's `_TOLERANCE`).
 const TOLERANCE: i64 = 1270;
@@ -101,7 +102,11 @@ pub(super) fn measured_heights(spec: &Spec, call: &DeckCall<'_>) -> Result<Measu
     spec.frame.y = 0;
     spec.frame.cx = width;
     spec.frame.cy = 0;
-    let mut working = Working::new(deck.clone(), SeenIds::opened(deck.package().clone()));
+    let mut working = Working::new(
+        deck.clone(),
+        SeenIds::opened(deck.package().clone()),
+        Arc::clone(call.office),
+    );
     let language = default_language(deck.package(), deck.presentation(), Some(call.language));
     let found = build(&mut working, &spec, &spec.host, &language)?;
     let address = spec.host.address(&found.local);

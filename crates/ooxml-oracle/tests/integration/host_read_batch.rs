@@ -9,6 +9,7 @@
 
 use ooxml_base::context::{FaceData, FaceRequest, Timestamp};
 use ooxml_base::{BaseError, CacheBudget, Cancel, Clock, Context, FontSource, Limits, Locale, PartStore};
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_host::{CallAs, HostBuilder, HostSession, HostSettings};
 use ooxml_session::{Caller, DocId, DocKind, SessionConfig};
 use ooxml_session_slides::{SlidesDoc, SlidesFormat};
@@ -67,7 +68,7 @@ fn session() -> HostSession {
         ooxml_session_word::formats(None)
             .into_iter()
             .fold(HostBuilder::new(HostSettings::default()), HostBuilder::format)
-            .deck(SlidesFormat::default())
+            .deck(SlidesFormat::new(repo_office_tables()))
             .build(),
     );
     let context = Context {
@@ -264,7 +265,7 @@ fn a_deck_read_batch_reads_the_version_its_first_op_read_while_a_writer_commits(
     let clock = Arc::new(Hooked::default());
     let host = Arc::new(
         HostBuilder::new(HostSettings::default())
-            .deck(SlidesFormat::default())
+            .deck(SlidesFormat::new(repo_office_tables()))
             .build(),
     );
     let context = Context {

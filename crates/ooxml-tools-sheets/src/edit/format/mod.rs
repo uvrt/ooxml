@@ -31,6 +31,7 @@ use crate::call::BookCall;
 use crate::ranges::{by_sheet, capped};
 use ooxml_base::pyfmt::{repr_float, repr_str};
 use ooxml_base::pystr::casefold;
+use ooxml_fonts::OfficeTables;
 use ooxml_sheets::address::{
     format_address, format_range, format_sheet, parse_address, Address, Column, Kind, Row, Span, TableAddress,
 };
@@ -391,7 +392,7 @@ impl FormatCall<'_> {
             );
         }
         problems.refuse_any(call)?;
-        apply(writer, &found, plan, &spec, like.as_ref())
+        apply(writer, &found, plan, &spec, like.as_ref(), head.office)
     }
 
     /// The options checked (0.1's `read_spec`): every problem added to `problems`; with
@@ -488,6 +489,7 @@ fn apply(
     plan: Vec<Vec<Cell>>,
     spec: &FormatSpec,
     like: Option<&LikeColumn>,
+    office: &OfficeTables,
 ) -> Result<Part, ToolError> {
     let mut made = Made {
         formats: CellFormats::default(),
@@ -503,9 +505,9 @@ fn apply(
         match item.span {
             Span::Columns => {
                 columns.push(Value::from(item.text.as_str()));
-                layout::column_styles(writer, item, &mut made)?;
+                layout::column_styles(writer, item, &mut made, office)?;
                 if let Some(like) = like {
-                    changed += layout::width_like(writer, item, like, &mut widths)?;
+                    changed += layout::width_like(writer, item, like, &mut widths, office)?;
                 }
             }
             Span::Rows => {
@@ -518,7 +520,7 @@ fn apply(
             }
             _ => {
                 if let Some(like) = like.filter(|l| l.whole && item.span == Span::Cells) {
-                    changed += layout::width_like(writer, item, like, &mut widths)?;
+                    changed += layout::width_like(writer, item, like, &mut widths, office)?;
                 }
             }
         }

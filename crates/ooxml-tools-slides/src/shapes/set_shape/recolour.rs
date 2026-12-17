@@ -105,13 +105,13 @@ pub(super) fn recoloured(
     working.reads_design(&found.part);
     let tree = working.tree(&found.part)?;
     let vector = vector_of(working, found, &tree)?;
-    let Some(frame) = resolved_frame(working.deck(), &found.part, &found.local) else {
+    let Some(frame) = resolved_frame(working.deck(), working.office(), &found.part, &found.local) else {
         return Err(refused(format!(
             "{address}: the picture has no size to draw the SVG at"
         )));
     };
     let deck = working.deck_now()?;
-    let context = SheetContext::new(&deck, &found.part)
+    let context = SheetContext::new(&deck, working.office(), &found.part)
         .map_err(|e| ToolError::internal(e.to_string(), WHERE))?
         .ok_or_else(|| ToolError::internal(format!("{} is no sheet", found.part), WHERE))?;
     let colour = |spec: &str, stroke: bool| graphic_colour(spec, stroke, &context).map_err(|e| e.at(at.clone()));

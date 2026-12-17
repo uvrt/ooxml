@@ -9,7 +9,7 @@
 use ooxml_drawingml::drawable::{Bullet, Element, TextBody};
 use ooxml_fonts::substitutes::family_key;
 use ooxml_fonts::symbols::symbol_face;
-use ooxml_fonts::{layered_tables, SourceTables, POWERPOINT_LOOKUP};
+use ooxml_fonts::{layered_tables, OfficeTables, SourceTables, POWERPOINT_LOOKUP};
 use ooxml_render::{TableMeasurer, POWERPOINT};
 use ooxml_slides::Deck;
 use ooxml_slides_layout::faces::{deck_faces, FaceTables};
@@ -29,24 +29,25 @@ pub struct SlideFonts {
 
 impl SlideFonts {
     /// The faces `deck` carries and nothing else: no face of the host's, no folder's (as the
-    /// frozen 0.3.10 renders were made).
+    /// frozen 0.3.10 renders were made); then the bundle's and the Office tables (`office`).
     #[must_use]
-    pub fn of_deck(deck: &Deck) -> SlideFonts {
-        SlideFonts::of_tables(deck_faces(deck, None).tables())
+    pub fn of_deck(deck: &Deck, office: &Arc<OfficeTables>) -> SlideFonts {
+        SlideFonts::of_tables(deck_faces(deck, None).tables(), office)
     }
 
     /// [`SlideFonts::of_deck`] from the deck's embedded faces' measure tables, read already
     /// (`ooxml_slides_layout::faces::FaceMemo`).
     #[must_use]
-    pub fn of_tables(embedded: FaceTables) -> SlideFonts {
+    pub fn of_tables(embedded: FaceTables, office: &Arc<OfficeTables>) -> SlideFonts {
         let families = embedded.keys().cloned().collect();
         let tables = SourceTables {
             embedded,
+            bundle: office.bundle_faces().clone(),
             recorded_symbols: true,
             ..SourceTables::default()
         };
         SlideFonts {
-            measure: TableMeasurer::for_rules(&POWERPOINT)
+            measure: TableMeasurer::for_rules(&POWERPOINT, Arc::clone(office))
                 .with_tables(Arc::new(layered_tables(&POWERPOINT_LOOKUP, &tables))),
             families,
         }

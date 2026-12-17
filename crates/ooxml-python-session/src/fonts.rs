@@ -35,6 +35,10 @@ impl PyWordFonts {
 impl PyWordFonts {
     /// `folders`: `(location, path)` pairs, `location` `"bundle"` for Word's own bundle, else
     /// `"folder"`; `substitutes`: face (lowercased) -> the face used in its place.
+    ///
+    /// # Errors
+    /// `ValueError` where the font bundle is missing or is not the ooxml-fonts release this
+    /// build is pinned to (its Office tables measure what no face here holds).
     #[new]
     #[pyo3(signature = (folders, *, substitutes = None, recorded_faces = true, fallbacks = true))]
     fn new(
@@ -43,7 +47,7 @@ impl PyWordFonts {
         substitutes: Option<Vec<(String, String)>>,
         recorded_faces: bool,
         fallbacks: bool,
-    ) -> Self {
+    ) -> PyResult<Self> {
         let folders: Vec<Folder> = folders
             .into_iter()
             .map(|(location, path)| Folder {
@@ -60,8 +64,9 @@ impl PyWordFonts {
             recorded_faces,
             fallbacks,
         };
-        let inner = py.detach(|| Arc::new(FontSetup::new(Arc::new(DiskFonts), &folders, options)));
-        Self { inner }
+        let office = crate::host::office_tables(py)?;
+        let inner = py.detach(|| Arc::new(FontSetup::new(Arc::new(DiskFonts), &folders, options, office)));
+        Ok(Self { inner })
     }
 
     /// The file of the installed face `family` is laid out with in a style (the style asked

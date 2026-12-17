@@ -169,7 +169,8 @@ pub(crate) fn hangings(
     let Some(shape) = shape_at(tree.root(), &path) else {
         return Ok(Vec::new());
     };
-    let resolved = resolve_shape(&deck, part, &path).map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
+    let resolved =
+        resolve_shape(&deck, working.office(), part, &path).map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
     let holders: Vec<HeldBody<'_>> = if cells.is_empty() {
         let body = resolved.as_ref().and_then(|e| match &e.kind {
             Kind::Shape(look) => look.text.as_ref(),

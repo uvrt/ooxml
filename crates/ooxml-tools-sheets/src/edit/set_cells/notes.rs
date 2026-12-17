@@ -63,7 +63,7 @@ pub(super) fn write_notes(
     let mut changed = false;
     let mut lists: Vec<Vec<String>> = vec![Vec::new(); LISTS.len()];
     for (sheet, writes, shown) in &by_sheet {
-        let done = match with_notes(head.book, &package, sheet, writes) {
+        let done = match with_notes(head.book, &package, sheet, writes, head.office) {
             Ok(done) => done,
             Err(NotesError::Sheets(error)) => return Err(ToolError::internal(error.to_string(), WHERE)),
             Err(error) => {

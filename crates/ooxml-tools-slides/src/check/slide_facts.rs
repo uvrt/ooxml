@@ -37,7 +37,7 @@ pub fn slide_facts(
         facts.insert("slide".into(), Value::from(format!("s:{}", entry.id)));
         if problems {
             facts.insert("non_theme_colors".into(), non_theme_colours(&leaves));
-            let (fonts, left_out) = typefaces_json(&slide_typefaces(deck, entry), PER_SLIDE);
+            let (fonts, left_out) = typefaces_json(&slide_typefaces(deck, measuring.office, entry), PER_SLIDE);
             facts.insert("non_theme_fonts".into(), Value::from(fonts));
             if left_out > 0 {
                 facts.insert("non_theme_fonts_left_out".into(), Value::from(left_out));

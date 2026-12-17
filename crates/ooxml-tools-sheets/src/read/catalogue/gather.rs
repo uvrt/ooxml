@@ -92,7 +92,7 @@ pub(super) fn gather(call: &BookCall<'_>) -> Result<Gathered, ToolError> {
     let face = book
         .default_face()
         .map_err(|e| read_error(call, SourceError::from(e)))?;
-    let digit = digit_known(&face).then(|| digit_width(&face));
+    let digit = digit_known(call.office, &face).then(|| digit_width(call.office, &face));
     let mut sheets = Vec::with_capacity(shown.len());
     let mut widths = Vec::with_capacity(shown.len());
     for sheet in &shown {

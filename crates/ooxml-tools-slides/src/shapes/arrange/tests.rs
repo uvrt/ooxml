@@ -3,6 +3,7 @@
 use super::*;
 use crate::edit::Content;
 use crate::shapes::one_stamp_prefix;
+use ooxml_fonts::testing::{repo_office, repo_office_tables};
 use ooxml_opc::{Limits, Package};
 use ooxml_slides::{Deck, SeenIds};
 use ooxml_tools::ToolArgs;
@@ -70,10 +71,10 @@ fn run(deck: &[u8], arguments: Value) -> Result<(Value, Vec<(String, Option<Stri
     let package = Package::open(Arc::from(deck), &Limits::default()).unwrap();
     let opened = Deck::read(package.clone()).unwrap();
     let (args, _) = Arrange::accept(arguments, Some("pptx")).unwrap();
-    let mut working = Working::new(opened, SeenIds::opened(package.clone()));
+    let mut working = Working::new(opened, SeenIds::opened(package.clone()), repo_office_tables());
     let out = ArrangeEdit {
         args: &args,
-        measuring: crate::checks::Measuring::at(crate::call::clock_at("2026-10-07")),
+        measuring: crate::checks::Measuring::at(crate::call::clock_at("2026-10-07"), repo_office()),
     }
     .prepare(&mut working)?;
     let parts = working

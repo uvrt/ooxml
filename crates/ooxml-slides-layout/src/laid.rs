@@ -152,10 +152,18 @@ mod tests {
     fn bodies(package: &Package, faces: &FaceMemo, kept: Option<&LayoutMemo>) -> Vec<TextFit> {
         let deck = Deck::read(package.clone()).unwrap();
         let entry = &deck.slides()[0];
-        let slide = resolve_slide(&deck, entry).unwrap().unwrap();
-        let (measure, key) = deck_measure_keyed(&deck, faces, None);
+        let slide = resolve_slide(&deck, ooxml_fonts::testing::repo_office(), entry)
+            .unwrap()
+            .unwrap();
+        let (measure, key) = deck_measure_keyed(&deck, faces, ooxml_fonts::testing::repo_office(), None);
         let key = Arc::new(key);
-        let fitting = Fitting::new(&deck, entry, Clock::from_unix(0), &measure);
+        let fitting = Fitting::new(
+            &deck,
+            entry,
+            Clock::from_unix(0),
+            &measure,
+            ooxml_fonts::testing::repo_office(),
+        );
         let fitting = match kept {
             Some(memo) => fitting.keeping(KeptLayouts { memo, measure: &key }),
             None => fitting,
@@ -198,8 +206,10 @@ mod tests {
         );
         let faced = Package::open(Arc::from(std::fs::read(path).unwrap()), &Limits::default()).unwrap();
         let deck = Deck::read(faced).unwrap();
-        let measure = Arc::new(deck_measure_keyed(&deck, &FaceMemo::default(), None).1);
-        let other_measure = Arc::new(deck_measure_keyed(&deck, &FaceMemo::default(), None).1);
+        let measure =
+            Arc::new(deck_measure_keyed(&deck, &FaceMemo::default(), ooxml_fonts::testing::repo_office(), None).1);
+        let other_measure =
+            Arc::new(deck_measure_keyed(&deck, &FaceMemo::default(), ooxml_fonts::testing::repo_office(), None).1);
         assert_ne!(*measure, *other_measure);
         let memo = memo();
         let calls = Cell::new(0);

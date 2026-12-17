@@ -37,7 +37,7 @@ use ooxml_xml::Element;
 use serde_json::{Map, Value};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// The prefix of a slide-number reference, and of its fact's `source`.
 pub const PREFIX: &str = "slide:";
@@ -426,7 +426,11 @@ pub fn keep_current(working: &mut Working, always: bool) -> Result<Vec<Value>, T
 /// As [`keep_current`]; the store's refusal of the edit.
 pub fn kept_for_save<'d>(call: &DeckCall<'d>) -> Result<(Cow<'d, Deck>, Vec<Value>), ToolError> {
     let Some(editor) = call.editor else {
-        let mut working = Working::new(call.deck.clone(), SeenIds::opened(call.deck.package().clone()));
+        let mut working = Working::new(
+            call.deck.clone(),
+            SeenIds::opened(call.deck.package().clone()),
+            Arc::clone(call.office),
+        );
         let renumbered = keep_current(&mut working, true)?;
         if renumbered.is_empty() {
             return Ok((Cow::Borrowed(call.deck), renumbered));

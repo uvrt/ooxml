@@ -2,6 +2,7 @@
 //! `shown_text` (tests/data/fit-text-0.1.json: made-up numbers and codes, en-US, made by the
 //! frozen 0.1; decision xlsx-fit-shown-numfmt-2026-12-09).
 
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_sheets::widths::{
     column_pixels, digit_width, fit_padding, fit_text, fitted_width, measurable, sheet_default_width, shown_width,
     stored_width, text_pixels, Face,
@@ -44,7 +45,7 @@ fn fit_text_is_0_1s_shown_text_within_its_domain() {
 fn widths_are_stored_as_excel_stores_them() {
     // 0.1's measured examples (Excel for Mac 16.106, Calibri 11, widest digit 6 px)
     let calibri = face("Calibri", 11.0, false);
-    let digit = digit_width(&calibri);
+    let digit = digit_width(&repo_office_tables(), &calibri);
     assert_eq!(digit, 6);
     for (given, stored) in [
         (12.0, 12.832_031_25),
@@ -54,17 +55,24 @@ fn widths_are_stored_as_excel_stores_them() {
     ] {
         assert!((stored_width(given, digit) - stored).abs() < 1e-12, "{given}");
     }
-    assert_eq!(digit_width(&face("Calibri", 16.0, false)), 8);
+    assert_eq!(digit_width(&repo_office_tables(), &face("Calibri", 16.0, false)), 8);
     for name in ["Arial", "Aptos Narrow"] {
         assert_eq!(
-            digit_width(&face(name, if name == "Arial" { 10.0 } else { 11.0 }, false)),
+            digit_width(
+                &repo_office_tables(),
+                &face(name, if name == "Arial" { 10.0 } else { 11.0 }, false)
+            ),
             6,
             "{name}"
         );
     }
-    assert_eq!(fit_padding(&calibri), 7);
-    assert_eq!(fit_padding(&face("Calibri", 20.0, false)), 9);
-    assert!(measurable("Aptos Narrow") && measurable("Calibri") && !measurable("Calibri Light"));
+    assert_eq!(fit_padding(&repo_office_tables(), &calibri), 7);
+    assert_eq!(fit_padding(&repo_office_tables(), &face("Calibri", 20.0, false)), 9);
+    assert!(
+        measurable(&repo_office_tables(), "Aptos Narrow")
+            && measurable(&repo_office_tables(), "Calibri")
+            && !measurable(&repo_office_tables(), "Calibri Light")
+    );
 }
 
 #[test]
@@ -95,7 +103,13 @@ fn a_fitted_width_is_its_text_plus_the_padding() {
     // stock.xlsx's bold headers as 0.1 fitted them (test_format's frozen stream)
     let bold = face("Calibri", 11.0, true);
     let digit = 6;
-    let width = |text: &str| fitted_width(text_pixels(&bold, text, digit), digit, fit_padding(&bold));
+    let width = |text: &str| {
+        fitted_width(
+            text_pixels(&repo_office_tables(), &bold, text, digit),
+            digit,
+            fit_padding(&repo_office_tables(), &bold),
+        )
+    };
     assert!((width("SKU") - 4.164_062_5).abs() < 1e-12);
     assert!((width("Item") - 4.832_031_25).abs() < 1e-12);
     assert!((width("Quantity") - 8.0).abs() < 1e-12);
@@ -118,7 +132,7 @@ fn widths_replay_excel_for_mac() {
     let mut checked = 0;
     for (font, cases) in data["fonts"].as_object().unwrap() {
         let (name, size) = font.rsplit_once(' ').unwrap();
-        let digit = digit_width(&face(name, size.parse().unwrap(), false));
+        let digit = digit_width(&repo_office_tables(), &face(name, size.parse().unwrap(), false));
         let main = &cases["none"];
         let read = &main["read"];
         for (column, stored) in data["stored"].as_object().unwrap() {

@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use super::*;
+use ooxml_fonts::testing::repo_office;
 use ooxml_opc::{Limits, Package};
 use serde_json::json;
 use std::sync::Arc;
@@ -41,7 +42,7 @@ fn the_checks_measure_the_slides_touched_and_say_the_validation_delta() {
     let checks = deck_checks(
         &deck,
         &["256.2".into()],
-        Measuring::at(Clock::from_unix(0)),
+        Measuring::at(Clock::from_unix(0), repo_office()),
         &crate::TextMinimums::new(),
         (&Validation::default(), &[]),
     );
@@ -55,7 +56,7 @@ fn the_checks_measure_the_slides_touched_and_say_the_validation_delta() {
     let none = deck_checks(
         &deck,
         &[],
-        Measuring::at(Clock::from_unix(0)),
+        Measuring::at(Clock::from_unix(0), repo_office()),
         &crate::TextMinimums::new(),
         (&Validation::default(), &[]),
     );
@@ -69,7 +70,7 @@ fn a_layout_touched_affects_the_slides_built_on_it() {
     let checks = deck_checks(
         &deck,
         &["L1.2".into()],
-        Measuring::at(Clock::from_unix(0)),
+        Measuring::at(Clock::from_unix(0), repo_office()),
         &crate::TextMinimums::new(),
         (&Validation::default(), &[]),
     );
@@ -121,7 +122,7 @@ fn the_checks_list_small_text_and_size_overrides_with_where_the_size_comes_from(
     let checks = deck_checks(
         &deck,
         &["256.2".into()],
-        Measuring::at(Clock::from_unix(0)),
+        Measuring::at(Clock::from_unix(0), repo_office()),
         &minimums,
         (&Validation::default(), &[]),
     );
@@ -143,7 +144,7 @@ fn the_checks_list_small_text_and_size_overrides_with_where_the_size_comes_from(
     let none = deck_checks(
         &deck,
         &["256.2".into()],
-        Measuring::at(Clock::from_unix(0)),
+        Measuring::at(Clock::from_unix(0), repo_office()),
         &crate::TextMinimums::new(),
         (&Validation::default(), &[]),
     );
@@ -161,7 +162,7 @@ fn facts_of(deck: &[u8], minimums: &Value) -> Map<String, Value> {
     let checks = deck_checks(
         &deck,
         &touched,
-        Measuring::at(Clock::from_unix(0)),
+        Measuring::at(Clock::from_unix(0), repo_office()),
         &minimums,
         (&Validation::default(), &[]),
     );
@@ -223,7 +224,7 @@ fn a_changing_call_lists_the_typed_faces_of_the_shapes_it_touched() {
         deck_checks(
             &deck,
             touched,
-            Measuring::at(Clock::from_unix(0)),
+            Measuring::at(Clock::from_unix(0), repo_office()),
             &crate::TextMinimums::new(),
             (&Validation::default(), &[]),
         )
@@ -281,7 +282,7 @@ fn symbols_typed_as_latin_text_are_listed_with_their_symbol_font_fix() {
     let checked = facts(
         &deck,
         &[256],
-        Measuring::at(Clock::from_unix(0)),
+        Measuring::at(Clock::from_unix(0), repo_office()),
         &crate::TextMinimums::new(),
         Wanted::CHECKS,
     );
@@ -291,7 +292,7 @@ fn symbols_typed_as_latin_text_are_listed_with_their_symbol_font_fix() {
     let changed = deck_checks(
         &deck,
         &["256.3/p0".into()],
-        Measuring::at(Clock::from_unix(0)),
+        Measuring::at(Clock::from_unix(0), repo_office()),
         &crate::TextMinimums::new(),
         (&Validation::default(), &[]),
     );
@@ -299,7 +300,7 @@ fn symbols_typed_as_latin_text_are_listed_with_their_symbol_font_fix() {
     let slide = deck_checks(
         &deck,
         &["s:256".into()],
-        Measuring::at(Clock::from_unix(0)),
+        Measuring::at(Clock::from_unix(0), repo_office()),
         &crate::TextMinimums::new(),
         (&Validation::default(), &[]),
     );

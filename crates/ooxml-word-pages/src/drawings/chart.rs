@@ -23,7 +23,7 @@ use ooxml_drawingml::drawable::{
 };
 use ooxml_drawingml::source;
 use ooxml_drawingml::text::{RunProperties as SourceRun, TextBody as SourceBody};
-use ooxml_fonts::{office_metrics_for, FontMapping};
+use ooxml_fonts::{FontMapping, OfficeTables};
 use ooxml_render::measure::TableMeasurer;
 use ooxml_render::{render_element, Painter};
 use ooxml_text::{DrawingMeasure, Faces, Style};
@@ -32,6 +32,7 @@ use ooxml_word_model::theme::FontScheme;
 use ooxml_xml::view::{child, elements, local};
 use ooxml_xml::Element;
 use std::cell::RefCell;
+use std::sync::Arc;
 
 /// EMU a point.
 const EMU_PER_POINT: f64 = 12_700.0;
@@ -42,11 +43,11 @@ const TITLE_FACE: &str = "Arial";
 /// PowerPoint's is 1.2 em (`WordTextMeasurer`).
 pub struct WordMeasurer(pub TableMeasurer);
 
-fn face_metrics(faces: Faces<'_>) -> Option<&'static ooxml_fonts::OfficeFace> {
+fn face_metrics<'m>(office: &'m OfficeTables, faces: Faces<'_>) -> Option<&'m ooxml_fonts::OfficeFace> {
     faces
         .latin
-        .and_then(office_metrics_for)
-        .or_else(|| faces.east_asian.and_then(office_metrics_for))
+        .and_then(|f| office.metrics_for(f))
+        .or_else(|| faces.east_asian.and_then(|f| office.metrics_for(f)))
 }
 
 impl DrawingMeasure for WordMeasurer {
@@ -59,14 +60,14 @@ impl DrawingMeasure for WordMeasurer {
     }
 
     fn line_height_ratio(&self, faces: Faces<'_>) -> f64 {
-        face_metrics(faces).map_or_else(
+        face_metrics(&self.0.office, faces).map_or_else(
             || self.0.line_height_ratio(faces),
             |m| (f64::from(m.ascender) + f64::from(m.descender.unsigned_abs())) / f64::from(m.units_per_em),
         )
     }
 
     fn ascender_ratio(&self, faces: Faces<'_>) -> f64 {
-        face_metrics(faces).map_or_else(
+        face_metrics(&self.0.office, faces).map_or_else(
             || self.0.ascender_ratio(faces),
             |m| f64::from(m.ascender) / f64::from(m.units_per_em),
         )
@@ -360,6 +361,7 @@ pub fn draw(
         rules: &ooxml_chart::rules::WORD,
         locale: job.locale,
         default_title: None,
+        office: Arc::clone(&painter.office),
     };
     let laid = lay_out(&input);
     said.extend(resolver.said.take());
@@ -403,8 +405,8 @@ fn layout_said(laid: &ooxml_chart::layout::Laid, said: &mut Said) {
 /// under ids that page has not used (`chart.render`).
 pub fn render(element: &Drawable, at: &PxBox, path: &str, painter: &mut Painter<'_>) -> Primitive {
     let rules = ooxml_render::WORD;
-    let measurer = WordMeasurer(TableMeasurer::for_rules(&rules));
-    let mut chart = Painter::new(rules, &measurer);
+    let measurer = WordMeasurer(TableMeasurer::for_rules(&rules, Arc::clone(&painter.office)));
+    let mut chart = Painter::new(rules, &measurer, Arc::clone(&painter.office));
     chart.font_mapping = FontMapping::new(Vec::new());
     chart.scope_ids(painter.id_scope());
     chart.resume_ids(painter.ids());

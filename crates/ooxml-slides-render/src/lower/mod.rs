@@ -381,7 +381,7 @@ impl Lowering<'_> {
         let media = self
             .pictures
             .preferring_vector(part, stated.svg.as_deref(), Some(&stated.blip))?
-            .drawable()?;
+            .drawable(self.fitting.office)?;
         media::supported(&media.mime).then(|| Fill::Image {
             data: media.data,
             mime: media.mime.clone(),
@@ -428,7 +428,7 @@ impl Lowering<'_> {
                 self.meta(element, scope, p.hyperlink.as_deref()),
             ));
         };
-        let Some(media) = media.drawable() else {
+        let Some(media) = media.drawable(self.fitting.office) else {
             return Some(Element::Shape(Box::new(Shape {
                 transform: element.transform,
                 geometry: drawable::Geometry::default(),
@@ -472,7 +472,7 @@ impl Lowering<'_> {
             .fallback
             .as_deref()
             .and_then(|rel| self.pictures.media(part, rel))
-            .and_then(media::Media::drawable)
+            .and_then(|m| m.drawable(self.fitting.office))
             .filter(|m| media::supported(&m.mime));
         let Some(media) = preview else {
             return Some(empty_frame(self.meta(element, scope, None), element));

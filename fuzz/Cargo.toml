@@ -21,7 +21,7 @@ ooxml-drawingml = { path = "../crates/ooxml-drawingml" }
 ooxml-numfmt = { path = "../crates/ooxml-numfmt" }
 ooxml-chart = { path = "../crates/ooxml-chart" }
 ooxml-render = { path = "../crates/ooxml-render" }
-ooxml-fonts = { path = "../crates/ooxml-fonts" }
+ooxml-fonts = { path = "../crates/ooxml-fonts", features = ["testing"] }
 ooxml-word-layout = { path = "../crates/ooxml-word-layout" }
 ooxml-word-pages = { path = "../crates/ooxml-word-pages" }
 ooxml-markdown = { path = "../crates/ooxml-markdown" }

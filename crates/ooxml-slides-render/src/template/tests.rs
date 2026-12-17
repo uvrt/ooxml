@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::document::RenderOptions;
+use ooxml_fonts::testing::repo_office;
 use ooxml_opc::{Limits, Package};
 use ooxml_slides::Sheet;
 use ooxml_slides_layout::fields::Clock;
@@ -15,7 +16,7 @@ const SAMPLE: &[u8] = include_bytes!("../../../ooxml-oracle/frozen/pptx2svg/deck
 fn view(key: Sheet) -> String {
     let deck = Deck::read(Package::open(Arc::from(SAMPLE), &Limits::default()).unwrap()).unwrap();
     let template = deck.template(&key).unwrap().unwrap();
-    let fonts = SlideFonts::of_deck(&deck);
+    let fonts = SlideFonts::of_deck(&deck, repo_office());
     let options = RenderOptions::at(Clock::from_unix(1_769_850_000));
     render_template(&deck, &template, &fonts, &options)
         .unwrap()

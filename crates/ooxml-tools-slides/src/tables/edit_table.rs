@@ -806,7 +806,7 @@ impl EditTableEdit<'_> {
             };
             match &symbol {
                 Some(symbol) => {
-                    notes.extend(symbol.note(&format!("{field}.symbol")));
+                    notes.extend(symbol.note(working.office(), &format!("{field}.symbol")));
                     let text = format!("{}{}", symbol.ch, cell.text);
                     write_cell_text(working, found, (row, column), &text)?;
                     write_cell_symbol(working, found, (row, column), symbol.ch, &symbol.face())?;

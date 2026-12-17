@@ -20,6 +20,7 @@ use crate::shapes::frames::slide_bounds;
 use crate::shapes::moving::placement;
 use crate::text::{facts::body_text, write_notes, write_text, Found};
 use ooxml_base::pyfmt::repr_str;
+use ooxml_fonts::OfficeTables;
 use ooxml_slides::new_parts::{default_language, slide as new_slide};
 use ooxml_slides::{comments, reshape, slide_list, Deck, LedgerKey, ShapeIndex, Sheet, SlideEntry};
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
@@ -214,7 +215,7 @@ impl DeckEdit for AddSlideEdit<'_> {
         Ok(json!({
             "content_area": box_pt(slide_content_area(&deck, entry).ok()),
             "n": n,
-            "placeholders": placeholders_json(&deck, entry)?,
+            "placeholders": placeholders_json(&deck, working.office(), entry)?,
             "slide": id,
         }))
     }
@@ -372,7 +373,7 @@ const DRAWINGML: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
 
 /// The new slide's placeholders as 0.1's reply lists them: id, type (`content` where it
 /// states none), box; and index and name for one the layout added (index above 12).
-fn placeholders_json(deck: &Deck, entry: &SlideEntry) -> Result<Value, ToolError> {
+fn placeholders_json(deck: &Deck, office: &Arc<OfficeTables>, entry: &SlideEntry) -> Result<Value, ToolError> {
     let internal = |e: &dyn std::fmt::Display| ToolError::internal(e.to_string(), WHERE);
     let tree = deck
         .package()
@@ -396,7 +397,7 @@ fn placeholders_json(deck: &Deck, entry: &SlideEntry) -> Result<Value, ToolError
             sheet: Sheet::Slide(entry.id),
             local: indexed.local.clone(),
         };
-        let frame = placement(deck, &found).as_ref().and_then(slide_bounds);
+        let frame = placement(deck, office, &found).as_ref().and_then(slide_bounds);
         let mut item = Map::new();
         item.insert("id".into(), Value::from(format!("{}.{}", entry.id, indexed.local)));
         item.insert("type".into(), Value::from(attr(ph, "type").unwrap_or("content")));

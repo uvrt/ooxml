@@ -7,7 +7,7 @@ use libfuzzer_sys::fuzz_target;
 use ooxml_metafile::{dib, draw, Options};
 
 fuzz_target!(|data: &[u8]| {
-    let options = Options::default();
+    let options = Options::new(ooxml_fonts::testing::repo_office_tables());
     let first = draw(data, &options);
     if let Some(drawing) = &first {
         let svg = drawing.svg();

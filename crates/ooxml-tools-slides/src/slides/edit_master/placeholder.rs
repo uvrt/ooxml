@@ -137,7 +137,7 @@ fn of_existing(
         local: found.local.clone(),
         name: name_of(&element).to_owned(),
         idx: ph.and_then(|p| attr(p, "idx")).and_then(|i| i.parse::<i64>().ok()),
-        frame: resolved_frame(deck, &found.part, &found.local),
+        frame: resolved_frame(deck, call.office, &found.part, &found.local),
     };
     Ok((kind.to_owned(), Some(existing)))
 }

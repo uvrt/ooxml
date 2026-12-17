@@ -29,12 +29,12 @@ pub use call::SheetsCall;
 pub use format::{SheetsDoc, SheetsFormat, TABLE_PREFIX};
 pub use ooxml_tools_sheets::RESAVE;
 
-use ooxml_session::{DocKind, Format, Registry};
-use std::sync::Arc;
+use ooxml_session::{DocKind, Registry};
 
 /// The definitions a session of workbooks serves (as [`Registry::export`]).
 #[must_use]
 pub fn exports() -> Vec<serde_json::Value> {
-    let formats: Vec<Arc<dyn Format>> = vec![Arc::new(SheetsFormat::default())];
-    Registry::of(&formats).export(DocKind::Xlsx)
+    let mut registry = Registry::empty();
+    format::register(&mut registry);
+    registry.export(DocKind::Xlsx)
 }

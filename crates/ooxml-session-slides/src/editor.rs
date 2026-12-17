@@ -13,6 +13,7 @@
 use crate::deck_reads::DeckReads;
 use crate::model::{DeckChange, DeckDoc, DeckKey};
 use crate::sheet_patch;
+use ooxml_fonts::OfficeTables;
 use ooxml_opc::Package;
 use ooxml_session::{store_error, PartChange, PartContent};
 use ooxml_store::{Caller, Command, Error, OpTxn, Snapshot, Store, Txn};
@@ -59,6 +60,8 @@ pub(crate) struct CallEditor<'a> {
     pub(crate) txn: Option<&'a dyn OpTxn>,
     /// The call's `made` (the session's): the versions its edits made, set as each is made.
     pub(crate) made: &'a Mutex<Option<Box<dyn Any + Send>>>,
+    /// The Office tables its edits measure the deck's text with.
+    pub(crate) office: &'a Arc<OfficeTables>,
 }
 
 impl DeckEditor for CallEditor<'_> {
@@ -66,6 +69,7 @@ impl DeckEditor for CallEditor<'_> {
         self.commit(&Commit {
             edit,
             decks: self.decks,
+            office: self.office,
             preview: false,
         })
     }
@@ -74,6 +78,7 @@ impl DeckEditor for CallEditor<'_> {
         let commit = Commit {
             edit,
             decks: self.decks,
+            office: self.office,
             preview: true,
         };
         // a preview ends as a refusal does, so the store publishes no version: only the ids
@@ -171,6 +176,7 @@ impl CallEditor<'_> {
 struct Commit<'e> {
     edit: &'e dyn DeckEdit,
     decks: &'e DeckReads,
+    office: &'e Arc<OfficeTables>,
     /// A preview: nothing it wrote is kept, only the ids it drew.
     preview: bool,
 }
@@ -221,7 +227,8 @@ impl Command<DeckDoc> for Commit<'_> {
             self.decks.read(doc.package())
         }
         .map_err(|e| Refused::Tool(ToolError::internal(e.to_string(), WHERE)))?;
-        let mut working = Working::new(deck, doc.seen().clone()).shapes_only(self.edit.reads_shapes_only());
+        let mut working =
+            Working::new(deck, doc.seen().clone(), Arc::clone(self.office)).shapes_only(self.edit.reads_shapes_only());
         let out = match self.edit.prepare(&mut working) {
             Ok(out) => out,
             Err(error) => {

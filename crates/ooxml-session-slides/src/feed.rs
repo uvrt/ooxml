@@ -37,6 +37,7 @@ use crate::field_key::DeckFields;
 use crate::model::DeckDoc;
 use arc_swap::ArcSwap;
 use ooxml_base::CacheBudget;
+use ooxml_fonts::OfficeTables;
 use ooxml_opc::name::rels_for;
 use ooxml_scene::drawing_num;
 use ooxml_scene::feed::{FeedFrame, FeedGroup, FeedPage};
@@ -103,6 +104,8 @@ pub(crate) struct DeckFeed {
     /// The deck's embedded faces, kept across its versions (the deck's own, shared with its
     /// tools): a version whose faces are unchanged is painted without decoding them again.
     faces: Arc<FaceMemo>,
+    /// The Office tables its slides are painted with (the font bundle's).
+    office: Arc<OfficeTables>,
 }
 
 impl Drop for DeckFeed {
@@ -119,9 +122,15 @@ fn failed(error: impl std::fmt::Display) -> ToolError {
 impl DeckFeed {
     /// A feed that has painted nothing yet, within `budget`, reading versions through `decks`
     /// and their embedded faces through `faces`.
-    pub(crate) fn new(budget: Arc<dyn CacheBudget>, decks: Arc<DeckReads>, faces: Arc<FaceMemo>) -> DeckFeed {
+    pub(crate) fn new(
+        budget: Arc<dyn CacheBudget>,
+        decks: Arc<DeckReads>,
+        faces: Arc<FaceMemo>,
+        office: Arc<OfficeTables>,
+    ) -> DeckFeed {
         DeckFeed {
             faces,
+            office,
             cache: SvgCache::new(Arc::clone(&budget)),
             budget,
             decks,
@@ -317,7 +326,7 @@ impl DeckFeed {
         };
         let home = fields.key(&options);
         let dated: BTreeSet<u32> = now.slides().iter().filter(|s| fields.shows(s)).map(|s| s.id).collect();
-        let painter = Painter::new(now, &options, &self.faces)?;
+        let painter = Painter::new(now, &options, (&self.faces, &self.office))?;
         let mut written = BTreeMap::new();
         for entry in now.slides().iter().filter(|s| to_paint.contains(&s.id)) {
             written.insert(entry.id, painter.page(now, entry)?);
@@ -489,7 +498,7 @@ impl<'a> Paintings<'a> {
             None => (&mut self.home_painter, &self.at.options),
         };
         if painter.is_none() {
-            *painter = Some(Painter::new(deck, options, &self.feed.faces)?);
+            *painter = Some(Painter::new(deck, options, (&self.feed.faces, &self.feed.office))?);
         }
         let painter = painter.as_ref().ok_or_else(|| failed("no painter"))?;
         let entry = deck.slide(slide).ok_or_else(|| failed("a slide its records name"))?;
@@ -555,7 +564,11 @@ struct Painter {
 }
 
 impl Painter {
-    fn new(deck: &Deck, options: &RenderOptions, faces: &FaceMemo) -> Result<Painter, ToolError> {
+    fn new(
+        deck: &Deck,
+        options: &RenderOptions,
+        (faces, office): (&FaceMemo, &Arc<OfficeTables>),
+    ) -> Result<Painter, ToolError> {
         let templates = deck
             .masters()
             .map_err(failed)?
@@ -563,7 +576,7 @@ impl Painter {
             .chain(deck.layouts().map_err(failed)?);
         Ok(Painter {
             options: options.clone(),
-            fonts: SlideFonts::of_tables(faces.tables(deck)),
+            fonts: SlideFonts::of_tables(faces.tables(deck), office),
             sheets: templates.map(|t| (t.part, t.key)).collect(),
         })
     }

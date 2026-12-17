@@ -14,6 +14,7 @@
 
 use crate::edits::{Monotonic, Unlimited};
 use ooxml_base::{Cancel, Limits};
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_opc::Package;
 use ooxml_session::Registry;
 use ooxml_store::{Caller, StoreConfig};
@@ -415,7 +416,12 @@ pub(crate) fn page_engine(fonts: &Value) -> ooxml_word_pages::PageEngine {
         recorded_faces: substitute,
         fallbacks: substitute,
     };
-    let setup = Arc::new(FontSetup::new(Arc::new(DiskFonts), &folders, options));
+    let setup = Arc::new(FontSetup::new(
+        Arc::new(DiskFonts),
+        &folders,
+        options,
+        repo_office_tables(),
+    ));
     let budgets = EngineBudgets {
         held: Arc::new(Unlimited),
         paint: Arc::new(Unlimited),

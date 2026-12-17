@@ -73,7 +73,13 @@ fn measure_item(
     field: &str,
     warnings: &mut Vec<String>,
 ) -> Result<Value, ToolError> {
-    let (text, paragraphs) = one_text(item.text.as_deref(), item.paragraphs.as_deref(), field, warnings)?;
+    let (text, paragraphs) = one_text(
+        item.text.as_deref(),
+        call.office,
+        item.paragraphs.as_deref(),
+        field,
+        warnings,
+    )?;
     if text.is_none() && paragraphs.is_none() {
         return Err(ToolError::refusal(
             Refusal::InvalidArguments,
@@ -92,7 +98,11 @@ fn measure_item(
     }
     let width = emu(item.box_.w);
     let deck = call.deck;
-    let mut working = Working::new(deck.clone(), SeenIds::opened(deck.package().clone()));
+    let mut working = Working::new(
+        deck.clone(),
+        SeenIds::opened(deck.package().clone()),
+        Arc::clone(call.office),
+    );
     let (found, inherited) = match item.like.as_deref() {
         Some(like) => like_copy(&mut working, like, width, field)?,
         None => preset_shape(&mut working, host, item, width, language)?,
@@ -214,7 +224,7 @@ fn like_copy(working: &mut Working, like: &str, width: i64, field: &str) -> Resu
             WayOut::one(Value::from("preset")),
         )
     })?;
-    let inherited = inherited_frame(working.deck(), &source.part, &source.local);
+    let inherited = inherited_frame(working.deck(), working.office(), &source.part, &source.local);
     let key = match source.sheet {
         Sheet::Slide(id) => LedgerKey::Slide(id),
         _ => LedgerKey::Part(source.part.clone()),

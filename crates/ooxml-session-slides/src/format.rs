@@ -17,7 +17,7 @@ use crate::editor::{CallEditor, Made};
 use crate::feed::DeckFeed;
 use crate::model::DeckDoc;
 use ooxml_base::pyfmt::round2;
-use ooxml_fonts::FolderTables;
+use ooxml_fonts::{FolderTables, OfficeTables};
 use ooxml_opc::{OpcError, Package};
 use ooxml_session::assets::AssetSearch;
 use ooxml_session::problems::Problem;
@@ -44,7 +44,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 const WHERE: &str = "session-slides";
 
 /// PowerPoint decks, as a session holds them.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct SlidesFormat {
     /// The application configured an asset catalogue (`deck_format(assets=...)`):
     /// `ppt_find_asset` is offered and `ppt_add_picture` takes `asset`.
@@ -62,6 +62,43 @@ pub struct SlidesFormat {
     /// table's rows) reads their faces ahead of the Office tables, as 0.1 measured. `None`: no
     /// folder.
     pub folders: Option<Arc<FolderTables>>,
+    /// The Office tables every measure and drawing of a deck's text reads (the font
+    /// bundle's), after the deck's own faces.
+    pub office: Arc<OfficeTables>,
+}
+
+impl SlidesFormat {
+    /// The format with no asset catalogue, no minimum text size, no raster and no font
+    /// folder, its text measured with `office`.
+    #[must_use]
+    pub fn new(office: Arc<OfficeTables>) -> SlidesFormat {
+        SlidesFormat {
+            assets: false,
+            min_text_size: ooxml_tools_slides::TextMinimums::default(),
+            raster: None,
+            folders: None,
+            office,
+        }
+    }
+}
+
+/// The deck tools, registered on `tools`, `ppt_add_picture` taking `asset` where `assets`
+/// (what [`SlidesFormat`] serves).
+pub(crate) fn register(tools: &mut Registry, assets: bool) {
+    ooxml_tools_slides::register(&mut tools.registrar(DocKind::Pptx));
+    tools.undo_by_scope(DocKind::Pptx, "slide's (256)");
+    tools.respecify(DocKind::Pptx, "ppt_add_picture", |spec| {
+        ooxml_tools_slides::picture_with_assets(spec, assets);
+    });
+}
+
+/// The catalogue's search tool, where the application configured one (`assets`).
+pub(crate) fn asset_search(assets: bool) -> Option<AssetSearch> {
+    assets.then_some(AssetSearch {
+        name: FIND_ASSET,
+        group: "ppt_objects",
+        places_with: "ppt_add_picture asset",
+    })
 }
 
 impl Format for SlidesFormat {
@@ -70,20 +107,11 @@ impl Format for SlidesFormat {
     }
 
     fn register(&self, tools: &mut Registry) {
-        ooxml_tools_slides::register(&mut tools.registrar(self.kind()));
-        tools.undo_by_scope(self.kind(), "slide's (256)");
-        let assets = self.assets;
-        tools.respecify(self.kind(), "ppt_add_picture", |spec| {
-            ooxml_tools_slides::picture_with_assets(spec, assets);
-        });
+        register(tools, self.assets);
     }
 
     fn asset_search(&self) -> Option<AssetSearch> {
-        self.assets.then_some(AssetSearch {
-            name: FIND_ASSET,
-            group: "ppt_objects",
-            places_with: "ppt_add_picture asset",
-        })
+        asset_search(self.assets)
     }
 
     fn host_facts(&self) -> Vec<(String, HostFacts)> {
@@ -107,7 +135,12 @@ impl Format for SlidesFormat {
             .unwrap_or(ooxml_base::VERSION_CACHE_BYTES);
         let decks = Arc::new(DeckReads::new(models, budget));
         let faces = Arc::new(FaceMemo::default());
-        let feed = DeckFeed::new(Arc::clone(&env.context.budget), Arc::clone(&decks), Arc::clone(&faces));
+        let feed = DeckFeed::new(
+            Arc::clone(&env.context.budget),
+            Arc::clone(&decks),
+            Arc::clone(&faces),
+            Arc::clone(&self.office),
+        );
         let deck = decks.read(&package).map_err(SessionError::format)?;
         let validator = Validator::default();
         let baseline = validator
@@ -124,6 +157,7 @@ impl Format for SlidesFormat {
             min_text_size: self.min_text_size.clone(),
             raster: self.raster.clone(),
             folders: self.folders.clone(),
+            office: Arc::clone(&self.office),
             checks,
             faces,
             drawn: DeckRaster::new(Arc::clone(&env.context.budget)),
@@ -190,6 +224,8 @@ pub struct SlidesDoc {
     /// The application's font folders, as its format was made with: what its text is measured
     /// with ahead of the Office tables.
     folders: Option<Arc<FolderTables>>,
+    /// The Office tables, as its format was made with.
+    office: Arc<OfficeTables>,
     /// The facts `check` found of the newest version it was asked of.
     checks: CheckMemos,
     /// Its embedded faces' measure tables, kept across its versions until an edit changes
@@ -226,6 +262,7 @@ impl SlidesDoc {
             caller,
             txn: None,
             made: &made,
+            office: &self.office,
         };
         let edited = editor.run(edit)?;
         let last = made
@@ -295,6 +332,7 @@ impl SlidesDoc {
             folders: self.folders.as_deref(),
             faces: Some(&self.faces),
             layouts: Some(&self.layouts),
+            office: &self.office,
         };
         let checked = (&self.validation_of(deck), renumbered);
         ooxml_tools_slides::checks::deck_checks(deck, touched, measuring, &self.min_text_size, checked)
@@ -427,6 +465,7 @@ impl FormatDoc for SlidesDoc {
             caller: &run.context.caller,
             txn: run.txn,
             made: run.made,
+            office: &self.office,
         };
         // the other decks the call names (import's source), read as decks; any other kind of
         // document is not among them
@@ -441,6 +480,7 @@ impl FormatDoc for SlidesDoc {
             images: &self.images,
             budgets: &run.context.image_budgets,
             faces: &self.faces,
+            office: &self.office,
             drawn: &self.drawn,
             fonts: std::sync::OnceLock::new(),
         });
@@ -477,6 +517,7 @@ impl FormatDoc for SlidesDoc {
             opened: opened.as_ref(),
             others: ooxml_tools_slides::DeckOthers::new(&others),
             drawing: drawing.as_ref().map(|d| d as &dyn ooxml_tools_slides::DeckDrawing),
+            office: &self.office,
         };
         let mut effects = OpEffects::default();
         let mut env = CallEnv {

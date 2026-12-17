@@ -9,6 +9,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use ooxml_derive::CacheBudget;
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_fonts::{Folder, Location, WordFontOptions};
 use ooxml_word_pages::layout_facts::{room, BeyondFacts};
 use ooxml_word_pages::{support, DiskFonts, EngineBudgets, EngineOptions, FontSetup, Laid, PageEngine};
@@ -37,7 +38,12 @@ fn engine() -> PageEngine {
         .to_owned(),
     };
     let options = WordFontOptions::default();
-    let setup = Arc::new(FontSetup::new(Arc::new(DiskFonts), &[folder], options));
+    let setup = Arc::new(FontSetup::new(
+        Arc::new(DiskFonts),
+        &[folder],
+        options,
+        repo_office_tables(),
+    ));
     let budgets = EngineBudgets {
         held: Arc::new(Unlimited),
         paint: Arc::new(Unlimited),

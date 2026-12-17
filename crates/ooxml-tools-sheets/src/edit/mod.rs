@@ -29,6 +29,7 @@ pub use set_cells::xlsx_set_cells;
 pub use write_table::xlsx_write_table;
 
 use crate::refusals::RESAVE;
+use ooxml_fonts::OfficeTables;
 use ooxml_opc::Package;
 use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::source::{CarriedFacts, Regions, SourceCache};
@@ -57,6 +58,8 @@ pub struct Head<'a> {
     pub package: &'a Package,
     /// Its number (what a call's `revision` names).
     pub version: u64,
+    /// The Office tables its column widths are measured with (the font bundle's).
+    pub office: &'a OfficeTables,
 }
 
 /// What an edit worked out: its reply's data and, where it changes the workbook, the

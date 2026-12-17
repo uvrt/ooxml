@@ -217,7 +217,7 @@ fn measure(
     }
     if let Some(minimum) = asked.minimum {
         stopped(cancel, "check")?;
-        data.extend(contrast::contrast_json(deck, ids, minimum));
+        data.extend(contrast::contrast_json(deck, call.office, ids, minimum));
     }
     if has(CheckInclude::Layout) {
         let mut found = Vec::new();

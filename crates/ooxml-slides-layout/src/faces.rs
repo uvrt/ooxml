@@ -27,7 +27,7 @@ use ooxml_drawingml::drawable::RunProperties;
 use ooxml_fonts::substitutes::family_key;
 use ooxml_fonts::{
     decode_eot, embedding_refusal, face_fs_type, layered_tables, metrics_from_faces, relabel, EotError, FolderTables,
-    OfficeFace, SourceTables, POWERPOINT_LOOKUP,
+    OfficeFace, OfficeTables, SourceTables, POWERPOINT_LOOKUP,
 };
 use ooxml_opc::PartIdentity;
 use ooxml_render::{TableMeasurer, POWERPOINT};
@@ -292,14 +292,19 @@ impl FaceMemo {
     }
 }
 
-/// The measure `deck`'s text is laid out with: its embedded faces, then the application's
-/// font folders' tables of the families `slide`'s text names (`folders`: the folders and the
-/// slide measured; `None`: no folder), then the recorded symbol tables, in PowerPoint's order
-/// (the host's faces not in use), a missing family as PowerPoint measures it
+/// The measure `deck`'s text is laid out with: its embedded faces, then the bundle's faces
+/// laid out from its files, then the application's font folders' tables of the families
+/// `slide`'s text names (`folders`: the folders and the slide measured; `None`: no folder),
+/// then the recorded symbol tables, in PowerPoint's order (the host's faces not in use), then
+/// the Office tables (`office`'s), a missing family as PowerPoint measures it
 /// (`POWERPOINT.missing_face`).
 #[must_use]
-pub fn deck_measure(deck: &Deck, folders: Option<(&FolderTables, &ResolvedSlide)>) -> TableMeasurer {
-    measure_with(deck_faces(deck, None).tables(), folders)
+pub fn deck_measure(
+    deck: &Deck,
+    office: &Arc<OfficeTables>,
+    folders: Option<(&FolderTables, &ResolvedSlide)>,
+) -> TableMeasurer {
+    measure_with(deck_faces(deck, None).tables(), office, folders)
 }
 
 /// [`deck_measure`] with `deck`'s embedded faces' tables read from `faces`.
@@ -307,9 +312,10 @@ pub fn deck_measure(deck: &Deck, folders: Option<(&FolderTables, &ResolvedSlide)
 pub fn deck_measure_kept(
     deck: &Deck,
     faces: &FaceMemo,
+    office: &Arc<OfficeTables>,
     folders: Option<(&FolderTables, &ResolvedSlide)>,
 ) -> TableMeasurer {
-    measure_with(faces.tables(deck), folders)
+    measure_with(faces.tables(deck), office, folders)
 }
 
 /// [`deck_measure_kept`] with what it is made from ([`MeasureKey`]): what a text body laid
@@ -318,9 +324,10 @@ pub fn deck_measure_kept(
 pub fn deck_measure_keyed(
     deck: &Deck,
     faces: &FaceMemo,
+    office: &Arc<OfficeTables>,
     folders: Option<(&FolderTables, &ResolvedSlide)>,
 ) -> (TableMeasurer, MeasureKey) {
-    let key = measure_key(faces.tables(deck), folders);
+    let key = measure_key(faces.tables(deck), office, folders);
     (measure_of(&key), key)
 }
 
@@ -334,12 +341,15 @@ pub fn deck_measure_keyed(
 #[derive(Debug, Clone)]
 pub struct MeasureKey {
     embedded: FaceTables,
+    office: Arc<OfficeTables>,
     user_folders: FaceTables,
 }
 
 impl PartialEq for MeasureKey {
     fn eq(&self, other: &MeasureKey) -> bool {
-        same_tables(&self.embedded, &other.embedded) && same_tables(&self.user_folders, &other.user_folders)
+        same_tables(&self.embedded, &other.embedded)
+            && self.office == other.office
+            && same_tables(&self.user_folders, &other.user_folders)
     }
 }
 
@@ -350,25 +360,39 @@ fn same_tables(a: &FaceTables, b: &FaceTables) -> bool {
             .all(|((name_a, a), (name_b, b))| name_a == name_b && Arc::ptr_eq(a, b))
 }
 
-fn measure_with(embedded: FaceTables, folders: Option<(&FolderTables, &ResolvedSlide)>) -> TableMeasurer {
-    measure_of(&measure_key(embedded, folders))
+fn measure_with(
+    embedded: FaceTables,
+    office: &Arc<OfficeTables>,
+    folders: Option<(&FolderTables, &ResolvedSlide)>,
+) -> TableMeasurer {
+    measure_of(&measure_key(embedded, office, folders))
 }
 
-fn measure_key(embedded: FaceTables, folders: Option<(&FolderTables, &ResolvedSlide)>) -> MeasureKey {
+fn measure_key(
+    embedded: FaceTables,
+    office: &Arc<OfficeTables>,
+    folders: Option<(&FolderTables, &ResolvedSlide)>,
+) -> MeasureKey {
     let user_folders = folders.map_or_else(BTreeMap::new, |(tables, slide)| {
         tables.layout_tables(slide_families(slide).iter().map(String::as_str))
     });
-    MeasureKey { embedded, user_folders }
+    MeasureKey {
+        embedded,
+        office: Arc::clone(office),
+        user_folders,
+    }
 }
 
 fn measure_of(key: &MeasureKey) -> TableMeasurer {
     let tables = SourceTables {
         embedded: key.embedded.clone(),
+        bundle: key.office.bundle_faces().clone(),
         user_folders: key.user_folders.clone(),
         recorded_symbols: true,
         ..SourceTables::default()
     };
-    TableMeasurer::for_rules(&POWERPOINT).with_tables(Arc::new(layered_tables(&POWERPOINT_LOOKUP, &tables)))
+    TableMeasurer::for_rules(&POWERPOINT, Arc::clone(&key.office))
+        .with_tables(Arc::new(layered_tables(&POWERPOINT_LOOKUP, &tables)))
 }
 
 /// Every family `slide`'s text names once resolved, its theme's pointers expanded: each run's

@@ -1,6 +1,7 @@
 //! The players on small made-up files, against what ooxml-common draws of the same bytes
 //! (the full differential is ooxml-oracle's: `tests/integration/metafile_cases.rs`).
 
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_metafile::{dib, draw, is_metafile, MetafileLimits, Options};
 
 fn hex(s: &str) -> Vec<u8> {
@@ -22,7 +23,7 @@ const WMF: &str =
 
 #[test]
 fn an_emf_rectangle_draws_as_ooxml_common_draws_it() {
-    let drawing = draw(&hex(EMF), &Options::default()).unwrap();
+    let drawing = draw(&hex(EMF), &Options::new(repo_office_tables())).unwrap();
     let svg = String::from_utf8(drawing.svg()).unwrap();
     assert_eq!(
         svg,
@@ -40,7 +41,7 @@ fn an_emf_rectangle_draws_as_ooxml_common_draws_it() {
 
 #[test]
 fn a_placeable_wmf_rectangle_draws_as_ooxml_common_draws_it() {
-    let drawing = draw(&hex(WMF), &Options::default()).unwrap();
+    let drawing = draw(&hex(WMF), &Options::new(repo_office_tables())).unwrap();
     let svg = String::from_utf8(drawing.svg()).unwrap();
     assert!(svg.contains("viewBox=\"0 0 200 100\""), "{svg}");
     assert!(
@@ -57,7 +58,7 @@ fn caps_stop_the_playback_and_say_so() {
             max_records: 2,
             ..MetafileLimits::default()
         },
-        ..Options::default()
+        ..Options::new(repo_office_tables())
     };
     let drawing = draw(&hex(EMF), &options).unwrap();
     assert!(drawing.truncated);
@@ -71,7 +72,7 @@ fn caps_stop_the_playback_and_say_so() {
 fn what_is_not_a_metafile_is_none() {
     for bytes in [&b""[..], b"not a metafile", &hex(EMF)[..40]] {
         assert!(!is_metafile(bytes));
-        assert!(draw(bytes, &Options::default()).is_none());
+        assert!(draw(bytes, &Options::new(repo_office_tables())).is_none());
     }
 }
 

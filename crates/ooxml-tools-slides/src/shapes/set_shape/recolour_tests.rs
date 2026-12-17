@@ -3,6 +3,7 @@
 use super::super::{SetShape, SetShapeEdit};
 use crate::edit::{Content, DeckEdit, Working};
 use crate::shapes::one_stamp_prefix;
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_opc::{Limits, Package};
 use ooxml_slides::{Deck, SeenIds};
 use ooxml_tools::{ToolArgs, ToolError};
@@ -33,7 +34,7 @@ fn run(arguments: Value) -> Result<(Value, Vec<(String, Content)>), ToolError> {
     let package = Package::open(Arc::from(DECK), &Limits::default()).unwrap();
     let deck = Deck::read(package.clone()).unwrap();
     let (args, _) = SetShape::accept(arguments, Some("pptx")).unwrap();
-    let mut working = Working::new(deck, SeenIds::opened(package));
+    let mut working = Working::new(deck, SeenIds::opened(package), repo_office_tables());
     let edit = SetShapeEdit {
         items: &args.items,
         pictures: PictureInputs {

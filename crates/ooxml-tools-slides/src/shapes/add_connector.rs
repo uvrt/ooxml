@@ -16,6 +16,7 @@ use crate::edit::{DeckEdit, Working};
 use crate::place::{host_at, Host};
 use crate::text::Found;
 use ooxml_drawingml::connectors::{bent_frame, route, straight_frame, End, Frame, Kind};
+use ooxml_fonts::OfficeTables;
 use ooxml_slides::new_shapes::{connector, connector_name, default_name, with_shape_added, Glued};
 use ooxml_slides::Deck;
 use ooxml_tools::{Done, ErrorCode, Refusal, ToolError, ToolResult, WayOut};
@@ -183,7 +184,7 @@ fn placed_ends(
     // as the edit has left it
     let deck = deck_with(working, given)?;
     let mut sited = given.map(|end| match end {
-        Given::Shape(found, side) => Sited::of(&deck, found).map(|s| (s, *side)),
+        Given::Shape(found, side) => Sited::of(&deck, working.office(), found).map(|s| (s, *side)),
         Given::Point(..) => None,
     });
     if let [Some((first, a)), Some((second, b))] = &mut sited {
@@ -209,7 +210,7 @@ fn placed_ends(
                     SideArg::Auto if position == 0 => Side::Right,
                     SideArg::Auto => Side::Left,
                 };
-                let site = shape.site_towards(side, &at, || shapes_with_sites(&deck, host))?;
+                let site = shape.site_towards(side, &at, || shapes_with_sites(&deck, working.office(), host))?;
                 let raw = shape.raw_id(&at)?;
                 ends.push(
                     shape
@@ -333,7 +334,7 @@ fn frame_of(kind: Kind, start: &End, end: &End) -> Result<Frame, ToolError> {
 }
 
 /// The shapes of the host that have connection sites, as a refusal lists them.
-fn shapes_with_sites(deck: &Deck, host: &Host) -> Vec<String> {
+fn shapes_with_sites(deck: &Deck, office: &Arc<OfficeTables>, host: &Host) -> Vec<String> {
     let Ok(index) = deck.shape_index(&host.part) else {
         return Vec::new();
     };
@@ -346,7 +347,7 @@ fn shapes_with_sites(deck: &Deck, host: &Host) -> Vec<String> {
                 sheet: host.sheet.clone(),
                 local: entry.local.clone(),
             };
-            let sited = Sited::of(deck, &found)?;
+            let sited = Sited::of(deck, office, &found)?;
             (!sited.ends.is_empty()).then_some(sited.address)
         })
         .take(50)

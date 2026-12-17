@@ -14,6 +14,7 @@ use crate::edit::Working;
 use crate::text::Found;
 use ooxml_drawingml::connectors::{bent_frame, endpoints, route, straight_frame, End, Frame, Kind};
 use ooxml_drawingml::transform::{refit_group, set_connector_frame};
+use ooxml_fonts::OfficeTables;
 use ooxml_slides::reshape::{shape_at, with_shape};
 use ooxml_slides::{Deck, ShapeIndex, Sheet};
 use ooxml_slides_layout::SheetContext;
@@ -127,7 +128,7 @@ pub(crate) fn reroute(working: &mut Working, part: &str, sheet: &Sheet, path: &[
         let Some(element) = shape_at(tree.root(), &connector) else {
             continue;
         };
-        let Some(frame) = routed(&deck, &found, element, &connector) else {
+        let Some(frame) = routed(&deck, working.office(), &found, element, &connector) else {
             continue;
         };
         let index = ShapeIndex::of_part(tree.root());
@@ -151,7 +152,13 @@ pub(crate) fn reroute(working: &mut Working, part: &str, sheet: &Sheet, path: &[
 /// The frame a connector is routed to (0.1's `route_connector`): from its glued ends' sites,
 /// a free end where its frame draws it; `None` for a connector not routed (another preset, no
 /// frame of its own).
-fn routed(deck: &Deck, found: &Found, connector: &Element, path: &[usize]) -> Option<Frame> {
+fn routed(
+    deck: &Deck,
+    office: &Arc<OfficeTables>,
+    found: &Found,
+    connector: &Element,
+    path: &[usize],
+) -> Option<Frame> {
     let properties = child(connector, "spPr")?;
     let kind = Kind::of_preset(attr(child(properties, "prstGeom")?, "prst")?)?;
     let transform = child(properties, "xfrm")?;
@@ -171,7 +178,7 @@ fn routed(deck: &Deck, found: &Found, connector: &Element, path: &[usize]) -> Op
     let rot = number_attr(transform, "rot");
     let flip = |name: &str| matches!(attr(transform, name), Some("1" | "true"));
     let current = endpoints(frame, rot, flip("flipH"), flip("flipV"));
-    let context = SheetContext::new(deck, &found.part).ok()??;
+    let context = SheetContext::new(deck, office, &found.part).ok()??;
     let placement = context.placement(path)?;
     let tree = deck.package().tree(&found.part).ok()??;
     let index = ShapeIndex::of_part(tree.root());
@@ -179,7 +186,7 @@ fn routed(deck: &Deck, found: &Found, connector: &Element, path: &[usize]) -> Op
     let resolve = |reference: Option<(String, usize)>, at: (f64, f64)| -> End {
         let site = reference.and_then(|(raw, site)| {
             let target = unique_with_id(tree.root(), &index, &raw)?;
-            let sited = Sited::at(deck, found, &target)?;
+            let sited = Sited::at(deck, office, found, &target)?;
             sited.ends.get(site).copied()
         });
         site.unwrap_or_else(|| End::free(to_slide(&placement, at)))

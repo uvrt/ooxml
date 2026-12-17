@@ -25,11 +25,13 @@ use crate::read::sheet::{Shape, Sheet};
 use ooxml_base::pyfmt::round2;
 use ooxml_colour::wcag::{held_to, ratio};
 use ooxml_drawingml::resolve::Resolved;
+use ooxml_fonts::OfficeTables;
 use ooxml_slides::{Deck, SlideEntry};
 use ooxml_slides_layout::resolve::{Element, Kind, Layer, ResolvedSlide};
 use ooxml_slides_layout::{resolve_slide, SheetContext};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// The texts listed per slide, lowest first; `contrast_left_out` counts the rest.
 const PER_SLIDE: usize = 12;
@@ -87,10 +89,10 @@ impl Contrast {
 /// `check`'s `contrast` of slides `ids`: each slide's text below `minimum`:1, lowest first, at
 /// most [`PER_SLIDE`] a slide (`contrast_left_out` the rest), with the note when any is
 /// listed.
-pub(crate) fn contrast_json(deck: &Deck, ids: &[u32], minimum: f64) -> Map<String, Value> {
+pub(crate) fn contrast_json(deck: &Deck, office: &Arc<OfficeTables>, ids: &[u32], minimum: f64) -> Map<String, Value> {
     let (mut found, mut left_out) = (Vec::new(), 0);
     for entry in ids.iter().filter_map(|id| deck.slide(*id)) {
-        let measured = slide_contrast(deck, entry, minimum);
+        let measured = slide_contrast(deck, office, entry, minimum);
         left_out += measured.len().saturating_sub(PER_SLIDE);
         found.extend(measured.iter().take(PER_SLIDE).map(Contrast::to_json));
     }
@@ -127,10 +129,10 @@ pub(crate) struct Layered {
 }
 
 /// The text of a slide's shapes below `minimum`:1, lowest first, then the unknown.
-fn slide_contrast(deck: &Deck, entry: &SlideEntry, minimum: f64) -> Vec<Contrast> {
+fn slide_contrast(deck: &Deck, office: &Arc<OfficeTables>, entry: &SlideEntry, minimum: f64) -> Vec<Contrast> {
     let (Ok(Some(slide)), Ok(Some(context)), Ok(sheet)) = (
-        resolve_slide(deck, entry),
-        SheetContext::new(deck, &entry.part),
+        resolve_slide(deck, office, entry),
+        SheetContext::new(deck, office, &entry.part),
         Sheet::of(deck, &entry.part),
     ) else {
         return Vec::new();
@@ -142,7 +144,7 @@ fn slide_contrast(deck: &Deck, entry: &SlideEntry, minimum: f64) -> Vec<Contrast
         .filter(|e| e.layer == Layer::Slide)
         .map(|e| (e.path.as_slice(), *e))
         .collect();
-    let mut beneath = templates_shown(deck, entry, &drawn);
+    let mut beneath = templates_shown(deck, office, entry, &drawn);
     let background = background_of(&slide);
     let shapes: Vec<Shape<'_>> = sheet.shapes().into_iter().filter(|s| s.kind() != "grpSp").collect();
     let (mut measured, mut unknown) = (Vec::new(), Vec::new());
@@ -422,7 +424,7 @@ fn flatten<'e>(elements: &'e [Element], out: &mut Vec<&'e Element>) {
 
 /// The layout's and master's members the slide shows, back to front (master first), each
 /// with its address (`L2.5`, `M0.7`) and its drawn box.
-fn templates_shown(deck: &Deck, entry: &SlideEntry, drawn: &[&Element]) -> Vec<Layered> {
+fn templates_shown(deck: &Deck, office: &Arc<OfficeTables>, entry: &SlideEntry, drawn: &[&Element]) -> Vec<Layered> {
     let layouts = deck.layouts().unwrap_or_default();
     let masters = deck.masters().unwrap_or_default();
     let layout = layouts.iter().find(|l| Some(&l.part) == entry.layout.as_ref());
@@ -434,8 +436,10 @@ fn templates_shown(deck: &Deck, entry: &SlideEntry, drawn: &[&Element]) -> Vec<L
         let Some(template) = template else {
             continue;
         };
-        let (Ok(sheet), Ok(Some(context))) = (Sheet::of(deck, &template.part), SheetContext::new(deck, &template.part))
-        else {
+        let (Ok(sheet), Ok(Some(context))) = (
+            Sheet::of(deck, &template.part),
+            SheetContext::new(deck, office, &template.part),
+        ) else {
             continue;
         };
         let locals: HashMap<Vec<usize>, String> = sheet

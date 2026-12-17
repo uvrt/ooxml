@@ -20,6 +20,7 @@
 //! workbook of their own, tests/data/structure/moves.xlsx) are compared the same way, and
 //! the moved cells' values too; the facts listed in [`KNOWN`] differ by a decision.
 
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_opc::Limits;
 use ooxml_sheets::formula::{normalise, shift};
 use ooxml_sheets::restructure::{restructure, Line, Lines};
@@ -640,7 +641,7 @@ fn every_measured_insert_and_delete_writes_what_excel_writes() {
         let book = Workbook::open(Arc::from(bytes), &Limits::default()).unwrap();
         let which = book.sheets().iter().position(|s| s.name == sheet).unwrap();
         let moved = lines.moved.is_some();
-        let ours = restructure(&book, which, lines, None);
+        let ours = restructure(&book, which, lines, None, &repo_office_tables());
         let saved = &entry["saved"];
         let refused = entry["outcome"] != json!("ok") || saved.is_null();
         // Excel's step left the sheet as it was: ours refuses, or does what leaves it the same
@@ -682,7 +683,14 @@ fn every_measured_insert_and_delete_writes_what_excel_writes() {
 fn the_repro_follows_the_score_column() {
     let observed: Value = serde_json::from_str(OBSERVED).unwrap();
     let book = Workbook::open(Arc::from(REPRO), &Limits::default()).unwrap();
-    let done = restructure(&book, 0, Lines::new(Line::Column, false, vec![(2, 2)]), None).unwrap();
+    let done = restructure(
+        &book,
+        0,
+        Lines::new(Line::Column, false, vec![(2, 2)]),
+        None,
+        &repo_office_tables(),
+    )
+    .unwrap();
     let ours = facts(&done.package);
     assert_eq!(ours["Summary"]["cells"]["A1"]["f"], json!("AVERAGE(Controls!B2:B3)"));
     assert!(done.broken.is_empty());
@@ -699,7 +707,7 @@ fn a_returned_sheet_moved_back_writes_what_excel_writes() {
     let mut book = Workbook::open(Arc::from(RETURNED), &Limits::default()).unwrap();
     for step in observed["returned"]["steps"].as_array().unwrap() {
         let step = step.as_str().unwrap().replacen("|Controls", "", 1);
-        let done = restructure(&book, 0, moving(&step).unwrap(), None).unwrap();
+        let done = restructure(&book, 0, moving(&step).unwrap(), None, &repo_office_tables()).unwrap();
         book = Workbook::from_package(done.package).unwrap();
     }
     if let Some(dir) = std::env::var_os("STRUCTURE_OUT") {
@@ -721,7 +729,7 @@ fn a_returned_sheet_moved_back_writes_what_excel_writes() {
 fn a_frozen_pane_never_starts_inside_its_frozen_lines() {
     let book = Workbook::open(Arc::from(GRID), &Limits::default()).unwrap();
     let pane = |axis: Line, insert: bool, blocks: Vec<(u32, u32)>| {
-        let done = restructure(&book, 0, Lines::new(axis, insert, blocks), None).unwrap();
+        let done = restructure(&book, 0, Lines::new(axis, insert, blocks), None, &repo_office_tables()).unwrap();
         let grid = &facts(&done.package)["Grid"];
         let p = &grid["panes"][0];
         (

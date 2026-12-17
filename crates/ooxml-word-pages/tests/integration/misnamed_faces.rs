@@ -9,6 +9,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use ooxml_derive::CacheBudget;
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_fonts::{relabel, FileStamp, Folder, FontError, FontFile, FontStore, Location, WordFontOptions};
 use ooxml_word_pages::{EngineBudgets, EngineOptions, FontSetup, PageEngine};
 use ooxml_zip::{Method, NewEntry, Writer};
@@ -157,7 +158,12 @@ fn laid(faces: &[(&str, Arc<[u8]>)]) -> Vec<Vec<(String, Vec<String>)>> {
         recorded_faces: false,
         fallbacks: false,
     };
-    let setup = Arc::new(FontSetup::new(Arc::new(store), &[folder], options));
+    let setup = Arc::new(FontSetup::new(
+        Arc::new(store),
+        &[folder],
+        options,
+        repo_office_tables(),
+    ));
     let budgets = EngineBudgets {
         held: Arc::new(Unlimited),
         paint: Arc::new(Unlimited),

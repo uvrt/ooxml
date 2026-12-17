@@ -10,7 +10,7 @@ publish.workspace = true
 [dependencies]
 ooxml-base.workspace = true
 ooxml-opc.workspace = true
-ooxml-fonts.workspace = true
+ooxml-fonts = { workspace = true, features = ["testing"] }
 ooxml-text.workspace = true
 ooxml-zip.workspace = true
 ooxml-derive.workspace = true

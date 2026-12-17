@@ -15,7 +15,9 @@ fn once(bytes: &Arc<[u8]>) -> Result<(usize, usize), String> {
     let deck = Deck::read(package).map_err(|e| e.to_string())?;
     let mut elements = 0;
     for entry in deck.slides() {
-        if let Some(slide) = resolve_slide(&deck, entry).map_err(|e| e.to_string())? {
+        if let Some(slide) =
+            resolve_slide(&deck, ooxml_fonts::testing::repo_office(), entry).map_err(|e| e.to_string())?
+        {
             elements += slide.elements.len();
         }
     }

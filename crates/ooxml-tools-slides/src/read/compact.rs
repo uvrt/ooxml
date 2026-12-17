@@ -12,6 +12,7 @@ use crate::read::sheet::{Frame, Member, Shape, Sheet};
 use ooxml_base::pyfmt::round2;
 use ooxml_chart::data::{chart_data, is_dot};
 use ooxml_drawingml::resolve::Resolved;
+use ooxml_fonts::OfficeTables;
 use ooxml_slides::{Deck, EMU_PER_POINT};
 use ooxml_slides_layout::text::ResolvedBody;
 use ooxml_slides_layout::text_chain::{Layer as TextLayer, Source};
@@ -19,6 +20,7 @@ use ooxml_slides_layout::{Element as Resolution, Kind, Layer, SheetContext};
 use ooxml_xml::view::{attr, child, children, elements, local};
 use ooxml_xml::Element;
 use serde_json::{json, Value};
+use std::sync::Arc;
 
 /// The columns of a row.
 pub(crate) const COLUMNS: [&str; 8] = ["id", "kind", "box", "fill", "size", "color", "text", "group"];
@@ -40,11 +42,16 @@ pub(crate) struct Listed {
 /// # Errors
 /// The package's error for a part it cannot read; a chart whose part is missing (0.1's unit
 /// error).
-pub(crate) fn rows(deck: &Deck, sheets: &[Listed], templates: bool) -> Result<Vec<Value>, ReadError> {
+pub(crate) fn rows(
+    deck: &Deck,
+    office: &Arc<OfficeTables>,
+    sheets: &[Listed],
+    templates: bool,
+) -> Result<Vec<Value>, ReadError> {
     let mut out = Vec::new();
     for listed in sheets {
         let sheet = Sheet::of(deck, &listed.part)?;
-        let context = SheetContext::new(deck, &listed.part)?;
+        let context = SheetContext::new(deck, office, &listed.part)?;
         let mut shapes = Vec::new();
         walk(sheet.members(), None, &mut shapes);
         for (shape, members, group) in shapes {

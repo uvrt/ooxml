@@ -32,6 +32,7 @@
 
 use ooxml_base::context::{FaceData, FaceRequest, Timestamp};
 use ooxml_base::{BaseError, CacheBudget, Cancel, Clock, Context, FontSource, Limits, Locale, PartStore};
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_host::{CallAs, HostBuilder, HostSession, HostSettings};
 use ooxml_session::{DocKind, SessionConfig};
 use serde_json::{json, Value};
@@ -88,8 +89,8 @@ fn session(cells_per_write: usize) -> HostSession {
     let host = Arc::new(
         HostBuilder::new(settings)
             .word(ooxml_session_word::WordFormat::default())
-            .deck(ooxml_session_slides::SlidesFormat::default())
-            .workbook(ooxml_session_sheets::SheetsFormat::default())
+            .deck(ooxml_session_slides::SlidesFormat::new(repo_office_tables()))
+            .workbook(ooxml_session_sheets::SheetsFormat::new(repo_office_tables()))
             .build(),
     );
     let context = Context {

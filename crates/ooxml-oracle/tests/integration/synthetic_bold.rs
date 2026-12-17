@@ -3,6 +3,7 @@
 
 #![allow(clippy::expect_used, clippy::panic)]
 
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_render::measure::TableMeasurer;
 use ooxml_render::POWERPOINT;
 use ooxml_text::{DrawingMeasure, Faces, Style};
@@ -18,7 +19,7 @@ fn powerpoint_widens_bold_without_a_bold_cut_as_measured() {
     let observed: serde_json::Value =
         serde_json::from_str(include_str!("../../powerpoint/observations/synthetic-bold.json"))
             .expect("synthetic-bold.json");
-    let measure = TableMeasurer::for_rules(&POWERPOINT);
+    let measure = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
     // Wansung and Big5 faces: PowerPoint adds nothing, the measure 0.125 pt from 16 pt
     let unmodelled = ["PMingLiU", "MingLiU", "Batang", "Gulim", "Dotum"];
     let mut checked = 0;

@@ -37,6 +37,7 @@ use ooxml_drawingml::resolve::{self, Resolved, ResolvedBlipEffects, ResolvedEffe
 use ooxml_drawingml::source::{EffectList, Fill, Geometry, Outline, ShapeStyle, StyleRef, ThreeD, Xfrm};
 use ooxml_drawingml::text::{ListStyle, TextBody};
 use ooxml_drawingml::tree::{Connector, Frame, Node, NodeInfo, Shape, TextRect};
+use ooxml_fonts::OfficeTables;
 use ooxml_slides::model::{Background, LayoutPart, MasterPart, NotesPart, Sheet, SlidePart};
 use ooxml_slides::{Deck, PartKind, SlideEntry, SlidesError};
 use std::sync::Arc;
@@ -289,6 +290,8 @@ impl Own {
 /// for resolving its members: [`SheetContext::shape`] resolves any one by its address.
 pub struct SheetContext<'d> {
     deck: &'d Deck,
+    /// The Office tables a made diagram's text is measured with (the font bundle's).
+    office: &'d Arc<OfficeTables>,
     own: Own,
     /// The sheet's part.
     part: String,
@@ -314,11 +317,16 @@ impl<'d> SheetContext<'d> {
     }
 
     /// The context of `part` of `deck`, a slide, layout, master or notes page; `None` where
-    /// it is none of those or reads as nothing.
+    /// it is none of those or reads as nothing. A made diagram's text is measured with
+    /// `office`.
     ///
     /// # Errors
     /// The package's error for a part it cannot read.
-    pub fn new(deck: &'d Deck, part: &str) -> Result<Option<SheetContext<'d>>, SlidesError> {
+    pub fn new(
+        deck: &'d Deck,
+        office: &'d Arc<OfficeTables>,
+        part: &str,
+    ) -> Result<Option<SheetContext<'d>>, SlidesError> {
         let model = |found: Option<Arc<MasterPart>>, part: &str| found.map(|m| (m, part.to_owned()));
         let (own, layer, layout, master) = match deck.kind_of(part) {
             Some(PartKind::Slide) => {
@@ -369,7 +377,7 @@ impl<'d> SheetContext<'d> {
             }
             _ => return Ok(None),
         };
-        let mut context = SheetContext::build(deck, own, part, layer, layout, master)?;
+        let mut context = SheetContext::build((deck, office), own, part, layer, layout, master)?;
         context.hidden_too = true;
         Ok(Some(context))
     }
@@ -377,7 +385,7 @@ impl<'d> SheetContext<'d> {
     /// `own` under `layout` and `master`, coloured by the master's theme under the master's
     /// colour map and the overrides of the layout and the sheet.
     fn build(
-        deck: &'d Deck,
+        (deck, office): (&'d Deck, &'d Arc<OfficeTables>),
         own: Own,
         part: &str,
         layer: Layer,
@@ -402,6 +410,7 @@ impl<'d> SheetContext<'d> {
         let colours = resolve::colour_context(theme.as_ref().map(|(t, _)| t.as_ref()), map, POWERPOINT);
         Ok(SheetContext {
             deck,
+            office,
             own,
             part: part.to_owned(),
             layer,
@@ -588,7 +597,7 @@ impl<'d> SheetContext<'d> {
                 let minor = self.theme.as_ref().map(|(t, _)| &t.fonts.minor);
                 let theme = self.theme.as_ref().map(|(_, part)| part.as_str());
                 let at = (size.extent_width, size.extent_height);
-                crate::diagram::made_drawing(package, part, frame, at, minor, theme, &self.colours)?
+                crate::diagram::made_drawing(package, part, frame, at, (minor, theme), &self.colours, self.office)?
             }
             Err(DrawingGap::NoDataModel) => return None,
         };
@@ -1020,11 +1029,16 @@ pub struct SlideContext<'d> {
 }
 
 impl<'d> SlideContext<'d> {
-    /// The context of slide `entry` of `deck`; `None` where its part reads as nothing.
+    /// The context of slide `entry` of `deck`; `None` where its part reads as nothing. A made
+    /// diagram's text is measured with `office`.
     ///
     /// # Errors
     /// The package's error for a part it cannot read.
-    pub fn new(deck: &'d Deck, entry: &'d SlideEntry) -> Result<Option<SlideContext<'d>>, SlidesError> {
+    pub fn new(
+        deck: &'d Deck,
+        office: &'d Arc<OfficeTables>,
+        entry: &'d SlideEntry,
+    ) -> Result<Option<SlideContext<'d>>, SlidesError> {
         let Some(slide) = deck.slide_part(&entry.part)? else {
             return Ok(None);
         };
@@ -1038,7 +1052,7 @@ impl<'d> SlideContext<'d> {
             None => None,
         };
         let own = Own::Slide(Arc::clone(&slide));
-        let sheet = SheetContext::build(deck, own, &entry.part, Layer::Slide, layout, master)?;
+        let sheet = SheetContext::build((deck, office), own, &entry.part, Layer::Slide, layout, master)?;
         Ok(Some(SlideContext { sheet, entry, slide }))
     }
 
@@ -1109,12 +1123,17 @@ impl<'d> SlideContext<'d> {
     }
 }
 
-/// Slide `entry` of `deck` resolved; `None` where its part reads as nothing.
+/// Slide `entry` of `deck` resolved; `None` where its part reads as nothing. A made
+/// diagram's text is measured with `office`.
 ///
 /// # Errors
 /// The package's error for a part it cannot read.
-pub fn resolve_slide(deck: &Deck, entry: &SlideEntry) -> Result<Option<ResolvedSlide>, SlidesError> {
-    Ok(SlideContext::new(deck, entry)?.map(|c| c.resolve()))
+pub fn resolve_slide(
+    deck: &Deck,
+    office: &Arc<OfficeTables>,
+    entry: &SlideEntry,
+) -> Result<Option<ResolvedSlide>, SlidesError> {
+    Ok(SlideContext::new(deck, office, entry)?.map(|c| c.resolve()))
 }
 
 /// The member at index `path` of `part`'s shape tree (a slide, layout, master or notes
@@ -1122,8 +1141,13 @@ pub fn resolve_slide(deck: &Deck, entry: &SlideEntry) -> Result<Option<ResolvedS
 ///
 /// # Errors
 /// The package's error for a part it cannot read.
-pub fn resolve_shape(deck: &Deck, part: &str, path: &[usize]) -> Result<Option<Element>, SlidesError> {
-    Ok(SheetContext::new(deck, part)?.and_then(|c| c.shape(path)))
+pub fn resolve_shape(
+    deck: &Deck,
+    office: &Arc<OfficeTables>,
+    part: &str,
+    path: &[usize],
+) -> Result<Option<Element>, SlidesError> {
+    Ok(SheetContext::new(deck, office, part)?.and_then(|c| c.shape(path)))
 }
 
 /// A placeholder's body with no run of text ("Click to add title").

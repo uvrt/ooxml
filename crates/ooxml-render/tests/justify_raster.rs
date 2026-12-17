@@ -12,6 +12,7 @@ use ooxml_drawingml::drawable::{
     BodyProperties, Colour, Paragraph, ParagraphProperties, RunProperties, TextBody, TextRun, Transform,
 };
 use ooxml_drawingml::layout::{lay_out, Justify, LineContent, Spread};
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_render::text::body::render_text_body;
 use ooxml_render::{DrawingRules, Painter, TableMeasurer, POWERPOINT};
 use ooxml_scene::markup::write_element;
@@ -80,8 +81,8 @@ fn glyphs(
     rules: DrawingRules,
     db: &usvg::fontdb::Database,
 ) -> (Vec<(f64, String)>, Vec<f64>) {
-    let measure = TableMeasurer::for_rules(&rules);
-    let mut painter = Painter::new(rules, &measure);
+    let measure = TableMeasurer::for_rules(&rules, repo_office_tables());
+    let mut painter = Painter::new(rules, &measure, repo_office_tables());
     let mut svg = String::from(r#"<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="600">"#);
     for element in render_text_body(text, frame, &mut painter, None, 0.0) {
         write_element(&mut svg, &element);
@@ -128,7 +129,7 @@ fn collect(group: &usvg::Group, out: &mut Vec<(f64, String)>, decorations: &mut 
 /// What each line's spread adds before each of its characters, in drawing order: nothing
 /// before the line's last tab; after it, `letter` a character passed and `space` more a space.
 fn expected(text: &TextBody, frame: &Transform) -> Vec<(f64, char)> {
-    let measure = TableMeasurer::for_rules(&POWERPOINT);
+    let measure = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
     let layout = lay_out(text, frame, POWERPOINT.layout(), &measure);
     let mut out = Vec::new();
     for line in &layout.columns[0].lines {

@@ -23,12 +23,14 @@ use ooxml_drawingml::drawable::{self, Paragraph, TextBody, TextRect, TextRun, Tr
 use ooxml_drawingml::layout::table::{row_heights, row_text_heights};
 use ooxml_drawingml::layout::{lay_out, LineContent, TextLayout};
 use ooxml_drawingml::source::{Geometry, GeometrySpec};
+use ooxml_fonts::OfficeTables;
 use ooxml_render::element::{folded, group_scale, is_uniform};
 use ooxml_render::geometry::TextGeometry;
 use ooxml_render::text::text_frame_at;
 use ooxml_render::{DrawingRules, POWERPOINT};
 use ooxml_slides::{Deck, SlideEntry};
 use ooxml_text::DrawingMeasure;
+use std::sync::Arc;
 
 /// The image types a picture bullet is drawn from (0.3.10's `SUPPORTED_IMAGE_MIME_TYPES`).
 const PICTURE_TYPES: [&str; 8] = [
@@ -58,6 +60,8 @@ pub struct Fitting<'a> {
     pub language: Option<&'a str>,
     /// The measure.
     pub measure: &'a dyn DrawingMeasure,
+    /// The Office tables a chart's or a metafile's text is measured with (the font bundle's).
+    pub office: &'a Arc<OfficeTables>,
     /// Where the bodies it lays out are kept across the deck's versions (`None`: each laid
     /// out every time).
     pub kept: Option<KeptLayouts<'a>>,
@@ -124,7 +128,13 @@ impl<'a> SheetParts<'a> {
 impl<'a> Fitting<'a> {
     /// The fitting of slide `entry` of `deck` (its number from its position and
     /// `firstSlideNum`).
-    pub fn new(deck: &'a Deck, entry: &'a SlideEntry, now: Clock, measure: &'a dyn DrawingMeasure) -> Self {
+    pub fn new(
+        deck: &'a Deck,
+        entry: &'a SlideEntry,
+        now: Clock,
+        measure: &'a dyn DrawingMeasure,
+        office: &'a Arc<OfficeTables>,
+    ) -> Self {
         let position = deck.slides().iter().position(|e| e.id == entry.id).unwrap_or(0);
         Fitting {
             deck,
@@ -133,6 +143,7 @@ impl<'a> Fitting<'a> {
             now,
             language: None,
             measure,
+            office,
             kept: None,
         }
     }
@@ -153,6 +164,7 @@ impl<'a> Fitting<'a> {
         template: &'a ResolvedTemplate,
         now: Clock,
         measure: &'a dyn DrawingMeasure,
+        office: &'a Arc<OfficeTables>,
     ) -> Self {
         Fitting {
             deck,
@@ -161,6 +173,7 @@ impl<'a> Fitting<'a> {
             now,
             language: None,
             measure,
+            office,
             kept: None,
         }
     }

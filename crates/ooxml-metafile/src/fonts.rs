@@ -4,11 +4,12 @@
 //! -- answered from the fonts layer's measured Office tables (`ooxml-fonts`' `office` and
 //! `css`) and the text engine's table measure (`ooxml-text`'s `table`), adapted here.
 //!
-//! Must not: hold anything but the font mapping.
+//! Must not: hold anything but the font mapping and the Office tables.
 
-use ooxml_fonts::{font_family_value, office_metrics_for, FontMapping, OfficeFace};
+use ooxml_fonts::{font_family_value, FontMapping, OfficeFace, OfficeTables};
 use ooxml_scene::{Decoration, Font};
 use ooxml_text::{measure_width, MeasuredFace, Style};
+use std::sync::Arc;
 
 /// Arial's ascent and descent (1854 and 434 of 2048), for a face with no measured table.
 const ARIAL: (f64, f64) = (1854.0 / 2048.0, 434.0 / 2048.0);
@@ -28,11 +29,12 @@ pub(crate) struct FontStyle {
 #[derive(Debug, Clone)]
 pub(crate) struct Faces {
     mapping: FontMapping,
+    office: Arc<OfficeTables>,
 }
 
 impl Faces {
-    pub fn new(mapping: FontMapping) -> Faces {
-        Faces { mapping }
+    pub fn new(mapping: FontMapping, office: Arc<OfficeTables>) -> Faces {
+        Faces { mapping, office }
     }
 
     /// A text run's font: `face` (Arial when empty) at `size`, the generic family the
@@ -63,16 +65,16 @@ impl Faces {
         }
     }
 
-    fn table(face: &str) -> Option<&'static OfficeFace> {
+    fn table(&self, face: &str) -> Option<&OfficeFace> {
         if face.is_empty() {
             return None;
         }
-        office_metrics_for(face).filter(|t| t.units_per_em != 0)
+        self.office.metrics_for(face).filter(|t| t.units_per_em != 0)
     }
 
     /// Ascent and descent as fractions of the em: the face's measured table, else Arial's.
     pub fn vertical_metrics(&self, face: &str) -> (f64, f64) {
-        Self::table(face).map_or(ARIAL, |t| {
+        self.table(face).map_or(ARIAL, |t| {
             let upm = f64::from(t.units_per_em);
             (f64::from(t.ascender) / upm, f64::from(t.descender).abs() / upm)
         })
@@ -81,7 +83,8 @@ impl Faces {
     /// Ascent, descent and line gap as fractions of the em.
     pub fn line_metrics(&self, face: &str) -> (f64, f64, f64) {
         let (ascent, descent) = self.vertical_metrics(face);
-        let gap = Self::table(face)
+        let gap = self
+            .table(face)
             .and_then(|t| t.line_gap.map(|g| f64::from(g) / f64::from(t.units_per_em)))
             .unwrap_or(ARIAL_GAP);
         (ascent, descent, gap)
@@ -89,7 +92,7 @@ impl Faces {
 
     /// The width of `text` at `size_pt` points in `family`, pixels.
     pub fn width(&self, text: &str, size_pt: f64, bold: bool, family: &str) -> f64 {
-        let face = office_metrics_for(family).map(Table);
+        let face = self.office.metrics_for(family).map(Table);
         measure_width(text, size_pt, bold, face.as_ref())
     }
 }
@@ -106,9 +109,9 @@ fn generic(pitch_family: u8) -> &'static str {
 }
 
 /// A measured Office table as the text engine's port.
-struct Table(&'static OfficeFace);
+struct Table<'t>(&'t OfficeFace);
 
-impl MeasuredFace for Table {
+impl MeasuredFace for Table<'_> {
     fn units_per_em(&self) -> u32 {
         self.0.units_per_em
     }

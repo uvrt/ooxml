@@ -11,19 +11,23 @@ use super::colours::{Said, WordColours};
 use super::write::attrs_text;
 use ooxml_drawingml::drawable::Fill;
 use ooxml_drawingml::read::fill as read_fill;
+use ooxml_fonts::OfficeTables;
 use ooxml_render::fill::{fill_attrs, outline_attrs};
 use ooxml_render::Painter;
 use ooxml_schema::a;
 use ooxml_word_layout::paint::svg::PageDefs;
 use ooxml_word_layout::paint::TextEffects;
+use std::sync::Arc;
 
 /// The paint of glyphs in `bounds` with `effects`, `colour` their own colour where the
-/// effects state no fill: attributes as written, resources added to `defs`.
+/// effects state no fill: attributes as written, resources added to `defs`, measured with
+/// `office`.
 pub fn paint(
     colours: &WordColours<'_>,
     effects: &TextEffects,
     (bounds, colour): ((f64, f64, f64, f64), Option<&str>),
     defs: &mut PageDefs,
+    office: &Arc<OfficeTables>,
 ) -> String {
     let mut said = Said::new();
     let fill = effects
@@ -37,8 +41,8 @@ pub fn paint(
         .as_ref()
         .and_then(|e| read_fill::line(Some(a::Ln::new(&e.element))))
         .and_then(|o| colours.outline(Some(&o), None, &mut said));
-    let measurer = ooxml_render::table_measurer(&ooxml_render::WORD);
-    let mut painter = Painter::new(ooxml_render::WORD, &measurer);
+    let measurer = ooxml_render::table_measurer(&ooxml_render::WORD, Arc::clone(office));
+    let mut painter = Painter::new(ooxml_render::WORD, &measurer, Arc::clone(office));
     painter.dpi = super::shapes::DPI;
     painter.scope_ids(defs.scope());
     painter.resume_ids(defs.ids);

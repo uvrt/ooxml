@@ -12,6 +12,7 @@ use crate::args::FollowSample;
 use crate::call::{DeckCall, DeckOthers};
 use crate::checks::Measuring;
 use crate::like_shapes::top_shapes;
+use ooxml_fonts::testing::repo_office;
 use ooxml_opc::{Limits, Package};
 use ooxml_slides::matching::{match_shapes, SlideShape};
 use ooxml_slides::Deck;
@@ -49,7 +50,7 @@ fn deck(name: &str) -> Deck {
 
 fn shapes_of(deck: &Deck, id: u64) -> Vec<SlideShape> {
     let entry = deck.slides().iter().find(|s| u64::from(s.id) == id).unwrap();
-    top_shapes(deck, &entry.part).unwrap()
+    top_shapes(deck, repo_office(), &entry.part).unwrap()
 }
 
 #[test]
@@ -91,6 +92,7 @@ fn sample<'d>(here: &'d Deck, other: Option<&'d Deck>, id: u64) -> Sample<'d> {
         deck,
         entry: deck.slides().iter().find(|s| u64::from(s.id) == id).unwrap(),
         here: other.is_none(),
+        office: repo_office(),
     }
 }
 
@@ -143,6 +145,7 @@ fn a_sample_and_its_copies_are_named_in_the_forms_0_1_takes() {
                 deck: &run,
                 entry,
                 here: true,
+                office: repo_office(),
             };
             let chosen = copies(&run, given.as_deref(), &sample, &mut warnings)?;
             Ok((
@@ -218,7 +221,7 @@ fn new_overflows_are_reported_as_0_1_reports_them() {
         let name = case["case"].as_str().unwrap();
         let before = deck(&format!("{name}-before"));
         let after = deck(&format!("{name}-after"));
-        let measuring = Measuring::at(Clock::from_unix(0));
+        let measuring = Measuring::at(Clock::from_unix(0), repo_office());
         for id in case["slides"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap()) {
             let entry = |deck: &Deck| deck.slides().iter().find(|s| u64::from(s.id) == id).cloned().unwrap();
             let old = slide_problems(&before, &entry(&before), measuring);

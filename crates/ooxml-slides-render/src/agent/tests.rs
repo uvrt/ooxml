@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::fonts::SlideFonts;
+use ooxml_fonts::testing::repo_office;
 use ooxml_opc::{Limits, Package};
 use ooxml_slides_layout::fields::Clock;
 use std::sync::Arc;
@@ -16,17 +17,25 @@ const DECK: &[u8] = include_bytes!(
 
 fn views() -> Vec<String> {
     let deck = Deck::read(Package::open(Arc::from(DECK), &Limits::default()).unwrap()).unwrap();
-    let fonts = SlideFonts::of_deck(&deck);
+    let fonts = SlideFonts::of_deck(&deck, repo_office());
     deck.slides()
         .iter()
         .map(|entry| {
-            let fitting = Fitting::new(&deck, entry, Clock::from_unix(1_769_850_000), &fonts.measure);
+            let fitting = Fitting::new(
+                &deck,
+                entry,
+                Clock::from_unix(1_769_850_000),
+                &fonts.measure,
+                repo_office(),
+            );
             let address = pptx2svg_address(entry.id);
             let view = AgentView {
                 attribute: "data-pptx-id",
                 address: &address,
             };
-            let slide = ooxml_slides_layout::resolve_slide(&deck, entry).unwrap().unwrap();
+            let slide = ooxml_slides_layout::resolve_slide(&deck, repo_office(), entry)
+                .unwrap()
+                .unwrap();
             agent_slide(&deck, entry, &slide, &fitting, &view).unwrap()
         })
         .collect()
@@ -78,7 +87,7 @@ fn each_slide_is_written_as_pptx2svg_wrote_it() {
 #[test]
 fn the_agent_view_does_not_position_glyphs() {
     let deck = Deck::read(Package::open(Arc::from(DECK), &Limits::default()).unwrap()).unwrap();
-    let fonts = SlideFonts::of_deck(&deck);
+    let fonts = SlideFonts::of_deck(&deck, repo_office());
     let options = crate::RenderOptions::at(Clock::from_unix(1_769_850_000));
     let drawn = crate::render_slide(&deck, &deck.slides()[0], &fonts, &options)
         .unwrap()

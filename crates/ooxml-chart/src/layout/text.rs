@@ -13,13 +13,14 @@ use super::consts::{
 use ooxml_base::pystr::{py_space, py_split, py_strip};
 use ooxml_base::Style;
 use ooxml_drawingml::drawable::Colour;
-use ooxml_fonts::office::{office_metrics_for, OfficeFace};
 use ooxml_fonts::substitutes::substitution_for;
+use ooxml_fonts::{OfficeFace, OfficeTables};
 use ooxml_text::script::is_cjk;
+use std::sync::Arc;
 
 /// The measured table a family is measured with (`fontmap.metrics_for`).
-fn metrics_for(family: Option<&str>) -> Option<&'static OfficeFace> {
-    family.and_then(office_metrics_for)
+fn metrics_for<'t>(office: &'t OfficeTables, family: Option<&str>) -> Option<&'t OfficeFace> {
+    family.and_then(|f| office.metrics_for(f))
 }
 
 /// The vertical metrics of one face at one size, points.
@@ -57,9 +58,9 @@ impl FontBox {
     }
 }
 
-/// A face's box at `size`: its table's metrics, or the fallback ratios.
-pub fn font_box(family: Option<&str>, size: f64) -> FontBox {
-    let Some(metrics) = metrics_for(family) else {
+/// A face's box at `size`: its table's metrics (`office`'s), or the fallback ratios.
+pub fn font_box(office: &OfficeTables, family: Option<&str>, size: f64) -> FontBox {
+    let Some(metrics) = metrics_for(office, family) else {
         return FontBox {
             size,
             ascent: FALLBACK_ASCENT * size,
@@ -89,6 +90,8 @@ pub struct ChartFont {
     pub box_ea: Option<FontBox>,
     /// The colour its text cascade states, if any.
     pub colour: Option<Colour>,
+    /// The Office tables its advances are read from.
+    pub office: Arc<OfficeTables>,
 }
 
 impl ChartFont {
@@ -99,7 +102,13 @@ impl ChartFont {
 
     /// `text`'s advance, points.
     pub fn width(&self, text: &str) -> f64 {
-        text_width(text, self.family.as_deref(), self.box_.size, self.family_ea.as_deref())
+        text_width(
+            &self.office,
+            text,
+            self.family.as_deref(),
+            self.box_.size,
+            self.family_ea.as_deref(),
+        )
     }
 
     /// The line box of the face that draws `texts`: the East Asian one where any is.
@@ -114,10 +123,13 @@ impl ChartFont {
 }
 
 /// One line's advance, points: each character's upright advance from its face's table (the
-/// East Asian face's for an East Asian character), half an em without a table.
-pub fn text_width(text: &str, family: Option<&str>, size: f64, family_ea: Option<&str>) -> f64 {
-    let metrics = metrics_for(family);
-    let ea_metrics = family_ea.filter(|f| !f.is_empty()).and_then(|f| metrics_for(Some(f)));
+/// East Asian face's for an East Asian character), half an em without a table; the tables
+/// `office`'s.
+pub fn text_width(office: &OfficeTables, text: &str, family: Option<&str>, size: f64, family_ea: Option<&str>) -> f64 {
+    let metrics = metrics_for(office, family);
+    let ea_metrics = family_ea
+        .filter(|f| !f.is_empty())
+        .and_then(|f| metrics_for(office, Some(f)));
     if metrics.is_none() && ea_metrics.is_none() {
         #[allow(clippy::cast_precision_loss)]
         let count = text.chars().count() as f64;

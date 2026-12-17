@@ -126,7 +126,7 @@ impl Mover<'_> {
         if dx == 0 && dy == 0 {
             return Ok(false);
         }
-        let inherited = inherited_frame(working.deck(), &shape.part, &shape.local);
+        let inherited = inherited_frame(working.deck(), working.office(), &shape.part, &shape.local);
         move_by(working, shape, &placement, (dx, dy), &inherited)?;
         Ok(true)
     }
@@ -168,7 +168,7 @@ impl Mover<'_> {
         }
         let (width, height) = if turn == 90.0 { (height, width) } else { (width, height) };
         let (sx, sy) = crate::shapes::frames::parent_scale(&placement);
-        let inherited = inherited_frame(working.deck(), &shape.part, &shape.local);
+        let inherited = inherited_frame(working.deck(), working.office(), &shape.part, &shape.local);
         sized(
             working,
             shape,

@@ -4,6 +4,7 @@
 //! and click link read and set.
 
 use crate::common::{call, session};
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_opc::{Limits, Package};
 use ooxml_session::{DocId, DocKind, Format, NewDocument, Session};
 use ooxml_session_slides::SlidesFormat;
@@ -27,7 +28,9 @@ fn new_deck(s: &Session) -> DocId {
         locale: None,
         retry: &retry,
     };
-    let bytes = SlidesFormat::default().new_document(&made, &s.open_env()).unwrap();
+    let bytes = SlidesFormat::new(repo_office_tables())
+        .new_document(&made, &s.open_env())
+        .unwrap();
     s.open(Arc::from(bytes), DocKind::Pptx, "new.pptx").unwrap()
 }
 

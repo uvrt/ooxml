@@ -20,18 +20,20 @@ use crate::text::Found;
 use ooxml_drawingml::shape_props::Transform;
 use ooxml_drawingml::table_grid::{rescale, Axis};
 use ooxml_drawingml::transform::{set_extent, set_offset};
+use ooxml_fonts::OfficeTables;
 use ooxml_slides::Deck;
 use ooxml_slides_layout::resolve::geometry::Placement;
 use ooxml_slides_layout::SheetContext;
 use ooxml_tools::ToolError;
+use std::sync::Arc;
 
 /// Where its internal errors say they came from.
 const WHERE: &str = "tools-slides:moving";
 
 /// Where the shape `found` of `deck` is placed; `None` where the deck has it not.
-pub(crate) fn placement(deck: &Deck, found: &Found) -> Option<Placement> {
+pub(crate) fn placement(deck: &Deck, office: &Arc<OfficeTables>, found: &Found) -> Option<Placement> {
     let path = deck.shape_index(&found.part).ok()?.find(&found.local)?.path.clone();
-    SheetContext::new(deck, &found.part).ok()??.placement(&path)
+    SheetContext::new(deck, office, &found.part).ok()??.placement(&path)
 }
 
 /// The shape's index path, as the edit has left its part.
@@ -59,7 +61,7 @@ pub(crate) fn drawn_box(
     measuring: Measuring<'_>,
 ) -> Result<Option<(Frame, Placement)>, ToolError> {
     let deck = working.deck_now()?;
-    let Some(placement) = placement(&deck, found) else {
+    let Some(placement) = placement(&deck, working.office(), found) else {
         return Ok(None);
     };
     let Some(path) = deck

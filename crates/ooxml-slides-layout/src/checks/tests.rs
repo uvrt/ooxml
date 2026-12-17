@@ -17,10 +17,20 @@ fn deck() -> Deck {
 
 fn report(deck: &Deck, at: usize) -> (SlideReport, Vec<EmptyPlaceholder>) {
     let entry = &deck.slides()[at];
-    let measure = deck_measure(deck, None);
-    let fitting = Fitting::new(deck, entry, Clock::from_unix(0), &measure);
-    let slide = resolve_slide(deck, entry).unwrap().unwrap();
-    let sheet = SheetContext::new(deck, &entry.part).unwrap().unwrap();
+    let measure = deck_measure(deck, ooxml_fonts::testing::repo_office(), None);
+    let fitting = Fitting::new(
+        deck,
+        entry,
+        Clock::from_unix(0),
+        &measure,
+        ooxml_fonts::testing::repo_office(),
+    );
+    let slide = resolve_slide(deck, ooxml_fonts::testing::repo_office(), entry)
+        .unwrap()
+        .unwrap();
+    let sheet = SheetContext::new(deck, ooxml_fonts::testing::repo_office(), &entry.part)
+        .unwrap()
+        .unwrap();
     let (w, h) = deck.size();
     (
         slide_report(&fitting, &slide, &sheet, (w as f64, h as f64)),

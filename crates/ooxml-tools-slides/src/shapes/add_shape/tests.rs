@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use super::*;
+use ooxml_fonts::testing::{repo_office, repo_office_tables};
 use ooxml_opc::{Limits, Package};
 use ooxml_slides::{Deck, SeenIds};
 use ooxml_tools::ToolArgs;
@@ -29,13 +30,13 @@ fn run_on(arguments: Value, part: &str) -> Result<(Value, String), ToolError> {
     let package = package();
     let deck = Deck::read(package.clone()).unwrap();
     let (args, _) = AddShape::accept(arguments, Some("pptx")).unwrap();
-    let mut working = Working::new(deck, SeenIds::opened(package));
+    let mut working = Working::new(deck, SeenIds::opened(package), repo_office_tables());
     let edit = AddShapeEdit {
         slide: &args.slide,
         items: &args.items,
         written: &[],
         language: "en-US",
-        measuring: crate::checks::Measuring::at(crate::call::clock_at("2026-01-05T09:00:00Z")),
+        measuring: crate::checks::Measuring::at(crate::call::clock_at("2026-01-05T09:00:00Z"), repo_office()),
     };
     let out = edit.prepare(&mut working)?;
     let trees = working.finish().unwrap().trees();
@@ -147,13 +148,13 @@ fn fitted(arguments: &Value) -> Result<(Value, String), ToolError> {
     let package = package();
     let deck = Deck::read(package.clone()).unwrap();
     let (args, _) = AddShape::accept(arguments.clone(), Some("pptx")).unwrap();
-    let mut working = Working::new(deck, SeenIds::opened(package));
+    let mut working = Working::new(deck, SeenIds::opened(package), repo_office_tables());
     let edit = AddShapeEdit {
         slide: &args.slide,
         items: &args.items,
         written: &[],
         language: "en-US",
-        measuring: crate::checks::Measuring::at(crate::call::clock_at("2026-01-05T09:00:00Z")),
+        measuring: crate::checks::Measuring::at(crate::call::clock_at("2026-01-05T09:00:00Z"), repo_office()),
     };
     let out = edit.prepare(&mut working)?;
     let trees = working.finish().unwrap().trees();

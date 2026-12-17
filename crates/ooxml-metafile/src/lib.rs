@@ -34,7 +34,9 @@ mod wmf;
 pub use error::ReadError;
 pub use ooxml_base::MetafileLimits;
 pub use ooxml_fonts::FontMapping;
+use ooxml_fonts::OfficeTables;
 use ooxml_scene::Scene;
+use std::sync::Arc;
 
 use fonts::Faces;
 
@@ -45,13 +47,18 @@ pub struct Options {
     pub font_mapping: FontMapping,
     /// The caps on the work it may ask for.
     pub limits: MetafileLimits,
+    /// The Office tables its text is measured with (the font bundle's).
+    pub office: Arc<OfficeTables>,
 }
 
-impl Default for Options {
-    fn default() -> Self {
+impl Options {
+    /// Office's font mapping and the default caps, text measured with `office`.
+    #[must_use]
+    pub fn new(office: Arc<OfficeTables>) -> Options {
         Options {
             font_mapping: FontMapping::office_default(),
             limits: MetafileLimits::default(),
+            office,
         }
     }
 }
@@ -122,7 +129,7 @@ impl Drawing {
 
 /// Draws EMF or WMF bytes, or `None` when they are neither (or cannot be read at all).
 pub fn draw(data: &[u8], options: &Options) -> Option<Drawing> {
-    let faces = Faces::new(options.font_mapping.clone());
+    let faces = Faces::new(options.font_mapping.clone(), Arc::clone(&options.office));
     draw_nested(data, &faces, options.limits, 0)
 }
 

@@ -11,11 +11,19 @@ fuzz_target!(|data: &[u8]| {
     let scanned = scan(data, &limits, |reader| {
         match reader.next()? {
             Some(Token::Start(_)) => {}
-            _ => return Err(XmlError::Syntax { offset: 0, message: "no root start" }),
+            _ => {
+                return Err(XmlError::Syntax {
+                    offset: 0,
+                    message: "no root start",
+                })
+            }
         }
         let root = reader.element()?;
         if reader.next()?.is_some() {
-            return Err(XmlError::Syntax { offset: 0, message: "tokens after the root" });
+            return Err(XmlError::Syntax {
+                offset: 0,
+                message: "tokens after the root",
+            });
         }
         Ok(root)
     });

@@ -38,6 +38,7 @@ use crate::manage::WORKSHEET_ORDER;
 use crate::widths::{default_face, digit_width};
 use crate::{column_letters, Cell, SheetsError, Workbook, SML_NS};
 use grid::{Grid, NOTE_HEIGHT, NOTE_WIDTH};
+use ooxml_fonts::OfficeTables;
 use ooxml_opc::release::release;
 use ooxml_opc::write::{unused_name, with_declared, with_override, with_relationship};
 use ooxml_opc::Package;
@@ -137,8 +138,8 @@ fn shape_missing(
     out: &Package,
     part: &str,
     notes: &mut Notes,
-    writes: &[NoteWrite],
-    outcomes: &[(Cell, NoteOutcome)],
+    (writes, outcomes): (&[NoteWrite], &[(Cell, NoteOutcome)]),
+    office: &OfficeTables,
 ) -> Result<Vec<Cell>, NotesError> {
     let mut shaped = Vec::new();
     if notes.vml.is_none() {
@@ -150,7 +151,7 @@ fn shape_missing(
     if missing.is_empty() {
         return Ok(shaped);
     }
-    let digit = digit_width(&default_face(styles_root(book)?.as_deref()));
+    let digit = digit_width(office, &default_face(styles_root(book)?.as_deref()));
     let tree = out.tree(part)?.ok_or_else(|| SheetsError::NoSheet(part.to_owned()))?;
     let grid = Grid::of(tree.root(), digit);
     let blocks_elsewhere = claimed_blocks(out, notes.vml_part.as_deref())?;
@@ -177,6 +178,7 @@ pub fn with_notes(
     package: &Package,
     sheet: &SheetEntry,
     writes: &[NoteWrite],
+    office: &OfficeTables,
 ) -> Result<NotesWritten, NotesError> {
     let part = sheet
         .part
@@ -243,7 +245,7 @@ pub fn with_notes(
             NoteOutcome::Unchanged | NoteOutcome::Absent => {}
         }
     }
-    let shaped = shape_missing(book, &out, &part, &mut notes, writes, &outcomes)?;
+    let shaped = shape_missing(book, &out, &part, &mut notes, (writes, &outcomes), office)?;
     read.extend(notes.read_parts());
     out = notes.write(out, &part)?;
     read.sort();
