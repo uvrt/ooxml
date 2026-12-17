@@ -15,6 +15,7 @@ use crate::locale::{data_locale_of, locale_of};
 use crate::pages::PyPageSetup;
 use crate::version::PyVersion;
 use ooxml_base::context::Timestamp;
+use ooxml_fonts::{BundleError, FontBundle};
 use ooxml_host::{CallAs, DeckFontCache, DeckFontDirs, Host, HostBuilder, HostSession, HostSettings, Opening};
 use ooxml_session::blobs::LimitError;
 use ooxml_session::numbers::NumberRules;
@@ -26,6 +27,7 @@ use ooxml_session_word::WordFormat;
 use ooxml_store::StoreConfig;
 use ooxml_tools::compact;
 use ooxml_tools::roles::RoleSet;
+use ooxml_word_pages::DiskFonts;
 use pyo3::exceptions::{PyKeyError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict};
@@ -118,10 +120,22 @@ pub(crate) fn find_font_bundle(py: Python<'_>) -> Option<PathBuf> {
     FONT_BUNDLE.get_or_init(|| bundle).clone()
 }
 
-/// The font bundle's folder ([`find_font_bundle`]): what every host draws decks with after
-/// the application's folders.
-fn font_bundle() -> Option<PathBuf> {
-    FONT_BUNDLE.get().cloned().flatten()
+/// The font bundle ([`find_font_bundle`]'s folder), opened: every file the one this build is
+/// pinned to, checked once per process. What every host draws decks with after the
+/// application's folders.
+///
+/// # Errors
+/// `ValueError` saying the bundle is missing or differs, and the ooxml-fonts to install.
+fn font_bundle(py: Python<'_>) -> PyResult<FontBundle> {
+    static OPENED: OnceLock<Result<FontBundle, BundleError>> = OnceLock::new();
+    let folder = FONT_BUNDLE.get().cloned().flatten();
+    let opened = py.detach(|| {
+        OPENED.get_or_init(|| match folder {
+            Some(folder) => FontBundle::open(&DiskFonts, &folder.to_string_lossy()),
+            None => Err(BundleError::missing(None)),
+        })
+    });
+    opened.clone().map_err(|e| PyValueError::new_err(e.to_string()))
 }
 
 /// The module's deck font cache: every host of the process (one per toolbox and set of
@@ -211,7 +225,8 @@ impl PyHost {
     /// formats of `asset_kinds` (`None`: every format); pptx-agent's `min_text_size` for decks
     /// (`deck_min_text_size`, JSON text: points, or points by kind of deck text) and the
     /// application's font folders, which a deck's text is measured with and its pictures drawn
-    /// with ahead of the font bundle (`deck_font_dirs`; `None`: none); xlsx-agent's
+    /// with ahead of the font bundle (`deck_font_dirs`; `None`: none; the bundle is required:
+    /// ooxml-fonts at the version this build is pinned to); xlsx-agent's
     /// `format(...)` settings for workbooks (`workbook`, JSON text: `grouping`, `local_dates`
     /// and `tables`, checked for their form: a refusal's `ValueError` arguments are its
     /// message, code, path and valid options). `kinds`: the
@@ -220,7 +235,8 @@ impl PyHost {
     /// their names are the toolbox's.
     ///
     /// # Errors
-    /// `ValueError` for a setting the host cannot take.
+    /// `ValueError` for a setting the host cannot take, or where the font bundle is missing or
+    /// is not the ooxml-fonts release this build is pinned to.
     #[new]
     #[pyo3(signature = (
         settings = None,
@@ -302,7 +318,7 @@ impl PyHost {
             .deck_fonts(
                 DeckFontDirs {
                     own: deck_font_dirs.unwrap_or_default(),
-                    bundle: font_bundle(),
+                    bundle: font_bundle(py)?,
                 },
                 deck_font_cache(),
             );

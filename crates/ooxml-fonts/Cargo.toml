@@ -12,6 +12,7 @@ flate2.workspace = true
 ooxml-base.workspace = true
 ooxml-xml.workspace = true
 read-fonts.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
 
 [lints]

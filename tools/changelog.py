@@ -44,7 +44,10 @@ the last release with neither, and drops the markers without writing them anywhe
         to pyproject.toml (ooxml-core: its crate's Cargo.toml and the Cargo.lock files),
         and ``__version__``.  The floors (set_floors): a released package's dependencies on
         the other packages here (``name>=x``) rise to those packages' versions in this
-        release, the versions CI tested it with.
+        release, the versions CI tested it with; an exact pin (``name==x``: ooxml-core's on
+        ooxml-fonts, whose files it is pinned to) is set to the version, and a release that
+        raises a pinned package without its pinner is refused.  PINNED_FILES' version lines
+        (ooxml-fonts' bundle pin) are written with their package's version.
 
         Each release section is ``## <version> -- <TAG>``, the fragments by kind (KINDS'
         order, a ``### <Kind>`` heading each), then by name; a version whose section is
@@ -93,6 +96,11 @@ RELEASE_BRANCH = "release/"
 #: The Cargo.lock files a crate's version is written to (ooxml-core's, by set_version).
 LOCKS = [ROOT / "Cargo.lock", ROOT / "fuzz" / "Cargo.lock"]
 VERSION = re.compile(r"\d+(?:\.\d+)+")
+#: Files outside a package that carry its version, by package name: rewritten by the release
+#: with the package's (their ``version<TAB>x`` line).  ooxml-fonts' pin, which ooxml-core
+#: compiles in (crates/ooxml-fonts/data/bundle-pin.tsv, its bundle_pin.py) and checks the
+#: installed bundle against.
+PINNED_FILES = {"ooxml-fonts": [ROOT / "crates" / "ooxml-fonts" / "data" / "bundle-pin.tsv"]}
 #: What a ``removed`` fragment says to use instead (tools/release_notes.py quotes it).
 INSTEAD = "Instead:"
 
@@ -388,19 +396,39 @@ def set_version(folder: Path, version: str, locks: list[Path]) -> None:
 
 def set_floors(folder: Path, versions: dict[str, str]) -> None:
     """Raises the package's floors on the packages ``versions`` names (``name>=x`` in
-    pyproject.toml, extras kept) to their versions there; never lowers one."""
+    pyproject.toml, extras kept) to their versions there; never lowers one.  An exact pin
+    (``name==x``) is set to the version."""
     path = folder / "pyproject.toml"
 
     def floor(match: re.Match[str]) -> str:
-        name, extras, old = match.group(1), match.group(2) or "", match.group(3)
+        name, extras, op, old = match.group(1), match.group(2) or "", match.group(3), match.group(4)
         new = versions.get(name)
+        if op == "==":
+            return f'"{name}{extras}=={new or old}'
         return f'"{name}{extras}>={new if new and _key(new) > _key(old) else old}'
 
     names = "|".join(re.escape(name) for name in sorted(versions, key=len, reverse=True))
     if names:
         text = path.read_text(encoding="utf-8")
-        path.write_text(re.sub(r'"(' + names + r')(\[[^\]]*\])?>=(' + VERSION.pattern + r')(?=[",;\s])', floor, text),
-                        encoding="utf-8")
+        path.write_text(re.sub(r'"(' + names + r')(\[[^\]]*\])?(>=|==)(' + VERSION.pattern + r')(?=[",;\s])', floor,
+                               text), encoding="utf-8")
+
+
+def exact_pins(folder: Path) -> dict[str, str]:
+    """The package's exact pins on other packages (``name==x`` in pyproject.toml), by name."""
+    text = (folder / "pyproject.toml").read_text(encoding="utf-8")
+    return {m.group(1): m.group(2) for m in re.finditer(r'"([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?==('
+                                                        + VERSION.pattern + r')(?=[",;\s])', text)}
+
+
+def set_pinned_files(files: list[Path], version: str) -> None:
+    """Writes ``version`` to each of ``files``' ``version<TAB>x`` line (PINNED_FILES)."""
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        new, count = re.subn(r"^version\t\S+$", f"version\t{version}", text, flags=re.M)
+        if count != 1:
+            raise ValueError(f"{path}: no version line to set")
+        path.write_text(new, encoding="utf-8")
 
 
 def section(found: list[Fragment]) -> list[str]:
@@ -454,14 +482,18 @@ def assemble(folder: Path, tag: str) -> list[Path]:
 
 
 def release(tag: str, folders: list[Path], bases: dict[str, str] | None = None,
-            locks: list[Path] | None = None, changed: list[str] | None = None) -> list[Path]:
+            locks: list[Path] | None = None, changed: list[str] | None = None,
+            pinned_files: dict[str, list[Path]] | None = None) -> list[Path]:
     """Sets the version of every package with fragments (release_versions, from ``bases``)
     and its floors on the others (set_floors), writes its fragments into its CHANGELOG.md
     and deletes them and the NONE markers; returns the files so deleted.  Nothing is written
     when any package's fragments are wrong, or when ``changed`` (the paths changed since the
     last release) changes a package's shipped files and it has neither a fragment nor a
-    marker (unreleased).  ``locks``: the Cargo.lock files a crate's version is in (default:
-    the repository's)."""
+    marker (unreleased), or when a package pins another exactly (``name==x``) and only the
+    other is released (its pin, and what it compiled in, would name the old one).  ``locks``:
+    the Cargo.lock files a crate's version is in (default: the repository's);
+    ``pinned_files``: the files outside a package carrying its version (default:
+    PINNED_FILES), rewritten with it."""
     for folder in folders:
         wrong = problems(folder) if retired(folder) else fragments(folder)[1]
         if wrong:
@@ -472,9 +504,19 @@ def release(tag: str, folders: list[Path], bases: dict[str, str] | None = None,
                          f"in {CHANGES}/: add <topic>.<kind>.md saying what changed, or <topic>.{NONE}.md "
                          f"saying why no release is needed")
     raised = release_versions(folders, bases)
+    rising = {project_name(folder): new for folder, (now, new) in raised.items() if new != now}
+    for folder in folders:
+        if folder in raised or retired(folder):
+            continue
+        for name, old in exact_pins(folder).items():
+            if name in rising:
+                raise ValueError(f"{folder.name} pins {name}=={old}, which this release raises to {rising[name]}: "
+                                 f"add a fragment to {folder.name} in {CHANGES}/ so it is released with the new pin")
+    files = PINNED_FILES if pinned_files is None else pinned_files
     for folder, (now, new) in raised.items():
         if new != now:
             set_version(folder, new, LOCKS if locks is None else locks)
+            set_pinned_files(files.get(project_name(folder), []), new)
     current = {project_name(folder): project_version(folder) for folder in folders}
     for folder in raised:
         set_floors(folder, {name: v for name, v in current.items() if v and name != project_name(folder)})

@@ -7,7 +7,7 @@
 //! [`crate::HostBuilder`]), or hold a set a host still uses alive past its bound (dropping one
 //! only stops the cache keeping it: the hosts holding it keep theirs).
 
-use ooxml_fonts::FolderTables;
+use ooxml_fonts::{FolderTables, FontBundle};
 use ooxml_slides_render::SlideRaster;
 use ooxml_word_pages::DiskFonts;
 use std::path::PathBuf;
@@ -21,21 +21,22 @@ use std::sync::{Arc, Mutex, PoisonError};
 pub const DECK_FONT_CACHE_BYTES: usize = 128 << 20;
 
 /// The folders a host's decks draw and measure with: the application's own (`deck_font_dirs`:
-/// `font_dirs`, else `OOXML_FONT_DIRS`), and the font bundle's (`None`: none, and the system's
-/// fonts follow the application's).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+/// `font_dirs`, else `OOXML_FONT_DIRS`), and the font bundle, required and opened already
+/// (its files the ones this build is pinned to: [`FontBundle::open`]). No system font is drawn
+/// with.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DeckFontDirs {
     /// The application's folders, in order.
     pub own: Vec<PathBuf>,
-    /// The font bundle's folder.
-    pub bundle: Option<PathBuf>,
+    /// The font bundle.
+    pub bundle: FontBundle,
 }
 
 /// What a host's decks draw and measure with, read from one [`DeckFontDirs`].
 #[derive(Clone)]
 pub struct DeckFonts {
     /// What they draw with ([`SlideRaster::folders`]): the application's folders, then the
-    /// bundle's, the system's fonts only without a bundle.
+    /// bundle's; no system font.
     pub raster: Arc<SlideRaster>,
     /// The application's folders' measure tables (`None`: no folder): 0.1 measured with them,
     /// not with the bundle's or the system's faces.
@@ -46,10 +47,15 @@ impl DeckFonts {
     /// The fonts of `dirs`, read from disk: every font file of the folders held in memory.
     #[must_use]
     pub fn read(dirs: &DeckFontDirs) -> DeckFonts {
-        let drawn: Vec<PathBuf> = dirs.own.iter().chain(&dirs.bundle).cloned().collect();
+        let drawn: Vec<PathBuf> = dirs
+            .own
+            .iter()
+            .cloned()
+            .chain([PathBuf::from(dirs.bundle.folder())])
+            .collect();
         let roots: Vec<String> = dirs.own.iter().map(|p| p.to_string_lossy().into_owned()).collect();
         DeckFonts {
-            raster: Arc::new(SlideRaster::folders(&drawn, dirs.bundle.is_none())),
+            raster: Arc::new(SlideRaster::folders(&drawn, false)),
             folders: (!roots.is_empty()).then(|| Arc::new(FolderTables::application(Arc::new(DiskFonts), &roots))),
         }
     }
@@ -188,14 +194,35 @@ impl DeckFontCache {
 #[cfg(test)]
 mod tests {
     use super::{DeckFontCache, DeckFontDirs, DeckFonts};
+    use ooxml_fonts::{bundle_pin, FontBundle};
+    use ooxml_word_pages::DiskFonts;
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::Arc;
+    use std::sync::{Arc, OnceLock};
+
+    fn files() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../python/ooxml-fonts/src/ooxml_fonts/files")
+    }
 
     fn bundled(name: &str) -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../python/ooxml-fonts/src/ooxml_fonts/files")
-            .join(name)
+        files().join(name)
+    }
+
+    /// The repository's bundle, opened once.
+    fn bundle() -> FontBundle {
+        static OPENED: OnceLock<FontBundle> = OnceLock::new();
+        OPENED
+            .get_or_init(|| FontBundle::open(&DiskFonts, &files().to_string_lossy()).unwrap())
+            .clone()
+    }
+
+    /// The bundle's font bytes, which every set holds whole.
+    fn bundle_bytes() -> usize {
+        bundle_pin()
+            .files
+            .iter()
+            .map(|f| usize::try_from(f.size).unwrap())
+            .sum()
     }
 
     /// A made-up application folder holding one copy of the bundle's `face`.
@@ -211,7 +238,7 @@ mod tests {
     fn own(dir: &Path) -> DeckFontDirs {
         DeckFontDirs {
             own: vec![dir.to_path_buf()],
-            bundle: None,
+            bundle: bundle(),
         }
     }
 
@@ -227,13 +254,13 @@ mod tests {
         let again = cache.fonts(&own(&dir));
         assert!(Arc::ptr_eq(&first.raster, &again.raster));
         assert!(first.folders.is_some());
-        assert_eq!(first.bytes(), size("Caladea-Regular.ttf"));
+        assert_eq!(first.bytes(), size("Caladea-Regular.ttf") + bundle_bytes());
         let counts = cache.counts();
         assert_eq!(
             (counts.hits, counts.misses, counts.evicted, counts.entries),
             (1, 1, 0, 1)
         );
-        assert_eq!(counts.bytes, size("Caladea-Regular.ttf"));
+        assert_eq!(counts.bytes, size("Caladea-Regular.ttf") + bundle_bytes());
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -241,15 +268,15 @@ mod tests {
     fn the_least_recently_asked_set_is_dropped_past_the_bound_and_its_holders_keep_it() {
         let faces = ["Caladea-Regular.ttf", "Caladea-Bold.ttf", "Caladea-Italic.ttf"];
         let dirs: Vec<PathBuf> = faces.iter().map(|f| folder(f)).collect();
-        // room for two of the three
-        let cache = DeckFontCache::new(size(faces[0]) + size(faces[1]) + size(faces[2]) / 2);
+        // room for two of the three, each with the bundle
+        let cache = DeckFontCache::new(size(faces[0]) + size(faces[1]) + size(faces[2]) / 2 + 2 * bundle_bytes());
         let a = cache.fonts(&own(&dirs[0]));
         cache.fonts(&own(&dirs[1]));
         cache.fonts(&own(&dirs[0])); // a asked again: b is now the least recent
         cache.fonts(&own(&dirs[2]));
         let counts = cache.counts();
         assert_eq!((counts.misses, counts.evicted, counts.entries), (3, 1, 2));
-        assert_eq!(counts.bytes, size(faces[0]) + size(faces[2]));
+        assert_eq!(counts.bytes, size(faces[0]) + size(faces[2]) + 2 * bundle_bytes());
         // a kept: a hit; b dropped: read again
         let again = cache.fonts(&own(&dirs[0]));
         assert!(Arc::ptr_eq(&a.raster, &again.raster));
@@ -257,7 +284,7 @@ mod tests {
         cache.fonts(&own(&dirs[1]));
         assert_eq!(cache.counts().misses, 4);
         // the set dropped stays whole for a host still holding it
-        assert_eq!(a.bytes(), size(faces[0]));
+        assert_eq!(a.bytes(), size(faces[0]) + bundle_bytes());
         for dir in dirs {
             std::fs::remove_dir_all(dir).unwrap();
         }
@@ -277,10 +304,9 @@ mod tests {
 
     #[test]
     fn the_bundle_alone_is_drawn_with_and_not_measured_with() {
-        let bundle = folder("Caladea-Bold.ttf");
         let dirs = DeckFontDirs {
             own: Vec::new(),
-            bundle: Some(bundle.clone()),
+            bundle: bundle(),
         };
         let cache = DeckFontCache::default();
         let read = std::cell::Cell::new(0);
@@ -289,8 +315,7 @@ mod tests {
             DeckFonts::read(dirs)
         });
         assert!(fonts.folders.is_none());
-        assert_eq!(fonts.bytes(), size("Caladea-Bold.ttf"));
+        assert_eq!(fonts.bytes(), bundle_bytes());
         assert_eq!(read.get(), 1);
-        std::fs::remove_dir_all(bundle).unwrap();
     }
 }
