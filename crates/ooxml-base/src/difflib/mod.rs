@@ -2,7 +2,8 @@
 //! ([`opcodes`]: the same longest matches, found in the same order, joined the same way, by
 //! `matcher`'s suffix automaton and bounded there for long unlike texts; [`ratio`]), and the folding docx-agent and pptx-agent diff text by ([`coarse`]:
 //! characters, short coincidental matches folded into the change around them; [`folded`]
-//! for the callers' own rules).
+//! for the callers' own rules), and [`words`]: the same at word boundaries, the tokens by
+//! docx-agent's rule or by script.
 //!
 //! Beside them, [`close`]: "did you mean", with `difflib`'s default matcher (autojunk on), as
 //! `get_close_matches` ranks (moved from ooxml-tools, X1, for the workbook reader's refusals).
@@ -15,6 +16,7 @@ use matcher::matching_blocks;
 
 pub mod close;
 mod matcher;
+pub mod words;
 
 /// What an opcode does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -12,11 +12,12 @@ use crate::inline::{check_span, isolate, position, prune, relationship_ids};
 use crate::names::{R, W};
 use crate::policy::Stamp;
 use crate::sink::Keep;
-use crate::text::diff::{by_words, coarse, Tag};
+use crate::text::diff::{coarse, Tag};
 use crate::text::write::{make_run, run_properties_for};
 use crate::text::{atoms, Atom, AtomKind, OBJECT};
 use crate::work::{Id, Work};
 use crate::EditError;
+use ooxml_base::difflib::words::{by_words, Tokenizer};
 
 const DELETED: &[&str] = &["del", "moveFrom"];
 const CONTAINERS: &[&str] = &["ins", "moveTo", "del", "moveFrom"];
@@ -386,7 +387,7 @@ pub(crate) fn replace_span(
     let stretches: Vec<(usize, usize, Vec<char>)> = if old.is_empty() || keep == Keep::First {
         vec![(start, end, new.clone())]
     } else {
-        by_words(&old, &new)
+        by_words(&old, &new, Tokenizer::PyWords)
             .into_iter()
             .filter(|op| op.tag != Tag::Equal)
             .map(|op| {
