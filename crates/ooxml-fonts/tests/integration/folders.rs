@@ -54,11 +54,15 @@ fn an_application_folder_is_measured_as_0_1_measured_it() {
         "Missing Face",
         "+mn-lt",
     ];
-    let found = tables.layout_tables(families);
-    // Raleway and Arimo are variable faces the Office tables measure as themselves; Calibri
-    // the Office tables measure as itself; a missing face and a theme pointer find nothing
-    let keys: Vec<&str> = found.keys().map(String::as_str).collect();
-    assert_eq!(keys, ["carlito", "cousine", "lato", "tinos"]);
+    // every family here is one the Office tables or the font bundle measure as itself, and
+    // the bundle's copy wins over a folder's (decision from-file-faces-2026-12-17); a missing
+    // face and a theme pointer find nothing
+    assert!(tables.layout_tables(families).is_empty());
+    // a family's table as the folder's faces give it, as 0.1 built it
+    let found: std::collections::BTreeMap<&str, _> = ["carlito", "cousine", "lato", "tinos"]
+        .into_iter()
+        .map(|key| (key, tables.table(key).expect("a face in the folder")))
+        .collect();
     // (units per em, default width, upright A a W i space, bold A a W i): 0.1's
     let expected: [Expected; 4] = [
         (
@@ -81,11 +85,15 @@ fn an_application_folder_is_measured_as_0_1_measured_it() {
     ];
     for (key, units, default, upright, bold) in expected {
         let table = &found[key];
-        assert_eq!((table.units_per_em, table.default_width), (units, default), "{key}");
+        assert_eq!(
+            (table.units_per_em, table.default_width(Style::REGULAR)),
+            (units, default),
+            "{key}"
+        );
         let advances = |bold: bool| -> Vec<Option<u32>> {
             "AaWi "
                 .chars()
-                .map(|c| table.advance(c, Style::new(bold, false)))
+                .map(|c| (!bold || table.has_bold_widths()).then(|| table.advance(c, Style::new(bold, false)))?)
                 .collect()
         };
         assert_eq!(advances(false), upright.map(Some), "{key}");
@@ -94,6 +102,16 @@ fn an_application_folder_is_measured_as_0_1_measured_it() {
     }
     // built once per family, whatever its spelling
     assert!(Arc::ptr_eq(&tables.table("LATO").unwrap(), &found["lato"]));
+    // were the folder's Lato a source, the bundle's would still win
+    let office = ooxml_fonts::testing::repo_office_tables();
+    let sources = ooxml_fonts::SourceTables {
+        bundle: office.bundle_faces().clone(),
+        user_folders: std::collections::BTreeMap::from([("lato".to_owned(), Arc::clone(&found["lato"]))]),
+        ..ooxml_fonts::SourceTables::default()
+    };
+    let lato = &ooxml_fonts::layered_tables(&ooxml_fonts::POWERPOINT_LOOKUP, &sources)["lato"];
+    assert!(Arc::ptr_eq(lato, &office.bundle_faces()["lato"]));
+    assert!(lato.has_cut(Style::ITALIC) && !found["lato"].has_cut(Style::ITALIC));
     let _ = std::fs::remove_dir_all(root.parent().unwrap());
 }
 

@@ -5,13 +5,17 @@
 //! Symbol or Wingdings ([`recorded_symbol_metrics`], `text.symbol_fonts.recorded_font_metrics`).
 //! Each is the table pptx2svg 0.3.10 measured with, number for number: every character the
 //! face maps, the mean lower-case advance for one it does not, the legacy `kern` pairs by
-//! character, a bold table from the bold cut rescaled to the upright's em.
+//! character, a bold table from the bold cut rescaled to the upright's em; and, unlike 0.3.10,
+//! italic and bold-italic tables from those cuts likewise (decision italic-advances-2026-12-16).
+//! And the table of a family the font bundle lays out from its own files
+//! ([`metrics_from_files`]: its `GPOS` pairs per glyph and its line gap, no legacy pairs).
 //!
 //! Must not: decode a container (`crate::eot`), find a face, or measure a line.
 
 use crate::cmap::read_cmap_ranked;
+use crate::gpos::PairKerning;
 use crate::kern::read_legacy_kern;
-use crate::office::{KernClasses, OfficeFace};
+use crate::office::{CharPairs, Cut, CutRows, GlyphKerning, KernClasses, OfficeFace};
 use crate::recorded::recorded_face;
 use crate::symbols::code_of;
 use crate::FontError;
@@ -82,10 +86,13 @@ struct Read {
     /// Code point -> glyph, the whole map.
     cmap: HashMap<u32, u32>,
     kern: Option<Vec<u8>>,
+    /// The `GPOS` table, where it was asked for.
+    gpos: Option<Vec<u8>>,
+    line_gap: i16,
     variable: bool,
 }
 
-fn read(data: &[u8], at: usize) -> Result<Read, FontError> {
+fn read(data: &[u8], at: usize, reading: Reading) -> Result<Read, FontError> {
     let bad = |m: &str| FontError::malformed("embedded", m);
     let t = tables(data, at)?;
     let (Some(&head), Some(&hhea), Some(&maxp), Some(&hmtx)) =
@@ -104,7 +111,7 @@ fn read(data: &[u8], at: usize) -> Result<Read, FontError> {
         return Err(bad("hhea table is too short"));
     }
     let signed = |at: usize| i16::from_be_bytes(be16(hhea, at).unwrap_or(0).to_be_bytes());
-    let (ascender, descender) = (signed(4), signed(6));
+    let (ascender, descender, line_gap) = (signed(4), signed(6), signed(8));
     let h_metrics = usize::from(be16(hhea, 34).unwrap_or(0));
     if maxp.len() < 6 {
         return Err(bad("maxp table is too short"));
@@ -137,6 +144,10 @@ fn read(data: &[u8], at: usize) -> Result<Read, FontError> {
         advances,
         cmap,
         kern: t.get(b"kern").map(|k| k.to_vec()),
+        gpos: (reading == Reading::Bundle)
+            .then(|| t.get(b"GPOS").map(|g| g.to_vec()))
+            .flatten(),
+        line_gap,
         variable: t.contains_key(b"fvar"),
     })
 }
@@ -146,7 +157,7 @@ fn read(data: &[u8], at: usize) -> Result<Read, FontError> {
 /// # Errors
 /// [`FontError`] where the face cannot be read.
 pub fn face_fs_type(data: &[u8]) -> Result<u16, FontError> {
-    read(data, 0).map(|r| r.fs_type)
+    read(data, 0, Reading::InPlace).map(|r| r.fs_type)
 }
 
 /// Every character the face maps, the mean lower-case advance and the East Asian one.
@@ -203,18 +214,24 @@ fn legacy_pairs(face: &Read) -> HashMap<(char, char), i32> {
     out
 }
 
-fn scaled<K: std::hash::Hash + Eq>(map: HashMap<K, i64>, scale: f64) -> HashMap<K, i64> {
-    map.into_iter()
-        .map(|(k, v)| (k, round_even(v as f64 * scale)))
-        .collect()
+/// Which of a face's kern pairs a table built from it keeps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reading {
+    /// A deck's embedded faces and installed ones read in place, as pptx2svg 0.3.10 read
+    /// them: each cut's legacy `kern` pairs by character, no line gap.
+    InPlace,
+    /// The font bundle's own files (decision from-file-faces-2026-12-17): each cut's `GPOS`
+    /// `kern` feature per glyph, no legacy `kern` table, and the `hhea` line gap.
+    Bundle,
 }
 
 /// One family's measure table from its faces by `(bold, italic)` slot: the upright table
 /// from the regular cut, else the italic, else the bold; the bold one from the bold cut,
-/// else the bold italic, where that is not the upright's.
+/// else the bold italic, where that is not the upright's; the italic and bold italic ones
+/// from those cuts, where they are not already the upright's or the bold's.
 ///
 /// # Errors
-/// [`FontError`] where no slot is given or the upright or bold face cannot be read.
+/// [`FontError`] where no slot is given or a face cannot be read.
 pub fn metrics_from_faces(name: &str, faces: &[((bool, bool), &[u8])]) -> Result<OfficeFace, FontError> {
     let faces: Vec<((bool, bool), &[u8], usize)> = faces.iter().map(|(slot, data)| (*slot, *data, 0)).collect();
     metrics_from_faces_at(name, &faces)
@@ -224,56 +241,101 @@ pub fn metrics_from_faces(name: &str, faces: &[((bool, bool), &[u8])]) -> Result
 /// (`(slot, file, offset)`): a collection's members read in place.
 ///
 /// # Errors
-/// [`FontError`] where no slot is given or the upright or bold face cannot be read.
+/// [`FontError`] where no slot is given or a face cannot be read.
 pub fn metrics_from_faces_at(name: &str, faces: &[((bool, bool), &[u8], usize)]) -> Result<OfficeFace, FontError> {
+    build(name, faces, Reading::InPlace)
+}
+
+/// The measure table of a family the font bundle lays out from its own files, one per
+/// `(bold, italic)` slot ([`metrics_from_faces`]' slots): every character each cut maps at
+/// its `hmtx` advance, the `hhea` line metrics, each cut's `GPOS` `kern` pairs per glyph and
+/// no legacy `kern` table.
+///
+/// # Errors
+/// [`FontError`] where no slot is given or a face cannot be read.
+pub(crate) fn metrics_from_files(name: &str, faces: &[((bool, bool), &[u8])]) -> Result<OfficeFace, FontError> {
+    let faces: Vec<((bool, bool), &[u8], usize)> = faces.iter().map(|(slot, data)| (*slot, *data, 0)).collect();
+    build(name, &faces, Reading::Bundle)
+}
+
+type Slot<'a> = &'a ((bool, bool), &'a [u8], usize);
+
+fn build(name: &str, faces: &[((bool, bool), &[u8], usize)], reading: Reading) -> Result<OfficeFace, FontError> {
     let slot = |order: &[(bool, bool)]| order.iter().find_map(|s| faces.iter().find(|(k, _, _)| k == s));
-    let (upright_slot, upright, upright_at) = slot(&[(false, false), (false, true), (true, false), (true, true)])
+    let upright: Slot<'_> = slot(&[(false, false), (false, true), (true, false), (true, true)])
         .ok_or_else(|| FontError::malformed(name, "no face"))?;
-    let bold = slot(&[(true, false), (true, true)]).filter(|(k, _, _)| k != upright_slot);
-    let face = read(upright, *upright_at)?;
-    let (widths, default_width, cjk_width) = self::widths(&face);
+    let bold = slot(&[(true, false), (true, true)]).filter(|(k, _, _)| *k != upright.0);
+    let italic = slot(&[(false, true)]).filter(|(k, _, _)| *k != upright.0);
+    let bold_italic =
+        slot(&[(true, true)]).filter(|(k, _, _)| *k != upright.0 && bold.is_none_or(|(b, _, _)| *b != *k));
+    let face = read(upright.1, upright.2, reading)?;
     let mut out = OfficeFace {
         name: name.to_owned(),
         units_per_em: u32::from(face.units_per_em),
         ascender: i32::from(face.ascender),
         descender: i32::from(face.descender),
-        default_width,
-        cjk_width,
+        line_gap: (reading == Reading::Bundle).then_some(i32::from(face.line_gap)),
         variable: face.variable,
-        widths,
         ..OfficeFace::default()
     };
-    let pairs = legacy_pairs(&face);
-    let mut bold_pairs = HashMap::new();
-    if let Some((_, bytes, at)) = bold {
-        let bold_face = read(bytes, *at)?;
-        let (bold_widths, bold_default, bold_cjk) = self::widths(&bold_face);
-        let as_i64 = |m: HashMap<char, u32>| m.into_iter().map(|(k, v)| (k, i64::from(v))).collect();
-        let mut w: HashMap<char, i64> = as_i64(bold_widths);
-        let (mut d, mut c) = (i64::from(bold_default), i64::from(bold_cjk));
-        let mut p: HashMap<(char, char), i64> = legacy_pairs(&bold_face)
-            .into_iter()
-            .map(|(k, v)| (k, i64::from(v)))
-            .collect();
-        if bold_face.units_per_em != face.units_per_em {
-            let scale = f64::from(face.units_per_em) / f64::from(bold_face.units_per_em);
-            w = scaled(w, scale);
-            d = round_even(d as f64 * scale);
-            c = round_even(c as f64 * scale);
-            p = scaled(p, scale);
+    *out.rows_mut(Cut::Upright) = cut_rows(&face, face.units_per_em, reading);
+    for (cut, found) in [(Cut::Bold, bold), (Cut::Italic, italic), (Cut::BoldItalic, bold_italic)] {
+        if let Some((_, bytes, at)) = found {
+            *out.rows_mut(cut) = cut_rows(&read(bytes, *at, reading)?, face.units_per_em, reading);
         }
-        out.bold_widths = w.into_iter().map(|(k, v)| (k, u32::try_from(v).unwrap_or(0))).collect();
-        out.bold_default_width = u32::try_from(d).unwrap_or(0);
-        out.bold_cjk_width = u32::try_from(c).unwrap_or(0);
-        bold_pairs = p.into_iter().map(|(k, v)| (k, i32::try_from(v).unwrap_or(0))).collect();
     }
-    if !pairs.is_empty() || !bold_pairs.is_empty() {
-        out.legacy_kerning = Some(KernClasses::of_pairs(pairs));
-        if !bold_pairs.is_empty() {
-            out.legacy_bold_kerning = Some(KernClasses::of_pairs(bold_pairs));
+    if reading == Reading::InPlace {
+        // a legacy table is the upright's where any cut has pairs (empty where only another
+        // cut kerns), another cut's only where it has pairs of its own
+        let any = out.cuts.iter().any(|rows| rows.legacy_kerning.is_some());
+        let upright = out.rows_mut(Cut::Upright);
+        if any && upright.legacy_kerning.is_none() {
+            upright.legacy_kerning = Some(KernClasses::Pairs(HashMap::new()));
         }
     }
     Ok(out)
+}
+
+/// One cut's rows from `face`, rescaled to the table's em `units` where its own differs.
+fn cut_rows(face: &Read, units: u16, reading: Reading) -> CutRows {
+    let (widths, default_width, cjk_width) = self::widths(face);
+    let scale = f64::from(units) / f64::from(face.units_per_em);
+    let rescale = |v: i64| {
+        if face.units_per_em == units {
+            v
+        } else {
+            round_even(v as f64 * scale)
+        }
+    };
+    let width = |v: u32| u32::try_from(rescale(i64::from(v))).unwrap_or(0);
+    let mut rows = CutRows {
+        widths: widths.into_iter().map(|(k, v)| (k, width(v))).collect(),
+        default_width: width(default_width),
+        cjk_width: width(cjk_width),
+        ..CutRows::default()
+    };
+    match reading {
+        Reading::InPlace => {
+            let pairs: CharPairs = legacy_pairs(face)
+                .into_iter()
+                .map(|(k, v)| (k, i32::try_from(rescale(i64::from(v))).unwrap_or(0)))
+                .collect();
+            if !pairs.is_empty() {
+                rows.legacy_kerning = Some(KernClasses::Pairs(pairs));
+            }
+        }
+        Reading::Bundle => {
+            if let Some(pairs) = face.gpos.as_deref().and_then(PairKerning::new) {
+                let glyphs = face
+                    .cmap
+                    .iter()
+                    .filter_map(|(&code, &glyph)| Some((char::from_u32(code)?, u16::try_from(glyph).ok()?)))
+                    .collect();
+                rows.kerning = Some(KernClasses::Glyphs(GlyphKerning::new(glyphs, pairs, scale)));
+            }
+        }
+    }
+    rows
 }
 
 /// The measure table of an absent Symbol or Wingdings from the advances recorded from
@@ -307,9 +369,17 @@ pub fn recorded_symbol_metrics(face: &str) -> Option<OfficeFace> {
         ascender: m.ascent,
         descender: -m.descent,
         line_gap: Some(m.line_gap),
-        default_width: u32::try_from(mean).unwrap_or(0),
-        cjk_width: u32::from(m.units_per_em),
-        widths,
+        cuts: [
+            CutRows {
+                widths,
+                default_width: u32::try_from(mean).unwrap_or(0),
+                cjk_width: u32::from(m.units_per_em),
+                ..CutRows::default()
+            },
+            CutRows::default(),
+            CutRows::default(),
+            CutRows::default(),
+        ],
         ..OfficeFace::default()
     })
 }

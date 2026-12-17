@@ -586,9 +586,7 @@ def source_faces() -> dict[str, tuple[Path, Path, int | None]]:
         "Noto Sans JP": (
             bundle / "NotoSansJP[wght].ttf", bundle / "NotoSansJP[wght].ttf", 700
         ),
-        "Lato": (bundle / "Lato-Regular.ttf", bundle / "Lato-Bold.ttf", None),
         "Raleway": (bundle / "Raleway[wght].ttf", bundle / "Raleway[wght].ttf", 700),
-        "Open Sans": (bundle / "OpenSans-Regular.ttf", bundle / "OpenSans-Bold.ttf", None),
     }
 
 
@@ -1125,9 +1123,16 @@ def office_face_files() -> dict[str, tuple[Path, Path, int | None, int]]:
     return out
 
 
+#: The families ooxml-fonts lays out from the font bundle's own files, all four cuts
+#: (``src/tables.rs``' ``FROM_FILE``, decision from-file-faces-2026-12-17): bundled, but given
+#: no measured table here.
+FROM_FILE = ("Lato", "Open Sans")
+
+
 def source_faces_names() -> tuple[str, ...]:
-    """The bundled faces' names (:func:`source_faces`' keys), without needing the bundle."""
-    return ("Carlito", "Arimo", "Tinos", "Cousine", "Caladea", "Noto Sans JP", "Lato", "Raleway", "Open Sans")
+    """The bundled faces' names, without needing the bundle: :func:`source_faces`' keys and
+    :data:`FROM_FILE`."""
+    return ("Carlito", "Arimo", "Tinos", "Cousine", "Caladea", "Noto Sans JP", "Raleway", *FROM_FILE)
 
 
 OFFICE_FACES = _office_faces()
@@ -1311,9 +1316,7 @@ NOTES = {
     "Cousine": "metric-compatible with Courier New; shipped in ooxml-fonts",
     "Caladea": "the closest serif we ship to Cambria; shipped in ooxml-fonts",
     "Noto Sans JP": "stands in for Japanese faces; shipped in ooxml-fonts",
-    "Lato": "itself; shipped in ooxml-fonts",
     "Raleway": "itself; shipped in ooxml-fonts",
-    "Open Sans": "itself; shipped in ooxml-fonts (static 3.003, the advances PowerPoint lays out with)",
     "Cambria": "MEASURED ONLY -- proprietary; Caladea is 4.5% narrower, so it is not it",
     "Aptos": "MEASURED ONLY -- proprietary, no clone exists, drawn with a substitute",
     "Aptos Display": "MEASURED ONLY -- Office cloud font, no clone exists",

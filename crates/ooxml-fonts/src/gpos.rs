@@ -154,6 +154,22 @@ fn pair_pos(table: &[u8], at: usize) -> Option<PairPos> {
     })
 }
 
+/// Two are the same pairs where their tables are.
+impl PartialEq for PairKerning {
+    fn eq(&self, other: &PairKerning) -> bool {
+        self.table == other.table
+    }
+}
+
+impl std::fmt::Debug for PairKerning {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PairKerning")
+            .field("table_bytes", &self.table.len())
+            .field("lookups", &self.lookups.len())
+            .finish()
+    }
+}
+
 impl PairKerning {
     /// The `kern` feature's pair lookups of `table`; `None` where it has none or cannot be
     /// read.

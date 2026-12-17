@@ -244,11 +244,12 @@ fn table_advance(ch: char, face: &OfficeFace, style: Style) -> Option<u32> {
 }
 
 fn advance(ch: char, base: f64, face: &OfficeFace, style: Style) -> f64 {
-    let width = table_advance(ch, face, style).unwrap_or(match (is_cjk(ch), style.bold) {
-        (true, true) => face.bold_cjk_width,
-        (true, false) => face.cjk_width,
-        (false, true) => face.bold_default_width,
-        (false, false) => face.default_width,
+    let width = table_advance(ch, face, style).unwrap_or_else(|| {
+        if is_cjk(ch) {
+            face.cjk_width(style)
+        } else {
+            face.default_width(style)
+        }
     });
     f64::from(width) / f64::from(face.units_per_em) * base
 }
@@ -483,15 +484,25 @@ mod tests {
         assert!((width("Ab", sym) - width("Ab", face("Calibri", None))).abs() < 1e-9);
     }
 
-    /// The tables hold no italic rows yet: an italic run is measured as the upright one of its
-    /// weight, kerning included, in every application's rules (italic threaded through the
-    /// measure, no width changed).
+    /// A family whose table has no italic cut (the Office tables, a missing face) measures an
+    /// italic run as the upright one of its weight, kerning included; one that has them (Lato
+    /// and Open Sans, from the bundle's files) with the italic cut's advances, in every
+    /// application's rules (decision italic-advances-2026-12-16).
     #[test]
-    fn italic_is_measured_as_its_weight_until_the_tables_have_italic_rows() {
+    fn italic_is_measured_with_the_italic_cut_where_the_table_has_one() {
         let text = "Wavy kites, jolly owls & 2,816 fizzy yaks.";
         for rules in [&POWERPOINT, &WORD] {
             let measure = TableMeasurer::for_rules(rules, repo_office_tables());
-            for family in ["Calibri", "Cambria", "Lato", "Open Sans", "No Such Face"] {
+            for family in ["Lato", "Open Sans"] {
+                let faces = Faces {
+                    latin: Some(family),
+                    ..Faces::default()
+                };
+                let width = |style| measure.width(text, 18.0, style, faces);
+                assert!(width(Style::ITALIC) < width(Style::REGULAR), "{family}");
+                assert!(width(Style::BOLD_ITALIC) < width(Style::BOLD), "{family}");
+            }
+            for family in ["Calibri", "Cambria", "No Such Face"] {
                 let faces = Faces {
                     latin: Some(family),
                     ..Faces::default()

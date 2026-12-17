@@ -70,7 +70,7 @@ pub use fallback::{
     covers, fallback_cluster, fallback_script, script_advance, Fallback, FallbackOrder, FallbackScript, Probe,
     ScriptAdvance, Slot,
 };
-pub use folders::{has_own_table, with_subfolders, FolderTables, BUNDLED_FAMILIES};
+pub use folders::{has_own_table, with_subfolders, FolderTables};
 pub use lookup::{layered_tables, EmbeddedWhen, FaceSource, SourceTables, POWERPOINT_LOOKUP, WORD_LOOKUP};
 pub use machine::{FolderWalks, Machine, Platform, WordPlaces, FONT_DIRS_ENV, WORD_FONTS};
 pub use measured::{face_fs_type, metrics_from_faces, metrics_from_faces_at, recorded_symbol_metrics};

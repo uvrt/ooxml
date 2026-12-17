@@ -48,11 +48,15 @@ fn pairs(found: &std::collections::HashMap<(char, char), i32>) -> J {
 pub fn table(t: &OfficeFace) -> J {
     let legacy = t.legacy_pairs();
     let empty = std::collections::HashMap::new();
+    let empty_widths = std::collections::HashMap::new();
+    // a table with no bold cut has no bold rows (its bold is the upright's)
+    let bold = t.has_bold_widths().then(|| t.widths(Style::BOLD));
     json!({
         "units_per_em": t.units_per_em, "ascender": t.ascender, "descender": t.descender,
-        "line_gap": t.line_gap, "default_width": t.default_width, "cjk_width": t.cjk_width,
-        "bold_default_width": t.bold_default_width, "bold_cjk_width": t.bold_cjk_width,
-        "variable": t.variable, "widths": chars(t.widths(Style::REGULAR)), "bold_widths": chars(t.widths(Style::BOLD)),
+        "line_gap": t.line_gap, "default_width": t.default_width(Style::REGULAR),
+        "cjk_width": t.cjk_width(Style::REGULAR), "bold_default_width": bold.map_or(0, |_| t.default_width(Style::BOLD)),
+        "bold_cjk_width": bold.map_or(0, |_| t.cjk_width(Style::BOLD)), "variable": t.variable,
+        "widths": chars(t.widths(Style::REGULAR)), "bold_widths": chars(bold.unwrap_or(&empty_widths)),
         "legacy_pairs": legacy.map(|(p, _)| pairs(p)),
         "legacy_bold_pairs": legacy.map(|(_, b)| pairs(b.unwrap_or(&empty))),
     })

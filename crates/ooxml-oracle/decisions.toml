@@ -171,6 +171,10 @@ id = "follow-restack-reported-2026-12-09"
 reason = "ppt_follow_sample: a restack that writes a copy is reported, the fewest shapes it moves each with what \"order\" (0.1 wrote it unreported); main's ruling on T5e-3b"
 
 [[decision]]
+id = "from-file-faces-2026-12-17"
+reason = "Lato and Open Sans are laid out from the font bundle's own files, all four cuts (every character a cut maps at its hmtx advance, hhea line metrics, each cut's GPOS kern feature kept per glyph, no legacy kern table, so PowerPoint and Word still lay them out unkerned), instead of from compiled-in tables of the Regular and Bold over a sample of characters; the bundle's copy wins over an application folder's or the host's (the folder clause that measured a bundled family from a folder's copy is gone); upright and bold advances equal the old tables' on every character they held and the GPOS pairs every Lato pair they held; user rulings 2026-12-17, lane p5-f5h"
+
+[[decision]]
 id = "glyph-positions-absent-faces-2026-12-15"
 reason = "PowerPoint text in a face the render holds no copy of, measured with that face's own table (Trebuchet MS, Gill Sans MT, Tahoma, Aptos), is drawn with each glyph at the layout's advance, not at its stand-in face's; plain Latin only, not underlined or struck through, not a face measured by a stand-in's table; no measurement of its own (the advances are PowerPoint's measured widths); Word unchanged; lane p5-f5a, main's ruling"
 
@@ -181,6 +185,10 @@ reason = "the remaining Python-behaviour helpers, the CRC-32 and the XML escape 
 [[decision]]
 id = "image-cache-bytes-per-document-2026-12-08"
 reason = "Limits.image_cache_bytes bounds each document's image store, not one store for the whole host as 0.1's toolbox did, since sessions can live in separate worker processes; main's ruling"
+
+[[decision]]
+id = "italic-advances-2026-12-16"
+reason = "italic and bold-italic text is laid out with the italic cut's own advances where the table has one (the bundle's Lato and Open Sans, a deck's embedded faces, an application folder's), as PowerPoint 16.106 lays it out where the cut is installed (powerpoint/observations/italic-cuts.json: Calibri, Cambria, Lato, Open Sans, Times New Roman, 40 boxes); where it has none, a bold italic is laid out with the bold, else the italic, else the upright, and an italic with the upright, drawn slanted (these fallbacks are not measured from PowerPoint); 0.1 laid every italic out with the upright advances; lanes p5-f5d (measured) and p5-f5h"
 
 [[decision]]
 id = "justify-anchor-2026-12-09"
@@ -217,6 +225,10 @@ reason = "PowerPoint draws a family it does not have in Calibri, under an Aptos 
 [[decision]]
 id = "open-sans-bundled-2026-12-16"
 reason = "the font bundle ships Open Sans 3.003's static Regular and Bold (googlefonts/opensans bd7e3763, OFL 1.1), and PowerPoint text in Open Sans is laid out with their advances (a faces-common table, a same-metrics row) and drawn in them, its italic slanted from the upright cuts, instead of measured with Calibri's table and drawn in Arimo; measured: PowerPoint's line breaks of 48 made-up boxes (powerpoint/observations/open-sans.json), whose installed Open Sans has the bundle's advances for all 1010 code points; lane p5-f5b, user decision 2026-12-15"
+
+[[decision]]
+id = "open-sans-italic-2026-12-16"
+reason = "the font bundle ships Open Sans 3.003's static Italic and Bold Italic (googlefonts/opensans bd7e3763, OFL 1.1) and italic Open Sans is laid out with their advances and drawn in them, not slanted from the upright cuts; measured: PowerPoint's line breaks of Open Sans's eight boxes in powerpoint/observations/italic-cuts.json with those cuts installed; user decision 2026-12-16, lane p5-f5h"
 
 [[decision]]
 id = "optimistic-batches-2026-11-25"

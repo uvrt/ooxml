@@ -17,8 +17,8 @@ Cousine          Courier New                                   SIL OFL 1.1
 Noto Sans JP     MS Gothic, Meiryo, Yu Gothic, MS Mincho, ...  SIL OFL 1.1
 Lato             itself                                        SIL OFL 1.1
 Raleway          itself                                        SIL OFL 1.1
-Open Sans        itself (static Regular and Bold:              SIL OFL 1.1
-                 googlefonts/opensans 3.003; italic slanted)
+Open Sans        itself (static Regular, Bold, Italic and      SIL OFL 1.1
+                 Bold Italic: googlefonts/opensans 3.003)
 Noto Sans        Wingdings, Webdings, Symbol: their pictures,  SIL OFL 1.1
 Symbols 2        drawn as the Unicode characters they stand
                  for, when the face itself is absent

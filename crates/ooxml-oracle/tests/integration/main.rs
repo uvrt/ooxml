@@ -14,6 +14,7 @@ mod host_min_text_size;
 mod host_read_batch;
 mod host_read_cells;
 mod host_typed_fields;
+mod italic_cuts;
 mod metafile_cases;
 mod named_cuts;
 mod number_text;

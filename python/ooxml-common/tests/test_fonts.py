@@ -27,7 +27,7 @@ from ooxml_common.text.fontmap import (
     substitution_for,
     typographic_family,
 )
-from ooxml_common.text.metrics import METRICS
+from ooxml_common.text.metrics import FROM_FILE, METRICS
 
 
 def _bundle() -> Path:
@@ -60,8 +60,9 @@ def test_every_substitution_points_at_a_family_we_can_draw():
 
 
 def test_every_substitution_points_at_a_metrics_table_that_exists():
+    """Or at a family the Rust core lays out from the font bundle's own files."""
     for substitution in SUBSTITUTIONS.values():
-        assert substitution.metrics in METRICS, substitution.office
+        assert substitution.metrics in METRICS or substitution.metrics in FROM_FILE, substitution.office
 
 
 # --------------------------------------------------------------------------------------
@@ -142,7 +143,7 @@ def test_every_family_we_can_draw_is_a_family_we_can_be_asked_for():
         assert substitution is not None, family
         assert substitution.substitute == family, family
         assert substitution.exact, family
-        assert substitution.metrics in METRICS, family
+        assert substitution.metrics in METRICS or family in FROM_FILE, family
 
 
 #: Faces measured from one font and drawn with another, listed by name so that adding a
@@ -196,7 +197,8 @@ def test_measuring_and_drawing_diverge_only_where_it_is_declared():
 
 
 def test_metrics_tables_exist_only_for_families_we_ship_or_deliberately_measure():
-    assert set(METRICS) == set(BUNDLED_FAMILIES) | MEASURED_ONLY
+    assert set(METRICS) == (set(BUNDLED_FAMILIES) - FROM_FILE) | MEASURED_ONLY
+    assert FROM_FILE <= set(BUNDLED_FAMILIES)
 
 
 def test_the_proportional_japanese_faces_are_measured_as_proportional():

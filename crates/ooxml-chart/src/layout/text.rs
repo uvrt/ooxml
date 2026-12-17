@@ -148,9 +148,9 @@ pub fn text_width(office: &OfficeTables, text: &str, family: Option<&str>, size:
             continue;
         };
         let width = table.advance(c, Style::REGULAR).unwrap_or(if east_asian {
-            table.cjk_width
+            table.cjk_width(Style::REGULAR)
         } else {
-            table.default_width
+            table.default_width(Style::REGULAR)
         });
         total += f64::from(width) / f64::from(table.units_per_em) * size;
     }

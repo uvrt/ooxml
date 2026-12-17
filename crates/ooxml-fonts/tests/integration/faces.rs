@@ -189,3 +189,87 @@ fn a_character_map_of_groups_laid_over_each_other_is_refused_quickly() {
     }
     assert!(started.elapsed() < std::time::Duration::from_secs(1));
 }
+
+fn file(name: &str) -> Vec<u8> {
+    std::fs::read(Path::new(FILES).join(name)).unwrap()
+}
+
+/// A deck's embedded family (or a folder's) is measured with each cut it supplies: its
+/// italic and bold italic at their own advances (decision italic-advances-2026-12-16).
+#[test]
+fn an_embedded_family_s_italic_cuts_are_its_own() {
+    use ooxml_base::Style;
+    let (regular, bold, italic, bold_italic) = (
+        file("Caladea-Regular.ttf"),
+        file("Caladea-Bold.ttf"),
+        file("Caladea-Italic.ttf"),
+        file("Caladea-BoldItalic.ttf"),
+    );
+    let all = ooxml_fonts::metrics_from_faces(
+        "Caladea",
+        &[
+            ((false, false), &regular[..]),
+            ((true, false), &bold[..]),
+            ((false, true), &italic[..]),
+            ((true, true), &bold_italic[..]),
+        ],
+    )
+    .unwrap();
+    for (style, data) in [
+        (Style::REGULAR, &regular),
+        (Style::BOLD, &bold),
+        (Style::ITALIC, &italic),
+        (Style::BOLD_ITALIC, &bold_italic),
+    ] {
+        let own = Face::new(Arc::from(data.clone()), 0, "Caladea").unwrap();
+        assert!(all.has_cut(style), "{style:?}");
+        for c in "Wavy kites, jolly owls".chars() {
+            assert_eq!(all.advance(c, style), own.advance(c).map(u32::from), "{style:?} {c:?}");
+        }
+    }
+    assert_ne!(all.advance('m', Style::ITALIC), all.advance('m', Style::REGULAR));
+}
+
+/// Where a family lacks a cut, a style is measured with the nearest it has: a bold italic
+/// with the bold, else the italic, else the upright; an italic with the upright (drawn
+/// slanted). Not measured from PowerPoint.
+#[test]
+fn a_missing_cut_is_measured_with_the_nearest_cut() {
+    use ooxml_base::Style;
+    let (regular, bold, italic) = (
+        file("Caladea-Regular.ttf"),
+        file("Caladea-Bold.ttf"),
+        file("Caladea-Italic.ttf"),
+    );
+    let width = |face: &ooxml_fonts::OfficeFace, style| face.advance('m', style);
+    let upright_bold =
+        ooxml_fonts::metrics_from_faces("Caladea", &[((false, false), &regular[..]), ((true, false), &bold[..])])
+            .unwrap();
+    assert!(!upright_bold.has_cut(Style::ITALIC) && !upright_bold.has_cut(Style::BOLD_ITALIC));
+    assert_eq!(
+        width(&upright_bold, Style::ITALIC),
+        width(&upright_bold, Style::REGULAR)
+    );
+    assert_eq!(
+        width(&upright_bold, Style::BOLD_ITALIC),
+        width(&upright_bold, Style::BOLD)
+    );
+    let upright_italic = ooxml_fonts::metrics_from_faces(
+        "Caladea",
+        &[((false, false), &regular[..]), ((false, true), &italic[..])],
+    )
+    .unwrap();
+    assert!(!upright_italic.has_bold_widths());
+    assert_eq!(
+        width(&upright_italic, Style::BOLD_ITALIC),
+        width(&upright_italic, Style::ITALIC)
+    );
+    assert_ne!(
+        width(&upright_italic, Style::ITALIC),
+        width(&upright_italic, Style::REGULAR)
+    );
+    assert_eq!(
+        upright_italic.default_width(Style::BOLD_ITALIC),
+        upright_italic.default_width(Style::ITALIC)
+    );
+}
