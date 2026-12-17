@@ -8,7 +8,7 @@
 //! Their save's base may be a version this deck never had (its bytes, [`AskedBase::Foreign`]):
 //! their change is then planned from it and merged onto the head, the steps since the oldest
 //! version kept weighed ([`ooxml_store::Store::receive_against`]). Both files enter through
-//! [`incoming`].
+//! [`incoming`], which takes their redline copies out.
 //!
 //! Must not: word a reply (the host does), or decide what is handed back (the store does).
 
@@ -17,6 +17,7 @@ use crate::model::DeckDoc;
 use ooxml_base::Limits;
 use ooxml_opc::Package;
 use ooxml_session::{store_error, AskedBase, FormatRefreshed, RefreshAsk, SessionError, Stored, TakenBack};
+use ooxml_slides::redline::{without_copies, Cleaned};
 use ooxml_slides::touched::{touched, Entry};
 use ooxml_slides::Deck;
 use ooxml_store::{Caller, Prepared, Seq, Snapshot, StoreError};
@@ -25,35 +26,56 @@ use std::cell::{OnceCell, RefCell};
 use std::sync::Arc;
 
 /// A file as it enters a refresh (their version, and the bytes of the version it was made
-/// from): the one place another editor's deck bytes come in.
+/// from), or a deck opened with a redline: the one place another editor's deck bytes come
+/// in. Its redline copies are taken out always ([`without_copies`], user ruling, round 68:
+/// a stale copy never becomes a slide here, redline or not); the file as it came is kept
+/// beside.
 ///
 /// # Errors
-/// Bytes that are not a package.
-pub(crate) fn incoming(data: Arc<[u8]>, limits: &Limits) -> Result<Package, SessionError> {
-    Ok(Package::open(data, limits)?)
+/// Bytes that are not a package; a deck whose copies cannot be taken out.
+pub(crate) fn incoming(data: Arc<[u8]>, limits: &Limits) -> Result<Cleaned, SessionError> {
+    let package = Package::open(data, limits)?;
+    without_copies(&package).map_err(SessionError::format)
 }
 
-/// `asked`'s file taken into the deck `stored` holds.
+/// What a refresh that changed the deck went from and to, for the deck's redline: the head
+/// before their version came in (our steps it handed back gone), after, and what their file
+/// held.
+pub(crate) struct Moved {
+    /// The head before.
+    pub(crate) before: Package,
+    /// The head after.
+    pub(crate) after: Package,
+    /// Their file, its copies taken out.
+    pub(crate) cleaned: Cleaned,
+}
+
+/// `asked`'s file taken into the deck `stored` holds, and where it changed the deck what it
+/// went from and to.
 ///
 /// # Errors
 /// A base not kept ([`SessionError::RefreshBase`]); a file that is not a package; a
 /// take-back the history refuses (another editor's step in the way).
-pub(crate) fn refreshed(stored: &Stored<DeckDoc>, asked: &RefreshAsk<'_>) -> Result<FormatRefreshed, SessionError> {
-    let from = incoming(Arc::clone(&asked.file), &asked.limits)?;
+pub(crate) fn refreshed(
+    stored: &Stored<DeckDoc>,
+    asked: &RefreshAsk<'_>,
+) -> Result<(FormatRefreshed, Option<Moved>), SessionError> {
+    let cleaned = incoming(Arc::clone(&asked.file), &asked.limits)?;
     let store = stored.store();
     let failed = |error| store_error::<DeckDoc>(error, Meanwhile::History);
     let (base, on, history_from) = based_on(stored, &asked.base)?;
-    let planned = Arrival::plan(&on, from);
+    let planned = Arrival::plan_from(&on, cleaned.package.clone(), cleaned.raw.clone());
     if planned.is_empty() {
         // their version is this one's base as it is: nothing comes in, nothing is handed back
-        return Ok(FormatRefreshed {
+        let unchanged = FormatRefreshed {
             version: Stored::<DeckDoc>::any(store.snapshot()),
             changed: false,
             parts: Vec::new(),
             blocks: Vec::new(),
             handed_back: Vec::new(),
             history_from,
-        });
+        };
+        return Ok((unchanged, None));
     }
     // what our steps changed where theirs merges, read once the receive has closed its gate
     // (no step commits beside it from then on), not before: a step committed in between
@@ -106,14 +128,20 @@ pub(crate) fn refreshed(stored: &Stored<DeckDoc>, asked: &RefreshAsk<'_>) -> Res
         Some(previous) => changed_blocks(previous, &committed.version)?,
         None => Vec::new(),
     };
-    Ok(FormatRefreshed {
+    let moved = previous.as_ref().map(|previous| Moved {
+        before: previous.doc().package().clone(),
+        after: committed.version.doc().package().clone(),
+        cleaned,
+    });
+    let refreshed = FormatRefreshed {
         changed: previous.is_some(),
         version: Stored::<DeckDoc>::any(committed.version),
         blocks,
         parts: arrival.parts(),
         handed_back,
         history_from,
-    })
+    };
+    Ok((refreshed, moved))
 }
 
 /// The version their change is planned from, the one whose later steps are weighed, and for

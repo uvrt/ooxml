@@ -52,7 +52,8 @@ pub(crate) fn to_py(error: &SessionError) -> PyErr {
         | SessionError::ScopeEntangled { .. }
         | SessionError::NewProblems { .. }
         | SessionError::ChangedMeanwhile { .. }
-        | SessionError::NoRefresh(_) => PyValueError::new_err(message),
+        | SessionError::NoRefresh(_)
+        | SessionError::NoRedline(_) => PyValueError::new_err(message),
         SessionError::RefreshBase(_) => PyKeyError::new_err(message),
         SessionError::RefreshNoBase => PyValueError::new_err(message),
         SessionError::Store(_) | SessionError::Base(_) => PyRuntimeError::new_err(message),

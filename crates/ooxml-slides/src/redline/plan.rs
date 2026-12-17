@@ -78,6 +78,49 @@ pub fn plan(now: &Package, base: &Package) -> Result<Vec<Entry>, SlidesError> {
     Ok(out)
 }
 
+/// The copies a save of `now` writes where its slides have bases of their own: `bases`, and
+/// `base_of` the base (an index into it) of each slide by `p:sldId` (of the saved version,
+/// or of a base for a slide removed). Each entry is [`plan`]'s against the slide's base,
+/// with that base's index; in the saved version's order, a removed slide's after the slide
+/// before it in its base that is still there (first where none is).
+///
+/// # Errors
+/// A deck that cannot be read.
+pub fn planned(
+    now: &Package,
+    bases: &[&Package],
+    base_of: &dyn Fn(u32) -> usize,
+) -> Result<Vec<(Entry, usize)>, SlidesError> {
+    if let [only] = bases {
+        return Ok(plan(now, only)?.into_iter().map(|e| (e, 0)).collect());
+    }
+    let now_deck = Deck::read(now.clone())?;
+    let at_now = |id: u32| now_deck.slides().iter().position(|s| s.id == id);
+    let mut keyed = Vec::new();
+    for (k, base) in bases.iter().enumerate() {
+        let base_deck = Deck::read((*base).clone())?;
+        for entry in plan(now, base)? {
+            let (id, key) = match entry {
+                Entry::Changed { now, .. } | Entry::New { now } => (now, at_now(now).map_or(0, |n| 2 * n + 1)),
+                Entry::Removed { base: id } => {
+                    let before = base_deck
+                        .slides()
+                        .iter()
+                        .take_while(|s| s.id != id)
+                        .filter_map(|s| at_now(s.id))
+                        .last();
+                    (id, before.map_or(0, |n| 2 * n + 2))
+                }
+            };
+            if base_of(id) == k {
+                keyed.push((key, entry, k));
+            }
+        }
+    }
+    keyed.sort_by_key(|(key, _, _)| *key);
+    Ok(keyed.into_iter().map(|(_, e, k)| (e, k)).collect())
+}
+
 /// Whether the slide `base_part` and `now_part` are one slide: not both with a
 /// `p14:creationId`, or with the same.
 fn same_slide(base: &Package, base_part: &str, now: &Package, now_part: &str) -> Result<bool, SlidesError> {

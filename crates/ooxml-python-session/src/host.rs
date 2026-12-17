@@ -240,7 +240,8 @@ impl PyHost {
     /// names), `log_arguments`, `allow_new_problems`, `numbers` (the rules of `check`'s
     /// numbers), `own_tools` (the application's own tools, which its facade runs: refused
     /// inside a batch), `data` (`{"dir": <folder>}`: the data tools' cache directory; none,
-    /// no data tools) -- laying its Word documents out with `pages` (a `PageSetup`), docx-agent's
+    /// no data tools), `redline` (`hidden-slides` or `off`: how a deck opens unless its open
+    /// says) -- laying its Word documents out with `pages` (a `PageSetup`), docx-agent's
     /// `min_text_size` (JSON text: points, or points by kind) and `typography`, and the
     /// application's asset catalogue `assets` (`(folder, index)`: a folder and its index
     /// file, `None` for `index.json` or `index.csv` in it), read once here, offered by the
@@ -308,6 +309,19 @@ impl PyHost {
                         .ok_or_else(|| PyValueError::new_err("settings.own_tools: a list of tool names"))?;
                 }
                 "data" => host.data = Some(data_settings(value)?),
+                "redline" => {
+                    host.redline = match value.as_str() {
+                        Some(ooxml_session::HIDDEN_SLIDES) => true,
+                        Some(ooxml_host::REDLINE_OFF) => false,
+                        _ => {
+                            return Err(PyValueError::new_err(format!(
+                                "settings.redline: {:?} or {:?}, not {value}",
+                                ooxml_session::HIDDEN_SLIDES,
+                                ooxml_host::REDLINE_OFF
+                            )))
+                        }
+                    };
+                }
                 other => return Err(PyValueError::new_err(format!("settings has no {other:?}"))),
             }
         }
@@ -456,7 +470,17 @@ type RecordRow = (
 type KeptRow = (u64, String, Option<String>, bool, bool, Option<u64>);
 
 /// One saved document: `(doc, name, kind, version, bytes, state)`.
-type SavedRow = (String, String, &'static str, u64, Py<PyBytes>, Option<String>);
+/// What a save of a document with a redline wrote: `(copies, removed, kept_from_file)`.
+type RedlineRow = (usize, usize, usize);
+type SavedRow = (
+    String,
+    String,
+    &'static str,
+    u64,
+    Py<PyBytes>,
+    Option<String>,
+    Option<RedlineRow>,
+);
 
 /// One file a tool saved for the application: `(name, format, doc, bytes, validate, state)`,
 /// `validate` as JSON text.
@@ -500,11 +524,13 @@ impl PyHostSession {
     /// Open a package's bytes as `name`: its id (`d1`). `kind`: its format (`None`: found
     /// from the bytes and name); `source`: where it came from (`app`); `doc_id`: the id to
     /// open it under (a resumed run's); `state`: what was saved beside the bytes (text, or
-    /// ASCII bytes).
+    /// ASCII bytes); `redline`: `hidden-slides` or `off` (`None`: the host's setting for a
+    /// deck); `redline_base`: the bytes of the version a deck's redline shows changes
+    /// against (`None`: the version opened).
     ///
     /// # Errors
     /// `OpenRefused`, in today's words; `StateRefused` for a state that is no text.
-    #[pyo3(signature = (data, *, name, kind = None, source = None, doc_id = None, state = None))]
+    #[pyo3(signature = (data, *, name, kind = None, source = None, doc_id = None, state = None, redline = None, redline_base = None))]
     #[allow(clippy::too_many_arguments)] // (Session.open's keywords, as Python passes them)
     fn open(
         &self,
@@ -515,6 +541,8 @@ impl PyHostSession {
         source: Option<&str>,
         doc_id: Option<&str>,
         state: Option<&Bound<'_, PyAny>>,
+        redline: Option<&str>,
+        redline_base: Option<&[u8]>,
     ) -> PyResult<String> {
         let state = state.map(crate::errors::state_text).transpose()?;
         let kind = match kind {
@@ -530,6 +558,8 @@ impl PyHostSession {
             source,
             doc_id,
             state: state.as_deref(),
+            redline,
+            redline_base,
         };
         let session = &self.inner;
         py.detach(|| session.open_with(bytes, name, &how))
@@ -791,7 +821,40 @@ impl PyHostSession {
             saved.version,
             PyBytes::new(py, &saved.data).unbind(),
             saved.state,
+            saved.redline.map(|r| (r.copies, r.removed, r.kept_from_file)),
         ))
+    }
+
+    /// The application's ask of `doc`'s redline: `action` `list`, `accept` (`of`: the
+    /// slides, `s:<sldId>`; `None`: all) or `off`; the answer as JSON text.
+    ///
+    /// # Errors
+    /// `KeyError` for a document not open; `ValueError` for another action; `ViewRefused`
+    /// for a refusal (`not_found` for a slide the deck does not have, `refused` for a
+    /// document that keeps no redline).
+    #[pyo3(signature = (doc, action, *, of = None))]
+    fn redline(&self, py: Python<'_>, doc: &str, action: &str, of: Option<Vec<String>>) -> PyResult<String> {
+        self.doc(doc)?;
+        let ask = match (action, of) {
+            ("list", None) => ooxml_session::RedlineAsk::List,
+            ("accept", of) => ooxml_session::RedlineAsk::Accept { of },
+            ("off", None) => ooxml_session::RedlineAsk::Off,
+            ("list" | "off", Some(_)) => {
+                return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                    "of is for accept, not {action}: leave it out"
+                )))
+            }
+            (other, _) => {
+                return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                    "no redline action {other:?}; one of 'list', 'accept', 'off'"
+                )))
+            }
+        };
+        let session = &self.inner;
+        let answer = py
+            .detach(|| session.redline(doc, &ask))
+            .map_err(|e| crate::view::feed_raised(&e))?;
+        Ok(answer.to_string())
     }
 
     /// The application's undo (`redo`: redo) of up to `steps` calls on `doc`, with a caller

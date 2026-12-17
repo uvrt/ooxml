@@ -1212,6 +1212,7 @@ dependencies = [
  "ooxml-tools-slides",
  "ooxml-xml",
  "serde_json",
+ "sha2",
  "thiserror",
  "tiny-skia",
 ]

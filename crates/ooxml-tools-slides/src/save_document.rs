@@ -3,7 +3,8 @@
 //! to date with what changed since the deck was opened, the main part's type as asked
 //! ([`ooxml_slides::saving::saved_as`]) -- or as its outline (`outline`: every slide, its
 //! notes, as `ppt_read_slides` reads one), given to the application as the reply's file,
-//! never to the model; with the fit, collision and empty-placeholder facts still in the deck
+//! never to the model, with the deck's redline copies where it has a redline (the reply
+//! says nothing of them); with the fit, collision and empty-placeholder facts still in the deck
 //! listed (`unresolved`: what `check` would report, at most [`LISTED`] of each kind). Facts,
 //! not a refusal: the save has happened.
 //!
@@ -82,8 +83,11 @@ pub fn save_document(args: &SaveDocument, call: &DeckCall<'_>, cancel: &dyn Canc
         _ => {
             let opened = call.opened.unwrap_or(call.deck);
             let template = args.format == SaveFormat::Potx;
-            saved_as(deck, opened, template)
-                .and_then(|package| package.save())
+            // (its redline's copies, where the deck has one: the reply says nothing of them)
+            saved_as(deck, opened, template, call.redline)
+                .map_err(|e| internal(&e))?
+                .package
+                .save()
                 .map_err(|e| internal(&e))?
         }
     };

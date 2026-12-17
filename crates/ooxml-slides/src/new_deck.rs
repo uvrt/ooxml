@@ -210,7 +210,7 @@ pub fn from_template(template: &Deck, new: &NewDeck<'_>) -> Result<Vec<u8>, Slid
         package = with_design_resized(&package, presentation, size)?;
     }
     let made = Deck::read(package)?;
-    Ok(saved_as(&made, template, false)?.save()?)
+    Ok(saved_as(&made, template, false, None)?.package.save()?)
 }
 
 /// The presentation without its sections' extension (an `p:extLst` left empty goes too) and

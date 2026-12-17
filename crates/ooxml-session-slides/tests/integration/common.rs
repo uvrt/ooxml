@@ -72,17 +72,22 @@ pub fn session_configured(format: SlidesFormat, config: SessionConfig) -> Sessio
 /// A session of decks in `format` configured as `config` says, its caches reserving from
 /// `budget`.
 pub fn session_budgeted(format: SlidesFormat, config: SessionConfig, budget: Arc<dyn CacheBudget>) -> Session {
-    let context = Context {
+    let context = Context { budget, ..context() };
+    let formats: Vec<Arc<dyn Format>> = vec![Arc::new(format)];
+    Session::new(config, context, formats)
+}
+
+/// The ports a test session runs with: no fonts, stored parts, budget limit or cancelling.
+pub fn context() -> Context {
+    Context {
         fonts: Arc::new(NoFonts),
         parts: Arc::new(NoParts),
         clock: Arc::new(Still),
-        budget,
+        budget: Arc::new(Unlimited),
         cancel: Arc::new(Never),
         limits: Limits::default(),
         locale: Locale::default(),
-    };
-    let formats: Vec<Arc<dyn Format>> = vec![Arc::new(format)];
-    Session::new(config, context, formats)
+    }
 }
 
 /// `name` called with `arguments` in `context`, its reply as JSON.

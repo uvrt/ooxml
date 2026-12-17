@@ -212,6 +212,19 @@ class Output:
 
 
 @dataclass(frozen=True)
+class RedlineSaved:
+    """What a save of a deck with a redline wrote (:attr:`SavedDocument.redline`)."""
+
+    #: The hidden copies of changed slides this save wrote, at the end of the deck.
+    copies: int
+    #: The copies the file opened (or a refresh's file) held, taken out as it came in.
+    removed: int
+    #: The slides marked as copies in that file that a person had shown again, kept as
+    #: slides of the deck.
+    kept_from_file: int
+
+
+@dataclass(frozen=True)
 class SavedDocument:
     """An open document's bytes and the state to open them again with, taken at one
     version under its lock (:meth:`Session.save`)."""
@@ -224,6 +237,9 @@ class SavedDocument:
     #: :attr:`DocumentFormat.state` of the document at :attr:`version`; ``None`` when the
     #: format keeps none.  Opaque: store it as it is, beside :attr:`data`.
     state: Any = field(default=None, repr=False)
+    #: What its redline wrote (a deck opened with ``redline="hidden-slides"``); ``None``
+    #: when it has none.
+    redline: RedlineSaved | None = None
 
 
 _DOC_ID = re.compile(r"^d(\d+)$")

@@ -367,7 +367,7 @@ class Toolbox:
                  strict_first: Sequence[str] | None = None,
                  runner: Any = None, font_dirs: Any = None, locale: Any = None,
                  roles: str | Iterable[str] | None = None, prewarm: bool = True,
-                 numbers: Any = None, data_dir: Any = None) -> None:
+                 numbers: Any = None, data_dir: Any = None, redline: str = "off") -> None:
         """``workers`` worker processes render and lay out (:class:`~.worker.WorkerPool`);
         ``None`` (the default) is what this process may use -- its CPUs and its container's
         CPU quota, at most eight (:func:`~.worker.default_workers`).  One call's views
@@ -429,7 +429,16 @@ class Toolbox:
         in, on a local disk -- turns those tools on: a toolbox given them without it is
         refused (``ArgumentError``), and a session registers its exports with
         :meth:`~.hosted.HostedSession.register_data`.  The data tools run on the Rust host,
-        beside a format it holds.  Not a tool argument."""
+        beside a format it holds.  Not a tool argument.
+
+        ``redline`` -- ``"hidden-slides"`` or ``"off"`` (the default) -- is how a deck opens
+        unless :meth:`~.hosted.HostedSession.open` says otherwise: with ``hidden-slides`` its
+        changed slides are written as hidden copies at the end of the deck as it is saved.
+        Not a tool argument."""
+        if redline not in ("hidden-slides", "off"):
+            raise ArgumentError(f"redline is 'hidden-slides' or 'off', not {redline!r}")
+        #: How a deck opens unless its open says (``hidden-slides`` or ``off``).
+        self.redline = redline
         self.formats: dict[str, DocumentFormat] = {fmt.kind: fmt for fmt in formats}
         self.tools: dict[str, Tool] = _served(_with_format_tools(merge_tools(tools),
                                                                  self.formats.values()))

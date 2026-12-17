@@ -501,7 +501,7 @@ impl FormatDoc for Word {
         Some(crate::feed::hosted(self, ask))
     }
 
-    fn save(&self, at: &AnyVersion, checked: bool) -> Result<Vec<u8>, SessionError> {
+    fn save(&self, at: &AnyVersion, checked: bool) -> Result<ooxml_session::FormatSaved, SessionError> {
         if let (true, Some(version)) = (checked, at.snapshot::<WordDoc>()) {
             let new = match self.delta(version) {
                 Ok(delta) => delta.new,
@@ -511,7 +511,7 @@ impl FormatDoc for Word {
                 return Err(SessionError::NewProblems { new });
             }
         }
-        Ok(at.package().save()?)
+        Ok(ooxml_session::FormatSaved::bytes(at.package().save()?))
     }
 
     fn refresh(&self, asked: &ooxml_session::RefreshAsk<'_>) -> Result<ooxml_session::FormatRefreshed, SessionError> {

@@ -61,7 +61,7 @@ from .hosted_data import HostDatasets, tool_error
 from .limits import LimitError, Limits
 from .logs import CallRecord, log_call, log_internal, logger
 from .results import Image, Result, ToolError
-from .session import (Blob, Output, SavedDocument, Session, SessionView, StateRefused,
+from .session import (Blob, Output, RedlineSaved, SavedDocument, Session, SessionView, StateRefused,
                       _require_bytes, _resolve_in, fixed_moment, utc_now)
 
 if TYPE_CHECKING:
@@ -302,7 +302,7 @@ def _settings(toolbox: "Toolbox", limits: Limits, own: Sequence[str]) -> str:
     given = {"limits": dataclasses.asdict(limits), "roles": list(toolbox.roles),
              "log_arguments": bool(toolbox.log_arguments),
              "allow_new_problems": bool(toolbox.allow_new_problems),
-             "numbers": toolbox.numbers, "own_tools": list(own)}
+             "numbers": toolbox.numbers, "own_tools": list(own), "redline": toolbox.redline}
     if toolbox.data_dir is not None:
         given["data"] = {"dir": str(toolbox.data_dir)}
     return json.dumps(given)
@@ -647,7 +647,8 @@ class HostedSession(Session):
     # -- documents -------------------------------------------------------------------------------
 
     def open(self, data: bytes, name: str, *, kind: str | None = None, source: str = "app",
-             doc_id: str | None = None, state: Any = None) -> str:
+             doc_id: str | None = None, state: Any = None, redline: str | None = None,
+             redline_base: bytes | None = None) -> str:
         """Open a document from bytes, held by the Rust host, and return its id (``d1``).
 
         ``doc_id`` reopens it under an id of the application's choosing -- the one a resumed
@@ -655,12 +656,29 @@ class HostedSession(Session):
         that is open is refused.  ``state`` is what was saved beside these bytes
         (:meth:`save`'s :attr:`~.session.SavedDocument.state`, a save tool's
         :attr:`~.session.Output.state`): the document goes on from where it was; a state that
-        is not these bytes' is refused (:class:`~.session.StateRefused`)."""
+        is not these bytes' is refused (:class:`~.session.StateRefused`).
+
+        ``redline`` -- ``"hidden-slides"`` or ``"off"``; ``None`` (the default) is the
+        toolbox's ``redline`` for a deck, off for any other kind -- keeps a deck's redline: as
+        it is saved (:meth:`save`, the agent's ``save_document``) each slide changed since
+        its base is written again as a hidden copy at the end of the deck, its changes
+        marked, and as it is opened the copies a file holds are taken out, so the deck the
+        tools see never has them.  ``redline_base`` is the bytes of the version the changes
+        are shown against (its copies taken out too); ``None``, the version opened.  Given
+        alone it asks for the redline.  A redline of another kind is refused
+        (``ArgumentError``), as is a ``redline_base`` that is no bytes (a token: send the
+        bytes of the base version).  :meth:`redline` lists, accepts and turns it off."""
         data = _require_bytes(data, "open")
+        if redline_base is not None and not isinstance(redline_base, (bytes, bytearray, memoryview)):
+            raise ArgumentError(
+                f"redline_base is the bytes of the version the redline shows changes against, "
+                f"not {type(redline_base).__name__}: pass redline_base=<bytes of the base version>")
         if isinstance(state, (str, bytes, dict, list, tuple)) and not state:
             state = None
         try:
-            doc = self.rust.open(data, name=name, kind=kind, source=source, doc_id=doc_id, state=state)
+            doc = self.rust.open(data, name=name, kind=kind, source=source, doc_id=doc_id, state=state,
+                                 redline=redline,
+                                 redline_base=None if redline_base is None else bytes(redline_base))
         except Exception as exc:  # noqa: BLE001 -- the host's refusal, read by its maker
             raise self._refused(exc) from None
         self.hosting.maker.opened(self.rust, doc)
@@ -754,8 +772,33 @@ class HostedSession(Session):
         """The open document ``doc_id``'s bytes and the state to open them again with, both
         of one version: store the two together, and reopen with ``open(saved.data,
         saved.name, doc_id=saved.doc, state=saved.state)``."""
-        doc, name, kind, version, data, state = self.rust.save(self._named(doc_id))
-        return SavedDocument(doc=doc, name=name, kind=kind, version=version, data=bytes(data), state=state)
+        doc, name, kind, version, data, state, redline = self.rust.save(self._named(doc_id))
+        return SavedDocument(doc=doc, name=name, kind=kind, version=version, data=bytes(data), state=state,
+                             redline=None if redline is None else RedlineSaved(*redline))
+
+    def redline(self, doc_id: str, action: str = "list", *, of: Sequence[str] | None = None) -> dict[str, Any]:
+        """The application's ask of the deck ``doc_id``'s redline (:meth:`open`'s
+        ``redline``), never the model's:
+
+        * ``"list"`` -- what the next save would write: ``copies``, each ``kind``
+          (``changed``, ``new``, ``removed``), ``slide`` (``s:<id>``), ``number`` (its place,
+          not for a removed slide) and ``base`` (``whole``, or ``slide`` where the slide is
+          compared with a version of its own); ``cleaned``, the copies taken out of the files
+          taken in (``kind``, ``of``, ``save``); ``kept_from_file``, marked slides a person
+          had shown again, kept.
+        * ``"accept"`` -- the head becomes the base: of every slide, or (``of``, slides as
+          ``s:<id>``) of those; a slide the deck does not have is refused (``not_found``,
+          naming those it has).
+        * ``"off"`` -- no copies from now on; what was taken out of the files is forgotten.
+
+        A document with no redline is refused (``refused``; ``not_supported`` for a kind
+        that keeps none)."""
+        if isinstance(of, str):
+            of = [of]
+        with _viewing():
+            text = self.rust.redline(self._named(doc_id), action,
+                                     of=None if of is None else [str(s) for s in of])
+        return json.loads(text)
 
     def close(self, doc_id: str) -> list[str]:
         """Close a document; the addresses of the datasets derived from it, which stay."""

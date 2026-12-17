@@ -44,6 +44,8 @@ pub struct SlidesCall<'a> {
     pub checking: ooxml_tools_slides::DeckChecking<'a>,
     /// The deck as the session opened it, where the call saves it.
     pub opened: Option<&'a ooxml_slides::Deck>,
+    /// The deck's redline, where the call saves it and the deck has one.
+    pub redline: Option<&'a ooxml_slides::saving::Redlined<'a>>,
     /// The other decks the call names.
     pub others: ooxml_tools_slides::DeckOthers<'a>,
     /// What draws the deck's slides, where the host has a raster.
@@ -78,6 +80,7 @@ impl FormatCall for SlidesCall<'_> {
             sources: self.sources,
             checking: self.checking,
             opened: self.opened,
+            redline: self.redline,
             others: self.others,
             drawing: self.drawing,
             office: self.office,

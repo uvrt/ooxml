@@ -46,7 +46,7 @@ mod wrap;
 pub use assembly::HostBuilder;
 pub use catalogue::{Catalogue, Entry, Own, Seamed};
 pub use check_values::KeptIndex;
-pub use documents::{DocumentLimits, Held, KeptDataset, OpenRefused, Opening, Saved};
+pub use documents::{DocumentLimits, Held, KeptDataset, OpenRefused, Opening, Saved, REDLINE_OFF};
 pub use fonts::{DeckFontCache, DeckFontCounts, DeckFontDirs, DeckFonts, DECK_FONT_CACHE_BYTES};
 pub use own::{Batch, CloseDocument, NewDocument, NewKind, OpenDocument, OwnCall, ReadBlob, SessionTools};
 pub use pipeline::{caller_key, NotRun};

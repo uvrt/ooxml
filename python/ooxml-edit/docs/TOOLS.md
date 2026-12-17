@@ -69,6 +69,15 @@ it is. A state of other bytes, or one for a format that keeps none, is refused
 (`StateRefused`, an `ArgumentError`, saying what to pass instead); `None` opens the bytes
 alone, as before.
 
+A deck can keep a redline (round 68): `session.open(data, "deck.pptx",
+redline="hidden-slides", redline_base=None)`, or `Toolbox(..., redline="hidden-slides")` for
+every deck a session opens (`redline="off"` on an open overrides it). Each save then writes
+the slides changed since the base again as hidden, marked copies at the end of the deck, and
+`SavedDocument.redline` says how many (`RedlineSaved`: `copies`, `removed`,
+`kept_from_file`); `session.redline(doc, "list" | "accept" | "off", of=[...])` lists, accepts
+and turns it off. The tools never see the copies. pptx-agent's
+[docs/redline.md](../../pptx-agent/docs/redline.md) has the rules.
+
 Calls on one document run one at a time in the order the model emitted them; calls on
 different documents run concurrently. A mutating call is one undo step, and a failed one
 changes nothing.

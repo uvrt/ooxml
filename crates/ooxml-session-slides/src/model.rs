@@ -283,6 +283,16 @@ impl DeckDoc {
         }
     }
 
+    /// The deck opened as `package`, its `app.xml` describing the slides of `app` (the file
+    /// as it came in, `package` that file without its redline copies).
+    #[must_use]
+    pub fn opened_with_app(package: Package, app: Package) -> DeckDoc {
+        DeckDoc {
+            app,
+            ..DeckDoc::opened(package)
+        }
+    }
+
     /// The package at this version.
     #[must_use]
     pub fn package(&self) -> &Package {

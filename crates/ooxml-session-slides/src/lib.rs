@@ -24,6 +24,7 @@ mod field_key;
 mod format;
 mod model;
 mod new_deck;
+mod redline;
 mod refresh;
 mod sheet_patch;
 mod undo_scope;

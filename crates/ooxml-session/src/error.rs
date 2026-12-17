@@ -136,6 +136,13 @@ pub enum SessionError {
     /// The document's format takes no other editor's versions.
     #[error("another editor's version of a {} document", .0.as_str())]
     NoRefresh(crate::DocKind),
+    /// The document's format keeps no redline (only a deck does).
+    #[error(
+        "redline ({}) is for pptx decks, not a {} document",
+        crate::HIDDEN_SLIDES,
+        .0.as_str()
+    )]
+    NoRedline(crate::DocKind),
 }
 
 impl SessionError {
@@ -178,6 +185,10 @@ impl SessionError {
             SessionError::NoRefresh(kind) => ToolError::not_supported(
                 &format!("another editor's version of a {} document", kind.as_str()),
                 WayOut::names(["docx", "pptx"]).unwrap_or_else(|| WayOut::one(serde_json::Value::from("docx"))),
+            ),
+            SessionError::NoRedline(kind) => ToolError::not_supported(
+                &format!("a redline of a {} document", kind.as_str()),
+                WayOut::one(serde_json::Value::from("pptx")),
             ),
             SessionError::Refused(error) => error.clone(),
             SessionError::WholeDocument { .. } => ToolError::refusal(

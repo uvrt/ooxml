@@ -49,6 +49,7 @@ pub mod outputs;
 mod owners;
 mod panics;
 pub mod problems;
+pub mod redline;
 mod refresh;
 mod refs;
 mod registry;
@@ -75,6 +76,7 @@ pub use memory::{Account, MemoryBudget};
 pub use model::{ModelError, PackageDoc, PartChange, PartContent};
 pub use ooxml_store::Caller;
 pub use owners::{Owners, StepOwner};
+pub use redline::{FormatSaved, RedlineAsk, RedlineOpen, RedlineSaved, SaveFacts, HIDDEN_SLIDES};
 pub use refresh::{
     AskedBase, FormatRefreshed, HandedBackStep, RefreshAsk, RefreshFrom, Refreshed, RefreshedFrom, TakenBack, REFRESH,
 };

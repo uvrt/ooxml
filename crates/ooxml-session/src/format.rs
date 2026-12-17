@@ -80,6 +80,12 @@ pub trait Format: Send + Sync + 'static {
         None
     }
 
+    /// Whether it keeps a redline ([`OpenEnv::redline`], [`FormatDoc::redline`]): a deck's
+    /// hidden copies; none by default.
+    fn takes_redline(&self) -> bool {
+        false
+    }
+
     /// `package` opened as a document of this kind.
     ///
     /// # Errors
@@ -211,6 +217,12 @@ pub struct OpenEnv<'a> {
     /// it set none. A workbook is read in it as it joins the session (xlsx-agent 0.1's
     /// `configure`).
     pub locale: Option<&'a Locale>,
+    /// The redline the application asked for as it opens ([`crate::RedlineOpen`]); `None`:
+    /// none. Only a format that [`Format::takes_redline`] is handed one.
+    pub redline: Option<&'a crate::RedlineOpen>,
+    /// What tells the session's tokens from another's ([`crate::Session::nonce`]): a
+    /// version's token is `<nonce>-<seq>`.
+    pub nonce: &'a str,
 }
 
 /// What the application set for a kind of document in one session -- a format's own
@@ -449,7 +461,17 @@ pub trait FormatDoc: Send + Sync + 'static {
     ///
     /// # Errors
     /// The save gate's refusal; the package's error writing a part.
-    fn save(&self, at: &AnyVersion, checked: bool) -> Result<Vec<u8>, SessionError>;
+    fn save(&self, at: &AnyVersion, checked: bool) -> Result<crate::FormatSaved, SessionError>;
+
+    /// The application's ask of its redline ([`crate::RedlineAsk`]): the answer; `None`
+    /// where its format keeps none (by default).
+    ///
+    /// # Errors
+    /// The format's refusal (a slide it does not have).
+    fn redline(&self, ask: &crate::RedlineAsk) -> Option<Result<Value, ToolError>> {
+        let _ = ask;
+        None
+    }
 
     /// Another editor's file as it enters a co-authoring refresh (their version, and the
     /// bytes of the version it was made from): opened within `limits`. By default the

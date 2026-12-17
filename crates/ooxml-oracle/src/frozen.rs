@@ -122,7 +122,7 @@ impl FormatDoc for FrozenDoc {
         self.value_sources.clone()
     }
 
-    fn save(&self, at: &AnyVersion, checked: bool) -> Result<Vec<u8>, SessionError> {
+    fn save(&self, at: &AnyVersion, checked: bool) -> Result<ooxml_session::FormatSaved, SessionError> {
         self.inner.save(at, checked)
     }
 

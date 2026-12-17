@@ -244,6 +244,8 @@ impl Session {
             context: &self.context,
             settings: &self.settings,
             locale: self.config.locale.as_ref(),
+            redline: None,
+            nonce: &self.nonce,
         }
     }
 
@@ -278,9 +280,13 @@ impl Session {
     /// next one counted, and with the `state` saved beside the bytes
     /// ([`Format::open_with_state`]), its history's numbers going on from the state's.
     ///
+    /// With `redline`, a redline kept ([`crate::RedlineOpen`]), only of a format that keeps
+    /// one.
+    ///
     /// # Errors
     /// [`SessionError::IdTaken`] where a document has `id`; [`SessionError::StateRefused`];
-    /// as [`Session::open`].
+    /// [`SessionError::NoRedline`] for a redline of a format that keeps none; as
+    /// [`Session::open`].
     pub fn open_as(
         &self,
         bytes: Arc<[u8]>,
@@ -288,6 +294,7 @@ impl Session {
         name: &str,
         id: Option<&DocId>,
         state: Option<&str>,
+        redline: Option<&crate::RedlineOpen>,
     ) -> Result<DocId, SessionError> {
         if let Some(id) = id {
             if self.read_table().contains_key(id) {
@@ -299,11 +306,18 @@ impl Session {
             .iter()
             .find(|f| f.kind() == kind)
             .ok_or_else(|| SessionError::Kind(kind.as_str().to_owned()))?;
+        if redline.is_some() && !format.takes_redline() {
+            return Err(SessionError::NoRedline(kind));
+        }
         let package = Package::open(bytes, &self.context.limits)?;
+        let env = OpenEnv {
+            redline,
+            ..self.open_env()
+        };
         let (doc, numbers) = match state {
-            None => (format.open(package, &self.open_env())?, None),
+            None => (format.open(package, &env)?, None),
             Some(state) => {
-                let opened = format.open_with_state(package, state, &self.open_env())?;
+                let opened = format.open_with_state(package, state, &env)?;
                 (opened.doc, opened.numbers)
             }
         };
@@ -412,7 +426,7 @@ impl Session {
     /// [`SessionError::NotOpen`], or the package's error writing a part.
     pub fn save(&self, id: &DocId) -> Result<Vec<u8>, SessionError> {
         let document = self.document(id)?;
-        Self::saved_of(&document, &document.head(), false)
+        Ok(Self::saved_of(&document, &document.head(), false)?.data)
     }
 
     /// The document's bytes at the version `at`, untouched entries copied raw (`checked`: the
@@ -421,15 +435,15 @@ impl Session {
     ///
     /// # Errors
     /// [`SessionError::NotOpen`]; as [`Session::save_checked`] where `checked`.
-    pub fn save_at(&self, id: &DocId, at: &AnyVersion, checked: bool) -> Result<Vec<u8>, SessionError> {
+    pub fn save_at(&self, id: &DocId, at: &AnyVersion, checked: bool) -> Result<crate::FormatSaved, SessionError> {
         Self::saved_of(&*self.document(id)?, at, checked)
     }
 
-    /// `document`'s bytes at `at`, remembered by hash.
-    fn saved_of(document: &Document, at: &AnyVersion, checked: bool) -> Result<Vec<u8>, SessionError> {
-        let data = document.doc.save(at, checked)?;
-        document.saved.note(&data, at.seq());
-        Ok(data)
+    /// `document`'s bytes at `at`, remembered by hash, with what its format says of them.
+    fn saved_of(document: &Document, at: &AnyVersion, checked: bool) -> Result<crate::FormatSaved, SessionError> {
+        let saved = document.doc.save(at, checked)?;
+        document.saved.note(&saved.data, at.seq());
+        Ok(saved)
     }
 
     /// The save gate (section 13, P2): the document's bytes at its head version, refused
@@ -439,7 +453,7 @@ impl Session {
     /// [`SessionError::NewProblems`], with every new problem; as [`Session::save`].
     pub fn save_checked(&self, id: &DocId) -> Result<Vec<u8>, SessionError> {
         let document = self.document(id)?;
-        Self::saved_of(&document, &document.head(), true)
+        Ok(Self::saved_of(&document, &document.head(), true)?.data)
     }
 
     /// Close the document: the session lets go of it and its history at once; a snapshot

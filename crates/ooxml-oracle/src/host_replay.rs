@@ -1036,6 +1036,7 @@ impl Replayer {
             source: Some("app"),
             doc_id: Some(doc),
             state,
+            ..Opening::default()
         };
         let id = session
             .open_with(Arc::clone(&first), name, &how)
@@ -1100,6 +1101,7 @@ impl Replayer {
                     source: Some("app"),
                     doc_id: Some(handle),
                     state: other.get("state").and_then(Value::as_str),
+                    ..Opening::default()
                 };
                 session.open_with(bytes, name, &how).map_err(|e| e.to_string())?;
                 continue;
@@ -1210,6 +1212,7 @@ impl Replayer {
             source: text("source"),
             doc_id: text("doc_id"),
             state: text("state"),
+            ..Opening::default()
         };
         let have = match session.open_with(bytes, name, &how) {
             Ok(id) => (Some(Value::from(id.to_string())), None),

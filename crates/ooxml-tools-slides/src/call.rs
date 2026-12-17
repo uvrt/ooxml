@@ -116,6 +116,9 @@ pub struct DeckCall<'a> {
     /// `app.xml` up to date with what changed since); `None` for any other call, or outside a
     /// session.
     pub opened: Option<&'a Deck>,
+    /// The deck's redline, where the call saves it and the deck has one (`save_document`
+    /// writes its copies, and says nothing of them); `None` for any other call.
+    pub redline: Option<&'a ooxml_slides::saving::Redlined<'a>>,
     /// The other decks the call names (`ppt_manage_slides import`'s `source_doc`).
     pub others: DeckOthers<'a>,
     /// What draws the deck's slides (`render`): the session's raster and store of images;
@@ -310,6 +313,7 @@ impl<'a> DeckCall<'a> {
             sources: DeckSources::NONE,
             checking: DeckChecking::NONE,
             opened: None,
+            redline: None,
             others: DeckOthers::NONE,
             drawing: None,
             office: ooxml_fonts::testing::repo_office(),
