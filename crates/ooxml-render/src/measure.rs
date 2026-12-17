@@ -15,7 +15,7 @@ use ooxml_fonts::{
     FallbackScript, KerningSource, OfficeFace, ScriptAdvance, Slot,
 };
 use ooxml_text::script::{clusters, is_cjk, is_private_use};
-use ooxml_text::{DrawingMeasure, Faces};
+use ooxml_text::{DrawingMeasure, Faces, Style};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -213,11 +213,12 @@ fn same(a: Option<&OfficeFace>, b: Option<&OfficeFace>) -> bool {
 }
 
 impl TableMeasurer {
-    fn kern_px(&self, first: char, second: char, base: f64, face: &OfficeFace, bold: bool) -> f64 {
+    fn kern_px(&self, first: char, second: char, base: f64, face: &OfficeFace, style: Style) -> f64 {
         if !face.kerns_from(self.kerning) {
             return 0.0;
         }
-        let units = face.kern_from(self.kerning, first, second, bold && face.has_bold_widths());
+        let style = Style::new(style.bold && face.has_bold_widths(), style.italic);
+        let units = face.kern_from(self.kerning, first, second, style);
         if units == 0 {
             return 0.0;
         }
@@ -225,19 +226,19 @@ impl TableMeasurer {
     }
 }
 
-/// `ch`'s advance in `face`'s table: a symbol face's private-use alias (U+F020-U+F0FF) at
-/// its code's, the code the table is measured under.
-fn table_advance(ch: char, face: &OfficeFace, bold: bool) -> Option<u32> {
-    face.advance(ch, bold).or_else(|| {
+/// `ch`'s advance in `face`'s table in `style`: a symbol face's private-use alias
+/// (U+F020-U+F0FF) at its code's, the code the table is measured under.
+fn table_advance(ch: char, face: &OfficeFace, style: Style) -> Option<u32> {
+    face.advance(ch, style).or_else(|| {
         let code = char::from_u32(code_of(ch)?)?;
         (code != ch && symbol_face(&face.name).is_some())
-            .then(|| face.advance(code, bold))
+            .then(|| face.advance(code, style))
             .flatten()
     })
 }
 
-fn advance(ch: char, base: f64, face: &OfficeFace, bold: bool) -> f64 {
-    let width = table_advance(ch, face, bold).unwrap_or(match (is_cjk(ch), bold) {
+fn advance(ch: char, base: f64, face: &OfficeFace, style: Style) -> f64 {
+    let width = table_advance(ch, face, style).unwrap_or(match (is_cjk(ch), style.bold) {
         (true, true) => face.bold_cjk_width,
         (true, false) => face.cjk_width,
         (false, true) => face.bold_default_width,
@@ -257,7 +258,8 @@ fn heuristic(ch: char) -> f64 {
 }
 
 impl DrawingMeasure for TableMeasurer {
-    fn width(&self, text: &str, size_pt: f64, bold: bool, faces: Faces<'_>) -> f64 {
+    fn width(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64 {
+        let bold = style.bold;
         let base = size_pt * PX_PER_PT;
         let run = self.run_tables(faces);
         let (bold_factor, east_asian_pt, east_asian_from_pt) = self.bold_without_cut.widening();
@@ -286,7 +288,7 @@ impl DrawingMeasure for TableMeasurer {
                 let face = Self::table_for(ch, run);
                 if let (Some(f), Some((prev, prev_face))) = (face, previous) {
                     if same(Some(f), prev_face) {
-                        total += self.kern_px(prev, ch, base, f, bold);
+                        total += self.kern_px(prev, ch, base, f, style);
                     }
                 }
                 previous = Some((ch, face));
@@ -300,7 +302,7 @@ impl DrawingMeasure for TableMeasurer {
                         }
                     }
                     Some(f) if bold && f.has_bold_widths() => {
-                        let w = advance(ch, base, f, true);
+                        let w = advance(ch, base, f, style);
                         if cjk && f.bold_is_indistinguishable() {
                             w + synthetic
                         } else {
@@ -308,7 +310,7 @@ impl DrawingMeasure for TableMeasurer {
                         }
                     }
                     Some(f) => {
-                        let w = advance(ch, base, f, false);
+                        let w = advance(ch, base, f, Style::new(false, style.italic));
                         if bold && !cjk {
                             w * bold_factor
                         } else if bold {
@@ -324,7 +326,8 @@ impl DrawingMeasure for TableMeasurer {
         total
     }
 
-    fn kern_between(&self, left: &str, right: &str, size_pt: f64, bold: bool, faces: Faces<'_>) -> f64 {
+    fn kern_between(&self, left: &str, right: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64 {
+        let bold = style.bold;
         let (Some(first), Some(second)) = (left.chars().last(), right.chars().next()) else {
             return 0.0;
         };
@@ -338,7 +341,7 @@ impl DrawingMeasure for TableMeasurer {
         let table = |ch: char| Self::table_for(ch, run);
         let face = table(first);
         match face {
-            Some(f) if same(face, table(second)) => self.kern_px(first, second, size_pt * PX_PER_PT, f, bold),
+            Some(f) if same(face, table(second)) => self.kern_px(first, second, size_pt * PX_PER_PT, f, style),
             _ => 0.0,
         }
     }
@@ -383,7 +386,8 @@ mod tests {
     use crate::rules::{POWERPOINT, WORD};
 
     fn em(measure: &TableMeasurer, text: &str, faces: Faces<'_>) -> f64 {
-        measure.width(text, 1.0 / PX_PER_PT, false, faces) / f64::from(u32::try_from(text.chars().count()).unwrap())
+        measure.width(text, 1.0 / PX_PER_PT, Style::REGULAR, faces)
+            / f64::from(u32::try_from(text.chars().count()).unwrap())
     }
 
     /// `powerpoint/observations/glyph-fallback.json`: a character the run's face lacks is
@@ -431,7 +435,8 @@ mod tests {
     fn powerpoint_measures_emoji_and_the_windows_faces_as_windows_draws_them() {
         let powerpoint = TableMeasurer::for_rules(&POWERPOINT);
         // one cluster's width, ems
-        let em = |measure: &TableMeasurer, text: &str, faces| measure.width(text, 1.0 / PX_PER_PT, false, faces);
+        let em =
+            |measure: &TableMeasurer, text: &str, faces| measure.width(text, 1.0 / PX_PER_PT, Style::REGULAR, faces);
         let face = |latin| Faces {
             latin: Some(latin),
             ..Faces::default()
@@ -459,12 +464,35 @@ mod tests {
             ..Faces::default()
         };
         let sym = face("Calibri", Some("Wingdings 2"));
-        let width = |text: &str, faces| powerpoint.width(text, 18.0, false, faces);
+        let width = |text: &str, faces| powerpoint.width(text, 18.0, Style::REGULAR, faces);
         let alone = width("\u{f098}", face("Wingdings 2", None));
         // Wingdings 2's circle7 (code 0x98), 1825 of 2048 units in Office's copy
         assert!((alone - 18.0 * PX_PER_PT * 1825.0 / 2048.0).abs() < 1e-9, "{alone}");
         assert!((width("\u{f098}", sym) - alone).abs() < 1e-9);
         assert!((width("\u{f098}", face("Calibri", None)) - alone).abs() > 0.5);
         assert!((width("Ab", sym) - width("Ab", face("Calibri", None))).abs() < 1e-9);
+    }
+
+    /// The tables hold no italic rows yet: an italic run is measured as the upright one of its
+    /// weight, kerning included, in every application's rules (italic threaded through the
+    /// measure, no width changed).
+    #[test]
+    fn italic_is_measured_as_its_weight_until_the_tables_have_italic_rows() {
+        let text = "Wavy kites, jolly owls & 2,816 fizzy yaks.";
+        for rules in [&POWERPOINT, &WORD] {
+            let measure = TableMeasurer::for_rules(rules);
+            for family in ["Calibri", "Cambria", "Lato", "Open Sans", "No Such Face"] {
+                let faces = Faces {
+                    latin: Some(family),
+                    ..Faces::default()
+                };
+                let width = |style| measure.width(text, 18.0, style, faces);
+                assert_eq!(width(Style::ITALIC), width(Style::REGULAR), "{family}");
+                assert_eq!(width(Style::BOLD_ITALIC), width(Style::BOLD), "{family}");
+                let kern = |style| measure.kern_between("Wa", "vy", 18.0, style, faces);
+                assert_eq!(kern(Style::ITALIC), kern(Style::REGULAR), "{family}");
+                assert_eq!(kern(Style::BOLD_ITALIC), kern(Style::BOLD), "{family}");
+            }
+        }
     }
 }

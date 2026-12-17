@@ -4,15 +4,15 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use ooxml_text::script::HangingMarks;
-use ooxml_text::{wrap, wrap_lines, DrawRun, DrawingMeasure, Faces, LineWidths, TabStops, WordBreaks};
+use ooxml_text::{wrap, wrap_lines, DrawRun, DrawingMeasure, Faces, LineWidths, Style, TabStops, WordBreaks};
 
 struct Mono;
 
 impl DrawingMeasure for Mono {
-    fn width(&self, text: &str, _: f64, _: bool, _: Faces<'_>) -> f64 {
+    fn width(&self, text: &str, _: f64, _: Style, _: Faces<'_>) -> f64 {
         10.0 * text.chars().count() as f64
     }
-    fn kern_between(&self, _: &str, _: &str, _: f64, _: bool, _: Faces<'_>) -> f64 {
+    fn kern_between(&self, _: &str, _: &str, _: f64, _: Style, _: Faces<'_>) -> f64 {
         0.0
     }
     fn line_height_ratio(&self, _: Faces<'_>) -> f64 {
@@ -33,7 +33,7 @@ fn runs<'a>(texts: &[&'a str]) -> Vec<DrawRun<'a>> {
         .map(|text| DrawRun {
             text,
             size: 10.0,
-            bold: false,
+            style: Style::REGULAR,
             faces: Faces::default(),
             hanging: HangingMarks::None,
         })
@@ -148,7 +148,7 @@ fn a_closing_mark_hangs_past_the_edge_as_the_runs_language_lets_it() {
         let run = [DrawRun {
             text,
             size: 10.0,
-            bold: false,
+            style: Style::REGULAR,
             faces: Faces::default(),
             hanging,
         }];

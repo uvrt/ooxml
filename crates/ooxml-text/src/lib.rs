@@ -49,6 +49,7 @@ pub use input::{
     RunFormats, VerticalAlign,
 };
 pub use measure::{measure, pieces, MeasureKey, Measured, Measurer};
+pub use ooxml_base::Style;
 pub use pieces::{Piece, PieceKind};
 pub use table::{measure_width, MeasuredFace};
 pub use units::{twips, twips_to_units, Units};

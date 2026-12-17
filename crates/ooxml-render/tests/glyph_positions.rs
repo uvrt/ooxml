@@ -145,7 +145,7 @@ fn expected(text: &TextBody, frame: &Transform) -> Vec<(f64, char)> {
     let measure = TableMeasurer::for_rules(&POWERPOINT);
     let layout = lay_out(text, frame, POWERPOINT.layout(), &measure);
     let paragraph = &text.paragraphs[0];
-    let width = |s: &str, p: &RunProperties| measure.width(s, SIZE, p.bold, run_faces(p));
+    let width = |s: &str, p: &RunProperties| measure.width(s, SIZE, p.style(), run_faces(p));
     let mut out = Vec::new();
     for line in &layout.columns[0].lines {
         let LineContent::Text { segments, .. } = &line.content else {

@@ -309,6 +309,14 @@ pub struct RunProperties {
     pub alt_lang: Option<String>,
 }
 
+impl RunProperties {
+    /// The style it asks its face in: bold and italic.
+    #[must_use]
+    pub fn style(&self) -> ooxml_text::Style {
+        ooxml_text::Style::new(self.bold, self.italic)
+    }
+}
+
 /// A run of text.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TextRun {

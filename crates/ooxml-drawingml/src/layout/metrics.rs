@@ -336,7 +336,7 @@ pub fn wrap_paragraph(
                 Some(s) if s != 0.0 => s * scale,
                 _ => scaled_default,
             },
-            bold: r.properties.bold,
+            style: r.properties.style(),
             faces: faces(&r.properties),
             hanging: if hangs {
                 HangingMarks::of_language(r.properties.lang.as_deref(), r.properties.alt_lang.as_deref())

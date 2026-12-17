@@ -30,6 +30,7 @@ mod shown;
 pub use shown::fit_text;
 
 use crate::items::local;
+use ooxml_base::Style;
 use ooxml_fonts::{office_metrics_for, own_metrics, OfficeFace};
 use ooxml_xml::Element;
 
@@ -129,7 +130,7 @@ fn advances(face: &Face, text: &str, near: bool) -> Vec<f64> {
     };
     let scale = face.size * (PIXELS_PER_INCH / 72.0) / f64::from(table.units_per_em.max(1));
     text.chars()
-        .map(|c| f64::from(table.advance(c, bold).unwrap_or(default)) * scale)
+        .map(|c| f64::from(table.advance(c, Style::new(bold, false)).unwrap_or(default)) * scale)
         .collect()
 }
 

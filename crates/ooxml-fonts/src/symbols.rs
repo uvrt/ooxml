@@ -13,6 +13,7 @@
 //! Must not: decide whether a face is drawn this way (a renderer maps only a face the
 //! drawing has no copy of), or hold a table written by hand.
 
+use ooxml_base::Style;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
@@ -159,7 +160,7 @@ pub fn has_symbol_code(family: &str, ch: char) -> Option<bool> {
     let table = crate::office::office_own_face(family)
         .or_else(|| crate::office::office_cut(family))
         .or_else(|| crate::office::office_metrics_for(family))?;
-    Some(table.advance(ch, false).is_some() || table.advance(code, false).is_some())
+    Some(table.advance(ch, Style::REGULAR).is_some() || table.advance(code, Style::REGULAR).is_some())
 }
 
 #[cfg(test)]

@@ -8,7 +8,7 @@
 
 use ooxml_fonts::{font_family_value, office_metrics_for, FontMapping, OfficeFace};
 use ooxml_scene::{Decoration, Font};
-use ooxml_text::{measure_width, MeasuredFace};
+use ooxml_text::{measure_width, MeasuredFace, Style};
 
 /// Arial's ascent and descent (1854 and 434 of 2048), for a face with no measured table.
 const ARIAL: (f64, f64) = (1854.0 / 2048.0, 434.0 / 2048.0);
@@ -114,7 +114,7 @@ impl MeasuredFace for Table {
     }
 
     fn advance(&self, ch: char, bold: bool) -> Option<u32> {
-        self.0.advance(ch, bold)
+        self.0.advance(ch, Style::new(bold, false))
     }
 
     fn default_width(&self, bold: bool) -> u32 {
@@ -142,6 +142,6 @@ impl MeasuredFace for Table {
     }
 
     fn kern(&self, left: char, right: char, bold: bool) -> i32 {
-        self.0.kern(left, right, bold)
+        self.0.kern(left, right, Style::new(bold, false))
     }
 }

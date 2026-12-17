@@ -16,7 +16,7 @@ use super::metrics::{default_font_size, faces, size_or};
 use super::Dims;
 use crate::drawable::TextBody;
 use ooxml_text::script::{is_cjk, HangingMarks};
-use ooxml_text::{wrap, DrawRun, DrawingMeasure, Faces};
+use ooxml_text::{wrap, DrawRun, DrawingMeasure, Faces, Style};
 
 /// The cell a stacked character takes, as a share of its face's ascender and descender.
 pub const STACKED_CELL: f64 = 7.0 / 6.0;
@@ -92,10 +92,10 @@ fn cell(ch: char, size: f64, run: Faces<'_>, m: &dyn DrawingMeasure) -> (f64, f6
 struct Cells<'m>(&'m dyn DrawingMeasure);
 
 impl DrawingMeasure for Cells<'_> {
-    fn width(&self, text: &str, size_pt: f64, _bold: bool, faces: Faces<'_>) -> f64 {
+    fn width(&self, text: &str, size_pt: f64, _style: Style, faces: Faces<'_>) -> f64 {
         text.chars().map(|ch| cell(ch, size_pt, faces, self.0).0).sum()
     }
-    fn kern_between(&self, _: &str, _: &str, _: f64, _: bool, _: Faces<'_>) -> f64 {
+    fn kern_between(&self, _: &str, _: &str, _: f64, _: Style, _: Faces<'_>) -> f64 {
         0.0
     }
     fn line_height_ratio(&self, faces: Faces<'_>) -> f64 {
@@ -183,7 +183,7 @@ pub fn stack(body: &TextBody, d: Dims, scale: f64, m: &dyn DrawingMeasure) -> St
             .map(|r| DrawRun {
                 text: &r.text,
                 size: size_or(&r.properties, default) * scale,
-                bold: r.properties.bold,
+                style: r.properties.style(),
                 faces: faces(&r.properties),
                 // unmeasured for stacked (vertical) text: nothing hangs, as before
                 hanging: HangingMarks::None,
@@ -258,10 +258,10 @@ mod tests {
     struct Calibri;
 
     impl DrawingMeasure for Calibri {
-        fn width(&self, text: &str, size_pt: f64, _: bool, _: Faces<'_>) -> f64 {
+        fn width(&self, text: &str, size_pt: f64, _: Style, _: Faces<'_>) -> f64 {
             text.chars().count() as f64 * size_pt * 0.5
         }
-        fn kern_between(&self, _: &str, _: &str, _: f64, _: bool, _: Faces<'_>) -> f64 {
+        fn kern_between(&self, _: &str, _: &str, _: f64, _: Style, _: Faces<'_>) -> f64 {
             0.0
         }
         fn line_height_ratio(&self, _: Faces<'_>) -> f64 {

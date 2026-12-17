@@ -7,6 +7,7 @@
 //! Must not: be used by any library; it is a test instrument.
 
 use ooxml_base::sha256::sha256;
+use ooxml_base::Style;
 use ooxml_fonts::{recorded_symbol_metrics, OfficeFace};
 use ooxml_slides::Deck;
 use ooxml_slides_layout::faces::deck_faces;
@@ -51,7 +52,7 @@ pub fn table(t: &OfficeFace) -> J {
         "units_per_em": t.units_per_em, "ascender": t.ascender, "descender": t.descender,
         "line_gap": t.line_gap, "default_width": t.default_width, "cjk_width": t.cjk_width,
         "bold_default_width": t.bold_default_width, "bold_cjk_width": t.bold_cjk_width,
-        "variable": t.variable, "widths": chars(t.widths(false)), "bold_widths": chars(t.widths(true)),
+        "variable": t.variable, "widths": chars(t.widths(Style::REGULAR)), "bold_widths": chars(t.widths(Style::BOLD)),
         "legacy_pairs": legacy.map(|(p, _)| pairs(p)),
         "legacy_bold_pairs": legacy.map(|(_, b)| pairs(b.unwrap_or(&empty))),
     })
