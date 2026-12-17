@@ -123,7 +123,13 @@ pub fn refreshed(
         }
         let file: Arc<[u8]> = package.save()?.into();
         let base = format!("{}-{}", session.nonce(), head.version());
-        match session.refresh(doc, &base, file, "test editor", context) {
+        match session.refresh(
+            doc,
+            &ooxml_session::RefreshFrom::token(&base),
+            file,
+            "test editor",
+            context,
+        ) {
             // the head it was made from let go meanwhile (writers beside it): their next save,
             // made from the head now, as the way out says
             Err(ooxml_session::SessionError::RefreshBase(_)) => {}

@@ -35,7 +35,7 @@ const REL_SLIDE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/r
 /// A slide's modern comments' relationship type.
 const REL_COMMENTS: &str = "http://schemas.microsoft.com/office/2018/10/relationships/comments";
 /// The `p:ext` URI of PowerPoint 2010's sections.
-const SECTIONS_URI: &str = "{521415D9-36F7-43E2-AB2F-B90AF26B5E84}";
+pub(crate) const SECTIONS_URI: &str = "{521415D9-36F7-43E2-AB2F-B90AF26B5E84}";
 /// The `p:ext` URI of a slide's `p14:creationId`.
 const CREATION_ID_URI: &str = "{BB962C8B-B14F-4D97-AF65-F5344CB8AC3E}";
 /// The `p:ext` URI of a slide's modern comments.
@@ -424,17 +424,30 @@ fn without_holders(element: &Element, id: &str, refused: &mut Option<String>) ->
 /// `renew_creation_id`): the CRC-32 of `<part>:<salt>`, stepped past the values other
 /// slides use.
 pub(crate) fn with_creation_id_renewed(package: &Package, part: &str, salt: u32) -> Result<Package, SlidesError> {
+    with_creation_id_from(package, part, format!("{part}:{salt}").as_bytes(), false)
+}
+
+/// `package` with the slide `part`'s `p14:creationId` the CRC-32 of `seed`, stepped past the
+/// values the deck's slides use; where it carries none, one added when `add` (last in its
+/// `p:extLst`), else the package as it is.
+pub(crate) fn with_creation_id_from(
+    package: &Package,
+    part: &str,
+    seed: &[u8],
+    add: bool,
+) -> Result<Package, SlidesError> {
     let tree = xml(package, part)?;
-    let Some(path) = creation_id_path(tree.root()) else {
+    let path = creation_id_path(tree.root());
+    if path.is_none() && !add {
         return Ok(package.clone());
-    };
+    }
     let mut used = BTreeSet::new();
     for other in slide_parts(package)? {
         if let Some(other) = package.tree(&other)? {
             collect_creation_ids(other.root(), &mut used);
         }
     }
-    let mut value = u64::from(ooxml_zip::crc32(format!("{part}:{salt}").as_bytes()));
+    let mut value = u64::from(ooxml_zip::crc32(seed));
     if value == 0 {
         value = 1;
     }
@@ -445,14 +458,28 @@ pub(crate) fn with_creation_id_renewed(package: &Package, part: &str, salt: u32)
         }
     }
     let mut root = Owned::open(tree.root());
-    let mut at = &mut root;
-    for &step in &path {
-        let Some(next) = at.at(step) else {
-            return Ok(package.clone());
-        };
-        at = next;
+    match path {
+        Some(path) => {
+            let mut at = &mut root;
+            for &step in &path {
+                let Some(next) = at.at(step) else {
+                    return Ok(package.clone());
+                };
+                at = next;
+            }
+            at.set_attr("val", &value.to_string());
+        }
+        None => {
+            let id = Owned::named(Some("p14"), "creationId", Some(P14))
+                .declaring("p14", P14)
+                .with_attr("val", &value.to_string());
+            let ext = Owned::named(Some("p"), "ext", Some(P))
+                .with_attr("uri", CREATION_ID_URI)
+                .with(id);
+            let list = root.child_or_insert("extLst", None, || Owned::named(Some("p"), "extLst", Some(P)));
+            list.push(ext);
+        }
     }
-    at.set_attr("val", &value.to_string());
     Ok(package.with_tree(part, tree.with_root(Arc::new(root.close())))?)
 }
 

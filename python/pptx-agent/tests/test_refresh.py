@@ -115,3 +115,33 @@ def test_a_base_this_session_never_gave_is_refused(opened):
     theirs = _theirs(box, session, doc, "Their words.")
     with pytest.raises(ToolError):
         session.refresh(doc, theirs, base="0000000000000000-1", editor="Ada")
+
+
+def test_their_base_named_by_its_bytes_is_found_or_merged_three_ways(opened):
+    box, session, doc = opened
+    saved = session.save(doc).data
+    theirs = _theirs(box, session, doc, "Their words.")
+    _call(box, session, "ppt_add_slide", doc=doc, layout="Authoring Contract Layout")
+    came = session.refresh(doc, theirs, base_data=saved, editor="Ada")
+    assert came["base"] == "saved" and "history_from" not in came
+    assert came["changed"] and came["handed_back"] == []
+    # a version this session never had: their change from it merged onto ours
+    other = box.session()
+    server = other.open(DECK, "server.pptx")
+    _call(box, other, "ppt_add_shape", doc=server, slide="256",
+          items=[{"preset": "rect", "box": {"x": 10, "y": 10, "w": 50, "h": 40}, "text": "Server box."}])
+    server_bytes = other.save(server).data
+    _call(box, other, "ppt_set_text", doc=server, items=[{"target": "256.2", "text": "Server words."}])
+    came = session.refresh(doc, other.save(server).data, base_data=server_bytes, editor="Ada")
+    assert came["base"] == "foreign" and isinstance(came["history_from"], int)
+    with zipfile.ZipFile(io.BytesIO(session.save(doc).data)) as now:
+        assert "Server words." in now.read("ppt/slides/slide1.xml").decode()
+
+
+def test_a_refresh_naming_no_base_is_refused_naming_both_ways(opened):
+    box, session, doc = opened
+    theirs = _theirs(box, session, doc, "Their words.")
+    with pytest.raises(ToolError) as refused:
+        session.refresh(doc, theirs, editor="Ada")
+    wire = str(refused.value.to_json())
+    assert refused.value.code == "invalid_arguments" and "base_data" in wire and "token" in wire

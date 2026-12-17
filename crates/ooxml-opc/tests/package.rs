@@ -444,3 +444,35 @@ fn a_copy_shares_what_it_may_and_copies_the_rest_once() {
         .of("word/document1.xml")
         .is_some_and(|t| t.ends_with("document.main+xml")));
 }
+
+#[test]
+fn the_same_content_is_found_part_by_part_with_the_parts_set_aside() {
+    let bytes = made_up();
+    let first = open(&bytes);
+    let none = |_: &str| false;
+    // opened apart from the same bytes, and saved again: the same content
+    assert!(open(&bytes).same_content_except(&first, none));
+    let saved = first
+        .with_tree("word/document.xml", first.tree("word/document.xml").unwrap().unwrap())
+        .unwrap()
+        .save()
+        .unwrap();
+    assert!(open(&saved).same_content_except(&first, none));
+    // a tree written again agrees with the entry it was read from, either way round
+    let parse = |xml: &str| ooxml_xml::parse(xml.as_bytes(), &Limits::default().xml).unwrap();
+    let rewritten = first.with_tree("word/document.xml", parse(DOC)).unwrap();
+    assert!(rewritten.same_content_except(&first, none) && first.same_content_except(&rewritten, none));
+    // one part apart, one part more, one part fewer: not the same, unless set aside
+    let edited = first.with_bytes("word/media/a.png", Arc::from(&b"\x89PNG\r\nnew"[..]));
+    assert!(!edited.same_content_except(&first, none));
+    assert!(edited.same_content_except(&first, |name| name.starts_with("word/media/")));
+    let more = first.with_bytes("docProps/app.xml", Arc::from(&b"<x/>"[..]));
+    assert!(!more.same_content_except(&first, none));
+    assert!(more.same_content_except(&first, |name| name.starts_with("docProps/")));
+    let fewer = first.without("word/media/a.png").unwrap();
+    assert!(!fewer.same_content_except(&first, none) && !first.same_content_except(&fewer, none));
+    let text = first
+        .with_tree("word/document.xml", parse(&DOC.replace("One", "Ono")))
+        .unwrap();
+    assert!(!open(&text.save().unwrap()).same_content_except(&first, none));
+}

@@ -17,9 +17,9 @@ use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
 use crate::text::write_notes;
 use ooxml_base::pyfmt::repr_str;
-use ooxml_slides::importing::{with_import_listed, with_imported, Onto, SlideImport};
+use ooxml_slides::importing::{layout_by_name, with_import_listed, with_imported, ByName, SlideImport};
 use ooxml_slides::new_parts::default_language;
-use ooxml_slides::{Deck, ShapeIndex, SlideEntry, Template};
+use ooxml_slides::{Deck, ShapeIndex, SlideEntry};
 use ooxml_tools::{Done, Refusal, ToolError, WayOut};
 use serde_json::{json, Map, Value};
 
@@ -172,57 +172,28 @@ fn source_of<'c, 's>(
     Ok((bring, source_doc, source))
 }
 
-/// Where the imported slide goes (the parts an [`Onto`] names, owned).
-enum Place {
-    /// This deck's layout (its part).
-    Layout(String),
-    /// The source's layout brought in, onto this deck's master of its master's name (its
-    /// part) or, `None`, with the source's master.
-    Brought(Option<String>),
-}
-
-impl Place {
-    /// The importer's [`Onto`] for the source slide `entry`.
-    fn onto<'a>(&'a self, entry: &'a SlideEntry) -> Onto<'a> {
-        match self {
-            Self::Layout(part) => Onto::Layout(part),
-            Self::Brought(master) => Onto::Brought {
-                layout: entry.layout.as_deref().unwrap_or_default(),
-                master: master.as_deref(),
-                source_master: entry.master.as_deref().unwrap_or_default(),
-            },
-        }
-    }
-}
-
 /// The source master's name and where the slide goes: this deck's layout of the source
 /// layout's name (on the master of the same name), else, when `bring`, the source's layout
 /// brought in (onto this deck's master of the name, or with the source's master); refused
 /// with this deck's layouts otherwise.
-fn place_for(deck: &Deck, source: &Deck, entry: &SlideEntry, bring: bool) -> Result<(String, Place), ToolError> {
-    let (wanted, master) = source_layout(source, entry).map_err(|e| internal(&e))?;
-    let layouts = deck.layouts().map_err(|e| internal(&e))?;
-    let found = found_layout(deck, &layouts, &wanted, &master).map_err(|e| internal(&e))?;
-    let masters = deck.masters().map_err(|e| internal(&e))?;
-    let place = match (found, bring) {
-        (Some(layout), _) => Place::Layout(layout.part.clone()),
-        (None, true) => Place::Brought(masters.iter().find(|m| m.name == master).map(|m| m.part.clone())),
-        (None, false) => {
-            let names: Vec<String> = layouts.iter().take(LAYOUTS).map(|l| l.name.clone()).collect();
-            return Err(ToolError::refusal(
-                Refusal::NotFound,
-                format!(
-                    "this deck has no layout {} (master {}): pass layout: \"source\" to copy it in, or pick one of \
-                     these with set_layout in the source deck first",
-                    repr_str(&wanted),
-                    repr_str(&master)
-                ),
-                WayOut::names(names).unwrap_or_else(|| WayOut::one(Value::from("describe"))),
-            )
-            .at("slide"));
-        }
-    };
-    Ok((master, place))
+fn place_for(deck: &Deck, source: &Deck, entry: &SlideEntry, bring: bool) -> Result<(String, ByName), ToolError> {
+    let found = layout_by_name(deck, source, entry).map_err(|e| internal(&e))?;
+    if found.layout.is_none() && !bring {
+        let layouts = deck.layouts().map_err(|e| internal(&e))?;
+        let names: Vec<String> = layouts.iter().take(LAYOUTS).map(|l| l.name.clone()).collect();
+        return Err(ToolError::refusal(
+            Refusal::NotFound,
+            format!(
+                "this deck has no layout {} (master {}): pass layout: \"source\" to copy it in, or pick one of \
+                 these with set_layout in the source deck first",
+                repr_str(&found.layout_name),
+                repr_str(&found.master_name)
+            ),
+            WayOut::names(names).unwrap_or_else(|| WayOut::one(Value::from("describe"))),
+        )
+        .at("slide"));
+    }
+    Ok((found.master_name.clone(), found))
 }
 
 /// The theme colours the new slide uses (`schemes`, its `a:schemeClr` names) that this deck
@@ -247,45 +218,6 @@ fn theme_changes(schemes: Option<&Value>, before: &Value, now: &Value) -> Vec<Va
             (was.to_uppercase() != now.to_uppercase()).then(|| json!({"color": name, "was": was, "now": now}))
         })
         .collect()
-}
-
-/// The name of `entry`'s layout and of its master (0.1's `source.layout.name`,
-/// `layout.master.name`).
-fn source_layout(source: &Deck, entry: &SlideEntry) -> Result<(String, String), ooxml_slides::SlidesError> {
-    let name_of = |templates: &[Template], part: Option<&str>| {
-        templates
-            .iter()
-            .find(|t| Some(t.part.as_str()) == part)
-            .map(|t| t.name.clone())
-            .unwrap_or_default()
-    };
-    let layouts = source.layouts()?;
-    let masters = source.masters()?;
-    Ok((
-        name_of(&layouts, entry.layout.as_deref()),
-        name_of(&masters, entry.master.as_deref()),
-    ))
-}
-
-/// This deck's layout named `name` on its master named `master`; when no master has that
-/// name, the first layout named `name` (0.1's `find_layout`).
-fn found_layout<'l>(
-    deck: &Deck,
-    layouts: &'l [Template],
-    name: &str,
-    master: &str,
-) -> Result<Option<&'l Template>, ooxml_slides::SlidesError> {
-    let masters = deck.masters()?;
-    let on: Option<&str> = masters.iter().find(|m| m.name == master).map(|m| m.part.as_str());
-    Ok(match on {
-        Some(_) => layouts.iter().find(|l| {
-            l.name == name
-                && masters
-                    .iter()
-                    .any(|m| m.name == master && l.master.as_deref() == Some(m.part.as_str()))
-        }),
-        None => layouts.iter().find(|l| l.name == name),
-    })
 }
 
 /// The local ids of `entry`'s shapes (groups' members included), in document order.

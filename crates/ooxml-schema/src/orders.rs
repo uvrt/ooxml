@@ -340,4 +340,7 @@ pub mod local {
 
     /// `p:nvPr`.
     pub const NON_VISUAL_PROPERTIES: Steps = &[&["ph"], &["audioCd", "wavAudioFile", "audioFile", "videoFile", "quickTimeFile"], &["custDataLst"], &["extLst"]];
+
+    /// `p:cSld`.
+    pub const COMMON_SLIDE_DATA: Steps = &[&["bg"], &["spTree"], &["custDataLst"], &["controls"], &["extLst"]];
 }

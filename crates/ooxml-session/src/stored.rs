@@ -551,6 +551,14 @@ pub trait StoredDoc: Send + Sync {
     /// The head version.
     fn head(&self) -> AnyVersion;
 
+    /// Whether the version `seq` is the head or one the history keeps with every step after
+    /// it ([`ooxml_store::Store::kept`]).
+    fn kept(&self, seq: u64) -> bool;
+
+    /// Every version [`StoredDoc::kept`] finds, newest first
+    /// ([`ooxml_store::Store::kept_versions`]).
+    fn kept_versions(&self) -> Vec<AnyVersion>;
+
     /// The state numbered `number` the head reaches: the head, else the newest such state undo
     /// or redo can bring back; `None` when none is kept.
     fn numbered(&self, number: u64) -> Option<AnyVersion>;
@@ -665,6 +673,14 @@ pub trait StoredDoc: Send + Sync {
 impl<D: DocModel, H: Holds<D>> StoredDoc for Stored<D, H> {
     fn head(&self) -> AnyVersion {
         Self::any(Stored::head(self))
+    }
+
+    fn kept(&self, seq: u64) -> bool {
+        self.store().kept(ooxml_store::Seq(seq)).is_some()
+    }
+
+    fn kept_versions(&self) -> Vec<AnyVersion> {
+        self.store().kept_versions().into_iter().map(Self::any).collect()
     }
 
     fn numbered(&self, number: u64) -> Option<AnyVersion> {

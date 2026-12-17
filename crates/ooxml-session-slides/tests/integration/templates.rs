@@ -8,7 +8,7 @@
 
 use crate::common::{call, session, DECK};
 use ooxml_opc::Package;
-use ooxml_session::{CallContext, DocId, DocKind, Refreshed, Session, SessionError};
+use ooxml_session::{CallContext, DocId, DocKind, RefreshFrom, Refreshed, Session, SessionError};
 use ooxml_slides::Deck;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -32,7 +32,13 @@ fn theirs(bytes: &[u8], edit: impl Fn(&Session, &str)) -> Vec<u8> {
 }
 
 fn refresh(s: &Session, d: &DocId, base: &str, file: Vec<u8>) -> Result<Refreshed, SessionError> {
-    s.refresh(d, base, Arc::from(file), "Ada", &CallContext::default())
+    s.refresh(
+        d,
+        &RefreshFrom::token(base),
+        Arc::from(file),
+        "Ada",
+        &CallContext::default(),
+    )
 }
 
 fn ok(reply: &Value) {

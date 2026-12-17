@@ -951,21 +951,43 @@ class HostedSession(Session):
         answer["pictures"] = {hash_: (mime, bytes(data)) for hash_, mime, data in pictures}
         return answer
 
-    def refresh(self, doc_id: str, data: bytes, *, base: str, editor: str) -> dict[str, Any]:
+    def refresh(
+        self,
+        doc_id: str,
+        data: bytes,
+        *,
+        base: str | None = None,
+        base_data: bytes | None = None,
+        editor: str,
+    ) -> dict[str, Any]:
         """Take in another editor's version of the document ``doc_id`` (co-authoring refresh):
         ``data``, their file, made from the version ``base`` names (a ``token`` of
-        :meth:`changes`), committed as one step by ``editor``, so the changes feed shows it as
-        an ordinary version.  This session's steps since ``base`` that touched what it changed
-        are taken back first (each an undo of its own, which can be redone by hand) and named.
+        :meth:`changes`) or ``base_data`` holds (the bytes of the file their save was made
+        from), committed as one step by ``editor``, so the changes feed shows it as an
+        ordinary version.  A ``base`` this session holds wins; else ``base_data`` is found as
+        a file this session saved, else as what a version it keeps holds (``docProps`` stamps
+        set aside), else as a version it never had: their change from it is merged onto ours
+        three ways.  This session's steps since that version that touched what it changed are
+        taken back first (each an undo of its own, which can be redone by hand) and named.
         A dict of ``version`` (the store's seq), ``token`` (the next ``base``), ``changed``,
         ``parts`` (the package parts it changed), ``blocks`` (the blocks it changed, by id, as
-        :meth:`changes` names them; never a package part) and ``handed_back``: each step taken back,
-        newest first, as ``step`` and ``undo`` (state numbers), ``caller``, ``tool``,
-        ``context`` and ``blocks``, so the host tells those callers.  Raises the host's refusal
-        (a ``ToolError``: ``not_found`` for a ``base`` this session does not hold,
+        :meth:`changes` names them; never a package part), ``base`` (how the version was
+        found: ``token``, ``saved``, ``kept`` or ``foreign``), for ``foreign``
+        ``history_from`` (the version whose later steps were weighed: none older can be handed
+        back), and ``handed_back``: each step taken back, newest first, as ``step`` and
+        ``undo`` (state numbers), ``caller``, ``tool``, ``context`` and ``blocks``, so the
+        host tells those callers.  Raises the host's refusal (a ``ToolError``:
+        ``invalid_arguments`` for neither ``base`` nor ``base_data``, ``not_found`` for a
+        ``base`` this session does not hold with no ``base_data``, each naming both ways;
         ``not_supported`` for a format that takes none)."""
         with _viewing():
-            text = self.rust.refresh(self._named(doc_id), base, bytes(data), editor=editor)
+            text = self.rust.refresh(
+                self._named(doc_id),
+                bytes(data),
+                base=base,
+                base_data=None if base_data is None else bytes(base_data),
+                editor=editor,
+            )
         return json.loads(text)
 
     def memory_now(self, doc_id: str) -> dict[str, float]:

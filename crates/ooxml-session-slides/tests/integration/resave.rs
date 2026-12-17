@@ -8,7 +8,7 @@
 
 use crate::common::{call, session, DECK};
 use ooxml_opc::Package;
-use ooxml_session::{CallContext, DocId, DocKind, Refreshed, Session};
+use ooxml_session::{CallContext, DocId, DocKind, RefreshFrom, Refreshed, Session};
 use serde_json::json;
 use std::sync::Arc;
 
@@ -28,8 +28,14 @@ fn tool(s: &Session, name: &str, args: serde_json::Value) {
 }
 
 fn refresh(s: &Session, d: &DocId, base: &str, file: Vec<u8>) -> Refreshed {
-    s.refresh(d, base, Arc::from(file), "Ada", &CallContext::default())
-        .unwrap()
+    s.refresh(
+        d,
+        &RefreshFrom::token(base),
+        Arc::from(file),
+        "Ada",
+        &CallContext::default(),
+    )
+    .unwrap()
 }
 
 /// `bytes` with `app.xml` given a total editing time, as a save in PowerPoint rewrites it.

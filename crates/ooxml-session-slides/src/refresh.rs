@@ -5,12 +5,18 @@
 //! changes feed names it ([`changed_blocks`]): shapes, slides, layouts and masters by their
 //! addresses, never a package part (those are the reply's `parts`).
 //!
+//! Their save's base may be a version this deck never had (its bytes, [`AskedBase::Foreign`]):
+//! their change is then planned from it and merged onto the head, the steps since the oldest
+//! version kept weighed ([`ooxml_store::Store::receive_against`]). Both files enter through
+//! [`incoming`].
+//!
 //! Must not: word a reply (the host does), or decide what is handed back (the store does).
 
 use crate::arrival::{Arrival, Unlanded};
 use crate::model::DeckDoc;
+use ooxml_base::Limits;
 use ooxml_opc::Package;
-use ooxml_session::{store_error, FormatRefreshed, RefreshAsk, SessionError, Stored, TakenBack};
+use ooxml_session::{store_error, AskedBase, FormatRefreshed, RefreshAsk, SessionError, Stored, TakenBack};
 use ooxml_slides::touched::{touched, Entry};
 use ooxml_slides::Deck;
 use ooxml_store::{Caller, Prepared, Seq, Snapshot, StoreError};
@@ -18,20 +24,26 @@ use ooxml_tools::Meanwhile;
 use std::cell::{OnceCell, RefCell};
 use std::sync::Arc;
 
+/// A file as it enters a refresh (their version, and the bytes of the version it was made
+/// from): the one place another editor's deck bytes come in.
+///
+/// # Errors
+/// Bytes that are not a package.
+pub(crate) fn incoming(data: Arc<[u8]>, limits: &Limits) -> Result<Package, SessionError> {
+    Ok(Package::open(data, limits)?)
+}
+
 /// `asked`'s file taken into the deck `stored` holds.
 ///
 /// # Errors
 /// A base not kept ([`SessionError::RefreshBase`]); a file that is not a package; a
 /// take-back the history refuses (another editor's step in the way).
 pub(crate) fn refreshed(stored: &Stored<DeckDoc>, asked: &RefreshAsk<'_>) -> Result<FormatRefreshed, SessionError> {
-    let from = Package::open(Arc::clone(&asked.file), &asked.limits)?;
+    let from = incoming(Arc::clone(&asked.file), &asked.limits)?;
     let store = stored.store();
-    let base = Seq(asked.base);
     let failed = |error| store_error::<DeckDoc>(error, Meanwhile::History);
-    let on = store
-        .kept(base)
-        .ok_or_else(|| failed(StoreError::NotKept { seq: base }))?;
-    let planned = Arrival::plan(on.doc(), from);
+    let (base, on, history_from) = based_on(stored, &asked.base)?;
+    let planned = Arrival::plan(&on, from);
     if planned.is_empty() {
         // their version is this one's base as it is: nothing comes in, nothing is handed back
         return Ok(FormatRefreshed {
@@ -40,6 +52,7 @@ pub(crate) fn refreshed(stored: &Stored<DeckDoc>, asked: &RefreshAsk<'_>) -> Res
             parts: Vec::new(),
             blocks: Vec::new(),
             handed_back: Vec::new(),
+            history_from,
         });
     }
     // what our steps changed where theirs merges, read once the receive has closed its gate
@@ -48,9 +61,10 @@ pub(crate) fn refreshed(stored: &Stored<DeckDoc>, asked: &RefreshAsk<'_>) -> Res
     let since = OnceCell::new();
     let arrival = RefCell::new(planned);
     let received = store
-        .receive(
+        .receive_against(
             &Caller::foreign(asked.editor),
             base,
+            &on,
             &(),
             |step, conditions| {
                 let arrival = arrival.borrow();
@@ -58,7 +72,7 @@ pub(crate) fn refreshed(stored: &Stored<DeckDoc>, asked: &RefreshAsk<'_>) -> Res
                 arrival.touches(step, !conditions.is_empty(), since)
             },
             |tx, on| {
-                let landed = arrival.borrow_mut().prepare(tx, on.doc());
+                let landed = arrival.borrow_mut().prepare(tx, on);
                 match landed {
                     Ok(()) => Ok(Prepared::Made),
                     // a slide whose shapes could not be placed: taken whole, and received again
@@ -98,6 +112,29 @@ pub(crate) fn refreshed(stored: &Stored<DeckDoc>, asked: &RefreshAsk<'_>) -> Res
         blocks,
         parts: arrival.parts(),
         handed_back,
+        history_from,
+    })
+}
+
+/// The version their change is planned from, the one whose later steps are weighed, and for
+/// a foreign base that one's seq (the reply's `history_from`).
+///
+/// # Errors
+/// A base version not kept ([`SessionError::RefreshBase`]).
+fn based_on(stored: &Stored<DeckDoc>, asked: &AskedBase) -> Result<(Seq, DeckDoc, Option<u64>), SessionError> {
+    let store = stored.store();
+    Ok(match asked {
+        AskedBase::Version(seq) => {
+            let base = Seq(*seq);
+            let on = store
+                .kept(base)
+                .ok_or_else(|| store_error::<DeckDoc>(StoreError::NotKept { seq: base }, Meanwhile::History))?;
+            (base, on.doc().clone(), None)
+        }
+        AskedBase::Foreign(package) => {
+            let anchor = store.receive_anchor();
+            (anchor, DeckDoc::opened(package.clone()), Some(anchor.0))
+        }
     })
 }
 

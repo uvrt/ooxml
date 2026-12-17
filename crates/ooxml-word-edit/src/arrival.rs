@@ -475,7 +475,27 @@ impl Editor {
     /// that is not XML; a take-back the history refuses.
     pub fn receive(&self, editor: &str, base: Seq, from: Package) -> Result<Arrived, EditError> {
         let on = self.store().kept(base).ok_or(StoreError::NotKept { seq: base })?;
-        let planned = Arrival::plan(on.doc(), from)?;
+        self.receive_against(editor, base, on.doc(), from)
+    }
+
+    /// Take in another editor's version of the document, `from`, made from `base` -- a
+    /// version this document may never have had (opened from the bytes their save was made
+    /// from) -- as [`Editor::receive`] does, weighing the steps since `anchor`, a version
+    /// kept with every step after it ([`ooxml_store::Store::receive_against`];
+    /// [`ooxml_store::Store::receive_anchor`] where `base` is none of this one's): their
+    /// change from `base` lands on the head, and no step older than `anchor` is handed back.
+    ///
+    /// # Errors
+    /// [`StoreError::NotKept`] when `anchor` is not kept with the steps after it; a story
+    /// part that is not XML; a take-back the history refuses.
+    pub fn receive_against(
+        &self,
+        editor: &str,
+        anchor: Seq,
+        base: &WordDoc,
+        from: Package,
+    ) -> Result<Arrived, EditError> {
+        let planned = Arrival::plan(base, from)?;
         if planned.is_empty() {
             // their version is this one's base as it is: nothing comes in, nothing is handed back
             return Ok(Arrived {
@@ -488,8 +508,9 @@ impl Editor {
         }
         let arrival = RefCell::new(planned);
         let theirs = std::cell::OnceCell::new();
-        let received = self.store().receive(
+        let received = self.store().receive_against(
             &Caller::foreign(editor),
+            anchor,
             base,
             &Setup::default(),
             |step, conditions| {
@@ -501,12 +522,12 @@ impl Editor {
                     return false;
                 }
                 // (their version as a document made once, where a step read by condition)
-                let made = theirs.get_or_init(|| arrival.theirs_on(on.doc()).ok());
+                let made = theirs.get_or_init(|| arrival.theirs_on(base).ok());
                 made.as_ref()
-                    .is_none_or(|theirs| arrival.meets(conditions, on.doc(), theirs))
+                    .is_none_or(|theirs| arrival.meets(conditions, base, theirs))
             },
             |tx, on| {
-                let prepared = arrival.borrow().prepare(tx, on.doc());
+                let prepared = arrival.borrow().prepare(tx, on);
                 match prepared {
                     Ok(()) => Ok(Prepared::Made),
                     Err(ArrivalError::Unplaced(Unplaced(part))) => {

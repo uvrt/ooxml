@@ -12,14 +12,18 @@
 //! master of the same name, else with the source's master and its theme, listing only that
 //! layout ([`Onto::Brought`]).
 //!
-//! Must not: choose the layout (the caller maps it by name), draw a slide id, change the
+//! Which layout of the deck a source slide's layout is by name ([`layout_by_name`]: on the
+//! master of the same name, else the first of the name), and the deck's master of the source
+//! master's name, which a brought layout goes onto.
+//!
+//! Must not: choose between a layout by name and one brought in (the caller does), draw a slide id, change the
 //! source package, or write a slide's text or its facts.
 
 use crate::layout_list::{listed, next_template_id};
 use crate::new_parts::notes::{ensure_master, CT_NOTES_SLIDE};
 use crate::new_parts::{p, CT, R, REL};
 use crate::slide_list::{with_creation_id_renewed, with_listed, without_comments};
-use crate::{ShapeIndex, SlidesError};
+use crate::{Deck, ShapeIndex, SlideEntry, SlidesError, Template};
 use ooxml_opc::import::{Importer, Route, Rules};
 use ooxml_opc::write::{unused_name, with_override, with_relationship};
 use ooxml_opc::{Package, Relationship};
@@ -80,6 +84,72 @@ pub enum Onto<'a> {
         /// The source layout's master.
         source_master: &'a str,
     },
+}
+
+/// A source slide's layout, matched by name in the deck ([`layout_by_name`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ByName {
+    /// The source slide's layout's name.
+    pub layout_name: String,
+    /// Its master's name.
+    pub master_name: String,
+    /// The deck's layout of that name (its part), on the master of the same name where the
+    /// deck has one; `None`: no layout of the name.
+    pub layout: Option<String>,
+    /// The deck's master of the source master's name (its part).
+    pub master: Option<String>,
+}
+
+impl ByName {
+    /// Where `entry` (the source slide matched) goes: the deck's layout of its name, else its
+    /// own layout brought in -- onto the deck's master of the name, or with its master.
+    #[must_use]
+    pub fn onto<'a>(&'a self, entry: &'a SlideEntry) -> Onto<'a> {
+        match &self.layout {
+            Some(layout) => Onto::Layout(layout),
+            None => Onto::Brought {
+                layout: entry.layout.as_deref().unwrap_or_default(),
+                master: self.master.as_deref(),
+                source_master: entry.master.as_deref().unwrap_or_default(),
+            },
+        }
+    }
+}
+
+/// The source slide `entry`'s layout found in `deck` by name (0.1's `find_layout`): the
+/// layout of its name on the master of its master's name; where no master has that name,
+/// the first layout of the name.
+///
+/// # Errors
+/// Where a part of either deck is not XML.
+pub fn layout_by_name(deck: &Deck, source: &Deck, entry: &SlideEntry) -> Result<ByName, SlidesError> {
+    let name_of = |templates: &[Template], part: Option<&str>| {
+        templates
+            .iter()
+            .find(|t| Some(t.part.as_str()) == part)
+            .map(|t| t.name.clone())
+            .unwrap_or_default()
+    };
+    let layout_name = name_of(&source.layouts()?, entry.layout.as_deref());
+    let master_name = name_of(&source.masters()?, entry.master.as_deref());
+    let layouts = deck.layouts()?;
+    let masters = deck.masters()?;
+    let master = masters.iter().find(|m| m.name == master_name).map(|m| m.part.clone());
+    let found = match master {
+        Some(_) => layouts.iter().find(|l| {
+            l.name == layout_name
+                && masters
+                    .iter()
+                    .any(|m| m.name == master_name && l.master.as_deref() == Some(m.part.as_str()))
+        }),
+        None => layouts.iter().find(|l| l.name == layout_name),
+    };
+    Ok(ByName {
+        layout: found.map(|l| l.part.clone()),
+        layout_name,
+        master_name,
+        master,
+    })
 }
 
 /// What an import made.
