@@ -5,7 +5,7 @@
 //! Must not: read records beyond the table it is given.
 
 use crate::markdown::model::{Block, Inline, Mark};
-use crate::markdown::read::{build, Reader, TableRecord};
+use crate::markdown::read::{build, Reading, Source, TableRecord};
 use ooxml_xml::escape::html;
 
 /// Text content: escaped as XML, a line feed as a character reference and a vertical tab
@@ -17,7 +17,7 @@ fn text(text: &str) -> String {
 }
 
 /// The table as an HTML block.
-pub fn table_html(reader: &mut Reader<'_>, table: &TableRecord) -> String {
+pub fn table_html<S: Source>(reader: &mut Reading<S>, table: &TableRecord) -> String {
     let mut lines = vec![if reader.ids {
         format!("<table data-id=\"{}\">", html(&table.id))
     } else {

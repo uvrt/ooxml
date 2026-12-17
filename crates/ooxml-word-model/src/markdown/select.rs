@@ -66,7 +66,7 @@ enum Cut {
 /// # Errors
 /// A [`RangeError`] when it names nothing or is malformed.
 pub fn select(reader: &mut Reader<'_>, range: Option<&Address>) -> Result<Vec<Selected>, RangeError> {
-    let docx = reader.docx;
+    let docx = reader.docx();
     let Some(body) = docx.body() else { return Ok(Vec::new()) };
     let Some(range) = range else {
         return Ok(vec![records(None, reader.story(body))]);
@@ -139,7 +139,7 @@ fn between(reader: &mut Reader<'_>, first: &str, last: &str) -> Result<Vec<Selec
 
 /// The story part an id is in (docx-agent's `_part_of`).
 fn part_of<'d>(reader: &Reader<'d>, id: &str) -> Result<&'d StoryPart, RangeError> {
-    let docx = reader.docx;
+    let docx = reader.docx();
     if id.starts_with("cc") {
         let found = controls(docx).into_iter().find(|c| c.id == id);
         return found
@@ -157,7 +157,7 @@ fn place(reader: &Reader<'_>, part: &StoryPart, id: &str) -> Result<Place, Range
     if id.starts_with("cc") {
         return Ok((None, Some(id.to_owned())));
     }
-    let (_, entry) = address::resolve(reader.docx, id)?;
+    let (_, entry) = address::resolve(reader.docx(), id)?;
     let path = match entry {
         Entry::Paragraph(k) => part.ids.paragraphs().get(k).map(|p| p.path.clone()),
         Entry::Table(k) => part.ids.tables().get(k).map(|t| t.path.clone()),
@@ -235,7 +235,7 @@ fn position(reader: &Reader<'_>, all: &[Record], id: &str) -> Result<usize, Rang
     let wanted = if id.starts_with("cc") {
         id.to_owned()
     } else {
-        let (part, entry) = address::resolve(reader.docx, id)?;
+        let (part, entry) = address::resolve(reader.docx(), id)?;
         part.ids.id_of(entry).unwrap_or_else(|| id.to_owned())
     };
     all.iter()
@@ -275,7 +275,7 @@ fn inside_table(reader: &mut Reader<'_>, address: &str) -> Result<Option<Selecte
         table,
         row,
         column,
-    }) = in_table(reader.docx, address)?
+    }) = in_table(reader.docx(), address)?
     else {
         return Ok(None);
     };
@@ -351,11 +351,11 @@ fn section(reader: &mut Reader<'_>, body: &StoryPart, range: &str) -> Result<Sel
         .filter(|(_, r)| matches!(r, Record::Paragraph(p) if p.section.is_some()))
         .map(|(k, _)| k)
         .collect();
-    let found = crate::docx::sections::sections(reader.docx);
+    let found = crate::docx::sections::sections(reader.docx());
     if ends.is_empty() && found.is_empty() && (range == "s:body" || range == "s:1") {
         return Ok(records(None, all));
     }
-    let wanted = address::section(reader.docx, range)?;
+    let wanted = address::section(reader.docx(), range)?;
     if wanted == "s:body" {
         let start = ends.last().map_or(0, |k| k + 1);
         return Ok(records(None, all.into_iter().skip(start).collect()));

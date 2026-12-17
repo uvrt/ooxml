@@ -425,7 +425,7 @@ fn properties_owner(reader: &Reader<'_>, record: &ParagraphRecord, last: &Placed
             .any(|c| c.name().is(Some(W), "del") || c.name().is(Some(W), "moveFrom"))
     });
     let at_end = || {
-        let Some(part) = reader.docx.part(&record.part) else {
+        let Some(part) = reader.docx().part(&record.part) else {
             return false;
         };
         let Some((k, parent)) = last.path.split_last() else {
@@ -471,12 +471,12 @@ fn effective(base: &EffectiveRun, para: &EffectiveParagraph) -> Value {
 
 /// The layout model's resolved properties of a cell (none for one in a text box).
 fn resolved_cell(reader: &Reader<'_>, table: &TableRecord, cell: &CellRecord) -> Option<Props> {
-    let part = reader.docx.part(&table.part)?;
+    let part = reader.docx().part(&table.part)?;
     let top = (1..=cell.path.len()).find_map(|n| part.ids.table_at(cell.path.get(..n)?))?;
     if in_text_box(part.root(), &cell.path) {
         return None;
     }
-    let facts = reader.shared().table_facts(reader.docx, &table.part, &top)?;
+    let facts = reader.shared().table_facts(reader.docx(), &table.part, &top)?;
     let own = facts.table_keyed(key_at(part, &table.path)?)?;
     let (row, place) = (u32::try_from(cell.row).ok()?, u32::try_from(cell.cell).ok()?);
     own.cell_properties(&reader.shared().formatting().sources(), row, place)

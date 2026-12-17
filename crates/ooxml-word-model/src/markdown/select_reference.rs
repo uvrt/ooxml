@@ -13,7 +13,7 @@ use crate::address::span_ends;
 /// # Errors
 /// A [`RangeError`] when it names nothing or is malformed.
 pub(crate) fn select(reader: &mut Reader<'_>, range: Option<&str>) -> Result<Vec<Selected>, RangeError> {
-    let docx = reader.docx;
+    let docx = reader.docx();
     let Some(body) = docx.body() else { return Ok(Vec::new()) };
     let Some(range) = range else {
         return Ok(vec![records(None, reader.story(body))]);
