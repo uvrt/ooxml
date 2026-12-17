@@ -7,6 +7,9 @@
 //! Elements are found by their place in their part (paths), as [`crate::ids::PartIds`]
 //! keys them; nothing is found by pointer.
 //!
+//! What a reading looks up beyond the blocks it reads goes through a [`Source`]: a whole
+//! [`Docx`] ([`DocxSource`], [`Reader`]) or, later, a document read block by block.
+//!
 //! Must not: write the document or render text ([`super::render`] does).
 
 mod build;
@@ -14,6 +17,7 @@ mod detail;
 mod inline;
 mod lookups;
 mod records;
+mod source;
 mod table;
 mod window;
 
@@ -23,12 +27,14 @@ pub use records::{
     CellRecord, Detail, DrawingRecord, Kind, Marker, MemberRecord, ParagraphRecord, Placed, Record, RunRecord,
     TableRecord,
 };
+pub use source::DocxSource;
+pub use source::Source;
 pub use table::table_style;
 pub use window::{Groups, Kept};
 
 use crate::docx::controls::control_kind;
 use crate::docx::formatting::Cell;
-use crate::docx::numbering::{membership, Membership};
+use crate::docx::numbering::Membership;
 use crate::docx::sections::section_id;
 use crate::docx::text::paragraph_text;
 use crate::docx::{child_val, find_path, style_name, Docx, StoryPart};
@@ -49,15 +55,18 @@ enum Item {
     End(Marker),
 }
 
-/// One reading of a document in one view.
-pub struct Reader<'a> {
-    /// The document.
-    pub docx: &'a Docx,
+/// One reading of a whole document in one view.
+pub type Reader<'a> = Reading<DocxSource<'a>>;
+
+/// One reading in one view of what `S` holds (a [`Source`], which only this crate makes):
+/// the rules that make records of paragraphs, runs, fields, hyperlinks, content controls,
+/// revisions, text boxes and tables, whatever the source.
+pub struct Reading<S> {
+    /// What the reading looks up beyond its blocks.
+    source: S,
     /// The view.
     pub view: View,
     map: StyleMap,
-    /// What every reading of this version starts from (read once per version).
-    shared: Arc<Shared>,
     counters: HashMap<(String, bool), Counters>,
     outline: HashMap<Option<String>, Option<i64>>,
     /// Paragraphs whose marks are deleted just before a table, joined into its first cell.
@@ -70,90 +79,23 @@ pub struct Reader<'a> {
     pub ids: bool,
 }
 
-impl<'a> Reader<'a> {
+impl<'a> Reading<DocxSource<'a>> {
     /// A reading of `docx` in `view`.
     #[must_use]
     pub fn new(docx: &'a Docx, view: View) -> Reader<'a> {
-        Reader {
-            docx,
-            view,
-            map: StyleMap::default(),
-            shared: Shared::of(docx),
-            counters: HashMap::new(),
-            outline: HashMap::new(),
-            into: HashMap::new(),
-            counting: false,
-            ids: true,
-        }
+        Reading::over(DocxSource::new(docx), view)
+    }
+
+    /// The document.
+    #[must_use]
+    pub fn docx(&self) -> &'a Docx {
+        self.source.docx
     }
 
     /// The document-wide lookups this reading starts from.
     #[must_use]
     pub fn shared(&self) -> &Shared {
-        &self.shared
-    }
-
-    /// The name of the paragraph style `style_id`, or of the default where it is none or
-    /// unknown.
-    fn style_name(&self, style_id: Option<&str>) -> Option<String> {
-        let found = style_id.filter(|s| !s.is_empty()).and_then(|s| self.docx.style(s));
-        let found = found.or_else(|| self.docx.default_style("paragraph"));
-        found.and_then(|s| style_name(s)).map(str::to_owned)
-    }
-
-    /// The `w:outlineLvl` a paragraph style declares through its chain (0-8 as written).
-    fn outline_level(&mut self, style_id: Option<&str>) -> Option<i64> {
-        let key = style_id.map(str::to_owned);
-        if let Some(found) = self.outline.get(&key) {
-            return *found;
-        }
-        let default = self
-            .docx
-            .default_style("paragraph")
-            .map(|s| crate::docx::style_id(s).to_owned());
-        let mut current = style_id.filter(|s| !s.is_empty()).map(str::to_owned).or(default);
-        let mut seen = HashSet::new();
-        let mut level = None;
-        while let Some(id) = current.take() {
-            if !seen.insert(id.clone()) {
-                break;
-            }
-            let Some(node) = self.docx.style(&id) else { break };
-            if let Some(stated) = find_path(node, &["pPr", "outlineLvl"]) {
-                level = stated.attribute(Some(W), "val").and_then(ooxml_base::pystr::py_int);
-                break;
-            }
-            current = child_val(node, "basedOn").map(str::to_owned);
-        }
-        self.outline.insert(key, level);
-        level
-    }
-
-    /// A body paragraph's heading level (1-9) as `#` reads it (docx-agent's
-    /// `_HeadingLevels`): the outline level it states (none for 9 or a bad value), else its
-    /// style's -- by the style map and its name, or the outline level its chain declares.
-    pub fn heading_level(&mut self, paragraph: &Element) -> Option<i64> {
-        if let Some(direct) = find_path(paragraph, &["pPr", "outlineLvl"]) {
-            let value = direct
-                .attribute(Some(W), "val")
-                .and_then(ooxml_base::pystr::py_int)
-                .unwrap_or(9);
-            return (0..=8).contains(&value).then_some(value + 1);
-        }
-        let style_id = find_path(paragraph, &["pPr", "pStyle"])
-            .and_then(|s| s.attribute(Some(W), "val"))
-            .filter(|s| !s.is_empty());
-        let name = style_id.and_then(|id| self.style_name(Some(id)));
-        let outline = self.outline_level(style_id);
-        self.map.heading_level(name.as_deref(), outline)
-    }
-
-    /// The label and running number of the next item of `listed` in `part` (a text box's
-    /// paragraphs count apart).
-    fn number(&mut self, part: &str, in_text_box: bool, listed: &Membership) -> (Option<String>, Option<i64>) {
-        let numbering = self.shared.formatting.numbering();
-        let counters = self.counters.entry((part.to_owned(), in_text_box)).or_default();
-        counters.item_number(numbering, listed.num_id, listed.level)
+        &self.source.shared
     }
 
     /// A story part's records (a notes or comments part: every note's).
@@ -191,6 +133,90 @@ impl<'a> Reader<'a> {
         };
         container.map(|c| self.container(&part.part, &c)).unwrap_or_default()
     }
+}
+
+impl<S: Source> Reading<S> {
+    /// A reading of what `source` holds in `view`.
+    pub(crate) fn over(source: S, view: View) -> Reading<S> {
+        Reading {
+            source,
+            view,
+            map: StyleMap::default(),
+            counters: HashMap::new(),
+            outline: HashMap::new(),
+            into: HashMap::new(),
+            counting: false,
+            ids: true,
+        }
+    }
+
+    /// What the reading looks up beyond its blocks.
+    pub(crate) fn source(&self) -> &S {
+        &self.source
+    }
+
+    /// The name of the paragraph style `style_id`, or of the default where it is none or
+    /// unknown.
+    fn style_name(&self, style_id: Option<&str>) -> Option<String> {
+        let found = style_id.filter(|s| !s.is_empty()).and_then(|s| self.source.style(s));
+        let found = found.or_else(|| self.source.default_style("paragraph"));
+        found.and_then(|s| style_name(s)).map(str::to_owned)
+    }
+
+    /// The `w:outlineLvl` a paragraph style declares through its chain (0-8 as written).
+    fn outline_level(&mut self, style_id: Option<&str>) -> Option<i64> {
+        let key = style_id.map(str::to_owned);
+        if let Some(found) = self.outline.get(&key) {
+            return *found;
+        }
+        let default = self
+            .source
+            .default_style("paragraph")
+            .map(|s| crate::docx::style_id(s).to_owned());
+        let mut current = style_id.filter(|s| !s.is_empty()).map(str::to_owned).or(default);
+        let mut seen = HashSet::new();
+        let mut level = None;
+        while let Some(id) = current.take() {
+            if !seen.insert(id.clone()) {
+                break;
+            }
+            let Some(node) = self.source.style(&id) else { break };
+            if let Some(stated) = find_path(node, &["pPr", "outlineLvl"]) {
+                level = stated.attribute(Some(W), "val").and_then(ooxml_base::pystr::py_int);
+                break;
+            }
+            current = child_val(node, "basedOn").map(str::to_owned);
+        }
+        self.outline.insert(key, level);
+        level
+    }
+
+    /// A body paragraph's heading level (1-9) as `#` reads it (docx-agent's
+    /// `_HeadingLevels`): the outline level it states (none for 9 or a bad value), else its
+    /// style's -- by the style map and its name, or the outline level its chain declares.
+    pub fn heading_level(&mut self, paragraph: &Element) -> Option<i64> {
+        if let Some(direct) = find_path(paragraph, &["pPr", "outlineLvl"]) {
+            let value = direct
+                .attribute(Some(W), "val")
+                .and_then(ooxml_base::pystr::py_int)
+                .unwrap_or(9);
+            return (0..=8).contains(&value).then_some(value + 1);
+        }
+        let style_id = find_path(paragraph, &["pPr", "pStyle"])
+            .and_then(|s| s.attribute(Some(W), "val"))
+            .filter(|s| !s.is_empty());
+        let name = style_id.and_then(|id| self.style_name(Some(id)));
+        let outline = self.outline_level(style_id);
+        self.map.heading_level(name.as_deref(), outline)
+    }
+
+    /// The label and running number of the next item of `listed` in `part` (a text box's
+    /// paragraphs count apart).
+    fn number(&mut self, part: &str, in_text_box: bool, listed: &Membership) -> (Option<String>, Option<i64>) {
+        let numbering = self.source.formatting().numbering();
+        let counters = self.counters.entry((part.to_owned(), in_text_box)).or_default();
+        counters.item_number(numbering, listed.num_id, listed.level)
+    }
 
     /// A container's blocks in the view.
     pub fn container(&mut self, part: &str, container: &Placed) -> Vec<Record> {
@@ -216,12 +242,7 @@ impl<'a> Reader<'a> {
                 out.push(Item::Tbl(placed));
             } else if name.is(Some(W), "sdt") {
                 let marker = Marker {
-                    id: self
-                        .shared
-                        .controls(self.docx)
-                        .get(&(part.to_owned(), placed.path.clone()))
-                        .cloned()
-                        .unwrap_or_default(),
+                    id: self.source.control_id(part, &placed.path).unwrap_or_default(),
                     kind: control_kind(child),
                     begin: true,
                     tag: child
@@ -260,12 +281,9 @@ impl<'a> Reader<'a> {
 
     /// The ids of `paragraphs` of `part` (those the part's ids know).
     fn ids_of(&self, part: &str, paragraphs: &[Placed]) -> Vec<String> {
-        let Some(story) = self.docx.part(part) else {
-            return Vec::new();
-        };
         paragraphs
             .iter()
-            .filter_map(|p| story.ids.paragraph_at(&p.path).map(|e| e.id.clone()))
+            .filter_map(|p| self.source.paragraph_id(part, &p.path))
             .collect()
     }
 
@@ -352,18 +370,16 @@ impl<'a> Reader<'a> {
             self.count(part, &elements);
             return ParagraphRecord::counted(part);
         }
-        let story_part = self.docx.part(part);
-        let story = story_part.map(|p| p.story.clone()).unwrap_or_default();
-        let entry = |p: &Placed| story_part.and_then(|s| s.ids.paragraph_at(&p.path));
+        let story = self.source.story(part);
         let last = elements.last().map(|p| self.as_viewed(&p.element));
-        let named = elements.last().and_then(entry);
+        let named = elements.last().and_then(|p| self.source.paragraph_id(part, &p.path));
         let style_id = last
             .as_ref()
             .and_then(|l| find_path(l, &["pPr", "pStyle"]))
             .and_then(|s| s.attribute(Some(W), "val"))
             .map(str::to_owned);
         let mut record = ParagraphRecord {
-            id: named.as_ref().map(|e| e.id.clone()).unwrap_or_default(),
+            id: named.unwrap_or_default(),
             part: part.to_owned(),
             story,
             elements: Vec::new(),
@@ -418,12 +434,7 @@ impl<'a> Reader<'a> {
     /// Where the paragraph `element` of `part` stands in its table, as the layout model
     /// reads its outermost table (`style`, its innermost table's, where the model has none).
     pub fn cell_of(&self, part: &str, element: &Placed, style: &str) -> Option<Cell> {
-        let story = self.docx.part(part)?;
-        let table = (1..element.path.len()).find_map(|n| story.ids.table_at(element.path.get(..n)?))?;
-        let found = self
-            .shared
-            .table_facts(self.docx, part, &table)
-            .and_then(|facts| facts.cell_at(story, &element.path));
+        let found = self.source.cell(part, &element.path)?;
         Some(found.unwrap_or_else(|| Cell {
             style: crate::value::text(style),
             conditions: Arc::from(Vec::new()),
@@ -435,10 +446,12 @@ impl<'a> Reader<'a> {
     fn count(&mut self, part: &str, elements: &[Placed]) {
         let Some(last) = elements.last() else { return };
         let viewed = self.as_viewed(&last.element);
-        let listed = membership(self.docx, &self.shared.lists, &viewed)
+        let listed = self
+            .source
+            .membership(&viewed)
             .filter(|l| l.format.as_deref().is_some_and(|f| f != "none"));
         if let Some(listed) = listed {
-            let in_box = in_text_box(&self.docx.part(part).map(|p| Arc::clone(p.root())), &last.path);
+            let in_box = self.source.in_text_box(part, &last.path);
             let _ = self.number(part, in_box, &listed);
         }
     }
@@ -477,8 +490,7 @@ impl<'a> Reader<'a> {
         if !self.ids {
             return None;
         }
-        let key = (part.to_owned(), Box::<[u32]>::from(path));
-        self.shared.revisions(self.docx).get(&key).cloned()
+        self.source.revision_id(part, path)
     }
 
     /// A paragraph mark's own insertion or deletion; a paragraph-properties change.
@@ -536,13 +548,12 @@ impl<'a> Reader<'a> {
         let name = record.style_name.clone();
         let outline = self.outline_level(record.style_id.as_deref());
         let heading = self.map.heading_level(name.as_deref(), outline);
-        let listed = membership(self.docx, &self.shared.lists, &element.element)
+        let listed = self
+            .source
+            .membership(&element.element)
             .filter(|l| l.format.as_deref().is_some_and(|f| f != "none"));
         let rule = self.map.paragraph_rule(name.as_deref());
-        let in_box = in_text_box(
-            &self.docx.part(&record.part).map(|p| Arc::clone(p.root())),
-            &element.path,
-        );
+        let in_box = self.source.in_text_box(&record.part, &element.path);
         if let Some(level) = heading {
             record.kind = Kind::Heading;
             record.level = level;
@@ -613,21 +624,6 @@ pub(crate) fn child_at(element: &Element, local: &str) -> Option<(u32, Arc<Eleme
         Node::Element(e) if e.name().is(Some(W), local) => Some((index(k), Arc::clone(e))),
         _ => None,
     })
-}
-
-/// Whether the element at `path` of `root` is inside a `w:txbxContent`.
-fn in_text_box(root: &Option<Arc<Element>>, path: &[u32]) -> bool {
-    let Some(mut node) = root.clone() else { return false };
-    for k in path.iter().take(path.len().saturating_sub(1)) {
-        let Some(next) = node.children().get(*k as usize).and_then(|n| n.as_element().cloned()) else {
-            return false;
-        };
-        if next.name().is(Some(W), "txbxContent") {
-            return true;
-        }
-        node = next;
-    }
-    false
 }
 
 /// An HTML comment holding `text`, which cannot end it early.

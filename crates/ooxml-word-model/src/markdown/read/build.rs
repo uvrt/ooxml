@@ -6,7 +6,9 @@
 //! Must not: read elements beyond the records, or render text.
 
 use super::inline::one_line;
-use super::{comment, comment_text, note_elements, Kind, ParagraphRecord, Reader, Record, TableRecord};
+use super::{
+    comment, comment_text, note_elements, Kind, ParagraphRecord, Reader, Reading, Record, Source, TableRecord,
+};
 use crate::address::Address;
 use crate::docx::Docx;
 use crate::ids::W;
@@ -118,7 +120,7 @@ fn referenced(records: &[Record]) -> Vec<String> {
 }
 
 fn note_definitions(reader: &mut Reader<'_>, labels: Vec<String>) -> Vec<Block> {
-    let notes = note_elements(reader.docx);
+    let notes = note_elements(reader.docx());
     let mut out = Vec::new();
     let mut seen = std::collections::HashSet::new();
     let mut queue: std::collections::VecDeque<String> = labels.into();
@@ -152,7 +154,7 @@ fn drop_note_mark(record: &mut ParagraphRecord) {
 }
 
 /// The model blocks for one container's records.
-pub fn build(reader: &mut Reader<'_>, records: &[Record], trailing: bool) -> Vec<Block> {
+pub fn build<S: Source>(reader: &mut Reading<S>, records: &[Record], trailing: bool) -> Vec<Block> {
     let mut out = Vec::new();
     let mut k = 0;
     while let Some(record) = records.get(k) {
@@ -303,7 +305,7 @@ fn hoist(record: &mut ParagraphRecord, inline: Vec<Inline>) -> Vec<Inline> {
     inline.into_iter().skip(k).collect()
 }
 
-fn paragraph_blocks(reader: &mut Reader<'_>, record: &mut ParagraphRecord, trailing: bool) -> Vec<Block> {
+fn paragraph_blocks<S: Source>(reader: &mut Reading<S>, record: &mut ParagraphRecord, trailing: bool) -> Vec<Block> {
     let mut inline = if reader.ids {
         hoist(record, record.inline.clone())
     } else {
@@ -393,7 +395,7 @@ fn code_text(record: &ParagraphRecord) -> String {
 }
 
 /// Consecutive list paragraphs as nested Markdown lists.
-fn lists(reader: &mut Reader<'_>, records: &[ParagraphRecord], before: &[Block]) -> Vec<Block> {
+fn lists<S: Source>(reader: &mut Reading<S>, records: &[ParagraphRecord], before: &[Block]) -> Vec<Block> {
     let mut out: Vec<Block> = Vec::new();
     // Stack of (level, path to the list in `out`, num id); a list is addressed by its path.
     let mut stack: Vec<(i64, Vec<usize>, Option<i64>)> = Vec::new();
@@ -504,14 +506,14 @@ fn place(out: &mut Vec<Block>, stack: &[(i64, Vec<usize>, Option<i64>)], new: Li
     }
 }
 
-fn counts_on(reader: &Reader<'_>, previous: Option<i64>, record: &ParagraphRecord) -> bool {
+fn counts_on<S: Source>(reader: &Reading<S>, previous: Option<i64>, record: &ParagraphRecord) -> bool {
     let (Some(previous), Some(found)) = (previous, record.membership.as_ref()) else {
         return false;
     };
     if !found.from_style {
         return false;
     }
-    let lists = &reader.shared.lists;
+    let lists = reader.source().lists();
     lists.canonical(lists.abstract_of(previous)) == lists.canonical(found.abstract_id)
 }
 
@@ -522,7 +524,7 @@ fn start(record: &ParagraphRecord) -> i64 {
     }
 }
 
-fn table(reader: &mut Reader<'_>, t: &TableRecord) -> Vec<Block> {
+fn table<S: Source>(reader: &mut Reading<S>, t: &TableRecord) -> Vec<Block> {
     let mut words = vec![t.id.clone()];
     if let Some(name) = t.style_name.as_deref().filter(|n| !n.is_empty()) {
         words.push(format!("table style: {}", comment_text(name)));
@@ -545,7 +547,7 @@ fn table(reader: &mut Reader<'_>, t: &TableRecord) -> Vec<Block> {
     out
 }
 
-fn gfm(reader: &Reader<'_>, t: &TableRecord) -> Option<Table> {
+fn gfm<S: Source>(reader: &Reading<S>, t: &TableRecord) -> Option<Table> {
     let mut rows = Vec::new();
     for line in &t.rows {
         if line.len() != t.columns || line.iter().any(|c| c.row_span != 1 || c.view_span != 1) {
@@ -590,7 +592,7 @@ fn gfm(reader: &Reader<'_>, t: &TableRecord) -> Option<Table> {
                     if let Record::Paragraph(p) = record {
                         if let Some(last) = p.elements.last() {
                             let cell = reader.cell_of(&p.part, last, &t.table_style);
-                            let a = reader.shared.formatting.alignment(&last.element, cell.as_ref());
+                            let a = reader.source().formatting().alignment(&last.element, cell.as_ref());
                             if !found.contains(&a) {
                                 found.push(a);
                             }

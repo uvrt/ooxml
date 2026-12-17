@@ -9,6 +9,7 @@ mod block_index;
 mod block_keys;
 mod changes;
 mod list_levels;
+mod markdown_blocks;
 mod marks;
 mod model;
 mod origins;

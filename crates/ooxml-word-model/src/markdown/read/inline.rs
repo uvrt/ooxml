@@ -7,11 +7,10 @@
 //! Must not: group paragraphs or render text.
 
 use super::detail::{drawing_record, every_hyperlink};
-use super::{child_at, comment, index, DrawingRecord, ParagraphRecord, Placed, Reader};
+use super::{child_at, comment, index, DrawingRecord, ParagraphRecord, Placed, Reading, Source};
 use crate::docx::controls::control_kind;
 use crate::docx::drawings::drawing_kind;
 use crate::docx::formatting::{Cell, EffectiveRun};
-use crate::docx::graphics::Graphic;
 use crate::docx::text::{leading_text, NON_BREAKING_HYPHEN, OBJECT, SOFT_HYPHEN};
 use crate::docx::{child_val, live_paths};
 use crate::ids::{MC, W, WP};
@@ -35,8 +34,8 @@ enum Piece {
 }
 
 /// One paragraph's walk.
-pub(super) struct Walk<'r, 'a> {
-    reader: &'r mut Reader<'a>,
+pub(super) struct Walk<'r, S> {
+    reader: &'r mut Reading<S>,
     record: &'r mut ParagraphRecord,
     paragraph: &'r Placed,
     cell: Option<Cell>,
@@ -54,13 +53,13 @@ fn is_w(e: &Element, names: &[&str]) -> bool {
     e.name().namespace() == Some(W) && names.contains(&e.name().local())
 }
 
-impl<'r, 'a> Walk<'r, 'a> {
+impl<'r, S: Source> Walk<'r, S> {
     pub(super) fn new(
-        reader: &'r mut Reader<'a>,
+        reader: &'r mut Reading<S>,
         record: &'r mut ParagraphRecord,
         paragraph: &'r Placed,
         cell: Option<Cell>,
-    ) -> Walk<'r, 'a> {
+    ) -> Walk<'r, S> {
         Walk {
             reader,
             record,
@@ -84,10 +83,6 @@ impl<'r, 'a> Walk<'r, 'a> {
 
     fn visible(&self) -> bool {
         self.fields.iter().all(|f| f.0)
-    }
-
-    fn key(&self, path: &[u32]) -> (String, Box<[u32]>) {
-        (self.record.part.clone(), Box::from(path))
     }
 
     fn children(node: &Placed) -> Vec<Placed> {
@@ -154,8 +149,7 @@ impl<'r, 'a> Walk<'r, 'a> {
     fn hyperlink(&mut self, node: &Placed) {
         let mut target = None;
         if let Some(rid) = node.element.attribute(Some(R), "id").filter(|r| !r.is_empty()) {
-            let rels = self.reader.docx.relationships(&self.record.part).ok();
-            target = rels.and_then(|r| r.get(rid).map(|r| r.target.clone()));
+            target = self.reader.source.relationship_target(&self.record.part, rid);
         }
         if let Some(anchor) = node.element.attribute(Some(W), "anchor").filter(|a| !a.is_empty()) {
             target = Some(format!("{}#{anchor}", target.unwrap_or_default()));
@@ -173,12 +167,7 @@ impl<'r, 'a> Walk<'r, 'a> {
     }
 
     fn inline_control(&mut self, node: &Placed) {
-        let found = self
-            .reader
-            .shared
-            .controls(self.reader.docx)
-            .get(&self.key(&node.path))
-            .cloned();
+        let found = self.reader.source.control_id(&self.record.part, &node.path);
         let kind = control_kind(&node.element);
         self.record.detail.controls.push((found.clone(), kind));
         let id = found.unwrap_or_else(|| "None".to_owned());
@@ -226,7 +215,7 @@ impl<'r, 'a> Walk<'r, 'a> {
 
     fn bookmark(&mut self, node: &Element) {
         let name = node.attribute(Some(W), "name").unwrap_or("");
-        if name.is_empty() || (name.starts_with('_') && !self.reader.shared.anchors(self.reader.docx).contains(name)) {
+        if name.is_empty() || (name.starts_with('_') && !self.reader.source.is_anchor(name)) {
             return;
         }
         self.record.detail.bookmarks.push(format!("bm:{name}"));
@@ -240,8 +229,8 @@ impl<'r, 'a> Walk<'r, 'a> {
             None => {
                 let b = self
                     .reader
-                    .shared
-                    .formatting
+                    .source
+                    .formatting()
                     .run(&paragraph, None, 'a', self.cell.as_ref());
                 self.baseline = Some(b.clone());
                 b
@@ -249,8 +238,8 @@ impl<'r, 'a> Walk<'r, 'a> {
         };
         let effective = self
             .reader
-            .shared
-            .formatting
+            .source
+            .formatting()
             .run(&paragraph, Some(run), first, self.cell.as_ref());
         let mut marks = Marks::new();
         if effective.bold && !base.bold {
@@ -263,7 +252,7 @@ impl<'r, 'a> Walk<'r, 'a> {
             marks.insert(Mark::Strike);
         }
         if let Some(style) = &effective.style {
-            let found = self.reader.docx.style(style);
+            let found = self.reader.source.style(style);
             let name = found.and_then(|s| crate::docx::style_name(s)).unwrap_or(style);
             if self.reader.map.character_rule(Some(name)) == Some(Construct::Code) {
                 marks.insert(Mark::Code);
@@ -358,7 +347,7 @@ impl<'r, 'a> Walk<'r, 'a> {
         let style = effective
             .style
             .as_ref()
-            .and_then(|id| match self.reader.docx.style(id) {
+            .and_then(|id| match self.reader.source.style(id) {
                 Some(found) => crate::docx::style_name(found).map(str::to_owned),
                 None => Some(id.clone()),
             });
@@ -494,8 +483,8 @@ impl<'r, 'a> Walk<'r, 'a> {
             "footnoteReference" | "endnoteReference" => {
                 let prefix = if local == "footnoteReference" { "fn" } else { "en" };
                 let id = e.attribute(Some(W), "id").unwrap_or("None").to_owned();
-                if let Some(found) = self.reader.shared.notes(self.reader.docx).get(&(prefix.to_owned(), id)) {
-                    out.push(Piece::Note(found.clone()));
+                if let Some(found) = self.reader.source.note_label(prefix, &id) {
+                    out.push(Piece::Note(found));
                 }
             }
             "drawing" | "pict" | "object" => out.push(Piece::Drawing(child)),
@@ -504,7 +493,7 @@ impl<'r, 'a> Walk<'r, 'a> {
     }
 
     fn comment_reference(&mut self, w_id: &str) {
-        let Some(record) = self.reader.shared.comments(self.reader.docx).get(w_id).cloned() else {
+        let Some(record) = self.reader.source.comment(w_id).cloned() else {
             return;
         };
         self.record.detail.comments.push(record.id.clone());
@@ -543,21 +532,23 @@ impl<'r, 'a> Walk<'r, 'a> {
             return;
         }
         for frame in frames {
-            let key = self.key(&frame.path);
+            let part = self.record.part.clone();
+            let picture = self.reader.source.picture_id(&part, &frame.path);
+            let drawing = self.reader.source.drawing_id(&part, &frame.path);
             let doc_pr = frame.element.find(Some(WP), "docPr");
             let name = doc_pr.and_then(|d| d.attribute(None, "name")).map(str::to_owned);
             let alt = doc_pr.and_then(|d| d.attribute(None, "descr")).unwrap_or("").to_owned();
-            let (docx, part) = (self.reader.docx, self.record.part.as_str());
+            let source = &self.reader.source;
             let record = drawing_record(
                 &frame.element,
-                self.reader.shared.pictures(docx).get(&key).cloned(),
-                self.reader.shared.drawings(docx).get(&key).cloned(),
+                picture.clone(),
+                drawing.clone(),
                 (name.clone(), alt.clone()),
-                &|element, kind| Graphic::of(docx, part, element, kind),
+                &|element, kind| source.graphic(&part, element, kind),
             );
             let summary = graphic_summary(&record);
             self.record.detail.drawings.push(record);
-            if let Some(id) = self.reader.shared.pictures(self.reader.docx).get(&key).cloned() {
+            if let Some(id) = picture {
                 self.record.inline.push(Inline::Image {
                     alt,
                     src: id,
@@ -566,13 +557,7 @@ impl<'r, 'a> Walk<'r, 'a> {
                 });
                 continue;
             }
-            let id = self
-                .reader
-                .shared
-                .drawings(self.reader.docx)
-                .get(&key)
-                .cloned()
-                .unwrap_or_else(|| "None".to_owned());
+            let id = drawing.unwrap_or_else(|| "None".to_owned());
             let kind = drawing_kind(&frame.element);
             let mut label = format!("{id} {kind}");
             if let Some(name) = name.filter(|n| !n.is_empty()) {

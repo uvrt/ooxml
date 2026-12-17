@@ -14,8 +14,7 @@
 //!
 //! Must not: render, or read records of blocks outside the window.
 
-use super::{Item2, Placed, Reader, Record};
-use crate::docx::numbering::membership;
+use super::{Item2, Placed, Reader, Record, Source};
 use crate::docx::StoryPart;
 use crate::ids::W;
 use crate::labels::Counters;
@@ -100,7 +99,7 @@ impl Reader<'_> {
     /// (the paragraphs joined into tables put back each time).
     pub fn groups_of(&mut self, part: &StoryPart) -> Option<Groups> {
         let key = (part.part.clone(), self.view);
-        if let Some((kept, true)) = self.docx.memo().window(&key) {
+        if let Some((kept, true)) = self.docx().memo().window(&key) {
             for (table, joined) in &kept.into {
                 self.into.insert((part.part.clone(), table.clone()), joined.clone());
             }
@@ -113,8 +112,8 @@ impl Reader<'_> {
             .filter(|((p, _), _)| *p == part.part)
             .map(|((_, t), joined)| (t.clone(), joined.clone()))
             .collect();
-        let definitions = definitions(self.docx);
-        let marks = match self.docx.memo().window(&key) {
+        let definitions = definitions(self.docx());
+        let marks = match self.docx().memo().window(&key) {
             Some((earlier, false)) if same_roots(&earlier.definitions, &definitions) => {
                 let same = shared_prefix((&earlier.groups, &earlier.into), (&groups, &into));
                 earlier.marks.iter().filter(|(k, _)| *k <= same).cloned().collect()
@@ -127,7 +126,7 @@ impl Reader<'_> {
             definitions,
             marks,
         };
-        self.docx.memo().keep_window(key, Arc::new(kept));
+        self.docx().memo().keep_window(key, Arc::new(kept));
         Some(groups)
     }
 
@@ -182,7 +181,7 @@ impl Reader<'_> {
         let (start, end) = (*wanted.start(), *wanted.end());
         let key = (groups.part.clone(), self.view);
         let numbered = self.numbers_any(&groups.part, groups.groups.get(start..=end).unwrap_or_default());
-        let kept = self.docx.memo().window(&key).filter(|(_, own)| *own).map(|(k, _)| k);
+        let kept = self.docx().memo().window(&key).filter(|(_, own)| *own).map(|(k, _)| k);
         let mut marks: Vec<Mark> = kept.as_ref().map(|k| k.marks.clone()).unwrap_or_default();
         let from = marks
             .iter()
@@ -239,7 +238,7 @@ impl Reader<'_> {
                     definitions: kept.definitions.clone(),
                     marks,
                 };
-                self.docx.memo().keep_window(key, Arc::new(more));
+                self.docx().memo().keep_window(key, Arc::new(more));
             }
         }
         out
@@ -275,9 +274,10 @@ impl Reader<'_> {
 
     /// Whether `paragraph`, as it stands or as the view shows it, is a list's member.
     fn listed(&self, paragraph: &Arc<Element>) -> bool {
-        let lists = &self.shared.lists;
         let member = |p: &Element| {
-            membership(self.docx, lists, p).is_some_and(|l| l.format.as_deref().is_some_and(|f| f != "none"))
+            self.source()
+                .membership(p)
+                .is_some_and(|l| l.format.as_deref().is_some_and(|f| f != "none"))
         };
         member(paragraph) || member(&self.as_viewed(paragraph))
     }

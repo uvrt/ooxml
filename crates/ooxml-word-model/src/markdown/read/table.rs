@@ -17,7 +17,7 @@
 //!
 //! Must not: render.
 
-use super::{CellRecord, Item2, Placed, Reader, Record, TableRecord};
+use super::{CellRecord, Item2, Placed, Reading, Record, Source, TableRecord};
 use crate::docx::find_path;
 use crate::docx::tables::{grid_widths, merge_heads, row_cells, RowSpec, VMerge};
 use crate::ids::W;
@@ -38,7 +38,7 @@ fn cells(row: &Placed) -> Vec<Placed> {
         .collect()
 }
 
-impl Reader<'_> {
+impl<S: Source> Reading<S> {
     /// The records a `w:tbl` is in the view: its table, with the paragraphs whose marks are
     /// deleted just before it joined into its first cell (or before it, where it cannot).
     pub(super) fn table_with(&mut self, part: &str, table: &Placed, _outer: Option<&str>) -> Vec<Record> {
@@ -102,15 +102,11 @@ impl Reader<'_> {
     }
 
     fn table_blocks(&mut self, part: &str, table: &Placed, prefix: Option<Vec<Placed>>) -> (Vec<Record>, bool) {
-        let Some(story) = self.docx.part(part) else {
+        let Some(entry) = self.source.table(part, &table.path) else {
             return (Vec::new(), false);
         };
-        let Some(entry) = story.ids.table_at(&table.path) else {
-            return (Vec::new(), false);
-        };
-        let root = Arc::clone(story.root());
         let style = table_style(&table.element);
-        let style_name = match self.docx.style(&style) {
+        let style_name = match self.source.style(&style) {
             _ if style.is_empty() => None,
             Some(found) => crate::docx::style_name(found).map(str::to_owned),
             None => Some(style.clone()),
@@ -118,18 +114,18 @@ impl Reader<'_> {
         let mut grid = Grid {
             prefix,
             counting_header: true,
-            heads: self.merge_heads(&root, &entry.rows),
+            heads: self.merge_heads(table, &entry.rows),
             ..Grid::default()
         };
         let rows: Vec<Arc<Element>> = entry
             .rows
             .iter()
-            .filter_map(|(path, _)| crate::docx::at_path(&root, path).cloned())
+            .filter_map(|(path, _)| row_at(table, path).cloned())
             .collect();
         let refs: Vec<&Element> = rows.iter().map(|r| &**r).collect();
         let layout = ViewGrid::of(self.view, &refs, &grid_widths(&table.element));
         for (r, (row_path, _)) in entry.rows.iter().enumerate() {
-            let Some(row) = crate::docx::at_path(&root, row_path) else {
+            let Some(row) = row_at(table, row_path) else {
                 continue;
             };
             let row = Placed {
@@ -254,14 +250,14 @@ impl Reader<'_> {
 
     /// In the final view, the cells continuing a merge whose rows above them go that start
     /// it or stand alone ([`crate::docx::tables::merge_heads`]).
-    fn merge_heads(&self, root: &Arc<Element>, rows: &[(Box<[u32]>, String)]) -> HashMap<(usize, usize), VMerge> {
+    fn merge_heads(&self, table: &Placed, rows: &[(Box<[u32]>, String)]) -> HashMap<(usize, usize), VMerge> {
         if self.view != View::Final {
             return HashMap::new();
         }
         // the rows by their place in the table, as the reader counts them
         let Some(elements) = rows
             .iter()
-            .map(|(path, _)| crate::docx::at_path(root, path).cloned())
+            .map(|(path, _)| row_at(table, path).cloned())
             .collect::<Option<Vec<Arc<Element>>>>()
         else {
             return HashMap::new();
@@ -275,6 +271,13 @@ impl Reader<'_> {
     fn continues(&self, tc: &Element) -> bool {
         self.view.merge(tc) == VMerge::Continue
     }
+}
+
+/// The row at `path` of the part, a place below `table` (found from the table, not the
+/// part's root).
+fn row_at<'t>(table: &'t Placed, path: &[u32]) -> Option<&'t Arc<Element>> {
+    let below = path.strip_prefix(&table.path[..])?;
+    crate::docx::at_path(&table.element, below)
 }
 
 /// A table's rows as they are read.

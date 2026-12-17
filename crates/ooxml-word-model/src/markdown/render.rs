@@ -15,29 +15,100 @@ use crate::markdown::model::{Block, Inline, ListBlock, Mark, Marks, Table};
 /// The blocks as Markdown, ending in one newline.
 #[must_use]
 pub fn render(blocks: &[Block]) -> String {
-    let mut lines = render_blocks(blocks);
-    while lines.last().is_some_and(String::is_empty) {
-        lines.pop();
+    let mut writer = BlockWriter::default();
+    let mut out: String = blocks.iter().map(|block| writer.push(block)).collect();
+    out.push_str(&writer.finish());
+    out
+}
+
+/// Markdown written block by block: what [`render`] writes of the blocks together, in
+/// pieces, each final once given (trailing blank lines held back until text follows them).
+#[derive(Debug, Default)]
+pub struct BlockWriter {
+    separator: Separator,
+    /// Blank lines given but not yet written: the end drops them.
+    held: usize,
+    /// Whether a line has been written.
+    written: bool,
+}
+
+impl BlockWriter {
+    /// The text `block` adds after the blocks given before it.
+    pub fn push(&mut self, block: &Block) -> String {
+        let lines = self.separator.lines(block);
+        self.write(lines)
     }
-    lines.join("\n") + "\n"
+
+    /// The text that ends the Markdown: one newline where nothing was written, else none.
+    pub fn finish(&mut self) -> String {
+        let lines = self.separator.end();
+        let mut out = self.write(lines);
+        if !self.written {
+            out.push('\n');
+            self.written = true;
+        }
+        self.held = 0;
+        out
+    }
+
+    fn write(&mut self, lines: Vec<String>) -> String {
+        let mut out = String::new();
+        for line in lines {
+            if line.is_empty() {
+                self.held += 1;
+                continue;
+            }
+            out.push_str(&"\n".repeat(std::mem::take(&mut self.held)));
+            out.push_str(&line);
+            out.push('\n');
+            self.written = true;
+        }
+        out
+    }
+}
+
+/// The blank line between blocks: after each block that writes lines, except a comment
+/// directly above the block it names (any block after it but a comment or a footnote).
+#[derive(Debug, Default)]
+struct Separator {
+    /// The last block that wrote lines is a comment, its blank line waiting on the next block.
+    owed: bool,
+}
+
+impl Separator {
+    /// The lines `block` adds: the blank line the block before it owes, then its own.
+    fn lines(&mut self, block: &Block) -> Vec<String> {
+        let mut out = Vec::new();
+        if std::mem::take(&mut self.owed) && matches!(block, Block::Comment(_) | Block::Footnote(..)) {
+            out.push(String::new());
+        }
+        let lines = render_block(block);
+        if lines.is_empty() {
+            return out;
+        }
+        out.extend(lines);
+        if matches!(block, Block::Comment(_)) {
+            self.owed = true;
+        } else {
+            out.push(String::new());
+        }
+        out
+    }
+
+    /// The blank line a last comment owes.
+    fn end(&mut self) -> Vec<String> {
+        if std::mem::take(&mut self.owed) {
+            vec![String::new()]
+        } else {
+            Vec::new()
+        }
+    }
 }
 
 fn render_blocks(blocks: &[Block]) -> Vec<String> {
-    let mut out = Vec::new();
-    for (k, block) in blocks.iter().enumerate() {
-        let lines = render_block(block);
-        if lines.is_empty() {
-            continue;
-        }
-        out.extend(lines);
-        let attached = matches!(block, Block::Comment(_))
-            && blocks
-                .get(k + 1)
-                .is_some_and(|b| !matches!(b, Block::Comment(_) | Block::Footnote(..)));
-        if !attached {
-            out.push(String::new());
-        }
-    }
+    let mut separator = Separator::default();
+    let mut out: Vec<String> = blocks.iter().flat_map(|block| separator.lines(block)).collect();
+    out.extend(separator.end());
     out
 }
 
