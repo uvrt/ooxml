@@ -242,22 +242,32 @@ fn a_missing_cut_is_measured_with_the_nearest_cut() {
         file("Caladea-Italic.ttf"),
     );
     let width = |face: &ooxml_fonts::OfficeFace, style| face.advance('m', style);
-    let upright_bold = ooxml_fonts::metrics_from_faces(
-        "Caladea",
-        &[((false, false), &regular[..]), ((true, false), &bold[..])],
-    )
-    .unwrap();
+    let upright_bold =
+        ooxml_fonts::metrics_from_faces("Caladea", &[((false, false), &regular[..]), ((true, false), &bold[..])])
+            .unwrap();
     assert!(!upright_bold.has_cut(Style::ITALIC) && !upright_bold.has_cut(Style::BOLD_ITALIC));
-    assert_eq!(width(&upright_bold, Style::ITALIC), width(&upright_bold, Style::REGULAR));
-    assert_eq!(width(&upright_bold, Style::BOLD_ITALIC), width(&upright_bold, Style::BOLD));
+    assert_eq!(
+        width(&upright_bold, Style::ITALIC),
+        width(&upright_bold, Style::REGULAR)
+    );
+    assert_eq!(
+        width(&upright_bold, Style::BOLD_ITALIC),
+        width(&upright_bold, Style::BOLD)
+    );
     let upright_italic = ooxml_fonts::metrics_from_faces(
         "Caladea",
         &[((false, false), &regular[..]), ((false, true), &italic[..])],
     )
     .unwrap();
     assert!(!upright_italic.has_bold_widths());
-    assert_eq!(width(&upright_italic, Style::BOLD_ITALIC), width(&upright_italic, Style::ITALIC));
-    assert_ne!(width(&upright_italic, Style::ITALIC), width(&upright_italic, Style::REGULAR));
+    assert_eq!(
+        width(&upright_italic, Style::BOLD_ITALIC),
+        width(&upright_italic, Style::ITALIC)
+    );
+    assert_ne!(
+        width(&upright_italic, Style::ITALIC),
+        width(&upright_italic, Style::REGULAR)
+    );
     assert_eq!(
         upright_italic.default_width(Style::BOLD_ITALIC),
         upright_italic.default_width(Style::ITALIC)

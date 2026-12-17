@@ -85,7 +85,11 @@ fn an_application_folder_is_measured_as_0_1_measured_it() {
     ];
     for (key, units, default, upright, bold) in expected {
         let table = &found[key];
-        assert_eq!((table.units_per_em, table.default_width(Style::REGULAR)), (units, default), "{key}");
+        assert_eq!(
+            (table.units_per_em, table.default_width(Style::REGULAR)),
+            (units, default),
+            "{key}"
+        );
         let advances = |bold: bool| -> Vec<Option<u32>> {
             "AaWi "
                 .chars()

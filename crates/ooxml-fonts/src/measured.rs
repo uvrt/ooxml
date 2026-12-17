@@ -13,8 +13,8 @@
 //! Must not: decode a container (`crate::eot`), find a face, or measure a line.
 
 use crate::cmap::read_cmap_ranked;
-use crate::kern::read_legacy_kern;
 use crate::gpos::PairKerning;
+use crate::kern::read_legacy_kern;
 use crate::office::{CharPairs, Cut, CutRows, GlyphKerning, KernClasses, OfficeFace};
 use crate::recorded::recorded_face;
 use crate::symbols::code_of;
@@ -300,7 +300,13 @@ fn build(name: &str, faces: &[((bool, bool), &[u8], usize)], reading: Reading) -
 fn cut_rows(face: &Read, units: u16, reading: Reading) -> CutRows {
     let (widths, default_width, cjk_width) = self::widths(face);
     let scale = f64::from(units) / f64::from(face.units_per_em);
-    let rescale = |v: i64| if face.units_per_em == units { v } else { round_even(v as f64 * scale) };
+    let rescale = |v: i64| {
+        if face.units_per_em == units {
+            v
+        } else {
+            round_even(v as f64 * scale)
+        }
+    };
     let width = |v: u32| u32::try_from(rescale(i64::from(v))).unwrap_or(0);
     let mut rows = CutRows {
         widths: widths.into_iter().map(|(k, v)| (k, width(v))).collect(),

@@ -221,7 +221,10 @@ mod tests {
                 assert!(face.advance('\u{1e9e}', style).is_some(), "{family} {style:?}");
             }
             // the italic is its own cut, narrower than the upright
-            assert!(face.advance('m', Style::ITALIC) < face.advance('m', Style::REGULAR), "{family}");
+            assert!(
+                face.advance('m', Style::ITALIC) < face.advance('m', Style::REGULAR),
+                "{family}"
+            );
             assert!(face.legacy_pairs().is_none(), "{family}: no legacy kern table");
             assert!(!face.kerns_from(KerningSource::POWERPOINT) && !face.kerns_from(KerningSource::WORD));
             assert!(office::office_face(family).is_none(), "{family}: no compiled-in table");
@@ -243,7 +246,10 @@ mod tests {
         let tables = crate::testing::repo_office_tables();
         let lato = bundled("Lato");
         for spelling in ["Lato", " LATO ", "lato\t", "Ｌａｔｏ", "\u{3000}Lato"] {
-            assert!(std::ptr::eq(tables.bundle_face(spelling).unwrap(), lato.as_ref()), "{spelling:?}");
+            assert!(
+                std::ptr::eq(tables.bundle_face(spelling).unwrap(), lato.as_ref()),
+                "{spelling:?}"
+            );
         }
         assert!(tables.bundle_face("Lato Light").is_none() && tables.bundle_face("").is_none());
     }
