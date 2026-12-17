@@ -82,6 +82,9 @@ More: [docs/tools.md](docs/tools.md).
   ([docs/tools.md](docs/tools.md)). What is supported and what is not:
   [SUPPORTED.md](src/docx_agent/tools/SUPPORTED.md); guidance for the application's
   thinking layer: [GUIDANCE.md](src/docx_agent/tools/GUIDANCE.md).
+- **Converting a document to Markdown** (`docx_agent.convert`): a large document's body
+  read where the file lies, with memory that does not grow with it
+  ([docs/convert.md](docs/convert.md)).
 
 ## Memory on Linux
 
@@ -109,6 +112,7 @@ CI included.
 ## Documentation
 
 - [docs/tools.md](docs/tools.md) -- the tool layer for a model
+- [docs/convert.md](docs/convert.md) -- a document's body as Markdown, streamed
 - [tools/README.md](src/docx_agent/tools/README.md), [SUPPORTED.md](src/docx_agent/tools/SUPPORTED.md), [GUIDANCE.md](src/docx_agent/tools/GUIDANCE.md) -- the agent tools
 - [ROADMAP.md](ROADMAP.md) -- decisions and what Word was measured to write
 - [CHANGELOG.md](CHANGELOG.md) -- what changed in each version
