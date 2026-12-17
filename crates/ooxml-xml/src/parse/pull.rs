@@ -153,7 +153,7 @@ impl Pull<'_> {
                 let Some(open) = self.open.pop() else {
                     return Err(self.parser.core.err("an end tag without a start tag"));
                 };
-                self.parser.core.end_tag(open.raw)?;
+                self.parser.core.end_tag(open.raw.as_bytes())?;
                 self.parser.core.restore_scope(open.scope_len, open.scope_id);
                 self.hand_out_nodes();
                 self.ended()?;

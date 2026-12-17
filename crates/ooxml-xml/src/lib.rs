@@ -3,7 +3,8 @@
 //! Owns: the green tree ([`Tree`], [`Element`], [`Node`], [`Children`]); the parser
 //! ([`parse`]) with libxml2's reading rules and limits, its pull reader ([`pull`]: a
 //! part's root element as events, read with the same rules, its tree never built) and its
-//! scanner ([`scan`]: the same, as borrowed tokens, nothing interned or built); the writer ([`Tree::write`]) in
+//! scanner ([`scan`]: the same, as borrowed tokens, nothing interned or built; [`scan_read`]: the
+//! same, from a part read from a stream a window at a time); the writer ([`Tree::write`]) in
 //! libxml2's form, the contract for every touched part; cursors that know their parents
 //! ([`Cursor`]); patches by path checked by node pointer ([`Patch`]) and in-place head
 //! changes checked by value ([`HeadPatch`]); and the structural diff
@@ -12,7 +13,8 @@
 //! tables a caller hands in ([`orders`]); and the escape rules hand-written markup uses
 //! ([`escape`]).
 //!
-//! Must not: know any OOXML name or namespace, do I/O, or mutate a node once built.
+//! Must not: know any OOXML name or namespace, do I/O beyond reading a part from a reader it is
+//! handed, or mutate a node once built.
 #![forbid(unsafe_code)]
 
 mod cursor;
@@ -38,6 +40,9 @@ pub use head::HeadPatch;
 pub use name::{Atom, Name, QName};
 pub use node::{Attribute, Doctype, Element, ExternalId, Head, NamespaceDecl, Node, Pi, Tree};
 pub use ooxml_base::XmlLimits as Limits;
-pub use parse::{parse, pull, resume, scan, scan_text, BorrowedName, Event, Mark, PartText, Pull, Scan, Tag, Token};
+pub use parse::{
+    parse, pull, resume, scan, scan_read, scan_read_with, scan_text, BorrowedName, Event, Mark, PartText, Pull, Scan,
+    Tag, Token,
+};
 pub use patch::{NodePath, Patch};
 pub use rope::{Children, Iter, BRANCH_MAX, LEAF_MAX};
