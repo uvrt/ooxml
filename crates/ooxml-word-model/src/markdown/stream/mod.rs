@@ -277,7 +277,35 @@ impl<R: ReadAt> WordStream<R> {
         Ok(pass(&body))
     }
 
-    fn body(&self) -> Result<Body<'_>, WordStreamError> {
+    /// The package read.
+    #[must_use]
+    pub fn package(&self) -> &StreamedPackage<R> {
+        &self.package
+    }
+
+    /// As [`WordStream::markdown`], the chunks holding nothing of the stream (the main
+    /// part's reader holds the package's archive): they can outlive it and move to another
+    /// thread.
+    ///
+    /// # Errors
+    /// As [`WordStream::markdown`].
+    pub fn markdown_owned(&self, chunk_chars: usize) -> Result<Chunks<'static>, WordStreamError>
+    where
+        R: 'static,
+    {
+        Ok(Chunks {
+            body: self.body()?,
+            buffer: String::new(),
+            chars: 0,
+            chunk_chars: chunk_chars.max(1),
+            failed: false,
+        })
+    }
+
+    fn body<'r>(&self) -> Result<Body<'r>, WordStreamError>
+    where
+        R: 'r,
+    {
         let reader = self.package.reader(&self.side.main)?;
         let scan = ooxml_xml::scan_stream(reader, &self.package.limits().xml).map_err(|e| self.xml(e))?;
         let stories = Arc::new(Stories::read(&self.package, &self.side, self.comments)?);

@@ -7,7 +7,8 @@
 //! `ooxml_core.HostSession`: the Rust host, `host`, and its live view, `view`), [`PyVersion`]
 //! (a document's version), `ooxml_core.tool_specs(kind)`, `ooxml_core.new_document` and `ooxml_core.check_workbook_settings` (`tools`);
 //! a saved file's MS-FSSHTTPD chunks and their delta (`chunks`: `chunk_file`, `FileChunks`,
-//! `FileChunk`, `ChunkDelta`); the Word layout's handles (`layout`: `WordFonts`, `WordPages`,
+//! `FileChunk`, `ChunkDelta`); a Word package's body read as Markdown where it lies
+//! (`convert`: `WordStream`, `MarkdownChunks`, `PartReader`); the Word layout's handles (`layout`: `WordFonts`, `WordPages`,
 //! `LaidPages`, lane L4); the conversion of their arguments and results (bytes copied in while
 //! the interpreter lock is held, then every Rust call made with it released, `py.detach`); the
 //! mapping of session errors to Python exceptions (`errors`); and the adapters of the ports a
@@ -26,6 +27,7 @@
 mod adapters;
 mod budget;
 mod chunks;
+mod convert;
 mod drawn;
 mod errors;
 mod fonts;
@@ -59,7 +61,8 @@ pub use version::PyVersion;
 /// folders (`user_font_dirs`, `word_font_folders`, `refresh_font_dirs`, `FONT_DIRS_ENV`); `PageRaster`,
 /// `drawing_plan`, `glyph_sheet`, `embed_glyphs` and `element_path` (docx2svg's drawing, text as
 /// outlines and paths); `chunk_file` with
-/// `FileChunks`, `FileChunk` and `ChunkDelta`; the live view's `UnknownToken` and
+/// `FileChunks`, `FileChunk` and `ChunkDelta`; `WordStream`, `MarkdownChunks` and `PartReader`
+/// with `EncryptedDocumentError`, `NotAWordPackageError` and `PackageLimitError`; the live view's `UnknownToken` and
 /// `ViewRefused`; the refusals of an open, `StateRefused` and `NotWordPackage`; and
 /// `FONT_BUNDLE`, the ooxml-fonts distribution's files folder the hosts draw decks with (`str`,
 /// `None` where it is not installed as files), found here, at import.
@@ -96,6 +99,18 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<chunks::PyFileChunks>()?;
     m.add_class::<chunks::PyFileChunk>()?;
     m.add_class::<chunks::PyChunkDelta>()?;
+    m.add_class::<convert::PyWordStream>()?;
+    m.add_class::<convert::PyMarkdownChunks>()?;
+    m.add_class::<convert::PyPartReader>()?;
+    m.add(
+        "EncryptedDocumentError",
+        m.py().get_type::<convert::EncryptedDocumentError>(),
+    )?;
+    m.add(
+        "NotAWordPackageError",
+        m.py().get_type::<convert::NotAWordPackageError>(),
+    )?;
+    m.add("PackageLimitError", m.py().get_type::<convert::PackageLimitError>())?;
     m.add("UnknownToken", m.py().get_type::<view::UnknownToken>())?;
     m.add("ViewRefused", m.py().get_type::<view::ViewRefused>())?;
     m.add("StateRefused", m.py().get_type::<errors::StateRefused>())?;

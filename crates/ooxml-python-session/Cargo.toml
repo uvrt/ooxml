@@ -34,6 +34,7 @@ ooxml-word-layout.workspace = true
 ooxml-word-model.workspace = true
 ooxml-word-pages.workspace = true
 ooxml-numfmt.workspace = true
+ooxml-opc.workspace = true
 ooxml-raster.workspace = true
 ooxml-xml.workspace = true
 ooxml-zip.workspace = true
