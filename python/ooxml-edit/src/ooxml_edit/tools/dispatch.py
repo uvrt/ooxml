@@ -431,13 +431,13 @@ class Toolbox:
         :meth:`~.hosted.HostedSession.register_data`.  The data tools run on the Rust host,
         beside a format it holds.  Not a tool argument.
 
-        ``redline`` -- ``"hidden-slides"`` or ``"off"`` (the default) -- is how a deck opens
-        unless :meth:`~.hosted.HostedSession.open` says otherwise: with ``hidden-slides`` its
-        changed slides are written as hidden copies at the end of the deck as it is saved.
-        Not a tool argument."""
-        if redline not in ("hidden-slides", "off"):
-            raise ArgumentError(f"redline is 'hidden-slides' or 'off', not {redline!r}")
-        #: How a deck opens unless its open says (``hidden-slides`` or ``off``).
+        ``redline`` -- one of :func:`~.hosted.redline_modes`, ``"off"`` the default -- is how
+        a document of a kind that keeps a redline opens unless
+        :meth:`~.hosted.HostedSession.open` says otherwise: on, what changed is written as
+        hidden, marked copies as it is saved.  Not a tool argument."""
+        if redline not in (modes := hosted.redline_modes()):
+            raise ArgumentError(f"redline is one of {list(modes)}, not {redline!r}")
+        #: How a document opens unless its open says (one of ``hosted.redline_modes()``).
         self.redline = redline
         self.formats: dict[str, DocumentFormat] = {fmt.kind: fmt for fmt in formats}
         self.tools: dict[str, Tool] = _served(_with_format_tools(merge_tools(tools),

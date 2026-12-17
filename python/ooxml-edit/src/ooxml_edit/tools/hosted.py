@@ -117,6 +117,14 @@ def data_locales() -> tuple[list[tuple[str, str, str, str]], list[tuple[str, str
     return ooxml_core.data_locales(), ooxml_core.data_languages()
 
 
+def redline_modes() -> tuple[str, str]:
+    """The modes a document's redline opens in, from the Rust core: the one that keeps it,
+    then ``"off"``.  Which kinds keep one is the format's."""
+    import ooxml_core
+
+    return tuple(ooxml_core.REDLINE_MODES)
+
+
 def check_settings(check: str, settings: Mapping[str, Any], **keywords: Any) -> None:
     """A format's settings (``settings``, JSON-able) checked for their form by the Rust core's
     function ``check`` (a format library's, by name), with ``keywords``; the core's
@@ -658,12 +666,12 @@ class HostedSession(Session):
         :attr:`~.session.Output.state`): the document goes on from where it was; a state that
         is not these bytes' is refused (:class:`~.session.StateRefused`).
 
-        ``redline`` -- ``"hidden-slides"`` or ``"off"``; ``None`` (the default) is the
-        toolbox's ``redline`` for a deck, off for any other kind -- keeps a deck's redline: as
-        it is saved (:meth:`save`, the agent's ``save_document``) each slide changed since
-        its base is written again as a hidden copy at the end of the deck, its changes
-        marked, and as it is opened the copies a file holds are taken out, so the deck the
-        tools see never has them.  ``redline_base`` is the bytes of the version the changes
+        ``redline`` -- one of :func:`redline_modes`; ``None`` (the default) is the toolbox's
+        ``redline`` for a kind that keeps one, off for any other -- keeps the document's
+        redline: as it is saved (:meth:`save`, the agent's ``save_document``) what changed
+        since its base is written again as hidden, marked copies, and as it is opened the
+        copies a file holds are taken out, so the document the tools see never has them
+        (the format's docs say how).  ``redline_base`` is the bytes of the version the changes
         are shown against (its copies taken out too); ``None``, the version opened.  Given
         alone it asks for the redline.  A redline of another kind is refused
         (``ArgumentError``), as is a ``redline_base`` that is no bytes (a token: send the
@@ -777,18 +785,16 @@ class HostedSession(Session):
                              redline=None if redline is None else RedlineSaved(*redline))
 
     def redline(self, doc_id: str, action: str = "list", *, of: Sequence[str] | None = None) -> dict[str, Any]:
-        """The application's ask of the deck ``doc_id``'s redline (:meth:`open`'s
-        ``redline``), never the model's:
+        """The application's ask of the document ``doc_id``'s redline (:meth:`open`'s
+        ``redline``), never the model's; the format's docs say what its answer holds:
 
-        * ``"list"`` -- what the next save would write: ``copies``, each ``kind``
-          (``changed``, ``new``, ``removed``), ``slide`` (``s:<id>``), ``number`` (its place,
-          not for a removed slide) and ``base`` (``whole``, or ``slide`` where the slide is
-          compared with a version of its own); ``cleaned``, the copies taken out of the files
-          taken in (``kind``, ``of``, ``save``); ``kept_from_file``, marked slides a person
-          had shown again, kept.
-        * ``"accept"`` -- the head becomes the base: of every slide, or (``of``, slides as
-          ``s:<id>``) of those; a slide the deck does not have is refused (``not_found``,
-          naming those it has).
+        * ``"list"`` -- what the next save would write (``copies``, each with its ``kind``:
+          ``changed``, ``new`` or ``removed``), the copies taken out of the files taken in
+          (``cleaned``), and the marked copies a person had shown again, kept
+          (``kept_from_file``).
+        * ``"accept"`` -- the head becomes the base: of the whole document, or only of the
+          parts ``of`` names, by the addresses the tools give them; one the document does
+          not have is refused (``not_found``, naming those it has).
         * ``"off"`` -- no copies from now on; what was taken out of the files is forgotten.
 
         A document with no redline is refused (``refused``; ``not_supported`` for a kind
