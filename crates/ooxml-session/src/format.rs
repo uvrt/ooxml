@@ -451,6 +451,17 @@ pub trait FormatDoc: Send + Sync + 'static {
     /// The save gate's refusal; the package's error writing a part.
     fn save(&self, at: &AnyVersion, checked: bool) -> Result<Vec<u8>, SessionError>;
 
+    /// Another editor's file as it enters a co-authoring refresh (their version, and the
+    /// bytes of the version it was made from): opened within `limits`. By default the
+    /// package as it is; a format that writes what no version holds (a deck's hidden redline
+    /// copies) takes it out here, the one place such bytes enter.
+    ///
+    /// # Errors
+    /// Bytes that are not a package.
+    fn incoming(&self, data: Arc<[u8]>, limits: &ooxml_base::Limits) -> Result<Package, SessionError> {
+        Ok(Package::open(data, limits)?)
+    }
+
     /// Take in another editor's version of the document (a co-authoring refresh,
     /// [`crate::Session::refresh`]): its file, made from version `asked.base` of this one.
     ///

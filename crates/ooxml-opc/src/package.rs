@@ -160,6 +160,40 @@ fn saved_bytes(content: &PartVersion) -> Result<Arc<[u8]>, OpcError> {
     })
 }
 
+/// The parts of other versions weighed against one package's, by name: each version's part
+/// (kept by identity) and whether it held the same content.
+#[derive(Default)]
+struct Weighed(std::collections::HashMap<String, Vec<(PartVersion, bool)>>);
+
+impl Weighed {
+    /// What `theirs`, the part `name`, was found to be, where it was weighed.
+    fn found(&self, name: &str, theirs: &PartVersion) -> Option<bool> {
+        self.0
+            .get(name)?
+            .iter()
+            .find(|(part, _)| part.same(theirs))
+            .map(|(_, same)| *same)
+    }
+
+    /// `theirs`, the part `name`, was found the same (`same`) or not.
+    fn keep(&mut self, name: &str, theirs: &PartVersion, same: bool) {
+        self.0.entry(name.to_owned()).or_default().push((theirs.clone(), same));
+    }
+}
+
+/// Whether the part `name` is XML by its name (read as a tree where two forms are weighed).
+fn is_xml(name: &str) -> bool {
+    name.ends_with(".xml") || name.ends_with(".rels")
+}
+
+/// What a part's form holds, for weighing the cheapest first: an entry's size, else 0.
+fn stored_size(content: &PartVersion) -> u64 {
+    match content {
+        PartVersion::Raw(raw) => raw.source.entry().map_or(0, |entry| entry.meta().size),
+        _ => 0,
+    }
+}
+
 /// A part's slot: where it goes in the archive, the entry it came from, its content.
 #[derive(Debug, Clone)]
 struct Slot {
@@ -240,6 +274,102 @@ impl Package {
             .differing(&other.slots)
             .iter()
             .all(|(_, mine, theirs)| matches!((mine, theirs), (Some(m), Some(t)) if m.content.same(&t.content)))
+    }
+
+    /// Whether `other` holds the parts this package holds, each with the same content, the
+    /// parts `skip` names set aside (stamps a save rewrites, `docProps/*`): another file of
+    /// one version. Cheap first, and the first part apart ends it: the parts the two share
+    /// are skipped by identity; a part one lacks, or two archive entries of another CRC-32 or
+    /// size (XML aside: written apart, it may read as one tree), answer at once; only then
+    /// are parts read, the smallest first -- two entries by their bytes, a tree and another
+    /// form by structure (each parsed once), so that a tree written again and the entry it
+    /// was read from agree.
+    pub fn same_content_except(&self, other: &Package, skip: impl Fn(&str) -> bool) -> bool {
+        self.same_content_memo(other, &skip, &mut Weighed::default())
+    }
+
+    /// The first of `versions` holding what this package holds, as
+    /// [`Package::same_content_except`] weighs one: its index. A part of a version weighed
+    /// against this package's once is not weighed again for a later version holding it by
+    /// identity ([`PartVersion::same`]): versions of one document, which share most of their
+    /// parts, cost what they do not share.
+    pub fn same_content_in<'a>(
+        &self,
+        versions: impl IntoIterator<Item = &'a Package>,
+        skip: impl Fn(&str) -> bool,
+    ) -> Option<usize> {
+        let mut weighed = Weighed::default();
+        versions
+            .into_iter()
+            .position(|version| self.same_content_memo(version, &skip, &mut weighed))
+    }
+
+    /// [`Package::same_content_except`], the parts of `other` weighed before kept in `weighed`.
+    fn same_content_memo(&self, other: &Package, skip: &dyn Fn(&str) -> bool, weighed: &mut Weighed) -> bool {
+        let differing = self.slots.differing(&other.slots);
+        let mut deep = Vec::new();
+        for &(name, mine, theirs) in &differing {
+            if name.ends_with('/') || skip(name) {
+                continue;
+            }
+            let (Some(mine), Some(theirs)) = (mine, theirs) else {
+                return false;
+            };
+            let (mine, theirs) = (mine.content.saved(), theirs.content.saved());
+            if mine.same(theirs) {
+                continue;
+            }
+            match weighed.found(name, theirs) {
+                Some(true) => continue,
+                Some(false) => return false,
+                None => {}
+            }
+            if let (PartVersion::Raw(a), PartVersion::Raw(b)) = (mine, theirs) {
+                if let (Ok(x), Ok(y)) = (a.source.entry(), b.source.entry()) {
+                    let apart = x.meta().crc32 != y.meta().crc32 || x.meta().size != y.meta().size;
+                    if apart && !is_xml(name) {
+                        weighed.keep(name, theirs, false);
+                        return false;
+                    }
+                }
+            }
+            deep.push((name, mine, theirs));
+        }
+        // the smallest first: the first part apart ends it
+        deep.sort_by_key(|(_, mine, _)| stored_size(mine));
+        for (name, mine, theirs) in deep {
+            let same = self.same_as_read(other, name, (mine, theirs));
+            weighed.keep(name, theirs, same);
+            if !same {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Whether the part `name`, `mine` here and `theirs` in `other`, holds the same content:
+    /// the same bytes, or the same tree as each is read.
+    fn same_as_read(&self, other: &Package, name: &str, (mine, theirs): (&PartVersion, &PartVersion)) -> bool {
+        if let (PartVersion::Raw(a), PartVersion::Raw(b)) = (mine, theirs) {
+            if let (Ok(x), Ok(y)) = (a.source.entry(), b.source.entry()) {
+                if x.meta().method == y.meta().method
+                    && a.source.archive.stored_data(x) == b.source.archive.stored_data(y)
+                {
+                    return true;
+                }
+            }
+        }
+        if matches!((saved_bytes(mine), saved_bytes(theirs)), (Ok(x), Ok(y)) if x == y) {
+            return true;
+        }
+        let tree = |v: &PartVersion| matches!(v, PartVersion::Tree(_) | PartVersion::Unwritten(_));
+        if !tree(mine) && !tree(theirs) && !is_xml(name) {
+            return false;
+        }
+        matches!(
+            (self.saved_tree(name), other.saved_tree(name)),
+            (Ok(Some(a)), Ok(Some(b))) if a == b
+        )
     }
 
     /// The parts that differ from `before`: each part added or whose content is not the

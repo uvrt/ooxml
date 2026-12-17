@@ -1065,7 +1065,7 @@ impl Replayer {
             session
                 .refresh(
                     &id,
-                    &base,
+                    &ooxml_session::RefreshFrom::token(&base),
                     Arc::clone(&now),
                     "replay",
                     &ooxml_session::CallContext::default(),

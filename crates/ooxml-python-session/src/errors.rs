@@ -54,6 +54,7 @@ pub(crate) fn to_py(error: &SessionError) -> PyErr {
         | SessionError::ChangedMeanwhile { .. }
         | SessionError::NoRefresh(_) => PyValueError::new_err(message),
         SessionError::RefreshBase(_) => PyKeyError::new_err(message),
+        SessionError::RefreshNoBase => PyValueError::new_err(message),
         SessionError::Store(_) | SessionError::Base(_) => PyRuntimeError::new_err(message),
     }
 }

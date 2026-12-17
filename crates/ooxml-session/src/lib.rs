@@ -75,7 +75,9 @@ pub use memory::{Account, MemoryBudget};
 pub use model::{ModelError, PackageDoc, PartChange, PartContent};
 pub use ooxml_store::Caller;
 pub use owners::{Owners, StepOwner};
-pub use refresh::{FormatRefreshed, HandedBackStep, RefreshAsk, Refreshed, TakenBack, REFRESH};
+pub use refresh::{
+    AskedBase, FormatRefreshed, HandedBackStep, RefreshAsk, RefreshFrom, Refreshed, RefreshedFrom, TakenBack, REFRESH,
+};
 pub use refs::{CallRefs, RefMap, RefOwner, RefTable, RefsMark, ScopedStep};
 pub use registry::{KindRegistrar, Registry};
 pub use session::{Opened, Session, SessionConfig, SessionStats};

@@ -1155,6 +1155,7 @@ dependencies = [
 name = "ooxml-session"
 version = "0.1.0"
 dependencies = [
+ "blake3",
  "fancy-regex",
  "ooxml-base",
  "ooxml-colour",

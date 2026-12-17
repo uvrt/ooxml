@@ -101,6 +101,10 @@ pub enum SessionError {
     /// every step after it.
     #[error("{0}")]
     RefreshBase(String),
+    /// Another editor's version was asked to come in with nothing that names the version it
+    /// was made from: neither a token nor its base's bytes.
+    #[error("refresh needs the version their save was made from: send base (a token the changes feed gave) or base_data (the bytes of the file their save was made from)")]
+    RefreshNoBase,
     /// The document's format refused with a tool's error: an open it does not support yet
     /// (a workbook while the application's declared tables apply, until their port).
     #[error("{}", .0.message())]
@@ -165,14 +169,15 @@ impl SessionError {
             } => ToolError::changed_meanwhile(*meanwhile, editor, *version, changed),
             SessionError::RefreshBase(message) => ToolError::refusal(
                 Refusal::NotFound,
-                message.clone(),
-                WayOut::one(serde_json::Value::from(
-                    "reopen the document from the server's file, then refresh from that version",
-                )),
+                format!("{message}: send base_data, the bytes of the file their save was made from, or a token this session's changes feed gave"),
+                refresh_bases(),
             ),
+            SessionError::RefreshNoBase => {
+                ToolError::refusal(Refusal::InvalidArguments, self.to_string(), refresh_bases())
+            }
             SessionError::NoRefresh(kind) => ToolError::not_supported(
                 &format!("another editor's version of a {} document", kind.as_str()),
-                WayOut::one(serde_json::Value::from("docx")),
+                WayOut::names(["docx", "pptx"]).unwrap_or_else(|| WayOut::one(serde_json::Value::from("docx"))),
             ),
             SessionError::Refused(error) => error.clone(),
             SessionError::WholeDocument { .. } => ToolError::refusal(
@@ -255,4 +260,13 @@ where
     fn from(error: StoreError<K, E>) -> Self {
         SessionError::Store(Box::new(error))
     }
+}
+
+/// The ways a refresh names the version their save was made from: either of them.
+fn refresh_bases() -> WayOut {
+    WayOut::names([
+        "base_data: the bytes of the file their save was made from (any version: this session's own save, one it keeps, or another)",
+        "base: a token this session's changes feed gave (the feed's `token`, or the last refresh's)",
+    ])
+    .unwrap_or_else(|| WayOut::one(serde_json::Value::from("base_data")))
 }

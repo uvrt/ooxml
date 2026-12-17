@@ -37,7 +37,7 @@
 
 use crate::common::{session, DECK};
 use ooxml_opc::Package;
-use ooxml_session::{AnyVersion, CallContext, Caller, DocId, DocKind, Session};
+use ooxml_session::{AnyVersion, CallContext, Caller, DocId, DocKind, RefreshFrom, Session};
 use ooxml_session_slides::DeckDoc;
 use ooxml_slides::{Deck, Seen, ShapeIndex};
 use ooxml_xml::view::{attr, local};
@@ -86,7 +86,13 @@ fn foreign(session: &Session, doc: &DocId, rng: &mut Rng) -> Option<((u64, u64),
         let bytes: Arc<[u8]> = head.package().save().unwrap().into();
         let file = their_file(&bytes, rng);
         let token = format!("{}-{base}", session.nonce());
-        match session.refresh(doc, &token, Arc::clone(&file), "Ada", &CallContext::default()) {
+        match session.refresh(
+            doc,
+            &RefreshFrom::token(&token),
+            Arc::clone(&file),
+            "Ada",
+            &CallContext::default(),
+        ) {
             // the head it was made from let go meanwhile: their next save, from the head now
             Err(ooxml_session::SessionError::RefreshBase(_)) => {}
             Err(error) => panic!("refresh on {base}: {error}"),
@@ -653,7 +659,13 @@ fn replay_serially(seed: u64, records: &[((u64, u64), Made)], shared: &Session, 
             Made::Foreign { base, file, back, .. } => {
                 let token = format!("{}-{base}", serial.nonce());
                 let done = serial
-                    .refresh(&replayed, &token, Arc::clone(file), "Ada", &CallContext::default())
+                    .refresh(
+                        &replayed,
+                        &RefreshFrom::token(&token),
+                        Arc::clone(file),
+                        "Ada",
+                        &CallContext::default(),
+                    )
                     .unwrap();
                 let again: Vec<u64> = done.handed_back.iter().map(|h| h.step).collect();
                 assert_eq!(&again, back, "seed {seed}: the steps handed back at {made:?}");

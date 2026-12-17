@@ -640,3 +640,105 @@ fn take_backs_over_random_histories_are_what_they_change() {
         );
     }
 }
+
+/// Another editor's version `theirs`, made on `base` (a version this store may never have
+/// published), as a commit weighing the steps since `anchor`: what theirs changed from
+/// `base` lands, and a step that wrote one of those cells is handed back.
+fn receive_against(
+    store: &Store<Cells>,
+    anchor: Seq,
+    base: &[(u32, i64)],
+    theirs: &[(u32, i64)],
+) -> Result<Received<Cells>, Fail> {
+    let base = Cells(std::sync::Arc::new(base.iter().copied().collect()));
+    let changed: Vec<(u32, i64)> = theirs
+        .iter()
+        .copied()
+        .filter(|&(cell, value)| base.get(cell) != value)
+        .collect();
+    let keys = KeySet::of(changed.iter().map(|(cell, _)| *cell));
+    store.receive_against(
+        &Caller::foreign("Ada"),
+        anchor,
+        &base,
+        &(),
+        |step: &StepInfo<u32>, _: &[std::sync::Arc<dyn ooxml_store::ReadPredicate<Cells>>]| {
+            step.writes.intersects(&keys)
+        },
+        |tx: &mut Txn<'_, Cells>, _on: &Cells| {
+            for &(cell, value) in &changed {
+                tx.read(cell);
+                tx.write(Change::Set(cell, Some(value)))?;
+            }
+            Ok(Prepared::Made)
+        },
+    )
+}
+
+#[test]
+fn a_change_on_a_foreign_base_keeps_the_steps_apart_and_hands_back_the_one_that_met_it() {
+    let store = fresh();
+    put(&store, "agent", &[(2, 2), (3, 3)]);
+    put(&store, "a", &[(1, 5)]);
+    put(&store, "b", &[(2, 6)]);
+    // their base: a server's version of our first one, with a cell of its own (4)
+    let base = [(2, 2), (3, 3), (4, 4)];
+    let received = receive_against(&store, store.oldest_kept(), &base, &[(1, 10), (3, 3), (4, 4)]).unwrap();
+    let head = store.snapshot();
+    assert_eq!(head.doc().get(1), 10, "theirs lands");
+    assert_eq!(head.doc().get(2), 6, "our step apart from theirs stays");
+    assert_eq!(head.doc().get(3), 3, "what they left as the base had it stays");
+    assert_eq!(received.handed_back.len(), 1);
+    assert_eq!(&*received.handed_back[0].step.caller.clone().unwrap(), "a");
+}
+
+#[test]
+fn a_change_on_a_kept_version_as_its_own_base_is_what_receive_makes() {
+    let (one, two) = (fresh(), fresh());
+    for store in [&one, &two] {
+        put(store, "agent", &[(1, 1), (2, 2)]);
+        put(store, "a", &[(2, 7)]);
+    }
+    let base = one.snapshot().seq();
+    put(&one, "b", &[(1, 8)]);
+    put(&two, "b", &[(1, 8)]);
+    let by_seq = receive(&one, base, &[(1, 9)]).unwrap();
+    let by_doc = receive_against(&two, base, &[(1, 1), (2, 7)], &[(1, 9), (2, 7)]).unwrap();
+    assert_eq!(one.snapshot().doc().0, two.snapshot().doc().0);
+    assert_eq!(by_seq.handed_back.len(), by_doc.handed_back.len());
+    assert_eq!(by_seq.handed_back[0].step.step, by_doc.handed_back[0].step.step);
+}
+
+#[test]
+fn an_anchor_no_longer_kept_is_refused() {
+    let store = Store::new(
+        Cells::default(),
+        StoreConfig {
+            history_depth: 2,
+            ..StoreConfig::default()
+        },
+        still(),
+    );
+    let first = put(&store, "agent", &[(1, 1)]);
+    put(&store, "agent", &[(1, 2)]);
+    put(&store, "agent", &[(1, 3)]);
+    put(&store, "agent", &[(1, 4)]);
+    assert!(store.oldest_kept() > first);
+    match receive_against(&store, first, &[], &[(1, 9)]) {
+        Err(Fail::Store(StoreError::NotKept { seq })) => assert_eq!(seq, first),
+        other => panic!("not refused: {other:?}"),
+    }
+    // the oldest kept version is the anchor that works, and the kept versions run newest first
+    let kept: Vec<Seq> = store.kept_versions().iter().map(|v| v.seq()).collect();
+    assert_eq!(kept.first(), Some(&store.snapshot().seq()));
+    assert_eq!(kept.last(), Some(&store.oldest_kept()));
+    assert!(kept.windows(2).all(|w| w[0] > w[1]));
+    assert_eq!(store.receive_anchor(), store.oldest_kept(), "no foreign commit yet");
+    let received = receive_against(&store, store.receive_anchor(), &[(1, 1)], &[(1, 9)]).unwrap();
+    assert_eq!(store.snapshot().doc().get(1), 9);
+    // once another editor's commit came in, the anchor is the version it made: what came
+    // before was weighed against theirs then
+    let theirs = received.committed.version.seq();
+    put(&store, "agent", &[(2, 2)]);
+    assert_eq!(store.receive_anchor(), theirs);
+}

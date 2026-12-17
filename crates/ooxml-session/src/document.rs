@@ -119,9 +119,21 @@ pub(crate) struct Document {
     pub(crate) name: String,
     /// Its versions and its format's state of it.
     pub(crate) doc: Arc<dyn FormatDoc>,
+    /// The files saved of it, by hash: what a refresh's base bytes name ([`crate::Session::refresh`]).
+    pub(crate) saved: crate::refresh::SavedFiles,
 }
 
 impl Document {
+    /// `doc`, a document of `kind` its format opened, as `name`.
+    pub(crate) fn new(kind: DocKind, name: &str, doc: Arc<dyn FormatDoc>) -> Self {
+        Self {
+            kind,
+            name: name.to_owned(),
+            doc,
+            saved: crate::refresh::SavedFiles::default(),
+        }
+    }
+
     /// Its versions and history.
     pub(crate) fn stored(&self) -> &dyn StoredDoc {
         self.doc.stored()

@@ -441,6 +441,10 @@ impl FormatDoc for SlidesDoc {
         Ok(ooxml_slides::app::saved_with_app(&deck, &opened)?.save()?)
     }
 
+    fn incoming(&self, data: Arc<[u8]>, limits: &ooxml_base::Limits) -> Result<ooxml_opc::Package, SessionError> {
+        crate::refresh::incoming(data, limits)
+    }
+
     fn refresh(&self, asked: &ooxml_session::RefreshAsk<'_>) -> Result<ooxml_session::FormatRefreshed, SessionError> {
         crate::refresh::refreshed(&self.stored, asked)
     }

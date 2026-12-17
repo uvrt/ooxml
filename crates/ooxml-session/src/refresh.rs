@@ -6,32 +6,115 @@
 //! with who made each, so the host tells those callers; the rest stay. What the format does
 //! with the file is its own ([`crate::FormatDoc::refresh`]).
 //!
+//! What their save was made from is named by a token or by its bytes ([`RefreshFrom`]), and
+//! found in this order ([`RefreshedFrom`]): a token of this session's for a version it keeps;
+//! else bytes that are a file this session saved (by hash, [`SavedFiles`]) of a version it
+//! keeps; else bytes holding what a kept version holds, part by part (the `docProps` stamps
+//! a save rewrites set aside), newest first; else bytes of a version this session never had:
+//! their change from it merged three ways onto ours, weighing the steps since the newest
+//! version another editor's version made, else the oldest kept (none older can be handed
+//! back: `history_from`).
+//!
 //! Must not: refuse a version because of this session's steps (the server's accepted version
 //! is the truth; main's ruling for CF2), or read the file itself.
 
+use crate::document::Document;
 use crate::format::AnyVersion;
 use crate::owners::StepOwner;
 use crate::{CallContext, DocId, DocKind, Session, SessionError};
 use ooxml_base::Limits;
 use serde_json::{Map, Value};
-use std::sync::Arc;
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex, PoisonError};
+
+/// How many files saved of a document are remembered by hash, the newest kept.
+const SAVED_KEPT: usize = 32;
 
 /// The tool name another editor's steps are owned by.
 pub const REFRESH: &str = "refresh";
 
-/// Another editor's version, as a format is asked to take it in.
+/// What another editor's save was made from, as the caller names it: a token, its bytes, or
+/// both (a token this session holds wins).
+#[derive(Debug, Clone, Default)]
+pub struct RefreshFrom<'a> {
+    /// A token of this session's changes feed (`<session nonce>-<seq>`).
+    pub token: Option<&'a str>,
+    /// The bytes of the file their save was made from.
+    pub data: Option<Arc<[u8]>>,
+}
+
+impl<'a> RefreshFrom<'a> {
+    /// Made from the version the token `token` names.
+    #[must_use]
+    pub fn token(token: &'a str) -> Self {
+        Self {
+            token: Some(token),
+            data: None,
+        }
+    }
+
+    /// Made from the file `data`.
+    #[must_use]
+    pub fn data(data: Arc<[u8]>) -> Self {
+        Self {
+            token: None,
+            data: Some(data),
+        }
+    }
+}
+
+/// How the version another editor's save was made from was found ([`RefreshFrom`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefreshedFrom {
+    /// A token of this session's.
+    Token,
+    /// The bytes of a file this session saved.
+    Saved,
+    /// Bytes holding what a version this session keeps holds.
+    Kept,
+    /// Bytes of a version this session never had: merged three ways.
+    Foreign,
+}
+
+impl RefreshedFrom {
+    /// As a reply names it.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RefreshedFrom::Token => "token",
+            RefreshedFrom::Saved => "saved",
+            RefreshedFrom::Kept => "kept",
+            RefreshedFrom::Foreign => "foreign",
+        }
+    }
+}
+
+/// The version their save was made from, as a format is asked to take it.
 #[derive(Debug, Clone)]
+pub enum AskedBase {
+    /// A version of this document (the store's seq).
+    Version(u64),
+    /// A version this document never had, opened ([`crate::FormatDoc::incoming`]): their
+    /// change from it is merged onto the head, weighing the steps since the oldest version
+    /// kept.
+    Foreign(ooxml_opc::Package),
+}
+
+/// Another editor's version, as a format is asked to take it in.
+#[derive(Clone)]
 pub struct RefreshAsk<'a> {
     /// The document's kind.
     pub kind: DocKind,
     /// The other editor, as its steps are named.
     pub editor: &'a str,
-    /// The version of this document their save was made from (the store's seq).
-    pub base: u64,
+    /// The version their save was made from.
+    pub base: AskedBase,
     /// Their file.
     pub file: Arc<[u8]>,
     /// The limits to read it within.
     pub limits: Limits,
+    /// The session's cache budget, what a base opened for the refresh reserves from.
+    pub budget: Arc<dyn ooxml_base::CacheBudget>,
 }
 
 /// A step of this session's taken back first, as the format reports it.
@@ -60,6 +143,9 @@ pub struct FormatRefreshed {
     pub blocks: Vec<String>,
     /// The steps taken back first, newest first.
     pub handed_back: Vec<TakenBack>,
+    /// For a foreign base ([`AskedBase::Foreign`]): the version whose later steps were
+    /// weighed (the store's seq); none older could be handed back.
+    pub history_from: Option<u64>,
 }
 
 /// A step of this session's taken back because another editor's version changed what it
@@ -97,23 +183,55 @@ pub struct Refreshed {
     pub blocks: Vec<String>,
     /// This session's steps taken back first, newest first.
     pub handed_back: Vec<HandedBackStep>,
+    /// How the version their save was made from was found.
+    pub base: RefreshedFrom,
+    /// For a foreign base: the version whose later steps were weighed (the store's seq);
+    /// steps older than it could not be handed back.
+    pub history_from: Option<u64>,
+}
+
+/// The files saved of a document, by hash, the newest last: what a refresh's base bytes
+/// name where they are one of them.
+#[derive(Debug, Default)]
+pub(crate) struct SavedFiles(Mutex<VecDeque<([u8; 32], u64)>>);
+
+impl SavedFiles {
+    /// `data` was saved of the version `seq`.
+    pub(crate) fn note(&self, data: &[u8], seq: u64) {
+        let hash = *blake3::hash(data).as_bytes();
+        let mut saved = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        saved.retain(|(h, _)| *h != hash);
+        saved.push_back((hash, seq));
+        while saved.len() > SAVED_KEPT {
+            saved.pop_front();
+        }
+    }
+
+    /// The version `data` was saved of, where it is a file saved of this document.
+    fn version_of(&self, data: &[u8]) -> Option<u64> {
+        let hash = *blake3::hash(data).as_bytes();
+        let saved = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        saved.iter().rev().find(|(h, _)| *h == hash).map(|(_, seq)| *seq)
+    }
 }
 
 impl Session {
     /// Take in another editor's version of the open document `id`: `file`, their file, made
-    /// from the version `base` names (a token of this session's feed, `<nonce>-<seq>`),
-    /// committed as one step by `editor`. The steps of this session's since `base` that
-    /// touched what it changed are taken back first and named.
+    /// from the version `from` names (a token of this session's feed, `<nonce>-<seq>`, or the
+    /// bytes of that file: found as the module says), committed as one step by `editor`. The
+    /// steps of this session's since that version that touched what it changed are taken
+    /// back first and named.
     ///
     /// # Errors
-    /// [`SessionError::NotOpen`]; [`SessionError::RefreshBase`] for a token of another
-    /// session's, one past the head, or a version no longer kept with every step after it;
+    /// [`SessionError::NotOpen`]; [`SessionError::RefreshNoBase`] where `from` names
+    /// nothing; [`SessionError::RefreshBase`] for a token of another session's, one past the
+    /// head, or a version no longer kept with every step after it, where no bytes are given;
     /// [`SessionError::NoRefresh`] where the document's format takes no other editor's
-    /// versions; the format's refusal of the file.
+    /// versions; the format's refusal of either file.
     pub fn refresh(
         &self,
         id: &DocId,
-        base: &str,
+        from: &RefreshFrom<'_>,
         file: Arc<[u8]>,
         editor: &str,
         context: &CallContext,
@@ -124,15 +242,25 @@ impl Session {
             self.counts.cancelled.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             return Err(error.into());
         }
-        let base = self.base_of(base, document.head().seq())?;
-        let asked = RefreshAsk {
+        let (base, mut found) = self.refresh_base(&document, from)?;
+        let mut asked = RefreshAsk {
             kind: document.kind,
             editor,
             base,
             file,
             limits: self.context.limits,
+            budget: Arc::clone(&self.context.budget),
         };
-        let made = document.doc.refresh(&asked)?;
+        let made = match (document.doc.refresh(&asked), &from.data) {
+            // the version found let go meanwhile (writers beside it): their bytes, a version
+            // this session no longer has, merged three ways
+            (Err(SessionError::RefreshBase(_)), Some(data)) if matches!(asked.base, AskedBase::Version(_)) => {
+                asked.base = AskedBase::Foreign(document.doc.incoming(Arc::clone(data), &self.context.limits)?);
+                found = RefreshedFrom::Foreign;
+                document.doc.refresh(&asked)?
+            }
+            (made, _) => made?,
+        };
         let stored = document.stored();
         let handed_back = made
             .handed_back
@@ -162,6 +290,46 @@ impl Session {
             parts: made.parts,
             blocks: made.blocks,
             handed_back,
+            base: found,
+            history_from: made.history_from,
+        })
+    }
+
+    /// The version `from` names, and how it was found: a token of this session's kept; else
+    /// `from`'s bytes as a file this session saved of a version it keeps, as what such a
+    /// version holds part by part (newest first, the `docProps` stamps a save rewrites set
+    /// aside), or a version it never had.
+    fn refresh_base(
+        &self,
+        document: &Document,
+        from: &RefreshFrom<'_>,
+    ) -> Result<(AskedBase, RefreshedFrom), SessionError> {
+        let stored = document.stored();
+        let token = from.token.map(|token| self.base_of(token, document.head().seq()));
+        let Some(data) = &from.data else {
+            return match token {
+                // (one no longer kept: the format names it)
+                Some(seq) => Ok((AskedBase::Version(seq?), RefreshedFrom::Token)),
+                None => Err(SessionError::RefreshNoBase),
+            };
+        };
+        if let Some(Ok(seq)) = token {
+            if stored.kept(seq) {
+                return Ok((AskedBase::Version(seq), RefreshedFrom::Token));
+            }
+        }
+        if let Some(seq) = document.saved.version_of(data).filter(|seq| stored.kept(*seq)) {
+            return Ok((AskedBase::Version(seq), RefreshedFrom::Saved));
+        }
+        let base = document.doc.incoming(Arc::clone(data), &self.context.limits)?;
+        let stamp = |name: &str| name.starts_with("docProps/");
+        let kept = stored.kept_versions();
+        let found = base
+            .same_content_in(kept.iter().map(AnyVersion::package), stamp)
+            .and_then(|index| kept.get(index));
+        Ok(match found {
+            Some(version) => (AskedBase::Version(version.seq()), RefreshedFrom::Kept),
+            None => (AskedBase::Foreign(base), RefreshedFrom::Foreign),
         })
     }
 

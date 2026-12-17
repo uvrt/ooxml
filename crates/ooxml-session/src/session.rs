@@ -315,11 +315,7 @@ impl Session {
 
     /// Hold `doc`, a document of `kind` its format opened, as `name`: its new id.
     pub fn insert(&self, kind: DocKind, name: &str, doc: Arc<dyn FormatDoc>) -> DocId {
-        let document = Arc::new(Document {
-            kind,
-            name: name.to_owned(),
-            doc,
-        });
+        let document = Arc::new(Document::new(kind, name, doc));
         let mut table = self.write_table();
         let id = self.counted(&table);
         table.insert(id.clone(), document);
@@ -341,11 +337,7 @@ impl Session {
         let Some(id) = id else {
             return Ok(self.insert(kind, name, doc));
         };
-        let document = Arc::new(Document {
-            kind,
-            name: name.to_owned(),
-            doc,
-        });
+        let document = Arc::new(Document::new(kind, name, doc));
         let mut table = self.write_table();
         if table.contains_key(&id) {
             return Err(SessionError::IdTaken(id.to_string()));
@@ -420,7 +412,24 @@ impl Session {
     /// [`SessionError::NotOpen`], or the package's error writing a part.
     pub fn save(&self, id: &DocId) -> Result<Vec<u8>, SessionError> {
         let document = self.document(id)?;
-        document.doc.save(&document.head(), false)
+        Self::saved_of(&document, &document.head(), false)
+    }
+
+    /// The document's bytes at the version `at`, untouched entries copied raw (`checked`: the
+    /// save gate first, as [`Session::save_checked`]). Remembered by hash, so that a refresh
+    /// whose base is this file comes in on `at` ([`Session::refresh`]).
+    ///
+    /// # Errors
+    /// [`SessionError::NotOpen`]; as [`Session::save_checked`] where `checked`.
+    pub fn save_at(&self, id: &DocId, at: &AnyVersion, checked: bool) -> Result<Vec<u8>, SessionError> {
+        Self::saved_of(&*self.document(id)?, at, checked)
+    }
+
+    /// `document`'s bytes at `at`, remembered by hash.
+    fn saved_of(document: &Document, at: &AnyVersion, checked: bool) -> Result<Vec<u8>, SessionError> {
+        let data = document.doc.save(at, checked)?;
+        document.saved.note(&data, at.seq());
+        Ok(data)
     }
 
     /// The save gate (section 13, P2): the document's bytes at its head version, refused
@@ -430,7 +439,7 @@ impl Session {
     /// [`SessionError::NewProblems`], with every new problem; as [`Session::save`].
     pub fn save_checked(&self, id: &DocId) -> Result<Vec<u8>, SessionError> {
         let document = self.document(id)?;
-        document.doc.save(&document.head(), true)
+        Self::saved_of(&document, &document.head(), true)
     }
 
     /// Close the document: the session lets go of it and its history at once; a snapshot
