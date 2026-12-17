@@ -191,6 +191,10 @@ id = "italic-advances-2026-12-16"
 reason = "italic and bold-italic text is laid out with the italic cut's own advances where the table has one (the bundle's Lato and Open Sans, a deck's embedded faces, an application folder's), as PowerPoint 16.106 lays it out where the cut is installed (powerpoint/observations/italic-cuts.json: Calibri, Cambria, Lato, Open Sans, Times New Roman, 40 boxes); where it has none, a bold italic is laid out with the bold, else the italic, else the upright, and an italic with the upright, drawn slanted (these fallbacks are not measured from PowerPoint); 0.1 laid every italic out with the upright advances; lanes p5-f5d (measured) and p5-f5h"
 
 [[decision]]
+id = "italic-office-cuts-2026-12-17"
+reason = "the measured tables carry italic and bold-italic rows (face pack version 2): the Office faces PowerPoint has are measured from their installed italic files (the measured-only ones: Cambria, Aptos, Aptos Display, Aptos Narrow, Consolas, Lucida Sans Typewriter; 44 faces of faces-office.bin: Garamond, Georgia, Palatino Linotype, Perpetua, Gill Sans MT, Verdana, Calibri Light, ...), the clones' italics from their bundled files (Carlito, Arimo instanced offline at wght 700 by fontTools' instancer, Tinos, Cousine, Caladea) with the Office face's line gap and its italic's legacy kern pairs, as for the upright; PowerPoint 16.106 lays Calibri, Cambria and Times New Roman italic out at those advances (powerpoint/observations/italic-cuts.json, 24 boxes); an italic cut with advances of its own is kerned from its own tables alone; the extractor writes faces-common.bin and keeps a face's packed rows where a file the observations record for it is missing (Segoe UI, Segoe UI Semibold: Office's cloud cache had dropped their files, so they keep the upright, drawn slanted); cloud families whose italic is not cached (460 of 472) and Raleway (variable italic, PR 4) keep the upright; lane p5-f5i"
+
+[[decision]]
 id = "justify-anchor-2026-12-09"
 reason = "bodyPr anchor just and dist stand at the bottom, as b, on screen and in the PDF (powerpoint/observations/text-justify.json, anchor cases); lane ph4-jt, main's ruling"
 

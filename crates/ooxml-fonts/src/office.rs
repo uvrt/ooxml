@@ -1,7 +1,8 @@
 //! Owns: the measured tables PowerPoint's text is measured with -- the face packs
-//! `data/faces-common.bin` (ooxml-common's `text.metrics.METRICS` and its OpenType kern classes)
-//! and `data/faces-office.bin` (the faces PowerPoint has, measured from their files), each face
-//! decoded when first asked for -- each face's
+//! `data/faces-common.bin` (ooxml-common's `text.metrics.METRICS` and its OpenType kern classes,
+//! with each face's italic cuts) and `data/faces-office.bin` (the faces PowerPoint has, measured
+//! from their files, italic cuts included), both written by `tools/extract_font_metrics.py`, each
+//! face decoded when first asked for -- each face's
 //! units per em, ascender, descender and line gap, and per cut (upright, bold, italic, bold
 //! italic: [`Cut`]) its advance widths and kern pairs, a style taking the nearest cut a table
 //! has -- and which table a family is measured with (`office_metrics_for`, ooxml-common's
@@ -313,11 +314,22 @@ impl OfficeFace {
     }
 
     fn kern_in(&self, which: KernTable, left: char, right: char, style: Style) -> i32 {
-        Cut::of(style)
-            .order()
+        self.kern_order(style)
             .iter()
             .find_map(|cut| self.table(which, *cut))
             .map_or(0, |t| t.adjustment(left, right))
+    }
+
+    /// The cuts `style`'s kern pairs are looked for in: an italic cut measured with its own
+    /// advances is kerned from its own tables alone, as its file is (no table: no kerning);
+    /// one that falls back takes its fallback's ([`Cut::order`]). The upright and bold keep
+    /// the order they had before the italic cuts' rows (decision italic-office-cuts-2026-12-17).
+    fn kern_order(&self, style: Style) -> &'static [Cut] {
+        match Cut::of(style) {
+            Cut::Italic if self.has_cut(style) => &[Cut::Italic],
+            Cut::BoldItalic if self.has_cut(style) => &[Cut::BoldItalic],
+            cut => cut.order(),
+        }
     }
 
     fn which(&self, source: KerningSource) -> KernTable {
@@ -392,6 +404,10 @@ fn parse(text: &str) -> HashMap<String, OfficeFace> {
             "face" => read_face(face, rest),
             "widths" => face.rows_mut(Cut::Upright).widths = advances(rest.first().copied().unwrap_or("")),
             "bold-widths" => face.rows_mut(Cut::Bold).widths = advances(rest.first().copied().unwrap_or("")),
+            "italic-widths" => face.rows_mut(Cut::Italic).widths = advances(rest.first().copied().unwrap_or("")),
+            "bold-italic-widths" => {
+                face.rows_mut(Cut::BoldItalic).widths = advances(rest.first().copied().unwrap_or(""));
+            }
             _ => read_kern(face, kind, rest),
         }
     }
@@ -412,6 +428,13 @@ fn read_face(face: &mut OfficeFace, fields: &[&str]) {
     bold.default_width = u(6);
     bold.cjk_width = u(7);
     face.variable = n(8) == 1;
+    // the italic cuts' default and East Asian widths, where the face has them (`-` for a cut
+    // it has no file of)
+    for (cut, at) in [(Cut::Italic, 9), (Cut::BoldItalic, 11)] {
+        let rows = face.rows_mut(cut);
+        rows.default_width = u(at);
+        rows.cjk_width = u(at + 1);
+    }
 }
 
 fn code(hex: &str) -> Option<char> {
@@ -444,11 +467,15 @@ fn read_kern(face: &mut OfficeFace, kind: &str, fields: &[&str]) {
         Some(rest) => (true, rest),
         None => (false, kind),
     };
-    let (bold, what) = match kind.strip_prefix("bold-") {
-        Some(rest) => (true, rest),
-        None => (false, kind),
-    };
-    let rows = face.rows_mut(if bold { Cut::Bold } else { Cut::Upright });
+    let (cut, what) = [
+        ("bold-italic-", Cut::BoldItalic),
+        ("italic-", Cut::Italic),
+        ("bold-", Cut::Bold),
+    ]
+    .into_iter()
+    .find_map(|(prefix, cut)| Some((cut, kind.strip_prefix(prefix)?)))
+    .unwrap_or((Cut::Upright, kind));
+    let rows = face.rows_mut(cut);
     let table = if legacy {
         &mut rows.legacy_kerning
     } else {
@@ -686,6 +713,103 @@ mod tests {
         // a full name is no cut's family; nothing is peeled here
         assert_eq!(cut("DM Sans Bold"), None);
         assert_eq!(cut("Inter SemiBold"), None);
+    }
+
+    /// A pack's italic rows: the italic cuts' advances and kern classes, and their default and
+    /// East Asian widths at the end of the `face` line (`-` for a cut the face has no file of).
+    #[test]
+    fn italic_rows_are_read_into_their_cuts() {
+        let text = "face\tMade Up\t1000\t800\t-200\t0\t500\t1000\t520\t1000\t0\t480\t990\t-\t-\n\
+                    widths\tMade Up\t41:600 56:600\n\
+                    italic-widths\tMade Up\t41:580 56:570\n\
+                    legacy-italic-kern-left\tMade Up\t41\n\
+                    legacy-italic-kern-right\tMade Up\t56\n\
+                    legacy-italic-kern-cells\tMade Up\t1:1:-60\n";
+        let face = parse(text).remove("Made Up").expect("parsed");
+        assert!(face.has_cut(Style::ITALIC) && !face.has_cut(Style::BOLD_ITALIC));
+        assert_eq!(face.advance('A', Style::ITALIC), Some(580));
+        assert_eq!(
+            (face.default_width(Style::ITALIC), face.cjk_width(Style::ITALIC)),
+            (480, 990)
+        );
+        assert_eq!(face.kern_from(KerningSource::POWERPOINT, 'A', 'V', Style::ITALIC), -60);
+        assert_eq!(face.kern_from(KerningSource::POWERPOINT, 'A', 'V', Style::REGULAR), 0);
+        // the bold italic it has no file of: the italic's advances (no bold rows either)
+        assert_eq!(face.advance('A', Style::BOLD_ITALIC), Some(580));
+        assert!(face.rows(Cut::Upright).kerning.is_none(), "no stray upright table");
+    }
+
+    /// An italic cut with advances of its own is kerned from its own tables alone (no table: no
+    /// kerning, as its file); a cut that falls back kerns as its fallback; the bold keeps its
+    /// order (decision italic-office-cuts-2026-12-17).
+    #[test]
+    fn an_italic_cut_of_its_own_is_kerned_from_its_own_tables() {
+        let pairs = |v: i32| Some(KernClasses::Pairs(HashMap::from([(('A', 'V'), v)])));
+        let mut face = OfficeFace {
+            name: "Made Up".into(),
+            units_per_em: 1000,
+            ..OfficeFace::default()
+        };
+        face.rows_mut(Cut::Upright).widths = HashMap::from([('A', 600), ('V', 600)]);
+        face.rows_mut(Cut::Upright).legacy_kerning = pairs(-80);
+        face.rows_mut(Cut::Bold).widths = HashMap::from([('A', 640), ('V', 640)]);
+        let kern = |face: &OfficeFace, style| face.kern_from(KerningSource::POWERPOINT, 'A', 'V', style);
+        assert_eq!(kern(&face, Style::BOLD), -80);
+        assert_eq!(kern(&face, Style::ITALIC), -80, "no italic cut: the upright's pairs");
+        face.rows_mut(Cut::Italic).widths = HashMap::from([('A', 580), ('V', 580)]);
+        assert_eq!(kern(&face, Style::ITALIC), 0, "an italic cut with no table of its own");
+        face.rows_mut(Cut::Italic).legacy_kerning = pairs(-60);
+        assert_eq!(kern(&face, Style::ITALIC), -60);
+        // no bold italic of its own: its fallbacks' order (bold, italic, upright)
+        assert_eq!(kern(&face, Style::BOLD_ITALIC), -60);
+    }
+
+    /// The italic cuts measured from the faces' own italic files: the clones' (Carlito, Arimo,
+    /// Tinos, Cousine, Caladea), the measured-only Office faces' and the faces PowerPoint has;
+    /// a face whose italic is not on the measuring Mac (Segoe UI: Office's cloud cache had
+    /// dropped it) keeps the upright, drawn slanted.
+    #[test]
+    fn the_packs_hold_italic_cuts() {
+        for name in [
+            "Carlito",
+            "Arimo",
+            "Tinos",
+            "Cousine",
+            "Caladea",
+            "Cambria",
+            "Aptos",
+            "Aptos Narrow",
+            "Garamond",
+            "Georgia",
+            "Palatino Linotype",
+            "Perpetua",
+            "Gill Sans MT",
+            "Verdana",
+            "Calibri Light",
+        ] {
+            let face = office_face(name).expect(name);
+            assert!(face.has_cut(Style::ITALIC), "{name}");
+            if name != "Cousine" {
+                assert_ne!(face.widths(Style::ITALIC), face.widths(Style::REGULAR), "{name}");
+            }
+        }
+        for name in ["Carlito", "Cambria", "Aptos", "Garamond"] {
+            assert!(office_face(name).expect(name).has_cut(Style::BOLD_ITALIC), "{name}");
+        }
+        let segoe = office_face("Segoe UI").expect("Segoe UI");
+        assert!(!segoe.has_cut(Style::ITALIC) && !segoe.has_cut(Style::BOLD_ITALIC));
+        assert_eq!(segoe.widths(Style::ITALIC), segoe.widths(Style::REGULAR));
+    }
+
+    /// A substitution row draws an italic cut wherever its table has one: no row whose table
+    /// measures an italic is drawn slanted (`has_italic_cut`).
+    #[test]
+    fn a_row_whose_table_has_an_italic_cut_draws_one() {
+        for row in crate::substitutes::office_substitutions() {
+            if office_face(&row.metrics).is_some_and(|face| face.has_cut(Style::ITALIC)) {
+                assert!(row.has_italic_cut, "{}", row.office);
+            }
+        }
     }
 
     #[test]

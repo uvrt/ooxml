@@ -46,6 +46,13 @@ gap is Calibri's -- and whether that face is a variable one, which PowerPoint ke
 ``GPOS`` after all.  Read from the Office faces through the local font profile, and
 re-emitted as checked in where they are absent, exactly as the line gaps are.
 
+**And the face packs** ``crates/ooxml-fonts/data/faces-common.bin`` (these tables' rows, with
+each face's italic and bold-italic cuts, which ``metrics.py`` does not hold) and
+``faces-office.bin`` (:data:`OFFICE_FACES`): this tool is their one writer.  A face a file of
+which the observations record but this Mac lacks (Office's cloud cache drops files) keeps its
+packed rows as they are, and the run says so (:data:`KEPT`); it is never measured from another
+file (decision italic-office-cuts-2026-12-17).
+
 Usage::
 
     python3 crates/ooxml-fonts/tools/extract_font_metrics.py --check     # exit 1 if a table is stale
@@ -61,6 +68,7 @@ this file.
 from __future__ import annotations
 
 import argparse
+import functools
 import os
 import sys
 from pathlib import Path
@@ -660,6 +668,28 @@ def read_legacy(regular: Path, bold: Path, index: int = 0, bold_index: int = 0) 
     bold_pairs = legacy_kern(bold_font, characters) if bold_font is not upright else {}
     return {"pairs": pairs, "bold_pairs": bold_pairs, "variable": "fvar" in upright}
 
+
+def read_italics(cuts: dict) -> dict:
+    """Each of ``cuts`` (``italic``, ``bold_italic`` -> ``(file, weight, index)``) as one cut's
+    rows: units per em, advances, default and East Asian width, and the kern pairs
+    :func:`read_kern` takes (the ``GPOS`` feature's, else the legacy table's)."""
+    characters = SAMPLE + CJK_SAMPLE
+    out = {}
+    for cut, (path, weight, index) in cuts.items():
+        font = _open(path, weight, index)
+        units_per_em, widths, cjk_width = _widths(font)
+        out[cut] = {"units_per_em": units_per_em, "widths": widths, "cjk_width": cjk_width,
+                    "default_width": _default_width(widths, units_per_em),
+                    "pairs": effective_kern(font, characters) or legacy_kern(font, characters)}
+    return out
+
+
+def read_italic_legacy(cuts: dict) -> dict:
+    """Each of ``cuts`` (``cut`` -> ``(file, index)``)'s legacy ``kern`` pairs."""
+    characters = SAMPLE + CJK_SAMPLE
+    return {cut: legacy_kern(_open(path, None, index), characters) for cut, (path, index) in cuts.items()}
+
+
 #: Measured-only faces whose entire advance table is two constants.
 #:
 #: Every one of these has exactly two advances -- half an em and a full em -- across the
@@ -906,9 +936,11 @@ def _script_sources() -> dict[str, dict[str, tuple[Path, int, str]]]:
     cloud = json.loads((OBSERVATIONS / "cloud-fonts.json").read_text(encoding="utf-8"))["files"]
     rows += [(1, CLOUD / r["folder"] / r["file"], r) for r in cloud]
     out: dict[str, dict[str, tuple[Path, int, str]]] = {}
+    missing = missing_observed()
     for _, path, row in sorted(rows, key=lambda r: (r[0], str(r[1]))):
         style = {"regular": "regular", "bold": "bold"}.get(str(row["subfamily"]).lower())
-        if style is None or not path.exists() or style in out.get(row["family"], {}):
+        if (style is None or not path.exists() or style in out.get(row["family"], {})
+                or row["family"] in missing):
             continue
         index = 0
         if path.suffix.lower() in (".ttc", ".otc"):
@@ -981,6 +1013,13 @@ def build_script_faces() -> dict[str, list[str]]:
     missing = [f for f in FALLBACK_FACES if f not in out]
     if len(missing) == len(FALLBACK_FACES):
         return sys.modules["facepack"].read(SCRIPTS_PACK)  # no Office here (CI): the packed rows
+    checked = sys.modules["facepack"].read(SCRIPTS_PACK)
+    for family, files in missing_observed().items():  # a file of it missing here: its packed rows
+        if family in checked:
+            out[family] = checked[family]
+            KEPT[family] = files
+    out = dict(sorted(out.items()))
+    missing = [f for f in FALLBACK_FACES if f not in out]
     if missing:
         raise SystemExit(f"fallback faces not found on this Mac: {missing}")
     return out
@@ -1063,6 +1102,14 @@ def build_face_names() -> str:
                 pairs.add((other, family, name_ids == (1,)))
     if not sources and FACE_NAMES.exists():
         return FACE_NAMES.read_text(encoding="utf-8")
+    # a family a file of which is missing here keeps its checked-in names (missing_observed)
+    absent = missing_observed()
+    pairs = {pair for pair in pairs if pair[1] not in absent}
+    kept_lines = set()
+    if FACE_NAMES.exists():
+        for line in FACE_NAMES.read_text(encoding="utf-8").splitlines():
+            if line and not line.startswith("#") and line.split("\t")[1] in absent:
+                kept_lines.add(tuple(line.split("\t")))
     # a cut's name in another language that a family already answers to, or that two cuts
     # share, carries no weight of its own ("クレー One" is Klee One's and its SemiBold's): the
     # family keeps it
@@ -1073,29 +1120,72 @@ def build_face_names() -> str:
             cuts.setdefault(other, set()).add(family)
     kept = {(other, family) for other, family, cut in pairs if not cut}
     kept |= {(other, next(iter(families))) for other, families in cuts.items() if len(families) == 1}
+    kept |= kept_lines
     return header + "".join(f"{other}\t{family}\n" for other, family in sorted(kept))
 
 
+#: A GDI style (name 2) -> the cut it is: the upright, bold, italic and bold italic a deck names.
+GDI_STYLES = {"regular": "regular", "bold": "bold", "italic": "italic", "oblique": "italic",
+              "bold italic": "bold_italic", "bold oblique": "bold_italic"}
+
+
+def observed_files() -> list[tuple[int, Path, dict]]:
+    """Every file the observations record PowerPoint having, ``(order, path, row)``: its DFonts
+    first (0), then the cloud fonts (1), then the system's (2, 3)."""
+    import json
+
+    installed = json.loads((OBSERVATIONS / "installed-fonts.json").read_text(encoding="utf-8"))["files"]
+    order = {"powerpoint": 0, "system": 2, "system-supplemental": 2, "library": 3}
+    rows = [(order[r["source"]], INSTALLED_FOLDERS[r["source"]] / r["file"], r) for r in installed]
+    cloud = json.loads((OBSERVATIONS / "cloud-fonts.json").read_text(encoding="utf-8"))["files"]
+    return rows + [(1, CLOUD / r["folder"] / r["file"], r) for r in cloud]
+
+
+@functools.cache
+def missing_observed() -> dict[str, list[Path]]:
+    """Family and GDI family -> the files the observations record for it that are not on this Mac
+    (Office's cloud cache drops files it has not used lately); empty where Office is not here at
+    all (CI), whose packed rows stand anyway. A face with a missing file is never measured from
+    another file: its packed rows are kept as they are (:data:`KEPT`)."""
+    if not DFONTS.exists():
+        return {}
+    out: dict[str, list[Path]] = {}
+    for _, path, row in observed_files():
+        if not path.exists():
+            for name in {row["family"], row["gdi_family"]}:
+                out.setdefault(name, []).append(path)
+    return out
+
+
+#: The faces whose packed rows were kept because a file the observations record for them is
+#: missing here, with those files: printed by :func:`main`, so a ``--write`` says what it kept.
+KEPT: dict[str, list[Path]] = {}
+
+
+def _kept(key: str, checked: dict[str, list[str]], missing: list[Path]) -> list[str] | None:
+    """``key``'s packed rows, kept because ``missing`` is not here; an error naming the files where
+    nothing is packed for it (a new face cannot be measured without its files)."""
+    if key not in checked:
+        raise SystemExit(f"{key}: no packed rows to keep, and its files are not on this Mac: "
+                         + ", ".join(str(path) for path in missing))
+    KEPT[key] = missing
+    return checked[key]
+
+
+@functools.cache
 def _gdi_files() -> dict[str, dict[str, tuple[Path, int]]]:
-    """GDI family (name 1) -> style (``regular``, ``bold``: name 2) -> (file, collection index),
+    """GDI family (name 1) -> style (``regular``, ``bold``, ``italic``, ``bold_italic``: name 2,
+    :data:`GDI_STYLES`) -> (file, collection index),
     for every face PowerPoint has (the observations), its DFonts first, then the cloud fonts,
     then the system's. A family's own Regular and Bold, and a weight's or width's own cut, by
     the names a deck writes; the local profile would pick a family's upright by weight alone,
     which a family with a Condensed or Extra Bold cut of weight class 400 to 800 confuses."""
-    import json
-
     from fontTools.ttLib import TTCollection
 
-    rows = []
-    installed = json.loads((OBSERVATIONS / "installed-fonts.json").read_text(encoding="utf-8"))["files"]
-    order = {"powerpoint": 0, "system": 2, "system-supplemental": 2, "library": 3}
-    rows += [(order[r["source"]], INSTALLED_FOLDERS[r["source"]] / r["file"], r) for r in installed]
-    cloud = json.loads((OBSERVATIONS / "cloud-fonts.json").read_text(encoding="utf-8"))["files"]
-    rows += [(1, CLOUD / r["folder"] / r["file"], r) for r in cloud]
     out: dict[str, dict[str, tuple[Path, int]]] = {}
-    for _, path, row in sorted(rows, key=lambda r: (r[0], str(r[1]))):
+    for _, path, row in sorted(observed_files(), key=lambda r: (r[0], str(r[1]))):
         name = row["gdi_family"]
-        style = {"regular": "regular", "bold": "bold"}.get(row["gdi_style"].lower())
+        style = GDI_STYLES.get(row["gdi_style"].lower())
         if style is None or style in out.get(name, {}) or not path.exists():
             continue
         index = 0
@@ -1109,9 +1199,14 @@ def _gdi_files() -> dict[str, dict[str, tuple[Path, int]]]:
 def office_face_files() -> dict[str, tuple[Path, Path, int | None, int]]:
     """Each :data:`OFFICE_FACES` face's regular and bold files, as :func:`measured_only_faces`
     gives them: by its GDI family's Regular and Bold where the observations have them, else
-    from the local profile; a face with no bold cut at all measures its bold from its upright."""
-    out = measured_only_faces(OFFICE_FACES)
+    from the local profile; a face with no bold cut at all measures its bold from its upright.
+    A face a file of which the observations record is missing here has none
+    (:func:`missing_observed`): its packed rows stand."""
+    missing = missing_observed()
+    out = {key: entry for key, entry in measured_only_faces(OFFICE_FACES).items() if key not in missing}
     for key, styles in _gdi_files().items():
+        if key in missing:
+            continue
         if key in OFFICE_FACES and "regular" in styles:
             regular = styles["regular"]
             # no cut styled Bold: the profile's bold-flagged cut where it has one (Lucida
@@ -1429,6 +1524,12 @@ def measure_all(jobs: int) -> dict:
         entry = office_kern_face(key)
         if entry is not None:
             tasks.append((("legacy", key), entry))
+    for key in list(source_faces()) + list(MEASURED_ONLY) + list(OFFICE_FACES):
+        files, legacy_files = italic_sources(key)
+        if files:
+            tasks.append((("italic", key), (files,)))
+        if legacy_files:
+            tasks.append((("italic-legacy", key), (legacy_files,)))
     results = _pool_map(_measure, [(kind, args) for (kind, _key), args in tasks], jobs)
     return {name: result for (name, _args), result in zip(tasks, results)}
 
@@ -1439,7 +1540,8 @@ def _read(measured: dict | None, kind: str, key: str, args):
     return _READERS[kind](*args)
 
 
-_READERS = {"face": read_face, "kern": read_kern, "legacy": read_legacy}
+_READERS = {"face": read_face, "kern": read_kern, "legacy": read_legacy,
+            "italic": read_italics, "italic-legacy": read_italic_legacy}
 
 
 def _legacy(measured: dict | None, key: str) -> dict | None:
@@ -1643,26 +1745,217 @@ def _shown(target: Path) -> Path:
         return target
 
 
+# --------------------------------------------------------------------------------------
+# Italic cuts (decision italic-office-cuts-2026-12-17)
+# --------------------------------------------------------------------------------------
+
+#: A packed face's italic and bold-italic rows: their kinds' prefixes (``office.rs`` reads them
+#: as the upright's and bold's rows of those cuts), and how many fields of its ``face`` line are
+#: the upright's and bold's (``generate.face_rows``); the italic cuts' default and East Asian
+#: widths follow them, ``-`` for a cut the face has no file of.
+ITALIC_PREFIXES = ("italic-", "bold-italic-", "legacy-italic-", "legacy-bold-italic-")
+FACE_FIELDS = 11
+CUTS = (("italic", "italic-"), ("bold_italic", "bold-italic-"))
+
+#: The bundled clones' italic files, ``(file, weight)``: read as their upright and bold are
+#: (Arimo's variable italic instanced offline at ``wght`` 700 by fontTools' instancer, as its
+#: bold is; its default instance is 400). Their legacy pairs are the Office face's italics', as
+#: their upright's are (:data:`KERN_TABLE_SOURCES`). Raleway's italic is a variable file (PR 4);
+#: Noto Sans JP has none.
+CLONE_ITALICS = {
+    "Carlito": (("Carlito-Italic.ttf", None), ("Carlito-BoldItalic.ttf", None)),
+    "Arimo": (("Arimo-Italic[wght].ttf", None), ("Arimo-Italic[wght].ttf", 700)),
+    "Tinos": (("Tinos-Italic.ttf", None), ("Tinos-BoldItalic.ttf", None)),
+    "Cousine": (("Cousine-Italic.ttf", None), ("Cousine-BoldItalic.ttf", None)),
+    "Caladea": (("Caladea-Italic.ttf", None), ("Caladea-BoldItalic.ttf", None)),
+}
+NO_ITALIC_FILES = ("Noto Sans JP", "Raleway")
+
+
+def _profile_italics(family: str) -> dict | None:
+    """``family``'s italic files in the local profile, ``cut -> (file, index)``; ``None`` where
+    the profile has not the family (no Office here: the packed rows stand)."""
+    from font_profile import load_profile
+
+    profile = load_profile()
+    styles = (profile or {}).get("faces", {}).get(family)
+    if not styles or "regular" not in styles or not Path(styles["regular"]["path"]).exists():
+        return None
+    out = {}
+    for cut, style in (("italic", "italic"), ("bold_italic", "bolditalic")):
+        if style in styles:
+            path = Path(styles[style]["path"])
+            if not path.exists():
+                return None
+            out[cut] = (path, collection_index(path, family))
+    return out
+
+
+def italic_sources(key: str) -> tuple[dict | None, dict | None]:
+    """``key``'s italic cuts' files: ``(cut -> (file, weight, index), cut -> (file, index))``, the
+    files its advances and kern feature are read from and those its legacy pairs are; either is
+    ``None`` where this Mac cannot supply them (the packed rows stand), empty where the face has
+    no italic cut."""
+    if key in NO_ITALIC_FILES:
+        return {}, {}
+    if key in CLONE_ITALICS:
+        bundle = source_faces()["Carlito"][0].parent
+        files = {cut: (bundle / name, weight, 0) for cut, (name, weight) in zip(("italic", "bold_italic"), CLONE_ITALICS[key])}
+        return files, _profile_italics(KERN_TABLE_SOURCES.get(key, key))
+    if key in OFFICE_FACES:
+        if key in missing_observed():
+            return None, None
+        styles = _gdi_files().get(key)
+        if not styles or "regular" not in styles:
+            return None, None
+        found = {cut: styles[cut] for cut in ("italic", "bold_italic") if cut in styles}
+        if "bold" not in styles:  # Demibold for bold (Lucida Bright): the profile's, as the bold
+            profile = _profile_italics(key) or {}
+            found = {**{cut: entry for cut, entry in profile.items()}, **found}
+    else:
+        found = _profile_italics(key)
+        if found is None:
+            return None, None
+    return {cut: (path, None, index) for cut, (path, index) in found.items()}, found
+
+
+def _cut_rows(name: str, prefix: str, pairs: dict, legacy: bool) -> list[str]:
+    generate = sys.modules["generate"]
+    if not pairs:
+        return []
+    left, right, matrix = classify_kern(pairs)
+    verify_kern(f"{name} {prefix}", pairs, (left, right, matrix))
+    kind = ("legacy-" if legacy else "") + prefix
+    return ["\t".join([kind + "kern-left", name, *generate._classes(left)]),
+            "\t".join([kind + "kern-right", name, *generate._classes(right)]),
+            "\t".join([kind + "kern-cells", name, generate._cells(matrix)])]
+
+
+def italic_part(name: str, units_per_em: int, cuts: dict, legacy: dict | None) -> tuple[list[str], list[str], list[str]]:
+    """A face's italic part: its ``face`` line's trailing fields, its advance and kern-feature
+    rows, and its legacy-pair rows (``legacy`` ``None``: none read)."""
+    generate = sys.modules["generate"]
+    fields, rows, legacy_rows = [], [], []
+    for cut, prefix in CUTS:
+        found = cuts.get(cut)
+        if found is None:
+            fields += ["-", "-"]
+            continue
+        if found["units_per_em"] != units_per_em:
+            raise SystemExit(f"{name}: its {cut} cut's unitsPerEm {found['units_per_em']} is not the upright's {units_per_em}")
+        widths = found["widths"]
+        if name in FIXED_PITCH:
+            pruned = prune_fixed_pitch({"widths": widths, "default_width": found["default_width"],
+                                        "cjk_width": found["cjk_width"], "bold_widths": {},
+                                        "bold_default_width": 0, "bold_cjk_width": 0})
+            verify_fixed_pitch(f"{name} {cut}", pruned)
+            widths = pruned["widths"]
+        fields += [str(found["default_width"]), str(found["cjk_width"])]
+        rows.append("\t".join([prefix + "widths", name, generate._advances(widths)]))
+        rows += _cut_rows(name, prefix, found["pairs"], legacy=False)
+        if legacy is not None:
+            legacy_rows += _cut_rows(name, prefix, legacy.get(cut, {}), legacy=True)
+    if all(field == "-" for field in fields):
+        fields = []
+    return fields, rows, legacy_rows
+
+
+def split_italic(rows: list[str]) -> tuple[list[str], list[str], list[str], list[str]]:
+    """A packed face's rows as ``(the upright and bold rows, the face line's italic fields, the
+    italic advance and kern-feature rows, the italic legacy rows)``."""
+    base, fields, italic, legacy = [], [], [], []
+    for row in rows:
+        kind = row.split("\t", 1)[0]
+        if kind == "face":
+            parts = row.split("\t")
+            base.append("\t".join(parts[:FACE_FIELDS]))
+            fields = parts[FACE_FIELDS:]
+        elif kind.startswith(("legacy-italic-", "legacy-bold-italic-")):
+            legacy.append(row)
+        elif kind.startswith(ITALIC_PREFIXES):
+            italic.append(row)
+        else:
+            base.append(row)
+    return base, fields, italic, legacy
+
+
+def with_italics(key: str, base: list[str], checked: list[str] | None, measured: dict | None) -> list[str]:
+    """``base`` (a face's upright and bold rows) with its italic part: read where this Mac has its
+    files (:func:`italic_sources`), else the packed one (``checked``) kept."""
+    _, kept_fields, kept_rows, kept_legacy = split_italic(checked or [])
+    files, legacy_files = italic_sources(key)
+    face_line = next(i for i, row in enumerate(base) if row.startswith("face\t"))
+    units_per_em = int(base[face_line].split("\t")[2])
+    if files is None:
+        fields, rows = kept_fields, kept_rows
+        legacy_rows = kept_legacy
+    else:
+        cuts = _read(measured, "italic", key, (files,)) if files else {}
+        legacy = None
+        if legacy_files is not None:
+            legacy = _read(measured, "italic-legacy", key, (legacy_files,)) if legacy_files else {}
+        fields, rows, legacy_rows = italic_part(key, units_per_em, cuts, legacy)
+        if legacy is None:
+            legacy_rows = kept_legacy
+    out = list(base)
+    if fields:
+        out[face_line] += "\t" + "\t".join(fields)
+    return out + rows + legacy_rows
+
+
+def _generator_modules() -> dict:
+    """``data/facepack.py`` and ``data/generate.py``, loaded once (``generate`` imports
+    ``facepack``)."""
+    import importlib.util
+
+    for module in ("facepack", "generate"):
+        if module not in sys.modules:
+            spec = importlib.util.spec_from_file_location(module, OFFICE_PACK.parent / f"{module}.py")
+            sys.modules[module] = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(sys.modules[module])
+    return {module: sys.modules[module] for module in ("facepack", "generate")}
+
+
+#: The common tables' face pack (``ooxml_fonts::office``): this tool's ``METRICS`` and kern
+#: blocks as ``generate.face_rows`` turns them into rows, with each face's italic cuts.
+COMMON_PACK = ROOT / "crates/ooxml-fonts/data/faces-common.bin"
+
+
+def build_common_faces(blocks: list[str], measured: dict | None = None) -> dict[str, list[str]]:
+    """:data:`COMMON_PACK`'s faces, name -> rows, from the ``KERNING``, ``LEGACY_KERNING`` and
+    ``METRICS`` blocks this run built (``blocks``, in that order), each with its italic part."""
+    from ooxml_common.text.kerning import KernTable
+    from ooxml_common.text.metrics import FontMetrics
+
+    modules = _generator_modules()
+    kerning, legacy, metrics = blocks
+    namespace: dict = {"FontMetrics": FontMetrics, "KernTable": KernTable}
+    exec(compile(kerning, "<kerning>", "exec"), namespace)
+    exec(compile(legacy, "<legacy>", "exec"), namespace)
+    namespace["_KERN"], namespace["_LEGACY_KERN"] = namespace["KERNING"], namespace["LEGACY_KERNING"]
+    exec(compile(metrics, "<metrics>", "exec"), namespace)
+    checked = modules["facepack"].read(COMMON_PACK)
+    return {name: with_italics(name, modules["generate"].face_rows(name, m), checked.get(name), measured)
+            for name, m in namespace["METRICS"].items() if name not in FROM_FILE}
+
+
 def build_office_faces(measured: dict | None = None) -> dict[str, list[str]]:
     """The face pack :data:`OFFICE_PACK`'s faces, name -> rows: each :data:`OFFICE_FACES` face
     measured as a measured-only face is, emitted as this tool emits a table and turned into
     ``generate.py``'s rows under its provenance; the packed rows where the local profile cannot
     supply the face (CI)."""
-    import importlib.util
-
     from ooxml_common.text.kerning import KernTable
     from ooxml_common.text.metrics import FontMetrics
 
-    modules = {}
-    for module in ("facepack", "generate"):  # generate imports facepack
-        spec = importlib.util.spec_from_file_location(module, OFFICE_PACK.parent / f"{module}.py")
-        modules[module] = importlib.util.module_from_spec(spec)
-        sys.modules[module] = modules[module]
-        spec.loader.exec_module(modules[module])
+    modules = _generator_modules()
     checked = modules["facepack"].read(OFFICE_PACK)
     faces: dict[str, list[str]] = {}
     local = office_face_files()
+    missing = missing_observed()
     for key, provenance in OFFICE_FACES.items():
+        if key in missing:
+            faces[key] = _kept(key, checked, missing[key])
+            continue
         entry = local.get(key)
         if entry is None or not (entry[0].exists() and entry[1].exists()):
             if key in checked:
@@ -1680,7 +1973,8 @@ def build_office_faces(measured: dict | None = None) -> dict[str, list[str]]:
                 _verify_kern_block(block, {key: table}, name)
             exec(compile(block, f"<{name}>", "exec"), namespace)
         exec(compile(source, "<metrics>", "exec"), namespace)
-        faces[key] = [f"# {key}: {provenance}", *modules["generate"].face_rows(key, namespace["METRICS"][key])]
+        base = [f"# {key}: {provenance}", *modules["generate"].face_rows(key, namespace["METRICS"][key])]
+        faces[key] = with_italics(key, base, checked.get(key), measured)
     return faces
 
 
@@ -1708,6 +2002,7 @@ def main() -> int:
 
     stale = []
     office = build_office_faces(measured)  # loads facepack, which build_script_faces reads
+    common = build_common_faces([block for *_, block in jobs], measured)
     names = build_face_names()
     if not FACE_NAMES.exists() or FACE_NAMES.read_text(encoding="utf-8") != names:
         if args.write:
@@ -1723,18 +2018,22 @@ def main() -> int:
         else:
             stale.append(_shown(CAP_HEIGHTS))
     scripts = build_script_faces()
-    if sys.modules["facepack"].read(SCRIPTS_PACK) != scripts:
+    if not sys.modules["facepack"].holds(SCRIPTS_PACK, scripts):
         if args.write:
             sys.modules["facepack"].write(SCRIPTS_PACK, scripts)
             print(f"wrote {_shown(SCRIPTS_PACK)}")
         else:
             stale.append(_shown(SCRIPTS_PACK))
-    if sys.modules["facepack"].read(OFFICE_PACK) != office:  # by content: deflate differs between zlib builds
-        if args.write:
-            sys.modules["facepack"].write(OFFICE_PACK, office)
-            print(f"wrote {_shown(OFFICE_PACK)}")
-        else:
-            stale.append(_shown(OFFICE_PACK))
+    for pack, faces in ((OFFICE_PACK, office), (COMMON_PACK, common)):
+        if not sys.modules["facepack"].holds(pack, faces):
+            if args.write:
+                sys.modules["facepack"].write(pack, faces)
+                print(f"wrote {_shown(pack)}")
+            else:
+                stale.append(_shown(pack))
+    for key, files in sorted(KEPT.items()):
+        print(f"kept {key}'s packed rows: its files are not on this Mac: "
+              + ", ".join(str(path) for path in files), file=sys.stderr)
     for target, begin, end, block in jobs:
         current = target.read_text(encoding="utf-8")
         updated = splice(current, block, begin, end)
@@ -1756,7 +2055,8 @@ def main() -> int:
             file=sys.stderr,
         )
         return 1
-    print("metrics.py, kerning.py, faces-office.bin, faces-scripts.bin, face-names.tsv and cap-heights.tsv match the fonts")
+    print("metrics.py, kerning.py, faces-common.bin, faces-office.bin, faces-scripts.bin, face-names.tsv and "
+          "cap-heights.tsv match the fonts")
     return 0
 
 

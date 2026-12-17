@@ -10,7 +10,7 @@ Back to the [README](../README.md).
 | `ooxml_common.locales` | `Locale`, the regional settings a conversion or an edit is in -- decimal, thousands and list separators, date order, language -- with the fixed default `EN_US` (see the README, "Locale") |
 | `ooxml_common.fonts` | The `ooxml-fonts` bundle's folder (`bundle_dir`) and the families it supplies (`BUNDLED_FAMILIES`) |
 | `ooxml_common.fonts.sfnt` | An SFNT's tables read and written, and a face renamed (`relabel`) |
-| `ooxml_common.text.metrics` | Generated advance-width tables for the faces measured (ooxml-fonts' `faces-common.bin` is written from them) |
+| `ooxml_common.text.metrics` | Generated advance-width tables for the faces measured, upright and bold (ooxml-fonts' extractor writes `faces-common.bin` from them, with the italic cuts) |
 | `ooxml_common.text.kerning` | Kerning class matrices: each face's OpenType feature (`KERNING`, from GPOS) and the legacy `kern` table of the face it stands for (`LEGACY_KERNING`) |
 | `ooxml_common.text.fontmap` | Clone substitution with its grading (`SUBSTITUTIONS`; ooxml-fonts' `substitutions.tsv` is written from it) |
 | `ooxml_common.text.symbol_maps`, `symbol_fonts`, `recorded_symbol_faces` | What each code of a Microsoft symbol face stands for, and the advances Word lays Symbol and Wingdings out with (ooxml-fonts' tables are written from them) |

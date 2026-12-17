@@ -5,9 +5,10 @@
 
 use std::io::Read;
 
-/// The pack's magic and the one layout version this reads.
+/// The pack's magic and the one layout version this reads (2: a face's italic cuts' rows beside
+/// its upright's and bold's).
 const MAGIC: &[u8; 4] = b"OXFP";
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
 /// Each face in `pack`, by name, with its deflated rows; empty for data that is not a pack
 /// of this version (a test holds the shipped packs to the layout).
