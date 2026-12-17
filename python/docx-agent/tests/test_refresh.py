@@ -170,7 +170,8 @@ def test_their_base_named_by_its_bytes_is_found_or_merged_three_ways(opened):
     # a version this session never had: their change from it merged onto ours, weighing the
     # steps since the version the refresh above made
     other = box.session()
-    server = other.open(word_docs.blank(), "server.docx")
+    # (a Letter page: the A4 blank this document was opened from is a version it keeps)
+    server = other.open(word_docs.blank(page="Letter"), "server.docx")
     server_bytes = other.save(server).data
     word_docs.call(box, other, "word_insert_markdown", doc=server, at="end", markdown="Server words.")
     came = session.refresh(doc, other.save(server).data, base_data=server_bytes, editor="Ada")

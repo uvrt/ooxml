@@ -219,3 +219,29 @@ fn after_a_refresh_a_foreign_base_weighs_only_the_steps_since_it() {
     );
     assert!(body(&s, &d).contains("server words"));
 }
+
+#[test]
+fn a_foreign_base_after_a_refresh_by_saved_bytes_takes_nothing_back_past_it() {
+    let s = session();
+    let d = open(&s, &three());
+    let saved = s.save(&d).unwrap();
+    let file = theirs(&saved, |o, d| set_text(o, d, "11111111", "their one"));
+    set_text(&s, &d, "22222222", "ours, apart");
+    let came = refresh(&s, &d, &data(&saved), &file).unwrap();
+    assert_eq!(came.base, RefreshedFrom::Saved);
+    // the server's version: a blank document, and their paragraph added to it
+    let other = session();
+    let blank = open(&other, &docx(&paragraphs(&[("55555555", "")])));
+    let server = other.save(&blank).unwrap();
+    let added = call(
+        &other,
+        "word_insert_markdown",
+        json!({"doc": blank.to_string(), "at": "end", "markdown": "Server words."}),
+        &CallContext::default(),
+    );
+    assert_eq!(added["ok"], json!(true), "{added}");
+    let next = other.save(&blank).unwrap();
+    let done = refresh(&s, &d, &data(&server), &next).unwrap();
+    assert_eq!((done.base, done.history_from), (RefreshedFrom::Foreign, Some(came.version)));
+    assert!(body(&s, &d).contains("Server words."));
+}
