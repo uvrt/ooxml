@@ -483,6 +483,16 @@ pub(crate) fn with_creation_id_from(
     Ok(package.with_tree(part, tree.with_root(Arc::new(root.close())))?)
 }
 
+/// A slide's `p14:creationId@val` (its root `p:sld`), where it has one.
+pub(crate) fn creation_id_of(root: &Element) -> Option<String> {
+    let path = creation_id_path(root)?;
+    let mut at = root;
+    for place in path {
+        at = at.children().get(place).and_then(|n| n.as_element())?;
+    }
+    attr(at, "val").map(str::to_owned)
+}
+
 /// The places leading to a slide's `p:extLst/p:ext[creationId]/p14:creationId`.
 fn creation_id_path(root: &Element) -> Option<Vec<usize>> {
     let (list_at, list) = indexed(root, "extLst").into_iter().next()?;

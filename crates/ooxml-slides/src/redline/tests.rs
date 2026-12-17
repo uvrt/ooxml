@@ -368,7 +368,8 @@ fn a_plan_naming_a_slide_its_version_lacks_is_refused() {
 }
 
 /// The decks `powerpoint/probes/redline_copies_probe.py` has PowerPoint open and save (its
-/// cases): a new and a removed slide's copies, on the deck as it is and with sections.
+/// cases): a new and a removed slide's copies, on the deck as it is and with sections; a
+/// changed table's copy.
 ///
 ///     OOXML_REDLINE_DECKS=<dir> cargo test -p ooxml-slides --lib -- --ignored redline_decks_for_the_probe
 #[test]
@@ -381,11 +382,61 @@ fn redline_decks_for_the_probe() {
         let out = copies(&now, &base, &[Entry::New { now: 257 }, Entry::Removed { base: 258 }]);
         std::fs::write(dir.join(format!("{name}.pptx")), out.save().unwrap()).unwrap();
     }
+    let (base, now) = changed_table();
+    let entries = plan::plan(&now, &base).unwrap();
+    assert_eq!(entries, [Entry::Changed { now: 256, base: 256 }]);
+    let diff = Diff::between(&now, &base).unwrap();
+    let out = with_copies(&now, &base, &plan(&entries), Some(&diff)).unwrap();
+    std::fs::write(dir.join("changed-table.pptx"), out.save().unwrap()).unwrap();
 }
 
-/// PowerPoint 16.106 (macOS, en_US) opened both probe decks without a repair and saved them
+/// A made-up table deck (3 x 3, cells `r<row>c<column>`) and a version of it with its second
+/// row and column removed, a row added and a cell changed: its copy puts back a struck row
+/// and column.
+fn changed_table() -> (Package, Package) {
+    const TABLE: &[u8] = include_bytes!(
+        "../../../ooxml-oracle/frozen/pptx-agent/streams/inputs/78bd6b05d33ecf4f69c9e950eda309c4ec3dc2af20559bcde098e86c26968098.pptx"
+    );
+    let base = Package::open(Arc::from(TABLE), &Limits::default()).unwrap();
+    let part = "ppt/slides/slide1.xml";
+    let tree = base.tree(part).unwrap().unwrap();
+    let mut root = ooxml_xml::owned::Owned::open(tree.root());
+    let table = ["cSld", "spTree"]
+        .iter()
+        .fold(&mut root, |at, name| at.child(name).unwrap());
+    let frame = table.places("graphicFrame")[0];
+    let table = ["graphic", "graphicData", "tbl"]
+        .iter()
+        .fold(table.at(frame).unwrap(), |at, name| at.child(name).unwrap());
+    crate::table::structure::delete_column(table, "table", 1).unwrap();
+    crate::table::structure::delete_row(table, "table", 1).unwrap();
+    let now = base.with_tree(part, tree.with_root(Arc::new(root.close()))).unwrap();
+    let now = with_text(&now, part, ">r0c0<", ">Region<");
+    let added = xml(&now, part);
+    let at = added.rfind("<a:tr ").unwrap();
+    let end = at + added[at..].find("</a:tr>").unwrap() + "</a:tr>".len();
+    let row = added[at..end]
+        .replace(">r2c", ">Total ")
+        .replace(r#"val="10003""#, r#"val="10077""#);
+    let now = with_text(&now, part, "</a:tbl>", &format!("{row}</a:tbl>"));
+    (base, now)
+}
+
+#[test]
+fn the_changed_table_probe_deck_puts_back_a_row_and_a_column() {
+    let (base, now) = changed_table();
+    let entries = plan::plan(&now, &base).unwrap();
+    let out = with_copies(&now, &base, &plan(&entries), Some(&Diff::between(&now, &base).unwrap())).unwrap();
+    let copy = xml(&out, &slides(&out)[1].1);
+    assert_eq!(copy.matches("<a:tr ").count(), 4, "{copy}");
+    assert_eq!(copy.matches("<a:gridCol ").count(), 3, "{copy}");
+    assert!(copy.contains("r1c1") && copy.contains("strike=\"sngStrike\""), "{copy}");
+}
+
+/// PowerPoint 16.106 (macOS, en_US) opened the probe decks without a repair and saved them
 /// with the copies as they were: hidden, last, their ids and marks kept, the Redline section
-/// kept (`powerpoint/observations/redline-copies.json`).
+/// kept, a changed table's struck rows and columns kept
+/// (`powerpoint/observations/redline-copies.json`).
 #[test]
 fn powerpoint_opens_and_keeps_the_copies() {
     let observed: serde_json::Value = serde_json::from_str(include_str!(
@@ -420,4 +471,23 @@ fn powerpoint_opens_and_keeps_the_copies() {
     }
     let sections = &observed["cases"]["copies-sections"]["saved"]["sections"];
     assert_eq!(sections[2]["name"], "Redline");
+    // a changed slide's copy with a row and a column put back struck (PR2b): opened without a
+    // repair, saved with its rows, columns and struck runs as given
+    let table = &observed["cases"]["changed-table"];
+    assert_eq!(table["opens_without_repair"], true);
+    let without_parts = |slides: &serde_json::Value| -> Vec<serde_json::Value> {
+        let mut slides = slides.as_array().unwrap().clone();
+        for slide in &mut slides {
+            slide.as_object_mut().unwrap().remove("part");
+        }
+        slides
+    };
+    assert_eq!(
+        without_parts(&table["saved"]["slides"]),
+        without_parts(&table["given"]["slides"])
+    );
+    let copy = &table["saved"]["slides"][1];
+    assert_eq!((copy["rows"].as_u64(), copy["columns"].as_u64()), (Some(4), Some(3)));
+    assert!(copy["struck"].as_u64().unwrap() > 0);
+    assert_eq!(copy["show"], "0");
 }

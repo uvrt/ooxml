@@ -14,18 +14,24 @@
 //!   imported from the base with all its text struck. Each copy is hidden, without its
 //!   animations and the tools' own tags ([`copy`]), and has one label ([`label`]) naming
 //!   what it shows, its banner jumping to the slide it is of.
+//! - [`plan`] says which copies a save writes, and [`Diff`] marks a changed slide's copy (the
+//!   redline diff, [`diff`]).
 //! - [`without_copies`] takes the copies out ([`crate::slide_list::with_removed`]), keeping
 //!   the package as it came beside the cleaned one.
 //!
-//! Must not: decide which slides changed (the diff does), save the deck (`saving`), or draw
+//! Must not: save the deck (`saving`), or draw
 //! from the deck's ledger.
 
 pub mod copy;
+pub mod diff;
 pub mod label;
 pub mod marker;
 pub mod place;
+pub mod plan;
 
+pub use diff::{Diff, SlideDiff};
 pub use marker::{Kind, Marker, REDLINE_TAG};
+pub use plan::plan;
 
 use crate::importing::{layout_by_name, with_imported, SlideImport};
 use crate::new_parts::default_language;

@@ -51,7 +51,7 @@ pub fn with_bodies(package: &Package, part: &str, mark: fn(&Element) -> Element)
 }
 
 /// `element` with each text body under it as `mark` makes it.
-fn marked(element: &Element, mark: fn(&Element) -> Element) -> Element {
+pub(crate) fn marked(element: &Element, mark: fn(&Element) -> Element) -> Element {
     if local(element) == "txBody" {
         return mark(element);
     }

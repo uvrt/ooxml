@@ -322,6 +322,15 @@ pub fn marked_body(old: &Element, new: &Element) -> Element {
     body_with(new, out)
 }
 
+/// Whether the bodies `old` and `new` show the same text, paragraph by paragraph, as
+/// [`marked_body`] compares them (a slide number or a date field always equal): where they
+/// do, it would mark nothing.
+#[must_use]
+pub fn same_text(old: &Element, new: &Element) -> bool {
+    let keys = |body: &Element| lines(body).iter().map(Line::key).collect::<Vec<_>>();
+    keys(old) == keys(new)
+}
+
 /// `body` with every run struck through in red (a shape the new version no longer has).
 #[must_use]
 pub fn struck_body(body: &Element) -> Element {
