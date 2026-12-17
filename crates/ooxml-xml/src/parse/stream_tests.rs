@@ -5,7 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
-use super::{scan, scan_read_with, Scan, Token};
+use super::{scan, scan_read_with, scan_stream_with, Scan, Token};
 use crate::XmlError;
 use ooxml_base::XmlLimits;
 use std::io::{self, Read};
@@ -156,6 +156,26 @@ fn a_stream_reads_what_the_whole_part_reads() {
     for input in [long_text, long_attribute, long_comment] {
         alike(input.as_bytes(), &limits, &[1, 7, 4096, 1 << 20]);
     }
+}
+
+/// A scanner the caller owns ([`scan_stream_with`]) reads what one lent to a closure reads,
+/// read on from where it stood after being kept between reads.
+#[test]
+fn an_owned_streamed_scan_reads_what_a_lent_one_reads() {
+    let limits = XmlLimits::default();
+    let input = "<?xml version='1.0'?><a x='1'>t<b/><c>\u{e9}</c><!--k--></a>";
+    for window in [1, 7, 4096] {
+        let lent = scan_read_with(Chunked::new(input.as_bytes(), 3), &limits, window, all).unwrap();
+        let mut owned_scan = scan_stream_with(Chunked::new(input.as_bytes(), 3), &limits, window).unwrap();
+        let mut read = Vec::new();
+        for _ in 0..2 {
+            let token = owned(&owned_scan.next().unwrap().unwrap());
+            read.push((token, owned_scan.offset()));
+        }
+        read.extend(all(&mut owned_scan).unwrap());
+        assert_eq!(read, lent);
+    }
+    assert!(scan_stream_with(Chunked::new(b"\xff\xfe<", 3), &limits, 7).is_err());
 }
 
 #[test]

@@ -397,71 +397,143 @@ fn code_text(record: &ParagraphRecord) -> String {
 /// Consecutive list paragraphs as nested Markdown lists.
 fn lists<S: Source>(reader: &mut Reading<S>, records: &[ParagraphRecord], before: &[Block]) -> Vec<Block> {
     let mut out: Vec<Block> = Vec::new();
-    // Stack of (level, path to the list in `out`, num id); a list is addressed by its path.
-    let mut stack: Vec<(i64, Vec<usize>, Option<i64>)> = Vec::new();
-    let previous = before.iter().rev().find(|b| !matches!(b, Block::Comment(_))).cloned();
+    // The lists open, each addressed by its path in `out`.
+    let mut stack: Vec<Vec<usize>> = Vec::new();
+    let previous = before.iter().rev().find(|b| !matches!(b, Block::Comment(_)));
+    let mut plan = ListPlan::after(previous);
     for record in records {
-        let ordered = record.kind == Kind::Ordered;
-        let num_id = record.membership.as_ref().map(|m| m.num_id);
-        let level = record.level;
-        while stack.last().is_some_and(|s| s.0 > level) {
-            stack.pop();
-        }
-        if let Some(top) = stack.last_mut() {
-            let same = list_at(&mut out, &top.1).is_some_and(|l| l.ordered == ordered);
-            if top.0 == level && same && top.2 != num_id && counts_on(reader, top.2, record) {
-                top.2 = num_id;
-            }
-        }
-        let top = stack.last().cloned();
-        match top {
-            Some((l, path, top_num))
-                if l == level
-                    && (list_at(&mut out, &path).is_some_and(|x| x.ordered != ordered) || top_num != num_id) =>
-            {
-                stack.pop();
-                let ended = list_at(&mut out, &path).map(|x| (x.ordered, x.alternate));
-                let alternate = ended.is_some_and(|(o, a)| o == ordered && !a);
-                let path = place(
-                    &mut out,
-                    &stack,
-                    ListBlock {
-                        ordered,
-                        start: start(record),
-                        items: Vec::new(),
-                        alternate,
-                    },
-                );
-                stack.push((level, path, num_id));
-            }
-            Some((l, ..)) if l >= level => {}
-            _ => {
-                let mut alternate = false;
-                if stack.is_empty() {
-                    let last = out.last().cloned().or_else(|| previous.clone());
-                    alternate = matches!(last, Some(Block::List(ref x)) if x.ordered == ordered && !x.alternate);
+        for step in plan.place(reader, record) {
+            match step {
+                ListStep::Close => {
+                    stack.pop();
                 }
-                let path = place(
-                    &mut out,
-                    &stack,
-                    ListBlock {
+                ListStep::Open {
+                    ordered,
+                    start,
+                    alternate,
+                } => {
+                    let new = ListBlock {
                         ordered,
-                        start: start(record),
+                        start,
                         items: Vec::new(),
                         alternate,
-                    },
-                );
-                stack.push((level, path, num_id));
+                    };
+                    let path = place(&mut out, stack.last().map(Vec::as_slice), new);
+                    stack.push(path);
+                }
+                ListStep::Item => {
+                    let mut record = record.clone();
+                    let mut item = paragraph_blocks(reader, &mut record, true);
+                    item.extend(after(std::slice::from_ref(&record), reader.ids));
+                    if let Some(list) = stack.last().and_then(|p| list_at(&mut out, p)) {
+                        list.items.push(item);
+                    }
+                }
             }
-        }
-        let mut record = record.clone();
-        let mut item = paragraph_blocks(reader, &mut record, true);
-        item.extend(after(std::slice::from_ref(&record), reader.ids));
-        if let Some(list) = stack.last().map(|s| s.1.clone()).and_then(|p| list_at(&mut out, &p)) {
-            list.items.push(item);
         }
     }
     out
+}
+
+/// What placing a list paragraph does to the lists open ([`ListPlan::place`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ListStep {
+    /// The innermost list ends.
+    Close,
+    /// A list opens: at the top, or as a block of the current item of the innermost list.
+    Open {
+        /// Numbered.
+        ordered: bool,
+        /// Its first number.
+        start: i64,
+        /// Written with the other marker.
+        alternate: bool,
+    },
+    /// The paragraph is the innermost list's next item.
+    Item,
+}
+
+/// A list open in a [`ListPlan`].
+#[derive(Debug, Clone, Copy)]
+struct Open {
+    level: i64,
+    num_id: Option<i64>,
+    ordered: bool,
+    alternate: bool,
+}
+
+/// Which lists consecutive list paragraphs make, a paragraph at a time: the one rule the
+/// whole-document reading and the streamed one nest lists by.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ListPlan {
+    open: Vec<Open>,
+    /// The last top-level list made (or the block before the run, where it is a list):
+    /// numbered and alternate.
+    last_top: Option<(bool, bool)>,
+}
+
+impl ListPlan {
+    /// The plan of a run of list paragraphs after `previous`, the block before it (comments
+    /// passed over).
+    pub(crate) fn after(previous: Option<&Block>) -> ListPlan {
+        let last_top = match previous {
+            Some(Block::List(list)) => Some((list.ordered, list.alternate)),
+            _ => None,
+        };
+        ListPlan {
+            open: Vec::new(),
+            last_top,
+        }
+    }
+
+    /// The steps that place `record`, the run's next paragraph.
+    pub(crate) fn place<S: Source>(&mut self, reader: &Reading<S>, record: &ParagraphRecord) -> Vec<ListStep> {
+        let mut steps = Vec::new();
+        let ordered = record.kind == Kind::Ordered;
+        let num_id = record.membership.as_ref().map(|m| m.num_id);
+        let level = record.level;
+        while self.open.last().is_some_and(|s| s.level > level) {
+            self.open.pop();
+            steps.push(ListStep::Close);
+        }
+        if let Some(top) = self.open.last_mut() {
+            if top.level == level
+                && top.ordered == ordered
+                && top.num_id != num_id
+                && counts_on(reader, top.num_id, record)
+            {
+                top.num_id = num_id;
+            }
+        }
+        let top = self.open.last().copied();
+        let alternate = match top {
+            Some(top) if top.level == level && (top.ordered != ordered || top.num_id != num_id) => {
+                self.open.pop();
+                steps.push(ListStep::Close);
+                Some(top.ordered == ordered && !top.alternate)
+            }
+            Some(top) if top.level >= level => None,
+            _ => Some(self.open.is_empty() && matches!(self.last_top, Some((o, a)) if o == ordered && !a)),
+        };
+        if let Some(alternate) = alternate {
+            steps.push(ListStep::Open {
+                ordered,
+                start: start(record),
+                alternate,
+            });
+            if self.open.is_empty() {
+                self.last_top = Some((ordered, alternate));
+            }
+            self.open.push(Open {
+                level,
+                num_id,
+                ordered,
+                alternate,
+            });
+        }
+        steps.push(ListStep::Item);
+        steps
+    }
 }
 
 /// The list at `path`: an index into `out`, then per nesting the item index and block index.
@@ -481,9 +553,9 @@ fn list_at<'b>(out: &'b mut [Block], path: &[usize]) -> Option<&'b mut ListBlock
     Some(list)
 }
 
-fn place(out: &mut Vec<Block>, stack: &[(i64, Vec<usize>, Option<i64>)], new: ListBlock) -> Vec<usize> {
-    match stack.last() {
-        Some((_, path, _)) => {
+fn place(out: &mut Vec<Block>, parent: Option<&[usize]>, new: ListBlock) -> Vec<usize> {
+    match parent {
+        Some(path) => {
             let Some(parent) = list_at(out, path) else {
                 return Vec::new();
             };
@@ -495,7 +567,7 @@ fn place(out: &mut Vec<Block>, stack: &[(i64, Vec<usize>, Option<i64>)], new: Li
                 return Vec::new();
             };
             blocks.push(Block::List(new));
-            let mut p = path.clone();
+            let mut p = path.to_vec();
             p.extend([item, blocks.len() - 1]);
             p
         }

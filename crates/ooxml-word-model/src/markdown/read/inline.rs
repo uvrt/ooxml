@@ -525,6 +525,16 @@ impl<'r, S: Source> Walk<'r, S> {
             e.name().is(Some(WP), "inline") || e.name().is(Some(WP), "anchor")
         });
         if frames.is_empty() {
+            if is_w(&node.element, &["object"]) {
+                let part = self.record.part.clone();
+                if let Some((prog_id, target)) = self.reader.source.embedded_object(&part, &node.element) {
+                    self.record.inline.push(Inline::Text {
+                        text: format!("Embedded object: {prog_id}"),
+                        marks: Marks::new(),
+                        href: Some(target),
+                    });
+                }
+            }
             for b in live_or_not(&node.element, &node.path, "txbxContent") {
                 self.record.text_boxes.push((None, b));
             }

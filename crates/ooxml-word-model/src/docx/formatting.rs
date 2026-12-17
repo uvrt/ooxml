@@ -154,10 +154,21 @@ impl Formatting {
     /// The styles, numbering, settings and theme of `docx`.
     #[must_use]
     pub fn read(docx: &Docx) -> Formatting {
-        let theme = related_tree(docx, "theme");
-        let settings = related_tree(docx, "settings");
-        let styles = related_tree(docx, "styles");
-        let numbering = related_tree(docx, "numbering");
+        Formatting::of_trees(
+            related_tree(docx, "theme"),
+            related_tree(docx, "settings"),
+            related_tree(docx, "styles"),
+            related_tree(docx, "numbering"),
+        )
+    }
+
+    /// The formatting the theme, settings, styles and numbering parts given resolve to.
+    pub(crate) fn of_trees(
+        theme: Option<ooxml_xml::Tree>,
+        settings: Option<ooxml_xml::Tree>,
+        styles: Option<ooxml_xml::Tree>,
+        numbering: Option<ooxml_xml::Tree>,
+    ) -> Formatting {
         let roots = [&theme, &settings, &styles, &numbering].map(|t| t.as_ref().map(|t| Arc::clone(t.root())));
         Formatting {
             context: crate::read_context(theme.as_ref(), settings.as_ref(), styles.as_ref(), numbering.as_ref()),

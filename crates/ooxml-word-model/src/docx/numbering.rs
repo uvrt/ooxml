@@ -7,7 +7,7 @@
 //! Must not: count list items or draw labels (the layout model's labels do, as docx2svg
 //! counts them), or change numbering.
 
-use crate::docx::{find_path, Docx};
+use crate::docx::{find_path, Docx, StyleIndex};
 use crate::ids::W;
 use crate::xmlread::{attr_in, attr_int_in, child_in, children_in, Ns};
 use ooxml_base::pystr::py_int;
@@ -54,8 +54,13 @@ impl Lists {
         let Ok(Some(tree)) = docx.package.tree(&part) else {
             return Lists::default();
         };
+        Lists::of_root(Some(tree.root()))
+    }
+
+    /// The numbering part whose root is `root` (none: no lists).
+    pub(crate) fn of_root(root: Option<&Element>) -> Lists {
         let mut lists = Lists::default();
-        for node in tree.root().child_elements() {
+        for node in root.into_iter().flat_map(Element::child_elements) {
             if node.name().is(Some(W), "num") {
                 if let Some(n) = int_attr(node, "numId") {
                     lists.nums.insert(n, Arc::clone(node));
@@ -121,10 +126,10 @@ impl Lists {
     /// The `w:lvl` that applies to `level` of instance `num_id`.
     #[must_use]
     pub fn level(&self, docx: &Docx, num_id: i64, level: i64) -> Option<Arc<Element>> {
-        self.level_at(docx, num_id, level, 0)
+        self.level_at(docx.style_index(), num_id, level, 0)
     }
 
-    fn level_at(&self, docx: &Docx, num_id: i64, level: i64, depth: usize) -> Option<Arc<Element>> {
+    fn level_at(&self, docx: &StyleIndex, num_id: i64, level: i64, depth: usize) -> Option<Arc<Element>> {
         let num = self.nums.get(&num_id)?;
         for o in num.child_elements().filter(|e| e.name().is(Some(W), "lvlOverride")) {
             if int_attr(o, "ilvl") == Some(level) {
@@ -153,6 +158,10 @@ impl Lists {
     /// only names a list style (`w:numStyleLink`), the definition that style's list has.
     #[must_use]
     pub fn definition_of(&self, docx: &Docx, num_id: i64) -> Option<&Arc<Element>> {
+        self.definition_in(docx.style_index(), num_id)
+    }
+
+    fn definition_in(&self, docx: &StyleIndex, num_id: i64) -> Option<&Arc<Element>> {
         let mut seen = Vec::new();
         let mut num_id = num_id;
         while !seen.contains(&num_id) {
@@ -182,7 +191,11 @@ impl Lists {
     /// (measured: `style-document.docx`'s one-level bullet list, a paragraph set to level 1).
     #[must_use]
     pub fn fills(&self, docx: &Docx, num_id: i64, level: i64) -> bool {
-        (0..9).contains(&level) && self.definition_of(docx, num_id).is_some() && !self.single_level(docx, num_id)
+        self.fills_in(docx.style_index(), num_id, level)
+    }
+
+    fn fills_in(&self, styles: &StyleIndex, num_id: i64, level: i64) -> bool {
+        (0..9).contains(&level) && self.definition_in(styles, num_id).is_some() && !self.single_level_in(styles, num_id)
     }
 
     /// Whether instance `num_id` numbers with a single-level definition
@@ -190,7 +203,11 @@ impl Lists {
     /// the first (measured).
     #[must_use]
     pub fn single_level(&self, docx: &Docx, num_id: i64) -> bool {
-        self.definition_of(docx, num_id)
+        self.single_level_in(docx.style_index(), num_id)
+    }
+
+    fn single_level_in(&self, styles: &StyleIndex, num_id: i64) -> bool {
+        self.definition_in(styles, num_id)
             .and_then(|definition| definition.find(Some(W), "multiLevelType"))
             .is_some_and(|t| t.attribute(Some(W), "val") == Some("singleLevel"))
     }
@@ -203,7 +220,7 @@ impl Lists {
 }
 
 /// The `w:numId` the style `style_id` states itself.
-fn style_num(docx: &Docx, style_id: Option<&str>) -> Option<i64> {
+fn style_num(docx: &StyleIndex, style_id: Option<&str>) -> Option<i64> {
     let style_id = style_id?;
     let style = docx
         .styles()
@@ -313,6 +330,16 @@ impl ListMembers {
 /// The list `paragraph` is in, or `None`.
 #[must_use]
 pub fn membership(docx: &Docx, lists: &Lists, paragraph: &Element) -> Option<Membership> {
+    membership_in(docx.style_index(), docx.list_members(), lists, paragraph)
+}
+
+/// [`membership`] against the styles `styles` and the rule `members` read from them.
+pub(crate) fn membership_in(
+    styles: &StyleIndex,
+    members: &ListMembers,
+    lists: &Lists,
+    paragraph: &Element,
+) -> Option<Membership> {
     let properties = paragraph.find(Some(W), "pPr");
     let direct = properties.and_then(|p| p.find(Some(W), "numPr"));
     let style = properties
@@ -328,8 +355,8 @@ pub fn membership(docx: &Docx, lists: &Lists, paragraph: &Element) -> Option<Mem
             level = int_attr(r, "val");
         }
     }
-    let (num_id, level) = docx.list_members().of(style, num_id, level)?;
-    let lvl = lists.level(docx, num_id, level);
+    let (num_id, level) = members.of(style, num_id, level)?;
+    let lvl = lists.level_at(styles, num_id, level, 0);
     let val = |local: &str| {
         lvl.as_ref()
             .and_then(|l| l.find(Some(W), local))
@@ -337,7 +364,7 @@ pub fn membership(docx: &Docx, lists: &Lists, paragraph: &Element) -> Option<Mem
             .map(str::to_owned)
     };
     // a level the definition lacks reads as Word fills it: decimal, no text
-    let filled = lvl.is_none() && lists.fills(docx, num_id, level);
+    let filled = lvl.is_none() && lists.fills_in(styles, num_id, level);
     Some(Membership {
         num_id,
         level,

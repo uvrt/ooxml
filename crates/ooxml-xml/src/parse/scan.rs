@@ -630,6 +630,28 @@ pub fn scan_read_with<'r, T>(
     window: usize,
     read: impl FnOnce(&mut Scan<'_>) -> Result<T, XmlError>,
 ) -> Result<T, XmlError> {
+    read(&mut scan_stream_with(source, limits, window)?)
+}
+
+/// [`scan_read`]'s scanner, owned by the caller rather than lent to a closure: a reader that
+/// hands out what it reads a piece at a time keeps it between calls. The same tokens, errors
+/// and memory as [`scan_read`].
+///
+/// # Errors
+/// As [`scan_read`], for the part's start (its encoding, declaration and document type).
+pub fn scan_stream<'r>(source: impl Read + Send + 'r, limits: &XmlLimits) -> Result<Scan<'r>, XmlError> {
+    scan_stream_with(source, limits, stream::WINDOW)
+}
+
+/// [`scan_stream`], reading `window` bytes of text ahead at a time (at least 1).
+///
+/// # Errors
+/// As [`scan_stream`].
+pub fn scan_stream_with<'r>(
+    source: impl Read + Send + 'r,
+    limits: &XmlLimits,
+    window: usize,
+) -> Result<Scan<'r>, XmlError> {
     let stream = Stream::open(Box::new(source), window, stream::ceiling(limits, window))?;
     let streamed = Streamed {
         stream,
@@ -646,7 +668,7 @@ pub fn scan_read_with<'r, T>(
     if let Err(error) = scan.prolog() {
         return Err(scan.settle(error));
     }
-    read(&mut scan)
+    Ok(scan)
 }
 
 /// Read on from `mark`, taken by a scan of `text` within `limits`: `read` is given a scanner
