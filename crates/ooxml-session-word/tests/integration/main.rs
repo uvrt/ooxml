@@ -4,6 +4,7 @@
 
 mod common;
 
+mod base_data;
 mod block_pages;
 mod check_bench;
 mod editing;

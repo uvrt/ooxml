@@ -173,7 +173,8 @@ impl HostSession {
             name: head.name().to_owned(),
             kind: head.kind(),
             version: head.number(),
-            data: format.save(head.any(), false)?,
+            // (remembered by hash: a refresh whose base is this file comes in on this version)
+            data: self.session.save_at(doc, head.any(), false)?,
             state: format.state(head.any()),
         })
     }

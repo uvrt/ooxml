@@ -729,22 +729,39 @@ impl PyHostSession {
     }
 
     /// Take in another editor's version of `doc` (co-authoring refresh): `data`, their file,
-    /// made from the version `base` names (a token the changes feed gave), committed as one
-    /// step by `editor`. The answer as JSON text: `version`, `token` (the next base),
-    /// `changed`, `parts`, `blocks`, and `handed_back` -- this session's steps taken back
-    /// first because they touched what it changed (`step`, `caller`, `tool`, `context`,
-    /// `blocks`, `undo`). Made with the interpreter lock released.
+    /// made from the version `base` names (a token the changes feed gave) or `base_data`
+    /// holds (the bytes of the file their save was made from: a file this session saved, one
+    /// holding what a version it keeps holds, or another, merged three ways), committed as
+    /// one step by `editor`. The answer as JSON text: `version`, `token` (the next base),
+    /// `changed`, `parts`, `blocks`, `base` (`token`, `saved`, `kept` or `foreign`),
+    /// `history_from` (foreign: the version whose later steps were weighed), and
+    /// `handed_back` -- this session's steps taken back first because they touched what it
+    /// changed (`step`, `caller`, `tool`, `context`, `blocks`, `undo`). Made with the
+    /// interpreter lock released.
     ///
     /// # Errors
-    /// `KeyError` for a document not open; `ViewRefused` for a refusal (`not_found` for a
-    /// base this session does not hold, `not_supported` for a format that takes none).
-    #[pyo3(signature = (doc, base, data, *, editor))]
-    fn refresh(&self, py: Python<'_>, doc: &str, base: &str, data: &[u8], editor: &str) -> PyResult<String> {
+    /// `KeyError` for a document not open; `ViewRefused` for a refusal (`invalid_arguments`
+    /// for neither base given, `not_found` for a token this session does not hold with no
+    /// `base_data`, `not_supported` for a format that takes none).
+    #[pyo3(signature = (doc, data, *, base = None, base_data = None, editor))]
+    fn refresh(
+        &self,
+        py: Python<'_>,
+        doc: &str,
+        data: &[u8],
+        base: Option<&str>,
+        base_data: Option<&[u8]>,
+        editor: &str,
+    ) -> PyResult<String> {
         self.doc(doc)?;
         let file: std::sync::Arc<[u8]> = data.into();
+        let from = ooxml_session::RefreshFrom {
+            token: base,
+            data: base_data.map(std::sync::Arc::from),
+        };
         let session = &self.inner;
         let answer = py
-            .detach(|| session.refresh(doc, base, file, editor))
+            .detach(|| session.refresh(doc, &from, file, editor))
             .map_err(|e| crate::view::feed_raised(&e))?;
         Ok(answer.to_string())
     }

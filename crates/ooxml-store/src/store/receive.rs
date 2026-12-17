@@ -16,6 +16,10 @@
 //! older one; where an older one was taken back first, the work starts again with the step
 //! that needed the tail taken back, from the start, with every step after it.
 //!
+//! Their save's base may be a version this store never published (its bytes are all the other
+//! editor has, [`Store::receive_against`]): the steps weighed are then those since an anchor
+//! the store keeps (its oldest kept version), and none older is ever taken back.
+//!
 //! Must not: decide what the other editor changed (the format does, in `touches` and
 //! `prepare`), or refuse a commit that conflicts with this store's steps: those are handed
 //! back instead (main's ruling for CF2: the server's version is the truth).
@@ -74,12 +78,33 @@ impl<D: DocModel> Store<D> {
         self.lock_state().history.kept(seq)
     }
 
+    /// Every version [`Store::kept`] finds, newest first: the head, then the versions the
+    /// history keeps with every step after them.
+    pub fn kept_versions(&self) -> Vec<Snapshot<D>> {
+        let (head, kept) = {
+            let state = self.lock_state();
+            (self.snapshot(), state.history.kept_versions())
+        };
+        let newest = head.seq();
+        std::iter::once(head)
+            .chain(kept.into_iter().filter(|version| version.seq() < newest))
+            .collect()
+    }
+
+    /// The oldest version [`Store::kept`] finds: the anchor of another editor's commit made on
+    /// a version this store never published ([`Store::receive_against`]); the head where the
+    /// history keeps no step.
+    pub fn oldest_kept(&self) -> Seq {
+        let state = self.lock_state();
+        state.history.oldest_kept().unwrap_or_else(|| self.snapshot().seq())
+    }
+
     /// Commit another editor's change, made on version `base`, as `editor` (a foreign
     /// caller). `touches` says whether one of this store's steps since `base` (with the
     /// conditions it read by that name no keys) touched what the change changes; `prepare`
     /// makes the change on the transaction's head, given `base`, or says that what it touches
     /// grew ([`Prepared::Widened`]). Neither may undo or redo on this store
-    /// ([`StoreError::InReceive`]).
+    /// ([`StoreError::InReceive`]). [`Store::receive_against`] with `base` its own anchor.
     ///
     /// Each step since `base` that `touches`, and each later step entangled with one of
     /// those (it read or wrote what one wrote), is taken back by a scoped undo, newest first;
@@ -98,15 +123,40 @@ impl<D: DocModel> Store<D> {
         touches: impl Fn(&StepInfo<D::Key>, &[Arc<dyn ReadPredicate<D>>]) -> bool,
         prepare: impl Fn(&mut Txn<'_, D>, &Snapshot<D>) -> Result<Prepared, E>,
     ) -> Result<Received<D>, E> {
+        let on = self.kept(base).ok_or(StoreError::NotKept { seq: base })?;
+        self.receive_against(editor, base, on.doc(), setup, touches, |tx, _| prepare(tx, &on))
+    }
+
+    /// Commit another editor's change, made on `base` -- a version this store may never have
+    /// published (their file's base as bytes) -- as `editor` (a foreign caller), weighing
+    /// this store's steps since `anchor`, a version it keeps with every step after it (the
+    /// oldest kept, [`Store::oldest_kept`], where `base` is none of its own): steps older
+    /// than `anchor` are never taken back. `touches` and `prepare` as [`Store::receive`]'s,
+    /// `prepare` given `base`.
+    ///
+    /// # Errors
+    /// [`StoreError::NotKept`] when `anchor` is not kept with the steps after it (checked
+    /// behind the gate); as [`Store::receive`].
+    pub fn receive_against<E: From<Error<D>>>(
+        &self,
+        editor: &Caller,
+        anchor: Seq,
+        base: &D,
+        setup: &D::Setup,
+        touches: impl Fn(&StepInfo<D::Key>, &[Arc<dyn ReadPredicate<D>>]) -> bool,
+        prepare: impl Fn(&mut Txn<'_, D>, &D) -> Result<Prepared, E>,
+    ) -> Result<Received<D>, E> {
         let start = self.clock.monotonic();
         let _gate = self.enter_receive();
-        let on = self.kept(base).ok_or(StoreError::NotKept { seq: base })?;
+        if self.kept(anchor).is_none() {
+            return Err(StoreError::NotKept { seq: anchor }.into());
+        }
         // the steps taken back from the start with every step after them, newest first
         let mut tails = BTreeSet::new();
-        // Each plan but the last adds a step since `base` to `tails`, one not there before
+        // Each plan but the last adds a step since `anchor` to `tails`, one not there before
         // (a step of it or after it is taken back strictly in order): the plans end, at most
-        // one more than there are steps since `base`.
-        let bound = self.steps().iter().filter(|s| s.step > base).count() + 1;
+        // one more than there are steps since `anchor`.
+        let bound = self.steps().iter().filter(|s| s.step > anchor).count() + 1;
         let mut plans = 0;
         'plan: loop {
             plans += 1;
@@ -116,7 +166,7 @@ impl<D: DocModel> Store<D> {
             let mut attempts = 0;
             loop {
                 attempts += 1;
-                match self.take_back_since(&mut sandbox, (base, &on), &touches, &tails, &mut handed_back) {
+                match self.take_back_since(&mut sandbox, (anchor, base), &touches, &tails, &mut handed_back) {
                     Ok(()) => {}
                     Err(TakeBack::Tail(step)) => {
                         let new = tails.insert(step);
@@ -126,7 +176,7 @@ impl<D: DocModel> Store<D> {
                     Err(TakeBack::Refused(error)) => return Err(error.into()),
                 }
                 let mut tx = Txn::new(Arc::clone(sandbox.head()), Ids::Borrowed(&self.ids), setup).behind_gate();
-                if prepare(&mut tx, &on)? == Prepared::Widened {
+                if prepare(&mut tx, base)? == Prepared::Widened {
                     continue;
                 }
                 self.swap_in(sandbox)?;
@@ -140,14 +190,15 @@ impl<D: DocModel> Store<D> {
         }
     }
 
-    /// Take back on `sandbox`, newest first, the steps since `base` that `touches`, with
+    /// Take back on `sandbox`, newest first, the steps since `base` that `touches` (`on`: the
+    /// version their change was made on), with
     /// every later step entangled with one of them and every step of `tails` with the steps
     /// after it, onto `handed_back` (what this plan took back in a round before, which a
     /// step's exact take-back counts as its own).
     fn take_back_since(
         &self,
         sandbox: &mut Sandbox<D>,
-        (base, on): (Seq, &Snapshot<D>),
+        (base, on): (Seq, &D),
         touches: &impl Fn(&StepInfo<D::Key>, &[Arc<dyn ReadPredicate<D>>]) -> bool,
         tails: &BTreeSet<Seq>,
         handed_back: &mut Vec<HandedBack<D>>,
@@ -168,7 +219,7 @@ impl<D: DocModel> Store<D> {
                         .without_where(D::derived)
                         .without(&both),
                 );
-                with.extend(&met(conditions, &written, &[head.doc(), on.doc()]));
+                with.extend(&met(conditions, &written, &[head.doc(), on]));
                 !with.without_where(D::kept).is_empty()
             });
             let in_tail = tails.iter().any(|tail| *tail <= step.step);

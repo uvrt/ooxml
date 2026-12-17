@@ -155,4 +155,33 @@ def test_a_base_this_session_never_gave_is_refused_with_the_way_out(opened):
     theirs = _theirs(box, session, doc, ids[0], "Late.")
     with pytest.raises(ToolError) as refused:
         session.refresh(doc, theirs, base="0000000000000000-1", editor="Ada")
-    assert refused.value.code == "not_found" and "reopen" in str(refused.value.to_json())
+    wire = str(refused.value.to_json())
+    assert refused.value.code == "not_found" and "base_data" in wire and "token" in wire
+
+
+def test_their_base_named_by_its_bytes_is_found_or_merged_three_ways(opened):
+    box, session, doc, ids = opened
+    saved = session.save(doc).data
+    theirs = _theirs(box, session, doc, ids[0], "Their words.")
+    assert _set(box, session, doc, ids[1], "Ours, apart.").ok
+    came = session.refresh(doc, theirs, base_data=saved, editor="Ada")
+    assert came["base"] == "saved" and "history_from" not in came
+    assert came["changed"] and came["handed_back"] == []
+    # a version this session never had: their change from it merged onto ours, ours apart kept
+    other = box.session()
+    server = other.open(word_docs.blank(), "server.docx")
+    server_bytes = other.save(server).data
+    word_docs.call(box, other, "word_insert_markdown", doc=server, at="end", markdown="Server words.")
+    came = session.refresh(doc, other.save(server).data, base_data=server_bytes, editor="Ada")
+    assert came["base"] == "foreign" and isinstance(came["history_from"], int)
+    found = [text for _, text in word_docs.paragraphs(session, doc)]
+    assert "Server words." in found and "Ours, apart." in found
+
+
+def test_a_refresh_naming_no_base_is_refused_naming_both_ways(opened):
+    box, session, doc, ids = opened
+    theirs = _theirs(box, session, doc, ids[0], "Late.")
+    with pytest.raises(ToolError) as refused:
+        session.refresh(doc, theirs, editor="Ada")
+    wire = str(refused.value.to_json())
+    assert refused.value.code == "invalid_arguments" and "base_data" in wire and "token" in wire

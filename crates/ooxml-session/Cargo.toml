@@ -18,6 +18,7 @@ ooxml-scene.workspace = true
 ooxml-tools.workspace = true
 ooxml-numfmt.workspace = true
 ooxml-zip.workspace = true
+blake3.workspace = true
 fancy-regex.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

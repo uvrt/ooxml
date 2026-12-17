@@ -263,6 +263,28 @@ impl<D: DocModel> History<D> {
             .cloned()
     }
 
+    /// The versions [`History::kept`] finds, newest first, one per seq.
+    pub(crate) fn kept_versions(&self) -> Vec<Snapshot<D>> {
+        let Some(oldest) = self.undo.front().map(|step| step.before.seq()) else {
+            return Vec::new();
+        };
+        let mut out: Vec<Snapshot<D>> = self
+            .undo
+            .iter()
+            .flat_map(|step| [&step.before, &step.after, &step.made])
+            .filter(|version| version.seq() >= oldest)
+            .cloned()
+            .collect();
+        out.sort_by_key(|version| std::cmp::Reverse(version.seq()));
+        out.dedup_by_key(|version| version.seq());
+        out
+    }
+
+    /// The oldest version [`History::kept`] finds: the oldest step's "before".
+    pub(crate) fn oldest_kept(&self) -> Option<Seq> {
+        self.undo.front().map(|step| step.before.seq())
+    }
+
     /// The newest step `caller` made that undo can reach.
     pub(crate) fn latest_by(&self, caller: &str) -> Option<Seq> {
         self.undo
