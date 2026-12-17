@@ -5,6 +5,9 @@ suite, the host goldens' facade replay) and in ``crates/ooxml-host``."""
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import subprocess
 import sys
 import sysconfig
 from pathlib import Path
@@ -43,6 +46,50 @@ def test_the_font_bundle_is_found_at_import():
     assert ooxml_core.FONT_BUNDLE is not None
     assert Path(ooxml_core.FONT_BUNDLE).resolve() == ooxml_fonts.FILES_DIR
     assert any(Path(ooxml_core.FONT_BUNDLE).glob("Carlito-*.ttf"))
+
+
+def _host_in(tmp_path: Path, prelude: str, path: list[str] | None = None) -> subprocess.CompletedProcess[str]:
+    """A fresh interpreter that runs ``prelude``, imports the module and makes a host, printing
+    ``FONT_BUNDLE`` and the host's refusal, if any."""
+    code = (f"{prelude}\nimport ooxml_core\nprint(repr(ooxml_core.FONT_BUNDLE))\n"
+            "try:\n    ooxml_core.Host()\nexcept ValueError as e:\n    print('refused:', e)\nelse:\n    print('made')\n")
+    env = dict(os.environ)
+    if path:
+        env["PYTHONPATH"] = os.pathsep.join([*path, env.get("PYTHONPATH", "")])
+    return subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, cwd=tmp_path,
+                          check=True, timeout=300)
+
+
+def test_a_host_without_the_font_bundle_is_refused(tmp_path):
+    # the module still imports; a host says what to install
+    out = _host_in(tmp_path, "import sys\nsys.modules['ooxml_fonts'] = None").stdout
+    assert out.startswith("None\n"), out
+    assert "refused: the font bundle is missing" in out and "install ooxml-fonts==" in out, out
+
+
+def test_a_host_with_another_release_of_the_font_bundle_is_refused(tmp_path):
+    import ooxml_fonts
+
+    # a made-up ooxml_fonts ahead of the installed one: its files the bundle's, one changed
+    package = tmp_path / "site" / "ooxml_fonts"
+    files = package / "files"
+    files.mkdir(parents=True)
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    for face in Path(ooxml_fonts.FILES_DIR).glob("*.ttf"):
+        if face.name == "Lato-Regular.ttf":
+            data = bytearray(face.read_bytes())
+            data[-1] ^= 0xFF
+            (files / face.name).write_bytes(bytes(data))
+        else:
+            shutil.copyfile(face, files / face.name)
+    out = _host_in(tmp_path, "", [str(tmp_path / "site")]).stdout
+    assert str(files) in out.splitlines()[0], out
+    assert "refused: the font bundle at" in out and "different Lato-Regular.ttf (SHA-256" in out, out
+    assert "install ooxml-fonts==" in out, out
+
+
+def test_a_host_with_the_installed_bundle_is_made(tmp_path):
+    assert _host_in(tmp_path, "").stdout.splitlines()[-1] == "made"
 
 
 def test_the_module_keeps_a_free_threaded_build_free():

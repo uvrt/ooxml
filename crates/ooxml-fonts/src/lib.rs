@@ -10,8 +10,9 @@
 //! containers ([`eot`], [`mtx`]) -- the measure table built at run time from a face or from
 //! recorded advances ([`measured`]), the tables a set of font folders gives, built per
 //! family as asked ([`FolderTables`]), which font folders Word's layout searches on a machine
-//! ([`machine`]) and whether one is on a slow file system ([`slowfs`]), and the fonts epoch a cached measure is keyed by
-//! ([`WordFonts::epoch`]).
+//! ([`machine`]) and whether one is on a slow file system ([`slowfs`]), the fonts epoch a cached measure is keyed by
+//! ([`WordFonts::epoch`]), and the font bundle a build is pinned to, opened only where its
+//! files are the pinned ones ([`FontBundle`]).
 //!
 //! Must not: know about paragraphs, runs or styles; do I/O itself (files are read through
 //! the [`FontStore`] port, whose adapters live in leaf crates); hold global mutable state
@@ -21,6 +22,7 @@
 #![forbid(unsafe_code)]
 
 mod be;
+pub mod bundle;
 mod cap;
 pub mod catalogue;
 mod cmap;
@@ -53,6 +55,7 @@ pub mod substitutes;
 pub mod symbols;
 pub mod word;
 
+pub use bundle::{bundle_pin, BundleError, BundlePin, FontBundle, PinnedFile};
 pub use cap::cap_ratio;
 pub use catalogue::{Catalogue, FaceLoc, Folder, FontScan, Location, WORD_PREFER_BUNDLE};
 pub use css::{font_family_names, font_family_value, FontMapping};

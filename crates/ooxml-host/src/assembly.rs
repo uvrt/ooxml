@@ -162,12 +162,14 @@ mod tests {
     use super::HostBuilder;
     use crate::fonts::{DeckFontCache, DeckFontDirs};
     use crate::session::{Host, HostSettings};
+    use ooxml_fonts::FontBundle;
     use ooxml_session::assets::{AssetCatalogue, CatalogueError};
     use ooxml_session::DocKind;
     use ooxml_session_sheets::SheetsFormat;
     use ooxml_session_slides::SlidesFormat;
     use ooxml_session_word::WordFormat;
     use ooxml_tools::assets::Asset;
+    use ooxml_word_pages::DiskFonts;
     use std::path::PathBuf;
     use std::sync::Arc;
 
@@ -195,14 +197,10 @@ mod tests {
             .workbook(SheetsFormat::default())
     }
 
-    /// A made-up font bundle: one face of the repository's bundle.
-    fn bundle() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("ooxml-host-assembly-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let face = "Caladea-Italic.ttf";
-        let from = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../python/ooxml-fonts/src/ooxml_fonts/files");
-        std::fs::copy(from.join(face), dir.join(face)).unwrap();
-        dir
+    /// The repository's font bundle.
+    fn bundle() -> FontBundle {
+        let files = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../python/ooxml-fonts/src/ooxml_fonts/files");
+        FontBundle::open(&DiskFonts, &files.to_string_lossy()).unwrap()
     }
 
     #[test]
@@ -213,7 +211,7 @@ mod tests {
         let cache = Arc::new(DeckFontCache::default());
         let dirs = DeckFontDirs {
             own: Vec::new(),
-            bundle: Some(bundle()),
+            bundle: bundle(),
         };
         let word_only = all_three(HostSettings::default())
             .kinds(vec![DocKind::Docx])

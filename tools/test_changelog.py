@@ -207,6 +207,26 @@ class ChangelogTest(unittest.TestCase):
         for folder in (low, mid, same):
             self.assertEqual(changelog.problems(folder), [], folder.name)
 
+    def test_an_exact_pin_follows_its_package_and_its_pinned_file(self) -> None:
+        fonts = make_package(self.py, "fonts", "0.1.0", HEAD + "## 0.1.0\n")
+        add(fonts, "a.added.md", "New faces.\n")
+        core = make_package(self.py, "core", "1.0.0", HEAD + "## 1.0.0\n")
+        (core / "pyproject.toml").write_text('[project]\nname = "core"\nversion = "1.0.0"\n'
+                                             'dependencies = ["fonts==0.1.0"]\n', encoding="utf-8")
+        pin = self.py / "bundle-pin.tsv"
+        pin.write_text("# made up\nversion\t0.1.0\nA-Regular.ttf\t1\t" + "0" * 64 + "\n", encoding="utf-8")
+        # the pinned package alone: refused, nothing written
+        with self.assertRaisesRegex(ValueError, "core pins fonts==0.1.0, which this release raises to 0.1.1"):
+            changelog.release("v1", changelog.packages(self.py), locks=[], pinned_files={"fonts": [pin]})
+        self.assertEqual(changelog.project_version(fonts), "0.1.0")
+        self.assertIn("version\t0.1.0\n", pin.read_text(encoding="utf-8"))
+        # with its pinner: the pin and the pinned file follow
+        add(core, "b.changed.md", "Pinned to the new fonts.\n")
+        changelog.release("v1", changelog.packages(self.py), locks=[], pinned_files={"fonts": [pin]})
+        self.assertIn('["fonts==0.1.1"]', (core / "pyproject.toml").read_text(encoding="utf-8"))
+        self.assertIn("version\t0.1.1\nA-Regular.ttf", pin.read_text(encoding="utf-8"))
+        self.assertEqual(changelog.exact_pins(core), {"fonts": "0.1.1"})
+
     def test_release_versions_from_the_last_release(self) -> None:
         pkg = make_package(self.py, "pkg", "0.1.25", HEAD + "## 0.1.24\n")
         add(pkg, "a.fixed.md", "Fixed.\n")

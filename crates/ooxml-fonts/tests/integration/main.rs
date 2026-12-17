@@ -2,6 +2,7 @@
 //! a module here, not in a new file in tests/ (each file there is a program of its own, linked
 //! again after every change; docs/architecture/README.md, section 12).
 
+mod bundle;
 mod faces;
 mod folders;
 mod scan;

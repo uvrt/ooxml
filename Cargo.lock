@@ -943,6 +943,7 @@ dependencies = [
  "ooxml-base",
  "ooxml-xml",
  "read-fonts 0.47.0",
+ "sha2",
  "thiserror",
 ]
 
