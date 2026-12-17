@@ -39,6 +39,24 @@ impl BlockWriter {
         self.write(lines)
     }
 
+    /// A block whose lines come one at a time starts ([`BlockWriter::line`],
+    /// [`BlockWriter::end_block`]): any block but a comment or a footnote.
+    pub(crate) fn begin_block(&mut self) {
+        self.separator.owed = false;
+    }
+
+    /// The text the started block's next line adds.
+    pub(crate) fn line(&mut self, line: String) -> String {
+        self.write(vec![line])
+    }
+
+    /// The started block ends, having written `lines` lines.
+    pub(crate) fn end_block(&mut self, lines: usize) {
+        if lines > 0 {
+            self.held += 1;
+        }
+    }
+
     /// The text that ends the Markdown: one newline where nothing was written, else none.
     pub fn finish(&mut self) -> String {
         let lines = self.separator.end();
@@ -142,7 +160,7 @@ fn render_block(block: &Block) -> Vec<String> {
             vec![format!("{marker} {text}").trim_end().to_owned()]
         }
         Block::Code(text) => {
-            let fence = "`".repeat(3.max(longest_run(text, '`') + 1));
+            let fence = code_fence(text);
             let body = if text.ends_with('\n') || text.is_empty() {
                 text.clone()
             } else {
@@ -297,6 +315,11 @@ impl ListLines {
         self.open.pop();
     }
 
+    /// Whether lists are open.
+    pub(crate) fn is_open(&self) -> bool {
+        !self.open.is_empty()
+    }
+
     /// The innermost list's current item ends: a bare marker where it wrote nothing.
     /// Whether it was loose.
     fn end_item(&mut self, out: &mut Vec<String>) -> bool {
@@ -394,6 +417,23 @@ fn render_table(table: &Table) -> Vec<String> {
     lines
 }
 
+/// The fence of a code block holding `text`: three backticks, or one more than its longest
+/// run of them.
+pub(crate) fn code_fence(text: &str) -> String {
+    "`".repeat(3.max(longest_run(text, '`') + 1))
+}
+
+/// Whether `line`, inside a code block opened by `fence`, would close it (CommonMark: up to
+/// three spaces, a run of backticks at least as long as the fence, then only spaces or tabs).
+pub(crate) fn closes_fence(line: &str, fence: &str) -> bool {
+    let rest = line.trim_start_matches(' ');
+    if line.len() - rest.len() > 3 {
+        return false;
+    }
+    let after = rest.trim_start_matches('`');
+    rest.len() - after.len() >= fence.len() && after.trim_matches([' ', '\t']).is_empty()
+}
+
 fn longest_run(text: &str, c: char) -> usize {
     let mut best = 0;
     let mut run = 0;
@@ -430,5 +470,6 @@ fn href_of(item: &Inline) -> Option<&str> {
 mod inline;
 mod settle;
 
+pub(crate) use inline::destination;
 use inline::inline_text;
 use settle::settle;

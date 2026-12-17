@@ -14,6 +14,7 @@ pub mod model;
 pub mod read;
 pub mod render;
 pub mod select;
+pub mod stream;
 pub mod stylemap;
 
 use crate::address::Address;

@@ -344,7 +344,7 @@ fn escape_line_start(text: &str) -> String {
     stripped.to_owned()
 }
 
-fn destination(url: &str) -> String {
+pub(crate) fn destination(url: &str) -> String {
     if url.chars().any(|c| c.is_whitespace() || "()<>".contains(c)) {
         format!("<{}>", url.replace('<', "%3C").replace('>', "%3E"))
     } else {
