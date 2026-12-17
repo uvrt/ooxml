@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::args::Insets;
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_opc::{Limits, Package};
 use ooxml_slides::{Deck, SeenIds};
 use serde_json::json;
@@ -65,7 +66,7 @@ fn formatted(items: &[FormatTextItem]) -> String {
         .enumerate()
         .map(|(i, g)| item(&call, g, i).unwrap())
         .collect();
-    let mut working = Working::new(deck.clone(), SeenIds::opened(package()));
+    let mut working = Working::new(deck.clone(), SeenIds::opened(package()), repo_office_tables());
     FormatTextEdit {
         items: &checked,
         language: "en-US",
@@ -253,7 +254,7 @@ fn table_formatted(items: &[FormatTextItem]) -> Result<String, Value> {
     for (i, g) in items.iter().enumerate() {
         checked.push(item(&call, g, i).map_err(|e| e.to_json())?);
     }
-    let mut working = Working::new(deck.clone(), SeenIds::opened(package));
+    let mut working = Working::new(deck.clone(), SeenIds::opened(package), repo_office_tables());
     FormatTextEdit {
         items: &checked,
         language: "en-US",
@@ -361,7 +362,7 @@ fn formatted_body(package: &Package, items: &[FormatTextItem], part: &str, marke
         .enumerate()
         .map(|(i, g)| item(&call, g, i).unwrap())
         .collect();
-    let mut working = Working::new(deck.clone(), SeenIds::opened(package.clone()));
+    let mut working = Working::new(deck.clone(), SeenIds::opened(package.clone()), repo_office_tables());
     FormatTextEdit {
         items: &checked,
         language: "en-US",
@@ -403,7 +404,7 @@ fn a_bullet_on_a_bare_paragraph_hangs_by_its_levels_size() {
 fn notes_are_formatted_as_0_1_formats_them() {
     let package = Package::open(Arc::from(PLAN), &Limits::default()).unwrap();
     let deck = Deck::read(package.clone()).unwrap();
-    let mut working = Working::new(deck, SeenIds::opened(package.clone()));
+    let mut working = Working::new(deck, SeenIds::opened(package.clone()), repo_office_tables());
     super::super::write_notes(&mut working, 256, "a\nb", "en-US").unwrap();
     let noted = working.package_now().unwrap();
     let mut item_given = given("256/notes");
@@ -430,7 +431,7 @@ fn notes_are_formatted_as_0_1_formats_them() {
     let mut bold = given("256/notes");
     bold.bold = Some(true);
     let checked = vec![item(&call, &bold, 0).unwrap()];
-    let mut working = Working::new(deck.clone(), SeenIds::opened(package));
+    let mut working = Working::new(deck.clone(), SeenIds::opened(package), repo_office_tables());
     FormatTextEdit {
         items: &checked,
         language: "en-US",
@@ -460,7 +461,11 @@ fn a_whole_table_is_found_again_on_the_version_the_edit_runs_on() {
     let mut bold = given("256.5");
     bold.bold = Some(true);
     let items = vec![item(&call, &bold, 0).unwrap()];
-    let mut working = Working::new(Deck::read(newer.clone()).unwrap(), SeenIds::opened(newer));
+    let mut working = Working::new(
+        Deck::read(newer.clone()).unwrap(),
+        SeenIds::opened(newer),
+        repo_office_tables(),
+    );
     FormatTextEdit {
         items: &items,
         language: "en-US",
@@ -483,7 +488,7 @@ fn formatted_with_notes(items: &[FormatTextItem]) -> (String, Value) {
         .enumerate()
         .map(|(i, g)| item(&call, g, i).unwrap())
         .collect();
-    let mut working = Working::new(deck.clone(), SeenIds::opened(package()));
+    let mut working = Working::new(deck.clone(), SeenIds::opened(package()), repo_office_tables());
     let notes = FormatTextEdit {
         items: &checked,
         language: "en-US",

@@ -7,6 +7,7 @@
 
 #![allow(clippy::float_cmp)]
 
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_render::measure::TableMeasurer;
 use ooxml_render::{MissingFace, POWERPOINT, WORD};
 use ooxml_text::{DrawingMeasure, Faces, Style};
@@ -23,7 +24,7 @@ fn width(measure: &TableMeasurer, family: &str) -> f64 {
 
 #[test]
 fn powerpoint_measures_a_missing_family_as_calibri() {
-    let measure = TableMeasurer::for_rules(&POWERPOINT);
+    let measure = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
     assert_eq!(POWERPOINT.missing_face, MissingFace::StandIn("Calibri"));
     let calibri = width(&measure, "Calibri");
     for missing in ["Inter", "Inter SemiBold", "Nosuchface Probe"] {
@@ -43,7 +44,7 @@ fn powerpoint_measures_a_missing_family_as_calibri() {
 
 #[test]
 fn powerpoint_measures_an_open_cloud_face_with_its_own_table() {
-    let measure = TableMeasurer::for_rules(&POWERPOINT);
+    let measure = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
     let calibri = width(&measure, "Calibri");
     for cloud in ["DM Sans", "Poppins", "Ubuntu", "Montserrat", "Roboto"] {
         assert_ne!(width(&measure, cloud), calibri, "{cloud}");
@@ -64,7 +65,7 @@ fn powerpoint_measures_an_open_cloud_face_with_its_own_table() {
 #[test]
 fn word_keeps_the_heuristic_for_a_missing_family() {
     // unmeasured in Word: ooxml-common's rule kept
-    let measure = TableMeasurer::for_rules(&WORD);
+    let measure = TableMeasurer::for_rules(&WORD, repo_office_tables());
     assert_eq!(WORD.missing_face, MissingFace::Heuristic);
     assert_ne!(width(&measure, "Inter"), width(&measure, "Calibri"));
     assert_eq!(width(&measure, "Inter"), width(&measure, "Nosuchface Probe"));

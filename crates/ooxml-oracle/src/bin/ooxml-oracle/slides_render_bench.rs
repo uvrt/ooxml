@@ -150,7 +150,7 @@ fn bench(
         let package = Package::open(Arc::clone(bytes), &Limits::default()).map_err(|e| e.to_string())?;
         let deck = Deck::read(package).map_err(|e| e.to_string())?;
         let faces = deck_faces(&deck, None);
-        let fonts = SlideFonts::of_tables(faces.tables());
+        let fonts = SlideFonts::of_tables(faces.tables(), ooxml_fonts::testing::repo_office());
         let faces = KeptFaces::of(&faces);
         let opened = start.elapsed().as_secs_f64() * 1000.0;
         let start = Instant::now();

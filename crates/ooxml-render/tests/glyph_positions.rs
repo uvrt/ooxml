@@ -12,6 +12,7 @@ use ooxml_drawingml::drawable::{
 };
 use ooxml_drawingml::layout::{lay_out, Anchor, LineContent};
 use ooxml_drawingml::text::TabStop;
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_render::text::body::render_text_body;
 use ooxml_render::{DrawingRules, GlyphPositions, Painter, TableMeasurer, POWERPOINT, WORD};
 use ooxml_scene::markup::write_element;
@@ -87,8 +88,8 @@ fn frame(width_pt: f64) -> Transform {
 
 /// The body's markup under `rules`, the drawing holding `held` (family keys).
 fn svg(text: &TextBody, frame: &Transform, rules: DrawingRules, held: &[&str]) -> String {
-    let measure = TableMeasurer::for_rules(&rules);
-    let mut painter = Painter::new(rules, &measure);
+    let measure = TableMeasurer::for_rules(&rules, repo_office_tables());
+    let mut painter = Painter::new(rules, &measure, repo_office_tables());
     painter.held_faces = held.iter().map(|h| (*h).to_owned()).collect();
     let mut svg = String::from(r#"<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="600">"#);
     for element in render_text_body(text, frame, &mut painter, None, 0.0) {
@@ -142,7 +143,7 @@ fn run_faces(p: &RunProperties) -> Faces<'_> {
 /// width of the text before it in its run (measured whole, the kerning into it included) and what
 /// the line's spread adds; after a tab, its chunk's left edge by the stop's alignment.
 fn expected(text: &TextBody, frame: &Transform) -> Vec<(f64, char)> {
-    let measure = TableMeasurer::for_rules(&POWERPOINT);
+    let measure = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
     let layout = lay_out(text, frame, POWERPOINT.layout(), &measure);
     let paragraph = &text.paragraphs[0];
     let width = |s: &str, p: &RunProperties| measure.width(s, SIZE, p.style(), run_faces(p));

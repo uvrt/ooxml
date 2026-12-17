@@ -18,12 +18,14 @@ use ooxml_chart::data::{chart_data, is_dot};
 use ooxml_drawingml::diagram::diagram_nodes;
 use ooxml_drawingml::drawable::Bullet;
 use ooxml_drawingml::read::text::paragraph_text;
+use ooxml_fonts::OfficeTables;
 use ooxml_opc::Package;
 use ooxml_slides::{Deck, SlideEntry, SlidesError};
 use ooxml_slides_layout::resolve::Kind;
 use ooxml_slides_layout::SheetContext;
 use ooxml_xml::view::{attr, child, children, elements, local, text};
 use ooxml_xml::Element;
+use std::sync::Arc;
 
 const TITLE_TYPES: [&str; 2] = ["title", "ctrTitle"];
 /// Typefaces read back as inline code.
@@ -71,7 +73,7 @@ impl From<SlidesError> for ReadError {
 ///
 /// # Errors
 /// The package's error for a part it cannot read.
-pub(crate) fn outline(deck: &Deck, slides: &[&SlideEntry]) -> Result<String, ReadError> {
+pub(crate) fn outline(deck: &Deck, office: &Arc<OfficeTables>, slides: &[&SlideEntry]) -> Result<String, ReadError> {
     let layouts = deck.layouts()?;
     let mut out: Vec<String> = Vec::new();
     for entry in slides {
@@ -80,7 +82,7 @@ pub(crate) fn outline(deck: &Deck, slides: &[&SlideEntry]) -> Result<String, Rea
             .as_ref()
             .and_then(|part| layouts.iter().find(|l| &l.part == part))
             .map(|l| l.name.as_str());
-        out.extend(slide(deck, entry, name)?);
+        out.extend(slide(deck, office, entry, name)?);
     }
     while out.last().is_some_and(String::is_empty) {
         out.pop();
@@ -101,13 +103,18 @@ struct On<'d> {
     resolver: Option<SheetContext<'d>>,
 }
 
-fn slide(deck: &Deck, entry: &SlideEntry, layout: Option<&str>) -> Result<Vec<String>, ReadError> {
+fn slide(
+    deck: &Deck,
+    office: &Arc<OfficeTables>,
+    entry: &SlideEntry,
+    layout: Option<&str>,
+) -> Result<Vec<String>, ReadError> {
     let sheet = Sheet::of(deck, &entry.part)?;
     let on = On {
         deck,
         part: &entry.part,
         key: entry.id.to_string(),
-        resolver: SheetContext::new(deck, &entry.part)?,
+        resolver: SheetContext::new(deck, office, &entry.part)?,
     };
     let mut words = vec![format!("s:{}", entry.id)];
     if sheet
@@ -141,7 +148,7 @@ fn slide(deck: &Deck, entry: &SlideEntry, layout: Option<&str>) -> Result<Vec<St
     lines.push(String::new());
     let title_element = title.map(|t| t.element);
     lines.extend(blocks(&on, &top, title_element)?);
-    let notes = notes_block(deck, entry)?;
+    let notes = notes_block(deck, office, entry)?;
     if !notes.is_empty() {
         lines.push(comment(&format!("{}/notes", entry.id)));
         lines.push(NOTES_MARKER.into());
@@ -638,7 +645,7 @@ fn shape_tree(root: &Element) -> Option<&Element> {
 
 /// The slide's speaker notes as Markdown lines: its notes page's body placeholder, through
 /// its own list style, the notes master's body placeholder's and the notes style.
-fn notes_block(deck: &Deck, entry: &SlideEntry) -> Result<Vec<String>, SlidesError> {
+fn notes_block(deck: &Deck, office: &Arc<OfficeTables>, entry: &SlideEntry) -> Result<Vec<String>, SlidesError> {
     let Some(part) = entry.notes.as_deref() else {
         return Ok(Vec::new());
     };
@@ -653,7 +660,7 @@ fn notes_block(deck: &Deck, entry: &SlideEntry) -> Result<Vec<String>, SlidesErr
     let Some(body) = child(body_shape.element, "txBody") else {
         return Ok(Vec::new());
     };
-    let resolver = SheetContext::new(deck, part)?;
+    let resolver = SheetContext::new(deck, office, part)?;
     Ok(text_block(&paragraphs(
         deck.package(),
         part,

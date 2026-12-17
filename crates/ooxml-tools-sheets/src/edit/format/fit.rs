@@ -186,7 +186,7 @@ impl Reading<'_> {
             return Ok(Measured::Skipped("wrapped"));
         }
         let face = &look.face;
-        if !measurable(&face.name) {
+        if !measurable(self.head.office, &face.name) {
             return Ok(Measured::Unmeasured(face.name.clone()));
         }
         let digit = self.digit;
@@ -195,17 +195,21 @@ impl Reading<'_> {
                 if text.contains(['\n', '\r']) {
                     return Ok(Measured::Skipped("line_break"));
                 }
-                text_pixels(face, text, digit)
+                text_pixels(self.head.office, face, text, digit)
             }
             ("number", Some(CellData::Number(number) | CellData::Integer(number))) => {
                 let code = self.formats.format(i64::from(style)).code;
                 let Some(shown) = fit_text(*number, code.as_deref(), &self.head.settings.locale) else {
                     return Ok(Measured::Skipped("not_measured"));
                 };
-                number_pixels(face, &shown, digit)
+                number_pixels(self.head.office, face, &shown, digit)
             }
             _ => return Ok(Measured::Skipped("not_measured")),
         };
-        Ok(Measured::Width(fitted_width(pixels, digit, fit_padding(face))))
+        Ok(Measured::Width(fitted_width(
+            pixels,
+            digit,
+            fit_padding(self.head.office, face),
+        )))
     }
 }

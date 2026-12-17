@@ -16,6 +16,7 @@ use ooxml_drawingml::drawable::{self, Colour, Transform};
 use ooxml_drawingml::resolve::{Resolved, ResolvedEffects, ResolvedOutline, ResolvedShadow};
 use ooxml_drawingml::source::{GradientKind, LineEnd};
 use ooxml_drawingml::text::{Spacing, TabStop};
+use ooxml_fonts::testing::repo_office;
 use ooxml_slides::Deck;
 use ooxml_slides_layout::text::{ResolvedBody, ResolvedParagraph};
 use ooxml_slides_layout::{resolve_slide, Element, Kind, Layer, ResolvedSlide};
@@ -427,7 +428,7 @@ pub fn slide_json(slide: &ResolvedSlide, number: usize) -> J {
 pub fn deck_json(deck: &Deck) -> Result<J, ooxml_slides::SlidesError> {
     let mut slides = Vec::new();
     for (number, entry) in deck.slides().iter().enumerate() {
-        if let Some(slide) = resolve_slide(deck, entry)? {
+        if let Some(slide) = resolve_slide(deck, repo_office(), entry)? {
             slides.push(slide_json(&slide, number + 1));
         }
     }

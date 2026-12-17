@@ -8,6 +8,7 @@
 
 use crate::common::{session_budgeted, DECK};
 use ooxml_base::CacheBudget;
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_opc::{Limits, Package};
 use ooxml_session::{CallContext, DocKind, SessionConfig};
 use ooxml_session_slides::SlidesFormat;
@@ -126,7 +127,7 @@ fn rendered(deck: Vec<u8>, budget: Arc<dyn CacheBudget>) -> [Vec<u8>; 2] {
             &[root().join("python/ooxml-fonts/src/ooxml_fonts/files")],
             false,
         ))),
-        ..SlidesFormat::default()
+        ..SlidesFormat::new(repo_office_tables())
     };
     let s = session_budgeted(format, SessionConfig::default(), budget);
     let d = s.open(Arc::from(deck), DocKind::Pptx, "deck.pptx").unwrap();

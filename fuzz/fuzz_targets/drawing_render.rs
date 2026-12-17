@@ -289,8 +289,8 @@ fn element(b: &mut Bytes<'_>, depth: u8) -> Element {
 
 fn paint(elements: &[Element]) {
     for rules in [POWERPOINT, WORD] {
-        let measurer = table_measurer(&rules);
-        let mut painter = Painter::new(rules, &measurer);
+        let measurer = table_measurer(&rules, ooxml_fonts::testing::repo_office_tables());
+        let mut painter = Painter::new(rules, &measurer, ooxml_fonts::testing::repo_office_tables());
         for e in elements {
             let _ = render_element(e, &mut painter).to_svg();
         }
@@ -326,6 +326,7 @@ fn chart(data: &[u8]) -> Vec<Element> {
         rules: &ooxml_chart::rules::POWERPOINT,
         locale: &ooxml_numfmt::EN_US,
         default_title: None,
+        office: ooxml_fonts::testing::repo_office_tables(),
     };
     lay_out(&input).elements
 }

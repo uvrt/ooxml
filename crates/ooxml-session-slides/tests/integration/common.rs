@@ -3,6 +3,7 @@
 
 use ooxml_base::context::{FaceData, FaceRequest, Timestamp};
 use ooxml_base::{BaseError, CacheBudget, Cancel, Clock, Context, FontSource, Limits, Locale, PartStore};
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_session::{CallContext, DocId, DocKind, Format, NewDocument, Session, SessionConfig};
 use ooxml_session_slides::SlidesFormat;
 use ooxml_tools::TryCall;
@@ -55,7 +56,7 @@ impl Cancel for Never {
 }
 
 pub fn session() -> Session {
-    session_of(SlidesFormat::default())
+    session_of(SlidesFormat::new(repo_office_tables()))
 }
 
 /// A session of decks in `format`.
@@ -145,6 +146,8 @@ pub fn new_deck(s: &Session) -> DocId {
         locale: None,
         retry: &retry,
     };
-    let bytes = SlidesFormat::default().new_document(&made, &s.open_env()).unwrap();
+    let bytes = SlidesFormat::new(repo_office_tables())
+        .new_document(&made, &s.open_env())
+        .unwrap();
     s.open(Arc::from(bytes), DocKind::Pptx, "new.pptx").unwrap()
 }

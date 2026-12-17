@@ -6,6 +6,7 @@
 //! one bad cell refused whole (R3.9).
 
 use crate::common::{call, call_as, session};
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_session::{CallContext, DocId, DocKind, Format, NewDocument, Session};
 use ooxml_session_sheets::SheetsFormat;
 use ooxml_tools::TryCall;
@@ -28,7 +29,9 @@ fn blank(s: &Session) -> (DocId, String) {
         locale: None,
         retry: &retry,
     };
-    let bytes = SheetsFormat::default().new_document(&new, &s.open_env()).unwrap();
+    let bytes = SheetsFormat::new(repo_office_tables())
+        .new_document(&new, &s.open_env())
+        .unwrap();
     let id = s.open(Arc::from(bytes), DocKind::Xlsx, "made-up.xlsx").unwrap();
     let d = id.to_string();
     (id, d)

@@ -6,6 +6,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use ooxml_fonts::testing::repo_office;
 use ooxml_oracle::slides_model::Known;
 use ooxml_oracle::slides_svg::{compare_tree, Frozen, SvgKnown};
 use std::path::Path;
@@ -157,7 +158,7 @@ fn every_slide_painted_alike_draws_alike() {
                     ..ooxml_slides_render::RenderOptions::at(ooxml_oracle::slides_text::CLOCK)
                 };
                 let slide = deck.slides().get(n).unwrap();
-                let fonts = ooxml_slides_render::SlideFonts::of_deck(&deck);
+                let fonts = ooxml_slides_render::SlideFonts::of_deck(&deck, repo_office());
                 let drawn = ooxml_slides_render::render_slide(&deck, slide, &fonts, &by_reference)
                     .unwrap()
                     .unwrap();
@@ -234,7 +235,7 @@ fn a_picture_over_its_budgets_is_noted_by_its_parts() {
         let Some(first) = pngs.first() else { continue };
         let swapped = package.with_bytes(first, std::sync::Arc::from(bomb.clone()));
         let deck = ooxml_slides::Deck::read(swapped).unwrap();
-        let fonts = ooxml_slides_render::SlideFonts::of_deck(&deck);
+        let fonts = ooxml_slides_render::SlideFonts::of_deck(&deck, repo_office());
         for slide in deck.slides() {
             let Some(svg) = ooxml_slides_render::render_slide(&deck, slide, &fonts, &options).unwrap() else {
                 continue;
@@ -438,7 +439,7 @@ fn a_picture_whose_part_is_absent_draws_the_placeholder() {
         let wide = package.with_bytes(&first, std::sync::Arc::from(wide));
         for unshown in [package.without(&first).unwrap(), wide] {
             let deck = ooxml_slides::Deck::read(unshown).unwrap();
-            let fonts = ooxml_slides_render::SlideFonts::of_deck(&deck);
+            let fonts = ooxml_slides_render::SlideFonts::of_deck(&deck, repo_office());
             for (language, text) in [
                 (None, "The picture can"),
                 (Some("nl-NL"), "De afbeelding kan niet worden weergegeven."),
@@ -505,7 +506,7 @@ fn template_views_paint_as_pptx2svg_painted_them() {
             let bytes = std::fs::read(frozen.join("decks").join(set).join(format!("{stem}.pptx"))).unwrap();
             let package = ooxml_opc::Package::open(std::sync::Arc::from(bytes), &ooxml_opc::Limits::default()).unwrap();
             let deck = ooxml_slides::Deck::read(package).unwrap();
-            let fonts = SlideFonts::of_deck(&deck);
+            let fonts = SlideFonts::of_deck(&deck, repo_office());
             let templates: Vec<_> = deck
                 .masters()
                 .unwrap()

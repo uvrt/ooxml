@@ -102,6 +102,7 @@ fn read(book: &Arc<Workbook>, given: &XlsxRead, arguments: Value) -> Result<Done
         others: &[],
         editor: None,
         opened: None,
+        office: ooxml_fonts::testing::repo_office(),
     };
     xlsx_read(given, &call, &Never)
 }

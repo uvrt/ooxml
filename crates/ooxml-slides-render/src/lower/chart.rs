@@ -34,6 +34,7 @@ use ooxml_opc::Package;
 use ooxml_slides_layout::chart::ChartScope;
 use ooxml_slides_layout::resolve::{Element as Resolved, Layer, SheetContext};
 use ooxml_slides_layout::text;
+use std::sync::Arc;
 
 /// EMU a point.
 const EMU_PER_POINT: f64 = 12_700.0;
@@ -127,7 +128,7 @@ impl Lowering<'_> {
             return None;
         }
         let own = self.parts.slide.or(self.parts.layout).or(self.parts.master)?;
-        let sheet = SheetContext::new(self.deck, own).ok()??;
+        let sheet = SheetContext::new(self.deck, self.fitting.office, own).ok()??;
         let resolution = SlideChart {
             lowering: self,
             scope: sheet.chart(chart.color_map_override.as_deref(), &part),
@@ -144,6 +145,7 @@ impl Lowering<'_> {
             rules: &POWERPOINT,
             locale: &ooxml_numfmt::Locale::default(),
             default_title: Some(DEFAULT_TITLE.to_owned()),
+            office: Arc::clone(self.fitting.office),
         };
         Some(lay_out(&input))
     }

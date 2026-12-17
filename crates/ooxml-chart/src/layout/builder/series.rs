@@ -21,6 +21,7 @@ use ooxml_drawingml::drawable::{Colour, Fill, Outline};
 use ooxml_drawingml::source;
 use ooxml_drawingml::text::TextBody;
 use ooxml_numfmt::{format_number, shows_date};
+use std::sync::Arc;
 
 /// Whether an outline is stated as `a:noFill`.
 pub(crate) fn no_fill_outline(outline: Option<&source::Outline>) -> bool {
@@ -505,11 +506,12 @@ impl<'a> Builder<'a> {
         let family_ea = east_asian_family(&[resolved_ea.as_deref(), self.style.font_family_ea.as_deref()]);
         let size = size.unwrap_or(self.style.font_size);
         ChartFont {
-            box_: font_box(family.as_deref(), size),
-            box_ea: family_ea.as_deref().map(|f| font_box(Some(f), size)),
+            box_: font_box(&self.office, family.as_deref(), size),
+            box_ea: family_ea.as_deref().map(|f| font_box(&self.office, Some(f), size)),
             family,
             family_ea,
             colour: self.text_colour(sources),
+            office: Arc::clone(&self.office),
         }
     }
 

@@ -8,6 +8,7 @@
 //! the size and decoded pixels may not (main's ruling for T3e-1).
 
 use crate::common::{call_as, session_of};
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_opc::{Limits, Package};
 use ooxml_session::{CallContext, DocKind};
 use ooxml_session_slides::SlidesFormat;
@@ -55,7 +56,7 @@ fn probe_folder() -> PathBuf {
 fn fallback(raster: Option<SlideRaster>) -> Vec<u8> {
     let format = SlidesFormat {
         raster: raster.map(Arc::new),
-        ..SlidesFormat::default()
+        ..SlidesFormat::new(repo_office_tables())
     };
     let s = session_of(format);
     let d = s.open(Arc::from(DECK), DocKind::Pptx, "pictures.pptx").unwrap();

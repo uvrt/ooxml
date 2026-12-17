@@ -6,6 +6,7 @@
 
 use crate::common::session;
 use ooxml_base::Limits;
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_opc::write::with_retyped;
 use ooxml_opc::Package;
 use ooxml_session::{DocKind, Format, NewDocument, Session};
@@ -36,7 +37,7 @@ fn made(s: &Session, arguments: &Value, template: Option<&[u8]>) -> (Result<Vec<
         locale: None,
         retry: &retry,
     };
-    let format = SheetsFormat::default();
+    let format = SheetsFormat::new(repo_office_tables());
     let bytes = format.new_document(&new, &s.open_env()).map_err(|e| e.to_json());
     (bytes, format.new_document_warnings(&new))
 }

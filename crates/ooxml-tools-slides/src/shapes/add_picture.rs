@@ -412,7 +412,7 @@ impl PictureEdit<'_> {
                 "target",
             ));
         }
-        let Some(frame) = resolved_frame(working.deck(), &found.part, &found.local) else {
+        let Some(frame) = resolved_frame(working.deck(), working.office(), &found.part, &found.local) else {
             return Err(library(
                 format!("{address} has no box to fill, its own or its layout's"),
                 "target",
@@ -469,7 +469,7 @@ impl PictureEdit<'_> {
             Some(native) => native,
             None => image_pixel_size(&self.placing.image.data).map(|(w, h)| (f64::from(w), f64::from(h))),
         };
-        let bounds = resolved_frame(working.deck(), &found.part, &found.local);
+        let bounds = resolved_frame(working.deck(), working.office(), &found.part, &found.local);
         let keep = self.args.keep.unwrap_or(AddPictureKeep::Frame);
         let frame = if keep == AddPictureKeep::Frame {
             None
@@ -639,7 +639,7 @@ fn holds_text(shape: &Element) -> bool {
 /// its image's own size in pixels (an SVG's, rounded), whether it is an SVG.
 fn reply_data(working: &Working, found: &Found, address: &str) -> Result<Value, ToolError> {
     let deck = working.deck_now()?;
-    let frame = resolved_frame(&deck, &found.part, &found.local).map(|t| (t.x, t.y, t.cx, t.cy));
+    let frame = resolved_frame(&deck, working.office(), &found.part, &found.local).map(|t| (t.x, t.y, t.cx, t.cy));
     let element = found
         .element(&deck)
         .ok_or_else(|| ToolError::internal(format!("{address} went missing"), WHERE))?;

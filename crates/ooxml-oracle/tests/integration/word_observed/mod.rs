@@ -39,6 +39,7 @@ mod wrap_band;
 mod wrap_side;
 mod wrap_table;
 
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_fonts::{Folder, Location, WordFontOptions};
 use ooxml_oracle::edits::Unlimited;
 use ooxml_word_layout::paint::PagePaint;
@@ -118,6 +119,7 @@ fn engine() -> PageEngine {
         Arc::new(DiskFonts),
         &[folder],
         WordFontOptions::default(),
+        repo_office_tables(),
     ));
     let budgets = EngineBudgets {
         held: Arc::new(Unlimited),

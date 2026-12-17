@@ -1,5 +1,6 @@
 use crate::common::{call, minimal, session, session_of, DECK};
 use ooxml_base::Limits;
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_opc::Package;
 use ooxml_session::DocKind;
 use ooxml_session_slides::exports;
@@ -270,7 +271,7 @@ fn each_call_undo_and_redo_names_the_version_it_published_in_commit_order() {
 fn render_draws_with_the_host_raster_and_keeps_the_image() {
     let format = ooxml_session_slides::SlidesFormat {
         raster: Some(Arc::new(ooxml_slides_render::SlideRaster::folders(&[], false))),
-        ..ooxml_session_slides::SlidesFormat::default()
+        ..ooxml_session_slides::SlidesFormat::new(repo_office_tables())
     };
     let s = session_of(format);
     let d = s.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();

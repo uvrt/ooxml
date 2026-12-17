@@ -44,7 +44,9 @@ fn band_on_master() -> (&'static str, &'static str, String) {
 
 fn view(deck: &Deck, key: Sheet) -> ResolvedTemplate {
     let template = deck.template(&key).unwrap().unwrap();
-    resolve_template(deck, &template).unwrap().unwrap()
+    resolve_template(deck, ooxml_fonts::testing::repo_office(), &template)
+        .unwrap()
+        .unwrap()
 }
 
 fn named<'v>(view: &'v ResolvedTemplate, name: &str) -> Option<&'v Element> {
@@ -193,8 +195,14 @@ fn an_empty_placeholder_is_kept_and_a_hidden_shape_is_not() {
 fn a_slide_number_field_shows_its_own_text_on_a_template() {
     let deck = deck(&[]);
     let view = view(&deck, Sheet::Layout(7));
-    let measure = deck_measure(&deck, None);
-    let fitting = Fitting::template(&deck, &view, Clock::from_unix(0), &measure);
+    let measure = deck_measure(&deck, ooxml_fonts::testing::repo_office(), None);
+    let fitting = Fitting::template(
+        &deck,
+        &view,
+        Clock::from_unix(0),
+        &measure,
+        ooxml_fonts::testing::repo_office(),
+    );
     assert_eq!(fitting.parts.layout, Some("ppt/slideLayouts/slideLayout7.xml"));
     assert_eq!(fitting.parts.master, Some(MASTER));
     assert_eq!(fitting.parts.slide, None);
@@ -218,7 +226,13 @@ fn a_slide_number_field_shows_its_own_text_on_a_template() {
 
     // on a slide, its number
     let entry = &deck.slides()[0];
-    let on_slide = Fitting::new(&deck, entry, Clock::from_unix(0), &measure);
+    let on_slide = Fitting::new(
+        &deck,
+        entry,
+        Clock::from_unix(0),
+        &measure,
+        ooxml_fonts::testing::repo_office(),
+    );
     assert_eq!(on_slide.slide_number, Some(1));
 }
 
@@ -227,5 +241,7 @@ fn a_part_that_is_no_layout_or_master_has_no_view() {
     let deck = deck(&[]);
     let mut template = deck.template(&Sheet::Layout(2)).unwrap().unwrap();
     template.part = deck.slides()[0].part.clone();
-    assert!(resolve_template(&deck, &template).unwrap().is_none());
+    assert!(resolve_template(&deck, ooxml_fonts::testing::repo_office(), &template)
+        .unwrap()
+        .is_none());
 }

@@ -193,8 +193,8 @@ mod tests {
     fn all_three(settings: HostSettings) -> HostBuilder {
         HostBuilder::new(settings)
             .word(WordFormat::default())
-            .deck(SlidesFormat::default())
-            .workbook(SheetsFormat::default())
+            .deck(SlidesFormat::new(ooxml_fonts::testing::repo_office_tables()))
+            .workbook(SheetsFormat::new(ooxml_fonts::testing::repo_office_tables()))
     }
 
     /// The repository's font bundle.

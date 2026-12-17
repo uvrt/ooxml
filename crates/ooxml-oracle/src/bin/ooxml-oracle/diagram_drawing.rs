@@ -26,9 +26,14 @@ fn png(package: &Package, number: usize, raster: &SlideRaster, width: u32) -> Re
         pictures_by_reference: true,
         ..RenderOptions::at(CLOCK)
     };
-    let slide = render_slide(&deck, entry, &SlideFonts::of_deck(&deck), &options)
-        .map_err(|e| e.to_string())?
-        .ok_or("the slide reads as nothing")?;
+    let slide = render_slide(
+        &deck,
+        entry,
+        &SlideFonts::of_deck(&deck, ooxml_fonts::testing::repo_office()),
+        &options,
+    )
+    .map_err(|e| e.to_string())?
+    .ok_or("the slide reads as nothing")?;
     raster.png_slide(&slide, Fit::Width(width)).map_err(|e| e.to_string())
 }
 

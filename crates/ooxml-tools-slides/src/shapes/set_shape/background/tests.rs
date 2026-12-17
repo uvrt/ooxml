@@ -8,6 +8,7 @@
 use super::super::SetShapeEdit;
 use crate::args::SetShape;
 use crate::edit::{Content, DeckEdit, Working};
+use ooxml_fonts::testing::{repo_office, repo_office_tables};
 use ooxml_opc::{Limits, Package};
 use ooxml_slides::{Deck, SeenIds};
 use ooxml_tools::ToolArgs;
@@ -61,7 +62,7 @@ fn run_on(data: &[u8], items: Value, image: bool) -> Result<(Value, Vec<(String,
         .map(|_| image.then(|| Arc::from(&b"png"[..])))
         .collect();
     let map: Map<String, Value> = arguments.as_object().unwrap().clone();
-    let mut working = Working::new(deck, SeenIds::opened(package));
+    let mut working = Working::new(deck, SeenIds::opened(package), repo_office_tables());
     let edit = SetShapeEdit {
         items: &args.items,
         pictures: ooxml_tools_pictures::PictureInputs {
@@ -261,7 +262,7 @@ fn drawn(items: Value) -> Vec<String> {
     let arguments = json!({"doc": "d1", "items": items});
     let (args, _) = SetShape::accept(arguments.clone(), Some("pptx")).unwrap();
     let map: Map<String, Value> = arguments.as_object().unwrap().clone();
-    let mut working = Working::new(deck, SeenIds::opened(package));
+    let mut working = Working::new(deck, SeenIds::opened(package), repo_office_tables());
     let edit = SetShapeEdit {
         items: &args.items,
         pictures: ooxml_tools_pictures::PictureInputs {
@@ -278,7 +279,9 @@ fn drawn(items: Value) -> Vec<String> {
     now.slides()
         .iter()
         .map(|entry| {
-            let slide = ooxml_slides_layout::resolve_slide(&now, entry).unwrap().unwrap();
+            let slide = ooxml_slides_layout::resolve_slide(&now, repo_office(), entry)
+                .unwrap()
+                .unwrap();
             match slide.background.map(|p| p.fill) {
                 Some(ooxml_drawingml::resolve::Resolved::Solid(c)) => {
                     format!("{:02X}{:02X}{:02X}", c.rgb[0], c.rgb[1], c.rgb[2])

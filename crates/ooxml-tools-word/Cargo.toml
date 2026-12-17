@@ -31,6 +31,7 @@ ooxml-zip.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+ooxml-fonts = { workspace = true, features = ["testing"] }
 ooxml-derive.workspace = true
 png.workspace = true
 

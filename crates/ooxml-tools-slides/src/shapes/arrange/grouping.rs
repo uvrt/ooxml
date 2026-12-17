@@ -20,6 +20,7 @@ use crate::shapes::glued::{drawingml_like, refit_groups};
 use crate::text::Found;
 use ooxml_drawingml::shape_props::{fill_of, put_fill};
 use ooxml_drawingml::transform::ensure_frame;
+use ooxml_fonts::OfficeTables;
 use ooxml_slides::reshape::shape_at;
 use ooxml_slides::ShapeIndex;
 use ooxml_slides_layout::SheetContext;
@@ -51,10 +52,10 @@ pub(super) fn group(working: &mut Working, shapes: &[Found]) -> Result<String, T
     for shape in shapes {
         working.mutating(&part, &shape.local)?;
         let deck = working.deck_now()?;
-        let frame = frame_of(&deck, &part, &shape.local)
+        let frame = frame_of(&deck, working.office(), &part, &shape.local)
             .ok_or_else(|| refused(format!("{}: cannot group a shape with no position", address(shape))))?;
         if !states_transform(working, &part, &shape.local)? {
-            let inherited = inherited_frame(&deck, &part, &shape.local);
+            let inherited = inherited_frame(&deck, working.office(), &part, &shape.local);
             change_shape(working, &part, &shape.local, |element, a| {
                 ensure_frame(transform_of(element, a)?, a, &inherited);
                 Some(())
@@ -181,9 +182,14 @@ fn new_group(p: &Name, a: &Name, id: u64, (x, y, cx, cy): (i64, i64, i64, i64)) 
 /// The frame the shape `local` of `part` is drawn with in its container, whole EMU (`x, y,
 /// width, height`; 0.1's `left`, `top`, `width`, `height`): its own, or a placeholder's along
 /// its chain; `None` where it has none.
-fn frame_of(deck: &ooxml_slides::Deck, part: &str, local: &str) -> Option<(i64, i64, i64, i64)> {
+fn frame_of(
+    deck: &ooxml_slides::Deck,
+    office: &Arc<OfficeTables>,
+    part: &str,
+    local: &str,
+) -> Option<(i64, i64, i64, i64)> {
     let path = deck.shape_index(part).ok()?.find(local)?.path.clone();
-    let frame = SheetContext::new(deck, part).ok()??.placement(&path)?.frame?;
+    let frame = SheetContext::new(deck, office, part).ok()??.placement(&path)?.frame?;
     Some((whole(frame.x), whole(frame.y), whole(frame.width), whole(frame.height)))
 }
 

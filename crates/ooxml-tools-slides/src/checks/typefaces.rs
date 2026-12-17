@@ -22,6 +22,7 @@
 use crate::read::sheet::Sheet;
 use ooxml_drawingml::read::theme::{FontCollection, FontScheme};
 use ooxml_fonts::fallback::{fallback_script, FallbackScript};
+use ooxml_fonts::OfficeTables;
 use ooxml_slides::{Deck, SlideEntry};
 use ooxml_slides_layout::resolve::{Element, Kind, Layer as SheetLayer, ResolvedSlide, TableLook};
 use ooxml_slides_layout::text::{complex_script_name, east_asian_name, typeface, ResolvedBody, ResolvedRun};
@@ -30,6 +31,7 @@ use ooxml_slides_layout::{resolve_slide, SheetContext};
 use ooxml_text::script::is_cjk;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// Entries listed per slide; `non_theme_fonts_left_out` counts the rest.
 pub(crate) const PER_SLIDE: usize = 12;
@@ -72,10 +74,10 @@ enum Slot {
 }
 
 /// The text in typed faces of slide `entry` (none where it cannot be resolved).
-pub(crate) fn slide_typefaces(deck: &Deck, entry: &SlideEntry) -> Vec<Typed> {
+pub(crate) fn slide_typefaces(deck: &Deck, office: &Arc<OfficeTables>, entry: &SlideEntry) -> Vec<Typed> {
     let (Ok(Some(slide)), Ok(Some(context)), Ok(sheet)) = (
-        resolve_slide(deck, entry),
-        SheetContext::new(deck, &entry.part),
+        resolve_slide(deck, office, entry),
+        SheetContext::new(deck, office, &entry.part),
         Sheet::of(deck, &entry.part),
     ) else {
         return Vec::new();

@@ -11,7 +11,9 @@ use std::sync::Arc;
 fuzz_target!(|data: &[u8]| {
     let mut limits = Limits::default();
     limits.zip.max_total_size = 1 << 24;
-    let Ok(package) = Package::open(Arc::from(data), &limits) else { return };
+    let Ok(package) = Package::open(Arc::from(data), &limits) else {
+        return;
+    };
     let mut touched = package.clone();
     for name in package.part_names() {
         let _ = package.read(&name);

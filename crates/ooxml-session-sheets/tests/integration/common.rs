@@ -3,6 +3,7 @@
 
 use ooxml_base::context::{FaceData, FaceRequest, Timestamp};
 use ooxml_base::{BaseError, CacheBudget, Cancel, Clock, Context, FontSource, Limits, Locale, PartStore};
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_session::{CallContext, Format, Session, SessionConfig};
 use ooxml_session_sheets::SheetsFormat;
 use serde_json::{json, Value};
@@ -51,7 +52,7 @@ impl Cancel for Never {
 }
 
 pub fn session() -> Session {
-    session_of(SheetsFormat::default())
+    session_of(SheetsFormat::new(repo_office_tables()))
 }
 
 /// A session of workbooks opened by `format`.

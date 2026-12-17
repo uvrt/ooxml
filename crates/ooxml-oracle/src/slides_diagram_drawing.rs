@@ -8,6 +8,7 @@
 //! `diagram-drawing` over any folder of decks.
 
 use crate::slides_model::{element_json, walk};
+use ooxml_fonts::testing::repo_office;
 use ooxml_opc::Package;
 use ooxml_slides::Deck;
 use ooxml_slides_layout::{resolve_slide, Element, Kind};
@@ -81,7 +82,7 @@ type SlideDiagrams = Vec<(usize, Vec<Vec<Element>>)>;
 fn per_slide(deck: &Deck) -> Result<SlideDiagrams, String> {
     let mut out = Vec::new();
     for (number, entry) in deck.slides().iter().enumerate() {
-        let Some(slide) = resolve_slide(deck, entry).map_err(|e| e.to_string())? else {
+        let Some(slide) = resolve_slide(deck, repo_office(), entry).map_err(|e| e.to_string())? else {
             continue;
         };
         let mut found = Vec::new();

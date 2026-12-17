@@ -2,6 +2,7 @@
 //! its values with their `d:` addresses, a row by key, a query's filter; one naming no
 //! dataset refused, `doc` named; another tool left to the host. Every name and figure is made up.
 
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_session::{CallContext, Format};
 use ooxml_session_sheets::SheetsFormat;
 use ooxml_tools::datasets::{Dataset, DatasetAccess, Definition, NamedDataset};
@@ -65,7 +66,7 @@ fn answer(tool: &str, arguments: Value) -> Option<Value> {
     let Value::Object(arguments) = arguments else {
         panic!("arguments are an object")
     };
-    SheetsFormat::default()
+    SheetsFormat::new(repo_office_tables())
         .without_document(tool, &arguments, &context())
         .map(|reply| Value::Object(reply.to_json()))
 }

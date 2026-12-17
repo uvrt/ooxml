@@ -135,7 +135,13 @@ impl AddShapeEdit<'_> {
         field: &str,
         warnings: &mut Vec<String>,
     ) -> Result<(String, Option<i64>), ToolError> {
-        let (text, paragraphs) = one_text(item.text.as_deref(), item.paragraphs.as_deref(), field, warnings)?;
+        let (text, paragraphs) = one_text(
+            item.text.as_deref(),
+            working.office(),
+            item.paragraphs.as_deref(),
+            field,
+            warnings,
+        )?;
         let preset = preset_of(item)?;
         let frame = Transform {
             x: emu(item.box_.x),

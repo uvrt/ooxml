@@ -3,6 +3,7 @@
 
 #![allow(clippy::expect_used, clippy::panic)]
 
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_render::measure::TableMeasurer;
 use ooxml_render::{POWERPOINT, WORD};
 use ooxml_text::{DrawingMeasure, Faces, Style};
@@ -20,7 +21,7 @@ fn powerpoint_measures_a_named_cut_with_its_own_table() {
             .expect("named-weights.json");
     let text = observed["text"].as_str().expect("text");
     let size = observed["size_pt"].as_f64().expect("size");
-    let measure = TableMeasurer::for_rules(&POWERPOINT);
+    let measure = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
     let mut checked = 0;
     for (case, seen) in observed["cases"].as_object().expect("cases") {
         let (name, cut) = case.rsplit_once('/').expect("name/cut");
@@ -46,7 +47,7 @@ fn powerpoint_measures_a_named_cut_with_its_own_table() {
     }
     assert!(checked >= 25, "the observed cuts are measured ({checked})");
     // Word: a weight's name peels to its family's substitution row, as before
-    let word = TableMeasurer::for_rules(&WORD);
+    let word = TableMeasurer::for_rules(&WORD, repo_office_tables());
     let width = |measure: &TableMeasurer, family: &str| {
         let faces = Faces {
             latin: Some(family),

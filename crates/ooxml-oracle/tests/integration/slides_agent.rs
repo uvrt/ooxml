@@ -10,6 +10,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use ooxml_fonts::testing::repo_office;
 use ooxml_opc::{Limits, Package};
 use ooxml_oracle::host_replay::{decisions, DECISIONS_FILE};
 use ooxml_oracle::slides_text::CLOCK;
@@ -25,14 +26,14 @@ fn views(path: &Path) -> Result<Vec<String>, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     let package = Package::open(Arc::from(bytes), &Limits::default()).map_err(|e| e.to_string())?;
     let deck = Deck::read(package).map_err(|e| e.to_string())?;
-    let fonts = SlideFonts::of_deck(&deck);
+    let fonts = SlideFonts::of_deck(&deck, repo_office());
     deck.slides()
         .iter()
         .map(|entry| {
-            let Some(slide) = resolve_slide(&deck, entry).map_err(|e| e.to_string())? else {
+            let Some(slide) = resolve_slide(&deck, repo_office(), entry).map_err(|e| e.to_string())? else {
                 return Ok(String::new());
             };
-            let fitting = Fitting::new(&deck, entry, CLOCK, &fonts.measure);
+            let fitting = Fitting::new(&deck, entry, CLOCK, &fonts.measure, repo_office());
             let address = pptx2svg_address(entry.id);
             let view = AgentView {
                 attribute: "data-pptx-id",

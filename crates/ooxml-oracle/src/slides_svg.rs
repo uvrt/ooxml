@@ -33,6 +33,7 @@ use crate::slides_attribute::LocalKnown;
 use crate::slides_model::{compare_deck as compare_models, deck_json as model_json, Known};
 use crate::slides_text::{compare_deck as compare_texts, deck_json as text_json, CLOCK};
 use ooxml_fonts::fallback::{fallback_script, FallbackScript};
+use ooxml_fonts::testing::repo_office;
 use ooxml_slides::Deck;
 use ooxml_slides_layout::{resolve_slide, Element, Kind, Layer};
 use ooxml_slides_render::{render_slide, RenderOptions, SlideFonts};
@@ -56,7 +57,7 @@ pub fn deck_svgs(deck: &Deck) -> Result<Vec<String>, ooxml_slides::SlidesError> 
 /// # Errors
 /// The package's error for a part it cannot read.
 pub fn deck_svgs_with(deck: &Deck, options: &RenderOptions) -> Result<Vec<String>, ooxml_slides::SlidesError> {
-    let fonts = SlideFonts::of_deck(deck);
+    let fonts = SlideFonts::of_deck(deck, repo_office());
     deck.slides()
         .iter()
         .map(|entry| {
@@ -386,7 +387,7 @@ fn names_a_face_measured_apart(element: &str) -> bool {
     patterns()
         .family
         .captures_iter(element)
-        .any(|c| ooxml_render::text::line::measured_apart(&c[1]))
+        .any(|c| ooxml_render::text::line::measured_apart(&c[1], repo_office()))
 }
 
 /// `element`, its positions erased ([`unplaced`]), without its spans' anchors and spreads (the
@@ -642,7 +643,7 @@ pub fn drawn_keys(deck: &Deck) -> Vec<BTreeSet<String>> {
     deck.slides()
         .iter()
         .map(|entry| {
-            let Ok(Some(slide)) = resolve_slide(deck, entry) else {
+            let Ok(Some(slide)) = resolve_slide(deck, repo_office(), entry) else {
                 return BTreeSet::new();
             };
             slide.elements.iter().filter(|e| holds(e)).map(unit_key).collect()

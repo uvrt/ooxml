@@ -26,3 +26,6 @@ ooxml-text.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+ooxml-fonts = { workspace = true, features = ["testing"] }

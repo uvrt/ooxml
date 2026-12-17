@@ -70,6 +70,7 @@ fn editor<'a>(
         caller,
         txn,
         made,
+        office: ooxml_fonts::testing::repo_office(),
     }
 }
 
@@ -237,6 +238,7 @@ fn prepared(stored: &Stored<DeckDoc>, models: &DeckReads, edit: &dyn DeckEdit) -
     let commit = Commit {
         edit,
         decks: models,
+        office: ooxml_fonts::testing::repo_office(),
         preview: false,
     };
     assert!(commit.prepare(&mut tx).is_ok(), "prepared");

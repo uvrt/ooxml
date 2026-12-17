@@ -145,12 +145,12 @@ impl DeckEdit for Follow<'_> {
         // the sample and the copies found again by id on the version this prepare runs on,
         // before any id is drawn: one another writer took out is refused with nothing drawn
         let sample = slide_again(sample_deck, self.sample, "sample")?;
-        let sample_shapes = top_elements(sample_deck, &sample.part)?;
+        let sample_shapes = top_elements(sample_deck, working.office(), &sample.part)?;
         let layouts = SameLayout::new(sample_deck, sample, self.other.is_none(), &deck);
         let mut copies = Vec::new();
         for id in &self.copies {
             let entry = slide_again(&deck, *id, "copies")?.clone();
-            let shapes = top_elements(&deck, &entry.part)?;
+            let shapes = top_elements(&deck, working.office(), &entry.part)?;
             let loose = identities(&shapes.iter().map(|(s, _)| s.clone()).collect::<Vec<_>>(), true);
             copies.push((entry, shapes, loose));
         }

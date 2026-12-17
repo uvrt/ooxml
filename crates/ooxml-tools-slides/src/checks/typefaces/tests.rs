@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use super::*;
+use ooxml_fonts::testing::repo_office;
 use ooxml_opc::{Limits, Package};
 use serde_json::json;
 use std::sync::Arc;
@@ -68,7 +69,7 @@ fn table(id: u32, cells: [&str; 2], style: Option<&str>) -> String {
 /// The first slide's `non_theme_fonts` as a check lists them.
 fn listed(deck: &Deck) -> Value {
     let entry = &deck.slides()[0];
-    Value::from(typefaces_json(&slide_typefaces(deck, entry), PER_SLIDE).0)
+    Value::from(typefaces_json(&slide_typefaces(deck, repo_office(), entry), PER_SLIDE).0)
 }
 
 #[test]

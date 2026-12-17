@@ -25,7 +25,7 @@ pub fn main(args: Vec<String>) {
             _ => None,
         })
         .collect();
-    let options = Options::default();
+    let options = Options::new(ooxml_fonts::testing::repo_office_tables());
     let mut best = f64::INFINITY;
     let mut bytes = 0usize;
     for _ in 0..rounds {

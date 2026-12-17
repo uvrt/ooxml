@@ -29,6 +29,7 @@ use ooxml_drawingml::read::text::paragraph_text;
 use ooxml_drawingml::text_edit::replace_body_text;
 use ooxml_drawingml::text_edit::resegment;
 use ooxml_drawingml::text_format::{cell_body, format_run, paragraph_places, run_places, RunFormat, SymbolFace};
+use ooxml_fonts::OfficeTables;
 use ooxml_slides::new_parts::{default_language, notes};
 use ooxml_slides::reshape::with_shape;
 use ooxml_slides::{Deck, PartKind, ShapeId, Sheet};
@@ -130,7 +131,7 @@ pub(crate) fn waiting_form(tool: &str, form: &str) -> ToolError {
 /// An item checked, as 0.1 checks it before resolving its target (`one_text`).
 fn item(call: &DeckCall<'_>, given: &SetTextItem, index: usize, warnings: &mut Vec<String>) -> Result<Item, ToolError> {
     let field = &format!("items[{index}]");
-    let (text, paragraphs) = given_text(given, field, warnings)?;
+    let (text, paragraphs) = given_text(given, call.office, field, warnings)?;
     let target = given.target.clone();
     let (head, steps) = target
         .split_once('/')
@@ -290,10 +291,17 @@ fn whole_text_only(call: &DeckCall<'_>, index: usize, target: &str, holder: &str
 /// The item's `text` and `paragraphs` as they are written ([`one_text`]); neither is refused.
 fn given_text(
     given: &SetTextItem,
+    office: &Arc<OfficeTables>,
     field: &str,
     warnings: &mut Vec<String>,
 ) -> Result<(Option<String>, Option<Vec<Paragraph>>), ToolError> {
-    let (text, paragraphs) = one_text(given.text.as_deref(), given.paragraphs.as_deref(), field, warnings)?;
+    let (text, paragraphs) = one_text(
+        given.text.as_deref(),
+        office,
+        given.paragraphs.as_deref(),
+        field,
+        warnings,
+    )?;
     if text.is_none() && paragraphs.is_none() {
         return Err(ToolError::refusal(
             Refusal::InvalidArguments,
@@ -310,6 +318,7 @@ fn given_text(
 /// things are refused (0.1's `given_text` and `one_text`).
 pub(crate) fn one_text(
     text: Option<&str>,
+    office: &Arc<OfficeTables>,
     paragraphs: Option<&[Paragraph]>,
     field: &str,
     warnings: &mut Vec<String>,
@@ -317,7 +326,7 @@ pub(crate) fn one_text(
     let mut text = text.map(str::to_owned);
     let mut paragraphs = paragraphs.map(<[Paragraph]>::to_vec);
     if let Some(given) = paragraphs.as_mut() {
-        symbol::symbol_runs(given, field, warnings)?;
+        symbol::symbol_runs(given, office, field, warnings)?;
     }
     // an empty one beside the other says nothing (0.1's `given_text`)
     if text.is_some() && paragraphs.is_some() {

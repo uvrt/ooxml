@@ -10,16 +10,22 @@ use std::sync::Arc;
 fuzz_target!(|data: &[u8]| {
     let mut limits = Limits::default();
     limits.zip.max_total_size = 1 << 24;
-    let Ok(source) = Package::open(Arc::from(data), &limits) else { return };
+    let Ok(source) = Package::open(Arc::from(data), &limits) else {
+        return;
+    };
     let rules = Rules {
         refused: &|r| r.rel_type.ends_with("/slide"),
         shared_by_bytes: &|p| p.starts_with("ppt/media/"),
     };
-    let Ok(mut importer) = Importer::new(&source, rules) else { return };
+    let Ok(mut importer) = Importer::new(&source, rules) else {
+        return;
+    };
     // the source as its own target: every name taken, so each copy gets a new one
     let mut target = source.clone();
     for name in source.part_names() {
-        let Ok((out, copy)) = importer.part(&target, &name) else { continue };
+        let Ok((out, copy)) = importer.part(&target, &name) else {
+            continue;
+        };
         assert!(out.has_part(&copy), "{copy}");
         if importer.content_type(&name).is_some_and(|t| t.ends_with("xml")) {
             assert!(out.tree(&copy).is_ok(), "{copy}");

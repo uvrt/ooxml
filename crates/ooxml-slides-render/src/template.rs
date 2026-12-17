@@ -53,10 +53,11 @@ pub fn render_template(
     fonts: &SlideFonts,
     options: &RenderOptions,
 ) -> Result<Option<SlideSvg>, SlidesError> {
-    let Some(resolved) = resolve_template(deck, template)? else {
+    let office = &fonts.measure.office;
+    let Some(resolved) = resolve_template(deck, office, template)? else {
         return Ok(None);
     };
-    let mut fitting = Fitting::template(deck, &resolved, options.now, &fonts.measure);
+    let mut fitting = Fitting::template(deck, &resolved, options.now, &fonts.measure, office);
     fitting.language = options.language.as_deref();
     let parts = SheetParts::of_template(&resolved);
     let mut lowered = lower_sheet(deck, parts, template.key.clone(), &resolved.view, &fitting)?;

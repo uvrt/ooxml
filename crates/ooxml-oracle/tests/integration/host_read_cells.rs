@@ -7,6 +7,7 @@
 
 use ooxml_base::context::{FaceData, FaceRequest, Timestamp};
 use ooxml_base::{BaseError, CacheBudget, Cancel, Clock, Context, FontSource, Limits, Locale, PartStore};
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_host::{CallAs, HostBuilder, HostSession, HostSettings};
 use ooxml_session::{DocKind, SessionConfig};
 use ooxml_session_sheets::SheetsFormat;
@@ -59,7 +60,7 @@ impl Cancel for Never {
 fn session() -> HostSession {
     let host = Arc::new(
         HostBuilder::new(HostSettings::default())
-            .workbook(SheetsFormat::default())
+            .workbook(SheetsFormat::new(repo_office_tables()))
             .build(),
     );
     let context = Context {

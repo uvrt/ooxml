@@ -4,6 +4,7 @@
 //! is what Excel for Mac 16.106 wrote for the same filters (excel/observations/filter-excel.json).
 
 use crate::common::{call, session};
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_session::{DocId, DocKind, Format, NewDocument, Session};
 use ooxml_session_sheets::SheetsFormat;
 use ooxml_tools::TryCall;
@@ -27,7 +28,9 @@ fn register(s: &Session) -> (DocId, String) {
         locale: None,
         retry: &retry,
     };
-    let bytes = SheetsFormat::default().new_document(&new, &s.open_env()).unwrap();
+    let bytes = SheetsFormat::new(repo_office_tables())
+        .new_document(&new, &s.open_env())
+        .unwrap();
     let id = s.open(Arc::from(bytes), DocKind::Xlsx, "register.xlsx").unwrap();
     let d = id.to_string();
     let rows = [

@@ -6,11 +6,13 @@
 //! Must not: match (`ooxml_slides::matching`) or change the deck.
 
 use crate::read::sheet::{Frame, Shape, Sheet};
+use ooxml_fonts::OfficeTables;
 use ooxml_slides::matching::SlideShape;
 use ooxml_slides::Deck;
 use ooxml_slides_layout::SheetContext;
 use ooxml_tools::ToolError;
 use ooxml_xml::Element;
+use std::sync::Arc;
 
 const WHERE: &str = "tools-slides:like_shapes";
 
@@ -18,16 +20,23 @@ const WHERE: &str = "tools-slides:like_shapes";
 ///
 /// # Errors
 /// An internal error for a part the deck cannot read.
-pub(crate) fn top_shapes(deck: &Deck, part: &str) -> Result<Vec<SlideShape>, ToolError> {
-    Ok(top_elements(deck, part)?.into_iter().map(|(shape, _)| shape).collect())
+pub(crate) fn top_shapes(deck: &Deck, office: &Arc<OfficeTables>, part: &str) -> Result<Vec<SlideShape>, ToolError> {
+    Ok(top_elements(deck, office, part)?
+        .into_iter()
+        .map(|(shape, _)| shape)
+        .collect())
 }
 
 /// [`top_shapes`], each with its element.
 ///
 /// # Errors
 /// An internal error for a part the deck cannot read.
-pub(crate) fn top_elements(deck: &Deck, part: &str) -> Result<Vec<(SlideShape, Element)>, ToolError> {
-    each_top_shape(deck, part, |shape, read, _| (read, shape.element.clone()))
+pub(crate) fn top_elements(
+    deck: &Deck,
+    office: &Arc<OfficeTables>,
+    part: &str,
+) -> Result<Vec<(SlideShape, Element)>, ToolError> {
+    each_top_shape(deck, office, part, |shape, read, _| (read, shape.element.clone()))
 }
 
 /// `each` of the top-level shapes of `part`, back to front: the sheet's shape, as matching
@@ -37,12 +46,13 @@ pub(crate) fn top_elements(deck: &Deck, part: &str) -> Result<Vec<(SlideShape, E
 /// An internal error for a part the deck cannot read.
 pub(crate) fn each_top_shape<T>(
     deck: &Deck,
+    office: &Arc<OfficeTables>,
     part: &str,
     mut each: impl FnMut(&Shape<'_>, SlideShape, Option<&SheetContext<'_>>) -> T,
 ) -> Result<Vec<T>, ToolError> {
     let internal = |e: ooxml_slides::SlidesError| ToolError::internal(e.to_string(), WHERE);
     let sheet = Sheet::of(deck, part).map_err(internal)?;
-    let context = SheetContext::new(deck, part).map_err(internal)?;
+    let context = SheetContext::new(deck, office, part).map_err(internal)?;
     Ok(sheet
         .members()
         .into_iter()

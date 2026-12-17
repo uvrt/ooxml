@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use super::*;
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_opc::{Limits, Package};
 use ooxml_slides::SeenIds;
 use ooxml_tools::ToolArgs;
@@ -33,7 +34,7 @@ fn run(arguments: Value) -> Result<(Vec<String>, String), ToolError> {
     let package = package();
     let deck = Deck::read(package.clone()).unwrap();
     let (args, _) = AddConnector::accept(arguments, Some("pptx")).unwrap();
-    let mut working = Working::new(deck, SeenIds::opened(package.clone()));
+    let mut working = Working::new(deck, SeenIds::opened(package.clone()), repo_office_tables());
     let out = AddConnectorEdit { args: &args }.prepare(&mut working)?;
     let created: Vec<String> = serde_json::from_value(out["created"].clone()).unwrap();
     let Some(first) = created.first() else {

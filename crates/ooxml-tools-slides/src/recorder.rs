@@ -44,7 +44,11 @@ impl Recorder {
 impl DeckEditor for Recorder {
     fn run(&self, edit: &dyn DeckEdit) -> Result<Edited, ToolError> {
         let deck = Deck::read(self.package.clone()).map_err(|e| ToolError::internal(e.to_string(), "recorder"))?;
-        let mut working = Working::new(deck, SeenIds::opened(self.package.clone()));
+        let mut working = Working::new(
+            deck,
+            SeenIds::opened(self.package.clone()),
+            ooxml_fonts::testing::repo_office_tables(),
+        );
         let out = match edit.prepare(&mut working) {
             Ok(out) => out,
             Err(error) => {
@@ -78,7 +82,11 @@ impl DeckEditor for Recorder {
 
     fn preview(&self, edit: &dyn DeckEdit) -> Result<serde_json::Value, ToolError> {
         let deck = Deck::read(self.package.clone()).map_err(|e| ToolError::internal(e.to_string(), "recorder"))?;
-        let mut working = Working::new(deck, SeenIds::opened(self.package.clone()));
+        let mut working = Working::new(
+            deck,
+            SeenIds::opened(self.package.clone()),
+            ooxml_fonts::testing::repo_office_tables(),
+        );
         edit.prepare(&mut working)
     }
 }

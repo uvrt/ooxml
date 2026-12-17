@@ -6,6 +6,7 @@
 //! This is also the check that `ooxml-slides/data/blank` still makes 0.1's deck.
 
 use crate::common::{call, session};
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_opc::{Limits, Package};
 use ooxml_session::{DocId, DocKind, Format, NewDocument, Session};
 use ooxml_session_slides::SlidesFormat;
@@ -61,7 +62,7 @@ fn new_document(s: &Session, arguments: &Value, case: &Value) -> Result<(DocId, 
         locale: locale.as_ref(),
         retry: &retry,
     };
-    let bytes = SlidesFormat::default()
+    let bytes = SlidesFormat::new(repo_office_tables())
         .new_document(&made, &s.open_env())
         .map_err(|e| e.to_json())?;
     let name = text("name").unwrap_or("new.pptx");

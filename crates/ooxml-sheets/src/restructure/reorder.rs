@@ -12,6 +12,7 @@ use super::{restructure, Line, Lines, Move, Restructured};
 use crate::manage::Refused;
 use crate::policy::Allowed;
 use crate::{SheetsError, Workbook};
+use ooxml_fonts::OfficeTables;
 
 /// What a new order did: the moves it took, and the last move's [`Restructured`] with the
 /// counts of every move summed (`formulas`: rewrites, a formula moved twice counted twice;
@@ -37,6 +38,7 @@ pub fn reorder(
     axis: Line,
     order: &[u32],
     allowed: Option<&Allowed>,
+    office: &OfficeTables,
 ) -> Result<Option<Reordered>, Refused> {
     let moves = moves(axis, order).ok_or_else(|| {
         let entry = book.sheets().get(which);
@@ -58,10 +60,10 @@ pub fn reorder(
     for m in &moves {
         let lines = Lines::moving(axis, m.first, m.last, m.before);
         let step = match &current {
-            None => restructure(book, which, lines, allowed)?,
+            None => restructure(book, which, lines, allowed, office)?,
             Some(done) => {
                 let next = Workbook::from_package(done.package.clone())?;
-                restructure(&next, which, lines, allowed)?
+                restructure(&next, which, lines, allowed, office)?
             }
         };
         formulas += step.formulas;

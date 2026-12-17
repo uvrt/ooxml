@@ -95,6 +95,7 @@ fn check(book: &Arc<Workbook>, arguments: Value, limits: &Limits) -> Result<Done
         others: &[],
         editor: None,
         opened: None,
+        office: ooxml_fonts::testing::repo_office(),
     };
     xlsx_validate_data(&args, &call, &Never)
 }

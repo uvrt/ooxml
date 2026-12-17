@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 
 use super::*;
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_opc::{Limits, Package};
 
 const DECK: &[u8] = include_bytes!("../../../ooxml-slides/tests/fixtures/authoring-integration.pptx");
@@ -9,7 +10,7 @@ const SLIDE: &str = "ppt/slides/slide1.xml";
 fn working() -> Working {
     let package = Package::open(Arc::from(DECK), &Limits::default()).unwrap();
     let deck = Deck::read(package.clone()).unwrap();
-    Working::new(deck, SeenIds::opened(package))
+    Working::new(deck, SeenIds::opened(package), repo_office_tables())
 }
 
 fn stamp_of(tree: &Tree, local: &str) -> Option<String> {
@@ -142,7 +143,7 @@ fn a_part_written_as_bytes_is_read_within_the_packages_limits() {
     limits.xml.max_depth = 8;
     let package = Package::open(Arc::from(DECK), &limits).unwrap();
     let deck = Deck::read(package.clone()).unwrap();
-    let mut working = Working::new(deck, SeenIds::opened(package));
+    let mut working = Working::new(deck, SeenIds::opened(package), repo_office_tables());
     let part = "ppt/notesSlides/notesSlide9.xml";
     working.put_bytes(part, Arc::from(b"<a><b><c/></b></a>".as_slice()));
     assert_eq!(working.tree(part).unwrap().root().child_elements().count(), 1);

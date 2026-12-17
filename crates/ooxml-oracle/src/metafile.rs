@@ -10,6 +10,7 @@
 
 use flate2::read::ZlibDecoder;
 use ooxml_base::{Digest, DigestKey};
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_metafile::{dib, draw, FontMapping, Options};
 use std::io::Read;
 
@@ -140,7 +141,7 @@ fn compare_metafile(
 ) -> Verdict {
     let options = Options {
         font_mapping: mapping.map_or_else(FontMapping::office_default, |m| FontMapping::new(m.iter().cloned())),
-        ..Options::default()
+        ..Options::new(repo_office_tables())
     };
     let drawing = draw(data, &options);
     let (drawing, meta) = match (drawing, meta) {

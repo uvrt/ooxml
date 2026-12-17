@@ -396,8 +396,15 @@ impl BookEdit for Edit<'_> {
                 .at("sheet")
             })?;
         if let Some(order) = &self.order {
-            let reordered = reorder(book, which, self.lines.axis, order, allowed(head, call)?.as_ref())
-                .map_err(|refused| refusal(call, refused))?;
+            let reordered = reorder(
+                book,
+                which,
+                self.lines.axis,
+                order,
+                allowed(head, call)?.as_ref(),
+                head.office,
+            )
+            .map_err(|refused| refusal(call, refused))?;
             let Some(reordered) = reordered else {
                 return Ok(Prepared {
                     out: Value::Object(Map::new()),
@@ -418,8 +425,14 @@ impl BookEdit for Edit<'_> {
             });
         }
         let dropped = dropped_merge_values(head, book.sheets().get(which), &self.lines)?;
-        let done = restructure(book, which, self.lines.clone(), allowed(head, call)?.as_ref())
-            .map_err(|refused| refusal(call, refused))?;
+        let done = restructure(
+            book,
+            which,
+            self.lines.clone(),
+            allowed(head, call)?.as_ref(),
+            head.office,
+        )
+        .map_err(|refused| refusal(call, refused))?;
         let mut out = reply(call, head, &self.target, &done);
         if let (false, Some(map)) = (dropped.is_empty(), out.as_object_mut()) {
             listed_dropped(map, dropped, call.limits.list_items);

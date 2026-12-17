@@ -86,7 +86,7 @@ pub fn read_slides(args: &ReadSlides, call: &DeckCall<'_>, _: &dyn Cancel) -> Re
             Target::Template(_) => None,
         })
         .collect();
-    let text = outline(deck, &entries).map_err(read_error)?;
+    let text = outline(deck, call.office, &entries).map_err(read_error)?;
     let first = TryCall {
         tool: "ppt_read_slides".into(),
         arguments: match json!({"doc": args.doc, "detail": "outline"}) {
@@ -121,7 +121,7 @@ fn compact(
 ) -> Result<Done<Value>, ToolError> {
     let deck = call.deck;
     let sheets = listed(deck, chosen)?;
-    let rows = compact::rows(deck, &sheets, templates).map_err(read_error)?;
+    let rows = compact::rows(deck, call.office, &sheets, templates).map_err(read_error)?;
     let first = TryCall {
         tool: "ppt_read_slides".into(),
         arguments: match json!({"doc": args.doc, "detail": "compact"}) {
@@ -303,7 +303,7 @@ fn svg(args: &ReadSlides, call: &DeckCall<'_>, chosen: &[Target]) -> Result<Done
 /// (`256.4`; a layout's and master's own shapes `lay:`/`mst:` and their `cNvPr@id`, as 0.1
 /// left them).
 fn agent_view(deck: &Deck, entry: &SlideEntry, measuring: &Measuring<'_>) -> Result<String, String> {
-    let slide = resolve_slide(deck, entry)
+    let slide = resolve_slide(deck, measuring.office, entry)
         .map_err(|e| e.to_string())?
         .ok_or("its part reads as nothing")?;
     let index = deck.shape_index(&entry.part).map_err(|e| e.to_string())?;

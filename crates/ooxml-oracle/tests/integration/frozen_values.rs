@@ -9,6 +9,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_oracle::host_replay::{Outcome, Replayer, Waits};
 use ooxml_session::Format;
 use ooxml_session_slides::SlidesFormat;
@@ -35,7 +36,7 @@ fn every_frozen_answer_of_a_value_from_a_source_is_the_rust_hosts() {
 #[test]
 fn every_frozen_answer_of_a_decks_table_from_a_source_is_the_rust_hosts() {
     let values = root().join("crates/ooxml-oracle/frozen/pptx-agent/values");
-    let deck: Arc<dyn Format> = Arc::new(SlidesFormat::default());
+    let deck: Arc<dyn Format> = Arc::new(SlidesFormat::new(repo_office_tables()));
     let replayer = Replayer::new(root()).unwrap().for_package(values.clone(), vec![deck]);
     let counted = replay(&values.join("values.jsonl"), "frozen-pptx-values.json", |case| {
         replayer.frozen_of("frozen/pptx-agent/values", case)

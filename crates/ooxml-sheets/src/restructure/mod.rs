@@ -42,6 +42,7 @@ use crate::policy::Allowed;
 use crate::widths::{default_face, digit_width};
 use crate::write::calc::{drop_calc_chain, request_full_calculation};
 use crate::{SheetsError, Workbook};
+use ooxml_fonts::OfficeTables;
 use ooxml_opc::Package;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::Element;
@@ -139,6 +140,7 @@ pub fn restructure(
     which: usize,
     mut lines: Lines,
     allowed: Option<&Allowed>,
+    office: &OfficeTables,
 ) -> Result<Restructured, Refused> {
     let entry = book.sheets().get(which).ok_or(SheetsError::NotAWorkbook)?;
     let Some(part) = entry.part.clone().filter(|_| entry.holds_cells()) else {
@@ -189,7 +191,7 @@ pub fn restructure(
     sheet::places(&mut owned, &ctx, &mut tally);
     let mut out = package.with_tree(&part, tree.with_root(Arc::new(owned.close())))?;
     out = tables.write(out, &part, &ctx, &mut tally)?;
-    out = objects::rewrite(out, &part, &ctx, &mut tally, tree.root(), digit(book)?)?;
+    out = objects::rewrite(out, &part, &ctx, &mut tally, tree.root(), digit(book, office)?)?;
     let filter_gone = tally.removed.contains_key("autofilter");
     let own = Own {
         part: &part,
@@ -377,8 +379,8 @@ fn check(root: &Element, lines: &Lines, entry: &SheetEntry) -> Result<(), Refuse
     Ok(())
 }
 
-/// The widest digit of the workbook's default font, in points.
-fn digit(book: &Workbook) -> Result<u32, SheetsError> {
+/// The widest digit of the workbook's default font, in points (`office`'s tables).
+fn digit(book: &Workbook, office: &OfficeTables) -> Result<u32, SheetsError> {
     let package = book.package();
     let styles = package
         .relationships(book.part())?
@@ -389,7 +391,7 @@ fn digit(book: &Workbook) -> Result<u32, SheetsError> {
         Some(part) if package.has_part(&part) => package.tree(&part)?.map(|t| Arc::clone(t.root())),
         _ => None,
     };
-    Ok(digit_width(&default_face(root.as_deref())))
+    Ok(digit_width(office, &default_face(root.as_deref())))
 }
 
 /// The styles relationship.

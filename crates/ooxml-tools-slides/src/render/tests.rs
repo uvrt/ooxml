@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use super::*;
+use ooxml_fonts::testing::repo_office;
 use ooxml_opc::{Limits, Package};
 use ooxml_render::width::{render_width, FALLBACK_CAP_RATIO};
 use ooxml_tools::{BudgetSpan, ToolArgs};
@@ -131,7 +132,7 @@ fn a_slide_is_drawn_as_wide_as_its_smallest_text_needs() {
     let reply = render_with(&deck, json!({"doc": "d1", "slides": [1]}), Some(&drawing));
     assert_eq!(reply["summary"], "Rendered slide(s) 1; check: no issues");
     assert!(reply["data"].get("check").is_none(), "{reply}");
-    let ratio = ooxml_fonts::cap_ratio("Calibri").unwrap();
+    let ratio = repo_office().cap_ratio("Calibri").unwrap();
     let want = render_width(page_pt(&deck), Some((12.0, ratio)), None);
     assert!(want > 768 && want < 1280, "{want}");
     assert_eq!(drawing.drawn.lock().unwrap()[0].1, want);
@@ -354,11 +355,11 @@ fn layouts_and_masters_are_drawn_as_their_template_views() {
     assert!(again["data"].get("check").is_none());
     // no width: the smallest text's rule, as a slide's
     render_with(&deck, json!({"doc": "d1", "slides": ["M0"]}), Some(&drawing));
-    let view = resolve_template(&deck, &master).unwrap().unwrap().view;
+    let view = resolve_template(&deck, repo_office(), &master).unwrap().unwrap().view;
     let (size, face) = smallest_drawn(&view).unwrap();
     let ratio = face
         .as_deref()
-        .and_then(ooxml_fonts::cap_ratio)
+        .and_then(|face| repo_office().cap_ratio(face))
         .unwrap_or(FALLBACK_CAP_RATIO);
     let wanted = render_width(page_pt(&deck), Some((size, ratio)), None);
     assert_eq!(

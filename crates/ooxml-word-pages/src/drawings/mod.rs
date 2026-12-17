@@ -146,8 +146,9 @@ impl WordDrawings {
     /// What drawing `slot`'s graphic, its paths `paths`, makes, its resources added to `defs`.
     fn drawn(&self, slot: &DrawingSlot, paths: &SlotPaths, defs: &mut PageDefs) -> Drawn {
         let colours = self.colours();
-        let measurer = ooxml_render::table_measurer(&ooxml_render::WORD);
-        let mut painter = Painter::new(ooxml_render::WORD, &measurer);
+        let office = self.pictures.office();
+        let measurer = ooxml_render::table_measurer(&ooxml_render::WORD, Arc::clone(office));
+        let mut painter = Painter::new(ooxml_render::WORD, &measurer, Arc::clone(office));
         painter.dpi = shapes::DPI;
         painter.scope_ids(defs.scope());
         painter.resume_ids(defs.ids);
@@ -292,7 +293,13 @@ impl Drawings for WordDrawings {
         colour: Option<&str>,
         defs: &mut PageDefs,
     ) -> Option<String> {
-        Some(text_effects::paint(&self.colours(), effects, (bounds, colour), defs))
+        Some(text_effects::paint(
+            &self.colours(),
+            effects,
+            (bounds, colour),
+            defs,
+            self.pictures.office(),
+        ))
     }
 }
 

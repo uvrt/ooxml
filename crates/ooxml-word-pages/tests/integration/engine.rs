@@ -9,6 +9,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use ooxml_derive::CacheBudget;
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_fonts::{Folder, Location, WordFontOptions};
 use ooxml_word_model::docx::Docx;
 use ooxml_word_model::ids::{
@@ -158,7 +159,12 @@ fn engine_with(budgets: EngineBudgets, fallbacks: bool) -> PageEngine {
         recorded_faces: false,
         fallbacks,
     };
-    let setup = Arc::new(FontSetup::new(Arc::new(DiskFonts), &[folder], options));
+    let setup = Arc::new(FontSetup::new(
+        Arc::new(DiskFonts),
+        &[folder],
+        options,
+        repo_office_tables(),
+    ));
     PageEngine::new(setup, EngineOptions::default(), budgets)
 }
 

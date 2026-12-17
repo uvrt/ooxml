@@ -77,7 +77,7 @@ pub fn save_document(args: &SaveDocument, call: &DeckCall<'_>, cancel: &dyn Canc
     let bytes = match args.format {
         SaveFormat::Outline => {
             let slides: Vec<_> = deck.slides().iter().collect();
-            outline(deck, &slides).map_err(read_error)?.into_bytes()
+            outline(deck, call.office, &slides).map_err(read_error)?.into_bytes()
         }
         _ => {
             let opened = call.opened.unwrap_or(call.deck);

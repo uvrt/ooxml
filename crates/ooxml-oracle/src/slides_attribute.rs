@@ -27,6 +27,7 @@
 use crate::slides_model::{compare_deck as compare_models, deck_json as model_json, Known};
 use crate::slides_svg::{drawn_keys, fingerprinted, same_unit, units, SvgKnown};
 use crate::slides_text::{compare_deck as compare_texts, deck_json_with, deck_measure, CLOCK};
+use ooxml_fonts::testing::repo_office;
 use ooxml_render::{BoldWithoutCut, MissingFace, NamedCuts, TableMeasurer};
 use ooxml_slides::Deck;
 use ooxml_slides_render::{render_slide, RenderOptions, SlideFonts};
@@ -198,7 +199,7 @@ fn attribute_texts(deck: &Deck, py: &J, known: &[Known], orphans: &BTreeSet<Stri
 pub fn attribute_drawn(deck: &Deck, python: &[String], painting: &[SvgKnown], out: &mut Attributed) {
     let tables = drawn_keys(deck);
     let python: Vec<_> = python.iter().map(|svg| units(svg).unwrap_or_default()).collect();
-    let base = SlideFonts::of_deck(deck);
+    let base = SlideFonts::of_deck(deck, repo_office());
     let drawn = |fonts: &SlideFonts| -> Vec<crate::slides_svg::Units> {
         deck.slides()
             .iter()

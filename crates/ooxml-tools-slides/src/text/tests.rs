@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use super::*;
+use ooxml_fonts::testing::{repo_office, repo_office_tables};
 use ooxml_opc::{Limits, Package};
 use ooxml_slides::SeenIds;
 use ooxml_tools::ToolArgs;
@@ -40,11 +41,11 @@ fn given(target: &str, text: Option<&str>) -> SetTextItem {
 
 fn run(items: &[Item], fits: bool) -> (Value, Vec<(String, ooxml_xml::Tree)>) {
     let deck = deck();
-    let mut working = Working::new(deck, SeenIds::opened(package()));
+    let mut working = Working::new(deck, SeenIds::opened(package()), repo_office_tables());
     let edit = SetTextEdit {
         items,
         fits,
-        measuring: crate::checks::Measuring::at(ooxml_slides_layout::fields::Clock::from_unix(0)),
+        measuring: crate::checks::Measuring::at(ooxml_slides_layout::fields::Clock::from_unix(0), repo_office()),
         language: "en-US",
     };
     let out = edit.prepare(&mut working).unwrap();
@@ -74,7 +75,7 @@ fn table_deck() -> (Deck, Package) {
 #[test]
 fn a_cell_is_written_keeping_its_formatting_and_the_table_stamped() {
     let (deck, package) = table_deck();
-    let mut working = Working::new(deck, SeenIds::opened(package));
+    let mut working = Working::new(deck, SeenIds::opened(package), repo_office_tables());
     let item = Item {
         field: "items[0]".into(),
         shape: "257.c8060F849-39B1-F422-EA22-77B9CEA0B107".into(),
@@ -87,7 +88,7 @@ fn a_cell_is_written_keeping_its_formatting_and_the_table_stamped() {
     let edit = SetTextEdit {
         items: std::slice::from_ref(&item),
         fits: true,
-        measuring: crate::checks::Measuring::at(ooxml_slides_layout::fields::Clock::from_unix(0)),
+        measuring: crate::checks::Measuring::at(ooxml_slides_layout::fields::Clock::from_unix(0), repo_office()),
         language: "en-US",
     };
     // a cell gets no fit of its own (0.1's `_fit_of` fits shapes only)
@@ -307,11 +308,15 @@ fn notes_item(text: &str) -> Item {
 }
 
 fn run_on(package: &Package, items: &[Item]) -> (Value, crate::edit::Writes) {
-    let mut working = Working::new(Deck::read(package.clone()).unwrap(), SeenIds::opened(package.clone()));
+    let mut working = Working::new(
+        Deck::read(package.clone()).unwrap(),
+        SeenIds::opened(package.clone()),
+        repo_office_tables(),
+    );
     let edit = SetTextEdit {
         items,
         fits: true,
-        measuring: crate::checks::Measuring::at(ooxml_slides_layout::fields::Clock::from_unix(0)),
+        measuring: crate::checks::Measuring::at(ooxml_slides_layout::fields::Clock::from_unix(0), repo_office()),
         language: "en-US",
     };
     let out = edit.prepare(&mut working).unwrap();

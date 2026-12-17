@@ -5,6 +5,7 @@
 //! `CARGO_TARGET_TMPDIR` as `r61-*.xlsx` for Excel to open (the oracle's resave).
 
 use crate::common::{call, session};
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_session::{DocId, DocKind, Format, NewDocument, Session};
 use ooxml_session_sheets::SheetsFormat;
 use ooxml_tools::TryCall;
@@ -27,7 +28,9 @@ fn book(s: &Session, cells: Value) -> (DocId, String) {
         locale: None,
         retry: &retry,
     };
-    let bytes = SheetsFormat::default().new_document(&new, &s.open_env()).unwrap();
+    let bytes = SheetsFormat::new(repo_office_tables())
+        .new_document(&new, &s.open_env())
+        .unwrap();
     let id = s.open(Arc::from(bytes), DocKind::Xlsx, "book.xlsx").unwrap();
     let d = id.to_string();
     let done = call(s, "xlsx_set_cells", json!({"doc": d, "cells": cells}));

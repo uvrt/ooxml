@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use super::*;
+use ooxml_fonts::testing::repo_office;
 use ooxml_opc::{Limits, Package};
 use ooxml_slides::Deck;
 use ooxml_tools::ToolArgs;
@@ -92,7 +93,7 @@ fn an_outline_is_every_slide_as_ppt_read_slides_reads_it() {
     let (reply, file) = save(&deck, json!({"doc": "d1", "name": "out.md", "format": "outline"}));
     let text = String::from_utf8(file.unwrap().bytes).unwrap();
     let slides: Vec<_> = deck.slides().iter().collect();
-    assert_eq!(text, outline(&deck, &slides).unwrap());
+    assert_eq!(text, outline(&deck, repo_office(), &slides).unwrap());
     assert!(text.starts_with("<!-- s:"), "{text}");
     assert!(reply["summary"]
         .as_str()

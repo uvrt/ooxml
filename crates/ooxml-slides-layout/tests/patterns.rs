@@ -6,6 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use ooxml_drawingml::resolve::Resolved;
+use ooxml_fonts::testing::repo_office;
 use ooxml_opc::{Limits, Package};
 use ooxml_slides::Deck;
 use ooxml_slides_layout::{resolve_slide, Kind};
@@ -26,7 +27,7 @@ fn fill_of(fill: &str) -> Resolved {
     let package = package.with_bytes("ppt/slides/slide1.xml", Arc::from(slide(fill).into_bytes()));
     let deck = Deck::read(package).unwrap();
     let entry = deck.slides().first().unwrap();
-    let resolved = resolve_slide(&deck, entry).unwrap().unwrap();
+    let resolved = resolve_slide(&deck, repo_office(), entry).unwrap().unwrap();
     let element = resolved
         .elements
         .iter()

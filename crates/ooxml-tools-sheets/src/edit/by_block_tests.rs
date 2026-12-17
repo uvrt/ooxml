@@ -135,6 +135,7 @@ impl BookEditor for Direct<'_> {
             sources: &sources,
             package: self.book.package(),
             version: 0,
+            office: ooxml_fonts::testing::repo_office(),
         };
         let prepared = edit.prepare(&head)?;
         let changed = prepared.package.is_some();
@@ -188,6 +189,7 @@ fn called(doc: &Doc, tool: &str, arguments: &Value, by_block: bool) -> (Value, O
         others: &[],
         editor: Some(&editor),
         opened: None,
+        office: ooxml_fonts::testing::repo_office(),
     };
     let reply = match tool {
         "xlsx_write_table" => {

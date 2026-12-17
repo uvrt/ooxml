@@ -4,6 +4,7 @@
 //! camera that turns the shape is not drawn.
 
 use ooxml_drawingml::drawable::{Colour, ThreeD};
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_render::bevel::render_bevel;
 use ooxml_render::measure::TableMeasurer;
 use ooxml_render::{Painter, POWERPOINT, WORD};
@@ -33,8 +34,8 @@ fn filter(painter: &mut Painter<'_>, t: &ThreeD) -> Option<String> {
 
 #[test]
 fn powerpoint_lights_a_front_bevel_per_user_unit() {
-    let measure = TableMeasurer::for_rules(&POWERPOINT);
-    let mut painter = Painter::new(POWERPOINT, &measure);
+    let measure = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
+    let mut painter = Painter::new(POWERPOINT, &measure, repo_office_tables());
     let drawn = filter(&mut painter, &three_d("orthographicFront", true)).unwrap();
     for part in [
         "FeGaussianBlur",
@@ -47,18 +48,18 @@ fn powerpoint_lights_a_front_bevel_per_user_unit() {
         assert!(drawn.contains(part), "{part} in {drawn}");
     }
     // without a bevel the face is still lit, flat (bevel-front: a bevelB alone draws 138 for 128)
-    let mut painter = Painter::new(POWERPOINT, &measure);
+    let mut painter = Painter::new(POWERPOINT, &measure, repo_office_tables());
     let flat = filter(&mut painter, &three_d("orthographicFront", false)).unwrap();
     assert!(flat.contains("FeDiffuseLighting") && !flat.contains("FeGaussianBlur"));
     // a camera that turns the shape is not drawn here
-    let mut painter = Painter::new(POWERPOINT, &measure);
+    let mut painter = Painter::new(POWERPOINT, &measure, repo_office_tables());
     assert!(filter(&mut painter, &three_d("isometricOffAxis2Left", true)).is_none());
 }
 
 #[test]
 fn word_draws_a_shape_s_3d_flat() {
-    let measure = TableMeasurer::for_rules(&WORD);
-    let mut painter = Painter::new(WORD, &measure);
+    let measure = TableMeasurer::for_rules(&WORD, repo_office_tables());
+    let mut painter = Painter::new(WORD, &measure, repo_office_tables());
     assert!(filter(&mut painter, &three_d("orthographicFront", true)).is_none());
     assert!(painter.defs.is_empty());
 }

@@ -655,7 +655,7 @@ impl<'a> Builder<'a> {
         let mut total = 0.0;
         for (text, properties) in line {
             let (family, size, _) = self.rich_run(properties.as_ref(), font, None);
-            total += text_width(text, family.as_deref(), size, font.family_ea.as_deref());
+            total += text_width(&self.office, text, family.as_deref(), size, font.family_ea.as_deref());
         }
         total
     }
@@ -665,7 +665,7 @@ impl<'a> Builder<'a> {
         for (_, properties) in lines.iter().flatten() {
             let (family, size, _) = self.rich_run(properties.as_ref(), font, None);
             if size > best.size {
-                best = font_box(family.as_deref(), size);
+                best = font_box(&self.office, family.as_deref(), size);
             }
         }
         best

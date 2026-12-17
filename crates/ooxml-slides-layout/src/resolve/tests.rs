@@ -39,11 +39,15 @@ fn first_run(element: &Element) -> &crate::text::ResolvedRun {
 fn a_slide_member_by_address_is_the_member_the_slide_shows() {
     let deck = deck(NOTES_DECK, None);
     for entry in deck.slides() {
-        let slide = resolve_slide(&deck, entry).unwrap().unwrap();
+        let slide = resolve_slide(&deck, ooxml_fonts::testing::repo_office(), entry)
+            .unwrap()
+            .unwrap();
         let shown: Vec<&Element> = slide.elements.iter().filter(|e| e.layer == Layer::Slide).collect();
         assert!(!shown.is_empty());
         for element in shown {
-            let by_address = resolve_shape(&deck, &entry.part, &element.path).unwrap().unwrap();
+            let by_address = resolve_shape(&deck, ooxml_fonts::testing::repo_office(), &entry.part, &element.path)
+                .unwrap()
+                .unwrap();
             assert_eq!(&by_address, element, "{} {:?}", entry.part, element.path);
         }
     }
@@ -60,17 +64,33 @@ fn a_hidden_member_resolves_by_address_only() {
         )),
     );
     let entry = &deck.slides()[0];
-    let slide = resolve_slide(&deck, entry).unwrap().unwrap();
+    let slide = resolve_slide(&deck, ooxml_fonts::testing::repo_office(), entry)
+        .unwrap()
+        .unwrap();
     assert!(slide
         .elements
         .iter()
         .all(|e| e.info.name.as_deref() != Some("Contract shape")));
-    let hidden = resolve_shape(&deck, &entry.part, &[1]).unwrap().unwrap();
+    let hidden = resolve_shape(&deck, ooxml_fonts::testing::repo_office(), &entry.part, &[1])
+        .unwrap()
+        .unwrap();
     assert_eq!(hidden.info.name.as_deref(), Some("Contract shape"));
     assert!(hidden.info.hidden);
-    assert!(resolve_shape(&deck, &entry.part, &[1, 0]).unwrap().is_none());
-    assert!(resolve_shape(&deck, &entry.part, &[99]).unwrap().is_none());
-    assert!(resolve_shape(&deck, "ppt/presentation.xml", &[0]).unwrap().is_none());
+    assert!(
+        resolve_shape(&deck, ooxml_fonts::testing::repo_office(), &entry.part, &[1, 0])
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        resolve_shape(&deck, ooxml_fonts::testing::repo_office(), &entry.part, &[99])
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        resolve_shape(&deck, ooxml_fonts::testing::repo_office(), "ppt/presentation.xml", &[0])
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[test]
@@ -79,13 +99,17 @@ fn layout_and_master_placeholders_resolve_on_their_own_sheet() {
     let entry = &deck.slides()[0];
     let layout = entry.layout.as_deref().unwrap();
     let master = entry.master.as_deref().unwrap();
-    let on_layout = resolve_shape(&deck, layout, &[0]).unwrap().unwrap();
+    let on_layout = resolve_shape(&deck, ooxml_fonts::testing::repo_office(), layout, &[0])
+        .unwrap()
+        .unwrap();
     assert_eq!(on_layout.layer, Layer::Layout);
     assert!(on_layout.placeholder.is_some());
     // a layout placeholder inherits from its master's, never from a layout
     assert!(on_layout.chain.layout.is_none());
     assert!(on_layout.chain.master.is_some());
-    let on_master = resolve_shape(&deck, master, &[0]).unwrap().unwrap();
+    let on_master = resolve_shape(&deck, ooxml_fonts::testing::repo_office(), master, &[0])
+        .unwrap()
+        .unwrap();
     assert_eq!(on_master.layer, Layer::Master);
     // a master placeholder is the top of its chain, not matched with itself
     assert!(on_master.chain.master.is_none());
@@ -100,7 +124,9 @@ fn layout_and_master_placeholders_resolve_on_their_own_sheet() {
 fn a_notes_body_walks_the_notes_master_and_its_notes_style() {
     let deck = deck(NOTES_DECK, None);
     let notes = deck.slides().iter().find_map(|e| e.notes.clone()).unwrap();
-    let body = resolve_shape(&deck, &notes, &[1]).unwrap().unwrap();
+    let body = resolve_shape(&deck, ooxml_fonts::testing::repo_office(), &notes, &[1])
+        .unwrap()
+        .unwrap();
     assert_eq!(body.layer, Layer::Notes);
     assert_eq!(body.info.name.as_deref(), Some("Notes Placeholder 2"));
     let run = first_run(&body);
@@ -129,7 +155,9 @@ fn an_unmatched_placeholder_takes_its_text_from_the_master_placeholder_of_its_ty
         ],
     );
     let entry = &deck.slides()[0];
-    let subtitle = resolve_shape(&deck, &entry.part, &[1]).unwrap().unwrap();
+    let subtitle = resolve_shape(&deck, ooxml_fonts::testing::repo_office(), &entry.part, &[1])
+        .unwrap()
+        .unwrap();
     assert!(subtitle.chain.layout.is_none() && subtitle.chain.master.is_none());
     assert_eq!(subtitle.transform.extent_width, 0.0);
     let run = first_run(&subtitle);
@@ -142,7 +170,11 @@ fn a_placeholder_without_a_style_takes_its_layout_placeholder_s() {
     // measured: placeholder-style-inherited-2026-12-02 (observations/resolver-gaps-fills.json)
     let plain = deck(SAMPLE, None);
     let entry = &plain.slides()[0];
-    let fill = |deck: &Deck| match resolve_shape(deck, &entry.part, &[1]).unwrap().unwrap().kind {
+    let fill = |deck: &Deck| match resolve_shape(deck, ooxml_fonts::testing::repo_office(), &entry.part, &[1])
+        .unwrap()
+        .unwrap()
+        .kind
+    {
         Kind::Shape(look) => look.fill,
         _ => None,
     };
@@ -160,10 +192,15 @@ fn a_placeholder_without_a_style_takes_its_layout_placeholder_s() {
 
 #[test]
 fn a_fill_s_source_is_the_layer_that_states_it_or_the_style_it_references() {
-    let source = |deck: &Deck| match resolve_shape(deck, &deck.slides()[0].part, &[1]).unwrap().unwrap().kind {
-        Kind::Shape(look) => look.fill_source,
-        _ => None,
-    };
+    let source =
+        |deck: &Deck| match resolve_shape(deck, ooxml_fonts::testing::repo_office(), &deck.slides()[0].part, &[1])
+            .unwrap()
+            .unwrap()
+            .kind
+        {
+            Kind::Shape(look) => look.fill_source,
+            _ => None,
+        };
     assert_eq!(source(&deck(SAMPLE, None)), None);
     let layout = r#"<p:ph type="subTitle" idx="1"/></p:nvPr></p:nvSpPr><p:spPr>"#;
     let referenced = deck(
@@ -212,7 +249,9 @@ fn a_picture_filled_level_stands_where_a_colour_would() {
         )),
     );
     let entry = &deck.slides()[0];
-    let title = resolve_shape(&deck, &entry.part, &[0]).unwrap().unwrap();
+    let title = resolve_shape(&deck, ooxml_fonts::testing::repo_office(), &entry.part, &[0])
+        .unwrap()
+        .unwrap();
     let run = first_run(&title);
     assert_eq!(
         run.sources.other_fill,
@@ -229,7 +268,9 @@ fn a_picture_filled_level_stands_where_a_colour_would() {
 fn a_table_is_resolved_through_its_built_in_style() {
     // "Medium Style 2 - Accent 1" with a header row and banded rows; the header's own fill
     let deck = deck(FIXTURE, None);
-    let slide = resolve_slide(&deck, &deck.slides()[0]).unwrap().unwrap();
+    let slide = resolve_slide(&deck, ooxml_fonts::testing::repo_office(), &deck.slides()[0])
+        .unwrap()
+        .unwrap();
     let look = slide
         .elements
         .iter()
@@ -286,7 +327,9 @@ const SMARTART: &[u8] = include_bytes!("../../../ooxml-oracle/frozen/pptx2svg/de
 fn a_diagram_shows_its_cached_drawing_resolved_as_the_slide_s_shapes() {
     let deck = deck(SMARTART, None);
     let entry = &deck.slides()[0];
-    let slide = resolve_slide(&deck, entry).unwrap().unwrap();
+    let slide = resolve_slide(&deck, ooxml_fonts::testing::repo_office(), entry)
+        .unwrap()
+        .unwrap();
     let frame = slide
         .elements
         .iter()
@@ -319,7 +362,9 @@ fn a_diagram_shows_its_cached_drawing_resolved_as_the_slide_s_shapes() {
     );
     // a drawing that does not read leaves the frame as it was
     let broken = deck_with_rels(SMARTART);
-    let slide = resolve_slide(&broken, &broken.slides()[0]).unwrap().unwrap();
+    let slide = resolve_slide(&broken, ooxml_fonts::testing::repo_office(), &broken.slides()[0])
+        .unwrap()
+        .unwrap();
     let frame = slide
         .elements
         .iter()

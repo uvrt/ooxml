@@ -8,6 +8,7 @@
 use ooxml_drawingml::drawable::{BodyProperties, Paragraph, RunProperties, TextBody, TextRun, Transform};
 use ooxml_drawingml::layout::{lay_out, LineContent};
 use ooxml_fonts::metrics_from_faces;
+use ooxml_fonts::testing::{repo_office, repo_office_tables};
 use ooxml_render::measure::TableMeasurer;
 use ooxml_render::{POWERPOINT, WORD};
 use ooxml_text::{DrawingMeasure, Faces, Style};
@@ -57,7 +58,7 @@ fn body(text: &str, size: f64, bold: bool, italic: bool) -> TextBody {
 
 /// Each line's text as laid out, its trailing blanks left out.
 fn lines(text: &TextBody, width_pt: f64) -> Vec<String> {
-    let measure = TableMeasurer::for_rules(&POWERPOINT);
+    let measure = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
     let frame = Transform {
         extent_width: width_pt * PT,
         extent_height: 400.0 * PT,
@@ -129,7 +130,7 @@ fn open_sans_is_measured_with_the_bundled_faces_advances() {
     let em = |advances: &std::collections::HashMap<char, u32>| -> f64 {
         text.chars().map(|c| f64::from(advances[&c])).sum::<f64>() / f64::from(own.units_per_em)
     };
-    let measure = TableMeasurer::for_rules(&POWERPOINT);
+    let measure = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
     let size = 20.0;
     // the measure answers CSS pixels: em x size (pt) x 4/3
     let px = |em: f64| em * size * 4.0 / 3.0;
@@ -138,7 +139,7 @@ fn open_sans_is_measured_with_the_bundled_faces_advances() {
     assert!(own.legacy_pairs().is_none(), "no legacy kern table");
     assert_eq!(measure.line_height_ratio(open_sans()), 1.2);
     // Word measures Open Sans with the same table
-    let word = TableMeasurer::for_rules(&WORD);
+    let word = TableMeasurer::for_rules(&WORD, repo_office_tables());
     assert_eq!(
         word.width(text, size, Style::REGULAR, open_sans()),
         measure.width(text, size, Style::REGULAR, open_sans())
@@ -153,6 +154,6 @@ fn open_sans_draws_itself_and_slants_its_italic() {
     let row = ooxml_fonts::substitutes::substitution_for("Open Sans").expect("a row");
     assert_eq!(row.substitute, "Open Sans");
     assert!(row.same_metrics && !row.has_italic_cut);
-    assert!(!ooxml_render::text::line::measured_apart("Open Sans"));
+    assert!(!ooxml_render::text::line::measured_apart("Open Sans", repo_office()));
     assert!(ooxml_fonts::BUNDLED_FAMILIES.contains(&"Open Sans"));
 }

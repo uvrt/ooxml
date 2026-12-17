@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use super::*;
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_opc::{Limits, Package};
 use ooxml_slides::{Deck, SeenIds};
 use serde_json::json;
@@ -35,7 +36,11 @@ fn run(args: &ReplaceText, scope: Scope) -> (Value, Vec<(String, ooxml_xml::Tree
 /// As [`run`], on `package`.
 fn run_on(package: Package, args: &ReplaceText, scope: Scope) -> (Value, Vec<(String, ooxml_xml::Tree)>) {
     let pattern = Pattern::of(args).unwrap();
-    let mut working = Working::new(Deck::read(package.clone()).unwrap(), SeenIds::opened(package));
+    let mut working = Working::new(
+        Deck::read(package.clone()).unwrap(),
+        SeenIds::opened(package),
+        repo_office_tables(),
+    );
     let edit = ReplaceEdit {
         args,
         pattern: &pattern,

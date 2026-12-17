@@ -27,7 +27,10 @@ fn same_from_file(data: &[u8], limits: &Limits, memory: &Result<Archive, ZipErro
         let streamed = file.reader(entry).map(|mut r| {
             let mut out = Vec::new();
             let read = r.read_to_end(&mut out);
-            (out, read.err().and_then(|e| e.into_inner()?.downcast::<ZipError>().ok()))
+            (
+                out,
+                read.err().and_then(|e| e.into_inner()?.downcast::<ZipError>().ok()),
+            )
         });
         match (memory.read_entry(entry), streamed) {
             (Ok(bytes), Ok((out, None))) => assert_eq!(bytes, out),
@@ -49,7 +52,11 @@ fuzz_target!(|data: &[u8]| {
         at = chunk.range.end;
     }
     assert_eq!(at, data.len());
-    let limits = Limits { max_total_size: 1 << 24, max_entry_size: 1 << 22, ..Limits::default() };
+    let limits = Limits {
+        max_total_size: 1 << 24,
+        max_entry_size: 1 << 22,
+        ..Limits::default()
+    };
     let read = Archive::read(Arc::from(data), &limits);
     same_from_file(data, &limits, &read);
     let Ok(archive) = read else { return };
@@ -62,7 +69,9 @@ fuzz_target!(|data: &[u8]| {
             return;
         }
     }
-    let Ok(copied) = copy.finish(archive.comment()) else { return };
+    let Ok(copied) = copy.finish(archive.comment()) else {
+        return;
+    };
     let again = Archive::read(Arc::from(copied), &limits).expect("a raw copy reads back");
     assert_eq!(again.entries().len(), archive.entries().len());
 });

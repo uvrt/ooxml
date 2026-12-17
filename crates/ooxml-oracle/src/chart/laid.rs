@@ -22,6 +22,7 @@ use ooxml_drawingml::drawable::{
 use ooxml_drawingml::resolve::colour_context;
 use ooxml_drawingml::source::{self, GradientKind};
 use ooxml_drawingml::text::{Spacing, TextBody as SourceBody};
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_numfmt::Locale;
 use serde_json::{json, Value as J};
 
@@ -589,6 +590,7 @@ pub fn lay(case: &Case<'_>) -> Option<ooxml_chart::layout::Laid> {
         rules,
         locale: &case.locale,
         default_title,
+        office: repo_office_tables(),
     };
     Some(lay_out(&input))
 }

@@ -27,7 +27,7 @@ pub(super) fn pictures_of(
     numbers: &ooxml_numfmt::Locale,
     memo: &Arc<PictureMemo>,
 ) -> (Option<PackagePictures>, Option<WordDrawings>) {
-    let pictures = PackagePictures::new(package).map(|p| p.with_memo(Arc::clone(memo)));
+    let pictures = PackagePictures::new(package, Arc::clone(&fonts.office)).map(|p| p.with_memo(Arc::clone(memo)));
     let drawings = pictures.clone().map(|p| {
         let inks: Arc<dyn crate::drawings::vml::Inks> = Arc::clone(&fonts.inks);
         WordDrawings::new(document, p, numbers.clone(), Some(inks))
