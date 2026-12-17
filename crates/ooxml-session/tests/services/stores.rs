@@ -4,7 +4,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
-use ooxml_session::blobs::{check_declared_type, check_package, image_size, sniff, BlobLimits, BlobStore, LimitError};
+use ooxml_opc::media::image_size;
+use ooxml_session::blobs::{check_declared_type, check_package, sniff, BlobLimits, BlobStore, LimitError};
 use ooxml_session::outputs::{ImageBudgets, Output, OutputStore};
 use ooxml_tools::TryCall;
 use ooxml_zip::{Method, NewEntry, Writer};
