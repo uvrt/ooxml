@@ -3,7 +3,7 @@ deflated on their own, so a face is inflated only when a deck names it.
 
 Layout, little-endian::
 
-    b"OXFP"  u32 version (1)  u32 count
+    b"OXFP"  u32 version (2: a face's italic cuts' rows beside its upright's and bold's)  u32 count
     count x (u16 name length, name UTF-8, u32 offset, u32 length)   -- sorted by name
     the faces' blobs: zlib streams of their rows (``generate.face_rows``' lines, ``#``
     provenance lines first), offsets counted from the end of the index
@@ -20,7 +20,9 @@ import zlib
 from pathlib import Path
 
 MAGIC = b"OXFP"
-VERSION = 1
+VERSION = 2
+#: The versions :func:`read` reads, to rewrite: 1's layout is 2's, without italic rows.
+READABLE = (1, VERSION)
 
 
 def write(path: Path, faces: dict[str, list[str]]) -> None:
@@ -49,7 +51,7 @@ def read(path: Path) -> dict[str, list[str]]:
     if data[:4] != MAGIC:
         raise SystemExit(f"{path}: not a face pack")
     version, count = struct.unpack_from("<II", data, 4)
-    if version != VERSION:
+    if version not in READABLE:
         raise SystemExit(f"{path}: pack version {version}, expected {VERSION}")
     at, entries = 12, []
     for _ in range(count):
@@ -60,6 +62,14 @@ def read(path: Path) -> dict[str, list[str]]:
         at += 2 + size + 8
     return {name: zlib.decompress(data[at + offset:at + offset + length]).decode("utf-8").splitlines()
             for name, offset, length in entries}
+
+
+def holds(path: Path, faces: dict[str, list[str]]) -> bool:
+    """Whether ``path`` is a pack of this :data:`VERSION` holding ``faces``: compared by content,
+    as deflate output can differ between zlib builds."""
+    if not path.exists() or struct.unpack_from("<I", path.read_bytes(), 4)[0] != VERSION:
+        return False
+    return read(path) == faces
 
 
 def summary_path(path: Path) -> Path:

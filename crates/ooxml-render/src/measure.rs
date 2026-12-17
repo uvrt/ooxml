@@ -484,35 +484,57 @@ mod tests {
         assert!((width("Ab", sym) - width("Ab", face("Calibri", None))).abs() < 1e-9);
     }
 
-    /// A family whose table has no italic cut (the Office tables, a missing face) measures an
-    /// italic run as the upright one of its weight, kerning included; one that has them (Lato
-    /// and Open Sans, from the bundle's files) with the italic cut's advances, in every
-    /// application's rules (decision italic-advances-2026-12-16).
+    /// A family whose table has no italic cut measures an italic run as the upright one of its
+    /// weight, kerning included; one that has them -- Lato and Open Sans from
+    /// the bundle's files, the Office faces and the clones from their italic files -- with the
+    /// italic cut's advances, in every application's rules (decisions
+    /// italic-advances-2026-12-16, italic-office-cuts-2026-12-17).
     #[test]
     fn italic_is_measured_with_the_italic_cut_where_the_table_has_one() {
         let text = "Wavy kites, jolly owls & 2,816 fizzy yaks.";
         for rules in [&POWERPOINT, &WORD] {
             let measure = TableMeasurer::for_rules(rules, repo_office_tables());
-            for family in ["Lato", "Open Sans"] {
+            // Garamond's table is a face PowerPoint has (faces-office.bin): PowerPoint's rules
+            // reach it by its own name
+            let garamond = std::ptr::eq(rules, &POWERPOINT).then_some("Garamond");
+            let families = ["Lato", "Open Sans", "Calibri", "Cambria", "Times New Roman", "Aptos"];
+            for family in families.into_iter().chain(garamond) {
                 let faces = Faces {
                     latin: Some(family),
                     ..Faces::default()
                 };
                 let width = |style| measure.width(text, 18.0, style, faces);
-                assert!(width(Style::ITALIC) < width(Style::REGULAR), "{family}");
-                assert!(width(Style::BOLD_ITALIC) < width(Style::BOLD), "{family}");
+                // the italic cut's own advances: Calibri's italic runs a little wider than its
+                // upright over this text, the others narrower
+                assert!((width(Style::ITALIC) - width(Style::REGULAR)).abs() > 0.1, "{family}");
+                assert!((width(Style::BOLD_ITALIC) - width(Style::BOLD)).abs() > 0.1, "{family}");
             }
-            for family in ["Calibri", "Cambria", "No Such Face"] {
-                let faces = Faces {
-                    latin: Some(family),
-                    ..Faces::default()
-                };
-                let width = |style| measure.width(text, 18.0, style, faces);
-                assert_eq!(width(Style::ITALIC), width(Style::REGULAR), "{family}");
-                assert_eq!(width(Style::BOLD_ITALIC), width(Style::BOLD), "{family}");
-                let kern = |style| measure.kern_between("Wa", "vy", 18.0, style, faces);
-                assert_eq!(kern(Style::ITALIC), kern(Style::REGULAR), "{family}");
-                assert_eq!(kern(Style::BOLD_ITALIC), kern(Style::BOLD), "{family}");
+            // a face with no italic cut (Segoe UI: its italic was not on the measuring Mac) is
+            // measured upright, kerning included
+            let face = |family| Faces {
+                latin: Some(family),
+                ..Faces::default()
+            };
+            let width = |style| measure.width(text, 18.0, style, face("Segoe UI"));
+            assert_eq!(width(Style::ITALIC), width(Style::REGULAR));
+            assert_eq!(width(Style::BOLD_ITALIC), width(Style::BOLD));
+            let kern = |style| measure.kern_between("Wa", "vy", 18.0, style, face("Segoe UI"));
+            assert_eq!(kern(Style::ITALIC), kern(Style::REGULAR));
+            assert_eq!(kern(Style::BOLD_ITALIC), kern(Style::BOLD));
+            // a missing face: PowerPoint's rules measure it as Calibri, its italic cuts included;
+            // Word's with no table, its italic as its upright
+            for style in [Style::REGULAR, Style::BOLD, Style::ITALIC, Style::BOLD_ITALIC] {
+                let missing = measure.width(text, 18.0, style, face("No Such Face"));
+                if std::ptr::eq(rules, &POWERPOINT) {
+                    assert_eq!(missing, measure.width(text, 18.0, style, face("Calibri")), "{style:?}");
+                } else {
+                    let upright = Style::new(style.bold, false);
+                    assert_eq!(
+                        missing,
+                        measure.width(text, 18.0, upright, face("No Such Face")),
+                        "{style:?}"
+                    );
+                }
             }
         }
     }

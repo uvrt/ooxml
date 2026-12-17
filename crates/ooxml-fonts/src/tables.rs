@@ -232,12 +232,15 @@ mod tests {
         }
     }
 
-    /// The face pack's generator leaves out the same families (`data/generate.py`).
+    /// The face packs' writer leaves out the same families (`tools/extract_font_metrics.py`).
     #[test]
-    fn the_generator_packs_no_table_of_a_family_read_from_file() {
+    fn the_extractor_packs_no_table_of_a_family_read_from_file() {
         let names: Vec<String> = FROM_FILE.iter().map(|(family, _)| format!("\"{family}\"")).collect();
         let line = format!("FROM_FILE = ({})", names.join(", "));
-        assert!(include_str!("../data/generate.py").contains(&line), "{line}");
+        assert!(
+            include_str!("../tools/extract_font_metrics.py").contains(&line),
+            "{line}"
+        );
     }
 
     /// A family is found by its key however it is spelled, ASCII or not.
