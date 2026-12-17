@@ -242,6 +242,9 @@ fn a_foreign_base_after_a_refresh_by_saved_bytes_takes_nothing_back_past_it() {
     assert_eq!(added["ok"], json!(true), "{added}");
     let next = other.save(&blank).unwrap();
     let done = refresh(&s, &d, &data(&server), &next).unwrap();
-    assert_eq!((done.base, done.history_from), (RefreshedFrom::Foreign, Some(came.version)));
+    assert_eq!(
+        (done.base, done.history_from),
+        (RefreshedFrom::Foreign, Some(came.version))
+    );
     assert!(body(&s, &d).contains("Server words."));
 }
