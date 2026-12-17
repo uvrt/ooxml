@@ -1,79 +1,23 @@
 //! Owns: the diffs set_text writes by -- Python's `difflib` opcodes and docx-agent's
 //! [`coarse`] folding of them (`ooxml_base::difflib`, shared with the chart text edits; its
-//! matching blocks bounded there for long unlike texts) -- and docx-agent's word folding,
-//! [`by_words`] (a tracked replacement's stretches at word boundaries); and [`ratio`], how
-//! alike two texts are.
+//! matching blocks bounded there for long unlike texts); and [`ratio`], how alike two texts
+//! are. A tracked replacement's word folding is `ooxml_base::difflib::words::by_words` with
+//! `Tokenizer::PyWords`, its one home; the guard below holds it to docx-agent's answers.
 //!
 //! Must not: be used to find what a change touched (the change set says that); this is the
 //! edit's own rule for where new characters go.
 
-use ooxml_base::difflib::folded;
-pub(crate) use ooxml_base::difflib::{coarse, opcodes, ratio, Opcode, Tag};
-use ooxml_base::pystr::py_space;
-
-/// Python's `\w` (`str.isalnum()` or `_`), as near as the standard library tells: letters
-/// and numbers.
-fn word_char(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
-}
-
-/// The tokens a tracked replacement is diffed by: a word, a stretch of white space, or one
-/// other character (`\w+|\s+|[^\w\s]`).
-fn tokens(text: &[char]) -> Vec<&[char]> {
-    let mut out = Vec::new();
-    let mut at = 0;
-    while let Some(&c) = text.get(at) {
-        let class = |x: char| {
-            if word_char(x) {
-                0
-            } else if py_space(x) {
-                1
-            } else {
-                2
-            }
-        };
-        let kind = class(c);
-        let mut end = at + 1;
-        if kind != 2 {
-            while text.get(end).is_some_and(|x| class(*x) == kind) {
-                end += 1;
-            }
-        }
-        out.extend(text.get(at..end));
-        at = end;
-    }
-    out
-}
-
-/// docx-agent's `word_opcodes`: [`coarse`] at word boundaries, for a tracked replacement --
-/// whole words deleted and inserted, unchanged words kept; white space alone between two
-/// changed words is part of the change. Offsets are characters.
-pub(crate) fn by_words(old: &[char], new: &[char]) -> Vec<Opcode> {
-    let (a, b) = (tokens(old), tokens(new));
-    let offsets = |t: &[&[char]]| {
-        let mut at = vec![0];
-        for token in t {
-            at.push(at.last().copied().unwrap_or(0) + token.len());
-        }
-        at
-    };
-    let (at_a, at_b) = (offsets(&a), offsets(&b));
-    let raw = opcodes(&a, &b);
-    let all_space = |op: &Opcode| {
-        a.get(op.i1..op.i2)
-            .is_some_and(|t| t.iter().all(|token| token.iter().all(|c| py_space(*c))))
-    };
-    folded(
-        &raw,
-        all_space,
-        |i| at_a.get(i).copied().unwrap_or(0),
-        |j| at_b.get(j).copied().unwrap_or(0),
-    )
-}
+pub(crate) use ooxml_base::difflib::{coarse, ratio, Tag};
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ooxml_base::difflib::words::{by_words as words, Tokenizer};
+    use ooxml_base::difflib::Opcode;
+
+    fn by_words(old: &[char], new: &[char]) -> Vec<Opcode> {
+        words(old, new, Tokenizer::PyWords)
+    }
 
     fn chars(s: &str) -> Vec<char> {
         s.chars().collect()
