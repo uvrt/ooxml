@@ -26,7 +26,7 @@ use ooxml_drawingml::text::{RunProperties as SourceRun, TextBody as SourceBody};
 use ooxml_fonts::{office_metrics_for, FontMapping};
 use ooxml_render::measure::TableMeasurer;
 use ooxml_render::{render_element, Painter};
-use ooxml_text::{DrawingMeasure, Faces};
+use ooxml_text::{DrawingMeasure, Faces, Style};
 use ooxml_word_layout::paint::svg::number;
 use ooxml_word_model::theme::FontScheme;
 use ooxml_xml::view::{child, elements, local};
@@ -50,12 +50,12 @@ fn face_metrics(faces: Faces<'_>) -> Option<&'static ooxml_fonts::OfficeFace> {
 }
 
 impl DrawingMeasure for WordMeasurer {
-    fn width(&self, text: &str, size_pt: f64, bold: bool, faces: Faces<'_>) -> f64 {
-        self.0.width(text, size_pt, bold, faces)
+    fn width(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64 {
+        self.0.width(text, size_pt, style, faces)
     }
 
-    fn kern_between(&self, left: &str, right: &str, size_pt: f64, bold: bool, faces: Faces<'_>) -> f64 {
-        self.0.kern_between(left, right, size_pt, bold, faces)
+    fn kern_between(&self, left: &str, right: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64 {
+        self.0.kern_between(left, right, size_pt, style, faces)
     }
 
     fn line_height_ratio(&self, faces: Faces<'_>) -> f64 {

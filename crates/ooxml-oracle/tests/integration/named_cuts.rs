@@ -5,7 +5,7 @@
 
 use ooxml_render::measure::TableMeasurer;
 use ooxml_render::{POWERPOINT, WORD};
-use ooxml_text::{DrawingMeasure, Faces};
+use ooxml_text::{DrawingMeasure, Faces, Style};
 
 /// A family name that names a weight's own cut is measured with that cut under PowerPoint
 /// (decision named-weights-2026-12-03; crates/ooxml-oracle/powerpoint/observations/
@@ -37,7 +37,7 @@ fn powerpoint_measures_a_named_cut_with_its_own_table() {
             symbol: None,
         };
         // the measure answers CSS pixels
-        let ours = measure.width(text, size, false, faces) * 0.75;
+        let ours = measure.width(text, size, Style::REGULAR, faces) * 0.75;
         assert!(
             (ours - powerpoint).abs() / powerpoint < 0.005,
             "{name}: {ours:.3} pt, PowerPoint {powerpoint:.3} pt"
@@ -54,7 +54,7 @@ fn powerpoint_measures_a_named_cut_with_its_own_table() {
             complex: None,
             symbol: None,
         };
-        measure.width(text, size, false, faces)
+        measure.width(text, size, Style::REGULAR, faces)
     };
     assert_eq!(width(&word, "Calibri Light"), width(&word, "Calibri"));
     assert_ne!(width(&measure, "Calibri Light"), width(&measure, "Calibri"));

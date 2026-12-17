@@ -10,6 +10,7 @@
 //! font file.
 
 use crate::substitutes::{family_key, peeled, substitution_for};
+use ooxml_base::Style;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
@@ -123,18 +124,35 @@ impl KerningSource {
     };
 }
 
+/// The rows of a table a style is read from: the upright or the bold ones. A table holds no
+/// italic rows yet: an italic style is read from the rows of its weight.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Cut {
+    Upright,
+    Bold,
+}
+
+impl Cut {
+    fn of(style: Style) -> Cut {
+        if style.bold {
+            Cut::Bold
+        } else {
+            Cut::Upright
+        }
+    }
+}
+
 impl OfficeFace {
-    /// The measured advance of `ch`, upright or bold, where the table has one.
-    pub fn advance(&self, ch: char, bold: bool) -> Option<u32> {
-        if bold { &self.bold_widths } else { &self.widths }.get(&ch).copied()
+    /// The measured advance of `ch` in `style`, where the table has one.
+    pub fn advance(&self, ch: char, style: Style) -> Option<u32> {
+        self.widths(style).get(&ch).copied()
     }
 
-    /// Every character's advance, upright or bold.
-    pub fn widths(&self, bold: bool) -> &HashMap<char, u32> {
-        if bold {
-            &self.bold_widths
-        } else {
-            &self.widths
+    /// Every character's advance in `style`.
+    pub fn widths(&self, style: Style) -> &HashMap<char, u32> {
+        match Cut::of(style) {
+            Cut::Bold => &self.bold_widths,
+            Cut::Upright => &self.widths,
         }
     }
 
@@ -161,10 +179,10 @@ impl OfficeFace {
     }
 
     /// The OpenType kern adjustment between two characters, font units; the bold classes
-    /// when `bold` and the face has them.
-    pub fn kern(&self, left: char, right: char, bold: bool) -> i32 {
+    /// when `style` is bold and the face has them.
+    pub fn kern(&self, left: char, right: char, style: Style) -> i32 {
         let table = match (&self.bold_kerning, &self.kerning) {
-            (Some(b), _) if bold => Some(b),
+            (Some(b), _) if Cut::of(style) == Cut::Bold => Some(b),
             (_, upright) => upright.as_ref(),
         };
         table.map_or(0, |t| t.adjustment(left, right))
@@ -176,12 +194,12 @@ impl OfficeFace {
     }
 
     /// The adjustment between two characters from the table `source` names for this face,
-    /// font units; its bold classes when `bold` and the table has them. 0 where it names
-    /// none.
-    pub fn kern_from(&self, source: KerningSource, left: char, right: char, bold: bool) -> i32 {
+    /// font units; its bold classes when `style` is bold and the table has them. 0 where it
+    /// names none.
+    pub fn kern_from(&self, source: KerningSource, left: char, right: char, style: Style) -> i32 {
         let (upright, bold_table) = self.tables(source);
         let table = match (bold_table, upright) {
-            (Some(b), _) if bold => Some(b),
+            (Some(b), _) if Cut::of(style) == Cut::Bold => Some(b),
             (_, upright) => upright,
         };
         table.map_or(0, |t| t.adjustment(left, right))
@@ -454,7 +472,7 @@ pub fn table_advance(family: &str, bold: bool, italic: bool, ch: char) -> Option
         .iter()
         .find(|(face, b, c, _)| *face == key && *b == bold && *c == ch)
         .map(|(.., advance)| *advance)
-        .or_else(|| table.advance(ch, bold))?;
+        .or_else(|| table.advance(ch, Style::new(bold, false)))?;
     Some((advance, table.units_per_em))
 }
 
@@ -484,7 +502,7 @@ mod tests {
             (carlito.units_per_em, carlito.ascender, carlito.descender),
             (2048, 1950, -550)
         );
-        assert_eq!(carlito.advance(' ', false), Some(463));
+        assert_eq!(carlito.advance(' ', Style::REGULAR), Some(463));
         assert!(carlito.kerns());
         assert_eq!(office_metrics_for("Calibri").unwrap().name, "Carlito");
         assert!(office_metrics_for("No Such Face").is_none());

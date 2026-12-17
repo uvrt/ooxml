@@ -9,7 +9,7 @@
 
 use ooxml_render::measure::TableMeasurer;
 use ooxml_render::{MissingFace, POWERPOINT, WORD};
-use ooxml_text::{DrawingMeasure, Faces};
+use ooxml_text::{DrawingMeasure, Faces, Style};
 
 fn width(measure: &TableMeasurer, family: &str) -> f64 {
     let faces = Faces {
@@ -18,7 +18,7 @@ fn width(measure: &TableMeasurer, family: &str) -> f64 {
         complex: None,
         symbol: None,
     };
-    measure.width("Pitch line 1", 28.0, false, faces)
+    measure.width("Pitch line 1", 28.0, Style::REGULAR, faces)
 }
 
 #[test]

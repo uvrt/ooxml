@@ -11,6 +11,7 @@ use super::consts::{
     LABEL_INK_CENTRE_EM, WRAPPED_LABEL_MAX_LINES,
 };
 use ooxml_base::pystr::{py_space, py_split, py_strip};
+use ooxml_base::Style;
 use ooxml_drawingml::drawable::Colour;
 use ooxml_fonts::office::{office_metrics_for, OfficeFace};
 use ooxml_fonts::substitutes::substitution_for;
@@ -134,7 +135,7 @@ pub fn text_width(text: &str, family: Option<&str>, size: f64, family_ea: Option
             total += 0.5 * size;
             continue;
         };
-        let width = table.advance(c, false).unwrap_or(if east_asian {
+        let width = table.advance(c, Style::REGULAR).unwrap_or(if east_asian {
             table.cjk_width
         } else {
             table.default_width

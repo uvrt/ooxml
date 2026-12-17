@@ -5,7 +5,7 @@
 
 use super::constraints::{constraints, rules, Op, Relation};
 use super::{geometry, presentation, DataModel, Geometry, LayoutDef, Measuring};
-use ooxml_text::{DrawingMeasure, Faces};
+use ooxml_text::{DrawingMeasure, Faces, Style};
 
 const NS: &str = r#"xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main""#;
 
@@ -13,10 +13,10 @@ const NS: &str = r#"xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/
 struct Even;
 
 impl DrawingMeasure for Even {
-    fn width(&self, text: &str, size_pt: f64, _bold: bool, _faces: Faces<'_>) -> f64 {
+    fn width(&self, text: &str, size_pt: f64, _style: Style, _faces: Faces<'_>) -> f64 {
         text.chars().count() as f64 * size_pt * 0.5 * 96.0 / 72.0
     }
-    fn kern_between(&self, _: &str, _: &str, _: f64, _: bool, _: Faces<'_>) -> f64 {
+    fn kern_between(&self, _: &str, _: &str, _: f64, _: Style, _: Faces<'_>) -> f64 {
         0.0
     }
     fn line_height_ratio(&self, _faces: Faces<'_>) -> f64 {

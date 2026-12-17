@@ -10,7 +10,7 @@ use ooxml_drawingml::layout::{lay_out, LineContent};
 use ooxml_fonts::metrics_from_faces;
 use ooxml_render::measure::TableMeasurer;
 use ooxml_render::{POWERPOINT, WORD};
-use ooxml_text::{DrawingMeasure, Faces};
+use ooxml_text::{DrawingMeasure, Faces, Style};
 use std::path::PathBuf;
 
 const PT: f64 = 12700.0;
@@ -133,15 +133,15 @@ fn open_sans_is_measured_with_the_bundled_faces_advances() {
     let size = 20.0;
     // the measure answers CSS pixels: em x size (pt) x 4/3
     let px = |em: f64| em * size * 4.0 / 3.0;
-    assert!((measure.width(text, size, false, open_sans()) - px(em(own.widths(false)))).abs() < 1e-6);
-    assert!((measure.width(text, size, true, open_sans()) - px(em(own.widths(true)))).abs() < 1e-6);
+    assert!((measure.width(text, size, Style::REGULAR, open_sans()) - px(em(own.widths(Style::REGULAR)))).abs() < 1e-6);
+    assert!((measure.width(text, size, Style::BOLD, open_sans()) - px(em(own.widths(Style::BOLD)))).abs() < 1e-6);
     assert!(own.legacy_pairs().is_none(), "no legacy kern table");
     assert_eq!(measure.line_height_ratio(open_sans()), 1.2);
     // Word measures Open Sans with the same table
     let word = TableMeasurer::for_rules(&WORD);
     assert_eq!(
-        word.width(text, size, false, open_sans()),
-        measure.width(text, size, false, open_sans())
+        word.width(text, size, Style::REGULAR, open_sans()),
+        measure.width(text, size, Style::REGULAR, open_sans())
     );
 }
 

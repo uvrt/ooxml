@@ -31,7 +31,7 @@ fn every_embedded_face_decodes_and_measures_as_pptx2svg_did() {
 /// (`powerpoint/observations/embedded-list.json`, `probes/embedded_list_probe.py`).
 #[test]
 fn a_family_listed_without_its_data_measures_as_powerpoint_draws_it() {
-    use ooxml_text::{DrawingMeasure, Faces};
+    use ooxml_text::{DrawingMeasure, Faces, Style};
     use std::sync::Arc;
 
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -76,7 +76,7 @@ fn a_family_listed_without_its_data_measures_as_powerpoint_draws_it() {
                 symbol: None,
             };
             // the measure answers CSS pixels
-            let ours = measure.width(text, size, false, faces) * 0.75;
+            let ours = measure.width(text, size, Style::REGULAR, faces) * 0.75;
             // PowerPoint's line bounds round to its layout grid; the widths agree within 0.5 %
             assert!(
                 (ours - powerpoint).abs() / powerpoint < 0.005,

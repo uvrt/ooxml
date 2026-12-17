@@ -145,7 +145,7 @@ pub fn spread(
             m.width(
                 text,
                 size_or(&r.properties, sizing.default) * sizing.scale,
-                r.properties.bold,
+                r.properties.style(),
                 faces(&r.properties),
             )
         })
@@ -211,16 +211,16 @@ pub fn spread(
 mod tests {
     use super::*;
     use crate::drawable::{ParagraphProperties, RunProperties, TextRun};
-    use ooxml_text::Faces;
+    use ooxml_text::{Faces, Style};
 
     /// Every character 10 px wide, a space 4 px.
     struct Fixed;
 
     impl DrawingMeasure for Fixed {
-        fn width(&self, text: &str, _: f64, _: bool, _: Faces<'_>) -> f64 {
+        fn width(&self, text: &str, _: f64, _: Style, _: Faces<'_>) -> f64 {
             text.chars().map(|c| if is_space(c) { 4.0 } else { 10.0 }).sum()
         }
-        fn kern_between(&self, _: &str, _: &str, _: f64, _: bool, _: Faces<'_>) -> f64 {
+        fn kern_between(&self, _: &str, _: &str, _: f64, _: Style, _: Faces<'_>) -> f64 {
             0.0
         }
         fn line_height_ratio(&self, _: Faces<'_>) -> f64 {

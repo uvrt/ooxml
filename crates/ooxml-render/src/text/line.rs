@@ -431,10 +431,10 @@ fn offsets(
     let mut out = Vec::new();
     for cluster in clusters(text) {
         if let Some(previous) = previous {
-            total += painter.measurer.kern_between(previous, cluster, size, p.bold, faces);
+            total += painter.measurer.kern_between(previous, cluster, size, p.style(), faces);
         }
         out.push(total + added);
-        total += painter.measurer.width(cluster, size, p.bold, faces);
+        total += painter.measurer.width(cluster, size, p.style(), faces);
         if let Some(spread) = spread {
             added += spread.letter
                 + if cluster.chars().all(is_space) {
@@ -491,7 +491,7 @@ fn link(content: Vec<Element>, p: &RunProperties, painter: &Painter<'_>, even_em
 pub fn text_width(text: &str, p: &RunProperties, default: f64, scale: f64, painter: &Painter<'_>) -> f64 {
     painter
         .measurer
-        .width(text, size_or(p, default) * scale, p.bold, faces(p))
+        .width(text, size_or(p, default) * scale, p.style(), faces(p))
 }
 
 /// The stop a tab at `x` advances to and how the text after it stands: the line's next stated

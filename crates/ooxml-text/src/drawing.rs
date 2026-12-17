@@ -18,12 +18,13 @@
 //! - a unit ending in a mark its run lets hang ([`DrawRun::hanging`]) fits where it would
 //!   without that mark: the mark hangs past the edge.
 //!
-//! Must not: know a paragraph's properties or styles (its input is runs with a size, a weight
+//! Must not: know a paragraph's properties or styles (its input is runs with a size, a style
 //! and faces), or find a face (it reads widths through [`DrawingMeasure`]).
 
 use crate::breaks::Line;
 use crate::fill::{fill_line, LineRules, Placement};
 use crate::script::{is_cjk, kinsoku_allows, HangingMarks};
+use ooxml_base::Style;
 
 /// A sliver of tolerance on the available width, as a ratio of it.
 pub const WRAP_TOLERANCE_RATIO: f64 = 1e-6;
@@ -44,10 +45,10 @@ pub struct Faces<'a> {
 
 /// What DrawingML's layout asks of a text measure, pixels.
 pub trait DrawingMeasure: Send + Sync {
-    /// The width of `text` at `size_pt`, px.
-    fn width(&self, text: &str, size_pt: f64, bold: bool, faces: Faces<'_>) -> f64;
+    /// The width of `text` at `size_pt` in `style`, px.
+    fn width(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64;
     /// What kerning takes off the join of `left`'s last character and `right`'s first, px.
-    fn kern_between(&self, left: &str, right: &str, size_pt: f64, bold: bool, faces: Faces<'_>) -> f64;
+    fn kern_between(&self, left: &str, right: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64;
     /// The line box, in ems.
     fn line_height_ratio(&self, faces: Faces<'_>) -> f64;
     /// The first baseline's depth below the line box's top, in ems.
@@ -72,8 +73,8 @@ pub struct DrawRun<'a> {
     pub text: &'a str,
     /// The size it is measured at, points.
     pub size: f64,
-    /// Bold.
-    pub bold: bool,
+    /// Bold and italic.
+    pub style: Style,
     /// Its faces.
     pub faces: Faces<'a>,
     /// The punctuation it lets hang past a line's edge.
@@ -234,7 +235,7 @@ impl DrawingLines<'_> {
             return 0.0;
         };
         self.measure
-            .kern_between(&p.text, &u.text, run.size, run.bold, run.faces)
+            .kern_between(&p.text, &u.text, run.size, run.style, run.faces)
     }
 
     /// Unit `j` replaced by its characters.
@@ -251,7 +252,7 @@ impl DrawingLines<'_> {
             .map(|ch| {
                 let text = ch.to_string();
                 Unit {
-                    width: self.measure.width(&text, run.size, run.bold, run.faces),
+                    width: self.measure.width(&text, run.size, run.style, run.faces),
                     text,
                     run: unit.run,
                     forced: false,
@@ -439,11 +440,11 @@ pub fn wrap_lines(
                     .last()
                     .filter(|&ch| run.hanging.hangs(ch))
                     .map_or(0.0, |ch| {
-                        measure.width(ch.encode_utf8(&mut [0; 4]), run.size, run.bold, run.faces)
+                        measure.width(ch.encode_utf8(&mut [0; 4]), run.size, run.style, run.faces)
                     });
                 pieces.push(Unit {
                     hang,
-                    width: measure.width(&unit, run.size, run.bold, run.faces),
+                    width: measure.width(&unit, run.size, run.style, run.faces),
                     tab: tabs.is_some() && unit == "\t",
                     text: unit,
                     run: index,

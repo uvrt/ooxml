@@ -826,7 +826,7 @@ fn line_width(paragraph: &Paragraph, segments: &[Segment], sizes: Sizes, m: &dyn
     segments
         .iter()
         .filter_map(|s| Some((s, &paragraph.runs.get(s.run)?.properties)))
-        .map(|(s, p)| m.width(&s.text, size_or(p, sizes.default) * sizes.scale, p.bold, faces(p)))
+        .map(|(s, p)| m.width(&s.text, size_or(p, sizes.default) * sizes.scale, p.style(), faces(p)))
         .sum()
 }
 
@@ -1129,16 +1129,16 @@ pub fn sp_autofit_needed(
 mod column_tests {
     use super::*;
     use crate::drawable::TextRun;
-    use ooxml_text::Faces;
+    use ooxml_text::{Faces, Style};
 
     /// Every character half an em wide, lines 1.2 ems.
     struct Even;
 
     impl DrawingMeasure for Even {
-        fn width(&self, text: &str, size_pt: f64, _: bool, _: Faces<'_>) -> f64 {
+        fn width(&self, text: &str, size_pt: f64, _: Style, _: Faces<'_>) -> f64 {
             text.chars().count() as f64 * size_pt * 0.5 * crate::units::PX_PER_PT
         }
-        fn kern_between(&self, _: &str, _: &str, _: f64, _: bool, _: Faces<'_>) -> f64 {
+        fn kern_between(&self, _: &str, _: &str, _: f64, _: Style, _: Faces<'_>) -> f64 {
             0.0
         }
         fn line_height_ratio(&self, _: Faces<'_>) -> f64 {

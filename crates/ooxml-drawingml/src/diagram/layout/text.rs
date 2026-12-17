@@ -22,7 +22,7 @@
 use crate::read::text::paragraph_text;
 use crate::units::PX_PER_PT;
 use ooxml_text::script::HangingMarks;
-use ooxml_text::{wrap, DrawRun, DrawingMeasure, Faces};
+use ooxml_text::{wrap, DrawRun, DrawingMeasure, Faces, Style};
 use ooxml_xml::view::{attr, child, elements, local};
 use ooxml_xml::Element;
 
@@ -60,8 +60,8 @@ pub struct TextParagraph {
     pub level: usize,
     /// The faces its first run states (`a:latin`, `a:ea`, `a:cs`; theme references left out).
     pub faces: [Option<String>; 3],
-    /// Whether its first run is bold.
-    pub bold: bool,
+    /// Its first run's style (`b`, `i`).
+    pub style: Style,
     /// The size it is set in by hand, points: its first run's `sz` where its point is marked
     /// `custT`, [`UNFITTED_SIZE`] where none of that point's runs states one (`None`: the `tx`
     /// algorithm's size, fitted).
@@ -80,6 +80,13 @@ fn stated_face(properties: Option<&Element>, name: &str) -> Option<String> {
         .and_then(|e| attr(e, "typeface"))
         .filter(|t| !t.is_empty() && !t.starts_with('+'))
         .map(str::to_owned)
+}
+
+/// Whether a run's properties turn the boolean attribute `name` (`b`, `i`) on.
+fn on(properties: Option<&Element>, name: &str) -> bool {
+    properties
+        .and_then(|r| attr(r, name))
+        .is_some_and(|v| v == "1" || v == "true")
 }
 
 /// The paragraphs of the points a `tx` node presents, each point at `level` below the node's
@@ -112,9 +119,7 @@ pub fn paragraphs<'e>(points: impl IntoIterator<Item = (&'e Element, usize)>) ->
                 text,
                 level,
                 faces: ["latin", "ea", "cs"].map(|n| stated_face(properties, n)),
-                bold: properties
-                    .and_then(|r| attr(r, "b"))
-                    .is_some_and(|b| b == "1" || b == "true"),
+                style: Style::new(on(properties, "b"), on(properties, "i")),
                 by_hand,
                 size: properties
                     .filter(|_| by_hand)
@@ -135,7 +140,7 @@ pub fn paragraphs<'e>(points: impl IntoIterator<Item = (&'e Element, usize)>) ->
                 text: String::new(),
                 level,
                 faces: [None, None, None],
-                bold: false,
+                style: Style::REGULAR,
                 size: None,
                 by_hand,
                 largest: None,
@@ -241,14 +246,14 @@ pub fn needed(
         let run = DrawRun {
             text: &p.text,
             size,
-            bold: p.bold,
+            style: p.style,
             faces,
             hanging: HangingMarks::None,
         };
         let line = m.line_box(&p.text, faces).unwrap_or_else(|| m.line_height_ratio(faces)) * size;
         let lines = wrap(&[run], available, m);
         for segments in &lines {
-            let used: f64 = segments.iter().map(|s| m.width(&s.text, size, p.bold, faces)).sum();
+            let used: f64 = segments.iter().map(|s| m.width(&s.text, size, p.style, faces)).sum();
             if used > available * (1.0 + 1e-6) + 1e-6 {
                 fits = false;
             }

@@ -6,6 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use super::faces::{Disk, FILES};
+use ooxml_base::Style;
 use ooxml_fonts::{has_own_table, with_subfolders, FolderTables};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -81,7 +82,12 @@ fn an_application_folder_is_measured_as_0_1_measured_it() {
     for (key, units, default, upright, bold) in expected {
         let table = &found[key];
         assert_eq!((table.units_per_em, table.default_width), (units, default), "{key}");
-        let advances = |bold: bool| -> Vec<Option<u32>> { "AaWi ".chars().map(|c| table.advance(c, bold)).collect() };
+        let advances = |bold: bool| -> Vec<Option<u32>> {
+            "AaWi "
+                .chars()
+                .map(|c| table.advance(c, Style::new(bold, false)))
+                .collect()
+        };
         assert_eq!(advances(false), upright.map(Some), "{key}");
         let bold: Vec<Option<u32>> = bold.map_or(vec![None; 4], |b| b.map(Some).to_vec());
         assert_eq!(advances(true)[..4], bold[..], "{key} bold");

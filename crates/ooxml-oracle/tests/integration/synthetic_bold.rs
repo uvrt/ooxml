@@ -5,7 +5,7 @@
 
 use ooxml_render::measure::TableMeasurer;
 use ooxml_render::POWERPOINT;
-use ooxml_text::{DrawingMeasure, Faces};
+use ooxml_text::{DrawingMeasure, Faces, Style};
 
 /// Bold in a face with no bold cut (decision synthetic-bold-2026-12-03;
 /// crates/ooxml-oracle/powerpoint/observations/synthetic-bold.json): a Latin line's bold
@@ -40,8 +40,8 @@ fn powerpoint_widens_bold_without_a_bold_cut_as_measured() {
                 continue;
             };
             // the measure answers CSS pixels
-            let upright = measure.width(text, size, false, faces) * 0.75;
-            let bold = measure.width(text, size, true, faces) * 0.75;
+            let upright = measure.width(text, size, Style::REGULAR, faces) * 0.75;
+            let bold = measure.width(text, size, Style::BOLD, faces) * 0.75;
             if script == "latin" {
                 let ours = bold / upright;
                 assert!(
