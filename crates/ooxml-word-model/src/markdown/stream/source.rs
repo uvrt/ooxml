@@ -1,14 +1,19 @@
 //! Owns: what a streamed reading looks up ([`StreamSource`]): the side parts read whole
-//! ([`Side`]: styles, numbering, settings, theme, the main part's relationships) and the
-//! block being read; the pictures and embedded objects met, as records.
+//! ([`Side`]: styles, numbering, settings, theme, the main part's relationships), the other
+//! stories read whole ([`Stories`]: headers, footers, notes), the block being read and the
+//! part it is in (with that part's relationships); a table's rows and its cells' table-style
+//! regions, from the table being read; the notes' numbers, given as they are first
+//! referenced; the pictures and embedded objects met, as records.
 //!
-//! Must not: read the main part's blocks (the body streamer does) or another story.
+//! Must not: read the main part's blocks (the body streamer does).
 
+use super::stories::Stories;
 use super::{Embedded, Picture, WordStreamError};
 use crate::docx::comments::Comment;
 use crate::docx::formatting::{Cell, Formatting};
 use crate::docx::graphics::Graphic;
 use crate::docx::numbering::{membership_in, ListMembers, Lists, Membership};
+use crate::docx::tables::{cell_conditions, own_rows, row_cells};
 use crate::docx::StyleIndex;
 use crate::ids::{TableId, W, WP};
 use crate::markdown::read::{Placed, Source};
@@ -16,6 +21,7 @@ use ooxml_opc::{Relationships, StreamedPackage};
 use ooxml_xml::{Element, Tree};
 use ooxml_zip::ReadAt;
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -34,7 +40,7 @@ pub(crate) struct Side {
     styles: StyleIndex,
     members: ListMembers,
     /// The main part's relationships.
-    rels: Relationships,
+    pub(crate) rels: Relationships,
 }
 
 impl std::fmt::Debug for Side {
@@ -75,34 +81,124 @@ impl Side {
     }
 }
 
-/// What a streamed reading looks up: the side parts, and the block being read (the
-/// paragraphs one in the view), which its places are resolved in.
+/// What a streamed reading looks up: the side parts, the other stories, and the block being
+/// read (the paragraphs one in the view, a table or part of one, a story part's root), which
+/// its places are resolved in.
 ///
 /// Whole-document lookups have stand-ins (`markdown::stream`'s documentation lists them).
 #[derive(Debug)]
 pub(crate) struct StreamSource {
     side: Arc<Side>,
+    stories: Arc<Stories>,
+    /// The part of the block being read.
+    part: String,
     /// The block being read.
     current: Vec<Placed>,
+    /// The table being read in row windows: its rows' table-style regions are counted from
+    /// the whole table's, not the window's.
+    window: Option<Window>,
+    /// The table-style facts of the tables of the block being read, by place.
+    tables: RefCell<HashMap<Box<[u32]>, Arc<TableFacts>>>,
+    /// The notes' numbers, by `(fn|en, w:id)`, given in the order of their first reference.
+    numbers: RefCell<Numbers>,
     /// The pictures and embedded objects met so far, in reading order.
     found: RefCell<(Vec<Picture>, Vec<Embedded>)>,
+}
+
+/// The notes' numbers: by `(fn|en, w:id)`, and the notes in their order.
+#[derive(Debug, Default)]
+struct Numbers {
+    by_note: HashMap<(String, String), usize>,
+    order: Vec<(String, String)>,
+}
+
+/// The innermost table on the way to an element: the table, the length of its place, and
+/// whether a text box's content is between it and the element.
+type TableOnWay = (Arc<Element>, usize, bool);
+
+/// Where a window of a table's rows stands in the whole table, for its cells' regions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Window {
+    /// The rows of the view before the window.
+    pub(crate) before: usize,
+    /// The table's rows in the view, where the window is its last (else not yet known).
+    pub(crate) rows: Option<usize>,
+    /// The table's header rows (counted in its first window).
+    pub(crate) headers: usize,
+}
+
+/// What a table's cells' paragraphs read of its table style: its style, the regions of its
+/// cells in the view by their places, and its look.
+#[derive(Debug)]
+struct TableFacts {
+    style: crate::value::Text,
+    /// Per row of the view: each kept cell's place in its row.
+    places: Vec<Vec<usize>>,
+    /// The row of the view of each source row the view keeps.
+    kept: HashMap<usize, usize>,
+    conditions: Vec<Vec<Arc<[crate::value::Text]>>>,
+    look: crate::model::Look,
+    /// Its own rows by their places below it.
+    rows: HashMap<Vec<u32>, usize>,
 }
 
 impl crate::markdown::read::sealed::Sealed for StreamSource {}
 
 impl StreamSource {
-    /// A source over `side`.
-    pub(crate) fn new(side: Arc<Side>) -> StreamSource {
+    /// A source over `side` and `stories`.
+    pub(crate) fn new(side: Arc<Side>, stories: Arc<Stories>) -> StreamSource {
         StreamSource {
+            part: side.main.clone(),
             side,
+            stories,
             current: Vec::new(),
+            window: None,
+            tables: RefCell::new(HashMap::new()),
+            numbers: RefCell::new(Numbers::default()),
             found: RefCell::new((Vec::new(), Vec::new())),
         }
     }
 
-    /// The block now read.
+    /// The block now read, in the main part.
     pub(crate) fn set_current(&mut self, current: Vec<Placed>) {
+        let main = self.side.main.clone();
+        self.set_block(&main, current, None);
+    }
+
+    /// The block now read, in `part`; `window`: a window of a table's rows.
+    pub(crate) fn set_block(&mut self, part: &str, current: Vec<Placed>, window: Option<Window>) {
+        part.clone_into(&mut self.part);
         self.current = current;
+        self.window = window;
+        self.tables.get_mut().clear();
+    }
+
+    /// The side parts.
+    pub(crate) fn side(&self) -> &Side {
+        &self.side
+    }
+
+    /// The other stories.
+    pub(crate) fn stories(&self) -> &Arc<Stories> {
+        &self.stories
+    }
+
+    /// The notes numbered so far, in order.
+    pub(crate) fn numbered(&self) -> Vec<(String, String)> {
+        self.numbers.borrow().order.clone()
+    }
+
+    /// The number of the note `(prefix, id)`, given now where it has none.
+    pub(crate) fn number(&self, prefix: &str, id: &str) -> usize {
+        let mut numbers = self.numbers.borrow_mut();
+        let key = (prefix.to_owned(), id.to_owned());
+        if let Some(n) = numbers.by_note.get(&key) {
+            return *n;
+        }
+        let n = numbers.order.len() + 1;
+        numbers.by_note.insert(key.clone(), n);
+        numbers.order.push(key);
+        n
     }
 
     /// The pictures and embedded objects met so far.
@@ -115,30 +211,87 @@ impl StreamSource {
         self.found.get_mut()
     }
 
-    /// The element at `path` of the main part, within the block being read; with whether an
-    /// element on the way to it (it left out) is a text box's content.
+    /// The element at `path` of the part being read, within the block being read; with
+    /// whether an element on the way to it (it left out) is a text box's content.
     fn resolve(&self, part: &str, path: &[u32]) -> Option<(Arc<Element>, bool)> {
-        if part != self.side.main {
+        self.walk(part, path).map(|(node, boxed, _)| (node, boxed))
+    }
+
+    /// [`StreamSource::resolve`], with the innermost table on the way (it left out) and the
+    /// length of its place, and whether a text box's content is below that table.
+    fn walk(&self, part: &str, path: &[u32]) -> Option<(Arc<Element>, bool, Option<TableOnWay>)> {
+        if part != self.part {
             return None;
         }
         let top = self.current.iter().find(|p| path.starts_with(&p.path))?;
         let mut node = Arc::clone(&top.element);
         let mut boxed = false;
-        for k in path.get(top.path.len()..).unwrap_or_default() {
-            boxed |= node.name().is(Some(W), "txbxContent");
+        let mut table: Option<TableOnWay> = None;
+        let rest = path.get(top.path.len()..).unwrap_or_default();
+        for (n, k) in rest.iter().enumerate() {
+            if node.name().is(Some(W), "tbl") {
+                table = Some((Arc::clone(&node), top.path.len() + n, false));
+            }
+            if node.name().is(Some(W), "txbxContent") {
+                boxed = true;
+                if let Some(t) = table.as_mut() {
+                    t.2 = true;
+                }
+            }
             let next = node.children().get(*k as usize)?.as_element()?.clone();
             node = next;
         }
-        Some((node, boxed))
+        Some((node, boxed, table))
     }
 
-    /// The target of `rid` of the main part: the part, or an external URI; whether external.
+    /// The relationships of the part being read.
+    fn rels(&self) -> &Relationships {
+        if self.part == self.side.main {
+            return &self.side.rels;
+        }
+        self.stories.rels(&self.part).unwrap_or(&self.side.rels)
+    }
+
+    /// The target of `rid` of the part being read: the part, or an external URI; whether
+    /// external.
     fn target(&self, rid: &str) -> Option<(String, bool)> {
-        let rel = self.side.rels.get(rid)?;
+        let rel = self.rels().get(rid)?;
         if rel.external {
             return Some((rel.target.clone(), true));
         }
         Some((rel.target_part.clone().unwrap_or_else(|| rel.target.clone()), false))
+    }
+
+    /// The table-style facts of `table` (at a place `depth` long), read once per block.
+    fn facts(&self, table: &Arc<Element>, place: &[u32]) -> Option<Arc<TableFacts>> {
+        if let Some(found) = self.tables.borrow().get(place) {
+            return Some(Arc::clone(found));
+        }
+        let colours = &self.side.formatting.context().colours;
+        let shape = crate::projection::reader::table_shape(crate::view::View::Final, colours, table)?;
+        let facts = Arc::new(TableFacts {
+            style: crate::value::text(&crate::markdown::read::table_style(table)),
+            places: shape
+                .cell_places
+                .iter()
+                .map(|row| row.iter().map(|c| c.1 as usize).collect())
+                .collect(),
+            kept: shape
+                .cell_places
+                .iter()
+                .enumerate()
+                .filter_map(|(k, row)| Some((row.first()?.0 as usize, k)))
+                .collect(),
+            conditions: shape.conditions.iter().map(|row| row.to_vec()).collect(),
+            look: shape.look,
+            rows: own_rows(table)
+                .into_iter()
+                .enumerate()
+                .map(|(r, (_, place))| (place, r))
+                .collect(),
+        });
+        self.tables.borrow_mut().insert(place.into(), Arc::clone(&facts));
+        Some(facts)
     }
 }
 
@@ -181,17 +334,17 @@ impl Source for StreamSource {
     }
 
     fn relationship_target(&self, part: &str, rid: &str) -> Option<String> {
-        if part != self.side.main {
+        if part != self.part {
             return None;
         }
-        self.side.rels.get(rid).map(|r| r.target.clone())
+        self.rels().get(rid).map(|r| r.target.clone())
     }
 
     fn story(&self, part: &str) -> String {
         if part == self.side.main {
             "body".to_owned()
         } else {
-            String::new()
+            part.to_owned()
         }
     }
 
@@ -199,12 +352,66 @@ impl Source for StreamSource {
         None
     }
 
-    fn table(&self, _part: &str, _path: &[u32]) -> Option<TableId> {
-        None
+    /// The table at `path` in the block being read: its own rows (ids are not looked up).
+    fn table(&self, part: &str, path: &[u32]) -> Option<TableId> {
+        let (element, _) = self.resolve(part, path)?;
+        if !element.name().is(Some(W), "tbl") {
+            return None;
+        }
+        let rows = own_rows(&element)
+            .into_iter()
+            .map(|(_, place)| ([path, &place[..]].concat().into_boxed_slice(), String::new()))
+            .collect();
+        Some(TableId {
+            element,
+            path: path.into(),
+            id: String::new(),
+            rows,
+        })
     }
 
-    fn cell(&self, _part: &str, _path: &[u32]) -> Option<Option<Cell>> {
-        None
+    /// Where the paragraph at `path` stands in its innermost table, as the layout model reads
+    /// it: the table's style and the cell's regions (a window's rows counted in the whole
+    /// table).
+    fn cell(&self, part: &str, path: &[u32]) -> Option<Option<Cell>> {
+        let (_, _, table) = self.walk(part, path)?;
+        let (table, depth, boxed) = table?;
+        if boxed {
+            return Some(None);
+        }
+        let place = path.get(..depth)?;
+        let Some(facts) = self.facts(&table, place) else {
+            return Some(None);
+        };
+        let below = path.get(depth..).unwrap_or_default();
+        let found = (1..=below.len()).find_map(|l| {
+            let row = below.get(..l)?;
+            let r = *facts.rows.get(row)?;
+            let rest = below.get(l..)?;
+            let element = crate::docx::at_path(&table, row)?;
+            let j = row_cells(element).iter().position(|(_, at)| rest.starts_with(at))?;
+            let k = *facts.kept.get(&r)?;
+            let n = facts.places.get(k)?.iter().position(|c| *c == j)?;
+            Some((k, n))
+        });
+        let Some((k, n)) = found else {
+            return Some(None);
+        };
+        let window = self
+            .window
+            .filter(|_| self.current.first().is_some_and(|c| *c.path == *place));
+        let conditions = match window {
+            Some(w) => {
+                let columns = facts.places.get(k).map_or(0, Vec::len);
+                let rows = w.rows.unwrap_or(usize::MAX);
+                Arc::from(cell_conditions(facts.look, w.before + k, n, rows, columns, w.headers))
+            }
+            None => Arc::clone(facts.conditions.get(k)?.get(n)?),
+        };
+        Some(Some(Cell {
+            style: facts.style.clone(),
+            conditions,
+        }))
     }
 
     fn in_text_box(&self, part: &str, path: &[u32]) -> bool {
@@ -259,8 +466,12 @@ impl Source for StreamSource {
         None
     }
 
-    fn note_label(&self, _kind: &str, _id: &str) -> Option<String> {
-        None
+    /// The note's number (`1`, `2`, ...), given at its first reference.
+    fn note_label(&self, kind: &str, id: &str) -> Option<String> {
+        if !self.stories.has_note(kind, id) {
+            return None;
+        }
+        Some(self.number(kind, id).to_string())
     }
 
     fn comment(&self, _id: &str) -> Option<&Comment> {
@@ -276,7 +487,7 @@ impl Source for StreamSource {
     }
 
     fn embedded_object(&self, part: &str, object: &Element) -> Option<(String, String)> {
-        if part != self.side.main {
+        if part != self.part {
             return None;
         }
         let ole = descendant(object, O, "OLEObject")?;

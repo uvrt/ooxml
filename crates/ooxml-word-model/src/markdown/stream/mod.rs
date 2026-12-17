@@ -1,26 +1,49 @@
 //! Owns: a Word package read as Markdown where it lies, its body a block at a time
-//! ([`WordStream`]): what a whole reading's plain Markdown of the body in the final view
-//! (Accept All) says -- [`crate::markdown::to_plain_markdown`] -- with memory that does not
-//! grow with the main part: the side parts (styles, numbering, settings, theme, the main
-//! part's relationships) read whole, the main part scanned from its archive entry as it is
-//! inflated, one paragraph built at a time; lists and quotes written as their items come.
-//! The Markdown comes as chunks of bounded size ([`Chunks`]) or written to a sink
-//! ([`WordStream::write_markdown`]), with the records of the pictures and embedded objects
-//! met ([`Picture`], [`Embedded`]).
+//! ([`WordStream`]): what a whole reading's plain Markdown of every story in the final view
+//! (Accept All) says -- [`crate::markdown::read::project`] with [`crate::markdown::Stories::All`],
+//! ids off -- with memory that does not grow with the main part: the side parts (styles,
+//! numbering, settings, theme, the main part's relationships) and the other stories
+//! (headers, footers, footnotes, endnotes, comments) read whole, the main part scanned from
+//! its archive entry as it is inflated, one paragraph or table built at a time; lists and
+//! quotes written as their items come. The Markdown comes as chunks of bounded size
+//! ([`Chunks`]) or written to a sink ([`WordStream::write_markdown`]), with the records of
+//! the pictures and embedded objects met in any story ([`Picture`], [`Embedded`]).
 //!
 //! What it writes:
+//! - the body; then each header and footer with content once (headers first, in the order
+//!   of the main part's relationships), each under a label line naming where a section
+//!   first uses it: `Header (section 1)`, `Header (first page, section 2)`,
+//!   `Footer (even pages, section 3)`, or `Header` / `Footer` where no section names it;
+//! - footnotes and endnotes as `[^n]`, numbered in the order of their first reference (the
+//!   body, then the headers and footers), the notes no story references numbered after
+//!   them (footnotes first, each part in its order); their definitions after the headers
+//!   and footers, in that order;
+//! - asked for ([`WordStream::with_comments`]; off by default), the comments last, in the
+//!   comments part's order, each a quote: `> Comment (author): text`, then, where it is
+//!   anchored to text, a hard line break and `> On: "anchored text"` (the final view's text
+//!   from its range's start to its end, spaces collapsed, at most 200 characters, an ellipsis
+//!   where cut); `Comment: text` where it names no author;
 //! - a picture as a Markdown image to its media part, `![alt](word/media/image3.png "title")`
 //!   (an external picture to its URI);
 //! - an embedded object as a link to its part, `[Embedded object: Excel.Sheet.12](word/embeddings/x.xlsx)`
 //!   (a whole reading shows none);
 //! - standard Markdown escaping, no id comments.
 //!
-//! Where it differs from a whole reading (each a lookup across the whole document):
-//! - tables are not read yet: a table stands as the comment `<!-- table: not read yet -->`,
-//!   and paragraphs whose deleted marks join a table's first cell are written before it
-//!   (the next step, P5b, reads tables in row windows and replaces the placeholder);
-//! - notes, headers, footers and comments are not read: a note reference writes nothing
-//!   and no note definition follows (P5b);
+//! Where it differs from a whole reading (each a lookup across the whole document, or a
+//! choice the whole of a large block makes):
+//! - the label lines; the notes' labels (a whole reading writes `[^fn:2]`, named by the
+//!   note's id; the definitions come in the same order);
+//! - a table whose XML is over 1 MiB is read in row windows of about 1 MiB (a window ends
+//!   only before a row none of whose cells continues a vertical merge). Each window is read
+//!   as a whole reading reads a table of its rows (its cells' table-style regions counted in
+//!   the whole table), and its rows go on the table before where both are GFM with the same
+//!   columns and column alignments, or both HTML with the same columns. Otherwise the table
+//!   ends there and the window's rows are another table: so a column whose alignment differs
+//!   in a later window (a whole reading aligns it nowhere), a window GFM cannot say after
+//!   GFM ones (a whole reading writes all of it as HTML), or a later window with other
+//!   column edges (a whole reading's grid takes every row's edges) makes two tables of the
+//!   same text. A single run of rows joined by vertical merges is held whole, whatever its
+//!   size ([`Counters::table_held`]);
 //! - bookmarks are not looked up (no bookmark pass): they show only in id comments, which
 //!   the stream does not write; internal links are written with their `#name` target;
 //! - charts and diagrams are not read (they show only in id comments);
@@ -32,16 +55,20 @@
 //!   as many backticks, nothing else), the block ends before the line and a code block with
 //!   a longer fence goes on from it. The text is the same; it is in two blocks.
 //!
-//! Memory: the side parts, the archive's directory, the scanner's window (about 1 MiB of
-//! the main part's text), the paragraph being read (with the paragraphs whose deleted marks
-//! join it) and the lines of the item being written. A run of code-block paragraphs is held
-//! up to 1 MiB of its text (its fence is as long as its longest run of backticks needs);
-//! past that its lines are written as they come.
+//! Memory: the side parts and the other stories, the archive's directory, the scanner's
+//! window (about 1 MiB of the main part's text), the paragraph being read (with the
+//! paragraphs whose deleted marks join it) and the lines of the item being written; a table
+//! up to 1 MiB of its XML, or a window of its rows (and the rows of a vertical merge); a run
+//! of code-block paragraphs up to 1 MiB of its text (past that its lines are written as they
+//! come); the notes' numbers; with the comments, their anchors' text.
 //!
 //! Must not: write the package, read a part it does not need, or hold the main part.
 
 mod body;
 mod source;
+mod stories;
+#[cfg(test)]
+mod tests;
 
 use crate::markdown::read::Reading;
 use crate::view::View;
@@ -52,6 +79,7 @@ use ooxml_zip::ReadAt;
 use source::{Side, StreamSource};
 use std::io::Write;
 use std::sync::Arc;
+use stories::Stories;
 
 /// The main part's content types a Word reading reads (document, macro-enabled document,
 /// template, macro-enabled template).
@@ -91,7 +119,8 @@ pub struct Picture {
     /// Its place among the pictures, from 1.
     pub ordinal: usize,
     /// Where its marker (`![`) starts in the Markdown, in characters; `None` where the
-    /// Markdown shows no marker (a picture in a code block).
+    /// Markdown shows no marker (a picture in a code block, or in a table written as HTML,
+    /// where it is an `<img>`).
     pub offset: Option<usize>,
     /// What the marker links to: the media part, or an external picture's URI (empty where
     /// the picture names none).
@@ -146,6 +175,9 @@ pub struct Counters {
     pub paragraphs: usize,
     /// The pictures met.
     pub pictures: usize,
+    /// The most XML of a table held at once, in bytes (a table up to 1 MiB whole; past it, a
+    /// window of its rows: about 1 MiB, or a longer run of rows a vertical merge joins).
+    pub table_held: usize,
 }
 
 /// What a reading met, once it has ended.
@@ -164,6 +196,9 @@ pub struct Pass {
 pub struct WordStream<R: ReadAt> {
     package: StreamedPackage<R>,
     side: Arc<Side>,
+    comments: bool,
+    /// The most XML of a table held whole ([`body::TABLE_HOLD`]; smaller in tests).
+    table_hold: usize,
 }
 
 impl<R: ReadAt> std::fmt::Debug for WordStream<R> {
@@ -198,7 +233,20 @@ impl<R: ReadAt> WordStream<R> {
             return Err(WordStreamError::NotWord(format!("its main part {main} is {declared}")));
         }
         let side = Arc::new(Side::read(&package, &main)?);
-        Ok(WordStream { package, side })
+        Ok(WordStream {
+            package,
+            side,
+            comments: false,
+            table_hold: body::TABLE_HOLD,
+        })
+    }
+
+    /// The reading with the comments listed after the other stories (`on`), each with the
+    /// text it is anchored to; off by default.
+    #[must_use]
+    pub fn with_comments(mut self, on: bool) -> WordStream<R> {
+        self.comments = on;
+        self
     }
 
     /// The main part's name.
@@ -266,9 +314,12 @@ impl<R: ReadAt> WordStream<R> {
     {
         let reader = self.package.reader(&self.side.main)?;
         let scan = ooxml_xml::scan_stream(reader, &self.package.limits().xml).map_err(|e| self.xml(e))?;
-        let mut reading = Reading::over(StreamSource::new(Arc::clone(&self.side)), View::Final);
+        let stories = Arc::new(Stories::read(&self.package, &self.side, self.comments)?);
+        let mut reading = Reading::over(StreamSource::new(Arc::clone(&self.side), stories), View::Final);
         reading.ids = false;
-        Ok(Body::new(scan, reading, self.side.main.clone()))
+        let mut body = Body::new(scan, reading, self.side.main.clone(), self.comments);
+        body.table_hold = self.table_hold;
+        Ok(body)
     }
 
     fn xml(&self, error: XmlError) -> WordStreamError {

@@ -41,7 +41,7 @@ fn cells(row: &Placed) -> Vec<Placed> {
 impl<S: Source> Reading<S> {
     /// The records a `w:tbl` is in the view: its table, with the paragraphs whose marks are
     /// deleted just before it joined into its first cell (or before it, where it cannot).
-    pub(super) fn table_with(&mut self, part: &str, table: &Placed, _outer: Option<&str>) -> Vec<Record> {
+    pub(crate) fn table_with(&mut self, part: &str, table: &Placed, _outer: Option<&str>) -> Vec<Record> {
         let prefix = self.into.remove(&(part.to_owned(), table.path.clone()));
         let (mut records, placed) = self.table_blocks(part, table, prefix.clone());
         if let Some(prefix) = prefix {
