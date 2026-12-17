@@ -195,6 +195,40 @@ fn a_removed_slide_comes_from_the_base_struck_with_its_notes() {
 }
 
 #[test]
+fn templates_a_removed_slides_copy_brought_go_with_it() {
+    // the saved version lacks the removed slide's layout (by name) and has no notes master:
+    // its copy brings both in, tagged, and taking the copies out takes them out again
+    let base = deck();
+    let entry = Deck::read(base.clone()).unwrap().slide(258).cloned().unwrap();
+    let layout = entry.layout.clone().unwrap();
+    let now = with_removed(&base, PRES, 258).unwrap().package;
+    let now = crate::layout_list::with_layout_renamed(&now, &layout, "Not the same name").unwrap();
+    let master = Deck::read(base.clone())
+        .unwrap()
+        .notes_master_of(entry.notes.as_deref().unwrap())
+        .unwrap()
+        .to_owned();
+    let now = brought::without_entry(&now, PRES, "notesMasterIdLst", "notesMasterId", &master).unwrap();
+    assert!(!now.has_part(&master));
+    let out = copies(&now, &base, &[Entry::Removed { base: 258 }]);
+    let came: Vec<String> = brought::templates(&out)
+        .difference(&brought::templates(&now))
+        .cloned()
+        .collect();
+    assert!(came.iter().any(|p| p.starts_with("ppt/slideLayouts/")), "{came:?}");
+    assert!(came.iter().any(|p| p.starts_with("ppt/notesMasters/")), "{came:?}");
+    for part in &came {
+        assert_eq!(
+            tags::slide_value(&out, part, REDLINE_TAG).unwrap().as_deref(),
+            Some("brought"),
+            "{part}"
+        );
+    }
+    let cleaned = without_copies(&out).unwrap();
+    assert_same_parts(&cleaned.package, &now);
+}
+
+#[test]
 fn taking_the_copies_out_gives_the_deck_back_part_for_part() {
     let now = deck();
     let out = copies(&now, &now, &[Entry::New { now: 256 }, Entry::New { now: 258 }]);
@@ -390,6 +424,32 @@ fn redline_decks_for_the_probe() {
     std::fs::write(dir.join("changed-table.pptx"), out.save().unwrap()).unwrap();
 }
 
+/// The deck `powerpoint/probes/redline_session_probe.py` has PowerPoint open and save for
+/// the templates a removed slide's copy brings (round 68 PR3): `brought.pptx`, the case of
+/// `templates_a_removed_slides_copy_brought_go_with_it` (a layout and a notes master brought,
+/// tagged).
+///
+///     OOXML_REDLINE_DECKS=<dir> cargo test -p ooxml-slides --lib -- --ignored redline_brought_deck_for_the_probe
+#[test]
+#[ignore = "writes the probe's deck; run by hand before the probe"]
+fn redline_brought_deck_for_the_probe() {
+    let dir = std::path::PathBuf::from(std::env::var("OOXML_REDLINE_DECKS").expect("OOXML_REDLINE_DECKS"));
+    std::fs::create_dir_all(&dir).unwrap();
+    let base = deck();
+    let entry = Deck::read(base.clone()).unwrap().slide(258).cloned().unwrap();
+    let now = with_removed(&base, PRES, 258).unwrap().package;
+    let now =
+        crate::layout_list::with_layout_renamed(&now, entry.layout.as_deref().unwrap(), "Not the same name").unwrap();
+    let master = Deck::read(base.clone())
+        .unwrap()
+        .notes_master_of(entry.notes.as_deref().unwrap())
+        .unwrap()
+        .to_owned();
+    let now = brought::without_entry(&now, PRES, "notesMasterIdLst", "notesMasterId", &master).unwrap();
+    let out = copies(&now, &base, &[Entry::Removed { base: 258 }]);
+    std::fs::write(dir.join("brought.pptx"), out.save().unwrap()).unwrap();
+}
+
 /// A made-up table deck (3 x 3, cells `r<row>c<column>`) and a version of it with its second
 /// row and column removed, a row added and a cell changed: its copy puts back a struck row
 /// and column.
@@ -490,4 +550,53 @@ fn powerpoint_opens_and_keeps_the_copies() {
     assert_eq!((copy["rows"].as_u64(), copy["columns"].as_u64()), (Some(4), Some(3)));
     assert!(copy["struck"].as_u64().unwrap() > 0);
     assert_eq!(copy["show"], "0");
+}
+
+/// What PowerPoint did with round 68 PR3's decks (`powerpoint/probes/redline_session_probe.py`,
+/// `powerpoint/observations/redline-session.json`): it numbers slides by their place, a hidden
+/// slide counted where it is (Q5: so the copies go last, where they renumber no slide of the
+/// deck's); it opens a deck a session saved with a redline without a repair, its slides, hidden
+/// flags and marks as written; and it keeps the tag on a layout and a notes master a removed
+/// slide's copy brought in, so a deck it saved is cleaned of them too.
+#[test]
+fn powerpoint_numbers_slides_by_place_and_keeps_a_session_s_copies() {
+    let observed: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../ooxml-oracle/powerpoint/observations/redline-session.json"
+    ))
+    .unwrap();
+    for case in ["q5-middle", "q5-end"] {
+        let row = &observed["cases"][case];
+        assert_eq!(row["opens_without_repair"], true, "{case}");
+        for (k, slide) in row["read"].as_array().unwrap().iter().enumerate() {
+            let place = k as u64 + 1;
+            assert_eq!(slide["slide_number"].as_u64(), Some(place), "{case}");
+            assert_eq!(slide["field"].as_str(), Some(place.to_string().as_str()), "{case}");
+            let hidden = row["given"][k]["hidden"].as_bool().unwrap();
+            assert_eq!(slide["hidden"], if hidden { "true" } else { "false" }, "{case}");
+        }
+    }
+    let saved = &observed["cases"]["session-saved"];
+    assert_eq!(saved["opens_without_repair"], true);
+    let slides: Vec<(u64, bool, bool)> = saved["saved"]["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| (s["id"].as_u64().unwrap(), s["show"] == "0", s["tag"].is_string()))
+        .collect();
+    let top = u64::from(TOP);
+    assert_eq!(
+        slides,
+        [
+            (256, false, false),
+            (258, false, false),
+            (259, false, false),
+            (top, true, true),
+            (top - 1, true, true),
+            (top - 2, true, true)
+        ]
+    );
+    let brought = &observed["cases"]["brought"];
+    assert_eq!(brought["opens_without_repair"], true);
+    assert_eq!(brought["saved_templates"], brought["given_templates"]);
+    assert_eq!(brought["saved_templates"].as_array().map(Vec::len), Some(2));
 }

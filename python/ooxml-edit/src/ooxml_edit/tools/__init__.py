@@ -75,7 +75,7 @@ from .results import (ERROR_CODES, Image, Result, ToolError, anthropic_image_tok
                       openai_image_tokens, page_list, page_text, truncate)
 from .schema import CallError, SubsetError, canonical, check_subset, validate_call
 from .session import (DEFAULT_LOCALE, LOCALE_FIELDS, REF, Blob, DefaultLocale, DocumentFormat,
-                      Output, SavedDocument, Session, SessionView, StateRefused, doc_order,
+                      Output, RedlineSaved, SavedDocument, Session, SessionView, StateRefused, doc_order,
                       fold_ref, locale_of)
 from .worker import (InProcess, SubprocessPool, ThreadRunner, WorkerPool, available_cpus,
                      default_workers, gil_enabled, run_all, worker_task)
@@ -85,7 +85,7 @@ __all__ = [
     "Asset", "AssetCatalogue", "Blob", "CACHE_EXTERNAL", "CACHE_STATUSES", "FolderCatalogue", "assets", "CORE", "Call", "CallContext", "CallError", "CallRecord", "DATASET_ID",
     "DATASET_PREFIX", "DEFAULT_LOCALE", "Dataset", "DatasetEntry", "DefaultLocale", "DocumentFormat",
     "ERROR_CODES", "LOCALE_FIELDS", "REF", "Image", "LimitError", "Limits", "Output", "Param",
-    "Result", "SYSTEM", "SavedDocument", "StateRefused", "TYPE_LABELS",
+    "RedlineSaved", "Result", "SYSTEM", "SavedDocument", "StateRefused", "TYPE_LABELS",
     "InProcess", "Session", "SessionView", "StrictProblem", "SubprocessPool", "SubsetError", "ThreadRunner", "Tool", "ToolError", "ToolGroup", "Toolbox",
     "WorkerPool", "available_cpus", "default_workers", "run_all",
     "anthropic_image_tokens", "array", "boolean", "build_schema", "canonical", "check_subset",

@@ -59,6 +59,7 @@ pub use version::PyVersion;
 /// `tool_specs`, `new_document`; the Word layout's handles: `WordFonts`, `WordPages`,
 /// `PageSetup`, `LaidPages`, `LayoutSummary`, `MemoryBudget` and `BudgetAccount`; the machine's font
 /// folders (`user_font_dirs`, `word_font_folders`, `refresh_font_dirs`, `FONT_DIRS_ENV`); `PageRaster`,
+/// `REDLINE_MODES`, the modes an open's redline takes (the first on, the second off);
 /// `drawing_plan`, `glyph_sheet`, `embed_glyphs` and `element_path` (docx2svg's drawing, text as
 /// outlines and paths); `chunk_file` with
 /// `FileChunks`, `FileChunk` and `ChunkDelta`; `WordStream`, `MarkdownChunks` and `PartReader`
@@ -78,6 +79,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(tools::new_document, m)?)?;
     m.add_function(wrap_pyfunction!(tools::check_workbook_settings, m)?)?;
     m.add_function(wrap_pyfunction!(locale::data_locales, m)?)?;
+    m.add("REDLINE_MODES", (ooxml_session::HIDDEN_SLIDES, ooxml_host::REDLINE_OFF))?;
     m.add_function(wrap_pyfunction!(locale::data_languages, m)?)?;
     m.add_class::<PyWordFonts>()?;
     m.add_function(wrap_pyfunction!(fonts::user_font_dirs, m)?)?;

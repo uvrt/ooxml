@@ -18,6 +18,7 @@ mod latin_symbols;
 mod links;
 mod markdown;
 mod new_deck;
+mod redline;
 mod resave;
 mod shapes;
 mod steps;

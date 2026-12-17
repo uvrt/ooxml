@@ -88,6 +88,10 @@ pub struct HostSettings {
     /// The bytes of one field of a data export (`Limits.max_field_bytes`): the data tools'
     /// sessions read with it, in place of their settings' own (round 65, L1).
     pub max_field_bytes: u64,
+    /// Whether a deck opens with a redline ([`ooxml_session::HIDDEN_SLIDES`]: its changed
+    /// slides' hidden copies written as it is saved) unless the open says otherwise
+    /// ([`crate::Opening::redline`]); off by default.
+    pub redline: bool,
 }
 
 impl Default for HostSettings {
@@ -113,6 +117,7 @@ impl Default for HostSettings {
             assets: None,
             data: None,
             max_field_bytes: ooxml_data::Limits::default().max_field_bytes,
+            redline: false,
         }
     }
 }

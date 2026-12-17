@@ -295,6 +295,10 @@ id = "read-whole-rows-2026-12-10"
 reason = "a page of xlsx_read, xlsx_query or a dataset read ends at a row's end; only a row alone wider than a page is split (cut.cells), where 0.1 split any row the budget ran out in; user decision 2026-12-10 (round 61, all team requests), lane r61-read's Q1"
 
 [[decision]]
+id = "redline-copies-last-2026-12-17"
+reason = "redline copies go after the deck's last slide: PowerPoint numbers slides by place, hidden ones counted (Q5, observations/redline-session.json), so copies placed there renumber no slide; a layout or notes master a removed slide's copy brings carries the UVRT_REDLINE tag, which PowerPoint keeps, and leaves with the copies; user approval of the round 68 plan, main's PR3 ruling"
+
+[[decision]]
 id = "regex-linear-2026-12-02"
 reason = "user decision 2026-12-02: clean/redact patterns matched in linear time, lookaround refused as bad_pattern"
 

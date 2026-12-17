@@ -83,8 +83,8 @@ impl FormatDoc for Stored<PackageDoc> {
         self
     }
 
-    fn save(&self, at: &AnyVersion, _checked: bool) -> Result<Vec<u8>, SessionError> {
-        Ok(at.package().save()?)
+    fn save(&self, at: &AnyVersion, _checked: bool) -> Result<crate::FormatSaved, SessionError> {
+        Ok(crate::FormatSaved::bytes(at.package().save()?))
     }
 
     fn run(&self, _tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult<Value> {

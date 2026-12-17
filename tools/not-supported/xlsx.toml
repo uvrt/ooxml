@@ -14,3 +14,8 @@ cause = """co-authoring refresh of a workbook: ooxml-session-sheets keeps Format
 [[not_supported]]
 form = "the changes feed of a xlsx document"
 cause = "the live changes feed of a workbook: no feed for the kind (ooxml-session feed, FeedError::NoFeed); Phase 5"
+
+[[not_supported]]
+form = "a redline of a xlsx document"
+cause = """a redline (hidden-slides) is for decks only: ooxml-session-sheets keeps Format::takes_redline's \
+default (SessionError::NoRedline); round 68, by design"""

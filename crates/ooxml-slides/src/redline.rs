@@ -16,12 +16,14 @@
 //!   what it shows, its banner jumping to the slide it is of.
 //! - [`plan`] says which copies a save writes, and [`Diff`] marks a changed slide's copy (the
 //!   redline diff, [`diff`]).
-//! - [`without_copies`] takes the copies out ([`crate::slide_list::with_removed`]), keeping
-//!   the package as it came beside the cleaned one.
+//! - [`without_copies`] takes the copies out ([`crate::slide_list::with_removed`]), with the
+//!   templates (a layout, a master, a notes master) a removed slide's copy brought in and
+//!   tagged as its own, keeping the package as it came beside the cleaned one.
 //!
 //! Must not: save the deck (`saving`), or draw
 //! from the deck's ledger.
 
+mod brought;
 pub mod copy;
 pub mod diff;
 pub mod label;
@@ -31,15 +33,16 @@ pub mod plan;
 
 pub use diff::{Diff, SlideDiff};
 pub use marker::{Kind, Marker, REDLINE_TAG};
-pub use plan::plan;
+pub use plan::{plan, planned};
 
 use crate::importing::{layout_by_name, with_imported, SlideImport};
 use crate::new_parts::default_language;
-use crate::slide_list::{with_copied, with_creation_id_from, with_listed, with_removed};
+use crate::slide_list::{creation_ids, with_copied_keeping_id, with_creation_id_among, with_listed, with_removed};
 use crate::{Deck, SlidesError};
 use ooxml_drawingml::redline::{inserted_body, struck_body};
 use ooxml_opc::Package;
 use ooxml_xml::view::attr;
+use std::collections::BTreeSet;
 
 /// One copy a save writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,23 +130,74 @@ pub fn with_copies(
     plan: &Plan<'_>,
     changed: Option<&dyn ChangedSlide>,
 ) -> Result<Package, SlidesError> {
-    if plan.entries.is_empty() {
+    let entries: Vec<(Entry, usize)> = plan.entries.iter().map(|e| (*e, 0)).collect();
+    let bases = [Based {
+        package: base,
+        name: plan.base,
+    }];
+    with_copies_from(now, &bases, plan.save, &entries, changed)
+}
+
+/// One version a save's copies are compared with ([`with_copies_from`]).
+#[derive(Debug, Clone, Copy)]
+pub struct Based<'a> {
+    /// Its package.
+    pub package: &'a Package,
+    /// What a copy's mark names it by (`base`: a prefix of its file's SHA-256, or the
+    /// session's token of the version).
+    pub name: &'a str,
+}
+
+/// `now` with the copies `entries` lists, each `(entry, k)` compared with `bases[k]` (a deck
+/// whose slides have bases of their own: [`planned`]), the save `save`; a changed slide's
+/// marked by `changed`. One run of ids and one section for all of them, as
+/// [`with_copies`].
+///
+/// # Errors
+/// As [`with_copies`]; an entry naming a base past `bases`.
+pub fn with_copies_from(
+    now: &Package,
+    bases: &[Based<'_>],
+    save: &str,
+    entries: &[(Entry, usize)],
+    changed: Option<&dyn ChangedSlide>,
+) -> Result<Package, SlidesError> {
+    if entries.is_empty() {
         return Ok(now.clone());
     }
     let now_deck = Deck::read(now.clone())?;
-    let base_deck = Deck::read(base.clone())?;
+    let base_decks = bases
+        .iter()
+        .map(|b| Deck::read(b.package.clone()))
+        .collect::<Result<Vec<_>, _>>()?;
     let presentation = now_deck.presentation().to_owned();
     let root = now
         .tree(&presentation)?
         .ok_or_else(|| SlidesError::Unwritable(format!("{presentation} is not XML")))?;
-    let ids = place::top_ids(root.root(), plan.entries.len())?;
+    let ids = place::top_ids(root.root(), entries.len())?;
     let language = default_language(now, &presentation, None);
     let width = now_deck.size().0;
     let mut out = now.clone();
-    for (entry, &id) in plan.entries.iter().zip(&ids) {
-        out = with_copy(&out, &now_deck, &base_deck, *entry, id, plan, changed, &language, width)?;
+    let mut used = creation_ids(now)?;
+    for (&(entry, k), &id) in entries.iter().zip(&ids) {
+        let (Some(base_deck), Some(based)) = (base_decks.get(k), bases.get(k)) else {
+            return Err(SlidesError::Unwritable(format!("no base {k} for a redline copy")));
+        };
+        let plan = Plan {
+            save,
+            base: based.name,
+            entries: &[],
+        };
+        let copy = Copy {
+            entry,
+            id,
+            plan: &plan,
+            language: &language,
+            width,
+        };
+        out = with_copy(&out, &now_deck, base_deck, &copy, changed, &mut used)?;
     }
-    place::with_section(&out, &presentation, &ids, plan.save)
+    place::with_section(&out, &presentation, &ids, save)
 }
 
 /// The slide `id` of `deck` with its number, or the refusal naming it.
@@ -156,19 +210,26 @@ fn slide_of<'d>(deck: &'d Deck, id: u32, version: &str) -> Result<(&'d crate::Sl
         .ok_or_else(|| SlidesError::Unwritable(format!("the {version} has no slide with id {id}")))
 }
 
-/// `out` with the copy `entry` lists, as slide `id`.
-#[allow(clippy::too_many_arguments)]
+/// One copy to write: what it is of, its `p:sldId`, the save's plan, and the deck's language
+/// and width (for its label).
+struct Copy<'a> {
+    entry: Entry,
+    id: u32,
+    plan: &'a Plan<'a>,
+    language: &'a str,
+    width: i64,
+}
+
+/// `out` with the copy `copy` lists, its `p14:creationId` stepped past `used`.
 fn with_copy(
     out: &Package,
     now: &Deck,
     base: &Deck,
-    entry: Entry,
-    id: u32,
-    plan: &Plan<'_>,
+    copy: &Copy<'_>,
     changed: Option<&dyn ChangedSlide>,
-    language: &str,
-    width: i64,
+    used: &mut BTreeSet<String>,
 ) -> Result<Package, SlidesError> {
+    let (entry, id, plan, language) = (copy.entry, copy.id, copy.plan, copy.language);
     let presentation = now.presentation();
     let (kind, of) = entry.marked();
     let (mut out, part, mut lines, jump) = match entry {
@@ -180,7 +241,7 @@ fn with_copy(
             };
             let (source, number) = slide_of(now, at, "saved version")?;
             let (earlier, earlier_number) = slide_of(base, was, "base")?;
-            let copied = with_copied(out, presentation, &source.part, id, None)?;
+            let copied = with_copied_keeping_id(out, presentation, &source.part, id, None)?;
             let hidden = copy::hidden(&copied.package, &copied.part)?;
             let (package, marks) = changed.marked(
                 hidden,
@@ -204,7 +265,7 @@ fn with_copy(
         }
         Entry::New { now: at } => {
             let (source, number) = slide_of(now, at, "saved version")?;
-            let copied = with_copied(out, presentation, &source.part, id, None)?;
+            let copied = with_copied_keeping_id(out, presentation, &source.part, id, None)?;
             let hidden = copy::hidden(&copied.package, &copied.part)?;
             let package = copy::with_bodies(&hidden, &copied.part, inserted_body)?;
             let lines = vec![format!("New slide (slide {number})")];
@@ -222,7 +283,9 @@ fn with_copy(
                 language,
                 size: deck.size(),
             };
+            let before = brought::templates(out);
             let (package, imported) = with_imported(out, &import)?;
+            let package = brought::marked(package, &before)?;
             let package = with_listed(&package, presentation, &imported.part, id, None)?;
             let hidden = copy::hidden(&package, &imported.part)?;
             let package = copy::with_bodies(&hidden, &imported.part, struck_body)?;
@@ -231,7 +294,7 @@ fn with_copy(
         }
     };
     let seed = format!("{}:{of}:{}", kind.name(), plan.save);
-    out = with_creation_id_from(&out, &part, seed.as_bytes(), true)?;
+    out = with_creation_id_among(&out, &part, seed.as_bytes(), true, used)?;
     let mark = Marker {
         kind,
         of,
@@ -240,7 +303,7 @@ fn with_copy(
     };
     out = marker::stored(&out, &part, Some(&mark))?;
     lines.retain(|l| !l.is_empty());
-    label::with_label(&out, &part, width, &lines, jump.as_deref(), language)
+    label::with_label(&out, &part, copy.width, &lines, jump.as_deref(), language)
 }
 
 /// A deck as it came in, and without its redline copies ([`without_copies`]).
@@ -257,8 +320,9 @@ pub struct Cleaned {
 }
 
 /// `package` without its redline copies: the slides that carry a mark and are still hidden,
-/// each removed with every trace of it ([`with_removed`]), and their section where it is left
-/// empty. Marked slides that are shown are kept as they are.
+/// each removed with every trace of it ([`with_removed`]), their section where it is left
+/// empty, and the templates a removed slide's copy brought in that no slide is left on
+/// (`brought`). Marked slides that are shown are kept as they are.
 ///
 /// # Errors
 /// A deck that cannot be read, or a copy another part refers to otherwise than by a link.
@@ -287,6 +351,7 @@ pub fn without_copies(package: &Package) -> Result<Cleaned, SlidesError> {
             out = with_removed(&out, deck.presentation(), *id)?.package;
         }
         out = place::without_empty_section(&out, deck.presentation())?;
+        out = brought::without_unused(out, deck.presentation())?;
     }
     Ok(Cleaned {
         package: out,

@@ -438,7 +438,7 @@ impl FormatDoc for ToyDoc {
         hint(value)
     }
 
-    fn save(&self, at: &AnyVersion, checked: bool) -> Result<Vec<u8>, SessionError> {
+    fn save(&self, at: &AnyVersion, checked: bool) -> Result<ooxml_session::FormatSaved, SessionError> {
         FormatDoc::save(&self.stored, at, checked)
     }
 

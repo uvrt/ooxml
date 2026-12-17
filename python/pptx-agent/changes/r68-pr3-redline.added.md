@@ -1,0 +1,1 @@
+- A deck opened with `redline="hidden-slides"` is saved with a hidden, marked copy of each slide changed since its base at the end of the deck. `save_document` writes them too, and says nothing of them. The tools never see the copies, and a file's copies are taken out as it opens. See docs/redline.md.

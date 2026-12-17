@@ -87,6 +87,9 @@ enum How {
 #[derive(Debug, Clone)]
 pub(crate) struct Arrival {
     from: Package,
+    /// Their version as its file holds it, redline copies and all: what its `app.xml`
+    /// describes.
+    raw: Package,
     parts: Vec<(String, How)>,
     /// The parts a step here conflicts with by reading or writing them.
     whole: BTreeSet<String>,
@@ -157,9 +160,16 @@ impl From<Error<DeckDoc>> for Unlanded {
 }
 
 impl Arrival {
-    /// The change from `base` (the version the other editor's save was made from) to
-    /// `from` (that editor's version, opened from its bytes).
+    /// [`Arrival::plan_from`] of a file that held no redline copies.
+    #[cfg(test)]
     pub(crate) fn plan(base: &DeckDoc, from: Package) -> Arrival {
+        Self::plan_from(base, from.clone(), from)
+    }
+
+    /// The change from `base` (the version the other editor's save was made from) to
+    /// `from` (that editor's version, opened from its bytes, its redline copies taken out),
+    /// `raw` that version as its file holds it (what its `app.xml` describes).
+    pub(crate) fn plan_from(base: &DeckDoc, from: Package, raw: Package) -> Arrival {
         let on = base.package();
         let presentation = Deck::read(on.clone()).map_or_else(
             |_| "ppt/presentation.xml".to_owned(),
@@ -225,6 +235,7 @@ impl Arrival {
         let comments_changed = comments::changes(&comment_parts, on, &from);
         Arrival {
             from,
+            raw,
             parts,
             whole,
             presentation,
@@ -389,7 +400,7 @@ impl Arrival {
                     How::Comments => continue,
                     How::Whole | How::Added => None,
                     How::App => {
-                        tx.write(DeckChange::AppBase(self.from.clone()))?;
+                        tx.write(DeckChange::AppBase(self.raw.clone()))?;
                         None
                     }
                     How::Presentation | How::Rels | How::Types if unchanged || here.is_none() => None,

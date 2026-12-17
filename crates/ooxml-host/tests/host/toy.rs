@@ -665,7 +665,7 @@ impl FormatDoc for ToyDoc {
         &self.0
     }
 
-    fn save(&self, at: &AnyVersion, checked: bool) -> Result<Vec<u8>, SessionError> {
+    fn save(&self, at: &AnyVersion, checked: bool) -> Result<ooxml_session::FormatSaved, SessionError> {
         FormatDoc::save(&self.0, at, checked)
     }
 
@@ -1086,7 +1086,7 @@ impl FormatDoc for WaitingBook {
         Some(vec!["t:Sales".into()])
     }
 
-    fn save(&self, at: &AnyVersion, checked: bool) -> Result<Vec<u8>, SessionError> {
+    fn save(&self, at: &AnyVersion, checked: bool) -> Result<ooxml_session::FormatSaved, SessionError> {
         self.0.save(at, checked)
     }
 

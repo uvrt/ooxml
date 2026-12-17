@@ -61,7 +61,17 @@ pub struct Opening<'a> {
     pub doc_id: Option<&'a str>,
     /// The state saved beside its bytes ([`Saved::state`]); `None` or empty: the bytes alone.
     pub state: Option<&'a str>,
+    /// Its redline: [`ooxml_session::HIDDEN_SLIDES`] (a deck's changed slides written as
+    /// hidden copies as it is saved) or [`REDLINE_OFF`]; `None`: the host's setting
+    /// ([`crate::HostSettings::redline`]) for a deck, none for another kind.
+    pub redline: Option<&'a str>,
+    /// The bytes of the version its redline shows changes against; `None`: the version
+    /// opened. Given alone, it asks for the redline.
+    pub redline_base: Option<&'a [u8]>,
 }
+
+/// The redline mode that writes no copies.
+pub const REDLINE_OFF: &str = "off";
 
 /// Why a document was not opened.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -101,6 +111,8 @@ pub struct Saved {
     pub data: Vec<u8>,
     /// Its format's state beside them; `None` where the format keeps none.
     pub state: Option<String>,
+    /// What its redline wrote ([`ooxml_session::RedlineSaved`]); `None` where it has none.
+    pub redline: Option<ooxml_session::RedlineSaved>,
 }
 
 impl HostSession {
@@ -120,9 +132,10 @@ impl HostSession {
         check_package(&bytes, &self.host.settings.blobs, name).map_err(OpenRefused::Limit)?;
         let size = bytes.len() as u64;
         self.room_for_document(size)?;
+        let redline = self.redline_of(how, kind)?;
         let id = self
             .session
-            .open_as(bytes, kind, name, given.as_ref(), state)
+            .open_as(bytes, kind, name, given.as_ref(), state, redline.as_ref())
             .map_err(|error| match error {
                 SessionError::StateRefused { reason: None, .. } => OpenRefused::State(format!(
                     "{name} is a {} document, and that format keeps no state beside its bytes: open it without \
@@ -131,6 +144,11 @@ impl HostSession {
                 )),
                 SessionError::StateRefused { reason: Some(why), .. } => OpenRefused::State(why),
                 SessionError::IdTaken(id) => self.taken(&id),
+                SessionError::NoRedline(kind) => OpenRefused::Argument(format!(
+                    "redline {} is for pptx decks, and {name} is a {} document: open it without redline",
+                    repr_str(ooxml_session::HIDDEN_SLIDES),
+                    kind.as_str()
+                )),
                 SessionError::Refused(error) => OpenRefused::Tool(error),
                 other => OpenRefused::Unreadable(other.to_string()),
             })?;
@@ -144,6 +162,34 @@ impl HostSession {
             },
         );
         Ok(id)
+    }
+
+    /// The redline `how` asks for a document of `kind`: its own mode, else the host's
+    /// setting for a deck; a base given alone asks for one.
+    fn redline_of(&self, how: &Opening<'_>, kind: DocKind) -> Result<Option<ooxml_session::RedlineOpen>, OpenRefused> {
+        let on = match how.redline {
+            Some(ooxml_session::HIDDEN_SLIDES) => true,
+            Some(REDLINE_OFF) if how.redline_base.is_some() => {
+                return Err(OpenRefused::Argument(format!(
+                    "redline_base is the version a redline shows changes against, and redline is {}: give                      redline={} with it, or leave redline_base out",
+                    repr_str(REDLINE_OFF),
+                    repr_str(ooxml_session::HIDDEN_SLIDES)
+                )))
+            }
+            Some(REDLINE_OFF) => false,
+            Some(other) => {
+                return Err(OpenRefused::Argument(format!(
+                    "no redline {}; one of [{}, {}]",
+                    repr_str(other),
+                    repr_str(ooxml_session::HIDDEN_SLIDES),
+                    repr_str(REDLINE_OFF)
+                )))
+            }
+            None => how.redline_base.is_some() || (self.host.settings.redline && kind == DocKind::Pptx),
+        };
+        Ok(on.then(|| ooxml_session::RedlineOpen {
+            base: how.redline_base.map(Arc::from),
+        }))
     }
 
     /// What `open_document` and `new_document` say of the open document `id`: its id, kind,
@@ -168,15 +214,35 @@ impl HostSession {
     pub fn save(&self, doc: &DocId) -> Result<Saved, SessionError> {
         let head = self.session.snapshot(doc)?;
         let format = self.session.format_doc(doc)?;
+        // (remembered by hash: a refresh whose base is this file comes in on this version)
+        let saved = self.session.save_at(doc, head.any(), false)?;
         Ok(Saved {
             doc: doc.to_string(),
             name: head.name().to_owned(),
             kind: head.kind(),
             version: head.number(),
-            // (remembered by hash: a refresh whose base is this file comes in on this version)
-            data: self.session.save_at(doc, head.any(), false)?,
+            data: saved.data,
             state: format.state(head.any()),
+            redline: saved.facts.redline,
         })
+    }
+
+    /// The application's ask of the open document `doc`'s redline ([`ooxml_session::RedlineAsk`]):
+    /// its format's answer.
+    ///
+    /// # Errors
+    /// A failure naming the document where none `doc` is open; `not_supported` for a
+    /// document whose format keeps no redline; the format's refusal (`not_found` for a slide
+    /// it does not have, naming those it has).
+    pub fn redline(&self, doc: &str, ask: &ooxml_session::RedlineAsk) -> Result<Value, ToolError> {
+        let id = DocId::parse(doc).ok_or_else(|| {
+            ToolError::failure(ooxml_tools::Failure::Internal, format!("no open document {doc}")).at("doc")
+        })?;
+        let format = self.session.format_doc(&id).map_err(|e| e.to_tool_error().at("doc"))?;
+        let kind = self.session.kind_of(&id).map_err(|e| e.to_tool_error().at("doc"))?;
+        format
+            .redline(ask)
+            .unwrap_or_else(|| Err(SessionError::NoRedline(kind).to_tool_error().at("doc")))
     }
 
     /// Where the values placed in the open document `doc` from sources came from, as its

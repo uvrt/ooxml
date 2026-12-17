@@ -313,11 +313,11 @@ impl FormatDoc for SheetsDoc {
     /// The workbook's bytes, its shared strings compacted as Excel saves them where the
     /// session's edits changed them (decision `sst-compact-on-save-2026-12-05`): no saved
     /// file carries a text an edit replaced; an untouched workbook saves byte for byte.
-    fn save(&self, at: &AnyVersion, _checked: bool) -> Result<Vec<u8>, SessionError> {
+    fn save(&self, at: &AnyVersion, _checked: bool) -> Result<ooxml_session::FormatSaved, SessionError> {
         let package = at.package();
         match ooxml_sheets::write::compact_on_save(package).map_err(SessionError::format)? {
-            Some(compacted) => Ok(compacted.save()?),
-            None => Ok(package.save()?),
+            Some(compacted) => Ok(ooxml_session::FormatSaved::bytes(compacted.save()?)),
+            None => Ok(ooxml_session::FormatSaved::bytes(package.save()?)),
         }
     }
 

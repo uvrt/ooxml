@@ -16,6 +16,7 @@ use crate::drawing::{DeckRaster, SlideDrawing, SlideImages};
 use crate::editor::{CallEditor, Made};
 use crate::feed::DeckFeed;
 use crate::model::DeckDoc;
+use crate::redline::Redline;
 use ooxml_base::pyfmt::round2;
 use ooxml_fonts::{FolderTables, OfficeTables};
 use ooxml_opc::{OpcError, Package};
@@ -38,7 +39,7 @@ use ooxml_tools::{CallEnv, OpEffects, Tool, ToolError, ToolResult};
 use ooxml_tools_slides::{clock_at, DeckEdit, DeckEditor, Edited, FIND_ASSET};
 use serde_json::{Map, Value};
 use std::any::Any;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 /// Where a deck's internal errors say they came from.
 const WHERE: &str = "session-slides";
@@ -125,7 +126,27 @@ impl Format for SlidesFormat {
             .collect()
     }
 
+    /// A deck keeps a redline: its changed slides' hidden copies, written as it is saved.
+    fn takes_redline(&self) -> bool {
+        true
+    }
+
     fn open(&self, package: Package, env: &OpenEnv<'_>) -> Result<Arc<dyn FormatDoc>, SessionError> {
+        // with a redline, the deck held never has its copies; its app.xml describes the file
+        let (package, app, redline) = match env.redline {
+            Some(asked) => {
+                let cleaned = ooxml_slides::redline::without_copies(&package).map_err(SessionError::format)?;
+                let base = match &asked.base {
+                    Some(data) => {
+                        let base = crate::refresh::incoming(Arc::clone(data), &env.context.limits)?;
+                        Some((base.package, crate::redline::file_name(data)))
+                    }
+                    None => None,
+                };
+                (cleaned.package.clone(), cleaned.raw.clone(), Some((cleaned, base)))
+            }
+            None => (package.clone(), package, None),
+        };
         let models = Arc::new(PartModels::new(Arc::new(Budget(Arc::clone(&env.context.budget)))));
         let checks = CheckMemos::new(Arc::new(Budget(Arc::clone(&env.context.budget))));
         let budget = env
@@ -149,8 +170,19 @@ impl Format for SlidesFormat {
             .map(ooxml_tools_slides::problems::problem)
             .collect();
         let clock = Arc::new(StoreClock(Arc::clone(&env.context.clock)));
+        let stored = Stored::new(Store::new(
+            DeckDoc::opened_with_app(package.clone(), app),
+            env.store,
+            clock,
+        ));
+        let redline = redline.map(|(cleaned, base)| {
+            let opened = format!("{}-{}", env.nonce, stored.store().snapshot().seq().0);
+            Redline::opened(&cleaned, base, opened)
+        });
         Ok(Arc::new(SlidesDoc {
-            stored: Stored::new(Store::new(DeckDoc::opened(package.clone()), env.store, clock)),
+            stored,
+            redline: RwLock::new(redline),
+            nonce: env.nonce.to_owned(),
             decks,
             baseline,
             presentation: deck.presentation().to_owned(),
@@ -245,6 +277,11 @@ pub struct SlidesDoc {
     images: SlideImages,
     /// Its changes feed (the live view's).
     feed: DeckFeed,
+    /// Its redline, where it has one: document state beside its versions, not a step
+    /// ([`crate::redline`]).
+    redline: RwLock<Option<Redline>>,
+    /// The session's nonce: a save's token, `<nonce>-<seq>`, which its copies' marks name.
+    nonce: String,
 }
 
 impl SlidesDoc {
@@ -273,6 +310,25 @@ impl SlidesDoc {
             self.stored.stepped(made.last.seq().0, made.last.number(), None);
         }
         Ok(edited)
+    }
+
+    /// What draws the slides of a call `run`, where the host has a raster.
+    fn drawing<'a>(&'a self, run: &'a FormatRun<'_>) -> Option<SlideDrawing<'a>> {
+        self.raster.as_ref().map(|raster| SlideDrawing {
+            raster,
+            images: &self.images,
+            budgets: &run.context.image_budgets,
+            faces: &self.faces,
+            office: &self.office,
+            drawn: &self.drawn,
+            fonts: std::sync::OnceLock::new(),
+        })
+    }
+
+    /// The session's token of the version `at` (`<nonce>-<seq>`): a save's, as its copies'
+    /// marks name it, or a base's.
+    fn token(&self, at: &AnyVersion) -> String {
+        format!("{}-{}", self.nonce, at.seq())
     }
 
     /// `at` read as a deck.
@@ -433,20 +489,66 @@ impl FormatDoc for SlidesDoc {
         Some(self.feed.changes(ask, &|| self.stored.head()))
     }
 
-    /// The version's package with `app.xml` brought up to date with the slides it changed
-    /// since the deck was opened (0.1's `write_replacements`).
-    fn save(&self, at: &AnyVersion, _checked: bool) -> Result<Vec<u8>, SessionError> {
+    /// The version's package with its redline copies where it has a redline, `app.xml`
+    /// brought up to date with the slides it changed since the deck was opened (0.1's
+    /// `write_replacements`; [`ooxml_slides::saving::saved_as`]).
+    fn save(&self, at: &AnyVersion, _checked: bool) -> Result<ooxml_session::FormatSaved, SessionError> {
         let deck = self.deck(at)?;
         let opened = self.decks.read(&app_base(at)).map_err(SessionError::format)?;
-        Ok(ooxml_slides::app::saved_with_app(&deck, &opened)?.save()?)
+        let guard = self.redline.read().unwrap_or_else(PoisonError::into_inner);
+        let token = self.token(at);
+        let saved = with_redlined(guard.as_ref(), &token, |redlined| {
+            ooxml_slides::saving::saved_as(&deck, &opened, false, redlined)
+        })
+        .map_err(SessionError::format)?;
+        Ok(ooxml_session::FormatSaved {
+            data: saved.package.save()?,
+            facts: ooxml_session::SaveFacts {
+                redline: guard.as_ref().map(|r| r.saved(saved.copies)),
+            },
+        })
     }
 
+    /// Their file without its redline copies (taken out always, redline or not).
     fn incoming(&self, data: Arc<[u8]>, limits: &ooxml_base::Limits) -> Result<ooxml_opc::Package, SessionError> {
-        crate::refresh::incoming(data, limits)
+        Ok(crate::refresh::incoming(data, limits)?.package)
     }
 
+    /// Their version taken in; with a redline, the slides only they changed compared with
+    /// it from now on ([`Redline::refreshed`]).
     fn refresh(&self, asked: &ooxml_session::RefreshAsk<'_>) -> Result<ooxml_session::FormatRefreshed, SessionError> {
-        crate::refresh::refreshed(&self.stored, asked)
+        let (refreshed, moved) = crate::refresh::refreshed(&self.stored, asked)?;
+        let mut guard = self.redline.write().unwrap_or_else(PoisonError::into_inner);
+        if let (Some(redline), Some(moved)) = (guard.as_mut(), moved) {
+            redline.took_in(&moved.cleaned);
+            let theirs = crate::redline::slides_of_blocks(&refreshed.blocks);
+            let name = self.token(&refreshed.version);
+            redline
+                .refreshed(&moved.before, &moved.after, &theirs, name)
+                .map_err(SessionError::format)?;
+        }
+        Ok(refreshed)
+    }
+
+    fn redline(&self, ask: &ooxml_session::RedlineAsk) -> Option<Result<Value, ToolError>> {
+        let mut guard = self.redline.write().unwrap_or_else(PoisonError::into_inner);
+        let Some(redline) = guard.as_mut() else {
+            if *ask == ooxml_session::RedlineAsk::Off {
+                return Some(Ok(serde_json::json!({"redline": "off", "changed": false})));
+            }
+            return Some(Err(ToolError::refusal(
+                ooxml_tools::Refusal::Refused,
+                "this deck has no redline: open it with redline=\"hidden-slides\" to keep one",
+                ooxml_tools::WayOut::one(Value::from(ooxml_session::HIDDEN_SLIDES)),
+            )));
+        };
+        let head = self.stored.head();
+        let token = format!("{}-{}", self.nonce, head.seq().0);
+        let answer = redline.answer(ask, head.doc().package(), &token);
+        if answer.is_ok() && *ask == ooxml_session::RedlineAsk::Off {
+            *guard = None;
+        }
+        Some(answer)
     }
 
     fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult<Value> {
@@ -455,6 +557,18 @@ impl FormatDoc for SlidesDoc {
             Err(error) => return ToolResult::failed(ToolError::internal(error.to_string(), WHERE)),
         };
         let memo = self.checks.at(run.doc.any().seq());
+        // a save's redline: its bases, held for the call (a refresh or an accept waits)
+        let saving = tool.spec().name.as_str() == "save_document";
+        let guard = saving.then(|| self.redline.read().unwrap_or_else(PoisonError::into_inner));
+        let token = self.token(run.doc.any());
+        let redline = guard.as_ref().and_then(|g| g.as_ref());
+        let bases = redline.map(Redline::bases).unwrap_or_default();
+        let lookup = redline.map(Redline::lookup);
+        let redlined = lookup.as_ref().map(|lookup| ooxml_slides::saving::Redlined {
+            save: &token,
+            bases: &bases,
+            base_of: lookup,
+        });
         // read again only for a save: the deck as opened is what app.xml is brought up to date from
         let opened = match tool.spec().name.as_str() {
             "save_document" => match self.decks.read(&app_base(run.doc.any())) {
@@ -471,23 +585,8 @@ impl FormatDoc for SlidesDoc {
             made: run.made,
             office: &self.office,
         };
-        // the other decks the call names (import's source), read as decks; any other kind of
-        // document is not among them
-        let others: Vec<(String, Deck)> = run
-            .others
-            .iter()
-            .filter(|(_, opened)| opened.kind() == ooxml_session::DocKind::Pptx)
-            .filter_map(|(name, opened)| Some((name.clone(), Deck::read(opened.any().package().clone()).ok()?)))
-            .collect();
-        let drawing = self.raster.as_ref().map(|raster| SlideDrawing {
-            raster,
-            images: &self.images,
-            budgets: &run.context.image_budgets,
-            faces: &self.faces,
-            office: &self.office,
-            drawn: &self.drawn,
-            fonts: std::sync::OnceLock::new(),
-        });
+        let others = others_of(run);
+        let drawing = self.drawing(run);
         let call = SlidesCall {
             deck: &deck,
             editor: &editor,
@@ -519,6 +618,7 @@ impl FormatDoc for SlidesDoc {
                 layouts: Some(&self.layouts),
             },
             opened: opened.as_ref(),
+            redline: redlined.as_ref(),
             others: ooxml_tools_slides::DeckOthers::new(&others),
             drawing: drawing.as_ref().map(|d| d as &dyn ooxml_tools_slides::DeckDrawing),
             office: &self.office,
@@ -765,6 +865,34 @@ impl FormatDoc for SlidesDoc {
     fn as_any(&self) -> &dyn Any {
         self
     }
+}
+
+/// The other decks the call `run` names (import's source), read as decks; any other kind of
+/// document is not among them.
+fn others_of(run: &FormatRun<'_>) -> Vec<(String, Deck)> {
+    run.others
+        .iter()
+        .filter(|(_, opened)| opened.kind() == ooxml_session::DocKind::Pptx)
+        .filter_map(|(name, opened)| Some((name.clone(), Deck::read(opened.any().package().clone()).ok()?)))
+        .collect()
+}
+
+/// What `run` makes of a save with `redline`'s copies (`None`: none), the save `token`.
+fn with_redlined<T>(
+    redline: Option<&Redline>,
+    token: &str,
+    run: impl FnOnce(Option<&ooxml_slides::saving::Redlined<'_>>) -> T,
+) -> T {
+    let Some(redline) = redline else {
+        return run(None);
+    };
+    let bases = redline.bases();
+    let lookup = redline.lookup();
+    run(Some(&ooxml_slides::saving::Redlined {
+        save: token,
+        bases: &bases,
+        base_of: &lookup,
+    }))
 }
 
 /// The package whose slides `at`'s `app.xml` describes, which a save brings it up to date
