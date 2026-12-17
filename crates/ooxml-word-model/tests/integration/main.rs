@@ -16,3 +16,4 @@ mod origins;
 mod relationships;
 mod stamped_open;
 mod story_paths;
+mod stream;

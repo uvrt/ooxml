@@ -1,0 +1,326 @@
+//! Owns: a Word package read as Markdown where it lies, its body a block at a time
+//! ([`WordStream`]): what a whole reading's plain Markdown of the body in the final view
+//! (Accept All) says -- [`crate::markdown::to_plain_markdown`] -- with memory that does not
+//! grow with the main part: the side parts (styles, numbering, settings, theme, the main
+//! part's relationships) read whole, the main part scanned from its archive entry as it is
+//! inflated, one paragraph built at a time; lists and quotes written as their items come.
+//! The Markdown comes as chunks of bounded size ([`Chunks`]) or written to a sink
+//! ([`WordStream::write_markdown`]), with the records of the pictures and embedded objects
+//! met ([`Picture`], [`Embedded`]).
+//!
+//! What it writes:
+//! - a picture as a Markdown image to its media part, `![alt](word/media/image3.png "title")`
+//!   (an external picture to its URI);
+//! - an embedded object as a link to its part, `[Embedded object: Excel.Sheet.12](word/embeddings/x.xlsx)`
+//!   (a whole reading shows none);
+//! - standard Markdown escaping, no id comments.
+//!
+//! Where it differs from a whole reading (each a lookup across the whole document):
+//! - tables are not read yet: a table stands as the comment `<!-- table: not read yet -->`,
+//!   and paragraphs whose deleted marks join a table's first cell are written before it
+//!   (the next step, P5b, reads tables in row windows and replaces the placeholder);
+//! - notes, headers, footers and comments are not read: a note reference writes nothing
+//!   and no note definition follows (P5b);
+//! - bookmarks are not looked up (no bookmark pass): they show only in id comments, which
+//!   the stream does not write; internal links are written with their `#name` target;
+//! - charts and diagrams are not read (they show only in id comments);
+//! - a block's id, a control's, a revision record's and a drawing's are not looked up (they
+//!   show only in id comments).
+//!
+//! Memory: the side parts, the archive's directory, the scanner's window (about 1 MiB of
+//! the main part's text), the paragraph being read (with the paragraphs whose deleted marks
+//! join it) and the lines of the item being written. A run of code-block paragraphs is held
+//! until it ends (its fence is as long as its longest run of backticks needs).
+//!
+//! Must not: write the package, read a part it does not need, or hold the main part.
+
+mod body;
+mod source;
+
+use crate::markdown::read::Reading;
+use crate::view::View;
+use body::Body;
+use ooxml_opc::{StreamError, StreamedPackage};
+use ooxml_xml::XmlError;
+use ooxml_zip::ReadAt;
+use source::{Side, StreamSource};
+use std::io::Write;
+use std::sync::Arc;
+
+/// The main part's content types a Word reading reads (document, macro-enabled document,
+/// template, macro-enabled template).
+const WORD_MAIN: [&str; 4] = [
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
+    "application/vnd.ms-word.document.macroEnabled.main+xml",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml",
+    "application/vnd.ms-word.template.macroEnabledTemplate.main+xml",
+];
+
+/// The officeDocument relationship type (transitional).
+const REL_OFFICE_DOCUMENT: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument";
+
+/// Why a package cannot be read as Markdown where it lies.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum WordStreamError {
+    /// The package, or a part of it ([`StreamError`]: encrypted, legacy binary, not OPC,
+    /// damaged, over a limit).
+    #[error(transparent)]
+    Package(#[from] StreamError),
+    /// An OPC package with no Word main part.
+    #[error("not a Word document: {0}")]
+    NotWord(String),
+    /// The main part's XML.
+    #[error("{part}: {error}")]
+    Xml {
+        /// The part.
+        part: String,
+        /// What its parser said.
+        error: XmlError,
+    },
+}
+
+/// A picture met in the body: where its marker is, what it shows and from where.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Picture {
+    /// Its place among the pictures, from 1.
+    pub ordinal: usize,
+    /// Where its marker (`![`) starts in the Markdown, in characters; `None` where the
+    /// Markdown shows no marker (a picture in a code block).
+    pub offset: Option<usize>,
+    /// What the marker links to: the media part, or an external picture's URI (empty where
+    /// the picture names none).
+    pub target: String,
+    /// The relationship that names it (`r:embed`, or `r:link` for a linked picture).
+    pub rel_id: Option<String>,
+    /// The part it is in.
+    pub source_part: String,
+    /// Its alternative text (`wp:docPr/@descr`).
+    pub alt: String,
+    /// Its title, the drawing's name (`wp:docPr/@name`).
+    pub title: Option<String>,
+    /// Its displayed size in EMU (`wp:extent`).
+    pub size_emu: Option<(i64, i64)>,
+    /// Its displayed size in pixels at 96 dpi.
+    pub size_px: Option<(i64, i64)>,
+    /// Whether it is outside the package (`TargetMode="External"`; never fetched).
+    pub external: bool,
+}
+
+/// An embedded object met in the body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Embedded {
+    /// Its place among the embedded objects, from 1.
+    pub ordinal: usize,
+    /// Where its marker (`[Embedded object: `) starts in the Markdown, in characters.
+    pub offset: Option<usize>,
+    /// Its ProgID (`Excel.Sheet.12`).
+    pub prog_id: String,
+    /// The part it embeds, or an external URI (empty where none is named).
+    pub target: String,
+    /// The relationship that names it.
+    pub rel_id: Option<String>,
+    /// The part it is in.
+    pub source_part: String,
+    /// Whether it is outside the package.
+    pub external: bool,
+}
+
+/// What a reading held at most: the measure of its memory.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Counters {
+    /// The most text of the main part the scanner held at once, in bytes.
+    pub window_peak: usize,
+    /// The largest block built, in bytes of its XML (paragraphs joined by deleted marks
+    /// together).
+    pub largest_block: usize,
+    /// The body's paragraphs read.
+    pub paragraphs: usize,
+    /// The pictures met.
+    pub pictures: usize,
+}
+
+/// What a reading met, once it has ended.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Pass {
+    /// The pictures, in the order of their markers.
+    pub pictures: Vec<Picture>,
+    /// The embedded objects, in the order of their markers.
+    pub embedded: Vec<Embedded>,
+    /// What it held at most.
+    pub counters: Counters,
+}
+
+/// A Word package read where it lies: its side parts read, its body read as Markdown on
+/// demand ([`WordStream::markdown`], [`WordStream::write_markdown`]).
+pub struct WordStream<R: ReadAt> {
+    package: StreamedPackage<R>,
+    side: Arc<Side>,
+}
+
+impl<R: ReadAt> std::fmt::Debug for WordStream<R> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WordStream")
+            .field("main", &self.side.main)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<R: ReadAt> WordStream<R> {
+    /// `package` as a Word document: its main part found (the package's officeDocument
+    /// relationship, else `word/document.xml`, as a whole reading finds it) and its side
+    /// parts read.
+    ///
+    /// # Errors
+    /// [`WordStreamError::NotWord`] where the package has no main part, or one declared
+    /// another kind's main part (a workbook's, a presentation's); the side parts' errors.
+    pub fn open(package: StreamedPackage<R>) -> Result<WordStream<R>, WordStreamError> {
+        let rels = package.relationships("")?;
+        let main = rels
+            .iter()
+            .find(|r| !r.external && crate::parts::rel_type_is(&r.rel_type, REL_OFFICE_DOCUMENT))
+            .and_then(|r| r.target_part.clone())
+            .or_else(|| Some("word/document.xml".to_owned()))
+            .filter(|p| package.has_part(p))
+            .ok_or_else(|| WordStreamError::NotWord("the package has no main document part".into()))?;
+        // Another kind's main part (a workbook's, a presentation's); a part declared as plain
+        // XML is read, as a whole reading reads it.
+        let other = |t: &&str| t.ends_with(".main+xml") && !WORD_MAIN.contains(t);
+        if let Some(declared) = package.content_type(&main).filter(other) {
+            return Err(WordStreamError::NotWord(format!("its main part {main} is {declared}")));
+        }
+        let side = Arc::new(Side::read(&package, &main)?);
+        Ok(WordStream { package, side })
+    }
+
+    /// The main part's name.
+    #[must_use]
+    pub fn main_part(&self) -> &str {
+        &self.side.main
+    }
+
+    /// The body as Markdown in chunks of at most `chunk_chars` characters (at least 1).
+    ///
+    /// # Errors
+    /// The main part's reader, or the start of its XML.
+    pub fn markdown(&self, chunk_chars: usize) -> Result<Chunks<'_>, WordStreamError> {
+        Ok(Chunks {
+            body: self.body()?,
+            buffer: String::new(),
+            chars: 0,
+            chunk_chars: chunk_chars.max(1),
+            failed: false,
+        })
+    }
+
+    /// The body as Markdown written to `sink`, a block at a time; what the reading met.
+    ///
+    /// # Errors
+    /// As [`WordStream::markdown`], the main part's XML, and `sink`'s
+    /// ([`WordStreamError::Package`] [`StreamError::Io`]).
+    pub fn write_markdown(&self, sink: &mut dyn Write) -> Result<Pass, WordStreamError> {
+        let mut body = self.body()?;
+        while let Some(text) = body.next_text().map_err(|e| self.xml(e))? {
+            sink.write_all(text.as_bytes())
+                .map_err(|e| StreamError::Io(e.to_string()))?;
+        }
+        Ok(pass(&body))
+    }
+
+    fn body(&self) -> Result<Body<'_>, WordStreamError> {
+        let reader = self.package.reader(&self.side.main)?;
+        let scan = ooxml_xml::scan_stream(reader, &self.package.limits().xml).map_err(|e| self.xml(e))?;
+        let mut reading = Reading::over(StreamSource::new(Arc::clone(&self.side)), View::Final);
+        reading.ids = false;
+        Ok(Body::new(scan, reading, self.side.main.clone()))
+    }
+
+    fn xml(&self, error: XmlError) -> WordStreamError {
+        xml_error(&self.side.main, error)
+    }
+}
+
+/// The main part's XML error, or its reader's as the package's.
+fn xml_error(part: &str, error: XmlError) -> WordStreamError {
+    match error {
+        XmlError::Read { message, .. } => WordStreamError::Package(StreamError::Io(message)),
+        error => WordStreamError::Xml {
+            part: part.to_owned(),
+            error,
+        },
+    }
+}
+
+fn pass(body: &Body<'_>) -> Pass {
+    let found = body.source().found();
+    Pass {
+        pictures: found.0.clone(),
+        embedded: found.1.clone(),
+        counters: body.counters,
+    }
+}
+
+/// The body's Markdown in chunks of at most a given number of characters, read as they
+/// are asked for; what the reading met, once it has ended ([`Chunks::pass`]).
+pub struct Chunks<'a> {
+    body: Body<'a>,
+    buffer: String,
+    /// The characters in `buffer`.
+    chars: usize,
+    chunk_chars: usize,
+    failed: bool,
+}
+
+impl std::fmt::Debug for Chunks<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Chunks")
+            .field("chunk_chars", &self.chunk_chars)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Chunks<'_> {
+    /// What the reading met so far (all of it once the chunks have ended).
+    #[must_use]
+    pub fn pass(&self) -> Pass {
+        pass(&self.body)
+    }
+
+    /// The first `chunk_chars` characters of the buffer, taken.
+    fn take(&mut self) -> String {
+        let cut = self
+            .buffer
+            .char_indices()
+            .nth(self.chunk_chars)
+            .map_or(self.buffer.len(), |(at, _)| at);
+        let rest = self.buffer.split_off(cut);
+        self.chars = self.chars.saturating_sub(self.chunk_chars);
+        std::mem::replace(&mut self.buffer, rest)
+    }
+}
+
+impl Iterator for Chunks<'_> {
+    type Item = Result<String, WordStreamError>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.failed {
+            return None;
+        }
+        while self.chars < self.chunk_chars {
+            match self.body.next_text() {
+                Ok(Some(text)) => {
+                    self.chars += text.chars().count();
+                    self.buffer.push_str(&text);
+                }
+                Ok(None) => break,
+                Err(error) => {
+                    self.failed = true;
+                    return Some(Err(xml_error(self.body.part(), error)));
+                }
+            }
+        }
+        if self.buffer.is_empty() {
+            return None;
+        }
+        Some(Ok(self.take()))
+    }
+}

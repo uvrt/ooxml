@@ -39,6 +39,24 @@ impl BlockWriter {
         self.write(lines)
     }
 
+    /// A block whose lines come one at a time starts ([`BlockWriter::line`],
+    /// [`BlockWriter::end_block`]): any block but a comment or a footnote.
+    pub(crate) fn begin_block(&mut self) {
+        self.separator.owed = false;
+    }
+
+    /// The text the started block's next line adds.
+    pub(crate) fn line(&mut self, line: String) -> String {
+        self.write(vec![line])
+    }
+
+    /// The started block ends, having written `lines` lines.
+    pub(crate) fn end_block(&mut self, lines: usize) {
+        if lines > 0 {
+            self.held += 1;
+        }
+    }
+
     /// The text that ends the Markdown: one newline where nothing was written, else none.
     pub fn finish(&mut self) -> String {
         let lines = self.separator.end();
@@ -297,6 +315,11 @@ impl ListLines {
         self.open.pop();
     }
 
+    /// Whether lists are open.
+    pub(crate) fn is_open(&self) -> bool {
+        !self.open.is_empty()
+    }
+
     /// The innermost list's current item ends: a bare marker where it wrote nothing.
     /// Whether it was loose.
     fn end_item(&mut self, out: &mut Vec<String>) -> bool {
@@ -430,5 +453,6 @@ fn href_of(item: &Inline) -> Option<&str> {
 mod inline;
 mod settle;
 
+pub(crate) use inline::destination;
 use inline::inline_text;
 use settle::settle;

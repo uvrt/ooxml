@@ -305,7 +305,11 @@ fn hoist(record: &mut ParagraphRecord, inline: Vec<Inline>) -> Vec<Inline> {
     inline.into_iter().skip(k).collect()
 }
 
-fn paragraph_blocks<S: Source>(reader: &mut Reading<S>, record: &mut ParagraphRecord, trailing: bool) -> Vec<Block> {
+pub(crate) fn paragraph_blocks<S: Source>(
+    reader: &mut Reading<S>,
+    record: &mut ParagraphRecord,
+    trailing: bool,
+) -> Vec<Block> {
     let mut inline = if reader.ids {
         hoist(record, record.inline.clone())
     } else {
@@ -382,7 +386,7 @@ fn strip_comments(inline: &[Inline]) -> Vec<Inline> {
         .collect()
 }
 
-fn code_text(record: &ParagraphRecord) -> String {
+pub(crate) fn code_text(record: &ParagraphRecord) -> String {
     record
         .inline
         .iter()
@@ -484,6 +488,11 @@ impl ListPlan {
             open: Vec::new(),
             last_top,
         }
+    }
+
+    /// The last top-level list made, numbered and alternate.
+    pub(crate) fn last_top(&self) -> Option<(bool, bool)> {
+        self.last_top
     }
 
     /// The steps that place `record`, the run's next paragraph.
