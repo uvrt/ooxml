@@ -41,8 +41,8 @@ pub use name::{Atom, Name, QName};
 pub use node::{Attribute, Doctype, Element, ExternalId, Head, NamespaceDecl, Node, Pi, Tree};
 pub use ooxml_base::XmlLimits as Limits;
 pub use parse::{
-    parse, pull, resume, scan, scan_read, scan_read_with, scan_text, BorrowedName, Event, Mark, PartText, Pull, Scan,
-    Tag, Token,
+    parse, pull, resume, scan, scan_read, scan_read_with, scan_stream, scan_stream_with, scan_text, BorrowedName,
+    Event, Mark, PartText, Pull, Scan, Tag, Token,
 };
 pub use patch::{NodePath, Patch};
 pub use rope::{Children, Iter, BRANCH_MAX, LEAF_MAX};

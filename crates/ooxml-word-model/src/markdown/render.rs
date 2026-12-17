@@ -159,10 +159,14 @@ fn render_block(block: &Block) -> Vec<String> {
             out.push(fence);
             out
         }
-        Block::Quote(blocks) => trim_blank_end(render_blocks(blocks))
-            .into_iter()
-            .map(|line| format!("> {line}").trim_end().to_owned())
-            .collect(),
+        Block::Quote(blocks) => {
+            let mut quote = QuoteLines::default();
+            let mut out = Vec::new();
+            for block in blocks {
+                quote.block(block, &mut out);
+            }
+            out
+        }
         Block::List(list) => render_list(list),
         Block::Table(table) => render_table(table),
         Block::Html(text) => text.trim_end_matches('\n').split('\n').map(str::to_owned).collect(),
@@ -180,49 +184,186 @@ fn render_block(block: &Block) -> Vec<String> {
 }
 
 fn render_list(list: &ListBlock) -> Vec<String> {
+    let mut lines = ListLines::default();
     let mut out = Vec::new();
-    let mut number = list.start;
-    for (k, item) in list.items.iter().enumerate() {
+    walk_list(&mut lines, list, &mut out);
+    out
+}
+
+fn walk_list(lines: &mut ListLines, list: &ListBlock, out: &mut Vec<String>) {
+    lines.open(list.ordered, list.start, list.alternate);
+    for item in &list.items {
+        lines.item(out);
+        for block in item {
+            match block {
+                Block::List(inner) => walk_list(lines, inner, out),
+                other => lines.block(other, out),
+            }
+        }
+    }
+    lines.close(out);
+}
+
+/// Lists written a line at a time, as their items come (what [`render`] writes of a
+/// [`ListBlock`], with no list held): each line final once given, but for the blank line
+/// a loose item owes the item after it, written when that item starts.
+#[derive(Debug, Default)]
+pub(crate) struct ListLines {
+    /// The lists open, outermost first.
+    open: Vec<OpenList>,
+}
+
+/// A list open in [`ListLines`] and its current item.
+#[derive(Debug)]
+struct OpenList {
+    ordered: bool,
+    alternate: bool,
+    /// The next item's number.
+    number: i64,
+    /// The current item, once one started.
+    item: Option<OpenItem>,
+}
+
+/// An item's state: its marker, and what its lines so far were.
+#[derive(Debug)]
+struct OpenItem {
+    marker: String,
+    /// Whether its first line is written (after the marker).
+    started: bool,
+    /// Whether one of its lines is blank: the item is loose.
+    loose: bool,
+    /// Whether the last block it was given is a comment.
+    after_comment: bool,
+}
+
+impl ListLines {
+    /// A list opens: at the top, or as the next block of the current item.
+    pub(crate) fn open(&mut self, ordered: bool, start: i64, alternate: bool) {
+        if let Some(item) = self.open.last_mut().and_then(|l| l.item.as_mut()) {
+            item.after_comment = false;
+        }
+        self.open.push(OpenList {
+            ordered,
+            alternate,
+            number: start,
+            item: None,
+        });
+    }
+
+    /// The innermost list's next item starts (its lines follow, [`ListLines::block`]).
+    pub(crate) fn item(&mut self, out: &mut Vec<String>) {
+        let depth = self.open.len().saturating_sub(1);
+        let loose = self.end_item(out);
+        if loose {
+            self.list_line(depth, String::new(), out);
+        }
+        let Some(list) = self.open.last_mut() else { return };
         let marker = if list.ordered {
-            let m = format!("{number}{} ", if list.alternate { ')' } else { '.' });
-            number += 1;
+            let m = format!("{}{} ", list.number, if list.alternate { ')' } else { '.' });
+            list.number += 1;
             m
         } else if list.alternate {
             "* ".to_owned()
         } else {
             "- ".to_owned()
         };
-        let inner = render_item(item);
-        let Some((first, rest)) = inner.split_first() else {
-            out.push(marker.trim_end().to_owned());
-            continue;
+        list.item = Some(OpenItem {
+            marker,
+            started: false,
+            loose: false,
+            after_comment: false,
+        });
+    }
+
+    /// A block of the current item (any but a list: lists open with [`ListLines::open`]).
+    pub(crate) fn block(&mut self, block: &Block, out: &mut Vec<String>) {
+        let depth = self.open.len().saturating_sub(1);
+        let Some(item) = self.open.last_mut().and_then(|l| l.item.as_mut()) else {
+            return;
         };
-        let pad = " ".repeat(marker.chars().count());
-        out.push(format!("{marker}{first}"));
-        out.extend(rest.iter().map(|l| {
-            if l.is_empty() {
-                String::new()
-            } else {
-                format!("{pad}{l}").trim_end().to_owned()
-            }
-        }));
-        if k + 1 < list.items.len() && inner.iter().any(String::is_empty) {
-            out.push(String::new());
+        let blank = item.started && !item.after_comment;
+        item.after_comment = matches!(block, Block::Comment(_));
+        if blank {
+            self.item_line(depth, String::new(), out);
+        }
+        for line in render_block(block) {
+            self.item_line(depth, line, out);
         }
     }
-    out
+
+    /// The innermost list ends.
+    pub(crate) fn close(&mut self, out: &mut Vec<String>) {
+        self.end_item(out);
+        self.open.pop();
+    }
+
+    /// The innermost list's current item ends: a bare marker where it wrote nothing.
+    /// Whether it was loose.
+    fn end_item(&mut self, out: &mut Vec<String>) -> bool {
+        let depth = self.open.len().saturating_sub(1);
+        let Some(item) = self.open.last_mut().and_then(|l| l.item.take()) else {
+            return false;
+        };
+        if !item.started {
+            self.list_line(depth, item.marker.trim_end().to_owned(), out);
+        }
+        item.loose
+    }
+
+    /// A line of the current item of the list at `depth`.
+    fn item_line(&mut self, depth: usize, line: String, out: &mut Vec<String>) {
+        let Some(item) = self.open.get_mut(depth).and_then(|l| l.item.as_mut()) else {
+            return;
+        };
+        item.loose |= line.is_empty();
+        let written = if !item.started {
+            item.started = true;
+            format!("{}{line}", item.marker)
+        } else if line.is_empty() {
+            line
+        } else {
+            let pad = " ".repeat(item.marker.chars().count());
+            format!("{pad}{line}").trim_end().to_owned()
+        };
+        self.list_line(depth, written, out);
+    }
+
+    /// A line of the list at `depth`: the top list's is written, an inner one's is a line of
+    /// its parent's item.
+    fn list_line(&mut self, depth: usize, line: String, out: &mut Vec<String>) {
+        match depth.checked_sub(1) {
+            None => out.push(line),
+            Some(parent) => {
+                if let Some(item) = self.open.get_mut(parent).and_then(|l| l.item.as_mut()) {
+                    item.after_comment = false;
+                }
+                self.item_line(parent, line, out);
+            }
+        }
+    }
 }
 
-fn render_item(blocks: &[Block]) -> Vec<String> {
-    let mut lines: Vec<String> = Vec::new();
-    for (k, block) in blocks.iter().enumerate() {
-        let after_comment = k > 0 && blocks.get(k - 1).is_some_and(|b| matches!(b, Block::Comment(_)));
-        if !lines.is_empty() && !matches!(block, Block::List(_)) && !after_comment {
-            lines.push(String::new());
+/// A block quote written a line at a time, as its blocks come (what [`render`] writes of a
+/// [`Block::Quote`], with no block held): blank lines held until a line follows them, the
+/// end dropping them.
+#[derive(Debug, Default)]
+pub(crate) struct QuoteLines {
+    separator: Separator,
+    held: usize,
+}
+
+impl QuoteLines {
+    /// The lines `block`, the quote's next block, adds.
+    pub(crate) fn block(&mut self, block: &Block, out: &mut Vec<String>) {
+        for line in self.separator.lines(block) {
+            if line.is_empty() {
+                self.held += 1;
+                continue;
+            }
+            out.extend(std::iter::repeat_n(">".to_owned(), std::mem::take(&mut self.held)));
+            out.push(format!("> {line}").trim_end().to_owned());
         }
-        lines.extend(render_block(block));
     }
-    lines
 }
 
 fn render_table(table: &Table) -> Vec<String> {

@@ -26,7 +26,10 @@ mod stream_tests;
 mod text;
 
 pub use pull::{pull, Event, Pull};
-pub use scan::{resume, scan, scan_read, scan_read_with, scan_text, BorrowedName, Mark, PartText, Scan, Tag, Token};
+pub use scan::{
+    resume, scan, scan_read, scan_read_with, scan_stream, scan_stream_with, scan_text, BorrowedName, Mark, PartText,
+    Scan, Tag, Token,
+};
 
 use crate::encoding;
 use crate::node::{Doctype, ExternalId, Node, Pi, Tree};

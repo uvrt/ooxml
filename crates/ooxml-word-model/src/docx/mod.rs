@@ -160,10 +160,8 @@ pub struct Docx {
     /// The main part, then every story part (headers, footers, notes, comments) the
     /// package has, in relationship order.
     pub parts: Vec<Arc<StoryPart>>,
-    /// The styles part's `w:style` elements by id, where there is a styles part.
-    styles: HashMap<String, Arc<Element>>,
-    /// The styles in document order.
-    style_order: Vec<Arc<Element>>,
+    /// The styles part's `w:style` elements, where there is a styles part.
+    styles: StyleIndex,
     /// What is read from this version once, for every call on it.
     derived: Derived,
     /// The document's latest readings of its parts, shared with its other versions.
@@ -289,13 +287,12 @@ impl Docx {
                 &latest,
             )));
         }
-        let (styles, style_order) = read_styles(package, &main)?;
+        let styles = read_styles(package, &main)?;
         Ok(Docx {
             package: package.package().clone(),
             main,
             parts,
             styles,
-            style_order,
             derived: Derived::after(before.map(|b| &b.derived)),
             kept: latest,
         })
@@ -328,22 +325,25 @@ impl Docx {
     /// The `w:style` with id `id`.
     #[must_use]
     pub fn style(&self, id: &str) -> Option<&Arc<Element>> {
-        self.styles.get(id)
+        self.styles.style(id)
+    }
+
+    /// Its styles, by id and in order.
+    pub(crate) fn style_index(&self) -> &StyleIndex {
+        &self.styles
     }
 
     /// Every `w:style`, in document order.
     #[must_use]
     pub fn styles(&self) -> &[Arc<Element>] {
-        &self.style_order
+        self.styles.styles()
     }
 
     /// The default style of `kind` (`paragraph`, `character`, `table`): the first
     /// `w:style` of that type marked `w:default` on.
     #[must_use]
     pub fn default_style(&self, kind: &str) -> Option<&Arc<Element>> {
-        self.style_order
-            .iter()
-            .find(|s| style_kind(s) == kind && s.attribute(Some(W), "default").is_some_and(on))
+        self.styles.default_style(kind)
     }
 
     /// The style `name` names among those of `kind`, as docx-agent's `Styles.find` finds
@@ -362,7 +362,7 @@ impl Docx {
     fn find_style_in(&self, name: &str, kind: Option<&str>) -> Option<&Arc<Element>> {
         let wanted = casefold(name);
         let styles: Vec<&Arc<Element>> = self
-            .style_order
+            .styles()
             .iter()
             .filter(|s| kind.is_none_or(|k| style_kind(s) == k))
             .collect();
@@ -425,33 +425,63 @@ pub fn find_path<'a>(element: &'a Element, path: &[&str]) -> Option<&'a Element>
     Some(node)
 }
 
-type Styles = (HashMap<String, Arc<Element>>, Vec<Arc<Element>>);
-
-fn read_styles(package: &Package, main: &str) -> Result<Styles, WordError> {
+fn read_styles(package: &Package, main: &str) -> Result<StyleIndex, WordError> {
     let part = crate::parts::related(
         package,
         main,
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles",
     )?;
-    let Some(tree) = (match part {
+    let tree = match part {
         Some(part) => package.tree(&part)?,
         None => None,
-    }) else {
-        return Ok((HashMap::new(), Vec::new()));
     };
-    let order: Vec<Arc<Element>> = tree
-        .root()
-        .child_elements()
-        .filter(|e| e.name().is(Some(W), "style"))
-        .cloned()
-        .collect();
-    let mut by_id = HashMap::new();
-    for style in &order {
-        // A dictionary by id: the last of an id wins.
-        by_id.insert(
-            style.attribute(Some(W), "styleId").unwrap_or("").to_owned(),
-            Arc::clone(style),
-        );
+    Ok(StyleIndex::of(tree.as_ref().map(|t| &**t.root())))
+}
+
+/// A styles part's `w:style` elements, by id and in document order.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct StyleIndex {
+    /// By id: the last of an id wins (a dictionary by id).
+    by_id: HashMap<String, Arc<Element>>,
+    /// In document order.
+    order: Vec<Arc<Element>>,
+}
+
+impl StyleIndex {
+    /// The styles of the styles part whose root is `root` (none where there is no part).
+    pub(crate) fn of(root: Option<&Element>) -> StyleIndex {
+        let order: Vec<Arc<Element>> = root
+            .into_iter()
+            .flat_map(Element::child_elements)
+            .filter(|e| e.name().is(Some(W), "style"))
+            .cloned()
+            .collect();
+        let by_id = order
+            .iter()
+            .map(|style| {
+                (
+                    style.attribute(Some(W), "styleId").unwrap_or("").to_owned(),
+                    Arc::clone(style),
+                )
+            })
+            .collect();
+        StyleIndex { by_id, order }
     }
-    Ok((by_id, order))
+
+    /// The `w:style` with id `id`.
+    pub(crate) fn style(&self, id: &str) -> Option<&Arc<Element>> {
+        self.by_id.get(id)
+    }
+
+    /// Every `w:style`, in document order.
+    pub(crate) fn styles(&self) -> &[Arc<Element>] {
+        &self.order
+    }
+
+    /// The default style of `kind`: the first `w:style` of that type marked `w:default` on.
+    pub(crate) fn default_style(&self, kind: &str) -> Option<&Arc<Element>> {
+        self.order
+            .iter()
+            .find(|s| style_kind(s) == kind && s.attribute(Some(W), "default").is_some_and(on))
+    }
 }

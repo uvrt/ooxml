@@ -94,6 +94,11 @@ pub trait Source: sealed::Sealed {
 
     /// The chart or diagram the drawing `frame` of `kind` in `part` holds.
     fn graphic(&self, part: &str, frame: &Element, kind: &str) -> Option<Graphic>;
+
+    /// The embedded object `object` (a `w:object` of `part`) shown as a link: its ProgID and
+    /// the part it embeds. `None`: shown as other drawings are (docx-agent's reading shows
+    /// no link).
+    fn embedded_object(&self, part: &str, object: &Element) -> Option<(String, String)>;
 }
 
 /// Only this crate makes sources (sealed): what a reading looks up is its own to change.
@@ -226,5 +231,9 @@ impl Source for DocxSource<'_> {
 
     fn graphic(&self, part: &str, frame: &Element, kind: &str) -> Option<Graphic> {
         Graphic::of(self.docx, part, frame, kind)
+    }
+
+    fn embedded_object(&self, _part: &str, _object: &Element) -> Option<(String, String)> {
+        None
     }
 }
