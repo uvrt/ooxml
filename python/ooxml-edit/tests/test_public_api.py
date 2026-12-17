@@ -28,6 +28,12 @@ USED_BY: dict[str, dict[str, str]] = {
         "chunk_file": "docx-agent",
         "file_changes": "docx-agent",
     },
+    "ooxml_edit.streams": {
+        "EncryptedDocumentError": "docx-agent",
+        "NotAWordPackageError": "docx-agent",
+        "PackageLimitError": "docx-agent",
+        "WordStream": "docx-agent",
+    },
     "ooxml_edit.errors": {
         "ArgumentError": "docx-agent, xlsx-agent",
         "UnitError": "docx-agent",

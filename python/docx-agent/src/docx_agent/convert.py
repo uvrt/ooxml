@@ -34,11 +34,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import IO, Any, Union
 
-import ooxml_core
-
-EncryptedDocumentError = ooxml_core.EncryptedDocumentError
-NotAWordPackageError = ooxml_core.NotAWordPackageError
-PackageLimitError = ooxml_core.PackageLimitError
+from ooxml_edit.streams import EncryptedDocumentError, NotAWordPackageError, PackageLimitError, WordStream
 
 __all__ = [
     "Converter",
@@ -238,7 +234,7 @@ def _limits(limits: Mapping[str, int] | None) -> dict[str, int] | None:
 
 
 def _stream(source: Source, limits: dict[str, int] | None) -> Any:
-    core = ooxml_core.WordStream
+    core = WordStream
     if isinstance(source, (str, os.PathLike)):
         return core.from_path(os.fspath(source), limits)
     if isinstance(source, (bytes, bytearray)):
