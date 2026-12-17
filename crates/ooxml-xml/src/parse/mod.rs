@@ -10,7 +10,8 @@
 //! namespace scopes and resolution in `content`, text and references in `text`, character
 //! classes in `chars`. Two readers drive it: [`Parser`] builds the tree, sharing what it
 //! builds through `intern` (and is what [`pull`] hands out as events), and [`scan`] hands out
-//! borrowed tokens and builds nothing. Both meet the same errors at the same offsets.
+//! borrowed tokens and builds nothing -- over a part in memory, or over a window of a part
+//! read from a stream (`stream`). Both meet the same errors at the same offsets.
 //!
 //! Must not: expand an entity, fetch anything, or accept input beyond [`XmlLimits`].
 
@@ -19,10 +20,13 @@ mod content;
 mod intern;
 mod pull;
 mod scan;
+mod stream;
+#[cfg(test)]
+mod stream_tests;
 mod text;
 
 pub use pull::{pull, Event, Pull};
-pub use scan::{resume, scan, scan_text, BorrowedName, Mark, PartText, Scan, Tag, Token};
+pub use scan::{resume, scan, scan_read, scan_read_with, scan_text, BorrowedName, Mark, PartText, Scan, Tag, Token};
 
 use crate::encoding;
 use crate::node::{Doctype, ExternalId, Node, Pi, Tree};
@@ -67,10 +71,12 @@ fn allowed(text: &str) -> Result<(), XmlError> {
 }
 
 /// A namespace binding in scope: the prefix as written (`None` for the default namespace)
-/// and the URI, decoded.
-pub(super) struct Binding<'a> {
-    prefix: Option<&'a str>,
-    uri: Cow<'a, str>,
+/// and the URI, decoded. Owned, so a scope outlives the text it was read from (a scan's
+/// window, a [`Mark`]); declarations are few.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Binding {
+    prefix: Option<Box<str>>,
+    uri: Box<str>,
 }
 
 /// A namespace declaration as read: its prefix (`None` for `xmlns`) and its URI, decoded.
@@ -85,21 +91,51 @@ pub(super) enum Misc<'a> {
     Pi(&'a str, Cow<'a, str>),
 }
 
-/// The reading core: the position in a part's text, its limits and node count, the namespace
-/// scope, and every reading rule. It builds nothing; the reader driving it ([`Parser`] or
-/// [`Scan`]) decides what is made of what it reads.
+/// The reading core: the position in a part's text, its limits, what it carries from token to
+/// token ([`Place`]), and every reading rule. It builds nothing; the reader driving it
+/// ([`Parser`] or [`Scan`]) decides what is made of what it reads.
 pub(super) struct Core<'a> {
     src: &'a str,
     s: &'a [u8],
     i: usize,
     limits: &'a XmlLimits,
+    p: Place,
+}
+
+/// What reading carries from one token to the next, owning nothing of the text: the node
+/// count, the namespace scope and the document's flags. A scan keeps it between tokens while
+/// the text it reads moves ([`Scan`] over a stream), and a [`Mark`] keeps a copy.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct Place {
     nodes: usize,
-    scope: Vec<Binding<'a>>,
+    scope: Vec<Binding>,
     scope_id: usize,
     scopes_made: usize,
     standalone: bool,
     /// Whether an undeclared entity may stay a reference (an external DTD, not standalone).
     keep_entities: bool,
+}
+
+impl Place {
+    /// One more node, within the limit.
+    #[inline]
+    pub(super) fn count_node(&mut self, limits: &XmlLimits) -> Result<(), XmlError> {
+        self.nodes += 1;
+        if self.nodes > limits.max_nodes {
+            return Err(XmlError::Limit {
+                what: "nodes in a part",
+                limit: limits.max_nodes,
+            });
+        }
+        Ok(())
+    }
+
+    /// Back to the scope an element's start found.
+    #[inline]
+    pub(super) fn restore_scope(&mut self, len: usize, id: usize) {
+        self.scope.truncate(len);
+        self.scope_id = id;
+    }
 }
 
 /// The tree parser: the core, the sharing tables, and buffers reused from tag to tag.
@@ -178,19 +214,35 @@ impl<'a> Parser<'a> {
 }
 
 impl<'a> Core<'a> {
+    #[inline]
     pub(super) fn new(src: &'a str, limits: &'a XmlLimits) -> Self {
+        Core::at(src, limits, 0, Place::default())
+    }
+
+    /// The core at `i` in `src`, carrying `place`.
+    #[inline]
+    pub(super) fn at(src: &'a str, limits: &'a XmlLimits, i: usize, place: Place) -> Self {
         Core {
             src,
             s: src.as_bytes(),
-            i: 0,
+            i,
             limits,
-            nodes: 0,
-            scope: Vec::new(),
-            scope_id: 0,
-            scopes_made: 0,
-            standalone: false,
-            keep_entities: false,
+            p: place,
         }
+    }
+
+    /// Where the core stands, and what it carries.
+    #[inline]
+    pub(super) fn into_place(self) -> (usize, Place) {
+        (self.i, self.p)
+    }
+
+    /// Read on in `src` (the text the core reads, or a prefix of it ending where a piece may
+    /// be cut), from the same position.
+    #[inline]
+    pub(super) fn within(&mut self, src: &'a str) {
+        self.src = src;
+        self.s = src.as_bytes();
     }
 
     #[inline]
@@ -256,7 +308,7 @@ impl<'a> Core<'a> {
     }
 
     /// A name at the current position.
-    #[inline]
+    #[inline(always)]
     pub(super) fn name(&mut self, message: &'static str) -> Result<&'a str, XmlError> {
         let len = chars::name_len(self.slice(self.i, self.s.len()));
         if len == 0 {
@@ -275,36 +327,51 @@ impl<'a> Core<'a> {
 
     #[inline]
     pub(super) fn count_node(&mut self) -> Result<(), XmlError> {
-        self.nodes += 1;
-        if self.nodes > self.limits.max_nodes {
-            return Err(XmlError::Limit {
-                what: "nodes in a part",
-                limit: self.limits.max_nodes,
-            });
-        }
-        Ok(())
+        self.p.count_node(self.limits)
     }
 
     /// The XML declaration, the document type and what comes before the root element, up to
     /// its `<`; each comment and processing instruction handed to `misc`.
     pub(super) fn prolog(&mut self, misc: &mut dyn FnMut(Misc<'a>)) -> Result<Option<Doctype>, XmlError> {
+        self.declaration_first()?;
+        let mut doctype = None;
+        while self.prolog_item(&mut doctype, misc)? {}
+        self.prolog_end()?;
+        Ok(doctype)
+    }
+
+    /// The XML declaration, if the text starts with one (at its start only).
+    pub(super) fn declaration_first(&mut self) -> Result<(), XmlError> {
         if self.starts(b"<?xml") && self.peek_at(5).is_some_and(is_space) {
             self.declaration()?;
         }
-        let mut doctype = None;
-        loop {
-            self.skip_space();
-            if self.starts(b"<!DOCTYPE") {
-                if doctype.is_some() {
-                    return Err(self.err("a second document type declaration"));
-                }
-                doctype = Some(self.doctype()?);
-            } else if !self.misc(misc)? {
-                break;
+        Ok(())
+    }
+
+    /// The next document type declaration, comment or processing instruction before the root
+    /// (the document type into `doctype`, the others handed to `misc`); `false` when none is
+    /// next.
+    pub(super) fn prolog_item(
+        &mut self,
+        doctype: &mut Option<Doctype>,
+        misc: &mut dyn FnMut(Misc<'a>),
+    ) -> Result<bool, XmlError> {
+        self.skip_space();
+        if self.starts(b"<!DOCTYPE") {
+            if doctype.is_some() {
+                return Err(self.err("a second document type declaration"));
             }
+            *doctype = Some(self.doctype()?);
+            Ok(true)
+        } else {
+            self.misc(misc)
         }
+    }
+
+    /// The prolog's end: the root element's `<` next.
+    pub(super) fn prolog_end(&self) -> Result<(), XmlError> {
         match self.peek() {
-            Some(b'<') => Ok(doctype),
+            Some(b'<') => Ok(()),
             None => Err(self.err("the document is empty")),
             Some(_) => Err(self.err("content before the root element")),
         }
@@ -313,14 +380,21 @@ impl<'a> Core<'a> {
     /// What comes after the root element: comments and processing instructions only, each
     /// handed to `misc`.
     pub(super) fn epilog(&mut self, misc: &mut dyn FnMut(Misc<'a>)) -> Result<(), XmlError> {
-        loop {
-            self.skip_space();
-            if self.peek().is_none() {
-                return Ok(());
-            }
-            if !self.misc(misc)? {
-                return Err(self.err("extra content at the end of the document"));
-            }
+        while self.epilog_item(misc)? {}
+        Ok(())
+    }
+
+    /// The next comment or processing instruction after the root element, handed to `misc`;
+    /// `false` at the end of the text.
+    pub(super) fn epilog_item(&mut self, misc: &mut dyn FnMut(Misc<'a>)) -> Result<bool, XmlError> {
+        self.skip_space();
+        if self.peek().is_none() {
+            return Ok(false);
+        }
+        if self.misc(misc)? {
+            Ok(true)
+        } else {
+            Err(self.err("extra content at the end of the document"))
         }
     }
 
@@ -360,7 +434,7 @@ impl<'a> Core<'a> {
             match key {
                 "version" if !seen_version && value.starts_with("1.") => seen_version = true,
                 "encoding" if seen_version => {}
-                "standalone" if seen_version && (value == "yes" || value == "no") => self.standalone = value == "yes",
+                "standalone" if seen_version && (value == "yes" || value == "no") => self.p.standalone = value == "yes",
                 _ => return Err(self.err("malformed XML declaration")),
             }
         }
@@ -410,7 +484,7 @@ impl<'a> Core<'a> {
             });
         }
         self.expect(b'>', "DOCTYPE improperly terminated")?;
-        self.keep_entities = external.is_some() && !self.standalone;
+        self.p.keep_entities = external.is_some() && !self.p.standalone;
         Ok(Doctype {
             name: name.into(),
             external,

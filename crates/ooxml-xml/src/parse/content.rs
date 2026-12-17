@@ -11,6 +11,7 @@ use super::{Binding, Core, Decl, Parser, RawAttribute};
 use crate::name::Name;
 use crate::node::{Attribute, Element, Head, NamespaceDecl, Node};
 use crate::XmlError;
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -97,6 +98,31 @@ impl Duplicates {
     }
 }
 
+/// Where a start tag's declarations and attributes go as the core reads them (each reader
+/// keeps them its own way).
+pub(super) trait TagSink<'a> {
+    /// How many declarations and attributes so far.
+    fn count(&self) -> usize;
+    /// A namespace declaration: its prefix (`None` for `xmlns`) and URI, decoded.
+    fn declaration(&mut self, prefix: Option<&'a str>, uri: Cow<'a, str>);
+    /// An attribute: its name as written, its offset and its value, decoded.
+    fn attribute(&mut self, name: &'a str, offset: usize, value: Cow<'a, str>);
+}
+
+impl<'a> TagSink<'a> for (&mut Vec<Decl<'a>>, &mut Vec<RawAttribute<'a>>) {
+    fn count(&self) -> usize {
+        self.0.len() + self.1.len()
+    }
+
+    fn declaration(&mut self, prefix: Option<&'a str>, uri: Cow<'a, str>) {
+        self.0.push((prefix, uri));
+    }
+
+    fn attribute(&mut self, name: &'a str, offset: usize, value: Cow<'a, str>) {
+        self.1.push((name, offset, value));
+    }
+}
+
 /// The local part of a name as written (checked to be a QName).
 #[inline]
 pub(super) fn local_part(qualified: &str) -> &str {
@@ -104,10 +130,10 @@ pub(super) fn local_part(qualified: &str) -> &str {
 }
 
 impl<'a> Core<'a> {
-    pub(super) fn end_tag(&mut self, open: &str) -> Result<(), XmlError> {
+    pub(super) fn end_tag(&mut self, open: &[u8]) -> Result<(), XmlError> {
         self.i += 2;
         let name = self.name("an end tag's name was expected")?;
-        if name != open {
+        if name.as_bytes() != open {
             return Err(self.err("an end tag does not match its start tag"));
         }
         self.skip_space();
@@ -116,14 +142,13 @@ impl<'a> Core<'a> {
 
     #[inline]
     pub(super) fn restore_scope(&mut self, len: usize, id: usize) {
-        self.scope.truncate(len);
-        self.scope_id = id;
+        self.p.restore_scope(len, id);
     }
 
     /// The scope's length and id, to restore when the element being started ends.
     #[inline]
     pub(super) fn scope_mark(&self) -> (usize, usize) {
-        (self.scope.len(), self.scope_id)
+        (self.p.scope.len(), self.p.scope_id)
     }
 
     /// The start of a start tag at nesting `depth` (0 for the root): the depth limit, and the
@@ -156,11 +181,7 @@ impl<'a> Core<'a> {
 
     /// The declarations and attributes of a start tag, up to `>` or `/>`; whether it was
     /// `/>`.
-    pub(super) fn tag_body(
-        &mut self,
-        decls: &mut Vec<Decl<'a>>,
-        raw_attributes: &mut Vec<RawAttribute<'a>>,
-    ) -> Result<bool, XmlError> {
+    pub(super) fn tag_body(&mut self, out: &mut impl TagSink<'a>) -> Result<bool, XmlError> {
         loop {
             let spaced = self.skip_space();
             match self.peek() {
@@ -182,32 +203,33 @@ impl<'a> Core<'a> {
             self.expect(b'=', "an attribute without a value")?;
             self.skip_space();
             let value = self.attribute_value()?;
-            if decls.len() + raw_attributes.len() >= self.limits.max_attributes {
+            if out.count() >= self.limits.max_attributes {
                 return Err(XmlError::Limit {
                     what: "attributes on an element",
                     limit: self.limits.max_attributes,
                 });
             }
             match namespace_decl(name, offset, &value)? {
-                Some(Some(prefix)) => decls.push((prefix, value)),
+                Some(Some(prefix)) => out.declaration(prefix, value),
                 Some(None) => {}
-                None if name != "xmlns:xml" => raw_attributes.push((name, offset, value)),
+                None if name != "xmlns:xml" => out.attribute(name, offset, value),
                 None => {}
             }
         }
     }
 
-    /// Bring a start tag's declarations into scope.
-    pub(super) fn enter_scope(&mut self, declared: &[Decl<'a>]) {
-        if declared.is_empty() {
+    /// Bring a start tag's declarations (prefix and URI) into scope.
+    #[inline]
+    pub(super) fn enter_scope<'d>(&mut self, declared: impl ExactSizeIterator<Item = (Option<&'d str>, &'d str)>) {
+        if declared.len() == 0 {
             return;
         }
-        self.scope.extend(declared.iter().map(|(prefix, uri)| Binding {
-            prefix: *prefix,
-            uri: uri.clone(),
+        self.p.scope.extend(declared.map(|(prefix, uri)| Binding {
+            prefix: prefix.map(Box::from),
+            uri: Box::from(uri),
         }));
-        self.scopes_made += 1;
-        self.scope_id = self.scopes_made;
+        self.p.scopes_made += 1;
+        self.p.scope_id = self.p.scopes_made;
     }
 
     /// The namespace of the name `raw` (an attribute's when `attribute`) in the current scope.
@@ -215,17 +237,18 @@ impl<'a> Core<'a> {
         match raw.split_once(':').map(|(p, _)| p) {
             Some("xml") => Ok(Ns::Xml),
             Some(p) => self
+                .p
                 .scope
                 .iter()
-                .rposition(|b| b.prefix == Some(p))
+                .rposition(|b| b.prefix.as_deref() == Some(p))
                 .map(Ns::Bound)
                 .ok_or_else(|| XmlError::UndefinedPrefix {
                     prefix: p.to_owned(),
                     offset,
                 }),
             None if attribute => Ok(Ns::None),
-            None => Ok(match self.scope.iter().rposition(|b| b.prefix.is_none()) {
-                Some(at) if self.scope.get(at).is_some_and(|b| !b.uri.is_empty()) => Ns::Bound(at),
+            None => Ok(match self.p.scope.iter().rposition(|b| b.prefix.is_none()) {
+                Some(at) if self.p.scope.get(at).is_some_and(|b| !b.uri.is_empty()) => Ns::Bound(at),
                 _ => Ns::None,
             }),
         }
@@ -234,18 +257,13 @@ impl<'a> Core<'a> {
     /// The URI of a resolved namespace.
     #[inline]
     pub(super) fn uri(&self, ns: Ns) -> Option<&str> {
-        scope_uri(&self.scope, ns)
-    }
-
-    /// The scope's bindings, for handles resolved in it.
-    pub(super) fn bindings(&self) -> &[Binding<'a>] {
-        &self.scope
+        scope_uri(&self.p.scope, ns)
     }
 }
 
 /// The URI of `ns` in `scope`.
 #[inline]
-pub(super) fn scope_uri<'s>(scope: &'s [Binding<'_>], ns: Ns) -> Option<&'s str> {
+pub(super) fn scope_uri(scope: &[Binding], ns: Ns) -> Option<&str> {
     match ns {
         Ns::None => None,
         Ns::Xml => Some(XML_NAMESPACE),
@@ -337,7 +355,7 @@ impl<'a> Parser<'a> {
                         let open = stack
                             .pop()
                             .ok_or_else(|| self.core.err("an end tag without a start tag"))?;
-                        self.core.end_tag(open.raw)?;
+                        self.core.end_tag(open.raw.as_bytes())?;
                         self.core.restore_scope(open.scope_len, open.scope_id);
                         let element = self.interner.element(open.head, &mut kids, open.start);
                         if stack.is_empty() {
@@ -381,7 +399,7 @@ impl<'a> Parser<'a> {
         let tag_start = self.core.i;
         let s = self.core.s;
         let tag = tag_end(s, tag_start).and_then(|end| s.get(tag_start..=end));
-        if let Some(found) = tag.and_then(|bytes| self.interner.tag(self.core.scope_id, bytes)) {
+        if let Some(found) = tag.and_then(|bytes| self.interner.tag(self.core.p.scope_id, bytes)) {
             // a tag read before in this scope: the same head (it declares no namespaces)
             let raw = self
                 .core
@@ -407,9 +425,10 @@ impl<'a> Parser<'a> {
         raw_attributes.clear();
         namespaces.clear();
         attributes.clear();
-        let empty = self.core.tag_body(&mut decls, &mut raw_attributes);
+        let empty = self.core.tag_body(&mut (&mut decls, &mut raw_attributes));
         let head = empty.and_then(|empty| {
-            self.core.enter_scope(&decls);
+            self.core
+                .enter_scope(decls.iter().map(|(prefix, uri)| (*prefix, &**uri)));
             namespaces.extend(decls.iter().map(|(prefix, uri)| NamespaceDecl {
                 prefix: prefix.map(|p| self.interner.atom(p)),
                 uri: self.interner.atom(uri),
@@ -440,7 +459,7 @@ impl<'a> Parser<'a> {
     /// The shared name for `raw` in the current scope.
     fn resolve(&mut self, raw: &str, attribute: bool, offset: usize) -> Result<Name, XmlError> {
         let core = &self.core;
-        self.interner.name(core.scope_id, attribute, raw, |interner| {
+        self.interner.name(core.p.scope_id, attribute, raw, |interner| {
             let ns = core.resolve(raw, attribute, offset)?;
             Ok(core.uri(ns).map(|u| interner.atom(u)))
         })

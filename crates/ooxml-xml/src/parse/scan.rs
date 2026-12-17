@@ -21,18 +21,26 @@
 //! decoding what came before. For readers that index a large part in one pass and read a
 //! piece of it when asked (a sheet's rows).
 //!
+//! A part can be scanned from a stream ([`scan_read`]): the same scanner over a window of the
+//! text that moves on as tokens are read (`stream`), with the same tokens and errors. What it
+//! carries from token to token (the open elements, the scope, the counters) owns its text, and
+//! what a token borrows is kept as bounds into the window until the next token.
+//!
 //! Must not: keep what it has handed out beyond the next token (the open elements' names and
 //! scopes aside), or read past an error.
 
-use super::content::{check_attribute_name, local_part, scope_uri, Duplicates, Ns};
+use super::content::{check_attribute_name, local_part, scope_uri, Duplicates, Ns, TagSink};
+use super::stream::{self, Edge, Ready, Stream, Where};
 use super::text::TextBuf;
-use super::{decoded, decoded_owned, Binding, Core, Decl, RawAttribute};
+use super::{decoded, decoded_owned, Binding, Core, Place};
 use crate::name::{Atom, QName};
 use crate::node::{Attribute, Element, Head, NamespaceDecl, Node, Pi};
 use crate::rope::Children;
 use crate::XmlError;
 use ooxml_base::XmlLimits;
 use std::borrow::Cow;
+use std::io::Read;
+use std::ops::Range;
 use std::sync::Arc;
 
 /// A name as written, borrowed, with the namespace its prefix resolved to.
@@ -69,28 +77,119 @@ impl<'s> BorrowedName<'s> {
     }
 }
 
+/// The bounds of `part`, a slice of `text`, in it (as `str::substr_range` gives them, inline
+/// on the scanner's hot path).
+#[inline]
+fn span(text: &str, part: &str) -> Range<usize> {
+    let start = (part.as_ptr() as usize).wrapping_sub(text.as_ptr() as usize);
+    if start <= text.len() && part.len() <= text.len() - start {
+        start..start + part.len()
+    } else {
+        0..0
+    }
+}
+
+/// An attribute value as the scanner keeps it until the next token: bounds in the text, or
+/// in the scanner's buffer of decoded values (where references or line ends were decoded).
+#[derive(Debug, Clone)]
+enum Value {
+    Text(Range<usize>),
+    Decoded(Range<usize>),
+}
+
 /// An attribute as the scanner keeps it until the next token.
-struct ScanAttribute<'a> {
-    name: &'a str,
+#[derive(Debug)]
+struct ScanAttribute {
+    name: Range<usize>,
+    offset: usize,
     ns: Ns,
-    value: Cow<'a, str>,
+    value: Value,
+}
+
+/// The start tag read last, kept until the next token.
+#[derive(Debug)]
+struct TagParts {
+    name: Range<usize>,
+    ns: Ns,
+    decls: Vec<Binding>,
+    attributes: Vec<ScanAttribute>,
+    values: String,
+}
+
+/// The core's start-tag reading into [`TagParts`], over the text `src`.
+struct Sink<'p, 'w> {
+    src: &'w str,
+    tag: &'p mut TagParts,
+}
+
+impl<'w> TagSink<'w> for Sink<'_, 'w> {
+    #[inline]
+    fn count(&self) -> usize {
+        self.tag.decls.len() + self.tag.attributes.len()
+    }
+
+    #[inline]
+    fn declaration(&mut self, prefix: Option<&'w str>, uri: Cow<'w, str>) {
+        self.tag.decls.push(Binding {
+            prefix: prefix.map(Box::from),
+            uri: Box::from(&*uri),
+        });
+    }
+
+    #[inline]
+    fn attribute(&mut self, name: &'w str, offset: usize, value: Cow<'w, str>) {
+        let value = match value {
+            Cow::Borrowed(v) => Value::Text(span(self.src, v)),
+            Cow::Owned(v) => {
+                let start = self.tag.values.len();
+                self.tag.values.push_str(&v);
+                Value::Decoded(start..self.tag.values.len())
+            }
+        };
+        self.tag.attributes.push(ScanAttribute {
+            name: offset..offset + name.len(),
+            offset,
+            ns: Ns::None,
+            value,
+        });
+    }
 }
 
 /// A start tag, borrowed until the next token.
 pub struct Tag<'s> {
-    name: &'s str,
-    ns: Ns,
-    decls: &'s [Decl<'s>],
-    attributes: &'s [ScanAttribute<'s>],
-    scope: &'s [Binding<'s>],
+    text: &'s str,
+    tag: &'s TagParts,
+    scope: &'s [Binding],
 }
 
 impl<'s> Tag<'s> {
+    #[inline]
+    fn slice(&self, bounds: &Range<usize>) -> &'s str {
+        self.text.get(bounds.clone()).unwrap_or_default()
+    }
+
+    #[inline]
+    fn value(&self, value: &Value) -> &'s str {
+        match value {
+            Value::Text(bounds) => self.slice(bounds),
+            Value::Decoded(bounds) => self.tag.values.get(bounds.clone()).unwrap_or_default(),
+        }
+    }
+
+    #[inline]
+    fn attribute_name(&self, a: &ScanAttribute) -> BorrowedName<'s> {
+        BorrowedName {
+            qualified: self.slice(&a.name),
+            namespace: scope_uri(self.scope, a.ns),
+        }
+    }
+
     /// The element's name.
+    #[inline]
     pub fn name(&self) -> BorrowedName<'s> {
         BorrowedName {
-            qualified: self.name,
-            namespace: scope_uri(self.scope, self.ns),
+            qualified: self.slice(&self.tag.name),
+            namespace: scope_uri(self.scope, self.tag.ns),
         }
     }
 
@@ -102,28 +201,28 @@ impl<'s> Tag<'s> {
     /// The attributes (namespace declarations left out), in document order, values decoded
     /// and normalised.
     pub fn attributes(&self) -> impl Iterator<Item = (BorrowedName<'s>, &'s str)> + '_ {
-        self.attributes.iter().map(|a| {
-            let name = BorrowedName {
-                qualified: a.name,
-                namespace: scope_uri(self.scope, a.ns),
-            };
-            (name, &*a.value)
-        })
+        self.tag
+            .attributes
+            .iter()
+            .map(|a| (self.attribute_name(a), self.value(&a.value)))
     }
 
     /// The value of the attribute `{namespace}local`, if present.
+    #[inline]
     pub fn attribute(&self, namespace: Option<&str>, local: &str) -> Option<&'s str> {
         let found = self
+            .tag
             .attributes
             .iter()
-            .find(|a| local_part(a.name) == local && scope_uri(self.scope, a.ns) == namespace)?;
-        Some(&*found.value)
+            .find(|a| local_part(self.slice(&a.name)) == local && scope_uri(self.scope, a.ns) == namespace)?;
+        Some(self.value(&found.value))
     }
 
     /// The namespace declarations, in document order: the prefix (`None` for `xmlns`) and
     /// the URI.
     pub fn namespaces(&self) -> impl Iterator<Item = (Option<&'s str>, &'s str)> + '_ {
-        self.decls.iter().map(|(prefix, uri)| (*prefix, &**uri))
+        let decls: &'s [Binding] = &self.tag.decls;
+        decls.iter().map(|b| (b.prefix.as_deref(), &*b.uri))
     }
 }
 
@@ -183,15 +282,29 @@ pub enum Token<'s> {
     Entity(&'s str),
 }
 
-/// An element whose end tag has not been read.
-struct Open<'a> {
-    raw: &'a str,
+/// A token read, by the bounds of what it borrows (what [`Scan::next`] hands out).
+enum Got {
+    Start,
+    End,
+    Text,
+    Comment,
+    Pi(Range<usize>),
+    Entity(Range<usize>),
+}
+
+/// An element whose end tag has not been read: its name as written -- bounds in the text, or
+/// in the scanner's kept names once a stream's window moved past it -- and the scope to
+/// restore at its end.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Open {
+    name: Range<usize>,
+    kept: bool,
     scope_len: usize,
     scope_id: usize,
 }
 
 /// Where the scanner is.
-#[derive(PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum State {
     /// Before the root's start tag.
     Root,
@@ -202,7 +315,7 @@ enum State {
 }
 
 /// A token read and due next.
-enum Pending<'a> {
+enum Pending {
     Nothing,
     /// An empty element's end, and the scope to restore with it.
     End {
@@ -210,7 +323,152 @@ enum Pending<'a> {
         scope_id: usize,
     },
     /// A kept entity reference, after the text before it.
-    Entity(&'a str),
+    Entity(Range<usize>),
+}
+
+/// The text, comment or processing instruction's data handed out last.
+enum Held {
+    /// Bounds in the text.
+    Text(Range<usize>),
+    /// The scanner's own buffer.
+    Owned,
+}
+
+/// What a scan keeps between tokens, apart from the reading core's [`Place`].
+struct Parts {
+    /// The names of open elements a stream's window moved past, one after another.
+    names: String,
+    open: Vec<Open>,
+    tag: TagParts,
+    held: Held,
+    owned: String,
+    pending: Pending,
+    state: State,
+    /// Whether the last token was a start tag.
+    started: bool,
+}
+
+/// How a turn of reading content ended.
+enum Turn {
+    Got(Got),
+    /// The window must be read on first.
+    More,
+    /// A cut text run's text went past its limit (the run's own check still to be made).
+    Over(XmlError),
+}
+
+/// The text a scan reads: a text in memory, read by a core kept from token to token, or a
+/// stream.
+enum Input<'a> {
+    Text(Core<'a>),
+    Stream(Box<Streamed<'a>>),
+}
+
+/// A stream and what reading it carries between tokens (a core is made over its window for
+/// each token).
+struct Streamed<'a> {
+    stream: Stream<'a>,
+    limits: XmlLimits,
+    /// The position in the window.
+    i: usize,
+    place: Place,
+}
+
+impl Input<'_> {
+    /// The text in hand.
+    #[inline]
+    fn text(&self) -> &str {
+        match self {
+            Input::Text(core) => core.src,
+            Input::Stream(s) => s.stream.view().0,
+        }
+    }
+
+    #[inline]
+    fn place_mut(&mut self) -> (&mut Place, &XmlLimits) {
+        match self {
+            Input::Text(core) => (&mut core.p, core.limits),
+            Input::Stream(s) => (&mut s.place, &s.limits),
+        }
+    }
+}
+
+impl Streamed<'_> {
+    /// The core over the window, carrying the place; and what readiness needs.
+    fn turn<T>(&mut self, read: impl for<'w> FnOnce(&mut Core<'w>, &'w str, Edge) -> T) -> T {
+        let (src, edge) = self.stream.view();
+        let mut core = Core::at(src, &self.limits, self.i, std::mem::take(&mut self.place));
+        let out = read(&mut core, src, edge);
+        (self.i, self.place) = core.into_place();
+        out
+    }
+
+    /// Content up to the next token, reading on as needed.
+    #[inline(never)]
+    fn content(&mut self, parts: &mut Parts) -> Result<Got, XmlError> {
+        let mut carried = String::new();
+        loop {
+            let turn = self.turn(|core, src, edge| {
+                let mut text = TextBuf::carried(std::mem::take(&mut carried));
+                let turn = parts.turn(core, src, Some(edge), &mut text);
+                if matches!(turn, Ok(Turn::More)) {
+                    carried = text.into_owned();
+                }
+                turn
+            });
+            match turn {
+                Ok(Turn::Got(got)) => return Ok(got),
+                Ok(Turn::More) => {
+                    parts.keep_names(self.stream.view().0);
+                    self.stream.refill(&mut self.i)?;
+                }
+                Ok(Turn::Over(over)) => {
+                    parts.keep_names(self.stream.view().0);
+                    return Err(self.run_over(over));
+                }
+                Err(error) => return Err(error.shifted(self.stream.base())),
+            }
+        }
+    }
+
+    /// A cut text run's text went past its limit: a `]]>` in the rest of the run comes first,
+    /// as a scan of the whole run checks it before the length.
+    fn run_over(&mut self, over: XmlError) -> XmlError {
+        match self.stream.cdata_end_in_run(&mut self.i) {
+            Ok(Some(offset)) => XmlError::Syntax {
+                offset,
+                message: "']]>' is not allowed in content",
+            },
+            Ok(None) => over,
+            Err(error) => error,
+        }
+    }
+
+    /// One item outside the root element (`at` that place) read by `read`, once it is whole
+    /// in the window.
+    #[inline(never)]
+    fn item<T>(
+        &mut self,
+        at: Where,
+        mut read: impl FnMut(&mut Core<'_>) -> Result<T, XmlError>,
+    ) -> Result<T, XmlError> {
+        loop {
+            let out = self.turn(|core, src, edge| {
+                if at != Where::Declaration {
+                    core.skip_space();
+                }
+                match edge.item(at, src.as_bytes(), core.i) {
+                    Ok(Ready::More) => None,
+                    Ok(_) => Some(read(core)),
+                    Err(error) => Some(Err(error)),
+                }
+            });
+            match out {
+                Some(result) => return result.map_err(|e| e.shifted(self.stream.base())),
+                None => self.stream.refill(&mut self.i)?,
+            }
+        }
+    }
 }
 
 /// A part's text, decoded once as [`scan`] decodes it (every character one XML allows) and
@@ -269,16 +527,11 @@ pub struct Mark {
     offset: usize,
     /// The text's length, to refuse a mark from another text.
     text_len: usize,
-    /// The nodes counted so far.
-    nodes: usize,
-    /// Each open element: its name as written, and the scope to restore at its end.
-    open: Vec<(Box<str>, usize, usize)>,
-    /// The bindings in scope: the prefix as written and the URI, decoded.
-    scope: Vec<(Option<Box<str>>, Box<str>)>,
-    scope_id: usize,
-    scopes_made: usize,
-    standalone: bool,
-    keep_entities: bool,
+    /// The counters, the scope and the document's flags.
+    place: Place,
+    /// The names of open elements kept from a stream's window (none in a text).
+    names: String,
+    open: Vec<Open>,
 }
 
 impl Mark {
@@ -293,20 +546,10 @@ impl Mark {
     }
 }
 
-/// A part read as borrowed tokens ([`scan`]).
+/// A part read as borrowed tokens ([`scan`], [`scan_read`]).
 pub struct Scan<'a> {
-    core: Core<'a>,
-    open: Vec<Open<'a>>,
-    text: TextBuf<'a>,
-    /// The text, comment or processing instruction's data handed out last.
-    held: Cow<'a, str>,
-    decls: Vec<Decl<'a>>,
-    raw: Vec<RawAttribute<'a>>,
-    attributes: Vec<ScanAttribute<'a>>,
-    pending: Pending<'a>,
-    state: State,
-    /// The start tag handed out last, while it is the last token: its name and namespace.
-    started: Option<(&'a str, Ns)>,
+    input: Input<'a>,
+    parts: Parts,
 }
 
 /// Read the part `input` as borrowed tokens within `limits`: `read` is given the scanner,
@@ -342,9 +585,68 @@ fn scan_str<T>(
     limits: &XmlLimits,
     read: impl FnOnce(&mut Scan<'_>) -> Result<T, XmlError>,
 ) -> Result<T, XmlError> {
-    let mut core = Core::new(text, limits);
-    core.prolog(&mut |_| {})?;
-    read(&mut Scan::over(core, State::Root, Vec::new()))
+    let core = Core::new(text, limits);
+    let mut scan = Scan::over(Input::Text(core), String::new(), Vec::new(), State::Root);
+    scan.prolog()?;
+    read(&mut scan)
+}
+
+/// [`scan`] over a part read from `source` as it is scanned (an entry of an archive, read as
+/// it is inflated): the same tokens, and the same errors, as [`scan`] of the whole part,
+/// with the part never held whole. What is held is a window of about 1 MiB of its text and
+/// the longest single item of markup in it; a text, whatever its length, is read a piece at
+/// a time (and is bounded once decoded by `limits.max_text_len`, as in [`scan`]).
+///
+/// Where the part is at fault, the error is the one [`scan`] gives, which may lie in a later
+/// fault of an earlier kind (a byte that is not valid in the part's encoding, a character XML
+/// does not allow): the rest of the part is then read to find it. A reader that stops before
+/// the end of the part does not read the rest.
+///
+/// One difference: an item of markup (a start or end tag, comment, processing instruction,
+/// CDATA section, reference, declaration or document type) longer as written than twice the
+/// text and attribute value limits together (40 MB with the default limits) is refused,
+/// [`XmlError::Limit`] `"markup length in a streamed part"`, where [`scan`] would read it (a
+/// tag padded with megabytes of whitespace, a comment of tens of megabytes) or give another
+/// error. Nothing longer can be read without holding it.
+///
+/// # Errors
+/// As [`scan`]; [`XmlError::Read`] where `source` fails; the markup ceiling above.
+pub fn scan_read<'r, T>(
+    source: impl Read + Send + 'r,
+    limits: &XmlLimits,
+    read: impl FnOnce(&mut Scan<'_>) -> Result<T, XmlError>,
+) -> Result<T, XmlError> {
+    scan_read_with(source, limits, stream::WINDOW, read)
+}
+
+/// [`scan_read`], reading `window` bytes of text ahead at a time (at least 1): less memory
+/// for more reads of `source`.
+///
+/// # Errors
+/// As [`scan_read`].
+pub fn scan_read_with<'r, T>(
+    source: impl Read + Send + 'r,
+    limits: &XmlLimits,
+    window: usize,
+    read: impl FnOnce(&mut Scan<'_>) -> Result<T, XmlError>,
+) -> Result<T, XmlError> {
+    let stream = Stream::open(Box::new(source), window, stream::ceiling(limits, window))?;
+    let streamed = Streamed {
+        stream,
+        limits: *limits,
+        i: 0,
+        place: Place::default(),
+    };
+    let mut scan = Scan::over(
+        Input::Stream(Box::new(streamed)),
+        String::new(),
+        Vec::new(),
+        State::Root,
+    );
+    if let Err(error) = scan.prolog() {
+        return Err(scan.settle(error));
+    }
+    read(&mut scan)
 }
 
 /// Read on from `mark`, taken by a scan of `text` within `limits`: `read` is given a scanner
@@ -367,46 +669,229 @@ pub fn resume<T>(
             message: "a scan is resumed from a mark of another text",
         });
     }
-    let mut core = Core::new(src, limits);
-    core.i = mark.offset;
-    core.nodes = mark.nodes;
-    core.scope = mark
-        .scope
-        .iter()
-        .map(|(prefix, uri)| Binding {
-            prefix: prefix.as_deref(),
-            uri: Cow::Borrowed(&**uri),
-        })
-        .collect();
-    core.scope_id = mark.scope_id;
-    core.scopes_made = mark.scopes_made;
-    core.standalone = mark.standalone;
-    core.keep_entities = mark.keep_entities;
-    let open = mark
-        .open
-        .iter()
-        .map(|(raw, scope_len, scope_id)| Open {
-            raw,
-            scope_len: *scope_len,
-            scope_id: *scope_id,
-        })
-        .collect();
-    read(&mut Scan::over(core, State::Content, open))
+    let core = Core::at(src, limits, mark.offset, mark.place.clone());
+    read(&mut Scan::over(
+        Input::Text(core),
+        mark.names.clone(),
+        mark.open.clone(),
+        State::Content,
+    ))
+}
+
+impl Parts {
+    /// The text read so far made the held token; whether there was any.
+    #[inline]
+    fn flush<'w>(&mut self, core: &mut Core<'w>, src: &'w str, text: &mut TextBuf<'w>) -> Result<bool, XmlError> {
+        match std::mem::take(text) {
+            TextBuf::Nothing => Ok(false),
+            TextBuf::Slice(s) => {
+                core.count_node()?;
+                self.held = Held::Text(span(src, s));
+                Ok(true)
+            }
+            TextBuf::Owned(s) => {
+                core.count_node()?;
+                self.owned = s;
+                self.held = Held::Owned;
+                Ok(true)
+            }
+        }
+    }
+
+    /// Keep the names of the open elements read from `src`, a window about to move.
+    fn keep_names(&mut self, src: &str) {
+        for open in self.open.iter_mut().filter(|o| !o.kept) {
+            let start = self.names.len();
+            self.names.push_str(src.get(open.name.clone()).unwrap_or_default());
+            open.name = start..self.names.len();
+            open.kept = true;
+        }
+    }
+
+    /// Hold a comment's text or a processing instruction's data.
+    #[inline]
+    fn hold(&mut self, src: &str, data: Cow<'_, str>) {
+        self.held = match data {
+            Cow::Borrowed(s) => Held::Text(span(src, s)),
+            Cow::Owned(s) => {
+                self.owned = s;
+                Held::Owned
+            }
+        };
+    }
+
+    /// Read content from the core's position up to the next token, as the tree parser reads
+    /// it; over a window (`edge`), only what is whole in it.
+    #[inline(always)]
+    fn turn<'w>(
+        &mut self,
+        core: &mut Core<'w>,
+        src: &'w str,
+        edge: Option<Edge>,
+        text: &mut TextBuf<'w>,
+    ) -> Result<Turn, XmlError> {
+        if self.state == State::Root {
+            if let Some(edge) = edge {
+                if edge.content(src, core.i, false)? == Ready::More {
+                    return Ok(Turn::More);
+                }
+            }
+            self.state = State::Content;
+            self.start(core, src, 0)?;
+            return Ok(Turn::Got(Got::Start));
+        }
+        loop {
+            if let Some(edge) = edge {
+                match edge.content(src, core.i, text.is_waiting())? {
+                    Ready::Now => {}
+                    Ready::More => return Ok(Turn::More),
+                    Ready::Split(k) => {
+                        core.within(src.get(..k).unwrap_or_default());
+                        let run = core.text_run(text);
+                        core.within(src);
+                        match run {
+                            Err(over @ XmlError::Limit { .. }) => return Ok(Turn::Over(over)),
+                            run => run?,
+                        }
+                        continue;
+                    }
+                }
+            }
+            match (core.peek(), core.peek_at(1)) {
+                (None, _) => return Err(core.err("premature end of data")),
+                (Some(b'<'), Some(b'/')) => {
+                    if self.flush(core, src, text)? {
+                        return Ok(Turn::Got(Got::Text));
+                    }
+                    self.end(core, src)?;
+                    return Ok(Turn::Got(Got::End));
+                }
+                (Some(b'<'), Some(b'!')) if core.starts(b"<!--") => {
+                    if self.flush(core, src, text)? {
+                        return Ok(Turn::Got(Got::Text));
+                    }
+                    let comment = core.comment()?;
+                    self.hold(src, comment);
+                    return Ok(Turn::Got(Got::Comment));
+                }
+                (Some(b'<'), Some(b'!')) => core.cdata(text)?,
+                (Some(b'<'), Some(b'?')) => {
+                    if self.flush(core, src, text)? {
+                        return Ok(Turn::Got(Got::Text));
+                    }
+                    let (target, data) = core.pi()?;
+                    self.hold(src, data);
+                    return Ok(Turn::Got(Got::Pi(span(src, target))));
+                }
+                (Some(b'<'), _) => {
+                    if self.flush(core, src, text)? {
+                        return Ok(Turn::Got(Got::Text));
+                    }
+                    self.start(core, src, self.open.len())?;
+                    return Ok(Turn::Got(Got::Start));
+                }
+                (Some(b'&'), _) => {
+                    if let Some(name) = core.content_reference(text)? {
+                        let name = span(src, name);
+                        if self.flush(core, src, text)? {
+                            self.pending = Pending::Entity(name);
+                            return Ok(Turn::Got(Got::Text));
+                        }
+                        core.count_node()?;
+                        return Ok(Turn::Got(Got::Entity(name)));
+                    }
+                }
+                (Some(_), _) => core.text_run(text)?,
+            }
+        }
+    }
+
+    /// The end tag of the innermost open element.
+    #[inline]
+    fn end(&mut self, core: &mut Core<'_>, src: &str) -> Result<(), XmlError> {
+        let Some(open) = self.open.pop() else {
+            return Err(core.err("an end tag without a start tag"));
+        };
+        if open.kept {
+            let name = self.names.get(open.name.clone()).unwrap_or_default();
+            core.end_tag(name.as_bytes())?;
+            self.names.truncate(open.name.start);
+        } else {
+            core.end_tag(src.as_bytes().get(open.name).unwrap_or_default())?;
+        }
+        core.restore_scope(open.scope_len, open.scope_id);
+        Ok(())
+    }
+
+    /// A start tag at `depth`, read as the tree parser reads it.
+    fn start<'w>(&mut self, core: &mut Core<'w>, src: &'w str, depth: usize) -> Result<(), XmlError> {
+        core.open_tag(depth)?;
+        let (raw, at) = core.element_name()?;
+        let (scope_len, scope_id) = core.scope_mark();
+        let tag = &mut self.tag;
+        tag.decls.clear();
+        tag.attributes.clear();
+        tag.values.clear();
+        let empty = core.tag_body(&mut Sink { src, tag: &mut *tag })?;
+        core.enter_scope(tag.decls.iter().map(|b| (b.prefix.as_deref(), &*b.uri)));
+        tag.ns = core.resolve(raw, false, at)?;
+        tag.name = at..at + raw.len();
+        let mut duplicates = Duplicates::new(tag.attributes.len());
+        for k in 0..tag.attributes.len() {
+            let (before, rest) = tag.attributes.split_at_mut(k);
+            let Some(a) = rest.first_mut() else {
+                break;
+            };
+            let name = src.get(a.name.clone()).unwrap_or_default();
+            check_attribute_name(name, a.offset)?;
+            a.ns = core.resolve(name, true, a.offset)?;
+            let core = &*core;
+            let prior = before.iter().map(|b| {
+                let qualified = src.get(b.name.clone()).unwrap_or_default();
+                (qualified, core.uri(b.ns), local_part(qualified))
+            });
+            if duplicates.repeats(name, core.uri(a.ns), local_part(name), prior) {
+                return Err(XmlError::Syntax {
+                    offset: a.offset,
+                    message: "an attribute is redefined",
+                });
+            }
+        }
+        self.started = true;
+        if empty {
+            self.pending = Pending::End { scope_len, scope_id };
+        } else {
+            self.open.push(Open {
+                name: at..at + raw.len(),
+                kept: false,
+                scope_len,
+                scope_id,
+            });
+        }
+        Ok(())
+    }
 }
 
 impl<'a> Scan<'a> {
-    fn over(core: Core<'a>, state: State, open: Vec<Open<'a>>) -> Self {
+    fn over(input: Input<'a>, names: String, open: Vec<Open>, state: State) -> Self {
         Scan {
-            core,
-            open,
-            text: TextBuf::default(),
-            held: Cow::Borrowed(""),
-            decls: Vec::new(),
-            raw: Vec::new(),
-            attributes: Vec::new(),
-            pending: Pending::Nothing,
-            state,
-            started: None,
+            input,
+            parts: Parts {
+                names,
+                open,
+                tag: TagParts {
+                    name: 0..0,
+                    ns: Ns::None,
+                    decls: Vec::new(),
+                    attributes: Vec::new(),
+                    values: String::new(),
+                },
+                held: Held::Text(0..0),
+                owned: String::new(),
+                pending: Pending::Nothing,
+                state,
+                started: false,
+            },
         }
     }
 
@@ -415,35 +900,38 @@ impl<'a> Scan<'a> {
     /// the markup after it), an end tag's `>`. For a reader that rewrites a part's text in
     /// place, a token's span is the offsets before and after it.
     pub fn offset(&self) -> usize {
-        self.core.i
+        match &self.input {
+            Input::Text(core) => core.i,
+            Input::Stream(s) => s.stream.base() + s.i,
+        }
+    }
+
+    /// For a scan of a stream ([`scan_read`]), the most text it has held at once, in bytes;
+    /// `None` for a scan of a text in memory.
+    pub fn window_peak(&self) -> Option<usize> {
+        match &self.input {
+            Input::Text(_) => None,
+            Input::Stream(s) => Some(s.stream.peak()),
+        }
     }
 
     /// Where the scan stands, to read on from later ([`resume`]); `None` where reading on
     /// would not be the same: before the root's start, after its end, or right after an empty
-    /// element's start (its end is due) or a text whose entity reference is due.
+    /// element's start (its end is due) or a text whose entity reference is due -- and in a
+    /// scan of a stream, which keeps no text to resume.
     pub fn mark(&self) -> Option<Mark> {
-        if self.state != State::Content || !matches!(self.pending, Pending::Nothing) {
+        let Input::Text(core) = &self.input else {
+            return None;
+        };
+        if self.parts.state != State::Content || !matches!(self.parts.pending, Pending::Nothing) {
             return None;
         }
-        let core = &self.core;
         Some(Mark {
             offset: core.i,
             text_len: core.src.len(),
-            nodes: core.nodes,
-            open: self
-                .open
-                .iter()
-                .map(|o| (Box::from(o.raw), o.scope_len, o.scope_id))
-                .collect(),
-            scope: core
-                .scope
-                .iter()
-                .map(|b| (b.prefix.map(Box::from), Box::from(&*b.uri)))
-                .collect(),
-            scope_id: core.scope_id,
-            scopes_made: core.scopes_made,
-            standalone: core.standalone,
-            keep_entities: core.keep_entities,
+            place: core.p.clone(),
+            names: self.parts.names.clone(),
+            open: self.parts.open.clone(),
         })
     }
 
@@ -454,78 +942,130 @@ impl<'a> Scan<'a> {
     /// The part's XML error, as the tree parser meets it.
     #[allow(clippy::should_implement_trait)]
     pub fn next(&mut self) -> Result<Option<Token<'_>>, XmlError> {
-        self.started = None;
-        match std::mem::replace(&mut self.pending, Pending::Nothing) {
+        match self.read() {
+            Ok(Some(got)) => Ok(Some(self.token(got))),
+            Ok(None) => Ok(None),
+            Err(error) => Err(self.settle(error)),
+        }
+    }
+
+    /// The error a scan of the whole part gives where this one met `error`.
+    #[inline(never)]
+    fn settle(&mut self, error: XmlError) -> XmlError {
+        match &mut self.input {
+            Input::Text(_) => error,
+            Input::Stream(s) => s.stream.settle_with(error),
+        }
+    }
+
+    #[inline]
+    fn token(&self, got: Got) -> Token<'_> {
+        let text = self.input.text();
+        match got {
+            Got::Start => Token::Start(self.tag()),
+            Got::End => Token::End,
+            Got::Text => Token::Text(self.held()),
+            Got::Comment => Token::Comment(self.held()),
+            Got::Pi(target) => Token::Pi {
+                target: text.get(target).unwrap_or_default(),
+                data: self.held(),
+            },
+            Got::Entity(name) => Token::Entity(text.get(name).unwrap_or_default()),
+        }
+    }
+
+    #[inline]
+    fn held(&self) -> &str {
+        match &self.parts.held {
+            Held::Text(bounds) => self.input.text().get(bounds.clone()).unwrap_or_default(),
+            Held::Owned => &self.parts.owned,
+        }
+    }
+
+    #[inline]
+    fn tag(&self) -> Tag<'_> {
+        let (text, place) = match &self.input {
+            Input::Text(core) => (core.src, &core.p),
+            Input::Stream(s) => (s.stream.view().0, &s.place),
+        };
+        Tag {
+            text,
+            tag: &self.parts.tag,
+            scope: &place.scope,
+        }
+    }
+
+    #[inline(always)]
+    fn read(&mut self) -> Result<Option<Got>, XmlError> {
+        self.parts.started = false;
+        match std::mem::replace(&mut self.parts.pending, Pending::Nothing) {
             Pending::Nothing => {}
             Pending::End { scope_len, scope_id } => {
-                self.core.restore_scope(scope_len, scope_id);
-                return self.ended();
+                self.input.place_mut().0.restore_scope(scope_len, scope_id);
+                return self.ended().map(Some);
             }
             Pending::Entity(name) => {
-                self.core.count_node()?;
-                return Ok(Some(Token::Entity(name)));
+                let (place, limits) = self.input.place_mut();
+                place.count_node(limits)?;
+                return Ok(Some(Got::Entity(name)));
             }
         }
-        match self.state {
-            State::Done => return Ok(None),
-            State::Root => {
-                self.state = State::Content;
-                return self.start(0);
-            }
-            State::Content => {}
+        if self.parts.state == State::Done {
+            return Ok(None);
         }
-        loop {
-            match (self.core.peek(), self.core.peek_at(1)) {
-                (None, _) => return Err(self.core.err("premature end of data")),
-                (Some(b'<'), Some(b'/')) => {
-                    if self.flush()? {
-                        return Ok(Some(Token::Text(&self.held)));
-                    }
-                    let Some(open) = self.open.pop() else {
-                        return Err(self.core.err("an end tag without a start tag"));
-                    };
-                    self.core.end_tag(open.raw)?;
-                    self.core.restore_scope(open.scope_len, open.scope_id);
-                    return self.ended();
+        let got = match &mut self.input {
+            Input::Text(core) => {
+                let src = core.src;
+                match self.parts.turn(core, src, None, &mut TextBuf::Nothing)? {
+                    Turn::Got(got) => got,
+                    // no edge, no window to read on
+                    Turn::More | Turn::Over(_) => return Err(core.err("premature end of data")),
                 }
-                (Some(b'<'), Some(b'!')) if self.core.starts(b"<!--") => {
-                    if self.flush()? {
-                        return Ok(Some(Token::Text(&self.held)));
-                    }
-                    self.held = self.core.comment()?;
-                    return Ok(Some(Token::Comment(&self.held)));
-                }
-                (Some(b'<'), Some(b'!')) => self.core.cdata(&mut self.text)?,
-                (Some(b'<'), Some(b'?')) => {
-                    if self.flush()? {
-                        return Ok(Some(Token::Text(&self.held)));
-                    }
-                    let (target, data) = self.core.pi()?;
-                    self.held = data;
-                    return Ok(Some(Token::Pi {
-                        target,
-                        data: &self.held,
-                    }));
-                }
-                (Some(b'<'), _) => {
-                    if self.flush()? {
-                        return Ok(Some(Token::Text(&self.held)));
-                    }
-                    return self.start(self.open.len());
-                }
-                (Some(b'&'), _) => {
-                    if let Some(name) = self.core.content_reference(&mut self.text)? {
-                        if self.flush()? {
-                            self.pending = Pending::Entity(name);
-                            return Ok(Some(Token::Text(&self.held)));
-                        }
-                        self.core.count_node()?;
-                        return Ok(Some(Token::Entity(name)));
-                    }
-                }
-                (Some(_), _) => self.core.text_run(&mut self.text)?,
             }
+            Input::Stream(s) => s.content(&mut self.parts)?,
+        };
+        match got {
+            Got::End => self.ended().map(Some),
+            got => Ok(Some(got)),
         }
+    }
+
+    /// One item outside the root element (`at` that place) read by `read` (in a stream, once
+    /// it is whole in the window).
+    #[inline]
+    fn item<T>(
+        &mut self,
+        at: Where,
+        mut read: impl FnMut(&mut Core<'_>) -> Result<T, XmlError>,
+    ) -> Result<T, XmlError> {
+        match &mut self.input {
+            Input::Text(core) => read(core),
+            Input::Stream(s) => s.item(at, read),
+        }
+    }
+
+    /// What comes before the root element, up to its `<`.
+    fn prolog(&mut self) -> Result<(), XmlError> {
+        self.item(Where::Declaration, |core| core.declaration_first())?;
+        let mut doctype = None;
+        while self.item(Where::Prolog, |core| core.prolog_item(&mut doctype, &mut |_| {}))? {}
+        self.item(Where::Prolog, |core| core.prolog_end())
+    }
+
+    /// An element ended: its end, and the rest of the part checked after the root's.
+    #[inline]
+    fn ended(&mut self) -> Result<Got, XmlError> {
+        if self.parts.open.is_empty() {
+            self.epilog()?;
+        }
+        Ok(Got::End)
+    }
+
+    /// The rest of the part after the root's end, checked.
+    fn epilog(&mut self) -> Result<(), XmlError> {
+        while self.item(Where::Epilog, |core| core.epilog_item(&mut |_| {}))? {}
+        self.parts.state = State::Done;
+        Ok(())
     }
 
     /// Read past the rest of the element whose start was handed out last, up to and with its
@@ -540,85 +1080,16 @@ impl<'a> Scan<'a> {
                 Some(Token::Start(_)) => depth += 1,
                 Some(Token::End) => depth -= 1,
                 Some(_) => {}
-                None => return Err(self.core.err("premature end of data")),
+                None => return Err(self.premature()),
             }
         }
         Ok(())
     }
 
-    /// The text read so far made the held token; whether there was any.
-    fn flush(&mut self) -> Result<bool, XmlError> {
-        match std::mem::take(&mut self.text).into_cow() {
-            None => Ok(false),
-            Some(text) => {
-                self.core.count_node()?;
-                self.held = text;
-                Ok(true)
-            }
-        }
-    }
-
-    /// An element ended: its end, and the rest of the part checked after the root's.
-    fn ended(&mut self) -> Result<Option<Token<'_>>, XmlError> {
-        if self.open.is_empty() {
-            self.core.epilog(&mut |_| {})?;
-            self.state = State::Done;
-        }
-        Ok(Some(Token::End))
-    }
-
-    /// A start tag at `depth`, read as the tree parser reads it.
-    fn start(&mut self, depth: usize) -> Result<Option<Token<'_>>, XmlError> {
-        self.core.open_tag(depth)?;
-        let (raw, at) = self.core.element_name()?;
-        let (scope_len, scope_id) = self.core.scope_mark();
-        self.decls.clear();
-        self.raw.clear();
-        self.attributes.clear();
-        let empty = self.core.tag_body(&mut self.decls, &mut self.raw)?;
-        self.core.enter_scope(&self.decls);
-        let ns = self.core.resolve(raw, false, at)?;
-        let mut duplicates = Duplicates::new(self.raw.len());
-        for (name, offset, value) in self.raw.drain(..) {
-            check_attribute_name(name, offset)?;
-            let attribute_ns = self.core.resolve(name, true, offset)?;
-            let core = &self.core;
-            let before = self
-                .attributes
-                .iter()
-                .map(|a| (a.name, core.uri(a.ns), local_part(a.name)));
-            if duplicates.repeats(name, core.uri(attribute_ns), local_part(name), before) {
-                return Err(XmlError::Syntax {
-                    offset,
-                    message: "an attribute is redefined",
-                });
-            }
-            self.attributes.push(ScanAttribute {
-                name,
-                ns: attribute_ns,
-                value,
-            });
-        }
-        self.started = Some((raw, ns));
-        if empty {
-            self.pending = Pending::End { scope_len, scope_id };
-        } else {
-            self.open.push(Open {
-                raw,
-                scope_len,
-                scope_id,
-            });
-        }
-        Ok(Some(Token::Start(self.tag(raw, ns))))
-    }
-
-    fn tag(&self, name: &'a str, ns: Ns) -> Tag<'_> {
-        Tag {
-            name,
-            ns,
-            decls: &self.decls,
-            attributes: &self.attributes,
-            scope: self.core.bindings(),
+    fn premature(&self) -> XmlError {
+        XmlError::Syntax {
+            offset: self.offset(),
+            message: "premature end of data",
         }
     }
 
@@ -629,13 +1100,13 @@ impl<'a> Scan<'a> {
     /// # Errors
     /// The part's XML error, or no start tag being the last token.
     pub fn element(&mut self) -> Result<Element, XmlError> {
-        let Some((name, ns)) = self.started else {
+        if !self.parts.started {
             return Err(XmlError::Syntax {
-                offset: self.core.i,
+                offset: self.offset(),
                 message: "an element is read right after its start tag",
             });
-        };
-        let mut stack: Vec<(Head, Vec<Node>)> = vec![(self.tag(name, ns).head(), Vec::new())];
+        }
+        let mut stack: Vec<(Head, Vec<Node>)> = vec![(self.tag().head(), Vec::new())];
         loop {
             let node = match self.next()? {
                 Some(Token::Start(tag)) => {
@@ -644,7 +1115,7 @@ impl<'a> Scan<'a> {
                 }
                 Some(Token::End) => {
                     let Some((head, children)) = stack.pop() else {
-                        return Err(self.core.err("premature end of data"));
+                        return Err(self.premature());
                     };
                     let element = Element::from_head(Arc::new(head), Children::from_vec(children));
                     if stack.is_empty() {
@@ -659,7 +1130,7 @@ impl<'a> Scan<'a> {
                     data: Atom::from(data),
                 })),
                 Some(Token::Entity(e)) => Node::EntityRef(Atom::from(e)),
-                None => return Err(self.core.err("premature end of data")),
+                None => return Err(self.premature()),
             };
             if let Some((_, children)) = stack.last_mut() {
                 children.push(node);

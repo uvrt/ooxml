@@ -21,13 +21,30 @@ pub(super) enum TextBuf<'a> {
 }
 
 impl<'a> TextBuf<'a> {
-    /// The text, as one string (borrowed from the input when it is one slice of it).
-    pub(super) fn into_cow(self) -> Option<Cow<'a, str>> {
-        match self {
-            TextBuf::Nothing => None,
-            TextBuf::Slice(s) => Some(Cow::Borrowed(s)),
-            TextBuf::Owned(s) => Some(Cow::Owned(s)),
+    /// Text carried over from a window read before: `owned` (nothing when empty).
+    #[inline]
+    pub(super) fn carried(owned: String) -> Self {
+        if owned.is_empty() {
+            TextBuf::Nothing
+        } else {
+            TextBuf::Owned(owned)
         }
+    }
+
+    /// The text, owned (to carry it past the window it was read from).
+    #[inline]
+    pub(super) fn into_owned(self) -> String {
+        match self {
+            TextBuf::Nothing => String::new(),
+            TextBuf::Slice(s) => s.to_owned(),
+            TextBuf::Owned(s) => s,
+        }
+    }
+
+    /// Whether text was read and waits to be made a node (or token).
+    #[inline]
+    pub(super) fn is_waiting(&self) -> bool {
+        !matches!(self, TextBuf::Nothing)
     }
 
     fn len(&self) -> usize {
@@ -121,6 +138,21 @@ impl<'a> Parser<'a> {
     }
 }
 
+/// Where `]]>` first is in `run`: a byte search for `]`, as most runs are short and have none
+/// (a substring search sets up more than it saves here).
+#[inline]
+pub(super) fn cdata_end(run: &[u8]) -> Option<usize> {
+    let mut from = 0;
+    while let Some(k) = run.get(from..)?.iter().position(|&b| b == b']') {
+        let at = from + k;
+        if run.get(at..at + 3) == Some(b"]]>") {
+            return Some(at);
+        }
+        from = at + 1;
+    }
+    None
+}
+
 impl<'a> Core<'a> {
     pub(super) fn check_text_len(&self, text: &TextBuf<'a>) -> Result<(), XmlError> {
         if text.len() > self.limits.max_text_len {
@@ -153,7 +185,7 @@ impl<'a> Core<'a> {
         let rest = self.s.get(start..).unwrap_or_default();
         let len = crate::encoding::find_either(rest, b'<', b'&');
         let run = self.slice(start, start + len);
-        if let Some(at) = run.find("]]>") {
+        if let Some(at) = cdata_end(run.as_bytes()) {
             return Err(XmlError::Syntax {
                 offset: start + at,
                 message: "']]>' is not allowed in content",
@@ -194,7 +226,7 @@ impl<'a> Core<'a> {
                 self.check_text_len(text)?;
                 Ok(None)
             }
-            Reference::Entity(name) if self.keep_entities => Ok(Some(name)),
+            Reference::Entity(name) if self.p.keep_entities => Ok(Some(name)),
             Reference::Entity(name) => Err(XmlError::UndefinedEntity {
                 name: name.to_owned(),
                 offset: at,
@@ -203,6 +235,7 @@ impl<'a> Core<'a> {
     }
 
     /// A quoted attribute value, decoded and normalised.
+    #[inline]
     pub(super) fn attribute_value(&mut self) -> Result<Cow<'a, str>, XmlError> {
         let quote = match self.peek() {
             Some(q @ (b'"' | b'\'')) => q,
@@ -252,7 +285,7 @@ impl<'a> Core<'a> {
                     let end = raw.get(k..).and_then(|r| r.find(';')).map_or(raw.len(), |e| k + e);
                     match self.reference()? {
                         Reference::Char(c) => out.push(c),
-                        Reference::Entity(_) if self.keep_entities => {
+                        Reference::Entity(_) if self.p.keep_entities => {
                             return Err(XmlError::Unsupported {
                                 what: "an entity reference in an attribute value",
                                 offset: start + k,

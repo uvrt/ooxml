@@ -4,7 +4,7 @@
 use thiserror::Error;
 
 /// What went wrong. Offsets are byte offsets into the part as decoded to UTF-8 (the input's
-/// own offsets for a UTF-8 part).
+/// own offsets for a UTF-8 part, after a byte-order mark).
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum XmlError {
     /// The part is not well-formed XML (as libxml2 would refuse it).
@@ -51,6 +51,41 @@ pub enum XmlError {
         /// Where.
         offset: usize,
     },
+    /// The part's bytes could not be read from the source it is read from
+    /// ([`crate::scan_read`]): the source's own error, as its kind and message.
+    #[error("reading the part: {message}")]
+    Read {
+        /// The source error's kind.
+        kind: std::io::ErrorKind,
+        /// The source error's message.
+        message: String,
+    },
+}
+
+impl XmlError {
+    /// The error with its offset moved on by `by` (an offset into a window of the part made
+    /// one into the part).
+    pub(crate) fn shifted(self, by: usize) -> XmlError {
+        match self {
+            XmlError::Syntax { offset, message } => XmlError::Syntax {
+                offset: offset + by,
+                message,
+            },
+            XmlError::UndefinedPrefix { prefix, offset } => XmlError::UndefinedPrefix {
+                prefix,
+                offset: offset + by,
+            },
+            XmlError::UndefinedEntity { name, offset } => XmlError::UndefinedEntity {
+                name,
+                offset: offset + by,
+            },
+            XmlError::Unsupported { what, offset } => XmlError::Unsupported {
+                what,
+                offset: offset + by,
+            },
+            other @ (XmlError::Encoding(_) | XmlError::Limit { .. } | XmlError::Read { .. }) => other,
+        }
+    }
 }
 
 /// Why a patch could not be rebased or applied.
