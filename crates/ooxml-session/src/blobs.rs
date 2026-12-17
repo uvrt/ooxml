@@ -2,7 +2,7 @@
 //! ooxml-edit's `Session.add_blob` and `limits.py`, ported exactly): each checked before
 //! any library sees it -- its size, what its first bytes say it is against what the caller
 //! declared ([`sniff`], [`check_declared_type`]), an image's decoded size read from its
-//! header ([`image_size`], [`check_image`]), a ZIP's central directory for the signs of a
+//! header ([`check_image`], by ooxml-opc's [`image_size`]), a ZIP's central directory for the signs of a
 //! zip bomb ([`check_package`]) -- and kept under a handle (`b1`) within the session's total
 //! ([`BlobStore`]); a blob looked up by a tool ([`BlobStore::blob`]).
 //!
@@ -13,6 +13,7 @@
 use crate::assets::KeptStore;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::ZipLimits;
+use ooxml_opc::media::image_size;
 pub use ooxml_tools::blobs::Blob;
 use ooxml_tools::blobs::Blobs;
 use ooxml_tools::{Failure, GivenCall, Refusal, ToolError, WayOut};
@@ -212,90 +213,6 @@ pub fn check_declared_type(data: &[u8], name: &str, declared: Option<&str>) -> R
     Err(LimitError::new(format!(
         "{label} is declared {declared} but its bytes are {found}"
     )))
-}
-
-fn u16_at(data: &[u8], at: usize, big: bool) -> Option<u32> {
-    let b: [u8; 2] = data.get(at..at + 2)?.try_into().ok()?;
-    Some(u32::from(if big {
-        u16::from_be_bytes(b)
-    } else {
-        u16::from_le_bytes(b)
-    }))
-}
-
-fn u32_at(data: &[u8], at: usize, big: bool) -> Option<u32> {
-    let b: [u8; 4] = data.get(at..at + 4)?.try_into().ok()?;
-    Some(if big {
-        u32::from_be_bytes(b)
-    } else {
-        u32::from_le_bytes(b)
-    })
-}
-
-fn le_at(data: &[u8], at: usize, len: usize) -> Option<u32> {
-    let bytes = data.get(at..at + len)?;
-    Some(bytes.iter().rev().fold(0u32, |n, b| (n << 8) | u32::from(*b)))
-}
-
-/// An image's pixel size from its header (PNG, JPEG, GIF, BMP, WebP), or `None`.
-#[must_use]
-pub fn image_size(data: &[u8]) -> Option<(u64, u64)> {
-    if data.starts_with(b"\x89PNG\r\n\x1a\n") && data.get(12..16) == Some(b"IHDR") {
-        return Some((u64::from(u32_at(data, 16, true)?), u64::from(u32_at(data, 20, true)?)));
-    }
-    if matches!(data.get(..6), Some(b"GIF87a" | b"GIF89a")) {
-        return Some((u64::from(u16_at(data, 6, false)?), u64::from(u16_at(data, 8, false)?)));
-    }
-    if data.starts_with(b"BM") {
-        let width = i32::from_le_bytes(data.get(18..22)?.try_into().ok()?);
-        let height = i32::from_le_bytes(data.get(22..26)?.try_into().ok()?);
-        return Some((u64::from(width.unsigned_abs()), u64::from(height.unsigned_abs())));
-    }
-    if data.starts_with(b"\xff\xd8") {
-        return jpeg_size(data);
-    }
-    if data.get(..4) == Some(b"RIFF") && data.get(8..12) == Some(b"WEBP") {
-        return webp_size(data);
-    }
-    None
-}
-
-fn jpeg_size(data: &[u8]) -> Option<(u64, u64)> {
-    let mut index = 2;
-    while index + 9 < data.len() {
-        if data.get(index) != Some(&0xFF) {
-            index += 1;
-            continue;
-        }
-        let marker = *data.get(index + 1)?;
-        if matches!(marker, 0xD8 | 0x01 | 0xD0..=0xD7 | 0xFF) {
-            index += if marker == 0xFF { 1 } else { 2 };
-            continue;
-        }
-        let length = usize::try_from(u16_at(data, index + 2, true)?).ok()?;
-        if (0xC0..=0xCF).contains(&marker) && !matches!(marker, 0xC4 | 0xC8 | 0xCC) {
-            let height = u16_at(data, index + 5, true)?;
-            let width = u16_at(data, index + 7, true)?;
-            return Some((u64::from(width), u64::from(height)));
-        }
-        index += 2 + length;
-    }
-    None
-}
-
-fn webp_size(data: &[u8]) -> Option<(u64, u64)> {
-    match data.get(12..16)? {
-        b"VP8X" => Some((u64::from(le_at(data, 24, 3)?) + 1, u64::from(le_at(data, 27, 3)?) + 1)),
-        b"VP8 " => Some((
-            u64::from(u16_at(data, 26, false)? & 0x3FFF),
-            u64::from(u16_at(data, 28, false)? & 0x3FFF),
-        )),
-        b"VP8L" => {
-            let bits = le_at(data, 21, 4)?;
-            Some((u64::from(bits & 0x3FFF) + 1, u64::from((bits >> 14) & 0x3FFF) + 1))
-        }
-        _ => None,
-    }
 }
 
 /// Refuse an image over the byte or decoded-pixel limit; its size, where known.

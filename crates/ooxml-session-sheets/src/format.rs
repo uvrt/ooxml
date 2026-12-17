@@ -130,7 +130,7 @@ impl Format for SheetsFormat {
     fn refused(&self, bytes: &[u8], name: &str) -> Option<String> {
         let (refused, words) = refused_words(bytes)?;
         let excel = Self::excel_name(name);
-        let compound = bytes.starts_with(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1");
+        let compound = bytes.starts_with(ooxml_opc::compound::CFB_SIGNATURE);
         let claimed = match refused {
             FileRefusal::Xls => compound || excel,
             FileRefusal::Encrypted => excel,
