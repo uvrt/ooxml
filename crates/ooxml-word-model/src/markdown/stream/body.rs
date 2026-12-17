@@ -15,14 +15,15 @@
 
 mod table;
 
+pub(crate) use table::TABLE_HOLD;
+
 use super::source::StreamSource;
 use super::stories::{Anchors, Sections};
 use super::Counters;
 use crate::ids::W;
 use crate::markdown::model::{Block, Inline};
 use crate::markdown::read::{
-    build, code_text, note_blocks, paragraph_blocks, Kind, ListPlan, ListStep, ParagraphRecord, Placed, Reading,
-    Record,
+    build, code_text, note_blocks, paragraph_blocks, Kind, ListPlan, ListStep, ParagraphRecord, Placed, Reading, Record,
 };
 use crate::markdown::render::{closes_fence, code_fence, BlockWriter, ListLines, QuoteLines};
 use crate::view::View;
@@ -106,6 +107,8 @@ pub(crate) struct Body<'r> {
     placed: (usize, usize),
     pub(crate) counters: Counters,
     phase: Phase,
+    /// The most XML of a table held whole.
+    pub(crate) table_hold: usize,
     /// The sections met, for the headers' and footers' label lines.
     sections: Sections,
     /// The comments' anchors, where the comments are asked for.
@@ -130,6 +133,7 @@ impl<'r> Body<'r> {
             placed: (0, 0),
             counters: Counters::default(),
             phase: Phase::Body,
+            table_hold: TABLE_HOLD,
             sections: Sections::default(),
             anchors: comments.then(Anchors::default),
             notes: Vec::new(),
@@ -321,7 +325,9 @@ impl<'r> Body<'r> {
                         anchors.read(&story.root);
                     }
                     let start = out.len();
-                    self.reading.source_mut().set_block(&story.part, vec![placed.clone()], None);
+                    self.reading
+                        .source_mut()
+                        .set_block(&story.part, vec![placed.clone()], None);
                     let records = self.reading.container(&story.part, &placed);
                     let blocks = build(&mut self.reading, &records, false);
                     for block in &blocks {
@@ -362,20 +368,7 @@ impl<'r> Body<'r> {
             }
             Phase::Comments => {
                 if let Some(anchors) = &self.anchors {
-                    let mut blocks = Vec::new();
-                    for comment in &stories.comments {
-                        let who = comment
-                            .author
-                            .as_deref()
-                            .map_or_else(|| "Comment".to_owned(), |a| format!("Comment ({a})"));
-                        let mut inline = vec![Inline::text(format!("{who}: {}", comment.text))];
-                        if let Some(anchor) = anchors.of(&comment.id).filter(|a| !a.is_empty()) {
-                            inline.push(Inline::Break);
-                            inline.push(Inline::text(format!("On: \"{anchor}\"")));
-                        }
-                        blocks.push(Block::Quote(vec![Block::Paragraph(inline)]));
-                    }
-                    for block in &blocks {
+                    for block in &stories.comment_blocks(anchors) {
                         self.block(block, &mut out);
                     }
                 }
@@ -579,8 +572,12 @@ impl<'r> Body<'r> {
     fn block(&mut self, block: &Block, out: &mut String) {
         let text = self.writer.push(block);
         self.emit(text, out);
-        if !matches!(block, Block::Comment(_)) {
-            self.last_list = None;
+        match block {
+            Block::Comment(_) => {}
+            // a list written whole (a text box's, after its anchor): a list after it parts
+            // from it as from a list of the body
+            Block::List(list) => self.last_list = Some((list.ordered, list.alternate)),
+            _ => self.last_list = None,
         }
     }
 
@@ -635,7 +632,8 @@ fn marker(text: &str, from: usize, needle: &str, opening: &str) -> Option<(usize
 
 /// A start tag as a head, built by value.
 fn head_of(tag: &Tag<'_>) -> Head {
-    let name = |prefix: Option<&str>, local: &str, namespace: Option<&str>| Arc::new(QName::new(prefix, local, namespace));
+    let name =
+        |prefix: Option<&str>, local: &str, namespace: Option<&str>| Arc::new(QName::new(prefix, local, namespace));
     let tag_name = tag.name();
     Head {
         name: name(tag_name.prefix(), tag_name.local(), tag_name.namespace()),

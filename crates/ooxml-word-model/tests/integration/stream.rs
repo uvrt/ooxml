@@ -206,16 +206,23 @@ fn streamed(bytes: &[u8]) -> (String, Pass) {
 fn images_named_alike(markdown: &str) -> String {
     let mut out = String::new();
     let mut rest = markdown;
-    while let Some(at) = rest.find("![") {
+    loop {
+        let markdown_image = rest.find("![").map(|at| (at, "](", ' '));
+        let html_image = rest.find("<img src=\"").map(|at| (at, "src=\"", '"'));
+        let next = match (markdown_image, html_image) {
+            (Some(a), Some(b)) => Some(if a.0 <= b.0 { a } else { b }),
+            (a, b) => a.or(b),
+        };
+        let Some((at, opening, stop)) = next else { break };
         let (before, after) = rest.split_at(at);
         out.push_str(before);
-        let Some(close) = after.find("](") else {
+        let Some(open) = after.find(opening) else {
             out.push_str(after);
             return out;
         };
-        out.push_str(after.get(..close + 2).unwrap());
-        let tail = after.get(close + 2..).unwrap();
-        let end = tail.find([' ', ')']).unwrap_or(tail.len());
+        out.push_str(after.get(..open + opening.len()).unwrap());
+        let tail = after.get(open + opening.len()..).unwrap();
+        let end = tail.find([stop, ')']).unwrap_or(tail.len());
         out.push_str("IMG");
         rest = tail.get(end..).unwrap();
     }
@@ -226,11 +233,8 @@ fn images_named_alike(markdown: &str) -> String {
 /// The stream writes what the whole reading writes of `doc`'s body.
 fn agrees(doc: &Doc) -> (String, Pass) {
     let bytes = doc.bytes();
-    let t0 = std::time::Instant::now();
     let (text, pass) = streamed(&bytes);
-    let t1 = std::time::Instant::now();
     let (ours, theirs) = compared(&text, &bytes);
-    eprintln!("TIMING stream {:?} whole {:?}", t1 - t0, t1.elapsed());
     assert_eq!(ours, theirs);
     (text, pass)
 }
@@ -522,13 +526,17 @@ fn run(text: &str) -> String {
 /// columns.
 fn tbl(tblpr: &str, columns: usize, rows: &[String]) -> String {
     let grid = r#"<w:gridCol w:w="2000"/>"#.repeat(columns);
-    format!(r#"<w:tbl><w:tblPr>{tblpr}</w:tblPr><w:tblGrid>{grid}</w:tblGrid>{}</w:tbl>"#, rows.concat())
+    format!(
+        r#"<w:tbl><w:tblPr>{tblpr}</w:tblPr><w:tblGrid>{grid}</w:tblGrid>{}</w:tbl>"#,
+        rows.concat()
+    )
 }
 
 const TABLE_STYLE: &str = r#"<w:style w:type="table" w:styleId="Grid"><w:name w:val="Made-up Grid"/><w:tblStylePr w:type="firstRow"><w:rPr><w:b/></w:rPr></w:tblStylePr><w:tblStylePr w:type="lastCol"><w:pPr><w:jc w:val="right"/></w:pPr></w:tblStylePr></w:style>"#;
 
-#[test]
-fn tables_read_as_the_whole_reading_reads_them() {
+/// Made-up tables: plain GFM with a right-aligned column, styled, merged, nested, with a
+/// tracked row deletion.
+fn sample_tables() -> [String; 5] {
     let plain = tbl(
         "",
         2,
@@ -586,6 +594,12 @@ fn tables_read_as_the_whole_reading_reads_them() {
             ),
         ],
     );
+    [plain, styled, merged, nested, tracked]
+}
+
+#[test]
+fn tables_read_as_the_whole_reading_reads_them() {
+    let [plain, styled, merged, nested, tracked] = sample_tables();
     let joined = r#"<w:p><w:pPr><w:rPr><w:del w:id="6" w:author="A" w:date="2026-01-01T00:00:00Z"/></w:rPr></w:pPr><w:r><w:t>joins </w:t></w:r></w:p>"#;
     let body = [
         p("", "before"),
@@ -604,29 +618,53 @@ fn tables_read_as_the_whole_reading_reads_them() {
         ..Doc::body(body)
     };
     let (text, _) = agrees(&doc);
-    assert!(text.contains("| Name | Score |\n| --- | ---: |\n| Ann \\| Bo | 7 |"), "{text}");
+    assert!(
+        text.contains("| Name | Score |\n| --- | ---: |\n| Ann \\| Bo | 7 |"),
+        "{text}"
+    );
     // the last column right-aligned by the table style's region
     assert!(text.contains("| Head | Total |\n| --- | ---: |"), "{text}");
-    assert!(text.contains(r#"<td colspan="2">"#) && text.contains(r#"rowspan="2""#), "{text}");
+    assert!(
+        text.contains(r#"<td colspan="2">"#) && text.contains(r#"rowspan="2""#),
+        "{text}"
+    );
     assert!(text.contains("joins kept") && !text.contains("gone"), "{text}");
 }
 
 /// A made-up table of about `bytes` bytes of XML: a header row, then rows of two cells
 /// (the second right-aligned where `right` says so for the row), each `merged`-th pair of
-/// rows' first cells one vertical merge.
+/// rows' first cells one vertical merge. (Tables past their hold are compared with a whole
+/// reading in `markdown::stream`'s unit tests, with a hold of a few KiB: a whole reading of
+/// a table of megabytes is slow.)
 fn big_table(bytes: usize, right: impl Fn(usize) -> bool, merged: Option<usize>) -> String {
-    let mut rows = vec![format!("<w:tr>{}{}</w:tr>", tc("", &run("Item")), tc("", &run("Amount")))];
+    let mut rows = vec![format!(
+        "<w:tr>{}{}</w:tr>",
+        tc("", &run("Item")),
+        tc("", &run("Amount"))
+    )];
     let mut size = 0;
     let mut k = 0;
     while size < bytes {
-        let jc = if right(k) { r#"<w:pPr><w:jc w:val="right"/></w:pPr>"# } else { "" };
+        let jc = if right(k) {
+            r#"<w:pPr><w:jc w:val="right"/></w:pPr>"#
+        } else {
+            ""
+        };
         let merge = match merged {
             Some(m) if k % m == 0 => r#"<w:vMerge w:val="restart"/>"#,
             Some(m) if k % m == 1 => "<w:vMerge/>",
             _ => "",
         };
-        let first = if merge == "<w:vMerge/>" { String::new() } else { run(&format!("row {k} of a made-up ledger")) };
-        let row = format!("<w:tr>{}{}</w:tr>", tc(merge, &first), tc("", &format!("{jc}{}", run(&format!("{}", k * 7)))));
+        let first = if merge == "<w:vMerge/>" {
+            String::new()
+        } else {
+            run(&format!("row {k} of a made-up ledger"))
+        };
+        let row = format!(
+            "<w:tr>{}{}</w:tr>",
+            tc(merge, &first),
+            tc("", &format!("{jc}{}", run(&format!("{}", k * 7))))
+        );
         size += row.len();
         rows.push(row);
         k += 1;
@@ -634,47 +672,16 @@ fn big_table(bytes: usize, right: impl Fn(usize) -> bool, merged: Option<usize>)
     tbl("", 2, &rows)
 }
 
-#[test]
-fn a_table_past_its_hold_reads_alike_in_row_windows() {
-    const MB: usize = 1 << 20;
-    // all rows alike: the windows' GFM rows go on one table
-    let doc = Doc::body([p("", "Ledger"), big_table(MB + MB / 2, |_| true, None), p("", "end")].concat());
-    let (text, pass) = agrees(&doc);
-    assert_eq!(text.matches("| --- | ---: |").count(), 1);
-    assert!(pass.counters.table_held > MB / 2 && pass.counters.table_held <= MB, "{:?}", pass.counters);
-    // merged pairs of rows: an HTML table, windows cut between the merges
-    let doc = Doc::body(big_table(MB + MB / 2, |_| false, Some(2)));
-    let (text, pass) = agrees(&doc);
-    assert_eq!(text.matches("<table>").count(), 1);
-    assert!(pass.counters.table_held <= MB + 4096, "{:?}", pass.counters);
-}
-
-#[test]
-fn a_column_whose_alignment_changes_past_the_hold_is_the_known_difference() {
-    const MB: usize = 1 << 20;
-    // right-aligned in the first window, mixed after: a whole reading aligns the column
-    // nowhere; the stream ends the table and goes on with the next window's rows in another
-    let doc = Doc::body(big_table(MB + MB / 2, |k| k < 5_000, None));
-    let bytes = doc.bytes();
-    let (text, _) = streamed(&bytes);
-    let theirs = whole(&bytes);
-    assert_ne!(text, theirs);
-    assert_eq!(theirs.matches("| --- | --- |").count(), 1);
-    assert_eq!(text.matches("| --- | ---: |").count(), 1);
-    assert_eq!(text.matches("| --- | --- |").count(), 1);
-    let rows = |m: &str| -> Vec<String> {
-        m.lines().filter(|l| l.starts_with("| row")).map(str::to_owned).collect()
-    };
-    assert_eq!(rows(&text), rows(&theirs));
-}
-
 /// A made-up story part (a header, footer, notes or comments part) of `root` holding `inner`.
 fn story(root: &str, inner: &str) -> Vec<u8> {
-    format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:{root} {W} {NS}>{inner}</w:{root}>"#).into_bytes()
+    format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:{root} {W} {NS}>{inner}</w:{root}>"#)
+        .into_bytes()
 }
 
 fn note(kind: &str, id: u32, text: &str) -> String {
-    format!(r#"<w:{kind} w:id="{id}"><w:p><w:r><w:{kind}Ref/></w:r><w:r><w:t xml:space="preserve"> {text}</w:t></w:r></w:p></w:{kind}>"#)
+    format!(
+        r#"<w:{kind} w:id="{id}"><w:p><w:r><w:{kind}Ref/></w:r><w:r><w:t xml:space="preserve"> {text}</w:t></w:r></w:p></w:{kind}>"#
+    )
 }
 
 fn reference(kind: &str, id: u32) -> String {
@@ -730,7 +737,10 @@ fn headers_footers_and_notes_follow_the_body() {
          [^1]: Second note.\n\n[^2]: An endnote.\n\n[^3]: First note.\n\n[^4]: Never cited.\n"
     );
     let logo = &pass.pictures[0];
-    assert_eq!((logo.source_part.as_str(), logo.target.as_str()), ("word/header2.xml", "word/media/logo.png"));
+    assert_eq!(
+        (logo.source_part.as_str(), logo.target.as_str()),
+        ("word/header2.xml", "word/media/logo.png")
+    );
     let at = logo.offset.unwrap();
     assert_eq!(text.chars().skip(at).take(2).collect::<String>(), "![");
 }
@@ -881,6 +891,7 @@ fn fixtures(limit: usize) {
         .collect();
     paths.sort();
     let mut read = 0;
+    let mut differ: Vec<String> = Vec::new();
     for path in paths {
         if read >= limit {
             break;
@@ -901,11 +912,27 @@ fn fixtures(limit: usize) {
         let mut sink = Vec::new();
         reading.write_markdown(&mut sink).unwrap();
         let (ours, theirs) = compared(&String::from_utf8(sink).unwrap(), &bytes);
-        assert_eq!(ours, theirs, "{}", path.display());
+        if ours != theirs {
+            let line = ours.lines().zip(theirs.lines()).position(|(a, b)| a != b);
+            let at = |m: &str| {
+                line.and_then(|l| m.lines().nth(l))
+                    .unwrap_or("(length)")
+                    .chars()
+                    .take(160)
+                    .collect::<String>()
+            };
+            differ.push(format!(
+                "{}\n  ours:   {}\n  theirs: {}",
+                path.display(),
+                at(&ours),
+                at(&theirs)
+            ));
+        }
         read += 1;
     }
     eprintln!("compared {read} oracle inputs");
     assert!(read > 0);
+    assert!(differ.is_empty(), "{} differ:\n{}", differ.len(), differ.join("\n"));
 }
 
 #[test]

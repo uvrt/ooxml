@@ -28,8 +28,13 @@ pub(crate) const TABLE_HOLD: usize = 1 << 20;
 /// What the rows written so far of a table read in windows are.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Written {
-    Gfm { columns: usize, aligns: Vec<Option<String>> },
-    Html { columns: usize },
+    Gfm {
+        columns: usize,
+        aligns: Vec<Option<String>>,
+    },
+    Html {
+        columns: usize,
+    },
 }
 
 /// A table being read.
@@ -83,7 +88,7 @@ impl Body<'_> {
                 table.properties.push(Node::Element(element));
                 continue;
             }
-            if table.held_bytes + size > TABLE_HOLD && !table.held.is_empty() && cuts_before(&element) {
+            if table.held_bytes + size > self.table_hold && !table.held.is_empty() && cuts_before(&element) {
                 self.window(&mut table, false, out);
             }
             table.held.push(Node::Element(element));
@@ -101,7 +106,10 @@ impl Body<'_> {
         let mut children = table.properties.clone();
         children.append(&mut table.held);
         table.held_bytes = 0;
-        let element = Arc::new(Element::from_head(Arc::clone(&table.head), Children::from_vec(children)));
+        let element = Arc::new(Element::from_head(
+            Arc::clone(&table.head),
+            Children::from_vec(children),
+        ));
         let placed = Placed {
             element,
             path: table.path.clone(),

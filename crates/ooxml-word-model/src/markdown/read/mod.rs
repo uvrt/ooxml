@@ -22,7 +22,9 @@ mod table;
 mod window;
 
 pub use build::{build, project};
-pub(crate) use build::{code_text, has_story_content, note_blocks, paragraph_blocks, table_piece, ListPlan, ListStep, TablePiece};
+pub(crate) use build::{
+    code_text, has_story_content, note_blocks, paragraph_blocks, table_piece, ListPlan, ListStep, TablePiece,
+};
 pub use lookups::{note_elements, Shared};
 pub use records::{
     CellRecord, Detail, DrawingRecord, Kind, Marker, MemberRecord, ParagraphRecord, Placed, Record, RunRecord,

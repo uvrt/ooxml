@@ -9,6 +9,7 @@
 use super::source::Side;
 use super::WordStreamError;
 use crate::ids::W;
+use crate::markdown::model::{Block, Inline};
 use crate::markdown::read::{has_story_content, Placed};
 use crate::view::View;
 use ooxml_opc::{Relationships, StreamedPackage};
@@ -164,6 +165,26 @@ impl Stories {
         }
     }
 
+    /// The comments as written last: each a quote, `Comment (author): text`, then, where it
+    /// is anchored to text, a hard line break and `On: "anchored text"`.
+    pub(crate) fn comment_blocks(&self, anchors: &Anchors) -> Vec<Block> {
+        self.comments
+            .iter()
+            .map(|comment| {
+                let who = comment
+                    .author
+                    .as_deref()
+                    .map_or_else(|| "Comment".to_owned(), |a| format!("Comment ({a})"));
+                let mut inline = vec![Inline::text(format!("{who}: {}", comment.text))];
+                if let Some(anchor) = anchors.of(&comment.id).filter(|a| !a.is_empty()) {
+                    inline.push(Inline::Break);
+                    inline.push(Inline::text(format!("On: \"{anchor}\"")));
+                }
+                Block::Quote(vec![Block::Paragraph(inline)])
+            })
+            .collect()
+    }
+
     /// Whether the note `(prefix, id)` is one to read.
     pub(crate) fn has_note(&self, prefix: &str, id: &str) -> bool {
         self.known.contains(&(prefix.to_owned(), id.to_owned()))
@@ -196,7 +217,9 @@ impl Sections {
             if !header && !reference.name().is(Some(W), "footerReference") {
                 continue;
             }
-            let Some(rid) = reference.attribute(Some(R), "id") else { continue };
+            let Some(rid) = reference.attribute(Some(R), "id") else {
+                continue;
+            };
             let kind = reference.attribute(Some(W), "type").unwrap_or("default");
             self.named.push((rid.to_owned(), kind.to_owned(), self.count));
         }

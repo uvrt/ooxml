@@ -11,9 +11,9 @@ use super::stories::Stories;
 use super::{Embedded, Picture, WordStreamError};
 use crate::docx::comments::Comment;
 use crate::docx::formatting::{Cell, Formatting};
-use crate::docx::tables::{cell_conditions, own_rows, row_cells};
 use crate::docx::graphics::Graphic;
 use crate::docx::numbering::{membership_in, ListMembers, Lists, Membership};
+use crate::docx::tables::{cell_conditions, own_rows, row_cells};
 use crate::docx::StyleIndex;
 use crate::ids::{TableId, W, WP};
 use crate::markdown::read::{Placed, Source};
@@ -100,10 +100,21 @@ pub(crate) struct StreamSource {
     /// The table-style facts of the tables of the block being read, by place.
     tables: RefCell<HashMap<Box<[u32]>, Arc<TableFacts>>>,
     /// The notes' numbers, by `(fn|en, w:id)`, given in the order of their first reference.
-    numbers: RefCell<(HashMap<(String, String), usize>, Vec<(String, String)>)>,
+    numbers: RefCell<Numbers>,
     /// The pictures and embedded objects met so far, in reading order.
     found: RefCell<(Vec<Picture>, Vec<Embedded>)>,
 }
+
+/// The notes' numbers: by `(fn|en, w:id)`, and the notes in their order.
+#[derive(Debug, Default)]
+struct Numbers {
+    by_note: HashMap<(String, String), usize>,
+    order: Vec<(String, String)>,
+}
+
+/// The innermost table on the way to an element: the table, the length of its place, and
+/// whether a text box's content is between it and the element.
+type TableOnWay = (Arc<Element>, usize, bool);
 
 /// Where a window of a table's rows stands in the whole table, for its cells' regions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,7 +154,7 @@ impl StreamSource {
             current: Vec::new(),
             window: None,
             tables: RefCell::new(HashMap::new()),
-            numbers: RefCell::new((HashMap::new(), Vec::new())),
+            numbers: RefCell::new(Numbers::default()),
             found: RefCell::new((Vec::new(), Vec::new())),
         }
     }
@@ -174,19 +185,19 @@ impl StreamSource {
 
     /// The notes numbered so far, in order.
     pub(crate) fn numbered(&self) -> Vec<(String, String)> {
-        self.numbers.borrow().1.clone()
+        self.numbers.borrow().order.clone()
     }
 
     /// The number of the note `(prefix, id)`, given now where it has none.
     pub(crate) fn number(&self, prefix: &str, id: &str) -> usize {
         let mut numbers = self.numbers.borrow_mut();
         let key = (prefix.to_owned(), id.to_owned());
-        if let Some(n) = numbers.0.get(&key) {
+        if let Some(n) = numbers.by_note.get(&key) {
             return *n;
         }
-        let n = numbers.1.len() + 1;
-        numbers.0.insert(key.clone(), n);
-        numbers.1.push(key);
+        let n = numbers.order.len() + 1;
+        numbers.by_note.insert(key.clone(), n);
+        numbers.order.push(key);
         n
     }
 
@@ -208,15 +219,14 @@ impl StreamSource {
 
     /// [`StreamSource::resolve`], with the innermost table on the way (it left out) and the
     /// length of its place, and whether a text box's content is below that table.
-    #[allow(clippy::type_complexity)]
-    fn walk(&self, part: &str, path: &[u32]) -> Option<(Arc<Element>, bool, Option<(Arc<Element>, usize, bool)>)> {
+    fn walk(&self, part: &str, path: &[u32]) -> Option<(Arc<Element>, bool, Option<TableOnWay>)> {
         if part != self.part {
             return None;
         }
         let top = self.current.iter().find(|p| path.starts_with(&p.path))?;
         let mut node = Arc::clone(&top.element);
         let mut boxed = false;
-        let mut table: Option<(Arc<Element>, usize, bool)> = None;
+        let mut table: Option<TableOnWay> = None;
         let rest = path.get(top.path.len()..).unwrap_or_default();
         for (n, k) in rest.iter().enumerate() {
             if node.name().is(Some(W), "tbl") {
@@ -387,7 +397,9 @@ impl Source for StreamSource {
         let Some((k, n)) = found else {
             return Some(None);
         };
-        let window = self.window.filter(|_| self.current.first().is_some_and(|c| *c.path == *place));
+        let window = self
+            .window
+            .filter(|_| self.current.first().is_some_and(|c| *c.path == *place));
         let conditions = match window {
             Some(w) => {
                 let columns = facts.places.get(k).map_or(0, Vec::len);

@@ -67,6 +67,8 @@
 mod body;
 mod source;
 mod stories;
+#[cfg(test)]
+mod tests;
 
 use crate::markdown::read::Reading;
 use crate::view::View;
@@ -75,9 +77,9 @@ use ooxml_opc::{StreamError, StreamedPackage};
 use ooxml_xml::XmlError;
 use ooxml_zip::ReadAt;
 use source::{Side, StreamSource};
-use stories::Stories;
 use std::io::Write;
 use std::sync::Arc;
+use stories::Stories;
 
 /// The main part's content types a Word reading reads (document, macro-enabled document,
 /// template, macro-enabled template).
@@ -117,7 +119,8 @@ pub struct Picture {
     /// Its place among the pictures, from 1.
     pub ordinal: usize,
     /// Where its marker (`![`) starts in the Markdown, in characters; `None` where the
-    /// Markdown shows no marker (a picture in a code block).
+    /// Markdown shows no marker (a picture in a code block, or in a table written as HTML,
+    /// where it is an `<img>`).
     pub offset: Option<usize>,
     /// What the marker links to: the media part, or an external picture's URI (empty where
     /// the picture names none).
@@ -194,6 +197,8 @@ pub struct WordStream<R: ReadAt> {
     package: StreamedPackage<R>,
     side: Arc<Side>,
     comments: bool,
+    /// The most XML of a table held whole ([`body::TABLE_HOLD`]; smaller in tests).
+    table_hold: usize,
 }
 
 impl<R: ReadAt> std::fmt::Debug for WordStream<R> {
@@ -232,6 +237,7 @@ impl<R: ReadAt> WordStream<R> {
             package,
             side,
             comments: false,
+            table_hold: body::TABLE_HOLD,
         })
     }
 
@@ -311,7 +317,9 @@ impl<R: ReadAt> WordStream<R> {
         let stories = Arc::new(Stories::read(&self.package, &self.side, self.comments)?);
         let mut reading = Reading::over(StreamSource::new(Arc::clone(&self.side), stories), View::Final);
         reading.ids = false;
-        Ok(Body::new(scan, reading, self.side.main.clone(), self.comments))
+        let mut body = Body::new(scan, reading, self.side.main.clone(), self.comments);
+        body.table_hold = self.table_hold;
+        Ok(body)
     }
 
     fn xml(&self, error: XmlError) -> WordStreamError {

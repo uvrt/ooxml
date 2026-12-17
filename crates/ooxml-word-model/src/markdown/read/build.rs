@@ -140,7 +140,11 @@ fn note_definitions(reader: &mut Reader<'_>, labels: Vec<String>) -> Vec<Block> 
 
 /// A note's blocks (its reference mark's space dropped from its first paragraph), with its
 /// records.
-pub(crate) fn note_blocks<S: Source>(reader: &mut Reading<S>, part: &str, note: &super::Placed) -> (Vec<Block>, Vec<Record>) {
+pub(crate) fn note_blocks<S: Source>(
+    reader: &mut Reading<S>,
+    part: &str,
+    note: &super::Placed,
+) -> (Vec<Block>, Vec<Record>) {
     let mut records = reader.container(part, note);
     for record in &mut records {
         if let Record::Paragraph(p) = record {
