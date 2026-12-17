@@ -126,12 +126,12 @@ def _entries() -> list[Substitution]:
     #    supplies them so a host without them still renders the deck as authored.
     rows.append(Substitution("Lato", "Lato", "Lato"))
     rows.append(Substitution("Raleway", "Raleway", "Raleway"))
-    # Open Sans: the static 3.003 Regular and Bold, whose advances are those of the copy
-    # PowerPoint lays the deck out with (decision open-sans-bundled-2026-12-16).  Its
-    # italics are not shipped: a table has no italic advances, and the real italics run
-    # about 5% narrow, so italic text is slanted from the upright cuts, as PowerPoint does
-    # where the italics are not installed.
-    rows.append(Substitution("Open Sans", "Open Sans", "Open Sans", has_italic_cut=False))
+    # Open Sans: the static 3.003 Regular, Bold, Italic and Bold Italic, whose advances are
+    # those of the copy PowerPoint lays the deck out with (decisions open-sans-bundled-2026-12-16
+    # and open-sans-italic-2026-12-16).  Lato and Open Sans are laid out from the bundle's own
+    # files by the Rust core (decision from-file-faces-2026-12-17), so METRICS holds no table
+    # of them.
+    rows.append(Substitution("Open Sans", "Open Sans", "Open Sans"))
 
     # -- Cambria.  Caladea is everywhere described as metric-compatible with Cambria, and
     #    for the line box it is, but its advance widths are not Cambria's: measured

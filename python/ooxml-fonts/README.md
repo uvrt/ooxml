@@ -21,7 +21,7 @@ no system font, so the same deck gives the same pixels on every machine.
 | Noto Sans JP | Japanese and Chinese text: MS Gothic, Meiryo, Yu Gothic, MS Mincho, SimSun... (no Hangul) | SIL OFL 1.1 |
 | Lato | itself | SIL OFL 1.1 |
 | Raleway | itself | SIL OFL 1.1 |
-| Open Sans | itself (static Regular and Bold; italic drawn slanted) | SIL OFL 1.1 |
+| Open Sans | itself (static Regular, Bold, Italic and Bold Italic) | SIL OFL 1.1 |
 | Noto Sans Symbols 2 | Wingdings, Webdings, Symbol when absent: their pictures drawn as the Unicode characters they stand for | SIL OFL 1.1 |
 
 An application's own font folders (`font_dirs`, `OOXML_FONT_DIRS`) are read before these.
@@ -49,7 +49,7 @@ The files are redistributed byte-for-byte as published on
 [Google Fonts](https://github.com/google/fonts); none has been subsetted, renamed or
 otherwise modified, so the Reserved Font Name clauses are satisfied. Open Sans is the
 exception to the source, not to the rule: Google Fonts publishes it only as variable files,
-so its two static faces come byte-for-byte from its upstream,
+so its four static faces come byte-for-byte from its upstream,
 [googlefonts/opensans](https://github.com/googlefonts/opensans) `fonts/ttf/` at commit
 `bd7e37632246` (Version 3.003, the commit Google Fonts pins), SHA-256:
 
@@ -57,12 +57,12 @@ so its two static faces come byte-for-byte from its upstream,
 | --- | --- |
 | `OpenSans-Regular.ttf` | `c53aceea2dcf5b4098099c0c4d0a061d17e178a049317b42a422b1a9f7f8eb59` |
 | `OpenSans-Bold.ttf` | `27da758f4dcac9a65abe914c13b463b42982b9909bc65713424099f4810bd1e6` |
+| `OpenSans-Italic.ttf` | `93bc1bb6abf4e6b7c75d7131714061d5b57cc478abcabe4cb3519bb38fb917aa` |
+| `OpenSans-BoldItalic.ttf` | `d672a770037104b6af45e1336b3d3c1729c8aea940f81e010f5a8a7319c29a21` |
 
-Static, not variable, because a deck is laid out with the bold face's own advances. Its
-italics are not shipped: a deck is laid out with upright and bold advances only, and the real
-italics are about 5% narrower, so they would be drawn short of their lines; slanted upright
-faces are drawn where the layout put them (as PowerPoint draws them where the italics are not
-installed).
+Static, not variable, because a deck is laid out with each face's own advances: italic text
+with the italic faces' (about 5% narrower than the upright's), as PowerPoint lays it out where
+the italics are installed.
 
 ### The licensing boundary
 
