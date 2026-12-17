@@ -27,7 +27,8 @@
 //!   group fitted to its members, a connector's routed frame put on it ([`transform`]); a
 //!   table's columns and rows fitted to its frame ([`table_grid`]);
 //! - a text body's text rewritten with its formatting kept character by character, for a
-//!   chart title and a slide shape alike ([`text_edit`]).
+//!   chart title and a slide shape alike ([`text_edit`]); and marked up against an earlier
+//!   version for a redline copy: deleted words struck, inserted words bold ([`redline`]).
 //!
 //! Must not: write SVG or paint (phase P3c: `ooxml-render`), measure a glyph, or resolve a
 //! slide's or a document's own inheritance (`p:ph` shapes, list styles through a master: the
@@ -45,6 +46,7 @@ pub mod picture_header;
 pub mod presets;
 mod pyfmt;
 pub mod read;
+pub mod redline;
 pub mod resolve;
 pub mod shape_props;
 pub mod source;
