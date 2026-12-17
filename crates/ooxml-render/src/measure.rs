@@ -244,11 +244,12 @@ fn table_advance(ch: char, face: &OfficeFace, style: Style) -> Option<u32> {
 }
 
 fn advance(ch: char, base: f64, face: &OfficeFace, style: Style) -> f64 {
-    let width = table_advance(ch, face, style).unwrap_or(match (is_cjk(ch), style.bold) {
-        (true, true) => face.bold_cjk_width,
-        (true, false) => face.cjk_width,
-        (false, true) => face.bold_default_width,
-        (false, false) => face.default_width,
+    let width = table_advance(ch, face, style).unwrap_or_else(|| {
+        if is_cjk(ch) {
+            face.cjk_width(style)
+        } else {
+            face.default_width(style)
+        }
     });
     f64::from(width) / f64::from(face.units_per_em) * base
 }

@@ -121,19 +121,11 @@ impl MeasuredFace for Table<'_> {
     }
 
     fn default_width(&self, bold: bool) -> u32 {
-        if bold {
-            self.0.bold_default_width
-        } else {
-            self.0.default_width
-        }
+        self.0.default_width(Style::new(bold, false))
     }
 
     fn cjk_width(&self, bold: bool) -> u32 {
-        if bold {
-            self.0.bold_cjk_width
-        } else {
-            self.0.cjk_width
-        }
+        self.0.cjk_width(Style::new(bold, false))
     }
 
     fn has_bold_widths(&self) -> bool {

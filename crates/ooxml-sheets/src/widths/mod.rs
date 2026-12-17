@@ -124,11 +124,7 @@ fn advances(office: &OfficeTables, face: &Face, text: &str, near: bool) -> Vec<f
         return Vec::new();
     };
     let bold = face.bold && table.has_bold_widths();
-    let default = if bold {
-        table.bold_default_width
-    } else {
-        table.default_width
-    };
+    let default = table.default_width(Style::new(bold, false));
     let scale = face.size * (PIXELS_PER_INCH / 72.0) / f64::from(table.units_per_em.max(1));
     text.chars()
         .map(|c| f64::from(table.advance(c, Style::new(bold, false)).unwrap_or(default)) * scale)

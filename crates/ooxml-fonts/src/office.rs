@@ -2,50 +2,110 @@
 //! `data/faces-common.bin` (ooxml-common's `text.metrics.METRICS` and its OpenType kern classes)
 //! and `data/faces-office.bin` (the faces PowerPoint has, measured from their files), each face
 //! decoded when first asked for -- each face's
-//! units per em, ascender, descender and line gap, advance widths upright and bold, and kern
-//! class matrix -- and which table a family is measured with (`office_metrics_for`,
-//! ooxml-common's `fontmap.metrics_for`).
+//! units per em, ascender, descender and line gap, and per cut (upright, bold, italic, bold
+//! italic: [`Cut`]) its advance widths and kern pairs, a style taking the nearest cut a table
+//! has -- and which table a family is measured with (`office_metrics_for`, ooxml-common's
+//! `fontmap.metrics_for`).
 //!
 //! Must not: sum advances into a width (the text engine does, through its port), or read a
 //! font file.
 
+use crate::gpos::PairKerning;
 use crate::substitutes::{family_key, peeled, substitution_for};
 use ooxml_base::Style;
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 /// Kern values by character pair.
 pub type CharPairs = HashMap<(char, char), i32>;
 
-/// One face's kern classes and cells.
+/// One face's kern pairs, in one of three forms.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum KernClasses {
+    /// A class matrix, as the face packs hold it.
+    Classes(ClassMatrix),
+    /// Pairs by character, for a table built from a face read at run time (ooxml-common's
+    /// `KernPairs`).
+    Pairs(CharPairs),
+    /// A face's `GPOS` pair adjustments read per glyph, for a face laid out from its file.
+    Glyphs(GlyphKerning),
+}
+
+/// Kern classes and the cells between them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct KernClasses {
+pub(crate) struct ClassMatrix {
     left: HashMap<char, u32>,
     right: HashMap<char, u32>,
     cells: HashMap<(u32, u32), i32>,
-    /// Pairs by character, for a table built from a face read at run time (ooxml-common's
-    /// `KernPairs`) in place of the classes.
-    pairs: HashMap<(char, char), i32>,
 }
 
-impl KernClasses {
-    /// A table of pairs by character.
-    pub(crate) fn of_pairs(pairs: HashMap<(char, char), i32>) -> KernClasses {
-        KernClasses {
-            pairs,
-            ..KernClasses::default()
+/// A face's `GPOS` `kern` feature, reached through its character map: the adjustment between
+/// two characters is the one between their glyphs, rescaled to the table's em where the cut's
+/// em differs.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct GlyphKerning {
+    glyphs: Arc<HashMap<char, u16>>,
+    pairs: Arc<PairKerning>,
+    scale: f64,
+}
+
+impl Eq for GlyphKerning {}
+
+impl GlyphKerning {
+    /// `pairs` reached through `glyphs`, each value times `scale`.
+    pub(crate) fn new(glyphs: HashMap<char, u16>, pairs: PairKerning, scale: f64) -> GlyphKerning {
+        GlyphKerning {
+            glyphs: Arc::new(glyphs),
+            pairs: Arc::new(pairs),
+            scale,
         }
     }
 
     fn adjustment(&self, left: char, right: char) -> i32 {
-        if !self.pairs.is_empty() {
-            return self.pairs.get(&(left, right)).copied().unwrap_or(0);
-        }
-        let (Some(l), Some(r)) = (self.left.get(&left), self.right.get(&right)) else {
+        let (Some(&l), Some(&r)) = (self.glyphs.get(&left), self.glyphs.get(&right)) else {
             return 0;
         };
-        self.cells.get(&(*l, *r)).copied().unwrap_or(0)
+        let units = self.pairs.pair(l, r);
+        if units == 0 {
+            return 0;
+        }
+        // a kern value fits far inside i32
+        #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+        let scaled = if self.scale == 1.0 {
+            units as i32
+        } else {
+            (units as f64 * self.scale).round_ties_even() as i32
+        };
+        scaled
     }
+}
+
+impl KernClasses {
+    fn adjustment(&self, left: char, right: char) -> i32 {
+        match self {
+            KernClasses::Pairs(pairs) => pairs.get(&(left, right)).copied().unwrap_or(0),
+            KernClasses::Classes(m) => {
+                let (Some(l), Some(r)) = (m.left.get(&left), m.right.get(&right)) else {
+                    return 0;
+                };
+                m.cells.get(&(*l, *r)).copied().unwrap_or(0)
+            }
+            KernClasses::Glyphs(g) => g.adjustment(left, right),
+        }
+    }
+}
+
+/// One cut's rows of a table: its advances, the advance of a character with no entry and of
+/// an East Asian one, and its kern tables.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct CutRows {
+    pub(crate) widths: HashMap<char, u32>,
+    pub(crate) default_width: u32,
+    pub(crate) cjk_width: u32,
+    /// The OpenType `kern` feature's pairs.
+    pub(crate) kerning: Option<KernClasses>,
+    /// The legacy `kern` table's pairs of the face the table stands for.
+    pub(crate) legacy_kerning: Option<KernClasses>,
 }
 
 /// One measured face.
@@ -61,22 +121,10 @@ pub struct OfficeFace {
     pub descender: i32,
     /// The Office face's line gap, font units, where it was measured.
     pub line_gap: Option<i32>,
-    /// The advance of a character with no entry.
-    pub default_width: u32,
-    /// The advance of an East Asian character.
-    pub cjk_width: u32,
-    /// Bold equivalents.
-    pub bold_default_width: u32,
-    /// Bold equivalents.
-    pub bold_cjk_width: u32,
     /// Whether the face is a variable one.
     pub variable: bool,
-    pub(crate) widths: HashMap<char, u32>,
-    pub(crate) bold_widths: HashMap<char, u32>,
-    pub(crate) kerning: Option<KernClasses>,
-    pub(crate) bold_kerning: Option<KernClasses>,
-    pub(crate) legacy_kerning: Option<KernClasses>,
-    pub(crate) legacy_bold_kerning: Option<KernClasses>,
+    /// Each cut's rows, in [`Cut`]'s order; a cut with no advances has none of its own.
+    pub(crate) cuts: [CutRows; 4],
 }
 
 /// One of a face's kern tables (ooxml-common's `kerning.KERNING_TABLES`).
@@ -124,97 +172,168 @@ impl KerningSource {
     };
 }
 
-/// The rows of a table a style is read from: the upright or the bold ones. A table holds no
-/// italic rows yet: an italic style is read from the rows of its weight.
+/// A table's cut: the rows a style is read from where the table has them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Cut {
+pub(crate) enum Cut {
     Upright,
     Bold,
+    Italic,
+    BoldItalic,
 }
 
 impl Cut {
-    fn of(style: Style) -> Cut {
-        if style.bold {
-            Cut::Bold
-        } else {
-            Cut::Upright
+    /// The cut `style` names.
+    pub(crate) fn of(style: Style) -> Cut {
+        match (style.bold, style.italic) {
+            (false, false) => Cut::Upright,
+            (true, false) => Cut::Bold,
+            (false, true) => Cut::Italic,
+            (true, true) => Cut::BoldItalic,
+        }
+    }
+
+    /// The cuts a style's rows are looked for in, in order, where the table lacks its own:
+    /// a bold italic from the bold, then the italic, then the upright; an italic or a bold
+    /// from the upright (decision italic-advances-2026-12-16; the fallbacks are not
+    /// measured from PowerPoint: an italic laid out from the upright is drawn slanted).
+    fn order(self) -> &'static [Cut] {
+        match self {
+            Cut::Upright => &[Cut::Upright],
+            Cut::Bold => &[Cut::Bold, Cut::Upright],
+            Cut::Italic => &[Cut::Italic, Cut::Upright],
+            Cut::BoldItalic => &[Cut::BoldItalic, Cut::Bold, Cut::Italic, Cut::Upright],
         }
     }
 }
 
 impl OfficeFace {
+    /// The rows of `cut`.
+    pub(crate) fn rows(&self, cut: Cut) -> &CutRows {
+        let [upright, bold, italic, bold_italic] = &self.cuts;
+        match cut {
+            Cut::Upright => upright,
+            Cut::Bold => bold,
+            Cut::Italic => italic,
+            Cut::BoldItalic => bold_italic,
+        }
+    }
+
+    /// The rows of `cut`, to fill.
+    pub(crate) fn rows_mut(&mut self, cut: Cut) -> &mut CutRows {
+        let [upright, bold, italic, bold_italic] = &mut self.cuts;
+        match cut {
+            Cut::Upright => upright,
+            Cut::Bold => bold,
+            Cut::Italic => italic,
+            Cut::BoldItalic => bold_italic,
+        }
+    }
+
+    /// The rows `style` is measured with: its cut's where the table has its advances, else
+    /// the nearest cut's that it has ([`Cut::order`]).
+    fn measured(&self, style: Style) -> &CutRows {
+        Cut::of(style)
+            .order()
+            .iter()
+            .map(|cut| self.rows(*cut))
+            .find(|rows| !rows.widths.is_empty())
+            .unwrap_or_else(|| self.rows(Cut::Upright))
+    }
+
+    /// Whether the table has advances of its own for `style`'s cut.
+    #[must_use]
+    pub fn has_cut(&self, style: Style) -> bool {
+        !self.rows(Cut::of(style)).widths.is_empty()
+    }
+
     /// The measured advance of `ch` in `style`, where the table has one.
     pub fn advance(&self, ch: char, style: Style) -> Option<u32> {
         self.widths(style).get(&ch).copied()
     }
 
-    /// Every character's advance in `style`.
+    /// Every character's advance in `style` (its nearest cut's, [`Cut::order`]).
     pub fn widths(&self, style: Style) -> &HashMap<char, u32> {
-        match Cut::of(style) {
-            Cut::Bold => &self.bold_widths,
-            Cut::Upright => &self.widths,
-        }
+        &self.measured(style).widths
+    }
+
+    /// The advance of a character with no entry, in `style`.
+    #[must_use]
+    pub fn default_width(&self, style: Style) -> u32 {
+        self.measured(style).default_width
+    }
+
+    /// The advance of an East Asian character, in `style`.
+    #[must_use]
+    pub fn cjk_width(&self, style: Style) -> u32 {
+        self.measured(style).cjk_width
     }
 
     /// The legacy `kern` pairs by character, upright and bold, of a table built from a face
     /// read at run time (`None`: it has no legacy pairs).
     pub fn legacy_pairs(&self) -> Option<(&CharPairs, Option<&CharPairs>)> {
-        let upright = self.legacy_kerning.as_ref()?;
-        Some((&upright.pairs, self.legacy_bold_kerning.as_ref().map(|b| &b.pairs)))
+        let pairs = |cut: Cut| match self.rows(cut).legacy_kerning.as_ref()? {
+            KernClasses::Pairs(pairs) => Some(pairs),
+            KernClasses::Classes(_) | KernClasses::Glyphs(_) => None,
+        };
+        Some((pairs(Cut::Upright)?, pairs(Cut::Bold)))
     }
 
     /// Whether the table has bold advances.
     pub fn has_bold_widths(&self) -> bool {
-        !self.bold_widths.is_empty()
+        self.has_cut(Style::BOLD)
     }
 
     /// Whether the bold table says nothing the upright one does not (no bold cut).
     pub fn bold_is_indistinguishable(&self) -> bool {
-        self.bold_widths == self.widths && self.bold_cjk_width == self.cjk_width
+        let (bold, upright) = (self.rows(Cut::Bold), self.rows(Cut::Upright));
+        bold.widths == upright.widths && bold.cjk_width == upright.cjk_width
     }
 
     /// Whether the face kerns (its OpenType kern feature).
     pub fn kerns(&self) -> bool {
-        self.kerning.is_some()
+        self.rows(Cut::Upright).kerning.is_some()
     }
 
-    /// The OpenType kern adjustment between two characters, font units; the bold classes
-    /// when `style` is bold and the face has them.
+    /// The OpenType kern adjustment between two characters, font units; the classes of
+    /// `style`'s cut where the table has them, else its nearest cut's ([`Cut::order`]).
     pub fn kern(&self, left: char, right: char, style: Style) -> i32 {
-        let table = match (&self.bold_kerning, &self.kerning) {
-            (Some(b), _) if Cut::of(style) == Cut::Bold => Some(b),
-            (_, upright) => upright.as_ref(),
-        };
-        table.map_or(0, |t| t.adjustment(left, right))
+        self.kern_in(KernTable::Feature, left, right, style)
     }
 
     /// Whether `source` names a table this face has (`kern_table(source) is not None`).
     pub fn kerns_from(&self, source: KerningSource) -> bool {
-        self.tables(source).0.is_some()
+        self.table(self.which(source), Cut::Upright).is_some()
     }
 
     /// The adjustment between two characters from the table `source` names for this face,
-    /// font units; its bold classes when `style` is bold and the table has them. 0 where it
-    /// names none.
+    /// font units; that of `style`'s cut where the table has one, else its nearest cut's
+    /// ([`Cut::order`]). 0 where it names none.
     pub fn kern_from(&self, source: KerningSource, left: char, right: char, style: Style) -> i32 {
-        let (upright, bold_table) = self.tables(source);
-        let table = match (bold_table, upright) {
-            (Some(b), _) if Cut::of(style) == Cut::Bold => Some(b),
-            (_, upright) => upright,
-        };
-        table.map_or(0, |t| t.adjustment(left, right))
+        self.kern_in(self.which(source), left, right, style)
     }
 
-    fn tables(&self, source: KerningSource) -> (Option<&KernClasses>, Option<&KernClasses>) {
-        let which = if self.variable {
+    fn kern_in(&self, which: KernTable, left: char, right: char, style: Style) -> i32 {
+        Cut::of(style)
+            .order()
+            .iter()
+            .find_map(|cut| self.table(which, *cut))
+            .map_or(0, |t| t.adjustment(left, right))
+    }
+
+    fn which(&self, source: KerningSource) -> KernTable {
+        if self.variable {
             source.variable_face
         } else {
             source.static_face
-        };
+        }
+    }
+
+    fn table(&self, which: KernTable, cut: Cut) -> Option<&KernClasses> {
+        let rows = self.rows(cut);
         match which {
-            KernTable::Feature => (self.kerning.as_ref(), self.bold_kerning.as_ref()),
-            KernTable::Legacy => (self.legacy_kerning.as_ref(), self.legacy_bold_kerning.as_ref()),
-            KernTable::None => (None, None),
+            KernTable::Feature => rows.kerning.as_ref(),
+            KernTable::Legacy => rows.legacy_kerning.as_ref(),
+            KernTable::None => None,
         }
     }
 }
@@ -271,8 +390,8 @@ fn parse(text: &str) -> HashMap<String, OfficeFace> {
         });
         match kind {
             "face" => read_face(face, rest),
-            "widths" => face.widths = advances(rest.first().copied().unwrap_or("")),
-            "bold-widths" => face.bold_widths = advances(rest.first().copied().unwrap_or("")),
+            "widths" => face.rows_mut(Cut::Upright).widths = advances(rest.first().copied().unwrap_or("")),
+            "bold-widths" => face.rows_mut(Cut::Bold).widths = advances(rest.first().copied().unwrap_or("")),
             _ => read_kern(face, kind, rest),
         }
     }
@@ -286,10 +405,12 @@ fn read_face(face: &mut OfficeFace, fields: &[&str]) {
     face.ascender = i32::try_from(n(1)).unwrap_or(0);
     face.descender = i32::try_from(n(2)).unwrap_or(0);
     face.line_gap = fields.get(3).and_then(|v| v.parse().ok());
-    face.default_width = u(4);
-    face.cjk_width = u(5);
-    face.bold_default_width = u(6);
-    face.bold_cjk_width = u(7);
+    let upright = face.rows_mut(Cut::Upright);
+    upright.default_width = u(4);
+    upright.cjk_width = u(5);
+    let bold = face.rows_mut(Cut::Bold);
+    bold.default_width = u(6);
+    bold.cjk_width = u(7);
     face.variable = n(8) == 1;
 }
 
@@ -327,13 +448,15 @@ fn read_kern(face: &mut OfficeFace, kind: &str, fields: &[&str]) {
         Some(rest) => (true, rest),
         None => (false, kind),
     };
-    let table = match (legacy, bold) {
-        (false, false) => &mut face.kerning,
-        (false, true) => &mut face.bold_kerning,
-        (true, false) => &mut face.legacy_kerning,
-        (true, true) => &mut face.legacy_bold_kerning,
+    let rows = face.rows_mut(if bold { Cut::Bold } else { Cut::Upright });
+    let table = if legacy {
+        &mut rows.legacy_kerning
+    } else {
+        &mut rows.kerning
     };
-    let table = table.get_or_insert_with(KernClasses::default);
+    let KernClasses::Classes(table) = table.get_or_insert_with(|| KernClasses::Classes(ClassMatrix::default())) else {
+        return;
+    };
     match what {
         "kern-left" => table.left = classes(fields),
         "kern-right" => table.right = classes(fields),
@@ -467,6 +590,9 @@ pub fn table_advance(family: &str, bold: bool, italic: bool, ch: char) -> Option
         return None;
     }
     let table = office_face(name)?;
+    if bold && !table.has_bold_widths() {
+        return None;
+    }
     let advance = ADVANCE_OVERRIDES
         .iter()
         .find(|(face, b, c, _)| *face == key && *b == bold && *c == ch)

@@ -1,7 +1,9 @@
 //! Open Sans, shipped in the font bundle and laid out with its own advances (decision
 //! open-sans-bundled-2026-12-16), against PowerPoint (`powerpoint/probes/open_sans_probe.py`,
 //! `powerpoint/observations/open-sans.json`: made-up paragraphs in boxes of two widths, four
-//! styles and three sizes, laid out by PowerPoint with Open Sans 3.003 installed).
+//! styles and three sizes, laid out by PowerPoint with Open Sans 3.003's Regular and Bold
+//! installed; its italic boxes, laid out where no italic was installed, are not the bundle's
+//! case: `italic_cuts.rs` holds those).
 
 #![allow(clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -82,8 +84,7 @@ fn lines(text: &TextBody, width_pt: f64) -> Vec<String> {
         .collect()
 }
 
-/// Every observed box breaks into PowerPoint's lines, at each size, width and style (italic
-/// laid out with the upright advances: PowerPoint slants an Open Sans with no italic cut).
+/// Every observed upright and bold box breaks into PowerPoint's lines, at each size and width.
 #[test]
 fn open_sans_breaks_where_powerpoint_breaks_it() {
     let observed: serde_json::Value =
@@ -99,6 +100,9 @@ fn open_sans_breaks_where_powerpoint_breaks_it() {
             .as_str()
             .expect("a text");
         let style = seen["style"].as_str().expect("style");
+        if style.ends_with("italic") {
+            continue;
+        }
         let size = seen["size"].as_f64().expect("size");
         let width = seen["width"].as_f64().expect("width");
         let powerpoint: Vec<String> = seen["lines"]
@@ -111,7 +115,7 @@ fn open_sans_breaks_where_powerpoint_breaks_it() {
         assert_eq!(lines(&body, width), powerpoint, "{case}");
         checked += 1;
     }
-    assert_eq!(checked, 48, "every observed box");
+    assert_eq!(checked, 24, "every observed upright and bold box");
 }
 
 /// The table is the bundled faces' own: a string's width is the sum of the Regular file's
@@ -148,12 +152,12 @@ fn open_sans_is_measured_with_the_bundled_faces_advances() {
 
 /// Open Sans is drawn as itself: its substitution row draws the face it is measured with, so
 /// its glyphs are not positioned (decision glyph-positions-absent-faces-2026-12-15), and its
-/// italic is slanted from the upright cuts (the bundle ships no italic).
+/// italic is drawn with the bundle's italic cuts, not slanted (decision
+/// open-sans-italic-2026-12-16).
 #[test]
-fn open_sans_draws_itself_and_slants_its_italic() {
+fn open_sans_draws_itself_and_its_italic_cuts() {
     let row = ooxml_fonts::substitutes::substitution_for("Open Sans").expect("a row");
     assert_eq!(row.substitute, "Open Sans");
-    assert!(row.same_metrics && !row.has_italic_cut);
+    assert!(row.same_metrics && row.has_italic_cut);
     assert!(!ooxml_render::text::line::measured_apart("Open Sans", repo_office()));
-    assert!(ooxml_fonts::BUNDLED_FAMILIES.contains(&"Open Sans"));
 }

@@ -21,21 +21,6 @@ use crate::substitutes::{family_key, substitution_for};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-/// The families the `ooxml-fonts` distribution supplies (ooxml-common's
-/// `BUNDLED_FAMILIES`): measured from a folder's copy even where the Office tables measure
-/// the family as itself, the folder's release being the one drawn.
-pub const BUNDLED_FAMILIES: [&str; 9] = [
-    "Arimo",
-    "Caladea",
-    "Carlito",
-    "Cousine",
-    "Lato",
-    "Noto Sans JP",
-    "Open Sans",
-    "Raleway",
-    "Tinos",
-];
-
 /// One indexed face: its file and what PowerPoint finds it by.
 #[derive(Debug)]
 struct Located {
@@ -185,32 +170,16 @@ impl FolderTables {
     /// The tables these folders give `families`, by family key, as an application's own
     /// folders are measured from (pptx2svg 0.3.10's `user_layout_metrics`): every family a
     /// face answers to here, except one the Office tables measure as itself
-    /// ([`has_own_table`]); and a [`BUNDLED_FAMILIES`] family whatever the Office tables
-    /// hold, where none of its faces here is a variable one (a variable face's advances are
-    /// its default instance's, which no run draws).
+    /// ([`has_own_table`]). A family the font bundle ships is no exception: the bundle's copy
+    /// wins over a folder's (decision from-file-faces-2026-12-17).
     pub fn layout_tables<'f>(&self, families: impl IntoIterator<Item = &'f str>) -> BTreeMap<String, Arc<OfficeFace>> {
-        let families: Vec<&str> = families.into_iter().filter(|f| !f.is_empty()).collect();
         let mut out = BTreeMap::new();
-        for family in &families {
+        for family in families.into_iter().filter(|f| !f.is_empty()) {
             if has_own_table(family) {
                 continue;
             }
             if let Some(table) = self.table(family) {
                 out.insert(family_key(family), table);
-            }
-        }
-        let bundled: HashSet<String> = BUNDLED_FAMILIES.iter().map(|f| family_key(f)).collect();
-        for family in &families {
-            let key = family_key(family);
-            if !bundled.contains(&key) || out.contains_key(&key) {
-                continue;
-            }
-            let faces = self.find(family);
-            if faces.is_empty() || faces.iter().any(|f| f.found.variable) {
-                continue;
-            }
-            if let Some(table) = self.table(family) {
-                out.insert(key, table);
             }
         }
         out
