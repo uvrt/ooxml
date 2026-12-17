@@ -10,6 +10,7 @@
 
 use crate::book::{Book, Read};
 use crate::call::SheetsCall;
+use ooxml_fonts::OfficeTables;
 use ooxml_opc::Package;
 use ooxml_session::edit_seam::{CallCommit, Made};
 use ooxml_session::problems::{Problem, Validation};
@@ -50,11 +51,32 @@ pub const TABLE_PREFIX: &str = "t:";
 /// model's): the format's ([`FormatConfig`]: the reader's settings and the tables declared
 /// on every workbook it opens), and a session's own in its [`ooxml_session::FormatSettings`]
 /// ([`SessionConfig`]: its declared tables in place of the format's, its write policies).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct SheetsFormat {
     /// The format's settings, checked for their form
     /// ([`ooxml_tools_sheets::config::format_config`]).
     pub config: FormatConfig,
+    /// The Office tables its column widths are measured with (the font bundle's).
+    pub office: Arc<OfficeTables>,
+}
+
+impl SheetsFormat {
+    /// The format with the default settings, column widths measured with `office`.
+    #[must_use]
+    pub fn new(office: Arc<OfficeTables>) -> SheetsFormat {
+        SheetsFormat {
+            config: FormatConfig::default(),
+            office,
+        }
+    }
+}
+
+/// The workbook tools, registered on `tools` (what [`SheetsFormat`] serves, whatever its
+/// settings).
+pub(crate) fn register(tools: &mut Registry) {
+    ooxml_tools_sheets::register(&mut tools.registrar(DocKind::Xlsx));
+    // a sheet's changes alone (`undo`'s scope: the book's SheetScopes)
+    tools.undo_by_scope(DocKind::Xlsx, "sheet's (Sales)");
 }
 
 /// Whether `name` ends in one of `extensions`, case aside.
@@ -93,9 +115,7 @@ impl Format for SheetsFormat {
     }
 
     fn register(&self, tools: &mut Registry) {
-        ooxml_tools_sheets::register(&mut tools.registrar(self.kind()));
-        // a sheet's changes alone (`undo`'s scope: the book's SheetScopes)
-        tools.undo_by_scope(self.kind(), "sheet's (Sales)");
+        register(tools);
     }
 
     fn tool_hints(&self) -> Vec<(String, String)> {
@@ -163,6 +183,7 @@ impl Format for SheetsFormat {
             stored: Stored::new(Store::new(book, env.store, clock)),
             settings,
             policies,
+            office: Arc::clone(&self.office),
         }))
     }
 
@@ -224,6 +245,8 @@ pub struct SheetsDoc {
     /// The application's write policies, each narrowing the ones before: a write must pass
     /// every one, resolved against the version it writes (`ooxml_sheets::policy::Allowed`).
     policies: Vec<WritePolicy>,
+    /// The Office tables its column widths are measured with.
+    office: Arc<OfficeTables>,
 }
 
 impl SheetsDoc {
@@ -327,6 +350,7 @@ impl FormatDoc for SheetsDoc {
                 made: run.made,
             },
             settings: &self.settings,
+            office: &self.office,
         };
         let call = SheetsCall {
             book,
@@ -342,6 +366,7 @@ impl FormatDoc for SheetsDoc {
             datasets: run.context.datasets.as_deref(),
             others: &others,
             opened: &self.opened,
+            office: &self.office,
         };
         let mut effects = OpEffects::default();
         let mut env = CallEnv {

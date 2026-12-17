@@ -34,6 +34,9 @@ pub enum FaceSource {
     Embedded(EmbeddedWhen),
     /// The installed faces Word indexes (its bundle, the system's, the user's).
     Installed,
+    /// The font bundle's faces laid out from its own files ([`crate::OfficeTables::bundle_faces`]):
+    /// ahead of any other copy of the family.
+    Bundle,
     /// Folders the caller names (`OOXML_FONT_DIRS`, `ConvertOptions.font_dirs`).
     UserFolders,
     /// The host's installed faces, where they are in use.
@@ -55,9 +58,12 @@ pub const WORD_LOOKUP: [FaceSource; 5] = [
     FaceSource::Fallbacks,
 ];
 
-/// PowerPoint's order (pptx2svg 0.3.10's measure overlay).
-pub const POWERPOINT_LOOKUP: [FaceSource; 4] = [
+/// PowerPoint's order (pptx2svg 0.3.10's measure overlay), the bundle's faces ahead of the
+/// caller's folders and the host's (decision from-file-faces-2026-12-17: the bundle wins over
+/// another copy of the family).
+pub const POWERPOINT_LOOKUP: [FaceSource; 5] = [
     FaceSource::Embedded(EmbeddedWhen::NotOnHost),
+    FaceSource::Bundle,
     FaceSource::UserFolders,
     FaceSource::Host,
     FaceSource::RecordedSymbols,
@@ -68,6 +74,8 @@ pub const POWERPOINT_LOOKUP: [FaceSource; 4] = [
 pub struct SourceTables {
     /// The document's embedded families' tables.
     pub embedded: BTreeMap<String, Arc<OfficeFace>>,
+    /// The bundle's faces laid out from its files ([`crate::OfficeTables::bundle_faces`]).
+    pub bundle: BTreeMap<String, Arc<OfficeFace>>,
     /// The caller's folders' tables.
     pub user_folders: BTreeMap<String, Arc<OfficeFace>>,
     /// The host's tables; `None` where the host's faces are not in use.
@@ -82,6 +90,7 @@ pub fn layered_tables(order: &[FaceSource], tables: &SourceTables) -> HashMap<St
     let mut keys: BTreeSet<String> = tables
         .embedded
         .keys()
+        .chain(tables.bundle.keys())
         .chain(tables.user_folders.keys())
         .cloned()
         .collect();
@@ -106,6 +115,7 @@ fn in_source(source: FaceSource, tables: &SourceTables, key: &str) -> Option<Arc
             }
             tables.embedded.get(key).cloned()
         }
+        FaceSource::Bundle => tables.bundle.get(key).cloned(),
         FaceSource::UserFolders => tables.user_folders.get(key).cloned(),
         FaceSource::Host => tables.host.as_ref().and_then(|h| h.get(key).cloned()),
         FaceSource::RecordedSymbols if tables.recorded_symbols => {
@@ -140,6 +150,9 @@ mod tests {
         tables.user_folders = BTreeMap::from([("lato".to_owned(), face("user"))]);
         // the host's copy keeps the deck's out; the caller's folders come before the host
         assert_eq!(pick(&tables), "user");
+        // the bundle's face comes before both (from-file-faces-2026-12-17)
+        tables.bundle = BTreeMap::from([("lato".to_owned(), face("bundle"))]);
+        assert_eq!(pick(&tables), "bundle");
     }
 
     #[test]

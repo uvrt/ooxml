@@ -13,6 +13,7 @@
 
 use crate::edit::DeckEditor;
 use crate::minimum::TextMinimums;
+use ooxml_fonts::OfficeTables;
 use ooxml_numfmt::Locale;
 use ooxml_slides::Deck;
 use ooxml_slides_layout::fields::Clock;
@@ -120,6 +121,8 @@ pub struct DeckCall<'a> {
     /// What draws the deck's slides (`render`): the session's raster and store of images;
     /// `None` outside a session, or for a host without a raster.
     pub drawing: Option<&'a dyn crate::render::DeckDrawing>,
+    /// The Office tables the deck's text is measured with (the font bundle's).
+    pub office: &'a Arc<OfficeTables>,
 }
 
 /// The other decks a call names, by the names it gives them, each at the version the session
@@ -278,6 +281,7 @@ impl<'a> DeckCall<'a> {
             folders: self.checking.folders,
             faces: self.checking.faces,
             layouts: self.checking.layouts,
+            office: self.office,
         }
     }
 }
@@ -308,6 +312,7 @@ impl<'a> DeckCall<'a> {
             opened: None,
             others: DeckOthers::NONE,
             drawing: None,
+            office: ooxml_fonts::testing::repo_office(),
         }
     }
 }

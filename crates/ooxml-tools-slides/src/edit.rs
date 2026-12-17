@@ -11,6 +11,7 @@
 //! Must not: commit or know the store (the session's format runs an edit through the deck's
 //! store, `ooxml-session-slides`), or draw an id but from the ledger it is handed.
 
+use ooxml_fonts::OfficeTables;
 use ooxml_opc::name::{normalize, rels_for};
 use ooxml_opc::release::{extension_of, lasting_extensions, references, release, Released};
 use ooxml_opc::{Package, PartVersion, CONTENT_TYPES_PART};
@@ -90,6 +91,8 @@ pub struct Working {
     /// Whether a slide's, layout's or master's part is read by shape only
     /// ([`DeckEdit::reads_shapes_only`]).
     shapes_only: bool,
+    /// The Office tables the deck's text is measured with (the font bundle's).
+    office: Arc<OfficeTables>,
 }
 
 /// What an edit read, which its commit depends on.
@@ -170,9 +173,10 @@ impl Writes {
 }
 
 impl Working {
-    /// `deck` at the version the edit runs on, whose ledger is `seen`.
+    /// `deck` at the version the edit runs on, whose ledger is `seen`, its text measured with
+    /// `office`.
     #[must_use]
-    pub fn new(deck: Deck, seen: SeenIds) -> Working {
+    pub fn new(deck: Deck, seen: SeenIds, office: Arc<OfficeTables>) -> Working {
         let mut reads = Reads::default();
         // (the deck's structure: its slides, layouts and masters, read from its presentation)
         reads.parts.insert(normalize(deck.presentation()));
@@ -184,6 +188,7 @@ impl Working {
             drawn: Seen::default(),
             watched: BTreeMap::new(),
             shapes_only: false,
+            office,
         }
     }
 
@@ -257,6 +262,12 @@ impl Working {
     #[must_use]
     pub fn deck(&self) -> &Deck {
         &self.deck
+    }
+
+    /// The Office tables the deck's text is measured with.
+    #[must_use]
+    pub fn office(&self) -> &Arc<OfficeTables> {
+        &self.office
     }
 
     /// The deck as the edit has left it so far: its parts as written (what an edit

@@ -17,7 +17,9 @@
 use super::{Layer, Own, ResolvedSlide, SheetContext};
 use crate::placeholder;
 use crate::text_chain::Holder;
+use ooxml_fonts::OfficeTables;
 use ooxml_slides::{Deck, SlidesError, Template};
+use std::sync::Arc;
 
 /// What a template view is of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,8 +49,12 @@ pub struct ResolvedTemplate {
 ///
 /// # Errors
 /// The package's error for a part it cannot read.
-pub fn resolve_template(deck: &Deck, template: &Template) -> Result<Option<ResolvedTemplate>, SlidesError> {
-    let Some(mut sheet) = SheetContext::new(deck, &template.part)? else {
+pub fn resolve_template(
+    deck: &Deck,
+    office: &Arc<OfficeTables>,
+    template: &Template,
+) -> Result<Option<ResolvedTemplate>, SlidesError> {
+    let Some(mut sheet) = SheetContext::new(deck, office, &template.part)? else {
         return Ok(None);
     };
     // a template view shows what a slide on it starts as: a hidden shape does not show

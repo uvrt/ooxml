@@ -17,6 +17,7 @@
 //! or draw a picture (the painter does).
 
 use ooxml_drawingml::drawable::{Bullet, TextBody};
+use ooxml_fonts::OfficeTables;
 use ooxml_opc::ContentTypes;
 use ooxml_slides::Deck;
 use ooxml_slides_layout::text::ResolvedBody;
@@ -75,14 +76,15 @@ impl Media {
         METAFILES.contains(&self.mime.as_str())
     }
 
-    /// A metafile made drawable (the module's notes), `None` where nothing is; any other
-    /// picture as it is.
+    /// A metafile made drawable (the module's notes; its text measured with `office`), `None`
+    /// where nothing is; any other picture as it is.
     #[must_use]
-    pub fn drawable(self) -> Option<Media> {
+    pub fn drawable(self, office: &Arc<OfficeTables>) -> Option<Media> {
         if !self.is_metafile() {
             return Some(self);
         }
-        let drawing = ooxml_metafile::draw(&self.data, &ooxml_metafile::Options::default()).filter(|d| d.drawn > 0);
+        let drawing =
+            ooxml_metafile::draw(&self.data, &ooxml_metafile::Options::new(Arc::clone(office))).filter(|d| d.drawn > 0);
         if let Some(drawing) = drawing {
             return Some(Media {
                 data: Arc::from(drawing.svg()),

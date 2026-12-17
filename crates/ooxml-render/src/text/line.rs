@@ -22,7 +22,7 @@ use ooxml_drawingml::text::TabStop;
 use ooxml_drawingml::units::PX_PER_PT;
 use ooxml_fonts::substitutes::{family_key, substitution_for};
 use ooxml_fonts::symbols::{symbol_face, translate, FALLBACK_FAMILIES};
-use ooxml_fonts::{font_family_value, office_cut, office_metrics_for, office_own_face};
+use ooxml_fonts::{font_family_value, OfficeTables};
 use ooxml_scene::factor;
 use ooxml_scene::markup::{Attr, Element, Op, Sep, Tag, Value};
 use ooxml_text::script::{clusters, is_cjk, is_private_use};
@@ -168,9 +168,9 @@ fn split_by_script(text: &str) -> Vec<(String, bool)> {
     parts
 }
 
-fn has_no_bold_cut(family: Option<&str>) -> bool {
+fn has_no_bold_cut(family: Option<&str>, office: &OfficeTables) -> bool {
     family
-        .and_then(office_metrics_for)
+        .and_then(|f| office.metrics_for(f))
         .is_some_and(|m| m.has_bold_widths() && m.bold_is_indistinguishable())
 }
 
@@ -242,7 +242,7 @@ fn style_attrs(
         && east_asian
         && painter.rules.synthetic_bold == SyntheticBold::Stroke
         && p.outline.is_none()
-        && has_no_bold_cut(p.font_family_ea.as_deref());
+        && has_no_bold_cut(p.font_family_ea.as_deref(), &painter.office);
     if p.bold && !emboldened {
         styles.push(word("font-weight", "bold"));
     }
@@ -383,22 +383,23 @@ fn spans(segment: &Segment<'_>, scale: f64, painter: &Painter<'_>, default: f64)
 /// face's Latin text measured and drawn in Noto Sans JP). A family measured by a stand-in's
 /// table (Google Sans, in Calibri's) is not: its widths are not its own.
 #[must_use]
-pub fn measured_apart(family: &str) -> bool {
+pub fn measured_apart(family: &str, office: &OfficeTables) -> bool {
     if let Some(row) = substitution_for(family) {
         if row.same_metrics || family_key(&row.metrics) == family_key(&row.substitute) {
             return false;
         }
     }
-    office_cut(family)
-        .or_else(|| office_metrics_for(family))
-        .or_else(|| office_own_face(family))
+    office
+        .cut(family)
+        .or_else(|| office.metrics_for(family))
+        .or_else(|| office.own_face(family))
         .is_some()
 }
 
 /// Whether `family`'s text is drawn at the layout's advances: [`measured_apart`], in a face
 /// the drawing holds no copy of.
 fn drawn_elsewhere(family: &str, painter: &Painter<'_>) -> bool {
-    !painter.held_faces.contains(&family_key(family)) && measured_apart(family)
+    !painter.held_faces.contains(&family_key(family)) && measured_apart(family, &painter.office)
 }
 
 /// Whether `span` of `segment` is drawn at the layout's advances ([`GlyphPositions`]).

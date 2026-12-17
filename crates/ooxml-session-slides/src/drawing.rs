@@ -12,6 +12,7 @@
 //! Must not: choose a width or what to draw (the tool does), or change the deck.
 
 use ooxml_base::{CacheBudget, Digest, DigestKey, Digester};
+use ooxml_fonts::OfficeTables;
 use ooxml_raster::{rasterise, Fit, PngEncoding, RasterOptions};
 use ooxml_slides::{Deck, SlideEntry, Template};
 use ooxml_slides_layout::faces::{drawn_faces, FaceMemo, KeptFaces};
@@ -145,6 +146,8 @@ pub(crate) struct SlideDrawing<'a> {
     pub budgets: &'a [ImageBudget],
     /// The deck's embedded faces, kept across its versions.
     pub faces: &'a FaceMemo,
+    /// The Office tables (the font bundle's).
+    pub office: &'a Arc<OfficeTables>,
     /// The deck's raster, kept across its versions.
     pub drawn: &'a DeckRaster,
     /// The deck's measure and faces, read once per call at its first slide.
@@ -156,7 +159,7 @@ impl SlideDrawing<'_> {
         self.fonts.get_or_init(|| {
             let faces = self.faces.kept(deck);
             CallFonts {
-                fonts: SlideFonts::of_tables(faces.tables.clone()),
+                fonts: SlideFonts::of_tables(faces.tables.clone(), self.office),
                 faces,
             }
         })

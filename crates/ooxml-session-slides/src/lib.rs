@@ -32,21 +32,17 @@ pub use call::SlidesCall;
 pub use format::{SlidesDoc, SlidesFormat};
 pub use model::{DeckChange, DeckDoc, DeckError, DeckKey, Landing, Merge};
 
-use ooxml_session::{DocKind, Format, Registry};
-use std::sync::Arc;
+use ooxml_session::{DocKind, Registry};
 
 /// The definitions a session of decks serves (as [`Registry::export`]), with the
 /// application's asset catalogue where `assets` (`ppt_add_picture` taking `asset`, and the
 /// catalogue's search tool, `ppt_find_asset`, after the others).
 #[must_use]
 pub fn exports(assets: bool) -> Vec<serde_json::Value> {
-    let format = SlidesFormat {
-        assets,
-        ..SlidesFormat::default()
-    };
-    let formats: Vec<Arc<dyn Format>> = vec![Arc::new(format.clone())];
-    let mut out = Registry::of(&formats).export(DocKind::Pptx);
-    if let Some(search) = format.asset_search() {
+    let mut registry = Registry::empty();
+    format::register(&mut registry, assets);
+    let mut out = registry.export(DocKind::Pptx);
+    if let Some(search) = format::asset_search(assets) {
         out.push(search.spec().export(Some(&[DocKind::Pptx.as_str()])));
     }
     out

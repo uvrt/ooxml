@@ -1,4 +1,4 @@
-//! Owns: a face's cap-height ratio ([`cap_ratio`]): its capitals' height over its em, from the
+//! Owns: a face's cap-height ratio (`cap_ratio`, asked through [`crate::OfficeTables::cap_ratio`]): its capitals' height over its em, from the
 //! measured cap heights `data/cap-heights.tsv` (each measured table's upright `OS/2`
 //! `sCapHeight` and units per em, written by `crates/ooxml-fonts/tools/extract_font_metrics.py` from
 //! the file its advances are read from) -- what the render width rule sizes an image by
@@ -6,7 +6,7 @@
 //!
 //! Must not: read a font file, or choose a fallback ratio (the caller's rule does).
 
-use crate::office::{office_metrics_for, office_own_face};
+use crate::office::OfficeFace;
 use crate::substitutes::family_key;
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -38,17 +38,25 @@ fn table_ratio(name: &str) -> Option<f64> {
 /// The cap-height ratio (capitals' height over the em) of the face `family` is drawn with: the
 /// face's own measured table, else the table its substitution row measures it with (Calibri's
 /// Carlito, the face the raster draws), else the table of its own cut with weight qualifiers
-/// peeled. `None` where no table is known or its face has no `OS/2` cap height.
-#[must_use]
-pub fn cap_ratio(family: &str) -> Option<f64> {
+/// peeled (`metrics_for` and `own_face`: [`crate::OfficeTables`]'). `None` where no table is
+/// known or its face has no `OS/2` cap height.
+pub(crate) fn cap_ratio<'t>(
+    family: &str,
+    metrics_for: impl Fn(&str) -> Option<&'t OfficeFace>,
+    own_face: impl Fn(&str) -> Option<&'t OfficeFace>,
+) -> Option<f64> {
     table_ratio(family)
-        .or_else(|| office_metrics_for(family).and_then(|t| table_ratio(&t.name)))
-        .or_else(|| office_own_face(family).and_then(|t| table_ratio(&t.name)))
+        .or_else(|| metrics_for(family).and_then(|t| table_ratio(&t.name)))
+        .or_else(|| own_face(family).and_then(|t| table_ratio(&t.name)))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::office::{office_metrics_for, office_own_face};
+
+    fn cap_ratio(family: &str) -> Option<f64> {
+        super::cap_ratio(family, office_metrics_for, office_own_face)
+    }
 
     #[test]
     fn a_face_is_read_by_its_table() {

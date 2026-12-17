@@ -4,7 +4,8 @@
 //! `data/generate.py` writes from ooxml-common's tables: Unicode's own identification of
 //! every glyph, under the measured drawing preferences), a text translated
 //! ([`translate`]), the families that draw the result ([`FALLBACK_FAMILIES`]), and whether
-//! Office's copy of a face has a code's glyph ([`has_symbol_code`]).
+//! Office's copy of a face has a code's glyph (`has_symbol_code`, asked through
+//! [`crate::OfficeTables::has_symbol_code`]).
 //!
 //! Office writes a symbol either as the code itself (0x20-0xFF, PowerPoint's bullets and
 //! runs) or as its private-use alias U+F020-U+F0FF (Word's `w:sym` and bullets); both mean
@@ -13,6 +14,7 @@
 //! Must not: decide whether a face is drawn this way (a renderer maps only a face the
 //! drawing has no copy of), or hold a table written by hand.
 
+use crate::office::OfficeFace;
 use ooxml_base::Style;
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -141,9 +143,12 @@ pub fn translate(face: &str, text: &str) -> (String, String) {
 /// Office's table of it measures it, any other face where
 /// Office's table of it (its own, its cut's, else its substitute's) measures the alias --
 /// Office's text faces have none. `None` where `ch` is no such alias or nothing answers for
-/// the face.
-#[must_use]
-pub fn has_symbol_code(family: &str, ch: char) -> Option<bool> {
+/// the face. `table`: a family's Office table, its own, its cut's, else its substitute's.
+pub(crate) fn has_symbol_code<'t>(
+    family: &str,
+    ch: char,
+    table: impl Fn(&str) -> Option<&'t OfficeFace>,
+) -> Option<bool> {
     let point = code_of(ch)?;
     let code = char::from_u32(point)?;
     if code == ch {
@@ -157,9 +162,7 @@ pub fn has_symbol_code(family: &str, ch: char) -> Option<bool> {
             return Some(true);
         }
     }
-    let table = crate::office::office_own_face(family)
-        .or_else(|| crate::office::office_cut(family))
-        .or_else(|| crate::office::office_metrics_for(family))?;
+    let table = table(family)?;
     Some(table.advance(ch, Style::REGULAR).is_some() || table.advance(code, Style::REGULAR).is_some())
 }
 
@@ -187,6 +190,13 @@ mod tests {
     /// Calibri do not; a character that is no code's alias is not answered.
     #[test]
     fn a_face_has_a_symbol_code_where_its_office_table_lists_it() {
+        let has_symbol_code = |family: &str, ch: char| {
+            super::has_symbol_code(family, ch, |f| {
+                crate::office::office_own_face(f)
+                    .or_else(|| crate::office::office_cut(f))
+                    .or_else(|| crate::office::office_metrics_for(f))
+            })
+        };
         assert_eq!(has_symbol_code("Wingdings 2", '\u{f098}'), Some(true));
         assert_eq!(has_symbol_code("Wingdings", '\u{f0fc}'), Some(true));
         assert_eq!(has_symbol_code("Symbol", '\u{f098}'), Some(false));

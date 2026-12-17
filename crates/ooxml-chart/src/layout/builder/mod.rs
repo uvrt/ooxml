@@ -36,8 +36,10 @@ use crate::rules::ChartRules;
 use ooxml_drawingml::drawable::{Colour, Element, Fill, Outline, TextBody};
 use ooxml_drawingml::source;
 use ooxml_drawingml::text::RunProperties as SourceRun;
+use ooxml_fonts::OfficeTables;
 use ooxml_numfmt::Locale;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// What a chart's consumer resolves: fills, outlines and titles in its theme and colour
 /// map, and a theme typeface (`+mn-lt`) to a face.
@@ -93,6 +95,8 @@ pub struct ChartInput<'a> {
     pub locale: &'a Locale,
     /// Word's own "Chart Title" in its interface's language, where known.
     pub default_title: Option<String>,
+    /// The Office tables its text is measured with (the font bundle's).
+    pub office: Arc<OfficeTables>,
 }
 
 /// A laid-out chart.
@@ -295,6 +299,7 @@ pub(crate) struct Builder<'a> {
     pub rules: &'a ChartRules,
     pub locale: &'a Locale,
     pub default_title: Option<String>,
+    pub office: Arc<OfficeTables>,
     pub group: GroupState<'a>,
     pub beside: Beside,
     pub elements: Vec<Element>,
@@ -364,6 +369,7 @@ impl<'a> Builder<'a> {
             rules: input.rules,
             locale: input.locale,
             default_title: input.default_title.clone(),
+            office: Arc::clone(&input.office),
             group: GroupState::default(),
             beside: Beside::default(),
             elements: Vec::new(),

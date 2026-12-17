@@ -3,7 +3,7 @@
 //! `text.measure.DefaultTextMeasurer`), which
 //! measures from the tables a document's faces give in the application's lookup order
 //! ([`FaceTables`], `ooxml_fonts::layered_tables`), else the Office tables `ooxml-fonts`
-//! holds, East Asian characters from the
+//! holds (the [`OfficeTables`] it is handed), East Asian characters from the
 //! run's East Asian face, kerned from the table the application's [`KerningSource`] names.
 //!
 //! Must not: read a font file, or break lines (the text layout does).
@@ -11,8 +11,8 @@
 use ooxml_fonts::substitutes::family_key;
 use ooxml_fonts::symbols::{code_of, symbol_face};
 use ooxml_fonts::{
-    covers, fallback_cluster, office_cut, office_metrics_for, office_own_face, script_advance, Fallback, FallbackOrder,
-    FallbackScript, KerningSource, OfficeFace, ScriptAdvance, Slot,
+    covers, fallback_cluster, script_advance, Fallback, FallbackOrder, FallbackScript, KerningSource, OfficeFace,
+    OfficeTables, ScriptAdvance, Slot,
 };
 use ooxml_text::script::{clusters, is_cjk, is_private_use};
 use ooxml_text::{DrawingMeasure, Faces, Style};
@@ -38,6 +38,8 @@ pub struct TableMeasurer {
     pub kerning: KerningSource,
     /// The tables a document's faces give, ahead of the Office tables (`None`: none).
     pub tables: Option<FaceTables>,
+    /// The Office tables, the font bundle's.
+    pub office: Arc<OfficeTables>,
     /// How a family no table is found for is measured.
     pub missing_face: MissingFace,
     /// How a family name that names a cut of its own is measured.
@@ -50,12 +52,14 @@ pub struct TableMeasurer {
 }
 
 impl TableMeasurer {
-    /// The measure for an application's kern pairs, from the Office tables alone; a family
-    /// with no table measured by [`MissingFace::Heuristic`].
-    pub const fn new(kerning: KerningSource) -> Self {
+    /// The measure for an application's kern pairs, from the Office tables `office` alone; a
+    /// family with no table measured by [`MissingFace::Heuristic`].
+    #[must_use]
+    pub fn new(kerning: KerningSource, office: Arc<OfficeTables>) -> Self {
         TableMeasurer {
             kerning,
             tables: None,
+            office,
             missing_face: MissingFace::Heuristic,
             named_cuts: NamedCuts::Peeled,
             bold_without_cut: BoldWithoutCut::Legacy,
@@ -64,11 +68,13 @@ impl TableMeasurer {
     }
 
     /// The measure an application's `rules` give: their kern pairs and how they measure a
-    /// family with no table, from the Office tables alone.
-    pub const fn for_rules(rules: &DrawingRules) -> Self {
+    /// family with no table, from the Office tables `office` alone.
+    #[must_use]
+    pub fn for_rules(rules: &DrawingRules, office: Arc<OfficeTables>) -> Self {
         TableMeasurer {
             kerning: rules.kerning,
             tables: None,
+            office,
             missing_face: rules.missing_face,
             named_cuts: rules.named_cuts,
             bold_without_cut: rules.bold_without_cut,
@@ -95,7 +101,7 @@ impl TableMeasurer {
         let family = family?;
         self.table(family).or_else(|| match self.missing_face {
             MissingFace::Heuristic => None,
-            MissingFace::StandIn(stand_in) => office_own_face(family).or_else(|| self.table(stand_in)),
+            MissingFace::StandIn(stand_in) => self.office.own_face(family).or_else(|| self.table(stand_in)),
         })
     }
 
@@ -106,11 +112,11 @@ impl TableMeasurer {
             return Some(found);
         }
         if self.named_cuts == NamedCuts::Own {
-            if let Some(cut) = office_cut(family) {
+            if let Some(cut) = self.office.cut(family) {
                 return Some(cut);
             }
         }
-        office_metrics_for(family)
+        self.office.metrics_for(family)
     }
 }
 
@@ -384,6 +390,7 @@ impl DrawingMeasure for TableMeasurer {
 mod tests {
     use super::*;
     use crate::rules::{POWERPOINT, WORD};
+    use ooxml_fonts::testing::repo_office_tables;
 
     fn em(measure: &TableMeasurer, text: &str, faces: Faces<'_>) -> f64 {
         measure.width(text, 1.0 / PX_PER_PT, Style::REGULAR, faces)
@@ -397,7 +404,7 @@ mod tests {
     /// Carlito's default width); Word's DrawingML text keeps no fallback.
     #[test]
     fn powerpoint_measures_a_missing_character_in_the_face_it_falls_back_to() {
-        let powerpoint = TableMeasurer::for_rules(&POWERPOINT);
+        let powerpoint = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
         let calibri = Faces {
             latin: Some("Calibri"),
             ..Faces::default()
@@ -424,7 +431,10 @@ mod tests {
             (1411.0 + 1534.0 + 1137.0) / 3.0 / 2048.0
         );
         assert_eq!(em(&without, "жщЯ", calibri), 934.0 / 2048.0);
-        assert_eq!(TableMeasurer::for_rules(&WORD).glyph_fallback, None);
+        assert_eq!(
+            TableMeasurer::for_rules(&WORD, repo_office_tables()).glyph_fallback,
+            None
+        );
     }
 
     /// `powerpoint/observations/windows/emoji-probe.json` (fallback-follows-windows-2026-12-03):
@@ -433,7 +443,7 @@ mod tests {
     /// face without Cyrillic in Aptos.
     #[test]
     fn powerpoint_measures_emoji_and_the_windows_faces_as_windows_draws_them() {
-        let powerpoint = TableMeasurer::for_rules(&POWERPOINT);
+        let powerpoint = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
         // one cluster's width, ems
         let em =
             |measure: &TableMeasurer, text: &str, faces| measure.width(text, 1.0 / PX_PER_PT, Style::REGULAR, faces);
@@ -457,7 +467,7 @@ mod tests {
     /// and the run's other characters in its Latin face.
     #[test]
     fn a_private_use_character_is_measured_in_the_symbol_face() {
-        let powerpoint = TableMeasurer::for_rules(&POWERPOINT);
+        let powerpoint = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
         let face = |latin, symbol| Faces {
             latin: Some(latin),
             symbol,
@@ -480,7 +490,7 @@ mod tests {
     fn italic_is_measured_as_its_weight_until_the_tables_have_italic_rows() {
         let text = "Wavy kites, jolly owls & 2,816 fizzy yaks.";
         for rules in [&POWERPOINT, &WORD] {
-            let measure = TableMeasurer::for_rules(rules);
+            let measure = TableMeasurer::for_rules(rules, repo_office_tables());
             for family in ["Calibri", "Cambria", "Lato", "Open Sans", "No Such Face"] {
                 let faces = Faces {
                     latin: Some(family),

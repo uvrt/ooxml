@@ -5,7 +5,7 @@
 //! resolver to resolve as it resolves a cached one; and the faces a diagram's text is
 //! measured in ([`diagram_faces`]).
 //!
-//! Text is measured with Office's measured tables (`TableMeasurer::for_rules(&POWERPOINT)`),
+//! Text is measured with Office's measured tables (`TableMeasurer::for_rules(&POWERPOINT, office)`),
 //! never with the faces a machine or a deck has, so every caller resolves the same model.
 //!
 //! Must not: replace a cached drawing (PowerPoint's own layout keeps winning), draw a layout
@@ -20,14 +20,13 @@ use ooxml_drawingml::read::colour::colour_node;
 use ooxml_drawingml::read::theme::{FontCollection, EAST_ASIAN_SCRIPTS};
 use ooxml_drawingml::read::tree::Compatibility;
 use ooxml_drawingml::tree::Frame;
+use ooxml_fonts::OfficeTables;
 use ooxml_opc::Package;
 use ooxml_render::{TableMeasurer, POWERPOINT};
 use ooxml_text::Faces;
 use ooxml_xml::view::{attr, child, elements, local};
 use ooxml_xml::{Element, Tree};
-
-/// The measure a made drawing's text is fitted with.
-const MEASURE: TableMeasurer = TableMeasurer::for_rules(&POWERPOINT);
+use std::sync::Arc;
 
 /// The theme font script a language's text takes its East Asian or complex-script face from.
 fn script_of(lang: &str) -> Option<&'static str> {
@@ -87,9 +86,9 @@ pub(crate) fn made_drawing(
     owner: &str,
     frame: &Frame,
     size: (f64, f64),
-    minor: Option<&FontCollection>,
-    theme: Option<&str>,
+    (minor, theme): (Option<&FontCollection>, Option<&str>),
     colours: &ColourContext,
+    office: &Arc<OfficeTables>,
 ) -> Option<CachedDrawing> {
     let ids = frame.diagram.as_ref()?;
     let data_part = CachedDrawing::data_part(package, owner, frame.fallback.as_deref())?;
@@ -105,8 +104,10 @@ pub(crate) fn made_drawing(
         return None;
     }
     let [latin, east_asian, complex] = minor.map(|m| diagram_faces(m, model.root())).unwrap_or_default();
+    // the measure a made drawing's text is fitted with
+    let measure = TableMeasurer::for_rules(&POWERPOINT, Arc::clone(office));
     let measuring = Measuring {
-        measure: &MEASURE,
+        measure: &measure,
         faces: Faces {
             latin: latin.as_deref(),
             east_asian: east_asian.as_deref(),

@@ -15,5 +15,12 @@ read-fonts.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
 
+[features]
+# The repository's font bundle opened for tests, harnesses and fuzz targets (`testing`).
+testing = []
+
+[dev-dependencies]
+ooxml-fonts = { path = ".", features = ["testing"] }
+
 [lints]
 workspace = true

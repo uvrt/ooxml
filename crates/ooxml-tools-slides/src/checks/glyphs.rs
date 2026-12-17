@@ -23,7 +23,8 @@ use super::text_facts::{cells, flattened};
 use crate::read::sheet::Sheet;
 use crate::text::symbol::{alias_of, as_unicode};
 use ooxml_base::pyfmt::repr_str;
-use ooxml_fonts::symbols::{has_symbol_code, symbol_face};
+use ooxml_fonts::symbols::symbol_face;
+use ooxml_fonts::OfficeTables;
 use ooxml_slides::{Deck, SlideEntry};
 use ooxml_slides_layout::resolve::{Kind, ResolvedSlide};
 use ooxml_slides_layout::resolve_slide;
@@ -31,6 +32,7 @@ use ooxml_slides_layout::text::{ResolvedBody, ResolvedRun};
 use ooxml_text::script::is_private_use;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// At most this many `missing_glyphs` entries a reply lists; the rest are counted.
 pub(crate) const MISSING_GLYPHS_LISTED: usize = 10;
@@ -95,7 +97,11 @@ impl MissingGlyph {
 
 /// The slide's characters PowerPoint has no glyph for, by shape or cell in the slide's
 /// order, then by first occurrence; `ids` the slide's shapes' addresses by index path.
-pub(crate) fn missing_glyphs(slide: &ResolvedSlide, ids: &HashMap<Vec<usize>, String>) -> Vec<MissingGlyph> {
+pub(crate) fn missing_glyphs(
+    slide: &ResolvedSlide,
+    office: &Arc<OfficeTables>,
+    ids: &HashMap<Vec<usize>, String>,
+) -> Vec<MissingGlyph> {
     let mut out = Vec::new();
     for element in flattened(slide) {
         let Some(id) = ids.get(&element.path) else {
@@ -104,12 +110,12 @@ pub(crate) fn missing_glyphs(slide: &ResolvedSlide, ids: &HashMap<Vec<usize>, St
         match &element.kind {
             Kind::Shape(look) => {
                 if let Some(body) = &look.text {
-                    body_glyphs(id, body, &mut out);
+                    body_glyphs(id, office, body, &mut out);
                 }
             }
             Kind::Table(look) => {
                 for (at, body) in cells(id, look) {
-                    body_glyphs(&at, body, &mut out);
+                    body_glyphs(&at, office, body, &mut out);
                 }
             }
             _ => {}
@@ -120,8 +126,8 @@ pub(crate) fn missing_glyphs(slide: &ResolvedSlide, ids: &HashMap<Vec<usize>, St
 
 /// [`missing_glyphs`] of slide `entry` of `deck`, its shapes addressed as `check` addresses
 /// them; none where it cannot be resolved.
-pub(crate) fn slide_missing_glyphs(deck: &Deck, entry: &SlideEntry) -> Vec<MissingGlyph> {
-    let (Ok(Some(slide)), Ok(sheet)) = (resolve_slide(deck, entry), Sheet::of(deck, &entry.part)) else {
+pub(crate) fn slide_missing_glyphs(deck: &Deck, office: &Arc<OfficeTables>, entry: &SlideEntry) -> Vec<MissingGlyph> {
+    let (Ok(Some(slide)), Ok(sheet)) = (resolve_slide(deck, office, entry), Sheet::of(deck, &entry.part)) else {
         return Vec::new();
     };
     let ids: HashMap<Vec<usize>, String> = sheet
@@ -129,7 +135,7 @@ pub(crate) fn slide_missing_glyphs(deck: &Deck, entry: &SlideEntry) -> Vec<Missi
         .into_iter()
         .filter_map(|s| Some((s.path.clone(), format!("{}.{}", entry.id, s.local?))))
         .collect();
-    missing_glyphs(&slide, &ids)
+    missing_glyphs(&slide, office, &ids)
 }
 
 /// `ppt_render`'s warnings for `missing`: at most [`MISSING_GLYPHS_LISTED`], then how many more.
@@ -148,7 +154,7 @@ pub(crate) fn warnings(missing: &[MissingGlyph]) -> Vec<String> {
     out
 }
 
-fn body_glyphs(at: &str, body: &ResolvedBody, out: &mut Vec<MissingGlyph>) {
+fn body_glyphs(at: &str, office: &Arc<OfficeTables>, body: &ResolvedBody, out: &mut Vec<MissingGlyph>) {
     for run in body.paragraphs.iter().flat_map(|p| &p.runs) {
         let p = &run.properties;
         let symbol = p.font_family_sym.as_deref().filter(|f| !f.is_empty());
@@ -158,7 +164,7 @@ fn body_glyphs(at: &str, body: &ResolvedBody, out: &mut Vec<MissingGlyph>) {
                 (None, Some(face)) => (face, "latin"),
                 (None, None) => continue,
             };
-            if has_symbol_code(face, ch) != Some(false) {
+            if office.has_symbol_code(face, ch) != Some(false) {
                 continue;
             }
             match out.iter_mut().find(|m| m.at == at && m.ch == ch && m.face == face) {
@@ -231,7 +237,11 @@ impl LatinSymbols {
 
 /// The slide's runs typed in a symbol face without `a:sym`, by shape or cell in the slide's
 /// order, then by face; `ids` the slide's shapes' addresses by index path.
-pub(crate) fn latin_symbols(slide: &ResolvedSlide, ids: &HashMap<Vec<usize>, String>) -> Vec<LatinSymbols> {
+pub(crate) fn latin_symbols(
+    slide: &ResolvedSlide,
+    office: &Arc<OfficeTables>,
+    ids: &HashMap<Vec<usize>, String>,
+) -> Vec<LatinSymbols> {
     let mut out = Vec::new();
     for element in flattened(slide) {
         let Some(id) = ids.get(&element.path) else {
@@ -240,12 +250,12 @@ pub(crate) fn latin_symbols(slide: &ResolvedSlide, ids: &HashMap<Vec<usize>, Str
         match &element.kind {
             Kind::Shape(look) => {
                 if let Some(body) = &look.text {
-                    body_latin_symbols(id, body, &mut out);
+                    body_latin_symbols(id, office, body, &mut out);
                 }
             }
             Kind::Table(look) => {
                 for (at, body) in cells(id, look) {
-                    body_latin_symbols(&at, body, &mut out);
+                    body_latin_symbols(&at, office, body, &mut out);
                 }
             }
             _ => {}
@@ -257,7 +267,7 @@ pub(crate) fn latin_symbols(slide: &ResolvedSlide, ids: &HashMap<Vec<usize>, Str
 /// The symbol face `run` draws its symbol codes in from its Latin face alone, and those
 /// codes (each once; one `missing_glyphs` lists left out); `None` where it names `a:sym`,
 /// its Latin face is no symbol face, or it has no such code.
-fn typed_symbols(run: &ResolvedRun) -> Option<(&str, Vec<char>)> {
+fn typed_symbols<'r>(run: &'r ResolvedRun, office: &OfficeTables) -> Option<(&'r str, Vec<char>)> {
     let p = &run.properties;
     if p.font_family_sym.as_deref().is_some_and(|f| !f.is_empty()) || run.field_type.is_some() {
         return None;
@@ -268,14 +278,14 @@ fn typed_symbols(run: &ResolvedRun) -> Option<(&str, Vec<char>)> {
         let Some(alias) = alias_of(ch) else {
             continue;
         };
-        if has_symbol_code(face, alias) != Some(false) && !chars.contains(&ch) {
+        if office.has_symbol_code(face, alias) != Some(false) && !chars.contains(&ch) {
             chars.push(ch);
         }
     }
     (!chars.is_empty()).then_some((face, chars))
 }
 
-fn body_latin_symbols(at: &str, body: &ResolvedBody, out: &mut Vec<LatinSymbols>) {
+fn body_latin_symbols(at: &str, office: &Arc<OfficeTables>, body: &ResolvedBody, out: &mut Vec<LatinSymbols>) {
     let first = out.len();
     // runs with text that are no symbols typed so: where there are none, a face's fix is the
     // whole shape or cell
@@ -288,7 +298,7 @@ fn body_latin_symbols(at: &str, body: &ResolvedBody, out: &mut Vec<LatinSymbols>
             .iter()
             .filter(|run| !(run.field_type.is_none() && run.text == "\n"));
         for (r, run) in runs.enumerate() {
-            let Some((face, chars)) = typed_symbols(run) else {
+            let Some((face, chars)) = typed_symbols(run, office) else {
                 other_text |= !run.text.trim().is_empty();
                 continue;
             };

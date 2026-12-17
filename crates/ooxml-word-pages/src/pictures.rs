@@ -15,6 +15,7 @@
 //! Must not: decode, scale or re-encode a picture.
 
 use ooxml_derive::{CacheBudget, Memo, Weigh};
+use ooxml_fonts::OfficeTables;
 use ooxml_opc::{Package, PartIdentity};
 use ooxml_word_layout::paint::svg::Pictures;
 use ooxml_word_model::parts::rel_type_is;
@@ -50,13 +51,19 @@ impl PictureMemo {
         PictureMemo(Mutex::new(Memo::new(budget)))
     }
 
-    /// The drawing of the metafile `part` (whose bytes `bytes` reads), made where not kept.
-    fn drawn(&self, part: &PartIdentity, bytes: impl FnOnce() -> Option<Arc<[u8]>>) -> Option<Drawn> {
+    /// The drawing of the metafile `part` (whose bytes `bytes` reads), made where not kept
+    /// (its text measured with `office`).
+    fn drawn(
+        &self,
+        part: &PartIdentity,
+        bytes: impl FnOnce() -> Option<Arc<[u8]>>,
+        office: &Arc<OfficeTables>,
+    ) -> Option<Drawn> {
         let held = self.0.lock().unwrap_or_else(PoisonError::into_inner).get(part);
         if held.is_some() {
             return held;
         }
-        let made = Drawn(draw(&bytes()?));
+        let made = Drawn(draw(&bytes()?, office));
         self.0
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -71,9 +78,9 @@ impl std::fmt::Debug for PictureMemo {
     }
 }
 
-/// A metafile's bytes drawn as SVG, where it draws anything.
-fn draw(bytes: &[u8]) -> Option<Arc<[u8]>> {
-    let drawing = ooxml_metafile::draw(bytes, &ooxml_metafile::Options::default())?;
+/// A metafile's bytes drawn as SVG, where it draws anything, its text measured with `office`.
+fn draw(bytes: &[u8], office: &Arc<OfficeTables>) -> Option<Arc<[u8]>> {
+    let drawing = ooxml_metafile::draw(bytes, &ooxml_metafile::Options::new(Arc::clone(office)))?;
     (drawing.drawn > 0).then(|| Arc::from(drawing.svg()))
 }
 
@@ -84,12 +91,15 @@ pub struct PackagePictures {
     main: String,
     /// Where its metafiles' drawings are kept (`None`: each drawn when read).
     drawn: Option<Arc<PictureMemo>>,
+    /// The Office tables its metafiles' text is measured with.
+    office: Arc<OfficeTables>,
 }
 
 impl PackagePictures {
-    /// The pictures of `package`; `None` where it has no main document part. The main
-    /// part and the story parts it relates to are left out (the module's notes).
-    pub fn new(package: &Package) -> Option<PackagePictures> {
+    /// The pictures of `package`, its metafiles' text measured with `office`; `None` where it
+    /// has no main document part. The main part and the story parts it relates to are left out
+    /// (the module's notes).
+    pub fn new(package: &Package, office: Arc<OfficeTables>) -> Option<PackagePictures> {
         let main = package
             .relationships("")
             .ok()?
@@ -116,6 +126,7 @@ impl PackagePictures {
             package: kept,
             main,
             drawn: None,
+            office,
         })
     }
 
@@ -135,6 +146,11 @@ impl PackagePictures {
     pub fn main_part(&self) -> &str {
         &self.main
     }
+
+    /// The Office tables its drawings' text is measured with.
+    pub fn office(&self) -> &Arc<OfficeTables> {
+        &self.office
+    }
 }
 
 impl Pictures for PackagePictures {
@@ -148,8 +164,8 @@ impl Pictures for PackagePictures {
             return Some((mime, read()?));
         }
         let svg = match (&self.drawn, self.package.part(&target)) {
-            (Some(memo), Some(part)) => memo.drawn(&part.identity(), read)?.0,
-            _ => draw(&read()?),
+            (Some(memo), Some(part)) => memo.drawn(&part.identity(), read, &self.office)?.0,
+            _ => draw(&read()?, &self.office),
         };
         match svg {
             Some(svg) => Some(("image/svg+xml".to_owned(), svg)),
@@ -162,6 +178,7 @@ impl Pictures for PackagePictures {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
     use super::*;
+    use ooxml_fonts::testing::repo_office_tables;
     use ooxml_zip::{Method, NewEntry, Writer};
 
     /// An EMF: a red solid brush selected, a rectangle, the end (ooxml-metafile's players test).
@@ -223,8 +240,10 @@ mod tests {
     fn a_metafile_is_drawn_once_for_every_version_sharing_its_part_as_drawn_each_time() {
         let first = package();
         let memo = Arc::new(PictureMemo::new(Arc::new(Unlimited)));
-        let plain = PackagePictures::new(&first).unwrap();
-        let kept = PackagePictures::new(&first).unwrap().with_memo(Arc::clone(&memo));
+        let plain = PackagePictures::new(&first, repo_office_tables()).unwrap();
+        let kept = PackagePictures::new(&first, repo_office_tables())
+            .unwrap()
+            .with_memo(Arc::clone(&memo));
         for id in ["rId1", "rId2", "rId3", "rId9"] {
             assert_eq!(kept.picture(id, None), plain.picture(id, None), "{id}");
         }
@@ -234,10 +253,14 @@ mod tests {
         assert_eq!(kept.picture("rId3", None).unwrap().0, "image/x-emf");
         // a later version sharing the part takes the very drawing; one whose part is new draws it
         let later = first.with_bytes("word/media/b.png", Arc::from(&b"\x89PNG"[..]));
-        let again = PackagePictures::new(&later).unwrap().with_memo(Arc::clone(&memo));
+        let again = PackagePictures::new(&later, repo_office_tables())
+            .unwrap()
+            .with_memo(Arc::clone(&memo));
         assert!(Arc::ptr_eq(&again.picture("rId1", None).unwrap().1, &svg));
         let other = first.with_bytes("word/media/a.emf", Arc::from(hex(EMF)));
-        let drawn = PackagePictures::new(&other).unwrap().with_memo(memo);
+        let drawn = PackagePictures::new(&other, repo_office_tables())
+            .unwrap()
+            .with_memo(memo);
         let (_, made) = drawn.picture("rId1", None).unwrap();
         assert!(!Arc::ptr_eq(&made, &svg));
         assert_eq!(made, svg);

@@ -4,7 +4,8 @@
 //! Owns: the one sfnt reader ([`Face`], on read-fonts), Office's measured face data (the
 //! recorded symbol faces and what a symbol face's codes stand for in Unicode ([`symbols`]),
 //! the substitution table, PowerPoint's measured tables ([`office`]), each measured face's
-//! cap-height ratio ([`cap_ratio`])), the `font-family` stack a drawing names a face with
+//! cap-height ratio) -- read through the one handle every measure is handed
+//! ([`OfficeTables`], made from the font bundle) -- the `font-family` stack a drawing names a face with
 //! ([`css`]), Word's and PowerPoint's font lookup orders as data ([`lookup`]), Word's substitution grades
 //! ([`WordFonts`], [`Grade`]), embedded faces -- Word's obfuscated ones and PowerPoint's EOT
 //! containers ([`eot`], [`mtx`]) -- the measure table built at run time from a face or from
@@ -53,10 +54,12 @@ pub mod slowfs;
 pub mod store;
 pub mod substitutes;
 pub mod symbols;
+mod tables;
+#[cfg(feature = "testing")]
+pub mod testing;
 pub mod word;
 
 pub use bundle::{bundle_pin, BundleError, BundlePin, FontBundle, PinnedFile};
-pub use cap::cap_ratio;
 pub use catalogue::{Catalogue, FaceLoc, Folder, FontScan, Location, WORD_PREFER_BUNDLE};
 pub use css::{font_family_names, font_family_value, FontMapping};
 pub use drawing::{DrawingFonts, DrawingIndex, DrawingName};
@@ -72,13 +75,11 @@ pub use lookup::{layered_tables, EmbeddedWhen, FaceSource, SourceTables, POWERPO
 pub use machine::{FolderWalks, Machine, Platform, WordPlaces, FONT_DIRS_ENV, WORD_FONTS};
 pub use measured::{face_fs_type, metrics_from_faces, metrics_from_faces_at, recorded_symbol_metrics};
 pub use mtx::{decode_mtx, MtxError};
-pub use office::{
-    english_family, office_cut, office_face, office_metrics_for, office_own_face, own_metrics, table_advance,
-    CharPairs, KernTable, KerningSource, OfficeFace,
-};
+pub use office::{english_family, table_advance, CharPairs, KernTable, KerningSource, OfficeFace};
 pub use recorded::{recorded_face, RecordedFace};
 pub use relabel::relabel;
 pub use sfnt::{face_offsets, Decorations, Face, FaceMetrics};
 pub use store::{FileStamp, FontFile, FontStore};
 pub use substitutes::{FaceClass, FontTable, FontTableEntry, SubstitutionKind};
+pub use tables::OfficeTables;
 pub use word::{GlyphAdvance, Grade, LayoutFace, Resolution, Substitution, WordFontOptions, WordFonts};

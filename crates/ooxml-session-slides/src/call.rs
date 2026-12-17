@@ -48,6 +48,8 @@ pub struct SlidesCall<'a> {
     pub others: ooxml_tools_slides::DeckOthers<'a>,
     /// What draws the deck's slides, where the host has a raster.
     pub drawing: Option<&'a dyn ooxml_tools_slides::DeckDrawing>,
+    /// The Office tables the deck's text is measured with (the font bundle's).
+    pub office: &'a std::sync::Arc<ooxml_fonts::OfficeTables>,
 }
 
 impl FormatCall for SlidesCall<'_> {
@@ -78,6 +80,7 @@ impl FormatCall for SlidesCall<'_> {
             opened: self.opened,
             others: self.others,
             drawing: self.drawing,
+            office: self.office,
         };
         match run {
             Run::Read(read) => match read(&call, self.cancel) {

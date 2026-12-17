@@ -23,6 +23,7 @@ use crate::checks::smallest_drawn;
 use crate::read::read_slides::{targets, Target};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::Cancel;
+use ooxml_fonts::OfficeTables;
 use ooxml_slides::{Deck, Sheet, SlideEntry, Template, EMU_PER_POINT};
 use ooxml_slides_layout::fields::Clock;
 use ooxml_slides_layout::{resolve_slide, resolve_template, ResolvedSlide};
@@ -111,13 +112,13 @@ impl View<'_> {
     }
 
     /// The width it is drawn at (see [`smallest_width`]).
-    fn width(&self, deck: &Deck, page_pt: f64, explicit: Option<u32>) -> u32 {
+    fn width(&self, (deck, office): (&Deck, &Arc<OfficeTables>), page_pt: f64, explicit: Option<u32>) -> u32 {
         let resolved = match (explicit, self) {
             (Some(_), _) => None,
-            (None, View::Slide(_, entry)) => resolve_slide(deck, entry).ok().flatten(),
-            (None, View::Template(t)) => resolve_template(deck, t).ok().flatten().map(|r| r.view),
+            (None, View::Slide(_, entry)) => resolve_slide(deck, office, entry).ok().flatten(),
+            (None, View::Template(t)) => resolve_template(deck, office, t).ok().flatten().map(|r| r.view),
         };
-        smallest_width(resolved.as_ref(), page_pt, explicit)
+        smallest_width(office, resolved.as_ref(), page_pt, explicit)
     }
 }
 
@@ -188,7 +189,7 @@ pub fn render(args: &Render, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result
     let (mut cached, mut fresh) = (Vec::new(), Vec::new());
     for view in &views {
         crate::check::stopped(cancel, "render")?;
-        let width = view.width(deck, page_pt, explicit);
+        let width = view.width((deck, call.office), page_pt, explicit);
         let drawn = draw(call, drawing, view, width, (&mut done.warnings, &mut fresh))?;
         if drawn.cached {
             cached.push(view.listed());
@@ -203,7 +204,11 @@ pub fn render(args: &Render, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result
     let glyphs: Vec<_> = views
         .iter()
         .filter_map(|v| match v {
-            View::Slide(_, entry) => Some(crate::checks::glyphs::slide_missing_glyphs(call.deck, entry)),
+            View::Slide(_, entry) => Some(crate::checks::glyphs::slide_missing_glyphs(
+                call.deck,
+                call.office,
+                entry,
+            )),
             View::Template(_) => None,
         })
         .flatten()
@@ -226,8 +231,8 @@ fn missing_faces(call: &DeckCall<'_>, views: &[View<'_>]) -> Vec<String> {
     let mut missing = Vec::new();
     for view in views {
         let resolved = match view {
-            View::Slide(_, entry) => resolve_slide(deck, entry).ok().flatten(),
-            View::Template(t) => resolve_template(deck, t).ok().flatten().map(|r| r.view),
+            View::Slide(_, entry) => resolve_slide(deck, call.office, entry).ok().flatten(),
+            View::Template(t) => resolve_template(deck, call.office, t).ok().flatten().map(|r| r.view),
         };
         if let Some(resolved) = resolved {
             crate::read::faces::missing_in(&resolved.elements, &drawing, &mut missing);
@@ -357,12 +362,12 @@ fn with_facts(
 }
 
 /// The width a view is drawn at: its smallest drawn text's in `resolved` (the face's
-/// cap-height ratio, else Calibri's), or `explicit` held to the ceiling.
-fn smallest_width(resolved: Option<&ResolvedSlide>, page_pt: f64, explicit: Option<u32>) -> u32 {
+/// cap-height ratio in `office`, else Calibri's), or `explicit` held to the ceiling.
+fn smallest_width(office: &OfficeTables, resolved: Option<&ResolvedSlide>, page_pt: f64, explicit: Option<u32>) -> u32 {
     let smallest = resolved.and_then(smallest_drawn).map(|(size, face)| {
         let ratio = face
             .as_deref()
-            .and_then(ooxml_fonts::cap_ratio)
+            .and_then(|face| office.cap_ratio(face))
             .unwrap_or(ooxml_render::width::FALLBACK_CAP_RATIO);
         (size, ratio)
     });

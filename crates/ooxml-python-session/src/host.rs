@@ -15,7 +15,7 @@ use crate::locale::{data_locale_of, locale_of};
 use crate::pages::PyPageSetup;
 use crate::version::PyVersion;
 use ooxml_base::context::Timestamp;
-use ooxml_fonts::{BundleError, FontBundle};
+use ooxml_fonts::{BundleError, FontBundle, OfficeTables};
 use ooxml_host::{CallAs, DeckFontCache, DeckFontDirs, Host, HostBuilder, HostSession, HostSettings, Opening};
 use ooxml_session::blobs::LimitError;
 use ooxml_session::numbers::NumberRules;
@@ -86,8 +86,9 @@ fn object_of(text: Option<&str>, what: &str) -> PyResult<Map<String, Value>> {
 }
 
 /// The deck format with the application's minimum text size (`deck_min_text_size`, JSON
-/// text); its assets and fonts are set by [`HostBuilder::build`].
-fn deck_format(min_text_size: Option<&str>) -> PyResult<SlidesFormat> {
+/// text), its text measured with `office`; its assets and fonts are set by
+/// [`HostBuilder::build`].
+fn deck_format(min_text_size: Option<&str>, office: &Arc<OfficeTables>) -> PyResult<SlidesFormat> {
     let min_text_size = match min_text_size {
         Some(text) => {
             ooxml_tools_slides::text_minimums(&json_of(text, "deck_min_text_size")?).map_err(PyValueError::new_err)?
@@ -96,7 +97,7 @@ fn deck_format(min_text_size: Option<&str>) -> PyResult<SlidesFormat> {
     };
     Ok(SlidesFormat {
         min_text_size,
-        ..SlidesFormat::default()
+        ..SlidesFormat::new(Arc::clone(office))
     })
 }
 
@@ -138,6 +139,23 @@ fn font_bundle(py: Python<'_>) -> PyResult<FontBundle> {
     opened.clone().map_err(|e| PyValueError::new_err(e.to_string()))
 }
 
+/// The Office tables of the font bundle ([`font_bundle`]), made once per process: what every
+/// host and every [`crate::fonts::PyWordFonts`] measures with after a document's own faces
+/// and the application's folders.
+///
+/// # Errors
+/// As [`font_bundle`].
+pub(crate) fn office_tables(py: Python<'_>) -> PyResult<Arc<OfficeTables>> {
+    static MADE: OnceLock<Arc<OfficeTables>> = OnceLock::new();
+    if let Some(made) = MADE.get() {
+        return Ok(Arc::clone(made));
+    }
+    let bundle = font_bundle(py)?;
+    Ok(Arc::clone(MADE.get_or_init(|| {
+        Arc::new(OfficeTables::new(bundle, Arc::new(DiskFonts)))
+    })))
+}
+
 /// The module's deck font cache: every host of the process (one per toolbox and set of
 /// session font folders) asks it, so hosts with the same folders share one reading of them,
 /// within [`ooxml_host::DECK_FONT_CACHE_BYTES`].
@@ -155,15 +173,19 @@ fn kinds_of(names: &[String]) -> Vec<DocKind> {
 }
 
 /// The workbook format with the application's settings of it (`workbook`, JSON text:
-/// `format(grouping=..., local_dates=..., tables=...)`'s), checked for their form.
-fn workbook_format(settings: Option<&str>) -> PyResult<SheetsFormat> {
+/// `format(grouping=..., local_dates=..., tables=...)`'s), checked for their form; its column
+/// widths measured with `office`.
+fn workbook_format(settings: Option<&str>, office: &Arc<OfficeTables>) -> PyResult<SheetsFormat> {
     let config = match settings {
         Some(text) => {
             ooxml_tools_sheets::config::format_config(&json_of(text, "workbook")?).map_err(|e| config_error(&e))?
         }
         None => ooxml_tools_sheets::config::FormatConfig::default(),
     };
-    Ok(SheetsFormat { config })
+    Ok(SheetsFormat {
+        config,
+        office: Arc::clone(office),
+    })
 }
 
 /// A workbook configuration refused, as Python raises it: a `ValueError` whose arguments are
@@ -311,10 +333,11 @@ impl PyHost {
             as_given: !typography,
             ..WordFormat::default()
         };
+        let office = office_tables(py)?;
         let mut made = HostBuilder::new(host)
             .word(word)
-            .deck(deck_format(deck_min_text_size)?)
-            .workbook(workbook_format(workbook)?)
+            .deck(deck_format(deck_min_text_size, &office)?)
+            .workbook(workbook_format(workbook, &office)?)
             .deck_fonts(
                 DeckFontDirs {
                     own: deck_font_dirs.unwrap_or_default(),

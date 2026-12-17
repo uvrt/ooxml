@@ -14,6 +14,7 @@
 use crate::slides_model::{models_below, same, walk, Known};
 use ooxml_drawingml::layout::stacked::Stacked;
 use ooxml_drawingml::layout::{Column, Dy, LineContent, TextLayout};
+use ooxml_fonts::testing::{repo_office, repo_office_tables};
 use ooxml_render::{TableMeasurer, POWERPOINT};
 use ooxml_slides::Deck;
 use ooxml_slides_layout::fields::Clock;
@@ -31,14 +32,18 @@ pub const CLOCK: Clock = Clock {
     second: 0,
 };
 
-/// The measure the frozen reference was run with, before a deck's faces.
-pub const MEASURE: TableMeasurer = TableMeasurer::for_rules(&POWERPOINT);
+/// The measure the frozen reference was run with, before a deck's faces: the Office tables
+/// of this checkout's font bundle.
+#[must_use]
+pub fn measure() -> TableMeasurer {
+    TableMeasurer::for_rules(&POWERPOINT, repo_office_tables())
+}
 
 /// The measure the frozen reference lays `deck` out with: its embedded faces, then the
 /// recorded symbol tables, in PowerPoint's order (the host's faces not in use, no folders
 /// named: `host_fonts=False`).
 pub fn deck_measure(deck: &Deck) -> TableMeasurer {
-    ooxml_slides_layout::faces::deck_measure(deck, None)
+    ooxml_slides_layout::faces::deck_measure(deck, repo_office(), None)
 }
 
 fn layer_name(layer: Layer) -> &'static str {
@@ -160,10 +165,10 @@ pub fn deck_json(deck: &Deck) -> Result<J, ooxml_slides::SlidesError> {
 pub fn deck_json_with(deck: &Deck, measure: &TableMeasurer) -> Result<J, ooxml_slides::SlidesError> {
     let mut slides = Vec::new();
     for entry in deck.slides() {
-        let Some(slide) = resolve_slide(deck, entry)? else {
+        let Some(slide) = resolve_slide(deck, repo_office(), entry)? else {
             continue;
         };
-        let fitting = Fitting::new(deck, entry, CLOCK, measure);
+        let fitting = Fitting::new(deck, entry, CLOCK, measure, repo_office());
         let (fits, tables) = fit_bodies_and_tables(&fitting, &slide);
         let mut bodies = Map::new();
         for fit in fits {

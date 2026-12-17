@@ -28,13 +28,14 @@ use crate::like_shapes::top_shapes;
 use crate::place::slide_at;
 use crate::read::read_slides::number;
 use engine::{following_json, Follow};
+use ooxml_fonts::OfficeTables;
 use ooxml_slides::copies_of::{find_copies, Candidate, Found, NearWhy, NothingTells};
 use ooxml_slides::{Deck, SlideEntry};
 use ooxml_tools::Done;
 use ooxml_tools::{IntOrStr, Refusal, ToolError, ToolResult, WayOut};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 /// `ppt_follow_sample`.
 #[must_use]
@@ -125,6 +126,7 @@ fn settled<'d>(args: &FollowSample, call: &DeckCall<'d>) -> Result<Settled<'d>, 
         deck: sample_deck,
         entry: slide_of(sample_deck, &args.sample, "sample", &mut warnings)?,
         here: named.is_none(),
+        office: call.office,
     };
     let named = copies(call.deck, args.copies.as_deref(), &sample, &mut warnings)?;
     let (copies, found) = match named {
@@ -154,6 +156,8 @@ pub struct Sample<'d> {
     pub entry: &'d SlideEntry,
     /// Whether the sample is in the copies' deck.
     pub here: bool,
+    /// The Office tables the decks' shapes are resolved with (the font bundle's).
+    pub office: &'d Arc<OfficeTables>,
 }
 
 impl Sample<'_> {
@@ -254,7 +258,7 @@ fn copies<'d>(
 /// [`NothingTells`] for a sample of placeholders only; a slide that cannot be read is
 /// passed over.
 pub fn find(sample: &Sample<'_>, deck: &Deck) -> Result<Found, NothingTells> {
-    let shapes = top_shapes(sample.deck, &sample.entry.part).unwrap_or_default();
+    let shapes = top_shapes(sample.deck, sample.office, &sample.entry.part).unwrap_or_default();
     let layouts = SameLayout::new(sample.deck, sample.entry, sample.here, deck);
     let slides: Vec<(u32, bool, Vec<_>)> = deck
         .slides()
@@ -264,7 +268,7 @@ pub fn find(sample: &Sample<'_>, deck: &Deck) -> Result<Found, NothingTells> {
             (
                 entry.id,
                 layouts.of(entry),
-                top_shapes(deck, &entry.part).unwrap_or_default(),
+                top_shapes(deck, sample.office, &entry.part).unwrap_or_default(),
             )
         })
         .collect();

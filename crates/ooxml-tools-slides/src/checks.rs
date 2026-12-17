@@ -17,7 +17,7 @@ use crate::read::sheet::Sheet;
 use crate::slide_refs::{missing_slides, LISTED_NUMBERS, MISSING_SLIDES_NOTE};
 use ooxml_base::pyfmt::fixed6_trimmed;
 use ooxml_base::pyfmt::round2;
-use ooxml_fonts::FolderTables;
+use ooxml_fonts::{FolderTables, OfficeTables};
 use ooxml_render::TableMeasurer;
 use ooxml_slides::{Deck, SlideEntry, EMU_PER_POINT};
 use ooxml_slides_layout::checks::lines::LaidLines;
@@ -152,17 +152,20 @@ pub struct Measuring<'a> {
     /// The deck's text bodies laid out, kept across its versions by its session with its
     /// faces (`None`: each laid out every time, a deck no session holds).
     pub layouts: Option<&'a LayoutMemo>,
+    /// The Office tables (the font bundle's).
+    pub office: &'a Arc<OfficeTables>,
 }
 
 impl<'a> Measuring<'a> {
-    /// At `clock`, with no font folder.
+    /// At `clock`, with no font folder, the Office tables `office`'s.
     #[must_use]
-    pub fn at(clock: Clock) -> Measuring<'static> {
+    pub fn at(clock: Clock, office: &'a Arc<OfficeTables>) -> Measuring<'a> {
         Measuring {
             clock,
             folders: None,
             faces: None,
             layouts: None,
+            office,
         }
     }
 
@@ -173,18 +176,18 @@ impl<'a> Measuring<'a> {
         let folders = self.folders.map(|folders| (folders, slide));
         match (self.faces, self.layouts) {
             (Some(faces), Some(_)) => {
-                let (measure, key) = deck_measure_keyed(deck, faces, folders);
+                let (measure, key) = deck_measure_keyed(deck, faces, self.office, folders);
                 SlideMeasure {
                     measure,
                     key: Some(Arc::new(key)),
                 }
             }
             (Some(faces), None) => SlideMeasure {
-                measure: deck_measure_kept(deck, faces, folders),
+                measure: deck_measure_kept(deck, faces, self.office, folders),
                 key: None,
             },
             (None, _) => SlideMeasure {
-                measure: deck_measure(deck, folders),
+                measure: deck_measure(deck, self.office, folders),
                 key: None,
             },
         }
@@ -197,7 +200,7 @@ impl<'a> Measuring<'a> {
     where
         'a: 'f,
     {
-        let fitting = Fitting::new(deck, entry, self.clock, &measure.measure);
+        let fitting = Fitting::new(deck, entry, self.clock, &measure.measure, self.office);
         match (self.layouts, &measure.key) {
             (Some(memo), Some(key)) => fitting.keeping(KeptLayouts { memo, measure: key }),
             _ => fitting,
@@ -267,8 +270,8 @@ impl Wanted {
 }
 
 fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measured> {
-    let slide = resolve_slide(deck, entry).ok()??;
-    let context = SheetContext::new(deck, &entry.part).ok()??;
+    let slide = resolve_slide(deck, asked.measuring.office, entry).ok()??;
+    let context = SheetContext::new(deck, asked.measuring.office, &entry.part).ok()??;
     let measure = asked.measuring.measure(deck, &slide);
     let fitting = asked.measuring.fitting(deck, entry, &measure);
     let (width, height) = deck.size();
@@ -298,7 +301,7 @@ fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measure
         .filter_map(|(_, address, chart)| charts::title_font_fix(address, chart))
         .collect();
     let overrides = size_overrides(&slide, &ids);
-    let glyphs = glyphs::missing_glyphs(&slide, &ids);
+    let glyphs = glyphs::missing_glyphs(&slide, asked.measuring.office, &ids);
     // the shapes touched on this slide (a paragraph's or a run's address names its shape)
     let on_slide: Vec<String> = asked
         .touched
@@ -306,7 +309,7 @@ fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measure
         .filter(|a| slide_id_of(a) == Some(entry.id))
         .map(|a| a.split('/').next().unwrap_or_default().to_owned())
         .collect();
-    let mut latin = glyphs::latin_symbols(&slide, &ids);
+    let mut latin = glyphs::latin_symbols(&slide, asked.measuring.office, &ids);
     if !asked.touched.is_empty() {
         latin.retain(|l| on_slide.iter().any(|s| l.at.split('/').next() == Some(s.as_str())));
     }
@@ -360,8 +363,8 @@ pub(crate) fn measured_slide<T>(
     measuring: Measuring<'_>,
     measure: impl FnOnce(&Fitting<'_>, &ResolvedSlide, &SheetContext<'_>) -> T,
 ) -> Option<T> {
-    let slide = resolve_slide(deck, entry).ok()??;
-    let context = SheetContext::new(deck, &entry.part).ok()??;
+    let slide = resolve_slide(deck, measuring.office, entry).ok()??;
+    let context = SheetContext::new(deck, measuring.office, &entry.part).ok()??;
     let fonts = measuring.measure(deck, &slide);
     let fitting = measuring.fitting(deck, entry, &fonts);
     Some(measure(&fitting, &slide, &context))
@@ -407,7 +410,7 @@ pub fn slide_table_text_heights(
     entry: &SlideEntry,
     measuring: Measuring<'_>,
 ) -> Vec<(Vec<usize>, Vec<i64>)> {
-    let Some(slide) = resolve_slide(deck, entry).ok().flatten() else {
+    let Some(slide) = resolve_slide(deck, measuring.office, entry).ok().flatten() else {
         return Vec::new();
     };
     let fonts = measuring.measure(deck, &slide);
@@ -448,8 +451,8 @@ fn measured_shape<T>(
                 .is_some_and(|local| format!("{}.{local}", entry.id) == wanted)
         })?
         .path;
-    let slide = resolve_slide(deck, entry).ok()??;
-    let context = SheetContext::new(deck, &entry.part).ok()??;
+    let slide = resolve_slide(deck, measuring.office, entry).ok()??;
+    let context = SheetContext::new(deck, measuring.office, &entry.part).ok()??;
     let fonts = measuring.measure(deck, &slide);
     let fitting = measuring.fitting(deck, entry, &fonts);
     measure(&fitting, &slide, &context, &path)

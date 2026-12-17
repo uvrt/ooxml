@@ -8,15 +8,18 @@
 
 use crate::measure::TableMeasurer;
 use crate::rules::DrawingRules;
-use ooxml_fonts::FontMapping;
+use ooxml_fonts::{FontMapping, OfficeTables};
 use ooxml_scene::markup::Element;
 use ooxml_text::DrawingMeasure;
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 /// One painting pass.
 pub struct Painter<'m> {
     /// The text measure.
     pub measurer: &'m dyn DrawingMeasure,
+    /// The Office tables (the font bundle's): which faces a drawing slants or emboldens.
+    pub office: Arc<OfficeTables>,
     /// Which faces are drawn with which.
     pub font_mapping: FontMapping,
     /// The last-resort East Asian face.
@@ -49,10 +52,11 @@ pub struct Painter<'m> {
 }
 
 impl<'m> Painter<'m> {
-    /// A pass under `rules`, measuring with `measurer`.
-    pub fn new(rules: DrawingRules, measurer: &'m dyn DrawingMeasure) -> Painter<'m> {
+    /// A pass under `rules`, measuring with `measurer`, the Office tables `office`'s.
+    pub fn new(rules: DrawingRules, measurer: &'m dyn DrawingMeasure, office: Arc<OfficeTables>) -> Painter<'m> {
         Painter {
             measurer,
+            office,
             font_mapping: FontMapping::office_default(),
             jpan_fallback_font: None,
             mapped_symbol_faces: BTreeSet::new(),
@@ -103,7 +107,8 @@ impl<'m> Painter<'m> {
     }
 }
 
-/// The measure a pass under `rules` uses when its caller brings none.
-pub fn table_measurer(rules: &DrawingRules) -> TableMeasurer {
-    TableMeasurer::for_rules(rules)
+/// The measure a pass under `rules` uses when its caller brings none, from the Office tables
+/// `office`.
+pub fn table_measurer(rules: &DrawingRules, office: Arc<OfficeTables>) -> TableMeasurer {
+    TableMeasurer::for_rules(rules, office)
 }

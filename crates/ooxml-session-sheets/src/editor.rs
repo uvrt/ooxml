@@ -8,6 +8,7 @@
 //! Must not: work an edit out, or outlive the call.
 
 use crate::book::Book;
+use ooxml_fonts::OfficeTables;
 use ooxml_session::edit_seam::{commit_call, CallCommit, CommitRefused};
 use ooxml_session::PartChange;
 use ooxml_sheets::cells::ReadSettings;
@@ -23,6 +24,7 @@ const WHERE: &str = "session-sheets:editor";
 pub(crate) struct CallEditor<'a> {
     pub(crate) commit: CallCommit<'a, Book>,
     pub(crate) settings: &'a ReadSettings,
+    pub(crate) office: &'a OfficeTables,
 }
 
 impl BookEditor for CallEditor<'_> {
@@ -30,6 +32,7 @@ impl BookEditor for CallEditor<'_> {
         let command = Commit {
             edit,
             settings: self.settings,
+            office: self.office,
         };
         let (out, changed) = commit_call(self.commit, &command)?;
         Ok(Edited { out, changed })
@@ -40,6 +43,7 @@ impl BookEditor for CallEditor<'_> {
 struct Commit<'e> {
     edit: &'e dyn BookEdit,
     settings: &'e ReadSettings,
+    office: &'e OfficeTables,
 }
 
 impl Command<Book> for Commit<'_> {
@@ -62,6 +66,7 @@ impl Command<Book> for Commit<'_> {
             settings: self.settings,
             package: book.package(),
             version: tx.base().number(),
+            office: self.office,
         };
         let prepared = self.edit.prepare(&head).map_err(CommitRefused::Tool)?;
         for part in prepared.reads {
