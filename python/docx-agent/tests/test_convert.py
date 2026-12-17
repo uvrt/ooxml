@@ -1,0 +1,405 @@
+"""``docx_agent.convert``: a Word document's body read as Markdown where the package lies
+(round 67, P6).  Every document is made up here, with ``zipfile``."""
+
+from __future__ import annotations
+
+import io
+import os
+import struct
+import subprocess
+import sys
+import threading
+import zipfile
+
+import pytest
+
+from docx_agent.convert import (
+    EncryptedDocumentError,
+    Media,
+    NotAWordPackageError,
+    PackageLimitError,
+    Picture,
+    open_docx,
+)
+
+W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+WP = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+A = "http://schemas.openxmlformats.org/drawingml/2006/main"
+PIC = "http://schemas.openxmlformats.org/drawingml/2006/picture"
+O = "urn:schemas-microsoft-com:office:office"
+V = "urn:schemas-microsoft-com:vml"
+IMAGE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"
+OLE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/oleObject"
+
+
+def png(width: int, height: int) -> bytes:
+    """A PNG's signature and header: what a media description reads."""
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + ihdr + b"\0\0\0\0" + b"\0" * 64
+
+
+def paragraph(text: str, style: str | None = None) -> str:
+    props = f'<w:pPr><w:pStyle w:val="{style}"/></w:pPr>' if style else ""
+    return f"<w:p>{props}<w:r><w:t xml:space=\"preserve\">{text}</w:t></w:r></w:p>"
+
+
+def picture(rid: str, ordinal: int, alt: str, name: str) -> str:
+    return (
+        f'<w:p><w:r><w:drawing><wp:inline><wp:extent cx="952500" cy="476250"/>'
+        f'<wp:docPr id="{ordinal}" name="{name}" descr="{alt}"/>'
+        f'<a:graphic><a:graphicData uri="{PIC}"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="{name}"/>'
+        f'<pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="{rid}"/></pic:blipFill>'
+        f"<pic:spPr/></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"
+    )
+
+
+def embedded_object(rid: str, prog_id: str) -> str:
+    return (
+        f'<w:p><w:r><w:object><v:shape id="s1" style="width:60pt;height:40pt"/>'
+        f'<o:OLEObject Type="Embed" ProgID="{prog_id}" ShapeID="s1" r:id="{rid}"/></w:object></w:r></w:p>'
+    )
+
+
+def docx(body: str, *, rels: str = "", media: dict[str, bytes] | None = None,
+         extra: dict[str, bytes] | None = None, method: int = zipfile.ZIP_DEFLATED) -> bytes:
+    """A made-up Word package: ``body`` (WordprocessingML blocks) in its main part."""
+    document = (
+        f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        f'<w:document xmlns:w="{W}" xmlns:r="{R}" xmlns:wp="{WP}" xmlns:a="{A}" xmlns:pic="{PIC}" '
+        f'xmlns:o="{O}" xmlns:v="{V}"><w:body>{body}<w:sectPr/></w:body></w:document>'
+    )
+    types = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Default Extension="png" ContentType="image/png"/>'
+        '<Default Extension="bin" ContentType="application/vnd.openxmlformats-officedocument.oleObject"/>'
+        '<Override PartName="/word/document.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+        "</Types>"
+    )
+    package_rels = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/'
+        'officeDocument" Target="word/document.xml"/></Relationships>'
+    )
+    document_rels = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{rels}</Relationships>'
+    )
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", method) as z:
+        z.writestr("[Content_Types].xml", types)
+        z.writestr("_rels/.rels", package_rels)
+        z.writestr("word/document.xml", document)
+        z.writestr("word/_rels/document.xml.rels", document_rels)
+        for name, data in (media or {}).items():
+            z.writestr(name, data)
+        for name, data in (extra or {}).items():
+            z.writestr(name, data)
+    return out.getvalue()
+
+
+def rel(rid: str, kind: str, target: str, external: bool = False) -> str:
+    mode = ' TargetMode="External"' if external else ""
+    return f'<Relationship Id="{rid}" Type="{kind}" Target="{target}"{mode}/>'
+
+
+TEXT = "".join(paragraph(f"Paragraph {k} of the made-up report, with *stars* and ü.") for k in range(1, 41))
+PLAIN = docx(TEXT)
+RICH = docx(
+    paragraph("Quarterly notes")
+    + picture("rIdImg1", 1, "A blue square", "Picture 1")
+    + paragraph("Between the pictures.")
+    + picture("rIdImg2", 2, "", "Picture 2")
+    + picture("rIdExt", 3, "Far away", "Picture 3")
+    + embedded_object("rIdOle", "Excel.Sheet.12"),
+    rels=rel("rIdImg1", IMAGE, "media/image1.png")
+    + rel("rIdImg2", IMAGE, "media/image2.png")
+    + rel("rIdExt", IMAGE, "https://example.invalid/far.png", external=True)
+    + rel("rIdOle", OLE, "embeddings/oleObject1.bin"),
+    media={"word/media/image1.png": png(120, 80), "word/media/image2.png": png(16, 9)},
+    extra={"word/embeddings/oleObject1.bin": b"made-up object"},
+)
+
+
+def read_all(source, **kwargs) -> str:
+    with open_docx(source, **kwargs) as doc:
+        return "".join(doc.markdown())
+
+
+@pytest.fixture(scope="module")
+def plain_text() -> str:
+    return read_all(PLAIN)
+
+
+def test_the_body_reads_as_markdown(plain_text):
+    assert plain_text.startswith("Paragraph 1 of the made-up report, with \\*stars\\* and ü.")
+    assert "Paragraph 40 of the made-up report" in plain_text
+    assert plain_text.count("Paragraph ") == 40
+
+
+def test_every_kind_of_source_reads_the_same(tmp_path, plain_text):
+    path = tmp_path / "report.docx"
+    path.write_bytes(PLAIN)
+    assert read_all(str(path)) == plain_text
+    assert read_all(path) == plain_text
+    assert read_all(bytearray(PLAIN)) == plain_text
+    assert read_all(memoryview(PLAIN)) == plain_text
+    assert read_all(io.BytesIO(PLAIN)) == plain_text
+    with path.open("rb") as f:
+        f.seek(7)
+        assert read_all(f) == plain_text
+        # read through a descriptor of its own: the caller's position is left as it is
+        assert f.tell() == 7
+    with path.open("rb", buffering=0) as f:
+        assert read_all(f) == plain_text
+
+
+def test_a_text_file_object_is_refused(tmp_path):
+    path = tmp_path / "report.docx"
+    path.write_bytes(PLAIN)
+    with path.open("r", encoding="latin-1") as f, pytest.raises(TypeError, match="mode 'rb'"):
+        read_all(f)
+    with pytest.raises(TypeError, match="a path, bytes or a binary file object"):
+        read_all(42)
+
+
+@pytest.mark.parametrize("size", [1, 7, 100, 65536])
+def test_chunks_are_bounded_and_join_to_the_same_text(size, plain_text):
+    with open_docx(PLAIN) as doc:
+        chunks = list(doc.markdown(size))
+    assert "".join(chunks) == plain_text
+    assert all(1 <= len(c) <= size for c in chunks)
+    assert all(len(c) == size for c in chunks[:-1])
+
+
+def test_a_chunk_size_below_one_is_refused():
+    with open_docx(PLAIN) as doc, pytest.raises(ValueError, match="at least 1"):
+        doc.markdown(0)
+
+
+def test_write_markdown_to_a_text_or_binary_sink(plain_text):
+    with open_docx(PLAIN) as doc:
+        text = io.StringIO()
+        assert doc.write_markdown(text, chunk_chars=10) == len(plain_text)
+        binary = io.BytesIO()
+        doc.write_markdown(binary)
+    assert text.getvalue() == plain_text
+    assert binary.getvalue() == plain_text.encode("utf-8")
+
+
+def test_pictures_and_embedded_objects_are_recorded_where_their_markers_are():
+    with open_docx(RICH) as doc:
+        text = "".join(doc.markdown(5))
+        pictures, embedded = doc.pictures(), doc.embedded()
+    assert '![A blue square](word/media/image1.png "Picture 1")' in text
+    assert "[Embedded object: Excel.Sheet.12](word/embeddings/oleObject1.bin)" in text
+    assert [p.ordinal for p in pictures] == [1, 2, 3]
+    first = pictures[0]
+    assert isinstance(first, Picture)
+    assert (first.target, first.rel_id, first.source_part) == ("word/media/image1.png", "rIdImg1", "word/document.xml")
+    assert (first.alt, first.title, first.size_emu, first.size_px) == (
+        "A blue square", "Picture 1", (952500, 476250), (100, 50))
+    for p in pictures:
+        assert text[p.offset:].startswith("![")
+    assert pictures[2].external and pictures[2].target == "https://example.invalid/far.png"
+    [ole] = embedded
+    assert (ole.prog_id, ole.target, ole.rel_id, ole.external) == (
+        "Excel.Sheet.12", "word/embeddings/oleObject1.bin", "rIdOle", False)
+    assert text[ole.offset:].startswith("[Embedded object: ")
+
+
+def test_records_before_the_markdown_is_read_come_from_a_pass_of_their_own():
+    with open_docx(RICH) as doc:
+        early = doc.pictures(), doc.embedded()
+        "".join(doc.markdown())
+        assert (doc.pictures(), doc.embedded()) == early
+
+
+def test_media_describes_the_pictures_without_decoding_them():
+    with open_docx(RICH) as doc:
+        media = doc.media()
+    by_target = {m.target: m for m in media}
+    one = by_target["word/media/image1.png"]
+    assert isinstance(one, Media)
+    assert (one.part, one.content_type, one.format, one.pixels, one.external) == (
+        "word/media/image1.png", "image/png", "png", (120, 80), False)
+    assert one.size == len(png(120, 80)) and one.compressed_size > 0
+    assert by_target["word/media/image2.png"].pixels == (16, 9)
+    far = by_target["https://example.invalid/far.png"]
+    assert far.external and far.part is None and far.size is None
+
+
+def test_open_part_reads_a_part_as_it_is_inflated():
+    with open_docx(RICH) as doc:
+        assert "word/embeddings/oleObject1.bin" in doc.part_names()
+        with doc.open_part("word/embeddings/oleObject1.bin") as f:
+            assert f.size == len(b"made-up object")
+            assert f.read(4) == b"made"
+            assert f.read() == b"-up object"
+            assert f.read() == b""
+        with doc.open_part("word/media/image1.png") as f:
+            assert f.read() == png(120, 80)
+        with pytest.raises(KeyError, match="part_names"):
+            doc.open_part("word/media/nothing.png")
+
+
+def test_a_closed_document_says_so():
+    with open_docx(PLAIN) as doc:
+        pass
+    with pytest.raises(ValueError, match="closed"):
+        doc.markdown()
+
+
+def compound(names: list[str]) -> bytes:
+    """A made-up compound file: 512-byte sectors, the FAT in sector 0, the directory in
+    sector 1 holding ``names``."""
+    end, free = 0xFFFFFFFE, 0xFFFFFFFF
+    header = bytearray(512)
+    header[:8] = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+    header[0x1E:0x20] = struct.pack("<H", 9)
+    header[0x2C:0x30] = struct.pack("<I", 1)
+    header[0x30:0x34] = struct.pack("<I", 1)
+    header[0x44:0x48] = struct.pack("<I", end)
+    for k in range(109):
+        header[0x4C + 4 * k:0x50 + 4 * k] = struct.pack("<I", 0 if k == 0 else free)
+    fat = bytearray(512)
+    for k in range(128):
+        fat[4 * k:4 * k + 4] = struct.pack("<I", {0: 0xFFFFFFFD, 1: end}.get(k, free))
+    directory = bytearray(512)
+    for i, name in enumerate(["Root Entry", *names][:4]):
+        units = name.encode("utf-16-le")
+        entry = bytearray(128)
+        entry[: len(units)] = units
+        entry[0x40:0x42] = struct.pack("<H", len(units) + 2)
+        entry[0x42] = 5 if i == 0 else 2
+        directory[i * 128:(i + 1) * 128] = entry
+    return bytes(header + fat + directory)
+
+
+def test_refusals_are_typed():
+    with pytest.raises(EncryptedDocumentError, match="password"):
+        read_all(compound(["EncryptionInfo", "EncryptedPackage"]))
+    with pytest.raises(NotAWordPackageError, match="legacy binary"):
+        read_all(compound(["WordDocument", "1Table"]))
+    with pytest.raises(NotAWordPackageError, match="not a ZIP"):
+        read_all(b"not a package at all")
+    no_types = io.BytesIO()
+    with zipfile.ZipFile(no_types, "w") as z:
+        z.writestr("word/document.xml", "<w:document/>")
+    with pytest.raises(NotAWordPackageError, match=r"\[Content_Types\].xml"):
+        read_all(no_types.getvalue())
+    # an OPC package whose main part is a workbook's
+    workbook = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(PLAIN)) as source, zipfile.ZipFile(workbook, "w") as target:
+        for name in source.namelist():
+            data = source.read(name)
+            if name == "[Content_Types].xml":
+                data = data.replace(b"wordprocessingml.document.main+xml", b"spreadsheetml.sheet.main+xml")
+            target.writestr(name, data)
+    workbook = workbook.getvalue()
+    with pytest.raises(NotAWordPackageError, match="not a Word document"):
+        read_all(workbook)
+
+
+def test_limits_are_settings_by_name_and_their_refusal_names_one():
+    with pytest.raises(PackageLimitError) as refused:
+        read_all(PLAIN, limits={"max_entries": 2})
+    assert refused.value.limit == "max_entries" and refused.value.value == 2
+    with pytest.raises(PackageLimitError) as refused:
+        read_all(PLAIN, limits={"max_depth": 2})
+    assert refused.value.limit == "max_depth"
+    with pytest.raises(ValueError, match='no setting "max_size"; the settings are max_entries'):
+        read_all(PLAIN, limits={"max_size": 1})
+    with pytest.raises(TypeError, match="mapping"):
+        read_all(PLAIN, limits=[("max_entries", 2)])
+    # raised far past the defaults: nothing caps the package beyond them
+    assert read_all(PLAIN, limits={"max_total_size": 64 << 30}) == read_all(PLAIN)
+
+
+def test_comments_are_not_read_yet():
+    with pytest.raises(ValueError, match="comments are not read by the stream yet"):
+        read_all(PLAIN, comments=True)
+
+
+CHILD = r"""
+import resource, sys
+from docx_agent.convert import open_docx
+def peak():
+    rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return rss if sys.platform == "darwin" else rss * 1024
+with open_docx(sys.argv[1]) as doc:
+    before, total = peak(), 0
+    with doc.open_part("word/embeddings/big.bin") as f:
+        while chunk := f.read(1 << 20):
+            total += len(chunk)
+    print(total, peak() - before)
+"""
+
+
+def test_a_large_part_is_read_with_flat_memory(tmp_path):
+    block = os.urandom(1 << 12)
+    big = block * (100 * 256)  # 100 MiB, deflated to a fraction of it
+    path = tmp_path / "big.docx"
+    path.write_bytes(docx(TEXT, extra={"word/embeddings/big.bin": big}))
+    del big
+    done = subprocess.run([sys.executable, "-c", CHILD, str(path)], capture_output=True, text=True, timeout=600)
+    assert done.returncode == 0, done.stderr
+    total, growth = map(int, done.stdout.split())
+    assert total == 100 << 20
+    assert growth < 32 << 20, f"peak memory grew {growth / 2**20:.1f} MiB reading a 100 MiB part"
+
+
+def test_threads_converting_at_once_read_what_one_thread_reads(tmp_path):
+    """Eight threads, one process, each its own documents and one shared: the same text and
+    records as one thread reads.  On the free-threaded build (3.15t, the nightly
+    freethreading.yml leg) they run in parallel; elsewhere the GIL takes turns."""
+    path = tmp_path / "rich.docx"
+    path.write_bytes(RICH)
+    sources = [PLAIN, RICH, path]
+    expected = [read_all(s) for s in sources]
+    with open_docx(RICH) as shared_doc:
+        shared_pictures = shared_doc.pictures()
+        failures: list[str] = []
+        start = threading.Barrier(8)
+
+        def work(k: int) -> None:
+            start.wait()
+            for round_ in range(5):
+                for i, source in enumerate(sources):
+                    with open_docx(source) as doc:
+                        text = "".join(doc.markdown(97 + k))
+                    if text != expected[i]:
+                        failures.append(f"thread {k} round {round_} source {i}")
+                if shared_doc.pictures() != shared_pictures:
+                    failures.append(f"thread {k}: shared records")
+
+        threads = [threading.Thread(target=work, args=(k,)) for k in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+    assert failures == []
+
+
+def test_one_iterator_shared_by_threads_hands_each_chunk_once(plain_text):
+    with open_docx(PLAIN) as doc:
+        chunks = doc.markdown(3)
+        got: list[list[str]] = [[] for _ in range(4)]
+
+        def take(k: int) -> None:
+            for chunk in chunks:
+                got[k].append(chunk)
+
+        threads = [threading.Thread(target=take, args=(k,)) for k in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+    assert sum(len(g) for g in got) == -(-len(plain_text) // 3)
+    assert sorted(c for g in got for c in g) == sorted(plain_text[i:i + 3] for i in range(0, len(plain_text), 3))
+

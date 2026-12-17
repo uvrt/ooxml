@@ -1,5 +1,5 @@
 """On the free-threaded build (3.15t: R2 caveat 4, design phase 3 section 7.5), the facade
-(``ooxml_edit.tools.Toolbox``) and docx-agent's tools import with the GIL off: nothing they load
+(``ooxml_edit.tools.Toolbox``) and docx-agent's tools and converter import with the GIL off: nothing they load
 turns it back on.  A fresh interpreter, so that nothing the suite imported first decides it."""
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ import sysconfig
 
 import pytest
 
-IMPORTS = ("import sys; from ooxml_edit.tools import Toolbox; import docx_agent.tools; "
+IMPORTS = ("import sys; from ooxml_edit.tools import Toolbox; import docx_agent.tools; import docx_agent.convert; "
            "sys.exit('the GIL is enabled' if sys._is_gil_enabled() else 0)")
 
 

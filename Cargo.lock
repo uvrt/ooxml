@@ -1080,6 +1080,7 @@ dependencies = [
  "ooxml-fonts",
  "ooxml-host",
  "ooxml-numfmt",
+ "ooxml-opc",
  "ooxml-raster",
  "ooxml-session",
  "ooxml-session-sheets",

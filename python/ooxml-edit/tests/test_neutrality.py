@@ -48,7 +48,7 @@ FORBIDDEN = (
 #: (format-neutral, standard library only, and never importing ooxml-edit).
 ALLOWED_THIRD_PARTY = {"ooxml_common"}
 #: The modules that reach the Rust core (``ooxml_core``, internal: Phase 3 E2), and only they.
-CORE_MODULES = {"chunks", "hosted"}
+CORE_MODULES = {"chunks", "hosted", "streams"}
 
 
 def _modules() -> list[Path]:
@@ -158,7 +158,7 @@ def test_importing_the_tools_loads_no_format():
 def test_importing_the_core_never_imports_the_tools_subpackage():
     code = (
         "import sys\n"
-        "import ooxml_edit, ooxml_edit.chunks, ooxml_edit.errors\n"
+        "import ooxml_edit, ooxml_edit.chunks, ooxml_edit.errors, ooxml_edit.streams\n"
         "loaded = sorted(m for m in sys.modules if m.startswith('ooxml_edit.tools'))\n"
         "assert not loaded, loaded\n"
     )
