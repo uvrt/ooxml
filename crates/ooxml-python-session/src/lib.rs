@@ -104,6 +104,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<chunks::PyChunkDelta>()?;
     m.add_class::<convert::PyWordStream>()?;
     m.add_class::<convert::PyMarkdownChunks>()?;
+    m.add_class::<convert::PyDescriptionRequest>()?;
     m.add_class::<convert::PyPartReader>()?;
     m.add(
         "EncryptedDocumentError",

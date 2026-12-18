@@ -975,6 +975,7 @@ name = "ooxml-markdown"
 version = "0.1.0"
 dependencies = [
  "ooxml-base",
+ "ooxml-xml",
 ]
 
 [[package]]
@@ -1565,6 +1566,7 @@ dependencies = [
  "ooxml-colour",
  "ooxml-derive",
  "ooxml-drawingml",
+ "ooxml-markdown",
  "ooxml-opc",
  "ooxml-provenance",
  "ooxml-xml",

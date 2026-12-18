@@ -13,7 +13,9 @@
 //! - [`runs`]: ooxml-edit's small Markdown subset, runs of text with their marks line by
 //!   line, read (markdown-it's rules, [`Dialect::Runs`]) and written back;
 //! - [`styled`]: one paragraph's text with inline emphasis and named character-style
-//!   spans, as docx-agent's `markdown/styled.py` reads `word_set_text`'s text.
+//!   spans, as docx-agent's `markdown/styled.py` reads `word_set_text`'s text;
+//! - [`supply`]: a supplied description of a picture or an embedded object framed into a
+//!   reading's Markdown (the one Markdown-out rule here).
 //!
 //! Must not: know Word or any document model, hold state between calls, or panic on any
 //! input (it is fuzzed).
@@ -31,6 +33,7 @@ mod punycode;
 mod punct;
 pub mod runs;
 pub mod styled;
+pub mod supply;
 mod token;
 mod url;
 

@@ -21,3 +21,4 @@ mod stream;
 mod stream_bench;
 mod stream_diff;
 mod stream_doc;
+mod stream_supply;
