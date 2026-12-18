@@ -216,10 +216,8 @@ fn read(
     let filled = filler.filled();
     let (next, areas) = (page.next, page.areas);
     let stop = filled.stop.or(next.map(|n| At::row(at.row + n)));
-    data.insert(
-        "rows".into(),
-        Value::Array(filled.shown.iter().cloned().map(Value::Array).collect()),
-    );
+    // The rows' place in the page, their cells moved in once the cut no longer reads them.
+    data.insert("rows".into(), Value::Null);
     if !filled.cleaned.is_empty() {
         data.insert("cleaned".into(), counted(&filled.cleaned));
     }
@@ -235,6 +233,10 @@ fn read(
     }
     beyond.give(&mut data);
     let shown = filled.shown.len();
+    data.insert(
+        "rows".into(),
+        Value::Array(filled.shown.into_iter().map(Value::Array).collect()),
+    );
     let mut done = Done::new(summary(
         &found.label,
         at.row + 1,

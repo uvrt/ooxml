@@ -34,7 +34,7 @@ use crate::items::{is_main, local};
 use crate::protection::Allowance;
 use crate::redact::Redaction;
 use crate::store::{
-    CellRef, FormulaKind, FormulaRef, InlineRun, Item, Kind, RowView, RUN_BOLD, RUN_ITALIC, RUN_STRIKE,
+    CellRef, FormulaKind, FormulaRef, InlineRun, Item, Kind, RowView, SheetStore, RUN_BOLD, RUN_ITALIC, RUN_STRIKE,
 };
 use crate::{Area, Cell, SheetsError, Workbook};
 use ooxml_base::pystr::{py_float, py_int, py_space};
@@ -437,6 +437,10 @@ struct Pass<'w> {
     bounds: Option<(u32, u32, u32, u32)>,
     /// Whether a cell named a shared string the table lacks.
     strings_missing: bool,
+    /// For a pass that starts at a later row than the first: the store and that row's
+    /// place. The shared formula groups of the rows before it are found when a cell names
+    /// one ([`Pass::note_master`]), as a pass from the first row would have noted them.
+    before: Option<(Arc<SheetStore>, usize)>,
 }
 
 /// Every cell `sheet` stores, typed, in the order of the file (a cell with only a style
@@ -731,6 +735,7 @@ impl<'w> Pass<'w> {
             arrays: Vec::new(),
             bounds: None,
             strings_missing: false,
+            before: None,
         })
     }
 }
@@ -810,6 +815,21 @@ impl Pass<'_> {
             let entry = (first, is_volatile(written), self.external.holds(written));
             self.shared.insert(group.to_owned(), entry);
         }
+    }
+
+    /// In a pass that starts at a later row ([`Pass::before`]): `group`'s last first cell in
+    /// the rows before it, noted as a pass from the first row notes it on the way.
+    fn note_master(&mut self, group: &str) {
+        let Some((block, k, at)) = self
+            .before
+            .as_ref()
+            .and_then(|(store, row)| store.master_before(group, *row))
+        else {
+            return;
+        };
+        let Some(view) = block.row(k) else { return };
+        let node = block.cell(at);
+        self.note_shared(node.row(view.entry), node.column(), node);
     }
 
     /// A child of the sheet's root other than `sheetData`: hidden columns, and what
@@ -1060,6 +1080,9 @@ impl Pass<'_> {
                     }
                 }
                 (_, Some(group)) => {
+                    if !self.shared.contains_key(group) {
+                        self.note_master(group);
+                    }
                     if let Some((from, volatile, external)) = self.shared.get(group) {
                         (formula.shared_from, formula.volatile, formula.external) =
                             (Some(from.clone()), *volatile, *external);

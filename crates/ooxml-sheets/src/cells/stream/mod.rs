@@ -5,9 +5,9 @@
 
 use super::{blank, hidden_by, read_area, Pass, ReadSettings, SharedGroups, SheetFacts, TypedCell};
 use crate::book::SheetEntry;
-use crate::items::local;
-use crate::store::{Item, SheetStore};
+use crate::store::Item;
 use crate::{Area, Cell, SheetsError, Workbook};
+use std::sync::Arc;
 
 /// The rows of `area` that [`read_area`] then [`super::AreaCells::filled`] give, each handed to
 /// `take` with the shared formula groups the pass has passed so far, until `take` returns
@@ -32,7 +32,7 @@ pub fn read_area_rows(
         None => None,
     };
     let store = match store {
-        Some(store) if in_order(&store, area)? => Some(store),
+        Some(store) if store.in_order(area.last.row)? => Some(store),
         _ => None,
     };
     let Some(store) = store else {
@@ -45,15 +45,27 @@ pub fn read_area_rows(
         }
         return Ok(());
     };
+    // The pass starts at the area's first row: the rows before it hold no cell of the area
+    // (they are in order), and what a pass over them would keep is taken without passing
+    // them: the root's other children before it noted, and a shared formula group a cell
+    // names found when it names it.
+    let start = store.first_numbered(area.first.row);
+    store.index_masters(start)?;
     let mut pass = Pass::new(workbook, sheet, settings)?;
+    for (_, element) in store.others().iter().take_while(|(at, _)| *at < start) {
+        pass.note(element, &mut SheetFacts::default());
+    }
+    pass.before = Some((Arc::clone(&store), start));
     let mut rows = Rows::new(sheet, area);
     let mut stopped = false;
-    store.items_from(0, true, &mut |item| match item {
+    store.items_from(start, true, &mut |item| match item {
         Item::Other(element) => {
             pass.note(element, &mut SheetFacts::default());
             true
         }
         Item::Row(view) => {
+            #[cfg(test)]
+            tests::PASSED.with(|passed| passed.set(passed.get() + 1));
             if !rows.hand_before(view.entry.number(), &pass, take) {
                 stopped = true;
                 return false;
@@ -72,40 +84,6 @@ pub fn read_area_rows(
         rows.hand_before(area.last.row.saturating_add(1), &pass, take);
     }
     Ok(())
-}
-
-/// Whether the pass [`read_area`] makes over `area` meets the rows in order: each row's
-/// number past the one before, each cell in its own row, no `cols` after the first row, up
-/// to the cell after the area's last row where that pass stops.
-fn in_order(store: &SheetStore, area: Area) -> Result<bool, SheetsError> {
-    let mut last: Option<u32> = None;
-    let mut ordered = true;
-    store.items_from(0, true, &mut |item| match item {
-        Item::Other(element) => {
-            ordered = last.is_none() || local(element) != "cols";
-            ordered
-        }
-        Item::Row(view) => {
-            let number = view.entry.number();
-            if last.is_some_and(|before| before >= number) {
-                ordered = false;
-                return false;
-            }
-            last = Some(number);
-            for node in view.cells().filter(|node| !node.off_grid()) {
-                let row = node.row(view.entry);
-                if row > area.last.row {
-                    return false;
-                }
-                if row != number {
-                    ordered = false;
-                    return false;
-                }
-            }
-            true
-        }
-    })?;
-    Ok(ordered)
 }
 
 /// The area's rows as the pass gathers them: the row being gathered, and the next to hand.
