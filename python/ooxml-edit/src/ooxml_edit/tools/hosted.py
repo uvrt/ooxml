@@ -52,7 +52,6 @@ import dataclasses
 import datetime as _dt
 import json
 import threading
-import weakref
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, Iterable, Iterator, Mapping, Sequence
@@ -89,9 +88,12 @@ def memory_held() -> dict[str, int]:
     ``memory_held``, round 70): a document's pictures decoded for drawing (as read, prepared
     and halved), the drawn backdrops pages share, the pictures' conversions, the fonts pages
     are drawn with, documents' embedded faces kept, and what sessions' documents keep against
-    their budgets (``session_caches``, ``session_memos``).  Every cache is owned by a toolbox's
-    host or a session and goes with it (:meth:`HostedSession.shutdown`,
-    :meth:`~.dispatch.Toolbox.close`), so after both every count is back where it started.
+    their budgets (``session_caches``, ``session_memos``).  The public entry to the core's
+    counts (``ooxml_core`` is internal).  Every cache is owned and goes with its owner:
+    ownership follows references -- a toolbox holds its hosts until
+    :meth:`~.dispatch.Toolbox.close`, each session holds its host until it is shut down
+    (:meth:`HostedSession.shutdown`) or dropped, and the last one out frees the host with its
+    fonts and picture cache -- so after both every count is back where it started.
     Counts of what is alive, not of the process's memory: what the allocator keeps after a
     cache lets go is not counted."""
     import ooxml_core
@@ -369,9 +371,10 @@ def _side_by_side(box: "Toolbox", name: str, arguments: Any) -> bool:
 
 
 class SessionShutDown(RuntimeError):
-    """A session used after it was shut down (:meth:`HostedSession.shutdown`, or its toolbox's
-    :meth:`~.dispatch.Toolbox.close`): its documents are closed and what it kept is let go.
-    The application's mistake: make a new session with ``toolbox.session()``."""
+    """A session used after it was shut down (:meth:`HostedSession.shutdown`: its documents are
+    closed and what it kept is let go), or a session asked of a closed toolbox
+    (:meth:`~.dispatch.Toolbox.close`).  The application's mistake: make a new session (with a
+    new toolbox, where it was closed)."""
 
 
 class _ShutDown:
@@ -401,8 +404,6 @@ class Hosting:
         self.catalogue = frozenset(self.maker.catalogue()) | (
             frozenset(data_tool_names()) if toolbox.data_dir is not None else frozenset())
         self._hosts: dict[tuple[str, Any, str], Any] = {}
-        #: The sessions made, while the application holds them: shut down with the toolbox.
-        self._sessions: "weakref.WeakSet[HostedSession]" = weakref.WeakSet()
         self._closed = False
         self._lock = threading.Lock()
 
@@ -414,8 +415,8 @@ class Hosting:
         key = (settings, font_dirs, repr(locale))
         with self._lock:
             if self._closed:
-                raise SessionShutDown("this toolbox was closed (Toolbox.close()): its hosts and "
-                                      "sessions are let go; make a new Toolbox")
+                raise SessionShutDown("this toolbox was closed (Toolbox.close()): it makes no "
+                                      "session any more; make a new Toolbox")
             found = self._hosts.get(key)
             if found is None:
                 found = self._hosts[key] = self.maker.make(settings, self.maker.pages(font_dirs, locale), font_dirs)
@@ -423,22 +424,16 @@ class Hosting:
 
     def session(self, **given: Any) -> "HostedSession":
         """:meth:`~.dispatch.Toolbox.session`'s session, on the host."""
-        made = HostedSession(self, self.toolbox.formats.values(), **given)
-        with self._lock:
-            self._sessions.add(made)
-        return made
+        return HostedSession(self, self.toolbox.formats.values(), **given)
 
     def close(self) -> None:
-        """Let the hosts go (:meth:`~.dispatch.Toolbox.close`): every session made shut down
-        (:meth:`HostedSession.shutdown`), so nothing keeps a host, its fonts or its picture
-        cache alive; a later session refused.  Closing again does nothing."""
+        """Let the hosts go (:meth:`~.dispatch.Toolbox.close`): the toolbox keeps none, and a
+        later session is refused.  A session made before goes on, holding its host -- its
+        fonts and picture cache -- until it is shut down (:meth:`HostedSession.shutdown`) or
+        dropped.  Closing again does nothing."""
         with self._lock:
             self._closed = True
-            sessions = list(self._sessions)
-            self._sessions = weakref.WeakSet()
             self._hosts.clear()
-        for session in sessions:
-            session.shutdown(why="Toolbox.close()")
 
     # -- routing -------------------------------------------------------------------------------
 
@@ -868,17 +863,18 @@ class HostedSession(Session):
         """Close a document; the addresses of the datasets derived from it, which stay."""
         return list(self.rust.close(self._named(doc_id)))
 
-    def shutdown(self, *, why: str = "Session.shutdown()") -> None:
+    def shutdown(self) -> None:
         """End the session (round 70): every call in flight stopped, every document closed,
         and what the session keeps -- its documents' caches, blobs, outputs, datasets, the call
         log -- let go now, not when the last reference to it goes.  The toolbox and its other
         sessions go on.  A later use of the session is refused (:class:`SessionShutDown`,
-        naming this); shutting down again does nothing.  :meth:`~.dispatch.Toolbox.close`
-        shuts down every session it made."""
+        naming this); shutting down again does nothing.  A host lives as long as its toolbox
+        is open or a session of it lives: after :meth:`~.dispatch.Toolbox.close` and this, it
+        and its caches are let go."""
         rust = self.__dict__.get("rust")
         if rust is None or isinstance(rust, _ShutDown):
             return
-        closed = _ShutDown(why)
+        closed = _ShutDown("Session.shutdown()")
         self.rust = closed
         self.data = HostDatasets(closed)
         rust.shutdown()

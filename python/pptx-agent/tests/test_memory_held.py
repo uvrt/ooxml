@@ -1,7 +1,8 @@
 """Every cache has an owner (round 70, A1): a deck opened, rendered and closed, the session
 shut down and the toolbox closed, ``memory_held()`` is back at its baseline --
 counts of what is alive, not the process's memory, so no timing or allocator enters.  A
-shut-down session and a closed toolbox refuse further use, naming what ended them."""
+shut-down session refuses further use, and a closed toolbox further sessions, each naming what
+ended it; a session made before the toolbox closed goes on until it is shut down."""
 
 from __future__ import annotations
 
@@ -59,11 +60,14 @@ def test_a_shut_down_session_and_a_closed_toolbox_refuse_with_the_way_out():
     doc = live.open(DECK.read_bytes(), DECK.name)
     assert box.dispatch(live, "describe", {"doc": doc}).ok
     box.close()
-    with pytest.raises(SessionShutDown, match=r"Toolbox\.close\(\)"):
-        live.open(DECK.read_bytes(), DECK.name)
     with pytest.raises(SessionShutDown, match=r"Toolbox\.close\(\).*new Toolbox"):
         box.session()
     box.close()                             # again: nothing to do
+    # a session made before goes on, holding its host, until it is shut down
+    assert box.dispatch(live, "describe", {"doc": doc}).ok
+    live.shutdown()
+    with pytest.raises(SessionShutDown, match=r"Session\.shutdown\(\)"):
+        live.open(DECK.read_bytes(), DECK.name)
 
 
 def test_the_picture_cache_is_a_named_limit():
