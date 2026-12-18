@@ -54,7 +54,7 @@ const LARGER: &str = "describe with a larger max_tokens (at most 60000) gives mo
 ///
 /// # Errors
 /// The workbook's parts unreadable, or a region that cannot be read.
-pub(crate) fn describe(args: &Describe, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub(crate) fn describe(args: &Describe, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
     let found = gather(call)?;
     let max_tokens = args
         .max_tokens
@@ -64,7 +64,7 @@ pub(crate) fn describe(args: &Describe, call: &BookCall<'_>, _: &dyn Cancel) -> 
     data.insert("name".into(), Value::from(call.name));
     data.extend(catalogue(&found, max_tokens));
     let mut done = Done::new(format!("Described {}", call.name));
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     Ok(done)
 }
 

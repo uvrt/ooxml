@@ -38,7 +38,7 @@ const WHERE: &str = "tools-slides:measure";
 ///
 /// # Errors
 /// The slide, or an item, refused as 0.1 refuses it.
-pub fn measure(args: &AddShape, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub fn measure(args: &AddShape, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
     // the slide first: an empty list still names a wrong one (0.1's order)
     let host = host_at(call.deck, &args.slide, "slide")?;
     if args.items.is_empty() {
@@ -59,7 +59,7 @@ pub fn measure(args: &AddShape, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<D
         args.items.len(),
         heights.join(", ")
     ));
-    done.data = Some(json!({ "measured": measured }));
+    done.data = Some(json!({ "measured": measured }).into());
     done.warnings = warnings;
     Ok(done)
 }

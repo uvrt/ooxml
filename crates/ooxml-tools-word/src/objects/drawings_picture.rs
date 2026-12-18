@@ -163,7 +163,7 @@ pub(super) fn insert_picture(
     args: &WordDrawings,
     editing: &Editing<'_>,
     list: &TryCall,
-) -> Result<ToolResult<Value>, ToolError> {
+) -> Result<ToolResult, ToolError> {
     let source = source(args, editing, list);
     Ok(
         match run_planned(editing, picture_plan(args, editing, list, &source))? {

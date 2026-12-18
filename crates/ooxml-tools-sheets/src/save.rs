@@ -54,7 +54,7 @@ fn main_type(format: &str) -> &'static str {
 /// an extension the format contradicts; `refused` for a VBA project a kind cannot carry
 /// (`vba_project`) and for a file that does not read back (`readback`, the cells listed);
 /// `internal` where the package cannot be written or read; `timeout` when `cancel` asks.
-pub fn save_document(args: &SaveDocument, call: &BookCall<'_>, cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub fn save_document(args: &SaveDocument, call: &BookCall<'_>, cancel: &dyn Cancel) -> Result<Done, ToolError> {
     let format = args.format.name();
     checked_arguments(args, format)?;
     let head = call.book;
@@ -90,7 +90,7 @@ pub fn save_document(args: &SaveDocument, call: &BookCall<'_>, cancel: &dyn Canc
         args.name,
         grouped(bytes.len())
     ));
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     done.files.push(File {
         name: args.name.clone(),
         format: format.to_owned(),

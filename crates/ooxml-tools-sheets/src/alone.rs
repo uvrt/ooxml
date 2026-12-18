@@ -22,7 +22,7 @@ pub fn without_workbook(
     arguments: &Map<String, Value>,
     datasets: Option<&dyn DatasetAccess>,
     limits: &Limits,
-) -> Option<ToolResult<Value>> {
+) -> Option<ToolResult> {
     let field = match tool {
         "xlsx_read" => "target",
         "xlsx_query" => "table",

@@ -58,9 +58,9 @@ impl From<ooxml_word_edit::LinkEdited> for Outcome {
 /// The reply of `edits`, as docx-agent's `outcome` writes it: each edit's made and
 /// removed ids, its id as changed (when it changed and was not made), its renames (a later
 /// one of the same id winning in place) and warnings, in order.
-pub(crate) fn outcome(edits: &[Outcome], summary: String, data: Option<Value>) -> ToolResult<Value> {
+pub(crate) fn outcome(edits: &[Outcome], summary: String, data: Option<Value>) -> ToolResult {
     let mut done = Done::new(summary);
-    done.data = data;
+    done.data = data.map(Into::into);
     let mut warnings: Vec<String> = Vec::new();
     for edit in edits {
         for id in &edit.created {
@@ -96,7 +96,7 @@ pub(crate) fn outcome(edits: &[Outcome], summary: String, data: Option<Value>) -
 }
 
 /// An edit's refusal as the tool's reply (one not supported yet refused as such).
-pub(crate) fn refused(error: EditError, call: TryCall) -> ToolResult<Value> {
+pub(crate) fn refused(error: EditError, call: TryCall) -> ToolResult {
     ToolResult::failed(edit_refusal(error, "", call))
 }
 
@@ -179,7 +179,7 @@ pub(crate) fn blocks_ref_as_place(name: &str, at: &str) -> ToolError {
 
 /// docx-agent's `name_blocks`: `ref` (when given) naming the blocks made -- the one
 /// block's id, or the span from the first to the last.
-pub(crate) fn name_blocks(result: &mut ToolResult<Value>, ref_name: Option<&String>, blocks: &[String]) {
+pub(crate) fn name_blocks(result: &mut ToolResult, ref_name: Option<&String>, blocks: &[String]) {
     let named = match blocks {
         [] => None,
         [one] => Some(one.clone()),

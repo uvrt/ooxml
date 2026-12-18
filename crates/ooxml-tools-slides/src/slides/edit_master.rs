@@ -24,7 +24,7 @@ const WHERE: &str = "tools-slides:edit_master";
 
 /// `ppt_edit_master`.
 #[must_use]
-pub fn edit_master(args: &EditMaster, call: &DeckCall<'_>) -> ToolResult<Value> {
+pub fn edit_master(args: &EditMaster, call: &DeckCall<'_>) -> ToolResult {
     let result = match args.action {
         EditMasterAction::SetPrompt => prompt::set_prompt(args, call),
         EditMasterAction::SetFooter => footer::set_footer(args, call),

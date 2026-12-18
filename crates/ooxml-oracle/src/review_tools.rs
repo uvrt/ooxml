@@ -86,7 +86,7 @@ pub fn tool_case(bytes: &Arc<[u8]>, case: &Value) -> Result<Value, String> {
 }
 
 /// `tool`'s handler run with `arguments` (taken as meant).
-fn run(tool: &str, arguments: &Value, editing: &Editing<'_>) -> Result<ooxml_tools::ToolResult<Value>, String> {
+fn run(tool: &str, arguments: &Value, editing: &Editing<'_>) -> Result<ooxml_tools::ToolResult, String> {
     Ok(match tool {
         "word_changes" => {
             let args = WordChanges::from_arg(arguments, "").map_err(|e| e.to_string())?;

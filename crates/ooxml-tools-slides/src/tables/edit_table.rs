@@ -53,7 +53,7 @@ use serde_json::{json, Map, Value};
 const WHERE: &str = "tools-slides:edit_table";
 
 /// `ppt_edit_table`.
-pub fn edit_table(args: &EditTable, call: &DeckCall<'_>) -> ToolResult<Value> {
+pub fn edit_table(args: &EditTable, call: &DeckCall<'_>) -> ToolResult {
     let found = match found_table(call.deck, &args.target) {
         Ok(found) => found,
         Err(error) => return ToolResult::failed(error),
@@ -102,7 +102,7 @@ pub fn edit_table(args: &EditTable, call: &DeckCall<'_>) -> ToolResult<Value> {
         .and_then(Value::as_array)
         .map(|c| c.iter().filter_map(Value::as_str).map(str::to_owned).collect())
         .unwrap_or_default();
-    done.data = edited.out.get("table").cloned();
+    done.data = edited.out.get("table").cloned().map(Into::into);
     done.warnings = edited
         .out
         .get("warnings")

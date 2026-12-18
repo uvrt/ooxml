@@ -55,7 +55,7 @@ pub struct SlidesCall<'a> {
 }
 
 impl FormatCall for SlidesCall<'_> {
-    fn run(&self, tool: &str, arguments: &Map<String, Value>, run: &dyn Any) -> ToolResult<Value> {
+    fn run(&self, tool: &str, arguments: &Map<String, Value>, run: &dyn Any) -> ToolResult {
         let Some(run) = run.downcast_ref::<Run<Slides>>() else {
             return ToolResult::failed(ToolError::internal(
                 format!("{tool} is not a deck tool"),

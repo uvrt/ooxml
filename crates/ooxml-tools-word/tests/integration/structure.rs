@@ -124,7 +124,7 @@ impl FieldLayout for TwoPages {
 }
 
 /// `tool` called with `arguments` on a fresh copy of the made-up document.
-fn call<A: ToolArgs>(arguments: Value, tool: impl Fn(&A, &Editing<'_>) -> ToolResult<Value>) -> (Value, Editor) {
+fn call<A: ToolArgs>(arguments: Value, tool: impl Fn(&A, &Editing<'_>) -> ToolResult) -> (Value, Editor) {
     call_tracking(arguments, None, tool)
 }
 
@@ -132,7 +132,7 @@ fn call<A: ToolArgs>(arguments: Value, tool: impl Fn(&A, &Editing<'_>) -> ToolRe
 fn call_tracking<A: ToolArgs>(
     arguments: Value,
     tracking: Option<&ooxml_word_edit::Tracking>,
-    tool: impl Fn(&A, &Editing<'_>) -> ToolResult<Value>,
+    tool: impl Fn(&A, &Editing<'_>) -> ToolResult,
 ) -> (Value, Editor) {
     call_on(package(), arguments, tracking, tool)
 }
@@ -142,7 +142,7 @@ fn call_on<A: ToolArgs>(
     package: Package,
     arguments: Value,
     tracking: Option<&ooxml_word_edit::Tracking>,
-    tool: impl Fn(&A, &Editing<'_>) -> ToolResult<Value>,
+    tool: impl Fn(&A, &Editing<'_>) -> ToolResult,
 ) -> (Value, Editor) {
     let editor = Editor::open(package, StoreConfig::default(), Arc::new(Still), Arc::new(Unlimited)).unwrap();
     let opened = editor.store().snapshot().doc().clone();

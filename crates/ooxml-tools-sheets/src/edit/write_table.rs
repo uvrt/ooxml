@@ -55,19 +55,19 @@ const AT_CODES: [&str; 4] = ["bad_address", "not_empty", "table_overlap", "merge
 const WHERE: &str = "tools-sheets:write_table";
 
 /// `xlsx_write_table`'s handler.
-pub fn xlsx_write_table(args: &XlsxWriteTable, call: &BookCall<'_>) -> ToolResult<Value> {
+pub fn xlsx_write_table(args: &XlsxWriteTable, call: &BookCall<'_>) -> ToolResult {
     write_table(args, call, true)
 }
 
 /// [`xlsx_write_table`], its cells planned by block or each by itself ([`Writes::by_block`]).
-pub(super) fn write_table(args: &XlsxWriteTable, call: &BookCall<'_>, by_block: bool) -> ToolResult<Value> {
+pub(super) fn write_table(args: &XlsxWriteTable, call: &BookCall<'_>, by_block: bool) -> ToolResult {
     match run(args, call, by_block) {
         Ok(result) => result,
         Err(error) => ToolResult::failed(error),
     }
 }
 
-fn run(args: &XlsxWriteTable, call: &BookCall<'_>, by_block: bool) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &XlsxWriteTable, call: &BookCall<'_>, by_block: bool) -> Result<ToolResult, ToolError> {
     let mut notes = Vec::new();
     let (rows, headers) = match args.from_.as_deref().filter(|f| !f.is_empty()) {
         Some(source) => from::dataset_rows(call, source, args, &mut notes)?,
@@ -122,7 +122,7 @@ fn run(args: &XlsxWriteTable, call: &BookCall<'_>, by_block: bool) -> Result<Too
         done.changed.push(call.doc.to_owned());
     }
     done.warnings = notes;
-    done.data = Some(edited.out);
+    done.data = Some(edited.out.into());
     Ok(ToolResult::done(done))
 }
 

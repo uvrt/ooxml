@@ -447,7 +447,7 @@ fn read_value(
 /// `style_by_value`'s writer on a deck: each value of the host's choice filled with its
 /// step's colour and its text coloured (a scale of labels: its text the step's label, kept
 /// with its value); nothing written for a preview (the reading call).
-pub fn style_by_value(_: &StyleByValue, call: &DeckCall<'_>) -> ToolResult<Value> {
+pub fn style_by_value(_: &StyleByValue, call: &DeckCall<'_>) -> ToolResult {
     let styled = match chosen(call) {
         Ok(styled) => styled,
         Err(error) => return ToolResult::failed(error),
@@ -469,7 +469,7 @@ pub fn style_by_value(_: &StyleByValue, call: &DeckCall<'_>) -> ToolResult<Value
 ///
 /// # Errors
 /// A call the host chose no steps for.
-pub fn preview(_: &StyleByValue, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub fn preview(_: &StyleByValue, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
     let styled = chosen(call)?;
     Ok(styled.reply(if styled.runs_writer() { made() } else { Map::new() }))
 }

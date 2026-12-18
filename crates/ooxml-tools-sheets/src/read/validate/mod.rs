@@ -50,7 +50,7 @@ pub(crate) fn xlsx_validate_data(
     args: &XlsxValidateData,
     call: &BookCall<'_>,
     _: &dyn Cancel,
-) -> Result<Done<Value>, ToolError> {
+) -> Result<Done, ToolError> {
     let schema = call.arguments.get("schema").cloned().unwrap_or(Value::Null);
     let mut ident = String::new();
     dumps(
@@ -72,12 +72,7 @@ pub(crate) fn xlsx_validate_data(
 }
 
 /// One page of `report` from problem `start`.
-fn page(
-    call: &BookCall<'_>,
-    report: &Report,
-    ident: &str,
-    (start, total): (usize, usize),
-) -> Result<Done<Value>, ToolError> {
+fn page(call: &BookCall<'_>, report: &Report, ident: &str, (start, total): (usize, usize)) -> Result<Done, ToolError> {
     let (chars, limit) = (call.limits.result_chars, call.limits.list_items);
     let mut data = Map::new();
     data.insert("doc".into(), Value::from(call.doc));
@@ -142,7 +137,7 @@ fn page(
         (start + 1, index, total),
         next_cursor.is_some(),
     ));
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     done.total = Some(u64::try_from(total).unwrap_or(u64::MAX));
     done.next_cursor = next_cursor;
     Ok(done)

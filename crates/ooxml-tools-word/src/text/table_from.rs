@@ -33,7 +33,7 @@ pub(super) fn table_from(
     editing: &Editing<'_>,
     rows: &SourceRows,
     retry: &TryCall,
-) -> Result<ToolResult<Value>, ToolError> {
+) -> Result<ToolResult, ToolError> {
     let locale = editing.locale.cloned().unwrap_or_default();
     let block = placed(
         rows,

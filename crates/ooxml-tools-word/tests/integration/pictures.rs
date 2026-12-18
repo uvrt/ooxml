@@ -69,7 +69,7 @@ impl Kept for Counted {
 
 /// Each of `calls` in turn on a fresh copy of the fixture, with an SVG blob `b1`, the icon
 /// catalogue where `catalogue`: the results, the package as left, and the bytes kept.
-fn calls(calls: &[Value], catalogue: bool) -> (Vec<ToolResult<Value>>, WordPackage, usize) {
+fn calls(calls: &[Value], catalogue: bool) -> (Vec<ToolResult>, WordPackage, usize) {
     let package = Package::open(Arc::from(FIXTURE), &Limits::default()).unwrap();
     let editor = Editor::open(
         package.clone(),
@@ -110,7 +110,7 @@ fn calls(calls: &[Value], catalogue: bool) -> (Vec<ToolResult<Value>>, WordPacka
     (results, head, count)
 }
 
-fn reply(result: &ToolResult<Value>) -> Value {
+fn reply(result: &ToolResult) -> Value {
     Value::Object(result.to_json())
 }
 
@@ -210,7 +210,7 @@ fn a_catalogue_asset_by_its_id() {
 /// Each Markdown text in turn through `word_insert_markdown` at the fixture's end, with the
 /// session's blobs (`b1` the SVG icon, `b2` a 3000 px wide PNG, `b3` text) and the icon
 /// catalogue: the results and the main part as left.
-fn markdown(texts: &[&str]) -> (Vec<ToolResult<Value>>, String) {
+fn markdown(texts: &[&str]) -> (Vec<ToolResult>, String) {
     let package = Package::open(Arc::from(FIXTURE), &Limits::default()).unwrap();
     let editor = Editor::open(
         package.clone(),

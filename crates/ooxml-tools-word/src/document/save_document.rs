@@ -55,11 +55,7 @@ fn renamed(args: &SaveDocument, extension: &str) -> String {
 /// # Errors
 /// docx-agent's refusals (`invalid_arguments` at the field; `refused` for macros a .docx
 /// or .dotx cannot carry); `internal` where the package cannot be read or written.
-pub fn save_document(
-    args: &SaveDocument,
-    version: &Version<'_>,
-    cancel: &dyn Cancel,
-) -> Result<Done<Value>, ToolError> {
+pub fn save_document(args: &SaveDocument, version: &Version<'_>, cancel: &dyn Cancel) -> Result<Done, ToolError> {
     crate::review::stopped(cancel)?;
     refuse_format(args)?;
     if args.format == SaveFormat::Markdown {
@@ -165,7 +161,7 @@ fn refuse_format(args: &SaveDocument) -> Result<(), ToolError> {
 }
 
 /// The document's Markdown: every story, the final view, no ids.
-fn markdown(args: &SaveDocument, version: &Version<'_>) -> Result<Done<Value>, ToolError> {
+fn markdown(args: &SaveDocument, version: &Version<'_>) -> Result<Done, ToolError> {
     let docx = version.docx()?;
     let blocks = project(&docx, None, View::Final, Stories::All, false)
         .map_err(|e| ToolError::internal(e.to_string(), "word:markdown"))?;
@@ -194,7 +190,7 @@ fn statistics(version: &Version<'_>, counts: Option<crate::LayoutCounts>) -> Res
 
 /// The reply giving the application `data`, cleaned first when asked, with the layout's
 /// `coverage`.
-fn file(args: &SaveDocument, mut data: Vec<u8>, coverage: Value) -> Result<Done<Value>, ToolError> {
+fn file(args: &SaveDocument, mut data: Vec<u8>, coverage: Value) -> Result<Done, ToolError> {
     let mut summary = format!("Saved {} for the application", args.name);
     let mut reply = Map::new();
     if args.clean.unwrap_or(false) {
@@ -209,7 +205,7 @@ fn file(args: &SaveDocument, mut data: Vec<u8>, coverage: Value) -> Result<Done<
     }
     reply.insert("coverage".into(), coverage);
     let mut done = Done::new(summary);
-    done.data = Some(Value::Object(reply));
+    done.data = Some(Value::Object(reply).into());
     done.files.push(File {
         name: args.name.clone(),
         format: args.format.name().to_owned(),

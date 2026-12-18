@@ -121,7 +121,7 @@ pub trait Format: Send + Sync + 'static {
         tool: &str,
         arguments: &Map<String, Value>,
         context: &CallContext,
-    ) -> Option<ToolResult<Value>> {
+    ) -> Option<ToolResult> {
         let _ = (tool, arguments, context);
         None
     }
@@ -497,7 +497,7 @@ pub trait FormatDoc: Send + Sync + 'static {
 
     /// Run `tool` as `run` says on this document. Never fails: a refusal is the result's
     /// error.
-    fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult<Value>;
+    fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult;
 
     /// What a changing call made (its `run.made`, taken after it ran or panicked): its
     /// versions, noted as the format keeps them; `None` where it made nothing to finish.

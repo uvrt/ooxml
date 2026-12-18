@@ -48,7 +48,7 @@ fn package() -> Package {
 }
 
 /// `tool` called with `arguments` on a fresh copy of the made-up document.
-fn call<A: ToolArgs>(arguments: Value, tool: impl Fn(&A, &Editing<'_>) -> ToolResult<Value>) -> (Value, Editor) {
+fn call<A: ToolArgs>(arguments: Value, tool: impl Fn(&A, &Editing<'_>) -> ToolResult) -> (Value, Editor) {
     let editor = Editor::open(package(), StoreConfig::default(), Arc::new(Still), Arc::new(Unlimited)).unwrap();
     let opened = editor.store().snapshot().doc().clone();
     let caller = Caller::anonymous();
@@ -315,7 +315,7 @@ impl FieldLayout for OnePage {
 }
 
 /// `word_template` called on `editor` with `layout`.
-fn template(editor: &Editor, layout: Option<&dyn FieldLayout>) -> ToolResult<Value> {
+fn template(editor: &Editor, layout: Option<&dyn FieldLayout>) -> ToolResult {
     let opened = editor.store().snapshot().doc().clone();
     let caller = Caller::anonymous();
     let call_editor = CallEditor::new(editor);

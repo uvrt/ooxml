@@ -37,7 +37,7 @@ const MAX_SLIDES: usize = 200;
 
 /// `ppt_draft_slides`: slides drafted from a Markdown outline.
 #[must_use]
-pub fn draft_slides(args: &DraftSlides, call: &DeckCall<'_>) -> ToolResult<Value> {
+pub fn draft_slides(args: &DraftSlides, call: &DeckCall<'_>) -> ToolResult {
     match drafted(args, call) {
         Ok(done) => ToolResult::done(done),
         Err(error) => ToolResult::failed(error),
@@ -48,7 +48,7 @@ fn internal(e: &dyn std::fmt::Display) -> ToolError {
     ToolError::internal(e.to_string(), WHERE)
 }
 
-fn drafted(args: &DraftSlides, call: &DeckCall<'_>) -> Result<Done<Value>, ToolError> {
+fn drafted(args: &DraftSlides, call: &DeckCall<'_>) -> Result<Done, ToolError> {
     let markdown = args.markdown.as_str();
     if markdown.chars().count() > MAX_MARKDOWN_CHARS {
         let message = format!("at most {} characters", thousands(MAX_MARKDOWN_CHARS));
@@ -106,7 +106,7 @@ fn drafted(args: &DraftSlides, call: &DeckCall<'_>) -> Result<Done<Value>, ToolE
     }
     let mut data = Map::new();
     data.insert("slides".into(), Value::from(slides));
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     Ok(done)
 }
 

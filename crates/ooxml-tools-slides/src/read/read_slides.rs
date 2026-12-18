@@ -38,7 +38,7 @@ pub(crate) enum Target {
 /// # Errors
 /// A refusal for slides the deck does not have, for a layout or master asked of `outline` or
 /// `svg`, and for a form not served yet; an internal error where a part cannot be read.
-pub fn read_slides(args: &ReadSlides, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub fn read_slides(args: &ReadSlides, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
     let deck = call.deck;
     let chosen = match &args.slides {
         None => (1..=deck.slides().len()).map(Target::Slide).collect(),
@@ -106,19 +106,14 @@ pub fn read_slides(args: &ReadSlides, call: &DeckCall<'_>, _: &dyn Cancel) -> Re
         .collect();
     let numbers: Vec<Target> = numbers.into_iter().map(Target::Slide).collect();
     let mut done = Done::new(format!("Outline of slide(s) {}", span(&numbers)));
-    done.data = Some(Value::from(page));
+    done.data = Some(Value::from(page).into());
     done.next_cursor = next;
     Ok(done)
 }
 
 /// `compact`: a row per shape of each sheet, 300 a page, 120 where a page of 300 is longer
 /// than the reply's room.
-fn compact(
-    args: &ReadSlides,
-    call: &DeckCall<'_>,
-    chosen: &[Target],
-    templates: bool,
-) -> Result<Done<Value>, ToolError> {
+fn compact(args: &ReadSlides, call: &DeckCall<'_>, chosen: &[Target], templates: bool) -> Result<Done, ToolError> {
     let deck = call.deck;
     let sheets = listed(deck, chosen)?;
     let rows = compact::rows(deck, call.office, &sheets, templates).map_err(read_error)?;
@@ -141,7 +136,7 @@ fn compact(
         columns.push(Value::from("placeholder"));
     }
     let mut done = Done::new(format!("Shapes of slide(s) {} in brief: {total}", span(chosen)));
-    done.data = Some(json!({"columns": columns, "shapes": page}));
+    done.data = Some(json!({"columns": columns, "shapes": page}).into());
     done.total = u64::try_from(total).ok();
     done.next_cursor = next;
     Ok(done)
@@ -182,12 +177,7 @@ fn listed(deck: &Deck, chosen: &[Target]) -> Result<Vec<Listed>, ToolError> {
 
 /// `geometry`: an entry per shape of each sheet, 60 a page, 25 where a page of 60 is longer
 /// than the reply's room.
-fn geometry(
-    args: &ReadSlides,
-    call: &DeckCall<'_>,
-    chosen: &[Target],
-    templates: bool,
-) -> Result<Done<Value>, ToolError> {
+fn geometry(args: &ReadSlides, call: &DeckCall<'_>, chosen: &[Target], templates: bool) -> Result<Done, ToolError> {
     let deck = call.deck;
     let sheets: Vec<Placed> = listed(deck, chosen)?
         .into_iter()
@@ -221,7 +211,7 @@ fn geometry(
     }
     let (page, total, next) = paged;
     let mut done = Done::new(format!("Geometry of slide(s) {}: {total} shape(s)", span(chosen)));
-    done.data = Some(Value::Array(page));
+    done.data = Some(Value::Array(page).into());
     done.total = u64::try_from(total).ok();
     done.next_cursor = next;
     Ok(done)
@@ -229,7 +219,7 @@ fn geometry(
 
 /// `svg`: each slide's agent view, whole slides a page within the reply's room, the first
 /// always (0.1's `_svg`). A cursor that names no page starts at the first.
-fn svg(args: &ReadSlides, call: &DeckCall<'_>, chosen: &[Target]) -> Result<Done<Value>, ToolError> {
+fn svg(args: &ReadSlides, call: &DeckCall<'_>, chosen: &[Target]) -> Result<Done, ToolError> {
     let deck = call.deck;
     let numbers: Vec<usize> = chosen
         .iter()
@@ -293,7 +283,7 @@ fn svg(args: &ReadSlides, call: &DeckCall<'_>, chosen: &[Target]) -> Result<Done
         .map(|n| Target::Slide(*n))
         .collect();
     let mut done = Done::new(format!("SVG view of slide(s) {}", span(&shown)));
-    done.data = Some(Value::Array(pages));
+    done.data = Some(Value::Array(pages).into());
     done.total = u64::try_from(numbers.len()).ok();
     done.next_cursor = (end < numbers.len()).then(|| format!("c{end}"));
     Ok(done)

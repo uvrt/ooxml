@@ -39,11 +39,11 @@ const LISTED: usize = 50;
 /// listed with its context); `refused` (nothing changed) for what is not supported
 /// yet.
 #[must_use]
-pub fn replace_text(args: &ReplaceText, editing: &Editing<'_>) -> ToolResult<Value> {
+pub fn replace_text(args: &ReplaceText, editing: &Editing<'_>) -> ToolResult {
     run(args, editing).unwrap_or_else(ToolResult::failed)
 }
 
-fn run(args: &ReplaceText, editing: &Editing<'_>) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &ReplaceText, editing: &Editing<'_>) -> Result<ToolResult, ToolError> {
     crate::review::stopped(editing.cancel)?;
     if let Some(refusal) = form_not_supported(args) {
         return Err(refusal);
@@ -196,7 +196,7 @@ fn regex_refusal(args: &ReplaceText, field: &str, why: &str) -> ToolError {
 }
 
 /// The reply of a replace that made `out` at `matches`.
-fn replied(out: &RangesEdited, matches: &[Match]) -> ToolResult<Value> {
+fn replied(out: &RangesEdited, matches: &[Match]) -> ToolResult {
     let count = out.count;
     let mut paragraphs: Vec<String> = Vec::new();
     for (id, ..) in matches {
@@ -206,7 +206,7 @@ fn replied(out: &RangesEdited, matches: &[Match]) -> ToolResult<Value> {
     }
     let mut reply = Done::new(format!("Replaced {count} occurrence(s)"));
     let listed: Vec<&String> = paragraphs.iter().take(LISTED).collect();
-    reply.data = Some(json!({"count": count, "paragraphs": listed}));
+    reply.data = Some(json!({"count": count, "paragraphs": listed}).into());
     reply.changed = paragraphs;
     ToolResult::done(reply)
 }
@@ -356,14 +356,14 @@ mod tests {
         line.trim_end_matches("[sectPr]").to_owned()
     }
 
-    fn done(result: &ToolResult<Value>) -> Value {
+    fn done(result: &ToolResult) -> Value {
         match &result.outcome {
-            ooxml_tools::Outcome::Done(done) => done.data.clone().unwrap(),
+            ooxml_tools::Outcome::Done(done) => done.data.clone().unwrap().into_value(),
             _ => panic!("{:?}", result.to_json()),
         }
     }
 
-    fn failed(result: &ToolResult<Value>) -> ToolError {
+    fn failed(result: &ToolResult) -> ToolError {
         match &result.outcome {
             ooxml_tools::Outcome::Failed(error) => error.clone(),
             _ => panic!("{:?}", result.to_json()),

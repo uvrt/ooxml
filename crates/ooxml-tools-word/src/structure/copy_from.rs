@@ -91,7 +91,7 @@ pub struct WordCopyFrom {
 /// `word_copy_from` (docx-agent's `word_copy_from`): blocks of an open document copied
 /// here -- one command.
 #[must_use]
-pub fn word_copy_from(args: &WordCopyFrom, editing: &Editing<'_>) -> ToolResult<Value> {
+pub fn word_copy_from(args: &WordCopyFrom, editing: &Editing<'_>) -> ToolResult {
     if let Err(error) = crate::review::stopped(editing.cancel) {
         return ToolResult::failed(error);
     }
@@ -107,7 +107,7 @@ fn not_supported(what: &str, way: &TryCall) -> ToolError {
     ToolError::not_supported(what, WayOut::call(way.clone()))
 }
 
-fn run(args: &WordCopyFrom, editing: &Editing<'_>, way: &TryCall) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &WordCopyFrom, editing: &Editing<'_>, way: &TryCall) -> Result<ToolResult, ToolError> {
     if let Some(name) = args.ref_name.as_deref().filter(|r| is_place(r)) {
         return Err(blocks_ref_as_place(name, &args.at));
     }
@@ -191,7 +191,7 @@ pub(crate) fn copy_plan<'a>(
 }
 
 /// The reply, as docx-agent's `outcome` and `name_blocks` make it of the copy.
-fn reply(args: &WordCopyFrom, out: ooxml_word_edit::BlocksCopied) -> ToolResult<Value> {
+fn reply(args: &WordCopyFrom, out: ooxml_word_edit::BlocksCopied) -> ToolResult {
     let count = if out.blocks.is_empty() {
         out.copied.len()
     } else {

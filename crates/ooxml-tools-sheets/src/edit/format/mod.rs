@@ -56,14 +56,14 @@ const MAX_ADDRESSES: usize = 20;
 const COLOUR: &str = r##""#RRGGBB", as "#1F3864""##;
 
 /// `xlsx_format`'s handler.
-pub fn xlsx_format(args: &XlsxFormat, call: &BookCall<'_>) -> ToolResult<Value> {
+pub fn xlsx_format(args: &XlsxFormat, call: &BookCall<'_>) -> ToolResult {
     match run(args, call) {
         Ok(result) => result,
         Err(error) => ToolResult::failed(error),
     }
 }
 
-fn run(args: &XlsxFormat, call: &BookCall<'_>) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &XlsxFormat, call: &BookCall<'_>) -> Result<ToolResult, ToolError> {
     let options = Options::of(args);
     let layout = args.width.is_some()
         || args.fit.is_some()
@@ -102,7 +102,7 @@ fn run(args: &XlsxFormat, call: &BookCall<'_>) -> Result<ToolResult<Value>, Tool
     if let Some(Value::Array(notes)) = notes {
         done.warnings = notes.iter().filter_map(Value::as_str).map(str::to_owned).collect();
     }
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     Ok(ToolResult::done(done))
 }
 

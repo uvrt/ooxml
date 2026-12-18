@@ -41,14 +41,14 @@ const LAYOUT_ADDED_IDX: i64 = 12;
 
 /// `ppt_add_slide`: a new slide from a layout.
 #[must_use]
-pub fn add_slide(args: &AddSlide, call: &DeckCall<'_>) -> ToolResult<Value> {
+pub fn add_slide(args: &AddSlide, call: &DeckCall<'_>) -> ToolResult {
     match added(args, call) {
         Ok(done) => ToolResult::done(done),
         Err(error) => ToolResult::failed(error),
     }
 }
 
-fn added(args: &AddSlide, call: &DeckCall<'_>) -> Result<Done<Value>, ToolError> {
+fn added(args: &AddSlide, call: &DeckCall<'_>) -> Result<Done, ToolError> {
     let deck = call.deck;
     let layout = layout_named(deck, &args.layout)?;
     let index = position(call, args.at, "at")?;
@@ -71,7 +71,7 @@ fn added(args: &AddSlide, call: &DeckCall<'_>) -> Result<Done<Value>, ToolError>
     if let Some(data) = data.as_object_mut() {
         data.insert("slide".into(), Value::from(address));
     }
-    done.data = Some(data);
+    done.data = Some(data.into());
     Ok(done)
 }
 
@@ -417,14 +417,14 @@ fn placeholders_json(deck: &Deck, office: &Arc<OfficeTables>, entry: &SlideEntry
 /// `set_layout`, `import` and `find_by_title`; the other actions
 /// refused as not supported yet.
 #[must_use]
-pub fn manage_slides(args: &ManageSlides, call: &DeckCall<'_>) -> ToolResult<Value> {
+pub fn manage_slides(args: &ManageSlides, call: &DeckCall<'_>) -> ToolResult {
     match managed(args, call) {
         Ok(done) => ToolResult::done(done),
         Err(error) => ToolResult::failed(error),
     }
 }
 
-fn managed(args: &ManageSlides, call: &DeckCall<'_>) -> Result<Done<Value>, ToolError> {
+fn managed(args: &ManageSlides, call: &DeckCall<'_>) -> Result<Done, ToolError> {
     let deck = call.deck;
     let action = args.action;
     if action == ManageSlidesAction::FindByTitle {
@@ -477,7 +477,7 @@ fn managed(args: &ManageSlides, call: &DeckCall<'_>) -> Result<Done<Value>, Tool
             let edited = call.editor()?.run(&edit)?;
             let mut done = Done::new(format!("Moved {address} to {to}"));
             done.changed.push(address);
-            done.data = Some(json!({"order": edited.out.get("order").cloned()}));
+            done.data = Some(json!({"order": edited.out.get("order").cloned()}).into());
             Ok(done)
         }
         _ => {
@@ -487,19 +487,14 @@ fn managed(args: &ManageSlides, call: &DeckCall<'_>) -> Result<Done<Value>, Tool
             let edited = call.editor()?.run(&edit)?;
             let mut done = Done::new(format!("Deleted {address}"));
             done.removed.push(address);
-            done.data = Some(json!({"order": edited.out.get("order").cloned()}));
+            done.data = Some(json!({"order": edited.out.get("order").cloned()}).into());
             Ok(done)
         }
     }
 }
 
 /// `ppt_manage_slides duplicate`: a copy of `target` right after it, or at `to`, with its notes replaced where `notes` is given.
-fn duplicated(
-    args: &ManageSlides,
-    call: &DeckCall<'_>,
-    target: &SlideEntry,
-    address: &str,
-) -> Result<Done<Value>, ToolError> {
+fn duplicated(args: &ManageSlides, call: &DeckCall<'_>, target: &SlideEntry, address: &str) -> Result<Done, ToolError> {
     let deck = call.deck;
     // (no place given: right after the slide, wherever each prepare finds it)
     let index = position(call, args.to, "to")?;
@@ -521,12 +516,12 @@ fn duplicated(
         done.refs.push((name, copy.clone()));
     }
     done.created.push(copy.clone());
-    done.data = Some(json!({"slide": copy, "order": edited.out.get("order").cloned()}));
+    done.data = Some(json!({"slide": copy, "order": edited.out.get("order").cloned()}).into());
     Ok(done)
 }
 
 /// `find_by_title`: the one slide whose title is `title` (0.1's `slide_titled`).
-fn find_by_title(args: &ManageSlides, deck: &Deck) -> Result<Done<Value>, ToolError> {
+fn find_by_title(args: &ManageSlides, deck: &Deck) -> Result<Done, ToolError> {
     let Some(title) = args.title.as_deref() else {
         return Err(ToolError::refusal(
             Refusal::InvalidArguments,
@@ -548,7 +543,7 @@ fn find_by_title(args: &ManageSlides, deck: &Deck) -> Result<Done<Value>, ToolEr
         .get(k)
         .ok_or_else(|| ToolError::internal("a title found no slide", WHERE))?;
     let mut done = Done::new(format!("{} is s:{}", repr_str(title), entry.id));
-    done.data = Some(json!({"slide": format!("s:{}", entry.id), "n": k + 1, "order": order(deck)}));
+    done.data = Some(json!({"slide": format!("s:{}", entry.id), "n": k + 1, "order": order(deck)}).into());
     Ok(done)
 }
 

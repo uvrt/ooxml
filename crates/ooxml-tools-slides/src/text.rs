@@ -78,7 +78,7 @@ struct Item {
 }
 
 /// `ppt_set_text`.
-pub fn set_text(args: &SetText, call: &DeckCall<'_>) -> ToolResult<Value> {
+pub fn set_text(args: &SetText, call: &DeckCall<'_>) -> ToolResult {
     if args.items.is_empty() {
         return ToolResult::nothing_given("written", "items");
     }
@@ -111,7 +111,7 @@ pub fn set_text(args: &SetText, call: &DeckCall<'_>) -> ToolResult<Value> {
     if let Some(Value::Array(said)) = out.as_object_mut().and_then(|o| o.remove("warnings")) {
         warnings.extend(said.iter().filter_map(Value::as_str).map(str::to_owned));
     }
-    done.data = Some(out);
+    done.data = Some(out.into());
     done.warnings = warnings;
     ToolResult::done(done)
 }

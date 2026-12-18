@@ -313,7 +313,7 @@ pub fn word_compare_blocks(
     args: &WordCompareBlocks,
     version: &Version<'_>,
     cancel: &dyn Cancel,
-) -> Result<Done<Value>, ToolError> {
+) -> Result<Done, ToolError> {
     let other = args
         .reference
         .doc
@@ -348,7 +348,7 @@ pub fn word_compare_blocks(
     );
     data.insert("differences".into(), Value::Array(page));
     let mut done = Done::new(summary);
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     done.total = Some(total as u64);
     done.next_cursor = next;
     Ok(done)

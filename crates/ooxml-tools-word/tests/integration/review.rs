@@ -119,7 +119,7 @@ fn changes(action: ChangeAction) -> WordChanges {
     }
 }
 
-fn json(result: &ToolResult<Value>) -> Value {
+fn json(result: &ToolResult) -> Value {
     Value::Object(result.to_json())
 }
 

@@ -332,7 +332,7 @@ impl HostSession {
 /// The values a call wrote for references, in its reply's `data.facts` where its tool said
 /// none of its own (ooxml-edit's `_report_facts`): each reference, the text written and its
 /// sources.
-pub(crate) fn report_facts(result: &mut ooxml_tools::ToolResult<Value>, written: &[Written]) {
+pub(crate) fn report_facts(result: &mut ooxml_tools::ToolResult, written: &[Written]) {
     if written.is_empty() {
         return;
     }
@@ -340,11 +340,11 @@ pub(crate) fn report_facts(result: &mut ooxml_tools::ToolResult<Value>, written:
         return;
     };
     let said: Vec<Value> = written.iter().map(|w| Value::Object(w.brief.clone())).collect();
-    match &mut done.data {
+    match done.data.as_mut().map(ooxml_tools::Data::json_mut) {
         None => {
             let mut data = Map::new();
             data.insert("facts".into(), Value::from(said));
-            done.data = Some(Value::Object(data));
+            done.data = Some(Value::Object(data).into());
         }
         Some(Value::Object(data)) if !data.contains_key("facts") => {
             data.insert("facts".into(), Value::from(said));
@@ -356,7 +356,7 @@ pub(crate) fn report_facts(result: &mut ooxml_tools::ToolResult<Value>, written:
 /// What the sources a call read say in its reply (a workbook's values its declared rules
 /// cleaned: 0.1's `CleanedWarning`), after the tool's own warnings, each once in the order
 /// first met; a refused call says none. They come back with each source's rows.
-pub(crate) fn report_source_warnings(result: &mut ooxml_tools::ToolResult<Value>, values: &CallValues) {
+pub(crate) fn report_source_warnings(result: &mut ooxml_tools::ToolResult, values: &CallValues) {
     if result.is_error() {
         return;
     }
@@ -886,14 +886,14 @@ mod tests {
             .sources
             .rows
             .push(rows("t:b", &["CleanedWarning: t:a: 2 values were cleaned", "b"]));
-        let mut result: ToolResult<Value> = ToolResult::done(Done::new("done"));
+        let mut result: ToolResult = ToolResult::done(Done::new("done"));
         result.warnings.push("the tool's own".into());
         report_source_warnings(&mut result, &values);
         assert_eq!(
             result.warnings,
             ["the tool's own", "CleanedWarning: t:a: 2 values were cleaned", "b"]
         );
-        let mut refused: ToolResult<Value> = ToolResult::failed(ToolError::internal("no", "here"));
+        let mut refused: ToolResult = ToolResult::failed(ToolError::internal("no", "here"));
         report_source_warnings(&mut refused, &values);
         assert!(refused.warnings.is_empty());
     }

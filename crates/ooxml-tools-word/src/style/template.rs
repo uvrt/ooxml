@@ -64,7 +64,7 @@ fn reflow_json(reflow: &PageReflow) -> Value {
 /// the reflow; a document already in it is left as it is. Without the host's layout, a
 /// document to convert is refused as not supported yet.
 #[must_use]
-pub fn word_template(args: &WordTemplate, editing: &Editing<'_>) -> ToolResult<Value> {
+pub fn word_template(args: &WordTemplate, editing: &Editing<'_>) -> ToolResult {
     if let Err(error) = crate::review::stopped(editing.cancel) {
         return ToolResult::failed(error);
     }
@@ -86,7 +86,7 @@ pub fn word_template(args: &WordTemplate, editing: &Editing<'_>) -> ToolResult<V
 
 /// Convert run, and its reply with the reflow `layout` reports (none without it: only a
 /// document already in mode 15 gets here so, which Convert leaves as it is).
-fn converted(editing: &Editing<'_>, again: &ooxml_tools::TryCall, layout: Option<EditLayout<'_>>) -> ToolResult<Value> {
+fn converted(editing: &Editing<'_>, again: &ooxml_tools::TryCall, layout: Option<EditLayout<'_>>) -> ToolResult {
     let done = editing.editor.run(editing.caller, &UpgradeReflowed { layout });
     let done = match done {
         Ok(done) => done,

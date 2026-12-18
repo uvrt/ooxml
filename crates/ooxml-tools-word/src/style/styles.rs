@@ -54,7 +54,7 @@ const STYLE_FIELDS: [&str; 15] = [
 
 /// `word_styles` (docx-agent's): the style sheet listed, described and edited.
 #[must_use]
-pub fn word_styles(args: &WordStyles, editing: &Editing<'_>) -> ToolResult<Value> {
+pub fn word_styles(args: &WordStyles, editing: &Editing<'_>) -> ToolResult {
     if let Err(error) = crate::review::stopped(editing.cancel) {
         return ToolResult::failed(error);
     }
@@ -116,7 +116,7 @@ fn head(editing: &Editing<'_>) -> Result<std::sync::Arc<Docx>, ToolError> {
         .map_err(|e| ToolError::internal(e.to_string(), "word:model"))
 }
 
-fn run(args: &WordStyles, editing: &Editing<'_>, again: &TryCall) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &WordStyles, editing: &Editing<'_>, again: &TryCall) -> Result<ToolResult, ToolError> {
     let docx = head(editing)?;
     let mut kind = kind_of(args.kind);
     let action = args.action;
@@ -139,7 +139,7 @@ fn run(args: &WordStyles, editing: &Editing<'_>, again: &TryCall) -> Result<Tool
                 ooxml_word_edit::find_style(&docx, name, kind).ok_or_else(|| not_found(&docx, kind, name, again))?;
             let data = describe(&docx, &style).map_err(|e| refusal(e, &docx, kind, again))?;
             return Ok(ToolResult::done(ooxml_tools::Done {
-                data: Some(data),
+                data: Some(data.into()),
                 ..ooxml_tools::Done::new(format!("Style {name}"))
             }));
         }
@@ -222,7 +222,7 @@ fn modify_regions(
     (formatting, tabs, regions): (StyleFormatting, Option<Vec<TabStop>>, Vec<RegionValues>),
     docx: &Docx,
     again: &TryCall,
-) -> Result<ToolResult<Value>, ToolError> {
+) -> Result<ToolResult, ToolError> {
     let change = StyleAction::Modify {
         name: name.to_owned(),
         kind: kind.map(str::to_owned),
@@ -275,7 +275,7 @@ fn after_regions(docx: &Docx, name: &str, kind: Option<&str>) -> Value {
     json!({"regions": regions})
 }
 
-fn list(args: &WordStyles, docx: &Docx) -> ToolResult<Value> {
+fn list(args: &WordStyles, docx: &Docx) -> ToolResult {
     let kind = kind_of(args.kind);
     let chosen = ooxml_word_edit::table_default(docx);
     let counts = ooxml_word_edit::content_uses(docx);
@@ -311,7 +311,7 @@ fn list(args: &WordStyles, docx: &Docx) -> ToolResult<Value> {
     }
     rows.truncate(200);
     ToolResult::done(ooxml_tools::Done {
-        data: Some(Value::Array(rows)),
+        data: Some(Value::Array(rows).into()),
         ..ooxml_tools::Done::new(summary)
     })
 }
@@ -322,7 +322,7 @@ fn set_default(
     editing: &Editing<'_>,
     docx: &Docx,
     again: &TryCall,
-) -> Result<ToolResult<Value>, ToolError> {
+) -> Result<ToolResult, ToolError> {
     if !matches!(kind, None | Some("table")) {
         return Err(invalid(
             "set_default sets the table style new tables get: kind table".to_owned(),
@@ -356,7 +356,7 @@ fn set_language(
     editing: &Editing<'_>,
     language: &str,
     again: &TryCall,
-) -> Result<ToolResult<Value>, ToolError> {
+) -> Result<ToolResult, ToolError> {
     let docx = head(editing)?;
     let kind = kind_of(args.kind);
     let name = args.name.as_deref();
@@ -399,7 +399,7 @@ fn add(
     (formatting, tabs, regions): (StyleFormatting, Option<Vec<TabStop>>, Vec<RegionValues>),
     note: Option<String>,
     again: &TryCall,
-) -> Result<ToolResult<Value>, ToolError> {
+) -> Result<ToolResult, ToolError> {
     let docx = head(editing)?;
     let made = kind.unwrap_or("paragraph");
     let action = StyleAction::Add {
@@ -427,7 +427,7 @@ fn modify(
     (formatting, tabs): (StyleFormatting, Option<Vec<TabStop>>),
     docx: &Docx,
     again: &TryCall,
-) -> Result<ToolResult<Value>, ToolError> {
+) -> Result<ToolResult, ToolError> {
     let numbering = args.numbering.as_ref().map(|n| {
         let given = n.list.trim();
         if given.eq_ignore_ascii_case("none") {

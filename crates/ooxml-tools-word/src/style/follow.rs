@@ -24,7 +24,7 @@ use std::sync::Arc;
 /// `word_follow_sample` (docx-agent's): each copy made to follow the sample, one step; per
 /// copy what changed and what was not followed.
 #[must_use]
-pub fn word_follow_sample(args: &WordFollowSample, editing: &Editing<'_>) -> ToolResult<Value> {
+pub fn word_follow_sample(args: &WordFollowSample, editing: &Editing<'_>) -> ToolResult {
     if let Err(error) = crate::review::stopped(editing.cancel) {
         return ToolResult::failed(error);
     }
@@ -45,7 +45,7 @@ fn model(error: impl std::fmt::Display) -> ToolError {
     ToolError::internal(error.to_string(), "word:model")
 }
 
-fn run(args: &WordFollowSample, editing: &Editing<'_>, again: &TryCall) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &WordFollowSample, editing: &Editing<'_>, again: &TryCall) -> Result<ToolResult, ToolError> {
     let other = args.sample.doc.as_deref().filter(|d| !d.is_empty() && *d != args.doc);
     let source: Option<Arc<Docx>> = match other {
         Some(id) => Some(editing.others.get(id).ok_or_else(|| not_open(id, &args.doc))?.docx()?),
@@ -155,7 +155,7 @@ fn reply(
     followed: &Followed,
     mut copies: Vec<Map<String, Value>>,
     preview: bool,
-) -> ToolResult<Value> {
+) -> ToolResult {
     let listed = |entry: &Map<String, Value>| entry.get("not_followed").and_then(Value::as_array).map_or(0, Vec::len);
     let count = |entry: &Map<String, Value>, key: &str| entry.get(key).and_then(Value::as_u64).unwrap_or(0);
     let actionable = args.report == Some(FollowReport::Actionable);

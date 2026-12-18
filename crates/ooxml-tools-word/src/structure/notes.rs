@@ -88,7 +88,7 @@ impl From<NoteEdited> for Outcome {
 /// `word_notes` (docx-agent's `word_notes`): list the notes; insert one after text found
 /// once or at a position; rewrite, delete or move one -- each one command.
 #[must_use]
-pub fn word_notes(args: &WordNotes, editing: &Editing<'_>) -> ToolResult<Value> {
+pub fn word_notes(args: &WordNotes, editing: &Editing<'_>) -> ToolResult {
     if let Err(error) = crate::review::stopped(editing.cancel) {
         return ToolResult::failed(error);
     }
@@ -99,7 +99,7 @@ pub fn word_notes(args: &WordNotes, editing: &Editing<'_>) -> ToolResult<Value> 
     }
 }
 
-fn run(args: &WordNotes, editing: &Editing<'_>, list: &TryCall) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &WordNotes, editing: &Editing<'_>, list: &TryCall) -> Result<ToolResult, ToolError> {
     let editor = editing.editor;
     let summary = |done: &NoteEdited, what: &str| format!("{what} {}", done.id.clone().unwrap_or_default());
     let reply =
@@ -215,7 +215,7 @@ pub(crate) fn end_of(range: &str) -> String {
 }
 
 /// Every note (a hundred), with its kind and text, as docx-agent lists them.
-fn listed(editing: &Editing<'_>) -> ToolResult<Value> {
+fn listed(editing: &Editing<'_>) -> ToolResult {
     let head = editing.editor.current();
     let docx = match head.doc().docx() {
         Ok(docx) => docx,
@@ -252,7 +252,7 @@ fn listed(editing: &Editing<'_>) -> ToolResult<Value> {
     }
     notes.truncate(100);
     let mut done = ooxml_tools::Done::new("Notes");
-    done.data = Some(Value::Array(notes));
+    done.data = Some(Value::Array(notes).into());
     ToolResult::done(done)
 }
 

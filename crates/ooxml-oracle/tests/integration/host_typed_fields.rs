@@ -378,7 +378,7 @@ fn answer(s: &HostSession, tool: &str, arguments: Value) -> Value {
     kept_answer(s.call_recorded(tool, arguments, &CallAs::default()).unwrap())
 }
 
-fn kept_answer((result, record): (ooxml_tools::ToolResult<Value>, CallRecord)) -> Value {
+fn kept_answer((result, record): (ooxml_tools::ToolResult, CallRecord)) -> Value {
     json!({
         "reply": serde_json::to_string(&Value::Object(result.to_json())).unwrap(),
         "record": kept(&record),

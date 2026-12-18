@@ -55,7 +55,7 @@ pub struct WordInspect {
 /// The address resolver's refusal of `target`; `refused` for `layout: true` where the
 /// version has no placer; `internal` where its placer could not place the blocks; `timeout`
 /// when cancelled.
-pub fn word_inspect(args: &WordInspect, version: &Version<'_>, cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub fn word_inspect(args: &WordInspect, version: &Version<'_>, cancel: &dyn Cancel) -> Result<Done, ToolError> {
     let placer = placer_of(args, version)?;
     let docx = version.docx()?;
     if let Some(refusal) = not_supported(&docx, args) {
@@ -131,7 +131,7 @@ pub fn word_inspect(args: &WordInspect, version: &Version<'_>, cancel: &dyn Canc
         crate::placements::fill(&mut data, &answers);
     }
     let mut done = Done::new(format!("Inspected {}", args.target));
-    done.data = Some(data);
+    done.data = Some(data.into());
     Ok(done)
 }
 

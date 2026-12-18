@@ -64,7 +64,7 @@ pub(super) fn set_cells(
     given: CellsGiven<'_>,
     editing: &Editing<'_>,
     retry: &TryCall,
-) -> Result<ToolResult<Value>, ToolError> {
+) -> Result<ToolResult, ToolError> {
     let cells = given
         .cells
         .as_deref()
@@ -412,7 +412,7 @@ fn reply(
     (fills, notes, facts): (&[Fill], Vec<String>, Option<Vec<Value>>),
     held: &HashSet<String>,
     retry: &TryCall,
-) -> ToolResult<Value> {
+) -> ToolResult {
     let table = view.table.id.clone();
     // the version the call made: another caller's commit since is not this call's
     let head = version;

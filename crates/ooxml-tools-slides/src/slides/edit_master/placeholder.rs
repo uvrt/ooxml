@@ -35,7 +35,7 @@ const ADDABLE: [&str; 4] = ["body", "content", "pic", "title"];
 const RESERVED_IDX: i64 = 12;
 
 /// `add_placeholder`.
-pub(super) fn add_placeholder(args: &EditMaster, call: &DeckCall<'_>) -> Result<Done<Value>, ToolError> {
+pub(super) fn add_placeholder(args: &EditMaster, call: &DeckCall<'_>) -> Result<Done, ToolError> {
     let deck = call.deck;
     let (key, _, layout_part) = chosen(deck, args.target.as_deref(), "target")?;
     let target = args.target.as_deref().unwrap_or_default();
@@ -193,7 +193,7 @@ fn has_title(deck: &Deck, part: &str) -> bool {
 }
 
 /// The reply (0.1's `_add_placeholder`).
-fn reply(key: &str, kind: &str, existing: bool, out: Value) -> Done<Value> {
+fn reply(key: &str, kind: &str, existing: bool, out: Value) -> Done {
     let idx = out.get("idx").and_then(Value::as_i64);
     let id = out
         .get("placeholder")
@@ -235,7 +235,7 @@ fn reply(key: &str, kind: &str, existing: bool, out: Value) -> Done<Value> {
         done.created = std::iter::once(id).chain(added).collect();
         done
     };
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     // 0.1's `call.touch` of the layout: the checks cover every slide on it
     done.checked.push(key.to_owned());
     done

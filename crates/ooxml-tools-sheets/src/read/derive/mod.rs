@@ -242,7 +242,7 @@ fn alone(args: &XlsxDerive) -> bool {
 /// # Errors
 /// A form not ported yet; an address that is not a whole table or region; an argument the
 /// table's columns or types refuse; a limit passed; a dataset the session does not keep.
-pub(crate) fn xlsx_derive(args: &XlsxDerive, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub(crate) fn xlsx_derive(args: &XlsxDerive, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
     let asked = call.asked();
     let right = join_dataset(args, asked, call.datasets)?;
     if args.from_.starts_with(DATASET_PREFIX) {
@@ -352,11 +352,7 @@ fn table_staged(
 ///
 /// # Errors
 /// As [`xlsx_derive`]'s of a dataset.
-pub(crate) fn derive_alone(
-    args: &XlsxDerive,
-    asked: Asked<'_>,
-    access: &dyn DatasetAccess,
-) -> Result<Done<Value>, ToolError> {
+pub(crate) fn derive_alone(args: &XlsxDerive, asked: Asked<'_>, access: &dyn DatasetAccess) -> Result<Done, ToolError> {
     let right = join_dataset(args, asked, Some(access))?;
     derive_dataset(args, asked, access, (None, right.as_ref()))
 }
@@ -731,7 +727,7 @@ fn pivots(data: &mut Map<String, Value>, derived: &Derived) {
 
 /// The reply (0.1's `_derived_result`): what the result is and counted, and its first rows,
 /// each value with its first sources, within the reply's budget.
-fn result(asked: Asked<'_>, name: &str, derived: &Derived, table: &DatasetTable<'_>) -> Done<Value> {
+fn result(asked: Asked<'_>, name: &str, derived: &Derived, table: &DatasetTable<'_>) -> Done {
     let (mut data, warnings) = about(name, derived);
     let total = derived.rows.len();
     let chars = asked.limits.result_chars;
@@ -793,7 +789,7 @@ fn result(asked: Asked<'_>, name: &str, derived: &Derived, table: &DatasetTable<
     }
     let mut done = Done::new(summary);
     done.datasets = vec![name.to_owned()];
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     done.total = Some(u64::try_from(total).unwrap_or(u64::MAX));
     done.warnings = warnings;
     done

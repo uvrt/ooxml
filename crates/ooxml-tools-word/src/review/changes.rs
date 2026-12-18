@@ -125,7 +125,7 @@ pub(crate) struct Reading<'a> {
 /// no change or record of (the listed ids the way out); the address resolver's refusal of
 /// `within`; `timeout` when cancelled.
 #[must_use]
-pub fn word_changes(args: &WordChanges, editing: &Editing<'_>) -> ToolResult<Value> {
+pub fn word_changes(args: &WordChanges, editing: &Editing<'_>) -> ToolResult {
     run(args, editing).unwrap_or_else(ToolResult::failed)
 }
 
@@ -135,11 +135,7 @@ pub fn word_changes(args: &WordChanges, editing: &Editing<'_>) -> ToolResult<Val
 ///
 /// # Errors
 /// As [`word_changes`]'.
-pub fn word_changes_read(
-    args: &WordChanges,
-    version: &Version<'_>,
-    cancel: &dyn Cancel,
-) -> Result<Done<Value>, ToolError> {
+pub fn word_changes_read(args: &WordChanges, version: &Version<'_>, cancel: &dyn Cancel) -> Result<Done, ToolError> {
     super::stopped(cancel)?;
     let Some(owned) = version.owned else {
         return Err(crate::refusal::not_supported(
@@ -159,7 +155,7 @@ pub fn word_changes_read(
     read(args, &reading)
 }
 
-fn run(args: &WordChanges, editing: &Editing<'_>) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &WordChanges, editing: &Editing<'_>) -> Result<ToolResult, ToolError> {
     super::stopped(editing.cancel)?;
     if args.reads() {
         let head = editing.editor.current();
@@ -177,7 +173,7 @@ fn run(args: &WordChanges, editing: &Editing<'_>) -> Result<ToolResult<Value>, T
 }
 
 /// `list` or `preview`.
-fn read(args: &WordChanges, reading: &Reading<'_>) -> Result<Done<Value>, ToolError> {
+fn read(args: &WordChanges, reading: &Reading<'_>) -> Result<Done, ToolError> {
     if args.action == ChangeAction::List {
         let given = args.ids.as_ref().is_some_and(|i| !i.is_empty());
         if given || args.all == Some(true) {

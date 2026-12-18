@@ -25,7 +25,7 @@ const CONTEXT: usize = 40;
 /// `invalid_arguments` for `range` (a document's), for `slides` with `stories` that search
 /// no slides, and for slides the deck does not have; `refused` for a regular expression not
 /// matched here as Python matches it; an internal error where a part cannot be read.
-pub fn find_text(args: &FindText, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub fn find_text(args: &FindText, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
     if args.range.is_some() {
         let way_out = WayOut::names(["slides"]).unwrap_or_else(|| WayOut::one(Value::from("slides")));
         return Err(ToolError::refusal(
@@ -75,7 +75,7 @@ pub fn find_text(args: &FindText, call: &DeckCall<'_>, _: &dyn Cancel) -> Result
     first.cursor = None;
     let (shown, total, next) = page_list(&rows, args.cursor.as_deref(), call.limits.list_items, try_call(&first))?;
     let mut done = Done::new(format!("{total} match(es) for {}", repr_str(&args.text)));
-    done.data = Some(Value::Array(shown));
+    done.data = Some(Value::Array(shown).into());
     done.next_cursor = next;
     done.total = Some(total as u64);
     Ok(done)

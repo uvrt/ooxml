@@ -8,10 +8,9 @@ use super::comments::{try_call, CommentAction, WordComments};
 use super::Editing;
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, WayOut};
 use ooxml_word_edit::{CommentEdit, CommentEdits, EditCommentText};
-use serde_json::Value;
 
 /// An edit action.
-pub(crate) fn act(args: &WordComments, editing: &Editing<'_>) -> Result<ToolResult<Value>, ToolError> {
+pub(crate) fn act(args: &WordComments, editing: &Editing<'_>) -> Result<ToolResult, ToolError> {
     let action = args.action.name();
     let Some(items) = &args.items else {
         let mut call = args.clone();
@@ -74,7 +73,7 @@ fn edit_text(
     args: &WordComments,
     editing: &Editing<'_>,
     items: &[super::CommentItem],
-) -> Result<ToolResult<Value>, ToolError> {
+) -> Result<ToolResult, ToolError> {
     let mut list = args.clone();
     list.action = CommentAction::List;
     list.items = None;

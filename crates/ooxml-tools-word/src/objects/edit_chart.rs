@@ -12,14 +12,13 @@ use ooxml_tools::{Done, ToolError, ToolResult};
 use ooxml_tools_chart::EditChart;
 use ooxml_word_model::docx::Docx;
 use ooxml_xml::Element;
-use serde_json::Value;
 
 /// `edit_chart`'s `read`: what the chart holds and how it looks, changing nothing.
 ///
 /// # Errors
 /// `not_found` for a target no drawing has, `refused` for a drawing that is not a chart,
 /// `timeout` when the call is cancelled.
-fn edit_chart_read(args: &EditChart, version: &Version<'_>, cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+fn edit_chart_read(args: &EditChart, version: &Version<'_>, cancel: &dyn Cancel) -> Result<Done, ToolError> {
     let host = VersionGraphics {
         version,
         cancel,
@@ -30,7 +29,7 @@ fn edit_chart_read(args: &EditChart, version: &Version<'_>, cancel: &dyn Cancel)
 
 /// `edit_chart`'s actions that change the chart.
 #[must_use]
-fn edit_chart(args: &EditChart, editing: &Editing<'_>) -> ToolResult<Value> {
+fn edit_chart(args: &EditChart, editing: &Editing<'_>) -> ToolResult {
     if let Err(error) = crate::review::stopped(editing.cancel) {
         return ToolResult::failed(error);
     }

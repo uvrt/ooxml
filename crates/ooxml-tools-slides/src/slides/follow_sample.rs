@@ -39,7 +39,7 @@ use std::sync::{Arc, Mutex};
 
 /// `ppt_follow_sample`.
 #[must_use]
-pub fn follow_sample(args: &FollowSample, call: &DeckCall<'_>) -> ToolResult<Value> {
+pub fn follow_sample(args: &FollowSample, call: &DeckCall<'_>) -> ToolResult {
     match settled(args, call).and_then(|settled| followed(args, call, settled)) {
         Ok(done) => ToolResult::done(done),
         Err(error) => ToolResult::failed(error),
@@ -56,7 +56,7 @@ struct Settled<'d> {
 }
 
 /// The copies made to follow the sample (or, previewing, a draft of the deck), and the reply.
-fn followed(args: &FollowSample, call: &DeckCall<'_>, settled: Settled<'_>) -> Result<Done<Value>, ToolError> {
+fn followed(args: &FollowSample, call: &DeckCall<'_>, settled: Settled<'_>) -> Result<Done, ToolError> {
     let preview = args.preview.unwrap_or(false);
     let edit = Follow {
         sample: settled.sample.entry.id,
@@ -100,7 +100,7 @@ fn followed(args: &FollowSample, call: &DeckCall<'_>, settled: Settled<'_>) -> R
             .map(|c| c.slide.clone())
             .collect();
     }
-    done.data = Some(made.data);
+    done.data = Some(made.data.into());
     done.warnings = settled.warnings;
     done.warnings.extend(made.notes);
     Ok(done)

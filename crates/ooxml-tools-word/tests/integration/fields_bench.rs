@@ -79,7 +79,7 @@ fn best<A: ToolArgs>(
     bytes: &Arc<[u8]>,
     layout: &Timed,
     arguments: &Value,
-    tool: impl Fn(&A, &Editing<'_>) -> ToolResult<Value>,
+    tool: impl Fn(&A, &Editing<'_>) -> ToolResult,
 ) -> (Duration, Value) {
     best_after(bytes, layout, None, arguments, tool)
 }
@@ -90,7 +90,7 @@ fn best_after<A: ToolArgs>(
     layout: &Timed,
     first: Option<&Value>,
     arguments: &Value,
-    tool: impl Fn(&A, &Editing<'_>) -> ToolResult<Value>,
+    tool: impl Fn(&A, &Editing<'_>) -> ToolResult,
 ) -> (Duration, Value) {
     let mut out = (Duration::MAX, Value::Null);
     for _ in 0..3 {

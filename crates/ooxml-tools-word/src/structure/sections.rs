@@ -15,7 +15,7 @@ use ooxml_word_edit::{
 };
 use ooxml_word_model::docx::sections::sections;
 use ooxml_word_model::docx::sections::SectionBreakKind;
-use serde_json::{json, Value};
+use serde_json::json;
 
 /// What `word_sections` does.
 #[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
@@ -157,7 +157,7 @@ impl From<SectionEdited> for Outcome {
 /// `word_sections` (docx-agent's `word_sections`): list the sections; insert or remove a
 /// break; set a section's page setup -- each one command.
 #[must_use]
-pub fn word_sections(args: &WordSections, editing: &Editing<'_>) -> ToolResult<Value> {
+pub fn word_sections(args: &WordSections, editing: &Editing<'_>) -> ToolResult {
     if let Err(error) = crate::review::stopped(editing.cancel) {
         return ToolResult::failed(error);
     }
@@ -168,7 +168,7 @@ pub fn word_sections(args: &WordSections, editing: &Editing<'_>) -> ToolResult<V
     }
 }
 
-fn run(args: &WordSections, editing: &Editing<'_>, list: &TryCall) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &WordSections, editing: &Editing<'_>, list: &TryCall) -> Result<ToolResult, ToolError> {
     let editor = editing.editor;
     match args.action {
         SectionAction::List => {
@@ -178,7 +178,7 @@ fn run(args: &WordSections, editing: &Editing<'_>, list: &TryCall) -> Result<Too
                 .docx()
                 .map_err(|e| ToolError::internal(e.to_string(), "word:model"))?;
             let mut done = Done::new("Sections");
-            done.data = Some(sections_json(&docx, &sections(&docx)));
+            done.data = Some(sections_json(&docx, &sections(&docx)).into());
             Ok(ToolResult::done(done))
         }
         SectionAction::InsertBreak => Ok(match run_planned(editing, break_plan(args, editing, list))? {
@@ -227,12 +227,7 @@ pub(crate) fn break_plan<'a>(
 }
 
 /// `set`: the section's page setup.
-fn set(
-    args: &WordSections,
-    editing: &Editing<'_>,
-    list: &TryCall,
-    section: String,
-) -> Result<ToolResult<Value>, ToolError> {
+fn set(args: &WordSections, editing: &Editing<'_>, list: &TryCall, section: String) -> Result<ToolResult, ToolError> {
     let margins = args.margins.as_ref();
     let values = SectionValues {
         start: args.start.map(|s| s.name().to_owned()),

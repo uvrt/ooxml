@@ -24,11 +24,11 @@ const INCH: i64 = 914_400;
 ///
 /// # Errors
 /// An internal error where a part the deck lists cannot be read.
-pub fn describe(_: &Describe, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub fn describe(_: &Describe, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
     described(call).map_err(|e| ToolError::internal(e.to_string(), "describe"))
 }
 
-fn described(call: &DeckCall<'_>) -> Result<Done<Value>, SlidesError> {
+fn described(call: &DeckCall<'_>) -> Result<Done, SlidesError> {
     let deck = call.deck;
     let masters = deck.masters()?;
     let master_sheets: Vec<Sheet> = masters
@@ -70,7 +70,7 @@ fn described(call: &DeckCall<'_>) -> Result<Done<Value>, SlidesError> {
         data.insert("comments".into(), Value::Object(comments));
     }
     let mut done = Done::new(summary);
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     Ok(done)
 }
 

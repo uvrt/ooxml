@@ -110,7 +110,7 @@ impl HostSession {
     ///
     /// # Errors
     /// [`NotRun`] for the application's mistake (roles the session does not hold).
-    pub fn call(&self, name: &str, arguments: Value, how: &CallAs) -> Result<ToolResult<Value>, NotRun> {
+    pub fn call(&self, name: &str, arguments: Value, how: &CallAs) -> Result<ToolResult, NotRun> {
         self.call_recorded(name, arguments, how).map(|(result, _)| result)
     }
 
@@ -123,7 +123,7 @@ impl HostSession {
         name: &str,
         arguments: Value,
         how: &CallAs,
-    ) -> Result<(ToolResult<Value>, CallRecord), NotRun> {
+    ) -> Result<(ToolResult, CallRecord), NotRun> {
         self.called(name, Arguments::Value(arguments), how)
     }
 
@@ -135,7 +135,7 @@ impl HostSession {
     ///
     /// # Errors
     /// As [`HostSession::call`].
-    pub fn call_text(&self, name: &str, text: String, how: &CallAs) -> Result<(ToolResult<Value>, CallRecord), NotRun> {
+    pub fn call_text(&self, name: &str, text: String, how: &CallAs) -> Result<(ToolResult, CallRecord), NotRun> {
         if !text.trim_start().starts_with('{') {
             let arguments = serde_json::from_str(&text).unwrap_or(Value::String(text));
             return self.call_recorded(name, arguments, how);
@@ -144,12 +144,7 @@ impl HostSession {
     }
 
     /// One call, its arguments as given.
-    fn called(
-        &self,
-        name: &str,
-        arguments: Arguments,
-        how: &CallAs,
-    ) -> Result<(ToolResult<Value>, CallRecord), NotRun> {
+    fn called(&self, name: &str, arguments: Arguments, how: &CallAs) -> Result<(ToolResult, CallRecord), NotRun> {
         let roles = self.narrowed(how.roles).map_err(NotRun::Roles)?;
         let clock = &self.session.context().clock;
         let started = clock.monotonic();
@@ -184,14 +179,7 @@ impl HostSession {
     }
 
     /// The pipeline, its notes and what it named gathered in `going`.
-    fn go(
-        &self,
-        name: &str,
-        arguments: Arguments,
-        roles: RoleSet,
-        how: &CallAs,
-        going: &mut Going,
-    ) -> ToolResult<Value> {
+    fn go(&self, name: &str, arguments: Arguments, roles: RoleSet, how: &CallAs, going: &mut Going) -> ToolResult {
         // (the arguments as given, kept as their text: its refusals' way out, and the record's
         // where the call fails before they are taken)
         let (given, value) = match arguments {
@@ -285,7 +273,7 @@ impl HostSession {
 
     /// A call not admitted: its refusal as its reply, its notes the reply's first warnings,
     /// its arguments as given its record's.
-    fn not_admitted(&self, refused: Refused<'_>, going: &mut Going) -> ToolResult<Value> {
+    fn not_admitted(&self, refused: Refused<'_>, going: &mut Going) -> ToolResult {
         let Refused {
             error,
             tool,
@@ -320,7 +308,7 @@ impl HostSession {
         caller: Option<&Map<String, Value>>,
         going: &Going,
         retry: &Arc<Given>,
-    ) -> ToolResult<Value> {
+    ) -> ToolResult {
         if entry.name() == "describe" {
             return self.describe_session();
         }
@@ -363,7 +351,7 @@ impl HostSession {
         caller: Option<&Map<String, Value>>,
         going: &mut Going,
         retry: &Arc<Given>,
-    ) -> ToolResult<Value> {
+    ) -> ToolResult {
         // 4. the document, and the rules of its kind
         going.docs = ooxml_tools::documents::named(&entry.spec.documents, &arguments);
         let Some(doc) = going.docs.first().cloned() else {
@@ -468,7 +456,7 @@ impl HostSession {
         context: &mut CallContext,
         datasets: &mut CallDatasets,
         retry: &Arc<Given>,
-    ) -> (ToolResult<Value>, Option<ooxml_session::CallMade>) {
+    ) -> (ToolResult, Option<ooxml_session::CallMade>) {
         if let Err(error) = self.style_values((entry.name(), doc), &arguments, context, retry) {
             return (self.refused_at_read(error, doc, context), None);
         }
@@ -485,7 +473,7 @@ impl HostSession {
         arguments: Map<String, Value>,
         context: &CallContext,
         retry: &dyn GivenCall,
-    ) -> (ToolResult<Value>, Option<ooxml_session::CallMade>) {
+    ) -> (ToolResult, Option<ooxml_session::CallMade>) {
         self.check_values(
             (entry.name(), doc),
             arguments,
@@ -494,7 +482,7 @@ impl HostSession {
             (
                 |arguments| self.session.edit_accepted(entry.name(), arguments, context),
                 |alone| (alone, None),
-                |ran: &mut (ToolResult<Value>, Option<ooxml_session::CallMade>)| &mut ran.0,
+                |ran: &mut (ToolResult, Option<ooxml_session::CallMade>)| &mut ran.0,
             ),
         )
     }
@@ -513,7 +501,7 @@ impl HostSession {
         retry: &dyn GivenCall,
         datasets: &mut CallDatasets,
         (served, named_by_format): (bool, bool),
-    ) -> Result<(WithValues, bool), Box<ToolResult<Value>>> {
+    ) -> Result<(WithValues, bool), Box<ToolResult>> {
         let other = |held: &[String]| held.iter().any(|h| h != doc);
         let own = OwnRefs { refs, txn: None };
         match self.with_values(entry, Some(doc), arguments, retry, datasets, Some(own)) {
@@ -530,7 +518,7 @@ impl HostSession {
 
     /// The reply a retry key's earlier call left, for its repeat: at the document's version
     /// now, as a call that changed nothing.
-    fn repeated(&self, doc: &str, tool: &str, key: &str) -> Option<ToolResult<Value>> {
+    fn repeated(&self, doc: &str, tool: &str, key: &str) -> Option<ToolResult> {
         let mut repeat = self.stores().keys.repeat(doc, tool, key)?;
         repeat.doc = Some(doc.to_owned());
         repeat.version = DocId::parse(doc)
@@ -540,7 +528,7 @@ impl HostSession {
     }
 
     /// `error` as a call's reply, naming `doc` at its head where the call names one.
-    fn refused_at(&self, error: ToolError, doc: Option<&str>) -> ToolResult<Value> {
+    fn refused_at(&self, error: ToolError, doc: Option<&str>) -> ToolResult {
         let mut result = ToolResult::failed(error);
         if let Some(doc) = doc {
             result.version = DocId::parse(doc)
@@ -580,7 +568,7 @@ impl HostSession {
     /// images it shows counted; its files and datasets back in its reply for the application.
     fn apply_effects(
         &self,
-        result: &mut ToolResult<Value>,
+        result: &mut ToolResult,
         refs: &mut CallRefs,
         doc: &str,
         owner: Option<&RefOwner>,
@@ -729,7 +717,7 @@ impl HostSession {
         doc: &str,
         made: Option<&ooxml_session::CallMade>,
         context: &CallContext,
-        result: &mut ToolResult<Value>,
+        result: &mut ToolResult,
     ) {
         let Some(id) = DocId::parse(doc) else { return };
         let Ok(format) = self.session.format_doc(&id) else {
@@ -762,7 +750,7 @@ impl HostSession {
     /// What a call that made versions touched, for the application: its format's entries
     /// and the parts whose bytes changed, each with the document, from the state its first
     /// edit was applied to through the version its last made.
-    pub(crate) fn touched(&self, doc: &str, made: &ooxml_session::CallMade, result: &mut ToolResult<Value>) {
+    pub(crate) fn touched(&self, doc: &str, made: &ooxml_session::CallMade, result: &mut ToolResult) {
         let Some(id) = DocId::parse(doc) else { return };
         let Ok(format) = self.session.format_doc(&id) else {
             return;
@@ -786,7 +774,7 @@ impl HostSession {
         before: &ooxml_session::AnyVersion,
         after: &ooxml_session::AnyVersion,
         made: Option<&(dyn std::any::Any + Send + Sync)>,
-        result: &mut ToolResult<Value>,
+        result: &mut ToolResult,
     ) {
         let with_doc = |mut entry: Map<String, Value>| {
             let mut out = Map::new();
@@ -820,7 +808,7 @@ impl HostSession {
         arguments: Map<String, Value>,
         caller: Option<&Map<String, Value>>,
         going: &mut Going,
-    ) -> ToolResult<Value> {
+    ) -> ToolResult {
         going.docs = arguments
             .get("doc")
             .and_then(Value::as_str)
@@ -848,7 +836,7 @@ impl HostSession {
     fn record(
         &self,
         going: &mut Going,
-        result: &ToolResult<Value>,
+        result: &ToolResult,
         roles: RoleSet,
         how: &CallAs,
         duration: std::time::Duration,

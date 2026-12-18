@@ -140,11 +140,7 @@ pub(crate) fn page_values(
 /// # Errors
 /// No such dataset; what the address names that the dataset does not have; a cursor no page
 /// of this read gave.
-pub(crate) fn read_dataset(
-    args: &XlsxRead,
-    asked: Asked<'_>,
-    access: &dyn DatasetAccess,
-) -> Result<Done<Value>, ToolError> {
+pub(crate) fn read_dataset(args: &XlsxRead, asked: Asked<'_>, access: &dyn DatasetAccess) -> Result<Done, ToolError> {
     let named = Named::of(access, &args.target, "target")?;
     let table = named.table();
     let mut warnings = Vec::new();
@@ -213,7 +209,7 @@ pub(crate) fn read_dataset(
         next_cursor.is_some(),
         named.entry.stale,
     ));
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     done.total = Some(u64::try_from(total).unwrap_or(u64::MAX));
     done.next_cursor = next_cursor;
     done.warnings = warnings;
@@ -396,7 +392,7 @@ fn value_sources(
     selection: &DatasetSelection,
     mut data: Map<String, Value>,
     (chars, limit, cursor): (usize, usize, Option<&str>),
-) -> Result<Done<Value>, ToolError> {
+) -> Result<Done, ToolError> {
     let (position, offset) = (selection.first, selection.offsets.first().copied().unwrap_or(0));
     let every = source_units(&table.cell_sources(position, offset));
     let total = every.len();
@@ -448,7 +444,7 @@ fn value_sources(
         summary.push_str("; more with next_cursor");
     }
     let mut done = Done::new(summary);
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     done.total = Some(u64::try_from(total).unwrap_or(u64::MAX));
     done.next_cursor = next_cursor;
     Ok(done)

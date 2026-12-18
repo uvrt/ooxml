@@ -17,7 +17,7 @@ use ooxml_word_edit::{
     CellValues, FormatTable, TableEdit, TableFormat, TableFormatted, TableValues, TableWidth, WordDoc,
 };
 use ooxml_word_model::docx::Docx;
-use serde_json::{json, Value};
+use serde_json::json;
 
 /// keep_together on a table taller than a page (docx-agent's `TALLER_THAN_PAGE`, round 25):
 /// Word does keep it, so does the tool.
@@ -39,7 +39,7 @@ impl From<TableEdit> for Outcome {
 /// `word_format_table` (docx-agent's `word_format_table`): a table, row, column or cell
 /// formatted, as one command.
 #[must_use]
-pub fn word_format_table(args: &WordFormatTable, editing: &Editing<'_>) -> ToolResult<Value> {
+pub fn word_format_table(args: &WordFormatTable, editing: &Editing<'_>) -> ToolResult {
     if let Err(error) = crate::review::stopped(editing.cancel) {
         return ToolResult::failed(error);
     }
@@ -68,7 +68,7 @@ fn invalid(message: &str, field: Option<&str>, options: Option<&[&str]>, call: &
     }
 }
 
-fn run(args: &WordFormatTable, editing: &Editing<'_>, retry: &TryCall) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &WordFormatTable, editing: &Editing<'_>, retry: &TryCall) -> Result<ToolResult, ToolError> {
     // the rows, cells and merges are read where the edit is applied, in its transaction: a
     // row put in meanwhile is a conflict, and the positions are counted again on it
     let done = match run_planned(editing, |tx: &mut Txn<'_, WordDoc>| plan(args, editing, tx, retry))? {
@@ -391,7 +391,7 @@ fn table_reply(
     formatted: TableFormatted,
     said: &Said,
     retry: &TryCall,
-) -> ToolResult<Value> {
+) -> ToolResult {
     let summary = format!("Formatted {}", args.table);
     let regions = args.style.is_some() || args.look.is_some();
     let Finished {
@@ -437,7 +437,7 @@ fn keep_notes(
     args: &WordFormatTable,
     version: &Snapshot<WordDoc>,
     pages: Option<Result<Vec<usize>, ooxml_word_edit::Unknown>>,
-    result: &mut ToolResult<Value>,
+    result: &mut ToolResult,
 ) {
     let ooxml_tools::Outcome::Done(found) = &result.outcome else {
         return;
@@ -477,7 +477,7 @@ fn keep_notes(
 /// What [`finish`] gives: the reply, whether any edit changed the table, and the pages a
 /// table kept together is drawn on (the command's [`ooxml_word_edit::TableFormatted::pages`]).
 struct Finished {
-    result: ToolResult<Value>,
+    result: ToolResult,
     changed: bool,
     pages: Option<Result<Vec<usize>, ooxml_word_edit::Unknown>>,
 }

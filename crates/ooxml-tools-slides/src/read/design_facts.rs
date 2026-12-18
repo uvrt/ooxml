@@ -42,7 +42,7 @@ use std::collections::HashMap;
 /// # Errors
 /// A refusal for a slide the deck does not have; an internal error where a part cannot be
 /// read.
-pub fn design_facts(args: &DesignFacts, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub fn design_facts(args: &DesignFacts, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
     let deck = call.deck;
     let entry = slide_at(deck, &args.slide, "slide")?;
     let internal = |e: SlidesError| ToolError::internal(e.to_string(), "ppt_design_facts");
@@ -75,7 +75,7 @@ pub fn design_facts(args: &DesignFacts, call: &DeckCall<'_>, _: &dyn Cancel) -> 
         None => format!("Design facts of s:{}", entry.id),
     };
     let mut done = Done::new(summary);
-    done.data = Some(reply(entry.id, area, within, found));
+    done.data = Some(reply(entry.id, area, within, found).into());
     Ok(done)
 }
 

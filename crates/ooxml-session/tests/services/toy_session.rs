@@ -442,7 +442,7 @@ impl FormatDoc for ToyDoc {
         FormatDoc::save(&self.stored, at, checked)
     }
 
-    fn run(&self, tool: &dyn ToolSpec, run: &FormatRun<'_>) -> ToolResult<Value> {
+    fn run(&self, tool: &dyn ToolSpec, run: &FormatRun<'_>) -> ToolResult {
         FormatDoc::run(&self.stored, tool, run)
     }
 

@@ -25,7 +25,7 @@ use std::sync::Arc;
 const NOTE: &str = "a prompt shows in an empty placeholder while editing, never in a show or an export";
 
 /// `set_prompt`: the prompt `text` on the layout placeholder `target`.
-pub(super) fn set_prompt(args: &EditMaster, call: &DeckCall<'_>) -> Result<Done<Value>, ToolError> {
+pub(super) fn set_prompt(args: &EditMaster, call: &DeckCall<'_>) -> Result<Done, ToolError> {
     let Some(text) = args.text.as_deref() else {
         let message = "set_prompt needs text".to_owned();
         return Err(refused(call, message, Some("text"), "text", Value::from("Your prompt")));
@@ -61,7 +61,7 @@ pub(super) fn set_prompt(args: &EditMaster, call: &DeckCall<'_>) -> Result<Done<
     let edited = call.editor()?.run(&edit)?;
     let mut done = Done::new(format!("Set the prompt of {label}"));
     done.changed.push(label);
-    done.data = Some(json!({"prompt": edited.out, "note": NOTE}));
+    done.data = Some(json!({"prompt": edited.out, "note": NOTE}).into());
     Ok(done)
 }
 

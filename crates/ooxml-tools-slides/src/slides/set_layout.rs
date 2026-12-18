@@ -29,11 +29,7 @@ const WHERE: &str = "tools-slides:set_layout";
 /// # Errors
 /// `invalid_arguments` without a layout, `not_found` for one the deck lacks, each with the
 /// layouts to choose from; the store's refusal of the step.
-pub(super) fn set_layout(
-    call: &DeckCall<'_>,
-    target: &SlideEntry,
-    layout: Option<&str>,
-) -> Result<Done<Value>, ToolError> {
+pub(super) fn set_layout(call: &DeckCall<'_>, target: &SlideEntry, layout: Option<&str>) -> Result<Done, ToolError> {
     let deck = call.deck;
     let (key, name, part) = chosen(deck, layout, "layout")?;
     let edit = Relayout {
@@ -100,7 +96,7 @@ pub(super) fn set_layout(
     done.changed.push(address);
     done.created = added;
     done.removed = removed;
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     Ok(done)
 }
 

@@ -51,8 +51,8 @@ fn step(package: &Package, arguments: &Value) -> (Result<Value, ToolError>, Pack
         editor: Some(&recorder),
         ..DeckCall::bare(&deck, "ppt_comments", &given)
     };
-    let result: Result<(ToolResult<Value>, Vec<String>), ToolError> = Comments::accept(arguments.clone(), Some("pptx"))
-        .map(|(args, warnings)| {
+    let result: Result<(ToolResult, Vec<String>), ToolError> =
+        Comments::accept(arguments.clone(), Some("pptx")).map(|(args, warnings)| {
             let result = if args.action == crate::args::CommentsAction::List {
                 match list(&args, &call, &Never) {
                     Ok(done) => ToolResult::done(done),

@@ -1175,7 +1175,7 @@ impl PyHostSession {
 }
 
 /// What only the application reads of `result`, with its `record`.
-fn app_part(result: &ooxml_tools::ToolResult<Value>, record: ooxml_host::CallRecord) -> AppPart {
+fn app_part(result: &ooxml_tools::ToolResult, record: ooxml_host::CallRecord) -> AppPart {
     let app = &result.app;
     let listed = |items: &[Value]| (!items.is_empty()).then(|| compact(&Value::from(items.to_vec())));
     let by_op = (!app.touched_by_op.is_empty()).then(|| {

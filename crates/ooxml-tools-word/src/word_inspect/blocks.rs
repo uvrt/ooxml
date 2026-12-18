@@ -727,7 +727,11 @@ mod tests {
             layout: None,
         };
         RESOLVED.with(|n| n.set(0));
-        let reply = word_inspect(&args, &version, &Never).unwrap().data.unwrap();
+        let reply = word_inspect(&args, &version, &Never)
+            .unwrap()
+            .data
+            .unwrap()
+            .into_value();
         assert_eq!(RESOLVED.with(Cell::get), 1, "one table, resolved once");
         // and every cell still has its resolved fill
         let text = reply.to_string();

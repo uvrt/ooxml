@@ -70,7 +70,7 @@ const DC: &str = "http://purl.org/dc/elements/1.1/";
 /// # Errors
 /// `timeout` when `cancel` asks to stop; `internal` when a part it reads is not XML or the
 /// package has no main part.
-pub fn describe(_args: &Describe, version: &Version<'_>, cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub fn describe(_args: &Describe, version: &Version<'_>, cancel: &dyn Cancel) -> Result<Done, ToolError> {
     let (package, name) = (version.package, version.name);
     let reader = Reader { package, cancel };
     let main = main_part(package)
@@ -126,7 +126,7 @@ pub fn describe(_args: &Describe, version: &Version<'_>, cancel: &dyn Cancel) ->
         );
     }
     let mut done = Done::new(format!("Described {name}"));
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     Ok(done)
 }
 

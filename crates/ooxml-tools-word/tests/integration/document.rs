@@ -80,7 +80,7 @@ fn run(editor: &Editor, opened: &WordDoc, args: &SetProperties) -> Value {
     let caller = Caller::anonymous();
     let call = CallEditor::new(editor);
     let editing = Editing::new(&call, &caller, opened, "d1", &Never, "2026-11-17T10:00:00Z");
-    let result: ToolResult<Value> = set_properties(args, &editing);
+    let result: ToolResult = set_properties(args, &editing);
     Value::Object(result.to_json())
 }
 

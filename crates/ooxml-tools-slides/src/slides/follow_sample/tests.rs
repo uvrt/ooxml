@@ -266,7 +266,7 @@ fn follow_step(
     arguments: &Value,
     others: DeckOthers<'_>,
     limits: &ooxml_tools::Limits,
-) -> (ooxml_tools::ToolResult<Value>, Vec<String>, crate::recorder::Parts) {
+) -> (ooxml_tools::ToolResult, Vec<String>, crate::recorder::Parts) {
     let deck = Deck::read(package.clone()).unwrap();
     let recorder = crate::recorder::Recorder::new(package.clone());
     let given = arguments.as_object().unwrap().clone();
@@ -318,7 +318,7 @@ fn copies_follow_their_sample_as_0_1_makes_them() {
             assert_eq!(done.summary, want["summary"].as_str().unwrap(), "{at}: summary");
             assert_eq!(done.data.as_ref().unwrap(), &want["data"], "{at}: data");
             assert_eq!(
-                ooxml_tools::python_dumps(done.data.as_ref().unwrap()),
+                ooxml_tools::python_dumps(&done.data.as_ref().unwrap().to_value()),
                 ooxml_tools::python_dumps(&want["data"]),
                 "{at}: order"
             );
@@ -426,7 +426,7 @@ fn an_unmoved_frame_in_a_placeholder_reports_no_box() {
     let Outcome::Done(done) = result.outcome else {
         panic!("refused")
     };
-    let data = done.data.unwrap();
+    let data = done.data.unwrap().into_value();
     assert_eq!(data["copies"][0]["changed"], json!(false), "{data}");
     assert_eq!(data["copies"][0]["not_followed"][0]["kind"], json!("own"), "{data}");
     assert!(parts.is_empty(), "{:?}", parts.iter().map(|p| &p.0).collect::<Vec<_>>());

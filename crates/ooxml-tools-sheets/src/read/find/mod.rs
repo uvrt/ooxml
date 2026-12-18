@@ -35,7 +35,7 @@ const MARGIN: usize = 400;
 /// not a Python regular expression (where Python says), a cursor this search did not give
 /// or past its matches, and a `range` that is not a sheet, range or table; `refused` for a
 /// regular expression not matched here as Python matches it; what reading `range` refuses.
-pub(crate) fn find_text(args: &FindText, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub(crate) fn find_text(args: &FindText, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
     if args.slides.is_some() {
         let message = "slides is for decks; a workbook takes range (a sheet, range or table)";
         return Err(again(call.asked(), Refusal::InvalidArguments, message, "slides"));
@@ -108,7 +108,7 @@ pub(crate) fn find_text(args: &FindText, call: &BookCall<'_>, _: &dyn Cancel) ->
     }
     let next_cursor = page.stop.map(|stop| cursor(&key, stop, 0));
     let mut done = Done::new(summary(start, page.matches.len(), total, next_cursor.is_some()));
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     done.total = Some(u64::try_from(total).unwrap_or(u64::MAX));
     done.next_cursor = next_cursor;
     Ok(done)

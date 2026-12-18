@@ -30,7 +30,7 @@ const TEXT_TYPES: [&str; 4] = ["text/", "application/json", "application/csv", "
 pub struct HostTools;
 
 impl SessionTools for HostTools {
-    fn run(&self, call: &OwnCall<'_>) -> ToolResult<Value> {
+    fn run(&self, call: &OwnCall<'_>) -> ToolResult {
         let answered = match call.own {
             Seamed::OpenDocument => open_document(call),
             Seamed::NewDocument => new_document(call),
@@ -44,7 +44,7 @@ impl SessionTools for HostTools {
 
 /// A format's search of the application's asset catalogue (`word_find_asset`): its
 /// matches, best first; refused where the application configured no catalogue.
-fn find_asset(call: &OwnCall<'_>) -> Result<ToolResult<Value>, ToolError> {
+fn find_asset(call: &OwnCall<'_>) -> Result<ToolResult, ToolError> {
     let assets = call.session.assets().ok_or_else(|| no_catalogue(call.retry.tool()))?;
     let query = text(call, "query").unwrap_or_default();
     let limit = call.arguments.get("limit").and_then(Value::as_i64);
@@ -74,7 +74,7 @@ fn blob(call: &OwnCall<'_>, field: &str) -> Result<Blob, ToolError> {
 }
 
 /// A result for the document `id`, at its version.
-fn of_document(call: &OwnCall<'_>, id: &DocId, done: Done<Value>) -> ToolResult<Value> {
+fn of_document(call: &OwnCall<'_>, id: &DocId, done: Done) -> ToolResult {
     let mut result = ToolResult::done(done);
     result.doc = Some(id.to_string());
     result.version = call.session.session().snapshot(id).ok().map(|o| o.number());
@@ -82,7 +82,7 @@ fn of_document(call: &OwnCall<'_>, id: &DocId, done: Done<Value>) -> ToolResult<
 }
 
 /// `open_document`: the blob opened as a document.
-fn open_document(call: &OwnCall<'_>) -> Result<ToolResult<Value>, ToolError> {
+fn open_document(call: &OwnCall<'_>) -> Result<ToolResult, ToolError> {
     let found = blob(call, "blob")?;
     let how = Opening {
         source: Some(&found.handle),
@@ -106,7 +106,7 @@ fn open_document(call: &OwnCall<'_>) -> Result<ToolResult<Value>, ToolError> {
     }
     let mut done = Done::new(format!("Opened {} as {id} ({})", opened.name(), opened.kind().as_str()));
     done.created.push(id.to_string());
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     Ok(of_document(call, &id, done))
 }
 
@@ -177,7 +177,7 @@ fn is_text(blob: &Blob) -> bool {
 }
 
 /// `new_document`: the bytes the kind's format makes, opened by the session.
-fn new_document(call: &OwnCall<'_>) -> Result<ToolResult<Value>, ToolError> {
+fn new_document(call: &OwnCall<'_>) -> Result<ToolResult, ToolError> {
     let kind_named = text(call, "kind").unwrap_or_default();
     let session = call.session.session();
     let format = DocKind::parse(kind_named)
@@ -241,12 +241,12 @@ fn new_document(call: &OwnCall<'_>) -> Result<ToolResult<Value>, ToolError> {
     let mut done = Done::new(summary);
     done.warnings = warnings;
     done.created.push(id.to_string());
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     Ok(of_document(call, &id, done))
 }
 
 /// `close_document`: the document let go, the datasets derived from it said.
-fn close_document(call: &OwnCall<'_>) -> Result<ToolResult<Value>, ToolError> {
+fn close_document(call: &OwnCall<'_>) -> Result<ToolResult, ToolError> {
     let doc = text(call, "doc").unwrap_or_default();
     let id = DocId::parse(doc).ok_or_else(|| not_open(call, doc))?;
     let version = call.session.session().snapshot(&id).ok().map(|o| o.number());
@@ -260,7 +260,7 @@ fn close_document(call: &OwnCall<'_>) -> Result<ToolResult<Value>, ToolError> {
         ));
         let mut data = Map::new();
         data.insert("datasets".into(), Value::from(kept));
-        done.data = Some(Value::Object(data));
+        done.data = Some(Value::Object(data).into());
         done
     };
     done.removed.push(doc.to_owned());
@@ -287,7 +287,7 @@ fn not_open(call: &OwnCall<'_>, doc: &str) -> ToolError {
 }
 
 /// `read_blob`: a page of a text blob.
-fn read_blob(call: &OwnCall<'_>) -> Result<ToolResult<Value>, ToolError> {
+fn read_blob(call: &OwnCall<'_>) -> Result<ToolResult, ToolError> {
     let found = blob(call, "blob")?;
     let handle = found.handle.as_str();
     let mime = if found.mime.is_empty() {
@@ -351,7 +351,7 @@ fn read_blob(call: &OwnCall<'_>) -> Result<ToolResult<Value>, ToolError> {
         thousands(chars),
         found.name
     ));
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     done.next_cursor = next_cursor;
     Ok(ToolResult::done(done))
 }

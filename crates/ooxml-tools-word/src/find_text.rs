@@ -33,7 +33,7 @@ const CONTEXT: usize = 20;
 /// `unit` for nothing to find; the address resolver's refusal of `range`; `refused` for
 /// a regular expression not matched here as Python matches it; `invalid_arguments` for a
 /// cursor this tool did not give; `timeout` when cancelled.
-pub fn find_text(args: &FindText, version: &Version<'_>, cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub fn find_text(args: &FindText, version: &Version<'_>, cancel: &dyn Cancel) -> Result<Done, ToolError> {
     if args.slides.is_some() {
         // docx-agent's `_decks_only`: a deck's parameter, refused with the document's way
         return Err(ToolError::refusal(
@@ -110,7 +110,7 @@ pub fn find_text(args: &FindText, version: &Version<'_>, cancel: &dyn Cancel) ->
         try_call(&first),
     )?;
     let mut done = Done::new(format!("{total} match(es)"));
-    done.data = Some(Value::Array(shown));
+    done.data = Some(Value::Array(shown).into());
     done.next_cursor = next;
     done.total = Some(total as u64);
     Ok(done)

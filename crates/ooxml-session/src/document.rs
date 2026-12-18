@@ -87,7 +87,7 @@ impl FormatDoc for Stored<PackageDoc> {
         Ok(crate::FormatSaved::bytes(at.package().save()?))
     }
 
-    fn run(&self, _tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult<Value> {
+    fn run(&self, _tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult {
         let message = format!("{} has no tools for {} documents", run.tool, run.doc.kind());
         ToolResult::failed(ToolError::internal(message, "session:package"))
     }

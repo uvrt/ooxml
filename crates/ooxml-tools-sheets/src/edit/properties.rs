@@ -33,14 +33,14 @@ const CORE: [(&str, &str); 3] = [
 ];
 
 /// `set_properties`' handler for a workbook.
-pub fn set_properties(args: &SetProperties, call: &BookCall<'_>) -> ToolResult<Value> {
+pub fn set_properties(args: &SetProperties, call: &BookCall<'_>) -> ToolResult {
     match run(args, call) {
         Ok(done) => ToolResult::done(done),
         Err(error) => ToolResult::failed(error),
     }
 }
 
-fn run(args: &SetProperties, call: &BookCall<'_>) -> Result<Done<Value>, ToolError> {
+fn run(args: &SetProperties, call: &BookCall<'_>) -> Result<Done, ToolError> {
     if args.language.is_some() {
         let mut arguments = call.arguments.clone();
         arguments.remove("language");
@@ -108,7 +108,7 @@ fn run(args: &SetProperties, call: &BookCall<'_>) -> Result<Done<Value>, ToolErr
     if edited.changed {
         done.changed.push(call.doc.to_owned());
     }
-    done.data = Some(edited.out);
+    done.data = Some(edited.out.into());
     Ok(done)
 }
 

@@ -34,7 +34,7 @@ impl From<ControlEdited> for Outcome {
 /// `word_controls` (docx-agent's `word_controls`): content controls listed, inserted,
 /// filled or removed.
 #[must_use]
-pub fn word_controls(args: &WordControls, editing: &Editing<'_>) -> ToolResult<Value> {
+pub fn word_controls(args: &WordControls, editing: &Editing<'_>) -> ToolResult {
     if let Err(error) = crate::review::stopped(editing.cancel) {
         return ToolResult::failed(error);
     }
@@ -45,7 +45,7 @@ pub fn word_controls(args: &WordControls, editing: &Editing<'_>) -> ToolResult<V
     }
 }
 
-fn run(args: &WordControls, editing: &Editing<'_>, list: &TryCall) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &WordControls, editing: &Editing<'_>, list: &TryCall) -> Result<ToolResult, ToolError> {
     let editor = editing.editor;
     let reply = |result: Result<ControlEdited, ooxml_word_edit::EditError>,
                  what: &dyn Fn(&ControlEdited) -> (String, Option<Value>)| match result {
@@ -172,7 +172,7 @@ fn head_docx(editing: &Editing<'_>) -> Result<std::sync::Arc<Docx>, ToolError> {
 }
 
 /// Every content control (a hundred), as docx-agent lists them.
-fn listed(editing: &Editing<'_>) -> Result<ToolResult<Value>, ToolError> {
+fn listed(editing: &Editing<'_>) -> Result<ToolResult, ToolError> {
     let docx = head_docx(editing)?;
     let mut rows = Vec::new();
     for found in controls(&docx).into_iter().take(100) {
@@ -186,7 +186,7 @@ fn listed(editing: &Editing<'_>) -> Result<ToolResult<Value>, ToolError> {
         }));
     }
     let mut done = Done::new("Content controls");
-    done.data = Some(Value::Array(rows));
+    done.data = Some(Value::Array(rows).into());
     Ok(ToolResult::done(done))
 }
 

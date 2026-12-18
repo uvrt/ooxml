@@ -56,7 +56,7 @@ const EMU_PER_PIXEL: i64 = 9_525;
 const FORMATS: &str = "bmp, gif, jpeg, jpg, png, tif, tiff";
 
 /// `ppt_add_picture`.
-pub fn add_picture(args: &AddPicture, call: &DeckCall<'_>) -> ToolResult<Value> {
+pub fn add_picture(args: &AddPicture, call: &DeckCall<'_>) -> ToolResult {
     let retry = TryCall {
         tool: call.tool.to_owned(),
         arguments: call.arguments.clone(),
@@ -110,7 +110,7 @@ pub fn add_picture(args: &AddPicture, call: &DeckCall<'_>) -> ToolResult<Value> 
     if let Some(name) = args.ref_.clone().filter(|r| !r.is_empty()) {
         done.refs = vec![(name, address)];
     }
-    done.data = edited.out.get("data").cloned();
+    done.data = edited.out.get("data").cloned().map(Into::into);
     ToolResult::done(done)
 }
 

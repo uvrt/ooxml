@@ -45,7 +45,7 @@ const KEYS_SHOWN: usize = 10;
 /// `b` not a workbook; a table that is not a whole one; `table_b` without one table;
 /// `formula_text` without `cells`; a table, column or key either workbook lacks; no key
 /// column; a cursor of another comparison.
-pub(crate) fn xlsx_compare(args: &XlsxCompare, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub(crate) fn xlsx_compare(args: &XlsxCompare, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
     let asked = call.asked();
     let (new, pairs) = checked(args, call)?;
     let cells = args.cells == Some(true);
@@ -168,7 +168,7 @@ fn page(
     items: &[Item<'_>],
     ident: &str,
     (start, total): (usize, usize),
-) -> Done<Value> {
+) -> Done {
     let (chars, limit) = (call.limits.result_chars, call.limits.list_items);
     let totals = diff.totals();
     let mut data = Map::new();
@@ -242,7 +242,7 @@ fn page(
     }
     let more = next_cursor.is_some();
     let mut done = Done::new(summary((call.doc, b), diff, &totals, (start + 1, index, total), more));
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     done.total = Some(u64::try_from(total).unwrap_or(u64::MAX));
     done.next_cursor = next_cursor;
     done

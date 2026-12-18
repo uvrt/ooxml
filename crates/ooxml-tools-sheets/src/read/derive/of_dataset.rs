@@ -87,7 +87,7 @@ pub(crate) fn derive_dataset(
     asked: Asked<'_>,
     access: &dyn DatasetAccess,
     (call, right): (Option<&BookCall<'_>>, Option<&Named>),
-) -> Result<Done<Value>, ToolError> {
+) -> Result<Done, ToolError> {
     let named = Named::of(access, &args.from_, "from")?;
     let table = named.table();
     let whole = format!("d:{}", table.id);

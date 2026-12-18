@@ -9,7 +9,7 @@ use ooxml_opc::Package;
 use ooxml_tools::{ToolArgs, ToolResult};
 use ooxml_tools_word::{describe, Describe, DESCRIBED, KIND};
 use ooxml_zip::{Method, NewEntry, Writer};
-use serde_json::{json, Value};
+use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
@@ -123,7 +123,7 @@ fn describes_what_the_parts_say() {
     )
     .unwrap();
     assert_eq!(done.summary, "Described plan.docx");
-    let data = done.data.unwrap();
+    let data = done.data.unwrap().into_value();
     assert_eq!(
         data,
         json!({
@@ -166,7 +166,8 @@ fn a_bare_package_has_the_defaults() {
     )
     .unwrap()
     .data
-    .unwrap();
+    .unwrap()
+    .into_value();
     assert_eq!(data["compatibility_mode"], json!(12));
     assert_eq!(data["properties"], json!({}));
     assert_eq!(data["comments"], json!({"threads": 0, "open": 0, "by_author": {}}));
@@ -184,7 +185,7 @@ fn cancellation_stops_it_with_timeout() {
     )
     .unwrap_err();
     assert_eq!(error.code().as_str(), "timeout");
-    let result = ToolResult::<Value>::failed(error);
+    let result = ToolResult::failed(error);
     assert!(result.to_text(None).contains("\"code\":\"timeout\""));
 }
 

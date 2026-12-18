@@ -141,7 +141,7 @@ fn through_host(tool: &str, arguments: &Value, (file, name): (&str, &str)) -> Va
 
 /// A reply as the read cases compare it: its error, else its summary, data, next cursor and
 /// total.
-fn reply_of(result: &ooxml_tools::ToolResult<Value>) -> Value {
+fn reply_of(result: &ooxml_tools::ToolResult) -> Value {
     let envelope = result.to_json();
     match envelope.get("error") {
         Some(error) => json!({"error": error}),
@@ -256,6 +256,6 @@ pub(crate) fn session_context() -> Context {
     }
 }
 
-fn reply(done: &Done<Value>) -> Value {
+fn reply(done: &Done) -> Value {
     json!({"summary": done.summary, "data": done.data, "next_cursor": done.next_cursor, "total": done.total})
 }

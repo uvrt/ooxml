@@ -70,12 +70,7 @@ fn newer() -> Arc<Workbook> {
     ])
 }
 
-fn compare(
-    a: &Arc<Workbook>,
-    b: Option<&Arc<Workbook>>,
-    arguments: Value,
-    limits: &Limits,
-) -> Result<Done<Value>, ToolError> {
+fn compare(a: &Arc<Workbook>, b: Option<&Arc<Workbook>>, arguments: Value, limits: &Limits) -> Result<Done, ToolError> {
     let (args, _) = XlsxCompare::accept(arguments.clone(), Some("xlsx")).unwrap();
     with_call(a, b, arguments, limits, |call| xlsx_compare(&args, call, &Never))
 }
@@ -136,7 +131,7 @@ fn args(extra: Value) -> Value {
 #[test]
 fn rows_are_paired_by_key_a_shared_key_never_and_cells_compared_by_type_then_value() {
     let done = compare(&older(), Some(&newer()), args(json!({})), &Limits::DEFAULT).unwrap();
-    let data = done.data.unwrap();
+    let data = done.data.unwrap().into_value();
     assert_eq!(
         data["totals"],
         json!({"duplicate_key": 1, "rows_added": 1, "cells_changed": 2})
@@ -185,10 +180,13 @@ fn a_comparison_is_paged_within_the_hosts_list_items_with_a_cursor_of_its_own() 
         ..Limits::DEFAULT
     };
     let first = compare(&older(), Some(&newer()), args(json!({})), &limits).unwrap();
-    assert_eq!(first.data.as_ref().unwrap()["cut"], json!({"differences": 1}));
+    assert_eq!(
+        first.data.as_ref().unwrap().to_value()["cut"],
+        json!({"differences": 1})
+    );
     let cursor = first.next_cursor.unwrap();
     let next = compare(&older(), Some(&newer()), args(json!({"cursor": cursor})), &limits).unwrap();
-    let data = next.data.unwrap();
+    let data = next.data.unwrap().into_value();
     assert_eq!(data["differences"].as_array().unwrap().len(), 1);
     assert!(
         data["tables"][0].get("columns").is_none(),
@@ -269,7 +267,7 @@ fn the_tool_compares_cells_and_names_tables_only_when_asked() {
         &Limits::DEFAULT,
     )
     .unwrap();
-    assert_eq!(done.data.unwrap()["tables"], json!([]));
+    assert_eq!(done.data.unwrap().into_value()["tables"], json!([]));
     assert_eq!(
         done.summary,
         "d1 and d2: 0 tables compared, cells of 1 sheets; 5 value changed"

@@ -64,7 +64,7 @@ const MARGIN: usize = 1_500;
 /// `invalid_arguments` for a range with `stories=all` or a cursor this tool did not give;
 /// `not_found` for a range that names nothing (with the ways out); `timeout` when
 /// cancelled.
-pub fn word_read(args: &WordRead, version: &Version<'_>, cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub fn word_read(args: &WordRead, version: &Version<'_>, cancel: &dyn Cancel) -> Result<Done, ToolError> {
     let stories = match args.stories {
         Some(Story::All) => Stories::All,
         _ => Stories::Body,
@@ -112,7 +112,7 @@ pub fn word_read(args: &WordRead, version: &Version<'_>, cancel: &dyn Cancel) ->
         view::View::Original => "original",
     };
     let mut done = Done::new(format!("Read {shown} ({view_name})"));
-    done.data = Some(Value::from(text));
+    done.data = Some(Value::from(text).into());
     done.next_cursor = next;
     done.total = Some(markdown.chars().count() as u64);
     Ok(done)

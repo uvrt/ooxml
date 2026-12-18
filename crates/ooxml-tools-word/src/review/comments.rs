@@ -90,11 +90,11 @@ pub struct WordComments {
 
 /// `word_comments` on the document `editing` names; a failed reply is its refusal.
 #[must_use]
-pub fn word_comments(args: &WordComments, editing: &Editing<'_>) -> ToolResult<Value> {
+pub fn word_comments(args: &WordComments, editing: &Editing<'_>) -> ToolResult {
     run(args, editing).unwrap_or_else(ToolResult::failed)
 }
 
-fn run(args: &WordComments, editing: &Editing<'_>) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &WordComments, editing: &Editing<'_>) -> Result<ToolResult, ToolError> {
     super::stopped(editing.cancel)?;
     if args.action == CommentAction::List {
         return list(args, editing).map(ToolResult::done);
@@ -103,7 +103,7 @@ fn run(args: &WordComments, editing: &Editing<'_>) -> Result<ToolResult<Value>, 
 }
 
 /// `list`: each thread's first comment.
-pub(super) fn list(args: &WordComments, editing: &Editing<'_>) -> Result<Done<Value>, ToolError> {
+pub(super) fn list(args: &WordComments, editing: &Editing<'_>) -> Result<Done, ToolError> {
     let snapshot = editing.editor.current();
     let docx = snapshot
         .doc()
@@ -145,7 +145,7 @@ pub(super) fn list(args: &WordComments, editing: &Editing<'_>) -> Result<Done<Va
         try_call(&first),
     )?;
     let mut done = Done::new(format!("{total} thread(s)"));
-    done.data = Some(Value::Array(shown));
+    done.data = Some(Value::Array(shown).into());
     done.next_cursor = next;
     done.total = Some(total as u64);
     Ok(done)

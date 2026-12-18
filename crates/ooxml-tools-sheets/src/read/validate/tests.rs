@@ -72,7 +72,7 @@ fn stock() -> Arc<Workbook> {
     Arc::new(Workbook::open(Arc::from(book.write().unwrap()), &ooxml_base::Limits::default()).unwrap())
 }
 
-fn check(book: &Arc<Workbook>, arguments: Value, limits: &Limits) -> Result<Done<Value>, ToolError> {
+fn check(book: &Arc<Workbook>, arguments: Value, limits: &Limits) -> Result<Done, ToolError> {
     let regions = Regions::of(book).unwrap();
     let sources = SourceCache::default();
     let settings = ReadSettings::default();
@@ -114,7 +114,7 @@ fn schema() -> Value {
 #[test]
 fn problems_are_given_by_code_and_address_never_by_content() {
     let done = check(&stock(), schema(), &Limits::DEFAULT).unwrap();
-    let data = done.data.unwrap();
+    let data = done.data.unwrap().into_value();
     assert_eq!(data["ok"], json!(false));
     assert_eq!(
         data["counts"],
@@ -183,7 +183,11 @@ fn a_bad_schema_is_refused_where_it_is_with_the_way_out() {
 fn a_region_declared_for_the_check_is_read_with_its_names() {
     let arguments = json!({"doc": "d1", "schema": {"tables": [{
         "range": "Stock!A2:D6", "name": "Rows", "header_rows": 0, "key": ["Column A"]}]}});
-    let data = check(&stock(), arguments, &Limits::DEFAULT).unwrap().data.unwrap();
+    let data = check(&stock(), arguments, &Limits::DEFAULT)
+        .unwrap()
+        .data
+        .unwrap()
+        .into_value();
     assert_eq!(
         data["tables"],
         json!([{"table": "t:Rows", "range": "Stock!A2:D6", "rows": 5, "columns": 1}])
@@ -191,7 +195,11 @@ fn a_region_declared_for_the_check_is_read_with_its_names() {
     assert_eq!(data["problems"][0]["first"], "Stock!A2");
     let arguments = json!({"doc": "d1", "schema": {"tables": [{
         "range": "Nope!A1:B2", "name": "Rows", "key": ["A"]}]}});
-    let data = check(&stock(), arguments, &Limits::DEFAULT).unwrap().data.unwrap();
+    let data = check(&stock(), arguments, &Limits::DEFAULT)
+        .unwrap()
+        .data
+        .unwrap()
+        .into_value();
     assert_eq!(data["problems"][0]["message"], "t:Rows: not found (sheet_not_found)");
 }
 
@@ -203,7 +211,7 @@ fn a_check_is_paged_and_its_cursor_reads_on() {
     };
     let book = stock();
     let first = check(&book, schema(), &limits).unwrap();
-    assert_eq!(first.data.as_ref().unwrap()["cut"], json!({"problems": 6}));
+    assert_eq!(first.data.as_ref().unwrap().to_value()["cut"], json!({"problems": 6}));
     let cursor = first.next_cursor.unwrap();
     let mut again = schema();
     again["cursor"] = Value::from(cursor);

@@ -86,7 +86,7 @@ impl Styled {
     /// `styles`; nothing where it was not run, nothing to write and no preview): the
     /// targets written as changed.
     #[must_use]
-    pub fn reply(&self, made: Map<String, Value>) -> Done<Value> {
+    pub fn reply(&self, made: Map<String, Value>) -> Done {
         let mut data = Map::new();
         data.insert("steps".into(), Value::from(self.steps.clone()));
         data.extend(made);
@@ -102,7 +102,7 @@ impl Styled {
                 }
             }
         }
-        done.data = Some(Value::Object(data));
+        done.data = Some(Value::Object(data).into());
         done.warnings.clone_from(&self.warnings);
         done
     }

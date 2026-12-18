@@ -50,10 +50,7 @@ fn run_on(package: Package, args: &ReplaceText, scope: Scope) -> (Value, Vec<(St
     };
     match edit.prepare(&mut working) {
         Ok(out) => (out, working.finish().unwrap().trees()),
-        Err(error) => (
-            ToolResult::<Value>::failed(error).to_json()["error"].clone(),
-            Vec::new(),
-        ),
+        Err(error) => (ToolResult::failed(error).to_json()["error"].clone(), Vec::new()),
     }
 }
 
@@ -155,7 +152,7 @@ fn a_regular_expression_replaces_with_its_groups_expanded() {
     let mut empty = args("a*", "x");
     empty.regex = Some(true);
     let error = Pattern::of(&empty).err().unwrap();
-    let error = ToolResult::<Value>::failed(error).to_json()["error"].clone();
+    let error = ToolResult::failed(error).to_json()["error"].clone();
     assert_eq!(error["code"], "refused");
     assert_eq!(error["field"], "regex");
 }

@@ -50,6 +50,7 @@ pub mod canonical;
 mod changed_meanwhile;
 mod check;
 pub mod cost;
+mod data;
 pub mod datasets;
 mod dates;
 use ooxml_base::difflib::close as difflib;
@@ -85,6 +86,7 @@ pub mod written;
 
 pub use arg_path::ArgPath;
 pub use changed_meanwhile::Meanwhile;
+pub use data::Data;
 pub use difflib::close_matches;
 pub use error::{ErrorCode, Failure, Refusal, ToolError, TryCall, WayOut};
 pub use given::{Given, GivenCall};
@@ -99,8 +101,7 @@ pub use ooxml_base::pyfmt::PyNumber;
 pub use ooxml_tools_derive::{ArgEnum, ToolArgs};
 pub use places::{PlaceKind, Places, NAMES as PLACE_NAMES};
 pub use result::{
-    compact, python_chars, python_dumps, AppOnly, Done, File, Outcome, ReplyData, ScopedStep, Timing, ToolResult,
-    MAX_RESULT_CHARS,
+    compact, python_chars, python_dumps, AppOnly, Done, File, Outcome, ScopedStep, Timing, ToolResult, MAX_RESULT_CHARS,
 };
 pub use spec::{Alias, Flags, Holding, ToolSpec};
 pub use types::{ArgEnum, ArgError, ArgType, IntOrStr, NumOrStr, ReadsWhen, ToolArgs};

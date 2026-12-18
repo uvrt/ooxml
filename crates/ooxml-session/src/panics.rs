@@ -47,13 +47,7 @@ impl Session {
     /// The reply to a call of `name` with `arguments` that panicked with `panic`, counted in
     /// `panics{name}`; `changed`: whether the call's edits had changed the document before it
     /// did (they stay, as the call's step).
-    pub(crate) fn panicked(
-        &self,
-        name: &str,
-        arguments: Value,
-        panic: &(dyn Any + Send),
-        changed: bool,
-    ) -> ToolResult<Value> {
+    pub(crate) fn panicked(&self, name: &str, arguments: Value, panic: &(dyn Any + Send), changed: bool) -> ToolResult {
         let what = said(panic);
         let seen = {
             let mut counts = self.counts.panics.lock().unwrap_or_else(PoisonError::into_inner);

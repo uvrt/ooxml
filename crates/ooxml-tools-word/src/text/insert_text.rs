@@ -100,11 +100,11 @@ pub struct WordInsertText {
 /// range or position, a `ref` holding an address; the find's or the range's refusal;
 /// `refused` (nothing changed) for what is not supported yet.
 #[must_use]
-pub fn word_insert_text(args: &WordInsertText, editing: &Editing<'_>) -> ToolResult<Value> {
+pub fn word_insert_text(args: &WordInsertText, editing: &Editing<'_>) -> ToolResult {
     run(args, editing).unwrap_or_else(ToolResult::failed)
 }
 
-fn run(args: &WordInsertText, editing: &Editing<'_>) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &WordInsertText, editing: &Editing<'_>) -> Result<ToolResult, ToolError> {
     crate::review::stopped(editing.cancel)?;
     let call = try_call(args);
     let single = [&args.find, &args.target, &args.at, &args.text];
@@ -225,7 +225,7 @@ fn planned(
 
 /// The reply, as docx-agent's `outcome` makes it of the insertions, with the new ranges
 /// (`data.ranges`) and the refs naming them.
-fn reply(placed: Vec<Placed>, work: &[InsertItem], sides: &[Where]) -> ToolResult<Value> {
+fn reply(placed: Vec<Placed>, work: &[InsertItem], sides: &[Where]) -> ToolResult {
     let mut edits = Vec::with_capacity(placed.len());
     let mut made = Vec::with_capacity(placed.len());
     let mut refs = Vec::new();

@@ -47,14 +47,14 @@ fn try_call(args: &SetProperties) -> TryCall {
 /// `set_properties`: the properties given set as one step (none when each already is),
 /// the four read back (`null` for one the document does not set).
 #[must_use]
-pub fn set_properties(args: &SetProperties, editing: &Editing<'_>) -> ToolResult<Value> {
+pub fn set_properties(args: &SetProperties, editing: &Editing<'_>) -> ToolResult {
     match set(args, editing) {
         Ok(done) => ToolResult::done(done),
         Err(error) => ToolResult::failed(error),
     }
 }
 
-fn set(args: &SetProperties, editing: &Editing<'_>) -> Result<Done<Value>, ToolError> {
+fn set(args: &SetProperties, editing: &Editing<'_>) -> Result<Done, ToolError> {
     stopped(editing.cancel)?;
     if args.clear == Some(true) {
         // (a deck's: a document's properties are set one by one)
@@ -105,7 +105,7 @@ fn set(args: &SetProperties, editing: &Editing<'_>) -> Result<Done<Value>, ToolE
         // docx-agent's `EditResult("properties")`
         reply.changed.push("properties".to_owned());
     }
-    reply.data = Some(Value::Object(data));
+    reply.data = Some(Value::Object(data).into());
     Ok(reply)
 }
 

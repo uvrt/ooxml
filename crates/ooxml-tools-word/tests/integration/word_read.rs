@@ -80,7 +80,7 @@ fn read(args: &WordRead) -> String {
         &Never,
     )
     .unwrap();
-    done.data.unwrap().as_str().unwrap().to_owned()
+    done.data.unwrap().into_value().as_str().unwrap().to_owned()
 }
 
 #[test]
@@ -144,12 +144,18 @@ fn a_long_document_is_paged_at_line_ends() {
     let mut a = args(None);
     let first = word_read(&a, &crate::common::version("a.docx", &crate::common::doc(&pkg)), &Never).unwrap();
     let cursor = first.next_cursor.clone().unwrap();
-    let page = first.data.unwrap().as_str().unwrap().to_owned();
+    let page = first.data.unwrap().into_value().as_str().unwrap().to_owned();
     assert!(page.ends_with('\n') && page.chars().count() <= 22_500);
     assert_eq!(format!("c{}", page.chars().count()), cursor);
     a.cursor = Some(cursor);
     let second = word_read(&a, &crate::common::version("a.docx", &crate::common::doc(&pkg)), &Never).unwrap();
-    assert!(second.data.unwrap().as_str().unwrap().starts_with("<!-- p:"));
+    assert!(second
+        .data
+        .unwrap()
+        .into_value()
+        .as_str()
+        .unwrap()
+        .starts_with("<!-- p:"));
     a.cursor = Some("x1".into());
     let json = word_read(&a, &crate::common::version("a.docx", &crate::common::doc(&pkg)), &Never)
         .unwrap_err()

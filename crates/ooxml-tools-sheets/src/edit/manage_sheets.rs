@@ -38,7 +38,7 @@ use serde_json::{Map, Value};
 const WHERE: &str = "tools-sheets:manage_sheets";
 
 /// `xlsx_manage_sheets`'s handler.
-pub fn xlsx_manage_sheets(args: &XlsxManageSheets, call: &BookCall<'_>) -> ToolResult<Value> {
+pub fn xlsx_manage_sheets(args: &XlsxManageSheets, call: &BookCall<'_>) -> ToolResult {
     match run(args, call) {
         Ok(result) => result,
         Err(error) => ToolResult::failed(error),
@@ -104,7 +104,7 @@ fn act_of(
     })
 }
 
-fn run(args: &XlsxManageSheets, call: &BookCall<'_>) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &XlsxManageSheets, call: &BookCall<'_>) -> Result<ToolResult, ToolError> {
     let action = args.action;
     let verb = action_name(action);
     let given = |v: &Option<String>| v.clone().filter(|s| !s.is_empty());
@@ -171,7 +171,7 @@ fn run(args: &XlsxManageSheets, call: &BookCall<'_>) -> Result<ToolResult<Value>
     if edited.changed {
         done.changed.push(call.doc.to_owned());
     }
-    done.data = Some(data);
+    done.data = Some(data.into());
     Ok(ToolResult::done(done))
 }
 

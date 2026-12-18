@@ -52,11 +52,11 @@ pub struct WordDelete {
 /// a heading whose content would stay; the find's, range's or block's refusal; `refused`
 /// (nothing changed) for what is not supported yet.
 #[must_use]
-pub fn word_delete(args: &WordDelete, editing: &Editing<'_>) -> ToolResult<Value> {
+pub fn word_delete(args: &WordDelete, editing: &Editing<'_>) -> ToolResult {
     run(args, editing).unwrap_or_else(ToolResult::failed)
 }
 
-fn run(args: &WordDelete, editing: &Editing<'_>) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &WordDelete, editing: &Editing<'_>) -> Result<ToolResult, ToolError> {
     crate::review::stopped(editing.cancel)?;
     let call = try_call(args);
     if args.find.is_none() && args.target.is_none() {
@@ -174,12 +174,7 @@ fn same_scope(editing: &Editing<'_>, within: &str, target: &str, call: &TryCall)
 }
 
 /// Whole blocks deleted, the file's original text they held watched.
-fn blocks(
-    args: &WordDelete,
-    editing: &Editing<'_>,
-    target: &str,
-    call: &TryCall,
-) -> Result<ToolResult<Value>, ToolError> {
+fn blocks(args: &WordDelete, editing: &Editing<'_>, target: &str, call: &TryCall) -> Result<ToolResult, ToolError> {
     let before = editing.editor.current();
     let mut watch = watch(editing, before.doc(), target);
     let command = DeleteBlocks {

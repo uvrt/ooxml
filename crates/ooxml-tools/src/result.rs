@@ -12,24 +12,13 @@
 //! or describe images (their descriptors come from the renderer, as opaque JSON).
 
 use crate::error::{ToolError, TryCall};
+use crate::Data;
 use serde_json::{Map, Value};
 use std::fmt::Write as _;
 
-/// The result's data as JSON.
-pub trait ReplyData {
-    /// The data as the model reads it.
-    fn to_json(&self) -> Value;
-}
-
-impl ReplyData for Value {
-    fn to_json(&self) -> Value {
-        self.clone()
-    }
-}
-
 /// What a successful call did.
 #[derive(Debug, Clone, PartialEq, Default)]
-pub struct Done<T> {
+pub struct Done {
     /// One line on what happened.
     pub summary: String,
     /// Ids changed.
@@ -51,7 +40,7 @@ pub struct Done<T> {
     /// The checks after a change.
     pub checks: Map<String, Value>,
     /// The data.
-    pub data: Option<T>,
+    pub data: Option<Data>,
     /// The next page's cursor.
     pub next_cursor: Option<String>,
     /// The total, where the data is a page of it.
@@ -81,7 +70,7 @@ pub struct File {
     pub bytes: Vec<u8>,
 }
 
-impl<T> Done<T> {
+impl Done {
     /// A result with its summary, nothing else yet.
     #[must_use]
     pub fn new(summary: impl Into<String>) -> Self {
@@ -178,22 +167,22 @@ pub struct ScopedStep {
 
 /// How the call went.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Outcome<T> {
+pub enum Outcome {
     /// It did what was asked (or found it already true).
-    Done(Box<Done<T>>),
+    Done(Box<Done>),
     /// It did not.
     Failed(ToolError),
 }
 
 /// The envelope every call returns.
 #[derive(Debug, Clone, PartialEq)]
-pub struct ToolResult<T = Value> {
+pub struct ToolResult {
     /// The document the call was about.
     pub doc: Option<String>,
     /// Its version after the call.
     pub version: Option<u64>,
     /// How it went.
-    pub outcome: Outcome<T>,
+    pub outcome: Outcome,
     /// Notes for the model: what was read as what, what was left as it was.
     pub warnings: Vec<String>,
     /// For the application only.
@@ -203,10 +192,10 @@ pub struct ToolResult<T = Value> {
 /// The reply budget's default, as `Limits.max_result_chars`.
 pub const MAX_RESULT_CHARS: usize = 24_000;
 
-impl<T: ReplyData> ToolResult<T> {
+impl ToolResult {
     /// A success.
     #[must_use]
-    pub fn done(mut done: Done<T>) -> Self {
+    pub fn done(mut done: Done) -> Self {
         let files = std::mem::take(&mut done.files);
         let warnings = std::mem::take(&mut done.warnings);
         Self {
@@ -304,7 +293,9 @@ impl<T: ReplyData> ToolResult<T> {
         said("checks", Value::Object(done.checks.clone()), done.checks.is_empty());
         out.insert(
             "data".into(),
-            done.data.as_ref().map_or(Value::Null, ReplyData::to_json),
+            done.data
+                .as_ref()
+                .map_or(Value::Null, |data| data.to_value().into_owned()),
         );
         if !lean || done.next_cursor.is_some() {
             out.insert(

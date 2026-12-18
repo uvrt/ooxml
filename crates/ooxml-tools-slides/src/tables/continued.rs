@@ -39,7 +39,7 @@ const WHERE: &str = "tools-slides:add_table continue";
 ///
 /// # Errors
 /// 0.1's refusals (a layout or master given; no width); as the edit's.
-pub(super) fn continued(args: &AddTable, call: &DeckCall<'_>, spec: &Spec) -> Result<Done<Value>, ToolError> {
+pub(super) fn continued(args: &AddTable, call: &DeckCall<'_>, spec: &Spec) -> Result<Done, ToolError> {
     let Sheet::Slide(_) = spec.host.sheet else {
         let kind = if matches!(spec.host.sheet, Sheet::Layout(_)) {
             "layout"
@@ -98,7 +98,7 @@ pub(super) fn continued(args: &AddTable, call: &DeckCall<'_>, spec: &Spec) -> Re
 
 /// The reply of a table continued over slides: the first page's table, the pages, the rows too
 /// tall for a page; the summary in 0.1's words.
-fn reply(args: &AddTable, spec: &Spec, out: &Value, tall: Vec<usize>) -> Done<Value> {
+fn reply(args: &AddTable, spec: &Spec, out: &Value, tall: Vec<usize>) -> Done {
     let first = usize::from(spec.header());
     let listed: Vec<Value> = out.get("pages").and_then(Value::as_array).cloned().unwrap_or_default();
     let created: Vec<String> = out
@@ -140,7 +140,7 @@ fn reply(args: &AddTable, spec: &Spec, out: &Value, tall: Vec<usize>) -> Done<Va
         done.refs.push((name, table.to_owned()));
     }
     done.created = created;
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     done
 }
 

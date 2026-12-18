@@ -343,13 +343,16 @@ fn said(found: &Value) -> String {
 }
 
 /// `found` ([`Watch::report`]) into `result`'s summary and `data.original_removed`.
-pub(crate) fn add(result: &mut ToolResult<Value>, found: Option<Value>) {
+pub(crate) fn add(result: &mut ToolResult, found: Option<Value>) {
     let Some(found) = found else { return };
     let Outcome::Done(done) = &mut result.outcome else {
         return;
     };
     done.summary.push_str(&said(&found));
-    let data = done.data.get_or_insert_with(|| Value::Object(Map::new()));
+    let data = done
+        .data
+        .get_or_insert_with(|| Value::Object(Map::new()).into())
+        .json_mut();
     if let Value::Object(data) = data {
         data.insert("original_removed".into(), found);
     }

@@ -101,7 +101,7 @@ pub struct CallMade {
 /// One op of a host's batch run in the batch's transaction ([`Session::edit_in`]).
 pub struct InBatch {
     /// Its reply (its version the state number its batch's commit is expected to be given).
-    pub result: ToolResult<Value>,
+    pub result: ToolResult,
     /// The versions its edits made, the batch's own until it is published; `None` where it
     /// changed nothing.
     pub made: Option<CallMade>,
@@ -111,7 +111,7 @@ pub struct InBatch {
 
 impl InBatch {
     /// The reply and the versions, as a call that is not a batch's op takes them.
-    fn into_call(self) -> (ToolResult<Value>, Option<CallMade>) {
+    fn into_call(self) -> (ToolResult, Option<CallMade>) {
         (self.result, self.made)
     }
 }
@@ -127,7 +127,7 @@ impl Session {
     /// the version `context` names for it, else on its head snapshot. Never panics and
     /// never fails: what went wrong is the result's error, with its way out -- a panic in
     /// the tool too, as an `internal` failure (counted in [`crate::SessionStats::panics`]).
-    pub fn call(&self, name: &str, arguments: Value, context: &CallContext) -> ToolResult<Value> {
+    pub fn call(&self, name: &str, arguments: Value, context: &CallContext) -> ToolResult {
         if name == READ_BATCH {
             self.counts.calls.fetch_add(1, Ordering::Relaxed);
             let error = ToolError::internal(
@@ -154,7 +154,7 @@ impl Session {
     /// Run the editing tool `name` as [`Session::call`] does, and the versions its edits
     /// made (`None` where it changed nothing): the call's step, as a host that numbers the
     /// document's steps takes it while other calls commit to the document concurrently.
-    pub fn edit(&self, name: &str, arguments: Value, context: &CallContext) -> (ToolResult<Value>, Option<CallMade>) {
+    pub fn edit(&self, name: &str, arguments: Value, context: &CallContext) -> (ToolResult, Option<CallMade>) {
         let mut pinned = pinned_by(context);
         self.run_one(name, arguments, context, Some(&mut pinned))
     }
@@ -167,7 +167,7 @@ impl Session {
         name: &str,
         arguments: Map<String, Value>,
         context: &CallContext,
-    ) -> (ToolResult<Value>, Option<CallMade>) {
+    ) -> (ToolResult, Option<CallMade>) {
         let mut pinned = pinned_by(context);
         self.run(name, Value::Object(arguments), context, Some(&mut pinned), true, None)
             .into_call()
@@ -202,7 +202,7 @@ impl Session {
         arguments: Value,
         context: &CallContext,
         pinned: Option<&mut Pinned>,
-    ) -> (ToolResult<Value>, Option<CallMade>) {
+    ) -> (ToolResult, Option<CallMade>) {
         self.run(name, arguments, context, pinned, false, None).into_call()
     }
 
@@ -326,7 +326,7 @@ impl Session {
         context: &CallContext,
         cancel: &CallCancel<'_>,
         state: &mut CallState<'_>,
-    ) -> ToolResult<Value> {
+    ) -> ToolResult {
         let found = self.found(name, arguments, cancel, state);
         let (tool, arguments) = match found {
             Ok(found) => found,

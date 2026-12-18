@@ -18,7 +18,6 @@ use ooxml_opc::Package;
 use ooxml_tools::sources::{SourceMerge, SourceRows};
 use ooxml_tools::{ToolError, ToolResult, TryCall};
 use ooxml_xml::{Element, Tree};
-use serde_json::Value;
 use std::sync::Arc;
 
 /// A chart graphic found on a version: the part holding its frame, its chart part, the
@@ -127,7 +126,7 @@ pub struct Inserted {
     /// The chart part's root on the version made (`None`: the part is not there).
     pub root: Option<Arc<Element>>,
     /// The edit's result, its summary and data left to the tools.
-    pub result: ToolResult<Value>,
+    pub result: ToolResult,
 }
 
 /// Where a change of a chart goes: the call's editor.

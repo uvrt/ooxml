@@ -79,7 +79,7 @@ pub trait Assets: Send + Sync {
 ///
 /// # Errors
 /// The catalogue failed.
-pub fn found(assets: &dyn Assets, query: &str, limit: Option<i64>) -> Result<Done<Value>, ToolError> {
+pub fn found(assets: &dyn Assets, query: &str, limit: Option<i64>) -> Result<Done, ToolError> {
     let limit = limit.unwrap_or(DEFAULT_RESULTS as i64).clamp(1, MAX_RESULTS as i64);
     let limit = usize::try_from(limit).unwrap_or(DEFAULT_RESULTS);
     let mut list = assets.find(query, limit)?;
@@ -93,7 +93,7 @@ pub fn found(assets: &dyn Assets, query: &str, limit: Option<i64>) -> Result<Don
     let mut data = Map::new();
     data.insert("assets".into(), list.iter().map(Asset::to_json).collect());
     let mut done = Done::new(summary);
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     Ok(done)
 }
 
@@ -137,7 +137,7 @@ mod tests {
         let done = found(&Two, "x", Some(0)).unwrap();
         assert_eq!(done.summary, "1 asset(s): a");
         assert_eq!(
-            done.data.unwrap(),
+            done.data.unwrap().into_value(),
             serde_json::json!({"assets": [{"id": "a", "name": "a", "keywords": ["k"]}]})
         );
         assert_eq!(found(&Two, "x", None).unwrap().summary, "2 asset(s): a, b");

@@ -91,7 +91,7 @@ pub(super) const MIN_CHARS: usize = 1000;
 /// # Errors
 /// What the address names that cannot be read (as 0.1 refused it), a cursor no page of this
 /// target gave, and the forms not ported yet (not supported).
-pub(crate) fn xlsx_read(args: &XlsxRead, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub(crate) fn xlsx_read(args: &XlsxRead, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
     if args.target.starts_with(ooxml_sheets::address::DATASET_PREFIX) {
         let access = call.datasets.ok_or_else(|| no_datasets(call.tool))?;
         return read_dataset(args, call.asked(), access);
@@ -164,12 +164,7 @@ pub(super) fn held(call: &BookCall<'_>, address: &Address) -> Option<(String, Ta
 }
 
 /// The page `found` gives for `args`.
-fn read(
-    call: &BookCall<'_>,
-    args: &XlsxRead,
-    found: &Found<'_>,
-    held: Option<&Held>,
-) -> Result<Done<Value>, ToolError> {
+fn read(call: &BookCall<'_>, args: &XlsxRead, found: &Found<'_>, held: Option<&Held>) -> Result<Done, ToolError> {
     let limits = call.limits;
     let wanted = |n: Option<i64>| n.and_then(|n| usize::try_from(n).ok()).filter(|n| *n > 0);
     let rows_limit = wanted(args.limit).unwrap_or(limits.list_items).min(READ_ROWS);
@@ -189,7 +184,7 @@ fn read(
     if found.area.is_none() && found.rows.as_ref().is_none_or(Vec::is_empty) {
         let mut done = Done::new(format!("{}: no cells to read", found.label));
         beyond.give(&mut data);
-        done.data = Some(Value::Object(data));
+        done.data = Some(Value::Object(data).into());
         done.total = Some(0);
         done.warnings = notes;
         return Ok(done);
@@ -244,7 +239,7 @@ fn read(
         total,
         next_cursor.is_some(),
     ));
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     done.total = Some(u64::try_from(total).unwrap_or(u64::MAX));
     done.next_cursor = next_cursor;
     done.warnings = notes;

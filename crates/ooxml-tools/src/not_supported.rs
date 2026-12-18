@@ -42,7 +42,7 @@ impl ToolError {
     }
 }
 
-impl<T> ToolResult<T> {
+impl ToolResult {
     /// The form the call was refused as not supported yet, if it was.
     #[must_use]
     pub fn not_supported_form(&self) -> Option<&str> {

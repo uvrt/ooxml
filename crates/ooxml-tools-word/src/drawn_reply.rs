@@ -15,7 +15,7 @@ use serde_json::Value;
 
 /// `result` with each moved stand-in of `moved` (`(stand-in, value drawn)`, upper-case hex)
 /// named by its value.
-pub fn resolve_drawn(result: &mut ToolResult<Value>, moved: &[(String, String)]) {
+pub fn resolve_drawn(result: &mut ToolResult, moved: &[(String, String)]) {
     if moved.is_empty() {
         return;
     }
@@ -39,7 +39,7 @@ pub fn resolve_drawn(result: &mut ToolResult<Value>, moved: &[(String, String)])
         for (_, address) in &mut done.refs {
             swap(address);
         }
-        if let Some(data) = &mut done.data {
+        if let Some(data) = done.data.as_mut().map(ooxml_tools::Data::json_mut) {
             swap_value(data, moved);
         }
     }

@@ -28,7 +28,7 @@ use ooxml_tools::{Done, Refusal, ToolError, ToolResult, WayOut};
 use serde_json::{json, Value};
 
 /// `ppt_arrange`.
-pub fn arrange(args: &Arrange, call: &DeckCall<'_>) -> ToolResult<Value> {
+pub fn arrange(args: &Arrange, call: &DeckCall<'_>) -> ToolResult {
     let editor = match call.editor() {
         Ok(editor) => editor,
         Err(error) => return ToolResult::failed(error),
@@ -56,7 +56,7 @@ pub fn arrange(args: &Arrange, call: &DeckCall<'_>) -> ToolResult<Value> {
     done.created = strings("created");
     done.removed = strings("removed");
     done.changed = strings("changed");
-    done.data = edited.out.get("data").filter(|d| !d.is_null()).cloned();
+    done.data = edited.out.get("data").filter(|d| !d.is_null()).cloned().map(Into::into);
     if let (Some(name), Some(group)) = (args.ref_.as_ref().filter(|r| !r.is_empty()), done.created.first()) {
         done.refs = vec![(name.clone(), group.clone())];
     }

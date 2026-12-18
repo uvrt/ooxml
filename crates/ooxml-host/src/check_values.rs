@@ -100,14 +100,10 @@ impl HostSession {
         mut arguments: Map<String, Value>,
         context: &CallContext,
         retry: &dyn GivenCall,
-        calls: (
-            impl FnOnce(Map<String, Value>) -> T,
-            impl FnOnce(ToolResult<Value>) -> T,
-            R,
-        ),
+        calls: (impl FnOnce(Map<String, Value>) -> T, impl FnOnce(ToolResult) -> T, R),
     ) -> T
     where
-        R: Fn(&mut T) -> &mut ToolResult<Value>,
+        R: Fn(&mut T) -> &mut ToolResult,
     {
         let (run, alone, result_of) = calls;
         if tool != "check" {
@@ -138,14 +134,10 @@ impl HostSession {
         mut arguments: Map<String, Value>,
         context: &CallContext,
         retry: &dyn GivenCall,
-        calls: (
-            impl FnOnce(Map<String, Value>) -> T,
-            impl FnOnce(ToolResult<Value>) -> T,
-            &R,
-        ),
+        calls: (impl FnOnce(Map<String, Value>) -> T, impl FnOnce(ToolResult) -> T, &R),
     ) -> T
     where
-        R: Fn(&mut T) -> &mut ToolResult<Value>,
+        R: Fn(&mut T) -> &mut ToolResult,
     {
         let (run, alone, result_of) = calls;
         let include: Vec<Value> = arguments
@@ -288,7 +280,7 @@ impl HostSession {
     }
 
     /// A refusal of a check's fact as the call's reply, naming `doc` at the version it read.
-    pub(crate) fn refused_at_read(&self, error: ToolError, doc: &str, context: &CallContext) -> ToolResult<Value> {
+    pub(crate) fn refused_at_read(&self, error: ToolError, doc: &str, context: &CallContext) -> ToolResult {
         let mut result = ToolResult::failed(error);
         result.doc = Some(doc.to_owned());
         result.version = self.read_of(doc, context).map(|r| r.at.number());
@@ -605,11 +597,11 @@ impl ScaleEnv for Env<'_> {
 }
 
 /// A reply of a check's fact alone, `key` its data's one key, on the version it read.
-fn fact_alone(key: &str, fact: Fact, said: String, doc: &str) -> ToolResult<Value> {
+fn fact_alone(key: &str, fact: Fact, said: String, doc: &str) -> ToolResult {
     let mut data = Map::new();
     data.insert(key.to_owned(), Value::Object(fact.data));
     let mut done = Done::new(said);
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     done.warnings = fact.warnings;
     let mut result = ToolResult::done(done);
     result.doc = Some(doc.to_owned());
@@ -619,12 +611,12 @@ fn fact_alone(key: &str, fact: Fact, said: String, doc: &str) -> ToolResult<Valu
 
 /// A check's fact added to the format's reply `result` as `key`: its read's warnings first,
 /// its summary after the reply's, its seconds where the reply says where its time went.
-fn added(result: &mut ToolResult<Value>, key: &str, fact: Fact, said: &str, took: Option<f64>) {
+fn added(result: &mut ToolResult, key: &str, fact: Fact, said: &str, took: Option<f64>) {
     let mut first = fact.warnings;
     first.append(&mut result.warnings);
     result.warnings = first;
     if let Outcome::Done(done) = &mut result.outcome {
-        if let Some(Value::Object(out)) = &mut done.data {
+        if let Some(Value::Object(out)) = done.data.as_mut().map(ooxml_tools::Data::json_mut) {
             out.insert(key.to_owned(), Value::Object(fact.data));
             if let Some(took) = took {
                 timed(out, key, took);

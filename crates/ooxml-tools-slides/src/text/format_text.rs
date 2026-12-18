@@ -60,7 +60,7 @@ struct Item<'a> {
 }
 
 /// `ppt_format_text`.
-pub fn format_text(args: &FormatText, call: &DeckCall<'_>) -> ToolResult<Value> {
+pub fn format_text(args: &FormatText, call: &DeckCall<'_>) -> ToolResult {
     if args.items.is_empty() {
         return ToolResult::nothing_given("formatted", "items");
     }

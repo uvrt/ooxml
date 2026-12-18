@@ -218,8 +218,8 @@ impl Call<'_> {
         &self,
         word: &Word,
         arguments: Option<&serde_json::Map<String, Value>>,
-        run: impl FnOnce(&Editing<'_>) -> ToolResult<Value>,
-    ) -> ToolResult<Value> {
+        run: impl FnOnce(&Editing<'_>) -> ToolResult,
+    ) -> ToolResult {
         if self.txn.is_some() {
             let mode = self.attempt_tracking().unwrap_or_else(|| word.tracking());
             return self.edit_under(word, mode.as_deref(), arguments, run);
@@ -242,8 +242,8 @@ impl Call<'_> {
         &self,
         word: &Word,
         arguments: Option<&serde_json::Map<String, Value>>,
-        run: impl FnOnce(&Editing<'_>) -> (ToolResult<Value>, Option<ooxml_tools_word::Tracked>),
-    ) -> ToolResult<Value> {
+        run: impl FnOnce(&Editing<'_>) -> (ToolResult, Option<ooxml_tools_word::Tracked>),
+    ) -> ToolResult {
         if let Some(txn) = self.txn {
             return self.edit_tracking_in(word, txn, arguments, run);
         }
@@ -271,8 +271,8 @@ impl Call<'_> {
         word: &Word,
         txn: &dyn OpTxn,
         arguments: Option<&serde_json::Map<String, Value>>,
-        run: impl FnOnce(&Editing<'_>) -> (ToolResult<Value>, Option<ooxml_tools_word::Tracked>),
-    ) -> ToolResult<Value> {
+        run: impl FnOnce(&Editing<'_>) -> (ToolResult, Option<ooxml_tools_word::Tracked>),
+    ) -> ToolResult {
         let mode = self.attempt_tracking().unwrap_or_else(|| word.tracking());
         let mut left = None;
         let result = self.edit_under(word, mode.as_deref(), arguments, |editing| {
@@ -306,8 +306,8 @@ impl Call<'_> {
         word: &Word,
         author: Option<&str>,
         arguments: Option<&serde_json::Map<String, Value>>,
-        run: impl FnOnce(&Editing<'_>) -> ToolResult<Value>,
-    ) -> ToolResult<Value> {
+        run: impl FnOnce(&Editing<'_>) -> ToolResult,
+    ) -> ToolResult {
         let tracking = author.map(|author| ooxml_word_edit::Tracking {
             author: author.to_owned(),
             date: self.date.clone(),
@@ -401,7 +401,7 @@ impl Call<'_> {
 }
 
 impl FormatCall for Call<'_> {
-    fn run(&self, tool: &str, arguments: &Map<String, Value>, run: &dyn Any) -> ToolResult<Value> {
+    fn run(&self, tool: &str, arguments: &Map<String, Value>, run: &dyn Any) -> ToolResult {
         let Some(run) = run.downcast_ref::<Run<ooxml_tools_word::Word>>() else {
             return internal(format!("{tool} is not a Word tool"));
         };
@@ -427,7 +427,7 @@ impl FormatCall for Call<'_> {
 }
 
 /// A call no Word tool can answer here: a fault in the wiring, never the caller's.
-fn internal(message: String) -> ToolResult<Value> {
+fn internal(message: String) -> ToolResult {
     ToolResult::failed(ToolError::failure(Failure::Internal, message))
 }
 

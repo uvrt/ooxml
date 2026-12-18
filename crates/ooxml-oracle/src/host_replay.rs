@@ -340,7 +340,7 @@ fn without_timing(value: &Value) -> Value {
 /// without timing (and save_document's size), and the application's touched and changed
 /// parts where there are some.
 #[must_use]
-pub fn normalised(result: &ooxml_tools::ToolResult<Value>) -> Value {
+pub fn normalised(result: &ooxml_tools::ToolResult) -> Value {
     let mut body = result.to_json();
     if let Some(data) = body.get("data").filter(|d| d.is_object() || d.is_array()) {
         let mut data = without_timing(data);

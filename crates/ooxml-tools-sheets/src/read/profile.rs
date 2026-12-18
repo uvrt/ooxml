@@ -35,7 +35,7 @@ const ALLOWED_SHOWN: usize = 100;
 /// # Errors
 /// A target that is not a table, region or column, a column given twice, what the address
 /// names that cannot be read, a cursor no page of this target gave.
-pub(crate) fn xlsx_profile(args: &XlsxProfile, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub(crate) fn xlsx_profile(args: &XlsxProfile, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
     let address = parse_address(&args.target).map_err(address_error)?;
     let table = match &address {
         Address::Table(table) if matches!(table.kind(), Kind::Table | Kind::Region | Kind::Column) => table,
@@ -113,7 +113,7 @@ pub(crate) fn xlsx_profile(args: &XlsxProfile, call: &BookCall<'_>, _: &dyn Canc
         data.insert("cut".into(), Value::Object(cut));
     }
     let mut done = Done::new(summary(&text, start + 1, end, names.len(), next_cursor.is_some()));
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     done.total = Some(u64::try_from(names.len()).unwrap_or(u64::MAX));
     done.next_cursor = next_cursor;
     Ok(done)

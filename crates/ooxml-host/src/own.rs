@@ -143,7 +143,7 @@ pub struct OwnCall<'a> {
 /// What runs the session tools the host does not run itself.
 pub trait SessionTools: Send + Sync {
     /// Run `call`. Never fails: a refusal is the result's error.
-    fn run(&self, call: &OwnCall<'_>) -> ToolResult<Value>;
+    fn run(&self, call: &OwnCall<'_>) -> ToolResult;
 }
 
 /// The specs of the host's own tools the seam runs, each with its kind.
