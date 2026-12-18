@@ -62,9 +62,12 @@
 //! paragraphs whose deleted marks join it) and the lines of the item being written; a table
 //! up to 1 MiB of its XML, or a window of its rows (and the rows of a vertical merge); a run
 //! of code-block paragraphs up to 1 MiB of its text (past that its lines are written as they
-//! come); the notes' numbers; with the comments, their anchors' text. What grows with the
-//! document: the records of the pictures and embedded objects met ([`Pass`]), about 350 bytes
-//! each (a [`Picture`] is 200 bytes and its strings; more where its alt text is long).
+//! come); the notes' numbers; with the comments, their anchors' text; the formatting
+//! resolved, once per style, properties and table region (a cell's band, not its row: a
+//! table's rows share it, round 67). A table read in windows gives each window's Markdown
+//! on a call of its own. What grows with the document: the records of the pictures and
+//! embedded objects met ([`Pass`]), about 350 bytes each (a [`Picture`] is 200 bytes and its
+//! strings; more where its alt text is long).
 //!
 //! Must not: write the package, read a part it does not need, or hold the main part.
 
@@ -175,7 +178,8 @@ pub struct Counters {
     /// The most text of a run of code-block paragraphs held at once, in bytes (at most
     /// 1 MiB and a paragraph).
     pub code_held: usize,
-    /// The body's paragraphs read.
+    /// The body's paragraphs read, those in its tables' cells (a row the final view removes
+    /// not counted) with them.
     pub paragraphs: usize,
     /// The pictures met.
     pub pictures: usize,

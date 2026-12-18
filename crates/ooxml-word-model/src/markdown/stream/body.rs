@@ -11,7 +11,8 @@
 //!
 //! Must not: hold more of the body than the block being read (paragraphs whose deleted
 //! marks join them are held until they end; a run of code-block paragraphs up to
-//! [`CODE_HOLD`]; a table up to [`table::TABLE_HOLD`], or a window of its rows).
+//! [`CODE_HOLD`]; a table up to [`table::TABLE_HOLD`], or a window of its rows), nor more
+//! of its Markdown than one call gives (a table read in windows gives one window's).
 
 mod table;
 
@@ -115,6 +116,8 @@ pub(crate) struct Body<'r> {
     anchors: Option<Anchors>,
     /// The notes in the order of their numbers, once the body and its headers are read.
     notes: Vec<(String, String)>,
+    /// A table read in windows, between two of them: the next call reads its rows on.
+    table: Option<table::TableRead>,
 }
 
 impl<'r> Body<'r> {
@@ -137,6 +140,7 @@ impl<'r> Body<'r> {
             sections: Sections::default(),
             anchors: comments.then(Anchors::default),
             notes: Vec::new(),
+            table: None,
         }
     }
 
@@ -158,6 +162,11 @@ impl<'r> Body<'r> {
             _ => return Ok(Some(self.next_story())),
         }
         let mut out = String::new();
+        if let Some(table) = self.table.take() {
+            self.table_rows(table, &mut out)?;
+            self.counters.window_peak = self.scan.window_peak().unwrap_or(0);
+            return Ok(Some(out));
+        }
         let token = match self.scan.next()? {
             None => None,
             Some(Token::Start(tag)) => {

@@ -50,6 +50,12 @@ impl std::fmt::Debug for Side {
 }
 
 impl Side {
+    /// What formatting resolves against, with its memos.
+    #[cfg(test)]
+    pub(crate) fn formatting(&self) -> &Formatting {
+        &self.formatting
+    }
+
     /// The side parts of `main` in `package`.
     pub(crate) fn read<R: ReadAt>(package: &StreamedPackage<R>, main: &str) -> Result<Side, WordStreamError> {
         let rels = package.relationships(main)?;

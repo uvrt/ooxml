@@ -13,6 +13,7 @@ mod origin;
 mod run;
 mod table;
 
+pub(crate) use cascade::is_band_position;
 pub use cascade::{
     banded, merge, resolve_paragraph, resolve_paragraph_traced, ParagraphInput, Sources, AUTOSPACING_TWIPS,
 };

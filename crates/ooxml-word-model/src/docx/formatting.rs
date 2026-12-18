@@ -7,7 +7,9 @@
 //!
 //! Resolutions are memoised for the version (design section 7: formatting resolved once per
 //! style and property set): a run's by its paragraph style, cell, character style and the
-//! content of its own properties; a paragraph's likewise.
+//! content of its own properties; a paragraph's likewise. A cell is keyed by its regions as
+//! its table style names them (its band, not its row's place), so a table's rows share
+//! entries and the memos do not grow with its rows.
 //!
 //! Must not: keep anything between versions, or know Markdown.
 
@@ -195,6 +197,30 @@ impl Formatting {
         &self.context.numbering
     }
 
+    /// `cell` as the memos key it: its band positions (`hBand:<n>`, the row's place in its
+    /// table) named against its table style (`band1Horz`, ...), which is all the cascade
+    /// reads of them. Keyed by position, every row of a table would be resolved anew and
+    /// kept (a table of a million rows, a million entries).
+    fn keyed(&self, cell: Option<&Cell>) -> Option<Cell> {
+        let cell = cell?;
+        if !cell.conditions.iter().any(|c| crate::resolve::is_band_position(c)) {
+            return Some(cell.clone());
+        }
+        let named = self.sources().named_conditions(Some(&cell.style), &cell.conditions);
+        Some(Cell {
+            style: cell.style.clone(),
+            conditions: named.into(),
+        })
+    }
+
+    /// The memos' entries: runs, paragraphs.
+    #[cfg(test)]
+    pub(crate) fn memo_len(&self) -> (usize, usize) {
+        let runs = self.runs.lock().unwrap_or_else(PoisonError::into_inner).len();
+        let paragraphs = self.paragraphs.lock().unwrap_or_else(PoisonError::into_inner).len();
+        (runs, paragraphs)
+    }
+
     /// The sources the cascade reads.
     #[must_use]
     pub fn sources(&self) -> Sources<'_> {
@@ -255,6 +281,8 @@ impl Formatting {
         cell: Option<&Cell>,
     ) -> EffectiveRun {
         let pstyle = paragraph_style(paragraph);
+        let cell = self.keyed(cell);
+        let cell = cell.as_ref();
         let key: RunKey = (pstyle.clone(), cell.cloned(), style.clone(), element_key(properties));
         let known = self
             .runs
@@ -326,6 +354,8 @@ impl Formatting {
     pub fn paragraph(&self, paragraph: &Element, cell: Option<&Cell>) -> EffectiveParagraph {
         let properties = paragraph.find(Some(W), "pPr").map(|e| &**e);
         let style = paragraph_style(paragraph);
+        let cell = self.keyed(cell);
+        let cell = cell.as_ref();
         let key: ParagraphKey = (style.clone(), cell.cloned(), element_key(properties));
         let known = self
             .paragraphs
