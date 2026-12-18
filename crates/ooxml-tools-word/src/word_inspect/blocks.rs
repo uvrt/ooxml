@@ -6,16 +6,18 @@
 //! Must not: read records itself (the Markdown reader makes them), or lay out.
 
 use ooxml_word_layout::paint::white_on;
-use ooxml_word_model::docx::cells::key_at;
+use ooxml_word_model::docx::cells::{key_at, TableFacts};
 use ooxml_word_model::docx::formatting::{Cell, EffectiveParagraph, EffectiveRun};
 use ooxml_word_model::docx::Docx;
-use ooxml_word_model::ids::W;
+use ooxml_word_model::ids::{BlockKey, W};
 use ooxml_word_model::markdown::read::{
     CellRecord, Kind, ParagraphRecord, Placed, Reader, Record, RunRecord, TableRecord,
 };
+use ooxml_word_model::resolve::ResolvedTable;
 use ooxml_word_model::value::{Props, Value as PropValue};
 use ooxml_xml::{Children, Element, Node};
 use serde_json::{json, Map, Value};
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -327,6 +329,8 @@ impl<'d> Writer<'d> {
         out.insert("style".into(), opt(record.style_name.as_deref()));
         out.insert("columns".into(), Value::from(record.columns));
         out.insert("header_rows".into(), Value::from(record.header_rows));
+        // resolved at the first cell, once for all
+        let resolved = OnceCell::new();
         let mut rows = Vec::new();
         for line in &record.rows {
             let mut cells = Vec::new();
@@ -337,7 +341,9 @@ impl<'d> Writer<'d> {
                 c.insert("column".into(), Value::from(cell.column));
                 c.insert("row_span".into(), Value::from(cell.row_span));
                 c.insert("column_span".into(), Value::from(cell.column_span));
-                for (k, v) in self.cell_colours(reader, record, cell) {
+                let props = resolved.get_or_init(|| ResolvedCells::of(reader, record));
+                let props = props.as_ref().and_then(|r| r.properties(cell));
+                for (k, v) in self.cell_colours(reader, record, cell, props) {
                     c.insert(k, v);
                 }
                 let blocks = self.blocks(reader, &cell.records, Some(&record.table_style));
@@ -352,9 +358,15 @@ impl<'d> Writer<'d> {
     }
 
     /// A cell's `fill` as drawn and `text_color` (docx-agent's `cell_colours`).
-    fn cell_colours(&self, reader: &Reader<'_>, table: &TableRecord, cell: &CellRecord) -> Map<String, Value> {
+    fn cell_colours(
+        &self,
+        reader: &Reader<'_>,
+        table: &TableRecord,
+        cell: &CellRecord,
+        props: Option<&Props>,
+    ) -> Map<String, Value> {
         let mut out = Map::new();
-        let Some(props) = resolved_cell(reader, table, cell) else {
+        let Some(props) = props else {
             return out;
         };
         let shd = props.get("shd");
@@ -469,17 +481,39 @@ fn effective(base: &EffectiveRun, para: &EffectiveParagraph) -> Value {
     })
 }
 
-/// The layout model's resolved properties of a cell (none for one in a text box).
-fn resolved_cell(reader: &Reader<'_>, table: &TableRecord, cell: &CellRecord) -> Option<Props> {
-    let part = reader.docx().part(&table.part)?;
-    let top = (1..=cell.path.len()).find_map(|n| part.ids.table_at(cell.path.get(..n)?))?;
-    if in_text_box(part.root(), &cell.path) {
-        return None;
+/// A table's cells as the layout model resolves them, the table resolved once for all of them
+/// (round 70 B1: resolved per cell, a table cost its cells squared). `None` for a table in a
+/// text box, or one the layout model does not read.
+struct ResolvedCells {
+    facts: Arc<TableFacts>,
+    key: BlockKey,
+    resolved: ResolvedTable,
+}
+
+impl ResolvedCells {
+    fn of(reader: &Reader<'_>, table: &TableRecord) -> Option<ResolvedCells> {
+        let part = reader.docx().part(&table.part)?;
+        // the outermost table holding it (itself at the latest), as a cell's place finds it
+        let top = (1..=table.path.len()).find_map(|n| part.ids.table_at(table.path.get(..n)?))?;
+        if in_text_box(part.root(), &table.path) {
+            return None;
+        }
+        let facts = reader.shared().table_facts(reader.docx(), &table.part, &top)?;
+        let key = key_at(part, &table.path)?;
+        let resolved = facts
+            .table_keyed(key)?
+            .resolved(&reader.shared().formatting().sources());
+        #[cfg(test)]
+        tests::RESOLVED.with(|n| n.set(n.get() + 1));
+        Some(ResolvedCells { facts, key, resolved })
     }
-    let facts = reader.shared().table_facts(reader.docx(), &table.part, &top)?;
-    let own = facts.table_keyed(key_at(part, &table.path)?)?;
-    let (row, place) = (u32::try_from(cell.row).ok()?, u32::try_from(cell.cell).ok()?);
-    own.cell_properties(&reader.shared().formatting().sources(), row, place)
+
+    /// The resolved properties of `cell`, one of the table's.
+    fn properties(&self, cell: &CellRecord) -> Option<&Props> {
+        let own = self.facts.table_keyed(self.key)?;
+        let (row, place) = (u32::try_from(cell.row).ok()?, u32::try_from(cell.cell).ok()?);
+        own.cell_properties(&self.resolved, row, place)
+    }
 }
 
 fn in_text_box(root: &Arc<Element>, path: &[u32]) -> bool {
@@ -623,4 +657,80 @@ fn first_text_run(paragraph: &Element) -> Option<Arc<Element>> {
         None
     }
     walk(paragraph)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{word_inspect, Version, WordInspect};
+    use ooxml_base::{Cancel, Limits};
+    use ooxml_opc::Package;
+    use ooxml_zip::{Method, NewEntry, Writer};
+    use std::cell::Cell;
+    use std::sync::Arc;
+
+    thread_local! {
+        /// Tables resolved for their cells on this thread.
+        pub(super) static RESOLVED: Cell<usize> = const { Cell::new(0) };
+    }
+
+    struct Never;
+
+    impl Cancel for Never {
+        fn is_cancelled(&self) -> bool {
+            false
+        }
+    }
+
+    const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument";
+
+    /// A made-up document of one table of `rows` × `columns` cells, each shaded.
+    fn package(rows: usize, columns: usize) -> Package {
+        let grid = "<w:gridCol w:w=\"1000\"/>".repeat(columns);
+        let cell = r#"<w:tc><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="1F3864"/></w:tcPr><w:p><w:r><w:t>x</w:t></w:r></w:p></w:tc>"#;
+        let table: String = (0..rows)
+            .map(|_| format!("<w:tr>{}</w:tr>", cell.repeat(columns)))
+            .collect();
+        let body = format!(
+            r#"<w:document xmlns:w="{W}"><w:body><w:p><w:r><w:t>Before</w:t></w:r></w:p><w:tbl><w:tblGrid>{grid}</w:tblGrid>{table}</w:tbl><w:p/></w:body></w:document>"#
+        );
+        let parts = [
+            ("[Content_Types].xml", r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"#.to_owned()),
+            ("_rels/.rels", format!(r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}" Target="word/document.xml"/></Relationships>"#)),
+            ("word/document.xml", body),
+        ];
+        let mut zip = Writer::new();
+        for (name, data) in parts {
+            let entry = NewEntry {
+                name: name.to_owned(),
+                method: Method::Deflated,
+                dos_time: 0,
+                dos_date: 33,
+                external_attr: 0,
+                create_system: 3,
+            };
+            zip.add(&entry, data.as_bytes()).unwrap();
+        }
+        Package::open(Arc::from(zip.finish(b"").unwrap()), &Limits::default()).unwrap()
+    }
+
+    #[test]
+    fn a_table_is_resolved_once_for_all_its_cells() {
+        let (rows, columns) = (7, 5);
+        let doc =
+            ooxml_word_edit::WordDoc::open(package(rows, columns), Arc::new(ooxml_derive::Limit::new(usize::MAX)))
+                .unwrap();
+        let version = Version::new("a.docx", doc.package(), 1).with_word(Some(&doc));
+        let args = WordInspect {
+            doc: "d1".into(),
+            target: "body".into(),
+            layout: None,
+        };
+        RESOLVED.with(|n| n.set(0));
+        let reply = word_inspect(&args, &version, &Never).unwrap().data.unwrap();
+        assert_eq!(RESOLVED.with(Cell::get), 1, "one table, resolved once");
+        // and every cell still has its resolved fill
+        let text = reply.to_string();
+        assert_eq!(text.matches(r#""fill":"1F3864""#).count(), rows * columns, "{text}");
+    }
 }

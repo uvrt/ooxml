@@ -1,0 +1,1 @@
+- Word: `word_inspect` resolves each table once for all its cells, not once per cell (quadratic in a table's cells). The reply is unchanged. Round 70, r70-b1.
