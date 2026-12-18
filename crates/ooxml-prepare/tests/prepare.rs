@@ -259,10 +259,9 @@ fn refusals_say_what_to_send() {
     assert!(prepared.notes[0].starts_with("png chosen: "), "{:?}", prepared.notes);
 }
 
-/// A JPEG over the shrink gets its overview (scaled IDCT, CMYK inks to sRGB) and a note that
-/// its tiles come later; no tiles.
+/// A CMYK JPEG over the shrink gets its overview (CMYK inks to sRGB) and its tiles.
 #[test]
-fn a_jpeg_gets_its_overview_and_a_note() {
+fn a_cmyk_jpeg_gets_its_overview_and_tiles() {
     let data = include_bytes!("../../ooxml-raster/tests/data/cmyk-patches-adobe.jpg");
     let prepared = prepare(Cursor::new(&data[..]), &options(32, 1536, 0)).unwrap();
     assert_eq!(
@@ -273,9 +272,12 @@ fn a_jpeg_gets_its_overview_and_a_note() {
     assert_eq!((w, h, prepared.overview.scale), (32, 16, 1.0 / 8.0));
     // the first patch is no ink: white
     assert!(got[..3].iter().all(|v| *v >= 250), "{:?}", &got[..3]);
-    assert!(noted(&prepared, "tiles for JPEG pictures come in a later release"));
-    assert!(prepared.grid.is_empty());
-    assert_eq!(prepared.tiles(Cursor::new(&data[..])).unwrap().count(), 0);
+    assert!(prepared.notes.is_empty(), "{:?}", prepared.notes);
+    assert_eq!(prepared.grid.len(), 1);
+    let tile = prepared.tiles(Cursor::new(&data[..])).unwrap().next().unwrap().unwrap();
+    let (w, h, _, got) = decoded(&tile.image.data);
+    assert_eq!((w, h), (256, 128));
+    assert!(got[..3].iter().all(|v| *v >= 250), "{:?}", &got[..3]);
 }
 
 /// A GIF's and a WebP's frames are decoded whole (and say so), then reduced and tiled as rows.

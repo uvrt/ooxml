@@ -1,11 +1,15 @@
 """ooxml-prepare's JPEG writer against libjpeg (through Pillow) at the same quality, on made-up
-pictures: size and PSNR (each decoded by Pillow), and the writer's speed.
+pictures: size and PSNR (each decoded by Pillow), and the writer's speed.  With `decode`, its
+JPEG reader against libjpeg-turbo's decode of the JPEGs named (made-up ones), at 1/1 to 1/8:
+the largest and mean difference per channel (CMYK through the reader's inks-to-sRGB rule).
 
 LOCAL ONLY: Pillow is not a dependency of any package, nor in any requirements, nor run in
 CI.  Run it from a venv that has Pillow, after building the example:
 
     cargo build --release -p ooxml-prepare --example jpeg_encode
     python3 tools/jpeg_vs_pillow.py "$CARGO_TARGET_DIR/release/examples/jpeg_encode" [WORKDIR]
+    cargo build --release -p ooxml-prepare --example jpeg_decode
+    python3 tools/jpeg_vs_pillow.py decode "$CARGO_TARGET_DIR/release/examples/jpeg_decode" A.jpg [B.jpg ...]
 
 Prints one JSON line per picture and quality.
 """
@@ -60,9 +64,36 @@ def psnr(a: Image.Image, b: Image.Image) -> float:
     return math.inf if mse == 0 else 10 * math.log10(255 * 255 / mse)
 
 
+def decode(decoder: str, paths: list[str]) -> None:
+    for path in paths:
+        for denominator in (1, 2, 4, 8):
+            image = Image.open(path)
+            if denominator > 1:  # Pillow picks the scale whose size is at least the one asked
+                image.draft(image.mode, (-(-image.width // denominator), -(-image.height // denominator)))
+            image.load()
+            with tempfile.NamedTemporaryFile() as raw:
+                run = subprocess.run([decoder, path, str(denominator), raw.name], check=True, capture_output=True, text=True)
+                ours = Path(raw.name).read_bytes()
+            size = json.loads(run.stdout)
+            if (size["width"], size["height"]) != image.size:
+                continue  # too small for Pillow to scale this far
+            if image.mode == "CMYK":  # Pillow's samples are the inks (Adobe's inverted ones turned back)
+                px = image.tobytes()
+                theirs = bytes((255 - v) * (255 - px[i + 3]) // 255 for i in range(0, len(px), 4) for v in px[i:i + 3])
+            else:
+                theirs = image.convert("RGB").tobytes()
+            diff = [abs(a - b) for a, b in zip(ours, theirs)]
+            print(json.dumps({"picture": Path(path).name, "scale": f"1/{denominator}", "size": image.size,
+                              "max": max(diff), "mean": round(sum(diff) / len(diff), 5),
+                              "seconds": size["seconds"]}))
+
+
 def main() -> None:
     if len(sys.argv) < 2:
         sys.exit(__doc__)
+    if sys.argv[1] == "decode":
+        decode(sys.argv[2], sys.argv[3:])
+        return
     encoder = sys.argv[1]
     work = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(tempfile.mkdtemp())
     work.mkdir(parents=True, exist_ok=True)

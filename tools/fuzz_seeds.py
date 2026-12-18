@@ -9,7 +9,8 @@ metafile_draw), DIR/font (the .ttf and .otf faces under python/, for glyph_ink),
 embedded-font part of them, for eot_decode), DIR/mtx (the MicroType Express payload of each
 compressed one, for mtx_decode), DIR/markdown (the Markdown under python/, for
 markdown_parse), DIR/data (DATA_SEEDS: made-up exports, for data_import), DIR/picture (each
-media part of them, for png_rows) and DIR/plan (PLAN_SEEDS, for prepare_plan and jpeg_encode), every distinct
+media part of them, for png_rows), DIR/jpeg (each JPEG of them and ooxml-prepare's test JPEGs,
+after a scale byte, for jpeg_stream) and DIR/plan (PLAN_SEEDS, for prepare_plan and jpeg_encode), every distinct
 file once, none over 1 MiB.  Prints the count per kind as JSON.
 
 Standard library only, Python 3.10+.
@@ -67,7 +68,7 @@ def fuzz_seeds(out: Path) -> dict[str, int]:
     import hashlib
     import zipfile
 
-    counts = {"package": 0, "xml": 0, "metafile": 0, "font": 0, "eot": 0, "mtx": 0, "markdown": 0, "data": 0, "picture": 0, "plan": 0}
+    counts = {"package": 0, "xml": 0, "metafile": 0, "font": 0, "eot": 0, "mtx": 0, "markdown": 0, "data": 0, "picture": 0, "jpeg": 0, "plan": 0}
     seen: set[str] = set()
 
     def keep(kind: str, data: bytes) -> None:
@@ -101,6 +102,8 @@ def fuzz_seeds(out: Path) -> dict[str, int]:
                         keep("xml", archive.read(info))
                     elif "/media/" in info.filename.lower():
                         keep("picture", archive.read(info))
+                        if archive.read(info).startswith(b"\xff\xd8"):
+                            keep("jpeg", b"\x00" + archive.read(info))
                     elif info.filename.lower().endswith(".fntdata"):
                         part = archive.read(info)
                         keep("eot", part)
@@ -115,6 +118,8 @@ def fuzz_seeds(out: Path) -> dict[str, int]:
         keep("data", data)
     for data in PLAN_SEEDS:
         keep("plan", data)
+    for path in sorted((ROOT / "crates" / "ooxml-prepare" / "tests" / "data").glob("*.jpg")):
+        keep("jpeg", b"\x00" + path.read_bytes())
     return counts
 
 
