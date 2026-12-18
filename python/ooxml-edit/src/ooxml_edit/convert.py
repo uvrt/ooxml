@@ -4,13 +4,14 @@ converter gives these; a format whose pictures have a place of its own adds it i
 of its own, so a caller handling any format checks against these types.
 
 Nothing here reads a package: the format libraries fill the records from the Rust core.
+:func:`part_of` is what every format's ``prepare`` takes as its target.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-__all__ = ["Embedded", "Media", "Picture"]
+__all__ = ["Embedded", "Media", "Picture", "part_of"]
 
 
 @dataclass(frozen=True)
@@ -92,3 +93,19 @@ class Media:
     #: or when not asked for).
     sha256: str | None
     external: bool
+
+
+def part_of(target: Picture | Media | str) -> str:
+    """The package part ``target`` names: a :class:`Picture`'s or :class:`Media`'s part, or a
+    part name.  An external picture is refused: it is never fetched."""
+    if isinstance(target, str):
+        return target
+    if isinstance(target, (Picture, Media)):
+        part = target.part if isinstance(target, Media) else target.target
+        if target.external or part is None:
+            raise ValueError(f"{target.target!r} is an external picture, and an external picture is "
+                             "never fetched; send a picture in the package (media() lists them, "
+                             "external: False) or a part name")
+        return part
+    raise TypeError(f"target must be a Picture, a Media record or a part name, "
+                    f"not {type(target).__name__}")

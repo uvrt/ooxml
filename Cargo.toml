@@ -94,6 +94,7 @@ ooxml-colour = { path = "crates/ooxml-colour" }
 ooxml-drawingml = { path = "crates/ooxml-drawingml" }
 ooxml-scene = { path = "crates/ooxml-scene" }
 ooxml-metafile = { path = "crates/ooxml-metafile" }
+ooxml-prepare = { path = "crates/ooxml-prepare" }
 ooxml-render = { path = "crates/ooxml-render" }
 ooxml-tools-shared = { path = "crates/ooxml-tools-shared" }
 ooxml-tools-pictures = { path = "crates/ooxml-tools-pictures" }

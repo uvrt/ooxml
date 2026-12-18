@@ -18,9 +18,11 @@
 //! Must not: read the package (`ooxml_word_model::markdown::stream` and `ooxml_opc` do),
 //! call back into Python, or bound the package's size beyond the limits it is given.
 
+use crate::prepare::{prepare, PictureSource, PyPrepared};
 use ooxml_base::supply::{Ahead, Asks, Described, Piece, Request};
 use ooxml_base::Limits;
 use ooxml_opc::{Media, StreamError, StreamedPackage};
+use ooxml_prepare::Options;
 use ooxml_word_model::markdown::stream::{Chunks, Embedded, Pass, Picture, WordStream, WordStreamError};
 use ooxml_xml::XmlError;
 use ooxml_zip::{InMemory, OwnedEntryReader, ReadAt};
@@ -467,6 +469,42 @@ impl PyWordStream {
         PyList::new(py, items)
     }
 
+    /// The picture part `part` prepared for a vision model (`crate::prepare`): its overview
+    /// made now, its tiles planned; docx-agent's `Converter.prepare` checks the arguments.
+    #[pyo3(signature = (part, max_side, tile, min_shrink, overlap, formats, max_tiles, min_detail))]
+    #[allow(clippy::too_many_arguments)]
+    fn prepare(
+        &self,
+        py: Python<'_>,
+        part: &str,
+        max_side: u32,
+        tile: u32,
+        min_shrink: f64,
+        overlap: u32,
+        formats: Vec<String>,
+        max_tiles: u32,
+        min_detail: Option<f64>,
+    ) -> PyResult<PyPrepared> {
+        if self.stream.package().entry(part).is_none() {
+            return Err(stream_error(py, &StreamError::NoPart(part.to_owned())));
+        }
+        let options = Options {
+            max_side,
+            tile,
+            min_shrink,
+            overlap,
+            formats,
+            max_tiles,
+            min_detail,
+            ..Options::default()
+        };
+        let source = WordPicture {
+            stream: Arc::clone(&self.stream),
+            part: part.to_owned(),
+        };
+        prepare(py, Arc::new(source), options)
+    }
+
     /// A reader of the part `name`, inflating it as it is read.
     fn open_part(&self, py: Python<'_>, name: &str) -> PyResult<PyPartReader> {
         let package = self.stream.package();
@@ -476,6 +514,23 @@ impl PyWordStream {
             reader: Mutex::new(Some(reader)),
             size,
         })
+    }
+}
+
+/// A part of a Word package read again for each pass of `prepare` (crate::prepare).
+struct WordPicture {
+    stream: Arc<WordStream<Source>>,
+    part: String,
+}
+
+impl PictureSource for WordPicture {
+    fn open(&self) -> io::Result<Box<dyn Read + Send>> {
+        let reader = self.stream.package().reader(&self.part);
+        Ok(Box::new(reader.map_err(io::Error::other)?))
+    }
+
+    fn read_error(&self, py: Python<'_>, error: io::Error) -> PyErr {
+        stream_error(py, &StreamError::read_error(error))
     }
 }
 
