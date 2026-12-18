@@ -478,3 +478,20 @@ fn the_same_save_gives_the_same_bytes() {
     )
     .is_some());
 }
+
+/// A notes page's body is marked at its own place, though an equal text body before it (one
+/// node, under ooxml-xml's `share-all`) is found first by a search.
+#[test]
+fn the_notes_body_is_marked_where_it_is() {
+    use crate::identity_tests::{members, slide, sp};
+    let root = slide(&format!("{}{}", sp("", ""), sp("", r#"<p:ph type="body" idx="1"/>"#)));
+    let kids = members(&root);
+    assert!(std::ptr::eq(child(&kids[2], "txBody").unwrap(), child(&kids[3], "txBody").unwrap()), "one node (share-all)");
+    let marked = Owned::open(child(&kids[2], "txBody").unwrap())
+        .with(Owned::like(child(&kids[2], "txBody").unwrap().name(), "p"))
+        .close();
+    let changed = super::parts::with_body_text(&root, &marked).unwrap();
+    let after = members(&changed);
+    assert!(Arc::ptr_eq(&after[2], &kids[2]), "the other shape untouched");
+    assert_eq!(child(&after[3], "txBody").unwrap().child_elements().count(), 3);
+}

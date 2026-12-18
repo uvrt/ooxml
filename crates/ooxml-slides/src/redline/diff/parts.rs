@@ -73,6 +73,11 @@ fn notes_body(root: &Element) -> Option<&Element> {
     element_at(root, &notes_body_path(root)?)
 }
 
+/// A notes page's root with its body placeholder's text body `body`.
+pub(super) fn with_body_text(root: &Element, body: &Element) -> Option<Element> {
+    replaced_at(root, &notes_body_path(root)?, body.clone())
+}
+
 /// The child-node places from a notes page's root down to its body placeholder's text body
 /// (by place: the parser shares equal small subtrees, so an equal text body elsewhere may
 /// be the same node).
@@ -120,8 +125,7 @@ pub(super) fn with_notes_body(package: &Package, copy: &str, body: &Element) -> 
     let part = target_of(package, copy, "notesSlide")?
         .ok_or_else(|| SlidesError::Unwritable(format!("{copy} has no notes page to mark")))?;
     let tree = tree_of(package, &part)?;
-    let root = notes_body_path(tree.root())
-        .and_then(|nodes| replaced_at(tree.root(), &nodes, body.clone()))
+    let root = with_body_text(tree.root(), body)
         .ok_or_else(|| SlidesError::Unwritable(format!("{part} has no notes body to mark")))?;
     Ok(package.with_tree(&part, tree.with_root(Arc::new(root)))?)
 }

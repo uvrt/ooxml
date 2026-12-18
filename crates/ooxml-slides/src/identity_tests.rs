@@ -15,7 +15,7 @@ use ooxml_xml::view::{child, local};
 use ooxml_xml::{Element, Limits, Tree};
 use std::sync::Arc;
 
-const NS: &str = concat!(
+pub(crate) const NS: &str = concat!(
     r#"xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" "#,
     r#"xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" "#,
     r#"xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" "#,
@@ -25,14 +25,14 @@ const NS: &str = concat!(
 );
 
 /// A made-up shape; `extra` goes into its `p:cNvPr`.
-fn sp(extra: &str, ph: &str) -> String {
+pub(crate) fn sp(extra: &str, ph: &str) -> String {
     format!(
         r#"<p:sp><p:nvSpPr><p:cNvPr id="2" name="Box">{extra}</p:cNvPr><p:cNvSpPr/><p:nvPr>{ph}</p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="10" cy="10"/></a:xfrm></p:spPr><p:txBody><a:bodyPr/><a:p><a:r><a:t>Same</a:t></a:r></a:p></p:txBody></p:sp>"#
     )
 }
 
 /// A slide whose shape tree holds `shapes`.
-fn slide(shapes: &str) -> Arc<Element> {
+pub(crate) fn slide(shapes: &str) -> Arc<Element> {
     let xml = format!(
         r#"<p:sld {NS}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{shapes}</p:spTree></p:cSld></p:sld>"#
     );
@@ -40,7 +40,7 @@ fn slide(shapes: &str) -> Arc<Element> {
 }
 
 /// The shape tree's child elements.
-fn members(root: &Element) -> Vec<Arc<Element>> {
+pub(crate) fn members(root: &Element) -> Vec<Arc<Element>> {
     child(child(root, "cSld").unwrap(), "spTree").unwrap().child_elements().cloned().collect()
 }
 
