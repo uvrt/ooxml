@@ -21,6 +21,11 @@ const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relatio
 const HOLD: usize = 4096;
 
 fn package(body: &str) -> Vec<u8> {
+    package_with("", body)
+}
+
+/// [`package`], with `styles` among its styles.
+fn package_with(styles: &str, body: &str) -> Vec<u8> {
     let entry = |name: &str| NewEntry {
         name: name.into(),
         method: Method::Deflated,
@@ -38,7 +43,7 @@ fn package(body: &str) -> Vec<u8> {
         ("[Content_Types].xml", r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"#.to_owned()),
         ("_rels/.rels", rels(format!(r#"<Relationship Id="rId1" Type="{REL}officeDocument" Target="word/document.xml"/>"#))),
         ("word/_rels/document.xml.rels", rels(format!(r#"<Relationship Id="rIdS" Type="{REL}styles" Target="styles.xml"/>"#))),
-        ("word/styles.xml", format!(r#"<w:styles {W}><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>"#)),
+        ("word/styles.xml", format!(r#"<w:styles {W}><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>{styles}</w:styles>"#)),
         ("word/document.xml", format!(r#"<w:document {W}><w:body>{body}</w:body></w:document>"#)),
     ];
     let mut writer = Writer::new();
@@ -153,4 +158,158 @@ fn a_column_whose_alignment_changes_past_the_hold_is_the_known_difference() {
     };
     assert_eq!(rows(&text), rows(&theirs));
     assert_eq!(rows(&text).len(), 120);
+}
+
+/// A table style whose rows are banded one by one: the first band bold, the second italic.
+const BANDED: &str = r#"<w:style w:type="table" w:styleId="Ledger"><w:name w:val="Ledger"/><w:tblPr><w:tblStyleRowBandSize w:val="1"/></w:tblPr><w:tblStylePr w:type="band1Horz"><w:rPr><w:b/></w:rPr></w:tblStylePr><w:tblStylePr w:type="band2Horz"><w:rPr><w:i/></w:rPr></w:tblStylePr></w:style>"#;
+
+/// [`table`] in the style [`BANDED`] (its header row, first column and horizontal bands).
+fn banded(rows: usize) -> String {
+    table(rows, |_| false, None).replacen(
+        "<w:tblPr/>",
+        r#"<w:tblPr><w:tblStyle w:val="Ledger"/><w:tblLook w:val="04A0"/></w:tblPr>"#,
+        1,
+    )
+}
+
+/// A stream of `bytes`, tables held up to [`HOLD`].
+fn memos_reading(bytes: &[u8]) -> WordStream<InMemory<Vec<u8>>> {
+    let package = StreamedPackage::open(InMemory(bytes.to_vec()), &Limits::default()).unwrap();
+    let mut reading = WordStream::open(package).unwrap();
+    reading.table_hold = HOLD;
+    reading
+}
+
+/// The stream's Markdown (tables held up to [`HOLD`]) and the formatting memos' entries
+/// (runs, paragraphs) once it has read it.
+fn memos(bytes: &[u8]) -> (String, (usize, usize)) {
+    let reading = memos_reading(bytes);
+    let mut sink = Vec::new();
+    reading.write_markdown(&mut sink).unwrap();
+    (String::from_utf8(sink).unwrap(), reading.side.formatting().memo_len())
+}
+
+#[test]
+fn a_banded_table_s_rows_share_the_formatting_memos() {
+    // a cell's regions name its row's place in the table (`hBand:<n>`): keyed by it, the
+    // memos took entries for every row, and a table of millions of rows held them all
+    let small = package_with(BANDED, &banded(40));
+    let large = package_with(BANDED, &banded(400));
+    let (text, few) = memos(&small);
+    let (long, many) = memos(&large);
+    assert_eq!(few, many);
+    assert!(many.0 <= 16 && many.1 <= 16, "{many:?}");
+    // the bands still resolve: by band, whatever the row's place
+    let formatting = memos_reading(&large);
+    let xml = format!("<w:p {W}><w:r><w:t>x</w:t></w:r></w:p>");
+    let tree = ooxml_xml::parse(xml.as_bytes(), &ooxml_xml::Limits::default()).unwrap();
+    let paragraph = tree.root();
+    let run = |row: i64| {
+        let cell = crate::docx::formatting::Cell {
+            style: "Ledger".into(),
+            conditions: vec![crate::value::Text::from(format!("hBand:{row}"))].into(),
+        };
+        let found = formatting.side.formatting().run(paragraph, None, 'x', Some(&cell));
+        (found.bold, found.italic)
+    };
+    assert_eq!(
+        [run(0), run(1), run(2), run(1001)],
+        [(true, false), (false, true), (true, false), (false, true)]
+    );
+    assert_eq!(text, whole(&small));
+    assert_eq!(long, whole(&large));
+}
+
+/// The made-up document the memory test reads: a table of about `mb` MiB of XML (rows of
+/// two cells, in a banded style; `merged`: every fifth pair of rows' first cells one
+/// vertical merge, so it is written as HTML).
+fn big_table(mb: usize, merged: bool) -> Vec<u8> {
+    let rows = (mb << 20) / 150;
+    let xml = table(rows, |k| k % 2 == 0, merged.then_some((5, 2))).replacen(
+        "<w:tblPr/>",
+        r#"<w:tblPr><w:tblStyle w:val="Ledger"/><w:tblLook w:val="04A0"/></w:tblPr>"#,
+        1,
+    );
+    package_with(BANDED, &xml)
+}
+
+/// The peak resident memory of this process, in MiB, where /proc tells it (Linux).
+fn peak_mib() -> Option<f64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let line = status.lines().find(|l| l.starts_with("VmHWM:"))?;
+    let kib: f64 = line.split_whitespace().nth(1)?.parse().ok()?;
+    Some(kib / 1024.0)
+}
+
+/// Run by [`a_huge_table_s_memory_does_not_grow_with_it`] in a process of its own: reads
+/// the document on its standard input as Markdown (the default hold), and prints its time
+/// and peak memory.
+#[test]
+#[ignore = "a child of a_huge_table_s_memory_does_not_grow_with_it"]
+fn huge_table_child() {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    std::io::stdin().read_to_end(&mut bytes).unwrap();
+    let start = std::time::Instant::now();
+    let package = StreamedPackage::open(InMemory(bytes), &Limits::default()).unwrap();
+    let reading = WordStream::open(package).unwrap();
+    let mut length = 0usize;
+    for chunk in reading.markdown(1 << 16).unwrap() {
+        length += chunk.unwrap().len();
+    }
+    println!("SECONDS {}", start.elapsed().as_secs_f64());
+    println!("BYTES {length}");
+    if let Some(peak) = peak_mib() {
+        println!("PEAK_MIB {peak}");
+    }
+}
+
+/// A table of 20 MiB of XML and one of 200 MiB, GFM and HTML, each read in a process of
+/// its own: the peak resident memory grows by at most 16 MiB (where /proc tells it), and
+/// the time is about linear. Released, as the nightly benchmark runs it:
+///
+/// ```text
+/// cargo test --release -p ooxml-word-model --lib -- --ignored --nocapture --exact markdown::stream::tests::a_huge_table_s_memory_does_not_grow_with_it
+/// ```
+#[test]
+#[ignore = "minutes, released: the nightly stream benchmark"]
+fn a_huge_table_s_memory_does_not_grow_with_it() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let run = |bytes: Vec<u8>| -> (f64, Option<f64>) {
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "markdown::stream::tests::huge_table_child",
+                "--ignored",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(&bytes).unwrap();
+        drop(bytes);
+        let out = child.wait_with_output().unwrap();
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert!(out.status.success(), "{text}");
+        let value = |key: &str| {
+            text.lines()
+                .find_map(|l| l.split_once(key).and_then(|(_, v)| v.trim().parse::<f64>().ok()))
+        };
+        println!("{}", text.trim());
+        (value("SECONDS ").unwrap(), value("PEAK_MIB "))
+    };
+    for merged in [false, true] {
+        let (small, large) = (run(big_table(20, merged)), run(big_table(200, merged)));
+        println!("merged {merged}: 20 MiB {small:?}, 200 MiB {large:?}");
+        if let (Some(a), Some(b)) = (small.1, large.1) {
+            assert!(b - a <= 16.0, "merged {merged}: {a:.1} MiB -> {b:.1} MiB");
+        }
+        assert!(
+            large.0 <= 13.0 * small.0.max(0.5),
+            "merged {merged}: {small:?} -> {large:?}"
+        );
+    }
 }

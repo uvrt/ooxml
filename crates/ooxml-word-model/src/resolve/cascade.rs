@@ -117,12 +117,12 @@ pub fn banded(chain: &[Arc<Style>], conditions: &[crate::value::Text]) -> Vec<cr
     }
     let mut out = Vec::new();
     for condition in conditions {
-        let (kind, rest) = (condition.get(..1).unwrap_or(""), condition.get(1..6).unwrap_or(""));
-        if rest != "Band:" || !matches!(kind, "h" | "v") {
+        if !is_band_position(condition) {
             out.push(condition.clone());
             continue;
         }
-        let size = if kind == "h" { h } else { v };
+        let horizontal = condition.starts_with('h');
+        let size = if horizontal { h } else { v };
         if size <= 0 {
             continue;
         }
@@ -133,11 +133,17 @@ pub fn banded(chain: &[Arc<Style>], conditions: &[crate::value::Text]) -> Vec<cr
         let name = format!(
             "{}{}",
             if odd { "band1" } else { "band2" },
-            if kind == "h" { "Horz" } else { "Vert" }
+            if horizontal { "Horz" } else { "Vert" }
         );
         out.push(key(&name));
     }
     out
+}
+
+/// Whether a cell's condition is a band position (`hBand:<n>`, `vBand:<n>`), which
+/// [`banded`] names against the table style.
+pub(crate) fn is_band_position(condition: &str) -> bool {
+    matches!(condition.get(..1), Some("h" | "v")) && condition.get(1..6) == Some("Band:")
 }
 
 /// One style level: its chain merged root first, each style's regions for `conditions`
@@ -204,6 +210,21 @@ impl Sources<'_> {
 
     fn level(&self, num_id: Option<i64>, ilvl: i64) -> Option<&Arc<ListLevelDef>> {
         self.numbering.level(num_id.filter(|n| *n != 0)?, ilvl)
+    }
+
+    /// `conditions` as a cell's paragraphs and runs in `table_style` read them: its band
+    /// positions named against the table style's chain ([`banded`]); none where no table
+    /// style applies (they read no table layer). Resolving with these is resolving with
+    /// `conditions`; unlike them, they do not name the cell's row.
+    pub(crate) fn named_conditions(
+        &self,
+        table_style: Option<&str>,
+        conditions: &[crate::value::Text],
+    ) -> Vec<crate::value::Text> {
+        let Some(id) = self.table_style(table_style) else {
+            return Vec::new();
+        };
+        banded(&self.chain(Some(&id), StyleKind::Table), conditions)
     }
 
     fn table_layer<T: Trace>(

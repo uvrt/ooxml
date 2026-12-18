@@ -37,8 +37,8 @@ enum Written {
     },
 }
 
-/// A table being read.
-struct TableRead {
+/// A table being read: held by the body between the windows it writes.
+pub(super) struct TableRead {
     head: Arc<Head>,
     path: Box<[u32]>,
     /// `w:tblPr`, `w:tblGrid`: every window holds them.
@@ -62,7 +62,7 @@ impl Body<'_> {
         let path: Box<[u32]> = path.into_boxed_slice();
         self.reading.join_into(&self.part, path.clone(), joins);
         self.break_group(out);
-        let mut table = TableRead {
+        let table = TableRead {
             head: Arc::new(head),
             path,
             properties: Vec::new(),
@@ -73,6 +73,13 @@ impl Body<'_> {
             headers: 0,
             written: None,
         };
+        self.table_rows(table, out)
+    }
+
+    /// The rows of `table` read on, from the scanner's place, until a window of them is
+    /// written (the table then waits in `self.table` for the next call: its window's
+    /// Markdown goes out before more rows are read) or the table ends.
+    pub(super) fn table_rows(&mut self, mut table: TableRead, out: &mut String) -> Result<(), XmlError> {
         loop {
             let at = self.scan.offset();
             match self.scan.next()? {
@@ -88,12 +95,17 @@ impl Body<'_> {
                 table.properties.push(Node::Element(element));
                 continue;
             }
-            if table.held_bytes + size > self.table_hold && !table.held.is_empty() && cuts_before(&element) {
+            let cut = table.held_bytes + size > self.table_hold && !table.held.is_empty() && cuts_before(&element);
+            if cut {
                 self.window(&mut table, false, out);
             }
             table.held.push(Node::Element(element));
             table.held_bytes += size;
             self.counters.table_held = self.counters.table_held.max(table.held_bytes);
+            if cut {
+                self.table = Some(table);
+                return Ok(());
+            }
         }
         self.window(&mut table, true, out);
         self.last_list = None;

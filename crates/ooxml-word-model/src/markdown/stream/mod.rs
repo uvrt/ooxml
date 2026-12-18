@@ -60,7 +60,10 @@
 //! paragraphs whose deleted marks join it) and the lines of the item being written; a table
 //! up to 1 MiB of its XML, or a window of its rows (and the rows of a vertical merge); a run
 //! of code-block paragraphs up to 1 MiB of its text (past that its lines are written as they
-//! come); the notes' numbers; with the comments, their anchors' text.
+//! come); the notes' numbers; with the comments, their anchors' text; the formatting
+//! resolved, once per style, properties and table region (a cell's band, not its row: a
+//! table's rows share it, round 67). A table read in windows gives each window's Markdown
+//! on a call of its own.
 //!
 //! Must not: write the package, read a part it does not need, or hold the main part.
 
