@@ -316,6 +316,11 @@ from docx_agent.tools import FORMAT, GROUPS, TOOLS, WORD_TOOLS  # noqa: E402
 #: Round 59, R136: word_insert_markdown's ``like`` says a frame's empty cells join merges down
 #: (no parameter): +5 to every definition (16,199 -> 16,204), none to the core (3,192).  The
 #: guard rises to 16,204.  The strict set is unchanged (6 tools, 24 optional parameters).
+#: Round 70, B3: word_inspect's ``detail`` (outline: ids, styles, short text) and ``cursor``
+#: (paged reading, ``""`` for the first page) +203 characters, +58 estimated tokens, to every
+#: definition (15,555 -> 15,613), none to the core (3,238): word_inspect is deferred, in
+#: word_text.  The guard stays at 16,204.  word_inspect is a read, never sent strict: the
+#: strict set is unchanged (6 tools, 24 optional parameters).
 CHARS_PER_TOKEN = 3.5
 COUNTED_PER_ESTIMATED = 1.48
 CORE_COUNTED_BUDGET = 6500

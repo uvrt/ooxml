@@ -687,7 +687,7 @@ fn story_of(docx: &Docx, part: &str) -> String {
 }
 
 /// The characters of a paragraph's text an outline shows.
-const HEAD_CHARS: usize = 60;
+const HEAD_CHARS: usize = 48;
 
 /// The head of `text`: its first [`HEAD_CHARS`] characters, `…` after them where it is cut.
 fn text_head(text: &str) -> std::borrow::Cow<'_, str> {

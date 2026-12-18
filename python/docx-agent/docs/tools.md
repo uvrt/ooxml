@@ -42,15 +42,17 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS) as toolbox:
   refused (`invalid_arguments`) with the way on: read the ids first (`word_inspect` or
   `word_read`). A reply's `renamed` lists only a command's own renames.
 - **`word_inspect` takes `detail` and `cursor`** (round 70): `detail: "outline"` gives each
-  block's id, style, construct and level and the first 60 characters of its text (a table's
+  block's id, style, construct and level and the first 48 characters of its text (a table's
   `shape`, rows and columns; a content control with its blocks' outlines), nothing of its
-  formatting -- about a twentieth of the full reply on a long report; `full`, the default,
+  formatting -- a tenth to a fifth of the full reply on a long report; `full`, the default,
   is the reply as before. With `cursor` the reply is paged: `""` asks for the first page,
   each page holds whole top-level blocks within the reply's budget, with the styles,
   notes, comments and revisions they reference, its `total` the blocks there are and
-  `next_cursor` the next page's. The pages joined are the reply unpaged. A cursor is of
-  the target and the version it was given for: another version's is refused
-  (`refused`, with the first page's call). Without `cursor` the reply is whole, as before;
+  `next_cursor` the next page's. The pages joined are the reply unpaged. The body or a
+  span of blocks is read a page at a time (only the blocks the page holds, so each page
+  costs about the same wherever it is); a section, a cell, a text range or a notes part
+  is read whole on each call and then paged. A cursor is of the target and the version it
+  was given for: another version's is refused (`refused`, with the first page's call). Without `cursor` the reply is whole, as before;
   one over the budget is cut by the envelope, whose `try_call` is now the paged call.
 - **Every changing call** is one undo step (all of a `batch` is one: a failing op is skipped
   with its error and the rest apply; `atomic: true` for all or none), written as tracked

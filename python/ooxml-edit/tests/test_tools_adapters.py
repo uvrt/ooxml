@@ -385,6 +385,16 @@ def test_a_long_result_is_cut_to_the_limit_and_says_so():
     assert len(text) <= 24_000
     body = json.loads(text)
     assert body["data"] is None and "50" in body["truncated"]
+    assert "try_call" not in body
+
+
+def test_a_cut_names_the_call_that_asks_for_the_rest():
+    # round 70 B3: the host's ask (Done.ask) is the cut's try_call, as Rust's to_text names it
+    ask = {"tool": "word_inspect", "arguments": {"doc": "d1", "target": "body", "cursor": ""}}
+    result = Result(summary="big", data="x" * 50_000, ask=ask)
+    body = json.loads(result.to_text(24_000))
+    assert body["data"] is None and body["try_call"] == ask
+    assert "try_call" not in result.to_json() and "try_call" not in json.loads(result.to_text())
 
 
 @pytest.mark.parametrize("size, claude, openai", [

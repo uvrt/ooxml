@@ -69,9 +69,9 @@ pub(super) fn cursor(version: u64, target: &str, at: usize) -> String {
     format!("w{version}.{:08x}.{at}", mark(target))
 }
 
-/// The unit a page starts at: the start for an empty cursor; refused for a cursor this tool
-/// did not give for `target`, one of another version than `version`, or one past the last
-/// of `count` units, each with `first` (the first page's call) as the way out.
+/// Where a page starts: `valid`'s start for an empty cursor; refused for a cursor this tool
+/// did not give for `target`, one of another version than `version`, or one outside
+/// `valid` (past the end), each with `first` (the first page's call) as the way out.
 ///
 /// # Errors
 /// `invalid_arguments` for a cursor not given for this target, or past the end; `refused`
@@ -80,15 +80,13 @@ pub(super) fn start(
     given: &str,
     target: &str,
     version: u64,
-    count: usize,
+    valid: Range<usize>,
     first: &TryCall,
 ) -> Result<usize, ToolError> {
     if given.is_empty() {
-        return Ok(0);
+        return Ok(valid.start);
     }
-    let refuse = |kind, message: String| {
-        ToolError::refusal(kind, message, WayOut::call(first.clone())).at("cursor")
-    };
+    let refuse = |kind, message: String| ToolError::refusal(kind, message, WayOut::call(first.clone())).at("cursor");
     let parsed = given.strip_prefix('w').and_then(|rest| {
         let mut parts = rest.splitn(3, '.');
         let of = parts.next()?.parse::<u64>().ok()?;
@@ -115,11 +113,11 @@ pub(super) fn start(
             ),
         ));
     }
-    if at >= count && !(at == 0 && count == 0) {
+    if !valid.contains(&at) && !(valid.is_empty() && at == valid.start) {
         return Err(refuse(
             Refusal::InvalidArguments,
             format!(
-                "cursor {} is past the end ({count} blocks); start from the first page (cursor \"\")",
+                "cursor {} is past the end; start from the first page (cursor \"\")",
                 repr_str(given)
             ),
         ));
@@ -143,14 +141,15 @@ mod tests {
     #[test]
     fn a_cursor_names_its_unit_and_is_refused_elsewhere() {
         let given = cursor(7, "body", 12);
-        assert_eq!(start(&given, "body", 7, 20, &first()).unwrap_or(0), 12);
-        assert_eq!(start("", "body", 7, 0, &first()).unwrap_or(1), 0);
-        let stale = start(&given, "body", 8, 20, &first()).unwrap_err().to_json();
+        assert_eq!(start(&given, "body", 7, 0..20, &first()).unwrap_or(0), 12);
+        assert_eq!(start("", "body", 7, 0..0, &first()).unwrap_or(1), 0);
+        assert_eq!(start("", "body", 7, 5..9, &first()).unwrap_or(1), 5);
+        let stale = start(&given, "body", 8, 0..20, &first()).unwrap_err().to_json();
         assert_eq!(stale["code"], "refused", "{stale}");
-        let other = start(&given, "p:1", 7, 20, &first()).unwrap_err().to_json();
+        let other = start(&given, "p:1", 7, 0..20, &first()).unwrap_err().to_json();
         assert_eq!(other["code"], "invalid_arguments", "{other}");
-        let past = start(&given, "body", 7, 12, &first()).unwrap_err().to_json();
+        let past = start(&given, "body", 7, 0..12, &first()).unwrap_err().to_json();
         assert_eq!(past["code"], "invalid_arguments", "{past}");
-        assert!(start("c12", "body", 7, 20, &first()).is_err());
+        assert!(start("c12", "body", 7, 0..20, &first()).is_err());
     }
 }

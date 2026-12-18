@@ -66,6 +66,32 @@ impl Groups {
         })
     }
 
+    /// The story part grouped.
+    #[must_use]
+    pub fn part(&self) -> &str {
+        &self.part
+    }
+
+    /// The group of `within` holding the element at `path` (or the control `control`'s start
+    /// marker): [`Groups::position`] looking only there.
+    #[must_use]
+    pub fn position_in(
+        &self,
+        within: RangeInclusive<usize>,
+        path: Option<&[u32]>,
+        control: Option<&str>,
+    ) -> Option<usize> {
+        let start = *within.start();
+        let holds = self.holds.get(within)?;
+        holds
+            .iter()
+            .position(|h| match h {
+                Holds::Paths(paths) => path.is_some_and(|path| paths.iter().any(|p| path.starts_with(p))),
+                Holds::Marker(id, begin) => *begin && control == Some(id.as_str()),
+            })
+            .map(|k| start + k)
+    }
+
     /// The group closing the one at `k`: a control's end for its start.
     #[must_use]
     pub fn through(&self, k: usize) -> usize {

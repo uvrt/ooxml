@@ -142,6 +142,11 @@ class Result:
     #: that limit and which fitted them into ``Limits.max_read_batch_chars`` itself (round
     #: 32, R15).  ``None``: the sender's limit.  Never in :meth:`to_json`.
     budget: int | None = None
+    #: The call that asks for what did not fit in the budget (the next page, the paged call),
+    #: as the Rust host's ``Done.ask`` gives it: :meth:`to_text` names it as ``try_call``
+    #: where it cuts the data (round 70, B3).  ``None``: the cut says to ask for less.
+    #: Never in :meth:`to_json`.
+    ask: dict[str, Any] | None = None
     #: Set by the dispatcher, for the application (round 45, lane B) -- never in
     #: :meth:`to_json`: how a changing call ran on a draft of its document
     #: (the Rust host's drafts): ``tries`` (drafts prepared), ``cpu`` (their preparation's CPU, s), ``conflicts`` (why each draft that
@@ -206,7 +211,8 @@ class Result:
 
     def to_text(self, limit: int | None = None) -> str:
         """The envelope as compact JSON, cut to ``limit`` characters by dropping ``data``
-        (to :attr:`budget`, where that is the larger)."""
+        (to :attr:`budget`, where that is the larger), naming :attr:`ask` as ``try_call``
+        where it is given."""
         if limit is not None and self.budget is not None:
             limit = max(limit, self.budget)
         text = json.dumps(self.to_json(), ensure_ascii=False, separators=(",", ":"))
@@ -216,6 +222,8 @@ class Result:
         envelope["data"] = None
         envelope["truncated"] = (f"the result was {len(text)} characters, over the "
                                  f"{limit} limit; ask for less (a range or a page)")
+        if self.ask:
+            envelope["try_call"] = self.ask
         text = json.dumps(envelope, ensure_ascii=False, separators=(",", ":"))
         if len(text) > limit:
             # Still too long: keep the counts of what else was there, so it stays JSON.

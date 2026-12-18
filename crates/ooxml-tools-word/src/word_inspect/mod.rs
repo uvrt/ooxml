@@ -6,7 +6,10 @@
 //! the notes, comments and revisions the blocks reference, the styles they use, and for a
 //! cell its own properties.
 //!
-//! Owns: the tool's definition and the reply's shape, key for key as today's.
+//! Owns: the tool's definition and the reply's shape, key for key as today's; its
+//! `detail` (`outline`: each block's id, style, construct, level and text head, a table's
+//! shape) and its pages (`cursor`, round 70 B3: whole top-level blocks within the reply's
+//! budget, the cursor bound to the target and the version; [`call`], [`paging`]).
 //!
 //! With `layout: true` each block (and each block of the notes shown) gets where it is laid
 //! out, asked once for them all -- of the host's [`crate::Placer`] where it gives one, else
@@ -18,6 +21,7 @@
 //! resolver does), or cache between calls.
 
 mod blocks;
+mod call;
 mod extras;
 mod out;
 mod paging;
@@ -29,17 +33,16 @@ use crate::describe::cancelled;
 use crate::pages::NotLaid;
 use crate::refusal::address_refusal;
 use crate::version::Version;
-use blocks::{InCell, Writer};
+use call::Call;
 use ooxml_base::Cancel;
 use ooxml_tools::{ArgEnum, Data, Done, Refusal, ToolArgs, ToolError, TryCall, WayOut};
 use ooxml_word_model::address::Address;
 use ooxml_word_model::markdown::read::Reader;
-use ooxml_word_model::markdown::select::{select, Selected};
+use ooxml_word_model::markdown::select::{select, window};
 use ooxml_word_model::view::View;
 use out::Out;
-use paging::Unit;
-use std::ops::Range;
 use serde_json::{json, Map, Value};
+use std::ops::Range;
 
 /// How much of each block `word_inspect` gives.
 #[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,24 +91,19 @@ pub fn word_inspect(args: &WordInspect, version: &Version<'_>, cancel: &dyn Canc
         return Err(refusal);
     }
     let mut reader = Reader::new(&docx, View::Final);
-    let mut first = args.clone();
-    first.target = "body".to_owned();
-    first.cursor = args.cursor.as_ref().map(|_| String::new());
-    let refuse = |e| address_refusal(e, "target", try_call(&first));
     let target = Address::from(version.follow(&args.target));
-    let selected = select(&mut reader, Some(&target)).map_err(refuse)?;
-    cancel.check().map_err(cancelled)?;
     let call = Call {
         args,
         docx: &docx,
-        selected: &selected,
         target: target.as_str(),
         style: cell_style(&docx, target.as_str()),
         placer,
         cancel,
     };
     let Some(given) = args.cursor.as_deref() else {
-        let (data, _) = call.reply(&mut reader, None)?;
+        let selected = select(&mut reader, Some(&target)).map_err(|e| target_refusal(args, e))?;
+        cancel.check().map_err(cancelled)?;
+        let (data, _) = call.reply(&mut reader, &call::lists(&selected))?;
         let mut done = Done::new(format!("Inspected {}", args.target));
         done.data = Some(data);
         // what a reply over the budget is cut to names the paged call (rule 4)
@@ -114,27 +112,36 @@ pub fn word_inspect(args: &WordInspect, version: &Version<'_>, cancel: &dyn Canc
         done.ask = Some(try_call(&paged));
         return Ok(done);
     };
-    let mut units = Vec::new();
-    for (list, found) in selected.iter().enumerate() {
-        if let Selected::Records { records, .. } = found {
-            paging::units_of(list, records, &mut units);
-        }
-    }
+    let budget = version.limits.result_chars.saturating_sub(MARGIN).max(2_000);
     let mut again = args.clone();
     again.cursor = Some(String::new());
-    let from = paging::start(given, &args.target, version.number, units.len(), &try_call(&again))?;
-    let budget = version.limits.result_chars.saturating_sub(MARGIN).max(2_000);
-    let (data, to) = call.page(&mut reader, &units, from, budget)?;
+    let first = try_call(&again);
+    let at = |valid: Range<usize>| paging::start(given, &args.target, version.number, valid, &first);
+    // a story or a span is read in windows of its groups, only those a page holds; any other
+    // target is selected whole and paged by its records
+    let page = match window(&mut reader, Some(&target)) {
+        Some(window) => {
+            let from = at(window.first..window.last + 1)?;
+            call.window_page(&window, from, budget)?
+        }
+        None => {
+            let selected = select(&mut reader, Some(&target)).map_err(|e| target_refusal(args, e))?;
+            cancel.check().map_err(cancelled)?;
+            let units = call::units(&selected);
+            let from = at(0..units.len())?;
+            call.records_page(&mut reader, &selected, &units, from, budget)?
+        }
+    };
     let mut done = Done::new(format!(
         "Inspected {}: blocks {}-{} of {}",
         args.target,
-        (from + 1).min(to),
-        to,
-        units.len()
+        (page.before + 1).min(page.before + page.count),
+        page.before + page.count,
+        page.total
     ));
-    done.data = Some(data);
-    done.total = Some(units.len() as u64);
-    let next = (to < units.len()).then(|| paging::cursor(version.number, &args.target, to));
+    done.data = Some(page.data);
+    done.total = Some(page.total as u64);
+    let next = page.next.map(|at| paging::cursor(version.number, &args.target, at));
     // a page over the budget is one block alone: the envelope cuts it, naming the next page
     // or else the block's outline
     let mut ask = args.clone();
@@ -149,154 +156,12 @@ pub fn word_inspect(args: &WordInspect, version: &Version<'_>, cancel: &dyn Canc
     Ok(done)
 }
 
-/// One call's reading: its arguments, document, the records selected and who places them.
-struct Call<'c> {
-    args: &'c WordInspect,
-    docx: &'c std::sync::Arc<ooxml_word_model::docx::Docx>,
-    selected: &'c [Selected],
-    /// The target, its renames followed.
-    target: &'c str,
-    /// The table style a cell target's blocks are read in.
-    style: Option<String>,
-    placer: Option<Placing<'c>>,
-    cancel: &'c dyn Cancel,
-}
-
-impl Call<'_> {
-    /// Whether blocks are outlined.
-    fn outline(&self) -> bool {
-        self.args.detail == Some(Detail::Outline)
-    }
-
-    /// The units `range` (`None`: all the records, notes and all, as before paging) written
-    /// as blocks into `writer`; whether a cell was the target.
-    fn write_blocks(&self, reader: &mut Reader<'_>, writer: &mut Writer<'_>, units: Option<(&[Unit], Range<usize>)>) -> bool {
-        let mut cell = false;
-        writer.out.open(b'[');
-        for (list, found) in self.selected.iter().enumerate() {
-            match found {
-                // a notes part's notes go with the first page
-                Selected::Notes(part) => {
-                    if units.as_ref().is_none_or(|(_, range)| range.start == 0) {
-                        writer.notes_of_part(part);
-                    }
-                }
-                Selected::Records {
-                    records, cell: alone, ..
-                } => {
-                    cell |= *alone;
-                    let within = self
-                        .style
-                        .as_deref()
-                        .filter(|_| *alone)
-                        .map(|style| InCell { style, as_read: false });
-                    match &units {
-                        None => writer.items(reader, records, within),
-                        Some((units, range)) => {
-                            for unit in units.get(range.clone()).unwrap_or(&[]).iter().filter(|u| u.list == list) {
-                                writer.items(reader, records.get(unit.records.clone()).unwrap_or(&[]), within);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        writer.out.close(b']');
-        cell
-    }
-
-    /// The reply of the units `range` (`None`: everything), and its characters.
-    fn reply(&self, reader: &mut Reader<'_>, units: Option<(&[Unit], Range<usize>)>) -> Result<(Data, usize), ToolError> {
-        let outline = self.outline();
-        let mut writer = Writer::new(self.docx);
-        writer.outline = outline;
-        if self.placer.is_some() {
-            writer.placing = Some(Vec::new());
-        }
-        let cell = self.write_blocks(reader, &mut writer, units.clone());
-        let blocks = std::mem::take(&mut writer.out);
-        if !outline {
-            for (list, found) in self.selected.iter().enumerate() {
-                let Selected::Records { records, .. } = found else { continue };
-                match &units {
-                    None => writer.referenced_notes(records),
-                    Some((units, range)) => {
-                        for unit in units.get(range.clone()).unwrap_or(&[]).iter().filter(|u| u.list == list) {
-                            writer.referenced_notes(records.get(unit.records.clone()).unwrap_or(&[]));
-                        }
-                    }
-                }
-            }
-        }
-        self.cancel.check().map_err(cancelled)?;
-        let found = if cell && !outline {
-            extras::cell(self.docx, self.target)
-        } else {
-            None
-        };
-        writer.notes(reader);
-        let notes = std::mem::take(&mut writer.out);
-        let (comments, revisions, styles) = if outline {
-            (Value::Null, Value::Null, Value::Null)
-        } else {
-            (writer.comments(reader), writer.revisions(), writer.styles())
-        };
-        let answers = match (self.placer, writer.placing.take()) {
-            (Some(placer), Some(asked)) => {
-                self.cancel.check().map_err(cancelled)?;
-                placed(self.args, placer, &asked, self.docx, self.cancel)?
-            }
-            _ => Vec::new(),
-        };
-        let parts = Parts {
-            cell: found,
-            styles,
-            blocks,
-            notes,
-            comments,
-            revisions,
-        };
-        parts.reply(&answers)
-    }
-
-    /// The page of whole units from `from` within `budget` characters (one unit at least),
-    /// and the unit after it.
-    fn page(&self, reader: &mut Reader<'_>, units: &[Unit], from: usize, budget: usize) -> Result<(Data, usize), ToolError> {
-        // the blocks alone, unit by unit, until past the budget: where each ends
-        let mut sizing = Writer::new(self.docx);
-        sizing.outline = self.outline();
-        let mut ends = Vec::new();
-        let mut to = from;
-        while to < units.len() {
-            self.cancel.check().map_err(cancelled)?;
-            let range = to..to + 1;
-            self.write_blocks(reader, &mut sizing, Some((units, range)));
-            to += 1;
-            ends.push(sizing.out.len());
-            if sizing.out.len() > budget {
-                break;
-            }
-        }
-        if to - from > 1 && ends.last().is_some_and(|end| *end > budget) {
-            to -= 1;
-        }
-        drop(sizing);
-        loop {
-            let (data, chars) = self.reply(reader, Some((units, from..to)))?;
-            if chars <= budget || to - from <= 1 {
-                return Ok((data, to));
-            }
-            // drop the last units until what they wrote covers what is over
-            let over = chars - budget;
-            let end_of = |k: usize| if k == from { 0 } else { ends.get(k - from - 1).copied().unwrap_or(0) };
-            let top = end_of(to);
-            let mut cut = to - 1;
-            while cut - from > 1 && top - end_of(cut) < over {
-                cut -= 1;
-            }
-            to = cut;
-        }
-    }
+/// The address resolver's refusal of `target`, with reading the body as the way out.
+fn target_refusal(args: &WordInspect, error: ooxml_word_model::markdown::RangeError) -> ToolError {
+    let mut first = args.clone();
+    first.target = "body".to_owned();
+    first.cursor = args.cursor.as_ref().map(|_| String::new());
+    address_refusal(error, "target", try_call(&first))
 }
 
 /// The table style a cell's blocks are read in, where `target` is a cell (today's model
