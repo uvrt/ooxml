@@ -2,12 +2,10 @@
 //! the header, extra fields, values the caller names as blanks, and why a column is text.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
-mod common;
-
+use crate::common::{ints, text_values, Scratch};
 use arrow_array::cast::AsArray;
 use arrow_array::types::Date32Type;
 use arrow_schema::DataType;
-use common::{ints, text_values, Scratch};
 use ooxml_data::{
     CacheDir, ColumnRead, DataError, EncodingBy, Format, Import, Imported, Limits, ReadAs, Table, TextEncoding,
 };

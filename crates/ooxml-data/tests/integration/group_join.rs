@@ -4,9 +4,7 @@
 //! right filtered before it joins, anti joins, and a join's rows grouped.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
-mod common;
-
-use common::Scratch;
+use crate::common::Scratch;
 use ooxml_data::query::{
     group, join, join_group, Aggregate, Cell, Condition, Grouping, Join, JoinKind, Measure, Op, QueryError, Scan, Side,
     SortKey,

@@ -114,7 +114,7 @@
 //! - **Month names that two languages give different months:** none; the value is text.
 //!
 //! Excel (for Mac, under six locales: the oracle's `excel/observations/csv-open-excel.json`,
-//! tested in `tests/locale.rs`) is a compatibility reference only. A column read with a point
+//! tested in `tests/integration/locale.rs`) is a compatibility reference only. A column read with a point
 //! and month first reads each value as Excel reads its cell, except (each in the oracle's
 //! `decisions.toml`):
 //! - **the delimiter** (`csv-delimiter-from-data-2026-12-11`): Excel splits on the system's
