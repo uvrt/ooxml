@@ -178,13 +178,13 @@ impl TableAlone<'_> {
             .find_map(|(r, cells)| cells.iter().position(|place| *place == (row, cell)).map(|c| (r, c)))
     }
 
-    /// The resolved properties of the cell whose place as written is `(row, cell)`.
+    /// The resolved properties of the cell whose place as written is `(row, cell)`, in
+    /// `resolved`: this table's [`TableAlone::resolved`], resolved once for all its cells
+    /// (resolving it per cell is quadratic in its cells).
     #[must_use]
-    pub fn cell_properties(&self, sources: &Sources<'_>, row: u32, cell: u32) -> Option<Props> {
+    pub fn cell_properties<'r>(&self, resolved: &'r ResolvedTable, row: u32, cell: u32) -> Option<&'r Props> {
         let (r, c) = self.cell_at(row, cell)?;
-        let resolved = self.resolved(sources);
-        let found = resolved.rows.into_iter().nth(r)?.cells.into_iter().nth(c)?;
-        Some(Arc::unwrap_or_clone(found).properties)
+        Some(&resolved.rows.get(r)?.cells.get(c)?.properties)
     }
 }
 
