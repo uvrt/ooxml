@@ -295,6 +295,9 @@ fn the_facts_a_version_holds_are_a_fresh_read_of_it_whatever_made_it() {
                 .unwrap();
             assert!(layout.agrees(&again), "step {step}");
             layouts += 1;
+        } else if matches!(head.doc().package().part(PART), Some(ooxml_opc::PartVersion::Pieces(_))) {
+            // a sheet held as its rows' pieces: they are the next writer's index (E3)
+            layouts += 1;
         }
     }
     assert!(
