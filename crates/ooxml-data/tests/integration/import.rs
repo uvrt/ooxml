@@ -2,13 +2,11 @@
 //! malformed input refused with where.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
-mod common;
-
+use crate::common::{write_csv, write_ndjson, Scratch};
 use arrow_array::cast::AsArray;
 use arrow_array::types::{Float64Type, Int64Type};
 use arrow_array::Array;
 use arrow_schema::{DataType, TimeUnit};
-use common::{write_csv, write_ndjson, Scratch};
 use ooxml_data::{CacheDir, ChunkCache, ChunkCodec, DataError, Format, Import, Imported, Limits, Origin, Store};
 
 fn csv() -> Import {
@@ -30,7 +28,7 @@ fn types(store: &Store) -> Vec<DataType> {
 }
 
 fn text_column(store: &Store, column: usize) -> Vec<Option<String>> {
-    common::text_values(store.root(), column)
+    crate::common::text_values(store.root(), column)
 }
 
 fn text() -> DataType {
@@ -157,7 +155,7 @@ fn json_arrays_and_lines_are_flattened() {
     let tags = store.table("root.who.tags").unwrap();
     assert_eq!((tags.rows(), tags.parent()), (2, Some("root")));
     assert_eq!(
-        common::text_values(tags, 2),
+        crate::common::text_values(tags, 2),
         [Some("x".to_owned()), Some("1".to_owned())]
     );
     assert_eq!(text_column(store, 6), [None, Some("18446744073709551615".into())]);

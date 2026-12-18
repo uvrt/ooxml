@@ -2,9 +2,7 @@
 //! search across tables, chunks skipped by their statistics, and refusals with the way out.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
-mod common;
-
-use common::Scratch;
+use crate::common::Scratch;
 use ooxml_data::query::{
     distinct, profile, search, select, Cell, Condition, Count, Matcher, Op, Query, QueryError, Scan, SortKey,
 };
@@ -479,7 +477,7 @@ fn a_profile_without_chunk_statistics_reads_its_bounds() {
     let scratch = Scratch::new("query-profile-plain");
     let cache_dir = scratch.cache(Limits::default());
     let built = cache_dir
-        .get_or_build(&common::key("plain"), "csv", |w| {
+        .get_or_build(&crate::common::key("plain"), "csv", |w| {
             w.begin(Schema::new(vec![
                 Field::new("n", DataType::Int64, true),
                 Field::new("t", DataType::Utf8, true),

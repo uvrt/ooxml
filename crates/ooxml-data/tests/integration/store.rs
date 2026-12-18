@@ -1,13 +1,11 @@
 //! A store built, reopened and read back; its limits, refusals and damaged files.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
-mod common;
-
+use crate::common::{chunk, fill, key, schema, Rng, Scratch};
 use arrow_array::cast::AsArray;
 use arrow_array::types::Float64Type;
 use arrow_array::{Array, ArrayRef, Float64Array, Int64Array, StringArray};
 use arrow_schema::{DataType, Field, Schema};
-use common::{chunk, fill, key, schema, Rng, Scratch};
 use ooxml_data::{format, ChunkCache, ColumnStats, DataError, Limits, Origin, Store};
 use std::sync::Arc;
 

@@ -2,10 +2,8 @@
 //! cancellation. Made-up exports only.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
-mod common;
-
+use crate::common::{ints, text_values, Scratch};
 use arrow_schema::DataType;
-use common::{ints, text_values, Scratch};
 use ooxml_data::format::{FIELD_ROLE, ITEM, PARENT};
 use ooxml_data::{
     CacheDir, CancelToken, DataError, Format, Import, ImportPhase, ImportProgress, ImportWatch, Imported, Limits,

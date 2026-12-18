@@ -194,6 +194,15 @@ too_many_lines = "warn"
 cognitive_complexity = "warn"
 too_many_arguments = "deny"
 
+# Dev and test builds (the test profile inherits dev): line tables only for our own crates, enough
+# for file:line in panics and backtraces, and no debug info for dependencies. Full debug info
+# doubled the target dir and the link time for nothing a test or a CI step reads.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = 0
+
 [profile.release]
 opt-level = 3
 debug = false
