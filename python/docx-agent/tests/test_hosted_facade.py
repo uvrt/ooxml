@@ -134,6 +134,24 @@ def test_a_fixed_clock_and_locale_make_the_same_edits_save_the_same_bytes(box):
     assert '<w:decimalSymbol w:val=","/>' in settings and '<w:listSeparator w:val=";"/>' in settings
 
 
+def test_a_replys_text_is_the_hosts_and_its_envelope_no_copy_of_the_data(box):
+    """Round 70 B2: ``to_json`` is a new envelope whose values are the reply's own (no deep
+    copy of a large reply), and ``to_text``, whole or cut, is the host's text as before."""
+    session, doc = opened(box)
+    box.dispatch(session, "word_insert_markdown", {"doc": doc, "at": "end", "markdown": "One.\n\nTwo."})
+    import json
+
+    text, files, app = session.rust.call("word_inspect", json.dumps({"doc": doc, "target": "body"}))
+    done = box.dispatch(session, "word_inspect", {"doc": doc, "target": "body"})
+    envelope = done.to_json()
+    assert envelope == json.loads(text) and envelope is not done.envelope
+    assert envelope["data"] is done.envelope["data"], "the reply's own data, not a copy"
+    assert done.to_text() == text
+    cut = json.loads(done.to_text(200))
+    assert cut.get("data") is None and f"the result was {len(text)} characters" in cut["truncated"]
+    assert done.data is not None and done.envelope["data"] is not None, "cutting changes no field"
+
+
 def test_a_result_is_the_replys_json_and_its_record_is_logged(box):
     session, doc = opened(box)
     done = box.dispatch(session, "word_insert_markdown", {"doc": doc, "at": "end", "markdown": "Hello there."})

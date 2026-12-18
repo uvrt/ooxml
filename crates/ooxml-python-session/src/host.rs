@@ -917,7 +917,7 @@ impl PyHostSession {
                 let (mut result, record) = session.call_text(name, arguments, &how)?;
                 let files = std::mem::take(&mut result.app.files);
                 let app = app_part(&result, record);
-                Ok((compact(&Value::Object(result.to_json())), files, app))
+                Ok((result.to_text(None), files, app))
             })
             .map_err(|ooxml_host::NotRun::Roles(why)| PyValueError::new_err(why))?;
         let files = files

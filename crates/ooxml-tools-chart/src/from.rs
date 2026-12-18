@@ -384,7 +384,7 @@ fn add_from(
             size: None,
         });
     }
-    literal.data = Some(data.into());
+    literal.data = Some(data);
     let series: Vec<(Value, usize)> = rest
         .iter()
         .map(|c| (Value::from(names.get(*c).map_or("", String::as_str)), *c))

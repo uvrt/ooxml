@@ -557,7 +557,9 @@ class HostResult(Result):
                    **fields)
 
     def to_json(self) -> dict[str, Any]:
-        return json.loads(json.dumps(self.envelope))
+        # A new envelope whose values are the reply's own, as :meth:`Result.to_json` gives
+        # its fields: no copy of the data (round 70 B2; :meth:`to_text` replaces keys only).
+        return dict(self.envelope)
 
 
 #: How a refused open reads in Python: the host's reason (:meth:`maker.refused`) as the Python

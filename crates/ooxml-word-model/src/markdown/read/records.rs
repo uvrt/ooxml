@@ -4,7 +4,7 @@
 //!
 //! Must not: read the document; the reader ([`super::Reader`]) makes them.
 
-use crate::docx::formatting::EffectiveRun;
+use crate::docx::formatting::{Cell, EffectiveRun};
 use crate::docx::graphics::Graphic;
 use crate::docx::numbering::Membership;
 use crate::markdown::model::Inline;
@@ -84,6 +84,9 @@ pub struct ParagraphRecord {
     pub changes: Vec<String>,
     /// What `word_inspect` shows of it besides (runs, links, revisions...).
     pub detail: Detail,
+    /// Where its last element stands in its table, as it was read in its table's style
+    /// (`None`: read outside a table): its formatting's cell, found once.
+    pub cell: Option<Cell>,
 }
 
 /// A run of text as read: its text, character style's name, the properties it declares
@@ -184,6 +187,7 @@ impl ParagraphRecord {
             hoisted: Vec::new(),
             changes: Vec::new(),
             detail: Detail::default(),
+            cell: None,
         }
     }
 }

@@ -87,7 +87,7 @@ impl AddressFormulas {
                     data.entry(key(cell)).or_default().push(one);
                 }
             }
-            self.data = Some(data.into());
+            self.data = Some(data);
         } else {
             self.data = None;
             self.unordered = found;

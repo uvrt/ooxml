@@ -28,6 +28,7 @@ ooxml-drawingml.workspace = true
 ooxml-store.workspace = true
 ooxml-chart.workspace = true
 ooxml-zip.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]

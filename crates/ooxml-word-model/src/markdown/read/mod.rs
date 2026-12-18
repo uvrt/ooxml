@@ -427,9 +427,11 @@ impl<S: Source> Reading<S> {
             hoisted: Vec::new(),
             changes: Vec::new(),
             detail: records::Detail::default(),
+            cell: None,
         };
         for element in &elements {
             let cell = table_style.and_then(|style| self.cell_of(part, element, style));
+            record.cell.clone_from(&cell);
             inline::Walk::new(self, &mut record, element, cell).walk();
             self.mark_revision(&mut record, element);
         }

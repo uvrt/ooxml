@@ -4,7 +4,7 @@
 //! fields kept out of the model's JSON.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
-use ooxml_tools::{Done, Outcome, Refusal, Timing, ToolError, ToolResult, TryCall, WayOut};
+use ooxml_tools::{Data, Done, Outcome, Refusal, Timing, ToolError, ToolResult, TryCall, WayOut};
 use serde_json::{json, Map, Value};
 
 fn sample() -> ToolResult {
@@ -96,6 +96,36 @@ fn over_budget_the_reply_says_what_did_not_fit_as_today() {
     let mut wide = big();
     wide.app.budget = Some(5_000);
     assert_eq!(wide.to_text(Some(250)), big().to_text(None));
+}
+
+/// `result` with its data already written as JSON text, as a tool writes a large reply.
+fn written(mut result: ToolResult) -> ToolResult {
+    if let Outcome::Done(done) = &mut result.outcome {
+        let text = done.data.take().unwrap().into_value().to_string();
+        done.data = Some(Data::written(text).unwrap());
+    }
+    result
+}
+
+#[test]
+fn data_written_as_text_reads_as_its_tree_whole_and_cut() {
+    for (made, limit) in [
+        (sample(), None),
+        (sample(), Some(100)),
+        (big(), Some(600)),
+        (big(), Some(280)),
+        (big(), None),
+    ] {
+        let tree = made.clone().to_text(limit);
+        let text = written(made.clone());
+        assert!(matches!(&text.outcome, Outcome::Done(d) if matches!(d.data, Some(Data::Written(_)))));
+        assert_eq!(text.to_text(limit), tree, "{limit:?}");
+        assert_eq!(text.to_json(), made.to_json());
+    }
+    // the whole envelope is the envelope written straight
+    let mut out = Vec::new();
+    written(sample()).write_envelope(&mut out).unwrap();
+    assert_eq!(String::from_utf8(out).unwrap(), sample().to_text(None));
 }
 
 #[test]
