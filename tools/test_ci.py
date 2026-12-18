@@ -29,6 +29,8 @@ def _legs(out: dict, os_: str) -> dict[str, list[str]]:
 
 
 SMOKE = [name for name, spec in ci.PACKAGES.items() if spec.get("windows_smoke")]
+#: rust.yml's jobs that run on nightly and manual runs only (no pull request, no push to main).
+NIGHTLY = {"fuzz", "stream"}
 
 
 class PlanTest(unittest.TestCase):
@@ -146,7 +148,7 @@ class PlanTest(unittest.TestCase):
             self.assertEqual(out["packages"], list(ci.PACKAGES), path)
             for key in ("rust", "rust_module", "rust_wheels", "rust_fuzz_check"):
                 self.assertIs(out[key], True, (path, key))
-            self.assertEqual({job for job in ci.RUST_JOBS if out[f"rust_{job}"]}, set(ci.RUST_JOBS) - {"fuzz"})
+            self.assertEqual({job for job in ci.RUST_JOBS if out[f"rust_{job}"]}, set(ci.RUST_JOBS) - NIGHTLY)
 
     def test_push(self) -> None:
         out = _plan("push")
@@ -354,20 +356,21 @@ class RustPlanTest(unittest.TestCase):
             "crates/ooxml-drawingml/src/lib.rs": set(),
             "crates/ooxml-data/src/store.rs": {"data"},
             "crates/ooxml-data/Cargo.toml": {"data", "deny"},
+            "crates/ooxml-word-model/src/markdown/stream/mod.rs": set(),
             "python/docx2svg/src/docx2svg/rust.py": set(),
             "python/ooxml-edit/src/ooxml_edit/opc.py": set(),
             "python/ooxml-common/src/ooxml_common/x.py": {"presets"},
             "DEPENDENCIES.md": {"deny"},
-            "Cargo.lock": set(ci.RUST_JOBS) - {"fuzz"},
+            "Cargo.lock": set(ci.RUST_JOBS) - NIGHTLY,
             "tools/rust_oracles.py": {"oracles"},
             "tools/gates.py": set(),
-            ".github/workflows/rust.yml": set(ci.RUST_JOBS) - {"fuzz"},
+            ".github/workflows/rust.yml": set(ci.RUST_JOBS) - NIGHTLY,
         }
         for path, jobs in cases.items():
             self.assertEqual(self._jobs("pull_request", [path]), jobs, path)
 
     def test_rust_jobs_per_event(self) -> None:
-        self.assertEqual(self._jobs("push"), set(ci.RUST_JOBS) - {"fuzz"})
+        self.assertEqual(self._jobs("push"), set(ci.RUST_JOBS) - NIGHTLY)
         for event in ("schedule", "workflow_dispatch"):
             self.assertEqual(self._jobs(event), set(ci.RUST_JOBS), event)
 

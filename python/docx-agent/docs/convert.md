@@ -51,9 +51,23 @@ escaping. A picture is a Markdown image to its media part,
 `![alt](word/media/image3.png "title")` (an external picture links to its URI); an
 embedded object is a link to its part, `[Embedded object: Excel.Sheet.12](word/embeddings/x.xlsx)`.
 
-What the stream does not read yet: tables (a table stands as a placeholder comment),
-notes, headers, footers and comments (`comments=True` is refused for now). Internal
-links show their text, without a bookmark pass.
+After the body come the headers and footers, each once under a label line naming where a
+section first uses it (`Header (first page, section 2)`), then the footnotes and endnotes
+as `[^n]`, numbered in the order of their first reference. With `comments=True` the
+comments come last, in the comments part's order, each a quote naming its author and,
+where it is anchored to text, that text (at most 200 characters):
+
+```markdown
+> Comment (Ann): Source?\
+> On: "grew by half"
+```
+
+Tables are written as GFM, or as HTML where GFM cannot say them (merged cells); a table
+whose XML is over 1 MiB is read in row windows of about 1 MiB. Internal links keep their
+`#name` target, without a bookmark pass. Where this differs from the whole reading of the
+agent tools (`word_read`) is listed in
+`crates/ooxml-word-model/tests/stream-known-differences.toml`, each difference with the
+rule it follows, and checked on every build.
 
 ## Limits and refusals
 

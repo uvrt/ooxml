@@ -321,9 +321,33 @@ def test_limits_are_settings_by_name_and_their_refusal_names_one():
     assert read_all(PLAIN, limits={"max_total_size": 64 << 30}) == read_all(PLAIN)
 
 
-def test_comments_are_not_read_yet():
-    with pytest.raises(ValueError, match="comments are not read by the stream yet"):
-        read_all(PLAIN, comments=True)
+COMMENTS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments"
+COMMENTED = docx(
+    '<w:p><w:r><w:t xml:space="preserve">Revenue </w:t></w:r><w:commentRangeStart w:id="0"/>'
+    '<w:r><w:t>grew</w:t></w:r></w:p><w:p><w:r><w:t>by half</w:t></w:r><w:commentRangeEnd w:id="0"/>'
+    '<w:r><w:commentReference w:id="0"/></w:r><w:r><w:t xml:space="preserve"> this year.</w:t></w:r></w:p>',
+    rels=rel("rIdC", COMMENTS, "comments.xml"),
+    extra={"word/comments.xml": (
+        f'<w:comments xmlns:w="{W}"><w:comment w:id="0" w:author="Ann"><w:p><w:r><w:t>Source?</w:t></w:r>'
+        f'</w:p></w:comment><w:comment w:id="1"><w:p><w:r><w:t>Unanchored, no author.</w:t></w:r></w:p>'
+        "</w:comment></w:comments>"
+    ).encode()},
+)
+
+
+def test_comments_are_listed_with_their_anchors_when_asked_for(tmp_path):
+    body = "Revenue grew\n\nby half this year.\n"
+    assert read_all(COMMENTED) == body
+    listed = body + '\n> Comment (Ann): Source?\\\n> On: "grew by half"\n\n> Comment: Unanchored, no author.\n'
+    assert read_all(COMMENTED, comments=True) == listed
+    path = tmp_path / "commented.docx"
+    path.write_bytes(COMMENTED)
+    assert read_all(path, comments=True) == listed
+    with path.open("rb") as f:
+        assert read_all(f, comments=True) == listed
+    assert read_all(PLAIN, comments=True) == read_all(PLAIN)
+    with pytest.raises(TypeError, match="comments must be True or False, not 'yes'"):
+        read_all(COMMENTED, comments="yes")
 
 
 CHILD = r"""
