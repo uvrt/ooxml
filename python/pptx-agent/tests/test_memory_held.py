@@ -1,5 +1,5 @@
 """Every cache has an owner (round 70, A1): a deck opened, rendered and closed, the session
-shut down and the toolbox closed, ``ooxml_core.memory_held()`` is back at its baseline --
+shut down and the toolbox closed, ``memory_held()`` is back at its baseline --
 counts of what is alive, not the process's memory, so no timing or allocator enters.  A
 shut-down session and a closed toolbox refuse further use, naming what ended them."""
 
@@ -8,10 +8,9 @@ from __future__ import annotations
 import gc
 from pathlib import Path
 
-import ooxml_core
 import pytest
 
-from ooxml_edit.tools import Limits, SessionShutDown, Toolbox
+from ooxml_edit.tools import Limits, SessionShutDown, Toolbox, memory_held
 
 from pptx_agent.tools import FORMAT, GROUPS, TOOLS
 
@@ -26,7 +25,7 @@ def _toolbox(**given) -> Toolbox:
 
 def _held() -> dict[str, int]:
     gc.collect()
-    return dict(ooxml_core.memory_held())
+    return memory_held()
 
 
 def test_memory_held_returns_to_its_baseline_after_each_close():

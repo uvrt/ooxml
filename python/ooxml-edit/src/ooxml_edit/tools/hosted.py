@@ -84,6 +84,21 @@ def rust_host(settings: str | None = None, *, pages: Any = None, **format_settin
     return ooxml_core.Host(settings, pages=pages, **format_settings)
 
 
+def memory_held() -> dict[str, int]:
+    """The bytes the process's caches hold now, by kind of cache (the core's
+    ``memory_held``, round 70): a document's pictures decoded for drawing (as read, prepared
+    and halved), the drawn backdrops pages share, the pictures' conversions, the fonts pages
+    are drawn with, documents' embedded faces kept, and what sessions' documents keep against
+    their budgets (``session_caches``, ``session_memos``).  Every cache is owned by a toolbox's
+    host or a session and goes with it (:meth:`HostedSession.shutdown`,
+    :meth:`~.dispatch.Toolbox.close`), so after both every count is back where it started.
+    Counts of what is alive, not of the process's memory: what the allocator keeps after a
+    cache lets go is not counted."""
+    import ooxml_core
+
+    return dict(ooxml_core.memory_held())
+
+
 def user_font_dirs(font_dirs: Any = None) -> list[str]:
     """An application's own font folders, as strings (the core's ``user_font_dirs``):
     ``font_dirs`` when given (a path or a sequence of them; an empty one is "none", the
