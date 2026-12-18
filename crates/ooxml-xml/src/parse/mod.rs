@@ -146,8 +146,8 @@ pub(crate) struct Parser<'a> {
 impl<'a> Parser<'a> {
     fn new(core: Core<'a>) -> Self {
         Parser {
+            interner: Interner::for_len(core.s.len()),
             core,
-            interner: Interner::default(),
             tag_decls: Vec::new(),
             tag_attributes: Vec::new(),
             tag_namespaces: Vec::new(),
