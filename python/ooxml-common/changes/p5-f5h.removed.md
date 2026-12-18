@@ -1,2 +1,0 @@
-- `ooxml_common.text.metrics.METRICS` and `ooxml_common.text.kerning` no longer hold tables for Lato or Open Sans. The Rust core lays both out from the font bundle's own files, all four cuts, so `metrics_for("Lato")` and `metrics_for("Open Sans")` now return `None`. `text.metrics.FROM_FILE` names the two families. The "Open Sans" substitution row now has an italic cut, since the bundle ships Open Sans Italic and Bold Italic.
-  Instead: the Rust core's measures (ooxml-core), which read Lato and Open Sans from the ooxml-fonts files

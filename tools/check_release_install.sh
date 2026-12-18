@@ -22,11 +22,16 @@
 # prompt (no workbook lines); a made-up CSV with one ~33 KB field read back whole, and refused
 # with its whole length, record and column under a lowered Limits.max_field_bytes; and
 # xlsx_agent.tools.read_cells of a made-up workbook; then 50,000 made-up rows written in one
-# xlsx_write_table call (timed).  pptx-agent's environment saves a new deck and refreshes it
+# xlsx_write_table call (timed), and the whole of a made-up 100,000-row sheet read with
+# read_cells (timed).  pptx-agent's environment saves a new deck and refreshes it
 # with those bytes unedited: no change, no blocks; then writes a symbol run (Wingdings 2 F098):
 # check names no missing_glyphs, ppt_read_slides lists the symbol, and ppt_set_shape target
-# "all" sets every background.  docx-agent's environment draws a made-up document with
-# docx2svg's text as outlines, and outline_svg gives an Outlined with no text kept.
+# "all" sets every background; then opens a made-up deck with redline="hidden-slides", edits a
+# slide and saves: one hidden copy at the end, taken out as the file opens again, and
+# redline("list") names it.  docx-agent's environment draws a made-up document with
+# docx2svg's text as outlines, and outline_svg gives an Outlined with no text kept; then reads
+# a made-up document with a table, a footnote, a header and a comment as Markdown with
+# docx_agent.convert.open_docx (comments=True), and its pictures and embedded objects.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -203,6 +208,22 @@ with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0,
     last = read_cells(session, made.doc, "Sheet1!A50001:B50001")
     assert [cell["v"] for cell in last["data"]["rows"][0][:2]] == [50_000, "Made-up item 50000"], last  # a table row reads whole
 print(f"  write_table ok: 50,000 rows of 5 columns in one call, {took:.1f} s")
+# the whole of a made-up 100,000-row sheet read with read_cells, its pages deep in the sheet
+# starting at their own row (round 69, PR1)
+rows = [[{"number": i}, {"text": f"Made-up item {i}"}, {"number": i * 0.5}] for i in range(1, 100_001)]
+with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0,
+             limits=Limits(max_cells_per_write=400_000)) as box:
+    session = box.session()
+    made = box.dispatch(session, "new_document", {"kind": "xlsx", "name": "deep.xlsx"})
+    wrote = box.dispatch(session, "xlsx_write_table", {"doc": made.doc, "at": "Sheet1!A1",
+                                                       "headers": ["Id", "Item", "Half"], "rows": rows})
+    assert wrote.ok, str(wrote.to_json())[:500]
+    start = time.perf_counter()
+    whole = read_cells(session, made.doc, "Sheet1!A1:C100001")
+    took = time.perf_counter() - start
+    got = whole["data"]["rows"]
+    assert len(got) == 100_001 and [cell["v"] for cell in got[-1]] == [100_000, "Made-up item 100000", 50_000], got[-1]
+print(f"  read_cells ok: a made-up sheet of 100,000 rows of 3 columns read whole, {took:.1f} s")
 PY
   fi
   # docx-agent: a made-up document's text drawn as outlines by docx2svg (phase 5, Python inventory PR 8)
@@ -227,6 +248,75 @@ done = outline_svg(plain[0])
 assert isinstance(done, Outlined) and "<text" not in done.svg and not done.kept, done.kept
 print(f"  outlines ok: a made-up document's {len(svgs)} page(s) drawn with text as outlines;",
       f"outline_svg gives Outlined with {len(done.glyphs)} glyph(s)")
+PY
+    # a made-up document with a table, a footnote, a header and a comment read as Markdown where
+    # it lies (round 67)
+    "$work/$agent/bin/python" - "$work" <<'PY'
+import io, sys, zipfile
+from pathlib import Path
+from docx_agent.convert import NotAWordPackageError, open_docx
+W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
+MAIN = "application/vnd.openxmlformats-officedocument.wordprocessingml."
+def p(text: str) -> str:
+    return f'<w:p><w:r><w:t xml:space="preserve">{text}</w:t></w:r></w:p>'
+def cell(text: str) -> str:
+    return f"<w:tc>{p(text)}</w:tc>"
+table = ("<w:tbl>" + "".join(f"<w:tr>{cell(a)}{cell(b)}</w:tr>"
+                             for a, b in [("Region", "Units"), ("North", "12"), ("South", "7")]) + "</w:tbl>")
+body = (p("Made-up quarterly note")
+        + '<w:p><w:r><w:t xml:space="preserve">Sales </w:t></w:r><w:commentRangeStart w:id="0"/>'
+          '<w:r><w:t>grew by half</w:t></w:r><w:commentRangeEnd w:id="0"/>'
+          '<w:r><w:commentReference w:id="0"/></w:r><w:r><w:footnoteReference w:id="1"/></w:r></w:p>'
+        + table
+        + f'<w:sectPr><w:headerReference w:type="default" r:id="rIdH"/></w:sectPr>')
+parts = {
+    "[Content_Types].xml": (
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        f'<Override PartName="/word/document.xml" ContentType="{MAIN}document.main+xml"/>'
+        f'<Override PartName="/word/footnotes.xml" ContentType="{MAIN}footnotes+xml"/>'
+        f'<Override PartName="/word/header1.xml" ContentType="{MAIN}header+xml"/>'
+        f'<Override PartName="/word/comments.xml" ContentType="{MAIN}comments+xml"/></Types>'),
+    "_rels/.rels": (
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        f'<Relationship Id="rId1" Type="{REL}officeDocument" Target="word/document.xml"/></Relationships>'),
+    "word/_rels/document.xml.rels": (
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        f'<Relationship Id="rIdF" Type="{REL}footnotes" Target="footnotes.xml"/>'
+        f'<Relationship Id="rIdH" Type="{REL}header" Target="header1.xml"/>'
+        f'<Relationship Id="rIdC" Type="{REL}comments" Target="comments.xml"/></Relationships>'),
+    "word/document.xml": f'<w:document xmlns:w="{W}" xmlns:r="{R}"><w:body>{body}</w:body></w:document>',
+    "word/footnotes.xml": (f'<w:footnotes xmlns:w="{W}"><w:footnote w:id="1">{p("Made-up source, 2026.")}'
+                           "</w:footnote></w:footnotes>"),
+    "word/header1.xml": f'<w:hdr xmlns:w="{W}">{p("Made-up Ltd")}</w:hdr>',
+    "word/comments.xml": (f'<w:comments xmlns:w="{W}"><w:comment w:id="0" w:author="Ann">{p("Source?")}'
+                          "</w:comment></w:comments>"),
+}
+out = io.BytesIO()
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    for name, text in parts.items():
+        z.writestr(name, text)
+path = Path(sys.argv[1]) / "made-up-note.docx"
+path.write_bytes(out.getvalue())
+with open_docx(path, comments=True) as doc:
+    text = "".join(doc.markdown(64))
+    pictures, embedded = doc.pictures(), doc.embedded()
+for expected in ("Made-up quarterly note", "| North | 12 |", "[^1]", "Made-up source, 2026.", "Made-up Ltd",
+                 "> Comment (Ann): Source?", '> On: "grew by half"'):
+    assert expected in text, (expected, text)
+assert pictures == [] and embedded == [], (pictures, embedded)
+try:
+    with open_docx(b"not a package") as refused:
+        "".join(refused.markdown())
+except NotAWordPackageError:
+    pass
+else:
+    raise AssertionError("bytes that are no package were read")
+print(f"  convert ok: a made-up document with a table, a footnote, a header and a comment read as",
+      f"{len(text)} characters of Markdown, the comment with its anchor; no package refused")
 PY
   fi
   # pptx-agent: our own save of a deck refreshed unedited is no change (round 65)
@@ -267,6 +357,46 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
     assert filled.ok and filled.changed, filled.to_json()
 print("  symbols ok: Wingdings 2 F098 written, read back as a symbol, no missing_glyphs;",
       "a background applied to all")
+# a deck opened with a redline: a changed slide's hidden copy at the end, taken out as the file
+# opens again (round 68)
+import io, re, zipfile
+def slides(data: bytes) -> list[bool]:
+    """Each slide's show="0", in the deck's order."""
+    with zipfile.ZipFile(io.BytesIO(data)) as package:
+        rels = package.read("ppt/_rels/presentation.xml.rels").decode()
+        targets = dict(re.findall(r'Id="([^"]+)"[^>]*Target="([^"]+)"', rels))
+        targets.update({k: v for v, k in re.findall(r'Target="([^"]+)"[^>]*Id="([^"]+)"', rels)})
+        order = re.findall(r'<p:sldId [^>]*r:id="([^"]+)"', package.read("ppt/presentation.xml").decode())
+        return ['show="0"' in package.read("ppt/" + targets[rid].lstrip("/").removeprefix("ppt/")).decode()
+                for rid in order]
+with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
+    session = box.session()
+    doc = box.dispatch(session, "new_document", {"kind": "pptx", "name": "base.pptx"}).doc
+    for title in ("Made-up plan", "Made-up risks"):
+        added = box.dispatch(session, "ppt_add_slide", {"doc": doc, "layout": "Title Only"})
+        assert added.ok, added.to_json()
+        slide = added.created[0]
+        shaped = box.dispatch(session, "ppt_add_shape", {"doc": doc, "slide": slide, "items": [
+            {"preset": "rect", "box": {"x": 40, "y": 300, "w": 400, "h": 60}, "text": title}]})
+        assert shaped.ok, shaped.to_json()
+    base = session.save(doc).data
+    assert slides(base) == [False, False], slides(base)
+    session = box.session()
+    doc = session.open(base, "deck.pptx", redline="hidden-slides")
+    shape = shaped.created[0]
+    edited = box.dispatch(session, "ppt_set_text", {"doc": doc, "items": [{"target": shape, "text": "Made-up risks, fewer"}]})
+    assert edited.ok, edited.to_json()
+    saved = session.save(doc)
+    assert (saved.redline.copies, saved.redline.removed) == (1, 0), saved.redline
+    assert slides(saved.data) == [False, False, True], slides(saved.data)
+    again = box.session()
+    reopened = again.open(saved.data, "deck.pptx", redline="hidden-slides")
+    listed = again.redline(reopened, "list")
+    assert [c["kind"] for c in listed["cleaned"]] == ["changed"] and listed["copies"] == [], listed
+    outline = box.dispatch(again, "ppt_read_slides", {"doc": reopened, "detail": "outline"})
+    assert "slide(s) 1, 2" in outline.to_json()["summary"], outline.to_json()["summary"]
+print("  redline ok: a slide edited with redline=\"hidden-slides\" saved with one hidden copy at the end;",
+      "opened again, the copy is taken out and redline(\"list\") names it")
 PY
   fi
 done

@@ -1,1 +1,0 @@
-- `WordStream.from_path`, `from_bytes` and `from_fd` take `comments=False`: with `comments=True` the reading lists the comments after the other stories, with the text each is anchored to.

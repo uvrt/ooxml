@@ -5,6 +5,24 @@ docx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail of every phase.
 
+## 0.4.2 -- v2026.12.18
+
+### Added
+
+- `docx_agent.convert`: a Word document's body read as Markdown where the file lies, with memory that does not grow with the document (`open_docx(source)`, then `markdown()` in chunks or `write_markdown(sink)`); the pictures and embedded objects met, the package's pictures described, a part streamed as it is inflated; typed refusals `EncryptedDocumentError`, `NotAWordPackageError` and `PackageLimitError`, and limits set by name instead of a size cap. docs/convert.md lists what it reads and where it differs from a whole reading.
+
+- `docx_agent.convert.open_docx(source, comments=True)` lists the document's comments after the other stories, each a quote naming its author with the text it is anchored to (`> Comment (Ann): Source?` then `> On: "grew by half"`), where it raised `ValueError` before. The converter also reads tables, headers and footers, footnotes and endnotes now (docs/convert.md).
+
+- A co-authoring refresh (`HostedSession.refresh`) can name the document version another editor's save was made from by that file's bytes (`base_data`) instead of a token: a file this session saved, a version it keeps with new `docProps` stamps, or a version it never had, merged three ways (the answer's `base` and `history_from` say which).
+
+### Changed
+
+- Italic and bold-italic text in charts, metafiles and text effects is measured with the italic cut's own advances (Calibri, Cambria, Times New Roman, Lato, Open Sans and the other Office faces with an italic cut), where it was measured upright. `render` and `check`'s layout facts follow. Body text is unchanged.
+
+### Fixed
+
+- Reading a long table in a table style with banded rows no longer keeps formatting for each row until the document is closed: memory stays flat with the table's length. What is read and drawn is unchanged.
+
 ## 0.4.1 -- v2026.12.16.1
 
 ### Fixed

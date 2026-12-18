@@ -4,6 +4,17 @@ Versions are set in `pyproject.toml`; none is on PyPI yet. Each version that rea
 is tagged `v<version>` on the commit that brought it, from 0.28.0; the earlier ones were
 never tagged.
 
+## 0.48.0 -- v2026.12.18
+
+### Added
+
+- "Open Sans" is a bundled family (`ooxml_common.fonts.BUNDLED_FAMILIES`), with a substitution row to itself and an italic cut. Its advances come from the font bundle's own files (`ooxml_common.text.metrics.FROM_FILE`), not from a table here.
+
+### Removed
+
+- `ooxml_common.text.metrics.METRICS` and `ooxml_common.text.kerning` no longer hold a table for Lato. The Rust core lays Lato and Open Sans out from the font bundle's own files, all four cuts, so `metrics_for("Lato")` (and `metrics_for("Open Sans")`) return `None`. `text.metrics.FROM_FILE` names the two families.
+  Instead: the Rust core's measures (ooxml-core), which read Lato and Open Sans from the ooxml-fonts files
+
 ## 0.47.0 -- v2026.12.16
 
 ### Removed

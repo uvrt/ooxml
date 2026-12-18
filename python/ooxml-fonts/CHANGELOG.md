@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1 -- v2026.12.18
+
+### Added
+
+- Open Sans: its static Regular and Bold (Version 3.003, byte for byte from googlefonts/opensans at commit `bd7e37632246`, SIL OFL 1.1, licence in `licenses/OpenSans-OFL.txt`), and "Open Sans" in `FAMILIES`. The wheel grows by about 300 KB.
+
+- Open Sans Italic and Bold Italic (Version 3.003, byte for byte from googlefonts/opensans at commit `bd7e37632246`, SIL OFL 1.1): italic Open Sans text is laid out and drawn with its own italic faces, as PowerPoint lays it out where they are installed, instead of slanted from the upright ones. The wheel grows by about 300 KB.
+
 ## 0.1.0 -- v2026.12.10
 
 ### Added

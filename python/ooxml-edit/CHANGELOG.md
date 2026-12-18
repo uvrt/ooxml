@@ -4,6 +4,16 @@ Versions are those in `pyproject.toml`; none is published to PyPI yet. Each vers
 reaches `main` is tagged `v<version>` on the commit that brought it, from 0.62.0; the
 earlier ones were never tagged.
 
+## 0.131.1 -- v2026.12.18
+
+### Added
+
+- `ooxml_edit.streams`: the Rust core's streamed Word reader (`WordStream`, `MarkdownChunks`, `PartReader`) and its refusals `EncryptedDocumentError`, `NotAWordPackageError` and `PackageLimitError`, reached through the facade; docx-agent's `docx_agent.convert` is their public face.
+
+- `HostedSession.open(..., redline="hidden-slides" | "off", redline_base=<bytes>)` and `Toolbox(..., redline=...)` keep a deck's redline: each save writes its changed slides as hidden, marked copies at the end, and `SavedDocument.redline` (`RedlineSaved`: `copies`, `removed`, `kept_from_file`) says what it wrote. `HostedSession.redline(doc, "list" | "accept" | "off", of=[...])` lists, accepts and turns it off. Application API only: no tool definition changes. A token for `redline_base` is refused, with the way out of sending the base version's bytes.
+
+- `HostedSession.refresh(doc_id, data, *, base=None, base_data=None, editor)` takes the version another editor's save was made from as a token (`base`, as before) or as the bytes of that file (`base_data`). The bytes are found as a file this session saved, else as a version it keeps (the `docProps` stamps a server's save rewrites set aside); either way their version comes in as the token would. Bytes of a version this session never had are merged three ways: their change from those bytes lands, our steps apart from it stay, and the steps on what it changed are handed back, weighed from the last version another editor's refresh brought in, else from the oldest version kept. The answer says how the base was found in `base` (`token`, `saved`, `kept` or `foreign`), and for `foreign` gives `history_from`, the version whose later steps were weighed. A token this session holds wins over the bytes. A token it does not hold, sent with bytes, gives way to them. A refresh with neither is refused (`invalid_arguments`), and so is a token it does not hold, sent alone (`not_found`); both refusals name the two ways to send the base. Works for docx and pptx. xlsx still takes no other editor's versions; its refusal now names docx and pptx.
+
 ## 0.131.0 -- v2026.12.16
 
 ### Removed

@@ -5,6 +5,24 @@ pptx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail.
 
+## 0.2.6 -- v2026.12.18
+
+### Added
+
+- A deck opened with `redline="hidden-slides"` is saved with a hidden, marked copy of each slide changed since its base at the end of the deck. `save_document` writes them too, and says nothing of them. The tools never see the copies, and a file's copies are taken out as it opens. See docs/redline.md.
+
+- A co-authoring refresh (`HostedSession.refresh`) can name the deck version another editor's save was made from by that file's bytes (`base_data`) instead of a token: a file this session saved, a version it keeps with new `docProps` stamps, or a version it never had, merged three ways (the answer's `base` and `history_from` say which).
+
+### Changed
+
+- Italic and bold-italic text is laid out with the italic cut's own advances, as PowerPoint lays it out: Calibri, Arial, Times New Roman and Courier New (through their metric-compatible clones), Cambria, Aptos, Garamond, Georgia, Verdana and the other faces PowerPoint has whose italic is installed with Office, Lato and Open Sans from the font bundle, and a deck's embedded faces. Lines of italic text can break at different places, and `check`'s overflow facts can change. Faces with no italic cut are laid out upright and drawn slanted, as before.
+
+### Fixed
+
+- Slides in Open Sans are laid out with Open Sans's own advances and drawn in Open Sans, its italics included, where they were measured as Calibri and drawn in Arimo, so their lines broke in the wrong places. `check`'s layout facts and `ppt_render` follow.
+
+- A slide, layout or master background picture set to tile is drawn tiled in `ppt_render` (SVG and PNG), at the picture's own size and dpi with the tile's scale, offset, alignment and mirroring, where it was stretched over the whole slide. A crop on a tiled picture is still not applied.
+
 ## 0.2.5 -- v2026.12.16
 
 ### Added

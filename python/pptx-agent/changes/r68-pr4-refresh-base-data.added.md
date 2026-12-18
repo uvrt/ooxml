@@ -1,1 +1,0 @@
-- A co-authoring refresh (`HostedSession.refresh`) can name the deck version another editor's save was made from by that file's bytes (`base_data`) instead of a token: a file this session saved, a version it keeps with new `docProps` stamps, or a version it never had, merged three ways (the answer's `base` and `history_from` say which).
