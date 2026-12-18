@@ -2,11 +2,13 @@
 //! bytes in memory) for reading only: its part names as [`Package`](crate::Package) names
 //! them, its content types (`[Content_Types].xml` read alone, at open), a part's
 //! relationships read when asked, a part streamed by an owned entry reader, small parts
-//! whole, and media descriptors (format and pixel size from an inflated prefix); the
+//! whole, media descriptors (format and pixel size from an inflated prefix), a part's
+//! SHA-256 digest (inflated once through a small buffer, kept per part); the
 //! refusals before any of it ([`StreamError`]: an encrypted package, a legacy binary file,
 //! no OPC package), typed.
 //!
-//! Must not: inflate a part nobody asked for, hold a part beyond the call that read it,
+//! Must not: inflate a part nobody asked for, hold a part beyond the call that read it
+//! (a digest keeps 32 bytes of it),
 //! cap the package's size beyond the limits it is given, or write.
 
 use crate::compound::{compound_file, CompoundFile};
@@ -16,9 +18,10 @@ use crate::{ContentTypes, Relationship, Relationships, CONTENT_TYPES_PART};
 use ooxml_base::Limits;
 use ooxml_xml::{parse, Tree, XmlError};
 use ooxml_zip::{EntryMeta, OwnedEntryReader, ReadAt, SourceArchive, ZipError};
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::io::{self, Read};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use thiserror::Error;
 
 /// The relationship types of a picture (transitional and strict).
@@ -128,7 +131,12 @@ pub struct Media {
     /// Its width and height in pixels, from its header (PNG, JPEG, GIF, BMP, WebP), where
     /// found within [`MEDIA_PREFIX`] bytes.
     pub pixels: Option<(u64, u64)>,
+    /// The SHA-256 digest of its bytes (uncompressed), where asked for.
+    pub sha256: Option<[u8; 32]>,
 }
+
+/// The buffer a digest inflates a part through.
+const DIGEST_BUFFER: usize = 64 << 10;
 
 /// An OPC package read where it lies, for reading: parts stay in the source until a reader
 /// streams them. Shareable across threads where its source is.
@@ -140,6 +148,9 @@ pub struct StreamedPackage<R: ReadAt> {
     names: Vec<String>,
     content_types: ContentTypes,
     limits: Limits,
+    /// The digests computed so far, by entry: 32 bytes a part hashed, dropped with the
+    /// package.
+    digests: Mutex<HashMap<usize, [u8; 32]>>,
 }
 
 impl<R: ReadAt> std::fmt::Debug for StreamedPackage<R> {
@@ -194,6 +205,7 @@ impl<R: ReadAt> StreamedPackage<R> {
             names,
             content_types: ContentTypes::default(),
             limits: *limits,
+            digests: Mutex::new(HashMap::new()),
         };
         let Some(types) = package.tree(CONTENT_TYPES_PART)? else {
             return Err(StreamError::NotOpc(format!("the archive has no {CONTENT_TYPES_PART}")));
@@ -325,7 +337,7 @@ impl<R: ReadAt> StreamedPackage<R> {
 
     /// The picture part `part` described: sizes from the archive, format and pixel size from
     /// at most [`MEDIA_PREFIX`] bytes of it inflated (no other part is read, nothing is
-    /// decoded); `None` when there is no such part.
+    /// decoded), no digest; `None` when there is no such part.
     ///
     /// # Errors
     /// The archive's or the source's, reading that prefix.
@@ -343,20 +355,100 @@ impl<R: ReadAt> StreamedPackage<R> {
             size,
             format: info.format,
             pixels: info.pixels,
+            sha256: None,
         }))
     }
 
     /// Every part declared an image (a content type `image/...`), described as
-    /// [`media`](Self::media) describes it, in archive order.
+    /// [`media`](Self::media) describes it, in archive order; with `hash`, each with its
+    /// [`digest`](Self::digest).
     ///
     /// # Errors
-    /// As [`media`](Self::media).
-    pub fn media_parts(&self) -> Result<Vec<Media>, StreamError> {
-        self.names
+    /// As [`media`](Self::media) and [`digest`](Self::digest).
+    pub fn media_parts(&self, hash: bool) -> Result<Vec<Media>, StreamError> {
+        let images = self
+            .names
             .iter()
-            .filter(|n| self.content_type(n).is_some_and(|t| t.starts_with("image/")))
-            .filter_map(|n| self.media(n).transpose())
-            .collect()
+            .filter(|n| self.content_type(n).is_some_and(|t| t.starts_with("image/")));
+        self.described(images.map(String::as_str), hash)
+    }
+
+    /// The parts `parts` (each once, any spelling; those the package lacks left out)
+    /// described as [`media`](Self::media) describes them, in archive order, so a file is
+    /// read forward; with `hash`, each with its [`digest`](Self::digest).
+    ///
+    /// # Errors
+    /// As [`media`](Self::media) and [`digest`](Self::digest).
+    pub fn describe<'a>(
+        &self,
+        parts: impl IntoIterator<Item = &'a str>,
+        hash: bool,
+    ) -> Result<Vec<Media>, StreamError> {
+        let mut found: Vec<(usize, &str)> = parts
+            .into_iter()
+            .filter_map(|p| Some((*self.entries.get(&normalize(p))?, p)))
+            .collect();
+        found.sort_unstable_by_key(|(index, _)| *index);
+        found.dedup_by_key(|(index, _)| *index);
+        self.described(found.into_iter().map(|(_, p)| p), hash)
+    }
+
+    fn described<'a>(&self, parts: impl Iterator<Item = &'a str>, hash: bool) -> Result<Vec<Media>, StreamError> {
+        let mut out = Vec::new();
+        for part in parts {
+            let Some(mut media) = self.media(part)? else { continue };
+            if hash {
+                media.sha256 = self.digest(part)?;
+            }
+            out.push(media);
+        }
+        Ok(out)
+    }
+
+    /// The SHA-256 digest of `part`'s bytes, uncompressed (so the same bytes give the same
+    /// digest in any package): the part inflated once, through a 64 KiB buffer, on the first
+    /// call; later calls give the one kept. `None` when there is no such part.
+    ///
+    /// # Errors
+    /// The archive's or the source's, reading the part.
+    pub fn digest(&self, part: &str) -> Result<Option<[u8; 32]>, StreamError> {
+        let Some(index) = self.entries.get(&normalize(part)).copied() else {
+            return Ok(None);
+        };
+        if let Some(digest) = self.kept(index) {
+            return Ok(Some(digest));
+        }
+        // hashed without the lock: two threads asking at once both hash it, alike
+        let mut reader = self.reader(part)?;
+        let mut hasher = Sha256::new();
+        let mut buffer = vec![0u8; DIGEST_BUFFER];
+        loop {
+            let read = reader.read(&mut buffer).map_err(StreamError::read_error)?;
+            let Some(bytes) = buffer.get(..read).filter(|b| !b.is_empty()) else {
+                break;
+            };
+            hasher.update(bytes);
+        }
+        let digest: [u8; 32] = hasher.finalize().into();
+        self.digests
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(index, digest);
+        Ok(Some(digest))
+    }
+
+    /// The digest of `part` where one was computed already (no part is read).
+    #[must_use]
+    pub fn digest_kept(&self, part: &str) -> Option<[u8; 32]> {
+        self.kept(*self.entries.get(&normalize(part))?)
+    }
+
+    fn kept(&self, index: usize) -> Option<[u8; 32]> {
+        self.digests
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&index)
+            .copied()
     }
 }
 

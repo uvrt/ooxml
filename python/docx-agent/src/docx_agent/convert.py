@@ -18,6 +18,8 @@ Any other file object (``io.BytesIO``, a stream) is read once from its current p
 The Markdown is the final view (Accept All). A picture is a Markdown image to its media part
 (``![alt](word/media/image3.png "title")``, an external picture to its URI), an embedded
 object a link to its part (``[Embedded object: Excel.Sheet.12](word/embeddings/x.xlsx)``).
+The records (:class:`Picture`, :class:`Embedded`, :class:`Media`) are ooxml-edit's
+(``ooxml_edit.convert``), shared by every format's converter.
 docs/convert.md says what follows the body and where it differs from ``word_read``.
 
 Refusals: :class:`EncryptedDocumentError`, :class:`NotAWordPackageError` (no ZIP, no OPC
@@ -31,9 +33,9 @@ import io
 import os
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass
 from typing import IO, Any, Union
 
+from ooxml_edit.convert import Embedded, Media, Picture
 from ooxml_edit.streams import EncryptedDocumentError, NotAWordPackageError, PackageLimitError, WordStream
 
 __all__ = [
@@ -61,67 +63,6 @@ LIMIT_SETTINGS = (
 )
 
 Source = Union[str, "os.PathLike[str]", bytes, bytearray, memoryview, IO[bytes]]
-
-
-@dataclass(frozen=True)
-class Picture:
-    """A picture met in the body."""
-
-    #: Its place among the pictures, from 1.
-    ordinal: int
-    #: Where its marker (``![``) starts in the Markdown, in characters; ``None`` where the
-    #: Markdown shows none (a picture in a code block).
-    offset: int | None
-    #: What the marker links to: the media part, or an external picture's URI.
-    target: str
-    #: The relationship that names it.
-    rel_id: str | None
-    #: The part it is in.
-    source_part: str
-    #: Its alternative text.
-    alt: str
-    #: Its title (the drawing's name).
-    title: str | None
-    #: Its displayed size in EMU, and in pixels at 96 dpi.
-    size_emu: tuple[int, int] | None
-    size_px: tuple[int, int] | None
-    #: Whether it is outside the package (never fetched).
-    external: bool
-
-
-@dataclass(frozen=True)
-class Embedded:
-    """An embedded object met in the body."""
-
-    ordinal: int
-    #: Where its marker (``[Embedded object: ``) starts in the Markdown, in characters.
-    offset: int | None
-    #: Its ProgID (``Excel.Sheet.12``).
-    prog_id: str
-    #: The part it embeds, or an external URI.
-    target: str
-    rel_id: str | None
-    source_part: str
-    external: bool
-
-
-@dataclass(frozen=True)
-class Media:
-    """A picture of the package, described without decoding it."""
-
-    #: Its part (``None`` for an external picture).
-    part: str | None
-    #: Its part, or an external picture's URI.
-    target: str
-    content_type: str | None
-    #: Its size in the archive and uncompressed, in bytes.
-    compressed_size: int | None
-    size: int | None
-    #: Width and height in pixels, from its header (PNG, JPEG, GIF, BMP, WebP).
-    pixels: tuple[int, int] | None
-    #: ``png``, ``jpeg``, ``gif``, ``bmp``, ``webp``, ``tiff``, ``emf``, ``wmf``, ...
-    format: str | None
-    external: bool
 
 
 class PartReader(io.RawIOBase):
@@ -195,20 +136,24 @@ class Converter:
             written += len(chunk)
         return written
 
-    def pictures(self) -> list[Picture]:
-        """The pictures met in the body, in the order of their markers.  Those of the last
-        :meth:`markdown` read to its end; before one, the body is read once now (its Markdown
-        discarded)."""
-        return [Picture(**_tuples(r)) for r in self._open().pictures()]
+    def pictures(self, *, hash: bool = True) -> list[Picture]:
+        """The pictures met in the body, in the order of their markers, each with its caption,
+        the heading it comes under, and its part's pixels, format and content type.  Those of
+        the last :meth:`markdown` read to its end; before one, the body is read once now (its
+        Markdown discarded).  ``hash``: each picture part's SHA-256 digest, the parts read once
+        on the first call and kept (``False``: none, nothing read for them)."""
+        return [Picture(**_tuples(r)) for r in self._open().pictures(_flag("hash", hash))]
 
-    def embedded(self) -> list[Embedded]:
-        """The embedded objects met in the body, as :meth:`pictures` gives them."""
-        return [Embedded(**r) for r in self._open().embedded()]
+    def embedded(self, *, hash: bool = True) -> list[Embedded]:
+        """The embedded objects met in the body, as :meth:`pictures` gives them, ``hash`` as
+        there."""
+        return [Embedded(**r) for r in self._open().embedded(_flag("hash", hash))]
 
-    def media(self) -> list[Media]:
+    def media(self, *, hash: bool = True) -> list[Media]:
         """The package's pictures (its parts declared ``image/...``), in archive order, then
-        the main part's external pictures; none is decoded or fetched."""
-        return [Media(**_tuples(r)) for r in self._open().media()]
+        the main part's external pictures; none is decoded or fetched.  ``hash`` as
+        :meth:`pictures`'s."""
+        return [Media(**_tuples(r)) for r in self._open().media(_flag("hash", hash))]
 
     def open_part(self, name: str) -> PartReader:
         """A binary file object reading the part ``name`` as it is inflated (``KeyError``
@@ -218,6 +163,12 @@ class Converter:
     def close(self) -> None:
         """Let the package go (an open :class:`PartReader` keeps its part readable)."""
         self._stream = None
+
+
+def _flag(name: str, value: bool) -> bool:
+    if not isinstance(value, bool):
+        raise TypeError(f"{name} must be True or False, not {value!r}")
+    return value
 
 
 def _tuples(record: dict[str, Any]) -> dict[str, Any]:

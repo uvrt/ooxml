@@ -37,12 +37,29 @@ A text file object is refused (`TypeError`): open the file with mode `"rb"`.
 - `write_markdown(sink, chunk_chars=65536)`: the same, written to `sink` (text to a text
   sink, UTF-8 to a binary one); returns the characters written.
 - `pictures()`, `embedded()`: the pictures and embedded objects met in the body, in the
-  order of their markers, each with `offset`, where its marker starts in the Markdown (in
-  characters). Those of the last `markdown()` read to its end; asked before, the body is
-  read once for them, its Markdown discarded.
+  order of their markers. Each has an `offset`: where its marker starts in the Markdown, in
+  characters (`![`, or `<img` for a picture in a table written as HTML; `None` only in a
+  code block). These are the records of the last `markdown()` read to its end; asked for
+  before one, the body is read once for them and its Markdown discarded. Each record also
+  has:
+  - `heading`: the text of the body heading it comes under (`None` before the first
+    heading and in headers, footers and notes);
+  - `sha256`: the SHA-256 digest of its part's bytes, as hex. The same picture gives the
+    same key in any document, so it can serve as a cache key.
+
+  A picture also has:
+  - `caption`: the text of the caption paragraph directly after its paragraph, else
+    directly before it, in the same story or table cell. A caption paragraph has the
+    Caption style (under any style id) or holds a `SEQ` field. For a floating picture, a
+    caption in a text box anchored in its paragraph counts first.
+  - `pixels`, `format` and `content_type` of its part.
 - `media()`: the package's pictures (parts declared `image/...`): part, content type,
-  compressed and uncompressed size, format and pixel size read from the file's header,
-  nothing decoded; then the main part's external pictures (by URI, never fetched).
+  compressed and uncompressed size, format and pixel size read from the file's header
+  (nothing decoded), and `sha256`. Then come the main part's external pictures (by URI,
+  never fetched).
+- `pictures()`, `embedded()` and `media()` hash each part they name once, on the first
+  call, and keep the digest for later calls. `hash=False` skips the digests: nothing more
+  is read, and `sha256` is `None`.
 - `open_part(name)`: a binary file object reading a part as it is inflated (its checksum
   checked at its end); `part_names()` lists the parts.
 

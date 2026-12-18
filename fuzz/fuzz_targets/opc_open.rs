@@ -17,7 +17,7 @@ fuzz_target!(|data: &[u8]| {
     limits.zip.max_total_size = 1 << 24;
     let streamed = StreamedPackage::open(InMemory(data), &limits);
     if let Ok(streamed) = &streamed {
-        let _ = streamed.media_parts();
+        let _ = streamed.media_parts(true);
     }
     let Ok(package) = Package::open(Arc::from(data), &limits) else {
         return;
