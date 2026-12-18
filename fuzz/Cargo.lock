@@ -899,6 +899,7 @@ dependencies = [
  "ooxml-metafile",
  "ooxml-numfmt",
  "ooxml-opc",
+ "ooxml-prepare",
  "ooxml-render",
  "ooxml-word-layout",
  "ooxml-word-pages",
@@ -942,6 +943,21 @@ dependencies = [
  "ooxml-zip",
  "serde",
  "thiserror",
+]
+
+[[package]]
+name = "ooxml-prepare"
+version = "0.1.0"
+dependencies = [
+ "gif",
+ "image-webp",
+ "jpeg-decoder",
+ "ooxml-metafile",
+ "ooxml-raster",
+ "png",
+ "sha2",
+ "thiserror",
+ "usvg",
 ]
 
 [[package]]
