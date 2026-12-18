@@ -84,6 +84,11 @@ impl Out {
         self.buf
     }
 
+    /// The bytes written so far.
+    pub(super) fn len(&self) -> usize {
+        self.buf.len()
+    }
+
     /// Whether nothing but an empty array or object was written.
     pub(super) fn is_empty_container(&self) -> bool {
         self.buf.len() <= 2

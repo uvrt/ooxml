@@ -50,6 +50,9 @@ pub(super) struct Writer<'d> {
     pub(super) placing: Option<Vec<Vec<String>>>,
     /// The JSON written.
     pub(super) out: Out,
+    /// Whether blocks are written as their outline (`detail: outline`): what an agent needs
+    /// to find and address each, nothing of its formatting.
+    pub(super) outline: bool,
     /// A paragraph's `effective` as written, by the resolved properties it shows (its runs'
     /// baseline, its own), each kept with them so that the key stays theirs.
     effective: HashMap<(usize, usize), WrittenEffective>,
@@ -137,6 +140,7 @@ impl<'d> Writer<'d> {
             tables: Vec::new(),
             placing: None,
             out: Out::default(),
+            outline: false,
             effective: HashMap::new(),
             style_ids: HashMap::new(),
             default_style: OnceCell::new(),
@@ -172,10 +176,12 @@ impl<'d> Writer<'d> {
                     out.field("type", "content_control");
                     out.field("id", &m.id);
                     out.field("kind", m.kind);
-                    out.field("tag", &m.tag);
-                    out.field("alias", &m.alias);
-                    if !m.joins.is_empty() {
-                        out.field("joins", &m.joins);
+                    if !self.outline {
+                        out.field("tag", &m.tag);
+                        out.field("alias", &m.alias);
+                        if !m.joins.is_empty() {
+                            out.field("joins", &m.joins);
+                        }
                     }
                     out.key("blocks");
                     out.open(b'[');
@@ -187,6 +193,14 @@ impl<'d> Writer<'d> {
                         self.out.close(b'}');
                         open -= 1;
                     }
+                }
+                Record::Paragraph(p) if self.outline => {
+                    self.out.item();
+                    self.paragraph_outline(p);
+                }
+                Record::Table(t) if self.outline => {
+                    self.out.item();
+                    self.table_outline(t);
                 }
                 Record::Paragraph(p) => {
                     self.out.item();
@@ -203,6 +217,37 @@ impl<'d> Writer<'d> {
             self.out.close(b']');
             self.out.close(b'}');
         }
+    }
+
+    /// A paragraph's outline: what it is, its id, style, construct and level, and the head
+    /// of its text.
+    fn paragraph_outline(&mut self, record: &ParagraphRecord) {
+        let out = &mut self.out;
+        out.open(b'{');
+        out.field("type", "paragraph");
+        out.field("id", &record.id);
+        out.field("style", &record.style_name);
+        out.field("markdown", construct(record.kind));
+        match record.kind {
+            Kind::Heading => out.field("level", &record.level),
+            Kind::Bullet | Kind::Ordered => out.field("level", &(record.level + 1)),
+            _ => {}
+        }
+        out.field("t", &text_head(&record.text));
+        self.place(&record.id, &record.joins);
+        self.out.close(b'}');
+    }
+
+    /// A table's outline: its id, style and shape (rows, columns).
+    fn table_outline(&mut self, record: &TableRecord) {
+        let out = &mut self.out;
+        out.open(b'{');
+        out.field("type", "table");
+        out.field("id", &record.id);
+        out.field("style", &record.style_name);
+        out.field("shape", &[record.rows.len(), record.columns]);
+        self.place(&record.id, &[]);
+        self.out.close(b'}');
     }
 
     fn paragraph(&mut self, reader: &mut Reader<'_>, record: &ParagraphRecord, cell: Option<InCell<'_>>) {
@@ -641,6 +686,17 @@ fn story_of(docx: &Docx, part: &str) -> String {
     docx.part(part).map(|p| p.story.clone()).unwrap_or_default()
 }
 
+/// The characters of a paragraph's text an outline shows.
+const HEAD_CHARS: usize = 48;
+
+/// The head of `text`: its first [`HEAD_CHARS`] characters, `…` after them where it is cut.
+fn text_head(text: &str) -> std::borrow::Cow<'_, str> {
+    match text.char_indices().nth(HEAD_CHARS) {
+        Some((at, _)) => format!("{}…", text.get(..at).unwrap_or(text)).into(),
+        None => text.into(),
+    }
+}
+
 /// A paragraph's keys up to its text: what it is, its style, construct, level and list.
 fn head(record: &ParagraphRecord, out: &mut Out) {
     out.open(b'{');
@@ -889,6 +945,8 @@ mod tests {
             doc: "d1".into(),
             target: "body".into(),
             layout: None,
+            detail: None,
+            cursor: None,
         };
         RESOLVED.with(|n| n.set(0));
         let data = word_inspect(&args, &version, &Never).unwrap().data.unwrap();

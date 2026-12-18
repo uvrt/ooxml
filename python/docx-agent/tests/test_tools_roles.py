@@ -80,8 +80,9 @@ REVIEW_CORE_GUARD = 3047
 #: round 59, R134 (word_inspect's description names cells' fill and drawn text colour, +13) 8,809;
 #: W-facts WF1 (check's ``contrast`` sent to documents; measured 8,780 / 8,788 / 8,835 / 8,843
 #: for review, +resolve, +accept, +both) 8,843; round 62, S6 (describe's ``doc`` optional;
-#: measured 8,791 / 8,799 / 8,847 / 8,855, +12) 8,855.
-REVIEW_ALL_GUARD = 8855
+#: measured 8,791 / 8,799 / 8,847 / 8,855, +12) 8,855; round 70, B3 (word_inspect's ``detail``
+#: and ``cursor``, +58; measured 8,849 / 8,857 / 8,905 / 8,913) 8,913.
+REVIEW_ALL_GUARD = 8913
 
 REVIEW_CORE = {"save_document", "describe", "find_text", "render", "check", "open_document",
                "batch", "read_batch", "word_read", "word_comments", "word_changes"}
