@@ -72,8 +72,9 @@ impl SourceCache {
             .iter()
             .filter_map(|written| {
                 let before = self.facts_held(&written.part)?;
-                let tree = package.tree(&written.part).ok()??;
-                let after = before.after(written, tree.root())?;
+                // the root's children other than `sheetData`: a held sheet's without its rows
+                let root = crate::store::rows::outline_root(package, &written.part)?;
+                let after = before.after(written, &root)?;
                 Some((written.part.clone(), Arc::new(after)))
             })
             .collect();

@@ -43,6 +43,18 @@ fn form(bytes: &[u8]) -> Result<Form, XmlError> {
     })
 }
 
+/// Where a part's text starts in its bytes when the text is those bytes as they are (UTF-8
+/// or US-ASCII, past a byte-order mark): an offset into the text [`crate::scan`] reads is
+/// then that offset past this one into the bytes. `None` for a part read in another
+/// encoding, or whose start does not tell.
+pub fn text_start(bytes: &[u8]) -> Option<usize> {
+    match form(bytes).ok()? {
+        Form::Utf8(from) => Some(from),
+        Form::Ascii => Some(0),
+        Form::Utf16(..) | Form::Latin1 => None,
+    }
+}
+
 /// The part's text as UTF-8, its byte-order mark removed.
 pub(crate) fn decode(bytes: &[u8]) -> Result<Cow<'_, str>, XmlError> {
     let rest = |from: usize| bytes.get(from..).unwrap_or_default();

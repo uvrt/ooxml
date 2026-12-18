@@ -73,7 +73,7 @@ impl SheetEdit {
         self.take_out(place, at)?;
         let moved = with_attr(&node, "r", &to.reference()?);
         let (landed, _, _) = self.place(to, moved)?;
-        let landed = self.row(landed).cloned();
+        let landed = self.row(landed);
         self.note_moved((from, to), Some((&node, &left)), old, landed.as_deref());
         Ok(())
     }
@@ -85,7 +85,6 @@ impl SheetEdit {
         };
         let row = self
             .row(place)
-            .cloned()
             .ok_or_else(|| SheetsError::NoSheetData(self.part.clone()))?;
         Ok(Some((place, at, node, row)))
     }
@@ -95,7 +94,6 @@ impl SheetEdit {
     pub(super) fn take_out(&mut self, place: usize, at: usize) -> Result<(), SheetsError> {
         let row = self
             .row(place)
-            .cloned()
             .ok_or_else(|| SheetsError::NoSheetData(self.part.clone()))?;
         let row = remove_child(&row, at);
         if bare(&row) {

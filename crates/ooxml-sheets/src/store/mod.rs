@@ -18,12 +18,16 @@
 //! builds a sheet's store once ([`crate::Workbook::store`]), and it is rebuilt with each saved
 //! version.
 //!
+//! The rows' bytes as a writer edits them ([`rows::SheetRows`], efficiency step E3) are the
+//! row index this store's typed cells are to be built on (audit H2), not a second index.
+//!
 //! Must not: type a value, hold the part's tree, or read a row twice.
 
 mod block;
 mod index;
 mod masters;
 mod order;
+pub(crate) mod rows;
 
 pub(crate) use block::{
     CellRef, EditRef, FormulaKind, FormulaRef, InlineRun, Kind, RowBlock, RUN_BOLD, RUN_ITALIC, RUN_STRIKE,
