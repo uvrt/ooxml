@@ -160,6 +160,77 @@ fn a_sheet_held_as_its_rows_carries_its_facts_without_its_tree() {
     assert_eq!(*next_cache.facts_held(PART).unwrap(), fresh(&next_book));
 }
 
+/// A sheet of `rows` rows (every third one apart from the next by a blank line), cells in B..D.
+fn rows_sheet(rows: u32) -> String {
+    let mut sheet = format!(r#"<dimension ref="B1:D{rows}"/><sheetData>"#);
+    for r in 1..=rows {
+        sheet += &format!(r#"<row r="{r}"><c r="B{r}"><v>{r}</v></c><c r="D{r}"><v>1</v></c></row>"#);
+        if r % 3 == 0 {
+            sheet += "\n";
+        }
+    }
+    sheet + "</sheetData>"
+}
+
+#[test]
+fn a_write_to_a_held_version_lists_no_row_and_rebuilds_only_the_chunks_it_touches() {
+    use crate::write::row_walks;
+    use ooxml_opc::PartVersion;
+    let pieces = |p: &Package| match p.part(PART) {
+        Some(PartVersion::Pieces(pieces)) => pieces.clone(),
+        _ => panic!("the sheet is held as pieces"),
+    };
+    // two writers on the held sheet, then the same writes on its tree
+    let calls: [&[(u32, u32)]; 3] = [&[(5, 2), (2900, 4)], &[(7, 3), (3100, 6)], &[(1500, 1), (6, 3)]];
+    let write = |start: Package, cells: &[(u32, u32)]| {
+        let mut writer = WorkbookWriter::for_edit(start).unwrap();
+        for (i, (row, column)) in cells.iter().enumerate() {
+            let value = CellWrite::Number(f64::from(*row) + i as f64);
+            writer
+                .write(
+                    "T",
+                    Cell {
+                        row: *row,
+                        column: *column,
+                    },
+                    &value,
+                    None,
+                )
+                .unwrap();
+        }
+        writer.finish_written().unwrap().unwrap().0
+    };
+    // two books: a clone would share the parsed tree
+    let mut held = book(&rows_sheet(3000), None);
+    let mut tree = as_tree(book(&rows_sheet(3000), None));
+    for (call, cells) in calls.iter().enumerate() {
+        let before = row_walks::so_far();
+        let next = write(held.clone(), cells);
+        if call > 0 {
+            assert_eq!(row_walks::so_far(), before, "call {call}: the rows were listed");
+            let (old, new) = (pieces(&held), pieces(&next));
+            // a chunk rebuilt for each row written (one more for a new row), the rest shared
+            assert!(
+                new.shared_chunks(&old) + 2 * cells.len() >= old.chunk_count(),
+                "call {call}"
+            );
+        }
+        assert!(!next.holds_tree(PART), "call {call}");
+        held = next;
+        tree = write(tree, cells);
+        assert_eq!(
+            held.save().unwrap(),
+            tree.save().unwrap(),
+            "call {call}: saved the same"
+        );
+    }
+    let saved = String::from_utf8(held.read(PART).unwrap().unwrap().to_vec()).unwrap();
+    assert!(
+        saved.contains(r#"<dimension ref="A1:F3100"/>"#),
+        "the dimension from the extent"
+    );
+}
+
 fn fresh(workbook: &Workbook) -> SheetFacts {
     read_cells(workbook, &workbook.sheets()[0], &ReadSettings::default(), &mut |_| true).unwrap()
 }

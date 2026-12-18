@@ -1,6 +1,6 @@
 //! Owns: [`SheetRows`] -- a sheet part as its rows' bytes: `sheetData`'s children as
-//! [`Pieces`] of the part's own text (each row keyed by its number and marked with the
-//! columns its cells take, each text between rows as it is), and the rest of the part as a
+//! [`Pieces`] of the part's own text (each row keyed by its number and spanning the columns
+//! its cells take, each text between rows as it is), and the rest of the part as a
 //! small tree, its `sheetData` empty (the skeleton). A writer edits a few rows of it
 //! ([`crate::write`]'s held sheets) without building the sheet's tree, and saves the rows it
 //! did not touch as they are: what writing the whole tree writes, because every row is
@@ -10,7 +10,9 @@
 //! verbatim fallback are to be built on these pieces, not on a second index. It is made by one
 //! scan of the part's text, or taken from the pieces an edit left ([`PartVersion::Pieces`]),
 //! so a version's next edit does not scan again; it is held by the version (its part), and
-//! goes with it.
+//! goes with it. The pieces' chunks are the index: a row is found by number, and the
+//! sheet's extent read, from what each chunk holds, and an edit makes only the chunks it
+//! touches, so a version's next write costs the rows it writes, not the sheet's.
 //!
 //! A sheet it cannot hold this way is edited as a tree, for a reason it names
 //! ([`TreeReason`]).
@@ -26,7 +28,7 @@ use ooxml_xml::{parse, scan, Limits, Token, Tree, Verbatim};
 use std::sync::Arc;
 
 /// The key of a text between rows (a row's is its number, 1 and up).
-pub(crate) const TEXT: i64 = 0;
+pub(crate) const TEXT: i64 = ooxml_opc::NO_KEY;
 
 /// Why a sheet is edited as a tree rather than as its rows' bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -67,18 +69,6 @@ pub(crate) struct SheetRows {
     pub(crate) children: Pieces,
 }
 
-/// A row's columns as a piece's mark: the first and the last (`0`: no cells).
-pub(crate) fn mark(columns: Option<(u32, u32)>) -> u64 {
-    columns.map_or(0, |(first, last)| (u64::from(first) << 32) | u64::from(last))
-}
-
-/// The columns a piece's mark holds.
-pub(crate) fn columns(mark: u64) -> Option<(u32, u32)> {
-    let first = u32::try_from(mark >> 32).ok()?;
-    let last = u32::try_from(mark & u64::from(u32::MAX)).ok()?;
-    (first > 0).then_some((first, last))
-}
-
 impl SheetRows {
     /// The sheet `part` of `package` as its rows' bytes, or why it is edited as a tree.
     ///
@@ -98,8 +88,11 @@ impl SheetRows {
     }
 
     /// The rows an edit left as `pieces` (between a head ending in `sheetData`'s start tag and
-    /// a tail starting with its end tag).
+    /// a tail starting with its end tag): their index is the pieces' own, nothing scanned.
     fn from_pieces(pieces: &Pieces, limits: &Limits) -> Result<SheetRows, TreeReason> {
+        if !pieces.ascending() {
+            return Err(TreeReason::Unordered);
+        }
         let mut outline = pieces.head().to_vec();
         outline.extend_from_slice(pieces.tail());
         let skeleton = parse(&outline, limits).map_err(|_| TreeReason::Unreadable)?;
@@ -251,7 +244,7 @@ impl Found {
                     if let Some(row) = self.row.take() {
                         let range = row.start..at.end;
                         self.pieces
-                            .push(Piece::new(Arc::clone(bytes), range, row.number, mark(row.columns)));
+                            .push(Piece::new(Arc::clone(bytes), range, row.number, row.columns));
                     }
                 } else if self.inside && self.depth == 2 {
                     self.content = Some(self.content_start..at.start);
@@ -260,7 +253,7 @@ impl Found {
                 self.depth = self.depth.saturating_sub(1);
             }
             Token::Text(_) if self.inside && self.depth == 2 => {
-                self.pieces.push(Piece::new(Arc::clone(bytes), at, TEXT, 0));
+                self.pieces.push(Piece::new(Arc::clone(bytes), at, TEXT, None));
             }
             Token::Comment(_) | Token::Pi { .. } | Token::Entity(_) if self.inside && self.depth == 2 => {
                 self.refused = Some(TreeReason::Unordered);

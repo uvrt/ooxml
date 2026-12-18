@@ -35,6 +35,6 @@ pub use error::OpcError;
 pub use name::PartName;
 pub use ooxml_base::Limits;
 pub use package::{Package, PartIdentity, PartReader, PartVersion, RawPart, Unwritten};
-pub use pieces::{Piece, Pieces, PiecesReader};
+pub use pieces::{Extent, Piece, Pieces, PiecesReader, NO_KEY};
 pub use rels::{Relationship, Relationships, RELS_NS};
 pub use streamed::{Media, StreamError, StreamedPackage};

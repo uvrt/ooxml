@@ -230,7 +230,7 @@ fn next(state: &mut u64, n: u64) -> u64 {
 /// The writer's index a sheet held as its rows' pieces carries (each `sheetData` child's key
 /// and mark: a row's number and its first and last columns, a text between rows 0 and 0), as
 /// a fresh read of the part's tree gives it.
-fn fresh_index(package: &Package, part: &str) -> Vec<(i64, u64)> {
+fn fresh_index(package: &Package, part: &str) -> Vec<(i64, Option<(u32, u32)>)> {
     let tree = package.tree(part).unwrap().unwrap();
     let data = tree
         .root()
@@ -244,7 +244,7 @@ fn fresh_index(package: &Package, part: &str) -> Vec<(i64, u64)> {
         .map(|node| match node.as_element() {
             None => {
                 assert!(node.as_text().is_some(), "only rows and text in sheetData");
-                (0, 0)
+                (0, None)
             }
             Some(row) => {
                 assert_eq!(row.name().local(), "row");
@@ -252,10 +252,10 @@ fn fresh_index(package: &Package, part: &str) -> Vec<(i64, u64)> {
                     .children()
                     .iter()
                     .filter_map(|n| n.as_element())
-                    .map(|c| u64::from(Cell::parse(c.attribute(None, "r").unwrap()).unwrap().column));
+                    .map(|c| Cell::parse(c.attribute(None, "r").unwrap()).unwrap().column);
                 let (first, last) = (columns.clone().min(), columns.max());
                 let number = row.attribute(None, "r").unwrap().parse().unwrap();
-                (number, first.zip(last).map_or(0, |(first, last)| (first << 32) | last))
+                (number, first.zip(last))
             }
         })
         .collect()
@@ -332,7 +332,7 @@ fn facts_and_index_held_are_a_fresh_read(as_tree: bool) {
         // the index first: the reads below may parse the pieces' tree
         if let Some(ooxml_opc::PartVersion::Pieces(held)) = package.part(PART) {
             assert!(!as_tree, "step {step}: a tree's write made pieces");
-            let index: Vec<(i64, u64)> = held.iter().map(|p| (p.key(), p.mark())).collect();
+            let index: Vec<(i64, Option<(u32, u32)>)> = held.iter().map(|p| (p.key(), p.span())).collect();
             let fresh = Package::open(Arc::from(package.save().unwrap()), &Limits::default()).unwrap();
             assert_eq!(index, fresh_index(&fresh, PART), "step {step}");
             pieces += 1;

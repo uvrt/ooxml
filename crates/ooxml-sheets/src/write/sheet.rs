@@ -44,6 +44,8 @@ pub use layout::{ColumnRun, ColumnRuns};
 pub use locks::Locked;
 use plain::PlainLog;
 pub use plain::{SheetLayout, SheetWrites};
+#[cfg(test)]
+pub(crate) use rows::walks as row_walks;
 use rows::Rows;
 
 /// The area a sheet's cells take, as measured: top, left, bottom, right (`None`: no cells).

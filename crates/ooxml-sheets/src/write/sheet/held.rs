@@ -13,13 +13,13 @@
 
 use super::rows::Rows;
 use super::{cells, Bounds, SheetEdit, Staged, END};
-use crate::store::rows::{columns, mark, SheetRows, TreeReason, TEXT};
+use crate::store::rows::{SheetRows, TreeReason, TEXT};
 use crate::SheetsError;
 use ooxml_opc::{Piece, Pieces};
 use ooxml_xml::{Element, Limits, Tree};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// What a held sheet keeps besides its root: the skeleton tree (for the part's prolog), the
 /// rows' pieces, and what a row is parsed in.
@@ -30,6 +30,9 @@ pub(super) struct Held {
     /// The start tag of an element declaring every namespace in scope in `sheetData`.
     scope: String,
     limits: Limits,
+    /// The rows parsed since the last flush, by place: a row read again (a cell's value,
+    /// then its style, then the write) is parsed once.
+    parsed: Mutex<HashMap<usize, Arc<Element>>>,
 }
 
 /// A finished sheet, as its package takes it.
@@ -45,6 +48,16 @@ pub(crate) enum Finished {
 impl Held {
     /// The row at `place`, parsed from its bytes.
     pub(super) fn row(&self, place: usize) -> Option<Arc<Element>> {
+        let mut parsed = self.parsed.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(row) = parsed.get(&place) {
+            return Some(Arc::clone(row));
+        }
+        let row = self.parse_row(place)?;
+        parsed.insert(place, Arc::clone(&row));
+        Some(row)
+    }
+
+    fn parse_row(&self, place: usize) -> Option<Arc<Element>> {
         let piece = self.children.get(place).filter(|p| p.key() != TEXT)?;
         let mut xml = Vec::with_capacity(self.scope.len() + piece.bytes().len() + 4);
         xml.extend_from_slice(self.scope.as_bytes());
@@ -54,18 +67,6 @@ impl Held {
         let row = tree.root().child_elements().next().map(Arc::clone);
         row
     }
-}
-
-/// The rows of `children`, by number and place.
-fn rows_of(children: &Pieces) -> Rows {
-    Rows::from_vec(
-        children
-            .iter()
-            .enumerate()
-            .filter(|(_, p)| p.key() != TEXT)
-            .map(|(place, p)| (p.key(), place))
-            .collect(),
-    )
 }
 
 impl SheetEdit {
@@ -92,7 +93,8 @@ impl SheetEdit {
         }
         start.push('>');
         let base = rows.children.count();
-        let index = rows_of(&rows.children);
+        // the pieces are the index: carried with the version, not listed again
+        let index = Rows::held(rows.children.clone());
         let empty = index.len() == 0;
         SheetEdit {
             part,
@@ -113,6 +115,7 @@ impl SheetEdit {
                 children: rows.children,
                 scope: start,
                 limits,
+                parsed: Mutex::default(),
             }),
             tree: None,
             tree_reason: None,
@@ -164,7 +167,12 @@ impl SheetEdit {
             splices.push((at..end, put));
         }
         held.children = held.children.spliced(Vec::new(), splices, Vec::new());
-        self.rows = rows_of(&held.children);
+        // the places moved
+        held.parsed
+            .get_mut()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
+        self.rows = Rows::held(held.children.clone());
         let base = held.children.count();
         self.staged = Some(Staged {
             base,
@@ -174,21 +182,15 @@ impl SheetEdit {
         Ok(())
     }
 
-    /// The area the cells of a held sheet take, from its rows' marks (after a flush).
+    /// The area the cells of a held sheet take, from its pieces' extent (after a flush): what
+    /// each chunk's rows come to, kept as the chunk was made, no row read.
     pub(super) fn held_bounds(&self) -> Option<Bounds> {
         let held = self.held.as_ref()?;
-        let mut bounds: Bounds = None;
-        for piece in held.children.iter() {
-            let Some((first, last)) = columns(piece.mark()) else {
-                continue;
-            };
-            let row = u32::try_from(piece.key()).unwrap_or(0);
-            bounds = Some(match bounds {
-                None => (row, first, row, last),
-                Some((r0, c0, r1, c1)) => (r0.min(row), c0.min(first), r1.max(row), c1.max(last)),
-            });
-        }
-        Some(bounds)
+        Some(held.children.extent().map(|extent| {
+            let (r0, r1) = extent.keys;
+            let row = |r: i64| u32::try_from(r).unwrap_or(0);
+            (row(r0), extent.span.0, row(r1), extent.span.1)
+        }))
     }
 
     /// The sheet's whole tree from here on, parsed once from its pieces, for `reason`.
@@ -239,11 +241,11 @@ impl SheetEdit {
 }
 
 /// A written row as a piece: its bytes as the tree writer writes them, keyed by `number`,
-/// marked with its cells' columns.
+/// spanning its cells' columns.
 fn piece(row: &Element, number: i64) -> Result<Piece, SheetsError> {
     let found = cells(row)?;
     let span = found.iter().map(|c| c.0).min().zip(found.iter().map(|c| c.0).max());
-    Ok(Piece::whole(row.write(), number, mark(span)))
+    Ok(Piece::whole(row.write(), number, span))
 }
 
 /// The whole tree of a held sheet whose root is `root`, `sheetData` at `data`.

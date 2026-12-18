@@ -49,6 +49,8 @@ pub use new_table::{
     FALLBACK_TABLE_STYLE, MAX_TABLE_NAME,
 };
 pub use rich::RichRun;
+#[cfg(test)]
+pub(crate) use sheet::row_walks;
 pub use sheet::{
     Cached, CellContent, CellWrite, ColumnRun, ColumnRuns, Locked, RowCell, SharedGroup, SheetLayout, SheetWrites,
     MAX_TEXT,
