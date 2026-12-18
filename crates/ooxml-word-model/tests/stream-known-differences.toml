@@ -1,0 +1,75 @@
+# Known differences between a document read as Markdown where the package lies
+# (`markdown::stream`, WordStream) and the whole reading's plain Markdown of every story in the
+# final view (`markdown::read::project` with View::Final, Stories::All, ids off, rendered).
+# tests/integration/stream_diff.rs reads this file: it compares the two on every input it is
+# given (the stream tests' made-up documents, the generated big document, the oracle inputs)
+# after the normalisers of the entries here, and fails on any difference left -- so a new
+# difference fails until it has an entry (and a normaliser in stream_diff.rs).
+#
+# One entry per difference markdown::stream's module documentation lists:
+#   id         the normaliser's name in stream_diff.rs (each id has one; each normaliser an entry);
+#   rule       what differs, and why;
+#   threshold  where the difference starts, in bytes (the normaliser applies only past it);
+#   input      the made-up input that shows it (a function in stream_diff.rs, `inputs`);
+#   shows      `mapping`  the label mapping, applied to every comparison;
+#              `markdown` a difference in the Markdown, normalised where its threshold holds;
+#              `ids`      a difference in id comments only, which neither side writes here: the
+#                         input reads alike;
+#              `record`   a difference in what the reading records (`Pass`), not in the Markdown:
+#                         the input reads alike, and its record says so;
+#   profile    `release` where the input is too large to read whole in a debug build (a debug
+#              build checks the rule through markdown::stream's unit tests instead).
+# Each entry's input must differ without its normaliser and agree with it (`mapping`,
+# `markdown`), or agree and show its record (`ids`, `record`): an entry that admits nothing
+# fails as stale.  The file is a TOML subset: `[[difference]]` tables of strings and integers.
+
+[[difference]]
+id = "header-footer-labels"
+rule = "each header and footer is written once after the body under a label line naming where a section first uses it (`Header (first page, section 2)`); the whole reading writes no label"
+input = "headers_and_notes"
+shows = "mapping"
+
+[[difference]]
+id = "note-labels"
+rule = "footnotes and endnotes are `[^n]`, numbered by their first reference; the whole reading writes `[^fn:2]`, named by the note's id (the definitions come in the same order)"
+input = "headers_and_notes"
+shows = "mapping"
+
+[[difference]]
+id = "picture-destinations"
+rule = "a picture links its media part (`word/media/image1.png`); the whole reading names it by its id"
+input = "pictures"
+shows = "mapping"
+
+[[difference]]
+id = "embedded-object-links"
+rule = "an embedded object is a link to its part (`[Embedded object: Excel.Sheet.12](word/embeddings/x.xlsx)`); the whole reading shows none"
+input = "embedded_object"
+shows = "markdown"
+
+[[difference]]
+id = "code-fence-split"
+rule = "a run of code-block paragraphs past 1 MiB of text has the fence its first MiB needs: a later line that would close it ends the block, and a block with a longer fence goes on (same text, two blocks); a longer run of backticks later in a line leaves the fence shorter than the whole reading's"
+threshold = 1048576
+input = "long_code_fence_closed"
+shows = "markdown"
+
+[[difference]]
+id = "table-window-split"
+rule = "a table whose XML is past 1 MiB is read in row windows; a window whose column alignments differ from the table before it starts another GFM table (same rows, two tables; the whole reading aligns the column nowhere). Normalised for GFM tables; a later window GFM cannot say, or with other column edges, is covered by markdown::stream's unit tests with a small hold"
+threshold = 1048576
+input = "table_alignment_changes"
+shows = "markdown"
+profile = "release"
+
+[[difference]]
+id = "id-comments"
+rule = "bookmarks are not looked up (no bookmark pass: internal links keep their `#name` target), nor a block's, a control's, a revision record's or a drawing's id, nor charts and diagrams: each shows only in id comments, which neither reading writes here"
+input = "bookmarks_controls_and_revisions"
+shows = "ids"
+
+[[difference]]
+id = "html-table-picture-offset"
+rule = "a picture in a table written as HTML is an `<img>`: its record has no Markdown offset"
+input = "picture_in_html_table"
+shows = "record"

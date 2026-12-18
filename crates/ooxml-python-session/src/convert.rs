@@ -195,10 +195,15 @@ pub struct PyWordStream {
 }
 
 impl PyWordStream {
-    fn open(py: Python<'_>, source: impl FnOnce() -> io::Result<Source> + Send, limits: Limits) -> PyResult<Self> {
+    fn open(
+        py: Python<'_>,
+        source: impl FnOnce() -> io::Result<Source> + Send,
+        limits: Limits,
+        comments: bool,
+    ) -> PyResult<Self> {
         let opened = py.detach(move || -> Result<WordStream<Source>, WordStreamError> {
             let source = source().map_err(|e| StreamError::Io(e.to_string()))?;
-            WordStream::open(StreamedPackage::open(source, &limits)?)
+            Ok(WordStream::open(StreamedPackage::open(source, &limits)?)?.with_comments(comments))
         });
         let stream = opened.map_err(|e| word_error(py, &e))?;
         Ok(PyWordStream {
@@ -262,28 +267,41 @@ fn media<'py>(py: Python<'py>, m: &Media) -> PyResult<Bound<'py, PyDict>> {
 
 #[pymethods]
 impl PyWordStream {
-    /// The package in the file at `path`, read by position as asked for.
+    /// The package in the file at `path`, read by position as asked for; with `comments`,
+    /// its reading lists the comments after the other stories (off by default).
     #[staticmethod]
-    #[pyo3(signature = (path, limits=None))]
-    fn from_path(py: Python<'_>, path: std::path::PathBuf, limits: Option<&Bound<'_, PyDict>>) -> PyResult<Self> {
+    #[pyo3(signature = (path, limits=None, comments=false))]
+    fn from_path(
+        py: Python<'_>,
+        path: std::path::PathBuf,
+        limits: Option<&Bound<'_, PyDict>>,
+        comments: bool,
+    ) -> PyResult<Self> {
         let limits = limits_of(limits)?;
-        PyWordStream::open(py, move || File::open(path).map(Source::File), limits)
+        PyWordStream::open(py, move || File::open(path).map(Source::File), limits, comments)
     }
 
-    /// The package in `data`, read where Python holds it (not copied).
+    /// The package in `data`, read where Python holds it (not copied); `comments` as
+    /// [`PyWordStream::from_path`]'s.
     #[staticmethod]
-    #[pyo3(signature = (data, limits=None))]
-    fn from_bytes(py: Python<'_>, data: PyBackedBytes, limits: Option<&Bound<'_, PyDict>>) -> PyResult<Self> {
+    #[pyo3(signature = (data, limits=None, comments=false))]
+    fn from_bytes(
+        py: Python<'_>,
+        data: PyBackedBytes,
+        limits: Option<&Bound<'_, PyDict>>,
+        comments: bool,
+    ) -> PyResult<Self> {
         let limits = limits_of(limits)?;
-        PyWordStream::open(py, move || Ok(Source::Bytes(InMemory(data))), limits)
+        PyWordStream::open(py, move || Ok(Source::Bytes(InMemory(data))), limits, comments)
     }
 
     /// The package in the open file `fd`, reopened (`/dev/fd/<fd>`: a descriptor of its
     /// own, read by position, so the caller's position and descriptor are left as they
-    /// are). Unix only: elsewhere an `OSError` (docx-agent reads such a file whole instead).
+    /// are); `comments` as [`PyWordStream::from_path`]'s. Unix only: elsewhere an `OSError`
+    /// (docx-agent reads such a file whole instead).
     #[staticmethod]
-    #[pyo3(signature = (fd, limits=None))]
-    fn from_fd(py: Python<'_>, fd: u32, limits: Option<&Bound<'_, PyDict>>) -> PyResult<Self> {
+    #[pyo3(signature = (fd, limits=None, comments=false))]
+    fn from_fd(py: Python<'_>, fd: u32, limits: Option<&Bound<'_, PyDict>>, comments: bool) -> PyResult<Self> {
         let limits = limits_of(limits)?;
         if !cfg!(unix) {
             return Err(PyOSError::new_err("a file descriptor is read on Unix only"));
@@ -292,6 +310,7 @@ impl PyWordStream {
             py,
             move || File::open(format!("/dev/fd/{fd}")).map(Source::File),
             limits,
+            comments,
         )
     }
 
