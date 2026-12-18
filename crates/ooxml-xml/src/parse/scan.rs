@@ -1350,7 +1350,13 @@ mod tests {
             }
             Ok::<(), XmlError>(())
         };
-        assert!(matches!(read(false), Err(XmlError::Limit { what: "nodes in a part", .. })));
+        assert!(matches!(
+            read(false),
+            Err(XmlError::Limit {
+                what: "nodes in a part",
+                ..
+            })
+        ));
         assert_eq!(read(true), Ok(()));
     }
 

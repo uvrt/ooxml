@@ -2,15 +2,16 @@
 //! array blocks, rules, protection...) found without typing a cell ([`sheet_facts`]), equal to
 //! what [`super::read_cells`] finds: the root's other children noted as a pass notes them, and
 //! of each cell only what the facts ask -- whether it holds a value or a formula
-//! ([`super::holds_value`]), an array formula's block, a shared string the table lacks. The
+//! ([`super::holds`]), an array formula's block, a shared string the table lacks. The
 //! part is read by one streamed scan of its own ([`crate::store::facts`]): no row is kept, and
 //! the sheet's store is read no further than its readers ask (round 69, PR4).
 //!
 //! Must not: type a value, or keep a cell.
 
-use super::{area_of, format_language, holds_value, note_fact, shared_text, ReadSettings, SheetFacts};
+use super::{area_of, format_language, holds, note_fact, shared_text, ReadSettings, SheetFacts};
 use crate::book::SheetEntry;
-use crate::store::{FormulaKind, Item, Kind};
+use crate::store::facts::Fact;
+use crate::store::{FormulaKind, Kind};
 use crate::{Area, Cell, SheetsError, Workbook};
 
 /// What a whole pass over `sheet` with `settings` finds of it ([`super::read_cells`]'s facts),
@@ -37,30 +38,28 @@ pub(crate) fn sheet_facts(
     let mut bounds: Option<(u32, u32, u32, u32)> = None;
     let mut arrays = Vec::new();
     let mut missing = false;
-    crate::store::facts::scan(part, source, workbook.xml_limits(), &mut |item| match item {
-        Item::Other(element) => note_fact(element, &mut facts),
-        Item::Row(view) => {
-            for node in view.cells().filter(|n| !n.off_grid()) {
-                let (row, column) = (node.row(view.entry), node.column());
-                let formula = node.formula();
-                if let Some(f) = formula.filter(|f| f.kind() == FormulaKind::Array) {
-                    let written = f.reference().filter(|r| !r.is_empty()).map_or_else(
-                        || crate::address::column_letters(column).unwrap_or_default() + &row.to_string(),
-                        str::to_owned,
-                    );
-                    if let Some(block) = area_of(&written) {
-                        arrays.push(block);
-                    }
+    crate::store::facts::scan(part, source, workbook.xml_limits(), &mut |fact| match fact {
+        Fact::Other(element) => note_fact(element, &mut facts),
+        Fact::Cell(cell) if cell.off_grid => {}
+        Fact::Cell(cell) => {
+            let (row, column) = (cell.row, cell.column);
+            if let Some((FormulaKind::Array, reference)) = cell.formula {
+                let written = reference.filter(|r| !r.is_empty()).map_or_else(
+                    || crate::address::column_letters(column).unwrap_or_default() + &row.to_string(),
+                    str::to_owned,
+                );
+                if let Some(block) = area_of(&written) {
+                    arrays.push(block);
                 }
-                if node.kind() == Kind::Shared && shared_text(node.v(), &strings).is_none() {
-                    missing = true;
-                }
-                if formula.is_some() || holds_value(node, &strings) {
-                    bounds = Some(match bounds {
-                        None => (row, column, row, column),
-                        Some((t, l, b, r)) => (t.min(row), l.min(column), b.max(row), r.max(column)),
-                    });
-                }
+            }
+            if cell.kind == Kind::Shared && shared_text(cell.v, &strings).is_none() {
+                missing = true;
+            }
+            if cell.formula.is_some() || holds(cell.kind, cell.v, cell.is, &strings) {
+                bounds = Some(match bounds {
+                    None => (row, column, row, column),
+                    Some((t, l, b, r)) => (t.min(row), l.min(column), b.max(row), r.max(column)),
+                });
             }
         }
     })?;

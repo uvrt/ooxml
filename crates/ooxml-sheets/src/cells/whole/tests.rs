@@ -5,8 +5,7 @@
 use super::sheet_facts;
 use crate::cells::carry::tests::{book_with, PART};
 use crate::cells::{read_cells, ReadSettings};
-use crate::store::facts::scan;
-use crate::store::Item;
+use crate::store::facts::{scan, Fact};
 use crate::Workbook;
 use ooxml_xml::{Limits, XmlError};
 
@@ -38,7 +37,15 @@ const ORDER: &str = r#"<sheetData><row r="5"><c r="B5"><v>1</v></c></row><row r=
 
 #[test]
 fn every_fact_is_the_typing_pass_s() {
-    for body in [SECTIONS, KINDS, FORMULAS, ORDER, "", "<sheetData/>", r#"<dimension ref="A1"/><sheetData/>"#] {
+    for body in [
+        SECTIONS,
+        KINDS,
+        FORMULAS,
+        ORDER,
+        "",
+        "<sheetData/>",
+        r#"<dimension ref="A1"/><sheetData/>"#,
+    ] {
         for strings in [None, Some(0), Some(3)] {
             same(body, strings).unwrap();
         }
@@ -55,6 +62,97 @@ fn every_fact_is_the_typing_pass_s() {
     );
     let formulas = same(FORMULAS, None).unwrap();
     assert_eq!(formulas.arrays.len(), 2);
+}
+
+/// One cell as both readers give it: row, column, off the grid, kind, `v`, `is`, `f`'s kind
+/// and `ref`.
+type Seen = (
+    u32,
+    u32,
+    bool,
+    String,
+    Option<String>,
+    bool,
+    Option<(String, Option<String>)>,
+);
+
+/// Each cell of the sheet part `text` as the facts scan reads it and as the store reads it.
+fn both_readers(text: &str) -> (Vec<Seen>, Vec<Seen>) {
+    let mut scanned = Vec::new();
+    let read = scan(PART, text.as_bytes(), &Limits::default(), &mut |fact| {
+        if let Fact::Cell(c) = fact {
+            scanned.push((
+                c.row,
+                c.column,
+                c.off_grid,
+                format!("{:?}", c.kind),
+                c.v.map(str::to_owned),
+                c.is,
+                c.formula.map(|(k, r)| (format!("{k:?}"), r.map(str::to_owned))),
+            ));
+        }
+    });
+    let store =
+        crate::store::SheetStore::build(PART, std::io::Cursor::new(text.as_bytes().to_vec()), &Limits::default());
+    let mut stored = Vec::new();
+    let whole = store.items_from(0, false, &mut |item| {
+        if let crate::store::Item::Row(view) = item {
+            for node in view.cells() {
+                stored.push((
+                    node.row(view.entry),
+                    node.column(),
+                    node.off_grid(),
+                    format!("{:?}", node.kind()),
+                    node.v().map(str::to_owned),
+                    node.is().is_some(),
+                    node.formula()
+                        .map(|f| (format!("{:?}", f.kind()), f.reference().map(str::to_owned))),
+                ));
+            }
+        }
+        true
+    });
+    assert_eq!(read.is_ok(), whole.is_ok(), "{text}");
+    (scanned, stored)
+}
+
+/// `body` as a sheet part's text.
+fn part(body: &str) -> String {
+    format!(
+        r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">{body}</worksheet>"#
+    )
+}
+
+#[test]
+fn the_scan_reads_each_cell_as_the_store_does() {
+    let mut state = 0x3c6e_f372_fe94_f82bu64;
+    let mut bodies: Vec<String> = [SECTIONS, KINDS, FORMULAS, ORDER]
+        .iter()
+        .map(|b| (*b).to_owned())
+        .collect();
+    bodies.push(
+        r#"<sheetData><row r="1"><c r="A1" t="inlineStr"><v>x</v><is><t>y</t></is></c><c r="B1" t="s"><is><t>z</t></is><v>1</v><v>2</v></c><c r="C1"><v>a<b/>c</v><f t="array" ref="">1</f><f>2</f></c><c r="D1"><v><![CDATA[7]]>&#56;</v></c><c r="E1"><v>1<!--n-->2</v></c></row></sheetData>"#
+            .to_owned(),
+    );
+    for round in 0..40u32 {
+        let mut body = String::from("<sheetData>");
+        for r in 1..=1 + round % 9 {
+            body += &format!(r#"<row r="{r}">"#);
+            for c in 0..(round + r) % 6 {
+                body += &cell(
+                    &mut state,
+                    &format!("{}{r}", ["A", "B", "C", "D", "E", "F"][c as usize]),
+                );
+            }
+            body += "</row>";
+        }
+        bodies.push(body + "</sheetData>");
+    }
+    for body in &bodies {
+        let (scanned, stored) = both_readers(&part(body));
+        assert!(!scanned.is_empty(), "{body}");
+        assert_eq!(scanned, stored, "{body}");
+    }
 }
 
 #[test]
@@ -79,13 +177,19 @@ fn cell(state: &mut u64, at: &str) -> String {
     };
     match next(12) {
         0 => format!(r#"<c r="{at}" t="s"><v>{}</v></c>"#, next(5)),
-        1 => format!(r#"<c r="{at}" t="inlineStr"><is><r><rPr><b/></rPr><t>i{}</t></r></is></c>"#, next(9)),
+        1 => format!(
+            r#"<c r="{at}" t="inlineStr"><is><r><rPr><b/></rPr><t>i{}</t></r></is></c>"#,
+            next(9)
+        ),
         2 => format!(r#"<c r="{at}" t="b"><v>{}</v></c>"#, ["0", "1", "x"][next(3) as usize]),
         3 => format!(r#"<c r="{at}"><f t="array" ref="{at}">B1</f><v>1</v></c>"#),
         4 => format!(r#"<c r="{at}"><f>A1+{}</f></c>"#, next(9)),
         5 => format!(r#"<c r="{at}" s="2"/>"#),
         6 => format!(r#"<c r="{at}" t="e"><v>{}</v></c>"#, ["#REF!", ""][next(2) as usize]),
-        7 => format!(r#"<c r="{at}" t="d"><v>{}</v></c>"#, ["2026-01-02", "soon"][next(2) as usize]),
+        7 => format!(
+            r#"<c r="{at}" t="d"><v>{}</v></c>"#,
+            ["2026-01-02", "soon"][next(2) as usize]
+        ),
         8 => format!(r#"<c r="{at}" t="str"/>"#),
         _ => format!(r#"<c r="{at}"><v>{}</v></c>"#, ["1.5", "", "x", "-3"][next(4) as usize]),
     }
@@ -124,11 +228,11 @@ fn rows(rows: usize) -> String {
     )
 }
 
-/// What [`scan`] meets of `part`'s text within `limits`: its rows, or its error.
+/// What [`scan`] meets of `part`'s text within `limits`: its cells, or its error.
 fn scanned(text: &str, limits: &Limits) -> Result<usize, crate::SheetsError> {
     let mut met = 0;
-    scan(PART, text.as_bytes(), limits, &mut |item| {
-        if let Item::Row(_) = item {
+    scan(PART, text.as_bytes(), limits, &mut |fact| {
+        if let Fact::Cell(_) = fact {
             met += 1;
         }
     })?;
@@ -143,7 +247,7 @@ fn the_scan_counts_the_node_limit_per_chunk_of_rows() {
         max_nodes: 8 * 1024,
         ..Limits::default()
     };
-    assert_eq!(scanned(&text, &limits).unwrap(), 3 * 1024);
+    assert_eq!(scanned(&text, &limits).unwrap(), 2 * 3 * 1024);
     // past the limit within one chunk: refused as the store refuses it
     let tight = Limits {
         max_nodes: 6 * 1024,

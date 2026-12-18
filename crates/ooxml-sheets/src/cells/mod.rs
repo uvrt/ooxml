@@ -1231,16 +1231,25 @@ fn number_of(text: &str) -> Option<CellData> {
 }
 
 /// Whether the `c` element `node` holds a value as [`Pass::value`] types it (its type not
-/// blank), found without typing it: what a whole pass's used range counts, with a formula.
-/// It does not depend on the cell's format, the locale or the redaction.
+/// blank), found without typing it ([`holds`]).
 fn holds_value(node: CellRef<'_>, strings: &SharedStrings) -> bool {
-    let v = node.v();
+    holds(node.kind(), node.v(), node.is().is_some(), strings)
+}
+
+/// Whether a cell of `kind`, its value read from its `v` (`v`) or its `is` (`is`), holds a
+/// value as [`Pass::value`] types it (its type not blank): what a whole pass's used range
+/// counts, with a formula. It does not depend on the cell's format, the locale or the
+/// redaction.
+fn holds(kind: Kind, v: Option<&str>, is: bool, strings: &SharedStrings) -> bool {
     let trimmed = || v.map(|v| v.trim_matches(py_space)).filter(|v| !v.is_empty());
-    match node.kind() {
+    match kind {
         Kind::Shared => shared_text(v, strings).is_some(),
-        Kind::Inline => node.is().is_some() || v.is_some(),
+        Kind::Inline => is || v.is_some(),
         Kind::Str => v.is_some(),
-        Kind::Bool => matches!(v.unwrap_or_default().trim_matches(py_space), "1" | "true" | "0" | "false"),
+        Kind::Bool => matches!(
+            v.unwrap_or_default().trim_matches(py_space),
+            "1" | "true" | "0" | "false"
+        ),
         Kind::Error => trimmed().is_some(),
         Kind::Date => trimmed().is_some_and(|text| iso_kind(text).is_some()),
         Kind::Number => v.filter(|v| !v.is_empty()).and_then(number_of).is_some(),
