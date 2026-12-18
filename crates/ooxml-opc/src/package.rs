@@ -11,6 +11,7 @@
 
 use crate::map::PartMap;
 use crate::name::normalize;
+use crate::pieces::{Pieces, PiecesReader};
 use crate::OpcError;
 use ooxml_base::Limits;
 use ooxml_xml::{parse, Tree};
@@ -28,6 +29,8 @@ pub enum PartVersion {
     Bytes(Arc<[u8]>),
     /// Read as a tree made from the part as it was, saved as it was ([`Unwritten`]).
     Unwritten(Unwritten),
+    /// Bytes put in place as pieces of shared buffers (touched; [`Pieces`]).
+    Pieces(Pieces),
 }
 
 /// A part read as one tree and saved as another form of it: the part as it was (an
@@ -65,6 +68,7 @@ impl PartVersion {
             (PartVersion::Raw(a), PartVersion::Raw(b)) => a.source.same(&b.source) && Arc::ptr_eq(&a.tree, &b.tree),
             (PartVersion::Tree(a), PartVersion::Tree(b)) => a.ptr_eq(b),
             (PartVersion::Bytes(a), PartVersion::Bytes(b)) => Arc::ptr_eq(a, b),
+            (PartVersion::Pieces(a), PartVersion::Pieces(b)) => a.ptr_eq(b),
             (PartVersion::Unwritten(a), PartVersion::Unwritten(b)) => a.tree.ptr_eq(&b.tree),
             (PartVersion::Unwritten(a), PartVersion::Tree(b)) | (PartVersion::Tree(b), PartVersion::Unwritten(a)) => {
                 a.tree.ptr_eq(b)
@@ -113,6 +117,7 @@ impl std::hash::Hash for PartIdentity {
                 (1u8, 0usize, Arc::as_ptr(tree.root()) as usize).hash(state);
             }
             PartVersion::Bytes(bytes) => (2u8, 0usize, bytes.as_ptr() as usize).hash(state),
+            PartVersion::Pieces(pieces) => (3u8, 0usize, pieces.as_ptr()).hash(state),
         }
     }
 }
@@ -165,6 +170,7 @@ enum PartSource {
     Stored(ArchiveEntryReader),
     Held(std::io::Cursor<Arc<[u8]>>),
     Written(std::io::Cursor<Vec<u8>>),
+    Pieces(PiecesReader),
 }
 
 impl std::io::Read for PartReader {
@@ -173,6 +179,7 @@ impl std::io::Read for PartReader {
             PartSource::Stored(r) => r.read(buf),
             PartSource::Held(r) => r.read(buf),
             PartSource::Written(r) => r.read(buf),
+            PartSource::Pieces(r) => r.read(buf),
         }
     }
 }
@@ -184,6 +191,7 @@ fn saved_bytes(content: &PartVersion) -> Result<Arc<[u8]>, OpcError> {
         PartVersion::Tree(tree) => tree.write().into(),
         PartVersion::Bytes(bytes) => Arc::clone(bytes),
         PartVersion::Unwritten(unwritten) => unwritten.tree.write().into(),
+        PartVersion::Pieces(pieces) => pieces.to_vec().into(),
     })
 }
 
@@ -446,6 +454,9 @@ impl Package {
             return true;
         }
         match (mine, theirs) {
+            // pieces another way than by identity are told as changed: reading them end to end
+            // costs the part's size, and a reader may be told of a part that did not change
+            (PartVersion::Pieces(_), _) | (_, PartVersion::Pieces(_)) => return false,
             (PartVersion::Tree(a), PartVersion::Tree(b)) => return a == b,
             (PartVersion::Raw(raw), PartVersion::Tree(tree)) | (PartVersion::Tree(tree), PartVersion::Raw(raw)) => {
                 if let Some(Ok(parsed)) = raw.tree.get() {
@@ -484,6 +495,7 @@ impl Package {
             Some(PartVersion::Raw(raw)) => Some(raw.source.inflate()?.into()),
             Some(PartVersion::Tree(tree) | PartVersion::Unwritten(Unwritten { tree, .. })) => Some(tree.write().into()),
             Some(PartVersion::Bytes(bytes)) => Some(Arc::clone(bytes)),
+            Some(PartVersion::Pieces(pieces)) => Some(pieces.to_vec().into()),
         })
     }
 
@@ -498,6 +510,7 @@ impl Package {
             Some(PartVersion::Raw(raw)) => Some(raw.source.inflate()?),
             Some(PartVersion::Tree(tree) | PartVersion::Unwritten(Unwritten { tree, .. })) => Some(tree.write()),
             Some(PartVersion::Bytes(bytes)) => Some(bytes.to_vec()),
+            Some(PartVersion::Pieces(pieces)) => Some(pieces.to_vec()),
         })
     }
 
@@ -518,6 +531,7 @@ impl Package {
             Some(PartVersion::Bytes(bytes)) => {
                 Some(PartReader(PartSource::Held(std::io::Cursor::new(Arc::clone(bytes)))))
             }
+            Some(PartVersion::Pieces(pieces)) => Some(PartReader(PartSource::Pieces(pieces.reader()))),
         })
     }
 
@@ -539,6 +553,7 @@ impl Package {
         match self.part(name)? {
             PartVersion::Raw(raw) => raw.source.entry().ok().map(|e| e.meta().size),
             PartVersion::Bytes(bytes) => u64::try_from(bytes.len()).ok(),
+            PartVersion::Pieces(pieces) => u64::try_from(pieces.len()).ok(),
             PartVersion::Tree(_) | PartVersion::Unwritten(_) => None,
         }
     }
@@ -576,6 +591,7 @@ impl Package {
         match content {
             PartVersion::Tree(tree) | PartVersion::Unwritten(Unwritten { tree, .. }) => Ok(tree.clone()),
             PartVersion::Bytes(bytes) => parse(bytes, &self.limits.xml).map_err(xml),
+            PartVersion::Pieces(pieces) => pieces.tree(|bytes| parse(bytes, &self.limits.xml).map_err(xml)),
             PartVersion::Raw(raw) => raw
                 .tree
                 .get_or_init(|| {
@@ -651,6 +667,24 @@ impl Package {
     /// A version with the part `name` (which must exist) as `tree`.
     pub fn with_tree(&self, name: &str, tree: Tree) -> Result<Package, OpcError> {
         self.replaced(name, PartVersion::Tree(tree))
+    }
+
+    /// A version with the part `name` as `pieces` ([`Pieces`]); a new part goes at the end
+    /// of the archive.
+    pub fn with_pieces(&self, name: &str, pieces: Pieces) -> Package {
+        self.put(name, PartVersion::Pieces(pieces))
+    }
+
+    /// Whether this version holds the part `name` as a tree, parsed or put: what reading it
+    /// as a tree cost in memory, kept. `false` for a part read only as bytes (a part put as
+    /// bytes is parsed afresh by each tree read, and none is kept).
+    pub fn holds_tree(&self, name: &str) -> bool {
+        match self.part(name) {
+            Some(PartVersion::Raw(raw)) => raw.tree.get().is_some(),
+            Some(PartVersion::Tree(_) | PartVersion::Unwritten(_)) => true,
+            Some(PartVersion::Pieces(pieces)) => pieces.holds_tree(),
+            Some(PartVersion::Bytes(_)) | None => false,
+        }
     }
 
     /// A version with the part `name` as `bytes`; a new part goes at the end of the
@@ -779,6 +813,7 @@ impl Package {
                     self.write_part(&mut w, name, entry, &tree.write())?;
                 }
                 (PartVersion::Bytes(bytes), entry) => self.write_part(&mut w, name, entry, bytes)?,
+                (PartVersion::Pieces(pieces), entry) => self.write_part(&mut w, name, entry, &pieces.to_vec())?,
             }
         }
         Ok(w.finish(self.archive.comment())?)

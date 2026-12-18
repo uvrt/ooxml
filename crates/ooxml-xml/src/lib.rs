@@ -11,7 +11,8 @@
 //! that short-circuits on shared subtrees ([`diff`]); what generated typed views call to
 //! read and build elements by local name ([`view`]); and child sequences as ranks, from the
 //! tables a caller hands in ([`orders`]); and the escape rules hand-written markup uses
-//! ([`escape`]).
+//! ([`escape`]); and whether scanned text is already in the writer's form ([`Verbatim`]), so a
+//! reader can keep it as it is in a part written again ([`Tree::write_around`]).
 //!
 //! Must not: know any OOXML name or namespace, do I/O beyond reading a part from a reader it is
 //! handed, or mutate a node once built.
@@ -30,11 +31,13 @@ pub mod owned;
 mod parse;
 mod patch;
 mod rope;
+mod verbatim;
 pub mod view;
 mod write;
 
 pub use cursor::{ChildCursors, Cursor};
 pub use diff::{changed_runs, diff, shared_with, Run};
+pub use encoding::text_start;
 pub use error::{PatchError, XmlError};
 pub use head::HeadPatch;
 pub use name::{Atom, Name, QName};
@@ -46,3 +49,4 @@ pub use parse::{
 };
 pub use patch::{NodePath, Patch};
 pub use rope::{Children, Iter, BRANCH_MAX, LEAF_MAX};
+pub use verbatim::Verbatim;

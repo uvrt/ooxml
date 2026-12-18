@@ -67,6 +67,7 @@ impl SheetEdit {
         label: &str,
         limit: usize,
     ) -> Result<(Vec<String>, bool), SheetsError> {
+        self.materialize(crate::store::rows::TreeReason::Unlocked)?;
         self.flush()?;
         let (mut found, open_columns) = self.unlocked_columns(locked, label);
         // runs of unlocked cells by row; runs alike in rows one below the other merged

@@ -881,6 +881,22 @@ impl<'a> Scan<'a> {
         }
     }
 
+    /// [`Scan::next`] with the text it was read from: the token, and its span's end
+    /// ([`Scan::offset`] after it; its start is the offset before it).
+    ///
+    /// # Errors
+    /// As [`Scan::next`].
+    pub fn next_spanned(&mut self) -> Result<Option<(Token<'_>, usize)>, XmlError> {
+        match self.read() {
+            Ok(Some(got)) => {
+                let end = self.offset();
+                Ok(Some((self.token(got), end)))
+            }
+            Ok(None) => Ok(None),
+            Err(error) => Err(self.settle(error)),
+        }
+    }
+
     /// The error a scan of the whole part gives where this one met `error`.
     #[inline(never)]
     fn settle(&mut self, error: XmlError) -> XmlError {

@@ -48,6 +48,41 @@ impl Tree {
     }
 }
 
+impl Tree {
+    /// [`Tree::write`] cut around the content of the root's child element at `place`: the
+    /// bytes up to and including that element's start tag (written `>`, never `/>`), and
+    /// from its end tag on. Its children are left out: a caller that keeps them in another
+    /// form writes them between, and gets what [`Tree::write`] writes for the element with
+    /// those children. `None` where the root has no element at `place`.
+    pub fn write_around(&self, place: usize) -> Option<(Vec<u8>, Vec<u8>)> {
+        let root = self.root();
+        let Some(Node::Element(cut)) = root.children().get(place) else {
+            return None;
+        };
+        let mut before = DECLARATION.to_vec();
+        if let Some(d) = self.doctype() {
+            write_doctype(d, &mut before);
+        }
+        self.prolog().iter().for_each(|n| write_leaf(n, &mut before));
+        write_open(root, &mut before);
+        let mut after = Vec::new();
+        for (i, node) in root.children().iter().enumerate() {
+            let out = if i < place { &mut before } else { &mut after };
+            match node {
+                _ if i == place => {
+                    write_open(cut, &mut before);
+                    write_end(cut, &mut after);
+                }
+                Node::Element(e) => write_element(e, out),
+                leaf => write_leaf(leaf, out),
+            }
+        }
+        write_end(root, &mut after);
+        self.epilog().iter().for_each(|n| write_leaf(n, &mut after));
+        Some((before, after))
+    }
+}
+
 impl Element {
     /// The element and everything in it, in the write contract's form, without a
     /// declaration (lxml's `tostring(element)`): for a part whose writer gives the
@@ -134,6 +169,24 @@ fn write_leaf(node: &Node, out: &mut Vec<u8>) {
 
 /// Write the start tag; whether the element has children (then the end tag is owed).
 fn write_start(e: &Element, out: &mut Vec<u8>) -> bool {
+    write_head(e, out);
+    if e.children().is_empty() {
+        out.extend_from_slice(b"/>");
+        false
+    } else {
+        out.push(b'>');
+        true
+    }
+}
+
+/// Write the start tag as one with children (`>`), whatever the element holds.
+fn write_open(e: &Element, out: &mut Vec<u8>) {
+    write_head(e, out);
+    out.push(b'>');
+}
+
+/// The start tag up to its end: the name, namespace declarations and attributes.
+fn write_head(e: &Element, out: &mut Vec<u8>) {
     out.push(b'<');
     out.extend_from_slice(e.name().qualified().as_bytes());
     for ns in e.namespaces() {
@@ -150,13 +203,6 @@ fn write_start(e: &Element, out: &mut Vec<u8>) -> bool {
     }
     for a in e.attributes() {
         write_attribute(a.name.qualified().as_bytes(), &a.value, out);
-    }
-    if e.children().is_empty() {
-        out.extend_from_slice(b"/>");
-        false
-    } else {
-        out.push(b'>');
-        true
     }
 }
 
