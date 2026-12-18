@@ -19,7 +19,9 @@ The Markdown is the final view (Accept All). A picture is a Markdown image to it
 (``![alt](word/media/image3.png "title")``, an external picture to its URI), an embedded
 object a link to its part (``[Embedded object: Excel.Sheet.12](word/embeddings/x.xlsx)``).
 The records (:class:`Picture`, :class:`Embedded`, :class:`Media`) are ooxml-edit's
-(``ooxml_edit.convert``), shared by every format's converter.
+(``ooxml_edit.convert``), shared by every format's converter; so are :class:`Prepared` and
+its :class:`Image`, :class:`GridTile` and :class:`Tile` (:meth:`Converter.prepare`, a picture
+made ready for a vision model).
 docs/convert.md says what follows the body and where it differs from ``word_read``.
 
 Refusals: :class:`EncryptedDocumentError`, :class:`NotAWordPackageError` (no ZIP, no OPC
@@ -31,23 +33,38 @@ from __future__ import annotations
 
 import io
 import os
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from typing import IO, Any, Union
 
-from ooxml_edit.convert import Embedded, Media, Picture
-from ooxml_edit.streams import EncryptedDocumentError, NotAWordPackageError, PackageLimitError, WordStream
+from ooxml_edit.convert import Embedded, Media, Picture, part_of
+from ooxml_edit.streams import (
+    EncryptedDocumentError,
+    GridTile,
+    Image,
+    NotAWordPackageError,
+    PackageLimitError,
+    Prepared,
+    PreparedTiles,
+    Tile,
+    WordStream,
+)
 
 __all__ = [
     "Converter",
     "Embedded",
     "EncryptedDocumentError",
+    "GridTile",
+    "Image",
     "LIMIT_SETTINGS",
     "Media",
     "NotAWordPackageError",
     "PackageLimitError",
     "PartReader",
     "Picture",
+    "Prepared",
+    "PreparedTiles",
+    "Tile",
     "open_docx",
 ]
 
@@ -189,6 +206,39 @@ class Converter:
         the main part's external pictures; none is decoded or fetched.  ``hash`` as
         :meth:`pictures`'s."""
         return [Media(**_tuples(r)) for r in self._open().media(_flag("hash", hash))]
+
+    def prepare(self, target: Picture | Media | str, *, max_side: int = 2048, tile: int = 1536,
+                min_shrink: float = 2.0, overlap: int = 0, formats: str | Sequence[str] = ("png",),
+                max_tiles: int = 64, min_detail: float | None = None) -> Prepared:
+        """The picture ``target`` (a :class:`Picture` or :class:`Media` record, or a part name)
+        made ready for a vision model: its overview, its long side at most ``max_side``, made
+        now; and, where the overview shrinks it by more than ``min_shrink``, its tiles planned
+        (``Prepared.grid``): ``tile`` pixels square at source resolution, sharing ``overlap``
+        pixels, halved as often as needed to stay within ``max_tiles`` (``tile_scale`` says
+        so); those whose detail is below ``min_detail`` only listed (``skipped``).
+        ``Prepared.tiles()`` makes the tiles, each as the decode reaches it, reading the part
+        again.  Only rows are held, never the whole picture; nothing is kept after.
+
+        ``formats``: the output formats allowed; images are PNG in this release (``"jpeg"``
+        alone is refused, beside ``"png"`` it is noted).  The call releases the interpreter:
+        threads may prepare many pictures at once (memory adds up per call).  An external
+        picture is refused (never fetched); a part that is not a picture prepared (PNG, JPEG,
+        GIF, WebP, BMP, EMF, WMF, SVG) or over its budget is a ``ValueError`` saying why."""
+        part = part_of(target)
+        sizes = {"max_side": max_side, "tile": tile, "overlap": overlap, "max_tiles": max_tiles}
+        for name, value in sizes.items():
+            if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value < 1 << 32:
+                raise ValueError(f"{name} must be a non-negative int, not {value!r}")
+        for name, number in (("min_shrink", min_shrink), ("min_detail", min_detail)):
+            if not (number is None and name == "min_detail") and (
+                    not isinstance(number, (int, float)) or isinstance(number, bool)):
+                raise ValueError(f"{name} must be a number{' or None' if name == 'min_detail' else ''}, "
+                                 f"not {number!r}")
+        names = [formats] if isinstance(formats, str) else formats
+        if not isinstance(names, Sequence) or not all(isinstance(n, str) for n in names):
+            raise ValueError(f'formats must be a format name or a sequence of them ("png"), not {formats!r}')
+        return self._open().prepare(part, max_side, tile, float(min_shrink), overlap, list(names), max_tiles,
+                                    None if min_detail is None else float(min_detail))
 
     def open_part(self, name: str) -> PartReader:
         """A binary file object reading the part ``name`` as it is inflated (``KeyError``
