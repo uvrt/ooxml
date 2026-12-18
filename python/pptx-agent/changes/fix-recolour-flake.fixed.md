@@ -1,0 +1,1 @@
+- `ppt_set_shape` fill or line on one of two pictures that show the same SVG no longer sometimes leaves both sharing the recoloured media, or swaps their media: the other picture is always given a copy of the original, whatever the parser shared.

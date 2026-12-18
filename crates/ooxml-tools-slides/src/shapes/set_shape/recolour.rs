@@ -245,22 +245,17 @@ fn vector_of(working: &mut Working, found: &Found, tree: &Tree) -> Result<Arc<[u
 fn write(working: &mut Working, found: &Found, holder: Holder, data: &Arc<[u8]>) -> Result<(), ToolError> {
     let internal = |e: OpcError| ToolError::internal(e.to_string(), WHERE);
     let tree = working.tree(&found.part)?;
-    let pic = picture(&tree, found).ok_or_else(|| ToolError::internal("the picture went missing", WHERE))?;
-    let (blip, svg) = blips(pic).ok_or_else(|| ToolError::internal("the picture lost its blip", WHERE))?;
-    let (element, content_type, template) = match holder {
-        Holder::Svg => (
-            svg.ok_or_else(|| ToolError::internal("the picture lost its SVG", WHERE))?,
-            SVG_CONTENT_TYPE,
-            "ppt/media/image{n}.svg",
-        ),
-        Holder::Image => (blip, "image/png", "ppt/media/image{n}.png"),
+    let svg = matches!(holder, Holder::Svg);
+    let (content_type, template) = match holder {
+        Holder::Svg => (SVG_CONTENT_TYPE, "ppt/media/image{n}.svg"),
+        Holder::Image => ("image/png", "ppt/media/image{n}.png"),
     };
     let package = working.package_now()?;
     let rewritten = rewritten_own(
         &package,
         &found.part,
         tree.root(),
-        element,
+        (&found.local, svg),
         data,
         content_type,
         template,
@@ -281,7 +276,7 @@ fn write(working: &mut Working, found: &Found, holder: Holder, data: &Arc<[u8]>)
     let (related, id) = with_image_relationship(&stored, &found.part, &media).map_err(internal)?;
     working.adopt(&related)?;
     let tree = working.tree(&found.part)?;
-    let root = ooxml_slides::pictures::with_embed(tree.root(), &found.local, matches!(holder, Holder::Svg), &id)
+    let root = ooxml_slides::pictures::with_embed(tree.root(), &found.local, svg, &id)
         .ok_or_else(|| ToolError::internal("the picture went missing", WHERE))?;
     working.put(&found.part, tree.with_root(Arc::new(root)));
     Ok(())
