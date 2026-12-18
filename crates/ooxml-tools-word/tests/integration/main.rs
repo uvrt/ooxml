@@ -19,6 +19,7 @@ mod edit_table;
 mod fields_bench;
 mod follow;
 mod held_targets;
+mod inspect_pages;
 mod keeps;
 mod markdown_like;
 mod moved_cells;

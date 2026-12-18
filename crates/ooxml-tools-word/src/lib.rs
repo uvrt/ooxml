@@ -68,7 +68,7 @@ pub use values::{
     number_texts, scale_values, NumberText, NumberTexts, ReadScale, ReadStep, ScaleValue, ScaleValues, ValueHandle,
 };
 pub use version::{HostTable, HostTables, LayoutCounts, Others, Owned, Version};
-pub use word_inspect::{word_inspect, WordInspect};
+pub use word_inspect::{word_inspect, Detail as InspectDetail, WordInspect};
 pub use word_read::{word_read, Story, View, WordRead};
 pub use written::Written;
 

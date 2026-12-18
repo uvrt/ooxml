@@ -77,6 +77,8 @@ fn inspect(target: &str, layout: Option<bool>) -> Result<Value, Value> {
         doc: "d1".into(),
         target: target.into(),
         layout,
+        detail: None,
+        cursor: None,
     };
     word_inspect(&args, &version, &Never)
         .map(|d| d.data.unwrap().into_value())
