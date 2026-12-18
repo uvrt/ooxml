@@ -28,7 +28,7 @@ struct Scratch(PathBuf, DataSession);
 
 impl Scratch {
     fn new(name: &str, files: &[(&str, &str)]) -> Self {
-        let dir = std::env::temp_dir().join(format!("ooxml-tools-data-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("ooxml-tools-data-nested-tables-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let s = DataSession::new(DataSettings::new(dir.join("cache")), Arc::new(ChunkCache::new(1 << 22))).unwrap();

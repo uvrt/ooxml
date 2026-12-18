@@ -57,6 +57,9 @@ pub const MAP: &[(&str, Place)] = &[
     ("ooxml-render", Place::Layer(2, 1)),
     // The scene's PNG adapter: the typed writer's SVG drawn by resvg (decision 11).
     ("ooxml-raster", Place::Layer(2, 1)),
+    // A picture part prepared for a vision model: overview and tiles over the raster's
+    // decoders and box means, metafiles drawn (round 71, P1).
+    ("ooxml-prepare", Place::Layer(2, 2)),
     // ooxml-word in the design
     ("ooxml-word-model", Place::Layer(3, 0)),
     ("ooxml-word-layout", Place::Layer(3, 1)),

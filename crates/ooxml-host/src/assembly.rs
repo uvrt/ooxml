@@ -2,7 +2,9 @@
 //! binding, the host replay, the benches, an application's own server): the formats in the
 //! order given, each kind the toolbox does not offer held as packages with no tools, the asset
 //! catalogue offered by the formats of the kinds named, a deck's fonts read through the
-//! embedder's [`DeckFontCache`] only where decks are offered, and the session tools.
+//! embedder's [`DeckFontCache`] only where decks are offered -- drawn with by a raster of the
+//! host's own, its picture caches within [`HostSettings::picture_cache_bytes`] and dropped with
+//! the host --, and the session tools.
 //!
 //! Must not: read an embedder's own settings' form (JSON, Python keywords): each comes typed.
 
@@ -14,6 +16,7 @@ use ooxml_session::{DocKind, Format, PackageFormat};
 use ooxml_session_sheets::SheetsFormat;
 use ooxml_session_slides::SlidesFormat;
 use ooxml_session_word::WordFormat;
+use ooxml_slides_render::SlideRaster;
 use std::sync::Arc;
 
 /// One format of the host, in the order given.
@@ -137,7 +140,8 @@ impl HostBuilder {
                         deck.assets = assets(DocKind::Pptx);
                         if let (Some((dirs, cache)), true) = (&deck_fonts, offered(DocKind::Pptx)) {
                             let fonts = cache.fonts(dirs);
-                            deck.raster = Some(fonts.raster);
+                            let raster = SlideRaster::with_fonts(fonts.raster, settings.picture_cache_bytes);
+                            deck.raster = Some(Arc::new(raster));
                             deck.folders = fonts.folders;
                         }
                         Arc::new(*deck)
@@ -208,7 +212,7 @@ mod tests {
         let every = names(&all_three(HostSettings::default()).build());
         assert!(every.iter().any(|n| n.starts_with("ppt_")));
         assert!(every.iter().any(|n| n.starts_with("word_")));
-        let cache = Arc::new(DeckFontCache::default());
+        let cache = Arc::new(DeckFontCache::new());
         let dirs = DeckFontDirs {
             own: Vec::new(),
             bundle: bundle(),
@@ -221,13 +225,20 @@ mod tests {
         assert!(offered.iter().any(|n| n.starts_with("word_")));
         assert!(!offered.iter().any(|n| n.starts_with("ppt_")));
         assert_eq!(cache.counts().misses, 0);
-        // offered: read once, then kept for the next host with the same folders
-        let _ = all_three(HostSettings::default())
+        // offered: read once, then shared by the next host with the same folders while the
+        // first holds them; each host's pictures its own
+        let first = all_three(HostSettings::default())
             .deck_fonts(dirs.clone(), &cache)
             .build();
-        let _ = all_three(HostSettings::default()).deck_fonts(dirs, &cache).build();
+        let second = all_three(HostSettings::default())
+            .deck_fonts(dirs.clone(), &cache)
+            .build();
         let counts = cache.counts();
-        assert_eq!((counts.misses, counts.hits), (1, 1));
+        assert_eq!((counts.misses, counts.hits, counts.entries), (1, 1, 1));
+        drop((first, second));
+        assert_eq!(cache.counts().entries, 0, "the fonts went with their hosts");
+        let _third = all_three(HostSettings::default()).deck_fonts(dirs, &cache).build();
+        assert_eq!(cache.counts().misses, 2);
     }
 
     #[test]

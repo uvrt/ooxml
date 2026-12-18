@@ -1,0 +1,1 @@
+- Rendering decks no longer keeps memory after the session and toolbox are closed. Decoded pictures are kept per toolbox host, within `Limits.picture_cache_bytes` (64 MiB by default). They go once the toolbox is closed and its sessions are shut down or dropped. Before, a process-wide cache kept them, and nothing cleared it. Rendered slides are unchanged. Round 70, A1.

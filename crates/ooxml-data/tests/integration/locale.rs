@@ -4,12 +4,10 @@
 //! detected. Made-up exports only.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
-mod common;
-
+use crate::common::{text_values, Scratch};
 use arrow_array::cast::AsArray;
 use arrow_array::types::{Date32Type, Float64Type, Int64Type, Time64MicrosecondType, TimestampMicrosecondType};
 use arrow_schema::{DataType, TimeUnit};
-use common::{text_values, Scratch};
 use ooxml_data::{
     CacheDir, ColumnRead, DataError, DateOrder, Delimiter, DelimiterBy, Format, Import, Imported, Limits, Origin,
     ReadAs, ReadBy, Table,
@@ -367,7 +365,7 @@ fn offsets_and_json_dates_are_read() {
 }
 
 /// What Excel for Mac made of each made-up CSV it opened (`csv_open_probe.py`).
-const OBSERVED: &str = include_str!("../../ooxml-oracle/excel/observations/csv-open-excel.json");
+const OBSERVED: &str = include_str!("../../../ooxml-oracle/excel/observations/csv-open-excel.json");
 
 fn observed() -> serde_json::Value {
     serde_json::from_str(OBSERVED).unwrap()

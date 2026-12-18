@@ -7,7 +7,11 @@
 //! its archive entry as it is inflated, one paragraph or table built at a time; lists and
 //! quotes written as their items come. The Markdown comes as chunks of bounded size
 //! ([`Chunks`]) or written to a sink ([`WordStream::write_markdown`]), with the records of
-//! the pictures and embedded objects met in any story ([`Picture`], [`Embedded`]).
+//! the pictures and embedded objects met in any story ([`Picture`], [`Embedded`]), with
+//! the heading each comes under and a picture's caption. Asked for
+//! ([`WordStream::described`]), a description of each picture or embedded object whose marker
+//! it shows, supplied by the caller in any order and framed in after the block that holds the
+//! marker, or after the marker in a table cell (the supply protocol, `supply`).
 //!
 //! What it writes:
 //! - the body; then each header and footer with content once (headers first, in the order
@@ -66,20 +70,23 @@
 //! resolved, once per style, properties and table region (a cell's band, not its row: a
 //! table's rows share it, round 67). A table read in windows gives each window's Markdown
 //! on a call of its own. What grows with the document: the records of the pictures and
-//! embedded objects met ([`Pass`]), about 350 bytes each (a [`Picture`] is 200 bytes and its
-//! strings; more where its alt text is long).
+//! embedded objects met ([`Pass`]), about 400 bytes each (a [`Picture`] is 248 bytes and its
+//! strings; more where its alt text, caption or heading is long); while a block is read,
+//! its pictures' frames and the caption runs of the containers on the way to it.
 //!
 //! Must not: write the package, read a part it does not need, or hold the main part.
 
 mod body;
 mod source;
 mod stories;
+mod supply;
 #[cfg(test)]
 mod tests;
 
 use crate::markdown::read::Reading;
 use crate::view::View;
 use body::Body;
+use ooxml_base::supply::{Ahead, Asks, Described, Piece, SupplyError};
 use ooxml_opc::{StreamError, StreamedPackage};
 use ooxml_xml::XmlError;
 use ooxml_zip::ReadAt;
@@ -87,6 +94,7 @@ use source::{Side, StreamSource};
 use std::io::Write;
 use std::sync::Arc;
 use stories::Stories;
+use supply::Queue;
 
 /// The main part's content types a Word reading reads (document, macro-enabled document,
 /// template, macro-enabled template).
@@ -125,9 +133,9 @@ pub enum WordStreamError {
 pub struct Picture {
     /// Its place among the pictures, from 1.
     pub ordinal: usize,
-    /// Where its marker (`![`) starts in the Markdown, in characters; `None` where the
-    /// Markdown shows no marker (a picture in a code block, or in a table written as HTML,
-    /// where it is an `<img>`).
+    /// Where its marker starts in the Markdown, in characters: its `![`, or its `<img` in a
+    /// table written as HTML; `None` where the Markdown shows no marker (a picture in a code
+    /// block).
     pub offset: Option<usize>,
     /// What the marker links to: the media part, or an external picture's URI (empty where
     /// the picture names none).
@@ -146,6 +154,15 @@ pub struct Picture {
     pub size_px: Option<(i64, i64)>,
     /// Whether it is outside the package (`TargetMode="External"`; never fetched).
     pub external: bool,
+    /// Its caption's text (at most 1,000 characters): the caption paragraph directly after
+    /// its paragraph, else directly before it, in the same story, table cell or text box; a
+    /// floating picture's, first, a caption paragraph in a text box anchored in its
+    /// paragraph. A caption paragraph's style is named `caption` (in any case, whatever its
+    /// id), or it holds a `SEQ` field.
+    pub caption: Option<String>,
+    /// The text of the body's last heading before it, or of its own paragraph where that
+    /// is a heading (at most 1,000 characters); `None` in the other stories.
+    pub heading: Option<String>,
 }
 
 /// An embedded object met in the body.
@@ -165,6 +182,8 @@ pub struct Embedded {
     pub source_part: String,
     /// Whether it is outside the package.
     pub external: bool,
+    /// The heading it comes under, as [`Picture::heading`].
+    pub heading: Option<String>,
 }
 
 /// What a reading held at most: the measure of its memory.
@@ -186,6 +205,12 @@ pub struct Counters {
     /// The most XML of a table held at once, in bytes (a table up to 1 MiB whole; past it, a
     /// window of its rows: about 1 MiB, or a longer run of rows a vertical merge joins).
     pub table_held: usize,
+    /// Where descriptions are asked for: the most requests outstanding at once (at most
+    /// [`Ahead::requests`]).
+    pub outstanding_peak: usize,
+    /// Where descriptions are asked for: the most Markdown held at once behind an
+    /// unanswered request, in bytes ([`Ahead::held_bytes`], passed by at most one piece).
+    pub held_peak: usize,
 }
 
 /// What a reading met, once it has ended.
@@ -268,13 +293,7 @@ impl<R: ReadAt> WordStream<R> {
     /// # Errors
     /// The main part's reader, or the start of its XML.
     pub fn markdown(&self, chunk_chars: usize) -> Result<Chunks<'_>, WordStreamError> {
-        Ok(Chunks {
-            body: self.body()?,
-            buffer: String::new(),
-            chars: 0,
-            chunk_chars: chunk_chars.max(1),
-            failed: false,
-        })
+        self.chunks(chunk_chars, Asks::default(), Ahead::default())
     }
 
     /// The body as Markdown written to `sink`, a block at a time; what the reading met.
@@ -307,12 +326,38 @@ impl<R: ReadAt> WordStream<R> {
     where
         R: 'static,
     {
+        self.chunks(chunk_chars, Asks::default(), Ahead::default())
+    }
+
+    /// As [`WordStream::markdown_owned`], asking for the descriptions of the records `asks`
+    /// names: each marker shown gives a request, right after the block that holds it
+    /// ([`Chunks::next_piece`]), answered in any order ([`Chunks::supply`]) while the reading
+    /// reads on within `ahead`. With nothing asked, no request comes and the text is
+    /// [`WordStream::markdown_owned`]'s.
+    ///
+    /// # Errors
+    /// As [`WordStream::markdown`].
+    pub fn described(&self, chunk_chars: usize, asks: Asks, ahead: Ahead) -> Result<Chunks<'static>, WordStreamError>
+    where
+        R: 'static,
+    {
+        self.chunks(chunk_chars, asks, ahead)
+    }
+
+    fn chunks<'r>(&self, chunk_chars: usize, asks: Asks, ahead: Ahead) -> Result<Chunks<'r>, WordStreamError>
+    where
+        R: 'r,
+    {
+        let mut body = self.body()?;
+        body.asks = asks;
         Ok(Chunks {
-            body: self.body()?,
+            body,
             buffer: String::new(),
             chars: 0,
             chunk_chars: chunk_chars.max(1),
             failed: false,
+            queue: Queue::new(ahead),
+            ended: false,
         })
     }
 
@@ -355,8 +400,19 @@ fn pass(body: &Body<'_>) -> Pass {
     }
 }
 
+/// What a reading yields next, its text taken in chunks.
+fn text_or(piece: Option<Result<Piece, WordStreamError>>) -> Option<Result<String, WordStreamError>> {
+    match piece? {
+        Ok(Piece::Text(text)) => Some(Ok(text)),
+        Ok(_) => None,
+        Err(error) => Some(Err(error)),
+    }
+}
+
 /// The body's Markdown in chunks of at most a given number of characters, read as they
-/// are asked for; what the reading met, once it has ended ([`Chunks::pass`]).
+/// are asked for; what the reading met, once it has ended ([`Chunks::pass`]). Asked for
+/// descriptions ([`WordStream::described`]), its pieces ([`Chunks::next_piece`]) are text and
+/// requests.
 pub struct Chunks<'a> {
     body: Body<'a>,
     buffer: String,
@@ -364,6 +420,10 @@ pub struct Chunks<'a> {
     chars: usize,
     chunk_chars: usize,
     failed: bool,
+    /// The pieces held for descriptions, and the requests in flight.
+    queue: Queue,
+    /// Whether the body is read to its end.
+    ended: bool,
 }
 
 impl std::fmt::Debug for Chunks<'_> {
@@ -378,7 +438,62 @@ impl Chunks<'_> {
     /// What the reading met so far (all of it once the chunks have ended).
     #[must_use]
     pub fn pass(&self) -> Pass {
-        pass(&self.body)
+        let mut pass = pass(&self.body);
+        pass.counters.outstanding_peak = self.queue.outstanding_peak;
+        pass.counters.held_peak = self.queue.held_peak;
+        pass
+    }
+
+    /// The next piece: a request (the description of a marker just read, to answer in any
+    /// order with [`Chunks::supply`]); a wait (a bound, or the end, is reached: nothing more
+    /// comes until that request, the oldest outstanding, is answered; it comes again until
+    /// then); or text, at most the chunk size, released in document order with the
+    /// descriptions answered framed in. `None` at the end.
+    pub fn next_piece(&mut self) -> Option<Result<Piece, WordStreamError>> {
+        if self.failed {
+            return None;
+        }
+        loop {
+            if let Some(request) = self.queue.ask() {
+                return Some(Ok(Piece::Request(request)));
+            }
+            self.chars += self.queue.release(&mut self.body, &mut self.buffer);
+            if self.chars >= self.chunk_chars {
+                return Some(Ok(Piece::Text(self.take())));
+            }
+            if self.queue.must_wait(self.ended) {
+                if !self.buffer.is_empty() {
+                    return Some(Ok(Piece::Text(self.take())));
+                }
+                return self.queue.oldest().map(|r| Ok(Piece::Wait(r)));
+            }
+            if self.ended {
+                return (!self.buffer.is_empty()).then(|| Ok(Piece::Text(self.take())));
+            }
+            match self.body.next_text() {
+                Ok(Some(text)) => {
+                    let slots = self.body.take_slots();
+                    if let Some(text) = self.queue.take(text, slots, &self.body) {
+                        self.chars += text.chars().count();
+                        self.buffer.push_str(&text);
+                    }
+                }
+                Ok(None) => self.ended = true,
+                Err(error) => {
+                    self.failed = true;
+                    return Some(Err(xml_error(self.body.part(), error)));
+                }
+            }
+        }
+    }
+
+    /// The answer to the request for the description of `kind` `ordinal`: `None` or empty
+    /// text, the marker alone; else the text, framed where it goes.
+    ///
+    /// # Errors
+    /// [`SupplyError`]: no such request is outstanding, or it was answered.
+    pub fn supply(&mut self, kind: Described, ordinal: usize, text: Option<&str>) -> Result<(), SupplyError> {
+        self.queue.answer(kind, ordinal, text)
     }
 
     /// The first `chunk_chars` characters of the buffer, taken.
@@ -397,26 +512,9 @@ impl Chunks<'_> {
 impl Iterator for Chunks<'_> {
     type Item = Result<String, WordStreamError>;
 
+    /// The next chunk of text. A reading asked for descriptions ([`WordStream::described`])
+    /// is read with [`Chunks::next_piece`]: here it ends at its first request.
     fn next(&mut self) -> Option<Self::Item> {
-        if self.failed {
-            return None;
-        }
-        while self.chars < self.chunk_chars {
-            match self.body.next_text() {
-                Ok(Some(text)) => {
-                    self.chars += text.chars().count();
-                    self.buffer.push_str(&text);
-                }
-                Ok(None) => break,
-                Err(error) => {
-                    self.failed = true;
-                    return Some(Err(xml_error(self.body.part(), error)));
-                }
-            }
-        }
-        if self.buffer.is_empty() {
-            return None;
-        }
-        Some(Ok(self.take()))
+        text_or(self.next_piece())
     }
 }

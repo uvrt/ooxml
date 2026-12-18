@@ -73,6 +73,7 @@ pub use version::PyVersion;
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyHost>()?;
     m.add_class::<PyHostSession>()?;
+    m.add_function(wrap_pyfunction!(host::memory_held, m)?)?;
     m.add("OpenRefused", m.py().get_type::<host::OpenRefused>())?;
     m.add_class::<PyVersion>()?;
     m.add_function(wrap_pyfunction!(tools::tool_specs, m)?)?;
@@ -103,6 +104,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<chunks::PyChunkDelta>()?;
     m.add_class::<convert::PyWordStream>()?;
     m.add_class::<convert::PyMarkdownChunks>()?;
+    m.add_class::<convert::PyDescriptionRequest>()?;
     m.add_class::<convert::PyPartReader>()?;
     m.add(
         "EncryptedDocumentError",

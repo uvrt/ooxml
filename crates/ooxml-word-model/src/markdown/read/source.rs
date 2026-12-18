@@ -99,6 +99,11 @@ pub trait Source: sealed::Sealed {
     /// the part it embeds. `None`: shown as other drawings are (docx-agent's reading shows
     /// no link).
     fn embedded_object(&self, part: &str, object: &Element) -> Option<(String, String)>;
+
+    /// The record of a paragraph just read (its inline items walked, its construct
+    /// classified), in reading order: a streamed reading places its pictures' captions and
+    /// headings by it. Nothing by default.
+    fn paragraph_read(&self, _record: &super::ParagraphRecord) {}
 }
 
 /// Only this crate makes sources (sealed): what a reading looks up is its own to change.

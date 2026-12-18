@@ -3,25 +3,32 @@
 //! `docx_agent.convert` is its public face): the package's source (a file by path, a file
 //! descriptor read by position, or bytes Python holds, never copied), the limits it is read
 //! within, the body's Markdown in chunks, the records of the pictures and embedded objects
-//! met, the package's pictures described, a part streamed as it is inflated; the refusals
+//! met (a picture's joined with its part's description and digest), the package's pictures
+//! described, a part streamed as it is inflated; the refusals
 //! as `EncryptedDocumentError`, `NotAWordPackageError` and `PackageLimitError`.
 //!
 //! Every call is made with the interpreter released (`py.detach`); what a handle changes
 //! (an iterator's place, the records of an ended reading) is behind a mutex, so a handle
 //! can be shared by threads of a free-threaded interpreter.
 //!
+//! Descriptions of pictures and embedded objects (round 71's supply protocol): asked for, the
+//! chunks give `DescriptionRequest`s between the text, answered with `supply` in any order;
+//! Python makes the answers (docx-agent's `picture_text`, `embedded_text`).
+//!
 //! Must not: read the package (`ooxml_word_model::markdown::stream` and `ooxml_opc` do),
 //! call back into Python, or bound the package's size beyond the limits it is given.
 
+use ooxml_base::supply::{Ahead, Asks, Described, Piece, Request};
 use ooxml_base::Limits;
 use ooxml_opc::{Media, StreamError, StreamedPackage};
 use ooxml_word_model::markdown::stream::{Chunks, Embedded, Pass, Picture, WordStream, WordStreamError};
 use ooxml_xml::XmlError;
 use ooxml_zip::{InMemory, OwnedEntryReader, ReadAt};
-use pyo3::exceptions::{PyKeyError, PyOSError, PyValueError};
+use pyo3::exceptions::{PyKeyError, PyOSError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::pybacked::PyBackedBytes;
 use pyo3::types::{PyBytes, PyDict, PyList};
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, Read};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -225,7 +232,12 @@ impl PyWordStream {
     }
 }
 
-fn picture<'py>(py: Python<'py>, p: &Picture) -> PyResult<Bound<'py, PyDict>> {
+/// A digest as lower-case hex.
+fn hex(digest: &[u8; 32]) -> String {
+    digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn picture<'py>(py: Python<'py>, p: &Picture, part: Option<&Media>) -> PyResult<Bound<'py, PyDict>> {
     let d = PyDict::new(py);
     d.set_item("ordinal", p.ordinal)?;
     d.set_item("offset", p.offset)?;
@@ -237,10 +249,16 @@ fn picture<'py>(py: Python<'py>, p: &Picture) -> PyResult<Bound<'py, PyDict>> {
     d.set_item("size_emu", p.size_emu)?;
     d.set_item("size_px", p.size_px)?;
     d.set_item("external", p.external)?;
+    d.set_item("sha256", part.and_then(|m| m.sha256.as_ref()).map(hex))?;
+    d.set_item("pixels", part.and_then(|m| m.pixels))?;
+    d.set_item("format", part.and_then(|m| m.format).map(|f| f.name()))?;
+    d.set_item("content_type", part.and_then(|m| m.content_type.as_deref()))?;
+    d.set_item("caption", &p.caption)?;
+    d.set_item("heading", &p.heading)?;
     Ok(d)
 }
 
-fn embedded<'py>(py: Python<'py>, e: &Embedded) -> PyResult<Bound<'py, PyDict>> {
+fn embedded<'py>(py: Python<'py>, e: &Embedded, sha256: Option<&[u8; 32]>) -> PyResult<Bound<'py, PyDict>> {
     let d = PyDict::new(py);
     d.set_item("ordinal", e.ordinal)?;
     d.set_item("offset", e.offset)?;
@@ -249,6 +267,8 @@ fn embedded<'py>(py: Python<'py>, e: &Embedded) -> PyResult<Bound<'py, PyDict>> 
     d.set_item("rel_id", &e.rel_id)?;
     d.set_item("source_part", &e.source_part)?;
     d.set_item("external", e.external)?;
+    d.set_item("sha256", sha256.map(hex))?;
+    d.set_item("heading", &e.heading)?;
     Ok(d)
 }
 
@@ -261,6 +281,7 @@ fn media<'py>(py: Python<'py>, m: &Media) -> PyResult<Bound<'py, PyDict>> {
     d.set_item("size", m.size)?;
     d.set_item("pixels", m.pixels)?;
     d.set_item("format", m.format.map(|f| f.name()))?;
+    d.set_item("sha256", m.sha256.as_ref().map(hex))?;
     d.set_item("external", false)?;
     Ok(d)
 }
@@ -325,10 +346,29 @@ impl PyWordStream {
         self.stream.package().part_names().to_vec()
     }
 
-    /// The body's Markdown in chunks of at most `chunk_chars` characters (at least 1).
-    fn markdown(&self, py: Python<'_>, chunk_chars: usize) -> PyResult<PyMarkdownChunks> {
+    /// The body's Markdown in chunks of at most `chunk_chars` characters (at least 1); with
+    /// `pictures` or `embedded`, a `DescriptionRequest` for each of their markers shown,
+    /// at most `ahead` outstanding and `max_held_bytes` of text held behind the oldest.
+    #[pyo3(signature = (chunk_chars, pictures=false, embedded=false, ahead=64, max_held_bytes=8 << 20))]
+    fn markdown(
+        &self,
+        py: Python<'_>,
+        chunk_chars: usize,
+        pictures: bool,
+        embedded: bool,
+        ahead: usize,
+        max_held_bytes: usize,
+    ) -> PyResult<PyMarkdownChunks> {
+        if ahead < 1 {
+            return Err(PyValueError::new_err(format!("ahead must be at least 1, not {ahead}")));
+        }
+        let asks = Asks { pictures, embedded };
+        let ahead = Ahead {
+            requests: ahead,
+            held_bytes: max_held_bytes,
+        };
         let chunks = py
-            .detach(|| self.stream.markdown_owned(chunk_chars))
+            .detach(|| self.stream.described(chunk_chars, asks, ahead))
             .map_err(|e| word_error(py, &e))?;
         Ok(PyMarkdownChunks {
             chunks: Mutex::new(Some(chunks)),
@@ -336,24 +376,51 @@ impl PyWordStream {
         })
     }
 
-    /// The pictures met in the body, in the order of their markers, as dicts.
-    fn pictures<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyList>> {
+    /// The pictures met in the body, in the order of their markers, as dicts: each joined
+    /// with its part's description (pixels, format, content type) and, with `hash`, its
+    /// SHA-256 digest (the parts hashed in archive order on the first call, kept after).
+    #[pyo3(signature = (hash=true))]
+    fn pictures<'py>(&self, py: Python<'py>, hash: bool) -> PyResult<Bound<'py, PyList>> {
         let pass = self.pass(py)?;
+        let package = self.stream.package();
+        let parts = pass.pictures.iter().filter(|p| !p.external).map(|p| p.target.as_str());
+        let described = py
+            .detach(|| package.describe(parts, hash))
+            .map_err(|e| stream_error(py, &e))?;
+        let by_part: HashMap<&str, &Media> = described.iter().map(|m| (m.part.as_str(), m)).collect();
         let items = pass
             .pictures
             .iter()
-            .map(|p| picture(py, p))
+            .map(|p| picture(py, p, by_part.get(p.target.as_str()).copied().filter(|_| !p.external)))
             .collect::<PyResult<Vec<_>>>()?;
         PyList::new(py, items)
     }
 
-    /// The embedded objects met in the body, in the order of their markers, as dicts.
-    fn embedded<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyList>> {
+    /// The embedded objects met in the body, in the order of their markers, as dicts; with
+    /// `hash`, each embedded part's SHA-256 digest (kept after the first call).
+    #[pyo3(signature = (hash=true))]
+    fn embedded<'py>(&self, py: Python<'py>, hash: bool) -> PyResult<Bound<'py, PyList>> {
         let pass = self.pass(py)?;
+        let package = self.stream.package();
+        let digests = py
+            .detach(|| {
+                pass.embedded
+                    .iter()
+                    .map(|e| {
+                        if hash && !e.external {
+                            package.digest(&e.target)
+                        } else {
+                            Ok(None)
+                        }
+                    })
+                    .collect::<Result<Vec<_>, StreamError>>()
+            })
+            .map_err(|e| stream_error(py, &e))?;
         let items = pass
             .embedded
             .iter()
-            .map(|e| embedded(py, e))
+            .zip(&digests)
+            .map(|(e, digest)| embedded(py, e, digest.as_ref()))
             .collect::<PyResult<Vec<_>>>()?;
         PyList::new(py, items)
     }
@@ -369,15 +436,19 @@ impl PyWordStream {
         d.set_item("code_held", counters.code_held)?;
         d.set_item("paragraphs", counters.paragraphs)?;
         d.set_item("pictures", counters.pictures)?;
+        d.set_item("outstanding_peak", counters.outstanding_peak)?;
+        d.set_item("held_peak", counters.held_peak)?;
         Ok(Some(d))
     }
 
     /// The package's pictures (parts declared `image/...`) described without decoding them,
-    /// in archive order, then the main part's external pictures (by URI, never fetched).
-    fn media<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyList>> {
+    /// in archive order, with `hash` each with its SHA-256 digest (kept after the first
+    /// call); then the main part's external pictures (by URI, never fetched).
+    #[pyo3(signature = (hash=true))]
+    fn media<'py>(&self, py: Python<'py>, hash: bool) -> PyResult<Bound<'py, PyList>> {
         let package = self.stream.package();
         let main = self.stream.main_part();
-        let read = py.detach(|| Ok::<_, StreamError>((package.media_parts()?, package.image_links(main)?)));
+        let read = py.detach(|| Ok::<_, StreamError>((package.media_parts(hash)?, package.image_links(main)?)));
         let (parts, links) = read.map_err(|e| stream_error(py, &e))?;
         let mut items = parts.iter().map(|m| media(py, m)).collect::<PyResult<Vec<_>>>()?;
         for link in links.iter().filter(|l| l.external) {
@@ -389,6 +460,7 @@ impl PyWordStream {
             d.set_item("size", py.None())?;
             d.set_item("pixels", py.None())?;
             d.set_item("format", py.None())?;
+            d.set_item("sha256", py.None())?;
             d.set_item("external", true)?;
             items.push(d);
         }
@@ -407,8 +479,47 @@ impl PyWordStream {
     }
 }
 
-/// The body's Markdown, a chunk at a time (`ooxml_core.MarkdownChunks`); at its end the
-/// reading's records are kept by its stream.
+/// A description asked for (`ooxml_core.DescriptionRequest`): the marker of picture or
+/// embedded object `ordinal` was read; `waiting`, the reading waits for its answer.
+#[pyclass(frozen, name = "DescriptionRequest", module = "ooxml_core", get_all)]
+pub struct PyDescriptionRequest {
+    /// `picture` or `embedded`.
+    kind: &'static str,
+    /// Its ordinal among the records of its kind, from 1.
+    ordinal: usize,
+    /// `block` (written after the block holding the marker) or `cell` (inline in a table
+    /// cell).
+    context: &'static str,
+    /// Whether the reading waits on it: nothing more comes until it is answered.
+    waiting: bool,
+}
+
+#[pymethods]
+impl PyDescriptionRequest {
+    fn __repr__(&self) -> String {
+        format!(
+            "DescriptionRequest(kind={:?}, ordinal={}, context={:?}, waiting={})",
+            self.kind,
+            self.ordinal,
+            self.context,
+            if self.waiting { "True" } else { "False" }
+        )
+    }
+}
+
+fn request(r: Request, waiting: bool) -> PyDescriptionRequest {
+    PyDescriptionRequest {
+        kind: r.kind.name(),
+        ordinal: r.ordinal,
+        context: r.context.name(),
+        waiting,
+    }
+}
+
+/// The body's Markdown, a chunk at a time (`ooxml_core.MarkdownChunks`), with the requests
+/// for the descriptions asked for between; at its end the reading's records are kept by its
+/// stream. Threads may share it: each chunk is handed out once. Re-entry is refused by its
+/// reader (docx-agent's generator).
 #[pyclass(frozen, name = "MarkdownChunks", module = "ooxml_core")]
 pub struct PyMarkdownChunks {
     chunks: Mutex<Option<Chunks<'static>>>,
@@ -421,25 +532,66 @@ impl PyMarkdownChunks {
         slf
     }
 
-    fn __next__(&self, py: Python<'_>) -> PyResult<Option<String>> {
+    fn __next__<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyAny>>> {
         let next = py.detach(|| {
             let mut held = lock(&self.chunks);
             let chunks = held.as_mut()?;
-            let next = chunks.next();
+            let next = chunks.next_piece();
             if next.is_none() {
                 *lock(&self.pass) = Some(chunks.pass());
+                *held = None;
+            }
+            if matches!(next, Some(Err(_))) {
                 *held = None;
             }
             next
         });
         match next {
             None => Ok(None),
-            Some(Ok(text)) => Ok(Some(text)),
-            Some(Err(error)) => {
-                *lock(&self.chunks) = None;
-                Err(word_error(py, &error))
-            }
+            Some(Ok(Piece::Text(text))) => Ok(Some(text.into_pyobject(py)?.into_any())),
+            Some(Ok(Piece::Request(r))) => Ok(Some(Bound::new(py, request(r, false))?.into_any())),
+            Some(Ok(Piece::Wait(r))) => Ok(Some(Bound::new(py, request(r, true))?.into_any())),
+            Some(Err(error)) => Err(word_error(py, &error)),
         }
+    }
+
+    /// The answer to the request for `kind` (`picture` or `embedded`) `ordinal`: a str
+    /// (Markdown, framed where it goes) or None (the marker alone); requests are answered in
+    /// any order, each once.
+    fn supply(&self, py: Python<'_>, kind: &str, ordinal: usize, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        let kind = match kind {
+            "picture" => Described::Picture,
+            "embedded" => Described::Embedded,
+            _ => {
+                return Err(PyValueError::new_err(format!(
+                    "kind must be 'picture' or 'embedded', not {kind:?}"
+                )))
+            }
+        };
+        let text: Option<String> = if value.is_none() {
+            None
+        } else {
+            Some(value.extract().map_err(|_| {
+                let given = value
+                    .get_type()
+                    .name()
+                    .map_or_else(|_| "?".to_owned(), |n| n.to_string());
+                PyTypeError::new_err(format!(
+                    "the description of {} {ordinal} must be a str or None, not {given}",
+                    kind.name()
+                ))
+            })?)
+        };
+        let answered = py.detach(|| -> PyResult<_> {
+            let mut held = lock(&self.chunks);
+            let Some(chunks) = held.as_mut() else {
+                return Err(PyValueError::new_err(
+                    "the Markdown chunks have ended: nothing is asked for",
+                ));
+            };
+            Ok(chunks.supply(kind, ordinal, text.as_deref()))
+        })?;
+        answered.map_err(|e| PyValueError::new_err(e.to_string()))
     }
 }
 

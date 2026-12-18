@@ -33,18 +33,87 @@ A text file object is refused (`TypeError`): open the file with mode `"rb"`.
 
 - `markdown(chunk_chars=65536)`: the body as an iterator of strings of at most
   `chunk_chars` characters, read as they are asked for. Joined, the chunks are the same
-  text whatever their size.
+  text whatever their size. Descriptions of pictures and embedded objects can be written
+  in (`picture_text`, `embedded_text`; see below).
 - `write_markdown(sink, chunk_chars=65536)`: the same, written to `sink` (text to a text
   sink, UTF-8 to a binary one); returns the characters written.
 - `pictures()`, `embedded()`: the pictures and embedded objects met in the body, in the
-  order of their markers, each with `offset`, where its marker starts in the Markdown (in
-  characters). Those of the last `markdown()` read to its end; asked before, the body is
-  read once for them, its Markdown discarded.
+  order of their markers. Each has an `offset`: where its marker starts in the Markdown, in
+  characters (`![`, or `<img` for a picture in a table written as HTML; `None` only in a
+  code block). These are the records of the last `markdown()` read to its end; asked for
+  before one, the body is read once for them and its Markdown discarded. Each record also
+  has:
+  - `heading`: the text of the body heading it comes under (`None` before the first
+    heading and in headers, footers and notes);
+  - `sha256`: the SHA-256 digest of its part's bytes, as hex. The same picture gives the
+    same key in any document, so it can serve as a cache key.
+
+  A picture also has:
+  - `caption`: the text of the caption paragraph directly after its paragraph, else
+    directly before it, in the same story or table cell. A caption paragraph has the
+    Caption style (under any style id) or holds a `SEQ` field. For a floating picture, a
+    caption in a text box anchored in its paragraph counts first.
+  - `pixels`, `format` and `content_type` of its part.
 - `media()`: the package's pictures (parts declared `image/...`): part, content type,
-  compressed and uncompressed size, format and pixel size read from the file's header,
-  nothing decoded; then the main part's external pictures (by URI, never fetched).
+  compressed and uncompressed size, format and pixel size read from the file's header
+  (nothing decoded), and `sha256`. Then come the main part's external pictures (by URI,
+  never fetched).
+- `pictures()`, `embedded()` and `media()` hash each part they name once, on the first
+  call, and keep the digest for later calls. `hash=False` skips the digests: nothing more
+  is read, and `sha256` is `None`.
 - `open_part(name)`: a binary file object reading a part as it is inflated (its checksum
   checked at its end); `part_names()` lists the parts.
+
+### Descriptions of pictures and embedded objects
+
+`markdown()` and `write_markdown()` take `picture_text` and `embedded_text`: a text for
+each picture or embedded object whose marker the Markdown shows (a picture in a code block
+has none and is never asked for), written into the Markdown. Each is one of:
+
+- a mapping of ordinals (the records' `ordinal`) to text or `None`;
+- a callable given the ordinal, returning text, `None`, or a future of either (anything with
+  `result()`, such as `executor.submit(...)`'s).
+
+`None` or empty text writes the marker alone; anything else but a `str` is a `TypeError`
+naming the ordinal. Without either argument the Markdown is exactly what it is without them.
+
+Where the text goes:
+
+- after the block that holds the marker, as a block of its own (a blank line, then the
+  text line for line, as Markdown): indented into a list item, quoted (`> `) in a quote,
+  indented in a footnote. A picture in a list written whole (a header's or a text box's
+  list) is described after the list;
+- in a table cell, right after the marker: one space, then the text's lines joined by
+  `<br>`, `|` escaped as `\|` in a GFM table, the text HTML-escaped in a table written as
+  HTML.
+
+The records' offsets are those of the Markdown written, descriptions included.
+
+The callable is called on the thread reading the chunks, the moment its marker is read.
+The reading goes on while answers are outstanding, and the text is given out in document
+order as the answers come. It waits on the oldest outstanding answer only when a bound is
+reached, or at the end:
+
+- `ahead` (default 64): the most answers outstanding at once;
+- `max_held_bytes` (default 8 MiB): the most Markdown held behind the oldest outstanding
+  answer (a block read whole, such as a table up to 1 MiB, may pass it by its own size).
+
+So a caller that sends the pictures to a model decides the parallelism itself:
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+
+with ThreadPoolExecutor(8) as pool, open_docx("report.docx") as doc:
+    def describe(ordinal):
+        return pool.submit(vision_model_describe, doc, ordinal)   # a future
+    for chunk in doc.markdown(picture_text=describe, ahead=32):
+        out.write(chunk)
+```
+
+An exception raised by the callable or by a future's `result()` ends the reading: the
+chunks already given stay valid, and the futures still outstanding are left as they are
+(not cancelled). The chunks are read from one place at a time: calling the same iterator
+from inside the callable is refused (`ValueError`).
 
 The Markdown is the final view (all tracked changes accepted), with standard Markdown
 escaping. A picture is a Markdown image to its media part,

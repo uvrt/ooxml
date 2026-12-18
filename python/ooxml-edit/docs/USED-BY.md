@@ -16,6 +16,7 @@ adds it here and to the test.
 Each line is a module, then which siblings import what from it.
 
 - `ooxml_edit.chunks` -- docx-agent: `chunk_file`, `file_changes`
+- `ooxml_edit.convert` -- docx-agent: `Embedded`, `Media`, `Picture`
 - `ooxml_edit.streams` -- docx-agent: `EncryptedDocumentError`, `NotAWordPackageError`, `PackageLimitError`, `WordStream`
 - `ooxml_edit.errors` -- docx-agent, xlsx-agent: `ArgumentError`; docx-agent: `UnitError`
 - `ooxml_edit.tools` -- docx-agent, pptx-agent, xlsx-agent: `DocumentFormat`, `ToolError`, `ToolGroup`, `Toolbox`, `shared`; docx-agent, pptx-agent: `REVIEW`; docx-agent, xlsx-agent: `CORE`, `Dataset`, `DatasetEntry`; pptx-agent, xlsx-agent: `offered_by`; docx-agent: `ACCEPT`, `FolderCatalogue`, `LimitError`, `Limits`, `ROLES`, `Result`, `StateRefused`, `SubprocessPool`, `Tool`, `adapters`, `hosted`, `strict_problems`, `string`, `tool`; xlsx-agent: `prompts`

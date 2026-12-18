@@ -1,0 +1,163 @@
+//! Owns: the supply protocol's values (round 71): a format's Markdown reading, asked to
+//! describe its pictures or embedded objects, gives either a piece of text or a request for
+//! one marker's description ([`Piece`], [`Request`]); its caller answers the requests in any
+//! order, the reading reads ahead within its bounds ([`Ahead`]) and writes each answer
+//! framed where it belongs, the text released in document order. The reading never calls
+//! its caller: a request is a value it yields, so nothing is held while an answer is made.
+//!
+//! Every format's reading shares these; how a description is written into Markdown (framed,
+//! escaped) is ooxml-markdown's `supply`.
+//!
+//! Must not: frame or escape text, or know any format.
+
+/// What a description describes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Described {
+    /// A picture (its marker a Markdown image, or an `<img>` in an HTML table).
+    Picture,
+    /// An embedded object (its marker a link `[Embedded object: ...](...)`).
+    Embedded,
+}
+
+impl Described {
+    /// Its name: `picture` or `embedded`.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Described::Picture => "picture",
+            Described::Embedded => "embedded",
+        }
+    }
+}
+
+/// Where a description goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Context {
+    /// As a block of its own after the block that holds the marker (indented inside a list
+    /// item or a quote): its text written as Markdown, line for line.
+    Block,
+    /// Inline right after the marker, in a table cell: its lines joined, escaped for the
+    /// cell.
+    Cell,
+}
+
+impl Context {
+    /// Its name: `block` or `cell`.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Context::Block => "block",
+            Context::Cell => "cell",
+        }
+    }
+}
+
+/// A reading's request for one marker's description: answered once, before the reading goes
+/// on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Request {
+    /// What the marker shows.
+    pub kind: Described,
+    /// Its place among the reading's records of its kind, from 1.
+    pub ordinal: usize,
+    /// Where the description goes.
+    pub context: Context,
+}
+
+/// What a reading asked to describe gives next.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Piece {
+    /// Markdown text.
+    Text(String),
+    /// A description asked for: answer it in any order ([`Request`]); the reading reads on
+    /// while answers are outstanding, up to its bounds ([`Ahead`]).
+    Request(Request),
+    /// The reading has reached a bound (or its end) and waits for the answer to this
+    /// request, the oldest outstanding one: nothing more comes until it is answered.
+    Wait(Request),
+}
+
+/// How far a reading reads ahead of the answers it waits for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ahead {
+    /// The most requests outstanding (asked, not yet answered) at once; at least 1.
+    pub requests: usize,
+    /// The most Markdown held, in bytes, behind the oldest outstanding request: once it is
+    /// reached, no more is read (a block read whole may pass it by its own size).
+    pub held_bytes: usize,
+}
+
+impl Default for Ahead {
+    /// 64 requests and 8 MiB.
+    fn default() -> Ahead {
+        Ahead {
+            requests: 64,
+            held_bytes: 8 << 20,
+        }
+    }
+}
+
+/// Why an answer is refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum SupplyError {
+    /// No request for this record is outstanding: it was never asked for (yet), or has no
+    /// marker.
+    #[error("no description of {} {ordinal} is asked for: answer only the requests the reading gives", .kind.name())]
+    NotAsked {
+        /// What the answer names.
+        kind: Described,
+        /// Its ordinal.
+        ordinal: usize,
+    },
+    /// The request was answered before.
+    #[error("the description of {} {ordinal} was already supplied: each request is answered once", .kind.name())]
+    Answered {
+        /// What the answer names.
+        kind: Described,
+        /// Its ordinal.
+        ordinal: usize,
+    },
+}
+
+/// Which records a reading asks descriptions for: none by default, when it yields no
+/// request at all.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Asks {
+    /// The pictures.
+    pub pictures: bool,
+    /// The embedded objects.
+    pub embedded: bool,
+}
+
+impl Asks {
+    /// Whether it asks for `kind`.
+    #[must_use]
+    pub fn asks(self, kind: Described) -> bool {
+        match kind {
+            Described::Picture => self.pictures,
+            Described::Embedded => self.embedded,
+        }
+    }
+
+    /// Whether it asks for anything.
+    #[must_use]
+    pub fn any(self) -> bool {
+        self.pictures || self.embedded
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn asks_by_kind() {
+        let asks = Asks {
+            pictures: true,
+            embedded: false,
+        };
+        assert!(asks.asks(Described::Picture) && !asks.asks(Described::Embedded) && asks.any());
+        assert!(!Asks::default().any());
+        assert_eq!((Described::Embedded.name(), Context::Cell.name()), ("embedded", "cell"));
+    }
+}

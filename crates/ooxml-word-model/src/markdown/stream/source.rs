@@ -3,7 +3,8 @@
 //! stories read whole ([`Stories`]: headers, footers, notes), the block being read and the
 //! part it is in (with that part's relationships); a table's rows and its cells' table-style
 //! regions, from the table being read; the notes' numbers, given as they are first
-//! referenced; the pictures and embedded objects met, as records.
+//! referenced; the pictures and embedded objects met, as records, with the heading they
+//! come under and a picture's caption ([`Captions`]).
 //!
 //! Must not: read the main part's blocks (the body streamer does).
 
@@ -16,7 +17,8 @@ use crate::docx::numbering::{membership_in, ListMembers, Lists, Membership};
 use crate::docx::tables::{cell_conditions, own_rows, row_cells};
 use crate::docx::StyleIndex;
 use crate::ids::{TableId, W, WP};
-use crate::markdown::read::{Placed, Source};
+use crate::markdown::read::{Kind, ParagraphRecord, Placed, Source};
+use crate::markdown::stylemap::{Construct, StyleMap};
 use ooxml_opc::{Relationships, StreamedPackage};
 use ooxml_xml::{Element, Tree};
 use ooxml_zip::ReadAt;
@@ -41,6 +43,8 @@ pub(crate) struct Side {
     members: ListMembers,
     /// The main part's relationships.
     pub(crate) rels: Relationships,
+    /// The style map's read half: a caption paragraph's style by its name.
+    map: StyleMap,
 }
 
 impl std::fmt::Debug for Side {
@@ -83,6 +87,7 @@ impl Side {
             styles: index,
             members,
             rels,
+            map: StyleMap::default(),
         })
     }
 }
@@ -109,6 +114,83 @@ pub(crate) struct StreamSource {
     numbers: RefCell<Numbers>,
     /// The pictures and embedded objects met so far, in reading order.
     found: RefCell<(Vec<Picture>, Vec<Embedded>)>,
+    /// Where the records met get their heading and captions.
+    captions: RefCell<Captions>,
+}
+
+/// The most characters of a heading or caption a record keeps.
+const LABEL_CHARS: usize = 1000;
+
+/// A container of paragraphs captions are looked for in: a part and the place of its
+/// innermost table cell or text box (the story's, else).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Container {
+    part: String,
+    path: Box<[u32]>,
+    /// A text box's content: the place of the paragraph it is anchored in.
+    anchor: Option<Box<[u32]>>,
+}
+
+impl Container {
+    /// Whether `other` lies within this container (and is not it).
+    fn holds(&self, other: &Container) -> bool {
+        self.part == other.part && other.path.len() > self.path.len() && other.path.starts_with(&self.path)
+    }
+}
+
+/// A container's paragraphs as read so far: the caption directly before the next one, and
+/// the pictures of the last one waiting for the paragraph after it.
+#[derive(Debug)]
+struct Run {
+    container: Container,
+    /// The last paragraph's text, where it is a caption.
+    before: Option<String>,
+    /// The pictures of the last paragraph (by their places among the pictures) and the
+    /// caption directly before it.
+    open: Option<(std::ops::Range<usize>, Option<String>)>,
+}
+
+/// Where the records met get their heading and captions, as paragraphs are read
+/// ([`Source::paragraph_read`]).
+///
+/// - Heading: the text of the body's last heading read, for every record met in the body
+///   after it (a heading's own pictures included); none in the other stories.
+/// - Caption: a caption paragraph (its style's name is the style map's `caption`, or it
+///   holds a `SEQ` field) directly after the picture's paragraph, in the same container
+///   (story, table cell or text box), else one directly before it; for a floating picture,
+///   a caption paragraph in a text box anchored in its paragraph, first.
+///
+/// Memory: the containers open on the way to the paragraph read (a story, its cells and
+/// text boxes), and the frames of the block's pictures.
+#[derive(Debug, Default)]
+pub(crate) struct Captions {
+    heading: Option<String>,
+    /// The pictures and embedded objects given their heading so far.
+    assigned: (usize, usize),
+    runs: Vec<Run>,
+    /// The block's pictures: their places among the pictures, frames' places, whether
+    /// floating.
+    frames: Vec<(usize, Box<[u32]>, bool)>,
+}
+
+impl Captions {
+    /// `pictures` get `caption` where they have none.
+    fn fill(pictures: &mut [Picture], range: std::ops::Range<usize>, caption: Option<&String>) {
+        let Some(caption) = caption else { return };
+        for picture in pictures.get_mut(range).unwrap_or_default() {
+            if picture.caption.is_none() {
+                picture.caption = Some(caption.clone());
+            }
+        }
+    }
+
+    /// A run ends (or is cut by a block between): its open pictures take the caption before.
+    fn close(run: &mut Run, pictures: &mut [Picture]) {
+        if let Some((range, before)) = run.open.take() {
+            Captions::fill(pictures, range, before.as_ref());
+        }
+        run.before = None;
+    }
 }
 
 /// The notes' numbers: by `(fn|en, w:id)`, and the notes in their order.
@@ -162,6 +244,7 @@ impl StreamSource {
             tables: RefCell::new(HashMap::new()),
             numbers: RefCell::new(Numbers::default()),
             found: RefCell::new((Vec::new(), Vec::new())),
+            captions: RefCell::new(Captions::default()),
         }
     }
 
@@ -177,6 +260,46 @@ impl StreamSource {
         self.current = current;
         self.window = window;
         self.tables.get_mut().clear();
+        self.captions.get_mut().frames.clear();
+    }
+
+    /// A story ends: its pictures waiting for a caption after them take the one before.
+    pub(crate) fn end_story(&mut self) {
+        let captions = self.captions.get_mut();
+        let pictures = &mut self.found.get_mut().0;
+        for mut run in captions.runs.drain(..) {
+            Captions::close(&mut run, pictures);
+        }
+    }
+
+    /// The container of the paragraph at `path` of `part`, within the block being read.
+    fn container(&self, part: &str, path: &[u32]) -> Option<Container> {
+        let top = self.current.iter().find(|p| path.starts_with(&p.path))?;
+        let mut node = Arc::clone(&top.element);
+        // the body's paragraphs are one container whatever block holds them; another
+        // story's block is its root (a header's) or a note
+        let mut at: (usize, Option<Box<[u32]>>) = (if part == self.side.main { 0 } else { top.path.len() }, None);
+        let mut paragraph = None;
+        let rest = path.get(top.path.len()..).unwrap_or_default();
+        for (n, k) in rest.iter().enumerate() {
+            let depth = top.path.len() + n;
+            if node.name().is(Some(W), "p") {
+                paragraph = Some(depth);
+            }
+            let next = node.children().get(*k as usize)?.as_element()?.clone();
+            node = next;
+            if node.name().is(Some(W), "tc") {
+                at = (depth + 1, None);
+            } else if node.name().is(Some(W), "txbxContent") {
+                let anchor = paragraph.and_then(|d| path.get(..d)).map(Box::from);
+                at = (depth + 1, anchor);
+            }
+        }
+        Some(Container {
+            part: part.to_owned(),
+            path: path.get(..at.0).unwrap_or_default().into(),
+            anchor: at.1,
+        })
     }
 
     /// The side parts.
@@ -215,6 +338,17 @@ impl StreamSource {
     /// The pictures' and embedded objects' records, to set their places in the Markdown.
     pub(crate) fn found_mut(&mut self) -> &mut (Vec<Picture>, Vec<Embedded>) {
         self.found.get_mut()
+    }
+
+    /// Whether the paragraph `record` is a caption: its style's name is the style map's
+    /// `caption` (localised style ids included), or it holds a `SEQ` field.
+    fn is_caption(&self, record: &ParagraphRecord) -> bool {
+        self.side.map.paragraph_rule(record.style_name.as_deref()) == Some(Construct::Caption)
+            || record
+                .detail
+                .fields
+                .iter()
+                .any(|(instruction, _)| is_sequence(instruction))
     }
 
     /// The element at `path` of the part being read, within the block being read; with
@@ -312,6 +446,19 @@ fn descendant<'e>(node: &'e Element, namespace: &str, local: &str) -> Option<&'e
         }
     }
     None
+}
+
+/// `text` trimmed, at most [`LABEL_CHARS`] characters.
+fn capped(text: &str) -> String {
+    text.trim().chars().take(LABEL_CHARS).collect()
+}
+
+/// Whether `instruction` is a `SEQ` field's.
+fn is_sequence(instruction: &str) -> bool {
+    instruction
+        .split_whitespace()
+        .next()
+        .is_some_and(|w| w.eq_ignore_ascii_case("SEQ"))
 }
 
 fn emu(value: Option<&str>) -> Option<i64> {
@@ -453,6 +600,10 @@ impl Source for StreamSource {
         let target = found.as_ref().map(|f| f.0.clone()).unwrap_or_default();
         let mut found_all = self.found.borrow_mut();
         let ordinal = found_all.0.len() + 1;
+        self.captions
+            .borrow_mut()
+            .frames
+            .push((ordinal - 1, path.into(), frame.name().is(Some(WP), "anchor")));
         found_all.0.push(Picture {
             ordinal,
             offset: None,
@@ -464,6 +615,8 @@ impl Source for StreamSource {
             size_emu: size,
             size_px: size.map(|(cx, cy)| ((cx + EMU_PER_PX / 2) / EMU_PER_PX, (cy + EMU_PER_PX / 2) / EMU_PER_PX)),
             external: found.is_some_and(|f| f.1),
+            caption: None,
+            heading: None,
         });
         Some(target)
     }
@@ -514,7 +667,85 @@ impl Source for StreamSource {
             rel_id,
             source_part: part.to_owned(),
             external: found.is_some_and(|f| f.1),
+            heading: None,
         });
         Some((prog_id, target))
+    }
+
+    /// The records met in the paragraph just read get the heading they come under; its
+    /// pictures wait for the paragraph after it, and the pictures before it or the floating
+    /// pictures its text box is anchored beside take it where it is a caption.
+    fn paragraph_read(&self, record: &ParagraphRecord) {
+        let mut captions = self.captions.borrow_mut();
+        let mut found = self.found.borrow_mut();
+        let (pictures, embedded) = &mut *found;
+        let body = record.part == self.side.main;
+        if body && record.kind == Kind::Heading {
+            captions.heading = Some(capped(&record.text));
+        }
+        let heading = captions.heading.clone().filter(|_| body);
+        let (seen_pictures, seen_embedded) = captions.assigned;
+        for picture in pictures.get_mut(seen_pictures..).unwrap_or_default() {
+            picture.heading.clone_from(&heading);
+        }
+        for object in embedded.get_mut(seen_embedded..).unwrap_or_default() {
+            object.heading.clone_from(&heading);
+        }
+        captions.assigned = (pictures.len(), embedded.len());
+        let Some(container) = record
+            .elements
+            .last()
+            .and_then(|p| self.container(&record.part, &p.path))
+        else {
+            return;
+        };
+        let caption = self
+            .is_caption(record)
+            .then(|| capped(&record.text))
+            .filter(|t| !t.is_empty());
+        // runs this paragraph is not in have ended; those holding it are cut by the table
+        // it is in (a text box is in a paragraph, not between two)
+        let mut k = 0;
+        while let Some(run) = captions.runs.get_mut(k) {
+            if run.container == container {
+                k += 1;
+            } else if run.container.holds(&container) {
+                if container.anchor.is_none() {
+                    Captions::close(run, pictures);
+                }
+                k += 1;
+            } else {
+                let mut run = captions.runs.remove(k);
+                Captions::close(&mut run, pictures);
+            }
+        }
+        if let (Some(anchor), Some(text)) = (&container.anchor, &caption) {
+            for (index, frame, floating) in &captions.frames {
+                if *floating && frame.starts_with(anchor) {
+                    if let Some(picture) = pictures.get_mut(*index) {
+                        picture.caption = Some(text.clone());
+                    }
+                }
+            }
+        }
+        let run = match captions.runs.iter().position(|r| r.container == container) {
+            Some(at) => captions.runs.get_mut(at),
+            None => {
+                captions.runs.push(Run {
+                    container,
+                    before: None,
+                    open: None,
+                });
+                captions.runs.last_mut()
+            }
+        };
+        let Some(run) = run else { return };
+        if let Some((range, before)) = run.open.take() {
+            Captions::fill(pictures, range, caption.as_ref().or(before.as_ref()));
+        }
+        let before = std::mem::replace(&mut run.before, caption);
+        if seen_pictures < pictures.len() {
+            run.open = Some((seen_pictures..pictures.len(), before));
+        }
     }
 }

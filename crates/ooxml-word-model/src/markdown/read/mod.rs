@@ -454,6 +454,7 @@ impl<S: Source> Reading<S> {
             }
         }
         record.elements = elements;
+        self.source.paragraph_read(&record);
         record
     }
 

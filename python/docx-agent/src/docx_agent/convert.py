@@ -18,6 +18,8 @@ Any other file object (``io.BytesIO``, a stream) is read once from its current p
 The Markdown is the final view (Accept All). A picture is a Markdown image to its media part
 (``![alt](word/media/image3.png "title")``, an external picture to its URI), an embedded
 object a link to its part (``[Embedded object: Excel.Sheet.12](word/embeddings/x.xlsx)``).
+The records (:class:`Picture`, :class:`Embedded`, :class:`Media`) are ooxml-edit's
+(``ooxml_edit.convert``), shared by every format's converter.
 docs/convert.md says what follows the body and where it differs from ``word_read``.
 
 Refusals: :class:`EncryptedDocumentError`, :class:`NotAWordPackageError` (no ZIP, no OPC
@@ -29,11 +31,11 @@ from __future__ import annotations
 
 import io
 import os
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass
 from typing import IO, Any, Union
 
+from ooxml_edit.convert import Embedded, Media, Picture
 from ooxml_edit.streams import EncryptedDocumentError, NotAWordPackageError, PackageLimitError, WordStream
 
 __all__ = [
@@ -62,66 +64,9 @@ LIMIT_SETTINGS = (
 
 Source = Union[str, "os.PathLike[str]", bytes, bytearray, memoryview, IO[bytes]]
 
-
-@dataclass(frozen=True)
-class Picture:
-    """A picture met in the body."""
-
-    #: Its place among the pictures, from 1.
-    ordinal: int
-    #: Where its marker (``![``) starts in the Markdown, in characters; ``None`` where the
-    #: Markdown shows none (a picture in a code block).
-    offset: int | None
-    #: What the marker links to: the media part, or an external picture's URI.
-    target: str
-    #: The relationship that names it.
-    rel_id: str | None
-    #: The part it is in.
-    source_part: str
-    #: Its alternative text.
-    alt: str
-    #: Its title (the drawing's name).
-    title: str | None
-    #: Its displayed size in EMU, and in pixels at 96 dpi.
-    size_emu: tuple[int, int] | None
-    size_px: tuple[int, int] | None
-    #: Whether it is outside the package (never fetched).
-    external: bool
-
-
-@dataclass(frozen=True)
-class Embedded:
-    """An embedded object met in the body."""
-
-    ordinal: int
-    #: Where its marker (``[Embedded object: ``) starts in the Markdown, in characters.
-    offset: int | None
-    #: Its ProgID (``Excel.Sheet.12``).
-    prog_id: str
-    #: The part it embeds, or an external URI.
-    target: str
-    rel_id: str | None
-    source_part: str
-    external: bool
-
-
-@dataclass(frozen=True)
-class Media:
-    """A picture of the package, described without decoding it."""
-
-    #: Its part (``None`` for an external picture).
-    part: str | None
-    #: Its part, or an external picture's URI.
-    target: str
-    content_type: str | None
-    #: Its size in the archive and uncompressed, in bytes.
-    compressed_size: int | None
-    size: int | None
-    #: Width and height in pixels, from its header (PNG, JPEG, GIF, BMP, WebP).
-    pixels: tuple[int, int] | None
-    #: ``png``, ``jpeg``, ``gif``, ``bmp``, ``webp``, ``tiff``, ``emf``, ``wmf``, ...
-    format: str | None
-    external: bool
+#: A description's source: a mapping of ordinals to text (or None), or a callable given the
+#: ordinal, returning text, None, or a future of either (anything with ``result()``).
+Describer = Union[Mapping[int, Union[str, None]], Callable[[int], Any]]
 
 
 class PartReader(io.RawIOBase):
@@ -177,38 +122,73 @@ class Converter:
         """The package's part names, in archive order."""
         return self._open().part_names()
 
-    def markdown(self, chunk_chars: int = 65536) -> Iterator[str]:
+    def markdown(self, chunk_chars: int = 65536, *, picture_text: Describer | None = None,
+                 embedded_text: Describer | None = None, ahead: int = 64,
+                 max_held_bytes: int = 8 << 20) -> Iterator[str]:
         """The body as Markdown, in chunks of at most ``chunk_chars`` characters, read as they
-        are asked for.  Joined, they are the same text whatever ``chunk_chars`` is."""
+        are asked for.  Joined, they are the same text whatever ``chunk_chars`` is.
+
+        ``picture_text`` / ``embedded_text``: a description of each picture / embedded object
+        whose marker the Markdown shows, written into it: a mapping of ordinals to text, or a
+        callable given the ordinal, returning the text, ``None`` (the marker alone), or a
+        future of either (anything with ``result()``, e.g. ``executor.submit(...)``).  A
+        callable is called the moment its marker is read, on the thread reading the chunks;
+        the reading goes on while answers are outstanding, at most ``ahead`` of them and
+        ``max_held_bytes`` of text held behind the oldest, and waits on the oldest only when
+        a bound or the end is reached.  Text is written after the block that holds the marker
+        (indented in a list item, quoted in a quote), or inline after it in a table cell (its
+        lines joined by ``<br>``, escaped).  Without either, the text is as without them.
+        An exception from the callable or a future ends the reading; the chunks given stay
+        valid, and futures still outstanding are left as they are (not cancelled)."""
         if not isinstance(chunk_chars, int) or isinstance(chunk_chars, bool) or chunk_chars < 1:
             raise ValueError(f"chunk_chars must be an int of at least 1, not {chunk_chars!r}")
-        return self._open().markdown(chunk_chars)
+        if picture_text is None and embedded_text is None:
+            return self._open().markdown(chunk_chars)
+        for name, given in (("picture_text", picture_text), ("embedded_text", embedded_text)):
+            if given is not None and not (callable(given) or isinstance(given, Mapping)):
+                raise TypeError(f"{name} must be a mapping of ordinals to text or a callable "
+                                f"given the ordinal, not {type(given).__name__}")
+        for name, value in (("ahead", ahead), ("max_held_bytes", max_held_bytes)):
+            if not isinstance(value, int) or isinstance(value, bool) or value < (1 if name == "ahead" else 0):
+                raise ValueError(f"{name} must be an int of at least {1 if name == 'ahead' else 0}, "
+                                 f"not {value!r}")
+        chunks = self._open().markdown(chunk_chars, picture_text is not None, embedded_text is not None,
+                                       ahead, max_held_bytes)
+        return _described(chunks, picture_text, embedded_text)
 
-    def write_markdown(self, sink: IO[Any], chunk_chars: int = 65536) -> int:
+    def write_markdown(self, sink: IO[Any], chunk_chars: int = 65536, *,
+                       picture_text: Describer | None = None, embedded_text: Describer | None = None,
+                       ahead: int = 64, max_held_bytes: int = 8 << 20) -> int:
         """The body as Markdown written to ``sink`` a chunk at a time: text to a text sink,
         UTF-8 to a binary one (``io.RawIOBase``, ``io.BufferedIOBase``).  Returns the
-        characters written."""
+        characters written.  ``picture_text``, ``embedded_text``, ``ahead`` and
+        ``max_held_bytes`` as :meth:`markdown`'s."""
         binary = isinstance(sink, (io.RawIOBase, io.BufferedIOBase))
         written = 0
-        for chunk in self.markdown(chunk_chars):
+        for chunk in self.markdown(chunk_chars, picture_text=picture_text, embedded_text=embedded_text,
+                                   ahead=ahead, max_held_bytes=max_held_bytes):
             sink.write(chunk.encode("utf-8") if binary else chunk)
             written += len(chunk)
         return written
 
-    def pictures(self) -> list[Picture]:
-        """The pictures met in the body, in the order of their markers.  Those of the last
-        :meth:`markdown` read to its end; before one, the body is read once now (its Markdown
-        discarded)."""
-        return [Picture(**_tuples(r)) for r in self._open().pictures()]
+    def pictures(self, *, hash: bool = True) -> list[Picture]:
+        """The pictures met in the body, in the order of their markers, each with its caption,
+        the heading it comes under, and its part's pixels, format and content type.  Those of
+        the last :meth:`markdown` read to its end; before one, the body is read once now (its
+        Markdown discarded).  ``hash``: each picture part's SHA-256 digest, the parts read once
+        on the first call and kept (``False``: none, nothing read for them)."""
+        return [Picture(**_tuples(r)) for r in self._open().pictures(_flag("hash", hash))]
 
-    def embedded(self) -> list[Embedded]:
-        """The embedded objects met in the body, as :meth:`pictures` gives them."""
-        return [Embedded(**r) for r in self._open().embedded()]
+    def embedded(self, *, hash: bool = True) -> list[Embedded]:
+        """The embedded objects met in the body, as :meth:`pictures` gives them, ``hash`` as
+        there."""
+        return [Embedded(**r) for r in self._open().embedded(_flag("hash", hash))]
 
-    def media(self) -> list[Media]:
+    def media(self, *, hash: bool = True) -> list[Media]:
         """The package's pictures (its parts declared ``image/...``), in archive order, then
-        the main part's external pictures; none is decoded or fetched."""
-        return [Media(**_tuples(r)) for r in self._open().media()]
+        the main part's external pictures; none is decoded or fetched.  ``hash`` as
+        :meth:`pictures`'s."""
+        return [Media(**_tuples(r)) for r in self._open().media(_flag("hash", hash))]
 
     def open_part(self, name: str) -> PartReader:
         """A binary file object reading the part ``name`` as it is inflated (``KeyError``
@@ -218,6 +198,39 @@ class Converter:
     def close(self) -> None:
         """Let the package go (an open :class:`PartReader` keeps its part readable)."""
         self._stream = None
+
+
+def _described(chunks: Any, picture_text: Describer | None,
+               embedded_text: Describer | None) -> Iterator[str]:
+    """The chunks' text, each request answered: at once where the answer is text or None, else
+    (a future) when it is done or when the reading waits on it."""
+    outstanding: dict[tuple[str, int], Any] = {}
+    for item in chunks:
+        if isinstance(item, str):
+            yield item
+        elif item.waiting:
+            chunks.supply(item.kind, item.ordinal, outstanding.pop((item.kind, item.ordinal)).result())
+        else:
+            given = picture_text if item.kind == "picture" else embedded_text
+            answer = given(item.ordinal) if callable(given) else given.get(item.ordinal)  # type: ignore[union-attr]
+            if answer is not None and not isinstance(answer, str) and callable(getattr(answer, "result", None)):
+                outstanding[(item.kind, item.ordinal)] = answer
+            else:
+                chunks.supply(item.kind, item.ordinal, answer)
+        # futures already done are answered now, so the text behind them goes out sooner
+        for key in [k for k, f in outstanding.items() if _done(f)]:
+            chunks.supply(*key, outstanding.pop(key).result())
+
+
+def _done(future: Any) -> bool:
+    done = getattr(future, "done", None)
+    return bool(done()) if callable(done) else False
+
+
+def _flag(name: str, value: bool) -> bool:
+    if not isinstance(value, bool):
+        raise TypeError(f"{name} must be True or False, not {value!r}")
+    return value
 
 
 def _tuples(record: dict[str, Any]) -> dict[str, Any]:

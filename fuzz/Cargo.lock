@@ -899,6 +899,7 @@ dependencies = [
  "ooxml-metafile",
  "ooxml-numfmt",
  "ooxml-opc",
+ "ooxml-prepare",
  "ooxml-render",
  "ooxml-word-layout",
  "ooxml-word-pages",
@@ -911,6 +912,7 @@ name = "ooxml-markdown"
 version = "0.1.0"
 dependencies = [
  "ooxml-base",
+ "ooxml-xml",
 ]
 
 [[package]]
@@ -941,7 +943,23 @@ dependencies = [
  "ooxml-xml",
  "ooxml-zip",
  "serde",
+ "sha2",
  "thiserror",
+]
+
+[[package]]
+name = "ooxml-prepare"
+version = "0.1.0"
+dependencies = [
+ "gif",
+ "image-webp",
+ "jpeg-decoder",
+ "ooxml-metafile",
+ "ooxml-raster",
+ "png",
+ "sha2",
+ "thiserror",
+ "usvg",
 ]
 
 [[package]]
@@ -1046,6 +1064,7 @@ dependencies = [
  "ooxml-colour",
  "ooxml-derive",
  "ooxml-drawingml",
+ "ooxml-markdown",
  "ooxml-opc",
  "ooxml-provenance",
  "ooxml-xml",

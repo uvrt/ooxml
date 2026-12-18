@@ -1,0 +1,25 @@
+[package]
+name = "ooxml-prepare"
+version = "0.1.0"
+description = "A picture part prepared for a vision model: an overview and source-resolution tiles, read and written row by row"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ooxml-raster.workspace = true
+ooxml-metafile.workspace = true
+png.workspace = true
+jpeg-decoder.workspace = true
+image-webp.workspace = true
+gif.workspace = true
+usvg.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+ooxml-fonts = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true

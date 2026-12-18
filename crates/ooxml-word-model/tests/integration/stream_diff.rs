@@ -7,8 +7,9 @@
 //! (`big_doc`) and the oracle inputs are compared here.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
-use super::stream_doc::{item, long_code, picture, run, tbl, tc, Doc, NUMBERING};
+use super::stream_doc::{long_code, run, tbl, tc, Doc};
 use super::support::Unlimited;
+use ooxml_base::supply::{Ahead, Asks, Piece, Request};
 use ooxml_base::Limits;
 use ooxml_opc::{Package, StreamedPackage};
 use ooxml_word_model::docx::Docx;
@@ -25,7 +26,7 @@ use std::sync::{Arc, OnceLock};
 const KNOWN: &str = include_str!("../stream-known-differences.toml");
 
 /// The normalisers this harness has, by the id of the entry that admits each.
-const NORMALISERS: [&str; 8] = [
+const NORMALISERS: [&str; 7] = [
     "header-footer-labels",
     "note-labels",
     "picture-destinations",
@@ -33,7 +34,6 @@ const NORMALISERS: [&str; 8] = [
     "code-fence-split",
     "table-window-split",
     "id-comments",
-    "html-table-picture-offset",
 ];
 
 /// How a known difference shows.
@@ -45,8 +45,6 @@ enum Shows {
     Markdown,
     /// In id comments only: the input reads alike.
     Ids,
-    /// In the reading's record only: the input reads alike.
-    Record,
 }
 
 /// An entry of the known differences.
@@ -113,7 +111,6 @@ fn difference(table: &[(String, String)]) -> Difference {
         Some("mapping") => Shows::Mapping,
         Some("markdown") => Shows::Markdown,
         Some("ids") => Shows::Ids,
-        Some("record") => Shows::Record,
         other => panic!("{id}: shows {other:?}"),
     };
     let release_only = match get("profile").as_deref() {
@@ -160,7 +157,65 @@ pub(super) fn streamed(bytes: &[u8]) -> (String, Pass) {
     }
     assert_eq!(joined, text);
     assert_eq!(chunks.pass(), pass);
+    // every description asked for and answered with none: the same text, the same records
+    let (none, met) = described(
+        &reading,
+        7,
+        Ahead {
+            requests: 2,
+            held_bytes: 64,
+        },
+        |_| None,
+    );
+    assert_eq!(none, text);
+    assert_eq!(
+        (met.pictures, met.embedded),
+        (pass.pictures.clone(), pass.embedded.clone())
+    );
     (text, pass)
+}
+
+/// The streamed Markdown in chunks of `chunk_chars`, every picture's and embedded object's
+/// description asked for within `ahead` and answered by `answer`: the requests held until
+/// the reading waits, then answered last first; what the reading met.
+pub(super) fn described(
+    reading: &WordStream<InMemory<Vec<u8>>>,
+    chunk_chars: usize,
+    ahead: Ahead,
+    answer: impl Fn(Request) -> Option<String>,
+) -> (String, Pass) {
+    let asks = Asks {
+        pictures: true,
+        embedded: true,
+    };
+    let mut chunks = reading.described(chunk_chars, asks, ahead).unwrap();
+    let mut text = String::new();
+    let mut pending: Vec<Request> = Vec::new();
+    while let Some(piece) = chunks.next_piece() {
+        match piece.unwrap() {
+            Piece::Text(chunk) => {
+                assert!(chunk.chars().count() <= chunk_chars, "{chunk:?}");
+                text.push_str(&chunk);
+            }
+            Piece::Request(request) => {
+                assert!(
+                    pending.len() < ahead.requests,
+                    "more than {} outstanding",
+                    ahead.requests
+                );
+                pending.push(request);
+            }
+            Piece::Wait(oldest) => {
+                assert_eq!(pending.first(), Some(&oldest));
+                for request in pending.drain(..).rev() {
+                    let given = answer(request);
+                    chunks.supply(request.kind, request.ordinal, given.as_deref()).unwrap();
+                }
+            }
+        }
+    }
+    assert!(pending.is_empty(), "{pending:?}");
+    (text, chunks.pass())
 }
 
 /// The stream writes what the whole reading writes of `doc`, every known difference
@@ -225,7 +280,7 @@ fn normalised(ours: &str, theirs: &str, bytes: &[u8], applied: impl Fn(&str) -> 
                 }
             }
             // nothing in the Markdown to normalise
-            "id-comments" | "html-table-picture-offset" => {}
+            "id-comments" => {}
             id => panic!("no normaliser for the known difference {id}"),
         }
     }
@@ -490,26 +545,6 @@ fn input(name: &str) -> Doc {
                 r#"<w:p><w:hyperlink w:anchor="_Toc9"><w:r><w:t>to the target</w:t></w:r></w:hyperlink><w:r><w:t xml:space="preserve"> and </w:t></w:r><w:hyperlink w:anchor="nowhere"><w:r><w:t>to nothing</w:t></w:r></w:hyperlink></w:p><w:p><w:bookmarkStart w:id="0" w:name="_Toc9"/><w:r><w:t>Target</w:t></w:r><w:bookmarkEnd w:id="0"/></w:p><w:sdt><w:sdtPr><w:id w:val="42"/><w:tag w:val="t"/></w:sdtPr><w:sdtContent><w:p><w:r><w:t>controlled</w:t></w:r></w:p></w:sdtContent></w:sdt><w:p><w:ins w:id="7" {author}><w:r><w:t>inserted</w:t></w:r></w:ins></w:p>"#
             ))
         }
-        "picture_in_html_table" => {
-            let merged = tbl(
-                "",
-                2,
-                &[
-                    format!(
-                        "<w:tr>{}{}</w:tr>",
-                        tc(r#"<w:vMerge w:val="restart"/>"#, &run("tall")),
-                        tc("", &picture(5, "rIdP", "made-up logo"))
-                    ),
-                    format!("<w:tr>{}{}</w:tr>", tc("<w:vMerge/>", ""), tc("", &run("b"))),
-                ],
-            );
-            Doc {
-                numbering: Some(NUMBERING.into()),
-                rels: vec![("rIdP", "image", "media/image1.png", false)],
-                files: vec![("word/media/image1.png", b"\x89PNG\r\n\x1a\n".to_vec())],
-                ..Doc::body([merged, item(1, 0, "after")].concat())
-            }
-        }
         other => panic!("no input named {other}"),
     }
 }
@@ -532,7 +567,7 @@ fn every_known_difference_has_a_normaliser_and_shows_on_its_input() {
             continue;
         }
         let bytes = input(&entry.input).bytes();
-        let (text, pass) = streamed(&bytes);
+        let (text, _) = streamed(&bytes);
         let theirs = whole(&bytes);
         let without = |id: &str| id != entry.id && mapping(id);
         let with = |id: &str| id == entry.id || mapping(id);
@@ -548,20 +583,14 @@ fn every_known_difference_has_a_normaliser_and_shows_on_its_input() {
                     panic!("{}: its input {} still differs:\n{left}", entry.id, entry.input);
                 }
             }
-            Shows::Ids | Shows::Record => {
+            Shows::Ids => {
                 if let Some(left) = differs(&text, &theirs, &bytes, mapping) {
                     panic!("{}: its input {} differs:\n{left}", entry.id, entry.input);
                 }
             }
         }
-        match entry.id.as_str() {
-            "html-table-picture-offset" => {
-                assert!(text.contains("<table>") && text.contains("<img src=\""), "{text}");
-                assert_eq!(pass.pictures.len(), 1);
-                assert_eq!(pass.pictures[0].offset, None, "{:?}", pass.pictures);
-            }
-            "id-comments" => assert!(text.contains("[to the target](#_Toc9)"), "{text}"),
-            _ => {}
+        if entry.id == "id-comments" {
+            assert!(text.contains("[to the target](#_Toc9)"), "{text}");
         }
     }
 }
@@ -601,6 +630,16 @@ fn fixtures(limit: usize) {
         let reading = stream(&bytes).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         let mut sink = Vec::new();
         reading.write_markdown(&mut sink).unwrap();
+        let ahead = Ahead {
+            requests: 3,
+            held_bytes: 1 << 10,
+        };
+        assert_eq!(
+            described(&reading, 4096, ahead, |_| None).0.as_bytes(),
+            sink,
+            "{}",
+            path.display()
+        );
         if let Some(left) = left_over(&String::from_utf8(sink).unwrap(), &bytes, |_| true) {
             differ.push(format!("{}\n{left}", path.display()));
         }

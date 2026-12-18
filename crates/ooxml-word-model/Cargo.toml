@@ -11,6 +11,7 @@ publish.workspace = true
 ooxml-base.workspace = true
 ooxml-provenance.workspace = true
 ooxml-xml.workspace = true
+ooxml-markdown.workspace = true
 ooxml-opc.workspace = true
 ooxml-zip.workspace = true
 ooxml-derive.workspace = true

@@ -13,7 +13,12 @@ import zipfile
 
 import pytest
 
+import hashlib
+
+import ooxml_edit.convert
+
 from docx_agent.convert import (
+    Embedded,
     EncryptedDocumentError,
     Media,
     NotAWordPackageError,
@@ -234,6 +239,66 @@ def test_media_describes_the_pictures_without_decoding_them():
     assert far.external and far.part is None and far.size is None
 
 
+STYLES = (
+    f'<w:styles xmlns:w="{W}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/>'
+    '</w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/></w:style>'
+    '<w:style w:type="paragraph" w:styleId="Beschriftung"><w:name w:val="caption"/></w:style></w:styles>'
+)
+STYLES_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles"
+CAPTIONED = docx(
+    paragraph("Results", "Heading1")
+    + picture("rIdImg1", 1, "A blue square", "Picture 1")
+    + paragraph("Figure 1: The three stages", "Beschriftung")
+    + f'<w:tbl><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid><w:tr>'
+    f'<w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr>{paragraph("tall")}</w:tc>'
+    f'<w:tc>{picture("rIdImg1", 2, "In a cell", "Picture 2")}</w:tc></w:tr><w:tr>'
+    f'<w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc><w:tc>{paragraph("b")}</w:tc></w:tr></w:tbl>'
+    + picture("rIdExt", 3, "Far away", "Picture 3")
+    + embedded_object("rIdOle", "Excel.Sheet.12"),
+    rels=rel("rIdImg1", IMAGE, "media/image1.png")
+    + rel("rIdExt", IMAGE, "https://example.invalid/far.png", external=True)
+    + rel("rIdOle", OLE, "embeddings/oleObject1.bin")
+    + rel("rIdS", STYLES_REL, "styles.xml"),
+    media={"word/media/image1.png": png(120, 80)},
+    extra={"word/embeddings/oleObject1.bin": b"made-up object", "word/styles.xml": STYLES.encode()},
+)
+
+
+def test_the_records_are_ooxml_edits_shared_ones():
+    assert Picture is ooxml_edit.convert.Picture
+    assert Embedded is ooxml_edit.convert.Embedded
+    assert Media is ooxml_edit.convert.Media
+
+
+def test_pictures_carry_caption_heading_digest_and_their_parts_description():
+    digest = hashlib.sha256(png(120, 80)).hexdigest()
+    with open_docx(CAPTIONED) as doc:
+        text = "".join(doc.markdown())
+        first, cell, far = doc.pictures()
+        [ole] = doc.embedded()
+        media = {m.target: m for m in doc.media()}
+    assert (first.caption, first.heading) == ("Figure 1: The three stages", "Results")
+    assert (first.sha256, first.pixels, first.format, first.content_type) == (digest, (120, 80), "png", "image/png")
+    # in a table written as HTML: its offset is its <img
+    assert text[cell.offset:].startswith('<img src="word/media/image1.png"')
+    assert (cell.caption, cell.heading, cell.sha256) == (None, "Results", digest)
+    assert far.external and (far.sha256, far.pixels, far.format, far.content_type) == (None, None, None, None)
+    assert ole.sha256 == hashlib.sha256(b"made-up object").hexdigest() and ole.heading == "Results"
+    assert media["word/media/image1.png"].sha256 == digest
+    assert media["https://example.invalid/far.png"].sha256 is None
+
+
+def test_hash_false_reads_no_part_for_a_digest():
+    with open_docx(CAPTIONED) as doc:
+        pictures = doc.pictures(hash=False)
+        assert all(p.sha256 is None for p in pictures)
+        assert pictures[0].pixels == (120, 80)
+        assert all(m.sha256 is None for m in doc.media(hash=False))
+        assert all(e.sha256 is None for e in doc.embedded(hash=False))
+        with pytest.raises(TypeError, match="hash must be True or False"):
+            doc.pictures(hash=1)
+
+
 def test_open_part_reads_a_part_as_it_is_inflated():
     with open_docx(RICH) as doc:
         assert "word/embeddings/oleObject1.bin" in doc.part_names()
@@ -427,3 +492,173 @@ def test_one_iterator_shared_by_threads_hands_each_chunk_once(plain_text):
     assert sum(len(g) for g in got) == -(-len(plain_text) // 3)
     assert sorted(c for g in got for c in g) == sorted(plain_text[i:i + 3] for i in range(0, len(plain_text), 3))
 
+
+
+# Descriptions written into the Markdown (round 71, A2): the supply protocol.
+
+def described_text(source, **kwargs) -> tuple[str, list[Picture], list[Embedded]]:
+    with open_docx(source) as doc:
+        text = "".join(doc.markdown(7, **kwargs))
+        return text, doc.pictures(), doc.embedded()
+
+
+def test_a_mapping_describes_pictures_after_their_paragraph_and_offsets_follow():
+    text, pictures, embedded = described_text(RICH, picture_text={1: "A *blue* square\n\non white", 2: None})
+    assert '![A blue square](word/media/image1.png "Picture 1")\n\nA *blue* square\n\non white\n\n' in text
+    for p in pictures:
+        assert text[p.offset:].startswith("![")
+    assert text[embedded[0].offset:].startswith("[Embedded object: ")
+
+
+def test_a_callable_is_asked_once_per_marker_in_order():
+    asked: list[int] = []
+
+    def describe(ordinal: int) -> str:
+        asked.append(ordinal)
+        return f"Picture {ordinal}, described."
+
+    text, _, _ = described_text(RICH, picture_text=describe, embedded_text=lambda n: f"Object {n}")
+    assert asked == [1, 2, 3]
+    assert text.endswith("(word/embeddings/oleObject1.bin)\n\nObject 1\n")
+    assert "\n\nPicture 3, described.\n" in text
+
+
+def test_no_text_reads_as_without_descriptions():
+    plain = read_all(RICH)
+    assert described_text(RICH, picture_text=lambda n: None, embedded_text={})[0] == plain
+    assert described_text(RICH, picture_text=lambda n: "")[0] == plain
+
+
+def test_a_description_that_is_not_text_names_its_ordinal():
+    with pytest.raises(TypeError, match="picture 2 must be a str or None, not int"):
+        described_text(RICH, picture_text={1: "fine", 2: 5})
+    with pytest.raises(TypeError, match="picture_text must be a mapping"):
+        described_text(RICH, picture_text=5)
+    with pytest.raises(ValueError, match="ahead must be an int of at least 1"):
+        described_text(RICH, picture_text={}, ahead=0)
+
+
+def test_an_exception_from_the_callable_ends_the_reading_and_earlier_chunks_stay():
+    plain = read_all(RICH)
+    got: list[str] = []
+
+    def describe(ordinal: int) -> str:
+        if ordinal == 2:
+            raise LookupError("no description service")
+        return "first"
+
+    with open_docx(RICH) as doc:
+        with pytest.raises(LookupError, match="no description service"):
+            for chunk in doc.markdown(3, picture_text=describe):
+                got.append(chunk)
+    text = "".join(got)
+    marker = '![A blue square](word/media/image1.png "Picture 1")'
+    assert plain.startswith(text.replace("\n\nfirst", "", 1)) and marker in text
+
+
+def test_re_entry_into_the_same_reading_is_refused():
+    with open_docx(RICH) as doc:
+        chunks = doc.markdown(picture_text=lambda n: next(chunks))
+        with pytest.raises(ValueError, match="generator already executing"):
+            list(chunks)
+
+
+def test_write_markdown_writes_the_descriptions():
+    sink = io.StringIO()
+    with open_docx(RICH) as doc:
+        written = doc.write_markdown(sink, picture_text={1: "described"})
+    assert written == len(sink.getvalue()) and "\n\ndescribed\n" in sink.getvalue()
+
+
+def test_answers_in_any_order_give_the_same_text():
+    """The core's protocol under the generator: requests held until the reading waits, then
+    answered last first."""
+    expected = described_text(RICH, picture_text=lambda n: f"d{n}", embedded_text=lambda n: f"e{n}")[0]
+    with open_docx(RICH) as doc:
+        chunks = doc._open().markdown(5, True, True, 64, 8 << 20)
+        pending, text = [], []
+        for item in chunks:
+            if isinstance(item, str):
+                text.append(item)
+            elif item.waiting:
+                for request in reversed(pending):
+                    chunks.supply(request.kind, request.ordinal,
+                                  f"{'d' if request.kind == 'picture' else 'e'}{request.ordinal}")
+                pending.clear()
+            else:
+                assert item.context == "block"
+                pending.append(item)
+        with pytest.raises(ValueError, match="ended"):
+            chunks.supply("picture", 1, None)
+    assert "".join(text) == expected
+
+
+SERIES = docx(
+    "".join(paragraph(f"Figure {k}") + picture("rIdImg1", k, f"Figure {k}", f"Picture {k}") for k in range(1, 21)),
+    rels=rel("rIdImg1", IMAGE, "media/image1.png"),
+    media={"word/media/image1.png": png(10, 10)},
+)
+
+
+def test_futures_run_side_by_side_within_the_bounds():
+    from concurrent.futures import ThreadPoolExecutor
+
+    lock = threading.Lock()
+    flying, most = 0, 0
+    four = threading.Event()
+
+    def describe(ordinal: int) -> str:
+        nonlocal flying, most
+        with lock:
+            flying += 1
+            most = max(most, flying)
+            if flying >= 4:
+                four.set()
+        four.wait(10)
+        with lock:
+            flying -= 1
+        return f"Figure {ordinal}, described."
+
+    with ThreadPoolExecutor(4) as pool, open_docx(SERIES) as doc:
+        text = "".join(doc.markdown(picture_text=lambda n: pool.submit(describe, n)))
+        counters = doc._open().counters()
+    assert most >= 4
+    assert [line for line in text.split("\n") if line.endswith("described.")] == [
+        f"Figure {k}, described." for k in range(1, 21)]
+    assert counters["outstanding_peak"] <= 64
+    with open_docx(SERIES) as doc:
+        bounded = "".join(doc.markdown(picture_text=lambda n: f"Figure {n}, described.", ahead=2,
+                                       max_held_bytes=100))
+        counters = doc._open().counters()
+    assert bounded == text
+    assert counters["outstanding_peak"] <= 2 and counters["held_peak"] <= 300, counters
+
+
+def test_threads_with_blocking_describers_fed_from_another_thread():
+    """Eight threads, each reading its own document, each callable blocking until the main
+    thread answers it: the interpreter is never held while one waits (3.15t: in parallel)."""
+    import queue
+
+    asks: queue.Queue = queue.Queue()
+    results: dict[int, str] = {}
+
+    def work(k: int) -> None:
+        def describe(ordinal: int) -> str:
+            answer: queue.Queue = queue.Queue()
+            asks.put((k, ordinal, answer))
+            return answer.get(timeout=30)
+
+        with open_docx(RICH) as doc:
+            results[k] = "".join(doc.markdown(11, picture_text=describe))
+
+    threads = [threading.Thread(target=work, args=(k,)) for k in range(8)]
+    for t in threads:
+        t.start()
+    for _ in range(8 * 3):
+        k, ordinal, answer = asks.get(timeout=30)
+        answer.put(f"thread {k} picture {ordinal}")
+    for t in threads:
+        t.join()
+    for k in range(8):
+        for ordinal in (1, 2, 3):
+            assert f"\n\nthread {k} picture {ordinal}\n" in results[k]

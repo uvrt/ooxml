@@ -4,9 +4,7 @@
 //! exports only.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
-mod common;
-
-use common::{ints, text_values, Scratch};
+use crate::common::{ints, text_values, Scratch};
 use ooxml_data::{
     CacheDir, DataError, Format, Import, ImportPhase, ImportProgress, ImportWatch, Limits, Origin, Store,
 };

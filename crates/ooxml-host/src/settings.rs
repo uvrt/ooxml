@@ -34,6 +34,7 @@ pub const LIMIT_FIELDS: &[&str] = &[
     "image_budget_per_round",
     "image_cache_bytes",
     "version_cache_bytes",
+    "picture_cache_bytes",
     "max_batch_ops",
     "max_read_batch_chars",
     "max_datasets",
@@ -116,6 +117,7 @@ impl HostSettings {
             "image_budget_per_round" => self.image_budget_per_round = optional()?,
             "image_cache_bytes" => self.image_cache_bytes = Some(bytes()?),
             "version_cache_bytes" => self.version_cache_bytes = Some(bytes()?),
+            "picture_cache_bytes" => self.picture_cache_bytes = count()?,
             "max_batch_ops" => self.max_batch_ops = count()?,
             "max_read_batch_chars" => self.read_batch_chars = count()?,
             "max_datasets" => self.datasets.max_datasets = count()?,
@@ -154,6 +156,13 @@ mod tests {
         let decks = json!({"version_cache_bytes": 1024});
         assert!(settings.take_limits(decks.as_object().unwrap()).unwrap().is_empty());
         assert_eq!(settings.version_cache_bytes, Some(1024));
+        let pictures = json!({"picture_cache_bytes": 16 << 20});
+        assert!(settings.take_limits(pictures.as_object().unwrap()).unwrap().is_empty());
+        assert_eq!(settings.picture_cache_bytes, 16 << 20);
+        assert!(settings
+            .take_limits(json!({"picture_cache_bytes": -1}).as_object().unwrap())
+            .unwrap_err()
+            .contains("picture_cache_bytes"));
         let fields = json!({"max_field_bytes": 8 << 20});
         assert!(settings.take_limits(fields.as_object().unwrap()).unwrap().is_empty());
         assert_eq!(settings.max_field_bytes, 8 << 20);
