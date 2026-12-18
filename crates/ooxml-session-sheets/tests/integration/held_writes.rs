@@ -115,3 +115,65 @@ fn a_few_cells_set_in_a_large_sheet_never_build_its_tree() {
     assert!(matches!(package(&t, &e).part(PART), Some(PartVersion::Tree(_))));
     assert_eq!(saved, t.save(&e).unwrap());
 }
+
+/// The reads of a version: cells across the old and the new rows, the book described, a
+/// text found.
+fn reads(s: &Session, d: &DocId) -> Vec<Value> {
+    let doc = d.to_string();
+    let asks = [
+        ("xlsx_read", json!({"doc": doc, "target": "Data!A1:L60"})),
+        ("xlsx_read", json!({"doc": doc, "target": "Data!A1950:L2400"})),
+        ("describe", json!({"doc": doc})),
+        ("find_text", json!({"doc": doc, "text": "made-up 2"})),
+    ];
+    asks.into_iter()
+        .map(|(tool, arguments)| {
+            let answer = call(s, tool, arguments);
+            assert_eq!(answer["ok"], json!(true), "{tool}: {answer}");
+            answer
+        })
+        .collect()
+}
+
+/// The calls of [`a_few_cells_set_in_a_large_sheet_never_build_its_tree`] and then reads, one
+/// more write and the reads again: the version each read saw, the answers, and the save.
+fn written_and_read(as_tree: bool) -> (Vec<Package>, Vec<Value>, Vec<u8>) {
+    let bytes = book(ROWS);
+    let s = session();
+    let d = s
+        .open(Arc::from(bytes.as_slice()), DocKind::Xlsx, "ledger.xlsx")
+        .unwrap();
+    if as_tree {
+        package(&s, &d).tree(PART).unwrap();
+    }
+    set(
+        &s,
+        &d,
+        json!([{"address": "Data!B2", "number": 7}, {"address": "Data!L3", "text": "x"}]),
+    );
+    let mut versions = Vec::new();
+    let mut answers = Vec::new();
+    for round in 0..4 {
+        set(&s, &d, hundred(round));
+        if round >= 2 {
+            versions.push(package(&s, &d));
+            answers.extend(reads(&s, &d));
+        }
+    }
+    (versions, answers, s.save(&d).unwrap())
+}
+
+#[test]
+fn a_held_sheet_reads_as_its_tree_reads() {
+    let (held, held_answers, held_saved) = written_and_read(false);
+    let (tree, tree_answers, tree_saved) = written_and_read(true);
+    assert!(held
+        .iter()
+        .all(|p| matches!(p.part(PART), Some(PartVersion::Pieces(_)))));
+    assert!(tree.iter().all(|p| matches!(p.part(PART), Some(PartVersion::Tree(_)))));
+    assert_eq!(held_answers.len(), tree_answers.len());
+    for (held, tree) in held_answers.iter().zip(&tree_answers) {
+        assert_eq!(held, tree);
+    }
+    assert_eq!(held_saved, tree_saved);
+}

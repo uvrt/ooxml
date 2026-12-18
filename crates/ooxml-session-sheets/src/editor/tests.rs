@@ -227,10 +227,90 @@ fn next(state: &mut u64, n: u64) -> u64 {
     (*state >> 33) % n
 }
 
-#[test]
-fn the_facts_a_version_holds_are_a_fresh_read_of_it_whatever_made_it() {
+/// The writer's index a sheet held as its rows' pieces carries (each `sheetData` child's key
+/// and mark: a row's number and its first and last columns, a text between rows 0 and 0), as
+/// a fresh read of the part's tree gives it.
+fn fresh_index(package: &Package, part: &str) -> Vec<(i64, u64)> {
+    let tree = package.tree(part).unwrap().unwrap();
+    let data = tree
+        .root()
+        .children()
+        .iter()
+        .filter_map(|n| n.as_element())
+        .find(|e| e.name().local() == "sheetData")
+        .unwrap();
+    data.children()
+        .iter()
+        .map(|node| match node.as_element() {
+            None => {
+                assert!(node.as_text().is_some(), "only rows and text in sheetData");
+                (0, 0)
+            }
+            Some(row) => {
+                assert_eq!(row.name().local(), "row");
+                let columns = row
+                    .children()
+                    .iter()
+                    .filter_map(|n| n.as_element())
+                    .map(|c| u64::from(Cell::parse(c.attribute(None, "r").unwrap()).unwrap().column));
+                let (first, last) = (columns.clone().min(), columns.max());
+                let number = row.attribute(None, "r").unwrap().parse().unwrap();
+                (number, first.zip(last).map_or(0, |(first, last)| (first << 32) | last))
+            }
+        })
+        .collect()
+}
+
+/// One random step on `store`: a cell of Stock moved, an undo, or a few cells of Stock
+/// written; whether the writes changed the book.
+fn random_step(editor: &CallEditor<'_>, store: &Store<Book>, state: &mut u64) -> bool {
+    let kind = next(state, 10);
+    let cell = |state: &mut u64| Cell {
+        row: u32::try_from(next(state, 40) + 1).unwrap(),
+        column: u32::try_from(next(state, 12) + 1).unwrap(),
+    };
+    match kind {
+        0 => {
+            let (from, to) = (cell(state), cell(state));
+            editor.run(&Moved(from, to)).unwrap();
+            false
+        }
+        1 | 2 => {
+            let _ = store.undo();
+            false
+        }
+        _ => {
+            let writes = (0..=next(state, 8))
+                .map(|_| {
+                    let value = match next(state, 4) {
+                        0 => CellWrite::Blank,
+                        1 => CellWrite::Text(format!("v{}", next(state, 5))),
+                        _ => CellWrite::Number(f64::from(u32::try_from(next(state, 99)).unwrap())),
+                    };
+                    (cell(state), value)
+                })
+                .collect();
+            editor.run(&Cells(writes)).unwrap().changed
+        }
+    }
+}
+
+/// The facts and the writer's index each version holds, after random writes, moves and
+/// undos: what a fresh read of the version gives. `as_tree`: the opened sheet's tree read
+/// first, so every write is a tree's and carries a [`ooxml_sheets::write::SheetLayout`];
+/// else the sheet is held as its rows' pieces (efficiency step E3), which are the next
+/// writer's index in place of a layout.
+fn facts_and_index_held_are_a_fresh_read(as_tree: bool) {
     const PART: &str = "xl/worksheets/sheet1.xml";
-    let store = store();
+    let package = Package::open(Arc::from(BOOK), &Limits::default()).unwrap();
+    if as_tree {
+        package.tree(PART).unwrap();
+    }
+    let store = Store::new(
+        Book::new(package, None).unwrap(),
+        StoreConfig::default(),
+        Arc::new(Still),
+    );
     let caller = Caller::named("w");
     let made = Mutex::new(None);
     let settings = ReadSettings::default();
@@ -244,38 +324,19 @@ fn the_facts_a_version_holds_are_a_fresh_read_of_it_whatever_made_it() {
         settings: &settings,
         office: ooxml_fonts::testing::repo_office(),
     };
-    let (mut state, mut carried, mut fresh, mut layouts) = (7u64, 0, 0, 0);
+    let (mut state, mut carried, mut fresh, mut layouts, mut pieces) = (7u64, 0, 0, 0, 0);
     for step in 0..120 {
-        let kind = next(&mut state, 10);
-        let cell = |state: &mut u64| Cell {
-            row: u32::try_from(next(state, 40) + 1).unwrap(),
-            column: u32::try_from(next(state, 12) + 1).unwrap(),
-        };
-        let carries = match kind {
-            0 => {
-                let (from, to) = (cell(&mut state), cell(&mut state));
-                editor.run(&Moved(from, to)).unwrap();
-                false
-            }
-            1 | 2 => {
-                let _ = store.undo();
-                false
-            }
-            _ => {
-                let writes = (0..=next(&mut state, 8))
-                    .map(|_| {
-                        let value = match next(&mut state, 4) {
-                            0 => CellWrite::Blank,
-                            1 => CellWrite::Text(format!("v{}", next(&mut state, 5))),
-                            _ => CellWrite::Number(f64::from(u32::try_from(next(&mut state, 99)).unwrap())),
-                        };
-                        (cell(&mut state), value)
-                    })
-                    .collect();
-                editor.run(&Cells(writes)).unwrap().changed
-            }
-        };
+        let carries = random_step(&editor, &store, &mut state);
         let head = store.snapshot();
+        let package = head.doc().package();
+        // the index first: the reads below may parse the pieces' tree
+        if let Some(ooxml_opc::PartVersion::Pieces(held)) = package.part(PART) {
+            assert!(!as_tree, "step {step}: a tree's write made pieces");
+            let index: Vec<(i64, u64)> = held.iter().map(|p| (p.key(), p.mark())).collect();
+            let fresh = Package::open(Arc::from(package.save().unwrap()), &Limits::default()).unwrap();
+            assert_eq!(index, fresh_index(&fresh, PART), "step {step}");
+            pieces += 1;
+        }
         let read = head.doc().read().unwrap();
         match read.sources().facts_held(PART) {
             // a version not made by a plain write may hold facts too: one an undo left as
@@ -290,18 +351,24 @@ fn the_facts_a_version_holds_are_a_fresh_read_of_it_whatever_made_it() {
             None => fresh += 1,
         }
         if let Some(layout) = read.sources().layout(PART) {
-            let again = ooxml_sheets::write::SheetLayout::read(head.doc().package(), PART)
-                .unwrap()
-                .unwrap();
+            let again = ooxml_sheets::write::SheetLayout::read(package, PART).unwrap().unwrap();
             assert!(layout.agrees(&again), "step {step}");
-            layouts += 1;
-        } else if matches!(head.doc().package().part(PART), Some(ooxml_opc::PartVersion::Pieces(_))) {
-            // a sheet held as its rows' pieces: they are the next writer's index (E3)
             layouts += 1;
         }
     }
+    let indexed = if as_tree { layouts } else { pieces };
     assert!(
-        carried > 40 && fresh > 5 && layouts > 40,
-        "{carried} carried, {fresh} fresh, {layouts} layouts"
+        carried > 40 && fresh > 5 && indexed > 40,
+        "{carried} carried, {fresh} fresh, {layouts} layouts, {pieces} held as pieces"
     );
+}
+
+#[test]
+fn the_facts_a_version_holds_are_a_fresh_read_of_it_whatever_made_it() {
+    facts_and_index_held_are_a_fresh_read(true);
+}
+
+#[test]
+fn the_facts_and_rows_a_held_sheet_carries_are_a_fresh_read_of_it_whatever_made_it() {
+    facts_and_index_held_are_a_fresh_read(false);
 }
