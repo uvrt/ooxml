@@ -135,8 +135,8 @@ pub(crate) fn jpeg<B: Read>(
         grey: matches!(format, jpeg_decoder::PixelFormat::L8 | jpeg_decoder::PixelFormat::L16),
         ..Kind::default()
     };
-    let encoding = allowed.encoding(kind, scaled.0.max(scaled.1).div_ceil(step), &mut notes);
-    let mut overview = Overview::new(scaled, step, encoding)?;
+    let choice = allowed.choice(kind, scaled.0.max(scaled.1).div_ceil(step), &mut notes);
+    let mut overview = Overview::new(scaled, step, choice)?;
     let stride = (scaled.0 as usize * format.pixel_bytes()).max(1);
     let colour = |[r, g, b]: [u8; 3]| {
         let [r, g, b] = srgb.as_ref().map_or([r, g, b], |s| s.convert([r, g, b]));
@@ -163,7 +163,7 @@ pub(crate) fn jpeg<B: Read>(
     }
     drop(pixels);
     let reduction = ((size.0 + scaled.0 / 2) / scaled.0.max(1)).max(1) * step;
-    let overview = overview.finish(size, reduction)?;
+    let (overview, encoding) = overview.finish(size, reduction, &mut notes)?;
     if wants_tiles(size, options) {
         notes.push(format!(
             "tiles for JPEG pictures come in a later release; the overview shows this one at 1/{reduction} of its size ({} x {} of {} x {} pixels)",

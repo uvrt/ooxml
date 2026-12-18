@@ -67,9 +67,10 @@ def test_small_picture_overview_only() -> None:
     assert prepared.sha256 == hashlib.sha256(SMALL).hexdigest()
     overview = prepared.overview
     assert isinstance(overview, Image)
-    # an opaque RGB PNG takes the first format allowed: JPEG by default
-    assert overview.format == "jpeg" and overview.pixels == (40, 30) and overview.box == (0, 0, 40, 30)
-    assert overview.scale == 1.0 and overview.data.startswith(b"\xff\xd8\xff")
+    # an opaque RGB PNG, both formats allowed: the smaller at the overview (this one: PNG), noted
+    assert overview.format == "png" and overview.pixels == (40, 30) and overview.box == (0, 0, 40, 30)
+    assert overview.scale == 1.0 and overview.data.startswith(b"\x89PNG")
+    assert prepared.notes[0].startswith("png chosen: ") and 'send formats ["jpeg"] or ["png"]' in prepared.notes[0]
     assert prepared.grid == [] and prepared.skipped == [] and prepared.tile_scale == 1.0
     assert list(prepared.tiles()) == []
 
@@ -166,8 +167,13 @@ def test_formats_and_quality() -> None:
         assert as_png.overview.format == "png" and as_png.overview.data.startswith(b"\x89PNG")
         assert all(t.image.format == "png" for t in as_png.tiles())
         assert doc.prepare("word/media/image1.png", formats=("png", "jpeg")).overview.format == "png"
-        low = doc.prepare("word/media/image3.png", quality=30)
-        high = doc.prepare("word/media/image3.png", quality=95).overview
+        assert doc.prepare("word/media/image1.png", formats="jpeg").overview.format == "jpeg"
+        # both allowed: the smaller at the overview, the tiles following it, and a note
+        both = doc.prepare("word/media/image3.png", **OPTS)
+        assert both.overview.format == "jpeg" and both.notes[0].startswith("jpeg chosen: ")
+        assert all(t.image.format == "jpeg" for t in both.tiles())
+        low = doc.prepare("word/media/image3.png", formats="jpeg", quality=30)
+        high = doc.prepare("word/media/image3.png", formats="jpeg", quality=95).overview
         assert low.overview.format == high.format == "jpeg" and len(low.overview.data) < len(high.data)
         assert as_png.notes == low.notes == []
 

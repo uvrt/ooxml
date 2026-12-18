@@ -245,10 +245,18 @@ fn refusals_say_what_to_send() {
     let gif = gif_of(65_535, 65_535, &[0, 0, 0, 255, 255, 255], (1, 1, vec![0]));
     let why = refusal(prepare(Cursor::new(&gif), &Options::default()));
     assert!(why.contains("decoded whole") && why.contains("Mpx budget"), "{why}");
-    // the default formats (JPEG first) make a grey PNG a grey JPEG, without a note
-    let prepared = prepare(Cursor::new(&data), &Options::default()).unwrap();
+    // JPEG alone makes a grey PNG a grey JPEG, without a note; with both, this flat one is
+    // smaller as PNG, and a note says so
+    let prepared = prepare(
+        Cursor::new(&data),
+        &with(Options::default(), |o| o.formats = vec!["jpeg".into()]),
+    )
+    .unwrap();
     assert_eq!(prepared.overview.format, "jpeg");
     assert!(prepared.notes.is_empty(), "{:?}", prepared.notes);
+    let prepared = prepare(Cursor::new(&data), &Options::default()).unwrap();
+    assert_eq!(prepared.overview.format, "png");
+    assert!(prepared.notes[0].starts_with("png chosen: "), "{:?}", prepared.notes);
 }
 
 /// A JPEG over the shrink gets its overview (scaled IDCT, CMYK inks to sRGB) and a note that
