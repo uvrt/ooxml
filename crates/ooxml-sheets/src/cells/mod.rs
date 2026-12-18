@@ -18,6 +18,7 @@ mod serial;
 mod stored;
 mod stream;
 mod structure;
+mod whole;
 
 pub(crate) use at::CellsAt;
 
@@ -26,10 +27,13 @@ pub use serial::{day_serial, is_real_day, serial_day, serial_text};
 pub use stored::{stored_sheet, Stored, StoredCell, StoredSheet, StoredValue};
 pub use stream::read_area_rows;
 pub use structure::{ConditionalFormat, RuleNode, SheetStructure};
+pub(crate) use whole::sheet_facts;
 
 use crate::address::names::{cell_parts, column_number, number};
 use crate::address::{MAX_COLUMN, MAX_ROW};
-use crate::book::{decode_xstring, format_language, on, Cache, FormatKind, NumberFormat, SheetEntry, Styles};
+use crate::book::{
+    decode_xstring, format_language, on, Cache, FormatKind, NumberFormat, SharedStrings, SheetEntry, Styles,
+};
 use crate::items::{is_main, local};
 use crate::protection::Allowance;
 use crate::redact::Redaction;
@@ -759,6 +763,11 @@ impl Pass<'_> {
                 self.hidden_rows.contains(&cell_row)
             };
             let typed = self.value(cell_row, column, hidden_row, node);
+            // the whole-sheet facts count it without typing it (`whole::sheet_facts`)
+            debug_assert_eq!(
+                holds_value(node, &self.strings) || node.formula().is_some(),
+                typed.t != ValueType::Blank || typed.formula.is_some()
+            );
             if typed.t != ValueType::Blank || typed.formula.is_some() {
                 self.bounds = Some(match self.bounds {
                     None => (cell_row, column, cell_row, column),
@@ -973,8 +982,7 @@ impl Pass<'_> {
     }
 
     fn shared_string(&mut self, cell: &mut TypedCell, v_text: Option<&str>) {
-        let index = v_text.and_then(py_int).and_then(|i| usize::try_from(i).ok());
-        let Some(text) = index.and_then(|i| self.strings.get(i)) else {
+        let Some((index, text)) = shared_text(v_text, &self.strings) else {
             cell.issue = Some(Issue::MissingString);
             self.strings_missing = true;
             return;
@@ -984,7 +992,7 @@ impl Pass<'_> {
             cell.issue = self.looks(text);
         }
         (cell.v, cell.t) = (CellData::Text(text.to_owned()), ValueType::Text);
-        cell.rich = index.map(TextRuns::Shared);
+        cell.rich = Some(TextRuns::Shared(index));
     }
 
     fn text(&self, cell: &mut TypedCell, text: String) {
@@ -1008,15 +1016,7 @@ impl Pass<'_> {
         let Some(text) = v_text.filter(|v| !v.is_empty()) else {
             return;
         };
-        let text = text.trim_matches(py_space);
-        let value = if !text.is_ascii() {
-            None
-        } else if is_integer(text) {
-            text.parse::<i128>().ok().map(CellData::Integer)
-        } else {
-            py_float(text).filter(|f| f.is_finite()).map(CellData::Float)
-        };
-        let Some(value) = value else {
+        let Some(value) = number_of(text) else {
             cell.issue = Some(Issue::BadValue);
             return;
         };
@@ -1210,6 +1210,50 @@ fn column_width(col: &Element) -> Option<ColumnWidth> {
         last: clip(last),
         width: width.to_owned(),
     })
+}
+
+/// A shared-string cell's index (its `v`) and its text, where the table has it.
+fn shared_text<'s>(v_text: Option<&str>, strings: &'s SharedStrings) -> Option<(usize, &'s str)> {
+    let index = v_text.and_then(py_int).and_then(|i| usize::try_from(i).ok())?;
+    strings.get(index).map(|text| (index, text))
+}
+
+/// A number cell's `v` (not empty) as a number, as 0.1 reads it: `None` when it is none.
+fn number_of(text: &str) -> Option<CellData> {
+    let text = text.trim_matches(py_space);
+    if !text.is_ascii() {
+        None
+    } else if is_integer(text) {
+        text.parse::<i128>().ok().map(CellData::Integer)
+    } else {
+        py_float(text).filter(|f| f.is_finite()).map(CellData::Float)
+    }
+}
+
+/// Whether the `c` element `node` holds a value as [`Pass::value`] types it (its type not
+/// blank), found without typing it ([`holds`]).
+fn holds_value(node: CellRef<'_>, strings: &SharedStrings) -> bool {
+    holds(node.kind(), node.v(), node.is().is_some(), strings)
+}
+
+/// Whether a cell of `kind`, its value read from its `v` (`v`) or its `is` (`is`), holds a
+/// value as [`Pass::value`] types it (its type not blank): what a whole pass's used range
+/// counts, with a formula. It does not depend on the cell's format, the locale or the
+/// redaction.
+fn holds(kind: Kind, v: Option<&str>, is: bool, strings: &SharedStrings) -> bool {
+    let trimmed = || v.map(|v| v.trim_matches(py_space)).filter(|v| !v.is_empty());
+    match kind {
+        Kind::Shared => shared_text(v, strings).is_some(),
+        Kind::Inline => is || v.is_some(),
+        Kind::Str => v.is_some(),
+        Kind::Bool => matches!(
+            v.unwrap_or_default().trim_matches(py_space),
+            "1" | "true" | "0" | "false"
+        ),
+        Kind::Error => trimmed().is_some(),
+        Kind::Date => trimmed().is_some_and(|text| iso_kind(text).is_some()),
+        Kind::Number => v.filter(|v| !v.is_empty()).and_then(number_of).is_some(),
+    }
 }
 
 /// `[+-]?[0-9]+`, the whole text.

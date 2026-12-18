@@ -76,8 +76,12 @@ pub static SESSION_CACHES: Account = Account::new("session_caches");
 /// What sessions' documents hold beside the budget: the memos of the versions in use.
 pub static SESSION_MEMOS: Account = Account::new("session_memos");
 
+/// What workbooks' versions keep of their sheets' whole-sheet facts (used range, merged areas,
+/// array blocks, rules, protection: `ooxml_sheets::source::SourceCache`), no cell among them.
+pub static SHEET_FACTS: Account = Account::new("sheet_facts");
+
 /// Every account, in the order [`held`] reports them.
-pub static ACCOUNTS: [&Account; 7] = [
+pub static ACCOUNTS: [&Account; 8] = [
     &DECK_PICTURES,
     &DECK_BACKDROPS,
     &DECK_PICTURE_PASSES,
@@ -85,6 +89,7 @@ pub static ACCOUNTS: [&Account; 7] = [
     &DECK_FACES,
     &SESSION_CACHES,
     &SESSION_MEMOS,
+    &SHEET_FACTS,
 ];
 
 /// The bytes each account holds now, by its name.

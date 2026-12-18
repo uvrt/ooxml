@@ -1,0 +1,1 @@
+- `memory_held()` also reports `sheet_facts`: the whole-sheet facts (used range, merged areas, array blocks, rules, protection) that workbooks' versions keep. They hold no cells. Round 69, r69-pr4.

@@ -67,7 +67,7 @@ pub use validations::{ListSource, ValidationRule, ALLOWED_CAP};
 use crate::address::{Column, Row, TableAddress};
 use crate::book::Cache;
 use crate::book::SheetEntry;
-use crate::cells::{read_cells, CellData, ReadSettings, SheetFacts, TypedCell, ValueType};
+use crate::cells::{CellData, ReadSettings, SheetFacts, TypedCell, ValueType};
 use crate::clean::{unmatched_warning, Cleaned};
 use crate::{Area, Cell, Workbook};
 pub(crate) use external::External;
@@ -236,9 +236,11 @@ fn key_candidates(region: &Region, grid: &Grid) -> Vec<usize> {
 #[derive(Default)]
 pub struct SourceCache {
     regions: Mutex<HashMap<RegionKey, Arc<RegionCells>>>,
-    /// What a whole pass found of each sheet (its used range and merged areas), where a
-    /// region is detected or a name clipped.
-    sheets: Mutex<HashMap<String, Arc<SheetFacts>>>,
+    /// What a whole pass finds of each sheet (its used range, merged areas, array blocks,
+    /// rules, protection: no cell), found once a version or carried to it, each charged to
+    /// `ooxml_base::held::SHEET_FACTS` while kept. Bounded by the sheets' own sections, never
+    /// by their cells.
+    sheets: Mutex<HashMap<String, KeptFacts>>,
     /// Each region detected, or why not, by its sheet's part and header cell.
     detected: Mutex<HashMap<(String, Cell), Detected>>,
     /// Whether each formula judged reaches a cell hidden from the model.
@@ -254,6 +256,21 @@ pub struct SourceCache {
     /// The formulas of each sheet that refer to cells by address ([`referring`]), for its
     /// root by identity: found by a scan, or carried ([`CarriedFacts`]).
     formulas: Mutex<HashMap<String, Arc<referring::AddressFormulas>>>,
+}
+
+/// A sheet's facts as a cache keeps them: charged to `ooxml_base::held::SHEET_FACTS` while
+/// kept.
+#[derive(Debug)]
+struct KeptFacts {
+    facts: Arc<SheetFacts>,
+    _charge: ooxml_base::held::Charge,
+}
+
+impl KeptFacts {
+    fn new(facts: Arc<SheetFacts>) -> KeptFacts {
+        let charge = ooxml_base::held::Charge::new(&ooxml_base::held::SHEET_FACTS, facts.held_bytes());
+        KeptFacts { facts, _charge: charge }
+    }
 }
 
 /// A region's cells by its sheet, data rows and filled merged areas.
@@ -357,7 +374,9 @@ impl SourceCache {
     }
 
     /// What a whole pass finds of `sheet` (its used range, merged areas and array blocks),
-    /// read now unless kept.
+    /// found now unless kept: by one scan of the sheet that types no cell and keeps none
+    /// ([`crate::cells::sheet_facts`]), so a first page or a first write does not read every
+    /// cell into the sheet's store.
     ///
     /// # Errors
     /// The sheet's parts unreadable.
@@ -373,16 +392,16 @@ impl SourceCache {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .get(&key)
-                .cloned()
+                .map(|kept| Arc::clone(&kept.facts))
         };
         if let Some(found) = held(self) {
             return Ok(found);
         }
-        let read = Arc::new(read_cells(workbook, sheet, settings, &mut |_| true)?);
+        let read = Arc::new(crate::cells::sheet_facts(workbook, sheet, settings)?);
         self.sheets
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(key, Arc::clone(&read));
+            .insert(key, KeptFacts::new(Arc::clone(&read)));
         Ok(read)
     }
 

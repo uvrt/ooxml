@@ -122,7 +122,7 @@ impl SourceCache {
         }
         let mut held = self.sheets.lock().unwrap_or_else(PoisonError::into_inner);
         for (part, facts) in carried.sheets {
-            held.entry(part).or_insert(facts);
+            held.entry(part).or_insert_with(|| super::KeptFacts::new(facts));
         }
         let mut layouts = self.layouts.lock().unwrap_or_else(PoisonError::into_inner);
         for layout in carried.layouts {
@@ -183,6 +183,6 @@ impl SourceCache {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get(part)
-            .cloned()
+            .map(|kept| Arc::clone(&kept.facts))
     }
 }

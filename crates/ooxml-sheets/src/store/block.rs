@@ -37,7 +37,8 @@ pub(crate) enum Kind {
 }
 
 impl Kind {
-    fn of(t: Option<&str>) -> Kind {
+    /// The kind a `c`'s `t` names.
+    pub(super) fn of(t: Option<&str>) -> Kind {
         match t {
             Some("s") => Kind::Shared,
             Some("str") => Kind::Str,
@@ -61,6 +62,18 @@ pub(crate) enum FormulaKind {
     Array,
     /// `dataTable`.
     DataTable,
+}
+
+impl FormulaKind {
+    /// The kind an `f`'s `t` names.
+    pub(super) fn of(t: Option<&str>) -> FormulaKind {
+        match t {
+            Some("shared") => FormulaKind::Shared,
+            Some("array") => FormulaKind::Array,
+            Some("dataTable") => FormulaKind::DataTable,
+            _ => FormulaKind::Normal,
+        }
+    }
 }
 
 /// A data table's `r1`, `r2`, `dt2D`, `dtr`, `del1` and `del2` ([`FormulaRef::table`]).
@@ -514,7 +527,7 @@ fn fit<T>(buffer: &mut Vec<T>) {
 }
 
 /// The next token inside an element: its end comes before the scanner runs out.
-fn next<'s>(reader: &'s mut Scan<'_>) -> Result<Token<'s>, XmlError> {
+pub(super) fn next<'s>(reader: &'s mut Scan<'_>) -> Result<Token<'s>, XmlError> {
     reader.next()?.ok_or(XmlError::Syntax {
         offset: 0,
         message: "premature end of data",
@@ -614,12 +627,7 @@ struct FormulaRead {
 impl FormulaRead {
     /// Keep it in `block`; its place in the block's formulas.
     fn keep(&self, block: &mut RowBlock) -> u32 {
-        let kind = match self.kind.get() {
-            Some("shared") => FormulaKind::Shared,
-            Some("array") => FormulaKind::Array,
-            Some("dataTable") => FormulaKind::DataTable,
-            _ => FormulaKind::Normal,
-        };
+        let kind = FormulaKind::of(self.kind.get());
         let texts = &mut block.formula_text;
         let raw = RawFormula {
             kind,
@@ -768,16 +776,13 @@ impl CellRead {
     fn place(&self, entry: &RowEntry, before: u32, extra: &mut Extra) -> (u32, u8) {
         let mut flags = 0u8;
         let reference = self.reference.get().filter(|r| !r.is_empty());
-        let (row, column) = match reference.and_then(cell_parts) {
-            Some((letters, digits)) => (number(digits), u64::from(column_number(letters))),
-            None => (u64::from(entry.number()), u64::from(before) + 1),
-        };
+        let (row, column, off_grid) = placed(reference, entry, before);
         match reference {
             None => flags |= NO_REF,
             Some(text) if !plain(text) => extra.reference = Some(Box::from(text)),
             Some(_) => {}
         }
-        if !(1..=u64::from(MAX_ROW)).contains(&row) || !(1..=u64::from(MAX_COLUMN)).contains(&column) {
+        if off_grid {
             flags |= OFF_GRID;
         }
         if row != u64::from(entry.number()) {
@@ -808,6 +813,17 @@ impl CellRead {
         };
         (read != given).then(|| read.map(Box::from))
     }
+}
+
+/// Where 0.1 places a cell whose `r` is `reference` (`None`: none, or an empty one) in the row
+/// `entry`, after the column `before`: its row, its column, and whether that is off the grid.
+pub(super) fn placed(reference: Option<&str>, entry: &RowEntry, before: u32) -> (u64, u64, bool) {
+    let (row, column) = match reference.and_then(cell_parts) {
+        Some((letters, digits)) => (number(digits), u64::from(column_number(letters))),
+        None => (u64::from(entry.number()), u64::from(before) + 1),
+    };
+    let off_grid = !(1..=u64::from(MAX_ROW)).contains(&row) || !(1..=u64::from(MAX_COLUMN)).contains(&column);
+    (row, column, off_grid)
 }
 
 /// Whether `text` is a cell reference in its plainest form on the grid (`A1`: capitals, no

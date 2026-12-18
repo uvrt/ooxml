@@ -24,6 +24,7 @@
 //! Must not: type a value, hold the part's tree, or read a row twice.
 
 mod block;
+pub(crate) mod facts;
 mod index;
 mod masters;
 mod order;
