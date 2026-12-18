@@ -5,7 +5,11 @@
 //! Must not: tile a JPEG or a vector picture (the record says why), or decode a progressive
 //! JPEG whose coefficients are over ooxml-raster's budget.
 
-use crate::{plain, step_for, wants_tiles, Image, Options, Overview, PictureFormat, PrepareError, Prepared, Region};
+use crate::rows::{Encoding, Out};
+use crate::{
+    plain, step_for, wants_tiles, Allowed, Image, Kind, Options, Overview, PictureFormat, PrepareError, Prepared,
+    Region,
+};
 use ooxml_raster::budget::{Format, Header, BUDGETS};
 use ooxml_raster::icc::{RgbProfile, ToSrgb};
 use ooxml_raster::reduce::inks_to_srgb;
@@ -94,7 +98,12 @@ fn progressive(head: &[u8], size: (u32, u32), components: usize) -> Result<Strin
 /// A JPEG's overview: decoded at 1/d (d the largest of 1, 2, 4, 8 within the reduction the
 /// overview needs) by its scaled IDCT, then box means; its colours through its embedded RGB
 /// profile, a CMYK or YCCK one's inks through [`inks_to_srgb`].
-pub(crate) fn jpeg<B: Read>(body: B, head: &[u8], options: &Options) -> Result<Prepared, PrepareError> {
+pub(crate) fn jpeg<B: Read>(
+    body: B,
+    head: &[u8],
+    options: &Options,
+    allowed: &Allowed,
+) -> Result<Prepared, PrepareError> {
     let mut decoder = jpeg_decoder::Decoder::new(BufReader::new(body));
     decoder.read_info().map_err(decode_error)?;
     let info = decoder.info().ok_or_else(|| decode_error("it has no frame header"))?;
@@ -121,7 +130,13 @@ pub(crate) fn jpeg<B: Read>(body: B, head: &[u8], options: &Options) -> Result<P
         .map(|p| ToSrgb::new(&p));
     let scaled = (u32::from(width), u32::from(height));
     let step = step_for(scaled, options.max_side);
-    let mut overview = Overview::new(scaled, step, false)?;
+    let kind = Kind {
+        jpeg: true,
+        grey: matches!(format, jpeg_decoder::PixelFormat::L8 | jpeg_decoder::PixelFormat::L16),
+        ..Kind::default()
+    };
+    let encoding = allowed.encoding(kind, scaled.0.max(scaled.1).div_ceil(step), &mut notes);
+    let mut overview = Overview::new(scaled, step, encoding)?;
     let stride = (scaled.0 as usize * format.pixel_bytes()).max(1);
     let colour = |[r, g, b]: [u8; 3]| {
         let [r, g, b] = srgb.as_ref().map_or([r, g, b], |s| s.convert([r, g, b]));
@@ -155,11 +170,31 @@ pub(crate) fn jpeg<B: Read>(body: B, head: &[u8], options: &Options) -> Result<P
             overview.pixels.0, overview.pixels.1, size.0, size.1
         ));
     }
-    Ok(plain(PictureFormat::Jpeg, size, overview, notes))
+    Ok(plain(PictureFormat::Jpeg, size, overview, notes, encoding))
+}
+
+/// A drawing written as `encoding` says.
+fn encoded(raster: &ooxml_raster::Raster, encoding: Encoding) -> Result<(&'static str, Vec<u8>), PrepareError> {
+    if let Encoding::Png { .. } = encoding {
+        return Ok(("png", raster.png().map_err(|e| PrepareError::Encode(e.to_string()))?));
+    }
+    let mut out = Out::new(raster.width(), raster.height(), encoding)?;
+    for row in raster
+        .premultiplied()
+        .chunks_exact((raster.width() as usize * 4).max(1))
+    {
+        out.premultiplied(row)?;
+    }
+    Ok((out.format(), out.finish()?))
 }
 
 /// An EMF, WMF or SVG drawn with its long side at `max_side`: no tiles.
-pub(crate) fn vector<B: Read>(body: B, format: PictureFormat, options: &Options) -> Result<Prepared, PrepareError> {
+pub(crate) fn vector<B: Read>(
+    body: B,
+    format: PictureFormat,
+    options: &Options,
+    allowed: &Allowed,
+) -> Result<Prepared, PrepareError> {
     let draw_error = |message: String| PrepareError::Decode {
         format: format.name(),
         message,
@@ -222,9 +257,11 @@ pub(crate) fn vector<B: Read>(body: B, format: PictureFormat, options: &Options)
         "a vector picture: drawn with its long side at {} pixels; vector pictures have no tiles",
         options.max_side
     ));
+    let encoding = allowed.encoding(Kind::VECTOR, pixels.0.max(pixels.1), &mut notes);
+    let (format_name, data) = encoded(&raster, encoding)?;
     let overview = Image {
-        format: "png",
-        data: raster.png().map_err(|e| PrepareError::Encode(e.to_string()))?,
+        format: format_name,
+        data,
         pixels,
         region: Region {
             x: 0,
@@ -234,5 +271,5 @@ pub(crate) fn vector<B: Read>(body: B, format: PictureFormat, options: &Options)
         },
         scale: f64::from(pixels.0) / f64::from(source.0),
     };
-    Ok(plain(format, source, overview, notes))
+    Ok(plain(format, source, overview, notes, encoding))
 }

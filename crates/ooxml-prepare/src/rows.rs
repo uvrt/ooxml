@@ -6,6 +6,7 @@
 //! Must not: hold more of a streamed PNG than its decoder's row, or decode whole any picture
 //! over [`BUDGETS`] (the refusal says so and what to send instead).
 
+use crate::jpeg::{JpegSettings, JpegWriter};
 use crate::{PictureFormat, PrepareError};
 use ooxml_raster::budget::BUDGETS;
 use ooxml_raster::icc::{RgbProfile, ToSrgb};
@@ -68,6 +69,10 @@ pub(crate) struct Source<R: Read> {
     pub height: u32,
     /// Whether any pixel is not opaque (a PNG: whether its colour type has alpha).
     pub alpha: bool,
+    /// Whether its colours are a palette's (an indexed PNG, a GIF).
+    pub palette: bool,
+    /// Whether it is grey (a grey PNG).
+    pub grey: bool,
     /// What was done to read it (decoded whole).
     pub notes: Vec<String>,
 }
@@ -128,6 +133,8 @@ impl<R: Read> Source<R> {
             width,
             height,
             alpha,
+            palette: format == PictureFormat::Gif,
+            grey: false,
             notes: vec![whole_note(format)],
         })
     }
@@ -149,6 +156,8 @@ impl<R: Read> Source<R> {
             .map(|p| Box::new(ToSrgb::new(&p)));
         let (colour, _) = reader.output_color_type();
         let alpha = matches!(colour, png::ColorType::Rgba | png::ColorType::GrayscaleAlpha);
+        let palette = reader.info().color_type == png::ColorType::Indexed;
+        let grey = srgb.is_none() && matches!(colour, png::ColorType::Grayscale | png::ColorType::GrayscaleAlpha);
         if interlaced {
             let size = reader
                 .output_buffer_size()
@@ -166,6 +175,8 @@ impl<R: Read> Source<R> {
                 width,
                 height,
                 alpha,
+                palette,
+                grey,
                 notes: vec![whole_note(format)],
             });
         }
@@ -178,6 +189,8 @@ impl<R: Read> Source<R> {
             width,
             height,
             alpha,
+            palette,
+            grey,
             notes: Vec::new(),
         })
     }
@@ -332,6 +345,59 @@ pub(crate) fn demultiplied([r, g, b, a]: [u8; 4]) -> [u8; 4] {
     [channel(r), channel(g), channel(b), a]
 }
 
+/// How an image is written: PNG (RGBA where `alpha`, else RGB) or JPEG.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Encoding {
+    Png { alpha: bool },
+    Jpeg(JpegSettings),
+}
+
+/// An image written row by row, as its [`Encoding`] says.
+pub(crate) enum Out {
+    Png(Box<PngOut>),
+    Jpeg(Box<JpegWriter>),
+}
+
+impl Out {
+    pub(crate) fn new(width: u32, height: u32, encoding: Encoding) -> Result<Out, PrepareError> {
+        Ok(match encoding {
+            Encoding::Png { alpha } => Out::Png(Box::new(PngOut::new(width, height, alpha)?)),
+            Encoding::Jpeg(settings) => Out::Jpeg(Box::new(
+                JpegWriter::new(width, height, settings).map_err(encode_error)?,
+            )),
+        })
+    }
+
+    /// Its format's name.
+    pub(crate) fn format(&self) -> &'static str {
+        match self {
+            Out::Png(_) => "png",
+            Out::Jpeg(_) => "jpeg",
+        }
+    }
+
+    /// One row of straight RGBA pixels.
+    pub(crate) fn straight(&mut self, rgba: &[u8]) -> Result<(), PrepareError> {
+        match self {
+            Out::Png(out) => out.straight(rgba),
+            Out::Jpeg(out) => out.push(rgba).map_err(encode_error),
+        }
+    }
+
+    /// One row of premultiplied RGBA pixels.
+    pub(crate) fn premultiplied(&mut self, rgba: &[u8]) -> Result<(), PrepareError> {
+        let straight: Vec<u8> = rgba.as_chunks::<4>().0.iter().flat_map(|p| demultiplied(*p)).collect();
+        self.straight(&straight)
+    }
+
+    pub(crate) fn finish(self) -> Result<Vec<u8>, PrepareError> {
+        match self {
+            Out::Png(out) => out.finish(),
+            Out::Jpeg(out) => out.finish().map_err(encode_error),
+        }
+    }
+}
+
 /// A PNG written row by row: RGBA where the picture has alpha, else RGB.
 pub(crate) struct PngOut {
     writer: png::StreamWriter<'static, Sink>,
@@ -372,12 +438,6 @@ impl PngOut {
         self.line
             .extend(rgba.as_chunks::<4>().0.iter().flat_map(|&[r, g, b, _]| [r, g, b]));
         self.writer.write_all(&self.line).map_err(encode_error)
-    }
-
-    /// One row of premultiplied RGBA pixels.
-    pub(crate) fn premultiplied(&mut self, rgba: &[u8]) -> Result<(), PrepareError> {
-        let straight: Vec<u8> = rgba.as_chunks::<4>().0.iter().flat_map(|p| demultiplied(*p)).collect();
-        self.straight(&straight)
     }
 
     pub(crate) fn finish(self) -> Result<Vec<u8>, PrepareError> {

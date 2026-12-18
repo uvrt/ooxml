@@ -41,7 +41,7 @@ name: Rust
 #   input, the release-only known differences); nightly and manual runs only, outside
 #   `required (rust)`;
 # - `cargo-deny`: licences, duplicate versions, sources and advisories (deny.toml);
-# - `fuzz`: fuzz/'s seventeen targets, 4 minutes each.  Not part of `required (rust)`: a find
+# - `fuzz`: fuzz/'s eighteen targets, 4 minutes each.  Not part of `required (rust)`: a find
 #   shows as a failed job with the crashing input uploaded, without blocking a merge.  On a
 #   pull request that changes the targets or their crates, `lint` only builds them.
 # `required (rust)` is the gate to require: it passes when every job it covers passed or
@@ -503,7 +503,7 @@ jobs:
         run: |
           bin=fuzz/target/x86_64-unknown-linux-gnu/release
           status=0
-          for pair in xml_roundtrip:xml xml_scan:xml xml_scan_stream:xml zip_read:package opc_open:package opc_import:package metafile_draw:metafile chart_layout:xml drawing_render:xml vml_paint:xml glyph_ink:font eot_decode:eot mtx_decode:mtx markdown_parse:markdown data_import:data prepare_plan:plan png_rows:picture; do
+          for pair in xml_roundtrip:xml xml_scan:xml xml_scan_stream:xml zip_read:package opc_open:package opc_import:package metafile_draw:metafile chart_layout:xml drawing_render:xml vml_paint:xml glyph_ink:font eot_decode:eot mtx_decode:mtx markdown_parse:markdown data_import:data prepare_plan:plan png_rows:picture jpeg_encode:plan; do
             target=${pair%%:*}
             mkdir -p "$RUNNER_TEMP/corpus/$target" "$RUNNER_TEMP/crashes/$target"
             "$bin/$target" "$RUNNER_TEMP/corpus/$target" "$RUNNER_TEMP/seeds/${pair##*:}" \

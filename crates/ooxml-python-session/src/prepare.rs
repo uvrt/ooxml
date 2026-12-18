@@ -47,7 +47,7 @@ fn prepare_error(py: Python<'_>, source: &dyn PictureSource, error: PrepareError
     }
 }
 
-/// An image made (`ooxml_core.Image`): its format (`png`), its bytes, its pixels across and
+/// An image made (`ooxml_core.Image`): its format (`jpeg` or `png`), its bytes, its pixels across and
 /// down, the source pixels it shows (`box`, `(x, y, width, height)`) and its scale (its pixels
 /// to the source's).
 #[pyclass(frozen, name = "Image", module = "ooxml_core", get_all)]

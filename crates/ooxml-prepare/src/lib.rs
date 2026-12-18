@@ -17,7 +17,10 @@
 //! JPEG come in a later release, and its record says so); an interlaced PNG, a progressive
 //! JPEG, a GIF's first frame, a WebP and an uncompressed BMP decoded whole within
 //! ooxml-raster's budgets; EMF, WMF and SVG drawn at the overview's size, no tiles. Output is
-//! PNG (JPEG output comes in a later release).
+//! JPEG (written row by row by [`JpegWriter`]) or PNG, as [`Options::formats`] allows: a
+//! JPEG stays JPEG; a picture with alpha or a palette, or a vector one, is PNG; any other
+//! takes the first format allowed; where the one preferred is not allowed, the other is used
+//! (alpha flattened onto white for JPEG, and noted).
 //!
 //! Must not: hold a streamed picture's pixels whole, cut anything silently (every reduction
 //! and every tile not made is in [`Prepared::notes`] or [`Prepared::skipped`]), keep anything
@@ -26,17 +29,19 @@
 
 mod decode;
 mod detail;
+mod jpeg;
 mod plan;
 mod rows;
 mod tiles;
 
 pub use detail::{luma_over_white, BUSY_RANGE};
+pub use jpeg::{JpegError, JpegSettings, JpegWriter, Sampling, MAX_SIDE as JPEG_MAX_SIDE};
 pub use plan::{Grid, Region, Span};
 pub use tiles::Tiles;
 
 use ooxml_raster::reduce::{premultiplied, Blocks};
 use ooxml_raster::FontSet;
-use rows::{PngOut, Source};
+use rows::{Encoding, Out, Source};
 use sha2::Digest;
 use std::io::Read;
 use std::sync::Arc;
@@ -105,7 +110,7 @@ pub enum PrepareError {
     Encode(String),
 }
 
-/// How a picture is prepared. `quality` is used from the release with JPEG output.
+/// How a picture is prepared.
 #[derive(Debug, Clone)]
 pub struct Options {
     /// The overview's long side, at most (pixels).
@@ -116,9 +121,10 @@ pub struct Options {
     pub min_shrink: f64,
     /// The pixels neighbouring tiles share.
     pub overlap: u32,
-    /// The output formats allowed, by name (`"png"`, `"jpeg"`).
+    /// The output formats allowed, by name (`"jpeg"`, `"png"`); the first is preferred for a
+    /// picture that is neither JPEG nor has alpha, a palette or vector content.
     pub formats: Vec<String>,
-    /// JPEG output's quality (used from the release with JPEG output).
+    /// JPEG output's quality, 1 to 100 (the standard's tables scaled as libjpeg does).
     pub quality: u8,
     /// The tiles at most; past it, tiles are made at the halvings that fit
     /// ([`Prepared::tile_scale`]).
@@ -149,8 +155,8 @@ impl Default for Options {
 }
 
 impl Options {
-    /// Refused where they cannot be met; else the notes they give (JPEG output asked for).
-    fn check(&self) -> Result<Vec<String>, PrepareError> {
+    /// Refused where they cannot be met; else the formats allowed.
+    fn check(&self) -> Result<Allowed, PrepareError> {
         let refuse = |why: String| Err(PrepareError::Refused(why));
         if self.max_side == 0 || self.tile == 0 || self.max_tiles == 0 {
             return refuse(format!(
@@ -175,24 +181,96 @@ impl Options {
                 "min_detail ({least}) is a share of blocks: send a number from 0 to 1, or none"
             ));
         }
-        let (mut png, mut jpeg) = (false, false);
+        if !(1..=100).contains(&self.quality) {
+            return refuse(format!(
+                "quality ({}) must be 1 to 100; the default is 85",
+                self.quality
+            ));
+        }
+        let (mut png, mut jpeg, mut jpeg_first) = (false, false, None);
         for name in &self.formats {
-            match name.to_ascii_lowercase().as_str() {
-                "png" => png = true,
-                "jpeg" | "jpg" => jpeg = true,
-                _ => return refuse(format!("formats names {name:?}; the formats are \"png\" and \"jpeg\"")),
-            }
+            let is_jpeg = match name.to_ascii_lowercase().as_str() {
+                "png" => false,
+                "jpeg" | "jpg" => true,
+                _ => return refuse(format!("formats names {name:?}; the formats are \"jpeg\" and \"png\"")),
+            };
+            png |= !is_jpeg;
+            jpeg |= is_jpeg;
+            jpeg_first.get_or_insert(is_jpeg);
         }
-        if !png {
-            return refuse(
-                "JPEG output comes in a later release, and formats does not allow PNG; send formats [\"png\"] (or [\"jpeg\", \"png\"])"
-                    .into(),
-            );
+        let Some(jpeg_first) = jpeg_first else {
+            return refuse("formats is empty; send [\"jpeg\", \"png\"] (the default), [\"png\"] or [\"jpeg\"]".into());
+        };
+        Ok(Allowed {
+            png,
+            jpeg,
+            jpeg_first,
+            quality: self.quality,
+        })
+    }
+}
+
+/// The output formats allowed, and JPEG's quality.
+#[derive(Debug, Clone, Copy)]
+struct Allowed {
+    png: bool,
+    jpeg: bool,
+    jpeg_first: bool,
+    quality: u8,
+}
+
+/// What a picture is, as the output format is chosen.
+#[derive(Debug, Clone, Copy, Default)]
+struct Kind {
+    jpeg: bool,
+    alpha: bool,
+    palette: bool,
+    vector: bool,
+    grey: bool,
+}
+
+impl Kind {
+    /// A vector picture (drawn with a transparent background).
+    const VECTOR: Kind = Kind {
+        jpeg: false,
+        alpha: true,
+        palette: false,
+        vector: true,
+        grey: false,
+    };
+}
+
+impl Allowed {
+    /// How the images of a picture of `kind` are written, whose sides are at most `largest`;
+    /// noted where a format not preferred is used.
+    fn encoding(&self, kind: Kind, largest: u32, notes: &mut Vec<String>) -> Encoding {
+        let prefer_jpeg = kind.jpeg || (!(kind.alpha || kind.palette || kind.vector) && self.jpeg_first);
+        let jpeg = if prefer_jpeg { self.jpeg } else { !self.png };
+        if !jpeg {
+            return Encoding::Png { alpha: kind.alpha };
         }
-        Ok(if jpeg {
-            vec!["JPEG output comes in a later release; these images are PNG".into()]
-        } else {
-            Vec::new()
+        if largest > JPEG_MAX_SIDE {
+            notes.push(format!(
+                "these images are PNG: a JPEG is at most {JPEG_MAX_SIDE} pixels a side, and they are up to {largest}"
+            ));
+            return Encoding::Png { alpha: kind.alpha };
+        }
+        if !prefer_jpeg {
+            let what = if kind.vector {
+                "this vector picture is a JPEG, its transparency flattened onto white"
+            } else if kind.alpha {
+                "its transparency is flattened onto white"
+            } else {
+                "this palette picture is a JPEG"
+            };
+            notes.push(format!(
+                "formats allows only JPEG, so {what}; allow \"png\" to keep it exact"
+            ));
+        }
+        Encoding::Jpeg(JpegSettings {
+            quality: self.quality,
+            sampling: if kind.grey { Sampling::Grey } else { Sampling::S420 },
+            restart: None,
         })
     }
 }
@@ -200,7 +278,7 @@ impl Options {
 /// One image made: its format, its bytes, its size, the source pixels it shows and its scale.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Image {
-    /// Its format's name (`"png"`).
+    /// Its format's name (`"jpeg"` or `"png"`).
     pub format: &'static str,
     /// Its bytes.
     pub data: Vec<u8>,
@@ -259,6 +337,7 @@ pub struct Prepared {
     /// decodes, what comes later.
     pub notes: Vec<String>,
     layout: Option<Grid>,
+    encoding: Encoding,
 }
 
 impl Prepared {
@@ -273,7 +352,7 @@ impl Prepared {
         };
         let skip = self.grid.iter().map(|t| self.skipped.contains(t)).collect();
         let detail = self.grid.iter().map(|t| t.detail).collect();
-        Tiles::new(Source::open(reader, self.format)?, grid, skip, detail)
+        Tiles::new(Source::open(reader, self.format)?, grid, skip, detail, self.encoding)
     }
 }
 
@@ -298,7 +377,7 @@ impl<R: Read> Read for Hashing<R> {
 /// any other than PNG, JPEG, GIF, WebP, BMP, EMF, WMF, SVG) and a picture over its budget;
 /// the reader's and the decoders' errors.
 pub fn prepare<R: Read>(reader: R, options: &Options) -> Result<Prepared, PrepareError> {
-    let mut notes = options.check()?;
+    let allowed = options.check()?;
     let mut hashing = Hashing {
         inner: reader,
         hasher: sha2::Sha256::new(),
@@ -308,14 +387,14 @@ pub fn prepare<R: Read>(reader: R, options: &Options) -> Result<Prepared, Prepar
     let format = decode::sniff(&head)?;
     let body = std::io::Cursor::new(&head[..]).chain(&mut hashing);
     let mut prepared = match format {
-        PictureFormat::Jpeg => decode::jpeg(body, &head, options)?,
-        PictureFormat::Emf | PictureFormat::Wmf | PictureFormat::Svg => decode::vector(body, format, options)?,
-        _ => raster(Source::open(body, format)?, format, options)?,
+        PictureFormat::Jpeg => decode::jpeg(body, &head, options, &allowed)?,
+        PictureFormat::Emf | PictureFormat::Wmf | PictureFormat::Svg => {
+            decode::vector(body, format, options, &allowed)?
+        }
+        _ => raster(Source::open(body, format)?, format, options, &allowed)?,
     };
     std::io::copy(&mut hashing, &mut std::io::sink())?;
     prepared.sha256 = hashing.hasher.finalize().into();
-    notes.append(&mut prepared.notes);
-    prepared.notes = notes;
     Ok(prepared)
 }
 
@@ -330,7 +409,13 @@ fn wants_tiles(size: (u32, u32), options: &Options) -> bool {
 }
 
 /// A record with no tiles, its overview made.
-fn plain(format: PictureFormat, source_pixels: (u32, u32), overview: Image, notes: Vec<String>) -> Prepared {
+fn plain(
+    format: PictureFormat,
+    source_pixels: (u32, u32),
+    overview: Image,
+    notes: Vec<String>,
+    encoding: Encoding,
+) -> Prepared {
     Prepared {
         sha256: [0; 32],
         format,
@@ -341,6 +426,7 @@ fn plain(format: PictureFormat, source_pixels: (u32, u32), overview: Image, note
         skipped: Vec::new(),
         notes,
         layout: None,
+        encoding,
     }
 }
 
@@ -348,16 +434,16 @@ fn plain(format: PictureFormat, source_pixels: (u32, u32), overview: Image, note
 /// `step`, each averaged row encoded at once.
 struct Overview {
     blocks: Blocks,
-    out: PngOut,
+    out: Out,
     size: (u32, u32),
 }
 
 impl Overview {
-    fn new(size: (u32, u32), step: u32, alpha: bool) -> Result<Overview, PrepareError> {
+    fn new(size: (u32, u32), step: u32, encoding: Encoding) -> Result<Overview, PrepareError> {
         let blocks = Blocks::new(size.0 as usize, step as usize);
         let out_size = (size.0.div_ceil(step), size.1.div_ceil(step));
         Ok(Overview {
-            out: PngOut::new(out_size.0, out_size.1, alpha)?,
+            out: Out::new(out_size.0, out_size.1, encoding)?,
             blocks,
             size: out_size,
         })
@@ -377,7 +463,7 @@ impl Overview {
             self.out.premultiplied(line)?;
         }
         Ok(Image {
-            format: "png",
+            format: self.out.format(),
             data: self.out.finish()?,
             pixels: self.size,
             region: Region {
@@ -393,15 +479,32 @@ impl Overview {
 
 /// A PNG, GIF, WebP or BMP prepared from its rows: the overview and each tile's detail in one
 /// pass.
-fn raster<R: Read>(mut source: Source<R>, format: PictureFormat, options: &Options) -> Result<Prepared, PrepareError> {
+fn raster<R: Read>(
+    mut source: Source<R>,
+    format: PictureFormat,
+    options: &Options,
+    allowed: &Allowed,
+) -> Result<Prepared, PrepareError> {
     let size = (source.width, source.height);
     let step = step_for(size, options.max_side);
-    let mut overview = Overview::new(size, step, source.alpha)?;
     let grid = if wants_tiles(size, options) {
         Grid::plan(size.0, size.1, options.tile, options.overlap, options.max_tiles)
     } else {
         None
     };
+    let mut notes = std::mem::take(&mut source.notes);
+    let kind = Kind {
+        alpha: source.alpha,
+        palette: source.palette,
+        grey: source.grey,
+        ..Kind::default()
+    };
+    let tile_side = grid
+        .as_ref()
+        .map_or(0, |g| g.columns.iter().chain(&g.rows).map(|s| s.len).max().unwrap_or(0));
+    let largest = size.0.max(size.1).div_ceil(step).max(tile_side);
+    let encoding = allowed.encoding(kind, largest, &mut notes);
+    let mut overview = Overview::new(size, step, encoding)?;
     let mut scaled = grid.as_ref().map(|g| {
         (
             Blocks::new(size.0 as usize, 1 << g.halvings),
@@ -440,9 +543,8 @@ fn raster<R: Read>(mut source: Source<R>, format: PictureFormat, options: &Optio
         });
     }
     let overview = overview.finish(size, step)?;
-    let mut notes = std::mem::take(&mut source.notes);
     let (Some(grid), Some((mut blocks, mut detail, _))) = (grid, scaled) else {
-        return Ok(plain(format, size, overview, notes));
+        return Ok(plain(format, size, overview, notes, encoding));
     };
     if let Some(line) = blocks.flush() {
         detail.row(line.as_chunks::<4>().0.iter().copied());
@@ -453,7 +555,7 @@ fn raster<R: Read>(mut source: Source<R>, format: PictureFormat, options: &Optio
         grid: tiles,
         skipped,
         layout: Some(grid),
-        ..plain(format, size, overview, notes)
+        ..plain(format, size, overview, notes, encoding)
     })
 }
 

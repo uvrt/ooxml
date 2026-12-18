@@ -471,7 +471,7 @@ impl PyWordStream {
 
     /// The picture part `part` prepared for a vision model (`crate::prepare`): its overview
     /// made now, its tiles planned; docx-agent's `Converter.prepare` checks the arguments.
-    #[pyo3(signature = (part, max_side, tile, min_shrink, overlap, formats, max_tiles, min_detail))]
+    #[pyo3(signature = (part, max_side, tile, min_shrink, overlap, formats, quality, max_tiles, min_detail))]
     #[allow(clippy::too_many_arguments)]
     fn prepare(
         &self,
@@ -482,6 +482,7 @@ impl PyWordStream {
         min_shrink: f64,
         overlap: u32,
         formats: Vec<String>,
+        quality: u8,
         max_tiles: u32,
         min_detail: Option<f64>,
     ) -> PyResult<PyPrepared> {
@@ -494,6 +495,7 @@ impl PyWordStream {
             min_shrink,
             overlap,
             formats,
+            quality,
             max_tiles,
             min_detail,
             ..Options::default()

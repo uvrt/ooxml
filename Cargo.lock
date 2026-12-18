@@ -1071,6 +1071,7 @@ dependencies = [
  "sha2",
  "thiserror",
  "usvg",
+ "zune-jpeg",
 ]
 
 [[package]]

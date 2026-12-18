@@ -1,5 +1,5 @@
 //! Owns: the tiles made from a second read of the part ([`Tiles`]): rows (at source size, or
-//! box means at the grid's halvings) handed to one PNG stream writer per tile of each band of
+//! box means at the grid's halvings) handed to one PNG or JPEG stream writer per tile of each band of
 //! tiles the row falls in (two where bands overlap), a band's tiles yielded as soon as its
 //! last row is written.
 //!
@@ -7,7 +7,7 @@
 //! open; make a tile the record lists as skipped.
 
 use crate::plan::Grid;
-use crate::rows::{demultiplied, PngOut, Source};
+use crate::rows::{demultiplied, Encoding, Out, Source};
 use crate::{Image, PrepareError, Tile};
 use ooxml_raster::reduce::{premultiplied, Blocks};
 use std::collections::VecDeque;
@@ -16,7 +16,7 @@ use std::io::Read;
 /// The tiles of one grid row being written: a writer for each tile made.
 struct Band {
     row: usize,
-    outs: Vec<Option<PngOut>>,
+    outs: Vec<Option<Out>>,
 }
 
 /// The tiles of a prepared picture, made as the rows reach them.
@@ -25,6 +25,7 @@ pub struct Tiles<R: Read> {
     grid: Grid,
     skip: Vec<bool>,
     detail: Vec<f64>,
+    encoding: Encoding,
     scaler: Option<Blocks>,
     /// The next halved row.
     y: u32,
@@ -63,6 +64,7 @@ impl<R: Read> Tiles<R> {
             },
             skip: Vec::new(),
             detail: Vec::new(),
+            encoding: Encoding::Png { alpha: false },
             scaler: None,
             y: 0,
             next_band: 0,
@@ -78,6 +80,7 @@ impl<R: Read> Tiles<R> {
         grid: Grid,
         skip: Vec<bool>,
         detail: Vec<f64>,
+        encoding: Encoding,
     ) -> Result<Tiles<R>, PrepareError> {
         if (source.width, source.height) != grid.source {
             return Err(PrepareError::Refused(format!(
@@ -91,6 +94,7 @@ impl<R: Read> Tiles<R> {
             grid,
             skip,
             detail,
+            encoding,
             scaler,
             done: false,
             ..Tiles::none()
@@ -99,7 +103,6 @@ impl<R: Read> Tiles<R> {
 
     /// One halved row, straight RGBA, written to every open band's tiles.
     fn feed(&mut self, line: &[u8]) -> Result<(), PrepareError> {
-        let alpha = self.source.as_ref().is_some_and(|s| s.alpha);
         let columns = self.grid.columns.len();
         while let Some(span) = self.grid.rows.get(self.next_band).filter(|s| s.start == self.y) {
             let height = span.len;
@@ -109,7 +112,7 @@ impl<R: Read> Tiles<R> {
                 outs.push(if skipped {
                     None
                 } else {
-                    Some(PngOut::new(column.len, height, alpha)?)
+                    Some(Out::new(column.len, height, self.encoding)?)
                 });
             }
             self.open.push(Band {
@@ -142,7 +145,7 @@ impl<R: Read> Tiles<R> {
                 };
                 self.ready.push_back(Tile {
                     image: Image {
-                        format: "png",
+                        format: out.format(),
                         data: out.finish()?,
                         pixels: (scaled.width, scaled.height),
                         region,

@@ -208,8 +208,8 @@ class Converter:
         return [Media(**_tuples(r)) for r in self._open().media(_flag("hash", hash))]
 
     def prepare(self, target: Picture | Media | str, *, max_side: int = 2048, tile: int = 1536,
-                min_shrink: float = 2.0, overlap: int = 0, formats: str | Sequence[str] = ("png",),
-                max_tiles: int = 64, min_detail: float | None = None) -> Prepared:
+                min_shrink: float = 2.0, overlap: int = 0, formats: str | Sequence[str] = ("jpeg", "png"),
+                quality: int = 85, max_tiles: int = 64, min_detail: float | None = None) -> Prepared:
         """The picture ``target`` (a :class:`Picture` or :class:`Media` record, or a part name)
         made ready for a vision model: its overview, its long side at most ``max_side``, made
         now; and, where the overview shrinks it by more than ``min_shrink``, its tiles planned
@@ -219,13 +219,19 @@ class Converter:
         ``Prepared.tiles()`` makes the tiles, each as the decode reaches it, reading the part
         again.  Only rows are held, never the whole picture; nothing is kept after.
 
-        ``formats``: the output formats allowed; images are PNG in this release (``"jpeg"``
-        alone is refused, beside ``"png"`` it is noted).  The call releases the interpreter:
+        ``formats``: the output formats allowed.  A JPEG stays JPEG; a picture with alpha, a
+        palette or vector content is PNG; any other takes the first format given; where the
+        one preferred is not allowed, the other is used (alpha flattened onto white for JPEG,
+        and ``notes`` says so).  ``quality`` (1 to 100) is JPEG's: the standard's tables,
+        scaled as libjpeg scales them, and its standard Huffman tables (one pass, written as
+        the rows arrive; not optimised).  The call releases the interpreter:
         threads may prepare many pictures at once (memory adds up per call).  An external
         picture is refused (never fetched); a part that is not a picture prepared (PNG, JPEG,
         GIF, WebP, BMP, EMF, WMF, SVG) or over its budget is a ``ValueError`` saying why."""
         part = part_of(target)
         sizes = {"max_side": max_side, "tile": tile, "overlap": overlap, "max_tiles": max_tiles}
+        if not isinstance(quality, int) or isinstance(quality, bool) or not 1 <= quality <= 100:
+            raise ValueError(f"quality must be an int from 1 to 100 (85 by default), not {quality!r}")
         for name, value in sizes.items():
             if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value < 1 << 32:
                 raise ValueError(f"{name} must be a non-negative int, not {value!r}")
@@ -236,8 +242,8 @@ class Converter:
                                  f"not {number!r}")
         names = [formats] if isinstance(formats, str) else formats
         if not isinstance(names, Sequence) or not all(isinstance(n, str) for n in names):
-            raise ValueError(f'formats must be a format name or a sequence of them ("png"), not {formats!r}')
-        return self._open().prepare(part, max_side, tile, float(min_shrink), overlap, list(names), max_tiles,
+            raise ValueError(f'formats must be a format name or a sequence of them ("jpeg", "png"), not {formats!r}')
+        return self._open().prepare(part, max_side, tile, float(min_shrink), overlap, list(names), quality, max_tiles,
                                     None if min_detail is None else float(min_detail))
 
     def open_part(self, name: str) -> PartReader:
