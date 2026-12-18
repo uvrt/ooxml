@@ -7,6 +7,8 @@ the same way.
   (:mod:`.tools.hosted`).  The format libraries build their tools on it.
 * :mod:`.errors`, :mod:`.chunks` -- the libraries' refusals, and a saved file's chunks for a
   co-authoring host.
+* :mod:`.convert` -- the records every format's converter gives beside its Markdown
+  (pictures, embedded objects, media).
 
 The documents themselves -- the package, its XML, undo and save -- are the Rust host's.
 Nothing here may know about any one document format -- no vocabulary of any one markup

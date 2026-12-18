@@ -7,7 +7,8 @@
 //! its archive entry as it is inflated, one paragraph or table built at a time; lists and
 //! quotes written as their items come. The Markdown comes as chunks of bounded size
 //! ([`Chunks`]) or written to a sink ([`WordStream::write_markdown`]), with the records of
-//! the pictures and embedded objects met in any story ([`Picture`], [`Embedded`]).
+//! the pictures and embedded objects met in any story ([`Picture`], [`Embedded`]), with
+//! the heading each comes under and a picture's caption.
 //!
 //! What it writes:
 //! - the body; then each header and footer with content once (headers first, in the order
@@ -66,8 +67,9 @@
 //! resolved, once per style, properties and table region (a cell's band, not its row: a
 //! table's rows share it, round 67). A table read in windows gives each window's Markdown
 //! on a call of its own. What grows with the document: the records of the pictures and
-//! embedded objects met ([`Pass`]), about 350 bytes each (a [`Picture`] is 200 bytes and its
-//! strings; more where its alt text is long).
+//! embedded objects met ([`Pass`]), about 400 bytes each (a [`Picture`] is 248 bytes and its
+//! strings; more where its alt text, caption or heading is long); while a block is read,
+//! its pictures' frames and the caption runs of the containers on the way to it.
 //!
 //! Must not: write the package, read a part it does not need, or hold the main part.
 
@@ -125,9 +127,9 @@ pub enum WordStreamError {
 pub struct Picture {
     /// Its place among the pictures, from 1.
     pub ordinal: usize,
-    /// Where its marker (`![`) starts in the Markdown, in characters; `None` where the
-    /// Markdown shows no marker (a picture in a code block, or in a table written as HTML,
-    /// where it is an `<img>`).
+    /// Where its marker starts in the Markdown, in characters: its `![`, or its `<img` in a
+    /// table written as HTML; `None` where the Markdown shows no marker (a picture in a code
+    /// block).
     pub offset: Option<usize>,
     /// What the marker links to: the media part, or an external picture's URI (empty where
     /// the picture names none).
@@ -146,6 +148,15 @@ pub struct Picture {
     pub size_px: Option<(i64, i64)>,
     /// Whether it is outside the package (`TargetMode="External"`; never fetched).
     pub external: bool,
+    /// Its caption's text (at most 1,000 characters): the caption paragraph directly after
+    /// its paragraph, else directly before it, in the same story, table cell or text box; a
+    /// floating picture's, first, a caption paragraph in a text box anchored in its
+    /// paragraph. A caption paragraph's style is named `caption` (in any case, whatever its
+    /// id), or it holds a `SEQ` field.
+    pub caption: Option<String>,
+    /// The text of the body's last heading before it, or of its own paragraph where that
+    /// is a heading (at most 1,000 characters); `None` in the other stories.
+    pub heading: Option<String>,
 }
 
 /// An embedded object met in the body.
@@ -165,6 +176,8 @@ pub struct Embedded {
     pub source_part: String,
     /// Whether it is outside the package.
     pub external: bool,
+    /// The heading it comes under, as [`Picture::heading`].
+    pub heading: Option<String>,
 }
 
 /// What a reading held at most: the measure of its memory.

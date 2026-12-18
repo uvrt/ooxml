@@ -1006,6 +1006,7 @@ dependencies = [
  "ooxml-xml",
  "ooxml-zip",
  "serde",
+ "sha2",
  "thiserror",
 ]
 

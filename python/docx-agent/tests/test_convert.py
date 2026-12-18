@@ -13,7 +13,12 @@ import zipfile
 
 import pytest
 
+import hashlib
+
+import ooxml_edit.convert
+
 from docx_agent.convert import (
+    Embedded,
     EncryptedDocumentError,
     Media,
     NotAWordPackageError,
@@ -232,6 +237,66 @@ def test_media_describes_the_pictures_without_decoding_them():
     assert by_target["word/media/image2.png"].pixels == (16, 9)
     far = by_target["https://example.invalid/far.png"]
     assert far.external and far.part is None and far.size is None
+
+
+STYLES = (
+    f'<w:styles xmlns:w="{W}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/>'
+    '</w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/></w:style>'
+    '<w:style w:type="paragraph" w:styleId="Beschriftung"><w:name w:val="caption"/></w:style></w:styles>'
+)
+STYLES_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles"
+CAPTIONED = docx(
+    paragraph("Results", "Heading1")
+    + picture("rIdImg1", 1, "A blue square", "Picture 1")
+    + paragraph("Figure 1: The three stages", "Beschriftung")
+    + f'<w:tbl><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid><w:tr>'
+    f'<w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr>{paragraph("tall")}</w:tc>'
+    f'<w:tc>{picture("rIdImg1", 2, "In a cell", "Picture 2")}</w:tc></w:tr><w:tr>'
+    f'<w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc><w:tc>{paragraph("b")}</w:tc></w:tr></w:tbl>'
+    + picture("rIdExt", 3, "Far away", "Picture 3")
+    + embedded_object("rIdOle", "Excel.Sheet.12"),
+    rels=rel("rIdImg1", IMAGE, "media/image1.png")
+    + rel("rIdExt", IMAGE, "https://example.invalid/far.png", external=True)
+    + rel("rIdOle", OLE, "embeddings/oleObject1.bin")
+    + rel("rIdS", STYLES_REL, "styles.xml"),
+    media={"word/media/image1.png": png(120, 80)},
+    extra={"word/embeddings/oleObject1.bin": b"made-up object", "word/styles.xml": STYLES.encode()},
+)
+
+
+def test_the_records_are_ooxml_edits_shared_ones():
+    assert Picture is ooxml_edit.convert.Picture
+    assert Embedded is ooxml_edit.convert.Embedded
+    assert Media is ooxml_edit.convert.Media
+
+
+def test_pictures_carry_caption_heading_digest_and_their_parts_description():
+    digest = hashlib.sha256(png(120, 80)).hexdigest()
+    with open_docx(CAPTIONED) as doc:
+        text = "".join(doc.markdown())
+        first, cell, far = doc.pictures()
+        [ole] = doc.embedded()
+        media = {m.target: m for m in doc.media()}
+    assert (first.caption, first.heading) == ("Figure 1: The three stages", "Results")
+    assert (first.sha256, first.pixels, first.format, first.content_type) == (digest, (120, 80), "png", "image/png")
+    # in a table written as HTML: its offset is its <img
+    assert text[cell.offset:].startswith('<img src="word/media/image1.png"')
+    assert (cell.caption, cell.heading, cell.sha256) == (None, "Results", digest)
+    assert far.external and (far.sha256, far.pixels, far.format, far.content_type) == (None, None, None, None)
+    assert ole.sha256 == hashlib.sha256(b"made-up object").hexdigest() and ole.heading == "Results"
+    assert media["word/media/image1.png"].sha256 == digest
+    assert media["https://example.invalid/far.png"].sha256 is None
+
+
+def test_hash_false_reads_no_part_for_a_digest():
+    with open_docx(CAPTIONED) as doc:
+        pictures = doc.pictures(hash=False)
+        assert all(p.sha256 is None for p in pictures)
+        assert pictures[0].pixels == (120, 80)
+        assert all(m.sha256 is None for m in doc.media(hash=False))
+        assert all(e.sha256 is None for e in doc.embedded(hash=False))
+        with pytest.raises(TypeError, match="hash must be True or False"):
+            doc.pictures(hash=1)
 
 
 def test_open_part_reads_a_part_as_it_is_inflated():

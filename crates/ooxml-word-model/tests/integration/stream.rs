@@ -6,7 +6,8 @@
 
 use super::stream_diff::{agrees, stream, streamed, whole};
 use super::stream_doc::{
-    embedded_object, headers_and_notes, item, long_code, p, pictures, run, story, tbl, tc, Doc, Lcg, NUMBERING,
+    embedded_object, headers_and_notes, item, long_code, p, picture, pictures, run, story, tbl, tc, Doc, Lcg,
+    NUMBERING, REL,
 };
 use ooxml_word_model::markdown::stream::{Pass, WordStreamError};
 
@@ -510,4 +511,169 @@ fn memory_does_not_grow_with_the_main_part_by_its_counters() {
     }
     let (low, high) = (peaks.iter().min().unwrap(), peaks.iter().max().unwrap());
     assert!(*high <= low + MB, "{peaks:?}");
+}
+
+/// Caption styles: the built-in one, and one whose id is localised (its name is `caption`).
+const CAPTION_STYLES: &str = r#"<w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/></w:style><w:style w:type="paragraph" w:styleId="Beschriftung"><w:name w:val="Caption"/></w:style>"#;
+
+fn caption(style: &str, text: &str) -> String {
+    p(&format!(r#"<w:pStyle w:val="{style}"/>"#), text)
+}
+
+/// A floating picture, and beside it a text box holding `boxed` (a paragraph's XML).
+fn floating(id: u32, boxed: &str) -> String {
+    format!(
+        r#"<w:r><w:drawing><wp:anchor><wp:extent cx="952500" cy="476250"/><wp:docPr id="{id}" name="Picture {id}" descr="floating"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:blipFill><a:blip r:embed="rIdP"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r><w:r><w:drawing><wp:anchor><wp:extent cx="100" cy="100"/><wp:docPr id="{}" name="Text Box"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:txbx><w:txbxContent>{boxed}</w:txbxContent></wps:txbx></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>"#,
+        id + 1
+    )
+}
+
+fn alone(id: u32) -> String {
+    format!("<w:p>{}</w:p>", picture(id, "rIdP", &format!("picture {id}")))
+}
+
+/// Pictures with captions after, before, by field, by a localised style, in a text box, in
+/// cells, cut off by tables, under headings, in a list, a code block and a header.
+fn captioned() -> Doc {
+    let seq = r#"<w:p><w:r><w:t xml:space="preserve">Figure </w:t></w:r><w:fldSimple w:instr=" SEQ Figure \* ARABIC "><w:r><w:t>3</w:t></w:r></w:fldSimple><w:r><w:t>: by its field</w:t></w:r></w:p>"#;
+    let complex = r#"<w:p><w:r><w:t xml:space="preserve">Figure </w:t></w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> seq Figure </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>9</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r><w:r><w:t>: complex</w:t></w:r></w:p>"#;
+    let gfm = tbl(
+        "",
+        2,
+        &[format!(
+            "<w:tr><w:tc><w:p>{}</w:p>{}</w:tc>{}</w:tr>",
+            picture(20, "rIdP", "in a cell"),
+            caption("Caption", "Figure 6: in its cell"),
+            tc("", &run("beside"))
+        )],
+    );
+    let html = tbl(
+        "",
+        2,
+        &[
+            format!(
+                "<w:tr>{}{}</w:tr>",
+                tc(r#"<w:vMerge w:val="restart"/>"#, &run("tall")),
+                tc("", &picture(21, "rIdP", "merged"))
+            ),
+            format!("<w:tr>{}{}</w:tr>", tc("<w:vMerge/>", ""), tc("", &run("b"))),
+        ],
+    );
+    let body = [
+        alone(1),
+        p(r#"<w:pStyle w:val="Heading1"/>"#, "Results"),
+        alone(2),
+        caption("Caption", "Figure 1: The three stages"),
+        caption("Caption", "Figure 2: Before"),
+        alone(3),
+        p("", "plain after"),
+        alone(4),
+        seq.to_owned(),
+        alone(5),
+        caption("Beschriftung", "Figure 4: localised"),
+        format!("<w:p>{}</w:p>", floating(6, &caption("Caption", "Figure 5: boxed"))),
+        caption("Caption", "Figure 7: not the boxed one's"),
+        gfm,
+        caption("Caption", "Figure 8: after a table"),
+        alone(7),
+        html.clone(),
+        alone(8),
+        complex.to_owned(),
+        caption("Caption", "Figure 10: cut off by a table"),
+        tbl("", 1, &[format!("<w:tr>{}</w:tr>", tc("", &run("between")))]),
+        alone(12),
+        p("", "plain"),
+        p(r#"<w:pStyle w:val="Heading2"/>"#, "Appendix"),
+        format!(
+            r#"<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="2"/></w:numPr></w:pPr>{}</w:p>"#,
+            picture(9, "rIdP", "listed")
+        ),
+        format!(
+            r#"<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr>{}{}</w:p>"#,
+            run("Own heading"),
+            picture(10, "rIdP", "headed")
+        ),
+        format!(
+            r#"<w:p><w:pPr><w:pStyle w:val="Code"/></w:pPr>{}</w:p>"#,
+            picture(11, "rIdP", "coded")
+        ),
+        r#"<w:sectPr><w:headerReference w:type="default" r:id="rIdH"/></w:sectPr>"#.to_owned(),
+    ]
+    .concat();
+    let header = [alone(30), caption("Caption", "Logo: in a header")].concat();
+    Doc {
+        styles: CAPTION_STYLES.into(),
+        numbering: Some(NUMBERING.into()),
+        rels: vec![
+            ("rIdP", "image", "media/image1.png", false),
+            ("rIdH", "header", "header1.xml", false),
+        ],
+        files: vec![
+            ("word/media/image1.png", b"\x89PNG\r\n\x1a\n".to_vec()),
+            ("word/header1.xml", story("hdr", &header)),
+            ("word/_rels/header1.xml.rels", format!(r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdP" Type="{REL}image" Target="media/image1.png"/></Relationships>"#).into_bytes()),
+        ],
+        ..Doc::body(body)
+    }
+}
+
+#[test]
+fn pictures_carry_their_caption_and_the_heading_they_come_under() {
+    let (text, pass) = agrees(&captioned());
+    let found: Vec<(&str, Option<&str>, Option<&str>)> = pass
+        .pictures
+        .iter()
+        .map(|p| (p.alt.as_str(), p.caption.as_deref(), p.heading.as_deref()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("picture 1", None, None),
+            ("picture 2", Some("Figure 1: The three stages"), Some("Results")),
+            ("picture 3", Some("Figure 2: Before"), Some("Results")),
+            ("picture 4", Some("Figure 3: by its field"), Some("Results")),
+            ("picture 5", Some("Figure 4: localised"), Some("Results")),
+            // the text box anchored beside it wins over the paragraph after
+            ("floating", Some("Figure 5: boxed"), Some("Results")),
+            ("in a cell", Some("Figure 6: in its cell"), Some("Results")),
+            // a table after it: the caption before
+            ("picture 7", Some("Figure 8: after a table"), Some("Results")),
+            ("merged", None, Some("Results")),
+            ("picture 8", Some("Figure 9: complex"), Some("Results")),
+            // a table between: that caption is not directly before it
+            ("picture 12", None, Some("Results")),
+            ("listed", None, Some("Appendix")),
+            ("headed", None, Some("Own heading")),
+            ("coded", None, Some("Own heading")),
+            // another story: its own captions, no heading
+            ("picture 30", Some("Logo: in a header"), None),
+        ]
+    );
+    // every marker the Markdown shows has its offset: `![`, or `<img` in an HTML table
+    for picture in &pass.pictures {
+        let Some(at) = picture.offset else {
+            assert_eq!(picture.alt, "coded", "{picture:?}");
+            continue;
+        };
+        let marker: String = text.chars().skip(at).take(4).collect();
+        // a cell of two paragraphs, or merged: the table is written as HTML
+        let expected = if ["merged", "in a cell"].contains(&picture.alt.as_str()) {
+            "<img"
+        } else {
+            "!["
+        };
+        assert!(marker.starts_with(expected), "{picture:?} at {marker:?}");
+    }
+    assert!(
+        text.contains(r#"<img src="word/media/image1.png" alt="merged""#),
+        "{text}"
+    );
+}
+
+#[test]
+fn embedded_objects_carry_their_heading() {
+    let mut doc = embedded_object();
+    doc.body = [p(r#"<w:pStyle w:val="Heading1"/>"#, "Numbers"), doc.body.clone()].concat();
+    let (_, pass) = streamed(&doc.bytes());
+    assert_eq!(pass.embedded[0].heading.as_deref(), Some("Numbers"));
 }

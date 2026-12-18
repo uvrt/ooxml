@@ -210,7 +210,7 @@ fn media_are_described_from_a_prefix() {
     let source = Logged::new(&bytes);
     let package = StreamedPackage::open(source.clone(), &Limits::default()).unwrap();
     source.take();
-    let media = package.media_parts().unwrap();
+    let media = package.media_parts(false).unwrap();
     let read: u64 = source.take().iter().map(|r| r.end - r.start).sum();
     let found: Vec<_> = media
         .iter()
@@ -275,6 +275,44 @@ fn media_are_described_from_a_prefix() {
     // a part that is no picture: described without format or size
     let styles = package.media("word/styles.xml").unwrap().unwrap();
     assert_eq!((styles.format, styles.pixels), (None, None));
+}
+
+#[test]
+fn a_digest_is_of_the_uncompressed_bytes_and_kept() {
+    use sha2::{Digest, Sha256};
+    let bytes = made_up();
+    let source = Logged::new(&bytes);
+    let package = StreamedPackage::open(source.clone(), &Limits::default()).unwrap();
+    assert!(package.media_parts(false).unwrap().iter().all(|m| m.sha256.is_none()));
+    assert_eq!(package.digest_kept("word/media/image2.jpeg"), None);
+    let jpeg = package.read("word/media/image2.jpeg").unwrap().unwrap();
+    let expected: [u8; 32] = Sha256::digest(&jpeg).into();
+    source.take();
+    assert_eq!(package.digest("/word/media/image2.jpeg").unwrap(), Some(expected));
+    assert!(!source.take().is_empty());
+    // kept: asked again (any spelling), nothing is read
+    assert_eq!(package.digest("word/media/image2.jpeg").unwrap(), Some(expected));
+    assert_eq!(package.digest_kept("word/media/image2.jpeg"), Some(expected));
+    assert!(source.take().is_empty());
+    assert_eq!(package.digest("word/media/none.png").unwrap(), None);
+    // described: each part once, in archive order, those missing left out
+    let described = package
+        .describe(
+            [
+                "word/media/image2.jpeg",
+                "word/media/none.png",
+                "/word/media/image1.png",
+                "word/media/image2.jpeg",
+            ],
+            true,
+        )
+        .unwrap();
+    let parts: Vec<_> = described.iter().map(|m| m.part.as_str()).collect();
+    assert_eq!(parts, ["word/media/image1.png", "word/media/image2.jpeg"]);
+    assert_eq!(described[1].sha256, Some(expected));
+    let all = package.media_parts(true).unwrap();
+    assert!(all.iter().all(|m| m.sha256.is_some()));
+    assert_eq!(all[1].sha256, Some(expected));
 }
 
 #[test]

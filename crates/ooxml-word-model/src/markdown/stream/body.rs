@@ -3,7 +3,7 @@
 //! at a time, at the place (path) a whole reading gives it; paragraphs joined where the
 //! final view removes their marks; lists and quotes written as their items come, with only
 //! the state their lines need; the places of picture and embedded-object markers in the
-//! text.
+//! text (a picture's `![`, or its `<img` in a table written as HTML).
 //!
 //! A table is read whole where its XML is at most [`table::TABLE_HOLD`], else in row windows
 //! ([`table`]). After the body: the headers and footers, each under its label line, the note
@@ -313,6 +313,7 @@ impl<'r> Body<'r> {
             self.record(elements, out);
         }
         self.break_group(out);
+        self.reading.source_mut().end_story();
         self.phase = Phase::Headers(0);
     }
 
@@ -342,6 +343,7 @@ impl<'r> Body<'r> {
                     for block in &blocks {
                         self.block(block, &mut out);
                     }
+                    self.reading.source_mut().end_story();
                     self.place_markers(out.get(start..).unwrap_or_default());
                     self.phase = Phase::Headers(k + 1);
                 }
@@ -369,6 +371,7 @@ impl<'r> Body<'r> {
                         let (blocks, _) = note_blocks(&mut self.reading, &note.part, &note.element);
                         let label = self.reading.source().number(note.prefix, &note.id).to_string();
                         self.block(&Block::Footnote(label, blocks), &mut out);
+                        self.reading.source_mut().end_story();
                         self.place_markers(out.get(start..).unwrap_or_default());
                         self.phase = Phase::Notes(k + 1);
                     }
@@ -383,6 +386,7 @@ impl<'r> Body<'r> {
                 }
                 let end = self.writer.finish();
                 self.emit(end, &mut out);
+                self.reading.source_mut().end_story();
                 self.reading.source_mut().set_current(Vec::new());
                 self.phase = Phase::Done;
             }
@@ -612,7 +616,18 @@ impl<'r> Body<'r> {
         let mut from = 0;
         for picture in found.0.iter_mut().skip(pictures) {
             let needle = format!("]({}", crate::markdown::render::destination(&picture.target));
-            if let Some((at, end)) = marker(text, from, &needle, "![") {
+            let markdown = marker(text, from, &needle, "![");
+            // in a table written as HTML: its `<img` (the text's own `<` is escaped there)
+            let html = format!("<img src=\"{}\"", ooxml_xml::escape::html(&picture.target));
+            let tag = text
+                .get(from..)
+                .and_then(|rest| rest.find(&html))
+                .map(|at| (from + at, from + at + html.len()));
+            let first = match (markdown, tag) {
+                (Some(a), Some(b)) => Some(if a.0 <= b.0 { a } else { b }),
+                (a, b) => a.or(b),
+            };
+            if let Some((at, end)) = first {
                 picture.offset = Some(base + text.get(..at).unwrap_or_default().chars().count());
                 from = end;
             }
