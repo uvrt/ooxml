@@ -28,6 +28,7 @@ mod block;
 mod cells;
 mod content;
 mod filter;
+mod held;
 mod layout;
 mod locks;
 mod merges;
@@ -38,10 +39,13 @@ mod rows;
 pub use block::RowCell;
 pub use cells::{Cached, CellWrite, SharedGroup, MAX_TEXT};
 pub use content::CellContent;
+pub(crate) use held::Finished;
 pub use layout::{ColumnRun, ColumnRuns};
 pub use locks::Locked;
 use plain::PlainLog;
 pub use plain::{SheetLayout, SheetWrites};
+#[cfg(test)]
+pub(crate) use rows::walks as row_walks;
 use rows::Rows;
 
 /// The area a sheet's cells take, as measured: top, left, bottom, right (`None`: no cells).
@@ -80,6 +84,13 @@ pub(crate) struct SheetEdit {
     pub(crate) string_cells: i64,
     /// The plain writes made, while only plain writes changed the sheet ([`SheetWrites`]).
     plain: PlainLog,
+    /// The rows' bytes, where the sheet is held as them rather than as a tree
+    /// ([`SheetEdit::held`]).
+    held: Option<held::Held>,
+    /// The whole tree parsed from a held sheet ([`SheetEdit::materialize`]), for its prolog.
+    tree: Option<ooxml_xml::Tree>,
+    /// Why the sheet is a tree rather than its rows' bytes, where it was held or could be.
+    pub(crate) tree_reason: Option<crate::store::rows::TreeReason>,
 }
 
 /// The rows a [`SheetEdit`] has written since its last flush.
@@ -128,6 +139,9 @@ impl SheetEdit {
             formulas_changed: false,
             string_cells: 0,
             plain: PlainLog::default(),
+            held: None,
+            tree: None,
+            tree_reason: None,
         };
         sheet.plain = PlainLog::of(sheet.sheet_data());
         sheet.index()?;
@@ -164,6 +178,9 @@ impl SheetEdit {
             formulas_changed: false,
             string_cells: 0,
             plain: PlainLog::carried(index.bounds),
+            held: None,
+            tree: None,
+            tree_reason: None,
         }
     }
 
@@ -211,6 +228,7 @@ impl SheetEdit {
     /// # Errors
     /// As [`SheetEdit::flush`].
     pub(crate) fn root(&mut self) -> Result<&Arc<Element>, SheetsError> {
+        self.materialize(crate::store::rows::TreeReason::Root)?;
         self.flush()?;
         Ok(&self.root)
     }
@@ -222,6 +240,9 @@ impl SheetEdit {
     /// # Errors
     /// A row number that is not one.
     pub(crate) fn flush(&mut self) -> Result<(), SheetsError> {
+        if self.held.is_some() {
+            return self.flush_held();
+        }
         let Some(staged) = self.staged.as_mut().filter(|s| !s.is_empty()) else {
             return Ok(());
         };
@@ -350,11 +371,14 @@ impl SheetEdit {
         self.rows.place_of(number)
     }
 
-    pub(super) fn row(&self, place: usize) -> Option<&Arc<Element>> {
+    pub(super) fn row(&self, place: usize) -> Option<Arc<Element>> {
         if let Some(row) = self.staged.as_ref().and_then(|s| s.rows.get(&place)) {
-            return row.as_ref();
+            return row.clone();
         }
-        element_at(self.sheet_data(), place)
+        match &self.held {
+            Some(held) => held.row(place),
+            None => element_at(self.sheet_data(), place).cloned(),
+        }
     }
 
     /// The place of `cell` in its row, and the cell; `None` where there is none.
@@ -365,7 +389,7 @@ impl SheetEdit {
         let Some(row) = self.row(place) else { return Ok(None) };
         // every cell's reference read, as a row with one that is none is refused
         let mut found = None;
-        for each in columns(row) {
+        for each in columns(&row) {
             let (column, at, node) = each?;
             if found.is_none() && column == cell.column {
                 found = Some((place, at, Arc::clone(node)));
@@ -464,7 +488,6 @@ impl SheetEdit {
             matches!(value, Write::Blank) && written.attribute(None, "s").is_none() && written.children().is_empty();
         let row = self
             .row(place)
-            .cloned()
             .ok_or_else(|| SheetsError::NoSheetData(self.part.clone()))?;
         if emptied {
             self.take_out(place, at)?;
@@ -495,7 +518,7 @@ impl SheetEdit {
         let row = self
             .row(place)
             .ok_or_else(|| SheetsError::NoSheetData(self.part.clone()))?;
-        Ok(element(row, "c", attributes, Vec::new()))
+        Ok(element(&row, "c", attributes, Vec::new()))
     }
 
     /// Put the cell `node` at `cell` (`_place`): in its row, made where there is none, before
@@ -508,7 +531,6 @@ impl SheetEdit {
         };
         let row = self
             .row(place)
-            .cloned()
             .ok_or_else(|| SheetsError::NoSheetData(self.part.clone()))?;
         let node = Arc::new(node);
         let mut after = None;
@@ -647,10 +669,13 @@ impl SheetEdit {
     /// # Errors
     /// A cell reference that cannot be read.
     fn scan_bounds(&self) -> Result<Bounds, SheetsError> {
+        if let Some(bounds) = self.held_bounds() {
+            return Ok(bounds);
+        }
         let mut bounds: Bounds = None;
         for (number, place) in self.rows.iter() {
             let Some(row) = self.row(place) else { continue };
-            let found = cells(row)?;
+            let found = cells(&row)?;
             let (Some(first), Some(last)) = (found.iter().map(|c| c.0).min(), found.iter().map(|c| c.0).max()) else {
                 continue;
             };

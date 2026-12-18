@@ -115,6 +115,54 @@ chunks already given stay valid, and the futures still outstanding are left as t
 (not cancelled). The chunks are read from one place at a time: calling the same iterator
 from inside the callable is refused (`ValueError`).
 
+### Pictures for a vision model
+
+`prepare(target)` makes a picture ready to send to a vision model. `target` is a `Picture`
+or `Media` record or a part name; an external picture is refused (it is never fetched).
+It returns a `Prepared`:
+
+- `overview`: an `Image` of the whole picture, its long side at most `max_side` (2048),
+  made now. An `Image` has `format` (`"png"`), `data` (its bytes), `pixels`, `box` (the
+  source pixels it shows, `(x, y, width, height)`) and `scale` (its pixels to the source's);
+- `grid`: where the overview shrinks the picture by more than `min_shrink` (2), its tiles
+  planned, row by row: `GridTile`s with `row`, `col`, `box` and `detail`, the share of the
+  tile's 8 x 8 blocks that are not flat (0 for a blank tile). Tiles are `tile` (1536) pixels
+  square at source resolution, sharing `overlap` (0) pixels. Past `max_tiles` (64) they are
+  made at the halvings that fit, and `tile_scale` and `notes` say so;
+- `skipped`: with `min_detail`, the tiles below it, not made;
+- `sha256` (the same key as the records'), `format`, `source_pixels`, and `notes`: every
+  reduction, whole decode and tile not made.
+
+`tiles()` gives the `Tile`s (`image`, `detail`, `row`, `col`) one at a time, each made as
+the decode reaches it: only rows and a band of tiles are held, never the whole picture.
+Each `tiles()` call reads and decodes the part again, so keep one iterator per picture.
+
+The pattern: send the overview first; ask for tiles only when the model needs detail the
+overview lost; leave blank tiles out with `min_detail`; use `sha256` as the cache key, as
+the same bytes give the same key in any document.
+
+```python
+with open_docx("report.docx") as doc:
+    for record in doc.pictures():
+        if record.external:
+            continue
+        prepared = doc.prepare(record, min_detail=0.02)
+        answer = vision_model(prepared.overview.data, context=record.caption)
+        if needs_detail(answer):
+            for tile in prepared.tiles():
+                vision_model(tile.image.data, context=f"part {tile.row},{tile.col}")
+```
+
+A picture is read as PNG rows (streamed), a JPEG's overview through a scaled decode (its
+tiles come in a later release, and `notes` says so); an interlaced PNG, a progressive JPEG,
+a GIF's first frame, a WebP and a BMP are decoded whole within a budget; EMF, WMF and SVG
+are drawn at the overview's size, without tiles. Images are PNG in this release:
+`formats=("jpeg",)` is refused, `("jpeg", "png")` noted. A part that is not one of these
+(TIFF, say) or a picture over its budget is a `ValueError` saying why.
+
+Every call releases the interpreter, so threads may prepare many pictures at once, as the
+caller chooses (there is no pool inside); memory adds up per concurrent call.
+
 The Markdown is the final view (all tracked changes accepted), with standard Markdown
 escaping. A picture is a Markdown image to its media part,
 `![alt](word/media/image3.png "title")` (an external picture links to its URI); an

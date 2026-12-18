@@ -62,7 +62,6 @@ impl SheetEdit {
         let place = self.new_row(i64::from(row))?;
         let bare = self
             .row(place)
-            .cloned()
             .ok_or_else(|| SheetsError::NoSheetData(self.part.clone()))?;
         let mut nodes = Vec::with_capacity(made.len());
         let mut filled = Vec::with_capacity(made.len());

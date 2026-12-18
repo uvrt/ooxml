@@ -49,6 +49,8 @@ pub use new_table::{
     FALLBACK_TABLE_STYLE, MAX_TABLE_NAME,
 };
 pub use rich::RichRun;
+#[cfg(test)]
+pub(crate) use sheet::row_walks;
 pub use sheet::{
     Cached, CellContent, CellWrite, ColumnRun, ColumnRuns, Locked, RowCell, SharedGroup, SheetLayout, SheetWrites,
     MAX_TEXT,
@@ -96,11 +98,13 @@ pub use styles::NumberFormatRef;
 pub use table_shift::{Axis, Shift};
 
 use crate::items::descendants;
+use crate::store::rows::SheetRows;
+pub use crate::store::rows::TreeReason;
 use crate::SheetsError;
 use crate::{Area, Cell, Value};
 use ooxml_opc::{Limits, Package};
 use ooxml_xml::{Element, Tree};
-use sheet::SheetEdit;
+use sheet::{Finished, SheetEdit};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use strings::Strings;
@@ -295,13 +299,33 @@ impl WorkbookWriter {
         let Some(part) = rels.get(id).and_then(|r| r.target_part.clone()) else {
             return Ok(None);
         };
-        match self.package.tree(&part)? {
-            None => Ok(None),
-            Some(tree) => match self.layouts.iter().find(|l| l.is_for(&part, tree.root())) {
-                Some(layout) => Ok(Some(SheetEdit::from_layout(layout))),
-                None => SheetEdit::new(part, name, Arc::clone(tree.root())).map(Some),
-            },
+        if !self.package.has_part(&part) {
+            return Ok(None);
         }
+        let reason = match SheetRows::of(&self.package, &part)? {
+            Ok(rows) => return Ok(Some(SheetEdit::held(part, rows, self.package.limits().xml))),
+            Err(reason) => reason,
+        };
+        let mut sheet = match self.package.tree(&part)? {
+            None => return Ok(None),
+            Some(tree) => match self.layouts.iter().find(|l| l.is_for(&part, tree.root())) {
+                Some(layout) => SheetEdit::from_layout(layout),
+                None => SheetEdit::new(part, name, Arc::clone(tree.root()))?,
+            },
+        };
+        sheet.tree_reason = Some(reason);
+        Ok(Some(sheet))
+    }
+
+    /// Each sheet opened that is written as a tree rather than as its rows' bytes, and why
+    /// (efficiency step E3: a few cells written into a large sheet should not parse it).
+    #[must_use]
+    pub fn tree_reasons(&self) -> Vec<(String, TreeReason)> {
+        self.sheets
+            .values()
+            .flatten()
+            .filter_map(|s| s.tree_reason.map(|r| (s.part.clone(), r)))
+            .collect()
     }
 
     /// What the cell `cell` of the sheet `name` holds now.
@@ -728,8 +752,11 @@ impl WorkbookWriter {
         let mut package = self.package.clone();
         let mut changed = false;
         for sheet in self.sheets.values_mut().flatten().filter(|s| s.changed) {
-            let root = Arc::clone(sheet.root()?);
-            package = with_root(&package, &sheet.part, &root)?;
+            package = match sheet.finished()? {
+                Finished::Pieces(pieces) => package.with_pieces(&sheet.part, pieces),
+                Finished::Tree(tree) => package.with_tree(&sheet.part, tree)?,
+                Finished::Root(root) => with_root(&package, &sheet.part, &root)?,
+            };
             changed = true;
         }
         let string_cells: i64 = self.sheets.values().flatten().map(|s| s.string_cells).sum();

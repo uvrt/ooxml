@@ -213,14 +213,12 @@ impl SheetEdit {
                 let (place, _, placed) = self.place(cell, written)?;
                 let row = self
                     .row(place)
-                    .cloned()
                     .ok_or_else(|| SheetsError::NoSheetData(self.part.clone()))?;
                 self.note_plain(cell, (filled, created, emptied), &placed, &row, &node);
             }
             Some((place, at)) => {
                 let row = self
                     .row(place)
-                    .cloned()
                     .ok_or_else(|| SheetsError::NoSheetData(self.part.clone()))?;
                 self.note_plain(cell, (filled, created, emptied), &written, &row, &node);
                 if emptied {
@@ -437,7 +435,6 @@ impl SheetEdit {
         } else {
             let row = self
                 .row(place)
-                .cloned()
                 .ok_or_else(|| SheetsError::NoSheetData(self.part.clone()))?;
             self.put_row(place, replace_child(&row, at, Node::Element(Arc::new(written))));
         }
@@ -462,11 +459,12 @@ impl SheetEdit {
             return Ok(None);
         };
         // every row is scanned: the staged ones go into sheetData first
+        self.materialize(crate::store::rows::TreeReason::SharedFormula)?;
         self.flush()?;
         let mut members = Vec::new();
         let mut master: Option<(Cell, Arc<Element>)> = None;
         for (number, place) in self.rows.iter().collect::<Vec<_>>() {
-            let Some(row) = self.row(place).cloned() else { continue };
+            let Some(row) = self.row(place) else { continue };
             for (column, _, other) in super::cells(&row)? {
                 let Some(found) = child(&other, "f") else { continue };
                 if found.attribute(None, "t") != Some("shared") || found.attribute(None, "si") != Some(si.as_str()) {
@@ -587,7 +585,6 @@ impl SheetEdit {
         let written = replace_child(&node, index, Node::Element(Arc::new(change(formula))));
         let row = self
             .row(place)
-            .cloned()
             .ok_or_else(|| SheetsError::NoSheetData(self.part.clone()))?;
         self.put_row(place, replace_child(&row, at, Node::Element(Arc::new(written))));
         Ok(())

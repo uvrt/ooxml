@@ -295,9 +295,11 @@ impl SheetEdit {
         self.row_place(i64::from(row))
             .and_then(|place| self.row(place))
             .filter(|node| flag(node.attribute(None, "customFormat")))
-            .and_then(|node| node.attribute(None, "s"))
-            .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
-            .and_then(|s| s.parse().ok())
+            .and_then(|node| {
+                node.attribute(None, "s")
+                    .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+                    .and_then(|s| s.parse().ok())
+            })
             .unwrap_or(0)
     }
 
@@ -320,10 +322,7 @@ impl SheetEdit {
     /// height taken away; whether anything changed.
     pub(crate) fn set_row_height(&mut self, row: u32, height: Option<f64>) -> Result<bool, SheetsError> {
         let wanted = height.map(ooxml_base::pyfmt::number_text);
-        let node = self
-            .row_place(i64::from(row))
-            .and_then(|place| self.row(place))
-            .cloned();
+        let node = self.row_place(i64::from(row)).and_then(|place| self.row(place));
         let same = match (&wanted, &node) {
             (None, None) => true,
             (None, Some(node)) => {
@@ -349,7 +348,7 @@ impl SheetEdit {
     pub(crate) fn row_hidden(&self, row: u32) -> bool {
         self.row_place(i64::from(row))
             .and_then(|place| self.row(place))
-            .is_some_and(|node| flag(node.attribute(None, "hidden")) || zero_height(node))
+            .is_some_and(|node| flag(node.attribute(None, "hidden")) || zero_height(&node))
     }
 
     /// Row `row` hidden or shown; whether anything changed. A row shown that had height 0
@@ -361,7 +360,7 @@ impl SheetEdit {
         let zero = self
             .row_place(i64::from(row))
             .and_then(|place| self.row(place))
-            .is_some_and(|node| zero_height(node));
+            .is_some_and(|node| zero_height(&node));
         let set: &[(&str, Option<&str>)] = match (hidden, zero) {
             (true, _) => &[("hidden", Some("1"))],
             (false, true) => &[("hidden", None), ("ht", None), ("customHeight", None)],
@@ -408,6 +407,7 @@ impl SheetEdit {
     /// # Errors
     /// As [`SheetEdit::flush`]; a cell reference that cannot be read.
     pub(crate) fn cells_in(&mut self, area: Area) -> Result<Vec<Cell>, SheetsError> {
+        self.materialize(crate::store::rows::TreeReason::Area)?;
         self.flush()?;
         let mut out = Vec::new();
         for (number, place) in self.rows.iter() {
@@ -416,7 +416,7 @@ impl SheetEdit {
                 continue;
             }
             let Some(row) = self.row(place) else { continue };
-            for (column, _, _) in cells(row)? {
+            for (column, _, _) in cells(&row)? {
                 if (area.first.column..=area.last.column).contains(&column) {
                     out.push(Cell { row: number, column });
                 }

@@ -182,6 +182,18 @@ impl PlainLog {
         }
     }
 
+    /// The log of a sheet whose every row states its number on the grid ([`PlainLog::of`]
+    /// found without reading its rows), `empty` where it has none.
+    pub(crate) fn numbered(empty: bool) -> PlainLog {
+        PlainLog {
+            cells: Some(Vec::new()),
+            checked: HashSet::new(),
+            numbered: true,
+            bounds: empty.then_some(None),
+            pending: HashSet::new(),
+        }
+    }
+
     /// The log of a sheet opened on a carried layout: kept, its area as the layout knows it.
     pub(crate) fn carried(bounds: Option<Bounds>) -> PlainLog {
         PlainLog {
@@ -389,7 +401,8 @@ impl SheetEdit {
         let cells = self.plain.cells.clone();
         SheetWrites {
             part: self.part.clone(),
-            layout: cells.is_some().then(|| Arc::new(self.layout())),
+            // a held sheet's version holds no tree for a layout to be the layout of
+            layout: (cells.is_some() && self.held.is_none()).then(|| Arc::new(self.layout())),
             cells,
         }
     }

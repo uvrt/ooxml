@@ -8,7 +8,9 @@
 //! (a document's version), `ooxml_core.tool_specs(kind)`, `ooxml_core.new_document` and `ooxml_core.check_workbook_settings` (`tools`);
 //! a saved file's MS-FSSHTTPD chunks and their delta (`chunks`: `chunk_file`, `FileChunks`,
 //! `FileChunk`, `ChunkDelta`); a Word package's body read as Markdown where it lies
-//! (`convert`: `WordStream`, `MarkdownChunks`, `PartReader`); the Word layout's handles (`layout`: `WordFonts`, `WordPages`,
+//! (`convert`: `WordStream`, `MarkdownChunks`, `PartReader`); a picture part prepared for a
+//! vision model, for every format's reader (`prepare`: `Prepared`, `PreparedTiles`, `Image`,
+//! `GridTile`, `Tile`); the Word layout's handles (`layout`: `WordFonts`, `WordPages`,
 //! `LaidPages`, lane L4); the conversion of their arguments and results (bytes copied in while
 //! the interpreter lock is held, then every Rust call made with it released, `py.detach`); the
 //! mapping of session errors to Python exceptions (`errors`); and the adapters of the ports a
@@ -38,6 +40,7 @@ mod locale;
 mod outlined;
 mod pages;
 mod paths;
+mod prepare;
 mod raster;
 mod summary;
 mod tools;
@@ -106,6 +109,11 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<convert::PyMarkdownChunks>()?;
     m.add_class::<convert::PyDescriptionRequest>()?;
     m.add_class::<convert::PyPartReader>()?;
+    m.add_class::<prepare::PyPrepared>()?;
+    m.add_class::<prepare::PyPreparedTiles>()?;
+    m.add_class::<prepare::PyImage>()?;
+    m.add_class::<prepare::PyGridTile>()?;
+    m.add_class::<prepare::PyTile>()?;
     m.add(
         "EncryptedDocumentError",
         m.py().get_type::<convert::EncryptedDocumentError>(),
