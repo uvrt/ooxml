@@ -4,8 +4,9 @@
 //! time, into untyped cells ([`RawCell`], about 20 bytes each, and the texts their values are
 //! read from), each row with its entry (its number and flags), and the root's other children
 //! (`dimension`, `cols`, `mergeCells`...) kept as elements. A read of the first rows reads a
-//! few rows past them; a read again finds them decoded; the text is let go once the part is
-//! read to its end. A malformed part is refused by the reads that get to its fault, and only
+//! few rows past them; a read again finds them decoded. The part is scanned as it is
+//! inflated, a window of its text at a time (`ooxml_xml::scan_stream`): its text is never
+//! held whole, and the scan is let go once the part is read to its end. A malformed part is refused by the reads that get to its fault, and only
 //! by them, as a streaming read refuses it. Parallel readers share it: one of them reads on
 //! at a time, under a lock, and the others take the blocks read.
 //!
@@ -31,7 +32,7 @@ pub(crate) use index::RowEntry;
 
 use crate::{Cell, SheetsError};
 use index::{Cursor, EditNumber, Read, Step};
-use ooxml_xml::{Element, Limits, PartText, XmlError};
+use ooxml_xml::{Element, Limits, XmlError};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 
@@ -104,22 +105,22 @@ pub(crate) enum Item<'s> {
 }
 
 impl SheetStore {
-    /// The store of the sheet `part`, from its `bytes`, nothing of it read yet.
-    ///
-    /// # Errors
-    /// The part's bytes are not text in its encoding.
-    pub(crate) fn build(part: &str, bytes: Vec<u8>, limits: &Limits) -> Result<SheetStore, SheetsError> {
-        let text = PartText::decode_owned(bytes).map_err(|e| xml_error(part, e))?;
-        Ok(SheetStore {
+    /// The store of the sheet `part`, its bytes read from `source` as far as readers need
+    /// (inflated as they are read: the part is never held whole), nothing of it read yet.
+    /// Bytes that are not text in the part's encoding, or a stored entry's corruption, are
+    /// met, as the part's XML errors are, by the reads that get to them (or to the window of
+    /// text read ahead with them, about 1 MiB; an entry's CRC-32 at its end).
+    pub(crate) fn build(part: &str, source: impl std::io::Read + Send + 'static, limits: &Limits) -> SheetStore {
+        SheetStore {
             part: part.to_owned(),
             limits: *limits,
-            cursor: Mutex::new(Cursor::new(text)),
+            cursor: Mutex::new(Cursor::new(Box::new(source))),
             read: RwLock::new(Read::default()),
             edit_rows: OnceLock::new(),
             positions: OnceLock::new(),
             order: Mutex::new(order::Order::default()),
             masters: Mutex::new(masters::Masters::default()),
-        })
+        }
     }
 
     fn state(&self) -> std::sync::RwLockReadGuard<'_, Read> {

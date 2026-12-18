@@ -1,6 +1,7 @@
 //! The store against made-up sheet parts: what a block holds of each cell for both readers,
 //! reads that read on from where the last one stopped, faults met only by the reads that get
-//! to them, and one store read and read on from several threads.
+//! to them (the part's XML, its encoding, its entry's corruption), a part read from its zip
+//! entry as it is inflated, and one store read and read on from several threads.
 
 use super::*;
 use crate::store::Kind;
@@ -10,7 +11,11 @@ const STRICT: &str = "http://purl.oclc.org/ooxml/spreadsheetml/main";
 
 fn store(body: &str) -> Arc<SheetStore> {
     let xml = format!("<worksheet {NS}>{body}</worksheet>");
-    Arc::new(SheetStore::build("sheet.xml", xml.into_bytes(), &Limits::default()).unwrap())
+    Arc::new(SheetStore::build(
+        "sheet.xml",
+        std::io::Cursor::new(xml.into_bytes()),
+        &Limits::default(),
+    ))
 }
 
 /// Each row's number and its cells' (column, v, is, edit value), from the row at `from`.
@@ -189,7 +194,7 @@ fn long_sheet(rows: u32) -> String {
 }
 
 #[test]
-fn every_block_reads_on_from_its_mark() {
+fn every_block_reads_on_from_where_the_scan_stopped() {
     let rows = 3 * MAX_BLOCK_ROWS as u32 + 17;
     let s = store(&long_sheet(rows));
     let all = seen(&s, 0);
@@ -336,7 +341,105 @@ fn a_fault_is_met_only_by_the_reads_that_get_to_it() {
         ..Limits::default()
     };
     let xml = format!("<worksheet {NS}><sheetData><row><c><v>1</v></c></row><row/></sheetData></worksheet>");
-    let s = Arc::new(SheetStore::build("sheet.xml", xml.into_bytes(), &limits).unwrap());
+    let s = Arc::new(SheetStore::build(
+        "sheet.xml",
+        std::io::Cursor::new(xml.into_bytes()),
+        &limits,
+    ));
     assert!(matches!(read_until(&s, 1), (1, Ok(false))));
     assert!(matches!(read_until(&s, 2), (1, Err(SheetsError::Package(_)))));
+}
+
+/// A package of one sheet part, `xml`, stored or deflated; `change` alters the package's bytes.
+fn package(xml: &[u8], method: ooxml_zip::Method, change: impl FnOnce(&mut Vec<u8>)) -> ooxml_opc::Package {
+    let mut w = ooxml_zip::Writer::new();
+    let entry = ooxml_zip::NewEntry {
+        name: "xl/worksheets/sheet1.xml".into(),
+        method,
+        dos_time: 0,
+        dos_date: 33,
+        external_attr: 0,
+        create_system: 3,
+    };
+    w.add(&entry, xml).unwrap();
+    let mut bytes = w.finish(b"").unwrap();
+    change(&mut bytes);
+    ooxml_opc::Package::open(Arc::from(bytes), &ooxml_opc::Limits::default()).unwrap()
+}
+
+fn from_package(package: &ooxml_opc::Package) -> Arc<SheetStore> {
+    let source = package.reader("xl/worksheets/sheet1.xml").unwrap().unwrap();
+    Arc::new(SheetStore::build(
+        "xl/worksheets/sheet1.xml",
+        source,
+        &Limits::default(),
+    ))
+}
+
+#[test]
+fn a_part_is_read_from_its_entry_as_it_is_inflated() {
+    // about 3 MB of text: several windows of the scan
+    let rows = 60_000;
+    let xml = format!("<worksheet {NS}>{}</worksheet>", long_sheet(rows));
+    assert!(xml.len() > 5 << 19, "{}", xml.len());
+    let expected = seen(&store(&long_sheet(rows)), 0);
+    for method in [ooxml_zip::Method::Deflated, ooxml_zip::Method::Stored] {
+        let package = package(xml.as_bytes(), method, |_| {});
+        let s = from_package(&package);
+        assert_eq!(seen(&s, 0), expected, "{method:?}");
+        let s = from_package(&package);
+        assert_eq!(seen(&s, 40_000), expected[40_000..], "{method:?}");
+        let s = from_package(&package);
+        assert!(!s.rows_from(0, &mut |row| row.index < 30_000).unwrap());
+        // the part's text is held a window at a time, never whole
+        let held = s.held().text;
+        assert!(held > 0 && held <= 2 << 20, "{method:?}: {held} bytes of {}", xml.len());
+        s.decoded().unwrap();
+        assert_eq!(s.held().text, 0, "let go at the end");
+    }
+}
+
+#[test]
+fn a_corrupt_entry_is_met_by_the_reads_that_get_to_its_end() {
+    let xml = format!("<worksheet {NS}>{}</worksheet>", long_sheet(3000));
+    // a digit of the last row's value changed in the stored data: its CRC-32 is wrong
+    let at = xml.rfind("<v>").unwrap() + 3;
+    let package = package(xml.as_bytes(), ooxml_zip::Method::Stored, |bytes| {
+        let start = bytes.windows(xml.len()).position(|w| w == xml.as_bytes()).unwrap();
+        bytes[start + at] = if bytes[start + at] == b'1' { b'2' } else { b'1' };
+    });
+    let s = from_package(&package);
+    assert!(matches!(read_until(&s, 100), (100, Ok(false))));
+    // the rows before the fault, less those of the text read ahead with it
+    let (handed, end) = read_until(&s, usize::MAX);
+    assert!((100..3000).contains(&handed), "{handed}");
+    let error = end.unwrap_err().to_string();
+    assert!(
+        error.starts_with("xl/worksheets/sheet1.xml: ") && error.contains("is corrupt: bad CRC-32"),
+        "{error}"
+    );
+    assert!(s.decoded().is_err());
+}
+
+#[test]
+fn bytes_not_in_the_parts_encoding_are_met_by_the_reads_that_get_to_them() {
+    let mut xml = format!("<worksheet {NS}>{}", long_sheet(3000)).into_bytes();
+    xml.extend_from_slice(b"<x>\xFF</x></worksheet>");
+    let at = xml.len() - 18;
+    xml[at] = 0xFF;
+    for method in [ooxml_zip::Method::Deflated, ooxml_zip::Method::Stored] {
+        let s = from_package(&package(&xml, method, |_| {}));
+        assert!(matches!(read_until(&s, 100), (100, Ok(false))));
+        let (handed, end) = read_until(&s, usize::MAX);
+        assert!((100..=3000).contains(&handed), "{method:?}: {handed}");
+        let error = end.unwrap_err();
+        assert!(
+            matches!(
+                &error,
+                SheetsError::Package(ooxml_opc::OpcError::Xml { part, error: ooxml_xml::XmlError::Encoding(_) })
+                    if part == "xl/worksheets/sheet1.xml"
+            ),
+            "{error:?}"
+        );
+    }
 }

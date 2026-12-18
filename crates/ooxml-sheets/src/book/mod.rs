@@ -63,7 +63,8 @@ type StoreSlot = Once<Option<Arc<SheetStore>>>;
 /// they have decoded.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct HeldCells {
-    /// The parts' text, decoded once and kept until read to its end.
+    /// The parts' text held while they are read: the most each scan's window has held (its
+    /// part is never held whole), until the part is read to its end.
     pub text: usize,
     /// The row indexes.
     pub index: usize,
@@ -289,9 +290,11 @@ impl Workbook {
             let mut held = self.stores.lock().unwrap_or_else(PoisonError::into_inner);
             Arc::clone(held.entry(part.to_owned()).or_default())
         };
-        slot.get_or_init(|| match self.package.read_owned(part)? {
-            None => Ok(None),
-            Some(bytes) => SheetStore::build(part, bytes, &self.xml_limits).map(|s| Some(Arc::new(s))),
+        slot.get_or_init(|| {
+            Ok(self
+                .package
+                .reader(part)?
+                .map(|source| Arc::new(SheetStore::build(part, source, &self.xml_limits))))
         })
         .clone()
     }

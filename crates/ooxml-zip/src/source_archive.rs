@@ -2,7 +2,8 @@
 //! (any [`ReadAt`]): its structure through positioned reads, with the checks and limits of
 //! [`Archive::read`](crate::Archive::read) (the same code, `read::structure`), and each
 //! entry streamed by [`EntryReader`] (borrowing the archive) or [`OwnedEntryReader`]
-//! (holding an `Arc` of it) -- inflated when deflated, never past its stated size, its
+//! (holding an `Arc` of it) -- and an in-memory [`Archive`]'s entries by
+//! [`ArchiveEntryReader`] -- inflated when deflated, never past its stated size, its
 //! CRC-32 checked at the end. Memory is a buffer's, whatever the size of an entry or of the
 //! archive; an entry's reader reads that entry's data and nothing else.
 //!
@@ -10,8 +11,8 @@
 //! write.
 
 use crate::inflate::readable;
-use crate::read::{structure, Entry, Source};
-use crate::source::{read_exact_at, ReadAt};
+use crate::read::{structure, Archive, Entry, Source};
+use crate::source::{read_exact_at, InMemory, ReadAt};
 use crate::ZipError;
 use flate2::bufread::DeflateDecoder;
 use flate2::Crc;
@@ -104,6 +105,36 @@ pub struct EntryReader<'a, R: ReadAt>(Stream<&'a SourceArchive<R>>);
 /// ([`SourceArchive::owned_reader`]).
 pub struct OwnedEntryReader<R: ReadAt>(Stream<Arc<SourceArchive<R>>>);
 
+/// An entry's uncompressed bytes, read from the bytes of the [`Archive`] it holds
+/// ([`Archive::owned_reader`]): inflated as they are read, never past the entry's stated
+/// size, its CRC-32 checked at the end -- the checks of
+/// [`Archive::read_entry`](crate::Archive::read_entry), with the entry never held whole.
+pub struct ArchiveEntryReader(Stream<Arc<Archive>>);
+
+impl Archive {
+    /// A reader of `entry`'s uncompressed bytes (an entry of this archive), streamed from the
+    /// archive's bytes, holding an `Arc` of the archive: it can move to another thread and
+    /// outlive every other handle. Its errors are as [`SourceArchive::reader`]'s.
+    ///
+    /// # Errors
+    /// [`ZipError::Unsupported`] for an encrypted entry or another compression method.
+    pub fn owned_reader(self: &Arc<Self>, entry: &Entry) -> Result<ArchiveEntryReader, ZipError> {
+        Stream::new(Arc::clone(self), entry).map(ArchiveEntryReader)
+    }
+}
+
+impl Read for ArchiveEntryReader {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.0.read(buf)
+    }
+}
+
+impl fmt::Debug for ArchiveEntryReader {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.debug("ArchiveEntryReader", f)
+    }
+}
+
 impl<R: ReadAt> Read for EntryReader<'_, R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         self.0.read(buf)
@@ -139,23 +170,28 @@ impl<R: ReadAt> fmt::Debug for OwnedEntryReader<R> {
     }
 }
 
-/// How a reader reaches its archive: by reference, or by an `Arc` of it.
+/// How a reader reaches the bytes of its archive: a [`SourceArchive`] by reference or by an
+/// `Arc` of it, or an [`Archive`] in memory by an `Arc` of it.
 trait Handle {
-    type Source: ReadAt;
-    fn archive(&self) -> &SourceArchive<Self::Source>;
+    /// Read into `buf` from the archive's bytes at `at`: how many bytes were read.
+    fn read_at(&self, buf: &mut [u8], at: u64) -> io::Result<usize>;
 }
 
 impl<R: ReadAt> Handle for &SourceArchive<R> {
-    type Source = R;
-    fn archive(&self) -> &SourceArchive<R> {
-        self
+    fn read_at(&self, buf: &mut [u8], at: u64) -> io::Result<usize> {
+        self.source.read_at(buf, at)
     }
 }
 
 impl<R: ReadAt> Handle for Arc<SourceArchive<R>> {
-    type Source = R;
-    fn archive(&self) -> &SourceArchive<R> {
-        self
+    fn read_at(&self, buf: &mut [u8], at: u64) -> io::Result<usize> {
+        self.source.read_at(buf, at)
+    }
+}
+
+impl Handle for Arc<Archive> {
+    fn read_at(&self, buf: &mut [u8], at: u64) -> io::Result<usize> {
+        InMemory(&**self.bytes()).read_at(buf, at)
     }
 }
 
@@ -303,7 +339,7 @@ impl<H: Handle> Read for Raw<H> {
         if part.is_empty() {
             return Ok(0);
         }
-        let got = self.archive.archive().source.read_at(part, self.at)?;
+        let got = self.archive.read_at(part, self.at)?;
         self.at += got as u64;
         Ok(got)
     }

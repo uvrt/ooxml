@@ -14,7 +14,7 @@ use crate::name::normalize;
 use crate::OpcError;
 use ooxml_base::Limits;
 use ooxml_xml::{parse, Tree};
-use ooxml_zip::{Archive, Entry, Method, NewEntry, Writer};
+use ooxml_zip::{Archive, ArchiveEntryReader, Entry, Method, NewEntry, Writer};
 use std::sync::{Arc, OnceLock};
 
 /// What a part is in one version of a package.
@@ -147,6 +147,33 @@ impl Source {
 
     fn inflate(&self) -> Result<Vec<u8>, OpcError> {
         Ok(self.archive.read_entry(self.entry()?)?)
+    }
+
+    fn stream(&self) -> Result<ArchiveEntryReader, OpcError> {
+        Ok(self.archive.owned_reader(self.entry()?)?)
+    }
+}
+
+/// A part's current bytes read as they come ([`Package::reader`]): a stored part's inflated
+/// from the package's bytes as they are read, never held whole; any other part's from the
+/// bytes it holds.
+#[derive(Debug)]
+pub struct PartReader(PartSource);
+
+#[derive(Debug)]
+enum PartSource {
+    Stored(ArchiveEntryReader),
+    Held(std::io::Cursor<Arc<[u8]>>),
+    Written(std::io::Cursor<Vec<u8>>),
+}
+
+impl std::io::Read for PartReader {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match &mut self.0 {
+            PartSource::Stored(r) => r.read(buf),
+            PartSource::Held(r) => r.read(buf),
+            PartSource::Written(r) => r.read(buf),
+        }
     }
 }
 
@@ -471,6 +498,26 @@ impl Package {
             Some(PartVersion::Raw(raw)) => Some(raw.source.inflate()?),
             Some(PartVersion::Tree(tree) | PartVersion::Unwritten(Unwritten { tree, .. })) => Some(tree.write()),
             Some(PartVersion::Bytes(bytes)) => Some(bytes.to_vec()),
+        })
+    }
+
+    /// [`Package::read`] as a reader: a stored part's bytes inflated as they are read, so a
+    /// reader that scans them never holds them whole. A stored entry's corruption (data that
+    /// does not inflate to its size, a bad CRC-32) is its read error
+    /// ([`std::io::ErrorKind::InvalidData`]) where the reading reaches it.
+    ///
+    /// # Errors
+    /// An entry this crate cannot read (encrypted, another compression method).
+    pub fn reader(&self, name: &str) -> Result<Option<PartReader>, OpcError> {
+        Ok(match self.part(name) {
+            None => None,
+            Some(PartVersion::Raw(raw)) => Some(PartReader(PartSource::Stored(raw.source.stream()?))),
+            Some(PartVersion::Tree(tree) | PartVersion::Unwritten(Unwritten { tree, .. })) => {
+                Some(PartReader(PartSource::Written(std::io::Cursor::new(tree.write()))))
+            }
+            Some(PartVersion::Bytes(bytes)) => {
+                Some(PartReader(PartSource::Held(std::io::Cursor::new(Arc::clone(bytes)))))
+            }
         })
     }
 
