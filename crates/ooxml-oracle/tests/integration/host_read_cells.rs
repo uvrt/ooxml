@@ -158,3 +158,65 @@ fn max_rows_stops_with_a_cursor_and_a_refusal_is_the_tools() {
         .unwrap_err();
     assert_eq!(refused.code().as_str(), "not_found", "{}", refused.message());
 }
+
+/// `R69_BOOK=<a.xlsx> R69_BENCH=cells|page:<row>:<count> cargo test --release -p ooxml-oracle
+/// --test integration -- --ignored --nocapture host_read_cells::deep_pages_bench` (round 69):
+/// a made-up book whose first sheet has 100,000 rows of 10 short texts (round69/repro's
+/// `book-100000.xlsx`) read whole through `read_cells` (1 M cells), or `count` pages of 500
+/// rows at `row` after one there to warm the store. Time the process (`/usr/bin/time -l`):
+/// the pages' CPU time is the run's less the same run with a count of 0.
+#[test]
+#[ignore = "a timing: R69_BOOK=<xlsx> R69_BENCH=cells|page:<row>:<count> cargo test --release -- --ignored"]
+fn deep_pages_bench() {
+    let rows = 100_000u32;
+    let what = std::env::var("R69_BENCH").unwrap_or_else(|_| "cells".into());
+    let bytes = std::fs::read(std::env::var("R69_BOOK").expect("R69_BOOK: the book to read")).unwrap();
+    let s = session();
+    let d = s.open(Arc::from(bytes), DocKind::Xlsx, "big.xlsx").unwrap().to_string();
+    let sheet = "'Access review'";
+    let started = std::time::Instant::now();
+    if what == "cells" {
+        let answer = s
+            .read_cells(
+                &d,
+                &format!("{sheet}!A1:J{rows}"),
+                &Map::new(),
+                None,
+                &CallAs::default(),
+            )
+            .unwrap();
+        assert_eq!(answer["data"]["rows"].as_array().unwrap().len(), rows as usize);
+        println!(
+            "cells {} pages {:.3} s",
+            answer["pages"],
+            started.elapsed().as_secs_f64()
+        );
+        return;
+    }
+    let mut parts = what.split(':').skip(1).map(|n| n.parse::<u32>().unwrap());
+    let (top, count) = (parts.next().unwrap(), parts.next().unwrap());
+    let mut options = Map::new();
+    options.insert("limit".into(), json!(500));
+    let page = || {
+        let answer = s
+            .read_cells(
+                &d,
+                &format!("{sheet}!A{top}:J{rows}"),
+                &options,
+                Some(1),
+                &CallAs::default(),
+            )
+            .unwrap();
+        assert_eq!(answer["pages"], json!(1));
+    };
+    page();
+    let warm = started.elapsed();
+    for _ in 0..count {
+        page();
+    }
+    println!(
+        "page {top} count {count} warm {:.3} s pages {:.3} s",
+        warm.as_secs_f64(),
+        (started.elapsed() - warm).as_secs_f64()
+    );
+}

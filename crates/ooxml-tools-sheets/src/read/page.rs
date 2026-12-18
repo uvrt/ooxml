@@ -10,7 +10,7 @@
 //! Must not: read a workbook: the values come read.
 
 use super::annotate::Annotations;
-use super::size::{char_size, size, At};
+use super::size::{char_size, map_size, size, At};
 use ooxml_sheets::cells::{looks_like_date, looks_like_number, CellData, ReadSettings, TypedCell, ValueType};
 use ooxml_sheets::clean::{Cleaned, UNMATCHED};
 use ooxml_sheets::source::CleanedValue;
@@ -333,7 +333,7 @@ fn fit(value: &ReadValue, giving: &Giving<'_>, room: isize) -> (Map<String, Valu
     let mut cap = room;
     loop {
         let (cell, cut) = given(value, giving, Some(cap));
-        if size(&Value::Object(cell.clone())) < room || cap == 0 {
+        if map_size(&cell) < room || cap == 0 {
             return (cell, cut);
         }
         cap = if cap > 64 { cap / 2 } else { 0 };
@@ -378,7 +378,7 @@ fn part(value: &ReadValue, giving: &Giving<'_>, cap: Option<usize>, from: usize,
     cell.insert("v".into(), Value::from(""));
     cell.insert("from".into(), Value::from(from));
     cell.insert("length".into(), Value::from(length));
-    let frame = size(&Value::Object(cell.clone())) + 1;
+    let frame = map_size(&cell) + 1;
     let mut left = room.checked_sub(frame)?;
     let mut piece = String::new();
     for c in text.chars().skip(from) {
@@ -500,7 +500,7 @@ impl<'g> Filler<'g> {
             let room = self.budget - self.used - row.used;
             let whole = (from == 0)
                 .then(|| given(value, giving, cap))
-                .filter(|(cell, _)| big(size(&Value::Object(cell.clone())) + 1) <= room);
+                .filter(|(cell, _)| big(map_size(cell) + 1) <= room);
             let (cell, cut) = match whole {
                 Some(given) => given,
                 None if !self.page.shown.is_empty() => {
@@ -533,7 +533,7 @@ impl<'g> Filler<'g> {
                     None => fit(value, giving, room),
                 },
             };
-            row.used += big(size(&Value::Object(cell.clone())) + 1);
+            row.used += big(map_size(&cell) + 1);
             row.cells.push(Value::Object(cell));
             if cut {
                 row.cut_text.push(value.a().to_owned());

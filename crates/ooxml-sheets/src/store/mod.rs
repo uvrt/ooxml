@@ -21,6 +21,8 @@
 
 mod block;
 mod index;
+mod masters;
+mod order;
 
 pub(crate) use block::{
     CellRef, EditRef, FormulaKind, FormulaRef, InlineRun, Kind, RowBlock, RUN_BOLD, RUN_ITALIC, RUN_STRIKE,
@@ -51,6 +53,10 @@ pub(crate) struct SheetStore {
     /// Where each cell is on the grid, as 0.1 places it, for a sheet whose rows and cells
     /// are not in order.
     positions: OnceLock<Option<Positions>>,
+    /// How far the rows are known to be in order, for readers of an area.
+    order: Mutex<order::Order>,
+    /// The shared formula groups' first cells, as far as indexed.
+    masters: Mutex<masters::Masters>,
 }
 
 impl std::fmt::Debug for SheetStore {
@@ -111,6 +117,8 @@ impl SheetStore {
             read: RwLock::new(Read::default()),
             edit_rows: OnceLock::new(),
             positions: OnceLock::new(),
+            order: Mutex::new(order::Order::default()),
+            masters: Mutex::new(masters::Masters::default()),
         })
     }
 
@@ -179,11 +187,6 @@ impl SheetStore {
         }
     }
 
-    /// The root's other children, from the `from`th on, with how many rows come before each.
-    fn others_from(&self, from: usize) -> Vec<(usize, Arc<Element>)> {
-        self.state().others.get(from..).unwrap_or_default().to_vec()
-    }
-
     /// Hand each row from the row at `from` on to `visit`, in the order of the file, until it
     /// returns `false`; whether every row was handed out (the part read to its end).
     ///
@@ -214,21 +217,23 @@ impl SheetStore {
         others: bool,
         visit: &mut dyn FnMut(Item<'_>) -> bool,
     ) -> Result<bool, SheetsError> {
-        let mut handed = 0usize;
+        // The others before the row at `from` are not handed: start past them.
+        let mut handed = self.state().others.partition_point(|(at, _)| *at < from);
         let mut other = |before: Option<usize>, visit: &mut dyn FnMut(Item<'_>) -> bool| {
             if !others {
                 return true;
             }
-            for (at, element) in self.others_from(handed) {
-                if before.is_some_and(|row| at > row) {
-                    break;
-                }
+            loop {
+                // One at a time, under the lock for a moment: the others only grow, in order.
+                let next = match self.state().others.get(handed) {
+                    Some((at, element)) if before.is_none_or(|row| *at <= row) => Arc::clone(element),
+                    _ => return true,
+                };
                 handed += 1;
-                if at >= from && !visit(Item::Other(&element)) {
+                if !visit(Item::Other(&next)) {
                     return false;
                 }
             }
-            true
         };
         let mut index = from;
         while let Some(block) = self.block_at(index)? {
@@ -246,7 +251,7 @@ impl SheetStore {
     /// The root's children other than `sheetData` read so far, with how many rows come
     /// before each.
     pub(crate) fn others(&self) -> Vec<(usize, Arc<Element>)> {
-        self.others_from(0)
+        self.state().others.clone()
     }
 
     /// The part read to its end, for readers that read the cells by their place.

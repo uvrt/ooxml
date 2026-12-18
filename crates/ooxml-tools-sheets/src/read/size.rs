@@ -7,7 +7,7 @@
 //! Must not: page anything.
 
 use ooxml_base::pyfmt::repr_float;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 /// Characters of `value` as compact JSON, as 0.1's `_size` counts them:
 /// `json.dumps(value, ensure_ascii=False, separators=(",", ":"))`, a float as Python writes
@@ -23,10 +23,13 @@ pub(crate) fn size(value: &Value) -> usize {
         },
         Value::String(text) => text_size(text),
         Value::Array(items) => 2 + items.iter().map(size).sum::<usize>() + items.len().saturating_sub(1),
-        Value::Object(map) => {
-            2 + map.iter().map(|(k, v)| text_size(k) + 1 + size(v)).sum::<usize>() + map.len().saturating_sub(1)
-        }
+        Value::Object(map) => map_size(map),
     }
+}
+
+/// [`size`] of an object, without making it a [`Value`] first.
+pub(crate) fn map_size(map: &Map<String, Value>) -> usize {
+    2 + map.iter().map(|(k, v)| text_size(k) + 1 + size(v)).sum::<usize>() + map.len().saturating_sub(1)
 }
 
 /// A string's characters as JSON writes it, its quotes and escapes counted.
