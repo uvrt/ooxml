@@ -292,7 +292,8 @@ fn png_photo_gets_jpeg_tiles_that_are_crops() {
     assert_eq!(prepared.overview.format, "jpeg");
     let (ow, oh, _) = decode(&prepared.overview.data);
     assert_eq!((ow, oh), prepared.overview.pixels);
-    assert!(prepared.notes.is_empty(), "{:?}", prepared.notes);
+    assert_eq!(prepared.notes.len(), 1, "{:?}", prepared.notes);
+    assert!(prepared.notes[0].starts_with("jpeg chosen: "), "{:?}", prepared.notes);
     let tiles: Vec<_> = prepared
         .tiles(Cursor::new(&data))
         .unwrap()
@@ -315,7 +316,8 @@ fn png_photo_gets_jpeg_tiles_that_are_crops() {
     }
 }
 
-/// The output format rules: alpha or a palette keeps PNG; PNG first in formats keeps PNG;
+/// The output format rules: alpha or a palette keeps PNG; one format alone is kept; both
+/// keep the smaller;
 /// JPEG alone flattens alpha onto white and says so; a JPEG source stays JPEG.
 #[test]
 fn output_format_rules() {
@@ -342,9 +344,16 @@ fn output_format_rules() {
         Some(&[0, 0, 0, 9, 99, 199]),
     );
     assert_eq!(format(&indexed, &["jpeg", "png"]).0, "png");
+    // an opaque raster: one format alone is kept, without a note; with both, the smaller
+    // (this photo: JPEG, whichever is named first)
     let rgb = png_of(w, h, png::ColorType::Rgb, &rgb_of(&rgba), None);
-    assert_eq!(format(&rgb, &["png", "jpeg"]).0, "png");
-    assert_eq!(format(&rgb, &["jpeg", "png"]).0, "jpeg");
+    assert_eq!(format(&rgb, &["png"]), ("png", Vec::new()));
+    assert_eq!(format(&rgb, &["jpeg"]), ("jpeg", Vec::new()));
+    for formats in [["png", "jpeg"], ["jpeg", "png"]] {
+        let (got, notes) = format(&rgb, &formats);
+        assert_eq!(got, "jpeg");
+        assert!(notes[0].starts_with("jpeg chosen: "), "{notes:?}");
+    }
     let source = encode(w, h, &rgba, JpegSettings::default());
     assert_eq!(format(&source, &["png", "jpeg"]).0, "jpeg");
     assert_eq!(format(&source, &["png"]).0, "png");
@@ -356,4 +365,138 @@ fn output_format_rules() {
         notes.iter().any(|n| n.contains("vector picture is a JPEG")),
         "{notes:?}"
     );
+}
+
+/// A made-up drawing, straight RGBA: flat panels in a few colours, a grid of one-pixel lines
+/// and outlined boxes (a plan or a chart).
+fn drawing(width: u32, height: u32) -> Vec<u8> {
+    let mut out = Vec::with_capacity((width * height * 4) as usize);
+    for y in 0..height {
+        for x in 0..width {
+            let panel = [[236, 240, 248], [255, 255, 255], [250, 236, 214], [222, 242, 226]]
+                [((x / 300 + y / 220) % 4) as usize];
+            let line = x % 60 == 0 || y % 60 == 0;
+            let wall = (x % 300 < 4) || (y % 220 < 4);
+            let pixel = if wall {
+                [40, 40, 48]
+            } else if line {
+                [170, 180, 200]
+            } else {
+                panel
+            };
+            out.extend_from_slice(&[pixel[0], pixel[1], pixel[2], 255]);
+        }
+    }
+    out
+}
+
+/// A made-up screenshot, straight RGBA: a title bar, a side panel, and lines of dark
+/// glyph-like strokes on white (text).
+fn screenshot(width: u32, height: u32) -> Vec<u8> {
+    let mut out = Vec::with_capacity((width * height * 4) as usize);
+    for y in 0..height {
+        for x in 0..width {
+            let pixel = if y < 32 {
+                [32, 90, 160]
+            } else if x < 180 {
+                if (y - 32) % 28 < 18 && (8..150).contains(&x) && (x / 7 + y / 28) % 5 != 0 {
+                    [60, 60, 70]
+                } else {
+                    [242, 242, 246]
+                }
+            } else {
+                let (line, row) = ((y - 32) / 20, (y - 32) % 20);
+                let glyph = (x - 180) / 9;
+                let (gx, seed) = ((x - 180) % 9, glyph * 31 + line * 17);
+                let ink = (5..16).contains(&row)
+                    && gx < 6
+                    && seed % 7 != 0
+                    && match seed % 4 {
+                        0 => gx == 0 || row == 5 || row == 15,
+                        1 => gx == 2 || row == 10,
+                        2 => gx == 0 || gx == 5,
+                        _ => (gx + row) % 5 == 0,
+                    };
+                if ink {
+                    [20, 20, 24]
+                } else {
+                    [255, 255, 255]
+                }
+            };
+            out.extend_from_slice(&[pixel[0], pixel[1], pixel[2], 255]);
+        }
+    }
+    out
+}
+
+/// With both formats allowed, an opaque raster's overview is written both ways and the
+/// smaller is kept: a drawing and a screenshot are PNG, a photo is JPEG; the tiles follow the
+/// overview's format; a note says which and by how much; one format alone is kept.
+#[test]
+fn the_smaller_format_at_the_overview_is_kept() {
+    let options = Options {
+        max_side: 300,
+        tile: 512,
+        ..Options::default()
+    };
+    let check = |rgba: &[u8], (w, h): (u32, u32), options: &Options, expected: &str| {
+        let data = png_of(w, h, png::ColorType::Rgb, &rgb_of(rgba), None);
+        let prepared = prepare(Cursor::new(&data), options).unwrap();
+        assert_eq!(prepared.overview.format, expected, "{:?}", prepared.notes);
+        let other = if expected == "png" { "jpeg" } else { "png" };
+        let note = &prepared.notes[0];
+        let head = format!("{expected} chosen: ");
+        let rest = note.strip_prefix(&head).unwrap_or_else(|| panic!("{note}"));
+        let (times, rest) = rest.split_once('\u{d7}').unwrap();
+        let times: f64 = times.parse().unwrap();
+        assert!(times >= 1.0, "{note}");
+        let kept = prepared.overview.data.len();
+        assert!(
+            rest.starts_with(&format!(" smaller than {other} at the overview (")),
+            "{note}"
+        );
+        let counts: Vec<usize> = rest
+            .split_once('(')
+            .unwrap()
+            .1
+            .split(" bytes")
+            .next()
+            .unwrap()
+            .split(" vs ")
+            .map(|n| n.replace(',', "").parse().unwrap())
+            .collect();
+        assert_eq!(counts[0], kept, "{note}");
+        assert!(counts[1] >= kept, "{note}");
+        assert!((times - counts[1] as f64 / kept as f64).abs() < 0.051, "{note}");
+        assert!(
+            note.ends_with(&format!("send formats [\"{other}\"] or [\"{expected}\"] to force one")),
+            "{note}"
+        );
+        let tiles: Vec<_> = prepared
+            .tiles(Cursor::new(&data))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(tiles.len(), prepared.grid.len());
+        assert!(tiles.iter().all(|t| t.image.format == expected));
+        // one format alone: kept, with no note
+        for alone in ["png", "jpeg"] {
+            let one = Options {
+                formats: vec![alone.into()],
+                ..options.clone()
+            };
+            let prepared = prepare(Cursor::new(&data), &one).unwrap();
+            assert_eq!(prepared.overview.format, alone);
+            assert!(prepared.notes.is_empty(), "{:?}", prepared.notes);
+            let tiles = prepared.tiles(Cursor::new(&data)).unwrap().map(Result::unwrap);
+            assert!(tiles.into_iter().all(|t| t.image.format == alone));
+        }
+        prepared.grid.len()
+    };
+    let (w, h) = (1_200, 800);
+    assert!(check(&drawing(w, h), (w, h), &options, "png") > 1);
+    let (w, h) = (800, 500);
+    assert_eq!(check(&screenshot(w, h), (w, h), &Options::default(), "png"), 0);
+    let (w, h) = (900, 600);
+    assert!(check(&photo(w, h, 5), (w, h), &options, "jpeg") > 1);
 }

@@ -18,9 +18,10 @@
 //! JPEG, a GIF's first frame, a WebP and an uncompressed BMP decoded whole within
 //! ooxml-raster's budgets; EMF, WMF and SVG drawn at the overview's size, no tiles. Output is
 //! JPEG (written row by row by [`JpegWriter`]) or PNG, as [`Options::formats`] allows: a
-//! JPEG stays JPEG; a picture with alpha or a palette, or a vector one, is PNG; any other
-//! takes the first format allowed; where the one preferred is not allowed, the other is used
-//! (alpha flattened onto white for JPEG, and noted).
+//! JPEG stays JPEG; a picture with alpha or a palette, or a vector one, is PNG; any other,
+//! where both are allowed, has its overview written both ways as the rows pass and keeps the
+//! smaller, its tiles following (noted); where the one preferred is not allowed, the other is
+//! used (alpha flattened onto white for JPEG, and noted).
 //!
 //! Must not: hold a streamed picture's pixels whole, cut anything silently (every reduction
 //! and every tile not made is in [`Prepared::notes`] or [`Prepared::skipped`]), keep anything
@@ -121,8 +122,9 @@ pub struct Options {
     pub min_shrink: f64,
     /// The pixels neighbouring tiles share.
     pub overlap: u32,
-    /// The output formats allowed, by name (`"jpeg"`, `"png"`); the first is preferred for a
-    /// picture that is neither JPEG nor has alpha, a palette or vector content.
+    /// The output formats allowed, by name (`"jpeg"`, `"png"`). With both, a picture that is
+    /// neither JPEG nor has alpha, a palette or vector content takes the one smaller at its
+    /// overview (the first named on a tie); name one alone to force it.
     pub formats: Vec<String>,
     /// JPEG output's quality, 1 to 100 (the standard's tables scaled as libjpeg does).
     pub quality: u8,
@@ -241,8 +243,33 @@ impl Kind {
 }
 
 impl Allowed {
-    /// How the images of a picture of `kind` are written, whose sides are at most `largest`;
-    /// noted where a format not preferred is used.
+    /// How the images of a picture of `kind` are written, whose sides are at most `largest`:
+    /// both formats tried on the overview for an opaque raster (neither JPEG nor with alpha, a
+    /// palette or vector content) where both are allowed, else one, as [`Allowed::encoding`]
+    /// says.
+    fn choice(&self, kind: Kind, largest: u32, notes: &mut Vec<String>) -> Choice {
+        let opaque_raster = !(kind.jpeg || kind.alpha || kind.palette || kind.vector);
+        if opaque_raster && self.png && self.jpeg && largest <= JPEG_MAX_SIDE {
+            return Choice::Smaller {
+                png: Encoding::Png { alpha: false },
+                jpeg: self.jpeg_settings(kind),
+                jpeg_first: self.jpeg_first,
+            };
+        }
+        Choice::One(self.encoding(kind, largest, notes))
+    }
+
+    /// JPEG output for a picture of `kind`: 4:2:0, or grey for a grey one.
+    fn jpeg_settings(&self, kind: Kind) -> Encoding {
+        Encoding::Jpeg(JpegSettings {
+            quality: self.quality,
+            sampling: if kind.grey { Sampling::Grey } else { Sampling::S420 },
+            restart: None,
+        })
+    }
+
+    /// How the images of a picture of `kind` are written in one format, whose sides are at
+    /// most `largest`; noted where a format not preferred is used.
     fn encoding(&self, kind: Kind, largest: u32, notes: &mut Vec<String>) -> Encoding {
         let prefer_jpeg = kind.jpeg || (!(kind.alpha || kind.palette || kind.vector) && self.jpeg_first);
         let jpeg = if prefer_jpeg { self.jpeg } else { !self.png };
@@ -267,12 +294,34 @@ impl Allowed {
                 "formats allows only JPEG, so {what}; allow \"png\" to keep it exact"
             ));
         }
-        Encoding::Jpeg(JpegSettings {
-            quality: self.quality,
-            sampling: if kind.grey { Sampling::Grey } else { Sampling::S420 },
-            restart: None,
-        })
+        self.jpeg_settings(kind)
     }
+}
+
+/// How an overview is written: in one format, or in both, the smaller kept.
+#[derive(Debug, Clone, Copy)]
+enum Choice {
+    One(Encoding),
+    /// Both written as the rows pass; the smaller is kept (on a tie, the first in `formats`),
+    /// and the tiles follow it.
+    Smaller {
+        png: Encoding,
+        jpeg: Encoding,
+        jpeg_first: bool,
+    },
+}
+
+/// A byte count with thousands separators (as a note gives it).
+fn bytes_text(n: usize) -> String {
+    let digits = n.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// One image made: its format, its bytes, its size, the source pixels it shows and its scale.
@@ -431,40 +480,85 @@ fn plain(
 }
 
 /// An overview written as rows of premultiplied pixels arrive: box means over `step` x
-/// `step`, each averaged row encoded at once.
+/// `step`, each averaged row encoded at once (in both formats where the choice is the
+/// smaller).
 struct Overview {
     blocks: Blocks,
-    out: Out,
+    out: (Out, Encoding),
+    /// The JPEG written beside the PNG in `out` (choice [`Choice::Smaller`]), and whether
+    /// `formats` names JPEG first.
+    jpeg: Option<(Out, Encoding, bool)>,
+    straight: Vec<u8>,
     size: (u32, u32),
 }
 
 impl Overview {
-    fn new(size: (u32, u32), step: u32, encoding: Encoding) -> Result<Overview, PrepareError> {
+    fn new(size: (u32, u32), step: u32, choice: Choice) -> Result<Overview, PrepareError> {
         let blocks = Blocks::new(size.0 as usize, step as usize);
-        let out_size = (size.0.div_ceil(step), size.1.div_ceil(step));
+        let (w, h) = (size.0.div_ceil(step), size.1.div_ceil(step));
+        let (first, jpeg) = match choice {
+            Choice::One(encoding) => (encoding, None),
+            Choice::Smaller { png, jpeg, jpeg_first } => (png, Some((Out::new(w, h, jpeg)?, jpeg, jpeg_first))),
+        };
         Ok(Overview {
-            out: Out::new(out_size.0, out_size.1, encoding)?,
+            out: (Out::new(w, h, first)?, first),
+            jpeg,
             blocks,
-            size: out_size,
+            straight: Vec::new(),
+            size: (w, h),
         })
+    }
+
+    /// One averaged row, premultiplied, to each writer.
+    fn write(
+        out: &mut Out,
+        jpeg: Option<&mut (Out, Encoding, bool)>,
+        straight: &mut Vec<u8>,
+        line: &[u8],
+    ) -> Result<(), PrepareError> {
+        straight.clear();
+        straight.extend(line.as_chunks::<4>().0.iter().flat_map(|p| rows::demultiplied(*p)));
+        if let Some((jpeg, _, _)) = jpeg {
+            jpeg.straight(straight)?;
+        }
+        out.straight(straight)
     }
 
     fn row(&mut self, pixels: impl Iterator<Item = [u8; 4]>) -> Result<(), PrepareError> {
         match self.blocks.row(pixels) {
-            Some(line) => self.out.premultiplied(line),
+            Some(line) => Overview::write(&mut self.out.0, self.jpeg.as_mut(), &mut self.straight, line),
             None => Ok(()),
         }
     }
 
     /// The overview of `source` (`source_size`), each of its pixels the mean of `reduction`
-    /// source pixels across.
-    fn finish(mut self, source_size: (u32, u32), reduction: u32) -> Result<Image, PrepareError> {
+    /// source pixels across, and how it is written: where both formats were, the smaller
+    /// (on a tie, the first in `formats`), and a note says which and by how much.
+    fn finish(
+        mut self,
+        source_size: (u32, u32),
+        reduction: u32,
+        notes: &mut Vec<String>,
+    ) -> Result<(Image, Encoding), PrepareError> {
         if let Some(line) = self.blocks.flush() {
-            self.out.premultiplied(line)?;
+            Overview::write(&mut self.out.0, self.jpeg.as_mut(), &mut self.straight, line)?;
         }
-        Ok(Image {
-            format: self.out.format(),
-            data: self.out.finish()?,
+        let (out, mut encoding) = self.out;
+        let mut format = out.format();
+        let mut data = out.finish()?;
+        if let Some((jpeg, jpeg_encoding, jpeg_first)) = self.jpeg {
+            let jpeg_data = jpeg.finish()?;
+            let take_jpeg = jpeg_data.len() < data.len() || (jpeg_data.len() == data.len() && jpeg_first);
+            if take_jpeg {
+                notes.push(chosen_note("jpeg", jpeg_data.len(), "png", data.len()));
+                (format, data, encoding) = ("jpeg", jpeg_data, jpeg_encoding);
+            } else {
+                notes.push(chosen_note("png", data.len(), "jpeg", jpeg_data.len()));
+            }
+        }
+        let image = Image {
+            format,
+            data,
             pixels: self.size,
             region: Region {
                 x: 0,
@@ -473,8 +567,21 @@ impl Overview {
                 height: source_size.1,
             },
             scale: 1.0 / f64::from(reduction),
-        })
+        };
+        Ok((image, encoding))
     }
+}
+
+/// The note on a format chosen at the overview: `kept` (its bytes) over `other`.
+fn chosen_note(kept: &str, kept_bytes: usize, other: &str, other_bytes: usize) -> String {
+    #[allow(clippy::cast_precision_loss)]
+    let times = other_bytes as f64 / kept_bytes.max(1) as f64;
+    format!(
+        "{kept} chosen: {times:.1}\u{d7} smaller than {other} at the overview ({} vs {} bytes); \
+         send formats [\"{other}\"] or [\"{kept}\"] to force one",
+        bytes_text(kept_bytes),
+        bytes_text(other_bytes)
+    )
 }
 
 /// A PNG, GIF, WebP or BMP prepared from its rows: the overview and each tile's detail in one
@@ -503,8 +610,8 @@ fn raster<R: Read>(
         .as_ref()
         .map_or(0, |g| g.columns.iter().chain(&g.rows).map(|s| s.len).max().unwrap_or(0));
     let largest = size.0.max(size.1).div_ceil(step).max(tile_side);
-    let encoding = allowed.encoding(kind, largest, &mut notes);
-    let mut overview = Overview::new(size, step, encoding)?;
+    let choice = allowed.choice(kind, largest, &mut notes);
+    let mut overview = Overview::new(size, step, choice)?;
     let mut scaled = grid.as_ref().map(|g| {
         (
             Blocks::new(size.0 as usize, 1 << g.halvings),
@@ -542,7 +649,7 @@ fn raster<R: Read>(
             message: format!("it ends after {rows} of its {} rows", size.1),
         });
     }
-    let overview = overview.finish(size, step)?;
+    let (overview, encoding) = overview.finish(size, step, &mut notes)?;
     let (Some(grid), Some((mut blocks, mut detail, _))) = (grid, scaled) else {
         return Ok(plain(format, size, overview, notes, encoding));
     };
