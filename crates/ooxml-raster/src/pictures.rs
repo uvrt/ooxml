@@ -10,12 +10,17 @@
 //! pictures ([`crate::PictureScaling::Halved`]), each picture's halved levels, made once and
 //! kept with it ([`crate::scaling`]), named `ooxml-picture:N.L` (`L` halvings).
 //!
+//! Every picture held is charged to `ooxml_base::held::DECK_PICTURES` while it lives (its
+//! bytes as read and as prepared here, its levels as they are made).
+//!
 //! Must not: decide how a picture is prepared (its caller's passes do), decode a picture
-//! except to halve it (usvg does, as for a `data:` URI), or keep more than [`HELD_BYTES`] of
-//! pictures and their levels and [`HELD`] pictures beyond the ones a drawing uses.
+//! except to halve it (usvg does, as for a `data:` URI), or keep more than its bound in bytes
+//! ([`HeldPictures::new`], [`PICTURE_CACHE_BYTES`] by default) of pictures and their levels
+//! and [`HELD`] pictures beyond the ones a drawing uses.
 
 use crate::inline::{inline_with, Href, Metafile};
 use crate::scaling::Levels;
+use ooxml_base::held::{Charge, DECK_PICTURES};
 use ooxml_scene::markup::{PictureRefs, PICTURE_SCHEME};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -24,8 +29,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 /// The pictures held at most.
 pub const HELD: usize = 64;
 
-/// The bytes of pictures held at most (as read and as prepared).
-pub const HELD_BYTES: usize = 256 * 1024 * 1024;
+/// The bytes of pictures a [`HeldPictures`] holds at most by default (as read, as prepared and
+/// their levels): 64 MiB, ooxml-edit's `Limits.picture_cache_bytes` default (round 70, A1). The
+/// pictures of a 1280 px drawing take about 3 MB each with their levels.
+pub const PICTURE_CACHE_BYTES: usize = 64 * 1024 * 1024;
 
 /// A picture prepared for drawing.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,12 +75,24 @@ pub(crate) struct Picture {
     /// The bytes it was held as, before its preparation: what a note names it by
     /// ([`crate::budget::picture_digest`]).
     pub(crate) source: Arc<[u8]>,
+    /// Its source and prepared bytes, charged while it lives (its levels charge their own).
+    _charge: Charge,
 }
 
 impl Picture {
-    /// The bytes it holds, its levels' included.
+    fn new(prepared: Prepared, source: Arc<[u8]>) -> Picture {
+        let charge = Charge::new(&DECK_PICTURES, prepared.size() + source.len());
+        Picture {
+            prepared,
+            levels: Levels::default(),
+            source,
+            _charge: charge,
+        }
+    }
+
+    /// The bytes it holds: as read, as prepared and its levels.
     fn size(&self) -> usize {
-        self.prepared.size() + self.levels.size()
+        self.source.len() + self.prepared.size() + self.levels.size()
     }
 }
 
@@ -94,15 +113,24 @@ struct Store {
 }
 
 impl Store {
+    /// The bytes its pictures hold (`bytes` is each one's source).
     fn bytes(&self) -> usize {
-        self.held.iter().map(|e| e.bytes.len() + e.picture.size()).sum()
+        self.held.iter().map(|e| e.picture.size()).sum()
     }
 }
 
-/// Pictures held across drawings, the last used kept (`Send + Sync`).
-#[derive(Debug, Default)]
+/// Pictures held across drawings, the last used kept within a bound in bytes (`Send + Sync`).
+/// Its owner (a host's raster) drops them with it.
+#[derive(Debug)]
 pub struct HeldPictures {
     store: Mutex<Store>,
+    bound: usize,
+}
+
+impl Default for HeldPictures {
+    fn default() -> HeldPictures {
+        HeldPictures::new(PICTURE_CACHE_BYTES)
+    }
 }
 
 /// A document naming its pictures by held id, and those pictures.
@@ -114,6 +142,29 @@ pub struct Held {
 }
 
 impl HeldPictures {
+    /// Pictures held within `bound` bytes (as read, as prepared and their levels): the least
+    /// recently used let go first, the ones the drawing at hand uses never kept from it.
+    #[must_use]
+    pub fn new(bound: usize) -> HeldPictures {
+        HeldPictures {
+            store: Mutex::default(),
+            bound,
+        }
+    }
+
+    /// The bound it keeps within, in bytes.
+    #[must_use]
+    pub fn bound(&self) -> usize {
+        self.bound
+    }
+
+    /// The pictures it holds, and their bytes.
+    #[must_use]
+    pub fn held(&self) -> (usize, usize) {
+        let store = self.store.lock().unwrap_or_else(PoisonError::into_inner);
+        (store.held.len(), store.bytes())
+    }
+
     /// `svg`, which names `refs`' pictures by their place (`ooxml-picture:N`), naming each by
     /// its held id instead, with the pictures prepared by `prepare` (once for a picture
     /// held).
@@ -134,11 +185,7 @@ impl HeldPictures {
                         id: store.next,
                         mime: mime.clone(),
                         bytes: Arc::clone(bytes),
-                        picture: Arc::new(Picture {
-                            prepared: prepare(mime, bytes),
-                            levels: Levels::default(),
-                            source: Arc::clone(bytes),
-                        }),
+                        picture: Arc::new(Picture::new(prepare(mime, bytes), Arc::clone(bytes))),
                     }
                 }
             };
@@ -147,7 +194,7 @@ impl HeldPictures {
             store.held.push(entry);
         }
         // the ones this drawing uses are its own to keep while it draws
-        while store.held.len() > HELD || (store.held.len() > 1 && store.bytes() > HELD_BYTES) {
+        while store.held.len() > HELD || (store.held.len() > 1 && store.bytes() > self.bound) {
             store.held.remove(0);
         }
         drop(store);
@@ -323,6 +370,37 @@ mod tests {
             pictures: vec![("image/png".into(), Arc::from(&b"0"[..]))],
         };
         assert!(seen.insert(held.hold("ooxml-picture:0", &refs, plain).svg));
+    }
+
+    /// Past its bound in bytes the least recently used pictures are let go (the ones the
+    /// drawing at hand uses kept for it), and their bytes go with them.
+    #[test]
+    fn it_evicts_at_its_byte_limit() {
+        let picture = |k: u8| PictureRefs {
+            pictures: vec![("image/png".into(), Arc::from(vec![k; 100]))],
+        };
+        // each picture: 100 bytes read and 100 prepared (`plain` hands its bytes over)
+        let held = HeldPictures::new(450);
+        assert_eq!(held.bound(), 450);
+        let first = held.hold("ooxml-picture:0", &picture(1), plain);
+        held.hold("ooxml-picture:0", &picture(2), plain);
+        assert_eq!(held.held(), (2, 400));
+        held.hold("ooxml-picture:0", &picture(3), plain);
+        assert_eq!(held.held(), (2, 400), "the oldest let go");
+        // the one let go is held anew, under a new id
+        let again = held.hold("ooxml-picture:0", &picture(1), plain);
+        assert_ne!(again.svg, first.svg);
+        // a drawing larger than the bound keeps its own pictures while it draws
+        let both = PictureRefs {
+            pictures: [4, 5, 6]
+                .map(|k| ("image/png".into(), Arc::from(vec![k; 100])))
+                .to_vec(),
+        };
+        let drawing = held.hold("", &both, plain);
+        assert_eq!(drawing.pictures.len(), 3);
+        assert_eq!(held.held(), (2, 400));
+        drop(held);
+        assert_eq!(drawing.pictures.len(), 3, "a drawing's pictures live as long as it");
     }
 
     /// Pictures written as `data:` URIs are held as the same pictures named by reference.

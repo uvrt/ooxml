@@ -64,6 +64,7 @@ from .adapters import StrictProblem, strict_problems
 from .datasets import (CACHE_EXTERNAL, CACHE_STATUSES, DATASET_ID, DATASET_PREFIX,
                        TYPE_LABELS, Dataset, DatasetEntry, dataset_id)
 from .dispatch import Call, CallContext, Toolbox, collect_warnings
+from .hosted import SessionShutDown
 from .keys import loose_key
 from .limits import LimitError, Limits
 from .logs import CallRecord
@@ -86,7 +87,7 @@ __all__ = [
     "DATASET_PREFIX", "DEFAULT_LOCALE", "Dataset", "DatasetEntry", "DefaultLocale", "DocumentFormat",
     "ERROR_CODES", "LOCALE_FIELDS", "REF", "Image", "LimitError", "Limits", "Output", "Param",
     "RedlineSaved", "Result", "SYSTEM", "SavedDocument", "StateRefused", "TYPE_LABELS",
-    "InProcess", "Session", "SessionView", "StrictProblem", "SubprocessPool", "SubsetError", "ThreadRunner", "Tool", "ToolError", "ToolGroup", "Toolbox",
+    "InProcess", "Session", "SessionShutDown", "SessionView", "StrictProblem", "SubprocessPool", "SubsetError", "ThreadRunner", "Tool", "ToolError", "ToolGroup", "Toolbox",
     "WorkerPool", "available_cpus", "default_workers", "run_all",
     "anthropic_image_tokens", "array", "boolean", "build_schema", "canonical", "check_subset",
     "collect_warnings", "dataset_id", "doc_order", "fold_ref", "free_object", "gil_enabled", "integer", "locale_of",

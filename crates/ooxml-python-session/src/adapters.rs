@@ -7,6 +7,7 @@
 //! Must not: be reached from the core except through the ports.
 
 use ooxml_base::context::{FaceData, FaceRequest, Timestamp};
+use ooxml_base::held::SESSION_CACHES;
 use ooxml_base::{BaseError, CacheBudget, Cancel, Clock, Context, FontSource, Limits, Locale, PartStore};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -65,22 +66,32 @@ impl PartStore for NoStore {
     }
 }
 
-/// Grants every reservation and counts what is held.
+/// Grants every reservation and counts what is held: the session's, and the process's
+/// (`ooxml_base::held::SESSION_CACHES`).
 #[derive(Default)]
 struct Counted(AtomicUsize);
 
 impl CacheBudget for Counted {
     fn reserve(&self, bytes: usize) -> bool {
         self.0.fetch_add(bytes, Ordering::Relaxed);
+        SESSION_CACHES.add(bytes);
         true
     }
 
     fn release(&self, bytes: usize) {
         self.0.fetch_sub(bytes, Ordering::Relaxed);
+        SESSION_CACHES.sub(bytes);
     }
 
     fn used(&self) -> usize {
         self.0.load(Ordering::Relaxed)
+    }
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        // (what a cache did not give back goes with the session)
+        SESSION_CACHES.sub(*self.0.get_mut());
     }
 }
 

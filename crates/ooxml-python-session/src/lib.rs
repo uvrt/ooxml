@@ -73,6 +73,7 @@ pub use version::PyVersion;
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyHost>()?;
     m.add_class::<PyHostSession>()?;
+    m.add_function(wrap_pyfunction!(host::memory_held, m)?)?;
     m.add("OpenRefused", m.py().get_type::<host::OpenRefused>())?;
     m.add_class::<PyVersion>()?;
     m.add_function(wrap_pyfunction!(tools::tool_specs, m)?)?;

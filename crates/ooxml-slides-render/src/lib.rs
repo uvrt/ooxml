@@ -38,5 +38,6 @@ pub mod template;
 pub use agent::{agent_slide, pptx2svg_address, AgentView};
 pub use document::{page_px, render_slide, Drawn, RenderOptions, SlideParts, SlideSvg};
 pub use fonts::SlideFonts;
-pub use png::{SlidePictureNote, SlidePng, SlideRaster};
+pub use ooxml_raster::PICTURE_CACHE_BYTES;
+pub use png::{RasterFonts, SlidePictureNote, SlidePng, SlideRaster};
 pub use template::render_template;

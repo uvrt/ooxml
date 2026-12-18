@@ -11,6 +11,7 @@
 //!
 //! Must not: choose a width or what to draw (the tool does), or change the deck.
 
+use ooxml_base::held::{Charge, DECK_FACES};
 use ooxml_base::{CacheBudget, Digest, DigestKey, Digester};
 use ooxml_fonts::OfficeTables;
 use ooxml_raster::{rasterise, Fit, PngEncoding, RasterOptions};
@@ -52,6 +53,8 @@ struct KeptRaster {
     wanted: BTreeSet<String>,
     raster: Arc<SlideRaster>,
     bytes: usize,
+    /// Its faces' bytes, charged while kept (`ooxml_base::held::DECK_FACES`).
+    _held: Charge,
 }
 
 impl DeckRaster {
@@ -94,6 +97,7 @@ impl DeckRaster {
                 wanted,
                 raster: Arc::clone(&drawn),
                 bytes,
+                _held: Charge::new(&DECK_FACES, bytes),
             });
         }
         drawn

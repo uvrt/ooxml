@@ -854,10 +854,16 @@ class Toolbox:
             warm(wait=wait)
 
     def close(self) -> None:
+        """Stop the worker pool and let the Rust hosts go: every session the toolbox made is
+        shut down (:meth:`~.hosted.HostedSession.shutdown`: its documents closed, what it
+        kept let go), and the hosts' fonts and picture caches with them; a later
+        :meth:`session` is refused.  Closing again does nothing."""
         with self._pool_lock:
             pool, self._pool = self._pool, None
         if pool is not None:
             pool.close()
+        if self._hosting is not None:
+            self._hosting.close()
 
     def __enter__(self) -> "Toolbox":
         return self
