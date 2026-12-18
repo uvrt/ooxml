@@ -297,3 +297,18 @@ fn placed(root: &Element, shape: Element, below: &[Option<String>]) -> Element {
     nodes.insert(at.min(nodes.len()), Node::Element(Arc::new(shape)));
     with_tree(root, nodes)
 }
+
+#[cfg(test)]
+mod identity {
+    #![allow(clippy::unwrap_used)]
+
+    use crate::identity_tests::{package, shared, sp};
+
+    /// Two shapes of the same XML (one node under ooxml-xml's `share-all`) each sit at their
+    /// own place in the shape tree.
+    #[test]
+    fn equal_shapes_each_have_their_own_place() {
+        let (root, locals) = shared(&package(&format!("{}{}", sp("", "Same"), sp("", "Same"))), 2, 3);
+        assert_eq!(super::places(&root, &locals), [Some(2), Some(3)]);
+    }
+}

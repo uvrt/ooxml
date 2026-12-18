@@ -24,6 +24,8 @@
 
 pub mod args;
 mod call;
+#[cfg(test)]
+mod identity_tests;
 pub mod charts;
 pub mod check;
 pub mod checks;

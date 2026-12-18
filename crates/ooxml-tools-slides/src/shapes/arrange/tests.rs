@@ -68,7 +68,12 @@ fn body(xml: &str) -> &str {
 /// part as `copy_of:` the deck's part with its bytes), or the refusal.
 #[allow(clippy::type_complexity)]
 fn run(deck: &[u8], arguments: Value) -> Result<(Value, Vec<(String, Option<String>)>), ToolError> {
-    let package = Package::open(Arc::from(deck), &Limits::default()).unwrap();
+    run_on(Package::open(Arc::from(deck), &Limits::default()).unwrap(), arguments)
+}
+
+/// As [`run`], on `package`.
+#[allow(clippy::type_complexity)]
+fn run_on(package: Package, arguments: Value) -> Result<(Value, Vec<(String, Option<String>)>), ToolError> {
     let opened = Deck::read(package.clone()).unwrap();
     let (args, _) = Arrange::accept(arguments, Some("pptx")).unwrap();
     let mut working = Working::new(opened, SeenIds::opened(package.clone()), repo_office_tables());
@@ -245,4 +250,22 @@ fn compared(name: &str, part: &str, ours: Option<&str>, theirs: Option<String>) 
             theirs.is_some()
         )),
     }
+}
+
+/// Two shapes of the same XML (one node under ooxml-xml's `share-all`) grouped: each goes
+/// into the group once, by its place.
+#[test]
+fn two_equal_shapes_are_grouped_each_once() {
+    use crate::identity_tests::{package, shared, sp, SLIDE};
+    let package = package(&format!("{}{}", sp("", "Same"), sp("", "Same")));
+    let (_, locals) = shared(&package, 2, 3);
+    let targets: Vec<String> = locals.iter().map(|l| format!("256.{l}")).collect();
+    let (_, parts) = run_on(package, serde_json::json!({"doc": "d1", "targets": targets, "action": "group"})).unwrap();
+    let slide = parts.iter().find(|(name, _)| name == SLIDE).unwrap().1.clone().unwrap();
+    let root = ooxml_xml::parse(slide.as_bytes(), &ooxml_xml::Limits::default()).unwrap();
+    let tree = ooxml_xml::view::child(ooxml_xml::view::child(root.root(), "cSld").unwrap(), "spTree").unwrap();
+    let shapes: Vec<&str> = tree.child_elements().map(|e| ooxml_xml::view::local(e)).collect();
+    assert_eq!(shapes, ["nvGrpSpPr", "grpSpPr", "grpSp"]);
+    let group = tree.child_elements().nth(2).unwrap();
+    assert_eq!(ooxml_xml::view::children(group, "sp").count(), 2);
 }
