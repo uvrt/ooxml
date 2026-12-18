@@ -171,11 +171,10 @@ pub fn body_path(notes: &Element) -> Option<Vec<usize>> {
     let place = body_place(notes)?;
     let common = child(notes, "cSld")?;
     let tree = child(common, "spTree")?;
-    let body = tree.children().get(place)?.as_element()?;
     let reading = Compatibility::powerpoint().along([notes, common]);
     let member = tree_members(tree, &reading)
         .into_iter()
-        .find(|m| std::ptr::eq(m.element, &**body))?;
+        .find(|m| m.place == place && m.within.is_none())?;
     Some(vec![member.index])
 }
 

@@ -349,7 +349,7 @@ fn hand_set_sizes_drive_indents_and_an_empty_child_keeps_its_place() {
         faces: Faces::default(),
     };
     let g = geometry(&p, &model, (3_600_000.0, 3_600_000.0), m);
-    let made = super::drawing(data.root(), &model, &p, &g, super::Looks::default(), &|_| None);
+    let made = super::drawing(&model, &p, &g, super::Looks::default(), &|_| None);
     let xml = String::from_utf8(made.write()).unwrap();
     let paragraphs: Vec<&str> = xml.split("<a:p>").skip(1).collect();
     assert_eq!(paragraphs.len(), 2, "{xml}");

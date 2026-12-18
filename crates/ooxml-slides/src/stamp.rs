@@ -9,8 +9,8 @@
 //! package, or be called by a read: only a deck edit stamps, through the session's commit.
 
 use crate::ids::{stamp, ShapeIndex, STAMP_URI};
-use crate::reshape::{replaced, shape_at};
-use ooxml_xml::view::{child, children, local};
+use crate::reshape::{element_at, node_path, replaced_at};
+use ooxml_xml::view::{child, local};
 use ooxml_xml::{Attribute, Children, Element, NamespaceDecl, Node, QName};
 use std::sync::Arc;
 
@@ -39,18 +39,50 @@ const HOLDERS: [(&str, &str); 5] = [
 #[must_use]
 pub fn stamped(root: &Element, local: &str) -> Option<Element> {
     let index = ShapeIndex::of_part(root);
-    let path = index.find(local)?.path.clone();
-    let properties = properties_at(root, &path)?;
+    let nodes = properties_nodes(root, &index.find(local)?.path)?;
+    let properties = element_at(root, &nodes)?;
     if stamp(properties).is_some() {
         return None;
     }
     let with = stamp_on(root, properties, local);
-    replaced(root, properties, &with)
+    replaced_at(root, &nodes, with)
 }
 
 /// The `p:cNvPr` of the shape at `path` (the addresses' index path) in `root`'s shape tree.
 pub(crate) fn properties_at<'a>(root: &'a Element, path: &[usize]) -> Option<&'a Element> {
-    properties_of(shape_at(root, path)?)
+    element_at(root, &properties_nodes(root, path)?)
+}
+
+/// The child-node places from `root` down to the `p:cNvPr` of the shape at `path` (the
+/// addresses' index path) in its shape tree.
+pub(crate) fn properties_nodes(root: &Element, path: &[usize]) -> Option<Vec<usize>> {
+    let mut nodes = node_path(root, path)?;
+    nodes.extend(properties_place(element_at(root, &nodes)?)?);
+    Some(nodes)
+}
+
+/// The child-node places from a shape down to its `p:cNvPr` ([`properties_of`]).
+pub(crate) fn properties_place(shape: &Element) -> Option<[usize; 2]> {
+    let holder = HOLDERS.iter().find(|(tag, _)| *tag == local(shape))?.1;
+    let (h, holding) = placed(shape, holder)?;
+    let (p, _) = placed(holding, "cNvPr")?;
+    Some([h, p])
+}
+
+/// The first child element of `parent` that `name` names (by local name) and its place among
+/// the child nodes.
+fn placed<'a>(parent: &'a Element, name: &str) -> Option<(usize, &'a Element)> {
+    placed_where(parent, |e| local(e) == name)
+}
+
+/// The first child element of `parent` that `wanted` takes and its place among the child
+/// nodes.
+fn placed_where(parent: &Element, wanted: impl Fn(&Element) -> bool) -> Option<(usize, &Element)> {
+    parent
+        .children()
+        .iter()
+        .enumerate()
+        .find_map(|(k, n)| n.as_element().filter(|e| wanted(e)).map(|e| (k, &**e)))
 }
 
 /// A shape's `p:cNvPr` (a `p:sp`, `p:pic`, `p:cxnSp`, `p:grpSp` or `p:graphicFrame`).
@@ -97,12 +129,14 @@ pub(crate) fn stamp_on(root: &Element, properties: &Element, value: &str) -> Ele
     };
     let list = match child(properties, "extLst") {
         Some(list) => {
-            let existing = children(list, "ext").find(|e| ooxml_xml::view::attr(e, "uri") == Some(STAMP_URI));
+            let existing = placed_where(list, |e| {
+                local(e) == "ext" && ooxml_xml::view::attr(e, "uri") == Some(STAMP_URI)
+            });
             match existing {
                 // an extension of the stamp's URI without a value: the value added to it
-                Some(ext) => {
+                Some((k, ext)) => {
                     let with = appended(ext, Element::clone(&id));
-                    replaced(list, ext, &with).unwrap_or_else(|| list.clone())
+                    replaced_at(list, &[k], with).unwrap_or_else(|| list.clone())
                 }
                 None => appended(list, new_ext()),
             }
@@ -114,8 +148,8 @@ pub(crate) fn stamp_on(root: &Element, properties: &Element, value: &str) -> Ele
             vec![Node::Element(Arc::new(new_ext()))],
         ),
     };
-    match child(properties, "extLst") {
-        Some(old) => replaced(properties, old, &list).unwrap_or_else(|| properties.clone()),
+    match placed(properties, "extLst") {
+        Some((k, _)) => replaced_at(properties, &[k], list).unwrap_or_else(|| properties.clone()),
         None => appended(properties, list),
     }
 }

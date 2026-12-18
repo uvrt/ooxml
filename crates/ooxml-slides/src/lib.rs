@@ -47,6 +47,8 @@ pub mod copies;
 pub mod copies_of;
 mod deck;
 mod design;
+#[cfg(test)]
+mod identity_tests;
 pub mod ids;
 pub mod importing;
 pub mod layout_change;

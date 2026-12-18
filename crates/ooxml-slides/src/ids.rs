@@ -293,6 +293,25 @@ pub struct TreeMember<'a> {
     pub alternate: bool,
     /// The compatibility in scope above it (to read a group's members with).
     pub reading: Compatibility,
+    /// The place among the container's child nodes of the member or of the
+    /// `mc:AlternateContent` drawing it (as a node path counts them).
+    pub place: usize,
+    /// For a drawn member, its place inside the `mc:AlternateContent`
+    /// (`ooxml_drawingml::read::tree::Drawn::at`).
+    pub within: Option<(usize, usize)>,
+}
+
+impl TreeMember<'_> {
+    /// The child-node places from the container down to the shape's element: one, or three
+    /// through an `mc:AlternateContent`. The parser shares equal small subtrees, so this,
+    /// never node identity, is what tells a shape from an equal one.
+    #[must_use]
+    pub fn steps(&self) -> Vec<usize> {
+        match self.within {
+            Some((branch, member)) => vec![self.place, branch, member],
+            None => vec![self.place],
+        }
+    }
 }
 
 /// The shapes of `container`, in document order (z-order), with their places, read with
@@ -304,12 +323,17 @@ pub fn tree_members<'a>(container: &'a Element, reading: &Compatibility) -> Vec<
     let mut alternates = elements(container).filter(|e| shape(e)).count();
     let (mut index, mut tree_index) = (0, 0);
     let mut out = Vec::new();
-    for member in elements(container) {
-        let (element, alternate, reading) = if shape(member) {
-            (member, false, inside.clone())
+    let placed = container
+        .children()
+        .iter()
+        .enumerate()
+        .filter_map(|(k, n)| n.as_element().map(|e| (k, &**e)));
+    for (place, member) in placed {
+        let (element, within, reading) = if shape(member) {
+            (member, None, inside.clone())
         } else if local(member) == "AlternateContent" {
             match drawn_member(member, &inside) {
-                Some(drawn) if shape(drawn.member) => (drawn.member, true, drawn.reading),
+                Some(drawn) if shape(drawn.member) => (drawn.member, Some(drawn.at), drawn.reading),
                 Some(_) => {
                     tree_index += 1;
                     continue;
@@ -319,6 +343,7 @@ pub fn tree_members<'a>(container: &'a Element, reading: &Compatibility) -> Vec<
         } else {
             continue;
         };
+        let alternate = within.is_some();
         let at = if alternate {
             alternates += 1;
             alternates - 1
@@ -332,6 +357,8 @@ pub fn tree_members<'a>(container: &'a Element, reading: &Compatibility) -> Vec<
             tree_index,
             alternate,
             reading,
+            place,
+            within,
         });
         tree_index += 1;
     }

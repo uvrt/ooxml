@@ -372,10 +372,8 @@ fn with_body(cell: &Element, body: Element) -> Element {
 
 /// The frame with its `a:tbl` replaced by `table`.
 fn with_table(frame: &Element, table: Element) -> Option<Element> {
-    let old = child(frame, "graphic")
-        .and_then(|g| child(g, "graphicData"))
-        .and_then(|d| child(d, "tbl"))?;
-    crate::reshape::replaced(frame, old, &table)
+    let nodes = crate::reshape::child_path(frame, &["graphic", "graphicData", "tbl"])?;
+    crate::reshape::replaced_at(frame, &nodes, table)
 }
 
 /// The frame with its extent grown by `wider` and `taller`, EMU.
@@ -383,7 +381,10 @@ fn grown(frame: &Element, wider: i64, taller: i64) -> Element {
     if wider == 0 && taller == 0 {
         return frame.clone();
     }
-    let Some(ext) = child(frame, "xfrm").and_then(|x| child(x, "ext")) else {
+    let Some(nodes) = crate::reshape::child_path(frame, &["xfrm", "ext"]) else {
+        return frame.clone();
+    };
+    let Some(ext) = crate::reshape::element_at(frame, &nodes) else {
         return frame.clone();
     };
     let size = |name: &str, by: i64| {
@@ -398,5 +399,5 @@ fn grown(frame: &Element, wider: i64, taller: i64) -> Element {
     if let Some(cy) = size("cy", taller) {
         grown.set_attr("cy", &cy);
     }
-    crate::reshape::replaced(frame, ext, &grown.close()).unwrap_or_else(|| frame.clone())
+    crate::reshape::replaced_at(frame, &nodes, grown.close()).unwrap_or_else(|| frame.clone())
 }

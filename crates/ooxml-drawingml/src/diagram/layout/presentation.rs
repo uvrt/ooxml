@@ -71,9 +71,9 @@ pub struct Resolved<'d, 'e> {
     pub node: &'d LayoutNode,
     /// Its data point.
     pub point: usize,
-    /// The saved presentation point's `prSet` it was matched with (by `presAssocID`,
-    /// `presName` and order): its customisations.
-    pub saved: Option<&'e Element>,
+    /// The saved presentation point it was matched with (by its `prSet`'s `presAssocID`,
+    /// `presName` and order): its customisations are its `prSet`'s.
+    pub saved_point: Option<&'e Element>,
     /// Its algorithm.
     pub algorithm: Option<&'d Algorithm>,
     /// Its shape.
@@ -129,7 +129,7 @@ fn default_variable(name: &str) -> &'static str {
 /// A layout node instance on the way down: its node and its saved point.
 struct Frame<'d, 'e> {
     node: &'d LayoutNode,
-    saved: Option<&'e Element>,
+    saved_point: Option<&'e Element>,
 }
 
 struct Interpreter<'d, 'e, 'm> {
@@ -221,9 +221,9 @@ impl<'d, 'e> Interpreter<'d, 'e, '_> {
         }
         let taken = self.matched.entry((point, node.name.as_str())).or_insert(0);
         let id = self.data.point(point).map_or("", |p| p.id);
-        let saved = self.data.saved(id, &node.name).get(*taken).copied();
+        let saved_point = self.data.saved(id, &node.name).get(*taken).copied();
         *taken += 1;
-        frames.push(Frame { node, saved });
+        frames.push(Frame { node, saved_point });
         let mut gathered = Gathered::default();
         self.walk(&node.body, point, place, frames, &mut gathered, 0)?;
         let presents = if frames.len() == 1 {
@@ -250,7 +250,7 @@ impl<'d, 'e> Interpreter<'d, 'e, '_> {
         self.resolved.push(Resolved {
             node,
             point,
-            saved,
+            saved_point,
             algorithm: gathered.algorithm,
             shape: gathered.shape,
             constraints: std::mem::take(&mut gathered.constraints),
@@ -378,7 +378,8 @@ fn variable(frames: &[Frame<'_, '_>], name: &str) -> String {
     let normal = |v: Option<&str>| v.map_or(default_variable(name), |v| v).to_owned();
     for frame in frames.iter().rev() {
         if let Some(var) = frame
-            .saved
+            .saved_point
+            .and_then(|pt| child(pt, "prSet"))
             .and_then(|s| child(s, "presLayoutVars"))
             .and_then(|vars| elements(vars).find(|v| local(v) == name))
         {

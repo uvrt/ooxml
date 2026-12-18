@@ -17,7 +17,7 @@ use crate::shapes::glued::raw_ids_within;
 use ooxml_schema::orders::local::{SHAPE, SHAPE_PROPERTIES, XFRM};
 use ooxml_slides::copies::{renumbered, shape_count};
 use ooxml_slides::matching::Frame;
-use ooxml_slides::reshape::{shape_at, with_shape};
+use ooxml_slides::reshape::{node_path, with_shape};
 use ooxml_slides::{LedgerKey, ShapeIndex, SlideEntry};
 use ooxml_tools::ToolError;
 use ooxml_xml::owned::Owned;
@@ -141,25 +141,20 @@ fn with_tree(root: &Element, nodes: Vec<Node>) -> Element {
     })
 }
 
-/// Where each of `locals` sits among the shape tree's children.
+/// Where each of `locals` sits among the shape tree's children (by its place, never by node
+/// identity: the parser shares equal small subtrees).
 fn places(root: &Element, locals: &[String]) -> Vec<Option<usize>> {
     let index = ShapeIndex::of_part(root);
-    let nodes = tree_nodes(root);
     locals
         .iter()
         .map(|local| {
             let found = index.find(local)?;
-            let shape = shape_at(root, found.path.first().map(std::slice::from_ref)?)?;
-            nodes
-                .iter()
-                .position(|n| n.as_element().is_some_and(|e| holds(e, shape)))
+            // `p:cSld`, `p:spTree`, then the tree's child that is or holds the shape
+            node_path(root, found.path.first().map(std::slice::from_ref)?)?
+                .get(2)
+                .copied()
         })
         .collect()
-}
-
-/// Whether `element` is `shape` (this very node) or holds it.
-fn holds(element: &Element, shape: &Element) -> bool {
-    std::ptr::eq(element, shape) || element.child_elements().any(|c| holds(c, shape))
 }
 
 /// `root` with the matched shapes (`wanted`, in the sample's stacking order) in the places
@@ -303,4 +298,19 @@ fn placed(root: &Element, shape: Element, below: &[Option<String>]) -> Element {
         });
     nodes.insert(at.min(nodes.len()), Node::Element(Arc::new(shape)));
     with_tree(root, nodes)
+}
+
+#[cfg(test)]
+mod identity {
+    #![allow(clippy::unwrap_used)]
+
+    use crate::identity_tests::{package, shared, sp};
+
+    /// Two shapes of the same XML (one node under ooxml-xml's `share-all`) each sit at their
+    /// own place in the shape tree.
+    #[test]
+    fn equal_shapes_each_have_their_own_place() {
+        let (root, locals) = shared(&package(&format!("{}{}", sp("", "Same"), sp("", "Same"))), 2, 3);
+        assert_eq!(super::places(&root, &locals), [Some(2), Some(3)]);
+    }
 }
