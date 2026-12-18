@@ -182,6 +182,7 @@ L4  ooxml-tools (contract: specs, strict-schema derive, validation, results, ref
     ooxml-tools-word   ooxml-tools-slides   ooxml-tools-sheets   (tool handlers = commands)
 L3  ooxml-word  ooxml-word-layout   ooxml-slides  ooxml-slides-layout  ooxml-slides-render   ooxml-sheets
 L2  ooxml-drawingml  ooxml-chart  ooxml-metafile  ooxml-scene  ooxml-render (SVG writer)  ooxml-raster (PNG via resvg)
+    ooxml-prepare (a picture part's overview and tiles for a vision model)
 L1  ooxml-opc  ooxml-schema (generated shared views: rels, mc, a:, c:)  ooxml-text  ooxml-fonts
     ooxml-colour (theme, transforms)  ooxml-numfmt (formats, dates, locales)  ooxml-markdown  ooxml-provenance (records' text)
 L0  ooxml-base (units, exact arithmetic, ids, digests, errors, Context ports)  ooxml-xml (lossless tree)
@@ -244,6 +245,9 @@ What each crate owns, the outline of its API, and what it must not do:
   - Owns: PNG -- the typed writer's SVG drawn by resvg and tiny-skia in process, with a font database built once from the files, folders and system fonts resvg-py is handed (`FontSet`, each handed file's bytes read once and held) and shared by every drawing after; the passes a caller's SVG takes on the way in, shared by both formats: embedded pictures converted to sRGB through their ICC profile (`SrgbPictures`), metafile pictures written inline so their text draws (`inline`, Word's and slides' PNGs), SVG pictures sized in pixels (`PixelSizedPictures`), in pptx2svg 0.3.10's order for slides; for many documents opening with one picture (a deck's background), that picture drawn once and its pixmap drawn over, the same pixels (`Backdrops`).
   - Must not: write SVG, or rewrite it beyond those passes' pictures; the SVG it is given is the one handed out (decision 11).
   - Re-parses SVG in memory: the one exception to `ooxml-render`'s rule (decision 11).
+- **`ooxml-prepare`** (round 71; over `ooxml-raster` and `ooxml-metafile`, layer 2)
+  - Owns: a picture part prepared for a vision model from its reader -- an overview (exact box means), tiles at source resolution (or halved within `max_tiles`) with a detail measure, its SHA-256; a PNG read and written row by row.
+  - Must not: hold a streamed picture's pixels whole, cut anything silently (notes and `skipped` say what was not made), or keep anything after a call.
 - **`ooxml-word`**
   - Owns: generated `w:` views; the styles cascade; numbering and labels; fields; sections; one address resolver; the id ledger; the tracked-change policy; validation rules; Markdown in and out; the edit commands.
   - Must not: lay out pages.

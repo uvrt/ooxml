@@ -26,6 +26,7 @@ ooxml-word-layout = { path = "../crates/ooxml-word-layout" }
 ooxml-word-pages = { path = "../crates/ooxml-word-pages" }
 ooxml-markdown = { path = "../crates/ooxml-markdown" }
 ooxml-data = { path = "../crates/ooxml-data" }
+ooxml-prepare = { path = "../crates/ooxml-prepare" }
 # data_import reads a child table's key column; the version ooxml-data uses.
 arrow-array = { version = "60.2", default-features = false }
 # data_import checks an expanded column's kept text type: the version ooxml-data uses.
@@ -134,6 +135,20 @@ bench = false
 [[bin]]
 name = "data_import"
 path = "fuzz_targets/data_import.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "prepare_plan"
+path = "fuzz_targets/prepare_plan.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "png_rows"
+path = "fuzz_targets/png_rows.rs"
 test = false
 doc = false
 bench = false

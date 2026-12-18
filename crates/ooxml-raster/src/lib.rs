@@ -43,7 +43,7 @@ pub mod outlines;
 pub mod pictures;
 pub mod pixel;
 pub mod raster;
-mod reduce;
+pub mod reduce;
 pub mod scaling;
 pub mod srgb;
 pub mod withheld;

@@ -5,6 +5,9 @@
 //! premultiplies a decoded picture (tiny-skia's `premultiply_u8`), and the result is handed to
 //! resvg as it is ([`usvg::DecodedImage`]).
 //!
+//! And the box averages themselves ([`Blocks`]), for a caller that streams rows of its own
+//! (`ooxml-prepare`'s overviews and scaled tiles).
+//!
 //! Must not: decode a picture within its budget (resvg does, as always), or hold more than a
 //! row of its source beside the reduced pixels (a JPEG: jpeg-decoder's scaled planes).
 
@@ -13,18 +16,23 @@ use std::io::Cursor;
 use usvg::DecodedImage;
 
 /// Rows of premultiplied RGBA pixels averaged over `step` x `step` blocks as they arrive (a
-/// last block over the pixels there are).
-struct Blocks {
+/// last block over the pixels there are), each averaged row handed back as soon as it is
+/// complete: exact box means, nothing held but one row of sums and one averaged row.
+#[derive(Debug, Clone)]
+pub struct Blocks {
     width: usize,
     step: usize,
     out_width: usize,
     sums: Vec<u32>,
     rows: usize,
-    out: Vec<u8>,
+    line: Vec<u8>,
 }
 
 impl Blocks {
-    fn new(width: usize, height: usize, step: usize) -> Blocks {
+    /// Blocks of `step` x `step` (at least 1) over rows `width` pixels wide.
+    #[must_use]
+    pub fn new(width: usize, step: usize) -> Blocks {
+        let step = step.max(1);
         let out_width = width.div_ceil(step);
         Blocks {
             width,
@@ -32,51 +40,96 @@ impl Blocks {
             out_width,
             sums: vec![0; out_width * 4],
             rows: 0,
-            out: Vec::with_capacity(out_width * height.div_ceil(step) * 4),
+            line: Vec::with_capacity(out_width * 4),
         }
     }
 
-    /// One row of premultiplied pixels.
-    fn row(&mut self, pixels: impl Iterator<Item = [u8; 4]>) {
-        for (x, pixel) in pixels.take(self.width).enumerate() {
-            let at = x / self.step * 4;
-            for (sum, value) in self.sums.iter_mut().skip(at).zip(pixel) {
-                *sum += u32::from(value);
+    /// The pixels across an averaged row.
+    #[must_use]
+    pub fn out_width(&self) -> usize {
+        self.out_width
+    }
+
+    /// One row of premultiplied pixels; the averaged row where this one completes its blocks.
+    pub fn row(&mut self, pixels: impl Iterator<Item = [u8; 4]>) -> Option<&[u8]> {
+        // each block's sums in turn, `step` pixels each (no division per pixel)
+        let mut blocks = self.sums.as_chunks_mut::<4>().0.iter_mut();
+        let (mut block, mut taken) = (blocks.next(), 0);
+        for pixel in pixels.take(self.width) {
+            if taken == self.step {
+                (block, taken) = (blocks.next(), 0);
             }
+            if let Some(sums) = block.as_mut() {
+                for (sum, value) in sums.iter_mut().zip(pixel) {
+                    *sum += u32::from(value);
+                }
+            }
+            taken += 1;
         }
         self.rows += 1;
         if self.rows == self.step {
-            self.flush();
+            self.flush()
+        } else {
+            None
         }
     }
 
-    /// The blocks summed so far written out.
-    fn flush(&mut self) {
+    /// The blocks summed so far averaged (a last, shorter band of rows); `None` where no row
+    /// is summed.
+    pub fn flush(&mut self) -> Option<&[u8]> {
         if self.rows == 0 {
-            return;
+            return None;
         }
+        self.line.clear();
         for (column, sums) in self.sums.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let across = self.step.min(self.width - column * self.step);
             let count = u32::try_from(across * self.rows).unwrap_or(u32::MAX);
             for sum in sums.iter_mut() {
-                self.out
+                self.line
                     .push(u8::try_from((*sum + count / 2) / count).unwrap_or(u8::MAX));
                 *sum = 0;
             }
         }
         self.rows = 0;
+        Some(&self.line)
+    }
+}
+
+/// [`Blocks`]' rows kept, as one reduced picture.
+struct Collected {
+    blocks: Blocks,
+    out: Vec<u8>,
+}
+
+impl Collected {
+    fn new(width: usize, height: usize, step: usize) -> Collected {
+        let blocks = Blocks::new(width, step);
+        let out = Vec::with_capacity(blocks.out_width * height.div_ceil(step.max(1)) * 4);
+        Collected { blocks, out }
+    }
+
+    fn row(&mut self, pixels: impl Iterator<Item = [u8; 4]>) {
+        if let Some(line) = self.blocks.row(pixels) {
+            self.out.extend_from_slice(line);
+        }
     }
 
     fn finish(mut self) -> Option<DecodedImage> {
-        self.flush();
-        let width = u32::try_from(self.out_width).ok()?;
-        let height = u32::try_from(self.out.len() / 4 / self.out_width.max(1)).ok()?;
+        if let Some(line) = self.blocks.flush() {
+            self.out.extend_from_slice(line);
+        }
+        let width = u32::try_from(self.blocks.out_width).ok()?;
+        let height = u32::try_from(self.out.len() / 4 / self.blocks.out_width.max(1)).ok()?;
         DecodedImage::new(width, height, self.out)
     }
 }
 
 /// A straight-alpha pixel premultiplied as tiny-skia's PNG decoder does.
-fn premultiplied(r: u8, g: u8, b: u8, a: u8) -> [u8; 4] {
+#[must_use]
+pub fn premultiplied(r: u8, g: u8, b: u8, a: u8) -> [u8; 4] {
+    if a == u8::MAX {
+        return [r, g, b, a];
+    }
     let p = ColorU8::from_rgba(r, g, b, a).premultiply();
     [p.red(), p.green(), p.blue(), p.alpha()]
 }
@@ -91,7 +144,7 @@ pub(crate) fn png(data: &[u8], k: u8) -> Option<DecodedImage> {
     }
     let (width, height) = reader.info().size();
     let (colour, _) = reader.output_color_type();
-    let mut blocks = Blocks::new(width as usize, height as usize, 1 << k);
+    let mut blocks = Collected::new(width as usize, height as usize, 1 << k);
     for _ in 0..height {
         let row = reader.next_row().ok()??;
         let data = row.data();
@@ -119,7 +172,7 @@ pub(crate) fn png(data: &[u8], k: u8) -> Option<DecodedImage> {
 /// them (observations/cmyk-jpeg.json, word/observations/cmyk-jpeg-word.json). Office draws them
 /// through a CMYK profile: the platform's default, or one embedded; this plain conversion stands
 /// in until Windows PowerPoint's default is measured (decision cmyk-jpeg-2026-12-05).
-pub(crate) fn inks_to_srgb(c: u8, m: u8, y: u8, k: u8) -> [u8; 4] {
+pub fn inks_to_srgb(c: u8, m: u8, y: u8, k: u8) -> [u8; 4] {
     let channel = |v: u8| u8::try_from(u16::from(255 - v) * u16::from(255 - k) / 255).unwrap_or(u8::MAX);
     [channel(c), channel(m), channel(y), 255]
 }
@@ -139,7 +192,7 @@ pub(crate) fn jpeg(data: &[u8], k: u8, most_bytes: usize) -> Option<DecodedImage
     let pixels = decoder.decode().ok()?;
     let format = decoder.info()?.pixel_format;
     let (width, height) = (usize::from(width), usize::from(height));
-    let mut blocks = Blocks::new(width, height, 1 << k.saturating_sub(3));
+    let mut blocks = Collected::new(width, height, 1 << k.saturating_sub(3));
     let stride = width * format.pixel_bytes();
     for row in pixels.chunks_exact(stride.max(1)).take(height) {
         match format {

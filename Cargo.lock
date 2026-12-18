@@ -1057,6 +1057,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ooxml-prepare"
+version = "0.1.0"
+dependencies = [
+ "gif",
+ "image-webp",
+ "jpeg-decoder",
+ "ooxml-fonts",
+ "ooxml-metafile",
+ "ooxml-raster",
+ "png",
+ "sha2",
+ "thiserror",
+ "usvg",
+]
+
+[[package]]
 name = "ooxml-provenance"
 version = "0.1.0"
 dependencies = [

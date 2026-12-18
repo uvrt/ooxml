@@ -8,7 +8,8 @@ chart_layout, drawing_render and vml_paint), DIR/metafile (the metafiles in ooxm
 metafile_draw), DIR/font (the .ttf and .otf faces under python/, for glyph_ink), DIR/eot (each
 embedded-font part of them, for eot_decode), DIR/mtx (the MicroType Express payload of each
 compressed one, for mtx_decode), DIR/markdown (the Markdown under python/, for
-markdown_parse) and DIR/data (DATA_SEEDS: made-up exports, for data_import), every distinct
+markdown_parse), DIR/data (DATA_SEEDS: made-up exports, for data_import), DIR/picture (each
+media part of them, for png_rows) and DIR/plan (PLAN_SEEDS, for prepare_plan), every distinct
 file once, none over 1 MiB.  Prints the count per kind as JSON.
 
 Standard library only, Python 3.10+.
@@ -29,6 +30,11 @@ FUZZ_SEED_SUFFIXES = (".docx", ".docm", ".dotx", ".dotm", ".pptx", ".pptm", ".po
 FUZZ_XML_SUFFIXES = (".xml", ".rels", ".vml")
 FUZZ_FONT_SUFFIXES = (".ttf", ".otf")
 FUZZ_MAX_LEN = 1 << 20
+# prepare_plan's inputs: width, height, tile, overlap, max_tiles (u32 little-endian each).
+PLAN_SEEDS = tuple(
+    b"".join(v.to_bytes(4, "little") for v in seed)
+    for seed in ((10_000, 10_000, 1536, 0, 64), (12_000, 8_000, 1536, 64, 64), (65_535, 3, 7, 3, 1))
+)
 METAFILE_CASES = ROOT / "crates" / "ooxml-oracle" / "tests" / "data" / "metafile-cases.gz"
 #: data_import's seeds: made-up exports, each led by the byte that picks its format (its low
 #: two bits: CSV, TSV, JSON, CSV without a header), a Dutch locale (bit 2) and a schema
@@ -61,7 +67,7 @@ def fuzz_seeds(out: Path) -> dict[str, int]:
     import hashlib
     import zipfile
 
-    counts = {"package": 0, "xml": 0, "metafile": 0, "font": 0, "eot": 0, "mtx": 0, "markdown": 0, "data": 0}
+    counts = {"package": 0, "xml": 0, "metafile": 0, "font": 0, "eot": 0, "mtx": 0, "markdown": 0, "data": 0, "picture": 0, "plan": 0}
     seen: set[str] = set()
 
     def keep(kind: str, data: bytes) -> None:
@@ -93,6 +99,8 @@ def fuzz_seeds(out: Path) -> dict[str, int]:
                         continue
                     if info.filename.lower().endswith(FUZZ_XML_SUFFIXES):
                         keep("xml", archive.read(info))
+                    elif "/media/" in info.filename.lower():
+                        keep("picture", archive.read(info))
                     elif info.filename.lower().endswith(".fntdata"):
                         part = archive.read(info)
                         keep("eot", part)
@@ -105,6 +113,8 @@ def fuzz_seeds(out: Path) -> dict[str, int]:
         keep("metafile", data)
     for data in DATA_SEEDS:
         keep("data", data)
+    for data in PLAN_SEEDS:
+        keep("plan", data)
     return counts
 
 

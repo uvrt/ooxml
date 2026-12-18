@@ -57,12 +57,19 @@ const MOST_HALVINGS: u8 = 16;
 
 /// A raster picture's format and what its header says of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Format {
-    /// A PNG, and whether it is interlaced.
-    Png { interlaced: bool },
-    /// A JPEG: its coefficients' bytes where it is progressive, and whether it holds inks (four
-    /// components: CMYK or YCCK), which the raster decodes itself ([`crate::reduce::jpeg`]).
-    Jpeg { coefficients: Option<u64>, inks: bool },
+pub enum Format {
+    /// A PNG.
+    Png {
+        /// Whether it is interlaced.
+        interlaced: bool,
+    },
+    /// A JPEG, which the raster decodes itself where it holds inks ([`crate::reduce::jpeg`]).
+    Jpeg {
+        /// Its coefficients' bytes where it is progressive.
+        coefficients: Option<u64>,
+        /// Whether it holds inks (four components: CMYK or YCCK).
+        inks: bool,
+    },
     /// A WebP (decoded whole to be reduced).
     Webp,
     /// A GIF, or another kind (no reduced decode).
@@ -94,7 +101,7 @@ impl Format {
 
 /// A raster picture's header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Header {
+pub struct Header {
     /// Its pixels across.
     pub width: u32,
     /// Its pixels down.
@@ -106,7 +113,8 @@ pub(crate) struct Header {
 impl Header {
     /// What `data`'s header says, or `None` where it is not a raster picture usvg draws (an SVG,
     /// or bytes no header names).
-    pub(crate) fn read(data: &[u8]) -> Option<Header> {
+    #[must_use]
+    pub fn read(data: &[u8]) -> Option<Header> {
         if data.starts_with(b"\x89PNG\r\n\x1a\n") {
             return png_header(data);
         }
@@ -126,7 +134,8 @@ impl Header {
     }
 
     /// Its pixels.
-    pub(crate) fn pixels(&self) -> u64 {
+    #[must_use]
+    pub fn pixels(&self) -> u64 {
         u64::from(self.width) * u64::from(self.height)
     }
 
