@@ -17,6 +17,7 @@ use crate::markdown::read::{build, table_piece, Placed, Record, TablePiece};
 use crate::markdown::render::render_table;
 use crate::markdown::stream::source::Window;
 use crate::view::View;
+use ooxml_markdown::supply::Frame as Framed;
 use ooxml_xml::{Children, Element, Head, Node, Token, XmlError};
 use std::sync::Arc;
 
@@ -182,7 +183,7 @@ impl Body<'_> {
             }
         }
         self.reading.source_mut().set_current(Vec::new());
-        self.place_markers(out.get(start..).unwrap_or_default());
+        self.place_markers(out, start);
         table.windows += 1;
         table.before += kept.len();
     }
@@ -220,6 +221,7 @@ impl Body<'_> {
             *count += rows.len();
         }
         self.lines(rows, out);
+        self.ended(out, if html { Framed::HtmlCell } else { Framed::GfmCell });
     }
 
     /// The table written so far ends.

@@ -31,7 +31,7 @@ from __future__ import annotations
 
 import io
 import os
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import IO, Any, Union
 
@@ -63,6 +63,10 @@ LIMIT_SETTINGS = (
 )
 
 Source = Union[str, "os.PathLike[str]", bytes, bytearray, memoryview, IO[bytes]]
+
+#: A description's source: a mapping of ordinals to text (or None), or a callable given the
+#: ordinal, returning text, None, or a future of either (anything with ``result()``).
+Describer = Union[Mapping[int, Union[str, None]], Callable[[int], Any]]
 
 
 class PartReader(io.RawIOBase):
@@ -118,20 +122,51 @@ class Converter:
         """The package's part names, in archive order."""
         return self._open().part_names()
 
-    def markdown(self, chunk_chars: int = 65536) -> Iterator[str]:
+    def markdown(self, chunk_chars: int = 65536, *, picture_text: Describer | None = None,
+                 embedded_text: Describer | None = None, ahead: int = 64,
+                 max_held_bytes: int = 8 << 20) -> Iterator[str]:
         """The body as Markdown, in chunks of at most ``chunk_chars`` characters, read as they
-        are asked for.  Joined, they are the same text whatever ``chunk_chars`` is."""
+        are asked for.  Joined, they are the same text whatever ``chunk_chars`` is.
+
+        ``picture_text`` / ``embedded_text``: a description of each picture / embedded object
+        whose marker the Markdown shows, written into it: a mapping of ordinals to text, or a
+        callable given the ordinal, returning the text, ``None`` (the marker alone), or a
+        future of either (anything with ``result()``, e.g. ``executor.submit(...)``).  A
+        callable is called the moment its marker is read, on the thread reading the chunks;
+        the reading goes on while answers are outstanding, at most ``ahead`` of them and
+        ``max_held_bytes`` of text held behind the oldest, and waits on the oldest only when
+        a bound or the end is reached.  Text is written after the block that holds the marker
+        (indented in a list item, quoted in a quote), or inline after it in a table cell (its
+        lines joined by ``<br>``, escaped).  Without either, the text is as without them.
+        An exception from the callable or a future ends the reading; the chunks given stay
+        valid, and futures still outstanding are left as they are (not cancelled)."""
         if not isinstance(chunk_chars, int) or isinstance(chunk_chars, bool) or chunk_chars < 1:
             raise ValueError(f"chunk_chars must be an int of at least 1, not {chunk_chars!r}")
-        return self._open().markdown(chunk_chars)
+        if picture_text is None and embedded_text is None:
+            return self._open().markdown(chunk_chars)
+        for name, given in (("picture_text", picture_text), ("embedded_text", embedded_text)):
+            if given is not None and not (callable(given) or isinstance(given, Mapping)):
+                raise TypeError(f"{name} must be a mapping of ordinals to text or a callable "
+                                f"given the ordinal, not {type(given).__name__}")
+        for name, value in (("ahead", ahead), ("max_held_bytes", max_held_bytes)):
+            if not isinstance(value, int) or isinstance(value, bool) or value < (1 if name == "ahead" else 0):
+                raise ValueError(f"{name} must be an int of at least {1 if name == 'ahead' else 0}, "
+                                 f"not {value!r}")
+        chunks = self._open().markdown(chunk_chars, picture_text is not None, embedded_text is not None,
+                                       ahead, max_held_bytes)
+        return _described(chunks, picture_text, embedded_text)
 
-    def write_markdown(self, sink: IO[Any], chunk_chars: int = 65536) -> int:
+    def write_markdown(self, sink: IO[Any], chunk_chars: int = 65536, *,
+                       picture_text: Describer | None = None, embedded_text: Describer | None = None,
+                       ahead: int = 64, max_held_bytes: int = 8 << 20) -> int:
         """The body as Markdown written to ``sink`` a chunk at a time: text to a text sink,
         UTF-8 to a binary one (``io.RawIOBase``, ``io.BufferedIOBase``).  Returns the
-        characters written."""
+        characters written.  ``picture_text``, ``embedded_text``, ``ahead`` and
+        ``max_held_bytes`` as :meth:`markdown`'s."""
         binary = isinstance(sink, (io.RawIOBase, io.BufferedIOBase))
         written = 0
-        for chunk in self.markdown(chunk_chars):
+        for chunk in self.markdown(chunk_chars, picture_text=picture_text, embedded_text=embedded_text,
+                                   ahead=ahead, max_held_bytes=max_held_bytes):
             sink.write(chunk.encode("utf-8") if binary else chunk)
             written += len(chunk)
         return written
@@ -163,6 +198,33 @@ class Converter:
     def close(self) -> None:
         """Let the package go (an open :class:`PartReader` keeps its part readable)."""
         self._stream = None
+
+
+def _described(chunks: Any, picture_text: Describer | None,
+               embedded_text: Describer | None) -> Iterator[str]:
+    """The chunks' text, each request answered: at once where the answer is text or None, else
+    (a future) when it is done or when the reading waits on it."""
+    outstanding: dict[tuple[str, int], Any] = {}
+    for item in chunks:
+        if isinstance(item, str):
+            yield item
+        elif item.waiting:
+            chunks.supply(item.kind, item.ordinal, outstanding.pop((item.kind, item.ordinal)).result())
+        else:
+            given = picture_text if item.kind == "picture" else embedded_text
+            answer = given(item.ordinal) if callable(given) else given.get(item.ordinal)  # type: ignore[union-attr]
+            if answer is not None and not isinstance(answer, str) and callable(getattr(answer, "result", None)):
+                outstanding[(item.kind, item.ordinal)] = answer
+            else:
+                chunks.supply(item.kind, item.ordinal, answer)
+        # futures already done are answered now, so the text behind them goes out sooner
+        for key in [k for k, f in outstanding.items() if _done(f)]:
+            chunks.supply(*key, outstanding.pop(key).result())
+
+
+def _done(future: Any) -> bool:
+    done = getattr(future, "done", None)
+    return bool(done()) if callable(done) else False
 
 
 def _flag(name: str, value: bool) -> bool:

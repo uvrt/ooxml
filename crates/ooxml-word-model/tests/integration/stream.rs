@@ -534,7 +534,7 @@ fn alone(id: u32) -> String {
 
 /// Pictures with captions after, before, by field, by a localised style, in a text box, in
 /// cells, cut off by tables, under headings, in a list, a code block and a header.
-fn captioned() -> Doc {
+pub(super) fn captioned() -> Doc {
     let seq = r#"<w:p><w:r><w:t xml:space="preserve">Figure </w:t></w:r><w:fldSimple w:instr=" SEQ Figure \* ARABIC "><w:r><w:t>3</w:t></w:r></w:fldSimple><w:r><w:t>: by its field</w:t></w:r></w:p>"#;
     let complex = r#"<w:p><w:r><w:t xml:space="preserve">Figure </w:t></w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> seq Figure </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>9</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r><w:r><w:t>: complex</w:t></w:r></w:p>"#;
     let gfm = tbl(

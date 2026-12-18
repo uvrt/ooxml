@@ -9,6 +9,7 @@
 
 use super::stream_doc::{long_code, run, tbl, tc, Doc};
 use super::support::Unlimited;
+use ooxml_base::supply::{Ahead, Asks, Piece, Request};
 use ooxml_base::Limits;
 use ooxml_opc::{Package, StreamedPackage};
 use ooxml_word_model::docx::Docx;
@@ -156,7 +157,65 @@ pub(super) fn streamed(bytes: &[u8]) -> (String, Pass) {
     }
     assert_eq!(joined, text);
     assert_eq!(chunks.pass(), pass);
+    // every description asked for and answered with none: the same text, the same records
+    let (none, met) = described(
+        &reading,
+        7,
+        Ahead {
+            requests: 2,
+            held_bytes: 64,
+        },
+        |_| None,
+    );
+    assert_eq!(none, text);
+    assert_eq!(
+        (met.pictures, met.embedded),
+        (pass.pictures.clone(), pass.embedded.clone())
+    );
     (text, pass)
+}
+
+/// The streamed Markdown in chunks of `chunk_chars`, every picture's and embedded object's
+/// description asked for within `ahead` and answered by `answer`: the requests held until
+/// the reading waits, then answered last first; what the reading met.
+pub(super) fn described(
+    reading: &WordStream<InMemory<Vec<u8>>>,
+    chunk_chars: usize,
+    ahead: Ahead,
+    answer: impl Fn(Request) -> Option<String>,
+) -> (String, Pass) {
+    let asks = Asks {
+        pictures: true,
+        embedded: true,
+    };
+    let mut chunks = reading.described(chunk_chars, asks, ahead).unwrap();
+    let mut text = String::new();
+    let mut pending: Vec<Request> = Vec::new();
+    while let Some(piece) = chunks.next_piece() {
+        match piece.unwrap() {
+            Piece::Text(chunk) => {
+                assert!(chunk.chars().count() <= chunk_chars, "{chunk:?}");
+                text.push_str(&chunk);
+            }
+            Piece::Request(request) => {
+                assert!(
+                    pending.len() < ahead.requests,
+                    "more than {} outstanding",
+                    ahead.requests
+                );
+                pending.push(request);
+            }
+            Piece::Wait(oldest) => {
+                assert_eq!(pending.first(), Some(&oldest));
+                for request in pending.drain(..).rev() {
+                    let given = answer(request);
+                    chunks.supply(request.kind, request.ordinal, given.as_deref()).unwrap();
+                }
+            }
+        }
+    }
+    assert!(pending.is_empty(), "{pending:?}");
+    (text, chunks.pass())
 }
 
 /// The stream writes what the whole reading writes of `doc`, every known difference
@@ -571,6 +630,16 @@ fn fixtures(limit: usize) {
         let reading = stream(&bytes).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         let mut sink = Vec::new();
         reading.write_markdown(&mut sink).unwrap();
+        let ahead = Ahead {
+            requests: 3,
+            held_bytes: 1 << 10,
+        };
+        assert_eq!(
+            described(&reading, 4096, ahead, |_| None).0.as_bytes(),
+            sink,
+            "{}",
+            path.display()
+        );
         if let Some(left) = left_over(&String::from_utf8(sink).unwrap(), &bytes, |_| true) {
             differ.push(format!("{}\n{left}", path.display()));
         }

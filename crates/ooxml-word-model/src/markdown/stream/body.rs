@@ -20,6 +20,7 @@ pub(crate) use table::TABLE_HOLD;
 
 use super::source::StreamSource;
 use super::stories::{Anchors, Sections};
+use super::supply::Slot;
 use super::Counters;
 use crate::ids::W;
 use crate::markdown::model::{Block, Inline};
@@ -28,6 +29,8 @@ use crate::markdown::read::{
 };
 use crate::markdown::render::{closes_fence, code_fence, BlockWriter, ListLines, QuoteLines};
 use crate::view::View;
+use ooxml_base::supply::{Asks, Described};
+use ooxml_markdown::supply::{Frame as Framed, Lines};
 use ooxml_xml::{Atom, Head, NamespaceDecl, QName, Scan, Tag, Token, XmlError};
 use std::sync::Arc;
 
@@ -118,6 +121,13 @@ pub(crate) struct Body<'r> {
     notes: Vec<(String, String)>,
     /// A table read in windows, between two of them: the next call reads its rows on.
     table: Option<table::TableRead>,
+    /// The records whose descriptions are asked for (none by default).
+    pub(crate) asks: Asks,
+    /// Where asked: the blocks ended in the piece being written (the byte after each, in
+    /// the piece) and how a description after each is framed.
+    ends: Vec<(usize, Framed)>,
+    /// Where asked: the descriptions the piece being written asks for, in marker order.
+    slots: Vec<Slot>,
 }
 
 impl<'r> Body<'r> {
@@ -141,6 +151,9 @@ impl<'r> Body<'r> {
             anchors: comments.then(Anchors::default),
             notes: Vec::new(),
             table: None,
+            asks: Asks::default(),
+            ends: Vec::new(),
+            slots: Vec::new(),
         }
     }
 
@@ -156,6 +169,7 @@ impl<'r> Body<'r> {
 
     /// The next piece of Markdown (possibly empty); `None` once the body is read.
     pub(crate) fn next_text(&mut self) -> Result<Option<String>, XmlError> {
+        self.ends.clear();
         match self.phase {
             Phase::Body => {}
             Phase::Done => return Ok(None),
@@ -344,7 +358,7 @@ impl<'r> Body<'r> {
                         self.block(block, &mut out);
                     }
                     self.reading.source_mut().end_story();
-                    self.place_markers(out.get(start..).unwrap_or_default());
+                    self.place_markers(&out, start);
                     self.phase = Phase::Headers(k + 1);
                 }
                 None => {
@@ -372,7 +386,7 @@ impl<'r> Body<'r> {
                         let label = self.reading.source().number(note.prefix, &note.id).to_string();
                         self.block(&Block::Footnote(label, blocks), &mut out);
                         self.reading.source_mut().end_story();
-                        self.place_markers(out.get(start..).unwrap_or_default());
+                        self.place_markers(&out, start);
                         self.phase = Phase::Notes(k + 1);
                     }
                     None => self.phase = Phase::Comments,
@@ -401,7 +415,13 @@ impl<'r> Body<'r> {
         let mut record = self.reading.paragraph(&self.part, elements, None);
         let start = out.len();
         match record.kind {
-            Kind::Bullet | Kind::Ordered => self.list_item(&mut record, out),
+            Kind::Bullet | Kind::Ordered => {
+                self.list_item(&mut record, out);
+                if let Group::List { lines, .. } = &self.group {
+                    let indent = lines.continuation();
+                    self.ended(out, Framed::Block(Lines::Indent(indent)));
+                }
+            }
             Kind::Quote => {
                 if !matches!(self.group, Group::Quote { .. }) {
                     self.break_group(out);
@@ -420,6 +440,7 @@ impl<'r> Body<'r> {
                     *written += lines.len();
                 }
                 self.lines(lines, out);
+                self.ended(out, Framed::Block(Lines::Quote));
             }
             Kind::Code => {
                 let mut text = code_text(&record);
@@ -435,7 +456,7 @@ impl<'r> Body<'r> {
             }
         }
         self.reading.source_mut().set_current(Vec::new());
-        self.place_markers(out.get(start..).unwrap_or_default());
+        self.place_markers(out, start);
     }
 
     /// A code-block paragraph's `text` (its lines, each ended): held while the run's text is
@@ -585,6 +606,7 @@ impl<'r> Body<'r> {
     fn block(&mut self, block: &Block, out: &mut String) {
         let text = self.writer.push(block);
         self.emit(text, out);
+        self.ended(out, frame_of(block));
         match block {
             Block::Comment(_) => {}
             // a list written whole (a text box's, after its anchor): a list after it parts
@@ -606,13 +628,24 @@ impl<'r> Body<'r> {
         out.push_str(&text);
     }
 
+    /// Where asked, a block ends at the end of `out`: a description after it is framed so.
+    pub(super) fn ended(&mut self, out: &str, frame: Framed) {
+        if self.asks.any() {
+            self.ends.push((out.len(), frame));
+        }
+    }
+
     /// The places of the markers of pictures and embedded objects met since the last call,
-    /// found in `text`, the text written for them (whose end is at `self.written`). A marker
-    /// the text does not show (a code block's, a hidden one's) has none.
-    fn place_markers(&mut self, text: &str) {
+    /// found in `out` from `start`, the text written for them (whose end is at
+    /// `self.written`). A marker the text does not show (a code block's, a hidden one's)
+    /// has none. Where asked, each marker shown asks for its description ([`Slot`]).
+    fn place_markers(&mut self, out: &str, start: usize) {
+        let text = out.get(start..).unwrap_or_default();
         let base = self.written - text.chars().count();
         let (pictures, objects) = self.placed;
         let found = self.reading.source_mut().found_mut();
+        // the markers placed, each with where it starts and ends in `out`
+        let mut shown: Vec<Shown> = Vec::new();
         let mut from = 0;
         for picture in found.0.iter_mut().skip(pictures) {
             let needle = format!("]({}", crate::markdown::render::destination(&picture.target));
@@ -624,11 +657,18 @@ impl<'r> Body<'r> {
                 .and_then(|rest| rest.find(&html))
                 .map(|at| (from + at, from + at + html.len()));
             let first = match (markdown, tag) {
-                (Some(a), Some(b)) => Some(if a.0 <= b.0 { a } else { b }),
-                (a, b) => a.or(b),
+                (Some(a), Some(b)) if b.0 < a.0 => Some((b, true)),
+                (Some(a), _) => Some((a, false)),
+                (None, b) => b.map(|b| (b, true)),
             };
-            if let Some((at, end)) = first {
+            if let Some(((at, end), tag)) = first {
                 picture.offset = Some(base + text.get(..at).unwrap_or_default().chars().count());
+                shown.push(Shown {
+                    kind: Described::Picture,
+                    ordinal: picture.ordinal,
+                    at: start + at,
+                    end: marker_end(out, start + end, tag),
+                });
                 from = end;
             }
         }
@@ -637,12 +677,103 @@ impl<'r> Body<'r> {
             let needle = format!("]({}", crate::markdown::render::destination(&object.target));
             if let Some((at, end)) = marker(text, from, &needle, "[Embedded object: ") {
                 object.offset = Some(base + text.get(..at).unwrap_or_default().chars().count());
+                shown.push(Shown {
+                    kind: Described::Embedded,
+                    ordinal: object.ordinal,
+                    at: start + at,
+                    end: marker_end(out, start + end, false),
+                });
                 from = end;
             }
         }
         self.placed = (found.0.len(), found.1.len());
         self.counters.pictures = found.0.len();
+        if !self.asks.any() {
+            return;
+        }
+        shown.sort_by_key(|s| s.at);
+        for shown in shown.into_iter().filter(|s| self.asks.asks(s.kind)) {
+            let block = self.ends.iter().find(|(e, _)| *e > shown.at).cloned();
+            let (block_end, frame) = block.unwrap_or((out.len(), Framed::Block(Lines::Top)));
+            let at = match frame {
+                Framed::Block(_) => block_end,
+                Framed::GfmCell | Framed::HtmlCell => shown.end,
+            };
+            self.slots.push(Slot {
+                kind: shown.kind,
+                ordinal: shown.ordinal,
+                at,
+                frame,
+            });
+        }
     }
+
+    /// The descriptions the piece just written asks for, in marker order (each insertion
+    /// point a byte of the piece).
+    pub(crate) fn take_slots(&mut self) -> Vec<Slot> {
+        std::mem::take(&mut self.slots)
+    }
+
+    /// `chars` characters were written at character `at` of the Markdown: the markers from
+    /// there on are that much further on.
+    pub(crate) fn inserted(&mut self, at: usize, chars: usize) {
+        self.written += chars;
+        let found = self.reading.source_mut().found_mut();
+        let later = |offset: &mut Option<usize>| {
+            if let Some(o) = offset.as_mut().filter(|o| **o >= at) {
+                *o += chars;
+            }
+        };
+        found.0.iter_mut().for_each(|p| later(&mut p.offset));
+        found.1.iter_mut().for_each(|e| later(&mut e.offset));
+    }
+
+    /// The characters written so far.
+    pub(crate) fn written(&self) -> usize {
+        self.written
+    }
+}
+
+/// How a description after `block` is framed.
+fn frame_of(block: &Block) -> Framed {
+    match block {
+        Block::Table(_) => Framed::GfmCell,
+        Block::Html(text) if text.starts_with("<table") => Framed::HtmlCell,
+        Block::Quote(_) => Framed::Block(Lines::Quote),
+        Block::Footnote(..) => Framed::Block(Lines::Indent(4)),
+        _ => Framed::Block(Lines::Top),
+    }
+}
+
+/// A marker the text shows: what it is, and where it starts and ends in the piece.
+struct Shown {
+    kind: Described,
+    ordinal: usize,
+    at: usize,
+    end: usize,
+}
+
+/// Where a marker whose link target ends at `end` of `text` ends: past an `<img>`'s `>`
+/// (`tag`; its attribute values are escaped, so its first `>` ends it), else past a Markdown
+/// marker's title (its `\` and `"` escaped) and `)`.
+fn marker_end(text: &str, end: usize, tag: bool) -> usize {
+    let rest = text.get(end..).unwrap_or_default();
+    if tag {
+        return rest.find('>').map_or(text.len(), |k| end + k + 1);
+    }
+    let mut chars = rest.char_indices();
+    let mut quoted = false;
+    while let Some((k, c)) = chars.next() {
+        match c {
+            '\\' => {
+                chars.next();
+            }
+            '"' => quoted = !quoted,
+            ')' if !quoted => return end + k + 1,
+            _ => {}
+        }
+    }
+    text.len()
 }
 
 /// Where the marker starting with `opening` and holding `needle` starts in `text` (searched

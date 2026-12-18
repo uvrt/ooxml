@@ -11,15 +11,20 @@
 //! (an iterator's place, the records of an ended reading) is behind a mutex, so a handle
 //! can be shared by threads of a free-threaded interpreter.
 //!
+//! Descriptions of pictures and embedded objects (round 71's supply protocol): asked for, the
+//! chunks give `DescriptionRequest`s between the text, answered with `supply` in any order;
+//! Python makes the answers (docx-agent's `picture_text`, `embedded_text`).
+//!
 //! Must not: read the package (`ooxml_word_model::markdown::stream` and `ooxml_opc` do),
 //! call back into Python, or bound the package's size beyond the limits it is given.
 
+use ooxml_base::supply::{Ahead, Asks, Described, Piece, Request};
 use ooxml_base::Limits;
 use ooxml_opc::{Media, StreamError, StreamedPackage};
 use ooxml_word_model::markdown::stream::{Chunks, Embedded, Pass, Picture, WordStream, WordStreamError};
 use ooxml_xml::XmlError;
 use ooxml_zip::{InMemory, OwnedEntryReader, ReadAt};
-use pyo3::exceptions::{PyKeyError, PyOSError, PyValueError};
+use pyo3::exceptions::{PyKeyError, PyOSError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::pybacked::PyBackedBytes;
 use pyo3::types::{PyBytes, PyDict, PyList};
@@ -341,10 +346,29 @@ impl PyWordStream {
         self.stream.package().part_names().to_vec()
     }
 
-    /// The body's Markdown in chunks of at most `chunk_chars` characters (at least 1).
-    fn markdown(&self, py: Python<'_>, chunk_chars: usize) -> PyResult<PyMarkdownChunks> {
+    /// The body's Markdown in chunks of at most `chunk_chars` characters (at least 1); with
+    /// `pictures` or `embedded`, a `DescriptionRequest` for each of their markers shown,
+    /// at most `ahead` outstanding and `max_held_bytes` of text held behind the oldest.
+    #[pyo3(signature = (chunk_chars, pictures=false, embedded=false, ahead=64, max_held_bytes=8 << 20))]
+    fn markdown(
+        &self,
+        py: Python<'_>,
+        chunk_chars: usize,
+        pictures: bool,
+        embedded: bool,
+        ahead: usize,
+        max_held_bytes: usize,
+    ) -> PyResult<PyMarkdownChunks> {
+        if ahead < 1 {
+            return Err(PyValueError::new_err(format!("ahead must be at least 1, not {ahead}")));
+        }
+        let asks = Asks { pictures, embedded };
+        let ahead = Ahead {
+            requests: ahead,
+            held_bytes: max_held_bytes,
+        };
         let chunks = py
-            .detach(|| self.stream.markdown_owned(chunk_chars))
+            .detach(|| self.stream.described(chunk_chars, asks, ahead))
             .map_err(|e| word_error(py, &e))?;
         Ok(PyMarkdownChunks {
             chunks: Mutex::new(Some(chunks)),
@@ -412,6 +436,8 @@ impl PyWordStream {
         d.set_item("code_held", counters.code_held)?;
         d.set_item("paragraphs", counters.paragraphs)?;
         d.set_item("pictures", counters.pictures)?;
+        d.set_item("outstanding_peak", counters.outstanding_peak)?;
+        d.set_item("held_peak", counters.held_peak)?;
         Ok(Some(d))
     }
 
@@ -453,8 +479,47 @@ impl PyWordStream {
     }
 }
 
-/// The body's Markdown, a chunk at a time (`ooxml_core.MarkdownChunks`); at its end the
-/// reading's records are kept by its stream.
+/// A description asked for (`ooxml_core.DescriptionRequest`): the marker of picture or
+/// embedded object `ordinal` was read; `waiting`, the reading waits for its answer.
+#[pyclass(frozen, name = "DescriptionRequest", module = "ooxml_core", get_all)]
+pub struct PyDescriptionRequest {
+    /// `picture` or `embedded`.
+    kind: &'static str,
+    /// Its ordinal among the records of its kind, from 1.
+    ordinal: usize,
+    /// `block` (written after the block holding the marker) or `cell` (inline in a table
+    /// cell).
+    context: &'static str,
+    /// Whether the reading waits on it: nothing more comes until it is answered.
+    waiting: bool,
+}
+
+#[pymethods]
+impl PyDescriptionRequest {
+    fn __repr__(&self) -> String {
+        format!(
+            "DescriptionRequest(kind={:?}, ordinal={}, context={:?}, waiting={})",
+            self.kind,
+            self.ordinal,
+            self.context,
+            if self.waiting { "True" } else { "False" }
+        )
+    }
+}
+
+fn request(r: Request, waiting: bool) -> PyDescriptionRequest {
+    PyDescriptionRequest {
+        kind: r.kind.name(),
+        ordinal: r.ordinal,
+        context: r.context.name(),
+        waiting,
+    }
+}
+
+/// The body's Markdown, a chunk at a time (`ooxml_core.MarkdownChunks`), with the requests
+/// for the descriptions asked for between; at its end the reading's records are kept by its
+/// stream. Threads may share it: each chunk is handed out once. Re-entry is refused by its
+/// reader (docx-agent's generator).
 #[pyclass(frozen, name = "MarkdownChunks", module = "ooxml_core")]
 pub struct PyMarkdownChunks {
     chunks: Mutex<Option<Chunks<'static>>>,
@@ -467,25 +532,66 @@ impl PyMarkdownChunks {
         slf
     }
 
-    fn __next__(&self, py: Python<'_>) -> PyResult<Option<String>> {
+    fn __next__<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyAny>>> {
         let next = py.detach(|| {
             let mut held = lock(&self.chunks);
             let chunks = held.as_mut()?;
-            let next = chunks.next();
+            let next = chunks.next_piece();
             if next.is_none() {
                 *lock(&self.pass) = Some(chunks.pass());
+                *held = None;
+            }
+            if matches!(next, Some(Err(_))) {
                 *held = None;
             }
             next
         });
         match next {
             None => Ok(None),
-            Some(Ok(text)) => Ok(Some(text)),
-            Some(Err(error)) => {
-                *lock(&self.chunks) = None;
-                Err(word_error(py, &error))
-            }
+            Some(Ok(Piece::Text(text))) => Ok(Some(text.into_pyobject(py)?.into_any())),
+            Some(Ok(Piece::Request(r))) => Ok(Some(Bound::new(py, request(r, false))?.into_any())),
+            Some(Ok(Piece::Wait(r))) => Ok(Some(Bound::new(py, request(r, true))?.into_any())),
+            Some(Err(error)) => Err(word_error(py, &error)),
         }
+    }
+
+    /// The answer to the request for `kind` (`picture` or `embedded`) `ordinal`: a str
+    /// (Markdown, framed where it goes) or None (the marker alone); requests are answered in
+    /// any order, each once.
+    fn supply(&self, py: Python<'_>, kind: &str, ordinal: usize, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        let kind = match kind {
+            "picture" => Described::Picture,
+            "embedded" => Described::Embedded,
+            _ => {
+                return Err(PyValueError::new_err(format!(
+                    "kind must be 'picture' or 'embedded', not {kind:?}"
+                )))
+            }
+        };
+        let text: Option<String> = if value.is_none() {
+            None
+        } else {
+            Some(value.extract().map_err(|_| {
+                let given = value
+                    .get_type()
+                    .name()
+                    .map_or_else(|_| "?".to_owned(), |n| n.to_string());
+                PyTypeError::new_err(format!(
+                    "the description of {} {ordinal} must be a str or None, not {given}",
+                    kind.name()
+                ))
+            })?)
+        };
+        let answered = py.detach(|| -> PyResult<_> {
+            let mut held = lock(&self.chunks);
+            let Some(chunks) = held.as_mut() else {
+                return Err(PyValueError::new_err(
+                    "the Markdown chunks have ended: nothing is asked for",
+                ));
+            };
+            Ok(chunks.supply(kind, ordinal, text.as_deref()))
+        })?;
+        answered.map_err(|e| PyValueError::new_err(e.to_string()))
     }
 }
 

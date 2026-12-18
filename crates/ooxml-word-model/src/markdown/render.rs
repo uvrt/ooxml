@@ -315,6 +315,16 @@ impl ListLines {
         self.open.pop();
     }
 
+    /// The indent of the current item's lines after its first (each open item's marker
+    /// width, outermost to innermost): what keeps a block written after them in the item.
+    pub(crate) fn continuation(&self) -> usize {
+        self.open
+            .iter()
+            .filter_map(|l| l.item.as_ref())
+            .map(|i| i.marker.chars().count())
+            .sum()
+    }
+
     /// Whether lists are open.
     pub(crate) fn is_open(&self) -> bool {
         !self.open.is_empty()
