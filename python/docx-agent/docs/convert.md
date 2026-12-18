@@ -122,7 +122,7 @@ or `Media` record or a part name; an external picture is refused (it is never fe
 It returns a `Prepared`:
 
 - `overview`: an `Image` of the whole picture, its long side at most `max_side` (2048),
-  made now. An `Image` has `format` (`"png"`), `data` (its bytes), `pixels`, `box` (the
+  made now. An `Image` has `format` (`"jpeg"` or `"png"`), `data` (its bytes), `pixels`, `box` (the
   source pixels it shows, `(x, y, width, height)`) and `scale` (its pixels to the source's);
 - `grid`: where the overview shrinks the picture by more than `min_shrink` (2), its tiles
   planned, row by row: `GridTile`s with `row`, `col`, `box` and `detail`, the share of the
@@ -156,9 +156,24 @@ with open_docx("report.docx") as doc:
 A picture is read as PNG rows (streamed), a JPEG's overview through a scaled decode (its
 tiles come in a later release, and `notes` says so); an interlaced PNG, a progressive JPEG,
 a GIF's first frame, a WebP and a BMP are decoded whole within a budget; EMF, WMF and SVG
-are drawn at the overview's size, without tiles. Images are PNG in this release:
-`formats=("jpeg",)` is refused, `("jpeg", "png")` noted. A part that is not one of these
-(TIFF, say) or a picture over its budget is a `ValueError` saying why.
+are drawn at the overview's size, without tiles. A part that is not one of these (TIFF,
+say) or a picture over its budget is a `ValueError` saying why.
+
+The images are JPEG or PNG, as `formats` (default `("jpeg", "png")`) allows:
+
+- a JPEG picture stays JPEG;
+- a picture with alpha or a palette (an indexed PNG, a GIF), or a vector one, is PNG;
+- any other (an opaque colour or grey PNG, a WebP, a BMP) takes the first format given, so
+  by default a PNG photo's overview and tiles are JPEG; send `formats=("png", "jpeg")` to
+  keep such pictures PNG;
+- where the format preferred is not allowed, the other is used: with `formats="jpeg"`,
+  transparency is flattened onto white, and `notes` says so.
+
+JPEG output is baseline, 4:2:0 (grey for a grey picture), at `quality` (85; 1 to 100,
+the standard's example tables scaled as libjpeg scales them), with the standard's Huffman
+tables, so that each image is written in one pass as its rows arrive (the tables are not
+optimised: a few percent larger than an optimising encoder). No colour profile is
+embedded: the pixels are sRGB.
 
 Every call releases the interpreter, so threads may prepare many pictures at once, as the
 caller chooses (there is no pool inside); memory adds up per concurrent call.

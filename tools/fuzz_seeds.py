@@ -9,7 +9,7 @@ metafile_draw), DIR/font (the .ttf and .otf faces under python/, for glyph_ink),
 embedded-font part of them, for eot_decode), DIR/mtx (the MicroType Express payload of each
 compressed one, for mtx_decode), DIR/markdown (the Markdown under python/, for
 markdown_parse), DIR/data (DATA_SEEDS: made-up exports, for data_import), DIR/picture (each
-media part of them, for png_rows) and DIR/plan (PLAN_SEEDS, for prepare_plan), every distinct
+media part of them, for png_rows) and DIR/plan (PLAN_SEEDS, for prepare_plan and jpeg_encode), every distinct
 file once, none over 1 MiB.  Prints the count per kind as JSON.
 
 Standard library only, Python 3.10+.

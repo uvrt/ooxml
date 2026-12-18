@@ -152,3 +152,10 @@ path = "fuzz_targets/png_rows.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "jpeg_encode"
+path = "fuzz_targets/jpeg_encode.rs"
+test = false
+doc = false
+bench = false

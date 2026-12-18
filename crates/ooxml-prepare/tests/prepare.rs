@@ -221,14 +221,19 @@ fn refusals_say_what_to_send() {
     let data = png_of(2, 2, png::ColorType::Grayscale, &[0; 4]);
     let why = refusal(prepare(
         Cursor::new(&data),
-        &with(Options::default(), |o| o.formats = vec!["jpeg".into()]),
+        &with(Options::default(), |o| o.formats = Vec::new()),
     ));
-    assert!(why.contains("later release") && why.contains("[\"png\"]"), "{why}");
+    assert!(why.contains("empty") && why.contains("[\"jpeg\", \"png\"]"), "{why}");
+    let why = refusal(prepare(
+        Cursor::new(&data),
+        &with(Options::default(), |o| o.quality = 0),
+    ));
+    assert!(why.contains("1 to 100") && why.contains("85"), "{why}");
     let why = refusal(prepare(
         Cursor::new(&data),
         &with(Options::default(), |o| o.formats = vec!["webp".into()]),
     ));
-    assert!(why.contains("\"png\" and \"jpeg\""), "{why}");
+    assert!(why.contains("\"jpeg\" and \"png\""), "{why}");
     let why = refusal(prepare(Cursor::new(&data), &options(64, 128, 128)));
     assert!(why.contains("below 128"), "{why}");
     let why = refusal(prepare(Cursor::new(b"II*\0\x08\0\0\0"), &Options::default()));
@@ -240,9 +245,10 @@ fn refusals_say_what_to_send() {
     let gif = gif_of(65_535, 65_535, &[0, 0, 0, 255, 255, 255], (1, 1, vec![0]));
     let why = refusal(prepare(Cursor::new(&gif), &Options::default()));
     assert!(why.contains("decoded whole") && why.contains("Mpx budget"), "{why}");
-    // the default formats (JPEG and PNG) make PNG, and say so
+    // the default formats (JPEG first) make a grey PNG a grey JPEG, without a note
     let prepared = prepare(Cursor::new(&data), &Options::default()).unwrap();
-    assert!(noted(&prepared, "JPEG output comes in a later release"));
+    assert_eq!(prepared.overview.format, "jpeg");
+    assert!(prepared.notes.is_empty(), "{:?}", prepared.notes);
 }
 
 /// A JPEG over the shrink gets its overview (scaled IDCT, CMYK inks to sRGB) and a note that

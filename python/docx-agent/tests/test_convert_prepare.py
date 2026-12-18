@@ -67,8 +67,9 @@ def test_small_picture_overview_only() -> None:
     assert prepared.sha256 == hashlib.sha256(SMALL).hexdigest()
     overview = prepared.overview
     assert isinstance(overview, Image)
-    assert overview.format == "png" and overview.pixels == (40, 30) and overview.box == (0, 0, 40, 30)
-    assert overview.scale == 1.0 and overview.data.startswith(b"\x89PNG")
+    # an opaque RGB PNG takes the first format allowed: JPEG by default
+    assert overview.format == "jpeg" and overview.pixels == (40, 30) and overview.box == (0, 0, 40, 30)
+    assert overview.scale == 1.0 and overview.data.startswith(b"\xff\xd8\xff")
     assert prepared.grid == [] and prepared.skipped == [] and prepared.tile_scale == 1.0
     assert list(prepared.tiles()) == []
 
@@ -90,7 +91,7 @@ def test_tiles_cover_the_grid() -> None:
     for t, planned in zip(made, grid):
         assert t.image.box == planned.box and t.image.pixels == planned.box[2:]
         assert t.image.scale == 1.0 and t.detail == planned.detail > 0.5
-        assert t.image.data.startswith(b"\x89PNG")
+        assert t.image.format == "jpeg" and t.image.data.startswith(b"\xff\xd8\xff")
     assert next(tiles, None) is None
     # Each call reads the part again: a second iterator makes the same tiles.
     again = list(prepared.tiles())
@@ -143,10 +144,10 @@ def test_refusals_carry_the_way_out() -> None:  # rule 2
             doc.prepare("word/media/missing.png")
         with pytest.raises(ValueError, match="not a picture|PNG"):
             doc.prepare("word/notes.txt")
-        with pytest.raises(ValueError, match='send formats \\["png"\\]'):
-            doc.prepare("word/media/image1.png", formats=("jpeg",))
-        noted = doc.prepare("word/media/image1.png", formats=("jpeg", "png"))
-        assert any("JPEG output comes in a later release" in n for n in noted.notes)
+        with pytest.raises(ValueError, match='formats is empty; send \\["jpeg", "png"\\]'):
+            doc.prepare("word/media/image1.png", formats=())
+        with pytest.raises(ValueError, match="quality must be an int from 1 to 100"):
+            doc.prepare("word/media/image1.png", quality=0)
         with pytest.raises(ValueError, match="overlap .* less than tile"):
             doc.prepare("word/media/image1.png", overlap=10, tile=10)
         with pytest.raises(ValueError, match="min_detail .* from 0 to 1"):
@@ -157,6 +158,18 @@ def test_refusals_carry_the_way_out() -> None:  # rule 2
             doc.prepare("word/media/image1.png", min_shrink=True)
         with pytest.raises(ValueError, match="formats must be"):
             doc.prepare("word/media/image1.png", formats=[1])
+
+
+def test_formats_and_quality() -> None:
+    with open_docx(DOC) as doc:
+        as_png = doc.prepare("word/media/image3.png", formats="png", **OPTS)
+        assert as_png.overview.format == "png" and as_png.overview.data.startswith(b"\x89PNG")
+        assert all(t.image.format == "png" for t in as_png.tiles())
+        assert doc.prepare("word/media/image1.png", formats=("png", "jpeg")).overview.format == "png"
+        low = doc.prepare("word/media/image3.png", quality=30)
+        high = doc.prepare("word/media/image3.png", quality=95).overview
+        assert low.overview.format == high.format == "jpeg" and len(low.overview.data) < len(high.data)
+        assert as_png.notes == low.notes == []
 
 
 def test_prepared_outlives_the_with_block() -> None:
