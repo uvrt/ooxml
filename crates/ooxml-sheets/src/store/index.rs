@@ -1,10 +1,10 @@
-//! Owns: reading a sheet part on, as far as a reader needs ([`extend`]): one scan of
-//! the part, taken up from where the last read stopped (its [`Mark`]), each `row` of
-//! `sheetData` indexed ([`RowEntry`]: its number as 0.1 reads it, ooxml-edit's, hidden, strict)
-//! and decoded into blocks as it is read, and the root's other children kept as elements, each
-//! with how many rows come before it. The part is read once, in the order of the file, and
-//! never further than asked: an error is met where a full read meets it, and only by a read
-//! that gets there.
+//! Owns: reading a sheet part on, as far as a reader needs ([`extend`]): one streamed scan
+//! of the part (inflated as it is read), kept between reads and taken up where the last read
+//! stopped, each `row` of `sheetData` indexed ([`RowEntry`]: its number as 0.1 reads it,
+//! ooxml-edit's, hidden, strict) and decoded into blocks as it is read, and the root's other
+//! children kept as elements, each with how many rows come before it. The part is read once,
+//! in the order of the file, and never further than asked: an error is met where a full read
+//! meets it, and only by a read that gets there (or to the window of text read ahead with it).
 //!
 //! Must not: read a row twice, or past what was asked for (beyond the block it is in).
 
@@ -17,7 +17,7 @@ use crate::read::sheet::{Place, Walk};
 use crate::SheetsError;
 use crate::SML_NS;
 use ooxml_base::pystr::py_int;
-use ooxml_xml::{resume, scan_text, Element, Limits, Mark, PartText, Scan, Token, XmlError};
+use ooxml_xml::{scan_stream, Element, Limits, Scan, Token, XmlError};
 use std::sync::Arc;
 
 /// How ooxml-edit numbers a row.
@@ -109,33 +109,45 @@ impl Read {
     }
 }
 
-/// Where the one scan of the part stopped: the part's text, the place to read on from, and
-/// how far it got.
+/// The part's bytes as a store reads them: inflated as they are read, never held whole.
+pub(super) type Source = Box<dyn std::io::Read + Send>;
+
+/// Where the one scan of the part stopped: the scan itself, kept between reads, and how far
+/// it got.
 pub(super) struct Cursor {
-    /// The part's text, while there is more to read: let go once the part is read to its end.
-    text: Option<PartText>,
-    /// `None` before the first read.
-    mark: Option<Mark>,
+    scan: Scanning,
     /// The rows read so far.
     rows: usize,
     /// The number 0.1 gave the row read last.
     before: u32,
 }
 
+enum Scanning {
+    /// Before the first read: the part's bytes, not read yet.
+    Unread(Source),
+    /// Reading: the scan, standing just past a row, and where its walk of the part is.
+    Reading(Box<Scan<'static>>, Walk),
+    /// Read to its end, or to an error: nothing is held.
+    Done,
+}
+
 impl Cursor {
-    /// Before the first read of `text`.
-    pub(super) fn new(text: PartText) -> Cursor {
+    /// Before the first read of the part's bytes from `source`.
+    pub(super) fn new(source: Source) -> Cursor {
         Cursor {
-            text: Some(text),
-            mark: None,
+            scan: Scanning::Unread(source),
             rows: 0,
             before: 0,
         }
     }
 
-    /// The size of the text it holds, in bytes.
+    /// The most text of the part held at once so far, in bytes, while it is read; 0 before
+    /// and after.
     pub(super) fn text_len(&self) -> usize {
-        self.text.as_ref().map_or(0, PartText::len)
+        match &self.scan {
+            Scanning::Reading(scan, _) => scan.window_peak().unwrap_or(0),
+            Scanning::Unread(_) | Scanning::Done => 0,
+        }
     }
 }
 
@@ -169,28 +181,29 @@ fn ahead(index: usize) -> usize {
 /// Read the part on from `cursor` until the row at `index` is read, and a few rows past it
 /// ([`ahead`]), or the part ends, or an error is met; handing each step to `publish`.
 pub(super) fn extend(part: &str, limits: &Limits, cursor: &mut Cursor, index: usize, publish: &mut dyn FnMut(Step)) {
-    let Some(text) = cursor.text.clone() else {
-        return;
+    let (mut scan, mut walk) = match std::mem::replace(&mut cursor.scan, Scanning::Done) {
+        Scanning::Done => return,
+        Scanning::Reading(scan, walk) => (scan, walk),
+        Scanning::Unread(source) => match scan_stream(source, limits) {
+            Ok(scan) => (Box::new(scan), Walk::default()),
+            Err(error) => return publish(Step::End(Err(xml_error(part, error)))),
+        },
     };
-    let text = &text;
-    let wanted = index.saturating_add(ahead(index));
     let mut reading = Reading {
         cursor,
-        wanted,
+        wanted: index.saturating_add(ahead(index)),
         publish,
     };
-    let result = match reading.cursor.mark.take() {
-        None => scan_text(text, limits, |reader| reading.on(reader, Walk::default())),
-        Some(mark) => resume(text, limits, &mark, |reader| {
-            reading.on(reader, Walk::in_data(mark.depth()))
-        }),
-    };
-    let end = match result {
+    let end = match reading.on(&mut scan, &mut walk) {
         Ok(true) => Ok(()),
-        Ok(false) => return,
+        Ok(false) => {
+            reading.cursor.scan = Scanning::Reading(scan, walk);
+            return;
+        }
         Err(error) => Err(xml_error(part, error)),
     };
-    reading.cursor.text = None;
+    // the scan is let go here, with what it held
+    drop(scan);
     (reading.publish)(Step::End(end));
 }
 
@@ -201,11 +214,11 @@ struct Reading<'c> {
 }
 
 impl Reading<'_> {
-    /// Read on with `walk`; whether the part ended (else the cursor holds where it stopped).
-    /// The rows read before an error are published.
-    fn on(&mut self, reader: &mut Scan<'_>, mut walk: Walk) -> Result<bool, XmlError> {
+    /// Read on with `walk`; whether the part ended (else the scan stands just past the last
+    /// row read). The rows read before an error are published.
+    fn on(&mut self, reader: &mut Scan<'_>, walk: &mut Walk) -> Result<bool, XmlError> {
         let mut block = RowBlock::new(self.cursor.rows);
-        let read = self.walk(reader, &mut walk, &mut block);
+        let read = self.walk(reader, walk, &mut block);
         if block.rows() > 0 {
             (self.publish)(Step::Block(block.finish()));
         }
@@ -245,11 +258,8 @@ impl Reading<'_> {
                     self.cursor.rows += 1;
                     self.cursor.before = entry.number;
                     if self.cursor.rows > self.wanted {
-                        if let Some(mark) = reader.mark() {
-                            // the block read so far is published by `on`
-                            self.cursor.mark = Some(mark);
-                            return Ok(false);
-                        }
+                        // the block read so far is published by `on`; the scan is kept
+                        return Ok(false);
                     }
                     if block.rows() >= block_rows(block.first) {
                         let next = RowBlock::sized(self.cursor.rows, block_rows(self.cursor.rows), block);

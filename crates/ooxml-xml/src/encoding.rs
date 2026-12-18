@@ -73,17 +73,6 @@ fn invalid_utf8_at(at: usize) -> XmlError {
     XmlError::Encoding(format!("invalid UTF-8 at byte {at}"))
 }
 
-/// [`decode`], the bytes handed over: UTF-8 is kept as it is, with no copy.
-pub(crate) fn decode_owned(mut bytes: Vec<u8>) -> Result<String, XmlError> {
-    match form(&bytes)? {
-        Form::Utf8(from) => {
-            bytes.drain(..from);
-            String::from_utf8(bytes).map_err(|e| invalid_utf8(e.utf8_error()))
-        }
-        _ => decode(&bytes).map(Cow::into_owned),
-    }
-}
-
 fn invalid_utf8(error: std::str::Utf8Error) -> XmlError {
     invalid_utf8_at(error.valid_up_to())
 }

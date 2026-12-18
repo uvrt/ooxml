@@ -28,7 +28,7 @@ pub use read::{Archive, Entry, EntryMeta, Method};
 pub use source::{InMemory, ReadAt};
 #[cfg(any(unix, windows))]
 pub use source_archive::FileArchive;
-pub use source_archive::{EntryReader, OwnedEntryReader, SourceArchive};
+pub use source_archive::{ArchiveEntryReader, EntryReader, OwnedEntryReader, SourceArchive};
 pub use write::{NewEntry, Writer};
 
 #[cfg(test)]
@@ -72,6 +72,31 @@ mod tests {
         assert_eq!(second.meta().external_attr, 0o600 << 16);
         assert_eq!(second.meta().version_made_by, 3 << 8 | 20);
         assert_eq!(a.comment(), b"note");
+    }
+
+    #[test]
+    fn an_entry_is_streamed_from_an_archive_in_memory() {
+        use std::io::Read;
+        let xml = b"<row>1</row>".repeat(20_000);
+        let bytes = archive(&[("a.xml", &xml, Method::Deflated), ("b.xml", &xml, Method::Stored)]);
+        let a = Arc::new(Archive::read(Arc::from(bytes.clone()), &Limits::default()).unwrap());
+        for entry in a.entries() {
+            let mut read = Vec::new();
+            a.owned_reader(entry).unwrap().read_to_end(&mut read).unwrap();
+            assert_eq!(read, a.read_entry(entry).unwrap());
+        }
+        // a byte of the stored entry's data changed: the reader reads to its end, then
+        // refuses it, as `read_entry` refuses it
+        let at = bytes.windows(xml.len()).rposition(|w| w == &xml[..]).unwrap() + xml.len() - 3;
+        let mut bad = bytes;
+        bad[at] = b'2';
+        let a = Arc::new(Archive::read(Arc::from(bad), &Limits::default()).unwrap());
+        let entry = &a.entries()[1];
+        let mut read = Vec::new();
+        let error = a.owned_reader(entry).unwrap().read_to_end(&mut read).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+        assert_eq!(read.len(), xml.len());
+        assert_eq!(error.to_string(), a.read_entry(entry).unwrap_err().to_string());
     }
 
     #[test]

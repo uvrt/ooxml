@@ -8,7 +8,7 @@ mod addresses;
 mod cell_formats;
 mod filter_excel;
 mod regions;
-mod scan_resume;
+mod scan_streamed;
 mod source;
 mod stored;
 mod structure;

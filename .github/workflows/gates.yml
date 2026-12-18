@@ -448,6 +448,7 @@ jobs:
           run "ooxml-session-slides writers sixty_seeds another editor" cargo test --locked --release -p ooxml-session-slides --test integration -- --ignored --nocapture --exact writers::sixty_seeds_of_eight_writers_and_another_editor
           # The same on one workbook (phase 4 S3).
           run "ooxml-session-sheets writers sixty_seeds" cargo test --locked --release -p ooxml-session-sheets --test integration -- --ignored --nocapture --exact writers::sixty_seeds_of_eight_writers
+          run "ooxml-session-sheets first page memory" cargo test --locked --release -p ooxml-session-sheets --test first_page_memory -- --ignored --nocapture --exact the_first_page_of_a_big_sheet_does_not_hold_its_text
           run "ooxml-store, ooxml-session" cargo test --locked --release -p ooxml-store -p ooxml-session -p ooxml-session-word -- --include-ignored --nocapture
           {
             echo "### seeds ($(( $(date +%s) - start )) s with the build)"

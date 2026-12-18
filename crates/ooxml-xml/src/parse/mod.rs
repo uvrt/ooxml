@@ -27,8 +27,7 @@ mod text;
 
 pub use pull::{pull, Event, Pull};
 pub use scan::{
-    resume, scan, scan_read, scan_read_with, scan_stream, scan_stream_with, scan_text, BorrowedName, Mark, PartText,
-    Scan, Tag, Token,
+    scan, scan_read, scan_read_with, scan_stream, scan_stream_with, scan_text, BorrowedName, PartText, Scan, Tag, Token,
 };
 
 use crate::encoding;
@@ -55,13 +54,6 @@ fn decoded(input: &[u8]) -> Result<Cow<'_, str>, XmlError> {
     Ok(text)
 }
 
-/// [`decoded`], the bytes handed over and kept as the text when they are UTF-8.
-fn decoded_owned(input: Vec<u8>) -> Result<String, XmlError> {
-    let text = encoding::decode_owned(input)?;
-    allowed(&text)?;
-    Ok(text)
-}
-
 /// Whether every character of `text` is one XML allows.
 fn allowed(text: &str) -> Result<(), XmlError> {
     match encoding::first_invalid_char(text) {
@@ -75,7 +67,7 @@ fn allowed(text: &str) -> Result<(), XmlError> {
 
 /// A namespace binding in scope: the prefix as written (`None` for the default namespace)
 /// and the URI, decoded. Owned, so a scope outlives the text it was read from (a scan's
-/// window, a [`Mark`]); declarations are few.
+/// window); declarations are few.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Binding {
     prefix: Option<Box<str>>,
@@ -107,7 +99,7 @@ pub(super) struct Core<'a> {
 
 /// What reading carries from one token to the next, owning nothing of the text: the node
 /// count, the namespace scope and the document's flags. A scan keeps it between tokens while
-/// the text it reads moves ([`Scan`] over a stream), and a [`Mark`] keeps a copy.
+/// the text it reads moves ([`Scan`] over a stream).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct Place {
     nodes: usize,
