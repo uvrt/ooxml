@@ -385,7 +385,8 @@ jobs:
       # The differential harness's release-only part: every oracle input, and the known
       # differences whose made-up inputs a debug build does not read (stream_diff.rs).
       - name: Differential (released)
-        run: cargo test --locked --release -p ooxml-word-model --test integration -- --include-ignored stream_diff::
+        run: |
+          cargo test --locked --release -p ooxml-word-model --test integration -- --include-ignored stream_diff::
       # The bounds are in crates/ooxml-word-model/tests/integration/stream_bench.rs.
       - name: Benchmark (released)
         run: |
