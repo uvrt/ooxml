@@ -3,10 +3,12 @@
 //! (hash-consing, as rowan's node cache does). This is what keeps a tree near its XML's
 //! size (design section 4: at most 2.5 times).
 //!
-//! Strings, heads and elements are shared through direct-mapped caches of fixed size: a fast
-//! hash picks the slot, the slot is checked by comparing, and a miss overwrites it. Sharing
-//! is best-effort (what is used often stays cached), costs one lookup whatever the input, and
-//! needs no table that grows with the part. Names are resolved exactly, once per namespace
+//! Strings, heads and elements are shared through direct-mapped caches sized to the part: a
+//! fast hash picks the slot, the slot is checked by comparing, and a miss overwrites it.
+//! Sharing is best-effort (what is used often stays cached) and costs one lookup whatever the
+//! input. Each cache has a slot for every so many bytes of the part, between a small floor and
+//! a fixed ceiling, so a small part's tables stay small (a deck opens hundreds of small parts)
+//! while a part of a megabyte or more gets the full tables. Names are resolved exactly, once per namespace
 //! scope, in tables with the standard library's keyed hasher (so crafted input cannot make
 //! them quadratic), behind a cache of the same kind.
 //!
@@ -23,12 +25,26 @@ use std::sync::Arc;
 const SHARE_MAX: usize = 64;
 /// Elements with at most this many children are hash-consed.
 const CONS_MAX_CHILDREN: usize = 16;
-/// Slots in the caches (powers of two).
+/// The most slots in each cache (powers of two), reached by a part of `FULL_BYTES` or more.
 const STRING_SLOTS: usize = 1 << 15;
 const NAME_SLOTS: usize = 1 << 10;
 const HEAD_SLOTS: usize = 1 << 15;
 const ELEMENT_SLOTS: usize = 1 << 17;
 const TAG_SLOTS: usize = 1 << 12;
+/// The part size from which every cache has its most slots; below it, each cache has
+/// proportionally fewer (a power of two, rounded down).
+const FULL_BYTES: usize = 1 << 20;
+/// The fewest slots in a cache.
+const MIN_SLOTS: usize = 1 << 6;
+
+/// Slots for a cache of at most `max` slots in a part of `len` bytes: `max` scaled by
+/// `len / FULL_BYTES`, rounded down to a power of two, at least `MIN_SLOTS`.
+fn slots_for(len: usize, max: usize) -> usize {
+    let per_slot = (FULL_BYTES / max).max(1);
+    let want = len / per_slot;
+    let pow = if want == 0 { 1 } else { 1usize << want.ilog2() };
+    pow.clamp(MIN_SLOTS, max)
+}
 /// Start tags at most this long are remembered.
 const TAG_MAX: usize = 256;
 
@@ -98,31 +114,56 @@ pub(crate) struct Interner {
     tags: Vec<Option<Tag>>,
 }
 
-impl Default for Interner {
-    fn default() -> Self {
-        Interner {
-            strings: vec![None; STRING_SLOTS],
-            recent_names: vec![None; NAME_SLOTS],
-            names: Vec::new(),
-            heads: vec![None; HEAD_SLOTS],
-            elements: vec![None; ELEMENT_SLOTS],
-            tags: std::iter::repeat_with(|| None).take(TAG_SLOTS).collect(),
-        }
-    }
-}
-
-/// The slot of `hash` in a cache of `slots` (a power of two).
+/// The slot of `hash` in a cache of `slots` (a power of two, at least one).
 fn slot(hash: u64, slots: usize) -> usize {
-    (hash as usize) & (slots - 1)
+    (hash as usize) & slots.saturating_sub(1)
 }
 
 impl Interner {
+    /// The tables for a part of `len` bytes (its text, decoded).
+    pub(crate) fn for_len(len: usize) -> Self {
+        Interner {
+            strings: vec![None; slots_for(len, STRING_SLOTS)],
+            recent_names: vec![None; slots_for(len, NAME_SLOTS)],
+            names: Vec::new(),
+            heads: vec![None; slots_for(len, HEAD_SLOTS)],
+            elements: vec![None; slots_for(len, ELEMENT_SLOTS)],
+            tags: std::iter::repeat_with(|| None)
+                .take(slots_for(len, TAG_SLOTS))
+                .collect(),
+        }
+    }
+
+    /// The bytes the caches take (their slots, not what the slots point at).
+    #[cfg(test)]
+    pub(crate) fn table_bytes(&self) -> usize {
+        use std::mem::size_of_val;
+        size_of_val(self.strings.as_slice())
+            + size_of_val(self.recent_names.as_slice())
+            + size_of_val(self.heads.as_slice())
+            + size_of_val(self.elements.as_slice())
+            + size_of_val(self.tags.as_slice())
+    }
+
+    /// The slots in each cache: strings, recent names, heads, elements, tags.
+    #[cfg(test)]
+    pub(crate) fn slots(&self) -> [usize; 5] {
+        [
+            self.strings.len(),
+            self.recent_names.len(),
+            self.heads.len(),
+            self.elements.len(),
+            self.tags.len(),
+        ]
+    }
+
     /// `s` as an atom, shared with earlier equal ones when short.
     pub(crate) fn atom(&mut self, s: &str) -> Atom {
         if s.len() > SHARE_MAX {
             return Atom::from(s);
         }
-        let Some(cached) = self.strings.get_mut(slot(bytes_hash(0, s.as_bytes()), STRING_SLOTS)) else {
+        let at = slot(bytes_hash(0, s.as_bytes()), self.strings.len());
+        let Some(cached) = self.strings.get_mut(at) else {
             return Atom::from(s);
         };
         match cached {
@@ -141,7 +182,7 @@ impl Interner {
     ) -> Result<Name, E> {
         let at = slot(
             bytes_hash(mix(scope as u64, u64::from(attribute)), qualified.as_bytes()),
-            NAME_SLOTS,
+            self.recent_names.len(),
         );
         if let Some(Some((s, a, n))) = self.recent_names.get(at) {
             if *s == scope && *a == attribute && n.qualified() == qualified {
@@ -180,7 +221,7 @@ impl Interner {
         if bytes.len() > TAG_MAX {
             return None;
         }
-        match self.tags.get(slot(bytes_hash(scope as u64, bytes), TAG_SLOTS))? {
+        match self.tags.get(slot(bytes_hash(scope as u64, bytes), self.tags.len()))? {
             Some(t) if t.scope == scope && *t.bytes == *bytes => Some(TagFound {
                 head: Arc::clone(&t.head),
                 empty: t.empty,
@@ -194,7 +235,8 @@ impl Interner {
         if bytes.len() > TAG_MAX {
             return;
         }
-        if let Some(cached) = self.tags.get_mut(slot(bytes_hash(scope as u64, bytes), TAG_SLOTS)) {
+        let at = slot(bytes_hash(scope as u64, bytes), self.tags.len());
+        if let Some(cached) = self.tags.get_mut(at) {
             *cached = Some(Tag {
                 scope,
                 bytes: bytes.into(),
@@ -221,7 +263,8 @@ impl Interner {
                 attributes: attributes.into(),
             })
         };
-        let Some(cached) = self.heads.get_mut(slot(avalanche(h), HEAD_SLOTS)) else {
+        let at = slot(avalanche(h), self.heads.len());
+        let Some(cached) = self.heads.get_mut(at) else {
             return make();
         };
         match cached {
@@ -237,7 +280,8 @@ impl Interner {
         let Some(key) = cons_key(&head, children) else {
             return Arc::new(Element::from_head(head, Children::from_drain(kids, start)));
         };
-        let Some(cached) = self.elements.get_mut(slot(key, ELEMENT_SLOTS)) else {
+        let at = slot(key, self.elements.len());
+        let Some(cached) = self.elements.get_mut(at) else {
             return Arc::new(Element::from_head(head, Children::from_drain(kids, start)));
         };
         match cached {
@@ -276,4 +320,101 @@ fn same_children(have: &Children, want: &[Node]) -> bool {
                 _ => false,
             })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::parse::{parse, Core, Parser};
+    use crate::Node;
+    use ooxml_base::XmlLimits;
+
+    /// The tables a parse of `text` starts with.
+    fn tables_for(text: &str) -> Interner {
+        let limits = XmlLimits::default();
+        Parser::new(Core::new(text, &limits)).interner
+    }
+
+    /// A made-up part of about `len` bytes: rows of repeated cells.
+    fn part(len: usize) -> String {
+        let mut s = String::from("<sheet xmlns='urn:made-up'>");
+        let mut i = 0usize;
+        while s.len() < len {
+            s.push_str(&format!(
+                "<row r='{i}'><c t='s'><v>{}</v></c><c><v>7</v></c></row>",
+                i % 50
+            ));
+            i += 1;
+        }
+        s.push_str("</sheet>");
+        s
+    }
+
+    #[test]
+    fn a_tiny_part_gets_small_tables() {
+        for len in [0, 10, 300, 4_000, 40_000, 400_000] {
+            let text = part(len);
+            let bytes = tables_for(&text).table_bytes();
+            assert!(
+                bytes <= 4 * text.len() + 64 * 1024,
+                "{bytes} table bytes for a part of {} bytes",
+                text.len()
+            );
+        }
+        assert_eq!(tables_for("<a/>").slots(), [MIN_SLOTS; 5]);
+    }
+
+    #[test]
+    fn a_large_part_gets_the_full_tables() {
+        let full = [STRING_SLOTS, NAME_SLOTS, HEAD_SLOTS, ELEMENT_SLOTS, TAG_SLOTS];
+        assert_eq!(tables_for(&part(FULL_BYTES)).slots(), full);
+        assert_eq!(tables_for(&part(3 * FULL_BYTES)).slots(), full);
+        let half = tables_for(&part(FULL_BYTES / 2)).slots();
+        assert!(half.iter().zip(full).all(|(h, f)| *h == f / 2), "{half:?}");
+    }
+
+    #[test]
+    fn slots_scale_by_powers_of_two() {
+        let mut last = 0;
+        for shift in 0..24 {
+            let n = slots_for(1 << shift, ELEMENT_SLOTS);
+            assert!(n.is_power_of_two() && (MIN_SLOTS..=ELEMENT_SLOTS).contains(&n));
+            assert!(n >= last);
+            last = n;
+        }
+        assert_eq!(slots_for(usize::MAX, TAG_SLOTS), TAG_SLOTS);
+    }
+
+    #[test]
+    fn small_tables_still_share_and_read_the_same() {
+        // A part with more rows than its smallest tables have slots: misses overwrite, the tree
+        // is the one the full tables make, and repeated small subtrees are still shared.
+        let text = part(20_000);
+        let tree = parse(text.as_bytes(), &XmlLimits::default()).unwrap();
+        let limits = XmlLimits::default();
+        let mut full = Parser::new(Core::new(&text, &limits));
+        full.interner = Interner::for_len(FULL_BYTES);
+        assert_eq!(full.document().unwrap(), tree);
+        let rows: Vec<_> = tree
+            .root()
+            .children()
+            .iter()
+            .filter_map(|n| match n {
+                Node::Element(e) => Some(Arc::clone(e)),
+                _ => None,
+            })
+            .collect();
+        assert!(rows.len() > tables_for(&text).slots()[4]);
+        let cells = |r: &Arc<Element>, k: usize| match r.children().iter().nth(k) {
+            Some(Node::Element(e)) => Arc::clone(e),
+            other => panic!("not a cell: {other:?}"),
+        };
+        // The second cell of every row is `<c><v>7</v></c>`: shared, bar the odd eviction.
+        let shared = rows
+            .windows(2)
+            .filter(|w| Arc::ptr_eq(&cells(&w[0], 1), &cells(&w[1], 1)))
+            .count();
+        assert!(shared * 10 >= rows.len() * 9, "{shared} of {} rows share", rows.len());
+        assert_eq!(tree.root().children().iter().count(), rows.len());
+    }
 }

@@ -1,0 +1,1 @@
+- Opening decks and workbooks allocates far less. Each part's parse now sizes its sharing tables to the part, instead of allocating and clearing about 2.5 MB of tables for every part however small; a deck of a few hundred small parts no longer allocates about a gigabyte to open. Parts of a megabyte or more parse as before, and every parse reads the same.
