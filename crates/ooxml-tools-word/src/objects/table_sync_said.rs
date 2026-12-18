@@ -150,7 +150,7 @@ pub(super) fn unchanged(
     (said, notes): (Map<String, Value>, Vec<String>),
     timing: Timing,
     retry: &TryCall,
-) -> ToolResult<Value> {
+) -> ToolResult {
     let mut data = size(doc, &view.table.id, retry);
     for key in ["key", "mapped"] {
         if let Some(value) = said.get(key) {
@@ -185,7 +185,7 @@ pub(super) fn unchanged(
         summary.push_str(&format!("; {n} key(s) matched loosely"));
     }
     let mut done = Reply::new(summary);
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     let mut result = ToolResult::done(done);
     result
         .warnings
@@ -627,7 +627,7 @@ pub(super) fn reply(
     placed: RowsPlaced,
     (note, done): (Option<String>, Done<'_>),
     retry: &TryCall,
-) -> ToolResult<Value> {
+) -> ToolResult {
     let table = view.table.id.as_str();
     let now = placed.table.clone();
     // the version the call made: another caller's commit since is not this call's

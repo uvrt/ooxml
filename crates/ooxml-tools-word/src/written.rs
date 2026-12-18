@@ -95,16 +95,16 @@ pub(crate) fn whole_keeps(after: &After, fact: &Written, blocks: &[String]) -> V
 pub(crate) fn written_keeps(
     after: &After,
     editing: &Editing<'_>,
-    done: &Done<Value>,
+    done: &Done,
     targets: &[&str],
     argument: &dyn Fn(&str) -> Option<String>,
 ) -> Vec<TextKeep> {
     if editing.written.is_empty() {
         return Vec::new();
     }
-    let count = done
-        .data
-        .as_ref()
+    let data = done.data.as_ref().map(ooxml_tools::Data::to_value);
+    let count = data
+        .as_deref()
         .and_then(|d| d.get("count"))
         .and_then(Value::as_u64)
         .filter(|n| *n > 0)
@@ -160,7 +160,7 @@ pub(crate) fn keeps_in(
 pub(crate) fn reply_keeps(
     after: &After,
     editing: &Editing<'_>,
-    result: &ToolResult<Value>,
+    result: &ToolResult,
     targets: &[&str],
     argument: &dyn Fn(&str) -> Option<String>,
 ) -> Vec<TextKeep> {
@@ -253,10 +253,10 @@ pub(crate) fn run_keeping<C, F>(
     editing: &Editing<'_>,
     command: &C,
     finish: F,
-) -> Result<(C::Out, ToolResult<Value>), EditError>
+) -> Result<(C::Out, ToolResult), EditError>
 where
     C: Command<WordDoc, Error = EditError>,
-    F: Fn(&C::Out, &After) -> (ToolResult<Value>, Vec<TextKeep>),
+    F: Fn(&C::Out, &After) -> (ToolResult, Vec<TextKeep>),
 {
     editing
         .editor
@@ -350,10 +350,11 @@ impl After {
 }
 
 /// The paragraphs the call wrote, by id, in order (docx-agent's `_touched`).
-fn touched(after: &After, done: &Done<Value>, targets: &[&str]) -> Vec<String> {
+fn touched(after: &After, done: &Done, targets: &[&str]) -> Vec<String> {
     let mut named: Vec<String> = done.changed.iter().chain(&done.created).cloned().collect();
     named.extend(done.renamed.iter().map(|(_, new)| new.clone()));
-    if let Some(Value::Array(listed)) = done.data.as_ref().and_then(|d| d.get("paragraphs")) {
+    let data = done.data.as_ref().map(ooxml_tools::Data::to_value);
+    if let Some(Value::Array(listed)) = data.as_deref().and_then(|d| d.get("paragraphs")) {
         named.extend(listed.iter().filter_map(Value::as_str).map(str::to_owned));
     }
     named.extend(targets.iter().map(|t| (*t).to_owned()));

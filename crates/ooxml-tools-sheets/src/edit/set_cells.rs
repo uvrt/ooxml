@@ -160,19 +160,19 @@ impl<'a> Place<'a> {
 }
 
 /// `xlsx_set_cells`'s handler.
-pub fn xlsx_set_cells(args: &XlsxSetCells, call: &BookCall<'_>) -> ToolResult<Value> {
+pub fn xlsx_set_cells(args: &XlsxSetCells, call: &BookCall<'_>) -> ToolResult {
     set_cells(args, call, true)
 }
 
 /// [`xlsx_set_cells`], its cells planned by block or each by itself ([`Writes::by_block`]).
-pub(super) fn set_cells(args: &XlsxSetCells, call: &BookCall<'_>, by_block: bool) -> ToolResult<Value> {
+pub(super) fn set_cells(args: &XlsxSetCells, call: &BookCall<'_>, by_block: bool) -> ToolResult {
     match run(args, call, by_block) {
         Ok(result) => result,
         Err(error) => ToolResult::failed(error),
     }
 }
 
-fn run(args: &XlsxSetCells, call: &BookCall<'_>, by_block: bool) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &XlsxSetCells, call: &BookCall<'_>, by_block: bool) -> Result<ToolResult, ToolError> {
     rows_in_range(args)?;
     if let Some(error) = over_cells(call, args.cells.len(), "send the rest in another") {
         return Err(error.at("cells"));
@@ -230,7 +230,7 @@ fn run(args: &XlsxSetCells, call: &BookCall<'_>, by_block: bool) -> Result<ToolR
     if edited.changed {
         done.changed.push(call.doc.to_owned());
     }
-    done.data = Some(data);
+    done.data = Some(data.into());
     Ok(ToolResult::done(done))
 }
 

@@ -71,7 +71,7 @@ impl From<TableChanged> for Outcome {
 /// `word_edit_table` (docx-agent's `word_edit_table`): a table's rows changed, as one
 /// command.
 #[must_use]
-pub fn word_edit_table(args: &WordEditTable, editing: &Editing<'_>) -> ToolResult<Value> {
+pub fn word_edit_table(args: &WordEditTable, editing: &Editing<'_>) -> ToolResult {
     if let Err(error) = crate::review::stopped(editing.cancel) {
         return ToolResult::failed(error);
     }
@@ -95,7 +95,7 @@ fn invalid(message: String, field: &str, options: &[&str], retry: &TryCall) -> T
     ToolError::refusal(Refusal::InvalidArguments, message, way_out).at(field)
 }
 
-pub(super) fn not_supported(what: &str, retry: &TryCall) -> ToolResult<Value> {
+pub(super) fn not_supported(what: &str, retry: &TryCall) -> ToolResult {
     ToolResult::failed(unsupported(what, retry))
 }
 
@@ -244,7 +244,7 @@ fn check_arguments(args: &WordEditTable, retry: &TryCall) -> Result<(), ToolErro
     Ok(())
 }
 
-fn run(args: &WordEditTable, editing: &Editing<'_>, retry: &TryCall) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &WordEditTable, editing: &Editing<'_>, retry: &TryCall) -> Result<ToolResult, ToolError> {
     let source = crate::sources::rows_named(args.from.as_deref(), editing, retry)?;
     // a table that is not there refused before the arguments are read, as docx-agent finds
     // it first: on the head, a refusal said on one version; each action's plan finds the
@@ -291,7 +291,7 @@ fn sync(
     editing: &Editing<'_>,
     source: Option<&crate::SourceRows>,
     retry: &TryCall,
-) -> Result<ToolResult<Value>, ToolError> {
+) -> Result<ToolResult, ToolError> {
     let Some(rows) = source else {
         if args.from.as_deref().is_some_and(|f| !f.is_empty()) {
             return Ok(not_supported("word_edit_table sync from one value", retry));
@@ -469,7 +469,7 @@ fn changing(
 
 /// Run the change as one command, planned where it is applied, and reply as `_edit_table`
 /// does.
-fn finish(args: &WordEditTable, editing: &Editing<'_>, retry: &TryCall) -> ToolResult<Value> {
+fn finish(args: &WordEditTable, editing: &Editing<'_>, retry: &TryCall) -> ToolResult {
     let planned = Planned(|tx: &mut Txn<'_, WordDoc>| change_plan(args, editing, tx, retry));
     // round 58 (R126): a row added looked at against the rows around it, in the call's
     // transaction

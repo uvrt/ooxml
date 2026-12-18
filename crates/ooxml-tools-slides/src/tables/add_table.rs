@@ -280,7 +280,7 @@ fn sized(
 }
 
 /// `ppt_add_table`.
-pub fn add_table(args: &AddTable, call: &DeckCall<'_>) -> ToolResult<Value> {
+pub fn add_table(args: &AddTable, call: &DeckCall<'_>) -> ToolResult {
     let spec = match given(args, call) {
         Ok(spec) => spec,
         Err(error) => return ToolResult::failed(error),
@@ -336,8 +336,10 @@ pub fn add_table(args: &AddTable, call: &DeckCall<'_>) -> ToolResult<Value> {
     if let Some(name) = args.ref_.clone().filter(|r| !r.is_empty()) {
         done.refs = vec![(name, address)];
     }
-    done.data = edited.out.get("table").cloned();
-    if let (Some(Value::Object(data)), Some(from)) = (done.data.as_mut(), spec.from.as_ref()) {
+    done.data = edited.out.get("table").cloned().map(Into::into);
+    if let (Some(Value::Object(data)), Some(from)) =
+        (done.data.as_mut().map(ooxml_tools::Data::json_mut), spec.from.as_ref())
+    {
         data.insert("from".into(), Value::Object(from.said.clone()));
     }
     ToolResult::done(done)

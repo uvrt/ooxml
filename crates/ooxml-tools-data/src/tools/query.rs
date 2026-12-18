@@ -183,7 +183,7 @@ pub(super) fn start_of(cursor: &Cursor, given: Option<&str>, call: &Call<'_>) ->
 
 /// A page's reply: `data` with what it left out (`cut`), the total, and the next page's
 /// cursor while there is one (tool rule 4).
-pub(super) fn paged(mut data: Map<String, Value>, page: &Page<'_>, summary: String) -> Done<Value> {
+pub(super) fn paged(mut data: Map<String, Value>, page: &Page<'_>, summary: String) -> Done {
     let next = page.start.saturating_add(page.shown);
     let left = page.total.saturating_sub(next);
     if let Some(cut) = cut(left, page.by_chars, page.texts) {
@@ -194,16 +194,12 @@ pub(super) fn paged(mut data: Map<String, Value>, page: &Page<'_>, summary: Stri
     if left > 0 && page.shown > 0 {
         done_.next_cursor = Some(page.cursor.at(next));
     }
-    done_.data = Some(Value::Object(data));
+    done_.data = Some(Value::Object(data).into());
     done_
 }
 
 /// `data_query`'s handler.
-pub(super) fn data_query(
-    args: &DataQuery,
-    call: &Call<'_>,
-    notes: &mut Vec<String>,
-) -> Result<ToolResult<Value>, ToolError> {
+pub(super) fn data_query(args: &DataQuery, call: &Call<'_>, notes: &mut Vec<String>) -> Result<ToolResult, ToolError> {
     let opened = call.export(&args.export, notes)?;
     let table = call.table_of(&opened, args.table.as_deref(), "table")?;
     let table = table.as_str();
@@ -278,7 +274,7 @@ pub(super) fn data_query(
     if left > 0 && shown > 0 {
         done_.next_cursor = Some(cursor.at(next));
     }
-    done_.data = Some(Value::Object(data));
+    done_.data = Some(Value::Object(data).into());
     if let Some(keep) = super::keep::wanted(call, args.id.as_deref())? {
         keep.selection(&mut done_, (&opened, table), &query, (found, args.limit))?;
     }
@@ -290,7 +286,7 @@ pub(super) fn data_profile(
     args: &DataProfile,
     call: &Call<'_>,
     notes: &mut Vec<String>,
-) -> Result<ToolResult<Value>, ToolError> {
+) -> Result<ToolResult, ToolError> {
     let opened = call.export(&args.export, notes)?;
     let table = call.table_of(&opened, args.table.as_deref(), "table")?;
     let table = table.as_str();
@@ -364,6 +360,6 @@ pub(super) fn data_profile(
     if left > 0 && shown > 0 {
         done_.next_cursor = Some(cursor.at(next));
     }
-    done_.data = Some(Value::Object(data));
+    done_.data = Some(Value::Object(data).into());
     done(done_)
 }

@@ -125,13 +125,13 @@ impl RecordedArguments {
 
 /// A changing call's retry keys, by document, tool and key: the reply its first call gave.
 #[derive(Debug, Default)]
-pub struct RetryKeys(BTreeMap<(String, String, String), Box<Done<Value>>>);
+pub struct RetryKeys(BTreeMap<(String, String, String), Box<Done>>);
 
 impl RetryKeys {
     /// The reply a call of `tool` with `key` on `doc` made before, as a repeat answers:
     /// "already done", nothing new made, what it made then said again.
     #[must_use]
-    pub fn repeat(&self, doc: &str, tool: &str, key: &str) -> Option<ToolResult<Value>> {
+    pub fn repeat(&self, doc: &str, tool: &str, key: &str) -> Option<ToolResult> {
         let kept = self.0.get(&(doc.to_owned(), tool.to_owned(), key.to_owned()))?;
         let mut done = Done::new(format!(
             "already done with key {}: nothing new was made",
@@ -145,7 +145,7 @@ impl RetryKeys {
     }
 
     /// Keep what a call of `tool` with `key` on `doc` made (a success only).
-    pub fn keep(&mut self, doc: &str, tool: &str, key: &str, result: &ToolResult<Value>) {
+    pub fn keep(&mut self, doc: &str, tool: &str, key: &str, result: &ToolResult) {
         if let ooxml_tools::Outcome::Done(done) = &result.outcome {
             self.0
                 .insert((doc.to_owned(), tool.to_owned(), key.to_owned()), done.clone());

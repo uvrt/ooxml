@@ -29,7 +29,7 @@ pub(super) fn data_distinct(
     args: &DataDistinct,
     call: &Call<'_>,
     notes: &mut Vec<String>,
-) -> Result<ToolResult<Value>, ToolError> {
+) -> Result<ToolResult, ToolError> {
     let opened = call.export(&args.export, notes)?;
     let table = call.table_of(&opened, args.table.as_deref(), "table")?;
     let table = table.as_str();
@@ -154,7 +154,7 @@ pub(super) fn data_search(
     args: &DataSearch,
     call: &Call<'_>,
     notes: &mut Vec<String>,
-) -> Result<ToolResult<Value>, ToolError> {
+) -> Result<ToolResult, ToolError> {
     let matcher = matcher(args, call)?;
     let opened = call.export(&args.export, notes)?;
     let cursor = Cursor::of(&call.arguments);
@@ -221,6 +221,7 @@ pub(super) fn data_search(
         if let Some(cut) = done_
             .data
             .as_mut()
+            .map(ooxml_tools::Data::json_mut)
             .and_then(|d| d.get_mut("cut"))
             .and_then(Value::as_object_mut)
         {

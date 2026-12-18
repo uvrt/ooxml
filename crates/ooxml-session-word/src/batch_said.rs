@@ -47,7 +47,7 @@ pub(crate) fn check_between(run: &FormatRun<'_>, layout: Option<&dyn WordLayout>
 
 /// What `run`, an op of a host's batch that returned `result`, says once the batch is
 /// published: for `word_format_table` keeping a table together, its pages then.
-pub(crate) fn taller_later(run: &FormatRun<'_>, result: &ToolResult<Value>) -> Option<Deferred> {
+pub(crate) fn taller_later(run: &FormatRun<'_>, result: &ToolResult) -> Option<Deferred> {
     if run.tool != "word_format_table" || run.arguments.get("keep_together") != Some(&Value::Bool(true)) {
         return None;
     }

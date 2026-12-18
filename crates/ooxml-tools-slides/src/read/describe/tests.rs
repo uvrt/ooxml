@@ -31,7 +31,7 @@ fn a_deck_is_described_as_0_1_describes_it() {
     )
     .unwrap();
     assert_eq!(done.summary, "1 slide(s), 1 layout(s)");
-    let data = done.data.unwrap();
+    let data = done.data.unwrap().into_value();
     assert_eq!(
         data["slides"],
         json!([{"id": "s:256", "n": 1, "title": null, "layout": "Authoring Contract Layout", "shapes": 6,

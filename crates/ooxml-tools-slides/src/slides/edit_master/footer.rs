@@ -36,7 +36,7 @@ const GUIDS: [u8; 16] = [
 const ON_TITLE: &str = "showSpecialPlsOnTitleSld";
 
 /// `set_footer`.
-pub(super) fn set_footer(args: &EditMaster, call: &DeckCall<'_>) -> Result<Done<Value>, ToolError> {
+pub(super) fn set_footer(args: &EditMaster, call: &DeckCall<'_>) -> Result<Done, ToolError> {
     let deck = call.deck;
     let chosen = match &args.slides {
         Some(items) => Some(slide_numbers(deck, items)?),
@@ -76,7 +76,7 @@ pub(super) fn set_footer(args: &EditMaster, call: &DeckCall<'_>) -> Result<Done<
         "Set the header and footer on {scope}; {} slide(s) changed",
         changed.len()
     ));
-    done.data = Some(json!({"slides": changed}));
+    done.data = Some(json!({"slides": changed}).into());
     if every {
         // 0.1's `call.touch` of each master: the checks cover every slide they show on
         let masters = deck.masters().map_err(|e| internal(&e))?;

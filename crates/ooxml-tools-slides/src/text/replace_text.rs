@@ -45,11 +45,11 @@ const ELSEWHERE: usize = 5;
 
 /// `replace_text` on a deck.
 #[must_use]
-pub fn replace_text(args: &ReplaceText, call: &DeckCall<'_>) -> ToolResult<Value> {
+pub fn replace_text(args: &ReplaceText, call: &DeckCall<'_>) -> ToolResult {
     run(args, call).unwrap_or_else(ToolResult::failed)
 }
 
-fn run(args: &ReplaceText, call: &DeckCall<'_>) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &ReplaceText, call: &DeckCall<'_>) -> Result<ToolResult, ToolError> {
     if args.range.is_some() {
         let way_out = WayOut::names(["slides"]).unwrap_or_else(|| WayOut::one(Value::from("slides")));
         return Err(ToolError::refusal(
@@ -101,7 +101,7 @@ fn run(args: &ReplaceText, call: &DeckCall<'_>) -> Result<ToolResult<Value>, Too
     ));
     let mut data = Map::new();
     data.insert("count".into(), Value::from(replaced.count));
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     done.changed = replaced.changed;
     done.warnings = replaced.warnings;
     Ok(ToolResult::done(done))

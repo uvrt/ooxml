@@ -23,6 +23,6 @@ pub(crate) fn caught(case: impl FnOnce() -> Value) -> Value {
 
 /// A session reply's panic (the session answered it as an `internal` failure, and says what
 /// it said in its application part), as the harnesses read one.
-pub(crate) fn of_reply<T>(reply: &ooxml_tools::ToolResult<T>) -> Option<Value> {
+pub(crate) fn of_reply(reply: &ooxml_tools::ToolResult) -> Option<Value> {
     reply.app.panic.as_ref().map(|what| json!({"panic": what}))
 }

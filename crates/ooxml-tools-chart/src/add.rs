@@ -199,7 +199,7 @@ pub(crate) fn add(
     writer: &impl GraphicWriter,
     dates: Option<&Labels>,
     placing: &Placing,
-) -> Result<ToolResult<Value>, ToolError> {
+) -> Result<ToolResult, ToolError> {
     let lang = writer.language()?;
     let read = read_call(args);
     let words = writer.words();
@@ -224,7 +224,7 @@ pub(crate) fn add(
     let mut result = inserted.result;
     if let ooxml_tools::Outcome::Done(done) = &mut result.outcome {
         done.summary = summary;
-        done.data = Some(Value::Object(data));
+        done.data = Some(Value::Object(data).into());
         if let Some(name) = args.ref_name.as_ref().filter(|n| !n.is_empty()) {
             done.refs.push((name.clone(), id));
         }

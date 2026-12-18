@@ -57,7 +57,7 @@ pub fn validation_fact(validation: &Validation) -> Map<String, Value> {
 
 impl HostSession {
     /// What the host adds to the reply of the format tool `tool` on `doc`.
-    pub(crate) fn host_added(&self, tool: &str, doc: &str, result: &mut ToolResult<Value>) {
+    pub(crate) fn host_added(&self, tool: &str, doc: &str, result: &mut ToolResult) {
         if result.is_error() {
             return;
         }
@@ -75,7 +75,7 @@ impl HostSession {
         doc: &str,
         format: &dyn FormatDoc,
         at: &AnyVersion,
-        result: &mut ToolResult<Value>,
+        result: &mut ToolResult,
     ) {
         if result.is_error() {
             return;
@@ -87,7 +87,7 @@ impl HostSession {
             "describe" => {
                 describe_problems(format, result);
                 if let Outcome::Done(done) = &mut result.outcome {
-                    if let Some(Value::Object(data)) = &mut done.data {
+                    if let Some(Value::Object(data)) = done.data.as_mut().map(ooxml_tools::Data::json_mut) {
                         data.extend(self.datasets_brief());
                         data.extend(self.exports_brief().0);
                     }
@@ -111,7 +111,7 @@ impl HostSession {
 
     /// `save_document`'s file handed to the application behind the save gate, its state
     /// beside it where it is the document itself; the reply says the output, never its bytes.
-    fn output(&self, doc: &str, format: &dyn FormatDoc, at: &AnyVersion, result: &mut ToolResult<Value>) {
+    fn output(&self, doc: &str, format: &dyn FormatDoc, at: &AnyVersion, result: &mut ToolResult) {
         let files = std::mem::take(&mut result.app.files);
         let Some(file) = files.into_iter().next() else {
             return;
@@ -149,7 +149,7 @@ impl HostSession {
         };
         let mut data = output.describe();
         if let Outcome::Done(done) = &mut result.outcome {
-            if let Some(Value::Object(said)) = done.data.take() {
+            if let Some(Value::Object(said)) = done.data.take().map(ooxml_tools::Data::into_value) {
                 // a document's cleaning and layout coverage; a deck's facts left and slide
                 // numbers; a workbook's cells read back and calculation
                 for key in ["cleaned", "coverage", "unresolved", "slide_numbers", "saved"] {
@@ -158,7 +158,7 @@ impl HostSession {
                     }
                 }
             }
-            done.data = Some(Value::Object(data));
+            done.data = Some(Value::Object(data).into());
         }
         self.stores().outputs.add(output);
     }
@@ -181,7 +181,7 @@ impl HostSession {
     /// session at a glance -- its open documents (`documents`: each its id and kind), its
     /// datasets and its exports, as `describe` of a document lists the last two; a key only
     /// where there is something to list.
-    pub(crate) fn describe_session(&self) -> ToolResult<Value> {
+    pub(crate) fn describe_session(&self) -> ToolResult {
         let documents: Vec<Value> = self
             .session
             .documents()
@@ -215,12 +215,12 @@ impl HostSession {
             format!("The session: {}", said.join(", "))
         };
         let mut done = Done::new(summary);
-        done.data = Some(Value::Object(data));
+        done.data = Some(Value::Object(data).into());
         ToolResult::done(done)
     }
 
     /// `check`'s whole-document `validation` and its summary's note.
-    fn check_validation(&self, format: &dyn FormatDoc, at: &AnyVersion, result: &mut ToolResult<Value>) {
+    fn check_validation(&self, format: &dyn FormatDoc, at: &AnyVersion, result: &mut ToolResult) {
         let clock = &self.session.context().clock;
         let began = clock.monotonic();
         let Some(validation) = format.validation(at) else {
@@ -230,7 +230,7 @@ impl HostSession {
         let Outcome::Done(done) = &mut result.outcome else {
             return;
         };
-        let Some(Value::Object(data)) = done.data.take() else {
+        let Some(Value::Object(data)) = done.data.take().map(ooxml_tools::Data::into_value) else {
             return;
         };
         // before the tool's timing, which stays the data's last key and says this part's
@@ -252,7 +252,7 @@ impl HostSession {
             };
             out.insert("timing".into(), timing);
         }
-        done.data = Some(Value::Object(out));
+        done.data = Some(Value::Object(out).into());
         if !validation.new.is_empty() {
             done.summary.push_str(&format!(
                 "; saving would refuse {} new validation problem(s): see validation",
@@ -264,11 +264,11 @@ impl HostSession {
 
 /// `describe`'s `problems`: those the document opened with (at most 20), after its controls, in
 /// the one problems shape.
-fn describe_problems(format: &dyn FormatDoc, result: &mut ToolResult<Value>) {
+fn describe_problems(format: &dyn FormatDoc, result: &mut ToolResult) {
     let Outcome::Done(done) = &mut result.outcome else {
         return;
     };
-    let Some(Value::Object(data)) = &mut done.data else {
+    let Some(Value::Object(data)) = done.data.as_mut().map(ooxml_tools::Data::json_mut) else {
         return;
     };
     if !data.contains_key("controls") {

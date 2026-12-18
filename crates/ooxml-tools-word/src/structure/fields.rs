@@ -92,7 +92,7 @@ pub struct WordFields {
 /// contents, a caption, a cross-reference, a date or another field; update every result
 /// from the layout -- each one command.
 #[must_use]
-pub fn word_fields(args: &WordFields, editing: &Editing<'_>) -> ToolResult<Value> {
+pub fn word_fields(args: &WordFields, editing: &Editing<'_>) -> ToolResult {
     if let Err(error) = crate::review::stopped(editing.cancel) {
         return ToolResult::failed(error);
     }
@@ -112,7 +112,7 @@ fn respond(
     summary: impl Fn(&FieldEdited) -> String,
     data: impl Fn(&FieldEdited) -> Option<Value>,
     list: &TryCall,
-) -> ToolResult<Value> {
+) -> ToolResult {
     match done {
         Ok(out) => {
             let text = summary(&out);
@@ -132,7 +132,7 @@ fn today(editing: &Editing<'_>) -> Day {
     })
 }
 
-fn run(args: &WordFields, editing: &Editing<'_>, list: &TryCall) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &WordFields, editing: &Editing<'_>, list: &TryCall) -> Result<ToolResult, ToolError> {
     let (today, layout, editor) = (today(editing), editing.edit_layout(), editing.editor);
     Ok(match args.action {
         FieldAction::List => listed(editing)?,
@@ -185,7 +185,7 @@ fn run(args: &WordFields, editing: &Editing<'_>, list: &TryCall) -> Result<ToolR
 }
 
 /// A cross-reference, a date or another field put at a position.
-fn insert(args: &WordFields, editing: &Editing<'_>, list: &TryCall) -> Result<ToolResult<Value>, ToolError> {
+fn insert(args: &WordFields, editing: &Editing<'_>, list: &TryCall) -> Result<ToolResult, ToolError> {
     let today = today(editing);
     let summary = |out: &FieldEdited| format!("Inserted field {}", out.id.as_deref().unwrap_or(""));
     let at = |tx: &mut Txn<'_, WordDoc>| position(args, tx, list).map(ooxml_word_model::address::Address::from);
@@ -270,7 +270,7 @@ fn date_plan<'a>(
 }
 
 /// The fields as the list shows them, the first [`LISTED`].
-fn listed(editing: &Editing<'_>) -> Result<ToolResult<Value>, ToolError> {
+fn listed(editing: &Editing<'_>) -> Result<ToolResult, ToolError> {
     let head = editing.editor.current();
     let found = fields(head.doc()).map_err(|e| ToolError::internal(e.to_string(), "word:fields"))?;
     let data: Vec<Value> = found
@@ -282,7 +282,7 @@ fn listed(editing: &Editing<'_>) -> Result<ToolResult<Value>, ToolError> {
         })
         .collect();
     let mut done = Done::new("Fields".to_owned());
-    done.data = Some(Value::Array(data));
+    done.data = Some(Value::Array(data).into());
     Ok(ToolResult::done(done))
 }
 

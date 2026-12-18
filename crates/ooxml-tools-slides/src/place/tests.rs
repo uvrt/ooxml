@@ -81,8 +81,8 @@ fn step(package: &Package, tool: &str, arguments: &Value) -> Package {
     called.after
 }
 
-fn handled(tool: &str, arguments: &Value, call: &DeckCall<'_>) -> ToolResult<Value> {
-    fn with<A: ToolArgs>(arguments: &Value, run: impl FnOnce(&A) -> ToolResult<Value>) -> ToolResult<Value> {
+fn handled(tool: &str, arguments: &Value, call: &DeckCall<'_>) -> ToolResult {
+    fn with<A: ToolArgs>(arguments: &Value, run: impl FnOnce(&A) -> ToolResult) -> ToolResult {
         let (args, _) = A::accept(arguments.clone(), Some("pptx")).unwrap();
         run(&args)
     }

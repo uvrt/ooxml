@@ -131,7 +131,7 @@ pub fn png_of(width: u32, height: u32) -> Vec<u8> {
 
 /// `toy_snapshot`: `count` pictures, as a render gives them (PNG files the host makes images
 /// of), the budgets checked before it draws.
-fn toy_snapshot(args: &ToySnapshot, version: &ToyVersion<'_>, _cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+fn toy_snapshot(args: &ToySnapshot, version: &ToyVersion<'_>, _cancel: &dyn Cancel) -> Result<Done, ToolError> {
     let count = usize::try_from(args.count.unwrap_or(1)).unwrap_or(0);
     version.limits.check_images(count, version.budgets)?;
     let mut done = Done::new(format!("Drew {count}"));
@@ -160,7 +160,7 @@ pub struct ToyFill {
 }
 
 /// `toy_fill`: what the tool was handed, as its data.
-fn toy_fill(args: &ToyFill, version: &ToyVersion<'_>, _cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+fn toy_fill(args: &ToyFill, version: &ToyVersion<'_>, _cancel: &dyn Cancel) -> Result<Done, ToolError> {
     let values = version.values;
     let mut done = Done::new("Filled");
     done.data = Some(json!({
@@ -170,7 +170,7 @@ fn toy_fill(args: &ToyFill, version: &ToyVersion<'_>, _cancel: &dyn Cancel) -> R
         "rows": values.sources.rows.iter().map(|r| json!({"given": r.given, "address": r.address, "rows": r.rows.len()})).collect::<Vec<_>>(),
         "refused": values.sources.refused.iter().map(|r| json!({"given": r.given, "field": r.field, "message": r.message})).collect::<Vec<_>>(),
         "one": values.one_values.iter().map(|v| json!({"field": v.field, "shown": v.shown, "row": v.row, "column": v.column})).collect::<Vec<_>>(),
-    }));
+    }).into());
     Ok(done)
 }
 
@@ -191,7 +191,7 @@ pub struct ToyData {
 
 /// `toy_dataset_access`: the dataset `from` names as the call sees it; `id` defined (from `from`,
 /// else from the document); refused after defining where `fail`.
-fn toy_data(args: &ToyData, version: &ToyVersion<'_>, _cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+fn toy_data(args: &ToyData, version: &ToyVersion<'_>, _cancel: &dyn Cancel) -> Result<Done, ToolError> {
     use ooxml_tools::datasets::{DefinedFrom, Definition};
     let access = version
         .datasets
@@ -223,7 +223,7 @@ fn toy_data(args: &ToyData, version: &ToyVersion<'_>, _cancel: &dyn Cancel) -> R
     if args.fail == Some(true) {
         return Err(ToolError::refusal(Refusal::Refused, "made to fail", WayOut::one(json!(false))).at("fail"));
     }
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     Ok(done)
 }
 
@@ -279,7 +279,7 @@ pub struct ToyScale {
     pub name: Option<String>,
 }
 
-fn toy_save(args: &ToySave, version: &ToyVersion<'_>, _cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+fn toy_save(args: &ToySave, version: &ToyVersion<'_>, _cancel: &dyn Cancel) -> Result<Done, ToolError> {
     let bytes = if args.format == "outline" {
         b"the outline".to_vec()
     } else {
@@ -289,7 +289,7 @@ fn toy_save(args: &ToySave, version: &ToyVersion<'_>, _cancel: &dyn Cancel) -> R
             .map_err(|e| ToolError::internal(e.to_string(), "toy:save"))?
     };
     let mut done = Done::new(format!("Saved {} for the application", args.name));
-    done.data = Some(json!({"coverage": {"complete": true}}));
+    done.data = Some(json!({"coverage": {"complete": true}}).into());
     done.files.push(ooxml_tools::File {
         name: args.name.clone(),
         format: args.format.clone(),
@@ -298,15 +298,15 @@ fn toy_save(args: &ToySave, version: &ToyVersion<'_>, _cancel: &dyn Cancel) -> R
     Ok(done)
 }
 
-fn toy_describe(_args: &ToyDescribe, version: &ToyVersion<'_>, _cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+fn toy_describe(_args: &ToyDescribe, version: &ToyVersion<'_>, _cancel: &dyn Cancel) -> Result<Done, ToolError> {
     let mut done = Done::new("Described");
-    done.data = Some(json!({"parts": version.package.part_names().len(), "controls": [], "after": true}));
+    done.data = Some(json!({"parts": version.package.part_names().len(), "controls": [], "after": true}).into());
     Ok(done)
 }
 
-fn toy_check(args: &ToyCheck, _version: &ToyVersion<'_>, _cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+fn toy_check(args: &ToyCheck, _version: &ToyVersion<'_>, _cancel: &dyn Cancel) -> Result<Done, ToolError> {
     let mut done = Done::new("Checked");
-    done.data = Some(json!({"ok": true, "include": args.include, "timing": {"total": 0.0}}));
+    done.data = Some(json!({"ok": true, "include": args.include, "timing": {"total": 0.0}}).into());
     Ok(done)
 }
 
@@ -332,7 +332,7 @@ fn part(target: &str) -> String {
     format!("toy/{target}.xml")
 }
 
-fn toy_read(args: &ToyRead, version: &ToyVersion<'_>, _cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+fn toy_read(args: &ToyRead, version: &ToyVersion<'_>, _cancel: &dyn Cancel) -> Result<Done, ToolError> {
     let Some(bytes) = version.package.read(&part(&args.target)).ok().flatten() else {
         return Err(ToolError::refusal(
             Refusal::NotFound,
@@ -342,11 +342,11 @@ fn toy_read(args: &ToyRead, version: &ToyVersion<'_>, _cancel: &dyn Cancel) -> R
         .at("target"));
     };
     let mut done = Done::new(format!("Read {}", args.target));
-    done.data = Some(Value::from(String::from_utf8_lossy(&bytes).into_owned()));
+    done.data = Some(Value::from(String::from_utf8_lossy(&bytes).into_owned()).into());
     Ok(done)
 }
 
-fn toy_set(args: &ToySet, editing: &ToyEditing<'_>) -> ToolResult<Value> {
+fn toy_set(args: &ToySet, editing: &ToyEditing<'_>) -> ToolResult {
     if args.text.is_empty() {
         let way_out = WayOut::names(["text"]).unwrap_or_else(|| WayOut::one(Value::from("text")));
         return ToolResult::failed(ToolError::refusal(Refusal::InvalidArguments, "text is empty", way_out).at("text"));
@@ -362,7 +362,7 @@ fn toy_set(args: &ToySet, editing: &ToyEditing<'_>) -> ToolResult<Value> {
     ToolResult::done(done)
 }
 
-fn toy_notes(args: &ToyNotes, editing: &ToyEditing<'_>) -> ToolResult<Value> {
+fn toy_notes(args: &ToyNotes, editing: &ToyEditing<'_>) -> ToolResult {
     match args.action {
         NotesAction::List => ToolResult::done(Done::new("0 notes")),
         NotesAction::Add | NotesAction::Delete => {
@@ -590,7 +590,7 @@ struct ToyCall<'a> {
 }
 
 impl FormatCall for ToyCall<'_> {
-    fn run(&self, tool: &str, _arguments: &Map<String, Value>, run: &dyn Any) -> ToolResult<Value> {
+    fn run(&self, tool: &str, _arguments: &Map<String, Value>, run: &dyn Any) -> ToolResult {
         let Some(run) = run.downcast_ref::<Run<Toy>>() else {
             return ToolResult::failed(ToolError::internal(format!("{tool} is no toy tool"), "toy"));
         };
@@ -669,7 +669,7 @@ impl FormatDoc for ToyDoc {
         FormatDoc::save(&self.0, at, checked)
     }
 
-    fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult<Value> {
+    fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult {
         let call = ToyCall { doc: self, run };
         let mut effects = ooxml_tools::OpEffects::default();
         let mut env = CallEnv {
@@ -1090,7 +1090,7 @@ impl FormatDoc for WaitingBook {
         self.0.save(at, checked)
     }
 
-    fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult<Value> {
+    fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult {
         self.0.run(tool, run)
     }
 

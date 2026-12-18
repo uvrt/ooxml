@@ -80,7 +80,7 @@ fn args(target: &str) -> XlsxRead {
     }
 }
 
-fn read(book: &Arc<Workbook>, given: &XlsxRead, arguments: Value) -> Result<Done<Value>, ToolError> {
+fn read(book: &Arc<Workbook>, given: &XlsxRead, arguments: Value) -> Result<Done, ToolError> {
     let regions = Regions::of(book).unwrap();
     let sources = SourceCache::default();
     let settings = ReadSettings::default();
@@ -111,7 +111,7 @@ fn read(book: &Arc<Workbook>, given: &XlsxRead, arguments: Value) -> Result<Done
 fn a_range_is_clipped_to_the_used_range_and_typed() {
     let book = log(3, 4);
     let done = read(&book, &args("Log!A1:Z9"), json!({"doc": "d1", "target": "Log!A1:Z9"})).unwrap();
-    let data = done.data.unwrap();
+    let data = done.data.unwrap().into_value();
     assert_eq!(data["range"], "Log!A1:C4");
     assert_eq!(data["requested"], "Log!A1:Z9");
     assert_eq!(data["held_by"], Value::Null);
@@ -127,7 +127,7 @@ fn a_page_says_what_it_left_out_and_the_cursor_reads_on() {
     let mut given = args("Log!A:C");
     given.limit = Some(2);
     let first = read(&book, &given, json!({"doc": "d1", "target": "Log!A:C", "limit": 2})).unwrap();
-    assert_eq!(first.data.as_ref().unwrap()["cut"], json!({"rows": 4}));
+    assert_eq!(first.data.as_ref().unwrap().to_value()["cut"], json!({"rows": 4}));
     let cursor = first.next_cursor.clone().unwrap();
     assert_eq!(first.summary, "Log!A:C: rows 1-2 of 6; more with next_cursor");
     given.cursor = Some(cursor.clone());
@@ -137,7 +137,7 @@ fn a_page_says_what_it_left_out_and_the_cursor_reads_on() {
         json!({"doc": "d1", "target": "Log!A:C", "limit": 2, "cursor": cursor}),
     )
     .unwrap();
-    assert_eq!(second.data.unwrap()["rows"][0][0]["a"], "Log!A3");
+    assert_eq!(second.data.unwrap().into_value()["rows"][0][0]["a"], "Log!A3");
 }
 
 #[test]
@@ -166,7 +166,7 @@ fn long_texts_are_cut_and_counted_with_the_call_that_gives_them() {
     // Rule 4: nothing is cut silently.
     let book = log(3, 3000);
     let done = read(&book, &args("Log!C2:C4"), json!({"doc": "d1", "target": "Log!C2:C4"})).unwrap();
-    let data = done.data.unwrap();
+    let data = done.data.unwrap().into_value();
     assert_eq!(data["rows"][0][0]["length"], 3000);
     assert_eq!(data["rows"][0][0]["v"].as_str().unwrap().len(), 2000);
     let cut = &data["cut"]["text"];
@@ -186,7 +186,7 @@ fn a_detected_region_reads_its_data_rows_and_the_columns_asked_for() {
         json!({"doc": "d1", "target": "t:Log!A1", "columns": ["Count", "Ref"]}),
     )
     .unwrap();
-    let data = done.data.unwrap();
+    let data = done.data.unwrap().into_value();
     assert_eq!(data["columns"], json!(["Count", "Ref"]));
     assert_eq!(data["range"], "Log!A2:C4");
     assert_eq!(
@@ -224,7 +224,10 @@ fn key_naming_a_column_without_a_row_by_key_is_read_as_a_column_to_read_with_a_n
     .unwrap();
     assert_eq!(done.warnings.len(), 1);
     assert!(done.warnings[0].starts_with("key read as a column to read"));
-    assert_eq!(done.data.unwrap()["columns"], json!(["Ref", "Count", "Note"]));
+    assert_eq!(
+        done.data.unwrap().into_value()["columns"],
+        json!(["Ref", "Count", "Note"])
+    );
 }
 
 #[test]
@@ -252,7 +255,7 @@ fn a_row_key_given_as_key_is_read_as_the_row_it_names() {
     given.key = Some("E-2".into());
     let done = read(&book, &given, json!({"doc": "d1", "target": "t:Log!A1", "key": "E-2"})).unwrap();
     assert!(done.warnings[0].starts_with("key read as the key of the row to read"));
-    let data = done.data.unwrap();
+    let data = done.data.unwrap().into_value();
     assert_eq!(data["rows"][0][0]["a"], "Log!A3");
     assert!(!done.summary.contains("E-2"));
 }
@@ -272,7 +275,7 @@ fn pages(book: &Arc<Workbook>, target: &str, max_chars: i64, formulas: bool) -> 
             arguments["cursor"] = json!(cursor);
         }
         let done = read(book, &given, arguments).unwrap();
-        out.push(done.data.unwrap());
+        out.push(done.data.unwrap().into_value());
         match done.next_cursor {
             Some(cursor) => given.cursor = Some(cursor),
             None => return out,
@@ -381,7 +384,7 @@ fn one_cell_longer_than_a_page_reads_whole_in_parts_by_its_cursor() {
                 arguments["cursor"] = json!(cursor);
             }
             let done = read(&book, &given, arguments).unwrap();
-            let data = done.data.unwrap();
+            let data = done.data.unwrap().into_value();
             let cell = &data["rows"][0][0];
             if cell["a"] == "Sheet1!A1" {
                 assert_eq!(cell["length"], 32_403);
@@ -406,7 +409,7 @@ fn the_hint_for_cut_texts_gives_them_whole() {
     // longer than a page in parts; before round 61 it gave the same prefix again.
     let book = log(2, 30_000);
     let done = read(&book, &args("Log!C2:C3"), json!({"doc": "d1", "target": "Log!C2:C3"})).unwrap();
-    let call = done.data.unwrap()["cut"]["text"]["call"].clone();
+    let call = done.data.unwrap().into_value()["cut"]["text"]["call"].clone();
     assert_eq!(call, json!({"doc": "d1", "target": "Log!C2:C3", "text_chars": 30_000}));
     let mut given = args("Log!C2:C3");
     given.text_chars = Some(30_000);
@@ -417,7 +420,7 @@ fn the_hint_for_cut_texts_gives_them_whole() {
             arguments["cursor"] = json!(cursor);
         }
         let done = read(&book, &given, arguments).unwrap();
-        let data = done.data.unwrap();
+        let data = done.data.unwrap().into_value();
         let cells = data["rows"]
             .as_array()
             .unwrap()

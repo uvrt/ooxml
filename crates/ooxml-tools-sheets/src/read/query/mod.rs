@@ -289,7 +289,7 @@ fn sorts(items: &[Map<String, Value>]) -> Vec<SortBy<'_>> {
 /// # Errors
 /// An address that is not a whole table or region; a filter or sort key refused; a cursor of
 /// another query; a dataset, not supported yet.
-pub(crate) fn xlsx_query(args: &XlsxQuery, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub(crate) fn xlsx_query(args: &XlsxQuery, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
     if args.table.starts_with(DATASET_PREFIX) {
         let access = call.datasets.ok_or_else(|| no_datasets(call.tool))?;
         return query_dataset(args, call.asked(), access);
@@ -346,7 +346,7 @@ pub(crate) fn xlsx_query(args: &XlsxQuery, call: &BookCall<'_>, _: &dyn Cancel) 
     if found.rows.is_empty() {
         warnings.extend(loosely(&rows, &where_));
         let mut done = Done::new(summary(&query.label, 1, 0, 0, query.count, false));
-        done.data = Some(Value::Object(data));
+        done.data = Some(Value::Object(data).into());
         done.total = Some(0);
         done.warnings = warnings;
         return Ok(done);
@@ -458,7 +458,7 @@ fn paged(
     values: &PageValues<'_>,
     (query, found): (&Query, &Matches),
     (mut data, names_cut, mut warnings): (Map<String, Value>, usize, Vec<String>),
-) -> Result<Done<Value>, ToolError> {
+) -> Result<Done, ToolError> {
     let (total, at, chars) = (found.rows.len(), query.at, call.limits.result_chars);
     let wanted = |n: Option<i64>| n.and_then(|n| usize::try_from(n).ok()).filter(|n| *n > 0);
     let rows_limit = wanted(args.limit).unwrap_or(call.limits.list_items).min(READ_ROWS);
@@ -514,7 +514,7 @@ fn paged(
         query.count,
         next_cursor.is_some(),
     ));
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     done.total = Some(u64::try_from(total).unwrap_or(u64::MAX));
     done.next_cursor = next_cursor;
     done.warnings = warnings;

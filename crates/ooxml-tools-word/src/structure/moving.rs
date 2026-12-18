@@ -9,7 +9,7 @@ use crate::review::Editing;
 use ooxml_store::Txn;
 use ooxml_tools::{Refusal, ToolArgs, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_word_edit::{last_block_in, section_in, MoveBlocks, Moving, WordDoc};
-use serde_json::{json, Value};
+use serde_json::json;
 
 /// `word_move`'s arguments.
 #[derive(ToolArgs, Debug, Clone, PartialEq, Eq)]
@@ -90,7 +90,7 @@ fn place(
 /// `word_move` (docx-agent's `word_move`): a heading's section, or a span of blocks, moved
 /// beside a block -- one command.
 #[must_use]
-pub fn word_move(args: &WordMove, editing: &Editing<'_>) -> ToolResult<Value> {
+pub fn word_move(args: &WordMove, editing: &Editing<'_>) -> ToolResult {
     if let Err(error) = crate::review::stopped(editing.cancel) {
         return ToolResult::failed(error);
     }
@@ -132,7 +132,7 @@ pub(crate) fn move_plan<'a>(
     }
 }
 
-fn run(args: &WordMove, editing: &Editing<'_>, way: &TryCall) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &WordMove, editing: &Editing<'_>, way: &TryCall) -> Result<ToolResult, ToolError> {
     Ok(match run_planned(editing, move_plan(args, editing, way))? {
         Ok(done) => {
             let (out, ids) = done.out;

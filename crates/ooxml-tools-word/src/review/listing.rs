@@ -55,7 +55,7 @@ fn paragraphs_within(docx: &Docx, within: &str, args: &WordChanges) -> Result<BT
 }
 
 /// `list`, of the version `reading` reads.
-pub(crate) fn list(args: &WordChanges, reading: &Reading<'_>) -> Result<Done<Value>, ToolError> {
+pub(crate) fn list(args: &WordChanges, reading: &Reading<'_>) -> Result<Done, ToolError> {
     let docx = reading
         .doc
         .docx()
@@ -123,7 +123,7 @@ pub(crate) fn list(args: &WordChanges, reading: &Reading<'_>) -> Result<Done<Val
     )?;
     let noun = if records_wanted { "record" } else { "change" };
     let mut done = Done::new(format!("{total} {noun}(s)"));
-    done.data = Some(Value::Array(shown));
+    done.data = Some(Value::Array(shown).into());
     done.next_cursor = next;
     done.total = Some(total as u64);
     Ok(done)

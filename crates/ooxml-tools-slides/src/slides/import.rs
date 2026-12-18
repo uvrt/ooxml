@@ -35,7 +35,7 @@ pub(super) fn import(
     layout: Option<&str>,
     notes: Option<&str>,
     ref_: Option<&str>,
-) -> Result<Done<Value>, ToolError> {
+) -> Result<Done, ToolError> {
     let (bring, source_doc, source) = source_of(call, source_doc, layout)?;
     let entry = crate::place::slide_at(source, slide, "slide")?.clone();
     let deck = call.deck;
@@ -67,7 +67,7 @@ pub(super) fn import(
         .collect();
     let before = source.slide_theme(&entry).map_err(|e| internal(&e))?;
     let before = json!({"colours": before.colours, "fonts": [before.fonts.0, before.fonts.1]});
-    done.data = Some(Value::Object(reply(out, address, &name, &master, &before)));
+    done.data = Some(Value::Object(reply(out, address, &name, &master, &before)).into());
     Ok(done)
 }
 

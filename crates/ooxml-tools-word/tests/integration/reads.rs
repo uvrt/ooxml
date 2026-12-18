@@ -79,7 +79,7 @@ fn inspect(target: &str, layout: Option<bool>) -> Result<Value, Value> {
         layout,
     };
     word_inspect(&args, &version, &Never)
-        .map(|d| d.data.unwrap())
+        .map(|d| d.data.unwrap().into_value())
         .map_err(|e| e.to_json())
 }
 

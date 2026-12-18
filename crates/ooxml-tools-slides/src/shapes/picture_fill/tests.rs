@@ -62,11 +62,7 @@ fn raster() -> SlideRaster {
 }
 
 /// The reply of a tool run through `run`, or its refusal, and the parts it wrote.
-fn edit<A: ToolArgs>(
-    tool: &str,
-    arguments: Value,
-    run: impl Fn(&A, &DeckCall<'_>) -> ToolResult<Value>,
-) -> (Value, Parts) {
+fn edit<A: ToolArgs>(tool: &str, arguments: Value, run: impl Fn(&A, &DeckCall<'_>) -> ToolResult) -> (Value, Parts) {
     let package = package();
     let deck = Deck::read(package.clone()).unwrap();
     let recorder = Recorder::new(package);
@@ -258,7 +254,7 @@ fn geometry(fonts: bool) -> Vec<Value> {
     };
     let (args, _) = ReadSlides::accept(arguments, Some("pptx")).unwrap();
     let done = crate::read::read_slides::read_slides(&args, &call, &Never).unwrap();
-    done.data.unwrap().as_array().unwrap().clone()
+    done.data.unwrap().into_value().as_array().unwrap().clone()
 }
 
 fn entry<'e>(entries: &'e [Value], id: &str) -> &'e Value {

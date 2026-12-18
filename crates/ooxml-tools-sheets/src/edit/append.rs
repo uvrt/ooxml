@@ -50,7 +50,7 @@ pub(super) fn append(
     (rows, headers): (Vec<Vec<Option<Given>>>, &[String]),
     mut notes: Vec<String>,
     by_block: bool,
-) -> Result<ToolResult<Value>, ToolError> {
+) -> Result<ToolResult, ToolError> {
     if !headers.is_empty() {
         notes.push("headers ignored: the table's columns name its cells".to_owned());
     }
@@ -92,7 +92,7 @@ pub(super) fn append(
     // the table grows whatever its cells: the workbook changed (0.1's `changed`)
     done.changed.push(call.doc.to_owned());
     done.warnings = notes;
-    done.data = Some(edited.out);
+    done.data = Some(edited.out.into());
     Ok(ToolResult::done(done))
 }
 

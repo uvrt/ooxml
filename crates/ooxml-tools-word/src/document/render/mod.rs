@@ -60,7 +60,7 @@ fn not_supported(why: &str, doc: &str) -> ToolError {
 /// `limit`, `not_found`, `invalid_arguments` with their way out (the pages there are, the
 /// pages a range is on, the bounds); `refused` for a document the engine does not lay out
 /// yet; `timeout` past the call's layout limit.
-pub fn render(args: &Render, version: &Version<'_>, cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub fn render(args: &Render, version: &Version<'_>, cancel: &dyn Cancel) -> Result<Done, ToolError> {
     let Some(owned) = version.owned else {
         return Err(not_supported(RENDER_NOT_OWNED, &args.doc));
     };
@@ -120,7 +120,7 @@ pub fn render(args: &Render, version: &Version<'_>, cancel: &dyn Cancel) -> Resu
         Some(sheet) => sheet::render_sheet(&call, pages, args.width, sheet, &mut warnings)?,
         None => render_pages(&call, pages, args.width, &mut warnings)?,
     };
-    if let (Some(scoped), Some(Value::Object(data))) = (scoped, done.data.as_mut()) {
+    if let (Some(scoped), Some(Value::Object(data))) = (scoped, done.data.as_mut().map(ooxml_tools::Data::json_mut)) {
         data.insert("range".into(), scoped);
     }
     done.warnings.extend(warnings);
@@ -354,7 +354,7 @@ fn render_pages(
     pages: Option<Vec<i64>>,
     width: Option<i64>,
     warnings: &mut Vec<String>,
-) -> Result<Done<Value>, ToolError> {
+) -> Result<Done, ToolError> {
     let mut pages = pages.unwrap_or_else(|| vec![1]);
     let mut seen = std::collections::HashSet::new();
     pages.retain(|p| seen.insert(*p));
@@ -397,7 +397,7 @@ fn render_pages(
             bytes: d.png.to_vec(),
         })
         .collect();
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     Ok(done)
 }
 

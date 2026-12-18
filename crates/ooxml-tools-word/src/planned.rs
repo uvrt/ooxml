@@ -255,7 +255,7 @@ pub(crate) mod held {
         /// The conflicts the race counted.
         pub(crate) conflicts: u64,
         /// The serial call's reply.
-        pub(crate) reply: ToolResult<Value>,
+        pub(crate) reply: ToolResult,
     }
 
     /// On two editors `open` makes alike: the call's plan raced against `between` (each made
@@ -264,7 +264,7 @@ pub(crate) mod held {
         open: impl Fn() -> Editor,
         between: impl Fn(&Editor) -> B,
         race: impl Fn(&Editor, &B) -> (Option<ToolError>, u64),
-        call: impl Fn(&Editing<'_>) -> ToolResult<Value>,
+        call: impl Fn(&Editing<'_>) -> ToolResult,
     ) -> Compared
     where
         B: Command<WordDoc, Error = EditError>,

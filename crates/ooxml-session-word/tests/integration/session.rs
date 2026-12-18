@@ -484,11 +484,11 @@ fn others_seen(
     args: &ooxml_tools_word::WordCompareBlocks,
     version: &ooxml_tools_word::Version<'_>,
     _: &dyn Cancel,
-) -> Result<ooxml_tools::Done<Value>, ooxml_tools::ToolError> {
+) -> Result<ooxml_tools::Done, ooxml_tools::ToolError> {
     let id = args.reference.doc.clone().unwrap_or_default();
     let seen = version.others.get(&id).map(|v| (v.name, v.number));
     let mut done = ooxml_tools::Done::new("seen");
-    done.data = Some(json!({"other": seen}));
+    done.data = Some(json!({"other": seen}).into());
     Ok(done)
 }
 

@@ -133,7 +133,7 @@ fn step_with(
         ..DeckCall::bare(&deck, tool, &given)
     };
     // the warnings accepting the arguments gave come first, as the host gives them
-    let result: Result<(ToolResult<Value>, Vec<String>), ToolError> = match tool {
+    let result: Result<(ToolResult, Vec<String>), ToolError> = match tool {
         "ppt_add_slide" => AddSlide::accept(arguments.clone(), Some("pptx")).map(|(a, w)| (add_slide(&a, &call), w)),
         "ppt_draft_slides" => {
             DraftSlides::accept(arguments.clone(), Some("pptx")).map(|(a, w)| (super::draft_slides(&a, &call), w))

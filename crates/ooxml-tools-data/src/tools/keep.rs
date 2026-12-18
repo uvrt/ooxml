@@ -104,7 +104,7 @@ impl Keep<'_> {
     /// As [`Keep::rows`]; the query again.
     pub(super) fn selection(
         &self,
-        done: &mut Done<Value>,
+        done: &mut Done,
         (opened, table): (&Opened, &str),
         query: &Query,
         (found, limit): (Selection, Option<i64>),
@@ -125,12 +125,7 @@ impl Keep<'_> {
     }
 
     /// The rows of `found` kept: each value's source its record.
-    fn records(
-        &self,
-        done: &mut Done<Value>,
-        (opened, table): (&Opened, &str),
-        found: &Selection,
-    ) -> Result<(), ToolError> {
+    fn records(&self, done: &mut Done, (opened, table): (&Opened, &str), found: &Selection) -> Result<(), ToolError> {
         let names: Vec<String> = found.columns.iter().map(|c| c.name.clone()).collect();
         let rows = found.cells.iter().map(|r| r.iter().map(value).collect()).collect();
         let sources = found
@@ -155,7 +150,7 @@ impl Keep<'_> {
     /// As [`Keep::rows`]; the grouping again.
     pub(super) fn grouping(
         &self,
-        done: &mut Done<Value>,
+        done: &mut Done,
         (opened, table): (&Opened, &str),
         grouping: &Grouping,
         (found, limit): (&Groups, Option<i64>),
@@ -186,7 +181,7 @@ impl Keep<'_> {
     /// source the filter selecting the group's records, with their count.
     fn groups(
         &self,
-        done: &mut Done<Value>,
+        done: &mut Done,
         (opened, table): (&Opened, &str),
         found: &Groups,
         (filter, counts): (&[Condition], &[u64]),
@@ -226,7 +221,7 @@ impl Keep<'_> {
     /// selecting its records.
     pub(super) fn distinct(
         &self,
-        done: &mut Done<Value>,
+        done: &mut Done,
         (opened, table): (&Opened, &str),
         found: &Distinct,
         filter: &[Condition],
@@ -256,7 +251,7 @@ impl Keep<'_> {
     /// column's at its right one (none where a left join found no match).
     pub(super) fn joined(
         &self,
-        done: &mut Done<Value>,
+        done: &mut Done,
         (left, ltable): (&Opened, &str),
         (right, rtable): (&Opened, &str),
         found: &Joined,
@@ -292,7 +287,7 @@ impl Keep<'_> {
     /// The dataset cannot be kept.
     pub(super) fn joined_groups(
         &self,
-        done: &mut Done<Value>,
+        done: &mut Done,
         (left, ltable): (&Opened, &str),
         (right, rtable): (&Opened, &str),
         (found, join): (&JoinedGroups, &Join),
@@ -372,7 +367,7 @@ impl Keep<'_> {
     #[allow(clippy::type_complexity)]
     fn define(
         &self,
-        done: &mut Done<Value>,
+        done: &mut Done,
         (names, rows, sources, types, keys): (
             Vec<String>,
             Vec<Vec<Cell>>,
@@ -399,7 +394,7 @@ impl Keep<'_> {
         };
         let address = self.access.define(definition, "id")?;
         done.summary.push_str(&format!("; kept as {address} ({count} rows)"));
-        if let Some(Value::Object(data)) = &mut done.data {
+        if let Some(Value::Object(data)) = done.data.as_mut().map(ooxml_tools::Data::json_mut) {
             let mut kept = Map::new();
             kept.insert("id".into(), Value::from(address.as_str()));
             kept.insert("rows".into(), Value::from(count));

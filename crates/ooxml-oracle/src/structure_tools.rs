@@ -51,7 +51,7 @@ pub fn case(bytes: &Arc<[u8]>, case: &Value) -> Result<Value, String> {
 /// The tool the session registers as `tool`, run on the document as opened (`None`: no
 /// such tool): a reading tool reads it as `case.docx`, version 1, as a session owning it
 /// hands it over.
-fn registered(tool: &str, arguments: &Value, editing: &Editing<'_>) -> Option<ToolResult<Value>> {
+fn registered(tool: &str, arguments: &Value, editing: &Editing<'_>) -> Option<ToolResult> {
     static REGISTRY: OnceLock<Registry> = OnceLock::new();
     let tool = REGISTRY.get_or_init(ooxml_session_word::registry).named(tool)?;
     let last_check = LastCheck::default();
@@ -94,7 +94,7 @@ struct Outside<'a> {
 }
 
 impl FormatCall for Outside<'_> {
-    fn run(&self, tool: &str, _: &Map<String, Value>, run: &dyn std::any::Any) -> ToolResult<Value> {
+    fn run(&self, tool: &str, _: &Map<String, Value>, run: &dyn std::any::Any) -> ToolResult {
         match run.downcast_ref::<Run<Word>>() {
             Some(Run::Read(read)) => match read(self.version, self.editing.cancel) {
                 Ok(done) => ToolResult::done(done),
@@ -136,7 +136,7 @@ pub(crate) fn opened_version<'a>(editing: &Editing<'a>, last_check: &'a LastChec
 
 /// The ported tools the session does not register yet (each leaves this list when it is
 /// registered).
-fn unregistered(tool: &str, arguments: &Value, editing: &Editing<'_>) -> Option<ToolResult<Value>> {
+fn unregistered(tool: &str, arguments: &Value, editing: &Editing<'_>) -> Option<ToolResult> {
     Some(match tool {
         "word_links" => run(arguments, |args: &WordLinks| word_links(args, editing)),
         "word_notes" => run(arguments, |args: &WordNotes| word_notes(args, editing)),
@@ -214,7 +214,7 @@ fn case_locale(case: &Value) -> Result<Option<ooxml_numfmt::Locale>, String> {
 pub(crate) fn tool_case(
     bytes: &Arc<[u8]>,
     case: &Value,
-    reply: impl FnOnce(&str, &Value, &Editing<'_>) -> Option<ToolResult<Value>>,
+    reply: impl FnOnce(&str, &Value, &Editing<'_>) -> Option<ToolResult>,
 ) -> Result<Value, String> {
     let package = Package::open(Arc::clone(bytes), &Limits::default()).map_err(|e| e.to_string())?;
     let editor = Editor::open(
@@ -431,7 +431,7 @@ pub(crate) fn page_engine(fonts: &Value) -> ooxml_word_pages::PageEngine {
 
 /// The tool's reply to `arguments` taken as its intent rules take them (a refusal of the
 /// arguments is its reply), the notes on what was read as what first among its warnings.
-pub(crate) fn run<A: ToolArgs>(arguments: &Value, handler: impl FnOnce(&A) -> ToolResult<Value>) -> ToolResult<Value> {
+pub(crate) fn run<A: ToolArgs>(arguments: &Value, handler: impl FnOnce(&A) -> ToolResult) -> ToolResult {
     match A::accept(arguments.clone(), Some("docx")) {
         Ok((args, notes)) => {
             let mut reply = handler(&args);

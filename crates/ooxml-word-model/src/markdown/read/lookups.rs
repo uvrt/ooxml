@@ -154,11 +154,16 @@ impl Shared {
     /// What the layout model reads of the table `table` of `part` of `docx`, read once
     /// (`None` where the part has no index).
     pub fn table_facts(&self, docx: &Docx, part: &str, table: &TableId) -> Option<Arc<TableFacts>> {
-        let key = (part.to_owned(), table.path.clone());
+        self.table_facts_at(docx, part, &table.path)
+    }
+
+    /// [`Shared::table_facts`] of the table at `path` of `part`.
+    pub fn table_facts_at(&self, docx: &Docx, part: &str, path: &[u32]) -> Option<Arc<TableFacts>> {
+        let key = (part.to_owned(), Box::<[u32]>::from(path));
         if let Some(found) = self.tables.lock().unwrap_or_else(PoisonError::into_inner).get(&key) {
             return Some(Arc::clone(found));
         }
-        let made = Arc::new(TableFacts::of(docx, part, &table.path)?);
+        let made = Arc::new(TableFacts::of(docx, part, path)?);
         self.tables
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

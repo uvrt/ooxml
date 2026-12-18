@@ -9,7 +9,7 @@ use crate::review::Editing;
 use ooxml_tools::{ArgEnum, ToolArgs, ToolResult};
 use ooxml_word_edit::{LinkToPrevious, SetStoryNumbered, SetStoryText, StoryNumber, UnlinkFromPrevious};
 use ooxml_word_model::docx::sections::{HeaderFooter, HeaderOrFooter, StoryKind};
-use serde_json::{json, Value};
+use serde_json::json;
 
 /// Which story.
 #[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,7 +104,7 @@ impl StoryType {
 /// `word_headers_footers` (docx-agent's `word_headers_footers`): a section's header or
 /// footer set, removed, linked to the previous section's or unlinked -- one command.
 #[must_use]
-pub fn word_headers_footers(args: &WordHeadersFooters, editing: &Editing<'_>) -> ToolResult<Value> {
+pub fn word_headers_footers(args: &WordHeadersFooters, editing: &Editing<'_>) -> ToolResult {
     if let Err(error) = crate::review::stopped(editing.cancel) {
         return ToolResult::failed(error);
     }
@@ -140,7 +140,7 @@ struct Story {
     way: ooxml_tools::TryCall,
 }
 
-fn link(args: &WordHeadersFooters, editing: &Editing<'_>, story: &Story) -> ToolResult<Value> {
+fn link(args: &WordHeadersFooters, editing: &Editing<'_>, story: &Story) -> ToolResult {
     let Story {
         section,
         which,
@@ -173,7 +173,7 @@ fn link(args: &WordHeadersFooters, editing: &Editing<'_>, story: &Story) -> Tool
     }
 }
 
-fn unlink(editing: &Editing<'_>, story: &Story) -> ToolResult<Value> {
+fn unlink(editing: &Editing<'_>, story: &Story) -> ToolResult {
     let Story {
         section,
         which,
@@ -209,7 +209,7 @@ fn unlink(editing: &Editing<'_>, story: &Story) -> ToolResult<Value> {
     }
 }
 
-fn set(args: &WordHeadersFooters, editing: &Editing<'_>, story: &Story) -> ToolResult<Value> {
+fn set(args: &WordHeadersFooters, editing: &Editing<'_>, story: &Story) -> ToolResult {
     let Story {
         section,
         which,

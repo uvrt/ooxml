@@ -3,23 +3,34 @@
 //! drawn text colour, a block-level content control with its blocks; and what the blocks
 //! reference, gathered for the rest of the reply (notes, comments, revisions, styles).
 //!
+//! The blocks are written as JSON text straight from the records ([`Out`]), with no JSON
+//! value tree between (round 70 B2); what one call meets again (a paragraph's effective
+//! formatting for the same resolved properties, a run's character style by name) is worked
+//! out once for the call and dropped with it.
+//!
 //! Must not: read records itself (the Markdown reader makes them), or lay out.
 
+use super::out::Out;
 use ooxml_word_layout::paint::white_on;
 use ooxml_word_model::docx::cells::{key_at, TableFacts};
 use ooxml_word_model::docx::formatting::{Cell, EffectiveParagraph, EffectiveRun};
 use ooxml_word_model::docx::Docx;
 use ooxml_word_model::ids::{BlockKey, W};
 use ooxml_word_model::markdown::read::{
-    CellRecord, Kind, ParagraphRecord, Placed, Reader, Record, RunRecord, TableRecord,
+    CellRecord, DrawingRecord, Kind, ParagraphRecord, Placed, Reader, Record, RunRecord, TableRecord,
 };
 use ooxml_word_model::resolve::ResolvedTable;
 use ooxml_word_model::value::{Props, Value as PropValue};
 use ooxml_xml::{Children, Element, Node};
-use serde_json::{json, Map, Value};
+use serde::Serialize;
+use serde_json::Number;
 use std::cell::OnceCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
+
+/// The most effective formattings one call keeps written (a document has a few dozen
+/// distinct ones; past this, each is written anew).
+const EFFECTIVE_KEPT: usize = 4096;
 
 /// What the blocks written reference, for the rest of the reply.
 pub(super) struct Writer<'d> {
@@ -37,11 +48,42 @@ pub(super) struct Writer<'d> {
     /// With `layout`: each block to place (its id, then the ids it joins), in the order
     /// their places were kept (`None`: blocks are not placed).
     pub(super) placing: Option<Vec<Vec<String>>>,
+    /// The JSON written.
+    pub(super) out: Out,
+    /// A paragraph's `effective` as written, by the resolved properties it shows (its runs'
+    /// baseline, its own), each kept with them so that the key stays theirs.
+    effective: HashMap<(usize, usize), WrittenEffective>,
+    /// The ids of the styles named so, by a run's character style name.
+    style_ids: HashMap<String, Vec<String>>,
+    /// The paragraphs' default style's id, looked up once.
+    default_style: OnceCell<Option<String>>,
 }
 
-/// Python's `bool`-as-JSON of an optional string.
-fn opt(value: Option<&str>) -> Value {
-    value.map_or(Value::Null, Value::from)
+/// The table style blocks of a cell are read in, and whether the reader read them in it:
+/// then a paragraph's cell is the one its record keeps, not looked up again.
+#[derive(Clone, Copy)]
+pub(super) struct InCell<'s> {
+    pub(super) style: &'s str,
+    pub(super) as_read: bool,
+}
+
+impl InCell<'_> {
+    /// Where `record` (whose last element is `last`) stands in its table.
+    fn of(self, reader: &Reader<'_>, record: &ParagraphRecord, last: &Placed) -> Option<Cell> {
+        match &record.cell {
+            Some(kept) if self.as_read => Some(kept.clone()),
+            _ => reader.cell_of(&record.part, last, self.style),
+        }
+    }
+}
+
+/// A paragraph's `effective` as written, with the resolved properties it shows (its runs'
+/// baseline's, its own), which its key points at.
+type WrittenEffective = (Arc<Props>, Arc<Props>, Box<[u8]>);
+
+/// A float as `serde_json` writes `Number::from_f64` (null for NaN).
+fn float(value: f64) -> Option<Number> {
+    Number::from_f64(value)
 }
 
 /// The construct's name.
@@ -57,26 +99,30 @@ fn construct(kind: Kind) -> &'static str {
     }
 }
 
-/// A float as Python writes it in JSON (`11.0`).
-fn float(value: f64) -> Value {
-    serde_json::Number::from_f64(value).map_or(Value::Null, Value::Number)
+/// A run's field that shows where it differs from the baseline's.
+#[derive(Serialize, PartialEq)]
+#[serde(untagged)]
+enum Field<'a> {
+    Bool(bool),
+    Text(Option<&'a str>),
+    Number(Option<Number>),
 }
 
 /// The fields of `effective` that a run shows where they differ from the baseline.
-fn run_fields(run: &EffectiveRun) -> [(&'static str, Value); 12] {
+fn run_fields(run: &EffectiveRun) -> [(&'static str, Field<'_>); 12] {
     [
-        ("b", Value::Bool(run.bold)),
-        ("i", Value::Bool(run.italic)),
-        ("u", opt(run.underline.as_deref())),
-        ("strike", Value::Bool(run.strike)),
-        ("dstrike", Value::Bool(run.double_strike)),
-        ("caps", Value::Bool(run.caps)),
-        ("small_caps", Value::Bool(run.small_caps)),
-        ("sz", float(run.size)),
-        ("font", opt(run.font.as_deref())),
-        ("color", Value::from(run.color.as_str())),
-        ("highlight", opt(run.highlight.as_deref())),
-        ("valign", opt(run.vertical_align.as_deref())),
+        ("b", Field::Bool(run.bold)),
+        ("i", Field::Bool(run.italic)),
+        ("u", Field::Text(run.underline.as_deref())),
+        ("strike", Field::Bool(run.strike)),
+        ("dstrike", Field::Bool(run.double_strike)),
+        ("caps", Field::Bool(run.caps)),
+        ("small_caps", Field::Bool(run.small_caps)),
+        ("sz", Field::Number(float(run.size))),
+        ("font", Field::Text(run.font.as_deref())),
+        ("color", Field::Text(Some(run.color.as_str()))),
+        ("highlight", Field::Text(run.highlight.as_deref())),
+        ("valign", Field::Text(run.vertical_align.as_deref())),
     ]
 }
 
@@ -90,129 +136,108 @@ impl<'d> Writer<'d> {
             used_styles: BTreeSet::new(),
             tables: Vec::new(),
             placing: None,
+            out: Out::default(),
+            effective: HashMap::new(),
+            style_ids: HashMap::new(),
+            default_style: OnceCell::new(),
         }
     }
 
-    /// Keep the place of `out`'s placements (the next key), to be filled once every block
-    /// is written and the layout asked at once (`state._Writer._place`).
-    fn place(&mut self, out: &mut Map<String, Value>, id: &str, joins: &[String]) {
+    /// Keep the place of the block's placements (its last key), to be filled once every
+    /// block is written and the layout asked at once (`state._Writer._place`).
+    fn place(&mut self, id: &str, joins: &[String]) {
         if let Some(asked) = &mut self.placing {
-            out.insert("placements".into(), crate::placements::pending(asked.len()));
+            self.out.pending(asked.len());
             asked.push(std::iter::once(id.to_owned()).chain(joins.iter().cloned()).collect());
         }
     }
 
-    /// The blocks of `records`; `cell` the table style of the cell they are in.
-    pub(super) fn blocks(&mut self, reader: &mut Reader<'_>, records: &[Record], cell: Option<&str>) -> Vec<Value> {
-        let mut stack: Vec<Vec<Value>> = vec![Vec::new()];
-        let mut controls: Vec<Map<String, Value>> = Vec::new();
+    /// The blocks of `records`, an array; `cell` the table style of the cell they are in.
+    pub(super) fn blocks(&mut self, reader: &mut Reader<'_>, records: &[Record], cell: Option<InCell<'_>>) {
+        self.out.open(b'[');
+        self.items(reader, records, cell);
+        self.out.close(b']');
+    }
+
+    /// The blocks of `records`, as items of the array open.
+    pub(super) fn items(&mut self, reader: &mut Reader<'_>, records: &[Record], cell: Option<InCell<'_>>) {
+        // the controls open, each written up to its blocks
+        let mut open = 0usize;
         for record in records {
             match record {
                 Record::Marker(m) if m.begin => {
-                    let mut control = Map::new();
-                    control.insert("type".into(), Value::from("content_control"));
-                    control.insert("id".into(), Value::from(m.id.as_str()));
-                    control.insert("kind".into(), Value::from(m.kind));
-                    control.insert("tag".into(), opt(m.tag.as_deref()));
-                    control.insert("alias".into(), opt(m.alias.as_deref()));
+                    let out = &mut self.out;
+                    out.item();
+                    out.open(b'{');
+                    out.field("type", "content_control");
+                    out.field("id", &m.id);
+                    out.field("kind", m.kind);
+                    out.field("tag", &m.tag);
+                    out.field("alias", &m.alias);
                     if !m.joins.is_empty() {
-                        control.insert("joins".into(), json!(m.joins));
+                        out.field("joins", &m.joins);
                     }
-                    controls.push(control);
-                    stack.push(Vec::new());
+                    out.key("blocks");
+                    out.open(b'[');
+                    open += 1;
                 }
                 Record::Marker(_) => {
-                    if stack.len() > 1 {
-                        let inner = stack.pop().unwrap_or_default();
-                        if let Some(mut control) = controls.pop() {
-                            control.insert("blocks".into(), Value::Array(inner));
-                            if let Some(top) = stack.last_mut() {
-                                top.push(Value::Object(control));
-                            }
-                        }
+                    if open > 0 {
+                        self.out.close(b']');
+                        self.out.close(b'}');
+                        open -= 1;
                     }
                 }
                 Record::Paragraph(p) => {
-                    let out = self.paragraph(reader, p, cell);
-                    if let Some(top) = stack.last_mut() {
-                        top.push(out);
-                    }
+                    self.out.item();
+                    self.paragraph(reader, p, cell);
                 }
                 Record::Table(t) => {
-                    let out = self.table(reader, t);
-                    if let Some(top) = stack.last_mut() {
-                        top.push(out);
-                    }
+                    self.out.item();
+                    self.table(reader, t);
                 }
             }
         }
         // A control left open (its end out of the records) is written with what it holds.
-        while stack.len() > 1 {
-            let inner = stack.pop().unwrap_or_default();
-            if let Some(mut control) = controls.pop() {
-                control.insert("blocks".into(), Value::Array(inner));
-                if let Some(top) = stack.last_mut() {
-                    top.push(Value::Object(control));
-                }
-            }
+        for _ in 0..open {
+            self.out.close(b']');
+            self.out.close(b'}');
         }
-        stack.pop().unwrap_or_default()
     }
 
-    fn paragraph(&mut self, reader: &mut Reader<'_>, record: &ParagraphRecord, cell: Option<&str>) -> Value {
+    fn paragraph(&mut self, reader: &mut Reader<'_>, record: &ParagraphRecord, cell: Option<InCell<'_>>) {
         self.paragraph_ids.insert(record.id.clone());
         self.paragraph_ids.extend(record.joins.iter().cloned());
-        let default = self
-            .docx
-            .default_style("paragraph")
-            .map(|s| ooxml_word_model::docx::style_id(s).to_owned());
-        if let Some(style) = record.style_id.clone().or(default) {
-            if !style.is_empty() {
-                self.used_styles.insert(style);
-            }
-        }
-        let mut out = Map::new();
-        out.insert("type".into(), Value::from("paragraph"));
-        out.insert("id".into(), Value::from(record.id.as_str()));
-        if !record.joins.is_empty() {
-            out.insert("joins".into(), json!(record.joins));
-        }
-        out.insert("story".into(), Value::from(record.story.as_str()));
-        out.insert("style".into(), opt(record.style_name.as_deref()));
-        out.insert("markdown".into(), Value::from(construct(record.kind)));
-        match record.kind {
-            Kind::Heading => {
-                out.insert("level".into(), Value::from(record.level));
-            }
-            Kind::Bullet | Kind::Ordered => {
-                out.insert("level".into(), Value::from(record.level + 1));
-            }
-            _ => {}
-        }
-        if let Some(member) = &record.membership {
-            out.insert(
-                "list".into(),
-                json!({"num_id": member.num_id, "level": member.level, "format": member.format,
-                       "label": record.label, "number": record.number, "from_style": member.from_style}),
-            );
-        }
-        out.insert("t".into(), Value::from(record.text.as_str()));
-        let Some(last) = record.elements.last() else {
-            return Value::Object(out);
+        let style = match &record.style_id {
+            Some(own) => Some(own.as_str()),
+            None => self.default_style().as_deref(),
         };
-        let cell = cell.and_then(|style| reader.cell_of(&record.part, last, style));
+        if let Some(style) = style.filter(|s| !s.is_empty()) {
+            if !self.used_styles.contains(style) {
+                self.used_styles.insert(style.to_owned());
+            }
+        }
+        head(record, &mut self.out);
+        let Some(last) = record.elements.last() else {
+            self.out.close(b'}');
+            return;
+        };
+        let cell = cell.and_then(|c| c.of(reader, record, last));
         let formatting = reader.shared().formatting();
         let owner = properties_owner(reader, record, last);
         let base = formatting.run(&owner, None, 'a', cell.as_ref());
         let para = formatting.paragraph(&owner, cell.as_ref());
-        out.insert("effective".into(), effective(&base, &para));
-        let runs: Vec<Value> = record.detail.runs.iter().map(|r| self.run(r, &base)).collect();
-        out.insert("runs".into(), Value::Array(runs));
-        let written = new_text(reader, &owner, &base, cell.as_ref());
-        if !written.is_empty() {
-            out.insert("new_text".into(), Value::Object(written));
+        self.out.key("effective");
+        self.effective(&base, &para);
+        self.out.key("runs");
+        self.out.open(b'[');
+        for run in &record.detail.runs {
+            self.out.item();
+            self.run(run, &base);
         }
-        self.details(&mut out, record);
+        self.out.close(b']');
+        new_text(reader, &owner, &base, cell.as_ref(), &mut self.out);
+        self.details(record);
         for comment in &record.detail.comments {
             self.comment_places
                 .entry(comment.clone())
@@ -220,154 +245,233 @@ impl<'d> Writer<'d> {
                 .push(record.id.clone());
         }
         if !record.text_boxes.is_empty() {
-            let mut boxes = Vec::new();
+            self.out.key("text_boxes");
+            self.out.open(b'[');
             for (id, content) in &record.text_boxes {
                 let records = reader.container(&record.part, content);
-                boxes.push(json!({"id": id, "blocks": self.blocks(reader, &records, None)}));
+                self.out.item();
+                self.out.open(b'{');
+                self.out.field("id", id);
+                self.out.key("blocks");
+                self.blocks(reader, &records, None);
+                self.out.close(b'}');
             }
-            out.insert("text_boxes".into(), Value::Array(boxes));
+            self.out.close(b']');
         }
         if let Some((id, kind)) = &record.section {
-            out.insert("section".into(), json!({"id": id, "type": kind}));
+            self.out.key("section");
+            self.out.open(b'{');
+            self.out.field("id", id);
+            self.out.field("type", kind);
+            self.out.close(b'}');
         }
-        self.place(&mut out, &record.id, &record.joins);
-        Value::Object(out)
+        self.place(&record.id, &record.joins);
+        self.out.close(b'}');
+    }
+
+    /// The paragraphs' default style's id.
+    fn default_style(&self) -> &Option<String> {
+        self.default_style.get_or_init(|| {
+            self.docx
+                .default_style("paragraph")
+                .map(|s| ooxml_word_model::docx::style_id(s).to_owned())
+        })
+    }
+
+    /// A paragraph's formatting and its runs' baseline, as `effective` shows them: written
+    /// once for the call for each pair of resolved properties.
+    fn effective(&mut self, base: &EffectiveRun, para: &EffectiveParagraph) {
+        let key = (
+            Arc::as_ptr(&base.resolved) as usize,
+            Arc::as_ptr(&para.resolved) as usize,
+        );
+        if let Some((_, _, written)) = self.effective.get(&key) {
+            self.out.raw(written);
+            return;
+        }
+        let mut one = Out::default();
+        effective(base, para, &mut one);
+        let written = one.into_bytes();
+        self.out.raw(&written);
+        if self.effective.len() < EFFECTIVE_KEPT {
+            self.effective.insert(
+                key,
+                (
+                    Arc::clone(&base.resolved),
+                    Arc::clone(&para.resolved),
+                    written.into_boxed_slice(),
+                ),
+            );
+        }
     }
 
     /// Links, bookmarks, notes, comments, revisions, pictures, drawings, controls, fields.
-    fn details(&self, out: &mut Map<String, Value>, record: &ParagraphRecord) {
+    fn details(&mut self, record: &ParagraphRecord) {
         let d = &record.detail;
-        let lists: [(&str, Vec<Value>); 9] = [
-            (
-                "links",
-                d.links
-                    .iter()
-                    .map(|(id, href, t)| json!({"id": id, "href": href, "t": t}))
-                    .collect(),
-            ),
-            (
-                "bookmarks",
-                d.bookmarks.iter().map(|b| Value::from(b.as_str())).collect(),
-            ),
-            ("notes", record.notes.iter().map(|n| Value::from(n.as_str())).collect()),
-            ("comments", d.comments.iter().map(|c| Value::from(c.as_str())).collect()),
-            (
-                "revisions",
-                d.revisions.iter().flatten().map(|r| Value::from(r.as_str())).collect(),
-            ),
-            (
-                "pictures",
-                d.drawings.iter().filter(|x| x.picture).map(picture).collect(),
-            ),
-            (
-                "drawings",
-                d.drawings.iter().filter(|x| !x.picture).map(drawing).collect(),
-            ),
-            (
-                "controls",
-                d.controls
-                    .iter()
-                    .map(|(id, kind)| json!({"id": id, "kind": kind}))
-                    .collect(),
-            ),
-            (
-                "fields",
-                d.fields
-                    .iter()
-                    .map(|(i, r)| json!({"instruction": i, "result": r}))
-                    .collect(),
-            ),
-        ];
-        for (key, values) in lists {
-            if !values.is_empty() {
-                out.insert(key.into(), Value::Array(values));
+        let out = &mut self.out;
+        if !d.links.is_empty() {
+            out.key("links");
+            out.open(b'[');
+            for (id, href, t) in &d.links {
+                out.item();
+                out.open(b'{');
+                out.field("id", id);
+                out.field("href", href);
+                out.field("t", t);
+                out.close(b'}');
             }
+            out.close(b']');
+        }
+        if !d.bookmarks.is_empty() {
+            out.field("bookmarks", &d.bookmarks);
+        }
+        if !record.notes.is_empty() {
+            out.field("notes", &record.notes);
+        }
+        if !d.comments.is_empty() {
+            out.field("comments", &d.comments);
+        }
+        if d.revisions.iter().any(Option::is_some) {
+            out.key("revisions");
+            out.open(b'[');
+            for revision in d.revisions.iter().flatten() {
+                out.item();
+                out.value(revision);
+            }
+            out.close(b']');
+        }
+        if d.drawings.iter().any(|x| x.picture) {
+            out.key("pictures");
+            out.open(b'[');
+            for x in d.drawings.iter().filter(|x| x.picture) {
+                out.item();
+                picture(x, out);
+            }
+            out.close(b']');
+        }
+        if d.drawings.iter().any(|x| !x.picture) {
+            out.key("drawings");
+            out.open(b'[');
+            for x in d.drawings.iter().filter(|x| !x.picture) {
+                out.item();
+                drawing(x, out);
+            }
+            out.close(b']');
+        }
+        if !d.controls.is_empty() {
+            out.key("controls");
+            out.open(b'[');
+            for (id, kind) in &d.controls {
+                out.item();
+                out.open(b'{');
+                out.field("id", id);
+                out.field("kind", kind);
+                out.close(b'}');
+            }
+            out.close(b']');
+        }
+        if !d.fields.is_empty() {
+            out.key("fields");
+            out.open(b'[');
+            for (instruction, result) in &d.fields {
+                out.item();
+                out.open(b'{');
+                out.field("instruction", instruction);
+                out.field("result", result);
+                out.close(b'}');
+            }
+            out.close(b']');
         }
     }
 
-    fn run(&mut self, run: &RunRecord, base: &EffectiveRun) -> Value {
-        let mut out = Map::new();
-        out.insert("t".into(), Value::from(run.text.as_str()));
-        if let Some(style) = &run.style {
-            if !style.is_empty() {
-                out.insert("style".into(), Value::from(style.as_str()));
-                for s in self.docx.styles() {
-                    if ooxml_word_model::docx::style_name(s) == Some(style.as_str()) {
-                        self.used_styles.insert(ooxml_word_model::docx::style_id(s).to_owned());
-                    }
+    fn run(&mut self, run: &RunRecord, base: &EffectiveRun) {
+        self.out.open(b'{');
+        self.out.field("t", &run.text);
+        if let Some(style) = run.style.as_deref().filter(|s| !s.is_empty()) {
+            self.out.field("style", style);
+            let docx = self.docx;
+            let ids = self.style_ids.entry(style.to_owned()).or_insert_with(|| {
+                docx.styles()
+                    .iter()
+                    .filter(|s| ooxml_word_model::docx::style_name(s) == Some(style))
+                    .map(|s| ooxml_word_model::docx::style_id(s).to_owned())
+                    .collect()
+            });
+            for id in ids.iter() {
+                if !self.used_styles.contains(id) {
+                    self.used_styles.insert(id.clone());
                 }
             }
         }
         if !run.direct.is_empty() {
-            out.insert("direct".into(), json!(run.direct));
+            self.out.field("direct", &run.direct);
         }
         for ((key, value), (_, baseline)) in run_fields(&run.effective).into_iter().zip(run_fields(base)) {
             if value != baseline {
-                out.insert(key.into(), value);
+                self.out.field(key, &value);
             }
         }
         if let Some(revision) = &run.revision {
-            out.insert("rev".into(), Value::from(revision.as_str()));
+            self.out.field("rev", revision);
         }
-        Value::Object(out)
+        self.out.close(b'}');
     }
 
-    fn table(&mut self, reader: &mut Reader<'_>, record: &TableRecord) -> Value {
+    fn table(&mut self, reader: &mut Reader<'_>, record: &TableRecord) {
         self.tables
             .push((record.part.clone(), record.path.clone(), record.id.clone()));
         if let Some(style) = ooxml_word_model::docx::find_path(&record.element, &["tblPr", "tblStyle"]) {
             self.used_styles
                 .insert(style.attribute(Some(W), "val").unwrap_or("").to_owned());
         }
-        let mut out = Map::new();
-        out.insert("type".into(), Value::from("table"));
-        out.insert("id".into(), Value::from(record.id.as_str()));
+        let out = &mut self.out;
+        out.open(b'{');
+        out.field("type", "table");
+        out.field("id", &record.id);
         if !record.joins.is_empty() {
-            out.insert("joins".into(), json!(record.joins));
+            out.field("joins", &record.joins);
         }
-        out.insert("story".into(), Value::from(story_of(self.docx, &record.part)));
-        out.insert("style".into(), opt(record.style_name.as_deref()));
-        out.insert("columns".into(), Value::from(record.columns));
-        out.insert("header_rows".into(), Value::from(record.header_rows));
+        out.field("story", &story_of(self.docx, &record.part));
+        out.field("style", &record.style_name);
+        out.field("columns", &record.columns);
+        out.field("header_rows", &record.header_rows);
+        out.key("rows");
+        out.open(b'[');
         // resolved at the first cell, once for all
         let resolved = OnceCell::new();
-        let mut rows = Vec::new();
         for line in &record.rows {
-            let mut cells = Vec::new();
+            self.out.item();
+            self.out.open(b'[');
             for cell in line {
-                let mut c = Map::new();
-                c.insert("id".into(), Value::from(cell.id.as_str()));
-                c.insert("row".into(), Value::from(cell.row));
-                c.insert("column".into(), Value::from(cell.column));
-                c.insert("row_span".into(), Value::from(cell.row_span));
-                c.insert("column_span".into(), Value::from(cell.column_span));
+                self.out.item();
+                self.out.open(b'{');
+                self.out.field("id", &cell.id);
+                self.out.field("row", &cell.row);
+                self.out.field("column", &cell.column);
+                self.out.field("row_span", &cell.row_span);
+                self.out.field("column_span", &cell.column_span);
                 let props = resolved.get_or_init(|| ResolvedCells::of(reader, record));
                 let props = props.as_ref().and_then(|r| r.properties(cell));
-                for (k, v) in self.cell_colours(reader, record, cell, props) {
-                    c.insert(k, v);
-                }
-                let blocks = self.blocks(reader, &cell.records, Some(&record.table_style));
-                c.insert("blocks".into(), Value::Array(blocks));
-                cells.push(Value::Object(c));
+                self.cell_colours(reader, record, cell, props);
+                self.out.key("blocks");
+                let within = InCell {
+                    style: &record.table_style,
+                    as_read: true,
+                };
+                self.blocks(reader, &cell.records, Some(within));
+                self.out.close(b'}');
             }
-            rows.push(Value::Array(cells));
+            self.out.close(b']');
         }
-        out.insert("rows".into(), Value::Array(rows));
-        self.place(&mut out, &record.id, &[]);
-        Value::Object(out)
+        self.out.close(b']');
+        self.place(&record.id, &[]);
+        self.out.close(b'}');
     }
 
     /// A cell's `fill` as drawn and `text_color` (docx-agent's `cell_colours`).
-    fn cell_colours(
-        &self,
-        reader: &Reader<'_>,
-        table: &TableRecord,
-        cell: &CellRecord,
-        props: Option<&Props>,
-    ) -> Map<String, Value> {
-        let mut out = Map::new();
+    fn cell_colours(&mut self, reader: &Reader<'_>, table: &TableRecord, cell: &CellRecord, props: Option<&Props>) {
         let Some(props) = props else {
-            return out;
+            return;
         };
         let shd = props.get("shd");
         let fill = shading(shd);
@@ -389,7 +493,11 @@ impl<'d> Writer<'d> {
         for record in &cell.records {
             let Record::Paragraph(p) = record else { continue };
             let Some(last) = p.elements.last() else { continue };
-            let here = reader.cell_of(&p.part, last, &table.table_style);
+            let within = InCell {
+                style: &table.table_style,
+                as_read: true,
+            };
+            let here = within.of(reader, p, last);
             if first.is_none() {
                 first = Some((p, here.clone()));
             }
@@ -412,18 +520,15 @@ impl<'d> Writer<'d> {
                 }
             }
         }
-        out.insert("fill".into(), opt(fill.map(|f| f.to_uppercase()).as_deref()));
+        self.out.field("fill", &fill.map(|f| f.to_uppercase()));
         match colours.as_slice() {
-            [one] => {
-                out.insert("text_color".into(), Value::from(one.as_str()));
-            }
+            [one] => self.out.field("text_color", one),
             [] => {}
             _ => {
-                out.insert("text_color".into(), Value::from("mixed"));
-                out.insert("text_colors".into(), json!(colours));
+                self.out.field("text_color", "mixed");
+                self.out.field("text_colors", &colours);
             }
         }
-        out
     }
 }
 
@@ -467,20 +572,6 @@ fn properties_owner(reader: &Reader<'_>, record: &ParagraphRecord, last: &Placed
     Arc::new(last.element.with_children(Children::from_vec(kept)))
 }
 
-/// A paragraph's formatting and its runs' baseline, as `effective` shows them.
-fn effective(base: &EffectiveRun, para: &EffectiveParagraph) -> Value {
-    json!({
-        "font": base.font, "sz": float(base.size), "color": base.color, "b": base.bold, "i": base.italic,
-        "alignment": para.alignment,
-        "indent": {"left": float(para.indent_left), "right": float(para.indent_right),
-                   "first_line": float(para.first_line), "hanging": float(para.hanging)},
-        "spacing": {"before": float(para.space_before), "after": float(para.space_after),
-                    "line": para.line_spacing.map(float), "rule": para.line_rule},
-        "keep_with_next": para.keep_with_next, "keep_lines": para.keep_together,
-        "page_break_before": para.page_break_before, "outline_level": para.outline_level,
-    })
-}
-
 /// A table's cells as the layout model resolves them, the table resolved once for all of them
 /// (round 70 B1: resolved per cell, a table cost its cells squared). `None` for a table in a
 /// text box, or one the layout model does not read.
@@ -494,11 +585,11 @@ impl ResolvedCells {
     fn of(reader: &Reader<'_>, table: &TableRecord) -> Option<ResolvedCells> {
         let part = reader.docx().part(&table.part)?;
         // the outermost table holding it (itself at the latest), as a cell's place finds it
-        let top = (1..=table.path.len()).find_map(|n| part.ids.table_at(table.path.get(..n)?))?;
+        let top = (1..=table.path.len()).find_map(|n| part.ids.table_head_at(table.path.get(..n)?))?;
         if in_text_box(part.root(), &table.path) {
             return None;
         }
-        let facts = reader.shared().table_facts(reader.docx(), &table.part, &top)?;
+        let facts = reader.shared().table_facts_at(reader.docx(), &table.part, &top.path)?;
         let key = key_at(part, &table.path)?;
         let resolved = facts
             .table_keyed(key)?
@@ -550,49 +641,115 @@ fn story_of(docx: &Docx, part: &str) -> String {
     docx.part(part).map(|p| p.story.clone()).unwrap_or_default()
 }
 
-fn picture(d: &ooxml_word_model::markdown::read::DrawingRecord) -> Value {
-    json!({"id": d.id, "name": d.name, "alt": d.alt, "floating": d.floating,
-           "size": d.size.map(|(w, h)| vec![float(w), float(h)])})
+/// A paragraph's keys up to its text: what it is, its style, construct, level and list.
+fn head(record: &ParagraphRecord, out: &mut Out) {
+    out.open(b'{');
+    out.field("type", "paragraph");
+    out.field("id", &record.id);
+    if !record.joins.is_empty() {
+        out.field("joins", &record.joins);
+    }
+    out.field("story", &record.story);
+    out.field("style", &record.style_name);
+    out.field("markdown", construct(record.kind));
+    match record.kind {
+        Kind::Heading => out.field("level", &record.level),
+        Kind::Bullet | Kind::Ordered => out.field("level", &(record.level + 1)),
+        _ => {}
+    }
+    if let Some(member) = &record.membership {
+        out.key("list");
+        out.open(b'{');
+        out.field("num_id", &member.num_id);
+        out.field("level", &member.level);
+        out.field("format", &member.format);
+        out.field("label", &record.label);
+        out.field("number", &record.number);
+        out.field("from_style", &member.from_style);
+        out.close(b'}');
+    }
+    out.field("t", &record.text);
 }
 
-fn drawing(d: &ooxml_word_model::markdown::read::DrawingRecord) -> Value {
-    let mut out = Map::new();
-    out.insert("id".into(), opt(d.id.as_deref()));
-    out.insert("kind".into(), Value::from(d.kind));
-    out.insert("name".into(), opt(d.name.as_deref()));
-    out.insert("alt".into(), Value::from(d.alt.as_str()));
-    out.insert("floating".into(), Value::Bool(d.floating));
+/// A paragraph's formatting and its runs' baseline, as `effective` shows them.
+fn effective(base: &EffectiveRun, para: &EffectiveParagraph, out: &mut Out) {
+    out.open(b'{');
+    out.field("font", &base.font);
+    out.field("sz", &float(base.size));
+    out.field("color", &base.color);
+    out.field("b", &base.bold);
+    out.field("i", &base.italic);
+    out.field("alignment", &para.alignment);
+    out.key("indent");
+    out.open(b'{');
+    out.field("left", &float(para.indent_left));
+    out.field("right", &float(para.indent_right));
+    out.field("first_line", &float(para.first_line));
+    out.field("hanging", &float(para.hanging));
+    out.close(b'}');
+    out.key("spacing");
+    out.open(b'{');
+    out.field("before", &float(para.space_before));
+    out.field("after", &float(para.space_after));
+    out.field("line", &para.line_spacing.map(float));
+    out.field("rule", &para.line_rule);
+    out.close(b'}');
+    out.field("keep_with_next", &para.keep_with_next);
+    out.field("keep_lines", &para.keep_together);
+    out.field("page_break_before", &para.page_break_before);
+    out.field("outline_level", &para.outline_level);
+    out.close(b'}');
+}
+
+fn picture(d: &DrawingRecord, out: &mut Out) {
+    out.open(b'{');
+    out.field("id", &d.id);
+    out.field("name", &d.name);
+    out.field("alt", &d.alt);
+    out.field("floating", &d.floating);
+    out.field("size", &d.size.map(|(w, h)| [float(w), float(h)]));
+    out.close(b'}');
+}
+
+fn drawing(d: &DrawingRecord, out: &mut Out) {
+    out.open(b'{');
+    out.field("id", &d.id);
+    out.field("kind", d.kind);
+    out.field("name", &d.name);
+    out.field("alt", &d.alt);
+    out.field("floating", &d.floating);
     if let Some(graphic) = &d.graphic {
-        out.insert(graphic.names().0.into(), graphic.json());
+        out.field(graphic.names().0, &graphic.json());
     }
     if let Some(members) = &d.members {
-        let members: Vec<Value> = members
-            .iter()
-            .map(|m| {
-                let mut one = Map::new();
-                one.insert("id".into(), Value::from(m.id.as_str()));
-                one.insert("kind".into(), Value::from(m.kind));
-                one.insert("name".into(), opt(m.name.as_deref()));
-                if let Some(graphic) = &m.graphic {
-                    one.insert(graphic.names().0.into(), graphic.json());
-                }
-                Value::Object(one)
-            })
-            .collect();
-        out.insert("members".into(), Value::Array(members));
+        out.key("members");
+        out.open(b'[');
+        for m in members {
+            out.item();
+            out.open(b'{');
+            out.field("id", &m.id);
+            out.field("kind", m.kind);
+            out.field("name", &m.name);
+            if let Some(graphic) = &m.graphic {
+                out.field(graphic.names().0, &graphic.json());
+            }
+            out.close(b'}');
+        }
+        out.close(b']');
     }
-    Value::Object(out)
+    out.close(b'}');
 }
 
 /// What new text written over the paragraph gets where it differs from `base` (its first
-/// run of text's formatting, else its mark's), docx-agent's `new_text`.
-fn new_text(reader: &Reader<'_>, paragraph: &Element, base: &EffectiveRun, cell: Option<&Cell>) -> Map<String, Value> {
+/// run of text's formatting, else its mark's), docx-agent's `new_text`: written as the
+/// paragraph's `new_text` where anything differs.
+fn new_text(reader: &Reader<'_>, paragraph: &Element, base: &EffectiveRun, cell: Option<&Cell>, out: &mut Out) {
     let formatting = reader.shared().formatting();
     let got = match first_text_run(paragraph) {
         Some(run) => formatting.run(paragraph, Some(&run), 'a', cell),
         None => {
             let Some(mark) = ooxml_word_model::docx::find_path(paragraph, &["pPr", "rPr"]) else {
-                return Map::new();
+                return;
             };
             let kept: Vec<Node> = mark
                 .children()
@@ -606,30 +763,37 @@ fn new_text(reader: &Reader<'_>, paragraph: &Element, base: &EffectiveRun, cell:
                 .cloned()
                 .collect();
             if kept.is_empty() {
-                return Map::new();
+                return;
             }
             let properties = mark.with_children(Children::from_vec(kept));
             formatting.run_properties(paragraph, Some(&properties), 'a', cell)
         }
     };
-    let mut out = Map::new();
     let pairs = [
-        ("font", opt(got.font.as_deref()), opt(base.font.as_deref())),
-        ("sz", float(got.size), float(base.size)),
         (
-            "color",
-            Value::from(got.color.as_str()),
-            Value::from(base.color.as_str()),
+            "font",
+            Field::Text(got.font.as_deref()),
+            Field::Text(base.font.as_deref()),
         ),
-        ("b", Value::Bool(got.bold), Value::Bool(base.bold)),
-        ("i", Value::Bool(got.italic), Value::Bool(base.italic)),
+        ("sz", Field::Number(float(got.size)), Field::Number(float(base.size))),
+        ("color", Field::Text(Some(&got.color)), Field::Text(Some(&base.color))),
+        ("b", Field::Bool(got.bold), Field::Bool(base.bold)),
+        ("i", Field::Bool(got.italic), Field::Bool(base.italic)),
     ];
+    let mut open = false;
     for (key, value, baseline) in pairs {
         if value != baseline {
-            out.insert(key.into(), value);
+            if !open {
+                out.key("new_text");
+                out.open(b'{');
+                open = true;
+            }
+            out.field(key, &value);
         }
     }
-    out
+    if open {
+        out.close(b'}');
+    }
 }
 
 /// The paragraph's first run that shows text: a `w:t`, not in a deletion, a move's source,
@@ -727,7 +891,10 @@ mod tests {
             layout: None,
         };
         RESOLVED.with(|n| n.set(0));
-        let reply = word_inspect(&args, &version, &Never).unwrap().data.unwrap();
+        let data = word_inspect(&args, &version, &Never).unwrap().data.unwrap();
+        // the reply is written straight from the records, never built as a JSON tree
+        assert!(matches!(data, ooxml_tools::Data::Written(_)));
+        let reply = data.into_value();
         assert_eq!(RESOLVED.with(Cell::get), 1, "one table, resolved once");
         // and every cell still has its resolved fill
         let text = reply.to_string();

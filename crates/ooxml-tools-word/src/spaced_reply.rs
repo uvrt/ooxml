@@ -6,11 +6,10 @@
 //! counts it) or say anything of a call that failed or spaced nothing.
 
 use ooxml_tools::{Outcome, ToolResult};
-use serde_json::Value;
 
 /// `result` with the warning that `spaced` spaces were written as no-break spaces, where
 /// it is done and spaced some.
-pub fn note_spaced(result: &mut ToolResult<Value>, spaced: usize) {
+pub fn note_spaced(result: &mut ToolResult, spaced: usize) {
     if spaced == 0 || !matches!(result.outcome, Outcome::Done(_)) {
         return;
     }
@@ -27,7 +26,7 @@ mod tests {
 
     #[test]
     fn a_done_call_says_how_many() {
-        let mut result = ToolResult::<Value>::done(Done::new("ok"));
+        let mut result = ToolResult::done(Done::new("ok"));
         note_spaced(&mut result, 2);
         assert_eq!(
             result.warnings,
@@ -40,10 +39,10 @@ mod tests {
 
     #[test]
     fn nothing_spaced_or_failed_says_nothing() {
-        let mut result = ToolResult::<Value>::done(Done::new("ok"));
+        let mut result = ToolResult::done(Done::new("ok"));
         note_spaced(&mut result, 0);
         assert!(result.warnings.is_empty());
-        let mut failed = ToolResult::<Value>::failed(ToolError::internal("x", "y"));
+        let mut failed = ToolResult::failed(ToolError::internal("x", "y"));
         note_spaced(&mut failed, 3);
         assert!(failed.warnings.is_empty());
     }

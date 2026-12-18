@@ -12,17 +12,17 @@ use ooxml_tools_word::{word_set_text, Describe, Editing, Version, Word, WordSetT
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-fn boom_read(_: &Describe, _: &Version<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+fn boom_read(_: &Describe, _: &Version<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
     panic!("a read that panics")
 }
 
 /// An edit that panics before it changes anything.
-fn boom_edit(_: &WordSetText, _: &Editing<'_>) -> ToolResult<Value> {
+fn boom_edit(_: &WordSetText, _: &Editing<'_>) -> ToolResult {
     panic!("an edit that panics")
 }
 
 /// An edit that panics after it changed the document.
-fn boom_after(args: &WordSetText, editing: &Editing<'_>) -> ToolResult<Value> {
+fn boom_after(args: &WordSetText, editing: &Editing<'_>) -> ToolResult {
     let done = word_set_text(args, editing);
     assert!(!done.is_error());
     panic!("after the edit")
@@ -77,7 +77,7 @@ fn a_read_that_panics_is_an_internal_failure_and_counted() {
 }
 
 /// An edit whose core finds its own model and tree disagreeing.
-fn mismatched(_: &WordSetText, _: &Editing<'_>) -> ToolResult<Value> {
+fn mismatched(_: &WordSetText, _: &Editing<'_>) -> ToolResult {
     let error = ooxml_word_edit::EditError::no_element("word/document.xml");
     ToolResult::failed(ToolError::internal(error.to_string(), "word:edit"))
 }

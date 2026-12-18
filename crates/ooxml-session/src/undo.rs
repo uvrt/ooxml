@@ -99,7 +99,7 @@ const LISTED: usize = 10;
 impl Session {
     /// `undo`: its arguments taken as meant and validated, then the document's history
     /// moved and the reply worded.
-    pub(crate) fn call_undo(&self, arguments: Value, context: &CallContext) -> ToolResult<Value> {
+    pub(crate) fn call_undo(&self, arguments: Value, context: &CallContext) -> ToolResult {
         let spec = self.registry().undo_spec();
         let accepted = spec.accept(arguments).and_then(|Accepted { arguments, notes, .. }| {
             let (named, opened) = self.document_of(spec, &arguments, None)?;
@@ -156,7 +156,7 @@ impl Session {
         Self::undo_reply(result)
     }
 
-    fn undo_reply(mut result: ToolResult<Value>) -> ToolResult<Value> {
+    fn undo_reply(mut result: ToolResult) -> ToolResult {
         result.app.tool = UNDO.to_owned();
         result
     }
@@ -183,7 +183,7 @@ impl Asked<'_> {
     }
 
     /// `undone` steps taken: what was done, and how many of those asked for.
-    fn done(&self, undone: &Undone) -> Done<Value> {
+    fn done(&self, undone: &Undone) -> Done {
         let verb = match self.direction {
             Direction::Undo => "Undid",
             Direction::Redo => "Redid",
@@ -201,7 +201,7 @@ impl Asked<'_> {
         if self.caller.is_some() {
             data.insert("own".into(), Value::Bool(true));
         }
-        done.data = Some(Value::Object(data));
+        done.data = Some(Value::Object(data).into());
         done
     }
 

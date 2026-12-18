@@ -53,7 +53,7 @@ pub const LISTED: usize = 20;
 /// 0.1's refusals (`invalid_arguments` at `format` for another kind's format, at `clean`);
 /// the store's refusal of the renumbering step; `internal` where the
 /// package cannot be read or written; `timeout` when `cancel` asks to stop.
-pub fn save_document(args: &SaveDocument, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub fn save_document(args: &SaveDocument, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result<Done, ToolError> {
     let format = args.format.name();
     if !DECK_FORMATS.contains(&format) {
         let way_out = WayOut::names(DECK_FORMATS).unwrap_or_else(|| WayOut::one(Value::from("pptx")));
@@ -117,7 +117,7 @@ pub fn save_document(args: &SaveDocument, call: &DeckCall<'_>, cancel: &dyn Canc
         );
     }
     let mut done = Done::new(summary);
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     done.files.push(File {
         name: args.name.clone(),
         format: format.to_owned(),

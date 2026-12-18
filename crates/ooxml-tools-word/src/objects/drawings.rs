@@ -40,7 +40,7 @@ impl From<DrawingEdited> for Outcome {
 /// `word_drawings` (docx-agent's `word_drawings`): drawings listed, inserted, moved,
 /// resized, floated, put in the line or set.
 #[must_use]
-pub fn word_drawings(args: &WordDrawings, editing: &Editing<'_>) -> ToolResult<Value> {
+pub fn word_drawings(args: &WordDrawings, editing: &Editing<'_>) -> ToolResult {
     if let Err(error) = crate::review::stopped(editing.cancel) {
         return ToolResult::failed(error);
     }
@@ -51,7 +51,7 @@ pub fn word_drawings(args: &WordDrawings, editing: &Editing<'_>) -> ToolResult<V
     }
 }
 
-fn not_supported(what: &str, retry: &TryCall) -> ToolResult<Value> {
+fn not_supported(what: &str, retry: &TryCall) -> ToolResult {
     refused(EditError::Unsupported(what.to_owned()), retry.clone())
 }
 
@@ -73,7 +73,7 @@ fn reply(
     result: Result<Edited<DrawingEdited>, EditError>,
     said: &dyn Fn(&DrawingEdited) -> Said,
     list: &TryCall,
-) -> ToolResult<Value> {
+) -> ToolResult {
     match result {
         Ok(done) => {
             let Said { summary, data, renames } = said(&done.out);
@@ -88,7 +88,7 @@ fn reply(
 }
 
 /// `ref` (when given) naming the drawing an insert made (docx-agent's `remember`).
-pub(super) fn name_drawing(result: &mut ToolResult<Value>, args: &WordDrawings, id: &str) {
+pub(super) fn name_drawing(result: &mut ToolResult, args: &WordDrawings, id: &str) {
     if let (Some(name), ooxml_tools::Outcome::Done(done)) =
         (args.reference.as_ref().filter(|n| !n.is_empty()), &mut result.outcome)
     {
@@ -98,7 +98,7 @@ pub(super) fn name_drawing(result: &mut ToolResult<Value>, args: &WordDrawings, 
     }
 }
 
-fn run(args: &WordDrawings, editing: &Editing<'_>, list: &TryCall) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &WordDrawings, editing: &Editing<'_>, list: &TryCall) -> Result<ToolResult, ToolError> {
     match args.action {
         DrawingAction::List => listed(editing, list),
         DrawingAction::InsertPicture => super::drawings_picture::insert_picture(args, editing, list),
@@ -162,7 +162,7 @@ fn insert_shape(
 }
 
 /// `move`, `resize`, `float` and `inline`: a drawing already as asked is no change.
-fn frame_action(args: &WordDrawings, editing: &Editing<'_>, list: &TryCall) -> Result<ToolResult<Value>, ToolError> {
+fn frame_action(args: &WordDrawings, editing: &Editing<'_>, list: &TryCall) -> Result<ToolResult, ToolError> {
     let target = need(args.target.as_deref(), "target", list)?.to_owned();
     let summary = format!("{}: {target}", args.action.as_str());
     let said = |out: &DrawingEdited| Said {
@@ -230,7 +230,7 @@ fn frame_action(args: &WordDrawings, editing: &Editing<'_>, list: &TryCall) -> R
 }
 
 /// `set`: a picture's alt text first, then wrapping, order and place.
-fn set_action(args: &WordDrawings, editing: &Editing<'_>, list: &TryCall) -> Result<ToolResult<Value>, ToolError> {
+fn set_action(args: &WordDrawings, editing: &Editing<'_>, list: &TryCall) -> Result<ToolResult, ToolError> {
     let target = need(args.target.as_deref(), "target", list)?.to_owned();
     let values = DrawingValues {
         wrap: wrap_name(args.wrap),
@@ -280,7 +280,7 @@ pub(super) fn position(args: &WordDrawings, tx: &mut Txn<'_, WordDoc>, list: &Tr
 }
 
 /// The pictures, then the charts not among them, as docx-agent lists them.
-fn listed(editing: &Editing<'_>, list: &TryCall) -> Result<ToolResult<Value>, ToolError> {
+fn listed(editing: &Editing<'_>, list: &TryCall) -> Result<ToolResult, ToolError> {
     let head = editing.editor.current();
     let docx = head
         .doc()
@@ -318,7 +318,7 @@ fn listed(editing: &Editing<'_>, list: &TryCall) -> Result<ToolResult<Value>, To
         rows.push(Value::Object(row));
     }
     let mut done = Done::new(format!("{} drawing(s)", rows.len()));
-    done.data = Some(Value::Array(rows));
+    done.data = Some(Value::Array(rows).into());
     Ok(ToolResult::done(done))
 }
 

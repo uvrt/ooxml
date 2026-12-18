@@ -23,7 +23,7 @@ pub(crate) fn write(
     args: &WordComments,
     editing: &Editing<'_>,
     items: &[CommentItem],
-) -> Result<ToolResult<Value>, ToolError> {
+) -> Result<ToolResult, ToolError> {
     let mut list = args.clone();
     list.action = CommentAction::List;
     list.items = None;
@@ -107,7 +107,7 @@ fn planned(
 /// The reply, as docx-agent's `outcome` writes it of the comments made; an item not
 /// written is the reply's `null` in `data.comments` and its refusal in `data.refused`
 /// (`item`, its index, with the error and way out), and a warning says so (tool rule 5).
-fn reply(args: &WordComments, items: &[CommentItem], out: Vec<ItemMade>, list: &WordComments) -> ToolResult<Value> {
+fn reply(args: &WordComments, items: &[CommentItem], out: Vec<ItemMade>, list: &WordComments) -> ToolResult {
     let mut edits = Vec::new();
     let mut made = Vec::new();
     let mut refs = Vec::new();

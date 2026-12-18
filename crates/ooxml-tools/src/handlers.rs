@@ -30,15 +30,15 @@ pub trait FormatTypes: 'static {
 }
 
 /// A reading tool's handler: the typed arguments, the version read, the call's cancellation.
-pub type ReadFn<F, T> = fn(&T, &<F as FormatTypes>::Version<'_>, &dyn Cancel) -> Result<Done<Value>, ToolError>;
+pub type ReadFn<F, T> = fn(&T, &<F as FormatTypes>::Version<'_>, &dyn Cancel) -> Result<Done, ToolError>;
 
 /// An editing tool's handler: the typed arguments and the document's editing state.
-pub type EditFn<F, T> = fn(&T, &<F as FormatTypes>::Editing<'_>) -> ToolResult<Value>;
+pub type EditFn<F, T> = fn(&T, &<F as FormatTypes>::Editing<'_>) -> ToolResult;
 
 /// A handler that also leaves the document's mode (`word_set_tracking`): the reply, and the
 /// mode the host keeps from now on (`None`: unchanged).
 pub type TrackingFn<F, T> =
-    fn(&T, &<F as FormatTypes>::Editing<'_>) -> (ToolResult<Value>, Option<<F as FormatTypes>::Tracked>);
+    fn(&T, &<F as FormatTypes>::Editing<'_>) -> (ToolResult, Option<<F as FormatTypes>::Tracked>);
 
 /// Where a format's tools register: a registry of the tools a session dispatches.
 pub trait Registrar<F: FormatTypes> {
@@ -58,14 +58,14 @@ pub trait Registrar<F: FormatTypes> {
 }
 
 /// A reading call's handler, its arguments taken.
-pub type ReadRun<F> = Box<dyn Fn(&<F as FormatTypes>::Version<'_>, &dyn Cancel) -> Result<Done<Value>, ToolError>>;
+pub type ReadRun<F> = Box<dyn Fn(&<F as FormatTypes>::Version<'_>, &dyn Cancel) -> Result<Done, ToolError>>;
 
 /// An editing call's handler, its arguments taken.
-pub type EditRun<F> = Box<dyn Fn(&<F as FormatTypes>::Editing<'_>) -> ToolResult<Value>>;
+pub type EditRun<F> = Box<dyn Fn(&<F as FormatTypes>::Editing<'_>) -> ToolResult>;
 
 /// An editing call's handler that also leaves the document's mode, its arguments taken.
 pub type TrackingRun<F> =
-    Box<dyn Fn(&<F as FormatTypes>::Editing<'_>) -> (ToolResult<Value>, Option<<F as FormatTypes>::Tracked>)>;
+    Box<dyn Fn(&<F as FormatTypes>::Editing<'_>) -> (ToolResult, Option<<F as FormatTypes>::Tracked>)>;
 
 /// One call's typed handler, its arguments taken, as a format's context runs it.
 pub enum Run<F: FormatTypes> {
@@ -83,7 +83,7 @@ pub trait FormatCall {
     /// Run `run` (a [`Run`] of this context's format) for the tool `tool`, whose arguments as
     /// the host took them are `arguments`. Never fails: a refusal is the result's error; a
     /// run of another format is answered as `internal`.
-    fn run(&self, tool: &str, arguments: &Map<String, Value>, run: &dyn Any) -> ToolResult<Value>;
+    fn run(&self, tool: &str, arguments: &Map<String, Value>, run: &dyn Any) -> ToolResult;
 }
 
 /// What one call (or one op of a batch) leaves for the host to apply once its change is
@@ -105,7 +105,7 @@ pub struct OpEffects {
 impl OpEffects {
     /// The effects a reply carries, taken out of it: its refs, datasets, files and the
     /// count of its images (the reply keeps the images' descriptors).
-    pub fn take_from(&mut self, result: &mut crate::ToolResult<Value>) {
+    pub fn take_from(&mut self, result: &mut crate::ToolResult) {
         self.files.append(&mut result.app.files);
         if let crate::Outcome::Done(done) = &mut result.outcome {
             self.refs.append(&mut done.refs);
@@ -116,7 +116,7 @@ impl OpEffects {
 
     /// Hand the effects a handler wrote back to the reply it made, which carries them to the
     /// host (a format runs its tools and returns their replies alone).
-    pub fn give_to(self, result: &mut crate::ToolResult<Value>) {
+    pub fn give_to(self, result: &mut crate::ToolResult) {
         let OpEffects {
             refs,
             datasets,
@@ -153,7 +153,7 @@ pub trait Tool: Send + Sync {
 
     /// Run it with `arguments` already taken as meant and validated against
     /// [`Tool::spec`], in `env`. Never fails: a refusal is the result's error.
-    fn run(&self, arguments: &Map<String, Value>, env: &mut CallEnv<'_>) -> ToolResult<Value>;
+    fn run(&self, arguments: &Map<String, Value>, env: &mut CallEnv<'_>) -> ToolResult;
 }
 
 /// `arguments` and the typed field read as `T` (already taken as meant: a failure is a
@@ -173,7 +173,7 @@ fn run_in<F: FormatTypes>(
     arguments: &Map<String, Value>,
     env: &CallEnv<'_>,
     run: Run<F>,
-) -> ToolResult<Value> {
+) -> ToolResult {
     env.format.run(&spec.name, arguments, &run)
 }
 
@@ -201,7 +201,7 @@ impl<F: FormatTypes, T: ToolArgs + Send + Sync + 'static> Tool for ReadHandler<F
         &self.spec
     }
 
-    fn run(&self, arguments: &Map<String, Value>, env: &mut CallEnv<'_>) -> ToolResult<Value> {
+    fn run(&self, arguments: &Map<String, Value>, env: &mut CallEnv<'_>) -> ToolResult {
         let args: T = match typed(&self.spec, arguments, env.typed) {
             Ok(args) => args,
             Err(error) => return ToolResult::failed(error),
@@ -258,7 +258,7 @@ impl<F: FormatTypes, T: ToolArgs + Send + Sync + 'static> Tool for EditHandler<F
         &self.spec
     }
 
-    fn run(&self, arguments: &Map<String, Value>, env: &mut CallEnv<'_>) -> ToolResult<Value> {
+    fn run(&self, arguments: &Map<String, Value>, env: &mut CallEnv<'_>) -> ToolResult {
         let args: T = match typed(&self.spec, arguments, env.typed) {
             Ok(args) => args,
             Err(error) => return ToolResult::failed(error),
@@ -298,7 +298,7 @@ impl<F: FormatTypes, T: ToolArgs + ReadsWhen + Send + Sync + 'static> Tool for R
         &self.spec
     }
 
-    fn run(&self, arguments: &Map<String, Value>, env: &mut CallEnv<'_>) -> ToolResult<Value> {
+    fn run(&self, arguments: &Map<String, Value>, env: &mut CallEnv<'_>) -> ToolResult {
         let args: T = match typed(&self.spec, arguments, env.typed) {
             Ok(args) => args,
             Err(error) => return ToolResult::failed(error),

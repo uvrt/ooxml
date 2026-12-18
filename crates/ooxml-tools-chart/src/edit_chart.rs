@@ -28,7 +28,7 @@ use std::sync::Arc;
 /// # Errors
 /// The host's refusal of the target (`not_found`, `refused`, `timeout`); a chart the model
 /// cannot read refused as not supported yet.
-pub fn edit_chart_read(args: &EditChart, host: &impl GraphicHost) -> Result<Done<Value>, ToolError> {
+pub fn edit_chart_read(args: &EditChart, host: &impl GraphicHost) -> Result<Done, ToolError> {
     let graphic = match host.find(&args.target)? {
         Ok(found) => found,
         Err(why) => return Err(not_supported(args, &why.said("read"))),
@@ -48,7 +48,7 @@ pub fn edit_chart_read(args: &EditChart, host: &impl GraphicHost) -> Result<Done
             let count = |key: &str| data.get(key).and_then(Value::as_array).map_or(0, Vec::len);
             let summary = (words.summaries.read)(&graphic.frame, count("series"), count("categories"));
             let mut done = Done::new(summary);
-            done.data = Some(data);
+            done.data = Some(data.into());
             Ok(done)
         }
         Err(why) => Err(not_supported(args, why.0)),
@@ -60,7 +60,7 @@ pub fn edit_chart_read(args: &EditChart, host: &impl GraphicHost) -> Result<Done
 /// their values as the call gives them or `from` a source (`from`); `read` refused as not
 /// supported here.
 #[must_use]
-pub fn edit_chart(args: &EditChart, writer: &impl GraphicWriter) -> ToolResult<Value> {
+pub fn edit_chart(args: &EditChart, writer: &impl GraphicWriter) -> ToolResult {
     let action = args.action.as_str();
     if args.action == ChartAction::Read {
         return ToolResult::failed(not_supported(args, &format!("edit_chart {action}")));
@@ -103,7 +103,7 @@ pub fn read_call(args: &EditChart) -> TryCall {
 ///
 /// # Errors
 /// As [`changed`].
-pub(crate) fn style_action(args: &EditChart, writer: &impl GraphicWriter) -> Result<ToolResult<Value>, ToolError> {
+pub(crate) fn style_action(args: &EditChart, writer: &impl GraphicWriter) -> Result<ToolResult, ToolError> {
     let read = read_call(args);
     let words = writer.words();
     let edit = |data: &ChartData, root: &Element, lang: &str| {
@@ -129,7 +129,7 @@ pub(crate) fn changed<E: GraphicEdit<Out = Warnings>>(
     writer: &impl GraphicWriter,
     style: bool,
     edit: &(dyn Fn(&ChartData, &Element, &str) -> Result<E, Stop> + Sync),
-) -> Result<ToolResult<Value>, ToolError> {
+) -> Result<ToolResult, ToolError> {
     let read = read_call(args);
     // the series and categories are named as indices in the edit's transaction, on the
     // version it is applied to: a series added or removed meanwhile is a conflict, and the
@@ -161,14 +161,14 @@ pub(crate) fn changed<E: GraphicEdit<Out = Warnings>>(
         let note = format!("{said}: the chart is so already; nothing was changed");
         let mut result = ToolResult::no_op(summary, note);
         if let Outcome::Done(done) = &mut result.outcome {
-            done.data = Some(data);
+            done.data = Some(data.into());
         }
         result.warnings.extend(written.warnings);
         return Ok(result);
     }
     let mut out = Done::new((words.summaries.changed)(action, id));
     out.changed.push(id.to_owned());
-    out.data = Some(data);
+    out.data = Some(data.into());
     let mut result = ToolResult::done(out);
     result.warnings = written.warnings;
     Ok(result)

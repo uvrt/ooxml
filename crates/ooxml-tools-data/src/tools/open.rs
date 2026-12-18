@@ -209,11 +209,7 @@ fn listed(opened: &Opened) -> Value {
 }
 
 /// `data_open`'s handler.
-pub(super) fn data_open(
-    args: &DataOpen,
-    call: &Call<'_>,
-    notes: &mut Vec<String>,
-) -> Result<ToolResult<Value>, ToolError> {
+pub(super) fn data_open(args: &DataOpen, call: &Call<'_>, notes: &mut Vec<String>) -> Result<ToolResult, ToolError> {
     let session = call.session;
     let named = session.named(&args.export).map_err(|e| call.open_error(e))?;
     let mut import = session.import(&named, ooxml_data::Format::Csv);
@@ -286,7 +282,7 @@ pub(super) fn data_open(
         }
     );
     let mut done_ = Done::new(summary);
-    done_.data = Some(Value::Object(data));
+    done_.data = Some(Value::Object(data).into());
     done_.warnings = warnings;
     let mut result = done(done_)?;
     if all_kept && count > 0 {
@@ -324,7 +320,7 @@ fn members_page(
     call: &Call<'_>,
     members: &[MemberBrief],
     mut data: Map<String, Value>,
-) -> Result<ToolResult<Value>, ToolError> {
+) -> Result<ToolResult, ToolError> {
     let cursor = Cursor::of(&call.arguments);
     let start = start_of(&cursor, args.cursor.as_deref(), call)?;
     let data_members = members
@@ -377,11 +373,7 @@ fn members_page(
 }
 
 /// `data_close`'s handler: closing what is not open changes nothing (a note says so).
-pub(super) fn data_close(
-    args: &DataClose,
-    call: &Call<'_>,
-    _notes: &mut Vec<String>,
-) -> Result<ToolResult<Value>, ToolError> {
+pub(super) fn data_close(args: &DataClose, call: &Call<'_>, _notes: &mut Vec<String>) -> Result<ToolResult, ToolError> {
     let closed = call.session.close(&args.export);
     if closed.is_empty() {
         return Ok(ToolResult::no_op(

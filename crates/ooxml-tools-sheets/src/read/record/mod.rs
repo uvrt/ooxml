@@ -53,7 +53,7 @@ pub(crate) fn xlsx_record_values(
     args: &XlsxRecordValues,
     call: &BookCall<'_>,
     _: &dyn Cancel,
-) -> Result<Done<Value>, ToolError> {
+) -> Result<Done, ToolError> {
     let asked = call.asked();
     let access = call.datasets.ok_or_else(|| super::no_datasets(call.tool))?;
     let address = format!("{DATASET_PREFIX}{}", args.id);
@@ -221,13 +221,7 @@ enum Kept {
 }
 
 /// The reply (see the module's notes).
-fn reply(
-    said: &Said<'_>,
-    name: &str,
-    recorded: &engine::Recorded,
-    state: Kept,
-    mut warnings: Vec<String>,
-) -> Done<Value> {
+fn reply(said: &Said<'_>, name: &str, recorded: &engine::Recorded, state: Kept, mut warnings: Vec<String>) -> Done {
     warnings.extend(recorded.notes.iter().cloned());
     let from = said.region.whole_text();
     let mut data = Map::new();
@@ -284,7 +278,7 @@ fn reply(
     }
     let mut done = Done::new(summary);
     done.datasets = vec![name.to_owned()];
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     done.total = Some(u64::try_from(recorded.recorded()).unwrap_or(u64::MAX));
     done.warnings = warnings;
     done

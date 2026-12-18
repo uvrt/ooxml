@@ -85,7 +85,7 @@ pub(super) fn set_from(
     editing: &Editing<'_>,
     rows: &SourceRows,
     retry: &TryCall,
-) -> Result<ToolResult<Value>, ToolError> {
+) -> Result<ToolResult, ToolError> {
     let planned = Planned(|tx: &mut Txn<'_, WordDoc>| placing(args, editing, tx, rows, retry));
     let look = |out: &Result<(RowsPlaced, Placing), ToolError>, _: &WordDoc| {
         let (out, _) = out.as_ref().ok()?;
@@ -123,7 +123,7 @@ pub(super) fn set_from(
     result.warnings.extend(rows_said);
     timing.add("result", started);
     if let ooxml_tools::Outcome::Done(found) = &mut result.outcome {
-        if let Some(Value::Object(map)) = &mut found.data {
+        if let Some(Value::Object(map)) = found.data.as_mut().map(ooxml_tools::Data::json_mut) {
             map.insert("timing".into(), timing.json());
         }
     }
@@ -315,7 +315,7 @@ fn reply(
     done: RowsPlaced,
     placed_from: Map<String, Value>,
     retry: &TryCall,
-) -> ToolResult<Value> {
+) -> ToolResult {
     // the version the call made: another caller's commit since is not this call's
     let head = version;
     let mut data = head
@@ -365,7 +365,7 @@ fn reply(
 
 /// What the block left alone, and where its columns went in a table whose columns'
 /// deletion is pending.
-fn notes(result: &mut ToolResult<Value>, shape: &Accepted, plan: &Plan) {
+fn notes(result: &mut ToolResult, shape: &Accepted, plan: &Plan) {
     let (top, height, width) = (plan.top, plan.height, plan.width);
     let (need_rows, need_columns) = (plan.need_rows, plan.need_columns);
     let below = height.saturating_sub(top + need_rows);

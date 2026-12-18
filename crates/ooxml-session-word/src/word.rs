@@ -518,7 +518,7 @@ impl FormatDoc for Word {
         crate::refresh::refreshed(self, asked)
     }
 
-    fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult<Value> {
+    fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult {
         // a strict Open XML document is only laid out and painted (ooxml_tools_word::strict)
         let strict =
             self.opened.doc().strict() || run.others.iter().any(|(_, o)| o.word().is_some_and(WordDoc::strict));
@@ -839,7 +839,7 @@ impl Word {
     /// What `run`, an op of a host's batch that returned `result`, keeps of the document
     /// once the batch is published (`kept`: the rows it wrote, who made what), and what it
     /// says then.
-    fn defer(run: &FormatRun<'_>, kept: crate::call::Kept, result: &ToolResult<Value>) {
+    fn defer(run: &FormatRun<'_>, kept: crate::call::Kept, result: &ToolResult) {
         let keep: ooxml_session::Deferred = Box::new(move |doc, _, _, _| {
             if let Some(word) = Word::of(doc) {
                 word.rows_written.note(kept.rows_written.ids());

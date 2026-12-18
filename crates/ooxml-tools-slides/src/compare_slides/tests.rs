@@ -100,7 +100,7 @@ fn call(
     arguments: &Value,
     others: &[(String, Deck)],
     deck: &Deck,
-) -> Result<ooxml_tools::Done<Value>, ooxml_tools::ToolError> {
+) -> Result<ooxml_tools::Done, ooxml_tools::ToolError> {
     let given = arguments.as_object().unwrap().clone();
     let call = DeckCall {
         others: DeckOthers::new(others),
@@ -134,7 +134,7 @@ fn a_reference_in_another_deck_is_written_with_its_deck_and_the_reference_alone_
         &report,
     )
     .unwrap();
-    let data = done.data.unwrap();
+    let data = done.data.unwrap().into_value();
     assert_eq!(data["reference"], "d2/s:256");
     let entry = data["shapes"]
         .as_array()
@@ -177,12 +177,12 @@ fn a_long_comparison_pages_by_shape_and_only_comes_with_the_first_page() {
     let here = deck(case["deck"].as_str().unwrap());
     let first = call(&json!({"doc": "d1", "slides": [1, 2, 3]}), &[], &here).unwrap();
     assert_eq!(first.next_cursor.as_deref(), Some("c40"));
-    let data = first.data.unwrap();
+    let data = first.data.unwrap().into_value();
     assert_eq!(data["shapes"].as_array().unwrap().len(), 40);
     assert!(data.get("only").is_some());
     let rest = call(&json!({"doc": "d1", "slides": [1, 2, 3], "cursor": "c40"}), &[], &here).unwrap();
     assert_eq!(rest.next_cursor, None);
-    assert!(rest.data.unwrap().get("only").is_none());
+    assert!(rest.data.unwrap().into_value().get("only").is_none());
     assert!(
         first
             .summary
@@ -203,7 +203,7 @@ fn a_differing_table_is_fixed_by_ppt_edit_table_calls() {
         .map(|s| format!("s:{s}"))
         .collect();
     let done = call(&json!({"doc": "d1", "slides": slides}), &[], &here).unwrap();
-    let data = done.data.unwrap();
+    let data = done.data.unwrap().into_value();
     let differ = data["shapes"][0]["differ"].as_array().unwrap();
     let header = differ.iter().find(|d| d["property"] == "header_h").unwrap();
     assert_eq!(header["fix"]["tool"], "ppt_edit_table");

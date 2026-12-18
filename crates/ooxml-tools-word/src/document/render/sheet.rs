@@ -56,7 +56,7 @@ pub(super) fn render_sheet(
     width: Option<i64>,
     sheet: RenderSheet,
     warnings: &mut Vec<String>,
-) -> Result<Done<Value>, ToolError> {
+) -> Result<Done, ToolError> {
     let ask = TileAsk {
         name: "sheet",
         what: "pages",
@@ -115,7 +115,7 @@ fn reply(
     numbers: &[usize],
     tiling: &ooxml_tools::tiles::Tiling,
     (png, cached): (Arc<[u8]>, bool),
-) -> Done<Value> {
+) -> Done {
     let (first, last) = (
         numbers.first().copied().unwrap_or(1),
         numbers.last().copied().unwrap_or(1),
@@ -146,7 +146,7 @@ fn reply(
         format: "png".to_owned(),
         bytes: png.to_vec(),
     }];
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     done
 }
 

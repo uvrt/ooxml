@@ -733,8 +733,8 @@ pub(crate) fn closed_warning(closed: &[String], max_open: usize) -> Option<Strin
 fn taken<T: ToolArgs>(
     call: &mut Call<'_>,
     arguments: Value,
-    run: impl Fn(&T, &Call<'_>, &mut Vec<String>) -> Result<ToolResult<Value>, ToolError>,
-) -> ToolResult<Value> {
+    run: impl Fn(&T, &Call<'_>, &mut Vec<String>) -> Result<ToolResult, ToolError>,
+) -> ToolResult {
     // Taken once: the handler reads it typed, and a way out repeats it as taken.
     let taken = T::spec().accept(arguments).and_then(|accepted| {
         T::from_object(&accepted.arguments, ArgPath::ROOT)
@@ -793,13 +793,7 @@ impl DataSession {
     /// `limits`, stopping at the next chunk once `cancel` is cancelled. Never fails: a
     /// refusal is the result's error. No dataset is kept: a call's `id` is refused
     /// ([`DataSession::run_keeping`] keeps them).
-    pub fn run(
-        &self,
-        tool: &str,
-        arguments: Value,
-        limits: &Limits,
-        cancel: Option<&CancelToken>,
-    ) -> ToolResult<Value> {
+    pub fn run(&self, tool: &str, arguments: Value, limits: &Limits, cancel: Option<&CancelToken>) -> ToolResult {
         self.run_keeping(tool, arguments, limits, cancel, None, None)
     }
 
@@ -813,7 +807,7 @@ impl DataSession {
         cancel: Option<&CancelToken>,
         datasets: Option<&dyn DatasetAccess>,
         offered: Option<&Offered>,
-    ) -> ToolResult<Value> {
+    ) -> ToolResult {
         let mut call = Call {
             session: self,
             tool,
@@ -863,7 +857,7 @@ impl DataSession {
 }
 
 /// A finished call's result.
-pub(crate) fn done(done: Done<Value>) -> Result<ToolResult<Value>, ToolError> {
+pub(crate) fn done(done: Done) -> Result<ToolResult, ToolError> {
     Ok(ToolResult::done(done))
 }
 

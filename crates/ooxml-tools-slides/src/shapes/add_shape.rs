@@ -32,7 +32,7 @@ use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
 /// `ppt_add_shape`.
-pub fn add_shape(args: &AddShape, call: &DeckCall<'_>) -> ToolResult<Value> {
+pub fn add_shape(args: &AddShape, call: &DeckCall<'_>) -> ToolResult {
     // the slide first: an empty list still names a wrong one (0.1's order)
     let host = match host_at(call.deck, &args.slide, "slide") {
         Ok(host) => host,
@@ -79,7 +79,7 @@ pub fn add_shape(args: &AddShape, call: &DeckCall<'_>) -> ToolResult<Value> {
         .out
         .get("heights")
         .filter(|h| h.as_object().is_some_and(|h| !h.is_empty()))
-        .map(|h| json!({ "heights": h }));
+        .map(|h| json!({ "heights": h }).into());
     ToolResult::done(done)
 }
 

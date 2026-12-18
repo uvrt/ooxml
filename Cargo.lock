@@ -1513,6 +1513,7 @@ dependencies = [
  "ooxml-xml",
  "ooxml-zip",
  "png",
+ "serde",
  "serde_json",
 ]
 

@@ -933,7 +933,7 @@ impl PyHostSession {
                 let (mut result, record) = session.call_text(name, arguments, &how)?;
                 let files = std::mem::take(&mut result.app.files);
                 let app = app_part(&result, record);
-                Ok((compact(&Value::Object(result.to_json())), files, app))
+                Ok((result.to_text(None), files, app))
             })
             .map_err(|ooxml_host::NotRun::Roles(why)| PyValueError::new_err(why))?;
         let files = files
@@ -1199,7 +1199,7 @@ impl PyHostSession {
 }
 
 /// What only the application reads of `result`, with its `record`.
-fn app_part(result: &ooxml_tools::ToolResult<Value>, record: ooxml_host::CallRecord) -> AppPart {
+fn app_part(result: &ooxml_tools::ToolResult, record: ooxml_host::CallRecord) -> AppPart {
     let app = &result.app;
     let listed = |items: &[Value]| (!items.is_empty()).then(|| compact(&Value::from(items.to_vec())));
     let by_op = (!app.touched_by_op.is_empty()).then(|| {

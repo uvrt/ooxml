@@ -179,10 +179,11 @@ impl Source for DocxSource<'_> {
 
     fn cell(&self, part: &str, path: &[u32]) -> Option<Option<Cell>> {
         let story = self.docx.part(part)?;
-        let table = (1..path.len()).find_map(|n| story.ids.table_at(path.get(..n)?))?;
+        // (the table's place only: naming its rows is not needed here)
+        let table = (1..path.len()).find_map(|n| story.ids.table_head_at(path.get(..n)?))?;
         Some(
             self.shared
-                .table_facts(self.docx, part, &table)
+                .table_facts_at(self.docx, part, &table.path)
                 .and_then(|facts| facts.cell_at(story, path)),
         )
     }

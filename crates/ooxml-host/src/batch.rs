@@ -153,7 +153,7 @@ impl HostSession {
         roles: RoleSet,
         caller: Option<&Map<String, Value>>,
         going: &mut Going,
-    ) -> ToolResult<Value> {
+    ) -> ToolResult {
         let ops: Vec<Value> = arguments
             .get("ops")
             .and_then(Value::as_array)
@@ -243,7 +243,7 @@ impl HostSession {
         published: &BTreeMap<String, Published>,
         (named, holds): (&[String], Vec<BatchHold<'_>>),
         notes: Vec<String>,
-    ) -> ToolResult<Value> {
+    ) -> ToolResult {
         let context = self.context(run.caller, run.date.as_deref());
         let kept = self.keep_published(run, attempt, published, &context);
         // its effects kept (a tracking mode it set among them): what it held is let go
@@ -296,10 +296,10 @@ impl HostSession {
     /// [`HostSession::at_primary`] gives it.
     fn at_published(
         &self,
-        result: ToolResult<Value>,
+        result: ToolResult,
         primary: Option<&str>,
         published: &BTreeMap<String, Published>,
-    ) -> ToolResult<Value> {
+    ) -> ToolResult {
         match primary.and_then(|doc| published.get(doc)) {
             Some(at) => {
                 let mut result = ToolResult {
@@ -314,7 +314,7 @@ impl HostSession {
         }
     }
 
-    fn at_primary(&self, mut result: ToolResult<Value>, primary: Option<&str>) -> ToolResult<Value> {
+    fn at_primary(&self, mut result: ToolResult, primary: Option<&str>) -> ToolResult {
         result.doc = primary.map(str::to_owned);
         result.version = primary
             .and_then(DocId::parse)
@@ -535,7 +535,7 @@ impl HostSession {
         published: &BTreeMap<String, Published>,
         op_made: &[(usize, String, CallMade)],
         context: &CallContext,
-        done: &mut Done<Value>,
+        done: &mut Done,
     ) {
         let ports = self.session.context();
         let cancel = ooxml_session::CallCancel::new(context, &*ports.cancel, &*ports.clock);
@@ -574,7 +574,7 @@ impl HostSession {
         named: &[String],
         published: &BTreeMap<String, Published>,
         op_made: &[(usize, String, CallMade)],
-        result: &mut ToolResult<Value>,
+        result: &mut ToolResult,
     ) {
         let mut touched = Vec::new();
         let mut parts = Vec::new();
@@ -701,7 +701,7 @@ impl HostSession {
 /// What an op's run through the pipeline gave: its reply, what the session gave beside (its
 /// versions, its format's effects), and the ref names it keeps folded (`(kept, given)`).
 struct OpRun {
-    result: ToolResult<Value>,
+    result: ToolResult,
     inner: Option<InBatch>,
     folded: Vec<(String, String)>,
 }
@@ -1065,7 +1065,7 @@ impl Run<'_> {
 
 /// A batch's reply with its ops' images, in op order, its summary saying they follow, and
 /// their files for the application.
-fn shows(mut result: ToolResult<Value>, attempt: &mut Attempt) -> ToolResult<Value> {
+fn shows(mut result: ToolResult, attempt: &mut Attempt) -> ToolResult {
     if let Outcome::Done(done) = &mut result.outcome {
         done.images.append(&mut attempt.shown);
         if !done.images.is_empty() {
@@ -1089,7 +1089,7 @@ fn holds<'f>(formats: &'f [Arc<dyn FormatDoc>], ops: &[Planned]) -> Vec<BatchHol
 }
 
 /// An op's outcome as the reply lists it: its summary, the ids it created, its data.
-fn outcome(index: usize, tool: &str, done: &Done<Value>) -> Map<String, Value> {
+fn outcome(index: usize, tool: &str, done: &Done) -> Map<String, Value> {
     let mut entry = Map::new();
     entry.insert("op".into(), Value::from(index));
     entry.insert("tool".into(), Value::from(tool));
@@ -1097,14 +1097,15 @@ fn outcome(index: usize, tool: &str, done: &Done<Value>) -> Map<String, Value> {
     if !done.created.is_empty() {
         entry.insert("created".into(), Value::from(done.created.clone()));
     }
-    let empty = match &done.data {
+    let data = done.data.as_ref().map(ooxml_tools::Data::to_value);
+    let empty = match data.as_deref() {
         None | Some(Value::Null) => true,
         Some(Value::Object(map)) => map.is_empty(),
         Some(Value::Array(items)) => items.is_empty(),
         Some(_) => false,
     };
     if !empty {
-        entry.insert("data".into(), done.data.clone().unwrap_or(Value::Null));
+        entry.insert("data".into(), data.map_or(Value::Null, std::borrow::Cow::into_owned));
     }
     entry
 }
@@ -1217,8 +1218,8 @@ fn answer(
     run: &Run<'_>,
     attempt: &Attempt,
     planned: &[Planned],
-    mut result: ToolResult<Value>,
-) -> Result<ToolResult<Value>, ToolError> {
+    mut result: ToolResult,
+) -> Result<ToolResult, ToolError> {
     let outcomes: Vec<&Map<String, Value>> = attempt.outcomes.values().collect();
     let not_run = attempt
         .stopped
@@ -1284,7 +1285,7 @@ fn answer(
     };
     if let Outcome::Done(done) = &mut result.outcome {
         done.summary = summary;
-        done.data = Some(Value::Object(data));
+        done.data = Some(Value::Object(data).into());
         merged_into(done, attempt);
     }
     Ok(result)
@@ -1292,7 +1293,7 @@ fn answer(
 
 /// What the applied ops said, merged, into the batch's reply: what they changed, created,
 /// removed and renamed, their datasets and the refs they defined.
-fn merged_into(done: &mut Done<Value>, attempt: &Attempt) {
+fn merged_into(done: &mut Done, attempt: &Attempt) {
     done.changed.clone_from(&attempt.changed);
     done.created.clone_from(&attempt.created);
     done.removed.clone_from(&attempt.removed);

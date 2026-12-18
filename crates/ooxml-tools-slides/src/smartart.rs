@@ -37,14 +37,14 @@ const WHERE: &str = "tools-slides:smartart";
 /// `edit_smartart`: a node's text set, a node added (at the top level, or under a node) or
 /// removed.
 #[must_use]
-pub fn edit_smartart(args: &EditSmartArt, call: &DeckCall<'_>) -> ToolResult<Value> {
+pub fn edit_smartart(args: &EditSmartArt, call: &DeckCall<'_>) -> ToolResult {
     match edited(args, call) {
         Ok(done) => ToolResult::done(done),
         Err(error) => ToolResult::failed(error),
     }
 }
 
-fn edited(args: &EditSmartArt, call: &DeckCall<'_>) -> Result<Done<Value>, ToolError> {
+fn edited(args: &EditSmartArt, call: &DeckCall<'_>) -> Result<Done, ToolError> {
     let shape = shape_at(call.deck, &args.target, "target")?;
     let address = format!("{}.{}", shape.sheet, shape.local);
     // refused before any edit, as 0.1 finds the diagram first
@@ -61,7 +61,7 @@ fn edited(args: &EditSmartArt, call: &DeckCall<'_>) -> Result<Done<Value>, ToolE
     let nodes = edit.nodes.into_inner().unwrap_or_else(PoisonError::into_inner);
     let mut done = Done::new(format!("{} on SmartArt {address}", args.action.as_str()));
     done.changed.push(address);
-    done.data = Some(json!({ "nodes": nodes }));
+    done.data = Some(json!({ "nodes": nodes }).into());
     Ok(done)
 }
 

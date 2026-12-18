@@ -58,7 +58,7 @@ pub struct WordLinks {
 /// `word_links` (docx-agent's `word_links`): list the bookmarks and hyperlinks; make text a
 /// hyperlink; bookmark text or blocks; rename or remove a bookmark -- each one command.
 #[must_use]
-pub fn word_links(args: &WordLinks, editing: &Editing<'_>) -> ToolResult<Value> {
+pub fn word_links(args: &WordLinks, editing: &Editing<'_>) -> ToolResult {
     if let Err(error) = crate::review::stopped(editing.cancel) {
         return ToolResult::failed(error);
     }
@@ -69,7 +69,7 @@ pub fn word_links(args: &WordLinks, editing: &Editing<'_>) -> ToolResult<Value> 
     }
 }
 
-fn run(args: &WordLinks, editing: &Editing<'_>, list: &TryCall) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &WordLinks, editing: &Editing<'_>, list: &TryCall) -> Result<ToolResult, ToolError> {
     let editor = editing.editor;
     let done = match args.action {
         LinkAction::List => return Ok(listed(editing)),
@@ -180,7 +180,7 @@ pub(crate) fn hyperlink_plan<'a>(
 
 /// The bookmarks (Word's hidden ones left out) and hyperlinks, a hundred of each, as
 /// docx-agent lists them.
-fn listed(editing: &Editing<'_>) -> ToolResult<Value> {
+fn listed(editing: &Editing<'_>) -> ToolResult {
     let head = editing.editor.current();
     let docx = match head.doc().docx() {
         Ok(docx) => docx,
@@ -229,7 +229,7 @@ fn listed(editing: &Editing<'_>) -> ToolResult<Value> {
         }
     }
     let mut done = Done::new("Links and bookmarks");
-    done.data = Some(json!({"bookmarks": bookmarks, "hyperlinks": hyperlinks}));
+    done.data = Some(json!({"bookmarks": bookmarks, "hyperlinks": hyperlinks}).into());
     ToolResult::done(done)
 }
 

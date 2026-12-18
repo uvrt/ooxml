@@ -148,7 +148,7 @@ pub fn word_design_facts(
     args: &WordDesignFacts,
     version: &Version<'_>,
     cancel: &dyn Cancel,
-) -> Result<Done<Value>, ToolError> {
+) -> Result<Done, ToolError> {
     let docx = version.docx()?;
     let mut facts = Facts {
         design: Design::new(&docx),
@@ -217,7 +217,7 @@ pub fn word_design_facts(
         _ => String::new(),
     };
     done.summary = format!("Design facts: {}{left}", counts.join(", "));
-    done.data = Some(tool_names(Value::Object(data)));
+    done.data = Some(tool_names(Value::Object(data)).into());
     Ok(done)
 }
 

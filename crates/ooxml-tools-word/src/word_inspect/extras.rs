@@ -44,15 +44,15 @@ impl Writer<'_> {
         }
     }
 
-    /// The notes to write, each with its blocks.
-    pub(super) fn notes(&mut self, reader: &mut Reader<'_>) -> Value {
+    /// The notes to write, each with its blocks: an array written to the writer's text.
+    pub(super) fn notes(&mut self, reader: &mut Reader<'_>) {
         let notes: HashMap<String, (String, ooxml_word_model::markdown::read::Placed)> = note_elements(self.docx)
             .into_iter()
             .map(|(part, id, placed)| (id, (part, placed)))
             .collect();
-        let mut out = Vec::new();
         let mut seen = HashSet::new();
         let mut at = 0;
+        self.out.open(b'[');
         while let Some(label) = self.note_labels.get(at).cloned() {
             at += 1;
             if !seen.insert(label.clone()) {
@@ -62,20 +62,25 @@ impl Writer<'_> {
                 continue;
             };
             let records = reader.container(part, placed);
-            let blocks = self.blocks(reader, &records, None);
             let kind = if label.starts_with("fn:") {
                 "footnote"
             } else {
                 "endnote"
             };
-            out.push(json!({"id": label, "kind": kind, "blocks": blocks}));
+            self.out.item();
+            self.out.open(b'{');
+            self.out.field("id", &label);
+            self.out.field("kind", kind);
+            self.out.key("blocks");
+            self.blocks(reader, &records, None);
+            self.out.close(b'}');
             let mut more = Vec::new();
             for record in &records {
                 walk(record, &mut |r| more.extend(referenced(r)));
             }
             self.note_labels.extend(more);
         }
-        Value::Array(out)
+        self.out.close(b']');
     }
 
     /// The comments the blocks reference, with what each is attached to.

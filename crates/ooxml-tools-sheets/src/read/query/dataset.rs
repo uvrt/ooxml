@@ -60,11 +60,7 @@ impl Rows for DatasetRows<'_, '_> {
 /// # Errors
 /// No such dataset; an address naming part of one; a column it does not have; a filter or
 /// sort key refused; a cursor of another query.
-pub(crate) fn query_dataset(
-    args: &XlsxQuery,
-    asked: Asked<'_>,
-    access: &dyn DatasetAccess,
-) -> Result<Done<Value>, ToolError> {
+pub(crate) fn query_dataset(args: &XlsxQuery, asked: Asked<'_>, access: &dyn DatasetAccess) -> Result<Done, ToolError> {
     let named = Named::of(access, &args.table, "table")?;
     let table = named.table();
     let label = format!("d:{}", table.id);
@@ -133,7 +129,7 @@ pub(crate) fn query_dataset(
     if found.rows.is_empty() {
         warnings.extend(loosely(&rows, &where_));
         let mut done = Done::new(summary(&query.label, 1, 0, 0, query.count, false));
-        done.data = Some(Value::Object(data));
+        done.data = Some(Value::Object(data).into());
         done.total = Some(0);
         done.warnings = warnings;
         return Ok(done);

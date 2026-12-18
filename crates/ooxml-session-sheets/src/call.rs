@@ -50,7 +50,7 @@ pub struct SheetsCall<'a> {
 }
 
 impl FormatCall for SheetsCall<'_> {
-    fn run(&self, tool: &str, arguments: &Map<String, Value>, run: &dyn Any) -> ToolResult<Value> {
+    fn run(&self, tool: &str, arguments: &Map<String, Value>, run: &dyn Any) -> ToolResult {
         let Some(run) = run.downcast_ref::<Run<Sheets>>() else {
             return ToolResult::failed(ToolError::internal(
                 format!("{tool} is not a workbook tool"),

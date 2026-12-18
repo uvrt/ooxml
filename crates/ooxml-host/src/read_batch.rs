@@ -30,7 +30,7 @@ impl HostSession {
         arguments: &Map<String, Value>,
         roles: RoleSet,
         caller: Option<&Map<String, Value>>,
-    ) -> ToolResult<Value> {
+    ) -> ToolResult {
         let ops: Vec<Value> = arguments
             .get("ops")
             .and_then(Value::as_array)
@@ -94,7 +94,7 @@ impl HostSession {
             done
         };
         let mut combined = read(&answers, &left);
-        let total = |done: &ooxml_tools::Done<Value>| {
+        let total = |done: &ooxml_tools::Done| {
             compact(&Value::Object(envelope(done))).chars().count() + image_chars(&done.images)
         };
         while !answers.is_empty() && total(&combined) > cap {
@@ -118,11 +118,11 @@ impl HostSession {
     /// first document its ops name at its version now.
     fn batch_result(
         &self,
-        combined: ooxml_tools::Done<Value>,
+        combined: ooxml_tools::Done,
         files: Vec<ooxml_tools::File>,
         cap: usize,
         first_doc: Option<String>,
-    ) -> ToolResult<Value> {
+    ) -> ToolResult {
         let mut result = ToolResult::done(combined);
         result.app.files = files;
         result.app.budget = Some(cap);
@@ -131,7 +131,7 @@ impl HostSession {
     }
 
     /// `result` naming `doc` at its head, where there is one.
-    fn name_doc(&self, result: &mut ToolResult<Value>, doc: Option<String>) {
+    fn name_doc(&self, result: &mut ToolResult, doc: Option<String>) {
         if let Some(doc) = doc {
             result.version = DocId::parse(&doc)
                 .and_then(|id| self.session.snapshot(&id).ok())
@@ -148,7 +148,7 @@ impl HostSession {
         roles: RoleSet,
         caller: Option<&Map<String, Value>>,
         pinned: &mut Vec<ooxml_session::Opened>,
-    ) -> (ToolResult<Value>, String, bool, Vec<String>) {
+    ) -> (ToolResult, String, bool, Vec<String>) {
         let given = op.get("tool").and_then(Value::as_str).unwrap_or("");
         let arguments = op.get("arguments").cloned().unwrap_or_else(|| json!({}));
         let admitted = match self.admit(given, arguments, roles, Admit::ReadBatch) {
@@ -219,7 +219,7 @@ fn image_chars(images: &[Value]) -> usize {
 /// The batch's reply with the images of its answers, in op order, its summary saying they
 /// follow, and each op left out over the budget saying what its images count.
 fn said_images(
-    done: &mut ooxml_tools::Done<Value>,
+    done: &mut ooxml_tools::Done,
     answers: &[(Map<String, Value>, usize, bool)],
     shown: &[(usize, Vec<Value>, Vec<ooxml_tools::File>)],
     pictured: &[(usize, usize)],
@@ -229,7 +229,7 @@ fn said_images(
             done.images.extend(images.iter().cloned());
         }
     }
-    if let Some(Value::Object(data)) = &mut done.data {
+    if let Some(Value::Object(data)) = done.data.as_mut().map(ooxml_tools::Data::json_mut) {
         if let Some(Value::Array(left)) = data.get_mut("not_returned") {
             for entry in left.iter_mut() {
                 let op = entry
@@ -260,14 +260,7 @@ fn said_images(
 /// limit on one reply -- without the empty fields a reading call never fills, led by its
 /// index and tool; `next`, the call for its next page, where it has one and its tool takes
 /// a cursor.
-fn answer(
-    index: usize,
-    tool: &str,
-    result: &ToolResult<Value>,
-    op: &Value,
-    own: usize,
-    paged: bool,
-) -> Map<String, Value> {
+fn answer(index: usize, tool: &str, result: &ToolResult, op: &Value, own: usize, paged: bool) -> Map<String, Value> {
     let envelope: Value = serde_json::from_str(&result.to_text(Some(own))).unwrap_or(Value::Null);
     let mut out = Map::new();
     out.insert("op".into(), Value::from(index));
@@ -308,7 +301,7 @@ enum Left {
 }
 
 /// What the envelope of `done` holds, for its size.
-fn envelope(done: &Done<Value>) -> Map<String, Value> {
+fn envelope(done: &Done) -> Map<String, Value> {
     ToolResult::done(done.clone()).to_json()
 }
 
@@ -319,7 +312,7 @@ fn combine(
     left: &[(usize, Left)],
     cap: usize,
     timeout: Duration,
-) -> Done<Value> {
+) -> Done {
     let failed: Vec<&Map<String, Value>> = answers.iter().filter(|(_, _, f)| *f).map(|(a, _, _)| a).collect();
     let mut said = vec![format!("Read {} of {} op(s)", answers.len() - failed.len(), ops.len())];
     if !failed.is_empty() {
@@ -386,7 +379,7 @@ fn combine(
         ));
     }
     let mut done = Done::new(said.join(". "));
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     done
 }
 

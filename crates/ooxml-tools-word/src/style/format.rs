@@ -68,7 +68,7 @@ const SETTERS: [&str; 24] = [
 
 /// `word_format` (docx-agent's): styles, run and paragraph formatting on each target.
 #[must_use]
-pub fn word_format(args: &WordFormat, editing: &Editing<'_>) -> ToolResult<Value> {
+pub fn word_format(args: &WordFormat, editing: &Editing<'_>) -> ToolResult {
     if let Err(error) = crate::review::stopped(editing.cancel) {
         return ToolResult::failed(error);
     }
@@ -81,7 +81,7 @@ fn invalid(message: String, field: &str, options: &[&str], again: &TryCall) -> T
     ToolError::refusal(Refusal::InvalidArguments, message, way).at(field)
 }
 
-fn run(args: &WordFormat, editing: &Editing<'_>, again: &TryCall) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &WordFormat, editing: &Editing<'_>, again: &TryCall) -> Result<ToolResult, ToolError> {
     let targets = args.targets.clone().unwrap_or_default();
     let finds = args.find.clone().unwrap_or_default();
     if targets.is_empty() && finds.is_empty() {
@@ -479,7 +479,7 @@ fn reply(
     look: Option<&ParagraphLook>,
     like: Option<&str>,
     out: Formatted,
-) -> ToolResult<Value> {
+) -> ToolResult {
     let any_changed = out.steps.iter().any(|s| s.changed);
     let edits: Vec<Outcome> = out.steps.into_iter().map(Outcome::from).collect();
     let mut data = Map::new();

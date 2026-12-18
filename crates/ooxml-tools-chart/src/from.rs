@@ -56,7 +56,7 @@ const ORIGIN: [&str; 4] = ["source", "document", "version", "stale"];
 ///
 /// # Errors
 /// The first refusal of the call's arguments, the source's, the writer's or the edit's.
-pub(crate) fn edit_chart(args: &EditChart, writer: &impl GraphicWriter) -> Result<ToolResult<Value>, ToolError> {
+pub(crate) fn edit_chart(args: &EditChart, writer: &impl GraphicWriter) -> Result<ToolResult, ToolError> {
     let read = read_call(args);
     let action = args.action.as_str();
     let blanks = args.blanks.map(|b| b.as_str());
@@ -96,7 +96,7 @@ pub(crate) fn edit_chart(args: &EditChart, writer: &impl GraphicWriter) -> Resul
         Some(source) => from_rows(args, writer, source, (columns, date_format), placing.blanks)?,
     };
     if let (Some(blanks), ooxml_tools::Outcome::Done(done)) = (blanks, &mut result.outcome) {
-        if let Some(Value::Object(data)) = &mut done.data {
+        if let Some(Value::Object(data)) = done.data.as_mut().map(ooxml_tools::Data::json_mut) {
             data.insert("blanks".into(), Value::from(blanks));
         }
     }
@@ -112,7 +112,7 @@ fn given(
     writer: &impl GraphicWriter,
     placing: &Placing,
     dates: Option<&Labels>,
-) -> Result<ToolResult<Value>, ToolError> {
+) -> Result<ToolResult, ToolError> {
     if args.action == ChartAction::Add {
         return crate::add::add(args, writer, dates, placing);
     }
@@ -144,7 +144,7 @@ fn from_rows(
     given_source: &str,
     (columns, date_format): (Option<&[String]>, Option<&str>),
     blanks: Option<&'static str>,
-) -> Result<ToolResult<Value>, ToolError> {
+) -> Result<ToolResult, ToolError> {
     let read = read_call(args);
     let locale = writer.locale();
     let pattern = from_checks(args, date_format, &locale, &read)?;
@@ -273,7 +273,7 @@ fn data_from(
     source: &Source<'_>,
     [(category, category_field), (value, value_field)]: [(usize, &String); 2],
     blanks: Option<&'static str>,
-) -> Result<ToolResult<Value>, ToolError> {
+) -> Result<ToolResult, ToolError> {
     let (rows, read) = (source.rows, source.read);
     let text = match args.action {
         ChartAction::AddSeries => Some(
@@ -331,7 +331,7 @@ fn add_from(
     (at, fields): (&[usize], &[String]),
     pattern: Option<&ooxml_tools::sources::DatePattern>,
     blanks: Option<&'static str>,
-) -> Result<ToolResult<Value>, ToolError> {
+) -> Result<ToolResult, ToolError> {
     let (rows, read) = (source.rows, source.read);
     let names = &rows.columns;
     let (Some((&first, rest)), Some((first_field, rest_fields))) = (at.split_first(), fields.split_first()) else {
@@ -439,7 +439,7 @@ fn placed(
 /// series' blank points (`series`: each by its name and column) in place of their category
 /// positions (`_blank_rows`).
 fn said(
-    result: &mut ToolResult<Value>,
+    result: &mut ToolResult,
     placed: Map<String, Value>,
     source: &Source<'_>,
     (order, series): (&[usize], &[(Value, usize)]),
@@ -447,7 +447,7 @@ fn said(
     let ooxml_tools::Outcome::Done(done) = &mut result.outcome else {
         return;
     };
-    let mut data = match done.data.take() {
+    let mut data = match done.data.take().map(ooxml_tools::Data::into_value) {
         Some(Value::Object(data)) => data,
         other => {
             let mut wrapped = Map::new();
@@ -457,7 +457,7 @@ fn said(
     };
     data.insert("from".into(), Value::Object(placed));
     blank_rows(&mut data, source, order, series);
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
 }
 
 /// The reply's `blank_points` for the series placed from rows (`_blank_rows`): by the

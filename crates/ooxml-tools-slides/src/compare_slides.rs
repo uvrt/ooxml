@@ -35,11 +35,7 @@ const MARGIN: usize = 2000;
 /// # Errors
 /// `not_found` for a slide the deck does not have; `invalid_arguments` for fewer than two
 /// slides (one with a reference), the reference alone, or a reference deck not open.
-pub(crate) fn compare_slides(
-    args: &CompareSlides,
-    call: &DeckCall<'_>,
-    _: &dyn Cancel,
-) -> Result<Done<Value>, ToolError> {
+pub(crate) fn compare_slides(args: &CompareSlides, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
     let deck = call.deck;
     let mut chosen = slide_numbers(deck, &args.slides)?;
     let mut warnings = Vec::new();
@@ -113,7 +109,7 @@ pub(crate) fn compare_slides(
     );
     map.insert("shapes".into(), Value::from(shapes));
     let mut done = Done::new(summary);
-    done.data = Some(data);
+    done.data = Some(data.into());
     done.total = u64::try_from(total).ok();
     done.next_cursor = next;
     done.warnings = warnings;

@@ -35,7 +35,7 @@ const FILLS: [&str; 6] = ["noFill", "solidFill", "gradFill", "blipFill", "pattFi
 pub(super) fn delete_empty_placeholders(
     call: &crate::call::DeckCall<'_>,
     target: &SlideEntry,
-) -> Result<Done<Value>, ToolError> {
+) -> Result<Done, ToolError> {
     let address = format!("s:{}", target.id);
     let edit = Emptied { slide: target };
     let edited = call.editor()?.run(&edit)?;
@@ -71,7 +71,7 @@ pub(super) fn delete_empty_placeholders(
     done.removed = deleted;
     // the slide is checked whatever was deleted (0.1's `call.touch`)
     done.checked.push(format!("s:{}", target.id));
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     Ok(done)
 }
 

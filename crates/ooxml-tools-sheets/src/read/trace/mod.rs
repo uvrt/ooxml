@@ -50,7 +50,7 @@ const NEXT: &str = "left_out: read them with xlsx_read; untraced: pass them back
 /// `invalid_arguments` for an address that names no table rows (a column, cells outside
 /// every table's data rows, a table rows are not traced in) or a dataset derived from
 /// another workbook than `doc`; what resolving an address or a dataset's rows refuses.
-pub(crate) fn xlsx_trace(args: &XlsxTrace, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub(crate) fn xlsx_trace(args: &XlsxTrace, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
     let depth = args.depth.and_then(|d| usize::try_from(d).ok()).unwrap_or(DEPTH);
     let mut tracer = Tracer {
         depth,
@@ -114,7 +114,7 @@ pub(crate) fn xlsx_trace(args: &XlsxTrace, call: &BookCall<'_>, _: &dyn Cancel) 
         );
     }
     let mut done = Done::new(summary);
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     let cut = tracer.index.keys_cut;
     if cut > 0 {
         done.warnings.push(format!(

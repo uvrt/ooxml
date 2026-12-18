@@ -105,7 +105,7 @@ impl HostSession {
         arguments: Value,
         date: Option<&str>,
         roles: ooxml_tools::roles::RoleSet,
-    ) -> ToolResult<Value> {
+    ) -> ToolResult {
         let retry = Arc::new(Given::new(tool, &arguments));
         let session = match self.data_session() {
             Ok(session) => session,

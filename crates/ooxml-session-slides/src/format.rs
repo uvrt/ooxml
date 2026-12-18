@@ -551,7 +551,7 @@ impl FormatDoc for SlidesDoc {
         Some(answer)
     }
 
-    fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult<Value> {
+    fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult {
         let deck = match self.deck(run.doc.any()) {
             Ok(deck) => deck,
             Err(error) => return ToolResult::failed(ToolError::internal(error.to_string(), WHERE)),

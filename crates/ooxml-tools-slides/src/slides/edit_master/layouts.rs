@@ -23,7 +23,7 @@ use serde_json::{json, Map, Value};
 const CUSTOM: &str = "Custom Layout";
 
 /// `add_layout`: a custom layout named `text` after the layout `target` names, else last.
-pub(super) fn add_layout(args: &EditMaster, call: &DeckCall<'_>) -> Result<Done<Value>, ToolError> {
+pub(super) fn add_layout(args: &EditMaster, call: &DeckCall<'_>) -> Result<Done, ToolError> {
     let deck = call.deck;
     let after = match args.target.as_deref().filter(|t| !t.is_empty()) {
         Some(target) => Some(layout_of(deck, Some(target), "target")?),
@@ -50,12 +50,12 @@ pub(super) fn add_layout(args: &EditMaster, call: &DeckCall<'_>) -> Result<Done<
     let key = field(&out, "layout").as_str().unwrap_or_default().to_owned();
     let mut done = Done::new(format!("Added layout {key} {}", repr_str(&name)));
     done.created.push(key);
-    done.data = Some(out);
+    done.data = Some(out.into());
     Ok(done)
 }
 
 /// `duplicate_layout`: a copy of the layout `target` names, right after it.
-pub(super) fn duplicate_layout(args: &EditMaster, call: &DeckCall<'_>) -> Result<Done<Value>, ToolError> {
+pub(super) fn duplicate_layout(args: &EditMaster, call: &DeckCall<'_>) -> Result<Done, ToolError> {
     let layout = layout_of(call.deck, args.target.as_deref(), "target")?;
     let master = layout.master.clone().unwrap_or_default();
     let name = match args.text.as_deref() {
@@ -71,12 +71,12 @@ pub(super) fn duplicate_layout(args: &EditMaster, call: &DeckCall<'_>) -> Result
     let key = field(&out, "layout").as_str().unwrap_or_default().to_owned();
     let mut done = Done::new(format!("Duplicated {} as {key} {}", layout.key, repr_str(&name)));
     done.created.push(key);
-    done.data = Some(out);
+    done.data = Some(out.into());
     Ok(done)
 }
 
 /// `rename_layout`: the layout `target` names called `text`.
-pub(super) fn rename_layout(args: &EditMaster, call: &DeckCall<'_>) -> Result<Done<Value>, ToolError> {
+pub(super) fn rename_layout(args: &EditMaster, call: &DeckCall<'_>) -> Result<Done, ToolError> {
     let layout = layout_of(call.deck, args.target.as_deref(), "target")?;
     let Some(text) = args.text.as_deref().filter(|t| !t.is_empty()) else {
         let message = "rename_layout needs text, the new name".to_owned();
@@ -91,13 +91,13 @@ pub(super) fn rename_layout(args: &EditMaster, call: &DeckCall<'_>) -> Result<Do
     let out = call.editor()?.run(&edit)?.out;
     let mut done = Done::new(format!("Renamed {} to {}", layout.key, repr_str(&name)));
     done.changed.push(layout.key.to_string());
-    done.data = Some(json!({"layouts": field(&out, "layouts")}));
+    done.data = Some(json!({"layouts": field(&out, "layouts")}).into());
     Ok(done)
 }
 
 /// `delete_layout`: the layout `target` names deleted, its slides first moved to the one
 /// `reassign_to` names.
-pub(super) fn delete_layout(args: &EditMaster, call: &DeckCall<'_>) -> Result<Done<Value>, ToolError> {
+pub(super) fn delete_layout(args: &EditMaster, call: &DeckCall<'_>) -> Result<Done, ToolError> {
     let deck = call.deck;
     let layout = layout_of(deck, args.target.as_deref(), "target")?;
     let onto = match args.reassign_to.as_deref().filter(|t| !t.is_empty()) {
@@ -130,7 +130,7 @@ pub(super) fn delete_layout(args: &EditMaster, call: &DeckCall<'_>) -> Result<Do
         done.checked.extend(moved.iter().cloned());
         data.insert("moved".into(), Value::from(moved));
     }
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     Ok(done)
 }
 

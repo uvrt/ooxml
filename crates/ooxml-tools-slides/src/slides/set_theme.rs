@@ -24,14 +24,14 @@ const MAPPED: [&str; 4] = ["bg1", "tx1", "bg2", "tx2"];
 
 /// `ppt_set_theme`.
 #[must_use]
-pub fn set_theme(args: &SetTheme, call: &DeckCall<'_>) -> ToolResult<Value> {
+pub fn set_theme(args: &SetTheme, call: &DeckCall<'_>) -> ToolResult {
     match theme_set(args, call) {
         Ok(done) => ToolResult::done(done),
         Err(error) => ToolResult::failed(error),
     }
 }
 
-fn theme_set(args: &SetTheme, call: &DeckCall<'_>) -> Result<Done<Value>, ToolError> {
+fn theme_set(args: &SetTheme, call: &DeckCall<'_>) -> Result<Done, ToolError> {
     let deck = call.deck;
     let colours = args.colors.as_deref().unwrap_or_default();
     let (major, minor) = args
@@ -81,7 +81,7 @@ fn theme_set(args: &SetTheme, call: &DeckCall<'_>) -> Result<Done<Value>, ToolEr
     done.changed.push("theme".to_owned());
     // 0.1's `call.touch` of every slide: its checks measure them all
     done.checked = deck.slides().iter().map(|s| format!("s:{}", s.id)).collect();
-    done.data = Some(out);
+    done.data = Some(out.into());
     Ok(done)
 }
 

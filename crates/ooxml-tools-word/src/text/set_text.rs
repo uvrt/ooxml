@@ -64,11 +64,11 @@ pub struct WordSetText {
 /// or with a span; the address resolver's refusal of a target; `refused` (nothing
 /// changed) for what is not supported yet.
 #[must_use]
-pub fn word_set_text(args: &WordSetText, editing: &Editing<'_>) -> ToolResult<Value> {
+pub fn word_set_text(args: &WordSetText, editing: &Editing<'_>) -> ToolResult {
     run(args, editing).unwrap_or_else(ToolResult::failed)
 }
 
-fn run(args: &WordSetText, editing: &Editing<'_>) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &WordSetText, editing: &Editing<'_>) -> Result<ToolResult, ToolError> {
     crate::review::stopped(editing.cancel)?;
     let given: Vec<&str> = [("target", args.target.is_some()), ("items", args.items.is_some())]
         .into_iter()
@@ -137,7 +137,7 @@ fn write(
     args: &WordSetText,
     editing: &Editing<'_>,
     work: &[(String, String, Option<String>, String)],
-) -> Result<ToolResult<Value>, ToolError> {
+) -> Result<ToolResult, ToolError> {
     let policy = editing.policy();
     let ops: Vec<SetStyledText> = work
         .iter()
@@ -211,7 +211,7 @@ fn keep_facts(
     work: &[(String, String, Option<String>, String)],
     wrote: &[Vec<String>],
     after: &written::After,
-    result: &mut ToolResult<Value>,
+    result: &mut ToolResult,
 ) -> Vec<TextKeep> {
     let mut said = Vec::new();
     let mut keeps = Vec::new();
@@ -231,12 +231,12 @@ fn keep_facts(
         let targets: Vec<&str> = work.iter().map(|(target, ..)| target.as_str()).collect();
         let argument = |field: &str| argument(args, field);
         keeps.extend(written::written_keeps(after, editing, done, &targets, &argument));
-        let mut data = match done.data.take() {
+        let mut data = match done.data.take().map(ooxml_tools::Data::into_value) {
             Some(Value::Object(data)) => data,
             _ => Map::new(),
         };
         data.insert("facts".into(), Value::Array(said));
-        done.data = Some(Value::Object(data));
+        done.data = Some(Value::Object(data).into());
     }
     keeps
 }
@@ -266,7 +266,7 @@ fn table_named<'w>(
 
 /// The reply, as docx-agent's `outcome` makes it of the items' edits, with the styled
 /// runs (the first [`STYLED_CAP`]) and the notes.
-fn reply(paragraphs: usize, items: Vec<StyledTextSet>) -> ToolResult<Value> {
+fn reply(paragraphs: usize, items: Vec<StyledTextSet>) -> ToolResult {
     let mut edits = Vec::new();
     let mut styled: Vec<StyledRun> = Vec::new();
     let mut notes: Vec<String> = Vec::new();

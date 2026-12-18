@@ -47,7 +47,7 @@ const RELATIONSHIPS: &str = "http://schemas.openxmlformats.org/officeDocument/20
 const BOXES: usize = 20;
 
 /// `ppt_set_shape`.
-pub fn set_shape(args: &SetShape, call: &DeckCall<'_>) -> ToolResult<Value> {
+pub fn set_shape(args: &SetShape, call: &DeckCall<'_>) -> ToolResult {
     if args.items.is_empty() {
         return ToolResult::nothing_given("changed", "items");
     }
@@ -91,7 +91,7 @@ pub fn set_shape(args: &SetShape, call: &DeckCall<'_>) -> ToolResult<Value> {
     let mut done = Done::new(summary);
     done.changed = changed;
     done.warnings = strings("warnings");
-    done.data = Some(json!({ "boxes": edited.out.get("boxes").cloned().unwrap_or(Value::Null) }));
+    done.data = Some(json!({ "boxes": edited.out.get("boxes").cloned().unwrap_or(Value::Null) }).into());
     ToolResult::done(done)
 }
 

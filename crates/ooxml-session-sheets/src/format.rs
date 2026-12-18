@@ -220,7 +220,7 @@ impl Format for SheetsFormat {
         tool: &str,
         arguments: &Map<String, Value>,
         context: &CallContext,
-    ) -> Option<ToolResult<Value>> {
+    ) -> Option<ToolResult> {
         ooxml_tools_sheets::without_workbook(tool, arguments, context.datasets.as_deref(), &context.limits)
     }
 
@@ -321,7 +321,7 @@ impl FormatDoc for SheetsDoc {
         }
     }
 
-    fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult<Value> {
+    fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult {
         let (book, read) = match Self::read(run.doc.any()) {
             Ok(both) => both,
             Err(error) => return ToolResult::failed(ToolError::internal(error.to_string(), WHERE)),

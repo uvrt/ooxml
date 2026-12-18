@@ -19,6 +19,7 @@
 
 mod blocks;
 mod extras;
+mod out;
 mod placing;
 
 pub(crate) use extras::comments_with_anchors;
@@ -27,13 +28,14 @@ use crate::describe::cancelled;
 use crate::pages::NotLaid;
 use crate::refusal::address_refusal;
 use crate::version::Version;
-use blocks::Writer;
+use blocks::{InCell, Writer};
 use ooxml_base::Cancel;
-use ooxml_tools::{Done, Refusal, ToolArgs, ToolError, TryCall, WayOut};
+use ooxml_tools::{Data, Done, Refusal, ToolArgs, ToolError, TryCall, WayOut};
 use ooxml_word_model::address::Address;
 use ooxml_word_model::markdown::read::Reader;
 use ooxml_word_model::markdown::select::{select, Selected};
 use ooxml_word_model::view::View;
+use out::Out;
 use serde_json::{json, Map, Value};
 
 /// `word_inspect`'s arguments.
@@ -55,7 +57,7 @@ pub struct WordInspect {
 /// The address resolver's refusal of `target`; `refused` for `layout: true` where the
 /// version has no placer; `internal` where its placer could not place the blocks; `timeout`
 /// when cancelled.
-pub fn word_inspect(args: &WordInspect, version: &Version<'_>, cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub fn word_inspect(args: &WordInspect, version: &Version<'_>, cancel: &dyn Cancel) -> Result<Done, ToolError> {
     let placer = placer_of(args, version)?;
     let docx = version.docx()?;
     if let Some(refusal) = not_supported(&docx, args) {
@@ -72,11 +74,66 @@ pub fn word_inspect(args: &WordInspect, version: &Version<'_>, cancel: &dyn Canc
     if placer.is_some() {
         writer.placing = Some(Vec::new());
     }
-    let mut blocks = Vec::new();
     let mut all = Vec::new();
     let mut cell = false;
-    // A cell's blocks are read in their table's style (today's model reads them so).
-    let style = ooxml_word_model::address::in_table(&docx, target.as_str())
+    let style = cell_style(&docx, target.as_str());
+    writer.out.open(b'[');
+    for found in selected {
+        match found {
+            Selected::Notes(part) => writer.notes_of_part(&part),
+            Selected::Records {
+                records, cell: alone, ..
+            } => {
+                cell |= alone;
+                let within = style
+                    .as_deref()
+                    .filter(|_| alone)
+                    .map(|style| InCell { style, as_read: false });
+                writer.items(&mut reader, &records, within);
+                all.extend(records);
+            }
+        }
+    }
+    writer.out.close(b']');
+    let blocks = std::mem::take(&mut writer.out);
+    writer.referenced_notes(&all);
+    drop(all);
+    cancel.check().map_err(cancelled)?;
+    let found = if cell {
+        extras::cell(&docx, target.as_str())
+    } else {
+        None
+    };
+    writer.notes(&mut reader);
+    let notes = std::mem::take(&mut writer.out);
+    let comments = writer.comments(&reader);
+    let revisions = writer.revisions();
+    let styles = writer.styles();
+    let answers = match (placer, writer.placing.take()) {
+        (Some(placer), Some(asked)) => {
+            cancel.check().map_err(cancelled)?;
+            placed(args, placer, &asked, &docx, cancel)?
+        }
+        _ => Vec::new(),
+    };
+    let parts = Parts {
+        cell: found,
+        styles,
+        blocks,
+        notes,
+        comments,
+        revisions,
+    };
+    let data = parts.reply(&answers)?;
+    let mut done = Done::new(format!("Inspected {}", args.target));
+    done.data = Some(data);
+    Ok(done)
+}
+
+/// The table style a cell's blocks are read in, where `target` is a cell (today's model
+/// reads them so).
+fn cell_style(docx: &ooxml_word_model::docx::Docx, target: &str) -> Option<String> {
+    ooxml_word_model::address::in_table(docx, target)
         .ok()
         .flatten()
         .filter(|found| found.column.is_some())
@@ -87,52 +144,52 @@ pub fn word_inspect(args: &WordInspect, version: &Version<'_>, cancel: &dyn Canc
                 .tables()
                 .get(found.table)
                 .map(|t| ooxml_word_model::markdown::read::table_style(&t.element))
-        });
-    for found in selected {
-        match found {
-            Selected::Notes(part) => writer.notes_of_part(&part),
-            Selected::Records {
-                records, cell: alone, ..
-            } => {
-                cell |= alone;
-                let within = if alone { style.as_deref() } else { None };
-                blocks.extend(writer.blocks(&mut reader, &records, within));
-                all.extend(records);
+        })
+}
+
+/// The reply's parts, each written or gathered.
+struct Parts {
+    /// A cell's own properties, where the target is a cell.
+    cell: Option<Value>,
+    styles: Value,
+    blocks: Out,
+    notes: Out,
+    comments: Value,
+    revisions: Value,
+}
+
+impl Parts {
+    /// The reply's data, its blocks' placements answered by `answers`.
+    fn reply(self, answers: &[Map<String, Value>]) -> Result<Data, ToolError> {
+        // the keys in today's order, each but the cell's only where Python reads it as true
+        // (`if state.get(key)`)
+        let mut data = Out::default();
+        data.open(b'{');
+        if let Some(found) = self.cell {
+            data.field("cell", &found);
+        }
+        if !is_empty(&self.styles) {
+            data.field("styles", &self.styles);
+        }
+        if !self.blocks.is_empty_container() {
+            data.key("blocks");
+            data.spliced(self.blocks, answers);
+        }
+        if !self.notes.is_empty_container() {
+            data.key("notes");
+            data.spliced(self.notes, answers);
+        }
+        for (key, value) in [("comments", self.comments), ("revisions", self.revisions)] {
+            if !is_empty(&value) {
+                data.field(key, &value);
             }
         }
+        data.close(b'}');
+        let text = String::from_utf8(data.into_bytes())
+            .map_err(|_| ToolError::internal("the reply was not text", "word_inspect:reply"))?;
+        Data::written(text)
+            .map_err(|e| ToolError::internal(format!("the reply was not JSON: {e}"), "word_inspect:reply"))
     }
-    writer.referenced_notes(&all);
-    cancel.check().map_err(cancelled)?;
-    let mut data = Map::new();
-    if cell {
-        if let Some(found) = extras::cell(&docx, target.as_str()) {
-            data.insert("cell".into(), found);
-        }
-    }
-    let notes = writer.notes(&mut reader);
-    let comments = writer.comments(&reader);
-    let revisions = writer.revisions();
-    let styles = writer.styles();
-    for (key, value) in [
-        ("styles", styles),
-        ("blocks", Value::Array(blocks)),
-        ("notes", notes),
-        ("comments", comments),
-        ("revisions", revisions),
-    ] {
-        if !is_empty(&value) {
-            data.insert(key.into(), value);
-        }
-    }
-    let mut data = Value::Object(data);
-    if let (Some(placer), Some(asked)) = (placer, writer.placing.take()) {
-        cancel.check().map_err(cancelled)?;
-        let answers = placed(args, placer, &asked, &docx, cancel)?;
-        crate::placements::fill(&mut data, &answers);
-    }
-    let mut done = Done::new(format!("Inspected {}", args.target));
-    done.data = Some(data);
-    Ok(done)
 }
 
 /// Where the blocks `asked` are placed, as `placer` says.

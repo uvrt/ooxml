@@ -78,7 +78,7 @@ fn refusal(error: ooxml_word_edit::EditError, args: &WordChanges) -> ToolError {
 }
 
 /// `accept` or `reject`.
-pub(crate) fn settle(args: &WordChanges, editing: &Editing<'_>) -> Result<ToolResult<Value>, ToolError> {
+pub(crate) fn settle(args: &WordChanges, editing: &Editing<'_>) -> Result<ToolResult, ToolError> {
     let selection = selection(args)?;
     let accept = args.action == ChangeAction::Accept;
     let by_ids = matches!(selection, Selection::Ids(_));
@@ -117,7 +117,7 @@ pub(crate) fn settle(args: &WordChanges, editing: &Editing<'_>) -> Result<ToolRe
         data.insert("removed".into(), blocks_json(&blocks, &order));
     }
     let mut reply = Done::new(summary);
-    reply.data = Some(Value::Object(data));
+    reply.data = Some(Value::Object(data).into());
     reply.removed.clone_from(&out.removed);
     reply.renamed = ooxml_word_model::ids::renames_text(&out.renamed);
     let mut result = ToolResult::done(reply);
@@ -368,7 +368,7 @@ impl Clock for Still {
 
 /// `preview`: what accepting and what rejecting would settle and remove, each on a
 /// private store made from the version `reading` reads; nothing changes.
-pub(crate) fn preview(args: &WordChanges, reading: &Reading<'_>) -> Result<Done<Value>, ToolError> {
+pub(crate) fn preview(args: &WordChanges, reading: &Reading<'_>) -> Result<Done, ToolError> {
     let selection = selection(args)?;
     let docx = docx_of(reading.doc)?;
     let chosen = chosen(&docx, &selection).map_err(|e| refusal(e, args))?;
@@ -428,7 +428,7 @@ pub(crate) fn preview(args: &WordChanges, reading: &Reading<'_>) -> Result<Done<
         chosen.len(),
         parts.join("; ")
     ));
-    reply.data = Some(Value::Object(data));
+    reply.data = Some(Value::Object(data).into());
     Ok(reply)
 }
 

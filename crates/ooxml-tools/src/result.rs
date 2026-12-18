@@ -12,24 +12,14 @@
 //! or describe images (their descriptors come from the renderer, as opaque JSON).
 
 use crate::error::{ToolError, TryCall};
+use crate::Data;
 use serde_json::{Map, Value};
 use std::fmt::Write as _;
-
-/// The result's data as JSON.
-pub trait ReplyData {
-    /// The data as the model reads it.
-    fn to_json(&self) -> Value;
-}
-
-impl ReplyData for Value {
-    fn to_json(&self) -> Value {
-        self.clone()
-    }
-}
+use std::io;
 
 /// What a successful call did.
 #[derive(Debug, Clone, PartialEq, Default)]
-pub struct Done<T> {
+pub struct Done {
     /// One line on what happened.
     pub summary: String,
     /// Ids changed.
@@ -51,7 +41,7 @@ pub struct Done<T> {
     /// The checks after a change.
     pub checks: Map<String, Value>,
     /// The data.
-    pub data: Option<T>,
+    pub data: Option<Data>,
     /// The next page's cursor.
     pub next_cursor: Option<String>,
     /// The total, where the data is a page of it.
@@ -81,7 +71,7 @@ pub struct File {
     pub bytes: Vec<u8>,
 }
 
-impl<T> Done<T> {
+impl Done {
     /// A result with its summary, nothing else yet.
     #[must_use]
     pub fn new(summary: impl Into<String>) -> Self {
@@ -178,22 +168,22 @@ pub struct ScopedStep {
 
 /// How the call went.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Outcome<T> {
+pub enum Outcome {
     /// It did what was asked (or found it already true).
-    Done(Box<Done<T>>),
+    Done(Box<Done>),
     /// It did not.
     Failed(ToolError),
 }
 
 /// The envelope every call returns.
 #[derive(Debug, Clone, PartialEq)]
-pub struct ToolResult<T = Value> {
+pub struct ToolResult {
     /// The document the call was about.
     pub doc: Option<String>,
     /// Its version after the call.
     pub version: Option<u64>,
     /// How it went.
-    pub outcome: Outcome<T>,
+    pub outcome: Outcome,
     /// Notes for the model: what was read as what, what was left as it was.
     pub warnings: Vec<String>,
     /// For the application only.
@@ -203,10 +193,10 @@ pub struct ToolResult<T = Value> {
 /// The reply budget's default, as `Limits.max_result_chars`.
 pub const MAX_RESULT_CHARS: usize = 24_000;
 
-impl<T: ReplyData> ToolResult<T> {
+impl ToolResult {
     /// A success.
     #[must_use]
-    pub fn done(mut done: Done<T>) -> Self {
+    pub fn done(mut done: Done) -> Self {
         let files = std::mem::take(&mut done.files);
         let warnings = std::mem::take(&mut done.warnings);
         Self {
@@ -262,6 +252,12 @@ impl<T: ReplyData> ToolResult<T> {
     /// The envelope as the model reads it.
     #[must_use]
     pub fn to_json(&self) -> Map<String, Value> {
+        self.envelope(true)
+    }
+
+    /// The envelope, its `data` as a tree where `data`, else null (written in its place by
+    /// [`ToolResult::write_envelope`], or cut).
+    fn envelope(&self, data: bool) -> Map<String, Value> {
         let mut out = Map::new();
         let strings = |items: &[String]| Value::Array(items.iter().map(|s| Value::from(s.as_str())).collect());
         let pairs = |items: &[(String, String)]| -> Value {
@@ -304,7 +300,10 @@ impl<T: ReplyData> ToolResult<T> {
         said("checks", Value::Object(done.checks.clone()), done.checks.is_empty());
         out.insert(
             "data".into(),
-            done.data.as_ref().map_or(Value::Null, ReplyData::to_json),
+            done.data
+                .as_ref()
+                .filter(|_| data)
+                .map_or(Value::Null, |data| data.to_value().into_owned()),
         );
         if !lean || done.next_cursor.is_some() {
             out.insert(
@@ -338,14 +337,14 @@ impl<T: ReplyData> ToolResult<T> {
             (Some(limit), Some(budget)) => Some(limit.max(budget)),
             (limit, _) => limit,
         };
-        let envelope = self.to_json();
-        let text = compact(&Value::Object(envelope.clone()));
-        let length = text.chars().count();
-        let Some(limit) = limit.filter(|limit| length > *limit) else {
-            return text;
+        let mut sink = Bounded::new(limit);
+        // (writing to memory cannot fail)
+        let _ = self.write_envelope(&mut sink);
+        let length = sink.chars;
+        let Some(limit) = limit.filter(|_| sink.over) else {
+            return String::from_utf8(sink.kept).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
         };
-        let mut envelope = envelope;
-        envelope.insert("data".into(), Value::Null);
+        let mut envelope = self.envelope(false);
         let truncated =
             format!("the result was {length} characters, over the {limit} limit; ask for less (a range or a page)");
         envelope.insert("truncated".into(), Value::from(truncated.as_str()));
@@ -383,6 +382,77 @@ impl<T: ReplyData> ToolResult<T> {
         }
         last.insert("truncated".into(), Value::from(truncated));
         python_dumps(&Value::Object(last))
+    }
+}
+
+impl ToolResult {
+    /// The envelope as compact JSON into `out`, as [`compact`] writes [`ToolResult::to_json`]:
+    /// the data written in its place, never copied into the envelope.
+    ///
+    /// # Errors
+    /// `out`'s.
+    pub fn write_envelope(&self, out: &mut impl io::Write) -> io::Result<()> {
+        let data = match &self.outcome {
+            Outcome::Done(done) => done.data.as_ref(),
+            Outcome::Failed(_) => None,
+        };
+        out.write_all(b"{")?;
+        for (index, (key, value)) in self.envelope(false).iter().enumerate() {
+            if index > 0 {
+                out.write_all(b",")?;
+            }
+            serde_json::to_writer(&mut *out, key)?;
+            out.write_all(b":")?;
+            match data.filter(|_| key == "data") {
+                Some(data) => data.write_to(out)?,
+                None => serde_json::to_writer(&mut *out, value)?,
+            }
+        }
+        out.write_all(b"}")
+    }
+}
+
+/// Text written up to a limit of characters: what is written past it is counted, not kept
+/// (a reply over its budget is never held whole: round 70 B2).
+struct Bounded {
+    /// What is kept: everything, until the limit is passed.
+    kept: Vec<u8>,
+    /// The characters written.
+    chars: usize,
+    /// The most characters kept (`None`: no limit).
+    limit: Option<usize>,
+    /// Whether the limit was passed (nothing is kept then).
+    over: bool,
+}
+
+impl Bounded {
+    fn new(limit: Option<usize>) -> Self {
+        Self {
+            kept: Vec::new(),
+            chars: 0,
+            limit,
+            over: false,
+        }
+    }
+}
+
+impl io::Write for Bounded {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        // a character's first byte: no UTF-8 continuation byte
+        self.chars += buf.iter().filter(|b| (**b & 0xC0) != 0x80).count();
+        if !self.over {
+            if self.limit.is_some_and(|limit| self.chars > limit) {
+                self.over = true;
+                self.kept = Vec::new();
+            } else {
+                self.kept.extend_from_slice(buf);
+            }
+        }
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
     }
 }
 

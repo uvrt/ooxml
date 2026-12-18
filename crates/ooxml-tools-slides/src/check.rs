@@ -53,7 +53,7 @@ const COUNTED: [&str; 7] = [
 /// # Errors
 /// 0.1's refusals of a document's arguments (`invalid_arguments` at the field), of a slide
 /// the deck does not have (`not_found`); `timeout` when `cancel` asks to stop.
-pub fn check(args: &Check, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub fn check(args: &Check, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result<Done, ToolError> {
     refuse_document_arguments(args, call)?;
     let wanted: Vec<CheckInclude> = args.include.clone().unwrap_or_else(|| DECK_FACTS.to_vec());
     let mut notes = Vec::new();
@@ -86,7 +86,7 @@ pub fn check(args: &Check, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result<D
         data.insert("notes".into(), Value::from(notes));
     }
     let mut done = Done::new(summary(&data, &asked));
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     Ok(done)
 }
 

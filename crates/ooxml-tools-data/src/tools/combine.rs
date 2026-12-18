@@ -92,11 +92,7 @@ fn aggregates(measures: Option<&[DataMeasure]>, call: &Call<'_>) -> Result<Vec<A
 }
 
 /// `data_group`'s handler.
-pub(super) fn data_group(
-    args: &DataGroup,
-    call: &Call<'_>,
-    notes: &mut Vec<String>,
-) -> Result<ToolResult<Value>, ToolError> {
+pub(super) fn data_group(args: &DataGroup, call: &Call<'_>, notes: &mut Vec<String>) -> Result<ToolResult, ToolError> {
     let opened = call.export(&args.export, notes)?;
     let table = call.table_of(&opened, args.table.as_deref(), "table")?;
     let table = table.as_str();
@@ -348,11 +344,7 @@ fn join_tables(
 }
 
 /// `data_join`'s handler.
-pub(super) fn data_join(
-    args: &DataJoin,
-    call: &Call<'_>,
-    notes: &mut Vec<String>,
-) -> Result<ToolResult<Value>, ToolError> {
+pub(super) fn data_join(args: &DataJoin, call: &Call<'_>, notes: &mut Vec<String>) -> Result<ToolResult, ToolError> {
     let left = call.export_at(&args.left, "left", notes)?;
     let right = match args.right.as_deref() {
         Some(name) if name != left.export && name != args.left => call.export_at(name, "right", notes)?,
@@ -435,7 +427,7 @@ fn join_groups(
     (right, rtable): (&Arc<Opened>, &str),
     (spec, cursor, start): (&Join, &Cursor, u64),
     notes: &mut Vec<String>,
-) -> Result<ToolResult<Value>, ToolError> {
+) -> Result<ToolResult, ToolError> {
     let sides = (
         Side {
             store: &left.store,
@@ -481,7 +473,7 @@ fn rows_reply(
     (left, ltable): (&Opened, &str),
     (right, rtable): (&Opened, &str),
     (cursor, start): (&Cursor, u64),
-) -> (ooxml_tools::Done<Value>, usize) {
+) -> (ooxml_tools::Done, usize) {
     let mut data = join_head(found, (left, ltable), (right, rtable));
     let room = budget(call.limits).saturating_sub(size(&Value::Object(data.clone())) + 80);
     let text_chars = usize::try_from(TEXT_CHARS).unwrap_or(usize::MAX);
@@ -518,7 +510,7 @@ fn groups_reply(
     left: (&Opened, &str),
     right: (&Opened, &str),
     (cursor, start): (&Cursor, u64),
-) -> ooxml_tools::Done<Value> {
+) -> ooxml_tools::Done {
     let mut data = join_sources((&found.left, &found.right), &found.on, left, right);
     let columns: Vec<Value> = found
         .keys

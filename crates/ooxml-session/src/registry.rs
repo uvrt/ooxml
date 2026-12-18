@@ -189,7 +189,7 @@ impl Tool for Respecified {
         &self,
         arguments: &serde_json::Map<String, Value>,
         env: &mut ooxml_tools::CallEnv<'_>,
-    ) -> ooxml_tools::ToolResult<Value> {
+    ) -> ooxml_tools::ToolResult {
         self.tool.run(arguments, env)
     }
 }

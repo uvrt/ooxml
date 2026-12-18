@@ -26,7 +26,7 @@ pub(crate) use sites::Sited;
 use std::sync::Arc;
 
 /// `ppt_add_connector`.
-pub fn add_connector(args: &AddConnector, call: &DeckCall<'_>) -> ToolResult<Value> {
+pub fn add_connector(args: &AddConnector, call: &DeckCall<'_>) -> ToolResult {
     if args.items.is_empty() {
         return ToolResult::nothing_given("added", "items");
     }

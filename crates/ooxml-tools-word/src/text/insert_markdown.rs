@@ -163,7 +163,7 @@ pub struct WordInsertMarkdown {
 /// style map the edit core cannot read, the edit's refusal (a place the document lacks, raw
 /// HTML, a style it lacks); `refused` (nothing changed) for what is not supported yet.
 #[must_use]
-pub fn word_insert_markdown(args: &WordInsertMarkdown, editing: &Editing<'_>) -> ToolResult<Value> {
+pub fn word_insert_markdown(args: &WordInsertMarkdown, editing: &Editing<'_>) -> ToolResult {
     adapted(args, editing)
         .and_then(|(read, value)| run(read.as_ref().unwrap_or(args), editing, value.as_ref()))
         .unwrap_or_else(ToolResult::failed)
@@ -213,11 +213,7 @@ fn from_blob(args: &WordInsertMarkdown, editing: &Editing<'_>) -> Result<Option<
     Ok(Some(read))
 }
 
-fn run(
-    args: &WordInsertMarkdown,
-    editing: &Editing<'_>,
-    from: Option<&Written>,
-) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &WordInsertMarkdown, editing: &Editing<'_>, from: Option<&Written>) -> Result<ToolResult, ToolError> {
     crate::review::stopped(editing.cancel)?;
     if let Some(name) = args.ref_name.as_deref().filter(|r| is_place(r)) {
         return Err(blocks_ref_as_place(name, &args.at));
@@ -390,7 +386,7 @@ fn keep_facts(
     editing: &Editing<'_>,
     made: &Made<'_>,
     after: &written::After,
-    result: &mut ToolResult<Value>,
+    result: &mut ToolResult,
 ) -> Vec<TextKeep> {
     let Made {
         markdown,
@@ -423,12 +419,12 @@ fn keep_facts(
         let argument = |name: &str| (name == "markdown").then(|| args.markdown.clone()).flatten();
         keeps.extend(written::written_keeps(after, editing, done, &[], &argument));
         if let Some(said) = said {
-            let mut data = match done.data.take() {
+            let mut data = match done.data.take().map(ooxml_tools::Data::into_value) {
                 Some(Value::Object(data)) => data,
                 _ => Map::new(),
             };
             data.insert("facts".into(), Value::Array(said));
-            done.data = Some(Value::Object(data));
+            done.data = Some(Value::Object(data).into());
         }
     }
     keeps
@@ -455,7 +451,7 @@ const KEPT_CAP: usize = 30;
 
 /// The reply, as docx-agent's `outcome` and `name_blocks` make it of the insertion (at
 /// `replace:`, what the new paragraphs kept of the replaced ones: `data.kept`).
-fn reply(args: &WordInsertMarkdown, out: MarkdownInserted) -> ToolResult<Value> {
+fn reply(args: &WordInsertMarkdown, out: MarkdownInserted) -> ToolResult {
     let edit = Outcome {
         id: out.first,
         changed: out.changed,

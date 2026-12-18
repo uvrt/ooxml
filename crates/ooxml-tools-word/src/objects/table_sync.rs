@@ -131,7 +131,7 @@ pub(super) fn sync(
     editing: &Editing<'_>,
     rows: &SourceRows,
     retry: &TryCall,
-) -> Result<ToolResult<Value>, ToolError> {
+) -> Result<ToolResult, ToolError> {
     let planned = Planned(|tx: &mut Txn<'_, WordDoc>| syncing(args, editing, tx, rows, retry));
     let look = |out: &Synced<'_>, _: &WordDoc| {
         let out = out.as_ref().ok()?.0.as_ref()?;
@@ -183,7 +183,7 @@ pub(super) fn sync(
     result.warnings.extend(rows_said);
     timing.add("result", started);
     if let ooxml_tools::Outcome::Done(found) = &mut result.outcome {
-        if let Some(Value::Object(map)) = &mut found.data {
+        if let Some(Value::Object(map)) = found.data.as_mut().map(ooxml_tools::Data::json_mut) {
             map.insert("timing".into(), timing.json());
         }
     }
@@ -198,7 +198,7 @@ type Synced<'d> = Result<(Option<(RowsPlaced, bool)>, Said<'d>), ToolError>;
 /// nothing to change (the reply, rule 3), its command none.
 pub(super) enum Said<'d> {
     Changed(Box<Syncing<'d>>),
-    Unchanged(Box<ToolResult<Value>>),
+    Unchanged(Box<ToolResult>),
 }
 
 /// What the reply of a sync that changes the table needs of its plan: the table as it found

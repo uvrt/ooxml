@@ -115,7 +115,7 @@ impl From<ListStep> for Outcome {
 /// list, taken out, moved to a level; each target's first one's list continued; the first
 /// one's list restarted or a level of it formatted -- one command.
 #[must_use]
-pub fn word_lists(args: &WordLists, editing: &Editing<'_>) -> ToolResult<Value> {
+pub fn word_lists(args: &WordLists, editing: &Editing<'_>) -> ToolResult {
     if let Err(error) = crate::review::stopped(editing.cancel) {
         return ToolResult::failed(error);
     }
@@ -133,7 +133,7 @@ pub fn word_lists(args: &WordLists, editing: &Editing<'_>) -> ToolResult<Value> 
     }
 }
 
-fn run(args: &WordLists, editing: &Editing<'_>, again: &TryCall) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &WordLists, editing: &Editing<'_>, again: &TryCall) -> Result<ToolResult, ToolError> {
     Ok(match run_planned(editing, lists_plan(args, editing, again))? {
         Ok(done) => reply(args, done.out.0),
         Err(error) => ToolResult::failed(edit_refusal(error, "", again.clone())),
@@ -221,7 +221,7 @@ fn joined(doc: &WordDoc, docx: &Docx, join: Option<&str>, again: &TryCall) -> Re
 }
 
 /// The reply as docx-agent's `word_lists` writes it.
-fn reply(args: &WordLists, out: ListsEdited) -> ToolResult<Value> {
+fn reply(args: &WordLists, out: ListsEdited) -> ToolResult {
     let count = out.lists.len();
     let lists: Vec<Value> = out
         .lists

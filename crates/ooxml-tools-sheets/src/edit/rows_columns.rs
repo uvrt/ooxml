@@ -36,14 +36,14 @@ type Block = (Line, u32, u32);
 const MAX_ORDER: u32 = 200;
 
 /// `xlsx_rows_columns`'s handler.
-pub fn xlsx_rows_columns(args: &XlsxRowsColumns, call: &BookCall<'_>) -> ToolResult<Value> {
+pub fn xlsx_rows_columns(args: &XlsxRowsColumns, call: &BookCall<'_>) -> ToolResult {
     match run(args, call) {
         Ok(result) => result,
         Err(error) => ToolResult::failed(error),
     }
 }
 
-fn run(args: &XlsxRowsColumns, call: &BookCall<'_>) -> Result<ToolResult<Value>, ToolError> {
+fn run(args: &XlsxRowsColumns, call: &BookCall<'_>) -> Result<ToolResult, ToolError> {
     let insert = args.action == RowsColumnsAction::Insert;
     let mut notes = Vec::new();
     let mut sheet = args.sheet.trim().to_owned();
@@ -99,7 +99,7 @@ fn run(args: &XlsxRowsColumns, call: &BookCall<'_>) -> Result<ToolResult<Value>,
     if edited.changed {
         done.changed.push(call.doc.to_owned());
     }
-    done.data = Some(data);
+    done.data = Some(data.into());
     Ok(ToolResult::done(done))
 }
 
@@ -246,19 +246,22 @@ fn action_name(action: RowsColumnsAction) -> &'static str {
 
 /// A move to where its lines already are (before its first line, or the line after its
 /// last): nothing changes (rule 3).
-fn already_there(target: &Target, lines: &Lines, mut notes: Vec<String>) -> ToolResult<Value> {
+fn already_there(target: &Target, lines: &Lines, mut notes: Vec<String>) -> ToolResult {
     let spelled = spelled(lines);
     notes.push("the lines are already there: nothing moved".to_owned());
     let mut done = Done::new(format!("{} of {} already there", spelled.join(","), target.shown));
-    done.data = Some(serde_json::json!({
-        "action": "move",
-        "sheet": target.shown,
-        "lines": spelled,
-        "count": 0,
-        "formulas": 0,
-        "ref_formulas": 0,
-        "notes": notes,
-    }));
+    done.data = Some(
+        serde_json::json!({
+            "action": "move",
+            "sheet": target.shown,
+            "lines": spelled,
+            "count": 0,
+            "formulas": 0,
+            "ref_formulas": 0,
+            "notes": notes,
+        })
+        .into(),
+    );
     ToolResult::done(done)
 }
 

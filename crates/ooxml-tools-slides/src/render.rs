@@ -151,7 +151,7 @@ pub struct DrawnSlide {
 /// `pages_per_render` (its `limit`, `given` and `setting` as details), a sheet's bounds or the image budgets, `not_found` for a slide the deck
 /// does not have), each with its way out; `not_supported` for a call the host handed nothing
 /// to draw with; `timeout` when `cancel` asks to stop.
-pub fn render(args: &Render, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub fn render(args: &Render, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result<Done, ToolError> {
     let deck = call.deck;
     if args.pages.is_some() {
         let way_out = WayOut::options(vec![Value::from("slides")]).unwrap_or_else(|| WayOut::one(json!("slides")));
@@ -338,7 +338,7 @@ fn draw(
 fn with_facts(
     call: &DeckCall<'_>,
     views: &[View<'_>],
-    (done, mut data): (&mut Done<Value>, Map<String, Value>),
+    (done, mut data): (&mut Done, Map<String, Value>),
     cancel: &dyn Cancel,
 ) {
     let ids: Vec<u32> = views
@@ -358,7 +358,7 @@ fn with_facts(
         }
         done.summary = format!("{}; {said}", done.summary);
     }
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
 }
 
 /// The width a view is drawn at: its smallest drawn text's in `resolved` (the face's

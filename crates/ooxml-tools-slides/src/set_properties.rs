@@ -25,14 +25,14 @@ const SETS: [&str; 3] = ["title", "author", "language"];
 
 /// `set_properties`.
 #[must_use]
-pub fn set_properties(args: &SetProperties, call: &DeckCall<'_>) -> ToolResult<Value> {
+pub fn set_properties(args: &SetProperties, call: &DeckCall<'_>) -> ToolResult {
     match properties_set(args, call) {
         Ok(done) => ToolResult::done(done),
         Err(error) => ToolResult::failed(error),
     }
 }
 
-fn properties_set(args: &SetProperties, call: &DeckCall<'_>) -> Result<Done<Value>, ToolError> {
+fn properties_set(args: &SetProperties, call: &DeckCall<'_>) -> Result<Done, ToolError> {
     if let Some(field) = args.workbook_only() {
         let message = format!("{field} is for workbooks; a deck's set_properties sets title, author or language");
         let way_out = WayOut::call(retry(call, field, None));
@@ -64,7 +64,7 @@ fn properties_set(args: &SetProperties, call: &DeckCall<'_>) -> Result<Done<Valu
         done.warnings
             .push("clear: the deck had no properties naming people or origin; nothing was cleared".to_owned());
     }
-    done.data = Some(out);
+    done.data = Some(out.into());
     Ok(done)
 }
 

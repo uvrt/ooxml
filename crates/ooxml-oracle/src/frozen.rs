@@ -126,7 +126,7 @@ impl FormatDoc for FrozenDoc {
         self.inner.save(at, checked)
     }
 
-    fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult<Value> {
+    fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult {
         self.inner.run(tool, run)
     }
 

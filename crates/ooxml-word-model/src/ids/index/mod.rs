@@ -573,6 +573,13 @@ impl PartIds {
         self.table_in(&at, k)
     }
 
+    /// The table at `path` without its rows named ([`PartIds::table_at`] names each).
+    #[must_use]
+    pub fn table_head_at(&self, path: &[u32]) -> Option<TableHead> {
+        let (at, k) = self.find_path(path)?;
+        self.table_head_in(&at, k)
+    }
+
     /// The id of the entry `entry`.
     #[must_use]
     pub fn id_of(&self, entry: Entry) -> Option<String> {

@@ -98,7 +98,7 @@ impl HostSession {
                 }
             }
             let ooxml_tools::Done { data, next_cursor, .. } = done;
-            joined.page(data.unwrap_or(Value::Null));
+            joined.page(data.map_or(Value::Null, ooxml_tools::Data::into_value));
             let full = max_rows.is_some_and(|most| joined.rows.len() >= most);
             match next_cursor {
                 Some(cursor) if !full => {

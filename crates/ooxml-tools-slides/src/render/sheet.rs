@@ -26,7 +26,7 @@ pub(super) fn render_sheet(
     sheet: RenderSheet,
     call: &DeckCall<'_>,
     cancel: &dyn Cancel,
-) -> Result<Done<Value>, ToolError> {
+) -> Result<Done, ToolError> {
     let deck = call.deck;
     let views = views_of(deck, args.slides.as_deref().unwrap_or_default())?;
     let ask = TileAsk {

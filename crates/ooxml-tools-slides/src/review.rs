@@ -46,7 +46,7 @@ fn internal(error: &SlidesError) -> ToolError {
 ///
 /// # Errors
 /// A slide that is not there, or a cursor no page gave.
-pub fn list(args: &Comments, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub fn list(args: &Comments, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
     let deck = call.deck;
     let slides: Vec<SlideEntry> = match args.slides.as_deref() {
         Some(items) if !items.is_empty() => slide_numbers(deck, items)?
@@ -71,7 +71,7 @@ pub fn list(args: &Comments, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done
     };
     let (shown, total, next) = page_list(&listed, args.cursor.as_deref(), call.limits.list_items, retry)?;
     let mut done = Done::new(format!("{total} thread(s)"));
-    done.data = Some(Value::Array(shown));
+    done.data = Some(Value::Array(shown).into());
     done.next_cursor = next;
     done.total = Some(total as u64);
     Ok(done)
@@ -128,7 +128,7 @@ struct Asked<'a> {
 
 /// `ppt_comments` add, reply, resolve, reopen, edit or delete.
 #[must_use]
-pub fn comments(args: &Comments, call: &DeckCall<'_>) -> ToolResult<Value> {
+pub fn comments(args: &Comments, call: &DeckCall<'_>) -> ToolResult {
     let asked = Asked {
         tool: call.tool,
         doc: call.doc,
@@ -168,7 +168,7 @@ fn edited(
     items: &[CommentsItem],
     call: &Asked<'_>,
     editor: &dyn crate::edit::DeckEditor,
-) -> Result<Done<Value>, ToolError> {
+) -> Result<Done, ToolError> {
     let edit = CommentEditing {
         args,
         items,

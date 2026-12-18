@@ -34,7 +34,7 @@ const TOLERANCE: i64 = 1270;
 ///
 /// # Errors
 /// The call refused as 0.1 refuses it; a layout's or master's table as not supported yet.
-pub fn measure_table(args: &AddTable, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub fn measure_table(args: &AddTable, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
     let spec = given(args, call)?;
     if spec.widths.is_none() && args.box_.w <= 0.0 {
         return Err(ToolError::refusal(
@@ -133,7 +133,7 @@ pub(super) struct Measured {
 /// The reply of a table `rows` by `columns` whose rows are `heights` EMU tall, split into pages
 /// of `page_height` EMU under its `header_rows` header rows (one, or none for a source's rows
 /// placed without a header; 0.1's `measure_table` and its summary).
-fn measured(heights: &[i64], page_height: i64, (rows, columns): (usize, usize), header_rows: usize) -> Done<Value> {
+fn measured(heights: &[i64], page_height: i64, (rows, columns): (usize, usize), header_rows: usize) -> Done {
     let pages = paginate(heights, page_height, header_rows);
     let header: i64 = heights.iter().take(header_rows).sum();
     let height: i64 = heights.iter().sum();
@@ -185,7 +185,7 @@ fn measured(heights: &[i64], page_height: i64, (rows, columns): (usize, usize), 
         }
     );
     let mut done = Done::new(summary);
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     done
 }
 

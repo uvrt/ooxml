@@ -75,13 +75,13 @@ pub const DECK_CHARTS: ChartWords = ChartWords {
 /// # Errors
 /// The shape not found; a shape that is not a chart; a chart the model cannot read, refused
 /// as not supported yet.
-pub fn edit_chart_read(args: &EditChart, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub fn edit_chart_read(args: &EditChart, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
     ooxml_tools_chart::edit_chart_read(args, &DeckCharts { call })
 }
 
 /// `edit_chart`'s actions that change the chart, and `add`.
 #[must_use]
-pub fn edit_chart(args: &EditChart, call: &DeckCall<'_>) -> ToolResult<Value> {
+pub fn edit_chart(args: &EditChart, call: &DeckCall<'_>) -> ToolResult {
     ooxml_tools_chart::edit_chart(args, &DeckCharts { call })
 }
 

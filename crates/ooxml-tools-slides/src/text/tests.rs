@@ -230,7 +230,7 @@ fn a_target_not_there_is_not_found_with_what_is_there() {
 fn item_of(call: &DeckCall<'_>, given: &SetTextItem, warnings: &mut Vec<String>) -> Value {
     match item(call, given, 0, warnings) {
         Ok(_) => Value::Null,
-        Err(error) => ToolResult::<Value>::failed(error).to_json()["error"].clone(),
+        Err(error) => ToolResult::failed(error).to_json()["error"].clone(),
     }
 }
 

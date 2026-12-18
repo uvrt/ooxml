@@ -98,7 +98,7 @@ pub const CHECK_NOT_LAID_OUT: &str = "check: a layout that cannot be read";
 ///
 /// # Errors
 /// `timeout` when `cancel` asks to stop; `internal` when the version cannot be read.
-pub fn check(args: &Check, version: &Version<'_>, cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+pub fn check(args: &Check, version: &Version<'_>, cancel: &dyn Cancel) -> Result<Done, ToolError> {
     let (read, warning) = decks::read(args)?;
     let mut done = checked(&read, version, cancel)?;
     done.warnings.extend(warning.map(str::to_owned));
@@ -106,7 +106,7 @@ pub fn check(args: &Check, version: &Version<'_>, cancel: &dyn Cancel) -> Result
 }
 
 /// [`check`] of the arguments as a document reads them ([`decks::read`]).
-fn checked(args: &Check, version: &Version<'_>, cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+fn checked(args: &Check, version: &Version<'_>, cancel: &dyn Cancel) -> Result<Done, ToolError> {
     // The application's minimum text size (`docx_format(min_text_size=...)`), where the
     // check gives no `min_size` (docx-agent's `if min_size is None: min_size =
     // document.min_text_size`).
@@ -388,7 +388,7 @@ fn finish(
     scope: Option<&Scope>,
     (mut data, mut timing): (Map<String, Value>, Map<String, Value>),
     warnings: Vec<String>,
-) -> Result<Done<Value>, ToolError> {
+) -> Result<Done, ToolError> {
     if wanted.contains(&CheckInclude::Fields) {
         let started = Instant::now();
         data.insert("fields".into(), fields(owned)?);
@@ -413,7 +413,7 @@ fn finish(
         ));
     }
     let mut done = Done::new(summary);
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     done.warnings = warnings;
     Ok(done)
 }

@@ -42,14 +42,14 @@ pub enum Tracked {
 /// `word_set_tracking`: the reply, and the mode the session keeps from now on (`None`: the
 /// call failed and the mode stays as it was).
 #[must_use]
-pub fn word_set_tracking(args: &WordSetTracking, editing: &Editing<'_>) -> (ToolResult<Value>, Option<Tracked>) {
+pub fn word_set_tracking(args: &WordSetTracking, editing: &Editing<'_>) -> (ToolResult, Option<Tracked>) {
     match set(args, editing) {
         Ok((done, mode)) => (ToolResult::done(done), Some(mode)),
         Err(error) => (ToolResult::failed(error), None),
     }
 }
 
-fn set(args: &WordSetTracking, editing: &Editing<'_>) -> Result<(Done<Value>, Tracked), ToolError> {
+fn set(args: &WordSetTracking, editing: &Editing<'_>) -> Result<(Done, Tracked), ToolError> {
     super::stopped(editing.cancel)?;
     let mode = match (args.on, &args.author) {
         (true, None) => return Err(super::needed("author", " to turn tracking on", try_call(args))),
@@ -81,7 +81,7 @@ fn set(args: &WordSetTracking, editing: &Editing<'_>) -> Result<(Done<Value>, Tr
     data.insert("author".into(), author);
     data.insert("word_switch".into(), json!(word_switch));
     let mut done = Done::new(summary);
-    done.data = Some(Value::Object(data));
+    done.data = Some(Value::Object(data).into());
     Ok((done, mode))
 }
 
