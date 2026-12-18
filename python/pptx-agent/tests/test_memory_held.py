@@ -15,8 +15,8 @@ from ooxml_edit.tools import Limits, SessionShutDown, Toolbox
 
 from pptx_agent.tools import FORMAT, GROUPS, TOOLS
 
-#: Made-up figures: a hand-authored four-slide report with a picture (fixtures/README.md).
-DECK = Path(__file__).parent / "fixtures" / "real-financial-report.pptx"
+#: A two-slide deck with a picture and embedded faces (fixtures/README.md).
+DECK = Path(__file__).parent / "fixtures" / "real-basic-theme.pptx"
 
 
 def _toolbox(**given) -> Toolbox:
@@ -36,7 +36,7 @@ def test_memory_held_returns_to_its_baseline_after_each_close():
         box = _toolbox()
         session = box.session()
         doc = session.open(DECK.read_bytes(), DECK.name)
-        rendered = box.dispatch(session, "render", {"doc": doc, "slides": [1, 2, 3, 4], "width": 640})
+        rendered = box.dispatch(session, "render", {"doc": doc, "slides": [1, 2], "width": 640})
         assert rendered.ok, rendered.to_text()
         during = _held()
         assert during["deck_pictures"] > baseline["deck_pictures"]

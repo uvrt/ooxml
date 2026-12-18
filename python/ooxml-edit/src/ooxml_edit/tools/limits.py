@@ -126,11 +126,12 @@ class Limits:
     #: Not read: the Rust host keeps a document's embedded fonts with the document, within
     #: its own budget.  Kept so that applications setting it are not refused.
     font_cache_bytes: int = 32 * MB
-    #: Decoded pictures the host keeps for drawing slides, in bytes: one cache per host
-    #: (per toolbox, for each set of session font folders and limits), every session's
-    #: decks together, so a picture repeated across slides and renders is decoded once.
-    #: The least recently used go first; the cache goes when the toolbox is closed
-    #: (:meth:`~.dispatch.Toolbox.close`).  A picture takes about 3 MB at 1,280 px.
+    #: Decoded pictures the host keeps for drawing pages as images, in bytes: one cache per
+    #: host (per toolbox, for each set of session font folders and limits), every session's
+    #: documents together, so a picture repeated across pages and renders is decoded once
+    #: (the formats' docs say which draw with it).  The least recently used go first; the
+    #: cache goes when the toolbox is closed (:meth:`~.dispatch.Toolbox.close`).  A picture
+    #: takes about 3 MB at 1,280 px.
     picture_cache_bytes: int = 64 * MB
     #: Per open document, in bytes: its versions as the Rust host read them (their parts'
     #: lists and links, the parsed parts aside), kept so one call does not read the same
