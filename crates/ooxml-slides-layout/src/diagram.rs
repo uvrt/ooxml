@@ -131,6 +131,6 @@ pub(crate) fn made_drawing(
         let c = colours.resolve_unrounded(&colour_node(e)?).ok().flatten()?;
         Some([c.rgb[0], c.rgb[1], c.rgb[2], c.alpha])
     };
-    let tree = drawing(model.root(), &data, &p, &laid, looks, &colour_of);
+    let tree = drawing(&data, &p, &laid, looks, &colour_of);
     Some(CachedDrawing::made(data_part, tree, &Compatibility::powerpoint()))
 }

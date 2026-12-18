@@ -63,6 +63,8 @@ pub mod properties;
 pub mod provenance;
 pub mod redline;
 pub mod reshape;
+#[cfg(test)]
+mod identity_tests;
 pub mod saving;
 pub mod slide_list;
 pub mod slide_size;

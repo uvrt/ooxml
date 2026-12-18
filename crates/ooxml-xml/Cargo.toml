@@ -13,3 +13,9 @@ thiserror.workspace = true
 
 [lints]
 workspace = true
+
+[features]
+# Tests only (enabled from dev-dependencies, never by a published build): the parser shares
+# every equal string, head and small subtree of a part, deterministically, so that code
+# telling parsed nodes apart by identity fails on every run (`parse/intern.rs`).
+share-all = []

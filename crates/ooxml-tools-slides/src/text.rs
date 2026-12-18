@@ -937,8 +937,8 @@ pub(crate) fn prompted(nodes: &[Node]) -> Option<Vec<Node>> {
         .iter()
         .position(|n| n.as_element().is_some_and(|e| local(e) == "nvSpPr"))?;
     let non_visual = nodes.get(at)?.as_element()?;
-    let properties = child(non_visual, "nvPr")?;
-    let placeholder = child(properties, "ph")?;
+    let place = ooxml_slides::reshape::child_path(non_visual, &["nvPr", "ph"])?;
+    let placeholder = ooxml_slides::reshape::element_at(non_visual, &place)?;
     if attr(placeholder, "type").is_some_and(|t| HEADER_FOOTER.contains(&t))
         || attr(placeholder, "hasCustomPrompt") == Some("1")
     {
@@ -968,19 +968,7 @@ pub(crate) fn prompted(nodes: &[Node]) -> Option<Vec<Node>> {
         attributes,
         placeholder.children().to_vec(),
     );
-    let swap = |parent: &Element, old: &Element, new: Element| -> Element {
-        let kids = parent
-            .children()
-            .iter()
-            .map(|n| match n.as_element() {
-                Some(e) if std::ptr::eq(&**e, old) => Node::Element(Arc::new(new.clone())),
-                _ => n.clone(),
-            })
-            .collect();
-        parent.with_children(ooxml_xml::Children::from_vec(kids))
-    };
-    let new_properties = swap(properties, placeholder, new_ph);
-    let new_non_visual = swap(non_visual, properties, new_properties);
+    let new_non_visual = ooxml_slides::reshape::replaced_at(non_visual, &place, new_ph)?;
     let mut out = nodes.to_vec();
     if let Some(slot) = out.get_mut(at) {
         *slot = Node::Element(Arc::new(new_non_visual));

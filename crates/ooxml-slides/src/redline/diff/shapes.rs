@@ -263,14 +263,14 @@ impl Walk<'_> {
         match bodies {
             (Some(old), Some(new)) if !same_text(old, new) => {
                 let body = marked_body(old, new);
-                if let Some(shape) = with_child(n.element, new, body) {
+                if let Some(shape) = with_child(n.element, "txBody", body) {
                     self.found.shapes.push((n.path.clone(), shape));
                 }
                 false
             }
             (Some(old), Some(new)) => frame_changed || canonical(old) != canonical(new),
             (None, Some(new)) => {
-                if let Some(shape) = with_child(n.element, new, inserted_body(new)) {
+                if let Some(shape) = with_child(n.element, "txBody", inserted_body(new)) {
                     self.found.shapes.push((n.path.clone(), shape));
                 }
                 false
@@ -312,7 +312,7 @@ fn look(element: &Element, names: &[&str]) -> String {
         .join("|")
 }
 
-/// `element` with its child `old` (this very node) replaced by `new`.
-fn with_child(element: &Element, old: &Element, new: Element) -> Option<Element> {
-    crate::reshape::replaced(element, old, &new)
+/// `element` with its first child of local name `name` replaced by `new`.
+fn with_child(element: &Element, name: &str, new: Element) -> Option<Element> {
+    crate::reshape::replaced_at(element, &crate::reshape::child_path(element, &[name])?, new)
 }

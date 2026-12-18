@@ -12,6 +12,12 @@
 //! scope, in tables with the standard library's keyed hasher (so crafted input cannot make
 //! them quadratic), behind a cache of the same kind.
 //!
+//! Under the `share-all` feature (tests only, enabled from dev-dependencies, never in a
+//! published build), exact tables stand behind those caches and strings and text of any
+//! length are shared: every equal string, head and small subtree of a part is then one
+//! allocation, deterministically, so that code telling nodes apart by identity (which this
+//! sharing may otherwise do by chance of where memory lands) fails on every run.
+//!
 //! Must not: outlive the parse (the tables are dropped with it; what they built is shared by
 //! the tree), or decide anything a reader could observe other than which allocations are shared.
 
@@ -21,8 +27,10 @@ use crate::rope::Children;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// Strings at most this long are shared.
+/// Strings at most this long are shared (any, under `share-all`).
 const SHARE_MAX: usize = 64;
+/// Whether the `share-all` feature is on: every equal string, head and small subtree shared.
+const SHARE_ALL: bool = cfg!(feature = "share-all");
 /// Elements with at most this many children are hash-consed.
 const CONS_MAX_CHILDREN: usize = 16;
 /// The most slots in each cache (powers of two), reached by a part of `FULL_BYTES` or more.
@@ -112,6 +120,73 @@ pub(crate) struct Interner {
     /// Start tags read before, by their bytes: a tag repeated in one scope makes the same
     /// head, so it is not read again (tags that declare namespaces are not remembered).
     tags: Vec<Option<Tag>>,
+    /// The exact tables behind the caches (`share-all`; nothing otherwise).
+    exact: Exact,
+}
+
+/// The exact tables `share-all` keeps behind the direct-mapped caches: what a cache missed
+/// is found here when it was built before, so nothing equal is built twice.
+#[cfg(feature = "share-all")]
+#[derive(Default)]
+struct Exact {
+    strings: HashMap<Box<str>, Atom>,
+    heads: HashMap<u64, Vec<Arc<Head>>>,
+    elements: HashMap<u64, Vec<Arc<Element>>>,
+}
+
+/// Without `share-all`: no exact tables, sharing is the caches' alone.
+#[cfg(not(feature = "share-all"))]
+#[derive(Default)]
+struct Exact;
+
+#[cfg(feature = "share-all")]
+impl Exact {
+    fn atom(&mut self, s: &str) -> Atom {
+        Arc::clone(self.strings.entry(s.into()).or_insert_with(|| Atom::from(s)))
+    }
+
+    fn head(&mut self, key: u64, same: impl Fn(&Head) -> bool, make: impl FnOnce() -> Arc<Head>) -> Arc<Head> {
+        let bucket = self.heads.entry(key).or_default();
+        if let Some(found) = bucket.iter().find(|h| same(h)) {
+            return Arc::clone(found);
+        }
+        let made = make();
+        bucket.push(Arc::clone(&made));
+        made
+    }
+
+    fn element(&self, key: u64, head: &Arc<Head>, children: &[Node]) -> Option<Arc<Element>> {
+        self.elements
+            .get(&key)?
+            .iter()
+            .find(|f| Arc::ptr_eq(f.head(), head) && same_children(f.children(), children))
+            .cloned()
+    }
+
+    fn remember(&mut self, key: u64, element: &Arc<Element>) {
+        self.elements.entry(key).or_default().push(Arc::clone(element));
+    }
+}
+
+#[cfg(not(feature = "share-all"))]
+impl Exact {
+    #[allow(clippy::unused_self)]
+    fn atom(&mut self, s: &str) -> Atom {
+        Atom::from(s)
+    }
+
+    #[allow(clippy::unused_self)]
+    fn head(&mut self, _key: u64, _same: impl Fn(&Head) -> bool, make: impl FnOnce() -> Arc<Head>) -> Arc<Head> {
+        make()
+    }
+
+    #[allow(clippy::unused_self)]
+    fn element(&self, _key: u64, _head: &Arc<Head>, _children: &[Node]) -> Option<Arc<Element>> {
+        None
+    }
+
+    #[allow(clippy::unused_self)]
+    fn remember(&mut self, _key: u64, _element: &Arc<Element>) {}
 }
 
 /// The slot of `hash` in a cache of `slots` (a power of two, at least one).
@@ -131,6 +206,7 @@ impl Interner {
             tags: std::iter::repeat_with(|| None)
                 .take(slots_for(len, TAG_SLOTS))
                 .collect(),
+            exact: Exact::default(),
         }
     }
 
@@ -159,16 +235,16 @@ impl Interner {
 
     /// `s` as an atom, shared with earlier equal ones when short.
     pub(crate) fn atom(&mut self, s: &str) -> Atom {
-        if s.len() > SHARE_MAX {
+        if s.len() > SHARE_MAX && !SHARE_ALL {
             return Atom::from(s);
         }
         let at = slot(bytes_hash(0, s.as_bytes()), self.strings.len());
         let Some(cached) = self.strings.get_mut(at) else {
-            return Atom::from(s);
+            return self.exact.atom(s);
         };
         match cached {
             Some(a) if **a == *s => Arc::clone(a),
-            _ => Arc::clone(cached.insert(Atom::from(s))),
+            _ => Arc::clone(cached.insert(self.exact.atom(s))),
         }
     }
 
@@ -263,13 +339,15 @@ impl Interner {
                 attributes: attributes.into(),
             })
         };
-        let at = slot(avalanche(h), self.heads.len());
+        let key = avalanche(h);
+        let same = |f: &Head| f.name == name && *f.namespaces == *namespaces && *f.attributes == *attributes;
+        let at = slot(key, self.heads.len());
         let Some(cached) = self.heads.get_mut(at) else {
-            return make();
+            return self.exact.head(key, same, make);
         };
         match cached {
-            Some(f) if f.name == name && *f.namespaces == *namespaces && *f.attributes == *attributes => Arc::clone(f),
-            _ => Arc::clone(cached.insert(make())),
+            Some(f) if same(f) => Arc::clone(f),
+            _ => Arc::clone(cached.insert(self.exact.head(key, same, make))),
         }
     }
 
@@ -290,7 +368,20 @@ impl Interner {
                 kids.truncate(start);
                 shared
             }
-            _ => Arc::clone(cached.insert(Arc::new(Element::from_head(head, Children::from_drain(kids, start))))),
+            _ => {
+                let made = match self.exact.element(key, &head, children) {
+                    Some(found) => {
+                        kids.truncate(start);
+                        found
+                    }
+                    None => {
+                        let made = Arc::new(Element::from_head(head, Children::from_drain(kids, start)));
+                        self.exact.remember(key, &made);
+                        made
+                    }
+                };
+                Arc::clone(cached.insert(made))
+            }
         }
     }
 }
@@ -304,7 +395,7 @@ fn cons_key(head: &Arc<Head>, children: &[Node]) -> Option<u64> {
     for c in children {
         h = match c {
             Node::Element(e) => mix(h, addr(e)),
-            Node::Text(t) if t.len() <= SHARE_MAX => mix(mix(h, 3), addr(t)),
+            Node::Text(t) if t.len() <= SHARE_MAX || SHARE_ALL => mix(mix(h, 3), addr(t)),
             _ => return None,
         };
     }
@@ -416,5 +507,29 @@ mod tests {
             .count();
         assert!(shared * 10 >= rows.len() * 9, "{shared} of {} rows share", rows.len());
         assert_eq!(tree.root().children().iter().count(), rows.len());
+    }
+
+    /// Under `share-all`, every equal small subtree is one node, whatever the tables' size
+    /// and however long its text.
+    #[cfg(feature = "share-all")]
+    #[test]
+    fn share_all_shares_every_equal_subtree() {
+        let long = "x".repeat(200);
+        let mut text = String::from("<sheet xmlns='urn:made-up'>");
+        for i in 0..5_000 {
+            text.push_str(&format!("<row r='{i}'><c><v>7</v></c><c t='{long}'><v>{long}</v></c></row>"));
+        }
+        text.push_str("</sheet>");
+        let tree = parse(text.as_bytes(), &XmlLimits::default()).unwrap();
+        let cells: Vec<(Arc<Element>, Arc<Element>)> = tree
+            .root()
+            .child_elements()
+            .map(|row| {
+                let mut c = row.child_elements().cloned();
+                (c.next().unwrap(), c.next().unwrap())
+            })
+            .collect();
+        let (first, second) = &cells[0];
+        assert!(cells.iter().all(|(a, b)| Arc::ptr_eq(a, first) && Arc::ptr_eq(b, second)));
     }
 }

@@ -15,8 +15,8 @@
 
 use crate::copies::{rebuilt, with_attribute, without_extensions};
 use crate::ids::{stamp, ShapeIndex, STAMP_URI};
-use crate::reshape::replaced;
-use crate::stamp::{properties_at, properties_of, stamp_on};
+use crate::reshape::{element_at, replaced_at};
+use crate::stamp::{properties_at, properties_nodes, properties_place, stamp_on};
 use ooxml_xml::view::{attr, local};
 use ooxml_xml::Element;
 use std::collections::BTreeMap;
@@ -71,11 +71,14 @@ pub fn copies_unstamped(base: Option<&Element>, theirs: &Element) -> Option<Elem
     }
     let mut root = theirs.clone();
     for path in copies {
-        let Some(properties) = properties_at(&root, &path) else {
+        let Some(nodes) = properties_nodes(&root, &path) else {
+            continue;
+        };
+        let Some(properties) = element_at(&root, &nodes) else {
             continue;
         };
         let without = without_extensions(properties, &[STAMP_URI]);
-        if let Some(next) = replaced(&root, properties, &without) {
+        if let Some(next) = replaced_at(&root, &nodes, without) {
             root = next;
         }
     }
@@ -87,12 +90,13 @@ pub fn copies_unstamped(base: Option<&Element>, theirs: &Element) -> Option<Elem
 /// `p:cNvPr`.
 #[must_use]
 pub fn renumbered(root: &Element, shape: &Element, id: u64, stamp_value: &str) -> Option<Element> {
-    let properties = properties_of(shape)?;
+    let place = properties_place(shape)?;
+    let properties = element_at(shape, &place)?;
     let mut with = with_attribute(properties, "id", &id.to_string());
     if stamp(&with) != Some(stamp_value) {
         with = stamp_on(root, &without_extensions(&with, &[STAMP_URI]), stamp_value);
     }
-    replaced(shape, properties, &with)
+    replaced_at(shape, &place, with)
 }
 
 /// `connector` (a `p:cxnSp`) with each end glued to the id `old` glued to `new`; `None`

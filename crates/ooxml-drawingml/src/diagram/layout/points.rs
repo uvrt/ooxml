@@ -56,7 +56,8 @@ pub struct DataPoint<'e> {
 pub struct DataModel<'e> {
     /// Every point of the tree, the document point first, then depth first.
     pub points: Vec<DataPoint<'e>>,
-    /// The saved presentation points' `prSet`s by `presAssocID` and `presName`, in file order.
+    /// The saved presentation points (each with a `prSet`) by their `prSet`'s `presAssocID`
+    /// and `presName`, in file order.
     saved: HashMap<&'e str, HashMap<&'e str, Vec<&'e Element>>>,
 }
 
@@ -83,7 +84,7 @@ fn kind(point: &Element) -> PointKind {
 }
 
 /// The points other than presentation points by id (the first of an id), and the saved
-/// presentation points' `prSet`s by `presAssocID` and `presName`.
+/// presentation points (each with a `prSet`) by its `presAssocID` and `presName`.
 type Indexed<'e> = (
     HashMap<&'e str, &'e Element>,
     HashMap<&'e str, HashMap<&'e str, Vec<&'e Element>>>,
@@ -100,7 +101,7 @@ fn indexed<'e>(all: &[&'e Element]) -> Indexed<'e> {
                     attr(set, "presAssocID").unwrap_or_default(),
                     attr(set, "presName").unwrap_or_default(),
                 );
-                saved.entry(assoc).or_default().entry(name).or_default().push(set);
+                saved.entry(assoc).or_default().entry(name).or_default().push(point);
             }
         } else {
             by_id.entry(id).or_insert(point);
@@ -229,7 +230,9 @@ impl<'e> DataModel<'e> {
         self.point(at).map_or(0, |p| p.depth)
     }
 
-    /// The saved presentation points' `prSet`s for `(presAssocID, presName)`, in file order.
+    /// The saved presentation points whose `prSet` is for `(presAssocID, presName)`, in file
+    /// order (the points, not their `prSet`s: two points' `prSet`s may be one node, as the
+    /// parser shares equal small subtrees).
     #[must_use]
     pub fn saved(&self, assoc: &str, name: &str) -> &[&'e Element] {
         self.saved

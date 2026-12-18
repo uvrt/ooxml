@@ -18,7 +18,7 @@
 use crate::ids::ShapeIndex;
 use crate::new_parts::{a, p, A, R};
 use crate::new_shapes::adopt_placeholder;
-use crate::reshape::{replaced, shape_at, with_shape};
+use crate::reshape::{element_at, node_path, replaced_at, shape_at, with_shape};
 use ooxml_drawingml::shape_props::{preset_geometry, xfrm, Transform};
 use ooxml_drawingml::svg_picture::{ASVG_NS, SVG_BLIP_EXT_URI, SVG_CONTENT_TYPE};
 use ooxml_opc::write::{part_with_bytes, unused_name, with_declared, with_relationship};
@@ -511,7 +511,8 @@ pub fn filling(
     pic: &Element,
     crop: Option<&[(&'static str, String); 2]>,
 ) -> Option<Element> {
-    let old = shape_at(root, path)?;
+    let nodes = node_path(root, path)?;
+    let old = element_at(root, &nodes)?;
     let old_properties = child(old, "nvSpPr").and_then(|nv| child(nv, "cNvPr"));
     let ph = child(old, "nvSpPr")
         .and_then(|nv| child(nv, "nvPr"))
@@ -535,7 +536,7 @@ pub fn filling(
             }
         }
     }
-    replaced(root, old, &owned.close())
+    replaced_at(root, &nodes, owned.close())
 }
 
 #[cfg(test)]

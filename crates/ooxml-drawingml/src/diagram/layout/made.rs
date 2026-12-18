@@ -83,11 +83,10 @@ pub struct Looks<'e> {
 /// slide's colour map); `None` where it does not resolve.
 pub type ColourOf<'c> = &'c dyn Fn(&Element) -> Option<[f64; 4]>;
 
-/// The drawing of the diagram whose data model is `model` (read as `data`), presented as `p`
+/// The drawing of the diagram whose data model is read as `data`, presented as `p`
 /// and laid out as `g`, styled by `looks`: a `dsp:drawing` tree.
 #[must_use]
 pub fn drawing(
-    model: &Element,
     data: &DataModel<'_>,
     p: &Presentation<'_, '_>,
     g: &Geometry,
@@ -100,7 +99,6 @@ pub fn drawing(
         g,
         looks,
         colour_of,
-        points: saved_points(model),
     };
     let dsp = |name: &str| Owned::named(Some("dsp"), name, Some(NS_DSP));
     let mut tree = dsp("spTree").with(
@@ -121,23 +119,12 @@ pub fn drawing(
     Tree::from_root(Arc::new(root.close()))
 }
 
-/// The presentation points of a data model, by their `prSet`.
-fn saved_points(model: &Element) -> HashMap<*const Element, &Element> {
-    child(model, "ptLst")
-        .into_iter()
-        .flat_map(elements)
-        .filter(|pt| attr(pt, "type") == Some("pres"))
-        .filter_map(|pt| Some((std::ptr::from_ref(child(pt, "prSet")?), pt)))
-        .collect()
-}
-
 struct Made<'a, 'd, 'e> {
     p: &'a Presentation<'d, 'e>,
     data: &'a DataModel<'e>,
     g: &'a Geometry,
     looks: Looks<'a>,
     colour_of: ColourOf<'a>,
-    points: HashMap<*const Element, &'a Element>,
 }
 
 fn a(name: &str) -> Owned {
@@ -250,10 +237,7 @@ impl Made<'_, '_, '_> {
         let placed = self.placed(n)?;
         let resolved = self.p.resolved.get(n)?;
         let kind = resolved.shape.and_then(|s| s.kind.as_deref())?;
-        let saved = resolved
-            .saved
-            .and_then(|s| self.points.get(&std::ptr::from_ref(s)))
-            .copied();
+        let saved = resolved.saved_point;
         let dsp = |name: &str| Owned::named(Some("dsp"), name, Some(NS_DSP));
         let mut sp = dsp("sp").with_attr(
             "modelId",

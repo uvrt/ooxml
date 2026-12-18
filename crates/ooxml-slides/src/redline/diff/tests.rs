@@ -243,11 +243,23 @@ fn a_group_member_is_marked_inside_its_group() {
 fn with_table(package: &Package, change: impl FnOnce(&mut Owned)) -> Package {
     let part = "ppt/slides/slide1.xml";
     let tree = package.tree(part).unwrap().unwrap();
-    let table = find(tree.root(), "tbl").unwrap();
-    let mut owned = Owned::open(table);
+    let nodes = find_path(tree.root(), "tbl").unwrap();
+    let mut owned = Owned::open(crate::reshape::element_at(tree.root(), &nodes).unwrap());
     change(&mut owned);
-    let root = crate::reshape::replaced(tree.root(), table, &owned.close()).unwrap();
+    let root = crate::reshape::replaced_at(tree.root(), &nodes, owned.close()).unwrap();
     package.with_tree(part, tree.with_root(Arc::new(root))).unwrap()
+}
+
+/// The child-node places down to the first element (depth first) of local name `name`.
+fn find_path(element: &ooxml_xml::Element, name: &str) -> Option<Vec<usize>> {
+    if local(element) == name {
+        return Some(Vec::new());
+    }
+    element.children().iter().enumerate().find_map(|(k, n)| {
+        let mut below = find_path(n.as_element()?, name)?;
+        below.insert(0, k);
+        Some(below)
+    })
 }
 
 fn find<'a>(element: &'a ooxml_xml::Element, name: &str) -> Option<&'a ooxml_xml::Element> {

@@ -36,7 +36,7 @@ mod source;
 
 pub use json::{point_json, points_json};
 pub use labels::point_labels;
-pub(crate) use look::axis_named;
+pub(crate) use look::{axis_named, axis_named_at};
 pub use look::{
     axis_names, axis_scale, blanks, gap_width, is_dot, number_formats, series_look, Look, NumberFormats, Said, Scale,
     SeriesLook,
@@ -168,23 +168,34 @@ fn plot_type(name: &str) -> &str {
 /// The category (x) or value (y) axis: a scatter or bubble chart's x is a value axis too,
 /// the one at the bottom or top.
 pub(crate) fn axis_of<'a>(plot_area: &'a Element, axis: &str) -> Option<&'a Element> {
-    let axes: Vec<&Element> = elements(plot_area)
-        .filter(|e| AXIS_ELEMENTS.contains(&local(e)))
+    axis_at(plot_area, axis).map(|(_, e)| e)
+}
+
+/// [`axis_of`] with the axis's place among the plot area's child nodes: axes are told apart
+/// by place, never by node identity (the parser shares equal small subtrees, so two axes of
+/// the same XML may be one node).
+pub(crate) fn axis_at<'a>(plot_area: &'a Element, axis: &str) -> Option<(usize, &'a Element)> {
+    let axes: Vec<(usize, &Element)> = plot_area
+        .children()
+        .iter()
+        .enumerate()
+        .filter_map(|(k, n)| n.as_element().map(|e| (k, &**e)))
+        .filter(|(_, e)| AXIS_ELEMENTS.contains(&local(e)))
         .collect();
-    let mut categorical: Vec<&Element> = axes
+    let mut categorical: Vec<(usize, &Element)> = axes
         .iter()
         .copied()
-        .filter(|a| matches!(local(a), "catAx" | "dateAx"))
+        .filter(|(_, a)| matches!(local(a), "catAx" | "dateAx"))
         .collect();
-    let mut values: Vec<&Element> = axes.iter().copied().filter(|a| local(a) == "valAx").collect();
+    let mut values: Vec<(usize, &Element)> = axes.iter().copied().filter(|(_, a)| local(a) == "valAx").collect();
     if categorical.is_empty() && values.len() >= 2 {
         let horizontal = values
             .iter()
             .copied()
-            .find(|a| matches!(child(a, "axPos").and_then(|p| attr(p, "val")), Some("b" | "t")));
+            .find(|(_, a)| matches!(child(a, "axPos").and_then(|p| attr(p, "val")), Some("b" | "t")));
         let first = horizontal.or_else(|| values.first().copied());
         categorical = first.into_iter().collect();
-        values.retain(|a| !first.is_some_and(|f| std::ptr::eq(*a, f)));
+        values.retain(|(k, _)| !first.is_some_and(|(f, _)| *k == f));
     }
     let chosen = if axis == "category" { categorical } else { values };
     chosen.first().copied()

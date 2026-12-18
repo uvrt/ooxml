@@ -118,14 +118,6 @@ pub(crate) fn series(root: &Element) -> Vec<(&Element, &Element)> {
         .collect()
 }
 
-fn axes(root: &Element) -> Vec<&Element> {
-    plot_area(root)
-        .into_iter()
-        .flat_map(elements)
-        .filter(|e| AXIS_ELEMENTS.contains(&local(e)))
-        .collect()
-}
-
 /// A flag as ooxml-edit reads one: `val` absent is on.
 fn on(element: &Element) -> bool {
     matches!(attr(element, "val").unwrap_or("1"), "1" | "true")
@@ -260,18 +252,6 @@ fn position(axis: &Element) -> Option<&str> {
     child(axis, "axPos").and_then(|p| attr(p, "val"))
 }
 
-/// The axes the first plot uses.
-fn primary_axes(root: &Element) -> Vec<&Element> {
-    let ids: Vec<Option<&str>> = plots(root)
-        .first()
-        .map(|p| children(p, "axId").map(|n| attr(n, "val")).collect())
-        .unwrap_or_default();
-    axes(root)
-        .into_iter()
-        .filter(|a| ids.contains(&child(a, "axId").and_then(|n| attr(n, "val"))))
-        .collect()
-}
-
 /// A scatter or bubble chart: no category or date axis, two value axes or more.
 fn xy(root: &Element) -> bool {
     let Some(area) = plot_area(root) else { return false };
@@ -282,13 +262,28 @@ fn xy(root: &Element) -> bool {
 
 /// The primary axis `name` names: `category`/`value` by role, `x`/`y` by direction.
 pub(crate) fn axis_named<'a>(root: &'a Element, name: &str) -> Option<&'a Element> {
+    axis_named_at(root, name).map(|(_, e)| e)
+}
+
+/// [`axis_named`] with the axis's place among the plot area's child nodes (by place, never
+/// by node identity: two axes of the same XML may be one node).
+pub(crate) fn axis_named_at<'a>(root: &'a Element, name: &str) -> Option<(usize, &'a Element)> {
+    let area = plot_area(root)?;
     match name {
-        "category" | "value" => plot_area(root).and_then(|p| super::axis_of(p, name)),
+        "category" | "value" => super::axis_at(area, name),
         _ => {
             let wanted: &[&str] = if name == "x" { &["b", "t"] } else { &["l", "r"] };
-            primary_axes(root)
-                .into_iter()
-                .find(|a| position(a).is_some_and(|p| wanted.contains(&p)))
+            let ids: Vec<Option<&str>> = plots(root)
+                .first()
+                .map(|p| children(p, "axId").map(|n| attr(n, "val")).collect())
+                .unwrap_or_default();
+            area.children()
+                .iter()
+                .enumerate()
+                .filter_map(|(k, n)| n.as_element().map(|e| (k, &**e)))
+                .filter(|(_, a)| AXIS_ELEMENTS.contains(&local(a)))
+                .filter(|(_, a)| ids.contains(&child(a, "axId").and_then(|n| attr(n, "val"))))
+                .find(|(_, a)| position(a).is_some_and(|p| wanted.contains(&p)))
         }
     }
 }

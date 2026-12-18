@@ -22,7 +22,7 @@
 //! Must not: read what an address only read, or judge a change.
 
 use crate::ids::{ShapeIndex, STAMP_URI};
-use crate::reshape::shape_at;
+use crate::reshape::{node_path, shape_at};
 use crate::Deck;
 use ooxml_opc::{Package, Relationship};
 use ooxml_xml::view::{attr, local};
@@ -833,13 +833,14 @@ fn rest(root: &Element) -> String {
 /// outside every shape.
 fn using(root: &Element, rid: &str) -> Vec<Option<String>> {
     let index = ShapeIndex::of_part(root);
-    let by_element: HashMap<*const Element, String> = index
+    // by place, never by node identity: the parser shares equal small subtrees
+    let by_place: HashMap<Vec<usize>, String> = index
         .shapes()
         .iter()
-        .filter_map(|s| shape_at(root, &s.path).map(|e| (std::ptr::from_ref(e), s.local.clone())))
+        .filter_map(|s| node_path(root, &s.path).map(|nodes| (nodes, s.local.clone())))
         .collect();
     let mut found = Vec::new();
-    walk_using(root, rid, None, &by_element, &mut found);
+    walk_using(root, rid, None, &mut Vec::new(), &by_place, &mut found);
     found
 }
 
@@ -872,10 +873,11 @@ fn walk_using(
     element: &Element,
     rid: &str,
     shape: Option<&String>,
-    by_element: &HashMap<*const Element, String>,
+    at: &mut Vec<usize>,
+    by_place: &HashMap<Vec<usize>, String>,
     found: &mut Vec<Option<String>>,
 ) {
-    let shape = by_element.get(&std::ptr::from_ref(element)).or(shape);
+    let shape = by_place.get(at.as_slice()).or(shape);
     let refers = element.attributes().iter().any(|a| {
         &*a.value == rid
             && (a.name.namespace().is_some_and(|ns| RELATIONSHIPS.contains(&ns)) || a.name.local().ends_with("relId"))
@@ -886,8 +888,12 @@ fn walk_using(
             found.push(it);
         }
     }
-    for c in element.child_elements() {
-        walk_using(c, rid, shape, by_element, found);
+    for (k, node) in element.children().iter().enumerate() {
+        if let Some(c) = node.as_element() {
+            at.push(k);
+            walk_using(c, rid, shape, at, by_place, found);
+            at.pop();
+        }
     }
 }
 
