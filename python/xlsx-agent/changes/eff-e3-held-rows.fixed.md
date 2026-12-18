@@ -1,0 +1,1 @@
+- `xlsx_set_cells` (and the other cell writes) of a few cells into a large sheet no longer parses the whole sheet. Only the rows written are read and written again; the others are kept as they are. A sheet's first write in a session still scans its XML once, without building a tree. Saved workbooks are byte for byte the same. Efficiency step E3.

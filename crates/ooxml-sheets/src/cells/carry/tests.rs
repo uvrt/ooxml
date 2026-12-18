@@ -126,6 +126,40 @@ enum Op {
     Write(CellWrite),
 }
 
+/// `package` with its sheet read as a tree (saved as it was): written as a tree, its layout
+/// carried.
+fn as_tree(package: Package) -> Package {
+    let tree = package.tree(PART).unwrap().unwrap();
+    package.with_unwritten(PART, tree).unwrap()
+}
+
+#[test]
+fn a_sheet_held_as_its_rows_carries_its_facts_without_its_tree() {
+    let package = book(TOTALS, Some(1));
+    let workbook = Workbook::from_package(package.clone()).unwrap();
+    let cache = SourceCache::default();
+    cache
+        .facts(&workbook, &workbook.sheets()[0], &ReadSettings::default())
+        .unwrap();
+    let mut writer = WorkbookWriter::for_edit(package).unwrap();
+    writer
+        .write("T", Cell { row: 9, column: 2 }, &CellWrite::Number(1.0), None)
+        .unwrap();
+    let (written, writes) = writer.finish_written().unwrap().unwrap();
+    let carried = cache.carried(writes, &written);
+    assert_eq!(carried.parts().collect::<Vec<_>>(), [PART]);
+    assert_eq!(
+        carried.layout_parts().count(),
+        0,
+        "the pieces are the next writer's index"
+    );
+    assert!(!written.holds_tree(PART) && !workbook.package().holds_tree(PART));
+    let next_book = Workbook::from_package(written).unwrap();
+    let next_cache = SourceCache::default();
+    assert!(next_cache.take_carried(next_book.package(), carried));
+    assert_eq!(*next_cache.facts_held(PART).unwrap(), fresh(&next_book));
+}
+
 fn fresh(workbook: &Workbook) -> SheetFacts {
     read_cells(workbook, &workbook.sheets()[0], &ReadSettings::default(), &mut |_| true).unwrap()
 }
@@ -270,8 +304,9 @@ fn nothing_is_carried_where_a_write_could_move_or_retype_a_cell_it_did_not_write
             run(book(sheet, strings), seed, 8, 5);
         }
     }
-    // a cell written in row 1 carries; once row 2 is written, nothing does
-    let package = book(UNNUMBERED_CELLS, Some(0));
+    // a cell written in row 1 carries; once row 2 is written, nothing does (the sheet read as a
+    // tree: its layout carries too)
+    let package = as_tree(book(UNNUMBERED_CELLS, Some(0)));
     let workbook = Workbook::from_package(package.clone()).unwrap();
     let cache = SourceCache::default();
     cache
@@ -299,7 +334,7 @@ const TOTALS: &str = r#"<dimension ref="A1:F4"/><sheetData><row r="1"><c r="A1" 
 
 #[test]
 fn a_totals_row_moved_down_and_its_row_written_again_carries() {
-    let mut workbook = Workbook::from_package(book(TOTALS, Some(1))).unwrap();
+    let mut workbook = Workbook::from_package(as_tree(book(TOTALS, Some(1)))).unwrap();
     let mut cache = SourceCache::default();
     for call in 0..6u32 {
         cache
