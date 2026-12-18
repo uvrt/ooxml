@@ -185,8 +185,13 @@ fn memos_reading(bytes: &[u8]) -> WordStream<InMemory<Vec<u8>>> {
 fn memos(bytes: &[u8]) -> (String, (usize, usize)) {
     let reading = memos_reading(bytes);
     let mut sink = Vec::new();
-    reading.write_markdown(&mut sink).unwrap();
-    (String::from_utf8(sink).unwrap(), reading.side.formatting().memo_len())
+    let pass = reading.write_markdown(&mut sink).unwrap();
+    // a paragraph in each of every row's two cells (the header row's too; the delimiter
+    // line not a row)
+    let text = String::from_utf8(sink).unwrap();
+    let lines = text.lines().filter(|l| l.starts_with("| ")).count();
+    assert_eq!(pass.counters.paragraphs, 2 * (lines - 1), "{:?}", pass.counters);
+    (text, reading.side.formatting().memo_len())
 }
 
 #[test]
@@ -218,98 +223,4 @@ fn a_banded_table_s_rows_share_the_formatting_memos() {
     );
     assert_eq!(text, whole(&small));
     assert_eq!(long, whole(&large));
-}
-
-/// The made-up document the memory test reads: a table of about `mb` MiB of XML (rows of
-/// two cells, in a banded style; `merged`: every fifth pair of rows' first cells one
-/// vertical merge, so it is written as HTML).
-fn big_table(mb: usize, merged: bool) -> Vec<u8> {
-    let rows = (mb << 20) / 150;
-    let xml = table(rows, |k| k % 2 == 0, merged.then_some((5, 2))).replacen(
-        "<w:tblPr/>",
-        r#"<w:tblPr><w:tblStyle w:val="Ledger"/><w:tblLook w:val="04A0"/></w:tblPr>"#,
-        1,
-    );
-    package_with(BANDED, &xml)
-}
-
-/// The peak resident memory of this process, in MiB, where /proc tells it (Linux).
-fn peak_mib() -> Option<f64> {
-    let status = std::fs::read_to_string("/proc/self/status").ok()?;
-    let line = status.lines().find(|l| l.starts_with("VmHWM:"))?;
-    let kib: f64 = line.split_whitespace().nth(1)?.parse().ok()?;
-    Some(kib / 1024.0)
-}
-
-/// Run by [`a_huge_table_s_memory_does_not_grow_with_it`] in a process of its own: reads
-/// the document on its standard input as Markdown (the default hold), and prints its time
-/// and peak memory.
-#[test]
-#[ignore = "a child of a_huge_table_s_memory_does_not_grow_with_it"]
-fn huge_table_child() {
-    use std::io::Read;
-    let mut bytes = Vec::new();
-    std::io::stdin().read_to_end(&mut bytes).unwrap();
-    let start = std::time::Instant::now();
-    let package = StreamedPackage::open(InMemory(bytes), &Limits::default()).unwrap();
-    let reading = WordStream::open(package).unwrap();
-    let mut length = 0usize;
-    for chunk in reading.markdown(1 << 16).unwrap() {
-        length += chunk.unwrap().len();
-    }
-    println!("SECONDS {}", start.elapsed().as_secs_f64());
-    println!("BYTES {length}");
-    if let Some(peak) = peak_mib() {
-        println!("PEAK_MIB {peak}");
-    }
-}
-
-/// A table of 20 MiB of XML and one of 200 MiB, GFM and HTML, each read in a process of
-/// its own: the peak resident memory grows by at most 16 MiB (where /proc tells it), and
-/// the time is about linear. Released, as the nightly benchmark runs it:
-///
-/// ```text
-/// cargo test --release -p ooxml-word-model --lib -- --ignored --nocapture --exact markdown::stream::tests::a_huge_table_s_memory_does_not_grow_with_it
-/// ```
-#[test]
-#[ignore = "minutes, released: the nightly stream benchmark"]
-fn a_huge_table_s_memory_does_not_grow_with_it() {
-    use std::io::Write;
-    use std::process::{Command, Stdio};
-    let run = |bytes: Vec<u8>| -> (f64, Option<f64>) {
-        let mut child = Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "markdown::stream::tests::huge_table_child",
-                "--ignored",
-                "--nocapture",
-                "--test-threads=1",
-            ])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        child.stdin.take().unwrap().write_all(&bytes).unwrap();
-        drop(bytes);
-        let out = child.wait_with_output().unwrap();
-        let text = String::from_utf8_lossy(&out.stdout).into_owned();
-        assert!(out.status.success(), "{text}");
-        let value = |key: &str| {
-            text.lines()
-                .find_map(|l| l.split_once(key).and_then(|(_, v)| v.trim().parse::<f64>().ok()))
-        };
-        println!("{}", text.trim());
-        (value("SECONDS ").unwrap(), value("PEAK_MIB "))
-    };
-    for merged in [false, true] {
-        let (small, large) = (run(big_table(20, merged)), run(big_table(200, merged)));
-        println!("merged {merged}: 20 MiB {small:?}, 200 MiB {large:?}");
-        if let (Some(a), Some(b)) = (small.1, large.1) {
-            assert!(b - a <= 16.0, "merged {merged}: {a:.1} MiB -> {b:.1} MiB");
-        }
-        assert!(
-            large.0 <= 13.0 * small.0.max(0.5),
-            "merged {merged}: {small:?} -> {large:?}"
-        );
-    }
 }

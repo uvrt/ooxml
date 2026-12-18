@@ -134,6 +134,11 @@ impl Body<'_> {
             .map(|(row, _)| row)
             .filter(|row| !View::Final.removes_row(row))
             .collect();
+        // the paragraphs of the rows read, in their cells (nested tables' too)
+        self.counters.paragraphs += kept
+            .iter()
+            .map(|row| crate::parts::descendants(row, W, "p").len())
+            .sum::<usize>();
         if table.windows == 0 {
             table.headers = leading_header_rows(&kept.iter().map(|r| &**r).collect::<Vec<_>>());
         }

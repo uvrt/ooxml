@@ -12,10 +12,9 @@
 //! cargo test --release -p ooxml-word-model --test integration -- --ignored --nocapture --exact stream_bench::stream_memory_bench
 //! ```
 //!
-//! The documents are generated once under the target's temporary directory. They have no
-//! huge table yet: a table past 1 MiB is read in windows, but its Markdown is still written
-//! whole by one call, which grows with the table (round 67 lane r67-tblmem fixes that, and
-//! turns [`WITH_HUGE_TABLE`] on with its fix; the bounds stay as they are).
+//! The documents are generated once under the target's temporary directory, with the huge
+//! table ([`WITH_HUGE_TABLE`]): read in windows, each window's Markdown written by a call of
+//! its own, its rows' formatting resolved once per band (round 67, r67-tblmem).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use super::big_doc::big_doc;
@@ -36,9 +35,8 @@ const RUST_PEAK_MIB: f64 = 96.0;
 /// The most the larger document's reading may take, in times the smaller's (linear: 10).
 const TIME_RATIO: f64 = 13.0;
 
-/// Whether the documents read have the huge table (`big_doc`): not until a huge table's
-/// Markdown is written a window at a time (see the module's docs).
-const WITH_HUGE_TABLE: bool = false;
+/// Whether the documents read have the huge table (`big_doc`).
+const WITH_HUGE_TABLE: bool = true;
 
 /// The environment variable naming the document `stream_bench_child` reads.
 const DOC: &str = "OOXML_STREAM_BENCH_DOC";
