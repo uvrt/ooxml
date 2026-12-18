@@ -16,7 +16,7 @@ use std::sync::Arc;
 const NS: &str = r#"xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#;
 const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const RELS: &str = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#;
-const PART: &str = "xl/worksheets/sheet1.xml";
+pub(in crate::cells) const PART: &str = "xl/worksheets/sheet1.xml";
 
 /// A one-sheet workbook (`T`) whose sheet's root holds `sheet`, with a shared-string table of
 /// `strings` items where given.
@@ -25,7 +25,7 @@ fn book(sheet: &str, strings: Option<usize>) -> Package {
 }
 
 /// [`book`], with a second sheet (`U`) holding `other` where given.
-fn book_with(sheet: &str, strings: Option<usize>, other: Option<&str>) -> Package {
+pub(in crate::cells) fn book_with(sheet: &str, strings: Option<usize>, other: Option<&str>) -> Package {
     let rel = |id: &str, kind: &str, target: &str| {
         format!(r#"<Relationship Id="{id}" Type="{REL}/{kind}" Target="{target}"/>"#)
     };

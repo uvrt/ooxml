@@ -486,6 +486,32 @@ impl RowBlock {
         }
     }
 
+    /// The row at `index` read from `reader` (its start handed out last, `entry` made of it)
+    /// as the block's only row, in place of what it held: its buffers kept, for a reader that
+    /// lets each row go once it has looked at it ([`super::facts`]).
+    ///
+    /// # Errors
+    /// The part's XML error.
+    pub(super) fn read_alone(
+        &mut self,
+        index: usize,
+        reader: &mut Scan<'_>,
+        entry: RowEntry,
+        cell: &mut CellRead,
+    ) -> Result<(), XmlError> {
+        self.first = index;
+        self.entries.clear();
+        self.cells.clear();
+        self.cuts.clear();
+        self.text.clear();
+        self.formulas.clear();
+        self.formula_text.clear();
+        self.extras.clear();
+        self.read_row(reader, entry, cell)?;
+        self.cuts.push(u32::try_from(self.cells.len()).unwrap_or(u32::MAX));
+        Ok(())
+    }
+
     /// The block made ready to share: its cells' end kept, a buffer fitted when it has more
     /// than an eighth to spare (a block sized from the one before mostly has less: fitting it
     /// would copy it for little).

@@ -235,6 +235,11 @@ impl Workbook {
         package::kind_of(&self.package, &self.part)
     }
 
+    /// The XML limits its parts are read within.
+    pub(crate) fn xml_limits(&self) -> &ooxml_xml::Limits {
+        &self.xml_limits
+    }
+
     /// The package.
     pub fn package(&self) -> &Package {
         &self.package

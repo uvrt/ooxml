@@ -227,50 +227,97 @@ impl Reading<'_> {
 
     fn walk(&mut self, reader: &mut Scan<'_>, walk: &mut Walk, block: &mut RowBlock) -> Result<bool, XmlError> {
         let mut cell = CellRead::default();
-        while let Some(token) = reader.next()? {
-            let tag = match token {
-                Token::Start(tag) => tag,
-                Token::End => {
-                    walk.end();
-                    continue;
-                }
-                _ => continue,
-            };
-            match walk.start(is_tag(&tag, "sheetData"), is_tag(&tag, "row")) {
-                Place::Data => (self.publish)(Step::Data),
-                Place::On => {}
-                Place::Other => {
+        let (cursor, wanted, publish) = (&mut *self.cursor, self.wanted, &mut *self.publish);
+        let mut before = cursor.before;
+        let ended = walk_part(reader, walk, &mut before, &mut |reader, met| {
+            match met {
+                Met::Data => publish(Step::Data),
+                Met::Other => {
                     let element = reader.element()?;
-                    (self.publish)(Step::Other(self.cursor.rows, Arc::new(element)));
-                    walk.read_whole();
+                    publish(Step::Other(cursor.rows, Arc::new(element)));
                 }
-                Place::Past => {
-                    reader.skip()?;
-                    walk.read_whole();
-                }
-                Place::Row => {
-                    let (entry, bad) = row_entry(&tag, self.cursor.before);
+                Met::Row(entry, bad) => {
                     block.read_row(reader, entry, &mut cell)?;
-                    walk.read_whole();
                     if let Some(text) = bad {
-                        (self.publish)(Step::BadNumber(self.cursor.rows, text));
+                        publish(Step::BadNumber(cursor.rows, text));
                     }
-                    self.cursor.rows += 1;
-                    self.cursor.before = entry.number;
-                    if self.cursor.rows > self.wanted {
+                    cursor.rows += 1;
+                    if cursor.rows > wanted {
                         // the block read so far is published by `on`; the scan is kept
                         return Ok(false);
                     }
                     if block.rows() >= block_rows(block.first) {
-                        let next = RowBlock::sized(self.cursor.rows, block_rows(self.cursor.rows), block);
+                        let next = RowBlock::sized(cursor.rows, block_rows(cursor.rows), block);
                         let full = std::mem::replace(block, next);
-                        (self.publish)(Step::Block(full.finish()));
+                        publish(Step::Block(full.finish()));
                     }
                 }
             }
-        }
-        Ok(true)
+            Ok(true)
+        });
+        self.cursor.before = before;
+        ended
     }
+}
+
+/// What a walk of a sheet part meets ([`walk_part`]), for its reader to read.
+pub(super) enum Met {
+    /// `sheetData`'s start: its rows come next.
+    Data,
+    /// A child of the root other than `sheetData`, its start handed out last: to read whole.
+    Other,
+    /// A row of `sheetData`, its start handed out last: to read whole. Its entry, and its
+    /// `r` when ooxml-edit cannot number it.
+    Row(RowEntry, Option<Box<str>>),
+}
+
+/// Walk a sheet part on from `reader` (`walk`: where the walk is), handing each thing it
+/// meets to `meet`, which reads a [`Met::Other`] or a [`Met::Row`] to its end and says
+/// whether to walk on; `before` is the number 0.1 gave the row met last. Whether the part
+/// ended (else `meet` stopped the walk, the scan standing just past what it read).
+///
+/// # Errors
+/// The part's XML error, or `meet`'s.
+pub(super) fn walk_part<'s>(
+    reader: &mut Scan<'s>,
+    walk: &mut Walk,
+    before: &mut u32,
+    meet: &mut dyn FnMut(&mut Scan<'s>, Met) -> Result<bool, XmlError>,
+) -> Result<bool, XmlError> {
+    while let Some(token) = reader.next()? {
+        let tag = match token {
+            Token::Start(tag) => tag,
+            Token::End => {
+                walk.end();
+                continue;
+            }
+            _ => continue,
+        };
+        let met = match walk.start(is_tag(&tag, "sheetData"), is_tag(&tag, "row")) {
+            Place::Data => Met::Data,
+            Place::On => continue,
+            Place::Other => Met::Other,
+            Place::Past => {
+                reader.skip()?;
+                walk.read_whole();
+                continue;
+            }
+            Place::Row => {
+                let (entry, bad) = row_entry(&tag, *before);
+                *before = entry.number;
+                Met::Row(entry, bad)
+            }
+        };
+        let whole = !matches!(met, Met::Data);
+        let on = meet(reader, met)?;
+        if whole {
+            walk.read_whole();
+        }
+        if !on {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// A row's entry, from its start tag, after the row 0.1 numbered `before`; and its `r` when

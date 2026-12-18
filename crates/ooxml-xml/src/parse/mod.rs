@@ -125,6 +125,11 @@ impl Place {
         Ok(())
     }
 
+    /// The nodes counted so far forgotten: the limit counts from here.
+    pub(super) fn reset_nodes(&mut self) {
+        self.nodes = 0;
+    }
+
     /// Back to the scope an element's start found.
     #[inline]
     pub(super) fn restore_scope(&mut self, len: usize, id: usize) {

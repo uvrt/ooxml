@@ -858,6 +858,16 @@ impl<'a> Scan<'a> {
         }
     }
 
+    /// Count [`XmlLimits::max_nodes`] from here on, for a reader that holds nothing per node
+    /// it has read past (a streamed bulk read counts the limit per page of what it reads; a
+    /// reader that keeps the part's nodes keeps the limit per part).
+    pub fn reset_nodes(&mut self) {
+        match &mut self.input {
+            Input::Text(core) => core.p.reset_nodes(),
+            Input::Stream(s) => s.place.reset_nodes(),
+        }
+    }
+
     /// For a scan of a stream ([`scan_read`]), the most text it has held at once, in bytes;
     /// `None` for a scan of a text in memory.
     pub fn window_peak(&self) -> Option<usize> {
@@ -1322,6 +1332,26 @@ mod tests {
         })
         .ok();
         assert_eq!(names, Some(vec!["a".to_owned(), "b".to_owned(), "e".to_owned()]));
+    }
+
+    #[test]
+    fn the_node_limit_counts_from_a_reset() {
+        let input = "<a><r><c/><c/></r><r><c/><c/></r><r><c/><c/></r></a>";
+        let limits = XmlLimits {
+            max_nodes: 4,
+            ..XmlLimits::default()
+        };
+        let read = |reset: bool| {
+            let mut scan = scan_stream(input.as_bytes(), &limits)?;
+            while let Some(token) = scan.next()? {
+                if reset && matches!(token, Token::End) {
+                    scan.reset_nodes();
+                }
+            }
+            Ok::<(), XmlError>(())
+        };
+        assert!(matches!(read(false), Err(XmlError::Limit { what: "nodes in a part", .. })));
+        assert_eq!(read(true), Ok(()));
     }
 
     #[test]

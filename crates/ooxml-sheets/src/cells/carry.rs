@@ -88,4 +88,4 @@ fn on_edge(area: Area, cell: Cell) -> bool {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
