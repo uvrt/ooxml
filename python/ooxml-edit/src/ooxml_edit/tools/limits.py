@@ -119,15 +119,20 @@ class Limits:
     #: Per document: SVG reads, contact images and other derived views by version.
     render_cache_size: int = 16
     check_cache_size: int = 16
-    #: Rendered images (PNG) kept in memory by their content (:mod:`.rendercache`), for the
-    #: whole toolbox -- every session, view and document together, the toolbox's own
-    #: limits setting it -- in bytes: 128 MB holds a few hundred views at 1,280 px.  Nothing
-    #: is written to disk.
+    #: Rendered images (PNG) kept in memory by their content, per open document, in bytes:
+    #: 128 MB holds a few hundred views at 1,280 px.  They go when the document closes.
+    #: Nothing is written to disk.
     image_cache_bytes: int = 128 * MB
-    #: Fonts decoded from documents' embedded ones, kept for the whole toolbox in bytes
-    #: and handed to each worker with its task, so none decodes them again (a template's
-    #: eight faces are about 3 MB).
+    #: Not read: the Rust host keeps a document's embedded fonts with the document, within
+    #: its own budget.  Kept so that applications setting it are not refused.
     font_cache_bytes: int = 32 * MB
+    #: Decoded pictures the host keeps for drawing pages as images, in bytes: one cache per
+    #: host (per toolbox, for each set of session font folders and limits), every session's
+    #: documents together, so a picture repeated across pages and renders is decoded once
+    #: (the formats' docs say which draw with it).  The least recently used go first; the
+    #: cache goes when the toolbox is closed (:meth:`~.dispatch.Toolbox.close`).  A picture
+    #: takes about 3 MB at 1,280 px.
+    picture_cache_bytes: int = 64 * MB
     #: Per open document, in bytes: its versions as the Rust host read them (their parts'
     #: lists and links, the parsed parts aside), kept so one call does not read the same
     #: version again for its edit, its checks and what it touched; the oldest let go first.

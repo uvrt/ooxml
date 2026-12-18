@@ -34,6 +34,14 @@ pub(crate) struct SessionData {
     made: Mutex<Option<Arc<DataSession>>>,
 }
 
+impl SessionData {
+    /// Its data session let go ([`HostSession::shutdown`]); a later data call makes a new one.
+    pub(crate) fn shut(&self) {
+        let made = self.made.lock().unwrap_or_else(PoisonError::into_inner).take();
+        drop(made);
+    }
+}
+
 impl HostSession {
     /// The session's user locale for its data exports: it settles a column that reads both
     /// ways and that nothing in the export settles (`ooxml_data::Import::user_locale`).

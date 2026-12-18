@@ -18,6 +18,7 @@ use crate::fonts::FontSet;
 use crate::pictures::Held;
 use crate::raster::{canvas, draw, parse, prepared, rasterise_held, Fit, Raster, RasterOptions, Rgba};
 use crate::RasterError;
+use ooxml_base::held::{Charge, DECK_BACKDROPS};
 use resvg::tiny_skia::Pixmap;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
@@ -50,6 +51,8 @@ struct State {
 struct Kept {
     pixmap: Pixmap,
     charges: Charges,
+    /// Its pixels, charged while it lives (`ooxml_base::held::DECK_BACKDROPS`).
+    _held: Charge,
 }
 
 /// The pixmaps a run of documents' shared leading members were drawn on, the last few kept
@@ -256,11 +259,13 @@ impl Backdrops {
                 None => canvas(&tree, options)?,
             };
             draw(&tree, options, &mut pixmap);
+            let held = Charge::new(&DECK_BACKDROPS, pixmap.data().len());
             self.keep(
                 key(count),
                 Kept {
                     pixmap,
                     charges: ledger.charges(),
+                    _held: held,
                 },
             )
         } else {

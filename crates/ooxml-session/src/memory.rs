@@ -9,6 +9,7 @@
 //! machine (the host gives the limit), or rely on an interpreter lock: every count is
 //! atomic.
 
+use ooxml_base::held::{Account as Held, SESSION_CACHES, SESSION_MEMOS};
 use ooxml_derive::CacheBudget;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -76,6 +77,16 @@ impl MemoryBudget {
             &self.held
         }
     }
+
+    /// The process's count of what every session holds of the same kind
+    /// (`ooxml_base::held`): kept with each session's own total.
+    fn process(bounded: bool) -> &'static Held {
+        if bounded {
+            &SESSION_CACHES
+        } else {
+            &SESSION_MEMOS
+        }
+    }
 }
 
 /// One document's account in a session's [`MemoryBudget`].
@@ -112,6 +123,7 @@ impl CacheBudget for Account {
             total.fetch_add(bytes, Ordering::AcqRel);
         }
         self.used.fetch_add(bytes, Ordering::AcqRel);
+        MemoryBudget::process(self.bounded).add(bytes);
         true
     }
 
@@ -119,6 +131,7 @@ impl CacheBudget for Account {
         let bytes = bytes.min(self.used.load(Ordering::Acquire));
         self.used.fetch_sub(bytes, Ordering::AcqRel);
         self.session.total(self.bounded).fetch_sub(bytes, Ordering::AcqRel);
+        MemoryBudget::process(self.bounded).sub(bytes);
     }
 
     fn used(&self) -> usize {
@@ -132,6 +145,7 @@ impl Drop for Account {
         // they drop; this is what remains), so the session's total stays true.
         let left = *self.used.get_mut();
         self.session.total(self.bounded).fetch_sub(left, Ordering::AcqRel);
+        MemoryBudget::process(self.bounded).sub(left);
     }
 }
 

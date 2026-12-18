@@ -7,7 +7,11 @@
 //! Python makes them ([`sha1`], [`uuid`]), the style a run asks its face in ([`style`]), the ports the core is
 //! given its I/O through ([`context`]), and the error type for all of these ([`BaseError`]).
 //!
-//! Must not: do I/O, hold global state, or know about XML, ZIP or any OOXML format. Adapters
+//! The bytes the process's caches hold, by kind, as counts ([`held`]: the one global state
+//! here, counters only).
+//!
+//! Must not: do I/O, hold global state beyond [`held`]'s counters, or know about XML, ZIP or
+//! any OOXML format. Adapters
 //! of the ports (file-system fonts, the system clock, ...) live in leaf crates.
 #![forbid(unsafe_code)]
 
@@ -17,6 +21,7 @@ pub mod context;
 pub mod difflib;
 pub mod digest;
 mod error;
+pub mod held;
 pub mod limits;
 pub mod locale;
 pub mod pyfmt;

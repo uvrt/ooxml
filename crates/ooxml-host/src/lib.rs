@@ -4,7 +4,7 @@
 //!
 //! Owns: how a host is put together ([`HostBuilder`]: every embedder's one way, the formats'
 //! settings typed) and what its decks draw with ([`DeckFonts`], read through an embedder's
-//! bounded [`DeckFontCache`]); the host's tools ([`Catalogue`]: the formats' and its own, what it holds of each
+//! weak [`DeckFontCache`], each host drawing with its own picture caches); the host's tools ([`Catalogue`]: the formats' and its own, what it holds of each
 //! beside its spec, the formats' hints and withdrawn tools) and how a name is read
 //! ([`hints`]); the roles a call needs and the refusal of one outside them; the call's
 //! pipeline ([`HostSession::call`]: one acceptance, the document and its refs, a retry key's
@@ -47,7 +47,7 @@ pub use assembly::HostBuilder;
 pub use catalogue::{Catalogue, Entry, Own, Seamed};
 pub use check_values::KeptIndex;
 pub use documents::{DocumentLimits, Held, KeptDataset, OpenRefused, Opening, Saved, REDLINE_OFF};
-pub use fonts::{DeckFontCache, DeckFontCounts, DeckFontDirs, DeckFonts, DECK_FONT_CACHE_BYTES};
+pub use fonts::{DeckFontCache, DeckFontCounts, DeckFontDirs, DeckFonts};
 pub use own::{Batch, CloseDocument, NewDocument, NewKind, OpenDocument, OwnCall, ReadBlob, SessionTools};
 pub use pipeline::{caller_key, NotRun};
 pub use records::{digest, shape, CallRecord, RetryKeys};

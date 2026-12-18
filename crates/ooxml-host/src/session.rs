@@ -57,6 +57,10 @@ pub struct HostSettings {
     /// budget for the host as in 0.1 (`Limits.image_cache_bytes`), given to the sessions in
     /// their context's limits; `None`: the context's own.
     pub image_cache_bytes: Option<u64>,
+    /// The bytes of decoded pictures the host's deck raster keeps across slides and renders
+    /// (`Limits.picture_cache_bytes`, [`ooxml_slides_render::PICTURE_CACHE_BYTES`] by default): one
+    /// cache for the host, every session's decks together, dropped with the host.
+    pub picture_cache_bytes: usize,
     /// The bytes each open deck keeps of its versions read as decks (`Limits.version_cache_bytes`),
     /// given to the sessions in their context's limits; `None`: the context's own
     /// (`ooxml_base::VERSION_CACHE_BYTES` where it sets none).
@@ -108,6 +112,7 @@ impl Default for HostSettings {
             image_budget_per_round: None,
             image_cache_bytes: None,
             version_cache_bytes: None,
+            picture_cache_bytes: ooxml_slides_render::PICTURE_CACHE_BYTES,
             max_batch_ops: 200,
             batch_timeout: std::time::Duration::from_secs(120),
             layout_timeout: Some(Duration::from_secs(30)),
@@ -195,17 +200,7 @@ impl Host {
             roles: Mutex::new(settings.roles),
             numbers: Mutex::new(settings.numbers.clone()),
             session,
-            stores: Mutex::new(Stores {
-                blobs: BlobStore::new(settings.blobs),
-                outputs: OutputStore::new(None),
-                images: ImageBudgets::new(settings.image_budget, settings.image_budget_per_round),
-                datasets: DatasetStore::new(settings.datasets),
-                refs: BTreeMap::new(),
-                docs: BTreeMap::new(),
-                keys: RetryKeys::default(),
-                log: Vec::new(),
-                numbers: None,
-            }),
+            stores: Mutex::new(Stores::new(settings)),
             data: crate::data::SessionData::default(),
             sent: None,
         }
@@ -295,6 +290,23 @@ pub struct Stores {
     /// The index of values its checks of numbers compare with, kept while nothing it was
     /// built from changes.
     pub numbers: Option<crate::KeptIndex>,
+}
+
+impl Stores {
+    /// Empty stores, bounded as `settings` say.
+    fn new(settings: &HostSettings) -> Stores {
+        Stores {
+            blobs: BlobStore::new(settings.blobs),
+            outputs: OutputStore::new(None),
+            images: ImageBudgets::new(settings.image_budget, settings.image_budget_per_round),
+            datasets: DatasetStore::new(settings.datasets),
+            refs: BTreeMap::new(),
+            docs: BTreeMap::new(),
+            keys: RetryKeys::default(),
+            log: Vec::new(),
+            numbers: None,
+        }
+    }
 }
 
 /// The roles and context a call runs with: a view's, or a dispatch's own.
@@ -564,6 +576,20 @@ impl HostSession {
         stores.docs.remove(&doc.to_string());
         stores.keys.forget(&doc.to_string());
         Ok(stores.datasets.document_closed(&doc.to_string(), Some(head)))
+    }
+
+    /// End the session (round 70, A1): every document closed, and what its stores and data
+    /// exports keep let go -- blobs, outputs, datasets, refs, retry keys, the call log, the
+    /// numbers index --, so what it held goes now, not when the last reference to it does.
+    /// The host and its other sessions are untouched; a call after it finds no document.
+    pub fn shutdown(&self) {
+        for doc in self.session.documents() {
+            // (one closed by a call in flight meanwhile is closed already)
+            let _ = self.session.close(&doc);
+        }
+        let emptied = std::mem::replace(&mut *self.stores(), Stores::new(&self.host.settings));
+        drop(emptied);
+        self.data.shut();
     }
 
     /// Start a round: the round's image budget starts again.

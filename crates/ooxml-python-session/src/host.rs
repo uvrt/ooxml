@@ -156,12 +156,28 @@ pub(crate) fn office_tables(py: Python<'_>) -> PyResult<Arc<OfficeTables>> {
     })))
 }
 
-/// The module's deck font cache: every host of the process (one per toolbox and set of
-/// session font folders) asks it, so hosts with the same folders share one reading of them,
-/// within [`ooxml_host::DECK_FONT_CACHE_BYTES`].
+/// The module's deck font registry: every host of the process (one per toolbox and set of
+/// session font folders) asks it, so hosts with the same folders share one reading of them
+/// while any of them lives. It holds weak references only -- the rule for a process-wide
+/// static (round 70, A1): counters or weak references, never the bytes a cache keeps --, so
+/// the fonts go with the last host drawing with them, and each host's picture caches with it.
 fn deck_font_cache() -> &'static Arc<DeckFontCache> {
     static CACHE: OnceLock<Arc<DeckFontCache>> = OnceLock::new();
-    CACHE.get_or_init(|| Arc::new(DeckFontCache::default()))
+    CACHE.get_or_init(|| Arc::new(DeckFontCache::new()))
+}
+
+/// The bytes the process's caches hold now, by kind of cache (`ooxml_base::held`): a deck's
+/// pictures (as read, prepared and halved), its backdrops, its pictures' passes, the fonts
+/// decks draw with, decks' embedded faces kept, and what sessions' documents keep against
+/// their budgets (`session_caches`, `session_memos`). Counts of what is alive, not of the
+/// process's memory: what the allocator keeps after a cache lets go is not counted.
+#[pyfunction]
+pub(crate) fn memory_held(py: Python<'_>) -> PyResult<Bound<'_, PyDict>> {
+    let held = PyDict::new(py);
+    for (name, bytes) in ooxml_base::held::held() {
+        held.set_item(name, bytes)?;
+    }
+    Ok(held)
 }
 
 /// The kinds named by `names` (`kinds`, `asset_kinds`): a name no format holds names none.
@@ -1171,6 +1187,14 @@ impl PyHostSession {
     /// Stop every call in flight at its next safe point; later calls stop at once.
     fn stop(&self) {
         self.stop.stop();
+    }
+
+    /// End the session (ooxml-edit's `Session.shutdown()`): every call in flight stopped
+    /// ([`PyHostSession::stop`]), every document closed and what the session keeps let go
+    /// now. The host and its other sessions are untouched.
+    fn shutdown(&self, py: Python<'_>) {
+        self.stop.stop();
+        py.detach(|| self.inner.shutdown());
     }
 }
 

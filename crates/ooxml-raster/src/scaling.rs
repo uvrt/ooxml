@@ -15,6 +15,7 @@
 
 use crate::pictures::Held;
 use crate::raster::Fit;
+use ooxml_base::held::{Charge, DECK_PICTURES};
 use resvg::tiny_skia::{IntSize, Pixmap, Transform};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -62,6 +63,19 @@ pub(crate) struct Levels {
 struct Made {
     pixels: Arc<DecodedImage>,
     unreported: Option<Duration>,
+    /// Its pixels, charged while it lives (`ooxml_base::held::DECK_PICTURES`).
+    _charge: Charge,
+}
+
+impl Made {
+    fn new(pixels: Arc<DecodedImage>, unreported: Option<Duration>) -> Made {
+        let charge = Charge::new(&DECK_PICTURES, pixels.data().len());
+        Made {
+            pixels,
+            unreported,
+            _charge: charge,
+        }
+    }
 }
 
 impl Levels {
@@ -101,13 +115,7 @@ impl Levels {
         let started = Instant::now();
         let pixels = Arc::new(make(data, level, first, most_bytes)?);
         let took = started.elapsed();
-        made.insert(
-            level,
-            Made {
-                pixels: Arc::clone(&pixels),
-                unreported: None,
-            },
-        );
+        made.insert(level, Made::new(Arc::clone(&pixels), None));
         Some((pixels, took))
     }
 
@@ -121,13 +129,7 @@ impl Levels {
         let started = Instant::now();
         if let Some(pixels) = make(data, level, first, most_bytes) {
             let unreported = Some(started.elapsed());
-            made.insert(
-                level,
-                Made {
-                    pixels: Arc::new(pixels),
-                    unreported,
-                },
-            );
+            made.insert(level, Made::new(Arc::new(pixels), unreported));
         }
     }
 }

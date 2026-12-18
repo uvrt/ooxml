@@ -5,6 +5,7 @@
 //!
 //! Must not: change anything but the `data:` values a pass replaces.
 
+use ooxml_base::held::{Charge, DECK_PICTURE_PASSES};
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -52,22 +53,34 @@ pub(crate) fn rewrite<'s>(svg: &'s str, kinds: &[&str], mut pass: impl FnMut(&st
     Cow::Owned(out)
 }
 
-/// What a pass made of each picture's base64 text, `None` where it left it as it is.
-#[derive(Debug, Default)]
-pub(crate) struct Kept(Mutex<HashMap<String, Option<String>>>);
+/// What a pass made of each picture's base64 text, `None` where it left it as it is; their
+/// bytes charged to `ooxml_base::held::DECK_PICTURE_PASSES` while kept.
+#[derive(Debug)]
+pub(crate) struct Kept(Mutex<(HashMap<String, Option<String>>, Charge)>);
+
+impl Default for Kept {
+    fn default() -> Kept {
+        Kept(Mutex::new((HashMap::new(), Charge::new(&DECK_PICTURE_PASSES, 0))))
+    }
+}
 
 impl Kept {
     /// What was made of `encoded`, made by `make` where not kept.
     pub(crate) fn get_or_make(&self, encoded: &str, make: impl FnOnce() -> Option<String>) -> Option<String> {
-        if let Some(found) = self.0.lock().ok().and_then(|kept| kept.get(encoded).cloned()) {
+        if let Some(found) = self.0.lock().ok().and_then(|kept| kept.0.get(encoded).cloned()) {
             return found;
         }
         let made = make();
-        if let Ok(mut kept) = self.0.lock() {
+        if let Ok(mut guard) = self.0.lock() {
+            let (kept, charge) = &mut *guard;
             if kept.len() >= KEPT {
                 kept.clear();
+                charge.set(0);
             }
-            kept.insert(encoded.to_owned(), made.clone());
+            let bytes = encoded.len() + made.as_ref().map_or(0, String::len);
+            if kept.insert(encoded.to_owned(), made.clone()).is_none() {
+                charge.set(charge.bytes() + bytes);
+            }
         }
         made
     }

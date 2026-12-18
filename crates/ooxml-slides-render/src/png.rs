@@ -1,13 +1,15 @@
 //! Owns: a slide's PNG as pptx2svg 0.3.10 draws it with resvg ([`SlideRaster`]): the faces it
 //! is handed -- the ooxml-fonts bundle's files read where they are installed, in order of
 //! file name, no system font, the generic families pointed at the bundle (ooxml-common's
-//! `GENERIC_FAMILY_DEFAULTS`) -- read once for a process, and a deck's embedded faces ahead
-//! of them ([`SlideRaster::with_faces`]); the passes its SVG takes on
+//! `GENERIC_FAMILY_DEFAULTS`) -- read once and shared while a raster draws with them, and a
+//! deck's embedded faces ahead of them ([`SlideRaster::with_faces`]); the passes its SVG takes on
 //! the way in, in 0.3.10's order: pictures converted to sRGB through the profile they carry
 //! (`ooxml_raster::SrgbPictures`), metafile pictures written inline (`ooxml_raster::inline`),
 //! SVG pictures sized in pixels (`ooxml_raster::PixelSizedPictures`); and the drawing itself
 //! (`ooxml-raster`) on opaque white ([`BASE`]), the leading members slides share (their background picture, master and
-//! layout shapes) drawn once and drawn over (`ooxml_raster::Backdrops`). A slide's pictures
+//! layout shapes) drawn once and drawn over (`ooxml_raster::Backdrops`). The faces are read
+//! once and shared ([`RasterFonts`]); each [`SlideRaster`] made of them keeps its own picture
+//! caches, which go with it (round 70, A1: a host's raster, owned by the host). A slide's pictures
 //! are held across slides and renders (`ooxml_raster::HeldPictures`), each put through the
 //! same passes once, as its bytes, and handed to resvg as bytes: no base64 is read where the
 //! slide names them by reference ([`SlideRaster::png_slide`]). A picture drawn much smaller
@@ -18,12 +20,14 @@
 //! on every host.
 
 use crate::SlideSvg;
+use ooxml_base::held::{Charge, DECK_FONTS};
 use ooxml_opc::Package;
 use ooxml_raster::inline::Metafile;
 use ooxml_raster::srgb::srgb_picture;
 use ooxml_raster::{
     parts_of, Backdrops, Families, Fit, FontLoader, FontSet, Held, HeldPictures, PictureNote, PictureScaling,
     PixelSizedPictures, PngEncoding, Prepared, Raster, RasterError, RasterOptions, Rgba, SrgbPictures,
+    PICTURE_CACHE_BYTES,
 };
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
@@ -83,12 +87,69 @@ fn font_files(folder: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// What a deck's slides are drawn as PNG with, read once and shared (`Send + Sync`).
+/// The faces a deck's slides are drawn with, read once and shared by every [`SlideRaster`] made
+/// of them (`Send + Sync`); the bytes of the files it read are charged to
+/// `ooxml_base::held::DECK_FONTS` while it lives.
+#[derive(Debug)]
+pub struct RasterFonts {
+    fonts: FontSet,
+    sources: FontSources,
+    _held: Charge,
+}
+
+impl RasterFonts {
+    /// The faces of the font files under each of `folders`, in their order (each folder's
+    /// files in order of file name: the ooxml-fonts bundle's read where they are), and
+    /// nothing else unless `system`. pptx2svg 0.3.10's `svg_to_png` with a bundle: the
+    /// generic families pointed at the bundle, no system font. Without one (`system`): the
+    /// system's fonts loaded first, as resvg-py loads them, and resvg-py's own generic
+    /// families.
+    #[must_use]
+    pub fn folders(folders: &[PathBuf], system: bool) -> RasterFonts {
+        let families = if system {
+            Families::platform_default()
+        } else {
+            bundle_families()
+        };
+        let system = system.then(|| {
+            let mut loader = FontLoader::new(families.clone());
+            loader.system();
+            loader.build()
+        });
+        let mut loader = FontLoader::new(families.clone());
+        for file in folders.iter().flat_map(|folder| font_files(folder)) {
+            // a file that cannot be read is left out, as resvg-py leaves it out
+            let _ = loader.file(&file);
+        }
+        let sources = FontSources {
+            system,
+            folders: loader.build(),
+            families,
+        };
+        let fonts = sources.set(&[]);
+        let held = Charge::new(&DECK_FONTS, fonts.held_bytes());
+        RasterFonts {
+            fonts,
+            sources,
+            _held: held,
+        }
+    }
+
+    /// The bytes of the font files it holds in memory (its folders' files, each read once;
+    /// the system's faces are read from where they are installed and hold none).
+    #[must_use]
+    pub fn font_bytes(&self) -> usize {
+        self.fonts.held_bytes()
+    }
+}
+
+/// What a deck's slides are drawn as PNG with: shared faces ([`RasterFonts`]) and its own
+/// picture caches, which go with it (`Send + Sync`).
 #[derive(Debug)]
 pub struct SlideRaster {
     fonts: FontSet,
     /// Where `fonts` came from, for a deck's own set ([`SlideRaster::with_faces`]).
-    sources: Arc<FontSources>,
+    sources: Arc<RasterFonts>,
     srgb: Arc<SrgbPictures>,
     sized: Arc<PixelSizedPictures>,
     backdrops: Backdrops,
@@ -122,43 +183,38 @@ impl FontSources {
 }
 
 impl SlideRaster {
-    /// The faces of the font files under each of `folders`, in their order (each folder's
-    /// files in order of file name: the ooxml-fonts bundle's read where they are), and
-    /// nothing else unless `system`. pptx2svg 0.3.10's `svg_to_png` with a bundle: the
-    /// generic families pointed at the bundle, no system font. Without one (`system`): the
-    /// system's fonts loaded first, as resvg-py loads them, and resvg-py's own generic
-    /// families.
+    /// A raster of the faces [`RasterFonts::folders`] reads, its pictures held within
+    /// [`PICTURE_CACHE_BYTES`].
     #[must_use]
     pub fn folders(folders: &[PathBuf], system: bool) -> SlideRaster {
-        let families = if system {
-            Families::platform_default()
-        } else {
-            bundle_families()
-        };
-        let system = system.then(|| {
-            let mut loader = FontLoader::new(families.clone());
-            loader.system();
-            loader.build()
-        });
-        let mut loader = FontLoader::new(families.clone());
-        for file in folders.iter().flat_map(|folder| font_files(folder)) {
-            // a file that cannot be read is left out, as resvg-py leaves it out
-            let _ = loader.file(&file);
-        }
-        let sources = FontSources {
-            system,
-            folders: loader.build(),
-            families,
-        };
+        SlideRaster::with_fonts(Arc::new(RasterFonts::folders(folders, system)), PICTURE_CACHE_BYTES)
+    }
+
+    /// A raster drawing with `fonts` (shared), its own caches empty, its pictures held within
+    /// `picture_bytes` (as read, as prepared and their halved levels).
+    #[must_use]
+    pub fn with_fonts(fonts: Arc<RasterFonts>, picture_bytes: usize) -> SlideRaster {
         SlideRaster {
-            fonts: sources.set(&[]),
-            sources: Arc::new(sources),
+            fonts: fonts.fonts.clone(),
+            sources: fonts,
             srgb: Arc::default(),
             sized: Arc::default(),
             backdrops: Backdrops::default(),
-            pictures: Arc::default(),
+            pictures: Arc::new(HeldPictures::new(picture_bytes)),
             scaling: PICTURES,
         }
+    }
+
+    /// The shared faces it draws with, a deck's own aside.
+    #[must_use]
+    pub fn raster_fonts(&self) -> &Arc<RasterFonts> {
+        &self.sources
+    }
+
+    /// The pictures it holds, and their bytes ([`HeldPictures::held`]).
+    #[must_use]
+    pub fn pictures_held(&self) -> (usize, usize) {
+        self.pictures.held()
     }
 
     /// This raster for a deck that embeds `faces` (its usable cuts, decoded:
@@ -173,7 +229,7 @@ impl SlideRaster {
             fonts: if faces.is_empty() {
                 self.fonts.clone()
             } else {
-                self.sources.set(faces)
+                self.sources.sources.set(faces)
             },
             sources: Arc::clone(&self.sources),
             srgb: Arc::clone(&self.srgb),
