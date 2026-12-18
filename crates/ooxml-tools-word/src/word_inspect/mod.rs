@@ -6,7 +6,10 @@
 //! the notes, comments and revisions the blocks reference, the styles they use, and for a
 //! cell its own properties.
 //!
-//! Owns: the tool's definition and the reply's shape, key for key as today's.
+//! Owns: the tool's definition and the reply's shape, key for key as today's; its
+//! `detail` (`outline`: each block's id, style, construct, level and text head, a table's
+//! shape) and its pages (`cursor`, round 70 B3: whole top-level blocks within the reply's
+//! budget, the cursor bound to the target and the version; [`call`], [`paging`]).
 //!
 //! With `layout: true` each block (and each block of the notes shown) gets where it is laid
 //! out, asked once for them all -- of the host's [`crate::Placer`] where it gives one, else
@@ -18,8 +21,10 @@
 //! resolver does), or cache between calls.
 
 mod blocks;
+mod call;
 mod extras;
 mod out;
+mod paging;
 mod placing;
 
 pub(crate) use extras::comments_with_anchors;
@@ -28,15 +33,25 @@ use crate::describe::cancelled;
 use crate::pages::NotLaid;
 use crate::refusal::address_refusal;
 use crate::version::Version;
-use blocks::{InCell, Writer};
+use call::Call;
 use ooxml_base::Cancel;
-use ooxml_tools::{Data, Done, Refusal, ToolArgs, ToolError, TryCall, WayOut};
+use ooxml_tools::{ArgEnum, Data, Done, Refusal, ToolArgs, ToolError, TryCall, WayOut};
 use ooxml_word_model::address::Address;
 use ooxml_word_model::markdown::read::Reader;
-use ooxml_word_model::markdown::select::{select, Selected};
+use ooxml_word_model::markdown::select::{select, window};
 use ooxml_word_model::view::View;
 use out::Out;
 use serde_json::{json, Map, Value};
+use std::ops::Range;
+
+/// How much of each block `word_inspect` gives.
+#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Detail {
+    /// Each block's id, style, construct and level, its text's head; a table's shape.
+    Outline,
+    /// Everything.
+    Full,
+}
 
 /// `word_inspect`'s arguments.
 #[derive(ToolArgs, Debug, Clone, PartialEq, Eq)]
@@ -49,14 +64,26 @@ pub struct WordInspect {
     pub target: String,
     /// Also each block's page, top and bottom. Default false.
     pub layout: Option<bool>,
+    /// outline: ids, styles, short text. Default full.
+    pub detail: Option<Detail>,
+    /// "" for the first page; then next_cursor.
+    pub cursor: Option<String>,
 }
+
+/// Room left for the envelope when a page is cut to the reply's characters.
+const MARGIN: usize = 1_500;
 
 /// `word_inspect` on a Word document at one version.
 ///
+/// Without `cursor` the reply is whole, as before paging (one over the reply's budget is
+/// cut by the envelope, which then names the paged call); with one, it is a page of whole
+/// top-level blocks within the budget, with `next_cursor` where more follow.
+///
 /// # Errors
 /// The address resolver's refusal of `target`; `refused` for `layout: true` where the
-/// version has no placer; `internal` where its placer could not place the blocks; `timeout`
-/// when cancelled.
+/// version has no placer, or a cursor of another version; `invalid_arguments` for a cursor
+/// not given for this target, or past the end; `internal` where its placer could not place
+/// the blocks; `timeout` when cancelled.
 pub fn word_inspect(args: &WordInspect, version: &Version<'_>, cancel: &dyn Cancel) -> Result<Done, ToolError> {
     let placer = placer_of(args, version)?;
     let docx = version.docx()?;
@@ -64,70 +91,77 @@ pub fn word_inspect(args: &WordInspect, version: &Version<'_>, cancel: &dyn Canc
         return Err(refusal);
     }
     let mut reader = Reader::new(&docx, View::Final);
+    let target = Address::from(version.follow(&args.target));
+    let call = Call {
+        args,
+        docx: &docx,
+        target: target.as_str(),
+        style: cell_style(&docx, target.as_str()),
+        placer,
+        cancel,
+    };
+    let Some(given) = args.cursor.as_deref() else {
+        let selected = select(&mut reader, Some(&target)).map_err(|e| target_refusal(args, e))?;
+        cancel.check().map_err(cancelled)?;
+        let (data, _) = call.reply(&mut reader, &call::lists(&selected))?;
+        let mut done = Done::new(format!("Inspected {}", args.target));
+        done.data = Some(data);
+        // what a reply over the budget is cut to names the paged call (rule 4)
+        let mut paged = args.clone();
+        paged.cursor = Some(String::new());
+        done.ask = Some(try_call(&paged));
+        return Ok(done);
+    };
+    let budget = version.limits.result_chars.saturating_sub(MARGIN).max(2_000);
+    let mut again = args.clone();
+    again.cursor = Some(String::new());
+    let first = try_call(&again);
+    let at = |valid: Range<usize>| paging::start(given, &args.target, version.number, valid, &first);
+    // a story or a span is read in windows of its groups, only those a page holds; any other
+    // target is selected whole and paged by its records
+    let page = match window(&mut reader, Some(&target)) {
+        Some(window) => {
+            let from = at(window.first..window.last + 1)?;
+            call.window_page(&window, from, budget)?
+        }
+        None => {
+            let selected = select(&mut reader, Some(&target)).map_err(|e| target_refusal(args, e))?;
+            cancel.check().map_err(cancelled)?;
+            let units = call::units(&selected);
+            let from = at(0..units.len())?;
+            call.records_page(&mut reader, &selected, &units, from, budget)?
+        }
+    };
+    let mut done = Done::new(format!(
+        "Inspected {}: blocks {}-{} of {}",
+        args.target,
+        (page.before + 1).min(page.before + page.count),
+        page.before + page.count,
+        page.total
+    ));
+    done.data = Some(page.data);
+    done.total = Some(page.total as u64);
+    let next = page.next.map(|at| paging::cursor(version.number, &args.target, at));
+    // a page over the budget is one block alone: the envelope cuts it, naming the next page
+    // or else the block's outline
+    let mut ask = args.clone();
+    if let Some(next) = &next {
+        ask.cursor = Some(next.clone());
+        done.ask = Some(try_call(&ask));
+    } else if args.detail != Some(Detail::Outline) {
+        ask.detail = Some(Detail::Outline);
+        done.ask = Some(try_call(&ask));
+    }
+    done.next_cursor = next;
+    Ok(done)
+}
+
+/// The address resolver's refusal of `target`, with reading the body as the way out.
+fn target_refusal(args: &WordInspect, error: ooxml_word_model::markdown::RangeError) -> ToolError {
     let mut first = args.clone();
     first.target = "body".to_owned();
-    let refuse = |e| address_refusal(e, "target", try_call(&first));
-    let target = Address::from(version.follow(&args.target));
-    let selected = select(&mut reader, Some(&target)).map_err(refuse)?;
-    cancel.check().map_err(cancelled)?;
-    let mut writer = Writer::new(&docx);
-    if placer.is_some() {
-        writer.placing = Some(Vec::new());
-    }
-    let mut all = Vec::new();
-    let mut cell = false;
-    let style = cell_style(&docx, target.as_str());
-    writer.out.open(b'[');
-    for found in selected {
-        match found {
-            Selected::Notes(part) => writer.notes_of_part(&part),
-            Selected::Records {
-                records, cell: alone, ..
-            } => {
-                cell |= alone;
-                let within = style
-                    .as_deref()
-                    .filter(|_| alone)
-                    .map(|style| InCell { style, as_read: false });
-                writer.items(&mut reader, &records, within);
-                all.extend(records);
-            }
-        }
-    }
-    writer.out.close(b']');
-    let blocks = std::mem::take(&mut writer.out);
-    writer.referenced_notes(&all);
-    drop(all);
-    cancel.check().map_err(cancelled)?;
-    let found = if cell {
-        extras::cell(&docx, target.as_str())
-    } else {
-        None
-    };
-    writer.notes(&mut reader);
-    let notes = std::mem::take(&mut writer.out);
-    let comments = writer.comments(&reader);
-    let revisions = writer.revisions();
-    let styles = writer.styles();
-    let answers = match (placer, writer.placing.take()) {
-        (Some(placer), Some(asked)) => {
-            cancel.check().map_err(cancelled)?;
-            placed(args, placer, &asked, &docx, cancel)?
-        }
-        _ => Vec::new(),
-    };
-    let parts = Parts {
-        cell: found,
-        styles,
-        blocks,
-        notes,
-        comments,
-        revisions,
-    };
-    let data = parts.reply(&answers)?;
-    let mut done = Done::new(format!("Inspected {}", args.target));
-    done.data = Some(data);
-    Ok(done)
+    first.cursor = args.cursor.as_ref().map(|_| String::new());
+    address_refusal(error, "target", try_call(&first))
 }
 
 /// The table style a cell's blocks are read in, where `target` is a cell (today's model
@@ -160,7 +194,7 @@ struct Parts {
 
 impl Parts {
     /// The reply's data, its blocks' placements answered by `answers`.
-    fn reply(self, answers: &[Map<String, Value>]) -> Result<Data, ToolError> {
+    fn reply(self, answers: &[Map<String, Value>]) -> Result<(Data, usize), ToolError> {
         // the keys in today's order, each but the cell's only where Python reads it as true
         // (`if state.get(key)`)
         let mut data = Out::default();
@@ -187,8 +221,10 @@ impl Parts {
         data.close(b'}');
         let text = String::from_utf8(data.into_bytes())
             .map_err(|_| ToolError::internal("the reply was not text", "word_inspect:reply"))?;
-        Data::written(text)
-            .map_err(|e| ToolError::internal(format!("the reply was not JSON: {e}"), "word_inspect:reply"))
+        let chars = text.chars().count();
+        let data = Data::written(text)
+            .map_err(|e| ToolError::internal(format!("the reply was not JSON: {e}"), "word_inspect:reply"))?;
+        Ok((data, chars))
     }
 }
 
@@ -307,6 +343,16 @@ fn try_call(args: &WordInspect) -> TryCall {
     arguments.insert("target".into(), Value::from(args.target.as_str()));
     if let Some(layout) = args.layout {
         arguments.insert("layout".into(), json!(layout));
+    }
+    if let Some(detail) = args.detail {
+        let name = match detail {
+            Detail::Outline => "outline",
+            Detail::Full => "full",
+        };
+        arguments.insert("detail".into(), Value::from(name));
+    }
+    if let Some(cursor) = &args.cursor {
+        arguments.insert("cursor".into(), Value::from(cursor.as_str()));
     }
     TryCall {
         tool: "word_inspect".to_owned(),

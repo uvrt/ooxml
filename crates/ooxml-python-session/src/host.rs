@@ -451,9 +451,10 @@ impl PyHost {
 type Reply = (String, Vec<(String, String, Py<PyBytes>)>, AppPart);
 
 /// What only the application reads of a call, as plain values: `(touched, touched_by_op,
-/// changed_parts, timing, memory, budget, record)` -- the lists as JSON text, `None` where
-/// empty; `timing` `(total, lock_wait, work, held, cpu)` in seconds; the record
-/// ([`RecordRow`]).
+/// changed_parts, timing, memory, budget, ask, record)` -- the lists as JSON text, `None`
+/// where empty; `timing` `(total, lock_wait, work, held, cpu)` in seconds; `ask` the call
+/// that asks for what does not fit the budget (`Done::ask`, JSON text), which a cut names;
+/// the record ([`RecordRow`]).
 type AppPart = (
     Option<String>,
     Option<String>,
@@ -461,6 +462,7 @@ type AppPart = (
     Option<(f64, f64, f64, f64, Option<f64>)>,
     Option<String>,
     Option<usize>,
+    Option<String>,
     RecordRow,
 );
 
@@ -1215,6 +1217,10 @@ fn app_part(result: &ooxml_tools::ToolResult, record: ooxml_host::CallRecord) ->
         .as_ref()
         .map(|t| (t.total, t.lock_wait, t.work, t.held, t.cpu));
     let memory = app.memory.clone().map(|m| compact(&Value::Object(m)));
+    let ask = match &result.outcome {
+        ooxml_tools::Outcome::Done(done) => done.ask.as_ref().map(|ask| compact(&ask.to_json())),
+        ooxml_tools::Outcome::Failed(_) => None,
+    };
     let row: RecordRow = (
         record.tool,
         record.docs,
@@ -1236,6 +1242,7 @@ fn app_part(result: &ooxml_tools::ToolResult, record: ooxml_host::CallRecord) ->
         timing,
         memory,
         app.budget,
+        ask,
         row,
     )
 }

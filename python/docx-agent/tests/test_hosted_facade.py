@@ -150,6 +150,36 @@ def test_a_replys_text_is_the_hosts_and_its_envelope_no_copy_of_the_data(box):
     cut = json.loads(done.to_text(200))
     assert cut.get("data") is None and f"the result was {len(text)} characters" in cut["truncated"]
     assert done.data is not None and done.envelope["data"] is not None, "cutting changes no field"
+    # round 70 B3: the cut names the paged call (the host's ask), never in the envelope itself
+    cut = json.loads(done.to_text(len(text) - 1))
+    assert cut.get("data") is None and cut["try_call"] == {"tool": "word_inspect", "arguments": {"doc": doc, "target": "body", "cursor": ""}}
+    assert "try_call" not in json.loads(done.to_text())
+
+
+def test_word_inspect_pages_a_long_body_and_outlines_it(box):
+    """Round 70 B3: with ``cursor`` a long body comes in pages of whole blocks, each within
+    the budget, the pages joined the blocks of the reply whole; a cursor of another version
+    is refused with the first page's call; ``detail: outline`` is a fraction of the reply."""
+    session, doc = opened(box)
+    markdown = "\n\n".join(f"Paragraph {k} of a made-up report, long enough to fill pages soon." for k in range(400))
+    box.dispatch(session, "word_insert_markdown", {"doc": doc, "at": "end", "markdown": markdown})
+    whole = box.dispatch(session, "word_inspect", {"doc": doc, "target": "body"})
+    blocks, cursor, pages = [], "", 0
+    while cursor is not None:
+        page = box.dispatch(session, "word_inspect", {"doc": doc, "target": "body", "cursor": cursor})
+        assert page.ok and len(page.to_text(24000)) <= 24000 and page.total == len(whole.data["blocks"])
+        blocks.extend(page.data["blocks"])
+        cursor, pages = page.next_cursor, pages + 1
+        if pages == 1:
+            second = cursor
+    assert pages > 2 and blocks == whole.data["blocks"]
+    box.dispatch(session, "word_insert_markdown", {"doc": doc, "at": "end", "markdown": "One more."})
+    stale = box.dispatch(session, "word_inspect", {"doc": doc, "target": "body", "cursor": second})
+    assert not stale.ok and stale.error.code == "refused"
+    assert stale.error.try_call["arguments"]["cursor"] == ""
+    outline = box.dispatch(session, "word_inspect", {"doc": doc, "target": "body", "detail": "outline"})
+    assert len(outline.to_text()) * 4 <= len(whole.to_text())   # plain short paragraphs: a quarter at most
+    assert set(outline.data) == {"blocks"} and outline.data["blocks"][1]["type"] == "paragraph"
 
 
 def test_a_result_is_the_replys_json_and_its_record_is_logged(box):

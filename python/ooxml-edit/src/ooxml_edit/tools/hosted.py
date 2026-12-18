@@ -577,7 +577,7 @@ class HostResult(Result):
 
     @classmethod
     def of(cls, text: str, files: Sequence[tuple[str, str, bytes]], app: tuple) -> "HostResult":
-        touched, by_op, changed_parts, timing, memory, budget, record = app
+        touched, by_op, changed_parts, timing, memory, budget, ask, record = app
         envelope = json.loads(text)
         fields: dict[str, Any] = {key: envelope[key] for key in _ENVELOPE_FIELDS if key in envelope}
         error = envelope.get("error")
@@ -606,6 +606,8 @@ class HostResult(Result):
             fields["timing"] = {"total": total, "lock_wait": lock_wait, "work": work, "cpu": cpu, "held": held}
         if memory is not None:
             fields["memory"] = json.loads(memory)
+        if ask is not None:
+            fields["ask"] = json.loads(ask)
         return cls(envelope=envelope, record=record, ok=envelope["ok"] is True, tool=record[0], budget=budget,
                    **fields)
 

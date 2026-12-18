@@ -61,6 +61,78 @@ enum Cut {
     Block,
 }
 
+/// A range read in windows of its story's groups (a reader of pages reads only the groups
+/// a page holds): the story's groups and the first and last of them the range covers.
+pub struct Window {
+    /// The story's groups.
+    pub groups: crate::markdown::read::Groups,
+    /// The first group the range covers.
+    pub first: usize,
+    /// The last (a control's end with its start).
+    pub last: usize,
+}
+
+/// `range` as a window of its story's groups, where it is the body (no range, or `body`)
+/// or a span of blocks of a body, header or footer (a heading's range among them): reading
+/// the window's groups gives the records [`select`] gives. `None` for every other form, for
+/// a story with no groups, and for a range [`select`] refuses (which says why).
+pub fn window(reader: &mut Reader<'_>, range: Option<&Address>) -> Option<Window> {
+    let docx = reader.docx();
+    let body = docx.body()?;
+    let (part, first, last) = match range {
+        None => (body, None, None),
+        Some(range) => {
+            let address = address::expand_heading(docx, range).ok()?;
+            if address.has(Shape::Empty) {
+                return None;
+            }
+            match address.span_ends().ok()? {
+                Some((first, last)) => {
+                    let part = part_of(reader, first.or(last)?).ok()?;
+                    if let Some(last) = last {
+                        if part_of(reader, last).ok()?.part != part.part {
+                            return None;
+                        }
+                    }
+                    (part, first.map(str::to_owned), last.map(str::to_owned))
+                }
+                None => {
+                    let plain = address.has(Shape::Story)
+                        && !address.has(Shape::Text)
+                        && !address.has(Shape::Bookmark)
+                        && !address.has(Shape::Section);
+                    let story = docx.story(address.as_str()).filter(|_| plain)?;
+                    if story.part != body.part {
+                        return None;
+                    }
+                    (body, None, None)
+                }
+            }
+        }
+    };
+    let groups = reader.groups_of(part)?;
+    if groups.is_empty() {
+        return None;
+    }
+    let position = |id: &str| -> Option<usize> {
+        let (path, control) = place(reader, part, id).ok()?;
+        groups.position(path.as_deref(), control.as_deref())
+    };
+    let a = match first.as_deref() {
+        Some(id) => position(id)?,
+        None => 0,
+    };
+    let b = match last.as_deref() {
+        Some(id) => position(id)?,
+        None => groups.len() - 1,
+    };
+    if b < a {
+        return None;
+    }
+    let last = groups.through(b);
+    Some(Window { groups, first: a, last })
+}
+
 /// The records `range` selects, its forms tried in docx-agent's `select` order.
 ///
 /// # Errors
