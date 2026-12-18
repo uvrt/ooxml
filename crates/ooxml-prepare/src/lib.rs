@@ -411,13 +411,16 @@ fn raster<R: Read>(mut source: Source<R>, format: PictureFormat, options: &Optio
     });
     let mut row = Vec::new();
     let mut rows = 0u32;
+    let mut premultiplied_row: Vec<[u8; 4]> = Vec::new();
     while rows < size.1 && source.next(&mut row)? {
-        let pixels = || {
+        premultiplied_row.clear();
+        premultiplied_row.extend(
             row.as_chunks::<4>()
                 .0
                 .iter()
-                .map(|&[r, g, b, a]| premultiplied(r, g, b, a))
-        };
+                .map(|&[r, g, b, a]| premultiplied(r, g, b, a)),
+        );
+        let pixels = || premultiplied_row.iter().copied();
         overview.row(pixels())?;
         match &mut scaled {
             Some((_, detail, 0)) => detail.row(pixels()),

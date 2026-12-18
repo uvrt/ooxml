@@ -52,11 +52,19 @@ impl Blocks {
 
     /// One row of premultiplied pixels; the averaged row where this one completes its blocks.
     pub fn row(&mut self, pixels: impl Iterator<Item = [u8; 4]>) -> Option<&[u8]> {
-        for (x, pixel) in pixels.take(self.width).enumerate() {
-            let at = x / self.step * 4;
-            for (sum, value) in self.sums.iter_mut().skip(at).zip(pixel) {
-                *sum += u32::from(value);
+        // each block's sums in turn, `step` pixels each (no division per pixel)
+        let mut blocks = self.sums.as_chunks_mut::<4>().0.iter_mut();
+        let (mut block, mut taken) = (blocks.next(), 0);
+        for pixel in pixels.take(self.width) {
+            if taken == self.step {
+                (block, taken) = (blocks.next(), 0);
             }
+            if let Some(sums) = block.as_mut() {
+                for (sum, value) in sums.iter_mut().zip(pixel) {
+                    *sum += u32::from(value);
+                }
+            }
+            taken += 1;
         }
         self.rows += 1;
         if self.rows == self.step {
@@ -119,6 +127,9 @@ impl Collected {
 /// A straight-alpha pixel premultiplied as tiny-skia's PNG decoder does.
 #[must_use]
 pub fn premultiplied(r: u8, g: u8, b: u8, a: u8) -> [u8; 4] {
+    if a == u8::MAX {
+        return [r, g, b, a];
+    }
     let p = ColorU8::from_rgba(r, g, b, a).premultiply();
     [p.red(), p.green(), p.blue(), p.alpha()]
 }

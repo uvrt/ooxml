@@ -46,12 +46,19 @@ impl Detail {
 
     /// One row of premultiplied pixels.
     pub(crate) fn row(&mut self, pixels: impl Iterator<Item = [u8; 4]>) {
-        for (x, pixel) in pixels.take(self.width).enumerate() {
-            let luma = luma_over_white(pixel);
-            if let (Some(least), Some(most)) = (self.least.get_mut(x / BLOCK), self.most.get_mut(x / BLOCK)) {
-                *least = (*least).min(luma);
-                *most = (*most).max(luma);
+        // each block's range in turn, BLOCK pixels each (no division per pixel)
+        let mut blocks = self.least.iter_mut().zip(self.most.iter_mut());
+        let (mut block, mut taken) = (blocks.next(), 0);
+        for pixel in pixels.take(self.width) {
+            if taken == BLOCK {
+                (block, taken) = (blocks.next(), 0);
             }
+            if let Some((least, most)) = block.as_mut() {
+                let luma = luma_over_white(pixel);
+                **least = (**least).min(luma);
+                **most = (**most).max(luma);
+            }
+            taken += 1;
         }
         self.rows += 1;
         if self.rows == BLOCK {
