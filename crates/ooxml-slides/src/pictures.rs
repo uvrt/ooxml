@@ -15,6 +15,7 @@
 //! Must not: draw an SVG's fallback (the tool hands it in), draw an id (the ledger's), decide
 //! a frame, or release a relationship (the edit settles its parts).
 
+use crate::ids::ShapeIndex;
 use crate::new_parts::{a, p, A, R};
 use crate::new_shapes::adopt_placeholder;
 use crate::reshape::{replaced, shape_at, with_shape};
@@ -313,12 +314,16 @@ pub struct Rewritten {
     pub root: Option<Element>,
 }
 
-/// `data` written over the part the `r:embed` of `holder` (an element of `root`, the part
-/// `source`'s) names, as 0.1's `_rewrite_own` does: only where that part has `content_type`
-/// and only `source` relates to it. Any other element of `root` that shows it is given a copy
-/// of the original (named by `template`, related as an image), as PowerPoint splits a shared
-/// picture; the relationships they leave behind are the edit's to release. `None` where it
-/// does not rewrite (the caller then gives the picture a part of its own).
+/// `data` written over the part that the picture `local` of `root` (the part `source`'s) shows
+/// through its blip's `r:embed` (or, where `svg`, its SVG blip's), as 0.1's `_rewrite_own`
+/// does: only where that part has `content_type` and only `source` relates to it. Any other
+/// attribute of `root` that names it is given a copy of the original (named by `template`,
+/// related as an image), as PowerPoint splits a shared picture; the relationships they leave
+/// behind are the edit's to release. `None` where it does not rewrite (the caller then gives
+/// the picture a part of its own).
+///
+/// The picture is found by its local id, never by node identity: the parser shares equal
+/// small subtrees, so two pictures showing the same media may be one node.
 ///
 /// # Errors
 /// When a part cannot be read, or the content types or relationships are not XML.
@@ -326,12 +331,12 @@ pub fn rewritten_own(
     package: &Package,
     source: &str,
     root: &Element,
-    holder: &Element,
+    (local, svg): (&str, bool),
     data: &Arc<[u8]>,
     content_type: &str,
     template: &str,
 ) -> Result<Option<Rewritten>, OpcError> {
-    let Some(id) = holder.attribute(Some(R), "embed") else {
+    let Some(id) = embed_of(root, local, svg) else {
         return Ok(None);
     };
     let rels = package.relationships(source)?;
@@ -348,13 +353,19 @@ pub fn rewritten_own(
     let ids: Vec<&str> = sources.iter().map(|(_, id)| id.as_str()).collect();
     let mut package = package.clone();
     let mut retargeted = None;
-    if shows_elsewhere(root, holder, &ids) {
+    // (the picture's own embed is one of the names; any other is another element showing it)
+    if naming(root, &ids) > 1 {
         let original = package.read(&part)?.unwrap_or_else(|| Arc::from(Vec::new()));
         let copy = unused_name(&package, template);
         let stored = with_declared(&package.with_bytes(&copy, original), &copy, content_type)?;
         let (related, copy_id) = with_image_relationship(&stored, source, &copy)?;
         package = related;
-        retargeted = Some(pointed(root, holder, &ids, &copy_id));
+        // every name pointed at the copy, then the picture's own embed back (`pointed` builds
+        // every node anew, so the picture is one node again)
+        retargeted = with_embed(&pointed(root, &ids, &copy_id), local, svg, id);
+        if retargeted.is_none() {
+            return Ok(None);
+        }
     }
     Ok(Some(Rewritten {
         package: package.with_bytes(&part, Arc::clone(data)),
@@ -362,28 +373,38 @@ pub fn rewritten_own(
     }))
 }
 
-/// Whether an element of `root` other than `holder`'s `r:embed` has an attribute naming one
-/// of `ids`.
-fn shows_elsewhere(root: &Element, holder: &Element, ids: &[&str]) -> bool {
-    root.attributes()
-        .iter()
-        .any(|a| ids.contains(&&*a.value) && !is_holder_embed(root, holder, a))
-        || root.child_elements().any(|c| shows_elsewhere(c, holder, ids))
+/// The `r:embed` of the picture `local`'s blip (or, where `svg`, its SVG blip) in `root`.
+fn embed_of<'r>(root: &'r Element, local: &str, svg: bool) -> Option<&'r str> {
+    let index = ShapeIndex::of_part(root);
+    let pic = shape_at(root, &index.find(local)?.path)?;
+    let blip = child(child(pic, "blipFill")?, "blip")?;
+    let holder = if svg {
+        child(blip, "extLst")?
+            .child_elements()
+            .filter(|ext| ext.attribute(None, "uri") == Some(SVG_BLIP_EXT_URI))
+            .find_map(|ext| ext.child_elements().find(|e| e.name().is(Some(ASVG_NS), "svgBlip")))
+            .map(AsRef::as_ref)?
+    } else {
+        blip
+    };
+    holder.attribute(Some(R), "embed")
 }
 
-fn is_holder_embed(element: &Element, holder: &Element, attribute: &ooxml_xml::Attribute) -> bool {
-    std::ptr::eq(element, holder) && attribute.name.namespace() == Some(R) && attribute.name.local() == "embed"
+/// How many attributes of `element` and its descendants name one of `ids`.
+fn naming(element: &Element, ids: &[&str]) -> usize {
+    element.attributes().iter().filter(|a| ids.contains(&&*a.value)).count()
+        + element.child_elements().map(|c| naming(c, ids)).sum::<usize>()
 }
 
-/// `element` with every attribute naming one of `ids` -- but `holder`'s `r:embed` -- naming
-/// `copy` instead.
-fn pointed(element: &Element, holder: &Element, ids: &[&str], copy: &str) -> Element {
+/// `element` with every attribute naming one of `ids` naming `copy` instead, every node
+/// built anew.
+fn pointed(element: &Element, ids: &[&str], copy: &str) -> Element {
     let attributes = element
         .attributes()
         .iter()
         .map(|a| {
             let mut a = a.clone();
-            if ids.contains(&&*a.value) && !is_holder_embed(element, holder, &a) {
+            if ids.contains(&&*a.value) {
                 a.value = copy.into();
             }
             a
@@ -393,7 +414,7 @@ fn pointed(element: &Element, holder: &Element, ids: &[&str], copy: &str) -> Ele
         .children()
         .iter()
         .map(|node| match node {
-            Node::Element(child) => Node::Element(Arc::new(pointed(child, holder, ids, copy))),
+            Node::Element(child) => Node::Element(Arc::new(pointed(child, ids, copy))),
             other => other.clone(),
         })
         .collect();
@@ -542,6 +563,100 @@ mod tests {
         );
         assert_eq!(crop((100, 50), Some((64, 32))), None);
         assert_eq!(crop((100, 50), None), None);
+    }
+
+    /// `root` with `children` appended to its shape tree.
+    fn with_shapes(root: &Element, shapes: Vec<Element>) -> Element {
+        let rebuilt = |e: &Element, children: Vec<Node>| {
+            Element::new(
+                e.name().clone(),
+                e.namespaces().to_vec(),
+                e.attributes().to_vec(),
+                children,
+            )
+        };
+        let common = child(root, "cSld").unwrap();
+        let tree = child(common, "spTree").unwrap();
+        let mut kids = tree.children().to_vec();
+        kids.extend(shapes.into_iter().map(|s| Node::Element(Arc::new(s))));
+        let in_common = |n: &Node| match n.as_element() {
+            Some(e) if std::ptr::eq(&**e, tree) => Node::Element(Arc::new(rebuilt(tree, kids.clone()))),
+            _ => n.clone(),
+        };
+        let common = rebuilt(common, common.children().iter().map(in_common).collect());
+        let mut common = Some(common);
+        let in_root = |n: &Node| match n.as_element() {
+            Some(e) if e.name().local() == "cSld" => Node::Element(Arc::new(common.take().unwrap())),
+            _ => n.clone(),
+        };
+        let children = root.children().iter().map(in_root).collect();
+        rebuilt(root, children)
+    }
+
+    /// Two pictures showing one SVG whose blip fill is one node (the parser shares equal small
+    /// subtrees): the one rewritten keeps its part, the other is given a copy of the original.
+    #[test]
+    fn a_picture_sharing_its_node_with_another_is_still_told_apart() {
+        const DECK: &[u8] = include_bytes!("../tests/fixtures/authoring-integration.pptx");
+        let package = Package::open(Arc::from(DECK), &ooxml_opc::Limits::default()).unwrap();
+        let slide = crate::Deck::read(package.clone()).unwrap().slides()[0].part.clone();
+        let root = Arc::clone(package.tree(&slide).unwrap().unwrap().root());
+        let (old, new): (Arc<[u8]>, Arc<[u8]>) = (Arc::from(&b"<svg/>"[..]), Arc::from(&b"<svg id='new'/>"[..]));
+        let (stored, svg) = with_svg_media(&package, &old).unwrap();
+        let (package, svg_id) = with_image_relationship(&stored, &slide, &svg).unwrap();
+        let frame = Transform::default();
+        let new_picture = |id| NewPicture {
+            id,
+            name: "Graphic",
+            description: None,
+            frame,
+            embed: "rId999",
+            svg: Some(&svg_id),
+        };
+        let first = picture(&new_picture(901));
+        let second = picture(&new_picture(902));
+        // the second's blip fill the very node of the first's
+        let second = Element::new(
+            second.name().clone(),
+            second.namespaces().to_vec(),
+            second.attributes().to_vec(),
+            second
+                .children()
+                .iter()
+                .zip(first.children().iter())
+                .map(|(own, theirs)| match own.as_element() {
+                    Some(e) if e.name().local() == "blipFill" => theirs.clone(),
+                    _ => own.clone(),
+                })
+                .collect(),
+        );
+        let root = with_shapes(&root, vec![first, second]);
+        let svg_embed = |root: &Element, local: &str| embed_of(root, local, true).map(str::to_owned);
+        let fill = |local: &str| {
+            let index = ShapeIndex::of_part(&root);
+            child(shape_at(&root, &index.find(local).unwrap().path).unwrap(), "blipFill").unwrap() as *const Element
+        };
+        assert_eq!(fill("901"), fill("902"), "one node");
+
+        let made = rewritten_own(
+            &package,
+            &slide,
+            &root,
+            ("901", true),
+            &new,
+            SVG_CONTENT_TYPE,
+            "ppt/media/image{n}.svg",
+        )
+        .unwrap()
+        .unwrap();
+        let after = made.root.expect("the other picture pointed at a copy");
+        assert_eq!(svg_embed(&after, "901").as_deref(), Some(svg_id.as_str()));
+        let copy_id = svg_embed(&after, "902").unwrap();
+        assert_ne!(copy_id, svg_id);
+        let rels = made.package.relationships(&slide).unwrap();
+        let copy = rels.get(&copy_id).and_then(|r| r.target_part.clone()).unwrap();
+        assert_eq!(made.package.read(&svg).unwrap().unwrap(), new);
+        assert_eq!(made.package.read(&copy).unwrap().unwrap(), old);
     }
 
     #[test]
