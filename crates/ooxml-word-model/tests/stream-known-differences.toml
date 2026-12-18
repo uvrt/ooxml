@@ -67,9 +67,3 @@ id = "id-comments"
 rule = "bookmarks are not looked up (no bookmark pass: internal links keep their `#name` target), nor a block's, a control's, a revision record's or a drawing's id, nor charts and diagrams: each shows only in id comments, which neither reading writes here"
 input = "bookmarks_controls_and_revisions"
 shows = "ids"
-
-[[difference]]
-id = "html-table-picture-offset"
-rule = "a picture in a table written as HTML is an `<img>`: its record has no Markdown offset"
-input = "picture_in_html_table"
-shows = "record"

@@ -1,0 +1,1 @@
+- `WordStream.pictures()`, `embedded()` and `media()` take `hash` (on by default). They give each picture's caption, heading, SHA-256 digest, pixels, format and content type, and each embedded object's digest and heading. A part is hashed once per stream, through a 64 KiB buffer. A picture in a table written as HTML has an offset.

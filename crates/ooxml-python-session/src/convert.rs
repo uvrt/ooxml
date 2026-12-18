@@ -3,7 +3,8 @@
 //! `docx_agent.convert` is its public face): the package's source (a file by path, a file
 //! descriptor read by position, or bytes Python holds, never copied), the limits it is read
 //! within, the body's Markdown in chunks, the records of the pictures and embedded objects
-//! met, the package's pictures described, a part streamed as it is inflated; the refusals
+//! met (a picture's joined with its part's description and digest), the package's pictures
+//! described, a part streamed as it is inflated; the refusals
 //! as `EncryptedDocumentError`, `NotAWordPackageError` and `PackageLimitError`.
 //!
 //! Every call is made with the interpreter released (`py.detach`); what a handle changes
@@ -22,6 +23,7 @@ use pyo3::exceptions::{PyKeyError, PyOSError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::pybacked::PyBackedBytes;
 use pyo3::types::{PyBytes, PyDict, PyList};
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, Read};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -225,7 +227,12 @@ impl PyWordStream {
     }
 }
 
-fn picture<'py>(py: Python<'py>, p: &Picture) -> PyResult<Bound<'py, PyDict>> {
+/// A digest as lower-case hex.
+fn hex(digest: &[u8; 32]) -> String {
+    digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn picture<'py>(py: Python<'py>, p: &Picture, part: Option<&Media>) -> PyResult<Bound<'py, PyDict>> {
     let d = PyDict::new(py);
     d.set_item("ordinal", p.ordinal)?;
     d.set_item("offset", p.offset)?;
@@ -237,10 +244,16 @@ fn picture<'py>(py: Python<'py>, p: &Picture) -> PyResult<Bound<'py, PyDict>> {
     d.set_item("size_emu", p.size_emu)?;
     d.set_item("size_px", p.size_px)?;
     d.set_item("external", p.external)?;
+    d.set_item("sha256", part.and_then(|m| m.sha256.as_ref()).map(hex))?;
+    d.set_item("pixels", part.and_then(|m| m.pixels))?;
+    d.set_item("format", part.and_then(|m| m.format).map(|f| f.name()))?;
+    d.set_item("content_type", part.and_then(|m| m.content_type.as_deref()))?;
+    d.set_item("caption", &p.caption)?;
+    d.set_item("heading", &p.heading)?;
     Ok(d)
 }
 
-fn embedded<'py>(py: Python<'py>, e: &Embedded) -> PyResult<Bound<'py, PyDict>> {
+fn embedded<'py>(py: Python<'py>, e: &Embedded, sha256: Option<&[u8; 32]>) -> PyResult<Bound<'py, PyDict>> {
     let d = PyDict::new(py);
     d.set_item("ordinal", e.ordinal)?;
     d.set_item("offset", e.offset)?;
@@ -249,6 +262,8 @@ fn embedded<'py>(py: Python<'py>, e: &Embedded) -> PyResult<Bound<'py, PyDict>> 
     d.set_item("rel_id", &e.rel_id)?;
     d.set_item("source_part", &e.source_part)?;
     d.set_item("external", e.external)?;
+    d.set_item("sha256", sha256.map(hex))?;
+    d.set_item("heading", &e.heading)?;
     Ok(d)
 }
 
@@ -261,6 +276,7 @@ fn media<'py>(py: Python<'py>, m: &Media) -> PyResult<Bound<'py, PyDict>> {
     d.set_item("size", m.size)?;
     d.set_item("pixels", m.pixels)?;
     d.set_item("format", m.format.map(|f| f.name()))?;
+    d.set_item("sha256", m.sha256.as_ref().map(hex))?;
     d.set_item("external", false)?;
     Ok(d)
 }
@@ -336,24 +352,51 @@ impl PyWordStream {
         })
     }
 
-    /// The pictures met in the body, in the order of their markers, as dicts.
-    fn pictures<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyList>> {
+    /// The pictures met in the body, in the order of their markers, as dicts: each joined
+    /// with its part's description (pixels, format, content type) and, with `hash`, its
+    /// SHA-256 digest (the parts hashed in archive order on the first call, kept after).
+    #[pyo3(signature = (hash=true))]
+    fn pictures<'py>(&self, py: Python<'py>, hash: bool) -> PyResult<Bound<'py, PyList>> {
         let pass = self.pass(py)?;
+        let package = self.stream.package();
+        let parts = pass.pictures.iter().filter(|p| !p.external).map(|p| p.target.as_str());
+        let described = py
+            .detach(|| package.describe(parts, hash))
+            .map_err(|e| stream_error(py, &e))?;
+        let by_part: HashMap<&str, &Media> = described.iter().map(|m| (m.part.as_str(), m)).collect();
         let items = pass
             .pictures
             .iter()
-            .map(|p| picture(py, p))
+            .map(|p| picture(py, p, by_part.get(p.target.as_str()).copied().filter(|_| !p.external)))
             .collect::<PyResult<Vec<_>>>()?;
         PyList::new(py, items)
     }
 
-    /// The embedded objects met in the body, in the order of their markers, as dicts.
-    fn embedded<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyList>> {
+    /// The embedded objects met in the body, in the order of their markers, as dicts; with
+    /// `hash`, each embedded part's SHA-256 digest (kept after the first call).
+    #[pyo3(signature = (hash=true))]
+    fn embedded<'py>(&self, py: Python<'py>, hash: bool) -> PyResult<Bound<'py, PyList>> {
         let pass = self.pass(py)?;
+        let package = self.stream.package();
+        let digests = py
+            .detach(|| {
+                pass.embedded
+                    .iter()
+                    .map(|e| {
+                        if hash && !e.external {
+                            package.digest(&e.target)
+                        } else {
+                            Ok(None)
+                        }
+                    })
+                    .collect::<Result<Vec<_>, StreamError>>()
+            })
+            .map_err(|e| stream_error(py, &e))?;
         let items = pass
             .embedded
             .iter()
-            .map(|e| embedded(py, e))
+            .zip(&digests)
+            .map(|(e, digest)| embedded(py, e, digest.as_ref()))
             .collect::<PyResult<Vec<_>>>()?;
         PyList::new(py, items)
     }
@@ -373,11 +416,13 @@ impl PyWordStream {
     }
 
     /// The package's pictures (parts declared `image/...`) described without decoding them,
-    /// in archive order, then the main part's external pictures (by URI, never fetched).
-    fn media<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyList>> {
+    /// in archive order, with `hash` each with its SHA-256 digest (kept after the first
+    /// call); then the main part's external pictures (by URI, never fetched).
+    #[pyo3(signature = (hash=true))]
+    fn media<'py>(&self, py: Python<'py>, hash: bool) -> PyResult<Bound<'py, PyList>> {
         let package = self.stream.package();
         let main = self.stream.main_part();
-        let read = py.detach(|| Ok::<_, StreamError>((package.media_parts()?, package.image_links(main)?)));
+        let read = py.detach(|| Ok::<_, StreamError>((package.media_parts(hash)?, package.image_links(main)?)));
         let (parts, links) = read.map_err(|e| stream_error(py, &e))?;
         let mut items = parts.iter().map(|m| media(py, m)).collect::<PyResult<Vec<_>>>()?;
         for link in links.iter().filter(|l| l.external) {
@@ -389,6 +434,7 @@ impl PyWordStream {
             d.set_item("size", py.None())?;
             d.set_item("pixels", py.None())?;
             d.set_item("format", py.None())?;
+            d.set_item("sha256", py.None())?;
             d.set_item("external", true)?;
             items.push(d);
         }
