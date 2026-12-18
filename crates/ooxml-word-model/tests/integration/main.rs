@@ -5,6 +5,7 @@
 mod support;
 
 mod accepted;
+mod big_doc;
 mod block_index;
 mod block_keys;
 mod changes;
@@ -17,3 +18,6 @@ mod relationships;
 mod stamped_open;
 mod story_paths;
 mod stream;
+mod stream_bench;
+mod stream_diff;
+mod stream_doc;

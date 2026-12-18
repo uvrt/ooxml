@@ -34,6 +34,12 @@ name: Rust
 # - `sheets-bench`: ooxml-session-sheets' benchmark of repeated appends to one table (a made-up
 #   100k x 8 in 5,000-cell calls: time, CPU per append near 10k and 100k rows, resident memory
 #   per row, peak), released, its limits failing a regression;
+# - `stream-bench`: the streamed Markdown read of a made-up Word document of 20 and 200 MB
+#   (ooxml-word-model's stream_bench: WordStream and docx_agent.convert, each read in a process of
+#   its own): peak resident memory growth, the Rust reading's peak and linear time, its limits
+#   failing a regression; before it, the stream's differential harness released (every oracle
+#   input, the release-only known differences); nightly and manual runs only, outside
+#   `required (rust)`;
 # - `cargo-deny`: licences, duplicate versions, sources and advisories (deny.toml);
 # - `fuzz`: fuzz/'s fourteen targets, 4 minutes each.  Not part of `required (rust)`: a find
 #   shows as a failed job with the crashing input uploaded, without blocking a merge.  On a
@@ -73,6 +79,7 @@ jobs:
       deny: ${{ steps.plan.outputs.rust_deny }}
       data: ${{ steps.plan.outputs.rust_data }}
       sheets: ${{ steps.plan.outputs.rust_sheets }}
+      stream: ${{ steps.plan.outputs.rust_stream }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -356,6 +363,36 @@ jobs:
       - name: Benchmark (released)
         run: cargo test --locked --release -p ooxml-session-sheets --test append_bench -- --ignored --nocapture
 
+  # Nightly and manual runs only (tools/ci.py, RUST_JOBS: no pull request, no push), and not
+  # part of `required (rust)`.
+  stream-bench:
+    name: ooxml-word-model (streamed read memory benchmark)
+    needs: plan
+    if: needs.plan.outputs.stream == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: stream-bench
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # docx-agent with ooxml-core built from this checkout: docx_agent.convert's leg.
+      - name: Install
+        run: python tools/ci.py install docx-agent
+      # The differential harness's release-only part: every oracle input, and the known
+      # differences whose made-up inputs a debug build does not read (stream_diff.rs).
+      - name: Differential (released)
+        run: |
+          cargo test --locked --release -p ooxml-word-model --test integration -- --include-ignored stream_diff::
+      # The bounds are in crates/ooxml-word-model/tests/integration/stream_bench.rs.
+      - name: Benchmark (released)
+        run: |
+          OOXML_STREAM_BENCH_PYTHON="$(command -v python)" cargo test --locked --release -p ooxml-word-model \
+            --test integration -- --ignored --nocapture --exact stream_bench::stream_memory_bench
+
   oracles:
     name: oracles (XML writer, package save)
     needs: plan
@@ -492,7 +529,7 @@ jobs:
   # its signature, a pass notes "passed" on the workflow's open nightly issues.
   nightly-issue:
     name: nightly failure issue
-    needs: [plan, lint, test, replay, differential, rust-check, wheels, loom, data-bench, sheets-bench, oracles, presets, cargo-deny, fuzz, required-rust]
+    needs: [plan, lint, test, replay, differential, rust-check, wheels, loom, data-bench, sheets-bench, stream-bench, oracles, presets, cargo-deny, fuzz, required-rust]
     if: always() && github.event_name == 'schedule'
     permissions:
       actions: read

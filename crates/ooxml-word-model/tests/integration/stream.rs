@@ -1,243 +1,14 @@
 //! A document read as Markdown where the package lies (`markdown::stream`), against the
-//! whole reading's plain Markdown of every story in the final view (its notes' labels and
-//! the stream's header and footer label lines mapped), on made-up documents; and its memory,
+//! whole reading's plain Markdown of every story in the final view (compared by
+//! `stream_diff`, its known differences normalised), on made-up documents; and its memory,
 //! by its counters, on made-up documents of 2 and 20 MB.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
-use super::support::{Unlimited, W};
-use ooxml_base::Limits;
-use ooxml_opc::{Package, StreamedPackage};
-use ooxml_word_model::docx::Docx;
-use ooxml_word_model::markdown::read::project;
-use ooxml_word_model::markdown::render::render;
-use ooxml_word_model::markdown::stream::{Pass, WordStream, WordStreamError};
-use ooxml_word_model::markdown::Stories;
-use ooxml_word_model::view::View;
-use ooxml_word_model::WordPackage;
-use ooxml_zip::{InMemory, Method, NewEntry, Writer};
-use std::sync::Arc;
-
-const NS: &str = r#"xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office""#;
-const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
-const MAIN: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml";
-
-/// A made-up document.
-#[derive(Default)]
-struct Doc {
-    body: String,
-    styles: String,
-    numbering: Option<String>,
-    /// The main part's other relationships: id, type, target, external.
-    rels: Vec<(&'static str, &'static str, &'static str, bool)>,
-    /// Other parts.
-    files: Vec<(&'static str, Vec<u8>)>,
-    /// The main part's content type.
-    main_type: Option<&'static str>,
-}
-
-fn entry(name: &str) -> NewEntry {
-    NewEntry {
-        name: name.into(),
-        method: Method::Deflated,
-        dos_time: 0x6000,
-        dos_date: 0x5a21,
-        external_attr: 0,
-        create_system: 0,
-    }
-}
-
-impl Doc {
-    fn body(body: impl Into<String>) -> Doc {
-        Doc {
-            body: body.into(),
-            ..Doc::default()
-        }
-    }
-
-    fn bytes(&self) -> Vec<u8> {
-        let mut w = Writer::new();
-        let rel = |id: &str, kind: &str, target: &str, external: bool| {
-            let mode = if external { r#" TargetMode="External""# } else { "" };
-            format!(r#"<Relationship Id="{id}" Type="{REL}{kind}" Target="{target}"{mode}/>"#)
-        };
-        let mut rels = rel("rIdS", "styles", "styles.xml", false);
-        if self.numbering.is_some() {
-            rels.push_str(&rel("rIdN", "numbering", "numbering.xml", false));
-        }
-        for (id, kind, target, external) in &self.rels {
-            rels.push_str(&rel(id, kind, target, *external));
-        }
-        let main_type = self.main_type.unwrap_or(MAIN);
-        let mut files: Vec<(String, Vec<u8>)> = vec![
-            (
-                "[Content_Types].xml".into(),
-                format!(r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="png" ContentType="image/png"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="{main_type}"/></Types>"#).into_bytes(),
-            ),
-            (
-                "_rels/.rels".into(),
-                format!(r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{}</Relationships>"#, rel("rId1", "officeDocument", "word/document.xml", false)).into_bytes(),
-            ),
-            (
-                "word/document.xml".into(),
-                format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document {W} {NS}><w:body>{}</w:body></w:document>"#, self.body).into_bytes(),
-            ),
-            (
-                "word/_rels/document.xml.rels".into(),
-                format!(r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{rels}</Relationships>"#).into_bytes(),
-            ),
-            ("word/styles.xml".into(), format!(r#"<w:styles {W}>{STYLES}{}</w:styles>"#, self.styles).into_bytes()),
-        ];
-        if let Some(numbering) = &self.numbering {
-            files.push((
-                "word/numbering.xml".into(),
-                format!(r#"<w:numbering {W}>{numbering}</w:numbering>"#).into_bytes(),
-            ));
-        }
-        for (name, data) in &self.files {
-            files.push(((*name).into(), data.clone()));
-        }
-        for (name, data) in files {
-            w.add(&entry(&name), &data).unwrap();
-        }
-        w.finish(b"").unwrap()
-    }
-}
-
-const STYLES: &str = r#"<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:pPr><w:outlineLvl w:val="1"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/></w:style><w:style w:type="paragraph" w:styleId="Code"><w:name w:val="Source Code"/></w:style><w:style w:type="paragraph" w:styleId="ListBullet"><w:name w:val="List Bullet"/></w:style><w:style w:type="paragraph" w:styleId="Numbered"><w:name w:val="Numbered"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:style>"#;
-
-const NUMBERING: &str = r#"<w:abstractNum w:abstractNumId="0"><w:nsid w:val="0000AAAA"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl><w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="lowerLetter"/><w:lvlText w:val="%2)"/></w:lvl><w:lvl w:ilvl="2"><w:numFmt w:val="bullet"/><w:lvlText w:val="-"/></w:lvl><w:lvl w:ilvl="3"><w:numFmt w:val="decimal"/><w:lvlText w:val="%4."/></w:lvl></w:abstractNum><w:abstractNum w:abstractNumId="1"><w:nsid w:val="0000BBBB"/><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="o"/></w:lvl><w:lvl w:ilvl="1"><w:numFmt w:val="bullet"/><w:lvlText w:val="o"/></w:lvl><w:lvl w:ilvl="2"><w:numFmt w:val="decimal"/><w:lvlText w:val="%3."/></w:lvl><w:lvl w:ilvl="3"><w:numFmt w:val="bullet"/><w:lvlText w:val="o"/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num><w:num w:numId="3"><w:abstractNumId w:val="0"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="5"/></w:lvlOverride></w:num>"#;
-
-/// A paragraph: `ppr` its properties, one run of `text`.
-fn p(ppr: &str, text: &str) -> String {
-    format!(r#"<w:p><w:pPr>{ppr}</w:pPr><w:r><w:t xml:space="preserve">{text}</w:t></w:r></w:p>"#)
-}
-
-fn item(num: u32, level: u32, text: &str) -> String {
-    p(
-        &format!(r#"<w:numPr><w:ilvl w:val="{level}"/><w:numId w:val="{num}"/></w:numPr>"#),
-        text,
-    )
-}
-
-/// The whole reading's plain Markdown of every story, final view.
-fn whole(bytes: &[u8]) -> String {
-    let package = Package::open(Arc::from(bytes.to_vec()), &Limits::default()).unwrap();
-    let docx = Docx::open(&WordPackage::open(package).0, Arc::new(Unlimited)).unwrap();
-    let blocks = project(&docx, None, View::Final, Stories::All, false).unwrap();
-    render(&blocks)
-}
-
-/// A whole reading's note labels (`fn:2`) as the stream numbers them: by the order of their
-/// definitions.
-fn notes_numbered(markdown: &str) -> String {
-    let mut labels: Vec<String> = Vec::new();
-    for line in markdown.lines() {
-        if let Some(rest) = line.strip_prefix("[^") {
-            if let Some((label, _)) = rest.split_once("]:") {
-                labels.push(label.to_owned());
-            }
-        }
-    }
-    let mut out = markdown.to_owned();
-    for (n, label) in labels.iter().enumerate() {
-        out = out.replace(&format!("[^{label}]"), &format!("[^#{}]", n + 1));
-    }
-    out.replace("[^#", "[^")
-}
-
-/// The stream's Markdown without the header and footer label lines.
-fn labels_dropped(markdown: &str) -> String {
-    let label = |line: &str| {
-        let rest = line.strip_prefix("Header").or_else(|| line.strip_prefix("Footer"));
-        rest.is_some_and(|r| r.is_empty() || (r.starts_with(" (") && r.contains("section ") && r.ends_with(')')))
-    };
-    let mut out = String::new();
-    let mut skip_blank = false;
-    for line in markdown.split_inclusive('\n') {
-        if label(line.trim_end_matches('\n')) {
-            skip_blank = true;
-            continue;
-        }
-        if skip_blank && line == "\n" {
-            skip_blank = false;
-            continue;
-        }
-        skip_blank = false;
-        out.push_str(line);
-    }
-    out
-}
-
-/// The stream's Markdown and the whole reading's, as they compare.
-fn compared(ours: &str, bytes: &[u8]) -> (String, String) {
-    (
-        images_named_alike(&labels_dropped(ours)),
-        images_named_alike(&notes_numbered(&whole(bytes))),
-    )
-}
-
-fn stream(bytes: &[u8]) -> Result<WordStream<InMemory<Vec<u8>>>, WordStreamError> {
-    let package = StreamedPackage::open(InMemory(bytes.to_vec()), &Limits::default())?;
-    WordStream::open(package)
-}
-
-/// The streamed Markdown, written to a sink and in chunks of 7 characters (the two agree),
-/// and what the reading met.
-fn streamed(bytes: &[u8]) -> (String, Pass) {
-    let reading = stream(bytes).unwrap();
-    let mut sink = Vec::new();
-    let pass = reading.write_markdown(&mut sink).unwrap();
-    let text = String::from_utf8(sink).unwrap();
-    let mut chunks = reading.markdown(7).unwrap();
-    let mut joined = String::new();
-    for chunk in chunks.by_ref() {
-        let chunk = chunk.unwrap();
-        assert!(chunk.chars().count() <= 7, "{chunk:?}");
-        joined.push_str(&chunk);
-    }
-    assert_eq!(joined, text);
-    assert_eq!(chunks.pass(), pass);
-    (text, pass)
-}
-
-/// Every image destination as `IMG` (a whole reading names a picture by its id, the stream
-/// by its media part).
-fn images_named_alike(markdown: &str) -> String {
-    let mut out = String::new();
-    let mut rest = markdown;
-    loop {
-        let markdown_image = rest.find("![").map(|at| (at, "](", ' '));
-        let html_image = rest.find("<img src=\"").map(|at| (at, "src=\"", '"'));
-        let next = match (markdown_image, html_image) {
-            (Some(a), Some(b)) => Some(if a.0 <= b.0 { a } else { b }),
-            (a, b) => a.or(b),
-        };
-        let Some((at, opening, stop)) = next else { break };
-        let (before, after) = rest.split_at(at);
-        out.push_str(before);
-        let Some(open) = after.find(opening) else {
-            out.push_str(after);
-            return out;
-        };
-        out.push_str(after.get(..open + opening.len()).unwrap());
-        let tail = after.get(open + opening.len()..).unwrap();
-        let end = tail.find([stop, ')']).unwrap_or(tail.len());
-        out.push_str("IMG");
-        rest = tail.get(end..).unwrap();
-    }
-    out.push_str(rest);
-    out
-}
-
-/// The stream writes what the whole reading writes of `doc`'s body.
-fn agrees(doc: &Doc) -> (String, Pass) {
-    let bytes = doc.bytes();
-    let (text, pass) = streamed(&bytes);
-    let (ours, theirs) = compared(&text, &bytes);
-    assert_eq!(ours, theirs);
-    (text, pass)
-}
+use super::stream_diff::{agrees, stream, streamed, whole};
+use super::stream_doc::{
+    embedded_object, headers_and_notes, item, long_code, p, pictures, run, story, tbl, tc, Doc, Lcg, NUMBERING,
+};
+use ooxml_word_model::markdown::stream::{Pass, WordStreamError};
 
 #[test]
 fn paragraphs_headings_and_marks_read_as_the_whole_reading_reads_them() {
@@ -292,19 +63,6 @@ fn nested_lists_restarts_and_list_styles_read_alike() {
     );
 }
 
-/// A simple generator (made-up data, the same every run).
-struct Lcg(u64);
-
-impl Lcg {
-    fn next(&mut self, n: u64) -> u64 {
-        self.0 = self
-            .0
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        (self.0 >> 33) % n
-    }
-}
-
 #[test]
 fn generated_runs_of_lists_quotes_and_code_read_alike() {
     for seed in 1..=12 {
@@ -330,27 +88,6 @@ fn generated_runs_of_lists_quotes_and_code_read_alike() {
         };
         agrees(&doc);
     }
-}
-
-/// A body of code-block paragraphs holding more than 1 MiB of text (each line with a run of
-/// one backtick), then `later` lines, then a plain paragraph; and the code lines before
-/// `later`, joined.
-fn long_code(later: &[&str]) -> (Doc, String) {
-    let code = |text: &str| p(r#"<w:pStyle w:val="Code"/>"#, text);
-    let (mut body, mut lines) = (String::new(), String::new());
-    let mut k = 0;
-    while lines.len() <= (1 << 20) + 4096 {
-        let line = format!("let `line_{k}` = made_up({k});");
-        body.push_str(&code(&line));
-        lines.push_str(&line);
-        lines.push('\n');
-        k += 1;
-    }
-    for line in later {
-        body.push_str(&code(line));
-    }
-    body.push_str(&p("", "after"));
-    (Doc::body(body), lines)
 }
 
 #[test]
@@ -425,36 +162,9 @@ fn fields_hyperlinks_and_controls_read_alike() {
         "{text}"
     );
 }
-
-fn picture(id: u32, rid: &str, alt: &str) -> String {
-    format!(
-        r#"<w:r><w:drawing><wp:inline><wp:extent cx="952500" cy="476250"/><wp:docPr id="{id}" name="Picture {id}" descr="{alt}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:blipFill><a:blip r:embed="{rid}"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"#
-    )
-}
-
 #[test]
 fn text_boxes_follow_their_anchor_and_pictures_link_their_media() {
-    let text_box = r#"<w:r><w:drawing><wp:anchor><wp:extent cx="100" cy="100"/><wp:docPr id="9" name="Text Box 9"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:txbx><w:txbxContent><w:p><w:r><w:t>boxed words</w:t></w:r></w:p></w:txbxContent></wps:txbx></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>"#;
-    let body = [
-        format!(r#"<w:p><w:r><w:t>Anchor</w:t></w:r>{text_box}</w:p>"#),
-        format!(
-            r#"<w:p><w:r><w:t xml:space="preserve">See </w:t></w:r>{}{}</w:p>"#,
-            picture(3, "rIdP", "A [made-up] chart"),
-            picture(4, "rIdX", "")
-        ),
-        item(1, 0, "a list"),
-        format!("<w:p>{}</w:p>", picture(3, "rIdP", "again")),
-    ]
-    .concat();
-    let doc = Doc {
-        numbering: Some(NUMBERING.into()),
-        rels: vec![
-            ("rIdP", "image", "media/image1.png", false),
-            ("rIdX", "image", "https://example.com/x.png", true),
-        ],
-        files: vec![("word/media/image1.png", b"\x89PNG\r\n\x1a\n".to_vec())],
-        ..Doc::body(body)
-    };
+    let doc = pictures();
     let (text, pass) = agrees(&doc);
     assert!(text.starts_with("Anchor\n\nboxed words\n"), "{text}");
     assert!(
@@ -487,13 +197,7 @@ fn text_boxes_follow_their_anchor_and_pictures_link_their_media() {
 
 #[test]
 fn an_embedded_object_is_a_link_to_its_part() {
-    let object = r#"<w:r><w:object><v:shape id="s1"><v:imagedata r:id="rIdE"/></v:shape><o:OLEObject Type="Embed" ProgID="Excel.Sheet.12" ShapeID="s1" r:id="rIdO"/></w:object></w:r>"#;
-    let body = format!(r#"<w:p><w:r><w:t xml:space="preserve">Numbers: </w:t></w:r>{object}</w:p>"#);
-    let doc = Doc {
-        rels: vec![("rIdO", "package", "embeddings/Sheet1.xlsx", false)],
-        files: vec![("word/embeddings/Sheet1.xlsx", b"made-up".to_vec())],
-        ..Doc::body(body)
-    };
+    let doc = embedded_object();
     let (text, pass) = streamed(&doc.bytes());
     assert_eq!(
         text,
@@ -511,25 +215,6 @@ fn an_embedded_object_is_a_link_to_its_part() {
     assert_eq!(object.offset, Some(9));
     // the whole reading shows no link
     assert_eq!(whole(&doc.bytes()), "Numbers: \n");
-}
-
-/// A table cell holding `inner` (a paragraph's runs), with `tcpr` its properties.
-fn tc(tcpr: &str, inner: &str) -> String {
-    format!(r#"<w:tc><w:tcPr>{tcpr}</w:tcPr><w:p>{inner}</w:p></w:tc>"#)
-}
-
-fn run(text: &str) -> String {
-    format!(r#"<w:r><w:t xml:space="preserve">{text}</w:t></w:r>"#)
-}
-
-/// A table of `rows` (each its cells), with `tblpr` its properties and `columns` grid
-/// columns.
-fn tbl(tblpr: &str, columns: usize, rows: &[String]) -> String {
-    let grid = r#"<w:gridCol w:w="2000"/>"#.repeat(columns);
-    format!(
-        r#"<w:tbl><w:tblPr>{tblpr}</w:tblPr><w:tblGrid>{grid}</w:tblGrid>{}</w:tbl>"#,
-        rows.concat()
-    )
 }
 
 const TABLE_STYLE: &str = r#"<w:style w:type="table" w:styleId="Grid"><w:name w:val="Made-up Grid"/><w:tblStylePr w:type="firstRow"><w:rPr><w:b/></w:rPr></w:tblStylePr><w:tblStylePr w:type="lastCol"><w:pPr><w:jc w:val="right"/></w:pPr></w:tblStylePr></w:style>"#;
@@ -672,61 +357,9 @@ fn big_table(bytes: usize, right: impl Fn(usize) -> bool, merged: Option<usize>)
     tbl("", 2, &rows)
 }
 
-/// A made-up story part (a header, footer, notes or comments part) of `root` holding `inner`.
-fn story(root: &str, inner: &str) -> Vec<u8> {
-    format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:{root} {W} {NS}>{inner}</w:{root}>"#)
-        .into_bytes()
-}
-
-fn note(kind: &str, id: u32, text: &str) -> String {
-    format!(
-        r#"<w:{kind} w:id="{id}"><w:p><w:r><w:{kind}Ref/></w:r><w:r><w:t xml:space="preserve"> {text}</w:t></w:r></w:p></w:{kind}>"#
-    )
-}
-
-fn reference(kind: &str, id: u32) -> String {
-    format!(r#"<w:r><w:{kind}Reference w:id="{id}"/></w:r>"#)
-}
-
 #[test]
 fn headers_footers_and_notes_follow_the_body() {
-    let section = r#"<w:p><w:pPr><w:sectPr><w:headerReference w:type="default" r:id="rIdH1"/><w:footerReference w:type="default" r:id="rIdF1"/></w:sectPr></w:pPr><w:r><w:t>End of one</w:t></w:r></w:p>"#;
-    let body = [
-        format!("<w:p>{}{}{}</w:p>", run("Claim"), reference("footnote", 2), reference("endnote", 1)),
-        section.to_owned(),
-        format!("<w:p>{}{}</w:p>", run("Again"), reference("footnote", 1)),
-        r#"<w:sectPr><w:headerReference w:type="first" r:id="rIdH2"/><w:headerReference w:type="default" r:id="rIdH1"/></w:sectPr>"#.to_owned(),
-    ]
-    .concat();
-    let notes = [
-        r#"<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>"#.to_owned(),
-        note("footnote", 1, "First note."),
-        note("footnote", 2, "Second note."),
-        note("footnote", 3, "Never cited."),
-    ]
-    .concat();
-    let doc = Doc {
-        rels: vec![
-            ("rIdH1", "header", "header1.xml", false),
-            ("rIdH2", "header", "header2.xml", false),
-            ("rIdF1", "footer", "footer1.xml", false),
-            ("rIdFN", "footnotes", "footnotes.xml", false),
-            ("rIdEN", "endnotes", "endnotes.xml", false),
-        ],
-        files: vec![
-            ("word/header1.xml", story("hdr", &format!("<w:p>{}</w:p>", run("Made-up Ltd")))),
-            (
-                "word/header2.xml",
-                story("hdr", &format!("<w:p>{}{}</w:p>", run("Cover"), picture(7, "rIdP", "logo"))),
-            ),
-            ("word/_rels/header2.xml.rels", format!(r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdP" Type="{REL}image" Target="media/logo.png"/></Relationships>"#).into_bytes()),
-            ("word/media/logo.png", b"\x89PNG\r\n\x1a\n".to_vec()),
-            ("word/footer1.xml", story("ftr", &format!("<w:p>{}</w:p>", run("Page footer")))),
-            ("word/footnotes.xml", story("footnotes", &notes)),
-            ("word/endnotes.xml", story("endnotes", &note("endnote", 1, "An endnote."))),
-        ],
-        ..Doc::body(body)
-    };
+    let doc = headers_and_notes();
     let (text, pass) = agrees(&doc);
     assert_eq!(
         text,
@@ -877,71 +510,4 @@ fn memory_does_not_grow_with_the_main_part_by_its_counters() {
     }
     let (low, high) = (peaks.iter().min().unwrap(), peaks.iter().max().unwrap());
     assert!(*high <= low + MB, "{peaks:?}");
-}
-
-/// Every oracle input without embedded objects reads as the whole reading reads every story
-/// of it (`limit`: the first so many, in name order).
-fn fixtures(limit: usize) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ooxml-oracle");
-    let mut paths: Vec<_> = ["cases/inputs", "host/inputs"]
-        .iter()
-        .flat_map(|d| std::fs::read_dir(root.join(d)).into_iter().flatten().flatten())
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|e| e == "docx"))
-        .collect();
-    paths.sort();
-    let mut read = 0;
-    let mut differ: Vec<String> = Vec::new();
-    for path in paths {
-        if read >= limit {
-            break;
-        }
-        let bytes = std::fs::read(&path).unwrap();
-        let Ok(package) = Package::open(Arc::from(bytes.clone()), &Limits::default()) else {
-            continue;
-        };
-        let Ok(Some(main)) = package.read("word/document.xml") else {
-            continue;
-        };
-        let main = String::from_utf8_lossy(&main);
-        // a whole reading shows no embedded object
-        if main.contains("<w:object") {
-            continue;
-        }
-        let reading = stream(&bytes).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        let mut sink = Vec::new();
-        reading.write_markdown(&mut sink).unwrap();
-        let (ours, theirs) = compared(&String::from_utf8(sink).unwrap(), &bytes);
-        if ours != theirs {
-            let line = ours.lines().zip(theirs.lines()).position(|(a, b)| a != b);
-            let at = |m: &str| {
-                line.and_then(|l| m.lines().nth(l))
-                    .unwrap_or("(length)")
-                    .chars()
-                    .take(160)
-                    .collect::<String>()
-            };
-            differ.push(format!(
-                "{}\n  ours:   {}\n  theirs: {}",
-                path.display(),
-                at(&ours),
-                at(&theirs)
-            ));
-        }
-        read += 1;
-    }
-    eprintln!("compared {read} oracle inputs");
-    assert!(read > 0);
-    assert!(differ.is_empty(), "{} differ:\n{}", differ.len(), differ.join("\n"));
-}
-
-#[test]
-fn oracle_inputs_read_alike() {
-    fixtures(40);
-}
-
-#[test]
-#[ignore = "every oracle input: run with --ignored"]
-fn every_oracle_input_reads_alike() {
-    fixtures(usize::MAX);
 }

@@ -1,0 +1,1 @@
+- `docx_agent.convert.open_docx(source, comments=True)` lists the document's comments after the other stories, each a quote naming its author with the text it is anchored to (`> Comment (Ann): Source?` then `> On: "grew by half"`), where it raised `ValueError` before. The converter also reads tables, headers and footers, footnotes and endnotes now (docs/convert.md).

@@ -387,10 +387,14 @@ def crate_folders(manifest: str) -> tuple[str, ...]:
 #: - sheets: ooxml-session-sheets' benchmark of repeated table appends (a made-up 100k x 8 in 5,000-cell
 #:   calls: time, CPU per append near 10k and 100k rows, resident memory per row, peak), its limits failing a
 #:   regression.
+#: - stream: the streamed Markdown read's memory and time on a made-up document of 20 and 200 MB
+#:   (ooxml-word-model's stream_bench, Rust and docx_agent.convert), its bounds failing a regression;
+#:   nightly and manual runs only.
 FULL_EVENTS = ("push", "schedule", "workflow_dispatch")
 PR_EVENTS = ("pull_request", *FULL_EVENTS)
+NIGHTLY_EVENTS = ("schedule", "workflow_dispatch")
 RUST_JOBS: dict[str, dict] = {
-    "fuzz": {"paths": (), "manifest": "fuzz/Cargo.toml", "events": ("schedule", "workflow_dispatch")},
+    "fuzz": {"paths": (), "manifest": "fuzz/Cargo.toml", "events": NIGHTLY_EVENTS},
     "loom": {"paths": (), "manifest": "crates/ooxml-store/Cargo.toml", "events": PR_EVENTS},
     "oracles": {"paths": ("tools/rust_oracles.py",),
                 "manifest": "crates/ooxml-opc/Cargo.toml", "events": PR_EVENTS},
@@ -399,6 +403,7 @@ RUST_JOBS: dict[str, dict] = {
              "events": PR_EVENTS},
     "data": {"paths": (), "manifest": "crates/ooxml-data/Cargo.toml", "events": PR_EVENTS},
     "sheets": {"paths": (), "manifest": "crates/ooxml-session-sheets/Cargo.toml", "events": PR_EVENTS},
+    "stream": {"paths": (), "manifest": "crates/ooxml-word-model/Cargo.toml", "events": NIGHTLY_EVENTS},
 }
 
 

@@ -18,7 +18,7 @@ Any other file object (``io.BytesIO``, a stream) is read once from its current p
 The Markdown is the final view (Accept All). A picture is a Markdown image to its media part
 (``![alt](word/media/image3.png "title")``, an external picture to its URI), an embedded
 object a link to its part (``[Embedded object: Excel.Sheet.12](word/embeddings/x.xlsx)``).
-README.md, "Converting a document to Markdown", says what the stream does not read yet.
+docs/convert.md says what follows the body and where it differs from ``word_read``.
 
 Refusals: :class:`EncryptedDocumentError`, :class:`NotAWordPackageError` (no ZIP, no OPC
 package, a legacy ``.doc``, no Word main part) and :class:`PackageLimitError` (its ``limit``
@@ -233,14 +233,14 @@ def _limits(limits: Mapping[str, int] | None) -> dict[str, int] | None:
     return dict(limits)
 
 
-def _stream(source: Source, limits: dict[str, int] | None) -> Any:
+def _stream(source: Source, limits: dict[str, int] | None, comments: bool) -> Any:
     core = WordStream
     if isinstance(source, (str, os.PathLike)):
-        return core.from_path(os.fspath(source), limits)
+        return core.from_path(os.fspath(source), limits, comments)
     if isinstance(source, (bytes, bytearray)):
-        return core.from_bytes(source, limits)
+        return core.from_bytes(source, limits, comments)
     if isinstance(source, memoryview):
-        return core.from_bytes(source.tobytes(), limits)
+        return core.from_bytes(source.tobytes(), limits, comments)
     if isinstance(source, io.TextIOBase):
         raise TypeError("open_docx reads a binary file object; open the file with mode 'rb'")
     if os.name == "posix" and hasattr(source, "fileno"):
@@ -249,12 +249,12 @@ def _stream(source: Source, limits: dict[str, int] | None) -> Any:
         except (OSError, ValueError, io.UnsupportedOperation):
             fd = None
         if fd is not None and os.path.isfile(f"/dev/fd/{fd}"):
-            return core.from_fd(fd, limits)
+            return core.from_fd(fd, limits, comments)
     if hasattr(source, "read"):
         data = source.read()
         if not isinstance(data, (bytes, bytearray)):
             raise TypeError(f"open_docx reads a binary file object; its read() gave {type(data).__name__}")
-        return core.from_bytes(data, limits)
+        return core.from_bytes(data, limits, comments)
     raise TypeError(f"open_docx reads a path, bytes or a binary file object, not {type(source).__name__}")
 
 
@@ -266,11 +266,13 @@ def open_docx(source: Source, *, comments: bool = False,
     settings and theme parts read now, its body when asked for.
 
     ``limits``: the settings of :data:`LIMIT_SETTINGS` to change, by name (no bound on the
-    file's size beyond them).  ``comments``: the stream does not read comments yet.
+    file's size beyond them).  ``comments``: list the comments after the other stories, each a
+    quote naming its author, with the text it is anchored to (``> Comment (Ann): Source?``,
+    then ``> On: "grew by half"``); off by default.
     """
-    if comments:
-        raise ValueError("comments are not read by the stream yet: open the document with comments=False")
-    converter = Converter(_stream(source, _limits(limits)))
+    if not isinstance(comments, bool):
+        raise TypeError(f"comments must be True or False, not {comments!r}")
+    converter = Converter(_stream(source, _limits(limits), comments))
     try:
         yield converter
     finally:

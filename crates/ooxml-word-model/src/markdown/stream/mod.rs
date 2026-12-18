@@ -30,7 +30,9 @@
 //! - standard Markdown escaping, no id comments.
 //!
 //! Where it differs from a whole reading (each a lookup across the whole document, or a
-//! choice the whole of a large block makes):
+//! choice the whole of a large block makes; each listed with its rule and a made-up input in
+//! tests/stream-known-differences.toml, which the differential tests read: a difference not
+//! listed there fails them):
 //! - the label lines; the notes' labels (a whole reading writes `[^fn:2]`, named by the
 //!   note's id; the definitions come in the same order);
 //! - a table whose XML is over 1 MiB is read in row windows of about 1 MiB (a window ends
@@ -63,7 +65,9 @@
 //! come); the notes' numbers; with the comments, their anchors' text; the formatting
 //! resolved, once per style, properties and table region (a cell's band, not its row: a
 //! table's rows share it, round 67). A table read in windows gives each window's Markdown
-//! on a call of its own.
+//! on a call of its own. What grows with the document: the records of the pictures and
+//! embedded objects met ([`Pass`]), about 350 bytes each (a [`Picture`] is 200 bytes and its
+//! strings; more where its alt text is long).
 //!
 //! Must not: write the package, read a part it does not need, or hold the main part.
 
@@ -174,7 +178,8 @@ pub struct Counters {
     /// The most text of a run of code-block paragraphs held at once, in bytes (at most
     /// 1 MiB and a paragraph).
     pub code_held: usize,
-    /// The body's paragraphs read.
+    /// The body's paragraphs read, those in its tables' cells (a row the final view removes
+    /// not counted) with them.
     pub paragraphs: usize,
     /// The pictures met.
     pub pictures: usize,
