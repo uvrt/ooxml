@@ -262,7 +262,11 @@ fn two_equal_shapes_are_grouped_each_once() {
     let package = package(&format!("{}{}{}", sp("", "Same"), sp("", "Other"), sp("", "Same")));
     let (_, locals) = shared(&package, 2, 4);
     let targets = [format!("256.{}", locals[0]), format!("256.{}", locals[2])];
-    let (_, parts) = run_on(package, serde_json::json!({"doc": "d1", "targets": targets, "action": "group"})).unwrap();
+    let (_, parts) = run_on(
+        package,
+        serde_json::json!({"doc": "d1", "targets": targets, "action": "group"}),
+    )
+    .unwrap();
     let slide = parts.iter().find(|(name, _)| name == SLIDE).unwrap().1.clone().unwrap();
     let root = ooxml_xml::parse(slide.as_bytes(), &ooxml_xml::Limits::default()).unwrap();
     let tree = ooxml_xml::view::child(ooxml_xml::view::child(root.root(), "cSld").unwrap(), "spTree").unwrap();

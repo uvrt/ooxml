@@ -81,9 +81,9 @@ fn placed_child<'a>(parent: &'a Element, name: &str) -> Option<(usize, &'a Eleme
 /// The element at the child-node places `nodes` below `element` (`element` itself for none).
 #[must_use]
 pub fn element_at<'a>(element: &'a Element, nodes: &[usize]) -> Option<&'a Element> {
-    nodes
-        .iter()
-        .try_fold(element, |at, k| at.children().get(*k).and_then(Node::as_element).map(|e| &**e))
+    nodes.iter().try_fold(element, |at, k| {
+        at.children().get(*k).and_then(Node::as_element).map(|e| &**e)
+    })
 }
 
 /// `element` with the element at the child-node places `nodes` below it replaced by `with`;
@@ -95,7 +95,9 @@ pub fn replaced_at(element: &Element, nodes: &[usize], with: Element) -> Option<
     };
     let found = element.children().get(k)?.as_element()?;
     let new = replaced_at(found, below, with)?;
-    let spliced = element.children().splice(k..k + 1, vec![Node::Element(Arc::new(new))])?;
+    let spliced = element
+        .children()
+        .splice(k..k + 1, vec![Node::Element(Arc::new(new))])?;
     Some(element.with_children(spliced))
 }
 

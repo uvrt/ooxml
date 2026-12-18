@@ -47,6 +47,8 @@ pub mod copies;
 pub mod copies_of;
 mod deck;
 mod design;
+#[cfg(test)]
+mod identity_tests;
 pub mod ids;
 pub mod importing;
 pub mod layout_change;
@@ -63,8 +65,6 @@ pub mod properties;
 pub mod provenance;
 pub mod redline;
 pub mod reshape;
-#[cfg(test)]
-mod identity_tests;
 pub mod saving;
 pub mod slide_list;
 pub mod slide_size;

@@ -150,7 +150,9 @@ fn places(root: &Element, locals: &[String]) -> Vec<Option<usize>> {
         .map(|local| {
             let found = index.find(local)?;
             // `p:cSld`, `p:spTree`, then the tree's child that is or holds the shape
-            node_path(root, found.path.first().map(std::slice::from_ref)?)?.get(2).copied()
+            node_path(root, found.path.first().map(std::slice::from_ref)?)?
+                .get(2)
+                .copied()
         })
         .collect()
 }

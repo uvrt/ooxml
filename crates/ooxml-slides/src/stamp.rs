@@ -77,7 +77,7 @@ fn placed<'a>(parent: &'a Element, name: &str) -> Option<(usize, &'a Element)> {
 
 /// The first child element of `parent` that `wanted` takes and its place among the child
 /// nodes.
-fn placed_where<'a>(parent: &'a Element, wanted: impl Fn(&Element) -> bool) -> Option<(usize, &'a Element)> {
+fn placed_where(parent: &Element, wanted: impl Fn(&Element) -> bool) -> Option<(usize, &Element)> {
     parent
         .children()
         .iter()
@@ -129,8 +129,9 @@ pub(crate) fn stamp_on(root: &Element, properties: &Element, value: &str) -> Ele
     };
     let list = match child(properties, "extLst") {
         Some(list) => {
-            let existing =
-                placed_where(list, |e| local(e) == "ext" && ooxml_xml::view::attr(e, "uri") == Some(STAMP_URI));
+            let existing = placed_where(list, |e| {
+                local(e) == "ext" && ooxml_xml::view::attr(e, "uri") == Some(STAMP_URI)
+            });
             match existing {
                 // an extension of the stamp's URI without a value: the value added to it
                 Some((k, ext)) => {

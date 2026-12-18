@@ -136,11 +136,14 @@ struct Exact {
 
 /// Without `share-all`: no exact tables, sharing is the caches' alone.
 #[cfg(not(feature = "share-all"))]
-#[derive(Default)]
 struct Exact;
 
 #[cfg(feature = "share-all")]
 impl Exact {
+    fn new() -> Self {
+        Exact::default()
+    }
+
     fn atom(&mut self, s: &str) -> Atom {
         Arc::clone(self.strings.entry(s.into()).or_insert_with(|| Atom::from(s)))
     }
@@ -170,6 +173,10 @@ impl Exact {
 
 #[cfg(not(feature = "share-all"))]
 impl Exact {
+    fn new() -> Self {
+        Exact
+    }
+
     #[allow(clippy::unused_self)]
     fn atom(&mut self, s: &str) -> Atom {
         Atom::from(s)
@@ -206,7 +213,7 @@ impl Interner {
             tags: std::iter::repeat_with(|| None)
                 .take(slots_for(len, TAG_SLOTS))
                 .collect(),
-            exact: Exact::default(),
+            exact: Exact::new(),
         }
     }
 
@@ -517,7 +524,9 @@ mod tests {
         let long = "x".repeat(200);
         let mut text = String::from("<sheet xmlns='urn:made-up'>");
         for i in 0..5_000 {
-            text.push_str(&format!("<row r='{i}'><c><v>7</v></c><c t='{long}'><v>{long}</v></c></row>"));
+            text.push_str(&format!(
+                "<row r='{i}'><c><v>7</v></c><c t='{long}'><v>{long}</v></c></row>"
+            ));
         }
         text.push_str("</sheet>");
         let tree = parse(text.as_bytes(), &XmlLimits::default()).unwrap();
@@ -530,6 +539,8 @@ mod tests {
             })
             .collect();
         let (first, second) = &cells[0];
-        assert!(cells.iter().all(|(a, b)| Arc::ptr_eq(a, first) && Arc::ptr_eq(b, second)));
+        assert!(cells
+            .iter()
+            .all(|(a, b)| Arc::ptr_eq(a, first) && Arc::ptr_eq(b, second)));
     }
 }

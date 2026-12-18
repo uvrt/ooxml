@@ -44,7 +44,11 @@ pub(crate) fn shared(package: &Package, a: usize, b: usize) -> (Arc<Element>, Ve
     let tree = child(child(&root, "cSld").unwrap(), "spTree").unwrap();
     let kids: Vec<&Arc<Element>> = tree.child_elements().collect();
     assert!(Arc::ptr_eq(kids[a], kids[b]), "one node (share-all)");
-    let locals = ShapeIndex::of_part(&root).shapes().iter().map(|s| s.local.clone()).collect();
+    let locals = ShapeIndex::of_part(&root)
+        .shapes()
+        .iter()
+        .map(|s| s.local.clone())
+        .collect();
     (root, locals)
 }
 

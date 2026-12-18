@@ -486,7 +486,10 @@ fn the_notes_body_is_marked_where_it_is() {
     use crate::identity_tests::{members, slide, sp};
     let root = slide(&format!("{}{}", sp("", ""), sp("", r#"<p:ph type="body" idx="1"/>"#)));
     let kids = members(&root);
-    assert!(std::ptr::eq(child(&kids[2], "txBody").unwrap(), child(&kids[3], "txBody").unwrap()), "one node (share-all)");
+    assert!(
+        std::ptr::eq(child(&kids[2], "txBody").unwrap(), child(&kids[3], "txBody").unwrap()),
+        "one node (share-all)"
+    );
     let marked = Owned::open(child(&kids[2], "txBody").unwrap())
         .with(Owned::like(child(&kids[2], "txBody").unwrap().name(), "p"))
         .close();

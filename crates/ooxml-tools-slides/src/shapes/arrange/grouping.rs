@@ -80,7 +80,10 @@ pub(super) fn group(working: &mut Working, shapes: &[Found]) -> Result<String, T
         .iter()
         .filter_map(|s| node_path(tree.root(), &index.find(&s.local)?.path))
         .collect();
-    let holder = paths.first().and_then(|p| p.split_last()).map(|(_, above)| above.to_vec());
+    let holder = paths
+        .first()
+        .and_then(|p| p.split_last())
+        .map(|(_, above)| above.to_vec());
     let places: Vec<usize> = paths
         .iter()
         .filter_map(|p| p.split_last().filter(|(_, above)| Some(*above) == holder.as_deref()))

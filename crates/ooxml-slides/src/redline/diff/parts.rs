@@ -6,8 +6,8 @@
 use super::shapes::Side;
 use super::tree_of;
 use crate::redline::Slide;
-use crate::touched::canonical;
 use crate::reshape::{child_path, element_at, replaced_at};
+use crate::touched::canonical;
 use crate::SlidesError;
 use ooxml_base::difflib::{opcodes, Tag};
 use ooxml_drawingml::redline::{inserted_body, marked_body, same_text};

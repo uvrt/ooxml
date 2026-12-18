@@ -41,7 +41,11 @@ pub(crate) fn slide(shapes: &str) -> Arc<Element> {
 
 /// The shape tree's child elements.
 pub(crate) fn members(root: &Element) -> Vec<Arc<Element>> {
-    child(child(root, "cSld").unwrap(), "spTree").unwrap().child_elements().cloned().collect()
+    child(child(root, "cSld").unwrap(), "spTree")
+        .unwrap()
+        .child_elements()
+        .cloned()
+        .collect()
 }
 
 /// A slide with two shapes of the same XML, which the parser made one node, and their locals.
@@ -61,7 +65,9 @@ fn text(e: &Element) -> String {
 /// The shape tree's child `k` with its name (the `p:cNvPr@name`).
 fn name_of(root: &Element, k: usize) -> String {
     let kids = members(root);
-    let nv = child(&kids[k], "nvSpPr").or_else(|| child(&kids[k], "nvPicPr")).unwrap();
+    let nv = child(&kids[k], "nvSpPr")
+        .or_else(|| child(&kids[k], "nvPicPr"))
+        .unwrap();
     child(nv, "cNvPr").unwrap().attribute(None, "name").unwrap().to_owned()
 }
 
@@ -75,7 +81,10 @@ fn renamed(shape: &Element) -> Option<Element> {
 fn the_second_of_two_equal_shapes_is_the_one_changed() {
     let (root, [_, second]) = twins("");
     let changed = with_shape(&root, &second, renamed).unwrap();
-    assert_eq!((name_of(&changed, 2), name_of(&changed, 3)), ("Box".into(), "Changed".into()));
+    assert_eq!(
+        (name_of(&changed, 2), name_of(&changed, 3)),
+        ("Box".into(), "Changed".into())
+    );
 }
 
 #[test]
@@ -97,15 +106,17 @@ fn the_second_of_two_equal_shapes_is_the_one_stamped() {
     let (root, [first, second]) = twins("");
     let changed = stamped(&root, &second).unwrap();
     let path = |n: usize| ShapeIndex::of_part(&changed).shapes()[n].path.clone();
-    assert_eq!(properties_at(&changed, &path(0)).and_then(stamp), None, "{first} unstamped");
+    assert_eq!(
+        properties_at(&changed, &path(0)).and_then(stamp),
+        None,
+        "{first} unstamped"
+    );
     assert_eq!(properties_at(&changed, &path(1)).and_then(stamp), Some(second.as_str()));
 }
 
 #[test]
 fn a_copy_loses_the_stamp_and_the_shape_it_copies_keeps_it() {
-    let extra = format!(
-        r#"<a:extLst><a:ext uri="{STAMP_URI}"><pa:id val="9"/></a:ext></a:extLst>"#
-    );
+    let extra = format!(r#"<a:extLst><a:ext uri="{STAMP_URI}"><pa:id val="9"/></a:ext></a:extLst>"#);
     let (root, _) = twins(&extra);
     let changed = copies_unstamped(None, &root).unwrap();
     let kids = members(&changed);
@@ -117,7 +128,10 @@ fn a_copy_loses_the_stamp_and_the_shape_it_copies_keeps_it() {
 fn the_second_of_two_equal_placeholders_is_the_one_filled() {
     let ph = r#"<p:ph type="pic" idx="1"/>"#;
     let root = slide(&format!("{}{}", sp("", ph), sp("", ph)));
-    assert!(Arc::ptr_eq(&members(&root)[2], &members(&root)[3]), "one node (share-all)");
+    assert!(
+        Arc::ptr_eq(&members(&root)[2], &members(&root)[3]),
+        "one node (share-all)"
+    );
     let pic = picture(&NewPicture {
         id: 9,
         name: "Picture 8",
@@ -138,7 +152,10 @@ fn a_copy_goes_into_the_group_of_the_shape_it_is_beside() {
         sp("", "")
     );
     let root = slide(&format!("{group}{group}"));
-    assert!(Arc::ptr_eq(&members(&root)[2], &members(&root)[3]), "one node (share-all)");
+    assert!(
+        Arc::ptr_eq(&members(&root)[2], &members(&root)[3]),
+        "one node (share-all)"
+    );
     let index = ShapeIndex::of_part(&root);
     let member = index.shapes().iter().find(|s| s.path == [1, 0]).unwrap().local.clone();
     let copy = members(&slide(&sp("", "")))[2].as_ref().clone();

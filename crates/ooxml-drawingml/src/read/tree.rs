@@ -205,10 +205,13 @@ fn chosen<'e>(content: &'e Element, reading: &Compatibility) -> Option<Chosen<'e
             }
         }
     }
-    let fallback = placed(content).find(|(_, e)| mc::Fallback::of(e).is_some()).and_then(|(f, fallback)| {
-        let inside = reading.within(fallback);
-        placed(fallback).find_map(|(m, member)| node(member, &inside).map(|found| (member, inside.clone(), (f, m), found)))
-    });
+    let fallback = placed(content)
+        .find(|(_, e)| mc::Fallback::of(e).is_some())
+        .and_then(|(f, fallback)| {
+            let inside = reading.within(fallback);
+            placed(fallback)
+                .find_map(|(m, member)| node(member, &inside).map(|found| (member, inside.clone(), (f, m), found)))
+        });
     fallback.or(positioned_only)
 }
 
