@@ -20,7 +20,7 @@ dynamic = ["version"]
 # files (crates/ooxml-fonts/data/bundle-pin.tsv) and a host refuses any other release of them; the
 # release sets the pin (tools/changelog.py).  Not on PyPI: install it with ooxml-core from a
 # release's page or the package index, or from the checkout.
-dependencies = ["ooxml-fonts==0.1.0"]
+dependencies = ["ooxml-fonts==0.1.1"]
 
 [project.optional-dependencies]
 dev = ["pytest>=7"]

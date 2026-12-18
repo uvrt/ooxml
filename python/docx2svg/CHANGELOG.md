@@ -5,6 +5,12 @@ docx2svg has not been released to PyPI. Each version that reaches `main` is tagg
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) records every measurement in detail.
 
+## 0.16.2 -- v2026.12.18
+
+### Changed
+
+- Italic and bold-italic text in charts, metafiles and text effects is measured with the italic cut's own advances, as docx-agent's `render` measures it. Body text is unchanged.
+
 ## 0.16.1 -- v2026.12.16.1
 
 ### Fixed

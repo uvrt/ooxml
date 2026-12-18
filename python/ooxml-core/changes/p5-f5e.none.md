@@ -1,1 +1,0 @@
-The text measure takes a run's style, bold and italic, where it took a bold flag (phase 5 F5, PR 1). The tables hold no italic rows yet, so every width, line break and render stays as it was. The module does not change.

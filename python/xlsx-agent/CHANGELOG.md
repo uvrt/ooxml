@@ -5,6 +5,12 @@ reaches `main` is tagged `v<version>`, from 0.1.1, the first tagged. [`ROADMAP.m
 has the detail of every milestone. Why each dependency is needed at its version:
 [Dependencies](#dependencies), at the end.
 
+## 0.2.7 -- v2026.12.18
+
+### Fixed
+
+- `xlsx_read` pages, and so `read_cells`, deep in a big sheet cost what the first page costs: a page starts at its own first row, where it passed the sheet again from the top, so a whole read grew with the square of the rows. What a page gives is unchanged.
+
 ## 0.2.6 -- v2026.12.16.1
 
 ### Changed

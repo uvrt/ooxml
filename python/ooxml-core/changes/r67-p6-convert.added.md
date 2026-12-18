@@ -1,1 +1,0 @@
-- `WordStream`, `MarkdownChunks` and `PartReader`, with `EncryptedDocumentError`, `NotAWordPackageError` and `PackageLimitError`: a Word package's body read as Markdown where it lies (a path, a file descriptor read by position, or bytes not copied), every call with the interpreter released; docx-agent's `docx_agent.convert` is their public face.

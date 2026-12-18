@@ -3,6 +3,39 @@
 ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python module
 `ooxml_core`. Its version is the `crates/python` crate's.
 
+## 0.13.8 -- v2026.12.18
+
+### Added
+
+- `WordStream`, `MarkdownChunks` and `PartReader`, with `EncryptedDocumentError`, `NotAWordPackageError` and `PackageLimitError`: a Word package's body read as Markdown where it lies (a path, a file descriptor read by position, or bytes not copied), every call with the interpreter released; docx-agent's `docx_agent.convert` is their public face.
+
+- `WordStream.from_path`, `from_bytes` and `from_fd` take `comments=False`: with `comments=True` the reading lists the comments after the other stories, with the text each is anchored to.
+
+- A deck can keep a redline. Open it with `redline="hidden-slides"` (or set the host's `redline` setting), and each save writes the slides changed since its base as hidden, marked copies at the end of the deck. The deck the tools see never holds the copies. A file's copies are taken out as it opens. A refresh always takes the copies out of the other editor's file, with or without a redline. After a refresh, a slide only the other editor changed is compared with their version. The host's `save` reports `redline` (`copies`, `removed`, `kept_from_file`). `redline(doc, "list" | "accept" | "off", of=...)` lists, accepts and turns it off. A redline of a Word document or a workbook is refused, naming pptx. A removed slide's copy no longer leaves behind a layout or notes master it brought in once the copies are taken out.
+
+- The host's co-authoring refresh accepts the version another editor's save was made from as a token or as that file's bytes. Bytes are matched to a file this session saved, or to a version it keeps compared part by part (`docProps` stamps ignored). Bytes of a version this session never had are merged three ways: their changes land, and our steps that touch the same content are handed back, weighed from the last version another editor's refresh brought in, else from the oldest version kept. The answer reports `base` (`token`, `saved`, `kept` or `foreign`) and, for `foreign`, `history_from`. Both refusals of a refresh that names no usable base say to send `base` or `base_data`. Matching bytes against 50 kept versions of a 100-slide deck takes about 55 ms in a debug build.
+
+### Changed
+
+- A host (`ooxml_core.Host`) needs the font bundle. It checks the installed ooxml-fonts files against the ones this build was made with: the same names, sizes and SHA-256. If they are missing or differ, the constructor raises `ValueError`, which names the file and the release to install (`ooxml-fonts==X`). Before, a host without the bundle drew decks with the system's fonts, and a different release of the files was used without notice. ooxml-core now depends on one exact ooxml-fonts release (`ooxml-fonts==X`) instead of a minimum one.
+
+- `ooxml_core.WordFonts` now needs the font bundle, as a host already does. Word measures a drawing's text (a chart, a metafile, a text effect) with the bundle's Office tables. If the installed ooxml-fonts files are missing or differ from the ones this build was made with, the constructor raises `ValueError` and names the release to install.
+
+- Italic and bold-italic text is laid out with the italic cut's own advances where there is one, as PowerPoint lays it out where the cut is installed: Lato and Open Sans from the font bundle, and a deck's embedded faces or an application folder's. Where a family has no italic cut, italic text is laid out with the upright advances and drawn slanted, as before; a bold italic with no cut of its own takes the bold.
+- Lato and Open Sans are laid out from the font bundle's own files, every character they draw at its own advance (the compiled-in tables held a sample of characters). Upright and bold layout is unchanged for the characters those tables held. The bundle's copy now wins over a copy in an application's font folder for every bundled family.
+
+- Italic and bold-italic text in Office faces is laid out with the italic cut's own advances, as PowerPoint lays it out: Calibri, Arial, Times New Roman and Courier New (through their metric-compatible clones' italics), Cambria, Aptos, Garamond, Georgia, Palatino Linotype, Verdana and the other faces PowerPoint has whose italic cut is installed with Office. Before, they were laid out with the upright advances. Lines of italic text can break at different places. Faces with no italic cut (and Segoe UI) are laid out with the upright advances and drawn slanted, as before.
+
+### Fixed
+
+- Slides in Open Sans are laid out with Open Sans's own advances and drawn in Open Sans from the font bundle. Before, they were measured as Calibri and drawn in Arimo, so their lines broke in the wrong places. PowerPoint's line breaks of made-up text in Open Sans are matched at three sizes, two widths and four styles. Italic and bold-italic text is laid out and drawn with Open Sans's own italic faces.
+
+- PowerPoint rendering: a slide, layout or master background picture set to tile (`a:tile`) is now drawn tiled in SVG and PNG, the way a shape's tiled picture fill already was. The picture keeps its own size and dpi, with the tile's scale, offset, alignment and mirroring. Before, it was stretched over the whole slide. A tile's `a:srcRect` crop is still not applied.
+
+- Word: formatting is resolved once per table style region, not once per table row. Before, each row of a banded table style was resolved anew and kept until the document was closed. A huge table read as Markdown from the stream (`WordStream`) grew with the table, to about 1.4 GB for 200 MB of table XML, and was slow; its memory now stays flat. The Markdown is unchanged. A whole reading of a long table also no longer keeps an entry per row.
+
+- xlsx reads deep in big sheets no longer slow down. A page of `xlsx_read`, and so each page of `read_cells`, used to pass the sheet again from its first row, so a page 99,000 rows down cost many times the first one and a whole read grew with the square of the rows. Now a page starts at its own first row. The store checks once per version that its rows are in order, and finds the shared formula group a cell names without passing the rows before. What a page gives is unchanged.
+
 ## 0.13.7 -- v2026.12.16.1
 
 ### Changed

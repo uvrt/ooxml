@@ -1,1 +1,0 @@
-- Open Sans: its static Regular and Bold (Version 3.003, byte for byte from googlefonts/opensans at commit `bd7e37632246`, SIL OFL 1.1, licence in `licenses/OpenSans-OFL.txt`), and "Open Sans" in `FAMILIES`. Italic text in it is drawn slanted from these. The wheel grows by about 300 KB.

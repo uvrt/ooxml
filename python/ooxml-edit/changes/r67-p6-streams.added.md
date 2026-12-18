@@ -1,1 +1,0 @@
-- `ooxml_edit.streams`: the Rust core's streamed Word reader (`WordStream`, `MarkdownChunks`, `PartReader`) and its refusals `EncryptedDocumentError`, `NotAWordPackageError` and `PackageLimitError`, reached through the facade; docx-agent's `docx_agent.convert` is their public face.
