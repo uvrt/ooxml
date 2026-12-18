@@ -252,20 +252,23 @@ fn compared(name: &str, part: &str, ours: Option<&str>, theirs: Option<String>) 
     }
 }
 
-/// Two shapes of the same XML (one node under ooxml-xml's `share-all`) grouped: each goes
-/// into the group once, by its place.
+/// Two shapes of the same XML (one node under ooxml-xml's `share-all`) with another between
+/// them grouped: each goes into the group once, by its place, and the group takes the
+/// frontmost's place (in front of the one between). (The edit stamps the two apart before it
+/// groups them, so this guards the tool's result; the places are found by place anyway.)
 #[test]
 fn two_equal_shapes_are_grouped_each_once() {
     use crate::identity_tests::{package, shared, sp, SLIDE};
-    let package = package(&format!("{}{}", sp("", "Same"), sp("", "Same")));
-    let (_, locals) = shared(&package, 2, 3);
-    let targets: Vec<String> = locals.iter().map(|l| format!("256.{l}")).collect();
+    let package = package(&format!("{}{}{}", sp("", "Same"), sp("", "Other"), sp("", "Same")));
+    let (_, locals) = shared(&package, 2, 4);
+    let targets = [format!("256.{}", locals[0]), format!("256.{}", locals[2])];
     let (_, parts) = run_on(package, serde_json::json!({"doc": "d1", "targets": targets, "action": "group"})).unwrap();
     let slide = parts.iter().find(|(name, _)| name == SLIDE).unwrap().1.clone().unwrap();
     let root = ooxml_xml::parse(slide.as_bytes(), &ooxml_xml::Limits::default()).unwrap();
     let tree = ooxml_xml::view::child(ooxml_xml::view::child(root.root(), "cSld").unwrap(), "spTree").unwrap();
     let shapes: Vec<&str> = tree.child_elements().map(|e| ooxml_xml::view::local(e)).collect();
-    assert_eq!(shapes, ["nvGrpSpPr", "grpSpPr", "grpSp"]);
-    let group = tree.child_elements().nth(2).unwrap();
+    assert_eq!(shapes, ["nvGrpSpPr", "grpSpPr", "sp", "grpSp"]);
+    assert!(tree.child_elements().nth(2).unwrap().text_content().contains("Other"));
+    let group = tree.child_elements().nth(3).unwrap();
     assert_eq!(ooxml_xml::view::children(group, "sp").count(), 2);
 }
