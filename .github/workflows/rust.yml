@@ -98,7 +98,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      # prefix-key: rust-cache keys on the dependencies only, not on Cargo.toml's [profile.dev]; a new
+      # prefix when that profile changes, or every run rebuilds the dependencies the cache no longer fits.
       - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: v1-rust
       - name: cargo fmt --check
         run: cargo fmt --all --check
       - name: cargo clippy -D warnings
@@ -157,8 +161,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      # prefix-key: rust-cache keys on the dependencies only, not on Cargo.toml's [profile.dev]; a new
+      # prefix when that profile changes, or every run rebuilds the dependencies the cache no longer fits.
       - uses: Swatinem/rust-cache@v2
         with:
+          prefix-key: v1-rust
           key: test-${{ matrix.key }}
       - name: cargo test
         run: ${{ matrix.run }}
