@@ -11,7 +11,7 @@ use super::format::gridline;
 use super::make::Make;
 use super::path::indexed;
 use super::{ChartTree, DataError};
-use crate::data::{axis_named, axis_scale, Point};
+use crate::data::{axis_named, axis_named_at, axis_scale, Point};
 use ooxml_base::pyfmt::number_text;
 use ooxml_base::pyfmt::PyNumber;
 use ooxml_schema::orders::local as schema;
@@ -81,8 +81,7 @@ impl ChartTree {
         if !AXIS_NAMES.contains(&axis) {
             return Err(DataError(format!("axis '{axis}'; one of {}", AXIS_NAMES.join(", "))));
         }
-        let node = axis_named(&self.root, axis);
-        let found = node.and_then(|node| self.axes().into_iter().find(|(_, e)| std::ptr::eq(*e, node)));
+        let found = axis_named_at(&self.root, axis);
         found.ok_or_else(|| {
             let have: Vec<&str> = if self.axes().is_empty() {
                 Vec::new()

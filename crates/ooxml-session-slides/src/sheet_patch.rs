@@ -22,7 +22,6 @@ use ooxml_drawingml::read::tree::Compatibility;
 use ooxml_slides::{tree_members, ShapeIndex};
 use ooxml_xml::view::{child, local};
 use ooxml_xml::{diff, Element, Node, NodePath, Patch, Tree};
-use std::collections::HashMap;
 use std::sync::Arc;
 
 /// The tags of the shape tree's members that are shapes.
@@ -248,19 +247,6 @@ fn members(root: &Element) -> Option<Members> {
     let (t, tree) = element_child(common, "spTree")?;
     let index = ShapeIndex::of_part(root);
     let reading = Compatibility::powerpoint().along([root, common.as_ref()]);
-    // each drawn member's element, by the place of the tree's child it is or is in
-    let mut place: HashMap<*const Element, usize> = HashMap::new();
-    for (k, node) in tree.children().iter().enumerate() {
-        let Node::Element(e) = node else { continue };
-        place.insert(Arc::as_ptr(e), k);
-        if local(e) == "AlternateContent" {
-            for branch in e.children().iter().filter_map(Node::as_element) {
-                for drawn in branch.children().iter().filter_map(Node::as_element) {
-                    place.insert(Arc::as_ptr(drawn), k);
-                }
-            }
-        }
-    }
     // an element child that is a shape is a member, durable where the index names it so
     let mut tokens: Vec<Token> = tree
         .children()
@@ -270,11 +256,10 @@ fn members(root: &Element) -> Option<Members> {
             _ => Token::Other,
         })
         .collect();
+    // each member by the place of the tree's child it is or is in (never by node identity:
+    // the parser shares equal small subtrees)
     for member in tree_members(tree, &reading) {
-        let Some(&k) = place.get(&std::ptr::from_ref(member.element)) else {
-            continue;
-        };
-        if let Some(slot) = tokens.get_mut(k) {
+        if let Some(slot) = tokens.get_mut(member.place) {
             *slot = match index.local_at(&[member.index]) {
                 Some(l) if !l.contains('#') => Token::Member(l.to_owned()),
                 _ => Token::Placed,

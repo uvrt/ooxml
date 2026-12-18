@@ -21,7 +21,7 @@ use crate::text::Found;
 use ooxml_drawingml::shape_props::{fill_of, put_fill};
 use ooxml_drawingml::transform::ensure_frame;
 use ooxml_fonts::OfficeTables;
-use ooxml_slides::reshape::shape_at;
+use ooxml_slides::reshape::{node_path, shape_at};
 use ooxml_slides::ShapeIndex;
 use ooxml_slides_layout::SheetContext;
 use ooxml_tools::{Refusal, ToolError, WayOut};
@@ -74,12 +74,23 @@ pub(super) fn group(working: &mut Working, shapes: &[Found]) -> Result<String, T
         .ok_or_else(|| ToolError::internal("no id drawn for the group", "ppt_arrange"))?;
     let tree = working.tree(&part)?;
     let index = ShapeIndex::of_part(tree.root());
-    let members: Vec<&Element> = shapes
+    // each member by its place in the element holding the first (never by node identity:
+    // the parser shares equal small subtrees, so two shapes of the same XML may be one node)
+    let paths: Vec<Vec<usize>> = shapes
         .iter()
-        .filter_map(|s| shape_at(tree.root(), &index.find(&s.local)?.path))
+        .filter_map(|s| node_path(tree.root(), &index.find(&s.local)?.path))
+        .collect();
+    let holder = paths
+        .first()
+        .and_then(|p| p.split_last())
+        .map(|(_, above)| above.to_vec());
+    let places: Vec<usize> = paths
+        .iter()
+        .filter_map(|p| p.split_last().filter(|(_, above)| Some(*above) == holder.as_deref()))
+        .map(|(place, _)| *place)
         .collect();
     rearranged(working, first, |parent, _| {
-        grouped(parent, &members, id, (left, top, width, height))
+        grouped(parent, &places, id, (left, top, width, height))
     })?;
     let tree = working.tree(&part)?;
     let index = ShapeIndex::of_part(tree.root());
@@ -125,22 +136,16 @@ fn checked<'s>(working: &mut Working, shapes: &'s [Found]) -> Result<&'s Found, 
     Ok(first)
 }
 
-/// `parent` with `members` (children of it) in a new group in the place of the frontmost,
-/// the text around each left where it was.
-fn grouped(parent: &Element, members: &[&Element], id: u64, frame: (i64, i64, i64, i64)) -> Option<Element> {
-    let mut places: Vec<usize> = members
-        .iter()
-        .filter_map(|m| {
-            parent
-                .children()
-                .iter()
-                .position(|n| n.as_element().is_some_and(|e| std::ptr::eq(&**e, *m)))
-        })
-        .collect();
+/// `parent` with its children at `places` in a new group in the place of the frontmost, the
+/// text around each left where it was.
+fn grouped(parent: &Element, places: &[usize], id: u64, frame: (i64, i64, i64, i64)) -> Option<Element> {
+    let first = parent.children().get(*places.first()?)?.as_element()?;
+    let a = drawingml_like(first);
+    let mut places = places.to_vec();
     places.sort_unstable();
+    places.dedup();
     let last = *places.last()?;
     let p = parent.children().get(last)?.as_element()?.name().clone();
-    let a = drawingml_like(members.first()?);
     let mut group = new_group(&p, &a, id, frame);
     for at in &places {
         group.push(Owned::open(parent.children().get(*at)?.as_element()?));

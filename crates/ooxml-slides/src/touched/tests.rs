@@ -129,3 +129,16 @@ fn a_smartart_drawing_changed_alone_is_a_change_to_its_frame() {
         ("s:256", &["256.3".to_owned()][..])
     );
 }
+
+/// Two shapes of the same XML (one node under ooxml-xml's `share-all`) that both refer to
+/// a relationship are both its users.
+#[test]
+fn equal_shapes_are_each_a_user_of_their_relationship() {
+    use crate::identity_tests::{members, slide, sp};
+    let link = r#"<a:hlinkClick r:id="rId7"/>"#;
+    let root = slide(&format!("{}{}", sp(link, ""), sp(link, "")));
+    assert!(Arc::ptr_eq(&members(&root)[2], &members(&root)[3]));
+    let index = ShapeIndex::of_part(&root);
+    let locals: Vec<Option<String>> = index.shapes().iter().map(|s| Some(s.local.clone())).collect();
+    assert_eq!(using(&root, "rId7"), locals);
+}

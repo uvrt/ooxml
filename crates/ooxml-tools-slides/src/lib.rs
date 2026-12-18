@@ -30,6 +30,8 @@ pub mod checks;
 mod compare_slides;
 pub mod edit;
 mod host_facts;
+#[cfg(test)]
+mod identity_tests;
 mod labels;
 mod like_shapes;
 mod minimum;

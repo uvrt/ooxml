@@ -70,3 +70,17 @@ fn each_series_names_its_references() {
     assert_eq!(found[0].values, Reference::Formula(String::new()));
     assert_eq!(found[0].values.formula(), None);
 }
+
+/// Two value axes of the same XML (one node under ooxml-xml's `share-all`): a scatter's
+/// first is its x axis, the second its value axis, told apart by place.
+#[test]
+fn of_two_equal_value_axes_the_second_is_the_value_axis() {
+    let chart = r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart><c:plotArea><c:scatterChart/><c:valAx><c:axId val="1"/><c:axPos val="l"/></c:valAx><c:valAx><c:axId val="1"/><c:axPos val="l"/></c:valAx></c:plotArea></c:chart></c:chartSpace>"#;
+    let tree = ooxml_xml::parse(chart.as_bytes(), &ooxml_xml::Limits::default()).unwrap_or_else(|e| panic!("{e}"));
+    let area = ooxml_xml::view::child(ooxml_xml::view::child(tree.root(), "chart").unwrap(), "plotArea").unwrap();
+    let axes: Vec<_> = area.child_elements().skip(1).collect();
+    assert!(std::sync::Arc::ptr_eq(axes[0], axes[1]), "one node (share-all)");
+    assert_eq!(super::axis_at(area, "category").map(|(k, _)| k), Some(1));
+    assert!(super::axis_of(area, "value").is_some());
+    assert_eq!(super::axis_at(area, "value").map(|(k, _)| k), Some(2));
+}

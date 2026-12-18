@@ -1,0 +1,1 @@
+- A chart with two value axes of the same XML (a duplicate axis) finds its value axis, and an axis edit lands on the axis it names.
