@@ -97,10 +97,14 @@ pub struct BookWrites {
 pub use styles::NumberFormatRef;
 pub use table_shift::{Axis, Shift};
 
+use crate::book::SheetEntry;
+use crate::cells::{ReadSettings, SheetFacts};
 use crate::items::descendants;
+use crate::source::{SourceCache, SourceError};
 use crate::store::rows::SheetRows;
 pub use crate::store::rows::TreeReason;
 use crate::SheetsError;
+use crate::Workbook;
 use crate::{Area, Cell, Value};
 use ooxml_opc::{Limits, Package};
 use ooxml_xml::{Element, Tree};
@@ -289,6 +293,15 @@ impl WorkbookWriter {
     }
 
     fn open_sheet(&self, name: &str) -> Result<Option<SheetEdit>, SheetsError> {
+        let Some(part) = self.sheet_part(name)? else {
+            return Ok(None);
+        };
+        let rows = SheetRows::of(&self.package, &part)?;
+        self.open_sheet_as(name, part, rows)
+    }
+
+    /// The part of the sheet named `name`, where the package has it.
+    fn sheet_part(&self, name: &str) -> Result<Option<String>, SheetsError> {
         let found = descendants(&self.main_root, "sheet")
             .into_iter()
             .find(|s| s.attribute(None, "name") == Some(name));
@@ -296,13 +309,18 @@ impl WorkbookWriter {
             return Ok(None);
         };
         let rels = self.package.relationships(&self.main)?;
-        let Some(part) = rels.get(id).and_then(|r| r.target_part.clone()) else {
-            return Ok(None);
-        };
-        if !self.package.has_part(&part) {
-            return Ok(None);
-        }
-        let reason = match SheetRows::of(&self.package, &part)? {
+        let part = rels.get(id).and_then(|r| r.target_part.clone());
+        Ok(part.filter(|part| self.package.has_part(part)))
+    }
+
+    /// The sheet `name` (its part `part`) opened as `rows`, or as a tree where they are none.
+    fn open_sheet_as(
+        &self,
+        name: &str,
+        part: String,
+        rows: Result<SheetRows, TreeReason>,
+    ) -> Result<Option<SheetEdit>, SheetsError> {
+        let reason = match rows {
             Ok(rows) => return Ok(Some(SheetEdit::held(part, rows, self.package.limits().xml))),
             Err(reason) => reason,
         };
@@ -315,6 +333,55 @@ impl WorkbookWriter {
         };
         sheet.tree_reason = Some(reason);
         Ok(Some(sheet))
+    }
+
+    /// What a whole pass finds of the sheet `sheet` of `workbook` (this writer's version
+    /// of it, named `name` here), as `sources` keeps it: found now unless kept, and where
+    /// this writer has not opened the sheet yet, by the one pass that opens it -- the sheet
+    /// read once for its facts and its rows (round 69).
+    ///
+    /// # Errors
+    /// The sheet's parts unreadable.
+    pub fn sheet_facts(
+        &mut self,
+        name: &str,
+        sources: &SourceCache,
+        workbook: &Workbook,
+        sheet: &SheetEntry,
+        settings: &ReadSettings,
+    ) -> Result<Arc<SheetFacts>, SourceError> {
+        if let Some(kept) = sources.facts_kept(sheet) {
+            return Ok(kept);
+        }
+        let part = if self.sheets.contains_key(name) {
+            None
+        } else {
+            self.sheet_part(name)?
+                .filter(|part| sheet.part.as_deref() == Some(part.as_str()))
+        };
+        let Some(part) = part else {
+            return sources.facts(workbook, sheet, settings);
+        };
+        let Some((facts, rows)) = crate::cells::sheet_facts_and_rows(workbook, settings, &self.package, &part)? else {
+            return sources.facts(workbook, sheet, settings);
+        };
+        let opened = self.open_sheet_as(name, part, rows)?;
+        self.sheets.insert(name.to_owned(), opened);
+        Ok(sources.keep_facts(sheet, facts))
+    }
+
+    /// The rows numbered `rows` of the sheet named `name` read ahead of the reads a write
+    /// makes of them: a sheet held as its rows reads those not held together, in the order
+    /// of the part (each stretch of its entry inflated once). Nothing for a sheet held as a
+    /// tree, or not opened.
+    ///
+    /// # Errors
+    /// As [`WorkbookWriter::has_sheet`].
+    pub fn read_ahead(&mut self, name: &str, rows: &[u32]) -> Result<(), SheetsError> {
+        if let Some(sheet) = self.sheet(name)? {
+            sheet.read_ahead(rows);
+        }
+        Ok(())
     }
 
     /// Each sheet opened that is written as a tree rather than as its rows' bytes, and why

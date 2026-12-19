@@ -33,6 +33,9 @@ pub(super) struct Held {
     /// The rows parsed since the last flush, by place: a row read again (a cell's value,
     /// then its style, then the write) is parsed once.
     parsed: Mutex<HashMap<usize, Arc<Element>>>,
+    /// A row's bytes that could not be read from the part's entry: the edit's error at its
+    /// flush (never a row taken for absent).
+    failed: Mutex<Option<ooxml_opc::OpcError>>,
 }
 
 /// A finished sheet, as its package takes it.
@@ -59,17 +62,77 @@ impl Held {
 
     fn parse_row(&self, place: usize) -> Option<Arc<Element>> {
         let piece = self.children.get(place).filter(|p| p.key() != TEXT)?;
-        let mut xml = Vec::with_capacity(self.scope.len() + piece.bytes().len() + 4);
+        match piece.bytes() {
+            Ok(bytes) => self.parse_bytes(&bytes),
+            Err(error) => {
+                self.fail(error);
+                None
+            }
+        }
+    }
+
+    fn parse_bytes(&self, bytes: &[u8]) -> Option<Arc<Element>> {
+        let mut xml = Vec::with_capacity(self.scope.len() + bytes.len() + 4);
         xml.extend_from_slice(self.scope.as_bytes());
-        xml.extend_from_slice(piece.bytes());
+        xml.extend_from_slice(bytes);
         xml.extend_from_slice(b"</w>");
         let tree = ooxml_xml::parse(&xml, &self.limits).ok()?;
         let row = tree.root().child_elements().next().map(Arc::clone);
         row
     }
+
+    fn fail(&self, error: ooxml_opc::OpcError) {
+        self.failed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get_or_insert(error);
+    }
+
+    /// The rows at `places` parsed ahead of their reads: those read from the part's entry
+    /// read together, in the order of the part, each stretch of it inflated once (a write's
+    /// rows near each other cost one stretch, not one each).
+    pub(super) fn read_ahead(&self, places: &[usize]) {
+        let mut parsed = self.parsed.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut wanted: Vec<(usize, &Arc<ooxml_zip::EntryMarks>, Range<u64>)> = places
+            .iter()
+            .filter(|place| !parsed.contains_key(place))
+            .filter_map(|&place| {
+                let piece = self.children.get(place).filter(|p| p.key() != TEXT)?;
+                let (marks, range) = piece.marked_range()?;
+                Some((place, marks, range))
+            })
+            .collect();
+        wanted.sort_by_key(|(_, _, range)| range.start);
+        wanted.dedup_by_key(|(place, _, _)| *place);
+        let mut reader: Option<(&Arc<ooxml_zip::EntryMarks>, ooxml_zip::RangeReader)> = None;
+        let mut bytes = Vec::new();
+        for (place, marks, range) in wanted {
+            if !reader.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, marks)) {
+                reader = Some((marks, marks.ranges()));
+            }
+            let Some((_, ranges)) = reader.as_mut() else { continue };
+            bytes.clear();
+            if let Err(error) = ranges.read_into(range, &mut bytes) {
+                self.fail(error.into());
+                return;
+            }
+            if let Some(row) = self.parse_bytes(&bytes) {
+                parsed.insert(place, row);
+            }
+        }
+    }
 }
 
 impl SheetEdit {
+    /// The rows numbered `rows` read ahead ([`Held::read_ahead`]), where the sheet is held as
+    /// its rows.
+    pub(crate) fn read_ahead(&self, rows: &[u32]) {
+        if let Some(held) = &self.held {
+            let places: Vec<usize> = rows.iter().filter_map(|&r| self.row_place(i64::from(r))).collect();
+            held.read_ahead(&places);
+        }
+    }
+
     /// The sheet `part` held as `rows`, parsed within `limits`.
     pub(crate) fn held(part: String, rows: SheetRows, limits: Limits) -> SheetEdit {
         let root = Arc::clone(rows.skeleton.root());
@@ -116,6 +179,7 @@ impl SheetEdit {
                 scope: start,
                 limits,
                 parsed: Mutex::default(),
+                failed: Mutex::default(),
             }),
             tree: None,
             tree_reason: None,
@@ -132,6 +196,10 @@ impl SheetEdit {
         let (Some(held), Some(staged)) = (self.held.as_mut(), self.staged.as_mut()) else {
             return Ok(());
         };
+        let failed = held.failed.get_mut().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(error) = failed.take() {
+            return Err(SheetsError::Package(error));
+        }
         if staged.is_empty() {
             return Ok(());
         }
@@ -254,9 +322,7 @@ fn whole(held: &Held, root: &Arc<Element>, data: usize, part: &str) -> Result<Tr
     let Some((mut bytes, tail)) = tree.write_around(data) else {
         return Ok(tree);
     };
-    for piece in held.children.iter() {
-        bytes.extend_from_slice(piece.bytes());
-    }
+    held.children.append_pieces(&mut bytes)?;
     bytes.extend_from_slice(&tail);
     ooxml_xml::parse(&bytes, &held.limits).map_err(|error| {
         SheetsError::Package(ooxml_opc::OpcError::Xml {

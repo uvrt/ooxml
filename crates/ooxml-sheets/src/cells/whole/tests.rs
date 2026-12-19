@@ -2,12 +2,14 @@
 //! same sheet ([`read_cells`]): every field equal, or the same error, on made-up sheets --
 //! fixed ones for each kind of cell and section, and random ones.
 
-use super::sheet_facts;
+use super::{sheet_facts, sheet_facts_and_rows};
 use crate::cells::carry::tests::{book_with, PART};
 use crate::cells::{read_cells, ReadSettings};
 use crate::store::facts::{scan, Fact};
+use crate::store::rows::{SheetRows, TreeReason, TEXT};
 use crate::Workbook;
 use ooxml_xml::{Limits, XmlError};
+use std::sync::Arc;
 
 /// Both passes over the one sheet `body` (with a table of `strings` shared strings): equal;
 /// what they found.
@@ -79,19 +81,24 @@ type Seen = (
 /// Each cell of the sheet part `text` as the facts scan reads it and as the store reads it.
 fn both_readers(text: &str) -> (Vec<Seen>, Vec<Seen>) {
     let mut scanned = Vec::new();
-    let read = scan(PART, text.as_bytes(), &Limits::default(), &mut |fact| {
-        if let Fact::Cell(c) = fact {
-            scanned.push((
-                c.row,
-                c.column,
-                c.off_grid,
-                format!("{:?}", c.kind),
-                c.v.map(str::to_owned),
-                c.is,
-                c.formula.map(|(k, r)| (format!("{k:?}"), r.map(str::to_owned))),
-            ));
-        }
-    });
+    let read = scan(
+        PART,
+        std::io::Cursor::new(text.as_bytes().to_vec()),
+        &Limits::default(),
+        &mut |fact| {
+            if let Fact::Cell(c) = fact {
+                scanned.push((
+                    c.row,
+                    c.column,
+                    c.off_grid,
+                    format!("{:?}", c.kind),
+                    c.v.map(str::to_owned),
+                    c.is,
+                    c.formula.map(|(k, r)| (format!("{k:?}"), r.map(str::to_owned))),
+                ));
+            }
+        },
+    );
     let store =
         crate::store::SheetStore::build(PART, std::io::Cursor::new(text.as_bytes().to_vec()), &Limits::default());
     let mut stored = Vec::new();
@@ -231,11 +238,16 @@ fn rows(rows: usize) -> String {
 /// What [`scan`] meets of `part`'s text within `limits`: its cells, or its error.
 fn scanned(text: &str, limits: &Limits) -> Result<usize, crate::SheetsError> {
     let mut met = 0;
-    scan(PART, text.as_bytes(), limits, &mut |fact| {
-        if let Fact::Cell(_) = fact {
-            met += 1;
-        }
-    })?;
+    scan(
+        PART,
+        std::io::Cursor::new(text.as_bytes().to_vec()),
+        limits,
+        &mut |fact| {
+            if let Fact::Cell(_) = fact {
+                met += 1;
+            }
+        },
+    )?;
     Ok(met)
 }
 
@@ -261,4 +273,172 @@ fn the_scan_counts_the_node_limit_per_chunk_of_rows() {
     // the store keeps what it reads: it counts the limit per part
     let store = crate::store::SheetStore::build(PART, std::io::Cursor::new(text.into_bytes()), &limits);
     assert!(store.items_from(0, false, &mut |_| true).is_err());
+}
+
+/// What rows a pass found, comparable: `sheetData`'s place and the skeleton as written, and
+/// each piece's key, span and bytes; or why the sheet is a tree.
+type Shape = Result<(usize, Vec<u8>, Found), TreeReason>;
+
+/// Each piece's key, span and bytes.
+type Found = Vec<(i64, Option<(u32, u32)>, Vec<u8>)>;
+
+fn shape(rows: &Result<SheetRows, TreeReason>) -> Shape {
+    let rows = rows.as_ref().map_err(|r| *r)?;
+    let pieces = rows
+        .children
+        .iter()
+        .map(|p| (p.key(), p.span(), p.bytes().unwrap().into_owned()))
+        .collect();
+    Ok((rows.data, rows.skeleton.write(), pieces))
+}
+
+/// What the rows of the sheet part `text` must be, read from the whole text: the bytes
+/// between `sheetData`'s tags cut at each row's start and end, each row keyed by its `r` and
+/// spanning its cells' columns; the skeleton the part without them.
+fn expected(text: &[u8]) -> (Vec<u8>, Found) {
+    let find = |what: &[u8], from: usize| {
+        text[from..]
+            .windows(what.len())
+            .position(|w| w == what)
+            .map(|i| i + from)
+    };
+    let Some(open) = find(b"<sheetData>", 0).map(|at| at + b"<sheetData>".len()) else {
+        return (text.to_vec(), Vec::new());
+    };
+    let close = find(b"</sheetData>", open).unwrap();
+    let mut skeleton = text[..open].to_vec();
+    skeleton.extend_from_slice(&text[close..]);
+    let mut pieces = Vec::new();
+    let mut at = open;
+    while at < close {
+        let start = find(b"<row", at).filter(|&s| s < close).unwrap_or(close);
+        if start > at {
+            pieces.push((TEXT, None, text[at..start].to_vec()));
+        }
+        if start == close {
+            break;
+        }
+        let end = find(b"</row>", start).unwrap() + b"</row>".len();
+        let row = std::str::from_utf8(&text[start..end]).unwrap();
+        let number: i64 = row
+            .split("r=\"")
+            .nth(1)
+            .unwrap()
+            .split('"')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
+        let columns: Vec<u32> = row
+            .split("<c r=\"")
+            .skip(1)
+            .map(|c| crate::Cell::parse(c.split('"').next().unwrap()).unwrap().column)
+            .collect();
+        let span = columns.iter().min().copied().zip(columns.iter().max().copied());
+        pieces.push((number, span, text[start..end].to_vec()));
+        at = end;
+    }
+    (skeleton, pieces)
+}
+
+/// The rows of the one sheet of `package`, by the pass with the facts and by the pass
+/// without: the same; with the facts equal to [`sheet_facts`]'s.
+fn passed(package: &ooxml_opc::Package) -> Shape {
+    let workbook = Workbook::from_package(package.clone()).unwrap();
+    let settings = ReadSettings::default();
+    let (facts, with) = sheet_facts_and_rows(&workbook, &settings, package, PART)
+        .unwrap()
+        .unwrap();
+    let fresh = Workbook::from_package(package.clone()).unwrap();
+    assert_eq!(facts, sheet_facts(&fresh, &fresh.sheets()[0], &settings).unwrap());
+    let alone = SheetRows::of(package, PART).unwrap();
+    let shaped = shape(&with);
+    assert_eq!(shaped, shape(&alone));
+    shaped
+}
+
+/// `package` with its sheet part's bytes `text`, as stored (`stored`) or as bytes put.
+fn with_part(package: &ooxml_opc::Package, text: &[u8], stored: bool) -> ooxml_opc::Package {
+    let put = package.with_bytes(PART, Arc::from(text));
+    if stored {
+        ooxml_opc::Package::open(Arc::from(put.save().unwrap()), put.limits()).unwrap()
+    } else {
+        put
+    }
+}
+
+#[test]
+fn the_one_pass_finds_the_rows_the_whole_text_holds_and_refuses_what_it_refused() {
+    let base = book_with(KINDS, Some(3), None);
+    let ns = r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">"#;
+    let long: String = (1..=1500)
+        .map(|r| format!(r#"<row r="{r}"><c r="B{r}"><v>{r}</v></c><c r="E{r}" t="inlineStr"><is><t>made-up {r}</t></is></c></row>"#))
+        .collect();
+    let good = [
+        format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>{ns}<dimension ref="A1"/><sheetData>{long}</sheetData><mergeCells count="1"><mergeCell ref="A1:B2"/></mergeCells></worksheet>"#),
+        format!("\u{feff}<?xml version=\"1.0\"?>\n{ns}<sheetData>\n<row r=\"2\"><c r=\"C2\"><v>1</v></c></row>\n</sheetData></worksheet>\n"),
+        format!("{ns}<sheetData/></worksheet>"),
+        format!("{ns}<sheetData></sheetData></worksheet>"),
+    ];
+    for text in &good {
+        let (skeleton, pieces) = expected(text.as_bytes());
+        for stored in [true, false] {
+            let package = with_part(&base, text.as_bytes(), stored);
+            let (data, written, found) = passed(&package).unwrap();
+            assert_eq!(found, pieces, "{stored}");
+            let tree = ooxml_xml::parse(&skeleton, &ooxml_xml::Limits::default()).unwrap();
+            assert_eq!(
+                (written, data),
+                (tree.write(), usize::from(text.contains("<dimension")))
+            );
+        }
+    }
+    let refused = [
+        ("<row r=\"1\"/><!-- a note --><row r=\"2\"/>", TreeReason::Unordered),
+        ("<row r=\"2\"/><row r=\"1\"/>", TreeReason::Unordered),
+        ("<row/>", TreeReason::Unordered),
+        ("<other/>", TreeReason::Unordered),
+        ("<row r=\"1\"><c r=\"1A\"><v>1</v></c></row>", TreeReason::CellReference),
+        (
+            "<row r=\"1\"><c r=\"A1\"><v><![CDATA[1]]></v></c></row>",
+            TreeReason::NotVerbatim,
+        ),
+        ("<row r='1'><c r=\"A1\"><v>1</v></c></row>", TreeReason::NotVerbatim),
+        (
+            "<row r=\"1\"><c r=\"A1\"><v>&#49;</v></c></row>",
+            TreeReason::NotVerbatim,
+        ),
+    ];
+    for (rows, reason) in refused {
+        let text = format!("{ns}<sheetData>{rows}</sheetData></worksheet>");
+        for stored in [true, false] {
+            assert_eq!(
+                passed(&with_part(&base, text.as_bytes(), stored)),
+                Err(reason),
+                "{rows}"
+            );
+        }
+    }
+    let none = format!("{ns}<dimension ref=\"A1\"/></worksheet>");
+    assert_eq!(
+        passed(&with_part(&base, none.as_bytes(), true)),
+        Err(TreeReason::NoSheetData)
+    );
+    // the part's node limit counts for the rows as for a pass that keeps them: past it, a tree
+    let limits = ooxml_opc::Limits {
+        xml: ooxml_xml::Limits {
+            max_nodes: 10_000,
+            ..ooxml_xml::Limits::default()
+        },
+        ..ooxml_opc::Limits::default()
+    };
+    let tight = ooxml_opc::Package::open(
+        Arc::from(with_part(&base, good[0].as_bytes(), false).save().unwrap()),
+        &limits,
+    )
+    .unwrap();
+    assert_eq!(
+        shape(&SheetRows::of(&tight, PART).unwrap()),
+        Err(TreeReason::Unreadable)
+    );
 }

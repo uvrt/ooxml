@@ -7,10 +7,17 @@
 //! checked to be in the write contract's form already ([`Verbatim`]).
 //!
 //! This is the row index of the typed cell store (audit H2): the store's typed columns and
-//! verbatim fallback are to be built on these pieces, not on a second index. It is made by one
-//! scan of the part's text, or taken from the pieces an edit left ([`PartVersion::Pieces`]),
-//! so a version's next edit does not scan again; it is held by the version (its part), and
-//! goes with it. The pieces' chunks are the index: a row is found by number, and the
+//! verbatim fallback are to be built on these pieces, not on a second index. It is made by the
+//! one streamed pass over the part that also finds its facts ([`crate::store::facts`], round
+//! 69), or taken from the pieces an edit left ([`PartVersion::Pieces`]), so a version's next
+//! edit does not scan again; it is held by the version (its part), and goes with it.
+//!
+//! The pass holds no row's bytes: a row of a part as stored is a range of its archive entry
+//! ([`Piece::marked`]), read again from the entry's marks when a writer reads or saves it
+//! (`ooxml_zip::EntryMarks`, a mark every 512 KiB of the part); what is held is the index
+//! (a piece per row) and the marks, charged to `memory_held`'s `sheet_rows`. A part held as
+//! bytes is pointed into. The pass keeps the bytes of the token it weighs, and the part's
+//! text around `sheetData`'s rows (the skeleton's). The pieces' chunks are the index: a row is found by number, and the
 //! sheet's extent read, from what each chunk holds, and an edit makes only the chunks it
 //! touches, so a version's next write costs the rows it writes, not the sheet's.
 //!
@@ -19,13 +26,16 @@
 //!
 //! Must not: build the sheet's tree, or keep rows whose bytes a written tree would not give.
 
+use super::facts::{self, Fact};
 use crate::address::MAX_ROW;
 use crate::items::is;
 use crate::{Cell, SheetsError, SML_NS};
+use ooxml_base::held::SHEET_ROWS;
 use ooxml_base::pystr::py_int;
 use ooxml_opc::{Package, PartVersion, Piece, Pieces};
-use ooxml_xml::{parse, scan, Limits, Token, Tree, Verbatim};
-use std::sync::Arc;
+use ooxml_xml::{parse, Limits, Token, Tree, Verbatim};
+use ooxml_zip::EntryMarks;
+use std::sync::{mpsc, Arc};
 
 /// The key of a text between rows (a row's is its number, 1 and up).
 pub(crate) const TEXT: i64 = ooxml_opc::NO_KEY;
@@ -75,16 +85,59 @@ impl SheetRows {
     /// # Errors
     /// The part unreadable as bytes (a stored entry that does not inflate).
     pub(crate) fn of(package: &Package, part: &str) -> Result<Result<SheetRows, TreeReason>, SheetsError> {
-        let limits = &package.limits().xml;
-        match package.part(part) {
-            Some(PartVersion::Pieces(pieces)) => Ok(SheetRows::from_pieces(pieces, limits)),
-            Some(PartVersion::Tree(_) | PartVersion::Unwritten(_)) => Ok(Err(TreeReason::HeldAsTree)),
-            _ if package.holds_tree(part) => Ok(Err(TreeReason::HeldAsTree)),
-            _ => match package.read(part)? {
-                Some(bytes) => Ok(SheetRows::scanned(bytes, limits)),
-                None => Ok(Err(TreeReason::Unreadable)),
-            },
+        match SheetRows::passed(package, part, None)? {
+            Passed::Rows(rows) => Ok(rows),
+            Passed::Failed(_) => Ok(Err(TreeReason::Unreadable)),
         }
+    }
+
+    /// [`SheetRows::of`] by the pass that hands `visit` the sheet's facts as it goes
+    /// ([`facts::scan`]), where the rows are read by a pass (a part as stored or as bytes);
+    /// `None` where they are not (the version holds them, or holds a tree), the facts not
+    /// read.
+    ///
+    /// # Errors
+    /// The part unreadable as bytes; the part's XML error, as the facts' pass meets it.
+    pub(crate) fn with_facts(
+        package: &Package,
+        part: &str,
+        visit: &mut dyn FnMut(Fact<'_>),
+    ) -> Result<Option<Result<SheetRows, TreeReason>>, SheetsError> {
+        if !matches!(package.part(part), Some(PartVersion::Raw(_) | PartVersion::Bytes(_))) || package.holds_tree(part)
+        {
+            return Ok(None);
+        }
+        match SheetRows::passed(package, part, Some(visit))? {
+            Passed::Rows(rows) => Ok(Some(rows)),
+            Passed::Failed(error) => Err(error),
+        }
+    }
+
+    /// The rows of `part`: the version's own, or read by one pass (handing `visit` the
+    /// facts, when given).
+    fn passed(package: &Package, part: &str, visit: Option<&mut dyn FnMut(Fact<'_>)>) -> Result<Passed, SheetsError> {
+        let limits = &package.limits().xml;
+        let (source, backing): (Box<dyn std::io::Read + Send>, Backing) = match package.part(part) {
+            Some(PartVersion::Pieces(pieces)) => return Ok(Passed::Rows(SheetRows::from_pieces(pieces, limits))),
+            Some(PartVersion::Tree(_) | PartVersion::Unwritten(_)) => {
+                return Ok(Passed::Rows(Err(TreeReason::HeldAsTree)))
+            }
+            _ if package.holds_tree(part) => return Ok(Passed::Rows(Err(TreeReason::HeldAsTree))),
+            Some(PartVersion::Bytes(bytes)) => (
+                Box::new(std::io::Cursor::new(Arc::clone(bytes))),
+                Backing::Held(Arc::clone(bytes)),
+            ),
+            _ => match package.marked_reader(part, &SHEET_ROWS)? {
+                Some((reader, marks)) => (Box::new(reader), Backing::Marked(marks)),
+                None => return Ok(Passed::Rows(Err(TreeReason::Unreadable))),
+            },
+        };
+        let (mut found, tee) = Found::new(backing, source);
+        let passed = facts::pass(part, tee, limits, visit, Some(&mut found));
+        Ok(match passed {
+            Ok(nodes) => Passed::Rows(found.finish(limits, nodes)),
+            Err(error) => Passed::Failed(error),
+        })
     }
 
     /// The rows an edit left as `pieces` (between a head ending in `sheetData`'s start tag and
@@ -101,47 +154,6 @@ impl SheetRows {
             skeleton,
             data,
             children: pieces.clone(),
-        })
-    }
-
-    /// The rows of a part's `bytes`, found by one scan.
-    fn scanned(bytes: Arc<[u8]>, limits: &Limits) -> Result<SheetRows, TreeReason> {
-        let start = ooxml_xml::text_start(&bytes).ok_or(TreeReason::Encoding)?;
-        let mut found = Found::default();
-        let read = scan(&bytes, limits, |s| {
-            let mut before = s.offset();
-            while let Some((token, after)) = s.next_spanned()? {
-                let span = bytes.get(start + before..start + after).unwrap_or_default();
-                found.token(&token, span, start + before..start + after, &bytes);
-                if found.refused.is_some() {
-                    break;
-                }
-                before = after;
-            }
-            Ok(())
-        });
-        if read.is_err() {
-            return Err(TreeReason::Unreadable);
-        }
-        if let Some(reason) = found.refused {
-            return Err(reason);
-        }
-        if !found.verbatim.holds() {
-            return Err(TreeReason::NotVerbatim);
-        }
-        let (Some(data), Some(content)) = (found.data, found.content.clone()) else {
-            return Err(TreeReason::NoSheetData);
-        };
-        let mut outline = bytes.get(..content.start).unwrap_or_default().to_vec();
-        outline.extend_from_slice(bytes.get(content.end..).unwrap_or_default());
-        let skeleton = parse(&outline, limits).map_err(|_| TreeReason::Unreadable)?;
-        if data_place(&skeleton) != Some(data) {
-            return Err(TreeReason::NoSheetData);
-        }
-        Ok(SheetRows {
-            skeleton,
-            data,
-            children: Pieces::new(Vec::new(), found.pieces, Vec::new()),
         })
     }
 }
@@ -165,9 +177,87 @@ fn data_place(tree: &Tree) -> Option<usize> {
         .position(|n| n.as_element().is_some_and(|e| is(e, "sheetData")))
 }
 
-/// What a scan found so far.
-#[derive(Default)]
-struct Found {
+/// How a pass ended for [`SheetRows::passed`].
+enum Passed {
+    /// The rows, or why the sheet is a tree.
+    Rows(Result<SheetRows, TreeReason>),
+    /// The part's error, as the pass met it.
+    Failed(SheetsError),
+}
+
+/// Where the rows' bytes are.
+enum Backing {
+    /// In the part's archive entry, read again from its marks.
+    Marked(Arc<EntryMarks>),
+    /// In the part's bytes, held.
+    Held(Arc<[u8]>),
+}
+
+/// The part's bytes as the pass's scan reads them, each read also sent to the [`Found`]
+/// that weighs the tokens (the scan owns its source; the pass owns the `Found`).
+struct Tee {
+    source: Box<dyn std::io::Read + Send>,
+    sink: mpsc::Sender<Vec<u8>>,
+}
+
+impl std::io::Read for Tee {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.source.read(buf)?;
+        if let Some(read) = buf.get(..n).filter(|r| !r.is_empty()) {
+            // (the Found is gone only when the pass is: nothing to send to)
+            let _ = self.sink.send(read.to_vec());
+        }
+        Ok(n)
+    }
+}
+
+/// The part's bytes read so far that a [`Found`] still needs: from `base` on.
+struct Kept {
+    from: mpsc::Receiver<Vec<u8>>,
+    bytes: Vec<u8>,
+    /// The part's offset of `bytes`' first.
+    base: usize,
+}
+
+/// Bytes no longer needed are let go in steps of this many at least.
+const LET_GO: usize = 1 << 20;
+
+impl Kept {
+    /// The part's bytes `range`, as far as they were read.
+    fn get(&mut self, range: std::ops::Range<usize>) -> Option<&[u8]> {
+        while self.base + self.bytes.len() < range.end {
+            let more = self.from.try_recv().ok()?;
+            self.bytes.extend_from_slice(&more);
+        }
+        self.bytes
+            .get(range.start.checked_sub(self.base)?..range.end - self.base)
+    }
+
+    /// The bytes before `offset` no longer needed.
+    fn let_go(&mut self, offset: usize) {
+        let gone = offset.saturating_sub(self.base);
+        if gone >= LET_GO && gone <= self.bytes.len() {
+            self.bytes.drain(..gone);
+            self.base = offset;
+        }
+    }
+
+    /// Everything still to come read.
+    fn rest(&mut self) {
+        while let Ok(more) = self.from.try_recv() {
+            self.bytes.extend_from_slice(&more);
+        }
+    }
+}
+
+/// What the pass found so far of the rows (see the module).
+pub(super) struct Found {
+    backing: Backing,
+    kept: Kept,
+    /// Where the part's text starts in its bytes (after a byte-order mark), once known.
+    text_start: Option<usize>,
+    /// The part's bytes up to `sheetData`'s content, once it started.
+    head: Vec<u8>,
     depth: usize,
     /// The root's children met so far (where the next one goes).
     root_children: usize,
@@ -183,6 +273,126 @@ struct Found {
     refused: Option<TreeReason>,
 }
 
+impl Found {
+    /// A `Found` for a part read from `source`, its rows' bytes in `backing`; and the
+    /// source to scan, which sends it what it reads.
+    fn new(backing: Backing, source: Box<dyn std::io::Read + Send>) -> (Found, Box<dyn std::io::Read + Send>) {
+        let (sink, from) = mpsc::channel();
+        let found = Found {
+            backing,
+            kept: Kept {
+                from,
+                bytes: Vec::new(),
+                base: 0,
+            },
+            text_start: None,
+            head: Vec::new(),
+            depth: 0,
+            root_children: 0,
+            data: None,
+            content: None,
+            content_start: 0,
+            inside: false,
+            row: None,
+            last_number: 0,
+            pieces: Vec::new(),
+            verbatim: Verbatim::new(),
+            refused: None,
+        };
+        (found, Box::new(Tee { source, sink }))
+    }
+
+    /// Weigh `token`, read from the part's text `start..end` (offsets of the text, as the
+    /// scan gives them).
+    pub(super) fn token(&mut self, token: &Token<'_>, start: usize, end: usize) {
+        if self.refused.is_some() {
+            self.kept.rest();
+            self.kept.bytes.clear();
+            return;
+        }
+        let from = match self.text_start {
+            Some(from) => from,
+            None => {
+                self.kept.rest();
+                match ooxml_xml::text_start(&self.kept.bytes) {
+                    Some(from) => *self.text_start.insert(from),
+                    None => return self.refuse(TreeReason::Encoding),
+                }
+            }
+        };
+        let at = from + start..from + end;
+        // `sheetData`'s rows are let go of as they are weighed; the text around them kept
+        if self.inside {
+            self.kept.let_go(at.start);
+        }
+        // what `sheetData` holds, its own end aside, weighed against the write contract
+        let data_end = matches!(token, Token::End) && self.depth == 2;
+        if self.inside && self.depth >= 2 && !data_end {
+            let Some(span) = self.kept.get(at.clone()) else {
+                return self.refuse(TreeReason::Unreadable);
+            };
+            self.verbatim.token(token, span);
+        } else if self.kept.get(at.clone()).is_none() {
+            return self.refuse(TreeReason::Unreadable);
+        }
+        self.weigh(token, at);
+    }
+
+    /// A child of the root whose start [`Found::token`] weighed was read to its end
+    /// without its other tokens.
+    pub(super) fn read_whole(&mut self) {
+        self.depth = self.depth.saturating_sub(1);
+    }
+
+    fn refuse(&mut self, reason: TreeReason) {
+        self.refused.get_or_insert(reason);
+        self.pieces = Vec::new();
+    }
+
+    /// The rows found, or why the sheet is a tree; `nodes` the part's nodes, counted as a
+    /// pass that keeps them counts them (one limit for the part).
+    fn finish(mut self, limits: &Limits, nodes: usize) -> Result<SheetRows, TreeReason> {
+        if nodes > limits.max_nodes {
+            return Err(TreeReason::Unreadable);
+        }
+        if let Some(reason) = self.refused {
+            return Err(reason);
+        }
+        if !self.verbatim.holds() {
+            return Err(TreeReason::NotVerbatim);
+        }
+        if let Backing::Marked(marks) = &self.backing {
+            if !marks.ready() {
+                return Err(TreeReason::Unreadable);
+            }
+        }
+        let (Some(data), Some(content)) = (self.data, self.content.clone()) else {
+            return Err(TreeReason::NoSheetData);
+        };
+        self.kept.rest();
+        let mut outline = std::mem::take(&mut self.head);
+        let tail = content.end.checked_sub(self.kept.base).ok_or(TreeReason::Unreadable)?;
+        outline.extend_from_slice(self.kept.bytes.get(tail..).ok_or(TreeReason::Unreadable)?);
+        let skeleton = parse(&outline, limits).map_err(|_| TreeReason::Unreadable)?;
+        if data_place(&skeleton) != Some(data) {
+            return Err(TreeReason::NoSheetData);
+        }
+        Ok(SheetRows {
+            skeleton,
+            data,
+            children: Pieces::charged(Vec::new(), self.pieces, Vec::new(), &SHEET_ROWS),
+        })
+    }
+
+    /// The rows' bytes `range` as a piece.
+    fn piece(&self, range: std::ops::Range<usize>, key: i64, span: Option<(u32, u32)>) -> Piece {
+        match &self.backing {
+            Backing::Marked(marks) => Piece::marked(marks, range, key, span),
+            Backing::Held(bytes) => Piece::new(Arc::clone(bytes), range, key, span),
+        }
+    }
+}
+
 /// A row being read: its start, number, and the columns of its cells so far.
 struct Row {
     start: usize,
@@ -192,12 +402,7 @@ struct Row {
 }
 
 impl Found {
-    fn token(&mut self, token: &Token<'_>, span: &[u8], at: std::ops::Range<usize>, bytes: &Arc<[u8]>) {
-        // what `sheetData` holds, its own end aside
-        let data_end = matches!(token, Token::End) && self.depth == 2;
-        if self.inside && self.depth >= 2 && !data_end {
-            self.verbatim.token(token, span);
-        }
+    fn weigh(&mut self, token: &Token<'_>, at: std::ops::Range<usize>) {
         match token {
             Token::Start(tag) => {
                 self.depth += 1;
@@ -206,6 +411,7 @@ impl Found {
                         self.data = Some(self.root_children);
                         self.inside = true;
                         self.content_start = at.end;
+                        self.head = self.kept.bytes.get(..at.end).unwrap_or_default().to_vec();
                     }
                     self.root_children += 1;
                 } else if self.inside && self.depth == 3 {
@@ -220,7 +426,7 @@ impl Found {
                                 columns: None,
                             });
                         }
-                        _ => self.refused = Some(TreeReason::Unordered),
+                        _ => self.refuse(TreeReason::Unordered),
                     }
                 } else if self.inside && self.depth == 4 && tag.is(Some(SML_NS), "c") {
                     if let Some(row) = self.row.as_mut() {
@@ -229,7 +435,7 @@ impl Found {
                             Some(given) => match Cell::parse(given) {
                                 Ok(cell) => cell.column,
                                 Err(_) => {
-                                    self.refused = Some(TreeReason::CellReference);
+                                    self.refuse(TreeReason::CellReference);
                                     return;
                                 }
                             },
@@ -242,9 +448,8 @@ impl Found {
             Token::End => {
                 if self.inside && self.depth == 3 {
                     if let Some(row) = self.row.take() {
-                        let range = row.start..at.end;
-                        self.pieces
-                            .push(Piece::new(Arc::clone(bytes), range, row.number, row.columns));
+                        let piece = self.piece(row.start..at.end, row.number, row.columns);
+                        self.pieces.push(piece);
                     }
                 } else if self.inside && self.depth == 2 {
                     self.content = Some(self.content_start..at.start);
@@ -253,10 +458,11 @@ impl Found {
                 self.depth = self.depth.saturating_sub(1);
             }
             Token::Text(_) if self.inside && self.depth == 2 => {
-                self.pieces.push(Piece::new(Arc::clone(bytes), at, TEXT, None));
+                let piece = self.piece(at, TEXT, None);
+                self.pieces.push(piece);
             }
             Token::Comment(_) | Token::Pi { .. } | Token::Entity(_) if self.inside && self.depth == 2 => {
-                self.refused = Some(TreeReason::Unordered);
+                self.refuse(TreeReason::Unordered);
             }
             _ if self.depth == 1 => self.root_children += 1,
             _ => {}

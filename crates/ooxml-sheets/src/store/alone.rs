@@ -9,7 +9,7 @@
 //! Must not: keep a row it has handed out, or touch the sheet's store.
 
 use super::block::CellRead;
-use super::index::{walk_part, Met};
+use super::index::{walk_part_seen, Met, Seen};
 use super::{xml_error, RowBlock, MAX_BLOCK_ROWS};
 use crate::read::sheet::Walk;
 use crate::SheetsError;
@@ -23,6 +23,8 @@ pub(super) struct Alone {
     before: u32,
     /// The rows met so far.
     rows: usize,
+    /// The nodes counted before the last reset of the count.
+    nodes: usize,
     ended: bool,
 }
 
@@ -41,6 +43,7 @@ impl Alone {
             walk: Walk::default(),
             before: 0,
             rows: 0,
+            nodes: 0,
             ended: false,
         })
     }
@@ -55,23 +58,50 @@ impl Alone {
         &mut self,
         meet: &mut dyn FnMut(&mut Scan<'static>, Met) -> Result<bool, XmlError>,
     ) -> Result<bool, XmlError> {
+        self.walk_seen(None, meet)
+    }
+
+    /// [`Alone::walk`], each token the walk reads itself (not those `meet` reads) handed to
+    /// `seen` first.
+    ///
+    /// # Errors
+    /// As [`Alone::walk`].
+    pub(super) fn walk_seen(
+        &mut self,
+        seen: Option<Seen<'_>>,
+        meet: &mut dyn FnMut(&mut Scan<'static>, Met) -> Result<bool, XmlError>,
+    ) -> Result<bool, XmlError> {
         if self.ended {
             return Ok(true);
         }
-        let rows = &mut self.rows;
-        let ended = walk_part(&mut self.scan, &mut self.walk, &mut self.before, &mut |reader, met| {
-            let row = matches!(met, Met::Row(..));
-            let on = meet(reader, met)?;
-            if row {
-                *rows += 1;
-                if (*rows).is_multiple_of(MAX_BLOCK_ROWS) {
-                    reader.reset_nodes();
+        let (rows, nodes) = (&mut self.rows, &mut self.nodes);
+        let ended = walk_part_seen(
+            &mut self.scan,
+            &mut self.walk,
+            &mut self.before,
+            seen,
+            &mut |reader, met| {
+                let row = matches!(met, Met::Row(..));
+                let on = meet(reader, met)?;
+                if row {
+                    *rows += 1;
+                    if (*rows).is_multiple_of(MAX_BLOCK_ROWS) {
+                        *nodes += reader.reset_nodes();
+                    }
                 }
-            }
-            Ok(on)
-        });
+                Ok(on)
+            },
+        );
         self.ended = !matches!(ended, Ok(false));
         ended
+    }
+}
+
+impl Alone {
+    /// The part's nodes met so far, all told (the per-chunk count added up).
+    pub(super) fn nodes(&mut self) -> usize {
+        self.nodes += self.scan.reset_nodes();
+        self.nodes
     }
 }
 

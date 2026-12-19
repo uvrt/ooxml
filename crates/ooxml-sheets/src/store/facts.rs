@@ -15,16 +15,21 @@
 //! page (round 69, Q4); the store, which keeps what it reads, counts it per part. A sheet past
 //! the limit is scanned, and its store refuses where its reading gets past the limit.
 //!
+//! The same pass finds a writer's rows ([`super::rows`], round 69): with a [`Found`], every
+//! token of `sheetData` is also weighed for it, so a first write reads the sheet once, its
+//! facts and its rows together. A cell is read from its tokens as they come (each token
+//! weighed once by both), not by a reader that passes over what it does not ask for.
+//!
 //! Must not: keep a cell, or type a value.
 
-use super::block::{next, placed, FormulaKind, Kind};
-use super::index::{walk_part, Met};
-use super::{xml_error, RowEntry, MAX_BLOCK_ROWS};
+use super::alone::Alone;
+use super::block::{placed, FormulaKind, Kind};
+use super::index::Met;
+use super::rows::Found;
+use super::{xml_error, RowEntry};
 use crate::items::is_tag;
-use crate::read::sheet::Walk;
-use crate::read::stream::lead;
 use crate::SheetsError;
-use ooxml_xml::{scan_stream, Element, Limits, Scan, Token, XmlError};
+use ooxml_xml::{Element, Limits, Scan, Token, XmlError};
 
 /// What [`scan`] meets, in the order of the file.
 pub(crate) enum Fact<'s> {
@@ -60,29 +65,71 @@ pub(crate) struct FactCell<'s> {
 /// The part's XML error, as the store meets it (the node limit counted per chunk of rows).
 pub(crate) fn scan(
     part: &str,
-    source: impl std::io::Read + Send,
+    source: impl std::io::Read + Send + 'static,
     limits: &Limits,
     visit: &mut dyn FnMut(Fact<'_>),
 ) -> Result<(), SheetsError> {
-    let mut reader = scan_stream(source, limits).map_err(|e| xml_error(part, e))?;
-    let (mut walk, mut before, mut rows) = (Walk::default(), 0u32, 0usize);
+    pass(part, source, limits, Some(visit), None).map(|_| ())
+}
+
+/// The one pass over the sheet part `part`: [`scan`]'s, handing `visit` (when given) the
+/// facts, and every token of `sheetData` and around it to `found` (when given); the part's
+/// nodes, all told.
+///
+/// # Errors
+/// As [`scan`].
+pub(super) fn pass(
+    part: &str,
+    source: impl std::io::Read + Send + 'static,
+    limits: &Limits,
+    visit: Option<&mut dyn FnMut(Fact<'_>)>,
+    found: Option<&mut Found>,
+) -> Result<usize, SheetsError> {
+    let facts = visit.is_some();
+    let mut none = |_: Fact<'_>| {};
+    let mut visit: &mut dyn FnMut(Fact<'_>) = match visit {
+        Some(visit) => visit,
+        None => &mut none,
+    };
+    let mut alone = Alone::new(part, source, limits)?;
     let mut cell = Reading::default();
-    walk_part(&mut reader, &mut walk, &mut before, &mut |reader, met| {
-        match met {
-            Met::Data => {}
-            Met::Other => visit(Fact::Other(&reader.element()?)),
-            Met::Row(entry, _) => {
-                cell.row(reader, &entry, visit)?;
-                rows += 1;
-                if rows % MAX_BLOCK_ROWS == 0 {
-                    reader.reset_nodes();
+    // the walk's own tokens (handed to `seen`) and the rows' (read below) both go to `found`,
+    // never at once
+    let found = found.map(std::cell::RefCell::new);
+    let mut seen = |token: &Token<'_>, start: usize, end: usize| {
+        if let Some(found) = &found {
+            found.borrow_mut().token(token, start, end);
+        }
+    };
+    let seen: Option<super::index::Seen<'_>> = if found.is_some() { Some(&mut seen) } else { None };
+    alone
+        .walk_seen(seen, &mut |reader, met| {
+            let mut found = found.as_ref().map(|f| f.borrow_mut());
+            match met {
+                Met::Data => {}
+                Met::Other => {
+                    if facts {
+                        visit(Fact::Other(&reader.element()?));
+                    } else {
+                        reader.skip()?;
+                    }
+                    if let Some(found) = found.as_mut() {
+                        found.read_whole();
+                    }
+                }
+                Met::Row(entry, _) => {
+                    cell.row(
+                        reader,
+                        &entry,
+                        facts.then_some(&mut visit),
+                        found.as_mut().map(|f| &mut ***f),
+                    )?;
                 }
             }
-        }
-        Ok(true)
-    })
-    .map_err(|e| xml_error(part, e))?;
-    Ok(())
+            Ok(true)
+        })
+        .map_err(|e| xml_error(part, e))?;
+    Ok(alone.nodes())
 }
 
 /// A cell as it is read, its texts in buffers reused from cell to cell.
@@ -94,64 +141,91 @@ struct Reading {
     has_kind: bool,
     v: String,
     has_v: bool,
+    /// Whether the `v` being read still takes text: up to its first token that is not text
+    /// (as 0.1 reads a `v`'s leading text).
+    taking: bool,
     is: bool,
     formula: Option<FormulaKind>,
     formula_ref: String,
     has_formula_ref: bool,
+    /// The column 0.1 gave the row's cell read last.
+    column: u32,
+    /// Whether the row's child open is a `c`.
+    in_cell: bool,
 }
 
 impl Reading {
-    /// The row whose start was handed out last, up to and with its end: each `c` read and
-    /// handed to `visit`.
+    /// The row whose start was handed out last, up to and with its end, each token handed to
+    /// `found` (when given) and, with `visit`, each `c` read for its facts and handed to it.
     fn row(
         &mut self,
         reader: &mut Scan<'_>,
         entry: &RowEntry,
-        visit: &mut dyn FnMut(Fact<'_>),
+        mut visit: Option<&mut &mut dyn FnMut(Fact<'_>)>,
+        mut found: Option<&mut Found>,
     ) -> Result<(), XmlError> {
-        let mut column = 0u32;
+        self.column = 0;
+        // the elements open inside the row
+        let mut open = 0usize;
         loop {
-            match next(reader)? {
-                Token::End => return Ok(()),
-                Token::Start(tag) if is_tag(&tag, "c") => {
-                    put(&mut self.reference, &mut self.has_reference, tag.attribute(None, "r"));
-                    put(&mut self.kind, &mut self.has_kind, tag.attribute(None, "t"));
-                    (self.has_v, self.is, self.formula) = (false, false, None);
-                    self.read(reader)?;
-                    column = self.hand(entry, column, visit);
-                }
-                Token::Start(_) => reader.skip()?,
+            let start = reader.offset();
+            let Some((token, end)) = reader.next_spanned()? else {
+                return Err(XmlError::Syntax {
+                    offset: 0,
+                    message: "premature end of data",
+                });
+            };
+            if let Some(found) = found.as_deref_mut() {
+                found.token(&token, start, end);
+            }
+            let ended = matches!(token, Token::End) && open == 0;
+            if let Some(visit) = visit.as_mut() {
+                self.token(&token, open, entry, &mut **visit);
+            }
+            match token {
+                Token::Start(_) => open += 1,
+                Token::End if ended => return Ok(()),
+                Token::End => open -= 1,
                 _ => {}
             }
         }
     }
 
-    /// The cell's children, up to and with its end: what the facts ask read, the rest passed.
-    fn read(&mut self, reader: &mut Scan<'_>) -> Result<(), XmlError> {
-        loop {
-            match next(reader)? {
-                Token::End => return Ok(()),
-                Token::Start(tag) if is_tag(&tag, "v") => {
-                    self.v.clear();
-                    lead(reader, &mut self.v)?;
-                    self.has_v = true;
+    /// The row's `token`, met with `open` elements open inside the row: a cell's start, its
+    /// children's starts and its `v`'s text taken, its end handed to `visit`.
+    fn token(&mut self, token: &Token<'_>, open: usize, entry: &RowEntry, visit: &mut dyn FnMut(Fact<'_>)) {
+        match (token, open) {
+            (Token::Start(tag), 0) => {
+                self.in_cell = is_tag(tag, "c");
+                self.taking = false;
+                if !self.in_cell {
+                    return;
                 }
-                Token::Start(tag) if is_tag(&tag, "f") => {
-                    self.formula = Some(FormulaKind::of(tag.attribute(None, "t")));
-                    put(
-                        &mut self.formula_ref,
-                        &mut self.has_formula_ref,
-                        tag.attribute(None, "ref"),
-                    );
-                    reader.skip()?;
-                }
-                Token::Start(tag) if is_tag(&tag, "is") => {
-                    self.is = true;
-                    reader.skip()?;
-                }
-                Token::Start(_) => reader.skip()?,
-                _ => {}
+                put(&mut self.reference, &mut self.has_reference, tag.attribute(None, "r"));
+                put(&mut self.kind, &mut self.has_kind, tag.attribute(None, "t"));
+                (self.has_v, self.is, self.formula, self.taking) = (false, false, None, false);
             }
+            (Token::Start(tag), 1) if is_tag(tag, "v") => {
+                self.v.clear();
+                self.has_v = true;
+                self.taking = true;
+            }
+            (Token::Start(tag), 1) if is_tag(tag, "f") => {
+                self.formula = Some(FormulaKind::of(tag.attribute(None, "t")));
+                put(
+                    &mut self.formula_ref,
+                    &mut self.has_formula_ref,
+                    tag.attribute(None, "ref"),
+                );
+            }
+            (Token::Start(tag), 1) if is_tag(tag, "is") => self.is = true,
+            (Token::Text(run), 2) if self.taking => self.v.push_str(run),
+            // a cell's end (a row's other children, and what they hold, pass)
+            (Token::End, 1) if self.in_cell => {
+                self.column = self.hand(entry, self.column, visit);
+                self.in_cell = false;
+            }
+            _ => self.taking = false,
         }
     }
 

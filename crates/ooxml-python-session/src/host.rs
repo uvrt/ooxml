@@ -169,9 +169,10 @@ fn deck_font_cache() -> &'static Arc<DeckFontCache> {
 /// The bytes the process's caches hold now, by kind of cache (`ooxml_base::held`): a deck's
 /// pictures (as read, prepared and halved), its backdrops, its pictures' passes, the fonts
 /// decks draw with, decks' embedded faces kept, and what sessions' documents keep against
-/// their budgets (`session_caches`, `session_memos`), and workbooks' whole-sheet facts
-/// (`sheet_facts`). Counts of what is alive, not of the
-/// process's memory: what the allocator keeps after a cache lets go is not counted.
+/// their budgets (`session_caches`, `session_memos`), workbooks' whole-sheet facts
+/// (`sheet_facts`), and the index and marks of sheets held as their rows (`sheet_rows`).
+/// Counts of what is alive, not of the process's memory: what the allocator keeps after a
+/// cache lets go is not counted.
 #[pyfunction]
 pub(crate) fn memory_held(py: Python<'_>) -> PyResult<Bound<'_, PyDict>> {
     let held = PyDict::new(py);

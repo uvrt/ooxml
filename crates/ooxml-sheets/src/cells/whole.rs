@@ -11,6 +11,7 @@
 use super::{area_of, format_language, holds, note_fact, shared_text, ReadSettings, SheetFacts};
 use crate::book::SheetEntry;
 use crate::store::facts::Fact;
+use crate::store::rows::SheetRows;
 use crate::store::{FormulaKind, Kind};
 use crate::{Area, Cell, SheetsError, Workbook};
 
@@ -25,54 +26,102 @@ pub(crate) fn sheet_facts(
     sheet: &SheetEntry,
     settings: &ReadSettings,
 ) -> Result<SheetFacts, SheetsError> {
-    let mut facts = SheetFacts::default();
     let Some(part) = sheet.part.as_deref().filter(|p| workbook.package().has_part(p)) else {
-        return Ok(facts);
+        return Ok(SheetFacts::default());
     };
-    // what a typing pass reads before the sheet, refused as it refuses it
+    let strings = before_the_sheet(workbook, settings)?;
+    let Some(source) = workbook.package().reader(part)? else {
+        return Ok(SheetFacts::default());
+    };
+    let mut found = Noted::default();
+    crate::store::facts::scan(part, source, workbook.xml_limits(), &mut |fact| {
+        found.note(fact, &strings)
+    })?;
+    Ok(found.facts())
+}
+
+/// [`sheet_facts`], and the sheet's rows as a writer holds them, by the one pass over the
+/// sheet part `part` of `package` (the workbook's version of it); `None` where that pass does
+/// not read the rows ([`crate::store::rows::SheetRows::with_facts`]): nothing read.
+///
+/// # Errors
+/// As [`sheet_facts`].
+pub(crate) fn sheet_facts_and_rows(
+    workbook: &Workbook,
+    settings: &ReadSettings,
+    package: &ooxml_opc::Package,
+    part: &str,
+) -> Result<Option<(SheetFacts, RowsFound)>, SheetsError> {
+    let strings = before_the_sheet(workbook, settings)?;
+    let mut found = Noted::default();
+    let rows = SheetRows::with_facts(package, part, &mut |fact| found.note(fact, &strings))?;
+    Ok(rows.map(|rows| (found.facts(), rows)))
+}
+
+/// The rows a pass found, or why the sheet is a tree.
+pub(crate) type RowsFound = Result<SheetRows, crate::store::rows::TreeReason>;
+
+/// What a typing pass reads before the sheet, refused as it refuses it: the shared strings.
+fn before_the_sheet(
+    workbook: &Workbook,
+    settings: &ReadSettings,
+) -> Result<std::sync::Arc<crate::book::SharedStrings>, SheetsError> {
     let strings = workbook.strings()?;
     workbook.styles(format_language(&settings.locale.language))?;
-    let Some(source) = workbook.package().reader(part)? else {
-        return Ok(facts);
-    };
-    let mut bounds: Option<(u32, u32, u32, u32)> = None;
-    let mut arrays = Vec::new();
-    let mut missing = false;
-    crate::store::facts::scan(part, source, workbook.xml_limits(), &mut |fact| match fact {
-        Fact::Other(element) => note_fact(element, &mut facts),
-        Fact::Cell(cell) if cell.off_grid => {}
-        Fact::Cell(cell) => {
-            let (row, column) = (cell.row, cell.column);
-            if let Some((FormulaKind::Array, reference)) = cell.formula {
-                let written = reference.filter(|r| !r.is_empty()).map_or_else(
-                    || crate::address::column_letters(column).unwrap_or_default() + &row.to_string(),
-                    str::to_owned,
-                );
-                if let Some(block) = area_of(&written) {
-                    arrays.push(block);
+    Ok(strings)
+}
+
+/// The facts noted so far, fact by fact.
+#[derive(Default)]
+struct Noted {
+    facts: SheetFacts,
+    bounds: Option<(u32, u32, u32, u32)>,
+    arrays: Vec<Area>,
+    missing: bool,
+}
+
+impl Noted {
+    fn note(&mut self, fact: Fact<'_>, strings: &crate::book::SharedStrings) {
+        match fact {
+            Fact::Other(element) => note_fact(element, &mut self.facts),
+            Fact::Cell(cell) if cell.off_grid => {}
+            Fact::Cell(cell) => {
+                let (row, column) = (cell.row, cell.column);
+                if let Some((FormulaKind::Array, reference)) = cell.formula {
+                    let written = reference.filter(|r| !r.is_empty()).map_or_else(
+                        || crate::address::column_letters(column).unwrap_or_default() + &row.to_string(),
+                        str::to_owned,
+                    );
+                    if let Some(block) = area_of(&written) {
+                        self.arrays.push(block);
+                    }
+                }
+                if cell.kind == Kind::Shared && shared_text(cell.v, strings).is_none() {
+                    self.missing = true;
+                }
+                if cell.formula.is_some() || holds(cell.kind, cell.v, cell.is, strings) {
+                    self.bounds = Some(match self.bounds {
+                        None => (row, column, row, column),
+                        Some((t, l, b, r)) => (t.min(row), l.min(column), b.max(row), r.max(column)),
+                    });
                 }
             }
-            if cell.kind == Kind::Shared && shared_text(cell.v, &strings).is_none() {
-                missing = true;
-            }
-            if cell.formula.is_some() || holds(cell.kind, cell.v, cell.is, &strings) {
-                bounds = Some(match bounds {
-                    None => (row, column, row, column),
-                    Some((t, l, b, r)) => (t.min(row), l.min(column), b.max(row), r.max(column)),
-                });
-            }
         }
-    })?;
-    facts.arrays = arrays;
-    facts.strings_missing = missing;
-    facts.used = bounds.map(|(top, left, bottom, right)| Area {
-        first: Cell { row: top, column: left },
-        last: Cell {
-            row: bottom,
-            column: right,
-        },
-    });
-    Ok(facts)
+    }
+
+    fn facts(self) -> SheetFacts {
+        let mut facts = self.facts;
+        facts.arrays = self.arrays;
+        facts.strings_missing = self.missing;
+        facts.used = self.bounds.map(|(top, left, bottom, right)| Area {
+            first: Cell { row: top, column: left },
+            last: Cell {
+                row: bottom,
+                column: right,
+            },
+        });
+        facts
+    }
 }
 
 impl SheetFacts {

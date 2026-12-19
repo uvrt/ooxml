@@ -79,9 +79,12 @@ pub static SESSION_MEMOS: Account = Account::new("session_memos");
 /// What workbooks' versions keep of their sheets' whole-sheet facts (used range, merged areas,
 /// array blocks, rules, protection: `ooxml_sheets::source::SourceCache`), no cell among them.
 pub static SHEET_FACTS: Account = Account::new("sheet_facts");
+/// What workbooks' versions hold of the sheets they hold as their rows (`ooxml_opc::Pieces`):
+/// the rows' index, and the marks a row not written is read again from (`ooxml_zip::EntryMarks`).
+pub static SHEET_ROWS: Account = Account::new("sheet_rows");
 
 /// Every account, in the order [`held`] reports them.
-pub static ACCOUNTS: [&Account; 8] = [
+pub static ACCOUNTS: [&Account; 9] = [
     &DECK_PICTURES,
     &DECK_BACKDROPS,
     &DECK_PICTURE_PASSES,
@@ -90,6 +93,7 @@ pub static ACCOUNTS: [&Account; 8] = [
     &SESSION_CACHES,
     &SESSION_MEMOS,
     &SHEET_FACTS,
+    &SHEET_ROWS,
 ];
 
 /// The bytes each account holds now, by its name.

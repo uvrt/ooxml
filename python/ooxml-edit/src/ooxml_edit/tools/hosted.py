@@ -88,8 +88,9 @@ def memory_held() -> dict[str, int]:
     ``memory_held``, round 70): a document's pictures decoded for drawing (as read, prepared
     and halved), the drawn backdrops pages share, the pictures' conversions, the fonts pages
     are drawn with, documents' embedded faces kept, and what sessions' documents keep against
-    their budgets (``session_caches``, ``session_memos``), and the facts documents' versions
-    keep of a whole part, no content among them.  The public entry to the core's
+    their budgets (``session_caches``, ``session_memos``), the facts documents' versions
+    keep of a whole part, no content among them, and the index and inflate marks of parts
+    held as pieces of their stored bytes.  The public entry to the core's
     counts (``ooxml_core`` is internal).  Every cache is owned and goes with its owner:
     ownership follows references -- a toolbox holds its hosts until
     :meth:`~.dispatch.Toolbox.close`, each session holds its host until it is shut down
