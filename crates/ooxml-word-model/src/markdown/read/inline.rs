@@ -17,6 +17,7 @@ use crate::ids::{MC, W, WP};
 use crate::markdown::model::{plain_text, Inline, Mark, Marks};
 use crate::markdown::stylemap::Construct;
 use crate::view::{Revision, View};
+use crate::xmlread::Name;
 use ooxml_xml::{Element, Node};
 use std::sync::Arc;
 
@@ -49,8 +50,15 @@ pub(super) struct Walk<'r, S> {
     revision: Vec<Option<String>>,
 }
 
-fn is_w(e: &Element, names: &[&str]) -> bool {
-    e.name().namespace() == Some(W) && names.contains(&e.name().local())
+/// `e`'s name if it is one of the names with ids, in WordprocessingML's transitional
+/// namespace (`W`, as this reader matches).
+fn w_name(e: &Element) -> Option<Name> {
+    Name::of_transitional(e.name())
+}
+
+/// Whether `name` (a child's, [`w_name`]) is one of `names`.
+fn is_w(name: Option<Name>, names: &[Name]) -> bool {
+    name.is_some_and(|n| names.contains(&n))
 }
 
 impl<'r, S: Source> Walk<'r, S> {
@@ -103,19 +111,20 @@ impl<'r, S: Source> Walk<'r, S> {
     fn container(&mut self, node: &Placed) {
         for child in Self::children(node) {
             let e = &child.element;
-            if is_w(e, &["r"]) {
+            let name = w_name(e);
+            if is_w(name, &[Name::WR]) {
                 self.run(&child);
-            } else if is_w(e, &["hyperlink"]) {
+            } else if is_w(name, &[Name::WHyperlink]) {
                 self.hyperlink(&child);
-            } else if is_w(e, &["smartTag", "customXml", "dir", "bdo"]) {
+            } else if is_w(name, &[Name::WSmartTag, Name::WCustomXml, Name::WDir, Name::WBdo]) {
                 self.container(&child);
-            } else if is_w(e, &["fldSimple"]) {
+            } else if is_w(name, &[Name::WFldSimple]) {
                 self.simple_field(&child);
-            } else if is_w(e, &["sdt"]) {
+            } else if is_w(name, &[Name::WSdt]) {
                 self.inline_control(&child);
             } else if let Some(revision) = Revision::of(e) {
                 self.revision_container(&child, revision);
-            } else if is_w(e, &["bookmarkStart"]) {
+            } else if is_w(name, &[Name::WBookmarkStart]) {
                 self.bookmark(e);
             } else if (e.name().is(Some(M), "oMath") || e.name().is(Some(M), "oMathPara")) && self.visible() {
                 let math: String = descendants(e, M, "t").iter().map(|t| leading_text(t)).collect();
@@ -376,12 +385,13 @@ impl<'r, S: Source> Walk<'r, S> {
         let mut out = Vec::new();
         for child in Self::children(run) {
             let e = &child.element;
-            if is_w(e, &["fldChar"]) {
+            let name = w_name(e);
+            if is_w(name, &[Name::WFldChar]) {
                 self.field_char(e, &mut out);
                 continue;
             }
-            if is_w(e, &["instrText", "delInstrText"]) {
-                let take = is_w(e, &["instrText"]) || self.reader.view.shows_deleted_text();
+            if is_w(name, &[Name::WInstrText, Name::WDelInstrText]) {
+                let take = is_w(name, &[Name::WInstrText]) || self.reader.view.shows_deleted_text();
                 if let Some(top) = self.fields.last_mut().filter(|f| !f.0 && take) {
                     top.2 = format!("{}{}", top.2, leading_text(e)).trim().to_owned();
                     if let Some(last) = self.record.detail.fields.last_mut() {
@@ -390,25 +400,25 @@ impl<'r, S: Source> Walk<'r, S> {
                 }
                 continue;
             }
-            if is_w(e, &["commentReference"]) {
+            if is_w(name, &[Name::WCommentReference]) {
                 if self.visible() {
                     out.push(Piece::Comment(e.attribute(Some(W), "id").unwrap_or("").to_owned()));
                 }
                 continue;
             }
-            const SKIPPED: [&str; 10] = [
-                "rPr",
-                "footnoteRef",
-                "endnoteRef",
-                "annotationRef",
-                "separator",
-                "continuationSeparator",
-                "lastRenderedPageBreak",
-                "commentReference",
-                "instrText",
-                "delInstrText",
+            const SKIPPED: [Name; 10] = [
+                Name::WRPr,
+                Name::WFootnoteRef,
+                Name::WEndnoteRef,
+                Name::WAnnotationRef,
+                Name::WSeparator,
+                Name::WContinuationSeparator,
+                Name::WLastRenderedPageBreak,
+                Name::WCommentReference,
+                Name::WInstrText,
+                Name::WDelInstrText,
             ];
-            if is_w(e, &SKIPPED) || !self.visible() {
+            if is_w(name, &SKIPPED) || !self.visible() {
                 continue;
             }
             self.piece(child, &mut out);
@@ -525,7 +535,7 @@ impl<'r, S: Source> Walk<'r, S> {
             e.name().is(Some(WP), "inline") || e.name().is(Some(WP), "anchor")
         });
         if frames.is_empty() {
-            if is_w(&node.element, &["object"]) {
+            if is_w(w_name(&node.element), &[Name::WObject]) {
                 let part = self.record.part.clone();
                 if let Some((prog_id, target)) = self.reader.source.embedded_object(&part, &node.element) {
                     self.record.inline.push(Inline::Text {

@@ -8,7 +8,8 @@
 use super::{index, DrawingRecord, MemberRecord};
 use crate::docx::drawings::{drawing_kind, group_members, member_kind};
 use crate::docx::graphics::Graphic;
-use crate::ids::{W, WP};
+use crate::ids::WP;
+use crate::xmlread::Name;
 use ooxml_xml::{Element, Node};
 
 const WPG: &str = "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup";
@@ -27,7 +28,7 @@ fn collect(node: &Element, path: &mut Vec<u32>, out: &mut Vec<Box<[u32]>>) {
     for (k, child) in node.children().iter().enumerate() {
         let Node::Element(e) = child else { continue };
         path.push(index(k));
-        if e.name().is(Some(W), "hyperlink") {
+        if Name::WHyperlink.names_transitional(e.name()) {
             out.push(path.clone().into_boxed_slice());
         }
         collect(e, path, out);

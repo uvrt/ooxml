@@ -93,7 +93,7 @@ impl<'a> Document<'a> {
 
     /// `element` as this view, if it is `w:document`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WDocument.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -108,7 +108,7 @@ impl<'a> Document<'a> {
 
     /// The first `w:body` child.
     pub fn body(self) -> Option<Body<'a>> {
-        xmlread::child_in(self.0, NS_W, "body").map(Body::new)
+        xmlread::child_named(self.0, Name::WBody).map(Body::new)
     }
 }
 
@@ -122,7 +122,7 @@ impl<'a> Body<'a> {
 
     /// `element` as this view, if it is `w:body`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WBody.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -137,7 +137,7 @@ impl<'a> Body<'a> {
 
     /// The first `w:sectPr` child.
     pub fn section(self) -> Option<SectPr<'a>> {
-        xmlread::child_in(self.0, NS_W, "sectPr").map(SectPr::new)
+        xmlread::child_named(self.0, Name::WSectPr).map(SectPr::new)
     }
 }
 
@@ -151,7 +151,7 @@ impl<'a> P<'a> {
 
     /// `element` as this view, if it is `w:p`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WP.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -166,7 +166,7 @@ impl<'a> P<'a> {
 
     /// The first `w:pPr` child.
     pub fn properties(self) -> Option<PPr<'a>> {
-        xmlread::child_in(self.0, NS_W, "pPr").map(PPr::new)
+        xmlread::child_named(self.0, Name::WPPr).map(PPr::new)
     }
 
     /// `@w14:paraId`.
@@ -185,7 +185,7 @@ impl<'a> PPr<'a> {
 
     /// `element` as this view, if it is `w:pPr`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WPPr.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -200,62 +200,62 @@ impl<'a> PPr<'a> {
 
     /// The first `w:pStyle` child.
     pub fn style(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "pStyle").map(Val::new)
+        xmlread::child_named(self.0, Name::WPStyle).map(Val::new)
     }
 
     /// The first `w:numPr` child.
     pub fn numbering(self) -> Option<NumPr<'a>> {
-        xmlread::child_in(self.0, NS_W, "numPr").map(NumPr::new)
+        xmlread::child_named(self.0, Name::WNumPr).map(NumPr::new)
     }
 
     /// The first `w:rPr` child.
     pub fn mark(self) -> Option<RPr<'a>> {
-        xmlread::child_in(self.0, NS_W, "rPr").map(RPr::new)
+        xmlread::child_named(self.0, Name::WRPr).map(RPr::new)
     }
 
     /// The first `w:sectPr` child.
     pub fn section(self) -> Option<SectPr<'a>> {
-        xmlread::child_in(self.0, NS_W, "sectPr").map(SectPr::new)
+        xmlread::child_named(self.0, Name::WSectPr).map(SectPr::new)
     }
 
     /// The first `w:jc` child.
     pub fn alignment(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "jc").map(Val::new)
+        xmlread::child_named(self.0, Name::WJc).map(Val::new)
     }
 
     /// The first `w:ind` child.
     pub fn indent(self) -> Option<Ind<'a>> {
-        xmlread::child_in(self.0, NS_W, "ind").map(Ind::new)
+        xmlread::child_named(self.0, Name::WInd).map(Ind::new)
     }
 
     /// The first `w:spacing` child.
     pub fn spacing(self) -> Option<Spacing<'a>> {
-        xmlread::child_in(self.0, NS_W, "spacing").map(Spacing::new)
+        xmlread::child_named(self.0, Name::WSpacing).map(Spacing::new)
     }
 
     /// The first `w:tabs` child.
     pub fn tabs(self) -> Option<Tabs<'a>> {
-        xmlread::child_in(self.0, NS_W, "tabs").map(Tabs::new)
+        xmlread::child_named(self.0, Name::WTabs).map(Tabs::new)
     }
 
     /// The first `w:keepNext` child.
     pub fn keep_next(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "keepNext").map(Val::new)
+        xmlread::child_named(self.0, Name::WKeepNext).map(Val::new)
     }
 
     /// The first `w:keepLines` child.
     pub fn keep_lines(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "keepLines").map(Val::new)
+        xmlread::child_named(self.0, Name::WKeepLines).map(Val::new)
     }
 
     /// The first `w:pageBreakBefore` child.
     pub fn page_break_before(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "pageBreakBefore").map(Val::new)
+        xmlread::child_named(self.0, Name::WPageBreakBefore).map(Val::new)
     }
 
     /// The first `w:widowControl` child.
     pub fn widow_control(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "widowControl").map(Val::new)
+        xmlread::child_named(self.0, Name::WWidowControl).map(Val::new)
     }
 }
 
@@ -269,7 +269,7 @@ impl<'a> NumPr<'a> {
 
     /// `element` as this view, if it is `w:numPr`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WNumPr.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -284,12 +284,12 @@ impl<'a> NumPr<'a> {
 
     /// The first `w:numId` child.
     pub fn num_id(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "numId").map(Val::new)
+        xmlread::child_named(self.0, Name::WNumId).map(Val::new)
     }
 
     /// The first `w:ilvl` child.
     pub fn ilvl(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "ilvl").map(Val::new)
+        xmlread::child_named(self.0, Name::WIlvl).map(Val::new)
     }
 }
 
@@ -303,7 +303,7 @@ impl<'a> Ind<'a> {
 
     /// `element` as this view, if it is `w:ind`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WInd.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -357,7 +357,7 @@ impl<'a> Spacing<'a> {
 
     /// `element` as this view, if it is `w:spacing`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WSpacing.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -421,7 +421,7 @@ impl<'a> Tabs<'a> {
 
     /// `element` as this view, if it is `w:tabs`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WTabs.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -436,7 +436,7 @@ impl<'a> Tabs<'a> {
 
     /// Every `w:tab` child, in order.
     pub fn stops(self) -> impl Iterator<Item = Tab<'a>> {
-        xmlread::children_in(self.0, NS_W, "tab").map(Tab::new)
+        xmlread::children_named(self.0, Name::WTab).map(Tab::new)
     }
 }
 
@@ -450,7 +450,7 @@ impl<'a> Tab<'a> {
 
     /// `element` as this view, if it is `w:tab`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WTab.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -489,7 +489,7 @@ impl<'a> RPr<'a> {
 
     /// `element` as this view, if it is `w:rPr`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WRPr.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -504,62 +504,62 @@ impl<'a> RPr<'a> {
 
     /// The first `w:rStyle` child.
     pub fn style(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "rStyle").map(Val::new)
+        xmlread::child_named(self.0, Name::WRStyle).map(Val::new)
     }
 
     /// The first `w:rFonts` child.
     pub fn fonts(self) -> Option<RFonts<'a>> {
-        xmlread::child_in(self.0, NS_W, "rFonts").map(RFonts::new)
+        xmlread::child_named(self.0, Name::WRFonts).map(RFonts::new)
     }
 
     /// The first `w:del` child.
     pub fn deleted(self) -> Option<Any<'a>> {
-        xmlread::child_in(self.0, NS_W, "del").map(Any::new)
+        xmlread::child_named(self.0, Name::WDel).map(Any::new)
     }
 
     /// The first `w:moveFrom` child.
     pub fn moved_from(self) -> Option<Any<'a>> {
-        xmlread::child_in(self.0, NS_W, "moveFrom").map(Any::new)
+        xmlread::child_named(self.0, Name::WMoveFrom).map(Any::new)
     }
 
     /// The first `w:b` child.
     pub fn bold(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "b").map(Val::new)
+        xmlread::child_named(self.0, Name::WB).map(Val::new)
     }
 
     /// The first `w:i` child.
     pub fn italic(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "i").map(Val::new)
+        xmlread::child_named(self.0, Name::WI).map(Val::new)
     }
 
     /// The first `w:strike` child.
     pub fn strike(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "strike").map(Val::new)
+        xmlread::child_named(self.0, Name::WStrike).map(Val::new)
     }
 
     /// The first `w:color` child.
     pub fn color(self) -> Option<Colour<'a>> {
-        xmlread::child_in(self.0, NS_W, "color").map(Colour::new)
+        xmlread::child_named(self.0, Name::WColor).map(Colour::new)
     }
 
     /// The first `w:sz` child.
     pub fn size(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "sz").map(Val::new)
+        xmlread::child_named(self.0, Name::WSz).map(Val::new)
     }
 
     /// The first `w:u` child.
     pub fn underline(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "u").map(Val::new)
+        xmlread::child_named(self.0, Name::WU).map(Val::new)
     }
 
     /// The first `w:spacing` child.
     pub fn spacing(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "spacing").map(Val::new)
+        xmlread::child_named(self.0, Name::WSpacing).map(Val::new)
     }
 
     /// The first `w:vertAlign` child.
     pub fn vertical_align(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "vertAlign").map(Val::new)
+        xmlread::child_named(self.0, Name::WVertAlign).map(Val::new)
     }
 }
 
@@ -573,7 +573,7 @@ impl<'a> RFonts<'a> {
 
     /// `element` as this view, if it is `w:rFonts`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WRFonts.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -709,7 +709,7 @@ impl<'a> Shading<'a> {
 
     /// `element` as this view, if it is `w:shd`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WShd.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -825,7 +825,7 @@ impl<'a> R<'a> {
 
     /// `element` as this view, if it is `w:r`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WR.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -840,7 +840,7 @@ impl<'a> R<'a> {
 
     /// The first `w:rPr` child.
     pub fn properties(self) -> Option<RPr<'a>> {
-        xmlread::child_in(self.0, NS_W, "rPr").map(RPr::new)
+        xmlread::child_named(self.0, Name::WRPr).map(RPr::new)
     }
 }
 
@@ -854,7 +854,7 @@ impl<'a> FldChar<'a> {
 
     /// `element` as this view, if it is `w:fldChar`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WFldChar.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -883,7 +883,7 @@ impl<'a> FldSimple<'a> {
 
     /// `element` as this view, if it is `w:fldSimple`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WFldSimple.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -985,7 +985,7 @@ impl<'a> Sdt<'a> {
 
     /// `element` as this view, if it is `w:sdt`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WSdt.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -1000,7 +1000,7 @@ impl<'a> Sdt<'a> {
 
     /// The first `w:sdtContent` child.
     pub fn content(self) -> Option<Any<'a>> {
-        xmlread::child_in(self.0, NS_W, "sdtContent").map(Any::new)
+        xmlread::child_named(self.0, Name::WSdtContent).map(Any::new)
     }
 }
 
@@ -1014,7 +1014,7 @@ impl<'a> Tbl<'a> {
 
     /// `element` as this view, if it is `w:tbl`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WTbl.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -1029,12 +1029,12 @@ impl<'a> Tbl<'a> {
 
     /// The first `w:tblPr` child.
     pub fn properties(self) -> Option<TblPr<'a>> {
-        xmlread::child_in(self.0, NS_W, "tblPr").map(TblPr::new)
+        xmlread::child_named(self.0, Name::WTblPr).map(TblPr::new)
     }
 
     /// The first `w:tblGrid` child.
     pub fn grid(self) -> Option<TblGrid<'a>> {
-        xmlread::child_in(self.0, NS_W, "tblGrid").map(TblGrid::new)
+        xmlread::child_named(self.0, Name::WTblGrid).map(TblGrid::new)
     }
 }
 
@@ -1048,7 +1048,7 @@ impl<'a> TblPr<'a> {
 
     /// `element` as this view, if it is `w:tblPr`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WTblPr.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -1063,12 +1063,12 @@ impl<'a> TblPr<'a> {
 
     /// The first `w:tblStyle` child.
     pub fn style(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "tblStyle").map(Val::new)
+        xmlread::child_named(self.0, Name::WTblStyle).map(Val::new)
     }
 
     /// The first `w:tblLook` child.
     pub fn look(self) -> Option<TblLook<'a>> {
-        xmlread::child_in(self.0, NS_W, "tblLook").map(TblLook::new)
+        xmlread::child_named(self.0, Name::WTblLook).map(TblLook::new)
     }
 }
 
@@ -1082,7 +1082,7 @@ impl<'a> TblLook<'a> {
 
     /// `element` as this view, if it is `w:tblLook`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WTblLook.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -1111,7 +1111,7 @@ impl<'a> TblGrid<'a> {
 
     /// `element` as this view, if it is `w:tblGrid`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WTblGrid.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -1126,7 +1126,7 @@ impl<'a> TblGrid<'a> {
 
     /// Every `w:gridCol` child, in order.
     pub fn columns(self) -> impl Iterator<Item = GridCol<'a>> {
-        xmlread::children_in(self.0, NS_W, "gridCol").map(GridCol::new)
+        xmlread::children_named(self.0, Name::WGridCol).map(GridCol::new)
     }
 }
 
@@ -1140,7 +1140,7 @@ impl<'a> GridCol<'a> {
 
     /// `element` as this view, if it is `w:gridCol`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WGridCol.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -1169,7 +1169,7 @@ impl<'a> Tr<'a> {
 
     /// `element` as this view, if it is `w:tr`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WTr.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -1184,7 +1184,7 @@ impl<'a> Tr<'a> {
 
     /// The first `w:trPr` child.
     pub fn properties(self) -> Option<TrPr<'a>> {
-        xmlread::child_in(self.0, NS_W, "trPr").map(TrPr::new)
+        xmlread::child_named(self.0, Name::WTrPr).map(TrPr::new)
     }
 }
 
@@ -1198,7 +1198,7 @@ impl<'a> TrPr<'a> {
 
     /// `element` as this view, if it is `w:trPr`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WTrPr.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -1213,22 +1213,22 @@ impl<'a> TrPr<'a> {
 
     /// The first `w:del` child.
     pub fn deleted(self) -> Option<Any<'a>> {
-        xmlread::child_in(self.0, NS_W, "del").map(Any::new)
+        xmlread::child_named(self.0, Name::WDel).map(Any::new)
     }
 
     /// The first `w:tblHeader` child.
     pub fn header(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "tblHeader").map(Val::new)
+        xmlread::child_named(self.0, Name::WTblHeader).map(Val::new)
     }
 
     /// The first `w:gridBefore` child.
     pub fn grid_before(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "gridBefore").map(Val::new)
+        xmlread::child_named(self.0, Name::WGridBefore).map(Val::new)
     }
 
     /// The first `w:gridAfter` child.
     pub fn grid_after(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "gridAfter").map(Val::new)
+        xmlread::child_named(self.0, Name::WGridAfter).map(Val::new)
     }
 }
 
@@ -1242,7 +1242,7 @@ impl<'a> Tc<'a> {
 
     /// `element` as this view, if it is `w:tc`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WTc.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -1257,7 +1257,7 @@ impl<'a> Tc<'a> {
 
     /// The first `w:tcPr` child.
     pub fn properties(self) -> Option<TcPr<'a>> {
-        xmlread::child_in(self.0, NS_W, "tcPr").map(TcPr::new)
+        xmlread::child_named(self.0, Name::WTcPr).map(TcPr::new)
     }
 }
 
@@ -1271,7 +1271,7 @@ impl<'a> TcPr<'a> {
 
     /// `element` as this view, if it is `w:tcPr`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WTcPr.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -1286,17 +1286,17 @@ impl<'a> TcPr<'a> {
 
     /// The first `w:cellDel` child.
     pub fn deleted(self) -> Option<Any<'a>> {
-        xmlread::child_in(self.0, NS_W, "cellDel").map(Any::new)
+        xmlread::child_named(self.0, Name::WCellDel).map(Any::new)
     }
 
     /// The first `w:cellMerge` child.
     pub fn merge(self) -> Option<CellMerge<'a>> {
-        xmlread::child_in(self.0, NS_W, "cellMerge").map(CellMerge::new)
+        xmlread::child_named(self.0, Name::WCellMerge).map(CellMerge::new)
     }
 
     /// The first `w:gridSpan` child.
     pub fn span(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "gridSpan").map(Val::new)
+        xmlread::child_named(self.0, Name::WGridSpan).map(Val::new)
     }
 }
 
@@ -1310,7 +1310,7 @@ impl<'a> CellMerge<'a> {
 
     /// `element` as this view, if it is `w:cellMerge`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WCellMerge.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -1339,7 +1339,7 @@ impl<'a> SectPr<'a> {
 
     /// `element` as this view, if it is `w:sectPr`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WSectPr.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -1354,62 +1354,62 @@ impl<'a> SectPr<'a> {
 
     /// The first `w:pgSz` child.
     pub fn page_size(self) -> Option<PgSz<'a>> {
-        xmlread::child_in(self.0, NS_W, "pgSz").map(PgSz::new)
+        xmlread::child_named(self.0, Name::WPgSz).map(PgSz::new)
     }
 
     /// The first `w:pgMar` child.
     pub fn margins(self) -> Option<PgMar<'a>> {
-        xmlread::child_in(self.0, NS_W, "pgMar").map(PgMar::new)
+        xmlread::child_named(self.0, Name::WPgMar).map(PgMar::new)
     }
 
     /// The first `w:type` child.
     pub fn kind(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "type").map(Val::new)
+        xmlread::child_named(self.0, Name::WType).map(Val::new)
     }
 
     /// The first `w:cols` child.
     pub fn columns(self) -> Option<Cols<'a>> {
-        xmlread::child_in(self.0, NS_W, "cols").map(Cols::new)
+        xmlread::child_named(self.0, Name::WCols).map(Cols::new)
     }
 
     /// Every `w:headerReference` child, in order.
     pub fn headers(self) -> impl Iterator<Item = StoryReference<'a>> {
-        xmlread::children_in(self.0, NS_W, "headerReference").map(StoryReference::new)
+        xmlread::children_named(self.0, Name::WHeaderReference).map(StoryReference::new)
     }
 
     /// Every `w:footerReference` child, in order.
     pub fn footers(self) -> impl Iterator<Item = StoryReference<'a>> {
-        xmlread::children_in(self.0, NS_W, "footerReference").map(StoryReference::new)
+        xmlread::children_named(self.0, Name::WFooterReference).map(StoryReference::new)
     }
 
     /// The first `w:titlePg` child.
     pub fn title_page(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "titlePg").map(Val::new)
+        xmlread::child_named(self.0, Name::WTitlePg).map(Val::new)
     }
 
     /// The first `w:pgNumType` child.
     pub fn page_numbers(self) -> Option<PgNumType<'a>> {
-        xmlread::child_in(self.0, NS_W, "pgNumType").map(PgNumType::new)
+        xmlread::child_named(self.0, Name::WPgNumType).map(PgNumType::new)
     }
 
     /// The first `w:vAlign` child.
     pub fn vertical_alignment(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "vAlign").map(Val::new)
+        xmlread::child_named(self.0, Name::WVAlign).map(Val::new)
     }
 
     /// The first `w:endnotePr` child.
     pub fn endnotes(self) -> Option<NotePr<'a>> {
-        xmlread::child_in(self.0, NS_W, "endnotePr").map(NotePr::new)
+        xmlread::child_named(self.0, Name::WEndnotePr).map(NotePr::new)
     }
 
     /// The first `w:footnotePr` child.
     pub fn footnotes(self) -> Option<NotePr<'a>> {
-        xmlread::child_in(self.0, NS_W, "footnotePr").map(NotePr::new)
+        xmlread::child_named(self.0, Name::WFootnotePr).map(NotePr::new)
     }
 
     /// The first `w:lnNumType` child.
     pub fn line_numbers(self) -> Option<LnNumType<'a>> {
-        xmlread::child_in(self.0, NS_W, "lnNumType").map(LnNumType::new)
+        xmlread::child_named(self.0, Name::WLnNumType).map(LnNumType::new)
     }
 }
 
@@ -1423,7 +1423,7 @@ impl<'a> PgSz<'a> {
 
     /// `element` as this view, if it is `w:pgSz`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WPgSz.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -1462,7 +1462,7 @@ impl<'a> PgMar<'a> {
 
     /// `element` as this view, if it is `w:pgMar`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WPgMar.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -1521,7 +1521,7 @@ impl<'a> Cols<'a> {
 
     /// `element` as this view, if it is `w:cols`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WCols.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -1561,7 +1561,7 @@ impl<'a> Cols<'a> {
 
     /// Every `w:col` child, in order.
     pub fn columns(self) -> impl Iterator<Item = Col<'a>> {
-        xmlread::children_in(self.0, NS_W, "col").map(Col::new)
+        xmlread::children_named(self.0, Name::WCol).map(Col::new)
     }
 }
 
@@ -1575,7 +1575,7 @@ impl<'a> Col<'a> {
 
     /// `element` as this view, if it is `w:col`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WCol.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -1635,7 +1635,7 @@ impl<'a> PgNumType<'a> {
 
     /// `element` as this view, if it is `w:pgNumType`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WPgNumType.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -1676,22 +1676,22 @@ impl<'a> NotePr<'a> {
 
     /// The first `w:numFmt` child.
     pub fn format(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "numFmt").map(Val::new)
+        xmlread::child_named(self.0, Name::WNumFmt).map(Val::new)
     }
 
     /// The first `w:numStart` child.
     pub fn start(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "numStart").map(Val::new)
+        xmlread::child_named(self.0, Name::WNumStart).map(Val::new)
     }
 
     /// The first `w:numRestart` child.
     pub fn restart(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "numRestart").map(Val::new)
+        xmlread::child_named(self.0, Name::WNumRestart).map(Val::new)
     }
 
     /// The first `w:pos` child.
     pub fn position(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "pos").map(Val::new)
+        xmlread::child_named(self.0, Name::WPos).map(Val::new)
     }
 }
 
@@ -1705,7 +1705,7 @@ impl<'a> LnNumType<'a> {
 
     /// `element` as this view, if it is `w:lnNumType`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WLnNumType.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -1749,7 +1749,7 @@ impl<'a> Styles<'a> {
 
     /// `element` as this view, if it is `w:styles`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WStyles.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -1764,12 +1764,12 @@ impl<'a> Styles<'a> {
 
     /// The first `w:docDefaults` child.
     pub fn defaults(self) -> Option<DocDefaults<'a>> {
-        xmlread::child_in(self.0, NS_W, "docDefaults").map(DocDefaults::new)
+        xmlread::child_named(self.0, Name::WDocDefaults).map(DocDefaults::new)
     }
 
     /// Every `w:style` child, in order.
     pub fn styles(self) -> impl Iterator<Item = Style<'a>> {
-        xmlread::children_in(self.0, NS_W, "style").map(Style::new)
+        xmlread::children_named(self.0, Name::WStyle).map(Style::new)
     }
 }
 
@@ -1783,7 +1783,7 @@ impl<'a> DocDefaults<'a> {
 
     /// `element` as this view, if it is `w:docDefaults`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WDocDefaults.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -1798,12 +1798,12 @@ impl<'a> DocDefaults<'a> {
 
     /// The first `w:rPrDefault` child.
     pub fn run(self) -> Option<RPrDefault<'a>> {
-        xmlread::child_in(self.0, NS_W, "rPrDefault").map(RPrDefault::new)
+        xmlread::child_named(self.0, Name::WRPrDefault).map(RPrDefault::new)
     }
 
     /// The first `w:pPrDefault` child.
     pub fn paragraph(self) -> Option<PPrDefault<'a>> {
-        xmlread::child_in(self.0, NS_W, "pPrDefault").map(PPrDefault::new)
+        xmlread::child_named(self.0, Name::WPPrDefault).map(PPrDefault::new)
     }
 }
 
@@ -1817,7 +1817,7 @@ impl<'a> RPrDefault<'a> {
 
     /// `element` as this view, if it is `w:rPrDefault`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WRPrDefault.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -1832,7 +1832,7 @@ impl<'a> RPrDefault<'a> {
 
     /// The first `w:rPr` child.
     pub fn properties(self) -> Option<RPr<'a>> {
-        xmlread::child_in(self.0, NS_W, "rPr").map(RPr::new)
+        xmlread::child_named(self.0, Name::WRPr).map(RPr::new)
     }
 }
 
@@ -1846,7 +1846,7 @@ impl<'a> PPrDefault<'a> {
 
     /// `element` as this view, if it is `w:pPrDefault`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WPPrDefault.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -1861,7 +1861,7 @@ impl<'a> PPrDefault<'a> {
 
     /// The first `w:pPr` child.
     pub fn properties(self) -> Option<PPr<'a>> {
-        xmlread::child_in(self.0, NS_W, "pPr").map(PPr::new)
+        xmlread::child_named(self.0, Name::WPPr).map(PPr::new)
     }
 }
 
@@ -1875,7 +1875,7 @@ impl<'a> Style<'a> {
 
     /// `element` as this view, if it is `w:style`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WStyle.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -1905,52 +1905,52 @@ impl<'a> Style<'a> {
 
     /// The first `w:name` child.
     pub fn name(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "name").map(Val::new)
+        xmlread::child_named(self.0, Name::WName).map(Val::new)
     }
 
     /// The first `w:basedOn` child.
     pub fn based_on(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "basedOn").map(Val::new)
+        xmlread::child_named(self.0, Name::WBasedOn).map(Val::new)
     }
 
     /// The first `w:next` child.
     pub fn next(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "next").map(Val::new)
+        xmlread::child_named(self.0, Name::WNext).map(Val::new)
     }
 
     /// The first `w:link` child.
     pub fn link(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "link").map(Val::new)
+        xmlread::child_named(self.0, Name::WLink).map(Val::new)
     }
 
     /// The first `w:pPr` child.
     pub fn paragraph(self) -> Option<PPr<'a>> {
-        xmlread::child_in(self.0, NS_W, "pPr").map(PPr::new)
+        xmlread::child_named(self.0, Name::WPPr).map(PPr::new)
     }
 
     /// The first `w:rPr` child.
     pub fn run(self) -> Option<RPr<'a>> {
-        xmlread::child_in(self.0, NS_W, "rPr").map(RPr::new)
+        xmlread::child_named(self.0, Name::WRPr).map(RPr::new)
     }
 
     /// Every `w:tblStylePr` child, in order.
     pub fn conditional(self) -> impl Iterator<Item = TblStylePr<'a>> {
-        xmlread::children_in(self.0, NS_W, "tblStylePr").map(TblStylePr::new)
+        xmlread::children_named(self.0, Name::WTblStylePr).map(TblStylePr::new)
     }
 
     /// The first `w:tblPr` child.
     pub fn table(self) -> Option<TblPr<'a>> {
-        xmlread::child_in(self.0, NS_W, "tblPr").map(TblPr::new)
+        xmlread::child_named(self.0, Name::WTblPr).map(TblPr::new)
     }
 
     /// The first `w:trPr` child.
     pub fn row(self) -> Option<TrPr<'a>> {
-        xmlread::child_in(self.0, NS_W, "trPr").map(TrPr::new)
+        xmlread::child_named(self.0, Name::WTrPr).map(TrPr::new)
     }
 
     /// The first `w:tcPr` child.
     pub fn cell(self) -> Option<TcPr<'a>> {
-        xmlread::child_in(self.0, NS_W, "tcPr").map(TcPr::new)
+        xmlread::child_named(self.0, Name::WTcPr).map(TcPr::new)
     }
 }
 
@@ -1964,7 +1964,7 @@ impl<'a> TblStylePr<'a> {
 
     /// `element` as this view, if it is `w:tblStylePr`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WTblStylePr.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -1984,27 +1984,27 @@ impl<'a> TblStylePr<'a> {
 
     /// The first `w:pPr` child.
     pub fn paragraph(self) -> Option<PPr<'a>> {
-        xmlread::child_in(self.0, NS_W, "pPr").map(PPr::new)
+        xmlread::child_named(self.0, Name::WPPr).map(PPr::new)
     }
 
     /// The first `w:rPr` child.
     pub fn run(self) -> Option<RPr<'a>> {
-        xmlread::child_in(self.0, NS_W, "rPr").map(RPr::new)
+        xmlread::child_named(self.0, Name::WRPr).map(RPr::new)
     }
 
     /// The first `w:tblPr` child.
     pub fn table(self) -> Option<TblPr<'a>> {
-        xmlread::child_in(self.0, NS_W, "tblPr").map(TblPr::new)
+        xmlread::child_named(self.0, Name::WTblPr).map(TblPr::new)
     }
 
     /// The first `w:trPr` child.
     pub fn row(self) -> Option<TrPr<'a>> {
-        xmlread::child_in(self.0, NS_W, "trPr").map(TrPr::new)
+        xmlread::child_named(self.0, Name::WTrPr).map(TrPr::new)
     }
 
     /// The first `w:tcPr` child.
     pub fn cell(self) -> Option<TcPr<'a>> {
-        xmlread::child_in(self.0, NS_W, "tcPr").map(TcPr::new)
+        xmlread::child_named(self.0, Name::WTcPr).map(TcPr::new)
     }
 }
 
@@ -2018,7 +2018,7 @@ impl<'a> Numbering<'a> {
 
     /// `element` as this view, if it is `w:numbering`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WNumbering.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -2033,17 +2033,17 @@ impl<'a> Numbering<'a> {
 
     /// Every `w:abstractNum` child, in order.
     pub fn definitions(self) -> impl Iterator<Item = AbstractNum<'a>> {
-        xmlread::children_in(self.0, NS_W, "abstractNum").map(AbstractNum::new)
+        xmlread::children_named(self.0, Name::WAbstractNum).map(AbstractNum::new)
     }
 
     /// Every `w:num` child, in order.
     pub fn instances(self) -> impl Iterator<Item = Num<'a>> {
-        xmlread::children_in(self.0, NS_W, "num").map(Num::new)
+        xmlread::children_named(self.0, Name::WNum).map(Num::new)
     }
 
     /// Every `w:numPicBullet` child, in order.
     pub fn picture_bullets(self) -> impl Iterator<Item = NumPicBullet<'a>> {
-        xmlread::children_in(self.0, NS_W, "numPicBullet").map(NumPicBullet::new)
+        xmlread::children_named(self.0, Name::WNumPicBullet).map(NumPicBullet::new)
     }
 }
 
@@ -2057,7 +2057,7 @@ impl<'a> AbstractNum<'a> {
 
     /// `element` as this view, if it is `w:abstractNum`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WAbstractNum.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -2077,22 +2077,22 @@ impl<'a> AbstractNum<'a> {
 
     /// The first `w:nsid` child.
     pub fn nsid(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "nsid").map(Val::new)
+        xmlread::child_named(self.0, Name::WNsid).map(Val::new)
     }
 
     /// The first `w:multiLevelType` child.
     pub fn multi_level_type(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "multiLevelType").map(Val::new)
+        xmlread::child_named(self.0, Name::WMultiLevelType).map(Val::new)
     }
 
     /// Every `w:lvl` child, in order.
     pub fn levels(self) -> impl Iterator<Item = Lvl<'a>> {
-        xmlread::children_in(self.0, NS_W, "lvl").map(Lvl::new)
+        xmlread::children_named(self.0, Name::WLvl).map(Lvl::new)
     }
 
     /// The first `w:numStyleLink` child.
     pub fn style_link(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "numStyleLink").map(Val::new)
+        xmlread::child_named(self.0, Name::WNumStyleLink).map(Val::new)
     }
 }
 
@@ -2106,7 +2106,7 @@ impl<'a> Lvl<'a> {
 
     /// `element` as this view, if it is `w:lvl`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WLvl.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -2126,57 +2126,57 @@ impl<'a> Lvl<'a> {
 
     /// The first `w:numFmt` child.
     pub fn format(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "numFmt").map(Val::new)
+        xmlread::child_named(self.0, Name::WNumFmt).map(Val::new)
     }
 
     /// The first `w:lvlText` child.
     pub fn text(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "lvlText").map(Val::new)
+        xmlread::child_named(self.0, Name::WLvlText).map(Val::new)
     }
 
     /// The first `w:pPr` child.
     pub fn paragraph(self) -> Option<PPr<'a>> {
-        xmlread::child_in(self.0, NS_W, "pPr").map(PPr::new)
+        xmlread::child_named(self.0, Name::WPPr).map(PPr::new)
     }
 
     /// The first `w:rPr` child.
     pub fn run(self) -> Option<RPr<'a>> {
-        xmlread::child_in(self.0, NS_W, "rPr").map(RPr::new)
+        xmlread::child_named(self.0, Name::WRPr).map(RPr::new)
     }
 
     /// The first `w:suff` child.
     pub fn suffix(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "suff").map(Val::new)
+        xmlread::child_named(self.0, Name::WSuff).map(Val::new)
     }
 
     /// The first `w:start` child.
     pub fn start(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "start").map(Val::new)
+        xmlread::child_named(self.0, Name::WStart).map(Val::new)
     }
 
     /// The first `w:lvlPicBulletId` child.
     pub fn picture_bullet(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "lvlPicBulletId").map(Val::new)
+        xmlread::child_named(self.0, Name::WLvlPicBulletId).map(Val::new)
     }
 
     /// The first `w:lvlJc` child.
     pub fn alignment(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "lvlJc").map(Val::new)
+        xmlread::child_named(self.0, Name::WLvlJc).map(Val::new)
     }
 
     /// The first `w:lvlRestart` child.
     pub fn restart(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "lvlRestart").map(Val::new)
+        xmlread::child_named(self.0, Name::WLvlRestart).map(Val::new)
     }
 
     /// The first `w:isLgl` child.
     pub fn legal(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "isLgl").map(Val::new)
+        xmlread::child_named(self.0, Name::WIsLgl).map(Val::new)
     }
 
     /// The first `w:pStyle` child.
     pub fn style(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "pStyle").map(Val::new)
+        xmlread::child_named(self.0, Name::WPStyle).map(Val::new)
     }
 }
 
@@ -2190,7 +2190,7 @@ impl<'a> Num<'a> {
 
     /// `element` as this view, if it is `w:num`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WNum.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -2210,12 +2210,12 @@ impl<'a> Num<'a> {
 
     /// The first `w:abstractNumId` child.
     pub fn definition(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "abstractNumId").map(Val::new)
+        xmlread::child_named(self.0, Name::WAbstractNumId).map(Val::new)
     }
 
     /// Every `w:lvlOverride` child, in order.
     pub fn overrides(self) -> impl Iterator<Item = LvlOverride<'a>> {
-        xmlread::children_in(self.0, NS_W, "lvlOverride").map(LvlOverride::new)
+        xmlread::children_named(self.0, Name::WLvlOverride).map(LvlOverride::new)
     }
 }
 
@@ -2229,7 +2229,7 @@ impl<'a> LvlOverride<'a> {
 
     /// `element` as this view, if it is `w:lvlOverride`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WLvlOverride.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -2249,12 +2249,12 @@ impl<'a> LvlOverride<'a> {
 
     /// The first `w:lvl` child.
     pub fn level(self) -> Option<Lvl<'a>> {
-        xmlread::child_in(self.0, NS_W, "lvl").map(Lvl::new)
+        xmlread::child_named(self.0, Name::WLvl).map(Lvl::new)
     }
 
     /// The first `w:startOverride` child.
     pub fn start(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "startOverride").map(Val::new)
+        xmlread::child_named(self.0, Name::WStartOverride).map(Val::new)
     }
 }
 
@@ -2268,7 +2268,7 @@ impl<'a> NumPicBullet<'a> {
 
     /// `element` as this view, if it is `w:numPicBullet`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WNumPicBullet.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -2297,7 +2297,7 @@ impl<'a> Settings<'a> {
 
     /// `element` as this view, if it is `w:settings`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WSettings.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -2312,57 +2312,57 @@ impl<'a> Settings<'a> {
 
     /// The first `w:themeFontLang` child.
     pub fn theme_font_lang(self) -> Option<Lang<'a>> {
-        xmlread::child_in(self.0, NS_W, "themeFontLang").map(Lang::new)
+        xmlread::child_named(self.0, Name::WThemeFontLang).map(Lang::new)
     }
 
     /// The first `w:compat` child.
     pub fn compat(self) -> Option<Any<'a>> {
-        xmlread::child_in(self.0, NS_W, "compat").map(Any::new)
+        xmlread::child_named(self.0, Name::WCompat).map(Any::new)
     }
 
     /// The first `w:defaultTabStop` child.
     pub fn default_tab_stop(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "defaultTabStop").map(Val::new)
+        xmlread::child_named(self.0, Name::WDefaultTabStop).map(Val::new)
     }
 
     /// The first `w:evenAndOddHeaders` child.
     pub fn even_and_odd_headers(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "evenAndOddHeaders").map(Val::new)
+        xmlread::child_named(self.0, Name::WEvenAndOddHeaders).map(Val::new)
     }
 
     /// The first `w:autoHyphenation` child.
     pub fn auto_hyphenation(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "autoHyphenation").map(Val::new)
+        xmlread::child_named(self.0, Name::WAutoHyphenation).map(Val::new)
     }
 
     /// The first `w:hyphenationZone` child.
     pub fn hyphenation_zone(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "hyphenationZone").map(Val::new)
+        xmlread::child_named(self.0, Name::WHyphenationZone).map(Val::new)
     }
 
     /// The first `w:consecutiveHyphenLimit` child.
     pub fn hyphen_limit(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "consecutiveHyphenLimit").map(Val::new)
+        xmlread::child_named(self.0, Name::WConsecutiveHyphenLimit).map(Val::new)
     }
 
     /// The first `w:doNotHyphenateCaps` child.
     pub fn no_caps_hyphenation(self) -> Option<Val<'a>> {
-        xmlread::child_in(self.0, NS_W, "doNotHyphenateCaps").map(Val::new)
+        xmlread::child_named(self.0, Name::WDoNotHyphenateCaps).map(Val::new)
     }
 
     /// The first `w:clrSchemeMapping` child.
     pub fn colour_mapping(self) -> Option<Any<'a>> {
-        xmlread::child_in(self.0, NS_W, "clrSchemeMapping").map(Any::new)
+        xmlread::child_named(self.0, Name::WClrSchemeMapping).map(Any::new)
     }
 
     /// The first `w:endnotePr` child.
     pub fn endnotes(self) -> Option<NotePr<'a>> {
-        xmlread::child_in(self.0, NS_W, "endnotePr").map(NotePr::new)
+        xmlread::child_named(self.0, Name::WEndnotePr).map(NotePr::new)
     }
 
     /// The first `w:footnotePr` child.
     pub fn footnotes(self) -> Option<NotePr<'a>> {
-        xmlread::child_in(self.0, NS_W, "footnotePr").map(NotePr::new)
+        xmlread::child_named(self.0, Name::WFootnotePr).map(NotePr::new)
     }
 }
 
@@ -2376,7 +2376,7 @@ impl<'a> CompatSetting<'a> {
 
     /// `element` as this view, if it is `w:compatSetting`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WCompatSetting.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -2410,7 +2410,7 @@ impl<'a> Theme<'a> {
 
     /// `element` as this view, if it is `a:theme`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_A.named(element, Self::LOCAL).then_some(Self(element))
+        Name::ATheme.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -2425,7 +2425,7 @@ impl<'a> Theme<'a> {
 
     /// The first `a:themeElements` child.
     pub fn elements(self) -> Option<ThemeElements<'a>> {
-        xmlread::child_in(self.0, NS_A, "themeElements").map(ThemeElements::new)
+        xmlread::child_named(self.0, Name::AThemeElements).map(ThemeElements::new)
     }
 }
 
@@ -2439,7 +2439,7 @@ impl<'a> ThemeElements<'a> {
 
     /// `element` as this view, if it is `a:themeElements`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_A.named(element, Self::LOCAL).then_some(Self(element))
+        Name::AThemeElements.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -2454,12 +2454,12 @@ impl<'a> ThemeElements<'a> {
 
     /// The first `a:fontScheme` child.
     pub fn fonts(self) -> Option<FontScheme<'a>> {
-        xmlread::child_in(self.0, NS_A, "fontScheme").map(FontScheme::new)
+        xmlread::child_named(self.0, Name::AFontScheme).map(FontScheme::new)
     }
 
     /// The first `a:clrScheme` child.
     pub fn colours(self) -> Option<Any<'a>> {
-        xmlread::child_in(self.0, NS_A, "clrScheme").map(Any::new)
+        xmlread::child_named(self.0, Name::AClrScheme).map(Any::new)
     }
 }
 
@@ -2473,7 +2473,7 @@ impl<'a> FontScheme<'a> {
 
     /// `element` as this view, if it is `a:fontScheme`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_A.named(element, Self::LOCAL).then_some(Self(element))
+        Name::AFontScheme.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -2488,12 +2488,12 @@ impl<'a> FontScheme<'a> {
 
     /// The first `a:majorFont` child.
     pub fn major(self) -> Option<FontCollection<'a>> {
-        xmlread::child_in(self.0, NS_A, "majorFont").map(FontCollection::new)
+        xmlread::child_named(self.0, Name::AMajorFont).map(FontCollection::new)
     }
 
     /// The first `a:minorFont` child.
     pub fn minor(self) -> Option<FontCollection<'a>> {
-        xmlread::child_in(self.0, NS_A, "minorFont").map(FontCollection::new)
+        xmlread::child_named(self.0, Name::AMinorFont).map(FontCollection::new)
     }
 }
 
@@ -2514,22 +2514,22 @@ impl<'a> FontCollection<'a> {
 
     /// The first `a:latin` child.
     pub fn latin(self) -> Option<TextFont<'a>> {
-        xmlread::child_in(self.0, NS_A, "latin").map(TextFont::new)
+        xmlread::child_named(self.0, Name::ALatin).map(TextFont::new)
     }
 
     /// The first `a:ea` child.
     pub fn east_asian(self) -> Option<TextFont<'a>> {
-        xmlread::child_in(self.0, NS_A, "ea").map(TextFont::new)
+        xmlread::child_named(self.0, Name::AEa).map(TextFont::new)
     }
 
     /// The first `a:cs` child.
     pub fn complex_script(self) -> Option<TextFont<'a>> {
-        xmlread::child_in(self.0, NS_A, "cs").map(TextFont::new)
+        xmlread::child_named(self.0, Name::ACs).map(TextFont::new)
     }
 
     /// Every `a:font` child, in order.
     pub fn scripts(self) -> impl Iterator<Item = TextFont<'a>> {
-        xmlread::children_in(self.0, NS_A, "font").map(TextFont::new)
+        xmlread::children_named(self.0, Name::AFont).map(TextFont::new)
     }
 }
 
@@ -2595,7 +2595,7 @@ impl<'a> Drawing<'a> {
 
     /// `element` as this view, if it is `w:drawing`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_W.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WDrawing.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -2610,12 +2610,12 @@ impl<'a> Drawing<'a> {
 
     /// The first `wp:inline` child.
     pub fn inline(self) -> Option<Inline<'a>> {
-        xmlread::child_in(self.0, NS_WP, "inline").map(Inline::new)
+        xmlread::child_named(self.0, Name::WpInline).map(Inline::new)
     }
 
     /// The first `wp:anchor` child.
     pub fn anchor(self) -> Option<Anchor<'a>> {
-        xmlread::child_in(self.0, NS_WP, "anchor").map(Anchor::new)
+        xmlread::child_named(self.0, Name::WpAnchor).map(Anchor::new)
     }
 }
 
@@ -2629,7 +2629,7 @@ impl<'a> Inline<'a> {
 
     /// `element` as this view, if it is `wp:inline`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_WP.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WpInline.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -2644,17 +2644,17 @@ impl<'a> Inline<'a> {
 
     /// The first `wp:extent` child.
     pub fn extent(self) -> Option<Extent<'a>> {
-        xmlread::child_in(self.0, NS_WP, "extent").map(Extent::new)
+        xmlread::child_named(self.0, Name::WpExtent).map(Extent::new)
     }
 
     /// The first `wp:effectExtent` child.
     pub fn effect(self) -> Option<EffectExtent<'a>> {
-        xmlread::child_in(self.0, NS_WP, "effectExtent").map(EffectExtent::new)
+        xmlread::child_named(self.0, Name::WpEffectExtent).map(EffectExtent::new)
     }
 
     /// The first `a:graphic` child.
     pub fn graphic(self) -> Option<Graphic<'a>> {
-        xmlread::child_in(self.0, NS_A, "graphic").map(Graphic::new)
+        xmlread::child_named(self.0, Name::AGraphic).map(Graphic::new)
     }
 }
 
@@ -2668,7 +2668,7 @@ impl<'a> Anchor<'a> {
 
     /// `element` as this view, if it is `wp:anchor`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_WP.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WpAnchor.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -2733,37 +2733,37 @@ impl<'a> Anchor<'a> {
 
     /// The first `wp:simplePos` child.
     pub fn simple_position(self) -> Option<Point<'a>> {
-        xmlread::child_in(self.0, NS_WP, "simplePos").map(Point::new)
+        xmlread::child_named(self.0, Name::WpSimplePos).map(Point::new)
     }
 
     /// The first `wp:extent` child.
     pub fn extent(self) -> Option<Extent<'a>> {
-        xmlread::child_in(self.0, NS_WP, "extent").map(Extent::new)
+        xmlread::child_named(self.0, Name::WpExtent).map(Extent::new)
     }
 
     /// The first `wp:effectExtent` child.
     pub fn effect(self) -> Option<EffectExtent<'a>> {
-        xmlread::child_in(self.0, NS_WP, "effectExtent").map(EffectExtent::new)
+        xmlread::child_named(self.0, Name::WpEffectExtent).map(EffectExtent::new)
     }
 
     /// The first `wp:positionH` child.
     pub fn position_h(self) -> Option<Position<'a>> {
-        xmlread::child_in(self.0, NS_WP, "positionH").map(Position::new)
+        xmlread::child_named(self.0, Name::WpPositionH).map(Position::new)
     }
 
     /// The first `wp:positionV` child.
     pub fn position_v(self) -> Option<Position<'a>> {
-        xmlread::child_in(self.0, NS_WP, "positionV").map(Position::new)
+        xmlread::child_named(self.0, Name::WpPositionV).map(Position::new)
     }
 
     /// The first `wp:docPr` child.
     pub fn properties(self) -> Option<DocPr<'a>> {
-        xmlread::child_in(self.0, NS_WP, "docPr").map(DocPr::new)
+        xmlread::child_named(self.0, Name::WpDocPr).map(DocPr::new)
     }
 
     /// The first `a:graphic` child.
     pub fn graphic(self) -> Option<Graphic<'a>> {
-        xmlread::child_in(self.0, NS_A, "graphic").map(Graphic::new)
+        xmlread::child_named(self.0, Name::AGraphic).map(Graphic::new)
     }
 }
 
@@ -2803,7 +2803,7 @@ impl<'a> EffectExtent<'a> {
 
     /// `element` as this view, if it is `wp:effectExtent`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_WP.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WpEffectExtent.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -2885,12 +2885,12 @@ impl<'a> Position<'a> {
 
     /// The first `wp:posOffset` child.
     pub fn offset(self) -> Option<Any<'a>> {
-        xmlread::child_in(self.0, NS_WP, "posOffset").map(Any::new)
+        xmlread::child_named(self.0, Name::WpPosOffset).map(Any::new)
     }
 
     /// The first `wp:align` child.
     pub fn align(self) -> Option<Any<'a>> {
-        xmlread::child_in(self.0, NS_WP, "align").map(Any::new)
+        xmlread::child_named(self.0, Name::WpAlign).map(Any::new)
     }
 }
 
@@ -2904,7 +2904,7 @@ impl<'a> DocPr<'a> {
 
     /// `element` as this view, if it is `wp:docPr`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_WP.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WpDocPr.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -2933,7 +2933,7 @@ impl<'a> Graphic<'a> {
 
     /// `element` as this view, if it is `a:graphic`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_A.named(element, Self::LOCAL).then_some(Self(element))
+        Name::AGraphic.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -2948,7 +2948,7 @@ impl<'a> Graphic<'a> {
 
     /// The first `a:graphicData` child.
     pub fn data(self) -> Option<GraphicData<'a>> {
-        xmlread::child_in(self.0, NS_A, "graphicData").map(GraphicData::new)
+        xmlread::child_named(self.0, Name::AGraphicData).map(GraphicData::new)
     }
 }
 
@@ -2962,7 +2962,7 @@ impl<'a> GraphicData<'a> {
 
     /// `element` as this view, if it is `a:graphicData`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_A.named(element, Self::LOCAL).then_some(Self(element))
+        Name::AGraphicData.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -3013,22 +3013,22 @@ impl<'a> Xfrm<'a> {
 
     /// The first `a:off` child.
     pub fn offset(self) -> Option<Point<'a>> {
-        xmlread::child_in(self.0, NS_A, "off").map(Point::new)
+        xmlread::child_named(self.0, Name::AOff).map(Point::new)
     }
 
     /// The first `a:ext` child.
     pub fn extent(self) -> Option<Extent<'a>> {
-        xmlread::child_in(self.0, NS_A, "ext").map(Extent::new)
+        xmlread::child_named(self.0, Name::AExt).map(Extent::new)
     }
 
     /// The first `a:chOff` child.
     pub fn child_offset(self) -> Option<Point<'a>> {
-        xmlread::child_in(self.0, NS_A, "chOff").map(Point::new)
+        xmlread::child_named(self.0, Name::AChOff).map(Point::new)
     }
 
     /// The first `a:chExt` child.
     pub fn child_extent(self) -> Option<Extent<'a>> {
-        xmlread::child_in(self.0, NS_A, "chExt").map(Extent::new)
+        xmlread::child_named(self.0, Name::AChExt).map(Extent::new)
     }
 }
 
@@ -3042,7 +3042,7 @@ impl<'a> BodyPr<'a> {
 
     /// `element` as this view, if it is `wps:bodyPr`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_WPS.named(element, Self::LOCAL).then_some(Self(element))
+        Name::WpsBodyPr.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -3057,7 +3057,7 @@ impl<'a> BodyPr<'a> {
 
     /// The first `a:prstTxWarp` child.
     pub fn warp(self) -> Option<PrstTxWarp<'a>> {
-        xmlread::child_in(self.0, NS_A, "prstTxWarp").map(PrstTxWarp::new)
+        xmlread::child_named(self.0, Name::APrstTxWarp).map(PrstTxWarp::new)
     }
 }
 
@@ -3071,7 +3071,7 @@ impl<'a> PrstTxWarp<'a> {
 
     /// `element` as this view, if it is `a:prstTxWarp`.
     pub fn of(element: &'a Element) -> Option<Self> {
-        NS_A.named(element, Self::LOCAL).then_some(Self(element))
+        Name::APrstTxWarp.is(element).then_some(Self(element))
     }
 
     /// `element` read as this view, whatever its name.
@@ -3119,4 +3119,666 @@ impl<'a> RelationshipRefs<'a> {
     pub fn data_model(self) -> Option<&'a str> {
         xmlread::attr_in(self.0, Some(NS_R), "dm")
     }
+}
+
+/// Every name the views read, and those the description lists for other readers: an
+/// id a reader matches a child by in one integer compare (`xmlread::child_named`,
+/// `xmlread::pick`), each confirmed by its strings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum Name {
+    /// `a:chExt`.
+    AChExt,
+    /// `a:chOff`.
+    AChOff,
+    /// `a:clrScheme`.
+    AClrScheme,
+    /// `a:cs`.
+    ACs,
+    /// `a:ea`.
+    AEa,
+    /// `a:ext`.
+    AExt,
+    /// `a:font`.
+    AFont,
+    /// `a:fontScheme`.
+    AFontScheme,
+    /// `a:graphic`.
+    AGraphic,
+    /// `a:graphicData`.
+    AGraphicData,
+    /// `a:latin`.
+    ALatin,
+    /// `a:majorFont`.
+    AMajorFont,
+    /// `a:minorFont`.
+    AMinorFont,
+    /// `a:off`.
+    AOff,
+    /// `a:prstTxWarp`.
+    APrstTxWarp,
+    /// `a:theme`.
+    ATheme,
+    /// `a:themeElements`.
+    AThemeElements,
+    /// `w:abstractNum`.
+    WAbstractNum,
+    /// `w:abstractNumId`.
+    WAbstractNumId,
+    /// `w:annotationRef`.
+    WAnnotationRef,
+    /// `w:autoHyphenation`.
+    WAutoHyphenation,
+    /// `w:b`.
+    WB,
+    /// `w:basedOn`.
+    WBasedOn,
+    /// `w:bdo`.
+    WBdo,
+    /// `w:body`.
+    WBody,
+    /// `w:bookmarkStart`.
+    WBookmarkStart,
+    /// `w:cellDel`.
+    WCellDel,
+    /// `w:cellIns`.
+    WCellIns,
+    /// `w:cellMerge`.
+    WCellMerge,
+    /// `w:clrSchemeMapping`.
+    WClrSchemeMapping,
+    /// `w:col`.
+    WCol,
+    /// `w:color`.
+    WColor,
+    /// `w:cols`.
+    WCols,
+    /// `w:commentReference`.
+    WCommentReference,
+    /// `w:compat`.
+    WCompat,
+    /// `w:compatSetting`.
+    WCompatSetting,
+    /// `w:consecutiveHyphenLimit`.
+    WConsecutiveHyphenLimit,
+    /// `w:continuationSeparator`.
+    WContinuationSeparator,
+    /// `w:customXml`.
+    WCustomXml,
+    /// `w:defaultTabStop`.
+    WDefaultTabStop,
+    /// `w:del`.
+    WDel,
+    /// `w:delInstrText`.
+    WDelInstrText,
+    /// `w:dir`.
+    WDir,
+    /// `w:doNotHyphenateCaps`.
+    WDoNotHyphenateCaps,
+    /// `w:docDefaults`.
+    WDocDefaults,
+    /// `w:document`.
+    WDocument,
+    /// `w:drawing`.
+    WDrawing,
+    /// `w:endnotePr`.
+    WEndnotePr,
+    /// `w:endnoteRef`.
+    WEndnoteRef,
+    /// `w:evenAndOddHeaders`.
+    WEvenAndOddHeaders,
+    /// `w:fldChar`.
+    WFldChar,
+    /// `w:fldSimple`.
+    WFldSimple,
+    /// `w:footerReference`.
+    WFooterReference,
+    /// `w:footnotePr`.
+    WFootnotePr,
+    /// `w:footnoteRef`.
+    WFootnoteRef,
+    /// `w:gridAfter`.
+    WGridAfter,
+    /// `w:gridBefore`.
+    WGridBefore,
+    /// `w:gridCol`.
+    WGridCol,
+    /// `w:gridSpan`.
+    WGridSpan,
+    /// `w:headerReference`.
+    WHeaderReference,
+    /// `w:hyperlink`.
+    WHyperlink,
+    /// `w:hyphenationZone`.
+    WHyphenationZone,
+    /// `w:i`.
+    WI,
+    /// `w:ilvl`.
+    WIlvl,
+    /// `w:ind`.
+    WInd,
+    /// `w:ins`.
+    WIns,
+    /// `w:instrText`.
+    WInstrText,
+    /// `w:isLgl`.
+    WIsLgl,
+    /// `w:jc`.
+    WJc,
+    /// `w:keepLines`.
+    WKeepLines,
+    /// `w:keepNext`.
+    WKeepNext,
+    /// `w:lastRenderedPageBreak`.
+    WLastRenderedPageBreak,
+    /// `w:link`.
+    WLink,
+    /// `w:lnNumType`.
+    WLnNumType,
+    /// `w:lvl`.
+    WLvl,
+    /// `w:lvlJc`.
+    WLvlJc,
+    /// `w:lvlOverride`.
+    WLvlOverride,
+    /// `w:lvlPicBulletId`.
+    WLvlPicBulletId,
+    /// `w:lvlRestart`.
+    WLvlRestart,
+    /// `w:lvlText`.
+    WLvlText,
+    /// `w:moveFrom`.
+    WMoveFrom,
+    /// `w:moveTo`.
+    WMoveTo,
+    /// `w:multiLevelType`.
+    WMultiLevelType,
+    /// `w:name`.
+    WName,
+    /// `w:next`.
+    WNext,
+    /// `w:nsid`.
+    WNsid,
+    /// `w:num`.
+    WNum,
+    /// `w:numFmt`.
+    WNumFmt,
+    /// `w:numId`.
+    WNumId,
+    /// `w:numPicBullet`.
+    WNumPicBullet,
+    /// `w:numPr`.
+    WNumPr,
+    /// `w:numRestart`.
+    WNumRestart,
+    /// `w:numStart`.
+    WNumStart,
+    /// `w:numStyleLink`.
+    WNumStyleLink,
+    /// `w:numbering`.
+    WNumbering,
+    /// `w:object`.
+    WObject,
+    /// `w:p`.
+    WP,
+    /// `w:pPr`.
+    WPPr,
+    /// `w:pPrChange`.
+    WPPrChange,
+    /// `w:pPrDefault`.
+    WPPrDefault,
+    /// `w:pStyle`.
+    WPStyle,
+    /// `w:pageBreakBefore`.
+    WPageBreakBefore,
+    /// `w:pgMar`.
+    WPgMar,
+    /// `w:pgNumType`.
+    WPgNumType,
+    /// `w:pgSz`.
+    WPgSz,
+    /// `w:pos`.
+    WPos,
+    /// `w:r`.
+    WR,
+    /// `w:rFonts`.
+    WRFonts,
+    /// `w:rPr`.
+    WRPr,
+    /// `w:rPrDefault`.
+    WRPrDefault,
+    /// `w:rStyle`.
+    WRStyle,
+    /// `w:sdt`.
+    WSdt,
+    /// `w:sdtContent`.
+    WSdtContent,
+    /// `w:sectPr`.
+    WSectPr,
+    /// `w:separator`.
+    WSeparator,
+    /// `w:settings`.
+    WSettings,
+    /// `w:shd`.
+    WShd,
+    /// `w:smartTag`.
+    WSmartTag,
+    /// `w:spacing`.
+    WSpacing,
+    /// `w:start`.
+    WStart,
+    /// `w:startOverride`.
+    WStartOverride,
+    /// `w:strike`.
+    WStrike,
+    /// `w:style`.
+    WStyle,
+    /// `w:styles`.
+    WStyles,
+    /// `w:suff`.
+    WSuff,
+    /// `w:sz`.
+    WSz,
+    /// `w:t`.
+    WT,
+    /// `w:tab`.
+    WTab,
+    /// `w:tabs`.
+    WTabs,
+    /// `w:tbl`.
+    WTbl,
+    /// `w:tblGrid`.
+    WTblGrid,
+    /// `w:tblHeader`.
+    WTblHeader,
+    /// `w:tblLook`.
+    WTblLook,
+    /// `w:tblPr`.
+    WTblPr,
+    /// `w:tblStyle`.
+    WTblStyle,
+    /// `w:tblStylePr`.
+    WTblStylePr,
+    /// `w:tc`.
+    WTc,
+    /// `w:tcPr`.
+    WTcPr,
+    /// `w:tcPrChange`.
+    WTcPrChange,
+    /// `w:tcW`.
+    WTcW,
+    /// `w:themeFontLang`.
+    WThemeFontLang,
+    /// `w:titlePg`.
+    WTitlePg,
+    /// `w:tr`.
+    WTr,
+    /// `w:trPr`.
+    WTrPr,
+    /// `w:type`.
+    WType,
+    /// `w:u`.
+    WU,
+    /// `w:vAlign`.
+    WVAlign,
+    /// `w:vMerge`.
+    WVMerge,
+    /// `w:vertAlign`.
+    WVertAlign,
+    /// `w:widowControl`.
+    WWidowControl,
+    /// `wp:align`.
+    WpAlign,
+    /// `wp:anchor`.
+    WpAnchor,
+    /// `wp:docPr`.
+    WpDocPr,
+    /// `wp:effectExtent`.
+    WpEffectExtent,
+    /// `wp:extent`.
+    WpExtent,
+    /// `wp:inline`.
+    WpInline,
+    /// `wp:posOffset`.
+    WpPosOffset,
+    /// `wp:positionH`.
+    WpPositionH,
+    /// `wp:positionV`.
+    WpPositionV,
+    /// `wp:simplePos`.
+    WpSimplePos,
+    /// `wps:bodyPr`.
+    WpsBodyPr,
+}
+
+/// Each [`Name`]'s namespace and local name, in the order of its variants.
+pub const NAMES: [(xmlread::Ns, &str); 161] = [
+    (NS_A, "chExt"),
+    (NS_A, "chOff"),
+    (NS_A, "clrScheme"),
+    (NS_A, "cs"),
+    (NS_A, "ea"),
+    (NS_A, "ext"),
+    (NS_A, "font"),
+    (NS_A, "fontScheme"),
+    (NS_A, "graphic"),
+    (NS_A, "graphicData"),
+    (NS_A, "latin"),
+    (NS_A, "majorFont"),
+    (NS_A, "minorFont"),
+    (NS_A, "off"),
+    (NS_A, "prstTxWarp"),
+    (NS_A, "theme"),
+    (NS_A, "themeElements"),
+    (NS_W, "abstractNum"),
+    (NS_W, "abstractNumId"),
+    (NS_W, "annotationRef"),
+    (NS_W, "autoHyphenation"),
+    (NS_W, "b"),
+    (NS_W, "basedOn"),
+    (NS_W, "bdo"),
+    (NS_W, "body"),
+    (NS_W, "bookmarkStart"),
+    (NS_W, "cellDel"),
+    (NS_W, "cellIns"),
+    (NS_W, "cellMerge"),
+    (NS_W, "clrSchemeMapping"),
+    (NS_W, "col"),
+    (NS_W, "color"),
+    (NS_W, "cols"),
+    (NS_W, "commentReference"),
+    (NS_W, "compat"),
+    (NS_W, "compatSetting"),
+    (NS_W, "consecutiveHyphenLimit"),
+    (NS_W, "continuationSeparator"),
+    (NS_W, "customXml"),
+    (NS_W, "defaultTabStop"),
+    (NS_W, "del"),
+    (NS_W, "delInstrText"),
+    (NS_W, "dir"),
+    (NS_W, "doNotHyphenateCaps"),
+    (NS_W, "docDefaults"),
+    (NS_W, "document"),
+    (NS_W, "drawing"),
+    (NS_W, "endnotePr"),
+    (NS_W, "endnoteRef"),
+    (NS_W, "evenAndOddHeaders"),
+    (NS_W, "fldChar"),
+    (NS_W, "fldSimple"),
+    (NS_W, "footerReference"),
+    (NS_W, "footnotePr"),
+    (NS_W, "footnoteRef"),
+    (NS_W, "gridAfter"),
+    (NS_W, "gridBefore"),
+    (NS_W, "gridCol"),
+    (NS_W, "gridSpan"),
+    (NS_W, "headerReference"),
+    (NS_W, "hyperlink"),
+    (NS_W, "hyphenationZone"),
+    (NS_W, "i"),
+    (NS_W, "ilvl"),
+    (NS_W, "ind"),
+    (NS_W, "ins"),
+    (NS_W, "instrText"),
+    (NS_W, "isLgl"),
+    (NS_W, "jc"),
+    (NS_W, "keepLines"),
+    (NS_W, "keepNext"),
+    (NS_W, "lastRenderedPageBreak"),
+    (NS_W, "link"),
+    (NS_W, "lnNumType"),
+    (NS_W, "lvl"),
+    (NS_W, "lvlJc"),
+    (NS_W, "lvlOverride"),
+    (NS_W, "lvlPicBulletId"),
+    (NS_W, "lvlRestart"),
+    (NS_W, "lvlText"),
+    (NS_W, "moveFrom"),
+    (NS_W, "moveTo"),
+    (NS_W, "multiLevelType"),
+    (NS_W, "name"),
+    (NS_W, "next"),
+    (NS_W, "nsid"),
+    (NS_W, "num"),
+    (NS_W, "numFmt"),
+    (NS_W, "numId"),
+    (NS_W, "numPicBullet"),
+    (NS_W, "numPr"),
+    (NS_W, "numRestart"),
+    (NS_W, "numStart"),
+    (NS_W, "numStyleLink"),
+    (NS_W, "numbering"),
+    (NS_W, "object"),
+    (NS_W, "p"),
+    (NS_W, "pPr"),
+    (NS_W, "pPrChange"),
+    (NS_W, "pPrDefault"),
+    (NS_W, "pStyle"),
+    (NS_W, "pageBreakBefore"),
+    (NS_W, "pgMar"),
+    (NS_W, "pgNumType"),
+    (NS_W, "pgSz"),
+    (NS_W, "pos"),
+    (NS_W, "r"),
+    (NS_W, "rFonts"),
+    (NS_W, "rPr"),
+    (NS_W, "rPrDefault"),
+    (NS_W, "rStyle"),
+    (NS_W, "sdt"),
+    (NS_W, "sdtContent"),
+    (NS_W, "sectPr"),
+    (NS_W, "separator"),
+    (NS_W, "settings"),
+    (NS_W, "shd"),
+    (NS_W, "smartTag"),
+    (NS_W, "spacing"),
+    (NS_W, "start"),
+    (NS_W, "startOverride"),
+    (NS_W, "strike"),
+    (NS_W, "style"),
+    (NS_W, "styles"),
+    (NS_W, "suff"),
+    (NS_W, "sz"),
+    (NS_W, "t"),
+    (NS_W, "tab"),
+    (NS_W, "tabs"),
+    (NS_W, "tbl"),
+    (NS_W, "tblGrid"),
+    (NS_W, "tblHeader"),
+    (NS_W, "tblLook"),
+    (NS_W, "tblPr"),
+    (NS_W, "tblStyle"),
+    (NS_W, "tblStylePr"),
+    (NS_W, "tc"),
+    (NS_W, "tcPr"),
+    (NS_W, "tcPrChange"),
+    (NS_W, "tcW"),
+    (NS_W, "themeFontLang"),
+    (NS_W, "titlePg"),
+    (NS_W, "tr"),
+    (NS_W, "trPr"),
+    (NS_W, "type"),
+    (NS_W, "u"),
+    (NS_W, "vAlign"),
+    (NS_W, "vMerge"),
+    (NS_W, "vertAlign"),
+    (NS_W, "widowControl"),
+    (NS_WP, "align"),
+    (NS_WP, "anchor"),
+    (NS_WP, "docPr"),
+    (NS_WP, "effectExtent"),
+    (NS_WP, "extent"),
+    (NS_WP, "inline"),
+    (NS_WP, "posOffset"),
+    (NS_WP, "positionH"),
+    (NS_WP, "positionV"),
+    (NS_WP, "simplePos"),
+    (NS_WPS, "bodyPr"),
+];
+
+impl Name {
+    /// Every name, in the order of [`NAMES`].
+    pub const ALL: [Name; NAMES.len()] = [
+        Name::AChExt,
+        Name::AChOff,
+        Name::AClrScheme,
+        Name::ACs,
+        Name::AEa,
+        Name::AExt,
+        Name::AFont,
+        Name::AFontScheme,
+        Name::AGraphic,
+        Name::AGraphicData,
+        Name::ALatin,
+        Name::AMajorFont,
+        Name::AMinorFont,
+        Name::AOff,
+        Name::APrstTxWarp,
+        Name::ATheme,
+        Name::AThemeElements,
+        Name::WAbstractNum,
+        Name::WAbstractNumId,
+        Name::WAnnotationRef,
+        Name::WAutoHyphenation,
+        Name::WB,
+        Name::WBasedOn,
+        Name::WBdo,
+        Name::WBody,
+        Name::WBookmarkStart,
+        Name::WCellDel,
+        Name::WCellIns,
+        Name::WCellMerge,
+        Name::WClrSchemeMapping,
+        Name::WCol,
+        Name::WColor,
+        Name::WCols,
+        Name::WCommentReference,
+        Name::WCompat,
+        Name::WCompatSetting,
+        Name::WConsecutiveHyphenLimit,
+        Name::WContinuationSeparator,
+        Name::WCustomXml,
+        Name::WDefaultTabStop,
+        Name::WDel,
+        Name::WDelInstrText,
+        Name::WDir,
+        Name::WDoNotHyphenateCaps,
+        Name::WDocDefaults,
+        Name::WDocument,
+        Name::WDrawing,
+        Name::WEndnotePr,
+        Name::WEndnoteRef,
+        Name::WEvenAndOddHeaders,
+        Name::WFldChar,
+        Name::WFldSimple,
+        Name::WFooterReference,
+        Name::WFootnotePr,
+        Name::WFootnoteRef,
+        Name::WGridAfter,
+        Name::WGridBefore,
+        Name::WGridCol,
+        Name::WGridSpan,
+        Name::WHeaderReference,
+        Name::WHyperlink,
+        Name::WHyphenationZone,
+        Name::WI,
+        Name::WIlvl,
+        Name::WInd,
+        Name::WIns,
+        Name::WInstrText,
+        Name::WIsLgl,
+        Name::WJc,
+        Name::WKeepLines,
+        Name::WKeepNext,
+        Name::WLastRenderedPageBreak,
+        Name::WLink,
+        Name::WLnNumType,
+        Name::WLvl,
+        Name::WLvlJc,
+        Name::WLvlOverride,
+        Name::WLvlPicBulletId,
+        Name::WLvlRestart,
+        Name::WLvlText,
+        Name::WMoveFrom,
+        Name::WMoveTo,
+        Name::WMultiLevelType,
+        Name::WName,
+        Name::WNext,
+        Name::WNsid,
+        Name::WNum,
+        Name::WNumFmt,
+        Name::WNumId,
+        Name::WNumPicBullet,
+        Name::WNumPr,
+        Name::WNumRestart,
+        Name::WNumStart,
+        Name::WNumStyleLink,
+        Name::WNumbering,
+        Name::WObject,
+        Name::WP,
+        Name::WPPr,
+        Name::WPPrChange,
+        Name::WPPrDefault,
+        Name::WPStyle,
+        Name::WPageBreakBefore,
+        Name::WPgMar,
+        Name::WPgNumType,
+        Name::WPgSz,
+        Name::WPos,
+        Name::WR,
+        Name::WRFonts,
+        Name::WRPr,
+        Name::WRPrDefault,
+        Name::WRStyle,
+        Name::WSdt,
+        Name::WSdtContent,
+        Name::WSectPr,
+        Name::WSeparator,
+        Name::WSettings,
+        Name::WShd,
+        Name::WSmartTag,
+        Name::WSpacing,
+        Name::WStart,
+        Name::WStartOverride,
+        Name::WStrike,
+        Name::WStyle,
+        Name::WStyles,
+        Name::WSuff,
+        Name::WSz,
+        Name::WT,
+        Name::WTab,
+        Name::WTabs,
+        Name::WTbl,
+        Name::WTblGrid,
+        Name::WTblHeader,
+        Name::WTblLook,
+        Name::WTblPr,
+        Name::WTblStyle,
+        Name::WTblStylePr,
+        Name::WTc,
+        Name::WTcPr,
+        Name::WTcPrChange,
+        Name::WTcW,
+        Name::WThemeFontLang,
+        Name::WTitlePg,
+        Name::WTr,
+        Name::WTrPr,
+        Name::WType,
+        Name::WU,
+        Name::WVAlign,
+        Name::WVMerge,
+        Name::WVertAlign,
+        Name::WWidowControl,
+        Name::WpAlign,
+        Name::WpAnchor,
+        Name::WpDocPr,
+        Name::WpEffectExtent,
+        Name::WpExtent,
+        Name::WpInline,
+        Name::WpPosOffset,
+        Name::WpPositionH,
+        Name::WpPositionV,
+        Name::WpSimplePos,
+        Name::WpsBodyPr,
+    ];
 }

@@ -6,11 +6,21 @@
 //! hand-written readers); integers as docx2svg reads them, and
 //! WordprocessingML's on/off values.
 //!
+//! The names the model reads have ids ([`Name`], generated with the views): a name's keys
+//! (`ooxml_xml::name_key` of its local name in each of its namespace's URIs) are computed at
+//! compile time, so a child that is not the one wanted is passed over with an integer compare
+//! ([`child_named`], [`children_named`]), several wanted children are found in one walk
+//! ([`pick`]), and a name is told by a table lookup ([`Name::of`]). A key match is always
+//! confirmed by comparing the strings: equal keys alone never decide a name. A name without an
+//! id is read by the string path ([`child_in`]).
+//!
 //! Must not: know an element's meaning, or allocate where a borrow does.
 
 use ooxml_base::pystr::py_int;
-use ooxml_xml::{Element, Node};
+use ooxml_xml::{name_key, Element, Node, QName};
 use std::sync::Arc;
+
+pub use crate::w::{Name, NAMES};
 
 /// Strict's DrawingML placing of a drawing in a document, which holds Word 2010's shapes
 /// and groups too in a strict document Word writes.
@@ -104,6 +114,192 @@ impl Ns {
     pub fn named(self, element: &Element, local: &str) -> bool {
         element.name().local() == local && self.holds(element.name().namespace())
     }
+}
+
+/// A name's keys: in its namespace's transitional URI, and in its strict one (the same key
+/// twice where there is none).
+const fn keys_of(ns: Ns, local: &str) -> [u32; 2] {
+    let uri = name_key(Some(ns.uri), local);
+    match ns.strict {
+        Some(strict) => [uri, name_key(Some(strict), local)],
+        None => [uri, uri],
+    }
+}
+
+/// Every name's keys, in the order of [`NAMES`].
+#[allow(clippy::indexing_slicing)] // `i` stays below the length
+const KEYS: [[u32; 2]; NAMES.len()] = {
+    let mut out = [[0; 2]; NAMES.len()];
+    let mut i = 0;
+    while i < NAMES.len() {
+        out[i] = keys_of(NAMES[i].0, NAMES[i].1);
+        i += 1;
+    }
+    out
+};
+
+/// Slots in [`SLOTS`] (a power of two, at least four times the names' keys).
+const SLOT_COUNT: usize = 2048;
+/// An empty slot.
+const EMPTY: u16 = u16::MAX;
+
+/// The open-addressing table of `entries`' keys: each key's slot (its low bits, then the
+/// next free one) holds the entry's place. Equal keys of two entries take two slots.
+#[allow(clippy::indexing_slicing)] // places masked to the table, `i` and `k` below their lengths
+const fn slots_of<const N: usize>(entries: &[[u32; 2]; N]) -> [u16; SLOT_COUNT] {
+    assert!(
+        2 * N * 2 <= SLOT_COUNT && N < EMPTY as usize,
+        "too many names for the table"
+    );
+    let mut slots = [EMPTY; SLOT_COUNT];
+    let mut i = 0;
+    while i < N {
+        let mut k = 0;
+        while k < 2 {
+            let key = entries[i][k];
+            if k == 0 || key != entries[i][0] {
+                let mut slot = key as usize & (SLOT_COUNT - 1);
+                while slots[slot] != EMPTY {
+                    slot = (slot + 1) & (SLOT_COUNT - 1);
+                }
+                #[allow(clippy::cast_possible_truncation)]
+                {
+                    slots[slot] = i as u16;
+                }
+            }
+            k += 1;
+        }
+        i += 1;
+    }
+    slots
+}
+
+/// [`Name::of`]'s table.
+static SLOTS: [u16; SLOT_COUNT] = slots_of(&KEYS);
+
+/// Whether `name` is `local` in `ns`, given that its key is one of `keys` -- the strings
+/// compared; what confirms every key match.
+fn confirmed(name: &QName, keys: [u32; 2], ns: Ns, local: &str) -> bool {
+    let key = name.key();
+    (key == keys[0] || key == keys[1]) && {
+        #[cfg(test)]
+        counts::confirm();
+        name.local() == local && ns.holds(name.namespace())
+    }
+}
+
+/// The place in `entries` of the entry `name` is, by the table `slots` of their keys.
+fn find(slots: &[u16; SLOT_COUNT], keys: &[[u32; 2]], entries: &[(Ns, &str)], name: &QName) -> Option<usize> {
+    let key = name.key();
+    let mut slot = key as usize & (SLOT_COUNT - 1);
+    loop {
+        let at = *slots.get(slot)?;
+        if at == EMPTY {
+            return None;
+        }
+        let i = usize::from(at);
+        if let (Some(&k), Some(&(ns, local))) = (keys.get(i), entries.get(i)) {
+            if confirmed(name, k, ns, local) {
+                return Some(i);
+            }
+        }
+        slot = (slot + 1) & (SLOT_COUNT - 1);
+    }
+}
+
+impl Name {
+    /// Its namespace, local name and keys (a variant's place in the tables generated with it).
+    #[allow(clippy::indexing_slicing)] // `Name::ALL` and `NAMES` are generated alike
+    fn entry(self) -> (Ns, &'static str, [u32; 2]) {
+        let i = self as usize;
+        (NAMES[i].0, NAMES[i].1, KEYS[i])
+    }
+
+    /// The name `qname` is, if it has an id (`None` for any other: read it by its strings).
+    #[must_use]
+    pub fn of(qname: &QName) -> Option<Name> {
+        find(&SLOTS, &KEYS, &NAMES, qname).and_then(|i| Name::ALL.get(i).copied())
+    }
+
+    /// The name `qname` is, if it has an id and is in its namespace's transitional URI (a
+    /// reader that matches WordprocessingML's names in exactly `{W}`); `None` for any other.
+    #[must_use]
+    pub fn of_transitional(qname: &QName) -> Option<Name> {
+        let name = Name::of(qname)?;
+        let (ns, _, keys) = name.entry();
+        // `of` confirmed the name in one of its URIs: the key tells which, unless both
+        // URIs give the one key
+        let transitional = match ns.strict {
+            None => true,
+            Some(_) if keys[0] != keys[1] => qname.key() == keys[0],
+            Some(_) => qname.namespace() == Some(ns.uri),
+        };
+        transitional.then_some(name)
+    }
+
+    /// Whether `qname` is this name in its namespace's transitional URI (see
+    /// [`Name::of_transitional`]).
+    #[must_use]
+    pub fn names_transitional(self, qname: &QName) -> bool {
+        let (ns, local, keys) = self.entry();
+        confirmed(qname, [keys[0]; 2], Ns::only(ns.uri), local)
+    }
+
+    /// Its namespace.
+    #[must_use]
+    pub fn ns(self) -> Ns {
+        self.entry().0
+    }
+
+    /// Its local name.
+    #[must_use]
+    pub fn local(self) -> &'static str {
+        self.entry().1
+    }
+
+    /// Whether `element`'s name is this one.
+    #[must_use]
+    pub fn is(self, element: &Element) -> bool {
+        self.names(element.name())
+    }
+
+    /// Whether `qname` is this name.
+    #[must_use]
+    pub fn names(self, qname: &QName) -> bool {
+        let (ns, local, keys) = self.entry();
+        confirmed(qname, keys, ns, local)
+    }
+}
+
+/// The first child element named `name`.
+pub fn child_named(element: &Element, name: Name) -> Option<&Element> {
+    element.child_elements().find(|e| name.is(e)).map(|e| &**e)
+}
+
+/// Every child element named `name`, in order.
+pub fn children_named(element: &Element, name: Name) -> impl Iterator<Item = &Element> {
+    element.child_elements().filter(move |e| name.is(e)).map(|e| &**e)
+}
+
+/// The first child element of each of `names`, found in one walk of `element`'s children
+/// (it stops once each has been found): `out[i]` is the first named `names[i]`.
+pub fn pick<const N: usize>(element: &Element, names: [Name; N]) -> [Option<&Element>; N] {
+    let mut out = [None; N];
+    let mut missing = N;
+    for child in element.child_elements() {
+        if missing == 0 {
+            break;
+        }
+        #[cfg(test)]
+        counts::walk();
+        for (slot, name) in out.iter_mut().zip(names) {
+            if slot.is_none() && name.is(child) {
+                *slot = Some(&**child);
+                missing -= 1;
+            }
+        }
+    }
+    out
 }
 
 /// The first child element named `name` in `ns`.
@@ -408,9 +604,37 @@ pub fn text_opt(element: &Element) -> Option<String> {
     (!t.is_empty()).then_some(t)
 }
 
+/// How often a key match was confirmed by its strings, and how many children [`pick`]
+/// walked, on this thread (tests read them to check a miss costs no string compare).
+#[cfg(test)]
+pub(crate) mod counts {
+    use std::cell::Cell;
+
+    thread_local! {
+        static CONFIRMS: Cell<usize> = const { Cell::new(0) };
+        static WALKS: Cell<usize> = const { Cell::new(0) };
+    }
+
+    pub(super) fn confirm() {
+        CONFIRMS.with(|c| c.set(c.get() + 1));
+    }
+
+    pub(super) fn walk() {
+        WALKS.with(|c| c.set(c.get() + 1));
+    }
+
+    /// The counts so far (confirms, walks), reset.
+    pub(crate) fn take() -> (usize, usize) {
+        (CONFIRMS.with(|c| c.replace(0)), WALKS.with(|c| c.replace(0)))
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{decimal, emu, half_points, text_scale, twips, Ns};
+    use super::{
+        attr_in, child_named, confirmed, counts, decimal, elements, emu, find, half_points, keys_of, local, name_key,
+        pick, slots_of, text_scale, twips, Element, Name, Ns, QName, KEYS,
+    };
 
     #[test]
     fn a_universal_measure_is_read_in_twips_as_word_reads_it() {
@@ -598,6 +822,139 @@ mod tests {
         assert_eq!(half_points("21.6"), Some(21));
         assert_eq!(half_points("21.0"), Some(21));
         assert_eq!(decimal("708"), None, "an integer is py_int's");
+    }
+
+    const W_URI: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    const W_STRICT: &str = "http://purl.oclc.org/ooxml/wordprocessingml/main";
+
+    fn parsed(xml: &str) -> ooxml_xml::Tree {
+        ooxml_xml::parse(xml.as_bytes(), &ooxml_xml::Limits::default()).unwrap()
+    }
+
+    /// A made-up run whose properties hold `children` (in `w:`, the default namespace or
+    /// strict's, as `ns` declares).
+    fn run(ns: &str, children: &str) -> ooxml_xml::Tree {
+        parsed(&format!(
+            r#"<w:r {ns}><w:rPr>{children}</w:rPr><w:t>made up</w:t></w:r>"#
+        ))
+    }
+
+    fn rpr(tree: &ooxml_xml::Tree) -> &Element {
+        child_named(tree.root(), Name::WRPr).unwrap()
+    }
+
+    #[test]
+    fn a_name_is_told_by_its_namespace_and_local_name_whatever_the_prefix() {
+        let w = format!(r#"xmlns:w="{W_URI}""#);
+        let tree = parsed(&format!(
+            r#"<w:p {w} xmlns:x="{W_URI}" xmlns="{W_URI}"><w:pPr/><x:r/><r/><w:unknownThing/></w:p>"#
+        ));
+        let names: Vec<Option<Name>> = elements(tree.root()).map(|e| Name::of(e.name())).collect();
+        assert_eq!(names, [Some(Name::WPPr), Some(Name::WR), Some(Name::WR), None]);
+        assert_eq!(Name::of(tree.root().name()), Some(Name::WP));
+        assert_eq!((Name::WP.ns(), Name::WP.local()), (Ns::W, "p"));
+        // strict's URI is the same name; transitional readers tell it apart
+        let strict = parsed(&format!(r#"<w:p xmlns:w="{W_STRICT}"><w:r/></w:p>"#));
+        assert_eq!(Name::of(strict.root().name()), Some(Name::WP));
+        assert!(Name::WP.is(strict.root()));
+        assert_eq!(Name::of_transitional(strict.root().name()), None);
+        assert_eq!(Name::of_transitional(tree.root().name()), Some(Name::WP));
+        assert!(!Name::WP.names_transitional(strict.root().name()));
+        assert!(Name::WP.names_transitional(tree.root().name()));
+        // the same local name in another namespace, or none, has no id
+        let other = parsed(r#"<w:p xmlns:w="urn:made-up"><p/></w:p>"#);
+        assert_eq!(Name::of(other.root().name()), None);
+        assert!(!Name::WP.is(other.root()));
+        assert_eq!(elements(other.root()).map(|e| Name::of(e.name())).next(), Some(None));
+    }
+
+    #[test]
+    fn every_name_is_found_by_its_keys_and_keys_rarely_collide() {
+        for (i, name) in Name::ALL.into_iter().enumerate() {
+            assert_eq!(name as usize, i);
+            for uri in [Some(name.ns().uri)].into_iter().chain([name.ns().strict]).flatten() {
+                let qname = QName::new(Some("x"), name.local(), Some(uri));
+                assert_eq!(Name::of(&qname), Some(name), "{uri} {}", name.local());
+                assert!(name.names(&qname));
+            }
+        }
+        let mut keys: Vec<u32> = KEYS.iter().flatten().copied().collect();
+        keys.sort_unstable();
+        keys.dedup();
+        let distinct: usize = KEYS.iter().map(|k| if k[0] == k[1] { 1 } else { 2 }).sum();
+        assert_eq!(keys.len(), distinct, "no two known names share a key");
+    }
+
+    #[test]
+    fn a_key_match_alone_never_decides_a_name() {
+        // two made-up local names whose keys collide (FNV-1a, found by search)
+        let mut seen = std::collections::HashMap::new();
+        let (a, b) = (0u32..)
+            .find_map(|n| {
+                let local = format!("made{n}");
+                let key = name_key(Some(W_URI), &local);
+                seen.insert(key, local.clone()).map(|other| (other, local))
+            })
+            .unwrap();
+        let ns = Ns::only(W_URI);
+        let keys = [keys_of(ns, &a), keys_of(ns, &b)];
+        assert_eq!(keys[0], keys[1]);
+        let slots = slots_of(&keys);
+        let entries = [(ns, a.as_str()), (ns, b.as_str())];
+        let qa = QName::new(Some("w"), &a, Some(W_URI));
+        let qb = QName::new(Some("w"), &b, Some(W_URI));
+        assert_eq!(qa.key(), qb.key());
+        assert_eq!(find(&slots, &keys, &entries, &qa), Some(0));
+        assert_eq!(find(&slots, &keys, &entries, &qb), Some(1));
+        assert!(!confirmed(&qb, keys[0], ns, &a), "same key, other name");
+        assert!(confirmed(&qa, keys[0], ns, &a));
+        let qc = QName::new(Some("w"), &a, Some("urn:made-up"));
+        assert_eq!(find(&slots, &keys, &entries, &qc), None);
+    }
+
+    #[test]
+    fn pick_finds_the_first_of_each_name_in_one_walk() {
+        let w = format!(r#"xmlns:w="{W_URI}""#);
+        let tree = run(
+            &w,
+            r#"<w:i w:val="1"/><w:b w:val="first"/><w:sz w:val="24"/><w:b w:val="second"/><w:x/>"#,
+        );
+        let rpr = rpr(&tree);
+        let _ = counts::take();
+        let [b, color, i, sz] = pick(rpr, [Name::WB, Name::WColor, Name::WI, Name::WSz]);
+        assert_eq!(b.and_then(|e| attr_in(e, Some(Ns::W), "val")), Some("first"));
+        assert!(color.is_none());
+        assert_eq!(i.map(local), Some("i"));
+        assert_eq!(sz.map(local), Some("sz"));
+        // every child walked (w:color is missing), one string compare per hit
+        assert_eq!(counts::take(), (3, 5));
+        // all found: the walk stops at the last one
+        let [i, b] = pick(rpr, [Name::WI, Name::WB]);
+        assert!(i.is_some() && b.is_some());
+        assert_eq!(counts::take(), (2, 2));
+        // the same name twice: both get the first
+        let [b1, b2] = pick(rpr, [Name::WB, Name::WB]);
+        assert!(std::ptr::eq(b1.unwrap(), b2.unwrap()));
+        let _ = counts::take();
+    }
+
+    #[test]
+    fn reading_a_made_up_run_compares_strings_only_for_the_children_it_reads() {
+        // the generated views: a miss costs an integer compare, never a string compare
+        for ns in [format!(r#"xmlns:w="{W_URI}""#), format!(r#"xmlns:w="{W_STRICT}""#)] {
+            let tree = run(
+                &ns,
+                r#"<w:rStyle w:val="Made"/><w:rFonts w:ascii="Aptos"/><w:b/><w:i/><w:caps/><w:color w:val="FF0000"/><w:kern w:val="2"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:val="en-US"/>"#,
+            );
+            let _ = counts::take();
+            let r = crate::w::R::of(tree.root()).unwrap();
+            let p = r.properties().unwrap();
+            assert!(p.bold().is_some() && p.italic().is_some() && p.strike().is_none());
+            assert_eq!(p.size().and_then(|v| v.val()), Some("24"));
+            assert!(p.color().is_some());
+            // R::of, properties, bold, italic, size, color: one confirm each; strike none
+            assert_eq!(counts::take(), (6, 0), "{ns}");
+        }
     }
 
     #[test]
