@@ -270,17 +270,16 @@ fn saved_points<'e>(
     data: &DataModel<'e>,
     made: &ooxml_drawingml::diagram::layout::Presentation<'_, 'e>,
 ) -> (HashMap<&'e str, usize>, HashMap<&'e str, &'e str>) {
-    let mut point_of: HashMap<*const Element, &str> = HashMap::new();
     let mut name_of: HashMap<&str, &str> = HashMap::new();
     for pt in data.points.iter().map(|p| p.element).chain(pres_points(root)) {
         if let (Some(id), Some(set)) = (attr(pt, "modelId"), child(pt, "prSet")) {
-            point_of.insert(std::ptr::from_ref(set), id);
             name_of.insert(id, attr(set, "presName").unwrap_or_default());
         }
     }
+    // the point itself, never its `prSet` by node identity (two may be one node)
     let mut ours: HashMap<&str, usize> = HashMap::new();
     for (n, r) in made.resolved.iter().enumerate() {
-        if let Some(id) = r.saved.and_then(|s| point_of.get(&std::ptr::from_ref(s))) {
+        if let Some(id) = r.saved_point.and_then(|pt| attr(pt, "modelId")) {
             ours.insert(id, n);
         }
     }

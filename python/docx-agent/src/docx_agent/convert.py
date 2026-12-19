@@ -220,9 +220,10 @@ class Converter:
         again.  Only rows are held, never the whole picture; nothing is kept after.
 
         ``formats``: the output formats allowed.  A JPEG stays JPEG; a picture with alpha, a
-        palette or vector content is PNG; any other takes the first format given; where the
-        one preferred is not allowed, the other is used (alpha flattened onto white for JPEG,
-        and ``notes`` says so).  ``quality`` (1 to 100) is JPEG's: the standard's tables,
+        palette or vector content is PNG; any other, with both allowed, takes the format
+        smaller at its overview (written both ways; the tiles follow; ``notes`` says which),
+        and one format alone forces it; where the one preferred is not allowed, the other is
+        used (alpha flattened onto white for JPEG, and ``notes`` says so).  ``quality`` (1 to 100) is JPEG's: the standard's tables,
         scaled as libjpeg scales them, and its standard Huffman tables (one pass, written as
         the rows arrive; not optimised).  The call releases the interpreter:
         threads may prepare many pictures at once (memory adds up per call).  An external

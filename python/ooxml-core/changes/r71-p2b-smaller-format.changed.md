@@ -1,0 +1,1 @@
+- `WordStream.prepare(...)`: when both formats are allowed, an opaque picture that is not a JPEG has its overview written as PNG and as JPEG while its rows pass. The smaller is kept, and the tiles use the same format. A note says which format was kept and by how much. Send one format alone to force it.

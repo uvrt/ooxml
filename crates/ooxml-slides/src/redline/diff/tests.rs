@@ -243,11 +243,23 @@ fn a_group_member_is_marked_inside_its_group() {
 fn with_table(package: &Package, change: impl FnOnce(&mut Owned)) -> Package {
     let part = "ppt/slides/slide1.xml";
     let tree = package.tree(part).unwrap().unwrap();
-    let table = find(tree.root(), "tbl").unwrap();
-    let mut owned = Owned::open(table);
+    let nodes = find_path(tree.root(), "tbl").unwrap();
+    let mut owned = Owned::open(crate::reshape::element_at(tree.root(), &nodes).unwrap());
     change(&mut owned);
-    let root = crate::reshape::replaced(tree.root(), table, &owned.close()).unwrap();
+    let root = crate::reshape::replaced_at(tree.root(), &nodes, owned.close()).unwrap();
     package.with_tree(part, tree.with_root(Arc::new(root))).unwrap()
+}
+
+/// The child-node places down to the first element (depth first) of local name `name`.
+fn find_path(element: &ooxml_xml::Element, name: &str) -> Option<Vec<usize>> {
+    if local(element) == name {
+        return Some(Vec::new());
+    }
+    element.children().iter().enumerate().find_map(|(k, n)| {
+        let mut below = find_path(n.as_element()?, name)?;
+        below.insert(0, k);
+        Some(below)
+    })
 }
 
 fn find<'a>(element: &'a ooxml_xml::Element, name: &str) -> Option<&'a ooxml_xml::Element> {
@@ -465,4 +477,24 @@ fn the_same_save_gives_the_same_bytes() {
         "sldIdLst"
     )
     .is_some());
+}
+
+/// A notes page's body is marked at its own place, though an equal text body before it (one
+/// node, under ooxml-xml's `share-all`) is found first by a search.
+#[test]
+fn the_notes_body_is_marked_where_it_is() {
+    use crate::identity_tests::{members, slide, sp};
+    let root = slide(&format!("{}{}", sp("", ""), sp("", r#"<p:ph type="body" idx="1"/>"#)));
+    let kids = members(&root);
+    assert!(
+        std::ptr::eq(child(&kids[2], "txBody").unwrap(), child(&kids[3], "txBody").unwrap()),
+        "one node (share-all)"
+    );
+    let marked = Owned::open(child(&kids[2], "txBody").unwrap())
+        .with(Owned::like(child(&kids[2], "txBody").unwrap().name(), "p"))
+        .close();
+    let changed = super::parts::with_body_text(&root, &marked).unwrap();
+    let after = members(&changed);
+    assert!(Arc::ptr_eq(&after[2], &kids[2]), "the other shape untouched");
+    assert_eq!(child(&after[3], "txBody").unwrap().child_elements().count(), 3);
 }

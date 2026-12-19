@@ -15,12 +15,12 @@
 
 use crate::ids::{ShapeIndex, STAMP_URI};
 use crate::new_parts::{a, p, A, R};
-use crate::reshape::{replaced, shape_at};
+use crate::reshape::{child_path, element_at, node_path, replaced_at};
 use crate::stamp::{STAMP_NAMESPACE, STAMP_PREFIX};
 use ooxml_drawingml::connectors::{Frame, Kind};
 use ooxml_drawingml::shape_props::{preset_geometry, xfrm, Transform};
 use ooxml_xml::owned::Owned;
-use ooxml_xml::view::{child, local};
+use ooxml_xml::view::local;
 use ooxml_xml::{Children, Element, Name, Node, QName};
 use std::sync::Arc;
 
@@ -550,10 +550,9 @@ pub fn grid_id(parent: Owned, uri: &str, tag: &str, value: u64) -> Owned {
 /// the tree's `p:extLst` (0.1's `append_in_order`); `None` where it has no shape tree.
 #[must_use]
 pub fn with_shape_added(root: &Element, shape: Element) -> Option<Element> {
-    let common = child(root, "cSld")?;
-    let tree = child(common, "spTree")?;
-    let common_now = swapped(common, tree, appended(tree, shape));
-    Some(swapped(root, common, common_now))
+    let nodes = child_path(root, &["cSld", "spTree"])?;
+    let tree = element_at(root, &nodes)?;
+    replaced_at(root, &nodes, appended(tree, shape))
 }
 
 /// `root` with `shape` last in the container (the shape tree, or a group) holding its shape
@@ -567,8 +566,9 @@ pub fn with_shape_beside(root: &Element, local: &str, shape: Element) -> Option<
     if parent.is_empty() {
         return with_shape_added(root, shape);
     }
-    let group = shape_at(root, parent)?;
-    replaced(root, group, &appended(group, shape))
+    let nodes = node_path(root, parent)?;
+    let group = element_at(root, &nodes)?;
+    replaced_at(root, &nodes, appended(group, shape))
 }
 
 /// `container` with `shape` last among its children, before its `p:extLst`.
@@ -589,20 +589,6 @@ fn appended(container: &Element, shape: Element) -> Element {
 #[must_use]
 pub fn copy_as(shape: &Element, id: u64) -> Option<Element> {
     (crate::copies::shape_count(shape) > 0).then(|| crate::copies::renumbered(shape, &[id]))
-}
-
-/// `parent` with its child `old` replaced by `new`.
-fn swapped(parent: &Element, old: &Element, new: Element) -> Element {
-    let mut new = Some(new);
-    let nodes = parent
-        .children()
-        .iter()
-        .map(|n| match n.as_element() {
-            Some(e) if std::ptr::eq(&**e, old) => new.take().map_or_else(|| n.clone(), |e| Node::Element(Arc::new(e))),
-            _ => n.clone(),
-        })
-        .collect();
-    parent.with_children(Children::from_vec(nodes))
 }
 
 /// A new shape's `p:cNvPr`, its id stamped (0.1's `_stamped_cnv_pr`).

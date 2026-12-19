@@ -163,9 +163,13 @@ The images are JPEG or PNG, as `formats` (default `("jpeg", "png")`) allows:
 
 - a JPEG picture stays JPEG;
 - a picture with alpha or a palette (an indexed PNG, a GIF), or a vector one, is PNG;
-- any other (an opaque colour or grey PNG, a WebP, a BMP) takes the first format given, so
-  by default a PNG photo's overview and tiles are JPEG; send `formats=("png", "jpeg")` to
-  keep such pictures PNG;
+- any other (an opaque colour or grey PNG, a WebP, a BMP), where both formats are allowed,
+  has its overview written both ways as its rows pass and keeps the smaller (the first
+  named on a tie); its tiles follow the overview. A photo comes out JPEG; a drawing, chart
+  or screenshot, whose flat colours PNG compresses well and JPEG blurs at the edges, comes
+  out PNG. `notes` says which and by how much, e.g. `png chosen: 2.5× smaller than jpeg
+  at the overview (408,786 vs 1,023,262 bytes); send formats ["jpeg"] or ["png"] to force
+  one`. Send `formats="png"` or `formats="jpeg"` to force one format;
 - where the format preferred is not allowed, the other is used: with `formats="jpeg"`,
   transparency is flattened onto white, and `notes` says so.
 

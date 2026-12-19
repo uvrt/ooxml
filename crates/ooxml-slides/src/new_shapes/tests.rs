@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
 use super::*;
+use crate::reshape::shape_at;
 use ooxml_opc::{Limits, Package};
 
 /// test_touched's plan.pptx (three slides).

@@ -226,3 +226,24 @@ fn a_saved_tree_reads_in_order() {
         ]
     );
 }
+
+/// Two presentation points whose `prSet`s are of the same XML (one node under ooxml-xml's
+/// `share-all`) are still two saved points, each with its own `modelId`.
+#[test]
+fn equal_presentation_sets_are_two_saved_points() {
+    let model = r#"<dgm:dataModel xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram"><dgm:ptLst><dgm:pt modelId="0" type="doc"/><dgm:pt modelId="10" type="pres"><dgm:prSet presAssocID="0" presName="sibTrans"/></dgm:pt><dgm:pt modelId="11" type="pres"><dgm:prSet presAssocID="0" presName="sibTrans"/></dgm:pt></dgm:ptLst><dgm:cxnLst/></dgm:dataModel>"#;
+    let tree = ooxml_xml::parse(model.as_bytes(), &ooxml_xml::Limits::default()).unwrap();
+    let list = ooxml_xml::view::child(tree.root(), "ptLst").unwrap();
+    let sets: Vec<&ooxml_xml::Element> = list
+        .child_elements()
+        .filter_map(|pt| ooxml_xml::view::child(pt, "prSet"))
+        .collect();
+    assert!(std::ptr::eq(sets[0], sets[1]), "one node (share-all)");
+    let data = DataModel::read(tree.root()).unwrap();
+    let ids: Vec<&str> = data
+        .saved("0", "sibTrans")
+        .iter()
+        .filter_map(|pt| ooxml_xml::view::attr(pt, "modelId"))
+        .collect();
+    assert_eq!(ids, ["10", "11"]);
+}

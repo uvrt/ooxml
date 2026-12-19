@@ -421,8 +421,8 @@ impl PlaceholderEdit<'_> {
 /// them (0.1's A7): after the last one `before` says comes before it, else before the first
 /// placeholder, else before the first shape.
 fn with_copy(root: &Element, shape: Element, before: impl Fn(&Element) -> Option<bool>) -> Option<Element> {
-    let common = child(root, "cSld")?;
-    let tree = child(common, "spTree")?;
+    let tree_at = ooxml_slides::reshape::child_path(root, &["cSld", "spTree"])?;
+    let tree = ooxml_slides::reshape::element_at(root, &tree_at)?;
     let mut nodes = tree.children().to_vec();
     let element_at = |i: usize, nodes: &[Node]| nodes.get(i).and_then(Node::as_element).map(Arc::clone);
     let present: Vec<(usize, Arc<Element>)> = (0..nodes.len())
@@ -449,21 +449,7 @@ fn with_copy(root: &Element, shape: Element, before: impl Fn(&Element) -> Option
     };
     nodes.insert(at, Node::Element(Arc::new(shape)));
     let tree_now = tree.with_children(Children::from_vec(nodes));
-    let common_now = replace_child(common, tree, tree_now);
-    Some(replace_child(root, common, common_now))
-}
-
-/// `parent` with its child `old` (by identity) replaced by `new`.
-fn replace_child(parent: &Element, old: &Element, new: Element) -> Element {
-    let nodes: Vec<Node> = parent
-        .children()
-        .iter()
-        .map(|n| match n.as_element() {
-            Some(e) if std::ptr::eq(&**e, old) => Node::Element(Arc::new(new.clone())),
-            _ => n.clone(),
-        })
-        .collect();
-    parent.with_children(Children::from_vec(nodes))
+    ooxml_slides::reshape::replaced_at(root, &tree_at, tree_now)
 }
 
 /// The idx a placeholder added to the layout `root` gets (0.1's `next_placeholder_idx`): one

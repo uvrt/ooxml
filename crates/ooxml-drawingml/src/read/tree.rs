@@ -153,7 +153,8 @@ pub fn node(element: &Element, reading: &Compatibility) -> Option<Node> {
 /// choice: the tree reads this member, and the shapes' ids name it.
 #[must_use]
 pub fn drawn_member<'e>(content: &'e Element, reading: &Compatibility) -> Option<Drawn<'e>> {
-    chosen(mc::AlternateContent::of(content)?, reading).map(|(member, reading, _)| Drawn { member, reading })
+    mc::AlternateContent::of(content)?;
+    chosen(content, reading).map(|(member, reading, at, _)| Drawn { member, reading, at })
 }
 
 /// The drawn member of an `mc:AlternateContent` ([`drawn_member`]).
@@ -163,39 +164,54 @@ pub struct Drawn<'e> {
     pub member: &'e Element,
     /// The compatibility in scope above it (inside its `mc:Choice` or `mc:Fallback`).
     pub reading: Compatibility,
+    /// Where it is: the place of its `mc:Choice` or `mc:Fallback` among the
+    /// `mc:AlternateContent`'s children, and its own place among that one's (child nodes
+    /// counted, as a node path counts them). The parser shares equal small subtrees, so a
+    /// member is told apart from an equal one by its place, never by node identity.
+    pub at: (usize, usize),
 }
 
 fn alternate_content(content: mc::AlternateContent<'_>, reading: &Compatibility) -> Option<Node> {
-    chosen(content, reading).map(|(_, _, found)| found)
+    chosen(content.element(), reading).map(|(_, _, _, found)| found)
 }
 
-/// The drawn member of `content` with the compatibility above it and its node.
-fn chosen<'e>(
-    content: mc::AlternateContent<'e>,
-    reading: &Compatibility,
-) -> Option<(&'e Element, Compatibility, Node)> {
-    let reading = reading.within(content.element());
+/// The element children of `element` with their places among its child nodes.
+fn placed(element: &Element) -> impl Iterator<Item = (usize, &Element)> {
+    element
+        .children()
+        .iter()
+        .enumerate()
+        .filter_map(|(k, n)| n.as_element().map(|e| (k, &**e)))
+}
+
+/// A drawn member found: it, the compatibility above it, its place ([`Drawn::at`]), its node.
+type Chosen<'e> = (&'e Element, Compatibility, (usize, usize), Node);
+
+/// The drawn member of the `mc:AlternateContent` `content` with the compatibility above it,
+/// its place and its node.
+fn chosen<'e>(content: &'e Element, reading: &Compatibility) -> Option<Chosen<'e>> {
+    let reading = reading.within(content);
     let mut positioned_only = None;
-    for choice in content.choices().filter(|c| reading.takes(*c)) {
-        let inside = reading.within(choice.element());
-        for candidate in choice.content() {
-            let member = candidate.element();
+    let choices = placed(content).filter(|(_, e)| mc::Choice::of(e).is_some_and(|c| reading.takes(c)));
+    for (c, choice) in choices {
+        let inside = reading.within(choice);
+        for (m, member) in placed(choice) {
             match node(member, &inside) {
                 Some(Node::Frame(f)) => {
-                    positioned_only.get_or_insert((member, inside.clone(), Node::Frame(f)));
+                    positioned_only.get_or_insert((member, inside.clone(), (c, m), Node::Frame(f)));
                 }
-                Some(found) => return Some((member, inside, found)),
+                Some(found) => return Some((member, inside, (c, m), found)),
                 None => {}
             }
         }
     }
-    let fallback = content.fallback().and_then(|f| {
-        let inside = reading.within(f.element());
-        f.content().find_map(|candidate| {
-            let member = candidate.element();
-            node(member, &inside).map(|found| (member, inside.clone(), found))
-        })
-    });
+    let fallback = placed(content)
+        .find(|(_, e)| mc::Fallback::of(e).is_some())
+        .and_then(|(f, fallback)| {
+            let inside = reading.within(fallback);
+            placed(fallback)
+                .find_map(|(m, member)| node(member, &inside).map(|found| (member, inside.clone(), (f, m), found)))
+        });
     fallback.or(positioned_only)
 }
 

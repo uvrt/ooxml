@@ -146,8 +146,7 @@ fn slide(
     }
     lines.push(heading);
     lines.push(String::new());
-    let title_element = title.map(|t| t.element);
-    lines.extend(blocks(&on, &top, title_element)?);
+    lines.extend(blocks(&on, &top, title)?);
     let notes = notes_block(deck, office, entry)?;
     if !notes.is_empty() {
         lines.push(comment(&format!("{}/notes", entry.id)));
@@ -185,11 +184,14 @@ fn id(on: &On<'_>, shape: &Shape<'_>) -> String {
 
 /// The blocks of `members` and of their groups' members, each shape once; a group showing
 /// any block marked around them.
-fn blocks(on: &On<'_>, members: &[Member<'_>], title: Option<&Element>) -> Result<Vec<String>, ReadError> {
+/// `title` is the shape read as the heading: this very shape of the read (one per place),
+/// never its element, which may be one node with an equal shape's (the parser shares equal
+/// small subtrees).
+fn blocks(on: &On<'_>, members: &[Member<'_>], title: Option<&Shape<'_>>) -> Result<Vec<String>, ReadError> {
     let mut out = Vec::new();
     for member in members {
         let shape = &member.shape;
-        if title.is_some_and(|t| std::ptr::eq(t, shape.element)) {
+        if title.is_some_and(|t| std::ptr::eq(t, shape)) {
             continue;
         }
         if shape.kind() == "grpSp" {

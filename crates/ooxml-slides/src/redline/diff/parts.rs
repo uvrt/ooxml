@@ -6,6 +6,7 @@
 use super::shapes::Side;
 use super::tree_of;
 use crate::redline::Slide;
+use crate::reshape::{child_path, element_at, replaced_at};
 use crate::touched::canonical;
 use crate::SlidesError;
 use ooxml_base::difflib::{opcodes, Tag};
@@ -69,13 +70,31 @@ fn layout_name(package: &Package, part: &str) -> Result<Option<String>, SlidesEr
 
 /// The body placeholder's text body of a notes page.
 fn notes_body(root: &Element) -> Option<&Element> {
-    let tree = child(root, "cSld").and_then(|c| child(c, "spTree"))?;
-    children(tree, "sp").find_map(|sp| {
+    element_at(root, &notes_body_path(root)?)
+}
+
+/// A notes page's root with its body placeholder's text body `body`.
+pub(super) fn with_body_text(root: &Element, body: &Element) -> Option<Element> {
+    replaced_at(root, &notes_body_path(root)?, body.clone())
+}
+
+/// The child-node places from a notes page's root down to its body placeholder's text body
+/// (by place: the parser shares equal small subtrees, so an equal text body elsewhere may
+/// be the same node).
+fn notes_body_path(root: &Element) -> Option<Vec<usize>> {
+    let mut nodes = child_path(root, &["cSld", "spTree"])?;
+    let tree = element_at(root, &nodes)?;
+    let (k, body) = tree.children().iter().enumerate().find_map(|(k, n)| {
+        let sp = n.as_element().filter(|e| local(e) == "sp")?;
         let ph = child(sp, "nvSpPr")
             .and_then(|n| child(n, "nvPr"))
             .and_then(|n| child(n, "ph"))?;
-        (ooxml_xml::view::attr(ph, "type") == Some("body")).then(|| child(sp, "txBody"))?
-    })
+        let body = child_path(sp, &["txBody"])?;
+        (ooxml_xml::view::attr(ph, "type") == Some("body")).then_some((k, body))
+    })?;
+    nodes.push(k);
+    nodes.extend(body);
+    Some(nodes)
 }
 
 /// The slide's notes body.
@@ -106,8 +125,7 @@ pub(super) fn with_notes_body(package: &Package, copy: &str, body: &Element) -> 
     let part = target_of(package, copy, "notesSlide")?
         .ok_or_else(|| SlidesError::Unwritable(format!("{copy} has no notes page to mark")))?;
     let tree = tree_of(package, &part)?;
-    let root = notes_body(tree.root())
-        .and_then(|old| crate::reshape::replaced(tree.root(), old, body))
+    let root = with_body_text(tree.root(), body)
         .ok_or_else(|| SlidesError::Unwritable(format!("{part} has no notes body to mark")))?;
     Ok(package.with_tree(&part, tree.with_root(Arc::new(root)))?)
 }
@@ -169,12 +187,9 @@ pub(super) fn chart(base: &Side<'_>, b: &Element, now: &Side<'_>, n: &Element) -
         (None, Some(is)) => Some(inserted_body(is)),
         _ => None,
     };
-    let found = child(new.root(), "chart")
-        .and_then(|c| child(c, "title"))
-        .and_then(|t| child(t, "tx"))
-        .and_then(|t| child(t, "rich"));
+    let found = child_path(new.root(), &["chart", "title", "tx", "rich"]);
     if let (Some(marked), Some(found)) = (marked, found) {
-        out.title = crate::reshape::replaced(new.root(), found, &marked).map(|root| (rid, root));
+        out.title = replaced_at(new.root(), &found, marked).map(|root| (rid, root));
     }
     out.data = series(old.root()) != series(new.root()) || workbook_differs(base, &x, now, &y)?;
     out.formatted = out.title.is_none() && !out.data && part_differs(base.package, &x, now.package, &y)?;

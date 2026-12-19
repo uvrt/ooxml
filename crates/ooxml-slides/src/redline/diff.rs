@@ -103,8 +103,8 @@ impl SlideDiff {
             let tree = tree_of(&package, copy)?;
             let mut root = tree.root().as_ref().clone();
             for (path, shape) in &self.shapes {
-                let found =
-                    crate::reshape::shape_at(&root, path).and_then(|old| crate::reshape::replaced(&root, old, shape));
+                let found = crate::reshape::node_path(&root, path)
+                    .and_then(|nodes| crate::reshape::replaced_at(&root, &nodes, shape.clone()));
                 root =
                     found.ok_or_else(|| SlidesError::Unwritable(format!("{copy} has no shape at {path:?} to mark")))?;
             }

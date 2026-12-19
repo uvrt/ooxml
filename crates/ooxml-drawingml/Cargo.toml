@@ -17,6 +17,8 @@ ooxml-text.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+# every equal subtree shared, so that identity bugs fail on every run (ooxml-xml parse/intern.rs)
+ooxml-xml = { workspace = true, features = ["share-all"] }
 # float_roundtrip: the reference values are read to the last bit
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 
