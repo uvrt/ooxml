@@ -13,7 +13,7 @@ use crate::cells::{read_area, CellData, ReadSettings, SharedGroups, TypedCell, V
 use crate::clean::{Cleaned, Rules};
 use crate::config::CleanOn;
 use crate::{Area, Cell, Workbook};
-use ooxml_numfmt::{CellFormat, CellValue};
+use ooxml_numfmt::CellFormat;
 use std::collections::HashMap;
 
 /// What a column's rules made of one value: its cleaned value (`None`: blank), whether a
@@ -140,7 +140,8 @@ fn clean_cell(
 ) -> Option<CleanedCell> {
     let outcome = match (cell.t, &cell.v) {
         (ValueType::Number | ValueType::Percent, _) if rules.on == CleanOn::Shown => {
-            let shown = cell_value(cell)
+            let shown = cell
+                .shown_value()
                 .and_then(|v| CellFormat::new(cell.format.as_deref(), &settings.locale).text(v, date1904));
             let Some(text) = shown else {
                 return Some(CleanedCell {
@@ -285,18 +286,4 @@ fn fill(rows: &mut [Vec<Option<TypedCell>>], fills: &[Area], data: Area) {
             });
         }
     }
-}
-
-/// A cell's value as `ooxml_numfmt::cell_text` takes it.
-pub(super) fn cell_value(cell: &TypedCell) -> Option<CellValue<'_>> {
-    Some(match (&cell.v, cell.t) {
-        (_, ValueType::Blank) | (CellData::Blank, _) => return None,
-        (CellData::Text(code), ValueType::Error) => CellValue::Error(code),
-        (_, ValueType::Date | ValueType::Time | ValueType::DateTime) => CellValue::Number(cell.serial?),
-        (CellData::Text(text), _) => CellValue::Text(text),
-        (CellData::Bool(b), _) => CellValue::Bool(*b),
-        #[allow(clippy::cast_precision_loss)]
-        (CellData::Integer(n), _) => CellValue::Number(*n as f64),
-        (CellData::Float(f), _) => CellValue::Number(*f),
-    })
 }

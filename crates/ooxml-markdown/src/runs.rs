@@ -426,10 +426,24 @@ fn entity_at(chars: &[char], k: usize) -> bool {
     }
 }
 
+/// `url` as a link's or image's destination: between `<` and `>` where it holds white space,
+/// a parenthesis or an angle bracket (an angle bracket percent-encoded), else as it is.
+#[must_use]
+pub fn destination(url: &str) -> String {
+    if url.chars().any(|c| py_space(c) || matches!(c, '(' | ')' | '<' | '>')) {
+        format!("<{}>", url.replace('<', "%3C").replace('>', "%3E"))
+    } else {
+        url.to_owned()
+    }
+}
+
 /// `text` as Markdown that reads back as itself, inline: a backslash before each escaped
 /// character, and before an `&` that starts an entity.
 #[must_use]
 pub fn escape(text: &str) -> String {
+    if !text.contains(|c: char| c == '&' || ESCAPED.contains(c)) {
+        return text.to_owned();
+    }
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
     for (k, ch) in chars.iter().enumerate() {

@@ -71,7 +71,7 @@ use crate::cells::{CellData, ReadSettings, SheetFacts, TypedCell, ValueType};
 use crate::clean::{unmatched_warning, Cleaned};
 use crate::{Area, Cell, Workbook};
 pub(crate) use external::External;
-use grid::{cell_value, CleanedCell, Grid};
+use grid::{CleanedCell, Grid};
 use keys::{as_row, KeyFinder};
 use ooxml_numfmt::CellFormat;
 use std::any::{Any, TypeId};
@@ -680,7 +680,7 @@ impl<'a> Placing<'a> {
                 }
             }
         }
-        let shown = cell_value(cell).and_then(|v| format.text(v, self.date1904));
+        let shown = cell.shown_value().and_then(|v| format.text(v, self.date1904));
         SourceValue {
             v: cell.v.clone(),
             t: cell.t,

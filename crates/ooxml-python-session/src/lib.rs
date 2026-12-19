@@ -7,8 +7,8 @@
 //! `ooxml_core.HostSession`: the Rust host, `host`, and its live view, `view`), [`PyVersion`]
 //! (a document's version), `ooxml_core.tool_specs(kind)`, `ooxml_core.new_document` and `ooxml_core.check_workbook_settings` (`tools`);
 //! a saved file's MS-FSSHTTPD chunks and their delta (`chunks`: `chunk_file`, `FileChunks`,
-//! `FileChunk`, `ChunkDelta`); a Word package's body read as Markdown where it lies
-//! (`convert`: `WordStream`, `MarkdownChunks`, `PartReader`); a picture part prepared for a
+//! `FileChunk`, `ChunkDelta`); a package read as Markdown where it lies, a Word document's
+//! body or a deck's slides (`convert`: `PackageStream`, `MarkdownChunks`, `PartReader`); a picture part prepared for a
 //! vision model, for every format's reader (`prepare`: `Prepared`, `PreparedTiles`, `Image`,
 //! `GridTile`, `Tile`); the Word layout's handles (`layout`: `WordFonts`, `WordPages`,
 //! `LaidPages`, lane L4); the conversion of their arguments and results (bytes copied in while
@@ -65,8 +65,8 @@ pub use version::PyVersion;
 /// `REDLINE_MODES`, the modes an open's redline takes (the first on, the second off);
 /// `drawing_plan`, `glyph_sheet`, `embed_glyphs` and `element_path` (docx2svg's drawing, text as
 /// outlines and paths); `chunk_file` with
-/// `FileChunks`, `FileChunk` and `ChunkDelta`; `WordStream`, `MarkdownChunks` and `PartReader`
-/// with `EncryptedDocumentError`, `NotAWordPackageError` and `PackageLimitError`; the live view's `UnknownToken` and
+/// `FileChunks`, `FileChunk` and `ChunkDelta`; `PackageStream`, `MarkdownChunks` and `PartReader`
+/// with `EncryptedDocumentError`, `NotAPackageError`, `NotAWordPackageError` and `PackageLimitError`; the live view's `UnknownToken` and
 /// `ViewRefused`; the refusals of an open, `StateRefused` and `NotWordPackage`; and
 /// `FONT_BUNDLE`, the ooxml-fonts distribution's files folder the hosts draw decks with (`str`,
 /// `None` where it is not installed as files), found here, at import.
@@ -105,7 +105,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<chunks::PyFileChunks>()?;
     m.add_class::<chunks::PyFileChunk>()?;
     m.add_class::<chunks::PyChunkDelta>()?;
-    m.add_class::<convert::PyWordStream>()?;
+    m.add_class::<convert::PyPackageStream>()?;
     m.add_class::<convert::PyMarkdownChunks>()?;
     m.add_class::<convert::PyDescriptionRequest>()?;
     m.add_class::<convert::PyPartReader>()?;
@@ -118,6 +118,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
         "EncryptedDocumentError",
         m.py().get_type::<convert::EncryptedDocumentError>(),
     )?;
+    m.add("NotAPackageError", m.py().get_type::<convert::NotAPackageError>())?;
     m.add(
         "NotAWordPackageError",
         m.py().get_type::<convert::NotAWordPackageError>(),

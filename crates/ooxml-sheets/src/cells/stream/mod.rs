@@ -3,6 +3,9 @@
 //!
 //! Must not: give a row other than the one [`read_area`] gives in its place.
 
+mod sheet;
+pub use sheet::{SheetPiece, SheetReader, TypedRow};
+
 use super::{blank, hidden_by, read_area, Pass, ReadSettings, SharedGroups, SheetFacts, TypedCell};
 use crate::book::SheetEntry;
 use crate::store::Item;

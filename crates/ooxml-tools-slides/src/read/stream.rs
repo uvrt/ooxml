@@ -246,6 +246,17 @@ impl PptxStream {
         self.deck.slides().len()
     }
 
+    /// The presentation part's name.
+    #[must_use]
+    pub fn main_part(&self) -> &str {
+        self.deck.presentation()
+    }
+
+    /// The slide parts listed, in their order, redline copies included.
+    pub fn slide_parts(&self) -> impl Iterator<Item = &str> {
+        self.deck.slides().iter().map(|s| s.part.as_str())
+    }
+
     /// The slides as Markdown in chunks of at most `chunk_chars` characters (at least 1).
     /// The chunks hold nothing of the stream: they can outlive it and move to another thread.
     #[must_use]
