@@ -27,6 +27,7 @@ use ooxml_sheets::structure::Checker;
 use ooxml_sheets::Workbook;
 use ooxml_store::Store;
 use ooxml_tools::datasets::Dataset;
+use ooxml_tools::rows::{RowsAsk, RowsReader};
 use ooxml_tools::{CallEnv, OpEffects, Tool, ToolError, ToolResult};
 use ooxml_tools_sheets::config::{
     redaction, Declared, FormatConfig, HiddenSheets, SessionConfig, TableSpec, WritePolicy,
@@ -293,6 +294,13 @@ impl FormatDoc for SheetsDoc {
             Ok(book) => crate::source::dataset(book, address, &self.settings, Some(max_cells)),
             Err(error) => Err(ToolError::internal(error.to_string(), WHERE)),
         })
+    }
+
+    /// A bulk read of the version `at` (round 69, PR3): its pages read as `xlsx_read` reads
+    /// the target, a page at a time ([`crate::rows::SheetsRows`]).
+    fn rows(&self, at: &AnyVersion, ask: RowsAsk) -> Option<Result<Box<dyn RowsReader>, ToolError>> {
+        let read = crate::rows::SheetsRows::new(at.clone(), ask, self.settings.clone(), Arc::clone(&self.office));
+        Some(read.map(|r| Box::new(r) as Box<dyn RowsReader>))
     }
 
     /// The tables a deck's or document's text may quote, as `t:` addresses: every Excel

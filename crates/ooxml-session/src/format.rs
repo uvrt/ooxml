@@ -23,6 +23,7 @@ use ooxml_opc::Package;
 use ooxml_store::{DocModel, OpTxn, Snapshot, StoreConfig};
 use ooxml_tools::datasets::Dataset;
 use ooxml_tools::roles::HostFacts;
+use ooxml_tools::rows::{RowsAsk, RowsReader};
 use ooxml_tools::{GivenCall, Refusal, Tool, ToolError, ToolResult};
 use serde_json::{Map, Value};
 use std::any::Any;
@@ -395,6 +396,17 @@ pub trait FormatDoc: Send + Sync + 'static {
     fn source_within(&self, at: &AnyVersion, address: &str, max_cells: usize) -> Option<Result<Dataset, ToolError>> {
         let _ = max_cells;
         self.source(at, address)
+    }
+
+    /// An application's paged bulk read of its rows at `at` (round 69, PR3: `read_rows`),
+    /// every page of that version, as `ask` asks; `None` where its format reads none (by
+    /// default).
+    ///
+    /// # Errors
+    /// The format's refusal of the read, as its read tool refuses it.
+    fn rows(&self, at: &AnyVersion, ask: RowsAsk) -> Option<Result<Box<dyn RowsReader>, ToolError>> {
+        let _ = (at, ask);
+        None
     }
 
     /// The addresses of the rows it holds at `at`, for a refusal to offer

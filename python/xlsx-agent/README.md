@@ -12,6 +12,8 @@ tools. What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 - The tools, for Claude and OpenAI: [src/xlsx_agent/tools/README.md](src/xlsx_agent/tools/README.md).
 - What the tools serve for workbooks: [SUPPORTED.md](src/xlsx_agent/tools/SUPPORTED.md).
+- Beside the tools, the application's bulk reads of an open workbook's cells, a page of rows at
+  a time (`read_rows`) or whole (`read_cells`): [docs/bulk-reads.md](docs/bulk-reads.md).
 - Beside the tools, a workbook's sheets as Markdown, a window of rows at a time, for ingesting
   workbooks (`xlsx_agent.convert`): [docs/convert.md](docs/convert.md).
 

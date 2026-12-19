@@ -250,6 +250,11 @@ pub(crate) struct Giving<'a> {
 }
 
 impl Giving<'_> {
+    /// Whether `value`'s cell is withheld from the model.
+    pub(crate) fn hides(&self, value: &ReadValue) -> bool {
+        !self.withheld.is_empty() && self.hidden(&value.place)
+    }
+
     fn hidden(&self, place: &(String, Cell)) -> bool {
         self.withheld.iter().any(|(sheet, areas)| {
             *sheet == place.0

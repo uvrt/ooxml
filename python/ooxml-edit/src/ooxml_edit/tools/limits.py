@@ -48,6 +48,11 @@ class Limits:
     #: or with any cell refused, is refused whole: nothing is written, so a write is never left
     #: half done.
     max_cells_per_write: int = 5_000
+    #: The cells one application's whole read of cells (``read_cells``) gives at most;
+    #: ``None``: no cap.  A service may set it so that one read cannot hold a huge target in
+    #: memory at once; past it the read is refused (``limit``), naming the paged read that
+    #: holds one page at a time (round 69).
+    max_read_cells: int | None = None
     #: The pages one ``render`` draws at most (each format's own page; the libraries' READMEs
     #: say which); 4 is the model's default.
     max_pages_per_render: int = 4

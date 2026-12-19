@@ -75,6 +75,9 @@ pub struct HostSettings {
     pub layout_timeout: Option<Duration>,
     /// A `read_batch`'s reply budget, characters (`Limits.max_read_batch_chars`).
     pub read_batch_chars: usize,
+    /// The cells one `read_cells` reads at most (`Limits.max_read_cells`); `None`: no cap
+    /// (round 69: `read_rows` is the bounded read).
+    pub read_cells: Option<usize>,
     /// The rules of a session's checks of numbers, unless the application sets its own
     /// ([`HostSession::set_number_rules`]).
     pub numbers: NumberRules,
@@ -117,6 +120,7 @@ impl Default for HostSettings {
             batch_timeout: std::time::Duration::from_secs(120),
             layout_timeout: Some(Duration::from_secs(30)),
             read_batch_chars: ooxml_session::MAX_READ_BATCH_CHARS,
+            read_cells: None,
             numbers: NumberRules::default(),
             own_tools: Vec::new(),
             assets: None,

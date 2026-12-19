@@ -55,5 +55,5 @@ pub use session::{CallAs, Host, HostSession, HostSettings, Stores};
 pub use settings::LIMIT_FIELDS;
 pub use tools::HostTools;
 pub use values::{might_name_one_value, names_one_value};
-pub use whole_cells::RESTARTS;
+pub use whole_cells::{CellsJoin, CELLS_PAGE_ROWS};
 pub use wrap::validation_fact;

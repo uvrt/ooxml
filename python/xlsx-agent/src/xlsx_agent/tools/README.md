@@ -599,12 +599,11 @@ the cell with `from` (where in the text the part starts, in characters from 0) a
 `cut.continues` names the cell and `next_cursor` gives the next part. Join the parts in
 order. `text_chars` still cuts each text first (a single cell read alone is not cut).
 
-**Whole cells for the application.** `xlsx_agent.tools.read_cells(session, doc, target, **options)` (round 63)
-does that join in the host: it follows `xlsx_read`'s pages (`options` are the read's other
-arguments) and returns `{"data", "pages", "version", "warnings"}`, `data` the first page's with
-every row, each cell whole. `max_rows=` stops early with a `next_cursor`. Every page reads one
-version: where a writer commits between pages the read starts again (at most 3 times), then
-raises `refused` (`changed_while_read`). A refusal raises the tool's `ToolError`.
+**Bulk reads for the application.** `xlsx_agent.tools.read_rows(session, doc, target)` (round
+69) reads a target a page of rows at a time (10,000 by default), every page of one version, as
+typed Python values or as `xlsx_read`'s cells; `read_cells(session, doc, target, **options)`
+(round 63) gives every cell in one answer, `{"data", "pages", "version", "warnings"}`, each
+cell whole as `xlsx_read` gives it. Both: [docs/bulk-reads.md](../../../docs/bulk-reads.md).
 
 **Past the values.** A range, whole columns or rows are read within the used range (cells
 with a value or a formula). With `comments` or `hyperlinks`, the first page also lists

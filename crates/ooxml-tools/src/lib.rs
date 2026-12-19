@@ -72,6 +72,7 @@ pub mod pyre;
 pub mod refs;
 mod result;
 pub mod roles;
+pub mod rows;
 pub mod scales;
 pub mod schema;
 pub mod sources;

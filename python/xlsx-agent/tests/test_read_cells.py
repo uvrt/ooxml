@@ -1,15 +1,20 @@
-"""The application's whole read of a workbook's cells (round 63, R3.7): ``read_cells`` follows
-``xlsx_read``'s pages in the Rust host and gives each cell whole, a text longer than a page
-joined from its parts; a refusal raises the tool's error. Made-up data."""
+"""The application's bulk reads of a workbook's cells: ``read_cells`` (round 63, R3.7) gives each
+cell whole, a text longer than an ``xlsx_read`` page too; ``read_rows`` (round 69) a page of
+rows at a time, typed, every page of one version; a refusal raises the tool's error. Made-up
+data."""
 
 from __future__ import annotations
+
+import datetime
 
 import pytest
 
 from ooxml_edit.tools import Toolbox
 from ooxml_edit.tools.results import ToolError
 
-from xlsx_agent.tools import FORMAT, GROUPS, NEW_DOCUMENT, TOOLS, read_cells
+from ooxml_edit.tools import Limits
+
+from xlsx_agent.tools import FORMAT, GROUPS, NEW_DOCUMENT, TOOLS, read_cells, read_rows
 
 
 def test_read_cells_joins_a_text_longer_than_a_page():
@@ -23,10 +28,73 @@ def test_read_cells_joins_a_text_longer_than_a_page():
         wrote = box.dispatch(session, "xlsx_set_cells", {"doc": "d1", "cells": cells})
         assert wrote.ok, wrote.error
         answer = read_cells(session, "d1", "Sheet1!A1:B2", formats=True)
-        assert answer["pages"] > 1
+        assert answer["pages"] == 1
         rows = answer["data"]["rows"]
         assert [[cell["v"] for cell in row] for row in rows] == [["Ref", note], ["E-2", "short"]]
         assert all("from" not in cell for row in rows for cell in row)
         with pytest.raises(ToolError) as refused:
             read_cells(session, "d1", "Nowhere!A1:B2")
         assert refused.value.code == "not_found"
+
+
+def _book(box, rows=25):
+    session = box.session()
+    made = box.dispatch(session, "new_document", {"kind": "xlsx", "name": "log.xlsx"})
+    assert made.ok, made.error
+    cells = [{"address": "Sheet1!A1", "text": "Ref"}, {"address": "Sheet1!B1", "text": "Amount"},
+             {"address": "Sheet1!C1", "text": "When"}, {"address": "Sheet1!D1", "text": "Calc"}]
+    for r in range(2, rows + 1):
+        cells += [{"address": f"Sheet1!A{r}", "text": f"E-{r}"},
+                  {"address": f"Sheet1!B{r}", "number": r * 1.5},
+                  {"address": f"Sheet1!C{r}", "date": f"2026-01-{r:02d}"},
+                  {"address": f"Sheet1!D{r}", "formula": f"=B{r}*2"}]
+    wrote = box.dispatch(session, "xlsx_set_cells", {"doc": "d1", "cells": cells})
+    assert wrote.ok, wrote.error
+    return session
+
+
+def test_read_rows_gives_typed_values_a_page_at_a_time_of_one_version():
+    with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0) as box:
+        session = _book(box)
+        pages = read_rows(session, "d1", "Sheet1!A1:D25", page_rows=10, formulas=True)
+        first = next(pages)
+        # a writer commits after the read started: every page reads the version it began on
+        wrote = box.dispatch(session, "xlsx_set_cells",
+                             {"doc": "d1", "cells": [{"address": "Sheet1!B20", "number": 0}]})
+        assert wrote.ok, wrote.error
+        rest = list(pages)
+        assert [p.first_row for p in [first, *rest]] == [1, 11, 21]
+        assert {p.version for p in rest} == {first.version}
+        assert first.columns == ["A", "B", "C", "D"]
+        rows = [row for page in [first, *rest] for row in page.rows]
+        assert len(rows) == 25 and rows[0] == ["Ref", "Amount", "When", "Calc"]
+        assert rows[1][:3] == ["E-2", 3, datetime.date(2026, 1, 2)]
+        assert rows[18][1] == 28.5  # B20 as the read began
+        assert first.formulas[1] == [None, None, None, "B2*2"]
+        assert first.next_cursor and rest[-1].next_cursor is None
+        assert first.cut is None and first.data is None
+        cells = next(read_rows(session, "d1", "Sheet1!A1:D3", form="cells"))
+        assert cells.rows[1][0] == {"a": "Sheet1!A2", "v": "E-2", "t": "text"}
+        assert cells.data["target"] == "Sheet1!A1:D3" and cells.data["rows"] is None
+
+
+def test_read_rows_refusals_and_read_cells_capped():
+    with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0) as box:
+        session = _book(box)
+        with pytest.raises(ToolError) as refused:
+            list(read_rows(session, "d1", "Nowhere!A1:B2"))
+        assert refused.value.code == "not_found"
+        with pytest.raises(ToolError) as refused:
+            read_rows(session, "d1", "Sheet1!A1:B2", form="arrow")
+        assert refused.value.details["not_supported"] == "read_rows form arrow"
+        with pytest.raises(ToolError) as refused:
+            read_rows(session, "d9", "Sheet1!A1:B2")
+        assert refused.value.code == "not_found"
+    with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0,
+                 limits=Limits(max_read_cells=40)) as box:
+        session = _book(box)
+        assert len(read_cells(session, "d1", "Sheet1!A1:D10")["data"]["rows"]) == 10
+        with pytest.raises(ToolError) as refused:
+            read_cells(session, "d1", "Sheet1!A1:D25")
+        assert refused.value.code == "limit"
+        assert refused.value.details["setting"] == "max_read_cells"

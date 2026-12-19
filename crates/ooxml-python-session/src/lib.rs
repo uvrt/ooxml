@@ -42,6 +42,7 @@ mod pages;
 mod paths;
 mod prepare;
 mod raster;
+mod rows;
 mod summary;
 mod tools;
 mod values;
@@ -79,6 +80,9 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(host::memory_held, m)?)?;
     m.add("OpenRefused", m.py().get_type::<host::OpenRefused>())?;
     m.add_class::<PyVersion>()?;
+    m.add_class::<rows::PyRowsStream>()?;
+    m.add_class::<rows::PyRowsPage>()?;
+    m.add("RowsRefused", m.py().get_type::<rows::RowsRefused>())?;
     m.add_function(wrap_pyfunction!(tools::tool_specs, m)?)?;
     m.add_function(wrap_pyfunction!(tools::new_document, m)?)?;
     m.add_function(wrap_pyfunction!(tools::check_workbook_settings, m)?)?;

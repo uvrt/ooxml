@@ -226,6 +226,15 @@ impl<'c> Found<'c> {
         })
     }
 
+    /// The sheet whose cells are read, and its name as an address writes it; `None` for a
+    /// table's selection.
+    pub(super) fn sheet_read(&self) -> Option<(&'c SheetEntry, &str)> {
+        match &self.source {
+            Source::Sheet(sheet, written) => Some((*sheet, written.as_str())),
+            Source::Table(_) => None,
+        }
+    }
+
     /// Whether the address is a sheet's cells (whose result says `held_by`).
     pub(super) fn on_sheet(&self) -> bool {
         matches!(self.source, Source::Sheet(..))

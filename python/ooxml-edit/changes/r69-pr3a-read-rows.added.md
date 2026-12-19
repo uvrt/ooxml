@@ -1,0 +1,1 @@
+- `ooxml_edit.tools.hosted.read_rows`: the Rust host's paged read of a document's rows (the application's bulk read; xlsx-agent's `read_rows` is built on it), every page of the version the read started on, its refusals raised as `ToolError`.

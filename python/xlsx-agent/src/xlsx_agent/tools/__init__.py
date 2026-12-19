@@ -43,7 +43,7 @@ from typing import Any
 from ooxml_edit.tools import CORE, ToolGroup, offered_by, shared
 
 from .format import FORMAT, KIND, PROMPT, STRICT_FIRST, TOOL_HINTS, detect
-from .cells import read_cells
+from .cells import read_cells, read_rows
 from .hosting import WorkbookHosting
 
 GROUPS = [*shared.GROUPS,
@@ -275,4 +275,4 @@ def narrow(session: Any, config: Any) -> None:
 
 
 __all__ = ["CORE_TOOLS", "DATA_TOOLS", "FORMAT", "GROUPS", "KIND", "NEW_DOCUMENT", "PROMPT", "STRICT_FIRST", "TOOLS", "TOOL_HINTS",
-           "ConfigurationError", "DeclarationError", "PolicyError", "declare", "detect", "format", "narrow", "policy", "read_cells"]
+           "ConfigurationError", "DeclarationError", "PolicyError", "declare", "detect", "format", "narrow", "policy", "read_cells", "read_rows"]
