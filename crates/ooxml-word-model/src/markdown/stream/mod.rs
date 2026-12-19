@@ -390,7 +390,35 @@ impl std::fmt::Debug for Chunks<'_> {
     }
 }
 
-impl Chunks<'_> {
+impl<'a> Chunks<'a> {
+    /// As it is, each request carrying the last `chars` characters (at most) of the
+    /// Markdown before its marker, written without descriptions, and where the marker starts
+    /// in it (`ooxml_markdown::supply::Supplied::with_before`). A picture's request comes
+    /// once its caption is known: after the paragraph after its own is read.
+    #[must_use]
+    pub fn with_before(self, chars: usize) -> Chunks<'a> {
+        Chunks(self.0.with_before(chars))
+    }
+
+    /// Picture `ordinal`'s record as read so far (its offset `None`): its caption once the
+    /// paragraph after its own is read.
+    #[must_use]
+    pub fn picture(&self, ordinal: usize) -> Option<Picture> {
+        let found = self.0.reading().source().found();
+        let mut picture = found.0.get(ordinal.checked_sub(1)?)?.clone();
+        picture.offset = None;
+        Some(picture)
+    }
+
+    /// Embedded object `ordinal`'s record as read so far (its offset `None`).
+    #[must_use]
+    pub fn embedded(&self, ordinal: usize) -> Option<Embedded> {
+        let found = self.0.reading().source().found();
+        let mut object = found.1.get(ordinal.checked_sub(1)?)?.clone();
+        object.offset = None;
+        Some(object)
+    }
+
     /// What the reading met so far (all of it once the chunks have ended).
     #[must_use]
     pub fn pass(&self) -> Pass {

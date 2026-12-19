@@ -197,7 +197,7 @@ pub(super) fn described(
                 assert!(chunk.chars().count() <= chunk_chars, "{chunk:?}");
                 text.push_str(&chunk);
             }
-            Piece::Request(request) => {
+            Piece::Request(request, _) => {
                 assert!(
                     pending.len() < ahead.requests,
                     "more than {} outstanding",

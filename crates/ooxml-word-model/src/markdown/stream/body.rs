@@ -702,6 +702,7 @@ impl<'r> Body<'r> {
                 kind: shown.kind,
                 ordinal: shown.ordinal,
                 at,
+                marker: shown.at,
                 frame,
             });
         }
@@ -750,6 +751,12 @@ impl Pieces for Body<'_> {
 
     fn inserted(&mut self, at: usize, chars: usize) {
         Body::inserted(self, at, chars);
+    }
+
+    /// A picture is settled once its caption is known: the paragraph after its own is read
+    /// (or its container, or story, has ended).
+    fn settled(&self, kind: Described, ordinal: usize) -> bool {
+        kind == Described::Embedded || !self.source().caption_pending(ordinal.saturating_sub(1))
     }
 }
 

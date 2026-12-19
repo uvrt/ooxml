@@ -21,7 +21,7 @@ The converter is the same as docx-agent's `open_docx` (both are ooxml-edit's
 
 - the same sources;
 - the same `markdown()`, `write_markdown()`, `open_part()` and `part_names()`;
-- the same descriptions (`picture_text`, `embedded_text`, `ahead`, `max_held_bytes`);
+- the same descriptions (`picture_text`, `embedded_text`, `ahead`, `max_held_bytes`, `before_chars`);
 - the same `prepare()`;
 - the same limits and refusals.
 

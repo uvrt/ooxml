@@ -64,14 +64,30 @@ pub struct Request {
     pub context: Context,
 }
 
+/// The most characters of Markdown before a marker a request carries ([`Before`]).
+pub const MAX_BEFORE_CHARS: usize = 65_536;
+
+/// Where a reading is asked for it, what comes before a request's marker: the same whatever
+/// order the answers come in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Before {
+    /// The last characters (at most the number asked for) of the reading's own Markdown
+    /// before the marker: the Markdown written without any description.
+    pub text: String,
+    /// Where the marker starts in that Markdown (written without descriptions), in
+    /// characters: a reading without descriptions gives its record this offset.
+    pub plain_offset: usize,
+}
+
 /// What a reading asked to describe gives next.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Piece {
     /// Markdown text.
     Text(String),
     /// A description asked for: answer it in any order ([`Request`]); the reading reads on
-    /// while answers are outstanding, up to its bounds ([`Ahead`]).
-    Request(Request),
+    /// while answers are outstanding, up to its bounds ([`Ahead`]). Where the text before
+    /// the marker is asked for, with it ([`Before`]).
+    Request(Request, Option<Before>),
     /// The reading has reached a bound (or its end) and waits for the answer to this
     /// request, the oldest outstanding one: nothing more comes until it is answered.
     Wait(Request),

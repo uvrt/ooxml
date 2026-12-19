@@ -387,7 +387,7 @@ fn read_described(mut chunks: Chunks, in_order: bool) -> (String, Vec<Request>, 
     while let Some(piece) = chunks.next_piece() {
         match piece.unwrap() {
             Piece::Text(t) => text.push_str(&t),
-            Piece::Request(r) => {
+            Piece::Request(r, _) => {
                 asked.push(r);
                 if in_order {
                     chunks.supply(r.kind, r.ordinal, Some(&describe(&r))).unwrap();
