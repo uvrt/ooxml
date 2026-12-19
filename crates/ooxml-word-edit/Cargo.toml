@@ -29,4 +29,6 @@ thiserror.workspace = true
 workspace = true
 
 [dev-dependencies]
+# every equal subtree shared, so that identity bugs fail on every run (ooxml-xml parse/intern.rs)
+ooxml-xml = { workspace = true, features = ["share-all"] }
 ooxml-zip.workspace = true

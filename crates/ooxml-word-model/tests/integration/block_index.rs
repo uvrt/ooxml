@@ -143,7 +143,7 @@ struct Named {
 fn walk(e: &Element, path: &mut Vec<u32>, tables: &mut Vec<Vec<u32>>, out: &mut Vec<FoundB>) {
     for (k, node) in e.children().iter().enumerate() {
         let Node::Element(c) = node else { continue };
-        if ooxml_word_model::mc::unchosen(e, c) {
+        if ooxml_word_model::mc::unchosen(e, k) {
             continue;
         }
         path.push(k as u32);

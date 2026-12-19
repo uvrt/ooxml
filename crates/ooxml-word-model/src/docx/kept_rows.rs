@@ -1,8 +1,9 @@
 //! Owns: each table's rows' keeps ([`super::keeps::row_keeps`]) kept across a document's
 //! versions, in the block tier beside the tables' readings ([`super::cells`]): by the table
 //! element, the outermost table holding it (whose reading gives its paragraphs' cells) and
-//! the formatting parts, all by identity and held weakly -- a table no edit touched keeps
-//! its rows' keeps, wherever it moved. On the document's budget, least recently used let
+//! the formatting parts, all by identity and held weakly, and the table's place in that
+//! outermost table (two equal nested tables may be one node of the parsed tree, in two
+//! cells) -- a table no edit touched keeps its rows' keeps, wherever it moved. On the document's budget, least recently used let
 //! go first.
 //!
 //! Must not: key by a path or an id (a row's deciding paragraph is named by its steps below
@@ -20,15 +21,18 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 struct KeptRows {
     table: Weak<Element>,
     outer: Weak<Element>,
+    /// The table's place below `outer` (child indexes; empty where it is `outer`).
+    within: Box<[u32]>,
     roots: HeldRoots,
     rows: Arc<[RowKeep]>,
 }
 
 impl KeptRows {
-    /// Whether they were read from `table` in `outer` with `formatting`'s parts.
-    fn of(&self, table: &Arc<Element>, outer: &Arc<Element>, formatting: &Formatting) -> bool {
+    /// Whether they were read from `table` at `within` in `outer` with `formatting`'s parts.
+    fn of(&self, table: &Arc<Element>, (outer, within): (&Arc<Element>, &[u32]), formatting: &Formatting) -> bool {
         std::ptr::eq(self.table.as_ptr(), Arc::as_ptr(table))
             && std::ptr::eq(self.outer.as_ptr(), Arc::as_ptr(outer))
+            && *self.within == *within
             && same_roots(&self.roots, formatting)
     }
 
@@ -76,13 +80,14 @@ impl RowsMemo {
         self.memo.lock().unwrap_or_else(PoisonError::into_inner).0.stats()
     }
 
-    /// The rows' keeps of `table` (in `outer`, the outermost table holding it, itself where
-    /// it is not nested) with `formatting`: as kept, else made by `read` and kept.
+    /// The rows' keeps of `table` (at `outer`: the outermost table holding it, itself where
+    /// it is not nested, and its place there) with `formatting`: as kept, else made by
+    /// `read` and kept.
     pub(crate) fn rows(
         &self,
         formatting: &Formatting,
         table: &Arc<Element>,
-        outer: &Arc<Element>,
+        outer: (&Arc<Element>, &[u32]),
         read: impl FnOnce() -> Vec<RowKeep>,
     ) -> Arc<[RowKeep]> {
         let key = Arc::as_ptr(table) as usize;
@@ -100,7 +105,8 @@ impl RowsMemo {
         let rows: Arc<[RowKeep]> = Arc::from(read());
         let kept = KeptRows {
             table: Arc::downgrade(table),
-            outer: Arc::downgrade(outer),
+            outer: Arc::downgrade(outer.0),
+            within: Box::from(outer.1),
             roots: held_roots(formatting),
             rows: Arc::clone(&rows),
         };

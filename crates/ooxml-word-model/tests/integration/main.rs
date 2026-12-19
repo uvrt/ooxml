@@ -9,6 +9,7 @@ mod big_doc;
 mod block_index;
 mod block_keys;
 mod changes;
+mod identity;
 mod list_levels;
 mod markdown_blocks;
 mod marks;

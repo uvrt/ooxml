@@ -77,6 +77,20 @@ impl Weigh for KeptElement {
 /// the one asked about), the view and the story.
 type ElementKey = (usize, View, StoryIx);
 
+/// Whether `read`, a reading kept by its element, is the reading of the element at `place`
+/// in the story `ids` index: its first block's key is placed at or below `place`. Two equal
+/// elements may be one node of the parsed tree, and only the first of them has the durable
+/// keys a reading is kept with (a repeat's paraIds are not its own).
+pub(crate) fn placed_at(read: &BodyElement, ids: &crate::ids::PartIds, place: &[u32]) -> bool {
+    let key = match read.blocks.first() {
+        Some(Block::Paragraph(p)) => p.key,
+        Some(Block::Table(t)) => t.key,
+        None => return true,
+    };
+    key.and_then(|k| ids.place_of(k))
+        .is_some_and(|at| at.starts_with(place))
+}
+
 /// Each child of a body's reading by the child's index (`None`: not kept).
 pub(crate) type ChildReadings = Arc<[Option<Arc<BodyElement>>]>;
 

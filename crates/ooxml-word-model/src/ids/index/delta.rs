@@ -692,9 +692,9 @@ fn holds_block(element: &Element) -> bool {
     if element.name().namespace() == Some(W) && matches!(element.name().local(), "p" | "tbl") {
         return true;
     }
-    element.children().iter().any(|n| {
+    element.children().iter().enumerate().any(|(k, n)| {
         n.as_element()
-            .is_some_and(|e| !crate::mc::unchosen(element, e) && holds_block(e))
+            .is_some_and(|e| !crate::mc::unchosen(element, k) && holds_block(e))
     })
 }
 

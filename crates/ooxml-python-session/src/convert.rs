@@ -25,7 +25,7 @@ use ooxml_opc::{Media, StreamError, StreamedPackage};
 use ooxml_prepare::Options;
 use ooxml_word_model::markdown::stream::{Chunks, Embedded, Pass, Picture, WordStream, WordStreamError};
 use ooxml_xml::XmlError;
-use ooxml_zip::{InMemory, OwnedEntryReader, ReadAt};
+use ooxml_zip::{InMemory, ReadAt};
 use pyo3::exceptions::{PyKeyError, PyOSError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::pybacked::PyBackedBytes;
@@ -198,7 +198,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// [`PyWordStream::from_path`], [`PyWordStream::from_bytes`] or [`PyWordStream::from_fd`].
 #[pyclass(frozen, name = "WordStream", module = "ooxml_core")]
 pub struct PyWordStream {
-    stream: Arc<WordStream<Source>>,
+    stream: Arc<WordStream>,
     /// What the last reading to its end met.
     pass: Arc<Mutex<Option<Pass>>>,
 }
@@ -210,7 +210,7 @@ impl PyWordStream {
         limits: Limits,
         comments: bool,
     ) -> PyResult<Self> {
-        let opened = py.detach(move || -> Result<WordStream<Source>, WordStreamError> {
+        let opened = py.detach(move || -> Result<WordStream, WordStreamError> {
             let source = source().map_err(|e| StreamError::Io(e.to_string()))?;
             Ok(WordStream::open(StreamedPackage::open(source, &limits)?)?.with_comments(comments))
         });
@@ -521,7 +521,7 @@ impl PyWordStream {
 
 /// A part of a Word package read again for each pass of `prepare` (crate::prepare).
 struct WordPicture {
-    stream: Arc<WordStream<Source>>,
+    stream: Arc<WordStream>,
     part: String,
 }
 
@@ -656,7 +656,7 @@ impl PyMarkdownChunks {
 /// its end.
 #[pyclass(frozen, name = "PartReader", module = "ooxml_core")]
 pub struct PyPartReader {
-    reader: Mutex<Option<OwnedEntryReader<Source>>>,
+    reader: Mutex<Option<ooxml_opc::PartReader>>,
     size: Option<u64>,
 }
 

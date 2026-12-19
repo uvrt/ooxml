@@ -382,9 +382,9 @@ fn visit<'e>(
     head_facts(element, ancestors, hidden, facts);
     order_of(element, orders, &mut facts.order);
     ancestors.push(element);
-    for node in element.children().iter() {
+    for (k, node) in element.children().iter().enumerate() {
         if let Node::Element(child) = node {
-            let hide = hidden || ooxml_word_model::mc::unchosen(element, child);
+            let hide = hidden || ooxml_word_model::mc::unchosen(element, k);
             visit(child, ancestors, hide, orders, facts);
         }
     }

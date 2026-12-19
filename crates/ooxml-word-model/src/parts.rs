@@ -185,17 +185,17 @@ pub fn story_parts(package: &Package, main: &str) -> Result<Vec<String>, OpcErro
 /// repeats its Choice's content: [`crate::mc::chosen`]).
 pub fn live_elements(root: &Element, namespace: &str, local: &str) -> Vec<Arc<Element>> {
     let mut found = Vec::new();
-    let mut stack = vec![(root, root.children().iter())];
+    let mut stack = vec![(root, root.children().iter().enumerate())];
     while let Some((parent, top)) = stack.last_mut() {
         match top.next() {
-            Some(Node::Element(e)) => {
-                if crate::mc::unchosen(parent, e) {
+            Some((k, Node::Element(e))) => {
+                if crate::mc::unchosen(parent, k) {
                     continue;
                 }
                 if e.name().is(Some(namespace), local) {
                     found.push(Arc::clone(e));
                 }
-                stack.push((e, e.children().iter()));
+                stack.push((e, e.children().iter().enumerate()));
             }
             Some(_) => {}
             None => {

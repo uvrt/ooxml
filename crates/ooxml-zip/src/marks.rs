@@ -1,9 +1,12 @@
-//! Owns: an entry of an [`Archive`] in memory read once from its start to its end with marks
+//! Owns: an entry of an [`Archive`] read once from its start to its end with marks
 //! ([`Archive::marked_reader`]) -- a deflated entry's inflate state taken every
 //! [`MARK_EVERY`] bytes of output (the decompressor's state, its 32 KiB window and where in
 //! the input it stands) -- so that a range of its bytes is read again later by inflating from
 //! the mark before it, not from the start, and without the entry's bytes held
 //! ([`EntryMarks`]). A stored entry needs no mark: its range is its data's.
+//!
+//! The entry's data is read through the archive's store, by position, [`STEP`] bytes at a
+//! time into a buffer of the reader's own: in memory or from a file alike.
 //!
 //! The one read checks what [`Archive::read_entry`] checks (its stated size and CRC-32); a
 //! range is read only from marks that read reached the end with, so a range read again is
@@ -15,6 +18,7 @@ use crate::inflate::readable;
 use crate::read::{Archive, Entry};
 use crate::ZipError;
 use flate2::Crc;
+use miniz_oxide::inflate::core::inflate_flags::TINFL_FLAG_HAS_MORE_INPUT;
 use miniz_oxide::inflate::core::{decompress, DecompressorOxide};
 use miniz_oxide::inflate::TINFLStatus;
 use ooxml_base::held::{Account, Charge};
@@ -28,6 +32,9 @@ pub const MARK_EVERY: usize = 512 << 10;
 
 /// The decompressor's window: what a mark keeps of the output before it.
 const RING: usize = miniz_oxide::inflate::core::TINFL_LZ_DICT_SIZE;
+
+/// The entry's data read from the store at a time.
+const STEP: usize = 64 << 10;
 
 /// An entry read once to its end, with marks to read its ranges again from; see the module.
 #[derive(Debug)]
@@ -121,7 +128,7 @@ pub struct MarkedReader {
     inflater: Inflater,
     found: Vec<Mark>,
     next_mark: u64,
-    /// The output not handed out yet: in the ring (deflated) or the data (stored).
+    /// The output not handed out yet: in the ring (deflated) or the input buffer (stored).
     pending: Range<usize>,
     crc: Crc,
     crc32: u32,
@@ -142,15 +149,16 @@ impl MarkedReader {
     /// The next output to hand out, made `pending`; whether there is any.
     fn fill(&mut self) -> Result<bool, ZipError> {
         let marks = &*self.marks;
-        let data = marks.archive.bytes().get(marks.data.clone()).unwrap_or_default();
         if !marks.deflated {
-            let at = usize::try_from(self.inflater.out).unwrap_or(usize::MAX);
-            let end = data.len().min(at.saturating_add(1 << 16));
-            self.pending = at..end;
-            self.inflater.out = end as u64;
-            return Ok(at < end);
+            self.inflater.refill(marks)?;
+            let n = self.inflater.buf.len();
+            self.inflater.pos = n;
+            self.inflater.input += n;
+            self.pending = 0..n;
+            self.inflater.out += n as u64;
+            return Ok(n > 0);
         }
-        let made = self.inflater.step(data).map_err(|()| marks.corrupt())?;
+        let made = self.inflater.step(marks)?;
         if self.inflater.out > marks.size {
             return Err(marks.corrupt());
         }
@@ -200,11 +208,7 @@ impl Read for MarkedReader {
         let from = if marks.deflated {
             self.inflater.ring.get(self.pending.clone())
         } else {
-            marks
-                .archive
-                .bytes()
-                .get(marks.data.clone())
-                .and_then(|d| d.get(self.pending.clone()))
+            self.inflater.buf.get(self.pending.clone())
         };
         let from = from.unwrap_or_default();
         let n = from.len().min(buf.len());
@@ -303,11 +307,9 @@ impl RangeReader {
         if range.end > marks.size || range.start > range.end {
             return Err(marks.error("a range past its end"));
         }
-        let data = marks.archive.bytes().get(marks.data.clone()).unwrap_or_default();
         if !marks.deflated {
-            let at = |o: u64| usize::try_from(o).unwrap_or(usize::MAX);
-            out.extend_from_slice(data.get(at(range.start)..at(range.end)).unwrap_or_default());
-            return Ok(());
+            let at = |o: u64| marks.data.start + usize::try_from(o).unwrap_or(usize::MAX);
+            return marks.archive.store().append(at(range.start)..at(range.end), out);
         }
         // the last mark at or before the range's start
         let at = held.marks.partition_point(|m| m.out <= range.start);
@@ -333,7 +335,7 @@ impl RangeReader {
         };
         copy(inf, out);
         while inf.out < range.end {
-            let made = inf.step(data).map_err(|()| marks.corrupt())?;
+            let made = inf.step(marks)?;
             if made.is_empty() {
                 return Err(marks.corrupt());
             }
@@ -343,12 +345,16 @@ impl RangeReader {
     }
 }
 
-/// A raw inflate over the entry's data, its output in a ring of [`RING`] bytes.
+/// A raw inflate over the entry's data, its output in a ring of [`RING`] bytes, its input
+/// read from the store into a buffer of [`STEP`] bytes.
 struct Inflater {
     state: Box<DecompressorOxide>,
     ring: Box<[u8]>,
-    /// The data read so far.
+    /// The data the inflate has taken so far.
     input: usize,
+    /// The data read from the store and not taken yet: `buf[pos..]`, at `input` in the data.
+    buf: Vec<u8>,
+    pos: usize,
     /// The output so far.
     out: u64,
     /// The output the last step made (still in the ring).
@@ -369,6 +375,8 @@ impl Inflater {
             state: Box::new(DecompressorOxide::new()),
             ring: vec![0u8; RING].into_boxed_slice(),
             input: 0,
+            buf: Vec::new(),
+            pos: 0,
             out: 0,
             last: 0..0,
         }
@@ -379,6 +387,8 @@ impl Inflater {
             state: mark.state.clone(),
             ring: mark.ring.clone(),
             input: mark.input,
+            buf: Vec::new(),
+            pos: 0,
             out: mark.out,
             last: mark.out..mark.out,
         }
@@ -393,20 +403,45 @@ impl Inflater {
         }
     }
 
-    /// Inflate on, up to the ring's end: the ring range made (empty at the data's end).
-    fn step(&mut self, data: &[u8]) -> Result<Range<usize>, ()> {
-        let at = (self.out % RING as u64) as usize;
-        let rest = data.get(self.input..).unwrap_or_default();
-        let (status, read, made) = decompress(&mut self.state, rest, &mut self.ring, at, 0);
-        match status {
-            TINFLStatus::Done | TINFLStatus::HasMoreOutput => {}
-            TINFLStatus::NeedsMoreInput | TINFLStatus::FailedCannotMakeProgress if made > 0 => {}
-            _ => return Err(()),
+    /// Read the next [`STEP`] bytes of the entry's data (from `input`) into the buffer, if
+    /// what it holds is all taken; fewer at the data's end, none past it.
+    fn refill(&mut self, marks: &EntryMarks) -> Result<(), ZipError> {
+        if self.pos < self.buf.len() {
+            return Ok(());
         }
-        self.input += read;
-        self.last = self.out..self.out + made as u64;
-        self.out += made as u64;
-        Ok(at..at + made)
+        let from = marks.data.start + self.input;
+        let to = marks.data.end.min(from.saturating_add(STEP));
+        self.buf.clear();
+        self.pos = 0;
+        if from < to {
+            marks.archive.store().append(from..to, &mut self.buf)?;
+        }
+        Ok(())
+    }
+
+    /// Inflate on, up to the ring's end: the ring range made (empty at the data's end).
+    fn step(&mut self, marks: &EntryMarks) -> Result<Range<usize>, ZipError> {
+        let at = (self.out % RING as u64) as usize;
+        loop {
+            self.refill(marks)?;
+            let rest = self.buf.get(self.pos..).unwrap_or_default();
+            let more = marks.data.start + self.input + rest.len() < marks.data.end;
+            let flags = if more { TINFL_FLAG_HAS_MORE_INPUT } else { 0 };
+            let (status, read, made) = decompress(&mut self.state, rest, &mut self.ring, at, flags);
+            self.pos += read;
+            self.input += read;
+            match status {
+                TINFLStatus::Done | TINFLStatus::HasMoreOutput => {}
+                // the buffer taken, more data to read
+                TINFLStatus::NeedsMoreInput if more && made == 0 && self.pos == self.buf.len() => continue,
+                TINFLStatus::NeedsMoreInput if more => {}
+                TINFLStatus::NeedsMoreInput | TINFLStatus::FailedCannotMakeProgress if made > 0 => {}
+                _ => return Err(marks.corrupt()),
+            }
+            self.last = self.out..self.out + made as u64;
+            self.out += made as u64;
+            return Ok(at..at + made);
+        }
     }
 }
 

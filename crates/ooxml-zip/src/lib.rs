@@ -2,8 +2,8 @@
 //!
 //! Owns: reading an archive's entries within the zip-bomb limits ([`Archive`]), an entry's
 //! uncompressed bytes checked by size and CRC-32 ([`Archive::read_entry`]), the same for an
-//! archive left where it lies -- a file or bytes in memory, read by position ([`ReadAt`]) --
-//! its entries streamed ([`SourceArchive`], [`FileArchive`]), and writing an
+//! archive left where it lies -- a file or bytes in memory, read by position ([`ReadAt`],
+//! [`Archive::open_source`]) -- its entries streamed ([`ArchiveEntryReader`]), and writing an
 //! archive ([`Writer`]): untouched entries copied raw, compressed bytes and all; new or
 //! changed ones deflated (zlib-rs) in the form Python's zipfile writes; and a file's
 //! MS-FSSHTTPD chunks for a co-authoring host, with the delta against a held version
@@ -19,7 +19,7 @@ mod inflate;
 mod marks;
 mod read;
 mod source;
-mod source_archive;
+mod stream;
 mod write;
 
 pub use error::ZipError;
@@ -28,9 +28,7 @@ pub use marks::{EntryMarks, MarkedReader, RangeReader, MARK_EVERY};
 pub use ooxml_base::ZipLimits as Limits;
 pub use read::{Archive, Entry, EntryMeta, Method};
 pub use source::{InMemory, ReadAt};
-#[cfg(any(unix, windows))]
-pub use source_archive::FileArchive;
-pub use source_archive::{ArchiveEntryReader, EntryReader, OwnedEntryReader, SourceArchive};
+pub use stream::ArchiveEntryReader;
 pub use write::{NewEntry, Writer};
 
 #[cfg(test)]

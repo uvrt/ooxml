@@ -64,7 +64,11 @@ fn entries(bytes: &[u8]) -> Vec<(String, String, Vec<u8>)> {
         .iter()
         .map(|e| {
             let meta = e.meta();
-            (meta.name.clone(), format!("{meta:?}"), archive.stored_data(e).to_vec())
+            (
+                meta.name.clone(),
+                format!("{meta:?}"),
+                archive.stored_data(e).unwrap().to_vec(),
+            )
         })
         .collect()
 }

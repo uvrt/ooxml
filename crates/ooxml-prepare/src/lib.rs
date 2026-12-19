@@ -6,17 +6,19 @@
 //! Two passes over the part's reader (ooxml-opc's `PartReader`, a `StreamedPackage`'s entry
 //! reader, any [`Read`]): [`prepare`] reads it once for the overview, its SHA-256 and each
 //! tile's detail; [`Prepared::tiles`] reads it again, from a fresh reader of the same part,
-//! and makes the tiles as the rows reach them. A PNG is read row by row in both: nothing is
+//! and makes the tiles as the rows reach them. A PNG or baseline JPEG is read row by row in both: nothing is
 //! held but rows, the encoders' state and at most two bands of encoded tiles.
 //!
 //! Owns: the records ([`Prepared`], [`Image`], [`Tile`], [`GridTile`]), the options and their
 //! refusals ([`Options`]), the overview's box means (ooxml-raster's
 //! [`Blocks`](ooxml_raster::reduce::Blocks), exact means over an integer step).
 //!
-//! Formats: PNG streamed; a JPEG's overview through jpeg-decoder's scaled IDCT (tiles for a
-//! JPEG come in a later release, and its record says so); an interlaced PNG, a progressive
-//! JPEG, a GIF's first frame, a WebP and an uncompressed BMP decoded whole within
-//! ooxml-raster's budgets; EMF, WMF and SVG drawn at the overview's size, no tiles. Output is
+//! Formats: PNG and sequential (baseline) JPEG streamed, the JPEG by our own decoder
+//! ([`JpegReader`]): its overview alone through the scaled IDCT, or, where it gets tiles, read
+//! at full size in both passes (so each tile's detail is exact and the overview shows the same
+//! pixels); a progressive JPEG's overview through jpeg-decoder's scaled IDCT (its tiles come
+//! in a later release, and its record says so); an interlaced PNG, a GIF's first frame, a WebP
+//! and an uncompressed BMP decoded whole within ooxml-raster's budgets; EMF, WMF and SVG drawn at the overview's size, no tiles. Output is
 //! JPEG (written row by row by [`JpegWriter`]) or PNG, as [`Options::formats`] allows: a
 //! JPEG stays JPEG; a picture with alpha or a palette, or a vector one, is PNG; any other,
 //! where both are allowed, has its overview written both ways as the rows pass and keeps the
@@ -31,12 +33,14 @@
 mod decode;
 mod detail;
 mod jpeg;
+mod jpegdec;
 mod plan;
 mod rows;
 mod tiles;
 
 pub use detail::{luma_over_white, BUSY_RANGE};
 pub use jpeg::{JpegError, JpegSettings, JpegWriter, Sampling, MAX_SIDE as JPEG_MAX_SIDE};
+pub use jpegdec::{sequential_size, JpegColour, JpegDecodeError, JpegReader, MAX_ICC_BYTES};
 pub use plan::{Grid, Region, Span};
 pub use tiles::Tiles;
 
@@ -586,7 +590,7 @@ fn chosen_note(kept: &str, kept_bytes: usize, other: &str, other_bytes: usize) -
 
 /// A PNG, GIF, WebP or BMP prepared from its rows: the overview and each tile's detail in one
 /// pass.
-fn raster<R: Read>(
+pub(crate) fn raster<R: Read>(
     mut source: Source<R>,
     format: PictureFormat,
     options: &Options,
@@ -601,6 +605,7 @@ fn raster<R: Read>(
     };
     let mut notes = std::mem::take(&mut source.notes);
     let kind = Kind {
+        jpeg: format == PictureFormat::Jpeg,
         alpha: source.alpha,
         palette: source.palette,
         grey: source.grey,
@@ -624,12 +629,12 @@ fn raster<R: Read>(
     let mut premultiplied_row: Vec<[u8; 4]> = Vec::new();
     while rows < size.1 && source.next(&mut row)? {
         premultiplied_row.clear();
-        premultiplied_row.extend(
-            row.as_chunks::<4>()
-                .0
-                .iter()
-                .map(|&[r, g, b, a]| premultiplied(r, g, b, a)),
-        );
+        let pixels = row.as_chunks::<4>().0.iter();
+        if kind.alpha {
+            premultiplied_row.extend(pixels.map(|&[r, g, b, a]| premultiplied(r, g, b, a)));
+        } else {
+            premultiplied_row.extend(pixels); // opaque: premultiplied already
+        }
         let pixels = || premultiplied_row.iter().copied();
         overview.row(pixels())?;
         match &mut scaled {

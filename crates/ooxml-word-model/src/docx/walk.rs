@@ -29,7 +29,7 @@ pub fn live_paths(root: &Element, base: &[u32], wanted: &dyn Fn(&Element) -> boo
 fn walk(element: &Element, path: &mut Vec<u32>, wanted: &dyn Fn(&Element) -> bool, out: &mut Vec<Found>) {
     for (k, node) in element.children().iter().enumerate() {
         let Node::Element(child) = node else { continue };
-        if crate::mc::unchosen(element, child) {
+        if crate::mc::unchosen(element, k) {
             continue;
         }
         path.push(u32::try_from(k).unwrap_or(u32::MAX));

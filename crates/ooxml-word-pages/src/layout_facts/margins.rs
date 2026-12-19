@@ -297,9 +297,9 @@ fn run_frames(run: &Arc<Element>, name: &str) -> Vec<Vec<u32>> {
         let drawings: Vec<(Vec<u32>, &Arc<Element>)> = if is_w(child, "drawing") {
             vec![(vec![k], child)]
         } else if child.name().is(Some(MC), "AlternateContent") {
-            let chosen = ooxml_word_model::mc::chosen(child);
+            let chosen = ooxml_word_model::mc::chosen_at(child);
             elements(child)
-                .filter(|(_, c)| chosen.is_some_and(|b| Arc::ptr_eq(b, c)))
+                .filter(|(c, _)| chosen.is_some_and(|b| usize::try_from(*c).is_ok_and(|c| c == b)))
                 .flat_map(|(c, choice)| {
                     elements(choice)
                         .filter(|(_, d)| is_w(d, "drawing"))

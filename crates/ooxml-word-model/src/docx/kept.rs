@@ -156,13 +156,13 @@ impl Kept {
         &self.blocks
     }
 
-    /// The rows' keeps of `table` (in `outer`, the outermost table holding it) with
-    /// `formatting`, as kept across the versions, else made by `read` and kept.
+    /// The rows' keeps of `table` (at `outer`: the outermost table holding it and its place
+    /// there) with `formatting`, as kept across the versions, else made by `read` and kept.
     pub(crate) fn rows(
         &self,
         formatting: &super::formatting::Formatting,
         table: &Arc<ooxml_xml::Element>,
-        outer: &Arc<ooxml_xml::Element>,
+        outer: (&Arc<ooxml_xml::Element>, &[u32]),
         read: impl FnOnce() -> Vec<RowKeep>,
     ) -> Arc<[RowKeep]> {
         self.rows.rows(formatting, table, outer, read)

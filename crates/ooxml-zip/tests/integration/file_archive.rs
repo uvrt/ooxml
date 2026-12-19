@@ -1,11 +1,11 @@
-//! `FileArchive`, the archive read from its file: the same entries, bytes and errors as
+//! `Archive::open_source` over a file, the archive read where it lies: the same entries, bytes and errors as
 //! `Archive::read` for the same bytes (every fixture, made-up ZIP64 archives, damaged
 //! ones), and each entry streamed within its stated size, its CRC-32 checked. All the data
 //! is made up.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
-use ooxml_zip::{Archive, FileArchive, Limits, Method, NewEntry, Writer, ZipError};
+use ooxml_zip::{Archive, Limits, Method, NewEntry, Writer, ZipError};
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -54,9 +54,9 @@ fn zip_error(e: &std::io::Error) -> ZipError {
 
 /// Read an entry with buffers of `chunk` bytes: what was read before any error, and the
 /// error.
-fn stream(archive: &FileArchive, index: usize, chunk: usize) -> (Vec<u8>, Option<ZipError>) {
+fn stream(archive: &Arc<Archive>, index: usize, chunk: usize) -> (Vec<u8>, Option<ZipError>) {
     let entry = &archive.entries()[index];
-    let mut reader = match archive.reader(entry) {
+    let mut reader = match archive.owned_reader(entry) {
         Ok(r) => r,
         Err(e) => return (Vec::new(), Some(e)),
     };
@@ -74,9 +74,9 @@ fn stream(archive: &FileArchive, index: usize, chunk: usize) -> (Vec<u8>, Option
 /// bytes or the same error. Returns the number of entries.
 fn same_both_ways(bytes: &[u8], limits: &Limits) -> usize {
     let memory = Archive::read(Arc::from(bytes), limits);
-    let file = FileArchive::open(file_of(bytes), limits);
+    let file = Archive::open_source(file_of(bytes), limits);
     let (memory, file) = match (memory, file) {
-        (Ok(m), Ok(f)) => (m, f),
+        (Ok(m), Ok(f)) => (m, Arc::new(f)),
         (Err(m), Err(f)) => {
             assert_eq!(m, f);
             return 0;
@@ -140,14 +140,14 @@ fn stored_and_deflated_entries_stream() {
         ("dir/", b"", Method::Stored),
     ]);
     assert_eq!(same_both_ways(&bytes, &Limits::default()), 4);
-    let file = FileArchive::open(file_of(&bytes), &Limits::default()).unwrap();
+    let file = Arc::new(Archive::open_source(file_of(&bytes), &Limits::default()).unwrap());
     // any buffer size gives the same bytes
     for chunk in [1, 7, 65_536, 1 << 20] {
         assert_eq!(stream(&file, 0, chunk), (text.clone(), None));
         assert_eq!(stream(&file, 1, chunk), (vec![7u8; 70_000], None));
     }
     // a reader is done after its end
-    let mut reader = file.reader(&file.entries()[2]).unwrap();
+    let mut reader = file.owned_reader(&file.entries()[2]).unwrap();
     let mut out = Vec::new();
     reader.read_to_end(&mut out).unwrap();
     assert_eq!(reader.read(&mut [0u8; 8]).unwrap(), 0);
@@ -163,7 +163,7 @@ fn zip64(name: &str, data: &[u8], method: Method) -> Vec<u8> {
     // the entry's stored data and CRC-32, as the crate's writer makes them
     let plain = Archive::read(Arc::from(archive(&[(name, data, method)])), &Limits::default()).unwrap();
     let e = &plain.entries()[0];
-    let (stored, crc) = (plain.stored_data(e).to_vec(), e.meta().crc32);
+    let (stored, crc) = (plain.stored_data(e).unwrap().to_vec(), e.meta().crc32);
     let (size, compressed) = (data.len() as u64, stored.len() as u64);
     let n = name.len() as u16;
     let mut z = Vec::new();
@@ -237,7 +237,7 @@ fn zip64_entries_stream() {
     for method in [Method::Stored, Method::Deflated] {
         let bytes = zip64("export.json", &data, method);
         assert_eq!(same_both_ways(&bytes, &Limits::default()), 1);
-        let file = FileArchive::open(file_of(&bytes), &Limits::default()).unwrap();
+        let file = Arc::new(Archive::open_source(file_of(&bytes), &Limits::default()).unwrap());
         assert_eq!(file.entries()[0].meta().size, data.len() as u64);
         assert_eq!(stream(&file, 0, 1000), (data.clone(), None));
     }
@@ -260,14 +260,14 @@ fn bombs_are_refused_before_reading() {
             ..Limits::default()
         },
     ] {
-        let refused = FileArchive::open(file_of(&bytes), &limits).unwrap_err();
+        let refused = Archive::open_source(file_of(&bytes), &limits).unwrap_err();
         assert!(matches!(refused, ZipError::Limit { .. }), "{refused:?}");
         same_both_ways(&bytes, &limits);
     }
-    let not_zip = FileArchive::open(file_of(b"not a zip"), &Limits::default()).unwrap_err();
+    let not_zip = Archive::open_source(file_of(b"not a zip"), &Limits::default()).unwrap_err();
     assert_eq!(not_zip, ZipError::NotZip);
     assert_eq!(
-        FileArchive::open(file_of(b""), &Limits::default()).unwrap_err(),
+        Archive::open_source(file_of(b""), &Limits::default()).unwrap_err(),
         ZipError::NotZip
     );
 }
@@ -289,7 +289,7 @@ fn size_lies_stop_at_the_stated_size() {
             // the uncompressed size, at byte 24 of the central record
             let lying = central_field(honest.clone(), 24, stated);
             same_both_ways(&lying, &Limits::default());
-            let file = FileArchive::open(file_of(&lying), &Limits::default()).unwrap();
+            let file = Arc::new(Archive::open_source(file_of(&lying), &Limits::default()).unwrap());
             let (read, error) = stream(&file, 0, 4096);
             assert!(read.len() <= stated as usize);
             assert!(matches!(error, Some(ZipError::Corrupt { .. })), "{error:?}");
@@ -304,7 +304,7 @@ fn a_crc_mismatch_is_an_error_at_the_end() {
         // the CRC-32, at byte 16 of the central record
         let bytes = central_field(archive(&[("values.txt", &text, method)]), 16, 0x1234_5678);
         same_both_ways(&bytes, &Limits::default());
-        let file = FileArchive::open(file_of(&bytes), &Limits::default()).unwrap();
+        let file = Arc::new(Archive::open_source(file_of(&bytes), &Limits::default()).unwrap());
         let (read, error) = stream(&file, 0, 4096);
         assert_eq!(read, text, "all the data is read before the check");
         match error {
@@ -333,7 +333,7 @@ fn damaged_archives_fail_alike() {
     let other = central_field(bytes.clone(), 8, 0x0000_0063 << 16);
     let encrypted = central_field(bytes, 8, 0x0008_0001);
     for b in [other, encrypted] {
-        let file = FileArchive::open(file_of(&b), &Limits::default()).unwrap();
+        let file = Arc::new(Archive::open_source(file_of(&b), &Limits::default()).unwrap());
         assert!(matches!(stream(&file, 0, 16).1, Some(ZipError::Unsupported(_))));
         same_both_ways(&b, &Limits::default());
     }

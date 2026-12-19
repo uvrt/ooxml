@@ -136,7 +136,7 @@ pub(super) fn whole(bytes: &[u8]) -> String {
     render(&blocks)
 }
 
-pub(super) fn stream(bytes: &[u8]) -> Result<WordStream<InMemory<Vec<u8>>>, WordStreamError> {
+pub(super) fn stream(bytes: &[u8]) -> Result<WordStream, WordStreamError> {
     let package = StreamedPackage::open(InMemory(bytes.to_vec()), &Limits::default())?;
     WordStream::open(package)
 }
@@ -179,7 +179,7 @@ pub(super) fn streamed(bytes: &[u8]) -> (String, Pass) {
 /// description asked for within `ahead` and answered by `answer`: the requests held until
 /// the reading waits, then answered last first; what the reading met.
 pub(super) fn described(
-    reading: &WordStream<InMemory<Vec<u8>>>,
+    reading: &WordStream,
     chunk_chars: usize,
     ahead: Ahead,
     answer: impl Fn(Request) -> Option<String>,

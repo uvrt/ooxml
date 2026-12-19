@@ -36,11 +36,34 @@ fn archive(data: &[u8], method: Method) -> Arc<Archive> {
     Arc::new(Archive::read(Arc::from(w.finish(b"").unwrap()), &Limits::default()).unwrap())
 }
 
+/// The archive [`archive`] makes, written to a file and opened over it: read by position.
+fn archive_on_file(data: &[u8], method: Method) -> Arc<Archive> {
+    let mut w = Writer::new();
+    w.add(&entry("a.xml", method), data).unwrap();
+    let path = std::env::temp_dir().join(format!("ooxml-zip-marks-{}-{method:?}.zip", std::process::id()));
+    std::fs::write(&path, w.finish(b"").unwrap()).unwrap();
+    let file = std::fs::File::open(&path).unwrap();
+    // (the open file is read on after its name is gone, on unix; elsewhere it is left)
+    let _ = std::fs::remove_file(&path);
+    let a = Archive::open_source(file, &Limits::default()).unwrap();
+    assert!(a.bytes().is_none());
+    Arc::new(a)
+}
+
 #[test]
 fn a_marked_read_is_the_entry_and_its_ranges_read_again_are_its_bytes() {
     let data = text(3 * MARK_EVERY + 12_345);
-    for method in [Method::Deflated, Method::Stored] {
-        let a = archive(&data, method);
+    for (method, on_file) in [
+        (Method::Deflated, false),
+        (Method::Stored, false),
+        (Method::Deflated, true),
+        (Method::Stored, true),
+    ] {
+        let a = if on_file {
+            archive_on_file(&data, method)
+        } else {
+            archive(&data, method)
+        };
         let (mut reader, marks) = a.marked_reader(&a.entries()[0], &SHEET_ROWS).unwrap();
         assert!(!marks.ready());
         assert!(
@@ -93,7 +116,7 @@ fn a_marked_read_is_the_entry_and_its_ranges_read_again_are_its_bytes() {
 fn a_damaged_entry_is_refused_as_a_whole_read_refuses_it_and_gets_no_marks() {
     let data = text(200_000);
     let a = archive(&data, Method::Stored);
-    let mut bytes = a.bytes().to_vec();
+    let mut bytes = a.bytes().unwrap().to_vec();
     let at = bytes.windows(data.len()).position(|w| w == &data[..]).unwrap() + 1000;
     bytes[at] ^= 1;
     let a = Arc::new(Archive::read(Arc::from(bytes), &Limits::default()).unwrap());
@@ -105,7 +128,7 @@ fn a_damaged_entry_is_refused_as_a_whole_read_refuses_it_and_gets_no_marks() {
     // deflated data cut short
     let a = archive(&data, Method::Deflated);
     let entry = &a.entries()[0];
-    let mut bytes = a.bytes().to_vec();
+    let mut bytes = a.bytes().unwrap().to_vec();
     let start = entry.data().start;
     for b in &mut bytes[start + 100..start + 400] {
         *b = 0xff;

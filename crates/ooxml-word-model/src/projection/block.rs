@@ -233,7 +233,10 @@ impl Projection {
             colours: &colours,
             open: &[],
         };
-        if let Some(kept) = projections.element(element, &of) {
+        if let Some(kept) = projections
+            .element(element, &of)
+            .filter(|read| memo::placed_at(read, &story.ids, place))
+        {
             return Ok(Some(BlockAlone {
                 blocks: Arc::clone(&kept.blocks),
             }));
