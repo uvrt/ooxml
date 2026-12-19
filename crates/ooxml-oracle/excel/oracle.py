@@ -132,9 +132,9 @@ DAY_ORDER_TEXT = "1/5/2026"
 #: What Excel's object model makes of :data:`DAY_ORDER_TEXT` typed into a cell, by the locale
 #: Excel was started in: the serial.  Measured (Excel for Mac 16.106, round 61, a Mac in
 #: nl_BE): with ``-AppleLocale en_US`` 46027 (5 January 2026, month first), with
-#: ``-AppleLocale nl_BE`` or no arguments 46143 (1 May 2026, day first).  A locale not listed
-#: is not checked.
-DAY_ORDER_SERIAL = {"en_US": 46027, "nl_BE": 46143}
+#: ``-AppleLocale nl_BE`` or no arguments 46143 (1 May 2026, day first); with ``-AppleLocale
+#: fr_BE`` 46143 (round 72).  A locale not listed is not checked.
+DAY_ORDER_SERIAL = {"en_US": 46027, "nl_BE": 46143, "fr_BE": 46143}
 
 #: What a run can come to (:class:`Outcome`).
 OUTCOMES = ("ok", "repair", "mismatch", "hang", "preflight", "error", "refused")

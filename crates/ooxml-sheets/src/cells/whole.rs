@@ -8,7 +8,7 @@
 //!
 //! Must not: type a value, or keep a cell.
 
-use super::{area_of, format_language, holds, note_fact, shared_text, ReadSettings, SheetFacts};
+use super::{area_of, holds, note_fact, shared_text, BuiltinFormats, ReadSettings, SheetFacts};
 use crate::book::SheetEntry;
 use crate::store::facts::Fact;
 use crate::store::rows::SheetRows;
@@ -67,7 +67,7 @@ fn before_the_sheet(
     settings: &ReadSettings,
 ) -> Result<std::sync::Arc<crate::book::SharedStrings>, SheetsError> {
     let strings = workbook.strings()?;
-    workbook.styles(format_language(&settings.locale.language))?;
+    workbook.styles(BuiltinFormats::for_locale(&settings.locale))?;
     Ok(strings)
 }
 

@@ -1,19 +1,22 @@
-//! Owns: number formats as xlsx-agent 0.1 reads a cell's style ([`Styles`], [`NumberFormat`]):
-//! `cellXfs` entry `s`'s `numFmtId`, the workbook's own `formatCode` for it, else ECMA-376
-//! Part 1 §18.8.30's built-in table -- for all languages, or for the caller's language when
-//! it is one of the five the standard lists -- and what kind of value the code shows, read by
-//! `ooxml-numfmt` from the code's first section.
+//! Owns: number formats as a cell's style gives them ([`Styles`], [`NumberFormat`]):
+//! `cellXfs` entry `s`'s `numFmtId`, the workbook's own `formatCode` for it, else the
+//! built-in code for the id in the reader's locale ([`BuiltinFormats`]) -- and what kind of
+//! value the code shows, read by `ooxml-numfmt` from the code's first section.
 //!
-//! Built-in ids whose kind differs between the languages that list them are `ambiguous`
-//! without a language; ids the standard does not list, with no code in the file, are
-//! `unknown`. Measured (Excel 16.106 Mac, Dutch UI, 2026-10-13, xlsx-agent 0.1's notes): ids
-//! 27 to 36 and 50 to 58 show as id 14 or 21 under both the nl-BE and en-US regions.
+//! Built-in ids follow the locale Excel runs in (round 72, R1a): for en-US, nl-BE and fr-BE
+//! the codes are measured (Excel 16.106 Mac, `crates/ooxml-oracle/excel/observations/
+//! builtin-formats-excel-*.json`): ids 0 to 81, the ids Excel saves as another id read as that
+//! one. Every other locale reads ECMA-376 Part 1 §18.8.30's table for all languages, and the
+//! standard's own table for zh-TW, zh-CN, ja-JP, ko-KR and th-TH; there, built-in ids whose
+//! kind differs between the languages that list them are `ambiguous` without one of those
+//! languages, and ids the standard does not list, with no code in the file, are `unknown`.
+//! The number separators are the caller's locale's, applied when a value is written.
 //!
 //! Must not: write a value through a format (no display text before the reads need it).
 
 use crate::items::local;
 use ooxml_base::pystr::py_int;
-use ooxml_numfmt::Kind as CodeKind;
+use ooxml_numfmt::{Kind as CodeKind, Locale};
 use ooxml_xml::Element;
 use std::collections::HashMap;
 
@@ -221,6 +224,126 @@ const TH_TH: [(i64, &str); 19] = [
     (81, "d/m/bb"),
 ];
 
+/// The built-in codes Excel shows alike in en-US, nl-BE and fr-BE (measured, round 72; the
+/// separators are the locale's).
+const MEASURED_COMMON: [(i64, &str); 21] = [
+    (0, "General"),
+    (1, "0"),
+    (2, "0.00"),
+    (3, "#,##0"),
+    (4, "#,##0.00"),
+    (9, "0%"),
+    (10, "0.00%"),
+    (11, "0.00E+00"),
+    (12, "# ?/?"),
+    (13, "# ??/??"),
+    (18, "h:mm AM/PM"),
+    (19, "h:mm:ss AM/PM"),
+    (37, "#,##0_);(#,##0)"),
+    (38, "#,##0_);[Red](#,##0)"),
+    (39, "#,##0.00_);(#,##0.00)"),
+    (40, "#,##0.00_);[Red](#,##0.00)"),
+    (45, "mm:ss"),
+    (46, "[h]:mm:ss"),
+    (47, "mm:ss.0"),
+    (48, "##0.0E+0"),
+    (49, "@"),
+];
+
+/// en-US's own built-in codes (measured; 5-8 and 41-44 as Excel saves them).
+const MEASURED_EN_US: [(i64, &str); 15] = [
+    (5, "\"$\"#,##0_);\\(\"$\"#,##0\\)"),
+    (6, "\"$\"#,##0_);[Red]\\(\"$\"#,##0\\)"),
+    (7, "\"$\"#,##0.00_);\\(\"$\"#,##0.00\\)"),
+    (8, "\"$\"#,##0.00_);[Red]\\(\"$\"#,##0.00\\)"),
+    (14, "m/d/yy"),
+    (15, "d-mmm-yy"),
+    (16, "d-mmm"),
+    (17, "mmm-yy"),
+    (20, "h:mm"),
+    (21, "h:mm:ss"),
+    (22, "m/d/yy h:mm"),
+    (41, "_(* #,##0_);_(* \\(#,##0\\);_(* \"-\"_);_(@_)"),
+    (42, "_(\"$\"* #,##0_);_(\"$\"* \\(#,##0\\);_(\"$\"* \"-\"_);_(@_)"),
+    (43, "_(* #,##0.00_);_(* \\(#,##0.00\\);_(* \"-\"??_);_(@_)"),
+    (
+        44,
+        "_(\"$\"* #,##0.00_);_(\"$\"* \\(#,##0.00\\);_(\"$\"* \"-\"??_);_(@_)",
+    ),
+];
+
+/// nl-BE's own built-in codes (measured).
+const MEASURED_NL_BE: [(i64, &str); 15] = [
+    (5, "\"€\"\\ #,##0_);\\(\"€\"\\ #,##0\\)"),
+    (6, "\"€\"\\ #,##0_);[Red]\\(\"€\"\\ #,##0\\)"),
+    (7, "\"€\"\\ #,##0.00_);\\(\"€\"\\ #,##0.00\\)"),
+    (8, "\"€\"\\ #,##0.00_);[Red]\\(\"€\"\\ #,##0.00\\)"),
+    (14, "d/mm/yyyy"),
+    (15, "d/mmm/yy"),
+    (16, "d/mmm"),
+    (17, "mmm/yy"),
+    (20, "hh:mm"),
+    (21, "hh:mm:ss"),
+    (22, "d/mm/yyyy hh:mm"),
+    (41, "_(* #,##0_);_(* \\(#,##0\\);_(* \"-\"_);_(@_)"),
+    (
+        42,
+        "_(\"€\"\\ * #,##0_);_(\"€\"\\ * \\(#,##0\\);_(\"€\"\\ * \"-\"_);_(@_)",
+    ),
+    (43, "_(* #,##0.00_);_(* \\(#,##0.00\\);_(* \"-\"??_);_(@_)"),
+    (
+        44,
+        "_(\"€\"\\ * #,##0.00_);_(\"€\"\\ * \\(#,##0.00\\);_(\"€\"\\ * \"-\"??_);_(@_)",
+    ),
+];
+
+/// fr-BE's own built-in codes (measured).
+const MEASURED_FR_BE: [(i64, &str); 15] = [
+    (5, "#,##0\\ \"€\"_);\\(#,##0\\ \"€\"\\)"),
+    (6, "#,##0\\ \"€\"_);[Red]\\(#,##0\\ \"€\"\\)"),
+    (7, "#,##0.00\\ \"€\"_);\\(#,##0.00\\ \"€\"\\)"),
+    (8, "#,##0.00\\ \"€\"_);[Red]\\(#,##0.00\\ \"€\"\\)"),
+    (14, "d/mm/yy"),
+    (15, "d-mmm-yy"),
+    (16, "d-mmm"),
+    (17, "mmm-yy"),
+    (20, "hh:mm"),
+    (21, "hh:mm:ss"),
+    (22, "d/mm/yy hh:mm"),
+    (41, "_ * #,##0_)_ ;_ * \\(#,##0\\)_ ;_ * \"-\"_)_ ;_ @_ "),
+    (
+        42,
+        "_ * #,##0_)\\ \"€\"_ ;_ * \\(#,##0\\)\\ \"€\"_ ;_ * \"-\"_)\\ \"€\"_ ;_ @_ ",
+    ),
+    (43, "_ * #,##0.00_)_ ;_ * \\(#,##0.00\\)_ ;_ * \"-\"??_)_ ;_ @_ "),
+    (
+        44,
+        "_ * #,##0.00_)\\ \"€\"_ ;_ * \\(#,##0.00\\)\\ \"€\"_ ;_ * \"-\"??_)\\ \"€\"_ ;_ @_ ",
+    ),
+];
+
+/// The locales whose built-in codes are measured, with their own codes.
+const MEASURED: [(&str, &[(i64, &str)]); 3] = [
+    ("en-US", &MEASURED_EN_US),
+    ("nl-BE", &MEASURED_NL_BE),
+    ("fr-BE", &MEASURED_FR_BE),
+];
+
+/// The id Excel saves a built-in id as, in the measured locales: 23-26 as General, the
+/// language-dependent ids 27-36 and 50-81 as one of 1-22 or 45-47.
+fn measured_alias(id: i64) -> i64 {
+    match id {
+        23..=26 => 0,
+        27..=31 | 36 | 50..=58 | 71 | 72 => 14,
+        32..=35 => 21,
+        59..=68 | 73..=75 => id - 58,
+        69 | 70 => id - 57,
+        76..=78 => id - 56,
+        79..=81 => id - 34,
+        _ => id,
+    }
+}
+
 /// The languages whose built-in formats §18.8.30 lists, with their tables, in 0.1's order.
 const LANGUAGES: [(&str, &[(i64, &str)]); 5] = [
     ("zh-TW", &ZH_TW),
@@ -229,17 +352,6 @@ const LANGUAGES: [(&str, &[(i64, &str)]); 5] = [
     ("ko-KR", &KO_KR),
     ("th-TH", &TH_TH),
 ];
-
-/// The table a locale's language reads the language-dependent built-in formats with: that
-/// tag when the language is one of the five (any case, `_` read as `-`), else `None`.
-#[must_use]
-pub fn format_language(language: &str) -> Option<&'static str> {
-    let wanted = ooxml_base::pystr::casefold(&language.replace('_', "-"));
-    LANGUAGES
-        .iter()
-        .map(|(tag, _)| *tag)
-        .find(|tag| ooxml_base::pystr::casefold(tag) == wanted)
-}
 
 /// `(kind, elapsed)` for a format code: its first section, as `ooxml-numfmt` reads it.
 #[must_use]
@@ -280,9 +392,61 @@ fn without_code(id: i64, kind: FormatKind, elapsed: bool) -> NumberFormat {
     }
 }
 
+/// The built-in number formats a reader's locale reads ids with: Excel's measured codes for
+/// en-US, nl-BE and fr-BE, else §18.8.30's table (in one of its five languages when the
+/// locale's is one).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BuiltinFormats {
+    table: BuiltinTable,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BuiltinTable {
+    /// A measured locale's own codes.
+    Measured(&'static [(i64, &'static str)]),
+    /// §18.8.30, with one of its languages' tables or none.
+    Standard(Option<&'static str>),
+}
+
+impl Default for BuiltinFormats {
+    /// en-US's, the library's default locale.
+    fn default() -> Self {
+        BuiltinFormats::for_locale(&Locale::default())
+    }
+}
+
+impl BuiltinFormats {
+    /// The built-in formats `locale` reads ids with, by its language tag (any case, `_` read
+    /// as `-`).
+    #[must_use]
+    pub fn for_locale(locale: &Locale) -> BuiltinFormats {
+        let wanted = ooxml_base::pystr::casefold(&locale.language.replace('_', "-"));
+        let same = |tag: &&str| ooxml_base::pystr::casefold(tag) == wanted;
+        let table = match MEASURED.iter().find(|(tag, _)| same(tag)) {
+            Some((_, own)) => BuiltinTable::Measured(own),
+            None => BuiltinTable::Standard(LANGUAGES.iter().map(|(tag, _)| *tag).find(|tag| same(tag))),
+        };
+        BuiltinFormats { table }
+    }
+
+    /// The built-in format `id`.
+    #[must_use]
+    pub fn format(self, id: i64) -> NumberFormat {
+        match self.table {
+            BuiltinTable::Measured(own) => {
+                let code = measured_alias(id);
+                match MEASURED_COMMON.iter().chain(own).find(|(k, _)| *k == code) {
+                    Some((_, code)) => of_code(id, code, true),
+                    None => without_code(id, FormatKind::Unknown, false),
+                }
+            }
+            BuiltinTable::Standard(language) => standard_format(id, language),
+        }
+    }
+}
+
 /// The built-in format `id` (§18.8.30), read in `language` (one of the five tags, or `None`).
-#[must_use]
-pub fn builtin_format(id: i64, language: Option<&str>) -> NumberFormat {
+fn standard_format(id: i64, language: Option<&str>) -> NumberFormat {
     if let Some((_, code)) = BUILTIN.iter().find(|(k, _)| *k == id) {
         return of_code(id, code, true);
     }
@@ -323,17 +487,17 @@ pub fn builtin_format(id: i64, language: Option<&str>) -> NumberFormat {
 /// codes.
 #[derive(Debug, Default)]
 pub struct Styles {
-    language: Option<&'static str>,
+    builtins: BuiltinFormats,
     codes: HashMap<i64, String>,
     xf_ids: Vec<i64>,
 }
 
 impl Styles {
     /// The style part's root (`None`: no style part, every cell `General`), with the
-    /// language the language-dependent built-in ids are read in.
-    pub(crate) fn new(root: Option<&Element>, language: Option<&'static str>) -> Styles {
+    /// built-in formats ids without a code of the file's are read with.
+    pub(crate) fn new(root: Option<&Element>, builtins: BuiltinFormats) -> Styles {
         let mut styles = Styles {
-            language,
+            builtins,
             ..Styles::default()
         };
         let Some(root) = root else {
@@ -383,7 +547,7 @@ impl Styles {
     pub fn format_by_id(&self, id: i64) -> NumberFormat {
         match self.codes.get(&id) {
             Some(code) => of_code(id, code, false),
-            None => builtin_format(id, self.language),
+            None => self.builtins.format(id),
         }
     }
 }

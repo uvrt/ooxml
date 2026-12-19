@@ -200,6 +200,15 @@ const FRENCH_INTERFACE: Names = Names {
     ],
     ..FRENCH
 };
+/// Excel's names in the French (Belgium) region (Excel 16.106 Mac with `-AppleLocale fr_BE`,
+/// round 72: `crates/ooxml-oracle/excel/observations/builtin-formats-excel-fr_BE.json`): no
+/// dot after a short month or day. The short days come from the region, not the interface
+/// language: under the Dutch (Belgium) region with a French interface they end in a dot
+/// ([`FRENCH_INTERFACE`]).
+const FRENCH_BELGIUM: Names = Names {
+    short_days: ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"],
+    ..FRENCH_INTERFACE
+};
 const SPANISH_INTERFACE: Names = Names {
     short_months: [
         "ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic",
@@ -364,6 +373,9 @@ fn language_of_code(code: &str) -> Option<String> {
 fn date_names(code: &str, locale: &Locale) -> &'static Names {
     let stated = language_of_code(code);
     if stated.as_deref().and_then(names_tag).is_none() {
+        if locale.language == "fr-BE" {
+            return &FRENCH_BELGIUM;
+        }
         match locale.primary_language() {
             "fr" => return &FRENCH_INTERFACE,
             "es" => return &SPANISH_INTERFACE,
