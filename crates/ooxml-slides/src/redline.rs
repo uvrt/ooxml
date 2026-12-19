@@ -306,6 +306,24 @@ fn with_copy(
     label::with_label(&out, &part, copy.width, &lines, jump.as_deref(), language)
 }
 
+/// Whether the slide `part` is a redline copy: it carries a mark and is still hidden (one a
+/// person has shown again is a slide like any other).
+///
+/// # Errors
+/// Where a part is not XML.
+pub fn is_copy(package: &Package, part: &str) -> Result<bool, SlidesError> {
+    Ok(marker::read(package, part)?.is_some() && hidden(package, part)?)
+}
+
+/// Whether the slide `part` is hidden (`p:sld/@show` false).
+fn hidden(package: &Package, part: &str) -> Result<bool, SlidesError> {
+    let tree = package.tree(part)?;
+    Ok(tree
+        .as_ref()
+        .and_then(|t| attr(t.root(), "show"))
+        .is_some_and(|show| show == "0" || show == "false"))
+}
+
 /// A deck as it came in, and without its redline copies ([`without_copies`]).
 #[derive(Debug, Clone)]
 pub struct Cleaned {
@@ -334,12 +352,7 @@ pub fn without_copies(package: &Package) -> Result<Cleaned, SlidesError> {
         let Some(mark) = marker::read(package, &slide.part)? else {
             continue;
         };
-        let tree = package.tree(&slide.part)?;
-        let hidden = tree
-            .as_ref()
-            .and_then(|t| attr(t.root(), "show"))
-            .is_some_and(|show| show == "0" || show == "false");
-        if hidden {
+        if hidden(package, &slide.part)? {
             removed.push((slide.id, mark));
         } else {
             kept.push(slide.id);

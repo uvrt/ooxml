@@ -56,7 +56,13 @@ impl PartModels {
     /// An empty memo of its own budget, for a deck no session holds.
     #[must_use]
     pub fn standalone() -> PartModels {
-        PartModels::new(Arc::new(ooxml_derive::Limit::new(STANDALONE)))
+        PartModels::within(STANDALONE)
+    }
+
+    /// An empty memo of its own budget of `bytes`, for a deck no session holds.
+    #[must_use]
+    pub fn within(bytes: usize) -> PartModels {
+        PartModels::new(Arc::new(ooxml_derive::Limit::new(bytes)))
     }
 
     /// Part `name` of `package` read by `read` and matched by `unwrap`, kept by its content;
@@ -226,6 +232,26 @@ impl PartModels {
                 _ => None,
             },
         )
+    }
+
+    /// Drop what is kept of part `name` of `package`: its model, its shapes' ids and its
+    /// relationships. What a reader that reads a part once calls when it is done with it
+    /// (the deck stream, after each slide), so that nothing of it stays.
+    pub fn forget(&self, package: &Package, name: &str) {
+        let mut memo = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(version) = package.part(name) {
+            memo.remove(&(version.identity(), Aspect::Model));
+            memo.remove(&(version.identity(), Aspect::Ids));
+        }
+        if let Some(version) = package.part(&rels_for(&normalize(name))) {
+            memo.remove(&(version.identity(), Aspect::Rels));
+        }
+    }
+
+    /// The entries kept.
+    #[must_use]
+    pub fn held(&self) -> usize {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).stats().entries
     }
 
     /// The relationships of part `source` (`""`: the package's own), as

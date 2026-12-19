@@ -205,6 +205,15 @@ impl<K: Hash + Eq + Clone, V: Clone + Weigh, S: BuildHasher + Default> Memo<K, V
         self.entries.get(key).map(|entry| &entry.value)
     }
 
+    /// Drop the entry for `key` and give its bytes back: the value it held, if any.
+    pub fn remove(&mut self, key: &K) -> Option<V> {
+        let old = self.entries.remove(key)?;
+        self.ages.remove(&old.queued);
+        self.budget.release(old.bytes);
+        self.stats.bytes -= old.bytes;
+        Some(old.value)
+    }
+
     /// Drop every entry and give its bytes back.
     pub fn clear(&mut self) {
         self.budget.release(self.stats.bytes);

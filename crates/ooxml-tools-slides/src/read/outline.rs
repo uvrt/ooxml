@@ -2,7 +2,9 @@
 //! `to_outline` writes ([`outline`]): per slide a comment with its id, whether it is hidden
 //! and its layout; its title as the heading; each shape's text, picture, table, chart or
 //! SmartArt as a block under a comment with its address (a group's blocks between its
-//! comments); and its speaker notes after `Notes:`.
+//! comments); and its speaker notes after `Notes:`. The same writer writes a slide as the
+//! deck stream converts it ([`Mode::Convert`], [`converted`]): no id comments, a label line,
+//! titled picture markers, embedded objects, and the records of what it shows.
 //!
 //! A paragraph is a list item by the bullet the slides resolver gives it (a character or
 //! picture: a bullet; an automatic number: a number, from its first number).
@@ -13,6 +15,7 @@ use crate::read::markdown::{
     comment, destination, escape, inline_markdown, text_block, Inline, ListKind, Mark, Marks, Paragraph, NOTES_MARKER,
 };
 use crate::read::sheet::{Member, Shape, Sheet};
+use crate::read::stream::{Embedded, Picture};
 use ooxml_base::pystr::{py_flat, py_int};
 use ooxml_chart::data::{chart_data, is_dot};
 use ooxml_drawingml::diagram::diagram_nodes;
@@ -69,6 +72,35 @@ impl From<SlidesError> for ReadError {
     }
 }
 
+/// How slides are written: as the outline (pptx-agent 0.1's `to_outline`, with its id
+/// comments), or as the deck stream writes them ([`crate::read::stream`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Mode {
+    /// The outline.
+    Outline,
+    /// The conversion: no id comments; each slide after a label line `Slide 3` (`Slide 3
+    /// (hidden)`), its title the heading where it has one; an empty placeholder left out;
+    /// a picture's marker with its title (the shape's name); an embedded object as a link
+    /// to its part (`[Embedded object: Excel.Sheet.12](ppt/embeddings/x.xlsx)`), which the
+    /// outline leaves out; the notes after `Notes:` alone.
+    Convert,
+}
+
+/// A picture or an embedded object a converted slide shows, its marker on one line.
+#[derive(Debug, Clone)]
+pub(crate) enum Found {
+    Picture(Picture),
+    Embedded(Embedded),
+}
+
+/// One slide as written: its lines, ending in a blank one where it has any content; what
+/// it shows of pictures and embedded objects (each with its slide's title as plain text),
+/// each with the line of its marker.
+pub(crate) struct Written {
+    pub lines: Vec<String>,
+    pub found: Vec<(usize, Found)>,
+}
+
 /// The outline of `slides` (slide entries of `deck`), ending in one newline; empty for none.
 ///
 /// # Errors
@@ -82,7 +114,7 @@ pub(crate) fn outline(deck: &Deck, office: &Arc<OfficeTables>, slides: &[&SlideE
             .as_ref()
             .and_then(|part| layouts.iter().find(|l| &l.part == part))
             .map(|l| l.name.as_str());
-        out.extend(slide(deck, office, entry, name)?);
+        out.extend(slide(deck, office, entry, (Mode::Outline, 0), name)?.lines);
     }
     while out.last().is_some_and(String::is_empty) {
         out.pop();
@@ -94,6 +126,19 @@ pub(crate) fn outline(deck: &Deck, office: &Arc<OfficeTables>, slides: &[&SlideE
     })
 }
 
+/// Slide `entry`, number `number` (from 1), as the conversion writes it ([`Mode::Convert`]).
+///
+/// # Errors
+/// The package's error for a part it cannot read; a chart whose part is missing.
+pub(crate) fn converted(
+    deck: &Deck,
+    office: &Arc<OfficeTables>,
+    entry: &SlideEntry,
+    number: usize,
+) -> Result<Written, ReadError> {
+    slide(deck, office, entry, (Mode::Convert, number), None)
+}
+
 /// Where a slide's text is read: the deck, its part and its key (`256`).
 struct On<'d> {
     deck: &'d Deck,
@@ -101,38 +146,54 @@ struct On<'d> {
     key: String,
     /// The slide's resolver: each paragraph's bullet.
     resolver: Option<SheetContext<'d>>,
+    mode: Mode,
 }
+
+/// The most characters of a record's heading.
+const HEADING_CHARS: usize = 1_000;
 
 fn slide(
     deck: &Deck,
     office: &Arc<OfficeTables>,
     entry: &SlideEntry,
+    (mode, number): (Mode, usize),
     layout: Option<&str>,
-) -> Result<Vec<String>, ReadError> {
+) -> Result<Written, ReadError> {
     let sheet = Sheet::of(deck, &entry.part)?;
     let on = On {
         deck,
         part: &entry.part,
         key: entry.id.to_string(),
         resolver: SheetContext::new(deck, office, &entry.part)?,
+        mode,
     };
-    let mut words = vec![format!("s:{}", entry.id)];
-    if sheet
+    let hidden = sheet
         .root()
         .and_then(|r| attr(r, "show"))
-        .is_some_and(|v| v == "0" || v == "false")
-    {
-        words.push("hidden".into());
-    }
-    if let Some(name) = layout {
-        words.push(format!("layout: {name}"));
-    }
-    let mut lines = vec![comment(&words.join(" "))];
+        .is_some_and(|v| v == "0" || v == "false");
+    let mut lines = match mode {
+        Mode::Outline => {
+            let mut words = vec![format!("s:{}", entry.id)];
+            if hidden {
+                words.push("hidden".into());
+            }
+            if let Some(name) = layout {
+                words.push(format!("layout: {name}"));
+            }
+            vec![comment(&words.join(" "))]
+        }
+        Mode::Convert => {
+            let label = format!("Slide {number}{}", if hidden { " (hidden)" } else { "" });
+            vec![label, String::new()]
+        }
+    };
     let top = sheet.members();
     let title = first_title(&top);
     let mut heading = "#".to_owned();
+    let mut plain = None;
     if let Some(title) = title {
         let joined = joined(&paragraph_items(&on, title.element));
+        plain = Some(plain_text(&joined));
         let mut text = inline_markdown(&joined, false, false, true);
         if text.ends_with('#') {
             text.pop();
@@ -141,21 +202,50 @@ fn slide(
         heading = format!("# {text}")
             .trim_end_matches(ooxml_base::pystr::py_space)
             .to_owned();
-        heading.push(' ');
-        heading.push_str(&comment(&id(&on, title)));
+        if mode == Mode::Outline {
+            heading.push(' ');
+            heading.push_str(&comment(&id(&on, title)));
+        }
     }
-    lines.push(heading);
-    lines.push(String::new());
-    lines.extend(blocks(&on, &top, title)?);
+    if mode == Mode::Outline || title.is_some() {
+        lines.push(heading);
+        lines.push(String::new());
+    }
+    let mut found = Vec::new();
+    blocks(&on, &top, title, &mut lines, &mut found)?;
     let notes = notes_block(deck, office, entry)?;
     if !notes.is_empty() {
-        lines.push(comment(&format!("{}/notes", entry.id)));
+        if mode == Mode::Outline {
+            lines.push(comment(&format!("{}/notes", entry.id)));
+        }
         lines.push(NOTES_MARKER.into());
         lines.push(String::new());
         lines.extend(notes);
         lines.push(String::new());
     }
-    Ok(lines)
+    let heading = plain.filter(|t| !t.is_empty());
+    for (_, record) in &mut found {
+        match record {
+            Found::Picture(p) => p.heading.clone_from(&heading),
+            Found::Embedded(e) => e.heading.clone_from(&heading),
+        }
+    }
+    Ok(Written { lines, found })
+}
+
+/// Inline items as plain text on one line (a break a space), white space collapsed, at most
+/// [`HEADING_CHARS`] characters.
+fn plain_text(items: &[Inline]) -> String {
+    let mut text = String::new();
+    for item in items {
+        match item {
+            Inline::Text(t, ..) => text.push_str(t),
+            Inline::Br => text.push(' '),
+            Inline::Html(_) | Inline::Img(..) => {}
+        }
+    }
+    let words: Vec<&str> = text.split_whitespace().collect();
+    words.join(" ").chars().take(HEADING_CHARS).collect()
 }
 
 /// The first shape (not a group) that is a title placeholder, depth first.
@@ -182,36 +272,55 @@ fn id(on: &On<'_>, shape: &Shape<'_>) -> String {
     format!("{}.{}", on.key, shape.local.as_deref().unwrap_or_default())
 }
 
-/// The blocks of `members` and of their groups' members, each shape once; a group showing
-/// any block marked around them.
+/// The blocks of `members` and of their groups' members, each shape once, written to `out`;
+/// in the outline a group showing any block marked around them. What a converted block
+/// shows goes to `found`, with its marker's line in `out`.
 /// `title` is the shape read as the heading: this very shape of the read (one per place),
 /// never its element, which may be one node with an equal shape's (the parser shares equal
 /// small subtrees).
-fn blocks(on: &On<'_>, members: &[Member<'_>], title: Option<&Shape<'_>>) -> Result<Vec<String>, ReadError> {
-    let mut out = Vec::new();
+fn blocks(
+    on: &On<'_>,
+    members: &[Member<'_>],
+    title: Option<&Shape<'_>>,
+    out: &mut Vec<String>,
+    found: &mut Vec<(usize, Found)>,
+) -> Result<(), ReadError> {
+    let outline = on.mode == Mode::Outline;
     for member in members {
         let shape = &member.shape;
         if title.is_some_and(|t| std::ptr::eq(t, shape)) {
             continue;
         }
         if shape.kind() == "grpSp" {
-            let inner = blocks(on, &member.members, title)?;
-            if !inner.is_empty() {
+            let start = out.len();
+            if outline {
                 out.push(comment(&group_label(on, shape)));
-                out.extend(inner);
+            }
+            let inner = out.len();
+            blocks(on, &member.members, title, out, found)?;
+            if out.len() == inner {
+                out.truncate(start);
+            } else if outline {
                 out.push(comment(&format!("/{}", id(on, shape))));
                 out.push(String::new());
             }
             continue;
         }
-        let Some((label, body)) = shape_block(on, shape)? else {
+        let Some(block) = shape_block(on, shape)? else {
             continue;
         };
-        out.push(comment(&label));
-        out.extend(body);
+        if outline {
+            out.push(comment(&block.label));
+        } else if block.lines.is_empty() {
+            continue;
+        }
+        if let Some(record) = block.found {
+            found.push((out.len(), record));
+        }
+        out.extend(block.lines);
         out.push(String::new());
     }
-    Ok(out)
+    Ok(())
 }
 
 /// `256.5 group "Agenda item 1"`.
@@ -246,8 +355,25 @@ fn placeholder_label(shape: &Shape<'_>) -> Option<String> {
     })
 }
 
-/// A shape's comment label and lines, `None` for a shape the outline leaves out.
-fn shape_block(on: &On<'_>, shape: &Shape<'_>) -> Result<Option<(String, Vec<String>)>, ReadError> {
+/// A shape's block: its comment label (the outline's), its lines, and what it shows.
+struct Block {
+    label: String,
+    lines: Vec<String>,
+    found: Option<Found>,
+}
+
+impl Block {
+    fn of(words: &[String], lines: Vec<String>) -> Option<Block> {
+        Some(Block {
+            label: words.join(" "),
+            lines,
+            found: None,
+        })
+    }
+}
+
+/// A shape's block, `None` for a shape the outline leaves out.
+fn shape_block(on: &On<'_>, shape: &Shape<'_>) -> Result<Option<Block>, ReadError> {
     let mut words = vec![id(on, shape)];
     let placeholder = placeholder_label(shape);
     match shape.kind() {
@@ -267,10 +393,10 @@ fn shape_block(on: &On<'_>, shape: &Shape<'_>) -> Result<Option<(String, Vec<Str
                 };
                 words.push(placeholder);
                 words.push("empty".into());
-                return Ok(Some((words.join(" "), Vec::new())));
+                return Ok(Block::of(&words, Vec::new()));
             }
             words.extend(placeholder);
-            Ok(Some((words.join(" "), lines)))
+            Ok(Block::of(&words, lines))
         }
         "pic" => {
             words.push("picture".into());
@@ -278,23 +404,37 @@ fn shape_block(on: &On<'_>, shape: &Shape<'_>) -> Result<Option<(String, Vec<Str
                 words.push("svg".into());
             }
             words.extend(placeholder);
-            Ok(Some((words.join(" "), vec![picture(on, shape)])))
+            let (line, record) = picture(on, shape);
+            let mut block = Block::of(&words, vec![line]);
+            if let Some(block) = block.as_mut().filter(|_| on.mode == Mode::Convert) {
+                block.found = Some(Found::Picture(record));
+            }
+            Ok(block)
         }
         "graphicFrame" => {
             let data = child(shape.element, "graphic").and_then(|g| child(g, "graphicData"));
             if let Some(table) = data.and_then(|d| child(d, "tbl")) {
                 words.push("table".into());
                 words.extend(placeholder);
-                return Ok(Some((words.join(" "), table_lines(on, table))));
+                return Ok(Block::of(&words, table_lines(on, table)));
             }
             if let Some(chart) = data.and_then(|d| child(d, "chart")) {
                 words.push("chart".into());
                 let summary = chart_summary(on, chart)?.ok_or_else(|| ReadError::MissingChart(id(on, shape)))?;
-                return Ok(Some((words.join(" "), vec![summary])));
+                return Ok(Block::of(&words, vec![summary]));
             }
             if let Some(ids) = data.and_then(|d| child(d, "relIds")) {
                 words.push("smartart".into());
-                return Ok(Some((words.join(" "), smartart(on, ids)?)));
+                return Ok(Block::of(&words, smartart(on, ids)?));
+            }
+            let object = data.and_then(|d| first_descendant(d, "oleObj"));
+            if let Some(object) = object.filter(|_| on.mode == Mode::Convert) {
+                let (line, record) = embedded(on, object);
+                return Ok(Some(Block {
+                    label: String::new(),
+                    lines: vec![line],
+                    found: Some(Found::Embedded(record)),
+                }));
             }
             Ok(None)
         }
@@ -334,16 +474,28 @@ pub(crate) fn shows_svg(deck: &Deck, part: &str, shape: &Shape<'_>) -> bool {
         .is_some_and(|found| deck.package().has_part(&found))
 }
 
-/// `![alt](source)`.
-fn picture(on: &On<'_>, shape: &Shape<'_>) -> String {
-    let alt = child(shape.element, "nvPicPr")
-        .and_then(|n| child(n, "cNvPr"))
-        .and_then(|c| attr(c, "descr"))
-        .unwrap_or_default();
+/// EMU in a pixel at 96 dpi.
+const EMU_PER_PX: i64 = 9_525;
+
+/// Where relationship `id` of the slide leads: an internal part's name, else the external
+/// target as written (never fetched), and whether it is external; empty where it names none.
+fn target_of(on: &On<'_>, id: Option<&str>) -> (String, bool) {
+    if let Some(part) = related(on.deck.package(), on.part, id) {
+        return (part, false);
+    }
+    let rels = on.deck.package().relationships(on.part).ok();
+    let rel = id.and_then(|id| rels.as_ref()?.get(id).cloned());
+    rel.map_or((String::new(), false), |r| (r.target.clone(), r.external))
+}
+
+/// `![alt](source)`, with its title (the shape's name) in the conversion; its record.
+fn picture(on: &On<'_>, shape: &Shape<'_>) -> (String, Picture) {
+    let names = child(shape.element, "nvPicPr").and_then(|n| child(n, "cNvPr"));
+    let alt = names.and_then(|c| attr(c, "descr")).unwrap_or_default();
     let blip = blip(shape);
-    let mut source = blip
-        .and_then(|b| related(on.deck.package(), on.part, b.attribute(Some(REL), "embed")))
-        .unwrap_or_default();
+    let embed = blip.and_then(|b| b.attribute(Some(REL), "embed"));
+    let mut source = related(on.deck.package(), on.part, embed).unwrap_or_default();
+    let (mut rel_id, mut external) = (embed.filter(|_| !source.is_empty()), false);
     if source.is_empty() {
         let link = blip.and_then(|b| b.attribute(Some(REL), "link")).unwrap_or_default();
         source = on
@@ -353,8 +505,59 @@ fn picture(on: &On<'_>, shape: &Shape<'_>) -> String {
             .ok()
             .and_then(|rels| rels.get(link).map(|r| r.target.clone()))
             .unwrap_or_default();
+        if !source.is_empty() {
+            (rel_id, external) = (Some(link), target_of(on, Some(link)).1);
+        }
     }
-    format!("![{}]({})", escape(&py_flat(alt), false), destination(&source))
+    let title = names.and_then(|c| attr(c, "name")).filter(|n| !n.is_empty());
+    let shown = match title.filter(|_| on.mode == Mode::Convert) {
+        Some(title) => format!(" \"{}\"", title.replace('\\', "\\\\").replace('"', "\\\"")),
+        None => String::new(),
+    };
+    let line = format!("![{}]({}{shown})", escape(&py_flat(alt), false), destination(&source));
+    let size = child(shape.element, "spPr")
+        .and_then(|p| child(p, "xfrm"))
+        .and_then(|x| child(x, "ext"))
+        .and_then(|e| Some((attr(e, "cx")?.parse::<i64>().ok()?, attr(e, "cy")?.parse::<i64>().ok()?)));
+    let record = Picture {
+        ordinal: 0,
+        offset: None,
+        target: source,
+        rel_id: rel_id.map(str::to_owned),
+        source_part: on.part.to_owned(),
+        alt: alt.to_owned(),
+        title: title.map(str::to_owned),
+        size_emu: size,
+        size_px: size.map(|(cx, cy)| ((cx + EMU_PER_PX / 2) / EMU_PER_PX, (cy + EMU_PER_PX / 2) / EMU_PER_PX)),
+        external,
+        slide: 0,
+        heading: None,
+    };
+    (line, record)
+}
+
+/// `[Embedded object: Excel.Sheet.12](ppt/embeddings/x.xlsx)`, and its record.
+fn embedded(on: &On<'_>, object: &Element) -> (String, Embedded) {
+    let prog_id = attr(object, "progId").unwrap_or_default();
+    let rel_id = object.attribute(Some(REL), "id");
+    let (target, external) = target_of(on, rel_id);
+    let line = format!(
+        "[Embedded object: {}]({})",
+        escape(&py_flat(prog_id), false),
+        destination(&target)
+    );
+    let record = Embedded {
+        ordinal: 0,
+        offset: None,
+        prog_id: prog_id.to_owned(),
+        target,
+        rel_id: rel_id.map(str::to_owned),
+        source_part: on.part.to_owned(),
+        external,
+        slide: 0,
+        heading: None,
+    };
+    (line, record)
 }
 
 /// A table as a GFM table: merged cells empty, a break as `<br>`.

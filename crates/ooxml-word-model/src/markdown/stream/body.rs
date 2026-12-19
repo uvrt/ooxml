@@ -20,7 +20,6 @@ pub(crate) use table::TABLE_HOLD;
 
 use super::source::StreamSource;
 use super::stories::{Anchors, Sections};
-use super::supply::Slot;
 use super::Counters;
 use crate::ids::W;
 use crate::markdown::model::{Block, Inline};
@@ -30,7 +29,7 @@ use crate::markdown::read::{
 use crate::markdown::render::{closes_fence, code_fence, BlockWriter, ListLines, QuoteLines};
 use crate::view::View;
 use ooxml_base::supply::{Asks, Described};
-use ooxml_markdown::supply::{Frame as Framed, Lines};
+use ooxml_markdown::supply::{Frame as Framed, Lines, Pieces, Slot};
 use ooxml_xml::{Atom, Head, NamespaceDecl, QName, Scan, Tag, Token, XmlError};
 use std::sync::Arc;
 
@@ -731,6 +730,26 @@ impl<'r> Body<'r> {
     /// The characters written so far.
     pub(crate) fn written(&self) -> usize {
         self.written
+    }
+}
+
+impl Pieces for Body<'_> {
+    type Error = XmlError;
+
+    fn next_text(&mut self) -> Result<Option<String>, XmlError> {
+        Body::next_text(self)
+    }
+
+    fn take_slots(&mut self) -> Vec<Slot> {
+        Body::take_slots(self)
+    }
+
+    fn written(&self) -> usize {
+        Body::written(self)
+    }
+
+    fn inserted(&mut self, at: usize, chars: usize) {
+        Body::inserted(self, at, chars);
     }
 }
 

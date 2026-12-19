@@ -15,4 +15,5 @@ pub(crate) mod markdown;
 pub(crate) mod outline;
 pub mod read_slides;
 pub(crate) mod sheet;
+pub mod stream;
 pub(crate) mod symbols;
