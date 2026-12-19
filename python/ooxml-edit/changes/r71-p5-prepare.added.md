@@ -1,1 +1,0 @@
-- `ooxml_edit.streams` re-exports `Prepared`, `PreparedTiles`, `Image`, `GridTile` and `Tile`; `ooxml_edit.convert.part_of(target)` gives the part a `Picture`, a `Media` record or a part name names, and refuses an external picture (never fetched).

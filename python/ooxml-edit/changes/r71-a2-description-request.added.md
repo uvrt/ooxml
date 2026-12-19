@@ -1,1 +1,0 @@
-- `ooxml_edit.streams.DescriptionRequest`: the request a streamed reading gives for a picture's or an embedded object's description (docx-agent's `picture_text`, `embedded_text`).

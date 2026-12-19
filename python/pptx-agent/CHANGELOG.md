@@ -5,6 +5,22 @@ pptx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail.
 
+## 0.2.7 -- v2026.12.20
+
+### Added
+
+- `pptx_agent.convert.open_pptx(source, *, limits=None)`: a deck's slides read as Markdown where the package lies, a slide at a time, as `docx_agent.convert.open_docx` reads a Word document: from a path, a file descriptor or bytes (not copied); `markdown()` in chunks, `write_markdown()`, `picture_text` / `embedded_text` (a mapping, a callable, or a callable returning a future), `pictures()`, `embedded()`, `media()`, `prepare()` and `open_part()`. Each slide is a label line (`Slide 3`, `Slide 3 (hidden)`), its title as a heading, its shapes and its notes; redline copies are left out. The records `Picture` and `Embedded` are ooxml-edit's with the slide they are on (`slide`), `heading` the slide's title. Refusals are the Word library's: `EncryptedDocumentError`, `PackageLimitError`, and `NotAPackageError` (the base of `NotAWordPackageError`). docs/convert.md.
+
+### Fixed
+
+- Opening a deck allocates far less: each XML part's parse sizes its sharing tables to the part, instead of allocating and clearing about 2.5 MB of tables for every part however small. A made-up 200-slide deck (534 small parts) allocated about 1 GB of such tables to open and now about 4 MB; its open took about 0.33 s of CPU and now about 0.10 s. Every parse reads the same.
+
+- Two shapes of the same XML on one slide (duplicate ids, as copy-paste can leave them) are always told apart: an edit, a stamp, a picture placed into a placeholder, a copy put beside a shape in a group, a co-authoring arrival that drops a repeated stamp, a notes page's body, a relationship's users, a sample's restack and the outline's title no longer sometimes act on the other one, or read it twice. A SmartArt drawing made for a diagram gives each shape its own presentation point's `modelId`, and a chart with two value axes of the same XML finds its value axis.
+
+- `ppt_set_shape` fill or line on one of two pictures that show the same SVG no longer sometimes leaves both sharing the recoloured media, or swaps their media: the other picture is always given a copy of the original, whatever the parser shared.
+
+- Rendering decks no longer keeps memory after the session and toolbox are closed. Decoded pictures are kept per toolbox host, within `Limits.picture_cache_bytes` (64 MiB by default). They go once the toolbox is closed and its sessions are shut down or dropped. Before, a process-wide cache kept them, and nothing cleared it. Rendered slides are unchanged. Round 70.
+
 ## 0.2.6 -- v2026.12.18
 
 ### Added

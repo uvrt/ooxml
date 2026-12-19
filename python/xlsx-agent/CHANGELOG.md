@@ -5,6 +5,24 @@ reaches `main` is tagged `v<version>`, from 0.1.1, the first tagged. [`ROADMAP.m
 has the detail of every milestone. Why each dependency is needed at its version:
 [Dependencies](#dependencies), at the end.
 
+## 0.2.8 -- v2026.12.20
+
+### Added
+
+- `xlsx_agent.convert.open_xlsx(source, *, limits=None)`: a workbook's sheets read as Markdown where the package lies, a window of rows at a time, as `docx_agent.convert.open_docx` reads a Word document: from a path, a file descriptor or bytes (not copied); `markdown()` in chunks, `write_markdown()`, `picture_text` (a mapping, a callable, or a callable returning a future), `pictures()`, `embedded()` (always empty: a sheet shows no embedded object), `media()`, `prepare()` and `open_part()`. Each sheet is a label line (`Sheet: Sales (A1:F2000)`, ` (hidden)` for a hidden or very hidden sheet), its cells as a GFM table with values as their number formats show them in en-US, then its drawings' pictures and charts in anchor order. The `Picture` record is ooxml-edit's with the sheet and anchor cell it is at (`sheet`, `anchor`), `heading` the sheet's name. Refusals are the Word library's: `EncryptedDocumentError`, `PackageLimitError`, and `NotAPackageError` (also a `.xls`, a `.xlsb`, another format's package). docs/convert.md.
+
+### Fixed
+
+- Opening a workbook of many small parts allocates far less: each XML part's parse sizes its sharing tables to the part, instead of allocating and clearing about 2.5 MB of tables for every part however small. Parts of a megabyte or more parse as before, and every parse reads the same.
+
+- `xlsx_set_cells` (and the other cell writes) of a few cells into a large sheet no longer parses the whole sheet. Only the rows written are read and written again; the others are kept as they are. A sheet's first write in a session still scans its XML once, without building a tree; later writes cost the rows they touch, whatever the sheet's size. Saved workbooks are byte for byte the same.
+
+- The first `xlsx_set_cells` (and other cell writes) on a large sheet now reads the sheet once, not twice. One streamed pass finds the sheet's facts (merged areas, array formulas, protection, used range) and the rows the writer needs. The sheet's bytes are no longer held after that pass: a row the write does not touch stays where it is in the workbook's file, and is read from there again when a later write or the save needs it. On a made-up 5 M-cell sheet, the first write's memory rise drops from about 418 MB to about 55 MB, and its CPU time drops by about a third. A later write of 100 cells on far-apart rows now takes about 50–75 ms (it was about 10 ms). A later write of a block of nearby rows still takes a few milliseconds. Saving such a workbook takes about 1 s more CPU at 5 M cells. Saved workbooks are byte for byte the same. Round 69.
+
+- The first `xlsx_read` page (and `read_cells`) of a big sheet no longer holds the sheet's whole XML in memory: the sheet is read while it is inflated, about 1 MiB of its text at a time (on a made-up sheet of 5 M cells that whole text was 292 MB). Pages give the same output as before. One thing changes for a damaged sheet: bytes not valid in the part's encoding, or a corrupt zip entry (a bad CRC-32, data that does not inflate to its size), used to refuse every read of the sheet; now only a read that gets to the fault (within about 1 MiB of text read ahead, or the entry's end for a CRC-32) is refused, and its error names the part and what is wrong. Round 69.
+
+- The first `xlsx_read` page and the first `xlsx_set_cells` (and other cell writes) on a large sheet no longer type every cell of the sheet to learn its merged areas, array formulas, protection, rules and used range. One streamed scan finds those facts. It keeps no cell, and nothing past the rows a request reads goes into the sheet's store. The facts are kept for the version, and later pages and writes reuse them. Replies and saved workbooks are unchanged. One thing changes for a sheet over the XML node limit (`Limits.max_nodes`, 50 M nodes per part by default). That scan counts the limit per 1,024 rows, as streamed bulk reads count it per page, so the first pages of such a sheet are read. Only a read that gets past the limit in the sheet's store is refused; read the sheet in ranges, or raise `max_nodes`. Round 69.
+
 ## 0.2.7 -- v2026.12.18
 
 ### Fixed

@@ -1,1 +1,0 @@
-- Word documents: blocks of the same XML (equal content controls, alternate-content choices, text boxes in one run, merged cells, repeated paragraphs, equal paragraphs or nested tables in different cells) are always told apart by their place, so a reading, a check or a copy no longer sometimes acts on the other one.

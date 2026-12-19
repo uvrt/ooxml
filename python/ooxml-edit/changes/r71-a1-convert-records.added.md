@@ -1,1 +1,0 @@
-- `ooxml_edit.convert`: the records a format library's converter gives beside its Markdown (`Picture`, `Embedded`, `Media`), shared by every format. A picture's record carries its caption, the heading it comes under, the SHA-256 digest of its part, and the part's pixels, format and content type. docx-agent's `docx_agent.convert` gives them.
