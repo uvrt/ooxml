@@ -1,11 +1,15 @@
-//! Owns: a Word package read as Markdown where it lies, as Python reads it
-//! (`ooxml_core.WordStream`, `MarkdownChunks`, `PartReader`; docx-agent's
-//! `docx_agent.convert` is its public face): the package's source (a file by path, a file
-//! descriptor read by position, or bytes Python holds, never copied), the limits it is read
-//! within, the body's Markdown in chunks, the records of the pictures and embedded objects
-//! met (a picture's joined with its part's description and digest), the package's pictures
-//! described, a part streamed as it is inflated; the refusals
-//! as `EncryptedDocumentError`, `NotAWordPackageError` and `PackageLimitError`.
+//! Owns: a package read as Markdown where it lies, as Python reads it
+//! (`ooxml_core.PackageStream`, `MarkdownChunks`, `PartReader`; the format libraries'
+//! converters, `docx_agent.convert` and `pptx_agent.convert`, are its public face, reached
+//! through ooxml-edit): the kinds it reads (`docx`, a Word document's body, through
+//! `ooxml_word_model::markdown::stream`; `pptx`, a deck's slides, through
+//! `ooxml_tools_slides::read::stream`), one handle for both; the package's source (a file by
+//! path, a file descriptor read by position, or bytes Python holds, never copied), the limits
+//! it is read within, the Markdown in chunks, the records of the pictures and embedded
+//! objects met (a picture's joined with its part's description and digest; a deck's with its
+//! slide), the package's pictures described, a picture part prepared, a part streamed as it
+//! is inflated; the refusals as `EncryptedDocumentError`, `NotAPackageError` (a Word
+//! package's `NotAWordPackageError`, its subclass) and `PackageLimitError`.
 //!
 //! Every call is made with the interpreter released (`py.detach`); what a handle changes
 //! (an iterator's place, the records of an ended reading) is behind a mutex, so a handle
@@ -13,24 +17,29 @@
 //!
 //! Descriptions of pictures and embedded objects (round 71's supply protocol): asked for, the
 //! chunks give `DescriptionRequest`s between the text, answered with `supply` in any order;
-//! Python makes the answers (docx-agent's `picture_text`, `embedded_text`).
+//! Python makes the answers (the converters' `picture_text`, `embedded_text`).
 //!
-//! Must not: read the package (`ooxml_word_model::markdown::stream` and `ooxml_opc` do),
-//! call back into Python, or bound the package's size beyond the limits it is given.
+//! Must not: read the package (the format streams and `ooxml_opc` do), call back into
+//! Python, or bound the package's size beyond the limits it is given.
 
+use crate::host::office_tables;
 use crate::prepare::{prepare, PictureSource, PyPrepared};
-use ooxml_base::supply::{Ahead, Asks, Described, Piece, Request};
+use ooxml_base::supply::{Ahead, Asks, Described, Piece, Request, SupplyError};
 use ooxml_base::Limits;
-use ooxml_opc::{Media, StreamError, StreamedPackage};
+use ooxml_fonts::OfficeTables;
+use ooxml_opc::{Media, Relationship, StreamError, StreamedPackage};
 use ooxml_prepare::Options;
-use ooxml_word_model::markdown::stream::{Chunks, Embedded, Pass, Picture, WordStream, WordStreamError};
+use ooxml_tools_slides::read::stream as deck;
+use ooxml_tools_slides::read::stream::{PptxStream, PptxStreamError};
+use ooxml_word_model::markdown::stream as word;
+use ooxml_word_model::markdown::stream::{WordStream, WordStreamError};
 use ooxml_xml::XmlError;
 use ooxml_zip::{InMemory, ReadAt};
 use pyo3::exceptions::{PyKeyError, PyOSError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::pybacked::PyBackedBytes;
 use pyo3::types::{PyBytes, PyDict, PyList};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, Read};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -44,8 +53,16 @@ pyo3::create_exception!(
 
 pyo3::create_exception!(
     ooxml_core,
-    NotAWordPackageError,
+    NotAPackageError,
     PyValueError,
+    "Not a package of the kind asked for: no ZIP archive, no OPC package, a legacy binary \
+file (.doc, .ppt), or a package without that kind's main part."
+);
+
+pyo3::create_exception!(
+    ooxml_core,
+    NotAWordPackageError,
+    NotAPackageError,
     "Not a Word package: no ZIP archive, no OPC package, a legacy binary file (.doc), or a \
 package without a Word document's main part."
 );
@@ -157,11 +174,41 @@ fn limit_error(py: Python<'_>, message: String, what: &str, value: u64) -> PyErr
     error
 }
 
-fn stream_error(py: Python<'_>, error: &StreamError) -> PyErr {
+/// The kinds of package a [`PyPackageStream`] reads, by the name the format libraries give.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Word,
+    Deck,
+}
+
+const KINDS: [(&str, Kind); 2] = [("docx", Kind::Word), ("pptx", Kind::Deck)];
+
+impl Kind {
+    fn named(name: &str) -> PyResult<Kind> {
+        KINDS.iter().find(|(n, _)| *n == name).map(|(_, k)| *k).ok_or_else(|| {
+            let names: Vec<String> = KINDS.iter().map(|(n, _)| format!("{n:?}")).collect();
+            PyValueError::new_err(format!("kind must be one of {}, not {name:?}", names.join(", ")))
+        })
+    }
+
+    fn name(self) -> &'static str {
+        KINDS.iter().find(|(_, k)| *k == self).map_or("", |(n, _)| n)
+    }
+
+    /// The refusal of a file that is no package of this kind.
+    fn not_a_package(self, message: String) -> PyErr {
+        match self {
+            Kind::Word => NotAWordPackageError::new_err(message),
+            Kind::Deck => NotAPackageError::new_err(message),
+        }
+    }
+}
+
+fn stream_error(py: Python<'_>, kind: Kind, error: &StreamError) -> PyErr {
     let message = error.to_string();
     match error {
         StreamError::Encrypted => EncryptedDocumentError::new_err(message),
-        StreamError::LegacyBinary | StreamError::NotOpc(_) => NotAWordPackageError::new_err(message),
+        StreamError::LegacyBinary | StreamError::NotOpc(_) => kind.not_a_package(message),
         StreamError::Limit { what, limit } => limit_error(py, message, what, *limit),
         StreamError::Xml {
             error: XmlError::Limit { what, limit },
@@ -178,15 +225,29 @@ fn stream_error(py: Python<'_>, error: &StreamError) -> PyErr {
     }
 }
 
-fn word_error(py: Python<'_>, error: &WordStreamError) -> PyErr {
-    match error {
-        WordStreamError::Package(error) => stream_error(py, error),
-        WordStreamError::NotWord(_) => NotAWordPackageError::new_err(error.to_string()),
-        WordStreamError::Xml {
-            error: XmlError::Limit { what, limit },
-            ..
-        } => limit_error(py, error.to_string(), what, *limit as u64),
-        WordStreamError::Xml { .. } => PyValueError::new_err(error.to_string()),
+/// Why a reading of either kind failed.
+#[derive(Debug)]
+enum ReadError {
+    Word(WordStreamError),
+    Deck(PptxStreamError),
+}
+
+impl ReadError {
+    fn to_py(&self, py: Python<'_>) -> PyErr {
+        match self {
+            ReadError::Word(WordStreamError::Package(error)) => stream_error(py, Kind::Word, error),
+            ReadError::Word(error @ WordStreamError::NotWord(_)) => Kind::Word.not_a_package(error.to_string()),
+            ReadError::Word(
+                error @ WordStreamError::Xml {
+                    error: XmlError::Limit { what, limit },
+                    ..
+                },
+            ) => limit_error(py, error.to_string(), what, *limit as u64),
+            ReadError::Word(error @ WordStreamError::Xml { .. }) => PyValueError::new_err(error.to_string()),
+            ReadError::Deck(PptxStreamError::Package(error)) => stream_error(py, Kind::Deck, error),
+            ReadError::Deck(error @ PptxStreamError::NotDeck(_)) => Kind::Deck.not_a_package(error.to_string()),
+            ReadError::Deck(error @ PptxStreamError::Slide { .. }) => PyValueError::new_err(error.to_string()),
+        }
     }
 }
 
@@ -194,28 +255,316 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// A Word package read where it lies (`ooxml_core.WordStream`): opened by
-/// [`PyWordStream::from_path`], [`PyWordStream::from_bytes`] or [`PyWordStream::from_fd`].
-#[pyclass(frozen, name = "WordStream", module = "ooxml_core")]
-pub struct PyWordStream {
-    stream: Arc<WordStream>,
+/// A package being read, of either kind.
+enum Reader {
+    Word(WordStream),
+    Deck(PptxStream),
+}
+
+/// What a reader of a kind is opened with besides its package.
+enum Opening {
+    Word { comments: bool },
+    Deck(Arc<OfficeTables>),
+}
+
+impl Reader {
+    fn open(source: Source, limits: &Limits, opening: Opening) -> Result<Reader, ReadError> {
+        match opening {
+            Opening::Word { comments } => StreamedPackage::open(source, limits)
+                .map_err(WordStreamError::from)
+                .and_then(WordStream::open)
+                .map(|w| Reader::Word(w.with_comments(comments)))
+                .map_err(ReadError::Word),
+            Opening::Deck(office) => StreamedPackage::open(source, limits)
+                .map_err(PptxStreamError::from)
+                .and_then(|p| PptxStream::open(p, office))
+                .map(Reader::Deck)
+                .map_err(ReadError::Deck),
+        }
+    }
+
+    fn kind(&self) -> Kind {
+        match self {
+            Reader::Word(_) => Kind::Word,
+            Reader::Deck(_) => Kind::Deck,
+        }
+    }
+
+    fn package(&self) -> &StreamedPackage {
+        match self {
+            Reader::Word(w) => w.package(),
+            Reader::Deck(d) => d.package(),
+        }
+    }
+
+    fn main_part(&self) -> &str {
+        match self {
+            Reader::Word(w) => w.main_part(),
+            Reader::Deck(d) => d.main_part(),
+        }
+    }
+
+    /// A reading to the end, its text discarded.
+    fn pass(&self) -> Result<Pass, ReadError> {
+        match self {
+            Reader::Word(w) => w
+                .write_markdown(&mut io::sink())
+                .map(Pass::Word)
+                .map_err(ReadError::Word),
+            Reader::Deck(d) => d
+                .write_markdown(&mut io::sink())
+                .map(Pass::Deck)
+                .map_err(ReadError::Deck),
+        }
+    }
+
+    fn described(&self, chunk_chars: usize, asks: Asks, ahead: Ahead) -> Result<Reading, ReadError> {
+        match self {
+            Reader::Word(w) => w
+                .described(chunk_chars, asks, ahead)
+                .map(|c| Reading::Word(Box::new(c)))
+                .map_err(ReadError::Word),
+            Reader::Deck(d) => Ok(Reading::Deck(Box::new(d.described(chunk_chars, asks, ahead)))),
+        }
+    }
+
+    /// The external pictures the read parts link to (the main part's, or each slide's), each
+    /// URI once, never fetched.
+    fn external_pictures(&self) -> Result<Vec<Relationship>, StreamError> {
+        let package = self.package();
+        let sources: Vec<&str> = match self {
+            Reader::Word(w) => vec![w.main_part()],
+            Reader::Deck(d) => d.slide_parts().collect(),
+        };
+        let mut seen = HashSet::new();
+        let mut links = Vec::new();
+        for source in sources {
+            for link in package.image_links(source)? {
+                if link.external && seen.insert(link.target.clone()) {
+                    links.push(link);
+                }
+            }
+        }
+        Ok(links)
+    }
+}
+
+/// What a reading to its end met, of either kind.
+#[derive(Clone)]
+enum Pass {
+    Word(word::Pass),
+    Deck(deck::Pass),
+}
+
+/// A picture record's fields, whichever kind met it.
+struct Pic<'a> {
+    ordinal: usize,
+    offset: Option<usize>,
+    target: &'a str,
+    rel_id: &'a Option<String>,
+    source_part: &'a str,
+    alt: &'a str,
+    title: &'a Option<String>,
+    size_emu: Option<(i64, i64)>,
+    size_px: Option<(i64, i64)>,
+    external: bool,
+    caption: Option<&'a str>,
+    heading: &'a Option<String>,
+    slide: Option<usize>,
+}
+
+/// An embedded object record's fields, whichever kind met it.
+struct Emb<'a> {
+    ordinal: usize,
+    offset: Option<usize>,
+    prog_id: &'a str,
+    target: &'a str,
+    rel_id: &'a Option<String>,
+    source_part: &'a str,
+    external: bool,
+    heading: &'a Option<String>,
+    slide: Option<usize>,
+}
+
+impl Pass {
+    fn pictures(&self) -> Vec<Pic<'_>> {
+        match self {
+            Pass::Word(pass) => pass
+                .pictures
+                .iter()
+                .map(|p| Pic {
+                    ordinal: p.ordinal,
+                    offset: p.offset,
+                    target: &p.target,
+                    rel_id: &p.rel_id,
+                    source_part: &p.source_part,
+                    alt: &p.alt,
+                    title: &p.title,
+                    size_emu: p.size_emu,
+                    size_px: p.size_px,
+                    external: p.external,
+                    caption: p.caption.as_deref(),
+                    heading: &p.heading,
+                    slide: None,
+                })
+                .collect(),
+            Pass::Deck(pass) => pass
+                .pictures
+                .iter()
+                .map(|p| Pic {
+                    ordinal: p.ordinal,
+                    offset: p.offset,
+                    target: &p.target,
+                    rel_id: &p.rel_id,
+                    source_part: &p.source_part,
+                    alt: &p.alt,
+                    title: &p.title,
+                    size_emu: p.size_emu,
+                    size_px: p.size_px,
+                    external: p.external,
+                    caption: None,
+                    heading: &p.heading,
+                    slide: Some(p.slide),
+                })
+                .collect(),
+        }
+    }
+
+    fn embedded(&self) -> Vec<Emb<'_>> {
+        match self {
+            Pass::Word(pass) => pass
+                .embedded
+                .iter()
+                .map(|e| Emb {
+                    ordinal: e.ordinal,
+                    offset: e.offset,
+                    prog_id: &e.prog_id,
+                    target: &e.target,
+                    rel_id: &e.rel_id,
+                    source_part: &e.source_part,
+                    external: e.external,
+                    heading: &e.heading,
+                    slide: None,
+                })
+                .collect(),
+            Pass::Deck(pass) => pass
+                .embedded
+                .iter()
+                .map(|e| Emb {
+                    ordinal: e.ordinal,
+                    offset: e.offset,
+                    prog_id: &e.prog_id,
+                    target: &e.target,
+                    rel_id: &e.rel_id,
+                    source_part: &e.source_part,
+                    external: e.external,
+                    heading: &e.heading,
+                    slide: Some(e.slide),
+                })
+                .collect(),
+        }
+    }
+
+    fn counters<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        let d = PyDict::new(py);
+        match self {
+            Pass::Word(pass) => {
+                let c = pass.counters;
+                d.set_item("window_peak", c.window_peak)?;
+                d.set_item("largest_block", c.largest_block)?;
+                d.set_item("code_held", c.code_held)?;
+                d.set_item("paragraphs", c.paragraphs)?;
+                d.set_item("pictures", c.pictures)?;
+                d.set_item("outstanding_peak", c.outstanding_peak)?;
+                d.set_item("held_peak", c.held_peak)?;
+            }
+            Pass::Deck(pass) => {
+                let c = pass.counters;
+                d.set_item("slides", c.slides)?;
+                d.set_item("copies", c.copies)?;
+                d.set_item("largest_slide", c.largest_slide)?;
+                d.set_item("outstanding_peak", c.outstanding_peak)?;
+                d.set_item("held_peak", c.held_peak)?;
+            }
+        }
+        Ok(d)
+    }
+}
+
+/// A reading's chunks, of either kind.
+enum Reading {
+    // boxed: each reading's state is hundreds of bytes, and of very different sizes
+    Word(Box<word::Chunks<'static>>),
+    Deck(Box<deck::Chunks>),
+}
+
+impl Reading {
+    fn next_piece(&mut self) -> Option<Result<Piece, ReadError>> {
+        match self {
+            Reading::Word(c) => c.next_piece().map(|r| r.map_err(ReadError::Word)),
+            Reading::Deck(c) => c.next_piece().map(|r| r.map_err(ReadError::Deck)),
+        }
+    }
+
+    fn pass(&self) -> Pass {
+        match self {
+            Reading::Word(c) => Pass::Word(c.pass()),
+            Reading::Deck(c) => Pass::Deck(c.pass()),
+        }
+    }
+
+    fn supply(&mut self, kind: Described, ordinal: usize, text: Option<&str>) -> Result<(), SupplyError> {
+        match self {
+            Reading::Word(c) => c.supply(kind, ordinal, text),
+            Reading::Deck(c) => c.supply(kind, ordinal, text),
+        }
+    }
+}
+
+/// A package read where it lies (`ooxml_core.PackageStream`), of the kind named when it is
+/// opened by [`PyPackageStream::from_path`], [`PyPackageStream::from_bytes`] or
+/// [`PyPackageStream::from_fd`]: `docx` (a Word document's body) or `pptx` (a deck's slides).
+#[pyclass(frozen, name = "PackageStream", module = "ooxml_core")]
+pub struct PyPackageStream {
+    stream: Arc<Reader>,
     /// What the last reading to its end met.
     pass: Arc<Mutex<Option<Pass>>>,
 }
 
-impl PyWordStream {
+/// Threads of a free-threaded interpreter share the handles: what they hold must be.
+const _: () = {
+    const fn shared<T: Send + Sync>() {}
+    shared::<Reader>();
+    shared::<Pass>();
+    const fn sent<T: Send>() {}
+    sent::<Reading>();
+};
+
+impl PyPackageStream {
     fn open(
         py: Python<'_>,
+        kind: &str,
         source: impl FnOnce() -> io::Result<Source> + Send,
-        limits: Limits,
+        limits: Option<&Bound<'_, PyDict>>,
         comments: bool,
     ) -> PyResult<Self> {
-        let opened = py.detach(move || -> Result<WordStream, WordStreamError> {
-            let source = source().map_err(|e| StreamError::Io(e.to_string()))?;
-            Ok(WordStream::open(StreamedPackage::open(source, &limits)?)?.with_comments(comments))
+        let limits = limits_of(limits)?;
+        let kind = Kind::named(kind)?;
+        let opening = match kind {
+            Kind::Word => Opening::Word { comments },
+            Kind::Deck if comments => {
+                return Err(PyValueError::new_err(
+                    "comments are listed for kind \"docx\" only; open a \"pptx\" package without them",
+                ))
+            }
+            Kind::Deck => Opening::Deck(office_tables(py)?),
+        };
+        let opened = py.detach(move || match source() {
+            Ok(source) => Reader::open(source, &limits, opening).map_err(Later::Read),
+            Err(error) => Err(Later::Stream(StreamError::Io(error.to_string()))),
         });
-        let stream = opened.map_err(|e| word_error(py, &e))?;
-        Ok(PyWordStream {
+        let stream = opened.map_err(|later| later.into_py(py, kind))?;
+        Ok(PyPackageStream {
             stream: Arc::new(stream),
             pass: Arc::new(Mutex::new(None)),
         })
@@ -227,10 +576,28 @@ impl PyWordStream {
         if let Some(pass) = lock(&self.pass).clone() {
             return Ok(pass);
         }
-        let read = py.detach(|| self.stream.write_markdown(&mut io::sink()));
-        let pass = read.map_err(|e| word_error(py, &e))?;
+        let pass = py.detach(|| self.stream.pass()).map_err(|e| e.to_py(py))?;
         *lock(&self.pass) = Some(pass.clone());
         Ok(pass)
+    }
+
+    fn stream_error(&self, py: Python<'_>, error: &StreamError) -> PyErr {
+        stream_error(py, self.stream.kind(), error)
+    }
+}
+
+/// An error made while detached, made a Python one once attached again.
+enum Later {
+    Stream(StreamError),
+    Read(ReadError),
+}
+
+impl Later {
+    fn into_py(self, py: Python<'_>, kind: Kind) -> PyErr {
+        match self {
+            Later::Stream(error) => stream_error(py, kind, &error),
+            Later::Read(error) => error.to_py(py),
+        }
     }
 }
 
@@ -239,15 +606,15 @@ fn hex(digest: &[u8; 32]) -> String {
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn picture<'py>(py: Python<'py>, p: &Picture, part: Option<&Media>) -> PyResult<Bound<'py, PyDict>> {
+fn picture<'py>(py: Python<'py>, p: &Pic<'_>, part: Option<&Media>) -> PyResult<Bound<'py, PyDict>> {
     let d = PyDict::new(py);
     d.set_item("ordinal", p.ordinal)?;
     d.set_item("offset", p.offset)?;
-    d.set_item("target", &p.target)?;
-    d.set_item("rel_id", &p.rel_id)?;
-    d.set_item("source_part", &p.source_part)?;
-    d.set_item("alt", &p.alt)?;
-    d.set_item("title", &p.title)?;
+    d.set_item("target", p.target)?;
+    d.set_item("rel_id", p.rel_id)?;
+    d.set_item("source_part", p.source_part)?;
+    d.set_item("alt", p.alt)?;
+    d.set_item("title", p.title)?;
     d.set_item("size_emu", p.size_emu)?;
     d.set_item("size_px", p.size_px)?;
     d.set_item("external", p.external)?;
@@ -255,22 +622,28 @@ fn picture<'py>(py: Python<'py>, p: &Picture, part: Option<&Media>) -> PyResult<
     d.set_item("pixels", part.and_then(|m| m.pixels))?;
     d.set_item("format", part.and_then(|m| m.format).map(|f| f.name()))?;
     d.set_item("content_type", part.and_then(|m| m.content_type.as_deref()))?;
-    d.set_item("caption", &p.caption)?;
-    d.set_item("heading", &p.heading)?;
+    d.set_item("caption", p.caption)?;
+    d.set_item("heading", p.heading)?;
+    if let Some(slide) = p.slide {
+        d.set_item("slide", slide)?;
+    }
     Ok(d)
 }
 
-fn embedded<'py>(py: Python<'py>, e: &Embedded, sha256: Option<&[u8; 32]>) -> PyResult<Bound<'py, PyDict>> {
+fn embedded<'py>(py: Python<'py>, e: &Emb<'_>, sha256: Option<&[u8; 32]>) -> PyResult<Bound<'py, PyDict>> {
     let d = PyDict::new(py);
     d.set_item("ordinal", e.ordinal)?;
     d.set_item("offset", e.offset)?;
-    d.set_item("prog_id", &e.prog_id)?;
-    d.set_item("target", &e.target)?;
-    d.set_item("rel_id", &e.rel_id)?;
-    d.set_item("source_part", &e.source_part)?;
+    d.set_item("prog_id", e.prog_id)?;
+    d.set_item("target", e.target)?;
+    d.set_item("rel_id", e.rel_id)?;
+    d.set_item("source_part", e.source_part)?;
     d.set_item("external", e.external)?;
     d.set_item("sha256", sha256.map(hex))?;
-    d.set_item("heading", &e.heading)?;
+    d.set_item("heading", e.heading)?;
+    if let Some(slide) = e.slide {
+        d.set_item("slide", slide)?;
+    }
     Ok(d)
 }
 
@@ -289,52 +662,65 @@ fn media<'py>(py: Python<'py>, m: &Media) -> PyResult<Bound<'py, PyDict>> {
 }
 
 #[pymethods]
-impl PyWordStream {
-    /// The package in the file at `path`, read by position as asked for; with `comments`,
-    /// its reading lists the comments after the other stories (off by default).
+impl PyPackageStream {
+    /// The package of kind `kind` (`docx` or `pptx`) in the file at `path`, read by position
+    /// as asked for; with `comments` (`docx` only), its reading lists the comments after the
+    /// other stories (off by default).
     #[staticmethod]
-    #[pyo3(signature = (path, limits=None, comments=false))]
+    #[pyo3(signature = (path, kind, limits=None, comments=false))]
     fn from_path(
         py: Python<'_>,
         path: std::path::PathBuf,
+        kind: &str,
         limits: Option<&Bound<'_, PyDict>>,
         comments: bool,
     ) -> PyResult<Self> {
-        let limits = limits_of(limits)?;
-        PyWordStream::open(py, move || File::open(path).map(Source::File), limits, comments)
+        PyPackageStream::open(py, kind, move || File::open(path).map(Source::File), limits, comments)
     }
 
-    /// The package in `data`, read where Python holds it (not copied); `comments` as
-    /// [`PyWordStream::from_path`]'s.
+    /// The package in `data`, read where Python holds it (not copied); `kind` and `comments`
+    /// as [`PyPackageStream::from_path`]'s.
     #[staticmethod]
-    #[pyo3(signature = (data, limits=None, comments=false))]
+    #[pyo3(signature = (data, kind, limits=None, comments=false))]
     fn from_bytes(
         py: Python<'_>,
         data: PyBackedBytes,
+        kind: &str,
         limits: Option<&Bound<'_, PyDict>>,
         comments: bool,
     ) -> PyResult<Self> {
-        let limits = limits_of(limits)?;
-        PyWordStream::open(py, move || Ok(Source::Bytes(InMemory(data))), limits, comments)
+        PyPackageStream::open(py, kind, move || Ok(Source::Bytes(InMemory(data))), limits, comments)
     }
 
     /// The package in the open file `fd`, reopened (`/dev/fd/<fd>`: a descriptor of its
     /// own, read by position, so the caller's position and descriptor are left as they
-    /// are); `comments` as [`PyWordStream::from_path`]'s. Unix only: elsewhere an `OSError`
-    /// (docx-agent reads such a file whole instead).
+    /// are); `kind` and `comments` as [`PyPackageStream::from_path`]'s. Unix only: elsewhere
+    /// an `OSError` (ooxml-edit's `open_stream` reads such a file whole instead).
     #[staticmethod]
-    #[pyo3(signature = (fd, limits=None, comments=false))]
-    fn from_fd(py: Python<'_>, fd: u32, limits: Option<&Bound<'_, PyDict>>, comments: bool) -> PyResult<Self> {
-        let limits = limits_of(limits)?;
+    #[pyo3(signature = (fd, kind, limits=None, comments=false))]
+    fn from_fd(
+        py: Python<'_>,
+        fd: u32,
+        kind: &str,
+        limits: Option<&Bound<'_, PyDict>>,
+        comments: bool,
+    ) -> PyResult<Self> {
         if !cfg!(unix) {
             return Err(PyOSError::new_err("a file descriptor is read on Unix only"));
         }
-        PyWordStream::open(
+        PyPackageStream::open(
             py,
+            kind,
             move || File::open(format!("/dev/fd/{fd}")).map(Source::File),
             limits,
             comments,
         )
+    }
+
+    /// The kind read: `docx` or `pptx`.
+    #[getter]
+    fn kind(&self) -> &'static str {
+        self.stream.kind().name()
     }
 
     /// The main part's name.
@@ -348,7 +734,7 @@ impl PyWordStream {
         self.stream.package().part_names().to_vec()
     }
 
-    /// The body's Markdown in chunks of at most `chunk_chars` characters (at least 1); with
+    /// The Markdown in chunks of at most `chunk_chars` characters (at least 1); with
     /// `pictures` or `embedded`, a `DescriptionRequest` for each of their markers shown,
     /// at most `ahead` outstanding and `max_held_bytes` of text held behind the oldest.
     #[pyo3(signature = (chunk_chars, pictures=false, embedded=false, ahead=64, max_held_bytes=8 << 20))]
@@ -371,55 +757,56 @@ impl PyWordStream {
         };
         let chunks = py
             .detach(|| self.stream.described(chunk_chars, asks, ahead))
-            .map_err(|e| word_error(py, &e))?;
+            .map_err(|e| e.to_py(py))?;
         Ok(PyMarkdownChunks {
             chunks: Mutex::new(Some(chunks)),
             pass: Arc::clone(&self.pass),
         })
     }
 
-    /// The pictures met in the body, in the order of their markers, as dicts: each joined
-    /// with its part's description (pixels, format, content type) and, with `hash`, its
-    /// SHA-256 digest (the parts hashed in archive order on the first call, kept after).
+    /// The pictures met, in the order of their markers, as dicts: each joined with its
+    /// part's description (pixels, format, content type) and, with `hash`, its SHA-256
+    /// digest (the parts hashed in archive order on the first call, kept after); a deck's
+    /// with its slide.
     #[pyo3(signature = (hash=true))]
     fn pictures<'py>(&self, py: Python<'py>, hash: bool) -> PyResult<Bound<'py, PyList>> {
         let pass = self.pass(py)?;
+        let pictures = pass.pictures();
         let package = self.stream.package();
-        let parts = pass.pictures.iter().filter(|p| !p.external).map(|p| p.target.as_str());
+        let parts = pictures.iter().filter(|p| !p.external).map(|p| p.target);
         let described = py
             .detach(|| package.describe(parts, hash))
-            .map_err(|e| stream_error(py, &e))?;
+            .map_err(|e| self.stream_error(py, &e))?;
         let by_part: HashMap<&str, &Media> = described.iter().map(|m| (m.part.as_str(), m)).collect();
-        let items = pass
-            .pictures
+        let items = pictures
             .iter()
-            .map(|p| picture(py, p, by_part.get(p.target.as_str()).copied().filter(|_| !p.external)))
+            .map(|p| picture(py, p, by_part.get(p.target).copied().filter(|_| !p.external)))
             .collect::<PyResult<Vec<_>>>()?;
         PyList::new(py, items)
     }
 
-    /// The embedded objects met in the body, in the order of their markers, as dicts; with
-    /// `hash`, each embedded part's SHA-256 digest (kept after the first call).
+    /// The embedded objects met, in the order of their markers, as dicts; with `hash`, each
+    /// embedded part's SHA-256 digest (kept after the first call).
     #[pyo3(signature = (hash=true))]
     fn embedded<'py>(&self, py: Python<'py>, hash: bool) -> PyResult<Bound<'py, PyList>> {
         let pass = self.pass(py)?;
+        let objects = pass.embedded();
         let package = self.stream.package();
         let digests = py
             .detach(|| {
-                pass.embedded
+                objects
                     .iter()
                     .map(|e| {
                         if hash && !e.external {
-                            package.digest(&e.target)
+                            package.digest(e.target)
                         } else {
                             Ok(None)
                         }
                     })
                     .collect::<Result<Vec<_>, StreamError>>()
             })
-            .map_err(|e| stream_error(py, &e))?;
-        let items = pass
-            .embedded
+            .map_err(|e| self.stream_error(py, &e))?;
+        let items = objects
             .iter()
             .zip(&digests)
             .map(|(e, digest)| embedded(py, e, digest.as_ref()))
@@ -429,31 +816,21 @@ impl PyWordStream {
 
     /// What the last reading to its end held at most, as a dict (`None` before one ended).
     fn counters<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyDict>>> {
-        let Some(counters) = lock(&self.pass).as_ref().map(|p| p.counters) else {
-            return Ok(None);
-        };
-        let d = PyDict::new(py);
-        d.set_item("window_peak", counters.window_peak)?;
-        d.set_item("largest_block", counters.largest_block)?;
-        d.set_item("code_held", counters.code_held)?;
-        d.set_item("paragraphs", counters.paragraphs)?;
-        d.set_item("pictures", counters.pictures)?;
-        d.set_item("outstanding_peak", counters.outstanding_peak)?;
-        d.set_item("held_peak", counters.held_peak)?;
-        Ok(Some(d))
+        let pass = lock(&self.pass).clone();
+        pass.map(|p| p.counters(py)).transpose()
     }
 
     /// The package's pictures (parts declared `image/...`) described without decoding them,
     /// in archive order, with `hash` each with its SHA-256 digest (kept after the first
-    /// call); then the main part's external pictures (by URI, never fetched).
+    /// call); then the external pictures the main part (a deck: its slides) links to, each
+    /// URI once, never fetched.
     #[pyo3(signature = (hash=true))]
     fn media<'py>(&self, py: Python<'py>, hash: bool) -> PyResult<Bound<'py, PyList>> {
         let package = self.stream.package();
-        let main = self.stream.main_part();
-        let read = py.detach(|| Ok::<_, StreamError>((package.media_parts(hash)?, package.image_links(main)?)));
-        let (parts, links) = read.map_err(|e| stream_error(py, &e))?;
+        let read = py.detach(|| Ok::<_, StreamError>((package.media_parts(hash)?, self.stream.external_pictures()?)));
+        let (parts, links) = read.map_err(|e| self.stream_error(py, &e))?;
         let mut items = parts.iter().map(|m| media(py, m)).collect::<PyResult<Vec<_>>>()?;
-        for link in links.iter().filter(|l| l.external) {
+        for link in &links {
             let d = PyDict::new(py);
             d.set_item("part", py.None())?;
             d.set_item("target", &link.target)?;
@@ -470,7 +847,7 @@ impl PyWordStream {
     }
 
     /// The picture part `part` prepared for a vision model (`crate::prepare`): its overview
-    /// made now, its tiles planned; docx-agent's `Converter.prepare` checks the arguments.
+    /// made now, its tiles planned; ooxml-edit's `Converter.prepare` checks the arguments.
     #[pyo3(signature = (part, max_side, tile, min_shrink, overlap, formats, quality, max_tiles, min_detail))]
     #[allow(clippy::too_many_arguments)]
     fn prepare(
@@ -487,7 +864,7 @@ impl PyWordStream {
         min_detail: Option<f64>,
     ) -> PyResult<PyPrepared> {
         if self.stream.package().entry(part).is_none() {
-            return Err(stream_error(py, &StreamError::NoPart(part.to_owned())));
+            return Err(self.stream_error(py, &StreamError::NoPart(part.to_owned())));
         }
         let options = Options {
             max_side,
@@ -500,7 +877,7 @@ impl PyWordStream {
             min_detail,
             ..Options::default()
         };
-        let source = WordPicture {
+        let source = PackagePicture {
             stream: Arc::clone(&self.stream),
             part: part.to_owned(),
         };
@@ -511,28 +888,31 @@ impl PyWordStream {
     fn open_part(&self, py: Python<'_>, name: &str) -> PyResult<PyPartReader> {
         let package = self.stream.package();
         let size = package.entry(name).map(|m| m.size);
-        let reader = py.detach(|| package.reader(name)).map_err(|e| stream_error(py, &e))?;
+        let reader = py
+            .detach(|| package.reader(name))
+            .map_err(|e| self.stream_error(py, &e))?;
         Ok(PyPartReader {
             reader: Mutex::new(Some(reader)),
             size,
+            kind: self.stream.kind(),
         })
     }
 }
 
-/// A part of a Word package read again for each pass of `prepare` (crate::prepare).
-struct WordPicture {
-    stream: Arc<WordStream>,
+/// A part of a package read again for each pass of `prepare` (crate::prepare).
+struct PackagePicture {
+    stream: Arc<Reader>,
     part: String,
 }
 
-impl PictureSource for WordPicture {
+impl PictureSource for PackagePicture {
     fn open(&self) -> io::Result<Box<dyn Read + Send>> {
         let reader = self.stream.package().reader(&self.part);
         Ok(Box::new(reader.map_err(io::Error::other)?))
     }
 
     fn read_error(&self, py: Python<'_>, error: io::Error) -> PyErr {
-        stream_error(py, &StreamError::read_error(error))
+        stream_error(py, self.stream.kind(), &StreamError::read_error(error))
     }
 }
 
@@ -576,10 +956,10 @@ fn request(r: Request, waiting: bool) -> PyDescriptionRequest {
 /// The body's Markdown, a chunk at a time (`ooxml_core.MarkdownChunks`), with the requests
 /// for the descriptions asked for between; at its end the reading's records are kept by its
 /// stream. Threads may share it: each chunk is handed out once. Re-entry is refused by its
-/// reader (docx-agent's generator).
+/// reader (the converter's generator).
 #[pyclass(frozen, name = "MarkdownChunks", module = "ooxml_core")]
 pub struct PyMarkdownChunks {
-    chunks: Mutex<Option<Chunks<'static>>>,
+    chunks: Mutex<Option<Reading>>,
     pass: Arc<Mutex<Option<Pass>>>,
 }
 
@@ -608,7 +988,7 @@ impl PyMarkdownChunks {
             Some(Ok(Piece::Text(text))) => Ok(Some(text.into_pyobject(py)?.into_any())),
             Some(Ok(Piece::Request(r))) => Ok(Some(Bound::new(py, request(r, false))?.into_any())),
             Some(Ok(Piece::Wait(r))) => Ok(Some(Bound::new(py, request(r, true))?.into_any())),
-            Some(Err(error)) => Err(word_error(py, &error)),
+            Some(Err(error)) => Err(error.to_py(py)),
         }
     }
 
@@ -658,6 +1038,8 @@ impl PyMarkdownChunks {
 pub struct PyPartReader {
     reader: Mutex<Option<ooxml_opc::PartReader>>,
     size: Option<u64>,
+    /// The kind of the package it reads (what its refusals name).
+    kind: Kind,
 }
 
 #[pymethods]
@@ -684,7 +1066,7 @@ impl PyPartReader {
         match read {
             None => Err(PyValueError::new_err("read from a closed part reader")),
             Some(Ok(bytes)) => Ok(PyBytes::new(py, &bytes)),
-            Some(Err(error)) => Err(stream_error(py, &StreamError::read_error(error))),
+            Some(Err(error)) => Err(stream_error(py, self.kind, &StreamError::read_error(error))),
         }
     }
 
