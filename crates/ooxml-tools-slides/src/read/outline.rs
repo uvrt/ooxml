@@ -17,7 +17,7 @@ use crate::read::markdown::{
 use crate::read::sheet::{Member, Shape, Sheet};
 use crate::read::stream::{Embedded, Picture};
 use ooxml_base::pystr::{py_flat, py_int};
-use ooxml_chart::data::{chart_data, is_dot};
+use ooxml_chart::data::outline_summary;
 use ooxml_drawingml::diagram::diagram_nodes;
 use ooxml_drawingml::drawable::Bullet;
 use ooxml_drawingml::read::text::paragraph_text;
@@ -598,7 +598,7 @@ fn table_lines(on: &On<'_>, table: &Element) -> Vec<String> {
     out
 }
 
-/// `[chart: column; title: ...; series: A, B; categories: Q1, Q2]`.
+/// The chart's summary in the outline's form (`ooxml_chart::data::outline_summary`).
 /// `None` where the chart's part is missing.
 fn chart_summary(on: &On<'_>, chart: &Element) -> Result<Option<String>, SlidesError> {
     let part = related(on.deck.package(), on.part, chart.attribute(Some(REL), "id"));
@@ -606,63 +606,7 @@ fn chart_summary(on: &On<'_>, chart: &Element) -> Result<Option<String>, SlidesE
         Some(part) => on.deck.package().tree(&part)?,
         None => None,
     };
-    let summary_text = |t: &str| escape(&py_flat(t), false);
-    let Some(tree) = tree else {
-        return Ok(None);
-    };
-    let root = tree.root();
-    let Ok(data) = chart_data(root) else {
-        return Ok(Some("[chart: chart]".into()));
-    };
-    let dot = is_dot(root);
-    let direction = first_descendant(root, "barDir")
-        .and_then(|d| attr(d, "val"))
-        .map(str::to_owned);
-    let mut types: Vec<String> = Vec::new();
-    for name in &data.types {
-        let name = match name.as_str() {
-            "line" if dot => "dot".to_owned(),
-            "bar" => if direction.as_deref() == Some("col") {
-                "column"
-            } else {
-                "bar"
-            }
-            .to_owned(),
-            other => other.to_owned(),
-        };
-        if !types.contains(&name) {
-            types.push(name);
-        }
-    }
-    let mut words = vec![if types.is_empty() {
-        "chart".to_owned()
-    } else {
-        types.join(" + ")
-    }];
-    if let Some(title) = data.title.as_ref().map(|t| t.text()).filter(|t| !t.is_empty()) {
-        words.push(format!("title: {}", summary_text(&title)));
-    }
-    if !data.series.is_empty() {
-        let names: Vec<String> = data
-            .series
-            .iter()
-            .map(|s| summary_text(&s.name.as_ref().map(|n| n.text()).unwrap_or_default()))
-            .collect();
-        words.push(format!("series: {}", names.join(", ")));
-    }
-    let shown: Vec<String> = data
-        .categories
-        .iter()
-        .enumerate()
-        .map(|(k, c)| {
-            let date = data.category_dates.as_ref().and_then(|d| d.get(k).cloned().flatten());
-            summary_text(&date.unwrap_or_else(|| c.as_ref().map(|p| p.text()).unwrap_or_default()))
-        })
-        .collect();
-    if !shown.is_empty() {
-        words.push(format!("categories: {}", shown.join(", ")));
-    }
-    Ok(Some(format!("[chart: {}]", words.join("; "))))
+    Ok(tree.map(|tree| outline_summary(tree.root(), &|t| escape(t, false))))
 }
 
 fn first_descendant<'t>(root: &'t Element, name: &str) -> Option<&'t Element> {

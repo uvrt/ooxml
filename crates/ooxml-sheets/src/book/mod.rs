@@ -189,6 +189,14 @@ impl Workbook {
         })
     }
 
+    /// This workbook reading its parts within `limits` (the package's, for a reader that
+    /// streams it): set as it opens, before anything else is read.
+    #[must_use]
+    pub fn with_xml_limits(mut self, limits: ooxml_xml::Limits) -> Workbook {
+        self.xml_limits = limits;
+        self
+    }
+
     /// This workbook giving every text with `redaction`'s terms replaced (none: as stored):
     /// set as it opens, before anything else is read.
     #[must_use]

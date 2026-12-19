@@ -23,6 +23,7 @@
 //!
 //! Must not: type a value, hold the part's tree, or read a row twice.
 
+pub(crate) mod alone;
 mod block;
 pub(crate) mod facts;
 mod index;
