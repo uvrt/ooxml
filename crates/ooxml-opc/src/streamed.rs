@@ -1,6 +1,7 @@
 //! Owns: [`StreamedPackage`], an OPC package read where it lies (any [`ReadAt`]: a file,
-//! bytes in memory) for reading only: its part names as [`Package`](crate::Package) names
-//! them, its content types (`[Content_Types].xml` read alone, at open), a part's
+//! bytes in memory) for reading only -- a [`Package`] over its source
+//! ([`Package::open_source`]), read without keeping what it reads: its part names as
+//! [`Package`] names them, its content types (`[Content_Types].xml` read alone, at open), a part's
 //! relationships read when asked, a part streamed by an owned entry reader, small parts
 //! whole, media descriptors (format and pixel size from an inflated prefix), a part's
 //! SHA-256 digest (inflated once through a small buffer, kept per part); the
@@ -14,14 +15,14 @@
 use crate::compound::{compound_file, CompoundFile};
 use crate::media::{image_info_from, ImageFormat, MEDIA_PREFIX};
 use crate::name::{normalize, rels_for};
-use crate::{ContentTypes, Relationship, Relationships, CONTENT_TYPES_PART};
+use crate::{ContentTypes, OpcError, Package, PartReader, Relationship, Relationships, CONTENT_TYPES_PART};
 use ooxml_base::Limits;
 use ooxml_xml::{parse, Tree, XmlError};
-use ooxml_zip::{EntryMeta, OwnedEntryReader, ReadAt, SourceArchive, ZipError};
+use ooxml_zip::{EntryMeta, ReadAt, ZipError};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::io::{self, Read};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError};
 use thiserror::Error;
 
 /// The relationship types of a picture (transitional and strict).
@@ -138,22 +139,23 @@ pub struct Media {
 /// The buffer a digest inflates a part through.
 const DIGEST_BUFFER: usize = 64 << 10;
 
-/// An OPC package read where it lies, for reading: parts stay in the source until a reader
-/// streams them. Shareable across threads where its source is.
-pub struct StreamedPackage<R: ReadAt> {
-    archive: Arc<SourceArchive<R>>,
-    /// Each part's entry (directory entries too, under their names as stored).
-    entries: HashMap<String, usize>,
+/// An OPC package read where it lies, for reading: a [`Package`] opened over its source
+/// ([`Package::open_source`]) -- parts stay in the source until a reader streams them --
+/// with the refusals of what is no OPC package, its content types read at open, and the
+/// digests of the parts hashed so far. Shareable across threads.
+pub struct StreamedPackage {
+    package: Package,
     /// The part names, in archive order, directory entries left out.
     names: Vec<String>,
+    /// Each part's place in `names`.
+    order: HashMap<String, usize>,
     content_types: ContentTypes,
-    limits: Limits,
-    /// The digests computed so far, by entry: 32 bytes a part hashed, dropped with the
+    /// The digests computed so far, by part: 32 bytes a part hashed, dropped with the
     /// package.
-    digests: Mutex<HashMap<usize, [u8; 32]>>,
+    digests: Mutex<HashMap<String, [u8; 32]>>,
 }
 
-impl<R: ReadAt> std::fmt::Debug for StreamedPackage<R> {
+impl std::fmt::Debug for StreamedPackage {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("StreamedPackage")
             .field("names", &self.names)
@@ -161,7 +163,22 @@ impl<R: ReadAt> std::fmt::Debug for StreamedPackage<R> {
     }
 }
 
-impl<R: ReadAt> StreamedPackage<R> {
+impl From<OpcError> for StreamError {
+    fn from(error: OpcError) -> StreamError {
+        match error {
+            OpcError::Zip(zip) => zip.into(),
+            OpcError::Xml { part, error } => StreamError::Xml { part, error },
+            OpcError::NoPart(part) => StreamError::NoPart(part),
+            OpcError::DuplicatePart(part) => StreamError::DuplicatePart(part),
+            other => StreamError::Corrupt {
+                part: None,
+                message: other.to_string(),
+            },
+        }
+    }
+}
+
+impl StreamedPackage {
     /// Open the package in `source` within `limits` (its archive's and its XML's; no other
     /// bound on the package's size): refused when it is encrypted, a legacy binary file or
     /// no OPC package; reads the archive's structure and `[Content_Types].xml`, nothing else.
@@ -169,7 +186,7 @@ impl<R: ReadAt> StreamedPackage<R> {
     /// # Errors
     /// [`StreamError::Encrypted`], [`StreamError::LegacyBinary`], [`StreamError::NotOpc`],
     /// the archive's errors, two entries naming one part, `[Content_Types].xml`'s XML.
-    pub fn open(source: R, limits: &Limits) -> Result<StreamedPackage<R>, StreamError> {
+    pub fn open(source: impl ReadAt + 'static, limits: &Limits) -> Result<StreamedPackage, StreamError> {
         match compound_file(&source).map_err(|e| StreamError::Io(e.to_string()))? {
             None => {}
             Some(CompoundFile::Encrypted) => return Err(StreamError::Encrypted),
@@ -181,30 +198,14 @@ impl<R: ReadAt> StreamedPackage<R> {
                 })
             }
         }
-        let archive = Arc::new(SourceArchive::open(source, &limits.zip)?);
-        let mut entries = HashMap::with_capacity(archive.entries().len());
-        let mut names = Vec::with_capacity(archive.entries().len());
-        for (index, entry) in archive.entries().iter().enumerate() {
-            let meta = entry.meta();
-            // as the in-memory package names its slots
-            let name = if meta.is_dir() {
-                meta.name.clone()
-            } else {
-                normalize(&meta.name)
-            };
-            if entries.insert(name.clone(), index).is_some() {
-                return Err(StreamError::DuplicatePart(name));
-            }
-            if !meta.is_dir() {
-                names.push(name);
-            }
-        }
+        let package = Package::open_source(source, limits)?;
+        let names = package.part_names();
+        let order = names.iter().enumerate().map(|(i, n)| (n.clone(), i)).collect();
         let mut package = StreamedPackage {
-            archive,
-            entries,
+            package,
             names,
+            order,
             content_types: ContentTypes::default(),
-            limits: *limits,
             digests: Mutex::new(HashMap::new()),
         };
         let Some(types) = package.tree(CONTENT_TYPES_PART)? else {
@@ -214,14 +215,20 @@ impl<R: ReadAt> StreamedPackage<R> {
         Ok(package)
     }
 
+    /// The package it reads: every part untouched, read from the source.
+    #[must_use]
+    pub fn package(&self) -> &Package {
+        &self.package
+    }
+
     /// The limits the package reads within.
     #[must_use]
     pub fn limits(&self) -> &Limits {
-        &self.limits
+        self.package.limits()
     }
 
     /// The part names, in archive order (directory entries left out), as
-    /// [`Package::part_names`](crate::Package::part_names) gives them.
+    /// [`Package::part_names`] gives them.
     #[must_use]
     pub fn part_names(&self) -> &[String] {
         &self.names
@@ -230,7 +237,7 @@ impl<R: ReadAt> StreamedPackage<R> {
     /// Whether the package has the part `name` (any spelling of it).
     #[must_use]
     pub fn has_part(&self, name: &str) -> bool {
-        self.entries.contains_key(&normalize(name))
+        self.package.has_part(name)
     }
 
     /// The package's content types.
@@ -248,8 +255,7 @@ impl<R: ReadAt> StreamedPackage<R> {
     /// The archive entry of `part` (its sizes, compressed and not, and its CRC-32).
     #[must_use]
     pub fn entry(&self, part: &str) -> Option<&EntryMeta> {
-        let index = *self.entries.get(&normalize(part))?;
-        self.archive.entries().get(index).map(|e| e.meta())
+        self.package.stored_entry(part)
     }
 
     /// A reader of `part`'s bytes, streamed from the source and inflated as read (no more
@@ -260,14 +266,10 @@ impl<R: ReadAt> StreamedPackage<R> {
     /// # Errors
     /// [`StreamError::NoPart`], [`StreamError::Unsupported`] for an encrypted entry or another
     /// compression method.
-    pub fn reader(&self, part: &str) -> Result<OwnedEntryReader<R>, StreamError> {
-        let name = normalize(part);
-        let entry = self
-            .entries
-            .get(&name)
-            .and_then(|i| self.archive.entries().get(*i))
-            .ok_or(StreamError::NoPart(name))?;
-        Ok(self.archive.owned_reader(entry)?)
+    pub fn reader(&self, part: &str) -> Result<PartReader, StreamError> {
+        self.package
+            .reader(part)?
+            .ok_or_else(|| StreamError::NoPart(normalize(part)))
     }
 
     /// `part`'s bytes, whole (for small parts: content types, relationships, styles);
@@ -286,7 +288,8 @@ impl<R: ReadAt> StreamedPackage<R> {
         Ok(Some(bytes))
     }
 
-    /// `part` parsed whole within the XML limits; `None` when there is no such part.
+    /// `part` parsed whole within the XML limits, not kept; `None` when there is no such
+    /// part.
     ///
     /// # Errors
     /// As [`read`](Self::read), and the part's XML.
@@ -294,7 +297,7 @@ impl<R: ReadAt> StreamedPackage<R> {
         let Some(bytes) = self.read(part)? else {
             return Ok(None);
         };
-        parse(&bytes, &self.limits.xml)
+        parse(&bytes, &self.limits().xml)
             .map(Some)
             .map_err(|error| StreamError::Xml {
                 part: normalize(part),
@@ -386,7 +389,7 @@ impl<R: ReadAt> StreamedPackage<R> {
     ) -> Result<Vec<Media>, StreamError> {
         let mut found: Vec<(usize, &str)> = parts
             .into_iter()
-            .filter_map(|p| Some((*self.entries.get(&normalize(p))?, p)))
+            .filter_map(|p| Some((*self.order.get(&normalize(p))?, p)))
             .collect();
         found.sort_unstable_by_key(|(index, _)| *index);
         found.dedup_by_key(|(index, _)| *index);
@@ -412,10 +415,11 @@ impl<R: ReadAt> StreamedPackage<R> {
     /// # Errors
     /// The archive's or the source's, reading the part.
     pub fn digest(&self, part: &str) -> Result<Option<[u8; 32]>, StreamError> {
-        let Some(index) = self.entries.get(&normalize(part)).copied() else {
+        let name = normalize(part);
+        if !self.order.contains_key(&name) {
             return Ok(None);
-        };
-        if let Some(digest) = self.kept(index) {
+        }
+        if let Some(digest) = self.kept(&name) {
             return Ok(Some(digest));
         }
         // hashed without the lock: two threads asking at once both hash it, alike
@@ -433,21 +437,21 @@ impl<R: ReadAt> StreamedPackage<R> {
         self.digests
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(index, digest);
+            .insert(name, digest);
         Ok(Some(digest))
     }
 
     /// The digest of `part` where one was computed already (no part is read).
     #[must_use]
     pub fn digest_kept(&self, part: &str) -> Option<[u8; 32]> {
-        self.kept(*self.entries.get(&normalize(part))?)
+        self.kept(&normalize(part))
     }
 
-    fn kept(&self, index: usize) -> Option<[u8; 32]> {
+    fn kept(&self, name: &str) -> Option<[u8; 32]> {
         self.digests
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .get(&index)
+            .get(name)
             .copied()
     }
 }
@@ -474,8 +478,8 @@ mod tests {
         w.finish(b"").unwrap()
     }
 
-    fn open(bytes: &[u8]) -> Result<StreamedPackage<InMemory<&[u8]>>, StreamError> {
-        StreamedPackage::open(InMemory(bytes), &Limits::default())
+    fn open(bytes: &[u8]) -> Result<StreamedPackage, StreamError> {
+        StreamedPackage::open(InMemory(bytes.to_vec()), &Limits::default())
     }
 
     #[test]
@@ -515,7 +519,7 @@ mod tests {
         let mut limits = Limits::default();
         limits.zip.max_entries = 1;
         assert!(matches!(
-            StreamedPackage::open(InMemory(&bytes[..]), &limits).unwrap_err(),
+            StreamedPackage::open(InMemory(bytes.clone()), &limits).unwrap_err(),
             StreamError::Limit { what: _, limit: 1 }
         ));
         let mut cut = bytes.clone();

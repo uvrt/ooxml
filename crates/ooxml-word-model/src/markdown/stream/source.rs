@@ -21,7 +21,6 @@ use crate::markdown::read::{Kind, ParagraphRecord, Placed, Source};
 use crate::markdown::stylemap::{Construct, StyleMap};
 use ooxml_opc::{Relationships, StreamedPackage};
 use ooxml_xml::{Element, Tree};
-use ooxml_zip::ReadAt;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -61,7 +60,7 @@ impl Side {
     }
 
     /// The side parts of `main` in `package`.
-    pub(crate) fn read<R: ReadAt>(package: &StreamedPackage<R>, main: &str) -> Result<Side, WordStreamError> {
+    pub(crate) fn read(package: &StreamedPackage, main: &str) -> Result<Side, WordStreamError> {
         let rels = package.relationships(main)?;
         let tree = |kind: &str| -> Result<Option<Tree>, WordStreamError> {
             let wanted = format!("http://schemas.openxmlformats.org/officeDocument/2006/relationships/{kind}");

@@ -15,7 +15,7 @@ use crate::pieces::{Pieces, PiecesReader};
 use crate::OpcError;
 use ooxml_base::Limits;
 use ooxml_xml::{parse, Tree};
-use ooxml_zip::{Archive, ArchiveEntryReader, Entry, Method, NewEntry, Writer};
+use ooxml_zip::{Archive, ArchiveEntryReader, Entry, EntryMeta, Method, NewEntry, ReadAt, Writer};
 use std::sync::{Arc, OnceLock};
 
 /// What a part is in one version of a package.
@@ -160,7 +160,7 @@ impl Source {
 }
 
 /// A part's current bytes read as they come ([`Package::reader`]): a stored part's inflated
-/// from the package's bytes as they are read, never held whole; any other part's from the
+/// from the package's bytes (in memory, or in its source) as they are read, never held whole; any other part's from the
 /// bytes it holds.
 #[derive(Debug)]
 pub struct PartReader(PartSource);
@@ -257,7 +257,27 @@ impl Package {
 
     /// Open a package from its bytes within `limits`. No part is inflated or parsed.
     pub fn open(bytes: Arc<[u8]>, limits: &Limits) -> Result<Package, OpcError> {
-        let archive = Arc::new(Archive::read(bytes, &limits.zip)?);
+        Package::open_archive(Arc::new(Archive::read(bytes, &limits.zip)?), limits)
+    }
+
+    /// Open the package in `source` (a file, bytes in memory: any [`ReadAt`]) where it lies,
+    /// within `limits`: the package [`Package::open`] opens from the same bytes, with the
+    /// same refusals and errors, but nothing beyond the archive's structure is read until a
+    /// part is, and then from the source, by position (no part or file is held whole by the
+    /// package; a part's tree, once parsed, is kept as [`Package::tree`] keeps it).
+    ///
+    /// # Errors
+    /// As [`Package::open`], and the source's ([`ooxml_zip::ZipError::Io`]).
+    pub fn open_source(source: impl ReadAt + 'static, limits: &Limits) -> Result<Package, OpcError> {
+        Package::open_archive(Arc::new(Archive::open_source(source, &limits.zip)?), limits)
+    }
+
+    /// Open the package `archive` holds (read within `limits.zip`) within `limits`: each
+    /// entry a part, untouched. No part is inflated or parsed.
+    ///
+    /// # Errors
+    /// [`OpcError::DuplicatePart`] where two entries name one part.
+    pub fn open_archive(archive: Arc<Archive>, limits: &Limits) -> Result<Package, OpcError> {
         let mut slots = PartMap::default();
         for (index, entry) in archive.entries().iter().enumerate() {
             let name = slot_name(entry);
@@ -387,9 +407,7 @@ impl Package {
     fn same_as_read(&self, other: &Package, name: &str, (mine, theirs): (&PartVersion, &PartVersion)) -> bool {
         if let (PartVersion::Raw(a), PartVersion::Raw(b)) = (mine, theirs) {
             if let (Ok(x), Ok(y)) = (a.source.entry(), b.source.entry()) {
-                if x.meta().method == y.meta().method
-                    && a.source.archive.stored_data(x) == b.source.archive.stored_data(y)
-                {
+                if x.meta().method == y.meta().method && a.source.archive.same_stored(x, &b.source.archive, y) {
                     return true;
                 }
             }
@@ -469,7 +487,7 @@ impl Package {
                     return m.crc32 == n.crc32
                         && m.size == n.size
                         && m.method == n.method
-                        && a.source.archive.stored_data(x) == b.source.archive.stored_data(y);
+                        && a.source.archive.same_stored(x, &b.source.archive, y);
                 }
             }
             _ => {}
@@ -480,6 +498,16 @@ impl Package {
     /// Whether the package has the part `name` (any spelling of it).
     pub fn has_part(&self, name: &str) -> bool {
         self.slots.contains_key(&normalize(name))
+    }
+
+    /// The archive entry an untouched part is stored as (its sizes, compressed and not, and
+    /// its CRC-32); `None` for a part put in place, or no such part.
+    #[must_use]
+    pub fn stored_entry(&self, name: &str) -> Option<&EntryMeta> {
+        match self.part(name)? {
+            PartVersion::Raw(raw) => raw.source.entry().ok().map(Entry::meta),
+            _ => None,
+        }
     }
 
     /// The part's version, if the package has it.

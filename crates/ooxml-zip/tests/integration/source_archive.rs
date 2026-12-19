@@ -1,12 +1,12 @@
-//! `SourceArchive` over any `ReadAt`: bytes in memory (`InMemory`) and a file read the same
-//! as `Archive::read` (every fixture, damaged archives, limits), through the borrowing and
-//! the owning entry reader alike; an owned reader outlives the archive's other handles on
+//! `Archive::open_source` over any `ReadAt`: bytes in memory (`InMemory`) and a file read the
+//! same as `Archive::read` (every fixture, damaged archives, limits), through the entry
+//! reader, `read_entry`, the stored data and a raw copy alike; an owned reader outlives the archive's other handles on
 //! another thread; reading one entry reads that entry's data and no other. All the data is
 //! made up.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
-use ooxml_zip::{Archive, InMemory, Limits, Method, NewEntry, ReadAt, SourceArchive, Writer, ZipError};
+use ooxml_zip::{Archive, InMemory, Limits, Method, NewEntry, ReadAt, Writer, ZipError};
 use std::io::{self, Read};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -51,7 +51,7 @@ fn drain(mut reader: impl Read, chunk: usize) -> (Vec<u8>, Option<ZipError>) {
 /// entries.
 fn same_as_memory<R: ReadAt + 'static>(bytes: &[u8], source: R, limits: &Limits) -> usize {
     let memory = Archive::read(Arc::from(bytes), limits);
-    let (memory, source) = match (memory, SourceArchive::open(source, limits)) {
+    let (memory, source) = match (memory, Archive::open_source(source, limits)) {
         (Ok(m), Ok(s)) => (m, Arc::new(s)),
         (Err(m), Err(s)) => {
             assert_eq!(m, s);
@@ -63,10 +63,19 @@ fn same_as_memory<R: ReadAt + 'static>(bytes: &[u8], source: R, limits: &Limits)
     assert_eq!(memory.comment(), source.comment());
     for entry in memory.entries() {
         let name = &entry.meta().name;
-        let borrowed = source.reader(entry).map(|r| drain(r, 4096));
-        let owned = source.owned_reader(entry).map(|r| drain(r, 1000));
-        assert_eq!(borrowed, owned, "{name}");
-        match (memory.read_entry(entry), borrowed) {
+        let owned = source.owned_reader(entry).map(|r| drain(r, 4096));
+        let small = source.owned_reader(entry).map(|r| drain(r, 1000));
+        assert_eq!(owned, small, "{name}");
+        assert_eq!(memory.read_entry(entry), source.read_entry(entry), "{name}");
+        assert_eq!(memory.stored_data(entry), source.stored_data(entry), "{name}");
+        assert!(memory.same_stored(entry, &source, entry), "{name}");
+        let copied = |archive: &Archive| {
+            let mut w = Writer::new();
+            w.copy(archive, entry).and_then(|()| w.finish(archive.comment()))
+        };
+        assert_eq!(copied(&memory), copied(&source), "{name}");
+        assert_eq!(memory.header_copyable(entry), source.header_copyable(entry), "{name}");
+        match (memory.read_entry(entry), owned) {
             (Ok(bytes), Ok((out, None))) => assert_eq!(bytes, out, "{name}"),
             (Err(e), Ok((out, Some(s)))) => {
                 assert_eq!(e, s, "{name}");
@@ -124,7 +133,7 @@ fn damaged_archives_fail_alike() {
         flipped[cut] ^= 0x41;
         same_as_memory(&flipped, InMemory(flipped.clone()), &Limits::default());
     }
-    let refused = SourceArchive::open(InMemory(&b"not a zip"[..]), &Limits::default()).unwrap_err();
+    let refused = Archive::open_source(InMemory(&b"not a zip"[..]), &Limits::default()).unwrap_err();
     assert_eq!(refused, ZipError::NotZip);
 }
 
@@ -144,7 +153,7 @@ fn a_crc_mismatch_and_a_size_lie_are_errors() {
         // the CRC-32, at byte 16 of the central record: all the data, then the error
         let bad_crc = central_field(honest.clone(), 16, 0x1234_5678);
         same_as_memory(&bad_crc, InMemory(bad_crc.clone()), &Limits::default());
-        let a = Arc::new(SourceArchive::open(InMemory(bad_crc), &Limits::default()).unwrap());
+        let a = Arc::new(Archive::open_source(InMemory(bad_crc), &Limits::default()).unwrap());
         let (read, error) = drain(a.owned_reader(&a.entries()[0]).unwrap(), 4096);
         assert_eq!(read, text);
         assert_eq!(
@@ -157,7 +166,7 @@ fn a_crc_mismatch_and_a_size_lie_are_errors() {
         // the uncompressed size, at byte 24: never more than the stated size is read
         let short = central_field(honest, 24, 3_000);
         same_as_memory(&short, InMemory(short.clone()), &Limits::default());
-        let a = Arc::new(SourceArchive::open(InMemory(short), &Limits::default()).unwrap());
+        let a = Arc::new(Archive::open_source(InMemory(short), &Limits::default()).unwrap());
         let (read, error) = drain(a.owned_reader(&a.entries()[0]).unwrap(), 4096);
         assert!(read.len() <= 3_000);
         assert!(matches!(error, Some(ZipError::Corrupt { .. })), "{error:?}");
@@ -185,7 +194,7 @@ fn bombs_are_refused_at_open() {
             ..Limits::default()
         },
     ] {
-        let refused = SourceArchive::open(InMemory(bytes.clone()), &limits).unwrap_err();
+        let refused = Archive::open_source(InMemory(bytes.clone()), &limits).unwrap_err();
         assert!(matches!(refused, ZipError::Limit { .. }), "{refused:?}");
         same_as_memory(&bytes, InMemory(bytes.clone()), &limits);
     }
@@ -210,8 +219,8 @@ impl ReadAt for Logged {
 
 /// Where `entry`'s stored data lies in `memory`'s bytes.
 fn data_range(memory: &Archive, index: usize) -> Range<u64> {
-    let stored = memory.stored_data(&memory.entries()[index]);
-    let start = (stored.as_ptr() as usize - memory.bytes().as_ptr() as usize) as u64;
+    let stored = memory.stored_data(&memory.entries()[index]).unwrap();
+    let start = (stored.as_ptr() as usize - memory.bytes().unwrap().as_ptr() as usize) as u64;
     start..start + stored.len() as u64
 }
 
@@ -241,7 +250,8 @@ fn reading_one_entry_reads_no_other() {
         bytes: bytes.clone(),
         reads: Arc::clone(&reads),
     };
-    let source = Arc::new(SourceArchive::open(logged, &Limits::default()).unwrap());
+    let source = Arc::new(Archive::open_source(logged, &Limits::default()).unwrap());
+    assert!(source.bytes().is_none());
     let log = || std::mem::take(&mut *reads.lock().unwrap());
     let expected: [&[u8]; 3] = [&noise, &rows, &[9u8; 100_000]];
     for index in [1, 2, 0] {
@@ -269,8 +279,8 @@ fn an_owned_reader_outlives_the_archive_on_another_thread() {
     std::fs::write(&path, &bytes).unwrap();
     let file = std::fs::File::open(&path).unwrap();
     std::fs::remove_file(&path).ok();
-    let from_file = Arc::new(SourceArchive::open(file, &Limits::default()).unwrap());
-    let from_bytes = Arc::new(SourceArchive::open(InMemory(Arc::<[u8]>::from(bytes)), &Limits::default()).unwrap());
+    let from_file = Arc::new(Archive::open_source(file, &Limits::default()).unwrap());
+    let from_bytes = Arc::new(Archive::open_source(InMemory(Arc::<[u8]>::from(bytes)), &Limits::default()).unwrap());
     let readers = (
         from_file.owned_reader(&from_file.entries()[0]).unwrap(),
         from_bytes.owned_reader(&from_bytes.entries()[0]).unwrap(),
@@ -315,12 +325,12 @@ fn source_errors_pass_through() {
         len_fails,
         reads_fail: Arc::clone(&reads_fail),
     };
-    let no_len = SourceArchive::open(failing(true), &Limits::default()).unwrap_err();
+    let no_len = Archive::open_source(failing(true), &Limits::default()).unwrap_err();
     assert!(
         matches!(no_len, ZipError::Io(ref m) if m.contains("made-up metadata failure")),
         "{no_len:?}"
     );
-    let a = Arc::new(SourceArchive::open(failing(false), &Limits::default()).unwrap());
+    let a = Arc::new(Archive::open_source(failing(false), &Limits::default()).unwrap());
     reads_fail.store(true, Ordering::Relaxed);
     let mut reader = a.owned_reader(&a.entries()[0]).unwrap();
     let error = reader.read(&mut [0u8; 64]).unwrap_err();

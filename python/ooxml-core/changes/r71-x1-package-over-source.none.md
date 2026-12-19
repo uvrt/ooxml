@@ -1,0 +1,1 @@
+Rust-internal only: a package can be read over a file where it lies (Package::open_source), and the streamed Word reader now uses it. The module's Python API and what it reads, writes and refuses are unchanged.

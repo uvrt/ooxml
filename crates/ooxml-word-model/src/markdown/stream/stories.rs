@@ -14,7 +14,6 @@ use crate::markdown::read::{has_story_content, Placed};
 use crate::view::View;
 use ooxml_opc::{Relationships, StreamedPackage};
 use ooxml_xml::{Element, Node};
-use ooxml_zip::ReadAt;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -67,11 +66,7 @@ pub(crate) struct Stories {
 
 impl Stories {
     /// The stories of `side`'s main part in `package`; the comments where `comments`.
-    pub(crate) fn read<R2: ReadAt>(
-        package: &StreamedPackage<R2>,
-        side: &Side,
-        comments: bool,
-    ) -> Result<Stories, WordStreamError> {
+    pub(crate) fn read(package: &StreamedPackage, side: &Side, comments: bool) -> Result<Stories, WordStreamError> {
         let mut out = Stories::default();
         let mut seen: HashSet<String> = HashSet::new();
         for kind in ["header", "footer", "footnotes", "endnotes", "comments"] {

@@ -89,7 +89,6 @@ use body::Body;
 use ooxml_base::supply::{Ahead, Asks, Described, Piece, SupplyError};
 use ooxml_opc::{StreamError, StreamedPackage};
 use ooxml_xml::XmlError;
-use ooxml_zip::ReadAt;
 use source::{Side, StreamSource};
 use std::io::Write;
 use std::sync::Arc;
@@ -226,15 +225,15 @@ pub struct Pass {
 
 /// A Word package read where it lies: its side parts read, its body read as Markdown on
 /// demand ([`WordStream::markdown`], [`WordStream::write_markdown`]).
-pub struct WordStream<R: ReadAt> {
-    package: StreamedPackage<R>,
+pub struct WordStream {
+    package: StreamedPackage,
     side: Arc<Side>,
     comments: bool,
     /// The most XML of a table held whole ([`body::TABLE_HOLD`]; smaller in tests).
     table_hold: usize,
 }
 
-impl<R: ReadAt> std::fmt::Debug for WordStream<R> {
+impl std::fmt::Debug for WordStream {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("WordStream")
             .field("main", &self.side.main)
@@ -242,7 +241,7 @@ impl<R: ReadAt> std::fmt::Debug for WordStream<R> {
     }
 }
 
-impl<R: ReadAt> WordStream<R> {
+impl WordStream {
     /// `package` as a Word document: its main part found (the package's officeDocument
     /// relationship, else `word/document.xml`, as a whole reading finds it) and its side
     /// parts read.
@@ -250,7 +249,7 @@ impl<R: ReadAt> WordStream<R> {
     /// # Errors
     /// [`WordStreamError::NotWord`] where the package has no main part, or one declared
     /// another kind's main part (a workbook's, a presentation's); the side parts' errors.
-    pub fn open(package: StreamedPackage<R>) -> Result<WordStream<R>, WordStreamError> {
+    pub fn open(package: StreamedPackage) -> Result<WordStream, WordStreamError> {
         let rels = package.relationships("")?;
         let main = rels
             .iter()
@@ -277,7 +276,7 @@ impl<R: ReadAt> WordStream<R> {
     /// The reading with the comments listed after the other stories (`on`), each with the
     /// text it is anchored to; off by default.
     #[must_use]
-    pub fn with_comments(mut self, on: bool) -> WordStream<R> {
+    pub fn with_comments(mut self, on: bool) -> WordStream {
         self.comments = on;
         self
     }
@@ -312,7 +311,7 @@ impl<R: ReadAt> WordStream<R> {
 
     /// The package read.
     #[must_use]
-    pub fn package(&self) -> &StreamedPackage<R> {
+    pub fn package(&self) -> &StreamedPackage {
         &self.package
     }
 
@@ -322,10 +321,7 @@ impl<R: ReadAt> WordStream<R> {
     ///
     /// # Errors
     /// As [`WordStream::markdown`].
-    pub fn markdown_owned(&self, chunk_chars: usize) -> Result<Chunks<'static>, WordStreamError>
-    where
-        R: 'static,
-    {
+    pub fn markdown_owned(&self, chunk_chars: usize) -> Result<Chunks<'static>, WordStreamError> {
         self.chunks(chunk_chars, Asks::default(), Ahead::default())
     }
 
@@ -337,17 +333,11 @@ impl<R: ReadAt> WordStream<R> {
     ///
     /// # Errors
     /// As [`WordStream::markdown`].
-    pub fn described(&self, chunk_chars: usize, asks: Asks, ahead: Ahead) -> Result<Chunks<'static>, WordStreamError>
-    where
-        R: 'static,
-    {
+    pub fn described(&self, chunk_chars: usize, asks: Asks, ahead: Ahead) -> Result<Chunks<'static>, WordStreamError> {
         self.chunks(chunk_chars, asks, ahead)
     }
 
-    fn chunks<'r>(&self, chunk_chars: usize, asks: Asks, ahead: Ahead) -> Result<Chunks<'r>, WordStreamError>
-    where
-        R: 'r,
-    {
+    fn chunks<'r>(&self, chunk_chars: usize, asks: Asks, ahead: Ahead) -> Result<Chunks<'r>, WordStreamError> {
         let mut body = self.body()?;
         body.asks = asks;
         Ok(Chunks {
@@ -361,10 +351,7 @@ impl<R: ReadAt> WordStream<R> {
         })
     }
 
-    fn body<'r>(&self) -> Result<Body<'r>, WordStreamError>
-    where
-        R: 'r,
-    {
+    fn body<'r>(&self) -> Result<Body<'r>, WordStreamError> {
         let reader = self.package.reader(&self.side.main)?;
         let scan = ooxml_xml::scan_stream(reader, &self.package.limits().xml).map_err(|e| self.xml(e))?;
         let stories = Arc::new(Stories::read(&self.package, &self.side, self.comments)?);

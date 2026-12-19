@@ -1,5 +1,5 @@
 //! Owns: a registered zip's members as the data tools read them ([`ZipSource`]): its
-//! directory read from the file where it lies (`ooxml_zip::FileArchive`: positioned reads,
+//! directory read from the file where it lies (`ooxml_zip::Archive::open_source`: positioned reads,
 //! within the zip-bomb limits), each member classed as a data export (by its extension) or
 //! skipped with why, and a data member streamed from the file -- inflated as it is read,
 //! never whole, never past the size the directory states, its CRC-32 checked at the end.
@@ -8,9 +8,10 @@
 //! Must not: import a member (the session does), or know a tool.
 
 use ooxml_data::Format;
-use ooxml_zip::{Entry, FileArchive, Limits as ZipLimits, Method, ZipError};
+use ooxml_zip::{Archive, Entry, Limits as ZipLimits, Method, ZipError};
 use std::io::Read;
 use std::path::Path;
+use std::sync::Arc;
 
 /// The extensions a data export is known by, after a final `.zst`.
 pub(crate) const DATA_EXTENSIONS: [&str; 6] = ["csv", "tsv", "tab", "json", "ndjson", "jsonl"];
@@ -79,7 +80,7 @@ pub(crate) struct Member {
 
 /// A registered zip, read from its file: its directory, and its members' readers.
 pub(crate) struct ZipSource {
-    archive: FileArchive,
+    archive: Arc<Archive>,
     members: Vec<Member>,
 }
 
@@ -91,7 +92,7 @@ impl ZipSource {
     pub(crate) fn open(path: &Path, limits: &ZipLimits) -> Result<Self, ArchiveError> {
         let file = std::fs::File::open(path)
             .map_err(|e| ArchiveError::Unreadable(format!("the file cannot be read ({})", e.kind())))?;
-        let archive = FileArchive::open(file, limits).map_err(|e| match e {
+        let archive = Archive::open_source(file, limits).map_err(|e| match e {
             ZipError::Limit { what, limit } => ArchiveError::Limit {
                 what,
                 limit,
@@ -111,7 +112,10 @@ impl ZipSource {
                 place,
             })
             .collect();
-        Ok(Self { archive, members })
+        Ok(Self {
+            archive: Arc::new(archive),
+            members,
+        })
     }
 
     /// Its members (directories left out), in the directory's order.
@@ -132,7 +136,7 @@ impl ZipSource {
             .get(member.place)
             .ok_or_else(|| ArchiveError::Unreadable(format!("{} is not in the zip", member.name)))?;
         self.archive
-            .reader(entry)
+            .owned_reader(entry)
             .map_err(|e| ArchiveError::Unreadable(e.to_string()))
     }
 }

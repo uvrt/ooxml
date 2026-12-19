@@ -9,7 +9,8 @@ use crate::ZipError;
 use flate2::{Compress, Compression, Crc, Decompress, FlushCompress, FlushDecompress, Status};
 
 impl Archive {
-    /// An entry's uncompressed bytes, checked against its stated size and CRC-32.
+    /// An entry's uncompressed bytes, checked against its stated size and CRC-32 (an
+    /// archive read where it lies: streamed from its source, with the same errors).
     pub fn read_entry(&self, entry: &Entry) -> Result<Vec<u8>, ZipError> {
         let meta = entry.meta();
         let corrupt = |message: &str| ZipError::Corrupt {
@@ -17,7 +18,10 @@ impl Archive {
             message: message.to_owned(),
         };
         let deflated = readable(meta)?;
-        let stored = self.stored_data(entry);
+        let Some(bytes) = self.bytes() else {
+            return self.read_streamed(entry);
+        };
+        let stored = bytes.get(entry.data()).unwrap_or_default();
         let size = usize::try_from(meta.size).map_err(|_| corrupt("its size does not fit this platform"))?;
         let data = if deflated {
             inflate(stored, size).ok_or_else(|| corrupt("its data does not inflate to its size"))?
