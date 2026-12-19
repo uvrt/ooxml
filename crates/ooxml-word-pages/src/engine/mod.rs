@@ -373,7 +373,7 @@ impl PageEngine {
         let before = self.source.take();
         let package = match &before {
             Some(before) => self.next_package(before, &archive)?,
-            None => Package::open(Arc::clone(archive.bytes()), &self.limits)?,
+            None => Package::open_archive(Arc::clone(&archive), &self.limits)?,
         };
         let (read, _) = WordPackage::open_after(package.clone(), before.as_ref().map(|b| &b.read));
         let reading = self.reading_of(&read, before.as_ref())?;
@@ -468,7 +468,7 @@ impl PageEngine {
                 m.crc32 == meta.crc32
                     && m.size == meta.size
                     && m.method == meta.method
-                    && before.archive.stored_data(o) == archive.stored_data(entry)
+                    && before.archive.same_stored(o, archive, entry)
             });
             if same {
                 self.stats.parts_kept += 1;

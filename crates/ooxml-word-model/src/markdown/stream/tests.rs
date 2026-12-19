@@ -173,7 +173,7 @@ fn banded(rows: usize) -> String {
 }
 
 /// A stream of `bytes`, tables held up to [`HOLD`].
-fn memos_reading(bytes: &[u8]) -> WordStream<InMemory<Vec<u8>>> {
+fn memos_reading(bytes: &[u8]) -> WordStream {
     let package = StreamedPackage::open(InMemory(bytes.to_vec()), &Limits::default()).unwrap();
     let mut reading = WordStream::open(package).unwrap();
     reading.table_hold = HOLD;

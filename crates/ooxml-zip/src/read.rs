@@ -3,15 +3,19 @@
 //! the checks Python's zipfile makes (local and central names agree, entries do not
 //! overlap) and the zip-bomb limits it does not.
 //!
-//! The structure is read through [`Source`]: the archive's bytes in memory ([`Archive`]) or
-//! a `ReadAt` read where needed (`source_archive::SourceArchive`), with the same checks for
-//! both.
+//! The structure is read through [`Source`]: the archive's bytes in memory
+//! ([`Archive::read`]) or a `ReadAt` read where needed ([`Archive::open_source`]), with the
+//! same checks for both; an entry's records and data are then read from where the bytes are
+//! ([`Store`]).
 //!
 //! Must not: inflate (see `inflate`), or write.
 
+use crate::source::{read_exact_at, InMemory, ReadAt};
+use crate::stream::Window;
 use crate::{cp437, ZipError};
 use ooxml_base::ZipLimits;
 use std::borrow::Cow;
+use std::io;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -124,13 +128,106 @@ impl Entry {
     }
 }
 
-/// A read archive: its bytes (shared, never copied) and its entries in central-directory
-/// order.
-#[derive(Debug, Clone)]
+/// A read archive: its entries in central-directory order, and where its bytes are -- in
+/// memory (shared, never copied: [`Archive::read`]) or left where they lie, read by
+/// position when an entry is read ([`Archive::open_source`]).
+#[derive(Clone)]
 pub struct Archive {
-    bytes: Arc<[u8]>,
+    store: Store,
     entries: Vec<Entry>,
     comment: Range<usize>,
+}
+
+/// Where an archive's bytes are.
+#[derive(Clone)]
+pub(crate) enum Store {
+    /// In memory, whole.
+    Bytes(Arc<[u8]>),
+    /// In a source read by position: its length, and the archive comment (read at open, at
+    /// most 65,535 bytes).
+    At {
+        source: Arc<dyn ReadAt>,
+        len: usize,
+        comment: Box<[u8]>,
+    },
+}
+
+impl std::fmt::Debug for Archive {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let store = match &self.store {
+            Store::Bytes(bytes) => format!("{} bytes in memory", bytes.len()),
+            Store::At { len, .. } => format!("{len} bytes in a source"),
+        };
+        f.debug_struct("Archive")
+            .field("store", &store)
+            .field("entries", &self.entries)
+            .field("comment", &self.comment())
+            .finish()
+    }
+}
+
+impl Store {
+    /// Read into `buf` from `at`: how many bytes were read, 0 at or past the end.
+    pub(crate) fn read_at(&self, buf: &mut [u8], at: u64) -> io::Result<usize> {
+        match self {
+            Store::Bytes(bytes) => InMemory(&**bytes).read_at(buf, at),
+            Store::At { source, .. } => source.read_at(buf, at),
+        }
+    }
+
+    /// The bytes `range`: borrowed in memory, read from a source.
+    fn range(&self, range: Range<usize>) -> Result<Cow<'_, [u8]>, ZipError> {
+        self.get(range.start, range.len())?
+            .ok_or_else(|| malformed("entry bounds"))
+    }
+
+    /// The bytes `range` put at the end of `out`, read straight into it from a source; on an
+    /// error, `out` is as it was.
+    pub(crate) fn append(&self, range: Range<usize>, out: &mut Vec<u8>) -> Result<(), ZipError> {
+        match self {
+            Store::Bytes(bytes) => out.extend_from_slice(bytes.get(range).ok_or_else(|| malformed("entry bounds"))?),
+            Store::At { source, len, .. } => {
+                if range.end > *len || range.start > range.end {
+                    return Err(malformed("entry bounds"));
+                }
+                let start = out.len();
+                out.resize(start + range.len(), 0);
+                let to = out.get_mut(start..).unwrap_or_default();
+                if let Err(e) = read_exact_at(&**source, to, range.start as u64) {
+                    out.truncate(start);
+                    return Err(io_error(e));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Source for Store {
+    fn len(&self) -> usize {
+        match self {
+            Store::Bytes(bytes) => bytes.len(),
+            Store::At { len, .. } => *len,
+        }
+    }
+    fn get(&self, at: usize, n: usize) -> Result<Option<Cow<'_, [u8]>>, ZipError> {
+        match self {
+            Store::Bytes(bytes) => Source::get(&**bytes, at, n),
+            Store::At { source, len, .. } => {
+                let Some(end) = at.checked_add(n).filter(|&end| end <= *len) else {
+                    return Ok(None);
+                };
+                let mut bytes = vec![0; end - at];
+                read_exact_at(&**source, &mut bytes, at as u64).map_err(io_error)?;
+                Ok(Some(Cow::Owned(bytes)))
+            }
+        }
+    }
+}
+
+/// A source's read error as the archive's.
+pub(crate) fn io_error(e: io::Error) -> ZipError {
+    ZipError::Io(e.to_string())
 }
 
 /// An archive's bytes, read by position: in memory, or from a file as they are needed.
@@ -244,10 +341,44 @@ impl Archive {
     pub fn read(bytes: Arc<[u8]>, limits: &ZipLimits) -> Result<Archive, ZipError> {
         let (entries, comment) = structure(&*bytes, limits)?;
         Ok(Archive {
-            bytes,
+            store: Store::Bytes(bytes),
             entries,
             comment,
         })
+    }
+
+    /// Read the structure of the archive in `source` (a file, bytes in memory: any
+    /// [`ReadAt`]) where it lies, within `limits`: the checks of [`Archive::read`] and the
+    /// same errors for the same bytes; [`ZipError::Io`] where the source cannot be read.
+    /// Nothing is inflated, and nothing but the structure is read: an entry's data is read
+    /// from the source when the entry is ([`Archive::owned_reader`],
+    /// [`Archive::read_entry`]), by position, from any thread.
+    ///
+    /// # Errors
+    /// As [`Archive::read`], and the source's.
+    pub fn open_source(source: impl ReadAt + 'static, limits: &ZipLimits) -> Result<Archive, ZipError> {
+        let len = source.len().map_err(io_error)?;
+        let len = usize::try_from(len).map_err(|_| malformed("an offset does not fit this platform"))?;
+        let (entries, comment) = structure(&Window::new(&source, len), limits)?;
+        let source: Arc<dyn ReadAt> = Arc::new(source);
+        let mut store = Store::At {
+            source,
+            len,
+            comment: Box::default(),
+        };
+        let text: Box<[u8]> = store.range(comment.clone())?.into();
+        if let Store::At { comment, .. } = &mut store {
+            *comment = text;
+        }
+        Ok(Archive {
+            store,
+            entries,
+            comment,
+        })
+    }
+
+    pub(crate) fn store(&self) -> &Store {
+        &self.store
     }
 
     /// The entries, in central-directory order.
@@ -255,19 +386,56 @@ impl Archive {
         &self.entries
     }
 
-    /// The archive's bytes.
-    pub fn bytes(&self) -> &Arc<[u8]> {
-        &self.bytes
+    /// The archive's bytes, where they are in memory ([`Archive::read`]); `None` for an
+    /// archive read where it lies ([`Archive::open_source`]).
+    pub fn bytes(&self) -> Option<&Arc<[u8]>> {
+        match &self.store {
+            Store::Bytes(bytes) => Some(bytes),
+            Store::At { .. } => None,
+        }
     }
 
     /// The archive comment.
     pub fn comment(&self) -> &[u8] {
-        self.bytes.get(self.comment.clone()).unwrap_or_default()
+        match &self.store {
+            Store::Bytes(bytes) => bytes.get(self.comment.clone()).unwrap_or_default(),
+            Store::At { comment, .. } => comment,
+        }
     }
 
-    /// An entry's stored (compressed) data.
-    pub fn stored_data(&self, entry: &Entry) -> &[u8] {
-        self.bytes.get(entry.data.clone()).unwrap_or_default()
+    /// An entry's stored (compressed) data: borrowed in memory, read from a source.
+    ///
+    /// # Errors
+    /// The source's.
+    pub fn stored_data(&self, entry: &Entry) -> Result<Cow<'_, [u8]>, ZipError> {
+        self.store.range(entry.data.clone())
+    }
+
+    /// Whether `entry` (of this archive) and `theirs` (of `other`) store the same data,
+    /// compared a piece at a time: neither is held whole. A source that cannot be read
+    /// answers `false`.
+    pub fn same_stored(&self, entry: &Entry, other: &Archive, theirs: &Entry) -> bool {
+        let (mine, them) = (entry.data.clone(), theirs.data.clone());
+        if mine.len() != them.len() {
+            return false;
+        }
+        if let (Store::Bytes(a), Store::Bytes(b)) = (&self.store, &other.store) {
+            return a.get(mine) == b.get(them);
+        }
+        const PIECE: usize = 64 << 10;
+        let mut at = 0;
+        while at < mine.len() {
+            let n = PIECE.min(mine.len() - at);
+            let (Ok(Some(a)), Ok(Some(b))) = (self.store.get(mine.start + at, n), other.store.get(them.start + at, n))
+            else {
+                return false;
+            };
+            if a != b {
+                return false;
+            }
+            at += n;
+        }
+        true
     }
 
     /// Whether `entry`'s records may be copied as they are where its content is written
@@ -278,7 +446,7 @@ impl Archive {
     /// rule; frozen reference).
     pub fn header_copyable(&self, entry: &Entry) -> bool {
         let meta = &entry.meta;
-        let mut f = Fields::new(&*self.bytes, entry.local.start + 6);
+        let mut f = Fields::new(&self.store, entry.local.start + 6);
         let read = (|| -> Result<_, ZipError> {
             let flags = f.u16()?;
             let _method_time_date = (f.u16()?, f.u16()?, f.u16()?);

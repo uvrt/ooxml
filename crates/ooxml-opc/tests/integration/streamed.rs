@@ -27,7 +27,7 @@ fn listing_equals_the_in_memory_package_for_every_oracle_input() {
             let bytes = std::fs::read(&path).unwrap();
             let name = path.display();
             let memory = Package::open(Arc::from(&bytes[..]), &limits);
-            let streamed = StreamedPackage::open(InMemory(&bytes[..]), &limits);
+            let streamed = StreamedPackage::open(InMemory(Arc::<[u8]>::from(&bytes[..])), &limits);
             let (memory, streamed) = match (memory, streamed) {
                 (Ok(m), Ok(s)) => (m, s),
                 (Err(_), Err(_)) => continue,
@@ -197,8 +197,8 @@ fn entry_spans(bytes: &[u8]) -> Vec<(String, Range<u64>)> {
         .entries()
         .iter()
         .map(|e| {
-            let stored = memory.stored_data(e);
-            let start = (stored.as_ptr() as usize - memory.bytes().as_ptr() as usize) as u64;
+            let stored = memory.stored_data(e).unwrap();
+            let start = (stored.as_ptr() as usize - memory.bytes().unwrap().as_ptr() as usize) as u64;
             (e.meta().name.clone(), start..start + stored.len() as u64)
         })
         .collect()
@@ -352,12 +352,12 @@ fn the_limits_are_the_ones_given() {
     // the archive's limits bound the package (no other cap on its size); a tighter entry
     // limit refuses it, by kind
     let bytes = made_up();
-    let package = StreamedPackage::open(InMemory(&bytes[..]), &Limits::default()).unwrap();
+    let package = StreamedPackage::open(InMemory(bytes.clone()), &Limits::default()).unwrap();
     assert_eq!(package.part_names().len(), 10);
     let mut tight = Limits::default();
     tight.zip.max_entry_size = 1 << 20;
     assert!(matches!(
-        StreamedPackage::open(InMemory(&bytes[..]), &tight).unwrap_err(),
+        StreamedPackage::open(InMemory(bytes.clone()), &tight).unwrap_err(),
         StreamError::Limit { what: _, limit } if limit == 1 << 20
     ));
 }

@@ -58,17 +58,12 @@ impl Writer {
     /// central record's with the new offset.
     pub fn copy(&mut self, archive: &Archive, entry: &Entry) -> Result<(), ZipError> {
         let offset: u32 = small(self.out.len(), "an offset")?;
-        let local = archive
-            .bytes()
-            .get(entry.local())
-            .ok_or_else(|| ZipError::Malformed("entry bounds".into()))?;
-        let central = archive
-            .bytes()
-            .get(entry.central())
-            .ok_or_else(|| ZipError::Malformed("entry bounds".into()))?;
-        self.out.extend_from_slice(local);
-        let start = self.central.len();
-        self.central.extend_from_slice(central);
+        let (end, start) = (self.out.len(), self.central.len());
+        archive.store().append(entry.local(), &mut self.out)?;
+        if let Err(e) = archive.store().append(entry.central(), &mut self.central) {
+            self.out.truncate(end);
+            return Err(e);
+        }
         // the offset field is at byte 42 of a central record; 0xFFFFFFFF means ZIP64's
         if let Some(field) = self.central.get_mut(start + 42..start + 46) {
             if field == u32::MAX.to_le_bytes() {

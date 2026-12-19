@@ -1,6 +1,7 @@
 //! Owns: [`ReadAt`], an archive's bytes read by position wherever they lie -- a file
 //! ([`File`], positioned reads that move no shared cursor) or bytes held in memory
-//! ([`InMemory`], borrowed, never copied) -- for [`SourceArchive`](crate::SourceArchive).
+//! ([`InMemory`], borrowed, never copied) -- for
+//! [`Archive::open_source`](crate::Archive::open_source).
 //!
 //! Must not: read the archive's structure or inflate.
 

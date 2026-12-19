@@ -206,7 +206,7 @@ fn keys_of(bytes: &Arc<[u8]>) -> (std::collections::BTreeMap<String, String>, BT
     let mut keys = std::collections::BTreeMap::new();
     let mut in_cells = BTreeSet::new();
     for entry in archive.entries() {
-        let xml = String::from_utf8_lossy(archive.stored_data(entry)).into_owned();
+        let xml = String::from_utf8_lossy(&archive.stored_data(entry).unwrap()).into_owned();
         for (at, _) in xml.match_indices("w14:paraId=\"") {
             let id = &xml[at + 12..at + 20];
             let rest = &xml[at..];
