@@ -81,19 +81,24 @@ type Seen = (
 /// Each cell of the sheet part `text` as the facts scan reads it and as the store reads it.
 fn both_readers(text: &str) -> (Vec<Seen>, Vec<Seen>) {
     let mut scanned = Vec::new();
-    let read = scan(PART, text.as_bytes(), &Limits::default(), &mut |fact| {
-        if let Fact::Cell(c) = fact {
-            scanned.push((
-                c.row,
-                c.column,
-                c.off_grid,
-                format!("{:?}", c.kind),
-                c.v.map(str::to_owned),
-                c.is,
-                c.formula.map(|(k, r)| (format!("{k:?}"), r.map(str::to_owned))),
-            ));
-        }
-    });
+    let read = scan(
+        PART,
+        std::io::Cursor::new(text.as_bytes().to_vec()),
+        &Limits::default(),
+        &mut |fact| {
+            if let Fact::Cell(c) = fact {
+                scanned.push((
+                    c.row,
+                    c.column,
+                    c.off_grid,
+                    format!("{:?}", c.kind),
+                    c.v.map(str::to_owned),
+                    c.is,
+                    c.formula.map(|(k, r)| (format!("{k:?}"), r.map(str::to_owned))),
+                ));
+            }
+        },
+    );
     let store =
         crate::store::SheetStore::build(PART, std::io::Cursor::new(text.as_bytes().to_vec()), &Limits::default());
     let mut stored = Vec::new();
@@ -233,11 +238,16 @@ fn rows(rows: usize) -> String {
 /// What [`scan`] meets of `part`'s text within `limits`: its cells, or its error.
 fn scanned(text: &str, limits: &Limits) -> Result<usize, crate::SheetsError> {
     let mut met = 0;
-    scan(PART, text.as_bytes(), limits, &mut |fact| {
-        if let Fact::Cell(_) = fact {
-            met += 1;
-        }
-    })?;
+    scan(
+        PART,
+        std::io::Cursor::new(text.as_bytes().to_vec()),
+        limits,
+        &mut |fact| {
+            if let Fact::Cell(_) = fact {
+                met += 1;
+            }
+        },
+    )?;
     Ok(met)
 }
 

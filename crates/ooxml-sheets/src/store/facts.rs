@@ -22,14 +22,14 @@
 //!
 //! Must not: keep a cell, or type a value.
 
+use super::alone::Alone;
 use super::block::{placed, FormulaKind, Kind};
-use super::index::{walk_part_seen, Met};
+use super::index::Met;
 use super::rows::Found;
-use super::{xml_error, RowEntry, MAX_BLOCK_ROWS};
+use super::{xml_error, RowEntry};
 use crate::items::is_tag;
-use crate::read::sheet::Walk;
 use crate::SheetsError;
-use ooxml_xml::{scan_stream, Element, Limits, Scan, Token, XmlError};
+use ooxml_xml::{Element, Limits, Scan, Token, XmlError};
 
 /// What [`scan`] meets, in the order of the file.
 pub(crate) enum Fact<'s> {
@@ -65,7 +65,7 @@ pub(crate) struct FactCell<'s> {
 /// The part's XML error, as the store meets it (the node limit counted per chunk of rows).
 pub(crate) fn scan(
     part: &str,
-    source: impl std::io::Read + Send,
+    source: impl std::io::Read + Send + 'static,
     limits: &Limits,
     visit: &mut dyn FnMut(Fact<'_>),
 ) -> Result<(), SheetsError> {
@@ -80,7 +80,7 @@ pub(crate) fn scan(
 /// As [`scan`].
 pub(super) fn pass(
     part: &str,
-    source: impl std::io::Read + Send,
+    source: impl std::io::Read + Send + 'static,
     limits: &Limits,
     visit: Option<&mut dyn FnMut(Fact<'_>)>,
     found: Option<&mut Found>,
@@ -91,8 +91,7 @@ pub(super) fn pass(
         Some(visit) => visit,
         None => &mut none,
     };
-    let mut reader = scan_stream(source, limits).map_err(|e| xml_error(part, e))?;
-    let (mut walk, mut before, mut rows, mut nodes) = (Walk::default(), 0u32, 0usize, 0usize);
+    let mut alone = Alone::new(part, source, limits)?;
     let mut cell = Reading::default();
     // the walk's own tokens (handed to `seen`) and the rows' (read below) both go to `found`,
     // never at once
@@ -103,37 +102,34 @@ pub(super) fn pass(
         }
     };
     let seen: Option<super::index::Seen<'_>> = if found.is_some() { Some(&mut seen) } else { None };
-    walk_part_seen(&mut reader, &mut walk, &mut before, seen, &mut |reader, met| {
-        let mut found = found.as_ref().map(|f| f.borrow_mut());
-        match met {
-            Met::Data => {}
-            Met::Other => {
-                if facts {
-                    visit(Fact::Other(&reader.element()?));
-                } else {
-                    reader.skip()?;
+    alone
+        .walk_seen(seen, &mut |reader, met| {
+            let mut found = found.as_ref().map(|f| f.borrow_mut());
+            match met {
+                Met::Data => {}
+                Met::Other => {
+                    if facts {
+                        visit(Fact::Other(&reader.element()?));
+                    } else {
+                        reader.skip()?;
+                    }
+                    if let Some(found) = found.as_mut() {
+                        found.read_whole();
+                    }
                 }
-                if let Some(found) = found.as_mut() {
-                    found.read_whole();
-                }
-            }
-            Met::Row(entry, _) => {
-                cell.row(
-                    reader,
-                    &entry,
-                    facts.then_some(&mut visit),
-                    found.as_mut().map(|f| &mut ***f),
-                )?;
-                rows += 1;
-                if rows % MAX_BLOCK_ROWS == 0 {
-                    nodes += reader.reset_nodes();
+                Met::Row(entry, _) => {
+                    cell.row(
+                        reader,
+                        &entry,
+                        facts.then_some(&mut visit),
+                        found.as_mut().map(|f| &mut ***f),
+                    )?;
                 }
             }
-        }
-        Ok(true)
-    })
-    .map_err(|e| xml_error(part, e))?;
-    Ok(nodes + reader.reset_nodes())
+            Ok(true)
+        })
+        .map_err(|e| xml_error(part, e))?;
+    Ok(alone.nodes())
 }
 
 /// A cell as it is read, its texts in buffers reused from cell to cell.
