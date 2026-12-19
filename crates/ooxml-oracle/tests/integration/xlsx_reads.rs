@@ -9,15 +9,62 @@
 //! workbook Excel recalculates on open (not last saved by a current Excel,
 //! `StaleReason::RecalculatedOnOpen`), a saved value 0.1 called `cached_unverified` is
 //! `invalidated` (crates/ooxml-oracle/excel/observations/saved-values-excel.json).
+//!
+//! A second, the user's ruling (`builtin-formats-measured-2026-12-19`): a built-in number
+//! format id without a code in the file reads with Excel en-US's measured code where 0.1
+//! read ECMA-376's (id 14 `m/d/yy`, not `mm-dd-yy`).
 
 use flate2::read::GzDecoder;
-use ooxml_sheets::book::{Cache, StaleReason};
+use ooxml_numfmt::Locale;
+use ooxml_sheets::book::{BuiltinFormats, Cache, StaleReason};
 use serde_json::Value;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 
 /// The cache field of a cell in a dump (`[a, v, t, issue, formula, cache, ...]`).
 const CACHE: usize = 5;
+/// The number format code field of a cell in a dump.
+const FORMAT: usize = 6;
+
+/// Admits `builtin-formats-measured-2026-12-19` in `expected`: each cell whose format code
+/// 0.1 read from ECMA-376's table for a built-in id and `actual` reads as Excel en-US's
+/// measured code for the same id; the number admitted.
+fn admit_measured_builtins(expected: &mut Value, actual: &Value) -> usize {
+    let standard = BuiltinFormats::for_locale(&Locale::new('.', ',', "mdy", "en-GB", ',').unwrap());
+    let measured = BuiltinFormats::for_locale(&Locale::default());
+    let pairs: Vec<(Value, Value)> = (0..82)
+        .map(|id| (standard.format(id).code, measured.format(id).code))
+        .filter(|(old, new)| old != new)
+        .map(|(old, new)| (Value::from(old), Value::from(new)))
+        .collect();
+    let mut admitted = 0;
+    let Some(sheets) = expected.get_mut("cells").and_then(Value::as_object_mut) else {
+        return 0;
+    };
+    for (sheet, found) in sheets.iter_mut() {
+        let theirs = actual
+            .get("cells")
+            .and_then(|c| c.get(sheet))
+            .and_then(|s| s.get("values"))
+            .and_then(Value::as_array);
+        let Some(ours) = found.get_mut("values").and_then(Value::as_array_mut) else {
+            continue;
+        };
+        for (k, cell) in ours.iter_mut().enumerate() {
+            let Some(now) = theirs.and_then(|t| t.get(k)).and_then(|c| c.get(FORMAT)) else {
+                continue;
+            };
+            if pairs
+                .iter()
+                .any(|(old, new)| cell.get(FORMAT) == Some(old) && now == new)
+            {
+                cell[FORMAT] = now.clone();
+                admitted += 1;
+            }
+        }
+    }
+    admitted
+}
 
 /// Admits `stale-saved-values-refused-2026-12-02` in `expected`: each cell 0.1 called
 /// `cached_unverified` that `actual` calls `invalidated`, in a workbook Excel recalculates on
@@ -73,7 +120,7 @@ fn differences(expected: &Value, actual: &Value, path: &str, out: &mut Vec<Strin
 fn every_repository_workbook_reads_as_xlsx_agent_0_1_reads_it() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let frozen = std::fs::File::open(root.join("crates/ooxml-oracle/frozen/xlsx-agent/reads.jsonl.gz")).unwrap();
-    let (mut workbooks, mut cells, mut found, mut admitted) = (0usize, 0usize, Vec::new(), 0usize);
+    let (mut workbooks, mut cells, mut found, mut admitted, mut formats) = (0usize, 0usize, Vec::new(), 0usize, 0usize);
     for line in BufReader::new(GzDecoder::new(frozen)).lines() {
         let mut expected: Value = serde_json::from_str(&line.unwrap()).unwrap();
         let file = expected["file"].as_str().unwrap().to_owned();
@@ -84,6 +131,7 @@ fn every_repository_workbook_reads_as_xlsx_agent_0_1_reads_it() {
         if recalculated {
             admitted += admit_recalculated(&mut expected, &actual);
         }
+        formats += admit_measured_builtins(&mut expected, &actual);
         workbooks += 1;
         cells += expected["cells"].as_object().map_or(0, |s| {
             s.values().map(|v| v["values"].as_array().map_or(0, Vec::len)).sum()
@@ -92,7 +140,9 @@ fn every_repository_workbook_reads_as_xlsx_agent_0_1_reads_it() {
         differences(&expected, &actual, "", &mut out);
         found.extend(out.into_iter().take(10).map(|d| format!("{file}: {d}")));
     }
-    eprintln!("{workbooks} workbooks, {cells} cells; {admitted} saved values recalculated on open (admitted)");
+    eprintln!(
+        "{workbooks} workbooks, {cells} cells; {admitted} saved values recalculated on open, {formats} built-in codes measured (admitted)"
+    );
     assert!(found.is_empty(), "{} differences:\n{}", found.len(), found.join("\n"));
     assert!(
         workbooks >= 90 && cells > 300_000,
