@@ -30,7 +30,11 @@ const FORMAT: usize = 6;
 /// 0.1 read from ECMA-376's table for a built-in id and `actual` reads as Excel en-US's
 /// measured code for the same id; the number admitted.
 fn admit_measured_builtins(expected: &mut Value, actual: &Value) -> usize {
-    let standard = BuiltinFormats::for_locale(&Locale::new('.', ',', "mdy", "en-GB", ',').unwrap());
+    // en-GB has no measured table: it reads ECMA-376's, as 0.1 did.
+    let Ok(en_gb) = Locale::new('.', ',', "dmy", "en-GB", ',') else {
+        return 0;
+    };
+    let standard = BuiltinFormats::for_locale(&en_gb);
     let measured = BuiltinFormats::for_locale(&Locale::default());
     let pairs: Vec<(Value, Value)> = (0..82)
         .map(|id| (standard.format(id).code, measured.format(id).code))
