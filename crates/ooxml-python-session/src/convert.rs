@@ -359,7 +359,9 @@ impl Reader {
                     None => chunks,
                 }))
             }
-            (Reader::Deck(d), Some(chars)) => Reading::Deck(Box::new(d.described(chunk_chars, asks, ahead).with_before(chars))),
+            (Reader::Deck(d), Some(chars)) => {
+                Reading::Deck(Box::new(d.described(chunk_chars, asks, ahead).with_before(chars)))
+            }
             (Reader::Deck(d), None) => Reading::Deck(Box::new(d.described(chunk_chars, asks, ahead))),
             (Reader::Sheets(s), Some(chars)) => {
                 Reading::Sheets(Box::new(s.described(chunk_chars, asks, ahead).with_before(chars)))

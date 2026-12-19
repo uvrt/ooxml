@@ -118,7 +118,11 @@ impl Context {
         self.tail_chars += count;
         if self.tail_chars > self.chars {
             let excess = self.tail_chars - self.chars;
-            let cut = self.tail.char_indices().nth(excess).map_or(self.tail.len(), |(at, _)| at);
+            let cut = self
+                .tail
+                .char_indices()
+                .nth(excess)
+                .map_or(self.tail.len(), |(at, _)| at);
             self.tail.drain(..cut);
             self.tail_chars = self.chars;
         }
@@ -137,7 +141,10 @@ impl Context {
         let earlier = held.iter().take(at).rev().map(|h| h.text.as_str());
         let mut parts = Vec::new();
         let mut need = self.chars;
-        for text in std::iter::once(head).chain(earlier).chain(std::iter::once(self.tail.as_str())) {
+        for text in std::iter::once(head)
+            .chain(earlier)
+            .chain(std::iter::once(self.tail.as_str()))
+        {
             if need == 0 {
                 break;
             }
@@ -558,7 +565,12 @@ mod tests {
 
     /// The text and the requests (with what comes before each), answered last first (or
     /// in order), at most `ahead` outstanding.
-    fn read(late: usize, before: Option<usize>, ahead: usize, last_first: bool) -> (String, Vec<(usize, Option<Before>)>) {
+    fn read(
+        late: usize,
+        before: Option<usize>,
+        ahead: usize,
+        last_first: bool,
+    ) -> (String, Vec<(usize, Option<Before>)>) {
         let fake = Fake::new(PIECES.to_vec(), late);
         let bounds = Ahead {
             requests: ahead,
@@ -581,12 +593,18 @@ mod tests {
                     open.push(r);
                     if !last_first {
                         let r = open.remove(0);
-                        assert_eq!(supplied.supply(r.kind, r.ordinal, Some(&format!("D{}", r.ordinal))), Ok(()));
+                        assert_eq!(
+                            supplied.supply(r.kind, r.ordinal, Some(&format!("D{}", r.ordinal))),
+                            Ok(())
+                        );
                     }
                 }
                 Piece::Wait(_) => {
                     while let Some(r) = open.pop() {
-                        assert_eq!(supplied.supply(r.kind, r.ordinal, Some(&format!("D{}", r.ordinal))), Ok(()));
+                        assert_eq!(
+                            supplied.supply(r.kind, r.ordinal, Some(&format!("D{}", r.ordinal))),
+                            Ok(())
+                        );
                     }
                 }
             }
@@ -603,7 +621,9 @@ mod tests {
         assert_eq!((described.clone(), asked.clone()), (in_order, again));
         assert!(described.contains("![p] the first.\n\nD1\n"), "{described}");
         let chars: Vec<char> = plain.chars().collect();
-        let markers: Vec<usize> = (0..chars.len()).filter(|&k| chars[k..].starts_with(&['!', '['])).collect();
+        let markers: Vec<usize> = (0..chars.len())
+            .filter(|&k| chars[k..].starts_with(&['!', '[']))
+            .collect();
         assert_eq!(asked.len(), 4);
         for ((ordinal, before), at) in asked.iter().zip(&markers) {
             let before = before.as_ref().unwrap();
@@ -613,7 +633,10 @@ mod tests {
         }
         // more than all the text before: all of it; none asked: none carried
         let (_, whole) = read(0, Some(1000), 3, true);
-        assert_eq!(whole[3].1.as_ref().unwrap().text, chars[..markers[3]].iter().collect::<String>());
+        assert_eq!(
+            whole[3].1.as_ref().unwrap().text,
+            chars[..markers[3]].iter().collect::<String>()
+        );
         let (_, zero) = read(0, Some(0), 3, true);
         assert!(zero.iter().all(|(_, b)| b.as_ref().unwrap().text.is_empty()));
         let (text, none) = read(0, None, 64, true);

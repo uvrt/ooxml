@@ -309,10 +309,19 @@ fn a_request_carries_the_plain_text_before_it_and_its_record_with_its_caption() 
         let at = before.plain_offset;
         assert_eq!(before.text, chars[at.saturating_sub(40)..at].iter().collect::<String>());
         // the record as the reading leaves it: its caption and heading known
-        assert_eq!(record, &Picture { offset: None, ..met.clone() });
+        assert_eq!(
+            record,
+            &Picture {
+                offset: None,
+                ..met.clone()
+            }
+        );
     }
     let captions: Vec<&str> = asked.iter().filter_map(|(_, _, p)| p.caption.as_deref()).collect();
     assert!(captions.contains(&"Figure 1: The three stages"), "{captions:?}");
-    let met = pass.pictures.iter().filter(|p| p.offset.is_some() && p.caption.is_some());
+    let met = pass
+        .pictures
+        .iter()
+        .filter(|p| p.offset.is_some() && p.caption.is_some());
     assert_eq!(captions.len(), met.count());
 }
