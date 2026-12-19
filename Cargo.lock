@@ -1448,6 +1448,7 @@ name = "ooxml-tools-sheets"
 version = "0.1.0"
 dependencies = [
  "ooxml-base",
+ "ooxml-chart",
  "ooxml-fonts",
  "ooxml-markdown",
  "ooxml-numfmt",

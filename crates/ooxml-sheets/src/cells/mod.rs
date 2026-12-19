@@ -25,7 +25,7 @@ pub(crate) use at::CellsAt;
 pub use looks::{is_volatile, looks_like_date, looks_like_number, text_date, text_number, ReadSettings};
 pub use serial::{day_serial, is_real_day, serial_day, serial_text};
 pub use stored::{stored_sheet, Stored, StoredCell, StoredSheet, StoredValue};
-pub use stream::read_area_rows;
+pub use stream::{read_area_rows, SheetPiece, SheetReader, TypedRow};
 pub use structure::{ConditionalFormat, RuleNode, SheetStructure};
 pub(crate) use whole::sheet_facts;
 
@@ -215,6 +215,28 @@ pub struct TypedCell {
     /// Where a text's runs are, beside its text: its shared string, or an inline string's
     /// rich runs ([`Workbook::text_runs`] gives them).
     pub rich: Option<TextRuns>,
+}
+
+impl TypedCell {
+    /// Its value as a number format shows it (`ooxml_numfmt::cell_text`, [`CellFormat`]): a
+    /// date's or time's stored number, an error's code, text, a boolean or a number; `None`
+    /// for a blank.
+    ///
+    /// [`CellFormat`]: ooxml_numfmt::CellFormat
+    #[must_use]
+    pub fn shown_value(&self) -> Option<ooxml_numfmt::CellValue<'_>> {
+        use ooxml_numfmt::CellValue;
+        Some(match (&self.v, self.t) {
+            (_, ValueType::Blank) | (CellData::Blank, _) => return None,
+            (CellData::Text(code), ValueType::Error) => CellValue::Error(code),
+            (_, ValueType::Date | ValueType::Time | ValueType::DateTime) => CellValue::Number(self.serial?),
+            (CellData::Text(text), _) => CellValue::Text(text),
+            (CellData::Bool(b), _) => CellValue::Bool(*b),
+            #[allow(clippy::cast_precision_loss)]
+            (CellData::Integer(n), _) => CellValue::Number(*n as f64),
+            (CellData::Float(f), _) => CellValue::Number(*f),
+        })
+    }
 }
 
 /// Where a text cell's formatted runs are.

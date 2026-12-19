@@ -2,7 +2,8 @@
 //! plot types, the title, the axis titles, whether there is a legend, the values' format
 //! code, the categories (and, where they are dates kept as serials, those dates), and each
 //! series' name and values -- and the one-line summary docx-agent and pptx-agent write of it
-//! (`column; title: Sales; series: North, South; categories: Q1, Q2`).
+//! (`column; title: Sales; series: North, South; categories: Q1, Q2`), and the outline
+//! readers' bracketed form of it ([`outline_summary`]).
 //!
 //! Beside them, what ooxml-edit's `Chart` reads for `edit_chart`'s `read` beyond the model:
 //! how blanks draw, the gap width, dot charts, number formats, axis names and scales and a
@@ -270,6 +271,80 @@ impl ChartData {
         }
         words.join("; ")
     }
+}
+
+/// The chart part `root` as the outline readers write it (pptx-agent's outline, the deck and
+/// workbook streams): `[chart: column; title: ...; series: A, B; categories: Q1, Q2]`, each
+/// name written through `escape` (the reader's inline Markdown escaping); `[chart: chart]`
+/// where the part cannot be read as a chart. Beside [`ChartData::summary`] (docx-agent's):
+/// a bar plot named by its direction (`column`, `bar`), a dot chart's line plot `dot`, a title
+/// or name kept when it is empty.
+#[must_use]
+pub fn outline_summary(root: &Element, escape: &dyn Fn(&str) -> String) -> String {
+    let Ok(data) = chart_data(root) else {
+        return "[chart: chart]".into();
+    };
+    let summary_text = |t: &str| escape(&flat(t));
+    let dot = is_dot(root);
+    let direction = first_descendant(root, "barDir")
+        .and_then(|d| attr(d, "val"))
+        .map(str::to_owned);
+    let mut types: Vec<String> = Vec::new();
+    for name in &data.types {
+        let name = match name.as_str() {
+            "line" if dot => "dot".to_owned(),
+            "bar" => if direction.as_deref() == Some("col") {
+                "column"
+            } else {
+                "bar"
+            }
+            .to_owned(),
+            other => other.to_owned(),
+        };
+        if !types.contains(&name) {
+            types.push(name);
+        }
+    }
+    let mut words = vec![if types.is_empty() {
+        "chart".to_owned()
+    } else {
+        types.join(" + ")
+    }];
+    if let Some(title) = data.title.as_ref().map(|t| t.text()).filter(|t| !t.is_empty()) {
+        words.push(format!("title: {}", summary_text(&title)));
+    }
+    if !data.series.is_empty() {
+        let names: Vec<String> = data
+            .series
+            .iter()
+            .map(|s| summary_text(&s.name.as_ref().map(|n| n.text()).unwrap_or_default()))
+            .collect();
+        words.push(format!("series: {}", names.join(", ")));
+    }
+    let shown: Vec<String> = data
+        .categories
+        .iter()
+        .enumerate()
+        .map(|(k, c)| {
+            let date = data.category_dates.as_ref().and_then(|d| d.get(k).cloned().flatten());
+            summary_text(&date.unwrap_or_else(|| c.as_ref().map(|p| p.text()).unwrap_or_default()))
+        })
+        .collect();
+    if !shown.is_empty() {
+        words.push(format!("categories: {}", shown.join(", ")));
+    }
+    format!("[chart: {}]", words.join("; "))
+}
+
+/// The first element named `name` under `root`, depth first.
+fn first_descendant<'t>(root: &'t Element, name: &str) -> Option<&'t Element> {
+    elements(root).find_map(|element| {
+        if local(element) == name {
+            Some(element)
+        } else {
+            first_descendant(element, name)
+        }
+    })
 }
 
 /// A category as the summary shows it: blank as empty.

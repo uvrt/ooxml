@@ -159,14 +159,7 @@ fn escape_line_start(text: &str) -> String {
     stripped.to_owned()
 }
 
-/// A link destination, in angle brackets where it holds a blank, a parenthesis or an angle.
-pub(crate) fn destination(url: &str) -> String {
-    if url.chars().any(|c| py_space(c) || matches!(c, '(' | ')' | '<' | '>')) {
-        format!("<{}>", url.replace('<', "%3C").replace('>', "%3E"))
-    } else {
-        url.to_owned()
-    }
-}
+pub(crate) use ooxml_markdown::runs::destination;
 
 /// An HTML comment holding `text`, which cannot end it early.
 pub(crate) fn comment(text: &str) -> String {
