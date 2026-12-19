@@ -12,6 +12,7 @@
 use crate::map::PartMap;
 use crate::name::normalize;
 use crate::pieces::{Pieces, PiecesReader};
+use crate::scope::TreeScope;
 use crate::OpcError;
 use ooxml_base::held::Account;
 use ooxml_base::Limits;
@@ -130,6 +131,19 @@ impl std::hash::Hash for PartIdentity {
 pub struct RawPart {
     source: Source,
     tree: Arc<OnceLock<Result<Tree, OpcError>>>,
+}
+
+impl RawPart {
+    /// The address of its tree's cache cell: one per part as opened, shared by the
+    /// versions that have it untouched.
+    pub(crate) fn cell_address(&self) -> usize {
+        Arc::as_ptr(&self.tree) as usize
+    }
+
+    /// Its tree's cache cell, held (so that its address names no other cell meanwhile).
+    pub(crate) fn cell(&self) -> Arc<dyn Send + Sync> {
+        Arc::clone(&self.tree) as Arc<dyn Send + Sync>
+    }
 }
 
 /// An archive entry a part came from: the package's own archive, or the archive of another
@@ -255,6 +269,9 @@ pub struct Package {
     next_order: u64,
     /// Shared, not copied: a package is cloned into every version and every change restoring one.
     limits: Arc<Limits>,
+    /// Where this version keeps the trees it parses of raw parts ([`Package::scoped`]);
+    /// `None`: in the parts, shared by every version.
+    scope: Option<Arc<TreeScope>>,
 }
 
 impl Package {
@@ -315,6 +332,7 @@ impl Package {
             slots,
             next_order,
             limits: Arc::new(*limits),
+            scope: None,
         })
     }
 
@@ -650,14 +668,31 @@ impl Package {
             PartVersion::Tree(tree) | PartVersion::Unwritten(Unwritten { tree, .. }) => Ok(tree.clone()),
             PartVersion::Bytes(bytes) => parse(bytes, &self.limits.xml).map_err(xml),
             PartVersion::Pieces(pieces) => pieces.tree(|bytes| parse(bytes, &self.limits.xml).map_err(xml)),
-            PartVersion::Raw(raw) => raw
-                .tree
-                .get_or_init(|| {
+            PartVersion::Raw(raw) => {
+                let parsed = || {
                     raw.source
                         .inflate()
                         .and_then(|b| parse(&b, &self.limits.xml).map_err(xml))
-                })
-                .clone(),
+                };
+                match (&self.scope, raw.tree.get()) {
+                    (_, Some(kept)) => kept.clone(),
+                    (Some(scope), None) if scope.takes(name) => scope.tree(raw, parsed),
+                    _ => raw.tree.get_or_init(parsed).clone(),
+                }
+            }
+        }
+    }
+
+    /// This version with the trees it parses of the raw parts `scope` takes kept in
+    /// `scope` ([`TreeScope`]), not in the parts: dropped with the last version (or clone,
+    /// or version made from it) holding the scope, where an unscoped package keeps a raw
+    /// part's tree as long as any version has the part. A tree a part holds already is read
+    /// from the part. The same parts, read the same; nothing else changes.
+    #[must_use]
+    pub fn scoped(&self, scope: Arc<TreeScope>) -> Package {
+        Package {
+            scope: Some(scope),
+            ..self.clone()
         }
     }
 

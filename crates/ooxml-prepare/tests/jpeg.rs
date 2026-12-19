@@ -288,17 +288,13 @@ fn png_photo_gets_jpeg_tiles_that_are_crops() {
         overlap: 16,
         ..Options::default()
     };
-    let prepared = prepare(Cursor::new(&data), &options).unwrap();
+    let prepared = prepare(&data[..], &options).unwrap();
     assert_eq!(prepared.overview.format, "jpeg");
     let (ow, oh, _) = decode(&prepared.overview.data);
     assert_eq!((ow, oh), prepared.overview.pixels);
     assert_eq!(prepared.notes.len(), 1, "{:?}", prepared.notes);
     assert!(prepared.notes[0].starts_with("jpeg chosen: "), "{:?}", prepared.notes);
-    let tiles: Vec<_> = prepared
-        .tiles(Cursor::new(&data))
-        .unwrap()
-        .map(Result::unwrap)
-        .collect();
+    let tiles: Vec<_> = prepared.tiles(&data[..]).unwrap().map(Result::unwrap).collect();
     assert_eq!(tiles.len(), prepared.grid.len());
     for tile in tiles {
         assert_eq!(tile.image.format, "jpeg");
@@ -328,7 +324,7 @@ fn output_format_rules() {
             formats: formats.iter().map(|f| (*f).to_owned()).collect(),
             ..Options::default()
         };
-        let prepared = prepare(Cursor::new(data), &options).unwrap();
+        let prepared = prepare(data, &options).unwrap();
         (prepared.overview.format, prepared.notes)
     };
     let with_alpha = png_of(w, h, png::ColorType::Rgba, &rgba, None);
@@ -441,7 +437,7 @@ fn the_smaller_format_at_the_overview_is_kept() {
     };
     let check = |rgba: &[u8], (w, h): (u32, u32), options: &Options, expected: &str| {
         let data = png_of(w, h, png::ColorType::Rgb, &rgb_of(rgba), None);
-        let prepared = prepare(Cursor::new(&data), options).unwrap();
+        let prepared = prepare(&data[..], options).unwrap();
         assert_eq!(prepared.overview.format, expected, "{:?}", prepared.notes);
         let other = if expected == "png" { "jpeg" } else { "png" };
         let note = &prepared.notes[0];
@@ -472,11 +468,7 @@ fn the_smaller_format_at_the_overview_is_kept() {
             note.ends_with(&format!("send formats [\"{other}\"] or [\"{expected}\"] to force one")),
             "{note}"
         );
-        let tiles: Vec<_> = prepared
-            .tiles(Cursor::new(&data))
-            .unwrap()
-            .map(Result::unwrap)
-            .collect();
+        let tiles: Vec<_> = prepared.tiles(&data[..]).unwrap().map(Result::unwrap).collect();
         assert_eq!(tiles.len(), prepared.grid.len());
         assert!(tiles.iter().all(|t| t.image.format == expected));
         // one format alone: kept, with no note
@@ -485,10 +477,10 @@ fn the_smaller_format_at_the_overview_is_kept() {
                 formats: vec![alone.into()],
                 ..options.clone()
             };
-            let prepared = prepare(Cursor::new(&data), &one).unwrap();
+            let prepared = prepare(&data[..], &one).unwrap();
             assert_eq!(prepared.overview.format, alone);
             assert!(prepared.notes.is_empty(), "{:?}", prepared.notes);
-            let tiles = prepared.tiles(Cursor::new(&data)).unwrap().map(Result::unwrap);
+            let tiles = prepared.tiles(&data[..]).unwrap().map(Result::unwrap);
             assert!(tiles.into_iter().all(|t| t.image.format == alone));
         }
         prepared.grid.len()

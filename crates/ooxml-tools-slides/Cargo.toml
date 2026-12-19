@@ -39,3 +39,5 @@ workspace = true
 ooxml-xml = { workspace = true, features = ["share-all"] }
 ooxml-fonts = { workspace = true, features = ["testing"] }
 tiny-skia.workspace = true
+# the deck stream's tests read made-up decks from memory
+ooxml-zip.workspace = true

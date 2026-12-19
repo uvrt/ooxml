@@ -3,21 +3,22 @@
 //! for a picture the overview shrinks by more than `min_shrink`, tiles at source resolution
 //! (or at the halvings that keep them within `max_tiles`), each with its detail measure.
 //!
-//! Two passes over the part's reader (ooxml-opc's `PartReader`, a `StreamedPackage`'s entry
-//! reader, any [`Read`]): [`prepare`] reads it once for the overview, its SHA-256 and each
-//! tile's detail; [`Prepared::tiles`] reads it again, from a fresh reader of the same part,
-//! and makes the tiles as the rows reach them. A PNG or baseline JPEG is read row by row in both: nothing is
-//! held but rows, the encoders' state and at most two bands of encoded tiles.
+//! The part is read through [`Reopen`] (ooxml-opc's `PartReader` opened afresh, a byte
+//! slice, any closure that opens a reader): [`prepare`] reads it once for the overview, its
+//! SHA-256 and each tile's detail; [`Prepared::tiles`] reads it again and makes the tiles as
+//! the rows reach them. A PNG or baseline JPEG is read row by row in both: nothing is held
+//! but rows, the encoders' state and at most two bands of encoded tiles. A progressive JPEG,
+//! whose every scan covers the whole picture, is read once a pass, each pass keeping the
+//! coefficients of one band of rows within [`Options::pass_bytes`].
 //!
 //! Owns: the records ([`Prepared`], [`Image`], [`Tile`], [`GridTile`]), the options and their
 //! refusals ([`Options`]), the overview's box means (ooxml-raster's
 //! [`Blocks`](ooxml_raster::reduce::Blocks), exact means over an integer step).
 //!
-//! Formats: PNG and sequential (baseline) JPEG streamed, the JPEG by our own decoder
-//! ([`JpegReader`]): its overview alone through the scaled IDCT, or, where it gets tiles, read
-//! at full size in both passes (so each tile's detail is exact and the overview shows the same
-//! pixels); a progressive JPEG's overview through jpeg-decoder's scaled IDCT (its tiles come
-//! in a later release, and its record says so); an interlaced PNG, a GIF's first frame, a WebP
+//! Formats: PNG and JPEG (baseline, extended and progressive Huffman, 8-bit) read by rows,
+//! the JPEG by our own decoder ([`JpegReader`]): its overview alone through the scaled IDCT,
+//! or, where it gets tiles, read at full size in both passes (so each tile's detail is exact
+//! and the overview shows the same pixels); an interlaced PNG, a GIF's first frame, a WebP
 //! and an uncompressed BMP decoded whole within ooxml-raster's budgets; EMF, WMF and SVG drawn at the overview's size, no tiles. Output is
 //! JPEG (written row by row by [`JpegWriter`]) or PNG, as [`Options::formats`] allows: a
 //! JPEG stays JPEG; a picture with alpha or a palette, or a vector one, is PNG; any other,
@@ -40,7 +41,7 @@ mod tiles;
 
 pub use detail::{luma_over_white, BUSY_RANGE};
 pub use jpeg::{JpegError, JpegSettings, JpegWriter, Sampling, MAX_SIDE as JPEG_MAX_SIDE};
-pub use jpegdec::{sequential_size, JpegColour, JpegDecodeError, JpegReader, MAX_ICC_BYTES};
+pub use jpegdec::{JpegColour, JpegDecodeError, JpegReader, MAX_HISTORY_BYTES, MAX_ICC_BYTES, PASS_BYTES};
 pub use plan::{Grid, Region, Span};
 pub use tiles::Tiles;
 
@@ -50,6 +51,36 @@ use rows::{Encoding, Out, Source};
 use sha2::Digest;
 use std::io::Read;
 use std::sync::Arc;
+
+/// A picture part, read from its start as often as asked: once for most pictures, once a
+/// pass for a JPEG read in passes (a progressive one). A byte slice is one, and so is any
+/// closure that opens a fresh reader of the part.
+pub trait Reopen {
+    /// What reads it.
+    type Reader: Read;
+
+    /// A fresh reader of the part, from its first byte.
+    ///
+    /// # Errors
+    /// The part's.
+    fn open(&mut self) -> std::io::Result<Self::Reader>;
+}
+
+impl<'a> Reopen for &'a [u8] {
+    type Reader = &'a [u8];
+
+    fn open(&mut self) -> std::io::Result<&'a [u8]> {
+        Ok(self)
+    }
+}
+
+impl<R: Read, F: FnMut() -> std::io::Result<R>> Reopen for F {
+    type Reader = R;
+
+    fn open(&mut self) -> std::io::Result<R> {
+        self()
+    }
+}
 
 /// The bytes read before a picture's format is decided (and a JPEG's frame header looked for).
 const HEAD: u64 = 256 * 1024;
@@ -141,6 +172,9 @@ pub struct Options {
     pub metafile: Option<Arc<ooxml_metafile::Options>>,
     /// The faces an SVG's or metafile's text is drawn with (none by default).
     pub fonts: Option<Arc<FontSet>>,
+    /// The coefficient bytes a pass over a progressive JPEG keeps ([`PASS_BYTES`] by
+    /// default): fewer bytes, more passes (the notes say how many).
+    pub pass_bytes: usize,
 }
 
 impl Default for Options {
@@ -156,6 +190,7 @@ impl Default for Options {
             min_detail: None,
             metafile: None,
             fonts: None,
+            pass_bytes: PASS_BYTES,
         }
     }
 }
@@ -391,21 +426,30 @@ pub struct Prepared {
     pub notes: Vec<String>,
     layout: Option<Grid>,
     encoding: Encoding,
+    pass_bytes: usize,
+    /// A progressive JPEG's: where each band's data is in each scan, as prepare's first pass
+    /// recorded it (a few bytes a scan and band), so that its tiles' first pass need not
+    /// decode the whole picture again.
+    index: Option<Arc<jpegdec::JpegIndex>>,
 }
 
 impl Prepared {
-    /// The tiles, made as `reader` (a fresh reader of the same part) reaches them; none where
-    /// the picture has no grid.
+    /// The tiles, made as the decode of `part` (the same part, read afresh, as often as a
+    /// progressive JPEG's passes need) reaches them; none where the picture has no grid.
     ///
     /// # Errors
-    /// The reader's or the picture's (a part that is no longer the picture prepared).
-    pub fn tiles<R: Read>(&self, reader: R) -> Result<Tiles<R>, PrepareError> {
+    /// The part's or the picture's (a part that is no longer the picture prepared).
+    pub fn tiles<P: Reopen>(&self, part: P) -> Result<Tiles<P>, PrepareError> {
         let Some(grid) = self.layout.clone() else {
             return Ok(Tiles::none());
         };
         let skip = self.grid.iter().map(|t| self.skipped.contains(t)).collect();
         let detail = self.grid.iter().map(|t| t.detail).collect();
-        Tiles::new(Source::open(reader, self.format)?, grid, skip, detail, self.encoding)
+        let source = match self.format {
+            PictureFormat::Jpeg => Source::jpeg(part, |_, _| 1, self.pass_bytes, self.index.clone())?,
+            format => Source::open(part, format)?,
+        };
+        Tiles::new(source, grid, skip, detail, self.encoding)
     }
 }
 
@@ -423,31 +467,69 @@ impl<R: Read> Read for Hashing<R> {
     }
 }
 
-/// The picture `reader` reads prepared as `options` ask: its overview and its tiles planned.
+/// The first read of the part (its head, then the rest hashed), or a later one.
+enum Pass<A, B> {
+    First(A),
+    Again(B),
+}
+
+impl<A: Read, B: Read> Read for Pass<A, B> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            Pass::First(a) => a.read(buf),
+            Pass::Again(b) => b.read(buf),
+        }
+    }
+}
+
+/// The part as prepare reads it: first through the hash, then opened afresh.
+struct Hashed<'a, A, P> {
+    first: Option<A>,
+    part: &'a mut P,
+}
+
+impl<A: Read, P: Reopen> Reopen for Hashed<'_, A, P> {
+    type Reader = Pass<A, P::Reader>;
+
+    fn open(&mut self) -> std::io::Result<Self::Reader> {
+        match self.first.take() {
+            Some(first) => Ok(Pass::First(first)),
+            None => self.part.open().map(Pass::Again),
+        }
+    }
+}
+
+/// The picture `part` reads prepared as `options` ask: its overview and its tiles planned.
+/// The part is read once (its SHA-256 taken as it is), and again only for each further pass
+/// a progressive JPEG needs.
 ///
 /// # Errors
 /// [`PrepareError::Refused`] for options that cannot be met, a format not prepared (TIFF, and
-/// any other than PNG, JPEG, GIF, WebP, BMP, EMF, WMF, SVG) and a picture over its budget;
-/// the reader's and the decoders' errors.
-pub fn prepare<R: Read>(reader: R, options: &Options) -> Result<Prepared, PrepareError> {
+/// any other than PNG, JPEG, GIF, WebP, BMP, EMF, WMF, SVG), a JPEG not read (arithmetic,
+/// lossless, 12-bit) and a picture over its budget; the part's and the decoders' errors.
+pub fn prepare<P: Reopen>(mut part: P, options: &Options) -> Result<Prepared, PrepareError> {
     let allowed = options.check()?;
     let mut hashing = Hashing {
-        inner: reader,
+        inner: part.open()?,
         hasher: sha2::Sha256::new(),
     };
     let mut head = Vec::new();
     (&mut hashing).take(HEAD).read_to_end(&mut head)?;
     let format = decode::sniff(&head)?;
-    let body = std::io::Cursor::new(&head[..]).chain(&mut hashing);
+    let mut hashed = Hashed {
+        first: Some(std::io::Cursor::new(&head[..]).chain(&mut hashing)),
+        part: &mut part,
+    };
     let mut prepared = match format {
-        PictureFormat::Jpeg => decode::jpeg(body, &head, options, &allowed)?,
+        PictureFormat::Jpeg => decode::jpeg(hashed, options, &allowed)?,
         PictureFormat::Emf | PictureFormat::Wmf | PictureFormat::Svg => {
-            decode::vector(body, format, options, &allowed)?
+            decode::vector(hashed.open()?, format, options, &allowed)?
         }
-        _ => raster(Source::open(body, format)?, format, options, &allowed)?,
+        _ => raster(Source::open(hashed, format)?, format, options, &allowed)?,
     };
     std::io::copy(&mut hashing, &mut std::io::sink())?;
     prepared.sha256 = hashing.hasher.finalize().into();
+    prepared.pass_bytes = options.pass_bytes;
     Ok(prepared)
 }
 
@@ -480,6 +562,8 @@ fn plain(
         notes,
         layout: None,
         encoding,
+        pass_bytes: PASS_BYTES,
+        index: None,
     }
 }
 
@@ -590,8 +674,8 @@ fn chosen_note(kept: &str, kept_bytes: usize, other: &str, other_bytes: usize) -
 
 /// A PNG, GIF, WebP or BMP prepared from its rows: the overview and each tile's detail in one
 /// pass.
-pub(crate) fn raster<R: Read>(
-    mut source: Source<R>,
+pub(crate) fn raster<P: Reopen>(
+    mut source: Source<P>,
     format: PictureFormat,
     options: &Options,
     allowed: &Allowed,
@@ -648,6 +732,7 @@ pub(crate) fn raster<R: Read>(
         }
         rows += 1;
     }
+    let index = source.index();
     if rows < size.1 {
         return Err(PrepareError::Decode {
             format: format.name(),
@@ -667,6 +752,7 @@ pub(crate) fn raster<R: Read>(
         grid: tiles,
         skipped,
         layout: Some(grid),
+        index,
         ..plain(format, size, overview, notes, encoding)
     })
 }

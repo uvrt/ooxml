@@ -1,15 +1,16 @@
 //! Owns: a raster picture's rows as straight 8-bit RGBA, top to bottom ([`Source`]): a PNG's
 //! read one at a time from the part's reader (its embedded RGB profile applied where it is
 //! not sRGB's); an interlaced PNG, a GIF's first frame, a WebP and a BMP decoded whole within
-//! [`BUDGETS`] first; a sequential JPEG's from our streaming decoder ([`JpegReader`]); and PNG
+//! [`BUDGETS`] first; a JPEG's from our decoder ([`JpegReader`], in passes for a progressive
+//! one); and PNG
 //! written row by row ([`PngOut`]).
 //!
 //! Must not: hold more of a streamed PNG than its decoder's row, or decode whole any picture
 //! over [`BUDGETS`] (the refusal says so and what to send instead).
 
 use crate::jpeg::{JpegSettings, JpegWriter};
-use crate::jpegdec::{JpegColour, JpegReader};
-use crate::{PictureFormat, PrepareError};
+use crate::jpegdec::{JpegColour, JpegDecodeError, JpegIndex, JpegReader};
+use crate::{PictureFormat, PrepareError, Reopen};
 use ooxml_raster::budget::BUDGETS;
 use ooxml_raster::icc::{RgbProfile, ToSrgb};
 use std::io::{BufReader, Cursor, Read, Seek, SeekFrom, Write};
@@ -50,9 +51,9 @@ impl<R: Read> Seek for Forward<R> {
     }
 }
 
-enum Rows<R: Read> {
+enum Rows<P: Reopen> {
     Png {
-        reader: Box<png::Reader<BufReader<Forward<R>>>>,
+        reader: Box<png::Reader<BufReader<Forward<P::Reader>>>>,
         colour: png::ColorType,
         srgb: Option<Box<ToSrgb>>,
     },
@@ -61,14 +62,16 @@ enum Rows<R: Read> {
         at: usize,
     },
     Jpeg {
-        reader: Box<JpegReader<R>>,
+        reader: Box<JpegReader<P>>,
         srgb: Option<Box<ToSrgb>>,
     },
 }
 
 /// A raster picture's rows.
-pub(crate) struct Source<R: Read> {
-    rows: Rows<R>,
+pub(crate) struct Source<P: Reopen> {
+    rows: Rows<P>,
+    /// Its full size (a JPEG's before its scale).
+    pub source: (u32, u32),
     /// Its pixels across.
     pub width: u32,
     /// Its pixels down.
@@ -124,19 +127,21 @@ fn whole_note(format: PictureFormat) -> String {
     )
 }
 
-impl<R: Read> Source<R> {
-    /// The rows of the picture `reader` reads, of `format` (PNG, GIF, WebP or BMP).
-    pub(crate) fn open(reader: R, format: PictureFormat) -> Result<Source<R>, PrepareError> {
+impl<P: Reopen> Source<P> {
+    /// The rows of the picture `part` reads, of `format` (PNG, GIF, WebP or BMP; a JPEG at
+    /// full size).
+    pub(crate) fn open(mut part: P, format: PictureFormat) -> Result<Source<P>, PrepareError> {
         let (width, height, pixels) = match format {
-            PictureFormat::Png => return Source::png(reader),
-            PictureFormat::Jpeg => return Source::jpeg(reader, 1),
-            PictureFormat::Gif => gif_frame(reader)?,
-            PictureFormat::Webp => webp_frame(reader)?,
-            _ => bmp_frame(reader)?,
+            PictureFormat::Png => return Source::png(part.open()?),
+            PictureFormat::Jpeg => return Source::jpeg(part, |_, _| 1, crate::PASS_BYTES, None),
+            PictureFormat::Gif => gif_frame(part.open()?)?,
+            PictureFormat::Webp => webp_frame(part.open()?)?,
+            _ => bmp_frame(part.open()?)?,
         };
         let alpha = pixels.as_chunks::<4>().0.iter().any(|p| p[3] != u8::MAX);
         Ok(Source {
             rows: Rows::Held { pixels, at: 0 },
+            source: (width, height),
             width,
             height,
             alpha,
@@ -146,7 +151,7 @@ impl<R: Read> Source<R> {
         })
     }
 
-    fn png(reader: R) -> Result<Source<R>, PrepareError> {
+    fn png(reader: P::Reader) -> Result<Source<P>, PrepareError> {
         let format = PictureFormat::Png;
         let mut decoder = png::Decoder::new(BufReader::new(Forward { inner: reader, at: 0 }));
         decoder.set_transformations(png::Transformations::normalize_to_color8());
@@ -179,6 +184,7 @@ impl<R: Read> Source<R> {
             }
             return Ok(Source {
                 rows: Rows::Held { pixels, at: 0 },
+                source: (width, height),
                 width,
                 height,
                 alpha,
@@ -188,6 +194,7 @@ impl<R: Read> Source<R> {
             });
         }
         Ok(Source {
+            source: (width, height),
             rows: Rows::Png {
                 reader: Box::new(reader),
                 colour,
@@ -202,13 +209,34 @@ impl<R: Read> Source<R> {
         })
     }
 
-    /// A sequential JPEG's rows at 1/`denominator` of its size (1, 2, 4 or 8), its embedded
-    /// RGB profile applied where it is not sRGB's (a CMYK one's is not).
-    pub(crate) fn jpeg(reader: R, denominator: u32) -> Result<Source<R>, PrepareError> {
+    /// A JPEG's rows at 1/`denominator(size, read in passes)` of its size (1, 2, 4 or 8), a pass keeping
+    /// `pass_bytes` of coefficients where it is read in passes, its embedded RGB profile
+    /// applied where it is not sRGB's (a CMYK one's is not). One the reader does not read is
+    /// refused, saying what to send instead.
+    pub(crate) fn jpeg(
+        part: P,
+        denominator: impl FnOnce((u32, u32), bool) -> u32,
+        pass_bytes: usize,
+        index: Option<Arc<JpegIndex>>,
+    ) -> Result<Source<P>, PrepareError> {
         let format = PictureFormat::Jpeg;
-        let reader = JpegReader::open(reader, denominator).map_err(|e| decode_error(format, e))?;
-        let (width, height) = reader.source_size();
-        within(format, width, height, false)?;
+        let refused = |e| match e {
+            JpegDecodeError::Unsupported(why) => PrepareError::Refused(format!(
+                "this JPEG is not read: {why}; convert it to a baseline JPEG or a PNG first"
+            )),
+            e => decode_error(format, e),
+        };
+        let mut reader = JpegReader::open(part, 1).map_err(refused)?;
+        reader.set_pass_bytes(pass_bytes);
+        if let Some(index) = index {
+            reader.use_index(index);
+        }
+        let source = reader.source_size();
+        within(format, source.0, source.1, false)?;
+        let d = denominator(source, reader.coefficient_bytes() > 0);
+        if d != 1 {
+            reader.set_scale(d).map_err(refused)?;
+        }
         let colour = reader.colour();
         let srgb = (!matches!(colour, JpegColour::Cmyk | JpegColour::Ycck))
             .then(|| reader.icc())
@@ -218,6 +246,7 @@ impl<R: Read> Source<R> {
             .map(|p| Box::new(ToSrgb::new(&p)));
         let (width, height) = reader.size();
         Ok(Source {
+            source,
             grey: colour == JpegColour::Grey && srgb.is_none(),
             rows: Rows::Jpeg {
                 reader: Box::new(reader),
@@ -229,6 +258,26 @@ impl<R: Read> Source<R> {
             palette: false,
             notes: Vec::new(),
         })
+    }
+
+    /// A JPEG read in passes: the reads of the part a whole read of its rows takes, and its
+    /// coefficients' bytes at its scale.
+    pub(crate) fn passes(&self) -> Option<(u32, usize)> {
+        match &self.rows {
+            Rows::Jpeg { reader, .. } if reader.coefficient_bytes() > 0 => {
+                Some((reader.passes(), reader.coefficient_bytes()))
+            }
+            _ => None,
+        }
+    }
+
+    /// A JPEG read in passes: where each band's data is in each scan, as its first pass
+    /// recorded it.
+    pub(crate) fn index(&self) -> Option<Arc<JpegIndex>> {
+        match &self.rows {
+            Rows::Jpeg { reader, .. } => reader.index(),
+            _ => None,
+        }
     }
 
     /// The next row, straight RGBA, into `out`; `false` after the last.

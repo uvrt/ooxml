@@ -79,7 +79,6 @@
 mod body;
 mod source;
 mod stories;
-mod supply;
 #[cfg(test)]
 mod tests;
 
@@ -87,13 +86,13 @@ use crate::markdown::read::Reading;
 use crate::view::View;
 use body::Body;
 use ooxml_base::supply::{Ahead, Asks, Described, Piece, SupplyError};
+use ooxml_markdown::supply::Supplied;
 use ooxml_opc::{StreamError, StreamedPackage};
 use ooxml_xml::XmlError;
 use source::{Side, StreamSource};
 use std::io::Write;
 use std::sync::Arc;
 use stories::Stories;
-use supply::Queue;
 
 /// The main part's content types a Word reading reads (document, macro-enabled document,
 /// template, macro-enabled template).
@@ -340,15 +339,7 @@ impl WordStream {
     fn chunks<'r>(&self, chunk_chars: usize, asks: Asks, ahead: Ahead) -> Result<Chunks<'r>, WordStreamError> {
         let mut body = self.body()?;
         body.asks = asks;
-        Ok(Chunks {
-            body,
-            buffer: String::new(),
-            chars: 0,
-            chunk_chars: chunk_chars.max(1),
-            failed: false,
-            queue: Queue::new(ahead),
-            ended: false,
-        })
+        Ok(Chunks(Supplied::new(body, chunk_chars, ahead)))
     }
 
     fn body<'r>(&self) -> Result<Body<'r>, WordStreamError> {
@@ -387,37 +378,15 @@ fn pass(body: &Body<'_>) -> Pass {
     }
 }
 
-/// What a reading yields next, its text taken in chunks.
-fn text_or(piece: Option<Result<Piece, WordStreamError>>) -> Option<Result<String, WordStreamError>> {
-    match piece? {
-        Ok(Piece::Text(text)) => Some(Ok(text)),
-        Ok(_) => None,
-        Err(error) => Some(Err(error)),
-    }
-}
-
 /// The body's Markdown in chunks of at most a given number of characters, read as they
 /// are asked for; what the reading met, once it has ended ([`Chunks::pass`]). Asked for
 /// descriptions ([`WordStream::described`]), its pieces ([`Chunks::next_piece`]) are text and
 /// requests.
-pub struct Chunks<'a> {
-    body: Body<'a>,
-    buffer: String,
-    /// The characters in `buffer`.
-    chars: usize,
-    chunk_chars: usize,
-    failed: bool,
-    /// The pieces held for descriptions, and the requests in flight.
-    queue: Queue,
-    /// Whether the body is read to its end.
-    ended: bool,
-}
+pub struct Chunks<'a>(Supplied<Body<'a>>);
 
 impl std::fmt::Debug for Chunks<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Chunks")
-            .field("chunk_chars", &self.chunk_chars)
-            .finish_non_exhaustive()
+        f.debug_struct("Chunks").finish_non_exhaustive()
     }
 }
 
@@ -425,9 +394,8 @@ impl Chunks<'_> {
     /// What the reading met so far (all of it once the chunks have ended).
     #[must_use]
     pub fn pass(&self) -> Pass {
-        let mut pass = pass(&self.body);
-        pass.counters.outstanding_peak = self.queue.outstanding_peak;
-        pass.counters.held_peak = self.queue.held_peak;
+        let mut pass = pass(self.0.reading());
+        (pass.counters.outstanding_peak, pass.counters.held_peak) = self.0.peaks();
         pass
     }
 
@@ -437,41 +405,8 @@ impl Chunks<'_> {
     /// then); or text, at most the chunk size, released in document order with the
     /// descriptions answered framed in. `None` at the end.
     pub fn next_piece(&mut self) -> Option<Result<Piece, WordStreamError>> {
-        if self.failed {
-            return None;
-        }
-        loop {
-            if let Some(request) = self.queue.ask() {
-                return Some(Ok(Piece::Request(request)));
-            }
-            self.chars += self.queue.release(&mut self.body, &mut self.buffer);
-            if self.chars >= self.chunk_chars {
-                return Some(Ok(Piece::Text(self.take())));
-            }
-            if self.queue.must_wait(self.ended) {
-                if !self.buffer.is_empty() {
-                    return Some(Ok(Piece::Text(self.take())));
-                }
-                return self.queue.oldest().map(|r| Ok(Piece::Wait(r)));
-            }
-            if self.ended {
-                return (!self.buffer.is_empty()).then(|| Ok(Piece::Text(self.take())));
-            }
-            match self.body.next_text() {
-                Ok(Some(text)) => {
-                    let slots = self.body.take_slots();
-                    if let Some(text) = self.queue.take(text, slots, &self.body) {
-                        self.chars += text.chars().count();
-                        self.buffer.push_str(&text);
-                    }
-                }
-                Ok(None) => self.ended = true,
-                Err(error) => {
-                    self.failed = true;
-                    return Some(Err(xml_error(self.body.part(), error)));
-                }
-            }
-        }
+        let piece = self.0.next_piece()?;
+        Some(piece.map_err(|e| xml_error(self.0.reading().part(), e)))
     }
 
     /// The answer to the request for the description of `kind` `ordinal`: `None` or empty
@@ -480,19 +415,7 @@ impl Chunks<'_> {
     /// # Errors
     /// [`SupplyError`]: no such request is outstanding, or it was answered.
     pub fn supply(&mut self, kind: Described, ordinal: usize, text: Option<&str>) -> Result<(), SupplyError> {
-        self.queue.answer(kind, ordinal, text)
-    }
-
-    /// The first `chunk_chars` characters of the buffer, taken.
-    fn take(&mut self) -> String {
-        let cut = self
-            .buffer
-            .char_indices()
-            .nth(self.chunk_chars)
-            .map_or(self.buffer.len(), |(at, _)| at);
-        let rest = self.buffer.split_off(cut);
-        self.chars = self.chars.saturating_sub(self.chunk_chars);
-        std::mem::replace(&mut self.buffer, rest)
+        self.0.supply(kind, ordinal, text)
     }
 }
 
@@ -502,6 +425,7 @@ impl Iterator for Chunks<'_> {
     /// The next chunk of text. A reading asked for descriptions ([`WordStream::described`])
     /// is read with [`Chunks::next_piece`]: here it ends at its first request.
     fn next(&mut self) -> Option<Self::Item> {
-        text_or(self.next_piece())
+        let text = self.0.next_text()?;
+        Some(text.map_err(|e| xml_error(self.0.reading().part(), e)))
     }
 }

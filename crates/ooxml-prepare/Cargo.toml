@@ -11,7 +11,6 @@ publish.workspace = true
 ooxml-raster.workspace = true
 ooxml-metafile.workspace = true
 png.workspace = true
-jpeg-decoder.workspace = true
 image-webp.workspace = true
 gif.workspace = true
 usvg.workspace = true
@@ -21,6 +20,7 @@ thiserror.workspace = true
 [dev-dependencies]
 ooxml-fonts = { workspace = true, features = ["testing"] }
 zune-jpeg.workspace = true
+jpeg-decoder.workspace = true
 
 [lints]
 workspace = true

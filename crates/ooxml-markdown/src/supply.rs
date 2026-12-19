@@ -8,9 +8,15 @@
 //!   trimmed, blank ones dropped) joined by `<br>`; `|` escaped as `\|` in a GFM cell, the
 //!   text HTML-escaped in a cell of a table written as HTML.
 //!
+//! Also owns the protocol driven over any reading that writes its Markdown a piece at a time
+//! (`queue`: [`Supplied`] over [`Pieces`]).
+//!
 //! Must not: know a format, or change the text but by these rules.
 
 use ooxml_base::supply::Context;
+
+mod queue;
+pub use queue::{Pieces, Slot, Supplied};
 
 /// How a block's lines are written, so that a description after it stays in it.
 #[derive(Debug, Clone, PartialEq, Eq)]

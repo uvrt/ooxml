@@ -27,6 +27,7 @@ pub mod problems;
 pub mod properties;
 pub mod release;
 mod rels;
+mod scope;
 mod streamed;
 pub mod write;
 
@@ -37,4 +38,5 @@ pub use ooxml_base::Limits;
 pub use package::{Package, PartIdentity, PartReader, PartVersion, RawPart, Unwritten};
 pub use pieces::{Extent, Piece, Pieces, PiecesReader, NO_KEY};
 pub use rels::{Relationship, Relationships, RELS_NS};
+pub use scope::TreeScope;
 pub use streamed::{Media, StreamError, StreamedPackage};
