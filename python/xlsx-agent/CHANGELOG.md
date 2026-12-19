@@ -5,6 +5,18 @@ reaches `main` is tagged `v<version>`, from 0.1.1, the first tagged. [`ROADMAP.m
 has the detail of every milestone. Why each dependency is needed at its version:
 [Dependencies](#dependencies), at the end.
 
+## 0.2.9 -- v2026.12.20.1
+
+### Added
+
+- `xlsx_agent.tools.read_rows(session, doc, target, *, form="values", page_rows=10_000, formulas=False, roles=None, caller=None)`: the application's paged bulk read of an open workbook's cells, an iterator of `RowsPage` (`first_row`, `columns`, `rows`, `formulas`, `version`, `warnings`, `cut`, `data`, `next_cursor`), every page of the version the read started on, only the page asked for read and held. The target is read as `xlsx_read` reads it (the same cells withheld, texts redacted, roles and refusals), no text cut. `form="values"` gives plain Python values (dates as `datetime.date`/`datetime.datetime`/`datetime.time`, an elapsed time as `datetime.timedelta`, a withheld cell `None` counted in `cut["withheld"]`), `form="cells"` `xlsx_read`'s cell dicts. docs/bulk-reads.md.
+
+- `read_rows(..., form="arrow")`: each page's values as one `pyarrow.RecordBatch` (`page.rows`), built and written in Rust with the interpreter lock let go, no Python object per cell. The first page fixes the schema (bool, int64, float64, date32, timestamp[us], time64[us], duration[us], list<string>, else string), so the batches make one table (`pyarrow.Table.from_batches`); a later value a column's type cannot hold is null, counted in `cut["unfit"]`. Formulas stay in `page.formulas`. pyarrow is the new optional extra `xlsx-agent[arrow]`; without it the call raises an `ImportError` naming the extra. docs/bulk-reads.md.
+
+### Changed
+
+- `read_cells` reads through `read_rows(form="cells")`: each page made Python's straight from Rust, no JSON text. Its answer is the one before, byte for byte, except: `pages` counts the bulk read's pages (up to 1,000 rows each); `data.cleaned` and `data.extract_unmatched` count the whole read's cells, not the first page's, and the extract warning is given once for the whole read, last; `limit`, `max_chars`, `text_chars` and `cursor` are not used; every page reads one version, so the read never restarts and is never refused as `changed_while_read`; a single cell whose note, link or formula text was longer than an `xlsx_read` page comes whole rather than cut; the session's call log no longer records an `xlsx_read` call per page. `max_rows` stops once that many rows are read (equal pages of at most 1,000 rows). `Limits.max_read_cells` (off by default) caps it, refused as `limit` naming `read_rows`. docs/bulk-reads.md.
+
 ## 0.2.8 -- v2026.12.20
 
 ### Added

@@ -3,6 +3,14 @@
 ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python module
 `ooxml_core`. Its version is the `crates/python` crate's.
 
+## 0.13.10 -- v2026.12.20.1
+
+### Added
+
+- `HostSession.read_rows(doc, target, options=None, *, form="values", page_rows=10_000, roles=None, context=None)`: a `RowsStream` of `RowsPage`s, a workbook target's rows a page at a time, every page of one version, each read with the interpreter lock let go; a refusal raises `RowsRefused` (`args`: message, the refusal's JSON). `HostSession.read_cells` returns the answer as Python objects (a dict), no longer JSON text, made a page at a time. The host reads `Limits.max_read_cells`.
+
+- `HostSession.read_rows(..., form="arrow")`: each `RowsPage`'s `rows` is one `pyarrow.RecordBatch`, of the schema the first page fixed; values a column's type cannot hold are null, counted in `cut["unfit"]`. Needs pyarrow (an `ImportError` without it).
+
 ## 0.13.9 -- v2026.12.20
 
 ### Added

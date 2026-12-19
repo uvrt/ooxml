@@ -38,7 +38,10 @@
 # pptx-agent's environment also reads a made-up 200-slide deck with a hidden slide and a
 # picture with pptx_agent.convert.open_pptx (Markdown, the picture's slide, prepare), and
 # xlsx-agent's a made-up 100,000-cell workbook with a picture with xlsx_agent.convert.open_xlsx
-# (Markdown, the picture's sheet and anchor), each timed.
+# (Markdown, the picture's sheet and anchor), each timed.  xlsx-agent is installed with its
+# arrow extra (pyarrow) and reads a made-up 200,000-cell sheet with read_rows in its three
+# forms (values, cells, arrow: a text after the first page null, counted in cut["unfit"]) and
+# whole with read_cells, no size refusal, each timed (round 69).
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -67,7 +70,7 @@ version_of() {  # name -> version from the checkout's pyproject.toml
 }
 
 # Each agent, and the extras that pull in the renderers.
-items="docx-agent:png pptx-agent: xlsx-agent:"
+items="docx-agent:png pptx-agent: xlsx-agent:arrow"
 # ooxml-core, when the page has its files (the Rust build's)
 if ls "$dist"/ooxml_core-* > /dev/null 2>&1; then items="$items ooxml-core:"; fi
 for item in $items; do
@@ -301,6 +304,54 @@ else:
     raise AssertionError("bytes that are no package were read")
 print(f"  open_xlsx ok: a made-up workbook of {rows_count * len(columns):,} cells read as {len(text):,} characters",
       f"of Markdown, its picture at Data!{picture.anchor}; {took:.2f} s")
+PY
+    "$work/$agent/bin/python" - <<'PY'
+# xlsx-agent[arrow]: a made-up 200,000-cell sheet read with read_rows in its three forms, a page
+# at a time (a text in a whole-number column after the first page: null and cut["unfit"] in
+# Arrow, the text itself in values), and whole with read_cells, no size refusal (round 69)
+import datetime, time
+import pyarrow as pa
+from ooxml_edit.tools import Limits, Toolbox
+from xlsx_agent.tools import FORMAT, GROUPS, NEW_DOCUMENT, TOOLS, read_cells, read_rows
+count, odd = 40_000, 30_000
+rows = [[{"number": i} if i != odd else {"text": "n/a"}, {"text": f"Made-up item {i}"}, {"number": i * 0.25},
+         {"date": "2026-12-20"}, {"bool": i % 2 == 0}] for i in range(1, count + 1)]
+with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0,
+             limits=Limits(max_cells_per_write=250_000)) as box:
+    session = box.session()
+    made = box.dispatch(session, "new_document", {"kind": "xlsx", "name": "bulk.xlsx"})
+    wrote = box.dispatch(session, "xlsx_write_table", {"doc": made.doc, "at": "Sheet1!A1",
+                                                       "headers": ["Id", "Item", "Quarter", "Day", "Even"], "rows": rows})
+    assert wrote.ok, str(wrote.to_json())[:500]
+    target = f"Sheet1!A2:E{count + 1}"
+    took = {}
+    for form in ("values", "cells", "arrow"):
+        start = time.perf_counter()
+        pages = list(read_rows(session, made.doc, target, form=form))
+        took[form] = time.perf_counter() - start
+        assert [p.first_row for p in pages] == [1, 10_001, 20_001, 30_001], [p.first_row for p in pages]
+        assert sum(len(p) if form == "arrow" else len(p.rows) for p in pages) == count
+        if form == "values":
+            values = [row for p in pages for row in p.rows]
+            assert values[0] == [1, "Made-up item 1", 0.25, datetime.date(2026, 12, 20), False], values[0]
+            assert values[odd - 1][0] == "n/a" and all(p.cut is None for p in pages), values[odd - 1]
+        elif form == "cells":
+            assert pages[0].rows[0][1]["v"] == "Made-up item 1" and pages[0].data is not None, pages[0].rows[0]
+        else:
+            table = pa.Table.from_batches(p.rows for p in pages)
+            assert [str(t) for t in table.schema.types] == ["int64", "string", "double", "date32[day]", "bool"], table.schema
+            column = table.column(0).to_pylist()
+            assert column[0] == 1 and column[odd - 1] is None and column[-1] == count, column[odd - 1]
+            assert [p.cut for p in pages[:2]] == [None, None], [p.cut for p in pages]
+            unfit = pages[2].cut["unfit"]
+            assert unfit["count"] == 1 and unfit["first"] == [f"A, row {odd}"], pages[2].cut
+    start = time.perf_counter()
+    whole = read_cells(session, made.doc, target)  # Limits.max_read_cells is off: no refusal
+    took["read_cells"] = time.perf_counter() - start
+    assert len(whole["data"]["rows"]) == count and whole["pages"] == count // 1_000, whole["pages"]
+print(f"  read_rows ok: a made-up sheet of {count * 5:,} cells in 4 pages; values {took['values']:.2f} s,",
+      f"cells {took['cells']:.2f} s, arrow {took['arrow']:.2f} s (a text after page 1 null, cut['unfit'] 1);",
+      f"read_cells whole in {whole['pages']} pages, no refusal, {took['read_cells']:.2f} s")
 PY
   fi
   # docx-agent: a made-up document's text drawn as outlines by docx2svg (phase 5, Python inventory PR 8)

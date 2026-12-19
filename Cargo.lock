@@ -1084,7 +1084,7 @@ dependencies = [
 
 [[package]]
 name = "ooxml-python"
-version = "0.13.9"
+version = "0.13.10"
 dependencies = [
  "ooxml-python-session",
  "pyo3",

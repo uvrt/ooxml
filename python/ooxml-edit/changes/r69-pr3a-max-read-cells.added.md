@@ -1,1 +1,0 @@
-- `Limits.max_read_cells` (default `None`, no cap): the cells one application's whole read of cells (xlsx-agent's `read_cells`) gives at most; past it the read is refused as `limit`.
