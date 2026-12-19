@@ -20,4 +20,4 @@ same way (the locale).  ooxml-common never
 imports this package; this package may import it.
 """
 
-__version__ = "0.131.2"
+__version__ = "0.131.3"

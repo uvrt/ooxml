@@ -4,6 +4,14 @@ Versions are those in `pyproject.toml`; none is published to PyPI yet. Each vers
 reaches `main` is tagged `v<version>` on the commit that brought it, from 0.62.0; the
 earlier ones were never tagged.
 
+## 0.131.3 -- v2026.12.20.1
+
+### Added
+
+- `Limits.max_read_cells` (default `None`, no cap): the cells one application's whole read of cells (xlsx-agent's `read_cells`) gives at most; past it the read is refused as `limit`.
+
+- `ooxml_edit.tools.hosted.read_rows`: the Rust host's paged read of a document's rows (the application's bulk read; xlsx-agent's `read_rows` is built on it), every page of the version the read started on, its refusals raised as `ToolError`.
+
 ## 0.131.2 -- v2026.12.20
 
 ### Added
