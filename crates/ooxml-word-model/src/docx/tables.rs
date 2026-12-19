@@ -16,7 +16,7 @@ use crate::docx::text::paragraph_text;
 use crate::docx::{at_path, StoryPart};
 use crate::ids::TableId;
 use crate::view::View;
-use crate::xmlread::Ns;
+use crate::xmlread::Name;
 use ooxml_xml::Element;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -196,19 +196,21 @@ pub fn cells_at(row: &Element, path: &[u32]) -> Vec<PlacedCell> {
 /// place below the table (docx-agent's `own_table_rows`).
 #[must_use]
 pub fn own_rows(table: &Element) -> Vec<(Arc<Element>, Vec<u32>)> {
-    fn walk(element: &Element, at: &[u32], out: &mut Vec<(Arc<Element>, Vec<u32>)>) {
+    // one place, grown and shrunk along the walk: copied only for a row
+    fn walk(element: &Element, at: &mut Vec<u32>, out: &mut Vec<(Arc<Element>, Vec<u32>)>) {
         for (k, node) in element.children().iter().enumerate() {
             let Some(child) = node.as_element() else { continue };
-            let place = [at, &[u32::try_from(k).unwrap_or(u32::MAX)]].concat();
-            if Ns::W.named(child, "tr") {
-                out.push((Arc::clone(child), place));
-            } else if !Ns::W.named(child, "tbl") {
-                walk(child, &place, out);
+            at.push(u32::try_from(k).unwrap_or(u32::MAX));
+            if Name::WTr.is(child) {
+                out.push((Arc::clone(child), at.clone()));
+            } else if !Name::WTbl.is(child) {
+                walk(child, at, out);
             }
+            at.pop();
         }
     }
     let mut out = Vec::new();
-    walk(table, &[], &mut out);
+    walk(table, &mut Vec::new(), &mut out);
     out
 }
 

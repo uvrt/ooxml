@@ -40,7 +40,7 @@ pub use diff::{changed_runs, diff, shared_with, Run};
 pub use encoding::text_start;
 pub use error::{PatchError, XmlError};
 pub use head::HeadPatch;
-pub use name::{Atom, Name, QName};
+pub use name::{name_key, Atom, Name, QName};
 pub use node::{Attribute, Doctype, Element, ExternalId, Head, NamespaceDecl, Node, Pi, Tree};
 pub use ooxml_base::XmlLimits as Limits;
 pub use parse::{

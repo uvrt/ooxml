@@ -209,6 +209,13 @@ pub trait GridSource {
     fn is_w(&self, node: Self::Node, local: &str) -> bool;
     /// `node`'s `w:val`.
     fn w_val(&self, node: Self::Node) -> Option<&str>;
+    /// `node`'s first child element `w:<local>`.
+    fn first_w(&self, node: Self::Node, local: &str) -> Option<Self::Node> {
+        self.element_children(node)
+            .into_iter()
+            .map(|(_, c)| c)
+            .find(|c| self.is_w(*c, local))
+    }
 }
 
 /// [`Element`]s (of lifetime `'a`) as a [`GridSource`].
@@ -230,15 +237,14 @@ impl<'a> GridSource for Elements<'a> {
     fn w_val(&self, node: &'a Element) -> Option<&str> {
         crate::xmlread::attr_in(node, Some(crate::xmlread::Ns::W), "val")
     }
+    fn first_w(&self, node: &'a Element, local: &str) -> Option<&'a Element> {
+        crate::xmlread::child_in(node, crate::xmlread::Ns::W, local)
+    }
 }
 
 /// `node`'s first child element `w:<local>`.
 fn child<S: GridSource>(source: &S, node: S::Node, local: &str) -> Option<S::Node> {
-    source
-        .element_children(node)
-        .into_iter()
-        .map(|(_, c)| c)
-        .find(|c| source.is_w(*c, local))
+    source.first_w(node, local)
 }
 
 /// A row's cells in `source`: its `w:tc`, also inside `w:sdt`/`w:sdtContent` and

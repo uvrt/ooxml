@@ -163,15 +163,14 @@ pub(super) fn compared(raw: &str) -> String {
 
 fn kind_of(element: &Element) -> Option<Kind> {
     let name = element.name();
-    if name.namespace() != Some(W) {
-        return None;
-    }
-    match name.local() {
-        "p" => Some(Kind::P),
-        "tr" => Some(Kind::Tr),
-        "tbl" => Some(Kind::Tbl),
-        _ => None,
-    }
+    // the local name first: most elements are not blocks, and it is the shorter compare
+    let kind = match name.local() {
+        "p" => Kind::P,
+        "tr" => Kind::Tr,
+        "tbl" => Kind::Tbl,
+        _ => return None,
+    };
+    (name.namespace() == Some(W)).then_some(kind)
 }
 
 /// Record `element` (at `path`) when it is a block; a table is pushed on `tables`.

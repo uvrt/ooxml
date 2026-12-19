@@ -337,19 +337,16 @@ impl PartIds {
     /// The own rows (not a nested table's) of the table at place `k` of `at`'s blocks, with
     /// their places there: among the blocks below it, which follow it (the blocks are in
     /// document order).
-    fn own_rows<'b>(at: &Located<'b>, k: usize) -> Vec<(usize, &'b Block)> {
-        let Some(table) = at.body.blocks.get(k) else {
-            return Vec::new();
-        };
+    fn own_rows<'b>(at: &Located<'b>, k: usize) -> impl Iterator<Item = (usize, &'b Block)> + use<'b> {
+        let blocks: &'b [Block] = &at.body.blocks;
+        let table = blocks.get(k);
         let owner = u32::try_from(k).ok();
-        at.body
-            .blocks
+        blocks
             .iter()
             .enumerate()
             .skip(k + 1)
-            .take_while(|(_, b)| b.rel.len() > table.rel.len() && b.rel.starts_with(&table.rel))
-            .filter(|(_, b)| b.kind == Kind::Tr && b.owner == owner)
-            .collect()
+            .take_while(move |(_, b)| table.is_some_and(|t| b.rel.len() > t.rel.len() && b.rel.starts_with(&t.rel)))
+            .filter(move |(_, b)| b.kind == Kind::Tr && b.owner == owner)
     }
 
     /// The paragraph at place `k` of `at`'s blocks.
@@ -380,7 +377,7 @@ impl PartIds {
     fn table_head_in(&self, at: &Located<'_>, k: usize) -> Option<TableHead> {
         let block = at.body.blocks.get(k).filter(|b| b.kind == Kind::Tbl)?;
         let number = at.tables + block.ordinal as usize;
-        let id = match Self::own_rows(at, k).first() {
+        let id = match Self::own_rows(at, k).next() {
             Some((_, row)) => format!("{}t:{}", self.prefix(), row.raw.as_deref().unwrap_or_default()),
             None => format!("t@{}/{number}", self.story),
         };
@@ -419,7 +416,6 @@ impl PartIds {
         let TableHead { element, path, id } = self.table_head_in(at, k)?;
         let prefix = self.prefix();
         let rows = Self::own_rows(at, k)
-            .into_iter()
             .map(|(_, row)| {
                 let named = format!("{prefix}tr:{}", row.raw.as_deref().unwrap_or_default());
                 (Self::path_of(at, row), named)
@@ -742,7 +738,6 @@ impl<'a> Tables<'a> {
                     element: &block.element,
                     path: PartIds::path_of(&at, block),
                     rows: PartIds::own_rows(&at, k)
-                        .into_iter()
                         .map(|(_, row)| PartIds::path_of(&at, row))
                         .collect(),
                 })
