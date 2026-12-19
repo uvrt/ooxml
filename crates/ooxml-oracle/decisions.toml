@@ -19,12 +19,12 @@ id = "autonum-schemes-2026-12-02"
 reason = "auto-numbers take PowerPoint's 19 measured schemes and its sequences; Word keeps 0.3.10's numbering; lane ph4-r1, main's ruling"
 
 [[decision]]
-id = "builtin-formats-measured-2026-12-19"
-reason = "built-in number format ids without a code in the file read with Excel's codes for the reader's locale, measured for en-US, nl-BE and fr-BE (excel/observations/builtin-formats-excel-*.json, probes/builtin_formats_probe.py), where 0.1 read ECMA-376's table (id 14 mm-dd-yy); the user's ruling 2026-12-19, round 72 R1a"
-
-[[decision]]
 id = "bevel-front-2026-12-08"
 reason = "a shape's top bevel seen from the front is lit by its rig and material, fitted to PowerPoint's screen captures (observations/bevel-front.json, probes/bevel_probe.py); 0.3.10 drew it flat; main's R3 brief"
+
+[[decision]]
+id = "builtin-formats-measured-2026-12-19"
+reason = "built-in number format ids without a code in the file read with Excel's codes for the reader's locale, measured for en-US, nl-BE and fr-BE (excel/observations/builtin-formats-excel-*.json, probes/builtin_formats_probe.py), where 0.1 read ECMA-376's table (id 14 mm-dd-yy); the user's ruling 2026-12-19, round 72 R1a"
 
 [[decision]]
 id = "casefold-everywhere-2026-12-15"
