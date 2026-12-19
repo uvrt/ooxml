@@ -1,6 +1,6 @@
-//! Any bytes prepared as a picture (a PNG's rows, a GIF, a BMP...) with small sides and
-//! tiles, then tiled: an error or a record, never a panic; every tile made lies within the
-//! picture.
+//! Any bytes prepared as a picture (a PNG's rows, a GIF, a BMP, a lossless JPEG decoded
+//! whole...) with small sides and tiles, then tiled: an error or a record, never a panic;
+//! every tile made lies within the picture.
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;

@@ -1,7 +1,7 @@
 //! Owns: a picture's format from its first bytes ([`sniff`]), a JPEG prepared by our decoder
 //! ([`jpeg`]: its overview alone through the scaled IDCT, or read at full size where it gets
-//! tiles; a progressive one in passes), and a vector picture drawn at the overview's size
-//! ([`vector`]).
+//! tiles; a progressive one in passes; a lossless one decoded whole), and a vector picture
+//! drawn at the overview's size ([`vector`]).
 //!
 //! Must not: tile a vector picture (the record says why), or hide the passes a progressive
 //! JPEG took (noted where over one).
@@ -104,7 +104,7 @@ pub(crate) fn jpeg<P: Reopen>(part: P, options: &Options, allowed: &Allowed) -> 
         }
     };
     let mut source = Source::jpeg(part, choose, options.pass_bytes, None)?;
-    let mut notes = Vec::new();
+    let mut notes = std::mem::take(&mut source.notes);
     if let Some((passes, bytes)) = source.passes().filter(|p| p.0 > 1) {
         let again = if tiles {
             format!(", and is read {passes} times more for its tiles")

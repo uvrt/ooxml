@@ -2,14 +2,15 @@
 //! read one at a time from the part's reader (its embedded RGB profile applied where it is
 //! not sRGB's); an interlaced PNG, a GIF's first frame, a WebP and a BMP decoded whole within
 //! [`BUDGETS`] first; a JPEG's from our decoder ([`JpegReader`], in passes for a progressive
-//! one); and PNG
+//! one), a lossless one's decoded whole within them ([`crate::lossless`]); and PNG
 //! written row by row ([`PngOut`]).
 //!
 //! Must not: hold more of a streamed PNG than its decoder's row, or decode whole any picture
 //! over [`BUDGETS`] (the refusal says so and what to send instead).
 
 use crate::jpeg::{JpegSettings, JpegWriter};
-use crate::jpegdec::{JpegColour, JpegDecodeError, JpegIndex, JpegReader};
+use crate::jpegdec::{JpegColour, JpegDecodeError, JpegIndex, JpegReader, Opened};
+use crate::lossless::{self, LosslessFrame, LosslessRows};
 use crate::{PictureFormat, PrepareError, Reopen};
 use ooxml_raster::budget::BUDGETS;
 use ooxml_raster::icc::{RgbProfile, ToSrgb};
@@ -63,6 +64,10 @@ enum Rows<P: Reopen> {
     },
     Jpeg {
         reader: Box<JpegReader<P>>,
+        srgb: Option<Box<ToSrgb>>,
+    },
+    Lossless {
+        rows: Box<LosslessRows>,
         srgb: Option<Box<ToSrgb>>,
     },
 }
@@ -211,8 +216,9 @@ impl<P: Reopen> Source<P> {
 
     /// A JPEG's rows at 1/`denominator(size, read in passes)` of its size (1, 2, 4 or 8), a pass keeping
     /// `pass_bytes` of coefficients where it is read in passes, its embedded RGB profile
-    /// applied where it is not sRGB's (a CMYK one's is not). One the reader does not read is
-    /// refused, saying what to send instead.
+    /// applied where it is not sRGB's (a CMYK one's is not). A lossless one is decoded whole
+    /// at full size ([`Source::lossless`]). One the reader does not read is refused, saying
+    /// what to send instead.
     pub(crate) fn jpeg(
         part: P,
         denominator: impl FnOnce((u32, u32), bool) -> u32,
@@ -226,7 +232,10 @@ impl<P: Reopen> Source<P> {
             )),
             e => decode_error(format, e),
         };
-        let mut reader = JpegReader::open(part, 1).map_err(refused)?;
+        let mut reader = match JpegReader::open_any(part, 1).map_err(refused)? {
+            Opened::Rows(reader) => reader,
+            Opened::Lossless(part, frame) => return Source::lossless(part, &frame, denominator),
+        };
         reader.set_pass_bytes(pass_bytes);
         if let Some(index) = index {
             reader.use_index(index);
@@ -248,15 +257,45 @@ impl<P: Reopen> Source<P> {
         Ok(Source {
             source,
             grey: colour == JpegColour::Grey && srgb.is_none(),
-            rows: Rows::Jpeg {
-                reader: Box::new(reader),
-                srgb,
-            },
+            rows: Rows::Jpeg { reader, srgb },
             width,
             height,
             alpha: false,
             palette: false,
             notes: Vec::new(),
+        })
+    }
+
+    /// A lossless JPEG of `frame`, decoded whole at full size within [`BUDGETS`] (each checked
+    /// before anything is decoded); `denominator` is told its size (it is not scaled).
+    fn lossless(
+        mut part: P,
+        frame: &LosslessFrame,
+        denominator: impl FnOnce((u32, u32), bool) -> u32,
+    ) -> Result<Source<P>, PrepareError> {
+        let size = (frame.width, frame.height);
+        within(PictureFormat::Jpeg, size.0, size.1, true)?;
+        frame.check()?;
+        denominator(size, false);
+        let rows = lossless::decode(part.open()?, frame)?;
+        let srgb = (frame.components == 3)
+            .then_some(frame.icc.as_deref())
+            .flatten()
+            .and_then(RgbProfile::parse)
+            .filter(|p| !p.is_srgb())
+            .map(|p| Box::new(ToSrgb::new(&p)));
+        Ok(Source {
+            rows: Rows::Lossless {
+                rows: Box::new(rows),
+                srgb,
+            },
+            source: size,
+            width: size.0,
+            height: size.1,
+            alpha: false,
+            palette: false,
+            grey: frame.components == 1,
+            notes: vec![frame.note()],
         })
     }
 
@@ -304,14 +343,26 @@ impl<P: Reopen> Source<P> {
                 if !reader.next_row(out).map_err(|e| decode_error(PictureFormat::Jpeg, e))? {
                     return Ok(false);
                 }
-                if let Some(srgb) = srgb {
-                    for pixel in out.as_chunks_mut::<4>().0 {
-                        let [r, g, b] = srgb.convert([pixel[0], pixel[1], pixel[2]]);
-                        pixel[..3].copy_from_slice(&[r, g, b]);
-                    }
-                }
+                to_srgb(srgb.as_deref(), out);
                 Ok(true)
             }
+            Rows::Lossless { rows, srgb } => {
+                if !rows.next(out) {
+                    return Ok(false);
+                }
+                to_srgb(srgb.as_deref(), out);
+                Ok(true)
+            }
+        }
+    }
+}
+
+/// A row of straight RGBA converted to sRGB through `srgb` where given.
+fn to_srgb(srgb: Option<&ToSrgb>, out: &mut [u8]) {
+    if let Some(srgb) = srgb {
+        for pixel in out.as_chunks_mut::<4>().0 {
+            let [r, g, b] = srgb.convert([pixel[0], pixel[1], pixel[2]]);
+            pixel[..3].copy_from_slice(&[r, g, b]);
         }
     }
 }

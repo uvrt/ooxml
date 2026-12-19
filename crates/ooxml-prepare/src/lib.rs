@@ -35,6 +35,7 @@ mod decode;
 mod detail;
 mod jpeg;
 mod jpegdec;
+mod lossless;
 mod plan;
 mod rows;
 mod tiles;
@@ -506,7 +507,7 @@ impl<A: Read, P: Reopen> Reopen for Hashed<'_, A, P> {
 /// # Errors
 /// [`PrepareError::Refused`] for options that cannot be met, a format not prepared (TIFF, and
 /// any other than PNG, JPEG, GIF, WebP, BMP, EMF, WMF, SVG), a JPEG not read (arithmetic,
-/// lossless, 12-bit) and a picture over its budget; the part's and the decoders' errors.
+/// hierarchical, 12-bit; a lossless one in YCbCr or CMYK) and a picture over its budget; the part's and the decoders' errors.
 pub fn prepare<P: Reopen>(mut part: P, options: &Options) -> Result<Prepared, PrepareError> {
     let allowed = options.check()?;
     let mut hashing = Hashing {
