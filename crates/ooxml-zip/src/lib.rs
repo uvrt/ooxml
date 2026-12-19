@@ -16,6 +16,7 @@ pub mod chunks;
 mod cp437;
 mod error;
 mod inflate;
+mod marks;
 mod read;
 mod source;
 mod source_archive;
@@ -23,6 +24,7 @@ mod write;
 
 pub use error::ZipError;
 pub use inflate::crc32;
+pub use marks::{EntryMarks, MarkedReader, RangeReader, MARK_EVERY};
 pub use ooxml_base::ZipLimits as Limits;
 pub use read::{Archive, Entry, EntryMeta, Method};
 pub use source::{InMemory, ReadAt};

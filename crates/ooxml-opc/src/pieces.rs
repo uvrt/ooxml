@@ -9,11 +9,20 @@
 //! found by key, and the extent of the whole run, without reading every piece. This crate
 //! never reads what a key or a span means.
 //!
+//!
+//! A piece's bytes are a range of a buffer held, or of an archive entry not held
+//! ([`Piece::marked`]: read again from the entry's marks, `ooxml_zip::EntryMarks`, when they
+//! are asked for), so a part read once is held as its index and its marks, not its bytes.
+//! A run made with an account ([`Pieces::charged`]) charges its index to it, chunk by chunk.
+//!
 //! Must not: know what the pieces hold, copy a buffer it was handed, or read every piece to
 //! answer by key or extent.
 
 use crate::OpcError;
+use ooxml_base::held::{Account, Charge};
 use ooxml_xml::Tree;
+use ooxml_zip::{EntryMarks, RangeReader};
+use std::borrow::Cow;
 use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 
@@ -24,26 +33,35 @@ const CHUNK: usize = 64;
 
 /// `pieces` in chunks of [`CHUNK`] or fewer, as even as they divide (none shorter than half
 /// a chunk unless the run is).
-fn chunked(pieces: Vec<Piece>) -> impl Iterator<Item = Arc<Chunk>> {
+fn chunked(pieces: Vec<Piece>, account: Option<&'static Account>) -> impl Iterator<Item = Arc<Chunk>> {
     let count = pieces.len().div_ceil(CHUNK);
     let (each, more) = match count {
         0 => (0, 0),
         n => (pieces.len() / n, pieces.len() % n),
     };
     let mut rest = pieces.into_iter();
-    (0..count).map(move |i| Chunk::new(rest.by_ref().take(each + usize::from(i < more)).collect()))
+    (0..count).map(move |i| Chunk::new(rest.by_ref().take(each + usize::from(i < more)).collect(), account))
 }
 
 /// The key of a piece without one ([`Piece::key`]).
 pub const NO_KEY: i64 = 0;
 
-/// A range of a shared buffer, with its maker's key and span.
+/// A range of a shared buffer, or of an archive entry, with its maker's key and span.
 #[derive(Debug, Clone)]
 pub struct Piece {
-    buffer: Arc<[u8]>,
+    buffer: Buffer,
     range: Range<usize>,
     key: i64,
     span: Option<(u32, u32)>,
+}
+
+/// Where a piece's bytes are.
+#[derive(Debug, Clone)]
+enum Buffer {
+    /// In a buffer held.
+    Held(Arc<[u8]>),
+    /// In an archive entry, read again from its marks.
+    Marked(Arc<EntryMarks>),
 }
 
 impl Piece {
@@ -54,7 +72,21 @@ impl Piece {
         let end = range.end.min(buffer.len());
         let start = range.start.min(end);
         Piece {
-            buffer,
+            buffer: Buffer::Held(buffer),
+            range: start..end,
+            key,
+            span,
+        }
+    }
+
+    /// The bytes `range` of the entry `marks` reads (clamped to it), keyed and spanning as
+    /// [`Piece::new`]'s: not held, read from the entry when asked for.
+    #[must_use]
+    pub fn marked(marks: &Arc<EntryMarks>, range: Range<usize>, key: i64, span: Option<(u32, u32)>) -> Piece {
+        let end = range.end.min(usize::try_from(marks.size()).unwrap_or(usize::MAX));
+        let start = range.start.min(end);
+        Piece {
+            buffer: Buffer::Marked(Arc::clone(marks)),
             range: start..end,
             key,
             span,
@@ -67,17 +99,51 @@ impl Piece {
         let buffer: Arc<[u8]> = bytes.into();
         let range = 0..buffer.len();
         Piece {
-            buffer,
+            buffer: Buffer::Held(buffer),
             range,
             key,
             span,
         }
     }
 
-    /// Its bytes.
+    /// Its bytes: borrowed when held, else read from its entry's marks.
+    ///
+    /// # Errors
+    /// Its entry's bytes not read as its marks were made ([`OpcError::Zip`]).
+    pub fn bytes(&self) -> Result<Cow<'_, [u8]>, OpcError> {
+        match &self.buffer {
+            Buffer::Held(buffer) => Ok(Cow::Borrowed(buffer.get(self.range.clone()).unwrap_or_default())),
+            Buffer::Marked(marks) => {
+                let mut out = Vec::with_capacity(self.range.len());
+                marks.ranges().read_into(self.offsets(), &mut out)?;
+                Ok(Cow::Owned(out))
+            }
+        }
+    }
+
+    /// Its range of its entry, when it is not held ([`Piece::marked`]).
     #[must_use]
-    pub fn bytes(&self) -> &[u8] {
-        self.buffer.get(self.range.clone()).unwrap_or_default()
+    pub fn marked_range(&self) -> Option<(&Arc<EntryMarks>, Range<u64>)> {
+        match &self.buffer {
+            Buffer::Marked(marks) => Some((marks, self.offsets())),
+            Buffer::Held(_) => None,
+        }
+    }
+
+    /// The length of its bytes.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.range.len()
+    }
+
+    /// Whether it has no bytes.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.range.is_empty()
+    }
+
+    fn offsets(&self) -> Range<u64> {
+        self.range.start as u64..self.range.end as u64
     }
 
     /// Its maker's key ([`NO_KEY`]: none).
@@ -135,10 +201,12 @@ struct Chunk {
     /// Whether its keyed pieces' keys ascend.
     ascending: bool,
     extent: Option<Extent>,
+    /// Its index charged to its run's account, when it has one.
+    _charge: Option<Charge>,
 }
 
 impl Chunk {
-    fn new(pieces: Vec<Piece>) -> Arc<Chunk> {
+    fn new(pieces: Vec<Piece>, account: Option<&'static Account>) -> Arc<Chunk> {
         let (mut len, mut keys, mut keyed, mut ascending, mut extent) = (0, None::<(i64, i64)>, 0, true, None);
         for piece in &pieces {
             len += piece.range.len();
@@ -160,13 +228,16 @@ impl Chunk {
                 extent = Some(one.with(extent));
             }
         }
+        let pieces = pieces.into_boxed_slice();
+        let charge = account.map(|a| Charge::new(a, size_of::<Chunk>() + pieces.len() * size_of::<Piece>()));
         Arc::new(Chunk {
-            pieces: pieces.into_boxed_slice(),
+            pieces,
             len,
             keys,
             keyed,
             ascending,
             extent,
+            _charge: charge,
         })
     }
 }
@@ -180,6 +251,8 @@ struct Inner {
     head: Vec<u8>,
     tail: Vec<u8>,
     run: Arc<Run>,
+    /// The account its chunks are charged to (the chunks an edit makes too).
+    account: Option<&'static Account>,
     tree: OnceLock<Result<Tree, OpcError>>,
 }
 
@@ -236,14 +309,27 @@ impl Pieces {
     /// `head`, then `pieces`, then `tail`.
     #[must_use]
     pub fn new(head: Vec<u8>, pieces: Vec<Piece>, tail: Vec<u8>) -> Pieces {
-        Pieces::of(head, Arc::new(Run::of(chunked(pieces).collect())), tail)
+        Pieces::of(head, Arc::new(Run::of(chunked(pieces, None).collect())), tail, None)
     }
 
-    fn of(head: Vec<u8>, run: Arc<Run>, tail: Vec<u8>) -> Pieces {
+    /// [`Pieces::new`], its index charged to `account` while it lives (and the index of
+    /// every version an edit makes of it, as far as it is its own).
+    #[must_use]
+    pub fn charged(head: Vec<u8>, pieces: Vec<Piece>, tail: Vec<u8>, account: &'static Account) -> Pieces {
+        Pieces::of(
+            head,
+            Arc::new(Run::of(chunked(pieces, Some(account)).collect())),
+            tail,
+            Some(account),
+        )
+    }
+
+    fn of(head: Vec<u8>, run: Arc<Run>, tail: Vec<u8>, account: Option<&'static Account>) -> Pieces {
         Pieces(Arc::new(Inner {
             head,
             tail,
             run,
+            account,
             tree: OnceLock::new(),
         }))
     }
@@ -254,14 +340,15 @@ impl Pieces {
     #[must_use]
     pub fn spliced(&self, head: Vec<u8>, splices: Vec<(Range<usize>, Vec<Piece>)>, tail: Vec<u8>) -> Pieces {
         let inner = &*self.0.run;
+        let account = self.0.account;
         if splices.is_empty() {
-            return Pieces::of(head, Arc::clone(&self.0.run), tail);
+            return Pieces::of(head, Arc::clone(&self.0.run), tail, account);
         }
         let mut splices = splices.into_iter().peekable();
         let mut chunks: Vec<Arc<Chunk>> = Vec::with_capacity(inner.chunks.len() + 1);
         let mut pending: Vec<Piece> = Vec::with_capacity(2 * CHUNK);
         let flush = |pending: &mut Vec<Piece>, chunks: &mut Vec<Arc<Chunk>>| {
-            chunks.extend(chunked(std::mem::take(pending)));
+            chunks.extend(chunked(std::mem::take(pending), account));
         };
         // the pieces before this index were taken (or spliced over)
         let mut next = 0;
@@ -293,7 +380,7 @@ impl Pieces {
             pending.extend(put);
         }
         flush(&mut pending, &mut chunks);
-        Pieces::of(head, Arc::new(Run::of(chunks)), tail)
+        Pieces::of(head, Arc::new(Run::of(chunks)), tail, account)
     }
 
     /// The head.
@@ -426,21 +513,35 @@ impl Pieces {
         Arc::as_ptr(&self.0) as usize
     }
 
-    /// The bytes, end to end.
-    #[must_use]
-    pub fn to_vec(&self) -> Vec<u8> {
+    /// The bytes, end to end: the pieces not held read from their entries in order, each
+    /// stretch of an entry inflated once.
+    ///
+    /// # Errors
+    /// As [`Piece::bytes`].
+    pub fn to_vec(&self) -> Result<Vec<u8>, OpcError> {
         let mut out = Vec::with_capacity(self.len());
         out.extend_from_slice(&self.0.head);
-        for piece in self.iter() {
-            out.extend_from_slice(piece.bytes());
-        }
+        self.append_pieces(&mut out)?;
         out.extend_from_slice(&self.0.tail);
-        out
+        Ok(out)
+    }
+
+    /// The pieces' bytes (head and tail aside) appended to `out`, as [`Pieces::to_vec`]
+    /// reads them.
+    ///
+    /// # Errors
+    /// As [`Piece::bytes`].
+    pub fn append_pieces(&self, out: &mut Vec<u8>) -> Result<(), OpcError> {
+        let mut entries = Entries::default();
+        for piece in self.iter() {
+            entries.append(piece, out)?;
+        }
+        Ok(())
     }
 
     /// The tree the bytes parse as within `limits`, parsed once.
     pub(crate) fn tree(&self, parse: impl FnOnce(&[u8]) -> Result<Tree, OpcError>) -> Result<Tree, OpcError> {
-        self.0.tree.get_or_init(|| parse(&self.to_vec())).clone()
+        self.0.tree.get_or_init(|| parse(&self.to_vec()?)).clone()
     }
 
     /// Whether the tree was parsed (and is held).
@@ -455,6 +556,33 @@ impl Pieces {
             pieces: self.clone(),
             at: 0,
             offset: 0,
+            read: None,
+            entries: Entries::default(),
+        }
+    }
+}
+
+/// The entries pieces not held are read from, one reader kept for the entry read last, so
+/// that pieces read in order read each stretch of their entry once.
+#[derive(Debug, Default)]
+struct Entries {
+    last: Option<(Arc<EntryMarks>, RangeReader)>,
+}
+
+impl Entries {
+    /// Append `piece`'s bytes to `out`.
+    fn append(&mut self, piece: &Piece, out: &mut Vec<u8>) -> Result<(), OpcError> {
+        let Some((marks, range)) = piece.marked_range() else {
+            out.extend_from_slice(&piece.bytes()?);
+            return Ok(());
+        };
+        let same = self.last.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, marks));
+        if !same {
+            self.last = Some((Arc::clone(marks), marks.ranges()));
+        }
+        match self.last.as_mut() {
+            Some((_, reader)) => Ok(reader.read_into(range, out)?),
+            None => Ok(()),
         }
     }
 }
@@ -467,33 +595,58 @@ pub struct PiecesReader {
     at: usize,
     /// How far into it.
     offset: usize,
+    /// The segment being read, when it is a piece not held: its bytes, read.
+    read: Option<Vec<u8>>,
+    entries: Entries,
 }
 
 impl PiecesReader {
-    fn segment(&self) -> Option<&[u8]> {
+    fn segment(&mut self) -> std::io::Result<Option<&[u8]>> {
         let p = &self.pieces;
-        match self.at {
+        Ok(match self.at {
             0 => Some(p.head()),
-            i if i <= p.count() => p.get(i - 1).map(Piece::bytes),
+            i if i <= p.count() => match p.get(i - 1) {
+                Some(piece) if piece.marked_range().is_some() => {
+                    if self.read.is_none() {
+                        let mut out = Vec::with_capacity(piece.len());
+                        self.entries
+                            .append(piece, &mut out)
+                            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+                        self.read = Some(out);
+                    }
+                    self.read.as_deref()
+                }
+                Some(Piece {
+                    buffer: Buffer::Held(buffer),
+                    range,
+                    ..
+                }) => Some(buffer.get(range.clone()).unwrap_or_default()),
+                _ => None,
+            },
             i if i == p.count() + 1 => Some(p.tail()),
             _ => None,
-        }
+        })
     }
 }
 
 impl std::io::Read for PiecesReader {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         loop {
-            let Some(segment) = self.segment() else { return Ok(0) };
-            let rest = segment.get(self.offset..).unwrap_or_default();
+            let offset = self.offset;
+            let Some(segment) = self.segment()? else { return Ok(0) };
+            let rest = segment.get(offset..).unwrap_or_default();
+            let n = rest.len().min(buf.len());
+            if n == 0 && !rest.is_empty() {
+                return Ok(0);
+            }
+            if let (Some(to), Some(from)) = (buf.get_mut(..n), rest.get(..n)) {
+                to.copy_from_slice(from);
+            }
             if rest.is_empty() {
                 self.at += 1;
                 self.offset = 0;
+                self.read = None;
                 continue;
-            }
-            let n = rest.len().min(buf.len());
-            if let (Some(to), Some(from)) = (buf.get_mut(..n), rest.get(..n)) {
-                to.copy_from_slice(from);
             }
             self.offset += n;
             return Ok(n);
@@ -525,7 +678,7 @@ mod tests {
             b"]".to_vec(),
         );
         let mut want: Vec<u8> = b"[XY".to_vec();
-        for (i, b) in base.to_vec()[1..2001].iter().enumerate() {
+        for (i, b) in base.to_vec().unwrap()[1..2001].iter().enumerate() {
             if i == 600 {
                 want.extend_from_slice(b"XY");
             } else if !(1500..1503).contains(&i) {
@@ -533,7 +686,7 @@ mod tests {
             }
         }
         want.extend_from_slice(b"]");
-        assert_eq!(next.to_vec(), want);
+        assert_eq!(next.to_vec().unwrap(), want);
         assert_eq!(next.count(), 2000 + 1 - 3);
         assert_eq!(next.len(), want.len());
         assert_eq!(next.get(601).map(Piece::key), Some(-2));
@@ -625,5 +778,60 @@ mod tests {
         );
         assert!(!unordered.ascending());
         assert!(unordered.first_from(1).is_none());
+    }
+
+    #[test]
+    fn pieces_not_held_read_from_their_entry_as_held_pieces_do_and_charge_their_index() {
+        use ooxml_base::held::SHEET_ROWS;
+        use ooxml_zip::{Archive, Limits, Method, NewEntry, Writer, MARK_EVERY};
+        let text: Vec<u8> = (0..2 * MARK_EVERY / 10)
+            .flat_map(|i| format!("<r{}/>", i * 7919 % 100_003).into_bytes())
+            .collect();
+        let mut w = Writer::new();
+        let entry = NewEntry {
+            name: "p.xml".into(),
+            method: Method::Deflated,
+            dos_time: 0,
+            dos_date: 33,
+            external_attr: 0,
+            create_system: 3,
+        };
+        w.add(&entry, &text).unwrap();
+        let archive = Arc::new(Archive::read(Arc::from(w.finish(b"").unwrap()), &Limits::default()).unwrap());
+        let (mut reader, marks) = archive.marked_reader(&archive.entries()[0], &SHEET_ROWS).unwrap();
+        reader.read_to_end(&mut Vec::new()).unwrap();
+        let held: Arc<[u8]> = Arc::from(text.clone());
+        // every 97 bytes a piece, alternately marked and held
+        let cuts: Vec<usize> = (0..text.len()).step_by(97).chain([text.len()]).collect();
+        let pieces: Vec<Piece> = cuts
+            .windows(2)
+            .enumerate()
+            .map(|(i, w)| match i % 3 {
+                0 => Piece::new(Arc::clone(&held), w[0]..w[1], i as i64 + 1, None),
+                _ => Piece::marked(&marks, w[0]..w[1], i as i64 + 1, None),
+            })
+            .collect();
+        let count = pieces.len();
+        let before = SHEET_ROWS.bytes();
+        let all = Pieces::charged(b"<".to_vec(), pieces, b">".to_vec(), &SHEET_ROWS);
+        assert!(SHEET_ROWS.bytes() >= before + count * size_of::<Piece>());
+        let mut want = b"<".to_vec();
+        want.extend_from_slice(&text);
+        want.push(b'>');
+        assert_eq!(all.to_vec().unwrap(), want);
+        let mut read = Vec::new();
+        all.reader().read_to_end(&mut read).unwrap();
+        assert_eq!(read, want);
+        let piece = all.get(1000).unwrap();
+        assert_eq!(&*piece.bytes().unwrap(), &text[cuts[1000]..cuts[1001]]);
+        // an edit's version shares the marked pieces and charges the chunks it makes
+        let next = all.spliced(
+            Vec::new(),
+            vec![(5..6, vec![Piece::whole(b"x".to_vec(), 6, None)])],
+            Vec::new(),
+        );
+        assert_eq!(next.to_vec().unwrap().len(), text.len() - (cuts[6] - cuts[5]) + 1);
+        drop((all, next));
+        assert!(SHEET_ROWS.bytes() <= before + 1_000, "the index given back as it drops");
     }
 }

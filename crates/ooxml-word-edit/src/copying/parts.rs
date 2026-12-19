@@ -127,7 +127,7 @@ impl Parts {
                 PartVersion::Tree(tree) => sink.put(&name, tree.clone())?,
                 PartVersion::Bytes(bytes) => sink.put_bytes(&name, Arc::clone(bytes))?,
                 // a sheet's rows' pieces: a Word copy never makes one
-                PartVersion::Pieces(pieces) => sink.put_bytes(&name, Arc::from(pieces.to_vec()))?,
+                PartVersion::Pieces(pieces) => sink.put_bytes(&name, Arc::from(pieces.to_vec()?))?,
                 PartVersion::Raw(_) | PartVersion::Unwritten(_) => {}
             }
         }

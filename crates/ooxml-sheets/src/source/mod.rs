@@ -273,6 +273,11 @@ impl KeptFacts {
     }
 }
 
+/// What a sheet's facts are kept by: its part (its name, without one).
+fn facts_key(sheet: &SheetEntry) -> String {
+    sheet.part.clone().unwrap_or_else(|| sheet.name.clone())
+}
+
 /// A region's cells by its sheet, data rows and filled merged areas.
 type RegionKey = (String, Area, Vec<Area>);
 
@@ -386,23 +391,29 @@ impl SourceCache {
         sheet: &SheetEntry,
         settings: &ReadSettings,
     ) -> Result<Arc<SheetFacts>, SourceError> {
-        let key = sheet.part.clone().unwrap_or_else(|| sheet.name.clone());
-        let held = |s: &Self| {
-            s.sheets
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .get(&key)
-                .map(|kept| Arc::clone(&kept.facts))
-        };
-        if let Some(found) = held(self) {
+        if let Some(found) = self.facts_kept(sheet) {
             return Ok(found);
         }
-        let read = Arc::new(crate::cells::sheet_facts(workbook, sheet, settings)?);
+        Ok(self.keep_facts(sheet, crate::cells::sheet_facts(workbook, sheet, settings)?))
+    }
+
+    /// The facts of `sheet` kept, when they are.
+    pub(crate) fn facts_kept(&self, sheet: &SheetEntry) -> Option<Arc<SheetFacts>> {
         self.sheets
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(key, KeptFacts::new(Arc::clone(&read)));
-        Ok(read)
+            .get(&facts_key(sheet))
+            .map(|kept| Arc::clone(&kept.facts))
+    }
+
+    /// `facts`, found of `sheet` by a whole pass over this version of it, kept (charged).
+    pub(crate) fn keep_facts(&self, sheet: &SheetEntry, facts: SheetFacts) -> Arc<SheetFacts> {
+        let facts = Arc::new(facts);
+        self.sheets
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(facts_key(sheet), KeptFacts::new(Arc::clone(&facts)));
+        facts
     }
 
     /// The region detected at `key`, or why not, when detected before.

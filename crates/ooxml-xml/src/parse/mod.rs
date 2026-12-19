@@ -125,9 +125,9 @@ impl Place {
         Ok(())
     }
 
-    /// The nodes counted so far forgotten: the limit counts from here.
-    pub(super) fn reset_nodes(&mut self) {
-        self.nodes = 0;
+    /// The nodes counted so far forgotten: the limit counts from here. How many they were.
+    pub(super) fn reset_nodes(&mut self) -> usize {
+        std::mem::take(&mut self.nodes)
     }
 
     /// Back to the scope an element's start found.

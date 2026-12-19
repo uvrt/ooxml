@@ -860,8 +860,9 @@ impl<'a> Scan<'a> {
 
     /// Count [`XmlLimits::max_nodes`] from here on, for a reader that holds nothing per node
     /// it has read past (a streamed bulk read counts the limit per page of what it reads; a
-    /// reader that keeps the part's nodes keeps the limit per part).
-    pub fn reset_nodes(&mut self) {
+    /// reader that keeps the part's nodes keeps the limit per part). How many nodes had
+    /// been counted (a reader that also weighs the part as a whole sums them).
+    pub fn reset_nodes(&mut self) -> usize {
         match &mut self.input {
             Input::Text(core) => core.p.reset_nodes(),
             Input::Stream(s) => s.place.reset_nodes(),

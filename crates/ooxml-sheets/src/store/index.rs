@@ -284,7 +284,32 @@ pub(super) fn walk_part<'s>(
     before: &mut u32,
     meet: &mut dyn FnMut(&mut Scan<'s>, Met) -> Result<bool, XmlError>,
 ) -> Result<bool, XmlError> {
-    while let Some(token) = reader.next()? {
+    walk_part_seen(reader, walk, before, None, meet)
+}
+
+/// A token a walk reads itself, with its text's start and end offsets.
+pub(super) type Seen<'f> = &'f mut dyn FnMut(&Token<'_>, usize, usize);
+
+/// [`walk_part`], each token the walk reads itself (not those `meet` reads) handed to `seen`
+/// first.
+///
+/// # Errors
+/// As [`walk_part`].
+pub(super) fn walk_part_seen<'s>(
+    reader: &mut Scan<'s>,
+    walk: &mut Walk,
+    before: &mut u32,
+    mut seen: Option<Seen<'_>>,
+    meet: &mut dyn FnMut(&mut Scan<'s>, Met) -> Result<bool, XmlError>,
+) -> Result<bool, XmlError> {
+    loop {
+        let start = reader.offset();
+        let Some((token, end)) = reader.next_spanned()? else {
+            break;
+        };
+        if let Some(seen) = seen.as_deref_mut() {
+            seen(&token, start, end);
+        }
         let tag = match token {
             Token::Start(tag) => tag,
             Token::End => {

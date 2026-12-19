@@ -798,7 +798,7 @@ impl Writes<'_> {
         let mut reads = Reads::new(by_block);
         // every address read first, as 0.1's plan reads them before it checks a cell
         let targets = targets(writer, refusals)?;
-        let named = targets.iter().filter(|t| !(by_block && t.block)).count();
+        let (named, rows_of) = named_and_rows(&targets, by_block);
         seen.cells.0.reserve(named);
         for entry in targets {
             let Target {
@@ -816,7 +816,7 @@ impl Writes<'_> {
                 continue;
             }
             if facts.len() == index {
-                facts.push(Facts::of(head, sheet, &guarded, &seen_sheet.part)?);
+                facts.push(Facts::of(head, (writer, &rows_of), (sheet, seen_sheet), &guarded)?);
             }
             let Some(fact) = facts.get(index) else { continue };
             let (part, name) = (&seen_sheet.part, &seen_sheet.name);
@@ -1349,11 +1349,21 @@ struct Facts {
 }
 
 impl Facts {
-    fn of(head: &Head<'_>, sheet: &SheetEntry, guarded: &Guards, part: &str) -> Result<Facts, ToolError> {
-        let found = head
-            .sources
-            .facts(head.book, sheet, head.settings)
+    /// The facts of `sheet` (`seen` in the call): the sheet read once for them and the
+    /// writer's rows where the writer has not opened it ([`WorkbookWriter::sheet_facts`]);
+    /// then the call's rows of it (`rows_of`, by sheet) read ahead together (round 69).
+    fn of(
+        head: &Head<'_>,
+        (writer, rows_of): (&mut WorkbookWriter, &HashMap<&str, Vec<u32>>),
+        (sheet, seen): (&SheetEntry, &SheetSeen),
+        guarded: &Guards,
+    ) -> Result<Facts, ToolError> {
+        let (name, part) = (&*seen.name, &*seen.part);
+        let found = writer
+            .sheet_facts(name, head.sources, head.book, sheet, head.settings)
             .map_err(|e| ToolError::internal(e.message, WHERE))?;
+        let rows = rows_of.get(sheet.name.as_str()).map_or(&[][..], Vec::as_slice);
+        writer.read_ahead(name, rows).map_err(sheets_error)?;
         let tables = head.book.tables().map_err(sheets_error)?;
         let headers = tables
             .iter()
@@ -1377,6 +1387,19 @@ impl Facts {
             open: !found.protected && guarded.guards_nothing(part),
         })
     }
+}
+
+/// How many cells the call's targets name one by one (a block's aside, planned by block),
+/// and the rows they all name, by sheet (read ahead together: round 69).
+fn named_and_rows<'t>(targets: &[Target<'t>], by_block: bool) -> (usize, HashMap<&'t str, Vec<u32>>) {
+    let named = targets.iter().filter(|t| !(by_block && t.block)).count();
+    let mut rows: HashMap<&str, Vec<u32>> = HashMap::new();
+    for target in targets {
+        rows.entry(target.sheet.name.as_str())
+            .or_default()
+            .push(target.cell.row);
+    }
+    (named, rows)
 }
 
 /// A number as JSON gave it: a whole number past 2^53, which a double does not hold exactly,

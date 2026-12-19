@@ -13,9 +13,10 @@ use crate::map::PartMap;
 use crate::name::normalize;
 use crate::pieces::{Pieces, PiecesReader};
 use crate::OpcError;
+use ooxml_base::held::Account;
 use ooxml_base::Limits;
 use ooxml_xml::{parse, Tree};
-use ooxml_zip::{Archive, ArchiveEntryReader, Entry, Method, NewEntry, Writer};
+use ooxml_zip::{Archive, ArchiveEntryReader, Entry, EntryMarks, MarkedReader, Method, NewEntry, Writer};
 use std::sync::{Arc, OnceLock};
 
 /// What a part is in one version of a package.
@@ -157,6 +158,10 @@ impl Source {
     fn stream(&self) -> Result<ArchiveEntryReader, OpcError> {
         Ok(self.archive.owned_reader(self.entry()?)?)
     }
+
+    fn marked(&self, account: &'static Account) -> Result<(MarkedReader, Arc<EntryMarks>), OpcError> {
+        Ok(self.archive.marked_reader(self.entry()?, account)?)
+    }
 }
 
 /// A part's current bytes read as they come ([`Package::reader`]): a stored part's inflated
@@ -168,6 +173,7 @@ pub struct PartReader(PartSource);
 #[derive(Debug)]
 enum PartSource {
     Stored(ArchiveEntryReader),
+    Marked(MarkedReader),
     Held(std::io::Cursor<Arc<[u8]>>),
     Written(std::io::Cursor<Vec<u8>>),
     Pieces(PiecesReader),
@@ -177,6 +183,7 @@ impl std::io::Read for PartReader {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         match &mut self.0 {
             PartSource::Stored(r) => r.read(buf),
+            PartSource::Marked(r) => r.read(buf),
             PartSource::Held(r) => r.read(buf),
             PartSource::Written(r) => r.read(buf),
             PartSource::Pieces(r) => r.read(buf),
@@ -191,7 +198,7 @@ fn saved_bytes(content: &PartVersion) -> Result<Arc<[u8]>, OpcError> {
         PartVersion::Tree(tree) => tree.write().into(),
         PartVersion::Bytes(bytes) => Arc::clone(bytes),
         PartVersion::Unwritten(unwritten) => unwritten.tree.write().into(),
-        PartVersion::Pieces(pieces) => pieces.to_vec().into(),
+        PartVersion::Pieces(pieces) => pieces.to_vec()?.into(),
     })
 }
 
@@ -495,7 +502,7 @@ impl Package {
             Some(PartVersion::Raw(raw)) => Some(raw.source.inflate()?.into()),
             Some(PartVersion::Tree(tree) | PartVersion::Unwritten(Unwritten { tree, .. })) => Some(tree.write().into()),
             Some(PartVersion::Bytes(bytes)) => Some(Arc::clone(bytes)),
-            Some(PartVersion::Pieces(pieces)) => Some(pieces.to_vec().into()),
+            Some(PartVersion::Pieces(pieces)) => Some(pieces.to_vec()?.into()),
         })
     }
 
@@ -510,7 +517,7 @@ impl Package {
             Some(PartVersion::Raw(raw)) => Some(raw.source.inflate()?),
             Some(PartVersion::Tree(tree) | PartVersion::Unwritten(Unwritten { tree, .. })) => Some(tree.write()),
             Some(PartVersion::Bytes(bytes)) => Some(bytes.to_vec()),
-            Some(PartVersion::Pieces(pieces)) => Some(pieces.to_vec()),
+            Some(PartVersion::Pieces(pieces)) => Some(pieces.to_vec()?),
         })
     }
 
@@ -532,6 +539,27 @@ impl Package {
                 Some(PartReader(PartSource::Held(std::io::Cursor::new(Arc::clone(bytes)))))
             }
             Some(PartVersion::Pieces(pieces)) => Some(PartReader(PartSource::Pieces(pieces.reader()))),
+        })
+    }
+
+    /// [`Package::reader`] of a part as stored, marking its entry as it reads
+    /// (`ooxml_zip::Archive::marked_reader`): with the marks, which read ranges of the part
+    /// again once the reader has read it to its end, charged to `account`. `None` for a
+    /// part not as stored, or no such part.
+    ///
+    /// # Errors
+    /// As [`Package::reader`].
+    pub fn marked_reader(
+        &self,
+        name: &str,
+        account: &'static Account,
+    ) -> Result<Option<(PartReader, Arc<EntryMarks>)>, OpcError> {
+        Ok(match self.part(name) {
+            Some(PartVersion::Raw(raw)) => {
+                let (reader, marks) = raw.source.marked(account)?;
+                Some((PartReader(PartSource::Marked(reader)), marks))
+            }
+            _ => None,
         })
     }
 
@@ -813,7 +841,7 @@ impl Package {
                     self.write_part(&mut w, name, entry, &tree.write())?;
                 }
                 (PartVersion::Bytes(bytes), entry) => self.write_part(&mut w, name, entry, bytes)?,
-                (PartVersion::Pieces(pieces), entry) => self.write_part(&mut w, name, entry, &pieces.to_vec())?,
+                (PartVersion::Pieces(pieces), entry) => self.write_part(&mut w, name, entry, &pieces.to_vec()?)?,
             }
         }
         Ok(w.finish(self.archive.comment())?)
