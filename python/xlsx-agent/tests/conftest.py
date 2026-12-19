@@ -26,3 +26,19 @@ def workbook_paths() -> list[Path]:
 def xlsx_path(request) -> Path:
     """Every workbook in turn -- the corpus a test must hold for, not just one happy workbook."""
     return request.param
+
+
+def pytest_addoption(parser):
+    parser.addoption("--run-slow", action="store_true", default=False,
+                     help="also run the measurements marked slow")
+
+
+def pytest_collection_modifyitems(config, items):
+    """The measurements marked slow (large made-up inputs) run with ``--run-slow``; the PR
+    suites hold a small smoke of each instead."""
+    if config.getoption("--run-slow"):
+        return
+    later = pytest.mark.skip(reason="a long measurement: run with --run-slow")
+    for item in items:
+        if "slow" in item.keywords:
+            item.add_marker(later)

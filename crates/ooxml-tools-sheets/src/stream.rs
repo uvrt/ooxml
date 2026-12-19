@@ -33,7 +33,7 @@
 
 mod drawing;
 
-use drawing::{objects, What};
+use drawing::{drawing, objects, What};
 use ooxml_base::supply::{Ahead, Asks, Described, Piece, SupplyError};
 use ooxml_markdown::runs::{destination, escape};
 use ooxml_markdown::supply::{Frame, Lines, Pieces, Slot, Supplied};
@@ -221,6 +221,23 @@ impl XlsxStream {
     /// The sheets' names, in the workbook's order.
     pub fn sheet_names(&self) -> impl Iterator<Item = &str> {
         self.workbook.sheets().iter().map(|s| s.name.as_str())
+    }
+
+    /// The drawing parts the sheets show, in the workbook's order, each once: where the
+    /// pictures the Markdown shows are (their external links, say).
+    ///
+    /// # Errors
+    /// A sheet's relationships part's.
+    pub fn drawing_parts(&self) -> Result<Vec<String>, XlsxStreamError> {
+        let mut parts: Vec<String> = Vec::new();
+        for sheet in self.workbook.sheets().iter().filter_map(|s| s.part.as_deref()) {
+            for part in self.package.relationships(sheet)?.iter().filter_map(drawing) {
+                if !parts.contains(&part) {
+                    parts.push(part);
+                }
+            }
+        }
+        Ok(parts)
     }
 
     /// The sheets as Markdown in chunks of at most `chunk_chars` characters (at least 1).

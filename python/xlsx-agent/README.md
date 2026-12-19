@@ -7,11 +7,13 @@ beside [pptx-agent](../pptx-agent) and [docx-agent](../docx-agent).
 The workbook is held by the Rust core, reached through [ooxml-edit](../ooxml-edit)'s `Toolbox`: it
 opens, holds, undoes and saves the workbook, and runs every call of a workbook tool. xlsx-agent is
 the workbook tool layer on it (`xlsx_agent.tools`): the tools' definitions, the format and the
-application's configuration of it. There is no Python workbook API; everything goes through the
+application's configuration of it. There is no Python workbook API; every edit goes through the
 tools. What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 - The tools, for Claude and OpenAI: [src/xlsx_agent/tools/README.md](src/xlsx_agent/tools/README.md).
 - What the tools serve for workbooks: [SUPPORTED.md](src/xlsx_agent/tools/SUPPORTED.md).
+- Beside the tools, a workbook's sheets as Markdown, a window of rows at a time, for ingesting
+  workbooks (`xlsx_agent.convert`): [docs/convert.md](docs/convert.md).
 
 ## Example
 

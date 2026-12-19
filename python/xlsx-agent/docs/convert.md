@@ -1,0 +1,125 @@
+# Converting a workbook to Markdown (`xlsx_agent.convert`)
+
+`xlsx_agent.convert` reads a workbook's sheets as Markdown where the package lies. The
+workbook's structure (the sheet list, its shared strings and styles) is read at open. Each
+sheet is then read a window of rows at a time, each window written and let go, so memory does
+not grow with the number of rows. It is for ingesting workbooks (search, retrieval, a model's
+context), not for editing them: the agent tools (`xlsx_agent.tools`) do that.
+
+```python
+from xlsx_agent.convert import open_xlsx
+
+with open_xlsx("inventory.xlsx") as book:
+    with open("inventory.md", "w", encoding="utf-8") as out:
+        book.write_markdown(out)
+    for picture in book.pictures():
+        print(picture.sheet, picture.anchor, picture.ordinal, picture.target, picture.alt)
+```
+
+The converter is the same as docx-agent's `open_docx` and pptx-agent's `open_pptx` (all are
+ooxml-edit's `ooxml_edit.convert.Converter`), in shape and in meaning:
+
+- the same sources;
+- the same `markdown()`, `write_markdown()`, `open_part()` and `part_names()`;
+- the same descriptions (`picture_text`, `ahead`, `max_held_bytes`);
+- the same `prepare()`;
+- the same limits and refusals.
+
+docx-agent's [docs/convert.md](../../docx-agent/docs/convert.md) describes each of these;
+this page gives only what is the workbook's own.
+
+## Sources
+
+`open_xlsx(source, *, limits=None)` takes a path, `bytes` or `bytearray` (not copied), or
+a binary file object (one with a descriptor on Unix is read through a descriptor of its
+own, by position). A text file object is refused (`TypeError`). It reads `.xlsx`, `.xlsm`,
+`.xltx` and `.xltm`.
+
+## What is written
+
+Each sheet in the workbook's order, the sheets separated by a blank line:
+
+```markdown
+Sheet: Sales (A1:F3) (hidden)
+
+| Region | Units | Booked | Share | Total |
+| --- | --- | --- | --- | --- |
+| North | 12 | 01-15-24 | 12.50% | $1,234.50 |
+| South\|East | 3 |  |  |  |
+
+![A made-up logo](xl/media/image1.png "Logo")
+
+[chart: column; series: Sales; categories: Q1, Q2]
+```
+
+- **A label line.** `Sheet: ` and the sheet's name, then the range its `dimension` gives
+  (none where the sheet has none), then ` (hidden)` for a hidden or a very hidden sheet.
+  Hidden sheets are written, labelled.
+- **Its cells as a GFM table.** The first row that shows a value is the header; the rows
+  after it that show one are its rows. A value is written as its number format shows it in
+  en-US (dates, percents, currency, booleans as `TRUE`/`FALSE`, errors as `#DIV/0!`); a
+  cell's lines are joined by `<br>`, and Markdown and `|` are escaped. The columns are the
+  `dimension`'s, else those the first window of rows fills.
+- **Its drawings' pictures and charts**, after the table, in anchor order (by row, then
+  column; an absolute anchor last):
+  - a picture, as a Markdown image to its media part, with the shape's name as its title;
+    an external picture links to its URI;
+  - a chart, as its summary (`[chart: column; series: Sales; categories: Q1, Q2]`).
+
+A sheet shows no embedded object: `embedded()` is always empty, and `embedded_text` is never
+asked for. `Embedded` is exported as ooxml-edit's, for the same names as the other formats.
+
+### Known differences from a reading of the whole sheet
+
+The sheet is read a window of rows at a time, so the reading cannot look ahead:
+
+- **The header row** is the first row that shows a value, whatever it holds.
+- **Rows that show nothing are left out**, so row numbers are not kept.
+- **A wider window starts a new table.** A later window that fills a column outside the
+  table ends it; a new table starts with the columns of both, its header the sheet's header
+  row again (empty above the new columns). `counters()["tables_widened"]` counts them.
+- **Merged-away cells are written as the file stores them** (Excel stores them empty):
+  `mergeCells` comes after the rows and is not waited for.
+- **Rows are written in the order the file stores them.**
+- **Built-in number format 14** shows as `mm-dd-yy` (`01-15-24`) for now, as in every reader
+  of the library, not as Excel en-US's `1/15/2024`.
+
+## Records
+
+`pictures()` gives ooxml-edit's record (`ooxml_edit.convert.Picture`) as a subclass that
+adds two fields:
+
+- `sheet`: the name of the sheet the picture is on;
+- `anchor`: the cell its anchor starts at (`B3`), `None` for an absolute anchor.
+
+On a workbook:
+
+- `heading` is the sheet's name;
+- a picture's `caption` is always `None`, because a workbook has no captions;
+- `title` is the shape's name, and `source_part` the drawing part.
+
+`offset`, `sha256`, `pixels`, `format` and `content_type` mean what they mean for a Word
+document.
+
+`media()` lists the package's pictures, then the external pictures the sheets' drawings link
+to, each URI once.
+
+## Limits and refusals
+
+`limits` takes the same settings as `open_docx` (`xlsx_agent.convert.LIMIT_SETTINGS`). The
+refusals are the same classes:
+
+- `EncryptedDocumentError`;
+- `PackageLimitError`;
+- `NotAPackageError`: no ZIP archive, no OPC package, a legacy binary `.xls`, a binary
+  `.xlsb`, a package with no workbook part, or one whose main part is another format's (a
+  Word document's, a deck's). It is the base class of docx-agent's `NotAWordPackageError`.
+
+A sheet that cannot be read is a `ValueError` naming the sheet.
+
+## Memory
+
+Made-up books of 1 M and 5 M cells, read from a path, each peak within 64 MB above the
+interpreter plus the shared strings, and the peak does not grow from 1 M to 5 M.
+`tests/test_convert.py` checks this in a process of its own (run with `--run-slow`; the PR
+suites read a 50,000-cell book).
