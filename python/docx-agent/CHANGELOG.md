@@ -5,6 +5,48 @@ docx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail of every phase.
 
+## 0.4.3 -- v2026.12.20
+
+### Added
+
+- `word_inspect` takes two new arguments, `detail` and `cursor`.
+  - `detail: "outline"` gives, for each block, its id, style, construct and level, and the first 48 characters of its text. A table gives its shape, and a content control gives the outlines of its blocks. Formatting is left out. On the made-up 5,000-paragraph reports the outline is 0.10 of the full reply, and 0.18 of it on the version without tables. `full`, the default, is the reply as before.
+  - With `cursor` (`""` for the first page, then `next_cursor`), a long target comes in pages. Each page holds whole top-level blocks within the reply's budget, with the styles, notes, comments and revisions those blocks reference. The pages joined are the reply unpaged.
+- The body, or a span of blocks, is read one page at a time, so a page costs about the same anywhere in the document. Paging all of the 5,000-paragraph report took about 11 s of CPU over 240 pages, about 45 ms a page; the outline took about 3 s over 33 pages. Any other target is read whole on each call and then paged.
+- A cursor from another version of the document is refused, with the call for the first page.
+- Without the new arguments every reply is unchanged, byte for byte, with one exception. When a reply is over the budget, the envelope that cuts it now carries a `try_call`: the same call with `cursor: ""`.
+- The definition grows by 203 characters, 47 o200k tokens. Round 70.
+
+- `docx_agent.convert`: each picture's record now says what it shows and where it sits. New fields:
+  - `caption`: the caption paragraph directly after the picture (else the one directly before it, in the same story or table cell). A caption paragraph has the Caption style, under any localised style id, or holds a `SEQ` field. For a floating picture, a caption in a text box anchored beside it counts first.
+  - `heading`: the text of the body heading the picture comes under.
+  - `sha256`: the digest of the picture part's bytes. The same picture gives the same key in any document.
+  - `pixels`, `format` and `content_type` of the picture part.
+
+  Embedded objects gain `sha256` and `heading`; `media()` gains `sha256`. `pictures()`, `embedded()` and `media()` take `hash=False` to skip the digests. Otherwise each part is hashed once, on the first call, and the digest is kept. A picture in a table written as HTML now has an `offset`, where its `<img` starts. The records are now `ooxml_edit.convert`'s, shared by every format's converter.
+
+- `docx_agent.convert`: `markdown()` and `write_markdown()` take `picture_text` and `embedded_text`, a mapping or a callable giving a description for each picture or embedded object, by ordinal. The description is written after the block that holds the marker (indented in a list item, quoted in a quote), or inline after the marker in a table cell, and the records' offsets follow it. A callable may return a future: the reading goes on while answers are outstanding, within `ahead` (64) answers and `max_held_bytes` (8 MiB) of held text, so the caller decides how many run at once. Without either argument the Markdown is unchanged.
+
+- `docx_agent.convert`: `Converter.prepare(target, *, max_side=2048, tile=1536, min_shrink=2.0, overlap=0, formats=("jpeg", "png"), quality=85, max_tiles=64, min_detail=None)` makes a picture ready for a vision model. `target` is a `Picture` or `Media` record or a part name; an external picture is refused (never fetched).
+  - The overview's long side is at most `max_side`. A picture the overview shrinks by more than `min_shrink` also gets tiles at source resolution, halved as often as `max_tiles` needs (said in `tile_scale` and `notes`), each with its detail; `min_detail` lists blank tiles in `skipped` instead of making them. `tiles()` makes them one at a time as the decode reaches them, holding rows only.
+  - Formats: a JPEG picture stays JPEG; a picture with alpha, a palette or vector content (EMF, WMF, SVG) is PNG; any other opaque picture (a PNG, WebP or BMP), with both formats allowed, is written in the format that is smaller at its overview, and `notes` says which and by how much. A photo comes out JPEG; a drawing, chart or screenshot comes out PNG (a made-up 100 MP plan's tiles: 742 KB as PNG, 10.7 MB as JPEG). `formats="png"` or `formats="jpeg"` forces one (transparency flattened onto white for JPEG, and noted). `quality` (1 to 100) is JPEG's. An empty `formats` or a `quality` outside 1 to 100 is a `ValueError` saying what to send.
+  - JPEG pictures, baseline and progressive, are read with our own decoder, whose output equals libjpeg-turbo's. A baseline JPEG is read row by row: a made-up 96 MP photo's overview and all 48 tiles peak at about 19 MB. A progressive JPEG is read once a pass: the same photo's overview and tiles peak at about 71 MB and take about 10 s of CPU, and `notes` says how many passes were made. An arithmetic-coded, lossless or 12-bit JPEG is refused with a `ValueError` saying to send a baseline JPEG or a PNG. PNG is read row by row; an interlaced PNG, a GIF, a WebP and a BMP are decoded whole within the rendering budgets; TIFF is refused, naming the formats that are prepared.
+  - Every call releases the interpreter: threads may prepare many pictures at once.
+
+### Changed
+
+- `docx_agent.convert.Converter` is ooxml-edit's converter (`ooxml_edit.convert.Converter`), shared with pptx-agent's `open_pptx`; nothing changes for a caller. `NotAWordPackageError` is now a subclass of `NotAPackageError`, the refusal every format's converter gives.
+
+### Fixed
+
+- A chart with two value axes of the same XML (a duplicate axis) finds its value axis, and an axis edit lands on the axis it names.
+
+- Blocks of the same XML in one document are always told apart, even before they have ids of their own: two equal content controls are each named as themselves in `touched`; an alternate-content branch repeated as two equal choices is read once; the second of two equal text boxes in one run has its own path; a merged pair of equal cells in a row reads its own cell; a repeated paragraph no longer takes the first one's key; and a formatting check or a table's row keeps of an equal paragraph or nested table in another cell is read for that cell. A list copy that continues the list before the place reads every paragraph up to the place.
+
+- `word_inspect` resolves each table once for all its cells. Before, the whole table was resolved again for every cell, so a body with tables took time that grew with the square of each table's cells: on a made-up 5,000-paragraph report with 40 tables of 25 × 6 cells, `word_inspect` of the body took 9.0 s of CPU and now takes 1.9–2.1 s. The reply is unchanged, byte for byte. Round 70.
+
+- `word_inspect` writes its reply once, straight from what it reads, instead of building it as a JSON tree, copying that tree into the reply and writing the copy out. A paragraph's effective formatting is written once per call for each style and direct formatting, and a cell paragraph's place in its table is looked up once instead of three times. A reply over the size budget is no longer held whole before it is cut. The reply is unchanged, byte for byte. Round 70.
+
 ## 0.4.2 -- v2026.12.18
 
 ### Added

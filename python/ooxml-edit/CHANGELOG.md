@@ -4,6 +4,35 @@ Versions are those in `pyproject.toml`; none is published to PyPI yet. Each vers
 reaches `main` is tagged `v<version>` on the commit that brought it, from 0.62.0; the
 earlier ones were never tagged.
 
+## 0.131.2 -- v2026.12.20
+
+### Added
+
+- `memory_held()` has a new account, `sheet_rows`. It counts what a workbook holds for a sheet that a cell write has opened: the row index and the inflate marks the rows are read again from. The sheet's bytes themselves are not held. On a made-up 5 M-cell sheet the account holds about 47 MB. Before, such a sheet held its whole inflated part of about 223 MB. Round 69.
+
+- `memory_held()` also reports `sheet_facts`: the whole-sheet facts (used range, merged areas, array blocks, rules, protection) that workbooks' versions keep. They hold no cells. Round 69.
+
+- `Session.shutdown()` ends a session on the Rust host. Every call in flight is stopped and every document is closed. What the session keeps (its documents' caches, blobs, outputs, datasets and call log) is let go at once. A later use raises `SessionShutDown`, which names what ended the session and says to make a new one with `toolbox.session()`. Calling it again does nothing. `close(doc_id)` still closes one document.
+- `Toolbox.close()` now also lets the toolbox's Rust hosts go: the toolbox keeps none, and a later `toolbox.session()` raises `SessionShutDown`. A session made before keeps working, holding its host (fonts and picture cache), until it is shut down or dropped. Ownership follows references, and the last owner to go frees the host.
+- `Limits.picture_cache_bytes` (64 MiB by default) sets the decoded pictures a toolbox's host keeps for drawing slides. `Limits.font_cache_bytes` is documented as not read; it is still accepted. `Limits.image_cache_bytes` is documented as the per-document bound it is. Round 70.
+- `ooxml_edit.tools.memory_held()`, the public entry (`ooxml_core` is internal), returns the bytes the process's caches hold now, by kind of cache, as a dict (the core's counts). Once a session is shut down and its toolbox is closed, every count is back where it started. Round 70.
+
+- A result cut to the reply's budget names the call that asks for the rest as `try_call` where the tool gives one (`Result.ask`; on the Rust host, the tool's `Done.ask`, now carried to Python with the reply's application part), as the Rust host's own cut does. The first tool to give one is `word_inspect`: its cut names the same call with `cursor: ""`, its first page. A result without one is cut as before. Round 70.
+
+- `ooxml_edit.convert`: the records a format library's converter gives beside its Markdown (`Picture`, `Embedded`, `Media`), shared by every format. A picture's record carries its caption, the heading it comes under, the SHA-256 digest of its part, and the part's pixels, format and content type. The format libraries' converters (`docx_agent.convert`, `pptx_agent.convert`, `xlsx_agent.convert`) give them.
+
+- `ooxml_edit.streams.DescriptionRequest`: the request a streamed reading gives for a picture's or an embedded object's description (the converters' `picture_text`, `embedded_text`).
+
+- `ooxml_edit.streams` re-exports `Prepared`, `PreparedTiles`, `Image`, `GridTile` and `Tile`; `ooxml_edit.convert.part_of(target)` gives the part a `Picture`, a `Media` record or a part name names, and refuses an external picture (never fetched).
+
+### Changed
+
+- `ooxml_edit.convert.Converter`: every format's converter (Markdown in chunks, the `picture_text` / `embedded_text` supply driver, the records, `prepare`, `open_part`), which the format libraries subclass, with `PartReader`, `LIMIT_SETTINGS`, `Describer` and `limits_of`; `ooxml_edit.streams.open_stream(kind, source, limits, *, opener, **options)` opens a path, a file descriptor, bytes or a file object as the core's `PackageStream`. `ooxml_edit.streams` exports `PackageStream` and `NotAPackageError` in place of `WordStream`.
+
+### Fixed
+
+- `HostResult.to_json` returns a new envelope whose values are the reply's own, as `Result.to_json` does, instead of a deep copy made through `json.dumps` and `json.loads`. `to_text` (which calls it) no longer copies a large reply twice; its text is unchanged. Round 70.
+
 ## 0.131.1 -- v2026.12.18
 
 ### Added

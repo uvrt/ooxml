@@ -31,7 +31,14 @@
 # redline("list") names it.  docx-agent's environment draws a made-up document with
 # docx2svg's text as outlines, and outline_svg gives an Outlined with no text kept; then reads
 # a made-up document with a table, a footnote, a header and a comment as Markdown with
-# docx_agent.convert.open_docx (comments=True), and its pictures and embedded objects.
+# docx_agent.convert.open_docx (comments=True), and its pictures and embedded objects; then
+# a made-up document of six pictures described by futures answered out of order (the same
+# text as answered in order), a large picture prepared as an overview and tiles, and
+# word_inspect's pages (cursor) joined to the whole reply and its outline (detail), timed.
+# pptx-agent's environment also reads a made-up 200-slide deck with a hidden slide and a
+# picture with pptx_agent.convert.open_pptx (Markdown, the picture's slide, prepare), and
+# xlsx-agent's a made-up 100,000-cell workbook with a picture with xlsx_agent.convert.open_xlsx
+# (Markdown, the picture's sheet and anchor), each timed.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -225,6 +232,76 @@ with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0,
     assert len(got) == 100_001 and [cell["v"] for cell in got[-1]] == [100_000, "Made-up item 100000", 50_000], got[-1]
 print(f"  read_cells ok: a made-up sheet of 100,000 rows of 3 columns read whole, {took:.1f} s")
 PY
+    "$work/$agent/bin/python" - "$work" <<'PY'
+# xlsx-agent: a made-up 100,000-cell workbook with a picture read as Markdown with open_xlsx,
+# its picture record with its sheet and anchor (round 71)
+import io, struct, sys, time, zipfile, zlib
+from pathlib import Path
+from xlsx_agent.convert import NotAPackageError, open_xlsx
+MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+PKG = "http://schemas.openxmlformats.org/package/2006/relationships"
+XDR = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"
+A = "http://schemas.openxmlformats.org/drawingml/2006/main"
+CT = "application/vnd.openxmlformats-officedocument."
+def png(width: int, height: int) -> bytes:
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    rows = b"".join(b"\0" + bytes([128]) * width for _ in range(height))
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+def rels(items: list[tuple[str, str, str]]) -> str:
+    return f'<Relationships xmlns="{PKG}">' + "".join(
+        f'<Relationship Id="{i}" Type="{R}/{k}" Target="{t}"/>' for i, k, t in items) + "</Relationships>"
+rows_count, columns = 20_000, "ABCDE"
+header = '<row r="1">' + "".join(f'<c r="{c}1" t="inlineStr"><is><t>Column {c}</t></is></c>' for c in columns) + "</row>"
+body = "".join(f'<row r="{r}">' + f'<c r="A{r}" t="inlineStr"><is><t>Made-up item {r}</t></is></c>'
+               + "".join(f'<c r="{c}{r}"><v>{r * k}</v></c>' for k, c in enumerate(columns[1:], 1)) + "</row>"
+               for r in range(2, rows_count + 1))
+drawing = (f'<xdr:wsDr xmlns:xdr="{XDR}" xmlns:a="{A}" xmlns:r="{R}"><xdr:oneCellAnchor><xdr:from><xdr:col>6</xdr:col>'
+           '<xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="1905000" cy="952500"/>'
+           '<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Picture 2" descr="A made-up logo"/><xdr:cNvPicPr/></xdr:nvPicPr>'
+           '<xdr:blipFill><a:blip r:embed="rIdP"/></xdr:blipFill><xdr:spPr/></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>')
+out = io.BytesIO()
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("xl/workbook.xml", f'<workbook xmlns="{MAIN}" xmlns:r="{R}"><sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets></workbook>')
+    z.writestr("xl/_rels/workbook.xml.rels", rels([("rId1", "worksheet", "worksheets/sheet1.xml")]))
+    z.writestr("xl/worksheets/sheet1.xml", f'<worksheet xmlns="{MAIN}" xmlns:r="{R}"><sheetData>{header}{body}</sheetData>'
+               '<drawing r:id="rIdD"/></worksheet>')
+    z.writestr("xl/worksheets/_rels/sheet1.xml.rels", rels([("rIdD", "drawing", "../drawings/drawing1.xml")]))
+    z.writestr("xl/drawings/drawing1.xml", drawing)
+    z.writestr("xl/drawings/_rels/drawing1.xml.rels", rels([("rIdP", "image", "../media/image1.png")]))
+    z.writestr("xl/media/image1.png", png(64, 32))
+    z.writestr("_rels/.rels", rels([("rId1", "officeDocument", "xl/workbook.xml")]))
+    z.writestr("[Content_Types].xml", (
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>'
+        f'<Override PartName="/xl/workbook.xml" ContentType="{CT}spreadsheetml.sheet.main+xml"/>'
+        f'<Override PartName="/xl/worksheets/sheet1.xml" ContentType="{CT}spreadsheetml.worksheet+xml"/>'
+        f'<Override PartName="/xl/drawings/drawing1.xml" ContentType="{CT}drawing+xml"/></Types>'))
+path = Path(sys.argv[1]) / "made-up-100k.xlsx"
+path.write_bytes(out.getvalue())
+start = time.perf_counter()
+with open_xlsx(path) as book:
+    text = "".join(book.markdown())
+    pictures = book.pictures()
+took = time.perf_counter() - start
+assert text.startswith("Sheet: Data"), text[:200]
+assert "| Column A | Column B |" in text and f"| Made-up item {rows_count} | {rows_count} | {rows_count * 2} |" in text
+[picture] = pictures
+assert (picture.sheet, picture.anchor, picture.heading, picture.pixels) == ("Data", "G2", "Data", (64, 32)), picture
+assert text[picture.offset:].startswith("![A made-up logo](xl/media/image1.png")
+try:
+    with open_xlsx(b"not a package") as refused:
+        "".join(refused.markdown())
+except NotAPackageError:
+    pass
+else:
+    raise AssertionError("bytes that are no package were read")
+print(f"  open_xlsx ok: a made-up workbook of {rows_count * len(columns):,} cells read as {len(text):,} characters",
+      f"of Markdown, its picture at Data!{picture.anchor}; {took:.2f} s")
+PY
   fi
   # docx-agent: a made-up document's text drawn as outlines by docx2svg (phase 5, Python inventory PR 8)
   if [ "$agent" = docx-agent ]; then
@@ -318,6 +395,100 @@ else:
 print(f"  convert ok: a made-up document with a table, a footnote, a header and a comment read as",
       f"{len(text)} characters of Markdown, the comment with its anchor; no package refused")
 PY
+    "$work/$agent/bin/python" - "$work" <<'PY'
+# docx-agent: pictures described by futures answered out of order, a picture prepared, and
+# word_inspect's outline and pages (rounds 70 and 71)
+import concurrent.futures, io, struct, sys, time, zipfile, zlib
+from pathlib import Path
+from docx_agent.convert import NotAWordPackageError, Prepared, open_docx
+from ooxml_edit.streams import NotAPackageError
+from docx_agent.tools import FORMAT, GROUPS, TOOLS
+from ooxml_edit.tools import Toolbox
+def png(width: int, height: int, shade: int) -> bytes:
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    rows = b"".join(b"\0" + bytes([shade]) * width for _ in range(height))
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+WP = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+A = "http://schemas.openxmlformats.org/drawingml/2006/main"
+PIC = "http://schemas.openxmlformats.org/drawingml/2006/picture"
+PKG = "http://schemas.openxmlformats.org/package/2006/relationships"
+def picture(n: int) -> str:
+    return (f'<w:p><w:r><w:drawing><wp:inline><wp:extent cx="952500" cy="476250"/>'
+            f'<wp:docPr id="{n}" name="Picture {n}" descr="Made-up figure {n}"/><a:graphic><a:graphicData uri="{PIC}">'
+            f'<pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="Picture {n}"/><pic:cNvPicPr/></pic:nvPicPr>'
+            f'<pic:blipFill><a:blip r:embed="rIdP{n}"/></pic:blipFill><pic:spPr/></pic:pic></a:graphicData>'
+            "</a:graphic></wp:inline></w:drawing></w:r></w:p>")
+body = "".join(f'<w:p><w:r><w:t>Made-up section {n}</w:t></w:r></w:p>{picture(n)}' for n in range(1, 7))
+out = io.BytesIO()
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("[Content_Types].xml", (
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>'
+        '<Override PartName="/word/document.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'))
+    z.writestr("_rels/.rels", f'<Relationships xmlns="{PKG}"><Relationship Id="rId1" '
+               f'Type="{R}/officeDocument" Target="word/document.xml"/></Relationships>')
+    z.writestr("word/_rels/document.xml.rels", f'<Relationships xmlns="{PKG}">' + "".join(
+        f'<Relationship Id="rIdP{n}" Type="{R}/image" Target="media/image{n}.png"/>' for n in range(1, 7))
+        + "</Relationships>")
+    z.writestr("word/document.xml", f'<w:document xmlns:w="{W}" xmlns:r="{R}" xmlns:wp="{WP}" xmlns:a="{A}" '
+               f'xmlns:pic="{PIC}"><w:body>{body}<w:sectPr/></w:body></w:document>')
+    for n in range(1, 7):
+        z.writestr(f"word/media/image{n}.png", png(3000 if n == 1 else 40, 2000 if n == 1 else 30, 40 * n))
+path = Path(sys.argv[1]) / "made-up-figures.docx"
+path.write_bytes(out.getvalue())
+delays = {1: 0.12, 2: 0.0, 3: 0.08, 4: 0.02, 5: 0.05, 6: 0.0}
+def describe(n: int) -> str:
+    time.sleep(delays[n])
+    return f"Figure {n}: a made-up grey block."
+with open_docx(path) as doc:
+    expected = "".join(doc.markdown(picture_text={n: describe(n) for n in range(1, 7)}))
+start = time.perf_counter()
+finished: list[int] = []
+with concurrent.futures.ThreadPoolExecutor(6) as pool, open_docx(path) as doc:
+    def ask(n: int):
+        future = pool.submit(describe, n)
+        future.add_done_callback(lambda _f, n=n: finished.append(n))
+        return future
+    text = "".join(doc.markdown(picture_text=ask, ahead=4))
+    pictures = doc.pictures()
+    prepared = doc.prepare(pictures[0], max_side=512, tile=512)
+    tiles = list(prepared.tiles())
+took = time.perf_counter() - start
+assert text == expected, "futures answered out of order give the same text"
+assert finished != sorted(finished), finished
+assert all(text[p.offset:].startswith("![") for p in pictures) and len(pictures) == 6
+assert all(f"Figure {n}: a made-up grey block." in text for n in range(1, 7))
+assert isinstance(prepared, Prepared) and prepared.source_pixels == (3000, 2000) and max(prepared.overview.pixels) <= 512
+assert len(tiles) == len(prepared.grid) > 1, (len(tiles), len(prepared.grid))
+assert issubclass(NotAWordPackageError, NotAPackageError)
+print(f"  pictures ok: 6 pictures described by futures answered out of order ({finished}), the same text;",
+      f"a 3000x2000 picture prepared as a {prepared.overview.format} overview and {len(tiles)} tiles; {took:.2f} s")
+with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
+    session = box.session()
+    doc = box.dispatch(session, "new_document", {"kind": "docx", "name": "long.docx"}).doc
+    markdown = "\n\n".join(f"Paragraph {k} of a made-up report, long enough to fill pages soon." for k in range(400))
+    assert box.dispatch(session, "word_insert_markdown", {"doc": doc, "at": "end", "markdown": markdown}).ok
+    start = time.perf_counter()
+    whole = box.dispatch(session, "word_inspect", {"doc": doc, "target": "body"})
+    blocks, cursor, pages = [], "", 0
+    while cursor is not None:
+        page = box.dispatch(session, "word_inspect", {"doc": doc, "target": "body", "cursor": cursor})
+        assert page.ok, page.to_json()
+        blocks.extend(page.data["blocks"])
+        cursor, pages = page.next_cursor, pages + 1
+    outline = box.dispatch(session, "word_inspect", {"doc": doc, "target": "body", "detail": "outline"})
+    took = time.perf_counter() - start
+    assert pages > 1 and blocks == whole.data["blocks"], pages
+    assert outline.ok and len(outline.to_text()) * 4 <= len(whole.to_text())
+print(f"  word_inspect ok: 400 paragraphs in {pages} pages joined to the whole reply; the outline",
+      f"{len(outline.to_text()) / len(whole.to_text()):.2f} of it; {took:.2f} s")
+PY
   fi
   # pptx-agent: our own save of a deck refreshed unedited is no change (round 65)
   if [ "$agent" = pptx-agent ]; then
@@ -397,6 +568,100 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
     assert "slide(s) 1, 2" in outline.to_json()["summary"], outline.to_json()["summary"]
 print("  redline ok: a slide edited with redline=\"hidden-slides\" saved with one hidden copy at the end;",
       "opened again, the copy is taken out and redline(\"list\") names it")
+PY
+    "$work/$agent/bin/python" - "$work" <<'PY'
+# pptx-agent: a made-up 200-slide deck with a hidden slide and a picture read as Markdown with
+# open_pptx, its picture record and the picture prepared (round 71)
+import io, struct, sys, time, zipfile, zlib
+from pathlib import Path
+from pptx_agent.convert import NotAPackageError, Prepared, open_pptx
+P = "http://schemas.openxmlformats.org/presentationml/2006/main"
+A = "http://schemas.openxmlformats.org/drawingml/2006/main"
+R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+PKG = "http://schemas.openxmlformats.org/package/2006/relationships"
+CT = "application/vnd.openxmlformats-officedocument.presentationml."
+NS = f'xmlns:a="{A}" xmlns:r="{R}" xmlns:p="{P}"'
+TREE = '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>'
+def png(width: int, height: int) -> bytes:
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    rows = b"".join(b"\0" + bytes([128]) * width for _ in range(height))
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+def rels(items: list[tuple[str, str, str]]) -> str:
+    return f'<Relationships xmlns="{PKG}">' + "".join(
+        f'<Relationship Id="{i}" Type="{R}/{k}" Target="{t}"/>' for i, k, t in items) + "</Relationships>"
+def sp(sid: int, ph: str, text: str) -> str:
+    return (f'<p:sp><p:nvSpPr><p:cNvPr id="{sid}" name="Shape {sid}"/><p:cNvSpPr/><p:nvPr>{ph}</p:nvPr></p:nvSpPr>'
+            '<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="914400" cy="457200"/></a:xfrm></p:spPr>'
+            f'<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>{text}</a:t></a:r></a:p></p:txBody></p:sp>')
+PICTURE = ('<p:pic><p:nvPicPr><p:cNvPr id="4" name="Picture 4" descr="A made-up chart"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>'
+           '<p:blipFill><a:blip r:embed="rIdP"/></p:blipFill><p:spPr><a:xfrm><a:off x="0" y="0"/>'
+           '<a:ext cx="1905000" cy="952500"/></a:xfrm></p:spPr></p:pic>')
+out, count, hidden = io.BytesIO(), 200, 7
+types = [("/ppt/presentation.xml", CT + "presentation.main+xml"), ("/ppt/slideMasters/slideMaster1.xml", CT + "slideMaster+xml"),
+         ("/ppt/slideLayouts/slideLayout1.xml", CT + "slideLayout+xml")]
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    ids, prels = [], [("rIdM", "slideMaster", "slideMasters/slideMaster1.xml")]
+    for n in range(1, count + 1):
+        shapes = sp(2, '<p:ph type="title"/>', f"Made-up topic {n}") + sp(3, '<p:ph idx="1"/>', f"Point {n}")
+        items = [("rIdL", "slideLayout", "../slideLayouts/slideLayout1.xml")]
+        if n == 3:
+            shapes += PICTURE
+            items.append(("rIdP", "image", "../media/image1.png"))
+        show = ' show="0"' if n == hidden else ""
+        z.writestr(f"ppt/slides/slide{n}.xml", f'<p:sld {NS}{show}><p:cSld><p:spTree>{TREE}{shapes}</p:spTree></p:cSld></p:sld>')
+        z.writestr(f"ppt/slides/_rels/slide{n}.xml.rels", rels(items))
+        ids.append(f'<p:sldId id="{255 + n}" r:id="rIdS{n}"/>')
+        prels.append((f"rIdS{n}", "slide", f"slides/slide{n}.xml"))
+        types.append((f"/ppt/slides/slide{n}.xml", CT + "slide+xml"))
+    z.writestr("ppt/media/image1.png", png(2400, 1200))
+    z.writestr("ppt/presentation.xml", (
+        f'<p:presentation {NS}><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rIdM"/></p:sldMasterIdLst>'
+        f'<p:sldIdLst>{"".join(ids)}</p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/>'
+        "</p:presentation>"))
+    z.writestr("ppt/_rels/presentation.xml.rels", rels(prels))
+    z.writestr("ppt/slideMasters/slideMaster1.xml", (
+        f'<p:sldMaster {NS}><p:cSld><p:spTree>{TREE}</p:spTree></p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" '
+        'accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" '
+        'hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rIdL"/>'
+        "</p:sldLayoutIdLst></p:sldMaster>"))
+    z.writestr("ppt/slideMasters/_rels/slideMaster1.xml.rels", rels([("rIdL", "slideLayout", "../slideLayouts/slideLayout1.xml")]))
+    z.writestr("ppt/slideLayouts/slideLayout1.xml", f'<p:sldLayout {NS}><p:cSld><p:spTree>{TREE}</p:spTree></p:cSld></p:sldLayout>')
+    z.writestr("ppt/slideLayouts/_rels/slideLayout1.xml.rels", rels([("rIdM", "slideMaster", "../slideMasters/slideMaster1.xml")]))
+    z.writestr("_rels/.rels", rels([("rId1", "officeDocument", "ppt/presentation.xml")]))
+    z.writestr("[Content_Types].xml", (
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>'
+        + "".join(f'<Override PartName="{n}" ContentType="{t}"/>' for n, t in types) + "</Types>"))
+path = Path(sys.argv[1]) / "made-up-200.pptx"
+path.write_bytes(out.getvalue())
+start = time.perf_counter()
+with open_pptx(path) as deck:
+    text = "".join(deck.markdown())
+    pictures = deck.pictures()
+    prepared = deck.prepare(pictures[0], max_side=600, tile=800)
+    tiles = list(prepared.tiles())
+took = time.perf_counter() - start
+assert text.startswith("Slide 1\n\n# Made-up topic 1\n"), text[:200]
+assert f"\nSlide {hidden} (hidden)\n\n# Made-up topic {hidden}\n" in text
+assert "\nSlide 200\n\n# Made-up topic 200\n" in text
+[picture] = pictures
+assert (picture.slide, picture.heading, picture.alt) == (3, "Made-up topic 3", "A made-up chart"), picture
+assert text[picture.offset:].startswith("![A made-up chart](ppt/media/image1.png")
+assert isinstance(prepared, Prepared) and prepared.source_pixels == (2400, 1200) and max(prepared.overview.pixels) <= 600
+assert len(tiles) == len(prepared.grid) > 1
+try:
+    with open_pptx(b"not a package") as refused:
+        "".join(refused.markdown())
+except NotAPackageError:
+    pass
+else:
+    raise AssertionError("bytes that are no package were read")
+print(f"  open_pptx ok: a made-up 200-slide deck read as {len(text):,} characters of Markdown, slide {hidden}",
+      f"labelled hidden, its picture on slide 3 under its title, prepared as an overview and {len(tiles)} tiles;",
+      f"{took:.2f} s")
 PY
   fi
 done

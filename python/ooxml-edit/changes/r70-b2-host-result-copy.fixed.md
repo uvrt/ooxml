@@ -1,1 +1,0 @@
-- `HostResult.to_json` returns a new envelope whose values are the reply's own, as `Result.to_json` does, instead of a deep copy made through `json.dumps` and `json.loads`. `to_text` (which calls it) no longer copies a large reply twice; its text is unchanged. Round 70, r70-b2.

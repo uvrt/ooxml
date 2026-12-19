@@ -1,8 +1,0 @@
-- `word_inspect` takes two new arguments, `detail` and `cursor`.
-  - `detail: "outline"` gives, for each block, its id, style, construct and level, and the first 48 characters of its text. A table gives its shape, and a content control gives the outlines of its blocks. Formatting is left out. On the made-up 5,000-paragraph reports the outline is 0.10 of the full reply, and 0.18 of it on the version without tables. `full`, the default, is the reply as before.
-  - With `cursor` (`""` for the first page, then `next_cursor`), a long target comes in pages. Each page holds whole top-level blocks within the reply's budget, with the styles, notes, comments and revisions those blocks reference. The pages joined are the reply unpaged.
-- The body, or a span of blocks, is read one page at a time, so a page costs about the same anywhere in the document. Paging all of the 5,000-paragraph report took about 11 s of CPU over 240 pages, about 45 ms a page; the outline took about 3 s over 33 pages. Any other target is read whole on each call and then paged.
-- A cursor from another version of the document is refused, with the call for the first page.
-- Without the new arguments every reply is unchanged, byte for byte, with one exception. When a reply is over the budget, the envelope that cuts it now carries a `try_call`: the same call with `cursor: ""`.
-- The definition grows by 203 characters, about 58 estimated tokens.
-- Round 70, r70-b3.
