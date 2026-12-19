@@ -261,7 +261,7 @@ impl BlockFacts {
         for (k, node) in element.children().iter().enumerate() {
             if let Node::Element(child) = node {
                 let within = Within {
-                    fallback: within.fallback || crate::mc::unchosen(element, child),
+                    fallback: within.fallback || crate::mc::unchosen(element, k),
                     ..within
                 };
                 path.push(index(k));

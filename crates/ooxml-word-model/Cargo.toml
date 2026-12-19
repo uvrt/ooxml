@@ -23,5 +23,9 @@ thiserror.workspace = true
 serde_json.workspace = true
 flate2.workspace = true
 
+[dev-dependencies]
+# every equal subtree shared, so that identity bugs fail on every run (ooxml-xml parse/intern.rs)
+ooxml-xml = { workspace = true, features = ["share-all"] }
+
 [lints]
 workspace = true

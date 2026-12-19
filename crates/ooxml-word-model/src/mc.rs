@@ -48,8 +48,6 @@ pub trait Markup<'t>: Copy {
     fn declared(self, prefix: &str) -> Option<&'t str>;
     /// Its attributes' names.
     fn attribute_names(self) -> impl Iterator<Item = &'t QName> + 't;
-    /// Whether it is the node `other`.
-    fn same(self, other: Self) -> bool;
 }
 
 impl<'t> Markup<'t> for &'t Element {
@@ -75,10 +73,6 @@ impl<'t> Markup<'t> for &'t Element {
     fn attribute_names(self) -> impl Iterator<Item = &'t QName> + 't {
         self.attributes().iter().map(|a| &*a.name)
     }
-
-    fn same(self, other: Self) -> bool {
-        std::ptr::eq(self, other)
-    }
 }
 
 /// Whether `node` is the element `mc:{local}`.
@@ -96,20 +90,38 @@ pub fn is_alternate(element: &Element) -> bool {
 /// Choice they understand, else its Fallback; `None` where it has neither.
 #[must_use]
 pub fn chosen(alternate: &Element) -> Option<&Arc<Element>> {
-    let branch = chosen_in(alternate)?;
-    alternate.child_elements().find(|c| std::ptr::eq(&***c, branch))
+    alternate.children().get(chosen_at(alternate)?)?.as_element()
+}
+
+/// The place of [`chosen`] among `alternate`'s child nodes (every node counted): the
+/// branch is told by its place, as two equal branches may be one node of the parsed tree.
+#[must_use]
+pub fn chosen_at(alternate: &Element) -> Option<usize> {
+    let nth = chosen_place_in(alternate)?;
+    alternate
+        .children()
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| n.as_element().is_some())
+        .nth(nth)
+        .map(|(k, _)| k)
 }
 
 /// [`chosen`] in any tree: of the `mc:AlternateContent` `alternate`, its first Choice the
 /// readers understand ([`UNDERSTOOD`]), else its first Fallback.
 pub fn chosen_in<'t, N: Markup<'t>>(alternate: N) -> Option<N> {
+    alternate.child_nodes().nth(chosen_place_in(alternate)?)
+}
+
+/// The place of [`chosen_in`] among `alternate`'s [`Markup::child_nodes`].
+fn chosen_place_in<'t, N: Markup<'t>>(alternate: N) -> Option<usize> {
     let mut fallback = None;
-    for branch in alternate.child_nodes() {
+    for (k, branch) in alternate.child_nodes().enumerate() {
         if is_mc(branch, "Choice") && understood_here(alternate, branch) {
-            return Some(branch);
+            return Some(k);
         }
         if fallback.is_none() && is_mc(branch, "Fallback") {
-            fallback = Some(branch);
+            fallback = Some(k);
         }
     }
     fallback
@@ -127,18 +139,29 @@ pub fn not_understood(alternate: &Element) -> Option<&str> {
         .map(|choice| choice.attribute(None, "Requires").unwrap_or(""))
 }
 
-/// Whether `child`, a child of `parent`, is a branch of an `mc:AlternateContent` the Word
-/// readers do not read (what a walk over a story's elements leaves out).
+/// Whether `parent`'s child node `k` (every node counted) is a branch of an
+/// `mc:AlternateContent` the Word readers do not read (what a walk over a story's elements
+/// leaves out). By place: two equal branches may be one node of the parsed tree.
 #[must_use]
-pub fn unchosen(parent: &Element, child: &Arc<Element>) -> bool {
-    unchosen_in(parent, &**child)
+pub fn unchosen(parent: &Element, k: usize) -> bool {
+    is_mc(parent, "AlternateContent")
+        && parent
+            .children()
+            .get(k)
+            .and_then(ooxml_xml::Node::as_element)
+            .is_some_and(|child| child.name().namespace() == Some(MC))
+        && chosen_at(parent) != Some(k)
 }
 
-/// [`unchosen`] in any tree.
-pub fn unchosen_in<'t, N: Markup<'t>>(parent: N, child: N) -> bool {
+/// [`unchosen`] in any tree: of `parent`'s [`Markup::child_nodes`], the one at `k`.
+pub fn unchosen_in<'t, N: Markup<'t>>(parent: N, k: usize) -> bool {
     is_mc(parent, "AlternateContent")
-        && child.name().is_some_and(|n| n.namespace() == Some(MC))
-        && !chosen_in(parent).is_some_and(|branch| branch.same(child))
+        && parent
+            .child_nodes()
+            .nth(k)
+            .and_then(Markup::name)
+            .is_some_and(|n| n.namespace() == Some(MC))
+        && chosen_place_in(parent) != Some(k)
 }
 
 /// Whether a Choice whose `Requires` is `requires` is one the readers understand: it names
@@ -246,14 +269,30 @@ mod tests {
         assert_eq!(got.as_deref(), Some("Choice:2"));
     }
 
+    /// Two Choices of the same XML (one node under ooxml-xml's `share-all`): only the first
+    /// is read, so a walk over the story finds its paragraph once.
+    #[test]
+    fn of_two_equal_choices_only_the_first_is_read() {
+        let xml = format!(
+            r#"<w:body {NS}><mc:AlternateContent xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><mc:Choice Requires="wps"><w:p/></mc:Choice><mc:Choice Requires="wps"><w:p/></mc:Choice><mc:Fallback/></mc:AlternateContent></w:body>"#
+        );
+        let tree = ooxml_xml::parse(xml.as_bytes(), &Limits::default()).unwrap();
+        let alternate = tree.root().child_elements().next().unwrap();
+        let branches: Vec<_> = alternate.child_elements().collect();
+        assert!(std::sync::Arc::ptr_eq(branches[0], branches[1]), "one node (share-all)");
+        let found = crate::docx::live_paths(tree.root(), &[], &|e| e.name().local() == "p");
+        let paths: Vec<&[u32]> = found.iter().map(|f| &*f.path).collect();
+        assert_eq!(paths, [&[0, 0, 0][..]]);
+        assert_eq!(crate::parts::live_elements(tree.root(), crate::ids::W, "p").len(), 1);
+    }
+
     #[test]
     fn a_prefix_is_found_where_the_content_uses_it() {
         let xml = r#"<w:r xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wps:wsp xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"/></w:drawing></mc:Choice><mc:Fallback/></mc:AlternateContent></w:r>"#;
         let tree = ooxml_xml::parse(xml.as_bytes(), &Limits::default()).unwrap();
         let alternate = tree.root().child_elements().next().unwrap();
-        let branches: Vec<_> = alternate.child_elements().collect();
         assert_eq!(chosen(alternate).map(|b| b.name().local()), Some("Choice"));
-        assert!(!unchosen(alternate, branches[0]));
-        assert!(unchosen(alternate, branches[1]));
+        assert!(!unchosen(alternate, 0));
+        assert!(unchosen(alternate, 1));
     }
 }

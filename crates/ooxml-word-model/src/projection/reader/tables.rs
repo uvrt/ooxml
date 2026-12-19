@@ -285,6 +285,9 @@ struct Plan<'a> {
     index: usize,
     source: &'a SourceRow,
     shown: Vec<&'a Element>,
+    /// Each shown cell's place among the row's cells (`source.cells`): cells are told by
+    /// place, as two equal cells may be one node of the parsed tree.
+    shown_at: Vec<usize>,
     groups: Vec<Vec<usize>>,
 }
 
@@ -305,7 +308,7 @@ fn cells_kept<'a>(
     k: usize,
     plan: &Plan<'a>,
     shape: &Shape<'_>,
-    kept: &HashSet<*const Element>,
+    kept: &HashSet<usize>,
 ) -> (Vec<(usize, &'a Element)>, Vec<Props>) {
     let (view, colours) = (reader.view(), reader.colours());
     let all = &plan.source.cells;
@@ -313,7 +316,7 @@ fn cells_kept<'a>(
     let mut props_of: Vec<Props> = Vec::new();
     let laid = shape.grid.row(k);
     for (j, (cell, _)) in all.iter().enumerate() {
-        if !kept.contains(&Arc::as_ptr(cell)) {
+        if !kept.contains(&j) {
             continue;
         }
         cells.push((j, &**cell));
@@ -341,12 +344,11 @@ fn row(
     built: &mut Built,
 ) {
     let style = shape.style;
-    let kept: HashSet<*const Element> = plan
+    let kept: HashSet<usize> = plan
         .groups
         .iter()
         .filter_map(|g| g.first())
-        .filter_map(|&n| plan.shown.get(n))
-        .map(|c| std::ptr::from_ref(*c))
+        .filter_map(|&n| plan.shown_at.get(n).copied())
         .collect();
     let all = &plan.source.cells;
     // the row's own cell `j`: its place as written and below the table
@@ -381,13 +383,17 @@ fn row(
         };
         let (place, rel) = at(*j);
         let mut blocks = cell_blocks(reader, reading, cell, (place, &rel), style, conds);
-        let group = plan.groups.iter().find(|g| {
-            g.first()
-                .and_then(|&f| plan.shown.get(f))
-                .is_some_and(|c| std::ptr::eq(*c, *cell))
-        });
-        let others: Vec<&Element> = group
-            .map(|g| g.iter().skip(1).filter_map(|&o| plan.shown.get(o).copied()).collect())
+        let group = plan
+            .groups
+            .iter()
+            .find(|g| g.first().and_then(|&f| plan.shown_at.get(f)) == Some(j));
+        let others: Vec<(usize, &Element)> = group
+            .map(|g| {
+                g.iter()
+                    .skip(1)
+                    .filter_map(|&o| Some((*plan.shown_at.get(o)?, *plan.shown.get(o)?)))
+                    .collect()
+            })
             .unwrap_or_default();
         if !others.is_empty() {
             if n == 0 && blocks.len() > 1 {
@@ -395,8 +401,7 @@ fn row(
                 built.moved.push((k, moved_out(&blocks)));
                 blocks = last;
             }
-            for other in others {
-                let j = all.iter().position(|(c, _)| std::ptr::eq(&**c, other)).unwrap_or(0);
+            for (j, other) in others {
                 let (place, rel) = at(j);
                 let taken = cell_blocks(reader, reading, other, (place, &rel), style, conds);
                 blocks = cell_taken(blocks, taken);
@@ -442,17 +447,19 @@ pub(crate) fn table_blocks(
         .unwrap_or_default();
     let mut plans = Vec::new();
     for (index, row) in source.iter().enumerate().filter(|(_, r)| kept(&r.row)) {
-        let shown: Vec<&Element> = row
+        let (shown_at, shown): (Vec<usize>, Vec<&Element>) = row
             .cells
             .iter()
             .map(|(c, _)| &**c)
-            .filter(|c| !view.removes_cell(c))
-            .collect();
+            .enumerate()
+            .filter(|(_, c)| !view.removes_cell(c))
+            .unzip();
         let CellEnds { groups, .. } = cell_ends(&shown);
         plans.push(Plan {
             index,
             source: row,
             shown,
+            shown_at,
             groups,
         });
     }

@@ -36,7 +36,8 @@ fn paragraphs(work: &Work, at: Option<&[u32]>) -> Vec<(Id, String)> {
         .filter(|n| {
             let mut at = *n;
             while let Some(parent) = work.parent(at) {
-                if unchosen_in(At { work, id: parent }, At { work, id: at }) {
+                let k = work.children(parent).iter().position(|c| *c == at);
+                if k.is_some_and(|k| unchosen_in(At { work, id: parent }, k)) {
                     return false;
                 }
                 at = parent;
@@ -248,7 +249,7 @@ fn locate(story: &StoryPart, raw: &str) -> Option<Located> {
 fn by_para_id(element: &Arc<Element>, raw: &str, path: &mut Vec<u32>) -> Option<(Vec<u32>, Arc<Element>)> {
     for (k, node) in element.children().iter().enumerate() {
         let Some(child) = node.as_element() else { continue };
-        if ooxml_word_model::mc::unchosen(element, child) {
+        if ooxml_word_model::mc::unchosen(element, k) {
             continue;
         }
         path.push(u32::try_from(k).ok()?);

@@ -113,7 +113,7 @@ fn children(element: &Arc<Element>) -> impl Iterator<Item = (u32, u32, &Arc<Elem
     let mut seen: HashMap<&str, u32> = HashMap::new();
     element.children().iter().enumerate().filter_map(move |(k, node)| {
         let Node::Element(child) = node else { return None };
-        if ooxml_word_model::mc::unchosen(element, child) {
+        if ooxml_word_model::mc::unchosen(element, k) {
             return None;
         }
         let count = seen.entry(child.name().local()).or_insert(0);

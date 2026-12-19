@@ -210,10 +210,11 @@ impl TableKeeps {
 #[must_use]
 pub fn row_keeps(docx: &Docx, formatting: &Formatting, story: &StoryPart, path: &[u32]) -> Option<Arc<[RowKeep]>> {
     let table = at_path(story.root(), path)?;
+    // the outermost table holding it (itself where it is not nested), and its place there
     let outer = (1..=path.len())
-        .filter_map(|d| at_path(story.root(), path.get(..d)?))
-        .find(|e| is_w(e, "tbl"))
-        .unwrap_or(table);
+        .filter_map(|d| Some((at_path(story.root(), path.get(..d)?)?, path.get(d..)?)))
+        .find(|(e, _)| is_w(e, "tbl"))
+        .unwrap_or((table, &[]));
     Some(story.kept.rows(formatting, table, outer, || {
         read_row_keeps(docx, formatting, story, table, path)
     }))

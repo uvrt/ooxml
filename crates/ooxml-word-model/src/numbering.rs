@@ -282,9 +282,11 @@ fn picture_of(bullet: &Element) -> Option<Text> {
             return Some(text(f));
         }
         let mut kids: Vec<&Element> = node
-            .child_elements()
-            .filter(|c| !crate::mc::unchosen(node, c))
-            .map(|e| &**e)
+            .children()
+            .iter()
+            .enumerate()
+            .filter(|(k, _)| !crate::mc::unchosen(node, *k))
+            .filter_map(|(_, n)| n.as_element().map(|e| &**e))
             .collect();
         kids.reverse();
         stack.extend(kids);
