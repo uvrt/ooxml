@@ -1486,6 +1486,7 @@ dependencies = [
  "ooxml-tools-pictures",
  "ooxml-tools-shared",
  "ooxml-xml",
+ "ooxml-zip",
  "serde_json",
  "tiny-skia",
 ]
