@@ -441,6 +441,9 @@ pub fn destination(url: &str) -> String {
 /// character, and before an `&` that starts an entity.
 #[must_use]
 pub fn escape(text: &str) -> String {
+    if !text.contains(|c: char| c == '&' || ESCAPED.contains(c)) {
+        return text.to_owned();
+    }
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
     for (k, ch) in chars.iter().enumerate() {

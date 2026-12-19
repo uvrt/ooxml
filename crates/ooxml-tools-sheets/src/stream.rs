@@ -290,8 +290,8 @@ struct Table {
     given: Option<(u32, u32)>,
     /// The open table's columns.
     columns: Option<(u32, u32)>,
-    /// The header row's shown texts, by column.
-    header: HashMap<u32, String>,
+    /// The header row's shown texts, by column, in column order.
+    header: Vec<(u32, String)>,
     /// Each number format read once.
     formats: HashMap<Option<Arc<str>>, CellFormat>,
 }
@@ -341,7 +341,7 @@ impl Table {
                 let Some(header) = rows.next() else { return (0, false) };
                 let columns = self.given.unwrap_or(extent);
                 let columns = (columns.0.min(extent.0), columns.1.max(extent.1));
-                self.header = header.into_iter().collect();
+                self.header = header;
                 self.open(columns, out);
                 written += 1;
             }
@@ -355,8 +355,7 @@ impl Table {
         }
         let columns = self.columns.unwrap_or(extent);
         for row in rows {
-            let by: HashMap<u32, String> = row.into_iter().collect();
-            line(columns, |c| by.get(&c).map(String::as_str), out);
+            line(columns, &row, out);
             written += 1;
         }
         (written, widened)
@@ -365,8 +364,7 @@ impl Table {
     /// A table over `columns` opened: its header row and delimiter row written.
     fn open(&mut self, columns: (u32, u32), out: &mut String) {
         self.columns = Some(columns);
-        let header = &self.header;
-        line(columns, |c| header.get(&c).map(String::as_str), out);
+        line(columns, &self.header, out);
         out.push('|');
         for _ in columns.0..=columns.1 {
             out.push_str(" --- |");
@@ -383,26 +381,35 @@ fn extent(columns: impl Iterator<Item = u32>) -> Option<(u32, u32)> {
     })
 }
 
-/// A table row over `columns`, each cell's text from `text`.
-fn line<'t>(columns: (u32, u32), text: impl Fn(u32) -> Option<&'t str>, out: &mut String) {
+/// A table row over `columns`, its cells' texts from `cells` (by column, in column order).
+fn line(columns: (u32, u32), cells: &[(u32, String)], out: &mut String) {
+    let mut cells = cells.iter().peekable();
     out.push('|');
     for column in columns.0..=columns.1 {
         out.push(' ');
-        if let Some(text) = text(column) {
-            out.push_str(&cell_markdown(text));
+        while cells.next_if(|(c, _)| *c < column).is_some() {}
+        if let Some((_, text)) = cells.next_if(|(c, _)| *c == column) {
+            cell_markdown(text, out);
         }
         out.push_str(" |");
     }
     out.push('\n');
 }
 
-/// A cell's shown text in a GFM cell: each line escaped, `|` too, the lines joined by
-/// `<br>`.
-fn cell_markdown(text: &str) -> String {
-    text.lines()
-        .map(|l| escape(l).replace('|', "\\|"))
-        .collect::<Vec<_>>()
-        .join("<br>")
+/// A cell's shown text in a GFM cell, written to `out`: each line escaped, `|` too, the
+/// lines joined by `<br>`.
+fn cell_markdown(text: &str, out: &mut String) {
+    for (k, line) in text.lines().enumerate() {
+        if k > 0 {
+            out.push_str("<br>");
+        }
+        let line = escape(line);
+        if line.contains('|') {
+            out.push_str(&line.replace('|', "\\|"));
+        } else {
+            out.push_str(&line);
+        }
+    }
 }
 
 /// The sheets read one window at a time.

@@ -123,6 +123,11 @@ fn book(sheets: &[Spec], strings: &[&str]) -> Vec<u8> {
         ("xl/charts/chart1.xml".to_owned(), CHART.as_bytes().to_vec()),
         ("xl/media/image1.png".to_owned(), PNG.to_vec()),
     ]);
+    zipped(parts)
+}
+
+/// `parts` in a ZIP archive.
+fn zipped(parts: Vec<(String, Vec<u8>)>) -> Vec<u8> {
     let mut w = Writer::new();
     for (name, data) in parts {
         let entry = NewEntry {
@@ -264,7 +269,9 @@ lines *and* &lt;b&gt;</t></is></c></row>"#
             let text = CellFormat::new(cell.format.as_deref(), &EN_US)
                 .text(value, false)
                 .unwrap();
-            shown.push(cell_markdown(&text));
+            let mut cell = String::new();
+            cell_markdown(&text, &mut cell);
+            shown.push(cell);
         }
         true
     })
