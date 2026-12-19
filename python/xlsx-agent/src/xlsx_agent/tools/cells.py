@@ -48,8 +48,11 @@ def read_rows(session: Any, doc: str, target: str, *, form: str = "values",
     ``datetime.datetime``, ``datetime.time``, ``datetime.timedelta`` for an elapsed time, a
     list of ``str`` where a declared column's rule split a value); a cell withheld from the
     model is ``None``, counted in ``cut["withheld"]``.  ``"cells"`` gives each cell as
-    ``xlsx_read`` does (a dict) and each page's ``data`` as its page's.  ``"arrow"`` is not
-    supported yet (a ``ToolError``, ``details.not_supported``).  ``formulas`` adds each row's
+    ``xlsx_read`` does (a dict) and each page's ``data`` as its page's.  ``"arrow"`` gives each
+    page's values as one ``pyarrow.RecordBatch`` (``page.rows``), every page of the schema the
+    first page fixed (a value a column's type cannot hold is null, counted in
+    ``cut["unfit"]``); it needs the extra ``xlsx-agent[arrow]`` (an ``ImportError`` without
+    it); docs/bulk-reads.md.  ``formulas`` adds each row's
     formula texts (``None`` where a cell has none, or its text is withheld:
     ``cut["formula_withheld"]``).
 

@@ -232,7 +232,9 @@ PACKAGES: dict[str, dict] = {
         # docx-agent (and docx2svg) for tests/test_mixed.py, a toolbox of workbooks and Word
         # documents.
         "siblings": ["ooxml-common", "ooxml-edit", "docx2svg", FONTS, "ooxml-core", "docx-agent"],
-        "extras": "test",
+        # arrow: pyarrow, so read_rows(form="arrow")'s tests run (they skip without it); its
+        # 3.15t wheel leaves the GIL off.
+        "extras": "test,arrow",
         "min_python": "3.11",
         # pytest-xdist for CI only: the suite builds ooxml-core and runs serially otherwise,
         # the slowest leg after docx-agent was split.
@@ -244,7 +246,7 @@ PACKAGES: dict[str, dict] = {
         "mypy_siblings": ["ooxml-edit"],
         # No Windows leg: ooxml-core's wheels are Linux only, and production runs Linux.
         "windows": False,
-        "gil_imports": ["ooxml_core"],
+        "gil_imports": ["ooxml_core", "pyarrow"],
     },
 }
 
@@ -258,7 +260,8 @@ IMPORT_NAMES = {name: name.replace("-", "_") for name in PACKAGES}
 #: job.  The tools (ruff, mypy, pytest) are not the packages' modules and are not listed.  A
 #: new extension dependency goes here.
 EXTENSION_DISTRIBUTIONS = {
-    "fonttools": "fontTools", "lxml": "lxml", "ooxml-core": "ooxml_core", "resvg-py": "resvg_py",
+    "fonttools": "fontTools", "lxml": "lxml", "ooxml-core": "ooxml_core", "pyarrow": "pyarrow",
+    "resvg-py": "resvg_py",
 }
 
 #: A change to one of these runs every job of the test workflows: those workflows and this

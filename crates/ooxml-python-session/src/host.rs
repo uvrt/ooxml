@@ -1026,11 +1026,13 @@ impl PyHostSession {
 
     /// A paged read of `target` in the workbook `doc` (`HostSession::rows`), with `options`
     /// (JSON text: `xlsx_read`'s other arguments), `page_rows` rows a page, as `form`
-    /// (`values` or `cells`), as `roles` for `context`: its pages, every one of the version
-    /// the read started on, each read when it is asked for.
+    /// (`values`, `cells`, or `arrow`: the values a pyarrow record batch a page), as `roles`
+    /// for `context`: its pages, every one of the version the read started on, each read when
+    /// it is asked for.
     ///
     /// # Errors
-    /// `KeyError` for a document not open; `ValueError` for a form that is none, options that
+    /// `KeyError` for a document not open; `ImportError` for `arrow` without pyarrow;
+    /// `ValueError` for a form that is none, options that
     /// are not a JSON object, or roles the session does not hold; `RowsRefused` for the
     /// read tool's refusal.
     #[pyo3(signature = (doc, target, options = None, *, form = "values", page_rows = 10_000, roles = None, context = None))]
@@ -1047,18 +1049,13 @@ impl PyHostSession {
         context: Option<&str>,
     ) -> PyResult<PyRowsStream> {
         self.doc(doc)?;
-        let form = match form {
-            "values" => RowsForm::Values,
-            "cells" => RowsForm::Cells,
+        let (form, arrow) = match form {
+            "values" => (RowsForm::Values, false),
+            "cells" => (RowsForm::Cells, false),
             "arrow" => {
-                // (round 69 PR3b: one Arrow record batch a page)
-                let instead = vec![Value::from("values"), Value::from("cells")];
-                let way_out = ooxml_tools::WayOut::options(instead)
-                    .unwrap_or_else(|| ooxml_tools::WayOut::one(Value::from("values")));
-                return Err(crate::rows::rows_error(&ooxml_tools::ToolError::not_supported(
-                    "read_rows form arrow",
-                    way_out,
-                )));
+                // the values, a record batch a page: pyarrow reads them
+                crate::rows::pyarrow_ipc(py)?;
+                (RowsForm::Values, true)
             }
             other => {
                 return Err(PyValueError::new_err(format!(
@@ -1073,7 +1070,7 @@ impl PyHostSession {
         let how = Self::how(roles, context)?;
         let session = &self.inner;
         py.detach(|| session.rows(doc, target, &options, (form, page_rows), &how))
-            .map(PyRowsStream::new)
+            .map(|reader| PyRowsStream::new(reader, arrow))
             .map_err(|e| crate::rows::rows_error(&e))
     }
 

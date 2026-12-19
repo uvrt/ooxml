@@ -15,6 +15,9 @@ test = false
 doctest = false
 
 [dependencies]
+arrow-array.workspace = true
+arrow-ipc.workspace = true
+arrow-schema.workspace = true
 ooxml-base.workspace = true
 ooxml-store.workspace = true
 ooxml-session.workspace = true

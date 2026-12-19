@@ -33,6 +33,8 @@ test = ["pytest>=7", "docx-agent"]
 # The test requirements plus the linter and type checker, at the versions CI's build job
 # installs (.github/workflows/ci.yml): change both together.
 dev = ["pytest>=7", "docx-agent", "ruff==0.17.2", "mypy==2.4.0"]
+# read_rows(form="arrow"): each page a pyarrow RecordBatch (docs/bulk-reads.md).
+arrow = ["pyarrow>=21"]
 
 [project.urls]
 Repository = "https://github.com/uvrt/xlsx-agent"

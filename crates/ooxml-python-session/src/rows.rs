@@ -3,14 +3,18 @@
 //! time, each read with the interpreter lock let go, and `ooxml_core.RowsPage`, a page made
 //! Python's: typed values as Python's own (a date as `datetime.date`, a time as
 //! `datetime.time`, an elapsed time as `datetime.timedelta`), a cell as `xlsx_read` gives it as
-//! a dict, straight from the page, no JSON text between.
+//! a dict, straight from the page, no JSON text between; or, for the form `arrow`, the page's
+//! values as one pyarrow `RecordBatch` (`crate::rows_arrow`), read from the Arrow IPC stream
+//! Rust wrote.
 //!
 //! Must not: hold logic beyond conversion, or keep a page once it is handed out.
 
+use crate::rows_arrow::ArrowShape;
 use ooxml_tools::rows::{Counted, PageRows, RowValue, RowsPage, RowsReader};
 use ooxml_tools::{compact, ToolError};
+use pyo3::exceptions::PyImportError;
 use pyo3::prelude::*;
-use pyo3::types::{PyDate, PyDateTime, PyDelta, PyDict, PyList, PyTime};
+use pyo3::types::{PyBytes, PyDate, PyDateTime, PyDelta, PyDict, PyList, PyTime};
 use serde_json::Value;
 use std::sync::{Mutex, PoisonError};
 
@@ -29,21 +33,74 @@ pyo3::create_exception!(
 tool's refusal."
 );
 
+/// What `read_rows` with the form `arrow` needs and the module lacks.
+const NO_PYARROW: &str =
+    "read_rows form='arrow' needs pyarrow: pip install pyarrow (xlsx-agent's extra: pip install 'xlsx-agent[arrow]')";
+
+/// pyarrow's IPC module, or an `ImportError` saying how to install it.
+pub(crate) fn pyarrow_ipc(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
+    py.import("pyarrow.ipc").map_err(|_| PyImportError::new_err(NO_PYARROW))
+}
+
 /// The pages of one bulk read (`ooxml_core.RowsStream`), every one of the version the read
 /// started on. Threads may share it: each page is handed out once.
 #[pyclass(frozen, name = "RowsStream", module = "ooxml_core")]
 pub struct PyRowsStream {
-    reader: Mutex<Option<Box<dyn RowsReader>>>,
+    held: Mutex<Held>,
     version: u64,
 }
 
+/// A stream's reader, and for the form `arrow` its batches' schema once the first page fixed
+/// it.
+struct Held {
+    reader: Option<Box<dyn RowsReader>>,
+    arrow: Option<Option<ArrowShape>>,
+}
+
+/// A page read, as it is made Python's.
+enum Read {
+    Page(RowsPage),
+    /// A page whose rows were made an Arrow IPC stream (its own rows let go), and the cells
+    /// its batch could not hold.
+    Arrow(RowsPage, Vec<u8>, Counted),
+}
+
 impl PyRowsStream {
-    pub(crate) fn new(reader: Box<dyn RowsReader>) -> PyRowsStream {
+    /// The pages `reader` reads; with `arrow`, each page's values as one record batch.
+    pub(crate) fn new(reader: Box<dyn RowsReader>, arrow: bool) -> PyRowsStream {
         let version = reader.version();
         PyRowsStream {
-            reader: Mutex::new(Some(reader)),
+            held: Mutex::new(Held {
+                reader: Some(reader),
+                arrow: arrow.then_some(None),
+            }),
             version,
         }
+    }
+}
+
+impl Held {
+    fn next(&mut self) -> Option<Result<Read, ToolError>> {
+        let next = self.reader.as_mut()?.next_page();
+        let read = match (next, &mut self.arrow) {
+            (Some(Ok(mut page)), Some(shape)) => {
+                let shape = shape.get_or_insert_with(|| ArrowShape::of(&page));
+                shape.batch(&page).map(|(bytes, unfit)| {
+                    page.rows = PageRows::Values(Vec::new());
+                    Read::Arrow(page, bytes, unfit)
+                })
+            }
+            (Some(Ok(page)), None) => Ok(Read::Page(page)),
+            (Some(Err(error)), _) => Err(error),
+            (None, _) => {
+                self.reader = None;
+                return None;
+            }
+        };
+        if read.is_err() {
+            self.reader = None;
+        }
+        Some(read)
     }
 }
 
@@ -60,24 +117,23 @@ impl PyRowsStream {
     }
 
     fn __next__(&self, py: Python<'_>) -> PyResult<Option<PyRowsPage>> {
-        let next = py.detach(|| {
-            let mut held = self.reader.lock().unwrap_or_else(PoisonError::into_inner);
-            let next = held.as_mut()?.next_page();
-            if !matches!(next, Some(Ok(_))) {
-                *held = None;
-            }
-            next
-        });
+        let next = py.detach(|| self.held.lock().unwrap_or_else(PoisonError::into_inner).next());
         match next {
             None => Ok(None),
-            Some(Ok(page)) => page_of(py, page).map(Some),
+            Some(Ok(Read::Page(page))) => page_of(py, page, None).map(Some),
+            Some(Ok(Read::Arrow(page, bytes, unfit))) => {
+                let stream = pyarrow_ipc(py)?.call_method1("open_stream", (PyBytes::new(py, &bytes),))?;
+                drop(bytes);
+                let batch = stream.call_method0("read_next_batch")?;
+                page_of(py, page, Some((batch, unfit))).map(Some)
+            }
             Some(Err(error)) => Err(rows_error(&error)),
         }
     }
 
     /// Let the read go: no page follows.
     fn close(&self) {
-        *self.reader.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        self.held.lock().unwrap_or_else(PoisonError::into_inner).reader = None;
     }
 }
 
@@ -88,8 +144,9 @@ pub struct PyRowsPage {
     first_row: usize,
     /// The target's columns: a table's names, else the sheet's column letters.
     columns: Vec<String>,
-    /// The rows: each a list of values (`values`) or of `xlsx_read`'s cells (`cells`).
-    rows: Py<PyList>,
+    /// The rows: each a list of values (`values`) or of `xlsx_read`'s cells (`cells`); for
+    /// `arrow`, one pyarrow `RecordBatch`.
+    rows: Py<PyAny>,
     /// Each row's formulas' texts (`None` where a cell has none, or its text is withheld);
     /// `None` unless asked for.
     formulas: Option<Py<PyList>>,
@@ -98,8 +155,9 @@ pub struct PyRowsPage {
     /// What the read says (once, on the page it concerns).
     warnings: Vec<String>,
     /// What the page did not give: `{"withheld": {count, first}}` (cells withheld from the
-    /// model, given as None), `{"formula_withheld": ...}` (formulas whose text is withheld);
-    /// `None` where it gave everything.
+    /// model, given as None), `{"formula_withheld": ...}` (formulas whose text is withheld),
+    /// `{"unfit": ...}` (`arrow`: values the column's type, fixed by the first page, cannot hold,
+    /// given null, with `way_out`); `None` where it gave everything.
     cut: Option<Py<PyDict>>,
     /// `cells`: the page's data as `xlsx_read` gives it, its rows' place None; `None` for
     /// `values`.
@@ -110,24 +168,32 @@ pub struct PyRowsPage {
 
 #[pymethods]
 impl PyRowsPage {
-    fn __len__(&self, py: Python<'_>) -> usize {
+    fn __len__(&self, py: Python<'_>) -> PyResult<usize> {
         self.rows.bind(py).len()
     }
 
-    fn __repr__(&self, py: Python<'_>) -> String {
-        format!(
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
+        Ok(format!(
             "RowsPage(first_row={}, rows={}, version={})",
             self.first_row,
-            self.rows.bind(py).len(),
+            self.rows.bind(py).len()?,
             self.version
-        )
+        ))
     }
 }
 
-fn page_of(py: Python<'_>, page: RowsPage) -> PyResult<PyRowsPage> {
-    let rows = match page.rows {
-        PageRows::Values(rows) => rows_list(py, rows, |py, v| value_of(py, v))?,
-        PageRows::Cells(rows) => rows_list(py, rows, |py, v| json_of(py, &v))?,
+/// `page` made Python's; `arrow`: its rows' batch, and the cells the batch could not hold.
+fn page_of<'py>(py: Python<'py>, page: RowsPage, arrow: Option<(Bound<'py, PyAny>, Counted)>) -> PyResult<PyRowsPage> {
+    let (rows, unfit) = match (arrow, page.rows) {
+        (Some((batch, unfit)), _) => (batch, unfit),
+        (None, PageRows::Values(rows)) => (
+            rows_list(py, rows, |py, v| value_of(py, v))?.into_any(),
+            Counted::default(),
+        ),
+        (None, PageRows::Cells(rows)) => (
+            rows_list(py, rows, |py, v| json_of(py, &v))?.into_any(),
+            Counted::default(),
+        ),
     };
     let formulas = page
         .formulas
@@ -141,6 +207,11 @@ fn page_of(py: Python<'_>, page: RowsPage) -> PyResult<PyRowsPage> {
         if counted.count > 0 {
             cut.set_item(key, counted_of(py, counted)?)?;
         }
+    }
+    if unfit.count > 0 {
+        let counted = counted_of(py, &unfit)?;
+        counted.set_item("way_out", "read_rows(form='values') gives each value as it is")?;
+        cut.set_item("unfit", counted)?;
     }
     let data = match page.data {
         Some(data) => Some(json_of(py, &Value::Object(data))?.cast_into::<PyDict>()?.unbind()),

@@ -84,9 +84,8 @@ def test_read_rows_refusals_and_read_cells_capped():
         with pytest.raises(ToolError) as refused:
             list(read_rows(session, "d1", "Nowhere!A1:B2"))
         assert refused.value.code == "not_found"
-        with pytest.raises(ToolError) as refused:
-            read_rows(session, "d1", "Sheet1!A1:B2", form="arrow")
-        assert refused.value.details["not_supported"] == "read_rows form arrow"
+        with pytest.raises(ValueError, match="form must be"):
+            read_rows(session, "d1", "Sheet1!A1:B2", form="table")
         with pytest.raises(ToolError) as refused:
             read_rows(session, "d9", "Sheet1!A1:B2")
         assert refused.value.code == "not_found"
