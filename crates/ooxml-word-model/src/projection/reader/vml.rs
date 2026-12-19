@@ -114,13 +114,22 @@ fn rotation(style: &BTreeMap<String, String>) -> i64 {
 /// its Fallback where they do not understand its Choice) draws -- `v:shape`, `v:rect`, ...;
 /// a `v:shapetype` only defines one -- and its path from the object (`v:shape[1]`).
 pub fn vml_shape(node: &Element) -> Option<(&Element, String)> {
+    vml_shape_at(node).map(|(_, shape, path)| (shape, path))
+}
+
+/// [`vml_shape`] with the shape's place (child indexes below `node`, every node counted):
+/// two equal shapes may be one node of the parsed tree, so the shape is told by its place.
+pub fn vml_shape_at(node: &Element) -> Option<(Vec<u32>, &Element, String)> {
     if crate::mc::is_alternate(node) {
-        let branch = crate::mc::chosen(node)?;
-        let inner = branch
-            .child_elements()
-            .find(|c| Ns::W.named(c, "pict") || Ns::W.named(c, "object"))?;
-        let (shape, path) = vml_shape(inner)?;
+        let b = crate::mc::chosen_at(node)?;
+        let branch = node.children().get(b)?.as_element()?;
+        let (i, inner) = indexed(branch)
+            .into_iter()
+            .find(|(_, c)| Ns::W.named(c, "pict") || Ns::W.named(c, "object"))?;
+        let (mut place, shape, path) = vml_shape_at(inner)?;
+        place.splice(0..0, [u32::try_from(b).ok()?, i]);
         return Some((
+            place,
             shape,
             format!("mc:{}/w:{}[1]/{path}", branch.name().local(), inner.name().local()),
         ));
@@ -129,15 +138,25 @@ pub fn vml_shape(node: &Element) -> Option<(&Element, String)> {
         return None;
     }
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
-    for element in node.child_elements() {
+    for (k, element) in indexed(node) {
         let l = element.name().local();
         let count = counts.entry(l).or_insert(0);
         *count += 1;
         if Ns::VML.holds(element.name().namespace()) && SHAPES.contains(&l) {
-            return Some((element, format!("v:{l}[{count}]")));
+            return Some((vec![k], element, format!("v:{l}[{count}]")));
         }
     }
     None
+}
+
+/// `element`'s child elements with their places (every node counted).
+fn indexed(element: &Element) -> Vec<(u32, &Arc<Element>)> {
+    element
+        .children()
+        .iter()
+        .enumerate()
+        .filter_map(|(k, n)| Some((u32::try_from(k).ok()?, n.as_element()?)))
+        .collect()
 }
 
 /// The DrawingML preset a VML shape draws as (`v:rect`, `v:roundrect`, `v:oval`, or the

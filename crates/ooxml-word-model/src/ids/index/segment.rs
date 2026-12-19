@@ -82,7 +82,7 @@ impl Body {
                 continue;
             }
             let Node::Element(child) = node else { continue };
-            if crate::mc::unchosen(root, child) {
+            if crate::mc::unchosen(root, k) {
                 continue;
             }
             let into = if skip.is_some_and(|s| k > s) {
@@ -210,7 +210,7 @@ fn visit(element: &Arc<Element>, path: &mut Vec<u32>, tables: &mut Vec<u32>, out
 fn visit_children(element: &Element, path: &mut Vec<u32>, tables: &mut Vec<u32>, out: &mut Vec<Block>) {
     for (k, node) in element.children().iter().enumerate() {
         let Node::Element(child) = node else { continue };
-        if crate::mc::unchosen(element, child) {
+        if crate::mc::unchosen(element, k) {
             continue;
         }
         path.push(u32::try_from(k).unwrap_or(u32::MAX));

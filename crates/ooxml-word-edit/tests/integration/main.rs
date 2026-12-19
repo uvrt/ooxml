@@ -12,6 +12,7 @@ mod cross_references;
 mod delta_differential;
 mod foreign;
 mod history;
+mod identity;
 mod interleave;
 mod kept_facts;
 mod kept_lost;

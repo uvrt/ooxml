@@ -494,7 +494,22 @@ impl BodyWalk<'_> {
             colours: self.colours,
             open: &open,
         });
-        if let Some(kept) = taken.or_else(|| of.as_ref().and_then(|of| self.projections.element(node, of))) {
+        // a kept reading taken only where it is this place's (an equal element elsewhere may
+        // be this very node)
+        let placed = |read: &Arc<BodyElement>| match (self.keyer, at) {
+            (Some(keyer), At::Keyed(_, base)) => memo::placed_at(
+                read,
+                &keyer.part.ids,
+                &[base.as_slice(), &[u32::try_from(k).unwrap_or(u32::MAX)]].concat(),
+            ),
+            _ => true,
+        };
+        let memoised = || {
+            of.as_ref()
+                .and_then(|of| self.projections.element(node, of))
+                .filter(placed)
+        };
+        if let Some(kept) = taken.or_else(memoised) {
             self.fields.cached.extend(kept.cached.iter().cloned());
             self.out.extend(kept.blocks.iter().cloned());
             if let Some(slot) = self.kept.get_mut(k).filter(|_| closed) {

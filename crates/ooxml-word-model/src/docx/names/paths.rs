@@ -30,7 +30,7 @@ use crate::ids::PartIds;
 use crate::projection::reader::drawing::{drawing_element, is_text_box_content, object_mark};
 use crate::projection::reader::name_of;
 use crate::projection::reader::runs::RUN_OBJECTS;
-use crate::xmlread::{attr_in, child_in, local, Ns};
+use crate::xmlread::{attr_in, local, Ns};
 use ooxml_xml::{Element, Node};
 use std::sync::Arc;
 
@@ -94,20 +94,6 @@ fn indexed(element: &Element) -> impl Iterator<Item = (u32, &Arc<Element>)> + '_
         })
 }
 
-/// Where `found` is among `parent`'s descendants: the child indexes down to it.
-fn place_below(parent: &Element, found: &Element) -> Option<Vec<u32>> {
-    for (k, node) in indexed(parent) {
-        if std::ptr::eq(&**node, found) {
-            return Some(vec![k]);
-        }
-        if let Some(mut below) = place_below(node, found) {
-            below.insert(0, k);
-            return Some(below);
-        }
-    }
-    None
-}
-
 /// The first descendant of `node` (not itself) named `name`, in document order, with its
 /// child indexes below `node`.
 fn first_below<'a>(node: &'a Element, name: &str) -> Option<(&'a Arc<Element>, Vec<u32>)> {
@@ -147,19 +133,38 @@ fn row_level<'a>(parent: &'a Element, name: &str, at: &[u32], out: &mut Vec<(&'a
 }
 
 /// A run's floating (`anchor`) or inline (`inline`) DrawingML objects, in order, each the
-/// `wp:anchor` or `wp:inline` element (`_anchors`, `_inlines`).
-fn run_drawings<'a>(run: &'a Element, name: &str) -> Vec<&'a Element> {
+/// `wp:anchor` or `wp:inline` element with its place (child indexes below the run)
+/// (`_anchors`, `_inlines`). By place: two equal objects may be one node of the parsed tree.
+fn run_drawings<'a>(run: &'a Element, name: &str) -> Vec<(Vec<u32>, &'a Element)> {
     indexed(run)
         .filter(|(_, node)| RUN_OBJECTS.contains(&name_of(node)))
-        .filter_map(|(_, node)| {
-            let drawing = drawing_element(node)?;
-            match name {
-                "anchor" => child_in(drawing, Ns::WP, "anchor"),
-                _ if object_mark(node).starts_with("drawing:") => child_in(drawing, Ns::WP, "inline"),
-                _ => None,
-            }
+        .filter_map(|(k, node)| {
+            let (mut place, drawing) = drawing_place(node)?;
+            let wanted = match name {
+                "anchor" => "anchor",
+                _ if object_mark(node).starts_with("drawing:") => "inline",
+                _ => return None,
+            };
+            let (j, frame) = indexed(drawing).find(|(_, c)| Ns::WP.named(c, wanted))?;
+            place.insert(0, k);
+            place.push(j);
+            Some((place, &**frame))
         })
         .collect()
+}
+
+/// The `w:drawing` a run's object is ([`drawing_element`]), with its place below the object.
+fn drawing_place(node: &Element) -> Option<(Vec<u32>, &Element)> {
+    if Ns::W.named(node, "drawing") {
+        return Some((Vec::new(), node));
+    }
+    if crate::mc::is_alternate(node) {
+        let b = crate::mc::chosen_at(node)?;
+        let branch = node.children().get(b)?.as_element()?;
+        let (d, drawing) = indexed(branch).find(|(_, c)| Ns::W.named(c, "drawing"))?;
+        return Some((vec![u32::try_from(b).ok()?, d], &**drawing));
+    }
+    None
 }
 
 /// Where a drawing's group members are counted: the group an anchor or inline drawing
@@ -254,8 +259,7 @@ fn resolve_within(root: &Element, path: &str, ids: Option<&PartIds>) -> Option<V
                         (found, at)
                     }
                     "anchor" | "inline" if Ns::W.named(node, "r") => {
-                        let wanted = *run_drawings(node, step.name).get(k)?;
-                        let at = place_below(node, wanted)?;
+                        let (at, wanted) = run_drawings(node, step.name).into_iter().nth(k)?;
                         (wanted, at)
                     }
                     _ => {
@@ -314,6 +318,7 @@ pub fn text_box_path(paragraph: &Element, below: &[u32]) -> Option<String> {
             (node, at) = (content, rest);
         }
     };
+    let in_run = at;
     let (object, k, mut at) = next(run, at)?;
     if !RUN_OBJECTS.contains(&name_of(object)) {
         return None;
@@ -325,7 +330,8 @@ pub fn text_box_path(paragraph: &Element, below: &[u32]) -> Option<String> {
             (frame, _, at) = next(frame, at)?;
         }
         let kind = local(frame);
-        let n = run_drawings(run, kind).iter().position(|d| std::ptr::eq(*d, frame))? + 1;
+        let frame_place = in_run.get(..in_run.len() - at.len())?;
+        let n = run_drawings(run, kind).iter().position(|(p, _)| p == frame_place)? + 1;
         steps.push(format!("wp:{kind}[{n}]"));
         let (graphic, _, rest) = next(frame, at).filter(|(c, ..)| Ns::A.named(c, "graphic"))?;
         let (data, _, rest) = next(graphic, rest).filter(|(c, ..)| Ns::A.named(c, "graphicData"))?;
@@ -364,12 +370,8 @@ pub fn text_box_path(paragraph: &Element, below: &[u32]) -> Option<String> {
     // a VML object: its own steps, its shape's, then the text box's
     let name = name_of(object);
     let prefix = if name == "AlternateContent" { "mc" } else { "w" };
-    let (shape, inner) = crate::projection::reader::vml::vml_shape(object)?;
-    let mut below_shape = at;
-    let mut walked = object;
-    while !std::ptr::eq(walked, shape) {
-        (walked, _, below_shape) = next(walked, below_shape)?;
-    }
+    let (place, shape, inner) = crate::projection::reader::vml::vml_shape_at(object)?;
+    let below_shape = at.strip_prefix(place.as_slice())?;
     let (textbox, _, rest) = next(shape, below_shape).filter(|(c, ..)| Ns::VML.named(c, "textbox"))?;
     next(textbox, rest).filter(|(c, _, rest)| is_text_box_content(c) && rest.is_empty())?;
     steps.push(format!(
@@ -459,6 +461,55 @@ mod tests {
         assert!(resolve_path(&doc, &format!("{cell}/wp:inline[2]/wps:txbx/w:txbxContent/w:p[1]")).is_none());
         let (found, place) = resolve_path(&doc, "w:body/w:p[1]/label").expect("found");
         assert_eq!((found.name().local(), place), ("p", vec![0, 0]));
+    }
+
+    /// Two drawings of the same XML in one run (one node under ooxml-xml's `share-all`):
+    /// the second's text box is found, and named, as the second.
+    #[test]
+    fn of_two_equal_drawings_in_a_run_the_second_is_the_second() {
+        let drawing = format!("<w:drawing><wp:anchor>{BOX}</wp:anchor></w:drawing>");
+        let doc = root(&format!("<w:p><w:r>{drawing}{drawing}</w:r></w:p>"));
+        let paragraph = doc.child_elements().next().unwrap().child_elements().next().unwrap();
+        let run = paragraph.child_elements().next().unwrap();
+        let drawings: Vec<_> = run.child_elements().collect();
+        assert!(Arc::ptr_eq(drawings[0], drawings[1]), "one node (share-all)");
+        let path = "w:body/w:p[1]/w:r[1]/wp:anchor[2]/wps:txbx/w:txbxContent/w:p[2]";
+        let (found, place) = resolve_path(&doc, path).expect("found");
+        assert_eq!(text_of(found), "two");
+        assert_eq!(place[..4], [0, 0, 0, 1], "below the second drawing: {place:?}");
+        // the second's content, below the paragraph: run, drawing, anchor, graphic, data,
+        // shape, text box, content
+        let below = [0, 1, 0, 0, 0, 0, 0, 0];
+        assert_eq!(
+            super::text_box_path(paragraph, &below).as_deref(),
+            Some("w:r[1]/wp:anchor[2]/wps:txbx/w:txbxContent")
+        );
+    }
+
+    /// Two VML shapes of the same XML in one `w:pict` (one node under `share-all`): the
+    /// readers read the first, so only its text box has a path.
+    #[test]
+    fn of_two_equal_vml_shapes_only_the_first_s_text_box_is_named() {
+        let shape = r#"<v:shape style="width:10pt;height:10pt"><v:textbox><w:txbxContent><w:p/></w:txbxContent></v:textbox></v:shape>"#;
+        let xml = format!(
+            r#"<w:document {NS} xmlns:v="urn:schemas-microsoft-com:vml"><w:body><w:p><w:r><w:pict>{shape}{shape}</w:pict></w:r></w:p></w:body></w:document>"#
+        );
+        let doc = parse(&xml);
+        let paragraph = doc.child_elements().next().unwrap().child_elements().next().unwrap();
+        let pict = paragraph
+            .child_elements()
+            .next()
+            .unwrap()
+            .child_elements()
+            .next()
+            .unwrap();
+        let shapes: Vec<_> = pict.child_elements().collect();
+        assert!(Arc::ptr_eq(shapes[0], shapes[1]), "one node (share-all)");
+        assert_eq!(
+            super::text_box_path(paragraph, &[0, 0, 0, 0, 0]).as_deref(),
+            Some("w:r[1]/w:pict[1]/v:shape[1]/v:textbox/w:txbxContent")
+        );
+        assert_eq!(super::text_box_path(paragraph, &[0, 0, 1, 0, 0]), None);
     }
 
     #[test]

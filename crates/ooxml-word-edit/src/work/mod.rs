@@ -799,8 +799,4 @@ impl<'w> ooxml_word_model::mc::Markup<'w> for At<'w> {
     fn attribute_names(self) -> impl Iterator<Item = &'w QName> + 'w {
         self.work.attributes(self.id).iter().map(|a| &*a.name)
     }
-
-    fn same(self, other: Self) -> bool {
-        std::ptr::eq(self.work, other.work) && self.id == other.id
-    }
 }

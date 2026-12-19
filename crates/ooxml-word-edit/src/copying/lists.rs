@@ -252,40 +252,39 @@ impl Styles<'_> {
         let Some(container) = at_path(&root, &place.container) else {
             return Ok(None);
         };
+        // the anchor by its place: two equal blocks may be one node of the parsed tree
         let anchor = match place.before {
-            Some(k) => {
-                let previous = container
-                    .children()
-                    .iter()
-                    .take(k as usize)
-                    .filter(|n| !matches!(n, Node::Text(_)))
-                    .last();
-                match previous {
-                    Some(Node::Element(e)) => Some(Arc::clone(e)),
-                    _ => None,
-                }
-            }
-            None => container
-                .child_elements()
-                .filter(|e| e.name().namespace() == Some(W) && BLOCKS.contains(&e.name().local()))
+            Some(k) => container
+                .children()
+                .iter()
+                .enumerate()
+                .take(k as usize)
+                .filter(|(_, n)| !matches!(n, Node::Text(_)))
                 .last()
-                .cloned(),
+                .filter(|(_, n)| matches!(n, Node::Element(_)))
+                .map(|(j, _)| j),
+            None => container
+                .children()
+                .iter()
+                .enumerate()
+                .filter(|(_, n)| {
+                    n.as_element()
+                        .is_some_and(|e| e.name().namespace() == Some(W) && BLOCKS.contains(&e.name().local()))
+                })
+                .last()
+                .map(|(j, _)| j),
         };
-        let Some(anchor) = anchor else { return Ok(None) };
+        let Some(anchor) = anchor.and_then(|j| u32::try_from(j).ok()) else {
+            return Ok(None);
+        };
+        let anchor_path: Vec<u32> = place.container.iter().copied().chain([anchor]).collect();
         // the lists of the paragraphs before the place (their order and list numbers)
         sink.read(Key::StyleUse(ooxml_opc::PartName::from(place.part.as_str())));
-        let last = if anchor.name().is(Some(W), "p") {
-            Some(anchor)
-        } else {
-            paragraphs(&anchor).last().cloned()
-        };
-        let Some(last) = last else { return Ok(None) };
-        let all = paragraphs(&root);
-        let Some(index) = all.iter().position(|p| Arc::ptr_eq(p, &last)) else {
+        let Some(before) = paragraphs_through(&root, &anchor_path) else {
             return Ok(None);
         };
         let mut previous = None;
-        for paragraph in all.iter().take(index + 1).rev() {
+        for paragraph in before.iter().rev() {
             let value = find_path(paragraph, &["pPr", "numPr", "numId"]).and_then(|n| n.attribute(Some(W), "val"));
             if let Some(value) = value.filter(|v| *v != "0") {
                 // Python's int(): a value it cannot read raises
@@ -308,17 +307,65 @@ impl Styles<'_> {
     }
 }
 
-/// The paragraphs at or below `element`, in document order.
-fn paragraphs(element: &Arc<Element>) -> Vec<Arc<Element>> {
-    fn walk(element: &Arc<Element>, out: &mut Vec<Arc<Element>>) {
+/// The paragraphs of `root`, in document order, up to the last one at or below the block at
+/// `anchor` (child indexes from `root`) -- by place, as an equal paragraph before it may be
+/// the very node; `None` where the block holds none.
+fn paragraphs_through(root: &Arc<Element>, anchor: &[u32]) -> Option<Vec<Arc<Element>>> {
+    let mut all = paragraphs(root);
+    let last = all.iter().rposition(|(path, _)| path.starts_with(anchor))?;
+    all.truncate(last + 1);
+    Some(all.into_iter().map(|(_, p)| p).collect())
+}
+
+/// The paragraphs at or below `element`, in document order, each with its place (child
+/// indexes from `element`).
+fn paragraphs(element: &Arc<Element>) -> Vec<(Vec<u32>, Arc<Element>)> {
+    fn walk(element: &Arc<Element>, path: &mut Vec<u32>, out: &mut Vec<(Vec<u32>, Arc<Element>)>) {
         if element.name().is(Some(W), "p") {
-            out.push(Arc::clone(element));
+            out.push((path.clone(), Arc::clone(element)));
         }
-        for child in element.child_elements() {
-            walk(child, out);
+        for (k, node) in element.children().iter().enumerate() {
+            let (Some(child), Ok(k)) = (node.as_element(), u32::try_from(k)) else {
+                continue;
+            };
+            path.push(k);
+            walk(child, path, out);
+            path.pop();
         }
     }
     let mut out = Vec::new();
-    walk(element, &mut out);
+    walk(element, &mut Vec::new(), &mut out);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
+
+    use super::paragraphs_through;
+    use std::sync::Arc;
+
+    /// Two paragraphs of the same XML (one node under ooxml-xml's `share-all`) with a
+    /// numbered one between: the paragraphs before the place are read up to the second.
+    #[test]
+    fn the_paragraphs_before_an_equal_paragraph_run_up_to_it() {
+        let same = "<w:p><w:r><w:t>Same</w:t></w:r></w:p>";
+        let numbered = r#"<w:p><w:pPr><w:numPr><w:numId w:val="3"/></w:numPr></w:pPr></w:p>"#;
+        let xml = format!(
+            r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{same}{numbered}{same}</w:body></w:document>"#
+        );
+        let tree = ooxml_xml::parse(xml.as_bytes(), &ooxml_xml::Limits::default()).unwrap();
+        let body: Vec<_> = tree
+            .root()
+            .child_elements()
+            .next()
+            .unwrap()
+            .child_elements()
+            .cloned()
+            .collect();
+        assert!(Arc::ptr_eq(&body[0], &body[2]), "one node (share-all)");
+        let before = paragraphs_through(tree.root(), &[0, 2]).unwrap();
+        assert_eq!(before.len(), 3, "through the second, the numbered one included");
+        assert!(paragraphs_through(tree.root(), &[0, 5]).is_none());
+    }
 }

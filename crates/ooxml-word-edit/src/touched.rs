@@ -177,8 +177,9 @@ impl Levels<'_> {
 struct BlockIds<'a> {
     docx: &'a Docx,
     body: &'a Body<'a>,
-    /// Content controls' ids by element, read on the first control asked for.
-    sdts: Option<HashMap<usize, String>>,
+    /// Content controls' ids by place (child indexes from the root), read on the first
+    /// control asked for.
+    sdts: Option<HashMap<Box<[u32]>, String>>,
 }
 
 impl<'a> BlockIds<'a> {
@@ -194,19 +195,23 @@ impl<'a> BlockIds<'a> {
         if let Some(id) = story.ids.at(&[self.body.at, place]).and_then(|e| story.ids.id_of(e)) {
             return id;
         }
+        if !block.name().is(Some(W), "sdt") {
+            return format!("b@body/{}", self.body.number(k));
+        }
         let sdts = self.sdts.get_or_insert_with(|| control_ids(story.root()));
-        sdts.get(&(Arc::as_ptr(block) as usize))
+        sdts.get(&[self.body.at, place][..])
             .cloned()
             .unwrap_or_else(|| format!("b@body/{}", self.body.number(k)))
     }
 }
 
-/// `cc:<id>` (`#k` for a repeat) or `cc@body/<n>` of every live content control.
-fn control_ids(root: &Element) -> HashMap<usize, String> {
+/// `cc:<id>` (`#k` for a repeat) or `cc@body/<n>` of every live content control, by its
+/// place: two equal controls may be one node of the parsed tree.
+fn control_ids(root: &Element) -> HashMap<Box<[u32]>, String> {
     let mut out = HashMap::new();
     let mut seen: HashMap<String, usize> = HashMap::new();
     for (number, sdt) in live_paths(root, &[], &|e| e.name().is(Some(W), "sdt"))
-        .iter()
+        .into_iter()
         .enumerate()
     {
         let raw = sdt
@@ -228,7 +233,7 @@ fn control_ids(root: &Element) -> HashMap<usize, String> {
                 id
             }
         };
-        out.insert(Arc::as_ptr(&sdt.element) as usize, id);
+        out.insert(sdt.path, id);
     }
     out
 }

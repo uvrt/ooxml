@@ -3,7 +3,9 @@
 //! document's budget, each value under its fact and its block's element, and valid while
 //! the block's element, the outermost table holding it (whose reading gives a paragraph's
 //! cell) and the formatting parts are the ones it was made from -- all by identity, held
-//! weakly. A block no edit touched keeps its facts wherever it moved.
+//! weakly -- and the block stands at the same place in that table (two equal blocks may be
+//! one node of the parsed tree, in two cells). A block no edit touched keeps its facts
+//! wherever it moved.
 //!
 //! The crate that reads a fact (the editing crate's `check` facts) declares it and makes its
 //! value; this crate owns what the key is built from (the tree, the tables, the formatting
@@ -39,7 +41,7 @@ pub(crate) fn same_roots(roots: &HeldRoots, formatting: &Formatting) -> bool {
 }
 
 /// A fact of one block: a pure function of the block's element, the outermost table holding
-/// it and the formatting parts.
+/// it with the block's place in it, and the formatting parts.
 pub trait BlockFact: 'static {
     /// Its value for one block.
     type Value: Clone + Send + Sync + 'static;
@@ -53,16 +55,20 @@ pub trait BlockFact: 'static {
 struct Kept {
     element: Weak<Element>,
     outer: Option<Weak<Element>>,
+    /// The block's place below `outer` (child indexes; empty outside tables).
+    within: Box<[u32]>,
     roots: HeldRoots,
     value: Arc<dyn Any + Send + Sync>,
     bytes: usize,
 }
 
 impl Kept {
-    /// Whether it was made from `element` in `outer` with `formatting`'s parts.
-    fn of(&self, element: &Arc<Element>, outer: Option<&Arc<Element>>, formatting: &Formatting) -> bool {
+    /// Whether it was made from `element` at `outer` with `formatting`'s parts.
+    fn of(&self, element: &Arc<Element>, outer: Outer<'_>, formatting: &Formatting) -> bool {
         let same_outer = match (&self.outer, outer) {
-            (Some(kept), Some(now)) => std::ptr::eq(kept.as_ptr(), Arc::as_ptr(now)),
+            (Some(kept), Some((now, within))) => {
+                std::ptr::eq(kept.as_ptr(), Arc::as_ptr(now)) && *self.within == *within
+            }
             (None, None) => true,
             _ => false,
         };
@@ -83,6 +89,9 @@ impl Weigh for Kept {
 
 /// A fact's value of a block: by the fact and the block element's address.
 type Key = (TypeId, usize);
+
+/// The outermost table holding a block, and the block's place below it (child indexes).
+pub(crate) type Outer<'a> = Option<(&'a Arc<Element>, &'a [u32])>;
 
 /// The block facts kept across a document's versions, by fact and the block element's
 /// address (a weak reference keeps the address its own while it is kept), and how many
@@ -111,13 +120,13 @@ impl BlockFacts {
         self.memo.lock().unwrap_or_else(PoisonError::into_inner).0.stats()
     }
 
-    /// `F`'s value for the block `element` (in `outer`, the outermost table holding it) with
-    /// `formatting`: as kept, else made by `read` and kept.
+    /// `F`'s value for the block `element` (at `outer`: the outermost table holding it and
+    /// its place there) with `formatting`: as kept, else made by `read` and kept.
     pub(crate) fn get<F: BlockFact>(
         &self,
         formatting: &Formatting,
         element: &Arc<Element>,
-        outer: Option<&Arc<Element>>,
+        outer: Outer<'_>,
         read: impl FnOnce() -> F::Value,
     ) -> F::Value {
         let key: Key = (TypeId::of::<F>(), Arc::as_ptr(element) as usize);
@@ -135,7 +144,8 @@ impl BlockFacts {
         let value = read();
         let kept = Kept {
             element: Arc::downgrade(element),
-            outer: outer.map(Arc::downgrade),
+            outer: outer.map(|(o, _)| Arc::downgrade(o)),
+            within: outer.map(|(_, w)| Box::from(w)).unwrap_or_default(),
             roots: held_roots(formatting),
             value: Arc::new(value.clone()),
             bytes: F::weight(&value),
@@ -153,14 +163,15 @@ impl BlockFacts {
 }
 
 /// The outermost table on the way from `root` down to the element at `place` (child
-/// indexes from the root), the element itself left out; `None` outside tables.
-pub(crate) fn outer_table<'a>(root: &'a Arc<Element>, place: &[u32]) -> Option<&'a Arc<Element>> {
+/// indexes from the root), the element itself left out, with the element's place below
+/// it; `None` outside tables.
+pub(crate) fn outer_table<'a, 'p>(root: &'a Arc<Element>, place: &'p [u32]) -> Option<(&'a Arc<Element>, &'p [u32])> {
     let (_, above) = place.split_last()?;
     let mut node = root;
-    for &k in above {
+    for (d, &k) in above.iter().enumerate() {
         node = node.children().get(k as usize)?.as_element()?;
         if node.name().is(Some(W), "tbl") {
-            return Some(node);
+            return Some((node, place.get(d + 1..)?));
         }
     }
     None
