@@ -45,6 +45,7 @@ mod page;
 mod profile;
 mod query;
 mod record;
+mod rows;
 mod rules;
 mod size;
 mod tally;
@@ -60,6 +61,7 @@ pub(crate) use find::find_text;
 pub(crate) use profile::xlsx_profile;
 pub(crate) use query::{query_dataset, xlsx_query};
 pub(crate) use record::xlsx_record_values;
+pub use rows::rows_page;
 pub(crate) use trace::xlsx_trace;
 pub(crate) use validate::xlsx_validate_data;
 

@@ -154,6 +154,40 @@ def check_settings(check: str, settings: Mapping[str, Any], **keywords: Any) -> 
     getattr(ooxml_core, check)(json.dumps(settings), **keywords)
 
 
+def read_rows(rust: Any, doc: str, target: str, options: Mapping[str, Any] | None = None, *,
+              form: str, page_rows: int, roles: Sequence[str] | None = None,
+              context: str | None = None) -> Iterator[Any]:
+    """The Rust host's (``rust``) paged read of the rows of ``target`` in the document ``doc``
+    (``HostSession.read_rows``; a format's that reads rows, refused for any other): its
+    ``RowsPage`` objects, a page at a time, every page of the version the read started on.
+    ``options`` are the format's read arguments; ``form`` the rows' form; ``page_rows`` the
+    rows a page holds at most.  The read's refusal is raised as a ``ToolError``, when the read
+    starts or at the page it concerns; the host's stream is closed when the iterator is."""
+    import ooxml_core
+
+    try:
+        stream = rust.read_rows(doc, target, json.dumps(dict(options)) if options else None,
+                                form=form, page_rows=page_rows,
+                                roles=list(roles) if roles is not None else None, context=context)
+    except ooxml_core.RowsRefused as refused:
+        raise tool_error(refused.args[1]) from None
+    return _rows_pages(stream, ooxml_core.RowsRefused)
+
+
+def _rows_pages(stream: Any, refused: type[Exception]) -> Iterator[Any]:
+    try:
+        while True:
+            try:
+                page = next(stream)
+            except StopIteration:
+                return
+            except refused as error:
+                raise tool_error(error.args[1]) from None
+            yield page
+    finally:
+        stream.close()
+
+
 def on_host(call: Any, **arguments: Any) -> Result:
     """The handler of every tool of a format the Rust host holds: never reached -- its calls
     run on the Rust host."""
@@ -1155,5 +1189,5 @@ def _record_of(result: Result, comments: Sequence[Mapping[str, Any]]) -> CallRec
                       comments=[dict(c) for c in comments] or None)
 
 
-__all__ = ["HostResult", "HostedSession", "Hosting", "UnknownToken", "check_settings", "host_tools", "limit_details", "open_refusal",
+__all__ = ["HostResult", "HostedSession", "Hosting", "UnknownToken", "check_settings", "host_tools", "limit_details", "open_refusal", "read_rows",
            "own_tools", "runs_on_host", "rust_host", "tool_specs"]

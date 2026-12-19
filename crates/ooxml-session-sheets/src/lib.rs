@@ -19,6 +19,7 @@ mod call;
 mod editor;
 mod format;
 mod new_book;
+mod rows;
 mod source;
 mod touched;
 mod undo_scope;

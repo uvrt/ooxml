@@ -32,5 +32,6 @@ pub mod undo_scope;
 pub use alone::without_workbook;
 pub use call::{Asked, BookCall, Noted, OtherBook, OtherDoc, Sheets};
 pub use hints::TOOL_HINTS;
+pub use read::rows_page;
 pub use refusals::{config_refused, source_error, source_error_or, RESAVE};
 pub use register::register;

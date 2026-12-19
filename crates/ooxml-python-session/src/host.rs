@@ -13,6 +13,7 @@ use crate::errors::to_py;
 use crate::layout::PyWordPages;
 use crate::locale::{data_locale_of, locale_of};
 use crate::pages::PyPageSetup;
+use crate::rows::PyRowsStream;
 use crate::version::PyVersion;
 use ooxml_base::context::Timestamp;
 use ooxml_fonts::{BundleError, FontBundle, OfficeTables};
@@ -27,10 +28,11 @@ use ooxml_session_word::WordFormat;
 use ooxml_store::StoreConfig;
 use ooxml_tools::compact;
 use ooxml_tools::roles::RoleSet;
+use ooxml_tools::rows::RowsForm;
 use ooxml_word_pages::DiskFonts;
 use pyo3::exceptions::{PyKeyError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::{PyBytes, PyDict};
+use pyo3::types::{PyBytes, PyDict, PyList};
 use serde_json::{Map, Value};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
@@ -537,6 +539,15 @@ impl PyHostSession {
                 PyKeyError::new_err(format!("no open document {doc:?}; open: {}", open.join(", ")))
             })
     }
+
+    /// A call's roles and caller, as the bindings take them.
+    fn how(roles: Option<Vec<String>>, context: Option<&str>) -> PyResult<CallAs> {
+        Ok(CallAs {
+            roles: roles.map(roles_of).transpose()?,
+            context: Some(object_of(context, "context")?).filter(|c| !c.is_empty()),
+            date: None,
+        })
+    }
 }
 
 #[pymethods]
@@ -947,11 +958,12 @@ impl PyHostSession {
         Ok((text, files, app))
     }
 
-    /// Every cell of `target` in the workbook `doc`, whole, over `xlsx_read`'s pages
-    /// (`HostSession::read_cells`), with `options` (JSON text: the read's other arguments),
-    /// stopping after `max_rows` rows where given, as `roles` for `context` as [`Self::call`]
-    /// takes them: `(the answer's JSON text, None)`, or `(None, the refusal's JSON text)`.
-    /// Made with the interpreter lock released.
+    /// Every cell of `target` in the workbook `doc`, whole, as `xlsx_read` gives each, all
+    /// of one version (`HostSession::read_cells`), with `options` (JSON text: the read's
+    /// other arguments), stopping once `max_rows` rows are read where given, as `roles` for
+    /// `context` as [`Self::call`] takes them: `(the answer as `json.loads` would give it,
+    /// None)`, or `(None, the refusal's JSON text)`. Each page's rows are made Python's as it
+    /// is read, with the interpreter lock let go for the reading.
     ///
     /// # Errors
     /// `KeyError` for a document not open; `ValueError` for options that are not a JSON
@@ -967,21 +979,102 @@ impl PyHostSession {
         max_rows: Option<usize>,
         roles: Option<Vec<String>>,
         context: Option<&str>,
-    ) -> PyResult<(Option<String>, Option<String>)> {
+    ) -> PyResult<(Option<Py<PyAny>>, Option<String>)> {
         self.doc(doc)?;
         let options = object_of(options, "options")?;
-        let how = CallAs {
-            roles: roles.map(roles_of).transpose()?,
-            context: Some(object_of(context, "context")?).filter(|c| !c.is_empty()),
-            date: None,
-        };
+        let how = Self::how(roles, context)?;
         let session = &self.inner;
-        Ok(
-            match py.detach(|| session.read_cells(doc, target, &options, max_rows, &how)) {
-                Ok(answer) => (Some(compact(&answer)), None),
-                Err(error) => (None, Some(compact(&error.to_json()))),
-            },
-        )
+        let page_rows = match max_rows {
+            Some(most) => most.div_ceil(most.div_ceil(ooxml_host::CELLS_PAGE_ROWS).max(1)).max(1),
+            None => ooxml_host::CELLS_PAGE_ROWS,
+        };
+        let opened = py.detach(|| session.rows(doc, target, &options, (RowsForm::Cells, page_rows), &how));
+        let mut reader = match opened {
+            Ok(reader) => reader,
+            Err(error) => return Ok((None, Some(compact(&error.to_json())))),
+        };
+        let rows = PyList::empty(py);
+        let mut joined = ooxml_host::CellsJoin::new(session.host().settings().read_cells);
+        let mut next = None;
+        while let Some(page) = py.detach(|| reader.next_page()) {
+            let page = match page {
+                Ok(page) => page,
+                Err(error) => return Ok((None, Some(compact(&error.to_json())))),
+            };
+            let mut made = Vec::new();
+            next = match joined.page(page, &mut |row| made.push(row)) {
+                Ok(next) => next,
+                Err(error) => return Ok((None, Some(compact(&error.to_json())))),
+            };
+            for row in made {
+                let cells = PyList::empty(py);
+                for cell in &row {
+                    cells.append(crate::rows::json_of(py, cell)?)?;
+                }
+                rows.append(cells)?;
+            }
+            if next.is_none() || max_rows.is_some_and(|most| joined.rows >= most) {
+                break;
+            }
+        }
+        let answer = crate::rows::json_of(py, &joined.answer(next))?.cast_into::<PyDict>()?;
+        if let Some(data) = answer.get_item("data")? {
+            data.cast_into::<PyDict>()?.set_item("rows", rows)?;
+        }
+        Ok((Some(answer.into_any().unbind()), None))
+    }
+
+    /// A paged read of `target` in the workbook `doc` (`HostSession::rows`), with `options`
+    /// (JSON text: `xlsx_read`'s other arguments), `page_rows` rows a page, as `form`
+    /// (`values` or `cells`), as `roles` for `context`: its pages, every one of the version
+    /// the read started on, each read when it is asked for.
+    ///
+    /// # Errors
+    /// `KeyError` for a document not open; `ValueError` for a form that is none, options that
+    /// are not a JSON object, or roles the session does not hold; `RowsRefused` for the
+    /// read tool's refusal.
+    #[pyo3(signature = (doc, target, options = None, *, form = "values", page_rows = 10_000, roles = None, context = None))]
+    #[allow(clippy::too_many_arguments)] // the binding's keywords, as call's
+    fn read_rows(
+        &self,
+        py: Python<'_>,
+        doc: &str,
+        target: &str,
+        options: Option<&str>,
+        form: &str,
+        page_rows: usize,
+        roles: Option<Vec<String>>,
+        context: Option<&str>,
+    ) -> PyResult<PyRowsStream> {
+        self.doc(doc)?;
+        let form = match form {
+            "values" => RowsForm::Values,
+            "cells" => RowsForm::Cells,
+            "arrow" => {
+                // (round 69 PR3b: one Arrow record batch a page)
+                let instead = vec![Value::from("values"), Value::from("cells")];
+                let way_out = ooxml_tools::WayOut::options(instead)
+                    .unwrap_or_else(|| ooxml_tools::WayOut::one(Value::from("values")));
+                return Err(crate::rows::rows_error(&ooxml_tools::ToolError::not_supported(
+                    "read_rows form arrow",
+                    way_out,
+                )));
+            }
+            other => {
+                return Err(PyValueError::new_err(format!(
+                    "form must be 'values', 'cells' or 'arrow', not {other:?}"
+                )))
+            }
+        };
+        if page_rows == 0 {
+            return Err(PyValueError::new_err("page_rows must be at least 1"));
+        }
+        let options = object_of(options, "options")?;
+        let how = Self::how(roles, context)?;
+        let session = &self.inner;
+        py.detach(|| session.rows(doc, target, &options, (form, page_rows), &how))
+            .map(PyRowsStream::new)
+            .map_err(|e| crate::rows::rows_error(&e))
     }
 
     /// The files tools saved since the last take, each `(name, format, doc, bytes,
