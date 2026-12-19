@@ -1,0 +1,1 @@
+- `memory_held()` has a new account, `sheet_rows`. It counts what a workbook holds for a sheet that a cell write has opened: the row index and the inflate marks the rows are read again from. The sheet's bytes themselves are not held. On a made-up 5 M-cell sheet the account holds about 47 MB. Before, such a sheet held its whole inflated part of about 223 MB. Round 69, r69-onepass.
