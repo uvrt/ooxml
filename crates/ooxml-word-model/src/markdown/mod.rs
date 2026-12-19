@@ -5,12 +5,13 @@
 //!
 //! Owns: the reading of a story into records ([`read`]), the neutral Markdown model
 //! ([`model`]) and its rendering as text ([`render`]); the ranges a read takes
-//! ([`select`]).
+//! ([`select`]); a page of a read, read only as far as the page needs ([`page`]).
 //!
 //! Must not: write to the document (reading never stamps an id), or lay out.
 
 pub mod html;
 pub mod model;
+pub mod page;
 pub mod read;
 pub mod render;
 pub mod select;

@@ -1,7 +1,8 @@
 //! Owns: paging a reply as today's tools page it (`page_text`, `page_list` in ooxml-edit's
 //! `results.py`): the cursor `c<offset>`, a text page breaking at a line end in its second
-//! half, a list page of whole items; and the refusal of a cursor no page gave, whose way
-//! out is the first page.
+//! half (of the whole text, or of a text read from the page's start: `page_cut`), a list
+//! page of whole items; and the refusal of a cursor no page gave, whose way out is the
+//! first page.
 //!
 //! Must not: know what is paged.
 
@@ -9,7 +10,10 @@ use crate::{Refusal, ToolError, TryCall, WayOut};
 use ooxml_base::pyfmt::repr_str;
 
 /// The offset a cursor names (`None`: the start).
-fn offset(cursor: Option<&str>, first: &TryCall) -> Result<usize, ToolError> {
+///
+/// # Errors
+/// `invalid_arguments` for a cursor no page gave.
+pub fn offset(cursor: Option<&str>, first: &TryCall) -> Result<usize, ToolError> {
     match cursor.filter(|c| !c.is_empty()) {
         None => Ok(0),
         Some(c) => c
@@ -20,7 +24,9 @@ fn offset(cursor: Option<&str>, first: &TryCall) -> Result<usize, ToolError> {
     }
 }
 
-fn past_end(cursor: Option<&str>, first: &TryCall) -> ToolError {
+/// The refusal of a cursor past the end: the way out is `first`, the call for the first page.
+#[must_use]
+pub fn past_end(cursor: Option<&str>, first: &TryCall) -> ToolError {
     bad_cursor(
         format!("cursor {} is past the end", repr_str(cursor.unwrap_or(""))),
         first,
@@ -45,22 +51,30 @@ pub fn page_text(
 ) -> Result<(String, Option<String>), ToolError> {
     let chars: Vec<char> = text.chars().collect();
     let start = offset(cursor, &first)?;
-    if start > chars.len() {
+    let Some(rest) = chars.get(start..) else {
         return Err(past_end(cursor, &first));
+    };
+    Ok(page_cut(rest, true, start, limit))
+}
+
+/// [`page_text`]'s page of a text read from the page's start only: `rest`, its characters
+/// from `start` -- all of them where `ends`, else more than `limit` -- cut as [`page_text`]
+/// cuts the whole text, with the next page's cursor.
+#[must_use]
+pub fn page_cut(rest: &[char], ends: bool, start: usize, limit: usize) -> (String, Option<String>) {
+    if ends && limit >= rest.len() {
+        return (rest.iter().collect(), None);
     }
-    let end = start + limit;
-    if end >= chars.len() {
-        return Ok((chars.get(start..).unwrap_or(&[]).iter().collect(), None));
-    }
-    let from = start + limit / 2;
-    let end = chars
+    let end = limit.min(rest.len());
+    let from = limit / 2;
+    let end = rest
         .get(from..end)
         .and_then(|window| window.iter().rposition(|c| *c == '\n'))
         .map_or(end, |k| from + k + 1);
-    Ok((
-        chars.get(start..end).unwrap_or(&[]).iter().collect(),
-        Some(format!("c{end}")),
-    ))
+    (
+        rest.get(..end).unwrap_or(&[]).iter().collect(),
+        Some(format!("c{}", start + end)),
+    )
 }
 
 /// One page of `items` from `cursor`, at most `limit` of them, the total and the next

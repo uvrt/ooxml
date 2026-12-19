@@ -31,7 +31,7 @@ type Mark = (usize, Vec<(bool, Counters)>);
 /// What window reads keep of a story in a view, for a version.
 #[derive(Debug)]
 pub struct Kept {
-    groups: Groups,
+    groups: Arc<Groups>,
     /// The paragraphs the view joins into the first cell of a table after them, by table.
     into: Vec<(Box<[u32]>, Vec<Placed>)>,
     /// The styles and numbering the counting read (their trees' roots).
@@ -122,16 +122,16 @@ impl Groups {
 impl Reader<'_> {
     /// The groups of a story part whose blocks are a container's (the body, a header or
     /// footer); `None` for a notes or comments part, read whole. Kept with the version
-    /// (the paragraphs joined into tables put back each time).
-    pub fn groups_of(&mut self, part: &StoryPart) -> Option<Groups> {
+    /// (the paragraphs joined into tables put back each time), and shared, never copied.
+    pub fn groups_of(&mut self, part: &StoryPart) -> Option<Arc<Groups>> {
         let key = (part.part.clone(), self.view);
         if let Some((kept, true)) = self.docx().memo().window(&key) {
             for (table, joined) in &kept.into {
                 self.into.insert((part.part.clone(), table.clone()), joined.clone());
             }
-            return Some(kept.groups.clone());
+            return Some(Arc::clone(&kept.groups));
         }
-        let groups = self.group_part(part)?;
+        let groups = Arc::new(self.group_part(part)?);
         let into: Vec<(Box<[u32]>, Vec<Placed>)> = self
             .into
             .iter()
@@ -147,7 +147,7 @@ impl Reader<'_> {
             _ => Vec::new(),
         };
         let kept = Kept {
-            groups: groups.clone(),
+            groups: Arc::clone(&groups),
             into,
             definitions,
             marks,
@@ -203,63 +203,44 @@ impl Reader<'_> {
 
     /// The records of the groups `wanted`, the groups before them counted for their list
     /// items only and those after not read.
-    pub fn read_window(&mut self, groups: Groups, wanted: RangeInclusive<usize>) -> Vec<Record> {
+    pub fn read_window(&mut self, groups: &Groups, wanted: RangeInclusive<usize>) -> Vec<Record> {
         let (start, end) = (*wanted.start(), *wanted.end());
-        let key = (groups.part.clone(), self.view);
         let numbered = self.numbers_any(&groups.part, groups.groups.get(start..=end).unwrap_or_default());
+        // the blocks before count for nothing where the window numbers no list item
+        if numbered {
+            self.count_to(groups, start);
+        }
+        self.read_groups(groups, start..=end)
+    }
+
+    /// The groups before `start` counted for their list items, from the last mark kept
+    /// before it (the version's window readings keep the marks passed).
+    pub(crate) fn count_to(&mut self, groups: &Groups, start: usize) {
+        let key = (groups.part.clone(), self.view);
         let kept = self.docx().memo().window(&key).filter(|(_, own)| *own).map(|(k, _)| k);
         let mut marks: Vec<Mark> = kept.as_ref().map(|k| k.marks.clone()).unwrap_or_default();
-        let from = marks
-            .iter()
-            .rev()
-            .find(|(k, _)| *k <= start)
-            .cloned()
-            .filter(|_| numbered);
+        let from = marks.iter().rev().find(|(k, _)| *k <= start).cloned();
         if let Some((_, counters)) = &from {
             self.counters.retain(|(p, _), _| *p != groups.part);
             for (in_box, c) in counters {
                 self.counters.insert((groups.part.clone(), *in_box), c.clone());
             }
         }
-        // the blocks before count for nothing where the window numbers no list item
-        let first = if numbered { from.map_or(0, |(k, _)| k) } else { start };
+        let first = from.map_or(0, |(k, _)| k);
         let known = marks.last().map_or(0, |(k, _)| *k);
-        let Groups { part, groups, .. } = groups;
-        let mut out = Vec::new();
-        for (k, group) in groups.into_iter().enumerate().skip(first) {
-            if k > end {
-                break;
+        let part = &groups.part;
+        self.counting = true;
+        for (k, group) in groups.groups.iter().enumerate().take(start).skip(first) {
+            if k > known && k % MARK_EVERY == 0 {
+                marks.push((k, self.counters_of(part)));
             }
-            let counting = k < start;
-            if counting && k > known && k % MARK_EVERY == 0 {
-                marks.push((k, self.counters_of(&part)));
-            }
-            self.counting = counting;
-            match group {
-                Item2::P(elements) => {
-                    let record = self.paragraph(&part, elements, None);
-                    if !counting {
-                        out.push(Record::Paragraph(Box::new(record)));
-                    }
-                }
-                Item2::Tbl(t) => {
-                    let records = self.table_with(&part, &t, None);
-                    if !counting {
-                        out.extend(records);
-                    }
-                }
-                Item2::Marker(m) => {
-                    if !counting {
-                        out.push(Record::Marker(m));
-                    }
-                }
-            }
+            self.read_group(part, group.clone());
         }
         self.counting = false;
         if let Some(kept) = kept {
             if marks.len() > kept.marks.len() {
                 let more = Kept {
-                    groups: kept.groups.clone(),
+                    groups: Arc::clone(&kept.groups),
                     into: kept.into.clone(),
                     definitions: kept.definitions.clone(),
                     marks,
@@ -267,7 +248,46 @@ impl Reader<'_> {
                 self.docx().memo().keep_window(key, Arc::new(more));
             }
         }
+    }
+
+    /// The records of the groups `wanted`, read on from where the reading is: nothing
+    /// before them counted (the reading's counters are those the groups before left).
+    pub(crate) fn read_groups(&mut self, groups: &Groups, wanted: RangeInclusive<usize>) -> Vec<Record> {
+        let mut out = Vec::new();
+        for group in groups.groups.get(wanted).unwrap_or_default() {
+            out.extend(self.read_group(&groups.part, group.clone()));
+        }
         out
+    }
+
+    /// One group's records (none while counting).
+    fn read_group(&mut self, part: &str, group: Item2) -> Vec<Record> {
+        let counting = self.counting;
+        match group {
+            Item2::P(elements) => {
+                let record = self.paragraph(part, elements, None);
+                if counting {
+                    Vec::new()
+                } else {
+                    vec![Record::Paragraph(Box::new(record))]
+                }
+            }
+            Item2::Tbl(t) => {
+                let records = self.table_with(part, &t, None);
+                if counting {
+                    Vec::new()
+                } else {
+                    records
+                }
+            }
+            Item2::Marker(m) => {
+                if counting {
+                    Vec::new()
+                } else {
+                    vec![Record::Marker(m)]
+                }
+            }
+        }
     }
 
     /// Whether reading `groups` of `part` may number a list item: a paragraph in them (in a

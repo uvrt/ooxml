@@ -407,6 +407,10 @@ id = "word-missing-face-2026-12-15"
 reason = "Word lays an absent face out in Calibri, or Cambria where the font table calls it roman or does not list it, or in its installed w:altName (observations/missing-face-word.json); measured in Word for Mac, kept until Windows Word is probed (fallback-follows-windows-2026-12-03); lane p5-w4, main's ruling"
 
 [[decision]]
+id = "word-read-total-last-page-2026-12-19"
+reason = "word_read reads only the page asked for, so a page with a next_cursor says no total; the last page says it, its end offset (the Markdown's length in characters); page text and next_cursor are as before (the user's ruling, option b, efficiency step E6, lane eff-e6); 0.1 said the length on every page"
+
+[[decision]]
 id = "wordartvert-stacked-2026-12-02"
 reason = "a wordArtVert body's characters stand upright, stacked (observations/text-wordartvert.json); lane ph4-r1, main's ruling"
 

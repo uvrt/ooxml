@@ -983,3 +983,10 @@ stream = "docx/transcripts/w6-merge-section"
 fields = ["result.data.coverage.substituted_fonts", "result.data.reflow.coverage.substituted_fonts", "result.data.reflow.layout_warnings"]
 cause = "Lane p5-w4 (ooxml-fonts word_substitutes): an absent face with no substitute named is laid out in Calibri or Cambria (their open twins Carlito, Caladea) as measured in Word, where 0.1 took the first installed face of its class: MS Gothic and Georgia, absent from the replay's faces, are now Caladea, and the font-substituted warning says so"
 
+
+# word-read-total-last-page-2026-12-19: word_read reads only the page asked for; a page with a next_cursor says no total.
+[[difference]]
+decision = "word-read-total-last-page-2026-12-19"
+tool = "word_read"
+fields = ["result.total"]
+cause = "Lane eff-e6 (efficiency step E6, the user's ruling, option b): word_read reads only the page asked for, so a page that has a next_cursor no longer says the Markdown's length; the last page says it (its end offset, the length 0.1 said). Page text and next_cursor are unchanged"
