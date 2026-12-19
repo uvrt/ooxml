@@ -1,14 +1,16 @@
-//! Owns: a picture's format from its first bytes ([`sniff`]), a JPEG's overview through
-//! jpeg-decoder's scaled IDCT ([`jpeg`]), and a vector picture drawn at the overview's size
-//! ([`vector`]).
+//! Owns: a picture's format from its first bytes ([`sniff`]), a JPEG prepared ([`jpeg`]): a
+//! sequential one streamed by our decoder (its overview alone through the scaled IDCT, or
+//! read at full size where it gets tiles), any other's overview through jpeg-decoder's scaled
+//! IDCT; and a vector picture drawn at the overview's size ([`vector`]).
 //!
-//! Must not: tile a JPEG or a vector picture (the record says why), or decode a progressive
-//! JPEG whose coefficients are over ooxml-raster's budget.
+//! Must not: tile a progressive JPEG or a vector picture (the record says why), or decode a
+//! progressive JPEG whose coefficients are over ooxml-raster's budget.
 
-use crate::rows::{Encoding, Out};
+use crate::jpegdec::sequential_size;
+use crate::rows::{Encoding, Out, Source};
 use crate::{
-    plain, step_for, wants_tiles, Allowed, Image, Kind, Options, Overview, PictureFormat, PrepareError, Prepared,
-    Region,
+    plain, raster, step_for, wants_tiles, Allowed, Image, Kind, Options, Overview, PictureFormat, PrepareError,
+    Prepared, Region,
 };
 use ooxml_raster::budget::{Format, Header, BUDGETS};
 use ooxml_raster::icc::{RgbProfile, ToSrgb};
@@ -95,15 +97,52 @@ fn progressive(head: &[u8], size: (u32, u32), components: usize) -> Result<Strin
     ))
 }
 
-/// A JPEG's overview: decoded at 1/d (d the largest of 1, 2, 4, 8 within the reduction the
-/// overview needs) by its scaled IDCT, then box means; its colours through its embedded RGB
-/// profile, a CMYK or YCCK one's inks through [`inks_to_srgb`].
+/// The largest of 1, 2, 4, 8 within the reduction `need`.
+fn dct_scale(need: u32) -> u32 {
+    [8u32, 4, 2, 1].into_iter().find(|d| *d <= need).unwrap_or(1)
+}
+
+/// A JPEG prepared. A sequential one (its frame and first scan headers in `head`) is streamed
+/// by our decoder: where it gets tiles, read at full size (each tile's detail exact, and the
+/// overview the box means of the pixels the tiles show); else its overview alone, decoded at
+/// 1/d by the scaled IDCT, then box means. Any other through [`whole`].
 pub(crate) fn jpeg<B: Read>(
     body: B,
     head: &[u8],
     options: &Options,
     allowed: &Allowed,
 ) -> Result<Prepared, PrepareError> {
+    let Some(size) = sequential_size(head) else {
+        return whole(body, head, options, allowed);
+    };
+    if wants_tiles(size, options) {
+        return raster(Source::jpeg(body, 1)?, PictureFormat::Jpeg, options, allowed);
+    }
+    let mut source = Source::jpeg(body, dct_scale(step_for(size, options.max_side)))?;
+    let scaled = (source.width, source.height);
+    let step = step_for(scaled, options.max_side);
+    let kind = Kind {
+        jpeg: true,
+        grey: source.grey,
+        ..Kind::default()
+    };
+    let mut notes = Vec::new();
+    let choice = allowed.choice(kind, scaled.0.max(scaled.1).div_ceil(step), &mut notes);
+    let mut overview = Overview::new(scaled, step, choice)?;
+    let mut row = Vec::new();
+    while source.next(&mut row)? {
+        overview.row(row.as_chunks::<4>().0.iter().copied())?;
+    }
+    let reduction = ((size.0 + scaled.0 / 2) / scaled.0.max(1)).max(1) * step;
+    let (overview, encoding) = overview.finish(size, reduction, &mut notes)?;
+    Ok(plain(PictureFormat::Jpeg, size, overview, notes, encoding))
+}
+
+/// A progressive (or otherwise not sequential) JPEG's overview: decoded whole by
+/// jpeg-decoder at 1/d (d the largest of 1, 2, 4, 8 within the reduction the overview needs)
+/// by its scaled IDCT, then box means; its colours through its embedded RGB profile, a CMYK or
+/// YCCK one's inks through [`inks_to_srgb`].
+fn whole<B: Read>(body: B, head: &[u8], options: &Options, allowed: &Allowed) -> Result<Prepared, PrepareError> {
     let mut decoder = jpeg_decoder::Decoder::new(BufReader::new(body));
     decoder.read_info().map_err(decode_error)?;
     let info = decoder.info().ok_or_else(|| decode_error("it has no frame header"))?;
@@ -116,7 +155,7 @@ pub(crate) fn jpeg<B: Read>(
         notes.push(progressive(head, size, info.pixel_format.pixel_bytes())?);
     }
     let need = step_for(size, options.max_side);
-    let dct = [8u32, 4, 2, 1].into_iter().find(|d| *d <= need).unwrap_or(1);
+    let dct = dct_scale(need);
     let want = |side: u32| u16::try_from(side.div_ceil(dct)).unwrap_or(u16::MAX);
     let (width, height) = decoder.scale(want(size.0), want(size.1)).map_err(decode_error)?;
     decoder.set_max_decoding_buffer_size(usize::try_from(BUDGETS.picture_pixels * 4).unwrap_or(usize::MAX));
@@ -166,7 +205,7 @@ pub(crate) fn jpeg<B: Read>(
     let (overview, encoding) = overview.finish(size, reduction, &mut notes)?;
     if wants_tiles(size, options) {
         notes.push(format!(
-            "tiles for JPEG pictures come in a later release; the overview shows this one at 1/{reduction} of its size ({} x {} of {} x {} pixels)",
+            "tiles for progressive JPEG pictures come in a later release; the overview shows this one at 1/{reduction} of its size ({} x {} of {} x {} pixels)",
             overview.pixels.0, overview.pixels.1, size.0, size.1
         ));
     }

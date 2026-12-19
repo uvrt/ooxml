@@ -16,6 +16,7 @@ pub const BUSY_RANGE: u8 = 16;
 
 /// A premultiplied pixel's luma shown over white (BT.601 weights, integer).
 #[must_use]
+#[inline]
 pub fn luma_over_white([r, g, b, a]: [u8; 4]) -> u8 {
     let over = |c: u8| u32::from(c) + 255 - u32::from(a.max(c));
     let luma = (299 * over(r) + 587 * over(g) + 114 * over(b) + 500) / 1000;

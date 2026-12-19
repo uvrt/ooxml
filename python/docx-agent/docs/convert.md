@@ -153,8 +153,12 @@ with open_docx("report.docx") as doc:
                 vision_model(tile.image.data, context=f"part {tile.row},{tile.col}")
 ```
 
-A picture is read as PNG rows (streamed), a JPEG's overview through a scaled decode (its
-tiles come in a later release, and `notes` says so); an interlaced PNG, a progressive JPEG,
+A PNG and a baseline JPEG are read as rows (streamed: a 96 MP photo's overview and all 48
+tiles peak at about 20 MB). A baseline JPEG that gets tiles is decoded at full size in
+both readings, so each tile's `detail` is exact and the overview averages the same pixels
+the tiles show; one that gets none has its overview decoded at 1/2, 1/4 or 1/8 of its size.
+A progressive JPEG gets its overview through a scaled decode, whole within a budget, and
+no tiles yet (they come in a later release, and `notes` says so); an interlaced PNG,
 a GIF's first frame, a WebP and a BMP are decoded whole within a budget; EMF, WMF and SVG
 are drawn at the overview's size, without tiles. A part that is not one of these (TIFF,
 say) or a picture over its budget is a `ValueError` saying why.

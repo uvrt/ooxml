@@ -1,12 +1,14 @@
 //! Owns: a raster picture's rows as straight 8-bit RGBA, top to bottom ([`Source`]): a PNG's
 //! read one at a time from the part's reader (its embedded RGB profile applied where it is
 //! not sRGB's); an interlaced PNG, a GIF's first frame, a WebP and a BMP decoded whole within
-//! [`BUDGETS`] first; and PNG written row by row ([`PngOut`]).
+//! [`BUDGETS`] first; a sequential JPEG's from our streaming decoder ([`JpegReader`]); and PNG
+//! written row by row ([`PngOut`]).
 //!
 //! Must not: hold more of a streamed PNG than its decoder's row, or decode whole any picture
 //! over [`BUDGETS`] (the refusal says so and what to send instead).
 
 use crate::jpeg::{JpegSettings, JpegWriter};
+use crate::jpegdec::{JpegColour, JpegReader};
 use crate::{PictureFormat, PrepareError};
 use ooxml_raster::budget::BUDGETS;
 use ooxml_raster::icc::{RgbProfile, ToSrgb};
@@ -57,6 +59,10 @@ enum Rows<R: Read> {
     Held {
         pixels: Vec<u8>,
         at: usize,
+    },
+    Jpeg {
+        reader: Box<JpegReader<R>>,
+        srgb: Option<Box<ToSrgb>>,
     },
 }
 
@@ -123,6 +129,7 @@ impl<R: Read> Source<R> {
     pub(crate) fn open(reader: R, format: PictureFormat) -> Result<Source<R>, PrepareError> {
         let (width, height, pixels) = match format {
             PictureFormat::Png => return Source::png(reader),
+            PictureFormat::Jpeg => return Source::jpeg(reader, 1),
             PictureFormat::Gif => gif_frame(reader)?,
             PictureFormat::Webp => webp_frame(reader)?,
             _ => bmp_frame(reader)?,
@@ -195,6 +202,35 @@ impl<R: Read> Source<R> {
         })
     }
 
+    /// A sequential JPEG's rows at 1/`denominator` of its size (1, 2, 4 or 8), its embedded
+    /// RGB profile applied where it is not sRGB's (a CMYK one's is not).
+    pub(crate) fn jpeg(reader: R, denominator: u32) -> Result<Source<R>, PrepareError> {
+        let format = PictureFormat::Jpeg;
+        let reader = JpegReader::open(reader, denominator).map_err(|e| decode_error(format, e))?;
+        let (width, height) = reader.source_size();
+        within(format, width, height, false)?;
+        let colour = reader.colour();
+        let srgb = (!matches!(colour, JpegColour::Cmyk | JpegColour::Ycck))
+            .then(|| reader.icc())
+            .flatten()
+            .and_then(RgbProfile::parse)
+            .filter(|p| !p.is_srgb())
+            .map(|p| Box::new(ToSrgb::new(&p)));
+        let (width, height) = reader.size();
+        Ok(Source {
+            grey: colour == JpegColour::Grey && srgb.is_none(),
+            rows: Rows::Jpeg {
+                reader: Box::new(reader),
+                srgb,
+            },
+            width,
+            height,
+            alpha: false,
+            palette: false,
+            notes: Vec::new(),
+        })
+    }
+
     /// The next row, straight RGBA, into `out`; `false` after the last.
     pub(crate) fn next(&mut self, out: &mut Vec<u8>) -> Result<bool, PrepareError> {
         let across = self.width as usize * 4;
@@ -213,6 +249,18 @@ impl<R: Read> Source<R> {
                     return Ok(false);
                 };
                 convert(*colour, srgb.as_deref(), self.width, row.data(), out);
+                Ok(true)
+            }
+            Rows::Jpeg { reader, srgb } => {
+                if !reader.next_row(out).map_err(|e| decode_error(PictureFormat::Jpeg, e))? {
+                    return Ok(false);
+                }
+                if let Some(srgb) = srgb {
+                    for pixel in out.as_chunks_mut::<4>().0 {
+                        let [r, g, b] = srgb.convert([pixel[0], pixel[1], pixel[2]]);
+                        pixel[..3].copy_from_slice(&[r, g, b]);
+                    }
+                }
                 Ok(true)
             }
         }
