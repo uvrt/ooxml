@@ -58,7 +58,7 @@ fn with(mut options: Options, edit: impl FnOnce(&mut Options)) -> Options {
 
 /// Every tile of `prepared`, made from a fresh reader of `data`.
 fn tiles(prepared: &Prepared, data: &[u8]) -> Vec<Tile> {
-    prepared.tiles(Cursor::new(data)).unwrap().map(Result::unwrap).collect()
+    prepared.tiles(data).unwrap().map(Result::unwrap).collect()
 }
 
 fn noted(prepared: &Prepared, words: &str) -> bool {
@@ -89,7 +89,7 @@ fn tiles_are_crops_and_cover() {
     let (w, h) = (301u32, 203u32);
     let pixels = noise((w * h * 4) as usize, 7);
     let data = png_of(w, h, png::ColorType::Rgba, &pixels);
-    let prepared = prepare(Cursor::new(&data), &options(64, 128, 16)).unwrap();
+    let prepared = prepare(&data[..], &options(64, 128, 16)).unwrap();
     assert_eq!(prepared.format, PictureFormat::Png);
     assert_eq!(prepared.sha256, <[u8; 32]>::from(sha2::Sha256::digest(&data)));
     assert_eq!((prepared.grid.len(), prepared.tile_scale), (6, 1.0));
@@ -125,7 +125,7 @@ fn overview_is_exact_box_means() {
     let (w, h) = (103u32, 61u32);
     let pixels = noise((w * h * 3) as usize, 11);
     let data = png_of(w, h, png::ColorType::Rgb, &pixels);
-    let prepared = prepare(Cursor::new(&data), &options(20, 1536, 0)).unwrap();
+    let prepared = prepare(&data[..], &options(20, 1536, 0)).unwrap();
     let step = 6u32; // ceil(103 / 20)
     let (ow, oh, colour, got) = decoded(&prepared.overview.data);
     assert_eq!((ow, oh, colour), (18, 11, png::ColorType::Rgb));
@@ -158,7 +158,7 @@ fn tiles_past_max_tiles_are_halved() {
     let (w, h) = (300u32, 200u32);
     let pixels = noise((w * h * 3) as usize, 3);
     let data = png_of(w, h, png::ColorType::Rgb, &pixels);
-    let prepared = prepare(Cursor::new(&data), &with(options(64, 128, 0), |o| o.max_tiles = 1)).unwrap();
+    let prepared = prepare(&data[..], &with(options(64, 128, 0), |o| o.max_tiles = 1)).unwrap();
     assert_eq!((prepared.tile_scale, prepared.grid.len()), (0.25, 1));
     assert!(
         noted(&prepared, "tiles are at 1/4 of the source's size"),
@@ -195,11 +195,7 @@ fn flat_tiles_are_skipped() {
         .map(|i| if i % w < 128 { noisy[i as usize] } else { 200 })
         .collect();
     let data = png_of(w, h, png::ColorType::Grayscale, &pixels);
-    let prepared = prepare(
-        Cursor::new(&data),
-        &with(options(32, 128, 0), |o| o.min_detail = Some(0.5)),
-    )
-    .unwrap();
+    let prepared = prepare(&data[..], &with(options(32, 128, 0), |o| o.min_detail = Some(0.5))).unwrap();
     let detail: Vec<f64> = prepared.grid.iter().map(|t| t.detail).collect();
     assert_eq!(detail, [1.0, 0.0]);
     assert_eq!(prepared.skipped.len(), 1);
@@ -220,41 +216,38 @@ fn refusal(result: Result<ooxml_prepare::Prepared, PrepareError>) -> String {
 fn refusals_say_what_to_send() {
     let data = png_of(2, 2, png::ColorType::Grayscale, &[0; 4]);
     let why = refusal(prepare(
-        Cursor::new(&data),
+        &data[..],
         &with(Options::default(), |o| o.formats = Vec::new()),
     ));
     assert!(why.contains("empty") && why.contains("[\"jpeg\", \"png\"]"), "{why}");
-    let why = refusal(prepare(
-        Cursor::new(&data),
-        &with(Options::default(), |o| o.quality = 0),
-    ));
+    let why = refusal(prepare(&data[..], &with(Options::default(), |o| o.quality = 0)));
     assert!(why.contains("1 to 100") && why.contains("85"), "{why}");
     let why = refusal(prepare(
-        Cursor::new(&data),
+        &data[..],
         &with(Options::default(), |o| o.formats = vec!["webp".into()]),
     ));
     assert!(why.contains("\"jpeg\" and \"png\""), "{why}");
-    let why = refusal(prepare(Cursor::new(&data), &options(64, 128, 128)));
+    let why = refusal(prepare(&data[..], &options(64, 128, 128)));
     assert!(why.contains("below 128"), "{why}");
-    let why = refusal(prepare(Cursor::new(b"II*\0\x08\0\0\0"), &Options::default()));
+    let why = refusal(prepare(&b"II*\0\x08\0\0\0"[..], &Options::default()));
     assert!(
         why.contains("TIFF") && why.contains("PNG, JPEG, GIF, WebP, BMP, EMF, WMF and SVG"),
         "{why}"
     );
     // a GIF whose screen is 65,535 x 65,535 is refused before anything is allocated
     let gif = gif_of(65_535, 65_535, &[0, 0, 0, 255, 255, 255], (1, 1, vec![0]));
-    let why = refusal(prepare(Cursor::new(&gif), &Options::default()));
+    let why = refusal(prepare(&gif[..], &Options::default()));
     assert!(why.contains("decoded whole") && why.contains("Mpx budget"), "{why}");
     // JPEG alone makes a grey PNG a grey JPEG, without a note; with both, this flat one is
     // smaller as PNG, and a note says so
     let prepared = prepare(
-        Cursor::new(&data),
+        &data[..],
         &with(Options::default(), |o| o.formats = vec!["jpeg".into()]),
     )
     .unwrap();
     assert_eq!(prepared.overview.format, "jpeg");
     assert!(prepared.notes.is_empty(), "{:?}", prepared.notes);
-    let prepared = prepare(Cursor::new(&data), &Options::default()).unwrap();
+    let prepared = prepare(&data[..], &Options::default()).unwrap();
     assert_eq!(prepared.overview.format, "png");
     assert!(prepared.notes[0].starts_with("png chosen: "), "{:?}", prepared.notes);
 }
@@ -263,7 +256,7 @@ fn refusals_say_what_to_send() {
 #[test]
 fn a_cmyk_jpeg_gets_its_overview_and_tiles() {
     let data = include_bytes!("../../ooxml-raster/tests/data/cmyk-patches-adobe.jpg");
-    let prepared = prepare(Cursor::new(&data[..]), &options(32, 1536, 0)).unwrap();
+    let prepared = prepare(&data[..], &options(32, 1536, 0)).unwrap();
     assert_eq!(
         (prepared.format, prepared.source_pixels),
         (PictureFormat::Jpeg, (256, 128))
@@ -274,7 +267,7 @@ fn a_cmyk_jpeg_gets_its_overview_and_tiles() {
     assert!(got[..3].iter().all(|v| *v >= 250), "{:?}", &got[..3]);
     assert!(prepared.notes.is_empty(), "{:?}", prepared.notes);
     assert_eq!(prepared.grid.len(), 1);
-    let tile = prepared.tiles(Cursor::new(&data[..])).unwrap().next().unwrap().unwrap();
+    let tile = prepared.tiles(&data[..]).unwrap().next().unwrap().unwrap();
     let (w, h, _, got) = decoded(&tile.image.data);
     assert_eq!((w, h), (256, 128));
     assert!(got[..3].iter().all(|v| *v >= 250), "{:?}", &got[..3]);
@@ -288,7 +281,7 @@ fn gif_and_webp_decode_whole() {
     image_webp::WebPEncoder::new(&mut webp)
         .encode(&pixels, 40, 20, image_webp::ColorType::Rgba8)
         .unwrap();
-    let prepared = prepare(Cursor::new(&webp), &options(10, 16, 0)).unwrap();
+    let prepared = prepare(&webp[..], &options(10, 16, 0)).unwrap();
     assert_eq!(
         (prepared.format, prepared.overview.pixels),
         (PictureFormat::Webp, (10, 5))
@@ -301,7 +294,7 @@ fn gif_and_webp_decode_whole() {
     assert_eq!(&first[..6], &[0, 50, 90, 6, 50, 90]);
     // a 2 x 1 GIF, red then blue
     let gif = gif_of(2, 1, &[255, 0, 0, 0, 0, 255], (2, 1, vec![0, 1]));
-    let prepared = prepare(Cursor::new(&gif[..]), &options(8, 16, 0)).unwrap();
+    let prepared = prepare(&gif[..], &options(8, 16, 0)).unwrap();
     assert!(noted(&prepared, "GIF was decoded whole"));
     let (_, _, _, got) = decoded(&prepared.overview.data);
     assert_eq!(got, [255, 0, 0, 0, 0, 255]);
@@ -318,7 +311,7 @@ fn a_bmp_reads() {
     bmp.extend([0; 24]);
     // bottom row: blue, green; top row: red, white (BGR, rows padded to 4 bytes)
     bmp.extend([255, 0, 0, 0, 255, 0, 0, 0, 0, 0, 255, 255, 255, 255, 0, 0]);
-    let prepared = prepare(Cursor::new(&bmp), &options(8, 16, 0)).unwrap();
+    let prepared = prepare(&bmp[..], &options(8, 16, 0)).unwrap();
     assert_eq!(prepared.format, PictureFormat::Bmp);
     let (_, _, colour, got) = decoded(&prepared.overview.data);
     assert_eq!(colour, png::ColorType::Rgb);
@@ -330,7 +323,7 @@ fn a_bmp_reads() {
 #[test]
 fn vectors_are_drawn_at_the_overview_size() {
     let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="red"/></svg>"#;
-    let prepared = prepare(Cursor::new(&svg[..]), &options(64, 1536, 0)).unwrap();
+    let prepared = prepare(&svg[..], &options(64, 1536, 0)).unwrap();
     let found = (prepared.format, prepared.source_pixels, prepared.overview.pixels);
     assert_eq!(found, (PictureFormat::Svg, (40, 20), (64, 32)));
     assert!(noted(&prepared, "no tiles"));
@@ -342,13 +335,9 @@ fn vectors_are_drawn_at_the_overview_size() {
         .step_by(2)
         .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
         .collect();
-    let why = refusal(prepare(Cursor::new(&emf), &Options::default()));
+    let why = refusal(prepare(&emf[..], &Options::default()));
     assert!(why.contains("Options::metafile"), "{why}");
     let metafile = std::sync::Arc::new(ooxml_metafile::Options::new(ooxml_fonts::testing::repo_office_tables()));
-    let prepared = prepare(
-        Cursor::new(&emf),
-        &with(options(64, 1536, 0), |o| o.metafile = Some(metafile)),
-    )
-    .unwrap();
+    let prepared = prepare(&emf[..], &with(options(64, 1536, 0), |o| o.metafile = Some(metafile))).unwrap();
     assert_eq!((prepared.format, prepared.overview.pixels.0), (PictureFormat::Emf, 64));
 }

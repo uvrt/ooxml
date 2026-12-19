@@ -1,6 +1,7 @@
 """ooxml-prepare's JPEG writer against libjpeg (through Pillow) at the same quality, on made-up
 pictures: size and PSNR (each decoded by Pillow), and the writer's speed.  With `decode`, its
-JPEG reader against libjpeg-turbo's decode of the JPEGs named (made-up ones), at 1/1 to 1/8:
+JPEG reader against libjpeg-turbo's decode of the JPEGs named (made-up ones), at 1/1 to 1/8
+(Pillow scales a baseline JPEG only; a progressive one is compared at 1/1):
 the largest and mean difference per channel (CMYK through the reader's inks-to-sRGB rule).
 
 LOCAL ONLY: Pillow is not a dependency of any package, nor in any requirements, nor run in
@@ -74,7 +75,7 @@ def decode(decoder: str, paths: list[str]) -> None:
             with tempfile.NamedTemporaryFile() as raw:
                 run = subprocess.run([decoder, path, str(denominator), raw.name], capture_output=True, text=True)
                 ours = Path(raw.name).read_bytes()
-            if run.returncode:  # one the reader does not stream (progressive...): its reason
+            if run.returncode:  # one the reader does not read (arithmetic, lossless...): its reason
                 print(json.dumps({"picture": Path(path).name, "refused": run.stderr.strip().splitlines()[-1:]}))
                 break
             size = json.loads(run.stdout)

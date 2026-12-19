@@ -1,4 +1,5 @@
-//! Owns: the tiles made from a second read of the part ([`Tiles`]): rows (at source size, or
+//! Owns: the tiles made from a second read of the part ([`Tiles`]; for a progressive JPEG, a
+//! read a pass): rows (at source size, or
 //! box means at the grid's halvings) handed to one PNG or JPEG stream writer per tile of each band of
 //! tiles the row falls in (two where bands overlap), a band's tiles yielded as soon as its
 //! last row is written.
@@ -8,10 +9,9 @@
 
 use crate::plan::Grid;
 use crate::rows::{demultiplied, Encoding, Out, Source};
-use crate::{Image, PrepareError, Tile};
+use crate::{Image, PrepareError, Reopen, Tile};
 use ooxml_raster::reduce::{premultiplied, Blocks};
 use std::collections::VecDeque;
-use std::io::Read;
 
 /// The tiles of one grid row being written: a writer for each tile made.
 struct Band {
@@ -20,8 +20,8 @@ struct Band {
 }
 
 /// The tiles of a prepared picture, made as the rows reach them.
-pub struct Tiles<R: Read> {
-    source: Option<Source<R>>,
+pub struct Tiles<P: Reopen> {
+    source: Option<Source<P>>,
     grid: Grid,
     skip: Vec<bool>,
     detail: Vec<f64>,
@@ -37,7 +37,7 @@ pub struct Tiles<R: Read> {
     done: bool,
 }
 
-impl<R: Read> std::fmt::Debug for Tiles<R> {
+impl<P: Reopen> std::fmt::Debug for Tiles<P> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Tiles")
             .field("grid", &self.grid)
@@ -51,8 +51,8 @@ fn straight(rgba: &[u8]) -> Vec<u8> {
     rgba.as_chunks::<4>().0.iter().flat_map(|p| demultiplied(*p)).collect()
 }
 
-impl<R: Read> Tiles<R> {
-    pub(crate) fn none() -> Tiles<R> {
+impl<P: Reopen> Tiles<P> {
+    pub(crate) fn none() -> Tiles<P> {
         Tiles {
             source: None,
             grid: Grid {
@@ -76,12 +76,12 @@ impl<R: Read> Tiles<R> {
     }
 
     pub(crate) fn new(
-        source: Source<R>,
+        source: Source<P>,
         grid: Grid,
         skip: Vec<bool>,
         detail: Vec<f64>,
         encoding: Encoding,
-    ) -> Result<Tiles<R>, PrepareError> {
+    ) -> Result<Tiles<P>, PrepareError> {
         if (source.width, source.height) != grid.source {
             return Err(PrepareError::Refused(format!(
                 "the reader gives a {} x {} picture, not the {} x {} one prepared: pass a fresh reader of the same part",
@@ -200,7 +200,7 @@ impl<R: Read> Tiles<R> {
     }
 }
 
-impl<R: Read> Iterator for Tiles<R> {
+impl<P: Reopen> Iterator for Tiles<P> {
     type Item = Result<Tile, PrepareError>;
 
     fn next(&mut self) -> Option<Self::Item> {

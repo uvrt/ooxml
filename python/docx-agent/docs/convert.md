@@ -157,9 +157,16 @@ A PNG and a baseline JPEG are read as rows (streamed: a 96 MP photo's overview a
 tiles peak at about 20 MB). A baseline JPEG that gets tiles is decoded at full size in
 both readings, so each tile's `detail` is exact and the overview averages the same pixels
 the tiles show; one that gets none has its overview decoded at 1/2, 1/4 or 1/8 of its size.
-A progressive JPEG gets its overview through a scaled decode, whole within a budget, and
-no tiles yet (they come in a later release, and `notes` says so); an interlaced PNG,
-a GIF's first frame, a WebP and a BMP are decoded whole within a budget; EMF, WMF and SVG
+A progressive JPEG gets tiles too. Each of its scans covers the whole picture, so it is
+read in passes: each pass reads the part again and keeps the coefficients of one band of
+rows (32 MiB at most), plus 8 bytes a block of history. The first pass decodes everything
+and notes where each band's data is in each scan; the others decode only their band, and
+`tiles()` reuses those notes. A made-up 96 MP one is read 9 times by `prepare` and 9 more by
+`tiles()` (about 5 times the CPU of one whole decode, peak about 71 MB), and `notes` says
+how many passes when there is more than one. Its overview alone is decoded at the
+coarsest DCT scale that gives the size a baseline JPEG's would have (at 1/8 only the DC
+coefficients are kept). Arithmetic-coded, lossless and 12-bit JPEGs are refused, saying to
+send a baseline JPEG or a PNG. An interlaced PNG, a GIF's first frame, a WebP and a BMP are decoded whole within a budget; EMF, WMF and SVG
 are drawn at the overview's size, without tiles. A part that is not one of these (TIFF,
 say) or a picture over its budget is a `ValueError` saying why.
 
