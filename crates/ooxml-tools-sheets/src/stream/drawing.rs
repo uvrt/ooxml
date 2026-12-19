@@ -10,7 +10,7 @@
 
 use ooxml_chart::data::outline_summary;
 use ooxml_markdown::runs::escape;
-use ooxml_opc::{OpcError, Package};
+use ooxml_opc::{OpcError, Package, Relationship};
 use ooxml_xml::view::{attr, child, elements, local};
 use ooxml_xml::Element;
 
@@ -65,18 +65,20 @@ pub(super) struct Object {
     pub(super) what: What,
 }
 
+/// The drawing part a sheet's relationship `r` names, where it names one.
+pub(super) fn drawing(r: &Relationship) -> Option<String> {
+    (!r.external && r.rel_type.ends_with("/drawing"))
+        .then(|| r.target_part.clone())
+        .flatten()
+}
+
 /// The pictures and charts the drawings of the sheet part `sheet` show, in anchor order.
 ///
 /// # Errors
 /// A drawing's, a chart's or a relationships part's XML error.
 pub(super) fn objects(package: &Package, sheet: &str) -> Result<Vec<Object>, OpcError> {
     let mut found = Vec::new();
-    let drawings: Vec<String> = package
-        .relationships(sheet)?
-        .iter()
-        .filter(|r| !r.external && r.rel_type.ends_with("/drawing"))
-        .filter_map(|r| r.target_part.clone())
-        .collect();
+    let drawings: Vec<String> = package.relationships(sheet)?.iter().filter_map(drawing).collect();
     for part in drawings {
         let Some(tree) = package.tree(&part)? else {
             continue;

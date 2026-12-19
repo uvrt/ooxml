@@ -371,6 +371,7 @@ fn pictures_and_charts_follow_the_table_in_anchor_order() {
         (linked.anchor.as_deref(), linked.external, linked.ordinal),
         (None, true, 2)
     );
+    assert_eq!(stream.drawing_parts().unwrap(), ["xl/drawings/drawing1.xml"]);
     let chars: Vec<char> = text.chars().collect();
     for picture in &pass.pictures {
         let rest: String = chars[picture.offset.unwrap()..].iter().collect();

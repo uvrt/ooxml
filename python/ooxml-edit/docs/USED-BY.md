@@ -16,8 +16,8 @@ adds it here and to the test.
 Each line is a module, then which siblings import what from it.
 
 - `ooxml_edit.chunks` -- docx-agent: `chunk_file`, `file_changes`
-- `ooxml_edit.convert` -- docx-agent, pptx-agent: `Converter`, `Describer`, `Embedded`, `LIMIT_SETTINGS`, `Media`, `PartReader`, `Picture`, `limits_of`
-- `ooxml_edit.streams` -- docx-agent, pptx-agent: `EncryptedDocumentError`, `GridTile`, `Image`, `NotAPackageError`, `NotAWordPackageError`, `PackageLimitError`, `Prepared`, `PreparedTiles`, `Source`, `Tile`, `open_stream`
+- `ooxml_edit.convert` -- docx-agent, pptx-agent, xlsx-agent: `Converter`, `Describer`, `Embedded`, `LIMIT_SETTINGS`, `Media`, `PartReader`, `Picture`, `limits_of`
+- `ooxml_edit.streams` -- docx-agent, pptx-agent, xlsx-agent: `EncryptedDocumentError`, `GridTile`, `Image`, `NotAPackageError`, `NotAWordPackageError`, `PackageLimitError`, `PackageStream`, `Prepared`, `PreparedTiles`, `Source`, `Tile`, `open_stream`
 - `ooxml_edit.errors` -- docx-agent, xlsx-agent: `ArgumentError`; docx-agent: `UnitError`
 - `ooxml_edit.tools` -- docx-agent, pptx-agent, xlsx-agent: `DocumentFormat`, `ToolError`, `ToolGroup`, `Toolbox`, `shared`; docx-agent, pptx-agent: `REVIEW`; docx-agent, xlsx-agent: `CORE`, `Dataset`, `DatasetEntry`; pptx-agent, xlsx-agent: `offered_by`; docx-agent: `ACCEPT`, `FolderCatalogue`, `LimitError`, `Limits`, `ROLES`, `Result`, `StateRefused`, `SubprocessPool`, `Tool`, `adapters`, `hosted`, `strict_problems`, `string`, `tool`; xlsx-agent: `prompts`
 - `ooxml_edit.tools.adapters` -- docx-agent: `anthropic_problems`, `anthropic_strict_plan`, `anthropic_tool_result`, `openai_function_call_output`, `openai_problems`, `openai_strict_schema`, `results_for`, `to_anthropic`, `to_openai_chat`, `to_openai_responses`

@@ -1,13 +1,14 @@
 //! Owns: a package read as Markdown where it lies, as Python reads it
 //! (`ooxml_core.PackageStream`, `MarkdownChunks`, `PartReader`; the format libraries'
-//! converters, `docx_agent.convert` and `pptx_agent.convert`, are its public face, reached
-//! through ooxml-edit): the kinds it reads (`docx`, a Word document's body, through
-//! `ooxml_word_model::markdown::stream`; `pptx`, a deck's slides, through
-//! `ooxml_tools_slides::read::stream`), one handle for both; the package's source (a file by
+//! converters, `docx_agent.convert`, `pptx_agent.convert` and `xlsx_agent.convert`, are its
+//! public face, reached through ooxml-edit): the kinds it reads (`docx`, a Word document's
+//! body, through `ooxml_word_model::markdown::stream`; `pptx`, a deck's slides, through
+//! `ooxml_tools_slides::read::stream`; `xlsx`, a workbook's sheets, through
+//! `ooxml_tools_sheets::stream`), one handle for all; the package's source (a file by
 //! path, a file descriptor read by position, or bytes Python holds, never copied), the limits
 //! it is read within, the Markdown in chunks, the records of the pictures and embedded
 //! objects met (a picture's joined with its part's description and digest; a deck's with its
-//! slide), the package's pictures described, a picture part prepared, a part streamed as it
+//! slide, a workbook's with its sheet and anchor cell), the package's pictures described, a picture part prepared, a part streamed as it
 //! is inflated; the refusals as `EncryptedDocumentError`, `NotAPackageError` (a Word
 //! package's `NotAWordPackageError`, its subclass) and `PackageLimitError`.
 //!
@@ -29,6 +30,8 @@ use ooxml_base::Limits;
 use ooxml_fonts::OfficeTables;
 use ooxml_opc::{Media, Relationship, StreamError, StreamedPackage};
 use ooxml_prepare::Options;
+use ooxml_tools_sheets::stream as sheets;
+use ooxml_tools_sheets::stream::{XlsxStream, XlsxStreamError};
 use ooxml_tools_slides::read::stream as deck;
 use ooxml_tools_slides::read::stream::{PptxStream, PptxStreamError};
 use ooxml_word_model::markdown::stream as word;
@@ -56,7 +59,7 @@ pyo3::create_exception!(
     NotAPackageError,
     PyValueError,
     "Not a package of the kind asked for: no ZIP archive, no OPC package, a legacy binary \
-file (.doc, .ppt), or a package without that kind's main part."
+file (.doc, .ppt, .xls, .xlsb), or a package without that kind's main part."
 );
 
 pyo3::create_exception!(
@@ -179,9 +182,10 @@ fn limit_error(py: Python<'_>, message: String, what: &str, value: u64) -> PyErr
 enum Kind {
     Word,
     Deck,
+    Sheets,
 }
 
-const KINDS: [(&str, Kind); 2] = [("docx", Kind::Word), ("pptx", Kind::Deck)];
+const KINDS: [(&str, Kind); 3] = [("docx", Kind::Word), ("pptx", Kind::Deck), ("xlsx", Kind::Sheets)];
 
 impl Kind {
     fn named(name: &str) -> PyResult<Kind> {
@@ -199,7 +203,7 @@ impl Kind {
     fn not_a_package(self, message: String) -> PyErr {
         match self {
             Kind::Word => NotAWordPackageError::new_err(message),
-            Kind::Deck => NotAPackageError::new_err(message),
+            Kind::Deck | Kind::Sheets => NotAPackageError::new_err(message),
         }
     }
 }
@@ -225,11 +229,12 @@ fn stream_error(py: Python<'_>, kind: Kind, error: &StreamError) -> PyErr {
     }
 }
 
-/// Why a reading of either kind failed.
+/// Why a reading of any kind failed.
 #[derive(Debug)]
 enum ReadError {
     Word(WordStreamError),
     Deck(PptxStreamError),
+    Sheets(XlsxStreamError),
 }
 
 impl ReadError {
@@ -247,6 +252,9 @@ impl ReadError {
             ReadError::Deck(PptxStreamError::Package(error)) => stream_error(py, Kind::Deck, error),
             ReadError::Deck(error @ PptxStreamError::NotDeck(_)) => Kind::Deck.not_a_package(error.to_string()),
             ReadError::Deck(error @ PptxStreamError::Slide { .. }) => PyValueError::new_err(error.to_string()),
+            ReadError::Sheets(XlsxStreamError::Package(error)) => stream_error(py, Kind::Sheets, error),
+            ReadError::Sheets(error @ XlsxStreamError::NotWorkbook(_)) => Kind::Sheets.not_a_package(error.to_string()),
+            ReadError::Sheets(error @ XlsxStreamError::Sheet { .. }) => PyValueError::new_err(error.to_string()),
         }
     }
 }
@@ -255,16 +263,18 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// A package being read, of either kind.
+/// A package being read, of any kind.
 enum Reader {
     Word(WordStream),
     Deck(PptxStream),
+    Sheets(XlsxStream),
 }
 
 /// What a reader of a kind is opened with besides its package.
 enum Opening {
     Word { comments: bool },
     Deck(Arc<OfficeTables>),
+    Sheets,
 }
 
 impl Reader {
@@ -280,6 +290,11 @@ impl Reader {
                 .and_then(|p| PptxStream::open(p, office))
                 .map(Reader::Deck)
                 .map_err(ReadError::Deck),
+            Opening::Sheets => StreamedPackage::open(source, limits)
+                .map_err(XlsxStreamError::from)
+                .and_then(XlsxStream::open)
+                .map(Reader::Sheets)
+                .map_err(ReadError::Sheets),
         }
     }
 
@@ -287,6 +302,7 @@ impl Reader {
         match self {
             Reader::Word(_) => Kind::Word,
             Reader::Deck(_) => Kind::Deck,
+            Reader::Sheets(_) => Kind::Sheets,
         }
     }
 
@@ -294,6 +310,7 @@ impl Reader {
         match self {
             Reader::Word(w) => w.package(),
             Reader::Deck(d) => d.package(),
+            Reader::Sheets(s) => s.package(),
         }
     }
 
@@ -301,6 +318,7 @@ impl Reader {
         match self {
             Reader::Word(w) => w.main_part(),
             Reader::Deck(d) => d.main_part(),
+            Reader::Sheets(s) => s.main_part(),
         }
     }
 
@@ -315,6 +333,10 @@ impl Reader {
                 .write_markdown(&mut io::sink())
                 .map(Pass::Deck)
                 .map_err(ReadError::Deck),
+            Reader::Sheets(s) => s
+                .write_markdown(&mut io::sink())
+                .map(Pass::Sheets)
+                .map_err(ReadError::Sheets),
         }
     }
 
@@ -325,21 +347,23 @@ impl Reader {
                 .map(|c| Reading::Word(Box::new(c)))
                 .map_err(ReadError::Word),
             Reader::Deck(d) => Ok(Reading::Deck(Box::new(d.described(chunk_chars, asks, ahead)))),
+            Reader::Sheets(s) => Ok(Reading::Sheets(Box::new(s.described(chunk_chars, asks, ahead)))),
         }
     }
 
-    /// The external pictures the read parts link to (the main part's, or each slide's), each
-    /// URI once, never fetched.
-    fn external_pictures(&self) -> Result<Vec<Relationship>, StreamError> {
+    /// The external pictures the read parts link to (the main part's, each slide's, or each
+    /// sheet's drawings'), each URI once, never fetched.
+    fn external_pictures(&self) -> Result<Vec<Relationship>, Later> {
         let package = self.package();
-        let sources: Vec<&str> = match self {
-            Reader::Word(w) => vec![w.main_part()],
-            Reader::Deck(d) => d.slide_parts().collect(),
+        let sources: Vec<String> = match self {
+            Reader::Word(w) => vec![w.main_part().to_owned()],
+            Reader::Deck(d) => d.slide_parts().map(str::to_owned).collect(),
+            Reader::Sheets(s) => s.drawing_parts().map_err(|e| Later::Read(ReadError::Sheets(e)))?,
         };
         let mut seen = HashSet::new();
         let mut links = Vec::new();
-        for source in sources {
-            for link in package.image_links(source)? {
+        for source in &sources {
+            for link in package.image_links(source).map_err(Later::Stream)? {
                 if link.external && seen.insert(link.target.clone()) {
                     links.push(link);
                 }
@@ -349,11 +373,33 @@ impl Reader {
     }
 }
 
-/// What a reading to its end met, of either kind.
+/// What a reading to its end met, of any kind.
 #[derive(Clone)]
 enum Pass {
     Word(word::Pass),
     Deck(deck::Pass),
+    Sheets(sheets::Pass),
+}
+
+/// Where a record's format places it beyond its part: nowhere (a Word document), on a
+/// slide, or on a sheet at an anchor cell (`None`: an absolute anchor).
+enum Place<'a> {
+    Nowhere,
+    Slide(usize),
+    Cell { sheet: &'a str, anchor: Option<&'a str> },
+}
+
+impl Place<'_> {
+    fn set_on(&self, d: &Bound<'_, PyDict>) -> PyResult<()> {
+        match self {
+            Place::Nowhere => Ok(()),
+            Place::Slide(slide) => d.set_item("slide", slide),
+            Place::Cell { sheet, anchor } => {
+                d.set_item("sheet", sheet)?;
+                d.set_item("anchor", anchor)
+            }
+        }
+    }
 }
 
 /// A picture record's fields, whichever kind met it.
@@ -370,7 +416,7 @@ struct Pic<'a> {
     external: bool,
     caption: Option<&'a str>,
     heading: &'a Option<String>,
-    slide: Option<usize>,
+    place: Place<'a>,
 }
 
 /// An embedded object record's fields, whichever kind met it.
@@ -383,7 +429,7 @@ struct Emb<'a> {
     source_part: &'a str,
     external: bool,
     heading: &'a Option<String>,
-    slide: Option<usize>,
+    place: Place<'a>,
 }
 
 impl Pass {
@@ -405,7 +451,7 @@ impl Pass {
                     external: p.external,
                     caption: p.caption.as_deref(),
                     heading: &p.heading,
-                    slide: None,
+                    place: Place::Nowhere,
                 })
                 .collect(),
             Pass::Deck(pass) => pass
@@ -424,7 +470,29 @@ impl Pass {
                     external: p.external,
                     caption: None,
                     heading: &p.heading,
-                    slide: Some(p.slide),
+                    place: Place::Slide(p.slide),
+                })
+                .collect(),
+            Pass::Sheets(pass) => pass
+                .pictures
+                .iter()
+                .map(|p| Pic {
+                    ordinal: p.ordinal,
+                    offset: p.offset,
+                    target: &p.target,
+                    rel_id: &p.rel_id,
+                    source_part: &p.source_part,
+                    alt: &p.alt,
+                    title: &p.title,
+                    size_emu: p.size_emu,
+                    size_px: p.size_px,
+                    external: p.external,
+                    caption: None,
+                    heading: &p.heading,
+                    place: Place::Cell {
+                        sheet: &p.sheet,
+                        anchor: p.anchor.as_deref(),
+                    },
                 })
                 .collect(),
         }
@@ -444,7 +512,7 @@ impl Pass {
                     source_part: &e.source_part,
                     external: e.external,
                     heading: &e.heading,
-                    slide: None,
+                    place: Place::Nowhere,
                 })
                 .collect(),
             Pass::Deck(pass) => pass
@@ -459,9 +527,11 @@ impl Pass {
                     source_part: &e.source_part,
                     external: e.external,
                     heading: &e.heading,
-                    slide: Some(e.slide),
+                    place: Place::Slide(e.slide),
                 })
                 .collect(),
+            // a sheet shows no embedded object (ooxml_tools_sheets::stream)
+            Pass::Sheets(_) => Vec::new(),
         }
     }
 
@@ -486,16 +556,26 @@ impl Pass {
                 d.set_item("outstanding_peak", c.outstanding_peak)?;
                 d.set_item("held_peak", c.held_peak)?;
             }
+            Pass::Sheets(pass) => {
+                let c = pass.counters;
+                d.set_item("sheets", c.sheets)?;
+                d.set_item("rows", c.rows)?;
+                d.set_item("tables_widened", c.tables_widened)?;
+                d.set_item("largest_piece", c.largest_piece)?;
+                d.set_item("outstanding_peak", c.outstanding_peak)?;
+                d.set_item("held_peak", c.held_peak)?;
+            }
         }
         Ok(d)
     }
 }
 
-/// A reading's chunks, of either kind.
+/// A reading's chunks, of any kind.
 enum Reading {
     // boxed: each reading's state is hundreds of bytes, and of very different sizes
     Word(Box<word::Chunks<'static>>),
     Deck(Box<deck::Chunks>),
+    Sheets(Box<sheets::Chunks>),
 }
 
 impl Reading {
@@ -503,6 +583,7 @@ impl Reading {
         match self {
             Reading::Word(c) => c.next_piece().map(|r| r.map_err(ReadError::Word)),
             Reading::Deck(c) => c.next_piece().map(|r| r.map_err(ReadError::Deck)),
+            Reading::Sheets(c) => c.next_piece().map(|r| r.map_err(ReadError::Sheets)),
         }
     }
 
@@ -510,6 +591,7 @@ impl Reading {
         match self {
             Reading::Word(c) => Pass::Word(c.pass()),
             Reading::Deck(c) => Pass::Deck(c.pass()),
+            Reading::Sheets(c) => Pass::Sheets(c.pass()),
         }
     }
 
@@ -517,13 +599,15 @@ impl Reading {
         match self {
             Reading::Word(c) => c.supply(kind, ordinal, text),
             Reading::Deck(c) => c.supply(kind, ordinal, text),
+            Reading::Sheets(c) => c.supply(kind, ordinal, text),
         }
     }
 }
 
 /// A package read where it lies (`ooxml_core.PackageStream`), of the kind named when it is
 /// opened by [`PyPackageStream::from_path`], [`PyPackageStream::from_bytes`] or
-/// [`PyPackageStream::from_fd`]: `docx` (a Word document's body) or `pptx` (a deck's slides).
+/// [`PyPackageStream::from_fd`]: `docx` (a Word document's body), `pptx` (a deck's slides) or
+/// `xlsx` (a workbook's sheets).
 #[pyclass(frozen, name = "PackageStream", module = "ooxml_core")]
 pub struct PyPackageStream {
     stream: Arc<Reader>,
@@ -552,12 +636,15 @@ impl PyPackageStream {
         let kind = Kind::named(kind)?;
         let opening = match kind {
             Kind::Word => Opening::Word { comments },
-            Kind::Deck if comments => {
-                return Err(PyValueError::new_err(
-                    "comments are listed for kind \"docx\" only; open a \"pptx\" package without them",
-                ))
+            Kind::Deck | Kind::Sheets if comments => {
+                return Err(PyValueError::new_err(format!(
+                    "comments are listed for kind \"docx\" only; open a {:?} package without them",
+                    kind.name()
+                )))
             }
             Kind::Deck => Opening::Deck(office_tables(py)?),
+            // a workbook's values are shown as text: no font's measures are needed
+            Kind::Sheets => Opening::Sheets,
         };
         let opened = py.detach(move || match source() {
             Ok(source) => Reader::open(source, &limits, opening).map_err(Later::Read),
@@ -624,9 +711,7 @@ fn picture<'py>(py: Python<'py>, p: &Pic<'_>, part: Option<&Media>) -> PyResult<
     d.set_item("content_type", part.and_then(|m| m.content_type.as_deref()))?;
     d.set_item("caption", p.caption)?;
     d.set_item("heading", p.heading)?;
-    if let Some(slide) = p.slide {
-        d.set_item("slide", slide)?;
-    }
+    p.place.set_on(&d)?;
     Ok(d)
 }
 
@@ -641,9 +726,7 @@ fn embedded<'py>(py: Python<'py>, e: &Emb<'_>, sha256: Option<&[u8; 32]>) -> PyR
     d.set_item("external", e.external)?;
     d.set_item("sha256", sha256.map(hex))?;
     d.set_item("heading", e.heading)?;
-    if let Some(slide) = e.slide {
-        d.set_item("slide", slide)?;
-    }
+    e.place.set_on(&d)?;
     Ok(d)
 }
 
@@ -663,7 +746,7 @@ fn media<'py>(py: Python<'py>, m: &Media) -> PyResult<Bound<'py, PyDict>> {
 
 #[pymethods]
 impl PyPackageStream {
-    /// The package of kind `kind` (`docx` or `pptx`) in the file at `path`, read by position
+    /// The package of kind `kind` (`docx`, `pptx` or `xlsx`) in the file at `path`, read by position
     /// as asked for; with `comments` (`docx` only), its reading lists the comments after the
     /// other stories (off by default).
     #[staticmethod]
@@ -717,7 +800,7 @@ impl PyPackageStream {
         )
     }
 
-    /// The kind read: `docx` or `pptx`.
+    /// The kind read: `docx`, `pptx` or `xlsx`.
     #[getter]
     fn kind(&self) -> &'static str {
         self.stream.kind().name()
@@ -767,7 +850,7 @@ impl PyPackageStream {
     /// The pictures met, in the order of their markers, as dicts: each joined with its
     /// part's description (pixels, format, content type) and, with `hash`, its SHA-256
     /// digest (the parts hashed in archive order on the first call, kept after); a deck's
-    /// with its slide.
+    /// with its slide, a workbook's with its sheet and anchor cell.
     #[pyo3(signature = (hash=true))]
     fn pictures<'py>(&self, py: Python<'py>, hash: bool) -> PyResult<Bound<'py, PyList>> {
         let pass = self.pass(py)?;
@@ -822,13 +905,17 @@ impl PyPackageStream {
 
     /// The package's pictures (parts declared `image/...`) described without decoding them,
     /// in archive order, with `hash` each with its SHA-256 digest (kept after the first
-    /// call); then the external pictures the main part (a deck: its slides) links to, each
+    /// call); then the external pictures the main part (a deck: its slides; a workbook: its
+    /// sheets' drawings) links to, each
     /// URI once, never fetched.
     #[pyo3(signature = (hash=true))]
     fn media<'py>(&self, py: Python<'py>, hash: bool) -> PyResult<Bound<'py, PyList>> {
         let package = self.stream.package();
-        let read = py.detach(|| Ok::<_, StreamError>((package.media_parts(hash)?, self.stream.external_pictures()?)));
-        let (parts, links) = read.map_err(|e| self.stream_error(py, &e))?;
+        let read = py.detach(|| {
+            let parts = package.media_parts(hash).map_err(Later::Stream)?;
+            Ok::<_, Later>((parts, self.stream.external_pictures()?))
+        });
+        let (parts, links) = read.map_err(|e| e.into_py(py, self.stream.kind()))?;
         let mut items = parts.iter().map(|m| media(py, m)).collect::<PyResult<Vec<_>>>()?;
         for link in &links {
             let d = PyDict::new(py);
