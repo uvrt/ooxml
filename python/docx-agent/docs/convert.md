@@ -226,7 +226,8 @@ on parts larger than `ratio_floor`); each XML part's: `max_depth`, `max_text_len
 
 - `EncryptedDocumentError`: a password-protected file; remove the password and save it again.
 - `NotAWordPackageError`: no ZIP archive, no OPC package, a legacy binary `.doc`, or a
-  package with no Word main part (a workbook, a presentation).
+  package with no Word main part (a workbook, a presentation). It is a subclass of
+  `NotAPackageError`, which every format's converter raises (pptx-agent's `open_pptx` too).
 - `PackageLimitError`: a limit was exceeded; `limit` names the setting to raise, `value` its
   value, `what` what went over it.
 - A damaged package is a `ValueError`, a source that cannot be read an `OSError`.

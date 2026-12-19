@@ -1,0 +1,1 @@
+- `docx_agent.convert.Converter` is ooxml-edit's converter (`ooxml_edit.convert.Converter`), shared with pptx-agent's `open_pptx`; nothing changes for a caller. `NotAWordPackageError` is now a subclass of `NotAPackageError`, the refusal every format's converter gives.

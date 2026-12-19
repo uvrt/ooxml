@@ -38,6 +38,7 @@ arguments.
 ## Documentation
 
 - [tools/README.md](src/pptx_agent/tools/README.md), [SUPPORTED.md](src/pptx_agent/tools/SUPPORTED.md), [GUIDANCE.md](src/pptx_agent/tools/GUIDANCE.md) -- the agent tools
+- [docs/convert.md](docs/convert.md) -- a deck's slides as Markdown, a slide at a time (`pptx_agent.convert`)
 - [docs/liveview.md](docs/liveview.md) -- a deck's live view: the changes feed and its client
 - [docs/redline.md](docs/redline.md) -- a deck's redline: hidden copies of its changed slides, written as it is saved
 - [ROADMAP.md](ROADMAP.md) -- what was planned and measured for decks
