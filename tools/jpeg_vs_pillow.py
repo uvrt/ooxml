@@ -72,8 +72,11 @@ def decode(decoder: str, paths: list[str]) -> None:
                 image.draft(image.mode, (-(-image.width // denominator), -(-image.height // denominator)))
             image.load()
             with tempfile.NamedTemporaryFile() as raw:
-                run = subprocess.run([decoder, path, str(denominator), raw.name], check=True, capture_output=True, text=True)
+                run = subprocess.run([decoder, path, str(denominator), raw.name], capture_output=True, text=True)
                 ours = Path(raw.name).read_bytes()
+            if run.returncode:  # one the reader does not stream (progressive...): its reason
+                print(json.dumps({"picture": Path(path).name, "refused": run.stderr.strip().splitlines()[-1:]}))
+                break
             size = json.loads(run.stdout)
             if (size["width"], size["height"]) != image.size:
                 continue  # too small for Pillow to scale this far
