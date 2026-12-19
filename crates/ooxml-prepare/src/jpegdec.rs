@@ -1,34 +1,53 @@
-//! Owns: a baseline JPEG read as rows from a reader ([`JpegReader`]): sequential Huffman
-//! decoding of one interleaved scan (or one grey component), restart markers, dequantisation,
-//! the inverse DCT at full size or scaled to 1/2, 1/4 or 1/8, upsampling and colour, emitted
-//! one row of straight RGBA at a time, as libjpeg-turbo's defaults do it: the accurate
-//! integer IDCT, fancy (triangle) upsampling, its fixed-point YCbCr tables, and when scaled,
-//! a subsampled component decoded at a larger IDCT size instead of upsampled.
+//! Owns: a JPEG read as rows from a part read again as needed ([`JpegReader`]): a baseline
+//! or extended sequential one with all its components in one scan decoded as its rows are
+//! asked for; a progressive one, or a sequential one whose components come in separate scans,
+//! decoded in passes over its scans ([`scan`]), each keeping the coefficients of one band of
+//! MCU rows; restart markers, dequantisation, the inverse DCT at full size or scaled to 1/2,
+//! 1/4 or 1/8, upsampling and colour, emitted one row of straight RGBA at a time, as
+//! libjpeg-turbo's defaults do it: the accurate integer IDCT, fancy (triangle) upsampling, its
+//! fixed-point YCbCr tables, and when scaled, a subsampled component decoded at a larger IDCT
+//! size instead of upsampled. libjpeg's block smoothing is not done: it smooths only a
+//! progressive JPEG whose scans leave a low coefficient unfinished, so such a file's rows
+//! differ from its; every complete one's are the same.
 //!
 //! The IDCT is written from the published algorithm (C. Loeffler, A. Ligtenberg, G. Moschytz,
 //! "Practical fast 1-D DCT algorithms with 11 multiplications", ICASSP 1989) in 13-bit fixed
 //! point with two extra bits between passes, and the reduced 4-, 2- and 1-point outputs from
-//! the same even/odd decomposition; markers, Huffman coding and the colour transforms from
-//! ITU T.81 (Annex A, B, C, F) and Adobe's APP14. Integer only: the same bytes everywhere.
+//! the same even/odd decomposition; markers, Huffman coding, progressive scans and the colour
+//! transforms from ITU T.81 (Annex A, B, C, F, G) and Adobe's APP14. Integer only: the same
+//! bytes everywhere.
 //!
 //! Must not: hold the file (it reads through a 64 KiB buffer), hold more than the component
-//! rows of about two MCU rows and one output line, allocate from a header value before checking
-//! it, or panic on any bytes. A progressive, multi-scan, arithmetic-coded, lossless or 12-bit
-//! JPEG is [`JpegDecodeError::Unsupported`]; data that ends early or is corrupt is an error
-//! naming the row reached.
+//! rows of about two MCU rows and one output line (and, for a JPEG read in passes, the band's
+//! coefficients within its pass budget and a nonzero history of 8 bytes a block), allocate from
+//! a header value before checking it, or panic on any bytes. An arithmetic-coded, lossless,
+//! hierarchical or 12-bit JPEG is [`JpegDecodeError::Unsupported`]; data that ends early or is
+//! corrupt is an error naming the row reached.
 
+mod scan;
+
+pub use scan::MAX_HISTORY_BYTES;
+
+use crate::Reopen;
 use ooxml_raster::reduce::inks_to_srgb;
+pub(crate) use scan::JpegIndex;
+use scan::{Marks, Scan, ScanMarks, Store, MAX_PASSES, MAX_SCANS};
 use std::io::Read;
+use std::sync::Arc;
 
 /// The most bytes of embedded ICC profile kept (a larger one is left out).
 pub const MAX_ICC_BYTES: usize = 1 << 20;
+
+/// The coefficient bytes a pass of a JPEG read in passes keeps, by default
+/// ([`JpegReader::set_pass_bytes`]).
+pub const PASS_BYTES: usize = 32 << 20;
 
 /// Why a JPEG was not read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum JpegDecodeError {
-    /// A JPEG of a kind this reader does not stream (progressive, multi-scan, arithmetic
-    /// coding, lossless, 12-bit, an unusual sampling).
+    /// A JPEG of a kind this reader does not read (arithmetic coding, lossless or
+    /// hierarchical, 12-bit, an unusual sampling, a progressive one over its size).
     #[error("{0}")]
     Unsupported(String),
     /// Bytes that are not a whole JPEG.
@@ -75,44 +94,6 @@ const NATURAL: [usize; 80] = [
     28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54,
     47, 55, 62, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63,
 ];
-
-/// Whether `head` (a part's first bytes) holds the frame header of a baseline or extended
-/// sequential Huffman JPEG of 8 bits and a first scan with all its components: its size
-/// where it does.
-#[must_use]
-pub fn sequential_size(head: &[u8]) -> Option<(u32, u32)> {
-    let mut at = 2;
-    let mut frame = None;
-    while at + 4 <= head.len() {
-        if head.get(at) != Some(&0xFF) {
-            return None;
-        }
-        let marker = *head.get(at + 1)?;
-        if marker == 0xFF {
-            at += 1;
-            continue;
-        }
-        let len = usize::from(u16::from_be_bytes([*head.get(at + 2)?, *head.get(at + 3)?]));
-        let body = head.get(at + 4..at + 2 + len)?;
-        match marker {
-            0xC0 | 0xC1 => {
-                let (&precision, size) = body.split_first()?;
-                let height = u16::from_be_bytes([*size.first()?, *size.get(1)?]);
-                let width = u16::from_be_bytes([*size.get(2)?, *size.get(3)?]);
-                frame = (precision == 8).then_some((u32::from(width), u32::from(height), *size.get(4)?));
-                frame?;
-            }
-            0xC2 | 0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF => return None,
-            0xDA => {
-                let (width, height, components) = frame?;
-                return (body.first() == Some(&components)).then_some((width, height));
-            }
-            _ => {}
-        }
-        at += 2 + len;
-    }
-    None
-}
 
 /// A Huffman table: a 9-bit lookup and the canonical codes' limits per length.
 #[derive(Debug, Clone)]
@@ -185,9 +166,47 @@ struct Bits<R> {
     padding: u32,
     marker: Option<u8>,
     ended: bool,
+    /// Bytes read from `src` so far.
+    read: u64,
+}
+
+/// Where a reader of the entropy-coded bits is: the next byte's offset in the part, and the
+/// bits held, so that a later read of the same part can resume there.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Place {
+    offset: u64,
+    acc: u64,
+    n: u32,
+    padding: u32,
+    marker: Option<u8>,
+    ended: bool,
 }
 
 impl<R: Read> Bits<R> {
+    /// Where it is.
+    fn place(&self) -> Place {
+        Place {
+            offset: self.read - (self.len - self.pos) as u64,
+            acc: self.acc,
+            n: self.n,
+            padding: self.padding,
+            marker: self.marker,
+            ended: self.ended,
+        }
+    }
+
+    /// Moves forward to `place` (recorded by an earlier read of the same part).
+    fn go(&mut self, place: &Place) -> Result<()> {
+        let here = self.read - (self.len - self.pos) as u64;
+        let Some(ahead) = place.offset.checked_sub(here) else {
+            return corrupt("the part read again is not the same JPEG (its scans are elsewhere)");
+        };
+        self.skip(usize::try_from(ahead).unwrap_or(usize::MAX))?;
+        (self.acc, self.n, self.padding, self.marker, self.ended) =
+            (place.acc, place.n, place.padding, place.marker, place.ended);
+        Ok(())
+    }
+
     /// More bytes read after those left; `false` at the reader's end.
     fn refill(&mut self) -> Result<bool> {
         self.buf.copy_within(self.pos..self.len, 0);
@@ -196,6 +215,7 @@ impl<R: Read> Bits<R> {
             match self.src.read(self.buf.get_mut(self.len..).unwrap_or_default()) {
                 Ok(read) => {
                     self.len += read;
+                    self.read += read as u64;
                     return Ok(read > 0);
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
@@ -257,7 +277,7 @@ impl<R: Read> Bits<R> {
                 self.refill()?;
             }
             let k = (64 - self.n) / 8;
-            if let Some(&word) = self.buf.get(self.pos..).and_then(|b| b.first_chunk::<8>()) {
+            if let Some(&word) = self.buf.get(self.pos..self.len).and_then(|b| b.first_chunk::<8>()) {
                 let word = u64::from_be_bytes(word);
                 let ones = !word;
                 let zero_bytes = ones.wrapping_sub(0x0101_0101_0101_0101) & !ones & 0x8080_8080_8080_8080;
@@ -359,6 +379,74 @@ impl<R: Read> Bits<R> {
     /// Whether padding past the data was read as data.
     fn overrun(&self) -> bool {
         self.padding > self.n
+    }
+
+    /// The next bit.
+    #[inline(always)]
+    fn bit(&mut self) -> Result<bool> {
+        let v = self.peek(1)?;
+        self.consume(1);
+        Ok(v == 1)
+    }
+
+    /// The next `n` bits (0 to 16) as a number.
+    #[inline(always)]
+    fn bits(&mut self, n: u32) -> Result<u32> {
+        if n == 0 {
+            return Ok(0);
+        }
+        let v = self.peek(n)?;
+        self.consume(n);
+        Ok(v)
+    }
+
+    /// The bits held dropped: the data that follows starts at a byte (a restart marker or a
+    /// scan's end).
+    fn align(&mut self) {
+        self.acc = 0;
+        self.n = 0;
+        self.padding = 0;
+    }
+
+    /// Past restart marker RST`next`, expected after `done` units.
+    fn restart(&mut self, next: u8, done: usize) -> Result<()> {
+        self.align();
+        let marker = self.marker()?;
+        if marker != 0xD0 + next {
+            return corrupt(format!(
+                "a restart marker is missing or out of order (RST{next} expected) after MCU {done}"
+            ));
+        }
+        Ok(())
+    }
+
+    /// Past a scan's data not decoded, to the marker after it (restart markers skipped).
+    fn skip_scan(&mut self) -> Result<()> {
+        self.align();
+        loop {
+            let marker = self.marker()?;
+            if !(0xD0..=0xD7).contains(&marker) {
+                self.marker = Some(marker);
+                return Ok(());
+            }
+        }
+    }
+}
+
+impl<R: Read> Bits<R> {
+    fn new(src: R) -> Bits<R> {
+        Bits {
+            src,
+            buf: vec![0; 64 << 10],
+            pos: 0,
+            len: 0,
+            acc: 0,
+            n: 0,
+            padding: 0,
+            marker: None,
+            ended: false,
+            read: 0,
+        }
     }
 }
 
@@ -504,20 +592,20 @@ fn ycc_rgb(y: u8, cb: u8, cr: u8) -> [u8; 3] {
     ]
 }
 
-/// A baseline JPEG's rows, read from `R` as they are needed.
-pub struct JpegReader<R: Read> {
-    bits: Bits<R>,
+/// A JPEG's rows, read from its part as they are needed (the part read again for each pass
+/// of a JPEG read in passes).
+pub struct JpegReader<P: Reopen> {
+    part: P,
+    bits: Bits<P::Reader>,
+    headers: Headers,
+    frame: Frame,
     source: (u32, u32),
     size: (u32, u32),
     colour: JpegColour,
     icc: Option<Vec<u8>>,
     components: Vec<Component>,
-    /// The scan's components, in its order.
+    /// The components in the frame's order, by their place in `components`.
     order: Vec<usize>,
-    quant: [[u16; 64]; 4],
-    /// DC and AC tables by id.
-    tables: [[Option<Box<Huffman>>; 4]; 2],
-    restart: u32,
     mcus: (usize, usize),
     /// MCU rows decoded, MCUs decoded, the next restart marker.
     mcu_rows: usize,
@@ -526,124 +614,147 @@ pub struct JpegReader<R: Read> {
     next_y: u32,
     lines: Vec<Vec<u8>>,
     sums: Vec<i32>,
+    /// A JPEG read in passes: its coefficients, the first scan's header not yet decoded, the
+    /// coefficient bytes a pass keeps, and the passes made.
+    store: Option<Box<Store>>,
+    pending: Option<Scan>,
+    pass_bytes: usize,
+    passes: u32,
+    /// Where each band's data is in each scan, once the first pass has read them all.
+    index: Option<Arc<JpegIndex>>,
+    /// The first scan's header, to lay the components out again at another scale.
+    first: Scan,
 }
 
-impl<R: Read> std::fmt::Debug for JpegReader<R> {
+impl<P: Reopen> std::fmt::Debug for JpegReader<P> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("JpegReader")
             .field("source", &self.source)
             .field("size", &self.size)
             .field("colour", &self.colour)
             .field("next_y", &self.next_y)
+            .field("passes", &self.passes)
             .finish_non_exhaustive()
     }
 }
 
 /// The frame header's fields.
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct Frame {
     width: usize,
     height: usize,
     /// (id, h, v, quantisation table)
     components: Vec<(u8, usize, usize, usize)>,
+    progressive: bool,
 }
 
-impl<R: Read> JpegReader<R> {
-    /// Reads `reader`'s headers up to its scan, to give rows at 1/`denominator` of its size
-    /// (1, 2, 4 or 8; any other is taken as 1).
+/// The part opened afresh, read past its start-of-image marker.
+fn fresh<P: Reopen>(part: &mut P) -> Result<Bits<P::Reader>> {
+    let mut bits = Bits::new(part.open().map_err(|e| read_error(&e))?);
+    if bits.need()? != 0xFF || bits.need()? != 0xD8 {
+        return corrupt("it is not a JPEG (no start-of-image marker)");
+    }
+    Ok(bits)
+}
+
+/// A scan's header (`len` bytes), its components found in `frame`.
+fn read_scan<R: Read>(bits: &mut Bits<R>, len: usize, frame: &Frame) -> Result<Scan> {
+    let count = usize::from(bits.need()?);
+    if !(1..=4).contains(&count) || len != 4 + 2 * count {
+        return corrupt("its scan header's length is wrong");
+    }
+    let mut components = Vec::with_capacity(count);
+    for _ in 0..count {
+        let (id, tables) = (bits.need()?, bits.need()?);
+        let Some(at) = frame.components.iter().position(|c| c.0 == id) else {
+            return corrupt("its scan names a component its frame does not have");
+        };
+        if components.iter().any(|&(c, _)| c == at) {
+            return corrupt("its scan names a component twice");
+        }
+        components.push((at, tables));
+    }
+    let (ss, se, a) = (bits.need()?, bits.need()?, bits.need()?);
+    Ok(Scan {
+        components,
+        ss: usize::from(ss),
+        se: usize::from(se),
+        ah: u32::from(a >> 4),
+        al: u32::from(a & 15),
+    })
+}
+
+impl<P: Reopen> JpegReader<P> {
+    /// Opens `part` and reads its headers up to its first scan, to give rows at
+    /// 1/`denominator` of its size (1, 2, 4 or 8; any other is taken as 1). A JPEG whose image
+    /// comes in several scans is read in passes, `part` opened again for each after the first.
     ///
     /// # Errors
-    /// [`JpegDecodeError`]: not a JPEG, one not streamed, a corrupt header, the reader's.
-    pub fn open(reader: R, denominator: u32) -> Result<JpegReader<R>> {
-        let mut bits = Bits {
-            src: reader,
-            buf: vec![0; 64 << 10],
-            pos: 0,
-            len: 0,
-            acc: 0,
-            n: 0,
-            padding: 0,
-            marker: None,
-            ended: false,
+    /// [`JpegDecodeError`]: not a JPEG, one not read, a corrupt header, the part's.
+    pub fn open(mut part: P, denominator: u32) -> Result<JpegReader<P>> {
+        let mut bits = fresh(&mut part)?;
+        let mut headers = Headers::default();
+        let Some(len) = headers.until_scan(&mut bits)? else {
+            return corrupt("it ends before its image data");
         };
-        if bits.need()? != 0xFF || bits.need()? != 0xD8 {
-            return corrupt("it is not a JPEG (no start-of-image marker)");
-        }
-        let mut headers = Headers {
-            frame: None,
-            jfif: false,
-            adobe: None,
-            icc: Vec::new(),
-            icc_over: false,
-            quant: [[0; 64]; 4],
-            tables: Default::default(),
-            restart: 0,
+        let Some(frame) = headers.frame.take() else {
+            return corrupt("its scan comes before its frame header");
         };
-        loop {
-            let marker = bits.marker()?;
-            if marker == 0xD8 || (0xD0..=0xD7).contains(&marker) || marker == 0x01 {
-                continue;
-            }
-            if marker == 0xD9 {
-                return corrupt("it ends before its image data");
-            }
-            let len = usize::from(bits.u16()?);
-            let Some(left) = len.checked_sub(2) else {
-                return corrupt("a header segment has a length under 2");
-            };
-            if marker != 0xDA {
-                let left = headers.segment(&mut bits, marker, left)?;
-                bits.skip(left)?;
-                continue;
-            }
-            let Some(frame) = headers.frame.take() else {
-                return corrupt("its scan comes before its frame header");
-            };
-            let mut reader = JpegReader {
-                bits,
-                source: (0, 0),
-                size: (0, 0),
-                colour: colour_of(&frame, headers.jfif, headers.adobe)?,
-                icc: (!headers.icc.is_empty()).then_some(headers.icc),
-                components: Vec::new(),
-                order: Vec::new(),
-                quant: headers.quant,
-                tables: headers.tables,
-                restart: headers.restart,
-                mcus: (0, 0),
-                mcu_rows: 0,
-                done_mcus: 0,
-                next_restart: 0,
-                next_y: 0,
-                lines: Vec::new(),
-                sums: Vec::new(),
-            };
-            reader.scan(&frame, left, denominator)?;
-            return Ok(reader);
-        }
+        let scan = read_scan(&mut bits, len, &frame)?;
+        let mut reader = JpegReader {
+            part,
+            bits,
+            colour: colour_of(&frame, headers.jfif, headers.adobe)?,
+            icc: (!headers.icc.is_empty()).then(|| std::mem::take(&mut headers.icc)),
+            headers,
+            frame,
+            source: (0, 0),
+            size: (0, 0),
+            components: Vec::new(),
+            order: Vec::new(),
+            mcus: (0, 0),
+            mcu_rows: 0,
+            done_mcus: 0,
+            next_restart: 0,
+            next_y: 0,
+            lines: Vec::new(),
+            sums: Vec::new(),
+            store: None,
+            pending: None,
+            pass_bytes: PASS_BYTES,
+            passes: 0,
+            index: None,
+            first: scan.clone(),
+        };
+        reader.lay_out(scan, denominator)?;
+        Ok(reader)
     }
 
-    /// Reads the scan header (`len` bytes) and lays out the components at the scale.
-    fn scan(&mut self, frame: &Frame, len: usize, denominator: u32) -> Result<()> {
-        let count = usize::from(self.bits.need()?);
-        if count != frame.components.len() {
-            return unsupported("its components come in separate scans (a multi-scan JPEG)");
+    /// Gives rows at 1/`denominator` of its size instead (1, 2, 4 or 8; any other is taken
+    /// as 1); before the first row only.
+    ///
+    /// # Errors
+    /// [`JpegDecodeError::Unsupported`] after the first row, or at a sampling the scale cannot
+    /// lay out.
+    pub fn set_scale(&mut self, denominator: u32) -> Result<()> {
+        if self.next_y > 0 || self.mcu_rows > 0 {
+            return unsupported("its scale is set before its first row only");
         }
-        if len != 4 + 2 * count {
-            return corrupt("its scan header's length is wrong");
+        self.components.clear();
+        self.store = None;
+        self.lay_out(self.first.clone(), denominator)
+    }
+
+    /// Lays out the components at the scale: in the first scan's order where it holds all of
+    /// them sequentially (decoded as the rows are asked for), else in the frame's order with a
+    /// coefficient store (read in passes).
+    fn lay_out(&mut self, scan: Scan, denominator: u32) -> Result<()> {
+        let frame = &self.frame;
+        let streamed = !frame.progressive && scan.components.len() == frame.components.len();
+        if streamed && (scan.ss != 0 || scan.se != 63 || scan.ah != 0 || scan.al != 0) {
+            return corrupt("its scan is not a sequential one (spectral selection or approximation)");
         }
-        let mut chosen = Vec::with_capacity(count);
-        for _ in 0..count {
-            let (id, tables) = (self.bits.need()?, self.bits.need()?);
-            let Some(at) = frame.components.iter().position(|c| c.0 == id) else {
-                return corrupt("its scan names a component its frame does not have");
-            };
-            chosen.push((at, tables));
-        }
-        let (ss, se, a) = (self.bits.need()?, self.bits.need()?, self.bits.need()?);
-        if ss != 0 || se != 63 || a != 0 {
-            return unsupported("its scan is not a sequential one (spectral selection or approximation)");
-        }
-        let grey = count == 1;
+        let grey = frame.components.len() == 1;
         let max_h = if grey {
             1
         } else {
@@ -667,14 +778,13 @@ impl<R: Read> JpegReader<R> {
             u32::try_from((height * least).div_ceil(8)).unwrap_or(0),
         );
         self.mcus = (width.div_ceil(8 * max_h), height.div_ceil(8 * max_v));
-        let defined = |class: usize, id: u8| {
-            self.tables
-                .get(class)
-                .and_then(|t| t.get(usize::from(id)))
-                .is_some_and(Option::is_some)
+        let chosen: Vec<(usize, u8)> = if streamed {
+            scan.components.clone()
+        } else {
+            (0..frame.components.len()).map(|c| (c, 0)).collect()
         };
         for &(at, tables) in &chosen {
-            if !defined(0, tables >> 4) || !defined(1, tables & 15) {
+            if streamed && (!self.headers.defined(0, tables >> 4) || !self.headers.defined(1, tables & 15)) {
                 return corrupt("its scan uses a Huffman table it does not define");
             }
             let Some(&(_, h, v, quant)) = frame.components.get(at) else {
@@ -693,9 +803,68 @@ impl<R: Read> JpegReader<R> {
         let mut by_frame: Vec<(usize, usize)> = chosen.iter().map(|c| c.0).zip(0..).collect();
         by_frame.sort_unstable();
         self.order = by_frame.iter().map(|&(_, scan)| scan).collect();
+        if !streamed {
+            let sizes: Vec<usize> = self.components.iter().map(|c| c.size).collect();
+            self.store = Some(Box::new(Store::new(frame, self.mcus, (max_h, max_v), &sizes)?));
+            self.pending = Some(scan);
+        }
         let out = self.size.0 as usize;
-        self.lines = vec![vec![0; out + 16]; count];
+        self.lines = vec![vec![0; out + 16]; chosen.len()];
         Ok(())
+    }
+
+    /// Sets the coefficient bytes a pass keeps (before the first row: the bands are laid out
+    /// by the first pass; at least one MCU row's, and enough that a read takes at most 64
+    /// passes): fewer bytes, more passes.
+    pub fn set_pass_bytes(&mut self, bytes: usize) {
+        self.pass_bytes = bytes;
+    }
+
+    /// Where each band's data is in each scan, as a read of this part recorded it (its first
+    /// pass): kept for a later read of the same part, so that its first pass too decodes only
+    /// its band.
+    pub(crate) fn index(&self) -> Option<Arc<JpegIndex>> {
+        self.index.clone()
+    }
+
+    /// Reads with `index` (from an earlier read of the same part): its bands, and each pass
+    /// decoding only its band. Before the first row.
+    pub(crate) fn use_index(&mut self, index: Arc<JpegIndex>) {
+        if self.store.is_some() && self.passes == 0 {
+            self.index = Some(index);
+        }
+    }
+
+    /// The MCU rows a pass keeps: the index's, else within the pass budget, at least one and
+    /// at most [`MAX_PASSES`] passes' worth.
+    fn band_rows(&self) -> usize {
+        if let Some(index) = &self.index {
+            return index.band_rows;
+        }
+        self.store.as_ref().map_or(self.mcus.1, |s| {
+            (self.pass_bytes / s.row_bytes().max(1))
+                .max(self.mcus.1.div_ceil(MAX_PASSES))
+                .max(1)
+        })
+    }
+
+    /// The reads of the part a whole read of the rows takes at the pass budget: 1 for a JPEG
+    /// whose components come in one sequential scan.
+    #[must_use]
+    pub fn passes(&self) -> u32 {
+        u32::try_from(self.mcus.1.div_ceil(self.band_rows()).max(1)).unwrap_or(u32::MAX)
+    }
+
+    /// The bytes of coefficients the whole picture takes at this scale where it is read in
+    /// passes (0 where it is not).
+    #[must_use]
+    pub fn coefficient_bytes(&self) -> usize {
+        self.store.as_ref().map_or(0, |s| s.row_bytes() * self.mcus.1)
+    }
+
+    /// The bytes of its index (where each band's data is in each scan).
+    fn index_bytes(&self) -> usize {
+        self.index.as_ref().map_or(0, |i| i.bytes())
     }
 
     /// Its size in pixels at the scale asked.
@@ -722,11 +891,14 @@ impl<R: Read> JpegReader<R> {
         self.icc.as_deref()
     }
 
-    /// The bytes it holds of pixels: component rows and the output's lines.
+    /// The bytes it holds of pixels: component rows, the output's lines, and a JPEG read in
+    /// passes' band of coefficients and nonzero history.
     #[must_use]
     pub fn held_bytes(&self) -> usize {
         self.components.iter().map(|c| c.rows.capacity()).sum::<usize>()
             + self.lines.iter().map(Vec::capacity).sum::<usize>()
+            + self.store.as_ref().map_or(0, |s| s.held_bytes())
+            + self.index_bytes()
     }
 
     /// Whether output row `y`'s samples, and those beside it, are all decoded.
@@ -795,7 +967,7 @@ impl<R: Read> JpegReader<R> {
     }
 
     /// Decodes the next MCU row into the components' rows, first dropping the rows no
-    /// longer needed.
+    /// longer needed (from the coefficients held, read in another pass where they are not).
     fn mcu_row(&mut self) -> Result<()> {
         let y = self.next_y as usize;
         for c in &mut self.components {
@@ -805,10 +977,17 @@ impl<R: Read> JpegReader<R> {
             c.first += drop;
             c.rows.resize(c.rows.len() + c.v * c.size * c.stride, 0);
         }
+        if self.store.is_some() {
+            return self.stored_row();
+        }
         let mut coefficients = [0i16; 64];
         for mx in 0..self.mcus.0 {
-            if self.restart > 0 && self.done_mcus > 0 && self.done_mcus.is_multiple_of(self.restart) {
-                self.restart_marker()?;
+            if self.headers.restart > 0 && self.done_mcus > 0 && self.done_mcus.is_multiple_of(self.headers.restart) {
+                self.bits.restart(self.next_restart, self.done_mcus as usize)?;
+                self.next_restart = (self.next_restart + 1) & 7;
+                for c in &mut self.components {
+                    c.pred = 0;
+                }
             }
             for scan in 0..self.components.len() {
                 let Some(c) = self.components.get(scan) else { continue };
@@ -820,7 +999,7 @@ impl<R: Read> JpegReader<R> {
                         let Some(c) = self.components.get_mut(scan) else {
                             continue;
                         };
-                        let quant = self.quant.get(c.quant).unwrap_or(&[0; 64]);
+                        let quant = self.headers.quant.get(c.quant).unwrap_or(&[0; 64]);
                         let at = base + by * size * stride + (mx * h + bx) * size;
                         let out = c.rows.get_mut(at..).unwrap_or_default();
                         idct(&coefficients, quant, size, out, stride);
@@ -842,20 +1021,97 @@ impl<R: Read> JpegReader<R> {
         Ok(())
     }
 
-    fn restart_marker(&mut self) -> Result<()> {
-        self.bits.acc = 0;
-        self.bits.n = 0;
-        self.bits.padding = 0;
-        let marker = self.bits.marker()?;
-        if marker != 0xD0 + self.next_restart {
-            return corrupt(format!(
-                "a restart marker is missing or out of order (RST{} expected) after MCU {}",
-                self.next_restart, self.done_mcus
-            ));
+    /// The next MCU row from the coefficients held (a pass read first where its band does
+    /// not hold it).
+    fn stored_row(&mut self) -> Result<()> {
+        if !self.store.as_ref().is_some_and(|s| s.band.contains(&self.mcu_rows)) {
+            self.pass()?;
         }
-        self.next_restart = (self.next_restart + 1) & 7;
-        for c in &mut self.components {
-            c.pred = 0;
+        let Some(store) = self.store.as_deref() else {
+            return Ok(());
+        };
+        let mut coefficients = [0i16; 64];
+        for (c, plane) in self.components.iter_mut().zip(&store.planes) {
+            let (h, v, size, stride) = (c.h, c.v, c.size, c.stride);
+            let base = (c.held() - v * size) * stride;
+            let quant = plane.quant.unwrap_or([0; 64]);
+            for by in 0..v {
+                for col in 0..self.mcus.0 * h {
+                    plane.block(&store.band, self.mcu_rows * v + by, col, &mut coefficients);
+                    let at = base + by * size * stride + col * size;
+                    idct(
+                        &coefficients,
+                        &quant,
+                        size,
+                        c.rows.get_mut(at..).unwrap_or_default(),
+                        stride,
+                    );
+                }
+            }
+        }
+        self.mcu_rows += 1;
+        Ok(())
+    }
+
+    /// Reads every scan, keeping the coefficients of the band from the next MCU row on: the
+    /// first pass from the reader opened, each other from the part opened again. Without an
+    /// index, every block of every scan is decoded and the index recorded; with one, only the
+    /// band's data in each scan.
+    fn pass(&mut self) -> Result<()> {
+        let band_rows = self.band_rows();
+        let band = self.mcu_rows / band_rows;
+        let mut scan = match self.pending.take() {
+            Some(scan) => scan,
+            None => {
+                self.bits = fresh(&mut self.part)?;
+                self.headers = Headers::default();
+                let Some(len) = self.headers.until_scan(&mut self.bits)? else {
+                    return corrupt("it ends before its image data");
+                };
+                if self.headers.frame.take().as_ref() != Some(&self.frame) {
+                    return corrupt("the part read again is not the same JPEG (its frame header differs)");
+                }
+                read_scan(&mut self.bits, len, &self.frame)?
+            }
+        };
+        self.passes += 1;
+        let Some(store) = self.store.as_deref_mut() else {
+            return Ok(());
+        };
+        store.begin(band, band_rows);
+        let index = self.index.clone();
+        let mut recorded = index.is_none().then(|| JpegIndex {
+            band_rows,
+            scans: Vec::new(),
+        });
+        for n in 1.. {
+            if n > MAX_SCANS {
+                return unsupported(format!("it has over {MAX_SCANS} scans"));
+            }
+            let h = &self.headers;
+            let marks = match (&mut recorded, &index) {
+                (Some(recorded), _) => {
+                    recorded.scans.push(ScanMarks::default());
+                    match recorded.scans.last_mut() {
+                        Some(marks) => Marks::Record(marks),
+                        None => continue,
+                    }
+                }
+                (None, Some(index)) => match index.scans.get(n - 1) {
+                    Some(marks) => Marks::Band(marks, band),
+                    None => return corrupt("the part read again is not the same JPEG (it has more scans)"),
+                },
+                (None, None) => return Ok(()),
+            };
+            store.read(&mut self.bits, &scan, n, &h.tables, &h.quant, h.restart, marks)?;
+            self.bits.align();
+            let Some(len) = self.headers.until_scan(&mut self.bits)? else {
+                break;
+            };
+            scan = read_scan(&mut self.bits, len, &self.frame)?;
+        }
+        if let Some(recorded) = recorded {
+            self.index = Some(Arc::new(recorded));
         }
         Ok(())
     }
@@ -868,8 +1124,8 @@ impl<R: Read> JpegReader<R> {
             return Ok(());
         };
         let (Some(dc), Some(ac)) = (
-            self.tables[0].get(c.dc).and_then(Option::as_deref),
-            self.tables[1].get(c.ac).and_then(Option::as_deref),
+            self.headers.tables[0].get(c.dc).and_then(Option::as_deref),
+            self.headers.tables[1].get(c.ac).and_then(Option::as_deref),
         ) else {
             return corrupt("its scan uses a Huffman table it does not define");
         };
@@ -905,7 +1161,7 @@ impl<R: Read> JpegReader<R> {
     }
 }
 
-/// What the header segments before the scan say.
+/// What the header segments before a scan say.
 struct Headers {
     frame: Option<Frame>,
     jfif: bool,
@@ -917,18 +1173,63 @@ struct Headers {
     restart: u32,
 }
 
+impl Default for Headers {
+    fn default() -> Headers {
+        Headers {
+            frame: None,
+            jfif: false,
+            adobe: None,
+            icc: Vec::new(),
+            icc_over: false,
+            quant: [[0; 64]; 4],
+            tables: Default::default(),
+            restart: 0,
+        }
+    }
+}
+
 impl Headers {
+    /// Reads segments up to the next scan: its header's length, or `None` at the image's end.
+    fn until_scan<R: Read>(&mut self, bits: &mut Bits<R>) -> Result<Option<usize>> {
+        loop {
+            let marker = bits.marker()?;
+            if marker == 0xD8 || (0xD0..=0xD7).contains(&marker) || marker == 0x01 {
+                continue;
+            }
+            if marker == 0xD9 {
+                return Ok(None);
+            }
+            let len = usize::from(bits.u16()?);
+            let Some(left) = len.checked_sub(2) else {
+                return corrupt("a header segment has a length under 2");
+            };
+            if marker == 0xDA {
+                return Ok(Some(left));
+            }
+            let left = self.segment(bits, marker, left)?;
+            bits.skip(left)?;
+        }
+    }
+
+    /// Whether Huffman table `id` of `class` (0 DC, 1 AC) is defined.
+    fn defined(&self, class: usize, id: u8) -> bool {
+        self.tables
+            .get(class)
+            .and_then(|t| t.get(usize::from(id)))
+            .is_some_and(Option::is_some)
+    }
+
     /// Reads the segment of `marker` (`left` bytes) as far as it is used; the bytes left.
     fn segment<R: Read>(&mut self, bits: &mut Bits<R>, marker: u8, mut left: usize) -> Result<usize> {
         match marker {
-            0xC0 | 0xC1 => {
+            0xC0..=0xC2 => {
                 if self.frame.is_some() {
                     return corrupt("it has two frame headers");
                 }
-                self.frame = Some(read_frame(bits, left)?);
+                self.frame = Some(read_frame(bits, left, marker == 0xC2)?);
                 return Ok(0);
             }
-            0xC2 => return unsupported("it is a progressive JPEG"),
+            0xDC => return unsupported("its height is given after its data (a DNL marker)"),
             0xC3 | 0xC5..=0xC7 | 0xCB | 0xCD..=0xCF => return unsupported("it is a lossless or hierarchical JPEG"),
             0xC9 | 0xCA => return unsupported("it is an arithmetic-coded JPEG"),
             0xC4 => left = self.huffman_tables(bits, left)?,
@@ -1009,7 +1310,7 @@ impl Headers {
     }
 }
 
-fn read_frame<R: Read>(bits: &mut Bits<R>, len: usize) -> Result<Frame> {
+fn read_frame<R: Read>(bits: &mut Bits<R>, len: usize, progressive: bool) -> Result<Frame> {
     let precision = bits.need()?;
     let (height, width, count) = (bits.u16()?, bits.u16()?, bits.need()?);
     if precision != 8 {
@@ -1040,6 +1341,7 @@ fn read_frame<R: Read>(bits: &mut Bits<R>, len: usize) -> Result<Frame> {
         width: usize::from(width),
         height: usize::from(height),
         components,
+        progressive,
     })
 }
 

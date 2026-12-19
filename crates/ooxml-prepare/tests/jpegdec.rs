@@ -12,8 +12,7 @@
 )]
 
 use ooxml_prepare::{
-    prepare, sequential_size, JpegColour, JpegDecodeError, JpegReader, JpegSettings, JpegWriter, Options,
-    PictureFormat, Sampling,
+    prepare, JpegColour, JpegDecodeError, JpegReader, JpegSettings, JpegWriter, Options, PictureFormat, Sampling,
 };
 use sha2::Digest;
 use std::io::Cursor;
@@ -37,7 +36,7 @@ const FIXTURES: [(&str, &[u8], JpegColour); 8] = [
 
 /// Every row of `data` at 1/`denominator`, straight RGBA, and the size.
 fn rows(data: &[u8], denominator: u32) -> Result<((u32, u32), Vec<u8>), JpegDecodeError> {
-    let mut reader = JpegReader::open(Cursor::new(data), denominator)?;
+    let mut reader = JpegReader::open(data, denominator)?;
     let (mut out, mut row) = (Vec::new(), Vec::new());
     while reader.next_row(&mut row)? {
         out.extend_from_slice(&row);
@@ -106,7 +105,7 @@ fn decodes_are_pinned() {
     ];
     for ((name, data, colour), (pinned, full, quarter)) in FIXTURES.iter().zip(pins) {
         assert_eq!(*name, pinned);
-        let reader = JpegReader::open(Cursor::new(data), 1).unwrap();
+        let reader = JpegReader::open(&data[..], 1).unwrap();
         assert_eq!((reader.colour(), reader.source_size()), (*colour, (37, 23)), "{name}");
         let ((w, h), one) = rows(data, 1).unwrap();
         assert_eq!((w, h, one.len()), (37, 23, 37 * 23 * 4), "{name}");
@@ -216,7 +215,7 @@ fn holds_two_mcu_rows() {
     let (w, h) = (1_000u32, 300u32);
     for (sampling, mcu) in [(Sampling::S420, 16usize), (Sampling::S444, 8), (Sampling::Grey, 8)] {
         let data = encode(w, h, sampling, None);
-        let mut reader = JpegReader::open(Cursor::new(&data), 1).unwrap();
+        let mut reader = JpegReader::open(&data[..], 1).unwrap();
         let planes = if sampling == Sampling::Grey { 1 } else { 3 };
         let padded = (w as usize).div_ceil(mcu) * mcu;
         let most = planes * (2 * mcu + 2) * padded + planes * (w as usize + 16) + 16 * padded;
@@ -250,13 +249,13 @@ fn icc_profile_chunks() {
         0xE2,
         &chunk(1, b"hello "),
     );
-    let reader = JpegReader::open(Cursor::new(&two), 1).unwrap();
+    let reader = JpegReader::open(&two[..], 1).unwrap();
     assert_eq!(reader.icc(), Some(&b"hello world"[..]));
     let mut big = data.clone();
     for seq in 0..20u8 {
         big = with_segment(&big, 0xE2, &chunk(seq, &vec![7; 60_000]));
     }
-    let reader = JpegReader::open(Cursor::new(&big), 1).unwrap();
+    let reader = JpegReader::open(&big[..], 1).unwrap();
     assert_eq!(reader.icc(), None);
     assert_eq!(rows(&big, 1).unwrap().1, rows(&data, 1).unwrap().1);
 }
@@ -273,20 +272,12 @@ fn error(result: Result<((u32, u32), Vec<u8>), JpegDecodeError>) -> JpegDecodeEr
 /// bytes.
 #[test]
 fn refusals() {
-    let progressive = include_bytes!("../../ooxml-raster/tests/data/gradient-40x24-progressive.jpg");
-    let JpegDecodeError::Unsupported(why) = error(rows(progressive, 1)) else {
-        panic!("not unsupported")
-    };
-    assert!(why.contains("progressive"), "{why}");
-    assert_eq!(sequential_size(progressive), None);
     let data = encode(200, 120, Sampling::S420, None);
-    assert_eq!(sequential_size(&data), Some((200, 120)));
     for kind in [0xC3, 0xC9] {
         let mut changed = data.clone();
         let at = changed.windows(2).position(|w| w == [0xFF, 0xC0]).unwrap();
         changed[at + 1] = kind;
         assert!(matches!(error(rows(&changed, 1)), JpegDecodeError::Unsupported(_)));
-        assert_eq!(sequential_size(&changed), None);
     }
     let JpegDecodeError::Corrupt(why) = error(rows(&data[..data.len() / 2], 1)) else {
         panic!("not corrupt")
@@ -328,7 +319,7 @@ fn jpeg_tiles_are_crops_of_the_whole_decode() {
         formats: vec!["png".into()],
         ..Options::default()
     };
-    let prepared = prepare(Cursor::new(&data), &options).unwrap();
+    let prepared = prepare(&data[..], &options).unwrap();
     assert_eq!((prepared.format, prepared.source_pixels), (PictureFormat::Jpeg, (w, h)));
     assert!(prepared.notes.is_empty(), "{:?}", prepared.notes);
     assert!(prepared.grid.len() > 1);
@@ -357,7 +348,7 @@ fn jpeg_tiles_are_crops_of_the_whole_decode() {
         );
     }
     let mut n = 0;
-    for tile in prepared.tiles(Cursor::new(&data)).unwrap() {
+    for tile in prepared.tiles(&data[..]).unwrap() {
         let tile = tile.unwrap();
         let r = tile.image.region;
         let mut reader = png::Decoder::new(Cursor::new(&tile.image.data[..]))
@@ -378,8 +369,7 @@ fn jpeg_tiles_are_crops_of_the_whole_decode() {
 }
 
 /// With the default formats a JPEG's tiles are JPEG; one that gets no tiles has its overview
-/// through the scaled IDCT; a progressive one gets its overview and a note that its tiles
-/// come later.
+/// through the scaled IDCT; a progressive one gets its tiles.
 #[test]
 fn jpeg_tile_formats_scaled_overview_and_progressive() {
     let data = encode(700, 500, Sampling::S420, None);
@@ -388,7 +378,7 @@ fn jpeg_tile_formats_scaled_overview_and_progressive() {
         ..Options::default()
     };
     let prepared = prepare(
-        Cursor::new(&data),
+        &data[..],
         &Options {
             max_side: 100,
             tile: 256,
@@ -396,18 +386,14 @@ fn jpeg_tile_formats_scaled_overview_and_progressive() {
         },
     )
     .unwrap();
-    let tiles: Vec<_> = prepared
-        .tiles(Cursor::new(&data))
-        .unwrap()
-        .map(Result::unwrap)
-        .collect();
+    let tiles: Vec<_> = prepared.tiles(&data[..]).unwrap().map(Result::unwrap).collect();
     assert_eq!(tiles.len(), prepared.grid.len());
     assert!(tiles
         .iter()
         .all(|t| t.image.format == "jpeg" && t.image.data.starts_with(&[0xFF, 0xD8])));
     // a picture that gets no tiles: its overview through the scaled IDCT (1/2 here), exact
     let prepared = prepare(
-        Cursor::new(&data),
+        &data[..],
         &Options {
             max_side: 350,
             ..options.clone()
@@ -420,15 +406,54 @@ fn jpeg_tile_formats_scaled_overview_and_progressive() {
         prepared.notes
     );
     assert_eq!(prepared.overview.pixels, (350, 250));
+    // a progressive one gets tiles too
     let progressive = include_bytes!("../../ooxml-raster/tests/data/gradient-40x24-progressive.jpg");
-    let prepared = prepare(Cursor::new(&progressive[..]), &Options { max_side: 8, ..options }).unwrap();
-    assert!(prepared.grid.is_empty());
-    assert!(
-        prepared
-            .notes
-            .iter()
-            .any(|n| n.contains("tiles for progressive JPEG pictures come in a later release")),
-        "{:?}",
-        prepared.notes
-    );
+    let prepared = prepare(&progressive[..], &Options { max_side: 8, ..options }).unwrap();
+    assert!(!prepared.grid.is_empty());
+    assert!(prepared.notes.is_empty(), "{:?}", prepared.notes);
+    assert_eq!(prepared.tiles(&progressive[..]).unwrap().count(), prepared.grid.len());
+}
+
+/// A reader that gives at most a few bytes a read, as an inflating part reader may.
+struct Trickle<'a> {
+    data: &'a [u8],
+    step: usize,
+}
+
+impl std::io::Read for Trickle<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.step = self.step % 7 + 1;
+        let n = self.step.min(buf.len()).min(self.data.len());
+        buf[..n].copy_from_slice(&self.data[..n]);
+        self.data = &self.data[n..];
+        Ok(n)
+    }
+}
+
+/// Short reads give the same rows as one read (the bit reader's fast refill once looked past
+/// the bytes read, at stale ones), and data cut short through them is an error, not a panic.
+#[test]
+fn short_reads_give_the_same_rows() {
+    let data = encode(203, 77, Sampling::S420, Some(3));
+    let trickle = |data: &'static [u8]| move || Ok::<_, std::io::Error>(Trickle { data, step: 0 });
+    let data: &'static [u8] = Box::leak(data.into_boxed_slice());
+    for denominator in [1, 8] {
+        let mut reader = JpegReader::open(trickle(data), denominator).unwrap();
+        let (mut got, mut row) = (Vec::new(), Vec::new());
+        while reader.next_row(&mut row).unwrap() {
+            got.extend_from_slice(&row);
+        }
+        assert!(got == rows(data, denominator).unwrap().1, "1/{denominator}");
+    }
+    let cut: &'static [u8] = &data[..data.len() / 2];
+    let mut reader = JpegReader::open(trickle(cut), 1).unwrap();
+    let mut row = Vec::new();
+    let error = loop {
+        match reader.next_row(&mut row) {
+            Ok(true) => {}
+            Ok(false) => panic!("read to the end"),
+            Err(error) => break error,
+        }
+    };
+    assert!(matches!(error, JpegDecodeError::Corrupt(_)), "{error}");
 }

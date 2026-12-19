@@ -11,7 +11,7 @@
 //! Must not: prepare anything itself (`ooxml_prepare` does), keep a pool, or call back into
 //! Python.
 
-use ooxml_prepare::{GridTile, Image, Options, PrepareError, Region, Tile, Tiles};
+use ooxml_prepare::{GridTile, Image, Options, PrepareError, Region, Reopen, Tile, Tiles};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
@@ -21,7 +21,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 /// The bytes read to tell a metafile, which needs the Office font tables, from a picture.
 const SNIFF: u64 = 64;
 
-/// A picture part as a format's reader reads it: opened afresh for each pass.
+/// A picture part as a format's reader reads it: opened afresh for each pass (a progressive
+/// JPEG's tiles take several).
 pub(crate) trait PictureSource: Send + Sync {
     /// A fresh reader of the part, from its start.
     ///
@@ -31,6 +32,18 @@ pub(crate) trait PictureSource: Send + Sync {
 
     /// A read error, raised as the format's reader raises it.
     fn read_error(&self, py: Python<'_>, error: io::Error) -> PyErr;
+}
+
+/// A picture source as the decoders read it: opened afresh for each pass (once for most
+/// pictures; once a pass for a progressive JPEG).
+pub(crate) struct Reopener(Arc<dyn PictureSource>);
+
+impl Reopen for Reopener {
+    type Reader = Box<dyn Read + Send>;
+
+    fn open(&mut self) -> io::Result<Box<dyn Read + Send>> {
+        self.0.open()
+    }
 }
 
 /// Box tuples as Python gives them: `(x, y, width, height)` in source pixels.
@@ -195,8 +208,7 @@ impl PyPrepared {
     /// part is read and decoded again for each call.
     fn tiles(&self, py: Python<'_>) -> PyResult<PyPreparedTiles> {
         let source = &self.source;
-        let made =
-            py.detach(|| -> Result<Tiles<Box<dyn Read + Send>>, PrepareError> { self.prepared.tiles(source.open()?) });
+        let made = py.detach(|| self.prepared.tiles(Reopener(Arc::clone(source))));
         let tiles = made.map_err(|e| prepare_error(py, source.as_ref(), e))?;
         Ok(PyPreparedTiles {
             tiles: Mutex::new(Some(tiles)),
@@ -220,7 +232,7 @@ impl PyPrepared {
 /// Threads may share it: each tile is handed out once.
 #[pyclass(frozen, name = "PreparedTiles", module = "ooxml_core")]
 pub struct PyPreparedTiles {
-    tiles: Mutex<Option<Tiles<Box<dyn Read + Send>>>>,
+    tiles: Mutex<Option<Tiles<Reopener>>>,
     source: Arc<dyn PictureSource>,
 }
 
@@ -273,7 +285,7 @@ pub(crate) fn prepare(py: Python<'_>, source: Arc<dyn PictureSource>, mut option
     if ooxml_metafile::is_metafile(&head) {
         options.metafile = Some(Arc::new(ooxml_metafile::Options::new(crate::host::office_tables(py)?)));
     }
-    let prepared = py.detach(|| ooxml_prepare::prepare(source.open()?, &options));
+    let prepared = py.detach(|| ooxml_prepare::prepare(Reopener(Arc::clone(&source)), &options));
     let mut prepared = prepared.map_err(|e| prepare_error(py, source.as_ref(), e))?;
     // The overview's bytes move to Python; the record keeps the rest.
     let overview = Image {
