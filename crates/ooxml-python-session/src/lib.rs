@@ -43,6 +43,7 @@ mod paths;
 mod prepare;
 mod raster;
 mod rows;
+mod rows_arrow;
 mod summary;
 mod tools;
 mod values;

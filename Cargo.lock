@@ -1094,6 +1094,9 @@ dependencies = [
 name = "ooxml-python-session"
 version = "0.1.0"
 dependencies = [
+ "arrow-array",
+ "arrow-ipc",
+ "arrow-schema",
  "ooxml-base",
  "ooxml-derive",
  "ooxml-fonts",

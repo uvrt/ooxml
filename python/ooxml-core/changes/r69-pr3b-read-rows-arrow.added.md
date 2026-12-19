@@ -1,0 +1,1 @@
+- `HostSession.read_rows(..., form="arrow")`: each `RowsPage`'s `rows` is one `pyarrow.RecordBatch`, of the schema the first page fixed; values a column's type cannot hold are null, counted in `cut["unfit"]`. Needs pyarrow (an `ImportError` without it).

@@ -64,8 +64,56 @@ There are three forms:
   A date the 1900 date system has but no calendar does (1900-02-29) stays the text Excel
   shows.
 - `"cells"`: each cell is the dict `xlsx_read` gives (`a`, `v`, `t`, `format`, `f`...).
-- `"arrow"`: not supported yet. It is refused with a `ToolError` whose
-  `details.not_supported` is `read_rows form arrow`.
+- `"arrow"`: each page's values as one pyarrow `RecordBatch` (see below).
+
+### `form="arrow"`
+
+```python
+import pyarrow as pa
+
+table = pa.Table.from_batches(page.rows for page in read_rows(session, "d1", "Sales", form="arrow"))
+```
+
+Each page's `rows` is one `pyarrow.RecordBatch`, and `len(page)` its rows. The batch is built
+and written in Rust, with the interpreter lock let go; pyarrow reads it without a Python object
+per cell. pyarrow is an optional extra, `pip install 'xlsx-agent[arrow]'`. Without it the call
+raises an `ImportError` that names the extra.
+
+The columns:
+
+- Each column is named after `page.columns`. A repeated name gets `_2`, `_3`, and so on; an
+  empty name becomes `column_N`, where N is its position counted from 1.
+- The first page fixes the schema, so every page's batch has the same schema. The batches
+  make one table.
+- A column's type comes from the first page's values (blanks aside):
+
+  | The first page's values | Type |
+  |---|---|
+  | all booleans | `bool` |
+  | whole numbers | `int64` |
+  | numbers, some not whole | `float64` |
+  | dates | `date32` |
+  | dates, some with a time | `timestamp[us]` (no time zone) |
+  | times of day | `time64[us]` |
+  | elapsed times | `duration[us]` |
+  | lists of texts (a declared column's rule split them) | `list<string>` |
+  | anything else: texts, error codes, a mix, or no value at all | `string` |
+
+- A `string` column gives every value as text:
+  - numbers as their shortest text that reads back the same (`1.5`, `2.0`, `1e300`);
+  - booleans as `true` and `false`;
+  - dates as ISO 8601 (`2026-03-01`, `2026-03-01T08:30:00`, `08:30:00`);
+  - elapsed times as `xlsx_read` gives them (`PT36H0M0S`);
+  - errors as their code;
+  - a list as a JSON array.
+- On a later page, a value the column's type cannot hold is null. A text in an `int64` column
+  is one example. Such values are counted in `cut["unfit"]` as `{"count", "first", "way_out"}`;
+  `first` names the first three as `<column>, row <n>`, with `n` counted as `first_row` is. A
+  whole number fits a `float64` column, a date a `timestamp` column, and a whole float an
+  `int64` column. To read such a column whole, read it with `form="values"`.
+- Formulas are not in the batch. With `formulas=True`, `page.formulas` holds them as lists, as
+  with `form="values"`.
+- A cell withheld from the model is null, counted in `cut["withheld"]`.
 
 A refusal of the target (a sheet the workbook lacks, say) is raised as the read's `ToolError`.
 It comes when the first page is asked for. A document that is not open is refused at once.
