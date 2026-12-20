@@ -1,0 +1,1 @@
+- Cells copied from a workbook show fraction number formats as Excel does (measured): `# ??/??` shows `26/43` for 0.6045, not `55/91`, and `?/10` shows tenths (`5/10`, not `1/2`).

@@ -659,25 +659,50 @@ fn fraction_slash(section: &[Token]) -> Option<usize> {
     section.get(..slash)?.iter().any(is_digit).then_some(slash)
 }
 
-/// The fraction nearest `x` (0 <= x < 1 or any, without an integer part) with a
-/// denominator of at most `most`: `(numerator, denominator)`, the smallest denominator of
-/// equals first.
-fn nearest_fraction(x: f64, most: u64) -> (u64, u64) {
-    let mut best = (0u64, 1u64);
-    let mut error = f64::INFINITY;
-    for d in 1..=most.max(1) {
-        #[allow(clippy::cast_precision_loss)]
-        let df = d as f64;
-        let n = (x * df).round();
-        let off = (x - n / df).abs();
-        if off < error {
-            error = off;
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let n = n as u64;
-            best = (n, d);
-        }
+/// The largest numerator Excel shows over a denominator it chooses, and the value past which
+/// such a fraction without an integer part shows `####` (measured, round 72 R1b: 2147483647/2
+/// shows, 1073741824.5 through `?/?` shows 1073741825/1, 2147483647 itself shows `####`).
+const CHOSEN_NUMERATOR_MOST: f64 = 2_147_483_647.0;
+
+/// The fraction Excel shows of `x` (0 <= x, the fractional part or, without an integer part,
+/// the whole value) over a denominator of at most `most` digits' worth: `(numerator,
+/// denominator)`, `None` past [`CHOSEN_NUMERATOR_MOST`].
+///
+/// Measured (round 72 R1b, `fraction-excel-en_US.json`): the denominators are those of the
+/// continued fraction of `x` as doubles compute it (`y = 1 / (y - floor y)`), each numerator
+/// `x` times the denominator rounded half up; the last one whose denominator is at most
+/// `most` and whose numerator fits. That is not always the nearest fraction (0.6045196759
+/// shows 26/43, not 55/91), and a value the doubles carry a little off an exact fraction may
+/// step past it (0.4375 through `# ?/?` shows 4/9).
+fn chosen_fraction(x: f64, most: u64) -> Option<(u64, u64)> {
+    if x >= CHOSEN_NUMERATOR_MOST {
+        return None;
     }
-    best
+    let numerator = |d: u64| {
+        #[allow(clippy::cast_precision_loss)]
+        let n = (x * d as f64 + 0.5).floor();
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        (n <= CHOSEN_NUMERATOR_MOST).then_some(n as u64)
+    };
+    let mut best = (numerator(1)?, 1);
+    let (mut y, mut before, mut denominator) = (x, 0u64, 1u64);
+    loop {
+        let rest = y - y.floor();
+        if rest <= 0.0 || !rest.is_finite() {
+            return Some(best);
+        }
+        y = 1.0 / rest;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let next = denominator.saturating_mul(y.floor() as u64).saturating_add(before);
+        if next > most {
+            return Some(best);
+        }
+        let Some(n) = numerator(next) else {
+            return Some(best);
+        };
+        best = (n, next);
+        (before, denominator) = (denominator, next);
+    }
 }
 
 /// A placeholder run filled from the right with `text`: `?` a space, `0` a zero, `#`
@@ -756,14 +781,22 @@ fn fraction_pattern(section: &[Token], slash: usize) -> FractionPattern<'_> {
         }
         None => (refs(Some(head)), Vec::new(), Vec::new()),
     };
-    // the denominator: placeholders, or a fixed number written as digits
+    // the denominator: placeholders, or a fixed number written as digits from 1 to 9 first
+    // (its zeros read as `0` placeholders: `?/10`, `?/100` are tenths and hundredths)
     let written = |t: &Token| t.kind == TokenKind::Literal && t.text.chars().all(|c| c.is_ascii_digit());
+    let fixed_number = after.first().is_some_and(written);
     let end = after
         .iter()
-        .position(|t| !(is_digit(t) || written(t)))
+        .position(|t| {
+            if fixed_number {
+                !(written(t) || (is_digit(t) && t.text == "0"))
+            } else {
+                !(is_digit(t) || written(t))
+            }
+        })
         .unwrap_or(after.len());
     let denominator = refs(after.get(..end));
-    let fixed = if denominator.iter().all(|t| t.kind == TokenKind::Literal) {
+    let fixed = if fixed_number {
         denominator
             .iter()
             .map(|t| t.text.as_str())
@@ -785,7 +818,8 @@ fn fraction_pattern(section: &[Token], slash: usize) -> FractionPattern<'_> {
 }
 
 /// A number through a fraction section (`# ?/?`, `# ??/??`, `?/8`); `None` where Excel
-/// shows `####` (a numerator past [`FIXED_NUMERATOR_MOST`] over a fixed denominator).
+/// shows `####` (a numerator past [`FIXED_NUMERATOR_MOST`] over a fixed denominator, or past
+/// [`CHOSEN_NUMERATOR_MOST`] over one it chooses).
 fn fraction(value: f64, section: &[Token], slash: usize, signed: bool) -> Option<String> {
     let p = fraction_pattern(section, slash);
     let magnitude = value.abs();
@@ -801,7 +835,7 @@ fn fraction(value: f64, section: &[Token], slash: usize, signed: bool) -> Option
         Some(d) => ((part * d as f64 + 0.5).floor() as u64, d),
         None => {
             let digits = u32::try_from(p.denominator.len()).unwrap_or(1);
-            nearest_fraction(part, 10u64.pow(digits) - 1)
+            chosen_fraction(part, 10u64.pow(digits) - 1)?
         }
     };
     if p.fixed.is_some() && n > FIXED_NUMERATOR_MOST {
@@ -829,7 +863,7 @@ fn fraction(value: f64, section: &[Token], slash: usize, signed: bool) -> Option
             out.push_str(&literals(&p.between));
             out.push_str(&fill_right(&p.numerator, &n.to_string()));
         } else {
-            out.push_str(&n.to_string());
+            out.push_str(&fill_right(&p.numerator, &n.to_string()));
         }
         out.push('/');
         if p.fixed.is_some() {
@@ -1076,5 +1110,18 @@ mod tests {
         );
         assert!(shown(CellValue::Number(-1.0), "d-mmm-yy").is_none());
         assert!(shown(CellValue::Number(5000.0), "?/8").is_none());
+    }
+
+    /// Measured (round 72 R1b): Excel's fraction, not the nearest one; tenths written out.
+    #[test]
+    fn fractions_are_the_ones_excel_chooses() {
+        let n = |value: f64, code: &str| shown(CellValue::Number(value), code);
+        assert_eq!(n(0.604_519_675_9, "# ??/??").unwrap(), " 26/43");
+        assert_eq!(n(0.4375, "# ?/?").unwrap(), " 4/9");
+        assert_eq!(n(-0.5, "??/??").unwrap(), "- 1/2 ");
+        assert_eq!(n(2.75, "?/10").unwrap(), "28/10");
+        assert_eq!(n(1_073_741_824.5, "?/?").unwrap(), "1073741825/1");
+        assert_eq!(n(123_456_789.123, "??/??").unwrap(), "987654313/8 ");
+        assert!(n(2_147_483_647.0, "?/?").is_none());
     }
 }
