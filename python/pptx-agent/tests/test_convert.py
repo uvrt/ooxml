@@ -202,6 +202,15 @@ def test_slides_read_as_markdown_hidden_labelled_and_copies_left_out(text):
     assert "\nSlide 6\n\n# Quarter 6 review\n" in whole and "(hidden)" not in whole
 
 
+def test_counters_are_none_before_a_reading_ends_then_the_decks_own():
+    with open_pptx(DECK) as d:
+        assert d.counters() is None
+        "".join(d.markdown())
+        counters = d.counters()
+    assert set(counters) == {"slides", "copies", "largest_slide", "outstanding_peak", "held_peak"}
+    assert counters["copies"] == 1 and counters["slides"] >= 1 and counters["outstanding_peak"] == 0
+
+
 def test_every_kind_of_source_reads_the_same(tmp_path, text):
     path = tmp_path / "made-up.pptx"
     path.write_bytes(DECK)
@@ -417,7 +426,7 @@ with open_pptx(sys.argv[1]) as d:
     opened, chars = peak(), 0
     for chunk in d.markdown():
         chars += len(chunk)
-    slides = d._open().counters()["slides"]
+    slides = d.counters()["slides"]
 print(start, fonts, opened, peak(), chars, slides)
 """
 

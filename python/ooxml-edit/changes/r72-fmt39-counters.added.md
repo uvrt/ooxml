@@ -1,0 +1,1 @@
+- `Converter.counters()`: what the last reading to its end met and held at most, as a new dict of ints (the format's own keys, with `outstanding_peak` and `held_peak`), or `None` before a reading has ended. Round 72.

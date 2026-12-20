@@ -321,6 +321,19 @@ class Converter:
         ``hash`` as :meth:`pictures`'s."""
         return [Media(**_tuples(r)) for r in self._open().media(_flag("hash", hash))]
 
+    def counters(self) -> dict[str, int] | None:
+        """What the last reading to its end met and held at most, as a new dict of ints, or
+        ``None`` before a reading has ended.  A reading ends when :meth:`markdown`'s chunks
+        are read to their end (:meth:`write_markdown` returns), or when :meth:`pictures` or
+        :meth:`embedded` read the package before one; a reading left part way leaves the
+        last ended one's.  The keys are the format's own, each format library's
+        ``docs/convert.md`` lists them, and every format has ``outstanding_peak`` and
+        ``held_peak`` (the most description requests outstanding at once, the most Markdown
+        held behind one; 0 without descriptions).
+        Sizes are in bytes."""
+        found = self._open().counters()
+        return None if found is None else dict(found)
+
     def prepare(self, target: Picture | Media | str, *, max_side: int = 2048, tile: int = 1536,
                 min_shrink: float = 2.0, overlap: int = 0, formats: str | Sequence[str] = ("jpeg", "png"),
                 quality: int = 85, max_tiles: int = 64, min_detail: float | None = None) -> Prepared:

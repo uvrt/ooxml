@@ -314,6 +314,25 @@ def test_open_part_reads_a_part_as_it_is_inflated():
             doc.open_part("word/media/nothing.png")
 
 
+def test_counters_are_none_before_a_reading_ends_then_the_documents_own():
+    with open_docx(PLAIN) as doc:
+        assert doc.counters() is None, "no reading has ended"
+        chunks = doc.markdown(100)
+        next(chunks)
+        assert doc.counters() is None, "a reading part way is not one that ended"
+        text = "".join(chunks)
+        counters = doc.counters()
+        assert counters is not doc.counters(), "a new dict each call"
+    assert set(counters) == {"paragraphs", "pictures", "window_peak", "largest_block", "code_held",
+                             "outstanding_peak", "held_peak"}
+    assert counters["paragraphs"] == 40 and counters["pictures"] == 0 and text
+    with open_docx(PLAIN) as doc:
+        doc.pictures()
+        assert doc.counters()["paragraphs"] == 40, "pictures() before a reading reads the package once"
+    with pytest.raises(ValueError, match="closed"):
+        doc.counters()
+
+
 def test_a_closed_document_says_so():
     with open_docx(PLAIN) as doc:
         pass
@@ -622,7 +641,7 @@ def test_futures_run_side_by_side_within_the_bounds():
 
     with ThreadPoolExecutor(4) as pool, open_docx(SERIES) as doc:
         text = "".join(doc.markdown(picture_text=lambda n: pool.submit(describe, n)))
-        counters = doc._open().counters()
+        counters = doc.counters()
     assert most >= 4
     assert [line for line in text.split("\n") if line.endswith("described.")] == [
         f"Figure {k}, described." for k in range(1, 21)]
@@ -630,7 +649,7 @@ def test_futures_run_side_by_side_within_the_bounds():
     with open_docx(SERIES) as doc:
         bounded = "".join(doc.markdown(picture_text=lambda n: f"Figure {n}, described.", ahead=2,
                                        max_held_bytes=100))
-        counters = doc._open().counters()
+        counters = doc.counters()
     assert bounded == text
     assert counters["outstanding_peak"] <= 2 and counters["held_peak"] <= 300, counters
 

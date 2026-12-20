@@ -20,7 +20,7 @@ The converter is the same as docx-agent's `open_docx` and pptx-agent's `open_ppt
 ooxml-edit's `ooxml_edit.convert.Converter`), in shape and in meaning:
 
 - the same sources;
-- the same `markdown()`, `write_markdown()`, `open_part()` and `part_names()`;
+- the same `markdown()`, `write_markdown()`, `open_part()`, `part_names()` and `counters()`;
 - the same descriptions (`picture_text`, `ahead`, `max_held_bytes`, `before_chars`, `cell_descriptions`);
 - the same `prepare()`;
 - the same limits and refusals.
@@ -98,6 +98,18 @@ The sheet is read a window of rows at a time, so the reading cannot look ahead:
 - **Merged-away cells are written as the file stores them** (Excel stores them empty):
   `mergeCells` comes after the rows and is not waited for.
 - **Rows are written in the order the file stores them.**
+
+## Counters
+
+`counters()` gives, after a reading has ended (`None` before one), as for a Word document:
+
+- `sheets`: the sheets written;
+- `rows`: the rows written, a table's header row once per table;
+- `tables_widened`: the tables a wider window started (above);
+- `formulas_unsaved`: the formula cells with no saved value, written as their formula;
+- `largest_piece`: the largest piece of Markdown written at once (a window's rows), in bytes;
+- `outstanding_peak` and `held_peak`: the most description requests outstanding at once, and
+  the most Markdown held behind one, in bytes (0 without descriptions).
 
 ## Records
 

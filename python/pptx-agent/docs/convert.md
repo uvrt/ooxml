@@ -20,7 +20,7 @@ The converter is the same as docx-agent's `open_docx` (both are ooxml-edit's
 `ooxml_edit.convert.Converter`), in shape and in meaning:
 
 - the same sources;
-- the same `markdown()`, `write_markdown()`, `open_part()` and `part_names()`;
+- the same `markdown()`, `write_markdown()`, `open_part()`, `part_names()` and `counters()`;
 - the same descriptions (`picture_text`, `embedded_text`, `ahead`, `max_held_bytes`, `before_chars`,
   `cell_descriptions`);
 - the same `prepare()`;
@@ -77,6 +77,16 @@ Say this slowly
 A redline copy (a slide the redline review added, marked as its copy and still hidden) is
 left out, but it is still counted in the slide numbers. Any other hidden slide is written,
 labelled.
+
+## Counters
+
+`counters()` gives, after a reading has ended (`None` before one), as for a Word document:
+
+- `slides`: the slides written;
+- `copies`: the redline copies left out;
+- `largest_slide`: the largest slide's Markdown, in bytes;
+- `outstanding_peak` and `held_peak`: the most description requests outstanding at once, and
+  the most Markdown held behind one, in bytes (0 without descriptions).
 
 ## Records
 

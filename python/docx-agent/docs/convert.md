@@ -63,6 +63,16 @@ A text file object is refused (`TypeError`): open the file with mode `"rb"`.
   is read, and `sha256` is `None`.
 - `open_part(name)`: a binary file object reading a part as it is inflated (its checksum
   checked at its end); `part_names()` lists the parts.
+- `counters()`: what the last reading to its end met and held at most, as a new dict of
+  ints, or `None` before a reading has ended. A reading ends when the chunks of
+  `markdown()` are read to their end (`write_markdown()` returns), or when `pictures()` or
+  `embedded()` read the body before one; a reading stopped part way leaves the last ended
+  one's. A document's keys: `paragraphs` (the body's, those in its table cells too) and
+  `pictures` (met); `window_peak` (the most main-part text held at once), `largest_block`
+  (the largest block built) and `code_held` (the most code-block text held at once), in
+  bytes; `outstanding_peak` and `held_peak` (the most description requests outstanding at
+  once, the most Markdown held behind one, in bytes; 0 without descriptions). A deck's and a
+  workbook's keys are on their own pages.
 
 ### Descriptions of pictures and embedded objects
 
