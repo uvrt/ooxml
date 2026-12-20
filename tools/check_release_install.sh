@@ -354,13 +354,15 @@ print("  unsaved formulas ok: a made-up generated workbook's formulas with no sa
       "a shared formula moved to its cell, a saved value as before")
 PY
     "$work/$agent/bin/python" - <<'PY'
-# xlsx-agent: fraction formats as Excel shows them, a format code written by xlsx_format read back
-# as given (not as a built-in id Excel shows otherwise), and open_xlsx's public counters()
+# xlsx-agent: a format code written by xlsx_format read back by read_cells as given (not as a
+# built-in id Excel shows otherwise), fractions shown as Excel shows them in open_xlsx's Markdown,
+# and open_xlsx's public counters()
 # (round 72 follow-ups, v2026.12.20.3)
 from ooxml_edit.tools import Toolbox
 from xlsx_agent.convert import open_xlsx
 from xlsx_agent.tools import FORMAT, GROUPS, NEW_DOCUMENT, TOOLS, read_cells
-CODES = [("Sheet1!A1", 0.6045196759, "# ??/??", "26/43"), ("Sheet1!A2", 0.5, "?/10", "5/10"),
+# `#` shows nothing for a zero integer part; the space after it stays
+CODES = [("Sheet1!A1", 0.6045196759, "# ??/??", " 26/43"), ("Sheet1!A2", 0.5, "?/10", "5/10"),
          ("Sheet1!A3", -1234.5, "#,##0.00;(#,##0.00)", "(1,234.50)")]
 with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0) as box:
     session = box.session()
@@ -374,14 +376,15 @@ with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0)
     again = box.session()
     doc = again.open(saved, "made-up-formats.xlsx")
     rows = read_cells(again, doc, "Sheet1!A1:A3", formats=True)["data"]["rows"]
-for (target, _, code, shown), [cell] in zip(CODES, rows):
+for (target, _, code, _), [cell] in zip(CODES, rows):
     assert cell.get("format") == code, (target, code, cell)
-    assert cell.get("t") == shown, (target, shown, cell)
 with open_xlsx(saved) as book:
     assert book.counters() is None, "counters() before a reading"
     text = "".join(book.markdown())
     counted = book.counters()
-assert "26/43" in text and "55/91" not in text, text
+for target, _, code, shown in CODES:
+    assert f"| {shown} |" in text, (target, code, shown, text)
+assert "55/91" not in text, text
 assert isinstance(counted, dict) and {"outstanding_peak", "held_peak"} <= counted.keys(), counted
 assert all(isinstance(v, int) for v in counted.values()), counted
 print("  formats ok: 0.6045196759 in `# ??/??` shows 26/43, 0.5 in `?/10` shows 5/10;",
