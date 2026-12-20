@@ -21,12 +21,14 @@ ooxml-edit's `ooxml_edit.convert.Converter`), in shape and in meaning:
 
 - the same sources;
 - the same `markdown()`, `write_markdown()`, `open_part()` and `part_names()`;
-- the same descriptions (`picture_text`, `ahead`, `max_held_bytes`, `before_chars`);
+- the same descriptions (`picture_text`, `ahead`, `max_held_bytes`, `before_chars`, `cell_descriptions`);
 - the same `prepare()`;
 - the same limits and refusals.
 
 docx-agent's [docs/convert.md](../../docx-agent/docs/convert.md) describes each of these;
 this page gives only what is the workbook's own.
+
+A workbook's pictures float over the sheet, never in a cell, so `cell_descriptions` changes nothing here.
 
 ## Sources
 

@@ -234,6 +234,7 @@ impl Body<'_> {
             count += 1;
         }
         self.writer.end_block(count);
+        self.closed(out);
     }
 }
 

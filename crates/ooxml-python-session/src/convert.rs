@@ -20,14 +20,18 @@
 //! chunks give `DescriptionRequest`s between the text, answered with `supply` in any order;
 //! Python makes the answers (the converters' `picture_text`, `embedded_text`). Asked for
 //! the text before each marker (`before_chars`, round 72), each request also carries its
-//! record as read so far and that text (`ooxml_base::supply::Before`).
+//! record as read so far and that text (`ooxml_base::supply::Before`). A Word table cell's
+//! description is written in the cell or after the table as `cell_descriptions` says
+//! (round 72); a deck's or workbook's reading has no picture in a table cell.
 //!
 //! Must not: read the package (the format streams and `ooxml_opc` do), call back into
 //! Python, or bound the package's size beyond the limits it is given.
 
 use crate::host::office_tables;
 use crate::prepare::{prepare, PictureSource, PyPrepared};
-use ooxml_base::supply::{Ahead, Asks, Before, Described, Piece, Request, SupplyError, MAX_BEFORE_CHARS};
+use ooxml_base::supply::{
+    Ahead, Asks, Before, CellDescriptions, Described, Piece, Request, SupplyError, MAX_BEFORE_CHARS,
+};
 use ooxml_base::Limits;
 use ooxml_fonts::OfficeTables;
 use ooxml_opc::{Media, Relationship, StreamError, StreamedPackage};
@@ -343,17 +347,23 @@ impl Reader {
     }
 
     /// The Markdown in chunks, asking for the descriptions `asks` names; with `before`, each
-    /// request carrying that many characters before its marker.
+    /// request carrying that many characters before its marker; a Word table cell's
+    /// description written as `cells` says (a deck's table cells and a workbook's cells
+    /// never hold a picture: nothing changes there).
     fn described(
         &self,
         chunk_chars: usize,
         asks: Asks,
         ahead: Ahead,
         before: Option<usize>,
+        cells: CellDescriptions,
     ) -> Result<Reading, ReadError> {
         Ok(match (self, before) {
             (Reader::Word(w), before) => {
-                let chunks = w.described(chunk_chars, asks, ahead).map_err(ReadError::Word)?;
+                let chunks = w
+                    .described(chunk_chars, asks, ahead)
+                    .map_err(ReadError::Word)?
+                    .with_cells(cells);
                 Reading::Word(Box::new(match before {
                     Some(chars) => chunks.with_before(chars),
                     None => chunks,
@@ -868,8 +878,9 @@ impl PyPackageStream {
     /// at most `ahead` outstanding and `max_held_bytes` of text held behind the oldest; with
     /// `before_chars` (at most 65,536), each carrying its record as read so far and the
     /// last `before_chars` characters of the Markdown before its marker, written without
-    /// descriptions.
-    #[pyo3(signature = (chunk_chars, pictures=false, embedded=false, ahead=64, max_held_bytes=8 << 20, before_chars=None))]
+    /// descriptions; `cell_descriptions` (`inline`, `after_table`, `auto`) says where the
+    /// description of a marker in a Word table cell is written.
+    #[pyo3(signature = (chunk_chars, pictures=false, embedded=false, ahead=64, max_held_bytes=8 << 20, before_chars=None, cell_descriptions="inline"))]
     #[allow(clippy::too_many_arguments)]
     fn markdown(
         &self,
@@ -880,6 +891,7 @@ impl PyPackageStream {
         ahead: usize,
         max_held_bytes: usize,
         before_chars: Option<usize>,
+        cell_descriptions: &str,
     ) -> PyResult<PyMarkdownChunks> {
         if ahead < 1 {
             return Err(PyValueError::new_err(format!("ahead must be at least 1, not {ahead}")));
@@ -889,13 +901,19 @@ impl PyPackageStream {
                 "before_chars is at most {MAX_BEFORE_CHARS} characters, not {chars}: send {MAX_BEFORE_CHARS} or fewer"
             )));
         }
+        let Some(cells) = CellDescriptions::named(cell_descriptions) else {
+            return Err(PyValueError::new_err(format!(
+                "cell_descriptions is one of {}, not {cell_descriptions:?}",
+                CellDescriptions::NAMES.map(|n| format!("{n:?}")).join(", ")
+            )));
+        };
         let asks = Asks { pictures, embedded };
         let ahead = Ahead {
             requests: ahead,
             held_bytes: max_held_bytes,
         };
         let chunks = py
-            .detach(|| self.stream.described(chunk_chars, asks, ahead, before_chars))
+            .detach(|| self.stream.described(chunk_chars, asks, ahead, before_chars, cells))
             .map_err(|e| e.to_py(py))?;
         Ok(PyMarkdownChunks {
             chunks: Mutex::new(Some(chunks)),
@@ -1070,8 +1088,10 @@ pub struct PyDescriptionRequest {
     kind: &'static str,
     /// Its ordinal among the records of its kind, from 1.
     ordinal: usize,
-    /// `block` (written after the block holding the marker) or `cell` (inline in a table
-    /// cell).
+    /// `block` (written after the block holding the marker), `cell` (inline in a table
+    /// cell; with `cell_descriptions="auto"`, after the table where the answer is more than
+    /// a line) or `after_table` (of a table cell's marker, written after the table, a note
+    /// the cell points to).
     context: &'static str,
     /// Whether the reading waits on it: nothing more comes until it is answered.
     waiting: bool,

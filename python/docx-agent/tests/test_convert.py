@@ -733,3 +733,59 @@ def test_before_chars_is_refused_past_its_limit(bad):
             doc.markdown(picture_text=lambda n, r: None, before_chars=bad)
     with open_docx(CAPTIONED) as doc:
         assert "".join(doc.markdown(picture_text=lambda n, r: None, before_chars=65536)) == "".join(doc.markdown())
+
+
+def cell_read(cell_descriptions: str, slow_last: bool, answers: dict[int, str | None]):
+    """The text of CAPTIONED with each picture described (in a table cell or not) as
+    ``answers`` says, answered at once or by futures finishing last first, and the
+    requests' contexts."""
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    contexts = {}
+
+    def answer(ordinal: int, request):
+        contexts[ordinal] = request.context
+        text = answers.get(ordinal)
+        if not slow_last:
+            return text
+        return pool.submit(lambda: (time.sleep(0.02 * (4 - ordinal)), text)[1])
+
+    with ThreadPoolExecutor(4) as pool, open_docx(CAPTIONED) as doc:
+        text = "".join(doc.markdown(7, picture_text=answer, before_chars=0, cell_descriptions=cell_descriptions))
+        cell = doc.pictures(hash=False)[1]
+    assert text[cell.offset:].startswith('<img src="word/media/image1.png"')
+    return text, contexts
+
+
+def test_a_cells_description_goes_after_the_table_as_a_note_it_points_to():
+    transcribed = "The screen lists:\n\n| Stage | Days |\n|---|---|\n| Draft | 3 |"
+    answers = {1: "Above.", 2: transcribed, 3: None}
+    text, contexts = cell_read("after_table", False, answers)
+    assert cell_read("after_table", True, answers) == (text, contexts)
+    assert contexts == {1: "block", 2: "after_table", 3: "block"}
+    assert 'title="Picture 2">[^picture-2]</p></td>' in text
+    note = ("</table>\n\n[^picture-2]: The screen lists:\n\n    | Stage | Days |\n    |---|---|\n"
+            "    | Draft | 3 |\n\n![Far away]")
+    assert note in text
+    # auto: a line stays in its cell, a transcription goes after the table
+    auto, contexts = cell_read("auto", True, answers)
+    assert auto == text and contexts[2] == "cell"
+    short, _ = cell_read("auto", False, {2: "A blue square"})
+    assert 'title="Picture 2"> A blue square</p></td>' in short and "[^picture-2]" not in short
+    # inline, the default: as without the option, byte for byte
+    inline, _ = cell_read("inline", True, answers)
+    with open_docx(CAPTIONED) as doc:
+        assert inline == "".join(doc.markdown(7, picture_text=answers))
+    assert "The screen lists:<br>| Stage | Days |" in inline
+    # nothing to say: no pointer, no note
+    for cells in ("after_table", "auto"):
+        assert cell_read(cells, True, {2: " \n"})[0] == cell_read("inline", True, {})[0]
+
+
+@pytest.mark.parametrize("bad", ["after", "", None, 1])
+def test_cell_descriptions_is_refused_unless_one_of_three(bad):
+    with open_docx(CAPTIONED) as doc:
+        with pytest.raises(ValueError, match="cell_descriptions must be one of 'inline', 'after_table', 'auto'"):
+            doc.markdown(picture_text={2: "x"}, cell_descriptions=bad)
+    assert ooxml_edit.convert.CELL_DESCRIPTIONS == ("inline", "after_table", "auto")

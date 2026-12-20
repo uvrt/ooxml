@@ -39,6 +39,10 @@ pub enum Context {
     /// Inline right after the marker, in a table cell: its lines joined, escaped for the
     /// cell.
     Cell,
+    /// Of a marker in a table cell, written after the table (its outermost one) as a note
+    /// the cell points to ([`CellDescriptions::AfterTable`]): its text written as Markdown,
+    /// line for line.
+    AfterTable,
 }
 
 impl Context {
@@ -48,7 +52,53 @@ impl Context {
         match self {
             Context::Block => "block",
             Context::Cell => "cell",
+            Context::AfterTable => "after_table",
         }
+    }
+}
+
+/// Where the description of a marker in a table cell is written.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum CellDescriptions {
+    /// In the cell, right after the marker ([`Context::Cell`]): its lines joined by `<br>`,
+    /// escaped for the cell. The default.
+    #[default]
+    Inline,
+    /// After the table (its outermost one, in the frame the table is in), as a note
+    /// definition `[^picture-N]:` (or `[^embedded-N]:`) its following lines indented by 4,
+    /// the cell pointing to it (`[^picture-N]` right after the marker); the request's
+    /// context [`Context::AfterTable`].
+    AfterTable,
+    /// After the table where the answer has more than one line that is not blank, or a line
+    /// that starts a block (`|`, `#`, `>`, a list marker, a code fence); else in the cell.
+    /// The request's context is [`Context::Cell`]: a one-line answer stays there.
+    Auto,
+}
+
+impl CellDescriptions {
+    /// Every placement's name, in order.
+    pub const NAMES: [&'static str; 3] = ["inline", "after_table", "auto"];
+
+    /// Its name: `inline`, `after_table` or `auto`.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            CellDescriptions::Inline => "inline",
+            CellDescriptions::AfterTable => "after_table",
+            CellDescriptions::Auto => "auto",
+        }
+    }
+
+    /// The placement named `name` ([`CellDescriptions::NAMES`]).
+    #[must_use]
+    pub fn named(name: &str) -> Option<CellDescriptions> {
+        [
+            CellDescriptions::Inline,
+            CellDescriptions::AfterTable,
+            CellDescriptions::Auto,
+        ]
+        .into_iter()
+        .find(|c| c.name() == name)
     }
 }
 
@@ -175,5 +225,11 @@ mod tests {
         assert!(asks.asks(Described::Picture) && !asks.asks(Described::Embedded) && asks.any());
         assert!(!Asks::default().any());
         assert_eq!((Described::Embedded.name(), Context::Cell.name()), ("embedded", "cell"));
+        assert_eq!(Context::AfterTable.name(), "after_table");
+        for name in CellDescriptions::NAMES {
+            assert_eq!(CellDescriptions::named(name).map(CellDescriptions::name), Some(name));
+        }
+        assert_eq!(CellDescriptions::named("after"), None);
+        assert_eq!(CellDescriptions::default(), CellDescriptions::Inline);
     }
 }

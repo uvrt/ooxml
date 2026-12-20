@@ -11,7 +11,8 @@
 //! the heading each comes under and a picture's caption. Asked for
 //! ([`WordStream::described`]), a description of each picture or embedded object whose marker
 //! it shows, supplied by the caller in any order and framed in after the block that holds the
-//! marker, or after the marker in a table cell (the supply protocol, `supply`).
+//! marker, or after the marker in a table cell (the supply protocol, `supply`); asked for
+//! ([`Chunks::with_cells`]), a cell's after its outermost table, a note the cell points to.
 //!
 //! What it writes:
 //! - the body; then each header and footer with content once (headers first, in the order
@@ -72,7 +73,9 @@
 //! on a call of its own. What grows with the document: the records of the pictures and
 //! embedded objects met ([`Pass`]), about 400 bytes each (a [`Picture`] is 248 bytes and its
 //! strings; more where its alt text, caption or heading is long); while a block is read,
-//! its pictures' frames and the caption runs of the containers on the way to it.
+//! its pictures' frames and the caption runs of the containers on the way to it; with a cell's
+//! descriptions after its table, the answers of the cells of a table read in windows until it
+//! ends.
 //!
 //! Must not: write the package, read a part it does not need, or hold the main part.
 
@@ -85,7 +88,7 @@ mod tests;
 use crate::markdown::read::Reading;
 use crate::view::View;
 use body::Body;
-use ooxml_base::supply::{Ahead, Asks, Described, Piece, SupplyError};
+use ooxml_base::supply::{Ahead, Asks, CellDescriptions, Described, Piece, SupplyError};
 use ooxml_markdown::supply::Supplied;
 use ooxml_opc::{StreamError, StreamedPackage};
 use ooxml_xml::XmlError;
@@ -398,6 +401,16 @@ impl<'a> Chunks<'a> {
     #[must_use]
     pub fn with_before(self, chars: usize) -> Chunks<'a> {
         Chunks(self.0.with_before(chars))
+    }
+
+    /// As it is, the description of a marker in a table cell written as `cells` says: in
+    /// the cell (the default), or after the table (its outermost one), as a note
+    /// `[^picture-N]:` the cell points to (always, or where the answer is more than a line:
+    /// `ooxml_markdown::supply::Supplied::with_cells`). A marker's offset stays its own;
+    /// the notes move the markers after them.
+    #[must_use]
+    pub fn with_cells(self, cells: CellDescriptions) -> Chunks<'a> {
+        Chunks(self.0.with_cells(cells))
     }
 
     /// Picture `ordinal`'s record as read so far (its offset `None`): its caption once the

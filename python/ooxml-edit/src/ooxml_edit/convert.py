@@ -24,8 +24,8 @@ from typing import IO, TYPE_CHECKING, Any, ClassVar, Union
 if TYPE_CHECKING:
     from .streams import Prepared
 
-__all__ = ["Converter", "Describer", "Embedded", "LIMIT_SETTINGS", "MAX_BEFORE_CHARS", "Media", "PartReader",
-           "Picture", "limits_of", "part_of"]
+__all__ = ["CELL_DESCRIPTIONS", "Converter", "Describer", "Embedded", "LIMIT_SETTINGS", "MAX_BEFORE_CHARS", "Media",
+           "PartReader", "Picture", "limits_of", "part_of"]
 
 
 @dataclass(frozen=True)
@@ -144,6 +144,9 @@ Describer = Union[Mapping[int, Union[str, None]], Callable[..., Any]]
 #: The most characters of Markdown before a marker a request carries (``before_chars``).
 MAX_BEFORE_CHARS = 65536
 
+#: Where the description of a marker in a table cell is written (``cell_descriptions``).
+CELL_DESCRIPTIONS = ("inline", "after_table", "auto")
+
 
 def limits_of(limits: Mapping[str, int] | None) -> dict[str, int] | None:
     """``limits`` as the core takes them (it checks the names and values): ``None``, or a
@@ -219,7 +222,8 @@ class Converter:
 
     def markdown(self, chunk_chars: int = 65536, *, picture_text: Describer | None = None,
                  embedded_text: Describer | None = None, ahead: int = 64,
-                 max_held_bytes: int = 8 << 20, before_chars: int | None = None) -> Iterator[str]:
+                 max_held_bytes: int = 8 << 20, before_chars: int | None = None,
+                 cell_descriptions: str = "inline") -> Iterator[str]:
         """The Markdown, in chunks of at most ``chunk_chars`` characters, read as they are
         asked for.  Joined, they are the same text whatever ``chunk_chars`` is.
 
@@ -245,13 +249,29 @@ class Converter:
         the reading's own, written without descriptions, so both are the same whatever order
         the answers come in.  A Word picture's request comes once the paragraph after its own
         is read, so its record has its caption.  Memory: that many characters of text, and
-        one such text per request outstanding."""
+        one such text per request outstanding.
+
+        ``cell_descriptions`` (one of :data:`CELL_DESCRIPTIONS`): where the description of a
+        marker in a table cell is written.  ``"inline"`` (the default): in the cell, as
+        above.  ``"after_table"``: the cell gets a pointer ``[^picture-N]`` (``[^embedded-N]``)
+        right after the marker, and after the table (the outermost one) comes the note
+        ``[^picture-N]: first line``, its other lines indented by 4, written as Markdown line
+        for line; several follow in the order of their markers; the request's ``context`` is
+        ``"after_table"``.  ``"auto"``: after the table where the answer has more than one
+        line that is not blank, or a line that starts a block (``|``, ``#``, ``>``, a list
+        marker, a code fence), else in the cell; the request's ``context`` is ``"cell"``.
+        ``None`` or empty: no pointer, the cell as without it.  A marker's offset stays its
+        own.  A deck's table cells and a workbook's cells hold no picture: nothing changes
+        there."""
         if not isinstance(chunk_chars, int) or isinstance(chunk_chars, bool) or chunk_chars < 1:
             raise ValueError(f"chunk_chars must be an int of at least 1, not {chunk_chars!r}")
         if before_chars is not None and (not isinstance(before_chars, int) or isinstance(before_chars, bool)
                                          or not 0 <= before_chars <= MAX_BEFORE_CHARS):
             raise ValueError(f"before_chars must be None or an int from 0 to {MAX_BEFORE_CHARS:,} (the most "
                              f"characters a request carries), not {before_chars!r}")
+        if cell_descriptions not in CELL_DESCRIPTIONS:
+            raise ValueError(f"cell_descriptions must be one of {', '.join(map(repr, CELL_DESCRIPTIONS))}, "
+                             f"not {cell_descriptions!r}")
         if picture_text is None and embedded_text is None:
             return self._open().markdown(chunk_chars)
         for name, given in (("picture_text", picture_text), ("embedded_text", embedded_text)):
@@ -263,20 +283,22 @@ class Converter:
                 raise ValueError(f"{name} must be an int of at least {1 if name == 'ahead' else 0}, "
                                  f"not {value!r}")
         chunks = self._open().markdown(chunk_chars, picture_text is not None, embedded_text is not None,
-                                       ahead, max_held_bytes, before_chars)
+                                       ahead, max_held_bytes, before_chars, cell_descriptions)
         return _described(chunks, picture_text, embedded_text, self._typed)
 
     def write_markdown(self, sink: IO[Any], chunk_chars: int = 65536, *,
                        picture_text: Describer | None = None, embedded_text: Describer | None = None,
-                       ahead: int = 64, max_held_bytes: int = 8 << 20, before_chars: int | None = None) -> int:
+                       ahead: int = 64, max_held_bytes: int = 8 << 20, before_chars: int | None = None,
+                       cell_descriptions: str = "inline") -> int:
         """The Markdown written to ``sink`` a chunk at a time: text to a text sink, UTF-8 to a
         binary one (``io.RawIOBase``, ``io.BufferedIOBase``).  Returns the characters
-        written.  ``picture_text``, ``embedded_text``, ``ahead``, ``max_held_bytes`` and
-        ``before_chars`` as :meth:`markdown`'s."""
+        written.  ``picture_text``, ``embedded_text``, ``ahead``, ``max_held_bytes``,
+        ``before_chars`` and ``cell_descriptions`` as :meth:`markdown`'s."""
         binary = isinstance(sink, (io.RawIOBase, io.BufferedIOBase))
         written = 0
         for chunk in self.markdown(chunk_chars, picture_text=picture_text, embedded_text=embedded_text,
-                                   ahead=ahead, max_held_bytes=max_held_bytes, before_chars=before_chars):
+                                   ahead=ahead, max_held_bytes=max_held_bytes, before_chars=before_chars,
+                                   cell_descriptions=cell_descriptions):
             sink.write(chunk.encode("utf-8") if binary else chunk)
             written += len(chunk)
         return written
