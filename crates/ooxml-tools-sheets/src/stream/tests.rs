@@ -256,11 +256,11 @@ lines *and* &lt;b&gt;</t></is></c></row>"#
         "Sheet: Data (A2:G6)\n\n\
          | Item | When | Share | Price | Done | Check | Note |\n\
          | --- | --- | --- | --- | --- | --- | --- |\n\
-         | Widget | 01-15-24 | 12.50% | $1,234.50 | TRUE | #DIV/0! | two<br>lines \\*and\\* \\<b> |\n\
+         | Widget | 1/15/24 | 12.50% | $1,234.50 | TRUE | #DIV/0! | two<br>lines \\*and\\* \\<b> |\n\
          | Last |  |  | -$2.00 | FALSE |  |  |\n"
     );
     // each value as the store's reader types it and the readers show it (built-in format 14
-    // is 0.1's `mm-dd-yy`, as every reader shows it)
+    // is Excel en-US's `m/d/yy`, as every reader shows it)
     let workbook = Workbook::open(Arc::from(bytes), &Limits::default()).unwrap();
     let sheet = workbook.sheets()[0].clone();
     let mut shown = Vec::new();

@@ -38,7 +38,7 @@ use ooxml_base::pystr::py_space;
 use ooxml_markdown::runs::{plain, Run};
 use ooxml_sheets::address::{format_cell, parse_address, quote_sheet, Address, Kind};
 use ooxml_sheets::book::{
-    decode_xstring, encode_xstring, format_language, needs_xstring, NumberFormat, SheetEntry, Styles,
+    decode_xstring, encode_xstring, needs_xstring, BuiltinFormats, NumberFormat, SheetEntry, Styles,
 };
 use ooxml_sheets::cells::{day_serial, is_real_day};
 use ooxml_sheets::config::WritePolicy;
@@ -1628,7 +1628,7 @@ impl DateFormats {
                     Some(styles) => styles,
                     None => styles.insert(
                         head.book
-                            .styles(format_language(&head.settings.locale.language))
+                            .styles(BuiltinFormats::for_locale(&head.settings.locale))
                             .map_err(sheets_error)?,
                     ),
                 };

@@ -44,7 +44,7 @@ Sheet: Sales (A1:F3) (hidden)
 
 | Region | Units | Booked | Share | Total |
 | --- | --- | --- | --- | --- |
-| North | 12 | 01-15-24 | 12.50% | $1,234.50 |
+| North | 12 | 1/15/24 | 12.50% | $1,234.50 |
 | South\|East | 3 |  |  |  |
 
 ![A made-up logo](xl/media/image1.png "Logo")
@@ -81,8 +81,6 @@ The sheet is read a window of rows at a time, so the reading cannot look ahead:
 - **Merged-away cells are written as the file stores them** (Excel stores them empty):
   `mergeCells` comes after the rows and is not waited for.
 - **Rows are written in the order the file stores them.**
-- **Built-in number format 14** shows as `mm-dd-yy` (`01-15-24`) for now, as in every reader
-  of the library, not as Excel en-US's `1/15/2024`.
 
 ## Records
 

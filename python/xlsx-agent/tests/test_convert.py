@@ -180,7 +180,7 @@ def text() -> str:
 
 def test_sheets_read_as_tables_with_displayed_values_and_hidden_labels(text):
     assert text.startswith("Sheet: Sales\n\n| Region | Q1 units | Booked | Share | Total | Open | Check |\n")
-    assert "| North | 12 | 01-15-24 | 12.50% | $1,234.50 | TRUE | #DIV/0! |\n" in text
+    assert "| North | 12 | 1/15/24 | 12.50% | $1,234.50 | TRUE | #DIV/0! |\n" in text
     assert "| South\\|East | 3 |  |  |  | FALSE |  |\n" in text, "a row showing nothing is left out"
     assert "\nSheet: Notes (hidden)\n\n| Note |\n| --- |\n| Made up |\n" in text
     assert "\nSheet: Secret (hidden)\n\n| Key |\n" in text, "a very hidden sheet is labelled like a hidden one"
