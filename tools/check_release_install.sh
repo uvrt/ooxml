@@ -47,6 +47,11 @@
 # (strips, palette, CMYK) and lossless JPEGs (an arithmetic-coded one refused by name), and pages
 # word_read through a made-up 50,000-paragraph report (page 1 timed, total on the last page only);
 # xlsx-agent's open_xlsx shows a made-up generated workbook's unsaved formulas as `=formula`.
+# Round 72 follow-ups (v2026.12.20.3): every environment's ooxml_core has no _alloc_stats (the
+# nightly budgets job's allocation counter); xlsx-agent writes `# ??/??`, `?/10` and
+# `#,##0.00;(#,##0.00)` with xlsx_format on a made-up book and reads 0.6045196759 as 26/43, 0.5 as
+# 5/10 and the code back as given; open_docx, open_pptx and open_xlsx's counters() are None
+# before a reading and a dict after.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -108,6 +113,8 @@ sys.exit(f"not the release's versions: {wrong}" if wrong else 0)
 PY
   mod=${agent//-/_}
   "$work/$agent/bin/python" -c "import $mod; print('  import $mod ok')"
+  # No released ooxml-core counts allocations: the alloc-count feature is the nightly budgets job's alone
+  "$work/$agent/bin/python" -c "import ooxml_core, sys; sys.exit('ooxml_core counts allocations (alloc-count)' if hasattr(ooxml_core, '_alloc_stats') else print('  no _alloc_stats ok'))"
   # ooxml-core brought its font bundle (ooxml-fonts) from the page, and found its files
   if [ "$agent" = ooxml-core ]; then
     "$work/$agent/bin/python" -c "import ooxml_core; assert ooxml_core.FONT_BUNDLE, 'no font bundle'; print('  font bundle ok')"
@@ -347,6 +354,44 @@ print("  unsaved formulas ok: a made-up generated workbook's formulas with no sa
       "a shared formula moved to its cell, a saved value as before")
 PY
     "$work/$agent/bin/python" - <<'PY'
+# xlsx-agent: a format code written by xlsx_format read back by read_cells as given (not as a
+# built-in id Excel shows otherwise), fractions shown as Excel shows them in open_xlsx's Markdown,
+# and open_xlsx's public counters()
+# (round 72 follow-ups, v2026.12.20.3)
+from ooxml_edit.tools import Toolbox
+from xlsx_agent.convert import open_xlsx
+from xlsx_agent.tools import FORMAT, GROUPS, NEW_DOCUMENT, TOOLS, read_cells
+# `#` shows nothing for a zero integer part; the space after it stays
+CODES = [("Sheet1!A1", 0.6045196759, "# ??/??", " 26/43"), ("Sheet1!A2", 0.5, "?/10", "5/10"),
+         ("Sheet1!A3", -1234.5, "#,##0.00;(#,##0.00)", "(1,234.50)")]
+with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0) as box:
+    session = box.session()
+    assert box.dispatch(session, "new_document", {"kind": "xlsx", "name": "made-up-formats.xlsx"}).ok
+    cells = [{"address": target, "number": value} for target, value, _, _ in CODES]
+    assert box.dispatch(session, "xlsx_set_cells", {"doc": "d1", "cells": cells}).ok
+    for target, _, code, _ in CODES:
+        done = box.dispatch(session, "xlsx_format", {"doc": "d1", "target": [target], "number_format": code})
+        assert done.ok, (code, done.error)
+    saved = session.save("d1").data
+    again = box.session()
+    doc = again.open(saved, "made-up-formats.xlsx")
+    rows = read_cells(again, doc, "Sheet1!A1:A3", formats=True)["data"]["rows"]
+for (target, _, code, _), [cell] in zip(CODES, rows):
+    assert cell.get("format") == code, (target, code, cell)
+with open_xlsx(saved) as book:
+    assert book.counters() is None, "counters() before a reading"
+    text = "".join(book.markdown())
+    counted = book.counters()
+for target, _, code, shown in CODES:
+    assert f"| {shown} |" in text, (target, code, shown, text)
+assert "55/91" not in text, text
+assert isinstance(counted, dict) and {"outstanding_peak", "held_peak"} <= counted.keys(), counted
+assert all(isinstance(v, int) for v in counted.values()), counted
+print("  formats ok: 0.6045196759 in `# ??/??` shows 26/43, 0.5 in `?/10` shows 5/10;",
+      "`#,##0.00;(#,##0.00)` written and read back as given; open_xlsx counters() None before the",
+      f"reading, {len(counted)} after")
+PY
+    "$work/$agent/bin/python" - <<'PY'
 # xlsx-agent[arrow]: a made-up 200,000-cell sheet read with read_rows in its three forms, a page
 # at a time (a text in a whole-number column after the first page: null and cut["unfit"] in
 # Arrow, the text itself in values), and whole with read_cells, no size refusal (round 69)
@@ -471,8 +516,12 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
 path = Path(sys.argv[1]) / "made-up-note.docx"
 path.write_bytes(out.getvalue())
 with open_docx(path, comments=True) as doc:
+    assert doc.counters() is None, "counters() before a reading"
     text = "".join(doc.markdown(64))
     pictures, embedded = doc.pictures(), doc.embedded()
+    counted = doc.counters()  # public since v2026.12.20.3
+assert isinstance(counted, dict) and {"outstanding_peak", "held_peak"} <= counted.keys(), counted
+assert all(isinstance(v, int) for v in counted.values()), counted
 for expected in ("Made-up quarterly note", "| North | 12 |", "[^1]", "Made-up source, 2026.", "Made-up Ltd",
                  "> Comment (Ann): Source?", '> On: "grew by half"'):
     assert expected in text, (expected, text)
@@ -485,7 +534,8 @@ except NotAWordPackageError:
 else:
     raise AssertionError("bytes that are no package were read")
 print(f"  convert ok: a made-up document with a table, a footnote, a header and a comment read as",
-      f"{len(text)} characters of Markdown, the comment with its anchor; no package refused")
+      f"{len(text)} characters of Markdown, the comment with its anchor; no package refused;",
+      f"counters() None before the reading, {len(counted)} counters after")
 PY
     "$work/$agent/bin/python" - "$work" <<'PY'
 # docx-agent: pictures described by futures answered out of order, a picture prepared, and
@@ -903,7 +953,9 @@ path = Path(sys.argv[1]) / "made-up-200.pptx"
 path.write_bytes(out.getvalue())
 start = time.perf_counter()
 with open_pptx(path) as deck:
+    assert deck.counters() is None, "counters() before a reading"
     text = "".join(deck.markdown())
+    counted = deck.counters()  # public since v2026.12.20.3
     pictures = deck.pictures()
     prepared = deck.prepare(pictures[0], max_side=600, tile=800)
     tiles = list(prepared.tiles())
@@ -916,6 +968,8 @@ assert (picture.slide, picture.heading, picture.alt) == (3, "Made-up topic 3", "
 assert text[picture.offset:].startswith("![A made-up chart](ppt/media/image1.png")
 assert isinstance(prepared, Prepared) and prepared.source_pixels == (2400, 1200) and max(prepared.overview.pixels) <= 600
 assert len(tiles) == len(prepared.grid) > 1
+assert isinstance(counted, dict) and {"outstanding_peak", "held_peak"} <= counted.keys(), counted
+assert all(isinstance(v, int) for v in counted.values()), counted
 try:
     with open_pptx(b"not a package") as refused:
         "".join(refused.markdown())
@@ -925,7 +979,7 @@ else:
     raise AssertionError("bytes that are no package were read")
 print(f"  open_pptx ok: a made-up 200-slide deck read as {len(text):,} characters of Markdown, slide {hidden}",
       f"labelled hidden, its picture on slide 3 under its title, prepared as an overview and {len(tiles)} tiles;",
-      f"{took:.2f} s")
+      f"counters() None before the reading, {len(counted)} after; {took:.2f} s")
 PY
   fi
 done

@@ -3,6 +3,16 @@
 ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python module
 `ooxml_core`. Its version is the `crates/python` crate's.
 
+## 0.13.12 -- v2026.12.20.3
+
+### Changed
+
+- Fraction number formats show the fraction Excel shows, measured in Excel: over a denominator Excel chooses (`# ?/?`, `# ??/??`, `???/???`) the last continued-fraction step whose denominator fits the digits, not the nearest fraction (0.6045 through `# ??/??` is `26/43`, was `55/91`); a fraction without an integer part whose numerator passes 2147483647 shows `####`; denominators with zeros (`?/10`, `?/100`) are fixed (`5/10`, was `1/2`); and a numerator without an integer part pads to its placeholders (`??/??` shows ` 1/2 `, was `1/2 `).
+
+### Fixed
+
+- A cell format's number format code is written as a built-in id only where every locale reads that id as the code (ids 0–4, 9–13, 18, 19, 45, 46, 48 and 49); any other code, such as §18.8.30's `#,##0.00;(#,##0.00)` that Excel shows as id 39's `#,##0.00_);(#,##0.00)`, is the workbook's own and reads back as given. Round 72.
+
 ## 0.13.11 -- v2026.12.20.2
 
 ### Added

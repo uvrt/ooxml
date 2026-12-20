@@ -1,1 +1,0 @@
-- `open_pptx`'s converter has a public `counters()`: what the last reading to its end met and held at most, as a dict, `None` before one (docs/convert.md lists the keys). Round 72.

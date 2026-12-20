@@ -1,1 +1,0 @@
-- `xlsx_format`'s `number_format` writes a code as a built-in id only where every locale reads that id as the code (ids 0–4, 9–13, 18, 19, 45, 46, 48 and 49); any other code is the workbook's own, so it reads back as given. Before, `#,##0.00;(#,##0.00)` was written as id 39, which Excel and the reader show as `#,##0.00_);(#,##0.00)` (likewise 37, 38, 40). Round 72.
