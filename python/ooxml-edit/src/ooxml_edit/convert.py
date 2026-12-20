@@ -303,7 +303,7 @@ class Converter:
         Huffman tables (one pass, written as the rows arrive; not optimised).  The call
         releases the interpreter: threads may prepare many pictures at once (memory adds up
         per call).  An external picture is refused (never fetched); a part that is not a
-        picture prepared (PNG, JPEG, GIF, WebP, BMP, EMF, WMF, SVG) or over its budget is a
+        picture prepared (PNG, JPEG, GIF, WebP, BMP, TIFF, EMF, WMF, SVG) or over its budget is a
         ``ValueError`` saying why."""
         part = part_of(target)
         sizes = {"max_side": max_side, "tile": tile, "overlap": overlap, "max_tiles": max_tiles}

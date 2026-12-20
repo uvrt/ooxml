@@ -19,7 +19,8 @@
 //! the JPEG by our own decoder ([`JpegReader`]): its overview alone through the scaled IDCT,
 //! or, where it gets tiles, read at full size in both passes (so each tile's detail is exact
 //! and the overview shows the same pixels); an interlaced PNG, a GIF's first frame, a WebP
-//! and an uncompressed BMP decoded whole within ooxml-raster's budgets; EMF, WMF and SVG drawn at the overview's size, no tiles. Output is
+//! and an uncompressed BMP decoded whole within ooxml-raster's budgets; a TIFF's first page
+//! read one band (strip or row of tiles) at a time (`src/tiff.rs`); EMF, WMF and SVG drawn at the overview's size, no tiles. Output is
 //! JPEG (written row by row by [`JpegWriter`]) or PNG, as [`Options::formats`] allows: a
 //! JPEG stays JPEG; a picture with alpha or a palette, or a vector one, is PNG; any other,
 //! where both are allowed, has its overview written both ways as the rows pass and keeps the
@@ -38,6 +39,7 @@ mod jpegdec;
 mod lossless;
 mod plan;
 mod rows;
+mod tiff;
 mod tiles;
 
 pub use detail::{luma_over_white, BUSY_RANGE};
@@ -105,6 +107,8 @@ pub enum PictureFormat {
     Wmf,
     /// SVG.
     Svg,
+    /// TIFF (its first page).
+    Tiff,
 }
 
 impl PictureFormat {
@@ -120,6 +124,7 @@ impl PictureFormat {
             PictureFormat::Emf => "EMF",
             PictureFormat::Wmf => "WMF",
             PictureFormat::Svg => "SVG",
+            PictureFormat::Tiff => "TIFF",
         }
     }
 }
@@ -505,8 +510,9 @@ impl<A: Read, P: Reopen> Reopen for Hashed<'_, A, P> {
 /// a progressive JPEG needs.
 ///
 /// # Errors
-/// [`PrepareError::Refused`] for options that cannot be met, a format not prepared (TIFF, and
-/// any other than PNG, JPEG, GIF, WebP, BMP, EMF, WMF, SVG), a JPEG not read (arithmetic,
+/// [`PrepareError::Refused`] for options that cannot be met, a format not prepared (any
+/// other than PNG, JPEG, GIF, WebP, BMP, TIFF, EMF, WMF, SVG), a TIFF kind not read (named),
+/// a JPEG not read (arithmetic,
 /// hierarchical, 12-bit; a lossless one in YCbCr or CMYK) and a picture over its budget; the part's and the decoders' errors.
 pub fn prepare<P: Reopen>(mut part: P, options: &Options) -> Result<Prepared, PrepareError> {
     let allowed = options.check()?;

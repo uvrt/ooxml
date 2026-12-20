@@ -11,6 +11,7 @@
 use crate::jpeg::{JpegSettings, JpegWriter};
 use crate::jpegdec::{JpegColour, JpegDecodeError, JpegIndex, JpegReader, Opened};
 use crate::lossless::{self, LosslessFrame, LosslessRows};
+use crate::tiff::TiffRows;
 use crate::{PictureFormat, PrepareError, Reopen};
 use ooxml_raster::budget::BUDGETS;
 use ooxml_raster::icc::{RgbProfile, ToSrgb};
@@ -70,6 +71,7 @@ enum Rows<P: Reopen> {
         rows: Box<LosslessRows>,
         srgb: Option<Box<ToSrgb>>,
     },
+    Tiff(Box<TiffRows<P>>),
 }
 
 /// A raster picture's rows.
@@ -100,7 +102,7 @@ fn decode_error(format: PictureFormat, error: impl std::fmt::Display) -> Prepare
 
 /// Refused where `width` x `height` is over the longest side rendering draws, or (`whole`)
 /// over the pixels a picture is decoded whole at.
-fn within(format: PictureFormat, width: u32, height: u32, whole: bool) -> Result<(), PrepareError> {
+pub(crate) fn within(format: PictureFormat, width: u32, height: u32, whole: bool) -> Result<(), PrepareError> {
     let pixels = u64::from(width) * u64::from(height);
     if width.max(height) > BUDGETS.side {
         return Err(PrepareError::Refused(format!(
@@ -139,6 +141,7 @@ impl<P: Reopen> Source<P> {
         let (width, height, pixels) = match format {
             PictureFormat::Png => return Source::png(part.open()?),
             PictureFormat::Jpeg => return Source::jpeg(part, |_, _| 1, crate::PASS_BYTES, None),
+            PictureFormat::Tiff => return Source::tiff(part),
             PictureFormat::Gif => gif_frame(part.open()?)?,
             PictureFormat::Webp => webp_frame(part.open()?)?,
             _ => bmp_frame(part.open()?)?,
@@ -299,6 +302,22 @@ impl<P: Reopen> Source<P> {
         })
     }
 
+    /// A TIFF's first page, read band by band ([`crate::tiff`]).
+    fn tiff(part: P) -> Result<Source<P>, PrepareError> {
+        let mut rows = TiffRows::open(part)?;
+        let (width, height) = rows.size();
+        Ok(Source {
+            source: (width, height),
+            width,
+            height,
+            alpha: rows.alpha,
+            palette: rows.palette,
+            grey: rows.grey,
+            notes: std::mem::take(&mut rows.notes),
+            rows: Rows::Tiff(Box::new(rows)),
+        })
+    }
+
     /// A JPEG read in passes: the reads of the part a whole read of its rows takes, and its
     /// coefficients' bytes at its scale.
     pub(crate) fn passes(&self) -> Option<(u32, usize)> {
@@ -353,12 +372,13 @@ impl<P: Reopen> Source<P> {
                 to_srgb(srgb.as_deref(), out);
                 Ok(true)
             }
+            Rows::Tiff(rows) => rows.next(out),
         }
     }
 }
 
 /// A row of straight RGBA converted to sRGB through `srgb` where given.
-fn to_srgb(srgb: Option<&ToSrgb>, out: &mut [u8]) {
+pub(crate) fn to_srgb(srgb: Option<&ToSrgb>, out: &mut [u8]) {
     if let Some(srgb) = srgb {
         for pixel in out.as_chunks_mut::<4>().0 {
             let [r, g, b] = srgb.convert([pixel[0], pixel[1], pixel[2]]);
