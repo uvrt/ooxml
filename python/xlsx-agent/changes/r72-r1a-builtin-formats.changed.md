@@ -1,1 +1,2 @@
 - `xlsx_read`, `open_xlsx`, `read_rows` and autofit show built-in number format ids as Excel shows them in the session's locale (measured for en-US, nl-BE and fr-BE): a date in built-in format 14 reads `1/15/24` in en-US, not `01-15-24`; currency (5–8) and accounting (41–44) ids show their symbols; ids 27–36 and 50–81 read as the id Excel saves them as. Other locales keep ECMA-376's table.
+- Dates written for the fr-BE locale use Excel's French (Belgium) short day names, without a dot (`lun`, not `lun.`).

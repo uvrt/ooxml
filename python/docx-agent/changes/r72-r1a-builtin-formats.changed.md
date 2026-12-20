@@ -1,1 +1,2 @@
 - Cells copied from a workbook show built-in number format ids as Excel shows them in the locale (en-US, nl-BE, fr-BE measured): a date in built-in format 14 is `1/15/24` in en-US, not `01-15-24`.
+- Dates written for the fr-BE locale use Excel's French (Belgium) short day names, without a dot (`lun`, not `lun.`).
