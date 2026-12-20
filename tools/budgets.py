@@ -505,7 +505,7 @@ def probe(case: str, path: Path) -> dict[str, float]:
                                                                          {"address": "Data!L3", "formula": "=L2*2"}]})
         m["write_cpu_ms"], m["write_peak_mb"] = step.cpu * 1000, step.peak
     elif case == "book_read":
-        from xlsx_agent.tools import read_cells, read_rows
+        from xlsx_agent.tools import read_cells
         rows = MADE_UP_SIZE["book"] // 10
         cells = rows * 10
         with step:
@@ -513,7 +513,10 @@ def probe(case: str, path: Path) -> dict[str, float]:
             assert len(got["data"]["rows"]) == rows, len(got["data"]["rows"])
             del got
         m["read_cells_us_per_cell"], m["read_cells_peak_kb_per_cell"] = step.cpu / cells * 1e6, step.peak * 1024 / cells
-        step = Step()
+    elif case == "book_rows":
+        from xlsx_agent.tools import read_rows
+        rows = MADE_UP_SIZE["book"] // 10
+        cells = rows * 10
         with step:
             seen = sum(len(page.rows) for page in read_rows(session, doc, f"Data!A1:J{rows}"))
             assert seen == rows, seen
@@ -537,7 +540,7 @@ def probe(case: str, path: Path) -> dict[str, float]:
 
 #: Each case and the input it opens.
 CASES = {"report_open": "report", "report_read1": "report", "report_check": "report",
-         "book_open": "book", "book_describe": "book", "book_write": "book", "book_read": "book",
+         "book_open": "book", "book_describe": "book", "book_write": "book", "book_read": "book", "book_rows": "book",
          "deck_open": "deck", "deck_render": "deck"}
 #: The input sizes the probes divide by (the child reads them from BUDGETS_SIZES).
 MADE_UP_SIZE = dict(MADE_UP)
