@@ -580,6 +580,7 @@ impl Pass {
                 d.set_item("sheets", c.sheets)?;
                 d.set_item("rows", c.rows)?;
                 d.set_item("tables_widened", c.tables_widened)?;
+                d.set_item("formulas_unsaved", c.formulas_unsaved)?;
                 d.set_item("largest_piece", c.largest_piece)?;
                 d.set_item("outstanding_peak", c.outstanding_peak)?;
                 d.set_item("held_peak", c.held_peak)?;

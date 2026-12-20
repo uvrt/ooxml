@@ -269,9 +269,7 @@ lines *and* &lt;b&gt;</t></is></c></row>"#
             let text = CellFormat::new(cell.format.as_deref(), &EN_US)
                 .text(value, false)
                 .unwrap();
-            let mut cell = String::new();
-            cell_markdown(&text, &mut cell);
-            shown.push(cell);
+            shown.push(cell_markdown(&text));
         }
         true
     })
@@ -436,6 +434,127 @@ fn descriptions_come_after_their_markers_in_any_order() {
     }
     let (plain, asked, _) = read_described(stream.described(64, Asks::default(), ahead), true);
     assert_eq!((plain, asked.len()), (whole(&stream).0, 0));
+}
+
+/// Formula cells as a generator (openpyxl, say) writes them: the formula and no saved
+/// value (an empty `v`, or none); `cached` one with a saved value.
+fn unsaved_rows() -> String {
+    [
+        row(1, &["Item", "Total", "Note"]),
+        // plain, with an empty `v`; a saved value beside it
+        r#"<row r="2"><c r="A2" t="inlineStr"><is><t>plain</t></is></c><c r="B2"><f>1+1</f><v></v></c><c r="C2"><f>2*3</f><v>6</v></c></row>"#.to_owned(),
+        // pipes, a backtick and a line break in the text
+        r#"<row r="3"><c r="A3" t="inlineStr"><is><t>pipes</t></is></c><c r="B3"><f>IF(A3="a|b",1,2)</f></c><c r="C3" t="str"><f>"`x"&amp;"y"&#10;&amp;"z"</f></c></row>"#.to_owned(),
+        // an array formula: its first cell holds the text, the others nothing
+        r#"<row r="4"><c r="A4" t="inlineStr"><is><t>array</t></is></c><c r="B4"><f t="array" ref="B4:B5">SUM(A1:A3*2)</f></c></row>"#.to_owned(),
+        r#"<row r="5"><c r="B5"/></row>"#.to_owned(),
+        // a shared group over B6:C7: its other cells hold the first cell's text moved
+        r#"<row r="6"><c r="A6" t="inlineStr"><is><t>shared</t></is></c><c r="B6"><f t="shared" ref="B6:C7" si="0">A6+$A$1</f></c><c r="C6"><f t="shared" si="0"/></c></row>"#.to_owned(),
+        r#"<row r="7"><c r="B7"><f t="shared" si="0"/></c><c r="C7"><f t="shared" si="0"/><v>9</v></c></row>"#.to_owned(),
+    ]
+    .concat()
+}
+
+#[test]
+fn a_formula_with_no_saved_value_shows_its_text() {
+    let sheet = Spec {
+        name: "Calc",
+        dimension: Some("A1:C7".into()),
+        rows: unsaved_rows(),
+        ..Spec::default()
+    };
+    let stream = stream(book(&[sheet], &[]));
+    let (text, pass) = whole(&stream);
+    assert_eq!(
+        text,
+        "Sheet: Calc (A1:C7)\n\n\
+         | Item | Total | Note |\n| --- | --- | --- |\n\
+         | plain | `=1+1` | 6 |\n\
+         | pipes | `=IF(A3=\"a\\|b\",1,2)` | ``=\"`x\"&\"y\" &\"z\"`` |\n\
+         | array | `=SUM(A1:A3*2)` |  |\n\
+         | shared | `=A6+$A$1` | `=B6+$A$1` |\n\
+         |  | `=A7+$A$1` | 9 |\n"
+    );
+    // the array's other cell (B5) holds nothing: its row shows nothing
+    assert_eq!(pass.counters.formulas_unsaved, 7);
+    assert_eq!(pass.counters.rows, 6);
+    for rows in [1, 2, 3] {
+        assert_eq!(windowed(&stream, rows), text, "windows of {rows}");
+    }
+    // the GFM table reads back with the pipe in the span, not as a column
+    let blocks = ooxml_markdown::parse(&text).0;
+    assert!(format!("{blocks:?}").contains(r#"=IF(A3=\"a|b\",1,2)"#), "{blocks:?}");
+}
+
+#[test]
+fn a_row_of_unsaved_formulas_is_a_header_candidate() {
+    let sheet = Spec {
+        name: "Gen",
+        rows: [
+            r#"<row r="1"><c r="A1"><f>"Name"</f></c><c r="B1"><f>UPPER("total")</f></c></row>"#.to_owned(),
+            row(2, &["x", "=1"]),
+        ]
+        .concat(),
+        ..Spec::default()
+    };
+    let (text, pass) = whole(&stream(book(&[sheet], &[])));
+    assert_eq!(
+        text,
+        "Sheet: Gen\n\n| `=\"Name\"` | `=UPPER(\"total\")` |\n| --- | --- |\n| x | 1 |\n"
+    );
+    assert_eq!((pass.counters.formulas_unsaved, pass.counters.rows), (2, 2));
+}
+
+#[test]
+fn saved_formula_values_are_written_as_before() {
+    // a saved formula's value is written as the same value stored without a formula
+    let with = Spec {
+        name: "S",
+        rows: r#"<row r="1"><c r="A1"><f>1+1</f><v>2</v></c><c r="B1" t="str"><f>"a|b"</f><v>a|b</v></c><c r="C1" t="b"><f>TRUE()</f><v>1</v></c></row>"#.to_owned(),
+        ..Spec::default()
+    };
+    let without = Spec {
+        name: "S",
+        rows: r#"<row r="1"><c r="A1"><v>2</v></c><c r="B1" t="inlineStr"><is><t>a|b</t></is></c><c r="C1" t="b"><v>1</v></c></row>"#.to_owned(),
+        ..Spec::default()
+    };
+    let (text, pass) = whole(&stream(book(&[with], &[])));
+    assert_eq!(text, whole(&stream(book(&[without], &[]))).0);
+    assert_eq!(text, "Sheet: S\n\n| 2 | a\\|b | TRUE |\n| --- | --- | --- |\n");
+    assert_eq!(pass.counters.formulas_unsaved, 0);
+}
+
+#[test]
+fn a_withheld_formula_text_is_not_shown() {
+    let sheet = Spec {
+        name: "Calc",
+        rows: [
+            row(1, &["Item", "Total"]),
+            r#"<row r="2"><c r="A2" t="inlineStr"><is><t>out</t></is></c><c r="B2"><f>[1]Madeup!A1*2</f></c></row>"#.to_owned(),
+            r#"<row r="3"><c r="A3" t="inlineStr"><is><t>group</t></is></c><c r="B3"><f t="shared" ref="B3:B4" si="0">[1]Madeup!A3</f></c></row>"#.to_owned(),
+            r#"<row r="4"><c r="B4"><f t="shared" si="0"/></c></row>"#.to_owned(),
+            r#"<row r="5"><c r="A5" t="inlineStr"><is><t>kept</t></is></c><c r="B5"><f>A1</f></c></row>"#.to_owned(),
+        ]
+        .concat(),
+        ..Spec::default()
+    };
+    let opened = stream(book(&[sheet], &[]));
+    let terms = ["Madeup".to_owned()];
+    let redaction =
+        ooxml_sheets::redact::Redaction::new(vec![ooxml_sheets::redact::Rule::new(&terms, "[x]", false).unwrap()]);
+    let workbook = Workbook::from_package_checked(opened.package.package().clone())
+        .unwrap()
+        .with_redaction(Some(Arc::new(redaction)));
+    let redacted = XlsxStream {
+        package: opened.package,
+        workbook: Arc::new(workbook),
+    };
+    let (text, pass) = whole(&redacted);
+    assert_eq!(
+        text,
+        "Sheet: Calc\n\n| Item | Total |\n| --- | --- |\n| out | `=…` |\n| group | `=…` |\n|  | `=…` |\n| kept | `=A1` |\n"
+    );
+    assert_eq!(pass.counters.formulas_unsaved, 4);
 }
 
 #[test]
