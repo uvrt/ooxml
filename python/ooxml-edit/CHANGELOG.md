@@ -4,6 +4,12 @@ Versions are those in `pyproject.toml`; none is published to PyPI yet. Each vers
 reaches `main` is tagged `v<version>` on the commit that brought it, from 0.62.0; the
 earlier ones were never tagged.
 
+## 0.131.5 -- v2026.12.20.3
+
+### Added
+
+- `Converter.counters()`: what the last reading to its end met and held at most, as a new dict of ints (the format's own keys, with `outstanding_peak` and `held_peak`), or `None` before a reading has ended. Round 72.
+
 ## 0.131.4 -- v2026.12.20.2
 
 ### Added

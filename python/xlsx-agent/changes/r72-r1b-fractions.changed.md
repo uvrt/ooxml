@@ -1,1 +1,0 @@
-- `xlsx_read`, `open_xlsx`, `read_rows` and autofit show fraction number formats as Excel does (measured): `# ??/??` picks Excel's fraction, `26/43` for 0.6045, not the nearest one (`55/91`); `?/10` and `?/100` show tenths and hundredths (`5/10`, not `1/2`).

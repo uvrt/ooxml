@@ -5,6 +5,16 @@ docx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail of every phase.
 
+## 0.4.5 -- v2026.12.20.3
+
+### Added
+
+- `open_docx`'s converter has a public `counters()`: what the last reading to its end met and held at most, as a dict, `None` before one (docs/convert.md lists the keys). Round 72.
+
+### Changed
+
+- Cells copied from a workbook show fraction number formats as Excel does (measured): `# ??/??` shows `26/43` for 0.6045, not `55/91`, and `?/10` shows tenths (`5/10`, not `1/2`).
+
 ## 0.4.4 -- v2026.12.20.2
 
 ### Added

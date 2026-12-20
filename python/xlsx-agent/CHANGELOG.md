@@ -5,6 +5,20 @@ reaches `main` is tagged `v<version>`, from 0.1.1, the first tagged. [`ROADMAP.m
 has the detail of every milestone. Why each dependency is needed at its version:
 [Dependencies](#dependencies), at the end.
 
+## 0.2.11 -- v2026.12.20.3
+
+### Added
+
+- `open_xlsx`'s converter has a public `counters()`: what the last reading to its end met and held at most, as a dict, `None` before one (docs/convert.md lists the keys). Round 72.
+
+### Changed
+
+- `xlsx_read`, `open_xlsx`, `read_rows` and autofit show fraction number formats as Excel does (measured): `# ??/??` picks Excel's fraction, `26/43` for 0.6045, not the nearest one (`55/91`); `?/10` and `?/100` show tenths and hundredths (`5/10`, not `1/2`).
+
+### Fixed
+
+- `xlsx_format`'s `number_format` writes a code as a built-in id only where every locale reads that id as the code (ids 0–4, 9–13, 18, 19, 45, 46, 48 and 49); any other code is the workbook's own, so it reads back as given. Before, `#,##0.00;(#,##0.00)` was written as id 39, which Excel and the reader show as `#,##0.00_);(#,##0.00)` (likewise 37, 38, 40). Round 72.
+
 ## 0.2.10 -- v2026.12.20.2
 
 ### Added
