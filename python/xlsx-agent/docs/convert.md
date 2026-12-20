@@ -21,7 +21,7 @@ ooxml-edit's `ooxml_edit.convert.Converter`), in shape and in meaning:
 
 - the same sources;
 - the same `markdown()`, `write_markdown()`, `open_part()` and `part_names()`;
-- the same descriptions (`picture_text`, `ahead`, `max_held_bytes`);
+- the same descriptions (`picture_text`, `ahead`, `max_held_bytes`, `before_chars`);
 - the same `prepare()`;
 - the same limits and refusals.
 

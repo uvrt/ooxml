@@ -662,3 +662,74 @@ def test_threads_with_blocking_describers_fed_from_another_thread():
     for k in range(8):
         for ordinal in (1, 2, 3):
             assert f"\n\nthread {k} picture {ordinal}\n" in results[k]
+
+
+def context_requests(open_, source, before_chars: int, slow_last: bool, **kinds):
+    """The requests a two-argument describer is given (by kind and ordinal), and the text:
+    answered at once, or by futures finishing last first (``slow_last``)."""
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    seen = {}
+
+    def answer(ordinal: int, request, kind: str):
+        seen[(kind, ordinal)] = request
+        text = f"About {kind} {ordinal}."
+        if not slow_last:
+            return text
+        return pool.submit(lambda: (time.sleep(0.02 * (5 - min(ordinal, 4))), text)[1])
+
+    with ThreadPoolExecutor(4) as pool, open_(source) as doc:
+        describers = {f"{k}_text": (lambda n, r, k=k: answer(n, r, k)) for k in kinds}
+        text = "".join(doc.markdown(5, before_chars=before_chars, **describers))
+    return seen, text
+
+
+def check_context(open_, source, kinds, before_chars=30):
+    """Each request's text before, offset and record are the plain reading's, whatever
+    order the answers come in; the described text is a one-argument describer's."""
+    import dataclasses
+
+    with open_(source) as doc:
+        plain = "".join(doc.markdown())
+        records = {"picture": doc.pictures(hash=False)}
+        if "embedded" in kinds:
+            records["embedded"] = doc.embedded(hash=False)
+        one = "".join(doc.markdown(5, **{f"{k}_text": (lambda n, k=k: f"About {k} {n}.") for k in kinds}))
+    seen, text = context_requests(open_, source, before_chars, False, **{k: True for k in kinds})
+    late, late_text = context_requests(open_, source, before_chars, True, **{k: True for k in kinds})
+    assert text == late_text == one
+    shown = {(k, r.ordinal) for k, rs in records.items() for r in rs if r.offset is not None}
+    assert set(seen) == set(late) == shown
+    for (kind, ordinal), request in seen.items():
+        met = records[kind][ordinal - 1]
+        assert (request.kind, request.ordinal, request.waiting) == (kind, ordinal, False)
+        assert request.plain_offset == met.offset
+        assert request.before == plain[max(0, met.offset - before_chars):met.offset]
+        assert type(request.record) is type(met)
+        assert request.record == dataclasses.replace(met, offset=None)
+        other = late[(kind, ordinal)]
+        assert (other.before, other.plain_offset, other.record) == (request.before, request.plain_offset,
+                                                                   request.record)
+    return seen
+
+
+def test_a_two_argument_describer_gets_the_text_before_and_the_record_with_its_caption():
+    seen = check_context(open_docx, CAPTIONED, ("picture", "embedded"))
+    first = seen[("picture", 1)]
+    assert first.record.caption == "Figure 1: The three stages"
+    assert first.before.endswith("# Results\n\n") and first.record.pixels == (120, 80)
+    assert seen[("embedded", 1)].record.prog_id == "Excel.Sheet.12"
+    # a mapping is asked as before
+    with open_docx(CAPTIONED) as doc:
+        assert "".join(doc.markdown(picture_text={1: "x"}, before_chars=10)) == "".join(
+            doc.markdown(picture_text={1: "x"}))
+
+
+@pytest.mark.parametrize("bad", [65537, -1, True, 2.0, "9"])
+def test_before_chars_is_refused_past_its_limit(bad):
+    with open_docx(CAPTIONED) as doc:
+        with pytest.raises(ValueError, match="before_chars must be None or an int from 0 to 65,536"):
+            doc.markdown(picture_text=lambda n, r: None, before_chars=bad)
+    with open_docx(CAPTIONED) as doc:
+        assert "".join(doc.markdown(picture_text=lambda n, r: None, before_chars=65536)) == "".join(doc.markdown())

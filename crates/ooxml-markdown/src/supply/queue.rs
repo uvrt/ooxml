@@ -3,13 +3,21 @@
 //! not yet answered, in document order; the requests asked, at most [`Ahead::requests`]
 //! outstanding; the answers taken in any order; a piece released, its descriptions framed in
 //! ([`super::framed`]) and the reading's markers after them moved on, once all of its own
-//! and those before it are answered; the text cut into chunks of a given size.
+//! and those before it are answered; the text cut into chunks of a given size. Asked for
+//! ([`Supplied::with_before`]), each request carries the text before its marker
+//! ([`Before`]): the reading's own Markdown, without descriptions, so the same whatever
+//! order answers come in; and it is asked only once the reading says its record is settled
+//! ([`Pieces::settled`]: a Word picture's caption is read with the block after it).
+//!
+//! Memory, with the text before asked for: a tail of that many characters, and one such
+//! text in each request outstanding.
 //!
 //! Must not: call the caller (requests are values the reading yields), know a format, or
-//! hold more than [`Ahead::held_bytes`] but for the piece that passes it.
+//! hold more than [`Ahead::held_bytes`] but for the piece that passes it (and, while the
+//! oldest request's record is not settled, the pieces read until it is).
 
 use super::{framed, Frame};
-use ooxml_base::supply::{Ahead, Described, Piece, Request, SupplyError};
+use ooxml_base::supply::{Ahead, Before, Described, Piece, Request, SupplyError};
 use std::collections::VecDeque;
 
 /// A description a piece asks for: what it describes, and where it goes in the piece.
@@ -21,6 +29,8 @@ pub struct Slot {
     pub ordinal: usize,
     /// The byte of the piece it is written at.
     pub at: usize,
+    /// The byte of the piece its marker starts at (at most `at`).
+    pub marker: usize,
     /// How it is framed there.
     pub frame: Frame,
 }
@@ -52,6 +62,13 @@ pub trait Pieces {
     /// `chars` characters were written at character `at`: the markers from there on are that
     /// much further on.
     fn inserted(&mut self, at: usize, chars: usize);
+    /// Whether the record of `kind` `ordinal` is as the reading leaves it, so a request
+    /// carrying it may be asked ([`Supplied::with_before`]); every record is at the end. By
+    /// default, the moment its marker is written.
+    fn settled(&self, kind: Described, ordinal: usize) -> bool {
+        let _ = (kind, ordinal);
+        true
+    }
 }
 
 /// Where a slot's answer stands.
@@ -73,7 +90,87 @@ struct Held {
     start: usize,
     /// The characters released descriptions had added, when it was held.
     released: usize,
+    /// The character its text starts at in the Markdown without descriptions (counted where
+    /// the text before markers is asked for).
+    plain_start: usize,
     slots: Vec<(Slot, Answer)>,
+}
+
+/// Where the text before each marker is asked for: the reading's own Markdown, without
+/// descriptions.
+#[derive(Debug)]
+struct Context {
+    /// The characters asked for before each marker.
+    chars: usize,
+    /// The last `chars` characters (at most) of the Markdown before the first piece held.
+    tail: String,
+    /// The characters in `tail`.
+    tail_chars: usize,
+    /// The characters of the Markdown taken so far.
+    plain: usize,
+}
+
+impl Context {
+    /// `text` comes after the tail.
+    fn keep(&mut self, text: &str) {
+        let (last, count) = last_chars(text, self.chars);
+        self.tail.push_str(last);
+        self.tail_chars += count;
+        if self.tail_chars > self.chars {
+            let excess = self.tail_chars - self.chars;
+            let cut = self
+                .tail
+                .char_indices()
+                .nth(excess)
+                .map_or(self.tail.len(), |(at, _)| at);
+            self.tail.drain(..cut);
+            self.tail_chars = self.chars;
+        }
+    }
+
+    /// What comes before the marker at byte `marker` of `held`'s piece `at`.
+    fn before(&self, held: &VecDeque<Held>, at: usize, marker: usize) -> Before {
+        let Some(piece) = held.get(at) else {
+            return Before {
+                text: String::new(),
+                plain_offset: self.plain,
+            };
+        };
+        let head = piece.text.get(..marker).unwrap_or(&piece.text);
+        let (_, head_chars) = last_chars(head, usize::MAX);
+        let earlier = held.iter().take(at).rev().map(|h| h.text.as_str());
+        let mut parts = Vec::new();
+        let mut need = self.chars;
+        for text in std::iter::once(head)
+            .chain(earlier)
+            .chain(std::iter::once(self.tail.as_str()))
+        {
+            if need == 0 {
+                break;
+            }
+            let (last, count) = last_chars(text, need);
+            need -= count;
+            parts.push(last);
+        }
+        Before {
+            text: parts.iter().rev().copied().collect(),
+            plain_offset: piece.plain_start + head_chars,
+        }
+    }
+}
+
+/// The last `n` characters of `text` (all of it where it has fewer), and how many they are.
+fn last_chars(text: &str, n: usize) -> (&str, usize) {
+    let mut count = 0;
+    let mut start = text.len();
+    for (at, _) in text.char_indices().rev() {
+        if count == n {
+            break;
+        }
+        start = at;
+        count += 1;
+    }
+    (text.get(start..).unwrap_or_default(), count)
 }
 
 /// The pieces held and the requests in flight.
@@ -88,6 +185,8 @@ struct Queue {
     released: usize,
     outstanding_peak: usize,
     held_peak: usize,
+    /// Where the text before each marker is asked for.
+    context: Option<Context>,
 }
 
 impl Queue {
@@ -104,13 +203,21 @@ impl Queue {
             released: 0,
             outstanding_peak: 0,
             held_peak: 0,
+            context: None,
         }
     }
 
     /// `text`, the piece written last (ending at character `end`), with the descriptions it
     /// asks for: given back where nothing is held and it asks for none, else held.
     fn take(&mut self, text: String, slots: Vec<Slot>, end: usize) -> Option<String> {
+        let plain_start = self.context.as_ref().map_or(0, |c| c.plain);
+        if let Some(context) = self.context.as_mut() {
+            context.plain += text.chars().count();
+        }
         if slots.is_empty() && self.held.is_empty() {
+            if let Some(context) = self.context.as_mut() {
+                context.keep(&text);
+            }
             return Some(text);
         }
         self.unasked += slots.len();
@@ -119,6 +226,7 @@ impl Queue {
         self.held.push_back(Held {
             start: end - text.chars().count(),
             released: self.released,
+            plain_start,
             text,
             slots: slots.into_iter().map(|s| (s, Answer::Unasked)).collect(),
         });
@@ -126,28 +234,41 @@ impl Queue {
     }
 
     /// The next request to yield, in document order, while fewer than the bound are
-    /// outstanding.
-    fn ask(&mut self) -> Option<Request> {
+    /// outstanding; where the text before markers is asked for, with it, once `reading`
+    /// says the record is settled (or it has `ended`).
+    fn ask(&mut self, reading: &impl Pieces, ended: bool) -> Option<(Request, Option<Before>)> {
         if self.unasked == 0 || self.outstanding >= self.ahead.requests {
             return None;
         }
-        let (slot, answer) = self
-            .held
-            .iter_mut()
-            .flat_map(|h| h.slots.iter_mut())
-            .find(|(_, a)| matches!(a, Answer::Unasked))?;
+        let (at, k) = self.held.iter().enumerate().find_map(|(at, h)| {
+            let k = h.slots.iter().position(|(_, a)| matches!(a, Answer::Unasked))?;
+            Some((at, k))
+        })?;
+        let (slot, _) = self.held.get(at)?.slots.get(k)?;
+        let before = match &self.context {
+            Some(_) if !ended && !reading.settled(slot.kind, slot.ordinal) => return None,
+            Some(context) => Some(context.before(&self.held, at, slot.marker)),
+            None => None,
+        };
+        let (slot, answer) = self.held.get_mut(at)?.slots.get_mut(k)?;
         *answer = Answer::Asked;
         self.unasked -= 1;
         self.outstanding += 1;
         self.outstanding_peak = self.outstanding_peak.max(self.outstanding);
-        Some(slot.request())
+        Some((slot.request(), before))
     }
 
     /// Whether the reading must wait for an answer before it reads on: something is held,
-    /// and the reading has `ended`, the held Markdown has reached its bound, or the requests
-    /// outstanding have.
+    /// its oldest description unanswered is asked for (else, one whose record is not yet
+    /// settled, it reads on), and the reading has `ended`, the held Markdown has reached its
+    /// bound, or the requests outstanding have.
     fn must_wait(&self, ended: bool) -> bool {
-        !self.held.is_empty()
+        let oldest = self
+            .held
+            .iter()
+            .flat_map(|h| h.slots.iter())
+            .find(|(_, a)| !matches!(a, Answer::Given(_)));
+        matches!(oldest, Some((_, Answer::Asked)))
             && (ended
                 || self.held_bytes >= self.ahead.held_bytes
                 || (self.unasked > 0 && self.outstanding >= self.ahead.requests))
@@ -195,6 +316,9 @@ impl Queue {
             self.held_bytes -= held.text.len();
             let start = held.start + (self.released - held.released);
             let mut text = held.text;
+            if let Some(context) = self.context.as_mut() {
+                context.keep(&text);
+            }
             let mut order: Vec<usize> = (0..held.slots.len()).collect();
             order.sort_by_key(|&k| held.slots.get(k).map_or(0, |(s, _)| s.at));
             // the last insertion first: the bytes before each stay where they were
@@ -250,6 +374,23 @@ impl<R: Pieces> Supplied<R> {
         }
     }
 
+    /// As it is, each request carrying the last `chars` characters (at most) of the
+    /// reading's own Markdown before its marker, and where the marker starts in it
+    /// ([`Before`]): the Markdown written without descriptions, so the same whatever order
+    /// answers come in. A request is asked once the reading says its record is settled
+    /// ([`Pieces::settled`]). Memory: a tail of `chars` characters, and one such text per
+    /// request outstanding.
+    #[must_use]
+    pub fn with_before(mut self, chars: usize) -> Supplied<R> {
+        self.queue.context = Some(Context {
+            chars,
+            tail: String::new(),
+            tail_chars: 0,
+            plain: 0,
+        });
+        self
+    }
+
     /// The reading.
     pub fn reading(&self) -> &R {
         &self.reading
@@ -271,8 +412,8 @@ impl<R: Pieces> Supplied<R> {
             return None;
         }
         loop {
-            if let Some(request) = self.queue.ask() {
-                return Some(Ok(Piece::Request(request)));
+            if let Some((request, before)) = self.queue.ask(&self.reading, self.ended) {
+                return Some(Ok(Piece::Request(request, before)));
             }
             self.chars += self.queue.release(&mut self.reading, &mut self.buffer);
             if self.chars >= self.chunk_chars {
@@ -333,5 +474,185 @@ impl<R: Pieces> Supplied<R> {
         let rest = self.buffer.split_off(cut);
         self.chars = self.chars.saturating_sub(self.chunk_chars);
         std::mem::replace(&mut self.buffer, rest)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::supply::Lines;
+    use std::cell::Cell;
+
+    /// Made-up pieces, each with the markers it shows (`![p]` at each `@`); a record
+    /// settled only once `late` more pieces are read after its own.
+    struct Fake {
+        pieces: Vec<&'static str>,
+        next: usize,
+        written: usize,
+        slots: Vec<Slot>,
+        ordinal: usize,
+        /// Per ordinal: the piece it was met in.
+        met: Vec<usize>,
+        late: usize,
+        asked_early: Cell<bool>,
+    }
+
+    impl Fake {
+        fn new(pieces: Vec<&'static str>, late: usize) -> Fake {
+            Fake {
+                pieces,
+                next: 0,
+                written: 0,
+                slots: Vec::new(),
+                ordinal: 0,
+                met: Vec::new(),
+                late,
+                asked_early: Cell::new(false),
+            }
+        }
+    }
+
+    impl Pieces for Fake {
+        type Error = ();
+
+        fn next_text(&mut self) -> Result<Option<String>, ()> {
+            let Some(piece) = self.pieces.get(self.next) else {
+                return Ok(None);
+            };
+            let text = piece.replace('@', "![p]");
+            for (marker, _) in text.match_indices("![p]") {
+                self.ordinal += 1;
+                self.met.push(self.next);
+                self.slots.push(Slot {
+                    kind: Described::Picture,
+                    ordinal: self.ordinal,
+                    at: text.len(),
+                    marker,
+                    frame: Frame::Block(Lines::Top),
+                });
+            }
+            self.next += 1;
+            self.written += text.chars().count();
+            Ok(Some(text))
+        }
+
+        fn take_slots(&mut self) -> Vec<Slot> {
+            std::mem::take(&mut self.slots)
+        }
+
+        fn written(&self) -> usize {
+            self.written
+        }
+
+        fn inserted(&mut self, _at: usize, chars: usize) {
+            self.written += chars;
+        }
+
+        fn settled(&self, _kind: Described, ordinal: usize) -> bool {
+            let settled = self.met.get(ordinal - 1).is_some_and(|m| self.next > m + self.late);
+            settled
+        }
+    }
+
+    const PIECES: [&str; 6] = [
+        "# Fünf\n\n",
+        "Before @ the first.\n",
+        "",
+        "Two: @ and @\n",
+        "A long plain line with nothing in it at all.\n",
+        "Last @\n",
+    ];
+
+    /// The text and the requests (with what comes before each), answered last first (or
+    /// in order), at most `ahead` outstanding.
+    fn read(
+        late: usize,
+        before: Option<usize>,
+        ahead: usize,
+        last_first: bool,
+    ) -> (String, Vec<(usize, Option<Before>)>) {
+        let fake = Fake::new(PIECES.to_vec(), late);
+        let bounds = Ahead {
+            requests: ahead,
+            held_bytes: 1 << 20,
+        };
+        let mut supplied = Supplied::new(fake, 7, bounds);
+        if let Some(chars) = before {
+            supplied = supplied.with_before(chars);
+        }
+        let (mut text, mut asked, mut open) = (String::new(), Vec::new(), Vec::new());
+        while let Some(piece) = supplied.next_piece() {
+            match piece.unwrap_or_else(|()| unreachable!()) {
+                Piece::Text(t) => text.push_str(&t),
+                Piece::Request(r, b) => {
+                    let reading = supplied.reading();
+                    if before.is_some() && !reading.settled(r.kind, r.ordinal) && reading.next < reading.pieces.len() {
+                        reading.asked_early.set(true);
+                    }
+                    asked.push((r.ordinal, b));
+                    open.push(r);
+                    if !last_first {
+                        let r = open.remove(0);
+                        assert_eq!(
+                            supplied.supply(r.kind, r.ordinal, Some(&format!("D{}", r.ordinal))),
+                            Ok(())
+                        );
+                    }
+                }
+                Piece::Wait(_) => {
+                    while let Some(r) = open.pop() {
+                        assert_eq!(
+                            supplied.supply(r.kind, r.ordinal, Some(&format!("D{}", r.ordinal))),
+                            Ok(())
+                        );
+                    }
+                }
+            }
+        }
+        assert!(!supplied.reading().asked_early.get());
+        (text, asked)
+    }
+
+    #[test]
+    fn the_text_before_each_marker_is_the_plain_texts_whatever_the_answers_order() {
+        let plain: String = PIECES.concat().replace('@', "![p]");
+        let (described, asked) = read(0, Some(12), 64, true);
+        let (in_order, again) = read(0, Some(12), 1, false);
+        assert_eq!((described.clone(), asked.clone()), (in_order, again));
+        assert!(described.contains("![p] the first.\n\nD1\n"), "{described}");
+        let chars: Vec<char> = plain.chars().collect();
+        let markers: Vec<usize> = (0..chars.len())
+            .filter(|&k| chars[k..].starts_with(&['!', '[']))
+            .collect();
+        assert_eq!(asked.len(), 4);
+        for ((ordinal, before), at) in asked.iter().zip(&markers) {
+            let before = before.as_ref().unwrap();
+            assert_eq!(before.plain_offset, *at, "{ordinal}");
+            let expected: String = chars[at.saturating_sub(12)..*at].iter().collect();
+            assert_eq!(before.text, expected, "{ordinal}");
+        }
+        // more than all the text before: all of it; none asked: none carried
+        let (_, whole) = read(0, Some(1000), 3, true);
+        assert_eq!(
+            whole[3].1.as_ref().unwrap().text,
+            chars[..markers[3]].iter().collect::<String>()
+        );
+        let (_, zero) = read(0, Some(0), 3, true);
+        assert!(zero.iter().all(|(_, b)| b.as_ref().unwrap().text.is_empty()));
+        let (text, none) = read(0, None, 64, true);
+        assert_eq!(text, described);
+        assert!(none.iter().all(|(_, b)| b.is_none()));
+    }
+
+    #[test]
+    fn a_request_waits_until_its_record_is_settled() {
+        // each record settled two pieces after its own (the empty one too): the same
+        // requests and text, none asked before, at most `ahead` outstanding
+        let (text, asked) = read(2, Some(12), 64, true);
+        assert_eq!((text, asked), read(0, Some(12), 64, true));
+        let (text, asked) = read(2, Some(12), 1, false);
+        assert_eq!((text, asked), read(0, Some(12), 1, false));
+        // without the text before, the reading never asks whether it is settled
+        assert_eq!(read(9, None, 2, true), read(0, None, 2, true));
     }
 }

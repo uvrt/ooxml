@@ -24,8 +24,8 @@ from typing import IO, TYPE_CHECKING, Any, ClassVar, Union
 if TYPE_CHECKING:
     from .streams import Prepared
 
-__all__ = ["Converter", "Describer", "Embedded", "LIMIT_SETTINGS", "Media", "PartReader", "Picture",
-           "limits_of", "part_of"]
+__all__ = ["Converter", "Describer", "Embedded", "LIMIT_SETTINGS", "MAX_BEFORE_CHARS", "Media", "PartReader",
+           "Picture", "limits_of", "part_of"]
 
 
 @dataclass(frozen=True)
@@ -137,8 +137,12 @@ LIMIT_SETTINGS = (
 )
 
 #: A description's source: a mapping of ordinals to text (or None), or a callable given the
-#: ordinal, returning text, None, or a future of either (anything with ``result()``).
-Describer = Union[Mapping[int, Union[str, None]], Callable[[int], Any]]
+#: ordinal (with ``before_chars``, the ordinal and the request), returning text, None, or a
+#: future of either (anything with ``result()``).
+Describer = Union[Mapping[int, Union[str, None]], Callable[..., Any]]
+
+#: The most characters of Markdown before a marker a request carries (``before_chars``).
+MAX_BEFORE_CHARS = 65536
 
 
 def limits_of(limits: Mapping[str, int] | None) -> dict[str, int] | None:
@@ -215,7 +219,7 @@ class Converter:
 
     def markdown(self, chunk_chars: int = 65536, *, picture_text: Describer | None = None,
                  embedded_text: Describer | None = None, ahead: int = 64,
-                 max_held_bytes: int = 8 << 20) -> Iterator[str]:
+                 max_held_bytes: int = 8 << 20, before_chars: int | None = None) -> Iterator[str]:
         """The Markdown, in chunks of at most ``chunk_chars`` characters, read as they are
         asked for.  Joined, they are the same text whatever ``chunk_chars`` is.
 
@@ -230,9 +234,24 @@ class Converter:
         (indented in a list item, quoted in a quote), or inline after it in a table cell (its
         lines joined by ``<br>``, escaped).  Without either, the text is as without them.
         An exception from the callable or a future ends the reading; the chunks given stay
-        valid, and futures still outstanding are left as they are (not cancelled)."""
+        valid, and futures still outstanding are left as they are (not cancelled).
+
+        ``before_chars`` (0 to :data:`MAX_BEFORE_CHARS`): a callable is called with the
+        ordinal and the request (``ooxml_edit.streams.DescriptionRequest``), which also
+        carries ``record`` (the :class:`Picture` or :class:`Embedded` as read so far, of this
+        converter's types; its ``offset`` ``None``, its part described but not hashed),
+        ``before`` (the last ``before_chars`` characters of the Markdown before the marker)
+        and ``plain_offset`` (where the marker starts in that Markdown).  That Markdown is
+        the reading's own, written without descriptions, so both are the same whatever order
+        the answers come in.  A Word picture's request comes once the paragraph after its own
+        is read, so its record has its caption.  Memory: that many characters of text, and
+        one such text per request outstanding."""
         if not isinstance(chunk_chars, int) or isinstance(chunk_chars, bool) or chunk_chars < 1:
             raise ValueError(f"chunk_chars must be an int of at least 1, not {chunk_chars!r}")
+        if before_chars is not None and (not isinstance(before_chars, int) or isinstance(before_chars, bool)
+                                         or not 0 <= before_chars <= MAX_BEFORE_CHARS):
+            raise ValueError(f"before_chars must be None or an int from 0 to {MAX_BEFORE_CHARS:,} (the most "
+                             f"characters a request carries), not {before_chars!r}")
         if picture_text is None and embedded_text is None:
             return self._open().markdown(chunk_chars)
         for name, given in (("picture_text", picture_text), ("embedded_text", embedded_text)):
@@ -244,20 +263,20 @@ class Converter:
                 raise ValueError(f"{name} must be an int of at least {1 if name == 'ahead' else 0}, "
                                  f"not {value!r}")
         chunks = self._open().markdown(chunk_chars, picture_text is not None, embedded_text is not None,
-                                       ahead, max_held_bytes)
-        return _described(chunks, picture_text, embedded_text)
+                                       ahead, max_held_bytes, before_chars)
+        return _described(chunks, picture_text, embedded_text, self._typed)
 
     def write_markdown(self, sink: IO[Any], chunk_chars: int = 65536, *,
                        picture_text: Describer | None = None, embedded_text: Describer | None = None,
-                       ahead: int = 64, max_held_bytes: int = 8 << 20) -> int:
+                       ahead: int = 64, max_held_bytes: int = 8 << 20, before_chars: int | None = None) -> int:
         """The Markdown written to ``sink`` a chunk at a time: text to a text sink, UTF-8 to a
         binary one (``io.RawIOBase``, ``io.BufferedIOBase``).  Returns the characters
-        written.  ``picture_text``, ``embedded_text``, ``ahead`` and ``max_held_bytes`` as
-        :meth:`markdown`'s."""
+        written.  ``picture_text``, ``embedded_text``, ``ahead``, ``max_held_bytes`` and
+        ``before_chars`` as :meth:`markdown`'s."""
         binary = isinstance(sink, (io.RawIOBase, io.BufferedIOBase))
         written = 0
         for chunk in self.markdown(chunk_chars, picture_text=picture_text, embedded_text=embedded_text,
-                                   ahead=ahead, max_held_bytes=max_held_bytes):
+                                   ahead=ahead, max_held_bytes=max_held_bytes, before_chars=before_chars):
             sink.write(chunk.encode("utf-8") if binary else chunk)
             written += len(chunk)
         return written
@@ -332,11 +351,19 @@ class Converter:
         """Let the package go (an open :class:`PartReader` keeps its part readable)."""
         self._stream = None
 
+    def _typed(self, request: Any) -> Any:
+        """``request`` with its record (a dict) as this converter's record type."""
+        if request.record is None:
+            return request
+        made = self.picture_type if request.kind == "picture" else self.embedded_type
+        return request.with_record(made(**_tuples(request.record)))
 
-def _described(chunks: Any, picture_text: Describer | None,
-               embedded_text: Describer | None) -> Iterator[str]:
+
+def _described(chunks: Any, picture_text: Describer | None, embedded_text: Describer | None,
+               typed: Callable[[Any], Any]) -> Iterator[str]:
     """The chunks' text, each request answered: at once where the answer is text or None, else
-    (a future) when it is done or when the reading waits on it."""
+    (a future) when it is done or when the reading waits on it.  A request carrying the text
+    before its marker is given to a callable with its ordinal, its record ``typed``."""
     outstanding: dict[tuple[str, int], Any] = {}
     for item in chunks:
         if isinstance(item, str):
@@ -345,7 +372,12 @@ def _described(chunks: Any, picture_text: Describer | None,
             chunks.supply(item.kind, item.ordinal, outstanding.pop((item.kind, item.ordinal)).result())
         else:
             given = picture_text if item.kind == "picture" else embedded_text
-            answer = given(item.ordinal) if callable(given) else given.get(item.ordinal)  # type: ignore[union-attr]
+            if not callable(given):
+                answer = given.get(item.ordinal)  # type: ignore[union-attr]
+            elif item.before is None:
+                answer = given(item.ordinal)
+            else:
+                answer = given(item.ordinal, typed(item))
             if answer is not None and not isinstance(answer, str) and callable(getattr(answer, "result", None)):
                 outstanding[(item.kind, item.ordinal)] = answer
             else:

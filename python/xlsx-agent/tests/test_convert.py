@@ -499,3 +499,58 @@ def test_books_of_1_and_5_million_cells_are_read_in_flat_memory(tmp_path):
         assert above <= 64 * mib + strings
         path.unlink()
     assert peaks[5_000_000] - peaks[1_000_000] <= 8 * mib
+
+
+def context_requests(open_, source, before_chars: int, slow_last: bool, **kinds):
+    """The requests a two-argument describer is given (by kind and ordinal), and the text:
+    answered at once, or by futures finishing last first (``slow_last``)."""
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    seen = {}
+
+    def answer(ordinal: int, request, kind: str):
+        seen[(kind, ordinal)] = request
+        text = f"About {kind} {ordinal}."
+        if not slow_last:
+            return text
+        return pool.submit(lambda: (time.sleep(0.02 * (5 - min(ordinal, 4))), text)[1])
+
+    with ThreadPoolExecutor(4) as pool, open_(source) as doc:
+        describers = {f"{k}_text": (lambda n, r, k=k: answer(n, r, k)) for k in kinds}
+        text = "".join(doc.markdown(5, before_chars=before_chars, **describers))
+    return seen, text
+
+
+def check_context(open_, source, kinds, before_chars=30):
+    """Each request's text before, offset and record are the plain reading's, whatever
+    order the answers come in; the described text is a one-argument describer's."""
+    import dataclasses
+
+    with open_(source) as doc:
+        plain = "".join(doc.markdown())
+        records = {"picture": doc.pictures(hash=False)}
+        if "embedded" in kinds:
+            records["embedded"] = doc.embedded(hash=False)
+        one = "".join(doc.markdown(5, **{f"{k}_text": (lambda n, k=k: f"About {k} {n}.") for k in kinds}))
+    seen, text = context_requests(open_, source, before_chars, False, **{k: True for k in kinds})
+    late, late_text = context_requests(open_, source, before_chars, True, **{k: True for k in kinds})
+    assert text == late_text == one
+    shown = {(k, r.ordinal) for k, rs in records.items() for r in rs if r.offset is not None}
+    assert set(seen) == set(late) == shown
+    for (kind, ordinal), request in seen.items():
+        met = records[kind][ordinal - 1]
+        assert (request.kind, request.ordinal, request.waiting) == (kind, ordinal, False)
+        assert request.plain_offset == met.offset
+        assert request.before == plain[max(0, met.offset - before_chars):met.offset]
+        assert type(request.record) is type(met)
+        assert request.record == dataclasses.replace(met, offset=None)
+        other = late[(kind, ordinal)]
+        assert (other.before, other.plain_offset, other.record) == (request.before, request.plain_offset,
+                                                                   request.record)
+    return seen
+
+
+def test_a_two_argument_describer_gets_the_text_before_and_the_record():
+    seen = check_context(open_xlsx, BOOK, ("picture",))
+    assert all(r.record.offset is None and r.record.sha256 is None for r in seen.values())

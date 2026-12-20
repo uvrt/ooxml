@@ -444,6 +444,7 @@ impl Slides {
                     kind,
                     ordinal,
                     at: end,
+                    marker: byte,
                     frame: Frame::Block(Lines::Top),
                 });
             }
@@ -510,6 +511,30 @@ impl std::fmt::Debug for Chunks {
 }
 
 impl Chunks {
+    /// As it is, each request carrying the last `chars` characters (at most) of the
+    /// Markdown before its marker, written without descriptions, and where the marker starts
+    /// in it (`ooxml_markdown::supply::Supplied::with_before`).
+    #[must_use]
+    pub fn with_before(self, chars: usize) -> Chunks {
+        Chunks(self.0.with_before(chars))
+    }
+
+    /// Picture `ordinal`'s record (its offset `None`).
+    #[must_use]
+    pub fn picture(&self, ordinal: usize) -> Option<Picture> {
+        let mut picture = self.0.reading().pictures.get(ordinal.checked_sub(1)?)?.clone();
+        picture.offset = None;
+        Some(picture)
+    }
+
+    /// Embedded object `ordinal`'s record (its offset `None`).
+    #[must_use]
+    pub fn embedded(&self, ordinal: usize) -> Option<Embedded> {
+        let mut object = self.0.reading().embedded.get(ordinal.checked_sub(1)?)?.clone();
+        object.offset = None;
+        Some(object)
+    }
+
     /// What the reading met so far (all of it once the chunks have ended).
     #[must_use]
     pub fn pass(&self) -> Pass {
