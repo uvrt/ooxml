@@ -25,7 +25,8 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS) as toolbox:
   `save_document`, `undo`, `describe`, `find_text`, `replace_text`, `render`, `check`,
   charts, properties, `close_document`, `read_blob`, `batch`) and 27 Word tools:
   `word_read` (Markdown with ids,
-  paged), `word_set_text`, `word_insert_text`, `word_delete`, `word_insert_markdown`,
+  paged: only the page asked for is read, and the last page's `total` is the Markdown's
+  length in characters), `word_set_text`, `word_insert_text`, `word_delete`, `word_insert_markdown`,
   `word_format` (every run and paragraph property, in points; or the look of a given paragraph, `like`: its style, list level, indents and keeps), tracking mode, tracked
   changes (list, accept, reject), comments, moving and copying sections, sections, headers
   and footers, fields and the TOC, notes, links, lists, styles (a table style's formatting per Table Design region, `regions`), tables (a new one is Markdown,

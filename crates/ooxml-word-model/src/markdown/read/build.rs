@@ -103,7 +103,7 @@ pub(crate) fn has_story_content(root: &ooxml_xml::Element) -> bool {
     false
 }
 
-fn referenced(records: &[Record]) -> Vec<String> {
+pub(crate) fn referenced(records: &[Record]) -> Vec<String> {
     let mut out = Vec::new();
     for record in records {
         match record {
@@ -119,7 +119,7 @@ fn referenced(records: &[Record]) -> Vec<String> {
     out
 }
 
-fn note_definitions(reader: &mut Reader<'_>, labels: Vec<String>) -> Vec<Block> {
+pub(crate) fn note_definitions(reader: &mut Reader<'_>, labels: Vec<String>) -> Vec<Block> {
     let notes = note_elements(reader.docx());
     let mut out = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -165,6 +165,19 @@ fn drop_note_mark(record: &mut ParagraphRecord) {
 
 /// The model blocks for one container's records.
 pub fn build<S: Source>(reader: &mut Reading<S>, records: &[Record], trailing: bool) -> Vec<Block> {
+    build_after(reader, records, trailing, &mut None)
+}
+
+/// [`build`] of records that go on from blocks built before them: `last_top` is the last
+/// block before them (comments passed over) where it is a list, numbered and alternate,
+/// which a list starting them follows; it becomes the last of these blocks' where they
+/// hold one but comments.
+pub(crate) fn build_after<S: Source>(
+    reader: &mut Reading<S>,
+    records: &[Record],
+    trailing: bool,
+    last_top: &mut Option<(bool, bool)>,
+) -> Vec<Block> {
     let mut out = Vec::new();
     let mut k = 0;
     while let Some(record) = records.get(k) {
@@ -187,7 +200,7 @@ pub fn build<S: Source>(reader: &mut Reading<S>, records: &[Record], trailing: b
             Record::Paragraph(p) if matches!(p.kind, Kind::Bullet | Kind::Ordered) => {
                 let group = run(&[Kind::Bullet, Kind::Ordered]);
                 k += group.len();
-                let lists = lists(reader, &group, &out);
+                let lists = lists(reader, &group, &out, *last_top);
                 out.extend(lists);
                 continue;
             }
@@ -232,6 +245,12 @@ pub fn build<S: Source>(reader: &mut Reading<S>, records: &[Record], trailing: b
             }
         }
         k += 1;
+    }
+    if let Some(last) = out.iter().rev().find(|b| !matches!(b, Block::Comment(_))) {
+        *last_top = match last {
+            Block::List(list) => Some((list.ordered, list.alternate)),
+            _ => None,
+        };
     }
     out
 }
@@ -408,13 +427,26 @@ pub(crate) fn code_text(record: &ParagraphRecord) -> String {
         .collect()
 }
 
-/// Consecutive list paragraphs as nested Markdown lists.
-fn lists<S: Source>(reader: &mut Reading<S>, records: &[ParagraphRecord], before: &[Block]) -> Vec<Block> {
+/// Consecutive list paragraphs as nested Markdown lists (`before`, the blocks before them in
+/// this build; `earlier`, the last top-level list before those where none of them is a block
+/// but a comment).
+fn lists<S: Source>(
+    reader: &mut Reading<S>,
+    records: &[ParagraphRecord],
+    before: &[Block],
+    earlier: Option<(bool, bool)>,
+) -> Vec<Block> {
     let mut out: Vec<Block> = Vec::new();
     // The lists open, each addressed by its path in `out`.
     let mut stack: Vec<Vec<usize>> = Vec::new();
     let previous = before.iter().rev().find(|b| !matches!(b, Block::Comment(_)));
-    let mut plan = ListPlan::after(previous);
+    let mut plan = match previous {
+        Some(previous) => ListPlan::after(Some(previous)),
+        None => ListPlan {
+            open: Vec::new(),
+            last_top: earlier,
+        },
+    };
     for record in records {
         for step in plan.place(reader, record) {
             match step {

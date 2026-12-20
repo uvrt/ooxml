@@ -38,3 +38,4 @@ mod text;
 mod text_box_fields;
 mod tracked_rows;
 mod word_read;
+mod word_read_pages;

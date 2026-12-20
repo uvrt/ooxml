@@ -233,7 +233,7 @@ impl Call<'_> {
             self.cancel.check().map_err(cancelled)?;
             let last = groups.through((group + CHUNK - 1).min(window.last)).max(group);
             let mut reader = fresh();
-            let records = reader.read_window(groups.clone(), group..=last);
+            let records = reader.read_window(groups, group..=last);
             let mut units = Vec::new();
             units_of(0, &records, &mut units);
             for unit in units {
@@ -261,7 +261,7 @@ impl Call<'_> {
         let (data, count, end) = fit(&ends, &starts, group, budget, |end| {
             let mut reader = fresh();
             let records = match end.checked_sub(1).filter(|to| *to >= from) {
-                Some(to) => reader.read_window(groups.clone(), from..=to),
+                Some(to) => reader.read_window(groups, from..=to),
                 None => Vec::new(),
             };
             self.reply(
