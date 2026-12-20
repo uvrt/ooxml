@@ -23,7 +23,7 @@ pub fn render(blocks: &[Block]) -> String {
 
 /// Markdown written block by block: what [`render`] writes of the blocks together, in
 /// pieces, each final once given (trailing blank lines held back until text follows them).
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct BlockWriter {
     separator: Separator,
     /// Blank lines given but not yet written: the end drops them.
@@ -87,7 +87,7 @@ impl BlockWriter {
 
 /// The blank line between blocks: after each block that writes lines, except a comment
 /// directly above the block it names (any block after it but a comment or a footnote).
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 struct Separator {
     /// The last block that wrote lines is a comment, its blank line waiting on the next block.
     owed: bool,

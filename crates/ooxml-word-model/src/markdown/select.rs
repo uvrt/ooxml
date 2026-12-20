@@ -64,12 +64,17 @@ enum Cut {
 /// A range read in windows of its story's groups (a reader of pages reads only the groups
 /// a page holds): the story's groups and the first and last of them the range covers.
 pub struct Window {
-    /// The story's groups.
-    pub groups: crate::markdown::read::Groups,
+    /// The story's groups (the version's, shared).
+    pub groups: std::sync::Arc<crate::markdown::read::Groups>,
     /// The first group the range covers.
     pub first: usize,
     /// The last (a control's end with its start).
     pub last: usize,
+    /// The group of the range's last block (`last` is its control's end where it starts one).
+    pub last_block: usize,
+    /// The ids of the range's first and last blocks, where it names them (a span's ends):
+    /// [`select`] cuts the records of the groups at their records.
+    pub named: (Option<String>, Option<String>),
 }
 
 /// `range` as a window of its story's groups, where it is the body (no range, or `body`)
@@ -126,11 +131,18 @@ pub fn window(reader: &mut Reader<'_>, range: Option<&Address>) -> Option<Window
         Some(id) => position(id)?,
         None => groups.len() - 1,
     };
+    let last_id = last;
     if b < a {
         return None;
     }
     let last = groups.through(b);
-    Some(Window { groups, first: a, last })
+    Some(Window {
+        groups,
+        first: a,
+        last,
+        last_block: b,
+        named: (first, last_id),
+    })
 }
 
 /// The records `range` selects, its forms tried in docx-agent's `select` order.
@@ -264,7 +276,7 @@ fn cut(
                 (None, _) => groups.len() - 1,
             };
             let (low, high) = (a.min(b), groups.through(a.max(b)));
-            reader.read_window(groups, low..=high)
+            reader.read_window(&groups, low..=high)
         }
     };
     let (a, b) = match how {
@@ -303,7 +315,7 @@ fn not_in_view(id: &str) -> RangeError {
 }
 
 /// The index of the top-level record holding `id` (its own id, as `_canonical` gives it).
-fn position(reader: &Reader<'_>, all: &[Record], id: &str) -> Result<usize, RangeError> {
+pub(crate) fn position(reader: &Reader<'_>, all: &[Record], id: &str) -> Result<usize, RangeError> {
     let wanted = if id.starts_with("cc") {
         id.to_owned()
     } else {
@@ -324,7 +336,7 @@ fn holds(record: &Record, id: &str) -> bool {
 }
 
 /// The record closing the block at `k`: a control's end for its start.
-fn through(all: &[Record], k: usize) -> usize {
+pub(crate) fn through(all: &[Record], k: usize) -> usize {
     if let Some(Record::Marker(m)) = all.get(k) {
         if m.begin {
             let found = all

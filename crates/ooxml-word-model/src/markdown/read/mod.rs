@@ -23,7 +23,8 @@ mod window;
 
 pub use build::{build, project};
 pub(crate) use build::{
-    code_text, has_story_content, note_blocks, paragraph_blocks, table_piece, ListPlan, ListStep, TablePiece,
+    build_after, code_text, has_story_content, note_blocks, note_definitions, paragraph_blocks, referenced,
+    table_piece, ListPlan, ListStep, TablePiece,
 };
 pub use lookups::{note_elements, Shared};
 pub use records::{
@@ -152,6 +153,17 @@ impl<S: Source> Reading<S> {
             counting: false,
             ids: true,
         }
+    }
+
+    /// Every list counter the reading holds now, by part and whether in a text box.
+    pub(crate) fn all_counters(&self) -> HashMap<(String, bool), Counters> {
+        self.counters.clone()
+    }
+
+    /// The reading's list counters set to `counters` (a reading resumed where another
+    /// stopped: [`Reading::all_counters`] there).
+    pub(crate) fn set_counters(&mut self, counters: HashMap<(String, bool), Counters>) {
+        self.counters = counters;
     }
 
     /// What the reading looks up beyond its blocks.

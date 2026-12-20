@@ -190,6 +190,27 @@ def test_sheets_read_as_tables_with_displayed_values_and_hidden_labels(text):
         assert b.main_part == "xl/workbook.xml"
 
 
+#: Formulas as a generator (openpyxl, say) writes them: the formula and an empty saved value.
+GENERATED = (
+    '<row r="1"><c r="A1"><f>"Item"</f><v></v></c><c r="B1"><f>UPPER("total")</f><v></v></c></row>'
+    '<row r="2"><c r="A2" t="inlineStr"><is><t>plain</t></is></c><c r="B2"><f>1+1</f><v></v></c></row>'
+    '<row r="3"><c r="A3" t="inlineStr"><is><t>pipe</t></is></c><c r="B3"><f>IF(A3="a|b",1,2)</f><v></v></c></row>'
+    '<row r="4"><c r="A4" t="inlineStr"><is><t>shared</t></is></c>'
+    '<c r="B4"><f t="shared" ref="B4:B5" si="0">B2*$B$2</f><v></v></c></row>'
+    '<row r="5"><c r="B5"><f t="shared" si="0"/><v></v></c></row>'
+    '<row r="6"><c r="A6" t="inlineStr"><is><t>saved</t></is></c><c r="B6"><f>2*3</f><v>6</v></c></row>')
+
+
+def test_a_formula_with_no_saved_value_shows_its_formula():
+    with open_xlsx(book([("Gen", None, GENERATED, None)], [])) as b:
+        text = "".join(b.markdown())
+        counters = b._open().counters()
+    assert text == ('Sheet: Gen\n\n| `="Item"` | `=UPPER("total")` |\n| --- | --- |\n| plain | `=1+1` |\n'
+                    '| pipe | `=IF(A3="a\\|b",1,2)` |\n| shared | `=B2*$B$2` |\n|  | `=B3*$B$2` |\n| saved | 6 |\n'), \
+        "a code span, the header row too; a shared formula moved to its cell; a saved value as before"
+    assert counters["formulas_unsaved"] == 6
+
+
 def test_every_kind_of_source_reads_the_same(tmp_path, text):
     path = tmp_path / "made-up.xlsx"
     path.write_bytes(BOOK)
@@ -240,7 +261,7 @@ def test_records_carry_their_sheet_anchor_and_part(text):
     assert all(isinstance(m, Media) for m in media)
     assert [m.target for m in media] == ["xl/media/image1.png", "xl/media/image2.png",
                                          "https://example.invalid/made-up.png"], "external pictures last, once"
-    assert counters["sheets"] == 3 and counters["tables_widened"] == 0
+    assert counters["sheets"] == 3 and counters["tables_widened"] == 0 and counters["formulas_unsaved"] == 0
     with open_xlsx(BOOK) as b:
         assert all(p.sha256 is None for p in b.pictures(hash=False))
 

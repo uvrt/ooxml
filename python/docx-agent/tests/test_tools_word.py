@@ -224,7 +224,8 @@ def test_describe_lists_the_sessions_datasets_without_their_values(box, session)
 def test_read_pages_with_a_cursor_and_reads_a_range(box, session):
     d = session.open(Path(FIXTURES / "samplelib" / "sample-long.docx").read_bytes(), "long.docx")
     first = ok(box, session, "word_read", doc=d)
-    assert first.next_cursor and first.total > len(first.data)
+    # only the page is read: the length comes on the last page alone
+    assert first.next_cursor and first.total is None
     second = ok(box, session, "word_read", doc=d, cursor=first.next_cursor)
     assert second.data and second.data != first.data
     fourth = word_docs.blocks(box, session, d)[3][0]

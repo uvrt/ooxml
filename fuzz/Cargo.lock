@@ -390,6 +390,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "fax"
+version = "0.2.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "caf1079563223d5d59d83c85886a56e586cfd5c1a26292e971a0fa266531ac5a"
+
+[[package]]
 name = "fdeflate"
 version = "0.3.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -951,6 +957,8 @@ dependencies = [
 name = "ooxml-prepare"
 version = "0.1.0"
 dependencies = [
+ "fax",
+ "flate2",
  "gif",
  "image-webp",
  "jpeg-decoder",
@@ -959,7 +967,9 @@ dependencies = [
  "png",
  "sha2",
  "thiserror",
+ "tiff",
  "usvg",
+ "weezl",
 ]
 
 [[package]]
@@ -1507,6 +1517,18 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "tiff"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b63feaf3343d35b6ca4d50483f94843803b0f51634937cc2ec519fc32232bc52"
+dependencies = [
+ "flate2",
+ "half",
+ "quick-error",
+ "weezl",
 ]
 
 [[package]]

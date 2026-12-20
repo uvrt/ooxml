@@ -533,8 +533,10 @@ fn has(run: &Run, mark: Mark) -> bool {
     }
 }
 
-/// A code span holding `text`: a backtick string longer than any in it.
-fn code(text: &str) -> String {
+/// A code span holding `text`: a backtick string longer than any in it, padded with a
+/// space inside each end where `text` starts or ends with a backtick or has spaces at both ends.
+#[must_use]
+pub fn code(text: &str) -> String {
     let mut longest = 0;
     let mut run = 0;
     for ch in text.chars() {

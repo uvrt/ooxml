@@ -2,7 +2,8 @@
 //! (today's `word_read`, `docx_agent/tools/read.py`).
 //!
 //! Owns: the tool's definition, its paging (a page breaks at a line end in its second
-//! half; the cursor is `c<offset>`), and the refusals of its arguments.
+//! half; the cursor is `c<offset>`; only the page is read, `markdown::page`, so the length
+//! is said on the last page), and the refusals of its arguments.
 //!
 //! Must not: write Markdown itself (`ooxml_word_model::markdown` does) or cache between
 //! calls.
@@ -10,11 +11,11 @@
 use crate::describe::cancelled;
 use crate::version::Version;
 use ooxml_base::Cancel;
-use ooxml_tools::paging::page_text;
+use ooxml_tools::paging;
 use ooxml_tools::{ArgEnum, Done, Refusal, ToolArgs, ToolError, TryCall, WayOut};
 use ooxml_word_model::address::expand_heading;
 use ooxml_word_model::address::Address;
-use ooxml_word_model::markdown::{to_markdown, RangeError, Stories};
+use ooxml_word_model::markdown::{page, RangeError, Stories};
 use ooxml_word_model::view;
 use serde_json::{json, Value};
 
@@ -93,18 +94,31 @@ pub fn word_read(args: &WordRead, version: &Version<'_>, cancel: &dyn Cancel) ->
         .map(|r| expand_heading(&docx, &Address::from(version.follow(r))))
         .transpose()
         .map_err(|e| range_refusal(e, &args.doc))?;
-    let markdown = to_markdown(&docx, range.as_ref(), shown_view, stories).map_err(|e| range_refusal(e, &args.doc))?;
+    // Only the page is read: its characters and one more, which says whether one follows
+    // (a cursor refused reads the first page's, for the range's refusal that comes first).
+    let first_page = try_call(json!({"doc": args.doc}));
+    let limit = version.limits.result_chars.saturating_sub(MARGIN).max(2000);
+    let start = paging::offset(args.cursor.as_deref(), &first_page);
+    let piece = page::from(
+        &docx,
+        range.as_ref(),
+        shown_view,
+        stories,
+        *start.as_ref().unwrap_or(&0),
+        limit + 1,
+    )
+    .map_err(|e| range_refusal(e, &args.doc))?;
     if let Some(refusal) = not_supported(&docx, shown_view, args) {
         return Err(refusal);
     }
     cancel.check().map_err(cancelled)?;
-    let first_page = try_call(json!({"doc": args.doc}));
-    let (text, next) = page_text(
-        &markdown,
-        args.cursor.as_deref(),
-        version.limits.result_chars.saturating_sub(MARGIN).max(2000),
-        first_page,
-    )?;
+    let start = start?;
+    let Some(piece) = piece else {
+        return Err(paging::past_end(args.cursor.as_deref(), &first_page));
+    };
+    let rest: Vec<char> = piece.text.chars().collect();
+    let (text, next) = paging::page_cut(&rest, piece.ends, start, limit);
+    let end = start + text.chars().count();
     let shown = range.map_or_else(|| "the document".to_owned(), |r| r.as_str().to_owned());
     let view_name = match shown_view {
         view::View::Final => "final",
@@ -113,8 +127,12 @@ pub fn word_read(args: &WordRead, version: &Version<'_>, cancel: &dyn Cancel) ->
     };
     let mut done = Done::new(format!("Read {shown} ({view_name})"));
     done.data = Some(Value::from(text).into());
+    // the length is known on the last page only (where the read reached the end): the
+    // pages before it say none (decision word-read-total-last-page-2026-12-19)
+    if next.is_none() {
+        done.total = Some(end as u64);
+    }
     done.next_cursor = next;
-    done.total = Some(markdown.chars().count() as u64);
     Ok(done)
 }
 

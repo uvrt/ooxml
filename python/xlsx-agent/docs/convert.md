@@ -62,6 +62,19 @@ Sheet: Sales (A1:F3) (hidden)
   en-US (dates, percents, currency, booleans as `TRUE`/`FALSE`, errors as `#DIV/0!`); a
   cell's lines are joined by `<br>`, and Markdown and `|` are escaped. The columns are the
   `dimension`'s, else those the first window of rows fills.
+- **A formula with no saved value shows its formula.** A workbook written by a generator
+  (openpyxl, say) and never opened in Excel stores formulas with no result: there is no
+  value to show, and an empty cell would hide that something is there. Such a cell is
+  written as its formula's text after `=`, as a code span: `` `=SUM(B2:B9)` ``. The code
+  span marks it as a formula, not a value: nothing has calculated it, and its result may be
+  anything. A `|` in it is escaped (`\|`), as GFM tables need; a line break in it is a space.
+  A shared formula's other cells show the group's formula moved to their place, as Excel
+  shows them (`=A6+$A$1` in B6, `=A7+$A$1` in B7). Where the text is withheld (it holds a
+  term the workbook redacts) or cannot be known, the cell is `` `=…` ``.
+  `counters()["formulas_unsaved"]` counts these cells. A formula with a saved value is
+  written as its value, as before. `xlsx_read` (its `formula`, `cache: "absent"` and
+  `no_cached_value` marks), `read_rows` (`null`) and copies into a document or deck (saved
+  values only) are unchanged.
 - **Its drawings' pictures and charts**, after the table, in anchor order (by row, then
   column; an absolute anchor last):
   - a picture, as a Markdown image to its media part, with the shape's name as its title;
@@ -75,7 +88,9 @@ asked for. `Embedded` is exported as ooxml-edit's, for the same names as the oth
 
 The sheet is read a window of rows at a time, so the reading cannot look ahead:
 
-- **The header row** is the first row that shows a value, whatever it holds.
+- **The header row** is the first row that shows a value, whatever it holds. A formula with
+  no saved value counts as one: a row of only such formulas, once left out, can now be the
+  header, and is written as a row where it once was not.
 - **Rows that show nothing are left out**, so row numbers are not kept.
 - **A wider window starts a new table.** A later window that fills a column outside the
   table ends it; a new table starts with the columns of both, its header the sheet's header

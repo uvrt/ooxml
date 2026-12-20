@@ -6,12 +6,14 @@
 //! sections (`super::sections::sections`, which a field's page and a table of contents
 //! read for every field), and each part's relationships (a hyperlink, a diagram and a
 //! section's header read them by id) -- with the
-//! version before's, which a window read takes what is still true of from.
+//! version before's, which a window read takes what is still true of from; and where page
+//! reads of a Markdown read may go on from (`markdown::page`).
 //!
 //! Must not: be shared between versions (a new version's reading starts empty but for the
 //! version before's window readings, kept to be checked, never used unchecked), or hold
 //! anything a version's content does not determine.
 
+use crate::markdown::page::Points;
 use crate::markdown::read::{Kept, Shared};
 use crate::markdown::{RangeError, Stories};
 use crate::view::View;
@@ -40,6 +42,8 @@ pub struct Derived {
     /// Each part's relationships, read once ([`crate::parts::PartRelationships`]).
     relationships: Mutex<HashMap<String, RelationshipsRead>>,
     markdown: Mutex<HashMap<MarkdownKey, Arc<String>>>,
+    /// Where page reads of a Markdown read may go on from ([`crate::markdown::page`]).
+    pages: Mutex<HashMap<MarkdownKey, Arc<Points>>>,
     windows: Mutex<HashMap<WindowKey, Arc<Kept>>>,
     /// The version before's window readings.
     earlier: HashMap<WindowKey, Arc<Kept>>,
@@ -138,6 +142,24 @@ impl Derived {
     /// The lookups a reading starts from, made by `read` the first time.
     pub fn reading(&self, read: impl FnOnce() -> Shared) -> Arc<Shared> {
         Arc::clone(self.reading.get_or_init(|| Arc::new(read())))
+    }
+
+    /// The places page reads of the Markdown read `key` may go on from, as kept.
+    pub(crate) fn pages(&self, key: &MarkdownKey) -> Option<Arc<Points>> {
+        self.pages
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(key)
+            .cloned()
+    }
+
+    /// Keep `points` for page reads of `key` (a few reads kept, as [`Derived::markdown`]).
+    pub(crate) fn keep_pages(&self, key: MarkdownKey, points: Arc<Points>) {
+        let mut kept = self.pages.lock().unwrap_or_else(PoisonError::into_inner);
+        if kept.len() >= READS_KEPT && !kept.contains_key(&key) {
+            kept.clear();
+        }
+        kept.insert(key, points);
     }
 
     /// The Markdown read `key`, made by `read` the first time it succeeds (a few kept: past

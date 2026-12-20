@@ -161,6 +161,70 @@ def test_refusals_carry_the_way_out() -> None:  # rule 2
             doc.prepare("word/media/image1.png", formats=[1])
 
 
+def tiff(width: int, height: int, pixel, *, rows: int = 2, sample_format: int = 1) -> bytes:
+    """A little-endian RGB TIFF, 8 bits, uncompressed, in strips of ``rows`` rows after its IFD."""
+    strips = [b"".join(bytes(pixel(x, y)) for y in range(top, min(top + rows, height)) for x in range(width))
+              for top in range(0, height, rows)]
+    entries = [(256, 3, [width]), (257, 3, [height]), (258, 3, [8, 8, 8]), (259, 3, [1]), (262, 3, [2]),
+               (273, 4, [0] * len(strips)), (277, 3, [3]), (278, 3, [rows]), (279, 4, [len(s) for s in strips]),
+               (339, 3, [sample_format] * 3)]
+    values_at = 8 + 2 + 12 * len(entries) + 4
+    values = b""
+    data_at = values_at + sum(len(struct.pack(f"<{len(v)}{'H' if k == 3 else 'I'}", *v)) for _, k, v in entries
+                              if len(v) * (2 if k == 3 else 4) > 4)
+    offsets = [data_at + sum(len(s) for s in strips[:i]) for i in range(len(strips))]
+    ifd = struct.pack("<H", len(entries))
+    for tag, kind, vals in entries:
+        vals = offsets if tag == 273 else vals
+        raw = struct.pack(f"<{len(vals)}{'H' if kind == 3 else 'I'}", *vals)
+        if len(raw) <= 4:
+            ifd += struct.pack("<HHI", tag, kind, len(vals)) + raw.ljust(4, b"\0")
+        else:
+            ifd += struct.pack("<HHII", tag, kind, len(vals), values_at + len(values))
+            values += raw
+    return b"II*\0" + struct.pack("<I", 8) + ifd + b"\0\0\0\0" + values + b"".join(strips)
+
+
+def test_tiff_picture_is_prepared() -> None:
+    """A TIFF in a document (its first page, read strip by strip): its pixels, and a kind not
+    read refused by name."""
+    picture_tiff = tiff(6, 5, lambda x, y: (x * 40, y * 50, 200))
+    float_tiff = tiff(6, 5, lambda x, y: (0, 0, 0), sample_format=3)
+    doc_bytes = docx(paragraph("Scan"), media={"word/media/scan.tiff": picture_tiff,
+                                               "word/media/float.tiff": float_tiff})
+    with open_docx(doc_bytes) as doc:
+        prepared = doc.prepare("word/media/scan.tiff", formats="png")
+        assert prepared.format == "tiff" and prepared.source_pixels == (6, 5)
+        assert prepared.sha256 == hashlib.sha256(picture_tiff).hexdigest()
+        rows = png_rows(prepared.overview.data)
+        assert rows == [[(x * 40, y * 50, 200) for x in range(6)] for y in range(5)]
+        with pytest.raises(ValueError, match="not unsigned integers.*convert it to PNG first"):
+            doc.prepare("word/media/float.tiff")
+
+
+def png_rows(data: bytes) -> list[list[tuple[int, int, int]]]:
+    """An 8-bit RGB PNG's pixels (filters undone), as rows."""
+    width, height, depth, colour = struct.unpack(">IIBB", data[16:26])
+    assert (depth, colour) == (8, 2)
+    at, idat = 8, b""
+    while at < len(data):
+        (length,), kind = struct.unpack(">I", data[at:at + 4]), data[at + 4:at + 8]
+        idat += data[at + 8:at + 8 + length] if kind == b"IDAT" else b""
+        at += 12 + length
+    raw, stride, rows, previous = zlib.decompress(idat), width * 3, [], bytes(width * 3)
+    for y in range(height):
+        kind, line = raw[y * (stride + 1)], bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
+        for i in range(stride):
+            a = line[i - 3] if i >= 3 else 0
+            b, c = previous[i], previous[i - 3] if i >= 3 else 0
+            p = a + b - c
+            predictor = [0, a, b, (a + b) // 2, min((a, b, c), key=lambda v: (abs(p - v), (a, b, c).index(v)))][kind]
+            line[i] = (line[i] + predictor) % 256
+        rows.append([tuple(line[x * 3:x * 3 + 3]) for x in range(width)])
+        previous = bytes(line)
+    return rows
+
+
 def test_formats_and_quality() -> None:
     with open_docx(DOC) as doc:
         as_png = doc.prepare("word/media/image3.png", formats="png", **OPTS)

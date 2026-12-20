@@ -18,9 +18,9 @@ use std::io::Read;
 const SVG_BYTES: u64 = 16 << 20;
 
 /// The formats prepared, as a refusal lists them.
-const FORMATS: &str = "PNG, JPEG, GIF, WebP, BMP, EMF, WMF and SVG";
+const FORMATS: &str = "PNG, JPEG, GIF, WebP, BMP, TIFF, EMF, WMF and SVG";
 
-/// The format `head` (a part's first bytes) starts; refused for TIFF and anything unknown.
+/// The format `head` (a part's first bytes) starts; refused for anything unknown.
 pub(crate) fn sniff(head: &[u8]) -> Result<PictureFormat, PrepareError> {
     let starts = |magic: &[u8]| head.starts_with(magic);
     if starts(b"\x89PNG\r\n\x1a\n") {
@@ -50,13 +50,12 @@ pub(crate) fn sniff(head: &[u8]) -> Result<PictureFormat, PrepareError> {
     if text.starts_with(b"<") && text.windows(4).any(|w| w == b"<svg") {
         return Ok(PictureFormat::Svg);
     }
-    let what = if starts(b"II*\0") || starts(b"MM\0*") {
-        "a TIFF"
-    } else {
-        "in a format not prepared"
-    };
+    // a TIFF, or a BigTIFF (its 64-bit offsets read the same way)
+    if starts(b"II*\0") || starts(b"MM\0*") || starts(b"II+\0") || starts(b"MM\0+") {
+        return Ok(PictureFormat::Tiff);
+    }
     Err(PrepareError::Refused(format!(
-        "this picture is {what}; the formats prepared are {FORMATS}: convert it to PNG first"
+        "this picture is in a format not prepared; the formats prepared are {FORMATS}: convert it to PNG first"
     )))
 }
 
