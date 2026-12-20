@@ -21,12 +21,15 @@ The converter is the same as docx-agent's `open_docx` (both are ooxml-edit's
 
 - the same sources;
 - the same `markdown()`, `write_markdown()`, `open_part()` and `part_names()`;
-- the same descriptions (`picture_text`, `embedded_text`, `ahead`, `max_held_bytes`, `before_chars`);
+- the same descriptions (`picture_text`, `embedded_text`, `ahead`, `max_held_bytes`, `before_chars`,
+  `cell_descriptions`);
 - the same `prepare()`;
 - the same limits and refusals.
 
 docx-agent's [docs/convert.md](../../docx-agent/docs/convert.md) describes each of these;
 this page gives only what is the deck's own.
+
+A deck's table cells hold no picture, so `cell_descriptions` changes nothing here.
 
 ## Sources
 

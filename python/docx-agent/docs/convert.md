@@ -86,8 +86,46 @@ Where the text goes:
 - in a table cell, right after the marker: one space, then the text's lines joined by
   `<br>`, `|` escaped as `\|` in a GFM table, the text HTML-escaped in a table written as
   HTML.
+  HTML (`cell_descriptions="inline"`, the default; see below).
 
 The records' offsets are those of the Markdown written, descriptions included.
+
+#### A table cell's description after the table
+
+A cell holds one line: a description of several paragraphs, or a transcribed list or table,
+is joined by `<br>` and its pipes escaped. `cell_descriptions` says where a table cell's
+description goes instead (any other value is a `ValueError` naming the three):
+
+- `"inline"` (the default): in the cell, as above; the Markdown is byte for byte what it
+  was before the option;
+- `"after_table"`: the cell gets a pointer right after the marker, `[^picture-N]` (or
+  `[^embedded-N]`, N the record's ordinal; never a number, so never one of Word's note
+  labels), and after the table (the outermost one, where tables nest) comes the note:
+  a blank line, `[^picture-N]: ` and the text's first line, its other lines indented by 4
+  (blank ones empty), written as Markdown line for line. Several follow the table in the
+  order of their markers. The request's `context` is `"after_table"`;
+- `"auto"`: after the table where the answer has more than one line that is not blank, or
+  a line that starts a block (`|`, `#`, `>`, a list marker, a code fence); else in the
+  cell. The answer decides, so the request's `context` is `"cell"`.
+
+`None`, empty or blank text writes the marker alone, with no pointer. A marker's offset is
+its own; the notes move the markers after them. A table read in row windows (over 1 MiB)
+has its notes after its last window: the answers of its cells are kept until then.
+
+```python
+doc.markdown(picture_text=describe, cell_descriptions="auto")
+```
+
+```markdown
+| Step | Screen |
+| --- | --- |
+| 1 | ![](word/media/image1.png "Picture 1")[^picture-1] |
+
+[^picture-1]: The settings window lists:
+
+    - Display
+    - Sound
+```
 
 The callable is called on the thread reading the chunks, the moment its marker is read.
 The reading goes on while answers are outstanding, and the text is given out in document

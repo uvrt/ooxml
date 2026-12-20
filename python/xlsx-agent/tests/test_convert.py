@@ -575,3 +575,15 @@ def check_context(open_, source, kinds, before_chars=30):
 def test_a_two_argument_describer_gets_the_text_before_and_the_record():
     seen = check_context(open_xlsx, BOOK, ("picture",))
     assert all(r.record.offset is None and r.record.sha256 is None for r in seen.values())
+
+
+def test_cell_descriptions_is_accepted_and_changes_nothing():
+    # a workbook's pictures float over the sheet, never in a cell
+    with open_xlsx(BOOK) as doc:
+        given = {"picture_text": lambda n: f"Line one {n}\n\nline two"}
+        inline = "".join(doc.markdown(**given))
+        assert "Line one 1" in inline
+        for cells in ("after_table", "auto"):
+            assert "".join(doc.markdown(cell_descriptions=cells, **given)) == inline
+        with pytest.raises(ValueError, match="cell_descriptions must be one of"):
+            doc.markdown(cell_descriptions="below")

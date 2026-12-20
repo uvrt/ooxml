@@ -10,6 +10,7 @@ use crate::markdown::read::project;
 use crate::markdown::render::render;
 use crate::markdown::Stories;
 use crate::view::View;
+use ooxml_base::supply::{Ahead, Asks, CellDescriptions, Piece};
 use ooxml_base::Limits;
 use ooxml_opc::{Package, StreamedPackage};
 use ooxml_zip::{InMemory, Method, NewEntry, Writer};
@@ -42,7 +43,7 @@ fn package_with(styles: &str, body: &str) -> Vec<u8> {
     let files = [
         ("[Content_Types].xml", r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"#.to_owned()),
         ("_rels/.rels", rels(format!(r#"<Relationship Id="rId1" Type="{REL}officeDocument" Target="word/document.xml"/>"#))),
-        ("word/_rels/document.xml.rels", rels(format!(r#"<Relationship Id="rIdS" Type="{REL}styles" Target="styles.xml"/>"#))),
+        ("word/_rels/document.xml.rels", rels(format!(r#"<Relationship Id="rIdS" Type="{REL}styles" Target="styles.xml"/><Relationship Id="rIdP" Type="{REL}image" Target="media/image1.png"/>"#))),
         ("word/styles.xml", format!(r#"<w:styles {W}><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>{styles}</w:styles>"#)),
         ("word/document.xml", format!(r#"<w:document {W}><w:body>{body}</w:body></w:document>"#)),
     ];
@@ -223,4 +224,102 @@ fn a_banded_table_s_rows_share_the_formatting_memos() {
     );
     assert_eq!(text, whole(&small));
     assert_eq!(long, whole(&large));
+}
+
+/// A GFM table of `rows` rows, a picture in every tenth row's first cell, then a paragraph.
+fn pictured(rows: usize) -> String {
+    let cell = |inner: String| format!("<w:tc><w:tcPr/><w:p>{inner}</w:p></w:tc>");
+    let picture = |id: usize| {
+        format!(
+            r#"<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="952500" cy="476250"/><wp:docPr id="{id}" name="Picture {id}" descr="shot"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:blipFill><a:blip r:embed="rIdP"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"#
+        )
+    };
+    let mut out =
+        String::from(r#"<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="2000"/></w:tblGrid>"#);
+    for k in 0..rows {
+        let first = if k % 10 == 5 {
+            picture(k)
+        } else {
+            format!("<w:r><w:t>row {k}</w:t></w:r>")
+        };
+        out.push_str(&format!(
+            "<w:tr>{}{}</w:tr>",
+            cell(first),
+            cell(format!("<w:r><w:t>{k}</w:t></w:r>"))
+        ));
+    }
+    out + "</w:tbl>" + &paragraph("After the table.")
+}
+
+/// The stream's Markdown of `bytes` (tables held up to [`HOLD`]) with each picture's
+/// description after its table, answered in order one at a time or last first; the text
+/// and the pictures' offsets.
+fn noted(bytes: &[u8], last_first: bool) -> (String, Vec<Option<usize>>) {
+    let package = StreamedPackage::open(InMemory(bytes.to_vec()), &Limits::default()).unwrap();
+    let mut reading = WordStream::open(package).unwrap();
+    reading.table_hold = HOLD;
+    let asks = Asks {
+        pictures: true,
+        embedded: false,
+    };
+    let ahead = Ahead {
+        requests: if last_first { 64 } else { 1 },
+        held_bytes: 1 << 20,
+    };
+    let mut chunks = reading
+        .described(100, asks, ahead)
+        .unwrap()
+        .with_cells(CellDescriptions::AfterTable);
+    let answer = |ordinal: usize| format!("Shot {ordinal}:\n\n- first\n- second");
+    let (mut text, mut open) = (String::new(), Vec::new());
+    while let Some(piece) = chunks.next_piece() {
+        match piece.unwrap() {
+            Piece::Text(t) => text.push_str(&t),
+            Piece::Request(r, _) => {
+                open.push(r);
+                if !last_first {
+                    let r = open.remove(0);
+                    chunks.supply(r.kind, r.ordinal, Some(&answer(r.ordinal))).unwrap();
+                }
+            }
+            Piece::Wait(_) => {
+                while let Some(r) = open.pop() {
+                    chunks.supply(r.kind, r.ordinal, Some(&answer(r.ordinal))).unwrap();
+                }
+            }
+        }
+    }
+    let offsets = chunks.pass().pictures.iter().map(|p| p.offset).collect();
+    (text, offsets)
+}
+
+#[test]
+fn a_table_read_in_windows_has_its_cells_notes_after_its_end() {
+    let table = pictured(120);
+    // read in several windows
+    assert!(table.len() > 4 * HOLD, "{}", table.len());
+    let bytes = package(&table);
+    let (plain, held) = streamed(&bytes);
+    assert!(held <= HOLD, "{held}");
+    let (text, offsets) = noted(&bytes, false);
+    assert_eq!(noted(&bytes, true), (text.clone(), offsets.clone()));
+    // one table; its rows the plain reading's, each picture's cell pointing to its note
+    assert_eq!(text.matches("| --- | --- |").count(), 1);
+    assert_eq!(offsets.len(), 12);
+    let notes: String = (1..=12)
+        .map(|k| format!("\n[^picture-{k}]: Shot {k}:\n\n    - first\n    - second\n"))
+        .collect();
+    let end = text.find("\n\n[^picture-1]: ").unwrap() + 1;
+    assert_eq!(&text[end..], format!("{notes}\nAfter the table.\n"));
+    let mut rows = text[..end].to_owned();
+    for k in 1..=12 {
+        assert_eq!(rows.matches(&format!(")[^picture-{k}] |")).count(), 1, "{k}");
+        rows = rows.replace(&format!("[^picture-{k}]"), "");
+    }
+    assert_eq!(format!("{rows}\nAfter the table.\n"), plain);
+    // every offset on its marker
+    for offset in offsets {
+        let at: String = text.chars().skip(offset.unwrap()).take(6).collect();
+        assert_eq!(at, "![shot");
+    }
 }

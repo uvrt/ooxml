@@ -127,6 +127,12 @@ pub(crate) struct Body<'r> {
     ends: Vec<(usize, Framed)>,
     /// Where asked: the descriptions the piece being written asks for, in marker order.
     slots: Vec<Slot>,
+    /// Where asked: the tables closed in the piece being written (the byte after each, in
+    /// the piece).
+    closes: Vec<usize>,
+    /// Where asked: the markers in the cells of the table being written, not yet closed
+    /// (each with its byte in the piece; `None` where it was in an earlier piece).
+    in_cells: Vec<(Described, usize, Option<usize>)>,
 }
 
 impl<'r> Body<'r> {
@@ -153,6 +159,8 @@ impl<'r> Body<'r> {
             asks: Asks::default(),
             ends: Vec::new(),
             slots: Vec::new(),
+            closes: Vec::new(),
+            in_cells: Vec::new(),
         }
     }
 
@@ -169,6 +177,8 @@ impl<'r> Body<'r> {
     /// The next piece of Markdown (possibly empty); `None` once the body is read.
     pub(crate) fn next_text(&mut self) -> Result<Option<String>, XmlError> {
         self.ends.clear();
+        self.closes.clear();
+        self.in_cells.iter_mut().for_each(|(_, _, at)| *at = None);
         match self.phase {
             Phase::Body => {}
             Phase::Done => return Ok(None),
@@ -605,7 +615,11 @@ impl<'r> Body<'r> {
     fn block(&mut self, block: &Block, out: &mut String) {
         let text = self.writer.push(block);
         self.emit(text, out);
-        self.ended(out, frame_of(block));
+        let frame = frame_of(block);
+        if frame.in_cell() {
+            self.closed(out);
+        }
+        self.ended(out, frame);
         match block {
             Block::Comment(_) => {}
             // a list written whole (a text box's, after its anchor): a list after it parts
@@ -631,6 +645,14 @@ impl<'r> Body<'r> {
     pub(super) fn ended(&mut self, out: &str, frame: Framed) {
         if self.asks.any() {
             self.ends.push((out.len(), frame));
+        }
+    }
+
+    /// Where asked, a table (an outermost one) closes at the end of `out`: the descriptions
+    /// of its cells' markers may be written there.
+    pub(super) fn closed(&mut self, out: &str) {
+        if self.asks.any() {
+            self.closes.push(out.len());
         }
     }
 
@@ -694,9 +716,11 @@ impl<'r> Body<'r> {
         for shown in shown.into_iter().filter(|s| self.asks.asks(s.kind)) {
             let block = self.ends.iter().find(|(e, _)| *e > shown.at).cloned();
             let (block_end, frame) = block.unwrap_or((out.len(), Framed::Block(Lines::Top)));
-            let at = match frame {
-                Framed::Block(_) => block_end,
-                Framed::GfmCell | Framed::HtmlCell => shown.end,
+            let at = if frame.in_cell() {
+                self.in_cells.push((shown.kind, shown.ordinal, Some(shown.at)));
+                shown.end
+            } else {
+                block_end
             };
             self.slots.push(Slot {
                 kind: shown.kind,
@@ -706,6 +730,28 @@ impl<'r> Body<'r> {
                 frame,
             });
         }
+        self.after_tables();
+    }
+
+    /// Each table closed in the piece: a slot after it for each marker in its cells (those
+    /// of earlier pieces first), in marker order.
+    fn after_tables(&mut self) {
+        for &close in &self.closes {
+            let (before, after): (Vec<_>, Vec<_>) = std::mem::take(&mut self.in_cells)
+                .into_iter()
+                .partition(|(_, _, at)| at.is_none_or(|at| at < close));
+            self.in_cells = after;
+            for (kind, ordinal, _) in before {
+                self.slots.push(Slot {
+                    kind,
+                    ordinal,
+                    at: close,
+                    marker: close,
+                    frame: Framed::AfterTable(Lines::Top),
+                });
+            }
+        }
+        self.closes.clear();
     }
 
     /// The descriptions the piece just written asks for, in marker order (each insertion

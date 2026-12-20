@@ -494,3 +494,14 @@ def check_context(open_, source, kinds, before_chars=30):
 def test_a_two_argument_describer_gets_the_text_before_and_the_record():
     seen = check_context(open_pptx, DECK, ("picture", "embedded"))
     assert all(r.record.offset is None and r.record.sha256 is None for r in seen.values())
+
+
+def test_cell_descriptions_is_accepted_and_changes_nothing():
+    # a deck's table cells hold no picture
+    with open_pptx(DECK) as doc:
+        given = {"picture_text": lambda n: f"Line one {n}\n\nline two", "embedded_text": {1: "x\ny"}}
+        inline = "".join(doc.markdown(**given))
+        for cells in ("after_table", "auto"):
+            assert "".join(doc.markdown(cell_descriptions=cells, **given)) == inline
+        with pytest.raises(ValueError, match="cell_descriptions must be one of"):
+            doc.markdown(cell_descriptions="below")
