@@ -740,7 +740,7 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
     first = box.dispatch(session, "word_read", {"doc": doc})
     page1 = time.perf_counter() - start
     assert first.ok and first.next_cursor and first.total is None, (first.next_cursor, first.total)
-    assert first.data.startswith("Paragraph 0 of a made-up report"), first.data[:100]
+    assert "\nParagraph 0 of a made-up report" in first.data[:200], first.data[:200]
     texts, page, start = [first.data], first, time.perf_counter()
     while page.next_cursor is not None:
         page = box.dispatch(session, "word_read", {"doc": doc, "cursor": page.next_cursor})
