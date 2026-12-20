@@ -70,6 +70,17 @@ impl<'s> SheetReader<'s> {
         Ok(SheetReader { pass, windows })
     }
 
+    /// The formula text `member`, a shared formula group's other cell from a window this
+    /// reader handed, holds: its group's first cell's text moved to `member`'s place (as
+    /// Excel shows it). `None` where `member` is no such cell, its text is withheld (it holds
+    /// a term the workbook redacts), or a reference would leave the grid. The groups are the
+    /// ones the reader notes to type the cells (each group's first cell and its text, for
+    /// the sheet).
+    #[must_use]
+    pub fn member_text(&self, member: &TypedCell) -> Option<String> {
+        self.pass.member_text(member)
+    }
+
     /// The next piece: another child of the root, or the next window of rows; `None` past
     /// the sheet's end.
     ///

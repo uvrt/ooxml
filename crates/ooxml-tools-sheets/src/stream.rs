@@ -10,7 +10,10 @@
 //! sheet; then its cells as a GFM table: the first row holding a shown value is the header,
 //! the rows after it that hold one are its rows (rows that show nothing are left out); a
 //! cell's value as its number format shows it in en-US (`ooxml_numfmt`, the readers' shown
-//! value), its lines joined by `<br>`, Markdown and `|` escaped. The table's columns are the
+//! value), its lines joined by `<br>`, Markdown and `|` escaped; a formula cell with no saved
+//! value (a generator's workbook, never calculated) as its formula, a code span `` `=1+1` ``
+//! (a shared group's other cell its group's text moved to it; `` `=…` `` where the text is
+//! withheld), so that it is not read as a value. The table's columns are the
 //! `dimension`'s, else those the first window of rows fills. Then the pictures (a marker with
 //! the picture's name as title) and charts (the outline's `[chart: …]` line) its drawings
 //! show, in anchor order. Sheets are apart by a blank line, and so are the blocks of one.
@@ -35,12 +38,12 @@ mod drawing;
 
 use drawing::{drawing, objects, What};
 use ooxml_base::supply::{Ahead, Asks, Described, Piece, SupplyError};
-use ooxml_markdown::runs::{destination, escape};
+use ooxml_markdown::runs::{code, destination, escape};
 use ooxml_markdown::supply::{Frame, Lines, Pieces, Slot, Supplied};
 use ooxml_numfmt::CellFormat;
 use ooxml_opc::{OpcError, StreamError, StreamedPackage, TreeScope};
-use ooxml_sheets::book::{Refusal, SheetEntry};
-use ooxml_sheets::cells::{area_of, ReadSettings, SheetPiece, SheetReader, TypedRow, ValueType};
+use ooxml_sheets::book::{Cache, Refusal, SheetEntry};
+use ooxml_sheets::cells::{area_of, ReadSettings, SheetPiece, SheetReader, TypedCell, TypedRow, ValueType};
 use ooxml_sheets::{column_letters, SheetsError, Workbook};
 use std::collections::HashMap;
 use std::io::Write;
@@ -147,6 +150,8 @@ pub struct Counters {
     pub rows: usize,
     /// The tables a later window's wider columns started.
     pub tables_widened: usize,
+    /// The formula cells with no saved value, written as their formula's text.
+    pub formulas_unsaved: usize,
     /// The largest piece of Markdown written at once (a window's rows), in bytes.
     pub largest_piece: usize,
     /// Where descriptions are asked for: the most requests outstanding at once.
@@ -307,18 +312,25 @@ struct Table {
     given: Option<(u32, u32)>,
     /// The open table's columns.
     columns: Option<(u32, u32)>,
-    /// The header row's shown texts, by column, in column order.
+    /// The header row's cells as written (Markdown), by column, in column order.
     header: Vec<(u32, String)>,
     /// Each number format read once.
     formats: HashMap<Option<Arc<str>>, CellFormat>,
+    /// The formula cells with no saved value written since the count was last taken.
+    unsaved: usize,
 }
 
 impl Table {
-    /// A row's cells as shown, by column; empty where it shows nothing.
-    fn shown(&mut self, row: &TypedRow, date1904: bool) -> Vec<(u32, String)> {
+    /// A row's cells as written (Markdown), by column; empty where it shows nothing. A
+    /// formula cell with no saved value shows its formula ([`unsaved`]).
+    fn shown(&mut self, row: &TypedRow, date1904: bool, reader: &SheetReader<'_>) -> Vec<(u32, String)> {
         let mut out = Vec::new();
         for cell in &row.cells {
             if cell.t == ValueType::Blank {
+                if let Some(formula) = unsaved(cell, reader) {
+                    self.unsaved += 1;
+                    out.push((cell.cell.column, formula));
+                }
                 continue;
             }
             let Some(value) = cell.shown_value() else { continue };
@@ -332,7 +344,7 @@ impl Table {
                 .or_else(|| CellFormat::new(None, &SETTINGS.locale).text(value, date1904))
                 .unwrap_or_default();
             if !text.is_empty() {
-                out.push((cell.cell.column, text));
+                out.push((cell.cell.column, cell_markdown(&text)));
             }
         }
         out
@@ -341,10 +353,16 @@ impl Table {
     /// The window's rows written to `out` as table rows (a header and table opened where
     /// none is, a new one where the window fills a column outside the open one's); the
     /// rows written, and whether a new table was started for wider columns.
-    fn write(&mut self, rows: &[TypedRow], date1904: bool, out: &mut String) -> (usize, bool) {
+    fn write(
+        &mut self,
+        rows: &[TypedRow],
+        date1904: bool,
+        reader: &SheetReader<'_>,
+        out: &mut String,
+    ) -> (usize, bool) {
         let shown: Vec<Vec<(u32, String)>> = rows
             .iter()
-            .map(|r| self.shown(r, date1904))
+            .map(|r| self.shown(r, date1904, reader))
             .filter(|r| !r.is_empty())
             .collect();
         let Some(extent) = extent(shown.iter().flatten().map(|(c, _)| *c)) else {
@@ -398,7 +416,27 @@ fn extent(columns: impl Iterator<Item = u32>) -> Option<(u32, u32)> {
     })
 }
 
-/// A table row over `columns`, its cells' texts from `cells` (by column, in column order).
+/// A formula cell with no saved value (a workbook a generator wrote, never calculated) as a
+/// GFM cell: its formula's text after `=` as a code span, so that it is not read as a value
+/// (`` `=1+1` ``); a shared group's other cell its group's text moved to it; `` `=…` `` where
+/// the text is withheld or cannot be known. `None` for any other cell.
+fn unsaved(cell: &TypedCell, reader: &SheetReader<'_>) -> Option<String> {
+    let formula = cell.formula.as_ref().filter(|f| f.cache == Cache::Absent)?;
+    let text = match &formula.text {
+        Some(text) => Some(text.clone()),
+        None if formula.shared_from.is_some() => reader.member_text(cell),
+        None => None,
+    };
+    let shown = match text {
+        // a code span cannot span lines in a table row: a line break is a space, as in a span
+        Some(text) => format!("={}", text.replace("\r\n", " ").replace(['\r', '\n'], " ")),
+        None => "=\u{2026}".to_owned(),
+    };
+    // GFM splits a row at `|` before it reads code spans: escaped, it is `|` in the span
+    Some(code(&shown).replace('|', "\\|"))
+}
+
+/// A table row over `columns`, its cells (Markdown) from `cells` (by column, in column order).
 fn line(columns: (u32, u32), cells: &[(u32, String)], out: &mut String) {
     let mut cells = cells.iter().peekable();
     out.push('|');
@@ -406,16 +444,16 @@ fn line(columns: (u32, u32), cells: &[(u32, String)], out: &mut String) {
         out.push(' ');
         while cells.next_if(|(c, _)| *c < column).is_some() {}
         if let Some((_, text)) = cells.next_if(|(c, _)| *c == column) {
-            cell_markdown(text, out);
+            out.push_str(text);
         }
         out.push_str(" |");
     }
     out.push('\n');
 }
 
-/// A cell's shown text in a GFM cell, written to `out`: each line escaped, `|` too, the
-/// lines joined by `<br>`.
-fn cell_markdown(text: &str, out: &mut String) {
+/// A cell's shown text as a GFM cell: each line escaped, `|` too, the lines joined by `<br>`.
+fn cell_markdown(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
     for (k, line) in text.lines().enumerate() {
         if k > 0 {
             out.push_str("<br>");
@@ -427,6 +465,7 @@ fn cell_markdown(text: &str, out: &mut String) {
             out.push_str(&line);
         }
     }
+    out
 }
 
 /// The sheets read one window at a time.
@@ -537,7 +576,8 @@ impl Sheets {
                 Some(SheetPiece::Rows(rows)) => {
                     let mut table = String::new();
                     let opened = sheet.table.columns.is_some();
-                    let (written, widened) = sheet.table.write(&rows, date1904, &mut table);
+                    let (written, widened) = sheet.table.write(&rows, date1904, reader, &mut table);
+                    self.counters.formulas_unsaved += std::mem::take(&mut sheet.table.unsaved);
                     if table.is_empty() {
                         continue;
                     }
