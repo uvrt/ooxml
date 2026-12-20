@@ -3,6 +3,33 @@
 ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python module
 `ooxml_core`. Its version is the `crates/python` crate's.
 
+## 0.13.11 -- v2026.12.20.2
+
+### Added
+
+- `PackageStream.markdown(..., cell_descriptions="inline")`: `"after_table"` writes a Word table cell's description after the table as a note `[^picture-N]:` the cell points to (`DescriptionRequest.context` `"after_table"`); `"auto"` does so where the answer is more than a line or starts a block. A deck's or workbook's reading is unchanged. Round 72.
+
+- `PackageStream.markdown(..., before_chars=None)`: with `before_chars` (at most 65,536), each `DescriptionRequest` (not a wait) also carries `record` (the record as read so far, as a dict, its offset `None`, a picture's part described but not hashed), `before` (the last `before_chars` characters of the Markdown before the marker, written without descriptions) and `plain_offset` (where the marker starts in that Markdown); `DescriptionRequest.with_record(record)` gives it with another record. A Word picture's request comes once the paragraph after its own is read, so its record has its caption. Round 72.
+
+### Changed
+
+- `word_read`'s `total` comes on the last page only. A page with a `next_cursor` no longer says the Markdown's length, because the page read no longer reaches the end of the document. The last page (no `next_cursor`) gives `total`, the Markdown's length in characters, as before. To learn the length, read on to the last page. Page text and `next_cursor` are unchanged. Efficiency step E6.
+
+- Built-in number format ids without a code in the workbook show as Excel shows them in the reader's locale, measured in Excel for en-US, nl-BE and fr-BE (ids 0 to 81): in en-US id 14 is `m/d/yy` (`1/15/26`, was `01-15-26`), ids 5–8 and 41–44 are Excel's currency and accounting codes, 37–40 pad as Excel does, 47 is `mm:ss.0`, and the ids Excel saves as another id (27–36 and 50–58 as the short date or time, 59–81 as 1–22 and 45–47) read as that id. nl-BE and fr-BE have their own dates (`15/01/2026`, `15/01/26`), times (`hh:mm`) and euro codes. Other locales still read ECMA-376's table (and its zh-TW, zh-CN, ja-JP, ko-KR and th-TH tables).
+- Dates written for the fr-BE locale use Excel's French (Belgium) short day names, without a dot (`lun`, not `lun.`).
+
+- `PackageStream.prepare(...)` reads a lossless JPEG (SOF3: grey or RGB, 2 to 16 bits a sample); before, it was refused. jpeg-decoder decodes it whole, within the whole-decode budget (512 MiB): the bytes the decode takes are worked out from the frame (sides × components × 8 to 14 bytes a sample by depth and colour, measured) and checked before anything is decoded, and a picture over the budget is refused naming its size and the limit: about 64 Mpx grey or 14 Mpx RGB at 8 bits, 46 Mpx grey or 12 Mpx RGB at 16. A sample deeper or shallower than 8 bits is shown at 8 bits as round(v × 255 / (2^bits − 1)), as libjpeg-turbo's djpeg and Pillow show it, and `notes` says so. It gets an overview and tiles like any other picture. A lossless JPEG whose JFIF or Adobe marker says YCbCr, or one of four components, is refused: libjpeg-turbo does not read those either. The JPEGs still refused now name their kind: "an arithmetic-coded JPEG", "a 12-bit JPEG", "a hierarchical JPEG". Round 72, r72-r4a.
+
+- `PackageStream.prepare(...)` reads a TIFF's first page (`format` `"tiff"`); before, it was refused. Its tags are read and checked first: sides within 65,535, the kind read, and one band (a strip, or a row of tiles, of every plane, decoded, plus a raw chunk's compressed bytes) within 512 MiB, else refused naming the limit or the kind. It is then read band by band, so a large TIFF never sits in memory whole, and a part stored out of order is reopened forward (refused past 16 reads of it). Read: uncompressed, PackBits, LZW and Deflate with or without the horizontal predictor (the `tiff` crate 0.11.3), CCITT Modified Huffman, Group 3 1-D and Group 4 in either bit order (`fax` 0.2.7), JPEG with its tables (our JPEG decoder); 1, 2, 4, 8 and 16 bits a sample, shown at 8 bits as round(v × 255 / (2^bits − 1)); grey (either polarity), RGB, palette, CMYK (as Office shows CMYK JPEGs), with straight or premultiplied alpha; an embedded RGB profile applied. Refused by name: floating-point or signed samples, CIE L*a*b*, YCbCr not JPEG-compressed, 2-D Group 3, old-style JPEG (compression 6) and other compressions, FillOrder 2 other than uncompressed or CCITT. Round 72, r72-r4b.
+
+- `PackageStream` of kind `"xlsx"` writes a formula cell with no saved value as its formula in a code span (`` `=1+1` ``; a shared formula's other cells the group's formula moved to them; `` `=…` `` where the text is withheld) instead of leaving it empty, and `counters()` gives `formulas_unsaved`. Round 72.
+
+### Fixed
+
+- Word reads compare element names less and allocate less. Each name now carries a key, computed once when the part is parsed, so a reader passes over a child it does not want with one integer compare. The names the Word model reads have ids, and where it needs several children of one element it finds them in one walk. Table rows, cells and run content no longer copy a list of an element's children to find one of them. Every reply reads as before.
+
+- `word_read` reads only the page it returns. It used to write the whole document as Markdown before cutting out the page: on a made-up report of 50,000 paragraphs the first page took 12.4 s of CPU, and now takes 0.16 s. Now it reads the story's blocks a chunk at a time until the page is full, and keeps where it stopped with the version, so the next page goes on from there. List numbers, the list marker after another list and the blank lines between blocks are carried along; footnote definitions are written by the last page, as before. `word_inspect`'s pages no longer copy the story's block index on every chunk. Page text and `next_cursor` are unchanged, byte for byte. A read with `stories: "all"`, and a range that is not the body or a span of blocks (a section, a cell or row, a bookmark or text range, a content control), is still read whole. Efficiency step E6.
+
 ## 0.13.10 -- v2026.12.20.1
 
 ### Added

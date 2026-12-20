@@ -41,7 +41,12 @@
 # (Markdown, the picture's sheet and anchor), each timed.  xlsx-agent is installed with its
 # arrow extra (pyarrow) and reads a made-up 200,000-cell sheet with read_rows in its three
 # forms (values, cells, arrow: a text after the first page null, counted in cut["unfit"]) and
-# whole with read_cells, no size refusal, each timed (round 69).
+# whole with read_cells, no size refusal, each timed (round 69).  Round 72: docx-agent describes a
+# made-up picture in a table cell with cell_descriptions inline, after_table and auto, gives a
+# describer the text before its marker and its record (before_chars), prepares made-up TIFFs
+# (strips, palette, CMYK) and lossless JPEGs (an arithmetic-coded one refused by name), and pages
+# word_read through a made-up 50,000-paragraph report (page 1 timed, total on the last page only);
+# xlsx-agent's open_xlsx shows a made-up generated workbook's unsaved formulas as `=formula`.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -306,6 +311,42 @@ print(f"  open_xlsx ok: a made-up workbook of {rows_count * len(columns):,} cell
       f"of Markdown, its picture at Data!{picture.anchor}; {took:.2f} s")
 PY
     "$work/$agent/bin/python" - <<'PY'
+# xlsx-agent: open_xlsx of a made-up generated workbook whose formulas have no saved value: each
+# shown as its formula in a code span, a shared formula moved to its cell (round 72)
+import io, zipfile
+from xlsx_agent.convert import open_xlsx
+MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+PKG = "http://schemas.openxmlformats.org/package/2006/relationships"
+CT = "application/vnd.openxmlformats-officedocument.spreadsheetml."
+def s(ref: str, text: str) -> str:
+    return f'<c r="{ref}" t="inlineStr"><is><t>{text}</t></is></c>'
+rows = ('<row r="1">' + s("A1", "Item") + s("B1", "Units") + s("C1", "Double") + "</row>"
+        '<row r="2">' + s("A2", "Made-up north") + '<c r="B2"><v>12</v></c><c r="C2"><f t="shared" ref="C2:C3" si="0">B2*2</f><v></v></c></row>'
+        '<row r="3">' + s("A3", "Made-up south") + '<c r="B3"><v>7</v></c><c r="C3"><f t="shared" si="0"/><v></v></c></row>'
+        '<row r="4">' + s("A4", "Made-up total") + '<c r="B4"><f>SUM(B2:B3)</f><v></v></c><c r="C4"><f>2*3</f><v>6</v></c></row>')
+out = io.BytesIO()
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("xl/workbook.xml", f'<workbook xmlns="{MAIN}" xmlns:r="{R}"><sheets><sheet name="Gen" sheetId="1" r:id="rId1"/></sheets></workbook>')
+    z.writestr("xl/_rels/workbook.xml.rels", f'<Relationships xmlns="{PKG}"><Relationship Id="rId1" Type="{R}/worksheet" '
+               'Target="worksheets/sheet1.xml"/></Relationships>')
+    z.writestr("xl/worksheets/sheet1.xml", f'<worksheet xmlns="{MAIN}"><sheetData>{rows}</sheetData></worksheet>')
+    z.writestr("_rels/.rels", f'<Relationships xmlns="{PKG}"><Relationship Id="rId1" Type="{R}/officeDocument" '
+               'Target="xl/workbook.xml"/></Relationships>')
+    z.writestr("[Content_Types].xml", (
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        f'<Override PartName="/xl/workbook.xml" ContentType="{CT}sheet.main+xml"/>'
+        f'<Override PartName="/xl/worksheets/sheet1.xml" ContentType="{CT}worksheet+xml"/></Types>'))
+with open_xlsx(out.getvalue()) as book:
+    text = "".join(book.markdown())
+for expected in ("| Made-up north | 12 | `=B2*2` |", "| Made-up south | 7 | `=B3*2` |", "| Made-up total | `=SUM(B2:B3)` | 6 |"):
+    assert expected in text, (expected, text)
+print("  unsaved formulas ok: a made-up generated workbook's formulas with no saved value shown as `=formula`,",
+      "a shared formula moved to its cell, a saved value as before")
+PY
+    "$work/$agent/bin/python" - <<'PY'
 # xlsx-agent[arrow]: a made-up 200,000-cell sheet read with read_rows in its three forms, a page
 # at a time (a text in a whole-number column after the first page: null and cut["unfit"] in
 # Arrow, the text itself in values), and whole with read_cells, no size refusal (round 69)
@@ -539,6 +580,178 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
     assert outline.ok and len(outline.to_text()) * 4 <= len(whole.to_text())
 print(f"  word_inspect ok: 400 paragraphs in {pages} pages joined to the whole reply; the outline",
       f"{len(outline.to_text()) / len(whole.to_text()):.2f} of it; {took:.2f} s")
+PY
+    "$work/$agent/bin/python" - "$work" "$root" <<'PY'
+# docx-agent: a picture in a table cell described in the cell or after the table
+# (cell_descriptions), a describer given the text before its marker and the record
+# (before_chars), TIFFs (strip, palette, CMYK) and lossless JPEGs prepared (round 72)
+import io, struct, sys, time, zipfile, zlib
+from pathlib import Path
+from docx_agent.convert import Picture, open_docx
+def png(width: int, height: int) -> bytes:
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    rows = b"".join(b"\0" + bytes([90]) * width for _ in range(height))
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+def tiff(width: int, height: int, rows: int = 2) -> bytes:
+    """A made-up little-endian RGB TIFF, 8 bits, uncompressed, in strips of `rows` rows."""
+    pixel = lambda x, y: bytes((x * 40 % 256, y * 50 % 256, 200))
+    strips = [b"".join(pixel(x, y) for y in range(top, min(top + rows, height)) for x in range(width))
+              for top in range(0, height, rows)]
+    entries = [(256, 3, [width]), (257, 3, [height]), (258, 3, [8, 8, 8]), (259, 3, [1]), (262, 3, [2]),
+               (273, 4, [0] * len(strips)), (277, 3, [3]), (278, 3, [rows]), (279, 4, [len(s) for s in strips])]
+    packed = lambda kind, vals: struct.pack(f"<{len(vals)}{'H' if kind == 3 else 'I'}", *vals)
+    values_at = 8 + 2 + 12 * len(entries) + 4
+    data_at = values_at + sum(len(packed(k, v)) for _, k, v in entries if len(packed(k, v)) > 4)
+    offsets = [data_at + sum(len(s) for s in strips[:i]) for i in range(len(strips))]
+    ifd, values = struct.pack("<H", len(entries)), b""
+    for tag, kind, vals in entries:
+        raw = packed(kind, offsets if tag == 273 else vals)
+        if len(raw) <= 4:
+            ifd += struct.pack("<HHI", tag, kind, len(vals)) + raw.ljust(4, b"\0")
+        else:
+            ifd += struct.pack("<HHII", tag, kind, len(vals), values_at + len(values))
+            values += raw
+    return b"II*\0" + struct.pack("<I", 8) + ifd + b"\0\0\0\0" + values + b"".join(strips)
+W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+WP = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+A = "http://schemas.openxmlformats.org/drawingml/2006/main"
+PIC = "http://schemas.openxmlformats.org/drawingml/2006/picture"
+PKG = "http://schemas.openxmlformats.org/package/2006/relationships"
+def p(text: str) -> str:
+    return f'<w:p><w:r><w:t xml:space="preserve">{text}</w:t></w:r></w:p>'
+drawing = (f'<w:p><w:r><w:drawing><wp:inline><wp:extent cx="952500" cy="476250"/>'
+           f'<wp:docPr id="1" name="Picture 1" descr="A made-up screen"/><a:graphic><a:graphicData uri="{PIC}">'
+           f'<pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="Picture 1"/><pic:cNvPicPr/></pic:nvPicPr>'
+           f'<pic:blipFill><a:blip r:embed="rIdP1"/></pic:blipFill><pic:spPr/></pic:pic></a:graphicData>'
+           "</a:graphic></wp:inline></w:drawing></w:r></w:p>")
+table = ("<w:tbl>" + f"<w:tr><w:tc>{p('Step')}</w:tc><w:tc>{p('Screen')}</w:tc></w:tr>"
+         + f"<w:tr><w:tc>{p('Made-up step one')}</w:tc><w:tc>{drawing}</w:tc></w:tr></w:tbl>")
+body = p("Made-up manual, section 4") + p("The screen after the first step:") + table + p("Made-up closing line")
+fixtures = Path(sys.argv[2]) / "crates/ooxml-prepare/tests/data"
+media = {"word/media/image1.png": png(40, 30), "word/media/scan.tiff": tiff(6, 5),
+         "word/media/palette.tiff": (fixtures / "tiff/palette8_lzw.tif").read_bytes(),
+         "word/media/cmyk.tiff": (fixtures / "tiff/cmyk8_lzw.tif").read_bytes(),
+         "word/media/lossless8.jpg": (fixtures / "lossless/rgb_8.jpg").read_bytes(),
+         "word/media/lossless16.jpg": (fixtures / "lossless/grey_16.jpg").read_bytes(),
+         "word/media/arithmetic.jpg": (fixtures / "lossless/arithmetic.jpg").read_bytes()}
+out = io.BytesIO()
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("[Content_Types].xml", (
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>'
+        '<Default Extension="tiff" ContentType="image/tiff"/><Default Extension="jpg" ContentType="image/jpeg"/>'
+        '<Override PartName="/word/document.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'))
+    z.writestr("_rels/.rels", f'<Relationships xmlns="{PKG}"><Relationship Id="rId1" '
+               f'Type="{R}/officeDocument" Target="word/document.xml"/></Relationships>')
+    z.writestr("word/_rels/document.xml.rels", f'<Relationships xmlns="{PKG}"><Relationship Id="rIdP1" '
+               f'Type="{R}/image" Target="media/image1.png"/></Relationships>')
+    z.writestr("word/document.xml", f'<w:document xmlns:w="{W}" xmlns:r="{R}" xmlns:wp="{WP}" xmlns:a="{A}" '
+               f'xmlns:pic="{PIC}"><w:body>{body}<w:sectPr/></w:body></w:document>')
+    for name, data in media.items():
+        z.writestr(name, data)
+path = Path(sys.argv[1]) / "made-up-manual.docx"
+path.write_bytes(out.getvalue())
+transcribed = "The made-up screen lists:\n\n- Open the form\n- Fill in the made-up fields"
+def read(cells: str, answer: str) -> str:
+    with open_docx(path) as doc:
+        return "".join(doc.markdown(picture_text={1: answer}, cell_descriptions=cells))
+inline = read("inline", transcribed)
+with open_docx(path) as doc:
+    assert inline == "".join(doc.markdown(picture_text={1: transcribed})), "inline is the default, unchanged"
+assert "[^picture-1]" not in inline and "The made-up screen lists:<br>" in inline, inline
+after = read("after_table", transcribed)
+pointer, note = after.index("[^picture-1]"), after.index("[^picture-1]: The made-up screen lists:")
+assert pointer < after.index("Made-up closing line") and pointer < note, after
+assert "\n    - Open the form\n" in after[note:], after[note:]
+auto_long, auto_short = read("auto", transcribed), read("auto", "A made-up grey block")
+assert auto_long == after and "[^picture-1]" not in auto_short and "A made-up grey block" in auto_short
+try:
+    read("below", "x")
+except ValueError as refused:
+    assert "inline" in str(refused) and "after_table" in str(refused), refused
+else:
+    raise AssertionError("an unknown cell_descriptions was taken")
+# before_chars: the describer is given the request, with the record and the text before its marker
+seen = {}
+def describe(n: int, request) -> str:
+    seen[n] = request
+    return "A made-up grey block"
+with open_docx(path) as doc:
+    plain = "".join(doc.markdown())
+    [record] = doc.pictures(hash=False)
+    described = "".join(doc.markdown(picture_text=describe, before_chars=40))
+request = seen[1]
+assert request.plain_offset == record.offset and request.before == plain[record.offset - 40:record.offset], request
+assert isinstance(request.record, Picture) and request.record.alt == "A made-up screen", request.record
+assert "A made-up grey block" in described
+# TIFF (strips, palette, CMYK) and lossless JPEG (8 and 16 bits) prepared; arithmetic-coded refused by name
+start = time.perf_counter()
+shown = {}
+with open_docx(path) as doc:
+    for part in ("scan.tiff", "palette.tiff", "cmyk.tiff", "lossless8.jpg", "lossless16.jpg"):
+        prepared = doc.prepare(f"word/media/{part}", formats="png")
+        assert prepared.overview.data[:8] == b"\x89PNG\r\n\x1a\n", part
+        shown[part] = (prepared.format, prepared.source_pixels)
+    try:
+        doc.prepare("word/media/arithmetic.jpg")
+    except ValueError as refused:
+        assert "arithmetic-coded JPEG" in str(refused), refused
+    else:
+        raise AssertionError("an arithmetic-coded JPEG was prepared")
+took = time.perf_counter() - start
+assert [f for f, _ in shown.values()] == ["tiff", "tiff", "tiff", "jpeg", "jpeg"], shown
+assert shown["scan.tiff"][1] == (6, 5), shown
+print("  round 72 ok: a picture in a table cell described inline (default, unchanged), after the table",
+      "as [^picture-1] and by auto both ways; before_chars gives the text before the marker and the",
+      f"record; prepared {', '.join(f'{k} {v[0]} {v[1][0]}x{v[1][1]}' for k, v in shown.items())};",
+      f"an arithmetic-coded JPEG refused by name; {took:.2f} s")
+PY
+    "$work/$agent/bin/python" - <<'PY'
+# docx-agent: word_read of a made-up 50,000-paragraph report, a page at a time: page 1 timed,
+# `total` on the last page only (efficiency E6)
+import io, time, zipfile
+from docx_agent.tools import FORMAT, GROUPS, TOOLS
+from ooxml_edit.tools import Toolbox
+W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+body = "".join(f'<w:p><w:r><w:t>Paragraph {k} of a made-up report, long enough to fill pages.</w:t></w:r></w:p>'
+               for k in range(50_000))
+out = io.BytesIO()
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("[Content_Types].xml", (
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'))
+    z.writestr("_rels/.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+               '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/'
+               'officeDocument" Target="word/document.xml"/></Relationships>')
+    z.writestr("word/document.xml", f'<w:document xmlns:w="{W}"><w:body>{body}<w:sectPr/></w:body></w:document>')
+with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
+    session = box.session()
+    start = time.perf_counter()
+    doc = session.open(out.getvalue(), "made-up-50k.docx")
+    opened = time.perf_counter() - start
+    start = time.perf_counter()
+    first = box.dispatch(session, "word_read", {"doc": doc})
+    page1 = time.perf_counter() - start
+    assert first.ok and first.next_cursor and first.total is None, (first.next_cursor, first.total)
+    assert "\nParagraph 0 of a made-up report" in first.data[:200], first.data[:200]
+    texts, page, start = [first.data], first, time.perf_counter()
+    while page.next_cursor is not None:
+        page = box.dispatch(session, "word_read", {"doc": doc, "cursor": page.next_cursor})
+        assert page.ok, page.to_json()
+        assert (page.total is None) == (page.next_cursor is not None), (page.next_cursor, page.total)
+        texts.append(page.data)
+    rest = time.perf_counter() - start
+    text = "".join(texts)
+    assert page.total == len(text) and "Paragraph 49999 of a made-up report" in texts[-1], (page.total, len(text))
+print(f"  word_read ok: a made-up 50,000-paragraph report opened in {opened:.2f} s; page 1 in {page1:.3f} s,",
+      f"no total; {len(texts)} pages, total {page.total:,} on the last page only; the other pages {rest:.2f} s")
 PY
   fi
   # pptx-agent: our own save of a deck refreshed unedited is no change (round 65)

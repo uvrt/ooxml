@@ -5,6 +5,29 @@ docx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail of every phase.
 
+## 0.4.4 -- v2026.12.20.2
+
+### Added
+
+- `markdown()` and `write_markdown()` take `cell_descriptions`: `"inline"` (the default, unchanged), `"after_table"` or `"auto"`, where a table cell's picture or embedded-object description is written: in the cell, or after the table as a note `[^picture-N]:` the cell points to (see docs/convert.md). Round 72.
+
+- `markdown()` and `write_markdown()` take `before_chars`: a describer callable is then given the request too, with the record as read so far and the Markdown before the marker (see docs/convert.md). Round 72.
+
+### Changed
+
+- `word_read`'s `total` comes on the last page only. A page with a `next_cursor` no longer says the Markdown's length, because the page read no longer reaches the end of the document. The last page (no `next_cursor`) gives `total`, the Markdown's length in characters, as before. To learn the length, read on to the last page. Page text and `next_cursor` are unchanged. Efficiency step E6.
+
+- Cells copied from a workbook show built-in number format ids as Excel shows them in the locale (en-US, nl-BE, fr-BE measured): a date in built-in format 14 is `1/15/24` in en-US, not `01-15-24`.
+- Dates written for the fr-BE locale use Excel's French (Belgium) short day names, without a dot (`lun`, not `lun.`).
+
+- `prepare()` reads a lossless JPEG (grey or RGB, 2 to 16 bits a sample): decoded whole within the 512 MiB whole-decode budget (checked from its header before decoding: about 64 Mpx grey or 14 Mpx RGB at 8 bits), each sample shown at 8 bits as round(v × 255 / (2^bits − 1)), as libjpeg-turbo and Pillow show it. Before, it was a `ValueError`. Arithmetic-coded and 12-bit JPEGs are still refused, and the refusal now names which ("an arithmetic-coded JPEG", "a 12-bit JPEG"). Round 72, r72-r4a.
+
+- `prepare()` reads a TIFF (its first page); before, it was a `ValueError`. It is read one band at a time (a strip, or a row of tiles), so a large one never sits in memory whole: uncompressed, PackBits, LZW and Deflate (with or without the predictor), CCITT fax (Modified Huffman, Group 3 1-D, Group 4, either bit order) and JPEG; 1 to 16 bits a sample, grey, RGB, palette or CMYK, with or without alpha, in strips or tiles, chunky or planar. `format` is `"tiff"`; `notes` says when there is more than one page. A band over 512 MiB, and kinds not read (floating-point samples, CIE L*a*b*, 2-D Group 3, old-style JPEG...), are refused before anything is decoded, naming which. Round 72, r72-r4b.
+
+### Fixed
+
+- `word_read` reads only the page it returns. It used to write the whole document as Markdown before cutting out the page: on a made-up report of 50,000 paragraphs the first page took 12.4 s of CPU, and now takes 0.16 s. Now it reads the story's blocks a chunk at a time until the page is full, and keeps where it stopped with the version, so the next page goes on from there. List numbers, the list marker after another list and the blank lines between blocks are carried along; footnote definitions are written by the last page, as before. `word_inspect`'s pages no longer copy the story's block index on every chunk. Page text and `next_cursor` are unchanged, byte for byte. A read with `stories: "all"`, and a range that is not the body or a span of blocks (a section, a cell or row, a bookmark or text range, a content control), is still read whole. Efficiency step E6.
+
 ## 0.4.3 -- v2026.12.20
 
 ### Added
