@@ -1,0 +1,1 @@
+- `Converter.prepare()`'s docstring lists TIFF among the formats prepared: the Rust core now reads a TIFF's first page, band by band. Round 72, r72-r4b.

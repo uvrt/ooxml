@@ -162,7 +162,7 @@ impl PyPrepared {
         self.prepared.sha256.iter().map(|b| format!("{b:02x}")).collect()
     }
 
-    /// Its format, lower-case (`png`, `jpeg`, `gif`, `webp`, `bmp`, `emf`, `wmf`, `svg`).
+    /// Its format, lower-case (`png`, `jpeg`, `gif`, `webp`, `bmp`, `tiff`, `emf`, `wmf`, `svg`).
     #[getter]
     fn format(&self) -> String {
         self.prepared.format.name().to_ascii_lowercase()

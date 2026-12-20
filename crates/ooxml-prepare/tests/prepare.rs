@@ -229,9 +229,9 @@ fn refusals_say_what_to_send() {
     assert!(why.contains("\"jpeg\" and \"png\""), "{why}");
     let why = refusal(prepare(&data[..], &options(64, 128, 128)));
     assert!(why.contains("below 128"), "{why}");
-    let why = refusal(prepare(&b"II*\0\x08\0\0\0"[..], &Options::default()));
+    let why = refusal(prepare(&b"RIFF\0\0\0\0AVI \0\0\0\0"[..], &Options::default()));
     assert!(
-        why.contains("TIFF") && why.contains("PNG, JPEG, GIF, WebP, BMP, EMF, WMF and SVG"),
+        why.contains("a format not prepared") && why.contains("PNG, JPEG, GIF, WebP, BMP, TIFF, EMF, WMF and SVG"),
         "{why}"
     );
     // a GIF whose screen is 65,535 x 65,535 is refused before anything is allocated

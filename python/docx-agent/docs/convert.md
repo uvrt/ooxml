@@ -197,9 +197,16 @@ whole within a budget (the bytes its decode takes, from its header, at most 512 
 sample of another depth than 8 bits is shown at 8 bits as round(v × 255 / (2^bits − 1)), as
 libjpeg-turbo and Pillow show it. Arithmetic-coded, hierarchical and 12-bit JPEGs, and a
 lossless one in YCbCr or CMYK, are refused, the refusal naming which and saying to send a
-baseline JPEG or a PNG. An interlaced PNG, a GIF's first frame, a WebP and a BMP are decoded whole within a budget; EMF, WMF and SVG
-are drawn at the overview's size, without tiles. A part that is not one of these (TIFF,
-say) or a picture over its budget is a `ValueError` saying why.
+baseline JPEG or a PNG. A TIFF's first page is read one band at a time (a strip, or a row
+of tiles, of every plane), never whole: a made-up 20,000 x 20,000 RGB one (1.2 GB of
+pixels) peaks at about 5 MB. It may be uncompressed, PackBits, LZW or Deflate (with
+or without the predictor), CCITT (Modified Huffman, Group 3 1-D, Group 4) or JPEG; 1, 2, 4,
+8 or 16 bits a sample (shown at 8 as round(v × 255 / (2^bits − 1))); grey, RGB, palette or
+CMYK, with or without alpha; in strips or tiles, chunky or planar. A band over 512 MiB, and
+the other kinds (floating-point samples, CIE L*a*b*, 2-D Group 3, old-style JPEG...), are
+refused before anything is decoded, naming which. An interlaced PNG, a GIF's first frame, a WebP and a BMP are decoded whole within a budget; EMF, WMF and SVG
+are drawn at the overview's size, without tiles. A part that is not one of these or a
+picture over its budget is a `ValueError` saying why.
 
 The images are JPEG or PNG, as `formats` (default `("jpeg", "png")`) allows:
 
