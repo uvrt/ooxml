@@ -19,6 +19,7 @@ use ooxml_zip::{Method, NewEntry, Writer};
 use serde_json::{json, Value};
 use stats_alloc::{Region, StatsAlloc, INSTRUMENTED_SYSTEM};
 use std::alloc::System;
+use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -187,14 +188,17 @@ fn each_tool_allocates_within_its_bound_on_a_small_report() {
     let mut over = Vec::new();
     for (((name, made), (_, made4)), (named, most_allocations, most_bytes)) in small.iter().zip(&big).zip(MOST) {
         assert_eq!(*name, named);
-        println!(
+        // Straight to stderr, past the test harness's capture: the counts are in every CI log.
+        writeln!(
+            std::io::stderr(),
             "{name}: {} allocations, {} bytes at {PARAGRAPHS} paragraphs; {} allocations, {} bytes at {}",
             made.allocations,
             made.bytes,
             made4.allocations,
             made4.bytes,
             PARAGRAPHS * 4
-        );
+        )
+        .unwrap();
         if made.allocations > most_allocations || made.bytes > most_bytes {
             over.push(format!(
                 "{name}: {} allocations, {} bytes, past {most_allocations} and {most_bytes}",

@@ -3,9 +3,13 @@
 # warns (user, 2026-12-20).  `measured` is the value the floor was set from and `source` the run
 # that measured it (Linux, ubuntu-latest, CPython 3.15t with the GIL off); `target` is the
 # efficiency audit plan's goal (its section 4, Budgets), shown, not checked.
+# `kind` alloc: a count of the Rust heap from the counting build (feature alloc-count, the job's
+# second run, --counts); it fails as memory does.
 # Raise a floor only with the run that measured the new value as its source.
 # Floors: time twice the measured value; memory 1.25 times it, and for MB at least 32 MB more
-# (glibc's retention varies from run to run); a sub-millisecond time gets 5 ms.
+# (glibc's retention varies from run to run); a sub-millisecond time gets 5 ms.  alloc 1.25
+# times the measured value (the counts repeat from run to run), rounded up to three figures;
+# the Rust heap live after close at least the plan's 5 MB over the baseline.
 
 [[budget]]
 case = "report_open"
@@ -249,3 +253,155 @@ unit = "MB of RSS after close"
 measured = 151.168
 source = "run 50603774079 (PR 929, d8384e40d): the highest of four runs (125.6 to 151.2)"
 target = "<= 20"
+
+# Allocation counts (the counting build), the cases above measured again.
+
+[[budget]]
+case = "report_open"
+metric = "open_alloc_per_xml_byte"
+kind = "alloc"
+floor = 34.6
+unit = "B of Rust heap allocated over the open per XML byte"
+measured = 27.6519
+source = "run 50639148528 (PR 932, d543c08dc)"
+target = "<= 4 per part byte + 64 KB (every parse)"
+
+[[budget]]
+case = "book_open"
+metric = "open_alloc_per_xml_byte"
+kind = "alloc"
+floor = 1.17
+unit = "B of Rust heap allocated over the open per XML byte"
+measured = 0.933
+source = "run 50639148528 (PR 932, d543c08dc)"
+target = "<= 4 per part byte + 64 KB (every parse)"
+
+[[budget]]
+case = "deck_open"
+metric = "open_alloc_per_xml_byte"
+kind = "alloc"
+floor = 70.8
+unit = "B of Rust heap allocated over the open per XML byte"
+measured = 56.6047
+source = "run 50639148528 (PR 932, d543c08dc)"
+target = "<= 4 per part byte + 64 KB (every parse)"
+
+[[budget]]
+case = "report_open"
+metric = "open_live_per_xml_byte"
+kind = "alloc"
+floor = 11.9
+unit = "B of Rust heap live after the open per XML byte"
+measured = 9.5191
+source = "run 50639148528 (PR 932, d543c08dc)"
+target = "<= 3"
+
+[[budget]]
+case = "deck_open"
+metric = "open_alloc_per_file_byte"
+kind = "alloc"
+floor = 15
+unit = "B of Rust heap allocated over the open per file byte"
+measured = 11.9464
+source = "run 50639148528 (PR 932, d543c08dc)"
+target = "<= 3"
+
+[[budget]]
+case = "report_open"
+metric = "closed_live_rust_mb"
+kind = "alloc"
+floor = 5
+unit = "MB of Rust heap live after close, over the pre-toolbox baseline"
+measured = 0.1908
+source = "run 50639148528 (PR 932, d543c08dc)"
+target = "<= 5"
+
+[[budget]]
+case = "report_read1"
+metric = "closed_live_rust_mb"
+kind = "alloc"
+floor = 5
+unit = "MB of Rust heap live after close, over the pre-toolbox baseline"
+measured = 0.1908
+source = "run 50639148528 (PR 932, d543c08dc)"
+target = "<= 5"
+
+[[budget]]
+case = "report_check"
+metric = "closed_live_rust_mb"
+kind = "alloc"
+floor = 5
+unit = "MB of Rust heap live after close, over the pre-toolbox baseline"
+measured = 2.1838
+source = "run 50639148528 (PR 932, d543c08dc)"
+target = "<= 5"
+
+[[budget]]
+case = "book_open"
+metric = "closed_live_rust_mb"
+kind = "alloc"
+floor = 5
+unit = "MB of Rust heap live after close, over the pre-toolbox baseline"
+measured = 0.0024
+source = "run 50639148528 (PR 932, d543c08dc)"
+target = "<= 5"
+
+[[budget]]
+case = "book_describe"
+metric = "closed_live_rust_mb"
+kind = "alloc"
+floor = 5.59
+unit = "MB of Rust heap live after close, over the pre-toolbox baseline"
+measured = 4.4693
+source = "run 50639148528 (PR 932, d543c08dc)"
+target = "<= 5"
+
+[[budget]]
+case = "book_write"
+metric = "closed_live_rust_mb"
+kind = "alloc"
+floor = 5
+unit = "MB of Rust heap live after close, over the pre-toolbox baseline"
+measured = 0.0995
+source = "run 50639148528 (PR 932, d543c08dc)"
+target = "<= 5"
+
+[[budget]]
+case = "book_read"
+metric = "closed_live_rust_mb"
+kind = "alloc"
+floor = 5
+unit = "MB of Rust heap live after close, over the pre-toolbox baseline"
+measured = 0.0024
+source = "run 50639148528 (PR 932, d543c08dc)"
+target = "<= 5"
+
+[[budget]]
+case = "book_rows"
+metric = "closed_live_rust_mb"
+kind = "alloc"
+floor = 5
+unit = "MB of Rust heap live after close, over the pre-toolbox baseline"
+measured = 0.0024
+source = "run 50639148528 (PR 932, d543c08dc)"
+target = "<= 5"
+
+[[budget]]
+case = "deck_open"
+metric = "closed_live_rust_mb"
+kind = "alloc"
+floor = 5
+unit = "MB of Rust heap live after close, over the pre-toolbox baseline"
+measured = 0.0631
+source = "run 50639148528 (PR 932, d543c08dc)"
+target = "<= 5"
+
+[[budget]]
+case = "deck_render"
+metric = "closed_live_rust_mb"
+kind = "alloc"
+floor = 8.58
+unit = "MB of Rust heap live after close, over the pre-toolbox baseline"
+measured = 6.857
+source = "run 50639148528 (PR 932, d543c08dc)"
+target = "<= 5"
