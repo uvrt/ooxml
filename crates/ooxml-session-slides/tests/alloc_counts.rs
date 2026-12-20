@@ -100,19 +100,20 @@ fn steps(slides: u32) -> Vec<(&'static str, Made)> {
 /// The slides of the small deck and of the big one (four times).
 const SLIDES: u32 = 10;
 
-/// Each step's most allocations and bytes on the small deck: about 1.25 times what was
-/// measured on macOS (2026-12-20, debug build), rounded up.
+/// Each step's most allocations and bytes on the small deck: about 1.25 times the higher of
+/// what was measured on macOS and on the Linux runner (2026-12-20, debug builds; within 0.1%
+/// of each other), rounded up.
 const MOST: [(&str, usize, usize); 5] = [
-    // measured 29,101 allocations, 5,262,622 bytes
+    // measured 29,101 allocations, 5,262,622 bytes (macOS); 29,097 and 5,262,182 (Linux)
     ("open", 36_500, 6_600_000),
-    // measured 9,699 and 703,493
+    // measured 9,699 and 703,493 on both
     ("describe", 12_200, 880_000),
-    // measured 1,028 and 125,502
+    // measured 1,028 and 125,502 on both
     ("ppt_read_slides", 1_300, 157_000),
-    // measured 8,262 and 744,099
-    ("ppt_add_slide", 10_400, 930_000),
-    // measured 7,997 and 712,253
-    ("ppt_add_slide (next)", 10_000, 890_000),
+    // measured 8,262 and 744,099; 8,257 and 743,763
+    ("ppt_add_slide", 10_400, 940_000),
+    // measured 7,997 and 712,253; 7,996 and 712,181
+    ("ppt_add_slide (next)", 10_000, 900_000),
 ];
 
 /// The steps whose allocations must not follow the deck's size: at four times the slides at

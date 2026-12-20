@@ -160,7 +160,7 @@ const PARAGRAPHS: u32 = 300;
 /// Each step's most allocations and bytes on the small report: about 1.25 times the higher of
 /// what was measured on macOS and on the Linux runner (2026-12-20, debug builds), rounded up.
 const MOST: [(&str, usize, usize); 6] = [
-    // measured 23,818 allocations, 1,947,780 bytes (macOS); 27,482 and 2,473,460 (Linux)
+    // measured 27,507 allocations, 2,475,520 bytes (macOS); 27,489 and 2,474,820 (Linux)
     ("open", 34_500, 3_100_000),
     // measured 3,592 and 74,303
     ("describe", 4_500, 93_000),
@@ -171,7 +171,7 @@ const MOST: [(&str, usize, usize); 6] = [
     // measured 1,434 and 262,798
     ("word_set_text (next)", 1_800, 330_000),
     // measured 887 and 97,431
-    ("check", 1_100, 122_000),
+    ("check", 1_110, 122_000),
 ];
 
 /// The steps whose allocations must not follow the document's size: at four times the

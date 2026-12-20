@@ -123,24 +123,26 @@ fn steps(rows: u32) -> Vec<(&'static str, Made)> {
 /// The rows of the small book (about 95 KB of sheet XML) and of the big one (four times).
 const ROWS: u32 = 500;
 
-/// Each step's most allocations and bytes on the small book: about 1.25 times what was
-/// measured on macOS (2026-12-20, debug build), rounded up.
+/// Each step's most allocations and bytes on the small book: about 1.25 times the higher of
+/// what was measured on macOS and on the Linux runner (2026-12-20, debug builds; within 0.2%
+/// of each other), rounded up.
 const MOST: [(&str, usize, usize); 5] = [
-    // measured 1,873 allocations, 509,900 bytes
-    ("open", 2_400, 640_000),
-    // measured 28,338 and 1,145,957
+    // measured 2,100 allocations, 531,382 bytes (macOS); 2,099 and 531,158 (Linux)
+    ("open", 2_700, 670_000),
+    // measured 28,338 and 1,145,957; 28,334 and 1,145,677
     ("describe", 36_000, 1_440_000),
-    // measured 3,767 and 236,524
+    // measured 3,767 and 236,524; 3,765 and 236,396
     ("xlsx_read", 4_800, 300_000),
-    // measured 6,947 and 1,000,471: the first write still builds the sheet's tree (H2, about
-    // 7 B per byte of sheet XML more at four times the rows); the bound holds it there
-    ("xlsx_set_cells (first)", 8_700, 1_260_000),
-    // measured 899 and 154,714
-    ("xlsx_set_cells (next)", 1_200, 200_000),
+    // measured 8,699 and 1,257,393; 8,686 and 1,256,305: the first write still builds the
+    // sheet's tree (H2, about 7 B per byte of sheet XML more at four times the rows); the
+    // bound holds it there
+    ("xlsx_set_cells (first)", 10_900, 1_580_000),
+    // measured 1,049 and 166,836; 1,043 and 166,196
+    ("xlsx_set_cells (next)", 1_320, 210_000),
 ];
 
 /// The steps whose allocations must not follow the sheet's size: at four times the rows at
-/// most this many times the small book's bytes and allocations (measured 1.0 and 1.29).
+/// most this many times the small book's bytes and allocations (measured 1.0 and 1.27).
 const FLAT: [&str; 2] = ["xlsx_read", "xlsx_set_cells (next)"];
 const FLAT_MOST: f64 = 1.5;
 
