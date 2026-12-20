@@ -2,14 +2,20 @@
 """The nightly efficiency budgets (.github/workflows/budgets.yml): the gains of the efficiency
 audit (E1-E6, rounds 69-70) held by measured floors.
 
-    python3 tools/budgets.py run [--work DIR] [--json FILE] [--summary FILE] [--small]
+    python3 tools/budgets.py run [--work DIR] [--json FILE] [--summary FILE] [--small] [--counts]
+                                 [--reuse-inputs]
         Makes the made-up inputs (MADE_UP, below) in DIR, runs each case (CASES) in a child
         process of its own, and compares every metric with its floor in tools/budgets.toml.
         Prints the table (and writes it as Markdown to FILE, the job summary); --json keeps the
-        raw measurements.  Exit 1 when a probe fails or a `memory` floor is exceeded; a `time`
-        floor exceeded is a warning only (an `::warning::` annotation), as the user decided
-        (2026-12-20): runner speed varies, memory does not.  --small makes inputs a tenth of the
-        size and compares nothing (a quick look at the probes, locally).
+        raw measurements.  Exit 1 when a probe fails or a `memory` or `alloc` floor is exceeded;
+        a `time` floor exceeded is a warning only (an `::warning::` annotation), as the user
+        decided (2026-12-20): runner speed varies, memory does not.  --small makes inputs a tenth
+        of the size and compares nothing (a quick look at the probes, locally).
+        Without --counts it needs the ordinary ooxml-core and judges the `memory` and `time`
+        rows; with --counts it needs ooxml-core built with the feature alloc-count (its Rust
+        allocations counted, `ooxml_core._alloc_stats`) and judges the `alloc` rows alone: the
+        counters slow every thread, so no time is taken from that build.  --reuse-inputs keeps
+        the inputs a run before made in DIR (the job's second run).
     python3 tools/budgets.py probe CASE INPUT
         One case, in this process: one JSON line of its metrics (run starts these).
 
@@ -18,7 +24,8 @@ so a step's peak is its own; elsewhere the peak is ru_maxrss, never reset (local
 Times are CPU seconds (user + system) of the probe's process.  Every input is made up and made
 in the job (never a committed file): the Word report and the workbook are written here as XML;
 the deck starts from new_document's deck (its theme, master and layouts) and gets its slides here.
-No allocation counts yet: counting needs a counting allocator, not in the build (see the PR).
+Allocation counts are the Rust heap's (the counting build's): bytes allocated over the open,
+and the bytes live after the open and after close, each from the count where the case started.
 
 tools/budgets.toml: one [[budget]] per metric: `case`, `metric`, `kind` (memory | time), `floor`
 (the most allowed), `unit`, `measured` (what the floor was set from), `source` (the run that
@@ -48,7 +55,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TABLE = ROOT / "tools" / "budgets.toml"
 LINUX = sys.platform.startswith("linux")
-KINDS = ("memory", "time")
+KINDS = ("memory", "time", "alloc")
+#: The kinds each run judges: the ordinary build's, and the counting build's (--counts).
+JUDGED = {False: ("memory", "time"), True: ("alloc",)}
 #: A probe's own deadline (a hang fails the case, not the job's 30 minutes).
 PROBE_SECONDS = 600
 #: The made-up inputs at full size: paragraphs, cells (10 columns), slides.
@@ -105,8 +114,8 @@ class Verdict:
 
 
 def judge(budgets: list[Budget], measured: dict[str, dict]) -> list[Verdict]:
-    """Each budget against its case's measurements: ``FAIL`` past a memory floor or with no
-    value, ``over`` past a time floor."""
+    """Each budget against its case's measurements: ``FAIL`` past a memory or alloc floor or
+    with no value, ``over`` past a time floor."""
     out = []
     for b in budgets:
         value = measured.get(b.case, {}).get(b.metric)
@@ -115,7 +124,7 @@ def judge(budgets: list[Budget], measured: dict[str, dict]) -> list[Verdict]:
         elif value <= b.floor:
             result = "ok"
         else:
-            result = "FAIL" if b.kind == "memory" else "over"
+            result = "over" if b.kind == "time" else "FAIL"
         out.append(Verdict(b, value, result))
     return out
 
@@ -161,6 +170,17 @@ def peak_mb() -> float:
 def cpu_s() -> float:
     r = resource.getrusage(resource.RUSAGE_SELF)
     return r.ru_utime + r.ru_stime
+
+
+def alloc_stats() -> tuple[int, int] | None:
+    """The Rust heap's bytes allocated and bytes live so far, from the counting build of
+    ooxml-core; None from an ordinary build."""
+    import ooxml_core
+    stats = getattr(ooxml_core, "_alloc_stats", None)
+    if stats is None:
+        return None
+    _allocs, _frees, _reallocs, allocated, freed = stats()
+    return allocated, allocated - freed
 
 
 class Step:
@@ -435,12 +455,16 @@ def deck(n: int) -> bytes:
                           "[Content_Types].xml": types}, add)
 
 
-def make_inputs(work: Path, scale: float) -> dict[str, Path]:
+def make_inputs(work: Path, scale: float, reuse: bool = False) -> dict[str, Path]:
     work.mkdir(parents=True, exist_ok=True)
     out = {}
     for kind, make in (("report", report), ("book", book), ("deck", deck)):
         size = max(4, int(MADE_UP[kind] * scale))
         path = work / f"{kind}{size}.{ {'report': 'docx', 'book': 'xlsx', 'deck': 'pptx'}[kind] }"
+        if reuse and path.exists():
+            print(f"kept {path.name}: {path.stat().st_size / MB:.1f} MB", flush=True)
+            out[kind] = path
+            continue
         start = time.perf_counter()
         path.write_bytes(make(size))
         print(f"made {path.name}: {path.stat().st_size / MB:.1f} MB in {time.perf_counter() - start:.1f} s", flush=True)
@@ -473,11 +497,19 @@ def probe(case: str, path: Path) -> dict[str, float]:
     _tools, box = _toolbox(kind)
     data = path.read_bytes()
     session = box.session()
+    gc.collect()
     start_rss = rss_mb()
+    start = alloc_stats()
     with Step() as opened:
         doc = session.open(data, name=path.name)
     m: dict[str, float] = {}
     xml = _xml_bytes(path)
+    counts: dict[str, float] = {}
+    if start is not None and case.endswith("_open"):
+        allocated, live = (now - was for now, was in zip(alloc_stats(), start))
+        counts["open_alloc_per_xml_byte"] = allocated / xml
+        counts["open_alloc_per_file_byte"] = allocated / len(data)
+        counts["open_live_per_xml_byte"] = live / xml
     if case.endswith("_open"):
         m["open_cpu_s"] = opened.cpu
         m["open_s_per_xml_mb"] = opened.cpu / (xml / MB)
@@ -540,6 +572,10 @@ def probe(case: str, path: Path) -> dict[str, float]:
     del box
     gc.collect()
     m["closed_retained_mb"] = rss_mb() - start_rss
+    if start is not None:
+        # The counting build: its counts alone; its times and RSS are not this build's to give.
+        counts["closed_live_rust_mb"] = (alloc_stats()[1] - start[1]) / MB
+        m = counts
     return {k: round(v, 4) for k, v in m.items()}
 
 
@@ -552,8 +588,14 @@ MADE_UP_SIZE = dict(MADE_UP)
 
 
 def run(args: argparse.Namespace) -> int:
+    counting = alloc_stats() is not None
+    if counting != args.counts:
+        print("::error::budgets: " + ("--counts needs ooxml-core built with the feature alloc-count"
+                                      if args.counts else "this ooxml-core counts its allocations (feature "
+                                      "alloc-count): no time or RSS is measured with it; run with --counts"))
+        return 1
     scale = 0.1 if args.small else 1.0
-    inputs = make_inputs(Path(args.work), scale)
+    inputs = make_inputs(Path(args.work), scale, args.reuse_inputs)
     sizes = {k: max(4, int(v * scale)) for k, v in MADE_UP.items()}
     env = {**os.environ, "BUDGETS_SIZES": json.dumps(sizes)}
     measured: dict[str, dict] = {}
@@ -580,12 +622,13 @@ def run(args: argparse.Namespace) -> int:
     if args.small:
         print("--small: inputs a tenth of the size, nothing compared")
         return 1 if failed else 0
-    verdicts = judge(load(), measured)
+    verdicts = judge([b for b in load() if b.kind in JUDGED[args.counts]], measured)
     text = table(verdicts)
     print(text)
     if args.summary:
         with open(args.summary, "a", encoding="utf-8") as f:
-            f.write("## Efficiency budgets\n\n" + text + "\n")
+            title = "Allocation counts (the counting build)" if args.counts else "Efficiency budgets"
+            f.write(f"## {title}\n\n" + text + "\n")
     for v in verdicts:
         if v.result == "over":
             print(f"::warning::time budget {v.budget.name}: {v.value:g} {v.budget.unit} over its floor "
@@ -606,6 +649,8 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--json")
     r.add_argument("--summary", default=os.environ.get("GITHUB_STEP_SUMMARY"))
     r.add_argument("--small", action="store_true")
+    r.add_argument("--counts", action="store_true")
+    r.add_argument("--reuse-inputs", action="store_true")
     q = sub.add_parser("probe")
     q.add_argument("case", choices=sorted(CASES))
     q.add_argument("input")

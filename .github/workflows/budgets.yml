@@ -7,6 +7,10 @@ name: Efficiency budgets
 # tools/budgets.toml (the floor, the value it was set from and the run that measured it).  A
 # memory floor exceeded or a probe that fails fails the job; a time floor exceeded is a warning
 # only (user, 2026-12-20).  The table goes to the job summary, the raw numbers to an artifact.
+# Then ooxml-core is built again with the feature alloc-count (stats_alloc counts its Rust
+# allocations; no wheel or other build ever has it) and the same inputs are measured by a second
+# run, --counts, held to the `alloc` floors, which fail as memory floors do; that build's counters
+# slow every thread, so no time comes from it.
 # Linux only: the macOS runners are the scarce ones, and production runs Linux.  Not a required
 # check.  Nightly on main, a manual run (`gh workflow run budgets.yml --ref <branch>`), and a pull
 # request that changes this workflow, tools/budgets.py or its table.
@@ -17,6 +21,7 @@ on:
       - .github/workflows/budgets.yml
       - tools/budgets.py
       - tools/budgets.toml
+      - crates/python/**
   workflow_dispatch:
   # Nightly, after ci.yml's (02:07) and freethreading.yml's (02:37).
   schedule:
@@ -54,6 +59,7 @@ jobs:
       - uses: ./.github/actions/substitute-fonts
 
       - name: Install the three agents and the core from this checkout
+        id: install
         run: |
           python -m pip install --upgrade pip
           # lxml 7 (a pre-release for now) leaves the GIL off on 3.15t; lxml 6 does not.
@@ -65,12 +71,27 @@ jobs:
       - name: Measure and compare with the floors
         run: python tools/budgets.py run --json budgets.json
 
+      # The counting build replaces the ordinary one, after it measured: allocation counts only.
+      - name: Build ooxml-core again with its allocations counted (feature alloc-count)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          MATURIN_PEP517_ARGS: --features alloc-count
+        run: |
+          python -m pip install --no-cache-dir --force-reinstall --no-deps ./python/ooxml-core
+          python -c "import ooxml_core; print('counting:', ooxml_core._alloc_stats())"
+
+      - name: Count allocations and compare with the floors
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: python tools/budgets.py run --counts --reuse-inputs --json budgets-counts.json
+
       - name: Keep the measurements
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: budgets
-          path: budgets.json
+          path: |
+            budgets.json
+            budgets-counts.json
           retention-days: 30
           if-no-files-found: ignore
 

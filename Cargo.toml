@@ -192,6 +192,10 @@ gif = "=0.14.2"
 # The outline reader usvg links, for a text's glyphs written as paths (ooxml-raster `outlines`):
 # no other crate, the same version and features, so each outline is the one resvg draws.
 skrifa = { version = "=0.44.0", default-features = false, features = ["std"] }
+# A counting global allocator, for allocation counts only (user OK 2026-12-20, supply-chain review
+# agent-work efficiency-audit/e9b): ooxml-core's non-default feature `alloc-count` (the nightly
+# budgets build alone) and the dev-dependency of the PR-time allocation tests; never in a wheel.
+stats_alloc = "=0.1.10"
 
 # The architecture's standards (docs/architecture/README.md, section 2), for every crate that
 # says `[lints] workspace = true` (every crate).  Tests may unwrap (clippy.toml).
