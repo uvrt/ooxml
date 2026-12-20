@@ -326,16 +326,10 @@ class Converter:
         ``None`` before a reading has ended.  A reading ends when :meth:`markdown`'s chunks
         are read to their end (:meth:`write_markdown` returns), or when :meth:`pictures` or
         :meth:`embedded` read the package before one; a reading left part way leaves the
-        last ended one's.  The keys are the format's own:
-
-        - a document: ``paragraphs``, ``pictures``, ``window_peak``, ``largest_block`` and
-          ``code_held``;
-        - a deck: ``slides``, ``copies`` (redline copies left out) and ``largest_slide``;
-        - a workbook: ``sheets``, ``rows``, ``tables_widened``, ``formulas_unsaved`` and
-          ``largest_piece``;
-
-        and each ``outstanding_peak`` and ``held_peak`` (the most description requests
-        outstanding at once, the most Markdown held behind one; 0 without descriptions).
+        last ended one's.  The keys are the format's own, each format library's
+        ``docs/convert.md`` lists them, and every format has ``outstanding_peak`` and
+        ``held_peak`` (the most description requests outstanding at once, the most Markdown
+        held behind one; 0 without descriptions).
         Sizes are in bytes."""
         found = self._open().counters()
         return None if found is None else dict(found)
