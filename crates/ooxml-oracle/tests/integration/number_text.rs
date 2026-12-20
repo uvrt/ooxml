@@ -5,6 +5,7 @@
 //!
 //! - `number-text-excel-en_US.json`: Excel started in en_US and English for the run; the
 //!   formatter under its default locale (en-US), compared exactly.
+//! - `fraction-excel-en_US.json` (`fraction_probe.py`): fraction codes, the same way.
 //! - `number-text-excel.json`: the machine's nl_BE; the formatter under nl-BE (its
 //!   separators, day-month-year, Dutch date names). Excel writes logical values and errors in
 //!   its interface language and the formatter in en-US (as Excel did under en_US), so the
@@ -34,6 +35,15 @@ fn en_us(shown: &str) -> String {
 #[test]
 fn cell_text_shows_what_excel_shows_in_en_us() {
     compare("number-text-excel-en_US.json", "en_US", &Locale::default(), |s| {
+        s.to_owned()
+    });
+}
+
+/// Fractions (round 72 R1b): `fraction_probe.py`'s made-up values through fraction codes with
+/// and without an integer part, fixed denominators and a text section, Excel in en_US.
+#[test]
+fn fractions_show_what_excel_shows_in_en_us() {
+    compare("fraction-excel-en_US.json", "en_US", &Locale::default(), |s| {
         s.to_owned()
     });
 }

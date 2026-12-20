@@ -6,8 +6,7 @@
 //! day names Excel showed are the formatter's.
 //!
 //! Not compared: `####` (a negative date or time; an accounting code's `*` fill, which Excel
-//! for Mac's Range.Text gives as `####` at any width) and ids 13 and 70 (`# ??/??`: Excel takes
-//! the last continued-fraction convergent, round 72 R1b).
+//! for Mac's Range.Text gives as `####` at any width).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -76,7 +75,7 @@ fn compare(measured: &str, locale: &Locale) {
             }
         }
         let shown = case["shown"].as_str().unwrap();
-        if matches!(id, 13 | 70) || (shown.starts_with("##") && shown.chars().all(|c| c == '#')) {
+        if shown.starts_with("##") && shown.chars().all(|c| c == '#') {
             continue;
         }
         let text;
