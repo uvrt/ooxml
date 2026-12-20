@@ -244,8 +244,8 @@ source = "run 50601375165 (PR 929, 793115c7f)"
 case = "deck_render"
 metric = "closed_retained_mb"
 kind = "memory"
-floor = 160.0
+floor = 190.0
 unit = "MB of RSS after close"
-measured = 131.125
-source = "run 50601375165 (PR 929, 793115c7f)"
+measured = 151.168
+source = "run 50603774079 (PR 929, d8384e40d): the highest of four runs (125.6 to 151.2)"
 target = "<= 20"
