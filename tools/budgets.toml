@@ -5,7 +5,7 @@
 # efficiency audit plan's goal (its section 4, Budgets), shown, not checked.
 # Raise a floor only with the run that measured the new value as its source.
 # Floors: time twice the measured value; memory 1.25 times it, and for MB at least 32 MB more
-# (glibc's retention varies from run to run).
+# (glibc's retention varies from run to run); a sub-millisecond time gets 5 ms.
 
 [[budget]]
 case = "report_open"
@@ -132,6 +132,16 @@ floor = 69.7
 unit = "MB peak over the open"
 measured = 37.707
 source = "run 50601375165 (PR 929, 793115c7f)"
+
+[[budget]]
+case = "book_write"
+metric = "write_next_cpu_ms"
+kind = "time"
+floor = 5
+unit = "CPU ms, the next cell at 1 M cells"
+measured = 0.662
+source = "run 50603048841 (PR 929, 9782383ee)"
+target = "<= 50"
 
 [[budget]]
 case = "book_read"
