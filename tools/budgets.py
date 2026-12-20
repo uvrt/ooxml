@@ -504,6 +504,11 @@ def probe(case: str, path: Path) -> dict[str, float]:
             _call(box, session, "xlsx_set_cells", {"doc": doc, "cells": [{"address": "Data!L2", "number": 1},
                                                                          {"address": "Data!L3", "formula": "=L2*2"}]})
         m["write_cpu_ms"], m["write_peak_mb"] = step.cpu * 1000, step.peak
+        # The next small write: the first one indexes the sheet (E3), this one only writes.
+        step = Step()
+        with step:
+            _call(box, session, "xlsx_set_cells", {"doc": doc, "cells": [{"address": "Data!L4", "number": 2}]})
+        m["write_next_cpu_ms"] = step.cpu * 1000
     elif case == "book_read":
         from xlsx_agent.tools import read_cells
         rows = MADE_UP_SIZE["book"] // 10

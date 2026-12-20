@@ -163,6 +163,35 @@ source = "run 50601375165 (PR 929, 793115c7f)"
 target = "<= 20"
 
 [[budget]]
+case = "book_rows"
+metric = "read_rows_us_per_cell"
+kind = "time"
+floor = 2.57
+unit = "CPU us per cell"
+measured = 1.283
+source = "run 50602270484 (PR 929, 5b714b17b)"
+
+[[budget]]
+case = "book_rows"
+metric = "read_rows_peak_kb_per_cell"
+kind = "memory"
+floor = 0.0471
+unit = "KB peak per cell"
+measured = 0.0377
+source = "run 50602270484 (PR 929, 5b714b17b)"
+target = "a page's rows, not the target's"
+
+[[budget]]
+case = "book_rows"
+metric = "closed_retained_mb"
+kind = "memory"
+floor = 72.2
+unit = "MB of RSS after close"
+measured = 40.1992
+source = "run 50602270484 (PR 929, 5b714b17b)"
+target = "<= 20"
+
+[[budget]]
 case = "deck_open"
 metric = "open_peak_per_file_byte"
 kind = "memory"
