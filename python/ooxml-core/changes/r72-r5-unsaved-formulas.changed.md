@@ -1,1 +1,0 @@
-- `PackageStream` of kind `"xlsx"` writes a formula cell with no saved value as its formula in a code span (`` `=1+1` ``; a shared formula's other cells the group's formula moved to them; `` `=…` `` where the text is withheld) instead of leaving it empty, and `counters()` gives `formulas_unsaved`. Round 72.

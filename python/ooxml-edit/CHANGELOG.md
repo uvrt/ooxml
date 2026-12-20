@@ -4,6 +4,18 @@ Versions are those in `pyproject.toml`; none is published to PyPI yet. Each vers
 reaches `main` is tagged `v<version>` on the commit that brought it, from 0.62.0; the
 earlier ones were never tagged.
 
+## 0.131.4 -- v2026.12.20.2
+
+### Added
+
+- `Converter.markdown()` and `write_markdown()` take `cell_descriptions` (one of `CELL_DESCRIPTIONS`: `"inline"`, the default and unchanged; `"after_table"`; `"auto"`; else a `ValueError` naming them). `"after_table"`: a table cell's description goes after the table (the outermost one) as a note `[^picture-N]: ...` (`[^embedded-N]`), its other lines indented by 4, the cell pointing to it with `[^picture-N]` right after the marker; the request's `context` is `"after_table"`. `"auto"`: after the table only where the answer has more than one line or a line that starts a block (`|`, `#`, `>`, a list marker, a fence). Round 72.
+
+- `Converter.markdown()` and `write_markdown()` take `before_chars` (`None` by default; at most `MAX_BEFORE_CHARS`, 65,536, else a `ValueError` naming the limit). With it, a callable `picture_text` / `embedded_text` is called with the ordinal and the request: `request.record` (the converter's `Picture` or `Embedded` as read so far, `offset` `None`), `request.before` (the last `before_chars` characters of the Markdown before the marker, written without descriptions, so the same whatever order futures finish) and `request.plain_offset` (where the marker starts in that Markdown). Without it the callable is called with the ordinal alone, as before. Round 72.
+
+### Changed
+
+- `Converter.prepare()`'s docstring lists TIFF among the formats prepared: the Rust core now reads a TIFF's first page, band by band. Round 72, r72-r4b.
+
 ## 0.131.3 -- v2026.12.20.1
 
 ### Added

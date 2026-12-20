@@ -5,6 +5,23 @@ pptx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail.
 
+## 0.2.8 -- v2026.12.20.2
+
+### Added
+
+- `markdown()` and `write_markdown()` take `cell_descriptions` (`"inline"`, `"after_table"`, `"auto"`), as docx-agent's; it changes nothing here: no picture is ever in a table cell (see docs/convert.md). Round 72.
+
+- `markdown()` and `write_markdown()` take `before_chars`: a describer callable is then given the request too, with the record as read so far and the Markdown before the marker (see docs/convert.md). Round 72.
+
+### Changed
+
+- Cells copied from a workbook show built-in number format ids as Excel shows them in the locale (en-US, nl-BE, fr-BE measured): a date in built-in format 14 is `1/15/24` in en-US, not `01-15-24`.
+- Dates written for the fr-BE locale use Excel's French (Belgium) short day names, without a dot (`lun`, not `lun.`).
+
+- `prepare()` reads a lossless JPEG (grey or RGB, 2 to 16 bits a sample): decoded whole within the 512 MiB whole-decode budget (checked from its header before decoding: about 64 Mpx grey or 14 Mpx RGB at 8 bits), each sample shown at 8 bits as round(v × 255 / (2^bits − 1)), as libjpeg-turbo and Pillow show it. Before, it was a `ValueError`. Arithmetic-coded and 12-bit JPEGs are still refused, and the refusal now names which ("an arithmetic-coded JPEG", "a 12-bit JPEG"). Round 72, r72-r4a.
+
+- `prepare()` reads a TIFF (its first page); before, it was a `ValueError`. It is read one band at a time (a strip, or a row of tiles), so a large one never sits in memory whole: uncompressed, PackBits, LZW and Deflate (with or without the predictor), CCITT fax (Modified Huffman, Group 3 1-D, Group 4, either bit order) and JPEG; 1 to 16 bits a sample, grey, RGB, palette or CMYK, with or without alpha, in strips or tiles, chunky or planar. `format` is `"tiff"`; `notes` says when there is more than one page. A band over 512 MiB, and kinds not read (floating-point samples, CIE L*a*b*, 2-D Group 3, old-style JPEG...), are refused before anything is decoded, naming which. Round 72, r72-r4b.
+
 ## 0.2.7 -- v2026.12.20
 
 ### Added
