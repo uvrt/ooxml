@@ -13,6 +13,7 @@
 use super::nodes::{element, insert_child, places, remove_child, replace_child};
 use super::styles::StyleSheet;
 use super::{no_formats, WorkbookWriter};
+use crate::book::BuiltinFormats;
 use crate::SheetsError;
 use ooxml_base::pyfmt::number_text;
 use ooxml_xml::{Attribute, Element, Node, QName};
@@ -80,27 +81,6 @@ const SHEET_ORDER: [&str; 11] = [
     "tableStyles",
     "colors",
     "extLst",
-];
-/// The built-in number formats a code is written as (18.8.30, "All Languages"; Excel wrote
-/// `0.00` and `#,##0.00` as 2 and 4). Dates and times are left out: Excel shows some of them
-/// in the system's date order.
-const BUILTIN_CODES: [(&str, u32); 16] = [
-    ("General", 0),
-    ("0", 1),
-    ("0.00", 2),
-    ("#,##0", 3),
-    ("#,##0.00", 4),
-    ("0%", 9),
-    ("0.00%", 10),
-    ("0.00E+00", 11),
-    ("# ?/?", 12),
-    ("# ??/??", 13),
-    ("#,##0 ;(#,##0)", 37),
-    ("#,##0 ;[Red](#,##0)", 38),
-    ("#,##0.00;(#,##0.00)", 39),
-    ("#,##0.00;[Red](#,##0.00)", 40),
-    ("##0.0E+0", 48),
-    ("@", 49),
 ];
 /// 18.8.7: the English names of the built-in cell styles (`cellStyle builtinId`).
 const BUILTIN_STYLE_NAMES: [(u32, &str); 25] = [
@@ -631,11 +611,12 @@ fn made_container(sheet: &mut StyleSheet, container: &str) -> (usize, Element) {
     (place, made)
 }
 
-/// A number format's id: a built-in code's, the workbook's own format of that code, or one
-/// added from 164 (0.1's `number_format_id`).
+/// A number format's id: the built-in id every locale reads as the code
+/// ([`BuiltinFormats::locale_independent_id`]), the workbook's own format of that code, or
+/// one added from 164 (0.1's `number_format_id`).
 fn number_format_id(sheet: &mut StyleSheet, code: &str) -> u32 {
-    if let Some((_, id)) = BUILTIN_CODES.iter().find(|(c, _)| *c == code) {
-        return *id;
+    if let Some(id) = BuiltinFormats::locale_independent_id(code).and_then(|id| u32::try_from(id).ok()) {
+        return id;
     }
     let mut used: Vec<u32> = Vec::new();
     if let Some((_, container)) = sheet.container("numFmts") {

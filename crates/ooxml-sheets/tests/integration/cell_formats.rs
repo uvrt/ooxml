@@ -6,9 +6,11 @@
 //! format, a font's face changed; each `apply*` flag, and the counts.
 
 use super::write::part;
+use ooxml_numfmt::Locale;
 use ooxml_opc::{Limits, Package};
+use ooxml_sheets::book::BuiltinFormats;
 use ooxml_sheets::write::{BorderLine, BorderSides, CellFormats, Edges, FormatSpec, WorkbookWriter};
-use ooxml_sheets::{Area, Cell};
+use ooxml_sheets::{Area, Cell, Workbook};
 use ooxml_zip::{Method, NewEntry, Writer};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -207,4 +209,64 @@ fn a_cell_style_is_named_as_stored_or_by_its_english_name() {
         writer.cell_style("Nope").unwrap(),
         Err("the workbook has no cell style 'Nope'; it has: Kop 2, Normal".to_owned())
     );
+}
+
+/// Round 72: a code given is written as a built-in id only when every locale the reader knows
+/// reads that id as the code; any other code (such as `#,##0.00;(#,##0.00)`, which Excel shows
+/// as id 39's `#,##0.00_);(#,##0.00)`) is the workbook's own. Every code the reader gives an
+/// id 0 to 49, in the measured locales and the standard's, reads back as given everywhere.
+#[test]
+fn a_code_is_built_in_only_where_every_locale_reads_it_so() {
+    let locales = [
+        Locale::default(),
+        Locale::new(',', '.', "dmy", "nl-BE", ';').unwrap(),
+        Locale::new(',', ' ', "dmy", "fr-BE", ';').unwrap(),
+        Locale::new('.', ',', "dmy", "en-GB", ',').unwrap(),
+        Locale::new('.', ',', "ymd", "ja-JP", ',').unwrap(),
+    ];
+    let mut codes: Vec<String> = Vec::new();
+    for locale in &locales {
+        for id in 0..=49 {
+            if let Some(code) = BuiltinFormats::for_locale(locale).format(id).code {
+                if !codes.contains(&code) {
+                    codes.push(code);
+                }
+            }
+        }
+    }
+    codes.extend(["#,##0.00;(#,##0.00)".to_owned(), "#,##0 ;(#,##0)".to_owned()]);
+    let given = &cases()["_book"];
+    let input = book(given["styles"].as_str().unwrap(), given["sheet"].as_str().unwrap());
+    let mut built_in: Vec<i64> = Vec::new();
+    for code in &codes {
+        let package = Package::open(Arc::from(input.clone()), &Limits::default()).unwrap();
+        let mut writer = WorkbookWriter::for_edit(package.clone()).unwrap();
+        let options = FormatSpec {
+            number_format: Some(code.clone()),
+            ..FormatSpec::default()
+        };
+        let made = CellFormats::default()
+            .derive(&mut writer, 0, &options, Edges::default())
+            .unwrap();
+        let bytes = writer.finish_package().unwrap().unwrap_or(package).save().unwrap();
+        let read = Workbook::open(Arc::from(bytes), &Limits::default()).unwrap();
+        let id = read
+            .styles(BuiltinFormats::default())
+            .unwrap()
+            .format_id(i64::from(made));
+        if id < 164 {
+            built_in.push(id);
+        }
+        for locale in &locales {
+            let styles = read.styles(BuiltinFormats::for_locale(locale)).unwrap();
+            assert_eq!(
+                styles.format(i64::from(made)).code.as_deref(),
+                Some(code.as_str()),
+                "{code:?} written as id {id}, read in {}",
+                locale.language
+            );
+        }
+    }
+    built_in.sort_unstable();
+    assert_eq!(built_in, [0, 1, 2, 3, 4, 9, 10, 11, 12, 13, 18, 19, 45, 46, 48, 49]);
 }

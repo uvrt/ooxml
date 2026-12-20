@@ -429,6 +429,25 @@ impl BuiltinFormats {
         BuiltinFormats { table }
     }
 
+    /// The built-in id every locale reads as `code`: one whose code is `code` in each measured
+    /// locale's table and in §18.8.30's, read in any of its languages (round 72: a writer
+    /// writes other codes as the workbook's own, so a code Excel shows another way, such as
+    /// `#,##0.00;(#,##0.00)` that Excel shows as id 39's `#,##0.00_);(#,##0.00)`, reads back
+    /// as given). `None`: no such id.
+    #[must_use]
+    pub fn locale_independent_id(code: &str) -> Option<i64> {
+        let tables = MEASURED
+            .iter()
+            .map(|(_, own)| BuiltinTable::Measured(own))
+            .chain(std::iter::once(BuiltinTable::Standard(None)))
+            .chain(LANGUAGES.iter().map(|(tag, _)| BuiltinTable::Standard(Some(*tag))));
+        let tables: Vec<BuiltinFormats> = tables.map(|table| BuiltinFormats { table }).collect();
+        MEASURED_COMMON
+            .iter()
+            .map(|(id, _)| *id)
+            .find(|id| tables.iter().all(|t| t.format(*id).code.as_deref() == Some(code)))
+    }
+
     /// The built-in format `id`.
     #[must_use]
     pub fn format(self, id: i64) -> NumberFormat {

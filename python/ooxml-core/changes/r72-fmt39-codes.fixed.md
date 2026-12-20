@@ -1,0 +1,1 @@
+- A cell format's number format code is written as a built-in id only where every locale reads that id as the code (ids 0–4, 9–13, 18, 19, 45, 46, 48 and 49); any other code, such as §18.8.30's `#,##0.00;(#,##0.00)` that Excel shows as id 39's `#,##0.00_);(#,##0.00)`, is the workbook's own and reads back as given. Round 72.

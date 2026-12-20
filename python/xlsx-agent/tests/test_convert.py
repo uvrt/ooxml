@@ -203,8 +203,11 @@ GENERATED = (
 
 def test_a_formula_with_no_saved_value_shows_its_formula():
     with open_xlsx(book([("Gen", None, GENERATED, None)], [])) as b:
+        assert b.counters() is None, "no reading has ended"
         text = "".join(b.markdown())
-        counters = b._open().counters()
+        counters = b.counters()
+    assert set(counters) == {"sheets", "rows", "tables_widened", "formulas_unsaved", "largest_piece",
+                             "outstanding_peak", "held_peak"}
     assert text == ('Sheet: Gen\n\n| `="Item"` | `=UPPER("total")` |\n| --- | --- |\n| plain | `=1+1` |\n'
                     '| pipe | `=IF(A3="a\\|b",1,2)` |\n| shared | `=B2*$B$2` |\n|  | `=B3*$B$2` |\n| saved | 6 |\n'), \
         "a code span, the header row too; a shared formula moved to its cell; a saved value as before"
@@ -242,7 +245,7 @@ def test_chunks_are_bounded_and_join_to_the_whole(size, text):
 def test_records_carry_their_sheet_anchor_and_part(text):
     with open_xlsx(BOOK) as b:
         pictures, objects, media = b.pictures(), b.embedded(), b.media()
-        counters = b._open().counters()
+        counters = b.counters()
     assert all(isinstance(p, Picture) and isinstance(p, ooxml_edit.convert.Picture) for p in pictures)
     assert objects == [] and Embedded is ooxml_edit.convert.Embedded, "a sheet shows no embedded object"
     assert [(p.ordinal, p.sheet, p.anchor, p.title) for p in pictures] == [
@@ -474,7 +477,7 @@ with open_xlsx(sys.argv[1]) as b:
     opened, chars = peak(), 0
     for chunk in b.markdown():
         chars += len(chunk)
-    rows = b._open().counters()["rows"]
+    rows = b.counters()["rows"]
 print(start, opened, peak(), chars, rows)
 """
 
