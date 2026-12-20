@@ -16,6 +16,13 @@ ns wpg WPG
 ns w14 W14
 ns r R
 
+# Names hand-written readers match by id (`xmlread::Name`) that no view below reads; every
+# view's own name and its children's have one already.
+names w customXml t ins del moveFrom moveTo smartTag hyperlink dir bdo fldSimple bookmarkStart
+names w fldChar instrText delInstrText commentReference footnoteRef endnoteRef annotationRef
+names w separator continuationSeparator lastRenderedPageBreak object
+names w tcPrChange vMerge cellIns tcW pPrChange
+
 # -- any element -------------------------------------------------------------------------
 
 view Any * | Any element, read by its children and attributes alone.

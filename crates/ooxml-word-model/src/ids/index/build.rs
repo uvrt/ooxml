@@ -276,11 +276,12 @@ fn labels_between(removed: &[Seg], low: u64, high: u64, count: usize) -> Option<
 impl Count {
     /// A segment's contribution.
     pub(super) fn of(seg: &Seg) -> Count {
+        let top = seg.body.top_name();
         Count {
             paragraphs: seg.body.paragraphs.len(),
             tables: seg.body.tables.len(),
             unstamped: seg.body.unstamped as usize,
-            names: std::array::from_fn(|k| u32::from(seg.body.top_name() == Some(k))),
+            names: std::array::from_fn(|k| u32::from(top == Some(k))),
             last: seg.label,
         }
     }

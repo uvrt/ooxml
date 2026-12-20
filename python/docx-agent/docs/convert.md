@@ -110,6 +110,32 @@ with ThreadPoolExecutor(8) as pool, open_docx("report.docx") as doc:
         out.write(chunk)
 ```
 
+#### The text before the marker
+
+With `before_chars` (`None` by default; at most 65,536, else a `ValueError` naming the
+limit), a callable is called with two arguments, the ordinal and the request
+(`ooxml_edit.streams.DescriptionRequest`), so it can describe a picture in its context
+in the same reading that gives the text and the records:
+
+- `request.record`: the `Picture` or `Embedded` as read so far (`offset` is `None`; a
+  picture's part described, `pixels`, `format`, `content_type`, but not hashed, so
+  `sha256` is `None`). A picture's request comes once the paragraph after its own is read,
+  so its `caption` is there (one block more is held);
+- `request.before`: the last `before_chars` characters of the Markdown before the marker;
+- `request.plain_offset`: where the marker starts in that Markdown.
+
+That Markdown is the reading's own, written without descriptions: `before` and
+`plain_offset` are the same whatever order the answers come in, and `plain_offset` is the
+offset a reading without descriptions gives the record. A mapping is asked as without
+`before_chars`. Memory: `before_chars` characters of text, and one such text per request
+outstanding.
+
+```python
+def describe(ordinal, request):
+    return pool.submit(vision_model_describe, request.record, request.before)
+doc.markdown(picture_text=describe, before_chars=2000)
+```
+
 An exception raised by the callable or by a future's `result()` ends the reading: the
 chunks already given stay valid, and the futures still outstanding are left as they are
 (not cancelled). The chunks are read from one place at a time: calling the same iterator
@@ -165,8 +191,13 @@ and notes where each band's data is in each scan; the others decode only their b
 `tiles()` (about 5 times the CPU of one whole decode, peak about 71 MB), and `notes` says
 how many passes when there is more than one. Its overview alone is decoded at the
 coarsest DCT scale that gives the size a baseline JPEG's would have (at 1/8 only the DC
-coefficients are kept). Arithmetic-coded, lossless and 12-bit JPEGs are refused, saying to
-send a baseline JPEG or a PNG. An interlaced PNG, a GIF's first frame, a WebP and a BMP are decoded whole within a budget; EMF, WMF and SVG
+coefficients are kept). A lossless JPEG (grey or RGB, 2 to 16 bits a sample) is decoded
+whole within a budget (the bytes its decode takes, from its header, at most 512 MiB: about
+64 Mpx grey or 14 Mpx RGB at 8 bits); a
+sample of another depth than 8 bits is shown at 8 bits as round(v × 255 / (2^bits − 1)), as
+libjpeg-turbo and Pillow show it. Arithmetic-coded, hierarchical and 12-bit JPEGs, and a
+lossless one in YCbCr or CMYK, are refused, the refusal naming which and saying to send a
+baseline JPEG or a PNG. An interlaced PNG, a GIF's first frame, a WebP and a BMP are decoded whole within a budget; EMF, WMF and SVG
 are drawn at the overview's size, without tiles. A part that is not one of these (TIFF,
 say) or a picture over its budget is a `ValueError` saying why.
 

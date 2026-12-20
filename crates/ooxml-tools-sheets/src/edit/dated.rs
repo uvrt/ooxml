@@ -399,7 +399,7 @@ pub(crate) fn shows(moment: Moment, style: u32, count: Option<usize>, found: &Nu
         }
     }
     // a built-in id (no code of the file's) whose code depends on the application's language
-    if language_id(found.id) && (found.builtin || found.code.is_none()) {
+    if language_id(found.id) && found.code.is_none() {
         return Err(format!(
             "it is not known to show one in the workbook's language; give one: {give}"
         ));

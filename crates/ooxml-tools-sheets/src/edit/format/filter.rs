@@ -34,7 +34,7 @@ use crate::edit::Head;
 use ooxml_base::pystr::casefold;
 use ooxml_numfmt::{CellFormat, CellValue};
 use ooxml_sheets::address::{column_index, column_letters, format_range, Span};
-use ooxml_sheets::book::{format_language, Cache, FormatKind, Styles, Table};
+use ooxml_sheets::book::{BuiltinFormats, Cache, FormatKind, Styles, Table};
 use ooxml_sheets::filter::{bool_text, parse_day, serial_day, Condition, Criterion, Day, Op, Shown};
 use ooxml_sheets::{Area, Cell, Value as CellData, WorkbookWriter, MAX_ROW};
 use ooxml_tools::ToolError;
@@ -420,7 +420,7 @@ fn header_texts(
 ) -> Result<Vec<String>, ToolError> {
     let mut headers = Vec::new();
     let formats = writer
-        .number_formats(format_language(&head.settings.locale.language))
+        .number_formats(BuiltinFormats::for_locale(&head.settings.locale))
         .map_err(internal)?;
     for column in area.first.column..=area.last.column {
         let cell = Cell {
@@ -737,7 +737,7 @@ fn read_columns(
     problems: &mut Problems,
 ) -> Result<Reading, ToolError> {
     let formats = writer
-        .number_formats(format_language(&head.settings.locale.language))
+        .number_formats(BuiltinFormats::for_locale(&head.settings.locale))
         .map_err(internal)?;
     let sheet = label(place.target.sheet);
     let mut columns = Vec::new();

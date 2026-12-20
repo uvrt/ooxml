@@ -38,7 +38,7 @@
 
 use super::{content_kept_in, row_ends, View};
 use crate::docx::tables::{grid_span, past_widest, row_cells, RowSpec};
-use crate::xmlread::{attr_in, child_in, Ns};
+use crate::xmlread::{attr_in, child_in, child_named, pick, Name, Ns};
 use ooxml_xml::Element;
 use std::collections::{BTreeSet, HashSet};
 use std::ops::Range;
@@ -707,17 +707,32 @@ impl View {
     /// that makes it keeps it; Word 16.106, lane fix-final-grid, `VMerge`, `VMergeBack`).
     #[must_use]
     pub fn merge_element(self, cell: &Element) -> Option<&Element> {
-        let properties = child_in(cell, Ns::W, "tcPr")?;
-        let old = child_in(properties, Ns::W, "tcPrChange").and_then(|c| child_in(c, Ns::W, "tcPr"));
+        let properties = child_named(cell, Name::WTcPr)?;
+        let [change, merge] = pick(properties, [Name::WTcPrChange, Name::WVMerge]);
+        self.merge_in(properties, change, merge)
+    }
+
+    /// [`View::merge_element`] of a cell whose `w:tcPr` is `properties`, its `w:tcPrChange`
+    /// `change` and its `w:vMerge` `merge` (found in one walk).
+    pub(super) fn merge_in<'e>(
+        self,
+        properties: &'e Element,
+        change: Option<&'e Element>,
+        merge: Option<&'e Element>,
+    ) -> Option<&'e Element> {
+        let old = change.and_then(|c| child_named(c, Name::WTcPr));
         let (own, other) = match self {
             View::Final => (Some(properties), old),
             View::Original => (old.or(Some(properties)), old.map(|_| properties)),
             View::Markup => (Some(properties), None),
         };
-        [own, other]
-            .into_iter()
-            .flatten()
-            .find_map(|p| child_in(p, Ns::W, "vMerge"))
+        [own, other].into_iter().flatten().find_map(|p| {
+            if std::ptr::eq(p, properties) {
+                merge
+            } else {
+                child_named(p, Name::WVMerge)
+            }
+        })
     }
 }
 

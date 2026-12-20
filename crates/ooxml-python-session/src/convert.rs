@@ -18,14 +18,16 @@
 //!
 //! Descriptions of pictures and embedded objects (round 71's supply protocol): asked for, the
 //! chunks give `DescriptionRequest`s between the text, answered with `supply` in any order;
-//! Python makes the answers (the converters' `picture_text`, `embedded_text`).
+//! Python makes the answers (the converters' `picture_text`, `embedded_text`). Asked for
+//! the text before each marker (`before_chars`, round 72), each request also carries its
+//! record as read so far and that text (`ooxml_base::supply::Before`).
 //!
 //! Must not: read the package (the format streams and `ooxml_opc` do), call back into
 //! Python, or bound the package's size beyond the limits it is given.
 
 use crate::host::office_tables;
 use crate::prepare::{prepare, PictureSource, PyPrepared};
-use ooxml_base::supply::{Ahead, Asks, Described, Piece, Request, SupplyError};
+use ooxml_base::supply::{Ahead, Asks, Before, Described, Piece, Request, SupplyError, MAX_BEFORE_CHARS};
 use ooxml_base::Limits;
 use ooxml_fonts::OfficeTables;
 use ooxml_opc::{Media, Relationship, StreamError, StreamedPackage};
@@ -340,15 +342,32 @@ impl Reader {
         }
     }
 
-    fn described(&self, chunk_chars: usize, asks: Asks, ahead: Ahead) -> Result<Reading, ReadError> {
-        match self {
-            Reader::Word(w) => w
-                .described(chunk_chars, asks, ahead)
-                .map(|c| Reading::Word(Box::new(c)))
-                .map_err(ReadError::Word),
-            Reader::Deck(d) => Ok(Reading::Deck(Box::new(d.described(chunk_chars, asks, ahead)))),
-            Reader::Sheets(s) => Ok(Reading::Sheets(Box::new(s.described(chunk_chars, asks, ahead)))),
-        }
+    /// The Markdown in chunks, asking for the descriptions `asks` names; with `before`, each
+    /// request carrying that many characters before its marker.
+    fn described(
+        &self,
+        chunk_chars: usize,
+        asks: Asks,
+        ahead: Ahead,
+        before: Option<usize>,
+    ) -> Result<Reading, ReadError> {
+        Ok(match (self, before) {
+            (Reader::Word(w), before) => {
+                let chunks = w.described(chunk_chars, asks, ahead).map_err(ReadError::Word)?;
+                Reading::Word(Box::new(match before {
+                    Some(chars) => chunks.with_before(chars),
+                    None => chunks,
+                }))
+            }
+            (Reader::Deck(d), Some(chars)) => {
+                Reading::Deck(Box::new(d.described(chunk_chars, asks, ahead).with_before(chars)))
+            }
+            (Reader::Deck(d), None) => Reading::Deck(Box::new(d.described(chunk_chars, asks, ahead))),
+            (Reader::Sheets(s), Some(chars)) => {
+                Reading::Sheets(Box::new(s.described(chunk_chars, asks, ahead).with_before(chars)))
+            }
+            (Reader::Sheets(s), None) => Reading::Sheets(Box::new(s.described(chunk_chars, asks, ahead))),
+        })
     }
 
     /// The external pictures the read parts link to (the main part's, each slide's, or each
@@ -595,6 +614,33 @@ impl Reading {
         }
     }
 
+    /// The record of `kind` `ordinal` as read so far (its offset `None`), alone in a pass.
+    fn record(&self, kind: Described, ordinal: usize) -> Option<Pass> {
+        Some(match (self, kind) {
+            (Reading::Word(c), Described::Picture) => Pass::Word(word::Pass {
+                pictures: vec![c.picture(ordinal)?],
+                ..word::Pass::default()
+            }),
+            (Reading::Word(c), Described::Embedded) => Pass::Word(word::Pass {
+                embedded: vec![c.embedded(ordinal)?],
+                ..word::Pass::default()
+            }),
+            (Reading::Deck(c), Described::Picture) => Pass::Deck(deck::Pass {
+                pictures: vec![c.picture(ordinal)?],
+                ..deck::Pass::default()
+            }),
+            (Reading::Deck(c), Described::Embedded) => Pass::Deck(deck::Pass {
+                embedded: vec![c.embedded(ordinal)?],
+                ..deck::Pass::default()
+            }),
+            (Reading::Sheets(c), Described::Picture) => Pass::Sheets(sheets::Pass {
+                pictures: vec![c.picture(ordinal)?],
+                ..sheets::Pass::default()
+            }),
+            (Reading::Sheets(_), Described::Embedded) => return None,
+        })
+    }
+
     fn supply(&mut self, kind: Described, ordinal: usize, text: Option<&str>) -> Result<(), SupplyError> {
         match self {
             Reading::Word(c) => c.supply(kind, ordinal, text),
@@ -819,8 +865,12 @@ impl PyPackageStream {
 
     /// The Markdown in chunks of at most `chunk_chars` characters (at least 1); with
     /// `pictures` or `embedded`, a `DescriptionRequest` for each of their markers shown,
-    /// at most `ahead` outstanding and `max_held_bytes` of text held behind the oldest.
-    #[pyo3(signature = (chunk_chars, pictures=false, embedded=false, ahead=64, max_held_bytes=8 << 20))]
+    /// at most `ahead` outstanding and `max_held_bytes` of text held behind the oldest; with
+    /// `before_chars` (at most 65,536), each carrying its record as read so far and the
+    /// last `before_chars` characters of the Markdown before its marker, written without
+    /// descriptions.
+    #[pyo3(signature = (chunk_chars, pictures=false, embedded=false, ahead=64, max_held_bytes=8 << 20, before_chars=None))]
+    #[allow(clippy::too_many_arguments)]
     fn markdown(
         &self,
         py: Python<'_>,
@@ -829,9 +879,15 @@ impl PyPackageStream {
         embedded: bool,
         ahead: usize,
         max_held_bytes: usize,
+        before_chars: Option<usize>,
     ) -> PyResult<PyMarkdownChunks> {
         if ahead < 1 {
             return Err(PyValueError::new_err(format!("ahead must be at least 1, not {ahead}")));
+        }
+        if let Some(chars) = before_chars.filter(|c| *c > MAX_BEFORE_CHARS) {
+            return Err(PyValueError::new_err(format!(
+                "before_chars is at most {MAX_BEFORE_CHARS} characters, not {chars}: send {MAX_BEFORE_CHARS} or fewer"
+            )));
         }
         let asks = Asks { pictures, embedded };
         let ahead = Ahead {
@@ -839,11 +895,12 @@ impl PyPackageStream {
             held_bytes: max_held_bytes,
         };
         let chunks = py
-            .detach(|| self.stream.described(chunk_chars, asks, ahead))
+            .detach(|| self.stream.described(chunk_chars, asks, ahead, before_chars))
             .map_err(|e| e.to_py(py))?;
         Ok(PyMarkdownChunks {
             chunks: Mutex::new(Some(chunks)),
             pass: Arc::clone(&self.pass),
+            stream: Arc::clone(&self.stream),
         })
     }
 
@@ -1004,7 +1061,9 @@ impl PictureSource for PackagePicture {
 }
 
 /// A description asked for (`ooxml_core.DescriptionRequest`): the marker of picture or
-/// embedded object `ordinal` was read; `waiting`, the reading waits for its answer.
+/// embedded object `ordinal` was read; `waiting`, the reading waits for its answer. Asked
+/// for the text before markers, a request (not a wait) also carries the record, the text
+/// and the marker's offset in it.
 #[pyclass(frozen, name = "DescriptionRequest", module = "ooxml_core", get_all)]
 pub struct PyDescriptionRequest {
     /// `picture` or `embedded`.
@@ -1016,10 +1075,33 @@ pub struct PyDescriptionRequest {
     context: &'static str,
     /// Whether the reading waits on it: nothing more comes until it is answered.
     waiting: bool,
+    /// The record as read so far (a dict as `pictures()` or `embedded()` gives it, its
+    /// offset `None`, a picture's part described but not hashed); the converters give their
+    /// record type.
+    record: Option<Py<PyAny>>,
+    /// The last characters (at most `before_chars`) of the Markdown before the marker,
+    /// written without descriptions.
+    before: Option<String>,
+    /// Where the marker starts in that Markdown, in characters.
+    plain_offset: Option<usize>,
 }
 
 #[pymethods]
 impl PyDescriptionRequest {
+    /// The same request with `record` as its record (the converters give their record
+    /// type).
+    fn with_record(&self, record: Py<PyAny>) -> PyDescriptionRequest {
+        PyDescriptionRequest {
+            kind: self.kind,
+            ordinal: self.ordinal,
+            context: self.context,
+            waiting: self.waiting,
+            record: Some(record),
+            before: self.before.clone(),
+            plain_offset: self.plain_offset,
+        }
+    }
+
     fn __repr__(&self) -> String {
         format!(
             "DescriptionRequest(kind={:?}, ordinal={}, context={:?}, waiting={})",
@@ -1037,7 +1119,32 @@ fn request(r: Request, waiting: bool) -> PyDescriptionRequest {
         ordinal: r.ordinal,
         context: r.context.name(),
         waiting,
+        record: None,
+        before: None,
+        plain_offset: None,
     }
+}
+
+/// A request carrying the text before its marker and its record (`record`, alone in a
+/// pass; `part`, a picture's part described).
+fn request_before(
+    py: Python<'_>,
+    r: Request,
+    before: Before,
+    record: Option<&Pass>,
+    part: Option<&Media>,
+) -> PyResult<PyDescriptionRequest> {
+    let record = match (record, r.kind) {
+        (Some(pass), Described::Picture) => pass.pictures().first().map(|p| picture(py, p, part)).transpose()?,
+        (Some(pass), Described::Embedded) => pass.embedded().first().map(|e| embedded(py, e, None)).transpose()?,
+        (None, _) => None,
+    };
+    Ok(PyDescriptionRequest {
+        record: record.map(|d| d.into_any().unbind()),
+        before: Some(before.text),
+        plain_offset: Some(before.plain_offset),
+        ..request(r, false)
+    })
 }
 
 /// The body's Markdown, a chunk at a time (`ooxml_core.MarkdownChunks`), with the requests
@@ -1048,6 +1155,8 @@ fn request(r: Request, waiting: bool) -> PyDescriptionRequest {
 pub struct PyMarkdownChunks {
     chunks: Mutex<Option<Reading>>,
     pass: Arc<Mutex<Option<Pass>>>,
+    /// The package read, to describe a picture's part for a request carrying its record.
+    stream: Arc<Reader>,
 }
 
 #[pymethods]
@@ -1057,10 +1166,26 @@ impl PyMarkdownChunks {
     }
 
     fn __next__<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyAny>>> {
-        let next = py.detach(|| {
+        let (next, record) = py.detach(|| {
             let mut held = lock(&self.chunks);
-            let chunks = held.as_mut()?;
+            let Some(chunks) = held.as_mut() else {
+                return (None, None);
+            };
             let next = chunks.next_piece();
+            // the record of a request carrying the text before it, a picture's part described
+            // (not hashed; a part whose header cannot be read is described as nothing)
+            let record = match &next {
+                Some(Ok(Piece::Request(r, Some(_)))) => chunks.record(r.kind, r.ordinal).map(|pass| {
+                    let part = pass
+                        .pictures()
+                        .first()
+                        .filter(|p| !p.external)
+                        .and_then(|p| self.stream.package().describe([p.target], false).ok())
+                        .and_then(|mut d| d.pop());
+                    (pass, part)
+                }),
+                _ => None,
+            };
             if next.is_none() {
                 *lock(&self.pass) = Some(chunks.pass());
                 *held = None;
@@ -1068,12 +1193,17 @@ impl PyMarkdownChunks {
             if matches!(next, Some(Err(_))) {
                 *held = None;
             }
-            next
+            (next, record)
         });
         match next {
             None => Ok(None),
             Some(Ok(Piece::Text(text))) => Ok(Some(text.into_pyobject(py)?.into_any())),
-            Some(Ok(Piece::Request(r))) => Ok(Some(Bound::new(py, request(r, false))?.into_any())),
+            Some(Ok(Piece::Request(r, None))) => Ok(Some(Bound::new(py, request(r, false))?.into_any())),
+            Some(Ok(Piece::Request(r, Some(before)))) => {
+                let (pass, part) = record.map_or((None, None), |(pass, part)| (Some(pass), part));
+                let made = request_before(py, r, before, pass.as_ref(), part.as_ref())?;
+                Ok(Some(Bound::new(py, made)?.into_any()))
+            }
             Some(Ok(Piece::Wait(r))) => Ok(Some(Bound::new(py, request(r, true))?.into_any())),
             Some(Err(error)) => Err(error.to_py(py)),
         }

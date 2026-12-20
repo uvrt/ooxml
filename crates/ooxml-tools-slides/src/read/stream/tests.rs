@@ -386,7 +386,7 @@ fn read_described(mut chunks: Chunks, in_order: bool) -> (String, Vec<Request>, 
     while let Some(piece) = chunks.next_piece() {
         match piece.unwrap() {
             Piece::Text(t) => text.push_str(&t),
-            Piece::Request(r) => {
+            Piece::Request(r, _) => {
                 asked.push(r);
                 if in_order {
                     chunks.supply(r.kind, r.ordinal, Some(&describe(&r))).unwrap();
@@ -436,7 +436,7 @@ fn descriptions_come_after_their_markers_in_any_order() {
     assert_eq!((plain, asked.len()), (whole(&stream).0, 0));
     let mut chunks = stream.described(64, asks, ahead);
     let first = loop {
-        if let Piece::Request(r) = chunks.next_piece().unwrap().unwrap() {
+        if let Piece::Request(r, _) = chunks.next_piece().unwrap().unwrap() {
             break r;
         }
     };

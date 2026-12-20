@@ -7,7 +7,8 @@
 use super::stream::captioned;
 use super::stream_diff::{described, stream, streamed};
 use super::stream_doc::{embedded_object, picture, run, tbl, tc, Doc};
-use ooxml_base::supply::{Ahead, Asks, Context, Described, Piece, Request, SupplyError};
+use ooxml_base::supply::{Ahead, Asks, Before, Context, Described, Piece, Request, SupplyError};
+use ooxml_word_model::markdown::stream::Picture;
 
 fn description(request: Request) -> Option<String> {
     Some(format!("Desc {} {}|x\n\nline2", request.kind.name(), request.ordinal))
@@ -28,7 +29,7 @@ fn requests(bytes: &[u8]) -> Vec<Request> {
     let mut asked = Vec::new();
     while let Some(piece) = chunks.next_piece() {
         match piece.unwrap() {
-            Piece::Request(r) => {
+            Piece::Request(r, _) => {
                 asked.push(r);
                 chunks.supply(r.kind, r.ordinal, None).unwrap();
             }
@@ -112,7 +113,7 @@ fn descriptions_are_framed_where_they_belong_and_offsets_follow() {
     while let Some(piece) = chunks.next_piece() {
         match piece.unwrap() {
             Piece::Text(t) => forward.push_str(&t),
-            Piece::Request(r) => chunks.supply(r.kind, r.ordinal, description(r).as_deref()).unwrap(),
+            Piece::Request(r, _) => chunks.supply(r.kind, r.ordinal, description(r).as_deref()).unwrap(),
             Piece::Wait(r) => panic!("{r:?}"),
         }
     }
@@ -182,7 +183,7 @@ fn answers_are_refused_for_requests_not_outstanding() {
     };
     let mut chunks = reading.described(64, asks, ahead).unwrap();
     let first = loop {
-        if let Piece::Request(r) = chunks.next_piece().unwrap().unwrap() {
+        if let Piece::Request(r, _) = chunks.next_piece().unwrap().unwrap() {
             break r;
         }
     };
@@ -251,4 +252,76 @@ fn nothing_asked_reads_as_the_plain_chunks() {
         }
     }
     assert_eq!(text, plain);
+}
+
+/// The requests of a reading carrying the 40 characters before each marker, answered in
+/// order one at a time (or last first, 64 ahead): each with what comes before it and its
+/// record as asked; and the text.
+fn with_before(bytes: &[u8], last_first: bool) -> (Vec<(Request, Before, Picture)>, String) {
+    let reading = stream(bytes).unwrap();
+    let asks = Asks {
+        pictures: true,
+        embedded: false,
+    };
+    let ahead = Ahead {
+        requests: if last_first { 64 } else { 1 },
+        held_bytes: 1 << 20,
+    };
+    let mut chunks = reading.described(50, asks, ahead).unwrap().with_before(40);
+    let (mut asked, mut open, mut text) = (Vec::new(), Vec::new(), String::new());
+    while let Some(piece) = chunks.next_piece() {
+        match piece.unwrap() {
+            Piece::Text(t) => text.push_str(&t),
+            Piece::Request(r, before) => {
+                asked.push((r, before.unwrap(), chunks.picture(r.ordinal).unwrap()));
+                open.push(r);
+                if !last_first {
+                    let r = open.remove(0);
+                    chunks.supply(r.kind, r.ordinal, description(r).as_deref()).unwrap();
+                }
+            }
+            Piece::Wait(_) => {
+                while let Some(r) = open.pop() {
+                    chunks.supply(r.kind, r.ordinal, description(r).as_deref()).unwrap();
+                }
+            }
+        }
+    }
+    (asked, text)
+}
+
+#[test]
+fn a_request_carries_the_plain_text_before_it_and_its_record_with_its_caption() {
+    let bytes = captioned().bytes();
+    let (plain, pass) = streamed(&bytes);
+    let chars: Vec<char> = plain.chars().collect();
+    let (asked, text) = with_before(&bytes, false);
+    // answered last first, many ahead: the same requests, texts and records
+    assert_eq!(with_before(&bytes, true), (asked.clone(), text.clone()));
+    // the text is the reading's without them
+    let reading = stream(&bytes).unwrap();
+    assert_eq!(described(&reading, 50, Ahead::default(), description).0, text);
+    let shown = pass.pictures.iter().filter(|p| p.offset.is_some()).count();
+    assert_eq!(asked.len(), shown);
+    for (request, before, record) in &asked {
+        let met = &pass.pictures[request.ordinal - 1];
+        assert_eq!(Some(before.plain_offset), met.offset, "{request:?}");
+        let at = before.plain_offset;
+        assert_eq!(before.text, chars[at.saturating_sub(40)..at].iter().collect::<String>());
+        // the record as the reading leaves it: its caption and heading known
+        assert_eq!(
+            record,
+            &Picture {
+                offset: None,
+                ..met.clone()
+            }
+        );
+    }
+    let captions: Vec<&str> = asked.iter().filter_map(|(_, _, p)| p.caption.as_deref()).collect();
+    assert!(captions.contains(&"Figure 1: The three stages"), "{captions:?}");
+    let met = pass
+        .pictures
+        .iter()
+        .filter(|p| p.offset.is_some() && p.caption.is_some());
+    assert_eq!(captions.len(), met.count());
 }

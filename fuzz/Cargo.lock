@@ -953,6 +953,7 @@ version = "0.1.0"
 dependencies = [
  "gif",
  "image-webp",
+ "jpeg-decoder",
  "ooxml-metafile",
  "ooxml-raster",
  "png",

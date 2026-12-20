@@ -164,6 +164,9 @@ struct Namespace {
 struct Description {
     namespaces: Vec<Namespace>,
     views: Vec<View>,
+    /// Names a reader matches that no view reads (`names <prefix> <local>...`): an exact
+    /// target's `Name` table holds them beside the views' names.
+    names: Vec<(String, String)>,
 }
 
 impl Description {
@@ -241,6 +244,7 @@ fn parse(source: &str, exact: bool) -> Result<Description, String> {
     let mut out = Description {
         namespaces: Vec::new(),
         views: Vec::new(),
+        names: Vec::new(),
     };
     for (k, raw) in source.lines().enumerate() {
         let line = raw.split('#').next().unwrap_or("");
@@ -273,6 +277,15 @@ fn parse(source: &str, exact: bool) -> Result<Description, String> {
                         order: Order::None,
                     });
                 }
+                Some("names") if exact => {
+                    let (prefix, locals) = match fields.get(1..) {
+                        Some([prefix, locals @ ..]) if !locals.is_empty() => (prefix, locals),
+                        _ => return Err(format!("line {}: names <prefix> <local>...", k + 1)),
+                    };
+                    for local in locals {
+                        out.names.push(((*prefix).to_string(), (*local).to_string()));
+                    }
+                }
                 other => return Err(format!("line {}: unknown statement {other:?}", k + 1)),
             }
             continue;
@@ -301,6 +314,11 @@ fn parse(source: &str, exact: bool) -> Result<Description, String> {
 }
 
 fn check(description: &Description, exact: bool) -> Result<(), String> {
+    for (prefix, local) in &description.names {
+        if description.namespace(prefix).is_none() {
+            return Err(format!("names: {local}: unknown namespace prefix {prefix}"));
+        }
+    }
     let known: Vec<&str> = description.views.iter().map(|v| v.name.as_str()).collect();
     for view in &description.views {
         for item in &view.items {
@@ -373,12 +391,12 @@ fn emit_exact_item(out: &mut String, item: &Item, view: &View, description: &Des
             local,
         } => {
             let (prefix, bare) = description.child_namespace(view, target, local);
-            let ns = ns_arg(prefix.unwrap_or_default());
             let shown = format!("{}:{bare}", prefix.unwrap_or_default());
             writeln!(
                 out,
                 "    /// The first `{shown}` child.\n    pub fn {name}(self) -> Option<{target}<'a>> {{\n        \
-                 xmlread::child_in(self.0, {ns}, \"{bare}\").map({target}::new)\n    }}"
+                 xmlread::child_named(self.0, Name::{}).map({target}::new)\n    }}",
+                variant(prefix.unwrap_or_default(), bare)
             )
         }
         Item::Children {
@@ -387,12 +405,12 @@ fn emit_exact_item(out: &mut String, item: &Item, view: &View, description: &Des
             local,
         } => {
             let (prefix, bare) = description.child_namespace(view, target, local);
-            let ns = ns_arg(prefix.unwrap_or_default());
             let shown = format!("{}:{bare}", prefix.unwrap_or_default());
             writeln!(
                 out,
                 "    /// Every `{shown}` child, in order.\n    pub fn {name}(self) -> impl Iterator<Item = {target}<'a>> {{\n        \
-                 xmlread::children_in(self.0, {ns}, \"{bare}\").map({target}::new)\n    }}"
+                 xmlread::children_named(self.0, Name::{}).map({target}::new)\n    }}",
+                variant(prefix.unwrap_or_default(), bare)
             )
         }
         Item::Attr { name, kind, local } => {
@@ -492,12 +510,12 @@ fn emit_view(out: &mut String, view: &View, description: &Description, exact: bo
     } else if exact {
         let local = &view.local;
         let prefix = view.prefix.as_deref().unwrap_or_default();
-        let ns = ns_arg(prefix);
         let _ = writeln!(
             out,
             "    /// The local name this view reads.\n    pub const LOCAL: &'static str = \"{local}\";\n\n    \
              /// `element` as this view, if it is `{prefix}:{local}`.\n    pub fn of(element: &'a Element) -> Option<Self> {{\n        \
-             {ns}.named(element, Self::LOCAL).then_some(Self(element))\n    }}\n"
+             Name::{}.is(element).then_some(Self(element))\n    }}\n",
+            variant(prefix, local)
         );
     } else if view.local != "*" {
         let local = &view.local;
@@ -568,7 +586,78 @@ fn emit_order(out: &mut String, view: &View) {
     );
 }
 
-fn generate(description: &Description, target: &Target) -> String {
+/// The `Name` variant of `prefix:local`: `w:pPr` is `WPPr`, `wp:inline`
+/// `WpInline`.
+fn variant(prefix: &str, local: &str) -> String {
+    let upper = |s: &str| {
+        let mut c = s.chars();
+        c.next()
+            .map(|f| f.to_uppercase().chain(c).collect::<String>())
+            .unwrap_or_default()
+    };
+    format!("{}{}", upper(prefix), upper(local))
+}
+
+/// An exact target's names: every name a view reads (its own and its children's) and those
+/// `names` lists, once each, ordered by variant.
+fn names(description: &Description) -> Result<Vec<(String, String, String)>, String> {
+    let mut all: Vec<(String, String)> = description.names.clone();
+    for view in &description.views {
+        if let (Some(prefix), false) = (&view.prefix, view.local == "*") {
+            all.push((prefix.clone(), view.local.clone()));
+        }
+        for item in &view.items {
+            if let Item::Child {
+                view: target, local, ..
+            }
+            | Item::Children {
+                view: target, local, ..
+            } = item
+            {
+                let (prefix, bare) = description.child_namespace(view, target, local);
+                all.push((prefix.unwrap_or_default().to_owned(), bare.to_owned()));
+            }
+        }
+    }
+    let mut out: Vec<(String, String, String)> = all.into_iter().map(|(p, l)| (variant(&p, &l), p, l)).collect();
+    out.sort();
+    out.dedup();
+    for pair in out.windows(2) {
+        if let [(v, p, l), (w, q, m)] = pair {
+            if v == w {
+                return Err(format!("names: {p}:{l} and {q}:{m} make one variant"));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// An exact target's `Name` enum and its table (`xmlread::Name` reads by it).
+fn emit_names(out: &mut String, description: &Description) -> Result<(), String> {
+    let known = names(description)?;
+    out.push_str(
+        "\n/// Every name the views read, and those the description lists for other readers: an\n\
+         /// id a reader matches a child by in one integer compare (`xmlread::child_named`,\n\
+         /// `xmlread::pick`), each confirmed by its strings.\n\
+         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]\n#[repr(u16)]\npub enum Name {\n",
+    );
+    for (v, prefix, local) in &known {
+        let _ = writeln!(out, "    /// `{prefix}:{local}`.\n    {v},");
+    }
+    out.push_str("}\n\n/// Each [`Name`]'s namespace and local name, in the order of its variants.\n");
+    let _ = writeln!(out, "pub const NAMES: [(xmlread::Ns, &str); {}] = [", known.len());
+    for (_, prefix, local) in &known {
+        let _ = writeln!(out, "    ({}, \"{local}\"),", constant(prefix));
+    }
+    out.push_str("];\n\nimpl Name {\n    /// Every name, in the order of [`NAMES`].\n    pub const ALL: [Name; NAMES.len()] = [\n");
+    for (v, _, _) in &known {
+        let _ = writeln!(out, "        Name::{v},");
+    }
+    out.push_str("    ];\n}\n");
+    Ok(())
+}
+
+fn generate(description: &Description, target: &Target) -> Result<String, String> {
     let (source_path, reader) = (target.description, target.reader);
     let found = if target.exact {
         "in exactly their namespaces (`xmlread::Ns`: a\n//! strict document's names too)"
@@ -605,7 +694,10 @@ fn generate(description: &Description, target: &Target) -> String {
     for view in &description.views {
         emit_view(&mut out, view, description, target.exact);
     }
-    out
+    if target.exact {
+        emit_names(&mut out, description).map_err(|e| format!("{}: {e}", target.description))?;
+    }
+    Ok(out)
 }
 
 /// Regenerate every target under `root`; with `check`, report the targets that differ
@@ -626,7 +718,7 @@ pub fn run(root: &Path, check: bool) -> Result<Vec<String>, String> {
                 }
             }
         }
-        let generated = generate(&description, target);
+        let generated = generate(&description, target)?;
         let path = root.join(target.output);
         let current = std::fs::read_to_string(&path).unwrap_or_default();
         if current != generated {

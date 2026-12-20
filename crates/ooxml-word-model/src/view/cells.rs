@@ -7,7 +7,7 @@
 //! Must not: read a cell's properties or build a model.
 
 use super::{Revision, View};
-use crate::xmlread::{child_in, Ns};
+use crate::xmlread::{child_named, Name, Ns};
 use ooxml_xml::Element;
 use std::collections::HashSet;
 
@@ -63,23 +63,25 @@ pub fn content_kept_in(view: View, cell: &Element) -> bool {
 /// the final view removes.
 fn last_mark_removed(container: &Element) -> bool {
     let blocky = |e: &Element| {
-        e.child_elements()
-            .any(|n| ["p", "tbl", "sdt", "customXml"].iter().any(|b| Ns::W.named(n, b)))
+        e.child_elements().any(|n| {
+            matches!(
+                Name::of(n.name()),
+                Some(Name::WP | Name::WTbl | Name::WSdt | Name::WCustomXml)
+            )
+        })
     };
-    let nodes: Vec<&std::sync::Arc<Element>> = container.child_elements().collect();
-    for node in nodes.into_iter().rev() {
-        if Ns::W.named(node, "p") {
-            return View::Final.removes_mark(node);
-        }
-        if Ns::W.named(node, "tbl") {
-            return false;
-        }
-        if Ns::W.named(node, "sdt") {
-            if let Some(content) = child_in(node, Ns::W, "sdtContent").filter(|c| blocky(c)) {
-                return last_mark_removed(content);
+    let children = container.children();
+    for node in (0..children.len()).rev().filter_map(|k| children.get(k)?.as_element()) {
+        match Name::of(node.name()) {
+            Some(Name::WP) => return View::Final.removes_mark(node),
+            Some(Name::WTbl) => return false,
+            Some(Name::WSdt) => {
+                if let Some(content) = child_named(node, Name::WSdtContent).filter(|c| blocky(c)) {
+                    return last_mark_removed(content);
+                }
             }
-        } else if Ns::W.named(node, "customXml") && blocky(node) {
-            return last_mark_removed(node);
+            Some(Name::WCustomXml) if blocky(node) => return last_mark_removed(node),
+            _ => {}
         }
     }
     false

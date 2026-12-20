@@ -339,6 +339,16 @@ impl StreamSource {
         self.found.get_mut()
     }
 
+    /// Whether the picture at `index` among the pictures waits for the paragraph after its
+    /// own, for a caption.
+    pub(crate) fn caption_pending(&self, index: usize) -> bool {
+        let captions = self.captions.borrow();
+        captions
+            .runs
+            .iter()
+            .any(|run| run.open.as_ref().is_some_and(|(range, _)| range.contains(&index)))
+    }
+
     /// Whether the paragraph `record` is a caption: its style's name is the style map's
     /// `caption` (localised style ids included), or it holds a `SEQ` field.
     fn is_caption(&self, record: &ParagraphRecord) -> bool {

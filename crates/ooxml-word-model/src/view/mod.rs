@@ -28,7 +28,7 @@ pub use grid::{Fate, RowShape, ShapeCell, ViewCell, ViewGrid, ViewRow};
 pub use joins::{plan as join_plan, Joined, Joining};
 
 use crate::docx::tables::VMerge;
-use crate::xmlread::{attr_in, child_in, Ns};
+use crate::xmlread::{attr_in, child_in, child_named, pick, Name, Ns};
 use ooxml_xml::Element;
 
 /// A view of a document's tracked changes.
@@ -156,17 +156,21 @@ impl View {
     /// ([`View::merge_element`]).
     #[must_use]
     pub fn merge(self, cell: &Element) -> VMerge {
-        if self == View::Final {
-            let tracked = child_in(cell, Ns::W, "tcPr").and_then(|p| child_in(p, Ns::W, "cellMerge"));
-            if let Some(tracked) = tracked {
-                return match attr_in(tracked, Some(Ns::W), "vMerge") {
-                    Some("rest") => VMerge::Restart,
-                    Some("cont") => VMerge::Continue,
-                    _ => VMerge::None,
-                };
-            }
+        let Some(properties) = child_named(cell, Name::WTcPr) else {
+            return VMerge::None;
+        };
+        let [tracked, change, merge] = pick(properties, [Name::WCellMerge, Name::WTcPrChange, Name::WVMerge]);
+        if let Some(tracked) = tracked.filter(|_| self == View::Final) {
+            return match attr_in(tracked, Some(Ns::W), "vMerge") {
+                Some("rest") => VMerge::Restart,
+                Some("cont") => VMerge::Continue,
+                _ => VMerge::None,
+            };
         }
-        match self.merge_element(cell).map(|m| attr_in(m, Some(Ns::W), "val")) {
+        match self
+            .merge_in(properties, change, merge)
+            .map(|m| attr_in(m, Some(Ns::W), "val"))
+        {
             Some(None | Some("continue")) => VMerge::Continue,
             Some(Some("restart")) => VMerge::Restart,
             _ => VMerge::None,
