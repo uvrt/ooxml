@@ -1,0 +1,89 @@
+name: Efficiency budgets
+
+# The efficiency audit's budgets (E9): tools/budgets.py makes made-up inputs in the job (a Word
+# report of 50,000 paragraphs, a workbook of 1 M cells, a deck of 200 slides; never a committed
+# file), measures each case in a process of its own on the free-threaded Python with the GIL off
+# (CPU seconds, VmRSS, and VmHWM reset per step), and holds every metric to its floor in
+# tools/budgets.toml (the floor, the value it was set from and the run that measured it).  A
+# memory floor exceeded or a probe that fails fails the job; a time floor exceeded is a warning
+# only (user, 2026-12-20).  The table goes to the job summary, the raw numbers to an artifact.
+# Linux only: the macOS runners are the scarce ones, and production runs Linux.  Not a required
+# check.  Nightly on main, a manual run (`gh workflow run budgets.yml --ref <branch>`), and a pull
+# request that changes this workflow, tools/budgets.py or its table.
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/budgets.yml
+      - tools/budgets.py
+      - tools/budgets.toml
+  workflow_dispatch:
+  # Nightly, after ci.yml's (02:07) and freethreading.yml's (02:37).
+  schedule:
+    - cron: "17 3 * * *"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'pull_request' && github.event_name || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  budgets:
+    name: budgets (ubuntu-latest, 3.15t)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      PYTHON_GIL: "0"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15t"
+          allow-prereleases: true
+
+      # pip builds ooxml-core with maturin (a release build, as the wheels are) into target/; its
+      # dependencies come from the Rust build cache, saved by runs on main only.
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: budgets-3.15t
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # The open substitutes with the Office faces' widths: without them the Word layout (check)
+      # stops after the first paragraph, and the budget would measure nothing.
+      - uses: ./.github/actions/substitute-fonts
+
+      - name: Install the three agents and the core from this checkout
+        run: |
+          python -m pip install --upgrade pip
+          # lxml 7 (a pre-release for now) leaves the GIL off on 3.15t; lxml 6 does not.
+          python -m pip install --pre "lxml>=7.0.0b1"
+          python -m pip install ./python/ooxml-fonts ./python/ooxml-common ./python/ooxml-core ./python/ooxml-edit \
+            ./python/docx2svg ./python/docx-agent ./python/pptx-agent ./python/xlsx-agent
+          python -W error::RuntimeWarning -c "import sys, ooxml_core, docx_agent.tools, pptx_agent.tools, xlsx_agent.tools; sys.exit('the GIL is enabled' if sys._is_gil_enabled() else 0)"
+
+      - name: Measure and compare with the floors
+        run: python tools/budgets.py run --json budgets.json
+
+      - name: Keep the measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: budgets
+          path: budgets.json
+          retention-days: 30
+          if-no-files-found: ignore
+
+  # Every nightly run ends here (nightly-issue.yml): a failure opens or comments on the issue of
+  # its signature, a pass notes "passed" on the workflow's open nightly issues.
+  nightly-issue:
+    name: nightly failure issue
+    needs: [budgets]
+    if: always() && github.event_name == 'schedule'
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    uses: ./.github/workflows/nightly-issue.yml
+    with:
+      needs: ${{ toJSON(needs) }}
