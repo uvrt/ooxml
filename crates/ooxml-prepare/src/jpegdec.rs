@@ -20,14 +20,16 @@
 //! Must not: hold the file (it reads through a 64 KiB buffer), hold more than the component
 //! rows of about two MCU rows and one output line (and, for a JPEG read in passes, the band's
 //! coefficients within its pass budget and a nonzero history of 8 bytes a block), allocate from
-//! a header value before checking it, or panic on any bytes. An arithmetic-coded, lossless,
-//! hierarchical or 12-bit JPEG is [`JpegDecodeError::Unsupported`]; data that ends early or is
-//! corrupt is an error naming the row reached.
+//! a header value before checking it, or panic on any bytes. An arithmetic-coded,
+//! hierarchical or 12-bit JPEG is [`JpegDecodeError::Unsupported`], its message naming which; a
+//! lossless one too (prepare reads it whole instead: [`JpegReader::open_any`],
+//! [`crate::lossless`]); data that ends early or is corrupt is an error naming the row reached.
 
 mod scan;
 
 pub use scan::MAX_HISTORY_BYTES;
 
+use crate::lossless::LosslessFrame;
 use crate::Reopen;
 use ooxml_raster::reduce::inks_to_srgb;
 pub(crate) use scan::JpegIndex;
@@ -47,7 +49,8 @@ pub const PASS_BYTES: usize = 32 << 20;
 #[non_exhaustive]
 pub enum JpegDecodeError {
     /// A JPEG of a kind this reader does not read (arithmetic coding, lossless or
-    /// hierarchical, 12-bit, an unusual sampling, a progressive one over its size).
+    /// hierarchical, 12-bit, an unusual sampling, a progressive one over its size); the
+    /// message names which.
     #[error("{0}")]
     Unsupported(String),
     /// Bytes that are not a whole JPEG.
@@ -638,6 +641,12 @@ impl<P: Reopen> std::fmt::Debug for JpegReader<P> {
     }
 }
 
+/// A JPEG opened: read as rows, or lossless (decoded whole by [`crate::lossless`]).
+pub(crate) enum Opened<P: Reopen> {
+    Rows(Box<JpegReader<P>>),
+    Lossless(P, LosslessFrame),
+}
+
 /// The frame header's fields.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Frame {
@@ -691,12 +700,24 @@ impl<P: Reopen> JpegReader<P> {
     ///
     /// # Errors
     /// [`JpegDecodeError`]: not a JPEG, one not read, a corrupt header, the part's.
-    pub fn open(mut part: P, denominator: u32) -> Result<JpegReader<P>> {
+    pub fn open(part: P, denominator: u32) -> Result<JpegReader<P>> {
+        match JpegReader::open_any(part, denominator)? {
+            Opened::Rows(reader) => Ok(*reader),
+            Opened::Lossless(..) => unsupported("it is a lossless JPEG, which is decoded whole, not read as rows"),
+        }
+    }
+
+    /// As [`JpegReader::open`], but a lossless JPEG (whose colour and depth are read) is
+    /// handed back with its frame, for [`crate::lossless`] to decode whole.
+    pub(crate) fn open_any(mut part: P, denominator: u32) -> Result<Opened<P>> {
         let mut bits = fresh(&mut part)?;
         let mut headers = Headers::default();
         let Some(len) = headers.until_scan(&mut bits)? else {
             return corrupt("it ends before its image data");
         };
+        if let Some(lossless) = headers.lossless.take() {
+            return Ok(Opened::Lossless(part, lossless.finish(&mut headers)?));
+        }
         let Some(frame) = headers.frame.take() else {
             return corrupt("its scan comes before its frame header");
         };
@@ -727,7 +748,7 @@ impl<P: Reopen> JpegReader<P> {
             first: scan.clone(),
         };
         reader.lay_out(scan, denominator)?;
-        Ok(reader)
+        Ok(Opened::Rows(Box::new(reader)))
     }
 
     /// Gives rows at 1/`denominator` of its size instead (1, 2, 4 or 8; any other is taken
@@ -1164,6 +1185,7 @@ impl<P: Reopen> JpegReader<P> {
 /// What the header segments before a scan say.
 struct Headers {
     frame: Option<Frame>,
+    lossless: Option<Lossless>,
     jfif: bool,
     adobe: Option<u8>,
     icc: Vec<u8>,
@@ -1177,6 +1199,7 @@ impl Default for Headers {
     fn default() -> Headers {
         Headers {
             frame: None,
+            lossless: None,
             jfif: false,
             adobe: None,
             icc: Vec::new(),
@@ -1222,16 +1245,20 @@ impl Headers {
     /// Reads the segment of `marker` (`left` bytes) as far as it is used; the bytes left.
     fn segment<R: Read>(&mut self, bits: &mut Bits<R>, marker: u8, mut left: usize) -> Result<usize> {
         match marker {
-            0xC0..=0xC2 => {
-                if self.frame.is_some() {
+            0xC0..=0xC3 => {
+                if self.frame.is_some() || self.lossless.is_some() {
                     return corrupt("it has two frame headers");
                 }
-                self.frame = Some(read_frame(bits, left, marker == 0xC2)?);
+                if marker == 0xC3 {
+                    self.lossless = Some(read_lossless(bits, left)?);
+                } else {
+                    self.frame = Some(read_frame(bits, left, marker == 0xC2)?);
+                }
                 return Ok(0);
             }
             0xDC => return unsupported("its height is given after its data (a DNL marker)"),
-            0xC3 | 0xC5..=0xC7 | 0xCB | 0xCD..=0xCF => return unsupported("it is a lossless or hierarchical JPEG"),
-            0xC9 | 0xCA => return unsupported("it is an arithmetic-coded JPEG"),
+            0xC5..=0xC7 | 0xCD..=0xCF => return unsupported("it is a hierarchical JPEG"),
+            0xC9..=0xCB => return unsupported("it is an arithmetic-coded JPEG"),
             0xC4 => left = self.huffman_tables(bits, left)?,
             0xDB => {
                 while left >= 65 {
@@ -1314,7 +1341,9 @@ fn read_frame<R: Read>(bits: &mut Bits<R>, len: usize, progressive: bool) -> Res
     let precision = bits.need()?;
     let (height, width, count) = (bits.u16()?, bits.u16()?, bits.need()?);
     if precision != 8 {
-        return unsupported(format!("it has {precision}-bit samples (only 8-bit ones are streamed)"));
+        return unsupported(format!(
+            "it is a {precision}-bit JPEG (8-bit ones are read, and lossless ones of any depth)"
+        ));
     }
     if height == 0 {
         return unsupported("its height is given after its data (a DNL marker)");
@@ -1343,6 +1372,75 @@ fn read_frame<R: Read>(bits: &mut Bits<R>, len: usize, progressive: bool) -> Res
         components,
         progressive,
     })
+}
+
+/// A lossless frame header's fields: sample bits, sides, component ids.
+struct Lossless {
+    precision: u8,
+    width: u16,
+    height: u16,
+    ids: Vec<u8>,
+}
+
+/// A lossless (SOF3) frame header of `len` bytes. One libjpeg-turbo does not read either is
+/// refused here: a depth outside 2 to 16 bits, a count of components other than 1, 3 or 4,
+/// subsampled components.
+fn read_lossless<R: Read>(bits: &mut Bits<R>, len: usize) -> Result<Lossless> {
+    let precision = bits.need()?;
+    let (height, width, count) = (bits.u16()?, bits.u16()?, bits.need()?);
+    if !(2..=16).contains(&precision) {
+        return unsupported(format!(
+            "it is a lossless JPEG of {precision}-bit samples (2 to 16 bits are read)"
+        ));
+    }
+    if height == 0 {
+        return unsupported("its height is given after its data (a DNL marker)");
+    }
+    if width == 0 {
+        return corrupt("its width is 0");
+    }
+    if !matches!(count, 1 | 3 | 4) || len != 6 + 3 * usize::from(count) {
+        return unsupported(format!("it is a lossless JPEG of {count} components (1 or 3 are read)"));
+    }
+    let mut ids = Vec::with_capacity(4);
+    for _ in 0..count {
+        let (id, hv, _quant) = (bits.need()?, bits.need()?, bits.need()?);
+        if hv != 0x11 {
+            return unsupported("it is a lossless JPEG with subsampled components");
+        }
+        ids.push(id);
+    }
+    Ok(Lossless {
+        precision,
+        width,
+        height,
+        ids,
+    })
+}
+
+impl Lossless {
+    /// Its frame, its colour as libjpeg-turbo decides it for a lossless JPEG (measured with
+    /// djpeg 3.1.2 and Pillow): one component grey; three RGB as stored, unless a JFIF marker
+    /// or an Adobe transform other than 0 says YCbCr, which libjpeg-turbo does not read
+    /// ("Unsupported color conversion request") and is refused; four (CMYK) refused.
+    fn finish(self, headers: &mut Headers) -> Result<LosslessFrame> {
+        let count = self.ids.len();
+        if count == 4 {
+            return unsupported("it is a lossless JPEG of four components (CMYK)");
+        }
+        if count == 3 && (headers.jfif || headers.adobe.is_some_and(|t| t != 0)) {
+            return unsupported(
+                "it is a lossless JPEG whose JFIF or Adobe marker says YCbCr, which libjpeg does not read either",
+            );
+        }
+        Ok(LosslessFrame {
+            width: u32::from(self.width),
+            height: u32::from(self.height),
+            components: if count == 1 { 1 } else { 3 },
+            precision: self.precision,
+            icc: (!headers.icc.is_empty()).then(|| std::mem::take(&mut headers.icc)),
+        })
+    }
 }
 
 /// The colour model, as libjpeg decides it: JFIF is YCbCr; Adobe's transform says; else

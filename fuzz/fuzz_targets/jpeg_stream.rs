@@ -3,7 +3,8 @@
 //! size, never a panic; it holds no more than about two MCU rows of component samples, plus
 //! for one read in passes its band of coefficients (the budget, one MCU row's, or a 64th of
 //! them), its nonzero history (within MAX_HISTORY_BYTES) and its index of where each band is,
-//! whatever the header says.
+//! whatever the header says. A lossless JPEG is refused here (prepare decodes it whole:
+//! png_rows).
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;

@@ -13,6 +13,8 @@ ooxml-metafile.workspace = true
 png.workspace = true
 image-webp.workspace = true
 gif.workspace = true
+# a lossless JPEG decoded whole (src/lossless.rs)
+jpeg-decoder.workspace = true
 usvg.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
@@ -20,7 +22,6 @@ thiserror.workspace = true
 [dev-dependencies]
 ooxml-fonts = { workspace = true, features = ["testing"] }
 zune-jpeg.workspace = true
-jpeg-decoder.workspace = true
 
 [lints]
 workspace = true

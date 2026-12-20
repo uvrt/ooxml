@@ -165,8 +165,13 @@ and notes where each band's data is in each scan; the others decode only their b
 `tiles()` (about 5 times the CPU of one whole decode, peak about 71 MB), and `notes` says
 how many passes when there is more than one. Its overview alone is decoded at the
 coarsest DCT scale that gives the size a baseline JPEG's would have (at 1/8 only the DC
-coefficients are kept). Arithmetic-coded, lossless and 12-bit JPEGs are refused, saying to
-send a baseline JPEG or a PNG. An interlaced PNG, a GIF's first frame, a WebP and a BMP are decoded whole within a budget; EMF, WMF and SVG
+coefficients are kept). A lossless JPEG (grey or RGB, 2 to 16 bits a sample) is decoded
+whole within a budget (the bytes its decode takes, from its header, at most 512 MiB: about
+64 Mpx grey or 14 Mpx RGB at 8 bits); a
+sample of another depth than 8 bits is shown at 8 bits as round(v × 255 / (2^bits − 1)), as
+libjpeg-turbo and Pillow show it. Arithmetic-coded, hierarchical and 12-bit JPEGs, and a
+lossless one in YCbCr or CMYK, are refused, the refusal naming which and saying to send a
+baseline JPEG or a PNG. An interlaced PNG, a GIF's first frame, a WebP and a BMP are decoded whole within a budget; EMF, WMF and SVG
 are drawn at the overview's size, without tiles. A part that is not one of these (TIFF,
 say) or a picture over its budget is a `ValueError` saying why.
 
