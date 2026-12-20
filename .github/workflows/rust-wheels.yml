@@ -63,6 +63,8 @@ jobs:
           python -m pip install ./python/ooxml-fonts
           python -m pip install --no-index --find-links dist ooxml-core
           python -c "import ooxml_core, sys; print(sys.version, sorted(n for n in dir(ooxml_core) if not n.startswith('_')))"
+          # The allocation counter (crates/python feature alloc-count) is the budgets job's alone.
+          python -c "import ooxml_core, sys; sys.exit('this wheel counts allocations (alloc-count)' if hasattr(ooxml_core, '_alloc_stats') else 0)"
 
       - name: The free-threaded wheel installs and imports with the GIL off
         if: matrix.native
@@ -73,6 +75,7 @@ jobs:
           "$FT" -m pip install ./python/ooxml-fonts
           "$FT" -m pip install --no-index --find-links dist ooxml-core
           "$FT" -W error::RuntimeWarning -c "import sys, ooxml_core; print(sys.version); sys.exit('the GIL is enabled' if sys._is_gil_enabled() else 0)"
+          "$FT" -c "import ooxml_core, sys; sys.exit('this wheel counts allocations (alloc-count)' if hasattr(ooxml_core, '_alloc_stats') else 0)"
 
       - uses: actions/upload-artifact@v4
         with:

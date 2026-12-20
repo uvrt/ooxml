@@ -108,6 +108,7 @@ jobs:
           from pathlib import Path
           import ooxml_core, ooxml_fonts
           assert Path(ooxml_core.FONT_BUNDLE).resolve() == ooxml_fonts.FILES_DIR, "ooxml-core did not find ooxml-fonts"
+          assert not hasattr(ooxml_core, "_alloc_stats"), "a released wheel counts allocations (alloc-count)"
           session = ooxml_core.Host().session()
           doc = session.open(Path(sys.argv[1]).read_bytes(), name="sample.pptx")
           text, files, _ = session.call("render", json.dumps({"doc": doc, "slides": ["1"]}))

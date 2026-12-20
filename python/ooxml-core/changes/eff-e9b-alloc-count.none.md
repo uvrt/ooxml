@@ -1,0 +1,1 @@
+The nightly budgets job's allocation counter: a non-default feature, `alloc-count` (stats_alloc), that no wheel is built with (rust-wheels.yml and the release check it); the released module is unchanged.

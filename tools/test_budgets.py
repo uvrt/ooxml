@@ -50,6 +50,12 @@ class Verdicts(unittest.TestCase):
         self.assertEqual([v.result for v in got], ["ok", "ok"])
         self.assertIn("| c.mem | memory | 10 | 10 | MB | - | ok |", budgets.table(got))
 
+    def test_an_alloc_floor_fails_and_each_build_judges_its_own_kinds(self) -> None:
+        count = Budget("c", "live", "alloc", 5, "MB", 4, "run 1")
+        self.assertEqual([v.result for v in judge([count], {"c": {"live": 6}})], ["FAIL"])
+        self.assertEqual(budgets.JUDGED, {False: ("memory", "time"), True: ("alloc",)})
+        self.assertEqual(set(budgets.KINDS), {k for kinds in budgets.JUDGED.values() for k in kinds})
+
 
 class Inputs(unittest.TestCase):
     def test_the_workbook_is_well_formed_with_every_row(self) -> None:

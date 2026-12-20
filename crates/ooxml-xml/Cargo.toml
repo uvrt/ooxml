@@ -19,3 +19,7 @@ workspace = true
 # every equal string, head and small subtree of a part, deterministically, so that code
 # telling parsed nodes apart by identity fails on every run (`parse/intern.rs`).
 share-all = []
+
+[dev-dependencies]
+# The allocation-count test (tests/alloc_counts.rs) only: a counting global allocator.
+stats_alloc.workspace = true

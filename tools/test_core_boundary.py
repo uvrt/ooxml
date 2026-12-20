@@ -17,6 +17,8 @@ ALLOWED = {
     "python/docx2svg/src/docx2svg/": "the Word renderer, a thin wrapper of the core's layout and drawing",
     "python/ooxml-core/": "the core's own package and tests",
     "crates/ooxml-oracle/": "the oracle's and the gates' harness, which drive the core directly",
+    "tools/budgets.py": "the nightly budgets read the counting build's allocation counts (_alloc_stats), "
+                        "which no facade carries",
 }
 
 #: Where the format libraries live: none of their files (sources, tests, tools) imports it.
