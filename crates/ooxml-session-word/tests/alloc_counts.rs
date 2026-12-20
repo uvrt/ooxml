@@ -156,11 +156,11 @@ fn steps(paragraphs: u32) -> Vec<(&'static str, Made)> {
 /// times).
 const PARAGRAPHS: u32 = 300;
 
-/// Each step's most allocations and bytes on the small report: about 1.25 times what was
-/// measured on macOS (2026-12-20, debug build), rounded up.
+/// Each step's most allocations and bytes on the small report: about 1.25 times the higher of
+/// what was measured on macOS and on the Linux runner (2026-12-20, debug builds), rounded up.
 const MOST: [(&str, usize, usize); 6] = [
-    // measured 23,818 allocations, 1,947,780 bytes
-    ("open", 30_000, 2_440_000),
+    // measured 23,818 allocations, 1,947,780 bytes (macOS); 27,482 and 2,473,460 (Linux)
+    ("open", 34_500, 3_100_000),
     // measured 3,592 and 74,303
     ("describe", 4_500, 93_000),
     // measured 72,540 and 4,919,477

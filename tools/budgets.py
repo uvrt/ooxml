@@ -24,8 +24,9 @@ so a step's peak is its own; elsewhere the peak is ru_maxrss, never reset (local
 Times are CPU seconds (user + system) of the probe's process.  Every input is made up and made
 in the job (never a committed file): the Word report and the workbook are written here as XML;
 the deck starts from new_document's deck (its theme, master and layouts) and gets its slides here.
-Allocation counts are the Rust heap's (the counting build's): bytes allocated over the open,
-and the bytes live after the open and after close, each from the count where the case started.
+Allocation counts are the Rust heap's (the counting build's): bytes allocated over the open and
+the bytes live after it, from the count just before the open; the bytes live after close, from
+the count before the toolbox was made (the modules imported).
 
 tools/budgets.toml: one [[budget]] per metric: `case`, `metric`, `kind` (memory | time), `floor`
 (the most allowed), `unit`, `measured` (what the floor was set from), `source` (the run that
@@ -494,6 +495,10 @@ def _call(box, session, name: str, args: dict) -> None:
 def probe(case: str, path: Path) -> dict[str, float]:
     """One case's metrics: open the input (timed and measured), the case's step, then close."""
     kind = {"report": "docx", "book": "xlsx", "deck": "pptx"}[case.split("_")[0]]
+    # The baseline of the Rust heap after close: the modules imported, before the toolbox.
+    __import__(f"{kind}_agent.tools", fromlist=["TOOLS"])
+    gc.collect()
+    baseline = alloc_stats()
     _tools, box = _toolbox(kind)
     data = path.read_bytes()
     session = box.session()
@@ -574,7 +579,7 @@ def probe(case: str, path: Path) -> dict[str, float]:
     m["closed_retained_mb"] = rss_mb() - start_rss
     if start is not None:
         # The counting build: its counts alone; its times and RSS are not this build's to give.
-        counts["closed_live_rust_mb"] = (alloc_stats()[1] - start[1]) / MB
+        counts["closed_live_rust_mb"] = (alloc_stats()[1] - baseline[1]) / MB
         m = counts
     return {k: round(v, 4) for k, v in m.items()}
 
