@@ -144,6 +144,8 @@ fn a_long_document_is_paged_at_line_ends() {
     let mut a = args(None);
     let first = word_read(&a, &crate::common::version("a.docx", &crate::common::doc(&pkg)), &Never).unwrap();
     let cursor = first.next_cursor.clone().unwrap();
+    // only the page is read: its length is said on the last page alone
+    assert_eq!(first.total, None);
     let page = first.data.unwrap().into_value().as_str().unwrap().to_owned();
     assert!(page.ends_with('\n') && page.chars().count() <= 22_500);
     assert_eq!(format!("c{}", page.chars().count()), cursor);
@@ -156,6 +158,36 @@ fn a_long_document_is_paged_at_line_ends() {
         .as_str()
         .unwrap()
         .starts_with("<!-- p:"));
+    let mut length = 0;
+    let doc = crate::common::doc(&pkg);
+    let mut cursor = None;
+    loop {
+        let page = word_read(
+            &WordRead {
+                cursor: cursor.clone(),
+                ..args(None)
+            },
+            &crate::common::version("a.docx", &doc),
+            &Never,
+        )
+        .unwrap();
+        length += page.data.unwrap().into_value().as_str().unwrap().chars().count();
+        match page.next_cursor {
+            Some(next) => {
+                assert_eq!(page.total, None);
+                cursor = Some(next);
+            }
+            None => {
+                assert_eq!(page.total, Some(length as u64));
+                break;
+            }
+        }
+    }
+    a.cursor = Some(format!("c{}", length + 1));
+    let past = word_read(&a, &crate::common::version("a.docx", &doc), &Never)
+        .unwrap_err()
+        .to_json();
+    assert!(past["message"].as_str().unwrap().contains("past the end"), "{past}");
     a.cursor = Some("x1".into());
     let json = word_read(&a, &crate::common::version("a.docx", &crate::common::doc(&pkg)), &Never)
         .unwrap_err()

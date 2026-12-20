@@ -32,7 +32,7 @@ pub(crate) use whole::{sheet_facts, sheet_facts_and_rows};
 use crate::address::names::{cell_parts, column_number, number};
 use crate::address::{MAX_COLUMN, MAX_ROW};
 use crate::book::{
-    decode_xstring, format_language, on, Cache, FormatKind, NumberFormat, SharedStrings, SheetEntry, Styles,
+    decode_xstring, on, BuiltinFormats, Cache, FormatKind, NumberFormat, SharedStrings, SheetEntry, Styles,
 };
 use crate::items::{is_main, local};
 use crate::protection::Allowance;
@@ -747,7 +747,7 @@ impl<'w> Pass<'w> {
             sheet_hidden: !sheet.visible(),
             settings,
             strings: workbook.strings()?,
-            styles: workbook.styles(format_language(&settings.locale.language))?,
+            styles: workbook.styles(BuiltinFormats::for_locale(&settings.locale))?,
             formats: HashMap::new(),
             letters: Vec::new(),
             date1904: workbook.date1904(),

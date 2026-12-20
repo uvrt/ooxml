@@ -110,6 +110,32 @@ with ThreadPoolExecutor(8) as pool, open_docx("report.docx") as doc:
         out.write(chunk)
 ```
 
+#### The text before the marker
+
+With `before_chars` (`None` by default; at most 65,536, else a `ValueError` naming the
+limit), a callable is called with two arguments, the ordinal and the request
+(`ooxml_edit.streams.DescriptionRequest`), so it can describe a picture in its context
+in the same reading that gives the text and the records:
+
+- `request.record`: the `Picture` or `Embedded` as read so far (`offset` is `None`; a
+  picture's part described, `pixels`, `format`, `content_type`, but not hashed, so
+  `sha256` is `None`). A picture's request comes once the paragraph after its own is read,
+  so its `caption` is there (one block more is held);
+- `request.before`: the last `before_chars` characters of the Markdown before the marker;
+- `request.plain_offset`: where the marker starts in that Markdown.
+
+That Markdown is the reading's own, written without descriptions: `before` and
+`plain_offset` are the same whatever order the answers come in, and `plain_offset` is the
+offset a reading without descriptions gives the record. A mapping is asked as without
+`before_chars`. Memory: `before_chars` characters of text, and one such text per request
+outstanding.
+
+```python
+def describe(ordinal, request):
+    return pool.submit(vision_model_describe, request.record, request.before)
+doc.markdown(picture_text=describe, before_chars=2000)
+```
+
 An exception raised by the callable or by a future's `result()` ends the reading: the
 chunks already given stay valid, and the futures still outstanding are left as they are
 (not cancelled). The chunks are read from one place at a time: calling the same iterator

@@ -8,7 +8,7 @@
 //! Must not: measure a width (`crate::widths` does).
 
 use super::{ColumnRuns, WorkbookWriter};
-use crate::book::Styles;
+use crate::book::{BuiltinFormats, Styles};
 use crate::items::local;
 use crate::widths::{default_face, Face};
 use crate::{Area, Cell, SheetsError};
@@ -190,11 +190,11 @@ impl WorkbookWriter {
         })
     }
 
-    /// The number formats as the cell formats are now, in `language` (`format_language`).
+    /// The number formats as the cell formats are now, with `builtins` for ids without a code.
     ///
     /// # Errors
     /// The style part's XML error.
-    pub fn number_formats(&mut self, language: Option<&'static str>) -> Result<Styles, SheetsError> {
-        Ok(Styles::new(self.style_sheet()?.map(|s| &*s.root), language))
+    pub fn number_formats(&mut self, builtins: BuiltinFormats) -> Result<Styles, SheetsError> {
+        Ok(Styles::new(self.style_sheet()?.map(|s| &*s.root), builtins))
     }
 }

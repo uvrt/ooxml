@@ -36,7 +36,7 @@ pub use package::{refusal, refused_words, Refusal};
 pub use sheets::{fold_name, pick_sheet, SheetEntry};
 pub use stored::{StoredCell, StoredFormula};
 pub use strings::{decode_xstring, encode_xstring, needs_xstring, SharedStrings};
-pub use styles::{builtin_format, classify_format, format_language, FormatKind, NumberFormat, Styles};
+pub use styles::{classify_format, BuiltinFormats, FormatKind, NumberFormat, Styles};
 pub use tables::Table;
 
 pub(crate) use calc::on;
@@ -438,16 +438,16 @@ impl Workbook {
         Ok(Arc::new(SharedStrings::from_items(items)))
     }
 
-    /// The number formats, read once, in `language` (a [`format_language`] tag, or `None`).
+    /// The number formats, read once, with `builtins` for ids without a code of the file's.
     ///
     /// # Errors
     /// The style part's XML error.
-    pub fn styles(&self, language: Option<&'static str>) -> Result<Styles, SheetsError> {
+    pub fn styles(&self, builtins: BuiltinFormats) -> Result<Styles, SheetsError> {
         let tree = once(&self.styles, || match self.related("styles")? {
             Some(part) => Ok(self.package.tree(&part)?),
             None => Ok(None),
         })?;
-        Ok(Styles::new(tree.as_ref().map(Tree::root).map(|r| &**r), language))
+        Ok(Styles::new(tree.as_ref().map(Tree::root).map(|r| &**r), builtins))
     }
 
     /// The workbook's default font (the `Normal` style's; Calibri 11 without a stylesheet),

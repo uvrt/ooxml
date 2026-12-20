@@ -41,7 +41,7 @@ pub mod text;
 mod texts;
 mod walk;
 
-pub use derived::Derived;
+pub use derived::{Derived, MarkdownKey};
 pub use kept::Kept;
 pub use names::VersionNames;
 pub use texts::PartTexts;

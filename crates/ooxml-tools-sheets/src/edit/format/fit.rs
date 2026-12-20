@@ -15,7 +15,7 @@
 use super::{internal, label, Problems, Target};
 use crate::edit::Head;
 use ooxml_sheets::address::format_cell;
-use ooxml_sheets::book::format_language;
+use ooxml_sheets::book::BuiltinFormats;
 use ooxml_sheets::book::Styles;
 use ooxml_sheets::widths::{
     fit_padding, fit_text, fitted_width, measurable, number_pixels, text_pixels, MEASURED_FONTS,
@@ -90,10 +90,10 @@ pub(super) fn fit_columns(
     digit: u32,
     problems: &mut Problems,
 ) -> Result<Fitted, ToolError> {
-    let language = format_language(&head.settings.locale.language);
+    let builtins = BuiltinFormats::for_locale(&head.settings.locale);
     let mut reading = Reading {
         head,
-        formats: writer.number_formats(language).map_err(internal)?,
+        formats: writer.number_formats(builtins).map_err(internal)?,
         looks: HashMap::new(),
         digit,
     };
