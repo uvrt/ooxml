@@ -102,8 +102,6 @@ struct Seeker<P: Reopen> {
     /// All bytes read from the part, and the furthest position read.
     pulled: u64,
     furthest: u64,
-    /// Bytes shown in place of the part's at a position ([`palette_view`]).
-    patch: Option<(u64, Vec<u8>)>,
 }
 
 impl<P: Reopen> Seeker<P> {
@@ -118,7 +116,6 @@ impl<P: Reopen> Seeker<P> {
             at: 0,
             pulled: 0,
             furthest: 0,
-            patch: None,
         })
     }
 
@@ -139,17 +136,6 @@ impl<P: Reopen> Seeker<P> {
         self.pulled += skipped + read as u64;
         self.furthest = self.furthest.max(self.inner);
         self.start = self.at;
-        if let Some((at, bytes)) = &self.patch {
-            for (i, &b) in bytes.iter().enumerate() {
-                let p = at + i as u64;
-                if let Some(slot) = p
-                    .checked_sub(self.start)
-                    .and_then(|o| self.held.get_mut(usize::try_from(o).ok()?))
-                {
-                    *slot = b;
-                }
-            }
-        }
         Ok(())
     }
 }
@@ -187,47 +173,6 @@ impl<P: Reopen> Seek for Seeker<P> {
     }
 }
 
-/// A palette page's PhotometricInterpretation (3) shown as BlackIsZero (1): tiff 0.11.3
-/// has no palette colour type and refuses to decode one, but reads its indices as grey
-/// samples (expanded through the colour map here). The value's position and bytes, in the
-/// file's byte order, from its first IFD (classic or BigTIFF); `None` where not found.
-fn palette_view<R: Read + Seek>(decoder: &mut Decoder<R>) -> std::io::Result<Option<(u64, Vec<u8>)>> {
-    let Some(ifd) = decoder.ifd_pointer() else {
-        return Ok(None);
-    };
-    let little = decoder.byte_order() == tiff::tags::ByteOrder::LittleEndian;
-    let reader = decoder.inner();
-    let mut read = |at: u64, n: usize| -> std::io::Result<u64> {
-        let mut bytes = [0u8; 8];
-        reader.seek(SeekFrom::Start(at))?;
-        reader.read_exact(bytes.get_mut(..n).unwrap_or_default())?;
-        let bytes = bytes.get(..n).unwrap_or_default();
-        Ok(if little {
-            bytes.iter().rev().fold(0, |v, &b| v << 8 | u64::from(b))
-        } else {
-            bytes.iter().fold(0, |v, &b| v << 8 | u64::from(b))
-        })
-    };
-    let big = read(2, 2)? == 43;
-    let (count_bytes, entry, value) = if big { (8, 20, 12) } else { (2, 12, 8) };
-    let count = read(ifd.0, count_bytes)?.min(4096);
-    let first = ifd.0 + count_bytes as u64;
-    for k in 0..count {
-        let at = first + k * entry;
-        if read(at, 2)? != 262 {
-            continue;
-        }
-        // SHORT (3) or LONG (4): the value 1 at the value's start, in the file's order
-        let width = if read(at + 2, 2)? == 4 { 4 } else { 2 };
-        let mut one = vec![0u8; width];
-        if let Some(b) = if little { one.first_mut() } else { one.last_mut() } {
-            *b = 1;
-        }
-        return Ok(Some((at + value, one)));
-    }
-    Ok(None)
-}
-
 /// How a chunk's bytes are decoded.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Coding {
@@ -241,6 +186,10 @@ enum Coding {
     Group4,
     /// JPEG (compression 7), each chunk a JPEG after the tables.
     Jpeg(Option<Vec<u8>>),
+    /// A palette page's indices (tiff 0.11.3 has no palette colour type and does not decode
+    /// one): none, PackBits, LZW or Deflate (its `compression`), decompressed here, with the
+    /// horizontal predictor where `predictor`.
+    Indexed { compression: u64, predictor: bool },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -446,10 +395,10 @@ fn coding_of(decoder: &mut Decoder<impl Read + Seek>, compression: u64) -> Resul
 
 /// Samples a pixel in a chunk's buffer: one a plane where planar, RGBA from our JPEG
 /// decoder, else as the crate gives them (extra samples not alpha dropped).
-fn in_buffer(decoder: &mut Decoder<impl Read + Seek>, planar: bool, jpeg: bool) -> Result<usize, PrepareError> {
-    Ok(match (planar, jpeg) {
-        (true, _) => 1,
-        (_, true) => 4,
+fn in_buffer(decoder: &mut Decoder<impl Read + Seek>, planar: bool, coding: &Coding) -> Result<usize, PrepareError> {
+    Ok(match (planar, coding) {
+        (true, _) | (_, Coding::Indexed { .. }) => 1,
+        (_, Coding::Jpeg(_)) => 4,
         _ => match decoder.colortype().map_err(tiff_error)? {
             ColorType::Multiband { num_samples, .. } => usize::from(num_samples),
             c => usize::from(c.num_samples()),
@@ -518,14 +467,9 @@ fn check_band(
     )))
 }
 
-/// A decoder of the part at its first page, its bands within [`BAND_BYTES`], `patch` shown
-/// in place of the part's bytes ([`palette_view`]).
-fn reader<P: Reopen>(
-    part: &Arc<Mutex<P>>,
-    patch: Option<(u64, Vec<u8>)>,
-) -> Result<Decoder<Seeker<Shared<P>>>, PrepareError> {
-    let mut seeker = Seeker::new(Shared(Arc::clone(part)))?;
-    seeker.patch = patch;
+/// A decoder of the part at its first page, its bands within [`BAND_BYTES`].
+fn reader<P: Reopen>(part: &Arc<Mutex<P>>) -> Result<Decoder<Seeker<Shared<P>>>, PrepareError> {
+    let seeker = Seeker::new(Shared(Arc::clone(part)))?;
     let mut limits = Limits::default();
     limits.decoding_buffer_size = usize::try_from(BAND_BYTES).unwrap_or(usize::MAX);
     Ok(Decoder::new(seeker).map_err(tiff_error)?.with_limits(limits))
@@ -537,20 +481,25 @@ impl<P: Reopen> TiffRows<P> {
     /// bytes (within [`BAND_BYTES`]).
     pub(crate) fn open(part: P) -> Result<TiffRows<P>, PrepareError> {
         let part = Arc::new(Mutex::new(part));
-        let mut decoder = reader(&part, None)?;
+        let mut decoder = reader(&part)?;
         let size = decoder.dimensions().map_err(tiff_error)?;
         within(FORMAT, size.0, size.1, false)?;
         let compression = unsigned(&mut decoder, Tag::Compression)?.unwrap_or(1);
         let samples = Samples::read(&mut decoder)?;
         let reversed = unsigned(&mut decoder, Tag::FillOrder)? == Some(2);
-        let coding = coding_of(&mut decoder, compression)?;
-        let raw = coding != Coding::Crate;
+        let mut coding = coding_of(&mut decoder, compression)?;
         let jpeg = matches!(coding, Coding::Jpeg(_));
         samples.check(&coding, compression, reversed)?;
         let model = samples.model(&mut decoder, jpeg)?;
-        if matches!(model, Model::Palette(_)) && !raw {
-            decoder = reader(&part, palette_view(&mut decoder)?)?;
+        if matches!(model, Model::Palette(_)) && coding == Coding::Crate {
+            let predictor = match unsigned(&mut decoder, Tag::Predictor)?.unwrap_or(1) {
+                1 => false,
+                2 if samples.bits == 8 => true,
+                p => return Err(refused(format!("its palette indices use predictor {p}"))),
+            };
+            coding = Coding::Indexed { compression, predictor };
         }
+        let raw = coding != Coding::Crate;
         let tiled = decoder.get_chunk_type() == ChunkType::Tile;
         // a strip is as wide as the page, and at most as tall
         let chunk = match decoder.chunk_dimensions() {
@@ -559,7 +508,7 @@ impl<P: Reopen> TiffRows<P> {
             (_, h) => (size.0, h.min(size.1)),
         };
         let planes = if samples.planar { samples.per_pixel } else { 1 };
-        let in_buffer = in_buffer(&mut decoder, samples.planar, jpeg)?;
+        let in_buffer = in_buffer(&mut decoder, samples.planar, &coding)?;
         let (offsets, counts) = if raw {
             chunk_table(&mut decoder, tiled)?
         } else {
@@ -582,7 +531,7 @@ impl<P: Reopen> TiffRows<P> {
         ];
         let mut decoders = vec![decoder];
         for _ in 1..planes {
-            decoders.push(reader(&part, None)?);
+            decoders.push(reader(&part)?);
         }
         Ok(TiffRows {
             decoders,
@@ -654,6 +603,10 @@ impl<P: Reopen> TiffRows<P> {
                         data.clear();
                         data.resize(layout.len, 0);
                         decoder.read_chunk_bytes(index, data).map_err(tiff_error)?;
+                        if self.reversed {
+                            // uncompressed, stored lowest bit first (the crate does not reverse it)
+                            data.iter_mut().for_each(|b| *b = b.reverse_bits());
+                        }
                         *stride = layout.row_stride.map_or(0, std::num::NonZeroUsize::get);
                     }
                     Coding::Jpeg(tables) => {
@@ -682,6 +635,20 @@ impl<P: Reopen> TiffRows<P> {
                             data.extend_from_slice(&line);
                         }
                         *stride = w as usize * 4;
+                    }
+                    &Coding::Indexed { compression, predictor } => {
+                        let raw = self.raw(index as usize)?;
+                        *stride = (cols as usize * usize::from(self.bits)).div_ceil(8);
+                        *data = decompressed(compression, &raw, *stride * rows as usize)?;
+                        if predictor {
+                            for row in data.chunks_exact_mut((*stride).max(1)) {
+                                let mut previous = 0u8;
+                                for v in row {
+                                    *v = v.wrapping_add(previous);
+                                    previous = *v;
+                                }
+                            }
+                        }
                     }
                     coding => {
                         let fax = coding.clone();
@@ -812,6 +779,77 @@ fn sample(row: &[u8], i: usize, bits: usize) -> u16 {
             u16::from((byte >> (8 - bits - bit % 8)) & ((1u8 << bits) - 1))
         }
     }
+}
+
+/// A palette chunk's `raw` bytes decompressed (`compression`: none, PackBits, LZW, Deflate)
+/// to `size` bytes at most, zero past their end (as libtiff leaves a short strip).
+fn decompressed(compression: u64, raw: &[u8], size: usize) -> Result<Vec<u8>, PrepareError> {
+    let mut out = vec![0u8; size];
+    match compression {
+        5 => {
+            let mut lzw = weezl::decode::Decoder::with_tiff_size_switch(weezl::BitOrder::Msb, 8);
+            let (mut read, mut written) = (0, 0);
+            while written < size {
+                let step = lzw.decode_bytes(
+                    raw.get(read..).unwrap_or_default(),
+                    out.get_mut(written..).unwrap_or_default(),
+                );
+                (read, written) = (read + step.consumed_in, written + step.consumed_out);
+                match step.status {
+                    Ok(weezl::LzwStatus::Ok) => {}
+                    Ok(_) => break,
+                    Err(e) => return Err(decode_error(format!("its LZW data: {e}"))),
+                }
+            }
+        }
+        8 | 32_946 => {
+            let mut inflate = flate2::read::ZlibDecoder::new(raw);
+            let mut written = 0;
+            while let Some(rest @ [_, ..]) = out.get_mut(written..) {
+                match inflate.read(rest) {
+                    Ok(0) => break,
+                    Ok(n) => written += n,
+                    Err(e) => return Err(decode_error(format!("its Deflate data: {e}"))),
+                }
+            }
+        }
+        32_773 => {
+            let (mut at, mut written) = (0, 0);
+            while let (Some(&n), true) = (raw.get(at), written < size) {
+                let (run, take) = match n {
+                    0..=127 => (None, usize::from(n) + 1),
+                    128 => (None, 0),
+                    _ => (raw.get(at + 1), 257 - usize::from(n)),
+                };
+                let take = take.min(size - written);
+                let target = out.get_mut(written..written + take).unwrap_or_default();
+                match (n, run) {
+                    (128, _) => at += 1,
+                    (129.., Some(&v)) => {
+                        target.fill(v);
+                        at += 2;
+                    }
+                    (129.., None) => break,
+                    _ => {
+                        let source = raw.get(at + 1..).unwrap_or_default();
+                        let m = take.min(source.len());
+                        if let (Some(to), Some(from)) = (target.get_mut(..m), source.get(..m)) {
+                            to.copy_from_slice(from);
+                        }
+                        at += 2 + usize::from(n);
+                    }
+                }
+                written += take;
+            }
+        }
+        _ => {
+            let n = raw.len().min(size);
+            out.get_mut(..n)
+                .unwrap_or_default()
+                .copy_from_slice(raw.get(..n).unwrap_or_default());
+        }
+    }
+    Ok(out)
 }
 
 /// A CCITT chunk (`coding`) decoded into packed rows of `width` bits (1 = black), `stride`

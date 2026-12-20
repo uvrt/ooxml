@@ -18,6 +18,9 @@ jpeg-decoder.workspace = true
 # a TIFF's first page read strip by strip (src/tiff.rs)
 tiff.workspace = true
 fax.workspace = true
+# a palette TIFF's LZW and Deflate strips, decompressed in src/tiff.rs
+weezl.workspace = true
+flate2.workspace = true
 usvg.workspace = true
 sha2.workspace = true
 thiserror.workspace = true

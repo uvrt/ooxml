@@ -958,6 +958,7 @@ name = "ooxml-prepare"
 version = "0.1.0"
 dependencies = [
  "fax",
+ "flate2",
  "gif",
  "image-webp",
  "jpeg-decoder",
@@ -968,6 +969,7 @@ dependencies = [
  "thiserror",
  "tiff",
  "usvg",
+ "weezl",
 ]
 
 [[package]]

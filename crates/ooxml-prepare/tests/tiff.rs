@@ -45,9 +45,9 @@ fn ink(x: u32, y: u32) -> bool {
     (x * 3 + y * 7) % 11 < 4 || x == y
 }
 
-/// generate.py's palette entry for `index(x, y)` of 16.
-fn palette(x: u32, y: u32) -> [u8; 4] {
-    let i = (x + 2 * y) % 16;
+/// generate.py's palette entry for `index(x, y)` of `n`.
+fn palette(x: u32, y: u32, n: u32) -> [u8; 4] {
+    let i = (x + 2 * y) % n;
     let c = |v: u32| u8::try_from(v % 256).unwrap();
     [c(i * 17), c(255 - i * 13), c(i * 29), 255]
 }
@@ -72,7 +72,9 @@ fn expected(name: &str, x: u32, y: u32) -> [u8; 4] {
             let v = ramp8(x, y, 0, 8);
             [v, v, v, ramp8(x, y, 1, 8)]
         }
-        "palette8_lzw" | "palette4" => palette(x, y),
+        "palette1" => palette(x, y, 2),
+        "palette2" => palette(x, y, 4),
+        n if n.starts_with("palette") => palette(x, y, 16),
         "rgba8_lzw" => [
             ramp8(x, y, 0, 8),
             ramp8(x, y, 1, 8),
@@ -91,7 +93,7 @@ fn expected(name: &str, x: u32, y: u32) -> [u8; 4] {
 }
 
 /// Every fixture read exactly (the JPEG ones are compared with Pillow's decode instead).
-const EXACT: [(&str, &[u8]); 30] = [
+const EXACT: [(&str, &[u8]); 37] = [
     fixture!("rgb8_none"),
     fixture!("rgb8_packbits"),
     fixture!("rgb8_lzw"),
@@ -106,7 +108,13 @@ const EXACT: [(&str, &[u8]); 30] = [
     fixture!("grey2"),
     fixture!("grey4"),
     fixture!("palette8_lzw"),
+    fixture!("palette8_lzw_predictor"),
+    fixture!("palette8_packbits"),
+    fixture!("palette8_deflate_predictor"),
+    fixture!("palette1"),
+    fixture!("palette2"),
     fixture!("palette4"),
+    fixture!("palette4_deflate"),
     fixture!("rgba8_lzw"),
     fixture!("greyalpha8_deflate"),
     fixture!("cmyk8_lzw"),
@@ -115,6 +123,7 @@ const EXACT: [(&str, &[u8]); 30] = [
     fixture!("planar_rgb8"),
     fixture!("planar_rgb16_deflate"),
     fixture!("bilevel_raw_fill1"),
+    fixture!("bilevel_raw_fill2"),
     fixture!("bilevel_packbits_fill1"),
     fixture!("bilevel_ccitt_fill1"),
     fixture!("bilevel_ccitt_fill2"),
@@ -237,7 +246,14 @@ fn jpeg_compressed_is_pillows_decode() {
 /// A TIFF the overview shrinks gets tiles, each an exact crop (read again, band by band).
 #[test]
 fn tiles_are_crops() {
-    for (name, data) in [EXACT[18], EXACT[20], EXACT[28], EXACT[5]] {
+    let names = [
+        "tiled_rgb8",
+        "planar_rgb8",
+        "bilevel_group4_fill1",
+        "rgb8_deflate_predictor",
+        "palette8_packbits",
+    ];
+    for (name, data) in EXACT.into_iter().filter(|(n, _)| names.contains(n)) {
         let prepared = prepare(data, &png_options(8, 16)).unwrap();
         assert_eq!(prepared.grid.len(), 6, "{name}");
         let mut covered = 0;

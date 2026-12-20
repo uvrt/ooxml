@@ -77,7 +77,14 @@ pillow("grey16_deflate_predictor.tif", Image.fromarray(grey16), grey16, compress
        tiffinfo={317: 2})
 p = Image.fromarray(index(16), "P")
 p.putpalette(palette(16) + [0] * (768 - 48))
-pillow("palette8_lzw.tif", p, index(16), compression="tiff_lzw")
+# palette pages are decompressed by prepare itself (tiff 0.11.3 does not decode them)
+for name, kw in {
+    "palette8_lzw": {"compression": "tiff_lzw"},
+    "palette8_lzw_predictor": {"compression": "tiff_lzw", "tiffinfo": {317: 2, 278: 5}},
+    "palette8_packbits": {"compression": "packbits", "tiffinfo": {278: 7}},
+    "palette8_deflate_predictor": {"compression": "tiff_adobe_deflate", "tiffinfo": {317: 2}},
+}.items():
+    pillow(f"{name}.tif", p, index(16), **kw)
 rgba = ramp(4, 8)
 pillow("rgba8_lzw.tif", Image.fromarray(rgba, "RGBA"), rgba, compression="tiff_lzw")
 la = ramp(2, 8)
@@ -194,12 +201,20 @@ check("rgb8_data_first.tif", rgb)
 for bits in (2, 4):
     tiff(f"grey{bits}.tif", ramp(1, bits), 1, bits, rows=10, packed=bits_of(bits))
     check(f"grey{bits}.tif", ramp(1, bits)[..., 0] * (255 // ((1 << bits) - 1)))
-tiff("palette4.tif", index(16)[..., None], 3, 4, packed=bits_of(4),
-     tags={320: (3, [v * 257 for v in palette(16)[0::3] + palette(16)[1::3] + palette(16)[2::3]])})
-check("palette4.tif", index(16))
+for bits, compression in ((1, 1), (2, 1), (4, 1), (4, 8)):
+    n = 1 << bits
+    name = f"palette{bits}{'_deflate' if compression == 8 else ''}.tif"
+    tiff(name, index(n)[..., None], 3, bits, packed=bits_of(bits), rows=6, compression=compression,
+         tags={320: (3, [v * 257 for v in palette(n)[0::3] + palette(n)[1::3] + palette(n)[2::3]])})
+    check(name, index(n))
 premultiplied = ramp(4, 8).astype(np.uint32)
 premultiplied[..., :3] = (premultiplied[..., :3] * premultiplied[..., 3:] + 127) // 255
 tiff("rgba8_premultiplied.tif", premultiplied.astype(np.uint8), 2, 8, tags={338: (3, [1])})
+# uncompressed bilevel stored lowest bit first (FillOrder 2), which Pillow's writer does not do
+reversed_bits = lambda chunk: bytes(int(f"{b:08b}"[::-1], 2) for b in bits_of(1)(chunk))
+tiff("bilevel_raw_fill2.tif", (~ink()).astype(np.uint8)[..., None], 1, 1, rows=9, packed=reversed_bits,
+     tags={266: (3, [2])})
+check("bilevel_raw_fill2.tif", ~ink())
 # YCbCr JPEG (4:2:0, as most JPEG TIFFs are): a baseline JPEG as the one strip, no tables
 Image.fromarray(rgb).save("strip.jpg", quality=90, subsampling="4:2:0")
 with open("strip.jpg", "rb") as f:

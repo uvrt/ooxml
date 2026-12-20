@@ -180,6 +180,9 @@ jpeg-decoder = { version = "=0.3.2", default-features = false }
 # JPEG strips are read raw and decoded by `fax` and our own JPEG decoder (supply-chain review:
 # agent-work round72/r4b).
 tiff = { version = "=0.11.3", default-features = false, features = ["lzw", "deflate"] }
+# A palette TIFF's LZW strips (tiff 0.11.3 does not decode a palette page): the version tiff
+# links, already locked; std only.
+weezl = { version = "=0.1.12", default-features = false, features = ["std"] }
 # CCITT Group 4 and the 1-D codings' run tables (Group 3, Modified Huffman) for a fax TIFF.
 fax = "=0.2.7"
 # a WebP over its decode budget decoded whole to be halved (budget.rs): resvg's own, pinned as it links it
