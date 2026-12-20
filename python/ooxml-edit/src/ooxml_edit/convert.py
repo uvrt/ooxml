@@ -261,8 +261,7 @@ class Converter:
         line that is not blank, or a line that starts a block (``|``, ``#``, ``>``, a list
         marker, a code fence), else in the cell; the request's ``context`` is ``"cell"``.
         ``None`` or empty: no pointer, the cell as without it.  A marker's offset stays its
-        own.  A deck's table cells and a workbook's cells hold no picture: nothing changes
-        there."""
+        own.  A reading whose table cells hold no marker is unchanged."""
         if not isinstance(chunk_chars, int) or isinstance(chunk_chars, bool) or chunk_chars < 1:
             raise ValueError(f"chunk_chars must be an int of at least 1, not {chunk_chars!r}")
         if before_chars is not None and (not isinstance(before_chars, int) or isinstance(before_chars, bool)

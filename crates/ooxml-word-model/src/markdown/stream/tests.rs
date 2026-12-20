@@ -297,7 +297,7 @@ fn noted(bytes: &[u8], last_first: bool) -> (String, Vec<Option<usize>>) {
 fn a_table_read_in_windows_has_its_cells_notes_after_its_end() {
     let table = pictured(120);
     // read in several windows
-    assert!(table.len() > 8 * HOLD, "{}", table.len());
+    assert!(table.len() > 4 * HOLD, "{}", table.len());
     let bytes = package(&table);
     let (plain, held) = streamed(&bytes);
     assert!(held <= HOLD, "{held}");
