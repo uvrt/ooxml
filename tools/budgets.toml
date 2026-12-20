@@ -1,0 +1,6 @@
+# The efficiency budgets (tools/budgets.py, .github/workflows/budgets.yml): one [[budget]] per
+# metric, each the most allowed.  `kind` memory fails the nightly job when exceeded, time only
+# warns (user, 2026-12-20).  `measured` is the value the floor was set from and `source` the run
+# that measured it (Linux, ubuntu-latest, CPython 3.15t with the GIL off); `target` is the
+# efficiency audit plan's goal (its section 4, Budgets), shown, not checked.
+# Raise a floor only with the run that measured the new value as its source.
