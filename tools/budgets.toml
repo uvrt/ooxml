@@ -122,20 +122,20 @@ source = "run 50601375165 (PR 929, 793115c7f)"
 case = "book_write"
 metric = "write_cpu_ms"
 kind = "time"
-floor = 1530.0
+floor = 917.4
 unit = "CPU ms, 2 cells at 1 M cells"
-measured = 763.904
-source = "run 50601375165 (PR 929, 793115c7f)"
+measured = 458.686
+source = "run 50707031213 (PR 934, 162ee8c86)"
 target = "<= 50"
 
 [[budget]]
 case = "book_write"
 metric = "write_peak_mb"
 kind = "memory"
-floor = 69.7
+floor = 69.3
 unit = "MB peak over the open"
-measured = 37.707
-source = "run 50601375165 (PR 929, 793115c7f)"
+measured = 37.328
+source = "run 50707031213 (PR 934, 162ee8c86)"
 
 [[budget]]
 case = "book_write"
