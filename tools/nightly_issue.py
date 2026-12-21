@@ -7,7 +7,9 @@ that runs this once, pass or fail:
     python3 tools/nightly_issue.py --repo OWNER/REPO --run-id ID --workflow NAME --sha SHA \
         --needs '<the calling job's needs context as JSON>' [--dry-run]
 
-A failed run: each failed job's log (``gh api .../actions/jobs/<id>/logs``; the run is still in
+A failed run (a job failed, or was cancelled after it started: past its time limit, as a rule,
+since nothing cancels a scheduled run; a job no runner took has no steps and is not one): each
+such job's log (``gh api .../actions/jobs/<id>/logs``; the run is still in
 progress, so ``gh run view --log-failed`` would refuse) gives its findings, the first useful
 failure lines:
 
@@ -17,14 +19,15 @@ failure lines:
 - failing tests: Rust's "test a::b ... FAILED" (with the test thread's panic location) and
   pytest's short summary ("FAILED path::test - msg", "ERROR path - msg");
 - else the job's last "##[error]" line, with the lines before it when that is only
-  "Process completed with exit code N".
+  "Process completed with exit code N";
+- of a job cancelled after it started, also the step it was in ("cancelled").
 
 A job whose only finding is that generic exit-code line (an aggregator such as "required
 (...)") is listed under "also failed" when another job of the run has a finding of its own.
 
 Each finding has a signature, ``workflow | job | kind | target or test | location``:
 the location is ``path:line`` (the column dropped); a kind without one (an ``error``) uses the
-error line instead, normalised: ANSI colours and timestamps gone, runner temp paths ``<tmp>``,
+error line instead, normalised: terminal escape sequences and timestamps gone, runner temp paths ``<tmp>``,
 hex runs of 8 or more ``<hex>``, digit runs ``N``, whitespace collapsed, at most 120 characters.
 The panic message is shown but is not part of the signature (it often names run data).
 
@@ -34,7 +37,8 @@ whose title is the one S would get) is commented on; a new S opens "Nightly <wor
 listed by name in the last post.  Issues made before signatures (no marker, "Nightly <workflow>
 failed") never match a failure, so a new failure opens an issue of its own.
 
-A passed run (every needed job succeeded or was skipped) comments "Nightly <workflow> passed on
+A run whose only trouble is jobs no runner took is neither: nothing is posted.  A passed run
+(every needed job succeeded or was skipped) comments "Nightly <workflow> passed on
 <sha>" on each open nightly issue of that workflow whose latest comment is not already such a
 note.  Nothing is ever closed or edited: a person closes the issue.
 
@@ -65,7 +69,10 @@ SIGNATURE_MESSAGE_CHARS = 120
 FAILED = ("failure", "timed_out")
 
 _TIMESTAMP = re.compile(r"^\ufeff?\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ?")
-_ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+#: Terminal escape sequences: CSI (colours, cursor), OSC (titles, links), DCS and their like, the
+#: short ones, then any control character left.
+_ESCAPES = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b[PX^_][^\x1b]*(?:\x1b\\)?"
+                      r"|\x1b[ -/]*[0-~]|[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 _PANIC = re.compile(r"^thread '([^']*)'(?: \(\d+\))? panicked at (.+?):(\d+):\d+:\s*(.*)$")
 _LIBFUZZER = re.compile(r"ERROR: libFuzzer: (.+?)\s*$")
 _UNIT = re.compile(r"Test unit written to (\S+)/(?:crash|timeout|oom|leak)-[0-9a-f]+")
@@ -82,7 +89,7 @@ class Finding:
     """One failure of one job: what failed, where, and the lines that show it."""
 
     job: str
-    kind: str  # "fuzz crash", "fuzz timeout", ..., "panic", "test", "error"
+    kind: str  # "fuzz crash", "fuzz timeout", ..., "panic", "test", "cancelled", "error"
     subject: str = ""  # the fuzz target or test; "" for an error
     location: str = ""  # path:line, or the normalised error line
     excerpt: list[str] = field(default_factory=list)
@@ -97,13 +104,13 @@ class Finding:
 
 
 def clean(line: str) -> str:
-    """A log line without its timestamp, ANSI colours and line end."""
-    return _ANSI.sub("", _TIMESTAMP.sub("", line.rstrip("\r\n")))
+    """A log line without its timestamp, terminal escape sequences and line end."""
+    return _ESCAPES.sub("", _TIMESTAMP.sub("", line.rstrip("\r\n")))
 
 
 def normalise(message: str) -> str:
     """An error line without its run-specific parts, for a signature."""
-    text = _ANSI.sub("", message)
+    text = _ESCAPES.sub("", message)
     text = re.sub(r"/home/runner/work/_temp/\S*|/tmp/\S*|[A-Z]:\\a\\_temp\\\S*", "<tmp>", text)
     text = re.sub(r"\b[0-9a-fA-F]{8,}\b", "<hex>", text)
     text = re.sub(r"\d+", "N", text)
@@ -317,15 +324,51 @@ def _gh(*args: str, stdin: str | None = None) -> str:
     return done.stdout
 
 
-def failed_jobs(repo: str, run_id: str) -> list[tuple[int, str]]:
+@dataclass
+class Job:
+    """A job that failed, or was cancelled after it started (``cancelled_in``: the step it was in)."""
+
+    id: int
+    name: str
+    cancelled_in: str = ""
+
+
+def bad_jobs(jobs: list[dict]) -> list[Job]:
+    """The failed jobs, and the cancelled ones that had started, of the API's ``jobs``."""
+    out = []
+    for job in jobs:
+        steps = job.get("steps") or []
+        if job["conclusion"] in FAILED:
+            out.append(Job(job["id"], job["name"]))
+        elif job["conclusion"] == "cancelled" and steps:
+            step = next((s["name"] for s in steps if s.get("conclusion") == "cancelled"), steps[-1]["name"])
+            out.append(Job(job["id"], job["name"], step))
+    return out
+
+
+def job_findings(job: Job, log: str) -> list[Finding]:
+    """:func:`findings`, and for a cancelled job the step it was in beside what its log shows."""
+    found = findings(job.name, log)
+    if job.cancelled_in:
+        found = [f for f in found if f.kind != "error"]
+        found.append(Finding(job.name, "cancelled", job.cancelled_in, "",
+                             ["The job was cancelled in this step: past its time limit, or by a person."]))
+    return found
+
+
+def failed_jobs(repo: str, run_id: str) -> list[Job]:
     out = _gh("api", "--paginate", f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100",
-              "--jq", ".jobs[] | [.id, .name, .conclusion] | @json")
-    jobs = [json.loads(l) for l in out.splitlines() if l.strip()]
-    return [(i, name) for i, name, conclusion in jobs if conclusion in FAILED]
+              "--jq", ".jobs[] | {id, name, conclusion, steps: [.steps[]? | {name, conclusion}]} | @json")
+    return bad_jobs([json.loads(l) for l in out.splitlines() if l.strip()])
 
 
 def job_log(repo: str, job_id: int) -> str:
-    done = subprocess.run(["gh", "api", f"repos/{repo}/actions/jobs/{job_id}/logs"], capture_output=True, check=False)
+    """The end of one job's log.  A newer gh refuses to hand over a log's escape sequences (its
+    colours) without the flag, an older one does not know the flag; clean() drops them."""
+    command = ["gh", "api", f"repos/{repo}/actions/jobs/{job_id}/logs"]
+    done = subprocess.run([*command, "--allow-escape-sequences"], capture_output=True, check=False)
+    if done.returncode and b"unknown flag" in done.stderr:
+        done = subprocess.run(command, capture_output=True, check=False)
     if done.returncode:
         return f"##[error]the job's log could not be read: {done.stderr.decode(errors='replace').strip()}"
     return done.stdout[-MAX_LOG_BYTES:].decode(errors="replace")
@@ -357,14 +400,16 @@ def main(argv: list[str] | None = None) -> int:
     run_url = f"{args.server}/{args.repo}/actions/runs/{args.run_id}"
     jobs = failed_jobs(args.repo, args.run_id)
     state = outcome(json.loads(args.needs)) if args.needs else ("failed" if jobs else "passed")
+    if state == "neither" and jobs:
+        state = "failed"  # a job was cancelled after it started
     if state == "neither":
-        print("The run was neither passed nor failed (cancelled): nothing to post.")
+        print("The run neither passed nor failed (a job no runner took): nothing to post.")
         return 0
     issues = open_issues(args.repo)
     if state == "passed":
         actions = plan_pass(args.workflow, args.sha, run_url, issues)
     else:
-        found = [f for job_id, name in jobs for f in findings(name, job_log(args.repo, job_id))]
+        found = [f for job in jobs for f in job_findings(job, job_log(args.repo, job.id))]
         if not found:  # a failed need the jobs list does not show
             found = [Finding("(unknown)", "error", "", "a needed job failed; its log was not found", [], True)]
         actions = plan_failure(args.workflow, args.sha, run_url, found, issues)

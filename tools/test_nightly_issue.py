@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -191,7 +192,7 @@ class DryRun(unittest.TestCase):
     def run_main(self, needs: dict, jobs, issues):
         logs = {1: log("fuzz-crash")}
         out = io.StringIO()
-        with mock.patch.object(ni, "failed_jobs", return_value=jobs), \
+        with mock.patch.object(ni, "failed_jobs", return_value=[ni.Job(*job) for job in jobs]), \
                 mock.patch.object(ni, "job_log", side_effect=lambda repo, i: logs[i]), \
                 mock.patch.object(ni, "open_issues", return_value=issues), \
                 mock.patch.object(ni, "post") as post, contextlib.redirect_stdout(out):
@@ -212,6 +213,48 @@ class DryRun(unittest.TestCase):
     def test_a_cancelled_run_posts_nothing(self):
         text = self.run_main({"fuzz": {"result": "cancelled"}}, [], [Issues.LEGACY])
         self.assertIn("nothing to post", text)
+
+    def test_a_job_cancelled_after_it_started_is_posted_with_what_its_log_shows(self):
+        text = self.run_main({"fuzz": {"result": "cancelled"}}, [(1, FUZZ_JOB, "Fuzz")], [Issues.LEGACY])
+        self.assertEqual(text.count("=== would post: new issue:"), 3)  # the log's two crashes, and the step
+        self.assertIn(f"Rust | {FUZZ_JOB} | cancelled | Fuzz | -", text)
+
+
+class Jobs(unittest.TestCase):
+    def test_a_cancelled_job_counts_only_once_it_started(self):
+        steps = [{"name": "Build", "conclusion": "success"}, {"name": "Fuzz", "conclusion": "cancelled"}]
+        jobs = [{"id": 1, "name": "ok", "conclusion": "success", "steps": steps[:1]},
+                {"id": 2, "name": "bad", "conclusion": "failure", "steps": []},
+                {"id": 3, "name": "no runner", "conclusion": "cancelled", "steps": []},
+                {"id": 4, "name": "too long", "conclusion": "cancelled", "steps": steps},
+                {"id": 5, "name": "running", "conclusion": None, "steps": steps[:1]}]
+        self.assertEqual(ni.bad_jobs(jobs), [ni.Job(2, "bad"), ni.Job(4, "too long", "Fuzz")])
+
+    def test_a_cancelled_job_without_a_finding_says_the_step_only(self):
+        (f,) = ni.job_findings(ni.Job(4, "too long", "Fuzz"), "##[error]The operation was canceled.\n")
+        self.assertEqual(f.signature("Rust"), "Rust | too long | cancelled | Fuzz | -")
+
+    def test_escape_sequences_never_reach_a_post(self):
+        raw = ("2026-12-21T09:00:00.0000000Z \x1b[31mFAILED\x1b[0m tests/test_a.py::test_b - "
+               "\x1b]8;;http://x\x07link\x1b]8;;\x1b\\ \x1b[?25l\x1b(B\x1bPq\x1b\\\x1b=\x9b\x07\x00bad\x1b[1;2H\r")
+        self.assertEqual(ni.clean(raw), "FAILED tests/test_a.py::test_b - link bad")
+        (f,) = ni.findings("job", raw)
+        self.assertEqual((f.kind, f.subject), ("test", "tests/test_a.py::test_b"))
+        (action,) = ni.plan_failure("CI", "abc", RUN, [f], [])
+        self.assertNotRegex(action.title + action.body, r"[\x00-\x09\x0b-\x1f\x7f-\x9f]")
+
+    def test_a_log_is_asked_for_with_the_flag_then_without_where_gh_does_not_know_it(self):
+        def done(code, out=b"", err=b""):
+            return subprocess.CompletedProcess([], code, out, err)
+
+        flag, unknown = "--allow-escape-sequences", done(1, err=b"unknown flag: --allow-escape-sequences\n")
+        gone = "##[error]the job's log could not be read: gh: HTTP 404"
+        for answers, flagged, text in (([done(0, b"log")], [True], "log"),
+                                       ([unknown, done(0, b"log")], [True, False], "log"),
+                                       ([done(1, err=b"gh: HTTP 404")], [True], gone)):
+            with mock.patch.object(ni.subprocess, "run", side_effect=answers) as run:
+                self.assertEqual(ni.job_log("o/r", 7), text)
+            self.assertEqual([flag in call.args[0] for call in run.call_args_list], flagged)
 
 
 if __name__ == "__main__":

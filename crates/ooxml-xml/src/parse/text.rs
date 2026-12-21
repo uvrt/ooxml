@@ -103,10 +103,29 @@ fn predefined(name: &str) -> Option<char> {
     }
 }
 
+const UNTERMINATED: &str = "a reference was not terminated";
+
 /// A reference after its `&`.
 enum Reference<'a> {
     Char(char),
     Entity(&'a str),
+}
+
+/// The reference whose text between its `&` (at `at`) and its `;` is `body`.
+fn reference(at: usize, body: &str) -> Result<Reference<'_>, XmlError> {
+    if let Some(number) = body.strip_prefix('#') {
+        return char_ref(number).map(Reference::Char).ok_or(XmlError::Syntax {
+            offset: at,
+            message: "a character reference to a character XML does not allow",
+        });
+    }
+    if super::chars::name_len(body) != body.len() || body.is_empty() {
+        return Err(XmlError::Syntax {
+            offset: at,
+            message: "an entity reference is not a name",
+        });
+    }
+    Ok(predefined(body).map_or(Reference::Entity(body), Reference::Char))
 }
 
 impl<'a> Parser<'a> {
@@ -195,32 +214,14 @@ impl<'a> Core<'a> {
         self.append_text(text, run)
     }
 
-    /// `&#...;` or `&name;` (the `&` at the current position).
-    fn reference(&mut self) -> Result<Reference<'a>, XmlError> {
-        let at = self.i;
-        self.i += 1;
-        let body = self.until(b";", "a reference was not terminated")?;
-        if let Some(number) = body.strip_prefix('#') {
-            return char_ref(number).map(Reference::Char).ok_or(XmlError::Syntax {
-                offset: at,
-                message: "a character reference to a character XML does not allow",
-            });
-        }
-        if super::chars::name_len(body) != body.len() || body.is_empty() {
-            return Err(XmlError::Syntax {
-                offset: at,
-                message: "an entity reference is not a name",
-            });
-        }
-        Ok(predefined(body).map_or(Reference::Entity(body), Reference::Char))
-    }
-
     /// A reference in content (the `&` at the current position): a character is appended to
     /// `text`; an entity reference libxml2 keeps is returned by name (the caller makes it a
     /// node, after the text before it).
     pub(super) fn content_reference(&mut self, text: &mut TextBuf<'a>) -> Result<Option<&'a str>, XmlError> {
         let at = self.i;
-        match self.reference()? {
+        self.i += 1;
+        let body = self.until(b";", UNTERMINATED)?;
+        match reference(at, body)? {
             Reference::Char(c) => {
                 text.push(c);
                 self.check_text_len(text)?;
@@ -270,7 +271,7 @@ impl<'a> Core<'a> {
         Ok(value)
     }
 
-    fn normalised_value(&mut self, raw: &'a str, start: usize) -> Result<String, XmlError> {
+    fn normalised_value(&self, raw: &'a str, start: usize) -> Result<String, XmlError> {
         let mut out = String::with_capacity(raw.len());
         let mut chars = raw.char_indices().peekable();
         while let Some((k, c)) = chars.next() {
@@ -281,9 +282,15 @@ impl<'a> Core<'a> {
                 }
                 '\t' | '\n' => out.push(' '),
                 '&' => {
-                    self.i = start + k;
-                    let end = raw.get(k..).and_then(|r| r.find(';')).map_or(raw.len(), |e| k + e);
-                    match self.reference()? {
+                    // the `;` is looked for in the value only: one after it ends no reference here
+                    let Some((body, _)) = raw.get(k + 1..).and_then(|rest| rest.split_once(';')) else {
+                        return Err(XmlError::Syntax {
+                            offset: start + k + 1,
+                            message: UNTERMINATED,
+                        });
+                    };
+                    let end = k + 1 + body.len();
+                    match reference(start + k, body)? {
                         Reference::Char(c) => out.push(c),
                         Reference::Entity(_) if self.p.keep_entities => {
                             return Err(XmlError::Unsupported {

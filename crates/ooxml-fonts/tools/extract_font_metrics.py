@@ -924,20 +924,13 @@ INSTALLED_FOLDERS = {"powerpoint": DFONTS, "system": Path("/System/Library/Fonts
 
 def _script_sources() -> dict[str, dict[str, tuple[Path, int, str]]]:
     """Family -> style (``regular``, ``bold``) -> (file, collection index, version), for the
-    faces PowerPoint has: its DFonts first, then the cloud fonts, then the system's."""
-    import json
-
+    faces PowerPoint has (:func:`observed_files`): its DFonts first, then the cloud fonts, then
+    the system's."""
     from fontTools.ttLib import TTCollection, TTFont
 
-    rows = []
-    installed = json.loads((OBSERVATIONS / "installed-fonts.json").read_text(encoding="utf-8"))["files"]
-    order = {"powerpoint": 0, "system": 2, "system-supplemental": 2, "library": 3}
-    rows += [(order[r["source"]], INSTALLED_FOLDERS[r["source"]] / r["file"], r) for r in installed]
-    cloud = json.loads((OBSERVATIONS / "cloud-fonts.json").read_text(encoding="utf-8"))["files"]
-    rows += [(1, CLOUD / r["folder"] / r["file"], r) for r in cloud]
     out: dict[str, dict[str, tuple[Path, int, str]]] = {}
     missing = missing_observed()
-    for _, path, row in sorted(rows, key=lambda r: (r[0], str(r[1]))):
+    for _, path, row in sorted(observed_files(), key=lambda r: (r[0], str(r[1]))):
         style = {"regular": "regular", "bold": "bold"}.get(str(row["subfamily"]).lower())
         if (style is None or not path.exists() or style in out.get(row["family"], {})
                 or row["family"] in missing):
@@ -1131,9 +1124,14 @@ GDI_STYLES = {"regular": "regular", "bold": "bold", "italic": "italic", "oblique
 
 def observed_files() -> list[tuple[int, Path, dict]]:
     """Every file the observations record PowerPoint having, ``(order, path, row)``: its DFonts
-    first (0), then the cloud fonts (1), then the system's (2, 3)."""
+    first (0), then the cloud fonts (1), then the system's (2, 3). None where PowerPoint is not
+    here (CI): a Mac without it has some of the system's files, but another file of a family than
+    the one PowerPoint draws with (macOS's Wingdings, without a Unicode ``cmap``), so nothing is
+    measured from them and every packed row stands."""
     import json
 
+    if not DFONTS.exists():
+        return []
     installed = json.loads((OBSERVATIONS / "installed-fonts.json").read_text(encoding="utf-8"))["files"]
     order = {"powerpoint": 0, "system": 2, "system-supplemental": 2, "library": 3}
     rows = [(order[r["source"]], INSTALLED_FOLDERS[r["source"]] / r["file"], r) for r in installed]
@@ -1147,8 +1145,6 @@ def missing_observed() -> dict[str, list[Path]]:
     (Office's cloud cache drops files it has not used lately); empty where Office is not here at
     all (CI), whose packed rows stand anyway. A face with a missing file is never measured from
     another file: its packed rows are kept as they are (:data:`KEPT`)."""
-    if not DFONTS.exists():
-        return {}
     out: dict[str, list[Path]] = {}
     for _, path, row in observed_files():
         if not path.exists():

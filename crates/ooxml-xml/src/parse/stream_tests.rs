@@ -208,6 +208,7 @@ fn a_stream_meets_the_errors_the_whole_part_meets() {
         "   ",
         "text",
         "<a>&amp</a>",
+        "<a x='&amp'>;</a>",
         "<a>&#xD800;</a>",
         "<a x='unclosed/>",
         "<a><!-- unclosed",
