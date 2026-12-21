@@ -198,13 +198,13 @@ const ROWS: u32 = 500;
 /// Each step's most allocations and bytes on the small book: about 1.25 times the higher of
 /// what was measured on macOS and on the Linux runner (debug builds; within 0.2% of each
 /// other), rounded up. Re-measured 2026-12-21 (efficiency E3 part 2) where that lane changed
-/// them: describe and the writes read a row's number without a copy, and a first write reads
-/// no cell for the facts it checks.
+/// them: describe and the writes read a row's number without a copy, a number without a copy
+/// (`py_float`), and a first write reads no cell again for the facts it checks or carries.
 const MOST: [(&str, usize, usize); 8] = [
     // measured 2,100 allocations, 531,382 bytes (macOS); 2,099 and 531,158 (Linux)
     ("open", 2_700, 670_000),
-    // measured 11,298 and 1,009,637; 11,294 and 1,009,357
-    ("describe", 14_200, 1_270_000),
+    // measured 7,908 and 985,733; 7,904 and 985,453
+    ("describe", 9_890, 1_240_000),
     // measured 3,767 and 236,524; 3,765 and 236,396
     ("xlsx_read", 4_800, 300_000),
     // measured 3,928 and 1,108,602; 5,665 and 1,364,284: no tree, its rows by the plain
@@ -212,17 +212,20 @@ const MOST: [(&str, usize, usize); 8] = [
     ("xlsx_set_cells (first)", 7_100, 1_710_000),
     // measured 1,049 and 166,836; 1,043 and 166,196
     ("xlsx_set_cells (next)", 1_320, 210_000),
-    // measured 1,807 and 908,947; 2,290 and 962,743
-    ("xlsx_set_cells (first, opened)", 2_870, 1_210_000),
-    // measured 4,563 and 711,953 (macOS): the facts a range read needs carried by the write
-    ("xlsx_read (after the first write)", 5_800, 900_000),
+    // measured 1,968 and 924,094; 2,500 and 981,528: the whole facts told from the row
+    // pass (the shared strings and styles read for them, as a whole pass reads them)
+    ("xlsx_set_cells (first, opened)", 3_130, 1_230_000),
+    // measured 4,563 and 711,953; 4,559 and 711,673: the facts a range read needs, told by
+    // the write's pass and carried (a whole pass made it follow the sheet's size)
+    ("xlsx_read (after the first write)", 5_710, 890_000),
     // measured 916 and 155,274; 1,058 and 166,612
     ("xlsx_set_cells (next, opened)", 1_330, 210_000),
 ];
 
 /// The steps whose allocations must not follow the sheet's size: at four times the rows at
 /// most this many times the small book's bytes and allocations (measured 1.0 and 1.27; the
-/// first write on a version just opened 1.03 and 1.29, the next 1.0 and 1.28).
+/// first write on a version just opened 1.03 and 1.28, the next 1.0 and 1.28; the read after
+/// that first write, weighed on books of [`READ_ROWS`], 1.0 and 1.0).
 const FLAT: [&str; 4] = [
     "xlsx_read",
     "xlsx_set_cells (next)",

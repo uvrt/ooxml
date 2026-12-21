@@ -139,6 +139,16 @@ source = "run 50707031213 (PR 934, 162ee8c86)"
 
 [[budget]]
 case = "book_write"
+metric = "write_read_cpu_ms"
+kind = "time"
+floor = 80.1
+unit = "CPU ms, a range read right after the first write at 1 M cells"
+measured = 40.013
+source = "run 50753534685 (PR 934, 8f5d3a2b2)"
+target = "<= 50"
+
+[[budget]]
+case = "book_write"
 metric = "write_next_cpu_ms"
 kind = "time"
 floor = 5
