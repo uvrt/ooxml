@@ -11,7 +11,7 @@
 use super::{area_of, holds, note_fact, shared_text, BuiltinFormats, ReadSettings, SheetFacts};
 use crate::book::SheetEntry;
 use crate::store::facts::Fact;
-use crate::store::rows::SheetRows;
+use crate::store::notes::CellFacts;
 use crate::store::{FormulaKind, Kind};
 use crate::{Area, Cell, SheetsError, Workbook};
 
@@ -40,26 +40,36 @@ pub(crate) fn sheet_facts(
     Ok(found.facts())
 }
 
-/// [`sheet_facts`], and the sheet's rows as a writer holds them, by the one pass over the
-/// sheet part `part` of `package` (the workbook's version of it); `None` where that pass does
-/// not read the rows ([`crate::store::rows::SheetRows::with_facts`]): nothing read.
-///
-/// # Errors
-/// As [`sheet_facts`].
-pub(crate) fn sheet_facts_and_rows(
+/// [`sheet_facts`], told from what a pass over the sheet's rows noted of its cells (`cells`)
+/// and its root without `sheetData`'s rows (`root`): no cell read again. `None` where only a
+/// whole pass can tell ([`CellFacts::sheet_facts`]), or where a typing pass refuses what it
+/// reads before the sheet (its error is that pass's to give).
+pub(crate) fn sheet_facts_of_rows(
     workbook: &Workbook,
     settings: &ReadSettings,
-    package: &ooxml_opc::Package,
-    part: &str,
-) -> Result<Option<(SheetFacts, RowsFound)>, SheetsError> {
-    let strings = before_the_sheet(workbook, settings)?;
-    let mut found = Noted::default();
-    let rows = SheetRows::with_facts(package, part, &mut |fact| found.note(fact, &strings))?;
-    Ok(rows.map(|rows| (found.facts(), rows)))
+    cells: &CellFacts,
+    root: &ooxml_xml::Element,
+) -> Option<SheetFacts> {
+    let strings = before_the_sheet(workbook, settings).ok()?;
+    cells.sheet_facts(root, strings.len())
 }
 
-/// The rows a pass found, or why the sheet is a tree.
-pub(crate) type RowsFound = Result<SheetRows, crate::store::rows::TreeReason>;
+/// What [`sheet_facts`] finds of the sheet part `text` alone, read within `limits`, its shared
+/// strings `strings` (the reference of the differential tests: [`crate::store::quick::agree`]).
+///
+/// # Errors
+/// The part's XML error.
+pub(crate) fn part_facts(
+    text: &[u8],
+    limits: &ooxml_xml::Limits,
+    strings: &crate::book::SharedStrings,
+) -> Result<SheetFacts, SheetsError> {
+    let mut found = Noted::default();
+    crate::store::facts::scan("sheet", std::io::Cursor::new(text.to_vec()), limits, &mut |fact| {
+        found.note(fact, strings);
+    })?;
+    Ok(found.facts())
+}
 
 /// What a typing pass reads before the sheet, refused as it refuses it: the shared strings.
 fn before_the_sheet(

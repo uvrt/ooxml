@@ -69,6 +69,7 @@ use crate::book::Cache;
 use crate::book::SheetEntry;
 use crate::cells::{CellData, ReadSettings, SheetFacts, TypedCell, ValueType};
 use crate::clean::{unmatched_warning, Cleaned};
+use crate::store::rows::SheetRows;
 use crate::{Area, Cell, Workbook};
 pub(crate) use external::External;
 use grid::{CleanedCell, Grid};
@@ -256,6 +257,14 @@ pub struct SourceCache {
     /// The formulas of each sheet that refer to cells by address ([`referring`]), for its
     /// root by identity: found by a scan, or carried ([`CarriedFacts`]).
     formulas: Mutex<HashMap<String, Arc<referring::AddressFormulas>>>,
+    /// Each sheet's rows as a writer holds them, by part, found by a pass over this version
+    /// as it was opened (not an edit's pieces, which are the version's own): a writer of the
+    /// version opens the sheet from them rather than passing over it again (a call refused
+    /// after the pass, the next call). Charged to `memory_held`'s `sheet_rows` (the index).
+    rows: Mutex<HashMap<String, SheetRows>>,
+    /// The blocks each sheet's array formulas fill, by part, where a pass for its rows read
+    /// them or a carry kept them, without its other facts ([`crate::write::WriteFacts`]).
+    arrays: Mutex<HashMap<String, Arc<[Area]>>>,
 }
 
 /// A sheet's facts as a cache keeps them: charged to `ooxml_base::held::SHEET_FACTS` while
@@ -397,6 +406,38 @@ impl SourceCache {
         Ok(self.keep_facts(sheet, crate::cells::sheet_facts(workbook, sheet, settings)?))
     }
 
+    /// What a whole pass finds of `sheet` outside `sheetData` (its merged areas, data
+    /// validations, protection...; [`SheetFacts::outline`]), read from its skeleton where this
+    /// version holds the sheet as its rows (kept here, or an edit's pieces): no cell read. Its
+    /// whole facts where they are kept, or where the sheet is not held so ([`Self::facts`]).
+    /// Only the facts outside `sheetData` are to be read from the answer (no used range, array
+    /// block or missing string where the skeleton gave it).
+    ///
+    /// # Errors
+    /// The sheet's parts unreadable.
+    pub(crate) fn facts_outside(
+        &self,
+        workbook: &Workbook,
+        sheet: &SheetEntry,
+        settings: &ReadSettings,
+    ) -> Result<Arc<SheetFacts>, SourceError> {
+        if let Some(found) = self.facts_kept(sheet) {
+            return Ok(found);
+        }
+        let package = workbook.package();
+        let held = sheet.part.as_deref().and_then(|part| match self.rows_kept(part) {
+            Some(rows) => Some(rows),
+            None if matches!(package.part(part), Some(ooxml_opc::PartVersion::Pieces(_))) => {
+                SheetRows::of(package, part).ok()?.ok()
+            }
+            None => None,
+        });
+        match held {
+            Some(rows) => Ok(Arc::new(SheetFacts::outline(rows.skeleton.root()))),
+            None => self.facts(workbook, sheet, settings),
+        }
+    }
+
     /// The facts of `sheet` kept, when they are.
     pub(crate) fn facts_kept(&self, sheet: &SheetEntry) -> Option<Arc<SheetFacts>> {
         self.sheets
@@ -414,6 +455,40 @@ impl SourceCache {
             .unwrap_or_else(PoisonError::into_inner)
             .insert(facts_key(sheet), KeptFacts::new(Arc::clone(&facts)));
         facts
+    }
+
+    /// The rows of the sheet `part` kept for this version.
+    pub(crate) fn rows_kept(&self, part: &str) -> Option<SheetRows> {
+        self.rows
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(part)
+            .cloned()
+    }
+
+    /// `rows`, found of the sheet `part` by a pass over this version as it was opened, kept.
+    pub(crate) fn keep_rows(&self, part: &str, rows: SheetRows) {
+        self.rows
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(part.to_owned(), rows);
+    }
+
+    /// The array blocks of the sheet `part` kept for this version.
+    pub(crate) fn arrays_kept(&self, part: &str) -> Option<Arc<[Area]>> {
+        self.arrays
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(part)
+            .cloned()
+    }
+
+    /// `arrays`, the array blocks of the sheet `part` in this version, kept.
+    pub(crate) fn keep_arrays(&self, part: &str, arrays: Arc<[Area]>) {
+        self.arrays
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(part.to_owned(), arrays);
     }
 
     /// The region detected at `key`, or why not, when detected before.

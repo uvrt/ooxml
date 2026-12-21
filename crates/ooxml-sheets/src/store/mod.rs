@@ -28,7 +28,11 @@ mod block;
 pub(crate) mod facts;
 mod index;
 mod masters;
+pub(crate) mod notes;
 mod order;
+pub(crate) mod quick;
+#[cfg(test)]
+mod quick_tests;
 pub(crate) mod rows;
 
 pub(crate) use block::{

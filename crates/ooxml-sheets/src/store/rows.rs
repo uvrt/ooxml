@@ -7,10 +7,13 @@
 //! checked to be in the write contract's form already ([`Verbatim`]).
 //!
 //! This is the row index of the typed cell store (audit H2): the store's typed columns and
-//! verbatim fallback are to be built on these pieces, not on a second index. It is made by the
-//! one streamed pass over the part that also finds its facts ([`crate::store::facts`], round
-//! 69), or taken from the pieces an edit left ([`PartVersion::Pieces`]), so a version's next
-//! edit does not scan again; it is held by the version (its part), and goes with it.
+//! verbatim fallback are to be built on these pieces, not on a second index. It is made by one
+//! streamed pass over the part -- the plain pass, which reads the bytes without the scanner,
+//! where the part is written plainly ([`super::quick`]), else the token pass
+//! ([`crate::store::facts`]'s walk) -- with the blocks of its array formulas noted as it goes
+//! ([`super::arrays`]), or taken from the pieces an edit left ([`PartVersion::Pieces`]), so a
+//! version's next edit does not scan again; it is held by the version (its part), and goes
+//! with it.
 //!
 //! The pass holds no row's bytes: a row of a part as stored is a range of its archive entry
 //! ([`Piece::marked`]), read again from the entry's marks when a writer reads or saves it
@@ -26,7 +29,8 @@
 //!
 //! Must not: build the sheet's tree, or keep rows whose bytes a written tree would not give.
 
-use super::facts::{self, Fact};
+use super::facts;
+use super::notes::{CellFacts, CellNotes};
 use crate::address::MAX_ROW;
 use crate::items::is;
 use crate::{Cell, SheetsError, SML_NS};
@@ -77,67 +81,65 @@ pub(crate) struct SheetRows {
     pub(crate) data: usize,
     /// `sheetData`'s children, in order: rows keyed by number, texts by [`TEXT`].
     pub(crate) children: Pieces,
+    /// What a whole pass's facts give of its cells (array blocks, used range, missing
+    /// strings), where the pass that found the rows read them ([`super::notes`]); `None` for
+    /// rows an edit left.
+    pub(crate) cells: Option<Arc<CellFacts>>,
 }
 
 impl SheetRows {
-    /// The sheet `part` of `package` as its rows' bytes, or why it is edited as a tree.
+    /// The sheet `part` of `package` as its rows' bytes, or why it is edited as a tree: the
+    /// version's own, or found by one pass over the part -- the plain one where it takes the
+    /// part ([`super::quick`]), else the token pass (which then reads the part again).
     ///
     /// # Errors
     /// The part unreadable as bytes (a stored entry that does not inflate).
     pub(crate) fn of(package: &Package, part: &str) -> Result<Result<SheetRows, TreeReason>, SheetsError> {
-        match SheetRows::passed(package, part, None)? {
-            Passed::Rows(rows) => Ok(rows),
-            Passed::Failed(_) => Ok(Err(TreeReason::Unreadable)),
-        }
-    }
-
-    /// [`SheetRows::of`] by the pass that hands `visit` the sheet's facts as it goes
-    /// ([`facts::scan`]), where the rows are read by a pass (a part as stored or as bytes);
-    /// `None` where they are not (the version holds them, or holds a tree), the facts not
-    /// read.
-    ///
-    /// # Errors
-    /// The part unreadable as bytes; the part's XML error, as the facts' pass meets it.
-    pub(crate) fn with_facts(
-        package: &Package,
-        part: &str,
-        visit: &mut dyn FnMut(Fact<'_>),
-    ) -> Result<Option<Result<SheetRows, TreeReason>>, SheetsError> {
-        if !matches!(package.part(part), Some(PartVersion::Raw(_) | PartVersion::Bytes(_))) || package.holds_tree(part)
-        {
-            return Ok(None);
-        }
-        match SheetRows::passed(package, part, Some(visit))? {
-            Passed::Rows(rows) => Ok(Some(rows)),
-            Passed::Failed(error) => Err(error),
-        }
-    }
-
-    /// The rows of `part`: the version's own, or read by one pass (handing `visit` the
-    /// facts, when given).
-    fn passed(package: &Package, part: &str, visit: Option<&mut dyn FnMut(Fact<'_>)>) -> Result<Passed, SheetsError> {
         let limits = &package.limits().xml;
-        let (source, backing): (Box<dyn std::io::Read + Send>, Backing) = match package.part(part) {
-            Some(PartVersion::Pieces(pieces)) => return Ok(Passed::Rows(SheetRows::from_pieces(pieces, limits))),
-            Some(PartVersion::Tree(_) | PartVersion::Unwritten(_)) => {
-                return Ok(Passed::Rows(Err(TreeReason::HeldAsTree)))
-            }
-            _ if package.holds_tree(part) => return Ok(Passed::Rows(Err(TreeReason::HeldAsTree))),
-            Some(PartVersion::Bytes(bytes)) => (
+        match package.part(part) {
+            Some(PartVersion::Pieces(pieces)) => return Ok(SheetRows::from_pieces(pieces, limits)),
+            Some(PartVersion::Tree(_) | PartVersion::Unwritten(_)) => return Ok(Err(TreeReason::HeldAsTree)),
+            _ if package.holds_tree(part) => return Ok(Err(TreeReason::HeldAsTree)),
+            _ => {}
+        }
+        let Some((source, backing)) = SheetRows::source(package, part)? else {
+            return Ok(Err(TreeReason::Unreadable));
+        };
+        if let Some(rows) = super::quick::rows(source, backing, limits) {
+            return Ok(Ok(rows));
+        }
+        let Some((source, backing)) = SheetRows::source(package, part)? else {
+            return Ok(Err(TreeReason::Unreadable));
+        };
+        Ok(SheetRows::token_pass(part, source, backing, limits))
+    }
+
+    /// The part's bytes to read, and where its rows' bytes are; `None` where it has none.
+    fn source(package: &Package, part: &str) -> Result<Option<(Source, Backing)>, SheetsError> {
+        Ok(match package.part(part) {
+            Some(PartVersion::Bytes(bytes)) => Some((
                 Box::new(std::io::Cursor::new(Arc::clone(bytes))),
                 Backing::Held(Arc::clone(bytes)),
-            ),
-            _ => match package.marked_reader(part, &SHEET_ROWS)? {
-                Some((reader, marks)) => (Box::new(reader), Backing::Marked(marks)),
-                None => return Ok(Passed::Rows(Err(TreeReason::Unreadable))),
-            },
-        };
-        let (mut found, tee) = Found::new(backing, source);
-        let passed = facts::pass(part, tee, limits, visit, Some(&mut found));
-        Ok(match passed {
-            Ok(nodes) => Passed::Rows(found.finish(limits, nodes)),
-            Err(error) => Passed::Failed(error),
+            )),
+            _ => package
+                .marked_reader(part, &SHEET_ROWS)?
+                .map(|(reader, marks)| (Box::new(reader) as Source, Backing::Marked(marks))),
         })
+    }
+
+    /// The rows found by the token pass over `source` (the part `part`, its bytes in
+    /// `backing`), or why the sheet is a tree.
+    pub(super) fn token_pass(
+        part: &str,
+        source: Box<dyn std::io::Read + Send>,
+        backing: Backing,
+        limits: &Limits,
+    ) -> Result<SheetRows, TreeReason> {
+        let (mut found, tee) = Found::new(backing, source);
+        match facts::pass(part, tee, limits, None, Some(&mut found)) {
+            Ok(nodes) => found.finish(limits, nodes),
+            Err(_) => Err(TreeReason::Unreadable),
+        }
     }
 
     /// The rows an edit left as `pieces` (between a head ending in `sheetData`'s start tag and
@@ -154,6 +156,7 @@ impl SheetRows {
             skeleton,
             data,
             children: pieces.clone(),
+            cells: None,
         })
     }
 }
@@ -170,27 +173,40 @@ pub(crate) fn outline_root(package: &Package, part: &str) -> Option<Arc<ooxml_xm
 }
 
 /// The place of the root's first `sheetData`.
-fn data_place(tree: &Tree) -> Option<usize> {
+pub(super) fn data_place(tree: &Tree) -> Option<usize> {
     tree.root()
         .children()
         .iter()
         .position(|n| n.as_element().is_some_and(|e| is(e, "sheetData")))
 }
 
-/// How a pass ended for [`SheetRows::passed`].
-enum Passed {
-    /// The rows, or why the sheet is a tree.
-    Rows(Result<SheetRows, TreeReason>),
-    /// The part's error, as the pass met it.
-    Failed(SheetsError),
-}
+/// The part's bytes, as a pass reads them.
+type Source = Box<dyn std::io::Read + Send>;
 
 /// Where the rows' bytes are.
-enum Backing {
+pub(super) enum Backing {
     /// In the part's archive entry, read again from its marks.
     Marked(Arc<EntryMarks>),
     /// In the part's bytes, held.
     Held(Arc<[u8]>),
+}
+
+impl Backing {
+    /// The rows' bytes `range` as a piece.
+    pub(super) fn piece(&self, range: std::ops::Range<usize>, key: i64, span: Option<(u32, u32)>) -> Piece {
+        match self {
+            Backing::Marked(marks) => Piece::marked(marks, range, key, span),
+            Backing::Held(bytes) => Piece::new(Arc::clone(bytes), range, key, span),
+        }
+    }
+
+    /// Whether every row's bytes can be read again (the part's entry read to its end).
+    pub(super) fn ready(&self) -> bool {
+        match self {
+            Backing::Marked(marks) => marks.ready(),
+            Backing::Held(_) => true,
+        }
+    }
 }
 
 /// The part's bytes as the pass's scan reads them, each read also sent to the [`Found`]
@@ -271,6 +287,8 @@ pub(super) struct Found {
     pieces: Vec<Piece>,
     verbatim: Verbatim,
     refused: Option<TreeReason>,
+    /// What a whole pass's facts give of the cells, noted cell by cell.
+    notes: CellNotes,
 }
 
 impl Found {
@@ -298,6 +316,7 @@ impl Found {
             pieces: Vec::new(),
             verbatim: Verbatim::new(),
             refused: None,
+            notes: CellNotes::default(),
         };
         (found, Box::new(Tee { source, sink }))
     }
@@ -361,10 +380,8 @@ impl Found {
         if !self.verbatim.holds() {
             return Err(TreeReason::NotVerbatim);
         }
-        if let Backing::Marked(marks) = &self.backing {
-            if !marks.ready() {
-                return Err(TreeReason::Unreadable);
-            }
+        if !self.backing.ready() {
+            return Err(TreeReason::Unreadable);
         }
         let (Some(data), Some(content)) = (self.data, self.content.clone()) else {
             return Err(TreeReason::NoSheetData);
@@ -381,15 +398,13 @@ impl Found {
             skeleton,
             data,
             children: Pieces::charged(Vec::new(), self.pieces, Vec::new(), &SHEET_ROWS),
+            cells: Some(Arc::new(self.notes.facts())),
         })
     }
 
     /// The rows' bytes `range` as a piece.
     fn piece(&self, range: std::ops::Range<usize>, key: i64, span: Option<(u32, u32)>) -> Piece {
-        match &self.backing {
-            Backing::Marked(marks) => Piece::marked(marks, range, key, span),
-            Backing::Held(bytes) => Piece::new(Arc::clone(bytes), range, key, span),
-        }
+        self.backing.piece(range, key, span)
     }
 }
 
@@ -403,6 +418,10 @@ struct Row {
 
 impl Found {
     fn weigh(&mut self, token: &Token<'_>, at: std::ops::Range<usize>) {
+        // a row's tokens, as `facts` reads them (its own start and end aside)
+        if self.inside && self.depth >= 3 && self.row.is_some() {
+            self.notes.token(token, self.depth - 3);
+        }
         match token {
             Token::Start(tag) => {
                 self.depth += 1;
@@ -419,6 +438,7 @@ impl Found {
                     match number {
                         Some(n) if tag.is(Some(SML_NS), "row") && n > self.last_number && n <= i64::from(MAX_ROW) => {
                             self.last_number = n;
+                            self.notes.row(u32::try_from(n).unwrap_or(MAX_ROW));
                             self.row = Some(Row {
                                 start: at.start,
                                 number: n,
@@ -428,7 +448,8 @@ impl Found {
                         }
                         _ => self.refuse(TreeReason::Unordered),
                     }
-                } else if self.inside && self.depth == 4 && tag.is(Some(SML_NS), "c") {
+                }
+                if self.inside && self.depth == 4 && tag.is(Some(SML_NS), "c") {
                     if let Some(row) = self.row.as_mut() {
                         row.column = match tag.attribute(None, "r").filter(|r| !r.is_empty()) {
                             None => row.column.saturating_add(1),

@@ -87,7 +87,8 @@ impl Regions {
         if sheet.part.is_none() || !matches!(sheet.kind.as_deref(), Some("worksheet" | "macrosheet" | "dialogsheet")) {
             return Ok(Vec::new());
         }
-        let facts = cache.facts(workbook, sheet, settings)?;
+        // the rules sit outside `sheetData`: no cell read for them where the sheet is held as rows
+        let facts = cache.facts_outside(workbook, sheet, settings)?;
         let ordered = facts
             .validations
             .iter()

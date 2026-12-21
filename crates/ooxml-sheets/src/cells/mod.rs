@@ -27,7 +27,7 @@ pub use serial::{day_serial, is_real_day, serial_day, serial_text};
 pub use stored::{stored_sheet, Stored, StoredCell, StoredSheet, StoredValue};
 pub use stream::{read_area_rows, SheetPiece, SheetReader, TypedRow};
 pub use structure::{ConditionalFormat, RuleNode, SheetStructure};
-pub(crate) use whole::{sheet_facts, sheet_facts_and_rows};
+pub(crate) use whole::{part_facts, sheet_facts, sheet_facts_of_rows};
 
 use crate::address::names::{cell_parts, column_number, number};
 use crate::address::{MAX_COLUMN, MAX_ROW};
@@ -1253,8 +1253,13 @@ fn column_width(col: &Element) -> Option<ColumnWidth> {
 
 /// A shared-string cell's index (its `v`) and its text, where the table has it.
 fn shared_text<'s>(v_text: Option<&str>, strings: &'s SharedStrings) -> Option<(usize, &'s str)> {
-    let index = v_text.and_then(py_int).and_then(|i| usize::try_from(i).ok())?;
+    let index = shared_index(v_text)?;
     strings.get(index).map(|text| (index, text))
+}
+
+/// The shared string's index a shared-string cell's `v` names, as 0.1 reads it.
+fn shared_index(v_text: Option<&str>) -> Option<usize> {
+    v_text.and_then(py_int).and_then(|i| usize::try_from(i).ok())
 }
 
 /// A number cell's `v` (not empty) as a number, as 0.1 reads it: `None` when it is none.
@@ -1280,9 +1285,29 @@ fn holds_value(node: CellRef<'_>, strings: &SharedStrings) -> bool {
 /// counts, with a formula. It does not depend on the cell's format, the locale or the
 /// redaction.
 fn holds(kind: Kind, v: Option<&str>, is: bool, strings: &SharedStrings) -> bool {
+    match holding(kind, v, is) {
+        Holding::Value(holds) => holds,
+        Holding::Shared(index) => index.is_some_and(|i| strings.get(i).is_some()),
+    }
+}
+
+/// What [`holds`] tells of a cell without the shared strings: whether it holds a value, or, for
+/// a shared-string cell, the index its `v` names (`None`: none), which holds a value where the
+/// table has that item (a whole pass's used range and missing strings, found by a row pass
+/// that does not read the table: [`crate::store::notes`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Holding {
+    /// Not a shared-string cell: whether it holds a value.
+    Value(bool),
+    /// A shared-string cell: the index it names.
+    Shared(Option<usize>),
+}
+
+/// [`Holding`] of a cell of `kind`, its value read from its `v` (`v`) or its `is` (`is`).
+pub(crate) fn holding(kind: Kind, v: Option<&str>, is: bool) -> Holding {
     let trimmed = || v.map(|v| v.trim_matches(py_space)).filter(|v| !v.is_empty());
-    match kind {
-        Kind::Shared => shared_text(v, strings).is_some(),
+    Holding::Value(match kind {
+        Kind::Shared => return Holding::Shared(shared_index(v)),
         Kind::Inline => is || v.is_some(),
         Kind::Str => v.is_some(),
         Kind::Bool => matches!(
@@ -1292,7 +1317,7 @@ fn holds(kind: Kind, v: Option<&str>, is: bool, strings: &SharedStrings) -> bool
         Kind::Error => trimmed().is_some(),
         Kind::Date => trimmed().is_some_and(|text| iso_kind(text).is_some()),
         Kind::Number => v.filter(|v| !v.is_empty()).and_then(number_of).is_some(),
-    }
+    })
 }
 
 /// `[+-]?[0-9]+`, the whole text.

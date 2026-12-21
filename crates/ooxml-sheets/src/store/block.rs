@@ -818,9 +818,14 @@ impl CellRead {
 /// Where 0.1 places a cell whose `r` is `reference` (`None`: none, or an empty one) in the row
 /// `entry`, after the column `before`: its row, its column, and whether that is off the grid.
 pub(super) fn placed(reference: Option<&str>, entry: &RowEntry, before: u32) -> (u64, u64, bool) {
+    placed_in(reference, entry.number(), before)
+}
+
+/// [`placed`], in the row 0.1 numbers `number`.
+pub(super) fn placed_in(reference: Option<&str>, number_of_row: u32, before: u32) -> (u64, u64, bool) {
     let (row, column) = match reference.and_then(cell_parts) {
         Some((letters, digits)) => (number(digits), u64::from(column_number(letters))),
-        None => (u64::from(entry.number()), u64::from(before) + 1),
+        None => (u64::from(number_of_row), u64::from(before) + 1),
     };
     let off_grid = !(1..=u64::from(MAX_ROW)).contains(&row) || !(1..=u64::from(MAX_COLUMN)).contains(&column);
     (row, column, off_grid)

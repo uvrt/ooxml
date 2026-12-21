@@ -26,6 +26,7 @@ use super::AddressFormulas;
 use super::SourceCache;
 use crate::cells::SheetFacts;
 use crate::write::{BookWrites, SharedStrings, SheetLayout};
+use crate::Area;
 use ooxml_opc::Package;
 use std::sync::{Arc, PoisonError};
 
@@ -37,6 +38,8 @@ pub struct CarriedFacts {
     layouts: Vec<Arc<SheetLayout>>,
     strings: Option<SharedStrings>,
     formulas: Vec<(String, Arc<AddressFormulas>)>,
+    /// The array blocks of the sheets written whose other facts were not held.
+    arrays: Vec<(String, Arc<[Area]>)>,
 }
 
 impl CarriedFacts {
@@ -53,6 +56,11 @@ impl CarriedFacts {
     /// The parts whose formulas that refer to cells by address are carried.
     pub fn formula_parts(&self) -> impl Iterator<Item = &str> {
         self.formulas.iter().map(|(part, _)| part.as_str())
+    }
+
+    /// The parts whose array blocks alone are carried.
+    pub fn array_parts(&self) -> impl Iterator<Item = &str> {
+        self.arrays.iter().map(|(part, _)| part.as_str())
     }
 
     /// Whether the shared-string index is carried.
@@ -105,8 +113,21 @@ impl SourceCache {
                 }
             })
             .collect();
+        // a sheet's array blocks without its other facts: as they were, where no write named a
+        // cell of one (a write never makes one)
+        let arrays = writes
+            .sheets
+            .iter()
+            .filter_map(|written| {
+                let held = self.arrays_kept(&written.part)?;
+                let cells = written.cells.as_ref()?;
+                let untouched = !cells.iter().any(|(cell, _)| held.iter().any(|a| a.contains(*cell)));
+                untouched.then(|| (written.part.clone(), held))
+            })
+            .collect();
         CarriedFacts {
             package: package.clone(),
+            arrays,
             sheets,
             layouts,
             strings: writes.strings.filter(|s| s.is_for(package)),
@@ -134,6 +155,11 @@ impl SourceCache {
             formulas.entry(part).or_insert(held);
         }
         drop(formulas);
+        let mut arrays = self.arrays.lock().unwrap_or_else(PoisonError::into_inner);
+        for (part, held) in carried.arrays {
+            arrays.entry(part).or_insert(held);
+        }
+        drop(arrays);
         let mut strings = self.strings.lock().unwrap_or_else(PoisonError::into_inner);
         if strings.is_none() {
             *strings = carried.strings;

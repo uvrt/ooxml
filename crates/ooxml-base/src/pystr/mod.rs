@@ -206,6 +206,25 @@ fn number_chars(text: &str) -> String {
 /// languages round.
 #[must_use]
 pub fn py_float(text: &str) -> Option<f64> {
+    // the common case, ASCII digits, a point, an exponent and signs only (no white space or
+    // underscore: nothing to take away), read without a copy
+    if !text.is_empty()
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_digit() || matches!(b, b'.' | b'e' | b'E' | b'+' | b'-'))
+    {
+        let (negative, body) = match text.as_bytes().first() {
+            Some(b'-') => (true, text.get(1..)?),
+            Some(b'+') => (false, text.get(1..)?),
+            _ => (false, text),
+        };
+        let magnitude = if numeric_body(body) {
+            body.parse::<f64>().ok()?
+        } else {
+            return None;
+        };
+        return Some(if negative { -magnitude } else { magnitude });
+    }
     let s = number_chars(text);
     let s = s.as_str();
     let (negative, body) = match s.as_bytes().first() {
@@ -228,6 +247,10 @@ pub fn py_float(text: &str) -> Option<f64> {
 /// anything else, or a value outside `i64`.
 #[must_use]
 pub fn py_int(text: &str) -> Option<i64> {
+    // the common case, ASCII digits only (at most 18: within i64), read without a copy
+    if (1..=18).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit()) {
+        return text.parse::<i64>().ok();
+    }
     let s = number_chars(text);
     let s = s.as_str();
     let body = s.strip_prefix(['+', '-']).unwrap_or(s);
@@ -246,6 +269,39 @@ pub fn str_is_digit(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn py_float_reads_plain_numbers_as_the_whole_reading_does() {
+        // a space around the text takes the reading that copies it: the same answer
+        for text in [
+            "0",
+            "12.5",
+            "-3",
+            "+4.25",
+            "1e5",
+            "1E+5",
+            "2.5e-3",
+            ".5",
+            "5.",
+            "-.5",
+            "1e",
+            "e5",
+            ".",
+            "-",
+            "+",
+            "--1",
+            "1-2",
+            "1.2.3",
+            "1e5e5",
+            "1e+",
+            "00012",
+            "1.7976931348623157e309",
+            "-0",
+        ] {
+            let slow = py_float(&format!(" {text} "));
+            assert_eq!(py_float(text).map(f64::to_bits), slow.map(f64::to_bits), "{text}");
+        }
+    }
 
     #[test]
     fn casefold_is_python_s() {
@@ -310,6 +366,11 @@ mod tests {
     #[test]
     fn integers_read_as_python_reads_them() {
         assert_eq!(py_int(" 12 "), Some(12));
+        // ASCII digits alone (the quick read) as the full one reads them
+        assert_eq!(py_int("007"), Some(7));
+        assert_eq!(py_int("999999999999999999"), Some(999_999_999_999_999_999));
+        assert_eq!(py_int("9223372036854775807"), Some(i64::MAX));
+        assert_eq!(py_int("9223372036854775808"), None);
         assert_eq!(py_int("+1_000"), Some(1000));
         assert_eq!(py_int("-3"), Some(-3));
         assert_eq!(py_int("-0"), Some(0));

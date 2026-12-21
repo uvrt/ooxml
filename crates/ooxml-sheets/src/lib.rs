@@ -40,6 +40,11 @@ pub mod formula;
 mod items;
 pub mod manage;
 pub mod notes;
+/// What tests and fuzz targets outside the crate compare (not an interface).
+#[doc(hidden)]
+pub mod probe {
+    pub use crate::store::quick::agree as plain_rows_agree;
+}
 pub mod pivots;
 pub mod policy;
 pub mod protection;

@@ -2,7 +2,7 @@
 //! same sheet ([`read_cells`]): every field equal, or the same error, on made-up sheets --
 //! fixed ones for each kind of cell and section, and random ones.
 
-use super::{sheet_facts, sheet_facts_and_rows};
+use super::sheet_facts;
 use crate::cells::carry::tests::{book_with, PART};
 use crate::cells::{read_cells, ReadSettings};
 use crate::store::facts::{scan, Fact};
@@ -341,20 +341,21 @@ fn expected(text: &[u8]) -> (Vec<u8>, Found) {
     (skeleton, pieces)
 }
 
-/// The rows of the one sheet of `package`, by the pass with the facts and by the pass
-/// without: the same; with the facts equal to [`sheet_facts`]'s.
+/// The rows of the one sheet of `package` ([`SheetRows::of`]: the plain pass where it takes
+/// the part), the token pass finding the same, their array blocks those [`sheet_facts`] finds.
 fn passed(package: &ooxml_opc::Package) -> Shape {
     let workbook = Workbook::from_package(package.clone()).unwrap();
-    let settings = ReadSettings::default();
-    let (facts, with) = sheet_facts_and_rows(&workbook, &settings, package, PART)
-        .unwrap()
-        .unwrap();
-    let fresh = Workbook::from_package(package.clone()).unwrap();
-    assert_eq!(facts, sheet_facts(&fresh, &fresh.sheets()[0], &settings).unwrap());
-    let alone = SheetRows::of(package, PART).unwrap();
-    let shaped = shape(&with);
-    assert_eq!(shaped, shape(&alone));
-    shaped
+    let rows = SheetRows::of(package, PART).unwrap();
+    let text = package.read_saved(PART).unwrap().unwrap();
+    crate::store::quick::agree(&text, &package.limits().xml, 4).unwrap();
+    if let Ok(found) = &rows {
+        let facts = sheet_facts(&workbook, &workbook.sheets()[0], &ReadSettings::default()).unwrap();
+        let cells = found.cells.as_ref().unwrap();
+        assert_eq!(&*cells.arrays, facts.arrays.as_slice());
+        let strings = workbook.strings().unwrap().len();
+        assert_eq!(cells.sheet_facts(found.skeleton.root(), strings), Some(facts));
+    }
+    shape(&rows)
 }
 
 /// `package` with its sheet part's bytes `text`, as stored (`stored`) or as bytes put.
