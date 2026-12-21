@@ -1,0 +1,7 @@
+- Opening a deck allocates much less: 2.9 times the file instead of 12 times (budgets, a made-up deck of 200 slides on Linux).
+  - A part read whole is inflated by its thread's one inflater, reset for each part. Before, a new one (about 48 KB) was made per part.
+  - A package's part list is built at once.
+  - A deck's open reads its structure only. The problems it opened with are found by the first call that needs them (`describe`, `check`, `render`, an edit's checks).
+  - `check` and `render` then validate only what changed since the version checked last. Before, they validated the whole deck on every call.
+  - Office's measured width tables and PowerPoint's built-in table styles are read when first used, not all at once.
+  - Answers and renders are unchanged. Efficiency E10.

@@ -21,7 +21,7 @@ use ooxml_tools::ToolError;
 use ooxml_xml::Tree;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// Where a deck edit's internal errors say they came from.
 const WHERE: &str = "tools-slides:edit";
@@ -93,6 +93,10 @@ pub struct Working {
     shapes_only: bool,
     /// The Office tables the deck's text is measured with (the font bundle's).
     office: Arc<OfficeTables>,
+    /// The deck [`Working::deck_now`] read last: the next is read from it, so that what the
+    /// edit wrote before it (a slide added: the presentation, its relationships, the content
+    /// types) is not read again with every slide's relationships each time.
+    last: Mutex<Option<Deck>>,
 }
 
 /// What an edit read, which its commit depends on.
@@ -189,6 +193,7 @@ impl Working {
             watched: BTreeMap::new(),
             shapes_only: false,
             office,
+            last: Mutex::new(None),
         }
     }
 
@@ -277,7 +282,11 @@ impl Working {
     /// An internal error where the package or the deck cannot take a written part.
     pub fn deck_now(&self) -> Result<Deck, ToolError> {
         let package = self.package_now()?;
-        Deck::read_from(package, &self.deck).map_err(|e| ToolError::internal(e.to_string(), WHERE))
+        let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+        let before = last.as_ref().unwrap_or(&self.deck);
+        let deck = Deck::read_from(package, before).map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
+        *last = Some(deck.clone());
+        Ok(deck)
     }
 
     /// The package as the edit has left it so far.

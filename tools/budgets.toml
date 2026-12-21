@@ -219,40 +219,40 @@ target = "<= 20"
 case = "deck_open"
 metric = "open_peak_per_file_byte"
 kind = "memory"
-floor = 3.98
+floor = 3.59
 unit = "B peak per file byte"
-measured = 3.186
-source = "run 50601375165 (PR 929, 793115c7f)"
+measured = 2.8731
+source = "run 50860815391 (PR 935, 63c98f0e4)"
 target = "<= 3 allocated (a counter)"
 
 [[budget]]
 case = "deck_open"
 metric = "closed_retained_mb"
 kind = "memory"
-floor = 45.2
+floor = 44.0
 unit = "MB of RSS after close"
-measured = 13.1836
-source = "run 50601375165 (PR 929, 793115c7f)"
+measured = 11.9531
+source = "run 50860815391 (PR 935, 63c98f0e4)"
 target = "<= 20"
 
 [[budget]]
 case = "deck_render"
 metric = "render_cpu_ms_per_slide"
 kind = "time"
-floor = 35.4
+floor = 33.7
 unit = "CPU ms per slide"
-measured = 17.6753
-source = "run 50601375165 (PR 929, 793115c7f)"
+measured = 16.8465
+source = "run 50860815391 (PR 935, 63c98f0e4)"
 target = "<= 25"
 
 [[budget]]
 case = "deck_render"
 metric = "render_peak_mb"
 kind = "memory"
-floor = 170.0
+floor = 165.0
 unit = "MB peak over the open"
-measured = 139.9844
-source = "run 50601375165 (PR 929, 793115c7f)"
+measured = 131.3203
+source = "run 50860815391 (PR 935, 63c98f0e4)"
 
 [[budget]]
 case = "deck_render"
@@ -290,10 +290,10 @@ target = "<= 4 per part byte + 64 KB (every parse)"
 case = "deck_open"
 metric = "open_alloc_per_xml_byte"
 kind = "alloc"
-floor = 70.8
+floor = 17.1
 unit = "B of Rust heap allocated over the open per XML byte"
-measured = 56.6047
-source = "run 50639148528 (PR 932, d543c08dc)"
+measured = 13.6586
+source = "run 50860815391 (PR 935, 63c98f0e4)"
 target = "<= 4 per part byte + 64 KB (every parse)"
 
 [[budget]]
@@ -310,10 +310,10 @@ target = "<= 3"
 case = "deck_open"
 metric = "open_alloc_per_file_byte"
 kind = "alloc"
-floor = 15
+floor = 3.61
 unit = "B of Rust heap allocated over the open per file byte"
-measured = 11.9464
-source = "run 50639148528 (PR 932, d543c08dc)"
+measured = 2.8826
+source = "run 50860815391 (PR 935, 63c98f0e4)"
 target = "<= 3"
 
 [[budget]]
@@ -402,16 +402,16 @@ metric = "closed_live_rust_mb"
 kind = "alloc"
 floor = 5
 unit = "MB of Rust heap live after close, over the pre-toolbox baseline"
-measured = 0.0631
-source = "run 50639148528 (PR 932, d543c08dc)"
+measured = 0.0511
+source = "run 50860815391 (PR 935, 63c98f0e4)"
 target = "<= 5"
 
 [[budget]]
 case = "deck_render"
 metric = "closed_live_rust_mb"
 kind = "alloc"
-floor = 8.58
+floor = 5
 unit = "MB of Rust heap live after close, over the pre-toolbox baseline"
-measured = 6.857
-source = "run 50639148528 (PR 932, d543c08dc)"
+measured = 2.7227
+source = "run 50860815391 (PR 935, 63c98f0e4)"
 target = "<= 5"

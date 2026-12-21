@@ -304,9 +304,8 @@ impl Package {
     /// # Errors
     /// [`OpcError::DuplicatePart`] where two entries name one part.
     pub fn open_archive(archive: Arc<Archive>, limits: &Limits) -> Result<Package, OpcError> {
-        let mut slots = PartMap::default();
+        let mut named = Vec::with_capacity(archive.entries().len());
         for (index, entry) in archive.entries().iter().enumerate() {
-            let name = slot_name(entry);
             let source = Source {
                 archive: Arc::clone(&archive),
                 index,
@@ -320,12 +319,9 @@ impl Package {
                 entry: Some(source),
                 content: raw,
             };
-            let (next, replaced) = slots.insert(&name, slot);
-            if replaced.is_some() {
-                return Err(OpcError::DuplicatePart(name));
-            }
-            slots = next;
+            named.push((slot_name(entry), slot));
         }
+        let slots = PartMap::from_entries(named).map_err(OpcError::DuplicatePart)?;
         let next_order = archive.entries().len() as u64;
         Ok(Package {
             archive,

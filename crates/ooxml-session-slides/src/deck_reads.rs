@@ -65,6 +65,13 @@ impl DeckReads {
             return Ok(found);
         }
         let deck = self.read(version.doc().package())?;
+        self.keep(version, deck.clone());
+        Ok(deck)
+    }
+
+    /// Keep `deck`, the version `version` read (by [`DeckReads::read`]: the deck as opened),
+    /// as [`DeckReads::of`] keeps what it reads: within the budget, newest first.
+    pub(crate) fn keep(&self, version: &Snapshot<DeckDoc>, deck: Deck) {
         let weight = deck.weight();
         let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
         if weight <= self.budget && !kept.reads.iter().any(|(k, ..)| Arc::ptr_eq(k, version)) {
@@ -75,9 +82,8 @@ impl DeckReads {
                 kept.bytes -= gone;
             }
             kept.bytes += weight;
-            kept.reads.push_front((Arc::clone(version), deck.clone(), weight));
+            kept.reads.push_front((Arc::clone(version), deck, weight));
         }
-        Ok(deck)
     }
 
     /// `package` read as a deck, not kept (a version being made, or the package opened): by

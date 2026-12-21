@@ -21,7 +21,6 @@ pub(crate) mod spacing;
 
 use crate::call::DeckCall;
 use crate::checks::{facts, Wanted};
-use crate::problems::validation;
 use crate::read::read_slides::slide_numbers;
 use ooxml_base::pyfmt::fixed6_trimmed;
 use ooxml_base::Cancel;
@@ -229,7 +228,7 @@ fn measure(
         data.insert("layout".into(), Value::Object(layout));
     }
     if has(CheckInclude::Validate) {
-        let (now, delta) = validation(deck, call.baseline);
+        let (now, delta) = call.baseline.validation(deck);
         let Value::Object(mut validate) = delta.to_json() else {
             unreachable!("a validation is an object")
         };

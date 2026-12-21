@@ -350,10 +350,12 @@ impl OfficeFace {
     }
 }
 
-/// A packed face: its deflated rows, and the table they give once decoded.
+/// A packed face: its deflated rows, and the table they give once decoded (boxed: an
+/// `OfficeFace` held in place is about 1 KB, which every one of the thousands of packed
+/// faces kept, decoded or not -- 3.2 MB for the index alone).
 struct Packed {
     blob: &'static [u8],
-    face: OnceLock<Option<OfficeFace>>,
+    face: OnceLock<Option<Box<OfficeFace>>>,
     /// Whether it is one of the common tables (`faces-common.bin`).
     common: bool,
 }
@@ -510,8 +512,12 @@ pub(crate) fn office_face(name: &str) -> Option<&'static OfficeFace> {
     let packed = packed().get(name)?;
     packed
         .face
-        .get_or_init(|| crate::pack::rows(packed.blob).and_then(|rows| parse(&rows).remove(name)))
-        .as_ref()
+        .get_or_init(|| {
+            crate::pack::rows(packed.blob)
+                .and_then(|rows| parse(&rows).remove(name))
+                .map(Box::new)
+        })
+        .as_deref()
 }
 
 /// The measured table of the very face `family` names, by its key and then with weight

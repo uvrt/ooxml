@@ -59,7 +59,12 @@ fn described(call: &DeckCall<'_>) -> Result<Done, SlidesError> {
     properties.insert("author".into(), deck.author()?.map_or(Value::Null, Value::from));
     properties.insert("language".into(), Value::from(deck.language(call.language)?));
     data.insert("properties".into(), Value::Object(properties));
-    let problems = call.baseline.iter().map(|p| Value::from(p.message.clone())).collect();
+    let problems = call
+        .baseline
+        .problems()
+        .iter()
+        .map(|p| Value::from(p.message.clone()))
+        .collect();
     data.insert("baseline_problems".into(), Value::Array(problems));
     let (threads, open) = deck.comment_threads()?;
     if threads > 0 {

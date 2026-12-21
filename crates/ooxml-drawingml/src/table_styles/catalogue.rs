@@ -13,7 +13,101 @@ use std::collections::HashMap;
 
 const DATA: &str = include_str!("../../data/table-styles.tsv");
 
-/// Every built-in style the file holds, by its GUID upper-cased, named by `name`.
+/// Where the file has the style of one GUID (upper-cased): its measured `style` entries
+/// (`(id, region lines)`, the last of the GUID's the one that counts) and its themed
+/// entries (`(id, family, accent)`, in file order, the last that reads the one that counts,
+/// over a measured one), as reading the whole file in order leaves it.
+#[derive(Debug, Default)]
+pub(super) struct Entry {
+    measured: Option<(&'static str, Vec<&'static str>)>,
+    themed: Vec<(&'static str, &'static str, &'static str)>,
+}
+
+/// The file indexed by GUID (upper-cased), and its themed families' children: nothing is
+/// read into a style until it is asked for ([`Index::style`]).
+#[derive(Debug, Default)]
+pub(super) struct Index {
+    entries: HashMap<String, Entry>,
+    families: HashMap<&'static str, &'static str>,
+}
+
+impl Index {
+    /// The file's index.
+    pub(super) fn read() -> Index {
+        let mut index = Index::default();
+        let mut current: Option<String> = None;
+        for line in DATA.lines().filter(|l| !l.starts_with('#')) {
+            let fields: Vec<&'static str> = line.split('\t').collect();
+            match fields.as_slice() {
+                ["style", id] => {
+                    let key = id.to_uppercase();
+                    index.entries.entry(key.clone()).or_default().measured = Some((id, Vec::new()));
+                    current = Some(key);
+                }
+                ["region", ..] => {
+                    let lines = current
+                        .as_ref()
+                        .and_then(|key| index.entries.get_mut(key))
+                        .and_then(|entry| entry.measured.as_mut());
+                    if let Some((_, lines)) = lines {
+                        lines.push(line);
+                    }
+                }
+                ["themed", id, family, accent] => {
+                    index
+                        .entries
+                        .entry(id.to_uppercase())
+                        .or_default()
+                        .themed
+                        .push((id, family, accent));
+                }
+                ["family", family, xml] => {
+                    index.families.insert(family, xml);
+                }
+                _ => {}
+            }
+        }
+        index
+    }
+
+    /// The GUIDs the file has a style for, upper-cased.
+    pub(super) fn guids(&self) -> impl Iterator<Item = &str> {
+        self.entries.keys().map(String::as_str)
+    }
+
+    /// The built-in style of `guid` (upper-cased), named by `name`, as the file draws it;
+    /// `None` for a GUID it has no style for.
+    pub(super) fn style(&self, guid: &str, name: impl Fn(&str) -> Option<&'static str>) -> Option<TableStyle> {
+        let entry = self.entries.get(guid)?;
+        let themed = entry.themed.iter().rev().find_map(|(id, family, accent)| {
+            let xml = self.families.get(family)?;
+            themed_style(id, name(id).unwrap_or_default(), &xml.replace("{accent}", accent))
+        });
+        themed.or_else(|| {
+            let (id, lines) = entry.measured.as_ref()?;
+            let mut style = TableStyle {
+                id: (*id).to_owned(),
+                name: name(id).map(str::to_owned),
+                background: None,
+                regions: Default::default(),
+            };
+            for line in lines {
+                let fields: Vec<&str> = line.split('\t').collect();
+                if let ["region", region, fill, text, bold, borders] = fields.as_slice() {
+                    let slot = Region::from_local(region).and_then(|region| style.regions.get_mut(region.rank()));
+                    if let Some(slot) = slot {
+                        *slot = Some(measured(fill, text, *bold == "1", borders));
+                    }
+                }
+            }
+            Some(style)
+        })
+    }
+}
+
+/// Every built-in style the file holds, by its GUID upper-cased, named by `name`, read at
+/// once in file order: what [`Index::style`] gives each GUID (tests: the reference).
+#[cfg(test)]
 pub(super) fn styles(name: impl Fn(&str) -> Option<&'static str>) -> HashMap<String, TableStyle> {
     let mut out = HashMap::new();
     let mut families: HashMap<&str, &str> = HashMap::new();

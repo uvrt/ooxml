@@ -235,19 +235,23 @@ impl TableStyles {
 }
 
 /// The built-in style `guid` names (any case), as PowerPoint draws it; `None` for a GUID that
-/// is not one.
+/// is not one. The file is indexed once; a style is read the first time it is asked for
+/// and kept (not every style at the first table: they hold about 1.4 MB together).
 #[must_use]
 pub fn builtin(guid: &str) -> Option<Arc<TableStyle>> {
-    static STYLES: OnceLock<HashMap<String, Arc<TableStyle>>> = OnceLock::new();
-    STYLES
-        .get_or_init(|| {
-            catalogue::styles(builtin_name)
-                .into_iter()
-                .map(|(id, style)| (id, Arc::new(style)))
-                .collect()
-        })
-        .get(&guid.to_uppercase())
-        .cloned()
+    /// The index and each GUID's style once read.
+    type Kept = (catalogue::Index, HashMap<String, OnceLock<Option<Arc<TableStyle>>>>);
+    static KEPT: OnceLock<Kept> = OnceLock::new();
+    let (index, styles) = KEPT.get_or_init(|| {
+        let index = catalogue::Index::read();
+        let styles = index.guids().map(|g| (g.to_owned(), OnceLock::new())).collect();
+        (index, styles)
+    });
+    let guid = guid.to_uppercase();
+    styles
+        .get(&guid)?
+        .get_or_init(|| index.style(&guid, builtin_name).map(Arc::new))
+        .clone()
 }
 
 #[cfg(test)]

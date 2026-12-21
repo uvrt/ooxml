@@ -156,3 +156,58 @@ fn a_part_written_as_bytes_is_read_within_the_packages_limits() {
     working.put_bytes(part, Arc::from(b"<a><b></a>".as_slice()));
     assert!(working.tree(part).is_err());
 }
+
+/// `deck` as a fresh read of its package reads it: its slides, parts, links, size, title and
+/// properties.
+fn assert_reads_as_fresh(deck: &Deck) {
+    let fresh = Deck::read(deck.package().clone()).unwrap();
+    assert_eq!(deck.slides(), fresh.slides());
+    assert_eq!(deck.presentation(), fresh.presentation());
+    for kind in [
+        PartKind::Presentation,
+        PartKind::Slide,
+        PartKind::Layout,
+        PartKind::Master,
+        PartKind::Notes,
+        PartKind::NotesMaster,
+        PartKind::Theme,
+    ] {
+        assert_eq!(
+            deck.parts(kind).collect::<Vec<_>>(),
+            fresh.parts(kind).collect::<Vec<_>>(),
+            "{kind:?}"
+        );
+    }
+    for layout in fresh.parts(PartKind::Layout) {
+        assert_eq!(deck.master_of(layout), fresh.master_of(layout), "{layout}");
+    }
+    for master in fresh.parts(PartKind::Master) {
+        assert_eq!(deck.theme_of(master), fresh.theme_of(master), "{master}");
+    }
+    assert_eq!(deck.size(), fresh.size());
+    assert_eq!(deck.title(), fresh.title());
+    assert_eq!(deck.properties(), fresh.properties());
+}
+
+#[test]
+fn the_deck_now_is_a_fresh_read_after_every_write_of_an_edit() {
+    let mut working = working();
+    let layout = working
+        .deck_now()
+        .unwrap()
+        .parts(PartKind::Layout)
+        .last()
+        .unwrap()
+        .to_owned();
+    assert_reads_as_fresh(&working.deck_now().unwrap());
+    for at in [Some(1), None, Some(0)] {
+        // a slide added (its part, the presentation, relationships and content types written),
+        // read at once and again after a shape of the first slide is written
+        let (_, part) = crate::slides::new_slide_in(&mut working, &layout, at, "en-US").unwrap();
+        assert!(working.deck_now().unwrap().slides().iter().any(|s| s.part == part));
+        assert_reads_as_fresh(&working.deck_now().unwrap());
+        working.mutating(SLIDE, "2").unwrap();
+        assert_reads_as_fresh(&working.deck_now().unwrap());
+    }
+    assert_eq!(working.deck_now().unwrap().slides().len(), 4);
+}

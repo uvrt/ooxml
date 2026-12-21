@@ -20,8 +20,8 @@ pub struct SlidesCall<'a> {
     pub editor: &'a dyn DeckEditor,
     /// The call's cancellation.
     pub cancel: &'a dyn Cancel,
-    /// The problems the deck opened with.
-    pub baseline: &'a [ooxml_session::problems::Problem],
+    /// The problems the deck opened with, found when a call first asks.
+    pub baseline: &'a dyn ooxml_tools_slides::OpenedProblems,
     /// The call's locale's language.
     pub language: &'a str,
     /// The host's limits on the reply.
