@@ -5,6 +5,12 @@ pptx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail.
 
+## 0.2.10 -- v2026.12.21
+
+### Changed
+
+- Opening a deck allocates about a twelfth of what it did (3.9 MB against 49.4 MB for a made-up deck of 200 slides). The problems a deck opened with are found by the first call that needs them, not at open. `render` and `check` validate only what changed since the version they checked last, where they validated the whole deck on every call. Adding a slide no longer reads the deck's structure several times per call. Replies and renders are unchanged. Efficiency E10.
+
 ## 0.2.9 -- v2026.12.20.3
 
 ### Added

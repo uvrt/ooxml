@@ -3,6 +3,20 @@
 ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python module
 `ooxml_core`. Its version is the `crates/python` crate's.
 
+## 0.13.13 -- v2026.12.21
+
+### Changed
+
+- Opening a deck allocates much less: 2.9 times the file instead of 12 times (budgets, a made-up deck of 200 slides on Linux).
+  - A part read whole is inflated by its thread's one inflater, reset for each part. Before, a new one (about 48 KB) was made per part.
+  - A package's part list is built at once.
+  - A deck's open reads its structure only. The problems it opened with are found by the first call that needs them (`describe`, `check`, `render`, an edit's checks).
+  - `check` and `render` then validate only what changed since the version checked last. Before, they validated the whole deck on every call.
+  - Office's measured width tables and PowerPoint's built-in table styles are read when first used, not all at once.
+  - Answers and renders are unchanged. Efficiency E10.
+
+- The first `xlsx_set_cells` on a workbook just opened no longer reads every cell of the sheet: where its rows are written plainly, as Excel and this library write them, it indexes them from their bytes, and takes the merged cells, protection and data-validation rules from the part around the rows and the array formulas from that one pass (about half the CPU on made-up sheets of 1 M and 5 M cells). A call refused after that pass does not read the sheet again, and the next write does not either. A sheet written otherwise is read as before. That one pass also finds what reads need of the cells (the used range, array formulas, shared strings missing from the table), so a range read right after the write does not read the sheet again either. Efficiency E3 part 2.
+
 ## 0.13.12 -- v2026.12.20.3
 
 ### Changed

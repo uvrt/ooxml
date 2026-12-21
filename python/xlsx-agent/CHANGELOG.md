@@ -5,6 +5,12 @@ reaches `main` is tagged `v<version>`, from 0.1.1, the first tagged. [`ROADMAP.m
 has the detail of every milestone. Why each dependency is needed at its version:
 [Dependencies](#dependencies), at the end.
 
+## 0.2.12 -- v2026.12.21
+
+### Changed
+
+- The first `xlsx_set_cells` on a workbook just opened no longer reads every cell of the sheet: where its rows are written plainly, as Excel and this library write them, it indexes them from their bytes, and takes the merged cells, protection and data-validation rules from the part around the rows and the array formulas from that one pass (about half the CPU on made-up sheets of 1 M and 5 M cells). A call refused after that pass does not read the sheet again, and the next write does not either. A sheet written otherwise is read as before. That one pass also finds what reads need of the cells (the used range, array formulas, shared strings missing from the table), so a range read right after the write does not read the sheet again either. Efficiency E3 part 2.
+
 ## 0.2.11 -- v2026.12.20.3
 
 ### Added
