@@ -221,3 +221,20 @@ fn a_themed_style_keeps_its_measured_definition() {
     assert_eq!(found(Region::FirstRow).as_deref(), Some("none - 1 bottom=ref3:lt1"));
     assert_eq!(found(Region::NeCell).as_deref(), Some("- - 0 bottom=0:none"));
 }
+
+#[test]
+fn each_style_read_when_asked_is_the_style_the_whole_file_read_at_once_gives() {
+    // the reference: the file read whole, in order (how every style was read at the first
+    // table before)
+    let whole = super::catalogue::styles(builtin_name);
+    assert_eq!(whole.len(), BUILTIN.len());
+    for (guid, style) in &whole {
+        // any case, asked twice: the same style each time
+        let asked = builtin(&guid.to_lowercase()).unwrap_or_else(|| panic!("{guid} is missing"));
+        assert_eq!(*asked, *style, "{guid}");
+        assert!(Arc::ptr_eq(&asked, &builtin(guid).unwrap_or_else(|| panic!("{guid}"))));
+    }
+    for (id, _) in BUILTIN {
+        assert!(whole.contains_key(&id.to_uppercase()), "{id}");
+    }
+}

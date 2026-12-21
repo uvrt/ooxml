@@ -13,7 +13,7 @@
 #[allow(dead_code)]
 mod common;
 
-use common::{call, new_deck, session};
+use common::{call, new_deck, session, session_of};
 use ooxml_session::DocKind;
 use serde_json::{json, Value};
 use stats_alloc::{Region, StatsAlloc, INSTRUMENTED_SYSTEM};
@@ -64,11 +64,23 @@ fn counted<T>(step: impl FnOnce() -> T) -> (T, Made) {
     )
 }
 
+/// A session whose decks are drawn with the ooxml-fonts bundle's faces (`render`).
+fn drawing_session() -> ooxml_session::Session {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    session_of(ooxml_session_slides::SlidesFormat {
+        raster: Some(Arc::new(ooxml_slides_render::SlideRaster::folders(
+            &[root.join("python/ooxml-fonts/src/ooxml_fonts/files")],
+            false,
+        ))),
+        ..ooxml_session_slides::SlidesFormat::new(ooxml_fonts::testing::repo_office_tables())
+    })
+}
+
 /// Every step on a deck of `slides` slides: (step, what it allocated).
 fn steps(slides: u32) -> Vec<(&'static str, Made)> {
     let bytes = deck(slides);
     println!("deck of {slides} slides: {} bytes", bytes.len());
-    let s = session();
+    let s = drawing_session();
     let mut out = Vec::new();
     let (id, made) = counted(|| s.open(bytes.clone(), DocKind::Pptx, "deck.pptx").unwrap());
     out.push(("open", made));
@@ -77,12 +89,20 @@ fn steps(slides: u32) -> Vec<(&'static str, Made)> {
         let (_, made) = counted(|| ok(call(&s, tool, args)));
         out.push((name, made));
     };
-    step("describe", "describe", json!({"doc": d}));
     step(
         "ppt_read_slides",
         "ppt_read_slides",
         json!({"doc": d, "slides": [2], "detail": "compact"}),
     );
+    // the first call to need the problems the deck opened with finds them (E10): render's
+    // facts count the new ones; the next render validates only what changed (nothing)
+    step("render", "render", json!({"doc": d, "slides": [1], "width": 200}));
+    step(
+        "render (other slide)",
+        "render",
+        json!({"doc": d, "slides": [2], "width": 200}),
+    );
+    step("describe", "describe", json!({"doc": d}));
     step(
         "ppt_add_slide",
         "ppt_add_slide",
@@ -101,20 +121,32 @@ fn steps(slides: u32) -> Vec<(&'static str, Made)> {
 const SLIDES: u32 = 10;
 
 /// Each step's most allocations and bytes on the small deck: about 1.25 times the higher of
-/// what was measured on macOS and on the Linux runner (2026-12-20, debug builds; within 0.1%
-/// of each other), rounded up.
-const MOST: [(&str, usize, usize); 5] = [
-    // measured 29,101 allocations, 5,262,622 bytes (macOS); 29,097 and 5,262,182 (Linux)
-    ("open", 36_500, 6_600_000),
-    // measured 9,699 and 703,493 on both
-    ("describe", 12_200, 880_000),
-    // measured 1,028 and 125,502 on both
-    ("ppt_read_slides", 1_300, 157_000),
-    // measured 8,262 and 744,099; 8,257 and 743,763
-    ("ppt_add_slide", 10_400, 940_000),
-    // measured 7,997 and 712,253; 7,996 and 712,181
-    ("ppt_add_slide (next)", 10_000, 900_000),
+/// what was measured on macOS and on the Linux runner (debug builds), rounded up. Measured
+/// 2026-12-21 (E10: open reads the deck's structure only, its problems found by the first
+/// call that needs them, here render; parts inflated by each thread's one inflater).
+const MOST: [(&str, usize, usize); 7] = [
+    // measured 3,813 allocations, 483,318 bytes (macOS); before E10 29,101 and 5,262,622
+    ("open", 4_800, 605_000),
+    // measured 6,174 and 698,239: its slide parsed by the read now, not by open
+    ("ppt_read_slides", 7_800, 873_000),
+    // measured 37,494 and 4,798,878: the problems the deck opened with found here
+    ("render", 46_900, 6_000_000),
+    // measured 17,097 and 3,398,145: validated where the deck changed only (nothing)
+    ("render (other slide)", 21_400, 4_250_000),
+    // measured 7,011 and 527,966
+    ("describe", 8_800, 660_000),
+    // measured 7,284 and 712,541
+    ("ppt_add_slide", 9_200, 891_000),
+    // measured 7,048 and 653,166
+    ("ppt_add_slide (next)", 8_900, 817_000),
 ];
+
+/// Before E10 (unchanged main 2545a301b, macOS, the same steps): open and the first render
+/// together allocated 8,745,519 bytes (open 5,261,845, its problems found there; render
+/// 3,483,674); the second render 22,740 allocations and 3,546,707 bytes (the whole deck
+/// validated again). The open and first render together, and the second render, stay below.
+const BEFORE_OPEN_AND_RENDER_BYTES: usize = 8_745_519;
+const BEFORE_SECOND_RENDER: (usize, usize) = (22_740, 3_546_707);
 
 /// The steps whose allocations must not follow the deck's size: at four times the slides at
 /// most this many times the small deck's (measured 1.00 and 1.01).
@@ -155,5 +187,18 @@ fn each_tool_allocates_within_its_bound_on_a_small_deck() {
         }
     }
     assert_eq!(small.len(), MOST.len());
+    let made = |name: &str| small.iter().find(|(n, _)| *n == name).map(|(_, m)| *m).unwrap();
+    let opened_and_drawn = made("open").bytes + made("render").bytes;
+    if opened_and_drawn >= BEFORE_OPEN_AND_RENDER_BYTES {
+        over.push(format!(
+            "open and the first render: {opened_and_drawn} bytes, not below {BEFORE_OPEN_AND_RENDER_BYTES}"
+        ));
+    }
+    let second = made("render (other slide)");
+    if second.allocations >= BEFORE_SECOND_RENDER.0 || second.bytes >= BEFORE_SECOND_RENDER.1 {
+        over.push(format!(
+            "the second render: {second:?}, not below {BEFORE_SECOND_RENDER:?}"
+        ));
+    }
     assert!(over.is_empty(), "{}", over.join("\n"));
 }

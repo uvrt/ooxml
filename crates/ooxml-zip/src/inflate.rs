@@ -7,6 +7,7 @@
 use crate::read::{Archive, Entry, EntryMeta, Method};
 use crate::ZipError;
 use flate2::{Compress, Compression, Crc, Decompress, FlushCompress, FlushDecompress, Status};
+use std::cell::RefCell;
 
 impl Archive {
     /// An entry's uncompressed bytes, checked against its stated size and CRC-32 (an
@@ -53,12 +54,30 @@ pub(crate) fn readable(meta: &EntryMeta) -> Result<bool, ZipError> {
     }
 }
 
+thread_local! {
+    /// Each thread's inflater, reset before every entry: making one allocates its state and
+    /// 32 KB window (about 48 KB, which was most of a small part's read), so a thread keeps
+    /// one, about 48 KB, for as long as it lives.
+    static INFLATER: RefCell<Decompress> = RefCell::new(Decompress::new(false));
+}
+
 /// Raw deflate data inflated to exactly `size` bytes, or `None` (more, less, or not
-/// deflate).
+/// deflate): by the thread's inflater, reset first so that nothing of the entry before
+/// carries over; by a new one where the thread's is in use (an inflate within an inflate).
 fn inflate(stored: &[u8], size: usize) -> Option<Vec<u8>> {
+    INFLATER.with(|cell| match cell.try_borrow_mut() {
+        Ok(mut kept) => {
+            kept.reset(false);
+            inflate_with(&mut kept, stored, size)
+        }
+        Err(_) => inflate_with(&mut Decompress::new(false), stored, size),
+    })
+}
+
+/// `stored` inflated by `d` (fresh or just reset) to exactly `size` bytes, or `None`.
+fn inflate_with(d: &mut Decompress, stored: &[u8], size: usize) -> Option<Vec<u8>> {
     // one byte of room past the stated size shows an entry that would inflate to more
     let mut out = Vec::with_capacity(size.saturating_add(1));
-    let mut d = Decompress::new(false);
     loop {
         let consumed = usize::try_from(d.total_in()).ok()?;
         let status = d
@@ -97,4 +116,40 @@ pub fn crc32(data: &[u8]) -> u32 {
     let mut crc = Crc::new();
     crc.update(data);
     crc.sum()
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+    use super::*;
+
+    /// Two made-up parts deflated: different sizes and content.
+    fn parts() -> [(Vec<u8>, Vec<u8>); 2] {
+        let a = b"<p:sld><p:cSld><p:spTree>Quarter one review</p:spTree></p:cSld></p:sld>".repeat(40);
+        let b = b"<Relationships><Relationship Id=\"rId1\"/></Relationships>".to_vec();
+        [(deflate(&a).unwrap(), a), (deflate(&b).unwrap(), b)]
+    }
+
+    #[test]
+    fn the_threads_inflater_carries_nothing_from_one_entry_to_the_next() {
+        let [(a_in, a), (b_in, b)] = parts();
+        assert_eq!(inflate(&a_in, a.len()).unwrap(), a);
+        assert_eq!(inflate(&b_in, b.len()).unwrap(), b);
+        // a failed entry (cut short, then too big for its stated size) leaves nothing behind
+        assert_eq!(inflate(a_in.get(..a_in.len() / 2).unwrap(), a.len()), None);
+        assert_eq!(inflate(&a_in, a.len() - 1), None);
+        assert_eq!(inflate(&b_in, b.len()).unwrap(), b);
+        assert_eq!(inflate(&a_in, a.len()).unwrap(), a);
+    }
+
+    #[test]
+    fn an_inflate_while_the_threads_inflater_is_in_use_takes_its_own() {
+        let [(a_in, a), (b_in, b)] = parts();
+        INFLATER.with(|cell| {
+            let held = cell.borrow_mut();
+            assert_eq!(inflate(&a_in, a.len()).unwrap(), a);
+            drop(held);
+        });
+        assert_eq!(inflate(&b_in, b.len()).unwrap(), b);
+    }
 }

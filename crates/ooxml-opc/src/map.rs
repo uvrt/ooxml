@@ -97,6 +97,25 @@ impl<V: Clone> PartMap<V> {
         out
     }
 
+    /// A map of `entries` built at once (a package as opened): sorted, in chunks of half
+    /// [`CHUNK_MAX`] (room to grow, as a split leaves them), without the chunk copied per
+    /// entry that [`PartMap::insert`] makes. `Err` with the first key given twice.
+    pub(crate) fn from_entries(mut entries: Vec<(String, V)>) -> Result<PartMap<V>, String> {
+        entries.sort_by(|(a, _), (b, _)| a.cmp(b));
+        if let Some(twice) = entries
+            .windows(2)
+            .find(|w| w.first().map(|e| &e.0) == w.get(1).map(|e| &e.0))
+        {
+            return Err(twice.first().map(|e| e.0.clone()).unwrap_or_default());
+        }
+        let mut chunks: Vec<Chunk<V>> = Vec::with_capacity(entries.len().div_ceil(CHUNK_MAX / 2));
+        let mut entries = entries.into_iter().map(|(k, v)| (Arc::<str>::from(k), v)).peekable();
+        while entries.peek().is_some() {
+            chunks.push(entries.by_ref().take(CHUNK_MAX / 2).collect());
+        }
+        Ok(PartMap { chunks: chunks.into() })
+    }
+
     /// This map with `key` set to `value`, and the value it replaced.
     pub(crate) fn insert(&self, key: &str, value: V) -> (PartMap<V>, Option<V>) {
         let ci = self.chunk_of(key);
@@ -232,6 +251,31 @@ mod tests {
             }
             assert!(!m.contains_key("absent"));
         }
+    }
+
+    #[test]
+    fn a_map_built_at_once_is_the_map_inserted_entry_by_entry() {
+        let keys: Vec<String> = (0..300usize).map(|i| format!("part{:03}", (i * 7919) % 300)).collect();
+        let built = PartMap::from_entries(keys.iter().enumerate().map(|(i, k)| (k.clone(), i)).collect()).unwrap();
+        let mut inserted: PartMap<usize> = PartMap::default();
+        for (i, k) in keys.iter().enumerate() {
+            inserted = inserted.insert(k, i).0;
+        }
+        let all = |m: &PartMap<usize>| m.iter().map(|(k, v)| (k.to_owned(), *v)).collect::<Vec<_>>();
+        assert_eq!(all(&built), all(&inserted));
+        // it grows, shrinks and compares as any other map
+        let (grown, _) = built.insert("part150a", 7);
+        assert_eq!(grown.get("part150a"), Some(&7));
+        let names: Vec<&str> = grown
+            .differing(&built)
+            .into_iter()
+            .map(|(k, ..)| k)
+            .filter(|k| *k == "part150a")
+            .collect();
+        assert_eq!(names, ["part150a"]);
+        assert_eq!(PartMap::<usize>::from_entries(Vec::new()).unwrap().iter().count(), 0);
+        let twice = PartMap::from_entries(vec![("b".to_owned(), 1), ("a".to_owned(), 2), ("b".to_owned(), 3)]);
+        assert_eq!(twice.err().as_deref(), Some("b"));
     }
 
     #[test]

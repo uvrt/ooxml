@@ -1,0 +1,1 @@
+- Reading a part of a document allocates about 48 KB less: each thread keeps one inflater for every part it reads, where a new one was made per part. Answers are unchanged. Efficiency E10.

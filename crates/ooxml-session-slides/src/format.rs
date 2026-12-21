@@ -39,7 +39,7 @@ use ooxml_tools::{CallEnv, OpEffects, Tool, ToolError, ToolResult};
 use ooxml_tools_slides::{clock_at, DeckEdit, DeckEditor, Edited, FIND_ASSET};
 use serde_json::{Map, Value};
 use std::any::Any;
-use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 
 /// Where a deck's internal errors say they came from.
 const WHERE: &str = "session-slides";
@@ -163,18 +163,14 @@ impl Format for SlidesFormat {
             Arc::clone(&self.office),
         );
         let deck = decks.read(&package).map_err(SessionError::format)?;
-        let validator = Validator::default();
-        let baseline = validator
-            .check(&deck)
-            .iter()
-            .map(ooxml_tools_slides::problems::problem)
-            .collect();
         let clock = Arc::new(StoreClock(Arc::clone(&env.context.clock)));
         let stored = Stored::new(Store::new(
             DeckDoc::opened_with_app(package.clone(), app),
             env.store,
             clock,
         ));
+        // the deck as opened read once: the first call reads it from here, not again
+        decks.keep(&stored.store().snapshot(), deck.clone());
         let redline = redline.map(|(cleaned, base)| {
             let opened = format!("{}-{}", env.nonce, stored.store().snapshot().seq().0);
             Redline::opened(&cleaned, base, opened)
@@ -184,7 +180,10 @@ impl Format for SlidesFormat {
             redline: RwLock::new(redline),
             nonce: env.nonce.to_owned(),
             decks,
-            baseline,
+            baseline: Baseline {
+                opened: deck.clone(),
+                found: OnceLock::new(),
+            },
             presentation: deck.presentation().to_owned(),
             min_text_size: self.min_text_size.clone(),
             raster: self.raster.clone(),
@@ -194,7 +193,7 @@ impl Format for SlidesFormat {
             faces,
             drawn: DeckRaster::new(Arc::clone(&env.context.budget)),
             layouts: LayoutMemo::new(Arc::new(Budget(Arc::clone(&env.context.budget)))),
-            validator,
+            validator: Validator::default(),
             images: SlideImages::new(
                 Some(Arc::clone(&env.context.budget)),
                 env.context.limits.image_cache_bytes,
@@ -243,8 +242,9 @@ pub struct SlidesDoc {
     /// Its versions read as decks, their parts read into the deck model shared by them
     /// within the session's cache budget.
     decks: Arc<DeckReads>,
-    /// The problems it opened with (`ooxml_slides::validate`, 0.1's `validate.check()`).
-    baseline: Vec<Problem>,
+    /// The problems it opened with (`ooxml_slides::validate`, 0.1's `validate.check()`),
+    /// found the first time something asks ([`SlidesDoc::baseline_problems`]).
+    baseline: Baseline,
     /// Its presentation part as it was opened: what an unreadable version's validation names
     /// where the error names no part.
     presentation: String,
@@ -284,7 +284,48 @@ pub struct SlidesDoc {
     nonce: String,
 }
 
+/// The problems a deck opened with, found the first time something asks: open reads the
+/// deck's structure only, and a call that needs no problems (a read, a render) never parses
+/// every slide for them. The deck as opened is kept for it (its package's parts are shared
+/// with the versions after it).
+struct Baseline {
+    opened: Deck,
+    found: OnceLock<Vec<Problem>>,
+}
+
+impl ooxml_tools_slides::OpenedProblems for SlidesDoc {
+    fn problems(&self) -> &[Problem] {
+        self.baseline_problems()
+    }
+
+    /// By the deck's own validator, which keeps what it found of the version it checked
+    /// last: a check or a render finds again only the parts that differ from it.
+    fn validation(&self, deck: &Deck) -> (Vec<Problem>, Validation) {
+        ooxml_tools_slides::problems::validation_by(&self.validator, deck, self.baseline_problems())
+    }
+}
+
 impl SlidesDoc {
+    /// Whether the problems the deck opened with have been found yet: not at open, nor by a
+    /// call that needs none of them (a read, a render).
+    #[must_use]
+    pub fn problems_found(&self) -> bool {
+        self.baseline.found.get().is_some()
+    }
+
+    /// The problems the deck opened with: found once, the first time any caller asks (a
+    /// caller asking meanwhile waits for them), by the deck's validator, which then holds
+    /// the deck as opened as the version it checked last, as it did when open found them.
+    fn baseline_problems(&self) -> &[Problem] {
+        self.baseline.found.get_or_init(|| {
+            self.validator
+                .check(&self.baseline.opened)
+                .iter()
+                .map(ooxml_tools_slides::problems::problem)
+                .collect()
+        })
+    }
+
     /// Run `edit` on the head as `caller`, outside any tool call (the application's own
     /// change, or another writer beside the tools): one step of no tool's, the ids it drew
     /// kept by the ledger.
@@ -348,7 +389,7 @@ impl SlidesDoc {
     /// `deck`'s problems against those it opened with (0.1's `validate_delta`: the save
     /// gate's comparison).
     fn validation_of(&self, deck: &Deck) -> Validation {
-        ooxml_tools_slides::problems::validation_by(&self.validator, deck, &self.baseline).1
+        ooxml_tools_slides::problems::validation_by(&self.validator, deck, self.baseline_problems()).1
     }
 
     /// The validation of a version that cannot be read as a deck (`error`): one new problem,
@@ -359,7 +400,7 @@ impl SlidesDoc {
             SlidesError::Package(OpcError::Xml { part, .. } | OpcError::NoPart(part)) => part,
             _ => &self.presentation,
         };
-        Validation::unreadable(part, self.baseline.len())
+        Validation::unreadable(part, self.baseline_problems().len())
     }
 
     /// The checks of a version that cannot be read as a deck (`error`): no slide measured and
@@ -592,7 +633,7 @@ impl FormatDoc for SlidesDoc {
             editor: &editor,
             name: run.named,
             cancel: run.cancel,
-            baseline: &self.baseline,
+            baseline: self,
             language: run.locale.map_or("en-US", |l| l.language.as_ref()),
             limits: &run.context.limits,
             date: run.date,
@@ -651,7 +692,7 @@ impl FormatDoc for SlidesDoc {
     }
 
     fn baseline(&self) -> Vec<Problem> {
-        self.baseline.clone()
+        self.baseline_problems().to_vec()
     }
 
     /// A slide's number by reference (`{{slide:s:262}}`), read at the version the op reads.

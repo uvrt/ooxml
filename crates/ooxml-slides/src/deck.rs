@@ -15,6 +15,7 @@ use ooxml_drawingml::read::theme::Theme;
 use ooxml_opc::{OpcError, Package, CONTENT_TYPES_PART};
 use ooxml_xml::view::{attr, attr_ns, child, children, local, text};
 use ooxml_xml::Element;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 /// EMU in one point.
@@ -145,16 +146,20 @@ impl Deck {
         let root = package.tree(&presentation)?.ok_or(SlidesError::NoPresentation)?;
         let root = root.root();
         let rels = models.relationships(&package, &presentation)?;
-        let mut parts: Vec<(String, PartKind)> = vec![(presentation.clone(), PartKind::Presentation)];
+        let mut parts = Noted::default();
+        parts.note(&presentation, PartKind::Presentation);
         for kind in [PartKind::Master, PartKind::NotesMaster, PartKind::Theme] {
             for target in related(&rels, kind) {
-                note(&mut parts, &target, kind);
+                parts.note(&target, kind);
             }
         }
+        // each id's relationship once (the last of an id, as `Relationships::get` finds it),
+        // not a walk of the relationships for each slide
+        let by_id: HashMap<&str, &ooxml_opc::Relationship> = rels.iter().map(|r| (r.id.as_str(), r)).collect();
         let mut slides = Vec::new();
         for entry in child(root, "sldIdLst").into_iter().flat_map(|l| children(l, "sldId")) {
             let rid = attr_ns(entry, RELATIONSHIPS, "id").or_else(|| attr_ns(entry, STRICT_RELATIONSHIPS, "id"));
-            let part = rid.and_then(|rid| rels.get(rid)).and_then(|r| r.target_part.clone());
+            let part = rid.and_then(|rid| by_id.get(rid)).and_then(|r| r.target_part.clone());
             let (Some(id), Some(part)) = (attr(entry, "id").and_then(int_u32), part) else {
                 continue;
             };
@@ -167,9 +172,9 @@ impl Deck {
                     .next(),
                 None => None,
             };
-            note(&mut parts, &part, PartKind::Slide);
+            parts.note(&part, PartKind::Slide);
             if let Some(notes) = &notes {
-                note(&mut parts, notes, PartKind::Notes);
+                parts.note(notes, PartKind::Notes);
             }
             slides.push(SlideEntry {
                 id,
@@ -179,7 +184,7 @@ impl Deck {
                 notes,
             });
         }
-        let masters = of_kind(&parts, PartKind::Master);
+        let masters = of_kind(&parts.parts, PartKind::Master);
         let links = links((&package, &models), &mut parts, &masters)?;
         let size = child(root, "sldSz").map_or(DEFAULT_SIZE, |node| {
             let read = |name: &str, default: i64| attr(node, name).and_then(int_u32).map_or(default, i64::from);
@@ -193,7 +198,7 @@ impl Deck {
             package,
             presentation,
             slides: slides.into(),
-            parts: parts.into(),
+            parts: parts.parts.into(),
             size,
             title,
             props,
@@ -443,23 +448,23 @@ fn of_kind(parts: &[(String, PartKind)], kind: PartKind) -> Vec<String> {
 /// to)`.
 fn links(
     (package, models): (&Package, &PartModels),
-    parts: &mut Vec<(String, PartKind)>,
+    parts: &mut Noted,
     masters: &[String],
 ) -> Result<Vec<(String, String)>, SlidesError> {
     let mut links = Vec::new();
-    let notes_masters = of_kind(parts, PartKind::NotesMaster);
+    let notes_masters = of_kind(&parts.parts, PartKind::NotesMaster);
     for master in masters.iter().chain(&notes_masters) {
         let own = models.relationships(package, master)?;
         for kind in [PartKind::Layout, PartKind::Theme] {
             for target in related(&own, kind) {
-                note(parts, &target, kind);
+                parts.note(&target, kind);
             }
         }
         if let Some(theme) = related(&own, PartKind::Theme).into_iter().next() {
             links.push((master.clone(), theme));
         }
     }
-    for layout in of_kind(parts, PartKind::Layout) {
+    for layout in of_kind(&parts.parts, PartKind::Layout) {
         if let Some(master) = related(models.relationships(package, &layout)?.as_ref(), PartKind::Master)
             .into_iter()
             .next()
@@ -467,7 +472,7 @@ fn links(
             links.push((layout, master));
         }
     }
-    for notes in of_kind(parts, PartKind::Notes) {
+    for notes in of_kind(&parts.parts, PartKind::Notes) {
         if let Some(master) = related(models.relationships(package, &notes)?.as_ref(), PartKind::NotesMaster)
             .into_iter()
             .next()
@@ -478,10 +483,20 @@ fn links(
     Ok(links)
 }
 
-/// `part` noted as of `kind`, unless it is already.
-fn note(parts: &mut Vec<(String, PartKind)>, part: &str, kind: PartKind) {
-    if !parts.iter().any(|(p, _)| p == part) {
-        parts.push((part.to_owned(), kind));
+/// The parts a read found, in the order found, each once (the first kind it was found as).
+#[derive(Default)]
+struct Noted {
+    parts: Vec<(String, PartKind)>,
+    seen: HashSet<String>,
+}
+
+impl Noted {
+    /// `part` noted as of `kind`, unless it is already.
+    fn note(&mut self, part: &str, kind: PartKind) {
+        if !self.seen.contains(part) {
+            self.seen.insert(part.to_owned());
+            self.parts.push((part.to_owned(), kind));
+        }
     }
 }
 

@@ -74,6 +74,32 @@ impl FormatTypes for Slides {
     type Tracked = ();
 }
 
+/// The problems a deck opened with, as its host finds them: the first time a call asks
+/// (open does not look for them; a read that needs none never makes them), the same ones
+/// to every caller after.
+pub trait OpenedProblems: Sync {
+    /// The problems the deck opened with.
+    fn problems(&self) -> &[Problem];
+
+    /// `deck`'s problems now and those against [`OpenedProblems::problems`]
+    /// ([`crate::problems::validation`]'s answer). A host that keeps what it found of the
+    /// deck's versions before finds again only where they differ (an open deck's validator:
+    /// a check or render of a version checked before costs nearly nothing).
+    fn validation(&self, deck: &Deck) -> (Vec<Problem>, ooxml_tools::problems::Validation) {
+        crate::problems::validation(deck, self.problems())
+    }
+}
+
+/// A deck that opened with no problems (a call outside a session).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoProblems;
+
+impl OpenedProblems for NoProblems {
+    fn problems(&self) -> &[Problem] {
+        &[]
+    }
+}
+
 /// One call on a deck, as its handler is handed it.
 #[derive(Clone, Copy)]
 pub struct DeckCall<'a> {
@@ -85,8 +111,9 @@ pub struct DeckCall<'a> {
     pub tool: &'a str,
     /// Its arguments, as the host took them.
     pub arguments: &'a Map<String, Value>,
-    /// The problems the deck opened with (`describe` lists them).
-    pub baseline: &'a [Problem],
+    /// The problems the deck opened with (`describe` lists them), found the first time a
+    /// call asks.
+    pub baseline: &'a dyn OpenedProblems,
     /// The language new text takes where the deck states none: the call's locale's.
     pub language: &'a str,
     /// The host's limits on the reply.
@@ -300,7 +327,7 @@ impl<'a> DeckCall<'a> {
             doc: "d1",
             tool,
             arguments,
-            baseline: &[],
+            baseline: &NoProblems,
             language: "en-US",
             limits: &ooxml_tools::Limits::DEFAULT,
             date: "2026-01-05T09:00:00Z",
