@@ -228,6 +228,10 @@ pub fn py_float(text: &str) -> Option<f64> {
 /// anything else, or a value outside `i64`.
 #[must_use]
 pub fn py_int(text: &str) -> Option<i64> {
+    // the common case, ASCII digits only (at most 18: within i64), read without a copy
+    if (1..=18).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit()) {
+        return text.parse::<i64>().ok();
+    }
     let s = number_chars(text);
     let s = s.as_str();
     let body = s.strip_prefix(['+', '-']).unwrap_or(s);
@@ -310,6 +314,11 @@ mod tests {
     #[test]
     fn integers_read_as_python_reads_them() {
         assert_eq!(py_int(" 12 "), Some(12));
+        // ASCII digits alone (the quick read) as the full one reads them
+        assert_eq!(py_int("007"), Some(7));
+        assert_eq!(py_int("999999999999999999"), Some(999_999_999_999_999_999));
+        assert_eq!(py_int("9223372036854775807"), Some(i64::MAX));
+        assert_eq!(py_int("9223372036854775808"), None);
         assert_eq!(py_int("+1_000"), Some(1000));
         assert_eq!(py_int("-3"), Some(-3));
         assert_eq!(py_int("-0"), Some(0));

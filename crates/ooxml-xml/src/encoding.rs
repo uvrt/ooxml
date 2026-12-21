@@ -55,6 +55,15 @@ pub fn text_start(bytes: &[u8]) -> Option<usize> {
     }
 }
 
+/// [`text_start`], for a part read as UTF-8 only (not one declared US-ASCII, whose every
+/// byte is checked to be ASCII).
+pub fn utf8_start(bytes: &[u8]) -> Option<usize> {
+    match form(bytes).ok()? {
+        Form::Utf8(from) => Some(from),
+        Form::Ascii | Form::Utf16(..) | Form::Latin1 => None,
+    }
+}
+
 /// The part's text as UTF-8, its byte-order mark removed.
 pub(crate) fn decode(bytes: &[u8]) -> Result<Cow<'_, str>, XmlError> {
     let rest = |from: usize| bytes.get(from..).unwrap_or_default();

@@ -30,6 +30,7 @@ pub mod orders;
 pub mod owned;
 mod parse;
 mod patch;
+mod plain;
 mod rope;
 mod verbatim;
 pub mod view;
@@ -37,7 +38,7 @@ mod write;
 
 pub use cursor::{ChildCursors, Cursor};
 pub use diff::{changed_runs, diff, shared_with, Run};
-pub use encoding::text_start;
+pub use encoding::{text_start, utf8_start};
 pub use error::{PatchError, XmlError};
 pub use head::HeadPatch;
 pub use name::{name_key, Atom, Name, QName};
@@ -48,5 +49,6 @@ pub use parse::{
     PartText, Pull, Scan, Tag, Token,
 };
 pub use patch::{NodePath, Patch};
+pub use plain::{plain_tag, plain_text, PlainKind, PlainTag};
 pub use rope::{Children, Iter, BRANCH_MAX, LEAF_MAX};
 pub use verbatim::Verbatim;

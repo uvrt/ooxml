@@ -29,6 +29,12 @@ const SHEET: &str = "Stock";
 
 /// A made-up stock list of `rows` rows of 6 cells: texts and numbers.
 fn book(rows: u32) -> Vec<u8> {
+    book_of(rows, true)
+}
+
+/// [`book`], each row's first text its own (`unique`: the shared-string table grows with the
+/// rows) or one of a hundred (the table the same at any size).
+fn book_of(rows: u32, unique: bool) -> Vec<u8> {
     let text = |column: u32, value: String| NewCell {
         column,
         value: NewValue::Text(value),
@@ -42,7 +48,7 @@ fn book(rows: u32) -> Vec<u8> {
     let cells = (1..=rows)
         .map(|r| {
             let row = vec![
-                text(1, format!("item{r:05}")),
+                text(1, format!("item{:05}", if unique { r } else { r % 100 })),
                 text(2, ["north", "south", "east", "west"][r as usize % 4].to_owned()),
                 number(3, f64::from(r % 97)),
                 number(4, f64::from(r * 7 % 1000) / 4.0),
@@ -117,6 +123,32 @@ fn steps(rows: u32) -> Vec<(&'static str, Made)> {
         json!({"doc": d, "cells": [{"address": format!("{SHEET}!H4"), "number": 2}]}),
     );
     s.close(&id).unwrap();
+    // the first write on a version just opened: nothing read before it, so its facts and its
+    // rows come from its own pass (efficiency E3, part 2). Its texts repeat: the shared-string
+    // table, indexed whole at a version's first write, is the workbook's, not the sheet's
+    let id = s
+        .open(Arc::from(book_of(rows, false)), DocKind::Xlsx, "stock.xlsx")
+        .unwrap();
+    let (_, made) = counted(|| {
+        ok(call(
+            &s,
+            "xlsx_set_cells",
+            json!({"doc": id.to_string(), "cells": [{"address": format!("{SHEET}!H2"), "number": 1},
+                                                    {"address": format!("{SHEET}!H3"), "formula": "=H2*2"}]}),
+        ))
+    });
+    out.push(("xlsx_set_cells (first, opened)", made));
+    // and the next write, on the version it made: its facts from that version's pieces and
+    // the array blocks carried, the sheet not read again
+    let (_, made) = counted(|| {
+        ok(call(
+            &s,
+            "xlsx_set_cells",
+            json!({"doc": id.to_string(), "cells": [{"address": format!("{SHEET}!H4"), "number": 2}]}),
+        ))
+    });
+    out.push(("xlsx_set_cells (next, opened)", made));
+    s.close(&id).unwrap();
     out
 }
 
@@ -124,26 +156,37 @@ fn steps(rows: u32) -> Vec<(&'static str, Made)> {
 const ROWS: u32 = 500;
 
 /// Each step's most allocations and bytes on the small book: about 1.25 times the higher of
-/// what was measured on macOS and on the Linux runner (2026-12-20, debug builds; within 0.2%
-/// of each other), rounded up.
-const MOST: [(&str, usize, usize); 5] = [
+/// what was measured on macOS and on the Linux runner (debug builds; within 0.2% of each
+/// other), rounded up. Re-measured 2026-12-21 (efficiency E3 part 2) where that lane changed
+/// them: describe and the writes read a row's number without a copy, and a first write reads
+/// no cell for the facts it checks.
+const MOST: [(&str, usize, usize); 7] = [
     // measured 2,100 allocations, 531,382 bytes (macOS); 2,099 and 531,158 (Linux)
     ("open", 2_700, 670_000),
-    // measured 28,338 and 1,145,957; 28,334 and 1,145,677
-    ("describe", 36_000, 1_440_000),
+    // measured 11,298 and 1,009,637 (macOS)
+    ("describe", 14_200, 1_270_000),
     // measured 3,767 and 236,524; 3,765 and 236,396
     ("xlsx_read", 4_800, 300_000),
-    // measured 8,699 and 1,257,393; 8,686 and 1,256,305: the first write still builds the
-    // sheet's tree (H2, about 7 B per byte of sheet XML more at four times the rows); the
-    // bound holds it there
-    ("xlsx_set_cells (first)", 10_900, 1_580_000),
+    // measured 3,928 and 1,108,602 (macOS): no tree, its rows by the plain pass; the
+    // shared-string table indexed whole (it grows with this book's rows)
+    ("xlsx_set_cells (first)", 4_950, 1_390_000),
     // measured 1,049 and 166,836; 1,043 and 166,196
     ("xlsx_set_cells (next)", 1_320, 210_000),
+    // measured 1,807 and 908,947 (macOS)
+    ("xlsx_set_cells (first, opened)", 2_300, 1_140_000),
+    // measured 916 and 155,274 (macOS)
+    ("xlsx_set_cells (next, opened)", 1_150, 195_000),
 ];
 
 /// The steps whose allocations must not follow the sheet's size: at four times the rows at
-/// most this many times the small book's bytes and allocations (measured 1.0 and 1.27).
-const FLAT: [&str; 2] = ["xlsx_read", "xlsx_set_cells (next)"];
+/// most this many times the small book's bytes and allocations (measured 1.0 and 1.27; the
+/// first write on a version just opened 1.03 and 1.29, the next 1.0 and 1.28).
+const FLAT: [&str; 4] = [
+    "xlsx_read",
+    "xlsx_set_cells (next)",
+    "xlsx_set_cells (first, opened)",
+    "xlsx_set_cells (next, opened)",
+];
 const FLAT_MOST: f64 = 1.5;
 
 #[test]

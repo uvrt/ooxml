@@ -15,7 +15,7 @@
 //!
 //! Must not: expand an entity, fetch anything, or accept input beyond [`XmlLimits`].
 
-mod chars;
+pub(crate) mod chars;
 mod content;
 mod intern;
 mod pull;

@@ -11,7 +11,6 @@
 use super::{area_of, holds, note_fact, shared_text, BuiltinFormats, ReadSettings, SheetFacts};
 use crate::book::SheetEntry;
 use crate::store::facts::Fact;
-use crate::store::rows::SheetRows;
 use crate::store::{FormulaKind, Kind};
 use crate::{Area, Cell, SheetsError, Workbook};
 
@@ -39,27 +38,6 @@ pub(crate) fn sheet_facts(
     })?;
     Ok(found.facts())
 }
-
-/// [`sheet_facts`], and the sheet's rows as a writer holds them, by the one pass over the
-/// sheet part `part` of `package` (the workbook's version of it); `None` where that pass does
-/// not read the rows ([`crate::store::rows::SheetRows::with_facts`]): nothing read.
-///
-/// # Errors
-/// As [`sheet_facts`].
-pub(crate) fn sheet_facts_and_rows(
-    workbook: &Workbook,
-    settings: &ReadSettings,
-    package: &ooxml_opc::Package,
-    part: &str,
-) -> Result<Option<(SheetFacts, RowsFound)>, SheetsError> {
-    let strings = before_the_sheet(workbook, settings)?;
-    let mut found = Noted::default();
-    let rows = SheetRows::with_facts(package, part, &mut |fact| found.note(fact, &strings))?;
-    Ok(rows.map(|rows| (found.facts(), rows)))
-}
-
-/// The rows a pass found, or why the sheet is a tree.
-pub(crate) type RowsFound = Result<SheetRows, crate::store::rows::TreeReason>;
 
 /// What a typing pass reads before the sheet, refused as it refuses it: the shared strings.
 fn before_the_sheet(

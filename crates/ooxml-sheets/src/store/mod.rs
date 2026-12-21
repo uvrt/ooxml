@@ -24,11 +24,15 @@
 //! Must not: type a value, hold the part's tree, or read a row twice.
 
 pub(crate) mod alone;
+mod arrays;
 mod block;
 pub(crate) mod facts;
 mod index;
 mod masters;
 mod order;
+pub(crate) mod quick;
+#[cfg(test)]
+mod quick_tests;
 pub(crate) mod rows;
 
 pub(crate) use block::{

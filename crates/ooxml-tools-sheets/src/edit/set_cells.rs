@@ -1340,7 +1340,7 @@ fn labels(planned: &[Planned], found: &[usize], limit: usize) -> Value {
 /// What the guards ask of one sheet, read once per call (0.1's `_SheetFacts`).
 struct Facts {
     merges: Vec<Area>,
-    arrays: Vec<Area>,
+    arrays: Arc<[Area]>,
     headers: Vec<(u32, u32, u32, u32)>,
     protected: bool,
     /// Whether the call's [`Guards`] let every cell of the sheet be written: it is not
@@ -1349,8 +1349,9 @@ struct Facts {
 }
 
 impl Facts {
-    /// The facts of `sheet` (`seen` in the call): the sheet read once for them and the
-    /// writer's rows where the writer has not opened it ([`WorkbookWriter::sheet_facts`]);
+    /// The facts of `sheet` (`seen` in the call): its rows opened for the writer and its
+    /// facts read from its skeleton and that pass where they are not kept
+    /// ([`WorkbookWriter::write_facts`]);
     /// then the call's rows of it (`rows_of`, by sheet) read ahead together (round 69).
     fn of(
         head: &Head<'_>,
@@ -1360,7 +1361,7 @@ impl Facts {
     ) -> Result<Facts, ToolError> {
         let (name, part) = (&*seen.name, &*seen.part);
         let found = writer
-            .sheet_facts(name, head.sources, head.book, sheet, head.settings)
+            .write_facts(name, head.sources, head.book, sheet, head.settings)
             .map_err(|e| ToolError::internal(e.message, WHERE))?;
         let rows = rows_of.get(sheet.name.as_str()).map_or(&[][..], Vec::as_slice);
         writer.read_ahead(name, rows).map_err(sheets_error)?;
@@ -1380,8 +1381,8 @@ impl Facts {
             })
             .collect();
         Ok(Facts {
-            merges: found.merges.clone(),
-            arrays: found.arrays.clone(),
+            merges: found.merges,
+            arrays: found.arrays,
             headers,
             protected: found.protected,
             open: !found.protected && guarded.guards_nothing(part),

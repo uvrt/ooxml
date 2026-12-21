@@ -114,6 +114,34 @@ use std::sync::Arc;
 use strings::Strings;
 use styles::StyleSheet;
 
+/// What a write's plan asks of a sheet ([`WorkbookWriter::write_facts`]), each as a whole
+/// pass's facts give it ([`SheetFacts`]): no cell can be written into a merged area but its
+/// first, into an array formula's block, or into a protected sheet.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WriteFacts {
+    /// The merged areas, in the file's order.
+    pub merges: Vec<Area>,
+    /// The blocks its array formulas fill, in reading order.
+    pub arrays: Arc<[Area]>,
+    /// Its `sheetProtection` turns protection on.
+    pub protected: bool,
+}
+
+impl WriteFacts {
+    /// What `facts` give of them.
+    #[must_use]
+    pub fn of(facts: &SheetFacts) -> WriteFacts {
+        WriteFacts {
+            merges: facts.merges.clone(),
+            arrays: facts.arrays.as_slice().into(),
+            protected: facts.protected,
+        }
+    }
+}
+
+/// A sheet held as its rows: its skeleton's root, and its array blocks where known.
+type HeldOutline = (Arc<Element>, Option<Arc<[Area]>>);
+
 const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const REL_OFFICE_DOCUMENT: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument";
 const REL_SHARED_STRINGS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings";
@@ -335,39 +363,83 @@ impl WorkbookWriter {
         Ok(Some(sheet))
     }
 
-    /// What a whole pass finds of the sheet `sheet` of `workbook` (this writer's version
-    /// of it, named `name` here), as `sources` keeps it: found now unless kept, and where
-    /// this writer has not opened the sheet yet, by the one pass that opens it -- the sheet
-    /// read once for its facts and its rows (round 69).
+    /// What a write's plan asks of the sheet `sheet` of `workbook` (this writer's version of
+    /// it, named `name` here), each as a whole pass's facts give it ([`WriteFacts`]); and the
+    /// sheet opened for this writer where it has not opened it yet, from the rows `sources`
+    /// keeps or by one pass over its rows (kept there for the version's next writer).
+    ///
+    /// Where the sheet is held as its rows, the merged areas and the protection are read from
+    /// its skeleton (the part without `sheetData`'s rows) and the array blocks from the pass
+    /// (or as carried): no cell is read for them. Facts `sources` keeps are taken as they are.
+    /// Only a sheet edited as a tree ([`TreeReason`]), or one this writer opened before, or
+    /// rows an edit left whose array blocks were not carried, read its whole facts.
     ///
     /// # Errors
     /// The sheet's parts unreadable.
-    pub fn sheet_facts(
+    pub fn write_facts(
         &mut self,
         name: &str,
         sources: &SourceCache,
         workbook: &Workbook,
         sheet: &SheetEntry,
         settings: &ReadSettings,
-    ) -> Result<Arc<SheetFacts>, SourceError> {
+    ) -> Result<WriteFacts, SourceError> {
+        let outline = self.open_held(name, sources, sheet)?;
         if let Some(kept) = sources.facts_kept(sheet) {
-            return Ok(kept);
+            return Ok(WriteFacts::of(&kept));
         }
-        let part = if self.sheets.contains_key(name) {
-            None
-        } else {
-            self.sheet_part(name)?
-                .filter(|part| sheet.part.as_deref() == Some(part.as_str()))
+        if let Some((root, Some(arrays))) = outline {
+            let facts = SheetFacts::outline(&root);
+            return Ok(WriteFacts {
+                merges: facts.merges,
+                arrays,
+                protected: facts.protected,
+            });
+        }
+        let facts = sources.facts(workbook, sheet, settings)?;
+        Ok(WriteFacts::of(&facts))
+    }
+
+    /// The sheet `name` (`sheet` of the version) opened where this writer has not opened it:
+    /// from the rows `sources` keeps, else by a pass (its rows then kept there, a part as the
+    /// version was opened); where it is held as its rows, its skeleton's root and its array
+    /// blocks where known (the pass's, or kept).
+    fn open_held(
+        &mut self,
+        name: &str,
+        sources: &SourceCache,
+        sheet: &SheetEntry,
+    ) -> Result<Option<HeldOutline>, SheetsError> {
+        if self.sheets.contains_key(name) {
+            return Ok(None);
+        }
+        let Some(part) = self
+            .sheet_part(name)?
+            .filter(|part| sheet.part.as_deref() == Some(part.as_str()))
+        else {
+            return Ok(None);
         };
-        let Some(part) = part else {
-            return sources.facts(workbook, sheet, settings);
+        let rows = match sources.rows_kept(&part) {
+            Some(kept) => Ok(kept),
+            None => {
+                let rows = SheetRows::of(&self.package, &part)?;
+                let passed = !matches!(self.package.part(&part), Some(ooxml_opc::PartVersion::Pieces(_)));
+                if let (Ok(found), true) = (&rows, passed) {
+                    sources.keep_rows(&part, found.clone());
+                }
+                rows
+            }
         };
-        let Some((facts, rows)) = crate::cells::sheet_facts_and_rows(workbook, settings, &self.package, &part)? else {
-            return sources.facts(workbook, sheet, settings);
-        };
+        let outline = rows.as_ref().ok().map(|rows| {
+            let arrays = rows.arrays.clone().or_else(|| sources.arrays_kept(&part));
+            if let Some(arrays) = &arrays {
+                sources.keep_arrays(&part, Arc::clone(arrays));
+            }
+            (Arc::clone(rows.skeleton.root()), arrays)
+        });
         let opened = self.open_sheet_as(name, part, rows)?;
         self.sheets.insert(name.to_owned(), opened);
-        Ok(sources.keep_facts(sheet, facts))
+        Ok(outline)
     }
 
     /// The rows numbered `rows` of the sheet named `name` read ahead of the reads a write

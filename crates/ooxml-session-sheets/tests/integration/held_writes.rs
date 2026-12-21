@@ -177,3 +177,64 @@ fn a_held_sheet_reads_as_its_tree_reads() {
     }
     assert_eq!(held_saved, tree_saved);
 }
+
+/// A made-up one-sheet book whose sheet part is written as Excel writes one, with a merged
+/// area (C1:D1), an array formula's block (D3:D4) and, where `protected`, the sheet protected.
+fn excel_book(protected: bool) -> Vec<u8> {
+    let made = book(1);
+    let limits = ooxml_opc::Limits::default();
+    let package = Package::open(Arc::from(made), &limits).unwrap();
+    let protection = if protected {
+        r#"<sheetProtection sheet="1" objects="1"/>"#
+    } else {
+        ""
+    };
+    let text = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="x14ac" xmlns:x14ac="http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac"><dimension ref="A1:D4"/><sheetData><row r="1" spans="1:4" x14ac:dyDescent="0.25"><c r="A1"><v>1</v></c><c r="C1"><v>2</v></c></row><row r="3" spans="1:4" x14ac:dyDescent="0.25"><c r="D3"><f t="array" ref="D3:D4">TRANSPOSE(A1:B1)</f><v>1</v></c></row><row r="4" spans="1:4" x14ac:dyDescent="0.25"><c r="D4"><v>0</v></c></row></sheetData>{protection}<mergeCells count="1"><mergeCell ref="C1:D1"/></mergeCells></worksheet>"#
+    );
+    let put = package.with_bytes(PART, Arc::from(text.as_bytes()));
+    put.save().unwrap()
+}
+
+/// The answer to `xlsx_set_cells` of `cells` on `bytes` opened: written first (`Skeleton`),
+/// after a describe (its whole facts kept), or with the sheet's tree built.
+fn first_answer(bytes: &[u8], cells: &Value, first: &str) -> Value {
+    let s = session();
+    let d = s.open(Arc::from(bytes), DocKind::Xlsx, "made-up.xlsx").unwrap();
+    match first {
+        "describe" => assert_eq!(call(&s, "describe", json!({"doc": d.to_string()}))["ok"], json!(true)),
+        "tree" => drop(package(&s, &d).tree(PART).unwrap()),
+        _ => {}
+    }
+    let answer = call(&s, "xlsx_set_cells", json!({"doc": d.to_string(), "cells": cells}));
+    // a corrected call on the same version: the rows the refused one found are reused
+    let again = call(
+        &s,
+        "xlsx_set_cells",
+        json!({"doc": d.to_string(), "cells": [{"address": "Data!A2", "number": 3}]}),
+    );
+    json!({"answer": answer, "again": again, "saved": s.save(&d).unwrap()})
+}
+
+#[test]
+fn refusals_from_skeleton_facts_are_those_of_whole_facts() {
+    let cases = [
+        (false, json!([{"address": "Data!D1", "number": 1}])),
+        (
+            false,
+            json!([{"address": "Data!D4", "number": 1}, {"address": "Data!A2", "number": 2}]),
+        ),
+        (
+            false,
+            json!([{"address": "Data!C1", "number": 1}, {"address": "Data!B4", "text": "made-up"}]),
+        ),
+        (true, json!([{"address": "Data!B2", "number": 1}])),
+    ];
+    for (protected, cells) in cases {
+        let bytes = excel_book(protected);
+        let skeleton = first_answer(&bytes, &cells, "");
+        assert_eq!(skeleton, first_answer(&bytes, &cells, "describe"), "{cells}");
+        assert_eq!(skeleton, first_answer(&bytes, &cells, "tree"), "{cells}");
+    }
+}

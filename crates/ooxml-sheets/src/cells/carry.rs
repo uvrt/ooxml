@@ -46,15 +46,23 @@ impl SheetFacts {
         if !pending.is_empty() {
             return None;
         }
-        let mut facts = SheetFacts {
+        Some(SheetFacts {
             used,
             arrays: self.arrays.clone(),
-            ..SheetFacts::default()
-        };
+            ..SheetFacts::outline(root)
+        })
+    }
+
+    /// What a whole pass finds of the root `root`'s children other than `sheetData` (its
+    /// merged areas, rules, protection...): no cell read, so no used range, array block or
+    /// missing string.
+    #[must_use]
+    pub(crate) fn outline(root: &Element) -> SheetFacts {
+        let mut facts = SheetFacts::default();
         for child in root.child_elements().filter(|e| !is_main(e, "sheetData")) {
             note_fact(child, &mut facts);
         }
-        Some(facts)
+        facts
     }
 }
 
