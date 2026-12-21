@@ -206,6 +206,25 @@ fn number_chars(text: &str) -> String {
 /// languages round.
 #[must_use]
 pub fn py_float(text: &str) -> Option<f64> {
+    // the common case, ASCII digits, a point, an exponent and signs only (no white space or
+    // underscore: nothing to take away), read without a copy
+    if !text.is_empty()
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_digit() || matches!(b, b'.' | b'e' | b'E' | b'+' | b'-'))
+    {
+        let (negative, body) = match text.as_bytes().first() {
+            Some(b'-') => (true, text.get(1..)?),
+            Some(b'+') => (false, text.get(1..)?),
+            _ => (false, text),
+        };
+        let magnitude = if numeric_body(body) {
+            body.parse::<f64>().ok()?
+        } else {
+            return None;
+        };
+        return Some(if negative { -magnitude } else { magnitude });
+    }
     let s = number_chars(text);
     let s = s.as_str();
     let (negative, body) = match s.as_bytes().first() {
@@ -250,6 +269,39 @@ pub fn str_is_digit(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn py_float_reads_plain_numbers_as_the_whole_reading_does() {
+        // a space around the text takes the reading that copies it: the same answer
+        for text in [
+            "0",
+            "12.5",
+            "-3",
+            "+4.25",
+            "1e5",
+            "1E+5",
+            "2.5e-3",
+            ".5",
+            "5.",
+            "-.5",
+            "1e",
+            "e5",
+            ".",
+            "-",
+            "+",
+            "--1",
+            "1-2",
+            "1.2.3",
+            "1e5e5",
+            "1e+",
+            "00012",
+            "1.7976931348623157e309",
+            "-0",
+        ] {
+            let slow = py_float(&format!(" {text} "));
+            assert_eq!(py_float(text).map(f64::to_bits), slow.map(f64::to_bits), "{text}");
+        }
+    }
 
     #[test]
     fn casefold_is_python_s() {

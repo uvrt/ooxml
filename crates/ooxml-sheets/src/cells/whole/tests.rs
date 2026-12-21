@@ -347,10 +347,13 @@ fn passed(package: &ooxml_opc::Package) -> Shape {
     let workbook = Workbook::from_package(package.clone()).unwrap();
     let rows = SheetRows::of(package, PART).unwrap();
     let text = package.read_saved(PART).unwrap().unwrap();
-    crate::store::quick::agree(&text, &package.limits().xml).unwrap();
+    crate::store::quick::agree(&text, &package.limits().xml, 4).unwrap();
     if let Ok(found) = &rows {
         let facts = sheet_facts(&workbook, &workbook.sheets()[0], &ReadSettings::default()).unwrap();
-        assert_eq!(found.arrays.as_deref(), Some(facts.arrays.as_slice()));
+        let cells = found.cells.as_ref().unwrap();
+        assert_eq!(&*cells.arrays, facts.arrays.as_slice());
+        let strings = workbook.strings().unwrap().len();
+        assert_eq!(cells.sheet_facts(found.skeleton.root(), strings), Some(facts));
     }
     shape(&rows)
 }

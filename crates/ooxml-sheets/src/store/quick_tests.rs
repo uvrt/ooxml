@@ -28,7 +28,7 @@ const EXCEL_ROWS: &str = concat!(
 #[test]
 fn excel_rows_take_the_plain_pass_and_find_what_the_token_pass_finds() {
     let text = sheet(EXCEL_ROWS);
-    assert_eq!(agree(text.as_bytes(), &Limits::default()), Ok(true));
+    assert_eq!(agree(text.as_bytes(), &Limits::default(), 4), Ok(true));
     // the same with a byte-order mark, text between the rows and no declaration
     let spaced = format!(
         "\u{feff}{}",
@@ -38,12 +38,12 @@ fn excel_rows_take_the_plain_pass_and_find_what_the_token_pass_finds() {
             1
         )
     );
-    assert_eq!(agree(spaced.as_bytes(), &Limits::default()), Ok(true));
+    assert_eq!(agree(spaced.as_bytes(), &Limits::default(), 4), Ok(true));
     // a cell without its r, and an empty sheetData written with an end tag
     let unnumbered =
         sheet(r#"<row r="1"><c><v>1</v></c><c t="s"><v>0</v></c><c r="F1"><f t="array">1</f><v>1</v></c></row>"#);
-    assert_eq!(agree(unnumbered.as_bytes(), &Limits::default()), Ok(true));
-    assert_eq!(agree(sheet("").as_bytes(), &Limits::default()), Ok(true));
+    assert_eq!(agree(unnumbered.as_bytes(), &Limits::default(), 4), Ok(true));
+    assert_eq!(agree(sheet("").as_bytes(), &Limits::default(), 4), Ok(true));
 }
 
 #[test]
@@ -77,7 +77,7 @@ fn our_writers_rows_take_the_plain_pass() {
         .find(|p| p.contains("worksheets/"))
         .unwrap();
     let text = package.read_saved(&part).unwrap().unwrap();
-    assert_eq!(agree(&text, &Limits::default()), Ok(true));
+    assert_eq!(agree(&text, &Limits::default(), 4), Ok(true));
 }
 
 /// Rows the plain pass declines, each still read by the token pass as today.
@@ -105,7 +105,11 @@ const DECLINED: [&str; 18] = [
 #[test]
 fn what_is_not_plain_is_declined() {
     for rows in DECLINED {
-        assert_eq!(agree(sheet(rows).as_bytes(), &Limits::default()), Ok(false), "{rows}");
+        assert_eq!(
+            agree(sheet(rows).as_bytes(), &Limits::default(), 4),
+            Ok(false),
+            "{rows}"
+        );
     }
     let long = format!(r#"<row r="1"/>{}<row r="2"/>"#, " ".repeat(5000));
     let around = [
@@ -117,14 +121,14 @@ fn what_is_not_plain_is_declined() {
         sheet(&long),
     ];
     for text in around {
-        assert_eq!(agree(text.as_bytes(), &Limits::default()), Ok(false), "{text}");
+        assert_eq!(agree(text.as_bytes(), &Limits::default(), 4), Ok(false), "{text}");
     }
     // within limits tighter than the part needs: declined, the token pass's to refuse
     let tight = Limits {
         max_nodes: 40,
         ..Limits::default()
     };
-    assert_eq!(agree(sheet(EXCEL_ROWS).as_bytes(), &tight), Ok(false));
+    assert_eq!(agree(sheet(EXCEL_ROWS).as_bytes(), &tight, 4), Ok(false));
 }
 
 /// The plain pass counts the part's nodes as the scanner does: at every node limit around the
@@ -139,7 +143,7 @@ fn near_the_node_limit_the_passes_agree_or_decline() {
             max_nodes,
             ..Limits::default()
         };
-        match agree(text.as_bytes(), &limits) {
+        match agree(text.as_bytes(), &limits, 4) {
             Ok(true) => took += 1,
             Ok(false) => declined += 1,
             Err(difference) => panic!("max_nodes {max_nodes}: {difference}"),
@@ -147,6 +151,20 @@ fn near_the_node_limit_the_passes_agree_or_decline() {
     }
     assert!(took > 0 && declined > 0, "{took} {declined}");
 }
+
+/// Made-up rows of cells whose values a whole pass weighs for the used range and the missing
+/// strings: each kind with and without a value, shared strings past a short table's end or
+/// naming none, escapes in values, cells off the grid or without `r`, `v` and `is` twice.
+const CELLS: &[&str] = &[
+    r#"<row r="1"><c r="A1" t="b"><v>true</v></c><c r="B1" t="b"><v>2</v></c><c r="C1" t="e"><v> </v></c><c r="D1" t="e"><v>#N/A</v></c></row>"#,
+    r#"<row r="2"><c r="F2" t="d"><v>2026-12-21</v></c><c r="G2" t="d"><v>made-up</v></c><c r="H2"><v></v></c><c r="I2"><v/></c></row>"#,
+    r#"<row r="3"><c r="B3" t="s"><v>7</v></c><c r="C3" t="s"><v>x</v></c><c r="D3" t="s"><f>A1</f><v>9</v></c><c r="E3" t="s"/></row>"#,
+    r#"<row r="4"><c t="inlineStr"/><c t="inlineStr"><v>1</v></c><c t="inlineStr"><is><t>a</t></is></c><c r="Q4" t="str"/></row>"#,
+    r#"<row r="5"><c r="C5"><v>&#13;12&#13;</v></c><c r="D5" t="str"><v>&amp;</v></c><c r="E5"><v>1</v><v>x</v></c></row>"#,
+    r#"<row r="6"><c r="XFE6"><v>1</v></c><c r="A1048577"><v>1</v></c><c r="B6" t=""><v>3</v></c><c r="C6" t="s"><v> 2 </v></c></row>"#,
+    r#"<row r="8"><c r="K8"><x><v>1</v></x></c><c r="L8"><is/><v>1</v></c><c r="M8" t="inlineStr"><v>1</v><is/></c></row>"#,
+    r#"<row r="11"><c r="AA11" t="s"><v>0</v></c></row>"#,
+];
 
 #[test]
 fn random_mixes_agree_or_decline() {
@@ -158,6 +176,7 @@ fn random_mixes_agree_or_decline() {
             " ",
             "<row r=\"9\"><c r=\"Z9\"><f t=\"array\" ref=\"Z9:Z12\">1</f></c></row>",
         ])
+        .chain(CELLS.iter().copied())
         .collect();
     let mut seed: u64 = 0x5eed;
     let mut next = |n: usize| {
@@ -177,7 +196,7 @@ fn random_mixes_agree_or_decline() {
             // renumber a row so most mixes stay ascending
             rows.push_str(&block.replacen(" r=\"", &format!(" r=\"{number}\" x=\""), usize::from(next(2) == 0)));
         }
-        match agree(sheet(&rows).as_bytes(), &Limits::default()) {
+        match agree(sheet(&rows).as_bytes(), &Limits::default(), next(8)) {
             Ok(true) => took += 1,
             Ok(false) => declined += 1,
             Err(difference) => panic!("{rows}\n{difference}"),
@@ -224,9 +243,10 @@ fn a_writer_reads_its_write_facts_from_the_skeleton_and_the_pass() {
     let facts = writer
         .write_facts(&entry.name, &sources, &workbook, entry, &settings)
         .unwrap();
-    // the facts a whole pass gives, though no whole pass ran: none kept, the rows kept
+    // the facts a whole pass gives, though no whole pass ran: the rows kept; the whole facts
+    // not told (the book has no shared strings: cells name items past the table's end)
     assert_eq!(facts, WriteFacts::of(&whole));
-    assert!(sources.facts_kept(entry).is_none());
+    assert!(whole.strings_missing && sources.facts_kept(entry).is_none());
     assert!(sources.rows_kept(&part).is_some());
     // a second writer of the version (a call refused after the pass) opens from the rows kept
     let mut again = WorkbookWriter::for_edit(package).unwrap();
@@ -238,4 +258,29 @@ fn a_writer_reads_its_write_facts_from_the_skeleton_and_the_pass() {
         facts
     );
     assert!(sources.rows_kept(&part).unwrap().children.ptr_eq(&rows.children));
+}
+
+#[test]
+fn a_writer_tells_the_whole_facts_from_the_pass_and_keeps_them() {
+    use crate::cells::ReadSettings;
+    use crate::source::SourceCache;
+    use crate::write::{WorkbookWriter, WriteFacts};
+    let rows = EXCEL_ROWS.replace(r#" t="s""#, "")
+        + r#"<row r="20"><c r="A20" t="b"><v>true</v></c><c r="F20" t="e"><v>#N/A</v></c></row>"#;
+    let (package, part) = stored_book(&sheet(&rows));
+    let workbook = crate::Workbook::from_package(package.clone()).unwrap();
+    let entry = &workbook.sheets()[0];
+    let settings = ReadSettings::default();
+    let whole = crate::cells::sheet_facts(&workbook, entry, &settings).unwrap();
+    assert!(whole.used.is_some() && !whole.strings_missing);
+    let sources = SourceCache::default();
+    let mut writer = WorkbookWriter::for_edit(package).unwrap();
+    let facts = writer
+        .write_facts(&entry.name, &sources, &workbook, entry, &settings)
+        .unwrap();
+    // told from the pass that found the rows, and kept: for the version's reads, and to carry
+    // to the version a write makes
+    assert_eq!(facts, WriteFacts::of(&whole));
+    assert_eq!(sources.facts_kept(entry).as_deref(), Some(&whole));
+    assert!(sources.rows_kept(&part).is_some());
 }

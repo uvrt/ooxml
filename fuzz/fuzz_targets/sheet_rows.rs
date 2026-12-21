@@ -1,6 +1,9 @@
 //! The plain pass over a sheet part's rows against the token pass (efficiency E3, part 2): for
 //! any input, the plain pass declines it or finds what the token pass finds -- the same
-//! pieces, keys, spans, skeleton and array blocks ([`ooxml_sheets::probe::plain_rows_agree`]).
+//! pieces, keys, spans, skeleton and notes of the cells -- and the facts told from those notes
+//! are those the whole pass finds (used range, array blocks, missing strings and the facts
+//! outside `sheetData`), a shared-string table of 0 to 7 items (picked by the first byte)
+//! ([`ooxml_sheets::probe::plain_rows_agree`]).
 //! The first byte picks the form: even, the rest is put between `sheetData`'s tags of a
 //! made-up sheet (the rows fuzzed, the part around them plain); odd, the rest is the whole
 //! part. Seeded with the repository's XML parts (rust.yml's fuzz job).
@@ -33,7 +36,8 @@ fuzz_target!(|data: &[u8]| {
     } else {
         Limits::default()
     };
-    if let Err(difference) = plain_rows_agree(&part, &limits) {
+    let strings = usize::from(mode >> 5);
+    if let Err(difference) = plain_rows_agree(&part, &limits, strings) {
         panic!("{difference}");
     }
 });

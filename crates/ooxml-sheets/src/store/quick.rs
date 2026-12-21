@@ -1,6 +1,6 @@
 //! Owns: a sheet part's rows found without the scanner ([`rows`]): the same [`SheetRows`] the
-//! token pass finds ([`super::rows`]: the same pieces, keys, spans, skeleton and array
-//! blocks), for a part whose rows are written in the plainest form, read from its bytes
+//! token pass finds ([`super::rows`]: the same pieces, keys, spans, skeleton and what a whole
+//! pass's facts give of the cells, [`super::notes`]), for a part whose rows are written in the plainest form, read from its bytes
 //! ([`ooxml_xml::plain_tag`], [`ooxml_xml::plain_text`]) at the cost of inflating it and
 //! looking at each byte about once. A first write on an opened version indexes the sheet this
 //! way (efficiency E3, part 2).
@@ -25,14 +25,14 @@
 //! Must not: return rows the token pass would not return, build the sheet's tree, or hold the
 //! part's text past the row being read (and the text around `sheetData`).
 
-use super::arrays::ArrayNotes;
+use super::notes::CellNotes;
 use super::rows::{data_place, Backing, SheetRows, TEXT};
 use crate::address::MAX_ROW;
 use crate::Cell;
 use ooxml_base::held::SHEET_ROWS;
 use ooxml_base::pystr::py_int;
 use ooxml_opc::{Piece, Pieces};
-use ooxml_xml::{parse, plain_tag, plain_text, utf8_start, Limits, PlainKind, PlainTag};
+use ooxml_xml::{parse, plain_tag, plain_text, plain_text_into, utf8_start, Limits, PlainKind, PlainTag};
 use std::io::Read;
 
 /// The most bytes of text between two rows taken (more: declined).
@@ -60,7 +60,7 @@ pub(super) fn rows(source: Box<dyn Read + Send>, backing: Backing, limits: &Limi
         limits,
         backing,
         pieces: Vec::new(),
-        notes: ArrayNotes::default(),
+        notes: CellNotes::default(),
         last_number: 0,
         nodes: 0,
         prefixes: Vec::new(),
@@ -253,7 +253,7 @@ struct Pass<'l> {
     limits: &'l Limits,
     backing: Backing,
     pieces: Vec<Piece>,
-    notes: ArrayNotes,
+    notes: CellNotes,
     last_number: i64,
     /// The nodes met in `sheetData` (each element and text, as the scanner counts them).
     nodes: usize,
@@ -307,8 +307,12 @@ impl Pass<'_> {
                 let rest = text.get(at..)?;
                 if !rest.starts_with('<') {
                     let n = rest.find('<')?;
-                    if !started || !plain_text(rest.get(..n)?, limits) {
+                    let run = rest.get(..n)?;
+                    if !started || !plain_text(run, limits) {
                         return None;
+                    }
+                    if self.notes.taking() {
+                        plain_text_into(run, self.notes.value_text());
                     }
                     self.count(1)?;
                     (started, texted) = (false, true);
@@ -393,29 +397,38 @@ impl Pass<'_> {
     fn ended(&mut self, open: usize, row: &mut Row) {
         if open == 1 && std::mem::take(&mut row.in_cell) {
             self.notes.cell_end();
+        } else {
+            self.notes.other();
         }
     }
 
     /// A child element `tag` starting inside a row, `depth` elements open (the row's own
-    /// child at 1).
+    /// child at 1), noted as [`CellNotes::token`] notes its start.
     fn child(&mut self, tag: &PlainTag<'_>, depth: usize, row: &mut Row) -> Option<()> {
         if depth == 1 {
             row.in_cell = tag.name() == "c";
             if !row.in_cell {
+                self.notes.other_child();
                 return Some(());
             }
             let reference = written_plainly(tag.attribute("r"))?;
-            self.notes.cell(reference);
+            self.notes.cell(reference, written_plainly(tag.attribute("t"))?);
             row.column = match reference.filter(|r| !r.is_empty()) {
                 None => row.column.saturating_add(1),
                 Some(given) => Cell::parse(given).ok()?.column,
             };
             let c = row.column;
             row.columns = Some(row.columns.map_or((c, c), |(lo, hi)| (lo.min(c), hi.max(c))));
-        } else if depth == 2 && row.in_cell && tag.name() == "f" {
+        } else if depth == 2 && tag.name() == "f" {
             let kind = written_plainly(tag.attribute("t"))?;
             let reference = written_plainly(tag.attribute("ref"))?;
             self.notes.formula(kind, reference);
+        } else if depth == 2 && tag.name() == "v" {
+            self.notes.value();
+        } else if depth == 2 && tag.name() == "is" {
+            self.notes.inline();
+        } else {
+            self.notes.other();
         }
         Some(())
     }
@@ -455,7 +468,7 @@ impl Pass<'_> {
             skeleton,
             data,
             children: Pieces::charged(Vec::new(), self.pieces, Vec::new(), &SHEET_ROWS),
-            arrays: Some(self.notes.blocks().into()),
+            cells: Some(std::sync::Arc::new(self.notes.facts())),
         })
     }
 }
@@ -493,12 +506,15 @@ fn written_plainly(given: Option<&str>) -> Option<Option<&str>> {
 }
 
 /// What the plain pass and the token pass find of the sheet part `text` within `limits`:
-/// `Ok(true)` where the plain pass takes it and finds what the token pass finds, `Ok(false)`
-/// where it declines, and what differs otherwise (the differential fuzz target and tests).
+/// `Ok(true)` where the plain pass takes it and finds what the token pass finds, and the facts
+/// told from its notes of the cells ([`super::notes::CellFacts::sheet_facts`], the shared strings holding
+/// `strings` items) are those a whole pass finds ([`crate::cells::part_facts`]) where they
+/// are told; `Ok(false)` where it declines; what differs otherwise (the differential fuzz
+/// target and tests).
 ///
 /// # Errors
 /// What differs, where the plain pass takes the part.
-pub fn agree(text: &[u8], limits: &Limits) -> Result<bool, String> {
+pub fn agree(text: &[u8], limits: &Limits, strings: usize) -> Result<bool, String> {
     let bytes: std::sync::Arc<[u8]> = std::sync::Arc::from(text);
     let source =
         |b: &std::sync::Arc<[u8]>| -> Box<dyn Read + Send> { Box::new(std::io::Cursor::new(std::sync::Arc::clone(b))) };
@@ -518,12 +534,21 @@ pub fn agree(text: &[u8], limits: &Limits) -> Result<bool, String> {
             .iter()
             .map(|p| (p.key(), p.span(), p.bytes().map(|b| b.into_owned()).ok()))
             .collect();
-        (rows.data, rows.skeleton.write(), pieces, rows.arrays.clone())
+        (rows.data, rows.skeleton.write(), pieces, rows.cells.clone())
     };
     let (mine, theirs) = (shape(&plain), shape(&token));
-    if mine == theirs {
-        Ok(true)
-    } else {
-        Err(format!("the passes differ:\nplain {mine:?}\ntoken {theirs:?}"))
+    if mine != theirs {
+        return Err(format!("the passes differ:\nplain {mine:?}\ntoken {theirs:?}"));
+    }
+    let table = crate::book::SharedStrings::from_items((0..strings).map(|i| format!("made-up {i}")).collect());
+    let whole = crate::cells::part_facts(text, limits, &table)
+        .map_err(|e| format!("the whole pass refused a part the plain pass took: {e}"))?;
+    let told = plain
+        .cells
+        .as_ref()
+        .and_then(|cells| cells.sheet_facts(plain.skeleton.root(), strings));
+    match told {
+        Some(told) if told != whole => Err(format!("the facts differ:\ntold  {told:?}\nwhole {whole:?}")),
+        _ => Ok(true),
     }
 }

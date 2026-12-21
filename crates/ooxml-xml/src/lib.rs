@@ -49,6 +49,6 @@ pub use parse::{
     PartText, Pull, Scan, Tag, Token,
 };
 pub use patch::{NodePath, Patch};
-pub use plain::{plain_tag, plain_text, PlainKind, PlainTag};
+pub use plain::{plain_tag, plain_text, plain_text_into, PlainKind, PlainTag};
 pub use rope::{Children, Iter, BRANCH_MAX, LEAF_MAX};
 pub use verbatim::Verbatim;

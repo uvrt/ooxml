@@ -23,7 +23,8 @@
 //! reads the text with the scanner, which gives what it gives today, an error included.
 //!
 //! Must not: accept text the scanner reads otherwise or refuses, or that the writer would write
-//! otherwise; build a node; allocate.
+//! otherwise; build a node; allocate (a plain text read back, [`plain_text_into`], goes into
+//! the caller's buffer).
 
 use crate::encoding::first_invalid_char;
 use crate::escape::{lxml_attribute_table, lxml_text_table};
@@ -193,6 +194,29 @@ pub fn plain_text(text: &str, limits: &Limits) -> bool {
     text.len() <= limits.max_text_len && plain_run(text, lxml_text_table)
 }
 
+/// The plain text run `text` ([`plain_text`]) as the scanner reads it, into `out` (cleared):
+/// each of the writer's escapes read back as the character it escapes (the same table).
+/// Only for text [`plain_text`] took: anything else is copied as it is.
+pub fn plain_text_into(text: &str, out: &mut String) {
+    out.clear();
+    let mut rest = text;
+    while let Some(at) = rest.find('&') {
+        out.push_str(rest.get(..at).unwrap_or_default());
+        let tail = rest.get(at..).unwrap_or_default();
+        match (0..128u8).find_map(|c| lxml_text_table(c).filter(|e| tail.starts_with(*e)).map(|e| (c, e))) {
+            Some((c, escape)) => {
+                out.push(char::from(c));
+                rest = tail.get(escape.len()..).unwrap_or_default();
+            }
+            None => {
+                out.push('&');
+                rest = tail.get(1..).unwrap_or_default();
+            }
+        }
+    }
+    out.push_str(rest);
+}
+
 /// Whether `run` holds only characters XML allows, each one `table` escapes escaped as it
 /// escapes it, and no other reference.
 #[inline]
@@ -221,7 +245,7 @@ fn plain_run(run: &str, table: impl Fn(u8) -> Option<&'static str>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{plain_tag, plain_text, PlainKind};
+    use super::{plain_tag, plain_text, plain_text_into, PlainKind};
     use crate::{scan, Limits, Token, Verbatim};
 
     /// Whether the scanner reads `xml` (a root element) without an error and Verbatim finds
@@ -302,6 +326,33 @@ mod tests {
             r#"<a><x:y:z/></a>"#,
         ] {
             assert!(!plain(xml), "{xml}");
+        }
+    }
+
+    #[test]
+    fn plain_text_reads_as_the_scanner_reads_it() {
+        let mut out = String::new();
+        for text in [
+            "t &amp; &lt;u&gt; \"q\" 'q'&#13;",
+            "plain",
+            "",
+            "&amp;&amp;",
+            "\u{e9}&gt;",
+        ] {
+            assert!(plain_text(text, &Limits::default()), "{text}");
+            plain_text_into(text, &mut out);
+            let xml = format!("<a>{text}</a>");
+            let mut read = String::new();
+            scan(xml.as_bytes(), &Limits::default(), |s| {
+                while let Some(token) = s.next()? {
+                    if let Token::Text(t) = token {
+                        read.push_str(t);
+                    }
+                }
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(out, read, "{text}");
         }
     }
 

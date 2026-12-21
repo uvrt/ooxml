@@ -138,6 +138,16 @@ fn steps(rows: u32) -> Vec<(&'static str, Made)> {
         ))
     });
     out.push(("xlsx_set_cells (first, opened)", made));
+    // a read right after it, on the version it made: the used range (a range read is clipped
+    // to it) and the other facts told by the write's pass and carried, the sheet not read again
+    let (_, made) = counted(|| {
+        ok(call(
+            &s,
+            "xlsx_read",
+            json!({"doc": id.to_string(), "target": format!("{SHEET}!A1:F20")}),
+        ))
+    });
+    out.push(("xlsx_read (after the first write)", made));
     // and the next write, on the version it made: its facts from that version's pieces and
     // the array blocks carried, the sheet not read again
     let (_, made) = counted(|| {
@@ -152,6 +162,36 @@ fn steps(rows: u32) -> Vec<(&'static str, Made)> {
     out
 }
 
+/// What a read right after the first write on a version just opened allocates on a book of
+/// `rows` rows ([`steps`]' "xlsx_read (after the first write)" alone).
+fn read_after_first_write(rows: u32) -> Made {
+    let s = session();
+    let id = s
+        .open(Arc::from(book_of(rows, false)), DocKind::Xlsx, "stock.xlsx")
+        .unwrap();
+    let d = id.to_string();
+    ok(call(
+        &s,
+        "xlsx_set_cells",
+        json!({"doc": d, "cells": [{"address": format!("{SHEET}!H2"), "number": 1}]}),
+    ));
+    let (_, made) = counted(|| {
+        ok(call(
+            &s,
+            "xlsx_read",
+            json!({"doc": d, "target": format!("{SHEET}!A1:F20")}),
+        ))
+    });
+    s.close(&id).unwrap();
+    made
+}
+
+/// The rows of the books the read after the first write is weighed on for growth (about
+/// 1.2 MB of sheet XML): past what a read of the first rows reads ahead whatever the sheet's
+/// size -- the text scan's window (1 MiB) and the store's block (1,024 rows) -- so the growth
+/// measured is the read's, not the read-ahead's filling up.
+const READ_ROWS: u32 = 6_000;
+
 /// The rows of the small book (about 95 KB of sheet XML) and of the big one (four times).
 const ROWS: u32 = 500;
 
@@ -160,7 +200,7 @@ const ROWS: u32 = 500;
 /// other), rounded up. Re-measured 2026-12-21 (efficiency E3 part 2) where that lane changed
 /// them: describe and the writes read a row's number without a copy, and a first write reads
 /// no cell for the facts it checks.
-const MOST: [(&str, usize, usize); 7] = [
+const MOST: [(&str, usize, usize); 8] = [
     // measured 2,100 allocations, 531,382 bytes (macOS); 2,099 and 531,158 (Linux)
     ("open", 2_700, 670_000),
     // measured 11,298 and 1,009,637; 11,294 and 1,009,357
@@ -174,6 +214,8 @@ const MOST: [(&str, usize, usize); 7] = [
     ("xlsx_set_cells (next)", 1_320, 210_000),
     // measured 1,807 and 908,947; 2,290 and 962,743
     ("xlsx_set_cells (first, opened)", 2_870, 1_210_000),
+    // measured 4,563 and 711,953 (macOS): the facts a range read needs carried by the write
+    ("xlsx_read (after the first write)", 5_800, 900_000),
     // measured 916 and 155,274; 1,058 and 166,612
     ("xlsx_set_cells (next, opened)", 1_330, 210_000),
 ];
@@ -221,6 +263,19 @@ fn each_tool_allocates_within_its_bound_on_a_small_book() {
                 "{name} follows the sheet's size: {made:?} at {ROWS} rows, {made4:?} at four times"
             ));
         }
+    }
+    let (read, read4) = (read_after_first_write(READ_ROWS), read_after_first_write(READ_ROWS * 4));
+    writeln!(
+        std::io::stderr(),
+        "xlsx_read (after the first write): {read:?} at {READ_ROWS} rows; {read4:?} at {} rows",
+        READ_ROWS * 4
+    )
+    .unwrap();
+    let grew = |a: usize, b: usize| b as f64 > a as f64 * FLAT_MOST;
+    if grew(read.allocations, read4.allocations) || grew(read.bytes, read4.bytes) {
+        over.push(format!(
+            "xlsx_read (after the first write) follows the sheet's size: {read:?} at {READ_ROWS} rows, {read4:?} at four times"
+        ));
     }
     assert_eq!(small.len(), MOST.len());
     assert!(over.is_empty(), "{}", over.join("\n"));

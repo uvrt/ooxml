@@ -541,6 +541,12 @@ def probe(case: str, path: Path) -> dict[str, float]:
             _call(box, session, "xlsx_set_cells", {"doc": doc, "cells": [{"address": "Data!L2", "number": 1},
                                                                          {"address": "Data!L3", "formula": "=L2*2"}]})
         m["write_cpu_ms"], m["write_peak_mb"] = step.cpu * 1000, step.peak
+        # A range read right after it, on the version it made: the facts it needs (the used
+        # range) told by the write's pass and carried, the sheet not read again (E3 part 2).
+        step = Step()
+        with step:
+            _call(box, session, "xlsx_read", {"doc": doc, "target": "Data!A1:F20"})
+        m["write_read_cpu_ms"] = step.cpu * 1000
         # The next small write: the first one indexes the sheet (E3), this one only writes.
         step = Step()
         with step:

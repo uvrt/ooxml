@@ -197,8 +197,8 @@ fn excel_book(protected: bool) -> Vec<u8> {
     put.save().unwrap()
 }
 
-/// The answer to `xlsx_set_cells` of `cells` on `bytes` opened: written first (`Skeleton`),
-/// after a describe (its whole facts kept), or with the sheet's tree built.
+/// The answer to `xlsx_set_cells` of `cells` on `bytes` opened, and to reads after it: written
+/// first (`Skeleton`), after a describe (its whole facts kept), or with the sheet's tree built.
 fn first_answer(bytes: &[u8], cells: &Value, first: &str) -> Value {
     let s = session();
     let d = s.open(Arc::from(bytes), DocKind::Xlsx, "made-up.xlsx").unwrap();
@@ -214,7 +214,18 @@ fn first_answer(bytes: &[u8], cells: &Value, first: &str) -> Value {
         "xlsx_set_cells",
         json!({"doc": d.to_string(), "cells": [{"address": "Data!A2", "number": 3}]}),
     );
-    json!({"answer": answer, "again": again, "saved": s.save(&d).unwrap()})
+    // reads right after the writes, on the version they made: the used range a range read is
+    // clipped to, a whole sheet, describe -- from the facts the first write's pass told and
+    // carried (written first), kept (after describe) or found by a whole pass (tree)
+    let reads: Vec<Value> = [
+        ("xlsx_read", json!({"doc": d.to_string(), "target": "Data!A1:F20"})),
+        ("xlsx_read", json!({"doc": d.to_string(), "target": "Data"})),
+        ("describe", json!({"doc": d.to_string()})),
+    ]
+    .into_iter()
+    .map(|(tool, args)| call(&s, tool, args))
+    .collect();
+    json!({"answer": answer, "again": again, "reads": reads, "saved": s.save(&d).unwrap()})
 }
 
 #[test]

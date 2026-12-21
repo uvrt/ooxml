@@ -29,11 +29,11 @@
 //!
 //! Must not: build the sheet's tree, or keep rows whose bytes a written tree would not give.
 
-use super::arrays::ArrayNotes;
 use super::facts;
+use super::notes::{CellFacts, CellNotes};
 use crate::address::MAX_ROW;
-use crate::items::{is, is_tag};
-use crate::{Area, Cell, SheetsError, SML_NS};
+use crate::items::is;
+use crate::{Cell, SheetsError, SML_NS};
 use ooxml_base::held::SHEET_ROWS;
 use ooxml_base::pystr::py_int;
 use ooxml_opc::{Package, PartVersion, Piece, Pieces};
@@ -81,9 +81,10 @@ pub(crate) struct SheetRows {
     pub(crate) data: usize,
     /// `sheetData`'s children, in order: rows keyed by number, texts by [`TEXT`].
     pub(crate) children: Pieces,
-    /// The blocks its array formulas fill, as a whole pass's facts give them, where the pass
-    /// that found the rows read them ([`super::arrays`]); `None` for rows an edit left.
-    pub(crate) arrays: Option<Arc<[Area]>>,
+    /// What a whole pass's facts give of its cells (array blocks, used range, missing
+    /// strings), where the pass that found the rows read them ([`super::notes`]); `None` for
+    /// rows an edit left.
+    pub(crate) cells: Option<Arc<CellFacts>>,
 }
 
 impl SheetRows {
@@ -155,7 +156,7 @@ impl SheetRows {
             skeleton,
             data,
             children: pieces.clone(),
-            arrays: None,
+            cells: None,
         })
     }
 }
@@ -286,10 +287,8 @@ pub(super) struct Found {
     pieces: Vec<Piece>,
     verbatim: Verbatim,
     refused: Option<TreeReason>,
-    /// The array blocks, noted cell by cell.
-    notes: ArrayNotes,
-    /// Whether the element open at depth 4 is a cell.
-    in_cell: bool,
+    /// What a whole pass's facts give of the cells, noted cell by cell.
+    notes: CellNotes,
 }
 
 impl Found {
@@ -317,8 +316,7 @@ impl Found {
             pieces: Vec::new(),
             verbatim: Verbatim::new(),
             refused: None,
-            notes: ArrayNotes::default(),
-            in_cell: false,
+            notes: CellNotes::default(),
         };
         (found, Box::new(Tee { source, sink }))
     }
@@ -400,7 +398,7 @@ impl Found {
             skeleton,
             data,
             children: Pieces::charged(Vec::new(), self.pieces, Vec::new(), &SHEET_ROWS),
-            arrays: Some(self.notes.blocks().into()),
+            cells: Some(Arc::new(self.notes.facts())),
         })
     }
 
@@ -420,6 +418,10 @@ struct Row {
 
 impl Found {
     fn weigh(&mut self, token: &Token<'_>, at: std::ops::Range<usize>) {
+        // a row's tokens, as `facts` reads them (its own start and end aside)
+        if self.inside && self.depth >= 3 && self.row.is_some() {
+            self.notes.token(token, self.depth - 3);
+        }
         match token {
             Token::Start(tag) => {
                 self.depth += 1;
@@ -446,14 +448,6 @@ impl Found {
                         }
                         _ => self.refuse(TreeReason::Unordered),
                     }
-                } else if self.inside && self.depth == 5 && self.in_cell && is_tag(tag, "f") {
-                    self.notes.formula(tag.attribute(None, "t"), tag.attribute(None, "ref"));
-                }
-                if self.inside && self.depth == 4 {
-                    self.in_cell = is_tag(tag, "c");
-                    if self.in_cell {
-                        self.notes.cell(tag.attribute(None, "r"));
-                    }
                 }
                 if self.inside && self.depth == 4 && tag.is(Some(SML_NS), "c") {
                     if let Some(row) = self.row.as_mut() {
@@ -473,9 +467,6 @@ impl Found {
                 }
             }
             Token::End => {
-                if self.inside && self.depth == 4 && std::mem::take(&mut self.in_cell) {
-                    self.notes.cell_end();
-                }
                 if self.inside && self.depth == 3 {
                     if let Some(row) = self.row.take() {
                         let piece = self.piece(row.start..at.end, row.number, row.columns);

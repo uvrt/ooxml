@@ -11,6 +11,7 @@
 use super::{area_of, holds, note_fact, shared_text, BuiltinFormats, ReadSettings, SheetFacts};
 use crate::book::SheetEntry;
 use crate::store::facts::Fact;
+use crate::store::notes::CellFacts;
 use crate::store::{FormulaKind, Kind};
 use crate::{Area, Cell, SheetsError, Workbook};
 
@@ -35,6 +36,37 @@ pub(crate) fn sheet_facts(
     let mut found = Noted::default();
     crate::store::facts::scan(part, source, workbook.xml_limits(), &mut |fact| {
         found.note(fact, &strings)
+    })?;
+    Ok(found.facts())
+}
+
+/// [`sheet_facts`], told from what a pass over the sheet's rows noted of its cells (`cells`)
+/// and its root without `sheetData`'s rows (`root`): no cell read again. `None` where only a
+/// whole pass can tell ([`CellFacts::sheet_facts`]), or where a typing pass refuses what it
+/// reads before the sheet (its error is that pass's to give).
+pub(crate) fn sheet_facts_of_rows(
+    workbook: &Workbook,
+    settings: &ReadSettings,
+    cells: &CellFacts,
+    root: &ooxml_xml::Element,
+) -> Option<SheetFacts> {
+    let strings = before_the_sheet(workbook, settings).ok()?;
+    cells.sheet_facts(root, strings.len())
+}
+
+/// What [`sheet_facts`] finds of the sheet part `text` alone, read within `limits`, its shared
+/// strings `strings` (the reference of the differential tests: [`crate::store::quick::agree`]).
+///
+/// # Errors
+/// The part's XML error.
+pub(crate) fn part_facts(
+    text: &[u8],
+    limits: &ooxml_xml::Limits,
+    strings: &crate::book::SharedStrings,
+) -> Result<SheetFacts, SheetsError> {
+    let mut found = Noted::default();
+    crate::store::facts::scan("sheet", std::io::Cursor::new(text.to_vec()), limits, &mut |fact| {
+        found.note(fact, strings);
     })?;
     Ok(found.facts())
 }

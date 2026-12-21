@@ -101,6 +101,7 @@ use crate::book::SheetEntry;
 use crate::cells::{ReadSettings, SheetFacts};
 use crate::items::descendants;
 use crate::source::{SourceCache, SourceError};
+use crate::store::notes::CellFacts;
 use crate::store::rows::SheetRows;
 pub use crate::store::rows::TreeReason;
 use crate::SheetsError;
@@ -139,8 +140,9 @@ impl WriteFacts {
     }
 }
 
-/// A sheet held as its rows: its skeleton's root, and its array blocks where known.
-type HeldOutline = (Arc<Element>, Option<Arc<[Area]>>);
+/// A sheet held as its rows: its skeleton's root, its array blocks where known, and what the
+/// pass that found its rows noted of its cells (a pass over the version as it was opened).
+type HeldOutline = (Arc<Element>, Option<Arc<[Area]>>, Option<Arc<CellFacts>>);
 
 const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const REL_OFFICE_DOCUMENT: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument";
@@ -368,11 +370,15 @@ impl WorkbookWriter {
     /// sheet opened for this writer where it has not opened it yet, from the rows `sources`
     /// keeps or by one pass over its rows (kept there for the version's next writer).
     ///
-    /// Where the sheet is held as its rows, the merged areas and the protection are read from
-    /// its skeleton (the part without `sheetData`'s rows) and the array blocks from the pass
-    /// (or as carried): no cell is read for them. Facts `sources` keeps are taken as they are.
+    /// Where the sheet is held as its rows, no cell is read again for them: where the pass
+    /// that found the rows noted the cells, the sheet's whole facts are told from its
+    /// skeleton (the part without `sheetData`'s rows) and those notes, with the shared
+    /// strings' count, and kept in `sources` (for the version's reads, and carried to the
+    /// version the write makes); else the merged areas and the protection are read from the
+    /// skeleton and the array blocks as carried. Facts `sources` keeps are taken as they are.
     /// Only a sheet edited as a tree ([`TreeReason`]), or one this writer opened before, or
-    /// rows an edit left whose array blocks were not carried, read its whole facts.
+    /// rows an edit left whose array blocks were not carried, or a cell naming a shared string
+    /// past the table's end ([`CellFacts::sheet_facts`]), read its whole facts.
     ///
     /// # Errors
     /// The sheet's parts unreadable.
@@ -388,7 +394,15 @@ impl WorkbookWriter {
         if let Some(kept) = sources.facts_kept(sheet) {
             return Ok(WriteFacts::of(&kept));
         }
-        if let Some((root, Some(arrays))) = outline {
+        if let Some((root, arrays, cells)) = outline {
+            let told = cells.and_then(|cells| crate::cells::sheet_facts_of_rows(workbook, settings, &cells, &root));
+            if let Some(facts) = told {
+                return Ok(WriteFacts::of(&sources.keep_facts(sheet, facts)));
+            }
+            let Some(arrays) = arrays else {
+                let facts = sources.facts(workbook, sheet, settings)?;
+                return Ok(WriteFacts::of(&facts));
+            };
             let facts = SheetFacts::outline(&root);
             return Ok(WriteFacts {
                 merges: facts.merges,
@@ -402,8 +416,8 @@ impl WorkbookWriter {
 
     /// The sheet `name` (`sheet` of the version) opened where this writer has not opened it:
     /// from the rows `sources` keeps, else by a pass (its rows then kept there, a part as the
-    /// version was opened); where it is held as its rows, its skeleton's root and its array
-    /// blocks where known (the pass's, or kept).
+    /// version was opened); where it is held as its rows, its skeleton's root, its array
+    /// blocks where known (the pass's, or kept), and the pass's notes of its cells.
     fn open_held(
         &mut self,
         name: &str,
@@ -431,11 +445,15 @@ impl WorkbookWriter {
             }
         };
         let outline = rows.as_ref().ok().map(|rows| {
-            let arrays = rows.arrays.clone().or_else(|| sources.arrays_kept(&part));
+            let arrays = rows
+                .cells
+                .as_ref()
+                .map(|cells| Arc::clone(&cells.arrays))
+                .or_else(|| sources.arrays_kept(&part));
             if let Some(arrays) = &arrays {
                 sources.keep_arrays(&part, Arc::clone(arrays));
             }
-            (Arc::clone(rows.skeleton.root()), arrays)
+            (Arc::clone(rows.skeleton.root()), arrays, rows.cells.clone())
         });
         let opened = self.open_sheet_as(name, part, rows)?;
         self.sheets.insert(name.to_owned(), opened);
