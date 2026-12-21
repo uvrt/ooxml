@@ -163,19 +163,19 @@ const ROWS: u32 = 500;
 const MOST: [(&str, usize, usize); 7] = [
     // measured 2,100 allocations, 531,382 bytes (macOS); 2,099 and 531,158 (Linux)
     ("open", 2_700, 670_000),
-    // measured 11,298 and 1,009,637 (macOS)
+    // measured 11,298 and 1,009,637; 11,294 and 1,009,357
     ("describe", 14_200, 1_270_000),
     // measured 3,767 and 236,524; 3,765 and 236,396
     ("xlsx_read", 4_800, 300_000),
-    // measured 3,928 and 1,108,602 (macOS): no tree, its rows by the plain pass; the
-    // shared-string table indexed whole (it grows with this book's rows)
-    ("xlsx_set_cells (first)", 4_950, 1_390_000),
+    // measured 3,928 and 1,108,602; 5,665 and 1,364,284: no tree, its rows by the plain
+    // pass; the shared-string table indexed whole (it grows with this book's rows)
+    ("xlsx_set_cells (first)", 7_100, 1_710_000),
     // measured 1,049 and 166,836; 1,043 and 166,196
     ("xlsx_set_cells (next)", 1_320, 210_000),
-    // measured 1,807 and 908,947 (macOS)
-    ("xlsx_set_cells (first, opened)", 2_300, 1_140_000),
-    // measured 916 and 155,274 (macOS)
-    ("xlsx_set_cells (next, opened)", 1_150, 195_000),
+    // measured 1,807 and 908,947; 2,290 and 962,743
+    ("xlsx_set_cells (first, opened)", 2_870, 1_210_000),
+    // measured 916 and 155,274; 1,058 and 166,612
+    ("xlsx_set_cells (next, opened)", 1_330, 210_000),
 ];
 
 /// The steps whose allocations must not follow the sheet's size: at four times the rows at

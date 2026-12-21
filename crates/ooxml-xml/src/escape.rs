@@ -40,6 +40,7 @@ fn with(s: &str, table: fn(u8) -> Option<&'static str>) -> String {
     String::from_utf8(out).unwrap_or_default()
 }
 
+#[inline]
 fn sax(b: u8) -> Option<&'static str> {
     match b {
         b'&' => Some("&amp;"),
@@ -56,6 +57,7 @@ fn quoted(b: u8) -> Option<&'static str> {
     }
 }
 
+#[inline]
 fn sax_attribute(b: u8) -> Option<&'static str> {
     match b {
         b'\n' => Some("&#10;"),
@@ -65,6 +67,7 @@ fn sax_attribute(b: u8) -> Option<&'static str> {
     }
 }
 
+#[inline]
 pub(crate) fn lxml_text_table(b: u8) -> Option<&'static str> {
     match b {
         b'\r' => Some("&#13;"),
@@ -72,6 +75,7 @@ pub(crate) fn lxml_text_table(b: u8) -> Option<&'static str> {
     }
 }
 
+#[inline]
 pub(crate) fn lxml_attribute_table(b: u8) -> Option<&'static str> {
     match b {
         b'"' => Some("&quot;"),

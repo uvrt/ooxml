@@ -127,6 +127,27 @@ fn what_is_not_plain_is_declined() {
     assert_eq!(agree(sheet(EXCEL_ROWS).as_bytes(), &tight), Ok(false));
 }
 
+/// The plain pass counts the part's nodes as the scanner does: at every node limit around the
+/// part's count, it declines or finds what the token pass finds (never a part the token pass
+/// refuses as too large).
+#[test]
+fn near_the_node_limit_the_passes_agree_or_decline() {
+    let text = sheet(EXCEL_ROWS);
+    let (mut took, mut declined) = (0, 0);
+    for max_nodes in 1..240 {
+        let limits = Limits {
+            max_nodes,
+            ..Limits::default()
+        };
+        match agree(text.as_bytes(), &limits) {
+            Ok(true) => took += 1,
+            Ok(false) => declined += 1,
+            Err(difference) => panic!("max_nodes {max_nodes}: {difference}"),
+        }
+    }
+    assert!(took > 0 && declined > 0, "{took} {declined}");
+}
+
 #[test]
 fn random_mixes_agree_or_decline() {
     let blocks: Vec<&str> = EXCEL_ROWS

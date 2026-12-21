@@ -15,7 +15,8 @@
 //!   only as the whole content of an element, each start written `>` followed by something
 //!   before its end, each cell's `r` (where it has one) a cell reference [`Cell::parse`] reads,
 //!   and the `r`, `t` and `ref` read here written without a reference;
-//! - depth, nodes and lengths well inside the limits the token pass applies.
+//! - depth and lengths well inside the limits the token pass applies, and its nodes (elements
+//!   and texts, as the scanner counts them) at least [`NODE_MARGIN`] short of its limit.
 //!
 //! **Anything else declines** (`None`): the caller reads the part again with the token pass,
 //! which finds what it finds today, its error or its [`super::rows::TreeReason`] included. It
@@ -38,6 +39,8 @@ use std::io::Read;
 pub(crate) const MOST_TEXT_BETWEEN: usize = 4096;
 /// The most elements open inside a row (more: declined).
 const MOST_DEPTH: usize = 16;
+/// The nodes short of the limit a part must stay (nearer: declined).
+const NODE_MARGIN: usize = 16;
 /// What one read asks of the source.
 const READ: usize = 256 << 10;
 /// The most text before `sheetData` taken (more: declined).
@@ -252,7 +255,7 @@ struct Pass<'l> {
     pieces: Vec<Piece>,
     notes: ArrayNotes,
     last_number: i64,
-    /// The nodes met (each element, attribute and text): at most half the limit.
+    /// The nodes met in `sheetData` (each element and text, as the scanner counts them).
     nodes: usize,
     /// The attributes' prefixes met in the rows, each once.
     prefixes: Vec<String>,
@@ -261,17 +264,18 @@ struct Pass<'l> {
 }
 
 impl Pass<'_> {
-    /// `n` more nodes; `None` past half the limit.
+    /// `n` more nodes; `None` past the limit.
     fn count(&mut self, n: usize) -> Option<()> {
         self.nodes += n;
-        (self.nodes <= self.limits.max_nodes / 2).then_some(())
+        (self.nodes <= self.limits.max_nodes).then_some(())
     }
 
     /// Each attribute's prefix of `tag` noted.
     fn prefixes(&mut self, tag: &PlainTag<'_>) -> Option<()> {
-        let mut attributes = 0;
+        if !tag.has_prefixed() {
+            return self.count(1);
+        }
         for (name, _) in tag.attributes() {
-            attributes += 1;
             if let Some((prefix, _)) = name.split_once(':') {
                 if !self.prefixes.iter().any(|p| p == prefix) {
                     if self.prefixes.len() >= 16 {
@@ -281,25 +285,14 @@ impl Pass<'_> {
                 }
             }
         }
-        self.count(1 + attributes)
+        self.count(1)
     }
 
     /// The row `bytes` (the part's bytes from `offset`), read whole.
     fn row(&mut self, bytes: &[u8], offset: usize) -> Option<()> {
         let text = std::str::from_utf8(bytes).ok()?;
         let limits = self.limits;
-        let first = plain_tag(text, limits)?;
-        let number = plain_value(&first, "r").and_then(py_int)?;
-        if first.name() != "row"
-            || first.kind() == PlainKind::End
-            || number <= self.last_number
-            || number > i64::from(MAX_ROW)
-        {
-            return None;
-        }
-        self.last_number = number;
-        self.prefixes(&first)?;
-        self.notes.row(u32::try_from(number).ok()?);
+        let (first, number) = self.row_start(text)?;
         let mut row = Row::default();
         let mut at = first.len();
         if first.kind() == PlainKind::Start {
@@ -322,6 +315,19 @@ impl Pass<'_> {
                     at += n;
                     continue;
                 }
+                // the end of the element open last, its name as its start tag gave it: no more
+                // to check
+                if let Some(n) = closes_last(text, rest, &open) {
+                    // a start written `>` with nothing before its end is not the writer's
+                    if started {
+                        return None;
+                    }
+                    open.pop();
+                    self.ended(open.len(), &mut row);
+                    (started, texted) = (false, false);
+                    at += n;
+                    continue;
+                }
                 let tag = plain_tag(rest, limits)?;
                 let name = (at + 1, at + 1 + tag.name().len());
                 at += tag.len();
@@ -335,9 +341,7 @@ impl Pass<'_> {
                         if started || opened != Some(tag.name()) {
                             return None;
                         }
-                        if open.len() == 1 && std::mem::take(&mut row.in_cell) {
-                            self.notes.cell_end();
-                        }
+                        self.ended(open.len(), &mut row);
                         (started, texted) = (false, false);
                     }
                     PlainKind::Start | PlainKind::Empty => {
@@ -350,9 +354,7 @@ impl Pass<'_> {
                             open.push(name);
                             (started, texted) = (true, false);
                         } else {
-                            if open.len() == 1 && std::mem::take(&mut row.in_cell) {
-                                self.notes.cell_end();
-                            }
+                            self.ended(open.len(), &mut row);
                             (started, texted) = (false, false);
                         }
                     }
@@ -368,6 +370,32 @@ impl Pass<'_> {
         Some(())
     }
 
+    /// The start tag of the row `text` and its number, where it is a row's numbered past the
+    /// last row's; noted.
+    fn row_start<'t>(&mut self, text: &'t str) -> Option<(PlainTag<'t>, i64)> {
+        let first = plain_tag(text, self.limits)?;
+        let number = plain_value(&first, "r").and_then(py_int)?;
+        if first.name() != "row"
+            || first.kind() == PlainKind::End
+            || number <= self.last_number
+            || number > i64::from(MAX_ROW)
+        {
+            return None;
+        }
+        self.last_number = number;
+        self.prefixes(&first)?;
+        self.notes.row(u32::try_from(number).ok()?);
+        Some((first, number))
+    }
+
+    /// An element of a row ended, `open` elements still open (the row's own at 1): a cell's
+    /// end noted.
+    fn ended(&mut self, open: usize, row: &mut Row) {
+        if open == 1 && std::mem::take(&mut row.in_cell) {
+            self.notes.cell_end();
+        }
+    }
+
     /// A child element `tag` starting inside a row, `depth` elements open (the row's own
     /// child at 1).
     fn child(&mut self, tag: &PlainTag<'_>, depth: usize, row: &mut Row) -> Option<()> {
@@ -376,10 +404,7 @@ impl Pass<'_> {
             if !row.in_cell {
                 return Some(());
             }
-            let reference = plain_value(tag, "r");
-            if tag.attribute("r").is_some() && reference.is_none() {
-                return None;
-            }
+            let reference = written_plainly(tag.attribute("r"))?;
             self.notes.cell(reference);
             row.column = match reference.filter(|r| !r.is_empty()) {
                 None => row.column.saturating_add(1),
@@ -388,12 +413,8 @@ impl Pass<'_> {
             let c = row.column;
             row.columns = Some(row.columns.map_or((c, c), |(lo, hi)| (lo.min(c), hi.max(c))));
         } else if depth == 2 && row.in_cell && tag.name() == "f" {
-            let (kind, reference) = (plain_value(tag, "t"), plain_value(tag, "ref"));
-            if (tag.attribute("t").is_some() && kind.is_none())
-                || (tag.attribute("ref").is_some() && reference.is_none())
-            {
-                return None;
-            }
+            let kind = written_plainly(tag.attribute("t"))?;
+            let reference = written_plainly(tag.attribute("ref"))?;
             self.notes.formula(kind, reference);
         }
         Some(())
@@ -406,7 +427,13 @@ impl Pass<'_> {
             return None;
         }
         head.extend_from_slice(tail);
-        let skeleton = parse(&head, self.limits).ok()?;
+        // the part's nodes within the limit, with a margin: the skeleton's own counted by its
+        // parse within what the rows left
+        let left = Limits {
+            max_nodes: self.limits.max_nodes.checked_sub(self.nodes + NODE_MARGIN)?,
+            ..*self.limits
+        };
+        let skeleton = parse(&head, &left).ok()?;
         let data = data_place(&skeleton)?;
         let root = skeleton.root();
         let before = root
@@ -441,10 +468,28 @@ struct Row {
     in_cell: bool,
 }
 
+/// The length of the end tag `rest` starts with, where it ends the element open last (`open`'s
+/// last, by its name's place in `text`): `</name>`, the name as its start tag wrote it.
+fn closes_last(text: &str, rest: &str, open: &[(usize, usize)]) -> Option<usize> {
+    let &(from, to) = open.last()?;
+    let opened = text.get(from..to)?;
+    let after = rest.strip_prefix("</")?.strip_prefix(opened)?;
+    after.starts_with('>').then_some(opened.len() + 3)
+}
+
 /// The value of `tag`'s attribute `name` where it is written without a reference (as the
 /// scanner reads it then).
 fn plain_value<'a>(tag: &PlainTag<'a>, name: &str) -> Option<&'a str> {
     tag.attribute(name).filter(|v| !v.contains('&'))
+}
+
+/// An attribute's value `given` (as written), where it has none or one written without a
+/// reference: `Some(None)` and `Some(Some(value))`; `None` for one with a reference (declined).
+fn written_plainly(given: Option<&str>) -> Option<Option<&str>> {
+    match given {
+        Some(value) if value.contains('&') => None,
+        given => Some(given),
+    }
 }
 
 /// What the plain pass and the token pass find of the sheet part `text` within `limits`:

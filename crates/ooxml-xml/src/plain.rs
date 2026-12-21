@@ -83,11 +83,19 @@ impl<'a> PlainTag<'a> {
     pub fn attributes(&self) -> impl Iterator<Item = (&'a str, &'a str)> + 'a {
         let mut rest = self.attributes;
         std::iter::from_fn(move || {
-            let (name, after) = rest.strip_prefix(' ')?.split_once("=\"")?;
-            let (value, after) = after.split_once('"')?;
+            // plain: ` name="value"`, so the name ends at the first `=` and the value at the
+            // next `"`
+            let (name, after) = rest.strip_prefix(' ')?.split_once('=')?;
+            let (value, after) = after.strip_prefix('"')?.split_once('"')?;
             rest = after;
             Some((name, value))
         })
+    }
+
+    /// Whether an attribute has a prefixed name.
+    #[must_use]
+    pub fn has_prefixed(&self) -> bool {
+        self.attributes.contains(':') && self.attributes().any(|(name, _)| name.contains(':'))
     }
 
     /// The value, as written (escaped), of its attribute named `name` (a qualified name).
@@ -133,9 +141,10 @@ pub fn plain_tag<'a>(text: &'a str, limits: &Limits) -> Option<PlainTag<'a>> {
 fn plain_attributes(attributes: &str, limits: &Limits) -> bool {
     let mut rest = attributes;
     let mut count = 0;
+    // the local names read so far
+    let mut locals: [&str; MOST_ATTRIBUTES] = [""; MOST_ATTRIBUTES];
     while !rest.is_empty() {
-        count += 1;
-        if count > MOST_ATTRIBUTES || count > limits.max_attributes {
+        if count >= MOST_ATTRIBUTES || count >= limits.max_attributes {
             return false;
         }
         let Some(after) = rest.strip_prefix(' ') else {
@@ -160,21 +169,14 @@ fn plain_attributes(attributes: &str, limits: &Limits) -> bool {
             return false;
         }
         // two attributes with one local name: the scanner may refuse them (by namespace)
-        let local = |n: &'_ str| -> usize { n.find(':').map_or(0, |c| c + 1) };
-        let mine = name.get(local(name)..).unwrap_or(name);
-        let written = attributes.len() - rest.len();
-        let before = PlainTag {
-            name: "",
-            attributes: attributes.get(..written).unwrap_or_default(),
-            kind: PlainKind::Start,
-            len: 0,
-        };
-        if before
-            .attributes()
-            .any(|(other, _)| other.get(local(other)..).unwrap_or(other) == mine)
-        {
+        let mine = name.split_once(':').map_or(name, |(_, local)| local);
+        if locals.get(..count).unwrap_or_default().contains(&mine) {
             return false;
         }
+        if let Some(slot) = locals.get_mut(count) {
+            *slot = mine;
+        }
+        count += 1;
         rest = after;
     }
     true
@@ -193,7 +195,8 @@ pub fn plain_text(text: &str, limits: &Limits) -> bool {
 
 /// Whether `run` holds only characters XML allows, each one `table` escapes escaped as it
 /// escapes it, and no other reference.
-fn plain_run(run: &str, table: fn(u8) -> Option<&'static str>) -> bool {
+#[inline]
+fn plain_run(run: &str, table: impl Fn(u8) -> Option<&'static str>) -> bool {
     if first_invalid_char(run).is_some() {
         return false;
     }
