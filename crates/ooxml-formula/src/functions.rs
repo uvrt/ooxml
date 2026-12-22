@@ -68,7 +68,51 @@ const fn row(name: &'static str, least: u8, most: u8, kind: Kind) -> Function {
 }
 
 /// The functions, by name.
-static TABLE: [Function; 0] = [];
+static TABLE: [Function; 12] = [
+    row(
+        "AND",
+        1,
+        255,
+        Kind::Over(|each| logicals(each, true, |all, one| all && one)),
+    ),
+    row("AVERAGE", 1, 255, Kind::Over(average)),
+    row("COUNT", 1, 255, Kind::Over(count)),
+    row("COUNTA", 1, 255, Kind::Over(count_filled)),
+    row(
+        "IF",
+        2,
+        3,
+        Kind::Choose(Chooser {
+            values: 1,
+            next: choose_if,
+        }),
+    ),
+    row(
+        "IFERROR",
+        2,
+        2,
+        Kind::Choose(Chooser {
+            values: 2,
+            next: choose_iferror,
+        }),
+    ),
+    row("MAX", 1, 255, Kind::Over(|each| extreme(each, Ordering::Greater))),
+    row("MIN", 1, 255, Kind::Over(|each| extreme(each, Ordering::Less))),
+    row("NOT", 1, 1, Kind::Of(|v| Ok(Value::Bool(!truth(value(v, 0))?)))),
+    row(
+        "OR",
+        1,
+        255,
+        Kind::Over(|each| logicals(each, false, |any, one| any || one)),
+    ),
+    row(
+        "ROUND",
+        2,
+        2,
+        Kind::Of(|v| Ok(Value::Number(kept(round(number(value(v, 0))?, number(value(v, 1))?))?))),
+    ),
+    row("SUM", 1, 255, Kind::Over(|each| Ok(Value::Number(sum(each)?.0)))),
+];
 
 /// The function `name` names, case aside.
 pub(crate) fn find(name: &str) -> Option<&'static Function> {
