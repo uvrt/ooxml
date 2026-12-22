@@ -154,12 +154,11 @@ pub fn problems_in(doc: &WordDoc, problems: &[Problem], part: &str, roots: &[Arc
     let facts = &doc.shared().facts;
     for root in roots {
         let found = facts.element(root);
-        let local = found
-            .order
-            .iter()
-            .chain(&found.revision)
-            .chain(&found.cells)
-            .chain(&found.grids);
+        let marks = found.marks();
+        let local = (marks.order.iter())
+            .chain(&marks.revision)
+            .chain(&marks.cells)
+            .chain(&marks.grids);
         held.local
             .extend(local.map(|(code, detail)| ((*code).to_owned(), detail.clone())));
         walk(root, &mut held);

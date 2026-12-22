@@ -506,6 +506,7 @@ impl Editor {
                 blocks: Vec::new(),
             });
         }
+        let _ = self.baseline();
         let arrival = RefCell::new(planned);
         let theirs = std::cell::OnceCell::new();
         let received = self.store().receive_against(

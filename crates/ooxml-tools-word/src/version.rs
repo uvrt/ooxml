@@ -13,7 +13,7 @@ use crate::check::LastCheck;
 use crate::pages::WordLayout;
 use crate::placements::Placer;
 use ooxml_tools::{Limits, ToolError};
-use ooxml_word_edit::validate::Problem;
+use ooxml_word_edit::validate::OpenedProblems;
 use ooxml_word_edit::WordDoc;
 use ooxml_word_model::docx::Docx;
 use ooxml_word_model::WordPackage;
@@ -167,8 +167,8 @@ pub struct Owned<'a> {
     /// out of the file is read against, and what changed since (`save_document`'s `app.xml`
     /// refreshed only when the main part did).
     pub opened: &'a WordDoc,
-    /// The problems the document had when the session opened it.
-    pub baseline: &'a [Problem],
+    /// The problems the document had when the session opened it, found when first asked for.
+    pub baseline: &'a dyn OpenedProblems,
     /// What the document's last check with `reflow` saw.
     pub last_check: &'a LastCheck,
     /// The host's layout of the document's versions (`None`: the call was handed none).

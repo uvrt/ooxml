@@ -82,7 +82,7 @@ pub(crate) fn checked_head(
         .with_owned(Some(Owned {
             doc: &doc,
             opened: &doc,
-            baseline: editor.baseline(),
+            baseline: editor,
             last_check: last,
             layout: layout.map(|l| l as &dyn ooxml_tools_word::WordLayout),
             layout_limit: limit,

@@ -25,6 +25,7 @@ mod notes_copied;
 mod notes_placed;
 mod object_bench;
 mod object_writers;
+mod opened_problems;
 mod review_controls;
 mod review_reads;
 mod review_writers;

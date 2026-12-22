@@ -6,6 +6,7 @@
 //! Must not: hold an order or a namespace of its own, or know what a sequence means.
 
 use crate::Element;
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 /// A parent's steps, in order; the names of one step share it.
@@ -61,19 +62,21 @@ impl Orders {
         }
     }
 
-    /// An element's rank in `ranks`: by its name as written when its prefix is the listed
-    /// one (no string made), else by the listed name.
+    /// [`Orders::prefixed`]: the name as written when its prefix is the listed one (no
+    /// string made), else the listed name.
+    fn listed<'e>(&self, element: &'e Element) -> Cow<'e, str> {
+        let name = element.name();
+        let prefix = name.namespace().and_then(|ns| self.prefixes.get(ns));
+        if prefix.is_some() && prefix.map(String::as_str) == name.prefix() {
+            return Cow::Borrowed(name.qualified());
+        }
+        Cow::Owned(self.prefixed(element))
+    }
+
+    /// An element's rank in `ranks`.
     #[must_use]
     pub fn rank(&self, ranks: &HashMap<String, usize>, element: &Element) -> Option<usize> {
-        let name = element.name();
-        let listed = name
-            .namespace()
-            .and_then(|ns| self.prefixes.get(ns))
-            .map(String::as_str);
-        if listed.is_some() && listed == name.prefix() {
-            return ranks.get(name.qualified()).copied();
-        }
-        ranks.get(self.prefixed(element).as_str()).copied()
+        ranks.get(&*self.listed(element)).copied()
     }
 
     /// The ranks of `parent`'s children, when the tables have a sequence for it.
@@ -82,12 +85,18 @@ impl Orders {
         self.ranks.get(parent)
     }
 
+    /// [`Orders::ranks`] of the parent `element`.
+    #[must_use]
+    pub fn ranks_of(&self, element: &Element) -> Option<&HashMap<String, usize>> {
+        self.ranks.get(&*self.listed(element))
+    }
+
     /// The first child of `element` out of its sequence, by its prefixed name (a name the
     /// sequence does not list ranks after every listed one), where the tables have a
     /// sequence for `element`; `None` where its children are in order.
     #[must_use]
     pub fn out_of_order(&self, element: &Element) -> Option<String> {
-        let ranks = self.ranks(&self.prefixed(element)).filter(|r| !r.is_empty())?;
+        let ranks = self.ranks_of(element).filter(|r| !r.is_empty())?;
         let mut last = 0;
         for child in element.child_elements() {
             let rank = self.rank(ranks, child).unwrap_or(usize::MAX);
