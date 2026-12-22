@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 ooxml-base.workspace = true
+foldhash.workspace = true
 libm.workspace = true
 
 [lints]

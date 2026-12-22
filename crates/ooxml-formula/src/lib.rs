@@ -1,7 +1,8 @@
 //! Excel's formulas (docs/architecture/README.md, section 3 `ooxml-formula`; layer 2).
 //!
 //! Owns: a formula's text as tokens ([`tokens`]), compared and moved ([`normalise`],
-//! [`shift`]); and Excel's values and arithmetic.
+//! [`shift`]); a formula parsed once per different relative formula ([`Formulas`]); and
+//! Excel's values and arithmetic.
 //!
 //! **The central rule.** A result is a value (Excel's errors included) or
 //! [`Value::NotCalculated`] with the reason and the first cell it arose in. Only behaviour
@@ -13,13 +14,16 @@
 //! function whose last bit differs by platform (`clippy.toml` lists them).
 #![forbid(unsafe_code)]
 
+mod functions;
 pub mod grid;
 mod lexer;
 mod number;
+mod parse;
 mod same;
 mod text;
 mod value;
 
 pub use lexer::{tokens, Token, TokenKind, Unclosed};
+pub use parse::{Formula, Formulas, MAX_DEPTH, MAX_LENGTH};
 pub use same::{normalise, shift, ShiftError};
 pub use value::{Area, Cell, ExcelError, NotCalculated, Reason, Value};
