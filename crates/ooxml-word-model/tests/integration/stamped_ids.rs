@@ -177,18 +177,11 @@ fn a_part_stamped_still_tells_the_ids_they_hold() {
         let expected = used_long_hex(&[&**tree.root()]);
         // read from what the open noted, an edited version's too
         for version in [&package, &package.succeeded(package.package().clone())] {
-            let mut found = std::collections::HashSet::new();
-            version.saved_ids(&part, &mut found).unwrap();
-            assert_eq!(found, expected, "{part}");
-            assert!(version.saves_id(&part, 0x1A), "{part}");
+            assert_eq!(*version.saved_ids(&part).unwrap(), expected, "{part}");
         }
         // a version with the part written holds those given too
         let written = package.succeeded(package.written());
-        let mut found = std::collections::HashSet::new();
-        written.saved_ids(&part, &mut found).unwrap();
-        assert!(found.len() > expected.len(), "{part}");
+        assert!(written.saved_ids(&part).unwrap().len() > expected.len(), "{part}");
     }
-    let mut none = std::collections::HashSet::new();
-    package.saved_ids("word/none.xml", &mut none).unwrap();
-    assert!(none.is_empty() && !package.saves_id("word/none.xml", 1));
+    assert!(package.saved_ids("word/none.xml").unwrap().is_empty());
 }

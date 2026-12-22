@@ -146,7 +146,7 @@ pub(crate) fn id_state_of(word: &WordDoc, host: &IdStateOf) -> Result<String, Se
     let package = word.package();
     let mut held = HeldIds::default();
     for part in parts(package)? {
-        package.saved_ids(&part, &mut held.used)?;
+        held.used.extend(package.saved_ids(&part)?.iter());
         // (stamping gives no drawing a number: those read are those saved)
         if let Some(tree) = package.tree(&part)? {
             held.drawings.extend(drawing_numbers(&[&**tree.root()]));

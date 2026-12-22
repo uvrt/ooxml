@@ -294,18 +294,12 @@ pub enum HeldId {
 #[must_use]
 pub fn held_id(e: &Element) -> Option<HeldId> {
     if e.name().is(Some(WP), "docPr") {
-        drawing_number(e).map(HeldId::Drawing)
+        e.attribute(None, "id").and_then(digits).map(HeldId::Drawing)
     } else if e.name().is(Some(W), "p") || e.name().is(Some(W), "tr") {
         e.attribute(Some(W14), "paraId").and_then(hex_value).map(HeldId::Block)
     } else {
         None
     }
-}
-
-/// The drawing number `e` itself holds, if it is a drawing's properties with one.
-fn drawing_number(e: &Element) -> Option<u64> {
-    let properties = e.name().is(Some(WP), "docPr").then_some(e)?;
-    properties.attribute(None, "id").and_then(digits)
 }
 
 /// Every paragraph's and row's paraId (as a value) and every drawing number in `roots`.
@@ -333,7 +327,9 @@ pub fn drawing_numbers(roots: &[&Element]) -> HashSet<u64> {
     let mut drawings = HashSet::new();
     for root in roots {
         visit(root, &mut |e| {
-            drawings.extend(drawing_number(e));
+            if let Some(HeldId::Drawing(number)) = held_id(e) {
+                drawings.insert(number);
+            }
         });
     }
     drawings

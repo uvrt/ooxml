@@ -213,7 +213,7 @@ impl WordDoc {
                 ..HeldIds::default()
             };
             for part in &docx.parts {
-                package.saved_ids(&part.part, &mut held.used)?;
+                held.used.extend(package.saved_ids(&part.part)?.iter());
             }
             load_state(state, held)?
         };
@@ -534,7 +534,7 @@ impl WordDoc {
             return true;
         };
         // a value the open gave is never one the saved part holds (draws skip those)
-        base.saves_id(part, now)
+        base.saved_ids(part).is_ok_and(|saved| saved.contains(&now))
     }
 
     /// The package with `part` as another editor's version `from` has it

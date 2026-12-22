@@ -22,6 +22,7 @@ use crate::ids::{hex_value, used_long_hex, valid_long_hex, IdPool, PartIds, W14}
 use crate::parts::{main_part, story_parts};
 use ooxml_opc::{Package, PartVersion};
 use ooxml_xml::Element;
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -157,35 +158,23 @@ impl WordPackage {
     }
 
     /// The ids `part` holds as it is saved ([`used_long_hex`]; an id given at open and not
-    /// written yet is none of them), into `ids`. A part unwritten since the open tells them
-    /// without being parsed again.
+    /// written yet is none of them). A part unwritten since the open tells them without
+    /// being parsed again.
     ///
     /// # Errors
     /// As [`Package::saved_tree`], of a part this version does not know them of.
-    pub fn saved_ids(&self, part: &str, ids: &mut HashSet<u32>) -> Result<(), ooxml_opc::OpcError> {
-        if let Some(known) = self.known_ids(part) {
-            ids.extend(known);
-        } else if let Some(tree) = self.package.saved_tree(part)? {
-            ids.extend(used_long_hex(&[&**tree.root()]));
+    pub fn saved_ids(&self, part: &str) -> Result<Cow<'_, HashSet<u32>>, ooxml_opc::OpcError> {
+        let known = self.saved.get(&ooxml_opc::name::normalize(part));
+        let now = self.package.part(part).map(PartVersion::saved);
+        if let (Some(known), Some(now)) = (known, now) {
+            if known.content.same(now) {
+                return Ok(Cow::Borrowed(&known.ids));
+            }
         }
-        Ok(())
-    }
-
-    /// Whether `part` holds the id `value` as it is saved ([`WordPackage::saved_ids`]).
-    #[must_use]
-    pub fn saves_id(&self, part: &str, value: u32) -> bool {
-        match self.known_ids(part) {
-            Some(known) => known.contains(&value),
-            None => (self.package.saved_tree(part).ok().flatten())
-                .is_some_and(|tree| used_long_hex(&[&**tree.root()]).contains(&value)),
-        }
-    }
-
-    /// What the open noted of `part`, where it is saved as it was then.
-    fn known_ids(&self, part: &str) -> Option<&HashSet<u32>> {
-        let known = self.saved.get(&ooxml_opc::name::normalize(part))?;
-        let now = self.package.part(part)?;
-        known.content.same(now.saved()).then_some(&known.ids)
+        let tree = self.package.saved_tree(part)?;
+        Ok(Cow::Owned(
+            tree.map_or_else(HashSet::new, |tree| used_long_hex(&[&**tree.root()])),
+        ))
     }
 
     /// The package as its bytes are, each block read with the id they give it (none, by
