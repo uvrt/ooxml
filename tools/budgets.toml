@@ -35,7 +35,7 @@ target = "<= 3 B live (a counter)"
 case = "report_open"
 metric = "closed_retained_mb"
 kind = "memory"
-floor = 123.0
+floor = 113.0
 unit = "MB of RSS after close"
 measured = 90.191
 source = "run 50947672614 (PR 938, d8df4c779)"
