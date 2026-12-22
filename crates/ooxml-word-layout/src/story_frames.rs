@@ -1,7 +1,7 @@
 //! Owns: the frames (`w:framePr`) of a header or footer (`story-frames-word.json`,
 //! measured): which paragraphs stand in one, read from their resolved properties
 //! ([`FrameProps::of`]: a paragraph's own reset cancels its style's frame), the paragraphs
-//! one frame holds ([`split`]), its size ([`StoryFrame`]), where it goes on a page
+//! one frame holds ([`split`]), its size ([`FrameSize`]), where it goes on a page
 //! ([`FramePage::place`]), what the story's own text keeps off it in mode 15
 //! ([`FrameBox::wrap`]) and whether it would move the body's text ([`FrameBox::moves_body`]).
 //!
@@ -10,7 +10,7 @@
 //! the page are just outside the text area. A vertical alignment against the text is no
 //! alignment at all: its code is taken as a distance (-4 twips for the top).
 //!
-//! Must not: stack a story's own text (`crate::stories` does), or draw.
+//! Must not: stack a story's own text (`crate::story_layout` does), or draw.
 
 use crate::borders::{border_of, drawn};
 use crate::flow::is_drop_cap;

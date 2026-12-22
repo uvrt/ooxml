@@ -15,7 +15,6 @@
 //!
 //! Must not: draw, or say what a story it cannot lay out means for the document.
 
-use crate::faces::Faces;
 use crate::flow::{body_paragraphs, Flow, FlowItem, FlowState, ParaItem, TableItem};
 use crate::geometry::footnotes::column_props;
 use crate::geometry::walk::{walk, walk_around, Obstacles, WalkFrom, Walked};
@@ -26,9 +25,9 @@ use crate::rebreak::{Beside, Breaker, Lines, Rebroken};
 use crate::sections::{edges, SectionGeometry};
 use crate::stories::{flow_of, stacked_height, story_labels, StoryContext};
 use crate::story_frames::{frames_of, side_borders, split, FrameBox, FramePage, FrameProps, FrameSize};
-use crate::wrap::{free_spans, units, Column, Wrap};
+use crate::wrap::{free_spans, Column, Wrap};
 use ooxml_base::Q;
-use ooxml_text::{CharFormat, Units};
+use ooxml_text::pieces::advance_units;
 use ooxml_word_model::model::{Block, Paragraph, SectionProps};
 use ooxml_word_model::value::{Props, Value};
 use ooxml_word_model::Model;
@@ -580,14 +579,6 @@ fn framed(
     (text, size)
 }
 
-/// The advance of `ch` in `format`, layout units; `None` where its face is not known.
-fn character_width(faces: &dyn Faces, format: &CharFormat, ch: char) -> Option<Units> {
-    let found = faces.advance(format.face.as_ref()?, ch)?;
-    let points = Q::new(i128::from(format.half_points), 2);
-    let em = Q::new(i128::from(found.advance), i128::from(found.units_per_em));
-    Some(units(Px::points(points * em).value() / Px::layout_unit()))
-}
-
 /// What a paragraph of one line takes across, its indents in, in whole twips; `None` for
 /// one of several lines. An empty one takes its paragraph mark's room.
 fn natural_width(cx: &StoryContext<'_>, model: &mut Model, blocks: &[Block], item: &ParaItem) -> Option<i64> {
@@ -600,7 +591,8 @@ fn natural_width(cx: &StoryContext<'_>, model: &mut Model, blocks: &[Block], ite
     if measured.measured.pieces.is_empty() {
         let mark =
             char_format(RunFormatter::new(cx.document, &model.resolve_mark(cx.document, paragraph)).format('\u{b6}'));
-        end += character_width(cx.faces, &mark, '\u{b6}')?;
+        let found = cx.faces.advance(mark.face.as_ref()?, '\u{b6}')?;
+        end += advance_units(found.advance, found.units_per_em, mark.half_points).ok()?;
     }
     let props: Arc<Props> = model.resolve_paragraph_props(cx.document, paragraph);
     let indent = props.get("ind.right").and_then(Value::int).unwrap_or(0);
