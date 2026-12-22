@@ -1,0 +1,343 @@
+{
+ "_about": "Where Word puts the frames (w:framePr) of headers and footers and the text around them: per document its compatibility mode and, page by page, the case and, from Word's PDF, each line's [baseline in px of 300 dpi from the page's top, first character's x, last character's x (pt), characters without spaces]. Regenerate with crates/ooxml-oracle/word/probes/story_frames_probe.py.",
+ "documents": {
+  "beside-14": {
+   "mode": 14,
+   "pages": {
+    "at_least": [
+     [340, 72.0, 122.36, "Caseat_least"],
+     [3296, 72.0, 514.58, "G1wordsofalongerfooterparagraphthatrunsovermF1orethanonelineofthetextcolumnwordsofalonger"],
+     [3347, 72.0, 352.84, "footerparagraphthatrunsovermorethanonelineofthetextcolumn"]
+    ],
+    "boxed": [
+     [190, 72.0, 514.58, "G1wordsofalongerfooterparagraphthatrunsovermorethanonelineofthetextcolumnwordsofalonger"],
+     [211, 72.0, 88.71, "F1ab"],
+     [241, 72.0, 352.84, "footerparagraphthatrunsovermorethanonelineofthetextcolumn"],
+     [340, 72.0, 113.11, "Caseboxed"]
+    ],
+    "boxed_one_side": [[190, 72.0, 98.29, "FG11atbext"], [340, 72.0, 155.28, "Caseboxed_one_side"]],
+    "boxed_wide": [[190, 72.0, 98.29, "G1text"], [211, 72.0, 76.59, "F1"], [262, 72.0, 76.59, "F2"], [340, 72.0, 138.03, "Caseboxed_wide"]],
+    "center_long": [
+     [340, 72.0, 137.35, "Casecenter_long"],
+     [3296, 72.0, 514.58, "G1wordsofalongerfooterparagraphthatrunsovermF1orethanonelineofthetextcolumnwordsofalonger"],
+     [3347, 72.0, 352.84, "footerparagraphthatrunsovermorethanonelineofthetextcolumn"]
+    ],
+    "empty_frame": [
+     [190, 72.0, 514.58, "G1wordsofalongerfooterparagraphthatrunsovermorethanonelineofthetextcolumnwordsofalonger"],
+     [241, 72.0, 352.84, "footerparagraphthatrunsovermorethanonelineofthetextcolumn"],
+     [340, 72.0, 143.65, "Caseempty_frame"]
+    ],
+    "exact": [
+     [340, 72.0, 111.6, "Caseexact"],
+     [3296, 72.0, 514.58, "G1wordsofalongerfooterparagraphthatrunsovermF1orethanonelineofthetextcolumnwordsofalonger"],
+     [3347, 72.0, 352.84, "footerparagraphthatrunsovermorethanonelineofthetextcolumn"]
+    ],
+    "full": [[340, 72.0, 103.87, "Casefull"], [3347, 72.0, 98.29, "FG11text"], [3398, 72.0, 76.59, "F2"]],
+    "hspace": [
+     [340, 72.0, 116.7, "Casehspace"],
+     [3296, 72.0, 514.58, "FG11fwraomrdesofalongerfooterparagraphthatrunsovermorethanonelineofthetextcolumnwordsofalonger"],
+     [3347, 72.0, 352.84, "footerparagraphthatrunsovermorethanonelineofthetextcolumn"]
+    ],
+    "left_indent": [[190, 72.0, 105.64, "F1G1a"], [241, 72.0, 78.31, "G2"], [340, 72.0, 134.96, "Caseleft_indent"]],
+    "left_jc": [[190, 72.0, 302.07, "F1G1a"], [340, 72.0, 114.32, "Caseleft_jc"]],
+    "left_text": [[340, 72.0, 124.59, "Caseleft_text"], [3347, 72.0, 98.29, "FG11text"]],
+    "line_spacing": [
+     [190, 72.0, 514.58, "FG11awbordsofalongerfooterparagraphthatrunsovermorethanonelineofthetextcolumnwordsofalonger"],
+     [241, 72.0, 352.84, "footerparagraphthatrunsovermorethanonelineofthetextcolumn"],
+     [340, 72.0, 138.81, "Caseline_spacing"]
+    ],
+    "lower": [[252, 72.0, 76.59, "F1"], [303, 72.0, 76.59, "F2"], [344, 72.0, 98.29, "G1text"], [395, 72.0, 78.31, "G2"], [446, 72.0, 112.97, "Caselower"]],
+    "not_beside": [
+     [340, 72.0, 133.81, "Casenot_beside"],
+     [3296, 72.0, 518.2, "G1wordsofalongerfooterparagraphthatrunsovermorethanonelineofthetextcolumnwordsofaF1lofnrgaemre"],
+     [3347, 72.0, 352.84, "footerparagraphthatrunsovermorethanonelineofthetextcolumn"]
+    ],
+    "over_body": [[190, 72.0, 98.29, "G1text"], [340, 72.0, 132.28, "Caseover_body"], [873, 150.0, 154.59, "F1"]],
+    "page_anchored": [
+     [340, 72.0, 151.24, "Casepage_anchored"],
+     [3296, 72.0, 514.58, "G1wordsofalongerfooterparagraphthatrunsovermorethanonelineofthetextcolumnwordsofalonger"],
+     [3331, 486.96, 518.2, "F1frame"],
+     [3347, 72.0, 352.84, "footerparagraphthatrunsovermorethanonelineofthetextcolumn"]
+    ],
+    "page_anchored_full": [[340, 72.0, 172.07, "Casepage_anchored_full"], [3331, 72.0, 76.59, "F1"], [3347, 72.0, 98.29, "G1text"], [3382, 72.0, 76.59, "F2"]],
+    "right_long": [
+     [340, 72.0, 130.16, "Caseright_long"],
+     [3296, 72.0, 518.2, "G1wordsofalongerfooterparagraphthatrunsovermorethanonelineofthetextcolumnwordsofaF1lofnrgaemre"],
+     [3347, 72.0, 352.84, "footerparagraphthatrunsovermorethanonelineofthetextcolumn"]
+    ],
+    "side_margin": [[190, 72.0, 98.29, "G1text"], [340, 72.0, 137.95, "Caseside_margin"], [873, 14.88, 19.47, "F1"]],
+    "table_narrow": [[190, 513.6, 518.19, "F1"], [192, 72.0, 128.23, "G1G2"], [245, 72.0, 78.31, "G9"], [340, 72.0, 141.2, "Casetable_narrow"]],
+    "table_wide": [[190, 292.8, 297.39, "F1"], [192, 72.0, 303.43, "G1G2"], [245, 72.0, 78.31, "G9"], [340, 72.0, 133.61, "Casetable_wide"]],
+    "through": [
+     [340, 72.0, 120.59, "Casethrough"],
+     [3296, 72.0, 518.2, "G1wordsofalongerfooterparagraphthatrunsovermorethanonelineofthetextcolumnwordsofaF1lofnrgaemre"],
+     [3347, 72.0, 352.84, "footerparagraphthatrunsovermorethanonelineofthetextcolumn"]
+    ],
+    "vspace": [
+     [340, 72.0, 115.97, "Casevspace"],
+     [3296, 72.0, 518.2, "G1wordsofalongerfooterparagraphthatrunsovermorethanonelineofthetextcolumnwordsofaF1lofnrgaemre"],
+     [3347, 72.0, 352.84, "footerparagraphthatrunsovermorethanonelineofthetextcolumn"]
+    ],
+    "wrap_none": [
+     [340, 72.0, 134.7, "Casewrap_none"],
+     [3296, 72.0, 518.2, "G1wordsofalongerfooterparagraphthatrunsovermorethanonelineofthetextcolumnwordsofaF1lofnrgaemre"],
+     [3347, 72.0, 352.84, "footerparagraphthatrunsovermorethanonelineofthetextcolumn"]
+    ]
+   }
+  },
+  "beside-15": {
+   "mode": 15,
+   "pages": {
+    "at_least": [
+     [340, 72.0, 122.36, "Caseat_least"],
+     [3296, 72.0, 497.46, "G1wordsofalongerfooterparagraphthatrunsoverF1morethanonelineofthetextcolumnwordsofa"],
+     [3347, 72.0, 389.32, "longerfooterparagraphthatrunsovermorethanonelineofthetextcolumn"]
+    ],
+    "boxed": [
+     [190, 100.49, 513.52, "G1wordsofalongerfooterparagraphthatrunsovermorethanonelineofthetextcolumnwordsofa"],
+     [211, 72.0, 88.71, "F1ab"],
+     [241, 100.49, 409.58, "longerfooterparagraphthatrunsovermorethanonelineofthetextcolumn"],
+     [340, 72.0, 113.11, "Caseboxed"]
+    ],
+    "boxed_one_side": [[190, 72.0, 126.79, "F1abG1text"], [340, 72.0, 155.28, "Caseboxed_one_side"]],
+    "boxed_wide": [[211, 72.0, 76.59, "F1"], [262, 72.0, 76.59, "F2"], [333, 72.0, 98.29, "G1text"], [384, 72.0, 138.03, "Caseboxed_wide"]],
+    "center_long": [
+     [340, 72.0, 137.35, "Casecenter_long"],
+     [3296, 72.0, 497.46, "G1wordsofalongerfooterparagraphthatrunsoverF1morethanonelineofthetextcolumnwordsofa"],
+     [3347, 72.0, 389.32, "longerfooterparagraphthatrunsovermorethanonelineofthetextcolumn"]
+    ],
+    "empty_frame": [
+     [190, 72.0, 495.55, "G1wordsofalongerfooterparagraphthatrunsovermorethanonelineofthetextcolumnwordsofa"],
+     [241, 72.0, 387.42, "longerfooterparagraphthatrunsovermorethanonelineofthetextcolumn"],
+     [340, 72.0, 143.65, "Caseempty_frame"]
+    ],
+    "exact": [
+     [340, 72.0, 111.6, "Caseexact"],
+     [3296, 72.0, 497.46, "G1wordsofalongerfooterparagraphthatrunsoverF1morethanonelineofthetextcolumnwordsofa"],
+     [3347, 72.0, 389.32, "longerfooterparagraphthatrunsovermorethanonelineofthetextcolumn"]
+    ],
+    "full": [[340, 72.0, 103.87, "Casefull"], [3245, 72.0, 76.59, "F1"], [3296, 72.0, 76.59, "F2"], [3347, 72.0, 98.29, "G1text"]],
+    "hspace": [
+     [340, 72.0, 116.7, "Casehspace"],
+     [3296, 72.0, 513.52, "F1frameG1wordsofalongerfooterparagraphthatrunsovermorethanonelineofthetextcolumnwords"],
+     [3347, 117.24, 444.03, "ofalongerfooterparagraphthatrunsovermorethanonelineofthetextcolumn"]
+    ],
+    "left_indent": [[190, 72.0, 105.64, "F1G1a"], [241, 81.69, 88.0, "G2"], [340, 72.0, 134.96, "Caseleft_indent"]],
+    "left_jc": [[190, 72.0, 306.92, "F1G1a"], [340, 72.0, 114.32, "Caseleft_jc"]],
+    "left_text": [[340, 72.0, 124.59, "Caseleft_text"], [3347, 72.0, 107.98, "F1G1text"]],
+    "line_spacing": [
+     [190, 72.0, 507.02, "F1abG1wordsofalongerfooterparagraphthatrunsovermorethanonelineofthetextcolumnwordsofa"],
+     [241, 93.99, 403.08, "longerfooterparagraphthatrunsovermorethanonelineofthetextcolumn"],
+     [340, 72.0, 138.81, "Caseline_spacing"]
+    ],
+    "lower": [[252, 72.0, 76.59, "F1"], [303, 72.0, 76.59, "F2"], [508, 72.0, 98.29, "G1text"], [559, 72.0, 78.31, "G2"], [610, 72.0, 112.97, "Caselower"]],
+    "not_beside": [
+     [340, 72.0, 133.81, "Casenot_beside"],
+     [3245, 486.96, 518.2, "F1frame"],
+     [3296, 72.0, 514.58, "G1wordsofalongerfooterparagraphthatrunsovermorethanonelineofthetextcolumnwordsofalonger"],
+     [3347, 72.0, 352.84, "footerparagraphthatrunsovermorethanonelineofthetextcolumn"]
+    ],
+    "over_body": [[190, 72.0, 98.29, "G1text"], [340, 72.0, 132.28, "Caseover_body"], [873, 150.0, 154.59, "F1"]],
+    "page_anchored": [
+     [340, 72.0, 151.24, "Casepage_anchored"],
+     [3296, 72.0, 479.72, "G1wordsofalongerfooterparagraphthatrunsovermorethanonelineofthetextcolumnwordsof"],
+     [3331, 486.96, 518.2, "F1frame"],
+     [3347, 72.0, 388.2, "alongerfooterparagraphthatrunsovermorethanonelineofthetextcolumn"]
+    ],
+    "page_anchored_full": [[340, 72.0, 172.07, "Casepage_anchored_full"], [3331, 72.0, 76.59, "F1"], [3382, 72.0, 76.59, "F2"], [3433, 72.0, 98.29, "G1text"]],
+    "right_long": [
+     [340, 72.0, 130.16, "Caseright_long"],
+     [3296, 72.0, 518.2, "G1wordsofalongerfooterparagraphthatrunsovermorethanonelineofthetextcolumnwordsofF1frame"],
+     [3347, 72.0, 388.2, "alongerfooterparagraphthatrunsovermorethanonelineofthetextcolumn"]
+    ],
+    "side_margin": [[190, 72.0, 98.29, "G1text"], [340, 72.0, 137.95, "Caseside_margin"], [873, 14.88, 19.47, "F1"]],
+    "table_narrow": [[190, 513.6, 518.19, "F1"], [192, 77.76, 133.99, "G1G2"], [245, 72.0, 78.31, "G9"], [340, 72.0, 141.2, "Casetable_narrow"]],
+    "table_wide": [[190, 292.8, 297.39, "F1"], [243, 77.76, 308.95, "G1G2"], [296, 72.0, 78.31, "G9"], [347, 72.0, 133.61, "Casetable_wide"]],
+    "through": [
+     [340, 72.0, 120.59, "Casethrough"],
+     [3296, 72.0, 518.2, "G1wordsofalongerfooterparagraphthatrunsovermorethanonelineofthetextcolumnwordsofF1frame"],
+     [3347, 72.0, 388.2, "alongerfooterparagraphthatrunsovermorethanonelineofthetextcolumn"]
+    ],
+    "vspace": [
+     [340, 72.0, 115.97, "Casevspace"],
+     [3296, 72.0, 518.2, "G1wordsofalongerfooterparagraphthatrunsovermorethanonelineofthetextcolumnwordsofF1frame"],
+     [3347, 72.0, 388.2, "alongerfooterparagraphthatrunsovermorethanonelineofthetextcolumn"]
+    ],
+    "wrap_none": [
+     [340, 72.0, 134.7, "Casewrap_none"],
+     [3296, 72.0, 518.2, "G1wordsofalongerfooterparagraphthatrunsovermorethanonelineofthetextcolumnwordsofaF1lofnrgaemre"],
+     [3347, 72.0, 352.84, "footerparagraphthatrunsovermorethanonelineofthetextcolumn"]
+    ]
+   }
+  },
+  "more-15": {
+   "mode": 15,
+   "pages": {
+    "before100": [[190, 72.0, 518.19, "G1textF1"], [340, 72.0, 130.43, "Casebefore100"]],
+    "before200": [[190, 513.6, 518.19, "F1"], [198, 72.0, 98.29, "G1text"], [340, 72.0, 130.43, "Casebefore200"]],
+    "contextual": [[190, 72.0, 518.19, "G1textF1"], [340, 72.0, 134.07, "Casecontextual"]],
+    "frame_after300": [[190, 513.6, 518.19, "F1"], [240, 72.0, 98.29, "G1text"], [340, 72.0, 152.34, "Caseframe_after300"]],
+    "margin_inside_even": [[340, 72.0, 170.21, "Casemargin_inside_even"], [3347, 72.0, 107.98, "F1G1text"]],
+    "margin_inside_odd": [[340, 72.0, 166.26, "Casemargin_inside_odd"], [3347, 72.0, 518.19, "G1textF1"]],
+    "margin_outside_even": [[340, 72.0, 176.53, "Casemargin_outside_even"], [3347, 72.0, 518.19, "G1textF1"]],
+    "margin_outside_odd": [[340, 72.0, 172.58, "Casemargin_outside_odd"], [3347, 72.0, 107.98, "F1G1text"]],
+    "no_frame": [[273, 72.0, 98.29, "G1text"], [340, 72.0, 128.09, "Caseno_frame"]],
+    "not_leading": [[190, 72.0, 78.31, "G0"], [283, 513.6, 518.19, "F1"], [324, 72.0, 98.29, "G1text"], [375, 72.0, 136.99, "Casenot_leading"]],
+    "page_inside_even": [[340, 72.0, 161.42, "Casepage_inside_even"], [3347, 62.4, 98.29, "F1G1text"]],
+    "page_inside_odd": [[340, 72.0, 157.47, "Casepage_inside_odd"], [3347, 72.0, 527.79, "G1textF1"]],
+    "page_outside_even": [[340, 72.0, 167.74, "Casepage_outside_even"], [3347, 72.0, 527.79, "G1textF1"]],
+    "page_outside_odd": [[340, 72.0, 163.79, "Casepage_outside_odd"], [3347, 62.4, 98.29, "F1G1text"]],
+    "two_frames400": [[190, 72.0, 518.19, "F2F1"], [240, 81.69, 107.98, "G1text"], [340, 72.0, 152.36, "Casetwo_frames400"]],
+    "y_page_inside_even": [[115, 292.8, 297.39, "F1"], [190, 72.0, 98.29, "G1text"], [340, 72.0, 170.93, "Casey_page_inside_even"]],
+    "y_page_inside_odd": [[190, 72.0, 98.29, "G1text"], [340, 72.0, 166.97, "Casey_page_inside_odd"], [3422, 292.8, 297.39, "F1"]],
+    "y_page_outside_even": [[190, 72.0, 98.29, "G1text"], [340, 72.0, 177.25, "Casey_page_outside_even"], [3422, 292.8, 297.39, "F1"]],
+    "y_page_outside_odd": [[115, 292.8, 297.39, "F1"], [190, 72.0, 98.29, "G1text"], [340, 72.0, 173.29, "Casey_page_outside_odd"]]
+   }
+  },
+  "none": {
+   "mode": null,
+   "pages": {
+    "before100": [[190, 72.0, 518.19, "G1textF1"], [340, 72.0, 130.43, "Casebefore100"]],
+    "before200": [[190, 513.6, 518.19, "F1"], [198, 72.0, 98.29, "G1text"], [340, 72.0, 130.43, "Casebefore200"]],
+    "boxed": [
+     [190, 72.0, 514.58, "G1wordsofalongerfooterparagraphthatrunsovermorethanonelineofthetextcolumnwordsofalonger"],
+     [211, 72.0, 88.71, "F1ab"],
+     [241, 72.0, 352.84, "footerparagraphthatrunsovermorethanonelineofthetextcolumn"],
+     [340, 72.0, 113.11, "Caseboxed"]
+    ],
+    "center": [[340, 72.0, 116.06, "Casecenter"], [3347, 72.0, 297.39, "G1textF1"]],
+    "center_long": [
+     [340, 72.0, 137.35, "Casecenter_long"],
+     [3296, 72.0, 514.58, "G1wordsofalongerfooterparagraphthatrunsovermF1orethanonelineofthetextcolumnwordsofalonger"],
+     [3347, 72.0, 352.84, "footerparagraphthatrunsovermorethanonelineofthetextcolumn"]
+    ],
+    "contextual": [[190, 72.0, 518.19, "G1textF1"], [340, 72.0, 134.07, "Casecontextual"]],
+    "frame_after300": [[190, 513.6, 518.19, "F1"], [240, 72.0, 98.29, "G1text"], [340, 72.0, 152.34, "Caseframe_after300"]],
+    "full": [[340, 72.0, 103.87, "Casefull"], [3347, 72.0, 98.29, "FG11text"], [3398, 72.0, 76.59, "F2"]],
+    "hspace": [
+     [340, 72.0, 116.7, "Casehspace"],
+     [3296, 72.0, 514.58, "FG11fwraomrdesofalongerfooterparagraphthatrunsovermorethanonelineofthetextcolumnwordsofalonger"],
+     [3347, 72.0, 352.84, "footerparagraphthatrunsovermorethanonelineofthetextcolumn"]
+    ],
+    "no_frame": [[273, 72.0, 98.29, "G1text"], [340, 72.0, 128.09, "Caseno_frame"]],
+    "not_leading": [[190, 72.0, 78.31, "G0"], [283, 513.6, 518.19, "F1"], [324, 72.0, 98.29, "G1text"], [375, 72.0, 136.99, "Casenot_leading"]],
+    "page_no_y": [[190, 72.0, 297.39, "G1textF1"], [340, 72.0, 133.48, "Casepage_no_y"]],
+    "second": [[340, 72.0, 116.92, "Casesecond"], [3275, 72.0, 98.38, "G0first"], [3347, 72.0, 518.19, "G1textF1"]],
+    "table_wide": [[190, 292.8, 297.39, "F1"], [192, 72.0, 303.43, "G1G2"], [245, 72.0, 78.31, "G9"], [340, 72.0, 133.61, "Casetable_wide"]],
+    "two_frames": [[190, 72.0, 518.57, "FG21btextF1a"], [340, 72.0, 138.31, "Casetwo_frames"]],
+    "two_frames400": [[190, 72.0, 518.19, "F2F1"], [240, 72.0, 98.29, "G1text"], [340, 72.0, 152.36, "Casetwo_frames400"]]
+   }
+  },
+  "places-14": {
+   "mode": 14,
+   "pages": {
+    "auto_indent": [[190, 72.0, 305.87, "G1textF1ab"], [340, 72.0, 139.94, "Caseauto_indent"]],
+    "auto_jc": [[190, 72.0, 303.31, "G1textF1ab"], [340, 72.0, 119.3, "Caseauto_jc"]],
+    "center": [[340, 72.0, 116.06, "Casecenter"], [3347, 72.0, 297.39, "G1textF1"]],
+    "last": [[340, 72.0, 104.27, "Caselast"], [3326, 72.0, 98.29, "G1text"], [3419, 292.8, 297.39, "F1"]],
+    "margin_x": [[340, 72.0, 126.76, "Casemargin_x"], [3347, 72.0, 176.43, "G1textF1"]],
+    "margin_y": [[190, 72.0, 98.29, "G1text"], [276, 292.8, 297.39, "F1"], [340, 72.0, 126.76, "Casemargin_y"]],
+    "no_v_anchor": [[190, 72.0, 98.29, "G1text"], [277, 292.8, 297.39, "F1"], [340, 72.0, 143.06, "Caseno_v_anchor"]],
+    "only_frame": [[190, 292.8, 297.39, "F1"], [340, 72.0, 134.91, "Caseonly_frame"]],
+    "page_bottom": [[340, 72.0, 140.46, "Casepage_bottom"], [3347, 72.0, 98.29, "G1text"], [3497, 292.8, 297.39, "F1"]],
+    "page_center": [[340, 72.0, 140.77, "Casepage_center"], [3347, 72.0, 297.39, "G1textF1"]],
+    "page_left": [[190, 53.28, 98.29, "F1G1text"], [340, 72.0, 128.31, "Casepage_left"]],
+    "page_no_y": [[190, 72.0, 297.39, "G1textF1"], [340, 72.0, 133.48, "Casepage_no_y"]],
+    "page_right": [[190, 72.0, 536.91, "G1textF1"], [340, 72.0, 133.72, "Casepage_right"]],
+    "page_top": [[40, 292.8, 297.39, "F1"], [190, 72.0, 98.29, "G1text"], [340, 72.0, 126.59, "Casepage_top"]],
+    "page_x": [[340, 72.0, 117.97, "Casepage_x"], [3347, 72.0, 104.43, "G1textF1"]],
+    "page_x_px": [[185, 99.84, 104.43, "F1"], [190, 72.0, 98.29, "G1text"], [340, 72.0, 132.54, "Casepage_x_px"]],
+    "page_y": [[103, 300.0, 304.59, "F1"], [190, 72.0, 98.29, "G1text"], [340, 72.0, 117.97, "Casepage_y"]],
+    "past_foot": [[340, 72.0, 129.14, "Casepast_foot"], [3347, 72.0, 98.29, "G1text"], [3497, 292.8, 297.39, "F1"]],
+    "right": [[340, 72.0, 109.01, "Caseright"], [3347, 72.0, 518.19, "G1textF1"]],
+    "second": [[340, 72.0, 116.92, "Casesecond"], [3275, 72.0, 98.38, "G0first"], [3347, 72.0, 518.19, "G1textF1"]],
+    "text_bottom": [[187, 292.8, 297.39, "F1"], [190, 72.0, 98.29, "G1text"], [340, 72.0, 136.74, "Casetext_bottom"]],
+    "text_center": [[188, 292.8, 297.39, "F1"], [190, 72.0, 98.29, "G1text"], [340, 72.0, 137.05, "Casetext_center"]],
+    "text_inside": [[187, 292.8, 297.39, "F1"], [190, 72.0, 98.29, "G1text"], [340, 72.0, 133.27, "Casetext_inside"]],
+    "text_outside": [[186, 292.8, 297.39, "F1"], [190, 72.0, 98.29, "G1text"], [340, 72.0, 139.59, "Casetext_outside"]],
+    "text_top": [[189, 292.8, 297.39, "F1"], [190, 72.0, 98.29, "G1text"], [340, 72.0, 122.87, "Casetext_top"]],
+    "two_frames": [[190, 72.0, 518.57, "FG21btextF1a"], [340, 72.0, 138.31, "Casetwo_frames"]],
+    "two_paragraphs": [[190, 72.0, 98.29, "FG11text"], [241, 72.0, 106.43, "F2longer"], [340, 72.0, 155.82, "Casetwo_paragraphs"]],
+    "width": [[340, 72.0, 111.31, "Casewidth"], [3347, 72.0, 518.29, "G1textF1"]],
+    "x_neg_page": [[190, 0.0, 98.29, "F1wordsG1text"], [340, 72.0, 137.25, "Casex_neg_page"]],
+    "x_over_align": [[190, 72.0, 101.55, "G1texFt1"], [340, 72.0, 139.91, "Casex_over_align"]],
+    "x_over_page": [[190, 72.0, 623.0, "G1textF1words"], [340, 72.0, 140.56, "Casex_over_page"]],
+    "y_neg": [[340, 72.0, 113.01, "Casey_neg"], [3284, 292.8, 297.39, "F1"], [3347, 72.0, 98.29, "G1text"]],
+    "y_neg_page": [[40, 292.8, 297.39, "F1"], [190, 72.0, 98.29, "G1text"], [340, 72.0, 137.44, "Casey_neg_page"]]
+   }
+  },
+  "places-15": {
+   "mode": 15,
+   "pages": {
+    "auto_indent": [[190, 72.0, 305.87, "G1textF1ab"], [340, 72.0, 139.94, "Caseauto_indent"]],
+    "auto_jc": [[190, 72.0, 303.3, "G1textF1ab"], [340, 72.0, 119.3, "Caseauto_jc"]],
+    "center": [[340, 72.0, 116.06, "Casecenter"], [3347, 72.0, 297.39, "G1textF1"]],
+    "last": [[340, 72.0, 104.27, "Caselast"], [3326, 72.0, 98.29, "G1text"], [3419, 292.8, 297.39, "F1"]],
+    "margin_x": [[340, 72.0, 126.76, "Casemargin_x"], [3347, 72.0, 176.43, "G1textF1"]],
+    "margin_y": [[190, 72.0, 98.29, "G1text"], [276, 292.8, 297.39, "F1"], [340, 72.0, 126.76, "Casemargin_y"]],
+    "no_v_anchor": [[190, 72.0, 98.29, "G1text"], [277, 292.8, 297.39, "F1"], [340, 72.0, 143.06, "Caseno_v_anchor"]],
+    "only_frame": [[190, 292.8, 297.39, "F1"], [340, 72.0, 134.91, "Caseonly_frame"]],
+    "page_bottom": [[340, 72.0, 140.46, "Casepage_bottom"], [3347, 72.0, 98.29, "G1text"], [3497, 292.8, 297.39, "F1"]],
+    "page_center": [[340, 72.0, 140.77, "Casepage_center"], [3347, 72.0, 297.39, "G1textF1"]],
+    "page_left": [[190, 53.28, 98.29, "F1G1text"], [340, 72.0, 128.31, "Casepage_left"]],
+    "page_no_y": [[40, 292.8, 297.39, "F1"], [190, 72.0, 98.29, "G1text"], [340, 72.0, 133.48, "Casepage_no_y"]],
+    "page_right": [[190, 72.0, 536.91, "G1textF1"], [340, 72.0, 133.72, "Casepage_right"]],
+    "page_top": [[40, 292.8, 297.39, "F1"], [190, 72.0, 98.29, "G1text"], [340, 72.0, 126.59, "Casepage_top"]],
+    "page_x": [[340, 72.0, 117.97, "Casepage_x"], [3347, 72.0, 122.29, "G1F1text"]],
+    "page_x_px": [[185, 99.84, 104.43, "F1"], [190, 72.0, 122.14, "G1text"], [340, 72.0, 132.54, "Casepage_x_px"]],
+    "page_y": [[103, 300.0, 304.59, "F1"], [190, 72.0, 98.29, "G1text"], [340, 72.0, 117.97, "Casepage_y"]],
+    "past_foot": [[340, 72.0, 129.14, "Casepast_foot"], [3347, 72.0, 98.29, "G1text"], [3497, 292.8, 297.39, "F1"]],
+    "right": [[340, 72.0, 109.01, "Caseright"], [3347, 72.0, 518.19, "G1textF1"]],
+    "second": [[340, 72.0, 116.92, "Casesecond"], [3275, 72.0, 98.38, "G0first"], [3347, 72.0, 518.19, "G1textF1"]],
+    "text_bottom": [[187, 292.8, 297.39, "F1"], [190, 72.0, 98.29, "G1text"], [340, 72.0, 136.74, "Casetext_bottom"]],
+    "text_center": [[188, 292.8, 297.39, "F1"], [190, 72.0, 98.29, "G1text"], [340, 72.0, 137.05, "Casetext_center"]],
+    "text_inside": [[187, 292.8, 297.39, "F1"], [190, 72.0, 98.29, "G1text"], [340, 72.0, 133.27, "Casetext_inside"]],
+    "text_outside": [[186, 292.8, 297.39, "F1"], [190, 72.0, 98.29, "G1text"], [340, 72.0, 139.59, "Casetext_outside"]],
+    "text_top": [[189, 292.8, 297.39, "F1"], [190, 72.0, 98.29, "G1text"], [340, 72.0, 122.87, "Casetext_top"]],
+    "two_frames": [[190, 72.0, 518.57, "F2bG1textF1a"], [340, 72.0, 138.31, "Casetwo_frames"]],
+    "two_paragraphs": [[190, 72.0, 76.59, "F1"], [241, 72.0, 106.43, "F2longer"], [292, 72.0, 98.29, "G1text"], [343, 72.0, 155.82, "Casetwo_paragraphs"]],
+    "width": [[340, 72.0, 111.31, "Casewidth"], [3347, 72.0, 518.29, "G1textF1"]],
+    "x_neg_page": [[190, 0.0, 98.29, "F1wordsG1text"], [340, 72.0, 137.25, "Casex_neg_page"]],
+    "x_over_align": [[190, 72.0, 119.29, "G1F1text"], [340, 72.0, 139.91, "Casex_over_align"]],
+    "x_over_page": [[190, 72.0, 623.0, "G1textF1words"], [340, 72.0, 140.56, "Casex_over_page"]],
+    "y_neg": [[340, 72.0, 113.01, "Casey_neg"], [3284, 292.8, 297.39, "F1"], [3347, 72.0, 98.29, "G1text"]],
+    "y_neg_page": [[40, 292.8, 297.39, "F1"], [190, 72.0, 98.29, "G1text"], [340, 72.0, 137.44, "Casey_neg_page"]]
+   }
+  },
+  "which-14": {
+   "mode": 14,
+   "pages": {
+    "only_around": [[190, 72.0, 98.29, "FG11text"], [340, 72.0, 139.65, "Caseonly_around"]],
+    "only_hpage": [[190, 62.4, 98.29, "F1G1text"], [340, 72.0, 135.59, "Caseonly_hpage"]],
+    "only_hspace": [[190, 72.0, 76.59, "F1"], [241, 72.0, 98.29, "G1text"], [340, 72.0, 139.03, "Caseonly_hspace"]],
+    "only_vpage": [[190, 72.0, 76.59, "F1"], [241, 72.0, 98.29, "G1text"], [340, 72.0, 134.86, "Caseonly_vpage"]],
+    "only_vtext": [[190, 72.0, 98.29, "FG11text"], [340, 72.0, 132.77, "Caseonly_vtext"]],
+    "only_w": [[190, 72.0, 98.29, "FG11text"], [340, 72.0, 115.6, "Caseonly_w"]],
+    "only_x1": [[190, 72.0, 98.29, "FG11text"], [340, 72.0, 119.93, "Caseonly_x1"]],
+    "reset": [[190, 72.0, 76.59, "F1"], [241, 72.0, 98.29, "G1text"], [340, 72.0, 110.63, "Casereset"]],
+    "style_frame": [[190, 72.0, 518.19, "G1textF1"], [340, 72.0, 136.62, "Casestyle_frame"]],
+    "style_frame_below": [[190, 72.0, 518.19, "G1textF1"], [340, 72.0, 164.38, "Casestyle_frame_below"]],
+    "style_frame_own_reset": [[190, 72.0, 518.19, "G1textF1"], [340, 72.0, 186.59, "Casestyle_frame_own_reset"]],
+    "style_frame_reset": [[190, 72.0, 518.19, "G1textF1"], [340, 72.0, 163.94, "Casestyle_frame_reset"]]
+   }
+  },
+  "which-15": {
+   "mode": 15,
+   "pages": {
+    "only_around": [[190, 72.0, 98.29, "G1text"], [340, 72.0, 149.34, "F1Caseonly_around"]],
+    "only_hpage": [[190, 72.0, 98.29, "G1text"], [340, 62.4, 135.59, "F1Caseonly_hpage"]],
+    "only_hspace": [[190, 72.0, 76.59, "F1"], [241, 72.0, 98.29, "G1text"], [340, 72.0, 139.03, "Caseonly_hspace"]],
+    "only_vpage": [[190, 72.0, 76.59, "F1"], [241, 72.0, 98.29, "G1text"], [340, 72.0, 134.86, "Caseonly_vpage"]],
+    "only_vtext": [[190, 72.0, 107.98, "F1G1text"], [340, 72.0, 132.77, "Caseonly_vtext"]],
+    "only_w": [[190, 72.0, 98.29, "G1text"], [340, 72.0, 215.6, "F1Caseonly_w"]],
+    "only_x1": [[190, 72.0, 98.29, "G1text"], [340, 72.0, 129.62, "F1Caseonly_x1"]],
+    "reset": [[190, 72.0, 76.59, "F1"], [241, 72.0, 98.29, "G1text"], [340, 72.0, 110.63, "Casereset"]],
+    "style_frame": [[190, 72.0, 518.19, "G1textF1"], [340, 72.0, 136.62, "Casestyle_frame"]],
+    "style_frame_below": [[190, 72.0, 518.19, "G1textF1"], [340, 72.0, 164.38, "Casestyle_frame_below"]],
+    "style_frame_own_reset": [[190, 72.0, 518.19, "G1textF1"], [340, 72.0, 186.59, "Casestyle_frame_own_reset"]],
+    "style_frame_reset": [[190, 72.0, 518.19, "G1textF1"], [340, 72.0, 163.94, "Casestyle_frame_reset"]]
+   }
+  }
+ },
+ "word": "Word for Mac, en_US"
+}

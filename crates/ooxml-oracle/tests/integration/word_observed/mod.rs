@@ -32,6 +32,7 @@ mod nested_split;
 mod notes;
 mod pagination;
 mod row_split;
+mod story_frames;
 mod strict;
 mod tab_stops;
 mod tables;

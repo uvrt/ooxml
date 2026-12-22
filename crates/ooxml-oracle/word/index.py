@@ -203,6 +203,12 @@ OBSERVATIONS: dict[str, dict] = {
                     "crates/ooxml-text/src/breaks.rs",
                     "crates/ooxml-oracle/tests/integration/word_observed/tab_stops.rs"],
     },
+    "story-frames-word.json": {
+        "probe": "crates/ooxml-oracle/word/probes/story_frames_probe.py",
+        "readers": ["crates/ooxml-word-layout/src/story_frames.rs",
+                    "crates/ooxml-word-layout/src/story_layout.rs",
+                    "crates/ooxml-oracle/tests/integration/word_observed/story_frames.rs"],
+    },
     "wrap-band-word.json": {
         "probe": "crates/ooxml-oracle/word/probes/wrap_band_probe.py",
         "readers": ["crates/ooxml-word-layout/src/paginate/scan/mod.rs",
