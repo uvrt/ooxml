@@ -52,6 +52,9 @@
 # `#,##0.00;(#,##0.00)` with xlsx_format on a made-up book and reads 0.6045196759 as 26/43, 0.5 as
 # 5/10 and the code back as given; open_docx, open_pptx and open_xlsx's counters() are None
 # before a reading and a dict after.
+# Efficiency E3 part 2 and E10 (v2026.12.21), on tools/budgets.py's made-up inputs: xlsx-agent
+# opens a 1,000,000-cell workbook, writes two cells, reads a range back and writes again;
+# pptx-agent opens a 200-slide deck, reads it whole and renders two slides, each step timed.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -438,6 +441,45 @@ with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0,
 print(f"  read_rows ok: a made-up sheet of {count * 5:,} cells in 4 pages; values {took['values']:.2f} s,",
       f"cells {took['cells']:.2f} s, arrow {took['arrow']:.2f} s (a text after page 1 null, cut['unfit'] 1);",
       f"read_cells whole in {whole['pages']} pages, no refusal, {took['read_cells']:.2f} s")
+PY
+    "$work/$agent/bin/python" - "$root" <<'PY'
+# xlsx-agent: the first small write on a made-up 1,000,000-cell sheet just opened, a range read
+# right after it and the next write, each timed; the cells read back after a save (efficiency E3 part 2)
+import sys, time
+from ooxml_edit.tools import Toolbox
+from xlsx_agent.tools import FORMAT, GROUPS, NEW_DOCUMENT, TOOLS, read_cells
+sys.path.insert(0, f"{sys.argv[1]}/tools")
+import budgets
+count = 1_000_000
+data = budgets.book(count)
+took = {}
+def timed(step: str, call):
+    start = time.perf_counter()
+    result = call()
+    took[step] = time.perf_counter() - start
+    return result
+with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0) as box:
+    session = box.session()
+    doc = timed("open", lambda: session.open(data, "made-up-big.xlsx"))
+    wrote = timed("write", lambda: box.dispatch(session, "xlsx_set_cells", {"doc": doc, "cells": [
+        {"address": "Data!B3", "text": "Made-up change"}, {"address": "Data!L2", "number": 41}]}))
+    assert wrote.ok, wrote.to_json()
+    read = timed("read", lambda: box.dispatch(session, "xlsx_read", {"doc": doc, "target": "Data!A1:F20"}))
+    assert read.ok and "Made-up change" in str(read.to_json()), str(read.to_json())[:500]
+    again = timed("next write", lambda: box.dispatch(session, "xlsx_set_cells", {"doc": doc, "cells": [
+        {"address": "Data!L3", "number": 42}]}))
+    assert again.ok, again.to_json()
+    saved = session.save(doc).data
+    reopened = box.session()
+    kept = reopened.open(saved, "made-up-big.xlsx")
+    last = count // 10
+    first = read_cells(reopened, kept, "Data!A1:L3")["data"]["rows"]
+    end = read_cells(reopened, kept, f"Data!A{last}:B{last}")["data"]["rows"]
+    assert (first[2][1]["v"], first[1][11]["v"], first[2][11]["v"]) == ("Made-up change", 41, 42), first
+    assert first[0][0]["v"] == "Id" and end[0][0]["v"] is not None, (first[0], end)
+print(f"  first write ok: a made-up sheet of {count:,} cells opened in {took['open']:.2f} s; first write of 2 cells",
+      f"{took['write']:.2f} s, a range read right after {took['read']:.3f} s, the next write",
+      f"{took['next write']:.3f} s; saved and read back")
 PY
   fi
   # docx-agent: a made-up document's text drawn as outlines by docx2svg (phase 5, Python inventory PR 8)
@@ -980,6 +1022,43 @@ else:
 print(f"  open_pptx ok: a made-up 200-slide deck read as {len(text):,} characters of Markdown, slide {hidden}",
       f"labelled hidden, its picture on slide 3 under its title, prepared as an overview and {len(tiles)} tiles;",
       f"counters() None before the reading, {len(counted)} after; {took:.2f} s")
+PY
+    "$work/$agent/bin/python" - "$root" <<'PY'
+# pptx-agent: a made-up 200-slide deck (pictures, tables, charts, text) opened, read whole and two
+# slides rendered one after the other, each step timed (efficiency E10)
+import sys, time
+from ooxml_edit.tools import Toolbox
+from pptx_agent.tools import FORMAT, GROUPS, TOOLS
+sys.path.insert(0, f"{sys.argv[1]}/tools")
+import budgets
+count = 200
+data = budgets.deck(count)
+took = {}
+def timed(step: str, call):
+    start = time.perf_counter()
+    result = call()
+    took[step] = time.perf_counter() - start
+    return result
+with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
+    session = box.session()
+    doc = timed("open", lambda: session.open(data, "made-up-big.pptx"))
+    def outline():
+        pages, cursor = [], ""
+        while cursor is not None:
+            args = {"doc": doc, "detail": "outline"} | ({"cursor": cursor} if cursor else {})
+            page = box.dispatch(session, "ppt_read_slides", args)
+            assert page.ok, page.to_json()
+            pages.append(page)
+            cursor = page.next_cursor
+        return pages
+    pages = timed("read", outline)
+    assert str(count) in str(pages[-1].to_json()), str(pages[-1].to_json())[:500]
+    for step, slide in (("first render", 1), ("second render", 2)):
+        drawn = timed(step, lambda: box.dispatch(session, "render", {"doc": doc, "slides": [slide], "width": 640}))
+        assert drawn.ok and drawn.images, drawn.to_json()
+print(f"  big deck ok: a made-up {count}-slide deck ({len(data) / 1e6:.1f} MB) opened in {took['open']:.3f} s, its outline",
+      f"read in {len(pages)} page(s) {took['read']:.3f} s; first render {took['first render']:.2f} s (it finds the",
+      f"problems the deck opened with), second {took['second render']:.2f} s")
 PY
   fi
 done
