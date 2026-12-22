@@ -48,6 +48,8 @@ pub const MAP: &[(&str, Place)] = &[
     // with ooxml-numfmt (base, thiserror). Its tools (ooxml-tools-data) sit in layer 4.
     ("ooxml-data", Place::Layer(1, 1)),
     ("ooxml-drawingml", Place::Layer(2, 0)),
+    // Excel's formulas: text, trees and values over a `Cells` port, no workbook (lane fx-f1).
+    ("ooxml-formula", Place::Layer(2, 0)),
     // Charts and metafiles lower to a scene (design section 8): the scene under them; charts
     // lower to DrawingML's drawable elements too, so they rank above it.
     ("ooxml-scene", Place::Layer(2, 0)),

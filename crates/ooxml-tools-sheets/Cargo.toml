@@ -15,6 +15,7 @@ ooxml-tools-shared.workspace = true
 ooxml-numfmt.workspace = true
 ooxml-chart.workspace = true
 ooxml-sheets.workspace = true
+ooxml-formula.workspace = true
 ooxml-markdown.workspace = true
 ooxml-opc.workspace = true
 ooxml-xml.workspace = true

@@ -14,7 +14,7 @@ use super::sites::{rewritten, sites, Site, SiteKind};
 use super::{guard, location_names, moved_views, opened, place_of, places_of, refused, selected};
 use super::{Managed, Referent, Refused, SheetChange, SheetError, NS_R};
 use crate::book::{decode_xstring, fold_name, SheetEntry};
-use crate::formula::sheets::{delete, drop_tables, local_names, refers_to, tables_named};
+use crate::formula::{delete, drop_tables, local_names, refers_to, tables_named};
 use crate::policy::Allowed;
 use crate::write::after_cells_removed;
 use crate::{SheetsError, Workbook};

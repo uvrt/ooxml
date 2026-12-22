@@ -14,6 +14,7 @@
 use super::grid::{MAX_COLUMN, MAX_ROW};
 use ooxml_base::pystr::py_space;
 use ooxml_base::pystr::{is_alpha, is_decimal, is_digit, is_mark};
+pub(crate) use ooxml_formula::grid::{column_number, number};
 use unicode_normalization::UnicodeNormalization;
 
 /// The most characters of a name this library makes: the length ECMA-376 encourages an
@@ -36,21 +37,6 @@ pub(super) const NOT_IN_NAME: &[char] = &['[', ']', '/', '!', '\''];
 
 /// A ref's name, as ooxml-edit's `REF` reads it.
 pub(super) const REF_PATTERN: &str = "^[a-z][a-z0-9_]{0,31}$";
-
-/// The value of ASCII `digits`, saturating (a run of digits may be longer than any number
-/// it is compared with).
-pub(crate) fn number(digits: &str) -> u64 {
-    digits.bytes().fold(0u64, |value, b| {
-        value.saturating_mul(10).saturating_add(u64::from(b.wrapping_sub(b'0')))
-    })
-}
-
-/// One to three ASCII letters' column number, past [`MAX_COLUMN`] too (`XFE` is 16385).
-pub(crate) fn column_number(letters: &str) -> u32 {
-    letters.bytes().fold(0u32, |value, b| {
-        value * 26 + u32::from(b.to_ascii_uppercase() - b'A' + 1)
-    })
-}
 
 /// The count of leading characters of `text` that `accept` takes, at most `most`.
 fn leading(text: &str, most: usize, accept: impl Fn(u8) -> bool) -> usize {

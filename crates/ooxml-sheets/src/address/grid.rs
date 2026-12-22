@@ -14,10 +14,7 @@ use ooxml_base::pyfmt::repr_str as repr;
 use ooxml_base::pystr::py_space;
 use thiserror::Error;
 
-/// The sheet's last row (Excel's grid).
-pub const MAX_ROW: u32 = 1_048_576;
-/// The sheet's last column, `XFD`.
-pub const MAX_COLUMN: u32 = 16_384;
+pub use ooxml_formula::grid::{MAX_COLUMN, MAX_ROW};
 
 /// Why a reference was refused, worded as ooxml-edit's `ArgumentError` (the text as Python's
 /// `repr` quotes it).
@@ -56,23 +53,8 @@ pub fn column_letters(index: u32) -> Result<String, AddressError> {
 /// # Errors
 /// As [`column_letters`].
 pub(crate) fn push_column_letters(out: &mut String, index: u32) -> Result<(), AddressError> {
-    if !(1..=MAX_COLUMN).contains(&index) {
+    if !ooxml_formula::grid::push_column_letters(out, index) {
         return Err(AddressError::ColumnOutside(index));
-    }
-    // at most three letters (XFD), last first
-    let mut letters = [0u8; 3];
-    let mut count = 0;
-    let mut rest = index;
-    while rest > 0 && count < letters.len() {
-        let remainder = (rest - 1) % 26;
-        rest = (rest - 1) / 26;
-        if let Some(slot) = letters.get_mut(count) {
-            *slot = b'A' + u8::try_from(remainder).unwrap_or(0);
-        }
-        count += 1;
-    }
-    for letter in letters.iter().take(count).rev() {
-        out.push(char::from(*letter));
     }
     Ok(())
 }

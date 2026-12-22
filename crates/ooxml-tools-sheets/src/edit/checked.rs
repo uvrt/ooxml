@@ -7,7 +7,7 @@
 use ooxml_base::pystr::{casefold, py_float, py_space, py_strip};
 use ooxml_sheets::book::SheetEntry;
 use ooxml_sheets::cells::{read_area, CellData, ReadSettings, ValueType};
-use ooxml_sheets::formula::{tokens, TokenKind};
+use ooxml_formula::{tokens, TokenKind};
 use ooxml_sheets::source::{Regions, ValidationRule};
 use ooxml_sheets::{Area, Cell, Workbook};
 use std::collections::HashMap;

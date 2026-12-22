@@ -19,7 +19,7 @@ use super::{Regions, SourceCache, SourceError};
 use crate::address::{quote_sheet, RangeAddress, SheetRef, Span};
 use crate::book::{DefinedName, SheetEntry};
 use crate::cells::{read_area, CellData, ReadSettings, Validation, ValueType};
-use crate::formula::{tokens, Token, TokenKind};
+use ooxml_formula::{tokens, Token, TokenKind};
 use crate::{Area, Cell, Workbook};
 use ooxml_base::pystr::casefold;
 use std::collections::HashMap;

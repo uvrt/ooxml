@@ -20,6 +20,7 @@ members = [
     "crates/ooxml-style-names",
     "crates/ooxml-provenance",
     "crates/ooxml-markdown",
+    "crates/ooxml-formula",
     "crates/ooxml-sheets",
     "crates/ooxml-chart",
     "crates/ooxml-tools-derive",
@@ -110,6 +111,7 @@ ooxml-session-sheets = { path = "crates/ooxml-session-sheets" }
 ooxml-raster = { path = "crates/ooxml-raster" }
 ooxml-word-pages = { path = "crates/ooxml-word-pages" }
 ooxml-numfmt = { path = "crates/ooxml-numfmt" }
+ooxml-formula = { path = "crates/ooxml-formula" }
 ooxml-style-names = { path = "crates/ooxml-style-names" }
 ooxml-provenance = { path = "crates/ooxml-provenance" }
 ooxml-markdown = { path = "crates/ooxml-markdown" }

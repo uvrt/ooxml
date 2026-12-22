@@ -1,0 +1,11 @@
+[package]
+name = "ooxml-formula"
+version = "0.1.0"
+description = "Excel formulas: their text as tokens, compared and moved"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

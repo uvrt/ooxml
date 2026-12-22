@@ -954,6 +954,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ooxml-formula"
+version = "0.1.0"
+
+[[package]]
 name = "ooxml-host"
 version = "0.1.0"
 dependencies = [
@@ -1293,6 +1297,7 @@ dependencies = [
  "num-traits",
  "ooxml-base",
  "ooxml-fonts",
+ "ooxml-formula",
  "ooxml-markdown",
  "ooxml-numfmt",
  "ooxml-opc",
@@ -1467,6 +1472,7 @@ dependencies = [
  "ooxml-base",
  "ooxml-chart",
  "ooxml-fonts",
+ "ooxml-formula",
  "ooxml-markdown",
  "ooxml-numfmt",
  "ooxml-opc",

@@ -15,7 +15,7 @@ use super::lines::{Line, Lines};
 use super::refs::{Refs, REF};
 use super::Tally;
 use crate::address::{Area, Cell};
-use crate::formula::shift;
+use ooxml_formula::shift;
 use crate::items::is;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::{Element, Node};

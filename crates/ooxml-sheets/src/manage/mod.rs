@@ -39,7 +39,7 @@ pub use protect::{protect_sheet, unprotect_sheet};
 
 use crate::address::quote_sheet;
 use crate::book::{fold_name, SheetEntry};
-use crate::formula::sheets::{read_prefix, rename};
+use crate::formula::{read_prefix, rename};
 use crate::items::is;
 use crate::policy::Allowed;
 use crate::{SheetsError, Workbook};

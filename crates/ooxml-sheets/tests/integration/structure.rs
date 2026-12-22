@@ -22,7 +22,7 @@
 
 use ooxml_fonts::testing::repo_office_tables;
 use ooxml_opc::Limits;
-use ooxml_sheets::formula::{normalise, shift};
+use ooxml_formula::{normalise, shift};
 use ooxml_sheets::restructure::{restructure, Line, Lines};
 use ooxml_sheets::{Cell, Workbook};
 use ooxml_xml::Element;
@@ -88,10 +88,10 @@ fn change(steps: &[Value]) -> Option<Lines> {
 /// A reference as Excel respells it on any save: whole rows and columns.
 fn respelled(text: &str) -> String {
     let mut out = String::new();
-    for token in ooxml_sheets::formula::tokens(text).unwrap_or_default() {
+    for token in ooxml_formula::tokens(text).unwrap_or_default() {
         let body = token.body();
         let mut spelled = token.text.clone();
-        if token.kind == ooxml_sheets::formula::TokenKind::Ref {
+        if token.kind == ooxml_formula::TokenKind::Ref {
             if let Some((a, b)) = body.split_once(':') {
                 let strip = |s: &str| s.replace('$', "");
                 let (sa, sb) = (strip(a), strip(b));
