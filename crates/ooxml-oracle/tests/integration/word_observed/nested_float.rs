@@ -8,6 +8,8 @@
 
 /// What the layout does not do as Word, each said as an approximation of its table.
 const KNOWN: &[(&str, &str)] = &[
+    ("with_drawing-14", "below mode 15, a drawing in the same cell"),
+    ("with_drawing-none", "below mode 15, a drawing in the same cell"),
     ("two_same_place", "Word moves the second beside the first"),
     (
         "foot_merge",

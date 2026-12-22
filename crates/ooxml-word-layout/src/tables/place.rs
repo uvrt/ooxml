@@ -238,24 +238,44 @@ impl<'t> Placer<'t> {
 }
 
 /// Per cell, where its part on the page ends from `starts` ([`split_count`]), and where
-/// the first line that does not fit is a nested table, inside it ([`nested_end`]).
+/// the first line that does not fit is a nested table, inside it ([`nested_end`]). Below mode
+/// 15 the row moves whole where a floating table does not start on the page but the line
+/// after it, above the table, would (Word, measured: `nested-float-word.json`,
+/// `foot_none_y`).
 fn split_ends(row: &RowFlow, starts: &[CellAt], room: Px, mode15: bool, nothing_yet: bool) -> Vec<CellAt> {
     row.cells
         .iter()
         .zip(starts)
         .map(|(cell, start)| {
             if cell.merging() {
-                return start.clone();
+                return Some(start.clone());
             }
             let count = split_count(cell, start, room, mode15, nothing_yet);
             let at = start.index() + count;
             match nested_end(cell, start, at, room, mode15) {
-                Some(end) => end,
-                None if count == 0 => start.clone(),
-                None => cell.goes_on(start, at, None),
+                Some(end) => Some(end),
+                None if count == 0 => Some(start.clone()),
+                None if !mode15 && !nothing_yet && above_float(cell, start, at, room) => None,
+                None => Some(cell.goes_on(start, at, None)),
             }
         })
-        .collect()
+        .collect::<Option<Vec<CellAt>>>()
+        .unwrap_or_else(|| starts.to_vec())
+}
+
+/// Whether the first text line after the floating table at a cell's stacked line `at` fits
+/// in `room`; `false` where `at` is no floating table.
+fn above_float(cell: &CellFlow, start: &CellAt, at: usize, room: Px) -> bool {
+    if cell.floating_at(at).is_none() {
+        return false;
+    }
+    let mut foot = None;
+    cell.walk(start, &CellAt::at(cell.stack.len()), Px::ZERO, |w| {
+        if w.k > at && foot.is_none() && w.entry.floats().is_none() {
+            foot = Some(w.bottom());
+        }
+    });
+    foot.is_some_and(|foot| cell.margins() + foot <= room)
 }
 
 /// Where a cell's part from `start` ends inside the nested table at its stacked line `at`,

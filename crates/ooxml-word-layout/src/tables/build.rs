@@ -441,45 +441,12 @@ impl Laying<'_, '_, '_, '_> {
     ) -> Result<CellFlow, Unsupported> {
         let frame = self.frame;
         let cell_box = cell_box(&self.spec, frame.page_left, lines, cell);
-        let document = self.cx.document;
-        let resolved: Vec<Option<Arc<Props>>> = items
-            .iter()
-            .map(|(_, b)| match b {
-                Block::Paragraph(p) => Some(self.cx.model.resolve_paragraph_props(document, p)),
-                Block::Table(_) => None,
-            })
-            .collect();
         let align = match cell.properties.get("vAlign").and_then(Value::str) {
             Some("center") => Align::Center,
             Some("bottom") => Align::Bottom,
             _ => Align::Top,
         };
-        let mut placed: Vec<CellBlock> = Vec::with_capacity(items.len());
-        let mut sources: Vec<Option<ParaSource>> = Vec::with_capacity(items.len());
-        for (k, (offset, block)) in items.iter().enumerate() {
-            let (entry, source) = match block {
-                Block::Table(nested) => {
-                    let previous = style_before(document, items, k);
-                    (self.nested_entry(nested, (cell, lines), *offset, previous, None)?, None)
-                }
-                Block::Paragraph(p) => {
-                    let near = |j: Option<usize>| j.and_then(|j| resolved.get(j)).cloned().flatten();
-                    let neighbours = (near(k.checked_sub(1)), near(Some(k + 1)));
-                    let job = CellParagraph {
-                        paragraph: p,
-                        offset: *offset,
-                        cell_box: &cell_box,
-                        edges: (k == 0, k + 1 == items.len()),
-                    };
-                    let (entry, source) =
-                        self.paragraph_entry(&job, (neighbours.0.as_deref(), neighbours.1.as_deref()))?;
-                    (entry, Some(source))
-                }
-            };
-            placed.push(entry);
-            sources.push(source);
-        }
-        self.hide_blocks(cell, items, &mut placed);
+        let (mut placed, sources) = self.blocks(cell, (lines, &cell_box), items)?;
         let mut loose = Vec::new();
         let again = self
             .input
@@ -542,6 +509,51 @@ impl Laying<'_, '_, '_, '_> {
         })
     }
 
+    /// A cell's blocks measured, nothing around them, and what its paragraphs' lines are
+    /// broken from.
+    fn blocks(
+        &mut self,
+        cell: &ResolvedCell,
+        (lines, cell_box): (&[Q], &CellBox),
+        items: &[(usize, Block)],
+    ) -> Result<(Vec<CellBlock>, Vec<Option<ParaSource>>), Unsupported> {
+        let document = self.cx.document;
+        let resolved: Vec<Option<Arc<Props>>> = items
+            .iter()
+            .map(|(_, b)| match b {
+                Block::Paragraph(p) => Some(self.cx.model.resolve_paragraph_props(document, p)),
+                Block::Table(_) => None,
+            })
+            .collect();
+        let mut placed: Vec<CellBlock> = Vec::with_capacity(items.len());
+        let mut sources: Vec<Option<ParaSource>> = Vec::with_capacity(items.len());
+        for (k, (offset, block)) in items.iter().enumerate() {
+            let (entry, source) = match block {
+                Block::Table(nested) => {
+                    let previous = style_before(document, items, k);
+                    (self.nested_entry(nested, (cell, lines), *offset, previous, None)?, None)
+                }
+                Block::Paragraph(p) => {
+                    let near = |j: Option<usize>| j.and_then(|j| resolved.get(j)).cloned().flatten();
+                    let neighbours = (near(k.checked_sub(1)), near(Some(k + 1)));
+                    let job = CellParagraph {
+                        paragraph: p,
+                        offset: *offset,
+                        cell_box,
+                        edges: (k == 0, k + 1 == items.len()),
+                    };
+                    let (entry, source) =
+                        self.paragraph_entry(&job, (neighbours.0.as_deref(), neighbours.1.as_deref()))?;
+                    (entry, Some(source))
+                }
+            };
+            placed.push(entry);
+            sources.push(source);
+        }
+        self.hide_blocks(cell, items, &mut placed);
+        Ok((placed, sources))
+    }
+
     /// A cell laid out around the drawings anchored in it (`wrap_cell`): how far down the
     /// lowest one text wraps around reaches, and in a cell aligned vertically, where those
     /// it does not wrap around are (`loose`).
@@ -581,6 +593,7 @@ impl Laying<'_, '_, '_, '_> {
     /// Name each floating table nested in a cell that is not placed as Word would.
     fn name_unlike(&mut self, cell: &ResolvedCell, items: &[(usize, Block)], placed: &[CellBlock]) {
         let merged = cell.merge.is_some();
+        let beside = !self.spec.mode15 && placed.iter().any(|e| !e.drawings.positioned.is_empty());
         for ((_, block), entry) in items.iter().zip(placed) {
             let (Block::Table(table), Some(float)) = (block, entry.floats()) else {
                 continue;
@@ -589,6 +602,10 @@ impl Laying<'_, '_, '_, '_> {
             if float.overlaps {
                 let why = "a floating table over another floating table or drawing of its cell is drawn where it is \
                            positioned: Word moves it beside the other";
+                self.approximate("table", why.into(), at);
+            } else if beside {
+                let why = "a floating table in a cell with a drawing text wraps around, below compatibility mode 15: \
+                           Word may place the two, and the text beside them, differently";
                 self.approximate("table", why.into(), at);
             } else if merged {
                 let why = "a floating table in a cell merged down may be placed differently where a page ends in it: \

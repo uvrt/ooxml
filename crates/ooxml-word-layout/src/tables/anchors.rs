@@ -317,14 +317,12 @@ pub fn wrap_cell(
         let tops = stack_tops(job, entries);
         for (k, y, overlaps) in floats {
             let Some(below) = top_of(&tops, (k, 0)) else { continue };
-            if let Some(CellBlock { content, .. }) = entries.get_mut(k) {
-                if let Content::Floating(float) = content {
-                    *float = Arc::new(NestedFloat {
-                        offset: y - below.top,
-                        overlaps,
-                        ..(**float).clone()
-                    });
-                }
+            if let Some(Content::Floating(float)) = entries.get_mut(k).map(|e| &mut e.content) {
+                *float = Arc::new(NestedFloat {
+                    offset: y - below.top,
+                    overlaps,
+                    ..(**float).clone()
+                });
             }
         }
     }
@@ -332,7 +330,8 @@ pub fn wrap_cell(
 }
 
 /// Each floating table of the cell positioned (its entry, its top, px from below the row's
-/// top border, and whether something lines keep off is in its place already), and what lines keep off it (Word, measured: `nested-float-word.json`):
+/// top border, and whether something lines keep off is in its place already), and what
+/// lines keep off it (Word, measured: `nested-float-word.json`):
 /// against the text it is `tblpY` below the top of the paragraph after it, as the cell is
 /// laid out without it; against the margin or the page, below the top of the cell's text
 /// area; never above that.

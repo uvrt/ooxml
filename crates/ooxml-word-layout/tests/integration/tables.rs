@@ -304,6 +304,17 @@ fn a_floating_table_splits_at_the_page_s_foot_and_the_text_goes_on_beside_its_re
     assert_eq!(pages[1], [rows(7, 9), vec![(9, 0), (9, 1), (9, 2), (9, 3)]].concat());
 }
 
+/// The pages a row goes on over after its floating table was split share one layout of the
+/// table: it is laid out again once per split, not once per page.
+#[test]
+fn a_row_s_pages_after_a_split_share_one_layout() {
+    let layout = lay_out(&around(&floating(9, 300, AT_TEXT, ""), "", 60));
+    let rows = layout.pagination.pages.iter().skip(1).flat_map(|p| &p.rows);
+    let rooms: Vec<_> = rows.map(|r| &r.room.as_ref().unwrap().flow).collect();
+    assert!(rooms.len() > 5, "{}", rooms.len());
+    assert!(rooms.iter().all(|r| std::sync::Arc::ptr_eq(r, rooms[0])));
+}
+
 #[test]
 fn a_floating_table_taller_than_pages_ends() {
     for (rows, trpr) in [(40, ""), (40, "<w:cantSplit/>")] {

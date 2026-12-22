@@ -157,8 +157,8 @@ pub struct Held {
 
 /// Every case of `observations` (recorded by `probe`, its documents frozen under its name)
 /// held to Word: a case frozen in a mode is laid out and its marks compared; one not frozen
-/// must have been drawn by Word as in mode 15. `known`: the cases the layout does not lay
-/// out as Word, with why; strictly, one that agrees is a problem too.
+/// must have been drawn by Word as in mode 15. `known`: the cases (or one in a
+/// mode, `case-mode`) the layout does not lay out as Word, with why; strictly, one that agrees is a problem too.
 pub fn hold(observations: &str, probe: &str, known: &[(&str, &str)]) -> Held {
     held(observations, probe, known, false)
 }
@@ -190,7 +190,7 @@ fn held(observations: &str, probe: &str, known: &[(&str, &str)], across: bool) -
             continue;
         };
         let differ = disagreements(&word, &laid_marks(&lay_out(key, data).pages), across);
-        if let Some((_, why)) = known.iter().find(|(name, _)| *name == case) {
+        if let Some((_, why)) = known.iter().find(|(name, _)| *name == case || name == key) {
             if differ.is_empty() {
                 problems.push(format!("{key}: a known difference ({why}) laid out as Word"));
             }

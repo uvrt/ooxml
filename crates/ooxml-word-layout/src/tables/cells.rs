@@ -275,11 +275,9 @@ pub fn cell_stack(
     let mut out = Vec::with_capacity(shown.iter().map(|(_, e)| e.pitches.len()).sum());
     let mut previous: Option<&CellBlock> = None;
     for (index, (entry, paragraph)) in shown.iter().enumerate() {
-        let mut floated = false;
-        while let Some(k) = floats.next_if(|k| k < entry) {
-            out.push(StackedLine::new(k, 0, StackedRoom::default()));
-            floated = true;
-        }
+        let above = out.len();
+        out.extend(std::iter::from_fn(|| floats.next_if(|k| k < entry)).map(float_line));
+        let floated = out.len() > above;
         let (gap, boxed) = match previous {
             None => {
                 let kept = match vanished_at(entries, entry.checked_sub(1)) {
@@ -344,12 +342,17 @@ pub fn cell_stack(
         }
         previous = Some(paragraph);
     }
-    out.extend(floats.map(|k| StackedLine::new(k, 0, StackedRoom::default())));
+    out.extend(floats.map(float_line));
     let after = match previous {
         Some(p) if !(p.contextual && p.effective_style.as_ref() == default_style) => Px::twips(p.after),
         _ => Px::ZERO,
     };
     (out, after)
+}
+
+/// The stacked line of a floating table, block `k`: it takes no room.
+fn float_line(k: usize) -> StackedLine {
+    StackedLine::new(k, 0, StackedRoom::default())
 }
 
 /// Entry `k` where it is a vanished paragraph.
