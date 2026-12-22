@@ -79,6 +79,12 @@ impl IdPool {
         self.values.extend(values);
     }
 
+    /// Every value, and where each seed's generation got to, taken out of the pool.
+    #[must_use]
+    pub fn into_parts(self) -> (HashSet<u32>, BTreeMap<String, usize>) {
+        (self.values, self.cursors)
+    }
+
     /// Where each seed's generation got to.
     #[must_use]
     pub fn cursors(&self) -> &BTreeMap<String, usize> {
@@ -127,6 +133,15 @@ impl IdPool {
     /// seed's sequence the pool lacks, never 0, upper-case eight-digit hex as Word writes
     /// them; the pool gains them (docx-agent's `generate`).
     pub fn generate(&mut self, seed: &str, count: usize) -> Vec<String> {
+        self.draw(seed, count)
+            .into_iter()
+            .map(|value| format!("{value:08X}"))
+            .collect()
+    }
+
+    /// [`IdPool::generate`], as values.
+    pub fn draw(&mut self, seed: &str, count: usize) -> Vec<u32> {
+        self.values.reserve(count);
         let mut k = match self.cursors.get(seed) {
             Some(k) => *k,
             None => self.after_last(seed),
@@ -146,7 +161,7 @@ impl IdPool {
             if value == 0 || !self.values.insert(value) {
                 continue;
             }
-            out.push(format!("{value:08X}"));
+            out.push(value);
         }
         self.sequences.insert(seed.to_owned(), sequence);
         self.cursors.insert(seed.to_owned(), k);
@@ -309,7 +324,15 @@ pub fn block_and_drawing_ids(roots: &[&Element]) -> (HashSet<u32>, HashSet<u64>)
 /// Every drawing number (`wp:docPr/@id`) written in `roots`.
 #[must_use]
 pub fn drawing_numbers(roots: &[&Element]) -> HashSet<u64> {
-    block_and_drawing_ids(roots).1
+    let mut drawings = HashSet::new();
+    for root in roots {
+        visit(root, &mut |e| {
+            if let Some(HeldId::Drawing(number)) = held_id(e) {
+                drawings.insert(number);
+            }
+        });
+    }
+    drawings
 }
 
 /// A number written in ASCII digits only (Python's `isdigit` then `int`, for what Word writes).

@@ -5,6 +5,8 @@
 //! reading it nor letting the earlier one go visits each block of a long body. Places are not
 //! stored: a node's place is its position, counted through the runs.
 //!
+//! An element whose value is none (`make` found nothing to keep of it) takes no value.
+//!
 //! Must not: make a value of an element it shares with the earlier reading (the value is
 //! taken by pointer), or keep anything the list's nodes do not determine.
 
@@ -16,11 +18,11 @@ use std::sync::Arc;
 /// later version remakes it).
 const RUN: usize = 64;
 
-/// One element and its value.
+/// One element and its value, where it has one.
 #[derive(Debug)]
 struct Slot<T> {
     element: Arc<Element>,
-    value: Arc<T>,
+    value: Option<Arc<T>>,
 }
 
 /// Neighbouring places of the list: per node, its element's slot (`None` for a node that is
@@ -47,7 +49,8 @@ impl<T> Clone for Runs<T> {
 }
 
 impl<T> Runs<T> {
-    /// The values of `children`'s elements that `keep` keeps, each made by `make`; `earlier`,
+    /// The values of `children`'s elements that `keep` keeps, each made by `make`
+    /// (`None`: it has none); `earlier`,
     /// a reading of another version of the list (any version: the stretch between them is
     /// remade), whose runs outside that stretch are taken as they are and whose elements
     /// within it are not made again.
@@ -55,7 +58,7 @@ impl<T> Runs<T> {
         children: &Children,
         earlier: Option<&Runs<T>>,
         keep: &impl Fn(&Element) -> bool,
-        make: &impl Fn(&Arc<Element>) -> T,
+        make: &impl Fn(&Arc<Element>) -> Option<T>,
     ) -> Runs<T> {
         let Some(earlier) = earlier.filter(|e| !e.runs.is_empty()) else {
             return Runs {
@@ -76,7 +79,7 @@ impl<T> Runs<T> {
         let high = old_end.max(low + 1);
         let mut runs = Vec::with_capacity(earlier.runs.len() + 1);
         let (mut at, mut remade): (usize, Option<(usize, usize)>) = (0, None);
-        let mut known: HashMap<*const Element, &Arc<T>> = HashMap::new();
+        let mut known: HashMap<*const Element, &Option<Arc<T>>> = HashMap::new();
         for run in &earlier.runs {
             let end = at + run.slots.len();
             if end <= low {
@@ -103,15 +106,20 @@ impl<T> Runs<T> {
         }
     }
 
-    /// Each kept element's place in the list, the element and its value, in order.
+    /// Each kept element that has a value: its place in the list, the element and the value,
+    /// in order.
     pub(super) fn iter(&self) -> impl Iterator<Item = (u32, &Arc<Element>, &Arc<T>)> {
         self.runs
             .iter()
             .flat_map(|run| run.slots.iter())
             .enumerate()
             .filter_map(|(k, slot)| {
-                slot.as_ref()
-                    .map(|s| (u32::try_from(k).unwrap_or(u32::MAX), &s.element, &s.value))
+                let slot = slot.as_ref()?;
+                Some((
+                    u32::try_from(k).unwrap_or(u32::MAX),
+                    &slot.element,
+                    slot.value.as_ref()?,
+                ))
             })
     }
 }
@@ -126,9 +134,9 @@ fn shifted(old: usize, old_end: usize, new_end: usize) -> usize {
 fn made<T>(
     children: &Children,
     range: std::ops::Range<usize>,
-    known: &HashMap<*const Element, &Arc<T>>,
+    known: &HashMap<*const Element, &Option<Arc<T>>>,
     keep: &impl Fn(&Element) -> bool,
-    make: &impl Fn(&Arc<Element>) -> T,
+    make: &impl Fn(&Arc<Element>) -> Option<T>,
 ) -> Vec<Arc<Run<T>>> {
     let mut runs = Vec::new();
     let mut slots = Vec::with_capacity(RUN);
@@ -138,7 +146,7 @@ fn made<T>(
                 element: Arc::clone(element),
                 value: known
                     .get(&Arc::as_ptr(element))
-                    .map_or_else(|| Arc::new(make(element)), |v| Arc::clone(v)),
+                    .map_or_else(|| make(element).map(Arc::new), |v| (*v).clone()),
             }),
             _ => None,
         };
@@ -186,6 +194,7 @@ mod tests {
         let made = Cell::new(0usize);
         let make = |_: &Arc<Element>| {
             made.set(made.get() + 1);
+            Some(())
         };
         let keep = |_: &Element| true;
         let mut list = Children::from_vec(nodes(1000));
@@ -212,7 +221,7 @@ mod tests {
             made.set(0);
             let next_runs = Runs::read(&list, Some(&runs), &keep, &make);
             assert_eq!(made.get(), elements, "round {round}: only the new elements are made");
-            let again = Runs::read(&list, None, &keep, &|_: &Arc<Element>| ());
+            let again = Runs::read(&list, None, &keep, &|_: &Arc<Element>| Some(()));
             let places = |r: &Runs<()>| r.iter().map(|(k, e, _)| (k, Arc::as_ptr(e))).collect::<Vec<_>>();
             assert_eq!(places(&next_runs), places(&again), "round {round}");
             runs = next_runs;
@@ -224,13 +233,28 @@ mod tests {
     }
 
     #[test]
+    fn an_element_with_nothing_to_keep_has_no_value_and_is_not_asked_again() {
+        let list = Children::from_vec(nodes(10));
+        let asked = Cell::new(0usize);
+        let none = |_: &Arc<Element>| {
+            asked.set(asked.get() + 1);
+            None::<()>
+        };
+        let runs = Runs::read(&list, None, &|_| true, &none);
+        assert_eq!((runs.iter().count(), asked.get()), (0, 8));
+        let grown = list.splice(10..10, nodes(1)).unwrap_or_else(|| panic!("a splice"));
+        let later = Runs::read(&grown, Some(&runs), &|_| true, &none);
+        assert_eq!((later.iter().count(), asked.get()), (0, 9));
+    }
+
+    #[test]
     fn runs_away_from_an_edit_are_shared() {
         let list = Children::from_vec(nodes(RUN * 10));
-        let runs = Runs::read(&list, None, &|_| true, &|_| ());
+        let runs = Runs::read(&list, None, &|_| true, &|_| Some(()));
         let edited = list
             .splice(RUN * 5..RUN * 5 + 1, nodes(1))
             .unwrap_or_else(|| panic!("a splice"));
-        let later = Runs::read(&edited, Some(&runs), &|_| true, &|_| ());
+        let later = Runs::read(&edited, Some(&runs), &|_| true, &|_| Some(()));
         let shared = later
             .runs
             .iter()

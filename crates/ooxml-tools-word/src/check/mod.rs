@@ -584,11 +584,9 @@ fn internal(error: &ooxml_word_edit::EditError) -> ToolError {
 fn validate(owned: Owned<'_>, scope: Option<&Scope>) -> Result<Value, ToolError> {
     use crate::problems::listed;
     let now = problems(owned.doc).map_err(|e| internal(&e))?;
-    let delta = Delta::of(owned.baseline, &now);
-    let warnings_now: Vec<_> = now
-        .iter()
-        .filter(|p| p.is_warning() && !owned.baseline.contains(p))
-        .collect();
+    let baseline = owned.baseline.problems();
+    let delta = Delta::of(baseline, &now);
+    let warnings_now: Vec<_> = now.iter().filter(|p| p.is_warning() && !baseline.contains(p)).collect();
     let mut out = Map::new();
     let Some(scope) = scope else {
         out.insert("new".into(), listed(&delta.new_found));

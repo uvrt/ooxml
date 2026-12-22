@@ -10,15 +10,10 @@
 
 use super::declared::ensured_head;
 use super::namespaces::cleaned;
-use crate::docx::live_paths;
-use crate::ids::{valid_long_hex, IdState, PartIds, W14, WP, WP14};
-use ooxml_xml::{Attribute, Children, Element, Head, Name, Node, QName};
+use crate::ids::{valid_long_hex, Lacking, PartIds, Places, W14, WP, WP14};
+use ooxml_xml::{Attribute, Children, Element, Head, Name, Node, QName, LEAF_MAX};
 use std::collections::HashMap;
 use std::sync::Arc;
-
-/// Attributes to set on an element, in order: each one's name (with the prefix it is
-/// written with there) and value.
-type Attrs = Vec<(Name, String)>;
 
 /// The names of a pair of ids: their namespace, its usual prefix, and the two locals.
 type Names = (&'static str, &'static str, [&'static str; 2]);
@@ -32,11 +27,8 @@ const DRAWING_IDS: Names = (WP14, "wp14", ["anchorId", "editId"]);
 pub struct Unstamped<'p> {
     part: &'p str,
     root: &'p Arc<Element>,
-    /// Each paragraph's place.
-    paragraphs: Vec<Box<[u32]>>,
-    /// Each row's place.
-    rows: Vec<Box<[u32]>>,
-    drawings: Vec<Box<[u32]>>,
+    blocks: Lacking,
+    drawings: Places,
 }
 
 /// The blocks of the part `part` (its root `root`, its index `ids`) without a durable id;
@@ -45,65 +37,111 @@ pub struct Unstamped<'p> {
 #[must_use]
 pub fn unstamped<'p>(part: &'p str, root: &'p Arc<Element>, ids: &PartIds, drawings: bool) -> Option<Unstamped<'p>> {
     // the index counts what lacks an id: a stamped part is not walked
-    let (paragraphs, rows) = if ids.fully_stamped() {
-        (Vec::new(), Vec::new())
-    } else {
-        let paragraphs = ids
-            .paragraphs()
-            .iter()
-            .filter(|p| p.state != IdState::Ok)
-            .map(|p| p.path)
-            .collect();
-        (paragraphs, ids.unstamped_rows())
-    };
-    let drawings: Vec<Box<[u32]>> = if drawings {
-        live_paths(root, &[], &|e| {
-            (e.name().is(Some(WP), "inline") || e.name().is(Some(WP), "anchor"))
-                && !(e.attribute(Some(WP14), "anchorId").is_some_and(valid_long_hex)
-                    && e.attribute(Some(WP14), "editId").is_some_and(valid_long_hex))
-        })
-        .into_iter()
-        .map(|d| d.path)
-        .collect()
-    } else {
-        Vec::new()
-    };
-    (!(paragraphs.is_empty() && rows.is_empty() && drawings.is_empty())).then_some(Unstamped {
+    lacking(part, root, ids.lacking(), drawings)
+}
+
+/// [`unstamped`] of a part opened, which has no index yet.
+pub(super) fn unstamped_at_open<'p>(part: &'p str, root: &'p Arc<Element>) -> Option<Unstamped<'p>> {
+    lacking(part, root, Lacking::of(root), true)
+}
+
+fn lacking<'p>(part: &'p str, root: &'p Arc<Element>, blocks: Lacking, drawings: bool) -> Option<Unstamped<'p>> {
+    let mut found = Places::default();
+    if drawings {
+        drawings_lacking(root, &mut Vec::new(), &mut found);
+    }
+    let none = blocks.paragraphs.is_empty() && blocks.rows.is_empty() && found.is_empty();
+    (!none).then_some(Unstamped {
         part,
         root,
-        paragraphs,
-        rows,
-        drawings,
+        blocks,
+        drawings: found,
     })
+}
+
+/// The live drawings below `element` (at `path`) without both their ids, into `out`.
+fn drawings_lacking(element: &Element, path: &mut Vec<u32>, out: &mut Places) {
+    let lacks = |e: &Element| {
+        (e.name().is(Some(WP), "inline") || e.name().is(Some(WP), "anchor"))
+            && !(e.attribute(Some(WP14), "anchorId").is_some_and(valid_long_hex)
+                && e.attribute(Some(WP14), "editId").is_some_and(valid_long_hex))
+    };
+    for (k, node) in element.children().iter().enumerate() {
+        let Node::Element(child) = node else { continue };
+        if crate::mc::unchosen(element, k) {
+            continue;
+        }
+        path.push(u32::try_from(k).unwrap_or(u32::MAX));
+        if lacks(child) {
+            out.push(path, &[]);
+        }
+        drawings_lacking(child, path, out);
+        path.pop();
+    }
 }
 
 /// What stamping made of a part.
 #[derive(Debug, Clone)]
-pub struct Stamp {
+pub struct Stamp<V> {
     /// The part's root, every block stamped.
     pub root: Arc<Element>,
     /// Every value drawn, in the order given: what the part's stamps are known by.
-    pub given: Vec<String>,
+    pub given: Vec<V>,
 }
 
-/// What draws ids: a seed and a count give that many new values (upper-case hex), or the
-/// caller's error.
-pub type Draw<'a, E> = dyn FnMut(&str, usize) -> Result<Vec<String>, E> + 'a;
+/// An id as a draw gives it: a value, or the text an edit's draw stands in with.
+pub trait DrawnId {
+    /// It as an attribute holds it (a value as eight upper-case hex digits, as Word writes
+    /// one).
+    fn written(&self) -> Arc<str>;
+}
+
+impl DrawnId for u32 {
+    fn written(&self) -> Arc<str> {
+        let digits: [u8; 8] = std::array::from_fn(|k| {
+            let digit = u8::try_from((self >> (28 - 4 * k)) & 0xF).unwrap_or(0);
+            if digit < 10 {
+                b'0' + digit
+            } else {
+                b'A' + digit - 10
+            }
+        });
+        Arc::from(std::str::from_utf8(&digits).unwrap_or_default())
+    }
+}
+
+impl DrawnId for String {
+    fn written(&self) -> Arc<str> {
+        Arc::from(self.as_str())
+    }
+}
+
+/// What draws ids: a seed and a count give that many new values, or the caller's error.
+pub type Draw<'a, V, E> = dyn FnMut(&str, usize) -> Result<Vec<V>, E> + 'a;
+
+/// The ids of blocks another version holds, by place: each one's paraId and textId.
+pub type Inherited = HashMap<Box<[u32]>, [String; 2]>;
+
+/// One element to stamp: its place, and where its first drawn id is among those given
+/// (`None`: it inherits its ids).
+struct Slot<'s> {
+    path: &'s [u32],
+    given: Option<u32>,
+}
 
 impl Unstamped<'_> {
-    /// The part stamped, its ids drawn by `draw` (a seed and a count: that many new values,
-    /// upper-case hex): one draw per seed.
+    /// The part stamped, its ids drawn by `draw` (a seed and a count: that many new
+    /// values): one draw per seed.
     ///
     /// # Errors
     /// What `draw` returns.
-    pub fn stamp<E>(&self, draw: &mut Draw<'_, E>) -> Result<Stamp, E> {
+    pub fn stamp<V: DrawnId, E>(&self, draw: &mut Draw<'_, V, E>) -> Result<Stamp<V>, E> {
         self.stamp_inheriting(&HashMap::new(), draw)
     }
 
     /// The places of the paragraphs and rows to stamp, in document order.
     pub fn blocks(&self) -> impl Iterator<Item = &[u32]> + '_ {
-        let paragraphs = self.paragraphs.iter().map(|path| &**path);
-        paragraphs.chain(self.rows.iter().map(|path| &**path))
+        self.blocks.paragraphs.iter().chain(self.blocks.rows.iter())
     }
 
     /// [`Unstamped::stamp`], a paragraph or row whose place `inherited` holds given those
@@ -111,95 +149,195 @@ impl Unstamped<'_> {
     ///
     /// # Errors
     /// What `draw` returns.
-    pub fn stamp_inheriting<E>(
+    pub fn stamp_inheriting<V: DrawnId, E>(
         &self,
-        inherited: &HashMap<Box<[u32]>, [String; 2]>,
-        draw: &mut Draw<'_, E>,
-    ) -> Result<Stamp, E> {
+        inherited: &Inherited,
+        draw: &mut Draw<'_, V, E>,
+    ) -> Result<Stamp<V>, E> {
         let part = self.part;
-        let mut sets: Vec<(Box<[u32]>, Attrs)> = Vec::new();
+        let (paragraphs, rows) = (&self.blocks.paragraphs, &self.blocks.rows);
+        let mut slots = Vec::with_capacity(paragraphs.len() + rows.len() + self.drawings.len());
         let mut given = Vec::new();
-        let paths: Vec<&[u32]> = self.paragraphs.iter().map(|path| &**path).collect();
-        let drawn = self.pairs(draw, part, &paths, inherited, BLOCK_IDS, &mut given)?;
-        for (path, (attrs, _)) in self.paragraphs.iter().zip(drawn) {
-            sets.push((path.clone(), attrs));
-        }
-        let paths: Vec<&[u32]> = self.rows.iter().map(|path| &**path).collect();
-        let drawn = self.pairs(draw, &format!("{part}\0row"), &paths, inherited, BLOCK_IDS, &mut given)?;
-        for (path, (attrs, _)) in self.rows.iter().zip(drawn) {
-            sets.push((path.clone(), attrs));
-        }
-        let paths: Vec<&[u32]> = self.drawings.iter().map(|path| &**path).collect();
         let none = HashMap::new();
-        let drawn = self.pairs(
-            draw,
-            &format!("{part}\0drawing"),
-            &paths,
-            &none,
-            DRAWING_IDS,
-            &mut given,
-        )?;
-        for (path, (attrs, _)) in self.drawings.iter().zip(drawn) {
-            sets.push((path.clone(), attrs));
+        // all of a seed's at once (one draw per seed: an edit's draw copies the version's id
+        // maps)
+        for (seed, places, inherited) in [
+            ("", paragraphs, inherited),
+            ("\0row", rows, inherited),
+            ("\0drawing", &self.drawings, &none),
+        ] {
+            let mut next = given.len();
+            let first = next;
+            for path in places.iter() {
+                let inherits = !inherited.is_empty() && inherited.contains_key(path);
+                slots.push(Slot {
+                    path,
+                    given: if inherits { None } else { u32::try_from(next).ok() },
+                });
+                next += if inherits { 0 } else { 2 };
+            }
+            if next > first {
+                let mut drawn = draw(&format!("{part}{seed}"), next - first)?;
+                if given.is_empty() {
+                    given = drawn;
+                } else {
+                    given.append(&mut drawn);
+                }
+            }
         }
-        let mut sorted: Vec<(&[u32], &Attrs)> = sets.iter().map(|(p, s)| (&**p, s)).collect();
-        sorted.sort_by(|a, b| a.0.cmp(b.0));
-        let mut root = rewrite(self.root, 0, &sorted);
-        if !self.paragraphs.is_empty() {
+        slots.sort_unstable_by(|a, b| a.path.cmp(b.path));
+        let mut stamping = Stamping {
+            given: &given,
+            inherited,
+            names: Vec::new(),
+        };
+        let mut root = stamping.element(self.root, 0, &slots, Prefixes::default());
+        if !paragraphs.is_empty() {
             root = ensured(&root, false);
         }
         root = ensured(&root, !self.drawings.is_empty());
         Ok(Stamp { root, given })
     }
+}
 
-    /// Two ids for each element of `paths`, in order: those `inherited` holds for its place,
-    /// else drawn from `seed`, all at once (one draw per seed: an edit's draw copies the
-    /// version's id maps); for each, the attributes `locals` (in `namespace`, written with the
-    /// prefix in scope there) and the first id. Every value drawn goes in `given`.
-    fn pairs<E>(
-        &self,
-        draw: &mut Draw<'_, E>,
-        seed: &str,
-        paths: &[&[u32]],
-        inherited: &HashMap<Box<[u32]>, [String; 2]>,
-        names: Names,
-        given: &mut Vec<String>,
-    ) -> Result<Vec<(Attrs, String)>, E> {
-        if paths.is_empty() {
-            return Ok(Vec::new());
+/// The prefixes in scope at an element for the namespaces of the ids: the nearest
+/// declaration of each on the way down ([`prefix_at`]).
+#[derive(Debug, Clone, Copy, Default)]
+struct Prefixes<'t> {
+    blocks: Option<&'t str>,
+    drawings: Option<&'t str>,
+}
+
+impl<'t> Prefixes<'t> {
+    fn below(self, element: &'t Element) -> Prefixes<'t> {
+        if element.namespaces().is_empty() {
+            return self;
         }
-        let (namespace, usual, locals) = names;
-        let wanted = paths.iter().filter(|p| !inherited.contains_key(**p)).count();
-        let ids = if wanted == 0 {
-            Vec::new()
-        } else {
-            draw(seed, 2 * wanted)?
+        Prefixes {
+            blocks: declared_prefix(element, W14).or(self.blocks),
+            drawings: declared_prefix(element, WP14).or(self.drawings),
+        }
+    }
+}
+
+/// How many children of one element are spliced in place; past it the children are built
+/// again in one pass.
+const SPLICES: usize = 32;
+
+/// One stamping of a part: the ids given and the names they are written with.
+struct Stamping<'s, V> {
+    given: &'s [V],
+    inherited: &'s Inherited,
+    /// The names made so far, by namespace and prefix.
+    names: Vec<(&'static str, &'s str, [Name; 2])>,
+}
+
+impl<'s, V: DrawnId> Stamping<'s, V> {
+    /// `element` with the ids of `slots` set on the elements they name: each a path below
+    /// `element` from `depth` on, sorted (an element's own before its descendants'); every
+    /// unchanged subtree shared. One walk down the paths, each consumed once.
+    fn element(
+        &mut self,
+        element: &'s Arc<Element>,
+        depth: usize,
+        slots: &[Slot<'_>],
+        prefixes: Prefixes<'s>,
+    ) -> Arc<Element> {
+        let prefixes = prefixes.below(element);
+        let (own, below) = match slots.split_first() {
+            Some((own, below)) if own.path.len() == depth => (Some(own), below),
+            _ => (None, slots),
         };
-        let mut fresh = ids.as_chunks::<2>().0.iter();
-        let pairs: Vec<[String; 2]> = paths
-            .iter()
-            .map(|path| match inherited.get(*path) {
-                Some(pair) => pair.clone(),
-                None => fresh.next().cloned().unwrap_or_default(),
-            })
-            .collect();
-        // the names, one pair per prefix the attributes are written with
-        let mut named: HashMap<String, [Name; 2]> = HashMap::new();
-        let out = paths
-            .iter()
-            .zip(&pairs)
-            .map(|(path, pair)| {
-                let prefix = prefix_at(self.root, path, namespace, usual);
-                let names = named.entry(prefix).or_insert_with_key(|prefix| {
-                    locals.map(|local| Arc::new(QName::new(Some(prefix), local, Some(namespace))))
-                });
-                let attrs: Attrs = names.iter().cloned().zip(pair.iter().cloned()).collect();
-                let [first, _] = pair;
-                (attrs, first.clone())
-            })
-            .collect();
-        given.extend(ids);
-        Ok(out)
+        let children = self.children(element.children(), depth, below, prefixes);
+        match own {
+            Some(slot) => {
+                let head = self.head(element, slot, prefixes);
+                Arc::new(Element::from_head(Arc::new(head), children))
+            }
+            None => Arc::new(element.with_children(children)),
+        }
+    }
+
+    /// `children` with those `slots` reach stamped ([`Stamping::element`]).
+    fn children(
+        &mut self,
+        children: &'s Children,
+        depth: usize,
+        slots: &[Slot<'_>],
+        prefixes: Prefixes<'s>,
+    ) -> Children {
+        let groups = || slots.chunk_by(|a, b| a.path.get(depth) == b.path.get(depth));
+        let stamped = groups().filter_map(|group| {
+            let k = *group.first()?.path.get(depth)? as usize;
+            let child = children.get(k)?.as_element()?;
+            Some((k, Node::Element(self.element(child, depth + 1, group, prefixes))))
+        });
+        // a few of a wide element's: spliced, the rest of the rope shared (a narrow one's
+        // children are one leaf, which any splice copies whole)
+        if children.len() > LEAF_MAX && groups().count() <= SPLICES {
+            return stamped.fold(children.clone(), |children, (k, node)| {
+                children.splice(k..k + 1, vec![node]).unwrap_or(children)
+            });
+        }
+        if slots.is_empty() {
+            return children.clone();
+        }
+        let mut nodes = children.to_vec();
+        for (k, node) in stamped {
+            if let Some(slot) = nodes.get_mut(k) {
+                *slot = node;
+            }
+        }
+        Children::from_vec(nodes)
+    }
+
+    /// `element`'s head with the ids of `slot`: each in its place, or after the attributes.
+    fn head(&mut self, element: &'s Element, slot: &Slot<'_>, prefixes: Prefixes<'s>) -> Head {
+        let head = element.head();
+        let names = if head.name.namespace() == Some(WP) {
+            self.names(DRAWING_IDS, prefixes.drawings)
+        } else {
+            self.names(BLOCK_IDS, prefixes.blocks)
+        };
+        let ids: [Arc<str>; 2] = match slot.given {
+            Some(at) => std::array::from_fn(|k| {
+                self.given
+                    .get(at as usize + k)
+                    .map_or_else(|| Arc::from(""), DrawnId::written)
+            }),
+            None => match self.inherited.get(slot.path) {
+                Some(pair) => pair.each_ref().map(|id| Arc::from(id.as_str())),
+                None => [Arc::from(""), Arc::from("")],
+            },
+        };
+        let mut attributes = Vec::with_capacity(head.attributes.len() + 2);
+        attributes.extend(head.attributes.iter().cloned());
+        for (name, value) in names.into_iter().zip(ids) {
+            match attributes
+                .iter_mut()
+                .find(|a: &&mut Attribute| a.name.is(name.namespace(), name.local()))
+            {
+                Some(a) => a.value = value,
+                None => attributes.push(Attribute { name, value }),
+            }
+        }
+        Head {
+            name: head.name.clone(),
+            namespaces: head.namespaces.clone(),
+            attributes: attributes.into(),
+        }
+    }
+
+    /// The names of a pair of ids, written with `prefix` (`None`: the usual one).
+    fn names(&mut self, (namespace, usual, locals): Names, prefix: Option<&'s str>) -> [Name; 2] {
+        let prefix = prefix.unwrap_or(usual);
+        let made = self.names.iter().find(|(n, p, _)| *n == namespace && *p == prefix);
+        if let Some((_, _, names)) = made {
+            return names.clone();
+        }
+        let names = locals.map(|local| Arc::new(QName::new(Some(prefix), local, Some(namespace))));
+        self.names.push((namespace, prefix, names.clone()));
+        names
     }
 }
 
@@ -218,112 +356,31 @@ fn ensured(root: &Arc<Element>, drawings: bool) -> Arc<Element> {
     }
 }
 
+/// The first prefix `element` itself declares for `namespace`.
+fn declared_prefix<'t>(element: &'t Element, namespace: &str) -> Option<&'t str> {
+    element
+        .namespaces()
+        .iter()
+        .find(|d| &*d.uri == namespace && d.prefix.is_some())?
+        .prefix
+        .as_deref()
+}
+
 /// The prefix `namespace`'s attributes are written with at the element at `path` below
 /// `root`: the nearest declaration on the way down, else the namespace's usual prefix.
 #[must_use]
 pub fn prefix_at(root: &Element, path: &[u32], namespace: &str, usual: &str) -> String {
-    let declared = |e: &Element| {
-        e.namespaces()
-            .iter()
-            .find(|d| &*d.uri == namespace && d.prefix.is_some())
-            .and_then(|d| d.prefix.as_deref().map(str::to_owned))
-    };
-    let mut found = declared(root);
+    let mut found = declared_prefix(root, namespace);
     let mut at = root;
     for k in path {
         let Some(child) = at.children().get(*k as usize).and_then(Node::as_element) else {
             break;
         };
         at = child;
-        found = declared(at).or(found);
+        found = declared_prefix(at, namespace).or(found);
     }
-    found.unwrap_or_else(|| usual.to_owned())
+    found.unwrap_or(usual).to_owned()
 }
-
-/// `element` with the attributes of `sets` set on the elements they name: each a path
-/// below `element` from `depth` on, sorted (an element's own before its descendants'); every
-/// unchanged subtree shared. One walk down the paths, each consumed once.
-fn rewrite(element: &Arc<Element>, depth: usize, sets: &[(&[u32], &Attrs)]) -> Arc<Element> {
-    let own = sets
-        .iter()
-        .take_while(|(p, _)| p.len() == depth)
-        .map(|(_, a)| *a)
-        .last();
-    let below = sets
-        .get(sets.iter().take_while(|(p, _)| p.len() == depth).count()..)
-        .unwrap_or_default();
-    // the children `below` reaches, each with its paths (contiguous: the paths are sorted)
-    let mut edited: Vec<(usize, Node)> = Vec::new();
-    let mut at = 0;
-    while let Some((first, _)) = below.get(at) {
-        let Some(&k) = first.get(depth) else {
-            at += 1;
-            continue;
-        };
-        let end = at
-            + below
-                .get(at..)
-                .unwrap_or_default()
-                .iter()
-                .take_while(|(p, _)| p.get(depth) == Some(&k))
-                .count();
-        if let Some(Node::Element(child)) = element.children().get(k as usize) {
-            let group = below.get(at..end).unwrap_or_default();
-            edited.push((k as usize, Node::Element(rewrite(child, depth + 1, group))));
-        }
-        at = end;
-    }
-    let children = if edited.is_empty() {
-        element.children().clone()
-    } else if edited.len() > SPLICES {
-        // many children: built once (a splice each copies a path of the rope)
-        let mut nodes: Vec<Node> = element.children().iter().cloned().collect();
-        for (k, node) in edited {
-            if let Some(slot) = nodes.get_mut(k) {
-                *slot = node;
-            }
-        }
-        Children::from_vec(nodes)
-    } else {
-        let mut children = element.children().clone();
-        for (k, node) in edited {
-            if let Some(spliced) = children.splice(k..k + 1, vec![node]) {
-                children = spliced;
-            }
-        }
-        children
-    };
-    match own {
-        Some(sets) => {
-            // the head's attributes copied once, each set in its place or added after them
-            let head = element.head();
-            let mut attributes = head.attributes.to_vec();
-            for (name, value) in sets.iter() {
-                match attributes
-                    .iter_mut()
-                    .find(|a| a.name.is(name.namespace(), name.local()))
-                {
-                    Some(a) => a.value = Arc::from(value.as_str()),
-                    None => attributes.push(Attribute {
-                        name: Arc::clone(name),
-                        value: Arc::from(value.as_str()),
-                    }),
-                }
-            }
-            let head = Head {
-                name: head.name.clone(),
-                namespaces: head.namespaces.clone(),
-                attributes: attributes.into(),
-            };
-            Arc::new(Element::from_head(Arc::new(head), children))
-        }
-        None => Arc::new(element.with_children(children)),
-    }
-}
-
-/// How many children of one element are spliced in place; past it the children are built
-/// again in one pass.
-const SPLICES: usize = 32;
 
 /// `head` with the attribute `name` set to `value`: in its place when the element has it,
 /// else after the others.

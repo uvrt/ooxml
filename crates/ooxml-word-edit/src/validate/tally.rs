@@ -92,7 +92,7 @@ impl Sum {
             field_low: facts.field_low,
             annotation_max: facts.annotation_max,
             unstamped: facts.unstamped_drawings,
-            moves: facts.moves.len(),
+            moves: facts.marks().moves.len(),
             ..Sum::default()
         }
     }

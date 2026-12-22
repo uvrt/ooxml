@@ -117,7 +117,7 @@ impl FormatCall for Outside<'_> {
 pub(crate) fn opened_version<'a>(editing: &Editing<'a>, last_check: &'a LastCheck) -> Version<'a> {
     let owned = Owned {
         doc: editing.opened,
-        baseline: editing.editor.baseline(),
+        baseline: editing.editor,
         last_check,
         layout: None,
         layout_limit: None,

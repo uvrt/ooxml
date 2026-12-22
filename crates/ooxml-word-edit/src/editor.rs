@@ -1,5 +1,6 @@
 //! Owns: [`Editor`], one Word document's versions in an `ooxml-store` store with the
-//! problems it opened with, and the run of a command through it: validate and prepare on a
+//! problems it opened with (found the first time they are asked for, before any lock of the
+//! store is taken), and the run of a command through it: validate and prepare on a
 //! snapshot, commit (rebased past concurrent commits, prepared again on a conflict), then
 //! the result from the change and the version after it ([`Edited`]): what it touched and
 //! the validation delta (design section 5, "Results"); every command followed by the
@@ -14,19 +15,22 @@ use crate::doc::{Setup, WordDoc};
 use crate::ids_delta::{ids_delta_of, IdsDelta};
 use crate::pool::EarlierIds;
 use crate::touched::{touched_of, Touched};
-use crate::validate::{problems, Delta, Problem};
+use crate::validate::{problems, Delta, OpenedProblems, Problem};
 use crate::{EditError, Result};
 use ooxml_derive::CacheBudget;
 use ooxml_opc::Package;
 use ooxml_store::{Caller, Clock, Command, CommitTiming, Snapshot, Store, StoreConfig, Txn};
 use ooxml_word_model::ids::{LoadedState, VersionDelta};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 /// One Word document's versions, with the problems it opened with.
 pub struct Editor {
     store: Store<WordDoc>,
-    baseline: Vec<Problem>,
+    /// The version it was opened as.
+    opened: Snapshot<WordDoc>,
+    /// The opened version's problems, once asked for.
+    baseline: OnceLock<Vec<Problem>>,
     clock: Arc<dyn Clock>,
 }
 
@@ -189,8 +193,15 @@ impl Editor {
     /// control shows its node).
     fn of_doc(doc: WordDoc, config: StoreConfig, clock: Arc<dyn Clock>) -> Result<Editor> {
         let store = crate::controls::opened_store(doc, config, Arc::clone(&clock))?;
-        let baseline = problems(store.snapshot().doc())?;
-        Ok(Editor { store, baseline, clock })
+        let opened = store.snapshot();
+        // read here, so that a document no reading can open is refused by its opening
+        opened.doc().docx()?;
+        Ok(Editor {
+            store,
+            opened,
+            baseline: OnceLock::new(),
+            clock,
+        })
     }
 
     /// The store.
@@ -199,10 +210,28 @@ impl Editor {
         &self.store
     }
 
-    /// The problems the document opened with.
+    /// The version the document was opened as.
+    #[must_use]
+    pub fn opened(&self) -> &Snapshot<WordDoc> {
+        &self.opened
+    }
+
+    /// The problems the document opened with, found the first time they are asked for:
+    /// callers that ask at once wait for the one finding them. Every change asks before it
+    /// takes the store ([`Editor::run_with`], [`Editor::run_in`], [`Editor::receive`]), so
+    /// the opened version is validated whole outside the store's lock, and each later
+    /// version from what the one before it kept.
     #[must_use]
     pub fn baseline(&self) -> &[Problem] {
-        &self.baseline
+        // validation fails only where the version cannot be read, and opening read it
+        self.baseline
+            .get_or_init(|| problems(self.opened.doc()).unwrap_or_default())
+    }
+
+    /// Whether the problems the document opened with have been asked for.
+    #[must_use]
+    pub fn baseline_found(&self) -> bool {
+        self.baseline.get().is_some()
     }
 
     /// Run `command` as `caller`: commit it, then report what it touched and the
@@ -226,6 +255,7 @@ impl Editor {
     where
         C: Command<WordDoc, Error = EditError>,
     {
+        let _ = self.baseline();
         // docx-agent's records of placed values follow every edit, in its own step; then
         // every block the edit left without a durable id is stamped
         let followed = crate::provenance::Followed(command);
@@ -266,6 +296,7 @@ impl Editor {
     where
         C: Command<WordDoc, Error = EditError>,
     {
+        let _ = self.baseline();
         let started = self.clock.monotonic();
         let before = tx.len();
         let (out, spaced) = prepared(tx, command, setup)?;
@@ -309,7 +340,7 @@ impl Editor {
             None => (Arc::default(), Vec::new(), IdsDelta::default()),
         };
         let found = self.clock.monotonic();
-        let validation = Delta::of(&self.baseline, &problems(ran.version.doc())?);
+        let validation = Delta::of(self.baseline(), &problems(ran.version.doc())?);
         let validated = self.clock.monotonic();
         let changed = ran.previous.is_some();
         let drawn = if changed {
@@ -336,6 +367,12 @@ impl Editor {
                 validation: validated.saturating_sub(found),
             },
         })
+    }
+}
+
+impl OpenedProblems for Editor {
+    fn problems(&self) -> &[Problem] {
+        self.baseline()
     }
 }
 

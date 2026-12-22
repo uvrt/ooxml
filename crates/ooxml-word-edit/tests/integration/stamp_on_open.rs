@@ -195,7 +195,7 @@ fn a_document_opened_with_its_id_state_before_any_edit_opens_again_with_the_same
     ledger.note(&roots, 0);
     let state = ooxml_word_model::ids::export_state(
         &ledger,
-        &roots,
+        &ooxml_word_model::ids::HeldIds::of(&roots),
         &ooxml_word_model::ids::Versions { version: 0, last: 0 },
         &|_| None,
     );

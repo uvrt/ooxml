@@ -30,13 +30,14 @@ pub use block_id::{renames_text, BlockId, BlockKind, BlockName, NotABlockId, Par
 pub use delta::{
     BlockDelta, DocumentId, Moved, PartsDelta, StoryChange, StoryDelta, VersionDelta, VersionRef, VersionSpan,
 };
-pub use index::{Entry, IdState, ParagraphId, PartIds, Path, PlacedTable, TableHead, TableId};
+pub use index::{Entry, IdState, Lacking, ParagraphId, PartIds, Path, PlacedTable, Places, TableHead, TableId};
 pub use key::{Anchor, BlockKey, KeyName, StoryIx, StoryTable, Sub};
 pub use ledger::{
     block_and_drawing_ids, drawing_numbers, held_id, sequence_value, used_long_hex, HeldId, IdPool, Ledger, REACH,
 };
 pub use state::{
-    export_state, footprint, load_state, python_json, record_of, IdStateError, LoadedState, Versions, STATE_PREFIX,
+    export_state, footprint, load_state, python_json, record_of, HeldIds, IdStateError, LoadedState, Versions,
+    STATE_PREFIX,
 };
 
 /// WordprocessingML's main namespace.

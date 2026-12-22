@@ -14,14 +14,15 @@ pub mod blocks;
 pub mod declared;
 pub mod namespaces;
 
-pub use blocks::{prefix_at, unstamped, with_attribute, Stamp, Unstamped};
+pub use blocks::{prefix_at, unstamped, with_attribute, DrawnId, Stamp, Unstamped};
 pub use declared::ensured_head;
 
 use crate::docx::at_path;
-use crate::ids::{hex_value, story_name, used_long_hex, valid_long_hex, IdPool, PartIds, W14};
+use crate::ids::{hex_value, used_long_hex, valid_long_hex, IdPool, PartIds, W14};
 use crate::parts::{main_part, story_parts};
 use ooxml_opc::{Package, PartVersion};
 use ooxml_xml::Element;
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -35,7 +36,17 @@ pub struct WordPackage {
     package: Package,
     /// Each part stamped at open, by the values it was given: a later open of the same
     /// part with the same values takes its tree ([`WordPackage::open_after`]).
-    given: Arc<HashMap<String, Arc<[String]>>>,
+    given: Arc<HashMap<String, Arc<[u32]>>>,
+    /// The ids each part stamped at open holds as it is saved, for as long as a version has
+    /// the part unwritten: its tree as saved is not kept ([`WordPackage::saved_ids`]).
+    saved: Arc<HashMap<String, SavedPart>>,
+}
+
+/// A part as it is saved, and the ids it holds so.
+#[derive(Debug)]
+struct SavedPart {
+    content: PartVersion,
+    ids: HashSet<u32>,
 }
 
 impl std::ops::Deref for WordPackage {
@@ -61,31 +72,32 @@ impl WordPackage {
     #[must_use]
     pub fn open_after(package: Package, before: Option<&WordPackage>) -> (WordPackage, IdPool) {
         let mut stamped = package.clone();
-        let mut given = HashMap::new();
+        let (mut given, mut saved) = (HashMap::new(), HashMap::new());
         let names = match main_part(&package) {
             Ok(Some(main)) => {
                 let mut names = vec![main.clone()];
                 names.extend(story_parts(&package, &main).unwrap_or_default());
-                names.into_iter().map(|part| (story_name(&main, &part), part)).collect()
+                names
             }
             _ => Vec::new(),
         };
         let mut trees = Vec::with_capacity(names.len());
-        for (story, part) in names {
-            if let Ok(Some(tree)) = package.tree(&part) {
-                trees.push((story, part, tree));
+        for part in names {
+            if let Ok(Some(tree)) = package.tree_once(&part) {
+                trees.push((part, tree));
             }
         }
-        let roots: Vec<&ooxml_xml::Element> = trees.iter().map(|(_, _, t)| &**t.root()).collect();
-        let mut pool = IdPool::of(used_long_hex(&roots));
-        for (story, part, tree) in &trees {
-            let ids = PartIds::new(story, tree.root());
-            let Some(found) = blocks::unstamped(part, tree.root(), &ids, true) else {
+        let held: Vec<HashSet<u32>> = trees.iter().map(|(_, t)| used_long_hex(&[&**t.root()])).collect();
+        let mut pool = IdPool::of(held.iter().flatten().copied().collect());
+        for ((part, tree), ids) in trees.iter().zip(held) {
+            let Some(found) = blocks::unstamped_at_open(part, tree.root()) else {
+                // read as it is saved
+                package.keep_tree(part, tree);
                 continue;
             };
-            let mut draw = |seed: &str, count: usize| Ok::<_, Infallible>(pool.generate(seed, count));
+            let mut draw = |seed: &str, count: usize| Ok::<_, Infallible>(pool.draw(seed, count));
             let Ok(stamp) = found.stamp(&mut draw);
-            let values: Arc<[String]> = stamp.given.into();
+            let values: Arc<[u32]> = stamp.given.into();
             let kept = before.and_then(|b| b.kept(part, &package, &values));
             // else stamped anew, sharing every subtree it has alike with `before`'s stamping
             // of the part (a block stamped the same is the same element, read as it was)
@@ -96,18 +108,23 @@ impl WordPackage {
             if let Ok(next) = stamped.with_unwritten(part, tree) {
                 stamped = next;
                 given.insert(part.clone(), values);
+                if let Some(content) = package.part(part).map(PartVersion::saved) {
+                    let content = content.clone();
+                    saved.insert(ooxml_opc::name::normalize(part), SavedPart { content, ids });
+                }
             }
         }
         let package = WordPackage {
             package: stamped,
             given: Arc::new(given),
+            saved: Arc::new(saved),
         };
         (package, pool)
     }
 
     /// The tree this version stamped `part` as, where `package` has the part as this
     /// version saves it and it was given `values` here too.
-    fn kept(&self, part: &str, package: &Package, values: &[String]) -> Option<ooxml_xml::Tree> {
+    fn kept(&self, part: &str, package: &Package, values: &[u32]) -> Option<ooxml_xml::Tree> {
         if self.given.get(part).is_none_or(|given| **given != *values) {
             return None;
         }
@@ -126,7 +143,38 @@ impl WordPackage {
         WordPackage {
             package,
             given: Arc::default(),
+            saved: Arc::default(),
         }
+    }
+
+    /// [`WordPackage::edited`], `package` made from this version: what this one knows of a
+    /// part still unwritten there, it knows too.
+    #[must_use]
+    pub fn succeeded(&self, package: Package) -> WordPackage {
+        WordPackage {
+            saved: Arc::clone(&self.saved),
+            ..WordPackage::edited(package)
+        }
+    }
+
+    /// The ids `part` holds as it is saved ([`used_long_hex`]; an id given at open and not
+    /// written yet is none of them). A part unwritten since the open tells them without
+    /// being parsed again.
+    ///
+    /// # Errors
+    /// As [`Package::saved_tree`], of a part this version does not know them of.
+    pub fn saved_ids(&self, part: &str) -> Result<Cow<'_, HashSet<u32>>, ooxml_opc::OpcError> {
+        let known = self.saved.get(&ooxml_opc::name::normalize(part));
+        let now = self.package.part(part).map(PartVersion::saved);
+        if let (Some(known), Some(now)) = (known, now) {
+            if known.content.same(now) {
+                return Ok(Cow::Borrowed(&known.ids));
+            }
+        }
+        let tree = self.package.saved_tree(part)?;
+        Ok(Cow::Owned(
+            tree.map_or_else(HashSet::new, |tree| used_long_hex(&[&**tree.root()])),
+        ))
     }
 
     /// The package as its bytes are, each block read with the id they give it (none, by
@@ -137,6 +185,7 @@ impl WordPackage {
         WordPackage {
             package: self.package.as_saved(),
             given: Arc::default(),
+            saved: Arc::default(),
         }
     }
 
@@ -167,8 +216,8 @@ pub fn received<E>(
     before: Option<&Arc<Element>>,
     root: &Arc<Element>,
     held: &dyn Fn(u32) -> bool,
-    draw: &mut blocks::Draw<'_, E>,
-) -> Result<Option<Stamp>, E> {
+    draw: &mut blocks::Draw<'_, String, E>,
+) -> Result<Option<Stamp<String>>, E> {
     let ids = PartIds::new(story, root);
     let Some(found) = blocks::unstamped(part, root, &ids, true) else {
         return Ok(None);
@@ -188,7 +237,7 @@ fn inherited(
     new: &PartIds,
     found: &Unstamped<'_>,
     held: &dyn Fn(u32) -> bool,
-) -> HashMap<Box<[u32]>, [String; 2]> {
+) -> blocks::Inherited {
     let old = PartIds::new(story, old_root);
     let wanted: HashSet<&[u32]> = found.blocks().collect();
     let mut taken: HashSet<u32> = HashSet::new();

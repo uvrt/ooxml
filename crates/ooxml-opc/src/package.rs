@@ -490,6 +490,7 @@ impl Package {
     /// Whether the part in slot `mine` (here) saves the same content as the one in slot
     /// `theirs` (another version's).
     fn same_content(mine: &Slot, theirs: &Slot) -> bool {
+        let unwritten = [mine, theirs].map(|slot| matches!(slot.content, PartVersion::Unwritten(_)));
         let (mine, theirs) = (mine.content.saved(), theirs.content.saved());
         if mine.same(theirs) {
             return true;
@@ -502,6 +503,10 @@ impl Package {
             (PartVersion::Raw(raw), PartVersion::Tree(tree)) | (PartVersion::Tree(tree), PartVersion::Raw(raw)) => {
                 if let Some(Ok(parsed)) = raw.tree.get() {
                     return parsed == tree;
+                }
+                // read as another tree than it is saved as, and now written: told as changed
+                if unwritten.contains(&true) {
+                    return false;
                 }
             }
             (PartVersion::Raw(a), PartVersion::Raw(b)) => {
@@ -641,6 +646,40 @@ impl Package {
         self.tree_of(&name, &slot.content).map(Some)
     }
 
+    /// The part's tree, as [`Package::tree`] gives it, not kept by a raw part whose tree no
+    /// reader asked for yet: for a reader that may put another tree in its place
+    /// ([`Package::with_unwritten`]), or else gives this one back ([`Package::keep_tree`]).
+    ///
+    /// # Errors
+    /// As [`Package::tree`].
+    pub fn tree_once(&self, name: &str) -> Result<Option<Tree>, OpcError> {
+        let name = normalize(name);
+        match self.slots.get(&name).map(|slot| &slot.content) {
+            Some(PartVersion::Raw(raw)) if self.scope.is_none() && raw.tree.get().is_none() => {
+                self.parsed(&name, raw).map(Some)
+            }
+            Some(content) => self.tree_of(&name, content).map(Some),
+            None => Ok(None),
+        }
+    }
+
+    /// `tree`, as [`Package::tree_once`] gave it, kept by the raw part `name` as its tree.
+    pub fn keep_tree(&self, name: &str, tree: &Tree) {
+        if let (Some(PartVersion::Raw(raw)), None) = (self.part(name), &self.scope) {
+            // a tree another reader kept meanwhile stays
+            let _ = raw.tree.set(Ok(tree.clone()));
+        }
+    }
+
+    /// The tree of the raw part `name`, parsed.
+    fn parsed(&self, name: &str, raw: &RawPart) -> Result<Tree, OpcError> {
+        let bytes = raw.source.inflate()?;
+        parse(&bytes, &self.limits.xml).map_err(|error| OpcError::Xml {
+            part: name.to_owned(),
+            error,
+        })
+    }
+
     /// The tree a save writes of the part `name`: an unwritten part's as it was (parsed
     /// once, as [`Package::tree`] parses it), any other part's as [`Package::tree`] reads it.
     ///
@@ -665,11 +704,7 @@ impl Package {
             PartVersion::Bytes(bytes) => parse(bytes, &self.limits.xml).map_err(xml),
             PartVersion::Pieces(pieces) => pieces.tree(|bytes| parse(bytes, &self.limits.xml).map_err(xml)),
             PartVersion::Raw(raw) => {
-                let parsed = || {
-                    raw.source
-                        .inflate()
-                        .and_then(|b| parse(&b, &self.limits.xml).map_err(xml))
-                };
+                let parsed = || self.parsed(name, raw);
                 match (&self.scope, raw.tree.get()) {
                     (_, Some(kept)) => kept.clone(),
                     (Some(scope), None) if scope.takes(name) => scope.tree(raw, parsed),

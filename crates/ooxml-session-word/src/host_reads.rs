@@ -18,9 +18,8 @@ use ooxml_word_model::address::direct;
 use ooxml_word_model::docx::controls::controls;
 use ooxml_word_model::docx::drawings::all_drawings;
 use ooxml_word_model::ids::Entry;
-use ooxml_word_model::ids::{export_state, IdPool, Ledger, Versions};
+use ooxml_word_model::ids::{drawing_numbers, export_state, HeldIds, IdPool, Ledger, Versions};
 use ooxml_word_model::parts::parts;
-use ooxml_xml::Tree;
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -145,13 +144,14 @@ pub(crate) fn summary_of(word: &WordDoc) -> Result<Value, ToolError> {
 /// theirs (a state taken before a document's first edit is its bytes' as they were).
 pub(crate) fn id_state_of(word: &WordDoc, host: &IdStateOf) -> Result<String, SessionError> {
     let package = word.package();
-    let mut trees: Vec<Tree> = Vec::new();
+    let mut held = HeldIds::default();
     for part in parts(package)? {
-        if let Some(tree) = package.saved_tree(&part)? {
-            trees.push(tree);
+        held.used.extend(package.saved_ids(&part)?.iter());
+        // (stamping gives no drawing a number: those read are those saved)
+        if let Some(tree) = package.tree(&part)? {
+            held.drawings.extend(drawing_numbers(&[&**tree.root()]));
         }
     }
-    let roots: Vec<&ooxml_xml::Element> = trees.iter().map(|t| t.root().as_ref()).collect();
     let ids = word.ids();
     let mut pool = IdPool::of(ids.values().collect());
     for (seed, k) in ids.cursors() {
@@ -173,7 +173,7 @@ pub(crate) fn id_state_of(word: &WordDoc, host: &IdStateOf) -> Result<String, Se
         last: host.last,
     };
     let describe = |version: i64| said.get(&version).map(|w| (*w).to_owned());
-    Ok(export_state(&ledger, &roots, &versions, &describe))
+    Ok(export_state(&ledger, &held, &versions, &describe))
 }
 
 /// What kind of block `id` names in `word` (a renamed id followed): `"paragraph"`,
