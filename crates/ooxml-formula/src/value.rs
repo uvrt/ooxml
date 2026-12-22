@@ -1,8 +1,9 @@
-//! Owns: what a calculation takes and gives: a cell's place, a value, and why one is
-//! not calculated.
+//! Owns: what a calculation takes and gives: a cell's place, a value, why one is not
+//! calculated, and the port to the host's cells ([`Cells`]).
 //!
 //! Must not: calculate anything.
 
+use crate::evaluate::Content;
 use std::sync::Arc;
 
 /// A cell of one of the host's sheets, rows and columns from 1; ordered by sheet, row and
@@ -127,6 +128,30 @@ pub enum Value {
     Error(ExcelError),
     /// No value, and why.
     NotCalculated(Arc<NotCalculated>),
+}
+
+/// A host's cells, as they are for one calculation: the same question has the same answer
+/// throughout it.
+pub trait Cells {
+    /// What `at` holds ([`Value::Blank`] where nothing is stored).
+    fn cell(&self, at: Cell) -> Content;
+
+    /// The first stored cell of `area` after `after` (from its start for `None`), row by row
+    /// (measured: of a range's errors, the first row's wins).
+    fn next(&self, area: &Area, after: Option<Cell>) -> Option<(Cell, Content)>;
+
+    /// The sheet a reference's prefix names, as written without its `!` (`Stock`,
+    /// `'Q3 sales'`, `[1]Prices`).
+    ///
+    /// # Errors
+    /// Why the host does not give it, usually [`Reason::Reference`].
+    fn sheet(&self, prefix: &str) -> Result<u32, Reason>;
+
+    /// The cells a defined name or a structured reference stands for in a formula at `at`.
+    ///
+    /// # Errors
+    /// Why the host does not give them, usually [`Reason::Reference`].
+    fn named(&self, text: &str, at: Cell) -> Result<Area, Reason>;
 }
 
 /// What stops an operation: one of Excel's errors, or an input not measured.
