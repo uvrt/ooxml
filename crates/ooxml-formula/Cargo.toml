@@ -1,11 +1,15 @@
 [package]
 name = "ooxml-formula"
 version = "0.1.0"
-description = "Excel formulas: their text as tokens, compared and moved"
+description = "Excel formulas: their text as tokens, compared and moved; parsed once per different formula; and calculated on demand as Excel was measured to, or not calculated with the reason"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
+
+[dependencies]
+ooxml-base.workspace = true
+libm.workspace = true
 
 [lints]
 workspace = true

@@ -1,0 +1,235 @@
+//! Owns: Excel's arithmetic as measured (crates/ooxml-oracle/excel/observations/
+//! formulas-excel.json): 15 significant digits where Excel compares, rounds, reads or writes
+//! a number, its near-zero rule ([`settled`]), powers and overflow.
+//!
+//! The same bits on every platform: `+ - * /`, `sqrt` and exact decimal conversion, each
+//! held to Excel's bits, and from a maths library only what is listed here, held to Excel at
+//! 15 significant digits (`tests/measured.rs`):
+//! - `libm::pow`: `^` with an exponent neither whole nor a half.
+//!
+//! Must not: read a cell, or know a text's language.
+
+use crate::value::{ExcelError, Fault};
+use std::cmp::Ordering;
+use std::fmt::Write;
+
+/// The digits Excel keeps.
+const DIGITS: usize = 15;
+/// The largest number Excel takes in a formula's text.
+const LARGEST_WRITTEN: f64 = 9.999_999_999_999_99e307;
+/// The most characters of a number written out in full.
+const FULL_WIDTH: i32 = 20;
+
+/// Text on the stack, for a number's digits.
+#[derive(Default)]
+struct Buffer {
+    bytes: [u8; 32],
+    len: usize,
+}
+
+impl Write for Buffer {
+    fn write_str(&mut self, text: &str) -> std::fmt::Result {
+        let end = self.len + text.len();
+        let room = self.bytes.get_mut(self.len..end).ok_or(std::fmt::Error)?;
+        room.copy_from_slice(text.as_bytes());
+        self.len = end;
+        Ok(())
+    }
+}
+
+impl Buffer {
+    fn text(&self) -> &str {
+        let written = self.bytes.get(..self.len).unwrap_or_default();
+        std::str::from_utf8(written).unwrap_or_default()
+    }
+}
+
+/// A number's magnitude to 15 significant digits, and the power of ten of the first.
+struct Decimal {
+    digits: [u8; DIGITS],
+    exponent: i32,
+}
+
+impl Decimal {
+    fn of(value: f64) -> Decimal {
+        let mut buffer = Buffer::default();
+        // fourteen digits after the first, correctly rounded from the exact value
+        let _ = write!(buffer, "{:.14e}", value.abs());
+        let (mantissa, exponent) = buffer.text().split_once('e').unwrap_or(("0", "0"));
+        let mut digits = [0; DIGITS];
+        for (slot, b) in digits.iter_mut().zip(mantissa.bytes().filter(u8::is_ascii_digit)) {
+            *slot = b - b'0';
+        }
+        let exponent = exponent.parse().unwrap_or(0);
+        Decimal { digits, exponent }
+    }
+
+    /// The nearest double to the first `keep` digits, one added to the last where `up`.
+    fn value(&self, keep: usize, up: bool) -> f64 {
+        let keep = keep.min(DIGITS);
+        let whole = self.digits.iter().take(keep).fold(0u64, |n, d| n * 10 + u64::from(*d));
+        let power = self.exponent + 1 - i32::try_from(keep).unwrap_or(0);
+        scaled(whole + u64::from(up), power)
+    }
+}
+
+/// `whole` times ten to the `power`, the nearest double.
+fn scaled(whole: u64, power: i32) -> f64 {
+    let mut buffer = Buffer::default();
+    let _ = write!(buffer, "{whole}e{power}");
+    buffer.text().parse().unwrap_or(0.0)
+}
+
+/// Below the smallest normal double Excel has 0, and no negative zero.
+pub(crate) fn flushed(value: f64) -> f64 {
+    if value.is_subnormal() || value == 0.0 {
+        0.0
+    } else {
+        value
+    }
+}
+
+/// An operation's result as Excel keeps it: past the largest double `#NUM!`.
+pub(crate) fn kept(value: f64) -> Result<f64, Fault> {
+    if value.is_finite() {
+        Ok(flushed(value))
+    } else {
+        Err(Fault::Error(ExcelError::Number))
+    }
+}
+
+/// The near-zero rule: `result`, of `left` plus or minus something, is 0 when it is smaller
+/// than 2^-49 of the power of two at or under `left`. Excel applies it to a formula's last
+/// operation, when that is a `+` or `-` outside parentheses, and once at the end of a sum.
+pub(crate) fn settled(left: f64, result: f64) -> f64 {
+    let exponent = |x: f64| (x.to_bits() >> 52) & 0x7FF;
+    if exponent(result) + 49 < exponent(left) {
+        0.0
+    } else {
+        result
+    }
+}
+
+/// How two numbers compare: equal when their 15 significant digits are.
+pub(crate) fn compare(a: f64, b: f64) -> Ordering {
+    let plain = a.partial_cmp(&b).unwrap_or(Ordering::Equal);
+    if plain == Ordering::Equal || (a - b).abs() > a.abs().max(b.abs()) * 2e-14 {
+        return plain;
+    }
+    let near = |x: f64| Decimal::of(x).value(DIGITS, false).copysign(x);
+    near(a).partial_cmp(&near(b)).unwrap_or(plain)
+}
+
+/// `ROUND`: the number's 15 significant digits, then half away from zero at `places`
+/// decimals (the fraction of `places` dropped).
+pub(crate) fn round(value: f64, places: f64) -> f64 {
+    let decimal = Decimal::of(value);
+    #[allow(clippy::cast_possible_truncation)] // clamped
+    let places = places.clamp(-400.0, 400.0) as i32;
+    match usize::try_from(decimal.exponent + 1 + places) {
+        Ok(keep) => {
+            let up = decimal.digits.get(keep).is_some_and(|d| *d >= 5);
+            decimal.value(keep, up).copysign(value)
+        }
+        Err(_) => 0.0,
+    }
+}
+
+/// `^`: a whole exponent by squaring and multiplying, a negative one the reciprocal of that
+/// (to the bit, measured up to 3,000,000,000); a half by `sqrt`; any other by the library.
+/// A negative base with another exponent was measured only in part (`(-8)^(1/3)` is -2,
+/// `(-2)^1.5` `#NUM!`).
+pub(crate) fn power(base: f64, exponent: f64) -> Result<f64, Fault> {
+    if base == 0.0 && exponent <= 0.0 {
+        let zero = exponent == 0.0;
+        return Err(Fault::Error(if zero {
+            ExcelError::Number
+        } else {
+            ExcelError::DivideByZero
+        }));
+    }
+    if exponent == 0.5 {
+        return kept(base.sqrt());
+    }
+    if exponent.fract() != 0.0 {
+        return if base < 0.0 {
+            Err(Fault::Unmeasured("negative_base"))
+        } else {
+            kept(libm::pow(base, exponent))
+        };
+    }
+    if exponent.abs() > 3e9 {
+        return Err(Fault::Unmeasured("large_exponent"));
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // whole, at most 3e9
+    let mut left = exponent.abs() as u64;
+    let (mut square, mut result) = (base, 1.0);
+    while left > 0 {
+        if left & 1 == 1 {
+            result *= square;
+        }
+        square *= square;
+        left >>= 1;
+    }
+    kept(if exponent < 0.0 { 1.0 / result } else { result })
+}
+
+/// The number a text spells (digits, `.`, an exponent; no sign), the digits past the
+/// fifteenth dropped, not rounded. `None` past the largest Excel takes.
+pub(crate) fn read(text: &str) -> Option<f64> {
+    let (mantissa, exponent) = text.split_once(['e', 'E']).unwrap_or((text, "0"));
+    let mut power: i32 = exponent.parse().ok()?;
+    let (mut whole, mut count, mut after_point) = (0u64, 0, false);
+    for b in mantissa.bytes() {
+        if b == b'.' {
+            after_point = true;
+        } else if count == DIGITS {
+            power = power.checked_add(i32::from(!after_point))?;
+        } else {
+            whole = whole * 10 + u64::from(b.wrapping_sub(b'0'));
+            count += usize::from(whole > 0);
+            power = power.checked_sub(i32::from(after_point))?;
+        }
+    }
+    let value = scaled(whole, power);
+    (value <= LARGEST_WRITTEN).then_some(flushed(value))
+}
+
+/// A number as `&` joins it: 15 significant digits, written out while that takes at most 20
+/// characters, else with an exponent of two digits or more; `.` before the decimals.
+pub(crate) fn text(value: f64) -> String {
+    if value == 0.0 {
+        return "0".into();
+    }
+    let decimal = Decimal::of(value);
+    let count = DIGITS - decimal.digits.iter().rev().take_while(|d| **d == 0).count();
+    let digits: String = decimal
+        .digits
+        .iter()
+        .take(count)
+        .map(|d| char::from(b'0' + d))
+        .collect();
+    let (whole, len) = (decimal.exponent + 1, i32::try_from(count).unwrap_or(0));
+    let width = if whole <= 0 {
+        2 - whole + len
+    } else {
+        whole.max(len) + i32::from(len > whole)
+    };
+    let zeros = |n: i32| "0".repeat(usize::try_from(n).unwrap_or(0));
+    let split = |at: i32| {
+        let at = usize::try_from(at).unwrap_or(0);
+        let (first, rest) = digits.split_at_checked(at).unwrap_or((&digits, ""));
+        (first, if rest.is_empty() { "" } else { "." }, rest)
+    };
+    let sign = if value < 0.0 { "-" } else { "" };
+    if width > FULL_WIDTH {
+        let (first, point, rest) = split(1);
+        let (up, power) = (if whole > 0 { '+' } else { '-' }, decimal.exponent.unsigned_abs());
+        format!("{sign}{first}{point}{rest}E{up}{power:02}")
+    } else if whole <= 0 {
+        format!("{sign}0.{}{digits}", zeros(-whole))
+    } else {
+        let (first, point, rest) = split(whole);
+        format!("{sign}{first}{}{point}{rest}", zeros(whole - len))
+    }
+}

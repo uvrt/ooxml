@@ -956,6 +956,10 @@ dependencies = [
 [[package]]
 name = "ooxml-formula"
 version = "0.1.0"
+dependencies = [
+ "libm",
+ "ooxml-base",
+]
 
 [[package]]
 name = "ooxml-host"
