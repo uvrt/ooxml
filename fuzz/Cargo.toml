@@ -28,6 +28,7 @@ ooxml-markdown = { path = "../crates/ooxml-markdown" }
 ooxml-data = { path = "../crates/ooxml-data" }
 ooxml-prepare = { path = "../crates/ooxml-prepare" }
 ooxml-sheets = { path = "../crates/ooxml-sheets" }
+ooxml-formula = { path = "../crates/ooxml-formula" }
 # data_import reads a child table's key column; the version ooxml-data uses.
 arrow-array = { version = "60.2", default-features = false }
 # data_import checks an expanded column's kept text type: the version ooxml-data uses.
@@ -178,6 +179,13 @@ bench = false
 [[bin]]
 name = "sheet_rows"
 path = "fuzz_targets/sheet_rows.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "formula_calc"
+path = "fuzz_targets/formula_calc.rs"
 test = false
 doc = false
 bench = false

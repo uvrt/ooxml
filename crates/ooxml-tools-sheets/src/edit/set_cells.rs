@@ -35,6 +35,7 @@ use crate::call::BookCall;
 use crate::markdown::cell_runs;
 use notes::NoteItem;
 use ooxml_base::pystr::py_space;
+use ooxml_formula::{shift, tokens, TokenKind};
 use ooxml_markdown::runs::{plain, Run};
 use ooxml_sheets::address::{format_cell, parse_address, quote_sheet, Address, Kind};
 use ooxml_sheets::book::{
@@ -42,7 +43,6 @@ use ooxml_sheets::book::{
 };
 use ooxml_sheets::cells::{day_serial, is_real_day};
 use ooxml_sheets::config::WritePolicy;
-use ooxml_formula::{shift, tokens, TokenKind};
 use ooxml_sheets::write::RichRun;
 use ooxml_sheets::write::{CellContent, CellWrite, NumberFormatRef, RowCell, MAX_TEXT};
 use ooxml_sheets::{Area, Cell, SheetsError, Value as Held, WorkbookWriter};

@@ -889,6 +889,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ooxml-formula"
+version = "0.1.0"
+dependencies = [
+ "foldhash",
+ "libm",
+ "ooxml-base",
+]
+
+[[package]]
 name = "ooxml-fuzz"
 version = "0.0.0"
 dependencies = [
@@ -901,6 +910,7 @@ dependencies = [
  "ooxml-data",
  "ooxml-drawingml",
  "ooxml-fonts",
+ "ooxml-formula",
  "ooxml-markdown",
  "ooxml-metafile",
  "ooxml-numfmt",
@@ -1041,6 +1051,7 @@ dependencies = [
  "num-traits",
  "ooxml-base",
  "ooxml-fonts",
+ "ooxml-formula",
  "ooxml-markdown",
  "ooxml-numfmt",
  "ooxml-opc",
