@@ -36,7 +36,7 @@ pub use ledger::{
     block_and_drawing_ids, drawing_numbers, held_id, sequence_value, used_long_hex, HeldId, IdPool, Ledger, REACH,
 };
 pub use state::{
-    export_state, footprint, load_state, python_json, record_of, IdStateError, LoadedState, Versions,
+    export_state, footprint, load_state, python_json, record_of, HeldIds, IdStateError, LoadedState, Versions,
     STATE_PREFIX,
 };
 

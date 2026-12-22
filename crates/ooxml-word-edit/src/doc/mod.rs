@@ -21,7 +21,7 @@ use ooxml_derive::CacheBudget;
 use ooxml_opc::Package;
 use ooxml_word_model::docx::Docx;
 use ooxml_word_model::ids::{
-    block_and_drawing_ids, drawing_numbers, load_state, BlockId, DocumentId, IdPool, LoadedState, PartsDelta,
+    block_and_drawing_ids, drawing_numbers, load_state, BlockId, DocumentId, HeldIds, IdPool, LoadedState, PartsDelta,
     VersionDelta,
 };
 use ooxml_word_model::WordPackage;
@@ -206,12 +206,16 @@ impl WordDoc {
         let (package, pool) = WordPackage::open(package);
         let docx = Arc::new(Docx::open(&package, Arc::clone(&budget))?);
         let mut loaded = {
-            let mut saved = Vec::with_capacity(docx.parts.len());
+            // (stamping gives no drawing a number: those read are those saved)
+            let roots: Vec<&ooxml_xml::Element> = docx.parts.iter().map(|p| &**p.root()).collect();
+            let mut held = HeldIds {
+                drawings: drawing_numbers(&roots),
+                ..HeldIds::default()
+            };
             for part in &docx.parts {
-                saved.extend(package.saved_tree(&part.part)?);
+                package.saved_ids(&part.part, &mut held.used)?;
             }
-            let roots: Vec<&ooxml_xml::Element> = saved.iter().map(|t| &**t.root()).collect();
-            load_state(state, &roots)?
+            load_state(state, held)?
         };
         let roots: Vec<&ooxml_xml::Element> = docx.parts.iter().map(|p| &**p.root()).collect();
         let (live, _) = block_and_drawing_ids(&roots);
@@ -378,7 +382,7 @@ impl WordDoc {
         let reading = self.reading.lock().unwrap_or_else(PoisonError::into_inner).handed_on();
         let tally = self.tally.lock().unwrap_or_else(PoisonError::into_inner).handed_on();
         WordDoc {
-            package: WordPackage::edited(package),
+            package: self.package.succeeded(package),
             ids,
             reading: Arc::new(Mutex::new(Reading::Pending(reading))),
             tally: Arc::new(Mutex::new(Lazy::Pending(tally))),
@@ -530,10 +534,7 @@ impl WordDoc {
             return true;
         };
         // a value the open gave is never one the saved part holds (draws skip those)
-        base.saved_tree(part)
-            .ok()
-            .flatten()
-            .is_some_and(|saved| ooxml_word_model::ids::used_long_hex(&[&**saved.root()]).contains(&now))
+        base.saves_id(part, now)
     }
 
     /// The package with `part` as another editor's version `from` has it

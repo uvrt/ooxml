@@ -10,7 +10,7 @@
 use super::support::{raw_package, Parts, W};
 use ooxml_base::Limits;
 use ooxml_opc::Package;
-use ooxml_word_model::ids::{sha256, Lacking, PartIds, Places};
+use ooxml_word_model::ids::{sha256, used_long_hex, Lacking, PartIds, Places};
 use ooxml_word_model::WordPackage;
 use std::fmt::Write;
 use std::sync::Arc;
@@ -165,4 +165,30 @@ fn a_part_opened_and_its_index_name_the_same_blocks_without_an_id() {
         assert!(!walked.paragraphs.is_empty(), "{part}");
         assert_eq!(walked.rows.len(), walked.rows.iter().count(), "{part}");
     }
+}
+
+#[test]
+fn a_part_stamped_still_tells_the_ids_they_hold() {
+    let raw = document(3);
+    let (package, _) = WordPackage::open(raw.clone());
+    for part in ["document", "header", "comments"] {
+        let part = format!("word/{part}.xml");
+        let tree = raw.tree(&part).unwrap().unwrap();
+        let expected = used_long_hex(&[&**tree.root()]);
+        // read from what the open noted, an edited version's too
+        for version in [&package, &package.succeeded(package.package().clone())] {
+            let mut found = std::collections::HashSet::new();
+            version.saved_ids(&part, &mut found).unwrap();
+            assert_eq!(found, expected, "{part}");
+            assert!(version.saves_id(&part, 0x1A), "{part}");
+        }
+        // a version with the part written holds those given too
+        let written = package.succeeded(package.written());
+        let mut found = std::collections::HashSet::new();
+        written.saved_ids(&part, &mut found).unwrap();
+        assert!(found.len() > expected.len(), "{part}");
+    }
+    let mut none = std::collections::HashSet::new();
+    package.saved_ids("word/none.xml", &mut none).unwrap();
+    assert!(none.is_empty() && !package.saves_id("word/none.xml", 1));
 }

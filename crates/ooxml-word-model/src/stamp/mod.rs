@@ -36,6 +36,16 @@ pub struct WordPackage {
     /// Each part stamped at open, by the values it was given: a later open of the same
     /// part with the same values takes its tree ([`WordPackage::open_after`]).
     given: Arc<HashMap<String, Arc<[u32]>>>,
+    /// The ids each part stamped at open holds as it is saved, for as long as a version has
+    /// the part unwritten: its tree as saved is not kept ([`WordPackage::saved_ids`]).
+    saved: Arc<HashMap<String, SavedPart>>,
+}
+
+/// A part as it is saved, and the ids it holds so.
+#[derive(Debug)]
+struct SavedPart {
+    content: PartVersion,
+    ids: HashSet<u32>,
 }
 
 impl std::ops::Deref for WordPackage {
@@ -61,7 +71,7 @@ impl WordPackage {
     #[must_use]
     pub fn open_after(package: Package, before: Option<&WordPackage>) -> (WordPackage, IdPool) {
         let mut stamped = package.clone();
-        let mut given = HashMap::new();
+        let (mut given, mut saved) = (HashMap::new(), HashMap::new());
         let names = match main_part(&package) {
             Ok(Some(main)) => {
                 let mut names = vec![main.clone()];
@@ -72,14 +82,16 @@ impl WordPackage {
         };
         let mut trees = Vec::with_capacity(names.len());
         for part in names {
-            if let Ok(Some(tree)) = package.tree(&part) {
+            if let Ok(Some(tree)) = package.tree_once(&part) {
                 trees.push((part, tree));
             }
         }
-        let roots: Vec<&ooxml_xml::Element> = trees.iter().map(|(_, t)| &**t.root()).collect();
-        let mut pool = IdPool::of(used_long_hex(&roots));
-        for (part, tree) in &trees {
+        let held: Vec<HashSet<u32>> = trees.iter().map(|(_, t)| used_long_hex(&[&**t.root()])).collect();
+        let mut pool = IdPool::of(held.iter().flatten().copied().collect());
+        for ((part, tree), ids) in trees.iter().zip(held) {
             let Some(found) = blocks::unstamped_at_open(part, tree.root()) else {
+                // read as it is saved
+                package.keep_tree(part, tree);
                 continue;
             };
             let mut draw = |seed: &str, count: usize| Ok::<_, Infallible>(pool.draw(seed, count));
@@ -95,11 +107,16 @@ impl WordPackage {
             if let Ok(next) = stamped.with_unwritten(part, tree) {
                 stamped = next;
                 given.insert(part.clone(), values);
+                if let Some(content) = package.part(part).map(PartVersion::saved) {
+                    let content = content.clone();
+                    saved.insert(ooxml_opc::name::normalize(part), SavedPart { content, ids });
+                }
             }
         }
         let package = WordPackage {
             package: stamped,
             given: Arc::new(given),
+            saved: Arc::new(saved),
         };
         (package, pool)
     }
@@ -125,7 +142,50 @@ impl WordPackage {
         WordPackage {
             package,
             given: Arc::default(),
+            saved: Arc::default(),
         }
+    }
+
+    /// [`WordPackage::edited`], `package` made from this version: what this one knows of a
+    /// part still unwritten there, it knows too.
+    #[must_use]
+    pub fn succeeded(&self, package: Package) -> WordPackage {
+        WordPackage {
+            saved: Arc::clone(&self.saved),
+            ..WordPackage::edited(package)
+        }
+    }
+
+    /// The ids `part` holds as it is saved ([`used_long_hex`]; an id given at open and not
+    /// written yet is none of them), into `ids`. A part unwritten since the open tells them
+    /// without being parsed again.
+    ///
+    /// # Errors
+    /// As [`Package::saved_tree`], of a part this version does not know them of.
+    pub fn saved_ids(&self, part: &str, ids: &mut HashSet<u32>) -> Result<(), ooxml_opc::OpcError> {
+        if let Some(known) = self.known_ids(part) {
+            ids.extend(known);
+        } else if let Some(tree) = self.package.saved_tree(part)? {
+            ids.extend(used_long_hex(&[&**tree.root()]));
+        }
+        Ok(())
+    }
+
+    /// Whether `part` holds the id `value` as it is saved ([`WordPackage::saved_ids`]).
+    #[must_use]
+    pub fn saves_id(&self, part: &str, value: u32) -> bool {
+        match self.known_ids(part) {
+            Some(known) => known.contains(&value),
+            None => (self.package.saved_tree(part).ok().flatten())
+                .is_some_and(|tree| used_long_hex(&[&**tree.root()]).contains(&value)),
+        }
+    }
+
+    /// What the open noted of `part`, where it is saved as it was then.
+    fn known_ids(&self, part: &str) -> Option<&HashSet<u32>> {
+        let known = self.saved.get(&ooxml_opc::name::normalize(part))?;
+        let now = self.package.part(part)?;
+        known.content.same(now.saved()).then_some(&known.ids)
     }
 
     /// The package as its bytes are, each block read with the id they give it (none, by
@@ -136,6 +196,7 @@ impl WordPackage {
         WordPackage {
             package: self.package.as_saved(),
             given: Arc::default(),
+            saved: Arc::default(),
         }
     }
 
