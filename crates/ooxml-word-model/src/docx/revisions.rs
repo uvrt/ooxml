@@ -54,7 +54,12 @@ impl Record {
 /// Whether `element` is a revision record's element.
 #[must_use]
 pub fn is_revision(element: &Element) -> bool {
-    element.name().namespace() == Some(W) && KINDS.iter().any(|(local, _)| element.name().local() == *local)
+    element.name().namespace() == Some(W) && is_revision_name(element.name().local())
+}
+
+/// Whether `local` is the local name of a revision record's element.
+pub(crate) fn is_revision_name(local: &str) -> bool {
+    KINDS.iter().any(|(kind, _)| *kind == local)
 }
 
 /// Every revision record, in story and document order.
