@@ -15,30 +15,30 @@
 case = "report_open"
 metric = "open_s_per_xml_mb"
 kind = "time"
-floor = 0.11
+floor = 0.048
 unit = "CPU s per MB of XML"
-measured = 0.0548
-source = "run 50601375165 (PR 929, 793115c7f)"
+measured = 0.0236
+source = "run 50947672614 (PR 938, d8df4c779)"
 target = "<= 0.05 (20 MB/s)"
 
 [[budget]]
 case = "report_open"
 metric = "open_rss_per_xml_byte"
 kind = "memory"
-floor = 13.6
+floor = 5.49
 unit = "B of RSS per XML byte"
-measured = 10.8764
-source = "run 50601375165 (PR 929, 793115c7f)"
+measured = 4.3904
+source = "run 50947672614 (PR 938, d8df4c779)"
 target = "<= 3 B live (a counter)"
 
 [[budget]]
 case = "report_open"
 metric = "closed_retained_mb"
 kind = "memory"
-floor = 280.0
+floor = 123.0
 unit = "MB of RSS after close"
-measured = 222.793
-source = "run 50601375165 (PR 929, 793115c7f)"
+measured = 90.191
+source = "run 50947672614 (PR 938, d8df4c779)"
 target = "<= 20"
 
 [[budget]]
@@ -270,10 +270,10 @@ target = "<= 20"
 case = "report_open"
 metric = "open_alloc_per_xml_byte"
 kind = "alloc"
-floor = 34.6
+floor = 8.2
 unit = "B of Rust heap allocated over the open per XML byte"
-measured = 27.6519
-source = "run 50639148528 (PR 932, d543c08dc)"
+measured = 6.5537
+source = "run 50947672614 (PR 938, d8df4c779)"
 target = "<= 4 per part byte + 64 KB (every parse)"
 
 [[budget]]
@@ -300,10 +300,10 @@ target = "<= 4 per part byte + 64 KB (every parse)"
 case = "report_open"
 metric = "open_live_per_xml_byte"
 kind = "alloc"
-floor = 11.9
+floor = 5.06
 unit = "B of Rust heap live after the open per XML byte"
-measured = 9.5191
-source = "run 50639148528 (PR 932, d543c08dc)"
+measured = 4.0428
+source = "run 50947672614 (PR 938, d8df4c779)"
 target = "<= 3"
 
 [[budget]]

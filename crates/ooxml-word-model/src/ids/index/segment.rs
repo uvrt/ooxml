@@ -101,8 +101,8 @@ impl Compared {
 /// How many steps a place holds without an allocation: a paragraph's in a table's cell.
 const STEPS: usize = 3;
 
-/// A place below a segment's node.
-#[derive(Debug, Clone)]
+/// A place below a segment's node (each has one form: the steps past a short one's are 0).
+#[derive(Debug, Clone, PartialEq)]
 pub(super) enum Rel {
     Short(u8, [u32; STEPS]),
     // (boxed twice so that a place is no larger than a short one)
@@ -131,12 +131,6 @@ impl Deref for Rel {
             Rel::Short(len, steps) => steps.get(..usize::from(*len)).unwrap_or_default(),
             Rel::Long(path) => path,
         }
-    }
-}
-
-impl PartialEq for Rel {
-    fn eq(&self, other: &Rel) -> bool {
-        **self == **other
     }
 }
 
