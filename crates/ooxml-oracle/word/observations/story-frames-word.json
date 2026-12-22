@@ -170,6 +170,26 @@
     ]
    }
   },
+  "drops-15": {
+   "mode": 15,
+   "pages": {
+    "drop_stated": [
+     [340, 72.0, 491.21, "DG1wordsofalongerfooterparagraphthatrunsovermorethanonelineofthetextcolumnwordsofa"],
+     [391, 72.0, 381.09, "longerfooterparagraphthatrunsovermorethanonelineofthetextcolumn"],
+     [442, 72.0, 137.88, "Casedrop_stated"]
+    ],
+    "drop_style": [
+     [340, 72.0, 491.21, "DG1wordsofalongerfooterparagraphthatrunsovermorethanonelineofthetextcolumnwordsofa"],
+     [391, 72.0, 381.09, "longerfooterparagraphthatrunsovermorethanonelineofthetextcolumn"],
+     [442, 72.0, 131.59, "Casedrop_style"]
+    ],
+    "drop_style_and_own": [
+     [340, 72.0, 501.21, "DG1wordsofalongerfooterparagraphthatrunsovermorethanonelineofthetextcolumnwordsofa"],
+     [391, 72.0, 381.09, "longerfooterparagraphthatrunsovermorethanonelineofthetextcolumn"],
+     [442, 72.0, 174.24, "Casedrop_style_and_own"]
+    ]
+   }
+  },
   "more-15": {
    "mode": 15,
    "pages": {
@@ -304,6 +324,9 @@
     "y_neg_page": [[40, 292.8, 297.39, "F1"], [190, 72.0, 98.29, "G1text"], [340, 72.0, 137.44, "Casey_neg_page"]]
    }
   },
+  "refused-only_around": {"mode": 15, "pages": {"only_around": [[190, 72.0, 98.29, "G1text"], [340, 72.0, 149.34, "F1Caseonly_around"]]}},
+  "refused-only_w": {"mode": 15, "pages": {"only_w": [[190, 72.0, 98.29, "G1text"], [340, 72.0, 215.6, "F1Caseonly_w"]]}},
+  "refused-only_x1": {"mode": 15, "pages": {"only_x1": [[190, 72.0, 98.29, "G1text"], [340, 72.0, 129.62, "F1Caseonly_x1"]]}},
   "which-14": {
    "mode": 14,
    "pages": {
@@ -317,6 +340,7 @@
     "reset": [[190, 72.0, 76.59, "F1"], [241, 72.0, 98.29, "G1text"], [340, 72.0, 110.63, "Casereset"]],
     "style_frame": [[190, 72.0, 518.19, "G1textF1"], [340, 72.0, 136.62, "Casestyle_frame"]],
     "style_frame_below": [[190, 72.0, 518.19, "G1textF1"], [340, 72.0, 164.38, "Casestyle_frame_below"]],
+    "style_frame_full_reset": [[190, 72.0, 76.59, "F1"], [241, 72.0, 98.29, "G1text"], [340, 72.0, 181.82, "Casestyle_frame_full_reset"]],
     "style_frame_own_reset": [[190, 72.0, 518.19, "G1textF1"], [340, 72.0, 186.59, "Casestyle_frame_own_reset"]],
     "style_frame_reset": [[190, 72.0, 518.19, "G1textF1"], [340, 72.0, 163.94, "Casestyle_frame_reset"]]
    }
@@ -324,16 +348,14 @@
   "which-15": {
    "mode": 15,
    "pages": {
-    "only_around": [[190, 72.0, 98.29, "G1text"], [340, 72.0, 149.34, "F1Caseonly_around"]],
     "only_hpage": [[190, 72.0, 98.29, "G1text"], [340, 62.4, 135.59, "F1Caseonly_hpage"]],
     "only_hspace": [[190, 72.0, 76.59, "F1"], [241, 72.0, 98.29, "G1text"], [340, 72.0, 139.03, "Caseonly_hspace"]],
     "only_vpage": [[190, 72.0, 76.59, "F1"], [241, 72.0, 98.29, "G1text"], [340, 72.0, 134.86, "Caseonly_vpage"]],
     "only_vtext": [[190, 72.0, 107.98, "F1G1text"], [340, 72.0, 132.77, "Caseonly_vtext"]],
-    "only_w": [[190, 72.0, 98.29, "G1text"], [340, 72.0, 215.6, "F1Caseonly_w"]],
-    "only_x1": [[190, 72.0, 98.29, "G1text"], [340, 72.0, 129.62, "F1Caseonly_x1"]],
     "reset": [[190, 72.0, 76.59, "F1"], [241, 72.0, 98.29, "G1text"], [340, 72.0, 110.63, "Casereset"]],
     "style_frame": [[190, 72.0, 518.19, "G1textF1"], [340, 72.0, 136.62, "Casestyle_frame"]],
     "style_frame_below": [[190, 72.0, 518.19, "G1textF1"], [340, 72.0, 164.38, "Casestyle_frame_below"]],
+    "style_frame_full_reset": [[190, 72.0, 76.59, "F1"], [241, 72.0, 98.29, "G1text"], [340, 72.0, 181.82, "Casestyle_frame_full_reset"]],
     "style_frame_own_reset": [[190, 72.0, 518.19, "G1textF1"], [340, 72.0, 186.59, "Casestyle_frame_own_reset"]],
     "style_frame_reset": [[190, 72.0, 518.19, "G1textF1"], [340, 72.0, 163.94, "Casestyle_frame_reset"]]
    }

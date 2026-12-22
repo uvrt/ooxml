@@ -81,6 +81,7 @@ def table(widths: list[int]) -> str:
             f"<w:tr>{cells}</w:tr></w:tbl>")
 
 
+DROP = {"dropCap": "drop", "lines": 2, "hAnchor": "text", "xAlign": None, "y": None}
 G = text("G1 text")
 LONG = "G1 " + "words of a longer footer paragraph that runs over more than one line of the text column " * 2
 RIGHT = {"xAlign": "right"}
@@ -110,7 +111,11 @@ WHICH = {
     "style_frame_below": header(text("F1", style="FramedChild") + G),
     "style_frame_reset": header(text("F1", style="FramedReset") + G),
     "style_frame_own_reset": header(text("F1", style="Framed", frame="<w:framePr w:w=\"0\" w:wrap=\"auto\"/>") + G),
+    "style_frame_full_reset": header(text("F1", style="Framed", frame='<w:framePr w:w="0" w:wrap="auto" '
+                                          'w:vAnchor="margin" w:hAnchor="text" w:xAlign="left" w:y="0"/>') + G),
 }
+#: Of those, what mode 15 puts at the top margin, where it moves the body's text: not laid out yet.
+MOVES_BODY = ("only_x1", "only_w", "only_around")
 #: Where a frame goes and how wide and tall it is.
 PLACES = {
     "center": footer(frame() + G),
@@ -187,6 +192,12 @@ SPACES = {
                          text("G1 text", style="Contextual", space=spacing(400))),
     "no_frame": header(text("G1 text", space=spacing(400))),
 }
+#: A drop cap in the body, which takes its style's attributes one by one too.
+DROPS = {
+    "drop_stated": ("body", text("D", frame=frame_pr(**DROP)) + text(LONG)),
+    "drop_style": ("body", text("D", style="Dropped") + text(LONG)),
+    "drop_style_and_own": ("body", text("D", style="Dropped", frame='<w:framePr w:hSpace="200"/>') + text(LONG)),
+}
 #: Each on an odd page, then on an even one.
 SIDES = {
     f"{name}_{page}": case for name, case in {
@@ -200,13 +211,15 @@ SIDES = {
 }
 #: Each document: its compatibility mode (``None``: none stated) and its cases.
 DOCUMENTS: dict[str, tuple[int | None, dict]] = {
-    "which-15": (15, WHICH),
+    "which-15": (15, {name: case for name, case in WHICH.items() if name not in MOVES_BODY}),
     "which-14": (14, WHICH),
     "places-15": (15, PLACES),
     "places-14": (14, PLACES),
     "beside-15": (15, BESIDE),
     "beside-14": (14, BESIDE),
     "more-15": (15, {**SPACES, **SIDES}),
+    "drops-15": (15, DROPS),
+    **{f"refused-{name}": (15, {name: WHICH[name]}) for name in MOVES_BODY},
     "none": (None, {**{k: PLACES[k] for k in ("center", "page_no_y", "two_frames", "second")}, **SPACES,
                     **{k: BESIDE[k] for k in ("center_long", "hspace", "full", "boxed", "table_wide")}}),
 }
@@ -216,11 +229,12 @@ STYLES = "".join(
         ("Framed", "Normal", frame_pr(xAlign="right")),
         ("FramedChild", "Framed", '<w:keepNext w:val="0"/>'),
         ("FramedReset", "Framed", '<w:framePr w:w="0" w:wrap="auto"/>'),
+        ("Dropped", "Normal", frame_pr(**DROP)),
         ("Contextual", "Normal", '<w:contextualSpacing/>')))
 
 
 def document(mode: int | None, cases: dict) -> bytes:
-    """A document of a section a case, each with its own header and footer."""
+    """A document of a section a case, each with its own header and footer (a ``body`` case's before its name)."""
     parts: dict[str, str] = {}
     rels = [("rId1", REL + "styles", "styles.xml", False), ("rId2", REL + "settings", "settings.xml", False)]
     types = {"word/document.xml": WML + ".document.main+xml", "word/styles.xml": WML + ".styles+xml",
@@ -238,7 +252,7 @@ def document(mode: int | None, cases: dict) -> bytes:
                    '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" '
                    'w:footer="720" w:gutter="0"/></w:sectPr>')
         last = number + 1 == len(cases)
-        body += text(f"Case {name}") + (section if last else f"<w:p><w:pPr>{spacing()}{section}</w:pPr></w:p>")
+        body += (xml if kind == "body" else "") + text(f"Case {name}") + (section if last else f"<w:p><w:pPr>{spacing()}{section}</w:pPr></w:p>")
     compat = "" if mode is None else (
         '<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" '
         f'w:val="{mode}"/></w:compat>')
