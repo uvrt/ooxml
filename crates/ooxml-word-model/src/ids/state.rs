@@ -73,16 +73,36 @@ pub struct Versions {
     pub last: i64,
 }
 
-/// The ledger of a document whose parts are `roots`, at `versions`, as one string. Read the
-/// state first ([`Ledger::note`]). `describe` says who made a change, by its version.
+/// The ids a document's parts hold: all a state is read or written against.
+#[derive(Debug, Clone, Default)]
+pub struct HeldIds {
+    /// The parts' paraIds, textIds and drawing ids ([`used_long_hex`]).
+    pub used: HashSet<u32>,
+    /// Their drawings' numbers ([`drawing_numbers`]).
+    pub drawings: HashSet<u64>,
+}
+
+impl HeldIds {
+    /// Those of the parts whose roots are `roots`.
+    #[must_use]
+    pub fn of(roots: &[&Element]) -> HeldIds {
+        HeldIds {
+            used: used_long_hex(roots),
+            drawings: drawing_numbers(roots),
+        }
+    }
+}
+
+/// The ledger of a document whose parts hold the ids `held`, at `versions`, as one string.
+/// Read the state first ([`Ledger::note`]). `describe` says who made a change, by its version.
 #[must_use]
 pub fn export_state(
     ledger: &Ledger,
-    roots: &[&Element],
+    held: &HeldIds,
     versions: &Versions,
     describe: &dyn Fn(i64) -> Option<String>,
 ) -> String {
-    let record = record_of(ledger, roots, versions, describe);
+    let record = record_of(ledger, held, versions, describe);
     pack(&record)
 }
 
@@ -90,14 +110,12 @@ pub fn export_state(
 #[must_use]
 pub fn record_of(
     ledger: &Ledger,
-    roots: &[&Element],
+    HeldIds { used, drawings }: &HeldIds,
     versions: &Versions,
     describe: &dyn Fn(i64) -> Option<String>,
 ) -> Value {
     let empty = IdPool::default();
     let pool = ledger.pool.as_ref().unwrap_or(&empty);
-    let used = used_long_hex(roots);
-    let drawings = drawing_numbers(roots);
     let mut scratch = pool.clone();
     let seeds: Vec<(String, usize)> = pool
         .cursors()
@@ -132,7 +150,7 @@ pub fn record_of(
         .collect();
     replaced.sort_unstable();
     let mut record = Map::new();
-    record.insert("digest".into(), Value::from(footprint(&used, &drawings)));
+    record.insert("digest".into(), Value::from(footprint(used, drawings)));
     record.insert("version".into(), Value::from(versions.version));
     record.insert("last".into(), Value::from(versions.last));
     record.insert(
@@ -272,11 +290,11 @@ impl Ledger {
     }
 }
 
-/// Read `state` for the document whose parts are `roots`.
+/// Read `state` for the document whose parts hold the ids `held`.
 ///
 /// # Errors
 /// An [`IdStateError`] when it is not a state, of another form, damaged, or of other bytes.
-pub fn load_state(state: &str, roots: &[&Element]) -> Result<LoadedState, IdStateError> {
+pub fn load_state(state: &str, held: HeldIds) -> Result<LoadedState, IdStateError> {
     if !state.starts_with("docx-ids.") {
         let shown: String = state.chars().take(24).collect();
         return Err(IdStateError::NotAState(ooxml_base::pyfmt::repr_str(&shown)));
@@ -286,8 +304,7 @@ pub fn load_state(state: &str, roots: &[&Element]) -> Result<LoadedState, IdStat
         return Err(IdStateError::OtherForm(form.to_owned()));
     };
     let record = unpack(body)?;
-    let used = used_long_hex(roots);
-    let drawings = drawing_numbers(roots);
+    let HeldIds { used, drawings } = held;
     let found = footprint(&used, &drawings);
     let saved = record.get("digest").and_then(Value::as_str).ok_or_else(damaged)?;
     if saved != found {
@@ -541,8 +558,10 @@ mod tests {
         ledger.gone.insert(gone, 4);
         ledger.aliases.insert("p:1".into(), "p:2".into());
         let versions = Versions { version: 5, last: 6 };
-        let state = export_state(&ledger, &[], &versions, &|v| Some(format!("change {v}")));
-        let loaded = load_state(&state, &[]).unwrap();
+        let state = export_state(&ledger, &HeldIds::default(), &versions, &|v| {
+            Some(format!("change {v}"))
+        });
+        let loaded = load_state(&state, HeldIds::default()).unwrap();
         assert_eq!(loaded.versions, versions);
         assert_eq!(loaded.gone.get(&gone), Some(&4));
         assert_eq!(loaded.steps.get(&4), Some(&Some("change 4".to_owned())));
@@ -550,13 +569,16 @@ mod tests {
             .iter()
             .all(|m| loaded.pool.contains(u32::from_str_radix(m, 16).unwrap())));
         assert_eq!(loaded.aliases.get("p:1").map(String::as_str), Some("p:2"));
-        assert!(matches!(load_state("nope", &[]), Err(IdStateError::NotAState(_))));
         assert!(matches!(
-            load_state("docx-ids.2.x", &[]),
+            load_state("nope", HeldIds::default()),
+            Err(IdStateError::NotAState(_))
+        ));
+        assert!(matches!(
+            load_state("docx-ids.2.x", HeldIds::default()),
             Err(IdStateError::OtherForm(_))
         ));
         assert!(matches!(
-            load_state("docx-ids.1.!!", &[]),
+            load_state("docx-ids.1.!!", HeldIds::default()),
             Err(IdStateError::Damaged(_))
         ));
     }

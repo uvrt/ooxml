@@ -9,7 +9,7 @@
 //! Must not: read XML (block facts are given), or decide a problem's wording (the kept
 //! rules do).
 
-use super::facts::{ElementFacts, NumRef};
+use super::facts::{ElementFacts, Marks, NumRef};
 use ooxml_derive::PersistentMap;
 use ooxml_opc::CONTENT_TYPES_PART;
 use std::sync::Arc;
@@ -147,11 +147,12 @@ fn id(value: Option<&String>) -> Id {
 impl Counts {
     /// Count `facts` (a block of the part `part`, of role `role`) in, or out (`sign` -1).
     pub(crate) fn apply(&mut self, part: &Part, role: &Role, facts: &ElementFacts, sign: i64) {
+        let marks = facts.marks();
         if role.word {
             self.word(part, facts, sign);
         }
         if role.references {
-            for value in &facts.r_values {
+            for value in &marks.r_values {
                 bump(&mut self.r_values, (Arc::clone(part), text(value)), sign);
             }
         }
@@ -165,9 +166,9 @@ impl Counts {
         }
         if let Some(kind) = role.notes {
             let ids = match kind {
-                Notes::Comments => &facts.comments,
-                Notes::Footnotes => &facts.footnotes,
-                Notes::Endnotes => &facts.endnotes,
+                Notes::Comments => &marks.comments,
+                Notes::Footnotes => &marks.footnotes,
+                Notes::Endnotes => &marks.endnotes,
             };
             for value in ids {
                 let key = (kind, id(value.as_ref()));
@@ -179,13 +180,14 @@ impl Counts {
     }
 
     fn word(&mut self, part: &Part, facts: &ElementFacts, sign: i64) {
-        for (code, detail) in facts
+        let marks = facts.marks();
+        for (code, detail) in marks
             .order
             .iter()
-            .chain(&facts.paraid)
-            .chain(&facts.revision)
-            .chain(&facts.cells)
-            .chain(&facts.grids)
+            .chain(&marks.paraid)
+            .chain(&marks.revision)
+            .chain(&marks.cells)
+            .chain(&marks.grids)
         {
             bump(&mut self.locals, (Arc::clone(part), *code, text(detail)), sign);
         }
@@ -197,12 +199,13 @@ impl Counts {
     }
 
     fn story(&mut self, part: &Part, facts: &ElementFacts, sign: i64) {
-        self.bookmarks(facts, sign);
-        for (starts, value) in facts
+        let marks = facts.marks();
+        self.bookmarks(marks, sign);
+        for (starts, value) in marks
             .comment_starts
             .iter()
             .map(|v| (true, v))
-            .chain(facts.comment_ends.iter().map(|v| (false, v)))
+            .chain(marks.comment_ends.iter().map(|v| (false, v)))
         {
             let key = id(value.as_ref());
             let (a, b) = self.comment_ranges.get(&key).copied().unwrap_or((0, 0));
@@ -216,9 +219,9 @@ impl Counts {
             mark(&mut self.comment_ranges_unpaired, key, (a > 0) != (b > 0));
         }
         for (kind, values) in [
-            (Notes::Comments, &facts.comment_refs),
-            (Notes::Footnotes, &facts.footnote_refs),
-            (Notes::Endnotes, &facts.endnote_refs),
+            (Notes::Comments, &marks.comment_refs),
+            (Notes::Footnotes, &marks.footnote_refs),
+            (Notes::Endnotes, &marks.endnote_refs),
         ] {
             for value in values {
                 let key = (kind, id(value.as_ref()));
@@ -233,12 +236,12 @@ impl Counts {
         for (tag, value) in &facts.style_refs {
             bump(&mut self.style_refs, (Arc::clone(part), *tag, id(value.as_ref())), sign);
         }
-        for value in &facts.docpr_ids {
+        for value in &marks.docpr_ids {
             let key = text(value);
             let (_, now) = bump(&mut self.docpr, key.clone(), sign);
             mark(&mut self.docpr_repeated, key, now > 1);
         }
-        for (kind, author, value) in &facts.records {
+        for (kind, author, value) in &marks.records {
             if !author {
                 bump(&mut self.without_author, (Arc::clone(part), *kind), sign);
             }
@@ -248,20 +251,20 @@ impl Counts {
                 mark(&mut self.record_ids_repeated, key, now > 1);
             }
         }
-        for _ in &facts.moves {
+        for _ in &marks.moves {
             bump(&mut self.moves, Arc::clone(part), sign);
         }
-        for author in &facts.authors {
+        for author in &marks.authors {
             bump(&mut self.authors, text(author), sign);
         }
     }
 
-    fn bookmarks(&mut self, facts: &ElementFacts, sign: i64) {
-        for (starts, value) in facts
+    fn bookmarks(&mut self, marks: &Marks, sign: i64) {
+        for (starts, value) in marks
             .bookmark_starts
             .iter()
             .map(|v| (true, v))
-            .chain(facts.bookmark_ends.iter().map(|v| (false, v)))
+            .chain(marks.bookmark_ends.iter().map(|v| (false, v)))
         {
             let key = text(value);
             let (a, b) = self.bookmarks.get(&key).copied().unwrap_or((0, 0));
@@ -274,7 +277,7 @@ impl Counts {
             }
             mark(&mut self.bookmarks_unpaired, key, a != b);
         }
-        for name in &facts.bookmark_names {
+        for name in &marks.bookmark_names {
             let key = text(name);
             let (_, now) = bump(&mut self.bookmark_names, key.clone(), sign);
             mark(

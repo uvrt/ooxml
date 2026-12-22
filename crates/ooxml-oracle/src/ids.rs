@@ -9,7 +9,9 @@
 
 use ooxml_base::Limits;
 use ooxml_opc::Package;
-use ooxml_word_model::ids::{block_and_drawing_ids, load_state, record_of, story_name, Ledger, PartIds, Versions};
+use ooxml_word_model::ids::{
+    block_and_drawing_ids, load_state, record_of, story_name, HeldIds, Ledger, PartIds, Versions,
+};
 use ooxml_word_model::parts::{main_part, parts};
 use ooxml_word_model::WordPackage;
 use ooxml_xml::Tree;
@@ -67,7 +69,7 @@ pub fn ids_of(bytes: Vec<u8>, state: Option<&str>) -> Result<Value, String> {
     };
     let mut versions = Versions { version: 0, last: 0 };
     if let Some(state) = state {
-        let mut loaded = load_state(state, &saved).map_err(|e| e.to_string())?;
+        let mut loaded = load_state(state, HeldIds::of(&saved)).map_err(|e| e.to_string())?;
         // an id the state retired that the open gave again is live
         let (live, _) = block_and_drawing_ids(&roots);
         loaded.gone.retain(|value, _| !live.contains(value));
@@ -81,7 +83,7 @@ pub fn ids_of(bytes: Vec<u8>, state: Option<&str>) -> Result<Value, String> {
         ledger.pool = Some(pool);
     }
     ledger.note(&roots, versions.version);
-    let record = record_of(&ledger, &saved, &versions, &|_| None);
+    let record = record_of(&ledger, &HeldIds::of(&saved), &versions, &|_| None);
     let mut generated = Map::new();
     for (part, _) in &trees {
         let made = ledger.pool(&roots, versions.version).generate(part, 3);

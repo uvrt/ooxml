@@ -13,6 +13,7 @@ use crate::validate::order::Orders;
 use ooxml_base::pystr::py_int;
 use ooxml_word_model::ids::valid_long_hex;
 use ooxml_xml::{Element, Node};
+use std::sync::LazyLock;
 
 /// A revision record kind docx-agent's validation counts (`_RECORDS`).
 const RECORDS: &[&str] = &[
@@ -86,21 +87,37 @@ pub(crate) struct MoveMark {
     pub(crate) name: String,
 }
 
-/// What validation reads of one element.
+/// What validation reads of one element: what most blocks have, and the marks few do.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ElementFacts {
+    /// Live paragraphs' and rows' paraIds, upper-cased.
+    pub(crate) para_ids: Vec<String>,
+    /// Each `w:numPr`: its `w:numId` value (`Some(None)`: no `w:val`) and `w:ilvl` value.
+    pub(crate) num_refs: Vec<NumRef>,
+    /// `pStyle`, `rStyle`, `tblStyle` references.
+    pub(crate) style_refs: Vec<(&'static str, Option<String>)>,
+    /// Field characters outside deletions: the change in depth, and the lowest depth
+    /// reached from 0.
+    pub(crate) field_net: i64,
+    pub(crate) field_low: i64,
+    /// The largest annotation id written.
+    pub(crate) annotation_max: Option<i64>,
+    /// Live drawings (`wp:inline`, `wp:anchor`) without a valid anchorId and editId: what
+    /// stamping gives ids to.
+    pub(crate) unstamped_drawings: usize,
+    /// The marks, held only by an element that has one ([`ElementFacts::marks`]).
+    marks: Option<Box<Marks>>,
+}
+
+/// What few elements have: problems held alone, ranges, references, drawings, revisions.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Marks {
     /// Problems the element holds alone, in the order the check finds them per rule.
     pub(crate) order: Vec<Local>,
     pub(crate) paraid: Vec<Local>,
     pub(crate) revision: Vec<Local>,
     pub(crate) cells: Vec<Local>,
     pub(crate) grids: Vec<Local>,
-    /// Live paragraphs' and rows' paraIds, upper-cased.
-    pub(crate) para_ids: Vec<String>,
-    /// Field characters outside deletions: the change in depth, and the lowest depth
-    /// reached from 0.
-    pub(crate) field_net: i64,
-    pub(crate) field_low: i64,
     pub(crate) bookmark_starts: Vec<String>,
     pub(crate) bookmark_names: Vec<String>,
     pub(crate) bookmark_ends: Vec<String>,
@@ -115,34 +132,52 @@ pub(crate) struct ElementFacts {
     pub(crate) endnotes: Vec<Option<String>>,
     /// Values of attributes in the relationships namespace.
     pub(crate) r_values: Vec<String>,
-    /// Each `w:numPr`: its `w:numId` value (`Some(None)`: no `w:val`) and `w:ilvl` value.
-    pub(crate) num_refs: Vec<NumRef>,
-    /// `pStyle`, `rStyle`, `tblStyle` references.
-    pub(crate) style_refs: Vec<(&'static str, Option<String>)>,
     /// Live drawing numbers (`wp:docPr/@id`, `""` when missing).
     pub(crate) docpr_ids: Vec<String>,
     /// Live revision records: kind, whether it has an author, its id.
     pub(crate) records: Vec<(&'static str, bool, Option<String>)>,
     /// Live move range marks.
     pub(crate) moves: Vec<MoveMark>,
-    /// The largest annotation id written.
-    pub(crate) annotation_max: Option<i64>,
-    /// Live drawings (`wp:inline`, `wp:anchor`) without a valid anchorId and editId: what
-    /// stamping gives ids to.
-    pub(crate) unstamped_drawings: usize,
     /// The authors of revision records and comments, hidden ones too (docx-agent's
     /// `_authors_in_use`, which `_tidy_people` keeps listed).
     pub(crate) authors: Vec<String>,
 }
 
+/// The marks of an element that has none.
+static NO_MARKS: LazyLock<Marks> = LazyLock::new(Marks::default);
+
 impl ElementFacts {
+    /// The element's marks (none: the empty ones every such element reads).
+    pub(crate) fn marks(&self) -> &Marks {
+        self.marks.as_deref().unwrap_or(&NO_MARKS)
+    }
+
+    fn marks_mut(&mut self) -> &mut Marks {
+        self.marks.get_or_insert_default()
+    }
+
+    /// The lists as long as what they hold: a document keeps one of these per block.
+    fn settled(mut self) -> ElementFacts {
+        self.para_ids.shrink_to_fit();
+        self.num_refs.shrink_to_fit();
+        self.style_refs.shrink_to_fit();
+        self
+    }
+
     /// The facts of `element` and everything below it (`element` itself counted, as a
     /// block is in its part's walk).
     pub(crate) fn of(element: &Element, orders: &Orders) -> ElementFacts {
         let mut facts = ElementFacts::default();
         let mut ancestors: Vec<&Element> = Vec::new();
         visit(element, &mut ancestors, false, orders, &mut facts);
-        facts
+        facts.settled()
+    }
+
+    /// The child-order problem of `element`'s children, where there is one.
+    fn note_order(&mut self, element: &Element, orders: &Orders) {
+        if let Some(problem) = order_of(element, orders) {
+            self.marks_mut().order.push(problem);
+        }
     }
 
     /// The facts of a part's root alone: its head, its own children's order, and `body`'s
@@ -158,14 +193,14 @@ impl ElementFacts {
         let mut facts = ElementFacts::default();
         head_facts(root, &[], false, &mut facts);
         if container_order || body.is_some() {
-            order_of(root, orders, &mut facts.order);
+            facts.note_order(root, orders);
         }
         let mut ancestors = vec![root];
         for child in root.child_elements() {
             if body.is_some_and(|b| std::ptr::eq(b, &**child)) {
                 head_facts(child, &ancestors, false, &mut facts);
                 if container_order {
-                    order_of(child, orders, &mut facts.order);
+                    facts.note_order(child, orders);
                 }
             } else if body.is_none() {
                 // a story part's root children are its blocks
@@ -196,7 +231,7 @@ fn owns_runs(parent: Option<&Element>) -> bool {
 fn head_facts(element: &Element, ancestors: &[&Element], hidden: bool, facts: &mut ElementFacts) {
     for attribute in element.attributes() {
         if attribute.name.namespace() == Some(R) {
-            facts.r_values.push(attribute.value.to_string());
+            facts.marks_mut().r_values.push(attribute.value.to_string());
         }
     }
     let name = element.name();
@@ -204,6 +239,7 @@ fn head_facts(element: &Element, ancestors: &[&Element], hidden: bool, facts: &m
         word_marks(element, name.local(), ancestors, hidden, facts);
     } else if name.is(Some(WP), "docPr") && !hidden {
         facts
+            .marks_mut()
             .docpr_ids
             .push(element.attribute(None, "id").unwrap_or("").to_owned());
     } else if (name.is(Some(WP), "inline") || name.is(Some(WP), "anchor"))
@@ -218,7 +254,7 @@ fn head_facts(element: &Element, ancestors: &[&Element], hidden: bool, facts: &m
 fn word_marks(element: &Element, local: &str, ancestors: &[&Element], hidden: bool, facts: &mut ElementFacts) {
     if (RECORDS.contains(&local) || local == "tblGridChange" || local == "comment") && !local.is_empty() {
         if let Some(author) = element.attribute(Some(W), "author") {
-            facts.authors.push(author.to_owned());
+            facts.marks_mut().authors.push(author.to_owned());
         }
     }
     if ANNOTATIONS.contains(&local) {
@@ -229,23 +265,27 @@ fn word_marks(element: &Element, local: &str, ancestors: &[&Element], hidden: bo
     match local {
         "p" | "tr" if !hidden => paraid_marks(element, facts),
         "bookmarkStart" => {
-            facts.bookmark_starts.push(w_id(element).unwrap_or_default());
             facts
+                .marks_mut()
+                .bookmark_starts
+                .push(w_id(element).unwrap_or_default());
+            facts
+                .marks_mut()
                 .bookmark_names
                 .push(element.attribute(Some(W), "name").unwrap_or("").to_owned());
         }
-        "bookmarkEnd" => facts.bookmark_ends.push(w_id(element).unwrap_or_default()),
-        "commentRangeStart" => facts.comment_starts.push(w_id(element)),
-        "commentRangeEnd" => facts.comment_ends.push(w_id(element)),
-        "commentReference" => facts.comment_refs.push(w_id(element)),
-        "footnoteReference" => facts.footnote_refs.push(w_id(element)),
-        "endnoteReference" => facts.endnote_refs.push(w_id(element)),
-        "comment" => facts.comments.push(w_id(element)),
-        "footnote" => facts.footnotes.push(w_id(element)),
-        "endnote" => facts.endnotes.push(w_id(element)),
+        "bookmarkEnd" => facts.marks_mut().bookmark_ends.push(w_id(element).unwrap_or_default()),
+        "commentRangeStart" => facts.marks_mut().comment_starts.push(w_id(element)),
+        "commentRangeEnd" => facts.marks_mut().comment_ends.push(w_id(element)),
+        "commentReference" => facts.marks_mut().comment_refs.push(w_id(element)),
+        "footnoteReference" => facts.marks_mut().footnote_refs.push(w_id(element)),
+        "endnoteReference" => facts.marks_mut().endnote_refs.push(w_id(element)),
+        "comment" => facts.marks_mut().comments.push(w_id(element)),
+        "footnote" => facts.marks_mut().footnotes.push(w_id(element)),
+        "endnote" => facts.marks_mut().endnotes.push(w_id(element)),
         "tbl" if !hidden => {
             for (code, detail) in crate::validate::grid::grid_problems(element) {
-                facts.grids.push((code, detail));
+                facts.marks_mut().grids.push((code, detail));
             }
         }
         "numPr" => {
@@ -270,10 +310,11 @@ fn word_marks(element: &Element, local: &str, ancestors: &[&Element], hidden: bo
         if RECORDS.contains(&local) {
             let kind = RECORDS.iter().find(|r| **r == local).copied().unwrap_or("ins");
             facts
+                .marks_mut()
                 .records
                 .push((kind, element.attribute(Some(W), "author").is_some(), w_id(element)));
         } else if let Some((from, start)) = move_mark(local) {
-            facts.moves.push(MoveMark {
+            facts.marks_mut().moves.push(MoveMark {
                 from,
                 start,
                 id: w_id(element).unwrap_or_default(),
@@ -290,11 +331,11 @@ fn revision_marks(element: &Element, local: &str, ancestors: &[&Element], facts:
     match local {
         "t" if ancestors.iter().enumerate().any(|(k, a)| is_w(a, "del") && owning(k)) => {
             let text: String = element.text_content().chars().take(30).collect();
-            facts.revision.push(("text-in-deletion", text));
+            facts.marks_mut().revision.push(("text-in-deletion", text));
         }
         "delText" if !ancestors.iter().any(|a| is_w(a, "del")) => {
             let text: String = element.text_content().chars().take(30).collect();
-            facts.revision.push(("deleted-text-outside-deletion", text));
+            facts.marks_mut().revision.push(("deleted-text-outside-deletion", text));
         }
         "hyperlink" | "fldSimple"
             if ancestors
@@ -302,7 +343,10 @@ fn revision_marks(element: &Element, local: &str, ancestors: &[&Element], facts:
                 .enumerate()
                 .any(|(k, a)| ["ins", "del", "moveFrom", "moveTo"].iter().any(|t| is_w(a, t)) && owning(k)) =>
         {
-            facts.revision.push(("hyperlink-in-revision", local.to_owned()));
+            facts
+                .marks_mut()
+                .revision
+                .push(("hyperlink-in-revision", local.to_owned()));
         }
         "fldChar" if !ancestors.iter().any(|a| is_w(a, "del") || is_w(a, "moveFrom")) => {
             match element.attribute(Some(W), "fldCharType") {
@@ -320,7 +364,10 @@ fn revision_marks(element: &Element, local: &str, ancestors: &[&Element], facts:
                 .filter(|c| ["p", "tbl", "sdt", "customXml"].iter().any(|t| is_w(c, t)))
                 .last();
             if last_block.is_none_or(|b| is_w(b, "tbl")) {
-                facts.cells.push(("cell-not-ending-in-paragraph", String::new()));
+                facts
+                    .marks_mut()
+                    .cells
+                    .push(("cell-not-ending-in-paragraph", String::new()));
             }
         }
         _ => {}
@@ -341,34 +388,37 @@ fn paraid_marks(element: &Element, facts: &mut ElementFacts) {
     let raw = element.attribute(Some(W14), "paraId");
     let text = element.attribute(Some(W14), "textId");
     if let (Some(text), None) = (text, raw) {
-        facts.paraid.push(("textid-without-paraid", text.to_owned()));
+        facts
+            .marks_mut()
+            .paraid
+            .push(("textid-without-paraid", text.to_owned()));
     }
     if let Some(text) = text.filter(|t| !valid_long_hex(t)) {
-        facts.paraid.push(("textid-out-of-range", text.to_owned()));
+        facts.marks_mut().paraid.push(("textid-out-of-range", text.to_owned()));
     }
     let Some(raw) = raw else { return };
     if !valid_long_hex(raw) {
-        facts.paraid.push(("paraid-out-of-range", raw.to_owned()));
+        facts.marks_mut().paraid.push(("paraid-out-of-range", raw.to_owned()));
     }
     facts.para_ids.push(raw.to_uppercase());
 }
 
 /// The child-order problem of `element`'s children, if any (one per parent).
-pub(crate) fn order_of(element: &Element, orders: &Orders, out: &mut Vec<Local>) {
-    let parent = orders.prefixed(element);
-    let Some(ranks) = orders.ranks(&parent) else { return };
+fn order_of(element: &Element, orders: &Orders) -> Option<Local> {
+    let ranks = orders.ranks_of(element)?;
     let unknown = ranks.len() + 1;
     let mut last = 0usize;
     let mut first = true;
     for child in element.child_elements() {
         let rank = orders.rank(ranks, child).unwrap_or(unknown);
         if !first && rank < last {
-            out.push(("child-order", format!("{} in {parent}", orders.prefixed(child))));
-            return;
+            let (child, parent) = (orders.prefixed(child), orders.prefixed(element));
+            return Some(("child-order", format!("{child} in {parent}")));
         }
         first = false;
         last = rank;
     }
+    None
 }
 
 /// Walk `element` (with its ancestors inside the walked element) and everything below.
@@ -380,7 +430,7 @@ fn visit<'e>(
     facts: &mut ElementFacts,
 ) {
     head_facts(element, ancestors, hidden, facts);
-    order_of(element, orders, &mut facts.order);
+    facts.note_order(element, orders);
     ancestors.push(element);
     for (k, node) in element.children().iter().enumerate() {
         if let Node::Element(child) = node {

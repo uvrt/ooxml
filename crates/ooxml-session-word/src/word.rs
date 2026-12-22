@@ -361,13 +361,10 @@ impl Word {
     /// A Word document's state as the session holds it, from its editor.
     fn of_editor(editor: Editor, context: &Context, format: &WordFormat) -> Result<Word, SessionError> {
         let opened = editor.store().snapshot();
-        // the paragraph texts every find reads and the facts the document-wide
-        // lookups read (bookmarks, controls, revisions, frames), read once as the
-        // document opens: each later version reads only the blocks it changed, and
-        // no edit call pays for the first reading of a long part
+        // the facts the document-wide lookups read (bookmarks, controls, revisions, frames),
+        // read once as the document opens: each later version reads only the blocks it changed
         let reading = opened.doc().docx().map_err(SessionError::format)?;
         for part in &reading.parts {
-            part.texts();
             part.facts();
         }
         Ok(Word {

@@ -70,6 +70,14 @@ impl Problem {
     }
 }
 
+/// The problems a document opened with, as its host finds them: the first time a call asks
+/// (open does not look for them; a read that needs none never does), the same ones to every
+/// caller after.
+pub trait OpenedProblems: Sync {
+    /// The problems the document opened with.
+    fn problems(&self) -> &[Problem];
+}
+
 /// The problems of a version against a baseline (the save gate's comparison); warnings
 /// ([`Problem::is_warning`]) apart.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -135,7 +143,7 @@ impl<T> Clone for Held<T> {
 
 impl Weigh for Held<ElementFacts> {
     fn weight(&self) -> usize {
-        std::mem::size_of::<ElementFacts>() + 32 * (self.facts.para_ids.len() + self.facts.r_values.len() + 4)
+        std::mem::size_of::<ElementFacts>() + 32 * (self.facts.para_ids.len() + self.facts.marks().r_values.len() + 4)
     }
 }
 

@@ -6,7 +6,7 @@ use ooxml_opc::Package;
 use ooxml_session::DocKind;
 use ooxml_session_word::prelude::*;
 use ooxml_session_word::{HeldId, IdStateOf, RetiredBy};
-use ooxml_word_model::ids::load_state;
+use ooxml_word_model::ids::{load_state, HeldIds};
 use ooxml_word_model::parts::parts;
 
 const BODY: &str = r#"<w:p w14:paraId="0A000001"><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Title</w:t></w:r></w:p><w:p w14:paraId="0A000002"><w:r><w:t>Text.</w:t></w:r></w:p><w:tbl><w:tr w14:paraId="0A000003"><w:tc><w:p w14:paraId="0A000004"><w:r><w:t>a</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p w14:paraId="0A000005"/>"#;
@@ -45,7 +45,7 @@ fn the_id_state_is_read_back_with_the_host_s_numbers_and_retired_ids() {
         .filter_map(|p| package.tree(p).unwrap())
         .collect();
     let roots: Vec<_> = trees.iter().map(|t| t.root().as_ref()).collect();
-    let loaded = load_state(&state, &roots).unwrap();
+    let loaded = load_state(&state, HeldIds::of(&roots)).unwrap();
     assert_eq!((loaded.versions.version, loaded.versions.last), (3, 5));
     assert_eq!(loaded.gone.get(&0x0A00_0009), Some(&2));
     assert_eq!(loaded.steps.get(&2), Some(&Some("word_delete (agent=a)".to_owned())));

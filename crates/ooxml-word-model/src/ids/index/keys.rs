@@ -11,7 +11,7 @@
 //! Must not: name a block any other way than the index does, or key a block by its
 //! element's address (equal subtrees are shared).
 
-use super::segment::{Block, Kind};
+use super::segment::{Block, Compared, Kind};
 use super::{Entry, Located, PartIds, Path};
 use crate::ids::block_id::{BlockId, BlockKind, ParaId};
 use crate::ids::key::{BlockKey, KeyName, StoryIx};
@@ -20,20 +20,16 @@ use std::sync::Arc;
 impl PartIds {
     /// `block`'s paraId where it is valid and the first of its value.
     fn unique_id(&self, at: &Located<'_>, k: usize, block: &Block) -> Option<ParaId> {
-        let id = ParaId::parse(block.raw.as_deref()?)?;
+        let id = ParaId::parse(block.raw()?)?;
         (self.repeat_of(at, k, block) == 0).then_some(id)
     }
 
     /// The first occurrence of the paraId `id`'s value.
     fn occurrence(&self, id: ParaId) -> Option<(Located<'_>, usize)> {
-        let upper = format!("{:08X}", id.get());
-        let label = *self.occurrences.get(upper.as_str())?.first()?;
+        let id = Compared::Value(id.get());
+        let label = *self.occurrences.get(&id).first()?;
         let at = self.labelled(label)?;
-        let k = at
-            .body
-            .blocks
-            .iter()
-            .position(|b| b.upper.as_deref() == Some(upper.as_str()))?;
+        let k = at.body.blocks.iter().position(|b| b.is_named(&id))?;
         Some((at, k))
     }
 
@@ -74,7 +70,7 @@ impl PartIds {
         let (kind, name) = match block.kind {
             Kind::P => (BlockKind::Paragraph, KeyName::Durable(self.unique_id(at, k, block)?)),
             Kind::Tbl => {
-                let name = match Self::own_rows(at, k).next() {
+                let name = match Self::own_rows(&at.body.blocks, k).next() {
                     Some((r, row)) => KeyName::Durable(self.unique_id(at, r, row)?),
                     None => KeyName::Rowless(u32::try_from(at.tables + block.ordinal as usize).ok()?),
                 };
@@ -112,7 +108,7 @@ impl PartIds {
     #[must_use]
     pub fn row_key_of(&self, story: StoryIx, table: usize, row: usize) -> Option<BlockKey> {
         let (at, k) = self.table_place(table)?;
-        let (r, _) = Self::own_rows(&at, k).nth(row)?;
+        let (r, _) = Self::own_rows(&at.body.blocks, k).nth(row)?;
         self.key_in(story, &at, r)
     }
 
@@ -127,7 +123,7 @@ impl PartIds {
         let row = at.body.blocks.get(k).filter(|b| b.kind == Kind::Tr)?;
         let owner = row.owner? as usize;
         let table = at.body.blocks.get(owner)?;
-        let place = Self::own_rows(&at, owner).position(|(r, _)| r == k)?;
+        let place = Self::own_rows(&at.body.blocks, owner).position(|(r, _)| r == k)?;
         let found = (at.tables + table.ordinal as usize, place);
         (self.row_key_of(key.story(), found.0, found.1) == Some(key)).then_some(found)
     }
@@ -142,7 +138,7 @@ impl PartIds {
             BlockKind::Row => {
                 let (table, row) = self.row_of(key)?;
                 let (at, k) = self.table_place(table)?;
-                let (r, _) = Self::own_rows(&at, k).nth(row)?;
+                let (r, _) = Self::own_rows(&at.body.blocks, k).nth(row)?;
                 Some((at, r))
             }
         }
@@ -160,7 +156,7 @@ impl PartIds {
     #[must_use]
     pub fn raw_id_of(&self, key: BlockKey) -> Option<Arc<str>> {
         let (at, k) = self.block_of(key)?;
-        at.body.blocks.get(k)?.raw.clone()
+        at.body.blocks.get(k)?.raw().map(Arc::from)
     }
 
     /// The id of the block `key` names, as the index names it.
@@ -171,8 +167,8 @@ impl PartIds {
             BlockKind::Row => {
                 let (table, row) = self.row_of(key)?;
                 let (at, k) = self.table_place(table)?;
-                let (_, block) = Self::own_rows(&at, k).nth(row)?;
-                Some(BlockId::from(format!("{}tr:{}", self.prefix(), block.raw.as_deref()?)))
+                let (_, block) = Self::own_rows(&at.body.blocks, k).nth(row)?;
+                Some(BlockId::from(format!("{}tr:{}", self.prefix(), block.raw()?)))
             }
         }
     }

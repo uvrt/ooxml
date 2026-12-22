@@ -10,7 +10,7 @@
 
 use ooxml_store::{Caller, Command, OpTxn, Seq, Snapshot, Store};
 use ooxml_word_edit::touched::Touched;
-use ooxml_word_edit::validate::{Delta, Problem};
+use ooxml_word_edit::validate::{Delta, OpenedProblems, Problem};
 use ooxml_word_edit::{EditError, Edited, Editor, IdsDelta, Setup, WordDoc};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
@@ -56,6 +56,12 @@ pub struct CallEditor<'a> {
     made: Mutex<Option<Made>>,
     /// The stand-ins its edits drew that were drawn as other values where they landed.
     moved: Mutex<Vec<(String, String)>>,
+}
+
+impl OpenedProblems for CallEditor<'_> {
+    fn problems(&self) -> &[Problem] {
+        self.editor.baseline()
+    }
 }
 
 impl<'a> CallEditor<'a> {
@@ -161,12 +167,6 @@ impl<'a> CallEditor<'a> {
     #[must_use]
     pub fn store(&self) -> &Store<WordDoc> {
         self.editor.store()
-    }
-
-    /// The problems the document opened with.
-    #[must_use]
-    pub fn baseline(&self) -> &[Problem] {
-        self.editor.baseline()
     }
 
     /// The stand-ins the call's edits drew that landed as other values: `(stand-in, value)`

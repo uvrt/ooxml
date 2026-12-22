@@ -132,8 +132,8 @@ pub(crate) fn problems(inputs: &Inputs<'_>) -> Vec<Problem> {
 
 /// The rules each Word part is checked by alone.
 fn word_part(out: &mut Vec<Problem>, name: &str, facts: &PartFacts) {
-    locals(out, name, facts.all().flat_map(|f| f.order.iter()));
-    locals(out, name, facts.all().flat_map(|f| f.paraid.iter()));
+    locals(out, name, facts.all().flat_map(|f| f.marks().order.iter()));
+    locals(out, name, facts.all().flat_map(|f| f.marks().paraid.iter()));
     let mut counts: HashMap<&str, usize> = HashMap::with_capacity(facts.blocks.len() * 2);
     for raw in facts.all().flat_map(|f| f.para_ids.iter()) {
         *counts.entry(raw).or_insert(0) += 1;
@@ -143,7 +143,7 @@ fn word_part(out: &mut Vec<Problem>, name: &str, facts: &PartFacts) {
             out.push(problem("paraid-repeated", name, raw));
         }
     }
-    locals(out, name, facts.all().flat_map(|f| f.revision.iter()));
+    locals(out, name, facts.all().flat_map(|f| f.marks().revision.iter()));
     let mut depth = 0i64;
     let mut unbalanced = None;
     for f in facts.blocks.iter().map(|b| &**b).chain(std::iter::once(&facts.rest)) {
@@ -158,8 +158,8 @@ fn word_part(out: &mut Vec<Problem>, name: &str, facts: &PartFacts) {
         None if depth != 0 => out.push(problem("field-unbalanced", name, "begin without end")),
         None => {}
     }
-    locals(out, name, facts.all().flat_map(|f| f.cells.iter()));
-    locals(out, name, facts.all().flat_map(|f| f.grids.iter()));
+    locals(out, name, facts.all().flat_map(|f| f.marks().cells.iter()));
+    locals(out, name, facts.all().flat_map(|f| f.marks().grids.iter()));
     out.extend(ignorable_problems(name, &facts.root));
 }
 
@@ -178,13 +178,13 @@ fn bookmarks(out: &mut Vec<Problem>, inputs: &Inputs<'_>) {
     let mut order: Vec<&str> = Vec::new();
     for (_, part) in inputs.story_facts() {
         for f in part.all() {
-            for id in &f.bookmark_starts {
+            for id in &f.marks().bookmark_starts {
                 *starts.entry(id).or_insert(0) += 1;
             }
-            for id in &f.bookmark_ends {
+            for id in &f.marks().bookmark_ends {
                 *ends.entry(id).or_insert(0) += 1;
             }
-            for name in &f.bookmark_names {
+            for name in &f.marks().bookmark_names {
                 let count = names.entry(name).or_insert(0);
                 if *count == 0 {
                     order.push(name);
@@ -221,11 +221,11 @@ fn marks(out: &mut Vec<Problem>, inputs: &Inputs<'_>) {
     let (mut f_refs, mut e_refs) = (BTreeSet::new(), BTreeSet::new());
     for (_, part) in inputs.story_facts() {
         for f in part.all() {
-            c_starts.extend(f.comment_starts.iter().cloned());
-            c_ends.extend(f.comment_ends.iter().cloned());
-            c_refs.extend(f.comment_refs.iter().cloned());
-            f_refs.extend(f.footnote_refs.iter().cloned());
-            e_refs.extend(f.endnote_refs.iter().cloned());
+            c_starts.extend(f.marks().comment_starts.iter().cloned());
+            c_ends.extend(f.marks().comment_ends.iter().cloned());
+            c_refs.extend(f.marks().comment_refs.iter().cloned());
+            f_refs.extend(f.marks().footnote_refs.iter().cloned());
+            e_refs.extend(f.marks().endnote_refs.iter().cloned());
         }
     }
     for mark in c_starts.symmetric_difference(&c_ends) {
@@ -246,17 +246,17 @@ fn marks(out: &mut Vec<Problem>, inputs: &Inputs<'_>) {
         (
             "comment-reference-without-comment",
             &c_refs,
-            notes_in("comments", |f| &f.comments),
+            notes_in("comments", |f| &f.marks().comments),
         ),
         (
             "footnote-reference-without-note",
             &f_refs,
-            notes_in("footnotes", |f| &f.footnotes),
+            notes_in("footnotes", |f| &f.marks().footnotes),
         ),
         (
             "endnote-reference-without-note",
             &e_refs,
-            notes_in("endnotes", |f| &f.endnotes),
+            notes_in("endnotes", |f| &f.marks().endnotes),
         ),
     ];
     for (code, references, targets) in checks {
@@ -284,7 +284,7 @@ fn references(out: &mut Vec<Problem>, inputs: &Inputs<'_>) {
         if !name.ends_with(".xml") || name == CONTENT_TYPES_PART {
             continue;
         }
-        let values: Vec<&String> = facts.all().flat_map(|f| f.r_values.iter()).collect();
+        let values: Vec<&String> = facts.all().flat_map(|f| f.marks().r_values.iter()).collect();
         if values.is_empty() {
             continue;
         }
@@ -491,7 +491,7 @@ pub(super) fn style_part_problems(out: &mut Vec<Problem>, part: &str, by_id: &[(
 fn drawings(out: &mut Vec<Problem>, inputs: &Inputs<'_>) {
     let mut counts: HashMap<&str, usize> = HashMap::new();
     for (_, part) in inputs.story_facts() {
-        for id in part.all().flat_map(|f| f.docpr_ids.iter()) {
+        for id in part.all().flat_map(|f| f.marks().docpr_ids.iter()) {
             *counts.entry(id).or_insert(0) += 1;
         }
     }
@@ -507,7 +507,7 @@ fn tracking(out: &mut Vec<Problem>, inputs: &Inputs<'_>) {
     let mut ids: HashMap<&str, usize> = HashMap::new();
     for (name, part) in inputs.story_facts() {
         for f in part.all() {
-            for (kind, author, id) in &f.records {
+            for (kind, author, id) in &f.marks().records {
                 if !author {
                     out.push(problem("revision-without-author", name, *kind));
                 }
@@ -531,7 +531,7 @@ pub(super) fn move_problems<'f>(out: &mut Vec<Problem>, name: &str, facts: impl 
         let mut starts: [BTreeMap<&str, &str>; 2] = [BTreeMap::new(), BTreeMap::new()];
         let mut ends: [BTreeSet<&str>; 2] = [BTreeSet::new(), BTreeSet::new()];
         for f in facts {
-            for mark in &f.moves {
+            for mark in &f.marks().moves {
                 let side = usize::from(!mark.from);
                 if mark.start {
                     if let Some(slot) = starts.get_mut(side) {
@@ -574,7 +574,11 @@ fn comment_parts(out: &mut Vec<Problem>, inputs: &Inputs<'_>) {
     };
     let references: HashSet<Option<String>> = inputs
         .story_facts()
-        .flat_map(|(_, p)| p.all().flat_map(|f| f.comment_refs.iter().cloned()).collect::<Vec<_>>())
+        .flat_map(|(_, p)| {
+            p.all()
+                .flat_map(|f| f.marks().comment_refs.iter().cloned())
+                .collect::<Vec<_>>()
+        })
         .collect();
     comment_parts_with(out, main, root_of, &references);
 }

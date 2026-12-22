@@ -181,7 +181,7 @@ impl Call<'_> {
         Some(ooxml_tools_word::Owned {
             doc,
             opened: word.opened.doc(),
-            baseline: word.editor().baseline(),
+            baseline: word.editor(),
             last_check: &word.last_check,
             layout: self.layout,
             layout_limit: self.layout_limit,

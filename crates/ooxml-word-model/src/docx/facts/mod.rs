@@ -11,7 +11,7 @@
 //! [`super::controls`], [`super::revisions`] and [`super::drawings`] number them from these
 //! facts), or keep anything a part's tree does not determine.
 
-use crate::docx::revisions::is_revision;
+use crate::docx::revisions::{is_revision, is_revision_name};
 use crate::docx::Found;
 use crate::ids::{W, WP};
 use crate::view::View;
@@ -79,7 +79,7 @@ impl PartFacts {
     /// outside the stretch where the two differ, without visiting them).
     #[must_use]
     pub fn read(root: &Element, earlier: Option<&PartFacts>) -> PartFacts {
-        let make = |block: &Arc<Element>| BlockFacts::read(block);
+        let make = |block: &Arc<Element>| BlockFacts::of(block);
         let others = Runs::read(root.children(), earlier.map(|e| &e.root), &|e| !is_body(e), &make);
         let mut bodies = Vec::new();
         for (k, node) in root.children().iter().enumerate() {
@@ -92,7 +92,7 @@ impl PartFacts {
         PartFacts { root: others, bodies }
     }
 
-    /// Each block's place and facts, in document order (the root's children around its
+    /// Each block that has facts, its place and them, in document order (the root's children around its
     /// body; a second body, which no valid part has, follows the first).
     fn blocks(&self) -> impl Iterator<Item = (Place, &BlockFacts)> {
         let first = self.bodies.first().map_or(u32::MAX, |(k, _)| *k);
@@ -213,11 +213,14 @@ fn index(k: usize) -> u32 {
 }
 
 impl BlockFacts {
-    /// The facts of `block` and what it holds, in one walk.
-    fn read(block: &Arc<Element>) -> BlockFacts {
-        let mut out = BlockFacts::default();
-        out.visit(block, &mut Vec::new(), Within::default());
-        out
+    /// The facts of `block` and what it holds, in one walk; `None` where nothing in it is
+    /// named as anything the facts keep is (most blocks: plain paragraphs and tables).
+    fn of(block: &Arc<Element>) -> Option<BlockFacts> {
+        told(block).then(|| {
+            let mut out = BlockFacts::default();
+            out.visit(block, &mut Vec::new(), Within::default());
+            out
+        })
     }
 
     fn visit(&mut self, element: &Arc<Element>, path: &mut Vec<u32>, within: Within) {
@@ -270,6 +273,18 @@ impl BlockFacts {
             }
         }
     }
+}
+
+/// Whether `element` or anything in it is named, in any namespace, as something the facts
+/// keep or are worked out from: a control, a bookmark's marker, a hyperlink, a drawing frame,
+/// a revision (a cell's end goes only with a deletion or a move away).
+fn told(element: &Element) -> bool {
+    let local = element.name().local();
+    matches!(
+        local,
+        "sdt" | "bookmarkStart" | "bookmarkEnd" | "hyperlink" | "inline" | "anchor"
+    ) || is_revision_name(local)
+        || element.child_elements().any(|child| told(child))
 }
 
 /// Where the walk is: inside a branch of an `mc:AlternateContent` the readers do not read
@@ -357,6 +372,33 @@ mod tests {
             r#"<w:p><mc:AlternateContent><mc:Fallback><w:del w:id="1"/></mc:Fallback></mc:AlternateContent></w:p>"#
         ));
         assert!(holds(r#"<w:p><w:pPr><w:rPr><w:del w:id="2"/></w:rPr></w:pPr></w:p>"#));
+    }
+
+    #[test]
+    fn a_plain_block_keeps_no_facts_and_one_of_each_telling_name_does() {
+        let kept = |body: &str| {
+            let doc = format!(
+                r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>{body}</w:body></w:document>"#
+            );
+            let tree = ooxml_xml::parse(doc.as_bytes(), &XmlLimits::default()).unwrap_or_else(|e| panic!("{e}"));
+            PartFacts::read(tree.root(), None).blocks().count()
+        };
+        assert_eq!(
+            kept("<w:p><w:r><w:t>a</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>"),
+            0
+        );
+        for told in [
+            "<w:sdt/>",
+            "<w:bookmarkStart/>",
+            "<w:bookmarkEnd/>",
+            "<w:hyperlink/>",
+            "<w:r><w:drawing><wp:inline/></w:drawing></w:r>",
+            "<w:r><w:drawing><wp:anchor/></w:drawing></w:r>",
+            "<w:pPr><w:rPr><w:moveFrom/></w:rPr></w:pPr>",
+            "<w:del/>",
+        ] {
+            assert_eq!(kept(&format!("<w:p/><w:p>{told}</w:p><w:p/>")), 1, "{told}");
+        }
     }
 
     /// A body of one table: `rows`, each a `w:tr`'s inner XML.
