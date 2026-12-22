@@ -108,6 +108,19 @@ def _header_frame() -> bytes:
         xml, count=1)})
 
 
+def test_a_framed_header_paragraph_reads_as_one_without_its_frame(box):
+    """How the pages place a frame does not change what is read: ``word_read``'s Markdown and markup."""
+    framed = _header_frame()
+    with zipfile.ZipFile(io.BytesIO(framed)) as archive:
+        header = next(name for name in archive.namelist() if name.startswith("word/header"))
+    plain = word_docs.replaced(framed, {header: lambda xml: xml.replace(FRAME, "")})
+    assert framed != plain
+    read = [[Doc(box, data, markdown=None).ok("word_read", stories="all", **view).data for view in ({}, {"view": "markup"})]
+            for data in (framed, plain)]
+    assert "Head" in read[0][0]
+    assert read[0] == read[1]
+
+
 def _boxed_shape() -> bytes:
     """A document whose text box holds a shape text wraps around, which the layout cannot lay out
     in a text box."""

@@ -48,7 +48,7 @@ fn parts(header: &str) -> Vec<Part<'static>> {
             kind: "styles",
             name: "styles.xml",
             xml: format!(
-                r#"<w:styles {W}><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>{styles}</w:styles>"#
+                r#"<w:styles {W}><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="20"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>{styles}</w:styles>"#
             ),
         },
     ]

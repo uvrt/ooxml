@@ -24,8 +24,7 @@ use ooxml_word_layout::fields::{cross_reference_problems, field_text, page_count
 use ooxml_word_layout::flow::{body_paragraphs, FlowItem};
 use ooxml_word_layout::naming::{paragraph_path, table_path};
 use ooxml_word_layout::stories::story_references;
-use ooxml_word_layout::tables::MeasuredTable;
-use ooxml_word_layout::tables::{floats, Standing};
+use ooxml_word_layout::tables::{floats, MeasuredTable, Standing};
 use ooxml_word_layout::DocumentLayout;
 use ooxml_word_model::ids::{StoryIx, Sub};
 use ooxml_word_model::model::{Block, InlineObject, Paragraph};
