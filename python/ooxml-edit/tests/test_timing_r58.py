@@ -4,14 +4,22 @@ Rust host's)."""
 
 from __future__ import annotations
 
+import time
+
 import tools_toys
-from ooxml_edit.tools import Toolbox
+from ooxml_edit.tools import Result, Toolbox, tool
 from ooxml_edit.tools.memory import process_memory
 
 
+@tool("toy_wait", "Take a while.", {}, documents=())
+def toy_wait(call):
+    time.sleep(0.01)    # well past the tenth of a millisecond the times are rounded to
+    return Result(summary="Waited")
+
+
 def test_a_result_says_where_its_time_went_and_the_model_never_sees_it():
-    with Toolbox(tools_toys.TOOLS, groups=tools_toys.GROUPS, workers=0) as box:
-        result = box.dispatch(box.session(), "toy_note", {"page": 1, "text": "one"})
+    with Toolbox([*tools_toys.TOOLS, toy_wait], groups=tools_toys.GROUPS, workers=0) as box:
+        result = box.dispatch(box.session(), "toy_wait", {})
         assert result.ok
         timing = result.timing
         assert set(timing) == {"total", "lock_wait", "work", "cpu", "held"}

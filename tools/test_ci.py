@@ -328,6 +328,18 @@ class RustPlanTest(unittest.TestCase):
             out = _plan(event)
             self.assertEqual((out["rust_module"], out["rust_wheels"], out["rust_fuzz_check"]), (True, True, False))
 
+    def test_the_fuzz_targets_fit_their_jobs_time_limit(self) -> None:
+        """Past the limit the job is cancelled and the list's last targets never run."""
+        root = Path(__file__).resolve().parent.parent
+        job = (root / ".github/workflows/rust.yml").read_text(encoding="utf-8").split("\n  fuzz:\n", 1)[1]
+        job = job.split("\n  required-rust:\n", 1)[0]
+        listed = [pair.split(":")[0] for pair in re.search(r"for pair in (.+?); do", job).group(1).split()]
+        self.assertEqual(sorted(listed), sorted(p.stem for p in (root / "fuzz/fuzz_targets").glob("*.rs")))
+        seconds = int(re.search(r"-max_total_time=(\d+)", job).group(1))
+        limit = int(re.search(r"timeout-minutes: (\d+)", job).group(1)) * 60
+        # a target may run some seconds over; 15 minutes for the build and the seeds
+        self.assertLessEqual(len(listed) * (seconds + 15) + 15 * 60, limit)
+
     def test_fuzz_never_on_a_pull_request(self) -> None:
         for path in ("fuzz/fuzz_targets/opc_open.rs", "crates/ooxml-opc/src/lib.rs", "Cargo.lock",
                      ".github/workflows/rust.yml", "crates/ooxml-drawingml/src/lib.rs",

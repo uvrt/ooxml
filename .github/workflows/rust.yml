@@ -41,7 +41,7 @@ name: Rust
 #   input, the release-only known differences); nightly and manual runs only, outside
 #   `required (rust)`;
 # - `cargo-deny`: licences, duplicate versions, sources and advisories (deny.toml);
-# - `fuzz`: fuzz/'s nineteen targets, 4 minutes each.  Not part of `required (rust)`: a find
+# - `fuzz`: fuzz/'s twenty-one targets, 4 minutes each.  Not part of `required (rust)`: a find
 #   shows as a failed job with the crashing input uploaded, without blocking a merge.  On a
 #   pull request that changes the targets or their crates, `lint` only builds them.
 # `required (rust)` is the gate to require: it passes when every job it covers passed or
@@ -479,7 +479,9 @@ jobs:
     needs: plan
     if: needs.plan.outputs.fuzz == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Every target's time, the build and room to spare: past the limit the last targets would
+    # never run (tools/test_ci.py holds the list to it).
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -512,7 +514,7 @@ jobs:
           done
           exit $status
       - name: Upload the crashing inputs
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
           name: fuzz-crashes

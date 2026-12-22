@@ -25,7 +25,6 @@ Entries that say the same are listed once.  Standard library only.
 
 from __future__ import annotations
 
-import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -135,6 +134,8 @@ READERS: dict[str, tuple[str, dict[str, str | None]]] = {
 
 def forms(path: Path) -> list[str]:
     """The forms ``path``'s ``[[not_supported]]`` entries declare, in its order."""
+    import tomllib  # Python 3.11: docx-agent's tests import this module on 3.10, for WORD alone
+
     return [e["form"] for e in tomllib.loads(path.read_text(encoding="utf-8")).get("not_supported", [])
             if "form" in e]
 
