@@ -7,7 +7,7 @@
 //! **The central rule.** A result is a value (Excel's errors included) or
 //! [`Value::NotCalculated`] with the reason and the first cell it arose in. Only behaviour
 //! measured in Excel is calculated (crates/ooxml-oracle/excel/observations/
-//! formulas-excel.json); an unknown function, an unsupported feature or
+//! formulas-excel.json, `tests/measured.rs`); an unknown function, an unsupported feature or
 //! an unmeasured input is never guessed, nor is anything that depends on it.
 //!
 //! Must not: know a workbook, XML or a tool; recurse over cells; or use a standard maths

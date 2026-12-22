@@ -1,0 +1,110 @@
+//! Every case Excel was measured with (crates/ooxml-oracle/excel/observations/
+//! formulas-excel.json: Excel for Mac 16.106, en_US, probes/formulas_probe.py): the value is
+//! Excel's, or the case is not calculated and is listed here with why.
+//!
+//! The rule for numbers: to the bit, but the cases that reach a maths library
+//! ([`LIBRARY`]: `^` with an exponent neither whole nor a half), at 15 significant digits.
+
+mod common;
+
+use common::{at, number, Sheets};
+use ooxml_formula::{Content, Reason, Value};
+use serde_json::Value as Json;
+use std::collections::BTreeMap;
+
+const LIBRARY: [&str; 9] = [
+    "1.1^1.1",
+    "3^0.3",
+    "8^(1/3)",
+    "27^(1/3)",
+    "1.07^2.5",
+    "1.0525^(30/12)",
+    "1.03^-0.5",
+    "1.1^(0.1+0.2)",
+    "1.1^(1+1E-15)",
+];
+
+fn sheets(cells: &Json) -> Sheets {
+    let mut sheets = Sheets::default();
+    for (name, value) in cells.as_object().unwrap() {
+        let digits = name.find(|c: char| c.is_ascii_digit()).unwrap();
+        let column = ooxml_formula::grid::column_number(&name[..digits]);
+        let cell = at(2, name[digits..].parse().unwrap(), column);
+        match value {
+            Json::Bool(b) => sheets.put(cell, Content::Value(Value::Bool(*b))),
+            Json::Number(n) => sheets.put(cell, number(n.as_f64().unwrap())),
+            Json::String(t) if t.len() > 1 && t.starts_with('=') => sheets.formula(cell, t),
+            Json::String(t) if t.len() > 1 && t.starts_with('#') => sheets.error(cell, t),
+            Json::String(t) => sheets.text(cell, t),
+            other => panic!("{other}"),
+        }
+    }
+    sheets
+}
+
+fn digits(value: f64) -> String {
+    format!("{value:.14e}")
+}
+
+#[test]
+fn every_measured_case_is_excels_or_listed_as_not_calculated() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../ooxml-oracle/excel/observations/formulas-excel.json"
+    );
+    let measured: Json = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let (mut wrong, mut not, mut unknown, mut equal) = (Vec::new(), BTreeMap::new(), BTreeMap::new(), 0);
+    for (group, cases) in measured["groups"].as_object().unwrap() {
+        let mut sheets = sheets(&measured["cells"]);
+        for (row, case) in (1..).zip(cases.as_array().unwrap()) {
+            let [formula, kind, expected] = [0, 1, 2].map(|i| case[i].as_str().unwrap());
+            sheets.formula(at(1, row, 1), formula);
+            let value = sheets.value(at(1, row, 1));
+            let right = match (&value, kind) {
+                (Value::NotCalculated(cause), _) => {
+                    if cause.reason == Reason::UnknownFunction {
+                        *unknown.entry(cause.name.clone()).or_insert(0) += 1;
+                    } else {
+                        let cases: &mut Vec<String> =
+                            not.entry(format!("{:?} {}", cause.reason, cause.name)).or_default();
+                        cases.push(formula.into());
+                    }
+                    continue;
+                }
+                (Value::Number(n), "n") => {
+                    let excel: f64 = expected.parse().unwrap();
+                    n.to_bits() == excel.to_bits() || (LIBRARY.contains(&formula) && digits(*n) == digits(excel))
+                }
+                (Value::Bool(b), "b") => expected == if *b { "1" } else { "0" },
+                (Value::Text(t), "str") => **t == *expected,
+                (Value::Error(e), "e") => e.code() == expected,
+                _ => false,
+            };
+            equal += usize::from(right);
+            if !right {
+                wrong.push(format!(
+                    "{group} {row}: {formula} is {value:?}, Excel {kind} {expected}"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} equal, wrong:\n{}", equal, wrong.join("\n"));
+    let listed = not
+        .iter()
+        .map(|(why, cases)| format!("{why}: {}", cases.join(" | ")))
+        .collect::<Vec<_>>();
+    let unknown = unknown
+        .iter()
+        .map(|(name, n)| format!("{name} {n}"))
+        .collect::<Vec<_>>();
+    let found = format!(
+        "{equal} equal\n{}\nfunctions: {}\n",
+        listed.join("\n"),
+        unknown.join(", ")
+    );
+    let expected = include_str!("data/not-calculated.txt");
+    assert!(
+        found == expected,
+        "tests/data/not-calculated.txt is out of date; found:\n{found}"
+    );
+}
