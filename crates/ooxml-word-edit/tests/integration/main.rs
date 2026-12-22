@@ -10,6 +10,7 @@ mod control_delete;
 mod copy_writers;
 mod cross_references;
 mod delta_differential;
+mod first_find;
 mod foreign;
 mod history;
 mod identity;
