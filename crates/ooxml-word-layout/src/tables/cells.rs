@@ -606,11 +606,21 @@ impl CellFlow {
     /// the last block where the part ends the cell; down to the foot of a floating table in it
     /// and what it keeps below ([`NestedFloat::below`]).
     pub fn part_height(&self, from: &CellAt, to: &CellAt) -> Px {
+        self.reach(from, to, NestedFloat::below)
+    }
+
+    /// [`CellFlow::part_height`] as a page's room is held to it in mode 15: without what a
+    /// floating table keeps below, which goes past the page's foot (Word, measured:
+    /// `nested-float-word.json`, `foot_bottom_over`).
+    pub fn part_room(&self, from: &CellAt, to: &CellAt) -> Px {
+        self.reach(from, to, |_| Px::ZERO)
+    }
+
+    fn reach(&self, from: &CellAt, to: &CellAt, below: impl Fn(&NestedFloat) -> Px) -> Px {
         let mut foot = None;
         let lines = self.walk(from, to, Px::ZERO, |w| {
             if let Some(float) = w.entry.floats() {
-                let below = if w.to.is_none() { float.below() } else { Px::ZERO };
-                foot = foot.max(Some(w.top + w.pitch + below));
+                foot = foot.max(Some(w.top + w.pitch + below(float)));
             }
         });
         let end = if self.ends(to) { lines + self.after } else { lines };

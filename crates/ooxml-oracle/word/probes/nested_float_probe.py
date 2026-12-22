@@ -204,6 +204,8 @@ CASES: dict[str, Case] = {
     "foot_at_least": case([*a(1), floating(8), *a(2, 3)], fillers=28, trpr=AT_LEAST.format(1200)),
     "foot_bottom_distance": case([*a(1), floating(8, at={"bottomFromText": 400}), *a(2, 3)], fillers=28),
     "foot_bottom_over": case([*a(1), floating(4, at={"bottomFromText": 400}), *a(2, 3)], fillers=28),
+    "foot_bottom_fits": case([*a(1), floating(8, at={"bottomFromText": 100}), *a(2, 3)], fillers=28),
+    "foot_margin_beside": case([*a(1), floating(8, at={"vertAnchor": "margin", "tblpY": 400}), *a(2, 3)], fillers=28),
     "foot_merge": merged([*a(1), floating(8), *a(2, 3)], fillers=28),
 }
 

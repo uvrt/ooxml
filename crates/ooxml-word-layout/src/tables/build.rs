@@ -590,28 +590,30 @@ impl Laying<'_, '_, '_, '_> {
         wrap_cell(&job, placed, (align != Align::Top).then_some(loose))
     }
 
-    /// Name each floating table nested in a cell that is not placed as Word would.
+    /// Name each floating table nested in a cell that is not placed as Word would, or may not.
     fn name_unlike(&mut self, cell: &ResolvedCell, items: &[(usize, Block)], placed: &[CellBlock]) {
-        let merged = cell.merge.is_some();
-        let beside = !self.spec.mode15 && placed.iter().any(|e| !e.drawings.positioned.is_empty());
-        for ((_, block), entry) in items.iter().zip(placed) {
+        let drawing = placed.iter().any(|e| !e.drawings.positioned.is_empty());
+        for (k, ((_, block), entry)) in items.iter().zip(placed).enumerate() {
             let (Block::Table(table), Some(float)) = (block, entry.floats()) else {
                 continue;
             };
-            let at = table_item(table);
-            if float.overlaps {
-                let why = "a floating table over another floating table or drawing of its cell is drawn where it is \
-                           positioned: Word moves it beside the other";
-                self.approximate("table", why.into(), at);
-            } else if beside {
-                let why = "a floating table in a cell with a drawing text wraps around, below compatibility mode 15: \
-                           Word may place the two, and the text beside them, differently";
-                self.approximate("table", why.into(), at);
-            } else if merged {
-                let why = "a floating table in a cell merged down may be placed differently where a page ends in it: \
-                           Word splits it there, the layout moves it whole";
-                self.approximate("table", why.into(), at);
-            }
+            let against = float.table.floating.as_ref().map(|f| f.position.vertical.as_str());
+            let why = if float.overlaps {
+                "a floating table over another floating table or drawing of its cell is drawn where it is positioned: \
+                 Word moves it beside the other"
+            } else if drawing && !self.spec.mode15 {
+                "a floating table in a cell with a drawing text wraps around, below compatibility mode 15: Word may \
+                 place the two, and the text beside them, differently"
+            } else if cell.merge.is_some() {
+                "a floating table in a cell merged down may be placed differently where a page ends in it: Word \
+                 splits it there, the layout moves it whole"
+            } else if k > 0 && against != Some("text") && float.offset <= Px::twips(1) {
+                "a floating table positioned against the margin or the page, over or touching the text before it in \
+                 its cell, may be placed differently: Word may put that text beside it, or move it to the next page"
+            } else {
+                continue;
+            };
+            self.approximate("table", why.into(), table_item(table));
         }
     }
 
