@@ -13,6 +13,8 @@ use ooxml_word_layout::DocumentLayout;
 
 /// A4, 1 inch margins, the header and footer half an inch from the edge.
 const SECTION: &str = r#"<w:sectPr><w:headerReference w:type="default" r:id="rIdH"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>"#;
+/// Every position a frame states, back at its default: what cancels a style's frame.
+const RESET: &str = r#"<w:framePr w:w="0" w:wrap="auto" w:vAnchor="margin" w:hAnchor="text" w:xAlign="left" w:y="0"/>"#;
 const FRAME: &str = r#"<w:framePr w:wrap="around" w:vAnchor="text" w:hAnchor="margin" w:xAlign="right" w:y="1"/>"#;
 
 fn settings(mode: u32) -> String {
@@ -27,11 +29,10 @@ fn parts(header: &str) -> Vec<Part<'static>> {
             r#"<w:style w:type="paragraph" w:styleId="{id}"><w:name w:val="{id}"/><w:basedOn w:val="{base}"/><w:pPr>{ppr}</w:pPr></w:style>"#
         )
     };
-    let reset = r#"<w:framePr w:w="0" w:wrap="auto"/>"#;
     let styles = [
         style("Framed", "Normal", FRAME),
         style("Child", "Framed", ""),
-        style("Reset", "Child", reset),
+        style("Reset", "Child", RESET),
         style("Again", "Reset", FRAME),
         style("Low", "Normal", &FRAME.replace(r#"w:y="1""#, r#"w:y="2000""#)),
     ]
@@ -92,16 +93,15 @@ fn left(story: &StoryPage) -> Px {
 
 #[test]
 fn a_frame_is_read_from_the_resolved_properties() {
-    let own_reset = para(
-        r#"<w:pStyle w:val="Framed"/><w:framePr w:w="0" w:wrap="auto"/>"#,
-        &run("abcd"),
-    );
+    let framed_with = |own: &str| para(&format!(r#"<w:pStyle w:val="Framed"/>{own}"#), &run("abcd"));
     let cases = [
         (styled("Framed"), 1),
         (styled("Child"), 1),
         (styled("Reset"), 0),
         (styled("Again"), 1),
-        (own_reset, 0),
+        (framed_with(RESET), 0),
+        // Its attributes are inherited one by one: what it does not state stays.
+        (framed_with(r#"<w:framePr w:w="0" w:wrap="auto"/>"#), 1),
         (framed(r#"<w:framePr w:vAnchor="page" w:x="0"/>"#, "abcd"), 0),
         (framed(r#"<w:framePr w:vAnchor="text"/>"#, "abcd"), 1),
     ];

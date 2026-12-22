@@ -15,7 +15,7 @@ use crate::numbering::{Level as ListLevelDef, Numbering};
 
 use crate::settings::Settings;
 use crate::styles::{Style, StyleKind, StyleSheet};
-use crate::value::{key, Key, Props, TabStop, Value};
+use crate::value::{key, Key, Props, TabStop, Text, Value};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -51,7 +51,9 @@ pub struct ParagraphInput<'a> {
 }
 
 /// Override `acc` with `layer`: `ind.firstLine` and `ind.hanging` are one quantity (either
-/// removes the other), and tab stops accumulate (a `clear` stop removes one).
+/// removes the other), tab stops accumulate (a `clear` stop removes one), and a frame's
+/// attributes are inherited one by one (`story-frames-word.json`, `style_frame_reset`: only
+/// a `w:framePr` stating them all resets its style's).
 pub fn merge(acc: &mut Props, layer: &Props) {
     for (k, value) in layer {
         match &**k {
@@ -76,6 +78,13 @@ pub fn merge(acc: &mut Props, layer: &Props) {
                 }
             }
             acc.insert(k.clone(), Value::Tabs(by_position.into_values().collect()));
+            continue;
+        }
+        if let ("framePr", Value::Attrs(own), Some(Value::Attrs(inherited))) = (&**k, value, acc.get(k)) {
+            let stated = |name: &Text| own.iter().any(|(n, _)| n == name);
+            let kept = inherited.iter().filter(|(name, _)| !stated(name));
+            let all = kept.chain(own.iter()).cloned().collect();
+            acc.insert(k.clone(), Value::Attrs(all));
             continue;
         }
         acc.insert(k.clone(), value.clone());

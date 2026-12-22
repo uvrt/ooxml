@@ -1,6 +1,6 @@
 //! Owns: the frames (`w:framePr`) of a header or footer (`story-frames-word.json`,
 //! measured): which paragraphs stand in one, read from their resolved properties
-//! ([`FrameProps::of`]: a paragraph's own reset cancels its style's frame), the paragraphs
+//! ([`FrameProps::of`]: a paragraph's own full reset cancels its style's frame), the paragraphs
 //! one frame holds ([`split`]), its size ([`FrameSize`]), where it goes on a page
 //! ([`FramePage::place`]), what the story's own text keeps off it in mode 15
 //! ([`FrameBox::wrap`]) and whether it would move the body's text ([`FrameBox::moves_body`]).
